@@ -23,7 +23,7 @@ export async function cloudSheet(): Promise<void> {
       const a = await s.account();
       parts.push(h('h4', null, a.ok ? `${s.name} · ${a.data.user}${a.data.expires ? ` · ${t('debridUntil', { d: new Date(a.data.expires).toLocaleDateString() })}` : ''}` : debridMessage(s.name, a), a.ok ? health(a.data) : null));
       const mine = pendingTransfers().filter((x) => x.service === s.id);
-      for (const tr of mine) { const info = latestOf(tr.id); parts.push(row(info?.name || tr.name, info ? `${stateOf(info)}${info.speed ? ` · ${formatBytes(info.speed)}/s` : ''}${info.seeders !== undefined ? ` · ↑${localDigits(info.seeders)}` : ''}` : t('debridWaiting'), info?.progress ?? 0, [iconButton('close', t('cancel'), () => void cancelTransfer(tr, true).then(draw))])); }
+      for (const tr of mine) { const info = latestOf(tr.id); parts.push(row(info?.name || tr.name, info ? `${stateOf(info)}${info.speed ? ` · ${t('perSecond', { n: formatBytes(info.speed) })}` : ''}${info.seeders !== undefined ? ` · ↑${localDigits(info.seeders)}` : ''}` : t('debridWaiting'), info?.progress ?? 0, [iconButton('close', t('cancel'), () => void cancelTransfer(tr, true).then(draw))])); }
       const l = await s.torrents(); const all = l.ok ? l.data : [];
       const rest = all.filter((x) => !mine.some((m) => m.id === x.id));
       if (rest.length) parts.push(h('p', { class: 'src' }, t('debridOnAccount', { n: rest.length })));

@@ -131,8 +131,8 @@ const DESKTOP = () => {
     await H.open(p, url, 'ar'); await H.seed(p, lib()); await ready(p);
     await choose(p, ['o1', 'a1', 'a2', 'a3', 'a4']); await openDelete(p);
     const c = await counts(p); const label = await p.$eval('.del-opt', (e) => e.textContent);
-    ok('Arabic: right to left, the box in Arabic', (await p.evaluate(() => document.documentElement.dir)) === 'rtl' && /احذف الملفَّ من الجهاز أيضًا/.test(label), label);
-    ok('Arabic: the counts as «العدد: …», in 0–9 (the default digits)', /العدد: 2/.test(c.can) && /العدد: 1/.test(c.cannot) && /العدد: 1/.test(c.own) && !/[٠-٩]/.test(c.can + c.cannot + c.own), c);
+    ok('Arabic: right to left, the box in Arabic', (await p.evaluate(() => document.documentElement.dir)) === 'rtl' && /حذف الملف من الجهاز أيضًا/.test(label), label);
+    ok('Arabic: the counts after their labels, in 0–9 (the default digits)', /حذفها: 2/.test(c.can) && /: 1/.test(c.cannot) && /العدد: 1/.test(c.own) && !/[٠-٩]/.test(c.can + c.cannot + c.own), c);
     await shot(p, 'delete-dialog-phone-ar.png');
     await ctx.close();
   }

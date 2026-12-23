@@ -204,7 +204,7 @@ const MODS_STUB = () => { window.__calls = []; window.kurokawaTools = { http: (o
     const c3 = await read('c3'); await shot('running-unknown');
     ok(`[${L}] running, size unknown: no percentage, the moving bar`, c3.pct === false && c3.busy === true, c3);
     const c4 = await read('c4');
-    ok(`[${L}] failed with a network error and a byte or so here: Resume, no second «try again» in the error`, c4.primary.length === 1 && !c4.errBtns.some((x) => /^(retry|try again|أعد|أعِد)/i.test(x)), c4);
+    ok(`[${L}] failed with a network error and a byte or so here: Resume, no second «try again» in the error`, c4.primary.length === 1 && !c4.errBtns.some((x) => /^(retry|try again|أعد|إعادة)/i.test(x)), c4);
     await ctx.close();
   }
   ok('no page errors', errs.length === 0, errs); await b.close(); srv.close(); site.close();

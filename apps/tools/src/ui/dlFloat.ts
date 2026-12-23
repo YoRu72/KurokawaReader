@@ -13,6 +13,8 @@ import { getEngine } from '../engine';
 import type { Task } from '../engine/types';
 
 const ids = new Set<string>(); let el: HTMLElement | null = null; let off: (() => void) | null = null; let leaveTm = 0; let last: Task[] = []; let seenInList = new Set<string>();
+// (The share's changed digits roll: ui/motion.ts, asked for with the first bar.)
+let roll: typeof import('./motion').rollNodes | null = null;
 const pct = (x: Task) => (x.state === 'done' ? 100 : x.total > 0 ? Math.round((x.done / x.total) * 100) : 0);
 const onDownloads = () => sectionOfRoute(parseRoute()) === 'downloads';
 const onRouteChange = () => { if (el) { el.hidden = onDownloads(); dock(); } };
@@ -39,7 +41,8 @@ function paint(tasks: Task[], real = true): void {
   el.querySelector('.dlf-name')!.textContent = mine.length === 1 ? mine[0].name || t('downloadsSection') : t('dlfManyPct', { n: localDigits(mine.length), p: started ? `${localDigits(p)} %` : t('dlfStarting') });
   const why = failed[0]?.error ? String(failed[0].error).split('\n')[0].slice(0, 80) : '';
   const prog = mine.length === 1 ? progLine({ done: mine[0].done, total: mine[0].total }) : progLine({ done, total });
-  el.querySelector('.dlf-pct')!.textContent = failed.length ? (why ? `${t('dlFloatFailed')} · ${why}` : t('dlFloatFailed')) : ended ? t('downloaded') : started ? prog : t('dlfStarting');
+  const say = failed.length ? (why ? `${t('dlFloatFailed')} · ${why}` : t('dlFloatFailed')) : ended ? t('downloaded') : started ? prog : t('dlfStarting');
+  { const p0 = el.querySelector('.dlf-pct')!; if (p0.textContent !== say) p0.replaceChildren(...(roll && !el.hidden ? roll(say, p0.textContent) : [say])); }
   (el.querySelector('.dlf-line i') as HTMLElement).style.width = `${Math.max(3, ended && !failed.length ? 100 : p)}%`;
   el.classList.toggle('failed', !!failed.length);
   window.clearTimeout(leaveTm); if (ended && !failed.length) leaveTm = window.setTimeout(close, 2500);
@@ -51,6 +54,7 @@ export function downloadStarted(task: Pick<Task, 'id' | 'name'> | null, name?: s
   if (!task) { toast(t('taskAdded', { name: name ?? '' })); return; }
   ids.add(task.id);
   if (!el) {
+    if (!roll) void import('./motion').then((m) => { roll = m.rollNodes; }).catch(() => undefined);
     el = h('div', { class: 'float-bar dl-float', role: 'status', 'aria-live': 'polite' },
       h('button', { type: 'button', class: 'dlf-main', onclick: () => { close(); navigate('/'); } }, icon('download'), h('span', { class: 'grow' }, h('span', { class: 'dlf-name', dir: 'auto' }, task.name || name || ''), h('small', { class: 'dlf-pct' }, '')), h('span', { class: 'dlf-line', 'aria-hidden': 'true' }, h('i'))),
       iconButton('close', t('close'), () => close()));

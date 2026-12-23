@@ -9,17 +9,21 @@ import { progressBar } from '../../ui/cards';
 import { pictureSrc } from '../../manga/covers';
 import { knownOf } from '../../manga/known';
 import { addToLibrary, categories, choicesFor, hideReading, libraryEntry, removeFromLibrary, type Reading } from '../../manga/library';
-import { coverOf, isAdult, wordsShown } from '../../manga/policy';
+import { coverOf, isAdult, wordsShown, type Place } from '../../manga/policy';
 import { mangaPrefs } from '../../manga/prefs';
 import { intoOnAdd, shelfPrefs } from '../../manga/shelf';
+import { typeOfLang } from '../../manga/kinds';
 import { wordOf } from '../../manga/tagFind';
 import { tagById, tagName } from '../../manga/tags';
 import { shownTitle } from '../../manga/titles';
 import type { ChapterKey, Work } from '../../manga/types';
-import { keysOf } from '../../manga/works';
+import { keysOf, tellApart } from '../../manga/works';
 import { openCovers } from './covers';
+import { coverAgain, coverMissing, showCover } from './coverView';
 import { openPerson } from './person';
 import { openReader } from './reader';
+import { ageActs, veil } from './veil';
+import { tagsTop } from './tagsTop';
 import { openWork } from './work';
 
 export type Key = Parameters<typeof t>[0];
@@ -32,9 +36,10 @@ export const iso = (s: string): string => `\u2068${s}\u2069`;
 /* ---------- words ---------- */
 const PREFER = { preferred: 'lang', english: 'english', romaji: 'romaji', native: 'native' } as const;
 export const titleOf = (w: Pick<Work, 'titles' | 'origin'>): string => shownTitle(w, { lang: getLang(), prefer: PREFER[mangaPrefs().titles], origin: w.origin });
+/** What sort of work it is; nothing for one from a country whose comics have no name of their own here. */
 export function kindOf(w: Pick<Work, 'format' | 'origin' | 'longStrip' | 'doujinshi'>): string {
-  const id = w.doujinshi ? 'doujinshi' : w.format === 'novel' || w.format === 'oneshot' ? w.format : w.origin === 'ko' ? 'type:manhwa' : w.origin?.startsWith('zh') ? 'type:manhua' : w.longStrip ? 'type:webtoon' : 'type:manga';
-  return tagName(id, getLang());
+  const from = typeOfLang(w.origin); const id = w.doujinshi ? 'doujinshi' : w.format === 'novel' || w.format === 'oneshot' ? w.format : from && from !== 'manga' && from !== 'rest' ? `type:${from}` : w.longStrip ? 'long-strip' : from === 'rest' ? null : 'type:manga';
+  return id ? tagName(id, getLang()) : '';
 }
 /** Its genres in the app's language, those a list may name. */
 export function genresOf(w: Work, most: number): string[] {
@@ -53,21 +58,26 @@ export function chapterName(key: ChapterKey, title?: string, w?: Work): string {
 /** A cover or a banner: asked for when it nears the screen; a quiet plate of its own colour until it is there, or when it
  *  never comes. `how`: policy.ts coverOf. */
 export function art(url: string | undefined, seed: string, cls = '', how: 'show' | 'blur' | 'none' = 'show'): HTMLElement {
-  const el = h('span', { class: `mgs-art ${how === 'blur' ? 'blur' : ''} ${cls}`, 'aria-hidden': 'true' }); putPlate(el, seed); if (!url || how === 'none') return el;
+  const el = h('span', { class: `mgs-art ${cls}`, 'aria-hidden': 'true' }); putPlate(el, seed); if (!url || how === 'none') return el;
   const img = h('img', { alt: '', decoding: 'async', draggable: 'false' }) as HTMLImageElement; let release: (() => void) | null = null; const free = (): void => { release?.(); release = null; };
   img.addEventListener('load', () => { el.classList.add('in'); free(); }); img.addEventListener('error', () => { free(); img.remove(); });
   const get = (): void => { void pictureSrc(url).then((p) => { release = p.release; img.src = p.src; }, () => img.remove()); };
   if (typeof IntersectionObserver === 'function') { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); get(); } }, { rootMargin: '400px' }); io.observe(el); } else get();
   el.append(img); return el;
 }
-export const coverArt = (w: Work, cls = ''): HTMLElement => art(w.cover, w.key, cls, coverOf(w, 'browse'));
+/** One of a work's own, under its veil. */
+export const workArt = (url: string | undefined, w: Work, cls: string, place: Place): HTMLElement => { const el = art(url, w.key, cls, coverOf(w, place)); veil(el, w, place); return el; };
+/** (`mine`: it stands there because he reads it, whatever he leaves out of lists.) */
+export const coverArt = (w: Work, cls = '', mine = false): HTMLElement => showCover(art(undefined, w.key, cls), w, { place: mine ? 'library' : 'browse' });
+/** What lies behind a card: its banner, else its cover made soft. */
+export const backArt = (w: Work, cls: string, mine = false): HTMLElement => (w.banner ? workArt(w.banner, w, cls, mine ? 'library' : 'browse') : coverArt(w, `${cls} soft`, mine));
 
 /* ---------- the library ---------- */
 export const inLibrary = (w: Work): boolean => !!libraryEntry(w);
 /** Into the category the library's own settings name for it; the reader sorts it there afterwards. */
 export function toggleLibrary(w: Work): void {
   if (inLibrary(w)) { const back = removeFromLibrary(w); offerUndo(t('mgsRemoved'), back); return; }
-  addToLibrary(w, intoOnAdd(shelfPrefs.get(), categories()) ?? []); toast(t('mgsAdded'));
+  addToLibrary(w, intoOnAdd(shelfPrefs.get(), categories()) ?? []); toast(t('mgsAdded')); void import('./doubles').then((m) => m.askTwin(w)).catch(() => undefined);
 }
 /** Marks of the cards already drawn follow the library. */
 export function markCards(root: HTMLElement): void { for (const c of root.querySelectorAll<HTMLElement & { __w?: Work }>('.mgs-card')) if (c.__w) c.classList.toggle('mine', inLibrary(c.__w)); }
@@ -83,9 +93,9 @@ export async function goOn(r: Pick<Reading, 'work' | 'workKey' | 'place' | 'done
 /* ---------- menus ---------- */
 export interface Act { icon: string; label: string | Node; run: () => void; danger?: boolean }
 /** On a computer a small menu where the pointer is, on a phone a sheet. */
-export function actMenu(title: string, list: (Act | null | false | undefined)[], at?: Event): void {
+export function actMenu(title: string, list: (Act | null | false | undefined)[], at?: Event, top?: HTMLElement): void {
   const s = openSheet(title, t('close'), at && isPc() ? { at } : {}); s.el.classList.add('lib-menu', 'p12-solid');
-  s.body.append(h('div', { class: 'dest-list' }, ...list.filter((x): x is Act => !!x).map((x) => h('button', { type: 'button', class: `dest-row${x.danger ? ' danger' : ''}`, onclick: () => { s.close(); x.run(); } }, icon(x.icon), h('span', { class: 'grow', dir: 'auto' }, x.label)))));
+  s.body.append(...(top ? [top] : []), h('div', { class: 'dest-list' }, ...list.filter((x): x is Act => !!x).map((x) => h('button', { type: 'button', class: `dest-row${x.danger ? ' danger' : ''}`, onclick: () => { s.close(); x.run(); } }, icon(x.icon), h('span', { class: 'grow', dir: 'auto' }, x.label)))));
 }
 export const linkOf = (w: Work): string => (w.ids.al ? `https://anilist.co/manga/${w.ids.al}` : w.ids.md?.[0] ? `https://mangadex.org/title/${w.ids.md[0]}` : w.ids.mal ? `https://myanimelist.net/manga/${w.ids.mal}` : w.ids.mb ? `https://mangabaka.org/${w.ids.mb}` : '');
 const libAct = (w: Work): Act => (inLibrary(w) ? { icon: 'close', label: t('mgsRemove'), run: () => toggleLibrary(w) } : { icon: 'plus', label: t('mgsAdd'), run: () => toggleLibrary(w) });
@@ -93,16 +103,25 @@ export function workMenu(w: Work, at?: Event, more: (Act | null)[] = []): void {
   const link = linkOf(w);
   actMenu(titleOf(w), [
     ...more, { icon: 'book', label: t('libOpen'), run: () => openWork(w.key, w) }, libAct(w),
-    { icon: 'images', label: t('mwCovers'), run: () => openCovers(w, { title: titleOf(w) }) },
-    ...w.authors.slice(0, 2).map((name): Act => ({ icon: 'user', label: h('bdi', null, name), run: () => openPerson({ name }) })),
-    link ? { icon: 'link', label: t('apCopyLink'), run: () => void import('../cardActions').then(async (m) => { if (await m.copyText(link)) toast(t('apLinkCopied')); }) } : null,
-  ], at);
+    { icon: 'images', label: t('mwCovers'), run: () => openCovers(w, { title: titleOf(w) }) }, coverMissing(w) ? { icon: 'refresh', label: t('mgCoverAgain'), run: () => void coverAgain(w) } : null,
+    ...w.authors.slice(0, 2).map((name): Act => ({ icon: 'user', label: h('bdi', null, name), run: () => openPerson({ name, of: w.key }) })),
+    link ? { icon: 'link', label: t('apCopyLink'), run: () => void import('../cardActions').then(async (m) => { if (await m.copyText(link)) toast(t('apLinkCopied')); }) } : null, ...ageActs(w),
+  ], at, tagsTop(w));
 }
 
 /* ---------- cards ---------- */
+/** What it is and from when: the line under its name. */
+const lineOf = (w: Work): string => facts(kindOf(w), w.year && num(String(w.year)));
+/** Cards with one name and one line under it, on one screen, would look like the same work twice: what tells them apart
+ *  goes first in their lines (another version, who made it). By their keys. */
+export function linesApart(works: readonly Work[]): Map<string, string> {
+  const by = new Map<string, Work[]>(), out = new Map<string, string>(); for (const w of works) { const k = `${titleOf(w).toLowerCase()}\n${lineOf(w)}`, l = by.get(k); if (l) l.push(w); else by.set(k, [w]); }
+  for (const l of by.values()) if (l.length > 1) for (const [k, s] of tellApart(l, { name: titleOf, say: { coloured: tagName('full-color', getLang()) } })) out.set(k, facts(iso(s), lineOf(l[0])));
+  return out;
+}
 /** A work as a poster: cover, score, what it is and from when. `rank`: its place, large over the cover's foot. */
 export function workCard(w: Work, o: { rank?: number; sub?: string } = {}): HTMLElement {
-  const title = titleOf(w), score = scoreOf(w), sub = o.sub ?? facts(kindOf(w), w.year && num(String(w.year)));
+  const title = titleOf(w), score = scoreOf(w), sub = o.sub ?? lineOf(w);
   const el = h('button', { type: 'button', class: `dc-poster kc kc-poster kc-text mgs-card${inLibrary(w) ? ' mine' : ''}`, 'data-key': w.key, title: isPc() ? title : null, onclick: () => openWork(w.key, w) },
     h('span', { class: 'dc-poster-pic kc-pic' }, coverArt(w),
       score ? h('span', { class: 'mgs-score', 'aria-hidden': 'true' }, '★\u00a0', score) : null, isAdult(w) ? h('span', { class: 'mgs-18' }, '18+') : null,
@@ -114,7 +133,7 @@ export function workCard(w: Work, o: { rank?: number; sub?: string } = {}): HTML
 export function continueCard(r: Reading): HTMLElement {
   const w = r.work, p = r.place, title = titleOf(w), line = facts(chapterName(p.key, p.title, w), !r.done && p.pages > 1 && t('mwPageOf', { n: num(p.page + 1), all: num(p.pages) }));
   const el = h('button', { type: 'button', class: 'kc mgs-cont', 'data-key': r.workKey, 'aria-label': `${title}, ${line}`, onclick: () => void goOn(r) },
-    art(w.banner ?? w.cover, w.key, `mgs-cont-back${w.banner ? '' : ' soft'}`, coverOf(w, 'library')), art(w.cover, w.key, 'mgs-cont-cover', coverOf(w, 'library')),
+    backArt(w, 'mgs-cont-back', true), coverArt(w, 'mgs-cont-cover', true),
     h('span', { class: 'mgs-cont-text' }, h('small', null, r.done ? icon('check') : null, h('span', null, line)), h('b', { dir: 'auto' }, title)), progressBar(r.done ? 1 : p.pages > 0 ? (p.page + 1) / p.pages : 0));
   onLongPress(el, (e) => workMenu(w, e, [
     { icon: 'play', label: t('mgsContinue'), run: () => void goOn(r) },

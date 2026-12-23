@@ -65,14 +65,18 @@ export function patchKids(parent: Element, kids: Element[]): void {
 export const fadeIn = (e: Event): void => { (e.target as HTMLElement).classList.add('in'); };
 
 /** An inline SVG icon (Lucide-style strokes) by name: ui/icons.ts. */
+// (Each parsed once and copied from then on: a list of a hundred rows has five hundred of them, and reading their markup
+// anew each time was the longest part of drawing any screen.)
+const iconsMade = new Map<string, Node>();
 export function icon(name: keyof typeof PATHS | string): SVGElement {
+  const had = iconsMade.get(name); if (had) return had.cloneNode(true) as SVGElement;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   const p = PATHS[name];
   // (A name not in the start's part of the table: drawn once the rest is here — i18n loadRest fetches it before any
   // other screen's code runs, so only a name made up at run time on the first screen ever waits.)
-  if (p !== undefined || iconsDone()) svg.innerHTML = p ?? PATHS.more;
+  if (p !== undefined || iconsDone()) { svg.innerHTML = p ?? PATHS.more; iconsMade.set(name, svg.cloneNode?.(true)); }
   else void loadIcons().then(() => { svg.innerHTML = PATHS[name] ?? PATHS.more; });
   return svg;
 }
@@ -153,7 +157,11 @@ export function toast(msg: string, kind: 'info' | 'error' = 'info', ms = 2200, a
 export function placeToast(el: HTMLElement): void {
   // (Over the player: placed just above its control bar, never on top of the controls, a computer's and a phone's.)
   const bar = document.querySelector<HTMLElement>('.kt-player .kt-bottom'); const r = bar?.getBoundingClientRect();
-  if (bar && r && r.height > 0) el.style.bottom = `${Math.max(16, Math.round(window.innerHeight - r.top + 12))}px`;
+  if (bar && r && r.height > 0) {
+    // (A phone: over the end card too — the next episode —, not on its buttons.)
+    const c = document.querySelector('.kt-player .kt-next')?.getBoundingClientRect(); const mid = window.innerWidth / 2; const top = c && c.height > 0 && c.left < mid && c.right > mid ? Math.min(r.top, c.top) : r.top;
+    el.style.bottom = `${Math.max(16, Math.round(window.innerHeight - top + 12))}px`;
+  }
   // (C26: above the mini player's bar while it shows.)
   else if (document.querySelector('.kt-minibar')) { const q = document.querySelector<HTMLElement>('.kt-minibar')!.getBoundingClientRect(); if (q.height > 0) el.style.bottom = `${Math.round(window.innerHeight - q.top + 12)}px`; }
   // (Tools 0.25.1, Capture: above a selection's bar or the results' save bar held along the bottom — never over their buttons.)
@@ -215,6 +223,8 @@ export function openSheet(title: string, closeLabel: string, opts: { stack?: boo
 /** A sheet as a computer's menu: beside the pointer (or under the button that opened it), kept on the screen. */
 function placeMenu(el: HTMLElement, scrim: HTMLElement, at: { x: number; y: number } | Event): void {
   el.classList.add('as-menu'); scrim.classList.add('menu-scrim');
+  // (A right-click beside an open menu closes it, as a click does — never the webview's own menu over ours.)
+  scrim.addEventListener('contextmenu', (e) => { e.preventDefault(); scrim.click(); });
   // (Where it opens is read now — the button is the event's only while it is handled —; the size once the rows are in,
   // and again when more arrive later.)
   const b = at instanceof Event && at.type !== 'contextmenu' ? (at.currentTarget as HTMLElement | null)?.getBoundingClientRect() : undefined;

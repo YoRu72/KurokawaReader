@@ -78,7 +78,7 @@ const web = http.createServer((req, res) => {
 // ---- what is said, in each language
 const SAY = {
   en: { timeout: /in time/, cut: /dropped/, busy: /busy/, server: /problem on its side/, bad: /could not be read/, offline: /offline/i, wait: /asked us to wait — (\d+) s/, cancelled: /Stopped waiting/, retry: /Try again/, refreshing: /last list we have — refreshing/, kept: /last list we have/ },
-  ar: { timeout: /لم يردّ الفهرس/, cut: /انقطع الاتصال/, busy: /مشغول/, server: /مشكلة من جهة الفهرس/, bad: /تعذّرت قراءته/, offline: /غير متصل/, wait: /طلب الفهرس منّا الانتظار — (\d+) ث/, cancelled: /توقّف انتظار/, retry: /إعادة المحاولة/, refreshing: /آخر قائمة لدينا — جارٍ التحديث/, kept: /آخر قائمة لدينا/ },
+  ar: { timeout: /لم يستجب الفهرس/, cut: /انقطع الاتصال/, busy: /مشغول/, server: /مشكلة لدى الفهرس/, bad: /تعذرت قراءة رد الفهرس/, offline: /غير متصل/, wait: /طلب الفهرس منّا الانتظار — (\d+) ث/, cancelled: /تم إيقاف انتظار/, retry: /إعادة المحاولة/, refreshing: /آخر قائمة محفوظة، جارٍ التحديث/, kept: /آخر قائمة محفوظة/ },
 };
 const TABS = {
   season: { hash: '#/anime?tab=season', content: '.anime-card', auto: true }, schedule: { hash: '#/anime?tab=schedule', content: '.sched-row', auto: true },

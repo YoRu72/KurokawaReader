@@ -501,11 +501,11 @@ async function placeChecks(browser, pdf) {
       if (lang === 'ar') { await settle(page); await page.screenshot({ path: path.join(process.env.KR_SHOTS || tmp, 'P1b-paths-ar.png') }); }
       await toWord(page);
       await page.evaluate(() => { window.__failTtf = true; }); await page.click('.convert-result button:has-text("Save"), .convert-result button:has-text("حفظ")');
-      await page.waitForFunction(() => /cannot be written to|تعذّرت الكتابة/.test(document.querySelector('.sheet .src').textContent), null, { timeout: 30000 });
+      await page.waitForFunction(() => /cannot be written to|تعذرت الكتابة/.test(document.querySelector('.sheet .src').textContent), null, { timeout: 30000 });
       let calls = await page.evaluate(() => window.__calls);
       ok(`phone ${lang}: the file made before the failure and the folder are undone ${JSON.stringify(calls.slice(1))}`, calls.some((c) => /^create:content:\/\/tree\/top:times-made-up\.docx$/.test(c)) && calls[calls.length - 1] === 'undo:1:1');
       await page.evaluate(() => { window.__failTtf = false; window.__calls = []; window.__same = ['times-made-up fonts/Times New Roman (PDF)-Regular.ttf']; });
-      await page.click('.convert-result button:has-text("Save"), .convert-result button:has-text("حفظ")'); await page.waitForFunction(() => /Saved in|حُفظ في/.test(document.querySelector('.sheet .src').textContent), null, { timeout: 30000 });
+      await page.click('.convert-result button:has-text("Save"), .convert-result button:has-text("حفظ")'); await page.waitForFunction(() => /Saved in|تم الحفظ في/.test(document.querySelector('.sheet .src').textContent), null, { timeout: 30000 });
       calls = await page.evaluate(() => window.__calls);
       ok(`phone ${lang}: a file already there is not written (only the document is) ${JSON.stringify(calls)}`, calls.length === 2 && /^plan:times-made-up\.docx\|times-made-up fonts\//.test(calls[0]) && /^create:content:\/\/tree\/top:times-made-up\.docx$/.test(calls[1]));
       if (lang === 'ar') { await page.evaluate(() => { for (const e of document.querySelectorAll('.sheet, .sheet-body')) e.scrollTop = 0; }); await settle(page); await page.screenshot({ path: path.join(process.env.KR_SHOTS || tmp, 'P1b-done-ar.png') }); }
@@ -560,7 +560,7 @@ async function placeChecks(browser, pdf) {
 
     // The sheet.
     for (const lang of ['en', 'ar']) {
-      const L = lang === 'en' ? { fonts: 'Fonts', inside: 'Inside the file', folder: 'In a folder', hint: /cut down to the letters/, made: /Word document \+ fonts, count: \d+/, word: 'Word' } : { fonts: 'الخطوط', inside: 'داخل الملف', folder: 'في مجلد', hint: /مقصورةً على ما استُعمل من حروفها/, made: /مستند Word وخطوطه، العدد: \d+/, word: 'Word' };
+      const L = lang === 'en' ? { fonts: 'Fonts', inside: 'Inside the file', folder: 'In a folder', hint: /cut down to the letters/, made: /Word document \+ fonts, count: \d+/, word: 'Word' } : { fonts: 'الخطوط', inside: 'داخل الملف', folder: 'في مجلد', hint: /مقتصرة على الحروف المستخدمة/, made: /مستند Word مع الخطوط \(العدد: \d+\)/, word: 'Word' };
       const { ctx, page } = await newPage(browser, lang, null, { width: 412, height: 915 }, { colorScheme: 'dark', deviceScaleFactor: 2 });
       try {
         await openConvert(page, lo);

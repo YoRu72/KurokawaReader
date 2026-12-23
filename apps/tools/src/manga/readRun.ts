@@ -55,7 +55,7 @@ const LIST_WAIT = 30_000, FIRST_PAGES = 3; let numbers = 0;
 const pause = (ms: number, signal: AbortSignal): Promise<void> => new Promise((ok, no) => { const t = setTimeout(ok, ms); signal.addEventListener('abort', () => { clearTimeout(t); no(new Error('aborted')); }, { once: true }); });
 /** Of several faults the one to tell: what the reader can do something about first. */
 const RANK: PageError['why'][] = ['offline', 'needs-page', 'limited', 'silent', 'network', 'source', 'expired', 'unreadable', 'locked', 'gone'];
-const worse = (a: PageError | undefined, b: PageError): PageError => (a && RANK.indexOf(a.why) <= RANK.indexOf(b.why) ? a : b);
+export const worse = (a: PageError | undefined, b: PageError): PageError => (a && RANK.indexOf(a.why) <= RANK.indexOf(b.why) ? a : b);
 export function errorOf(e: unknown, sourceId?: string): PageError {
   if (e instanceof PageError) { if (sourceId && !e.detail.sourceId) e.detail.sourceId = sourceId; return e; }
   // (A site that answered was reached, whatever the browser says of the connection.)

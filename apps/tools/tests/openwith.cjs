@@ -22,7 +22,7 @@ const load = (file) => { const esbuild = require(path.join(ROOT, 'node_modules',
 
 function table() {
   const T = JSON.parse(fs.readFileSync(path.join(A, 'openwith.json'), 'utf8')); const E = T.entries; const gen = E.filter((e) => e.generated);
-  ok('eight aliases written from the table (Media info the last), four hand-written ones switchable', gen.map((e) => e.alias).join() === 'KtArchive,KtArchiveShare,KtFolder,KtImage,KtText,KtAnyFile,KtBrowse,KtMediaInfo' && E.filter((e) => !e.generated).map((e) => e.alias).join() === 'KtSave,KtPickActivity,KtInstaller,KtPlayer');
+  ok('ten aliases written from the table (a manga backup the last), four hand-written ones switchable', gen.map((e) => e.alias).join() === 'KtArchive,KtArchiveShare,KtFolder,KtImage,KtText,KtAnyFile,KtBrowse,KtMediaInfo,KtFont,KtMangaBackup' && E.filter((e) => !e.generated).map((e) => e.alias).join() === 'KtSave,KtPickActivity,KtInstaller,KtPlayer');
   ok('defaults: picture, text, the catch-all and Media info off, the rest on', E.filter((e) => !e.on).map((e) => e.id).join() === 'image,text,any,mediaInfo');
   ok('every filter with path patterns has android:host="*" and content/file', gen.every((e) => e.filters.every((f) => !f.exts || (f.host === '*' && JSON.stringify(f.schemes) === '["content","file"]'))));
   const arc = E.find((e) => e.id === 'archive'); const exts = arc.filters[1].exts;
@@ -33,6 +33,7 @@ function table() {
   ok('text: VIEW and EDIT, subtitles and settings files by name', text.filters.every((f) => f.actions.includes('android.intent.action.EDIT')) && ['ass', 'ssa', 'srt', 'vtt', 'sub', 'lrc', 'md', 'log', 'ini', 'conf', 'cfg', 'yaml', 'toml', 'csv', 'nfo', 'm3u'].every((x) => text.filters[1].exts.includes(x)));
   ok('folder: resource/folder, inode/directory, vnd.android.document/directory and OpenIntents\' VIEW_DIRECTORY', ['resource/folder', 'inode/directory', 'vnd.android.document/directory'].every((m) => E.find((e) => e.id === 'folder').filters[0].mimes.includes(m)) && E.find((e) => e.id === 'folder').filters[1].actions[0] === 'org.openintents.action.VIEW_DIRECTORY');
   ok('browse: VIEW_DOWNLOADS and the storage roots', JSON.stringify(E.find((e) => e.id === 'browse').filters.map((f) => f.actions[0])) === '["android.intent.action.VIEW_DOWNLOADS","android.intent.action.VIEW"]');
+  ok('fonts: by type and by name, opened or shared, never every file', (() => { const f = E.find((e) => e.id === 'font').filters; return f[0].mimes.includes('font/ttf') && ['ttf', 'otf', 'ttc', 'woff2'].every((x) => f[1].exts.includes(x)) && f[2].actions.length === 2 && !f[2].mimes.includes('*/*'); })());
   ok('every entry named in English and Arabic', E.every((e) => e.label.en && /[؀-ۿ]/.test(e.label.ar)));
   for (const [dir, lang] of [['values', 'en'], ['values-ar', 'ar']]) {
     const xml = fs.readFileSync(path.join(A, 'res', dir, 'kt_openwith.xml'), 'utf8');
@@ -134,6 +135,8 @@ async function manifest() {
   ok('a folder (DocumentsUI\'s type): Open folder', who(v('vnd.android.document/directory', '/tree/primary%3ADownload')) === 'KtFolder');
   ok('«Open downloads»: Kurokawa Files', who({ action: 'android.intent.action.VIEW_DOWNLOADS' }) === 'KtBrowse');
   ok('two archives shared: Extract with Kurokawa and Save to device', who({ action: 'android.intent.action.SEND_MULTIPLE', mime: 'application/zip' }) === 'KtArchiveShare,KtSave');
+  ok('a manga backup by its ending, whatever its type is called: the Manga section, and nobody else', ['application/octet-stream', 'application/gzip2', 'application/x-unknown'].every((m) => who(v(m, '/d/mihon_2026-12-23_10-00.tachibk')) === 'KtMangaBackup'), who(v('application/octet-stream', '/d/mihon_2026-12-23_10-00.tachibk')));
+  ok('… shared: offered too, beside Save to device', who({ action: 'android.intent.action.SEND', mime: 'application/octet-stream' }) === 'KtMangaBackup,KtSave', who({ action: 'android.intent.action.SEND', mime: 'application/octet-stream' }));
   // (With the off ones turned on: what they would take.)
   const all = F; const whoAll = (intent) => [...new Set(all.filter((f) => matches(f, intent)).map((f) => f.component.replace(/^\./, '')))].sort().join(',');
   ok('turned on: a .srt called octet-stream → Edit with Kurokawa (and the catch-all)', whoAll(v('application/octet-stream', '/d/ep03.ar.srt')) === 'KtAnyFile,KtText', whoAll(v('application/octet-stream', '/d/ep03.ar.srt')));
@@ -148,7 +151,12 @@ async function manifest() {
   const PB = /\n {6}android:enableOnBackInvokedCallback="true"/;
   ok('predictive Back: the main activity, not the whole app', PB.test(out) && out.indexOf('enableOnBackInvokedCallback') > out.indexOf('<activity') && out.indexOf('enableOnBackInvokedCallback') < out.indexOf('</activity>') && (out.match(/enableOnBackInvokedCallback/g) ?? []).length === 1);
   // (Capture's keep-alive service: its one line taken out too; the file jobs' service and its Cancel.)
+  // (0.28: a text shared to the app's browser, by a name of its own beside the app's.)
+  const BS = /\n {4}<activity-alias android:name="\.KtBrowserShare"[\s\S]*?<\/activity-alias>/;
+  ok('a shared text: the app, and its browser by its own name; no two aliases of one name', BS.test(out) && /android:label="@string\/kt_browse"/.test(BS.exec(out)?.[0] ?? '') && new Set([...out.matchAll(/<activity-alias android:name="([^"]+)"/g)].map((m) => m[1])).size === (out.match(/<activity-alias /g) || []).length);
   const stripped = MS.reduce((o, re) => o.replace(re, ''), out).replace(BT, '').replace(RL, '').replace(MP, '$1 page on AniList or MyAnimeList: offered to open in the app (the show\'s page)$2').replace(PB, '').replace(/\n[ \t]*<meta-data android:name="android\.app\.shortcuts"[^\n]*\/>/, '') // (the app's icon held: tests/navplaces.cjs)
+    // (The home screen widget: KtHome.java.)
+    .replace(/\n {4}<receiver android:name="\.KtHome"[\s\S]*?<\/receiver>/, '')
     // (Android TV — tests/gamepad.cjs: the launcher category, the two features, the banner.)
     .replace(/\n\s*<category android:name="android\.intent\.category\.LEANBACK_LAUNCHER" \/>/, '').replace(/<uses-feature android:name="android\.(software\.leanback|hardware\.touchscreen)" android:required="false" \/>\n\s*/g, '').replace(' android:banner="@drawable/kt_tv_banner"', '').replace(/\n {4}<service android:name="\.KtService\$Capture"[^\n]*<\/service>/, '').replace(/\n {4}<service android:name="\.KtFileService"[^\n]*<\/service>\n {4}<receiver android:name="\.KtFileService\$Actions"[^\n]*>/, '').replace(/\n[ \t]*<!-- open-with:start[\s\S]*?<!-- open-with:end -->/, '').replace(/\n {4}<intent><action android:name="android\.intent\.action\.VIEW" \/><data android:mimeType="\*\/\*" \/><\/intent>/, '')
     .replace(/(<data android:scheme="file" \/>\n)\s*<data android:host="\*" \/>\n(\s*<data android:mimeType="application\/octet-stream" \/>\n)((?:\s*<data android:pathPattern="[^"]*torrent" \/>\n)+)/i, (m, a, b) => `${a}${b}        <data android:pathPattern=".*\\\\.torrent" />\n        <data android:pathPattern=".*\\\\..*\\\\.torrent" />\n`);
@@ -166,7 +174,9 @@ function logic(L) {
   ok('folder here → that folder; a file\'s folder; not on the phone → said so', step('folder', [it({ dir: true, path: '/s/D' })]).path === '/s/D' && step('folder', [it({ path: '/s/D/f.txt' })]).path === '/s/D' && step('folder', [it({ dir: true })]).why === 'notHere');
   ok('browse with nothing → Downloads; with a root → that folder', step('browse', []).to === 'downloads' && step('browse', [it({ dir: true, path: '/storage/emulated/0' })]).path === '/storage/emulated/0');
   ok('a link nobody can read → «unreadable»; nothing came → «nothing»', step('text', [it({ readable: false })]).why === 'unreadable' && step('any', []).why === 'nothing');
+  ok('font → the Fonts page, every file that came', step('font', [it({ name: 'a.ttf' }), it({ name: 'b.otf' })]).to === 'fonts' && step('font', [it({ name: 'a.ttf' }), it({ name: 'b.otf' })]).items.length === 2);
   ok('mediaInfo → the Media info sheet (a video handed in by Open with or Share)', step('mediaInfo', [it({ name: 'a.mkv' })]).to === 'mediainfo' && step('mediaInfo', [it({ name: 'a.mkv' })]).item.name === 'a.mkv');
+  ok('a manga backup → the Manga section', step('mangaBackup', [it({ name: 'a.tachibk' })]).to === 'manga');
   ok('image → viewer, text → editor, any → the sheet', step('image', [it()]).to === 'viewer' && step('text', [it()]).to === 'editor' && step('any', [it()]).to === 'any');
   const ts = new Uint8Array(564); ts[0] = ts[188] = ts[376] = 0x47; const m2ts = new Uint8Array(600); m2ts[4] = m2ts[196] = m2ts[388] = 0x47;
   ok('«.ts»: MPEG-TS and M2TS packets are video; TypeScript is not', L.sniffTs(ts) && L.sniffTs(m2ts) && !L.sniffTs(new TextEncoder().encode('import { h } from "./dom";\nexport const x: number = 1;\n'.repeat(10))) && !L.sniffTs(new Uint8Array([0x47])));
@@ -198,11 +208,12 @@ async function pages(C) {
   /** A page on the pretend phone with the «Open with» side of the plugin pretended too. */
   const open = async (lang, req, o = {}) => {
     const { page: p, errors } = await F.open(browser, { lang, pc: false, z, width: 360, height: 780 });
-    await p.addInitScript(({ req, K, tsBytes, mpegB64, ar1256 }) => {
+    if (o.addons) await p.addInitScript((l) => { localStorage.setItem('kt.settings', JSON.stringify({ addons: l })); }, o.addons);
+    await p.addInitScript(({ req, K, tsBytes, mpegB64, ar1256, tach }) => {
       const kt = window.Capacitor.Plugins.KurokawaTools; window.__done = []; window.__sets = []; window.__states = {}; window.__opened = []; window.__writes = []; window.__fetched = [];
       kt.openRequest = async () => ({ request: req ? JSON.stringify(req) : null }); kt.openDone = async (x) => { window.__done.push(x); };
       kt.openFetch = async ({ uri, dir }) => { window.__fetched.push(uri); const name = decodeURIComponent(uri.split('/').pop()); const to = `${dir || K + '/.cache'}/${name}`; window.__put(to, false, 1234567); return { path: to, size: 1234567 }; };
-      kt.uriRead = async ({ uri, path }) => { const k = path || uri; window.__reads = (window.__reads || 0) + 1; if (/app\.ts$/.test(k)) return { b64: tsBytes, size: 60, whole: true }; if (/clip\.ts$/.test(k)) return { b64: mpegB64, size: 5e8, whole: false }; return { b64: ar1256, size: 80, whole: true }; };
+      kt.uriRead = async ({ uri, path, offset = 0 }) => { const k = path || uri; window.__reads = (window.__reads || 0) + 1; if (/\.tachibk$/.test(k)) { const all = atob(tach), n = 3000; return { b64: btoa(all.slice(offset, offset + n)), size: all.length, whole: offset + n >= all.length }; } if (/app\.ts$/.test(k)) return { b64: tsBytes, size: 60, whole: true }; if (/clip\.ts$/.test(k)) return { b64: mpegB64, size: 5e8, whole: false }; return { b64: ar1256, size: 80, whole: true }; };
       kt.uriWrite = async (x) => { window.__writes.push(x); return { size: 1 }; };
       kt.archiveExisting = async () => ({ existing: [] }); kt.archiveFree = async () => ({ free: 3e10 });
       kt.openWithStates = async ({ names }) => ({ states: Object.fromEntries(names.map((n) => [n, window.__states[n] ?? 0])) });
@@ -213,7 +224,7 @@ async function pages(C) {
       kt.appsFor = async () => ({ apps: [{ pkg: 'com.example.pdfreader', cls: 'R', label: 'PDF Reader', icon: ic('#5b7fa6') }, { pkg: 'com.example.drive', cls: 'D', label: 'Drive', icon: ic('#4f8a6e') }] });
       kt.openIn = async (x) => { window.__opened.push(`${x.pkg}`); };
       kt.hashFile = async () => ({ md5: '0f343b0931126a20f133d67c2b018a3b', sha1: 'a9993e364706816aba3e25717850c26c9cd0d89d', sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' });
-    }, { req, K, tsBytes, mpegB64, ar1256 });
+    }, { req, K, tsBytes, mpegB64, ar1256, tach: o.tach ?? '' });
     await p.goto(`http://localhost:${port}/#/`); await p.waitForTimeout(700);
     if (req) { await p.evaluate(() => { location.hash = '#/open?kind=x&id=r1&t=1'; }); await p.waitForTimeout(o.wait ?? 1500);
       // (Then the page idle, unless the wait itself is what is measured: a machine at work takes longer than the number.)
@@ -245,6 +256,12 @@ async function pages(C) {
     ok('two archives shared: the extraction sheet at once', !!(await p.$('.sheet')) && (await p.evaluate(() => window.__calls)).filter((c) => c.startsWith('arcList:')).length >= 1);
     await p.close(); }
 
+  // A manga backup from a chat, only a link: read in pieces and shown on the Manga section's own page, nothing written.
+  { const tach = require('./helpers/mangaBackupMake.cjs').backup().toString('base64'); const { p, errors } = await open('en', { id: 'r9', kind: 'mangaBackup', caller: 'Telegram', items: [item({ uri: 'content://com.example.chat/a.tachibk', name: 'a.tachibk' })] }, { addons: ['files', 'archives', 'manga'], tach });
+    const there = await p.waitForSelector('.ml-backup [data-id="bring"]', { timeout: 40000 }).then(() => true, () => false);
+    ok('a manga backup: read in pieces, looked at on the Manga page, handed over once, nothing brought in yet', there && (await p.evaluate(() => location.hash)) === '#/manga/backup' && (await p.evaluate(() => window.__reads)) > 2 && JSON.stringify(await done(p)) === '[{"id":"r9","back":false}]' && !(await p.evaluate(() => /"al:/.test(localStorage.getItem('kt.manga.lib') ?? ''))), [there, await p.evaluate(() => [location.hash, window.__reads]), await done(p)]);
+    ok('a manga backup: no page errors', !errors.length, errors); await shot(p, 'openwith-manga.png'); await p.close(); }
+
   // A folder; a folder not on the phone; a link nobody can read.
   { const { p } = await open('en', { id: 'r4', kind: 'folder', caller: 'Solid Explorer', items: [item({ name: 'Sub', path: `${K}/Sub`, dir: true })] });
     ok('folder: Files at that folder', (await p.textContent('.files-title')) === 'Sub' && !!(await p.$('.files-row:has(.files-name[title="in.txt"])')));
@@ -255,7 +272,7 @@ async function pages(C) {
   { const { p } = await open('en', { id: 'r5', kind: 'folder', items: [item({ name: 'Camera', dir: true })] });
     ok('folder not on the phone: said calmly, with Try again and Close', /not on this phone/.test(await p.textContent('.empty')) && (await p.$$('.empty .btn')).length === 2); await p.close(); }
   { const { p } = await open('ar', { id: 'r6', kind: 'text', caller: 'Gmail', items: [item({ name: 'ملاحظات.txt', readable: false })] });
-    ok('unreadable link: a calm explanation in Arabic', /تعذّرت قراءة/.test(await p.textContent('.empty')));
+    ok('unreadable link: a calm explanation in Arabic', /تعذرت قراءة/.test(await p.textContent('.empty')));
     await p.click('.empty .btn.primary'); await p.waitForTimeout(400);
     ok('unreadable: Close hands back', (await done(p)).some((d) => d.back === true)); await p.close(); }
 
@@ -302,7 +319,7 @@ async function pages(C) {
     ok(`[${lang}] Files settings: «Show Kurokawa in other apps» and «Default apps»`, !!(await p.$('.ow-open-settings')) && !!(await p.$('.ow-open-defaults')));
     await p.click('.ow-open-settings'); await p.waitForTimeout(500);
     const rows = await p.$$eval('.ow-switch', (rs) => rs.map((r) => [r.querySelector('input').dataset.alias, r.querySelector('input').checked, r.querySelector('small').textContent]));
-    ok(`[${lang}] twelve switches, each with a line; picture, text, catch-all, Media info off`, rows.length === 12 && rows.every((r) => r[2].length > 10) && rows.filter((r) => !r[1]).map((r) => r[0]).join() === 'KtImage,KtText,KtAnyFile,KtMediaInfo', rows.map((r) => r.slice(0, 2)));
+    ok(`[${lang}] thirteen switches, each with a line; picture, text, catch-all, Media info off`, rows.length === 13 && rows.every((r) => r[2].length > 10) && rows.filter((r) => !r[1]).map((r) => r[0]).join() === 'KtImage,KtText,KtAnyFile,KtMediaInfo', rows.map((r) => r.slice(0, 2)));
     await shot(p, lang === 'en' ? 'openwith-settings.png' : 'openwith-settings-ar.png');
     const chip = (id) => p.$eval(`.pm-chips [data-pm="${id}"]`, (b) => b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true');
     ok(`[${lang}] file pickers: «its own browser» in force (read from the plugin), storage places off`, (await chip('own')) && !(await chip('storage')) && (await p.textContent('.pm-block .hint:not(.pm-kept)')).length > 40);
@@ -336,7 +353,7 @@ async function pages(C) {
       ok('switches: picture on, archive off and on again (back to as installed)', JSON.stringify(await p.evaluate(() => window.__sets)) === '["KtImage:on","KtArchive:off","KtArchive:default"]', await p.evaluate(() => window.__sets));
       await p.click('.ow-settings .sheet-actions .btn'); await p.waitForTimeout(500);
       const sets = await p.evaluate(() => window.__sets.slice(3));
-      ok('Reset to defaults: every entry back to as installed, the picture off again', sets.length === 12 && sets.every((s) => s.endsWith(':default')) && !(await p.$eval('input[data-alias="KtImage"]', (i) => i.checked)));
+      ok('Reset to defaults: every entry back to as installed, the picture off again', sets.length === 13 && sets.every((s) => s.endsWith(':default')) && !(await p.$eval('input[data-alias="KtImage"]', (i) => i.checked)));
       await p.evaluate(() => window.__back()); await p.waitForTimeout(400);
       // The chooser: a PDF has no Kurokawa way: the apps; Just once, then Always, then straight there.
       await p.click('.files-row:has(.files-name[title="book.pdf"])'); await p.waitForTimeout(600);

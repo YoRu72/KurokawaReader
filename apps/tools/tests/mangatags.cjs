@@ -98,7 +98,7 @@ const HOW = { genre: 'genre', theme: 'theme', format: 'format', content: 'conten
   const wrong = (list, f) => list.filter((x) => !f(x));
 
   /* the catalogue */
-  const md = wrong(MD, ([name, id, group]) => { const x = tagByMd(id); return x && tagName(x.id, 'en') === name && x.group === HOW[group]; });
+  const md = wrong(MD, ([name, id, group]) => { const x = tagByMd(id); return x && tagName(x.id, 'en').replace(' (Webtoon)', '') === name && x.group === HOW[group]; });
   ok('MangaDex: all 77 are there, by uuid, under their own name and in their group', MD.length === 77 && !md.length && TAGS.filter((x) => x.md).length === 77, md);
   ok('AniList: 19 genres and 430 tags, each on one tag only', new Set(TAGS.map((x) => x.genre).filter(Boolean)).size === 19 && TAGS.filter((x) => x.genre).length === 19 && TAGS.filter((x) => x.al).length === 430 && new Set(TAGS.map((x) => x.al).filter(Boolean)).size === 430, [TAGS.filter((x) => x.al).length]);
   const count = (g) => TAGS.filter((x) => x.group === g).length;
@@ -109,7 +109,7 @@ const HOW = { genre: 'genre', theme: 'theme', format: 'format', content: 'conten
 
   /* the names */
   const bad = [...NAMES].filter(([, n]) => n.length !== 5 || n.some((s) => !s.trim()));
-  ok('every tag, type, state and rating has its five names', !bad.length && TAGS.every((x) => NAMES.has(x.id)) && ['manga', 'manhwa', 'manhua', 'webtoon', 'other'].every((k) => NAMES.has(`type:${k}`)), bad);
+  ok('every tag, type, state and rating has its five names', !bad.length && TAGS.every((x) => NAMES.has(x.id)) && ['manga', 'manhwa', 'manhua', 'comic', 'european', 'latin', 'indonesian', 'thai', 'vietnamese', 'arabic', 'rest'].every((k) => NAMES.has(`type:${k}`)) && NAMES.size === new Set(NAMES.keys()).size, bad);
   for (const [i, lang] of ['en', 'ar', 'ja', 'ko', 'zh'].entries()) {
     const by = new Map(); const twice = []; for (const [id, n] of NAMES) { const k = wordKey(n[i]); if (by.has(k)) twice.push([n[i], by.get(k), id]); by.set(k, id); }
     ok(`no two share a name in ${lang}, whatever its spelling`, !twice.length, twice);
@@ -135,7 +135,7 @@ const HOW = { genre: 'genre', theme: 'theme', format: 'format', content: 'conten
     ja: { 'いせかい': 'isekai', 'ロマンス': 'romance', '読切': 'oneshot', 'グルメ': 'cooking', 'オールカラー': 'full-color', 'タイムリープ': 'time-travel', '幼馴染': 'childhood-friends' },
     ko: { '흡혈귀': 'vampires', '전생': 'reincarnation', '회귀물': 'regression', '올컬러': 'full-color', '치유': 'iyashikei' },
     zh: { '轉生': 'reincarnation', '校园': 'school-life', '重生': 'regression', '修仙': 'cultivation', '耽美': 'boys-love', '戀愛': 'romance', '热血': 'action', '後宮': 'harem' },
-    en: { 'Shounen Ai': 'boys-love', 'shoujo-ai': 'girls-love', 'Sci Fi': 'sci-fi', 'Boys&#039; Love': 'boys-love', 'BOYS LOVE': 'boys-love', 'Girls’ Love': 'girls-love', 'one shot': 'oneshot', 'Slice Of Life': 'slice-of-life', 'Samurais': 'samurai', 'Shoujo(G)': 'shoujo', 'Completed': 'status:finished', 'NTR': 'netorare', 'Webtoons': 'type:webtoon' },
+    en: { 'Shounen Ai': 'boys-love', 'shoujo-ai': 'girls-love', 'Sci Fi': 'sci-fi', 'Boys&#039; Love': 'boys-love', 'BOYS LOVE': 'boys-love', 'Girls’ Love': 'girls-love', 'one shot': 'oneshot', 'Slice Of Life': 'slice-of-life', 'Samurais': 'samurai', 'Shoujo(G)': 'shoujo', 'Completed': 'status:finished', 'NTR': 'netorare', 'Webtoons': 'long-strip', 'Long Strip': 'long-strip', 'Comics': 'type:comic', 'BD': 'type:european', 'Other': 'type:rest' },
   };
   const all = Object.entries(WORDS).flatMap(([l, w]) => Object.entries(w).map(([a, b]) => [l, a, b])); const off = wrong(all, ([, a, b]) => wordOf(a) === b).map((x) => [...x, wordsOf(x[1])]);
   ok(`${all.length} words in ${Object.keys(WORDS).length} languages land on the right tag`, all.length >= 40 && !off.length, off);
@@ -160,7 +160,8 @@ const HOW = { genre: 'genre', theme: 'theme', format: 'format', content: 'conten
   ok('types and states are found as well', ids('manhwa')[0] === 'type:manhwa' && ids('مانهوا', 'ar')[0] === 'type:manhwa' && ids('finished')[0] === 'status:finished');
   ok('a near miss finds it when nothing else does', ids('isekia')[0] === 'isekai' && ids('magical gril')[0] === 'magical-girls' && ids('romnce')[0] === 'romance', [ids('isekia'), ids('romnce')]);
   ok('a tag for adults is found only with the switch, and nothing is offered in its place', ids('hentai').length === 0 && ids('smut').length === 0 && ids('erotica').length === 0 && ids('hentai', 'en', true)[0] === 'hentai' && ids('erotica', 'en', true)[0] === 'rating:erotica', [ids('hentai'), ids('erotica')]);
-  ok('what can only be left out says so', findTags('loli', { lang: 'en', adult: false }).every((x) => x.id !== 'loli' || x.outOnly === true) && ids('loli').includes('loli'));
+  ok('a foreign word is not found by its middle, an own one is', !ids('time').includes('romance') && ids('time').includes('time-travel') && ids('travel').includes('time-travel'));
+  ok('what can only be left out says so, and is there with the switch alone', findTags('loli', { lang: 'en', adult: true }).find((x) => x.id === 'loli')?.outOnly === true && !ids('loli').length && !ids('shota').length && !ids('adult cast').includes('adult-cast'), [ids('loli'), ids('adult cast')]);
   const typed = ['i', 'is', 'ise', 'ح', 'حر', 'حري', '魔', '魔法', '전', '전생', 'сё', 'сёдз', 'school li', 'dövüş', 'th', 'love tr', 'سفر', '学园', 'いせ', 'zom'];
   for (const q of typed) ids(q); const times = []; for (let n = 0; n < 5; n++) for (const q of typed) { const t = performance.now(); ids(q); times.push(performance.now() - t); }
   times.sort((a, b) => a - b); ok(`with ${TAGS.length} tags a search takes a few milliseconds at most`, times[Math.floor(times.length * 0.9)] < 12, times.slice(-5));

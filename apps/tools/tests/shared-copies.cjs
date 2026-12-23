@@ -36,7 +36,7 @@ console.log(`hand-over copies the same as the Reader's apart from the names: han
 // data rule: its page's script, styles and frame the same once the names are set aside, its words the same keys in the
 // same five languages, every Rust function the same but main.rs's electron_data (Tools' data rule).)
 {
-  const normS = (x) => normH(x).replace(/APPSetup|APP Setup/g, 'APP_SETUP').replace(/kurokawa(reader|tools)-setup/g, 'APP_SETUP').replace(/K[RT]_SETUP_APP_EXE/g, 'X').replace(/k[rt]-inner-setup\.exe/g, 'INNER').replace(/APP-setup-|APP-\{\}-installer/g, (m) => m.replace('APP', 'A')).replace(/"تثبيت (KurokawaReader|أدوات كروكاوا|APP)"/g, 'T').replace(/apps\/(reader|tools)\/package\.json/g, 'PKG').replace(/^\/\/.*$|^\/\*[\s\S]*?\*\/|^ *#.*$/gm, '');
+  const normS = (x) => normH(x).replace(/APPSetup|APP Setup/g, 'APP_SETUP').replace(/kurokawa(reader|tools)-setup/g, 'APP_SETUP').replace(/K[RT]_SETUP_APP_EXE/g, 'X').replace(/k[rt]-inner-setup\.exe/g, 'INNER').replace(/APP-setup-|APP-\{\}-installer/g, (m) => m.replace('APP', 'A')).replace(/"تثبيت (KurokawaReader|قارئ كروكاوا|أدوات كروكاوا|APP)"/g, 'T').replace(/apps\/(reader|tools)\/package\.json/g, 'PKG').replace(/^\/\/.*$|^\/\*[\s\S]*?\*\/|^ *#.*$/gm, '');
   const S = (app, f) => fs.readFileSync(path.join(A, app, 'desktop-tauri', 'setup', f), 'utf8');
   const bad = [];
   for (const f of ['ui/setup.js', 'ui/setup.css', 'ui/index.html', 'src-tauri/tauri.conf.json']) if (normS(S('tools', f)) !== normS(S('reader', f))) bad.push(f);

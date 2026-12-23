@@ -9,6 +9,7 @@
 // A row already among the downloads says so (queued, downloading 42 %, downloaded — kept up as the engine changes);
 // tapping a downloaded one plays the file from the disk (src/streams/localFirst.ts, Harbor's stremio-layout.tsx).
 import { h, icon, iconButton, toast, openSheet, onLongPress, pickButton, fadeEdges } from '../ui/dom';
+import { menuCards } from './menuCards';
 import { t, localDigits, formatBytes } from '../i18n';
 import { fmtTime } from '../player/source';
 import { getSettings, updateSettings } from '../settings';
@@ -166,12 +167,12 @@ export function streamListSheet(o: StreamListOpts): StreamList {
   const add = async (s: StreamItem, choose: boolean) => { try { if (await o.onAdd(s, choose)) sh.close(); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } };
   const menu = (s: StreamItem, at?: Event) => {
     const m = openSheet(s.release.title || s.sourceName, t('close'), { stack: true, at }); m.el.classList.add('stream-menu');
-    const item = (ic: string, label: string, fn: () => void) => m.body.append(h('button', { type: 'button', class: 'dest-row', onclick: () => { m.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label)));
+    const M = menuCards(m); const { row: item } = M.card(), copy = M.card();
     const link = s.url ?? (s.infoHash ? s.release.link : s.externalUrl ?? '');
     if (s.url || s.infoHash) item('play', t('play'), () => { sh.close(); o.onPlay(s); });
-    if (link) item('copy', t('copyLink'), () => void navigator.clipboard?.writeText(link).then(() => toast(t('copied'))).catch(() => undefined));
-    if (link) item('external', t('streamOpenOther'), () => void openExternal(link));
     if (s.url || s.infoHash) item('download', t('download'), () => void add(s, false));
+    if (link) copy.row('copy', t('copyLink'), () => void navigator.clipboard?.writeText(link).then(() => toast(t('copied'))).catch(() => undefined));
+    if (link) copy.row('external', t('streamOpenOther'), () => void openExternal(link));
     // (Not cached yet: a service that fetches for later — TorBox — asked to, so it plays at once next time; Harbor's
     // «Cache on debrid».)
     if (s.infoHash && !cachedOn(s).length) void import('../streams/cacheLater').then(async (C) => { const d = await C.cacheService(); if (d && m.el.isConnected) item('cloud', t('streamCacheOn', { service: d.name }), () => void C.cacheLater(s, d)); }).catch(() => undefined);

@@ -85,7 +85,7 @@ function fontHost(): { put(name: string, b: Uint8Array): Promise<string>; remove
 }
 /** A family's font file: the app's Uthman, the app's Latin font, one added to the app or one of the reader's font
  *  folder (a web font as the plain file it was made from); its file name. null when it is none of them. */
-async function familyFile(fam: string): Promise<{ name: string; bytes: Uint8Array } | null> {
+export async function familyFile(fam: string): Promise<{ name: string; bytes: Uint8Array } | null> {
   const k = fam.toLowerCase(); const FS = await import('./fontSources');
   if (k === UTHMAN_SUB_FONT.toLowerCase()) return { name: 'uthman.ttf', bytes: await FS.bundledFileBytes() };
   const { LATIN_DEFAULT } = await import('./subFallback'); if (k === LATIN_DEFAULT.toLowerCase()) return { name: 'latin.ttf', bytes: await FS.latinFileBytes() };

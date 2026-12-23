@@ -83,11 +83,11 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   // (The phone remote and the LAN finder: remote.rs.)
   remote: ['kt_remote', ['o']], remotePush: ['kt_remote_push', ['o']], lanIdentity: ['kt_lan_identity', []], lanFind: ['kt_lan_find', ['o']],
   // (Temporary files: tempfiles.rs; the connection check: commands.rs.)
-  tempUsage: ['kt_temp_usage', []], tempClear: ['kt_temp_clear', []], netCheck: ['kt_net_check', []],
+  tempUsage: ['kt_temp_usage', []], tempClear: ['kt_temp_clear', []], tempDrop: ['kt_temp_drop', ['p']], copyFile: ['kt_copy_file', ['p']], netCheck: ['kt_net_check', []],
   // (Settings → Window and the tray, the link scheme, the app's memory: winextras.rs; the player on the taskbar and the
   // system's media controls: playbar.rs; Discord: discord.rs.)
   winPrefs: ['kt_win_prefs', ['o']], scheme: ['kt_scheme', ['o']], procMemory: ['kt_proc_memory', []],
-  playbar: ['kt_playbar', ['o']], playbarArt: ['kt_playbar_art', ['o']], discord: ['kt_discord', ['o']],
+  playbar: ['kt_playbar', ['o']], playbarArt: ['kt_playbar_art', ['o']], /* (the taskbar menu: jumplist.rs) */ jumpList: ['kt_jump_list', ['o']], discord: ['kt_discord', ['o']],
   // (Casting to a television: castlink.rs over kt-core's cast/.)
   cast: ['kt_cast', ['o']] };
 // (The shell's own events: no channel in the preload.)
@@ -194,7 +194,7 @@ function loadBridge(boot) {
   }
 
   // The shell's own methods: each one command, its object under «o».
-  const ownSamples = { filesJob: { id: 'fj-1', op: 'move', paths: ['/a/x', '/a/D'], dest: '/b', conflict: 'ask' }, filesCancel: { id: 'fj-1' }, filesAnswer: { id: 'fj-1', answer: 'keepAll' },
+  const ownSamples = { filesJob: { id: 'fj-1', op: 'move', paths: ['/a/x', '/a/D'], dest: '/b', conflict: 'ask' }, filesCancel: { id: 'fj-1' }, filesAnswer: { id: 'fj-1', answer: 'keepAll' }, copyFile: '/a/one b.gif',
     updateDownload: { beta: false }, filesStat: { path: '/a/x' }, writeBytes: { path: '/a/x.png', b64: 'AAEC' }, filesMkdir: { path: '/a/New' }, filesRename: { path: '/a/x', name: 'y' },
     fileSearch: { text: 'report ext:pdf', kinds: ['document'], sizeMin: 1024, sizeMax: 1048576, after: 1700000000000, before: 1800000000000, sort: 'date', desc: true, limit: 500 },
     filesIndex: { what: 'sizes', args: '{"dir":"/a/Videos"}' }, fileSearchAdd: { path: '/a/Videos' }, fileSearchRemove: { path: '/a/Videos' }, fileSearchExclude: { root: '/a/Videos', path: '/a/Videos/old', remove: false }, fileSearchPause: { paused: true, pauseOnBattery: false },
@@ -211,10 +211,10 @@ function loadBridge(boot) {
     fontWindow: { id: 'fw-1', url: 'https://fonts.example.invalid/face/a.htm', title: 'T', hosts: ['fonts.example.invalid'] }, fontWindowFiles: { id: 'fw-1' }, fontWindowGo: { id: 'fw-1', url: 'https://fonts.example.invalid/get/a.ttf' }, fontWindowClear: { id: 'fw-1' } ,
     mpvOpen: { url: 'C:\\v\\a b.mkv', options: { paused: false, start: '12.5', slang: 'ara,ar', 'http-header-fields': 'Referer: https://h/' } }, mpvCommand: { args: ['seek', '12.500', 'absolute'] }, mpvFontRemove: 'Made Up (1).ttf', mpvSet: { name: 'volume', value: '80' },
     mpvGet: { name: 'time-pos' }, mpvTimeRate: { ms: 1000 }, mpvShot: { name: 'Show 01 12.5s.png', subs: true }, mpvFrame: { subs: false, format: 'png' }, mpvPipEnter: { w: 1920, h: 1080 }, mpvPipExit: { show: true }, mpvBox: { left: 10, top: 60, width: 640, height: 360, clipLeft: 10, clipTop: 60, clipWidth: 640, clipHeight: 300, radius: 18, show: true, cssViewW: 1100, cssViewH: 740 }, mpvStill: { path: 'C:\\v\\a b.mkv', px: 240 }, mpvBg: { op: 'set', name: 'pause', value: 'yes' }, mpvRect: { cssLeft: 0, cssTop: 40, cssWidth: 1100, cssHeight: 619, cssViewW: 1100, cssViewH: 740 },
-    saveBytes: { dir: 'Screenshots/Frieren', name: 'Frieren 01 03.12.500.png', b64: 'AAEC' }, revealPath: '/d/Kurokawa/Screenshots/Frieren/Frieren 01 03.12.500.png',
+    tempDrop: '/tmp/kurokawa-clip/gif-1', saveBytes: { dir: 'Screenshots/Frieren', name: 'Frieren 01 03.12.500.png', b64: 'AAEC' }, revealPath: '/d/Kurokawa/Screenshots/Frieren/Frieren 01 03.12.500.png',
     subpopPush: { text: 'A line', lang: 'en', paused: false }, subpopSize: { big: true }, svpApply: { target: '48' }, musicPlay: { urls: ['C:\\m\\a.flac', 'C:\\m\\b.flac'], index: 1, volume: 80, replayGain: 'track' }, musicCommand: { op: 'seek', pos: 12.5 },
     remote: { on: true, page: '<!doctype html>' }, remotePush: { state: '{"idle":true}' }, lanFind: { ms: 1500 },
-    winPrefs: { onTop: true, pauseMin: false }, scheme: { scheme: 'stremio', on: true }, playbar: { playing: true, title: 'Show 01', pos: 12.5, dur: 1440 }, playbarArt: { rgba: 'AAEC', size: 1 }, discord: { appId: '0', presence: null }, cast: { m: 'cast.seek', o: { to: 12.5 } } };
+    winPrefs: { onTop: true, pauseMin: false }, scheme: { scheme: 'stremio', on: true }, playbar: { playing: true, title: 'Show 01', pos: 12.5, dur: 1440 }, playbarArt: { rgba: 'AAEC', size: 1 }, jumpList: { groups: [{ title: 'Continue watching', items: [{ title: 'Show', sub: 'Episode 3', link: 'kurokawatools://go/play/anime%3A1/_/3' }] }] }, discord: { appId: '0', presence: null }, cast: { m: 'cast.seek', o: { to: 12.5 } } };
   for (const [m, [cmd, ks]] of Object.entries(OWN)) {
     tCalls = []; await kt[m](ownSamples[m]);
     tCalls = tCalls.filter((c) => c.cmd !== 'kt_state');
@@ -589,7 +589,8 @@ function loadBridge(boot) {
     const brTell = (o) => setTimeout(() => (D.brSubs || []).forEach((f) => f(o)), 5);
     const brGuard = { ask: null, dropped: 0, tabs: 1 };
     const brAct = (o) => (o.act === 'list' ? (D.br ? [{ label: 'ktb-keep-1', visible: false, url: 'about:blank' }, { label: 'ktb-browse-2', active: true, visible: true, url: D.br.url }] : [])
-      : o.act === 'state' ? { tabs: Array(brGuard.tabs).fill({}), ask: brGuard.ask, dropped: brGuard.dropped }
+      : o.act === 'state' ? { tabs: Array(brGuard.tabs).fill({}), ask: brGuard.ask, dropped: brGuard.dropped, back: D.br.url !== 'about:blank' && brGuard.at > 0, fwd: brGuard.at === 0, start: D.br.url === 'about:blank' }
+      : o.act === 'cmd' && /^(go|back|forward|new|reopen)$/.test(o.cmd.act) ? (brGuard.at = o.cmd.act === 'back' ? 0 : 1, brGuard.tabs += o.cmd.act === 'new' || o.cmd.act === 'reopen' ? 1 : 0, D.br.url = o.cmd.act === 'new' ? 'about:blank' : o.cmd.act === 'back' ? cfg.base + '/site/' : cfg.base + '/site/popup', true)
       : o.act === 'cmd' && o.cmd.act === 'answer' ? (brGuard.ask = null, true) : o.act === 'cmd' && o.cmd.act === 'tab' ? (brGuard.tabs = 2, D.br.url = o.cmd.url, true) : o.act === 'cmd' && o.cmd.act === 'close' ? (brGuard.tabs = 1, D.br.url = cfg.base + '/site/', true)
       : o.act === 'cmd' ? (brTell({ kind: 'links', url: D.br.url, title: 'KR site', links: [{ href: cfg.base + '/site/file.epub', text: 'f', kind: 'a' }], ua: 'UA' }), true)
       : o.act === 'eval' ? (/magnet:/.test(o.js) ? brTell({ kind: 'download', url: JSON.parse(o.js.slice(16, -1)) }) : /"dl"/.test(o.js) ? brTell({ kind: 'download', url: cfg.base + '/site/file.epub', name: 'f.epub', referer: D.br.url, cookie: 'kr_site=1' }) : /"pop"/.test(o.js) ? brGuard.dropped++ : /location\.href/.test(o.js) ? (brGuard.ask = JSON.parse(o.js.slice(16, -1))) : 0, true)
@@ -635,7 +636,7 @@ function loadBridge(boot) {
     const p6r = res.filter((r) => /^desktop:/.test(r.name));   // (12 since DL1-C: «closing the window follows «Keep running in the background»»; 13 with FONTNET-G's font window; 14 with PC mpv's.)
     assert.ok(p6r.length === 14 && p6r.some((r) => /font window/.test(r.name)) && p6r.some((r) => /mpvAvailable/.test(r.name)) && p6r.every((r) => r.ok), 'the P6 checks against the pretend shell: ' + JSON.stringify(p6r.filter((r) => !r.ok)));
     const p7b = res.filter((r) => /^browser:/.test(r.name));
-    assert.ok(p7b.length === 9 && p7b.filter((r) => r.name !== 'browser: the app\'s requests carry the browser\'s cookies').every((r) => r.ok), 'the P7 browser checks against the pretend browser: ' + JSON.stringify(p7b.filter((r) => !r.ok)));
+    assert.ok(p7b.length === 11 && p7b.filter((r) => r.name !== 'browser: the app\'s requests carry the browser\'s cookies').every((r) => r.ok), 'the P7 browser checks against the pretend browser: ' + JSON.stringify(p7b.filter((r) => !r.ok)));
     assert.ok(sent2.filter((c) => c.cmd === 'kt_selftest_desk').every((c) => c.args && c.args.o && typeof c.args.o.act === 'string'), 'kt_selftest_desk takes its object under «o»');
     assert.ok(p7.length === 8 && p7.filter((r) => r.required).every((r) => r.ok) && p7.filter((r) => !r.required).length === 3, 'the P7 checks against the pretend disk (the 7-Zip ones not required without wantSeven): ' + JSON.stringify(p7.filter((r) => r.required && !r.ok)));
     const p3 = res.filter((r) => /^(files|deletePath|archiveFree|font|megaDecrypt)/.test(r.name));

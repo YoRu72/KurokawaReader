@@ -35,7 +35,7 @@ export function openViewer(items: ViewItem[], start: number, o: { onGone?(path: 
     const x = it(p); const parts: string[] = []; if (x.t !== undefined) parts.push(t('capAtTime', { time: timeLabel(x.t) }));
     // (A picture from a link: its post — the author, the link, the post's words.)
     if (x.from) { if (x.from.author) parts.push(t('lkByAuthor', { name: x.from.author })); parts.push(t('lkFromLink', { link: x.from.link })); if (x.from.text) parts.push(x.from.text.slice(0, 200)); }
-    if (x.kind === 'clip') { if (x.end !== undefined && x.t !== undefined) parts.push(`${timeLabel(x.t)} – ${timeLabel(x.end)}`); } else if (img.naturalWidth) parts.push(`${img.naturalWidth}×${img.naturalHeight}`);
+    if (x.kind === 'clip') { if (x.end !== undefined && x.t !== undefined) parts.push(`${timeLabel(x.t)} – ${timeLabel(x.end)}`); } else if (img.naturalWidth) parts.push(`\u2066${img.naturalWidth}×${img.naturalHeight}\u2069`);
     const n = await sizeOf(x.path); if (n) parts.push(formatBytes(n)); return parts.join(' · ');
   };
   const v = openPictures({
@@ -44,6 +44,8 @@ export function openViewer(items: ViewItem[], start: number, o: { onGone?(path: 
     own: (p) => { const x = it(p); if (x.kind !== 'clip' || mpvOnly()) return null; const el = h('video', { class: 'cap-view-vid', controls: true, playsinline: true, preload: 'metadata' }) as HTMLVideoElement; void itemUrl(x.path).then((u) => { if (u) el.src = u; }); return { el, stop: () => { el.pause(); el.removeAttribute('src'); } }; },
     onPlay: (p) => void play(it(p)),
     actions: [
+      // (A GIF or a clip goes on in the GIF editor.)
+      { id: 'gif-edit', icon: 'gif', label: t('gifMakeHere'), when: (p) => !isWeb(p.id) && ['gif', 'clip'].includes(it(p).kind), run: (p) => { const x = it(p); void import('../gif/open').then((m) => m.openGif({ files: [x.path], name: x.name }, t('gifMakeWhy'), () => v.close())); } },
       isPc() ? { id: 'folder', icon: 'folder', label: t('openFolder'), when: (p) => !isWeb(p.id), run: (p) => showFolder(p.id) } : { id: 'share', icon: 'share', label: t('share'), when: (p) => !isWeb(p.id), run: (p) => shareItems([p.id]) },
       { id: 'delete', icon: 'trash', label: t('delete'), key: 'Delete', run: (p) => remove(p) },
     ],

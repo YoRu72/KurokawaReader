@@ -4,7 +4,7 @@
 // Accents, case, hyphens, spaces and a plural's s make no difference (tags.ts wordKey), so each word stands here once; a
 // name the tag already has in tagNames.ts does not. a+b: the word means both. Fetched only when the first word is looked up.
 export const TAG_ALIASES = `
--|all|todos|todas|tous|semua|semua genre|tümü|hepsi|tất cả|any|any type|none|all genres|all types|all themes|tüm türler|todos os gêneros|todos los géneros|ทั้งหมด|الكل|كل التصنيفات|全部|すべて|전체|unknown|misc|miscellaneous|raw|anime|animated|animación|live action|realidad|oel|pulp|personal|user created|exclusive|new|updating|hidden|project|reverse|en|extra|drop|old man|おじさん|大叔|아저씨|纯爱|mother|madre|sister|aunt|cousin|siblings
+-|all|todos|todas|tous|semua|semua genre|tümü|hepsi|tất cả|any|any type|none|all genres|all types|all themes|tüm türler|todos os gêneros|todos los géneros|ทั้งหมด|الكل|كل التصنيفات|全部|すべて|전체|unknown|misc|miscellaneous|raw|anime|animated|animación|live action|realidad|pulp|personal|user created|exclusive|new|updating|hidden|project|reverse|en|extra|drop|old man|おじさん|大叔|아저씨|纯爱|mother|madre|sister|aunt|cousin|siblings
 action|acción|ação|aksiyon|aksi|azione|боевик|экшен|экшн|бойовик|екшн|hành động|แอ็คชั่น|แอคชั่น|acció|热血|action alt
 adventure|aventura|aventure|macera|petualangan|avventura|приключения|пригоди|phiêu lưu|ผจญภัย|冒険|冒険もの|مغامرات
 action+adventure|action & adventure|アクション・アドベンチャー
@@ -87,7 +87,7 @@ award-winning|premiado|contest winning|ödüllü|de prestigi|漫画賞|受賞|ح
 doujinshi|doujin|dojin|додзинси|доджінші|fanmade|fanfic|фанфик|โดจิน|同人|二次创作|دوجين|دوجنشي|فن معجبين
 fan-colored|fan coloured|hayran renklendirmesi|colorizado por fãs|coloreado por fans
 full-color|full colour|full collor|a color|colorido|todo color|tam renkli|truyện màu|в цвете|en couleur|ภาพสี|カラー|オールカラー|彩色|올컬러|ملون|ملونة
-long-strip|tira larga|tira longa|uzun şerit|타테요미|縦スクロール|タテ読み|타테|长条漫
+long-strip|tira larga|tira longa|uzun şerit|타테요미|縦スクロール|タテ読み|타테|长条漫|japanese webtoons|вебтун|เว็บตูน|웹툰물|縦読みマンガ|webtoon漫画|ويبتونز
 official-colored|official coloured|colorido oficial|color oficial|resmi renkli|官方彩色|公式カラー|ملون رسميًا
 oneshot|single chapter|tek bölüm|ваншот|yomikiri|histoires courtes|historias cortas|historia corta|short story|short|短篇|短編|読切|ワンショット|มังงะสั้น|단편만화|ون شوت|وان شوت|قصة قصيرة
 self-published|autopublicado|bağımsız yayın|indie|同人出版|مستقل
@@ -356,8 +356,10 @@ poverty|poor|pobreza|бедность|贫穷|فقير
 type:manga|манга|манґа|มังงะ|มังงะญี่ปุ่น|japanese|漫画|マンガ|만화|مانغا|مانجا ياباني|jp
 type:manhwa|manwha|manwha korean|korean|korea|манхва|маньхва|มังงะเกาหลี|มันฮวา|มังฮวา|韩国|マンファ|مانهوا كوري|مانهوا كورية|مانهوا كوريا|kr
 type:manhua|chinese|маньхуа|มังงะจีน|มันฮัว|มังฮัว|국漫|中国|国产漫画|マンホア|مانها صيني|مانها صينية|cn|manfra chinese
-type:webtoon|japanese webtoons|вебтун|เว็บตูน|웹툰물|縦読みマンガ|webtoon漫画|ويبتونز
-type:other|otro|outro|autre|diğer|другое|other asian|comic|comix|bd|hq|hqs|çizgi roman|cartoon|western comics|graphic novel|novela gráfica|komik|комикс|комікс|manfra|欧美|欧美漫画|美漫|其它|كوميك|كوميكس|غير ذلك
+type:comic|comix|oel|hq|hqs|çizgi roman|cartoon|western comics|graphic novel|novela gráfica|komik|комикс|комікс|欧美|欧美漫画|美漫|アメコミ|كوميك
+type:european|bd|manfra
+type:vietnamese|vncomic
+type:rest|otro|outro|autre|diğer|другое|other asian|其它|غير ذلك
 status:ongoing|publishing|releasing|en curso|em andamento|en cours|devam ediyor|выходит|продолжается|онгоинг|berjalan|đang tiến hành|กําลังอัปเดต|ยังไม่จบ|updating series|連載|连载|مستمرة
 status:finished|completa|completas|completos|completed|complete|completo|completado|finalizado|terminé|terminado|tamamlandı|завершён|завершено|tamat|hoàn thành|full trọn bộ|จบแล้ว|การ์ตูนที่จบแล้ว|完結済み|완결만|مكتملة|منتهية|منتهي
 status:hiatus|hiatus|paused|en pause|en pausa|em hiato|durduruldu|приостановлен|заморожен|tạm ngưng|พักชั่วคราว|休載|连载暂停|متوقف|متوقفة

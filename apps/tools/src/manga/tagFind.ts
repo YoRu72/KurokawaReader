@@ -2,7 +2,7 @@
 // name and alias in every language. Names are here from the start; the aliases (tagAlias.ts) come with loadAliases(),
 // which a screen calls when it opens. The index is built once, on the first search: after that one takes a few
 // milliseconds at most with every tag there is.
-import { NAMES, TAGS, ownFind, ownIds, plain, saysChild, tagById, tagName, wordKey } from './tags';
+import { NAMES, TAGS, mayName, ownFind, ownIds, plain, saysChild, tagById, tagName, wordKey } from './tags';
 import { fuzzyScore } from '../util/fuzzy';
 
 /** A tag's id, or 'type:manhwa', 'status:finished', 'rating:erotica' (tagNames.ts, at its end). */
@@ -28,7 +28,8 @@ export function loadAliases(): Promise<void> {
 }
 const names = (): Map<string, WordId[]> => {
   if (!byName) {
-    byName = new Map(); for (const [id, list] of NAMES) for (const n of list) { const k = wordKey(n); if (!byName.has(k)) byName.set(k, [id]); }
+    // («Long Strip (Webtoon)»: either word is it.)
+    byName = new Map(); for (const [id, list] of NAMES) for (const n of list) for (const x of [n, ...n.split(/ ?[(（）)]/)]) { const k = wordKey(x); if (k && !byName.has(k)) byName.set(k, [id]); }
     // (AniList's own name, where the app says it in another way: «Male Harem».)
     for (const x of TAGS) if (x.al && !byName.has(wordKey(x.al))) byName.set(wordKey(x.al), [x.id]);
   }
@@ -86,7 +87,7 @@ function rows(): Row[] {
     return { id, adult, outOnly, words, hay: `\n${words.map((w) => (w.key === w.plain ? w.key : `${w.plain}\n${w.key}`)).join('\n')}\n` };
   };
   const other = [...NAMES.keys()].filter((id) => id.includes(':'));
-  return (index = [...TAGS.map((x) => make(x.id, !!x.adult, x.young === 'never')), ...other.map((id) => make(id, HIDDEN.has(id), false))]);
+  return (index = [...TAGS.map((x) => make(x.id, !mayName(x, false), x.young === 'never')), ...other.map((id) => make(id, HIDDEN.has(id), false))]);
 }
 const LANGS = ['en', 'ar', 'ja', 'ko', 'zh'];
 const WELL_KNOWN = new Set(['genre', 'theme', 'format', 'audience']);
@@ -109,7 +110,9 @@ export function findTags(text: string, o: { lang: string; adult: boolean; limit?
       hits.push({ score: best + (tag && !WELL_KNOWN.has(tag.group) ? (tag.group === 'more' ? 6 : 3) : 0), f: { id: r.id, name: tagName(r.id, o.lang), ...(by.lang === mine ? {} : { by: by.text }), ...(r.outOnly ? { outOnly: true } : {}) } });
     }
   };
-  scan((w) => (w.key === k ? 0 : w.plain.startsWith(q) || w.key.startsWith(k) ? 10 : ` ${w.plain}`.includes(` ${q}`) ? 20 : w.plain.includes(q) || w.key.includes(k) ? 30 : -1), true);
+  // (In the middle of a word only in the reader's own language or in English: «time» is not the Italian «sentimentale».)
+  const inner = (w: Word) => w.lang === mine || w.lang === 0 || !/[a-z]/.test(q);
+  scan((w) => (w.key === k ? 0 : w.plain.startsWith(q) || w.key.startsWith(k) ? 10 : ` ${w.plain}`.includes(` ${q}`) ? 20 : inner(w) && (w.plain.includes(q) || w.key.includes(k)) ? 30 : -1), true);
   // (Scoring a near miss is slow: only words that share two letter pairs in five with what was typed are scored. And a
   // word that names a hidden tag finds nothing, not something that looks like it.)
   const learnedOf = (adult: boolean, near: boolean): Found[] => ownFind(text, { adult, near }); let learned = learnedOf(o.adult, false); if (!learned.length && !o.adult && learnedOf(true, false).length) hidden = true;

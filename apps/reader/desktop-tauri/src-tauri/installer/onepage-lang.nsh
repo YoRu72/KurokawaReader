@@ -35,7 +35,7 @@
   LangString KrReady ${LANG_ENGLISH} "Ready to install"
 !endif
 !ifdef LANG_ARABIC
-  LangString KrReady ${LANG_ARABIC} "جاهزٌ للتثبيت"
+  LangString KrReady ${LANG_ARABIC} "جاهز للتثبيت"
 !endif
 !ifdef LANG_JAPANESE
   LangString KrReady ${LANG_JAPANESE} "インストールの準備ができました"
@@ -50,7 +50,7 @@
   LangString KrReadyUpd ${LANG_ENGLISH} "Ready to update"
 !endif
 !ifdef LANG_ARABIC
-  LangString KrReadyUpd ${LANG_ARABIC} "جاهزٌ للتحديث"
+  LangString KrReadyUpd ${LANG_ARABIC} "جاهز للتحديث"
 !endif
 !ifdef LANG_JAPANESE
   LangString KrReadyUpd ${LANG_JAPANESE} "更新の準備ができました"
@@ -65,7 +65,7 @@
   LangString KrTagline ${LANG_ENGLISH} "A reader for anything that can be read."
 !endif
 !ifdef LANG_ARABIC
-  LangString KrTagline ${LANG_ARABIC} "قارئٌ لكلِّ ما يُقرأ."
+  LangString KrTagline ${LANG_ARABIC} "قارئ لكل ما يُقرأ."
 !endif
 !ifdef LANG_JAPANESE
   LangString KrTagline ${LANG_JAPANESE} "読めるものなら何でも読めるリーダー。"
@@ -80,7 +80,7 @@
   LangString KrBody ${LANG_ENGLISH} "Installs for you only — no administrator rights needed. It takes a few seconds."
 !endif
 !ifdef LANG_ARABIC
-  LangString KrBody ${LANG_ARABIC} "يُثبَّت لك وحدك دون حاجةٍ إلى صلاحيات المدير، ولا يستغرق إلا ثوانيَ معدودة."
+  LangString KrBody ${LANG_ARABIC} "يُثبّت لحسابك فقط دون صلاحيات المسؤول، ويستغرق ثواني قليلة."
 !endif
 !ifdef LANG_JAPANESE
   LangString KrBody ${LANG_JAPANESE} "このユーザーだけにインストールします。管理者権限は不要で、数秒で終わります。"
@@ -95,7 +95,7 @@
   LangString KrReplaces ${LANG_ENGLISH} "Replaces the earlier KurokawaReader on this computer. Your library is kept."
 !endif
 !ifdef LANG_ARABIC
-  LangString KrReplaces ${LANG_ARABIC} "يحُلُّ محلَّ KurokawaReader السابقِ على هذا الحاسوب، ومكتبتُك محفوظة."
+  LangString KrReplaces ${LANG_ARABIC} "يحل محل الإصدار السابق من قارئ كروكاوا على هذا الحاسوب، وتبقى مكتبتك."
 !endif
 !ifdef LANG_JAPANESE
   LangString KrReplaces ${LANG_JAPANESE} "このパソコンの以前の KurokawaReader と置き換えます。ライブラリはそのまま残ります。"
@@ -125,7 +125,7 @@
   LangString KrFolder ${LANG_ENGLISH} "Install in"
 !endif
 !ifdef LANG_ARABIC
-  LangString KrFolder ${LANG_ARABIC} "مجلَّد التثبيت"
+  LangString KrFolder ${LANG_ARABIC} "مجلد التثبيت"
 !endif
 !ifdef LANG_JAPANESE
   LangString KrFolder ${LANG_JAPANESE} "インストール先"
@@ -155,7 +155,7 @@
   LangString KrDesktop ${LANG_ENGLISH} "Add a desktop shortcut"
 !endif
 !ifdef LANG_ARABIC
-  LangString KrDesktop ${LANG_ARABIC} "أضِفِ اختصارًا على سطح المكتب"
+  LangString KrDesktop ${LANG_ARABIC} "إضافة اختصار إلى سطح المكتب"
 !endif
 !ifdef LANG_JAPANESE
   LangString KrDesktop ${LANG_JAPANESE} "デスクトップにショートカットを作成"
@@ -170,7 +170,7 @@
   LangString KrAssocText ${LANG_ENGLISH} "Open EPUB, PDF and other books with KurokawaReader"
 !endif
 !ifdef LANG_ARABIC
-  LangString KrAssocText ${LANG_ARABIC} "افتحْ ملفّاتِ EPUB وPDF وسائرَ الكتب بـ KurokawaReader"
+  LangString KrAssocText ${LANG_ARABIC} "فتح EPUB وPDF والكتب الأخرى بقارئ كروكاوا"
 !endif
 !ifdef LANG_JAPANESE
   LangString KrAssocText ${LANG_JAPANESE} "EPUB・PDF などの本を KurokawaReader で開く"
@@ -185,7 +185,7 @@
   LangString KrRunText ${LANG_ENGLISH} "Open KurokawaReader when done"
 !endif
 !ifdef LANG_ARABIC
-  LangString KrRunText ${LANG_ARABIC} "افتحْ KurokawaReader عند الانتهاء"
+  LangString KrRunText ${LANG_ARABIC} "فتح قارئ كروكاوا عند الانتهاء"
 !endif
 !ifdef LANG_JAPANESE
   LangString KrRunText ${LANG_JAPANESE} "完了したら KurokawaReader を開く"

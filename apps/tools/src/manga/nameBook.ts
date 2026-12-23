@@ -11,6 +11,7 @@ import { setItemWithRecovery } from '../storage/recovery';
 import { fold } from '../util/arNorm';
 import type { EngineField, EngineManga } from './engine';
 import { mangaLibrary, noNotes } from './library';
+import { HOUSES_FROM, MAGAZINES } from './magazines';
 import { bareKey, exactly, gluedKeys, nobody, scriptOf, soundsAlike, spelled, together, twoPeople, type Spelled, type Tie as Proven } from './nameAlias';
 import { listsIn, readCredits, readWork, SORTS, workOf, type NameSort } from './nameLearn';
 import { adultOn, onPolicyChange } from './policy';
@@ -34,7 +35,7 @@ export type Why = { by: 'spelling' | 'catalogue' | 'together' | 'works' | 'you';
 
 /* ---------- what is kept ---------- */
 // One way of writing by one source. `w`: the works (times two, one more when for adults); `l`: 1 in its list, 2 in a list
-// that may be for adults; `at`: the minute it was last met on a work.
+// that may be for adults, 4 in the app's own list (MAGAZINES), 8 its first name there; `at`: the minute it was last met on a work.
 interface Said { s: number; t: string; w: number[]; l: number; at: number }
 const BY = ['you', 'catalogue', 'glued', 'together', 'works', 'apart', 'beside', 'tied'] as const; type By = typeof BY[number];
 // (`ev`: sources; for works, threes: the work and the two sources; for a catalogue, 1 for its own name, 0 for another.)
@@ -43,14 +44,14 @@ interface Node { id: string; c: number; said: Said[]; ties?: Tie[]; in?: Name; d
 // One name: its nodes, and where it stands on the shelf. `all`, `safe`: 0 no work, 1 one, 2 more; -1 not to be shown.
 interface Name { nodes: Node[]; sort: number; line: string; box: Box | null; all: number; safe: number; epoch: number }
 interface Box { k: string; list: Set<Name>; order: Name[] | null; n: number[]; epoch: number }
-interface Shelf { boxes: Map<string, Box>; keys: string[] | null; worked: Set<Name>; byWorks: Name[] | null; byTime: Name[] | null; lines: { nodes: Node[]; lines: string[]; text: string | null; at: number[] }[] }
+interface Shelf { boxes: Map<string, Box>; keys: string[] | null; worked: Set<Name>; /** By works and by time: with what is for adults, and without. */ byWorks: Name[][]; byTime: Name[][]; lines: { nodes: Node[]; lines: string[]; text: string | null; at: number[] }[] }
 interface Source { id: string; name: string; lang?: string; /** What nameFeed remembers of it. */ note?: SourceNote }
-export interface SourceNote { /** The version its lists were read of, early and late. */ v?: number; late?: number; /** … and what they held. */ h?: number; /** Not here since (ms). */ gone?: number }
+export interface SourceNote { /** The version its lists were read of, early and late. */ v?: number; late?: number; /** … and what they held. */ h?: number; /** Not here since (ms). */ gone?: number; /** The repository it came from. */ repo?: string }
 
 // (Most names come from lists: they share one empty list of works.)
 const NONE: number[] = []; const CHUNKS = 256, MOST = 400_000, MOST_WORKS = 250, SLICE = 8;
 const LIB = 0; const CATS = ['al', 'md', 'mu'] as const; const CAT_NAME = { al: 'AniList', md: 'MangaDex', mu: 'MangaUpdates' }; const FIRST = 4;
-const fresh = (): Shelf => ({ boxes: new Map(), keys: null, worked: new Set(), byWorks: null, byTime: null, lines: [] });
+const fresh = (): Shelf => ({ boxes: new Map(), keys: null, worked: new Set(), byWorks: [], byTime: [], lines: [] });
 let nodes = new Map<string, Node>(), shelves = SORTS.map(fresh), sources: Source[] = [], sourceAt = new Map<string, number>(), rest = new Set<number>(), epoch = 0;
 let stale = new Set<Node>(), dirty = new Set<number>(), headDirty = false, mineNodes = new Set<Node>(), profile = '', native: string[] = [];
 /** The book could not be read: what is learned now stays in memory, so that nothing on the device is written over. */
@@ -72,10 +73,10 @@ const add = (j: Job): void => { jobs.push(j); go(); };
 /** (Tests, and whoever must wait:) all that was told is learned. */
 export const settled = async (): Promise<void> => { await openBook(); if (jobs.length || ticking) await new Promise<void>((res) => { idlers.push(res); go(); }); };
 
-const heard = new Set<() => void>(); let ping: ReturnType<typeof setTimeout> | undefined;
-/** Told, at most a few times a second, when the book has changed. */
-export function onBook(f: () => void): () => void { heard.add(f); return () => { heard.delete(f); }; }
-const tell = (): void => { if (heard.size) ping ??= setTimeout(() => { ping = undefined; for (const f of [...heard]) try { f(); } catch (e) { console.warn('names', e); } }, 300); };
+const heard = new Set<(byHand: boolean) => void>(); let ping: ReturnType<typeof setTimeout> | undefined, handed = false;
+/** Told, at most a few times a second, when the book has changed; `byHand`: by the reader's own word. */
+export function onBook(f: (byHand: boolean) => void): () => void { heard.add(f); return () => { heard.delete(f); }; }
+const tell = (): void => { if (heard.size) ping ??= setTimeout(() => { ping = undefined; const by = handed; handed = false; for (const f of [...heard]) try { f(by); } catch (e) { console.warn('names', e); } }, 300); };
 
 /* ---------- one name out of its spellings ---------- */
 const words = new Map<string, Spelled | null>();
@@ -85,6 +86,8 @@ const TEAM = /^(?:فريق|تيم|team)\s+(?=\S{3})|\s+(?:scanlations?|scanlator
 let split = new Map<string, Map<string, string>>();
 function idOf(sort: number, text: string, s = read(text)): string | null {
   if (!s) return null; let key = s.key; if (SORTS[sort] === 'group') { const bare = text.replace(TEAM, '').trim(); if (bare && bare !== text) key = read(bare)?.key ?? key; }
+  // («Jump+» is not «Jump».)
+  if (text.includes('+') && (SORTS[sort] === 'magazine' || SORTS[sort] === 'publisher')) key = read(text.replace(/\+/g, ' plus '))?.key ?? key;
   const id = `${sort}${key}`; return split.size ? split.get(id)?.get(exactly(text)) ?? id : id;
 }
 const place = (id: string): number => { let h = 0; for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) | 0; return (h >>> 0) % CHUNKS; };
@@ -138,7 +141,7 @@ function others(n: Node, c: Name): Set<string> | null { let l: Set<string> | nul
 const CAPS = /\p{Lu}{3}/u;
 function ranked(c: Name, adult: boolean): { t: string; n: number; s: Said[] }[] {
   const by = new Map<string, { t: string; n: number; s: Said[] }>(); for (const n of c.nodes) { const no = c.nodes.length > 1 && catOf(n.id) ? others(n, c) : null; for (const s of n.said) if (shows(s, adult) && !no?.has(idOf(c.sort, s.t) ?? '')) { const x = by.get(s.t); if (x) x.s.push(s); else by.set(s.t, { t: s.t, n: 0, s: [s] }); } }
-  for (const x of by.values()) { let w = 0, k = 0; for (const s of x.s) { w += s.w.length; k += s.s >= FIRST ? 4 : 2; if (s.w.some((v) => !(v & 1))) k += 2; } const script = scriptOf(x.t); x.n = k + Math.min(40, w) + (native.includes(script) ? 2000 : script === 'latin' ? 1000 : 0) - (CAPS.test(x.t) ? 5 : 0); }
+  for (const x of by.values()) { let w = 0, k = 0; for (const s of x.s) { w += s.w.length; k += s.s >= FIRST ? 4 : 2; if (s.w.some((v) => !(v & 1))) k += 2; if (s.l & 8) k += 60; } const script = scriptOf(x.t); x.n = k + Math.min(40, w) + (native.includes(script) ? 2000 : script === 'latin' ? 1000 : 0) - (CAPS.test(x.t) ? 5 : 0); }
   return [...by.values()].sort((a, b) => b.n - a.n || (a.t < b.t ? -1 : 1));
 }
 const count = (c: Name, adult: boolean): number => { let first: Said | null = null, set: Set<number> | null = null; for (const n of c.nodes) for (const s of n.said) if (s.w.length && !rest.has(s.s)) { if (!first && !set) { first = s; continue; } set ??= new Set(first!.w); for (const w of s.w) set.add(w); } if (!set) return first ? (adult ? first.w.length : first.w.filter((w) => !(w & 1)).length) : 0; const seen = new Set<number>(); for (const w of set) if (adult || !(w & 1)) seen.add(w >> 1); return seen.size; };
@@ -146,11 +149,11 @@ const klass = (n: number): number => (n > 1 ? 2 : n);
 function look(c: Name): void {
   c.epoch = epoch; let any = false, safe = false; for (const n of c.nodes) for (const s of n.said) if (!rest.has(s.s)) { any = true; if (!safe && safeSaid(s)) safe = true; } if (!any) { off(c); return; }
   const only = c.nodes.length === 1 && c.nodes[0].said.length === 1 ? c.nodes[0].said[0] : null, name = only ? only.t : ranked(c, !safe)[0].t; const line = `${joined(read(name)?.line ?? fold(name))}\u0001${name}`;
-  const all = klass(count(c, true)), ok = safe ? klass(count(c, false)) : -1; const S = shelves[c.sort], k = line.slice(0, 2); S.byWorks = S.byTime = null;
+  const all = klass(count(c, true)), ok = safe ? klass(count(c, false)) : -1; const S = shelves[c.sort], k = line.slice(0, 2); S.byWorks = []; S.byTime = [];
   if (c.box && (c.box.k !== k || c.line !== line)) off(c); let b = c.box; if (b) { b.n[c.all]--; if (c.safe >= 0) b.n[3 + c.safe]--; } else { b = S.boxes.get(k) ?? null; if (!b) { S.boxes.set(k, (b = { k, list: new Set(), order: null, n: [0, 0, 0, 0, 0, 0], epoch })); S.keys = null; } b.list.add(c); b.order = null; c.box = b; c.line = line; }
   c.all = all; c.safe = ok; b.n[all]++; if (ok >= 0) b.n[3 + ok]++; if (all > 0) S.worked.add(c); else S.worked.delete(c);
 }
-function off(c: Name): void { const b = c.box; if (!b) return; const S = shelves[c.sort]; b.n[c.all]--; if (c.safe >= 0) b.n[3 + c.safe]--; b.list.delete(c); b.order = null; c.box = null; S.worked.delete(c); S.byWorks = S.byTime = null; if (!b.list.size) { S.boxes.delete(b.k); S.keys = null; } }
+function off(c: Name): void { const b = c.box; if (!b) return; const S = shelves[c.sort]; b.n[c.all]--; if (c.safe >= 0) b.n[3 + c.safe]--; b.list.delete(c); b.order = null; c.box = null; S.worked.delete(c); S.byWorks = []; S.byTime = []; if (!b.list.size) { S.boxes.delete(b.k); S.keys = null; } }
 const keyOf = (c: Name): string => { for (const k of CATS) { const n = c.nodes.filter((x) => catOf(x.id) === k).sort((a, b) => (a.id < b.id ? -1 : 1))[0]; if (n) return n.id.slice(1); } const m = c.nodes.length === 1 ? c.nodes[0] : c.nodes.find((n) => n.said.some((s) => s.t === c.line.slice(c.line.indexOf('\u0001') + 1))) ?? c.nodes[0]; return `${SORTS[c.sort]}:${m.id.slice(1)}`; };
 const same = (a: string, b: string): boolean => exactly(a) === exactly(b);
 function entry(c: Name | undefined, adult: boolean): BookName | null {
@@ -186,7 +189,8 @@ function prove(w: number, src: number, story: string | undefined, art: string | 
 function* teach(l: Lesson): Job {
   const src = sourceNo(l.sourceId); const known = (x: string): boolean => { const id = idOf(0, x); return !!id && !!nodes.get(id)?.said.some((s) => !rest.has(s.s)); }; const listed = l.adult ? 2 : 1;
   for (const m of l.works ?? []) {
-    const r = readWork(m, { adult: l.adult, known, ...(l.mixed ? { mixed: true } : {}) }); yield; if (!r) continue; const w = r.work * 2 + (r.adult ? 1 : 0);
+    // (One work that is not written as it should be costs only itself.)
+    let r: ReturnType<typeof readWork> = null; try { r = readWork(m, { adult: l.adult, known, ...(l.mixed ? { mixed: true } : {}) }); } catch (e) { console.warn('names', (e as Error).message); } yield; if (!r) continue; const w = r.work * 2 + (r.adult ? 1 : 0);
     for (const x of r.names) say(x.sort, x.name, src, w);
     const at = (sort: NameSort, text: string): Node | undefined => { const id = idOf(sortNo(sort), text); return id ? nodes.get(id) : undefined; }; const link = (sorts: [NameSort, NameSort], a: string, b: string, by: By, weak = false): void => { const x = at(sorts[0], a), y = at(sorts[1], b); if (x && y) bind(x, y, by, [src], weak); };
     for (const [s, a, b] of r.same) link([s, s], a, b, 'together'); for (const [s, a, b] of r.maybe) link([s, s], a, b, 'together', true); for (const [c, p] of r.tied) link(['circle', 'person'], c, p, 'tied');
@@ -215,15 +219,19 @@ function person(p: CataloguePerson, w: number, listed: number): void {
   });
 }
 /** What an answer says of names; learned later, when there is time. Reading in private teaches nothing. */
-export function learn(l: Lesson): void { if (noNotes()) return; void openBook(); waiting += l.works?.length ?? 0; if (waiting > 5000) { waiting -= l.works?.length ?? 0; return; } add((function* () { yield* teach(l); waiting -= l.works?.length ?? 0; later(); })()); }
+export function learn(l: Lesson): void { if (noNotes()) return; void openBook(); waiting += l.works?.length ?? 0; if (waiting > 5000) { waiting -= l.works?.length ?? 0; return; } add((function* () { try { yield* teach(l); } finally { waiting -= l.works?.length ?? 0; later(); } })()); }
 
 /* ---------- the reader's own library ---------- */
 function* own(): Job {
-  for (const n of mineNodes) { n.said = n.said.filter((s) => s.s !== LIB); stale.add(n); } mineNodes = new Set(); yield; const list = mangaLibrary();
+  for (const n of mineNodes) { n.said = n.said.filter((s) => s.s !== LIB || s.l & 4); stale.add(n); } mineNodes = new Set(); yield; const list = mangaLibrary();
   for (const { work: w } of list) {
     const m = { title: w.titles[0]?.text ?? '', author: w.authors.join(', '), genres: w.genres, altTitles: w.titles.slice(1).map((t) => t.text) }; const r = readWork(m, { adult: !!w.adult }); yield; if (!r) continue;
     for (const x of r.names) { const n = say(x.sort, x.name, LIB, r.work * 2 + (r.adult ? 1 : 0)); if (n) mineNodes.add(n); } if (r.makers === 1) { const id = idOf(0, r.story ?? r.art ?? ''); if (id) for (const x of r.telling ? [r.work, ...r.also] : r.also) prove(x, LIB, id, id); } yield;
   }
+}
+/** The magazines and houses that come with the app, there from the start and never written down. */
+function* ownList(): Job {
+  for (const [i, names] of MAGAZINES.entries()) { const l = names.map((x, k) => say(i < HOUSES_FROM ? 'magazine' : 'publisher', x, LIB, -1, k ? 5 : 13)); for (const n of l.slice(1)) if (l[0] && n) bind(l[0], n, 'catalogue', [0]); if (i % 10 === 9) yield; }
 }
 let ownTimer: ReturnType<typeof setTimeout> | undefined; const ownSoon = (): void => { ownTimer ??= setTimeout(() => { ownTimer = undefined; add(own()); }, 1500); };
 
@@ -235,18 +243,22 @@ const saveHands = (h: Hands): void => { setItemWithRecovery(pk('kt.manga.names')
 const base = (id: string): string => id.replace(/~.*$/, '');
 /** Two spellings with one key («Satou», «Sato») that the reader says are two people: the second gets a key of its own. */
 function cut(id: string, text: string): string { const x = exactly(text), own = `${id}~${x}`; (split.get(id) ?? split.set(id, new Map()).get(id)!).set(x, own); return own; }
-let said = new Set<Tie>();
+let said = new Set<Tie>(), made = new Set<Node>();
 /** Makes the reader's word hold: once when the book opens, and whenever he says something. */
 function obey(): void {
-  for (const t of said) unbind(t); said = new Set(); const h = hands(), before = split; split = new Map();
+  for (const t of said) unbind(t); said = new Set(); const h = hands(), before = split, mine = made; split = new Map(); made = new Set();
   for (const [sort, ka, , kb, tb] of h.apart) if (ka === kb) cut(sortNo(sort) + ka, tb);
   for (const [id, m] of new Set([...before, ...split])) for (const [x, own] of m) {
     const cutNow = split.get(id)?.get(x) === own, whole = nodes.get(id), part = nodes.get(own); if (cutNow && !part) { const p = node(own, read(whole?.said.find((s) => exactly(s.t) === x)?.t ?? x), true); if (whole) { p.said = whole.said.filter((s) => exactly(s.t) === x); whole.said = whole.said.filter((s) => exactly(s.t) !== x); if (mineNodes.has(whole) && p.said.some((s) => s.s === LIB)) mineNodes.add(p); dirty.add(whole.c); dirty.add(p.c); loose(whole); } }
     else if (!cutNow && part) { const w = node(id, read(part.said[0]?.t ?? x), true); for (const s of part.said) if (!w.said.some((y) => y.s === s.s && y.t === s.t)) w.said.push(s); if (mineNodes.has(part)) mineNodes.add(w); dirty.add(w.c); kill(part); loose(w); }
   }
   const at = (sort: NameSort, key: string, text: string): Node => { const id = sortNo(sort) + key, s = read(text), own = split.get(id)?.get(exactly(text)); const n = node(own ?? id, s, true); if (!n.said.length && catOf(id) && s) index(n, s.line); return n; };
-  for (const by of ['same', 'apart'] as const) for (const [s, ka, ta, kb, tb] of h[by]) { const t = bind(at(s, ka, ta), at(s, kb, tb), by === 'same' ? 'you' : 'apart', []); if (t) said.add(t); }
+  for (const by of ['same', 'apart'] as const) for (const [s, ka, ta, kb, tb] of h[by]) { const a = at(s, ka, ta), b = at(s, kb, tb), t = bind(a, b, by === 'same' ? 'you' : 'apart', []); if (t) said.add(t); if (by === 'same') { alone(a, b, ta); alone(b, a, tb); } }
+  for (const n of mine) if (!made.has(n) && !n.dead && onlyHis(n)) { if (n.ties?.length) { n.said = []; loose(n); } else kill(n); }
 }
+const onlyHis = (n: Node): boolean => !catOf(n.id) && !n.said.some((s) => s.s !== LIB || s.w.length || s.l & 4);
+/** A spelling that only the reader's word knows stands on its own: fit for all when what he tied it to is. */
+function alone(n: Node, o: Node, text: string): void { if (onlyHis(n)) { made.add(n); put(n, read(text)?.text ?? text, LIB, -1, around(o).some((m) => m !== n && m.said.some(safeSaid)) ? 1 : 2); } }
 function kill(n: Node): void { for (const t of [...(n.ties ?? [])]) unbind(t); if (n.in) loose(n); stale.delete(n); n.dead = true; nodes.delete(n.id); dirty.add(n.c); }
 /** A name's place, from its key or from a spelling. */
 function find(x: string, sort?: number): { n: Node; t?: string } | null {
@@ -254,29 +266,44 @@ function find(x: string, sort?: number): { n: Node; t?: string } | null {
   const m = /^([a-z]+):(.*)$/s.exec(x), s = m ? SORTS.indexOf(m[1] as NameSort) : -1; if (m && s >= 0) { const n = nodes.get(s + m[2]); if (n) return { n }; const id = idOf(s, m[2]), o = id && nodes.get(id); return o ? { n: o, t: m[2] } : null; }
   for (const i of sort === undefined ? SORTS.keys() : [sort]) { const id = idOf(i, x), n = id && nodes.get(id); if (n) return { n, t: x }; } return null;
 }
-const both = (a: string, b: string): [{ n: Node; t?: string }, { n: Node; t?: string }] | null => { const x = find(a), y = find(b, x ? x.n.id.charCodeAt(0) - 48 : undefined), z = x && y && x.n.id[0] !== y.n.id[0] ? find(a, y.n.id.charCodeAt(0) - 48) : x; return z && y && z.n.id[0] === y.n.id[0] ? [z, y] : null; };
+const both = (a: string, b: string, s?: number): [{ n: Node; t?: string }, { n: Node; t?: string }] | null => { const x = find(a, s), y = find(b, x ? x.n.id.charCodeAt(0) - 48 : undefined), z = x && y && x.n.id[0] !== y.n.id[0] ? find(a, y.n.id.charCodeAt(0) - 48) : x; return z && y && z.n.id[0] === y.n.id[0] ? [z, y] : null; };
 /** (A key stands for the whole name: of its nodes the one shown is written down, or the catalogue's where the name alone would not say who.) */
 function word({ n, t }: { n: Node; t?: string }): [string, string] {
   if (t !== undefined) return [base(n.id).slice(1), read(t)?.text ?? t]; const shown = n.in ? ranked(n.in, true)[0]?.t : undefined, m = n.in?.nodes.find((x) => !catOf(x.id) && x.said.some((s) => s.t === shown)) ?? n; return [base(m.id).slice(1), m.said.find((s) => s.t === shown)?.t ?? textsOf(m)[0]];
 }
-function byHand(a: string, b: string, how: 'same' | 'apart' | null): void {
-  settle(); const p = both(a, b); if (!p) return; const A = p[0].n, B = p[1].n, sort = SORTS[A.id.charCodeAt(0) - 48]; if (A !== B && A.in === B.in) { p[0].t ??= textsOf(A)[0]; p[1].t ??= textsOf(B)[0]; } const x = word(p[0]), y = word(p[1]); if (x[0] === y[0] && same(x[1], y[1])) return; const h = hands();
+function byHand(a: string, b: string, how: 'same' | 'apart' | null, sort0?: NameSort): void {
+  if (sort0 && how) for (const x of [a, b]) if (!find(x, sortNo(sort0))) { say(sort0, x, LIB, -1, 2); const n = find(x, sortNo(sort0))?.n; if (n) made.add(n); } settle(); const p = both(a, b, sort0 && sortNo(sort0)); if (!p) return; const A = p[0].n, B = p[1].n, sort = SORTS[A.id.charCodeAt(0) - 48]; if (A !== B && A.in === B.in) { p[0].t ??= textsOf(A)[0]; p[1].t ??= textsOf(B)[0]; } const x = word(p[0]), y = word(p[1]); if (x[0] === y[0] && same(x[1], y[1])) return; const h = hands();
   const on = (l: Hand, s: readonly Node[], i: 1 | 3): boolean => l[0] === sort && s.some((n) => base(n.id).slice(1) === l[i] && (l[1] !== l[3] || n.id.includes('~') === (i === 3)));
   // The new word takes the place of what was said of the same two before.
   const one = p[0].t === undefined && A.in ? A.in.nodes : [A], two = p[1].t === undefined && B.in ? B.in.nodes : [B]; const about = (l: Hand): boolean => (on(l, one, 1) && on(l, two, 3)) || (on(l, one, 3) && on(l, two, 1)) || (l[0] === sort && x[0] === y[0] && l[1] === l[3] && l[1] === x[0] && [x[1], y[1]].some((t) => same(t, l[4])));
   if (how !== 'same' && A.in === B.in && !h.same.some(about)) for (const t of way(A, B, true) ?? []) if (t.by === 'you') h.same = h.same.filter((l) => !(l[0] === sort && ((l[1] === base(t.a.id).slice(1) && l[3] === base(t.b.id).slice(1)) || (l[1] === base(t.b.id).slice(1) && l[3] === base(t.a.id).slice(1)))));
-  h.same = h.same.filter((l) => !about(l)); h.apart = h.apart.filter((l) => !about(l)); if (how && !(how === 'same' && x[0] === y[0])) h[how].push([sort, x[0], x[1], y[0], y[1]]); saveHands(h); obey(); settle(); later(); tell();
+  h.same = h.same.filter((l) => !about(l)); h.apart = h.apart.filter((l) => !about(l)); if (how && !(how === 'same' && x[0] === y[0])) h[how].push([sort, x[0], x[1], y[0], y[1]]); saveHands(h); handed = heard.size > 0; obey(); settle(); later(); tell();
 }
-/** «Same person» and «Not the same»: the reader's word is above every other proof, and in the backup. Keys or spellings. */
-export const sameByHand = (a: string, b: string): void => byHand(a, b, 'same');
-export const apartByHand = (a: string, b: string): void => byHand(a, b, 'apart');
+/** «Same person» and «Not the same»: the reader's word is above every other proof, and in the backup. Keys or spellings;
+ *  with `sort`, a spelling that no source has said yet is taken too. */
+export const sameByHand = (a: string, b: string, sort?: NameSort): void => byHand(a, b, 'same', sort);
+export const apartByHand = (a: string, b: string, sort?: NameSort): void => byHand(a, b, 'apart', sort);
 /** Takes back what was said by hand of the two. */
-export const undoByHand = (a: string, b: string): void => byHand(a, b, null);
+export const undoByHand = (a: string, b: string, sort?: NameSort): void => byHand(a, b, null, sort);
+/** The spellings the reader said are not this name (its key), to take that back. */
+export function apartFrom(key: string): string[] {
+  void openBook(); settle(); const c = find(key)?.n.in; if (!c) return []; const mine = new Set(c.nodes.map((n) => n.id)), adult = grown(), out: string[] = [];
+  for (const [s, ka, ta, kb, tb] of hands().apart) {
+    if (sortNo(s) !== c.sort) continue; const a = c.sort + ka, b = split.get(c.sort + kb)?.get(exactly(tb)) ?? c.sort + kb; const [other, text] = mine.has(a) ? [b, tb] : mine.has(b) ? [a, ta] : ['', '']; const n = nodes.get(other);
+    // (One that only a catalogue's entry of this very name says is known from there.)
+    if (n && !mine.has(other) && !out.includes(text) && (n.said.length ? n.said : c.nodes.flatMap((m) => m.said).filter((x) => same(x.t, text))).some((x) => shows(x, adult))) out.push(text);
+  } return out;
+}
 
 /* ---------- asking the book ---------- */
 /** Who a spelling is; null when the book does not know, or may not say it. */
 export function nameOf(sort: NameSort, text: string): BookName | null {
   void openBook(); settle(); const no = sortNo(sort), s = read(text); if (!s) return null; const n = nodes.get(idOf(no, text, s)!) ?? gluedKeys(s).map((k) => nodes.get(no + k)).find((x) => x?.in?.box); return entry(n?.in, grown());
+}
+/** Whether it is known only from works and sources for adults — told also while those are not shown, so that nobody else's
+ *  answer brings it up. (That a catalogue did not vouch for it is not enough.) */
+export function onlyForAdults(sort: NameSort, names: readonly string[], key?: string): boolean {
+  void openBook(); settle(); const no = sortNo(sort); return [key, ...names].some((x) => { const c = x ? (x === key ? find(x) : find(x, no))?.n.in : undefined, l = c?.nodes.flatMap((n) => n.said) ?? []; return !l.some(safeSaid) && l.some((s) => s.w.length > 0 || s.s >= FIRST); });
 }
 export function nameByKey(key: string): BookName | null { void openBook(); settle(); return entry(find(key)?.n.in, grown()); }
 /** Names for what is being typed: whole names, then beginnings, then words inside; the reader's own and the best known first. */
@@ -297,6 +324,11 @@ export function findNames(typed: string, o: { sort?: NameSort; adult: boolean; l
   // (Those that fit alike: by how many works and sources know them.)
   const l = [...got].sort((a, b) => a[1] - b[1] || (a[0].line < b[0].line ? -1 : 1)).slice(0, most * 3).map(([c, v]) => ({ v, e: entry(c, o.adult) })).filter((x): x is { v: number; e: BookName } => !!x.e); return l.map((x) => ({ e: x.e, v: x.v - Math.min(6, Math.log2(1 + x.e.works + x.e.sources.length)) })).sort((a, b) => a.v - b.v).slice(0, most).map((x) => x.e);
 }
+/** The reader's own library's, those with the most works in it first: what is offered before anything is typed. */
+export function ownNames(sort: NameSort, o: { adult: boolean; limit: number }): BookName[] {
+  void openBook(); settle(); const no = sortNo(sort), m = new Map<Name, number>(); for (const n of mineNodes) if (n.in && n.id.charCodeAt(0) - 48 === no) for (const s of n.said) if (s.s === LIB) { const k = s.w.filter((w) => o.adult || !(w & 1)).length; if (k) m.set(n.in, (m.get(n.in) ?? 0) + k); }
+  return [...m].sort((a, b) => b[1] - a[1] || byLine(a[0], b[0])).slice(0, o.limit).map(([c]) => entry(c, o.adult)).filter((x): x is BookName => !!x);
+}
 const letterOf = (k: string): string => { const c = k[0] ?? ''; return /[a-z\u0600-\u06ff\u0400-\u04ff]/.test(c) ? c : /[\u3040-\u30ff]/.test(c) ? 'ア' : /[\uac00-\ud7a3]/.test(c) ? '가' : /[\u2e80-\u9fff\uf900-\ufaff]/.test(c) ? '漢' : /\p{L}/u.test(c) ? c : '#'; };
 const boxTotal = (b: Box, adult: boolean): number => (adult ? b.n[0] + b.n[1] + b.n[2] : b.n[3] + b.n[4] + b.n[5]);
 /** A box whose names were last looked at before a source was switched off or on. */
@@ -309,10 +341,10 @@ export function listNames(sort: NameSort, o: { adult: boolean; letter?: string; 
   const out: Name[] = []; let skip = Math.max(0, o.from); const full = (): boolean => out.length >= o.count; const take = (c: Name): void => { if (skip > 0) skip--; else if (!full()) out.push(c); };
   const names = (l: Name[]): BookName[] => l.map((c) => entry(c, o.adult)).filter((x): x is BookName => !!x);
   if (o.order === 'recent') {
-    const at = (c: Name): number => { let m = 0; for (const n of c.nodes) for (const s of n.said) if (s.at > m && shows(s, o.adult)) m = s.at; return m; }; const l = (S.byTime ??= [...S.worked].map((c) => ({ c, t: at(c) })).sort((a, b) => b.t - a.t || byLine(a.c, b.c)).slice(0, 2000).map((x) => x.c)).filter((c) => ok(c) && (o.adult ? c.all : c.safe) > 0); for (const c of l) { take(c); if (full()) break; } return { names: names(out), total: l.length };
+    const at = (c: Name): number => { let m = 0; for (const n of c.nodes) for (const s of n.said) if (s.at > m && shows(s, o.adult)) m = s.at; return m; }; const l = (S.byTime[+o.adult] ??= [...S.worked].filter((c) => (o.adult ? c.all : c.safe) > 0).map((c) => ({ c, t: at(c) })).sort((a, b) => b.t - a.t || byLine(a.c, b.c)).slice(0, 2000).map((x) => x.c)).filter((c) => ok(c) && (o.adult ? c.all : c.safe) > 0); for (const c of l) { take(c); if (full()) break; } return { names: names(out), total: l.length };
   }
   if (o.order === 'works') {
-    const n = (c: Name): number => count(c, o.adult); const many = (S.byWorks ??= [...S.worked].filter((c) => c.all > 1).map((c) => ({ c, n: count(c, true) })).sort((a, b) => b.n - a.n || byLine(a.c, b.c)).map((x) => x.c)); for (const c of o.adult ? many : many.filter((c) => c.safe > 1).map((c) => ({ c, n: n(c) })).sort((a, b) => b.n - a.n || byLine(a.c, b.c)).map((x) => x.c)) if (ok(c)) { take(c); if (full()) break; }
+    const many = (S.byWorks[+o.adult] ??= [...S.worked].filter((c) => (o.adult ? c.all : c.safe) > 1).map((c) => ({ c, n: count(c, o.adult) })).sort((a, b) => b.n - a.n || byLine(a.c, b.c)).map((x) => x.c)); for (const c of many) if (ok(c)) { take(c); if (full()) break; }
     for (const k of [1, 0]) for (const b of all) { if (full()) break; const here = b.n[(o.adult ? 0 : 3) + k]; if (skip >= here) { skip -= here; continue; } for (const c of [...inOrder(b)]) if (ok(c) && (o.adult ? c.all : c.safe) === k) take(c); }
     return { names: names(out), total };
   }
@@ -328,11 +360,13 @@ export function spellingsAt(key: string, sourceId: string): string[] {
   const l = ranked(c, grown()).map((x) => { const here = x.s.find((s) => s.s === no), script = scriptOf(x.t); return { t: x.t, n: (here ? 1e6 + here.w.length * 100 : 0) + (own.includes(script) ? 5000 : 0) + (script === 'latin' ? 1000 : 0) + (x.n % 1000) }; }).sort((a, b) => b.n - a.n); const out: string[] = []; for (const x of l) if (!out.some((t) => same(t, x.t))) out.push(x.t); return out;
 }
 /** Why two spellings (or keys) are one name — or, when they are not joined, what says they might be. */
-export function why(a: string, b: string): Why | null {
-  void openBook(); settle(); const p = both(a, b); if (!p) return null; const [{ n: A }, { n: B }] = p; if (A === B) return { by: 'spelling' }; const say2 = (l: Tie[]): Why => {
+export function why(a: string, b: string, sort?: NameSort): Why | null {
+  void openBook(); settle(); const p = both(a, b, sort && sortNo(sort)); if (!p) return null; const [{ n: A }, { n: B }] = p; if (A === B) return { by: 'spelling' }; const say2 = (l: Tie[]): Why => {
     // (Over a catalogue's person and then a spelling, it is the catalogue that is the reason: the letters alone would not show it.)
     const at = (t: Tie): number => (t.by === 'glued' ? 0.5 : BY.indexOf(t.by)), weakest = l.reduce((x, y) => (at(y) > at(x) ? y : x)); if (weakest.by === 'you') return { by: 'you' }; if (weakest.by === 'glued') return { by: 'spelling' }; if (weakest.by === 'works') return { by: 'works', detail: String(workCount(weakest)) };
-    if (weakest.by === 'catalogue') { const k = catOf(weakest.a.id) ?? catOf(weakest.b.id); return { by: 'catalogue', ...(k ? { detail: CAT_NAME[k] } : {}) }; } const s = weakest.ev.map((e) => sources[e]).find((x) => x && x.id !== 'lib'); return { by: 'together', ...(s ? { detail: s.name } : {}) };
+    if (weakest.by === 'catalogue') { const k = catOf(weakest.a.id) ?? catOf(weakest.b.id); return { by: 'catalogue', ...(k ? { detail: CAT_NAME[k] } : {}) }; } const adult = grown();
+    // (A source is named only when it has said one of the two of a work that may be seen.)
+    const s = weakest.ev.filter((e) => e !== LIB && [weakest.a, weakest.b].some((n) => n.said.some((x) => x.s === e && shows(x, adult)))).map((e) => sources[e]).find((x) => x?.name); return { by: 'together', ...(s ? { detail: s.name } : {}) };
   };
   const l = way(A, B); if (l) return way(A, B, true)?.some((t) => t.by === 'you') ? { by: 'you' } : say2(l);
   // (Two names of one catalogue's person, one of them somebody else's too.)
@@ -377,16 +411,17 @@ export function forgetSources(ids: string[]): void {
 const at = (p: string, k: string | number): string => `mgn:${p}:${k}`;
 type Kept = [string, [number, string, number, number, ...number[]][], ([number, string, number, ...number[]] | 0)[]?];
 let timer: ReturnType<typeof setTimeout> | undefined; const later = (): void => { if (!unread && (dirty.size || headDirty)) timer ??= setTimeout(() => { timer = undefined; add(write()); }, hidden() ? 0 : 4000); };
-let writing: Promise<unknown>[] = [];
+/** What is being written; what could not be is written again later. */
+const writing = new Set<Promise<unknown>>(); const keep = (p: Promise<unknown>, again: () => void): void => { const w: Promise<unknown> = p.catch((e) => { console.warn('names', e); again(); setTimeout(later, 60_000); }).finally(() => { writing.delete(w); }); writing.add(w); };
 function* write(): Job {
-  if (unread) return; if (headDirty) { headDirty = false; writing.push(db.setMeta(at(profile, 'h'), JSON.stringify({ v: 1, s: sources.slice(FIRST) }))); yield; } if (!dirty.size) return; const now = dirty; dirty = new Set(); const by = new Map<number, Node[]>(); let i = 0; for (const c of now) by.set(c, []); for (const n of nodes.values()) { by.get(n.c)?.push(n); if (++i % 2000 === 0) yield; }
+  if (unread) return; if (headDirty) { headDirty = false; keep(db.setMeta(at(profile, 'h'), JSON.stringify({ v: 1, s: sources.slice(FIRST) })), () => { headDirty = true; }); yield; } if (!dirty.size) return; const now = dirty; dirty = new Set(); const by = new Map<number, Node[]>(); let i = 0; for (const c of now) by.set(c, []); for (const n of nodes.values()) { by.get(n.c)?.push(n); if (++i % 2000 === 0) yield; }
   for (const [c, l] of by) {
     const out: Kept[] = []; for (const n of l) { const said = n.said.filter((s) => s.s !== LIB).map((s): Kept[1][number] => [s.s, s.t, s.l, s.at, ...s.w]), ties = (n.ties ?? []).filter((t) => t.a === n && t.by !== 'you' && t.by !== 'apart' && (t.by !== 'works' || !t.ev.some((e, k) => k % 3 && e === LIB))).map((t): [number, string, number, ...number[]] => [BY.indexOf(t.by), t.b.id, t.weak ? 1 : 0, ...t.ev]); if (said.length || ties.length) out.push(ties.length ? [n.id, said, ties] : [n.id, said]); }
-    writing.push(out.length ? db.setMeta(at(profile, c), JSON.stringify(out)) : db.deleteMeta(at(profile, c))); yield;
+    keep(out.length ? db.setMeta(at(profile, c), JSON.stringify(out)) : db.deleteMeta(at(profile, c)), () => { dirty.add(c); }); yield;
   }
 }
 /** Writes what is not written yet, and waits for it. */
-export async function flushBook(): Promise<void> { await settled(); if (timer) { clearTimeout(timer); timer = undefined; } add(write()); await settled(); const w = writing; writing = []; await Promise.allSettled(w); }
+export async function flushBook(): Promise<void> { await settled(); if (timer) { clearTimeout(timer); timer = undefined; } add(write()); await settled(); await Promise.allSettled([...writing]); }
 
 let opening: Promise<void> | null = null;
 /** Reads the book of this profile; every question before that is answered with what is there so far. */
@@ -399,9 +434,9 @@ async function open(): Promise<void> {
   const no = mangaPrefs().off; sources.forEach((s, i) => { if (s.note?.gone || no.includes(s.id)) rest.add(i); }); let done!: () => void; const ready = new Promise<void>((r) => { done = r; });
   jobs.unshift((function* () {
     const ties: [Node, [number, string, number, ...number[]]][] = [];
-    for (const p of parts) { let l: Kept[] = []; try { l = JSON.parse(p) as Kept[]; } catch { /* a page that was not wholly written */ } let i = 0; for (const [id, said, t] of l) { const first = said[0]?.[1], n = node(id, catOf(id) || !first ? null : read(first), true); if (catOf(id)) for (const s of said) { const x = read(s[1]); if (x) index(n, x.line); } for (const [s, tx, f, a, ...w] of said) if (sources[s]?.id) n.said.push({ s, t: tx, w: w.length ? w : NONE, l: f, at: a }); for (const x of t ?? []) if (x) ties.push([n, x]); if (++i % 60 === 0) yield; } yield; }
+    for (const p of parts) { let l: Kept[] = []; try { l = (JSON.parse(p) as Kept[]).filter((x) => typeof x?.[0] === 'string' && Array.isArray(x[1])); } catch { /* a page that was not wholly written */ } let i = 0; for (const [id, said, t] of l) { const first = said[0]?.[1], n = node(id, catOf(id) || !first ? null : read(first), true); if (catOf(id)) for (const s of said) { const x = read(s[1]); if (x) index(n, x.line); } for (const [s, tx, f, a, ...w] of said) if (sources[s]?.id) n.said.push({ s, t: tx, w: w.length ? w : NONE, l: f, at: a }); for (const x of t ?? []) if (x) ties.push([n, x]); if (++i % 60 === 0) yield; } yield; }
     let i = 0; for (const [n, [by, id, weak, ...ev]] of ties) { const o = nodes.get(id) ?? node(id, null, true), t: Tie = { a: n, b: o, by: BY[by], ev, ...(weak ? { weak: true } : {}) }; (n.ties ??= []).push(t); (o.ties ??= []).push(t); if (++i % 200 === 0) yield; }
-    dirty = new Set(); obey(); i = 0; for (const n of [...stale]) { if (!n.dead) { if (!n.in) assemble(n); stale.delete(n); } if (++i % 20 === 0) yield; } loading = false; yield* own(); done(); tell(); sweepGone();
+    yield* ownList(); dirty = new Set(); obey(); i = 0; for (const n of [...stale]) { if (!n.dead) { if (!n.in) assemble(n); stale.delete(n); } if (++i % 20 === 0) yield; } loading = false; yield* own(); done(); tell(); sweepGone();
   })()); shut = false; go();
   try { window.addEventListener('kt-manga-lib', ownSoon); onPolicyChange(tell); document.addEventListener('visibilitychange', () => { if (hidden() && timer) { clearTimeout(timer); timer = undefined; add(write()); } }); } catch { /* no page */ }
   return ready;

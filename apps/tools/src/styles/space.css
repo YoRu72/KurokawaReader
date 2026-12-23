@@ -1,0 +1,52 @@
+/* «Free up space» (src/views/space.ts; loaded with it). Theme colours only; logical sides for Arabic. */
+.spc-body { max-width: 860px; margin-inline: auto; width: 100%; }
+.spc-sum { display: grid; gap: 12px; padding: 18px; border-radius: 22px; background: var(--md-surface-container); margin-bottom: 14px; }
+.spc-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.spc-big b { font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; }
+.spc-big span { color: var(--md-on-surface-variant); font-size: 14.5px; }
+.spc-total { display: flex; gap: 2px; height: 14px; border-radius: 8px; overflow: hidden; background: var(--md-surface-container-highest); }
+.spc-total i { display: block; height: 100%; min-width: 0; transition: inline-size .45s var(--ease-emph, ease); }
+.spc-total .w { background: var(--md-primary); } .spc-total .u { background: color-mix(in srgb, var(--md-primary) 38%, var(--md-surface-container-highest)); }
+.spc-key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--md-on-surface-variant); }
+.spc-key span::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-inline-end: 6px; background: var(--md-surface-container-highest); }
+.spc-key .w::before { background: var(--md-primary); } .spc-key .u::before { background: color-mix(in srgb, var(--md-primary) 38%, var(--md-surface-container-highest)); }
+.spc-key .f::before { box-shadow: inset 0 0 0 1px var(--md-outline-variant); }
+.spc-go { width: 100%; min-height: 52px; justify-content: center; }
+html.pc .spc-go { width: auto; justify-self: start; min-height: 42px; }
+.spc-sum .hint { margin: 0; }
+.spc-list { list-style: none; margin: 0 0 28px; padding: 0; display: grid; gap: 6px; }
+.spc-show, .spc-ep { content-visibility: auto; contain-intrinsic-size: auto 76px; } .spc-ep { contain-intrinsic-size: auto 53px; }
+.spc-show { border-radius: 16px; background: var(--md-surface-container-low); overflow: hidden; }
+.spc-main { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 76px; padding: 8px 12px 8px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+html[dir='rtl'] .spc-main { padding: 8px 8px 8px 12px; }
+html.pc .spc-main:hover { background: var(--md-surface-container-high); }
+.spc-main:focus-visible, .spc-ep-go:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; border-radius: 16px; }
+.spc-cover { flex: none; width: 42px; height: 60px; border-radius: 8px; object-fit: cover; background: var(--md-surface-container-highest); }
+.spc-cover.none { display: grid; place-items: center; color: var(--md-on-surface-variant); }
+.spc-cover.none svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.spc-text { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.spc-text b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spc-text small { font-size: 12.5px; color: var(--md-on-surface-variant); }
+.spc-bar { display: block; height: 5px; margin-top: 3px; }
+.spc-bar > i { display: block; height: 100%; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--md-primary) 38%, var(--md-surface-container-highest)); }
+.spc-bar > i > i { display: block; height: 100%; background: var(--md-primary); }
+.spc-size { flex: none; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.spc-chev svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; opacity: .7; transition: transform .2s ease; display: block; }
+.spc-show.open .spc-chev svg { transform: rotate(180deg); }
+.spc-in { padding: 0 12px 10px; }
+.spc-acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 6px; }
+.spc-eps { list-style: none; margin: 0; padding: 0; }
+.spc-ep { display: flex; align-items: center; border-top: 1px solid var(--md-outline-variant); }
+.spc-ep-go { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.spc-ep-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
+.spc-ep small { flex: none; display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--md-on-surface-variant); }
+.spc-w { display: inline-flex; align-items: center; gap: 4px; color: var(--md-primary); order: -1; }
+.spc-w svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.spc-ep > .icon-btn { flex: none; width: 48px; height: 48px; }
+.spc-sum.sk { height: 190px; } .spc-show.sk { height: 76px; }
+.spc-sum.sk, .spc-show.sk { animation: spc-sk 1.3s ease-in-out infinite alternate; }
+@keyframes spc-sk { to { opacity: .5; } }
+.spc-empty { margin-top: 10vh; list-style: none; }
+@media (prefers-reduced-motion: reduce) { .spc-total i, .spc-chev svg { transition: none; } .spc-sum.sk, .spc-show.sk { animation: none; } }
+/* (A Latin title in Arabic: read its own way, at the side of the line under it.) */
+.spc-text b, .spc-ep-t { text-align: -webkit-match-parent; text-align: match-parent; }

@@ -3,7 +3,7 @@
 // the read ones marked, with «resume» to carry on where the reader left off.
 import { h, icon, iconButton, coverColors } from '../ui/dom';
 import { volumesOf } from '../series';
-import { t, formatBytes, formatDuration, localDigits, countChapters, getLang, formatLabel } from '../i18n';
+import { t, formatBytes, formatDuration, localDigits, countChapters, countPages, getLang, formatLabel } from '../i18n';
 import { db, FAV_TAG, chapterRead, type Book } from '../db';
 import { coverUrl, forgetCover, shrinkCover } from '../library';
 import { navigate, back } from '../router';
@@ -117,8 +117,8 @@ export function bookView(id: string): HTMLElement {
           otherTitles(book).length ? h('div', { class: 'book-other-titles', 'aria-label': t('otherTitles') }, ...otherTitles(book).map((x) => h('span', { class: 'other-title', dir: 'auto' }, x))) : null,
           titleChanged(book) || authorChanged(book) ? h('p', { class: 'book-orig src' }, h('span', { dir: 'auto' }, [titleChanged(book) ? `${t('originalTitle')}: ⁨${origTitleOf(book)}⁩` : '', authorChanged(book) ? `${t('originalAuthor')}: ⁨${origAuthorOf(book) ?? '—'}⁩` : ''].filter(Boolean).join(' · '))) : null,
           book.author ? h('p', { dir: 'auto' }, icon('user'), h('span', null, book.author)) : null,
-          h('p', null, icon('clock'), h('span', null, `${status}${pct > 0 && !done ? ' · ' + (getLang() === 'ar' ? `٪${localDigits(String(pct))}` : `${pct}%`) : ''}`)),
-          h('p', null, icon('file'), h('span', { dir: 'auto' }, `${formatLabel(book.format)} · ${formatBytes(book.size)}${book.pageCount ? ' · ' + (book.format === 'webnovel' ? countChapters(book.pageCount) : localDigits(String(book.pageCount)) + ' ' + t('pages').toLowerCase()) : ''}`)))));
+          h('p', null, icon('clock'), h('span', null, `${status}${pct > 0 && !done ? ' · ' + (getLang() === 'ar' ? `${localDigits(String(pct))}٪` : `${pct}%`) : ''}`)),
+          h('p', null, icon('file'), h('span', { dir: 'auto' }, `${formatLabel(book.format)} · ${formatBytes(book.size)}${book.pageCount ? ' · ' + (book.format === 'webnovel' ? countChapters(book.pageCount) : countPages(book.pageCount)) : ''}`)))));
 
     const tile = (name: string, label: string, on: boolean, fn: () => void, more?: string) => h('button', { type: 'button', class: 'book-tile' + (on ? ' on' : '') + (more ? ' has-more' : ''), title: more, onclick: fn }, icon(name), h('span', null, label), more ? h('i', { class: 'tile-more', 'aria-hidden': 'true' }, icon('chevronDown')) : null);
     const others = (book.tags ?? []).filter((x) => x !== FAV_TAG);

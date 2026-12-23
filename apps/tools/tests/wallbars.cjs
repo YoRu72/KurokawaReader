@@ -29,7 +29,7 @@ const serve = () => http.createServer((req, res) => {
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 700))); if (!c) fails++; };
 const PC = { viewport: { width: 1920, height: 1080 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
-const T = { en: { mine: 'Your pictures' }, ar: { mine: 'صورُك' } }[LANG];
+const T = { en: { mine: 'Your pictures' }, ar: { mine: 'صورك' } }[LANG];
 /** Made-up downloads: a long list. */
 const TASKS = Array.from({ length: 300 }, (_, i) => ({ id: 'g' + i, kind: i % 3 ? 'http' : 'torrent', name: `Made-up file ${i + 1} — sample episode ${i % 24 + 1}.mkv`, source: { url: `https://files.test/f${i}.mkv` }, dir: '/d', state: ['downloading', 'done', 'queued', 'paused', 'failed'][i % 5], done: (i * 37 % 100) * 1e7, total: 1e9, downSpeed: i % 5 === 0 ? 2.5e6 : 0, upSpeed: 0, files: [], addedAt: 1765000000000 - i * 60000 }));
 
@@ -307,7 +307,7 @@ const alphaOf = (s) => { const m = /rgba?\(([^)]+)\)/.exec(s) || /color\(srgb ([
     ok('a group\'s Reset: the sheets back to the theme\'s, the bars and panels kept', JSON.stringify(cur.fx.sht) === '{}' && cur.fx.bars.top.op === 0.3 && cur.fx.pan.op === 0.38, cur.fx);
     // (The Appearance reset: the effects back to the theme's, the picture kept in the library; Undo brings them back.)
     await p.keyboard.press('Escape').catch(() => undefined); await p.waitForTimeout(300);
-    const rb = p.locator('#appearance button', { hasText: LANG === 'ar' ? 'أعِد ضبط المظهر' : 'Reset appearance' }).last();
+    const rb = p.locator('#appearance button', { hasText: LANG === 'ar' ? 'إعادة ضبط المظهر' : 'Reset appearance' }).last();
     await rb.scrollIntoViewIfNeeded(); await rb.click(); await p.waitForTimeout(400);
     s = await settings(p); cur = s.animBgLib[0];
     ok('the Appearance reset: the wallpaper\'s effects back to the theme\'s, the picture still in the library', s.animBgLib.length === 1 && cur.fx === undefined && JSON.stringify(cur).indexOf('"fx"') < 0, cur);

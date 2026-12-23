@@ -1,0 +1,263 @@
+// What is not known of a work yet, found out: a backup brings names and what the reader did, and everything else — covers,
+// other names, synopses, tags, year, age rating, more extensions that have it — comes from all who may know it. No one of
+// them is needed: the catalogues are asked first only because one question of theirs is good for many works; with every one
+// of them away the extensions of the repositories tell the same. Whether an answer is the same work is works.ts's word,
+// and where it is not sure the work stays as it was.
+// The extensions are asked all at once, in waves (askAll.ts), by every name; when no name is found, by who made it, and the
+// names are looked for in that list. What a source said of other works meanwhile is kept with the names: the next work
+// may need no question at all.
+// Asked once, and that is remembered, «nobody knows it» too. What stands on the screen goes first, then what was read last;
+// it stops where it is and goes on another day. The reader sees nothing of it but cards that fill up.
+import type { Net } from '../anilist';
+import { factsOfWork, namesFor } from './chapterFeed';
+import { lasting, type Known, type CoverWork, type Named } from './coverOf';
+import type { EngineErrorKind, EngineSource, MangaEngine } from './engine';
+import { sourceFacts } from './facts';
+import { keep, type Keep } from './keep';
+import { carried } from './policy';
+import { isAdult, never, ratingOf } from './rated';
+import type { SourceRef, Work, WorkFacts } from './types';
+import { normTitle, readTitle } from './titles';
+import { buildWorks, type HandLinks } from './works';
+
+/** Kept for a work: when it was asked about, when it may be again, and when all the extensions may (`h`); the covers
+ *  found; `p`: its picture is kept here. */
+interface Rec { at?: number; next?: number; /** How often in a row a catalogue was busy or away. */ x?: number; h?: number; y?: 1; c?: Named[]; p?: 1 }
+const DAY = 864e5, MIN = 60_000; const gone = (): Error => new DOMException('not wanted any more', 'AbortError'); const aborted = (e: unknown): boolean => (e as { name?: string; kind?: string })?.name === 'AbortError' || (e as { kind?: string })?.kind === 'cancelled';
+interface Want { signal: AbortSignal; prio: number; /** Told of every cover as soon as somebody has one, with what is known of the work by then. */ found?: (c: Named, work: Work) => void }
+
+/** One question for many: what comes within a moment goes together, what is on the screen first. */
+class Batch<V> {
+  private line: { id: string; o: Want; res: (v: V | undefined) => void; rej: (e: unknown) => void }[] = []; private out = 0; private timer: ReturnType<typeof setTimeout> | undefined;
+  constructor(private most: number, private ask: (ids: string[], net: Net) => Promise<Map<string, V>>, private wait = 60) {}
+  get(id: string, o: Want): Promise<V | undefined> {
+    return new Promise((res, rej) => { if (o.signal.aborted) { rej(gone()); return; } const x = { id, o, res, rej }; o.signal.addEventListener('abort', () => { if (this.line.includes(x)) { this.line = this.line.filter((y) => y !== x); rej(gone()); } }, { once: true }); this.line.push(x); this.timer ??= setTimeout(() => this.go(), this.wait); });
+  }
+  private go(): void {
+    this.timer = undefined; if (!this.line.length || this.out >= 2 || (this.out && this.line.every((x) => x.o.prio > 1))) return;
+    this.line.sort((a, b) => a.o.prio - b.o.prio); const ids = [...new Set(this.line.map((x) => x.id))].slice(0, this.most), set = new Set(ids), mine = this.line.filter((x) => set.has(x.id)); this.line = this.line.filter((x) => !set.has(x.id)); this.out++;
+    this.ask(ids, { prio: Math.min(...mine.map((x) => x.o.prio)) }).then((m) => mine.forEach((x) => x.res(m.get(x.id))), (e) => mine.forEach((x) => x.rej(e))).finally(() => { this.out--; this.go(); });
+    if (this.line.length) this.go();
+  }
+}
+
+export interface FillDeps {
+  now(): number; /** There is a connection, and it may be used for this. */ free(): boolean; keep(): Keep; hand(): HandLinks;
+  /** By their numbers, many at once. */
+  md(ids: string[], net: Net): Promise<WorkFacts[]>; al(ids: number[], by: 'al' | 'mal', net: Net): Promise<WorkFacts[]>; mb(w: Work, net: Net): Promise<WorkFacts | null>;
+  /** By names: ten in a question; then one work at a time. */
+  alNames(names: string[], net: Net): Promise<WorkFacts[][]>; mdNames(w: Work, net: Net): Promise<WorkFacts[]>; mbNames(name: string, net: Net): Promise<WorkFacts[]>;
+  engine(): MangaEngine | null; /** The extensions that may be asked now, the likeliest first; all that are there, resting ones too (null: nobody can tell). */ sources(): Promise<EngineSource[]>; living(): Promise<ReadonlySet<string> | null>; went(s: EngineSource, how: 'ok' | EngineErrorKind): void;
+  /** One page of a source, in its turn beside the searches. */ turn<T>(s: EngineSource, o: { signal: AbortSignal; prio: number }, f: () => Promise<T>): Promise<T>;
+  /** One question put to many extensions side by side: words, or a person's name. Settled when everybody has answered, or it is stopped. */
+  everybody(q: { text?: string; person?: string }, o: { signal: AbortSignal; prio: number; atOnce: number; only(s: EngineSource): boolean; catalogues: boolean; heard(l: readonly WorkFacts[], src?: EngineSource): void }): Promise<void>;
+  /** The library's works, those read last first; everything kept of one; and what was found put on the cards (false: no room). */
+  library(): { key: string; work: Work }[]; get(key: string): Work | undefined; full(key: string): Promise<Work | null>; write(list: { key: string; work: Work }[]): boolean;
+  /** Its cover fetched and kept. False: there is none. */ cover(key: string, w: Work): Promise<boolean>;
+  /** Works left to be asked about, for the next start. */ left(on: boolean): void;
+}
+const same = (a: SourceRef, b: SourceRef): boolean => a.sourceId === b.sourceId && a.url === b.url;
+const known = (w: Pick<Work, 'ids'>): boolean => !!w.ids.al || !!w.ids.md?.length || !!w.ids.mb;
+/** Something a catalogue would tell is missing on its card. */
+export const lacks = (w: Work): boolean => !known(w) || !w.cover || !ratingOf(w);
+
+export class Filler {
+  private recs = new Map<string, Rec>(); private jobs = new Map<string, { p: Promise<Known | null>; wants: Set<Want>; stop: AbortController }>(); private made = new Map<string, { facts: WorkFacts[]; did: Set<string> }>();
+  private out = new Map<string, Work>(); private ops = new Map<string, Rec>(); private timer: { at: number; t: ReturnType<typeof setTimeout> } | null = null; private rest = new Map<string, { n: number; until: number }>(); private said = 0; private names = new Map<string, WorkFacts[]>(); private on: Promise<void> | null = null; private all = false; private full = false;
+  private mdAll: Batch<WorkFacts>; private alAll: Batch<WorkFacts>; private malAll: Batch<WorkFacts>; private named: Batch<WorkFacts[]>;
+  constructor(private d: FillDeps, private pace = 1200) {
+    this.mdAll = new Batch(100, async (ids, net) => { const l = await d.md(ids, net); return new Map(l.map((f) => [f.at.slice(3), f])); });
+    this.alAll = new Batch(50, async (ids, net) => { const l = await d.al(ids.map(Number), 'al', net); return new Map(l.map((f) => [String(f.ids.al), f])); });
+    this.malAll = new Batch(50, async (ids, net) => { const l = await d.al(ids.map(Number), 'mal', net); return new Map(l.map((f) => [String(f.ids.mal), f])); });
+    this.named = new Batch(10, async (names, net) => { const l = await d.alNames(names, net); return new Map(names.map((n, i) => [n, l[i] ?? []])); });
+  }
+  private async rec(key: string): Promise<Rec> { let r = this.recs.get(key); if (!r) this.recs.set(key, r = (await this.d.keep().get<Rec>(`fill:${key}`).catch(() => undefined)) ?? {}); return r; }
+  /** Every cover found for it so far, the one of a catalogue first (the covers viewer may show them all). */
+  async coversOf(key: string): Promise<Named[]> { return (await this.rec(key)).c ?? []; }
+
+  /** It may be asked about at once, whatever was written down. */
+  async again(key: string): Promise<void> { const r = { ...(await this.rec(key)), next: undefined, h: undefined, x: undefined }; this.recs.set(key, r); this.made.delete(key); if (this.d.get(key)) { this.ops.set(key, r); this.later(8000); } }
+
+  /** What is known of a work, asked about if it never was. With nobody left who wants to know, nothing more is asked. */
+  async know(w: CoverWork, o: Want): Promise<Known | null> {
+    if (never(w)) return null; const r = await this.rec(w.key); if (o.signal.aborted) throw gone();
+    if ((r.next ?? 0) > this.d.now() || (!lacks(w as Work) && r.at)) return { work: this.out.get(w.key) ?? w, covers: r.c ?? [], ...(r.x && !r.y ? { later: Math.max(MIN, (r.next ?? 0) - this.d.now()) } : {}) };
+    let j = this.jobs.get(w.key);
+    if (!j) { const stop = new AbortController(), wants = new Set<Want>(); const p = this.find(w as Work, { signal: stop.signal, get prio() { return Math.min(2, ...[...wants].map((x) => x.prio)); }, found: (c, work) => { for (const x of wants) x.found?.(c, work); } }).finally(() => { if (this.jobs.get(w.key) === j) this.jobs.delete(w.key); }); j = { p, wants, stop }; this.jobs.set(w.key, j); }
+    const mine = j; mine.wants.add(o);
+    return new Promise((res, rej) => { const off = (): void => { mine.wants.delete(o); if (!mine.wants.size) { mine.stop.abort(); if (this.jobs.get(w.key) === mine) this.jobs.delete(w.key); } rej(gone()); }; o.signal.addEventListener('abort', off, { once: true }); mine.p.then(res, rej).finally(() => { o.signal.removeEventListener('abort', off); mine.wants.delete(o); }); });
+  }
+
+  /** Everything kept of it, not only its card. */
+  private async whole(card: Work): Promise<Work> { const base = (await this.d.full(card.key)) ?? card; return base.key === card.key ? { ...base, ids: { ...base.ids, ...card.ids }, sourceRefs: [...card.sourceRefs, ...base.sourceRefs.filter((r) => !card.sourceRefs.some((x) => same(x, r)))] } : card; }
+  private heap(key: string): Heap { const m = this.made.get(key) ?? { facts: [], did: new Set<string>() }; this.made.delete(key); this.made.set(key, m); if (this.made.size > 400) this.made.delete(this.made.keys().next().value!); return m; }
+  /** One of those asked, about one work: once each; and one that keeps failing is left alone for a while. */
+  private asker(m: Heap, o: Want): { ask: Ask; failed: number } {
+    const d = this.d, x = { failed: 0, ask: (async (who, id, f) => {
+      if (m.did.has(id)) return; if (o.signal.aborted) throw gone(); const h = this.rest.get(who); if (h && h.until > d.now()) { x.failed++; return; }
+      try { const l = await f(); m.did.add(id); this.said++; this.rest.delete(who); add(m.facts, l ?? []); }
+      catch (e) { if (aborted(e) || o.signal.aborted) throw gone(); x.failed++; const n = (h?.n ?? 0) + 1; this.rest.set(who, { n, until: n >= 3 ? d.now() + 10 * MIN : 0 }); }
+    }) as Ask }; return x;
+  }
+  private async find(card: Work, o: Want): Promise<Known> {
+    const d = this.d, w = await this.whole(card), m = this.heap(w.key), A = this.asker(m, o), ask = A.ask, k = keysIn(w.titles), told = new Set<string>();
+    let got = this.join(w, m.facts); const again = (): boolean => { got = this.join(w, m.facts); tell(got, told, o); return got.mine.some(isCatalogue); };
+    await Promise.all([...(w.ids.md ?? []).map((id) => ask('md', `md:${id}`, async () => [await this.mdAll.get(id, o)])), w.ids.al ? ask('al', `al:${w.ids.al}`, async () => [await this.alAll.get(String(w.ids.al), o)]) : w.ids.mal ? ask('al', `mal:${w.ids.mal}`, async () => [await this.malAll.get(String(w.ids.mal), o)]) : null].map((p) => p?.then(again)));
+    if (!again() && (w.ids.mb || w.ids.al || w.ids.mu || w.ids.kt)) { await ask('mb', 'mb', async () => [await d.mb(w, { prio: o.prio, signal: o.signal })]); again(); }
+    const names = namesFor(w, 'en'); const proofs = async (): Promise<boolean> => { for (const id of got.ask.slice(0, 3)) await this.proof(id, ask, o); return again(); };
+    // (By name: the question that is good for ten works first, then the others one by one.)
+    for (const n of names.slice(0, 2)) { if (got.sure) break; await ask('al', `n:al:${n}`, async () => near(w, k, await this.named.get(n, o) ?? [])); if (again() || await proofs()) break; }
+    if (!got.sure && names.length) { await ask('md', 'n:md', async () => near(w, k, await d.mdNames(w, { prio: o.prio, signal: o.signal }))); if (!again()) await proofs(); }
+    if (!got.sure && names.length) { await ask('mb', 'n:mb', async () => near(w, k, await d.mbNames(names[0], { prio: o.prio, signal: o.signal }))); if (!again()) await proofs(); }
+    if (o.signal.aborted) throw gone(); const found = got.mine.length > 0;
+    // (One of them was busy: again in a few minutes, then later and later; whoever was away for long rests by itself.)
+    const busy = A.failed && !got.sure, x = busy ? Math.min(6, (this.recs.get(w.key)?.x ?? 0) + 1) : undefined, next = busy ? Math.min(DAY, 3 * MIN * 4 ** (x! - 1)) : found ? 90 * DAY : 30 * DAY;
+    await this.put(w, got, { at: d.now(), next: d.now() + next, x }, o.prio); return { work: got.work, covers: named(got.mine), ...(busy && !found ? { later: next } : {}) };
+  }
+  /** (Two may be at it at once, the catalogues and the extensions: whoever writes last writes what both have heard by then,
+   *  and what the one before knew of whom it is for stays.) */
+  private async put(w: Work, had: { work: Work; mine: WorkFacts[] }, more: Partial<Rec>, prio: number): Promise<void> {
+    const old = await this.rec(w.key), heard = this.made.get(w.key)?.facts, now = heard ? this.join(w, heard) : had, got = now.mine.length >= had.mine.length ? now : had, c = named(got.mine).map((x) => ({ ...x, url: lasting(x.url) ?? '' })).filter((x) => x.url); const rec: Rec = { ...old, ...more, ...(got.mine.length ? { y: 1 as const } : {}), c: [...c, ...(old.c ?? []).filter((x) => !c.some((y) => y.url === x.url))].slice(0, 12) };
+    this.recs.set(w.key, rec); if (!this.d.get(w.key)) return; /* (Not the library's: known until the app closes.) */ this.ops.set(w.key, rec); if (got.mine.length) this.out.set(w.key, carried(got.work, this.out.get(w.key))); this.later(prio < 2 ? 700 : 8000);
+  }
+
+  /** The extensions, all of them side by side, till `signal` stops it: a good cover is found, or (`one`) somebody who has
+   *  the work. By its name in the language of each, then by its other name, then by who made it. True: everybody was
+   *  asked, or enough of them. */
+  async hunt(card: CoverWork, o: Want & { one?: boolean }): Promise<boolean> {
+    const d = this.d; if (never(card)) return true; const r = await this.rec(card.key); if ((r.h ?? 0) > d.now()) return true; if (o.signal.aborted) throw gone();
+    const w = await this.whole(card as Work), k = keysIn(w.titles), m = this.heap(w.key), stop = new AbortController(), on = { signal: stop.signal, prio: o.prio }, A = this.asker(m, on), told = new Set<string>(); const off = (): void => stop.abort(); o.signal.addEventListener('abort', off, { once: true });
+    let got = this.join(w, m.facts), since = 0, proofs = 0, answers = 0, some = false; const before = got.mine.length, late: Promise<unknown>[] = []; const hit = (): boolean => got.mine.some((f) => f.ref);
+    const look = (): void => { got = this.join(w, m.facts); tell(got, told, o); if (o.one && hit()) stop.abort(); };
+    const prove = (id: string): void => { if (proofs++ < 12) late.push(this.proof(id, A.ask, on).then(look, () => undefined)); };
+    // (Of a hundred entries only those with one of its names are weighed. An equal name alone is no proof; its page may be.)
+    const heard = (l: readonly WorkFacts[], src?: EngineSource): void => {
+      if (stop.signal.aborted) return; this.said++; answers++; if (src) this.learn(l); if (hit() && ++since > 16) { stop.abort(); return; } const mine = near(w, k, l); if (!mine.length) return; add(m.facts, mine); look();
+      for (const id of got.ask.filter((x) => mine.some((f) => f.at === x)).slice(0, 2)) prove(id);
+    };
+    const drain = async (): Promise<void> => { for (let i = 0; i < late.length; i++) await late[i]; }, all = o.prio > 1 ? 4 : 8, over = (): boolean => stop.signal.aborted;
+    try {
+      const had = near(w, k, [...k].flatMap((x) => this.names.get(x) ?? [])); if (had.length) { add(m.facts, had); look(); for (const id of got.ask.slice(0, 3)) prove(id); }
+      // (What a source said before is looked at first: often nobody else need be asked.)
+      if (had.length) await Promise.race([drain().then(() => (hit() ? rested(1500, stop.signal) : undefined)), rested(2500, stop.signal)]);
+      const may = (d.engine() ? await d.sources() : []).filter((s) => s.warning !== 'adult' || isAdult(w)), ids = new Set(may.map((s) => s.id)); some = may.length > 0;
+      const byName = async (nth: number): Promise<void> => { const of = new Map<string, Set<string>>(); for (const s of may) { const n = namesFor(w, s.lang)[nth]; if (n) (of.get(n) ?? of.set(n, new Set()).get(n)!).add(s.id); } await Promise.all([...of].map(([text, set]) => d.everybody({ text }, { ...on, atOnce: Math.max(2, Math.round((all * set.size) / may.length)), only: (s) => set.has(s.id), catalogues: false, heard }))); await drain(); };
+      if (!over()) await byName(0); const name = namesFor(w, 'en')[0], who = w.authors.find((a) => a.length > 2);
+      // (A catalogue shows the likeliest few in a question for ten: now it is asked for a whole page of them.)
+      if (!over() && !got.sure && name) { await d.everybody({ text: name }, { ...on, atOnce: 1, only: () => false, catalogues: true, heard }); await drain(); }
+      if (!over() && !hit()) await byName(1);
+      if (!over() && !hit() && who) { await d.everybody({ person: who }, { ...on, atOnce: all, only: (s) => ids.has(s.id), catalogues: !got.sure, heard }); await drain(); }
+      if (o.signal.aborted) throw gone(); return hit() || (some && answers > 0);
+    } finally {
+      o.signal.removeEventListener('abort', off); const whole = answers > 0 && (hit() || !o.signal.aborted); stop.abort();
+      if (whole || got.mine.length > before) await this.put(w, got, whole ? { h: d.now() + (hit() ? 7 : some ? 30 : 1) * DAY } : {}, o.prio);
+    }
+  }
+  /** What a source said of works nobody asked about, by their names. */
+  private learn(l: readonly WorkFacts[]): void { for (const f of l) for (const k of keysIn(f.titles.slice(0, 1))) { const a = this.names.get(k); if (a) { if (a.length < 6 && !a.some((x) => x.at === f.at)) a.push(f); } else { this.names.set(k, [f]); if (this.names.size > 4000) this.names.delete(this.names.keys().next().value!); } } }
+
+  /** What of it is the same work, by works.ts, brought onto the work as it is kept: its key, its places, its first name. */
+  private join(w: Work, facts: readonly WorkFacts[]): { work: Work; mine: WorkFacts[]; ask: string[]; sure: boolean } {
+    if (!facts.length) return { work: w, mine: [], ask: [], sure: false }; const r = buildWorks([own(w, facts.find((f) => f.at === w.key)), ...facts.filter((f) => f.at !== w.key)], this.d.hand()), key = r.of.get(w.key), x = r.works.find((y) => y.key === key); if (!x) return { work: w, mine: [], ask: [], sure: false };
+    const mine = facts.filter((f) => r.of.get(f.at) === key || f.at === w.key || (f.ref && w.sourceRefs.some((x) => same(x, f.ref!)))), asked = [...new Set([...r.maybe.filter((p) => p.a === key || p.b === key).flatMap((p) => p.ask), ...r.ask.filter((a) => a.for.includes(key!)).map((a) => a.id)])].filter((id) => id !== w.key && !facts.some((f) => f.at === id && f.full)); if (!mine.length) return { work: w, mine, ask: asked, sure: false };
+    const refs = [...w.sourceRefs, ...x.sourceRefs.filter((a) => !w.sourceRefs.some((b) => same(a, b)))], editions = [...x.editions, ...w.editions.filter((e) => !x.editions.some((y) => y.id === e.id))];
+    const work = carried({ ...x, key: w.key, sourceRefs: refs, editions, synopses: [...x.synopses, ...w.synopses.filter((s) => !x.synopses.some((y) => y.lang === s.lang))], cover: mine.find((f) => f.cover && lasting(f.cover))?.cover ?? w.cover }, w); return { work, mine, ask: asked, sure: known(work) };
+  }
+  /** One more page that may tell whether two are one. */
+  private async proof(id: string, ask: Ask, o: Want): Promise<void> {
+    const [, kind, rest] = /^(al|md|mb|src):(.+)$/.exec(id) ?? []; if (kind === 'md') return ask('md', id, async () => [await this.mdAll.get(rest, o)]); if (kind === 'al') return ask('al', id, async () => [await this.alAll.get(rest, o)]); if (kind !== 'src') return;
+    const i = rest.indexOf('|'), s = (await this.d.sources()).find((x) => x.id === rest.slice(0, i)), e = this.d.engine(); if (s && e) await ask(`src:${s.id}`, `d:${id}`, async () => [sourceFacts(await this.at(s, o, () => e.details(s.id, rest.slice(i + 1), o.signal)), s, { full: true })]);
+  }
+  turn<T>(s: EngineSource, o: { signal: AbortSignal; prio: number }, f: () => Promise<T>): Promise<T> { return this.d.turn(s, o, f); }
+  /** A page of a source, in its turn; how it went is noted. */
+  async at<T>(s: EngineSource, o: { signal: AbortSignal; prio: number }, f: () => Promise<T>): Promise<T> { try { const v = await this.d.turn(s, o, f); this.d.went(s, 'ok'); return v; } catch (e) { const k = (e as { kind?: EngineErrorKind }).kind; if (k && !aborted(e)) this.d.went(s, k); throw e; } }
+
+  /** A cover's address that worked, for the card. */
+  address(key: string, url: string): void { const w = this.out.get(key) ?? this.d.get(key); if (!w || w.cover === url) return; this.out.set(key, { ...w, cover: url }); this.later(4000); }
+  private later(ms: number): void { const at = this.d.now() + ms; if (this.timer && this.timer.at <= at) return; if (this.timer) clearTimeout(this.timer.t); const t = setTimeout(() => { this.timer = null; void this.flush(); }, ms); (t as unknown as { unref?: () => void }).unref?.(); this.timer = { at, t }; }
+  /** Written down: the cards in one go, then that they were asked about. */
+  async flush(): Promise<void> {
+    if (this.timer) { clearTimeout(this.timer.t); this.timer = null; } const list = [...this.out].map(([key, work]) => ({ key, work })), ops = [...this.ops]; this.out.clear(); this.ops.clear();
+    if (list.length && !this.full && !this.d.write(list)) this.full = true; if (ops.length) await this.d.keep().write(ops.map(([k, r]) => [`fill:${k}`, r])).catch(() => undefined);
+  }
+
+  /** Goes through the library, if it is not at it already: what nobody was asked about yet, and covers not kept yet. */
+  wake(): Promise<void> { return (this.on ??= this.run().catch(() => undefined).finally(() => { this.on = null; })); }
+  private async run(): Promise<void> {
+    const d = this.d; if (!this.all) { for (const [k, r] of await d.keep().many<Rec>('fill:')) if (!this.recs.has(k)) this.recs.set(k, r); this.all = true; } const living = await d.living();
+    /** (Whether it may be asked for again already is the covers' own affair: it does not hang on what a catalogue said.) */
+    const cardless = (key: string): boolean => !this.recs.get(key)?.p, asks = (key: string, w: Work): boolean => lacks(w) && (this.recs.get(key)?.next ?? 0) <= d.now();
+    /** (Every extension it was read from is gone: another one may have it.) */
+    const homeless = (key: string, w: Work): boolean => !!living?.size && w.sourceRefs.length > 0 && !w.sourceRefs.some((r) => living.has(r.sourceId)) && (this.recs.get(key)?.h ?? 0) <= d.now();
+    const todo = d.library().filter(({ key, work }) => !never(work) && (asks(key, work) || cardless(key) || homeless(key, work))).map((x) => x.key), stop = new AbortController(), o: Want = { signal: stop.signal, prio: 2 }; if (todo.length) d.left(true);
+    for (let i = 0; i < todo.length; i += 60) {
+      if (!d.free()) { await this.flush(); return; } const part = todo.slice(i, i + 60), said = this.said; let asked = 0;
+      // (The covers do not wait till everybody has been asked about everything: each goes on once it has what it needs.)
+      const told = new Map(part.map((key) => { const w = d.get(key); if (!w || !asks(key, w)) return [key, null] as const; asked++; return [key, this.know(w, o).catch(() => null)] as const; }));
+      const each = async (f: (key: string) => Promise<void>): Promise<void> => { const line = [...part]; await Promise.all([0, 1, 2].map(async () => { for (let key = line.shift(); key && d.free(); key = line.shift()) await f(key); })); };
+      await each(async (key) => { const w = d.get(key); if (w && cardless(key) && await d.cover(key, w).catch(() => false)) { const r = { ...(await this.rec(key)), p: 1 as const }; this.recs.set(key, r); this.ops.set(key, r); } });
+      await each(async (key) => { await told.get(key); const x = this.out.get(key) ?? d.get(key); if (x && homeless(key, x)) { asked++; await this.hunt(x, { ...o, one: true }).catch(() => false); } });
+      await Promise.all(told.values());
+      // (Nobody at all has said anything: it is the connection, or a day on which nothing answers.)
+      await this.flush(); if (asked > 4 && this.said === said) return; await new Promise((r) => setTimeout(r, this.pace));
+    }
+    d.left(false);
+  }
+}
+interface Heap { facts: WorkFacts[]; did: Set<string> }
+type Ask = (who: string, id: string, f: () => Promise<readonly (WorkFacts | null | undefined)[] | null | undefined>) => Promise<void>;
+const rested = (ms: number, signal: AbortSignal): Promise<void> => new Promise((res) => { if (signal.aborted) { res(); return; } const off = (): void => { clearTimeout(t); signal.removeEventListener('abort', off); res(); }, t = setTimeout(off, ms); signal.addEventListener('abort', off); });
+const isCatalogue = (f: WorkFacts): boolean => f.from === 'al' || f.from === 'md' || f.from === 'mb';
+/** Their covers, a catalogue's before an extension's. */
+const named = (l: readonly WorkFacts[]): Named[] => l.filter((f) => f.cover).map((f): Named => ({ by: isCatalogue(f) ? (f.from as 'al' | 'md' | 'mb') : 'src', url: f.cover!, ...(f.ref ? { s: f.ref.sourceId, mx: !!f.ref.mixed } : {}) })).sort((a, b) => Number(a.by === 'src') - Number(b.by === 'src'));
+function tell(got: { work: Work; mine: readonly WorkFacts[] }, told: Set<string>, o: Want): void { if (o.found) for (const c of named(got.mine)) if (!told.has(c.url)) { told.add(c.url); o.found(c, got.work); } }
+/** The work as it is kept, and what its own page says of it now, as one. */
+function own(w: Work, page?: WorkFacts): WorkFacts { const f = factsOfWork(w); if (!page) return f; const has = new Set(page.titles.map((t) => normTitle(t.text))); return { ...page, full: true, ids: { ...f.ids, ...page.ids }, titles: [...page.titles, ...f.titles.filter((t) => !has.has(normTitle(t.text))).map((t) => (page.titles.length ? { ...t, kind: 'alt' as const } : t))], authors: page.authors.length ? page.authors : f.authors }; }
+/** Put with what is known; an entry's own page takes the place of what a list said of it. */
+function add(facts: WorkFacts[], l: readonly (WorkFacts | null | undefined)[]): void { for (const x of l) { if (!x) continue; const i = facts.findIndex((y) => y.at === x.at); if (i < 0) facts.push(x); else if (x.full || !facts[i].full) facts[i] = x; } }
+const keysIn = (l: Work['titles']): Set<string> => new Set(l.flatMap((t) => [normTitle(t.text), normTitle(readTitle(t.text).base)]).filter((k) => k.length > 1));
+/** Those with one of its names (`k`): a similar one is another work. */
+const near = (w: Work, k: ReadonlySet<string>, l: readonly WorkFacts[]): WorkFacts[] => l.filter((f) => f.ids.md?.some((x) => w.ids.md?.includes(x)) || (!!f.ids.al && f.ids.al === w.ids.al) || (f.ref && w.sourceRefs.some((x) => same(x, f.ref!))) || [...keysIn(f.titles)].some((x) => k.has(x)));
+
+/* ---------- as the app uses it ---------- */
+const FLAG = 'kt.tmp.mangaFill', ANY = 'kt.tmp.mangaFillAny'; let one: Filler | null = null; let again: ReturnType<typeof setTimeout> | undefined;
+/** Also over mobile data: the reader's choice, for what comes by itself. What stands on the screen is not asked about it. */
+export const overMobile = (): boolean => { try { return localStorage.getItem(ANY) === '1'; } catch { return false; } };
+export function setOverMobile(on: boolean): void { try { if (on) localStorage.setItem(ANY, '1'); else localStorage.removeItem(ANY); } catch { /* full */ } if (on) wakeFill(); }
+export const waitsFill = (): boolean => { try { return !!localStorage.getItem(FLAG); } catch { return false; } };
+/** (As liveUpdates.ts says it, which brings the player with it.) */
+const metered = (): boolean => { const c = (navigator as { connection?: { saveData?: boolean; metered?: boolean; type?: string } }).connection; return !!c && (!!c.saveData || !!c.metered || c.type === 'cellular'); };
+let deps: FillDeps | null = null;
+export function filler(): Filler { return (one ??= new Filler(deps ?? lazy())); }
+/** (Tests bring their own.) */
+export function useFiller(d: FillDeps | null, pace?: number): void { deps = d; one = d ? new Filler(d, pace) : null; }
+type Mods = [typeof import('./library'), typeof import('./alManga'), typeof import('./mangadex'), typeof import('./mangabaka'), typeof import('./policy'), typeof import('./sourceHealth'), typeof import('./engine'), typeof import('./prefs'), typeof import('./coverOf'), typeof import('./lang')];
+let mods: Mods | null = null; const load = async (): Promise<Mods> => (mods ??= await Promise.all([import('./library'), import('./alManga'), import('./mangadex'), import('./mangabaka'), import('./policy'), import('./sourceHealth'), import('./engine'), import('./prefs'), import('./coverOf'), import('./lang')]));
+function lazy(): FillDeps {
+  let had: { at: number; l: Promise<EngineSource[]> } | null = null, screen: import('./askAll').Turns | undefined, behind: import('./askAll').Turns | undefined; const turns = async (prio: number): Promise<import('./askAll').Turns> => { const A = await import('./askAll'); return prio > 1 ? (behind ??= new A.Turns(6, 1)) : (screen ??= new A.Turns(20)); };
+  return {
+    now: Date.now, keep, hand: () => mods?.[0].handLinks() ?? { same: [], apart: [] },
+    free: () => navigator.onLine !== false && (overMobile() || !metered()),
+    md: async (ids, net) => (await load())[2].mdByIds(ids, net), al: async (ids, by, net) => (await (await load())[1].mangaByIds(ids, net, by)).map((x) => x.facts), mb: async (w, net) => (await load())[3].mbOf(w, net),
+    alNames: async (n, net) => (await load())[1].mangaByNames(n, net), mdNames: async (w, net) => (await load())[2].mdOf(w, net), mbNames: async (n, net) => (await load())[3].mbSearch(n, net, 25),
+    engine: () => mods?.[6].mangaEngine() ?? null, went: (s, how) => mods?.[5].went(s, how), turn: async (s, x, f) => { const T = await turns(x.prio), { hostOf } = await import('./askAll'); return T.run(hostOf(s), x.signal, f); },
+    async sources() {
+      const [, , , , P, H, N, R, , L] = await load(); const e = N.mangaEngine(); if (!e) return []; if (!had || Date.now() - had.at > MIN) had = { at: Date.now(), l: e.sources().catch(() => []) };
+      const p = R.mangaPrefs(), langs = R.readingLangs(p), at = (s: EngineSource): number => { const i = p.sources.indexOf(s.id); return i < 0 ? 1e3 : i; }, near = (s: EngineSource): number => { const i = langs.findIndex((l) => L.langMatch(L.langTag(s.lang), l) > 0); return i < 0 ? 99 : i; };
+      return P.sourcesAllowed(await had.l).filter((s) => s.supported && !p.off.includes(s.id) && !H.resting(s) && (near(s) < 99 || s.lang === 'all')).sort((a, b) => at(a) - at(b) || Number(H.didWell(b)) - Number(H.didWell(a)) || near(a) - near(b));
+    },
+    async living() { const [, , , , P, , N, R] = await load(); const e = N.mangaEngine(); if (!e) return null; if (!had || Date.now() - had.at > MIN) had = { at: Date.now(), l: e.sources().catch(() => []) }; const off = R.mangaPrefs().off; return new Set(P.sourcesAllowed(await had.l).filter((s) => s.supported && !off.includes(s.id)).map((s) => s.id)); },
+    async everybody(q, x) {
+      const [A, Q, T] = await Promise.all([import('./askAll'), import('./query'), turns(x.prio)]); if (x.signal.aborted) return; const query = { ...Q.emptyQuery(), text: q.text ?? '', people: q.person ? [{ name: q.person, role: 'any' as const, want: 1 as const }] : [] };
+      await new Promise<void>((res) => { const h = A.askAll(query, (a) => { if (a.done) { h.stop(); res(); } }, { signal: x.signal, engine: () => mods?.[6].mangaEngine() ?? null, atOnce: x.atOnce, fill: 1e9, heard: x.heard, mine: true, only: x.only, catalogues: x.catalogues, turns: T, lendMs: 1000 }); x.signal.addEventListener('abort', () => res(), { once: true }); });
+    },
+    library: () => mods?.[0].mangaLibrary({ sort: 'read' }).map((e) => ({ key: e.workKey, work: e.work })) ?? [], get: (key) => mods?.[0].libraryPort.get(key)?.work, full: async (key) => (await load())[0].fullWork(key, { all: true }), write: (l) => mods?.[0].fillWorks(l) ?? false,
+    async cover(key, w) { const C = await (await load())[8].covers(); let got = false; await C.want({ key, work: w, lib: true }, () => { got = true; }, 2).done; return got; },
+    left: (on) => { try { if (on) localStorage.setItem(FLAG, '1'); else localStorage.removeItem(FLAG); } catch { /* full */ } },
+  };
+}
+/** Goes on with it: when the library is opened, when a backup has come in, at the app's start when some were left. */
+export function wakeFill(): void {
+  void load().then(() => filler().wake()).then(() => { clearTimeout(again); if (waitsFill()) again = setTimeout(() => wakeFill(), 10 * MIN); }).catch(() => undefined);
+}
+if (typeof window !== 'undefined') { window.addEventListener('online', () => { if (waitsFill()) wakeFill(); }); window.addEventListener('pagehide', () => { if (one) void one.flush(); }); }

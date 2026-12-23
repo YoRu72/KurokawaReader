@@ -26,6 +26,9 @@ export interface Tag {
   /** Tells something of the plot. */
   spoiler?: boolean;
 }
+/** Whether the app may name it: with the 18+ switch off nothing that is of works for adults or sounds like it, and nothing
+ *  that names children (with it on, such a tag is there to be left out). What was left out stays left out, unsaid. */
+export const mayName = (x: Tag, adult: boolean): boolean => adult || !(x.adult || x.young === 'never' || x.id === 'adult-cast');
 
 // id | MangaDex uuid | AniList genre | AniList tag
 const BASE: Record<Exclude<TagGroup, 'more'>, string> = {
@@ -284,8 +287,9 @@ const MILD = set('armpits feet flat-chest large-breasts lingerie stockings sweat
 const LANGS = ['en', 'ar', 'ja', 'ko', 'zh'];
 /** id → its names, in the order of LANGS; the kinds that are not tags too ('type:manhwa'). */
 export const NAMES: ReadonlyMap<string, readonly string[]> = new Map(TAG_NAMES.trim().split('\n').map((l) => { const [id, ...n] = l.split('|'); return [id, n] as const; }));
-/** A tag's name (or a kind's, 'type:manhwa') in one of the app's languages. */
-export function tagName(id: string, lang: string): string { const n = NAMES.get(id); return n?.[Math.max(0, LANGS.indexOf(lang.slice(0, 2)))] ?? own?.name(id) ?? id; }
+/** A tag's name (or a kind's, 'type:manhwa') in one of the app's languages. («type:webtoon», from an old link, is the long
+ *  strip.) */
+export function tagName(id: string, lang: string): string { const n = NAMES.get(id === 'type:webtoon' ? 'long-strip' : id); return n?.[Math.max(0, LANGS.indexOf(lang.slice(0, 2)))] ?? own?.name(id) ?? id; }
 /** What only the reader's own extensions have a word for: tagLearn.ts puts itself here once it is loaded. Such a tag's id
  *  is «~» and its key; it is in no list of this file, and gone when the last extension that knew it is. */
 export interface OwnTags {
@@ -330,13 +334,13 @@ export const wordKey = (s: string): string => plain(s).replace(/ /g, '');
 
 /* ---------- characters who are children ---------- */
 // (Here and not among the aliases: this one is never waited for.)
-const ALWAYS = 'loli|lolis|lolicon|lolikon|lolcon|rorikon|lolipai|shota|shotas|shotacon|shotakon|toddler|toddlers|toddlercon|cunny|لولي|لوليكون|شوتا|شوتاكون|лоли|лоликон|шота|шотакон|сетакон|sotakon|roricon|lolicom|lolibaba|kemololi|kemoshota|kemolori';
-const IN_ADULT = 'child|children|kid|kids|kindergarten|elementary school|middle school|preteen|preteens|tween|teen|teens|teenage|teenager|teenagers|underage|minor|minors|little girl|little girls|little boy|little boys|young girl|young girls|young boy|young boys|schoolgirl|schoolgirls|school girl|school girls|schoolboy|schoolboys|school boy|school boys|lolita|colegiala|colegialas|colegial|menor de edad|menores de edad|menor de idade|niña|niñas|niño|niños|criança|crianças|menina|meninas|enfant|enfants|mineur|mineure|mineures|mineurs|lycéenne|lycéennes|collégienne|collégiennes|écolière|écolières|scolaretta|scolarette|minorenne|bambina|bambini|schulmädchen|minderjährig|kinder|школьница|школьницы|школьник|дети|ребенок|несовершеннолетние|liseli|çocuk|nữ sinh|trẻ em|siswi|anak kecil|طفل|طفلة|أطفال|للأطفال|قاصر|قاصرات|تلميذة|مراهقون|مراهقات|مراهقة|jk|jc|js|infantil|kodomo|barely legal|novinha|novinhas|школьники|подростки|підлітки|школярка|школярки|ergen|remaja|طالبة|طالبات|โล|โซ|mesugaki|메스가키|雌小鬼|месугаки';
+const ALWAYS = 'loli|lolis|lolicon|lolikon|lolcon|rorikon|lolipai|shota|shotas|shotacon|shotakon|toddler|toddlers|toddlercon|cunny|لولي|لوليكون|شوتا|شوتاكون|лоли|лоликон|шота|шотакон|сетакон|sotakon|roricon|lolicom|lolibaba|kemololi|kemoshota|kemolori|oneshota|oneeshota|oneloli|l0li|l0licon|sh0ta';
+const IN_ADULT = 'child|children|kid|kids|kindergarten|elementary school|middle school|preteen|preteens|tween|teen|teens|teenage|teenager|teenagers|underage|minor|minors|little girl|little girls|little boy|little boys|young girl|young girls|young boy|young boys|schoolgirl|schoolgirls|school girl|school girls|schoolboy|schoolboys|school boy|school boys|lolita|colegiala|colegialas|colegial|menor de edad|menores de edad|menor de idade|niña|niñas|niño|niños|criança|crianças|menina|meninas|enfant|enfants|mineur|mineure|mineures|mineurs|lycéenne|lycéennes|collégienne|collégiennes|écolière|écolières|scolaretta|scolarette|minorenne|bambina|bambini|schulmädchen|minderjährig|kinder|школьница|школьницы|школьник|дети|ребенок|несовершеннолетние|liseli|çocuk|nữ sinh|trẻ em|siswi|anak kecil|طفل|طفلة|أطفال|للأطفال|قاصر|قاصرات|تلميذة|مراهقون|مراهقات|مراهقة|jk|jc|js|infantil|kodomo|barely legal|nieletnia|nieletni|nieletnie|novinha|novinhas|школьники|подростки|підлітки|школярка|школярки|ergen|remaja|طالبة|طالبات|โล|โซ|mesugaki|메스가키|雌小鬼|месугаки';
 const always = new Set(ALWAYS.split('|').map(plain)); const inAdult = new Set(IN_ADULT.split('|').map(plain));
 // (Scripts that put no space between words. Kana and Hangul need an edge on both sides, or a compound known by name: カロリー
 // and 칼로리 are calories, フロリダ is Florida, テロリスト a terrorist, 쇼타임 showtime, 로리스 a name.)
 const ALWAYS_IN = /(?<![ァ-ヶー])(?:ロリ|ショタ)(?:(?![ァ-ヶー])|コン|ババア|ババァ|ビッチ|ショタ|ロリ|ボイン|キャラ|エロ|エルフ|メイド|ママ|ギャル|サキュバス|ハーレム|モノ)|ロリータ|(?<![ぁ-ゖ])(?:ろり|しょた)(?:(?![ぁ-ゖ])|こん|っ[こ子娘]|ばばあ|びっち)|(?<![가-힣])(?:로리|쇼타)(?![가-힣])|(?:로리|쇼타)(?:콘|물|지옥|엘프)|로리타|(?:합법|거유|빈유|금발|폭유|수인|동정)(?:로리|쇼타)(?!스)|[萝蘿]莉|正太(?!郎)|โลลิ|โชตะ|(?<!\p{L})с[её]та(?!\p{L})/u;
-const IN_ADULT_IN = /メスガキ|めすがき|메스가키|雌小鬼|幼女|[小中]学生|[小中]學生|高校生|高中生|女子高生|未成年|児童|儿童|兒童|子ども|子供|여고생|여중생|미성년|초등학생|중학생|고등학생|아동|어린이|เด็ก|นักเรียน|女[學学]生|制服少女|[學学]生妹|校服|여학생|교복/;
+const IN_ADULT_IN = /メスガキ|めすがき|메스가키|雌小鬼|幼女|[小中]学生|[小中]學生|高校生|高中生|女子高生|未成年|児童|儿童|兒童|子ども|子供|여고생|여중생|미성년|초등학생|중학생|고등학생|아동|어린이|เด็ก|นักเรียน|女[學学]生|[幼女男]童|[初國国]中[生女男]|高中女|制服少女|[學学]生妹|校服|여학생|교복/;
 const NOT_THEM = /teens love|adult children/g;
 /** Whether a tag, a genre or a title names characters who are children. `adult`: the work is for adults, where the ordinary
  *  words («teen», «schoolgirl») mean the same: such a work is never shown (policy.ts). */

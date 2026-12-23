@@ -104,7 +104,7 @@ final class KtFileWork {
 
     private static final int CANCEL = 0, CANCEL_ALL = 1, ASKING = 2, MANY = 3, FILES = 4, SPEED = 5, LEFT = 6, SEC = 7, MIN = 8, HOUR = 9, DONE = 10, PARTLY = 11, FAILED = 12, NOT_DONE = 13, CHANNEL = 14, CHANNEL_DONE = 15;
     private static final String[] EN = { "Cancel", "Cancel all", "Waiting for your answer", "{n} file jobs", "{n} files", "{n}/s", "{t} left", " s", " min", " h", "{w} finished", "{w} finished with errors", "{w} failed", "Not done: {n}", "File jobs", "Finished file jobs" };
-    private static final String[] AR = { "إلغاء", "إلغاء الكل", "في انتظار إجابتك", "مهام الملفات: {n}", "الملفات: {n}", "{n}/ث", "بقي {t}", " ث", " د", " س", "اكتمل {w}", "اكتمل {w} مع أخطاء", "تعذّر {w}", "لم يكتمل: {n}", "مهام الملفات", "مهام الملفات المكتملة" };
+    private static final String[] AR = { "إلغاء", "إلغاء الكل", "في انتظار إجابتك", "مهام الملفات: {n}", "الملفات: {n}", "{n}/ث", "بقي {t}", " ث", " د", " س", "اكتمل {w}", "اكتمل {w} مع أخطاء", "تعذر {w}", "لم يكتمل: {n}", "مهام الملفات", "مهام الملفات المكتملة" };
     private static final String[] JA = { "キャンセル", "すべてキャンセル", "回答を待っています", "ファイルのジョブ: {n} 件", "ファイル {n} 個", "{n}/秒", "残り {t}", " 秒", " 分", " 時間", "{w}が完了しました", "{w}が完了しました（エラーあり）", "{w}に失敗しました", "未完了: {n} 件", "ファイルのジョブ", "完了したファイルのジョブ" };
     private static final String[] KO = { "취소", "모두 취소", "답변을 기다리는 중", "파일 작업 {n}개", "파일 {n}개", "{n}/초", "{t} 남음", "초", "분", "시간", "{w} 완료", "{w} 완료(오류 있음)", "{w} 실패", "완료하지 못함: {n}개", "파일 작업", "완료된 파일 작업" };
     private static final String[] ZH = { "取消", "全部取消", "正在等待你的选择", "{n} 个文件任务", "{n} 个文件", "{n}/秒", "剩余 {t}", " 秒", " 分钟", " 小时", "{w}已完成", "{w}已完成，但有错误", "{w}失败", "未完成：{n} 项", "文件任务", "已完成的文件任务" };

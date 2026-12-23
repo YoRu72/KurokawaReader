@@ -195,6 +195,8 @@ export function coming<R extends ComingRow>(rows: readonly R[], o: { now: number
 
 /** Categories asked for and left out; '' stands for works in no category. */
 export interface InOut { in: readonly string[]; out: readonly string[] }
+/** A choice of categories without those that are gone: where none of the wanted ones is left, all works are meant. */
+export const liveCats = (f: InOut, ids: readonly string[]): InOut => { const here = new Set(['', ...ids]); return { in: f.in.filter((c) => here.has(c)), out: f.out.filter((c) => here.has(c)) }; };
 export function inCategories(cats: readonly string[], f: InOut | undefined): boolean {
   if (!f || (!f.in.length && !f.out.length)) return true; const mine = cats.length ? cats : [''];
   return (!f.in.length || mine.some((c) => f.in.includes(c))) && !mine.some((c) => f.out.includes(c));

@@ -503,7 +503,7 @@ fn main() {
         "options": has("--options"),
         "auto": if has("--auto") { json!({ "desktop": !has("--no-desktop"), "assoc": !has("--no-assoc") }) } else { Value::Null },
     });
-    let title = if lang == "ar" { "تثبيت KurokawaReader" } else { "KurokawaReader Setup" };
+    let title = if lang == "ar" { "تثبيت قارئ كروكاوا" } else { "KurokawaReader Setup" };
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(shared.clone())

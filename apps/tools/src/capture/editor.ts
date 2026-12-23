@@ -9,7 +9,7 @@
 // segments are the ones the player's A|B marks (the same list, per file). GIF suggestions (the engine's smart GIF
 // moments) appear in the lane as dashed segments to accept.
 import { h, icon, iconButton, openSheet, toast, pickButton } from '../ui/dom';
-import { t, formatBytes, getLang, countNum, countLabel } from '../i18n';
+import { t, formatBytes, getLang, countNum, countLabel, localDigits } from '../i18n';
 import { captureIO, type ProbeInfo } from './io';
 import { getLib, onLib, runEpisode, sectionRecipe, onRuns, jobOf, takeEditor, onEditorAsk } from './live';
 import { findEp, episodesOnly, type LibEpisode } from './library';
@@ -35,7 +35,7 @@ export function editorPane(): HTMLElement & { dispose(): void } {
   let segs: Segment[] = []; let sel: string | null = null; const chosen = new Set<string>(); let sugs: GifMoment[] = [];
   let tNow = 0; let zoom = 1; let loop = false; let frameMode = false; let spec = fitSpec(loadSpec(), p); let fastNote = '';
   // (GIF: the engine that makes it here, and the size measured on a sample by the encoder — when it can.)
-  let gifEngineNow: 'addon' | 'builtin' = 'builtin'; let gifEst: { key: string; bytes: number | null } | null = null; let gifEstTimer = 0;
+  let gifEngineNow: 'addon' | 'builtin' | 'basic' = 'builtin'; let gifEst: { key: string; bytes: number | null } | null = null; let gifEstTimer = 0;
   void import('./gifAddon').then((m) => m.engineNow()).then((e) => { gifEngineNow = e; if (spec.output === 'gif') drawPanel(); }).catch(() => undefined);
   let gen = 0;
   const root = h('div', { class: `cap-ed ${pc ? 'pc' : 'phone'}`, 'data-platform': p }) as unknown as HTMLElement & { dispose(): void };
@@ -201,6 +201,7 @@ export function editorPane(): HTMLElement & { dispose(): void } {
       video0 ? seg(t('capEdSound'), 'sound', ([['keep', t('capEdSoundKeep')], ['mute', t('capEdSoundMute')]] as ['keep' | 'mute', string][]), spec.mute ? 'mute' : 'keep', (v) => setSpec({ mute: v === 'mute' })) : null,
       ...(gif ? gifControls(specLook(spec), (l) => setSpec({ gifLook: l, gifFps: l.fps, gifWidth: l.width }), { srcW: probe?.width }) : []),
       gif && p !== 'web' ? engineLine(gifEngineNow) : null,
+      gif && p !== 'web' && cur() ? h('button', { type: 'button', class: 'btn tonal cap-gif-edit', 'data-act': 'gif-edit', onclick: () => { const ep = cur(); if (!ep) return; const s = segs.find((x) => x.id === sel) ?? picked[0]; void import('../gif/open').then((m) => m.openGif({ files: [ep.src], name: ep.name, ...(s ? { a: s.a, b: s.b } : { a: video.currentTime || 0 }) }, t('gifMakeWhy'))); } }, icon('gif'), h('span', null, t('gifMakeHere'))) : null,
       tooLong ? h('small', { class: 'src cap-ed-note' }, t('capEdGifCap', { s: String(GIF_MAX) })) : null,
       pics ? h('div', { class: 'row cap-steprow', 'data-step': 'stills' }, h('span', null, t('capStills')), h('div', { class: 'cap-step', dir: 'ltr' }, h('button', { type: 'button', class: 'icon-btn', 'aria-label': `${t('capLess')} — ${t('capStills')}`, disabled: spec.stills <= 1, onclick: () => setSpec({ stills: spec.stills - 1 }) }, '−'), h('output', null, String(spec.stills)), h('button', { type: 'button', class: 'icon-btn', 'aria-label': `${t('capMore')} — ${t('capStills')}`, disabled: spec.stills >= 60, onclick: () => setSpec({ stills: spec.stills + 1 }) }, '+'))) : null,
       video0 && picked.length > 1 ? seg(t('capEdFiles'), 'join', ([['each', t('capEdEach')], ['join', t('capEdJoin')]] as ['each' | 'join', string][]), spec.join ? 'join' : 'each', (v) => setSpec({ join: v === 'join' })) : null,
@@ -209,7 +210,7 @@ export function editorPane(): HTMLElement & { dispose(): void } {
       p === 'web' ? null : pc
         ? h('div', { class: 'cap-field' }, h('span', { class: 'cap-label' }, t('capWhere')), h('div', { class: 'cap-path' }, h('input', { type: 'text', class: 'cap-text', dir: 'ltr', 'aria-label': t('capPath'), placeholder: t('capEdClipsDefault'), value: spec.dest, onchange: (e: Event) => setSpec({ dest: (e.target as HTMLInputElement).value.trim() }) }), h('button', { type: 'button', class: 'btn tonal', onclick: () => void chooseDir() }, t('capBrowse'))))
         : h('div', { class: 'row' }, h('span', { dir: 'auto', class: 'cap-dest grow' }, spec.dest ? spec.dest.split('/').slice(-2).join('/') : t('capEdClipsDefaultPhone')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void chooseDir() }, icon('folder'), h('span', null, t('capChooseFolder')))),
-      h('p', { class: 'cap-ed-sum', 'data-sum': '', 'data-est': gif && gifEst?.key === gifKey(picked) && gifEst.bytes !== null ? 'sample' : 'formula' }, picked.length ? t('capEdSummary', { n: countLabel(picked.length), len: `${total.toFixed(1)}s`, size: gif && gifEst?.key === gifKey(picked) && gifEst.bytes !== null ? formatBytes(gifEst.bytes) : est ? formatBytes(est) : '—' }) : t('capEdPickSegs')),
+      h('p', { class: 'cap-ed-sum', 'data-sum': '', 'data-est': gif && gifEst?.key === gifKey(picked) && gifEst.bytes !== null ? 'sample' : 'formula' }, picked.length ? t('capEdSummary', { n: countLabel(picked.length), len: getLang() === 'ar' ? t('secShort', { n: localDigits(total.toFixed(1)) }) : `${total.toFixed(1)}s`, size: gif && gifEst?.key === gifKey(picked) && gifEst.bytes !== null ? formatBytes(gifEst.bytes) : est ? formatBytes(est) : '—' }) : t('capEdPickSegs')),
       pc ? queueLine : null,
       h('button', { type: 'button', class: 'btn primary cap-ed-go', 'data-act': 'export', disabled: !picked.length || !cur(), title: pc ? `${t('capEdExportGo')} (Ctrl+E)` : t('capEdExportGo'), onclick: () => go() }, icon('download'), h('span', null, t('capEdExportGo'))),
     ].filter((x): x is HTMLElement => !!x));
@@ -263,7 +264,8 @@ export function editorPane(): HTMLElement & { dispose(): void } {
     if (viaMpv) {
       // (mpv, opened paused in the box; mpv missing here: the frames only — never the web view's player.)
       const M = await import('../player/mpv'); const here = await M.mpvAvailable().catch(() => false); if (my !== gen) return;
-      if (here) { const v = M.mpvVideo(ep.src, { box: true, paused: true }); v.classList.add('cap-ed-video'); video.removeAttribute('src'); video.replaceWith(v); video = v; wire(v); } else useFrames();
+      // (One mpv for both: the player going on small — its bar, the corner — gives it back first.)
+      if (here) { document.querySelectorAll('.player-view.kt-mini').forEach((el) => el.dispatchEvent(new CustomEvent('kt-close', { detail: 'replaced' }))); const v = M.mpvVideo(ep.src, { box: true, paused: true }); v.classList.add('cap-ed-video'); video.removeAttribute('src'); video.replaceWith(v); video = v; wire(v); } else useFrames();
     } else {
       const u = p === 'web' ? ep.src : await (await import('../player/files')).localFileUrl(ep.src).catch(() => null); if (my !== gen) return;
       if (u) video.src = u; else useFrames();

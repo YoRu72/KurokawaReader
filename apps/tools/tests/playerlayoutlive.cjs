@@ -2,10 +2,10 @@
 // made-up 12 s clip, its chapters from a stubbed ffprobe, nothing reached):
 //   · C1 the default layout as before (lock · turn first, the grid last, left to right in Arabic too); C16 «Play
 //     controls: bottom bar» puts play in the bottom row;
-//   · C2 Edit layout from More's Controls tab: the real bars edited, a tap selects, Move right takes the speed out of
+//   · C2 Edit layout from More: the real bars edited, a tap selects, Move right takes the speed out of
 //     its capsule, a button added, Save keeps it (another orientation untouched), removing More says the four-finger tap;
 //     C3 the Style tab's corners and background on the player; C4 copy and paste the layout (applied to both);
-//   · C5 More's two tabs, the last one remembered, the Controls tab's buttons (none that are on the screen);
+//   · C5 More in cards; every tool, once, in its Tools;
 //   · C6 the speed button: icon at 1×, a tap the next speed of the cycle (lit, its number), a hold the sheet, whose presets
 //     show the cycle's dots and a hold puts one in; «Add» the speed now as a preset;
 //   · C7 holds: subtitles → their delay tab, More → the picture's filters, skip → its length (chosen: the chip says it),
@@ -108,15 +108,15 @@ async function phone(br, port, lang) {
   check(`${L} C7 Fit held: the aspect's choices`, !!(await p.$('.sheet[data-menu="aspect"] .dest-row'))); await closeAll(p);
   await wake(p); await hold(p, '.kt-ph-head .kt-title'); await p.waitForTimeout(300);
   check(`${L} C8 the title held: Media info`, !!(await p.$('.sheet dl.kv'))); await closeAll(p);
-  // ---- C5: More's tabs
-  await wake(p); await p.click('.kt-top [data-icon="more"]'); await p.waitForSelector('.sheet .kt-moretabs');
-  const m0 = await p.evaluate(() => ({ tab: document.querySelector('.kt-moretabs [aria-selected="true"]')?.dataset.tab, rows: document.querySelectorAll('.sheet .kt-morepane .dest-row').length }));
-  await p.click('.kt-moretabs [data-tab="controls"]'); await p.waitForTimeout(150);
-  const m1 = await p.evaluate(() => ({ tools: [...document.querySelectorAll('.sheet .kt-morectl .kt-tool')].map((b) => b.dataset.tool), edit: !!document.querySelector('.sheet .kt-edit-layout') }));
-  check(`${L} C5 More: the list first; Controls lists the chosen tools not on screen (decoder yes, the speed and Fit no)`, m0.tab === 'list' && m0.rows > 5 && m1.tools.includes('decoder') && !m1.tools.includes('speed') && !m1.tools.includes('aspect') && m1.edit, { m0, m1 });
-  await snap(p, `phone-portrait-${lang}-more-controls`);
-  await closeAll(p); await wake(p); await p.click('.kt-top [data-icon="more"]'); await p.waitForSelector('.sheet .kt-moretabs');
-  check(`${L} C5 the last tab remembered`, await p.evaluate(() => document.querySelector('.kt-moretabs [aria-selected="true"]')?.dataset.tab === 'controls'));
+  // ---- C5: More in cards, every tool one row away
+  await wake(p); await p.click('.kt-top [data-icon="more"]'); await p.waitForSelector('.sheet[data-menu="more"]');
+  const m0 = await p.evaluate(() => { const s = document.querySelector('.sheet[data-menu="more"]'); return { cards: s.querySelectorAll('[data-card]').length, tiles: s.querySelectorAll('[data-card="top"] button').length, rows: s.querySelectorAll('.dest-row').length, edit: !!s.querySelector('.kt-edit-layout') }; });
+  check(`${L} C5 More: cards, the picture and the sound as tiles, rows, Edit layout`, m0.cards >= 4 && m0.tiles >= 2 && m0.rows > 5 && m0.edit, m0);
+  await snap(p, `phone-portrait-${lang}-more`);
+  await p.click('.sheet[data-menu="more"] [data-act="grid"]'); await p.waitForSelector('.sheet[data-menu="tools"] .kt-tool');
+  const m1 = await p.evaluate(() => [...document.querySelectorAll('.sheet[data-menu="tools"] .kt-tool')].map((b) => b.dataset.tool));
+  check(`${L} C5 More → Tools: every tool, each once, on the bar or not`, ['decoder', 'speed', 'aspect', 'chapters'].every((x) => m1.includes(x)) && new Set(m1).size === m1.length, m1);
+  await closeAll(p); await wake(p); await p.click('.kt-top [data-icon="more"]'); await p.waitForSelector('.sheet .kt-edit-layout');
   // ---- C2: the live editor
   await p.click('.sheet .kt-edit-layout'); await p.waitForSelector('.kt-led'); await p.waitForTimeout(300);
   check(`${L} C2 Edit layout opens on the player (the bars lifted, a panel docked)`, await p.evaluate(() => document.querySelector('.kt-player').classList.contains('kt-editing') && !document.querySelector('.sheet')));
@@ -159,9 +159,9 @@ async function phone(br, port, lang) {
   const nm = await p.evaluate(() => ({ toast: document.querySelector('.toast')?.textContent || '', ff: JSON.parse(localStorage.getItem('kt.player')).fourFingerMore, more: !!document.querySelector('.kt-top [data-lbtn="more"]') }));
   check(`${L} C2 More removed: gone, and the four-finger tap said`, !nm.more && nm.ff === true && nm.toast.length > 20, { ms, nm });
   // ---- C34: your own buttons
-  await closeAll(p); await p.evaluate(() => { const P = JSON.parse(localStorage.getItem('kt.player')); P.moreTab = 'list'; delete P.phoneLayout; localStorage.setItem('kt.player', JSON.stringify(P)); });
+  await closeAll(p); await p.evaluate(() => { const P = JSON.parse(localStorage.getItem('kt.player')); delete P.phoneLayout; localStorage.setItem('kt.player', JSON.stringify(P)); });
   await p.keyboard.press('Escape').catch(() => undefined); await start(); await wake(p);
-  await p.click('.kt-top [data-icon="more"]'); await p.waitForSelector('.sheet .kt-moretabs');
+  await p.click('.kt-top [data-icon="more"]'); await p.waitForSelector('.sheet[data-menu="more"] .dest-row');
   await p.evaluate(() => [...document.querySelectorAll('.sheet .dest-row')].find((r) => r.querySelector('[data-icon="plus"], svg') && /own|الخاصة|自分|나만|自己/i.test(r.textContent))?.click()); await p.waitForSelector('.sheet[data-menu="custom"]');
   await p.fill('.sheet[data-menu="custom"] .field input', 'OP');
   await p.evaluate(() => document.querySelectorAll('.sheet[data-menu="custom"] .kt-cb-act .pick-btn')[1].click()); await p.waitForTimeout(200);
@@ -190,7 +190,7 @@ async function phone(br, port, lang) {
   // ---- sideways, and C16 play controls in the bottom bar
   const s2 = await open(br, port, lang, { width: 844, height: 390 }, {});
   await wake(s2.p); await snap(s2.p, `phone-landscape-${lang}-default`);
-  await s2.p.click('.kt-top [data-icon="more"]'); await s2.p.waitForSelector('.sheet .kt-moretabs'); await s2.p.click('.kt-moretabs [data-tab="controls"]'); await s2.p.click('.sheet .kt-edit-layout'); await s2.p.waitForSelector('.kt-led');
+  await s2.p.click('.kt-top [data-icon="more"]'); await s2.p.waitForSelector('.sheet .kt-edit-layout'); await s2.p.click('.sheet .kt-edit-layout'); await s2.p.waitForSelector('.kt-led');
   await s2.p.click('.kt-bottom [data-tool="shot"]'); await s2.p.waitForTimeout(200);
   const ls = await s2.p.evaluate(() => ({ which: document.querySelector('.kt-led-which').textContent, regions: document.querySelectorAll('.kt-led-regions .chip').length, top: document.querySelector('.kt-bottom').getBoundingClientRect().bottom, led: document.querySelector('.kt-led').getBoundingClientRect().top }));
   check(`${L} sideways: the editor edits the sideways tree (5 regions), the bars above the panel`, ls.regions === 5 && ls.top <= ls.led + 1, ls);
@@ -227,11 +227,9 @@ async function phone(br, port, lang) {
 async function pc(br, port, lang) {
   const L = `pc ${lang}:`;
   const { ctx, p, errors } = await open(br, port, lang, { width: 1258, height: 976 }, {});
-  await wake(p); await p.evaluate(() => document.querySelector('.kt-top [data-ctl="more"], .kt-top button[aria-label="More"], .kt-top button[aria-label="المزيد"]')?.click()); await p.waitForSelector('.sheet .kt-moretabs', { timeout: 4000 }).catch(() => undefined);
-  await p.evaluate(() => document.querySelector('.kt-moretabs [data-tab="controls"]')?.click()); await p.waitForTimeout(200);
-  check(`${L} C5 More's Controls tab (no live editor on a computer)`, await p.evaluate(() => !!document.querySelector('.sheet .kt-morectl .kt-tool') && !document.querySelector('.sheet .kt-edit-layout')));
-  await snap(p, `pc-${lang}-more-controls`);
-  await p.evaluate(() => document.querySelector('.kt-moretabs [data-tab="list"]').click()); await p.waitForTimeout(100);
+  await wake(p); await p.evaluate(() => document.querySelector('.kt-top [data-ctl="more"], .kt-top button[aria-label="More"], .kt-top button[aria-label="المزيد"]')?.click()); await p.waitForSelector('.sheet[data-menu="more"]', { timeout: 4000 }).catch(() => undefined);
+  check(`${L} C5 More at its button, in cards (no live editor on a computer)`, await p.evaluate(() => { const s = document.querySelector('.sheet[data-menu="more"]'); return !!s?.classList.contains('as-menu') && s.querySelectorAll('[data-card]').length >= 4 && !s.querySelector('.kt-edit-layout'); }));
+  await snap(p, `pc-${lang}-more`);
   await p.evaluate(() => [...document.querySelectorAll('.sheet .dest-row')].find((r) => /own|الخاصة/i.test(r.textContent))?.click()); await p.waitForSelector('.sheet[data-menu="custom"]', { timeout: 4000 }).catch(() => undefined);
   check(`${L} C34 the buttons sheet: title, tap and hold actions, export and import`, await p.evaluate(() => !!document.querySelector('.sheet[data-menu="custom"] .field input') && document.querySelectorAll('.sheet[data-menu="custom"] .kt-cb-act').length === 2));
   await snap(p, `pc-${lang}-own-buttons`);

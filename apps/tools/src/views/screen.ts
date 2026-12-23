@@ -110,7 +110,7 @@ export function screenView(): HTMLElement & { dispose?: () => void } {
 
   // ---- on a computer: on or off, the shortcuts, working in the background ----
   async function refreshPc(): Promise<void> {
-    const s = await desk()!.screenStatus().catch(() => null); if (!s) return;
+    const s = await desk()!.screenStatus().catch(() => null); setup.hidden = !s; if (!s) return;   // (no heading over nothing)
     go.replaceChildren(icon(s.on ? 'close' : 'play'), s.on ? t('scrPcOff') : t('scrPcOn')); go.classList.toggle('danger', s.on);
     state.textContent = !s.on ? t('scrPcIntroOff') : !engineReady(cfg) ? t('scrNeedEngine') : t('scrPcRunning', { key: s.keys.region?.acc ?? '' });
     const kind = { windows: t('scrOcrWindows'), vision: t('scrOcrVision'), tesseract: 'Tesseract', ai: t('scrEngineAi'), none: t('scrOcrNone') }[s.ocr] ?? s.ocr;
@@ -209,7 +209,7 @@ export function screenView(): HTMLElement & { dispose?: () => void } {
       h('div', { class: 'screen-try' }, tryIn, tryBtn), tryOut);
 
     if (PC) {
-      const keyIn = (k: PcKey) => { const inp = h('input', { class: 'input screen-key', readonly: true, value: cfg.pc.keys[k] ?? '', name: 'key-' + k, placeholder: t('scrKeyPress'), onkeydown: (e: KeyboardEvent) => { e.preventDefault(); if (e.key === 'Backspace' || e.key === 'Delete') { set((c) => { c.pc.keys[k] = ''; }, true); return; } const acc = accelerator(e); if (acc) set((c) => { c.pc.keys[k] = acc; }, true); } });
+      const keyIn = (k: PcKey) => { const inp = h('input', { class: 'input screen-key', type: 'text', dir: 'ltr', readonly: true, value: cfg.pc.keys[k] ?? '', name: 'key-' + k, placeholder: t('scrKeyPress'), onkeydown: (e: KeyboardEvent) => { e.preventDefault(); if (e.key === 'Backspace' || e.key === 'Delete') { set((c) => { c.pc.keys[k] = ''; }, true); return; } const acc = accelerator(e); if (acc) set((c) => { c.pc.keys[k] = acc; }, true); } });
         return h('div', { class: 'row' }, h('span', null, t(`scrKey_${k}` as 'scrKey_region')), h('span', { class: 'screen-colours' }, inp, iconButton('refresh', t('scrKeyDefault'), () => set((c) => { c.pc.keys[k] = PC_KEYS[k]; }, true)))); };
       keysCard.replaceChildren(h('h3', null, t('scrKeys')), h('p', { class: 'hint' }, t('scrKeysHint')), ...(Object.keys(PC_KEYS) as PcKey[]).map(keyIn),
         h('div', { class: 'row-actions wrap' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => void desk()?.screenAction('region') }, icon('target'), t('scrKey_region')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void desk()?.screenAction('clipboard') }, icon('copy'), t('scrKey_clipboard'))));

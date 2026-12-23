@@ -44,12 +44,16 @@ export interface TmdbTitle {
   kind: TmdbKind; id: number; name: string; overview: string; genres: string[]; genreIds: number[]; language?: string; year?: string;
   cast: Cast[]; crew: { id: number; name: string; job: string }[]; backdrops: string[]; posters: string[];
   providers: Provider[]; providerLink?: string; collection?: { id: number; name: string }; groups: Group[]; vote?: number; keywords: number[];
+  /** Who made it, the channels it was made for, its countries (two letters). */ studios: Maker[]; networks: Maker[]; countries: string[];
 }
+export interface Maker { id: number; name: string; logo?: string }
 type RawCredit = { id: number; name: string; character?: string; roles?: { character?: string }[]; job?: string; jobs?: { job?: string }[]; profile_path?: string | null; order?: number; department?: string };
 type RawTitle = { id: number; title?: string; name?: string; overview?: string; genres?: { id: number; name: string }[]; original_language?: string; release_date?: string; first_air_date?: string; vote_average?: number;
   credits?: { cast?: RawCredit[]; crew?: RawCredit[] }; aggregate_credits?: { cast?: RawCredit[] }; images?: { backdrops?: { file_path: string }[]; posters?: { file_path: string }[] };
   'watch/providers'?: { results?: Record<string, ProviderBlock> }; belongs_to_collection?: { id: number; name: string } | null; episode_groups?: { results?: { id: string; name: string; type: number; episode_count?: number; group_count?: number }[] };
-  keywords?: { keywords?: { id: number }[]; results?: { id: number }[] }; created_by?: { id: number; name: string }[] };
+  keywords?: { keywords?: { id: number }[]; results?: { id: number }[] }; created_by?: { id: number; name: string }[]; production_companies?: RawMaker[]; networks?: RawMaker[]; origin_country?: string[]; production_countries?: { iso_3166_1: string }[] };
+type RawMaker = { id: number; name: string; logo_path?: string | null };
+const makers = (xs: RawMaker[] | undefined, n: number): Maker[] => (xs ?? []).slice(0, n).map((x) => ({ id: x.id, name: x.name, ...(x.logo_path ? { logo: img(x.logo_path, 'w154') } : {}) }));
 type ProviderBlock = { link?: string } & Partial<Record<Provider['kind'], { provider_id: number; provider_name: string; logo_path?: string; display_priority?: number }[]>>;
 /** The providers of a region, in the order a reader wants them: included first (subscription, free, with ads), then rent and buy — each service once. */
 export function providersOf(block: ProviderBlock | undefined): Provider[] {
@@ -71,6 +75,7 @@ export function toTitle(kind: TmdbKind, r: RawTitle, region = 'US'): TmdbTitle {
     providers: providersOf(wp), providerLink: wp?.link, collection: r.belongs_to_collection ?? undefined,
     groups: (r.episode_groups?.results ?? []).map((g) => ({ id: g.id, name: g.name, type: g.type, count: g.episode_count ?? 0 })),
     keywords: (r.keywords?.keywords ?? r.keywords?.results ?? []).map((k) => k.id).slice(0, 20),
+    studios: makers(r.production_companies, 5), networks: makers(r.networks, 3), countries: (r.origin_country?.length ? r.origin_country : (r.production_countries ?? []).map((c) => c.iso_3166_1)).slice(0, 4),
   };
 }
 /** A title's TMDB id from its IMDb id. */
@@ -106,6 +111,15 @@ export async function episode(id: number, season: number, ep: number): Promise<T
     guests: (j.guest_stars ?? []).slice(0, 16).map((c) => ({ id: c.id, name: c.name, role: c.character ?? '', photo: img(c.profile_path, 'w185') })),
     crew: (j.crew ?? []).filter((c) => c.job === 'Director' || c.job === 'Writer' || c.job === 'Screenplay').map((c) => ({ id: c.id, name: c.name, job: c.job ?? '' })) };
 }
+/** The services a region has, in the order it knows them (views/tvBrowseBy.ts). */
+export async function services(region: string): Promise<Maker[]> {
+  type P = { provider_id: number; provider_name: string; logo_path?: string; display_priorities?: Record<string, number>; display_priority?: number };
+  const ask = (k: TmdbKind) => tmdbGet<{ results?: P[] }>(`/watch/providers/${k}`, { watch_region: region, language: tmdbLang() }, 7 * 86400e3).then((j) => j.results ?? []); const [a, b2] = await Promise.all([ask('movie'), ask('tv').catch(() => [])]);
+  const at = (p: P) => p.display_priorities?.[region] ?? p.display_priority ?? 999; const all = new Map<number, P>(); for (const p of [...a, ...b2]) { const had = all.get(p.provider_id); if (!had || at(p) < at(had)) all.set(p.provider_id, p); }
+  return [...all.values()].sort((x, y) => at(x) - at(y)).map((p) => ({ id: p.provider_id, name: p.provider_name, logo: img(p.logo_path, 'w154') }));
+}
+/** A studio's or a channel's name and logo by its id. */
+export async function maker(kind: 'company' | 'network', id: number): Promise<Maker> { const j = await tmdbGet<RawMaker>(`/${kind}/${id}`, {}, 30 * 86400e3); return { id: j.id, name: j.name, ...(j.logo_path ? { logo: img(j.logo_path, 'w154') } : {}) }; }
 // ---- cards (discover lists, collections, a person's work)
 export interface TmdbCard { kind: TmdbKind; id: number; name: string; poster?: string; backdrop?: string; year?: string; vote?: number; votes?: number; popularity?: number; genres: number[]; language?: string; overview?: string; role?: string; order?: number; episodes?: number; job?: string; department?: string }
 type RawCard = { id: number; media_type?: string; title?: string; name?: string; poster_path?: string | null; backdrop_path?: string | null; release_date?: string; first_air_date?: string; vote_average?: number; vote_count?: number; popularity?: number; genre_ids?: number[]; original_language?: string; overview?: string; character?: string; order?: number; episode_count?: number; job?: string; department?: string };
@@ -118,9 +132,11 @@ export async function collection(cid: number): Promise<{ name: string; parts: Tm
   const j = await tmdbGet<{ name?: string; parts?: RawCard[] }>(`/collection/${cid}`, { language: tmdbLang() });
   return { name: j.name ?? '', parts: (j.parts ?? []).map((p) => toCard(p, 'movie')).sort((a, b) => (a.year ?? '9999').localeCompare(b.year ?? '9999')) };
 }
-export async function discover(kind: TmdbKind, params: Record<string, string | number>, page = 1): Promise<TmdbCard[]> {
-  const j = await tmdbGet<{ results?: RawCard[] }>(`/discover/${kind}`, { language: tmdbLang(), page, include_adult: 'false', ...params }, 3 * 3600e3);
-  return (j.results ?? []).map((r) => toCard(r, kind));
+export async function discover(kind: TmdbKind, params: Record<string, string | number>, page = 1): Promise<TmdbCard[]> { return (await discoverPage(kind, params, page)).cards; }
+/** The same with how many pages there are (it answers five hundred at most). */
+export async function discoverPage(kind: TmdbKind, params: Record<string, string | number>, page = 1): Promise<{ cards: TmdbCard[]; pages: number; total: number }> {
+  const j = await tmdbGet<{ results?: RawCard[]; total_pages?: number; total_results?: number }>(`/discover/${kind}`, { language: tmdbLang(), page, include_adult: 'false', ...params }, 3 * 3600e3);
+  return { cards: (j.results ?? []).map((r) => toCard(r, kind)), pages: Math.min(500, j.total_pages ?? 1), total: j.total_results ?? 0 };
 }
 export async function trending(kind: TmdbKind | 'all', window: 'day' | 'week' = 'day', page = 1): Promise<TmdbCard[]> {
   const j = await tmdbGet<{ results?: RawCard[] }>(`/trending/${kind}/${window}`, { language: tmdbLang(), ...(page > 1 ? { page } : {}) }, 3 * 3600e3);

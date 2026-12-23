@@ -128,7 +128,7 @@ export function showUpdateSheet(rel: Release, o: { rollback?: boolean } = {}): v
   if (android) { go.hidden = true; fileLine.hidden = true; }
   else void suitableAsset(rel).then(async (a) => {
     asset = a;
-    fileLine.replaceChildren(icon('file'), h('span', { dir: 'ltr' }, a ? a.name : t('noFileForPlatform')), ...(a?.size ? [h('b', null, ` · ${formatBytes(a.size)}`)] : []), ...(a && sha256Of(a) ? [h('small', { class: 'src' }, ` · ${t('updateChecked')}`)] : []));
+    fileLine.replaceChildren(icon('file'), h('span', { dir: 'auto' }, a ? a.name : t('noFileForPlatform')), ...(a?.size ? [h('b', null, ` · ${formatBytes(a.size)}`)] : []), ...(a && sha256Of(a) ? [h('small', { class: 'src' }, ` · ${t('updateChecked')}`)] : []));
     if (!a) return;
     if (await keptDownload(a)) { status.textContent = t('updateAlreadyDownloaded'); go.replaceChildren(icon('check'), t('installNow')); }
     else if (downloadRunning(a.name)) go.click();

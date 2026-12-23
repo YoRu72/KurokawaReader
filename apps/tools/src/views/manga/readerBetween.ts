@@ -5,13 +5,16 @@ import { formatDate, t } from '../../i18n';
 import { h, icon } from '../../ui/dom';
 import type { NetPage } from '../../manga/chapterPages';
 import { expectedAt, type InLang, type Onward } from '../../manga/nextUp';
-import { relationsShown } from '../../manga/policy';
+import { relationsShown, type Asked, type Place } from '../../manga/policy';
 import type { ReadRun, RunChapter } from '../../manga/readRun';
 import type { ReadTable } from '../../manga/readTable';
 import type { Choice } from '../../manga/releases';
-import type { ChapterRow, Lang, WorkRelation } from '../../manga/types';
+import type { ChapterRow, Lang, WorkRelation, Work } from '../../manga/types';
 import { pictureSrc } from '../../manga/covers';
+import { showCover } from './coverView';
+import { pageThumb } from './pageThumb';
 import { action, bdiLang, chapterHead, chapterName, face, glyph, iso, langIn, langName, lines, nPages, nReleases, num, switchRow } from './readerUi';
+import { veil } from './veil';
 
 export interface BetweenHost {
   run(): ReadRun; table: ReadTable; title(): string; strip(): boolean; rtl(): boolean; goOn(): Lang | undefined; setGoOn(l: Lang | undefined): void;
@@ -21,13 +24,12 @@ export interface BetweenHost {
   wished(row: ChapterRow | null): boolean; wish(row: ChapterRow | null): void; outside(row: ChapterRow, c: Choice): void; work(key: string): void; leave(): void;
 }
 const thumbs = new WeakMap<NetPage, HTMLCanvasElement>();
-/** A page made small. */
-async function small(p: NetPage, to: HTMLElement): Promise<void> {
-  const had = thumbs.get(p); if (had) { to.replaceChildren(had); return; } if (!p.data || typeof createImageBitmap !== 'function') return;
-  try { const m = await createImageBitmap(p.data, { resizeWidth: 260, resizeQuality: 'medium' }); const c = document.createElement('canvas'); c.width = m.width; c.height = Math.min(m.height, Math.round(m.width * 1.6)); c.getContext('2d')!.drawImage(m, 0, 0); m.close(); thumbs.set(p, c); to.replaceChildren(c); } catch { /* it stays empty */ }
-}
-export function coverArt(url: string | undefined, cls: string): HTMLElement {
-  const el = h('span', { class: `mr-art ${cls}` }); if (!url) return el; void pictureSrc(url).then((p) => { const i = h('img', { src: p.src, alt: '', onload: () => { el.classList.add('in'); p.release(); } }); el.append(i); }, () => undefined); return el;
+async function small(p: NetPage, to: HTMLElement): Promise<void> { const had = thumbs.get(p) ?? (p.data && (await pageThumb(p.data))); if (had) { thumbs.set(p, had); to.replaceChildren(had); } }
+/** The work's own cover, wherever it can be had. */
+export const workCover = (w: Work, cls: string): HTMLElement => showCover(h('span', { class: `mr-art ${cls}` }), w);
+/** A picture of a related work, under its veil. */
+export function coverArt(w: Asked & { cover?: string }, cls: string, place: Place = 'library'): HTMLElement {
+  const el = h('span', { class: `mr-art ${cls}` }), url = w.cover; if (!url || veil(el, w, place) === 'none') return el; void pictureSrc(url).then((p) => { const i = h('img', { src: p.src, alt: '', onload: () => { el.classList.add('in'); p.release(); } }); el.append(i); }, () => undefined); return el;
 }
 
 export class Card {
@@ -78,7 +80,7 @@ export class Card {
   private language(from: RunChapter, o: Extract<Onward, { kind: 'language' }>, strip: boolean): void {
     const mine = this.o.run().lang, w = this.o.table.work!, asking = !this.o.table.done, goOn = this.o.goOn(), first = goOn && o.langs.some((l) => l.lang === goOn) ? goOn : o.langs[0]?.lang; const shown = this.all ? o.langs : o.langs.slice(0, 2), wished = this.o.wished(o.row);
     this.put(['lang', from.row.key, from.done, o.row.key, mine, o.langs.map((l) => [l.lang, l.count]), o.later?.row.key, o.outside.length, this.all, goOn, asking, wished, strip], strip ? 700 : 0, () => [
-      h('div', { class: 'mr-work' }, w.cover ? coverArt(w.cover, 'mr-cov') : null, h('div', { class: 'mr-two' }, h('b', { dir: 'auto' }, this.o.title()), this.head(from))),
+      h('div', { class: 'mr-work' }, workCover(w, 'mr-cov'), h('div', { class: 'mr-two' }, h('b', { dir: 'auto' }, this.o.title()), this.head(from))),
       h('h2', { class: 'mr-big mid', dir: 'auto' }, t(o.later ? (o.row.number === null ? 'mrLacksInNamed' : 'mrLacksIn') : o.row.number === null ? 'mrNotOutNamed' : 'mrNotOut', { ch: iso(chapterHead(o.row)), lang: iso(langIn(mine)) })),
       o.langs.length ? h('p', { class: 'mr-under' }, t('mrGoOnAsk')) : asking ? h('p', { class: 'mr-under mr-asks' }, h('i', { class: 'mr-spin' }), t('mrAsking')) : null,
       o.langs.length ? h('div', { class: 'mr-group' }, ...shown.map((l, i) => this.langRow(l, o.row, i === 0)), o.langs.length > shown.length ? h('button', { type: 'button', class: 'mr-lang', onclick: () => { this.all = true; this.update(); } }, h('b', null, o.langs.length - shown.length === 1 ? t('mrLang1More') : t('mrLangsMore', { n: num(o.langs.length - shown.length) })), icon('chevronRight')) : null) : null,
@@ -93,9 +95,9 @@ export class Card {
   private end(from: RunChapter, strip: boolean): void {
     const w = this.o.table.work!, over = w.status === 'finished', asking = !this.o.table.done; const at = over || asking ? undefined : expectedAt(this.o.table.table.rows, this.o.run().lang); const rel: WorkRelation[] = asking ? [] : relationsShown(w).filter((r) => r.cover).slice(0, 4), wished = this.o.wished(null);
     this.put(['end', from.row.key, from.done, over, asking, at, rel.map((r) => r.key), wished, strip], strip ? (rel.length ? 640 : 460) : 0, () => [
-      h('div', { class: 'mr-work' }, w.cover ? coverArt(w.cover, 'mr-cov') : null, h('div', { class: 'mr-two' }, h('b', { dir: 'auto' }, this.o.title()), this.head(from))),
+      h('div', { class: 'mr-work' }, workCover(w, 'mr-cov'), h('div', { class: 'mr-two' }, h('b', { dir: 'auto' }, this.o.title()), this.head(from))),
       h('h2', { class: 'mr-big mid' }, asking ? t('mrLookNext') : t(over ? 'mrTheEnd' : 'mrUpToDate')), asking ? h('p', { class: 'mr-under mr-asks' }, h('i', { class: 'mr-spin' }), t('mrAsking')) : h('p', { class: 'mr-under' }, over ? t('mrTheEndNote') : at ? t('mrExpected', { d: formatDate(at) }) : t('mrNoneYet')),
-      rel.length ? h('div', { class: 'mr-rel' }, h('b', null, t('mrRelated')), h('div', { class: 'mr-rel-row' }, ...rel.map((r) => h('button', { type: 'button', class: 'mr-rel-one', onclick: () => this.o.work(r.key) }, coverArt(r.cover, 'mr-cov'), h('span', { dir: 'auto' }, r.title))))) : null,
+      rel.length ? h('div', { class: 'mr-rel' }, h('b', null, t('mrRelated')), h('div', { class: 'mr-rel-row' }, ...rel.map((r) => h('button', { type: 'button', class: 'mr-rel-one', onclick: () => this.o.work(r.key) }, coverArt(r, 'mr-cov', 'browse'), h('span', { dir: 'auto' }, r.title))))) : null,
       over || asking ? null : action(t(wished ? 'mrToldNext' : 'mrTellNext'), () => this.o.wish(null), 'tonal mr-wide mr-bell', wished ? 'check' : 'bell'),
       asking ? null : action(t('mrToWork'), () => this.o.leave(), 'tonal mr-wide', 'books'),
     ]);

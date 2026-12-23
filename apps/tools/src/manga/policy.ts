@@ -3,6 +3,7 @@
 //   · works for adults are not there at all while the switch is off — not locked, not counted, not hinted at. Nothing is
 //     deleted: what is in the library comes back with the switch. A profile under parental controls has no switch;
 //   · a work for adults that names characters who are children is never there, whatever is switched on (rated.ts never);
+//   · whether a work is for adults is everybody's word on it (rating.ts): its own, a catalogue's, another copy's, the reader's;
 //   · what the reader always leaves out (manhwa, a tag, a source…) is not brought up by browsing. It never touches a work
 //     they added, and asking for the very thing in one search brings it back for that search.
 import { activeId, keyFor } from '../library/profiles';
@@ -10,20 +11,25 @@ import { PARENTAL_KEY, ruleOf } from '../library/parentalGate';
 import type { EngineField, EngineManga, EngineSource } from './engine';
 import { langTag, UNKNOWN } from './lang';
 import { mangaPrefs, setMangaPrefs } from './prefs';
+import { HOMES, typeOfLang } from './kinds';
 import { TYPES, RATINGS, clean, emptyQuery, forgetSearch, leftOut, listedTags, mild, needsAdult, onLeftOutChange, recentSearches, rememberSearch, removeSaved, saveSearch, savedSearches, setLeftOut, toLink, usualTags, withLeftOut, LEFT_OUT_TYPES, type Held, type LeftOut, type LeftOutType, type MangaQuery, type SavedSearch, type TypeId } from './query';
-import { barred, forAdults, isAdult, never, olderOf, ratingOf, ratingOfWords, readAgain, sourceRating, tagIds, unsure, youngIn, type Rated } from './rated';
+import { barred, forAdults, isAdult as saysAdult, olderOf, ratingOf, ratingOfWords, readAgain, sourceRating, tagIds, youngIn, type Rated } from './rated';
+import { allWords, askFirst, forWhom, markOf, ready as copiesReady, type About } from './rating';
 import { isChildWord, loadAliases, wordsOf } from './tagFind';
-import { NAMES, saysChild, tagById, wordKey, type Tag } from './tags';
+import { NAMES, mayName, saysChild, tagById, wordKey, type Tag } from './tags';
 import type { DownloadJob, Rating, SourceRef, Stamp, Work, WorkRelation } from './types';
+import { sameAuthors } from './titles';
 import { keysOf, type Asked as Wanted, type Maybe } from './works';
 
 export type { Rating, Stamp, Held, LeftOut };
-export { isAdult, never, ratingOf } from './rated';
+export { never, ratingOf } from './rated';
+/** Whether it is for adults, by anything known of it. */
+export const isAdult = (w: About): boolean => forWhom(w) === 'adult';
 /** `browse`: Discover, Search, a source's list, related works, a person's works. `library`: what the reader added, read or
  *  downloaded (Updates, History, «continue», the queue). `notify`, `widget`: outside the app. */
 export type Place = 'browse' | 'library' | 'notify' | 'widget';
 /** `mine`: the reader added it. */
-export type Asked = Rated & { mine?: boolean };
+export type Asked = About & { mine?: boolean };
 
 /* ---------- how it stands now ---------- */
 interface Now { sig: string; adult: boolean; locked: boolean; out: LeftOut; held: Held }
@@ -55,7 +61,7 @@ export function onPolicyChange(f: () => void): () => void {
   heard.add(f); return () => { heard.delete(f); };
 }
 /** Other sources' words («Yetişkin», «Для взрослых») are known once this is done: waited for before the first list. */
-export const ready = (): Promise<void> => loadAliases().then(readAgain);
+export const ready = (): Promise<void> => Promise.all([loadAliases().then(readAgain), copiesReady()]).then(() => undefined);
 
 /* ---------- a work ---------- */
 /** The keys of the works the reader added (library.ts tells them: it asks here itself, so it cannot be asked from here). */
@@ -63,41 +69,46 @@ export const own: { keys: () => ReadonlySet<string> } = { keys: () => new Set() 
 const holds = new WeakMap<MangaQuery, { sig: string; held: Held }>();
 function heldFor(q: MangaQuery | undefined): Held { const s = now(); if (!q) return s.held; let h = holds.get(q); if (h?.sig !== s.sig) holds.set(q, (h = { sig: s.sig, held: withLeftOut(q, s.out) })); return h!.held; }
 const base = (l: string): string => l.split('-')[0];
+const SAID = HOMES.filter((t) => ['manga', 'manhwa', 'manhua', 'comic'].includes(t));
 function typesOf(w: Rated): Set<TypeId> {
-  const out = new Set<TypeId>(); const words = (w.genres ?? []).flatMap((g) => [...(wordsOf(g) ?? [])]); const comic = w.format !== 'novel';
-  if (comic) for (const [t, l] of [['manga', 'ja'], ['manhwa', 'ko'], ['manhua', 'zh']] as const) if (w.origin ? base(w.origin) === l : words.includes(`type:${t}`)) out.add(t);
-  if (w.longStrip || words.includes('type:webtoon')) out.add('webtoon'); return out;
+  if (w.format === 'novel') return new Set(); if (w.origin) { const t = typeOfLang(w.origin); return new Set(t ? [t] : []); }
+  // (Nobody says where it is from: a source's own word for it. «Thai» among the words of one is the language it is read in.)
+  const words = (w.genres ?? []).flatMap((g) => [...(wordsOf(g) ?? [])]); return new Set(SAID.filter((t) => words.includes(`type:${t}`)));
 }
 function isLeftOut(w: Rated, h: Held): boolean {
   if (h.types.length) { const t = typesOf(w); if (h.types.some((x) => t.has(x))) return true; }
   if (h.langs.length && w.origin && h.langs.some((l) => base(l) === base(w.origin!))) return true;
-  if (h.tags.length) { const has = new Set([...tagIds(w.tags), ...tagIds(w.genres), ...(w.format === 'novel' ? ['novel'] : w.format === 'oneshot' ? ['oneshot'] : []), ...(w.doujinshi ? ['doujinshi'] : [])]); if (h.tags.some((x) => has.has(x))) return true; }
+  if (h.tags.length) { const has = new Set([...tagIds(w.tags), ...tagIds(w.genres), ...(w.format === 'novel' ? ['novel'] : w.format === 'oneshot' ? ['oneshot'] : []), ...(w.doujinshi ? ['doujinshi'] : []), ...(w.longStrip ? ['long-strip'] : [])]); if (h.tags.some((x) => has.has(x))) return true; }
+  if (h.people?.length) { const by = w as { authors?: readonly string[]; authorsAlt?: readonly string[] }; if (by.authors?.length && sameAuthors(h.people, [...by.authors, ...(by.authorsAlt ?? [])]) === 'same') return true; }
   // (Only a source that is left out has it, and no catalogue knows it.)
   return !!h.sources.length && !!w.sourceRefs?.length && !w.ids?.al && !w.ids?.md?.length && !w.ids?.mb && w.sourceRefs.every((r) => h.sources.includes(r.sourceId));
 }
 /** Whether a work may be there at all. `asked`: the search it answers, which may lift what is always left out. */
 export function mayShow(w: Asked, place: Place, asked?: MangaQuery): boolean {
-  if (barred(w) || (isAdult(w) && !adultOn())) return false;
+  if (barred(allWords(w)) || (!adultOn() && isAdult(w))) return false;
   return place === 'library' || !!w.mine || !isLeftOut(w, heldFor(asked));
 }
 /** Of anything that names a work (rows of the history, updates, items of a list), those whose work may be there. */
 export const visible = <T>(list: readonly T[], place: Place, work: (x: T) => Asked, asked?: MangaQuery): T[] => list.filter((x) => mayShow(work(x), place, asked));
 /** A work that may be there, without the entries of sources that may not (`no`: also without these). */
-export function trimmed<W extends Pick<Work, 'sourceRefs'> & Rated>(w: W, no: readonly string[] = []): W {
-  const drop = (r: SourceRef): boolean => (r.adult && (!adultOn() || !!youngIn(w))) || no.includes(r.sourceId); return w.sourceRefs.some(drop) ? { ...w, sourceRefs: w.sourceRefs.filter((r) => !drop(r)) } : w;
+export function trimmed<W extends Pick<Work, 'sourceRefs'> & About>(w: W, no: readonly string[] = []): W {
+  // (One the reader himself set to «not for adults» keeps them: it may have no other.)
+  const drop = (r: SourceRef): boolean => (!!r.adult && ((!adultOn() && markOf(w) !== 'plain') || !!youngIn(w))) || no.includes(r.sourceId); return w.sourceRefs.some(drop) ? { ...w, sourceRefs: w.sourceRefs.filter((r) => !drop(r)) } : w;
 }
-/** The works of a list, as they may be shown: also without the entries of sources that may not be. */
+/** The works of a list, as they may be shown: also without the entries of sources that may not be. (`mine` said, true or
+ *  not: the library is not looked at for it.) */
 export function shown<W extends Work & { mine?: boolean }>(works: readonly W[], place: Place = 'browse', asked?: MangaQuery): W[] {
   const out: W[] = []; let mine: ReadonlySet<string> | null = null;
   for (const w of works) {
-    const added = place === 'library' || !!w.mine || (place !== 'browse' ? false : (mine ??= own.keys()).size > 0 && keysOf(w).some((k) => mine!.has(k)));
+    const added = place === 'library' || (w.mine ?? (place !== 'browse' ? false : (mine ??= own.keys()).size > 0 && keysOf(w).some((k) => mine!.has(k))));
     if (!mayShow(added ? { ...w, mine: true } : w, place, asked)) continue;
     out.push(trimmed(w, added ? [] : heldFor(asked).sources));
   }
   return out;
 }
-/** What a work is tied to (its page names them): known only by a name, a cover and what the catalogue says of its age. */
-export const relationsShown = (w: Pick<Work, 'relations'>): WorkRelation[] => visible(w.relations ?? [], 'browse', (r) => ({ ...r, doujinshi: r.relation === 'doujinshi' }));
+/** What a work is tied to (its page names them): known only by a name, a cover and what the catalogue says of its age. A
+ *  cover that may not be drawn as it is, is not there. */
+export const relationsShown = (w: Pick<Work, 'relations'>): WorkRelation[] => visible(w.relations ?? [], 'browse', (r) => ({ ...r, doujinshi: r.relation === 'doujinshi' })).map((r) => (r.cover && coverOf(r, 'browse') !== 'show' ? { ...r, cover: undefined } : r));
 /** Pairs that may be one work (works.ts Maybe), of which both are there: `here` is what shown() gave. */
 export const pairsShown = (maybe: readonly Maybe[], here: readonly Work[]): Maybe[] => { const is = new Set(here.map((w) => w.key)); return maybe.filter((m) => is.has(m.a) && is.has(m.b)); };
 /** What is still to be asked of a catalogue (works.ts WorksOut.ask): for works that are there. */
@@ -105,8 +116,8 @@ export const asksShown = (ask: readonly Wanted[], here: readonly Work[]): Wanted
 /** A work's cover: as it is; blurred, while nobody has said that it is not for adults; or none, where nothing can be
  *  blurred (outside the app). */
 export function coverOf(w: Asked, place: Place): 'show' | 'blur' | 'none' {
-  if (!mayShow({ ...w, mine: true }, place)) return 'none';
-  return adultOn() || !unsure(w) ? 'show' : place === 'notify' || place === 'widget' ? 'none' : 'blur';
+  if (!mayShow({ ...w, mine: true }, place)) return 'none'; if (adultOn() || forWhom(w) !== 'unsure') return 'show'; if (place === 'notify' || place === 'widget') return 'none';
+  askFirst(w); return 'blur';
 }
 /** A work about to be written over what is kept of it (`was`). A card drawn while things for adults are hidden lacks those
  *  sources' entries, and one made of fewer answers may not know that it is for adults: neither may be lost by it. (With the
@@ -114,11 +125,11 @@ export function coverOf(w: Asked, place: Place): 'show' | 'blur' | 'none' {
 export function carried(w: Work, was: Work | undefined): Work {
   if (!was) return w; const on = adultOn(), sure = on && !!w.rating;
   const refs = on ? [] : was.sourceRefs.filter((r) => r.adult && !w.sourceRefs.some((x) => x.sourceId === r.sourceId && x.url === r.url)); const young = sure ? w.young : olderOf(w.young, was.young);
-  return { ...w, ...(refs.length ? { sourceRefs: [...w.sourceRefs, ...refs] } : {}), ...(!sure && isAdult(was) && !isAdult(w) ? { adult: true, adultFrom: was.adultFrom, rating: ratingOf(was) ?? w.rating } : {}), ...(young ? { young } : {}) };
+  return { ...w, ...(refs.length ? { sourceRefs: [...w.sourceRefs, ...refs] } : {}), ...(!sure && saysAdult(was) && !saysAdult(w) ? { adult: true, adultFrom: was.adultFrom, rating: ratingOf(was) ?? w.rating } : {}), ...(young ? { young } : {}) };
 }
 /** What is kept beside a name of the work, so that it can be asked about later without the work. */
-export function stampOf(w: Rated): Stamp {
-  const open = unsure(w), rating = open ? undefined : ratingOf(w), young = youngIn(w); const s: Stamp = { adult: isAdult(w) || undefined, rating, young, tags: w.tags?.length ? w.tags : undefined, origin: w.origin, format: w.format, longStrip: w.longStrip || undefined, doujinshi: w.doujinshi || undefined, mixed: open || undefined };
+export function stampOf(card: About): Stamp {
+  const w = allWords(card), open = forWhom(card) === 'unsure', rating = open ? undefined : ratingOf(w), young = youngIn(w); const s: Stamp = { adult: saysAdult(w) || undefined, rating, young, tags: w.tags?.length ? w.tags : undefined, origin: w.origin, format: w.format, longStrip: w.longStrip || undefined, doujinshi: w.doujinshi || undefined, mixed: open || undefined };
   for (const k of Object.keys(s) as (keyof Stamp)[]) if (s[k] === undefined) delete s[k]; return s;
 }
 
@@ -128,6 +139,11 @@ export function stampOf(w: Rated): Stamp {
 export function sourcesAllowed(list: readonly EngineSource[], place: Place = 'library', asked?: MangaQuery): EngineSource[] {
   const s = now(), no = place === 'browse' ? heldFor(asked).sources : [], text = !!asked && saysChild(asked.text, true);
   return list.filter((x) => (x.warning !== 'adult' || (s.adult && !text)) && !no.includes(x.id));
+}
+/** Those that may be asked for this work's chapters: also its own, though for adults, when the reader has set the work to
+ *  «not for adults» (it is shown, so it can be read). */
+export function sourcesFor(w: Asked, list: readonly EngineSource[]): EngineSource[] {
+  const ok = sourcesAllowed(list); if (ok.length === list.length || markOf(w) !== 'plain') return ok; const own = new Set((w.sourceRefs ?? []).map((r) => r.sourceId)); return list.filter((s) => ok.includes(s) || own.has(s.id));
 }
 /** An entry as a source lists it (a name, sometimes its genres), before it is a work. */
 export function asAsked(m: Pick<EngineManga, 'sourceId' | 'url' | 'title' | 'genres' | 'altTitles' | 'rating' | 'origin' | 'reading'>, src: Pick<EngineSource, 'warning'>): Asked {
@@ -139,7 +155,7 @@ export const itemsShown = (items: readonly EngineManga[], src: Pick<EngineSource
 /** (AniList has it among its 18+ tags, MangaDex shows it to everybody under a neutral name: only that name is drawn then.) */
 const blunt = (w: string): boolean => (wordsOf(w) ?? []).includes('sexual-violence') && !(NAMES.get('sexual-violence') ?? []).some((n) => wordKey(n) === wordKey(w));
 /** Whether a source's or a tag's word may stand in a list to choose from. */
-const wordHere = (w: string): boolean => !isChildWord(w) && (adultOn() || !(blunt(w) || forAdults(ratingOfWords([w])) || (wordsOf(w) ?? []).some((id) => tagById(id)?.adult)));
+const wordHere = (w: string): boolean => !isChildWord(w) && (adultOn() || !(blunt(w) || forAdults(ratingOfWords([w])) || (wordsOf(w) ?? []).some((id) => { const x = tagById(id); return x && !mayName(x, false); })));
 /** A work's genres and tags as chips: without those for adults while they are switched off, and never one that names children
  *  (a chip starts a search). */
 export const wordsShown = (words: readonly string[] | undefined): string[] => (words ?? []).filter(wordHere);
@@ -167,8 +183,7 @@ export function fieldsShown(all: readonly EngineField[]): { fields: EngineField[
 
 /* ---------- what there is to choose from ---------- */
 export const ratingsNow = (): Rating[] => RATINGS.filter((r) => adultOn() || !forAdults(r));
-/** (What names children stands there to be left out only, and not at all under parental controls.) */
-export const tagsNow = (): readonly Tag[] => { const l = listedTags(adultOn()); return hasSwitch() ? l : l.filter((t) => t.young !== 'never'); };
+export const tagsNow = (): readonly Tag[] => listedTags(adultOn());
 /** Everything the filter panel may list. */
 export function choicesNow(sources: readonly EngineSource[]): { ratings: Rating[]; tags: readonly Tag[]; types: readonly TypeId[]; leaveOut: readonly LeftOutType[]; sources: EngineSource[]; /** Shown first. */ usual: string[] } {
   return { ratings: ratingsNow(), tags: tagsNow(), types: TYPES, leaveOut: LEFT_OUT_TYPES, sources: sourcesAllowed(sources), usual: usualTags(adultOn()) };
@@ -215,6 +230,6 @@ export function recentForget(): () => void { const was = recentSearches(true), p
  *  the network. Those that wait or are done are not spoken of. (One without a stamp says nothing of itself: it is named only
  *  while everything is.) */
 export function jobsShown(jobs: readonly DownloadJob[]): { jobs: DownloadJob[]; running: number } {
-  const here = visible(jobs, 'library', (j) => ({ ...(j.rated ?? { adult: true }), title: j.workTitle })), is = new Set(here);
+  const here = visible(jobs, 'library', (j) => ({ ...(j.rated ?? { adult: true }), key: j.workKey, title: j.workTitle })), is = new Set(here);
   return { jobs: here, running: jobs.filter((j) => !is.has(j) && j.stage === 'downloading' && !j.pause && !j.error).length };
 }

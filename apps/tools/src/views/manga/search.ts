@@ -10,19 +10,21 @@ import { offerUndo } from '../../ui/undo';
 import { vgrid, whenNearEnd, type VGridEl } from '../../ui/vgrid';
 import { askAll, countAll, type AskHandle, type Asking } from '../../manga/askAll';
 import { mangaEngine, type EngineSource, type MangaEngine } from '../../manga/engine';
-import { isAdult, onPolicyChange, recentForget, recentNow, savedDrop, savedNow, searchRun, sourcesAllowed } from '../../manga/policy';
+import { isAdult, onPolicyChange, ratingsChosen, recentForget, recentNow, savedDrop, savedNow, searchRun, sourcesAllowed } from '../../manga/policy';
+import { startRatings } from '../../manga/rating';
+import { loadLearned } from '../../manga/tagLearn';
 import { changeSaved, chosenCount, emptyQuery, forgetSearch, fromLink, isEmpty, parseTyped, toLink, type MangaQuery, type SavedSearch } from '../../manga/query';
 import type { Work } from '../../manga/types';
-import { loadLearned } from '../../manga/tagLearn';
 import { chosenOf, chosenRow } from './chosen';
 import { closeFilters, filtersOpen, openFilters, syncFilters } from './filterPanel';
 import { saveSheet } from './saveSearch';
+import { siteKeys } from '../../manga/siteCheck';
 import { waitingSheet } from './waitingSheet';
-import { actMenu, isPc, iso, markCards, num, workCard } from './ui';
+import { actMenu, isPc, iso, linesApart, markCards, num, workCard } from './ui';
 
 /** The field the section's frame draws: in the bar of a phone's page, in the row of tabs on a computer. */
 export interface Field { input: HTMLInputElement; /** Its «Filters» button on a phone (a computer has it over the results). */ filter?: HTMLElement; onInput?: () => void; onSubmit?: () => void }
-export interface SearchFrame { root: HTMLElement; field: Field; engine: () => Promise<MangaEngine | null>; /** The address this page stands at now. */ moved(path: string): void }
+export interface SearchFrame { root: HTMLElement; field: Field; engine: () => Promise<MangaEngine | null> }
 const PATH = '/manga/search'; const SIDE = 'kt.manga.side';
 
 /** What was chosen, and what the typed line adds to it. */
@@ -30,7 +32,7 @@ export function both(a: MangaQuery, b: MangaQuery): MangaQuery {
   const list = <T>(x: T[], y: T[]): T[] => [...new Set([...x, ...y])], e = emptyQuery(); const people = [...a.people.filter((p) => !b.people.some((x) => x.name === p.name && x.role === p.role)), ...b.people];
   return {
     ...a, text: b.text, tags: { ...a.tags, ...b.tags }, types: { ...a.types, ...b.types }, audience: { ...a.audience, ...b.audience }, origin: { ...a.origin, ...b.origin }, magazines: { ...a.magazines, ...b.magazines }, groups: { ...a.groups, ...b.groups }, people,
-    status: list(a.status, b.status), ratings: list(a.ratings, b.ratings), readIn: list(a.readIn, b.readIn), ...(b.chapters ? { chapters: b.chapters } : {}), ...(b.years ? { years: b.years } : {}), ...(b.score ? { score: b.score } : {}), ...(b.inLibrary ? { inLibrary: b.inLibrary } : {}),
+    status: list(a.status, b.status), ratings: list(a.ratings, b.ratings), readIn: list(a.readIn, b.readIn), ...(b.chapters ? { chapters: b.chapters } : {}), ...(b.years ? { years: b.years } : {}), ...(b.score ? { score: b.score } : {}), ...(b.added ? { added: b.added } : {}), ...(b.inLibrary ? { inLibrary: b.inLibrary } : {}),
     sources: b.sources === e.sources ? a.sources : b.sources, ...(b.sort !== e.sort ? { sort: b.sort, ascending: b.ascending } : {}),
   };
 }
@@ -39,7 +41,7 @@ export function saysQuery(q: MangaQuery, name?: (id: string) => string | undefin
 
 export function render(body: HTMLElement, at: string, f: SearchFrame): () => void {
   const pc = isPc(), { field } = f, { input } = field, stop = new AbortController(), { signal } = stop; body.classList.add('mgs-search');
-  let base = { ...fromLink(at), text: '' }, sources: EngineSource[] = [], handle: AskHandle | null = null, asked = '', state: Asking | null = null, unknown: string[] = []; input.value = fromLink(at).text;
+  let base: MangaQuery = at ? { ...fromLink(at), text: '' } : { ...emptyQuery(), ratings: ratingsChosen() }, sources: EngineSource[] = [], handle: AskHandle | null = null, asked = '', state: Asking | null = null, unknown: string[] = []; input.value = fromLink(at).text;
   const now = (): MangaQuery => { const p = parseTyped(input.value); unknown = p.unknown; return both(base, p.query); };
   const nameOf = (id: string): string | undefined => sources.find((s) => s.id === id)?.name;
 
@@ -53,7 +55,7 @@ export function render(body: HTMLElement, at: string, f: SearchFrame): () => voi
 
   const button = (label: string, ic: string | null, run: () => void, cls = 'btn text small'): HTMLElement => h('button', { type: 'button', class: cls, onclick: run }, ic ? icon(ic) : null, label);
   function drawStart(q: MangaQuery): void {
-    const empty = isEmpty(q), kept = savedNow(), last = empty ? recentNow() : []; start.hidden = !(empty && (kept.length || last.length)); if (start.hidden) { start.replaceChildren(); return; }
+    const empty = isEmpty({ ...q, ratings: [] }), kept = savedNow(), last = empty ? recentNow() : []; start.hidden = !(empty && (kept.length || last.length)); if (start.hidden) { start.replaceChildren(); return; }
     const chip = (label: string, run: () => void, ic: string, menu: (e: Event) => void): HTMLElement => { const c = h('button', { type: 'button', class: 'chip small', onclick: run }, icon(ic), h('span', { dir: 'auto' }, label)); onLongPress(c, menu); return c; };
     const again = (): void => drawStart(now());
     const savedChip = (s: SavedSearch): HTMLElement => chip(s.name, () => use(s.query), 'bookmark', (e) => actMenu(s.name, [
@@ -66,7 +68,7 @@ export function render(body: HTMLElement, at: string, f: SearchFrame): () => voi
   function drawSaid(): void {
     const a = state, q = now(), n = chosenCount(q); badge.hidden = !n; badge.textContent = num(n); filterB.setAttribute('aria-label', n ? `${t('animeFilters')}, ${t('mfChosenN', { n: num(n) })}` : t('animeFilters')); if (pc) filterB.setAttribute('aria-pressed', String(filtersOpen()));
     odd.hidden = !unknown.length; odd.textContent = unknown.length ? t('mgsNotRead', { what: unknown.map(iso).join(' · ') }) : ''; const empty = isEmpty(q);
-    const left = a && !a.done && !a.busy && a.asked < a.of, wait = a?.waiting.length ? new Set(a.waiting.map((w) => w.source.home || w.source.id)).size : 0;
+    const key = siteKeys(), left = a && !a.done && !a.busy && a.asked < a.of, wait = a?.waiting.length ? new Set(a.waiting.map((w) => (w.source.home ? key(w.source.home) : w.source.id))).size : 0;
     const count = a?.total && !empty ? `${num(a.total.n)}${a.total.more ? '+' : ''}` : '';
     said.replaceChildren(...[
       pc ? filterB : null, h('span', { class: 'mgs-count' }, a?.busy || !a ? h('span', { class: 'spinner tiny' }) : null, h('span', null, count ? t('mgsResults', { n: `\u2066${count}\u2069` }) : empty ? t('mgsTrending') : t('loading'))),
@@ -77,7 +79,8 @@ export function render(body: HTMLElement, at: string, f: SearchFrame): () => voi
   }
 
   /* ---- the results ---- */
-  const seen = new WeakMap<Work, HTMLElement>(); const card = (w: Work): HTMLElement => { let c = seen.get(w); if (!c) { c = workCard(w); c.addEventListener('click', note, { capture: true }); seen.set(w, c); } return c; };
+  const seen = new WeakMap<Work, { el: HTMLElement; sub?: string }>(); let apart = new Map<string, string>();
+  const card = (w: Work): HTMLElement => { const sub = apart.get(w.key), had = seen.get(w); if (had && had.sub === sub) return had.el; const el = workCard(w, { sub }); el.addEventListener('click', note, { capture: true }); seen.set(w, { el, sub }); return el; };
   const put = (host: HTMLElement, list: Work[]): void => { const g = host.querySelector<VGridEl<Work>>(':scope > .vgrid'); if (g?.vg) g.vg.set(list, card); else host.append(vgrid(list, { cls: 'mgs-grid kc-grid', card })); };
   function draw(): void {
     const a = state; drawSaid(); if (!a) return; const q = now(), sure = a.works.slice(0, a.knownTo), rest = a.works.slice(a.knownTo);
@@ -88,12 +91,13 @@ export function render(body: HTMLElement, at: string, f: SearchFrame): () => voi
         chosenCount(q) ? button(t('mgsClearFilters'), null, () => { base = emptyQuery(); input.value = parseTyped(input.value).query.text; syncFilters(base); go(); }, 'btn tonal') : null, a.otherLangs && q.text.trim() ? button(t('mgsOtherLangs'), 'globe', () => handle?.askTheRest(true), 'btn tonal') : null, a.missing.length ? button(t('retry'), 'refresh', () => go(true), 'btn tonal') : null)));
       live.textContent = t('mgsNone'); return;
     }
+    apart = linesApart(a.works);
     if (sure.length) { box.querySelector('.kc-grid-skel')?.remove(); box.querySelector('.mgs-none')?.remove(); put(box, sure); } else box.replaceChildren();
     open.hidden = !rest.length; if (rest.length) { if (!open.firstChild) open.append(h('h3', { class: 'mgs-open-h' }, t('mgsUnknown'))); put(open, rest); } else open.replaceChildren();
     foot.hidden = a.done; near.again();
   }
   function go(force = false): void {
-    const q = now(), link = toLink(q); chips.update({ ...q, text: '' }); syncFilters(q); drawStart(q); const path = `${PATH}${link ? `?${link}` : ''}`; replaceAddress(path); f.moved(path);
+    const q = now(), link = toLink(q); chips.update({ ...q, text: '' }); syncFilters(q); drawStart(q); replaceAddress(`${PATH}${link ? `?${link}` : ''}`);
     if (link === asked && handle && !force) { drawSaid(); return; } asked = link; handle?.stop(); state = null; box.replaceChildren(skeletonGrid(pc ? 18 : 9)); open.replaceChildren(); open.hidden = true; foot.hidden = true; body.scrollTop = 0; drawSaid();
     handle = askAll(q, (a) => { if (signal.aborted) return; state = a; draw(); }, { signal, engine: () => f.engine() });
   }
@@ -112,9 +116,11 @@ export function render(body: HTMLElement, at: string, f: SearchFrame): () => voi
 
   const typed = debounce(() => go(), 400); field.onInput = typed; field.onSubmit = () => { go(); note(); if (!pc) input.blur(); };
   const offs = [onPolicyChange(() => { base = { ...fromLink(toLink(base)), text: '' }; go(true); })]; window.addEventListener('kt-manga-lib', () => markCards(body), { signal });
-  // (A tag that was learned from the sources («~…») is known once those are read: the link is read again then.)
-  if (/(?:^|[?&])tags=[^&]*(?:~|%7e)/i.test(at)) void loadLearned().catch(() => undefined).then(() => { if (signal.aborted) return; const kept = fromLink(at).tags, more = Object.keys(kept).filter((id) => !(id in base.tags)); if (more.length) { base = { ...base, tags: { ...kept, ...base.tags } }; go(); } });
-  go(); if (mangaEngine()) void allSources().then(() => { if (!signal.aborted) chips.update({ ...now(), text: '' }); }); let wasOpen = false; try { wasOpen = pc && localStorage.getItem(SIDE) === '1'; } catch { /* none */ } if (wasOpen) requestAnimationFrame(() => { if (!signal.aborted && !filtersOpen()) void filters(); });
+  // (Tags the extensions taught are read from the device first when the address names one.)
+  const named = /~|%7e/i.test(at), taught = loadLearned().catch(() => undefined).then(() => { if (signal.aborted) return; if (!named) { drawStart(now()); return; } base = { ...fromLink(at), text: '' }; go(true); });
+  // (The section starts this once it has settled; with 18+ off no result may be shown before somebody can say who it is for.)
+  startRatings(); if (!named) go(); else void taught;
+  if (mangaEngine()) void allSources().then(() => { if (!signal.aborted) chips.update({ ...now(), text: '' }); }); let wasOpen = false; try { wasOpen = pc && localStorage.getItem(SIDE) === '1'; } catch { /* none */ } if (wasOpen) requestAnimationFrame(() => { if (!signal.aborted && !filtersOpen()) void filters(); });
   if (!pc && !at) requestAnimationFrame(() => input.focus({ preventScroll: true }));
   return () => { const panel = filtersOpen(); stop.abort(); handle?.stop(); if (panel) closeFilters(); side.remove(); f.root.classList.remove('mgs-sided'); for (const x of offs) x(); field.onInput = field.onSubmit = undefined; if (!field.filter) filterB.remove(); };
 }

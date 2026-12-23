@@ -14,16 +14,17 @@ import { gql, type Net } from '../anilist';
 import { alFacts, type AlMedia } from './facts';
 import { isBy, personId, saysText, type Voice } from './fits';
 import type { Held, MangaQuery, QueryPerson, Rating, Sort } from './query';
+import { langsOf } from './kinds';
 import { TAGS, tagById } from './tags';
 import { langTag } from './lang';
-import { normTitle, readTitle } from './titles';
+import { askable, normTitle, readTitle } from './titles';
 import type { Work } from './types';
 
 const RANK = 18;
 const BY_GENRE = new Map(TAGS.filter((t) => t.genre).map((t) => [t.genre!, t.id])), BY_TAG = new Map(TAGS.filter((t) => t.al).map((t) => [t.al!, t.id]));
 const STATUS: Record<NonNullable<Work['status']>, string> = { ongoing: 'RELEASING', finished: 'FINISHED', hiatus: 'HIATUS', cancelled: 'CANCELLED', upcoming: 'NOT_YET_RELEASED' };
-const COUNTRY: Record<string, string[]> = { ja: ['JP'], ko: ['KR'], zh: ['CN', 'TW'] }; const HOME: Partial<Record<string, string>> = { manga: 'ja', manhwa: 'ko', manhua: 'zh' };
-const CARD = `fragment C on Media { id idMal title { romaji english native } synonyms coverImage { large extraLarge } bannerImage format status: status(version: 2) chapters volumes countryOfOrigin startDate { year } genres averageScore popularity isAdult tags { name rank } staff(perPage: 10) { edges { role node { name { full native alternative } } } } description(asHtml: false) }`;
+const COUNTRY: Record<string, string[]> = { ja: ['JP'], ko: ['KR'], zh: ['CN', 'TW'] };
+export const CARD = `fragment C on Media { id idMal title { romaji english native } synonyms coverImage { large extraLarge } bannerImage format status: status(version: 2) chapters volumes countryOfOrigin startDate { year } genres averageScore popularity isAdult tags { name rank } staff(perPage: 10) { edges { role node { name { full native alternative } } } } description(asHtml: false) }`;
 const WRITES = /story|original|writ|script/i, DRAWS = /\bart\b|illustrat/i, HELPS = /translat|letter|assist|edit|touch|design/i;
 
 const known = (l: (string | undefined)[]): string[] => [...new Set(l.filter((x): x is string => !!x))];
@@ -58,10 +59,12 @@ export function planAniList(h: Held, ratings: readonly Rating[]): AlPlan | null 
   const person = q.people.find((p) => p.want === 1 && p.key?.startsWith('al:')) ?? q.people.find((p) => p.want === 1);
   if (Object.values(q.magazines).includes(1) || Object.values(q.groups).includes(1)) cannot = true;
 
-  const tags = wanted.filter((id) => !audience.includes(id)), whom = wanted.filter((id) => audience.includes(id)); const forks: Args[] = [];
+  const tags = wanted.filter((id) => !audience.includes(id)), whom = wanted.filter((id) => audience.includes(id) && id !== 'none'); const forks: Args[] = [];
   for (const id of ['oneshot', 'novel']) if (tags.includes(id) && (q.yesMode === 'all' || tags.length === 1)) { formats.add(id === 'novel' ? 'NOVEL' : 'ONE_SHOT'); met.add(`+tag:${id}`); }
   const rest = tags.filter((id) => !met.has(`+tag:${id}`)), sayable = rest.filter(say);
   if (q.yesMode === 'any' && tags.length > 1) { for (const id of sayable.slice(0, 5)) { const [k, v] = say(id)!; forks.push({ [k]: ['[String]', [v]] }); } if (forks.length) met.add('+tags'); else cannot = true; } else { for (const id of sayable) { const [k, v] = say(id)!; list(k, '[String]', [v]); met.add(`+tag:${id}`); } if (sayable.length < rest.length) cannot = true; }
+  // (That nobody has said for whom it is, and since when it has it, it cannot tell.)
+  if (q.added || (q.audience.none === 1 && !whom.length)) cannot = true;
   // (One audience is a tag like any other; of several, any will do: a page for each, unless the tags have theirs.)
   if (whom.length === 1) { list('tag_in', '[String]', [tagById(whom[0])!.al!]); met.add('+audience'); } else if (whom.length && !forks.length) { for (const id of whom) forks.push({ tag_in: ['[String]', [tagById(id)!.al!]] }); met.add('+audience'); }
   if (q.noMode === 'any' || out.length < 2) for (const id of out) { const t = say(id); if (t) list(t[0] === 'genre_in' ? 'genre_not_in' : 'tag_not_in', '[String]', [t[1]]); }
@@ -72,11 +75,10 @@ export function planAniList(h: Held, ratings: readonly Rating[]): AlPlan | null 
 
   const types = Object.entries(q.types), yes = types.filter((x) => x[1] === 1).map((x) => x[0]), codes = (ls: (string | undefined)[]): string[] => known(ls.flatMap((l) => (l ? COUNTRY[langTag(l).split('-')[0]] ?? [] : [])));
   const origins = Object.entries(q.origin); let from: string[] | null = null; const both = (l: string[]): void => { from = from ? from.filter((x) => l.includes(x)) : l; };
-  if (yes.length && !yes.includes('webtoon') && !(yes.includes('other') && yes.length > 1)) both(codes(yes.map((t) => HOME[t])));
-  if (yes.length === 1 && yes[0] === 'webtoon') list('tag_in', '[String]', ['Long Strip']);
-  if (q.types.webtoon === -1) list('tag_not_in', '[String]', ['Long Strip']);
+  // (It has comics from these countries only: with none of them wanted it is not asked.)
+  if (yes.length && !yes.includes('webtoon')) both(codes(yes.flatMap(langsOf)));
   if (origins.some((x) => x[1] === 1)) both(codes(origins.filter((x) => x[1] === 1).map((x) => x[0])));
-  const notFrom = codes([...types.filter((x) => x[1] === -1).map((x) => HOME[x[0]]), ...origins.filter((x) => x[1] === -1).map((x) => x[0])]);
+  const notFrom = codes([...types.filter((x) => x[1] === -1).flatMap((x) => langsOf(x[0])), ...origins.filter((x) => x[1] === -1).map((x) => x[0])]);
   if (from) { const left: string[] = (from as string[]).filter((c) => !notFrom.includes(c)); if (!left.length) return null; a.countryOfOrigin_in = ['[CountryCode]', left]; } else if (notFrom.length) a.countryOfOrigin_not_in = ['[CountryCode]', notFrom];
 
   if (q.status.length && q.status.length < 5) a.status_in = ['[MediaStatus]', q.status.map((s) => STATUS[s])];
@@ -92,7 +94,7 @@ export function planAniList(h: Held, ratings: readonly Rating[]): AlPlan | null 
 
 export interface Answer { voices: Voice[]; more: boolean; /** How many there are in all, when it said so and was told everything. */ total?: number }
 interface PageOf { pageInfo?: { hasNextPage?: boolean; total?: number } | null; media?: (AlMedia | null)[] | null }
-interface StaffOf { id: number; name?: { full?: string | null; native?: string | null; alternative?: (string | null)[] | null } | null; staffMedia?: { pageInfo?: { hasNextPage?: boolean } | null; edges?: ({ staffRole?: string | null; node?: AlMedia | null } | null)[] | null } | null }
+export interface StaffOf { id: number; name?: { full?: string | null; native?: string | null; alternative?: (string | null)[] | null } | null; staffMedia?: { pageInfo?: { hasNextPage?: boolean } | null; edges?: ({ staffRole?: string | null; node?: AlMedia | null } | null)[] | null } | null }
 const DEEP = 5000;
 export async function askAniList(p: AlPlan, page: number, net?: Net): Promise<Answer> {
   if (p.person) return byPerson(p, p.person, page, net);
@@ -130,8 +132,13 @@ async function byPerson(p: AlPlan, who: QueryPerson, page: number, net?: Net): P
 export const TITLES_AT_ONCE = 10;
 export async function alByTitles(titles: readonly string[], net?: Net): Promise<Voice[]> {
   const want = titles.slice(0, TITLES_AT_ONCE); if (!want.length) return [];
-  const d = await gql<Record<string, PageOf | null>>(`query (${want.map((_, i) => `$s${i}: String`).join(', ')}) { ${want.map((_, i) => `p${i}: Page(perPage: 4) { media(type: MANGA, search: $s${i}) { ...C } }`).join(' ')} } ${CARD}`, Object.fromEntries(want.map((t, i) => [`s${i}`, t])), true, false, net);
+  const d = await gql<Record<string, PageOf | null>>(`query (${want.map((_, i) => `$s${i}: String`).join(', ')}) { ${want.map((_, i) => `p${i}: Page(perPage: 4) { media(type: MANGA, search: $s${i}) { ...C } }`).join(' ')} } ${CARD}`, Object.fromEntries(want.map((t, i) => [`s${i}`, askable(t)])), true, false, net);
   const out = new Map<string, Voice>(); const key = (t: string): string => normTitle(readTitle(t).base);
   want.forEach((t, i) => { for (const m of d[`p${i}`]?.media ?? []) if (m?.id && m.title) { const v = alVoice(m, Infinity); if (v.facts.titles.some((x) => key(x.text) === key(t))) out.set(v.facts.at, v); } });
   return [...out.values()];
+}
+/** The entries with these numbers: what says whether a one-shot with its series' number is that series or not. */
+export async function alByIds(ids: readonly number[], net?: Net): Promise<Voice[]> {
+  const want = ids.slice(0, 50); if (!want.length) return [];
+  const d = await gql<{ p0: PageOf | null }>(`query ($i: [Int]) { p0: Page(perPage: 50) { media(type: MANGA, id_in: $i) { ...C } } } ${CARD}`, { i: want }, true, false, net); return (d.p0?.media ?? []).flatMap((m) => (m?.id && m.title ? [alVoice(m, Infinity)] : []));
 }

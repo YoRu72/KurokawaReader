@@ -5,9 +5,10 @@
 // told by the engine's test hook (searching, needs you, too big, offline). Each row shows its
 // state; a state told while the list is open redraws it; «Search again» asks again though the day's miss is kept; the
 // switch turned off → no request, no «Search again»; opened and closed 10× → the engine's listeners and the window's
-// listeners as before. Settings → Player → Subtitles → «Online fonts» (phone and computer): the switch, three sources
-// moved up/down, «Test» on one, a section's switch, then every source the app has by folded section (one opened scrolls in its own box, each row with its switch, scripts and «Test»; the last moved up stays in view; the search finds one), «Wi-Fi only» on the phone only, nothing phone-worded on a computer, the fetched fonts listed with the
-// cache line, «Clear» empties them, the switch off hides the rest. No page errors. Made-up font names only.
+// listeners as before. Settings → Player → Subtitles → «Online fonts» (phone and computer): the switch and the way to the
+// Fonts page. There «Sources»: three of them moved up/down, «Test» on one, a section's switch, then every source the app has
+// by folded section (the last moved up stays in view; the search, held at the top, finds one), «Wi-Fi only» on the phone
+// only, nothing phone-worded on a computer, the cache line, «Clear» empties them. No page errors. Made-up font names only.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = process.env.KT_DIST || path.join(__dirname, '..', 'dist'); const FONT = path.join(__dirname, 'fixtures', 'Caladea-Bold.ttf');
 const argv = process.argv.slice(2); const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
@@ -111,10 +112,11 @@ async function player(br, port, lang, kind) {
     await p.waitForSelector('.pcx-sb-fonts', { state: 'attached', timeout: 5000 }); await p.evaluate(() => document.querySelector('.pcx-sb-fonts').click());
   };
   const openList = async () => { if (kind === 'pc') await pcList(); else { await settings(); await p.evaluate(() => document.querySelector('[data-act="font-details"]').click()); } await p.waitForSelector('.kt-fn-sheet .kt-fontdet-row', { timeout: 5000 }); await p.waitForTimeout(400); };
-  const rows = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.kt-fn-sheet .kt-fontdet-row')].map((r) => [r.dataset.family, { place: r.dataset.place, net: r.dataset.net || '', where: r.querySelector('.kt-fontdet-where')?.textContent, line: r.querySelector('.kt-fontdet-net')?.textContent || '', act: r.querySelector('.kt-fontdet-act button')?.dataset.act || '', ring: !!r.querySelector('.kt-fn-ring'), spinner: !!r.querySelector('progress, .spinner') }])));
+  const rows = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.kt-fn-sheet .kt-fontdet-row')].map((r) => [r.dataset.family, { place: r.dataset.place, net: r.dataset.net || '', where: r.querySelector('.kt-fontdet-where')?.textContent, line: r.querySelector('.kt-fontdet-net')?.textContent || '', act: r.querySelector('.kt-fontdet-act button:not([data-act="fn-more"])')?.dataset.act || '', more: !!r.querySelector('[data-act="fn-more"]'), ring: !!r.querySelector('.kt-fn-ring'), spinner: !!r.querySelector('progress, .spinner') }])));
   await openList();
   let R = await rows();
   ok(`${L} one row per family (${Object.keys(R).length})`, Object.keys(R).length === 8, Object.keys(R));
+  ok(`${L} every row has its menu of choices`, Object.values(R).every((r) => r.more), R);
   ok(`${L} in the video`, R['Caladea']?.place === 'file' && R['Caladea'].act === '' && (lang !== 'en' || R['Caladea'].where === 'In the video'), R['Caladea']);
   // (The first source named by its own label, as its definition gives it.)
   const S1 = await p.evaluate(() => window.__ktFontNet.sourceDefs().find((x) => x.id === 's1').label);
@@ -176,42 +178,39 @@ async function player(br, port, lang, kind) {
 }
 
 async function settingsGroup(br, port, lang, kind) {
-  const L = `${kind} ${lang} settings:`;
+  const L = `${kind} ${lang} settings:`; const G = '.fp-sources .kt-fn-group';
   const ctx = await ctxOf(br, kind); await ctx.addInitScript(init, [port, lang, kind === 'pc' ? 'pcset' : 'phone', fonts64, {}]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  const go = async () => {
-    await p.goto(`http://127.0.0.1:${port}/#/settings/player`); await p.waitForSelector('#player .set-subs', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(400);
-    const open = await p.evaluate(() => document.querySelector('.set-sub[data-sub="subtitles"]')?.classList.contains('open')); if (!open) await p.evaluate(() => document.querySelector('.set-sub-head[data-sub="subtitles"]').click());
-    await p.waitForSelector('.kt-fn-group .kt-fn-sec', { state: 'attached', timeout: 8000 }); await p.waitForTimeout(300);
-  };
-  await go();
+  await p.goto(`http://127.0.0.1:${port}/#/settings/player`); await p.waitForSelector('#player .set-subs', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(400);
+  const open = await p.evaluate(() => document.querySelector('.set-sub[data-sub="subtitles"]')?.classList.contains('open')); if (!open) await p.evaluate(() => document.querySelector('.set-sub-head[data-sub="subtitles"]').click());
+  await p.waitForSelector('.kt-fn-group [data-act="fonts-page"]', { state: 'attached', timeout: 8000 });
+  // The settings keep the switch and the way to the page; no source and no font is listed there.
+  const st = await p.evaluate(() => { const b = document.querySelector('.kt-fn-group'); return { on: b.querySelector('[data-fn="enabled"] input')?.checked, srcs: b.querySelectorAll('.kt-fn-srcs, .kt-fn-font, .kt-fn-q').length, boxes: [...b.querySelectorAll('input[type=checkbox]')].filter((x) => getComputedStyle(x).appearance !== 'none').length }; });
+  ok(`${L} the settings: the switch (on) and the way to the page, nothing listed`, st.on && !st.srcs && !st.boxes, st);
+  let bad = await layoutCheck(p, '.kt-fn-group', kind === 'phone' ? 48 : 40); ok(`${L} no small, touching or clipped controls`, !bad.length, bad);
+  if (SHOTS) { await p.evaluate(() => document.querySelector('.kt-fn-group').scrollIntoView({ block: 'center', behavior: 'instant' })); await p.waitForTimeout(400); await p.screenshot({ path: path.join(SHOTS, `settings-group-${kind === 'phone' ? 'p412' : 'pc'}-${lang}.png`) }); }
+  await p.evaluate(() => document.querySelector('.kt-fn-group [data-fn="enabled"] input').click()); await p.waitForTimeout(300);
+  ok(`${L} switched off: saved`, await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).onlineFonts.enabled === false)); await p.evaluate(() => document.querySelector('.kt-fn-group [data-fn="enabled"] input').click()); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector('.kt-fn-group [data-act="fonts-page"]').click()); await p.waitForSelector('.fonts-page [data-act="fp-sources"]', { timeout: 10000 });
+  ok(`${L} the button opens the Fonts page`, await p.evaluate(() => location.hash.startsWith('#/fonts')));
   // Two fonts fetched (the first source, answered here), three sources defined.
   await p.waitForFunction(() => !!window.__ktFontNet, null, { timeout: 8000 }).catch(() => undefined);
   const got = await p.evaluate(() => window.__ktFontNet.ensureFonts(['Hazel Made Up', 'Ivy Made Up']));
-  ok(`${L} two made-up fonts fetched for the list`, got['Hazel Made Up'] === 'saved' && got['Ivy Made Up'] === 'saved', got);
+  ok(`${L} two made-up fonts fetched`, got['Hazel Made Up'] === 'saved' && got['Ivy Made Up'] === 'saved', got);
   await p.evaluate(() => { const N = window.__ktFontNet; window.__realDefs = N.sourceDefs(); const s1 = N.sourceDefs().find((x) => x.id === 's1'); N._configure({ sources: [s1, { ...s1, id: 's2', label: 'Source 2' }, { ...s1, id: 's3', label: 'Source 3' }] }); });
-  // (Turned off and on: the group drawn again from the engine as it is now.)
-  for (let i = 0; i < 2; i++) { await p.evaluate(() => document.querySelector('.kt-fn-group [data-fn="enabled"] input').click()); await p.waitForTimeout(300); }
+  const sheet = async () => { await p.evaluate(() => { document.querySelectorAll('.sheet').forEach((x) => x.__close?.()); }); await p.waitForFunction(() => !document.querySelector('.fp-sources'), null, { timeout: 4000 }).catch(() => undefined); await p.evaluate(() => document.querySelector('[data-act="fp-sources"]').click()); await p.waitForSelector('.fp-sources .kt-fn-sec', { timeout: 8000 }); await p.waitForTimeout(400); };
+  await sheet();
   // (The sources come folded by section: the one section here opened.)
-  await p.evaluate(() => document.querySelector('.kt-fn-sec [data-act="fn-group"]').click()); await p.waitForTimeout(200);
-  await p.waitForFunction(() => document.querySelectorAll('.kt-fn-group .kt-fn-src').length === 3 && document.querySelectorAll('.kt-fn-group .kt-fn-font').length === 2, null, { timeout: 8000 }).catch(() => undefined);
-  const g = await p.evaluate(() => { const b = document.querySelector('.kt-fn-group'); return { text: b.innerText, srcs: [...b.querySelectorAll('.kt-fn-src')].map((x) => x.dataset.src), fonts: b.querySelectorAll('.kt-fn-font').length, wifi: !!b.querySelector('[data-fn="wifi"]'), skip: !!b.querySelector('[data-fn="skip"]'), keep: b.querySelector('[data-fn="keep"] input')?.checked, on: b.querySelector('[data-fn="enabled"] input')?.checked, cache: b.querySelector('.kt-fn-cache-text')?.textContent, switches: b.querySelectorAll('input[type=checkbox][role=switch]').length, boxes: [...b.querySelectorAll('input[type=checkbox]')].filter((x) => getComputedStyle(x).appearance !== 'none').length }; });
-  ok(`${L} on, three sources in order, no licence switch, «keep» off by default where it is offered`, g.on && !g.skip && g.keep !== true && g.srcs.join() === 's1,s2,s3', g);
+  await p.evaluate(() => document.querySelector('.fp-sources .kt-fn-sec [data-act="fn-group"]').click()); await p.waitForTimeout(200);
+  await p.waitForFunction((q) => document.querySelectorAll(`${q} .kt-fn-src`).length === 3 && /2|٢/.test(document.querySelector(`${q} .kt-fn-cache-text`)?.textContent || ''), G, { timeout: 8000 }).catch(() => undefined);
+  const g = await p.evaluate((q) => { const b = document.querySelector(q); return { text: b.innerText, srcs: [...b.querySelectorAll('.kt-fn-src')].map((x) => x.dataset.src), wifi: !!b.querySelector('[data-fn="wifi"]'), keep: b.querySelector('[data-fn="keep"] input')?.checked, cache: b.querySelector('.kt-fn-cache-text')?.textContent, switches: b.querySelectorAll('input[type=checkbox][role=switch]').length, boxes: [...b.querySelectorAll('input[type=checkbox]')].filter((x) => getComputedStyle(x).appearance !== 'none').length }; }, G);
+  ok(`${L} three sources in order, «keep» off by default where it is offered`, g.keep !== true && g.srcs.join() === 's1,s2,s3', g);
   ok(`${L} switches, never plain check boxes (${g.switches})`, g.switches >= (kind === 'phone' ? 5 : 4) && g.boxes === 0, g);
   ok(`${L} «Wi-Fi only» ${kind === 'phone' ? 'on the phone' : 'not on a computer'}`, g.wifi === (kind === 'phone'), g.wifi);
-  if (kind === 'pc') ok(`${L} nothing phone-worded`, !/\btap\b|mobile data|بيانات الجوال/i.test(g.text), g.text);
-  ok(`${L} the cache line and the fetched fonts (${g.cache})`, g.fonts === 2 && (lang !== 'en' || /^Fetched fonts: 2 · .+ of \u2066?500 MB\u2069?$/.test(g.cache)), g);
-  const bad = await layoutCheck(p, '.kt-fn-group', kind === 'phone' ? 48 : 40); ok(`${L} no small, touching or clipped controls`, !bad.length, bad);
-  if (SHOTS) {
-    if (kind === 'phone') { await p.evaluate(() => { const g = document.querySelector('.kt-fn-group'); g.scrollIntoView({ block: 'start' }); let sc = g.parentElement; while (sc && !(sc.scrollHeight > sc.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement; (sc || document.scrollingElement).scrollTop -= 230; }); await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `settings-group-p412-${lang}.png`) }); }
-    else {
-      // (A computer's settings pane scrolls by its own means: its sub-group shot whole, the online group cut out of it.)
-      await p.waitForTimeout(450); const buf = await p.locator('.set-sub[data-sub="subtitles"]').first().screenshot();
-      const box = await p.evaluate(() => { const a = document.querySelector('.set-sub[data-sub="subtitles"]').getBoundingClientRect(); const b = document.querySelector('.kt-fn-group').getBoundingClientRect(); const k = devicePixelRatio; return { left: Math.max(0, Math.round((b.left - a.left) * k)), top: Math.max(0, Math.round((b.top - a.top - 8) * k)), width: Math.round(b.width * k), height: Math.round((b.height + 16) * k) }; });
-      let sharp = null; try { sharp = require('sharp'); } catch { /* not installed: the group shot alone */ }
-      if (sharp) await sharp(buf).extract(box).toFile(path.join(SHOTS, `settings-group-pc-${lang}.png`)); else { await p.evaluate(() => document.querySelector('.kt-fn-group').scrollIntoView({ block: 'start', behavior: 'instant' })); await p.waitForTimeout(500); const clip = await p.evaluate(() => { const e = document.querySelector('.kt-fn-group'); const r = e.getBoundingClientRect(); return { x: Math.max(0, r.left - 8), y: Math.max(0, r.top - 8), width: r.width + 16, height: Math.min(r.height + 16, innerHeight - Math.max(0, r.top - 8)) }; }); await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `settings-group-pc-${lang}.png`), clip }); }
-    }
-  }
+  if (kind === 'pc') ok(`${L} nothing phone-worded`, !/\btap\b|mobile data|بيانات الهاتف/i.test(g.text), g.text);
+  ok(`${L} the cache line (${g.cache})`, lang !== 'en' || /^Fetched fonts: 2 · .+ of \u2066?500 MB\u2069?$/.test(g.cache), g);
+  bad = await layoutCheck(p, G, kind === 'phone' ? 48 : 40); ok(`${L} the sheet: no small, touching or clipped controls`, !bad.length, bad);
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `sources-three-${kind === 'phone' ? 'p412' : 'pc'}-${lang}.png`) });
   // Moved: the first source down.
   await p.evaluate(() => document.querySelector('.kt-fn-src[data-src="s1"] [data-act="fn-down"]').click()); await p.waitForTimeout(400);
   const ord = await p.evaluate(() => ({ dom: [...document.querySelectorAll('.kt-fn-src')].map((x) => x.dataset.src).join(), saved: (JSON.parse(localStorage.getItem('kt.settings')).onlineFonts?.sources ?? []).map((x) => x.id).join() }));
@@ -228,36 +227,26 @@ async function settingsGroup(br, port, lang, kind) {
   const f1 = await flip(); const f2 = await flip();
   ok(`${L} a section's switch turns all of it on, then off (saved)`, f1.sw && f1.saved.length === 3 && f1.saved.every((x) => x === true) && !f2.sw && f2.saved.every((x) => x === false), [f1, f2]);
   await flip();
-  // Every source the app has: by section, each folded with its count; one opened scrolls in its own box, each row with
-  // its switch and the scripts it covers; the last moved up stays in view, saved; the search finds a source by its name.
+  // Every source the app has: by section, each folded with its count; one opened, each row with its switch and the
+  // scripts it covers; the last moved up stays in view, saved; the search, held at the top, finds a source by its name.
   // (The app's own definitions: their names and scripts as the user sees them; nothing is asked of them here.)
   const ids = await p.evaluate(() => { window.__ktFontNet._configure({ sources: window.__realDefs }); return window.__realDefs.map((x) => x.id); });
-  for (let i = 0; i < 2; i++) { await p.evaluate(() => document.querySelector('.kt-fn-group [data-fn="enabled"] input').click()); await p.waitForTimeout(300); }
-  await p.waitForFunction(() => document.querySelectorAll('.kt-fn-group .kt-fn-sec').length === 5, null, { timeout: 8000 }).catch(() => undefined);
+  await sheet(); await p.waitForFunction((q) => document.querySelectorAll(`${q} .kt-fn-sec`).length === 5, G, { timeout: 8000 }).catch(() => undefined);
   const secs = await p.evaluate(() => [...document.querySelectorAll('.kt-fn-sec')].map((x) => ({ g: x.dataset.group, rows: x.querySelectorAll('.kt-fn-src').length, head: x.querySelector('.kt-fn-gname small')?.textContent })));
   const total = await p.evaluate(() => document.querySelector('.kt-fn-total')?.textContent ?? '');
-  ok(`${L} ${ids.length} sources in five sections, each with its count (${total}); only the one opened before shows its rows`, ids.length >= 120 && secs.length === 5 && secs.every((x) => (x.g === 'arabic' || x.rows === 0) && /\S/.test(x.head || '')), secs);
+  ok(`${L} ${ids.length} sources in five sections, each folded with its count (${total})`, ids.length >= 120 && secs.length === 5 && secs.every((x) => x.rows === 0 && /\S/.test(x.head || '')), secs);
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `sources-${kind === 'phone' ? 'p412' : 'pc'}-${lang}.png`) });
   await p.evaluate(() => document.querySelector('.kt-fn-sec[data-group="latin"] [data-act="fn-group"]').click()); await p.waitForTimeout(400);
-  const ten = await p.evaluate(() => { const box = document.querySelector('.kt-fn-srcs'); const rows = [...box.querySelectorAll('.kt-fn-sec[data-group="latin"] .kt-fn-src')]; return { n: rows.length, scrolls: box.scrollHeight > box.clientHeight + 8 && /(auto|scroll)/.test(getComputedStyle(box).overflowY), switches: rows.filter((r) => r.querySelector('input[role="switch"]')).length, covers: rows.filter((r) => r.querySelector('.kt-fn-src-covers')?.textContent).length, tests: rows.filter((r) => r.querySelector('[data-act="fn-test"]')).length, h: box.clientHeight }; });
-  ok(`${L} the Latin section opened: ${ten.n} rows scroll in their box (${ten.h}px), each with its switch, scripts and «Test»`, ten.n >= 30 && ten.scrolls && ten.switches === ten.n && ten.covers === ten.n && ten.tests === ten.n, ten);
-  // The sources' head (name, count, search) held at the top while the page scrolls through the list, nothing over it.
-  { const st = await p.evaluate(async () => { const head = document.querySelector('.kt-fn-srchead'); if (!head) return { missing: true }; const box = document.querySelector('.kt-fn-srcs'); let sc = head.parentElement; while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement; sc = sc || document.scrollingElement;
-      // (A pane that does not scroll by itself here — the computer's fixture lets the page grow — has nothing to pin to: the head's own rule checked.)
-      if (sc.scrollHeight <= sc.clientHeight + 1) { const c = getComputedStyle(head); return { unbounded: true, sticky: c.position === 'sticky' && c.top === '0px', solid: (/rgba?\(([^)]+)\)/.exec(c.backgroundColor)?.[1].split(/[\s,/]+/).filter(Boolean).map(Number)[3] ?? 1) >= 0.95, bg: c.backgroundColor }; }
-      const top0 = sc === document.scrollingElement ? 0 : sc.getBoundingClientRect().top; sc.scrollTop += box.getBoundingClientRect().top - top0 + 120; await new Promise((r) => setTimeout(r, 300));
-      const h = head.getBoundingClientRect(); const q = document.querySelector('.kt-fn-q').getBoundingClientRect(); const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
-      const bg = getComputedStyle(head).backgroundColor; const clips = []; for (let e = head.parentElement; e && e !== sc; e = e.parentElement) { const c = getComputedStyle(e); if (c.overflowY !== 'visible' || c.overflowX !== 'visible') clips.push(`${e.tagName}.${[...e.classList].join('.')} ${c.overflowX}/${c.overflowY}`); }
-      return { clips, scroller: `${sc.tagName}.${[...(sc.classList || [])].join('.')}`, pinned: Math.abs(h.top - Math.max(top0, 0)) <= 8, onTop: hit?.classList.contains('kt-fn-q') ?? false, solid: !/rgba\([^)]*,\s*0(\.\d+)?\)$|transparent/.test(bg) || /,\s*0?\.9\d*\)$/.test(bg), bg, top: Math.round(h.top), top0: Math.round(top0) }; });
-    ok(`${L} the sources' head stays at the top over the scrolling list, nothing drawn over its search`, ((st.pinned && st.onTop) || (st.unbounded && st.sticky)) && st.solid, st);
-    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `settings-srchead-${kind}-${lang}.png`) }); }
-  if (SHOTS) { await p.evaluate(() => document.querySelector('.kt-fn-sources').scrollIntoView({ block: 'center', behavior: 'instant' })); await p.waitForTimeout(500); const clip = await p.evaluate(() => { const e = document.querySelector('.kt-fn-sources'); const r = e.getBoundingClientRect(); return { x: Math.max(0, r.left - 8), y: Math.max(0, r.top - 8), width: r.width + 16, height: Math.min(r.height + 16, innerHeight - Math.max(0, r.top - 8)) }; }); await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `sources-${kind === 'phone' ? 'p412' : 'pc'}-${lang}.png`), clip }); }
-  await p.evaluate(() => { const b = document.querySelector('.kt-fn-srcs'); b.scrollTop = b.scrollHeight; }); await p.waitForTimeout(200);
+  const ten = await p.evaluate(() => { const box = document.querySelector('.fp-sources .sheet-body'); const rows = [...box.querySelectorAll('.kt-fn-sec[data-group="latin"] .kt-fn-src')]; return { n: rows.length, scrolls: box.scrollHeight > box.clientHeight + 8 && /(auto|scroll)/.test(getComputedStyle(box).overflowY), switches: rows.filter((r) => r.querySelector('input[role="switch"]')).length, covers: rows.filter((r) => r.querySelector('.kt-fn-src-covers')?.textContent).length, tests: rows.filter((r) => r.querySelector('[data-act="fn-test"]')).length, h: box.clientHeight }; });
+  ok(`${L} the Latin section opened: ${ten.n} rows scroll in the sheet (${ten.h}px), each with its switch, scripts and «Test»`, ten.n >= 30 && ten.scrolls && ten.switches === ten.n && ten.covers === ten.n && ten.tests === ten.n, ten);
+  const pin = await p.evaluate(async () => { const box = document.querySelector('.fp-sources .sheet-body'); box.scrollTop = 900; await new Promise((r) => setTimeout(r, 300)); const q = document.querySelector('.kt-fn-q').getBoundingClientRect(); const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return { top: Math.round(q.top - box.getBoundingClientRect().top), onTop: hit?.classList.contains('kt-fn-q') ?? false }; });
+  ok(`${L} the search held at the top while the list scrolls, nothing drawn over it`, pin.onTop && pin.top < 40, pin);
   const sel = '.kt-fn-sec[data-group="latin"] .kt-fn-src';
   const last = await p.evaluate((q) => [...document.querySelectorAll(q)].at(-1).dataset.src, sel); const prev = await p.evaluate((q) => [...document.querySelectorAll(q)].at(-2).dataset.src, sel);
   await p.evaluate((id) => document.querySelector(`.kt-fn-src[data-src="${id}"] [data-act="fn-up"]`).click(), last); await p.waitForTimeout(500);
-  const mv = await p.evaluate(([id, prev, q]) => { const box = document.querySelector('.kt-fn-srcs'); const row = box.querySelector(`.kt-fn-src[data-src="${id}"]`); const a = box.getBoundingClientRect(), b = row.getBoundingClientRect(); const saved = (JSON.parse(localStorage.getItem('kt.settings')).onlineFonts?.sources ?? []).map((x) => x.id); return { dom: [...box.querySelectorAll(q)].map((x) => x.dataset.src).slice(-2).join(), saved: saved.indexOf(id) < saved.indexOf(prev), inView: b.top >= a.top - 1 && b.bottom <= a.bottom + 1, focus: document.activeElement?.closest('.kt-fn-src')?.dataset.src }; }, [last, prev, sel]);
-  ok(`${L} the section's last moved up — saved, still in view in its box, focus kept on it`, mv.dom === `${last},${prev}` && mv.saved && mv.inView && mv.focus === last, mv);
-  const label = await p.evaluate(() => document.querySelector('.kt-fn-sec[data-group="cjk"]') && [...document.querySelectorAll('.kt-fn-sec')].length && window.__realDefs.find((d) => d.id === 'm86')?.label);
+  const mv = await p.evaluate(([id, prev, q]) => { const box = document.querySelector('.fp-sources .sheet-body'); const row = box.querySelector(`.kt-fn-src[data-src="${id}"]`); const a = box.getBoundingClientRect(), b = row.getBoundingClientRect(); const saved = (JSON.parse(localStorage.getItem('kt.settings')).onlineFonts?.sources ?? []).map((x) => x.id); return { dom: [...box.querySelectorAll(q)].map((x) => x.dataset.src).slice(-2).join(), saved: saved.indexOf(id) < saved.indexOf(prev), inView: b.top >= a.top - 1 && b.bottom <= a.bottom + 1, focus: document.activeElement?.closest('.kt-fn-src')?.dataset.src }; }, [last, prev, sel]);
+  ok(`${L} the section's last moved up — saved, still in view, focus kept on it`, mv.dom === `${last},${prev}` && mv.saved && mv.inView && mv.focus === last, mv);
+  const label = await p.evaluate(() => window.__realDefs.find((d) => d.id === 'm86')?.label);
   await p.fill('.kt-fn-q', label.slice(0, 6)); await p.waitForTimeout(300);
   const found = await p.evaluate(() => [...document.querySelectorAll('.kt-fn-src')].map((x) => x.dataset.src));
   await p.fill('.kt-fn-q', 'zzqq-none'); await p.waitForTimeout(300); const nothing = await p.evaluate(() => !!document.querySelector('.kt-fn-srcs .kt-fn-none') && !document.querySelector('.kt-fn-src'));
@@ -265,12 +254,10 @@ async function settingsGroup(br, port, lang, kind) {
   ok(`${L} the search: a source found by part of its name, its section opened (${found.join(' ')}); nothing for a made-up word`, found.includes('m86') && found.length < 10 && nothing, { found, nothing });
   // Clear: asked, then empty.
   await p.evaluate(() => document.querySelector('[data-act="fn-clear"]').click()); await p.waitForSelector('.confirm-sheet .btn.primary', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.confirm-sheet .btn.primary').click());
-  await p.waitForFunction(() => document.querySelectorAll('.kt-fn-group .kt-fn-font').length === 0, null, { timeout: 5000 }).catch(() => undefined);
-  const after = await p.evaluate(async () => ({ rows: document.querySelectorAll('.kt-fn-group .kt-fn-font').length, kept: (await window.__ktFontNet.fetchedFonts()).length, none: !!document.querySelector('.kt-fn-none'), cache: document.querySelector('.kt-fn-cache-text')?.textContent }));
-  ok(`${L} «Clear» empties the cache (${after.cache})`, after.rows === 0 && after.kept === 0 && after.none, after);
-  // The switch off hides the rest; saved.
-  await p.evaluate(() => document.querySelector('.kt-fn-group [data-fn="enabled"] input').click()); await p.waitForTimeout(300);
-  ok(`${L} switched off: the rest hidden, saved`, await p.evaluate(() => document.querySelector('.kt-fn-rest').hidden && JSON.parse(localStorage.getItem('kt.settings')).onlineFonts.enabled === false));
+  await p.waitForFunction(async () => (await window.__ktFontNet.fetchedFonts()).length === 0 && document.querySelector('[data-act="fn-clear"]').disabled, null, { timeout: 5000 }).catch(() => undefined);
+  const after = await p.evaluate(async () => ({ kept: (await window.__ktFontNet.fetchedFonts()).length, off: document.querySelector('[data-act="fn-clear"]').disabled, cache: document.querySelector('.kt-fn-cache-text')?.textContent }));
+  ok(`${L} «Clear» empties the cache (${after.cache})`, after.kept === 0 && after.off, after);
+  await p.waitForFunction(() => !document.querySelector('.fonts-page .fp-row[data-key]'), null, { timeout: 5000 }).catch(() => undefined); ok(`${L} …and the page behind has none of them`, !(await p.$('.fonts-page .fp-row[data-key*="made up"]')));
   ok(`${L} no page errors`, !errs.length, errs);
   await ctx.close();
 }

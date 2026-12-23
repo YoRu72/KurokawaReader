@@ -29,7 +29,7 @@ export function subtitleSettings(): HTMLElement[] {
     }).catch(() => srcBox.replaceChildren());
   };
   drawAuto();
-  return [subLangRows(), auto, ...rexRows()];
+  return [subLangRows(), auto, sw(t('subsBeforeOn'), t('subsBeforeHint'), !!getSettings().subsBefore, (v) => { updateSettings({ subsBefore: v || undefined }); if (v) void import('./search').then((S) => S.subtitleSources()).then((xs) => { if (!xs.length) void import('../addons/need').then((N) => N.needAddon('subtitles', t('subAutoHint'), { start: true })); }).catch(() => undefined); }, 'sub-before-on'), ...rexRows()];
 }
 /** (REX) The search's «Hearing-impaired friendly»; on a phone, where the subtitle file picker opens; «Clear downloaded
  *  subtitles» — the files «Save too» downloaded, each a download of its own, taken off the device after one question. */

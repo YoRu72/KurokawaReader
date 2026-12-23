@@ -9,7 +9,8 @@
 import type { EngineError, EngineSource, EngineWaiting, MangaEngine, PageWords } from './engine';
 import { sourcesAllowed } from './policy';
 import { bareHost } from './sites';
-import { noteNarrow, noteNo, notePass, noteReach, restsUntil, showPage, siteKeys, wantsPage, whenThrough } from './siteCheck';
+import { noteNarrow, noteNo, notePass, noteReach, noteWaits, restsUntil, showPage, siteKeys, wantsPage, whenThrough } from './siteCheck';
+import { letInAt } from './sourceHealth';
 
 /* ---------- what waits, by site ---------- */
 type Src = Pick<EngineSource, 'id' | 'name' | 'home'> & { ownServer?: boolean };
@@ -66,16 +67,20 @@ const AT_ONCE = 2;
 export async function goOn(address: string, o: { on?: string[]; probe?: () => Promise<unknown>; sure?: boolean; now?: () => number } = {}): Promise<'passed' | 'refused' | 'rests'> {
   noteReach(address, o.on); const now = o.now ?? Date.now, page = bareHost(address), key = siteKeys(); const whose = (h: Held): string => bareHost(h.url || h.source.home);
   const mine = [...held].filter((h) => key(whose(h)) === key(page)).sort((a, b) => Number(whose(b) === page) - Number(whose(a) === page)); for (const h of mine) held.delete(h);
-  const shut = new Set<string>(); let answered = !!o.sure; const back = (h: Held): void => { if (!h.signal?.aborted) held.add(h); };
-  const make = async (again: () => Promise<unknown>, host: string): Promise<boolean> => { try { await again(); answered = true; return true; } catch (e) { if (wantsPage(e)) { shut.add(host); return false; } if ((e as Error)?.name !== 'AbortError') answered = true; return true; } };
+  const shut = new Set<string>(); let answered = !!o.sure, gave = answered; const back = (h: Held): void => { if (!h.signal?.aborted) held.add(h); };
+  const make = async (again: () => Promise<unknown>, host: string): Promise<boolean> => { try { await again(); answered = gave = true; return true; } catch (e) { if (wantsPage(e)) { shut.add(host); return false; } if ((e as Error)?.name !== 'AbortError') answered = true; return true; } };
   const next = async (h: Held): Promise<void> => { if (!h.signal?.aborted && (shut.has(whose(h)) || !(await make(h.again, whose(h))))) back(h); };
   if (!o.sure) { const first = mine.shift(); if (first) await next(first); else if (o.probe) await make(o.probe, page); }
   if (!shut.has(page)) await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let h = mine.shift(); h; h = mine.shift()) await next(h); }));
   mine.forEach(back);
+  // (Only another host of it was asked, and said no: the page's own has not shown yet what the pass is worth.)
+  if (!answered && o.probe && !shut.has(page)) await make(o.probe, page);
+  // (It gave something, and then asked again: a pass that has run out, as short ones do. That is no refusal.)
+  if (gave && shut.has(page)) { notePass(address, now()); noteWaits(address); return 'passed'; }
   // (Another host of the site that says no says how far the pass reaches, unless the engine has told that it covers it.)
   if (shut.has(page) || (shut.size && !answered && o.on?.length)) return noteNo(address, now()).rest ? 'rests' : 'refused';
   if (shut.size && !o.on?.length) noteNarrow(address); if (answered) notePass(address, now());
-  const near = siteKeys(), site = near(page); for (const f of [...told]) try { f((a) => near(a) === site); } catch { /* theirs alone */ }
+  const near = siteKeys(), site = near(page), stands = (a: string): boolean => near(a) === site; letInAt(stands); for (const f of [...told]) try { f(stands); } catch { /* theirs alone */ }
   return 'passed';
 }
 whenThrough((address) => { void goOn(address, { sure: true }); });

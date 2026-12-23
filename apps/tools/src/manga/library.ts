@@ -6,10 +6,12 @@ import { activeId, keyFor, type ProfileKey } from '../library/profiles';
 import { setItemWithRecovery } from '../storage/recovery';
 import { db, uid } from '../db';
 import type { ChapterTable } from './chapters';
+import { lasting } from './coverOf';
 import type { LibraryChange, LibraryPort } from './keep';
 import { isPrivate } from './private';
 import { ReadMarks, type MarksData } from './readMarks';
 import { adultOn, carried, mayShow, never, own, trimmed } from './policy';
+import { held, ratedVersion } from './rating';
 import { keysOf, type HandLinks } from './works';
 import type { ChapterKey, ChapterRow, Lang, LibraryEntry, Work } from './types';
 
@@ -28,13 +30,16 @@ let inside: string | null = null;
 /** Where a store of this profile is; the active one's, but for `libraryOf`. */
 const pk = (k: ProfileKey): string => keyFor(k, inside ?? activeId());
 const OTHERS = 400; // (works read without being in the library: the ones not opened for longest are let go past this)
+/** The stores as they were read last, for as long as the same text stands there: a page turned asks for them several times.
+ *  Whoever changes one writes it (`save`), and one that could not be written is read anew. */
+const parsed = new Map<string, { raw: string; v: object }>();
 function load<T extends object>(key: ProfileKey, empty: T): T {
-  const k = pk(key); let raw: string | null = null; try { raw = localStorage.getItem(k); if (!raw) return empty; const v = JSON.parse(raw) as T; if (v && typeof v === 'object' && !Array.isArray(v)) return v; } catch { /* below */ }
+  const k = pk(key); let raw: string | null = null; try { raw = localStorage.getItem(k); if (!raw) return empty; const had = parsed.get(k); if (had?.raw === raw) return had.v as T; const v = JSON.parse(raw) as T; if (v && typeof v === 'object' && !Array.isArray(v)) { parsed.set(k, { raw, v }); return v; } } catch { /* below */ }
   // (Not readable: put aside before anything is written over it.)
   if (raw) try { if (!localStorage.getItem(`${k}.broken`)) localStorage.setItem(`${k}.broken`, raw); } catch { /* full */ }
   return empty;
 }
-const save = (key: ProfileKey, v: object): boolean => { const ok = setItemWithRecovery(pk(key), JSON.stringify(v)); try { window.dispatchEvent(new CustomEvent('kt-manga-lib', { detail: { store: key, ok } })); } catch { /* no page */ } return ok; };
+const save = (key: ProfileKey, v: object): boolean => { const k = pk(key), raw = JSON.stringify(v), ok = setItemWithRecovery(k, raw); if (ok) parsed.set(k, { raw, v }); else parsed.delete(k); try { window.dispatchEvent(new CustomEvent('kt-manga-lib', { detail: { store: key, ok } })); } catch { /* no page */ } return ok; };
 const lib = (): Lib => { const l = load<Partial<Lib>>('kt.manga.lib', {}); const e = l.e && typeof l.e === 'object' ? l.e : {}; for (const k of Object.keys(e)) if (!e[k]?.w?.key || !Array.isArray(e[k].w.titles)) delete e[k]; return { v: 1, cats: Array.isArray(l.cats) ? l.cats.filter((c) => c?.id && typeof c.name === 'string') : [], e }; };
 const reads = (): Record<string, Read> => load<Record<string, Read>>('kt.manga.read', {});
 const places = (): Record<string, Spot> => load<Record<string, Spot>>('kt.manga.place', {});
@@ -43,7 +48,7 @@ const saveReads = (r: Record<string, Read>): boolean => { const e = lib().e, loo
 /** What is kept of a work in the page's own storage: enough to list, find and open it; the rest is in the database. */
 function slim(w: Work, names = 14): Work {
   const main = w.titles.filter((t) => t.kind === 'main'), titles = [...main, ...w.titles.filter((t) => t.kind !== 'main')].slice(0, Math.max(names, 3)); const { relations: _r, banner: _b, tags: _t, ...rest } = w;
-  const local = /^(?:https?:\/\/(?:127\.0\.0\.1|localhost)[:/]|blob:|data:)/.test(w.cover ?? ''); if (local) delete rest.cover;
+  const cover = lasting(w.cover); if (cover) rest.cover = cover; else delete rest.cover; // (What the engine signed is good for an hour; the address behind it stays.)
   return { ...rest, titles, synopses: [], ...(w.genres ? { genres: w.genres.slice(0, 12) } : {}) };
 }
 const FULL = 'mgl:work:';
@@ -55,10 +60,12 @@ export async function fullWork(key: string, o: { all?: boolean } = {}): Promise<
 /* ---------- one work, whatever key it had ---------- */
 /** Two works AniList itself tells apart are never taken for one, whatever else they share. */
 const mayBe = (a: Work | undefined, w: Work): boolean => !a?.ids?.al || !w.ids.al || a.ids.al === w.ids.al;
+/** (A work kept is put in whole, never changed in place.) */
+const kept = new WeakMap<Work, string[]>(); const keysKept = (w: Work): string[] => { let l = kept.get(w); if (!l) kept.set(w, (l = keysOf(w))); return l; };
 function keysHeld(w: Work): string[] {
   const l = lib().e, r = reads(), p = places(), mine = new Set(keysOf(w)); const out = new Set<string>();
   for (const k of mine) if ((l[k] || r[k] || p[k]) && mayBe(l[k]?.w ?? r[k]?.w, w)) out.add(k);
-  for (const [k, x] of [...Object.entries(l), ...Object.entries(r)]) { const o = x.w; if (o?.key && !out.has(k) && mayBe(o, w) && keysOf(o).some((y) => mine.has(y))) out.add(k); }
+  for (const [k, x] of [...Object.entries(l), ...Object.entries(r)]) { const o = x.w; if (o?.key && !out.has(k) && mayBe(o, w) && keysKept(o).some((y) => mine.has(y))) out.add(k); }
   return [...out];
 }
 /** Everything kept of this work brought under its key of now; what was kept under several is joined. */
@@ -75,14 +82,17 @@ function settle(w: Work): string {
 }
 const place = (s: Spot | undefined): Place | undefined => (s?.k ? { key: s.k, releaseId: s.r, page: s.p, pages: s.n, at: s.at, ...(s.t ? { title: s.t } : {}) } : undefined);
 function entry(k: string, e: Kept, r: Read | undefined, s: Spot | undefined): LibraryEntry {
-  const last = place(s); return { workKey: k, work: e.w, category: e.cat ?? [], preferredGroups: r?.c?.preferredGroups ?? [], ...(r?.c?.lang ? { lang: r.c.lang } : {}), ...(r?.c?.synopsisLang ? { synopsisLang: r.c.synopsisLang } : {}), ...(r?.c?.readerPrefs ? { readerPrefs: r.c.readerPrefs } : {}), readKeys: new ReadMarks(r?.m).keys(), ...(last ? { last } : {}), ...(e.al ? { al: e.al } : {}), addedAt: e.at };
+  const last = place(s); return { workKey: k, work: e.w, category: [...(e.cat ?? [])], preferredGroups: [...(r?.c?.preferredGroups ?? [])], ...(r?.c?.lang ? { lang: r.c.lang } : {}), ...(r?.c?.synopsisLang ? { synopsisLang: r.c.synopsisLang } : {}), ...(r?.c?.readerPrefs ? { readerPrefs: { ...r.c.readerPrefs } } : {}), readKeys: new ReadMarks(r?.m).keys(), ...(last ? { last } : {}), ...(e.al ? { al: e.al } : {}), addedAt: e.at };
 }
 
 /* ---------- the library ---------- */
 export type LibrarySort = 'read' | 'added' | 'title';
 /** (His own: whatever he always leaves out elsewhere stays here.) */
 const here = (w: Work): boolean => mayShow({ ...w, mine: true }, 'library');
-own.keys = () => new Set(Object.entries(lib().e).flatMap(([k, e]) => [k, ...keysOf(e.w)]));
+// (Asked for every list and every answer of a search: read anew only when the store has changed.)
+let ownAt: { raw: string | null; keys: ReadonlySet<string> } | null = null;
+own.keys = () => { let raw: string | null = null; try { raw = localStorage.getItem(pk('kt.manga.lib')); } catch { /* none */ } if (!ownAt || ownAt.raw !== raw) ownAt = { raw, keys: new Set(Object.entries(lib().e).flatMap(([k, e]) => [k, ...keysOf(e.w)])) }; return ownAt.keys; };
+held.works = () => [...everything().all.map((e) => ({ work: e.work, at: Math.max(e.last?.at ?? 0, e.addedAt) })), ...libraryOf().beside().map((r) => ({ work: r.work, at: r.at }))];
 /** The works kept: of one category (`''`: in none), sorted. `all`: also those that may not be shown now (policy.ts) — for
  *  what is done to every work (progress, a backup, moving a store), never for a list, a count or a message. */
 export function mangaLibrary(o: { category?: string; sort?: LibrarySort; all?: boolean } = {}): LibraryEntry[] {
@@ -94,7 +104,7 @@ export function libraryEntry(w: Work | string): LibraryEntry | null { const k = 
 export function addToLibrary(w: Work, category: string[] = []): LibraryEntry {
   if (never(w)) return entry(w.key, { w: slim(w), at: Date.now() }, undefined, undefined);
   const k = settle(w), L = lib(), R = reads(); w = carried(w, L.e[k]?.w ?? R[k]?.w); L.e[k] = { ...L.e[k], w: slim(w), at: L.e[k]?.at ?? Date.now(), ...(category.length ? { cat: [...new Set([...(L.e[k]?.cat ?? []), ...category])] } : {}) };
-  save('kt.manga.lib', L); if (R[k]?.w) { delete R[k].w; saveReads(R); } keepFull(w); if (w.cover) void import('./covers').then((m) => m.keepCover(k, w.cover!)).catch(() => undefined);
+  save('kt.manga.lib', L); if (R[k]?.w) { delete R[k].w; saveReads(R); } keepFull(w); void import('./coverOf').then((m) => m.covers()).then((C) => C.want({ key: k, work: w, lib: true }, () => undefined, 2).done).catch(() => undefined);
   // (Read before it was kept, as a backup told: its marks come along.)
   const id = inside ?? activeId(); void import('./seen').then((m) => m.wake(w, id)).catch(() => undefined);
   return entry(k, L.e[k], R[k], places()[k]);
@@ -111,23 +121,40 @@ export function refreshWork(w: Work): void {
   const k = settle(w), L = lib(), e = L.e[k]; if (e) { w = carried(w, e.w); const next = slim(w); if (!next.cover && e.w.cover) next.cover = e.w.cover; if (JSON.stringify(next) !== JSON.stringify(e.w)) { e.w = next; save('kt.manga.lib', L); } keepFull(w); return; }
   const R = reads(); if (R[k]?.w) { const next = slim(carried(w, R[k].w), 3); if (JSON.stringify(next) !== JSON.stringify(R[k].w)) { R[k].w = next; saveReads(R); } }
 }
+/** What was found out in the background (fill.ts), put on the cards of these works in one write, each under the key it has;
+ *  what changed here meanwhile stays. In a large library fewer names stand on the card (all of them are in the database).
+ *  False: there is no room. */
+export function fillWorks(list: readonly { key: string; work: Work }[]): boolean {
+  const L = lib(), R = reads(), n = Object.keys(L.e).length, names = n > 2000 ? 4 : n > 800 ? 7 : 14; let l = false, r = false; const full: Work[] = [];
+  for (const { key, work } of list) {
+    const e = L.e[key], was = e?.w ?? R[key]?.w; if (!was) continue; const has = new Set(work.sourceRefs.map((x) => `${x.sourceId}|${x.url}`));
+    const w = carried({ ...work, key: was.key, sourceRefs: [...was.sourceRefs.filter((x) => !has.has(`${x.sourceId}|${x.url}`)), ...work.sourceRefs] }, was), next = slim(w, e ? names : 3); if (!next.cover && was.cover) next.cover = was.cover; if (e) full.push(w);
+    if (JSON.stringify(next) === JSON.stringify(was)) continue; if (e) { e.w = next; l = true; } else { R[key].w = next; r = true; }
+  }
+  const ok = (!l || save('kt.manga.lib', L)) && (!r || saveReads(R)); if (ok) void (async () => { for (const w of full) await db.setMeta(FULL + w.key, w); })().catch(() => undefined); return ok;
+}
 export function setAlSnapshot(w: Work | string, al: AlSnapshot | null): void { const k = typeof w === 'string' ? w : settle(w), L = lib(), e = L.e[k]; if (!e) return; if (al) e.al = al; else delete e.al; save('kt.manga.lib', L); }
 
 /* ---------- categories ---------- */
 /** Without one whose every work may not be shown now: its name would tell of them. (`all`: that one too.) */
-export function categories(o: { all?: boolean } = {}): MangaCategory[] { const L = lib(); return o.all ? L.cats : L.cats.filter((c) => !hiddenCat(L, c.id)); }
+export function categories(o: { all?: boolean } = {}): MangaCategory[] { const L = lib(); return L.cats.filter((c) => o.all || !hiddenCat(L, c.id)).map((c) => ({ ...c })); }
 const hiddenCat = (L: Lib, id: string): boolean => { let n = 0; for (const e of Object.values(L.e)) if (e.cat?.includes(id)) { if (here(e.w)) return false; n++; } return n > 0; };
 export function addCategory(name: string): MangaCategory | null { const n = name.replace(/\s+/g, ' ').trim().slice(0, 60); if (!n) return null; const L = lib(); const had = L.cats.find((c) => c.name.toLowerCase() === n.toLowerCase() && !hiddenCat(L, c.id)); if (had) return had; const c = { id: uid(), name: n }; L.cats.push(c); save('kt.manga.lib', L); return c; }
 export function renameCategory(id: string, name: string): boolean { const n = name.replace(/\s+/g, ' ').trim().slice(0, 60), L = lib(), c = L.cats.find((x) => x.id === id); if (!c || !n || L.cats.some((x) => x.id !== id && x.name.toLowerCase() === n.toLowerCase() && !hiddenCat(L, x.id))) return false; c.name = n; return save('kt.manga.lib', L); }
-/** The category goes, its works stay in the library. */
-export function removeCategory(id: string): void { const L = lib(); L.cats = L.cats.filter((c) => c.id !== id); for (const e of Object.values(L.e)) if (e.cat?.includes(id)) e.cat = e.cat.filter((x) => x !== id); save('kt.manga.lib', L); }
+/** The category goes, its works stay in the library. Answers how to bring it back: the same one, in its place, with every
+ *  work it had — those too that may not be shown just now. */
+export function removeCategory(id: string): () => void {
+  const L = lib(), at = L.cats.findIndex((c) => c.id === id), was = L.cats[at]; if (!was) return () => undefined; const had = Object.keys(L.e).filter((k) => L.e[k].cat?.includes(id));
+  L.cats = L.cats.filter((c) => c.id !== id); for (const k of had) L.e[k].cat = L.e[k].cat!.filter((x) => x !== id); save('kt.manga.lib', L);
+  return () => { const N = lib(); if (N.cats.some((c) => c.id === id)) return; N.cats.splice(at, 0, was); for (const k of had) if (N.e[k]) N.e[k].cat = [...(N.e[k].cat ?? []), id]; save('kt.manga.lib', N); };
+}
 /** (One that is hidden just now keeps its place.) */
 export function orderCategories(ids: string[]): void { const L = lib(), at = (c: MangaCategory): number => { const i = ids.indexOf(c.id); return i < 0 ? 1e6 : i; }, seen = L.cats.filter((c) => !hiddenCat(L, c.id)), order = [...seen].sort((a, b) => at(a) - at(b)); L.cats = L.cats.map((c) => (seen.includes(c) ? order.shift()! : c)); save('kt.manga.lib', L); }
 export function setCategories(works: readonly (Work | string)[], ids: string[]): void { const keys = works.map((w) => (typeof w === 'string' ? w : settle(w))), L = lib(); for (const k of keys) if (L.e[k]) L.e[k].cat = [...new Set(ids)].filter((i) => L.cats.some((c) => c.id === i)); save('kt.manga.lib', L); }
 
 /* ---------- what was chosen for a work ---------- */
 const record = (R: Record<string, Read>, k: string, w: Work): Read => (R[k] ??= { at: Date.now(), ...(lib().e[k] ? {} : { w: slim(w, 3) }) });
-export const choicesFor = (w: Work): Choices => reads()[settle(w)]?.c ?? {};
+export const choicesFor = (w: Work): Choices => ({ ...reads()[settle(w)]?.c });
 export function choose(w: Work, c: Choices): void { if (never(w)) return; const k = settle(w), R = reads(), r = record(R, k, w); const next = { ...r.c, ...c }; for (const x of Object.keys(next) as (keyof Choices)[]) if (next[x] === undefined || (Array.isArray(next[x]) && !(next[x] as unknown[]).length)) delete next[x]; r.c = next; saveReads(R); }
 /** «Always this group here»: before the others from now on, the last one said first. */
 export function preferGroup(w: Work, group: string, on = true): void { const had = (choicesFor(w).preferredGroups ?? []).filter((g) => g !== group); choose(w, { preferredGroups: on ? [group, ...had] : had }); }
@@ -202,9 +229,9 @@ export function changeLibrary(list: readonly LibraryChange[]): (() => void) | nu
 }
 /** The library as shelf.ts, updates.ts, migrate.ts and mihonBackup.ts take it. What was read stays in hand until something
  *  in it changes: a check of thousands of works asks for each of them. */
-let held: { of: (string | null)[]; all: LibraryEntry[]; by: Map<string, LibraryEntry> } | null = null;
-// (Also anew when what may be shown changed: the 18+ switch, the lock.)
-function whole(): NonNullable<typeof held> { const of = [...HELD.map((k) => localStorage.getItem(pk(k))), adultOn() ? '18' : '']; if (!held || held.of.some((x, i) => x !== of[i])) { const all = mangaLibrary({ sort: 'added' }); held = { of, all, by: new Map(all.map((e) => [e.workKey, e])) }; } return held; }
+let inHand: { of: (string | null)[]; all: LibraryEntry[]; by: Map<string, LibraryEntry> } | null = null;
+// (Also anew when what may be shown changed: the 18+ switch, the lock, what is known of a work's rating.)
+function whole(): NonNullable<typeof inHand> { const of = [...HELD.map((k) => localStorage.getItem(pk(k))), adultOn() ? '18' : '', String(ratedVersion())]; if (!inHand || inHand.of.some((x, i) => x !== of[i])) { const all = mangaLibrary({ sort: 'added' }); inHand = { of, all, by: new Map(all.map((e) => [e.workKey, e])) }; } return inHand; }
 export const libraryPort: LibraryPort = { all: () => whole().all, get: (key) => whole().by.get(key) ?? null, on: (f) => { const h = (): void => f(); window.addEventListener('kt-manga-lib', h); return () => window.removeEventListener('kt-manga-lib', h); }, change: changeLibrary };
 
 /* ---------- tidied from the section's settings (views/manga/settings.ts); what may not be shown now is not counted there and not touched ---------- */
@@ -229,15 +256,15 @@ export function takeMarks(w: Work, d: MarksData, last?: Omit<Place, 'title'>): v
   if (last && lib().e[k] && !places()[k]) putSpot(w, { k: last.key, r: last.releaseId, p: Math.max(0, last.page), n: Math.max(0, last.pages), at: last.at, ...(old.has(last.key) ? { d: 1 as const } : {}) });
 }
 /** All of it, those too that may not be shown just now: a backup would bring them in twice. */
-interface Held { of: (string | null)[]; all: LibraryEntry[]; by: Map<string, LibraryEntry> } let every: Held | null = null;
-function everything(): Held { const of = HELD.map((k) => localStorage.getItem(pk(k))); if (!every || every.of.some((x, i) => x !== of[i])) { const all = mangaLibrary({ sort: 'added', all: true }); every = { of, all, by: new Map(all.map((e) => [e.workKey, e])) }; } return every; }
+const ALL = { all: true }; interface Held { of: (string | null)[]; all: LibraryEntry[]; by: Map<string, LibraryEntry> } let every: Held | null = null;
+function everything(): Held { const of = HELD.map((k) => localStorage.getItem(pk(k))); if (!every || every.of.some((x, i) => x !== of[i])) { const all = mangaLibrary({ sort: 'added', ...ALL }); every = { of, all, by: new Map(all.map((e) => [e.workKey, e])) }; } return every; }
 /** A profile's library, which need not be the active one's: a backup may be brought into any. */
 export interface AnyLibrary extends LibraryPort { categories(): MangaCategory[]; addCategory(name: string): MangaCategory | null; removeCategory(id: string): void; links(): HandLinks; /** Joined or split by hand; null: neither. */ link(a: string, b: string, how: 'same' | 'apart' | null): void; takeMarks(w: Work, d: MarksData, last?: Omit<Place, 'title'>): void; /** How many chapters of it are marked. */ marks(w: Work): number; /** Works read without being in it. */ beside(): { key: string; work: Work; marks: MarksData; at: number; last?: Place }[] }
 export function libraryOf(id: string = activeId()): AnyLibrary {
   const there = <T>(f: () => T): T => { const was = inside; inside = id; try { return f(); } finally { inside = was; } };
   return {
     all: () => there(() => everything().all), get: (k) => there(() => everything().by.get(k) ?? null), on: libraryPort.on, change: (l) => { const back = there(() => changeLibrary(l)); return back && (() => there(back)); },
-    categories: () => there(() => (categories as (o?: { all?: boolean }) => MangaCategory[])({ all: true })), addCategory: (n) => there(() => addCategory(n)), removeCategory: (c) => there(() => removeCategory(c)), links: () => there(handLinks), link: (a, b, how) => there(() => relink(a, b, how)), takeMarks: (w, d, last) => there(() => takeMarks(w, d, last)), marks: (w) => there(() => marksOf(w).size),
+    categories: () => there(() => (categories as (o?: { all?: boolean }) => MangaCategory[])(ALL)), addCategory: (n) => there(() => addCategory(n)), removeCategory: (c) => there(() => removeCategory(c)), links: () => there(handLinks), link: (a, b, how) => there(() => relink(a, b, how)), takeMarks: (w, d, last) => there(() => takeMarks(w, d, last)), marks: (w) => there(() => marksOf(w).size),
     beside: () => there(() => { const L = lib().e, P = places(); return Object.entries(reads()).flatMap(([key, r]) => (L[key] || !r.w?.key ? [] : [{ key, work: r.w, marks: r.m ?? {}, at: r.at, ...(P[key] ? { last: place(P[key])! } : {}) }])); }),
   };
 }

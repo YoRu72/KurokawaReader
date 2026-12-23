@@ -143,6 +143,11 @@ export function wake(ids?: readonly string[]): void {
 }
 /** The site has let the reader through: nothing of what it guards is held back any more, for any source that stands on it. */
 export function letIn(s: Src): void { const b = book(), { site } = where(s), t = b.site[site]; if (!t?.x) return; delete t.x; if (!Object.keys(t).length) delete b.site[site]; save(); }
+/** The same for every address the pass is good for (manga/passes.ts knows how far it reaches). */
+export function letInAt(stands: (address: string) => boolean): void {
+  const b = book(); for (const [site, t] of Object.entries(b.site)) if (t.x && !site.startsWith('own:') && stands(site)) { delete t.x; if (!Object.keys(t).length) delete b.site[site]; }
+  for (const [id, m] of met) { const o = b.src[id]; if (o?.w && wantsReader(o.w) && !m.site.startsWith('own:') && stands(m.site)) { delete o.u; delete o.w; } } save();
+}
 
 /** As it was told until now, by whoever asked: three failures running, a day. Empty once every question goes through the
  *  conductor, which calls `note`; else a fault would count twice. */

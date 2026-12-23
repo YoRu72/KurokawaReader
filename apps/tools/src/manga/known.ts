@@ -2,7 +2,7 @@
 // it), read for the whole shelf at once, and the list of its known chapters, read only when a work is opened or checked.
 // Counts are of the chapters in the language the work is read in.
 import { keep, line, type Keep, type LibraryChange, type Op } from './keep';
-import { langMatch } from './lang';
+import { langMatch, langTag, UNKNOWN } from './lang';
 import { ReadMarks } from './readMarks';
 import type { ChapterKey, ChapterRow, Lang, LibraryEntry } from './types';
 
@@ -45,13 +45,18 @@ export const cleanNote = (text: string): string => text.replace(/\r\n?/g, '\n').
 /** The reader's note on a work, on this device only. Lines are kept; empty takes it away. */
 export const setNote = (work: string, text: string, k?: Keep): Promise<WorkInfo> => editInfo(work, { note: cleanNote(text) || undefined }, k);
 /** Its own cover, chosen by the reader: an address, or the key of a kept picture. */
-export const setCover = (work: string, cover: string | null, k?: Keep): Promise<WorkInfo> => editInfo(work, { cover: cover ? line(cover, 2000) : undefined }, k);
+export const setCover = (work: string, cover: string | null, k?: Keep): Promise<WorkInfo> => editInfo(work, { cover: cover ? line(cover, 2000) : undefined }, k).then((i) => { try { window.dispatchEvent(new CustomEvent('kt-manga-cover', { detail: work })); } catch { /* no page */ } return i; });
 /** Days between two checks; null: worked out from its chapters. */
 export const setOwnInterval = (work: string, days: number | null, k?: Keep): Promise<WorkInfo> => editInfo(work, { own: days ? Math.min(28, Math.max(1, Math.round(days))) : undefined, next: undefined }, k);
 export const toggleMark = (work: string, key: ChapterKey, on?: boolean, k?: Keep): Promise<WorkInfo> => editInfo(work, (i) => { const has = (i.marks ?? []).includes(key); return { marks: (on ?? !has) ? [...(i.marks ?? []).filter((x) => x !== key), key] : (i.marks ?? []).filter((x) => x !== key) }; }, k);
 
 /* ---------- chapters ---------- */
-export const readsIn = (langs: readonly Lang[], lang: Lang | undefined): boolean => !lang || langs.some((l) => langMatch(l, lang) > 0);
+/** Nobody said which language it is in (sites for all languages, a backup of a site that is not here). */
+export const unsaid = (langs: readonly Lang[]): boolean => langs.every((l) => langTag(l) === UNKNOWN);
+export const readsIn = (langs: readonly Lang[], lang: Lang | undefined): boolean => !lang || langTag(lang) === UNKNOWN || langs.some((l) => langMatch(l, lang) > 0);
+/** The chapters in this language; where none says it is, those that say nothing: such a work is read as it is. */
+export function chaptersIn(known: readonly KnownChapter[], lang: Lang | undefined): KnownChapter[] { const said = known.filter((c) => readsIn(c.l, lang)); return said.length ? said : known.filter((c) => unsaid(c.l)); }
+const joinLangs = (a: readonly Lang[], b: readonly Lang[]): Lang[] => { const all = [...new Set([...a, ...b])], said = all.filter((l) => langTag(l) !== UNKNOWN); return said.length ? said : all; };
 /** The rows of a work as chapters to remember. Whole volumes count only where there are no chapters at all. */
 export function toKnown(rows: readonly ChapterRow[], volumes: readonly ChapterRow[], now: number, groupsOut: readonly string[] = []): KnownChapter[] {
   const out: KnownChapter[] = []; const left = new Set(groupsOut);
@@ -65,7 +70,7 @@ export function toKnown(rows: readonly ChapterRow[], volumes: readonly ChapterRo
 /** What is known now: a chapter keeps the day it was first found; one no source has any more stays only if it was read,
  *  marked, or if not every source could be asked (`whole` false). */
 export function joinKnown(old: readonly KnownChapter[], now: readonly KnownChapter[], whole: boolean, keepKeys: ReadonlySet<ChapterKey> = new Set()): KnownChapter[] {
-  const was = new Map(old.map((c) => [c.k, c])); const out = now.map((c) => { const w = was.get(c.k); if (!w) return c; was.delete(c.k); return { ...c, f: w.f, l: whole ? c.l : [...new Set([...w.l, ...c.l])], ...(w.at && (!c.at || w.at < c.at) ? { at: w.at } : {}) }; });
+  const was = new Map(old.map((c) => [c.k, c])); const out = now.map((c) => { const w = was.get(c.k); if (!w) return c; was.delete(c.k); return { ...c, f: w.f, l: whole && !unsaid(c.l) ? c.l : joinLangs(w.l, c.l), ...(w.at && (!c.at || w.at < c.at) ? { at: w.at } : {}) }; });
   const rest = [...was.values()].filter((c) => !whole || keepKeys.has(c.k)); if (!rest.length) return out;
   return [...out, ...rest].sort((a, b) => (a.n ?? Infinity) - (b.n ?? Infinity) || 0);
 }
@@ -73,7 +78,7 @@ export function joinKnown(old: readonly KnownChapter[], now: readonly KnownChapt
 export function marksIn(keys: readonly ChapterKey[]): ReadMarks { const m = new ReadMarks(); for (const k of keys) m.put(k); return m; }
 export const isRead = (c: KnownChapter, m: ReadMarks): boolean => m.isRead({ key: c.k, number: c.n ?? null, releases: [], order: 0, ...(c.v ? { volume: c.v } : {}), ...(c.p ? { parts: c.p.map((key) => ({ key, number: null, releases: [], order: 0 })) } : {}) });
 /** The chapters that are counted, as on the work's page: numbered ones, no extras, none twice; all of them where none has a number. */
-export function countable(known: readonly KnownChapter[], lang: Lang | undefined): KnownChapter[] { const mine = known.filter((c) => readsIn(c.l, lang)); const main = mine.filter((c) => c.n !== undefined && !c.x && !c.a); return main.length ? main : mine; }
+export function countable(known: readonly KnownChapter[], lang: Lang | undefined): KnownChapter[] { const mine = chaptersIn(known, lang); const main = mine.filter((c) => c.n !== undefined && !c.x && !c.a); return main.length ? main : mine; }
 /** The counts of a work, for the shelf. */
 export function counted(known: readonly KnownChapter[], m: ReadMarks, lang: Lang | undefined): Pick<WorkInfo, 'total' | 'unread' | 'top' | 'newestAt' | 'lang'> {
   let unread = 0, top = -Infinity, newest = 0; const list = countable(known, lang);
@@ -90,7 +95,7 @@ export async function recount(entry: Pick<LibraryEntry, 'workKey' | 'readKeys'>,
 /** Many chapters marked at once, from the library: all in the language it is read in, those up to a number, or some. */
 export function marking(key: string, known: readonly KnownChapter[], lang: Lang | undefined, read: boolean, which: { keys?: readonly ChapterKey[]; upTo?: number } = {}): LibraryChange {
   if (!read && !which.keys && which.upTo === undefined) return { key, unread: 'all', last: null };
-  const hit = which.keys ? [...which.keys] : known.filter((c) => readsIn(c.l, lang) && (which.upTo === undefined || (c.n !== undefined && c.n <= which.upTo))).map((c) => c.k);
+  const hit = which.keys ? [...which.keys] : chaptersIn(known, lang).filter((c) => which.upTo === undefined || (c.n !== undefined && c.n <= which.upTo)).map((c) => c.k);
   return read ? { key, read: hit } : { key, unread: hit };
 }
 

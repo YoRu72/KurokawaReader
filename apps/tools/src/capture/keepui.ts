@@ -1,6 +1,7 @@
 // Capture — the page's side of keep.ts (Tools 0.25.1): the «Save captures automatically» switch (the settings' and
 // the results' quick one), the one-time notice, the room the unsaved results take, and «Clear unsaved» with Undo.
 import { h, icon, iconButton, openSheet, toast } from '../ui/dom';
+import { menuCards } from '../views/menuCards';
 import { t, countLabel, formatBytes } from '../i18n';
 import { captureIO, workDir } from './io';
 import { getLib, setLib, prefs, setPrefs, statOf, isBusy } from './live';
@@ -144,10 +145,11 @@ export function afterSaveRow(epId: string, after: () => void): HTMLElement | nul
 /** A cached episode's own menu: save its video (or where it was saved), delete the cached copy. */
 export function videoMenu(epId: string, ev: Event, after: () => void): void {
   const e = getLib().episodes.find((x) => x.id === epId); if (!e) return;
-  const sh = openSheet(e.name, t('close'), { stack: true, at: ev }); const row = (ic: string, label: string, fn: (() => void) | null, act: string) => h('button', { type: 'button', class: 'dest-row cap-menu-row', 'data-act': act, disabled: !fn, onclick: () => { sh.close(); fn?.(); } }, icon(ic), h('span', { dir: 'auto' }, label));
-  const live = hasCachedVideo(e);
-  sh.body.append(h('div', { class: 'dest-list' },
-    e.videoWhere ? row('check', t('capVideoSavedAt', { where: `⁨${e.videoWhere}⁩` }), null, 'video-where') : null,
-    live ? row('download', isPcNow() ? t('capVideoSavePc') : t('capVideoSave'), () => void saveVideo(epId).then(after), 'video-save') : row('info', t('capVideoGone'), null, 'video-gone'),
-    live ? row('trash', t('capVideoDelete', { size: '' }).replace(/\s·\s*$/, ''), () => void deleteCachedVideo(epId, true, after), 'video-delete') : null));
+  const sh = openSheet(e.name, t('close'), { stack: true, at: ev }); const M = menuCards(sh); const video = M.card(), last = M.card();
+  const o = (act: string, off = false) => ({ act, disabled: off, dir: 'auto' as const });
+  if (e.videoWhere) video.row('check', t('capVideoSavedAt', { where: `\u2068${e.videoWhere}\u2069` }), () => undefined, o('video-where', true));
+  if (hasCachedVideo(e)) {
+    video.row('download', isPcNow() ? t('capVideoSavePc') : t('capVideoSave'), () => void saveVideo(epId).then(after), o('video-save'));
+    last.row('trash', t('capVideoDelete', { size: '' }).replace(/\s·\s*$/, ''), () => void deleteCachedVideo(epId, true, after), { ...o('video-delete'), danger: true });
+  } else video.row('info', t('capVideoGone'), () => undefined, o('video-gone', true));
 }

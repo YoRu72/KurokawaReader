@@ -2,10 +2,9 @@
 // counted; «Season downloaded» and off when nothing is), the unwatched ones only when that differs, a range chosen by
 // hand, new episodes fetched as they air (a switch) and that rule's options. On a computer a menu under the button, on
 // a phone a sheet. The button takes the accent's tone while new episodes are fetched.
-// (Its styles come with it, as text put in the page once: CSS imported from a lazy module would land in app.css.)
-import css from '../styles/epmenu.css' with { type: 'text' };
 import { h, icon, openSheet } from '../ui/dom';
 import { t, countEpisodes, localDigits } from '../i18n';
+import { menuCards } from './menuCards';
 
 export interface EpMenu {
   /** The episodes «Download this season» would fetch. */
@@ -28,20 +27,15 @@ export function epMenuButton(get: () => EpMenu, autoOn: boolean): HTMLButtonElem
 }
 
 export function openEpMenu(m: EpMenu, at: Event | undefined, opener?: HTMLElement): void {
-  if (!document.getElementById('epmenu-css')) document.head.append(h('style', { id: 'epmenu-css' }, css as string));
-  const sh = openSheet(t('epMenuTitle'), t('close'), { at, onClose: () => opener?.setAttribute('aria-expanded', 'false') }); sh.el.classList.add('ep-menu-dl'); sh.body.setAttribute('role', 'menu');
+  const sh = openSheet(t('epMenuTitle'), t('close'), { at, onClose: () => opener?.setAttribute('aria-expanded', 'false') }); sh.el.classList.add('ep-menu-dl');
   opener?.setAttribute('aria-expanded', 'true');
-  const row = (ic: string, label: string, sub: string, fn: (() => void) | null, cls: string) => h('button', { type: 'button', role: 'menuitem', class: `dest-row ${cls}`, disabled: !fn, onclick: () => { sh.close(); fn?.(); } },
-    icon(ic), h('span', { class: 'grow' }, h('span', { class: 'ep-menu-l' }, label), sub ? h('small', { class: 'src' }, sub) : null));
-  const n = m.pending;
-  sh.body.append(row(n ? 'download' : 'check', n ? t('epMenuSeason') : t('sdlAllHave'), n ? countEpisodes(n) : '', n ? m.onSeason : null, 'ep-menu-season'));
-  if (m.onUnwatched && m.unwatched && m.unwatched < n) sh.body.append(row('eye', t('epMenuUnwatched', { n: localDigits(m.unwatched) }), '', m.onUnwatched, 'ep-menu-unwatched'));
-  if (m.onChoose) sh.body.append(row('list', t('epMenuChoose'), '', m.onChoose, 'ep-menu-choose'));
+  const M = menuCards(sh); const get = M.card(), next = M.card(); const n = m.pending;
+  get.row(n ? 'download' : 'check', n ? t('epMenuSeason') : t('sdlAllHave'), () => m.onSeason(), { cls: 'ep-menu-season', sub: n ? countEpisodes(n) : undefined, disabled: !n });
+  if (m.onUnwatched && m.unwatched && m.unwatched < n) get.row('eye', t('epMenuUnwatched', { n: localDigits(m.unwatched) }), () => m.onUnwatched!(), { cls: 'ep-menu-unwatched' });
+  if (m.onChoose) get.row('list', t('epMenuChoose'), () => m.onChoose!(), { cls: 'ep-menu-choose' });
   if (m.auto) {
     const a = m.auto;
-    const sw = h('input', { type: 'checkbox', role: 'switch', checked: a.on, 'aria-label': t('epMenuAuto'), onchange: () => { sh.close(); a.set(sw.checked); } }) as HTMLInputElement;
-    sh.body.append(h('hr', { class: 'ep-menu-sep' }),
-      h('label', { class: 'dest-row switch-row ep-menu-auto' }, icon('bell'), h('span', { class: 'grow' }, h('span', { class: 'ep-menu-l' }, t('epMenuAuto')), h('small', { class: 'src' }, a.on ? t('epMenuAutoOn') : t('epMenuAutoOff'))), sw));
-    if (a.on) sh.body.append(row('settings', t('epMenuOptions'), '', a.options, 'ep-menu-options'));
+    next.toggle('bell', t('epMenuAuto'), () => a.on, (v) => { sh.close(); a.set(v); }, { cls: 'ep-menu-auto', sub: a.on ? t('epMenuAutoOn') : t('epMenuAutoOff') });
+    if (a.on) next.row('settings', t('epMenuOptions'), () => a.options(), { cls: 'ep-menu-options' });
   }
 }

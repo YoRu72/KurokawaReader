@@ -5,7 +5,9 @@
 /** Hosts that many strangers share, by the rules of publicsuffix.org: those under which sources of the known repositories
  *  live, and the usual ones of the same kind that a repository of the reader's own may bring. */
 const SHARED = new Set(('blogspot.com pages.dev workers.dev vercel.app netlify.app github.io fly.dev alwaysdata.net my.id web.id biz.id in.ua us.com io.vn id.vn '
-  + 'wordpress.com gitlab.io web.app firebaseapp.com herokuapp.com onrender.com surge.sh glitch.me deno.dev r2.dev hf.space weebly.com wixsite.com tumblr.com neocities.org').split(' '));
+  + 'wordpress.com gitlab.io web.app firebaseapp.com herokuapp.com onrender.com surge.sh glitch.me deno.dev r2.dev hf.space weebly.com wixsite.com tumblr.com neocities.org '
+  // (Where pictures are kept.)
+  + 'b-cdn.net cloudfront.net azureedge.net').split(' '));
 /** «co.uk», «com.br», «ne.jp»: such a word before a country's two letters is part of the ending. */
 const SECOND = new Set('ac co com edu go gob gov ne net nom or org'.split(' '));
 

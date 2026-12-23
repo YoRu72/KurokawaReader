@@ -63,6 +63,11 @@ export async function removeFontWithUndo(x: FontEntry, redraw: () => void): Prom
   const hide = () => { heldFonts.add(x.id); redraw(); }; hide();
   offerUndo(t('fontRemoved', { name: x.families[0] ?? x.file }), () => { heldFonts.delete(x.id); redraw(); }, hide, { commit: async () => { await removeFont(x.id); heldFonts.delete(x.id); await afterRemoval(x); } });
 }
+/** Several at once (the Fonts page), one Undo for all of them. */
+export async function removeFontsWithUndo(l: FontEntry[], said: string, redraw: () => void): Promise<void> {
+  const { offerUndo } = await import('../ui/undo'); const show = () => { for (const x of l) heldFonts.delete(x.id); }; const hide = () => { for (const x of l) heldFonts.add(x.id); redraw(); }; hide();
+  offerUndo(said, () => { show(); redraw(); }, hide, { commit: async () => { for (const x of l) { await removeFont(x.id); await afterRemoval(x); } show(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); } });
+}
 /** The subtitle font chosen was this one, and no other file has its family now: the choice goes back to the default
  *  (the picker is never left on a font that is gone). */
 export async function afterRemoval(x: FontEntry): Promise<boolean> {
@@ -99,12 +104,10 @@ export async function addFontsReport(files: File[]): Promise<AddReport> {
 export async function toastAddReport(r: AddReport, notFont: 'subFontNotFont' | 'uifNotFont' = 'subFontNotFont'): Promise<void> {
   const [{ toast }, { t, localDigits }] = await Promise.all([import('../ui/dom'), import('../i18n')]);
   const names = (l: string[]) => l.slice(0, 3).join(', ') + (l.length > 3 ? ', …' : ''); const mb = (n: number) => localDigits(n >> 20);
-  if (r.notFont.length) toast(`${t(notFont)}: ${names(r.notFont)}`, 'error', 5000);
-  if (r.tooBig.length) toast(t('fontTooBig', { names: names(r.tooBig), max: mb(FONT_FILE_MAX) }), 'error', 5000);
-  if (r.batchFull.length) toast(t('fontBatchFull', { names: names(r.batchFull), max: mb(FONT_BATCH_MAX) }), 'error', 5000);
-  if (r.present.length) toast(t('fontAlready', { names: names(r.present) }), 'info', 4000);
-  for (const x of r.renamed.slice(0, 2)) toast(t('fontRenamed', { name: x.from, as: x.to }), 'info', 4000);
-  if (r.added.length) toast(t('fontsAdded', { n: localDigits(r.added.length) }));
+  // (All of it in one message: a second one would take the first one's place before it is read.)
+  const bad = [r.notFont.length ? `${t(notFont)}: ${names(r.notFont)}` : '', r.tooBig.length ? t('fontTooBig', { names: names(r.tooBig), max: mb(FONT_FILE_MAX) }) : '', r.batchFull.length ? t('fontBatchFull', { names: names(r.batchFull), max: mb(FONT_BATCH_MAX) }) : ''];
+  const good = [r.added.length ? t('fontsAdded', { n: localDigits(r.added.length) }) : '', ...r.renamed.slice(0, 2).map((x) => t('fontRenamed', { name: x.from, as: x.to })), r.present.length ? t('fontAlready', { names: names(r.present) }) : ''];
+  const l = [...good, ...bad].filter(Boolean); if (l.length) toast(l.join(' · '), bad.some(Boolean) && !r.added.length ? 'error' : 'info', l.length > 1 || !r.added.length ? 5000 : 2200);
 }
 /** A font taken out of the app: its file, its row, and its copies in mpv's fonts folder (subFont.ts mpvFontRemove) —
  *  only this font's: not when another font of the app's has a copy of the same name (two added before names were kept

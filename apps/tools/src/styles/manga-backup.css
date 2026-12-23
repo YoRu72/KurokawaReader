@@ -1,0 +1,44 @@
+/* A manga backup in and out (views/manga/backup.ts): the page's own parts; rows, sheets and the foot are the library's
+   (manga-library.css). One column on a phone; on a computer the numbers stand in a row and the rest in two columns. */
+.ml-backup { --mbk-r: 22px; position: relative; } .ml-backup small, .ml-backup b { font-variant-numeric: tabular-nums; }
+.mbk-two { display: grid; gap: 14px; } html.pc .mbk-two { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; }
+.mbk-card { display: grid; justify-items: start; align-content: start; gap: 6px; min-width: 0; padding: 20px; border-radius: var(--mbk-r); background: var(--md-surface-container); }
+.mbk-ic { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 8px; border-radius: 16px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); } .ml-sub .mbk-ic svg { width: 24px; height: 24px; }
+.mbk-card h2, .mbk-end h2, .mbk-wait h2 { margin: 0; font: 650 19px/1.3 var(--font-ui); } .mbk-card p, .mbk-end p, .mbk-wait p { margin: 0; max-width: 46ch; font-size: 14.5px; line-height: 1.5; color: var(--md-on-surface-variant); }
+.mbk-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; width: 100%; margin-top: 12px; } .mbk-acts > small { font-size: 13px; color: var(--md-on-surface-variant); } .mbk-card { grid-template-rows: auto auto 1fr auto; }
+html:not(.pc) .mbk-card .mbk-acts > .btn:not(.text) { flex: 1 1 auto; min-height: 52px; } .mbk-acts > .mbk-row { flex: 1 1 100%; padding-inline: 0; }
+.mbk-path { flex: 1 1 100%; overflow-wrap: anywhere; user-select: text; text-align: start; } html[dir='rtl'] .mbk-path { text-align: right; }
+.ml-backup.mbk-over [data-id='in'] { outline: 2px dashed var(--md-primary); outline-offset: -2px; background: color-mix(in srgb, var(--md-primary) 12%, var(--md-surface-container)); }
+.mbk-old { min-height: 60px; } .mbk-old .btn { flex: none; }
+
+/* the numbers */
+.mbk-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } html.pc .mbk-tiles { grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 14px; }
+.mbk-tile { display: grid; gap: 2px; min-width: 0; padding: 15px 16px 14px; border-radius: 20px; background: var(--md-surface-container); } .mbk-tile b { font: 700 25px/1.15 var(--font-ui); letter-spacing: -.01em; } html[dir='rtl'] .mbk-tile b { letter-spacing: 0; } .mbk-tile span { font-size: 13.5px; line-height: 1.3; color: var(--md-on-surface-variant); }
+html:not(.pc) .mbk-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* what comes */
+.mbk-cols { margin-top: 4px; } html.pc .mbk-cols h3 { margin-top: 24px; }
+.mbk-parts { display: grid; } .mbk-parts .ml-switch { min-height: 62px; padding: 4px 0; cursor: pointer; } .mbk-parts .ml-switch + .ml-switch { border-top: 1px solid var(--ml-line); } .mbk-parts .ml-switch > svg { color: var(--md-on-surface-variant); margin-inline-end: 4px; } .mbk-parts .ml-switch small { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.mbk-parts .ml-switch.off { opacity: .45; cursor: default; } html.pc .mbk-parts .ml-switch { min-height: 54px; }
+.ml-sub .mbk-row { min-height: 62px; } html.pc .ml-sub .mbk-row { min-height: 54px; } .mbk-row > svg:last-child { width: 18px; height: 18px; opacity: .7; } html[dir='rtl'] .mbk-row > svg:last-child { transform: scaleX(-1); } .mbk-row .btn { flex: none; }
+.mbk-said { display: flex; align-items: center; gap: 12px; margin: 12px 0 0; min-height: 28px; font-size: 14px; line-height: 1.4; color: var(--md-on-surface-variant); } .mbk-said.box { margin: 0 0 12px; padding: 12px 16px; border-radius: 16px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); } .mbk-said.good { margin: 0; color: var(--md-on-surface); font-weight: 600; } .mbk-said.good svg { color: var(--md-primary); }
+.mbk-why summary { min-height: 48px; margin-top: 4px; cursor: pointer; list-style: none; } .mbk-why summary::-webkit-details-marker { display: none; } .mbk-why summary > svg:last-child { width: 18px; height: 18px; opacity: .7; transition: transform .15s; } .mbk-why[open] summary > svg:last-child { transform: rotate(180deg); } .mbk-why p { margin: 0; padding-inline-start: 36px; font-size: 14px; line-height: 1.45; color: var(--md-on-surface-variant); }
+.ml-backup .ml-foot .grow { display: grid; min-width: 0; } .ml-backup .ml-foot .grow b { font-weight: 650; } .ml-backup .ml-foot small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: var(--md-on-surface-variant); } html:not(.pc) .ml-backup .ml-foot .btn { min-height: 48px; } html:not(.pc) .ml-backup .ml-foot .btn.primary { min-width: 128px; }
+.mbk-gone .ml-mi b { font-variant-numeric: tabular-nums; }
+
+/* it is read, it comes in, it is over */
+.mbk-wait { display: grid; justify-items: center; gap: 14px; margin: 20vh auto 0; max-width: 420px; text-align: center; } .mbk-wait.small { margin: 0; flex: 1 1 200px; max-width: none; justify-items: stretch; text-align: start; gap: 10px; } .mbk-wait.small h2 { font-size: 14.5px; font-weight: 550; }
+.mbk-bar { position: relative; display: block; width: 100%; height: 8px; border-radius: 4px; overflow: hidden; background: var(--ml-fill); } .mbk-bar::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--md-primary); transform: scaleX(var(--p, 0)); transform-origin: left; transition: transform .2s linear; } html[dir='rtl'] .mbk-bar::after { transform-origin: right; }
+.mbk-end { display: grid; justify-items: center; gap: 6px; padding: 20px 0 22px; text-align: center; } .mbk-end .mbk-ic { width: 64px; height: 64px; border-radius: 50%; background: var(--md-primary); color: var(--md-on-primary); } .ml-sub .mbk-end .mbk-ic svg { width: 30px; height: 30px; } .mbk-end.cut .mbk-ic { background: var(--md-error-container); color: var(--md-on-error-container); } .mbk-end h2 { font-size: 22px; } .mbk-end .mbk-acts { justify-content: center; }
+.mbk-next { margin-top: 12px; }
+
+/* the doubles, side by side */
+.mbk-list { display: grid; gap: 12px; } .mbk-list.vgrid-row { padding-bottom: 12px; } html.pc .mbk-list { grid-template-columns: 1fr 1fr; gap: 16px; } html.pc .mbk-list.vgrid-row { padding-bottom: 16px; } .ml-asks > .btn { margin-top: 10px; }
+.mbk-pair { display: grid; align-content: space-between; min-width: 0; padding: 14px; border-radius: 20px; background: var(--md-surface-container); } .mbk-halves { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .mbk-half { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 11px; align-items: start; min-width: 0; } .mbk-half > .ml-cover { width: 58px; border-radius: 10px; } .mbk-half .ml-letter { font-size: 21px; }
+.mbk-half .ml-two { gap: 2px; font-size: 14px; line-height: 1.3; } .mbk-half .ml-two > span { -webkit-line-clamp: 3; } .mbk-half .ml-two > small { line-height: 1.35; } html.pc .mbk-half { grid-template-columns: 66px minmax(0, 1fr); } html.pc .mbk-half > .ml-cover { width: 66px; }
+.mbk-pairs-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; font-size: 13.5px; color: var(--md-on-surface-variant); } html:not(.pc) .mbk-pair .btn { min-height: 48px; } .mbk-half.apart > .ml-cover { opacity: .55; }
+.mbk-pair.many { gap: 12px; align-content: start; } .mbk-pair.many .mbk-half { grid-template-columns: 58px minmax(0, 1fr) auto; align-items: center; }
+
+/* one by one */
+.mbk-find { position: sticky; z-index: 3; top: -8px; display: flex; align-items: center; gap: 8px; margin: -8px 0 6px; padding: 8px 0; background: var(--desk-sheet, var(--md-surface)); } .mbk-find .mf-field { flex: 1; min-width: 0; } .mbk-find .btn { flex: none; } html.pc .mbk-find { top: -12px; }
+.mbk-one { cursor: pointer; }

@@ -439,6 +439,9 @@ with the app, and it is shown as it was written there.
   free for personal, non-commercial use with credit — this is that credit.
 - **MangaDex** (<https://mangadex.org>): titles, synopses, volumes and covers, by its public API and within its limits.
 - **AniList** (<https://anilist.co>): search, details and the user's own list, by its public API.
+- About a person (picture, a few words, their own links): AniList, MangaDex, **MangaUpdates**
+  (<https://www.mangaupdates.com>), MyAnimeList through **Jikan** (<https://jikan.moe>), and **Wikipedia**
+  (<https://www.wikipedia.org>), whose text is CC BY-SA 4.0 by its authors and is always shown with a link to its article.
 - `tests/data/manga/` holds a few of their public answers, cut short, for the tests: facts and addresses only, no
   pictures and nothing of any account.
 
@@ -613,5 +616,31 @@ The two tables in `src/player/fontNet/oldArabic.ts` (which private slot holds wh
 > PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
 ## Other notices
+
+### Harbor (parts written after it)
+
+The order of a title's versions (`src/tv/diskVersions.ts`), which subtitle files belong to a video beside it (`src/tv/disk.ts`), the studios' and channels' database ids and logo paths (`src/tv/browseBy.ts`) and the step that chooses subtitles before a video starts (`src/subs/before.ts`, `src/views/subsBefore.ts`) follow Harbor (<https://github.com/crazyrabbit0/harbor>), under the MIT License:
+
+> MIT License
+>
+> Copyright (c) 2026 Harbor
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
 
 The themes' notices are shown in the app under Settings › About › Open-source licences.

@@ -69,7 +69,7 @@ async function jobs(browser, port, z, lang) {
   // ---- Together: both start at once, chosen in Files settings
   { const { p, errors } = await page(browser, port, z, lang);
     await p.click('.topbar-actions .icon-btn[data-icon="more"]'); await p.locator('.sheet .dest-row', { hasText: /Files settings|إعدادات الملفات/ }).click(); await p.waitForSelector('.sheet .files-runjobs-row');
-    ok(L('Files settings: «Run file jobs» with One at a time by default'), /One at a time|واحدةً بعد أخرى/.test(await p.textContent('.files-runjobs-row')) && !(await p.evaluate(() => JSON.parse(localStorage.getItem('kt.files.prefs') || '{}').jobsMode)));
+    ok(L('Files settings: «Run file jobs» with One at a time by default'), /One at a time|واحدة تلو الأخرى/.test(await p.textContent('.files-runjobs-row')) && !(await p.evaluate(() => JSON.parse(localStorage.getItem('kt.files.prefs') || '{}').jobsMode)));
     await shot(p, `extras-jobs-setting${sfx}.png`);
     await p.locator('.files-runjobs-row .pick-btn').click(); await p.waitForTimeout(250); await p.locator('.sheet button, .sheet .dest-row', { hasText: /^\s*(Together|معًا)\s*$/ }).last().click(); await p.waitForTimeout(300);
     ok(L('choosing Together is kept'), (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.files.prefs')).jobsMode)) === 'together');
@@ -88,7 +88,7 @@ async function jobs(browser, port, z, lang) {
     await p.evaluate(() => { const o = JSON.parse(localStorage.getItem('kt.files.prefs')); o.jobsMode = 'together'; localStorage.setItem('kt.files.prefs', JSON.stringify(o)); });
     await p.evaluate(() => location.hash = '#/files?p=' + encodeURIComponent('/storage/emulated/0/Download/Kurokawa')); await p.waitForTimeout(300);
     await p.click('.topbar-actions .icon-btn[data-icon="more"]'); await p.locator('.sheet .dest-row', { hasText: /Files settings|إعدادات الملفات/ }).click(); await p.waitForSelector('.sheet .files-runjobs-row');
-    await p.locator('.files-runjobs-row .pick-btn').click(); await p.waitForTimeout(250); await p.locator('.sheet button, .sheet .dest-row', { hasText: /^\s*(One at a time|واحدةً بعد أخرى)\s*$/ }).last().click(); await p.waitForTimeout(200);
+    await p.locator('.files-runjobs-row .pick-btn').click(); await p.waitForTimeout(250); await p.locator('.sheet button, .sheet .dest-row', { hasText: /^\s*(One at a time|واحدة تلو الأخرى)\s*$/ }).last().click(); await p.waitForTimeout(200);
     await p.locator('.files-runjobs-row .pick-btn').click(); await p.waitForTimeout(250); await p.locator('.sheet button, .sheet .dest-row', { hasText: /^\s*(Together|معًا)\s*$/ }).last().click(); await p.waitForTimeout(400);
     ok(L('switching to Together starts the waiting job'), (await copies(p)).length === 2, await copies(p));
     ok(L('no page errors'), !errors.filter((x) => !/favicon/.test(x)).length, errors); await p.close(); }
@@ -177,7 +177,7 @@ async function jobs(browser, port, z, lang) {
     ok(L('Cancel asked: the engine said nothing, so for now it still holds its place'), (await copies(p)).length === 1);
     await p.waitForFunction(() => window.__calls.filter((c) => /^copy/.test(c)).length >= 2, null, { timeout: 9000 });
     ok(L('after the wait the queue let it go and the second started'), (await copies(p)).length === 2 && /Many$/.test((await copies(p))[1]));
-    ok(L('the user is told plainly: taken out of the queue, not confirmed by the system'), /taken out of the queue|أُخرجت المهمة/.test(await p.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' '))), await p.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent)));
+    ok(L('the user is told plainly: taken out of the queue, not confirmed by the system'), /taken out of the queue|أُزيلت المهمة/.test(await p.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' '))), await p.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent)));
     await p.waitForFunction(() => !document.querySelector('.files-jobs-btn') || document.querySelector('.files-jobs-btn').hidden, null, { timeout: 15000 });
     ok(L('the second job finished; the queue is empty'), (await badge(p)) === null);
     ok(L('no page errors'), !errors.filter((x) => !/favicon/.test(x)).length, errors); await p.close(); }
@@ -197,7 +197,7 @@ async function jobs(browser, port, z, lang) {
     await pasteTo(p, ['Song.mp3'], 'copy', K + '/Sub'); await again(p, K + '/Many'); await p.waitForTimeout(300);
     ok(L('Together: two running'), (await copies(p)).length === 2);
     await p.click('.topbar-actions .icon-btn[data-icon="more"]'); await p.locator('.sheet .dest-row', { hasText: /Files settings|إعدادات الملفات/ }).click(); await p.waitForSelector('.sheet .files-runjobs-row');
-    await p.locator('.files-runjobs-row .pick-btn').click(); await p.waitForTimeout(200); await p.locator('.sheet button, .sheet .dest-row', { hasText: /^\s*(One at a time|واحدةً بعد أخرى)\s*$/ }).last().click(); await p.waitForTimeout(200);
+    await p.locator('.files-runjobs-row .pick-btn').click(); await p.waitForTimeout(200); await p.locator('.sheet button, .sheet .dest-row', { hasText: /^\s*(One at a time|واحدة تلو الأخرى)\s*$/ }).last().click(); await p.waitForTimeout(200);
     await closeSheet(p); await closeSheet(p); await p.evaluate(() => { window.__slow = 200; });
     await again(p, P + '/Music'); await p.waitForTimeout(300);
     ok(L('flipped to One at a time: both running jobs go on, the new one waits (2 engine calls, 3 in the queue)'), (await copies(p)).length === 2 && (await badge(p)) === dg(3), [await copies(p), await badge(p)]);

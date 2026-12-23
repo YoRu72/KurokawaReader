@@ -37,7 +37,7 @@
 .kt-lyed-item:focus-visible { outline: 2px solid var(--kt-accent, var(--md-primary)); outline-offset: 1px; }
 .kt-lyed-item.sel { background: color-mix(in srgb, var(--kt-accent, var(--md-primary)) 32%, transparent); box-shadow: inset 0 0 0 1.5px var(--kt-accent, var(--md-primary)); }
 .kt-lyed-item.before::before { content: ''; position: absolute; inset-block: 4px; left: -4px; width: 3px; border-radius: 3px; background: var(--kt-accent, var(--md-primary)); }
-.kt-lyed-name { font-size: 10.5px; line-height: 1.15; text-align: center; color: rgb(255 255 255 / .75); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.kt-lyed-name { padding-top: 2px; margin-top: -2px; font-size: 10.5px; line-height: 1.15; text-align: center; color: rgb(255 255 255 / .75); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .kt-lyed-word { font-size: 13px; font-variant-numeric: tabular-nums; }
 .kt-lyed.dragging .kt-lyed-item { cursor: grabbing; }
 .kt-lyed-ghost { position: fixed; z-index: 400; pointer-events: none; transform: translate(-50%, -140%); padding: 4px 10px; border-radius: 8px; background: var(--kt-accent, var(--md-primary)); color: #fff; font-size: 13px; font-weight: 650; box-shadow: 0 6px 20px rgb(0 0 0 / .4); white-space: nowrap; }

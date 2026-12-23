@@ -24,7 +24,7 @@ import java.util.List;
  */
 public class KtOpenActivity extends Activity {
     /** Each alias and the page's kind for it: openwith.json's twin (tests/openwith.cjs checks that they agree). */
-    static final String[][] KINDS = { { "KtArchive", "archive" }, { "KtArchiveShare", "archiveShare" }, { "KtFolder", "folder" }, { "KtImage", "image" }, { "KtText", "text" }, { "KtAnyFile", "any" }, { "KtBrowse", "browse" }, { "KtMediaInfo", "mediaInfo" } };
+    static final String[][] KINDS = { { "KtArchive", "archive" }, { "KtArchiveShare", "archiveShare" }, { "KtFolder", "folder" }, { "KtImage", "image" }, { "KtText", "text" }, { "KtAnyFile", "any" }, { "KtBrowse", "browse" }, { "KtMediaInfo", "mediaInfo" }, { "KtFont", "font" }, { "KtMangaBackup", "mangaBackup" } };
     static volatile KtOpenActivity current;
     /** What came, for the page: {id, kind, action, caller, writable, mime, uris[]}. */
     static volatile String request;

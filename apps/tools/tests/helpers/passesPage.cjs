@@ -42,6 +42,11 @@ async function walk({ ok, same }) {
       if (pc) { await p.engine((f) => f.set('b2', { person: 'waits' })); await refuse(['h3']); await p.waitForTimeout(50); const n = (await pages()).length; await p.click('[data-host="pierblog.blogspot.com"]'); await opened(n + 1); await p.evaluate(() => window.__mx.closeSheets()); await p.waitForFunction(() => !window.__ktMangaEngine.pageUp()); ok(`${W} the sheet closed while a page is up: the page goes with it`, true); }
       same(`${W} no error on the page`, p.errs, []); await p.context().close();
     }
+    /* ---- a chapter that a site holds back, and its page opened from elsewhere ---- */
+    const R = require('./readerPage.cjs'), S = await R.serve(); try {
+      const p = await R.open(br, S, { sources: [{ id: 'alpha', name: 'Paper Harbor', lang: 'en', works: [{ url: '/alpha/lantern', title: 'Lantern Street', author: 'Mira Halden', lists: { en: [[1, 3]] } }] }] }); await p.engine((e) => e.set('alpha', { check: true }));
+      await p.read(R.WORK(), 'n:1', { release: 'alpha|/alpha/lantern/en/1' }); await p.waitForSelector('.mr-lay .mx-block'); await p.evaluate(() => window.__mr.openSite({ id: 'alpha', name: 'Paper Harbor', home: 'https://alpha.example' })); await p.shown(); same('the reader: a chapter held back opens by itself once the site has let him through, wherever', [(await p.at()).ch, await p.engine((e) => e.calls.filter((c) => c.what === 'openPage').length)], [1, 1]); same('… no error on the page', p.errs, []); await p.ctx.close();
+    } finally { S.close(); }
   } finally { await br.close(); server.close(); }
 }
 module.exports = { walk };

@@ -59,7 +59,9 @@ export interface CaptureStore { presets: Preset[]; last?: Recipe; lastPreset?: s
   /** «GIF engine»: Automatic (the High-quality GIF add-on when it is installed) / Built-in / Add-on. */
   gifEngine?: 'auto' | 'builtin' | 'addon';
   /** The GIF look last chosen (quality and the Advanced fold), shared by the player's sheet, the editor and «frames → GIF». */
-  gifLook?: import('./gifLook').GifLook }
+  gifLook?: import('./gifLook').GifLook;
+  /** The GIF section's own presets (gif/store.ts). */
+  gifPresets?: import('../gif/store').Preset[] }
 
 export const DEFAULT_RECIPE: Recipe = {
   mode: 'pick', allDistinct: true, range: null,

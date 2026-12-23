@@ -20,7 +20,10 @@ https://github.com/krisgfx9/Wireless-Device-Battery-Monitor (commit 285d64254216
 The source of Kurokawa Tools, with the changes made, is at https://github.com/YoRu72/KurokawaReader.
 
 Anime catalogue data: AniList (https://anilist.co) and, as its mirror, MyAnimeList's public data read through Jikan
-(https://jikan.moe), an unofficial MyAnimeList API.`;
+(https://jikan.moe), an unofficial MyAnimeList API. Episodes' titles, summaries, dates and ratings: AniDB
+(https://anidb.net); a show's posters and wide pictures and the episodes' pictures: TheTVDB (https://thetvdb.com); both
+read through ani.zip (https://ani.zip). The ids of one show on the different sites: arm (https://arm.haglund.dev). With
+a TMDB key of your own: this product uses the TMDB API but is not endorsed or certified by TMDB (https://www.themoviedb.org).`;
 
 // (Tools 0.24: the High-quality GIF add-on — a separate program from its own pack, run by the app, never part of it —
 // credited by name with its source, as its licence asks; shown where this build can have it.)

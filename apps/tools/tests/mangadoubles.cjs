@@ -21,7 +21,18 @@ async function main() {
   ok('two works of one name by two people stay two', !!lib.get('al:2') && !!lib.get('al:3')); ok('told once', await D.news() === 1 && (await D.newsSeen(), await D.news()) === 0); ok('a second look finds nothing', (await D.tidyDoubles()).joined === 0);
   const j = (await D.joinings())[0]; const a = await D.takeApart(j, 0); ok('taken apart: as it was', JSON.stringify(lib.get('src:s2|/hd')) === was && (await N.infoOf('src:s2|/hd')).note === 'Lent to a friend', [lib.get('src:s2|/hd'), JSON.parse(was)]); ok('and the other without what was not its own', lib.get('al:1').readKeys.length === 5 && lib.get('al:1').work.sourceRefs.length === 1 && !lib.get('al:1').category.length, lib.get('al:1'));
   ok('never joined again', (await D.tidyDoubles()).joined === 0 && !!lib.get('src:s2|/hd')); await a.undo(); ok('taken back: one card again', !lib.get('src:s2|/hd') && lib.get('al:1').readKeys.length === 9 && (await D.joinings()).length === 1);
+  const aged = D.together([[lib.get('al:2').work, { rating: 'safe', tags: ['drama'], genres: ['Drama'] }], [lib.get('al:3').work, { rating: 'erotica', adult: true, adultFrom: ['s1'], young: 'cast', tags: ['drama', 'school'], genres: ['School'] }]].map(([w, o]) => ({ workKey: w.key, work: { ...w, ...o }, category: [], preferredGroups: [], readKeys: [], addedAt: T0 })))[0].work;
+  ok('who it is for, as either of them says it', aged.adult && aged.rating === 'erotica' && aged.young === 'cast' && aged.tags.join() === 'drama,school' && aged.adultFrom.join() === 's1', aged);
   const g = await D.joinWorks([[lib.get('al:2'), lib.get('al:3')]], 'user'); ok('two joined by hand', g.n === 1 && !lib.get('al:3')); await g.undo(); ok('and back', !!lib.get('al:3') && (await D.joinings()).length === 1);
+  // (The database refusing in the middle: nothing is joined, nothing is lost, nothing is told.)
+  await N.setNote('al:3', 'Mine'); const cards = JSON.stringify(lib.all()), told = (await D.joinings()).length;
+  const refuse = (n) => { const w = K.keep().write.bind(K.keep()); let i = 0; return { get: (x) => K.keep().get(x), many: (x) => K.keep().many(x), set: (x, v) => w([[x, v]]), change: (...x) => { if (++i > n) throw new Error('full'); return K.keep().change(...x); }, write: async (o) => { if (++i === n) throw new Error('full'); return w(o); } }; };
+  for (const n of [1, 2]) ok(`refused at write ${n}: as before`, await D.joinWorks([[lib.get('al:2'), lib.get('al:3')]], 'user', { keep: refuse(n) }) === null && JSON.stringify(lib.all()) === cards && (await D.joinings()).length === told && (await N.infoOf('al:3')).note === 'Mine', [n, (await D.joinings()).length, told, await N.infoOf('al:3')]);
+  ok('two that were refused are not held as joined by hand', !L.handLinks().same.length, L.handLinks());
+
+  // ---- a category taken away and back: the same one, in its place, with the works hidden now too
+  const c2 = L.addCategory('Finished').id; lib.change([{ key: 'al:2', category: [cat, c2] }, { key: 'src:s1|/n', category: [cat] }]); globalThis.__adult = false; const putBack = L.removeCategory(cat); ok('gone from its works', !lib.get('al:2').category.includes(cat) && !L.categories().some((c) => c.id === cat)); putBack(); globalThis.__adult = true;
+  ok('back, first as before, in every work', L.categories({ all: true })[0].id === cat && lib.get('al:2').category.includes(cat) && lib.get('src:s1|/n').category.includes(cat), [L.categories({ all: true }), lib.get('al:2').category, lib.get('src:s1|/n')?.category]);
   globalThis.__adult = false; ok('works for adults: not joined, not named while they are off', (await D.joinings()).every((x) => x.main.entry.work.titles[0].text !== 'Night')); 
 
   // ---- many works' next chapters

@@ -1,6 +1,6 @@
 // Which chapter comes after the one that was finished: from the chapters the library knows of the work, else from the
 // list of the extension it was read in (one question to one site). The language read in goes on; extras are passed over.
-import { buildChapters } from './chapters';
+import { buildChapters, oneshot } from './chapters';
 import type { MangaEngine } from './engine';
 import type { HistChapter } from './history';
 import { keep, type Keep } from './keep';
@@ -40,6 +40,6 @@ export async function chapterAfter(x: { keys: readonly string[]; work: Work; las
   const id = x.last.r.split('|', 1)[0]; const refs = x.work.sourceRefs.filter((r) => r.sourceId === id); if (!o.engine || !refs.length) return known;
   try {
     const lists = await Promise.all(refs.map(async (r) => ({ sourceId: id, edition: r.edition, ...(x.last.l ? { lang: x.last.l } : {}), ...(r.title ? { title: r.title } : {}), chapters: await o.engine!.chapters(id, r.url, o.signal) })));
-    const t = buildChapters({ lists, resets: x.work.resetsPerVolume, format: x.work.format }); const n = nextIn(toKnown(t.rows, t.volumes, 0), x.last); return n === undefined ? known : n;
+    const t = buildChapters({ lists, resets: x.work.resetsPerVolume, oneshot: oneshot(x.work) }); const n = nextIn(toKnown(t.rows, t.volumes, 0), x.last); return n === undefined ? known : n;
   } catch { return known; }
 }

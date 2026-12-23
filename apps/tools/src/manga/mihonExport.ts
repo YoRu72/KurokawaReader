@@ -120,7 +120,9 @@ export async function exportBackup(d: ExportDeps, show: (w: Work) => boolean = m
   }
   const it = body(); const raw = new ReadableStream<Uint8Array>({ async pull(c) { try { for (;;) { const x = await it.next(); if (x.done) { c.close(); return; } if (x.value.length) { c.enqueue(x.value); return; } } } catch (e) { c.error(e); } } });
   const packed = typeof CompressionStream === 'function' ? raw.pipeThrough(new CompressionStream('gzip') as ReadableWritablePair<Uint8Array, Uint8Array>) : raw; const file = await new Response(packed as ReadableStream<Uint8Array<ArrayBuffer>>).blob();
-  return { file, name: `manga_${new Date(now).toISOString().slice(0, 10)}.tachibk`, ...out, size: file.size };
+  // (With the time: a second one of the same day, or another profile's, does not take the place of the first.)
+  const day = new Date(now - new Date(now).getTimezoneOffset() * 6e4).toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+  return { file, name: `manga_${day}.tachibk`, ...out, size: file.size };
 }
 /** With this profile's library and records. */
 export async function exportFor(profile = activeId(), o: Partial<ExportDeps> = {}, show?: (w: Work) => boolean): Promise<Exported> { const L = await import('./library'); return exportBackup({ library: L.libraryOf(profile), keep: keep(profile), full: fullOf(L, profile), ...o }, show); }

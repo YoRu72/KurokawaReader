@@ -1,6 +1,7 @@
 // The TV & Movies tab (the add-on of that name): Discover — the catalogue's popular, new and best-rated films and
 // series, by genre —, Search, the Watchlist, and «Continue watching» (the next episode of what you are in). Each
 // card leads to the title's page, where episodes and films are watched now or downloaded from the stream service.
+import { customCover, ownLater } from '../anime/covers';
 import { myRateMark } from '../ratings/peek';
 import { h, icon, iconButton, debounce, toast } from '../ui/dom';
 import { getSettings } from '../settings';
@@ -8,7 +9,7 @@ import { nativePlatform } from '../native';
 import { t, localDigits } from '../i18n';
 import { navigate, back } from '../router';
 import * as cm from '../tv/cinemeta';
-import type { TvMeta, TvKind, Catalog } from '../tv/cinemeta';
+import type { TvMeta, TvKind } from '../tv/cinemeta';
 import { watchlist, watchingIds, nextUp, isSeen } from '../tv/library';
 import { markWatched, skeletonGrid, withRating } from '../ui/cards';
 import { linkGo, toolbarSearch } from '../ui/homeRows';
@@ -16,38 +17,46 @@ import { tabLine, oneLine, searchButton } from '../ui/phoneHeader';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
 import { wholeApp } from '../ui/wholeApp';
 import { withMenu } from './libraryUi';
+import { onTag, type TvBrowse } from './tagTap';
+import { tvGenre, tvGenreName } from '../tv/genres';
+import { isOut, tvKept } from '../library/tagsOut';
 import { netReason } from '../ui/netReason';
+import { ktPlugin } from '../native';
 import { netFail, pagedGrid } from '../ui/pagedGrid';
 
-export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist' | 'downloads';
+export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist' | 'downloads' | 'disk';
 const TAB_KEY = 'kt.tv.tab'; const PREF_KEY = 'kt.tv.discover';
+const genreName = (g: string): string => { const k = `tvGenre_${g.replace(/[^a-zA-Z]/g, '')}`; const v = t(k as 'tvFilm'); return v && v !== k ? v : g; };
 /** The tab last on the screen, however it was opened: what the search covers, and goes back to (as views/anime.ts). */
 let lastTab: TvTab | null = null;
 const underSearch = (): TvTab => { const from = lastTab ?? (localStorage.getItem(TAB_KEY) as TvTab | null); return from && from !== 'search' ? from : 'discover'; };
 export function tvCard(m: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string; addon?: string; addonType?: string }, extra?: HTMLElement | null): HTMLElement {
-  const facts = [m.type === 'movie' ? t('tvFilm') : t('tvSeries'), m.releaseInfo ?? m.year ?? '', m.imdbRating ? `★ ${localDigits(m.imdbRating)}` : ''].filter(Boolean).join(' · ');
+  const facts = [m.type === 'movie' ? t('tvFilm') : t('tvSeries'), m.releaseInfo ?? m.year ?? '', m.imdbRating ? `★\u00a0${localDigits(m.imdbRating)}` : ''].filter(Boolean).join(' · ');
   // (In the watchlist, or being watched: marked on the card.)
-  const listed = watchlist().some((w) => w.id === m.id), watching = m.type === 'series' && watchingIds().includes(m.id);
+  const own = customCover(m.id); const listed = watchlist().some((w) => w.id === m.id), watching = m.type === 'series' && watchingIds().includes(m.id);
   const card = h('button', { type: 'button', class: 'anime-card kc kc-poster tv-card' + (listed ? ' listed' : ''), onclick: () => navigate(cm.titleHref(m)) }, listed || watching ? h('span', { class: 'tv-mark', title: watching ? t('tvWatching') : t('tvInWatchlist') }, icon(watching ? 'play' : 'bookmark')) : null,
-    h('span', { class: 'anime-cover kc-pic' }, m.poster ? h('img', { src: m.poster, alt: '', loading: 'lazy', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(icon('film')); } }) : icon('film'), myRateMark(m.id)),
+    h('span', { class: 'anime-cover kc-pic' }, own ?? m.poster ? h('img', { src: own ?? m.poster, alt: '', loading: 'lazy', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(icon('film')); } }) : icon('film'), myRateMark(m.id)),
     h('span', { class: 'anime-text' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('span', { class: 'anime-facts' }, ...withRating(facts)), extra ?? null));
+  if (!own) ownLater(m.id, card.querySelector('.anime-cover'));
   if (isSeen(m.id)) markWatched(card, card.querySelector('.anime-cover'));
   // (Its menu: open, add to a collection.)
   return withMenu(card, { kind: 'tv', id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.releaseInfo ?? m.year, rating: m.imdbRating });
 }
+/** A genre's chip over the results: its hold is every genre's (views/tagTap.ts), struck through while it is always left out. */
+const genreChip = (b: HTMLElement, g: string, type?: TvKind): HTMLElement => { if (!b.classList.contains('on') && isOut('tv', tvGenre(g))) b.classList.add('not'); return onTag(b, { s: 'tv', name: g, type }); };
 /** A person's page, an episode's page, the discovery queue (views/tvPerson.ts, tvEpisode.ts, tvQueue.ts): pages of
  *  their own under the tab, back to it. */
-function subPage(kind: 'person' | 'episode' | 'queue', q: string): HTMLElement & { dispose?: () => void } {
+function subPage(kind: 'person' | 'episode' | 'queue' | 'by', q: string): HTMLElement & { dispose?: () => void } {
   const body = h('div', { class: 'body tm-page' }, h('div', { class: 'center' }, h('div', { class: 'spinner' }))); const title = h('span', null, kind === 'queue' ? t('tmQueue') : '');
   const root = h('div', { class: `view tm-view tm-${kind}-view` }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/tv')), h('div', { class: 'title' }, title)), body) as HTMLElement & { dispose?: () => void };
   let gone = false; let stop: (() => void) | void; root.dispose = () => { gone = true; stop?.(); };
   const o = { body, title, q, live: () => !gone };
   const show = (p: Promise<(() => void) | void>) => void p.then((s) => { stop = s; }).catch((e) => { if (!gone) body.replaceChildren(h('p', { class: 'empty small', dir: 'auto' }, netReason(e))); });
-  show(kind === 'person' ? import('./tvPerson').then((m) => m.personPage(o)) : kind === 'episode' ? import('./tvEpisode').then((m) => m.episodePage(o)) : import('./tvQueue').then((m) => m.queuePage(o)));
+  show(kind === 'person' ? import('./tvPerson').then((m) => m.personPage(o)) : kind === 'episode' ? import('./tvEpisode').then((m) => m.episodePage(o)) : kind === 'by' ? import('./tvBrowseBy').then((m) => m.byPage(o)) : import('./tvQueue').then((m) => m.queuePage(o)));
   return root;
 }
-export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string): HTMLElement & { dispose?: () => void } {
-  if (tab === 'person' || tab === 'episode' || tab === 'queue') return subPage(tab, q ?? '');
+export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue' | 'by', q?: string): HTMLElement & { dispose?: () => void } {
+  if (tab === 'person' || tab === 'episode' || tab === 'queue' || tab === 'by') return subPage(tab, q ?? '');
   // (A computer has one search field, in the tab row; a phone opens the search page from its bar's search button.)
   const pc = document.documentElement.classList.contains('pc'); const bar = pc ? toolbarSearch('tv') : null;
   const stored = localStorage.getItem(TAB_KEY) as TvTab | null;
@@ -57,7 +66,7 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
   const find = pc ? null : searchButton(() => current === 'search', (on) => go(on ? 'search' : underSearch()), true);
   const root = h('div', { class: 'view tv-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navTv'))), h('div', { class: 'topbar-actions' }, find?.el ?? null, iconButton('settings', t('settings'), () => navigate('/settings/tv')))), chips, body) as HTMLElement & { dispose?: () => void };
   let token = 0;
-  const TABS: [TvTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ['browse', t('tvBrowse'), 'grid'], ['schedule', t('animeSchedule'), 'clock'], ...(pc ? [] : [['search', t('search'), 'search'] as [TvTab, string, string]]), ['watchlist', t('tvWatchlist'), 'bookmark'], ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['downloads', t('navDownloads'), 'download'] as [TvTab, string, string]] : [])];
+  const TABS: [TvTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ['browse', t('tvBrowse'), 'grid'], ['schedule', t('animeSchedule'), 'clock'], ...(pc ? [] : [['search', t('search'), 'search'] as [TvTab, string, string]]), ['watchlist', t('tvWatchlist'), 'bookmark'], ...(window.kurokawaTools || ktPlugin() ? [['disk', t('dskTab'), 'storage'] as [TvTab, string, string]] : []), ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['downloads', t('navDownloads'), 'download'] as [TvTab, string, string]] : [])];
   const spinner = () => skeletonGrid();
   /** A tab drawn by a module of its own: one that cannot be loaded says so, with «Try again», instead of an empty page. */
   const part = <M>(m: Promise<M>, my: number, show: (m: M) => void): void => void m.then((x) => { if (my === token) show(x); }).catch((e) => { console.error(e); if (my === token) body.replaceChildren(netFail(e, () => draw())); });
@@ -78,6 +87,9 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
     drawChips(); if (bar) { bar.hooks.submit = undefined; bar.hooks.input = undefined; bar.hooks.change = undefined; bar.hooks.esc = undefined; if (current !== 'search') bar.input.value = ''; } const my = ++token; body.replaceChildren(); body.classList.remove('dc-page'); root.classList.toggle('dc-on', current === 'discover');
     if (current === 'discover') {
       part(import('./tvDiscover'), my, (m) => { stopSched = m.tvDiscover(body, { live: () => my === token, browse: (p) => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* full */ } current = 'browse'; try { localStorage.setItem(TAB_KEY, 'browse'); } catch { /* none */ } navigate('/tv?tab=browse', true); draw(); body.scrollTop = 0; } }); });
+    } else if (current === 'disk') {
+      // (The films and series on the disk: views/tvDisk.ts.)
+      part(import('./tvDisk'), my, (m) => { stopSched = m.diskTab(body, () => my === token); });
     } else if (current === 'schedule') {
       part(import('./tvSchedule'), my, (m) => { stopSched = m.tvSchedule(body, () => my === token); });
     } else if (current === 'downloads') {
@@ -102,7 +114,7 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
       const fbar = h('div', { class: 'tv-filters' }); const gridBox = h('div'); const peopleBox = h('div', { class: 'tm-search-people' });
       const yearOf = (m: TvMeta) => Number((m.releaseInfo ?? m.year ?? '').slice(0, 4)) || 0;
       const shown = () => {
-        let r = found.filter((m) => (!sf.type || m.type === sf.type) && (!sf.min || Number(m.imdbRating ?? 0) >= sf.min) && sf.genres.every((g) => m.genres.includes(g)));
+        let r = tvKept(found, sf.genres).filter((m) => (!sf.type || m.type === sf.type) && (!sf.min || Number(m.imdbRating ?? 0) >= sf.min) && sf.genres.every((g) => m.genres.includes(g)));
         const by: Record<SF['sort'], ((a: TvMeta, b: TvMeta) => number) | null> = { match: null, rating: (a, b) => Number(b.imdbRating ?? 0) - Number(a.imdbRating ?? 0), new: (a, b) => yearOf(b) - yearOf(a), old: (a, b) => (yearOf(a) || 9999) - (yearOf(b) || 9999), title: (a, b) => a.name.localeCompare(b.name) };
         const f = by[sf.sort]; if (f) r = [...r].sort(f); return r;
       };
@@ -116,7 +128,7 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
           h('div', { class: 'chip-row wrap' }, chip(!sf.type, t('tvAll'), () => { sf.type = ''; }), chip(sf.type === 'series', t('tvSeriesPl'), () => { sf.type = 'series'; }), chip(sf.type === 'movie', t('tvFilmsPl'), () => { sf.type = 'movie'; }),
             h('span', { class: 'chip-sep' }), ...([0, 6, 7, 8] as const).map((n) => chip(sf.min === n, n ? `★ ${localDigits(n)}+` : t('tvAnyRating'), () => { sf.min = n; }))),
           h('div', { class: 'chip-row wrap' }, ...([['match', t('tvRelevance')], ['rating', t('tvSortRating')], ['new', t('sortNewest')], ['old', t('tvSortOldest')], ['title', t('sortTitle')]] as const).map(([k, l]) => chip(sf.sort === k, l, () => { sf.sort = k; }))),
-          ...(tags.length ? [h('div', { class: 'chip-row wrap tv-genres' }, ...tags.slice(0, 18).map((g) => chip(sf.genres.includes(g), g, () => { sf.genres = sf.genres.includes(g) ? sf.genres.filter((x) => x !== g) : [...sf.genres, g]; })))] : []));
+          ...(tags.length ? [h('div', { class: 'chip-row wrap tv-genres' }, ...tags.slice(0, 18).map((g) => genreChip(chip(sf.genres.includes(g), tvGenreName(g), () => { sf.genres = sf.genres.includes(g) ? sf.genres.filter((x) => x !== g) : [...sf.genres, g]; }), g, sf.type || undefined)))] : []));
       };
       // (In the catalogue's order, the first result is the «Top match»: large, over its own picture; the grid holds the rest.)
       const drawGrid = () => { const r = shown(); const top = ST && sf.sort === 'match' && r.length ? r[0] : null; const rest = top ? r.slice(1) : r; gridBox.replaceChildren(...(top ? [ST!.tvTopMatch(top)] : []), ...(rest.length ? [grid(rest)] : top ? [] : [h('p', { class: 'empty small' }, found.length ? t('tvNoMatchFilters') : t('noResults'))])); };
@@ -158,23 +170,31 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
       // (The library: its order and filters per profile, the collections; on a computer the toolbar's one field filters it.)
       part(import('./libraryTab'), my, (m) => { stopSched = m.libraryTab(body, { live: () => my === token, bar, card: tvCard }); void continueRow(body, my); });
     } else {
-      let p: { type: TvKind; cat: Catalog; genre: string; min?: number } = { type: 'series', cat: 'top', genre: '' };
+      let p: TvBrowse = { type: 'series', cat: 'top', genre: '' };
       try { p = { ...p, ...(JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as Partial<typeof p>) }; } catch { /* first time */ }
       const head = oneLine(h('div', { class: 'chip-row wrap tv-head' })); const genres = oneLine(h('div', { class: 'chip-row tv-genres' })); let skip = 0;
+      // (Genres added to the one the catalogue was asked for — views/tagTap.ts «Add to the current filter» —: the titles
+      // that have them all.)
+      const fits = (m: TvMeta): boolean => (!p.min || Number(m.imdbRating ?? 0) >= p.min) && (p.also ?? []).every((g) => m.genres.some((x) => tvGenre(x) === g)) && tvKept([m], [p.genre, ...(p.also ?? [])]).length > 0;
       // (A lowest rating chosen: only the titles at or above it. The next page comes as the foot is scrolled near, to the catalogue's end.)
-      const pg = pagedGrid<TvMeta>({ live: () => my === token, id: (m) => m.id, card: (m) => tvCard(m), cls: 'anime-grid kc-grid', keep: (m) => !p.min || Number(m.imdbRating ?? 0) >= p.min, none: (any) => h('p', { class: 'empty small' }, any ? t('tvNoMatchFilters') : t('noResults')),
+      const pg = pagedGrid<TvMeta>({ live: () => my === token, id: (m) => m.id, card: (m) => tvCard(m), cls: 'anime-grid kc-grid', keep: fits, none: (any) => h('p', { class: 'empty small' }, any ? t('tvNoMatchFilters') : t('noResults')),
         ask: async (first) => { if (first) skip = 0; const r = await cm.catalog(p.type, p.cat, p.genre || undefined, skip); skip += r.got; return { items: r.metas, more: r.more }; } });
       const load = pg.load;
       const save = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* full */ } };
       const drawHead = () => {
         const c = (on: boolean, label: string, fn: () => void) => h('button', { type: 'button', class: 'chip small' + (on ? ' on' : ''), onclick: fn }, label);
-        head.replaceChildren(c(p.type === 'series', t('tvSeriesPl'), () => { p.type = 'series'; p.genre = p.cat === 'year' ? (p.genre || String(new Date().getFullYear())) : ''; save(); drawHead(); load(); }), c(p.type === 'movie', t('tvFilmsPl'), () => { p.type = 'movie'; p.genre = p.cat === 'year' ? (p.genre || String(new Date().getFullYear())) : ''; save(); drawHead(); load(); }), h('span', { class: 'chip-sep' }),
-          c(p.cat === 'top', t('sortPopular'), () => { p.cat = 'top'; p.genre = ''; save(); drawHead(); load(); }), c(p.cat === 'year', t('sortNewest'), () => { p.cat = 'year'; p.genre = String(new Date().getFullYear()); save(); drawHead(); load(); }), c(p.cat === 'imdbRating', t('sortScore'), () => { p.cat = 'imdbRating'; p.genre = ''; save(); drawHead(); load(); }));
-        head.append(h('span', { class: 'chip-sep' }), ...([0, 6, 7, 8] as const).map((n) => c(Number(p.min ?? 0) === n, n ? `★ ${localDigits(n)}+` : t('tvAnyRating'), () => { p.min = n; save(); drawHead(); pg.redraw(); })));
         const opts = p.cat === 'year' ? Array.from({ length: 30 }, (_, i) => String(new Date().getFullYear() - i)) : cm.GENRES[p.type];
-        genres.replaceChildren(...(p.cat === 'year' ? [] : [c(!p.genre, t('filterAll'), () => { p.genre = ''; save(); drawHead(); load(); })]), ...opts.map((g) => c(p.genre === g, p.cat === 'year' ? localDigits(g) : g, () => { p.genre = g; save(); drawHead(); load(); })));
+        // (An added genre: its own chip among the others is on too, and takes it off again; one with no chip there stands above.)
+        const added = (g: string) => { const b = c(true, tvGenreName(g), () => { p.also = p.also!.filter((x) => x !== g); save(); drawHead(); load(); }); b.classList.add('tv-also'); b.append(icon('close')); return b; };
+        head.replaceChildren(c(p.type === 'series', t('tvSeriesPl'), () => { p.type = 'series'; p.also = []; p.genre = p.cat === 'year' ? (p.genre || String(new Date().getFullYear())) : ''; save(); drawHead(); load(); }), c(p.type === 'movie', t('tvFilmsPl'), () => { p.type = 'movie'; p.also = []; p.genre = p.cat === 'year' ? (p.genre || String(new Date().getFullYear())) : ''; save(); drawHead(); load(); }), h('span', { class: 'chip-sep' }),
+          c(p.cat === 'top', t('sortPopular'), () => { p.cat = 'top'; p.also = []; p.genre = ''; save(); drawHead(); load(); }), c(p.cat === 'year', t('sortNewest'), () => { p.cat = 'year'; p.also = []; p.genre = String(new Date().getFullYear()); save(); drawHead(); load(); }), c(p.cat === 'imdbRating', t('sortScore'), () => { p.cat = 'imdbRating'; p.also = []; p.genre = ''; save(); drawHead(); load(); }));
+        head.append(h('span', { class: 'chip-sep' }), ...([0, 6, 7, 8] as const).map((n) => c(Number(p.min ?? 0) === n, n ? `★ ${localDigits(n)}+` : t('tvAnyRating'), () => { p.min = n; save(); drawHead(); pg.redraw(); })),
+          ...(p.also ?? []).filter((g) => !opts.includes(g)).map(added));
+        genres.replaceChildren(...(p.cat === 'year' ? [] : [c(!p.genre && !p.also?.length, t('filterAll'), () => { p.genre = ''; p.also = []; save(); drawHead(); load(); })]), ...opts.map((g) => { if (p.also?.includes(g)) return genreChip(added(g), g, p.type); const b = c(p.genre === g, p.cat === 'year' ? localDigits(g) : tvGenreName(g), () => { p.genre = g; p.also = []; save(); drawHead(); load(); }); return p.cat === 'year' ? b : genreChip(b, g, p.type); }));
       };
-      const cont = h('div'); body.append(cont, head, genres, pg.el); drawHead(); load(); void continueRow(cont, my);
+      // (The other ways to browse — a service, a studio, a channel, a country, a year: views/tvBrowseBy.ts.)
+      const doors = h('div'); void import('./tvBrowseBy').then((m) => { if (my === token) doors.replaceChildren(m.byChips()); });
+      const cont = h('div'); body.append(cont, doors, head, genres, pg.el); drawHead(); load(); void continueRow(cont, my);
     }
   };
   draw();

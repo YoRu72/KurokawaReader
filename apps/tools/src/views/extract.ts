@@ -6,7 +6,7 @@
 // many are counted first); every checksum read first when asked; a Test that writes nothing. Several archives
 // go one after another. Also the sheet that makes a zip.
 import { h, icon, toast, openSheet, pickButton } from '../ui/dom';
-import { t, formatBytes, countFiles, localDigits } from '../i18n';
+import { t, formatBytes, countFiles, localDigits, getLang } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { nativePlatform, openFolder, canOpenFolder } from '../native';
 import { filesAt, canListFolder } from './folder';
@@ -39,7 +39,7 @@ export function reportEl(rep: Report): HTMLElement {
     const fix = p.fix ? t(p.fix as PfKey, { packed: formatBytes(p.packed ?? 0), total: formatBytes(p.total ?? 0), ratio: localDigits(p.ratio ?? 0) }) : '';
     const names = p.kind === 'rewrite' ? (p.rewrites ?? []).slice(0, 3).map((r) => h('div', { class: 'pf-name', dir: 'ltr' }, h('span', null, r.from), h('span', { class: 'pf-arrow', 'aria-hidden': 'true' }, '→'), h('span', null, r.to))) : p.names.filter((n) => !['wrong', 'missing', 'busy', 'saf', 'archive', 'destination', 'space', 'otherVolume'].includes(n)).slice(0, 3).map((n) => h('div', { class: 'pf-name', dir: 'auto' }, n));
     return h('div', { class: `pf-group ${p.severity}` }, h('div', { class: 'pf-title' }, h('b', null, pfTitle(p.kind)), p.count > 1 || p.kind === 'rewrite' || p.kind === 'names' ? h('small', { class: 'pf-count' }, countN(p.count)) : null),
-      ...names, p.methods?.length ? h('div', { class: 'pf-name', dir: 'ltr' }, t('pfMethods', { ids: p.methods.join(', ') })) : null, fix ? h('p', { class: 'pf-fix' }, fix) : null);
+      ...names, p.methods?.length ? h('div', { class: 'pf-name', dir: 'auto' }, t('pfMethods', { ids: p.methods.join(', ') })) : null, fix ? h('p', { class: 'pf-fix' }, fix) : null);
   });
   return h('div', { class: 'pf-report', role: 'status' }, head, ...groups);
 }
@@ -143,7 +143,7 @@ export async function extractSheet(path: string, opts: { onDone?: (dest: string)
       const f = p.total ? p.done / p.total : 0; (bar.firstChild as HTMLElement).style.width = `${Math.round(f * 100)}%`; pct.textContent = `${localDigits(Math.round(f * 100))}%`; line.textContent = p.file;
       const now = Date.now(); if (now - lastT >= 1000) { const inst = ((p.done - lastDone) * 1000) / (now - lastT); speed = speed ? speed * 0.6 + inst * 0.4 : inst; lastT = now; lastDone = p.done; }
       const left = speed > 0 && p.total > p.done ? (p.total - p.done) / speed : -1;
-      stat.textContent = [speed > 0 ? `${formatBytes(speed)}/s` : '', left >= 0 ? t('archiveTimeLeft', { t: left < 60 ? `${localDigits(Math.ceil(left))} s` : left < 3600 ? `${localDigits(Math.ceil(left / 60))} min` : `${localDigits(Math.floor(left / 3600))} h ${localDigits(Math.ceil((left % 3600) / 60))} min` }) : '', p.total ? `${formatBytes(p.done)} / ${formatBytes(p.total)}` : ''].filter(Boolean).join(' · ');
+      stat.textContent = [speed > 0 ? t('perSecond', { n: formatBytes(speed) }) : '', left >= 0 ? t('archiveTimeLeft', { t: left < 60 ? t('secShort', { n: localDigits(Math.ceil(left)) }) : left < 3600 ? t('minShort', { n: localDigits(Math.ceil(left / 60)) }) : `${localDigits(Math.floor(left / 3600))} ${getLang() === 'ar' ? 'س' : 'h'} ${t('minShort', { n: localDigits(Math.ceil((left % 3600) / 60)) })}` }) : '', p.total ? `${formatBytes(p.done)} / ${formatBytes(p.total)}` : ''].filter(Boolean).join(' · ');
     };
   };
   const failed = (m: string) => { sh.body.replaceChildren(h('p', { class: 'empty small' }, errText(m))); sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', onclick: () => { void load(); } }, t('back'))); };

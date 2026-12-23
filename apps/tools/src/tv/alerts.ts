@@ -13,7 +13,7 @@ import { aired } from './cinemeta';
 
 /** `episodes` / `seasons`: what is told (every new episode, a season's start; both when unset); `poster` and `open`
  *  (the title page's address) for the list of alerts; `at`: when it was turned on (nothing aired before is told). */
-export interface AlertRec { id: string; kind: 'tv' | 'anime'; name: string; known: string[] | null; poster?: string; open?: string; episodes?: boolean; seasons?: boolean; at?: number }
+export interface AlertRec { id: string; kind: 'tv' | 'anime'; name: string; known: string[] | null; poster?: string; open?: string; episodes?: boolean; seasons?: boolean; at?: number; /** Told only once subtitles in the reader's language are out (readyAlerts.ts). */ ready?: boolean }
 type AlertIn = Omit<AlertRec, 'known'> & { known?: string[] | null };
 const read = <T>(k: string, d: T): T => { try { return (JSON.parse(localStorage.getItem(k) ?? 'null') as T) ?? d; } catch { return d; } };
 const write = (k: string, v: unknown): void => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full */ } };
@@ -27,7 +27,7 @@ export function setAlert(rec: AlertIn, on: boolean): void {
   if (!on) seenAlerts([rec.id]); else changed();
 }
 /** What an alert tells (at least one of the two stays on: turning the last off is refused). */
-export function setAlertKinds(id: string, o: { episodes?: boolean; seasons?: boolean }): void {
+export function setAlertKinds(id: string, o: { episodes?: boolean; seasons?: boolean; ready?: boolean }): void {
   write(pk('kt.tv.alerts'), alerts().map((a) => { if (a.id !== id) return a; const n = { ...a, ...o }; return n.episodes === false && n.seasons === false ? a : n; }));
   changed();
 }
@@ -75,11 +75,12 @@ export async function askNotify(): Promise<boolean> {
   try { return (await Notification.requestPermission()) === 'granted'; } catch { return false; }
 }
 /** One notification: the app's own on a phone, the system's on a computer — and the same words in the app. */
-export async function tell(id: string, title: string, text: string, poster?: string): Promise<void> {
-  toast(`${title} · ${text}`, 'info', 6000);
+export async function tell(id: string, title: string, text: string, poster?: string): Promise<void> { toast(`${title} · ${text}`, 'info', 6000); await note(id, title, text, undefined, poster); }
+/** The notification alone. `open`: the page of the app it leads to, where a click on it is heard. */
+export async function note(id: string, title: string, text: string, open?: string, poster?: string): Promise<void> {
   const p = ktPlugin() as unknown as { progressNote?(o: { id: string; title: string; text: string; done: boolean }): Promise<void> } | null;
   if (p?.progressNote && nativePlatform() === 'android') { await p.progressNote({ id: `alert:${id}`, title, text, done: true }).catch(() => undefined); return; }
-  if (hasNotification() && Notification.permission === 'granted') { try { new Notification(title, { body: text, silent: true, ...(poster ? { icon: poster } : {}) }); } catch { /* not here */ } }
+  if (hasNotification() && Notification.permission === 'granted') { try { const n = new Notification(title, { body: text, silent: true, ...(poster ? { icon: poster } : {}) }); if (open) n.onclick = () => { window.focus(); location.hash = `#${open}`; n.close(); }; } catch { /* not here */ } }
 }
 /** Settings → Notifications: «Send a test notification». */
 export async function sendTest(): Promise<boolean> {
@@ -111,6 +112,7 @@ export async function checkAlerts(load: (a: AlertRec) => Promise<AlertEp[] | nul
       let now: AlertEp[] | null = null; try { now = await load(a); } catch { now = null; }
       if (!now) continue;
       const d = alertNotice(a.known, now, { episodes: a.episodes, seasons: a.seasons, since: a.at }); keepKnown(a.id, d.keep);
+      if (d.tell && a.ready) { (await import('./readyAlerts')).hold(a, d.fresh); continue; }
       if (d.tell) { const season = d.tell === 'season' ? d.season : undefined; await say(a, d.fresh, season, notes.length); notes.push({ a, fresh: d.fresh, season, text: noteText(d.fresh, season) }); markUnseen(a.id); }
     }
   } finally { busy = false; }
@@ -131,9 +133,14 @@ export async function loadEpisodes(a: AlertRec): Promise<AlertEp[] | null> {
   if (!m) { const A = await import('./addonCatalog'); m = await A.addonMeta('series', a.id).catch(() => null); }
   return m ? airedKeys(m.videos, (v) => aired(v)) : null;
 }
+/** The hourly check: what is out, then the notices waiting for their subtitles. */
+async function check(): Promise<void> {
+  await checkAlerts(loadEpisodes); if (!alerts().some((a) => a.ready)) return;
+  const R = await import('./readyAlerts'); await R.checkHeld(alerts(), R.findSubs, async (a, eps) => { await R.sayReady(a, eps); markUnseen(a.id); });
+}
 let timer = 0;
 /** Starts the check: shortly after the app opens, then every hour (nothing runs while no alert is on). */
 export function startAlerts(): void {
   window.clearInterval(timer); if (!alerts().length) return;
-  setTimeout(() => void checkAlerts(loadEpisodes), 25000); timer = window.setInterval(() => void checkAlerts(loadEpisodes), 60 * 60000);
+  setTimeout(() => void check(), 25000); timer = window.setInterval(() => void check(), 60 * 60000);
 }

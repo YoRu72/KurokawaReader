@@ -15,6 +15,11 @@
 // Tabs: each a window of its own at the same place, one of them shown; one not shown yet has no window. A private tab
 // is the web view's own private mode: its cookies are its own, its pages are not in the history nor kept.
 //
+// Getting around: a tab with nothing in it is a blank page (browsenav.rs START) on which the bar's script draws the
+// start page (browsehome.js) from what `start_page` tells; Back and Forward go by the tab's own list of pages
+// (browsenav.rs Steps, told by each page how it came), so that pages that went on by themselves are passed over; at
+// the first page of a tab that another opened, Back closes it and returns there.
+//
 // What a page may do to the window is popguard.rs's `decide`: a window it opens, a jump to another site, another
 // program's link are held, and a small box in the page (browsebar.js) says where it wants to go; the same site is
 // never stopped. Three places ask: the page's script (the navigation API: what the page starts, with the user's tap
@@ -42,6 +47,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use kurokawa_shell::browserlogic as logic;
 use kurokawa_shell::net;
 
+use crate::browsenav::{self, Came, Page, Steps, START};
 use crate::browserstore;
 use crate::popguard::{self, Facts, Kind, Verdict};
 
@@ -63,6 +69,63 @@ struct Win {
     tab: String,
     private: bool,
     guard: Mutex<Guard>,
+    way: Mutex<Way>,
+}
+
+/// The tab's pages, for Back. A page's coming is known at once by its address, and how it came a moment later, by its
+/// own word: until then the likeliest is taken, and `before` is what the word is applied to.
+#[derive(Default)]
+struct Way {
+    steps: Steps,
+    before: Option<(String, Steps)>,
+    /// Back or Forward asked for: by how many, and when.
+    going: Option<(i64, Instant)>,
+    /// history.length as the last page told it (a page put in another's place leaves it as it was).
+    len: u64,
+    /// The window opens blank only to go on to its page: that blank is no start page.
+    blank: bool,
+}
+impl Way {
+    fn going(&mut self) -> Option<i64> {
+        self.going.take().filter(|(_, t)| t.elapsed() < Duration::from_secs(20)).map(|(by, _)| by)
+    }
+    /// How far off is the page Back or Forward is still on its way to: pressed again before it came, it goes on from there.
+    fn under_way(&self) -> i64 {
+        if self.before.is_some() {
+            return 0;
+        }
+        self.going.filter(|(_, t)| t.elapsed() < Duration::from_secs(20)).map(|(by, _)| by).unwrap_or(0)
+    }
+    fn arrived(&mut self, url: &str) {
+        let was = self.steps.clone();
+        let how = match self.going.filter(|(_, t)| t.elapsed() < Duration::from_secs(20)) {
+            Some((by, _)) => Came::Moved(by),
+            None if was.url() == url => Came::Same,
+            None => Came::New,
+        };
+        self.steps.came(url, how);
+        self.before = Some((url.to_string(), was));
+    }
+    /// The page's word: how (new, same, moved, load — a load of a kind the web view does not tell —), by how many, its history's length.
+    fn told(&mut self, url: &str, how: &str, by: i64, len: u64, tapped: bool) {
+        if let Some((u, was)) = self.before.take() {
+            if u == url {
+                self.steps = was;
+            }
+        }
+        if tapped {
+            self.steps.touch();
+        }
+        let going = self.going();
+        let how = match how {
+            "same" => Came::Same,
+            "moved" => Came::Moved(if by != 0 { by } else { going.unwrap_or_else(|| self.steps.toward(url)) }),
+            "load" if self.steps.url() == url || (len == self.len && len < 50 && self.steps.forward().is_none()) => Came::Same,
+            _ => Came::New,
+        };
+        self.steps.came(url, how);
+        self.len = len;
+    }
 }
 
 /// Who started the load under way.
@@ -80,6 +143,8 @@ enum Chain {
 #[derive(Default)]
 struct Guard {
     page: String,
+    /// The address counted in the history last, for this page.
+    counted: Option<String>,
     chain: Chain,
     hop: String,
     since: Option<Instant>,
@@ -124,6 +189,8 @@ struct Tab {
     opener: Option<String>,
     url: String,
     title: String,
+    /// When it was last shown (ms).
+    at: u64,
     win: Option<Arc<Win>>,
 }
 struct Tabs {
@@ -144,6 +211,8 @@ static TABS: Mutex<Tabs> = Mutex::new(Tabs { list: Vec::new(), active: String::n
 static SHOWING: Mutex<()> = Mutex::new(());
 static KEEPER: Mutex<Option<String>> = Mutex::new(None);
 static UA: Mutex<String> = Mutex::new(String::new());
+/// The word at the bar with a way back («Undo», «Go to it»), for the few seconds it is offered: the tab it was said in may be gone.
+static SAID: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
 /// (Self-test) what was handed to the app, last first.
 static HANDED: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
@@ -176,6 +245,8 @@ const SENDER_JS: &str = include_str!("browsesend.js");
 /// Every page, before the site's own scripts: the bar and its panels, the box, new windows and jumps to another site
 /// held, the title (with the browser's user agent) sent when it changes.
 const INIT_JS: &str = include_str!("browsebar.js");
+/// Set in it: the start page and the lists.
+const HOME_JS: &str = include_str!("browsehome.js");
 
 fn sender_call(win: &Win) -> String {
     let chunk = if cfg!(target_os = "macos") { logic::CHUNK_SMALL } else { logic::CHUNK };
@@ -203,7 +274,7 @@ fn bar_words(app: &AppHandle) -> Value {
 }
 
 fn init_script(app: &AppHandle, win: &Win) -> String {
-    INIT_JS.replacen("__S__", &sender_call(win), 1).replacen("__CMD__", &js_str(&win.cmd), 1).replacen("__C__", &bar_words(app).to_string(), 1)
+    INIT_JS.replacen("__HOME__", HOME_JS, 1).replacen("__S__", &sender_call(win), 1).replacen("__CMD__", &js_str(&win.cmd), 1).replacen("__C__", &bar_words(app).to_string(), 1)
 }
 
 /* ---------- the tabs ---------- */
@@ -223,27 +294,147 @@ fn tell(app: &AppHandle, win: &Win, o: Value) -> bool {
     eval_in(app, &win.label, &format!("(function(){{var S=window[{}];if(S)S.run({},{});}})();", js_str(&win.key()), js_str(&win.cmd), o))
 }
 
-/// What the bar of the shown tab draws: the tabs, the page's site and its choice, what was held.
+/// A page as the bar shows it: its name, and where it is.
+fn shown(x: &Value) -> Value {
+    let s = |k: &str| x[k].as_str().unwrap_or("");
+    let mut o = json!({ "url": s("url"), "name": browsenav::name(s("title"), s("url")), "under": browsenav::under(s("title"), s("url")), "site": popguard::site_of_url(s("url")) });
+    for k in ["folder", "at"] {
+        if !x[k].is_null() {
+            o[k] = x[k].clone();
+        }
+    }
+    o
+}
+fn tab_shown(x: &Tab, active: &str) -> Value {
+    json!({ "id": x.id, "url": x.url, "name": browsenav::name(&x.title, &x.url), "under": browsenav::under(&x.title, &x.url), "start": browsenav::is_start(&x.url), "private": x.private, "active": x.id == active })
+}
+
+/// The start page: the tabs to go on with, the folders and bookmarks (the first ones), the last sites.
+fn start_page(app: &AppHandle, win: &Win) -> Value {
+    const TILES: usize = 14;
+    let (marks, folders, seen) = store(app, |s| (s.list("bookmarks"), s.list("folders"), s.list("history")));
+    let loose: Vec<Value> = marks.iter().filter(|x| x["folder"].as_str().unwrap_or("").is_empty()).map(shown).collect();
+    let most = TILES.saturating_sub(folders.len()).max(4);
+    let mut o = json!({ "private": win.private, "folders": folders, "marks": loose.iter().take(most).collect::<Vec<_>>(), "next": loose.get(most).map(|x| x["url"].clone()) });
+    if !win.private {
+        let (mut open, mut sites): (Vec<Value>, Vec<Value>) = (vec![], vec![]);
+        {
+            let t = lock(&TABS);
+            let mut l: Vec<&Tab> = t.list.iter().filter(|x| !x.private && x.id != win.tab && !browsenav::is_start(&x.url)).collect();
+            l.sort_by(|a, b| b.at.cmp(&a.at));
+            o["tabs"] = json!(l.len());
+            open.extend(l.iter().take(4).map(|x| tab_shown(x, "")));
+        }
+        let mut known = HashSet::new();
+        for x in seen.iter() {
+            if sites.len() < 5 && known.insert(browsenav::host(x["url"].as_str().unwrap_or(""))) {
+                sites.push(shown(x));
+            }
+        }
+        o["open"] = json!(open);
+        o["last"] = json!(sites);
+    }
+    o
+}
+
+/// What the bar of the shown tab draws: the tabs, the page's site and its choice, what was held, whether Back has where to go.
 fn tell_state(app: &AppHandle) {
     let win = match current() {
         Some(w) => w,
         None => return,
     };
-    let tabs: Vec<Value> = {
+    let (tabs, opener) = {
         let t = lock(&TABS);
-        t.list.iter().map(|x| json!({ "id": x.id, "title": x.title, "url": x.url, "private": x.private, "active": x.id == t.active })).collect()
+        let opener = t.list.iter().find(|x| x.id == win.tab).and_then(|x| x.opener.clone()).map(|o| t.list.iter().any(|x| x.id == o)).unwrap_or(false);
+        (t.list.iter().map(|x| tab_shown(x, &t.active)).collect::<Vec<_>>(), opener)
     };
     let (page, dropped, drops) = {
         let g = lock(&win.guard);
         (g.page.clone(), g.dropped.len(), g.dropped.iter().rev().take(60).rev().map(|(k, u)| json!([k, u])).collect::<Vec<_>>())
     };
+    let (back, fwd) = {
+        let w = lock(&win.way);
+        (w.steps.back().is_some() || opener, w.steps.forward().is_some())
+    };
     let site = popguard::site_of_url(&page);
-    let (rule, marked, ads) = store(app, |s| (s.rule(&site), s.marked(&page), s.adblock()));
-    tell(app, &win, json!({ "op": "state", "tabs": tabs, "site": site, "rule": rule, "marked": marked, "adblock": ads, "dropped": dropped, "drops": drops, "private": win.private }));
+    let (rule, marked, ads, prefs, engine, closed) = store(app, |s| (s.rule(&site), s.marked(&page), s.adblock(), s.prefs(), s.engine(), s.list("closed")));
+    let home = if page.starts_with(START) { start_page(app, &win) } else { Value::Null };
+    let mut o = json!({ "op": "state", "tabs": tabs, "site": site, "rule": rule, "marked": marked, "adblock": ads, "dropped": dropped, "drops": drops, "private": win.private, "back": back, "fwd": fwd, "prefs": prefs, "engine": engine.1, "engineName": engine.0, "home": home, "closed": closed.iter().map(shown).collect::<Vec<_>>() });
+    if let Some((_, w)) = lock(&SAID).as_ref().filter(|(t, _)| t.elapsed() < Duration::from_secs(6)) {
+        o["snack"] = w.clone();
+    }
+    tell(app, &win, o);
 }
-fn tell_lists(app: &AppHandle, win: &Win) {
-    let (b, h) = store(app, |s| (s.list("bookmarks"), s.list("history")));
-    tell(app, win, json!({ "op": "state", "bookmarks": b, "history": h.into_iter().take(200).collect::<Vec<_>>() }));
+/// A word at the bar with a way back or on: `go` is the command its button gives.
+fn offer(app: &AppHandle, word: (&str, &str), act: (&str, &str), n: Option<usize>, go: Value) {
+    let mut o = json!({ "id": format!("s{}", SEQ.fetch_add(1, Ordering::SeqCst)), "word": word.0, "en": word.1, "act": act.0, "actEn": act.1, "do": go });
+    if let Some(n) = n {
+        o["n"] = json!(n);
+    }
+    *lock(&SAID) = Some((Instant::now(), o));
+    tell_state(app);
+}
+const UNDO: (&str, &str) = ("undo", "Undo");
+
+/// The bookmarks and the history: what has the words typed (`q`), the newest `n` of the history.
+fn tell_lists(app: &AppHandle, win: &Win, o: &Value) {
+    let (b, f, h) = store(app, |s| (s.list("bookmarks"), s.list("folders"), s.list("history")));
+    let n = o["n"].as_u64().unwrap_or(200).clamp(1, 1000) as usize;
+    let q = o["q"].as_str().unwrap_or("").to_lowercase();
+    let h: Vec<Value> = h.iter().filter(|x| q.split_whitespace().all(|w| browsenav::bare(x["url"].as_str().unwrap_or("")).to_lowercase().contains(w) || x["title"].as_str().unwrap_or("").to_lowercase().contains(w))).map(shown).collect();
+    let more = h.len() > n;
+    tell(app, win, json!({ "op": "state", "bookmarks": b.iter().map(shown).collect::<Vec<_>>(), "folders": f, "history": h.into_iter().take(n).collect::<Vec<_>>(), "more": more }));
+}
+/// What fits the words typed; none typed yet (over a page): the pages opened most, one of each site.
+fn suggest(app: &AppHandle, win: &Win, q: &str) {
+    let (marks, seen) = store(app, |s| (s.list("bookmarks"), s.list("history")));
+    let page = |kind: &'static str, x: &Value| Page { kind, id: String::new(), url: x["url"].as_str().unwrap_or("").to_string(), title: x["title"].as_str().unwrap_or("").to_string(), n: x["n"].as_u64().unwrap_or(1) };
+    let here = lock(&win.guard).page.clone();
+    let list: Vec<Page> = if q.is_empty() {
+        let mut l: Vec<Page> = if here.starts_with(START) || win.private { vec![] } else { seen.iter().map(|x| page("seen", x)).collect() };
+        l.sort_by(|a, b| b.n.cmp(&a.n));
+        let mut known = HashSet::from([browsenav::host(&here)]);
+        l.retain(|p| known.insert(browsenav::host(&p.url)));
+        l.truncate(6);
+        l
+    } else {
+        let mut all: Vec<Page> = lock(&TABS).list.iter().filter(|x| x.id != win.tab && x.private == win.private && !browsenav::is_start(&x.url)).map(|x| Page { kind: "tab", id: x.id.clone(), url: x.url.clone(), title: x.title.clone(), n: 0 }).collect();
+        all.extend(marks.iter().map(|x| page("mark", x)));
+        all.extend(seen.iter().map(|x| page("seen", x)));
+        browsenav::suggest(q, &all, 7)
+    };
+    let l: Vec<Value> = list.iter().map(|p| json!({ "kind": p.kind, "id": p.id, "url": p.url, "name": browsenav::name(&p.title, &p.url), "under": browsenav::under(&p.title, &p.url) })).collect();
+    tell(app, win, json!({ "op": "found", "q": q, "list": l }));
+}
+
+/* ---------- back and forward ---------- */
+
+/// To another of the tab's pages, by how many; none before it — the page that opened the tab.
+fn step(app: &AppHandle, win: &Arc<Win>, by: Option<i64>, back: bool) {
+    match by {
+        Some(by) => {
+            let to = {
+                let mut w = lock(&win.way);
+                let all = w.under_way() + by;
+                w.going = Some((all, Instant::now()));
+                w.steps.touch();
+                w.steps.at(all)
+            };
+            // (The user's own way back, wherever it leads: not asked about.)
+            lock(&win.guard).begin(Chain::App, &to);
+            tell(app, win, json!({ "op": "step", "by": by }));
+        }
+        None if back => {
+            let opened = {
+                let t = lock(&TABS);
+                t.list.iter().find(|x| x.id == win.tab).and_then(|x| x.opener.as_ref()).map(|o| t.list.iter().any(|x| x.id == *o)).unwrap_or(false)
+            };
+            if opened {
+                close_tab(app, &win.tab);
+            }
+        }
+        None => {}
+    }
 }
 
 /* ---------- what a page may do ---------- */
@@ -401,9 +592,7 @@ fn answered(app: &AppHandle, win: &Arc<Win>, how: &str) {
             lock(&win.guard).popup = Some(a.to.clone());
             tell(app, win, json!({ "op": "popup", "url": a.to }));
         }
-        "tab" => {
-            let _ = open_tab(app, &a.to, win.private, Some(win.tab.clone()));
-        }
+        "tab" => open_behind(app, &a.to, win),
         "app" => open_app(app, win, &a.to),
         _ => {
             if how == "block" {
@@ -463,15 +652,18 @@ fn gate(app: &AppHandle, win: &Arc<Win>, url: &str) -> bool {
 
 /// A page shown: its site remembered, what the last one tried forgotten.
 fn arrived(app: &AppHandle, win: &Arc<Win>, url: &str) {
-    if url.starts_with("about:") {
+    let start = browsenav::is_start(url);
+    if start && std::mem::take(&mut lock(&win.way).blank) || !start && url.starts_with("about:") {
         return;
     }
+    lock(&win.way).arrived(url);
     {
         let mut g = lock(&win.guard);
         if popguard::host_of(&g.page) != popguard::host_of(url) {
             g.refused.clear();
         }
         g.page = url.to_string();
+        g.counted = None;
         g.chain = Chain::None;
         g.grant = None;
         g.dropped.clear();
@@ -602,6 +794,31 @@ pub fn cookie_list(app: &AppHandle, url: &str) -> Vec<kt_core::videotools::NsCoo
     }
 }
 
+/// How many cookies the page's site keeps here, all of them taken away with `clear`; None where the web view does not
+/// tell. Off the main thread.
+fn cookies_here(app: &AppHandle, win: &Win, clear: bool) -> Option<usize> {
+    #[cfg(kt_cookie_read)]
+    {
+        let url = lock(&win.guard).page.clone();
+        let w = app.get_webview_window(&win.label)?;
+        let l = w.cookies_for_url(url.parse().ok()?).ok()?;
+        let n = l.len();
+        #[cfg(kt_cookie_delete)]
+        if clear {
+            for c in l {
+                let _ = w.delete_cookie(c);
+            }
+        }
+        let _ = clear;
+        Some(n)
+    }
+    #[cfg(not(kt_cookie_read))]
+    {
+        let _ = (app, win, clear);
+        None
+    }
+}
+
 fn current_url(app: &AppHandle) -> String {
     current().and_then(|w| app.get_webview_window(&w.label)).and_then(|w| w.url().ok()).map(|u| u.to_string()).unwrap_or_default()
 }
@@ -611,7 +828,7 @@ fn hand_download(app: &AppHandle, win: Option<Arc<Win>>, url: String, name: Stri
     let app = app.clone();
     std::thread::spawn(move || {
         let win = win.or_else(current);
-        let referer = win.as_ref().map(|w| lock(&w.guard).page.clone()).filter(|p| !p.is_empty()).unwrap_or_else(|| current_url(&app));
+        let referer = win.as_ref().map(|w| lock(&w.guard).page.clone()).filter(|p| is_web(p)).unwrap_or_else(|| current_url(&app));
         if let Some(w) = &win {
             lock(&w.guard).chain = Chain::None;
         }
@@ -657,18 +874,24 @@ fn handle(app: &AppHandle, win: &Arc<Win>, rid: &str, meta: Value, body: Vec<u8>
                 let (app, win) = (app.clone(), win.clone());
                 std::thread::spawn(move || {
                     if let Some(w) = app.get_webview_window(&win.label) {
-                        let _ = w.set_title(&format!("{} — Kurokawa Tools", t));
                         // (The address is the window's own, not the page's word for it.)
                         let url = w.url().map(|u| u.to_string()).unwrap_or_default();
+                        let _ = w.set_title(&if browsenav::is_start(&url) { "Kurokawa Tools".to_string() } else { format!("{} — Kurokawa Tools", t) });
                         if is_web(&url) {
-                            lock(&win.guard).page = url.clone();
+                            // (Its title a moment after it, or changed since: the same visit.)
+                            let again = {
+                                let mut g = lock(&win.guard);
+                                g.page = url.clone();
+                                g.counted.replace(url.clone()).as_deref() == Some(url.as_str())
+                            };
+                            lock(&win.way).steps.title(&t);
                             set_tab(&win.tab, |x| {
                                 x.url = url.clone();
                                 x.title = t.clone();
                             });
                             if !win.private {
                                 let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-                                store(&app, |s| s.visited(&url, &t, at));
+                                store(&app, |s| s.change(&json!({ "op": "visited", "url": url, "title": t, "again": again }), at));
                             }
                         }
                     }
@@ -755,21 +978,91 @@ fn command(app: &AppHandle, win: &Arc<Win>, o: &Value) {
         "go" if s("url").get(..7).map(|x| x.eq_ignore_ascii_case("magnet:")).unwrap_or(false) => hand_download(app, Some(win.clone()), s("url"), String::new()),
         "go" => {
             if is_web(&s("url")) {
+                lock(&win.way).steps.touch();
                 let_go(app, win, &s("url"), Chain::App);
             }
+        }
+        "back" => {
+            let by = {
+                let w = lock(&win.way);
+                w.steps.from(w.under_way()).back()
+            };
+            step(app, win, by, true);
+        }
+        "forward" => {
+            let by = {
+                let w = lock(&win.way);
+                w.steps.from(w.under_way()).forward()
+            };
+            step(app, win, by, false);
+        }
+        "step" => step(app, win, o["by"].as_i64().filter(|n| *n != 0), false),
+        "steps" => {
+            let back = o["back"].as_bool().unwrap_or(true);
+            let l: Vec<Value> = lock(&win.way).steps.places(back).into_iter().map(|(by, u, t)| json!({ "by": by, "start": browsenav::is_start(&u), "url": u, "name": browsenav::name(&t, &u), "under": browsenav::under(&t, &u) })).collect();
+            tell(app, win, json!({ "op": "steps", "back": back, "list": l }));
+        }
+        // (Stopped: the page asked for does not come.)
+        "halt" => lock(&win.way).going = None,
+        "touch" => lock(&win.way).steps.touch(),
+        "came" => {
+            lock(&win.way).told(&s("url"), &s("how"), o["by"].as_i64().unwrap_or(0), o["len"].as_u64().unwrap_or(0), o["tap"].as_bool().unwrap_or(false));
+            tell_state(app);
+        }
+        "suggest" => suggest(app, win, s("q").trim()),
+        // (The clipboard is read at this click alone.)
+        "paste" => {
+            use tauri_plugin_clipboard_manager::ClipboardExt;
+            let t: String = app.clipboard().read_text().unwrap_or_default().trim().chars().take(4000).collect();
+            tell(app, win, json!({ "op": "paste", "text": t }));
         }
         // (The user's own new tab — the middle button, one of the blocked opened after all —: a site blocked stays so.)
         "tab" => {
             let site = popguard::site_of_url(&s("url"));
             if is_web(&s("url")) && store(app, |x| x.rule(&site)) != "block" {
-                let _ = open_tab(app, &s("url"), win.private, Some(win.tab.clone()));
+                if o["behind"].as_bool().unwrap_or(false) {
+                    open_behind(app, &s("url"), win);
+                } else {
+                    let _ = open_tab(app, &s("url"), win.private, Some(win.tab.clone()));
+                }
             }
         }
         "new" => {
-            let _ = open_tab(app, HOME, o["private"].as_bool().unwrap_or(false), None);
+            let _ = open_tab(app, START, o["private"].as_bool().unwrap_or(false), None);
         }
+        // (`leave`: from a start page, which has done its work.)
         "show" => {
-            let _ = show(app, &s("id"));
+            if show(app, &s("id")).is_ok() && o["leave"].as_bool().unwrap_or(false) && s("id") != win.tab {
+                close_tab(app, &win.tab);
+            }
+        }
+        "closeMany" => close_many(app, win, o["keep"].as_bool().unwrap_or(false)),
+        "reopen" => reopen(app, o["i"].as_u64().unwrap_or(0) as usize, o["n"].as_u64().unwrap_or(1).clamp(1, 25) as usize),
+        "clearClosed" => {
+            store(app, |x| x.change(&json!({ "op": "clearClosed" }), 0));
+            tell_state(app);
+        }
+        "moveTab" => {
+            {
+                let mut t = lock(&TABS);
+                if let Some(i) = t.list.iter().position(|x| x.id == s("id")) {
+                    let x = t.list.remove(i);
+                    let to = t.list.iter().position(|y| y.id == s("before")).or_else(|| t.list.iter().rposition(|y| y.private == x.private).map(|n| n + 1)).unwrap_or(t.list.len());
+                    t.list.insert(to, x);
+                }
+            }
+            keep_tabs(app);
+            tell_state(app);
+        }
+        "nth" => {
+            let id = {
+                let t = lock(&TABS);
+                let n = o["n"].as_u64().unwrap_or(1) as usize;
+                if n == 9 { t.list.last() } else { t.list.get(n.saturating_sub(1)) }.map(|x| x.id.clone())
+            };
+            if let Some(id) = id {
+                let _ = show(app, &id);
+            }
         }
         "close" => close_tab(app, if s("id").is_empty() { &win.tab } else { o["id"].as_str().unwrap_or("") }),
         "next" => {
@@ -791,15 +1084,30 @@ fn command(app: &AppHandle, win: &Arc<Win>, o: &Value) {
             }
             tell_state(app);
         }
-        "unmark" | "forget" | "clearHistory" | "lists" => {
-            store(app, |x| match o["act"].as_str() {
-                Some("unmark") => x.mark(&s("url"), "", false),
-                Some("forget") => x.forget(&s("url")),
-                Some("clearHistory") => x.clear_history(),
-                _ => {}
-            });
-            tell_lists(app, win);
-            tell_state(app);
+        "lists" => tell_lists(app, win, o),
+        // (The book's own changes, by the names browserstore.rs knows them by.)
+        k @ ("unmark" | "putMark" | "editMark" | "moveMark" | "addFolder" | "renameFolder" | "dropFolder" | "forget" | "forgetSite" | "clearHistory" | "pref") => {
+            let was = store(app, |x| x.list("bookmarks"));
+            let mut c = o.clone();
+            c["op"] = json!(if k == "putMark" { "mark" } else { k });
+            store(app, |x| x.change(&c, 0));
+            if k == "pref" && s("key") == "zoom" {
+                zoom_all(app);
+            }
+            tell_lists(app, win, &json!({}));
+            match was.iter().position(|x| x["url"].as_str() == Some(s("url").as_str())) {
+                Some(i) if k == "unmark" => offer(app, ("removed", "Removed"), UNDO, None, json!({ "act": "putMark", "url": was[i]["url"], "title": was[i]["title"], "folder": was[i]["folder"], "at": i })),
+                _ => tell_state(app),
+            }
+        }
+        "site" => {
+            let n = cookies_here(app, win, false);
+            tell(app, win, json!({ "op": "state", "cookies": n.map(|n| n as i64).unwrap_or(-1) }));
+        }
+        "clearCookies" => {
+            cookies_here(app, win, true);
+            tell(app, win, json!({ "op": "say", "word": "cleared", "en": "Cleared" }));
+            eval_in(app, &win.label, "location.reload();");
         }
         "rule" => {
             store(app, |x| x.set_rule(&s("site"), &s("rule")));
@@ -892,9 +1200,7 @@ fn on_download(app: &AppHandle, win: Option<&Arc<Win>>, event: tauri::webview::D
 
 /* ---------- the windows ---------- */
 
-const HOME: &str = "https://duckduckgo.com/";
-
-fn new_win(tab: &str, private: bool) -> Arc<Win> {
+fn new_win(tab: &str, private: bool, url: &str, blank: bool) -> Arc<Win> {
     Arc::new(Win {
         label: format!("{}browse-{}", PREFIX, SEQ.fetch_add(1, Ordering::SeqCst)),
         nonce: logic::nonce(),
@@ -904,6 +1210,7 @@ fn new_win(tab: &str, private: bool) -> Arc<Win> {
         tab: tab.to_string(),
         private,
         guard: Mutex::new(Guard::default()),
+        way: Mutex::new(Way { steps: Steps::new(url, ""), blank, ..Way::default() }),
     })
 }
 
@@ -959,7 +1266,7 @@ pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
     };
     match there {
         Some(id) => show(app, &id),
-        None => open_tab(app, if u.is_empty() { HOME } else { &u }, false, None),
+        None => open_tab(app, if u.is_empty() { START } else { &u }, false, None),
     }
 }
 
@@ -974,10 +1281,11 @@ fn restore(app: &AppHandle) {
     for x in l {
         let url = x["url"].as_str().unwrap_or("").to_string();
         if is_web(&url) {
-            t.list.push(Tab { id: format!("t{}", SEQ.fetch_add(1, Ordering::SeqCst)), private: false, opener: None, url, title: x["title"].as_str().unwrap_or("").to_string(), win: None });
+            t.list.push(Tab { id: format!("t{}", SEQ.fetch_add(1, Ordering::SeqCst)), private: false, opener: None, url, title: x["title"].as_str().unwrap_or("").to_string(), at: x["at"].as_u64().unwrap_or(0), win: None });
         }
     }
-    if let Some(x) = t.list.get(at).or_else(|| t.list.first()) {
+    // (Past the last one: the start page was on screen.)
+    if let Some(x) = t.list.get(at) {
         let id = x.id.clone();
         t.active = id;
     }
@@ -986,22 +1294,108 @@ fn keep_tabs(app: &AppHandle) {
     let (l, at) = {
         let t = lock(&TABS);
         let l: Vec<&Tab> = t.list.iter().filter(|x| !x.private && is_web(&x.url)).collect();
-        (l.iter().map(|x| json!({ "url": x.url, "title": x.title })).collect::<Vec<_>>(), l.iter().position(|x| x.id == t.active).unwrap_or(0))
+        (l.iter().map(|x| json!({ "url": x.url, "title": x.title, "at": x.at })).collect::<Vec<_>>(), l.iter().position(|x| x.id == t.active).unwrap_or(l.len()))
     };
     store(app, |s| s.keep_tabs(l, at));
 }
 
-fn open_tab(app: &AppHandle, url: &str, private: bool, opener: Option<String>) -> Result<(), String> {
-    if url.parse::<tauri::Url>().is_err() || !is_web(url) {
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+fn new_tab(url: &str, private: bool, opener: Option<String>) -> Result<String, String> {
+    if url != START && (url.parse::<tauri::Url>().is_err() || !is_web(url)) {
         return Err("Bad address".to_string());
     }
     let id = format!("t{}", SEQ.fetch_add(1, Ordering::SeqCst));
-    {
-        let mut t = lock(&TABS);
-        let at = t.list.iter().position(|x| x.id == t.active).map(|i| i + 1).unwrap_or(t.list.len());
-        t.list.insert(at, Tab { id: id.clone(), private, opener, url: url.to_string(), title: String::new(), win: None });
+    let mut t = lock(&TABS);
+    let mut at = t.list.iter().position(|x| x.id == t.active).map(|i| i + 1).unwrap_or(t.list.len());
+    // (After those the same page opened before.)
+    while opener.is_some() && t.list.get(at).map(|x| x.opener == opener).unwrap_or(false) {
+        at += 1;
     }
+    t.list.insert(at, Tab { id: id.clone(), private, opener, url: url.to_string(), title: String::new(), at: 0, win: None });
+    Ok(id)
+}
+fn open_tab(app: &AppHandle, url: &str, private: bool, opener: Option<String>) -> Result<(), String> {
+    let id = new_tab(url, private, opener)?;
     show(app, &id)
+}
+/// A link opened in a tab behind the page: it loads there, the page stays, the way there is offered.
+fn open_behind(app: &AppHandle, url: &str, win: &Win) {
+    if let Ok(id) = new_tab(url, win.private, Some(win.tab.clone())) {
+        if let Ok(w) = make(app, &id, url, win.private) {
+            set_tab(&id, |t| t.win = Some(w));
+        }
+        keep_tabs(app);
+        offer(app, ("openedTab", "Opened in a new tab"), ("goTo", "Go to it"), None, json!({ "act": "show", "id": id }));
+    }
+}
+/// The tab closed last (`i`: another of those closed lately), or the last `n` of them, opened again where they stood.
+fn reopen(app: &AppHandle, i: usize, n: usize) {
+    let mut last = None;
+    for _ in 0..n {
+        let x = store(app, |s| {
+            let x = s.list("closed").get(i).cloned();
+            s.change(&json!({ "op": "reopened", "i": i }), 0);
+            x
+        });
+        let Some(x) = x else { break };
+        if let Ok(id) = new_tab(x["url"].as_str().unwrap_or(""), false, None) {
+            let mut t = lock(&TABS);
+            if let Some(p) = t.list.iter().position(|y| y.id == id) {
+                let mut y = t.list.remove(p);
+                y.title = x["title"].as_str().unwrap_or("").to_string();
+                let to = (x["i"].as_u64().unwrap_or(u64::MAX) as usize).min(t.list.len());
+                t.list.insert(to, y);
+            }
+            last = Some(id);
+        }
+    }
+    *lock(&SAID) = None;
+    if let Some(id) = last {
+        let _ = show(app, &id);
+    }
+}
+/// The other tabs closed, or every one: the private and the others each by themselves.
+fn close_many(app: &AppHandle, win: &Win, keep: bool) {
+    let gone: Vec<String> = lock(&TABS).list.iter().filter(|x| x.private == win.private && !(keep && x.id == win.tab)).map(|x| x.id.clone()).collect();
+    if gone.is_empty() || !keep && open_tab(app, START, false, None).is_err() {
+        return;
+    }
+    let mut n = 0;
+    // (The last first: each then comes back to its own place, in the order they are put back.)
+    for id in gone.iter().rev() {
+        n += close_quietly(app, id) as usize;
+    }
+    keep_tabs(app);
+    if n > 0 {
+        offer(app, ("tabsClosed", "Tabs closed: {n}"), UNDO, Some(n), json!({ "act": "reopen", "n": n }));
+    } else {
+        tell_state(app);
+    }
+}
+/// A tab taken away (not the one shown); true when it is among those closed lately.
+fn close_quietly(app: &AppHandle, id: &str) -> bool {
+    let (i, x) = {
+        let mut t = lock(&TABS);
+        match t.list.iter().position(|x| x.id == id) {
+            Some(i) => (i, t.list.remove(i)),
+            None => return false,
+        }
+    };
+    if let Some(w) = x.win.as_ref().and_then(|w| app.get_webview_window(&w.label)) {
+        let _ = w.destroy();
+    }
+    note_closed(app, &x, i)
+}
+/// (Not a private one, not a start page.)
+fn note_closed(app: &AppHandle, x: &Tab, i: usize) -> bool {
+    let kept = !x.private && is_web(&x.url);
+    if kept {
+        store(app, |s| s.change(&json!({ "op": "closed", "tab": { "url": x.url, "title": x.title, "i": i } }), 0));
+    }
+    kept
 }
 
 /// A tab brought to the front: its window made when it has none, in the place of the one shown before.
@@ -1028,6 +1422,7 @@ fn show(app: &AppHandle, id: &str) -> Result<(), String> {
         }
     };
     lock(&TABS).active = id.to_string();
+    set_tab(id, |t| t.at = now_ms());
     if let Some(w) = app.get_webview_window(&win.label) {
         let same = old.as_ref().map(|o| o.label == win.label).unwrap_or(false);
         if !same {
@@ -1060,7 +1455,7 @@ fn show(app: &AppHandle, id: &str) -> Result<(), String> {
 }
 
 fn close_tab(app: &AppHandle, id: &str) {
-    let (gone, next) = {
+    let (gone, next, at) = {
         let mut t = lock(&TABS);
         let i = match t.list.iter().position(|x| x.id == id) {
             Some(i) => i,
@@ -1070,8 +1465,9 @@ fn close_tab(app: &AppHandle, id: &str) {
         let was = t.active == x.id;
         let back = x.opener.clone().filter(|o| t.list.iter().any(|y| y.id == *o));
         let next = if was { back.or_else(|| t.list.get(i.min(t.list.len().saturating_sub(1))).map(|y| y.id.clone())) } else { None };
-        (x, next)
+        (x, next, i)
     };
+    let kept = note_closed(app, &gone, at);
     let w = gone.win.and_then(|w| app.get_webview_window(&w.label));
     if let (Some(w), true) = (&w, next.is_some()) {
         *lock(&PLACE) = Some(Place { pos: w.outer_position().ok(), size: w.inner_size().ok(), max: w.is_maximized().unwrap_or(false) });
@@ -1083,7 +1479,11 @@ fn close_tab(app: &AppHandle, id: &str) {
         let _ = w.destroy();
     }
     keep_tabs(app);
-    tell_state(app);
+    if kept {
+        offer(app, ("tabClosed", "Tab closed"), UNDO, None, json!({ "act": "reopen" }));
+    } else {
+        tell_state(app);
+    }
 }
 
 /// The browser's window closed: every tab's with it; the tabs themselves kept for the next time, but the private ones.
@@ -1091,7 +1491,9 @@ fn leave(app: &AppHandle) {
     let gone: Vec<Arc<Win>> = {
         let mut t = lock(&TABS);
         let l = t.list.iter_mut().filter_map(|x| x.win.take()).collect();
-        t.list.retain(|x| !x.private);
+        // (A start page left behind another tab is nothing to come back to.)
+        let active = t.active.clone();
+        t.list.retain(|x| !x.private && (is_web(&x.url) || x.id == active));
         l
     };
     keep_tabs(app);
@@ -1105,11 +1507,17 @@ fn leave(app: &AppHandle) {
 /// A tab's window, not shown yet.
 fn make(app: &AppHandle, tab: &str, url: &str, private: bool) -> Result<Arc<Win>, String> {
     keep_profile(app);
-    let win = new_win(tab, private);
-    lock(&win.guard).begin(Chain::App, url);
+    let watched = url != START && crate::mediawatch::watch_built();
+    let win = new_win(tab, private, url, watched);
+    {
+        let mut g = lock(&win.guard);
+        g.begin(Chain::App, url);
+        if url == START {
+            g.page = START.to_string();
+        }
+    }
     // (Where the web view's own answers are watched, the window opens blank and goes to the page once the watch is on:
     // a page that loads before it would have its media unseen — mediawatch.rs. location.replace: no blank in its history.)
-    let watched = crate::mediawatch::watch_built();
     let first = if watched { "about:blank" } else { url };
     let external = match first.parse() {
         Ok(x) => tauri::WebviewUrl::External(x),
@@ -1125,8 +1533,16 @@ fn make(app: &AppHandle, tab: &str, url: &str, private: bool) -> Result<Arc<Win>
         .incognito(private)
         .initialization_script(init_script(app, &win).as_str())
         .on_page_load(move |_w, p| {
+            let u = p.url().to_string();
             if matches!(p.event(), tauri::webview::PageLoadEvent::Started) {
-                arrived(&at_app, &at_win, p.url().as_str());
+                arrived(&at_app, &at_win, &u);
+            } else if lock(&at_win.guard).page.starts_with(START) && browsenav::is_start(&u) {
+                // (A web view that ran no script on a blank page is given it here; one that did, what the page shows.)
+                let (app, win) = (at_app.clone(), at_win.clone());
+                std::thread::spawn(move || {
+                    eval_in(&app, &win.label, &format!("if(!window[{}]){{{}}}", js_str(&win.key()), init_script(&app, &win)));
+                    tell_state(&app);
+                });
             }
         })
         .on_navigation(move |x| on_nav(&nav_app, &nav_win, x.as_str()));
@@ -1152,14 +1568,59 @@ fn make(app: &AppHandle, tab: &str, url: &str, private: bool) -> Result<Arc<Win>
         }
     }
     b.build().map_err(|e| e.to_string())?;
+    zoom(app, &win.label);
+    #[cfg(all(windows, feature = "wv2", kt_wv2_single))]
+    watch_taps(app, &win);
     // (The hybrid: its answers' content types watched where the web view tells them — mediawatch.rs.)
     crate::mediawatch::attach(app, &win.label);
     if watched {
         if let Some(w) = app.get_webview_window(&win.label) {
             let _ = w.eval(&format!("location.replace({});", js_str(url)));
         }
+    } else if url == START {
+        // (The shell loads no blank page by itself, and one never loaded runs no script: the start page would stay empty.)
+        if let (Some(w), Ok(u)) = (app.get_webview_window(&win.label), START.parse()) {
+            let _ = w.navigate(u);
+        }
     }
     Ok(win)
+}
+
+/// Whether the user's own press started what a page goes on to, as WebView2 tells it: a page left that way is one to come
+/// back to (browsenav.rs). The page's script says the same only where saying it does no harm (browsebar.js touch).
+#[cfg(all(windows, feature = "wv2", kt_wv2_single))]
+fn watch_taps(app: &AppHandle, win: &Arc<Win>) {
+    let Some(w) = app.get_webview_window(&win.label) else { return };
+    let win = win.clone();
+    let _ = w.with_webview(move |pw| unsafe {
+        let Ok(core) = pw.controller().CoreWebView2() else { return };
+        let handler = webview2_com::NavigationStartingEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let (mut by, mut u) = (windows::core::BOOL(0), windows::core::PWSTR::null());
+            args.IsUserInitiated(&mut by)?;
+            args.Uri(&mut u)?;
+            if by.as_bool() && !webview2_com::take_pwstr(u).starts_with("https://kr-lane.invalid/") {
+                lock(&win.way).steps.touch();
+            }
+            Ok(())
+        }));
+        let mut token = Default::default();
+        let _ = core.add_NavigationStarting(&handler, &mut token);
+    });
+}
+
+/// The pages' size, the user's choice.
+fn zoom(app: &AppHandle, label: &str) {
+    let z = store(app, |s| s.prefs())["zoom"].as_f64().unwrap_or(100.0).clamp(50.0, 200.0);
+    if let Some(w) = app.get_webview_window(label) {
+        let _ = w.set_zoom(z / 100.0);
+    }
+}
+fn zoom_all(app: &AppHandle) {
+    let l: Vec<String> = lock(&TABS).list.iter().filter_map(|x| x.win.as_ref().map(|w| w.label.clone())).collect();
+    for x in l {
+        zoom(app, &x);
+    }
 }
 
 /// A new window asked of the web view itself: true — its own pop-up (a sign-in of a site allowed, or let through in the
@@ -1227,7 +1688,8 @@ pub async fn kt_browse(app: AppHandle, o: Value) -> Result<bool, String> {
 #[tauri::command]
 pub async fn kt_browser_data(app: AppHandle, o: Value) -> Result<Value, String> {
     let r = store(&app, |s| s.op(&o));
-    tell_state(&app);
+    // (Off the main thread, as every word to a window.)
+    std::thread::spawn(move || tell_state(&app));
     Ok(r)
 }
 
@@ -1276,8 +1738,9 @@ pub async fn kt_selftest_browse(app: AppHandle, o: Value) -> Result<Value, Strin
         "state" => {
             let tabs: Vec<Value> = lock(&TABS).list.iter().map(|t| json!({ "url": t.url, "title": t.title, "private": t.private })).collect();
             // (One lock, taken once: a second in the same expression would wait for the first for ever.)
-            let (ask, dropped) = win.map(|w| { let g = lock(&w.guard); (g.ask.as_ref().map(|a| a.to.clone()), g.dropped.len()) }).unwrap_or((None, 0));
-            Ok(json!({ "tabs": tabs, "ask": ask, "dropped": dropped, "newWindow": cfg!(kt_new_window) }))
+            let (ask, dropped) = win.as_ref().map(|w| { let g = lock(&w.guard); (g.ask.as_ref().map(|a| a.to.clone()), g.dropped.len()) }).unwrap_or((None, 0));
+            let (back, fwd, start) = win.map(|w| { let y = lock(&w.way); (y.steps.back().is_some(), y.steps.forward().is_some(), browsenav::is_start(y.steps.url())) }).unwrap_or_default();
+            Ok(json!({ "tabs": tabs, "ask": ask, "dropped": dropped, "newWindow": cfg!(kt_new_window), "back": back, "fwd": fwd, "start": start }))
         }
         "list" => Ok(Value::Array(
             app.webview_windows()

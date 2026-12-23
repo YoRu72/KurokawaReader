@@ -13,6 +13,7 @@ import { cached, fresh, keep, ready } from '../anime/listCache';
 import { whenShown } from '../anime/idleWarm';
 import { inLibrary } from '../anime/myLibrary';
 import { scaled, user, type Anime } from '../anilist';
+import { animeKept } from '../library/tagsOut';
 import type { HomeRow } from './libraryUi';
 
 const LATER_MS = 5000;
@@ -22,7 +23,7 @@ export async function forYouRow(page: Element, signal: AbortSignal, list: () => 
   const adult = !!getSettings().animeAdult; const uid = user()?.id ?? 0; const key = `foryou:${uid}:${adult ? 1 : 0}`;
   let row: ReturnType<typeof rail> | null = null;
   const draw = (all: Rec[]): void => {
-    const recs = all.filter((x) => !inLibrary(x.id)); if (!recs.length && !row) return; const had = !!row; const r = (row ??= rail(t('alForYou'), 'star', { kind: 'land' }));
+    const recs = animeKept(all).filter((x) => !inLibrary(x.id)); if (!recs.length && !row) return; const had = !!row; const r = (row ??= rail(t('alForYou'), 'star', { kind: 'land' }));
     r.fill(recs.map((x) => titleMenu(poster({ key: `fy:${x.id}`, shape: 'landscape', image: x.cover, backdrop: x.banner, color: x.color, title: x.title,
       sub: [x.format ? fmtFormat(x.format) : '', x.year ? localDigits(x.year) : ''].filter(Boolean).join(' · '), onClick: () => navigate(`/anime/${x.id}`) }), animeItem(x))));
     if (!had) { r.el.classList.add('al-foryou-rail'); place({ key: 'foryou', el: r.el, label: t('alForYou') }); }

@@ -6,7 +6,9 @@ import { h, icon } from '../../ui/dom';
 import { langTag, UNKNOWN } from '../../manga/lang';
 import { pictureSrc } from '../../manga/covers';
 import type { LangSpan } from '../../manga/workRows';
-import type { Lang } from '../../manga/types';
+import { showCover } from './coverView';
+import type { Lang, Work } from '../../manga/types';
+import { veil } from './veil';
 
 export type Key = Parameters<typeof t>[0];
 export const isPc = (): boolean => document.documentElement.classList.contains('pc');
@@ -45,15 +47,19 @@ export function face(s: { name: string; icon?: string }, cls = ''): HTMLElement 
 }
 export const faces = (list: readonly { name: string; icon?: string }[], most = 4): HTMLElement => h('span', { class: 'mw-faces', title: list.map((s) => s.name).join(' · ') }, ...list.slice(0, most).map((s) => face(s)), list.length > most ? h('small', null, `+${num(list.length - most)}`) : null);
 
-/** A cover or a banner: asked for when it nears the screen, faded in, its place kept if it never comes. */
-export function art(url: string | undefined, cls: string, alt = ''): HTMLElement {
-  const el = h('span', { class: `mw-art ${cls}` }); if (!url) { el.classList.add('none'); return el; }
-  const img = h('img', { alt, decoding: 'async', referrerpolicy: 'no-referrer', draggable: 'false' }) as HTMLImageElement; let release: (() => void) | null = null;
+/** A cover or a banner: asked for when it nears the screen, faded in, its place kept if it never comes. `of`: another work's,
+ *  under a veil of its own. */
+export function art(url: string | undefined, cls: string, of?: Work): HTMLElement {
+  const el = h('span', { class: `mw-art ${cls}` }); if (!url || (of && veil(el, of, 'browse') === 'none')) { el.classList.add('none'); return el; }
+  const img = h('img', { alt: '', decoding: 'async', referrerpolicy: 'no-referrer', draggable: 'false' }) as HTMLImageElement; let release: (() => void) | null = null;
   img.addEventListener('load', () => { el.classList.add('in'); release?.(); release = null; }); img.addEventListener('error', () => { el.classList.add('none'); img.remove(); });
   const get = (): void => { void pictureSrc(url).then((p) => { release = p.release; img.src = p.src; }, () => { el.classList.add('none'); img.remove(); }); };
   if (typeof IntersectionObserver === 'function') { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); get(); } }, { rootMargin: '300px' }); io.observe(el); } else get();
   el.append(img); return el;
 }
+
+/** The cover of a work itself, whoever has it. */
+export const workArt = (w: Work, cls: string): HTMLElement => { const el = h('span', { class: `mw-art ${cls}` }); return showCover(el, w, { none: () => el.classList.add('none') }); };
 
 export const when = (at: number | undefined): string => (at ? formatDate(at) : '');
 /** A row of a menu or a sheet: picture, words, a quieter line, something at its end. */
@@ -61,8 +67,11 @@ export function rowButton(ic: string | HTMLElement, label: string | Node, run: (
   return h('button', { type: 'button', class: `dest-row ${o.danger ? 'danger' : ''} ${o.cls ?? ''}`, onclick: run }, typeof ic === 'string' ? icon(ic) : ic, h('span', { class: 'grow mw-two' }, h('span', { dir: 'auto' }, label), o.sub ? h('small', { dir: 'auto' }, o.sub) : null), o.end ?? null);
 }
 export function switchRow(label: string, note: string | null, on: boolean, set: (on: boolean) => void, cls = ''): HTMLElement {
-  return h('label', { class: `mw-switch ${cls}` }, h('span', { class: 'grow mw-two' }, h('span', { dir: 'auto' }, label), note ? h('small', { dir: 'auto' }, note) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
+  return h('label', { class: `mw-switch ${cls}` }, h('span', { class: 'grow mw-two' }, h('span', { dir: 'auto' }, label), note ? h('small', { dir: 'auto' }, note) : null), toggle(on, set));
 }
+/** A switch, never a check box. */
+export const toggle = (on: boolean, set: (on: boolean) => void, label?: string): HTMLElement =>
+  h('span', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', checked: on, ...(label ? { 'aria-label': label } : {}), onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }), h('i'));
 /** An empty state or an error, with what can be done about it. */
 export const stateBlock = (ic: string, title: string, note: string | null, ...actions: (HTMLElement | null)[]): HTMLElement =>
   h('div', { class: 'mw-state' }, h('span', { class: 'mw-glyph' }, icon(ic)), h('b', null, title), note ? h('p', { dir: 'auto' }, note) : null, actions.some(Boolean) ? h('div', { class: 'mw-state-acts' }, ...actions) : null);

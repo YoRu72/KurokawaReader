@@ -47,6 +47,14 @@ pub async fn kt_temp_usage(app: AppHandle) -> Result<Value, String> {
     Ok(json!({ "bytes": bytes }))
 }
 
+/// kt:tempDrop(dir) → { ok }: one work folder the page made (kt:writeTempBytes with `sub`) removed now that it is done
+/// with — not through the bin, as kt:deletePath would.
+#[tauri::command]
+pub async fn kt_temp_drop(p: String) -> Result<Value, String> {
+    let ok = tauri::async_runtime::spawn_blocking(move || tempsweep::drop_work(&std::env::temp_dir(), std::path::Path::new(&p))).await.map_err(|e| e.to_string())?;
+    Ok(json!({ "ok": ok }))
+}
+
 /// kt:tempClear() → { freed, removed, left }: everything idle a few minutes removed; what is in use stays (`left`).
 #[tauri::command]
 pub async fn kt_temp_clear(app: AppHandle) -> Result<Value, String> {

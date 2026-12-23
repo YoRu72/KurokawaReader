@@ -74,8 +74,11 @@ async function inApp(url: string, name: string, opts: PlayOpts): Promise<void> {
     if (here) engine = 'mpv';
   }
   if (opts.start?.cancelled) return;
+  // (Subtitles chosen before a stream starts, when that is on: views/subsBefore.ts.)
+  const m = opts.task?.meta ?? opts.meta; let picked: import('../subs/before').PickedSubs | undefined;
+  if (getSettings().subsBefore && !opts.localPath && !opts.forCaller && (m?.anilistId || m?.imdbId)) { picked = await import('./subsBefore').then((B) => B.chooseBefore({ meta: m, name })).catch(() => undefined); if (opts.start?.cancelled) return; }
   const { start: _s, retry: _r, ...rest } = opts; void _s; void _r;
-  const { openPlayer: full } = await import('../player/player'); full({ url, name, ...rest, engine });
+  const { openPlayer: full } = await import('../player/player'); full({ url, name, ...rest, engine, ...(picked ? { picked } : {}) });
 }
 /** Handed to another app: the phone's chooser (the file itself, or the local stream while it comes), or the
  *  computer's default player for a file. False when there is no way, so the in-app player takes it. */

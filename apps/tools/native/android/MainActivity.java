@@ -105,8 +105,9 @@ public class MainActivity extends BridgeActivity {
             if ("kurokawatools".equals(d.getScheme()) && "files".equals(d.getHost())) { final String q = d.getEncodedQuery() == null ? "" : d.getEncodedQuery(); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash=" + org.json.JSONObject.quote("#/files?" + q), null), 400); return; }
             // (The app's icon held — res/xml/shortcuts.xml —: add a download, continue watching, search, the files. Kept until the
             // page takes it: a page still starting asks for it — KtPlugin.revived —, one already open is told.)
-            if ("kurokawatools".equals(d.getScheme()) && "go".equals(d.getHost())) {
-                final String p = String.valueOf(d.getPath()); if (!p.matches("/(add|continue|find|files)")) return; go = p;
+            // (A title's own — go/play/… of the widget and the icon's newest — goes on below, to the page: src/home/go.ts.)
+            if ("kurokawatools".equals(d.getScheme()) && "go".equals(d.getHost()) && String.valueOf(d.getPath()).matches("/(add|continue|find|files)")) {
+                final String p = d.getPath(); go = p;
                 if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> { if (go != null) getBridge().getWebView().evaluateJavascript("window.__KT_GO__&&window.__KT_GO__('" + p + "')", (r) -> { if ("true".equals(r)) go = null; }); }, 300);
                 return;
             }
@@ -123,7 +124,7 @@ public class MainActivity extends BridgeActivity {
             if (isMedia(intent, d)) { KtHanded.soon(intent.hasExtra("title") ? intent.getStringExtra("title") : nameOf(d)); tellHanded(); handMedia(intent, d); return; }
             // (A link that adds a manifest add-on, or a repository of extensions: handed to the page, which asks before
             // installing anything.)
-            if ("magnet".equals(d.getScheme()) || "http".equals(d.getScheme()) || "https".equals(d.getScheme()) || ("kurokawatools".equals(d.getScheme()) && ("addon".equals(d.getHost()) || "title".equals(d.getHost()) || "repo".equals(d.getHost()))) || (d.isHierarchical() && "add-repo".equals(d.getHost()))) u = d.toString();
+            if ("magnet".equals(d.getScheme()) || "http".equals(d.getScheme()) || "https".equals(d.getScheme()) || ("kurokawatools".equals(d.getScheme()) && ("addon".equals(d.getHost()) || "title".equals(d.getHost()) || "repo".equals(d.getHost()) || "go".equals(d.getHost()))) || (d.isHierarchical() && "add-repo".equals(d.getHost()))) u = d.toString();
             else if ("content".equals(d.getScheme()) || "file".equals(d.getScheme())) {
                 u = readTorrent(d);
                 // (Not a torrent after all — a file manager calls many files «octet-stream», a subtitle among them —:
@@ -144,6 +145,8 @@ public class MainActivity extends BridgeActivity {
             else { String text = intent.getStringExtra(Intent.EXTRA_TEXT); if (text != null) u = text.trim(); }
         }
         if (u == null) return;
+        // (A link shared to «Open in the browser», the alias .KtBrowserShare: main.ts ask() opens it there, with the browser's words and colours.)
+        if (intent.getComponent() != null && intent.getComponent().getClassName().endsWith("KtBrowserShare")) u = "browse:" + u;
         final String link = u;
         if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash='#/open?u='+encodeURIComponent(" + org.json.JSONObject.quote(link) + ")", null), 400);
     }

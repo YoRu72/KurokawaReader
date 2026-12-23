@@ -8,16 +8,16 @@
 // is still asked for until its translation is finished too; a first look only learns what is there.
 import { infosFor } from './adopt';
 import type { SourceList, ChapterTable } from './chapters';
-import { buildChapters } from './chapters';
+import { buildChapters, oneshot } from './chapters';
 import { EngineError, type EngineErrorKind, type EngineSource, type MangaEngine } from './engine';
 import { checkPeople, type Person } from './follow';
 import { mayKeep } from './gate';
 import { choice, keep, obj, oneOf, strings, type Keep, type LibraryPort, type Op } from './keep';
-import { counted, forget, infoKey, infoOf, isRead, joinKnown, knownKey, knownOf, marksIn, tidy, toKnown, type KnownChapter, type WorkInfo } from './known';
+import { chaptersIn, counted, infoKey, isRead, joinKnown, knownKey, marksIn, tidy, toKnown, unsaid, type KnownChapter, type WorkInfo } from './known';
 import { langMatch } from './lang';
 import { shownTitle } from './titles';
 import type { ChapterKey, ChapterRow, Lang, LibraryEntry, Release, SourceRef, Work } from './types';
-import { dayOf, dayStart, expectNext, inCategories, notYet, type InOut } from './upcoming';
+import { dayOf, dayStart, expectNext, inCategories, liveCats, notYet, type InOut } from './upcoming';
 
 /* ---------- the reader's choices ---------- */
 export const EVERY = [0, 6, 12, 24, 48, 72, 168] as const;
@@ -107,14 +107,17 @@ export const updatesLog = async (k: Keep = keep()): Promise<LogRow[]> => (await 
 interface Lists { lists: SourceList[]; asked: string[]; failed: string[]; all: boolean }
 /** What the answers mean for one work: its chapters as they are known now, and what of them is news. */
 export function learn(c: Candidate, x: Lists, old: readonly KnownChapter[], langs: readonly Lang[], now: number): { known: KnownChapter[]; info: WorkInfo; rows: LogRow[]; told: Wish[] } {
-  const table: ChapterTable = buildChapters({ lists: x.lists, resets: c.work.resetsPerVolume, languages: langs }); const marks = marksIn(c.entry?.readKeys ?? []); const fresh = toKnown(table.rows, table.volumes, now, c.info.groupsOut);
+  const table: ChapterTable = buildChapters({ lists: x.lists, resets: c.work.resetsPerVolume, oneshot: oneshot(c.work), languages: langs }); const marks = marksIn(c.entry?.readKeys ?? []); const fresh = toKnown(table.rows, table.volumes, now, c.info.groupsOut);
   const keepKeys = new Set<ChapterKey>([...(c.info.marks ?? []), ...(c.entry?.readKeys ?? [])]); const known = joinKnown(old, fresh, x.all && !x.failed.length, keepKeys);
   const rank = (ls: readonly Lang[]): number => { let b = langs.length; for (const l of ls) langs.forEach((w, i) => { if (i < b && langMatch(l, w) > 0) b = i; }); return b; };
-  const was = new Map(old.map((k) => [k.k, k])); const top = langs.map((l) => Math.max(-1, ...old.filter((k) => k.n !== undefined && rank(k.l) <= langs.indexOf(l)).map((k) => k.n!))); const before = c.info.from ?? {};
+  // (Chapters that say no language are read as they are where none says one of his; and one known without a language is
+  // the same chapter when its source says it at last.)
+  const named = [...old, ...fresh].some((k) => rank(k.l) < langs.length); const place = (ls: readonly Lang[]): number => { const r = rank(ls); return r < langs.length || named || !unsaid(ls) ? r : langs.length - 1; };
+  const was = new Map(old.map((k) => [k.k, k])); const top = langs.map((_, i) => Math.max(-1, ...old.filter((k) => k.n !== undefined && (unsaid(k.l) || rank(k.l) <= i)).map((k) => k.n!))); const before = c.info.from ?? {};
   const byKey = new Map<ChapterKey, ChapterRow>([...table.rows, ...table.volumes].map((r) => [r.key, r])); const rows: LogRow[] = []; const out = new Set(c.info.groupsOut);
   const offered = (row: ChapterRow): Release[] => [...row.releases, ...(row.parts ?? []).flatMap((p) => p.releases)].filter((q) => q.access !== 'gone' && !(q.groups.length && q.groups.every((g) => out.has(g)))).sort((a, b) => rank([a.lang]) - rank([b.lang]));
   if (old.length) for (const k of fresh) {
-    const r = rank(k.l), o = was.get(k.k); if (r >= langs.length || (o && rank(o.l) <= r) || isRead(k, marks)) continue;
+    const r = place(k.l), o = was.get(k.k); if (r >= langs.length || (o && (unsaid(o.l) || rank(o.l) <= r)) || isRead(k, marks)) continue;
     const row = byKey.get(k.k); const rel = row && offered(row); if (!rel?.length) continue;
     // (A source only just linked brings its whole list: of that only what goes further than before is new.)
     const usual = rel.find((q) => q.places.some((p) => before[p.sourceId])); if (!usual && !(k.n !== undefined && k.n > top[r])) continue; const q = usual ?? rel[0], p = q.places[0];
@@ -124,19 +127,20 @@ export function learn(c: Candidate, x: Lists, old: readonly KnownChapter[], lang
     const hit = fresh.filter((k) => comes(k, w)).sort((a, b) => (a.n ?? Infinity) - (b.n ?? Infinity))[0]; if (!hit) continue; told.push(w); if (rows.some((x) => x.k === hit.k)) continue; const row = byKey.get(hit.k)!;
     const q = offered(row).find((x) => !w.lang || langMatch(x.lang, w.lang) > 0); if (q) rows.push(line(c, hit, row, q, q.places[0], now));
   }
-  const lang = c.entry?.lang ?? langs.find((l) => known.some((k) => rank(k.l) === langs.indexOf(l))) ?? langs[0]; const mine = known.filter((k) => !lang || k.l.some((l) => langMatch(l, lang) > 0)); const found = rows.length > 0;
+  const lang = c.entry?.lang ?? langs.find((l) => known.some((k) => rank(k.l) === langs.indexOf(l))) ?? langs[0]; const mine = chaptersIn(known, lang); const found = rows.length > 0;
   const next = mine.length ? expectNext(mine.map((k) => ({ at: k.at, seen: k.f })), { now, own: c.info.own, expected: c.info.next, found, changedAt: c.info.foundAt }) : undefined;
-  const from: NonNullable<WorkInfo['from']> = { ...before }; for (const l of x.lists) { const own = table.rows.filter((r) => r.number !== null && r.releases.some((q) => q.places.some((p) => p.sourceId === l.sourceId) && (!lang || langMatch(q.lang, lang) > 0))); from[l.sourceId] = { n: l.chapters.length, ...(own.length ? { top: Math.max(...own.map((r) => r.number!)) } : {}), at: now }; } for (const id of x.failed) from[id] = { ...(from[id] ?? { n: 0 }), at: from[id]?.at ?? now, fails: (from[id]?.fails ?? 0) + 1 };
+  const from: NonNullable<WorkInfo['from']> = { ...before }; for (const l of x.lists) { const own = table.rows.filter((r) => r.number !== null && r.releases.some((q) => q.places.some((p) => p.sourceId === l.sourceId) && (!lang || unsaid([q.lang]) || langMatch(q.lang, lang) > 0))); from[l.sourceId] = { n: l.chapters.length, ...(own.length ? { top: Math.max(...own.map((r) => r.number!)) } : {}), at: now }; } for (const id of x.failed) from[id] = { ...(from[id] ?? { n: 0 }), at: from[id]?.at ?? now, fails: (from[id]?.fails ?? 0) + 1 };
   const info = tidy({ ...c.info, ...counted(known, marks, lang), checkedAt: now, ...(found ? { foundAt: now } : {}), next: next?.next, every: next?.every, paused: next?.paused, guess: next?.guess, from });
   return { known, info, rows, told };
 }
 const line = (c: Candidate, k: KnownChapter, row: ChapterRow, q: Release, p: { sourceId: string; url: string }, now: number): LogRow => ({ ...(c.entry ? {} : { c: card(c.work) }), w: c.key, k: k.k, ...(k.n !== undefined ? { n: k.n } : {}), ...(row.title ? { t: row.title.slice(0, 120) } : {}), l: q.lang, ...(q.groups.length ? { g: q.groups.slice(0, 4) } : {}), s: p.sourceId, u: p.url, ...(k.at ? { at: k.at } : {}), f: now });
 
 /* ---------- a check under way ---------- */
-export type Why = EngineErrorKind | 'timeout' | 'resting';
+/** `empty`: a site that had chapters of a work answered with none. */
+export type Why = EngineErrorKind | 'timeout' | 'resting' | 'empty';
 export interface Trouble { sourceId: string; why: Why; works: string[]; /** The site's page, when it wants to see the reader. */ url?: string; said?: string }
 export interface RunState {
-  at: number; by: 'user' | 'auto'; ended?: number; /** Why it stopped before the end; it can go on. */ stopped?: 'user' | 'offline' | 'no-engine' | 'closed';
+  at: number; by: 'user' | 'auto'; ended?: number; /** Why it stopped before the end; it can go on. */ stopped?: 'user' | 'offline' | 'no-engine' | 'closed' | /** What was found could not be written down. */ 'store';
   total: number; done: number; /** Works still to be asked for (as last written down). */ left: string[]; works: number; chapters: number; /** New works by people followed. */ byPeople?: number;
   skipped: Plan['skipped']; troubles: Trouble[]; /** Sources left alone until then. */ rests: Record<string, number>;
 }
@@ -144,7 +148,7 @@ export interface UpdateDeps {
   engine: Pick<MangaEngine, 'chapters'>; library: Pick<LibraryPort, 'all' | 'get' | 'on'>; sources: () => Promise<readonly EngineSource[]>;
   /** The languages a work is read in, the first one first. */
   langs: (e?: LibraryEntry) => readonly Lang[]; order?: () => readonly string[]; off?: () => readonly string[];
-  keep?: Keep; prefs?: () => UpdatePrefs; show?: (w: Work) => boolean; now?: () => number; online?: () => boolean;
+  keep?: Keep; prefs?: () => UpdatePrefs; /** The categories there are: one that is gone asks for nothing. */ cats?: () => readonly string[]; show?: (w: Work) => boolean; now?: () => number; online?: () => boolean;
   /** A work's names, cover and tags asked for again; what goes wrong there is nobody's concern. */
   refresh?: (w: Work, signal: AbortSignal) => Promise<unknown>;
   /** Everything a work brought: for the notification, and for downloading new chapters. */
@@ -161,7 +165,7 @@ export class Updates {
   state: RunState | null = null; running = false;
   /** The library as it was when the check began, until something changes in it. */
   private entries: Map<string, LibraryEntry> | null = null;
-  private heard = new Set<(s: RunState) => void>(); private stopper: AbortController | null = null; private fresh: LogRow[] = []; private saved = 0; private saving: Promise<void> = Promise.resolve();
+  private heard = new Set<(s: RunState) => void>(); private stopper: AbortController | null = null; private saved = 0; private saving: Promise<void> = Promise.resolve();
   constructor(private d: UpdateDeps) {}
   private get k(): Keep { return this.d.keep ?? keep(); }
   private now(): number { return this.d.now?.() ?? Date.now(); }
@@ -186,7 +190,7 @@ export class Updates {
       const s = await this.go(o, null); if (!o.only || !whole) return s; const asked = new Set(o.only);
       const kept = whole.troubles.map((t) => ({ ...t, works: t.works.filter((w) => !asked.has(w)) })).filter((t) => t.works.length); for (const t of s.troubles) { const x = kept.find((y) => y.sourceId === t.sourceId && y.why === t.why); if (x) x.works.push(...t.works); else kept.push(t); }
       const rests = { ...whole.rests }; for (const t of whole.troubles) if (t.works.some((w) => asked.has(w)) && !s.troubles.some((x) => x.sourceId === t.sourceId)) delete rests[t.sourceId];
-      this.state = { ...whole, troubles: kept, rests: { ...rests, ...s.rests }, works: whole.works + s.works, chapters: whole.chapters + s.chapters }; await this.save(true); return s;
+      this.state = { ...whole, troubles: kept, rests: { ...rests, ...s.rests }, works: whole.works + s.works, chapters: whole.chapters + s.chapters }; await this.save(true).catch(() => undefined); return s;
     } finally { this.running = false; this.tell(); }
   }
   /** Goes on where the last one stopped; null: nothing was left. */
@@ -199,14 +203,14 @@ export class Updates {
   stop(why: NonNullable<RunState['stopped']> = 'user'): void { if (this.running && this.state && !this.state.stopped) { this.state.stopped = why; this.stopper?.abort(); } }
 
   private async go(o: { by?: 'user' | 'auto'; only?: readonly string[] }, was: RunState | null): Promise<RunState> {
-    const d = this.d, now = this.now(), p = (d.prefs ?? updatePrefs.get)(); await this.last(); const rests = o.by === 'auto' || was ? Object.fromEntries(Object.entries((was ?? this.state)?.rests ?? {}).filter(([, t]) => t > now)) : {};
+    const d = this.d, now = this.now(), said = (d.prefs ?? updatePrefs.get)(), p = d.cats ? { ...said, cats: liveCats(said.cats, d.cats()) } : said; await this.last(); const rests = o.by === 'auto' || was ? Object.fromEntries(Object.entries((was ?? this.state)?.rests ?? {}).filter(([, t]) => t > now)) : {};
     const all = await this.candidates(), sources = new Map((await d.sources()).map((s) => [s.id, s])); const langs = (c: Candidate): readonly Lang[] => d.langs(c.entry);
     const plan = planUpdate(all, p, { sources, off: d.off?.(), order: d.order?.(), rests, now, langs, only: o.only ? new Set(o.only) : undefined, show: d.show });
     this.state = was ? { ...was, stopped: undefined, total: was.done + plan.go.length, left: plan.go.map((g) => g.c.key), rests } : { at: now, by: o.by ?? 'user', total: plan.go.length, done: 0, left: plan.go.map((g) => g.c.key), works: 0, chapters: 0, skipped: plan.skipped, troubles: [], rests };
-    const stopper = (this.stopper = new AbortController()); this.fresh = []; this.todo = new Set(this.state.left); this.quiet = !!o.only && !was; this.tell(); await this.save(true); const deaf = d.library.on?.(() => { this.entries = null; });
+    const stopper = (this.stopper = new AbortController()); this.todo = new Set(this.state.left); this.quiet = !!o.only && !was; this.tell(); try { await this.save(true); } catch { this.state.stopped = 'store'; this.stopper = null; return this.state; } const deaf = d.library.on?.(() => { this.entries = null; });
     try { await this.ask(plan, langs); } finally { deaf?.(); }
     const s = this.state; s.left = [...this.todo]; if (!s.stopped && !o.only && d.worksOf) s.byPeople = (await checkPeople({ worksOf: d.worksOf, now: () => this.now(), keep: this.k, signal: stopper.signal, show: d.show }).catch(() => [])).length || undefined;
-    if (!s.stopped) { s.ended = this.now(); s.left = []; } this.stopper = null; await this.save(true); return s;
+    if (!s.stopped) { s.ended = this.now(); s.left = []; } this.stopper = null; await this.save(true).catch(() => undefined); return s;
   }
 
   private ask(plan: Plan, langs: (c: Candidate) => readonly Lang[]): Promise<void> {
@@ -224,13 +228,15 @@ export class Updates {
         if (!active && !writing) { if (soon === Infinity) over(); else timer = setTimeout(pump, Math.max(1, soon - now)); } else if (soon < Infinity) timer = setTimeout(pump, Math.max(1, soon - now));
       };
       stop.addEventListener('abort', pump);
-      const part = (j: Job): void => { if (--j.w.waiting === 0) { writing++; void this.finish(j.w).catch(() => undefined).finally(() => { writing--; pump(); }); } };
+      const part = (j: Job): void => { if (--j.w.waiting === 0) { writing++; void this.finish(j.w).catch(() => this.stop('store')).finally(() => { writing--; pump(); }); } };
       const fail = (j: Job, why: Why, e?: EngineError): void => { this.trouble(j.ref.sourceId, why, j.w.c.key, e); j.w.failed.push(j.ref.sourceId); part(j); };
       const rest = (id: string, why: Why, e?: EngineError): void => { s.rests[id] = this.now() + DAY; const q = queues.get(id) ?? []; queues.set(id, []); for (const j of q) fail(j, why, e); };
       const one = async (id: string, j: Job): Promise<void> => {
         const c = new AbortController(); const off = (): void => c.abort(); stop.addEventListener('abort', off); let late = false; const t = setTimeout(() => { late = true; c.abort(); }, d.timeout ?? 60_000);
         try {
-          const list = await orStopped(d.engine.chapters(id, j.ref.url, c.signal), c.signal); if (stop.aborted) return; inRow.delete(id);
+          const list = await orStopped(d.engine.chapters(id, j.ref.url, c.signal), c.signal); if (stop.aborted) return; const had = j.w.c.info.from?.[id];
+          // (Nothing, where there was something: a site in trouble far more often than a work taken down. Believed the fourth time.)
+          if (!list.length && had?.n && (had.fails ?? 0) < 3) { fail(j, 'empty'); return; } inRow.delete(id);
           j.w.lists.push({ sourceId: id, edition: j.ref.edition, title: j.ref.title, chapters: list, ...(langOf(id) ? { lang: langOf(id) } : {}) }); j.w.asked.push(id); part(j);
         } catch (err) {
           if (stop.aborted) return; const e = err instanceof EngineError ? err : undefined; const why: Why = late ? 'timeout' : e?.kind ?? 'source-error';
@@ -247,31 +253,34 @@ export class Updates {
   private langs = new Map<string, Lang>(); private quiet = false; private todo = new Set<string>();
   private trouble(sourceId: string, why: Why, work: string, e?: EngineError): void { const t = this.state!.troubles.find((x) => x.sourceId === sourceId && x.why === why); if (t) { if (!t.works.includes(work)) t.works.push(work); if (!t.url && e?.detail.url) t.url = e.detail.url; return; } this.state!.troubles.push({ sourceId, why, works: [work], ...(e?.detail.url ? { url: e.detail.url } : {}), ...(e?.message ? { said: e.message.slice(0, 300) } : {}) }); }
 
-  /** One work's answers are in. */
+  /** One work's answers are in. What is known of it and what is news are written at once: neither is there without the
+   *  other, whenever the app is closed. */
   private async finish(w: Collect): Promise<void> {
-    const s = this.state!, key = w.c.key, now = this.now(), k = this.k; const ops: Op[] = [];
+    const s = this.state!, key = w.c.key, now = this.now(), k = this.k, INFO = infoKey(key), KNOWN = knownKey(key), WATCH = watchKey(key);
     if (w.lists.length) {
-      // (Read again: a chapter may have been read, a note written while the sites were asked.)
-      const info = await infoOf(key, k), entry = (this.entries ? this.entries.get(key) : this.d.library.get(key)) ?? undefined; const c: Candidate = { ...w.c, info, entry }; if (!entry && w.c.entry) { this.over(key); return; } // (taken out of the library meanwhile)
-       const r = learn(c, w, await knownOf(key, k), w.langs, now);
-      ops.push([knownKey(key), r.known]); await k.change<WorkInfo>(infoKey(key), (cur) => ({ ...r.info, ...mine(cur) })); await k.write(ops);
-      if (r.told.length) { const left = await k.change<Watched>(watchKey(key), (o) => { const wishes = (o?.wishes ?? []).filter((x) => !r.told.some((y) => sameWish(x, y))); return o && wishes.length ? { ...o, wishes } : undefined; }); if (!left && !entry) await forget([key], k); }
-      if (r.rows.length) { this.fresh.push(...r.rows); s.works++; s.chapters += r.rows.length; } if (r.rows.length || r.told.length) this.d.onFound?.({ key, work: w.c.work, rows: r.rows, told: r.told });
+      const entry = (this.entries ? this.entries.get(key) : this.d.library.get(key)) ?? undefined; if (!entry && w.c.entry) { this.over(key); return; } // (taken out of the library meanwhile)
+      let bad: unknown = null; const r = await k.together([INFO, KNOWN, WATCH], async (is) => {
+        // (Read again: a chapter may have been read, a note written while the sites were asked.)
+        const info = (is.get(INFO) ?? {}) as WorkInfo; let r: ReturnType<typeof learn>; try { r = learn({ ...w.c, info, entry }, w, (is.get(KNOWN) ?? []) as KnownChapter[], w.langs, now); } catch (e) { bad = e; return null; }
+        const ops: Op[] = [[KNOWN, r.known], [INFO, r.info]]; const o = is.get(WATCH) as Watched | undefined;
+        if (r.told.length && o) { const wishes = o.wishes.filter((x) => !r.told.some((y) => sameWish(x, y))); ops.push([WATCH, wishes.length ? { ...o, wishes } : undefined]); if (!wishes.length && !entry) ops.splice(0, 2, [KNOWN, undefined], [INFO, undefined]); }
+        if (!r.rows.length) await k.write(ops); else await k.together(['log'], (l) => k.write([...ops, ['log', intoLog((l.get('log') ?? []) as LogRow[], r.rows, now)]])); return r;
+      });
+      if (!r) { console.error(bad); this.trouble(w.lists[0].sourceId, 'source-error', key); this.over(key); await this.save(false); return; }
+      if (r.rows.length) { s.works++; s.chapters += r.rows.length; } if (r.rows.length || r.told.length) try { this.d.onFound?.({ key, work: w.c.work, rows: r.rows, told: r.told }); } catch (e) { console.error(e); }
       if (this.d.refresh && (this.d.prefs ?? updatePrefs.get)().facts && this.stopper) await this.d.refresh(w.c.work, this.stopper.signal).catch(() => undefined);
-    } else await k.change<WorkInfo>(infoKey(key), (i) => { const from = { ...i?.from }; for (const id of w.failed) from[id] = { ...(from[id] ?? { n: 0, at: now }), fails: (from[id]?.fails ?? 0) + 1 }; return { ...i, from }; });
+    } else await k.change<WorkInfo>(INFO, (i) => { const from = { ...i?.from }; for (const id of w.failed) from[id] = { ...(from[id] ?? { n: 0, at: now }), fails: (from[id]?.fails ?? 0) + 1 }; return { ...i, from }; });
     this.over(key); await this.save(false);
   }
   private over(key: string): void { this.todo.delete(key); this.state!.done++; this.tell(); }
-  /** Written every few seconds: what was found and how far it is belong together. */
+  /** How far it is, written every few seconds. */
   private save(now: boolean): Promise<void> {
     if (!now && Date.now() - this.saved < (this.d.saveEvery ?? 3000)) return this.saving; this.saved = Date.now(); if (this.running && this.state && !this.state.ended) this.state.left = [...this.todo];
-    return (this.saving = this.saving.catch(() => undefined).then(async () => { const rows = this.fresh.splice(0); const s = this.quiet && this.running ? null : structuredClone(this.state); try { if (rows.length) await this.k.change<LogRow[]>('log', (old) => intoLog(old ?? [], rows, this.now())); } catch (e) { this.fresh.unshift(...rows); throw e; } if (s) await this.k.set('run', s); }));
+    return (this.saving = this.saving.catch(() => undefined).then(async () => { const s = this.quiet && this.running ? null : structuredClone(this.state); if (s) await this.k.set('run', s); }));
   }
 }
 /** An answer, or the end of waiting for it, whatever the other side does with the signal. */
 const orStopped = <T>(p: Promise<T>, signal: AbortSignal): Promise<T> => new Promise<T>((res, rej) => { const no = (): void => rej(new DOMException('stopped', 'AbortError')); if (signal.aborted) no(); signal.addEventListener('abort', no, { once: true }); p.then(res, rej).finally(() => signal.removeEventListener('abort', no)); });
-/** What the reader may have changed meanwhile is not written over. */
-const mine = (i: WorkInfo | undefined): Partial<WorkInfo> => { const out: Partial<WorkInfo> = {}; for (const f of ['note', 'marks', 'cover', 'own', 'groupsOut'] as const) if (i?.[f] !== undefined) Object.assign(out, { [f]: i[f] }); return out; };
 /** The newest first; the same chapter once (in the language that came last). */
 export function intoLog(old: readonly LogRow[], rows: readonly LogRow[], now: number): LogRow[] { const seen = new Set<string>(), out: LogRow[] = []; for (const r of [...rows].reverse().concat(old)) { const k = `${r.w} ${r.k}`; if (seen.has(k) || now - r.f > LOG_DAYS * DAY) continue; seen.add(k); out.push(r); } return out.slice(0, LOG_MAX); }
 

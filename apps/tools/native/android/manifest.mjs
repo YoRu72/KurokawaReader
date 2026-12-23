@@ -54,7 +54,8 @@ export function readFilters(xml) {
 }
 /** The build's own check: no path pattern without a host in its filter (Android would ignore it and match every
  *  file of that type), and no two activities claiming the same action + type + pattern (each would show twice in
- *  the same list, and one could never be told apart). Services (quick-settings tiles) are not «Open with» entries. */
+ *  the same list, and one could never be told apart — but for a text shared, which goes to the app or, by a name of its
+ *  own, to the app's browser). Services (quick-settings tiles) are not «Open with» entries. */
 export function checkFilters(xml) {
   const faults = []; const seen = new Map();
   for (const f of readFilters(xml)) {
@@ -62,7 +63,7 @@ export function checkFilters(xml) {
     if (f.patterns.length && !f.hosts.length) faults.push(`${f.component}: pathPattern without android:host`);
     for (const a of f.actions.filter((x) => x !== 'android.intent.action.MAIN')) for (const m of f.mimes.length ? f.mimes : ['']) for (const p of f.patterns.length ? f.patterns : ['']) {
       const k = `${a}|${m}|${p}`; const who = seen.get(k);
-      if (who && who !== f.component) faults.push(`${f.component} and ${who} both claim ${a} ${m || '(no type)'} ${p}`.trim()); else seen.set(k, f.component);
+      if (who && who !== f.component && !(f.component === '.KtBrowserShare' && k === 'android.intent.action.SEND|text/plain|')) faults.push(`${f.component} and ${who} both claim ${a} ${m || '(no type)'} ${p}`.trim()); else seen.set(k, f.component);
     }
   }
   return faults;
@@ -93,7 +94,7 @@ if (!manifest.includes('FOREGROUND_SERVICE_DATA_SYNC')) {
     <service android:name=".KtFileService" android:exported="false" android:foregroundServiceType="dataSync|specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Copying, moving and archiving files the user started, kept going while the app is in the background" /></service>
     <receiver android:name=".KtFileService$Actions" android:exported="false" />
     <activity android:name=".KtAuthActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
-    <activity android:name=".KtBrowserActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize" android:windowSoftInputMode="adjustResize" />
+    <activity android:name=".KtBrowserActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation|uiMode|density|screenLayout|smallestScreenSize" android:windowSoftInputMode="adjustResize" />
     <!-- Kurokawa Tools in every app's file picker (Open / Save), and «Save to device» in every app's share sheet -->
     <provider android:name=".KtDocumentsProvider" android:authorities="app.kurokawa.tools.documents" android:exported="true" android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS">
       <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>
@@ -104,6 +105,13 @@ if (!manifest.includes('FOREGROUND_SERVICE_DATA_SYNC')) {
         <action android:name="android.intent.action.SEND_MULTIPLE" />
         <category android:name="android.intent.category.DEFAULT" />
         <data android:mimeType="*/*" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".KtBrowserShare" android:targetActivity=".MainActivity" android:exported="true" android:label="@string/kt_browse" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">
+      <intent-filter android:label="@string/kt_browse">
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
       </intent-filter>
     </activity-alias>
     </application>`);
@@ -204,6 +212,10 @@ ${a11y ? A11Y_SERVICE : ''}    <service android:name=".KtDownloadsTile" android:
       <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
     </service>
     <receiver android:name=".KtService$Actions" android:exported="false" />
+    <receiver android:name=".KtHome" android:exported="false" android:label="@string/kt_home_widget">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/kt_home_widget" />
+    </receiver>
     <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="app.kurokawa.tools.shizuku" android:multiprocess="false" android:enabled="true" android:exported="true" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     <service android:name=".KtFolderShare$Fg" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Folder shared on the local network" /></service>
     <service android:name=".KtFolderShare$TileSvc" android:exported="true" android:label="@string/kt_share_tile" android:icon="@android:drawable/stat_sys_upload" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

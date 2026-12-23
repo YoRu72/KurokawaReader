@@ -54,7 +54,7 @@ const fmt = (s) => { const m = Math.floor(s / 60), x = Math.floor(s % 60); retur
     // The player's own seek (what the seek bar and the keys call): the adapter's currentTime set.
     const seekTo = async (s) => { await p.evaluate((s) => { const v = document.querySelector('.kt-mpv-video'); v.currentTime = s; v.dispatchEvent(new Event('timeupdate')); }, s); await p.waitForTimeout(120); };
     // The A/B strip: opened from the bar's A/B chip (which sets A at once), then cleared.
-    await p.evaluate((l) => [...document.querySelectorAll('.kt-chip')].find((x) => x.getAttribute('aria-label') === l)?.click(), lang === 'ar' ? 'التحكّم في «أ/ب»' : 'A/B controls');
+    await p.evaluate((l) => [...document.querySelectorAll('.kt-chip')].find((x) => x.getAttribute('aria-label') === l)?.click(), lang === 'ar' ? 'أدوات A/B' : 'A/B controls');
     await p.waitForTimeout(300); const hasStrip = !!(await p.$('.kt-abpill')); ok(`${lang}: the A/B strip is open`, hasStrip);
     if (!hasStrip) { await ctx.close(); continue; }
     await tap('clear'); await p.waitForTimeout(100);

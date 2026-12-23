@@ -9,6 +9,7 @@ import { sourceFacts } from './facts';
 import { fullWork, handLinks } from './library';
 import { mbById, mbOf } from './mangabaka';
 import { mdById, mdOf } from './mangadex';
+import { hearFacts } from './rating';
 import type { Work, WorkFacts } from './types';
 import { keysOf, WorkPool } from './works';
 
@@ -21,9 +22,11 @@ export interface Loaded { work: Work; facts: WorkFacts[]; /** Its entry on his A
 export async function loadWork(key: string, on: (l: Loaded) => void, o: { signal: AbortSignal; engine?: MangaEngine | null; net?: Net; fresh?: boolean }): Promise<void> {
   const pool = new WorkPool(handLinks()); let entry: AlMangaEntry | null | undefined; let shown = ''; let error: unknown; const seen = new Set<string>();
   const first = handed.get(key) ?? (await fullWork(key)) ?? undefined; if (o.signal.aborted) return; if (first) pool.add(factsOfWork(first));
-  const now = (): Work | undefined => pool.get(key) ?? (first ? pool.get(first.key) : undefined);
+  /** (The extensions it was read from stay with it: what is said of a work does not name them. Unless one was split off by hand.) */
+  const placed = (w: Work): Work => { const parted = handLinks().apart, mine = new Set(keysOf(w)), more = (first?.sourceRefs ?? []).filter((r) => { const at = `src:${r.sourceId}|${r.url}`; return !w.sourceRefs.some((x) => x.sourceId === r.sourceId && x.url === r.url) && !parted.some(([a, b]) => (a === at && mine.has(b)) || (b === at && mine.has(a))); }); return more.length ? { ...w, sourceRefs: [...w.sourceRefs, ...more] } : w; };
+  const now = (): Work | undefined => { const w = pool.get(key) ?? (first ? pool.get(first.key) : undefined); return w && placed(w); };
   const tell = (): void => { if (o.signal.aborted) return; const work = now(); if (!work) return; const sig = JSON.stringify([work, entry]); if (sig === shown) return; shown = sig; handOver(work); on({ work, facts: pool.factsOf(work.key), ...(entry !== undefined ? { entry } : {}) }); };
-  const add = (...f: (WorkFacts | null | undefined)[]): void => { const l = f.filter((x): x is WorkFacts => !!x); if (l.length) { pool.add(...l); tell(); } };
+  const add = (...f: (WorkFacts | null | undefined)[]): void => { const l = f.filter((x): x is WorkFacts => !!x); if (l.length) { pool.add(...l); const w = now(); if (w) hearFacts(w, l); tell(); } };
   const once = async (id: string, ask: () => Promise<void>): Promise<void> => { if (seen.has(id) || o.signal.aborted) return; seen.add(id); try { await ask(); } catch (e) { error ??= e; } };
   const al = (id: number): Promise<void> => once(`al:${id}`, async () => {
     let live: AlMangaItem | null = null; const facts = await kept(`al:full:${id}`, 1, async () => { live = await mangaById(id, o.net); return (live as AlMangaItem | null)?.facts ?? null; }, { fresh: o.fresh }); const x = live as AlMangaItem | null; if (x?.entry !== undefined) entry = x.entry; add(facts);
@@ -37,6 +40,8 @@ export async function loadWork(key: string, on: (l: Loaded) => void, o: { signal
   else if (from === 'src') await once(key, async () => {
     const i = at![2].indexOf('|'), sourceId = at![2].slice(0, i), url = at![2].slice(i + 1), engine = o.engine ?? engineNow(); if (!engine || i < 0) return; await engine.start(); const s = (await engine.sources()).find((x) => x.id === sourceId); if (s) add(sourceFacts(await engine.details(sourceId, url, o.signal), s, { full: true }));
   });
+  // (AniList is away: MangaBaka knows a work by its AniList number too.)
+  if (from === 'al' && !now()) await once(`mbof:${at![2]}`, async () => add(await mbOf({ ids: { al: Number(at![2]) } }, o.net)));
   // Then the others by what is known of it. (An id one catalogue gives of another is asked for once.)
   for (let round = 0; round < 2 && !o.signal.aborted; round++) {
     const w = now(); if (!w) break;

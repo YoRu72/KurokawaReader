@@ -91,7 +91,7 @@ async function walk(browser, z, lang, width, height) {
     const { p, errors } = await openPick(browser, z, { lang, width, height, req: REQ.any }); const L = `${L0} any:`;
     await p.waitForSelector('.files-view.picker .files-row', { timeout: 15000 }); await p.waitForTimeout(400);
     const hd = await head(p);
-    ok(`${L} says one file, for whom, no kinds`, ar ? /اختر ملفًّا/.test(hd) && /Note Maker/.test(hd) && !/المطلوب/.test(hd) : /Choose a file/.test(hd) && /For Note Maker/.test(hd) && !/Wanted/.test(hd), hd);
+    ok(`${L} says one file, for whom, no kinds`, ar ? /اختيار ملف/.test(hd) && /Note Maker/.test(hd) && !/المطلوب/.test(hd) : /Choose a file/.test(hd) && /For Note Maker/.test(hd) && !/Wanted/.test(hd), hd);
     ok(`${L} no show-all switch when any kind will do`, !(await p.$('.pick-head .pick-all')));
     await layoutChecks(p, L);
     await tap(p, row(p, 'Song.mp3')); await tap(p, row(p, 'Song.mp3')).catch(() => undefined); await p.waitForTimeout(500);
@@ -105,7 +105,7 @@ async function walk(browser, z, lang, width, height) {
     const { p, errors } = await openPick(browser, z, { lang, width, height, req: REQ.image }); const L = `${L0} image:`;
     await p.waitForSelector('.files-view.picker .files-row', { timeout: 15000 }); await p.waitForTimeout(300);
     const hd = await head(p);
-    ok(`${L} says a picture, for whom`, ar ? /اختر ملفًّا/.test(hd) && /Photo Frame/.test(hd) && /الصور|صور/.test(hd) : /Choose a file/.test(hd) && /For Photo Frame/.test(hd) && /Images/.test(hd), hd);
+    ok(`${L} says a picture, for whom`, ar ? /اختيار ملف/.test(hd) && /Photo Frame/.test(hd) && /الصور|صور/.test(hd) : /Choose a file/.test(hd) && /For Photo Frame/.test(hd) && /Images/.test(hd), hd);
     await intoFolder(p, 'Camera');
     ok(`${L} a pictures-only request shows a grid of pictures`, await p.$eval('.files-view.picker .files-list', (e) => /grid/.test(e.className)).catch(() => false), await p.$eval('.files-view.picker .files-list', (e) => e.className).catch(() => ''));
     ok(`${L} the video greyed`, await row(p, 'clip.mp4').evaluate((e) => e.classList.contains('pick-off')));

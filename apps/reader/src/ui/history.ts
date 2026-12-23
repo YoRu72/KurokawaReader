@@ -46,7 +46,7 @@ export async function historySheet(): Promise<void> {
           url ? h('img', { class: 'history-cover', src: url, alt: '' }) : h('span', { class: 'history-cover', style: { background: `linear-gradient(160deg, ${c1}, ${c2})` } }),
           h('span', { class: 'history-text' },
             h('b', { dir: 'auto' }, b.title),
-            h('small', null, h('bdi', null, time), pct ? ' · ' : '', pct ? h('bdi', null, getLang() === 'ar' ? `٪${localDigits(String(pct))}` : `${pct}%`) : '', b.author ? ' · ' : '', b.author ? h('bdi', { dir: 'auto' }, b.author) : ''))),
+            h('small', null, h('bdi', null, time), pct ? ' · ' : '', pct ? h('bdi', null, getLang() === 'ar' ? `${localDigits(String(pct))}٪` : `${pct}%`) : '', b.author ? ' · ' : '', b.author ? h('bdi', { dir: 'auto' }, b.author) : ''))),
         iconButton('trash', t('removeFromHistory'), async () => {
           await db.updateBook(b.id, (x) => { delete x.lastOpenedAt; }); b.lastOpenedAt = undefined; draw(); toast(t('removedFromHistory'));
         }));

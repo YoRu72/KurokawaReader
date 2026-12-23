@@ -88,6 +88,17 @@ export function watchBar(pic: HTMLElement, p: EpProgress | undefined, seen: bool
   pic.append(h('span', { class: 'ep-watch', 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.round(p.ratio * 100)}%` } })));
 }
 
+/** Draws a title's page anew (`change`) with its episode rows as high as they were: a phone lays out only the rows near
+ *  the screen (styles/motion.css) and takes a new row out of sight for its usual height, so the page would jump under the
+ *  reader by the difference at every late answer. */
+export function keepHeights(body: HTMLElement, change: () => void): void {
+  const rowsOf = (): HTMLElement[] => [...body.querySelectorAll<HTMLElement>('.ep-row')]; const key = (r: HTMLElement): string => r.dataset.se ?? r.dataset.ep ?? '';
+  const old = rowsOf(); if (!old.length || document.documentElement.classList.contains('pc')) { change(); return; }
+  const cs = getComputedStyle(old[old.length - 1]); const pad = [cs.paddingTop, cs.paddingBottom, cs.borderTopWidth, cs.borderBottomWidth].reduce((a, x) => a + (parseFloat(x) || 0), 0);
+  const was = new Map(old.map((r) => [key(r), r.offsetHeight - pad])); change();
+  for (const r of rowsOf()) { const hh = was.get(key(r)); if (hh && hh > 0) r.style.setProperty('contain-intrinsic-height', `auto ${hh}px`); }
+}
+
 /* ---------- opened at the next episode ---------- */
 /** The nearest scrolling box of an element. */
 const scroller = (el: HTMLElement): HTMLElement | null => { for (let x = el.parentElement; x; x = x.parentElement) { const o = getComputedStyle(x).overflowY; if ((o === 'auto' || o === 'scroll') && x.scrollHeight > x.clientHeight) return x; } return document.scrollingElement as HTMLElement | null; };
@@ -102,8 +113,9 @@ export function autoScroller(root: HTMLElement): { go: (sel: string | null) => v
     const r = row.getBoundingClientRect(); const box = sc === document.scrollingElement ? { top: 0, height: innerHeight } : sc.getBoundingClientRect(); const off = r.top + r.height / 2 - (box.top + box.height / 2); if (Math.abs(off) > 2) sc.scrollTop += off; };
   return {
     go: (sel) => {
-      if (done || getSettings().epAutoScroll === false) return; if (!sel) return; done = true;
-      requestAnimationFrame(() => { const row = root.querySelector<HTMLElement>(sel); const sc = row && scroller(row); if (!row || !sc || sc.scrollTop > 240) return; hold = { sel, until: performance.now() + 4000 }; align(); });
+      // (A card about where the series was left, at the top — views/recap.ts —: the page stays there.)
+      if (done || getSettings().epAutoScroll === false || root.querySelector('.rcp-slot.due')) return; if (!sel) return; done = true;
+      requestAnimationFrame(() => { const row = root.querySelector<HTMLElement>(sel); const sc = row && scroller(row); if (!row || !sc || sc.scrollTop > 240) return; hold = { sel, until: performance.now() + 4000 }; align(); requestAnimationFrame(align); }); // (again once the rows now near the screen have their real height)
     },
     again: () => { if (hold) requestAnimationFrame(align); },
     dispose: () => { hold = null; for (const e of evs) root.removeEventListener(e, release, { capture: true }); },

@@ -4,15 +4,18 @@
 // left out (tags.ts young), and what is asked of works for adults never asks for them in any wording (policy.ts keeps the
 // same rule on results).
 import type { Lang, Rating } from './types';
-import { TAGS, plain, saysChild, tagById } from './tags';
+import { OLD_OTHER, TYPES, typeOfLang, type TypeId } from './kinds';
+import { TAGS, mayName, plain, saysChild, tagById } from './tags';
 import { wordsOf, type WordId } from './tagFind';
 import { adultGenres, adultWord, forAdults } from './rated';
 import { fold } from '../util/arNorm';
+import { sameAuthors } from './titles';
 import { activeId, keyFor } from '../library/profiles';
 
 export type Tri = 1 | -1; // wanted | left out
-export type TypeId = 'manga' | 'manhwa' | 'manhua' | 'webtoon' | 'other';
-export type Audience = 'shounen' | 'shoujo' | 'seinen' | 'josei' | 'kids';
+export { TYPES, type TypeId };
+/** `none`: nobody has said for whom it is. */
+export type Audience = 'shounen' | 'shoujo' | 'seinen' | 'josei' | 'kids' | 'none';
 export type StatusId = 'ongoing' | 'finished' | 'hiatus' | 'cancelled' | 'upcoming';
 export type { Rating };
 export type Sort = 'match' | 'follows' | 'score' | 'latest' | 'added' | 'title' | 'year' | 'views7' | 'views30' | 'views90' | 'viewsAll';
@@ -31,7 +34,7 @@ export interface MangaQuery {
   ratings: Rating[]; // empty = whatever policy.ts allows
   chapters?: Range; years?: Range;
   /** At least this, out of 100. */
-  score?: number;
+  score?: number; added?: Added;
   readIn: Lang[]; origin: Partial<Record<Lang, Tri>>;
   people: PersonAsked[];
   /** Magazines and publishers, and translators' groups, by name. */
@@ -39,8 +42,11 @@ export interface MangaQuery {
   sources: 'all' | 'pinned' | string[]; inLibrary?: Tri;
   sort: Sort; ascending?: boolean;
 }
-export const TYPES: readonly TypeId[] = ['manga', 'manhwa', 'manhua', 'webtoon', 'other'];
-export const AUDIENCES: readonly Audience[] = ['shounen', 'shoujo', 'seinen', 'josei', 'kids'];
+export const AUDIENCES: readonly Audience[] = ['shounen', 'shoujo', 'seinen', 'josei', 'kids', 'none'];
+/** An audience as triOf, setTri and tagName take it. */
+export const audienceId = (a: Audience): WordId => (a === 'none' ? 'audience:none' : a);
+/** Put into the catalogue within so many days. */
+export const ADDED = [1, 7, 30, 365] as const; export type Added = (typeof ADDED)[number];
 export const STATUSES: readonly StatusId[] = ['ongoing', 'finished', 'hiatus', 'cancelled', 'upcoming'];
 export const RATINGS: readonly Rating[] = ['safe', 'suggestive', 'erotica', 'explicit'];
 export const ROLES: readonly PersonRole[] = ['any', 'author', 'artist'];
@@ -54,16 +60,19 @@ export function emptyQuery(): MangaQuery {
 export function chosenCount(q: MangaQuery): number {
   const some = (r?: Range) => (r && (r[0] !== null || r[1] !== null) ? 1 : 0);
   return Object.keys(q.tags).length + Object.keys(q.types).length + Object.keys(q.audience).length + Object.keys(q.origin).length + q.status.length + q.ratings.length + q.readIn.length + q.people.length + Object.keys(q.magazines).length + Object.keys(q.groups).length
-    + some(q.chapters) + some(q.years) + (q.score ? 1 : 0) + (q.sources === 'all' ? 0 : 1) + (q.inLibrary ? 1 : 0);
+    + some(q.chapters) + some(q.years) + (q.score ? 1 : 0) + (q.added ? 1 : 0) + (q.sources === 'all' ? 0 : 1) + (q.inLibrary ? 1 : 0);
 }
 export const isEmpty = (q: MangaQuery): boolean => !q.text.trim() && !chosenCount(q) && q.sort === 'match';
 
 /* ---------- one thing in, out or off ---------- */
+/** A webtoon is a long strip, whichever word it is asked by: one thing, kept in one place. */
+const STRIP = 'long-strip';
 /** The id a tag goes by now: a learned one (tagLearn.ts) may have been united with another since it was written down. */
 const oneId = (id: string): string => (id.startsWith('~') ? tagById(id)?.id ?? id : id);
 /** What a tag, a type, a state or a rating ('isekai', 'type:manhwa', 'status:finished') stands at in this query. */
 export function triOf(q: MangaQuery, id: WordId): Tri | undefined {
   const [kind, v] = id.includes(':') ? id.split(':') : ['tag', oneId(id)];
+  if (v === STRIP || id === 'type:webtoon') return q.tags[STRIP] ?? q.types.webtoon;
   if (kind === 'type') return q.types[v as TypeId];
   if (kind === 'status') return q.status.includes(v as StatusId) ? 1 : undefined;
   if (kind === 'rating') return q.ratings.includes(v as Rating) ? 1 : undefined;
@@ -75,7 +84,8 @@ const allBut = <T extends string>(all: readonly T[], have: T[], no: T): T[] => (
  *  What may only be left out is never wanted: such a call gives the query back as it was. */
 export function setTri(q: MangaQuery, id: WordId, v: Tri | undefined): MangaQuery {
   const [kind, x] = id.includes(':') ? id.split(':') : ['tag', oneId(id)];
-  if (kind === 'type') return isIn(TYPES, x) ? { ...q, types: put(q.types, x, v) } : q;
+  if (x === STRIP || id === 'type:webtoon') return clean({ ...q, tags: put(q.tags, STRIP, v) as Record<string, Tri>, types: put(q.types, 'webtoon', undefined) });
+  if (kind === 'type') return isIn(TYPES, x) ? clean({ ...q, types: put(q.types, x, v) }) : q;
   if (kind === 'status' && isIn(STATUSES, x)) return { ...q, status: v === -1 ? allBut(STATUSES, q.status, x) : STATUSES.filter((s) => (s === x ? v === 1 : q.status.includes(s))) };
   if (kind === 'rating' && isIn(RATINGS, x)) return clean({ ...q, ratings: v === -1 ? allBut(RATINGS, q.ratings, x) : RATINGS.filter((s) => (s === x ? v === 1 : q.ratings.includes(s))) });
   if (isIn(AUDIENCES, x)) return clean({ ...q, audience: put(q.audience, x, v) });
@@ -146,6 +156,8 @@ export function clean(q: MangaQuery): MangaQuery {
       delete out.tags[id]; if (isIn(AUDIENCES, x.id)) out.audience[x.id] ??= v; else out.tags[x.id] ??= v;
     }
   }
+  // (Only «manga or a webtoon» keeps it among the types, where any one will do.)
+  const strip = out.types.webtoon; if (strip && (strip === -1 || !TYPES.some((t) => out.types[t] === 1))) { out.tags[STRIP] ??= strip; out.types = put(out.types, 'webtoon', undefined); }
   if (adult && out.audience.kids === 1) delete out.audience.kids;
   // (Names too: a source that knows no people is asked for them as words.)
   out.people = out.people.filter((p) => p.want === -1 || !nameSaysChild(p.name, adult));
@@ -163,11 +175,11 @@ type Op = 'tag' | 'type' | 'audience' | 'by' | 'author' | 'artist' | 'magazine' 
 const OPS = `tag tags genre genres وسم وسوم تصنيف تصنيفات タグ ジャンル 태그 장르 标签 标籤 題材 题材
 type types نوع 種類 種別 종류 유형 类型 類型
 audience for demographic جمهور فئة 対象 読者 독자 대상 受众 读者
-by person creator بقلم صاحب 作者 作家 작가 창작자 创作者 創作者
-author writer مؤلف المؤلف كاتب الكاتب 原作 著者 글작가 스토리 编剧 編劇
+by person people creator بقلم صاحب عمل 作者 作家 작가 창작자 创作者 創作者
+author writer story مؤلف المؤلف كاتب الكاتب 原作 著者 원작 글작가 스토리 原著 编剧 編劇
 artist art رسام الرسام 作画 絵師 그림 그림작가 画师 畫師 作画者
-magazine mag publisher مجلة المجلة ناشر الناشر 雑誌 掲載誌 出版社 잡지 연재처 출판사 杂志 雜誌
-group scanlator translator فريق الفريق مترجم المترجم グループ 翻訳 그룹 번역 汉化 漢化 汉化组 漢化組
+magazine mag publisher serialization مجلة المجلة ناشر الناشر 雑誌 掲載誌 出版社 잡지 연재처 출판사 杂志 雜誌
+group scanlator team translator فريق الفريق مترجم المترجم グループ 翻訳グループ 翻訳 그룹 번역그룹 번역 汉化 漢化 汉化组 漢化組
 year years سنة عام 年 発売年 연도 년도 年份
 lang language in لغة اللغة 言語 언어 语言 語言
 origin from original أصل المنشأ 原語 원어 原语言 原語言
@@ -252,8 +264,9 @@ function apply(q: MangaQuery, op: Op, s: string): MangaQuery | null {
   const also = (l: string[]) => [...new Set([...l, s])];
   switch (op) {
     case 'tag': case 'type': case 'audience': case 'status': case 'rating': {
-      const fits = (id: string) => (op === 'tag' ? true : op === 'audience' ? isIn(AUDIENCES, id) : id.startsWith(`${op}:`) || (op === 'type' && /^(novel|doujinshi|oneshot)$/.test(id)));
+      const fits = (id: string) => (op === 'tag' ? true : op === 'audience' ? isIn(AUDIENCES, id) || id === 'audience:none' : id.startsWith(`${op}:`) || (op === 'type' && /^(novel|doujinshi|oneshot|long-strip)$/.test(id)));
       const ids = op !== 'tag' && op !== 'audience' && NAMES_OF[op].includes(f) ? [`${op}:${f}`] : (wordsOf(s) ?? []).filter(fits); if (!ids.length) return null;
+      if (op === 'type' && ids[0] === STRIP) return { ...q, types: put(q.types, 'webtoon', 1) };
       const n = ids.reduce((a, id) => setTri(a, id, 1), q); return ids.some((id) => triOf(n, id) === 1) ? n : null;
     }
     case 'by': case 'author': case 'artist': { const role = op === 'by' ? 'any' : op; const n = setPerson(q, { name: s, role }, 1); return personTri(n, { name: s, role }) === 1 ? n : null; }
@@ -293,7 +306,7 @@ export function toLink(q: MangaQuery): string {
   add('tags', triList(q.tags)); if (q.yesMode === 'any') out.push('yes=any'); if (q.noMode === 'all') out.push('no=all');
   add('type', triList(q.types)); add('for', triList(q.audience));
   add('status', STATUSES.filter((s) => q.status.includes(s))); add('rating', RATINGS.filter((s) => q.ratings.includes(s)));
-  add('ch', rangeText(q.chapters)); add('year', rangeText(q.years)); if (q.score) add('score', String(q.score));
+  add('ch', rangeText(q.chapters)); add('year', rangeText(q.years)); if (q.score) add('score', String(q.score)); if (q.added) add('added', String(q.added));
   add('in', [...q.readIn].sort()); add('from', triList(q.origin));
   for (const [k, l] of [['by', peopleList(q.people, 'any')], ['author', peopleList(q.people, 'author')], ['art', peopleList(q.people, 'artist')], ['mag', nameList(q.magazines)], ['group', nameList(q.groups)]]) if (l) out.push(`${k}=${l}`);
   if (q.sources !== 'all') add('on', q.sources === 'pinned' ? 'pinned' : [...q.sources].sort());
@@ -313,16 +326,18 @@ export function fromLink(s: string): MangaQuery {
       case 'tags': for (const [id, t] of tri(v)) if (tagById(id) && !isIn(AUDIENCES, id)) q.tags[id] = t; break;
       case 'yes': if (v === 'any') q.yesMode = 'any'; break;
       case 'no': if (v === 'all') q.noMode = 'all'; break;
-      case 'type': for (const [id, t] of tri(v)) if (isIn(TYPES, id)) q.types[id] = t; break;
+      // («other» in an old link: whatever is not from Japan, Korea or China.)
+      case 'type': for (const [id, t] of tri(v)) if (id === 'other') for (const x of OLD_OTHER) q.types[x] ??= t; else if (id === 'webtoon' || isIn(TYPES, id)) q.types[id] = t; break;
       case 'for': for (const [id, t] of tri(v)) if (isIn(AUDIENCES, id)) q.audience[id] = t; break;
       case 'status': { const l = list(v); q.status = STATUSES.filter((x) => l.includes(x)); break; }
       case 'rating': { const l = list(v); q.ratings = RATINGS.filter((x) => l.includes(x)); break; }
       case 'ch': { const r = rng(v); if (r) q.chapters = r; break; }
       case 'year': { const r = rng(v); if (r) q.years = r; break; }
+      case 'added': { const n = ADDED.find((x) => String(x) === v); if (n) q.added = n; break; }
       case 'score': { const n = Number(v); if (n > 0 && n <= 100) q.score = Math.round(n); break; }
       case 'in': q.readIn = [...new Set(list(v).filter(okLang))]; break;
       case 'from': for (const [l, t] of tri(v)) if (okLang(l)) q.origin[l] = t; break;
-      case 'by': case 'author': case 'art': { const role = k === 'by' ? 'any' : k === 'art' ? 'artist' : 'author'; for (const { want, ...p } of readNames(v)) if (!q.people.some((x) => samePick(x, { ...p, role }))) q.people.push({ ...p, role, want }); break; }
+      case 'by': case 'author': case 'art': case 'artist': { const role = k === 'by' ? 'any' : k === 'author' ? 'author' : 'artist'; for (const { want, ...p } of readNames(v)) if (!q.people.some((x) => samePick(x, { ...p, role }))) q.people.push({ ...p, role, want }); break; }
       case 'mag': case 'group': { const o = k === 'mag' ? q.magazines : q.groups; for (const x of readNames(v)) if (!namedKey(o, x.name)) o[x.name] = x.want; break; }
       case 'on': { const l = list(v, 5000); if (l.length) q.sources = l.length === 1 && l[0] === 'pinned' ? 'pinned' : [...new Set(l)]; break; }
       case 'lib': if (v === '1') q.inLibrary = 1; else if (v === '-1') q.inLibrary = -1; break;
@@ -364,11 +379,11 @@ export function rememberSearch(q0: MangaQuery, adult = false): void {
 }
 export function forgetSearch(q?: MangaQuery): void { store('recent', q ? strings(load('recent')).filter((x) => !sameLink(x, toLink(q))) : []); }
 
-export interface SavedSearch { id: string; name: string; query: MangaQuery; /** Shown as a row in Discover too. */ row: boolean }
+export interface SavedSearch { id: string; name: string; query: MangaQuery; /** Shown as a row in Discover too. */ row: boolean; /** It brought works for adults when it was saved. */ adult?: true }
 interface Kept { id: string; name: string; q: string; row?: true; /** Saved from a search that brought works for adults. */ x?: true }
 const kept = (): Kept[] => (Array.isArray(load('saved')) ? load('saved') as unknown[] : []).map(rec).filter((x) => typeof x.id === 'string' && typeof x.name === 'string' && typeof x.q === 'string').map((x) => ({ id: x.id as string, name: x.name as string, q: x.q as string, ...(x.row === true ? { row: true as const } : {}), ...(x.x === true ? { x: true as const } : {}) }));
 const forSwitch = (x: Pick<Kept, 'name' | 'q' | 'x'>): boolean => { const q = fromLink(x.q); return !!x.x || lost(x.q) || needsAdult(q) || adultText(q.text) || adultText(x.name); };
-export function savedSearches(adult: boolean): SavedSearch[] { return kept().filter((x) => adult || !forSwitch(x)).map((x) => ({ id: x.id, name: x.name, query: adult ? fromLink(x.q) : mild(fromLink(x.q)), row: !!x.row })); }
+export function savedSearches(adult: boolean): SavedSearch[] { return kept().filter((x) => adult || !forSwitch(x)).map((x) => ({ id: x.id, name: x.name, query: adult ? fromLink(x.q) : mild(fromLink(x.q)), row: !!x.row, ...(x.x ? { adult: true as const } : {}) })); }
 /** Save a search under a name; the same name is written over (but never one for adults by one that is not: that one may be
  *  hidden just now). `adult`: it brought works for adults. Its id. */
 export function saveSearch(name: string, query: MangaQuery, row = false, adult = false): string {
@@ -428,8 +443,14 @@ function useNames(q: MangaQuery): void {
 }
 
 /* ---------- always left out ---------- */
-export type LeftOutType = 'manhwa' | 'manhua' | 'webtoon' | 'novel' | 'doujinshi';
-export const LEFT_OUT_TYPES: readonly LeftOutType[] = ['manhwa', 'manhua', 'webtoon', 'novel', 'doujinshi'];
+export type LeftOutType = Exclude<TypeId, 'manga'> | 'novel' | 'doujinshi';
+/** The types, and the forms that are kept beside them (tags in a search). */
+export const LEFT_OUT_TYPES: readonly LeftOutType[] = ['manhwa', 'manhua', 'webtoon', 'novel', 'doujinshi', ...(OLD_OTHER as LeftOutType[])];
+/** Where a tag or a type is written down when it is left out for good, and under which name. Null: it cannot be. */
+export function lastingOf(id: WordId): [list: 'types' | 'tags', name: string] | null {
+  const v = id === STRIP ? 'webtoon' : id.replace(/^type:/, ''); if ((LEFT_OUT_TYPES as readonly string[]).includes(v)) return ['types', v];
+  const tag = id.includes(':') ? undefined : tagById(id); return tag ? ['tags', tag.id] : null;
+}
 export interface LeftOut {
   types: LeftOutType[];
   /** Ids of tags.ts, the audiences among them. */
@@ -440,10 +461,12 @@ export interface LeftOut {
   langs: Lang[];
   /** Source ids. */
   sources: string[];
+  /** Authors and artists, by name. */
+  people?: string[];
 }
 export function leftOut(): LeftOut {
   const x = rec(load('out')); const types = strings(x.types);
-  return { types: LEFT_OUT_TYPES.filter((t) => types.includes(t)), tags: [...new Set(strings(x.tags).map(oneId))].filter((id) => tagById(id)), groups: strings(x.groups), langs: strings(x.langs).filter(okLang), sources: strings(x.sources) };
+  return { types: LEFT_OUT_TYPES.filter((t) => types.includes(t)), tags: [...new Set(strings(x.tags).map(oneId))].filter((id) => tagById(id)), groups: strings(x.groups), langs: strings(x.langs).filter(okLang), sources: strings(x.sources), ...(strings(x.people).length ? { people: strings(x.people) } : {}) };
 }
 const watchers = new Set<() => void>();
 export function onLeftOutChange(fn: () => void): () => void { watchers.add(fn); return () => { watchers.delete(fn); }; }
@@ -458,23 +481,23 @@ export interface Held {
   /** The query with the lasting choices in it. */
   query: MangaQuery;
   /** For the results of whoever cannot be told: a work with any of these goes. */
-  tags: string[]; types: TypeId[]; langs: Lang[]; groups: string[]; sources: string[];
+  tags: string[]; types: TypeId[]; langs: Lang[]; groups: string[]; sources: string[]; people?: string[];
 }
-const HOME: Partial<Record<TypeId, Lang>> = { manga: 'ja', manhwa: 'ko', manhua: 'zh' };
 /** Put «Always leave out» on a query. Asking for the very thing lifts it for this one search: `type:manhwa` brings manhwa
  *  back, a source that was chosen is asked. Never use it for works the reader added: their updates and their page. */
 export function withLeftOut(q: MangaQuery, out: LeftOut = leftOut()): Held {
   // (Asking for manhwa is asking for Korean works, and the other way round; and nearly all of those are long strips.)
-  const asked = (t: TypeId | undefined, l: Lang | undefined): boolean => (!!t && q.types[t] === 1) || (!!l && Object.entries(q.origin).some(([o, v]) => v === 1 && o.split('-')[0] === l)) || (t === 'webtoon' && q.types.webtoon === undefined && (asked('manhwa', 'ko') || asked('manhua', 'zh')));
-  const types = out.types.filter((t): t is LeftOutType & TypeId => isIn(TYPES, t) && !asked(t, HOME[t]));
-  const tags = [...new Set([...out.tags, ...out.types.filter((t) => !isIn(TYPES, t))])].filter((id) => triOf(q, id) !== 1);
-  const langs = out.langs.filter((l) => q.origin[l] !== 1 && !asked(TYPES.find((t) => HOME[t] === l.split('-')[0]), undefined));
+  const asked = (t: TypeId): boolean => q.types[t] === 1 || Object.entries(q.origin).some(([l, v]) => v === 1 && typeOfLang(l) === t), strips = triOf(q, STRIP) === undefined && (asked('manhwa') || asked('manhua'));
+  const types = out.types.filter((t): t is LeftOutType & TypeId => isIn(TYPES, t) && !asked(t));
+  const tags = [...new Set([...out.tags, ...out.types.filter((t) => !isIn(TYPES, t)).map((t) => ((t as string) === 'webtoon' ? STRIP : t))])].filter((id) => triOf(q, id) !== 1 && !(id === STRIP && strips));
+  const langs = out.langs.filter((l) => { const t = typeOfLang(l); return q.origin[l] !== 1 && !(t && q.types[t] === 1); });
   const chosen = Array.isArray(q.sources) ? q.sources : [];
   let query: MangaQuery = { ...q, types: { ...q.types, ...Object.fromEntries(types.map((t) => [t, -1])) }, origin: { ...q.origin, ...Object.fromEntries(langs.map((l) => [l, -1])) } };
   // («Leave out only what has all of these» would turn a lasting tag into one more condition: then it is for the results.)
   if (q.noMode === 'any' || !Object.entries(q.tags).some(([, v]) => v === -1)) for (const id of tags) query = setTri(query, id, -1);
   if (q.noMode === 'all' && query.tags !== q.tags) query = { ...query, noMode: 'any' };
-  return { query, tags, types, langs, groups: out.groups.filter((g) => namedTri(q, 'groups', g) !== 1), sources: out.sources.filter((s) => !chosen.includes(s)) };
+  const people = (out.people ?? []).filter((n) => !q.people.some((p) => p.want === 1 && sameAuthors([p.name], [n]) === 'same')); if (people.length) query = { ...query, people: [...query.people, ...people.map((name): PersonAsked => ({ name, role: 'any', want: -1 }))] };
+  return { query, tags, types, langs, ...(people.length ? { people } : {}), groups: out.groups.filter((g) => namedTri(q, 'groups', g) !== 1), sources: out.sources.filter((s) => !chosen.includes(s)) };
 }
 /** The tags the reader may choose among, in the catalogue's order. */
-export const listedTags = (adult: boolean): readonly (typeof TAGS)[number][] => TAGS.filter((x) => adult || !x.adult);
+export const listedTags = (adult: boolean): readonly (typeof TAGS)[number][] => TAGS.filter((x) => mayName(x, adult));

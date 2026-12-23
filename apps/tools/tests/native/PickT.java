@@ -13,7 +13,7 @@ public class PickT {
         List<KtPickLogic.Root> r = KtPickLogic.roots(app, true, phone, Arrays.asList(card, null, phone));
         ok("all-files access: one phone root and one per card, the app's folder not a root of its own", r.size() == 2 && r.get(0).kind == KtPickLogic.PHONE && r.get(1).kind == KtPickLogic.CARD);
         ok("the phone root: «Kurokawa Tools», summary «Internal storage»", KtPickLogic.title(r.get(0), 0, false).equals("Kurokawa Tools") && KtPickLogic.summary(r.get(0), false).equals("Internal storage"));
-        ok("in Arabic too", KtPickLogic.title(r.get(0), 0, true).equals("أدوات كوروكاوا") && KtPickLogic.summary(r.get(0), true).equals("التخزين الداخلي"));
+        ok("in Arabic too", KtPickLogic.title(r.get(0), 0, true).equals("أدوات كروكاوا") && KtPickLogic.summary(r.get(0), true).equals("التخزين الداخلي"));
         ok("a card: its own name, its path", KtPickLogic.title(r.get(1), 1, false).equals("Kurokawa Tools · ABCD-1234") && KtPickLogic.summary(r.get(1), false).equals("/storage/ABCD-1234"));
         List<KtPickLogic.Root> n = KtPickLogic.roots(app, false, phone, Arrays.asList(card));
         ok("without all-files access: the app's folder alone, «Downloads»", n.size() == 1 && n.get(0).kind == KtPickLogic.APP && KtPickLogic.summary(n.get(0), false).equals("Downloads"));

@@ -40,10 +40,12 @@ final class KtBrowserUi {
         rtl = look.optBoolean("rtl", false); dark = look.optBoolean("dark", (a.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES);
     }
     /** A word by its key, `en` when the page gave none. */
-    String w(String key, String en) { String s = words.optString(key, ""); return s.isEmpty() ? en : s; }
+    /** (One that begins with foreign letters is still read from the right: «DNS …».) */
+    String w(String key, String en) { String s = words.optString(key, ""); return s.isEmpty() ? en : rtl && s.length() > 3 && Character.getDirectionality(s.charAt(0)) == Character.DIRECTIONALITY_LEFT_TO_RIGHT ? "\u200F" + s : s; }
     String w(String key, String en, String hole, String v) { return w(key, en).replace("{" + hole + "}", v); }
     /** A number in the interface's digits. */
-    String n(long v) { String d = words.optString("digits", "0123456789"); String s = Long.toString(v); if (d.length() != 10) return s; StringBuilder b = new StringBuilder(); for (char ch : s.toCharArray()) b.append(ch >= '0' && ch <= '9' ? d.charAt(ch - '0') : ch); return b.toString(); }
+    String n(long v) { return digits(Long.toString(v)); }
+    String digits(String s) { String d = words.optString("digits", "0123456789"); if (d.length() != 10) return s; StringBuilder b = new StringBuilder(); for (char ch : s.toCharArray()) b.append(ch >= '0' && ch <= '9' ? d.charAt(ch - '0') : ch); return b.toString(); }
 
     private int c(String key, int dark, int light) { try { String s = look.optString(key, ""); if (!s.isEmpty()) return Color.parseColor(s); } catch (Exception ignored) {} return this.dark ? dark : light; }
     int bg() { return c("bg", 0xFF141218, 0xFFFEF7FF); }
@@ -80,12 +82,27 @@ final class KtBrowserUi {
         ImageView v = iconView(name, fg(), 22); v.setMinimumWidth(dp(48)); v.setMinimumHeight(dp(48)); v.setLayoutParams(lp(dp(48), dp(48))); v.setBackground(press(0, 24)); v.setContentDescription(label); if (android.os.Build.VERSION.SDK_INT >= 26) v.setTooltipText(label); v.setClickable(true); v.setFocusable(true); v.setOnClickListener(on); role(v); return v;
     }
     /** A sheet's row: an icon, a name (and a detail under it), and `end` at its end. */
-    LinearLayout row(String icon, CharSequence name, String detail, View end, View.OnClickListener on) {
-        LinearLayout r = line(); r.setMinimumHeight(dp(52)); r.setPadding(dp(12), dp(4), dp(6), dp(4)); if (icon != null) r.addView(iconView(icon, muted(), 22), lp(dp(28), dp(28)));
-        LinearLayout t = col(); t.setPadding(icon != null ? dp(12) : dp(2), 0, dp(8), 0); TextView nm = text("", 15, fg(), false); nm.setText(name); nm.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG); nm.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START); nm.setMaxLines(2); nm.setEllipsize(android.text.TextUtils.TruncateAt.END); t.addView(nm);
+    LinearLayout row(String icon, CharSequence name, String detail, View end, View.OnClickListener on) { return rowOf(icon == null ? null : iconView(icon, muted(), 22), name, detail, end, on); }
+    /** The same with any view of 28 dp before the name: a site's icon. */
+    LinearLayout rowOf(View icon, CharSequence name, String detail, View end, View.OnClickListener on) {
+        LinearLayout r = line(); r.setMinimumHeight(dp(52)); r.setPadding(dp(12), dp(4), dp(6), dp(4)); if (icon != null) r.addView(icon, lp(dp(28), dp(28)));
+        LinearLayout t = col(); t.setPaddingRelative(icon != null ? dp(12) : dp(2), 0, dp(8), 0); TextView nm = text("", 15, fg(), false); nm.setText(name); nm.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG); nm.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START); nm.setMaxLines(2); nm.setEllipsize(android.text.TextUtils.TruncateAt.END); t.addView(nm);
         if (detail != null && !detail.isEmpty()) { TextView d = text(detail, 13, muted(), false); d.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG); d.setMaxLines(3); d.setEllipsize(android.text.TextUtils.TruncateAt.END); t.addView(d); }
         r.addView(t, grow()); if (end != null) r.addView(end); if (on != null) { r.setBackground(press(0, 14)); r.setClickable(true); r.setFocusable(true); r.setOnClickListener(on); } return r;
     }
+    /** A site's icon as the web view last gave it, its first letter until then (nothing is fetched for it). */
+    ImageView site(String url, float size) { ImageView v = new ImageView(a); v.setScaleType(ImageView.ScaleType.FIT_CENTER); siteInto(v, url, size); return v; }
+    void siteInto(ImageView v, String url, float size) { String h = KtBrowserNav.host(url); v.setPadding(0, 0, 0, 0); KtBrowserKeep.into(a, v, KtBrowserKeep.icon(h), new Letter(h, dp(size))); }
+    /** A field to type in, a pill of 48 dp. */
+    android.widget.EditText field(String hint, boolean address) {
+        android.widget.EditText e = new android.widget.EditText(a); e.setSingleLine(true); e.setTextSize(15); e.setTextColor(fg()); e.setHintTextColor(muted()); e.setHint(hint); e.setBackground(shape(box(), 24)); e.setPadding(dp(16), 0, dp(16), 0); e.setMinHeight(dp(48));
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | (address ? android.text.InputType.TYPE_TEXT_VARIATION_URI : android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)); e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI | android.view.inputmethod.EditorInfo.IME_ACTION_DONE); if (address) e.setTextDirection(View.TEXT_DIRECTION_LTR); else { e.setTextDirection(rtl ? View.TEXT_DIRECTION_ANY_RTL : View.TEXT_DIRECTION_FIRST_STRONG); e.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START); } return e;
+    }
+    static void typed(android.widget.EditText e, java.util.function.Consumer<String> on) { e.addTextChangedListener(new android.text.TextWatcher() { @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {} @Override public void onTextChanged(CharSequence s, int a, int b, int c) { on.accept(s.toString()); } @Override public void afterTextChanged(android.text.Editable x) {} }); }
+    /** A list with nothing in it yet: what would be there. */
+    LinearLayout empty(String icon, String said, View act) { LinearLayout l = col(); l.setGravity(Gravity.CENTER); l.setPadding(dp(32), dp(40), dp(32), dp(40)); l.addView(iconView(icon, muted(), 40), lp(dp(48), dp(48))); TextView t = text(said, 15, muted(), false); t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER); t.setPadding(0, dp(12), 0, act == null ? 0 : dp(16)); l.addView(t); if (act != null) l.addView(act); return l; }
+    /** A row with a switch: it stays where it is while it is turned. */
+    void toggleRow(LinearLayout into, String icon, String name, String detail, boolean on, java.util.function.Consumer<Boolean> set) { android.widget.Switch s = toggle(on); into.addView(row(icon, name, detail, s, v -> { s.setChecked(!s.isChecked()); set.accept(s.isChecked()); })); }
     android.widget.Switch toggle(boolean on) {
         android.widget.Switch s = new android.widget.Switch(a); s.setChecked(on); s.setClickable(false); s.setFocusable(false); int[][] st = { { android.R.attr.state_checked }, {} };
         s.setThumbTintList(new ColorStateList(st, new int[] { accent(), muted() })); s.setTrackTintList(new ColorStateList(st, new int[] { (accent() & 0x00FFFFFF) | 0x80000000, high() })); s.setPadding(0, 0, dp(6), 0); return s;
@@ -125,6 +142,20 @@ final class KtBrowserUi {
         @Override public void setColorFilter(ColorFilter f) { p.setColorFilter(f); }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
+    /** A site's first letter in a rounded square, where it has no icon. */
+    final class Letter extends Drawable {
+        private final String ch; private final int size; private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Letter(String host, int size) { String s = KtWebRules.siteOf(host); this.size = size; ch = s.isEmpty() ? "" : new String(Character.toChars(s.codePointAt(0))).toUpperCase(Locale.ROOT); }
+        @Override public void draw(Canvas c) {
+            android.graphics.Rect b = getBounds(); float w = Math.min(b.width(), b.height()), x = b.centerX() - w / 2, y = b.centerY() - w / 2; p.setColor(high()); c.drawRoundRect(x, y, x + w, y + w, w * .28f, w * .28f, p);
+            p.setColor(accent()); p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(w * .5f); if (ch.isEmpty()) return; android.graphics.Rect t = new android.graphics.Rect(); p.getTextBounds(ch, 0, ch.length(), t); c.drawText(ch, b.centerX(), b.centerY() - t.exactCenterY(), p);
+        }
+        @Override public int getIntrinsicWidth() { return size; }
+        @Override public int getIntrinsicHeight() { return size; }
+        @Override public void setAlpha(int v) { p.setAlpha(v); }
+        @Override public void setColorFilter(ColorFilter f) { p.setColorFilter(f); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
     private static String d(String name) {
         switch (name) {
             case "back": return "M15 18l-6-6 6-6"; case "forward": return "M9 18l6-6-6-6"; case "close": return "M18 6L6 18M6 6l12 12"; case "plus": return "M12 5v14M5 12h14";
@@ -135,6 +166,10 @@ final class KtBrowserUi {
             case "copy": return "M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 16a2 2 0 0 1-1-1.7V5a2 2 0 0 1 2-2h9.3A2 2 0 0 1 16 4"; case "share": return "M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6";
             case "external": return "M15 3h6v6M10 14L21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"; case "desktop": return "M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 20h8M12 16v4";
             case "download": return "M12 4v11M7 11l5 5 5-5M5 20h14"; case "sites": return "M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0"; case "trash": return "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"; case "tabs": return "M8 4h11a1 1 0 0 1 1 1v11M5 8h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z";
+            case "lock": return "M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM8 11V7a4 4 0 0 1 8 0v4"; case "info": return "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 11v5M12 8h.01"; case "minus": return "M5 12h14";
+            case "folder": return "M3 6a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"; case "edit": return "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"; case "size": return "M3 19l5-13 5 13M4.8 15h6.4M14 19l3.5-9 3.5 9M15.2 16h4.6";
+            case "paste": return "M9 4h6v3H9zM9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3"; case "into": return "M17 17L7 7M7 15V7h8"; case "low": return "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 15h16";
+            case "image": return "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM3 16l5-5 4 4 3-3 6 6M15.5 9h.01"; case "done": return "M5 13l4 4L19 7"; case "none": return "M0 0"; case "camera": return "M4 7h10a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM15 11l6-3v8l-6-3"; case "cookie": return "M12 3a9 9 0 1 0 9 9a4 4 0 0 1-5-4a4 4 0 0 1-4-5M9 10h.01M8 15h.01M14 15h.01";
             default: return "M12 12h.01";
         }
     }

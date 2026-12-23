@@ -407,12 +407,12 @@ const CAP = () => {
   await p.evaluate(() => { localStorage.setItem('kr.lang', 'ar'); }); await setVisual({});
   await openBook('en'); await openPanel();
   L = await labels();
-  ok('settings (Arabic): the toggles in Arabic', ['تقليب الصفحات بزرَّي الصوت', 'عكس الاتجاه', 'لا يُغادَر الكتاب إلا بضغط «رجوع» مرتين', 'صَونُ سحب تقليب الصفحات عند حافتَي الشاشة'].every((x) => L.some((l) => l.startsWith(x))), L.slice(-30));
+  ok('settings (Arabic): the toggles in Arabic', ['تقليب الصفحات بزري الصوت', 'عكس الاتجاه', 'الضغط على «رجوع» مرتين للخروج من الكتاب', 'حماية سحب تقليب الصفحات عند حواف الشاشة'].every((x) => L.some((l) => l.startsWith(x))), L.slice(-30));
   if (SHOTS) { await p.evaluate(() => [...document.querySelectorAll('.panel.open .options-grid .label')].find((l) => l.textContent.startsWith('تقليب'))?.scrollIntoView({ block: 'center' })); await p.screenshot({ path: path.join(SHOTS, 'settings-ar.png') }); }
   await back(); await p.waitForTimeout(200);
   await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('kr.visual')); v.backTwiceLeave = true; localStorage.setItem('kr.visual', JSON.stringify(v)); }); await setVisual({});
   await openBook('en'); await back();
-  ok('the reminder in Arabic', /اضغط «رجوع» مرةً أخرى لمغادرة الكتاب/.test(await toastText()), await toastText());
+  ok('the reminder in Arabic', /اضغط «رجوع» مرة أخرى للخروج من الكتاب/.test(await toastText()), await toastText());
   await back();
   ok('… and the second Back leaves', await inLibrary());
 

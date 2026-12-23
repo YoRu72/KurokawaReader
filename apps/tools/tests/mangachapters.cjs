@@ -92,8 +92,8 @@ const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringif
   T('… a small list that starts again does not overrule a long one with volumes, and is laid on its volumes', { lists: [L('A', ['Vol.2 Ch.2', 'Vol.2 Ch.1', 'Vol.1 Ch.2', 'Vol.1 Ch.1']), L('B', seq(1, 9, (n) => `Vol.${Math.ceil(n / 3)} Ch.${n}`))] }, 'n:1=AB n:2=AB n:3=B n:4=AB n:5=AB n:6=B n:7=B n:8=B n:9=B', (t) => !t.resets);
   T('two ways of cutting running numbers into volumes start nothing again', { lists: [L('A', [...seq(1, 24, (n) => `Vol.${Math.ceil(n / 4)} Ch.${n}`), ...seq(1, 24, (n) => `Vol.${Math.ceil(n / 6)} Ch.${n}`)], { lang: 'ru' })] }, seq(1, 24, (n) => n).reverse().map((n) => `n:${n}=AA`).join(' '), (t) => !t.resets);
   // One-shots.
-  T('a one-shot put up twice is one chapter', { lists: [L('A', ['Oneshot', 'One-shot']), L('B', ['Chapter 1'])] }, 'n:1=AAB'); T('… told so by the catalogue, also with a preview beside it', { format: 'oneshot', lists: [L('A', ['Oneshot', 'The Night', 'Ch.0.5']), L('B', ['Chapter 0'])] }, 'n:0.5=A n:1=AAB');
-  T('… and a serial stays a serial, whatever the catalogue says', { format: 'oneshot', lists: [L('A', ['Chapter 3', 'Chapter 2', 'Chapter 1', 'Oneshot'])] }, 'n:0=A n:1=A n:2=A n:3=A');
+  T('a one-shot put up twice is one chapter', { lists: [L('A', ['Oneshot', 'One-shot']), L('B', ['Chapter 1'])] }, 'n:1=AAB'); T('… told so by the catalogue, also with a preview beside it', { oneshot: true, lists: [L('A', ['Oneshot', 'The Night', 'Ch.0.5']), L('B', ['Chapter 0'])] }, 'n:0.5=A n:1=AAB');
+  T('… and a serial stays a serial, whatever the catalogue says', { oneshot: true, lists: [L('A', ['Chapter 3', 'Chapter 2', 'Chapter 1', 'Oneshot'])] }, 'n:0=A n:1=A n:2=A n:3=A');
   // Extras by their own words only, and only where the word is said of the number.
   N('«Special Training» is the title of chapter 12', ['Chapter 13', 'Chapter 12 Special Training', 'Chapter 11'], 'n:11=A n:12=A n:13=A', {}, (t) => !t.rows[1].extra && t.rows[1].title === 'Special Training'); N('… in Spanish', ['Capítulo 13', 'Capítulo 12 Especial de Navidad', 'Capítulo 11'], 'n:11=A n:12=A n:13=A', { lang: 'es' }, (t) => !t.rows[1].extra);
   N('… unless there is a 12 beside it', ['Chapter 13', 'Chapter 12 Special Training', 'Chapter 12', 'Chapter 11'], 'n:11=A n:12=A x:special-training=A n:13=A', {}, (t) => t.rows[2].extra); N('«Chapter 12 extra» comes after 12', ['Chapter 13', 'Chapter 12 extra', 'Chapter 12', 'Omake: The beach', 'Chapter 11'], 'n:11=A x:omake-the-beach=A n:12=A x:extra~12=A n:13=A');
@@ -120,6 +120,24 @@ const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringif
   let pauses = 0; const later = await C.buildChaptersLater({ lists: [{ sourceId: 'md', chapters: feed.map((x) => ({ ...x })) }] }, undefined, async () => { pauses++; });
   ok('the same in small steps gives the same rows', JSON.stringify(later) === JSON.stringify(real)); const stop = new AbortController(); stop.abort();
   ok('… and stops when told', (await C.buildChaptersLater({ lists: [{ sourceId: 'md', chapters: feed }] }, stop.signal)) === null);
+
+  /* ---- a one-shot: «Oneshot», 0, 1, no number, its own name, by however many ---- */
+  const ups = Object.fromEntries(data('dupes-more.json').uploads.map((x) => [x.id, { sourceId: 'md', title: x.t, chapters: x.up.map(([c, title, lang, groups], i) => ({ url: `/${x.id}/${i}`, name: c ? `Ch.${c}${title && ` - ${title}`}` : title || 'Oneshot', lang, scanlator: groups })) }]));
+  const single = (what, want, lists, oneshot) => same(what, C.buildChapters({ lists, ...(oneshot === undefined ? {} : { oneshot }) }).rows.map((r) => `${r.key}(${r.releases.length})`).join(' '), want);
+  for (const [id, n] of [['2355a333', 4], ['06a37094', 7], ['e0511fc5', 10], ['984b53d5', 7], ['9ded1dbf', 3]]) {
+    const more = [L('B', ['Chapter 1']), L('C', ['الفصل 0'], { lang: 'ar' }), L('D', [ups[id].title], { title: ups[id].title }), L('E', ['Chapter 0 - Oneshot'])];
+    single(`${ups[id].title}: ${n} real uploads by several groups are one row`, `n:1(${n})`, [ups[id]]); single('… with «Chapter 1», «الفصل 0», its own name and «Chapter 0 - Oneshot» of other sources', `n:1(${n + 4})`, [ups[id], ...more]);
+  }
+  single('two halves of one, and a third who has it whole: 1 and 1.1 as they are, «Oneshot» with 1', 'n:1(6) n:1.1(4)', [ups['1841f400']], true);
+  single('the catalogue calls it a one-shot: 0 and 1 of two sources are one, and its book', 'n:1(3)', [L('A', ['Ch.0']), L('B', ['Ch.1']), L('C', ['Vol.1'])], true);
+  single('… but who has a 0 and a 1 has two', 'n:0(2) n:1(1)', [L('A', ['Ch.1', 'Ch.0']), L('B', ['Ch.0'])], true); single('… an afterword stays beside it', 'n:1(2) x:afterword~end(1)', [L('A', ['Afterword', 'Oneshot']), L('B', ['Ch.1'])], true);
+  single('a series with its first chapter out and its one-shot in the same list: two', 'n:1(2) x:oneshot(1)', [L('A', [['Oneshot', { scanlator: 'X' }], ['Ch.1', { scanlator: 'Y' }]]), L('B', ['Ch.1'])], false);
+  single('a one-shot among the chapters of a series: a row of its own', 'n:0(1) n:1(2) n:2(2)', [L('A', ['Ch.2', 'Ch.1', 'Oneshot']), L('B', ['Ch.2', 'Ch.1'])]);
+  same('what a card says of it', [{ format: 'oneshot', ids: {} }, { format: 'manga', ids: { al: 1 } }, { format: 'manga', ids: {} }].map((w) => C.oneshot(w) ?? null), [true, false, null]);
+
+  /* ---- one source by volumes, another by chapters: the same chapters ---- */
+  const agg = Object.values(data('md-aggregate.json').sbr.volumes).map((v) => ({ volume: v.volume, chapters: Object.keys(v.chapters) })); const byVol = C.buildChapters({ outline: agg, lists: [L('V', ['Vol. 3', 'Vol. 2', 'Vol. 1']), L('B', Array.from({ length: 17 }, (_, i) => `Ch.${17 - i}`))] });
+  same('volumes alone and chapters alone meet by the catalogue\'s volumes: each volume knows its chapters, each chapter its volume', [byVol.rows.length, byVol.volumes.map((v) => [v.key, v.spans]), byVol.rows.map((r) => r.volume).join('')], [17, [['vol:1', [1, 5]], ['vol:2', [6, 11]], ['vol:3', [12, 17]]], '11111222222333333']);
 
   /* ---- the same upload in two places ---- */
   const D = 86400_000, R = (o) => ({ id: `${o.s}|${o.u ?? '/1'}`, lang: 'en', groups: ['A Scans'], edition: 'main', access: 'open', places: [{ sourceId: o.s, url: o.u ?? '/1', access: o.access ?? 'open' }], covers: 'whole', ...o });

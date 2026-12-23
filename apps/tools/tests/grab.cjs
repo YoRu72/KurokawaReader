@@ -18,7 +18,7 @@ const web = http.createServer((req, res) => { let p = decodeURIComponent(req.url
   // Open the grabber through the + menu
   await p.click('.fab'); await p.waitForSelector('.fab-item');
   const items = await p.$$eval('.fab-item', (r) => r.map((x) => x.innerText.replace(/\s+/g, ' ')));
-  const gi = items.findIndex((x) => /Grab|التقط|اجمع|Prism|grab/i.test(x)); await p.locator('.fab-item').nth(gi >= 0 ? gi : 4).click();
+  const gi = items.findIndex((x) => /Grab|التقاط|جمع|Prism|grab/i.test(x)); await p.locator('.fab-item').nth(gi >= 0 ? gi : 4).click();
   await p.waitForSelector('.sheet input[type=url]');
   await p.fill('.sheet input[type=url]', base + 'site/files/');
   await p.click('.sheet .chip[data-d="1"]'); await p.press('.sheet input[type=url]', 'Enter');
@@ -27,7 +27,7 @@ const web = http.createServer((req, res) => { let p = decodeURIComponent(req.url
   const ok1 = found.length === 2 && found.some((x) => /one/.test(x)) && found.some((x) => /two/.test(x)) && !asked.includes('/other/') && !asked.includes('/site/files/a/deeper/');
   await p.screenshot({ path: path.join(__dirname, `shot-grab-${lang}.png`) });
   const chipsText = await p.$eval('.sheet .chip-row.wrap:not(.grab-projects)', (e) => e.innerText.replace(/\s+/g, ' ')); console.log('kinds:', chipsText);
-  await p.locator('.sheet .btn.text', { hasText: /Keep as a project|احفظه مشروعًا/ }).click(); await p.waitForTimeout(200);
+  await p.locator('.sheet .btn.text', { hasText: /Keep as a project|حفظ كمشروع/ }).click(); await p.waitForTimeout(200);
   const projects = await p.$$eval('.grab-projects .proj', (r) => r.map((x) => x.innerText.trim())); console.log('projects:', projects.join(', '));
   // depth 2 reaches «deeper»
   asked.length = 0; await p.click('.sheet .chip[data-d="2"]'); await p.press('.sheet input[type=url]', 'Enter'); await p.waitForTimeout(1200);

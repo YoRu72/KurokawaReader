@@ -4,7 +4,7 @@
 // line endings (kept, or turned to LF / CRLF), and a big file shown read-only, a part at a time. Subtitle files
 // (.ass .srt …) are not monospace and each line follows its own direction.
 import { h, icon, iconButton, toast, openSheet, pickSheet } from '../ui/dom';
-import { t, formatBytes, localDigits } from '../i18n';
+import { t, formatBytes, localDigits, getLang, arCount } from '../i18n';
 import { dirtyGuard } from '../ui/undo';
 import { decodeText, decodeAs, encodeText, charsetName, canWrite, detectEol, toLf, withEol, type Charset, type Eol, type Decoded } from './textCodec';
 import type { Entry } from './files';
@@ -65,7 +65,7 @@ export async function openEditor(e: Entry, refresh: () => void, io: EditorIo | n
   const save = h('button', { type: 'button', class: 'btn primary', disabled: true, onclick: () => void doSave() }, icon('check'), t('save')) as HTMLButtonElement;
   const paintStatus = () => {
     const cs = pendingEnc ?? enc;
-    status.textContent = [`${localDigits(ta.value.length)} ${t('filesChars')}`, cs ? `${charsetName(cs.charset)}${cs.bom && cs.charset === 'utf-8' ? ' BOM' : ''}` : '', io ? eolName(forced ?? eol) : '', io?.caption ?? ''].filter(Boolean).join(' · ');
+    status.textContent = [getLang() === 'ar' ? arCount(ta.value.length, { one: 'حرف واحد', two: 'حرفان', few: 'أحرف', many: 'حرفًا', hundred: 'حرف' }) : `${localDigits(ta.value.length)} ${t('filesChars')}`, cs ? `${charsetName(cs.charset)}${cs.bom && cs.charset === 'utf-8' ? ' BOM' : ''}` : '', io ? eolName(forced ?? eol) : '', io?.caption ?? ''].filter(Boolean).join(' · ');
   };
 
   // ---- the toolbar

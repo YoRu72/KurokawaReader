@@ -24,6 +24,8 @@ mod batdefs;
 mod batreport;
 mod sevenparse;
 mod commands;
+// (A file on the clipboard, to be pasted as a file.)
+mod copyfile;
 // (The torrent network check's UDP half — std only: a UDP tracker's connect, the DHT routers' find_node.)
 mod netcheck;
 // (0.21 P9: DNS over HTTPS — kt-core's dohchain put to work, the proxy aria2 uses.)
@@ -41,11 +43,14 @@ mod winlogic;
 // discord.rs.)
 mod discord;
 mod playbar;
+// (The menu of the app's button on the taskbar: what to go on watching.)
+mod jumplist;
 // (Stage P6: kt:captureUrl and kt:siteWindow — the sign-in window and the site window.)
 mod sitewin;
 // (Stage P7: the in-app browser, kt:browse — its rules in the shared crate's browserlogic.rs.)
 mod browser;
 // (Its rules for what a page may open — the phone's too — and what it keeps.)
+mod browsenav;
 mod browserstore;
 mod popguard;
 // (Stage P8: the Wi-Fi share, the local API, the antivirus check — lanlogic.rs their rules, std only.)
@@ -98,8 +103,7 @@ mod vtffmpeg;
 // (Tools 0.24: the Capture editor's clips — the planner, std only, and its job.)
 mod burnplan;
 mod vtburn;
-// (Tools 0.24: the app's own GIF encoder, std only, and its two-stage job — frames from ffmpeg, then the GIF.)
-mod gifenc;
+// (Tools 0.24: the app's own GIF encoder's two-stage job — frames from ffmpeg, then the GIF by kt-core's gifenc.rs.)
 mod vtgif;
 // (Tools 0.24: the High-quality GIF add-on — a separate program from its own pack, run as a child; never linked in.)
 mod vtgifpack;
@@ -258,6 +262,7 @@ fn main() {
             commands::kt_write_temp,
             tempfiles::kt_temp_usage,
             tempfiles::kt_temp_clear,
+            tempfiles::kt_temp_drop,
             commands::kt_write_temp_bytes,
             commands::kt_write_bytes,
             fontseed::kt_mpv_font_remove,
@@ -273,6 +278,7 @@ fn main() {
             commands::kt_save_text,
             commands::kt_last_crash,
             commands::kt_clipboard_text,
+            commands::kt_copy_file,
             commands::kt_http,
             commands::kt_net_check,
             commands::kt_check_update,
@@ -340,6 +346,7 @@ fn main() {
             winextras::kt_proc_memory,
             playbar::kt_playbar,
             playbar::kt_playbar_art,
+            jumplist::kt_jump_list,
             discord::kt_discord,
             desktop::kt_selftest_desk,
             sitewin::kt_capture_url,

@@ -62,7 +62,8 @@ export function fabMenu(anchor: HTMLElement): void {
   menu.scrollTop = menu.scrollHeight;
   if (over()) { const st = menu.scrollTop; const cut = ([...menu.children] as HTMLElement[]).find((c) => c.offsetTop + c.offsetHeight > st); if (cut && cut.offsetTop < st) menu.scrollTop = cut.offsetTop - 6; }
   const fade = () => menu.classList.toggle('more-up', menu.scrollTop > 1); fade(); menu.addEventListener('scroll', fade, { passive: true });
-  (menu.lastElementChild as HTMLElement | null)?.focus({ preventScroll: true });
+  // (It hangs under the button of a computer: its first entry is the nearest.)
+  (menu.firstElementChild as HTMLElement | null)?.focus({ preventScroll: true });
   function close() { const s = shut; shut = null; s?.(); unBack?.(); unBack = null; open?.remove(); open = null; closeOpen = null; anchor.classList.remove('open'); anchor.setAttribute('aria-expanded', 'false'); window.removeEventListener('keydown', onKey); }
 }
 /** A phone: the same ways as a sheet — a link's place on top with the clipboard beside it, the rest as tiles, the
@@ -100,7 +101,7 @@ function editMenu(every: HTMLElement[]): void {
       const sorted = [...entries].sort((a, b) => rank(a.id) - rank(b.id)); const ids = sorted.map((e) => e.id);
       const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= ids.length) return; const n = [...ids]; [n[i], n[j]] = [n[j], n[i]]; updateSettings({ fabOrder: n }); draw(); };
       list.replaceChildren(...sorted.map((e, i) => h('div', { class: 'dest-row' + (hid.has(e.id) ? '' : ' on') },
-        h('input', { type: 'checkbox', checked: !hid.has(e.id), 'aria-label': e.label, onchange: (ev: Event) => { const on = (ev.target as HTMLInputElement).checked; const hs = new Set(getSettings().fabHidden ?? []); if (on) hs.delete(e.id); else hs.add(e.id); updateSettings({ fabHidden: [...hs], fabOrder: ids }); draw(); } }),
+        h('input', { type: 'checkbox', role: 'switch', checked: !hid.has(e.id), 'aria-label': e.label, onchange: (ev: Event) => { const on = (ev.target as HTMLInputElement).checked; const hs = new Set(getSettings().fabHidden ?? []); if (on) hs.delete(e.id); else hs.add(e.id); updateSettings({ fabHidden: [...hs], fabOrder: ids }); draw(); } }),
         icon(e.ic), h('span', { class: 'grow', dir: 'auto' }, e.label), iconButton('arrowUp', t('moveUp'), () => move(i, -1)), iconButton('arrowDown', t('moveDown'), () => move(i, 1)))));
     };
     sh.body.append(h('p', { class: 'hint' }, t('fabEditHint')), list);

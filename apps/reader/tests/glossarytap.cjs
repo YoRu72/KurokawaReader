@@ -196,7 +196,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
   const picked = await p.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.kr-chapter:not([hidden])'), NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const i = n.data.indexOf('Azure Sect'); if (i >= 0) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 10); n.parentElement.scrollIntoView({ block: 'center' }); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; } } return false; });
   await p.waitForSelector('.sel-toolbar', { timeout: 6000 }); await p.click('.sel-toolbar .sel-row button:nth-child(8)'); await p.waitForSelector('.sheet .plain-list');
   const items = await p.$$eval('.sheet .plain-list button', (b) => b.map((x) => x.textContent));
-  ok('a selection that is a glossary name: «In the glossary: …» in place of «Add»', picked && items.some((x) => x.includes('الطائفة اللازوردية')) && !items.some((x) => /Add to the translation glossary|أضِف إلى مسرد الترجمة/.test(x)), items);
+  ok('a selection that is a glossary name: «In the glossary: …» in place of «Add»', picked && items.some((x) => x.includes('الطائفة اللازوردية')) && !items.some((x) => /Add to the translation glossary|إضافة إلى قائمة المصطلحات/.test(x)), items);
   await p.locator('.sheet .plain-list button', { hasText: 'الطائفة اللازوردية' }).click(); await p.waitForSelector('.gloss-card', { timeout: 4000 });
   ok('… it opens the same card', (await p.textContent('.gloss-card .gc-from')) === 'Azure Sect');
   await p.keyboard.press('Escape'); await p.evaluate(() => getSelection().removeAllRanges());

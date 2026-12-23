@@ -2,11 +2,11 @@
 // same one that runs, and every page shows its state. (updates.ts does the work; here it gets the engine, the library and
 // the reader's choices.)
 import { EngineError, mangaEngine, type EngineSource, type MangaEngine } from './engine';
-import { libraryPort } from './library';
+import { categories, libraryPort } from './library';
 import { mayShow, sourcesAllowed } from './policy';
 import { mangaPrefs, readingLangs } from './prefs';
 import type { Work } from './types';
-import { due, updatePrefs, Updates, type Conditions, type UpdateDeps } from './updates';
+import { due, updatePrefs, Updates, type Conditions, type Found, type UpdateDeps } from './updates';
 
 const extra: Partial<UpdateDeps> = {};
 /** What other parts add to it: who is told of what was found, works by people followed, facts asked for again. */
@@ -17,15 +17,18 @@ export async function engineReady(): Promise<MangaEngine> { const e = mangaEngin
 /** The sources that can be asked and may be shown. */
 export async function sourcesHere(): Promise<EngineSource[]> { return sourcesAllowed(await (await engineReady()).sources(), 'library'); }
 
-let one: Updates | null = null;
+let one: Updates | null = null; const found: Found[] = [];
 export function mangaUpdates(): Updates {
-  return (one ??= new Updates({
+  if (one) return one; one = new Updates({
     engine: { chapters: async (id, url, signal) => (await engineReady()).chapters(id, url, signal) },
     library: libraryPort, sources: sourcesHere,
     langs: (e) => (e?.lang ? [e.lang, ...readingLangs().filter((l) => l !== e.lang)] : readingLangs()),
-    order: () => mangaPrefs().sources, off: () => mangaPrefs().off, show: (w: Work) => mayShow({ ...w, mine: true }, 'library'), online: () => navigator.onLine !== false,
-    onFound: (f) => extra.onFound?.(f), refresh: async (w, s) => extra.refresh?.(w, s), ...(extra.worksOf ? { worksOf: extra.worksOf } : {}),
-  }));
+    cats: () => categories({ all: true }).map((c) => c.id), order: () => mangaPrefs().sources, off: () => mangaPrefs().off, show: (w: Work) => mayShow({ ...w, mine: true }, 'library'), online: () => navigator.onLine !== false,
+    onFound: (f) => { found.push(f); extra.onFound?.(f); }, refresh: async (w, s) => (extra.refresh ? extra.refresh(w, s) : (await import('./renewFacts')).fromSource(w, await engineReady(), await sourcesHere(), s)), worksOf: async (p, s) => (extra.worksOf ?? (await import('./people')).worksOf)(p, s),
+  });
+  // (When it is over, or stopped: what it found is told, and the works' own facts are asked for again.)
+  let went = false; one.on(() => { if (one!.running) { went = true; return; } if (!went) return; went = false; const list = found.splice(0); void import('../views/manga/updateNotice').then((m) => m.tellNew(list)).catch(() => undefined); if (updatePrefs.get().facts && navigator.onLine !== false) void import('./renewFacts').then((m) => m.renewFacts()).catch(() => undefined); });
+  return one;
 }
 
 /* ---------- by itself ---------- */

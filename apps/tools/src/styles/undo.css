@@ -11,6 +11,10 @@
 .toast-x svg { width: 18px; height: 18px; }
 /* (A phone: the × a full 48 px target, so the pill can always be closed by a thumb.) */
 html:not(.pc) .toast-x { width: 48px; height: 48px; margin-block: -4px; }
+/* (Its action reaches the pill's edges: 48 px under a thumb, 40 to the eye.) */
+html:not(.pc) .toast.undo-snack .toast-act { position: relative; } html:not(.pc) .toast.undo-snack .toast-act::after { content: ''; position: absolute; inset: -4px 0; }
+/* (ui/pasteBar.ts: what was copied, by its picture first.) */
+.toast.paste-bar > svg { flex: none; width: 20px; height: 20px; margin-inline-end: 8px; }
 /* (A plain message while the Undo waits: above it, both readable.) */
 .toast.undo-snack ~ .toast:not(.undo-snack), .toast.with-action ~ .toast:not(.with-action) { margin-bottom: 64px; }
 /* (In the player: at the top, clear of its controls along the bottom.) */

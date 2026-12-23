@@ -17,7 +17,7 @@ let fails = 0; const ok = (what, cond, x) => { console.log((cond ? 'ok   ' : 'FA
 const SHOTS = process.env.F1_SHOTS || '';
 // (Leaving Files for another tab keeps its page to come back to: a new page is asked for with a fresh «t» stamp.)
 const fresh = (q) => `/files?${q}${q ? '&' : ''}t=${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-const S = { en: { discard: 'Discard', root: 'Storage root', still: 'Still reading this folder…' }, ar: { discard: 'تجاهَل', root: 'جذر وحدة التخزين', still: 'ما زلنا نقرأ هذا المجلد…' } };
+const S = { en: { discard: 'Discard', root: 'Storage root', still: 'Still reading this folder…' }, ar: { discard: 'تجاهل', root: 'جذر وحدة التخزين', still: 'جارٍ قراءة المجلد…' } };
 
 /** Runs after the pretend phone: a few of its answers steered by the test (shared items, a listing that hangs, odd entries). */
 function extra({ P }) {

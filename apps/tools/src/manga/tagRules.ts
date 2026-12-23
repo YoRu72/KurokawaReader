@@ -132,7 +132,7 @@ function sideBySide(words: readonly string[]): readonly string[] | null {
   const word = (k: string): readonly string[] | undefined => (k.length < 3 ? undefined : all.get(k) ?? (/^[a-z]{4,}$/.test(k) ? all.get(k.endsWith('s') ? k.slice(0, -1) : `${k}s`) : undefined));
   for (let i = 0; i < words.length;) { let got: readonly string[] | undefined, n = Math.min(4, words.length - i); for (; n > 0; n--) { got = word(words.slice(i, i + n).join('')); if (got?.length) break; } if (!got?.length) return null; out.push(...got); parts++; i += n; }
   // («Korean Comic» is a manhwa, not «another kind» as well.)
-  const ids = [...new Set(out)]; return parts > 1 ? ids.filter((id) => id !== 'type:other' || ids.length === 1) : null;
+  const ids = [...new Set(out)]; return parts > 1 ? ids.filter((id) => (id !== 'type:rest' && id !== 'type:comic') || ids.length === 1) : null;
 }
 const sites = new Set<string>();
 /** The name of an extension itself: a team or a site that stands among its own tags is none. The words (as wordKey) that

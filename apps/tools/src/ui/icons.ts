@@ -92,6 +92,7 @@ export const PATHS: Record<string, string> = {
   down: '<polyline points="6 9 12 15 18 9"/>',
   top: '<polyline points="6 18 12 12 18 18"/><line x1="6" y1="7" x2="18" y2="7"/>',
   bottom: '<polyline points="6 6 12 12 18 6"/><line x1="6" y1="17" x2="18" y2="17"/>',
+  miniPlayer: '<path d="M21 10V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h5"/><rect x="13" y="14" width="8" height="6" rx="1.5"/>',
   mini: '<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="12" width="7" height="6" rx="1"/>',
   key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
@@ -126,6 +127,10 @@ export const PATHS: Record<string, string> = {
   // (The player's «Frames and A/B» tool: a frame step between brackets; a step on to its bar.)
   frameAb: '<path d="M6 4H4v16h2"/><path d="M18 4h2v16h-2"/><path d="M9 8.5v7"/><path d="m12 8.5 4 3.5-4 3.5z"/>',
   stepFwd: '<path d="M18 5v14"/><path d="m6 5 9 7-9 7z"/>',
+  stepBack: '<path d="M6 5v14"/><path d="m18 5-9 7 9 7z"/>',
+  // («Mark every one up to here».)
+  checkAll: '<path d="m2 13 4.5 4.5L16 8"/><path d="m11.5 16 1.5 1.5L22 8"/>',
+  gif: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 10H8.5a2 2 0 1 0 0 4H10v-2M13 10v4M16 14v-4h2M16 12h1.5"/>',
   aperture: '<circle cx="12" cy="12" r="10"/><path d="M14.31 8l5.74 9.94M9.69 8h11.48M7.38 12l5.74-9.94M9.69 16L3.95 6.06M14.31 16H2.83M16.62 12l-5.74 9.94"/>',
   aspect: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 12V8h4M18 12v4h-4"/>',
   repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
@@ -148,5 +153,12 @@ export const PATHS: Record<string, string> = {
   wrapText: '<path d="M3 6h18"/><path d="M3 12h13a3 3 0 0 1 0 6h-4"/><path d="m14 15-3 3 3 3"/><path d="M3 18h4"/>',
   lineBreak: '<path d="M20 5v8a3 3 0 0 1-3 3H5"/><path d="m9 12-4 4 4 4"/>',
   hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  shapes: '<rect x="3" y="11" width="10" height="10" rx="1.5"/><circle cx="16" cy="8" r="5"/>',
+  smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+  picture: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5L6 20"/>',
+  alignLeft: '<path d="M4 6h16M4 12h10M4 18h13"/>',
+  alignCenter: '<path d="M4 6h16M7 12h10M5.5 18h13"/>',
+  alignRight: '<path d="M4 6h16M10 12h10M7 18h13"/>',
+  capBars: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 8h18M3 16h18M9 5.5h6"/>',
   keyboard: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>',
 };

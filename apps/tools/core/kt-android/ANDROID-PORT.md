@@ -18,6 +18,7 @@ day).
 | `native/android/KtCore.java` | Java's door: lazy load, `available()`, `version()`, `call`, `callBytes`, `r`, shadow mode |
 | `kt-android/src/m5call.rs` | M5: `fj.*` (the file jobs' planner and journal), `ar.*`, `vt.*`, `rm.*` (kt-core's `fileplan.rs`, `filejournal.rs`, `remoterules.rs`) |
 | `kt-android/src/fxcall.rs` | The phone's file index: `fx.*` — `open`, `close`, `forget`, and kt-core's `fileindex/ask.rs` (its header lists the questions and the answers' shape); Java's side is `KtFileIndex.java` |
+| `kt-android/src/gifcall.rs` | 0.28: `gif.open`, `bytes.gifFrame`, `gif.finish`, `gif.cancel` — the app's own GIF encoder (kt-core's `gifenc.rs`, shared with the PC shell) fed by `KtGifRun.java` from ffmpeg's pipe; `tests/native/gifrun.sh` proves the phone's file is the computer's, byte for byte |
 | `native/android/KtFilePlan.java`, `KtFileExec.java`, `KtRemoteRules.java` | M5: Java's planner (the reference), the executor with the engine choice, the cross-check and the journal; the network storages' rules in two hands |
 | `jvmtest/` | the library built for the computer, loaded by a plain JVM through `KtCore` (no emulator); `downloader-rust.sh` runs T.java's runs 1–19 through the Rust engine |
 | `build-android.sh` | the three ABIs with the runner's NDK |

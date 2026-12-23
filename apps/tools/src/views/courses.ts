@@ -4,7 +4,7 @@
 // course (a folder a section inside). Signing in happens once in the app's browser; its cookies become a jar the
 // course uses. Lectures DRM protects fail with a plain word and are counted; nothing goes around protection.
 import { h, icon, iconButton, toast, openSheet, pickButton } from '../ui/dom';
-import { t, localDigits, countFiles } from '../i18n';
+import { t, localDigits, countFiles, getLang, arCount } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { getEngine } from '../engine';
 import { nativePlatform } from '../native';
@@ -43,7 +43,7 @@ export function coursesView(route: Extract<Route, { name: 'courses' }>): HTMLEle
     if (!info) return; const i = info;
     // Sections: by the entries' chapters when the site tells, else one section.
     const sections = new Map<string, typeof i.entries>(); for (const e of i.entries) { const k = e.chapter ?? ''; if (!sections.has(k)) sections.set(k, []); sections.get(k)!.push(e); }
-    const head = h('div', { class: 'courses-head' }, h('b', { dir: 'auto' }, i.title), h('small', { class: 'src' }, `${countFiles(i.entries.length)} · ${localDigits(sections.size)} ${t('coursesSections')}`));
+    const head = h('div', { class: 'courses-head' }, h('b', { dir: 'auto' }, i.title), h('small', { class: 'src' }, `${countFiles(i.entries.length)} · ${getLang() === 'ar' ? arCount(sections.size, { one: 'قسم واحد', two: 'قسمان', few: 'أقسام', many: 'قسمًا', hundred: 'قسم' }) : `${localDigits(sections.size)} ${t('coursesSections')}`}`));
     const rows: HTMLElement[] = []; let n = 0;
     for (const [sec, es] of sections) {
       const secBox = h('input', { type: 'checkbox', checked: es.every((e) => picked.has(e.url)), onchange: (ev: Event) => { const on = (ev.target as HTMLInputElement).checked; for (const e of es) { if (on) picked.add(e.url); else picked.delete(e.url); } drawOutline(); } });

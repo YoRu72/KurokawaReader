@@ -2,6 +2,8 @@
 // the app's session): sites opened in it, a file a page downloads handed to the Add sheet with the site's cookies,
 // page and identity, and «Grab» bringing back what the page links to and the media it loaded, to pick from.
 import { ktPlugin, nativePlatform, listen } from './native';
+import { activeProfile } from './library/profiles';
+import { lockedPlaces } from './library/parentalGate';
 
 export interface BrowserLink { href: string; text: string; kind: string; /** What the browser's probe learnt: the content type, the size (estimated for a playlist), a refusal. */ type?: string; size?: number; est?: boolean; status?: number }
 type Bridge = { browse?(o: { url: string; words?: object; look?: object }): Promise<unknown> };
@@ -26,6 +28,8 @@ export function addressOf(text: string, search: string): { url: string; search: 
 /** (The same address asked for twice in a moment — a double tap —: opened once.) */
 let lastOpen = { url: '\u0000', at: 0 };
 export function openBrowser(url = ''): void {
+  // (Locked for this profile by parental controls, wherever it was asked for from.)
+  if (lockedPlaces(activeProfile().id).includes('browser')) { void Promise.all([import('./ui/dom'), import('./i18n')]).then(([d, i]) => d.toast(i.t('parentalLockedTitle'), 'error')); return; }
   if (lastOpen.url === url && Date.now() - lastOpen.at < 1200) return; lastOpen = { url, at: Date.now() };
   if (url) { try { localStorage.setItem(RECENT, JSON.stringify([url, ...recentSites().filter((x) => x !== url)].slice(0, 12))); } catch { /* full */ } }
   const d = window.kurokawaTools as unknown as Bridge | undefined;

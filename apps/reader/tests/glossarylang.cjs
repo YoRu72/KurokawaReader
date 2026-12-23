@@ -230,11 +230,11 @@ function modelTranslate(system, text) {
   if (!(await p.$('.tr-pill'))) await p.evaluate(() => document.dispatchEvent(new CustomEvent('kr:command', { detail: 'translate' })));
   await p.waitForSelector('.tr-pill'); await p.click('.tr-pill button:nth-last-child(2)');   // (More)
   await p.locator('.sheet .dest-list .dest-row').nth(1).click(); await p.click('.gloss-file[data-kind="person"]'); await p.waitForSelector('.gloss-sheet .gloss-row[data-id="tk-ar"]');
-  await p.click('.gloss-row[data-id="tk-ar"] button[aria-label="أعِد ترجمة هذا المدخل"]');
+  await p.click('.gloss-row[data-id="tk-ar"] button[aria-label="إعادة ترجمة هذا المصطلح"]');
   await p.waitForSelector('.gloss-retr-sheet .gloss-retr-prompt');
   const arUi = await p.evaluate(() => ({ dir: document.documentElement.dir, title: document.querySelector('.gloss-retr-sheet h3')?.textContent, info: document.querySelector('.gloss-retr-info')?.textContent, box: document.querySelector('.gloss-retr-prompt')?.value, go: document.querySelector('.gloss-retr-go')?.textContent, over: [...document.querySelectorAll('.gloss-retr-sheet *')].some((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }) }));
   console.log('Arabic:', JSON.stringify(arUi));
-  ok('the box in Arabic, right to left, the language named in Arabic', arUi.dir === 'rtl' && arUi.title === 'إعادة ترجمة المسرد' && /العدد: [1١]/.test(arUi.info) && /إلى العربية/.test(arUi.box) && /MARK|Prefer/.test(arUi.box) === false, arUi);
+  ok('the box in Arabic, right to left, the language named in Arabic', arUi.dir === 'rtl' && arUi.title === 'إعادة ترجمة قائمة المصطلحات' && /المصطلحات: [1١]/.test(arUi.info) && /إلى العربية/.test(arUi.box) && /MARK|Prefer/.test(arUi.box) === false, arUi);
   ok('… nothing past the screen\'s edges', !arUi.over);
   await p.waitForTimeout(800); await p.screenshot({ path: path.join(shots, 'retranslate-ar.png') });
   ok('no page errors', !errors.length, errors);

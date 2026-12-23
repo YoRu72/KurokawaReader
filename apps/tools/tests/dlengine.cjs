@@ -48,7 +48,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   ({ p, ctx } = await open({ kind: 'phone', core: '0.3.0', lang: 'ar' }));
   if (await p.$('#advanced') && !/advanced$/.test(await p.evaluate(() => location.hash))) { await p.evaluate(() => { location.hash = '#/settings/advanced'; }); await p.waitForSelector('#advanced:not([hidden])'); await p.waitForTimeout(300); }
   const ar = await p.$eval('#advanced', (e) => e.textContent);
-  check('Arabic: the card in Arabic, the count as «العدد»', /محرّك التنزيل/.test(ar) && /العدد: ٢|العدد: 2/.test(ar), ar);
+  check('Arabic: the card in Arabic, the count after its label', /محرك التنزيل/.test(ar) && /الكلاسيكي: (٢|2)/.test(ar), ar);
   await ctx.close();
   // A phone whose bridge reports no core: no card.
   ({ p, ctx } = await open({ kind: 'phone', core: null }));

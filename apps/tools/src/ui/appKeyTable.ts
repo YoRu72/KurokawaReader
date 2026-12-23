@@ -7,7 +7,9 @@ import { comboLabel } from '../player/keyTable';
 export interface AppAction { id: string; label: string; keys: string[] }
 export const APP_ACTIONS: AppAction[] = [
   { id: 'focusSearch', label: 'akFocusSearch', keys: ['Slash'] },
-  { id: 'openSearch', label: 'akOpenSearch', keys: ['Ctrl+KeyK'] },
+  { id: 'commandBox', label: 'akCommandBox', keys: ['Ctrl+KeyK'] },
+  { id: 'showKeys', label: 'akShowKeys', keys: ['Shift+Slash'] },
+  { id: 'openSearch', label: 'akOpenSearch', keys: ['Ctrl+Shift+KeyK'] },
   { id: 'openSettings', label: 'akOpenSettings', keys: ['Ctrl+Comma'] },
   { id: 'nextPlace', label: 'akNextPlace', keys: ['Ctrl+Tab'] },
   { id: 'prevPlace', label: 'akPrevPlace', keys: ['Ctrl+Shift+Tab'] },
@@ -27,8 +29,8 @@ export function appReserved(c: string, id?: string): string | null {
   if (/^Alt\+F4$/.test(c) || /^Ctrl\+(KeyW|KeyQ|KeyN|Shift\+KeyN)$/.test(c)) return 'scReservedSystem';
   if (/^Ctrl\+(KeyZ|KeyY|Shift\+KeyZ|KeyC|KeyV|KeyX|KeyA)$/.test(c)) return 'scReservedUndo';
   if (c === 'Escape' || c === 'Enter' || c === 'Backspace' || c === 'Tab' || c === 'Shift+Tab' || c === 'F5' || c === 'Ctrl+KeyR' || c === 'Ctrl+KeyF' || c === 'Alt+ArrowLeft') return 'scReservedApp';
-  // (A key with no modifier but «/» would be typed into every list's own type-to-find: «/» alone is the one allowed.)
-  if (!/^(Ctrl|Alt)\+/.test(c) && !/^F([1-9]|1[0-9]|2[0-4])$/.test(c) && !/^Shift\+F/.test(c) && c !== 'Slash') return 'akNeedsMod';
+  // (A key with no modifier would be typed into every list's own type-to-find: «/» and «?» are the two allowed.)
+  if (!/^(Ctrl|Alt)\+/.test(c) && !/^F([1-9]|1[0-9]|2[0-4])$/.test(c) && !/^Shift\+F/.test(c) && c !== 'Slash' && c !== 'Shift+Slash') return 'akNeedsMod';
   if (id === 'goPlace' && !/Digit$/.test(c)) return 'akNeedsDigit';
   if (id !== 'goPlace' && /Digit$/.test(c)) return 'akNeedsMod';
   return null;

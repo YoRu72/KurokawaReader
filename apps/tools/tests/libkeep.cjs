@@ -37,7 +37,7 @@ function makeAl() {
 (async () => {
   const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
   for (const lang of LANGS) {
-    const AR = lang === 'ar'; const W = AR ? { add: /^أضف إلى المكتبة/, rm: /^أزل من المكتبة/, st: /^الحالة/, watch: /^شاهد/ } : { add: /^Add to library/, rm: /^Remove from library/, st: /^Status/, watch: /^Watch/ };
+    const AR = lang === 'ar'; const W = AR ? { add: /^إضافة إلى المكتبة/, rm: /^إزالة من المكتبة/, st: /^الحالة/, watch: /^(شاهد|مشاهدة)/ } : { add: /^Add to library/, rm: /^Remove from library/, st: /^Status/, watch: /^Watch/ };
     for (const pc of [false, true]) {
       const tag = `${lang} ${pc ? 'pc1440' : 'phone412'}`; const S = makeAl(); const errs = [];
       const ctx = await br.newContext({ viewport: pc ? { width: 1440, height: 900 } : { width: 412, height: 915 }, deviceScaleFactor: pc ? 1 : 2, hasTouch: !pc, colorScheme: 'dark' }); const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));

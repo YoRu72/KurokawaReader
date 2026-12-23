@@ -8,13 +8,13 @@ export type Rating = 'safe' | 'suggestive' | 'erotica' | 'explicit';
  *  for adults ('cast'). See rated.ts never(). */
 export type Young = 'never' | 'cast';
 
-export interface WorkTitle { text: string; lang?: Lang; kind: 'main' | 'alt'; from: string }
+export interface WorkTitle { text: string; lang?: Lang; /** The same words are its name in these languages too. */ also?: Lang[]; kind: 'main' | 'alt'; from: string }
 /** A synopsis as somebody wrote it: the section never translates one by machine. */
 export interface Synopsis { lang: Lang; text: string; from: string }
 export interface SourceRef { sourceId: string; url: string; title?: string; edition: EditionId; linkedBy: 'id' | 'title' | 'user'; /** From a source meant for adults: not offered while such things are hidden. */ adult?: boolean; /** From a source that has both, and nothing there said which this is. */ mixed?: boolean }
 export interface Edition { id: EditionId; md?: string; label?: string }
 /** Another work this one is tied to (a sequel, the novel it comes from…): its own card, shown on this one's page. */
-export interface WorkRelation { relation: string; key: string; title: string; format?: Work['format']; cover?: string; adult?: boolean; rating?: Rating; young?: Young }
+export interface WorkRelation { relation: string; key: string; title: string; format?: Work['format']; cover?: string; adult?: boolean; rating?: Rating; young?: Young; /** Nobody said whether it is for adults, and it comes from a source that has both. */ mixed?: boolean }
 
 export interface Work {
   /** 'al:<id>', else 'md:<id>', 'mb:<id>', 'src:<source>|<address>': the best id known. It gets better when a catalogue

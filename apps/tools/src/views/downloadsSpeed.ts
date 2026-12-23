@@ -18,7 +18,7 @@ export function setSlow(on: boolean): void {
 export function speedSheet(host: SpeedHost): void {
   const eng = getEngine(); const sh = openSheet(t('dlLineTitle'), t('close'), { onClose: () => { off(); window.removeEventListener('kt:limits', limits); } });
   sh.el.classList.add('dl-speed'); const per = (n: number) => t('perSecond', { n: formatBytes(n) });
-  const fig = (ic: string, name: string) => { const b = h('b', { dir: 'ltr' }); return { el: h('div', { class: 'fig' }, h('small', null, icon(ic), name), b), set: (s: string) => { if (b.textContent !== s) b.textContent = s; } }; };
+  const fig = (ic: string, name: string) => { const b = h('b'); return { el: h('div', { class: 'fig' }, h('small', null, icon(ic), name), b), set: (s: string) => { if (b.textContent !== s) b.textContent = s; } }; };
   const down = fig('arrowDown', t('dlDownNow')), up = fig('arrowUp', t('dlUpNow')), room = fig('folder', t('dlRoomLeft')); const line = h('p', { class: 'hint fig-line' });
   const paint = () => {
     const xs = host.tasks(); down.set(per(xs.reduce((a, x) => a + (x.downSpeed || 0), 0))); up.set(per(xs.reduce((a, x) => a + (x.upSpeed || 0), 0)));

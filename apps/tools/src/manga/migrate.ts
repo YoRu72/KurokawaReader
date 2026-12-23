@@ -10,8 +10,9 @@ import { fold } from '../util/arNorm';
 import { adopt } from './adopt';
 import { buildChapters } from './chapters';
 import { EngineError, type EngineManga, type EngineSource, type MangaEngine } from './engine';
-import { choice, keep, obj, strings, type Keep, type LibraryChange, type LibraryPort } from './keep';
-import { counted, editInfo, infoOf, knownKey, knownOf, marksIn, toKnown, type WorkInfo } from './known';
+import { choice, keep, obj, strings, type Keep, type Op, type LibraryChange, type LibraryPort } from './keep';
+import { counted, editInfo, infoKey, infoOf, knownKey, knownOf, marksIn, tidy, toKnown, type WorkInfo } from './known';
+import { isQuotaError } from '../storage/recovery';
 import { langMatch } from './lang';
 import { normTitle, partOf, readTitle, sameAuthors, splitNames } from './titles';
 import type { ChapterKey, Lang, LibraryEntry, SourceRef, Work } from './types';
@@ -119,7 +120,9 @@ type Undo = () => Promise<void>;
 export async function takeOver(items: readonly Pick<MoveItem, 'entry' | 'pick' | 'on'>[], h: MoveHow, d: MoveDeps): Promise<{ n: number; undo: Undo } | null> {
   const k = d.keep ?? keep(), todo = items.filter((i) => i.on && i.pick); if (!todo.length) return { n: 0, undo: async () => undefined }; const before = await Promise.all(todo.map(async (i) => [i.entry.workKey, await k.get(`info:${i.entry.workKey}`)] as const));
   const back = d.library.change(todo.map((i) => moved(i.entry, i.pick!.ref, h))); if (!back) return null;
-  for (const i of todo) await editInfo(i.entry.workKey, (x) => ({ ...(h.parts.marks ? {} : { marks: undefined }), ...(h.parts.note ? {} : { note: undefined }), ...(h.parts.cover ? {} : { cover: undefined }), next: undefined, ...(h.parts.chapters ? {} : { unread: x.total }) }), k);
+  try {
+    await k.together(before.map(([w]) => infoKey(w)), (is) => k.write(before.map(([w]): Op => { const x = (is.get(infoKey(w)) ?? {}) as WorkInfo; return [infoKey(w), tidy({ ...x, ...(h.parts.marks ? {} : { marks: undefined }), ...(h.parts.note ? {} : { note: undefined }), ...(h.parts.cover ? {} : { cover: undefined }), next: undefined, ...(h.parts.chapters ? {} : { unread: x.total }) })]; })));
+  } catch (e) { back(); if (isQuotaError(e)) return null; throw e; }
   if (h.how === 'move' && h.parts.dropDownloads) for (const i of todo) d.dropDownloads?.(i.entry.workKey, i.entry.work.sourceRefs.filter((r) => r.sourceId !== i.pick!.ref.sourceId && (!h.from || h.from.includes(r.sourceId))).map((r) => r.sourceId));
   return { n: todo.length, undo: async () => { back(); await k.write(before.map(([w, v]) => [`info:${w}`, v])); } };
 }
@@ -129,11 +132,15 @@ export async function takeOver(items: readonly Pick<MoveItem, 'entry' | 'pick' |
 export async function moveToWork(from: LibraryEntry, to: Work, h: MoveHow, d: MoveDeps): Promise<{ undo: Undo } | null> {
   const k = d.keep ?? keep(), had = d.library.get(to.key), a = from.workKey, b = to.key; if (keysOf(to).includes(a) || a === b) return null; const [known, target, info, there] = await Promise.all([knownOf(a, k), knownOf(b, k), infoOf(a, k), infoOf(b, k)]); const marks = marksIn(from.readKeys);
   const top = Math.max(0, ...from.readKeys.map((x) => Number(/^n:(\d+(?:\.\d+)?)/.exec(x)?.[1] ?? 0)), ...known.filter((c) => c.n !== undefined && marks.has(c.k)).map((c) => c.n!)); const keys = new Set(target.map((c) => c.k));
-  const read: ChapterKey[] = target.length ? [...target.filter((c) => c.n !== undefined && c.n <= top).map((c) => c.k), ...from.readKeys.filter((x) => keys.has(x))] : from.readKeys; const parts = h.parts;
+  // (Chapters the other does not list yet keep their marks, when both count alike: through, or anew in every volume.)
+  const inVol = (l: readonly string[]): boolean => l.some((x) => /^v[^/]+\/n:/.test(x)), alike = inVol([...from.readKeys, ...known.map((c) => c.k)]) === inVol([...keys]), holds = (x: ChapterKey): boolean => alike || !keys.size || keys.has(x);
+  const read: ChapterKey[] = target.length ? [...target.filter((c) => c.n !== undefined && c.n <= top).map((c) => c.k), ...from.readKeys.filter(holds)] : from.readKeys; const parts = h.parts;
   const change: LibraryChange[] = [{ key: b, work: had?.work ?? to, addedAt: h.how === 'move' ? Math.min(from.addedAt, had?.addedAt ?? Infinity) : had?.addedAt ?? Date.now(), category: [...new Set([...(had?.category ?? []), ...(parts.categories ? from.category : [])])], ...(parts.chapters && read.length ? { read: [...new Set(read)] } : {}), ...(parts.chapters && from.last && !had?.last ? { last: { ...from.last, releaseId: '' } } : {}), ...(from.lang && !had?.lang ? { lang: from.lang } : {}), ...(from.readerPrefs && !had?.readerPrefs ? { readerPrefs: from.readerPrefs } : {}) }, ...(h.how === 'move' ? [{ key: a, gone: true as const }] : [])];
   const records = [`info:${a}`, `known:${a}`, `hist:${a}`, `watch:${a}`, `info:${b}`, `known:${b}`, `hist:${b}`, `watch:${b}`]; const was = await Promise.all(records.map(async (r) => [r, await k.get(r)] as const)); const back = d.library.change(change); if (!back) return null;
-  if (h.how === 'move') { await k.del(knownKey(a)); await adopt([a], b, k); }
-  await editInfo(b, { ...there, ...(parts.marks && info.marks ? { marks: [...new Set([...(there.marks ?? []), ...info.marks.filter((m) => !keys.size || keys.has(m))])] } : { marks: there.marks }), note: parts.note ? [there.note, info.note].filter((x, i, l) => x && l.indexOf(x) === i).join('\n\n') || undefined : there.note, cover: there.cover ?? (parts.cover ? info.cover : undefined), own: there.own ?? info.own, ...(target.length ? counted(target, marksIn(d.library.get(b)?.readKeys ?? []), had?.lang ?? from.lang) : {}) }, k);
+  try {
+    if (h.how === 'move') { await k.del(knownKey(a)); await adopt([a], b, k); }
+    await editInfo(b, { ...there, ...(parts.marks && info.marks ? { marks: [...new Set([...(there.marks ?? []), ...info.marks.filter(holds)])] } : { marks: there.marks }), note: parts.note ? [there.note, info.note].filter((x, i, l) => x && l.indexOf(x) === i).join('\n\n') || undefined : there.note, cover: there.cover ?? (parts.cover ? info.cover : undefined), own: there.own ?? info.own, ...(target.length ? counted(target, marksIn(d.library.get(b)?.readKeys ?? []), had?.lang ?? from.lang) : {}) }, k);
+  } catch (e) { back(); await k.write(was.map(([r, v]) => [r, v])).catch(() => undefined); if (isQuotaError(e)) return null; throw e; }
   if (h.how === 'move' && parts.dropDownloads) d.dropDownloads?.(a, from.work.sourceRefs.map((r) => r.sourceId));
   return { undo: async () => { back(); await k.write(was.map(([r, v]) => [r, v])); } };
 }

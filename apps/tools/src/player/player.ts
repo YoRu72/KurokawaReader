@@ -38,7 +38,7 @@ import { slideToUnlock } from './phone/unlock';
 import { openSpeedMenu } from './pc/speedMenu';
 import { openAudioMenu, type AudioHost } from './pc/audioMenu';
 import { closePop, dismissedJustNow } from './pc/popover';
-import { nextRepeat, repeatKey, type PlayerApi, type SleepMode } from './core';
+import { type PlayerApi, type SleepMode } from './core';
 import type { Task } from '../engine/types';
 import * as Q from '../library/queue';
 import { getPrefs, updatePrefs, isPhone, memoryOf, remember, history, historyFrom, DEFAULT_FILTERS, type PlayerPrefs, type Bookmark, type TapAction } from './prefs';
@@ -87,6 +87,7 @@ import { deviceLevels, playerBrightness, type PlayerBrightness } from './deviceL
 import * as AP from './androidPlay';
 import { valueSlider, fmt as sliderFmt } from '../ui/valueSlider';
 import { openMenu } from './menu/host';
+import { menuCards, type MenuCard } from '../views/menuCards';
 export { parseTime, type PlayerSource } from './source';
 export { mpvExtra } from './engine';
 
@@ -206,7 +207,7 @@ export function openPlayer(src: PlayerSource): void {
     statsOn: () => !!statsOff || statsWant, toggleStats: () => toggleStats(), sleepOn: () => !!sleepAt || !!sleepEnds,
     sleep: () => ({ mode: sleepEnds === 2 ? 'ep2' : sleepEnds ? 'ep' : sleepAt ? sleepMins : 'off', remainingMs: sleepAt ? Math.max(0, sleepAt - Date.now()) : null }), setSleep: (m) => setSleep(m),
     flash: (text, long) => flashText(text, long), redraw: () => drawTools(),
-    close: () => leaveAsk(), neighbour: (d) => neighbour(d), nextEpisode: () => nextEpisode(), queuePrev: () => { const p = qNav().prev; if (p) playQueued(p); }, queued: () => Q.queue().length > 0, rotateTurn: () => rotateTurn(), mini: () => void miniOn(),
+    close: () => (pcUi ? backPress() : leaveAsk()), canMini: () => phoneUi() || canCorner(), neighbour: (d) => neighbour(d), nextEpisode: () => nextEpisode(), queuePrev: () => { const p = qNav().prev; if (p) playQueued(p); }, queued: () => Q.queue().length > 0, rotateTurn: () => rotateTurn(), mini: () => void miniOn(),
     toggleTimeEnd: () => { const p = getPrefs(); if (p.showRemaining && !endsAt) { endsAt = true; } else { endsAt = false; updatePrefs({ showRemaining: !p.showRemaining }); } onTime(); },
     level: () => video.volume * boost, volMax: () => volMax(), holdChrome: (on, by = 'popover') => vis.hold(by, on), batchCount: () => batchFiles().length, runCustom: (b, held) => runCustom(b, held),
     decoder: () => hwNow, resetZoom: () => { zoom = 1; panX = panY = 0; applyTransform(); flashText(`${t('toolZoom')}: ${localDigits(100)}%`); },
@@ -217,7 +218,7 @@ export function openPlayer(src: PlayerSource): void {
       case 'zoom': zoomSheet(); break; case 'audio': if (pcUi) pcAudio(); else phoneAudio(); break; case 'subs': void S.subsSheet(at); break; case 'sleep': if (pcUi) openSpeedMenu(api, anchorOf('speed')); else phoneSpeed('sleep'); break;
       case 'quality': qualitySheet(); break; case 'cut': void cutSheet(); break; case 'capture': void captureSheet(); break; case 'jump': jumpSheet(); break;
       case 'info': infoSheet(); break; case 'shortcuts': shortcutsSheet(); break; case 'fab': fabChooser(); break;
-      case 'batch': if (pcUi) episodesPanel(); else batchSheet(); break; case 'more': moreSheet(); break;
+      case 'batch': if (pcUi) episodesPanel(); else batchSheet(); break; case 'more': moreSheet(at); break;
       case 'episodes': episodesPanel(); break; case 'streams': streamsPanel(); break;
       case 'queue': void import('../views/queueSheet').then((X) => X.queueSheet({ leave: () => { goingOn = true; close(); } })); break;
       // (C7: the holds' shortcuts; C8: the title's playlist.)
@@ -466,7 +467,7 @@ export function openPlayer(src: PlayerSource): void {
       const d = window.kurokawaTools as unknown as { streamStats?(o: { id: string }): Promise<{ down: number; peers: number } | null> } | undefined;
       const st = await d?.streamStats?.({ id: tk.id }).catch(() => null);
       if (st) { down = st.down; peers = st.peers; } else { const { getEngine } = await import('../engine'); const x = (await getEngine().list().catch(() => [] as Task[])).find((y) => y.id === tk.id); if (x) { down = x.downSpeed; peers = x.peers; } }
-      waitLine.textContent = guard?.line() ?? (peers === 0 ? t('waitNoPeers') : t('waitSwarm', { speed: `${formatBytes(down)}/s`, n: localDigits(peers ?? 0) }));
+      waitLine.textContent = guard?.line() ?? (peers === 0 ? t('waitNoPeers') : t('waitSwarm', { speed: t('perSecond', { n: formatBytes(down) }), n: localDigits(peers ?? 0) }));
     } else waitLine.textContent = guard?.line() ?? (pctNow ? t('loadingPct', { n: localDigits(pctNow) }) : t('waitBuffering'));
     waitLine.hidden = false; fitWait(); waitTimer = window.setTimeout(() => void waitTick(), 1000);
   };
@@ -1160,7 +1161,7 @@ export function openPlayer(src: PlayerSource): void {
       case 'fullscreen': void fullscreen(); break; case 'mute': video.muted = !video.muted; volShown(); break;
       case 'frameFwd': frameStep(1); break; case 'frameBack': frameStep(-1); break;
       case 'speedUp': setSpeed(speed + 0.25); if (hud) speedShown(); break; case 'speedDown': setSpeed(speed - 0.25); if (hud) speedShown(); break; case 'speedUpFine': setSpeed(speed + 0.05); if (hud) speedShown(); break; case 'speedDownFine': setSpeed(speed - 0.05); if (hud) speedShown(); break; case 'speedReset': setSpeed(1); if (hud) speedShown(); break;
-      case 'close': if (isFull()) void exitFull(); else leaveAsk(); break;
+      case 'close': if (isFull()) void exitFull(); else if (pcUi) backPress(); else leaveAsk(); break;
       case 'abLoop': abPress(); break; case 'setA': markA(); break; case 'setB': markB(); break; case 'clearAb': abClear(); break; case 'abStrip': toggleAbStrip(); break;
       case 'savePicture': void saveFrame(); break; case 'savePictureClean': void saveFrame({ subs: false }); break;
       case 'shotSheet': toggleFrameStrip(false); toggleFramePad(true, 'shot'); break; case 'frameStrip': toggleFrameStrip(); break;
@@ -1316,6 +1317,14 @@ export function openPlayer(src: PlayerSource): void {
     const style = { font: fam, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground, bgOpacity: P.subBgOpacity / 100, opacity: (P.subOpacity ?? 100) / 100, boxColor: P.subBoxColor, colorAlpha: (P.subColorAlpha ?? 255) / 255, outlineAlpha: (P.subOutlineAlpha ?? 255) / 255, align, spacing: sp.spacing, by, viewH, cell, assMode: sp.assMode };
     const two = by === 'page' ? S.secondary : null;
     return { style, ...(two?.cues.length ? { second: { cues: two.cues, place: sp.second.place, scale: sp.second.scale, ...(sp.second.place === 'pos' ? { pos: sp.second.pos ?? 10 } : {}) } } : {}) };
+  }
+  /** (The line on screen over its frame, as a picture to share: quoteNow.ts.) */
+  async function quoteCardNow(): Promise<void> {
+    if (shotBusy) return; shotBusy = true; video.pause(); const at = video.currentTime;
+    try {
+      const Q = await import('./quoteNow'); const frame = mpv ? await (await fetch(await mpv.frame({ subs: false, format: 'jpg' }))).blob() : await frameBlob(false, 'jpg'); if (!frame) throw new Error(t('screenshotFailed'));
+      const text = S.current?.cues.length ? Q.lineAt(S.current.cues, at - S.subDelay) : mpv?.subText() ?? ''; toggleFramePad(false); await Q.quoteNow({ src, frame, text, at });
+    } catch (e) { shotFail(e); } finally { shotBusy = false; }
   }
   async function saveFrame(o: { subs?: boolean; quiet?: () => void } = {}): Promise<void> {
     if (shotBusy) return; const subs = o.subs ?? getPrefs().frameSubs === true; const ext = shotExt(); const name = shotName(ext);
@@ -1867,6 +1876,7 @@ export function openPlayer(src: PlayerSource): void {
           h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'float', onclick: (e: Event) => { e.stopPropagation(); toggleFramePad(false); toggleFrameStrip(true); } }, icon('railFloat'), h('span', null, t('floatControls')))),
         // (Many at once — the episode's main scenes as pictures, a grid, GIFs: Capture, the single picture's neighbour.)
         h('button', { type: 'button', class: 'btn tonal small kt-fp-capture', onclick: (e: Event) => { e.stopPropagation(); toggleFramePad(false); void captureSheet(); } }, icon('grid'), h('span', null, t('capTitle'))),
+        h('button', { type: 'button', class: 'btn tonal small kt-fp-capture kt-fp-quote', onclick: (e: Event) => { e.stopPropagation(); void quoteCardNow(); } }, icon('images'), h('span', null, t('qcTitle'))),
         h('small', { class: 'kt-fp-hint' }, t('frameQuickHint')));
       root.append(framePad); paint(); padPaint = paint; video.addEventListener('seeked', paint); drawTools(); layFloats(); return;
     }
@@ -2010,7 +2020,7 @@ export function openPlayer(src: PlayerSource): void {
   function qualitySheet() {
     const sh = openMenu(t('toolQuality'));
     const vids = mpv ? mpv.tracks().filter((x) => x.type === 'video') : [];
-    if (vids.length < 2) { sh.body.append(h('p', { class: 'hint' }, video.videoHeight ? t('qualityOnly', { q: `${localDigits(video.videoWidth)}×${localDigits(video.videoHeight)}` }) : t('qualityOnlyUnknown'))); return; }
+    if (vids.length < 2) { sh.body.append(h('p', { class: 'hint' }, video.videoHeight ? t('qualityOnly', { q: `\u2066${localDigits(video.videoWidth)}×${localDigits(video.videoHeight)}\u2069` }) : t('qualityOnlyUnknown'))); return; }
     sh.body.append(h('div', { class: 'dest-list' }, ...vids.map((x) => h('button', { type: 'button', class: 'dest-row' + (x.selected ? ' on' : ''), onclick: () => { mpv!.set('vid', x.id); sh.close(); } }, icon('hq'), h('span', { class: 'grow' }, x.title || `#${x.id}`), h('small', { class: 'src' }, (x.codec ?? '').toUpperCase())))));
   }
   // ---- the playback stats over the picture (stats.ts, loaded the first time they are shown)
@@ -2040,63 +2050,43 @@ export function openPlayer(src: PlayerSource): void {
   drawTools();
   // (Settings → Player → Recovery & stats: the stats shown as the video opens.)
   if (getPrefs().statsAtOpen) toggleStats();
-  /** More (another player's More sheet): two tabs, the last one open remembered — Controls (C5: the tools chosen for
-   *  it that are not on the screen now, «Edit buttons», «Edit layout») and the sheet's own list. */
-  function moreSheet() {
-    const sh = openMenu(src.name, { id: 'more' });
-    const tabs = h('div', { class: 'kt-subtabs kt-moretabs', role: 'tablist', 'aria-label': t('more') }); const pane = h('div', { class: 'kt-morepane' });
-    const show = (k: 'controls' | 'list') => { updatePrefs({ moreTab: k }); for (const b of tabs.children) b.setAttribute('aria-selected', String((b as HTMLElement).dataset.tab === k)); pane.replaceChildren(k === 'controls' ? moreControls(sh) : moreList()); };
-    tabs.append(...([['controls', t('moreTabControls')], ['list', t('moreTabList')]] as const).map(([k, l]) => h('button', { type: 'button', role: 'tab', class: 'kt-subtab', 'data-tab': k, 'aria-selected': 'false', onclick: () => show(k) }, l)));
-    sh.body.append(tabs, pane); show(getPrefs().moreTab ?? 'list');
-    function moreList(): HTMLElement {
-    const row = (ic: string, label: string, fn: () => void, extra?: string) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label), extra ? h('small', { class: 'src' }, extra) : null);
-    return (h('div', { class: 'dest-list' },
-      row('film', t('videoSection'), () => videoSheet(), [rotate ? `${localDigits(rotate)}°` : '', crop ? localDigits(crop) : '', getPrefs().filterPreset ? t(`fx_${getPrefs().filterPreset}` as 'fx_vivid') : ''].filter(Boolean).join(' · ') || undefined),
-      row('music', t('audioSection'), () => (pcUi ? pcAudio() : phoneAudio()), getPrefs().eqOn ? t('equalizer') : undefined),
-      ...(src.playlist && src.playlist.length > 1 ? [row('list', t('playlist'), () => playlistMenu(), localDigits(src.playlist.length))] : []),
-      ...(batchFiles().length > 1 ? [row('folder', t('batchFiles'), () => (pcUi ? episodesPanel() : batchSheet()), localDigits(batchFiles().length))] : []),
-      ...(!(src.playlist && src.playlist.length > 1) && batchFiles().length <= 1 && metaNow()?.episode && (metaNow()?.anilistId || metaNow()?.imdbId) ? [row('list', t('episodes'), () => episodesPanel())] : []),
-      ...(metaNow()?.anilistId || metaNow()?.imdbId || src.another ? [row('swap', t('scStreams'), () => streamsPanel())] : []),
-      row('bookmark', t('bookmarks'), () => stopsSheet(), marks.length ? localDigits(marks.length) : undefined),
-      row('clock', t('jumpToTime'), () => jumpSheet()),
-      row('refresh', t('repeatMode'), () => { repeat = nextRepeat(repeat); updatePrefs({ repeat }); toast(t(repeatKey(repeat))); }, t(repeatKey(repeat))),
-      ...(Q.shuffles(src.playlist?.length ?? 0, !!qx) ? [row('sort', getPrefs().shuffle ? t('shuffleOff') : t('shuffleOn'), () => { updatePrefs({ shuffle: !getPrefs().shuffle }); toast(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); })] : []),
-      row('scroll', t('cutClip'), () => void cutSheet(), abA !== null && abB !== null ? `${fmtTime(abA)} – ${fmtTime(abB)}` : t('cutClipHint')),
-      row('moon', t('sleepTimer'), () => (pcUi ? openSpeedMenu(api, anchorOf('speed')) : phoneSpeed('sleep')), sleepAt ? fmtTime((sleepAt - Date.now()) / 1000) : undefined),
-      ...(chapters.length ? [row('toc', t('chapters'), () => stopsSheet(), localDigits(chapters.length))] : []),
-      row(pictureOff ? 'eye' : 'music', pictureOff ? t('pictureOn') : t('pictureOff'), () => { pictureOff = !pictureOff; root.classList.toggle('picture-off', pictureOff); }),
-      row('heart', getPrefs().ambient ? t('ambientOff') : t('ambientOn'), () => { updatePrefs({ ambient: !getPrefs().ambient }); ambientTick(); }),
-      ...(remote && !video.disableRemotePlayback && !castHere() ? [row('tv', t('castTo'), () => void cast())] : []),
-      ...(castHere() && !src.forCaller ? [castRow(row)] : []),
-      // (Another phone or computer with the app on this network — src/remote/playOn.ts.)
-      ...((window.kurokawaTools as { lanFind?: unknown } | undefined)?.lanFind || (nativePlatformIs('android') && !!(ktPlugin() as { lanFind?: unknown } | null)?.lanFind) ? [row('wifi', t('playOn'), () => void import('../remote/playOn').then((m) => m.playOnSheet({ url: src.url, name: src.name, localPath: src.localPath, headers: src.headers, meta: metaNow(), at: () => video.currentTime, pause: () => video.pause() })))] : []),
-      ...(canOpenWith() ? [row('external', t('openWithPlayer'), () => void openWith())] : []),
-      row('plus', t('customButtons'), () => customSheet(), getPrefs().customButtons.length ? localDigits(getPrefs().customButtons.length) : undefined),
-      row('info', t('mediaInfo'), () => infoSheet()),
-      row('external', t('openWithSystem'), () => void import('../native').then((n) => n.openExternal(src.localPath ? `file://${src.localPath}` : src.url))),
-      row('settings', t('playerSettings'), () => playerSettingsSheet())));
-    }
-  }
-  /** More's Controls tab: the chosen tools not on the screen now (in this orientation), as the tools grid draws them. */
-  function moreControls(sh: { close(): void }): HTMLElement {
-    const shown = new Set(pcUi ? [] : [...root.querySelectorAll<HTMLElement>('.kt-top [data-lbtn], .kt-bottom [data-lbtn], .kt-ctr [data-lbtn]')].map((e) => e.dataset.lbtn!));
-    const tools = getPrefs().moreTools.filter((id) => !shown.has(id)).map((id) => ctl.byId(id)).filter((x): x is NonNullable<typeof x> => !!x);
-    return h('div', { class: 'kt-morectl' },
-      tools.length ? h('div', { class: 'kt-tool-grid' }, ...tools.map((x) => { const b = ctl.button(x, true); b.addEventListener('click', () => sh.close()); return b; })) : h('p', { class: 'hint' }, t('moreAllOnScreen')),
-      h('div', { class: 'row-actions' },
-        h('button', { type: 'button', class: 'btn tonal small', onclick: () => moreToolsSheet(() => { sh.close(); moreSheet(); }) }, icon('pencil'), t('moreEditButtons')),
-        pcUi ? null : h('button', { type: 'button', class: 'btn tonal small kt-edit-layout', onclick: () => { sh.close(); api.editLayout(); } }, icon('layout'), t('ledOpen'))));
-  }
-  /** «Edit buttons»: which tools the Controls tab offers, and their order (another player's «Edit More Sheet Buttons»). */
-  function moreToolsSheet(done: () => void) {
-    const sh = openMenu(t('moreButtonsTitle'), { stack: true, onClose: done }); const list = h('div', { class: 'dest-list kt-moretools' });
-    const draw = () => { const on = getPrefs().moreTools; const all = ctl.all; const rows = [...on.map((id) => all.find((x) => x.id === id)).filter((x): x is NonNullable<typeof x> => !!x), ...all.filter((x) => !on.includes(x.id))];
-      list.replaceChildren(...rows.map((x) => { const i = on.indexOf(x.id); const put = (l: string[]) => { updatePrefs({ moreTools: l }); draw(); };
-        const sw = h('input', { type: 'checkbox', role: 'switch', checked: i >= 0, 'aria-label': x.label, onchange: () => put(sw.checked ? [...on, x.id] : on.filter((y) => y !== x.id)) }) as HTMLInputElement;
-        const move = (d: number) => { const j = i + d; if (i < 0 || j < 0 || j >= on.length) return; const n = [...on]; [n[i], n[j]] = [n[j], n[i]]; put(n); };
-        return h('div', { class: 'dest-row' + (i >= 0 ? ' on' : '') }, x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), h('span', { class: 'grow', dir: 'auto' }, x.label),
-          i >= 0 ? iconButton('arrowUp', t('moveUp'), () => move(-1)) : null, i >= 0 ? iconButton('arrowDown', t('moveDown'), () => move(1)) : null, h('label', { class: 'switch-row inline' }, sw)); })); };
-    draw(); sh.body.append(list);
+  /** More, in cards (views/menuCards.ts), at its button on a computer: the picture, the sound, the episodes and the sleep
+   *  timer as tiles; how it plays (what is on or off stays open under the finger); its marks; where to send it; the rest. */
+  function moreSheet(at?: Event) {
+    const sh = openMenu(src.name, { id: 'more', size: 'tall', at }); const M = menuCards(sh); const P2 = getPrefs(); const mt = metaNow(); const n = src.playlist?.length ?? 0;
+    const top = M.card(undefined, 'top');
+    top.tile('images', t('videoSection'), () => videoSheet(), { on: !!(rotate || crop || P2.filterPreset) });
+    top.tile('volume', t('audioSection'), () => (pcUi ? pcAudio() : phoneAudio()), { on: !!P2.eqOn });
+    if (n > 1) top.tile('list', t('playlist'), () => playlistMenu()); else if (batchFiles().length > 1) top.tile('list', t('episodes'), () => (pcUi ? episodesPanel() : batchSheet())); else if (mt?.episode && (mt.anilistId || mt.imdbId)) top.tile('list', t('episodes'), () => episodesPanel());
+    top.tile('timer', t('sleepTimer'), () => (pcUi ? openSpeedMenu(api, anchorOf('speed')) : phoneSpeed('sleep')), { on: !!sleepAt || !!sleepEnds });
+
+    const play = M.card(t('mgPlayback'), 'playback');
+    if (mt?.anilistId || mt?.imdbId || src.another) play.row('swap', t('scStreams'), () => streamsPanel());
+    if (n > 1 && batchFiles().length > 1) play.row('folder', t('batchFiles'), () => (pcUi ? episodesPanel() : batchSheet()), { value: localDigits(batchFiles().length) });
+    play.choice('repeat', t('repeatMode'), [['off', t('rpOff')], ['one', t('rpOne')], ['all', t('rpAll')]], () => repeat, (v) => { repeat = v; updatePrefs({ repeat: v }); drawTools(); });
+    if (Q.shuffles(n, !!qx)) play.toggle('shuffle', t('shuffleOn'), () => getPrefs().shuffle, (v) => { updatePrefs({ shuffle: v }); drawTools(); });
+    if (!mpv) play.toggle('ambience', t('ambientMode'), () => getPrefs().ambient, (v) => { updatePrefs({ ambient: v }); ambientTick(); drawTools(); });
+    play.toggle('headphones', t('pictureOff'), () => pictureOff, (v) => { pictureOff = v; root.classList.toggle('picture-off', v); }, { act: 'picture-off' });
+
+    const mk = M.card(t('mgMarks'), 'marks');
+    mk.row('chapters', t('toolChaptersBookmarks'), () => stopsSheet(), { value: [chapters.length, marks.length].filter(Boolean).map((x) => localDigits(x)).join(' / ') || undefined });
+    mk.row('clock', t('jumpToTime'), () => jumpSheet());
+    mk.row('scissors', t('cutClip'), () => void cutSheet(), abA !== null && abB !== null ? { value: `${fmtTime(abA)} – ${fmtTime(abB)}` } : { sub: t('cutClipHint') });
+
+    const send = M.card(t('mgSend'), 'send');
+    if (remote && !video.disableRemotePlayback && !castHere()) send.row('tv', t('castTo'), () => void cast());
+    if (castHere() && !src.forCaller) castRow(send);
+    // (Another phone or computer with the app on this network — src/remote/playOn.ts.)
+    if ((window.kurokawaTools as { lanFind?: unknown } | undefined)?.lanFind || (nativePlatformIs('android') && !!(ktPlugin() as { lanFind?: unknown } | null)?.lanFind)) send.row('wifi', t('playOn'), () => void import('../remote/playOn').then((m) => m.playOnSheet({ url: src.url, name: src.name, localPath: src.localPath, headers: src.headers, meta: metaNow(), at: () => video.currentTime, pause: () => video.pause() })));
+    if (canOpenWith()) send.row('playCircle', t('openWithPlayer'), () => void openWith());
+    send.row('external', t('openWithSystem'), () => void import('../native').then((x) => x.openExternal(src.localPath ? `file://${src.localPath}` : src.url)));
+
+    const rest = M.card(t('mgSettings'), 'settings');
+    rest.row('grid', t('playerTools'), () => ctl.toolsSheet(at));
+    if (!pcUi) rest.row('layout', t('ledOpen'), () => api.editLayout(), { cls: 'kt-edit-layout' });
+    rest.row('plus', t('customButtons'), () => customSheet(), { value: P2.customButtons.length ? localDigits(P2.customButtons.length) : undefined });
+    rest.row('info', t('mediaInfo'), () => infoSheet());
+    rest.row('settings', t('playerSettings'), () => playerSettingsSheet());
   }
   function customSheet() { void import('./customButtons').then((m) => m.customButtonsSheet({ now: () => video.currentTime, changed: () => chrome.drawCustom() })); }
   function infoSheet() {
@@ -2157,7 +2147,7 @@ export function openPlayer(src: PlayerSource): void {
     }
     const fonts: Record<string, Uint8Array> = {}; for (let i = 0; i < S.packFonts.length; i++) { try { fonts[`pack-font-${i}.ttf`] = new Uint8Array(await (await fetch(S.packFonts[i])).arrayBuffer()); } catch { /* gone */ } }
     const capMarks = (times: number[] | null) => { bar.querySelectorAll('.kt-capmark').forEach((x) => x.remove()); const D = video.duration; if (!times || !D || !isFinite(D)) return; for (const tm of times) bar.append(h('i', { class: 'kt-capmark', 'aria-hidden': 'true', style: { left: `${Math.max(0, Math.min(100, (tm / D) * 100))}%` } })); };
-    openCapture({ video, marks: capMarks, ab: abA !== null && abB !== null ? { a: abA, b: abB } : null, seek: (tm) => { video.pause(); seekTo(tm); }, hasSubtitle: !!S.current || !!(mpv && mpv.tracks().some((x) => x.type === 'sub')), source: { src: src.localPath ?? src.url, name: src.name, meta: src.meta ? { show: (src.meta as { title?: string }).title, ep: (src.meta as { episode?: number }).episode !== undefined ? String((src.meta as { episode?: number }).episode) : undefined } : undefined, chapters: chapters.length ? chapters : undefined, fonts, stream,
+    openCapture({ video, leave: () => close(), marks: capMarks, ab: abA !== null && abB !== null ? { a: abA, b: abB } : null, seek: (tm) => { video.pause(); seekTo(tm); }, hasSubtitle: !!S.current || !!(mpv && mpv.tracks().some((x) => x.type === 'sub')), source: { src: src.localPath ?? src.url, name: src.name, meta: src.meta ? { show: (src.meta as { title?: string }).title, ep: (src.meta as { episode?: number }).episode !== undefined ? String((src.meta as { episode?: number }).episode) : undefined } : undefined, chapters: chapters.length ? chapters : undefined, fonts, stream,
       subtitle: S.current ? { name: S.current.name, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay, ...(await subLookNow()) } : undefined } });
   }
 
@@ -2224,9 +2214,9 @@ export function openPlayer(src: PlayerSource): void {
     }));
   }
   /** Its row in the More menu, with the name of the television found (a quick look as the menu opens). */
-  function castRow(row: (ic: string, label: string, fn: () => void, extra?: string) => HTMLElement): HTMLElement {
-    const el = row('tv', t('tvcRow'), castTv, ' '); const at = el.querySelector('small')!; const say = (l: { name: string }[]) => { at.textContent = l.length === 1 ? l[0].name : l.length ? localDigits(l.length) : ''; at.dir = 'auto'; };
-    say(foundTvs()); void findTvs((l) => say(l), 2500); return el;
+  function castRow(card: MenuCard): void {
+    const at = card.row('tv', t('tvcRow'), castTv, { value: ' ', dir: 'auto' }).querySelector('.menu-val')!; const say = (l: { name: string }[]) => { at.textContent = l.length === 1 ? l[0].name : l.length ? localDigits(l.length) : ''; };
+    say(foundTvs()); void findTvs((l) => say(l), 2500);
   }
   /** Another app from here (external/run.ts): the player chooser always, from where it is now; this player closed so
    *  what the other app tells back is the one «watched»; «the in-app player» brings it back at the same place. */
@@ -2245,27 +2235,40 @@ export function openPlayer(src: PlayerSource): void {
   /** The player left by the reader (Back, Escape, the back button): asked first when «Ask before leaving» is on (leaveConfirm.ts). */
   /** Back while the player shows (C21, C26 — REX Player's): into the floating window, or on in the mini bar, as set; else closed. */
   function backPress() {
-    const d = AP.backDoes(getPrefs(), { playing: !video.paused, canPip: nativePip(), phone: phoneUi() });
+    const d = AP.backDoes(getPrefs(), { playing: !video.paused, canPip: nativePip(), phone: phoneUi() || canCorner() });
     if (d === 'pip') void pip(); else if (d === 'mini') void miniOn(); else leaveAsk();
   }
+  /** A computer keeps the picture itself, small, in the window's corner: the page's own video, and mpv where its window
+   *  can stand over the page (Windows). */
+  function canCorner(): boolean { return pcUi && (mpv ? mpv.canCorner() : !nativePlatformIs('android')); }
   /** The player hidden, the video going on under the mini bar (miniBar.ts): its picture decoding off, the screen and the
    *  app's turn and bars given back while the app is browsed. */
   async function miniOn() {
-    if (mini || playerGone || !phoneUi()) return; mini = true; devBright?.away(true); closeSheets(); closePop();
+    const corner = canCorner(); if (mini || playerGone || !(phoneUi() || corner)) return; mini = true; devBright?.away(true); closeSheets(); closePop(); hidePreview();
     if (isFull()) await exitFull().catch(() => undefined);
     // (mpv draws under a see-through page with the app hidden — anime.css html.kt-mpv-on —: the app shown again, opaque.)
     mpvUnder = document.documentElement.classList.contains('kt-mpv-on'); document.documentElement.classList.remove('kt-mpv-on');
-    root.classList.add('kt-mini'); if (video.readyState >= 1) pictureAway(true); else video.addEventListener('playing', () => { if (mini) pictureAway(true); }, { once: true }); keepAwake(false); pipArm(false); playerKeys(false);
+    root.classList.add('kt-mini');
+    if (corner) { root.classList.add('kt-corner', 'hide-ui'); document.documentElement.classList.add('kt-corner-on'); void mpv?.corner(true); root.addEventListener('click', cornerTap, true); for (const ev of CORNER_QUIET) root.addEventListener(ev, cornerQuiet, true); }
+    else if (video.readyState >= 1) pictureAway(true); else video.addEventListener('playing', () => { if (mini) pictureAway(true); }, { once: true }); if (!corner) keepAwake(false); pipArm(false); playerKeys(false);
     void turnScreen('auto').catch(() => undefined); void barsPlug?.systemBars?.({ mode: 'show' }).catch(() => undefined);
     const M = await import('./miniBar'); if (!mini || playerGone) return;
     const meta = (await import('./mediaSession')).sessionMeta(src); const list = src.playlist ?? []; const at = list.findIndex((x) => x.url === src.url);
     const go = (d: number) => neighbour(d);
-    miniUi = M.miniBar({ title: meta.title, sub: meta.album || meta.artist, art: meta.artwork[0]?.src ?? '', video, toggle, open: () => miniOff(), close: () => close(), frame: () => frameArt(),
+    miniUi = M.miniBar({ title: meta.title, sub: meta.album || meta.artist, art: meta.artwork[0]?.src ?? '', video, toggle, corner, open: () => miniOff(), close: () => close(), frame: () => frameArt(),
       prev: list.length > 1 && (at > 0 || repeat === 'all') ? () => go(-1) : undefined, next: list.length > 1 ? () => go(1) : undefined });
+  }
+  /** In the corner the picture is one button — back to the player —: none of the stage's own taps, drags or wheel. */
+  const CORNER_QUIET = ['pointerdown', 'pointerup', 'pointermove', 'dblclick', 'contextmenu', 'wheel'] as const;
+  const cornerQuiet = (e: Event) => { e.stopPropagation(); if (e.type === 'contextmenu') e.preventDefault(); };
+  const cornerTap = (e: Event) => { e.stopPropagation(); e.preventDefault(); miniOff(); };
+  function cornerOff(): void {
+    if (!root.classList.contains('kt-corner')) return; root.classList.remove('kt-corner'); document.documentElement.classList.remove('kt-corner-on');
+    root.removeEventListener('click', cornerTap, true); for (const ev of CORNER_QUIET) root.removeEventListener(ev, cornerQuiet, true); void mpv?.corner(false);
   }
   /** Back from the mini bar: the player as it was. */
   function miniOff() {
-    if (!mini) return; mini = false; devBright?.away(false); miniUi?.remove(); miniUi = null; root.classList.remove('kt-mini'); pictureAway(false); if (mpvUnder) document.documentElement.classList.add('kt-mpv-on');
+    if (!mini) return; mini = false; devBright?.away(false); miniUi?.remove(); miniUi = null; root.classList.remove('kt-mini'); pictureAway(false); cornerOff(); if (mpvUnder) document.documentElement.classList.add('kt-mpv-on');
     keepAwake(!video.paused); pipArm(!video.paused); playerKeys(true); void turnScreen(prefTurn()).catch(() => undefined);
     if (P.immersive !== 'none') void barsPlug?.systemBars?.({ mode: P.immersive === 'status' ? 'status' : 'both' }).catch(() => undefined);
     showControls();
@@ -2280,10 +2283,13 @@ export function openPlayer(src: PlayerSource): void {
   const frameWanted = (): boolean => { const fm = src.task?.meta ?? src.meta; return !!(fm?.imdbId || fm?.anilistId) && !watchedSent && !replaced && video.currentTime > 5 && !(video.duration > 0 && video.currentTime >= video.duration * 0.92) && frameDays() > 0; };
   const grabFrame = (): Promise<string | null> => (mpv ? mpv.frame({ subs: false, format: 'jpg' }).then((u) => shrinkFrame(u)).catch(() => null) : Promise.resolve(grabVideo(video)));
   let lastFrameAt = 0; let frameBusy = false;
+  // (The last lines and pictures of a series' episode, for coming back to it after weeks — recapHost.ts.)
+  let recap: import('./recapHost').RecapHost | null = null;
+  { const rm = src.task?.meta ?? src.meta; if (rm?.episode && !src.forCaller && (rm.anilistId || rm.imdbId)) void import('./recapHost').then((R) => { if (!playerGone) recap = R.recapHost({ video, meta: rm, path: src.localPath, cues: () => (S.current?.cues.length ? { list: S.current.cues, shift: S.subDelay } : null), said: () => mpv?.subText() ?? '', outro: () => skipH?.segments().find((x) => x.kind === 'outro' || x.of === 'outro')?.start }); }).catch(() => undefined); }
   const tickFrame = async (force: boolean) => {
     if (playerGone || frameBusy || !frameWanted() || (!force && lastFrameAt && Date.now() - lastFrameAt < 300e3)) return;
     frameBusy = true; const u = await grabFrame().finally(() => { frameBusy = false; });
-    if (u && !playerGone) { lastFrameAt = Date.now(); void keepCwFrame(key, u).catch(() => undefined); }
+    if (u && !playerGone) { lastFrameAt = Date.now(); recap?.frame(u); void keepCwFrame(key, u).catch(() => undefined); }
   };
   const frameTimer = window.setInterval(() => void tickFrame(false), 60e3);
   video.addEventListener('playing', () => { if (!lastFrameAt) window.setTimeout(() => void tickFrame(false), 4000); });
@@ -2299,7 +2305,7 @@ export function openPlayer(src: PlayerSource): void {
     // (The computer's live sync card and style bar go with the player — their modules are loaded when either is open.)
     if (root.querySelector('.pcx-ls')) void import('./pc/liveSync').then((m) => m.closeLiveSync());
     if (root.querySelector('.pcx-sb-wrap')) void import('./pc/subStyleBar').then((m) => m.closeStyleBar());
-    closeSheets(); closePop(); keepFrame(); miniUi?.remove(); miniUi = null; mini = false; playerKeys(false);
+    closeSheets(); closePop(); keepFrame(); recap?.keep(); miniUi?.remove(); miniUi = null; mini = false; document.documentElement.classList.remove('kt-corner-on'); playerKeys(false);
     if (goingOn) handedOverAt = Date.now();
     brightCarry = goingOn && devBright?.fixed != null ? { v: devBright.fixed, at: Date.now() } : null;
     if (goingOn && (sleepAt || sleepEnds)) sleepCarry = { at: sleepAt, mins: sleepMins, ends: sleepEnds, made: Date.now() };   // (UIHUNT2: the player's sheets go with it — none left standing over the page it goes back to)

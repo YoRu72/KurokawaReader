@@ -69,13 +69,13 @@ export async function libraryRows(item: Item): Promise<{ watch: MenuRow; rows: M
   const play = (episode?: number): void => { void import('../library/queuePlay').then((P) => P.playItem({ ...P.itemFor(item, episode ? { episode } : undefined), id: '', added: Date.now() })); };
   if (item.kind === 'anime') {
     const id = Number(item.id); const e = L.entry(id); const next = e && !(e.eps && e.progress >= e.eps) ? e.progress + 1 : 0;
-    return { watch: { icon: 'play', label: next && e!.format !== 'MOVIE' ? t('libWatchEp', { n: localDigits(next) }) : t('epWatchNow'), /* (all of it watched: from the first again) */ run: () => play(e && !next ? 1 : undefined) }, rows: [
-      e ? { icon: 'check', label: t('libRemoveFrom'), run: () => void removeAnime(item) } : { icon: 'library', label: t('libAddTo'), run: () => addAnime(item) },
-      { icon: 'tag', label: e ? t('libStatusNow', { s: whereIn(e) }) : t('animeStatus'), run: () => statusSheet(item) }] };
+    return { watch: { group: 'go', icon: 'play', label: next && e!.format !== 'MOVIE' ? t('libWatchEp', { n: localDigits(next) }) : t('epWatchNow'), /* (all of it watched: from the first again) */ run: () => play(e && !next ? 1 : undefined) }, rows: [
+      e ? { group: 'keep', icon: 'check', label: t('libRemoveFrom'), run: () => void removeAnime(item) } : { group: 'keep', icon: 'library', label: t('libAddTo'), run: () => addAnime(item) },
+      { group: 'keep', icon: 'tag', label: e ? t('libStatusNow', { s: whereIn(e) }) : t('animeStatus'), run: () => statusSheet(item) }] };
   }
   const lib = await import('../tv/library'); const on = lib.inWatchlist(item.id); const m = { id: item.id, type: item.type ?? 'series' as const, name: item.name, poster: item.poster, year: item.year, imdbRating: item.rating, genres: [] };
   const flip = (): void => { lib.toggleWatchlist(m); window.dispatchEvent(new Event('kt:remount')); };
-  return { watch: { icon: 'play', label: t('epWatchNow'), run: () => play() }, rows: [{ icon: on ? 'check' : 'library', label: on ? t('libRemoveFrom') : t('libAddTo'), run: () => { flip(); offerUndo(t(on ? 'libRemoved' : 'libAdded', { name: named(item.name) }), flip); } }] };
+  return { watch: { group: 'go', icon: 'play', label: t('epWatchNow'), run: () => play() }, rows: [{ group: 'keep', icon: on ? 'check' : 'library', label: on ? t('libRemoveFrom') : t('libAddTo'), run: () => { flip(); offerUndo(t(on ? 'libRemoved' : 'libAdded', { name: named(item.name) }), flip); } }] };
 }
 
 /** Files about to be deleted: a switch that says what happens to their titles — kept in the library, status and

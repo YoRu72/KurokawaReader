@@ -17,8 +17,8 @@ import './styles/pcwide.css';
 import './styles/playerstreams.css';
 import './styles/extras.css';
 import './styles/tvmode.css';
+import './styles/motion.css';
 import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
-import { isRepoLink } from './manga/repoLink';
 import { onRoute, parseRoute, navigate, openTab, dropPlace, leftPath, sectionOfRoute, lastMove, type Route } from './router';
 import { h, icon, closeSheets } from './ui/dom';
 import { wireScrollEdges } from './ui/scrollEdge';
@@ -29,8 +29,10 @@ import { migrate as migrateProfiles, askAtStart, activeProfile, profiles, PROFIL
 import { lockedPlaces } from './library/parentalGate';
 import './styles/library.css';
 import './styles/tmdb.css';
+import './styles/tvmore.css';
 import './styles/sync.css';
-import { navPlacesAll, phoneSplit, SHORT } from './ui/navPlaces';
+import { navPlacesAll, hiddenPlaces, phoneSplit, SHORT } from './ui/navPlaces';
+import { openBrowser } from './browser';
 import { registerNativePlugins, isNative, nativePlatform, ktPlugin } from './native';
 import { downloadsView } from './views/downloads';
 import { getEngine, onEngineChange } from './engine';
@@ -76,17 +78,17 @@ function lazyView(make: () => Promise<HTMLElement & { dispose?: () => void }>): 
 }
 
 /* The navigation: a bar at the bottom on phones, a rail at the side on a PC (the reader's look). */
-const ALL_DESTS = (): [string, string, string, () => void][] => navPlacesAll(getSettings()).map(([id, ic, key, path]) => [id, ic, key, () => goTab(id, path)]);
+const ALL_DESTS = (): [string, string, string, () => void][] => navPlacesAll(getSettings()).map(([id, ic, key, path]) => [id, ic, key, () => (id === 'browser' ? openBrowser() : goTab(id, path))]);
 /** The places in the reader's order, those hidden left out (Settings always there, always last). */
 const DESTS = (): [string, string, string, () => void][] => {
   // (A profile's places locked by parental controls hidden as well, until the parent PIN — library/parentalGate.ts.)
-  const s = getSettings(); const all = ALL_DESTS(); const order = s.navOrder ?? []; const hidden = new Set([...(s.navHidden ?? []), ...lockedPlaces(activeProfile().id)]);
+  const s = getSettings(); const all = ALL_DESTS(); const order = s.navOrder ?? []; const hidden = new Set([...hiddenPlaces(s), ...lockedPlaces(activeProfile().id)]);
   const rank = (n: string) => { const i = order.indexOf(n); return i < 0 ? 100 + all.findIndex((d) => d[0] === n) : i; };
   // (A phone's bar too full for them all keeps its main places and puts the rest in its «≡» menu — buildNav.)
   const shown = all.filter((d) => d[0] !== 'settings' && !hidden.has(d[0]));
   return [...shown.sort((a, b) => rank(a[0]) - rank(b[0])), all[all.length - 1]];
 };
-const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'manga' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? [], s.navMain ?? null, lockedPlaces(activeProfile().id)]);
+const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'manga' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files' || a === 'fonts' || a === 'gif').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], hiddenPlaces(s), s.navMain ?? null, lockedPlaces(activeProfile().id)]);
 const wide = matchMedia('(min-width: 1024px) and (pointer: fine)');
 // (TV mode — Settings → Controllers & TV, ui/padMap.ts: «auto» is on for Android with no touch screen and no mouse.
 // Read here, without that module, so the big layout is there at the first paint; a TV takes the computer's rail.)
@@ -241,32 +243,8 @@ function ask(route: Route): boolean {
   dropPlace(); if (!current) mountInner(parseRoute()); closeSheets();
   if (route.name === 'continue') { void import('./library/continueLast').then((m) => m.continueLast()); return true; }
   if (route.name === 'install') { const pth = route.p; setTimeout(() => void import('./views/apk').then((m) => m.installSheet(pth)), 80); return true; }
-  // An AniList or MyAnimeList page opened with the app goes to the show's page (Open in another app's idea);
-  // anything else into the Add sheet.
-  const u = route.u ?? '';
-  // (A shared title link, kurokawatools://title/<kind>/<id>: the title's page — library/titleLink.ts.)
-  if (/^kurokawatools:\/\/title\//i.test(u)) { void import('./library/titleLink').then((m) => m.openTitleLink(u)); return true; }
-  // (A link that adds a manifest add-on: a sheet that shows its host and asks first — never installed by itself.)
-  if (/^(kurokawatools:\/\/addon\b|stremio:\/\/)/i.test(u)) { void import('./views/addonLink').then((m) => m.addonLinkSheet(u)); return true; }
-  // (A repository of manga extensions — its own link or its list —: «Add a repository», which looks first and asks.)
-  if (isRepoLink(u)) { void import('./views/manga/addRepo').then((m) => m.addRepoSheet(u)); return true; }
-  const al = /anilist\.co\/anime\/(\d+)/i.exec(u); const mal = /myanimelist\.net\/anime\/(\d+)/i.exec(u);
-  if (al || mal) {
-    // (An AniList / MyAnimeList show: its page in the Anime tab — the add-on offered first when it is missing.)
-    void (async () => { if (!getSettings().addons.includes('anime')) { const { needAddon } = await import('./addons/need'); const { t } = await import('./i18n'); if (!(await needAddon('anime', t('addonWhyAnime')))) return; } let id = al ? Number(al[1]) : 0; if (!id && mal) { const { gql } = await import('./anilist'); const d = await gql<{ Media: { id: number } | null }>('query ($mal: Int) { Media(idMal: $mal, type: ANIME) { id } }', { mal: Number(mal[1]) }, false).catch(() => null); id = d?.Media?.id ?? 0; } if (id) navigate(`/anime/${id}`); else void import('./views/add').then((m) => m.addSheet(u)); })();
-    return true;
-  }
-  if (/anilist\.co\/manga\/\d|myanimelist\.net\/manga\/\d|mangadex\.org\/title\/[0-9a-f]{8}-|mangabaka\.(?:org|dev)\/\d/i.test(u)) { void import('./manga/openLink').then((m) => m.openMangaLink(u)); return true; }
-  // (A .torrent handed over as data: shown as the file it is — its name, its files — not as its bytes; and a file
-  // that is not a torrent at all said so.)
-  if (/^data:application\/x-bittorrent;base64,/i.test(u)) {
-    void (async () => { const { torrentB64Ok } = await import('./engine'); const { t } = await import('./i18n'); const { toast } = await import('./ui/dom'); const b64 = u.split(',')[1] ?? '';
-      if (!torrentB64Ok(b64)) { toast(t('notATorrent'), 'error', 6000); return; }
-      const bin = atob(b64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      (await import('./views/add')).addSheet('', { torrent: new File([bytes], 'download.torrent', { type: 'application/x-bittorrent' }) }); })();
-    return true;
-  }
-  setTimeout(() => void import('./views/add').then((m) => m.addSheet(u)), 50); return true;
+  // (What a link is, and what opens for it: links/open.ts, fetched then.)
+  const u = route.u ?? ''; void import('./links/open').then((m) => m.openHanded(u)); return true;
 }
 /** A page of tabs, with nothing searched in it. */
 const tabbed = (r: Route): boolean => (r.name === 'anime' || r.name === 'tv' || r.name === 'videos') && !!r.tab && r.tab !== 'search' && Object.keys(r).filter((k) => r[k as keyof Route] !== undefined).length === 2;
@@ -308,12 +286,16 @@ function mountInner(route: Route): void {
     case 'settings': current = lazyView(() => import('./views/settings').then((m) => m.settingsView(route.section))); break;
     case 'addons': current = lazyView(() => import('./views/settings').then((m) => m.settingsView('addons'))); break;
     case 'subs': current = lazyView(() => import('./views/subs').then((m) => m.subsView(route.q))); break;
-    case 'anime': current = lazyView(() => import('./views/anime').then((m) => m.animeView(route.tab as 'search' | undefined, route.q, route.genre || route.tag ? { q: '', genres: route.genre ? [route.genre] : [], tags: route.tag ? [route.tag] : [], notTags: [], formats: [], status: undefined, season: undefined, year: undefined, minScore: undefined, ...(route.tag ? { minTagRank: 0 } : {}) } : undefined))); break;
+    case 'anime': current = lazyView(() => import('./views/anime').then((m) => m.animeView(route.tab as 'search' | undefined, route.q, route.genre || route.tag ? { q: '', genres: route.genre ? [route.genre] : [], tags: route.tag ? [route.tag] : [], notTags: [], formats: [], status: undefined, season: undefined, year: undefined, minScore: undefined, from: undefined, to: undefined, studios: [], ...(route.tag ? { minTagRank: 0 } : {}) } : undefined))); break;
     case 'animeEntry': current = lazyView(() => import('./views/animeEntry').then((m) => m.animeEntryView(route.id))); break;
     case 'animeStudio': current = lazyView(() => import('./views/animeStudio').then((m) => m.animeStudioView(route.id, route.studio))); break;
+    case 'animeStaff': current = lazyView(() => import('./views/animeStaff').then((m) => m.animeStaffView(route.id, route.person, route.voice))); break;
     case 'screen': current = lazyView(() => import('./views/screen').then((m) => m.screenView())); break;
+    case 'gif': current = lazyView(() => import('./gif/section').then((m) => m.gifView())); break;
     case 'capture': current = lazyView(() => import('./capture/section').then((m) => m.captureView(route.tab))); break;
+    case 'fonts': current = lazyView(() => import('./views/fonts').then((m) => m.fontsView(route))); break;
     // (0.21 P2: Android has its own, smaller page — the paired Bluetooth devices — views/batphone.ts.)
+    case 'extra': current = lazyView(() => import('./views/extraPages').then((m) => m.extraView(route.page, route.q))); break;
     case 'battery': current = lazyView(() => (nativePlatform() === 'android' ? import('./views/batphone').then((m) => m.batPhoneView()) : import('./views/battery').then((m) => m.batteryView()))); break;
     case 'files': current = lazyView(() => import('./views/files').then((m) => m.filesView(route))); break;
     case 'pick': current = lazyView(() => import('./views/pick').then((m) => m.pickView())); break;
@@ -469,7 +451,7 @@ else {
     // (A tab tapped: where the one left was read to, before its page empties itself.)
     leaving: () => { if (current) { noted = location.hash.replace(/^#/, '') || '/'; scrolls.set(noted, [window.scrollY, current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0]); } },
     // (The bar's places in the bar's order: with the «≡» menu, only the main ones — a menu-only page does not swipe.)
-    step: (dir) => { const all = DESTS(); const ds = isPc() ? all : phoneSplit(getSettings(), all)?.main ?? all; const i = ds.findIndex((d) => d[0] === destOf(parseRoute())); const nx = ds[i + dir]; if (i < 0 || !nx) return false; nx[3](); return true; },
+    step: (dir) => { const all = DESTS(); const ds = (isPc() ? all : phoneSplit(getSettings(), all)?.main ?? all).filter((d) => d[0] !== 'browser'); const i = ds.findIndex((d) => d[0] === destOf(parseRoute())); const nx = ds[i + dir]; if (i < 0 || !nx) return false; nx[3](); return true; },
   }));
   // (The Player add-on comes with ffmpeg — for the sound a web view cannot play, clips and chapters —: one installed
   // before it came with it gets it now, offered once, a while after the app opens.)
@@ -478,8 +460,12 @@ else {
   // (Add-ons, themes and wallpapers from the repository: at idle, back in the foreground, every 6 hours — liveUpdates.ts.)
   void import('./liveUpdates').then((m) => m.startLiveChecks()).catch(() => undefined);
   void import('./ui/imgRetry').then((m) => m.startImgRetry());
+  // (A card growing into its title's page and back: the phone's.)
+  if (!isPc()) void import('./ui/cardGrow').then((m) => m.wireCardGrow());
   void import('./desktopStarter').then((m) => m.startDesktopStarter());
   void import('./downloads/background').then((m) => { m.startScheduler(); m.startClipboardWatch((text) => void import('./views/add').then((a) => a.addSheet(text))); });
+  void import('./home/push').then((m) => m.startTile()).catch(() => undefined);
+  if (nativePlatform() === 'android') void import('./ui/pasteBar').then((m) => m.startPasteBar((text) => void import('./views/add').then((a) => a.addSheet(text))));
   if (getSettings().addons.includes('anime')) void import('./anime/auto').then((m) => m.startAuto());
   // (Anime opens at once the first time too: its code and Discover's rows fetched a few seconds after the start, when idle.)
   if (getSettings().addons.includes('anime')) window.setTimeout(() => { const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback; if (idle) idle(warmAnime, { timeout: 2500 }); else warmAnime(); }, 3000);

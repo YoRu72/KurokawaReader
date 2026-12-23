@@ -4,6 +4,7 @@
 // ever let go to make room (storage/metaTrim.ts passes these keys by). Without IndexedDB it is kept until the app closes.
 import { openMeta } from '../db';
 import { activeId, keyFor, registry, type ProfileKey } from '../library/profiles';
+import { setItemWithRecovery } from '../storage/recovery';
 import type { ChapterKey, Lang, LibraryEntry, Work } from './types';
 
 const BASE = 'manga.lib:';
@@ -75,16 +76,17 @@ export async function sweep(): Promise<number> {
 /* ---------- the few choices ---------- */
 const heard = new Set<() => void>();
 export function onChoices(f: () => void): () => void { heard.add(f); return () => { heard.delete(f); }; }
-/** A small record in the app's storage, read through `clean` whatever is there; the active profile's, or another's. */
-export function choice<T>(base: ProfileKey, clean: (x: unknown) => T): { get(id?: string): T; set(v: T, id?: string): void; edit(f: (v: T) => T, id?: string): T } {
+/** A small record in the app's storage, read through `clean` whatever is there; the active profile's, or another's.
+ *  `set` answers whether it could be stored. */
+export function choice<T>(base: ProfileKey, clean: (x: unknown) => T): { get(id?: string): T; set(v: T, id?: string): boolean; edit(f: (v: T) => T, id?: string): T } {
   const get = (id = activeId()): T => { try { return clean(JSON.parse(localStorage.getItem(keyFor(base, id)) ?? 'null')); } catch { return clean(null); } };
-  const set = (v: T, id = activeId()): void => { try { localStorage.setItem(keyFor(base, id), JSON.stringify(clean(v))); } catch { /* full: as it was */ } for (const f of [...heard]) f(); };
+  const set = (v: T, id = activeId()): boolean => { const ok = setItemWithRecovery(keyFor(base, id), JSON.stringify(clean(v))); for (const f of [...heard]) f(); return ok; };
   return { get, set, edit: (f, id = activeId()) => { const v = clean(f(get(id))); set(v, id); return v; } };
 }
 /** Text from a person or a file: one line, no direction tricks, not endless. */
 export const line = (s: unknown, max: number): string => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 export const obj = (x: unknown): Record<string, unknown> => (x && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, unknown> : {});
-export const strings = (x: unknown, max = 500): string[] => (Array.isArray(x) ? [...new Set(x.filter((s): s is string => typeof s === 'string' && s.length <= 400))].slice(0, max) : []);
+export const strings = (x: unknown, max = 500, long = 400): string[] => (Array.isArray(x) ? [...new Set(x.filter((s): s is string => typeof s === 'string' && s.length <= long))].slice(0, max) : []);
 export const oneOf = <T extends string | number>(x: unknown, all: readonly T[], or: T): T => (all.includes(x as T) ? x as T : or);
 
 /* ---------- the library itself, as these files need it (manga/library.ts keeps it) ---------- */

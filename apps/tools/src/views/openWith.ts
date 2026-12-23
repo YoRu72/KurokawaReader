@@ -42,6 +42,14 @@ export async function fetchLocal(it: OpenItem, dir?: string): Promise<string | n
   finally { sub?.remove(); }
 }
 
+/** A handed-in backup's bytes, a few megabytes at a time (the bridge carries text). Any app can send any file here: one that
+ *  is too big, or does not begin as a backup does (packed, plain, the old JSON), is not read on; the reason is handed back. */
+async function wholeFile(it: OpenItem): Promise<File | 'mbkBig' | 'mbkNot' | null> {
+  const p = plug(); if (!p?.uriRead) return null; const { LIMITS } = await import('../manga/mihonBackup'); if (it.size > LIMITS.file) return 'mbkBig'; const { fromB64 } = await import('./textCodec'); const parts: Uint8Array<ArrayBuffer>[] = [];
+  for (let at = 0; ;) { const r = await p.uriRead({ ...(it.path ? { path: it.path } : { uri: it.uri }), max: 4_000_000, offset: at }); const b = fromB64(r.b64) as Uint8Array<ArrayBuffer>; if (!at && ![0x1f, 0x0a, 0x12, 0x7b].includes(b[0])) return 'mbkNot'; if (b.length) parts.push(b); at += b.length; if (at > LIMITS.file) return 'mbkBig'; if (r.whole || !b.length) break; }
+  return new File(parts, it.name);
+}
+
 /** The page for what another app handed in. */
 export function openWithView(route: { kind: string; id: string }): HTMLElement & { dispose?: () => void } {
   const host = h('div', { class: 'openwith-host', style: { display: 'contents' } }, h('div', { class: 'center' }, h('div', { class: 'spinner' }))) as HTMLElement & { dispose?: () => void };
@@ -106,6 +114,18 @@ export function openWithView(route: { kind: string; id: string }): HTMLElement &
         const local = it.path ?? await fetchLocal(it); if (gone) return; if (!local) { calm(t('owUnreadable')); return; }
         const m = await import('./videosLocal'); await m.mediaInfoSheet(local, it.name, it.size, () => leave(true)); return;
       }
+      case 'fonts': {
+        // (A font, or several, from another app: added, and shown on the Fonts page; the way back there says which app.)
+        const { addPath } = await import('../fonts/add'); let shown = '';
+        for (const it of step.items) { const l = it.path ?? await fetchLocal(it); if (gone) return; if (l) { const a = await addPath(l, it.name); shown ||= a?.first ?? ''; } if (gone) return; }
+        if (!shown) { calm(t('owUnreadable')); return; } leave(false); navigate(`/fonts?font=${encodeURIComponent(shown)}`, true); return;
+      }
+      case 'manga': {
+        // (A manga backup: read whole, in pieces, and looked at on the Manga section's own page; nothing is written there unasked.)
+        const f = await wholeFile(step.item).catch(() => null); if (gone) return; if (!f || typeof f === 'string') { calm(t(f || 'owUnreadable')); return; }
+        const { needAddon } = await import('../addons/need'); if (!(await needAddon('manga', t('mgsWhy')))) { if (!gone) leave(true); return; } if (gone) return;
+        const { giveBackup } = await import('../manga/backupFile'); giveBackup(f); leave(false); navigate('/manga/backup', true); return;
+      }
       case 'any': {
         const it = step.item; if (it.path) await showPane(parentOf(it.path)); else host.replaceChildren(h('div', { class: 'view' }, h('div', { class: 'body' }, banner())));
         anyFileSheet(it, r, { leave, showFolder: () => { /* the pane behind is that folder already */ }, openArchive: async () => { const l = await fetchLocal(it); if (!l) return; const { arcPath } = await import('./filesArc'); await showPane(arcPath(l)); } });
@@ -165,8 +185,8 @@ function propertiesSheet(it: OpenItem, req: OpenRequest): void {
 }
 
 /* ---------- Settings → Files → «Show Kurokawa in other apps» (phones only) ---------- */
-const HINT: Record<string, string> = { archive: 'owHintArchive', archiveShare: 'owHintArchiveShare', folder: 'owHintFolder', image: 'owHintImage', text: 'owHintText', any: 'owHintAny', browse: 'owHintBrowse', mediaInfo: 'owHintMediaInfo', save: 'owHintSave', pick: 'owHintPick', installer: 'owHintInstaller', player: 'owHintPlayer' };
-const LABEL: Record<string, string> = { archive: 'owLabelArchive', archiveShare: 'owLabelArchiveShare', folder: 'owLabelFolder', image: 'owLabelImage', text: 'owLabelText', any: 'owLabelAny', browse: 'owLabelBrowse', mediaInfo: 'owLabelMediaInfo', save: 'owLabelSave', pick: 'owLabelPick', installer: 'owLabelInstaller', player: 'owLabelPlayer' };
+const HINT: Record<string, string> = { archive: 'owHintArchive', archiveShare: 'owHintArchiveShare', folder: 'owHintFolder', image: 'owHintImage', text: 'owHintText', any: 'owHintAny', browse: 'owHintBrowse', mediaInfo: 'owHintMediaInfo', font: 'owHintFont', mangaBackup: 'owHintManga', save: 'owHintSave', pick: 'owHintPick', installer: 'owHintInstaller', player: 'owHintPlayer' };
+const LABEL: Record<string, string> = { archive: 'owLabelArchive', archiveShare: 'owLabelArchiveShare', folder: 'owLabelFolder', image: 'owLabelImage', text: 'owLabelText', any: 'owLabelAny', browse: 'owLabelBrowse', mediaInfo: 'owLabelMediaInfo', font: 'owLabelFont', mangaBackup: 'owLabelManga', save: 'owLabelSave', pick: 'owLabelPick', installer: 'owLabelInstaller', player: 'owLabelPlayer' };
 export const entryLabel = (e: OwEntry): string => t(LABEL[e.id] as 'owLabelArchive');
 /** Whether this device can show the switches: Android only (a computer has no such lists). */
 export const canSwitchEntries = (): boolean => !!plug()?.openWithSet && !!plug()?.openWithStates;

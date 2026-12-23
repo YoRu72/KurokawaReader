@@ -397,7 +397,7 @@ function extMenu(r: Repo, i: ExtItem, changed: () => void): void {
   const sh = openSheet(i.name, t('close'));
   sh.body.append(h('p', { class: 'hint', dir: 'ltr' }, i.site || i.url));
   const rows = h('div', { class: 'dest-list' });
-  void cachedVersion(r, i).then((v) => { if (v && v !== i.version) rows.prepend(h('button', { type: 'button', class: 'dest-row', onclick: async () => { sh.close(); try { await pluginCode(r, i, true); forgetHandle(sourceIdOf(r, i)); toast(t('extUpdated', { name: i.name })); changed(); } catch (e) { toast(describe(e), 'error'); } } }, icon('download'), h('span', { class: 'name' }, t('update'), ' ', h('small', null, `${v} → ${i.version}`)))); });
+  void cachedVersion(r, i).then((v) => { if (v && v !== i.version) rows.prepend(h('button', { type: 'button', class: 'dest-row', onclick: async () => { sh.close(); try { await pluginCode(r, i, true); forgetHandle(sourceIdOf(r, i)); toast(t('extUpdated', { name: i.name })); changed(); } catch (e) { toast(describe(e), 'error'); } } }, icon('download'), h('span', { class: 'name' }, t('update'), ' ', h('small', null, `\u2066${v} → ${i.version}\u2069`)))); });
   rows.append(h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); navigate(path(sourceIdOf(r, i))); } }, icon('play'), h('span', { class: 'name' }, t('open'))));
   rows.append(h('button', { type: 'button', class: 'dest-row danger', onclick: async () => { if (!confirm(t('removeExtConfirm', { name: i.name }))) return; sh.close(); await uninstallExtension(r, i); forgetHandle(sourceIdOf(r, i)); toast(t('extRemoved')); changed(); } }, icon('trash'), h('span', { class: 'name' }, t('removeExt'))));
   sh.body.append(rows);
@@ -608,7 +608,7 @@ function updatesSheet(after: () => void): void {
         const row = h('li', { class: 'upd-row' });
         const upd = h('button', { type: 'button', class: 'btn small primary' }, icon('download'), t('update')) as HTMLButtonElement;
         upd.addEventListener('click', async () => { upd.disabled = true; try { await updateOne(u); row.remove(); toast(t('extUpdated', { name: u.name })); after(); } catch (e) { upd.disabled = false; toast(describe(e), 'error'); } });
-        row.append(h('span', { class: 'catalog-name grow' }, h('b', { dir: 'auto' }, u.name), h('small', null, `${u.repoName} · ${u.from} → ${u.to}`)), upd);
+        row.append(h('span', { class: 'catalog-name grow' }, h('b', { dir: 'auto' }, u.name), h('small', null, `${u.repoName} · \u2066${u.from} → ${u.to}\u2069`)), upd);
         list.append(row);
       }
       body.append(list);

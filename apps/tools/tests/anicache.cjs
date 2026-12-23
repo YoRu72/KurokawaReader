@@ -115,6 +115,7 @@ async function unit() {
   const Q = await import(url.pathToFileURL(path.join(ROOT, 'src/anime/rateQueue.ts')).href); const B = await import(url.pathToFileURL(path.join(ROOT, 'src/anime/batcher.ts')).href);
   { const q = Q.makeQueue({ name: 'T', perMin: 6000, burst: 10, concurrency: 2 }); let n = 0; const f = () => sleep(50).then(() => ++n); const r = await Promise.all([q.run('a', f), q.run('a', f), q.run('a', f), q.run('b', f)]); ok(`queue: the same request three times at once is sent once (${n} sent for 4 asks)`, n === 2 && r[0] === r[1] && r[1] === r[2], [n, r]); }
   { const q = Q.makeQueue({ name: 'T', perMin: 600, burst: 3, concurrency: 5 }); const at = []; const t0 = Date.now(); await Promise.all(Array.from({ length: 6 }, (_, i) => q.run(null, async () => { at.push(Date.now() - t0); }))); ok(`queue: the bucket lets 3 go at once, then one each 100 ms (${at.join(',')})`, at.slice(0, 3).every((x) => x < 40) && at[5] >= 250, at); }
+  { const q = Q.makeQueue({ name: 'T', perMin: 6000, burst: 1, concurrency: 1 }), real = Date.now; try { Date.now = () => real() + 31 * 864e5; await q.run(null, async () => 1); q.pause(40); Date.now = real; const t0 = real(); await Promise.race([Promise.all([1, 2, 3].map(() => q.run(null, async () => 1))), sleep(3000)]); const took = real() - t0; ok(`queue: a clock that is set back by a month holds nothing up (${took} ms)`, took < 1500 && q.paused() < 100, [took, q.paused()]); } finally { Date.now = real; } }
   { const q = Q.makeQueue({ name: 'T', perMin: 6000, burst: 5, concurrency: 1 }); let k = 0; const t0 = Date.now();
     const v = await q.run('x', async () => { if (k++ === 0) { q.pause(400); throw Q.requeue(new Error('429')); } return 'done'; });
     ok(`queue: a 429 pauses the queue and the request goes on by itself after it (${Date.now() - t0} ms, ${q.started} started)`, v === 'done' && Date.now() - t0 >= 380 && q.started === 2, [v, q.started]);
@@ -231,12 +232,12 @@ async function settings(lang, pc) {
     await p.goto(p.base + '#/settings/anime'); await p.waitForSelector('.anime-source', { timeout: 10000 });
     await p.evaluate(() => document.querySelector('.anime-source').scrollIntoView({ block: 'center' })); await sleep(300);
     const txt = await p.evaluate(() => document.querySelector('.anime-source').innerText);
-    const want = lang === 'ar' ? [/مصدر الفهرس/, /تلقائي/, /AniList/, /للقراءة فحسب/] : [/Catalogue source/, /Automatic/, /read-only/];
+    const want = lang === 'ar' ? [/مصدر الفهرس/, /تلقائي/, /AniList/, /للقراءة فقط/] : [/Catalogue source/, /Automatic/, /read-only/];
     ok(`${lang}${pc ? ' pc' : ''}: Settings → Anime shows the source choice and its hint (${txt.replace(/\s+/g, ' ').slice(0, 90)})`, want.every((r) => r.test(txt)), txt);
     await shot(p, `settings-source-${pc ? 'pc' : 'phone'}-${lang}`);
     await p.evaluate(() => document.querySelector('.anime-source .pick-btn').click()); await sleep(400); // (a phone's long hint has a «More» of its own before it)
     const opts = await p.evaluate(() => document.body.innerText);
-    ok(`${lang}${pc ? ' pc' : ''}: the three choices offered`, lang === 'ar' ? /من AniList وحده/.test(opts) && /من الرديف وحده/.test(opts) : /AniList only/.test(opts) && /Mirror only/.test(opts), opts.slice(-300));
+    ok(`${lang}${pc ? ' pc' : ''}: the three choices offered`, lang === 'ar' ? /AniList فقط/.test(opts) && /الخادم البديل فقط/.test(opts) : /AniList only/.test(opts) && /Mirror only/.test(opts), opts.slice(-300));
     await shot(p, `settings-source-open-${pc ? 'pc' : 'phone'}-${lang}`);
     ok(`${lang}${pc ? ' pc' : ''}: settings: no page error`, p.errors.length === 0, p.errors);
   } finally { await ctx.close(); }
@@ -247,7 +248,7 @@ async function settings(lang, pc) {
 //   · a 429 with nothing kept: the mirror's rows; AniList slow: the mirror only after the short budget;
 //   · a filtered search under a pause: its kept answer at once, no message; nothing kept: the spinner only, then the answer;
 //   · the user's own save goes past a pause (the queue on its own); Retry-After read whatever the case of its name.
-const QUIET = /refreshing|Mirror|الرديف|التحديث/;
+const QUIET = /refreshing|Mirror|خادم بديل|الخادم البديل|التحديث/;
 async function never(lang) {
   const AR = lang === 'ar';
   // (a) Discover kept, then AniList limited

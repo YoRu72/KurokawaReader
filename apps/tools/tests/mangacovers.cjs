@@ -5,7 +5,7 @@
 const { chromium } = require('playwright'); const C = require('./helpers/coversPage.cjs'); const { F } = C; const only = process.argv[2];
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); if (!c) fails++; };
 const until = async (p, f, a, ms = 6000) => { try { await p.waitForFunction(f, a, { timeout: ms }); return true; } catch { return false; } };
-const T = { en: { of: (n, m) => `${n} of ${m}`, v1: 'Volume 1', set: 'Set as cover', cur: 'Current cover' }, ar: { of: (n, m) => `${n} من ${m}`, v1: 'الجزء 1', set: 'تعيين الغلاف', cur: 'الغلاف الحالي' } };
+const T = { en: { of: (n, m) => `${n} of ${m}`, v1: 'Volume 1', set: 'Set as cover', cur: 'Current cover' }, ar: { of: (n, m) => `${n} من ${m}`, v1: 'الجزء 1', set: 'تعيين كغلاف', cur: 'الغلاف الحالي' } };
 const openIt = async (p, w, o) => { await p.evaluate(([w, o]) => window.__mc.openCovers(w, o), [w, o ?? {}]); await C.settled(p); };
 const count = (p) => p.$eval('.pv-count', (e) => e.textContent); const text = (p, s) => p.$eval(s, (e) => e.textContent).catch(() => null);
 const mid = async (p, s) => { const b = await p.locator(s).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };

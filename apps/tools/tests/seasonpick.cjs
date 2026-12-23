@@ -98,7 +98,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     r = await ticks();
     ok(`${tag}: a row tapped and a tick tapped turn 2 and 4 off (dimmed)`, r.filter((x) => !x.on).map((x) => x.ep).join() === '2,4' && r.filter((x) => x.off).length === 2, r);
     const after = await total(); const gs = await goState();
-    ok(`${tag}: the count and size follow (4), «Download selected»`, /\b4\b/.test(after) && after !== before && !gs.off && gs.text === (LANG === 'ar' ? 'تنزيل المحدَّد' : 'Download selected'), [after, gs]);
+    ok(`${tag}: the count and size follow (4), «Download selected»`, /\b4\b/.test(after) && after !== before && !gs.off && gs.text === (LANG === 'ar' ? 'تنزيل المحدد' : 'Download selected'), [after, gs]);
     if (LANG === 'ar') { const m = await p.evaluate(() => { const row = document.querySelector('.sp-ep'); const a = row.querySelector('.sp-tick').getBoundingClientRect(); const b = row.querySelector('.sp-ep-main').getBoundingClientRect(); return { tickRight: a.left > b.left, dir: getComputedStyle(row).direction }; }); ok(`${tag}: mirrored — the tick at the right`, m.tickRight && m.dir === 'rtl', m); }
     await p.evaluate(() => document.querySelector('.sp-sheet .sp-eps').scrollIntoView({ block: 'start' })); await shot('episodes');
     await p.click('.sp-sheet .sp-pick-none');

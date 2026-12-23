@@ -23,6 +23,9 @@ import { layout, isRanked, heroRowsOf, arrange, isHidden } from '../library/home
 import { dedupeRows } from '../ui/rowDedupe';
 import { leftOut, enough, noteSeries, placesOf, whenBack, hideSeenOn, MIN_LEFT } from '../library/hideSeen';
 import { withoutAnime, detect as detectAnime } from '../tv/animeHide';
+import { tvKept } from '../library/tagsOut';
+import { tvGenreName } from '../tv/genres';
+export { tvGenreName };
 import { genreLog } from '../tv/alerts';
 import { pickedForYou, hasTrackers } from '../tv/extras';
 import { tastePicks } from '../tv/tastePicks';
@@ -39,7 +42,7 @@ const backdropRow = (m: TvMeta): MenuRow[] => (isPc() && m.background ? [{ icon:
 const card = (m: TvMeta, badge?: string, rank = false) => withMenu(poster({ key: m.id, shape: 'landscape', backdrop: m.background, logo: m.logo, image: m.poster, title: m.name, sub: yearOf(m), badge, badgeKind: rank ? 'rank' : 'plain', overlay: overlayOf(m), watched: isSeen(m.id), onClick: open(m) }), { kind: 'tv', id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.releaseInfo ?? m.year, rating: m.imdbRating }, () => backdropRow(m));
 const unreleased = (m: TvMeta) => isUnreleased(m.released, m.releaseInfo);
 /** What a home row shows of a catalogue: «Hide unreleased» applied. */
-const visible = (ms: TvMeta[]) => withoutAnime(hideUnreleased() ? ms.filter((m) => !unreleased(m)) : ms);
+const visible = (ms: TvMeta[]) => tvKept(withoutAnime(hideUnreleased() ? ms.filter((m) => !unreleased(m)) : ms));
 /** A title as the hero shows it. */
 /** A catalogue's run time («52 min», «1h 52min») in the app's language; anything else stays as the data has it. */
 export function runtimeName(r: string | undefined): string {
@@ -114,7 +117,7 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   const chosen = heroRowsOf('tv', titleRows.map((x) => x.key)); const heroKeys = chosen.length ? chosen : [rows[0].key, rows[1].key];
   let heroCats: { key: string; items: TvMeta[] }[] = []; let heroIds = new Set<string>();
   const pickHero = () => {
-    heroPick = pickHeroItems(heroCats.map((c) => ({ key: c.key, items: withoutAnime(c.items).filter((m) => !done(m)) })), { id: (x) => x.id, art: (x) => !!x.background, unreleased, ...(chosen.length ? { source: chosen } : {}) });
+    heroPick = pickHeroItems(heroCats.map((c) => ({ key: c.key, items: tvKept(withoutAnime(c.items)).filter((m) => !done(m)) })), { id: (x) => x.id, art: (x) => !!x.background, unreleased, ...(chosen.length ? { source: chosen } : {}) });
     heroIds = new Set(layout().hero ? (layout().spotlight ? heroPick : heroPick.slice(0, 1)).map((x) => x.id) : []);
   };
   // (The spotlight on: the hero turns through the titles and follows the rows; off: the first title alone.)
@@ -191,7 +194,10 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   // ---- «Surprise me» (views/surprise.ts): a title picked at random among the popular ones the profile has not got yet
   const surprise = h('div', { class: 'dc-surprise-box' }); void import('./surprise').then((m) => { if (o.live()) surprise.replaceChildren(m.tvSurprise({ hide: (ms) => visible(ms) })); });
   rows[1].r.el.after(surprise); homeRows.splice(homeRows.findIndex((r) => r.key === rows[1].key) + 1, 0, { key: 'surprise', el: surprise, label: t('hlSurprise') }); layoutNow();
+  // («How long do you have?», views/tonight.ts: once the page has settled.)
+  setTimeout(() => { if (o.live()) void import('./tonight').then((m) => m.tonightRow('tv', o)).then((r) => { if (!r || !o.live()) return; homeRows.splice(homeRows.findIndex((x) => x.key === 'cont') + 1, 0, r); cont.el.after(r.el); layoutNow(); }).catch(() => undefined); }, 1500);
   // ---- with the reader's own database key: the discovery queue, trending, the day's moods, their genres and languages (views/tvFeed.ts)
+  if (getSettings().pluginTmdbKey) void import('./tvBrowseBy').then((B) => { if (!o.live()) return; const el = B.servicesRow(o.live); genres.el.before(el); homeRows.splice(homeRows.findIndex((r) => r.key === 'genres'), 0, { key: 'services', el, label: t('byServices') }); layoutNow(); }).catch(() => undefined);
   if (getSettings().pluginTmdbKey) void import('./tvFeed').then((F) => { if (!o.live()) return; const el = F.feedRows(o.live, (m) => done(m)); rows[0].r.el.after(el); homeRows.splice(homeRows.findIndex((r) => r.key === rows[0].key) + 1, 0, { key: 'tmdb', el, label: t('tmForYou') }); layoutNow(); }).catch(() => undefined);
 
   // ---- continue watching (the profile's choices: on or off, the share watched, «Next episode up», what was taken off):
@@ -287,5 +293,3 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   return () => { io?.disconnect(); aio?.disconnect(); stopScrub(); stopBack(); };
 }
 const browseType = (): TvKind => { try { return (JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as { type?: TvKind }).type ?? 'series'; } catch { return 'series'; } };
-/** A genre's name in the app's language (the catalogue's own names otherwise). */
-export function tvGenreName(g: string): string { const k = `tvGenre_${g.replace(/[^a-zA-Z]/g, '')}`; const v = t(k as 'tvFilm'); return v && v !== k ? v : g; }

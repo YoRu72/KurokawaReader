@@ -1,5 +1,5 @@
 // The magazines manga run in and the houses that publish them, by the names readers know them by: no catalogue lets one
-// search for these, so the filter's field finds them here (and takes any other name as it is typed). name|other spellings.
+// search for these, so the book of names has them from the start (and a field takes any other name as it is typed). name|other spellings.
 const LIST = `
 Weekly Shounen Jump|週刊少年ジャンプ|Shonen Jump|WSJ|소년 점프|周刊少年JUMP|شونن جامب
 Shounen Jump+|少年ジャンプ+|Shonen Jump Plus|소년 점프 플러스|少年JUMP+|شونن جامب بلس
@@ -165,3 +165,5 @@ Dark Horse|Dark Horse Comics
 Kodansha USA|Kodansha Comics
 MANGA Plus|MANGA Plus by Shueisha`;
 export const MAGAZINES: readonly (readonly string[])[] = LIST.trim().split('\n').map((l) => l.split('|'));
+/** From here on they are houses and shops, not magazines. */
+export const HOUSES_FROM = MAGAZINES.findIndex((m) => m[0] === 'Shueisha');

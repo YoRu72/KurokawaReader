@@ -12,6 +12,8 @@ export interface AddonLook {
   includes: string; on: boolean;
   /** «Install», «Update» or «Remove», working — null where there is nothing to do (a part of the app). */
   act: HTMLButtonElement | null; actInRow: boolean;
+  /** Its page in the app, opened from here whether or not it has a place on the bar. */
+  open?: { icon: string; run: () => void };
   /** Its options as a sheet: the note goes on top. Null: it has none. */
   options: ((note: Node) => { body: HTMLElement; close: () => void }) | null;
 }
@@ -24,6 +26,7 @@ export function addonRow(a: AddonLook): HTMLElement {
   const open = () => {
     const note = h('div', { class: 'addon-about' }, h('p', { class: 'hint', dir: way(a.desc) }, a.desc), a.line(), a.includes ? h('small', { class: 'src' }, a.includes) : null);
     const sh = a.options ? a.options(note) : openSheet(a.name, t('close')); if (!a.options) sh.body.append(note);
+    if (a.open) sh.body.append(h('div', { class: 'lk-card' }, h('button', { type: 'button', class: 'lk-row', 'data-act': 'addon-open', onclick: () => { sh.close(); a.open!.run(); } }, icon(a.open.icon), h('span', { class: 'grow' }, t('open')), h('span', { class: 'lk-go' }, icon('chevronRight')))));
     if (a.act && !a.act.disabled) sh.body.append(h('div', { class: 'lk-card' }, h('button', { type: 'button', class: 'lk-row addon-act' + (a.on && !a.actInRow ? ' danger' : ''), onclick: () => { sh.close(); a.act!.click(); } }, icon(a.on ? (a.actInRow ? 'refresh' : 'trash') : 'download'), h('span', { class: 'grow' }, a.act.textContent ?? ''))));
   };
   const row = h('div', { class: 'addon-row one', dataset: { id: a.id, keys: a.desc } }, icon(a.icon),

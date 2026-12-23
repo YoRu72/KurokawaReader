@@ -406,6 +406,12 @@ pub async fn kt_clipboard_text(app: AppHandle) -> Result<String, String> {
     Ok(shell::clipboard_text(&app))
 }
 
+/// A file put on the clipboard as a file (copyfile.rs): the system's own tool, on a blocking thread.
+#[tauri::command]
+pub async fn kt_copy_file(p: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::copyfile::copy(&p)).await.map_err(|e| e.to_string())?
+}
+
 /* ---------- network ---------- */
 
 #[tauri::command]

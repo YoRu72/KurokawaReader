@@ -1,0 +1,67 @@
+/* The app's menus as cards (views/menuCards.ts): a phone's sheet of rounded cards, a computer's small menu with a hairline
+   between the same groups. Put in the page as text with the first menu. Theme colours, logical sides. */
+.menu-sheet .menu-card[hidden] { display: none; }
+.menu-sheet > .sheet-body.menu-cards { display: flex; flex-direction: column; gap: 10px; padding: 4px 14px 18px; font-size: 15px; line-height: 1.4; }
+.menu-card { display: flex; flex-direction: column; flex: none; padding: 6px; border-radius: 22px; background: var(--md-surface-container-high); }
+.menu-card-title { margin: 0; padding: 8px 10px 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--md-on-surface-variant); }
+
+/* ---- a row: its icon, its name (a line under it), what it is set to at the end */
+:root:root .menu-card .menu-row { display: flex; align-items: center; gap: 14px; inline-size: 100%; min-block-size: 52px; margin: 0; padding: 6px 12px; border: 0; border-radius: 16px; background: none; color: var(--md-on-surface); font: inherit; font-size: 15px; text-align: start; cursor: pointer; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+:root:root .menu-card .menu-row > svg { flex: none; inline-size: 22px; block-size: 22px; margin: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--md-on-surface-variant); }
+:root:root .menu-card .menu-row > .grow { flex: 1 1 auto; min-inline-size: 0; display: block; overflow-wrap: anywhere; }
+:root:root .menu-card .menu-row > .grow > .src { display: block; margin: 0; font-size: 12.5px; line-height: 1.35; color: var(--md-on-surface-variant); white-space: normal; }
+.menu-row > .menu-val { flex: 0 1 auto; max-inline-size: 48%; font-size: 13px; color: var(--md-on-surface-variant); text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root:root .menu-card .menu-row:active { background: color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
+:root:root .menu-card .menu-row:is(.is-on, [aria-pressed='true']) > :is(svg, .grow) { color: var(--md-primary); }
+:root:root .menu-card .menu-row.danger, :root:root .menu-card .menu-row.danger > svg { color: var(--md-error); }
+.menu-card :is(.menu-row, .menu-tile):disabled { opacity: .45; cursor: default; }
+.menu-card :is(.menu-row, .menu-tile):focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+
+/* ---- the tiles: an icon in a soft box over its name */
+.menu-tiles { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 4px; }
+:root:root .menu-card .menu-tile { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; min-block-size: 82px; min-inline-size: 0; margin: 0; padding: 8px 2px; border: 0; border-radius: 16px; background: none; color: var(--md-on-surface); font: inherit; font-size: 12.5px; line-height: 16px; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.menu-tile-ic { display: grid; place-items: center; inline-size: 52px; block-size: 44px; border-radius: 16px; background: color-mix(in srgb, var(--md-on-surface) 7%, transparent); transition: background-color .2s, color .2s; }
+:root:root .menu-tile-ic > svg { inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.menu-tile-label { max-inline-size: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; }
+.menu-tile:active:not(:disabled) > .menu-tile-ic { background: color-mix(in srgb, var(--md-on-surface) 16%, transparent); }
+.menu-tile[aria-pressed='true'] > .menu-tile-ic { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.menu-tile[aria-pressed='true'] > .menu-tile-label { color: var(--md-primary); font-weight: 600; }
+.menu-tiles + .menu-row { margin-block-start: 4px; }
+
+/* ---- one of a few, under its name */
+.menu-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 12px; }
+.menu-choice > svg { flex: none; inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--md-on-surface-variant); }
+.menu-choice > .grow { flex: 1 1 0; min-inline-size: 0; }
+.menu-choice > .segmented { flex: 1 1 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.menu-sub { margin: 0; padding: 0 10px; font-size: 13px; line-height: 1.4; color: var(--md-on-surface-variant); }
+
+/* ---- a computer (and a phone's small menu over a sheet): one surface, a hairline between the groups, rows for a mouse */
+:root:root .menu-sheet.as-menu { min-inline-size: calc(248px * var(--kz, 1)); }
+:root:root .menu-sheet.as-menu:has(.menu-tiles) { min-inline-size: calc(304px * var(--kz, 1)); }
+/* (A name of three words has a narrow tile here: «Download the best release» whole.) */
+.menu-sheet.as-menu .menu-tile-label { -webkit-line-clamp: 3; }
+html.pc .menu-sheet.as-menu { max-block-size: min(100vh - 24px, 860px * var(--kz, 1)); }
+/* (A file's name as the title keeps its own direction, so a long one loses its end and not its beginning; its side stays the menu's.) */
+html[dir='rtl'] .menu-sheet > .sheet-head > h3, html[dir='rtl'] .menu-sub { text-align: right; } html:not([dir='rtl']) .menu-sheet > .sheet-head > h3, html:not([dir='rtl']) .menu-sub { text-align: left; }
+:root:root .menu-card :is(.menu-row, .menu-tile):focus-visible { outline-offset: -2px; }
+:root:root .menu-sheet.as-menu > .sheet-body.menu-cards { gap: 0; padding: 4px 6px 6px; font-size: 14px; }
+:root:root .menu-sheet.as-menu .menu-card { padding: 0; border-radius: 0; background: none; }
+:root:root .menu-sheet.as-menu .menu-card:not([hidden]) ~ .menu-card { border-block-start: 1px solid color-mix(in srgb, var(--md-on-surface) 10%, transparent); margin-block-start: 6px; padding-block-start: 6px; }
+:root:root .menu-sheet.as-menu .menu-card-title { padding: 4px 10px 2px; font-size: 12px; line-height: 16px; }
+:root:root .menu-sheet.as-menu .menu-row { gap: 12px; padding: 5px 10px; border-radius: 8px; font-size: 14px; }
+html.pc .menu-sheet.as-menu .menu-row { min-block-size: 40px; }
+:root:root .menu-sheet.as-menu .menu-row > svg { inline-size: 18px; block-size: 18px; }
+:root:root .menu-sheet.as-menu .menu-choice { padding: 6px 10px 8px; gap: 8px 12px; }
+:root:root .menu-sheet.as-menu .menu-choice > svg { inline-size: 18px; block-size: 18px; }
+:root:root .menu-sheet.as-menu .menu-tile { min-block-size: 58px; padding: 6px 4px; gap: 4px; border-radius: 8px; font-size: 12px; line-height: 15px; }
+:root:root .menu-sheet.as-menu .menu-tile-ic { inline-size: 28px; block-size: 24px; background: none; }
+:root:root .menu-sheet.as-menu .menu-tile-ic > svg { inline-size: 20px; block-size: 20px; }
+:root:root .menu-sheet.as-menu .menu-tile[aria-pressed='true'] > .menu-tile-ic { background: none; color: var(--md-primary); }
+html.pc .menu-card :is(.menu-row, .menu-tile):not(:disabled):hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+html.pc .menu-card { border-radius: 16px; }
+html.pc .menu-card .menu-row { min-block-size: 44px; border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .menu-tile-ic { transition: none; } }
+
+/* ---- over the player on a computer: at its button as everywhere, never the panel at the window's edge (anime.css) */
+:root:root:root body:has(> .kt-player:where(:not(.kt-mini))) > .menu-sheet.as-menu { inset: auto; block-size: auto; inline-size: max-content; max-inline-size: calc(380px * var(--kz, 1)); max-block-size: min(100vh - 24px, 860px * var(--kz, 1)); border-radius: calc(12px * var(--kz, 1)); animation-name: menu-in; }
+html.pc .kt-tools-menu.as-menu .kt-tool-grid { grid-template-columns: repeat(4, 84px); }

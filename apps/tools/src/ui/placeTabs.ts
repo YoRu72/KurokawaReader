@@ -22,10 +22,11 @@ export function innerPlaces(id: string, env: PlaceEnv): InnerPlace[] {
       tab('/anime', 'discover', 'tvDiscover', 'star'), tab('/anime', 'season', 'animeSeason', 'calendar'), tab('/anime', 'schedule', 'animeSchedule', 'clock'), tab('/anime', 'list', 'animeMyList', 'bookmark'),
       ...(env.mal ? [{ key: 'mal', text: 'MyAnimeList', icon: 'bookmarkAdd', path: '/anime?tab=mal' }] : []),
       tab('/anime', 'library', 'animeLibrary', 'library'), ...(app ? [tab('/anime', 'downloads', 'navDownloads', 'download')] : []), ...(env.anilist ? [tab('/anime', 'diary', 'animeDiary', 'chart')] : [])];
-    case 'tv': return [tab('/tv', 'discover', 'tvDiscover', 'star'), tab('/tv', 'browse', 'tvBrowse', 'grid'), tab('/tv', 'schedule', 'animeSchedule', 'clock'), tab('/tv', 'watchlist', 'tvWatchlist', 'bookmark'), ...(app ? [tab('/tv', 'downloads', 'navDownloads', 'download')] : [])];
+    case 'tv': return [tab('/tv', 'discover', 'tvDiscover', 'star'), tab('/tv', 'browse', 'tvBrowse', 'grid'), tab('/tv', 'schedule', 'animeSchedule', 'clock'), tab('/tv', 'watchlist', 'tvWatchlist', 'bookmark'), ...(app ? [tab('/tv', 'disk', 'dskTab', 'storage'), tab('/tv', 'downloads', 'navDownloads', 'download')] : [])];
     case 'videos': return [
       tab('/videos', 'phone', env.platform === 'android' ? 'videosPhone' : 'videosFiles', 'folder'), tab('/videos', 'recent', 'videosRecent', 'history'), tab('/videos', 'playlists', 'videosPlaylists', 'list'),
       ...(app ? [tab('/videos', 'shorts', 'vlShorts', 'film')] : []), tab('/videos', 'servers', 'videosServers', 'cloud'), ...(has('video') ? [tab('/videos', 'followed', 'videosFollowed', 'bell')] : [])];
+    case 'fonts': return [{ key: 'mine', name: 'fpMine', icon: 'type', path: '/fonts' }, tab('/fonts', 'find', 'fpFind', 'search'), tab('/fonts', 'needed', 'fpNeeded', 'list')];
     case 'capture': return [tab('/capture', 'episodes', 'capEpisodes', 'film'), tab('/capture', 'gallery', 'capGallery', 'images'), tab('/capture', 'editor', 'capEditor', 'scissors')];
     case 'files': return (env.volumes ?? []).map((v) => ({ key: v.path, text: v.name, icon: v.removable ? 'archive' : 'storage', path: `/files?p=${encodeURIComponent(v.path)}` }));
     case 'search': return again('/search', env.recent?.torrents);

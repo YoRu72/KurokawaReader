@@ -25,7 +25,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/jav
 const server = http.createServer((req, res) => { let f = path.join(DIST, decodeURIComponent(req.url.split('?')[0])); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html'); res.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(res); });
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 700))); if (!c) fails++; };
 const AR = LANG === 'ar';
-const W = { noPictures: AR ? 'لا صور في هذا الأرشيف.' : 'This archive holds no pictures.', openIn: AR ? 'فتح في الأرشيفات' : 'Open in Archives', wrong: AR ? 'كلمة السر خاطئة' : 'Wrong password', cancelled: AR ? 'أُلغي' : 'Cancelled', preparing: AR ? 'تهيئة' : 'Preparing' };
+const W = { noPictures: AR ? 'لا توجد صور في هذا الأرشيف.' : 'This archive holds no pictures.', openIn: AR ? 'فتح في الأرشيفات' : 'Open in Archives', wrong: AR ? 'كلمة المرور خاطئة' : 'Wrong password', cancelled: AR ? 'تم الإلغاء' : 'Cancelled', preparing: AR ? 'تجهيز' : 'Preparing' };
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 const allBooks = (p) => p.evaluate(() => new Promise((res) => { const r = indexedDB.open('kurokawa-reader'); r.onsuccess = () => { const q = r.result.transaction('books').objectStore('books').getAll(); q.onsuccess = () => res(q.result); }; }));

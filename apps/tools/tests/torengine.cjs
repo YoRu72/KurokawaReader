@@ -62,7 +62,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   // Arabic.
   ({ p, ctx } = await open({ kind: 'phone', core: '0.3.0', tor: '0.1.0', lang: 'ar' }));
   const ar = await p.$eval('#advanced', (e) => e.textContent);
-  check('Arabic: the row in Arabic, the count as «العدد»', /محرّك التورنت/.test(ar) && /العدد: (٣|3)/.test(ar), ar.slice(0, 400));
+  check('Arabic: the row in Arabic, the count after its label', /محرك التورنت/.test(ar) && /الكلاسيكي: (٣|3)/.test(ar), ar.slice(0, 400));
   await ctx.close();
   // A computer: never, even with a bridge that claims both.
   ({ p, ctx } = await open({ kind: 'pc', core: '0.3.0', tor: '0.1.0' }));

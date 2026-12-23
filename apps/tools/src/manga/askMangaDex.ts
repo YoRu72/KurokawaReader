@@ -14,24 +14,26 @@ import type { Answer } from './askAniList';
 import type { Params } from './catalogue';
 import { mdFacts, type MdManga } from './facts';
 import { isBy, personId, type Voice } from './fits';
+import { HOMES, langsOf } from './kinds';
 import { langTag } from './lang';
 import { mdGet } from './mangadex';
-import { AUDIENCES, RATINGS, type Audience, type Held, type MangaQuery, type QueryPerson, type Rating, type Sort } from './query';
+import { AUDIENCES, RATINGS, type Audience, type Held, type QueryPerson, type Rating, type Sort } from './query';
 import { TAGS, tagById, tagByMd } from './tags';
 import type { Lang } from './types';
 
 const RATE: Record<Rating, string> = { safe: 'safe', suggestive: 'suggestive', erotica: 'erotica', explicit: 'pornographic' };
-const HOME: Partial<Record<string, string[]>> = { manga: ['ja'], manhwa: ['ko'], manhua: ['zh', 'zh-hk'] };
 const STRIP = TAGS.find((t) => t.id === 'long-strip')!.md!, NEVER = TAGS.filter((t) => t.young === 'never' && t.md).map((t) => t.md!);
 /** A language of ours as its own codes. */
 const code = (l: Lang): string[] => { const k = langTag(l); return k === 'es-419' ? ['es-la'] : k === 'zh-Hant' ? ['zh-hk'] : k === 'zh-Hans' ? ['zh'] : k === 'zh' ? ['zh', 'zh-hk'] : [k.toLowerCase()]; };
+/** The original languages of a type of comic, in its codes. */
+const ofType = (t: string): string[] => langsOf(t).flatMap(code);
 /** To read in: Spanish and Portuguese in either of their two kinds. */
 const readCode = (l: Lang): string[] => { const k = langTag(l), b = k.split('-')[0]; return k === 'es' || k === 'pt' ? [b, b === 'es' ? 'es-la' : 'pt-br'] : code(l); };
 
 type Tagged = { id?: string; attributes: { name: Record<string, string>; group?: string } };
 export function mdVoice(m: MdManga, rank: number, met?: ReadonlySet<string>, score?: number): Voice {
   const f = mdFacts(m); delete f.relations; const a = m.attributes as MdManga['attributes'] & { publicationDemographic?: string | null; availableTranslatedLanguages?: (string | null)[] | null }; const tags = (a.tags ?? []) as Tagged[]; const who = a.publicationDemographic as Audience | null | undefined;
-  const has = [...tags.map((t) => (t.id ? tagByMd(t.id)?.id : undefined)), who && AUDIENCES.includes(who) ? who : undefined].filter((x): x is string => !!x); const rating = RATINGS.find((r) => RATE[r] === a.contentRating);
+  const has = [...tags.map((t) => (t.id ? tagByMd(t.id)?.id : undefined)), who && AUDIENCES.includes(who) ? who : who === null ? 'none' : undefined].filter((x): x is string => !!x); const rating = RATINGS.find((r) => RATE[r] === a.contentRating);
   const makers = (type: string): string[] => (m.relationships ?? []).filter((r) => r.type === type).map((r) => r.attributes?.name).filter((x): x is string => !!x);
   return {
     facts: f, rank, has, tells: (id) => (!!tagById(id)?.md && tags.length > 0) || (!!who && AUDIENCES.includes(id as Audience)) || id === 'novel', ...(rating ? { ratings: [rating] } : {}),
@@ -61,27 +63,30 @@ export function planMangaDex(h: Held, ratings: readonly Rating[]): MdPlan | null
 
   // (With works for adults among the results, those with characters who are children are never even asked for.)
   const grown = rated.some((r) => r === 'erotica' || r === 'explicit'), all = q.noMode === 'all' && out.length > 1, drop = out.filter((id) => tagById(id)?.md); const tellAll = all && !grown && drop.length === out.length;
-  const without = new Set([...(all && !tellAll ? [] : drop.map((id) => tagById(id)!.md!)), ...(grown ? NEVER : [])]); if (q.types.webtoon === -1 && !tellAll) without.add(STRIP); for (const id of without) base.push(['excludedTags[]', id]); if (tellAll) { base.push(['excludedTagsMode', 'AND']); met.add('-tags'); }
-  untold += all && !tellAll ? 1 : out.length - drop.length + (q.types.webtoon === -1 && tellAll ? 1 : 0);
+  const without = new Set([...(all && !tellAll ? [] : drop.map((id) => tagById(id)!.md!)), ...(grown ? NEVER : [])]); for (const id of without) base.push(['excludedTags[]', id]); if (tellAll) { base.push(['excludedTagsMode', 'AND']); met.add('-tags'); }
+  untold += all && !tellAll ? 1 : out.length - drop.length;
 
-  const yes = Object.keys(q.types).filter((t) => q.types[t as keyof typeof q.types] === 1), notFrom = [...Object.keys(q.types).filter((t) => q.types[t as keyof typeof q.types] === -1).flatMap((t) => HOME[t] ?? []), ...Object.keys(q.origin).filter((l) => q.origin[l] === -1).flatMap(code)], from = Object.keys(q.origin).filter((l) => q.origin[l] === 1).flatMap(code);
-  for (const l of new Set(notFrom)) base.push(['excludedOriginalLanguage[]', l]); if (q.types.other === -1) untold++;
+  const yes = Object.keys(q.types).filter((t) => q.types[t as keyof typeof q.types] === 1), notFrom = [...Object.keys(q.types).filter((t) => q.types[t as keyof typeof q.types] === -1).flatMap(ofType), ...Object.keys(q.origin).filter((l) => q.origin[l] === -1).flatMap(code)], from = Object.keys(q.origin).filter((l) => q.origin[l] === 1).flatMap(code);
+  for (const l of new Set(notFrom)) base.push(['excludedOriginalLanguage[]', l]); if (q.types.rest === -1) untold++;
   let lists: [string, string | number][][] = [base];
   if (yes.length) {
     // (A webtoon is a form there, not a country: a list of its own beside the countries'.)
-    const langs = yes.flatMap((t) => HOME[t] ?? []), kinds: [string, string | number][][] = [];
-    if (langs.length) { const both = from.length ? langs.filter((l) => from.includes(l)) : langs; if (both.length) kinds.push(both.map((l) => ['originalLanguage[]', l])); }
+    const langs = yes.flatMap(ofType), kinds: [string, string | number][][] = [];
+    // (From anywhere else: all but the types nobody asked for.)
+    if (yes.includes('rest')) kinds.push([...HOMES.filter((t) => !yes.includes(t)).flatMap(ofType).filter((l) => !notFrom.includes(l)).map((l): [string, string] => ['excludedOriginalLanguage[]', l]), ...from.map((l): [string, string] => ['originalLanguage[]', l])]);
+    else if (langs.length) { const both = from.length ? langs.filter((l) => from.includes(l)) : langs; if (both.length) kinds.push(both.map((l) => ['originalLanguage[]', l])); }
     if (yes.includes('webtoon') && !(any && uuid.length)) kinds.push([['includedTags[]', STRIP], ...from.map((l): [string, string] => ['originalLanguage[]', l])]); else if (yes.includes('webtoon')) untold++;
-    if (yes.includes('other')) kinds.push([...['ja', 'ko', 'zh', 'zh-hk'].map((l): [string, string] => ['excludedOriginalLanguage[]', l]), ...from.map((l): [string, string] => ['originalLanguage[]', l])]);
     if (!kinds.length) return null; lists = kinds.map((k) => [...base, ...k]); met.add('+type');
   } else for (const l of from) base.push(['originalLanguage[]', l]);
 
   const who = Object.keys(q.audience) as Audience[], whom = who.filter((a) => q.audience[a] === 1 && a !== 'kids'), notWho = who.filter((a) => q.audience[a] === -1 && a !== 'kids'); const add = (x: [string, string | number]): void => { for (const l of new Set(lists)) l.push(x); };
   if (who.some((a) => q.audience[a] === 1)) { if (whom.length) { for (const a of whom) add(['publicationDemographic[]', a]); if (q.audience.kids !== 1) met.add('+audience'); } else cannot = true; }
-  else if (notWho.length) for (const a of [...AUDIENCES, 'none']) if (a !== 'kids' && !notWho.includes(a as Audience)) add(['publicationDemographic[]', a]);
+  else if (notWho.length) for (const a of AUDIENCES) if (a !== 'kids' && !notWho.includes(a)) add(['publicationDemographic[]', a]);
   const status = q.status.filter((s) => s !== 'upcoming'); if (q.status.length && !status.length) cannot = true; else if (q.status.length < 5) for (const s of status) add(['status[]', s === 'finished' ? 'completed' : s]);
   for (const l of new Set(q.readIn.flatMap(readCode))) add(['availableTranslatedLanguage[]', l]);
   if (q.years) { const [a, b] = [q.years[0] ?? NaN, q.years[1] ?? NaN]; if (b - a >= 0 && (b - a + 1) * lists.length <= 6) lists = lists.flatMap((l) => Array.from({ length: b - a + 1 }, (_, i) => [...l, ['year', a + i] as [string, number]])); else untold++; }
+  // (By the hour: the same question within it is the same request.)
+  if (q.added) { add(['createdAtSince', `${new Date(Date.now() - q.added * 864e5).toISOString().slice(0, 13)}:00:00`]); met.add('added'); }
   untold += (q.score ? 1 : 0) + (q.chapters ? 1 : 0) + q.people.length + Object.keys(q.magazines).length + Object.keys(q.groups).length + (q.inLibrary ? 1 : 0);
   const person = q.people.find((p) => p.want === 1 && p.key?.startsWith('md:')) ?? q.people.find((p) => p.want === 1), group = Object.keys(q.groups).find((g) => q.groups[g] === 1); if (Object.values(q.magazines).includes(1)) cannot = true;
   if (cannot && !text && !person && !group) return null;
@@ -112,6 +117,11 @@ export async function askMangaDex(p: MdPlan, page: number, net?: Net, per = PER)
   const score = new Map<string, number>();
   if (p.scores && found.size) { const s = await mdGet<{ statistics?: Record<string, { rating?: { bayesian?: number | null } | null }> }>('/statistics/manga', [...found.keys()].slice(0, 100).map((id) => ['manga[]', id] as const), net).catch(() => null); for (const [id, x] of Object.entries(s?.statistics ?? {})) if (x.rating?.bayesian) score.set(id, Math.round(x.rating.bayesian * 10)); }
   return { voices: [...found.values()].map(({ m, rank }) => mdVoice(m, rank, met, score.get(m.id))), more: more && (page + 1) * per <= DEEP, ...(p.untold ? {} : { total }) };
+}
+/** The entries with these ids: they are asked for when they would settle whether two cards are one work. */
+export async function mdVoicesOf(ids: readonly string[], net?: Net): Promise<Voice[]> {
+  const want = ids.slice(0, 100); if (!want.length) return [];
+  const r = await mdGet<List>('/manga', [...want.map((x) => ['ids[]', x] as const), ['limit', 100], ...WITH, ...RATINGS.map((x) => ['contentRating[]', RATE[x]] as const)], net); return (r?.data ?? []).flatMap((m) => (m?.id && m.attributes?.title ? [mdVoice(m, Infinity)] : []));
 }
 /** How many works fit, for the filter panel's button: null when it was not told everything. */
 export async function countMangaDex(p: MdPlan, net?: Net): Promise<number | null> {

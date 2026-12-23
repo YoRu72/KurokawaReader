@@ -5,8 +5,9 @@
 const ROWS = '.row, .switch-row, .field, .set-row, .kt-set-row, .cut-end';
 const CTRL = 'input:not([type=hidden]):not([type=file]), select, textarea';
 let n = 0;
+// (`labels` last, and only for one a label can point at: it looks through the whole page each time.)
 function named(c: HTMLElement): boolean {
-  return !!(c.getAttribute('aria-label') || c.getAttribute('aria-labelledby') || c.getAttribute('title') || (c as HTMLInputElement).labels?.length || c.closest('label'));
+  return !!(c.getAttribute('aria-label') || c.getAttribute('aria-labelledby') || c.getAttribute('title') || c.closest('label') || (c.id && (c as HTMLInputElement).labels?.length));
 }
 function tie(c: HTMLElement): void {
   if (named(c)) return; const row = c.closest(ROWS); if (!row) return;

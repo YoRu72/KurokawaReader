@@ -19,7 +19,10 @@ const all = (): Record<string, Known> => { try { const j: unknown = JSON.parse(l
 function put(host: string, k: Known | null): void { const j = all(); if (k) j[host] = k; else delete j[host]; try { localStorage.setItem(KEY, JSON.stringify(j)); } catch { /* only a hint is lost */ } }
 /** Under which name an address is known: its site, or its own host where the site's pass is known not to reach it.
  *  Many are asked with one look at what is kept: `const key = siteKeys(); list.map((s) => key(s.home))`. */
-export function siteKeys(): (address: string) => string { const k = all(); return (address) => { const h = bareHost(address), s = siteOf(h), on = k[s]?.on; return on?.length && !on.some((d) => reaches(d, h)) ? h : s; }; }
+export function siteKeys(): (address: string) => string { const k = all(); return (address) => {
+  const h = bareHost(address), s = siteOf(h), on = k[s]?.on; if (!on?.length) return s; const d = on.find((x) => reaches(x, h)); if (!d) return h;
+  // (A pass of one host below is not the site's own: `site.example` itself still waits, and must not share its name.)
+  return on.some((x) => reaches(x, s)) ? s : bareHost(d.replace(/^\./, '')); }; }
 export const siteKey = (address: string): string => siteKeys()(address);
 const known = (address: string): Known | undefined => all()[siteKey(address)];
 /** When the reader passed this site's check, as long as it has not asked again. */
@@ -32,11 +35,11 @@ export function noteReach(address: string, on?: string[]): void { const s = site
 /** The reader came through, and the site kept its word. */
 export function notePass(address: string, now = Date.now()): void { const key = siteKey(address); put(key, { ok: now, on: all()[key]?.on }); }
 /** The site let this host in and still refuses another one of its own: a pass reaches no further than its host. */
-export function noteNarrow(address: string): void { const h = bareHost(address), s = siteOf(h); put(s, { ...all()[s], on: [h] }); }
+export function noteNarrow(address: string): void { const h = bareHost(address), s = siteOf(h); put(s, { ...all()[s], on: [h], ...(h === s ? {} : { ok: undefined }) }); }
 /** Refused though the reader came through; the second time it is left alone for a day, and then no longer waits for them. */
 export function noteNo(address: string, now = Date.now()): Known { const key = siteKey(address), was = all()[key]; const k: Known = { no: (was?.no ?? 0) + 1, on: was?.on }; if (k.no! >= 2) { k.no = 0; k.rest = now + DAY; } put(key, k); if (k.rest && typeof window !== 'undefined') window.dispatchEvent(new Event(MANGA_WAITING)); return k; }
-/** «Forget this site», or «Try again» on one that rests. */
-export const forgetKnown = (address: string): void => { const h = bareHost(address); put(h, null); put(siteOf(h), null); };
+/** «Forget this site», or «Try again» on one that rests: every host of it. */
+export const forgetKnown = (address: string): void => { const s = siteOf(address); for (const h of Object.keys(all())) if (siteOf(h) === s) put(h, null); };
 
 /* ---------- others first ---------- */
 export type Got<S, T> = { from: S; got: T } | { waiting: { source: S; error: EngineError }[]; failed: { source: S; error: unknown }[] };

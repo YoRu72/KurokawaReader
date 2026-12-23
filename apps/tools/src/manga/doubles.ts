@@ -48,14 +48,17 @@ let count = 0;
 /** These cards joined, all at once. Null: there was no room, nothing changed. */
 export async function joinWorks(groups: readonly (readonly LibraryEntry[])[], by: Joining['by'], d: DoublesDeps = {}): Promise<{ n: number; undo: () => Promise<void> } | null> {
   const lib = d.library ?? libraryPort, k = d.keep ?? keep(), links = d.links ?? LINKS, now = d.now?.() ?? Date.now(); const todo = groups.filter((g) => g.length > 1); if (!todo.length) return { n: 0, undo: async () => undefined };
-  const names = todo.flatMap((g) => g.flatMap((e) => KINDS.map((x) => x + e.workKey))); const was: Op[] = await Promise.all(names.map(async (x): Promise<Op> => [x, await k.get(x)])); const info = (key: string): WorkInfo | undefined => was.find(([x]) => x === infoKey(key))?.[1] as WorkInfo | undefined;
-  const back = lib.change(todo.flatMap(together)); if (!back) return null; const made: string[] = [];
-  for (const g of todo) {
-    const half = (e: LibraryEntry): Half => ({ entry: e, ...(info(e.workKey) ? { info: info(e.workKey) } : {}) }); const id = `${now.toString(36)}-${(count++).toString(36)}`; made.push(RECORD + id);
-    await k.set(RECORD + id, { id, key: g[0].workKey, at: now, by, main: half(g[0]), parts: g.slice(1).map(half) } satisfies Joining); await adopt(g.slice(1).map((e) => e.workKey), g[0].workKey, k);
-    if (by === 'user') for (const e of g.slice(1)) links.same(g[0].workKey, e.workKey); const e = lib.get(g[0].workKey); if (e) await recount(e, e.lang ?? info(g[0].workKey)?.lang, k);
-  }
-  return { n: todo.reduce((n, g) => n + g.length - 1, 0), undo: async () => { back(); if (by === 'user') for (const g of todo) for (const e of g.slice(1)) links.off(g[0].workKey, e.workKey); await k.write([...was, ...made.map((x): Op => [x, undefined])]); } };
+  const made: string[] = []; const names = todo.flatMap((g) => g.flatMap((e) => KINDS.map((x) => x + e.workKey))); const was: Op[] = await Promise.all(names.map(async (x): Promise<Op> => [x, await k.get(x)])); const info = (key: string): WorkInfo | undefined => was.find(([x]) => x === infoKey(key))?.[1] as WorkInfo | undefined;
+  const half = (e: LibraryEntry): Half => ({ entry: e, ...(info(e.workKey) ? { info: info(e.workKey) } : {}) }); const records = todo.map((g): Op => { const id = `${now.toString(36)}-${(count++).toString(36)}`; made.push(RECORD + id); return [RECORD + id, { id, key: g[0].workKey, at: now, by, main: half(g[0]), parts: g.slice(1).map(half) } satisfies Joining]; }); const forget = made.map((x): Op => [x, undefined]);
+  // (Written down first, all in one go: no card is ever joined without the way to take it apart. A note of a joining that
+  // was cut short before the cards were touched is dropped here.)
+  try { const cards = new Map(todo.flat().map((e) => [e.workKey, e.addedAt])); const short = [...(await k.many<Joining>(RECORD)).values()].filter((j) => j.parts.some((p) => cards.get(p.entry.workKey) === p.entry.addedAt)); await k.write([...short.map((j): Op => [RECORD + j.id, undefined]), ...records]); } catch { return null; }
+  const back = lib.change(todo.flatMap(together)); if (!back) { await k.write(forget).catch(() => undefined); return null; }
+  const undo = async (): Promise<void> => { back(); if (by === 'user') for (const g of todo) for (const e of g.slice(1)) links.off(g[0].workKey, e.workKey); await k.write([...was, ...forget]); };
+  try {
+    for (const g of todo) { await adopt(g.slice(1).map((e) => e.workKey), g[0].workKey, k); if (by === 'user') for (const e of g.slice(1)) links.same(g[0].workKey, e.workKey); const e = lib.get(g[0].workKey); if (e) await recount(e, e.lang ?? info(g[0].workKey)?.lang, k); }
+  } catch { await undo().catch(() => undefined); return null; }
+  return { n: todo.reduce((n, g) => n + g.length - 1, 0), undo };
 }
 
 /** One of them made a card of its own again, as it was, with what it had read; the two are never joined again. */
@@ -70,15 +73,16 @@ export async function takeApart(j: Joining, i: number, d: DoublesDeps = {}): Pro
   }
   const id = RECORD + j.id, info = infoKey(p.workKey), stays = now ? infoKey(now.workKey) : ''; const was: Op[] = [[id, await k.get(id)], [info, await k.get(info)], ...(stays ? [[stays, await k.get(stays)] as Op] : [])];
   const back = lib.change(change); if (!back) return null; const pairs = stay.map((e) => e.workKey).filter((x) => x !== p.workKey); for (const x of pairs) links.apart(x, p.workKey); const rest = j.parts.filter((_, x) => x !== i);
-  await k.write([[id, rest.length ? { ...j, parts: rest } : undefined], [info, part.info]]); if (now) { const e = lib.get(now.workKey); if (e) await recount(e, e.lang, k); }
-  return { undo: async () => { back(); for (const x of pairs) links.off(x, p.workKey); await k.write(was); } };
+  const undo = async (): Promise<void> => { back(); for (const x of pairs) links.off(x, p.workKey); await k.write(was); };
+  try { await k.write([[id, rest.length ? { ...j, parts: rest } : undefined], [info, part.info]]); if (now) { const e = lib.get(now.workKey); if (e) await recount(e, e.lang, k); } } catch { await undo().catch(() => undefined); return null; }
+  return { undo };
 }
 /** «Keep both»: not asked about again. Answers how to take it back. */
 export function keepBoth(a: string, b: string, links: Links = LINKS): () => void { links.apart(a, b); return () => links.off(a, b); }
 
 const show = (w: Work): boolean => mayShow({ ...w, mine: true }, 'library');
 /** What was joined, the newest first: only what may be shown, and still stands in the library. */
-export async function joinings(d: DoublesDeps = {}): Promise<Joining[]> { const k = d.keep ?? keep(), lib = d.library ?? libraryPort, here = new Set(lib.all().flatMap((e) => keysOf(e.work))); return [...(await k.many<Joining>(RECORD)).values()].filter((j) => (here.has(j.key) || keysOf(j.main.entry.work).some((x) => here.has(x))) && [j.main, ...j.parts].every((h) => show(h.entry.work))).sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1)); }
+export async function joinings(d: DoublesDeps = {}): Promise<Joining[]> { const k = d.keep ?? keep(), lib = d.library ?? libraryPort, here = new Set(lib.all().flatMap((e) => keysOf(e.work))), cards = new Map(lib.all().map((e) => [e.workKey, e.addedAt])); return [...(await k.many<Joining>(RECORD)).values()].filter((j) => !j.parts.some((p) => cards.get(p.entry.workKey) === p.entry.addedAt) && (here.has(j.key) || keysOf(j.main.entry.work).some((x) => here.has(x))) && [j.main, ...j.parts].every((h) => show(h.entry.work))).sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1)); }
 /** How many were joined by themselves since the reader last looked. */
 export async function news(d: DoublesDeps = {}): Promise<number> { const k = d.keep ?? keep(), seen = (await k.get<number>(SEEN)) ?? 0; return (await joinings(d)).filter((j) => j.by === 'self' && j.at > seen).reduce((n, j) => n + j.parts.length, 0); }
 export const newsSeen = (d: DoublesDeps = {}): Promise<unknown> => (d.keep ?? keep()).set(SEEN, d.now?.() ?? Date.now());

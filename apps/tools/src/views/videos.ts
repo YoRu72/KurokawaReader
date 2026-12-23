@@ -4,6 +4,8 @@
 // videos play in the app's player like any other. A video file can also be opened from anywhere.
 import { safeDecode } from '../safeDecode';
 import { h, icon, iconButton, toast, openSheet, pickButton } from '../ui/dom';
+import { menuCards } from './menuCards';
+import { emptyPlace } from '../ui/emptyPlace';
 import { offerUndo } from '../ui/undo';
 import { skeletonRows } from '../ui/cards';
 import { t, formatBytes, localDigits } from '../i18n';
@@ -40,9 +42,12 @@ export function videosView(route: Extract<Route, { name: 'videos' }>): HTMLEleme
   // (A phone's bar: the open tab's own buttons — its search, its order —, and one menu for the rest.)
   const pc = document.documentElement.classList.contains('pc'); const own = h('span', { class: 'hd-own' }); let ownRows: TopRow[] = [];
   const top: VideosTop | undefined = pc ? undefined : { set: (buttons, rows) => { own.replaceChildren(...buttons); ownRows = rows; } };
-  const menu = () => { const sh = openSheet(t('navVideos'), t('close')); const row = ([ic, label, run]: TopRow) => h('button', { type: 'button', class: 'dest-row', 'data-act': ic, onclick: () => { sh.close(); run(); } }, icon(ic), h('span', { class: 'grow' }, label));
-    sh.body.append(h('div', { class: 'dest-list' }, ...([['link', t('plLink'), openLink], ['upload', t('videosOpenFile'), () => void openFile()], ...ownRows, ['search', t('findTitle'), () => navigate('/find')]] as TopRow[]).map(row))); };
-  const root = h('div', { class: 'view videos-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navVideos'))), h('div', { class: 'topbar-actions' }, ...(pc ? [iconButton('link', t('plLink'), openLink), iconButton('upload', t('videosOpenFile'), () => void openFile())] : [own, iconButton('more', t('more'), menu)]))), fileIn, body) as HTMLElement & { dispose?: () => void };
+  const scenes = () => navigate('/scenes');
+  const menu = () => { const M = menuCards(openSheet(t('navVideos'), t('close'))); const [page, open, find] = [M.card(), M.card(), M.card()];
+    for (const [ic, label, run] of ownRows) page.row(ic, label, run);
+    open.row('link', t('plLink'), openLink); open.row('upload', t('videosOpenFile'), () => void openFile());
+    find.row('subtitles', t('scnTitle'), scenes); find.row('search', t('findTitle'), () => navigate('/find')); };
+  const root = h('div', { class: 'view videos-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navVideos'))), h('div', { class: 'topbar-actions' }, ...(pc ? [iconButton('subtitles', t('scnTitle'), scenes), iconButton('link', t('plLink'), openLink), iconButton('upload', t('videosOpenFile'), () => void openFile())] : [own, iconButton('more', t('more'), menu)]))), fileIn, body) as HTMLElement & { dispose?: () => void };
   const TABS: [string, string, string][] = [['phone', nativePlatform() === 'android' ? t('videosPhone') : t('videosFiles'), 'folder'], ['recent', t('videosRecent'), 'history'], ['playlists', t('videosPlaylists'), 'list'], ...(nativePlatform() === 'android' || (window.kurokawaTools as unknown as { listDir?: unknown } | undefined)?.listDir ? [['shorts', t('vlShorts'), 'film'] as [string, string, string]] : []), ['servers', t('videosServers'), 'cloud'], ...(getSettings().addons.includes('video') ? [['followed', t('videosFollowed'), 'bell'] as [string, string, string]] : [])];
   const chips = h('div', { class: 'chips filter-chips' }, ...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (tab === k ? ' on' : ''), onclick: () => { try { localStorage.setItem('kt.videos.tab', k); } catch { /* */ } navigate(`/videos?tab=${k}`, true); } }, icon(ic), label)));
   if (pc) body.append(chips); else root.insertBefore(tabLine(chips, body), body);
@@ -77,9 +82,10 @@ let MS: typeof import('../video/mediaServer') | null = null;
 const ms = () => import('../video/mediaServer').then((m) => (MS = m));
 
 function servers(out: HTMLElement): void {
-  const list = servers_();
+  const list = servers_(); const files = () => void import('./videoNetwork').then((m) => m.networkSection(out));
+  if (!list.length) { out.append(emptyPlace('cloud', t('serversNone'), t('serversHint'), ['plus', t('serversAdd'), () => addServer()])); files(); return; }
   out.append(h('p', { class: 'hint' }, t('serversHint')),
-    h('div', { class: 'videos-list' }, ...(list.length ? list.map((s) => { const badge = h('span', { class: 'srv-state' }); const addr = h('small', { class: 'src', dir: 'ltr' }, `${kindName(s)} · ${s.type === 'plex' ? s.url.replace(/^https?:\/\//, '') : s.url}`);
+    h('div', { class: 'videos-list' }, ...list.map((s) => { const badge = h('span', { class: 'srv-state' }); const addr = h('small', { class: 'src', dir: 'ltr' }, `${kindName(s)} · ${s.type === 'plex' ? s.url.replace(/^https?:\/\//, '') : s.url}`);
       // (Whether it answers now — and, a media server not at its saved address, the same host's other addresses tried.)
       const show = (st: string) => { badge.className = `srv-state ${st}`; badge.textContent = st === 'online' ? t('serversOnline') : st === 'offline' ? t('serversOffline') : t('checking'); addr.textContent = `${kindName(s)} · ${s.type === 'plex' ? s.url.replace(/^https?:\/\//, '') : s.url}`; };
       show(MS?.healthOf(s.id) ?? 'checking'); void ms().then((m) => m.probe(s, show));
@@ -87,7 +93,7 @@ function servers(out: HTMLElement): void {
       h('button', { type: 'button', class: 'grow plain', onclick: () => navigate(`/videos?tab=servers&srv=${s.id}`) }, h('b', { dir: 'auto' }, s.name), h('span', { class: 'srv-line' }, badge, addr)),
       // (Its library read whole, for the titles' pages: src/media/index.ts. WebDAV has no ids to match.)
       s.type === 'webdav' ? null : iconButton('refresh', t('serversSync'), (ev) => void syncNow(s, ev.currentTarget as HTMLButtonElement)),
-      iconButton('more', t('more'), (e) => serverMenu(s, e))); }) : [h('p', { class: 'empty small' }, t('serversNone'))])),
+      iconButton('more', t('more'), (e) => serverMenu(s, e))); })),
     h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => addServer() }, icon('plus'), t('serversAdd'))));
   // (This device as a cast target for the media servers above — «Play on» in Jellyfin: video/jellyfinRemote.ts.)
   if (list.some((s) => s.type === 'jellyfin')) void import('../video/jellyfinRemote').then((jr) => {
@@ -96,15 +102,14 @@ function servers(out: HTMLElement): void {
     out.querySelector('.row-actions')?.after(cast);
   });
   // (The Files add-on's network connections — SMB, FTP, SFTP, WebDAV — streamed with seeking: views/videoNetwork.ts.)
-  void import('./videoNetwork').then((m) => m.networkSection(out));
+  files();
 }
 /** A media server's menu: edit it (a new password, address or name — no remove and add again), or remove it. */
 function serverMenu(s: Server, at?: Event): void {
   const sh = openSheet(s.name, t('close'), { at });
-  const row = (ic: string, label: string, fn: () => void) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label));
-  sh.body.append(h('p', { class: 'hint', dir: 'ltr' }, s.url), h('div', { class: 'dest-list' },
-    ...(s.type === 'plex' ? [] : [row('pen', t('remoteEdit'), () => addServer(s))]),
-    row('trash', t('delete'), () => { if (!confirm(t('serversRemoveAsk', { name: s.name }))) return; saveServers(servers_().filter((x) => x.id !== s.id)); void import('../media/index').then((I) => I.forgetIndex(s.id)); navigate('/videos?tab=servers', true); })));
+  sh.body.append(h('p', { class: 'src menu-sub', dir: 'ltr' }, s.url)); const M = menuCards(sh);
+  if (s.type !== 'plex') M.card().row('pen', t('remoteEdit'), () => addServer(s));
+  M.card().row('trash', t('delete'), () => { if (!confirm(t('serversRemoveAsk', { name: s.name }))) return; saveServers(servers_().filter((x) => x.id !== s.id)); void import('../media/index').then((I) => I.forgetIndex(s.id)); navigate('/videos?tab=servers', true); }, { danger: true });
 }
 const kindName = (s: Server) => (s.type === 'jellyfin' ? t('serverMedia') : s.type === 'plex' ? 'Plex' : 'WebDAV');
 /** The server's library read again (its films, shows and episodes matched to the catalogue's titles), said in a toast. */
@@ -290,14 +295,15 @@ async function webdav(s: Server, at?: string): Promise<Entry[]> {
 async function followed(content: HTMLElement): Promise<void> {
   const m = await import('../video/follow'); const { videoEnabled } = await import('../video/ytdlp');
   const fmtAgo = (ms?: number) => { if (!ms) return t('followNever'); const mins = Math.round((Date.now() - ms) / 60000); return mins < 60 ? t('followMinutesAgo', { n: localDigits(mins) }) : mins < 1440 ? t('followHoursAgo', { n: localDigits(Math.round(mins / 60)) }) : t('followDaysAgo', { n: localDigits(Math.round(mins / 1440)) }); };
-  const list = h('div', { class: 'dest-list' });
+  const list = h('div', { class: 'dest-list' }); const hint = h('p', { class: 'hint' }, videoEnabled() ? t('followedHint') : t('videoYtdlpMissingLong'));
+  const bar = h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.tick(true).then(draw) }, icon('refresh'), t('followCheckAll')), h('button', { type: 'button', class: 'btn primary', onclick: () => editSheet(null) }, icon('plus'), t('followAdd')));
   const draw = () => {
-    const fs = m.follows();
+    const fs = m.follows(); hint.hidden = bar.hidden = !fs.length;
     list.replaceChildren(...(fs.length ? fs.map((f) => h('div', { class: 'dest-row' + (f.error ? ' off' : '') },
       icon(f.checking ? 'refresh' : f.auto ? 'download' : 'bell'),
       h('button', { type: 'button', class: 'grow plain files-main', onclick: () => editSheet(f) }, h('span', { class: 'name', dir: 'auto' }, f.title), h('small', { class: 'src', dir: 'auto' }, [f.auto ? t('followAuto') : t('followNotify'), t('followEvery', { h: localDigits(f.every) }), fmtAgo(f.lastAt), f.newCount ? t('followNewN', { n: localDigits(f.newCount) }) : '', f.error ? f.error : ''].filter(Boolean).join(' · '))),
       iconButton('refresh', t('followCheckNow'), () => { void m.check(f, true).then((n) => { toast(n ? t(f.auto ? 'followAdded' : 'followNew', { n: String(n) }) : t('followNothingNew')); draw(); }); draw(); }),
-      iconButton('trash', t('delete'), () => { const all = m.follows(); const at = all.findIndex((x) => x.id === f.id); const was = all[at] ?? f; m.unfollow(f.id); draw(); offerUndo(t('unfollowed', { name: f.title }), () => { m.refollow(was, at); draw(); }, () => { m.unfollow(f.id); draw(); }); }))) : [h('p', { class: 'empty small' }, t('followEmpty'))]));   // (undo-redo)
+      iconButton('trash', t('delete'), () => { const all = m.follows(); const at = all.findIndex((x) => x.id === f.id); const was = all[at] ?? f; m.unfollow(f.id); draw(); offerUndo(t('unfollowed', { name: f.title }), () => { m.refollow(was, at); draw(); }, () => { m.unfollow(f.id); draw(); }); }))) : [emptyPlace('bell', t('followEmpty'), hint.textContent!, ['plus', t('followAdd'), () => editSheet(null)])]));   // (undo-redo)
   };
   const editSheet = (f: import('../video/follow').Follow | null) => {
     const sh = openSheet(f ? f.title : t('followAdd'), t('cancel'));
@@ -309,6 +315,6 @@ async function followed(content: HTMLElement): Promise<void> {
       h('label', { class: 'check-row' }, auto, h('span', null, t('followAutoLabel'), h('small', { class: 'src' }, t('followAutoHint')))), h('label', { class: 'field row' }, h('span', { class: 'label' }, t('followMax')), max), h('label', { class: 'field' }, h('span', null, t('ruleDir')), dir));
     sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { const u = url.value.trim(); if (!/^https?:\/\//i.test(u)) { toast(t('invalidLink'), 'error'); return; } const nf = f ?? m.newFollow(u); const patch = { url: u, title: title.value.trim() || (f && f.url === u ? f.title : u), every, auto: auto.checked, max: Math.max(1, Number(max.value) || 5), dir: dir.value.trim() || undefined }; if (f) m.setFollow(f.id, patch); else m.addFollow({ ...nf, ...patch }); sh.close(); draw(); if (!f || f.url !== u) void m.check(nf).then(draw); } }, icon('check'), t('save')));
   };
-  content.replaceChildren(h('p', { class: 'hint' }, videoEnabled() ? t('followedHint') : t('videoYtdlpMissingLong')), list, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.tick(true).then(draw) }, icon('refresh'), t('followCheckAll')), h('button', { type: 'button', class: 'btn primary', onclick: () => editSheet(null) }, icon('plus'), t('followAdd'))));
+  content.replaceChildren(hint, list, bar);
   draw(); const off = m.onFollowsChange(draw); const mo = new MutationObserver(() => { if (!content.isConnected) { off(); mo.disconnect(); } }); mo.observe(document.body, { childList: true, subtree: true });
 }

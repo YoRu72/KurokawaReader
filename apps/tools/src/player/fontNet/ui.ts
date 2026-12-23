@@ -13,7 +13,7 @@ import { tally, type KeepResult } from './keep';
 import { isPhone } from '../fontDir';
 import { keepMode, saveToFolder, installFonts, installedBySha, uninstallFonts } from './keepNative';
 import { openMenu } from '../menu/host';
-import { GROUPS, groupOf, type Group } from './source';
+import * as Ch from './choices';
 
 type Prefs = NonNullable<ReturnType<typeof getSettings>['onlineFonts']>;
 const prefs = (): Prefs => getSettings().onlineFonts ?? {};
@@ -83,7 +83,7 @@ function stateWords(s: N.FamilyState): string {
  * again» or «Remove» where they apply. `report` is read again at each change; `want` asks the player to look for its
  * missing fonts (the switch turned on).
  */
-export function fontsListSheet(o: { report: () => FontReport | null; fallback: () => string; want: () => void }): { close: () => void; el: HTMLElement } {
+export function fontsListSheet(o: { report: () => FontReport | null; fallback: () => string; want: () => void; /** The styled subtitle itself (the letters each of its fonts is asked for). */ text?: () => string | undefined; /** To the Fonts page, the player closed or put in the mini bar. */ page?: (path: string) => void }): { close: () => void; el: HTMLElement } {
   let unsub: (() => void) | null = null; let onRep: (() => void) | null = null; let frame = 0; let stopRetry: (() => void) | null = null;
   const sh = openMenu(t('fontsDetailsTitle'), { onClose: () => { unsub?.(); unsub = null; stopRetry?.(); stopRetry = null; if (onRep) window.removeEventListener('kt-fontreport', onRep); onRep = null; if (frame) cancelAnimationFrame(frame); frame = 0; } });
   sh.el.classList.add('kt-fontdetails', 'kt-fn-sheet');
@@ -91,38 +91,30 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
   let stored = new Map<string, StoredFont>();
   const mode = keepMode(); let inst = new Map<string, string>();
   const readStore = async () => { const m = new Map<string, StoredFont>(); for (const x of await N.fetchedFonts().catch(() => [])) if (!m.has(norm(x.family))) m.set(norm(x.family), x); stored = m; if (mode === 'windows') inst = await installedBySha().catch(() => new Map()); };
-  // (A fetched font's own menu: save it to the fonts folder on a phone; install or uninstall it on Windows; remove.)
-  const menu = (x: StoredFont, e: Event) => {
-    const m = openSheet(x.family, t('close'), { stack: true, at: e, menu: true }); m.el.classList.add('kt-fn-menu');
-    const row = (ic: string, label: string, act: string, run: () => Promise<void> | void) => h('button', { type: 'button', class: 'dest-row', 'data-act': act, onclick: () => { m.close(); void run(); } }, icon(ic), h('span', { class: 'name' }, label));
+  // (A fetched font's own rows: save it to the fonts folder on a phone; install or uninstall it on Windows; remove.)
+  const keepRows = (x: StoredFont, row: (ic: string, label: string, act: string, run: () => unknown) => void, last: (ic: string, label: string, act: string, run: () => unknown) => void): void => {
     const at = inst.get(x.sha256);
-    m.body.append(h('div', { class: 'dest-list' },
-      mode === 'phone' ? row('folder', t('fnSaveToFolder'), 'fn-save', async () => { const l = await saveFonts([x]); if (l) toast(l, 'info', 5000); }) : null,
-      mode === 'windows' && !at ? row('download', t('fnInstall'), 'fn-install', async () => { toast(await installAndSay([x]), 'info', 5000); await readStore(); draw(); }) : null,
-      mode === 'windows' && at ? row('close', t('fnUninstall'), 'fn-uninstall', async () => { const r = await uninstallFonts([at]); toast(r.every((y) => y.result === 'removed') ? t('fnUninstalled', { name: x.family }) : keepLine('windows', r), 'info', 5000); await readStore(); draw(); }) : null,
-      row('trash', t('remove'), 'fn-remove', () => remove(x))));
+    if (mode === 'phone') row('folder', t('fnSaveToFolder'), 'fn-save', async () => { const l = await saveFonts([x]); if (l) toast(l, 'info', 5000); });
+    if (mode === 'windows' && !at) row('download', t('fnInstall'), 'fn-install', async () => { toast(await installAndSay([x]), 'info', 5000); await readStore(); draw(); });
+    if (mode === 'windows' && at) row('close', t('fnUninstall'), 'fn-uninstall', async () => { const r = await uninstallFonts([at]); toast(r.every((y) => y.result === 'removed') ? t('fnUninstalled', { name: x.family }) : keepLine('windows', r), 'info', 5000); await readStore(); draw(); });
+    last('trash', t('remove'), 'fn-remove', () => remove(x));
   };
   const word = (p: FontPlace): string => ({ file: t('fontsAtFile'), beside: t('fontsAtBeside'), app: t('fontsAtApp'), folder: t('fontsAtFolder'), computer: t('fontsAtComputer'), bundled: t('fontsAtBundled'), missing: t('fontsAtMissing', { font: fontLabel(o.fallback()) }) })[p];
-  const check = async (name: string, host: string) => {
-    const { confirmSheet } = await import('../../ui/undo');
-    // (The source's page in the app's own page view; when he has closed it, he says whether he passed it.)
-    const yes = await N.openCheck({ host, family: name, title: t('fnCheckTitle'), finished: () => confirmSheet(t('fnCheckAsk'), [t('fnCheckAskLine')], t('fnSearchAgain'), false) });
-    if (yes && N.stateOf(name)?.state === 'needsUser') toast(t('fnCheckAgain'), 'info', 6000);
-  };
-  // (A computer: the shell's own check window — the user passes the check and downloads the font there; with the file's
-  // address known, a sheet offers to send the still-open window to it. Every file it catches is verified here.)
+  // (A source's own check, passed by the user himself: fonts/check.ts, the same way as on the Fonts page.)
   const others = (name: string): string[] => { const r = o.report(); return r ? fontRowsOf(r).filter((x) => x.place === 'missing' && norm(x.name) !== norm(name)).map((x) => x.name) : []; };
-  const askFetch = (closed: Promise<void>): Promise<boolean> => new Promise((done) => {
-    let yes = false; const a = openSheet(t('fnFetchAsk'), t('cancel'), { stack: true, onClose: () => done(yes) }); a.el.classList.add('confirm-sheet', 'kt-fn-fetch');
-    a.body.append(h('p', { dir: 'auto' }, t('fnFetchAskLine')));
-    a.actions.append(h('button', { type: 'button', class: 'btn tonal', 'data-act': 'fn-fetch-no', onclick: () => a.close() }, t('cancel')),
-      h('button', { type: 'button', class: 'btn primary', 'data-act': 'fn-fetch-yes', onclick: () => { yes = true; a.close(); } }, icon('download'), t('fnFetchHere')));
-    void closed.then(() => { if (a.el.isConnected) a.close(); });
-  });
-  const checkPc = async (name: string, host: string) => {
-    await N.openCheckWindow({ host, family: name, title: t('fnCheckWinTitle'), others: () => others(name), ask: askFetch,
-      onOpen: (known) => { if (!known) toast(t('fnCheckWinTitle'), 'info', 8000); },
-      onFile: (x) => { if (x.result === 'saved') toast(t('fnCaught', { names: x.families.join(document.documentElement.lang === 'ar' ? '، ' : ', ') }), 'info', 5000); else toast(t(x.result === 'tooBig' ? 'fnTooBig' : 'fnWrongFont'), 'error', 5000); } });
+  const check = async (name: string, host: string) => { await (await import('../../fonts/check')).passCheck(host, name, () => others(name)); };
+  // (What the user may say of a row, without leaving the video — the Fonts page's own choices, fonts/pick.ts.)
+  const saying = async (x: { name: string; place: FontPlace; chosen?: string; like?: string }, kept: StoredFont | undefined, e: Event) => {
+    const P = await import('../../fonts/pick'); const choice = Ch.choiceFor(x.name); const missing = x.place === 'missing'; const text = o.text?.(); const opts = { letters: text ? (await import('./normalise')).lettersOf(text, x.name) ?? undefined : undefined, done: () => soon() };
+    const { menuCards } = await import('../../views/menuCards'); const m = openSheet(x.name, t('close'), { stack: true, at: e, menu: true }); m.el.classList.add('kt-fn-menu'); const M = menuCards(m);
+    const [say, file, end] = [M.card(), M.card(), M.card()]; const into = (c: typeof say, danger = false) => (ic: string, label: string, act: string, run: () => unknown): void => void c.row(ic, label, () => void run(), { act, danger }); const row = into(say);
+    if (choice) row('undo', t('fpTakeBack'), 'fp-c-back', () => P.takeBack(x.name, opts.done));
+    if (missing && !choice && enabled()) row('search', t('fnSearchAgain'), 'fn-again', () => again(x.name));
+    row('type', t('fpChooseMyself'), 'fp-c-pick', () => P.pickFont(x.name, opts)); row('copy', t('fpUseLike'), 'fp-c-like', () => P.likeSheet(x.name, opts));
+    if (kept || x.like) row('close', t('fpNotThis'), 'fp-c-not', async () => { toast(t('fpNotThisDone', { name: x.name }), 'info', 3000); if ((await N.notThis(x.name, { text })) === 'none') toast(t('fpNotThisNone', { name: x.name }), 'info', 5000); await readStore(); draw(); });
+    if (missing && choice?.use !== 'leave') row('minus', t('fpLeaveIt'), 'fp-c-leave', () => P.leaveIt(x.name, opts.done));
+    if (Ch.refusalsOf(x.name).length) row('refresh', t('fpAllowAgain'), 'fp-c-allow', () => N.allowAgain(x.name));
+    if (kept && kept.source !== 'app') keepRows(kept, into(file), into(end, true));
   };
   const again = (name: string) => { const s = N.stateOf(name); if (s?.state === 'needsUser' && s.host) N.resumeHost(s.host); void N.ensureFonts([name], { force: true }); };
   const remove = async (x: StoredFont) => {
@@ -142,155 +134,41 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
       const fetched = kept && x.place !== 'missing' ? fetchedLine(kept.source) + (st?.arabicIn ? ` · ${t('fnArabicIn', { x: st.arabicIn })}` : '') : st && (st.state === 'saved' || (st.state === 'present' && st.source)) ? stateWords(st) : '';
       // (Where it is; for a missing one, the fallback drawn and, beneath, what the online search made of it.)
       const twin = x.place === 'missing' && !fetched && st?.state === 'replaced';
+      const left = x.place === 'missing' && Ch.choiceFor(x.name)?.use === 'leave';
       // (Here already, the subtitle not redrawn with it yet: said so, never «missing» and «added» at once.)
       const putting = x.place === 'missing' && !fetched && st?.state === 'present';
-      const where = putting ? t('fnPutting') : fetched ? (mode === 'windows' && kept && inst.has(kept.sha256) ? `${fetched} · ${t('fnInstalled')}` : fetched) : twin ? stateWords(st!) : word(x.place);
+      const where = putting ? t('fnPutting') : fetched ? (mode === 'windows' && kept && inst.has(kept.sha256) ? `${fetched} · ${t('fnInstalled')}` : fetched) : twin ? stateWords(st!) : x.chosen ? t('fpDrawnIn', { name: x.chosen }) : x.like ? t('fpDrawnLike', { name: x.like }) : left ? `${t('fpLeftAlone')} · ${word(x.place)}` : word(x.place);
       const net = x.place === 'missing' && st && !fetched ? st.state : fetched ? 'saved' : '';
       const lineText = st && !twin ? stateWords(st) : '';
-      const line = x.place === 'missing' && st && !fetched && !twin && !putting ? h('small', { class: 'kt-fontdet-net', dir: 'auto', title: lineText }, st.state === 'searching' ? ring() : null, h('span', null, lineText)) : null;
+      const line = x.place === 'missing' && st && !fetched && !twin && !putting && !left ? h('small', { class: 'kt-fontdet-net', dir: 'auto', title: lineText }, st.state === 'searching' ? ring() : null, h('span', null, lineText)) : null;
       let act: HTMLElement | null = null;
       if (kept && fetched && kept.source !== 'app') {
         act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-remove', onclick: () => void remove(kept) }, icon('trash'), t('remove'));
-        if (mode) { const more = iconButton('more', t('fnMore'), (e) => menu(kept, e)); more.dataset.act = 'fn-more'; more.classList.add('kt-fn-more'); act = h('div', { class: 'kt-fn-acts' }, act, more); }
       }
       // (One «Open the check» per source: every family waiting on it is asked again once the user has passed it.)
       else if (x.place === 'missing' && on && st?.state === 'needsUser' && st.host && !fetched && checkShown.has(st.host)) act = h('small', { class: 'kt-fn-above', dir: 'auto' }, t('fnCheckAbove'));
-      else if (x.place === 'missing' && on && st?.state === 'needsUser' && st.host && !fetched && (isPhone() || hasCheckWindow())) { const host = st.host; checkShown.add(host); act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-check', onclick: () => void (isPhone() ? check(x.name, host) : checkPc(x.name, host)) }, icon('external'), t('fnOpenCheck')); }
-      else if (x.place === 'missing' && on && st && st.state !== 'searching' && !fetched && !putting) act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-again', onclick: () => again(x.name) }, icon('refresh'), t('fnSearchAgain'));
-      const bad = x.place === 'missing' && !fetched && (!st || ['notFound', 'failed', 'wrongFont', 'unsupported'].includes(st.state));
+      else if (x.place === 'missing' && on && st?.state === 'needsUser' && st.host && !fetched && (isPhone() || hasCheckWindow())) { const host = st.host; checkShown.add(host); act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-check', onclick: () => void check(x.name, host) }, icon('external'), t('fnOpenCheck')); }
+      else if (x.place === 'missing' && on && st && st.state !== 'searching' && !fetched && !putting && !left) act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-again', onclick: () => again(x.name) }, icon('refresh'), t('fnSearchAgain'));
+      const more = iconButton('more', `${t('fpChoose')}: ${x.name}`, (e) => void saying(x, kept, e)); more.dataset.act = 'fn-more'; more.classList.add('kt-fn-more'); act = h('div', { class: 'kt-fn-acts' }, act, more);
+      const bad = x.place === 'missing' && !fetched && !x.like && !left && (!st || ['notFound', 'failed', 'wrongFont', 'unsupported'].includes(st.state));
       return h('li', { class: 'kt-fontdet-row' + (bad ? ' missing' : '') + (act ? ' has-act' : ''), 'data-place': x.place, 'data-net': net || null, 'data-family': x.name },
         icon(bad ? 'alert' : fetched ? 'download' : 'type'), h('span', { class: 'kt-fontdet-name', dir: 'auto' }, x.name), h('span', { class: 'kt-fontdet-lines' }, h('small', { class: 'kt-fontdet-where', dir: 'auto', title: where }, where), line), act ? h('div', { class: 'kt-fontdet-act' }, act) : null);
     }));
   };
   const soon = () => { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; void readStore().then(draw); }); };
   const top = sw(t('fnFind'), t('fnFindHintSheet'), enabled(), (v) => { void setPref({ enabled: v }).then(() => { if (v) o.want(); draw(); }); }, 'enabled');
-  sh.body.append(top, count, list);
+  const page = o.page; sh.body.append(top, h('div', { class: 'kt-fn-headline' }, count, page ? h('button', { type: 'button', class: 'btn text small', 'data-act': 'fonts-page', onclick: () => { sh.close(); page('/fonts?tab=needed'); } }, t('fpSeeAll')) : null), list);
   unsub = N.subscribe(soon); stopRetry = N.retryWhenOnline();
   onRep = () => soon(); window.addEventListener('kt-fontreport', onRep);
   void readStore().then(draw); draw();
   return { close: sh.close, el: sh.el };
 }
 
-/**
- * Settings → Player → Subtitles → «Online fonts»: on/off; the sources, each with a switch, moved up and down (the order
- * asked); on a phone «Wi-Fi only»; «Fetched fonts: N · X of CAP» with «Clear»;
- * the fetched fonts, each with its source, size and Remove. `desktop`: a computer's (no phone-only row).
- */
-/** The first ancestor's background that is (nearly) opaque: what a sticky header over a scrolling list is painted with. */
-function solidUnder(el: HTMLElement): string {
-  for (let e = el.parentElement; e; e = e.parentElement) {
-    const c = getComputedStyle(e).backgroundColor; const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) continue;
-    const v = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); if ((v[3] ?? 1) >= 0.95) return c;
-  }
-  return '';
-}
-export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
-  box.classList.add('kt-fn-group'); box.dataset.row = 'onlinefonts';
-  const srcBox = h('div', { class: 'kt-fn-sources' }); const cache = h('div', { class: 'kt-fn-cache' }); const list = h('div', { class: 'kt-fn-list' });
-  // (Phone: «Save all» and each font's «Save to my fonts folder»; Windows: «Install all», «Install» / «Installed» with «Uninstall».)
-  const mode = keepMode(); const said = h('p', { class: 'small kt-fn-keepline', role: 'status', 'aria-live': 'polite', dir: 'auto', hidden: true });
-  const say = (line: string | null) => { if (!line) return; said.textContent = line; said.hidden = false; };
-  let busy = false;
-  const doing = async (run: () => Promise<void>) => { if (busy) return; busy = true; box.classList.add('kt-fn-busy'); try { await run(); } finally { busy = false; box.classList.remove('kt-fn-busy'); } };
-  const order = (): { id: string; on: boolean }[] => N.sourceOrder(prefs().sources ?? [], N.sourceDefs());
-  // (FONTNET-100: over a hundred sources) A search box; the sources by section (every script, Arabic, Latin, CJK,
-  // other), each section folded with its count and a switch for all of it; each source with its last answer and a
-  // «Test». Opened sections and the search are kept while the list is drawn again.
-  const openGroups = new Set<string>(); let query = ''; const testing = new Set<string>();
-  const search = h('input', { type: 'search', class: 'search-input small kt-fn-q', dir: 'auto', placeholder: t('fnSearchSources'), 'aria-label': t('fnSearchSources'), enterkeyhint: 'search', autocomplete: 'off', oninput: () => { query = search.value.trim().toLowerCase(); drawList(); } }) as HTMLInputElement;
-  const listBox = h('div', { class: 'kt-fn-srcs', role: 'list' }); const total = h('small', { class: 'src kt-fn-total' });
-  const secs = (ms: number) => t('fnSecs', { s: localDigits((ms / 1000).toFixed(ms < 10_000 ? 1 : 0)) });
-  const resWord = (r: string): string => (r === 'saved' || r === 'found' ? t('fnResFound') : r === 'challenge' || r === 'paused' ? t('fnResCheck') : r === 'offline' ? t('fnOffline') : r === 'notFound' || r === 'ok' || r === 'wrongFont' || r === 'unsupported' || r === 'tooBig' ? t('fnResAnswers') : t('fnResFailed'));
-  const lastLine = (id: string): string => {
-    if (testing.has(id)) return t('fnTesting');
-    const st = N.sourceStats()[id]; if (!st) return '';
-    if (N.sourceResting(id)) return t('fnResting', { time: new Date(st.rest).toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' }) });
-    const x = st.test && (!st.last || st.test.at >= st.last.at) ? st.test : st.last; if (!x) return '';
-    const bits = [`${st.test === x ? `${t('fnTest')}: ` : ''}${resWord(x.r)}`, x.ms ? secs(x.ms) : '']; if (st.asks) bits.push(t('fnHitRate', { n: localDigits(st.hits), m: localDigits(st.asks) }));
-    return bits.filter(Boolean).join(' · ');
-  };
-  const SCRIPT_KEY = { all: 'fnForAll', arabic: 'fnForArabic', latin: 'fnForLatin', cjk: 'fnForCjk', cyrillic: 'fnForCyrillic', greek: 'fnForGreek', hebrew: 'fnForHebrew', thai: 'fnForThai', indic: 'fnForIndic', other: 'fnForOther' } as const;
-  const GROUP_KEY = { open: 'fnGroupOpen', arabic: 'fnGroupArabic', latin: 'fnGroupLatin', cjk: 'fnGroupCjk', other: 'fnGroupOther' } as const;
-  const scriptWord = (x: string): string => t(SCRIPT_KEY[x as keyof typeof SCRIPT_KEY] ?? 'fnForOther');
-  const groupWord = (g: Group): string => t(GROUP_KEY[g]);
-  const setOn = (ids: Set<string>, on: boolean) => { const n = order().map((x) => (ids.has(x.id) ? { ...x, on } : x)); void setPref({ sources: n }).then(drawList); };
-  const drawList = () => {
-    const o = order(); const defs = new Map(N.sourceDefs().map((d) => [d.id, d])); const top = listBox.scrollTop;
-    total.textContent = t('fnOnCount', { n: localDigits(o.filter((x) => x.on).length), m: localDigits(o.length) });
-    // (Up and down move a source past the next one of its own section: the order asked, as before.)
-    const move = (id: string, dir: number) => {
-      const g = groupOf(defs.get(id) ?? {}); const n = [...o]; const i = n.findIndex((x) => x.id === id); let j = i + dir;
-      while (j >= 0 && j < n.length && groupOf(defs.get(n[j].id) ?? {}) !== g) j += dir; if (j < 0 || j >= n.length) return;
-      [n[i], n[j]] = [n[j], n[i]];
-      void setPref({ sources: n }).then(() => { drawList(); const row = listBox.querySelector<HTMLElement>(`[data-src="${id}"]`); row?.scrollIntoView({ block: 'nearest' }); row?.querySelector<HTMLElement>(dir < 0 ? '[data-act="fn-up"]' : '[data-act="fn-down"]')?.focus({ preventScroll: true }); });
-    };
-    const sections = GROUPS.map((g) => {
-      const members = o.map((s, i) => ({ s, i, d: defs.get(s.id)! })).filter((x) => x.d && groupOf(x.d) === g); if (!members.length) return null;
-      const shown = query ? members.filter((x) => `${x.d.label} ${sourceName(x.s.id)} ${(x.d.scripts ?? []).map(scriptWord).join(' ')}`.toLowerCase().includes(query)) : members;
-      if (query && !shown.length) return null;
-      const open = !!query || openGroups.has(g); const onN = members.filter((x) => x.s.on).length;
-      const head = h('button', { type: 'button', class: 'kt-fn-gh', 'aria-expanded': String(open), 'data-act': 'fn-group', onclick: () => { if (openGroups.has(g)) openGroups.delete(g); else openGroups.add(g); drawList(); } },
-        icon(open ? 'chevronDown' : 'chevronRight'), h('span', { class: 'grow kt-fn-gname' }, groupWord(g), h('small', { class: 'src' }, t('fnOnCount', { n: localDigits(onN), m: localDigits(members.length) }))));
-      const all = h('label', { class: 'kt-fn-src-sw kt-fn-gsw' }, h('input', { type: 'checkbox', role: 'switch', 'aria-label': t('fnGroupAll', { group: groupWord(g) }), checked: onN === members.length, onchange: (e: Event) => setOn(new Set(members.map((x) => x.s.id)), (e.target as HTMLInputElement).checked) }));
-      const rows = open ? shown.map(({ s, i, d }, k) => {
-        const name = sourceName(s.id); const sc = (d.scripts ?? []).map(scriptWord).join(' · '); const line = lastLine(s.id);
-        const up = iconButton('chevronUp', t('fnUp'), () => move(s.id, -1)); up.dataset.act = 'fn-up'; up.disabled = !!query || k === 0;
-        const down = iconButton('chevronDown', t('fnDown'), () => move(s.id, 1)); down.dataset.act = 'fn-down'; down.disabled = !!query || k === shown.length - 1;
-        const test = iconButton('gauge', `${t('fnTest')}: ${name}`, () => { testing.add(s.id); drawList(); void N.testSource(s.id).finally(() => { testing.delete(s.id); drawList(); }); }); test.dataset.act = 'fn-test'; test.disabled = testing.has(s.id);
-        return h('div', { class: 'switch-row kt-fn-src', role: 'listitem', 'data-src': s.id, 'data-resting': N.sourceResting(s.id) ? '1' : null },
-          h('span', { class: 'grow kt-fn-src-name' }, h('span', { class: 'kt-fn-pos' }, localDigits(i + 1)), h('span', { class: 'kt-fn-src-text' }, h('span', { class: 'kt-fn-src-label', dir: 'ltr' }, name), sc ? h('small', { class: 'src kt-fn-src-covers' }, sc) : null, line ? h('small', { class: 'src kt-fn-src-last', dir: 'auto' }, testing.has(s.id) ? ring() : null, line) : null)),
-          h('div', { class: 'kt-fn-move' }, test, up, down),
-          h('label', { class: 'kt-fn-src-sw' }, h('input', { type: 'checkbox', role: 'switch', 'aria-label': name, checked: s.on, onchange: (e: Event) => { const n = order().map((x) => (x.id === s.id ? { ...x, on: (e.target as HTMLInputElement).checked } : x)); void setPref({ sources: n }).then(drawList); } })));
-      }) : [];
-      return h('div', { class: 'kt-fn-sec', 'data-group': g, 'data-open': open ? '1' : null }, h('div', { class: 'switch-row kt-fn-ghead' }, head, all), ...rows);
-    }).filter((x) => !!x) as HTMLElement[];
-    listBox.replaceChildren(...(sections.length ? sections : [h('p', { class: 'empty small kt-fn-none' }, t('fnNoMatch'))]));
-    listBox.scrollTop = top;
-  };
-  const drawSources = () => {
-    // (The name, the count and the search held at the top while the page scrolls through the long list, on the page's own
-    // solid tone so no row shows through it.)
-    const head = h('div', { class: 'kt-fn-srchead' }, h('div', { class: 'kt-fn-sub' }, t('fnSources'), h('small', { class: 'src', style: { display: 'block' } }, t('fnSourcesHint')), total), search);
-    srcBox.replaceChildren(head, listBox);
-    requestAnimationFrame(() => { const bg = solidUnder(srcBox); if (bg) head.style.setProperty('--kt-fn-head-bg', bg); });
-    drawList();
-  };
-  const drawStore = async () => {
-    const all = await N.fetchedFonts().catch(() => [] as StoredFont[]); const size = all.reduce((a, x) => a + x.size, 0);
-    const cap = (await import('../fontDir')).capMb() * (1 << 20);
-    const inst = mode === 'windows' ? await installedBySha().catch(() => new Map<string, string>()) : new Map<string, string>();
-    const bulk = mode === 'phone' ? h('button', { type: 'button', class: 'btn tonal kt-fn-bulk', 'data-act': 'fn-save-all', disabled: !all.length, onclick: () => void doing(async () => say(await saveFonts(all))) }, icon('folder'), t('fnSaveAll'))
-      : mode === 'windows' ? h('button', { type: 'button', class: 'btn tonal kt-fn-bulk', 'data-act': 'fn-install-all', disabled: !all.length, onclick: () => void doing(async () => { say(await installAndSay(all)); await drawStore(); }) }, icon('download'), t('fnInstallAll')) : null;
-    cache.replaceChildren(h('span', { class: 'grow kt-fn-cache-text' }, t('fnCache', { n: localDigits(all.length), size: formatBytes(size), cap: formatBytes(cap) })),
-      h('div', { class: 'kt-fn-btns' + (bulk ? ' two' : '') }, bulk, h('button', { type: 'button', class: 'btn tonal kt-fn-clear', 'data-act': 'fn-clear', disabled: !all.length, onclick: async () => {
-        const { confirmSheet } = await import('../../ui/undo');
-        if (!(await confirmSheet(t('fnClearAsk'), [t('fnClearAskLine')], t('fnClear')))) return;
-        const n = await N.removeFetched(); toast(t('fnCleared', { n: localDigits(n) })); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); void drawStore();
-      } }, icon('trash'), t('fnClear'))));
-    const keepBtn = (x: StoredFont): HTMLElement | null => {
-      const at = inst.get(x.sha256); let b: HTMLButtonElement | null = null;
-      if (mode === 'phone') { b = iconButton('folder', t('fnSaveToFolder'), () => void doing(async () => say(await saveFonts([x])))); b.dataset.act = 'fn-save'; }
-      else if (mode === 'windows' && at) { b = iconButton('close', t('fnUninstall'), () => void doing(async () => { const r = await uninstallFonts([at]); say(r.every((y) => y.result === 'removed') ? t('fnUninstalled', { name: x.family }) : keepLine('windows', r)); await drawStore(); })); b.dataset.act = 'fn-uninstall'; }
-      else if (mode === 'windows') { b = iconButton('download', t('fnInstall'), () => void doing(async () => { say(await installAndSay([x])); await drawStore(); })); b.dataset.act = 'fn-install'; }
-      return b;
-    };
-    list.replaceChildren(...(all.length ? all.map((x) => h('div', { class: 'kt-fn-font', 'data-family': x.family, 'data-installed': mode === 'windows' && inst.has(x.sha256) ? '1' : null }, icon('type'),
-      h('span', { class: 'grow kt-fn-font-text' }, h('span', { class: 'kt-fn-font-name', dir: 'auto' }, x.family, mode === 'windows' && inst.has(x.sha256) ? h('span', { class: 'kt-fn-badge' }, t('fnInstalled')) : null), h('small', { class: 'src', dir: 'auto' }, [sourceName(x.source), formatBytes(x.size)].join(' · '))),
-      keepBtn(x),
-      (() => { const b = iconButton('trash', t('remove'), () => { void N.removeFetched([x.id]).then(() => { toast(t('fnRemoved', { name: x.family })); void drawStore(); }); }); b.dataset.act = 'fn-remove'; return b; })()))
-      : [h('p', { class: 'empty small kt-fn-none' }, t('fnNone'))]));
-  };
-  const rest = h('div', { class: 'kt-fn-rest' }); const noSys = h('span', { hidden: true });
-  const fill = () => {
-    rest.hidden = !enabled();
-    rest.replaceChildren(srcBox,
-      ...(mode ? [sw(t('fnKeepAuto'), t(mode === 'phone' ? 'fnKeepAutoPhone' : 'fnKeepAutoPc'), prefs().keep === true, (v) => void setPref({ keep: v }), 'keep')] : []),
-      // (The stand-in switch is not shown: the player cannot draw a stand-in for one family yet. Its setting is kept.)
-      ...(desktop ? [] : [sw(t('fnWifiOnly'), t('fnWifiOnlyHint'), prefs().wifiOnly === true, (v) => void setPref({ wifiOnly: v }), 'wifi')]),
-      cache, said, list);
-  };
-  box.replaceChildren(h('span', { class: 'kt-fontdir-title kt-fn-title' }, t('fnTitle')), noSys,
-    sw(t('fnFind'), t('fnFindHint'), enabled(), (v) => { void setPref({ enabled: v }).then(() => { if (v) { drawSources(); fill(); void drawStore(); } else rest.hidden = true; }); }, 'enabled'), rest);
-  drawSources(); fill(); void drawStore();
+/** Settings → Player → Subtitles → «Online fonts»: the switch, and the way to the Fonts page (its sources, its fonts and
+ *  all that is done with them are there). */
+export function onlineFontsGroup(box: HTMLElement): void {
+  box.classList.add('kt-fn-group'); box.dataset.row = 'onlinefonts'; const noSys = h('span', { hidden: true });
+  box.replaceChildren(h('span', { class: 'kt-fontdir-title kt-fn-title' }, t('fnTitle')), noSys, sw(t('fnFind'), t('fnFindHint'), enabled(), (v) => void setPref({ enabled: v }), 'enabled'),
+    h('button', { type: 'button', class: 'btn tonal kt-fn-page', 'data-act': 'fonts-page', onclick: () => { location.hash = '#/fonts'; } }, icon('type'), t('fpOpenPage')));
   void import('../subFont').then((SF) => { const r = SF.noSystemRow(); r.classList.add('kt-fn-switch'); noSys.replaceWith(r); }).catch(() => undefined);
 }

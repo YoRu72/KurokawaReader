@@ -1,80 +1,83 @@
-// The names a filter's field offers while one types: people, translators' groups, magazines and publishers. First the
-// reader's own — asked for lately, or on works of the library —, then the catalogues' (AniList and MangaDex know people,
-// MangaDex the groups; the magazines are in magazines.ts). In whatever script it is typed. What cannot be reached is
-// left out: any name can be asked for as it is typed.
+// The names a filter's field, the people's search and «Same as…» offer while one types: people, translators' groups,
+// magazines and publishers. What is known here comes out of the book of names (nameBook.ts) — the reader's own first,
+// each with its other spelling and how many works and sources know it —, then the catalogues are asked for more (AniList
+// and MangaDex know people, MangaDex the groups), and what they say goes into the book. In whatever script it is typed.
+// What cannot be reached is left out: any name can be asked for as it is typed.
 import { gql, type Net } from '../anilist';
 import { makeCatalogue } from './catalogue';
 import { mdQueue } from './mangadex';
-import { mangaLibrary } from './library';
-import { MAGAZINES } from './magazines';
-import { nameKey, usedNames, type NameKind } from './query';
-import { plain } from './tags';
+import { scriptOf, spelled } from './nameAlias';
+import { findNames, learn, nameOf, onlyForAdults, ownNames, type BookName, type CataloguePerson, type NameSort } from './nameBook';
+import { usedNames, type NameKind } from './query';
 
-export interface NameHit { name: string; key?: string; /** Another spelling, shown beside it: the one that was typed, else the name in its own script. */ other?: string; /** The reader's own: asked for lately, or in the library. */ mine?: boolean }
+export interface NameHit {
+  name: string; /** Whom a catalogue means by it: «al:12», «md:…». */ key?: string; /** Another spelling, shown beside it: the one that was typed, else the name in its own script. */ other?: string;
+  /** The reader's own: asked for lately, or in the library. */ mine?: boolean; /** How many works and sources name it, as far as the book has seen. */ works?: number; sources?: number;
+}
 export interface NameAsk { signal?: AbortSignal; adult?: boolean }
 
-/** A person's name whatever the order of its words, its long vowels and its marks: «Eiichiro Oda», «ODA Eiichirou». */
-export const looseName = (s: string): string => plain(s).replace(/ou|oo|oh(?![aeiou])/g, 'o').replace(/uu/g, 'u').split(' ').sort().join(' ');
-/** How well what was typed fits a name: 0 whole, 1 its start, 2 a word's start, 3 inside a longer word; -1 not at all. */
+/** How well what was typed fits a name, whatever the order of its words, its marks and its long vowels: 0 whole, 1 its
+ *  start, 2 a word's start, 3 inside a longer word; -1 not at all. */
 export function fits(typed: string, name: string): number {
-  const q = plain(typed), n = plain(name); if (!q || !n) return -1;
-  if (n === q || looseName(name) === looseName(typed)) return 0; if (n.startsWith(q)) return 1; if (` ${n}`.includes(` ${q}`)) return 2;
-  const l = looseName(typed).split(' '), w = looseName(name).split(' '); if (l.every((x) => w.some((y) => y.startsWith(x)))) return 2;
-  return q.length > 1 && n.replace(/ /g, '').includes(q.replace(/ /g, '')) ? 3 : -1;
+  const q = spelled(typed), n = spelled(name); if (!q || !n || !typed.trim()) return -1; if (q.key === n.key) return 0; if (n.line.startsWith(q.line)) return 1;
+  if (q.line.split(' ').every((w) => ` ${n.line}`.includes(` ${w}`))) return 2; const all = q.line.replace(/ /g, ''); return all.length > 1 && n.line.replace(/ /g, '').includes(all) ? 3 : -1;
 }
+const fit = (typed: string, x: NameHit): number => Math.min(...[x.name, x.other].map((n) => (n ? fits(typed, n) : -1)).map((n) => (n < 0 ? 9 : n)));
 
-const NOBODY = /^(unknown|various|various artists|anthology|n a|none|not available|مجهول|غير معروف|不明|作者不明|未知|佚名|미상|アンソロジー)$/;
-/** The people credited in the library, the ones with the most works first. */
-function ownPeople(): string[] {
-  const n = new Map<string, { name: string; n: number }>();
-  for (const { work } of mangaLibrary()) for (const a of work.authors) { if (NOBODY.test(plain(a))) continue; const k = looseName(a); const x = n.get(k); if (x) x.n++; else n.set(k, { name: a, n: 1 }); }
-  return [...n.values()].sort((a, b) => b.n - a.n).map((x) => x.name);
+const SORTS: Record<NameKind, readonly NameSort[]> = { people: ['person', 'circle'], magazines: ['magazine', 'publisher'], groups: ['group'] };
+/** A name of the book as a field shows it. */
+export function hitOf(n: BookName, typed = ''): NameHit {
+  const other = typed && fits(typed, n.name) < 0 ? n.spellings.find((x) => fits(typed, x) >= 0) : n.spellings.find((x) => scriptOf(x) !== scriptOf(n.name)) ?? n.spellings[1]; const key = n.ids.al ? `al:${n.ids.al}` : n.ids.md ? `md:${n.ids.md}` : undefined;
+  return { name: n.name, ...(key ? { key } : {}), ...(other && other !== n.name ? { other } : {}), ...(n.mine ? { mine: true } : {}), ...(n.works ? { works: n.works } : {}), ...(n.sources.length ? { sources: n.sources.length } : {}) };
 }
 /** What is known here, at once: with nothing typed, the ones asked for lately and the library's. */
 export function namesHere(kind: NameKind, typed: string, o: NameAsk = {}): NameHit[] {
-  const own: NameHit[] = [...usedNames(kind, !!o.adult), ...(kind === 'people' ? ownPeople().map((name) => ({ name })) : [])].map((x) => ({ ...x, mine: true }));
-  if (!plain(typed)) return unite([own]).slice(0, 8);
-  const best = (list: NameHit[], names: (x: NameHit) => readonly string[]): NameHit[] => list.map((x) => {
-    const s = names(x).map((n) => ({ n, s: fits(typed, n) })).filter((y) => y.s >= 0).sort((a, b) => a.s - b.s)[0]; return s ? { x: s.n === x.name ? x : { ...x, other: s.n }, s: s.s } : null;
-  }).filter((x) => x !== null).sort((a, b) => a.s - b.s).map((x) => x.x);
-  const mags = kind === 'magazines' ? MAGAZINES.map(([name, ...rest]): NameHit => ({ name, ...(rest[0] && rest[0] !== name ? { other: rest[0] } : {}) })) : [];
-  const all = new Map(MAGAZINES.map((m) => [m[0], m]));
-  return unite([best(own, (x) => [x.name]), best(mags, (x) => all.get(x.name) ?? [x.name])]);
+  const adult = !!o.adult, q = typed.trim(); const used = usedNames(kind, adult).map((x): NameHit => { const n = SORTS[kind].map((s) => nameOf(s, x.name)).find((y) => y), h = n ? hitOf(n) : null, other = [h?.other, h?.name].find((y) => y && y !== x.name); return { ...h, ...x, other, mine: true }; });
+  if (!q) return unite([used, SORTS[kind].flatMap((s) => ownNames(s, { adult, limit: 8 })).map((n) => hitOf(n))]).slice(0, 8);
+  // (The book puts its names in order for one sort; the two sorts of a field are laid together by how well each fits.)
+  const book = SORTS[kind].flatMap((sort) => findNames(q, { sort, adult, limit: 12 })).map((n) => hitOf(n, q)); return unite([used, book].map((l) => l.map((x) => ({ x, s: fit(q, x) })).filter((y) => y.s < 9).sort((a, b) => a.s - b.s).map((y) => y.x)));
 }
 
 const md = makeCatalogue('MangaDex', 'https://api.mangadex.org', mdQueue);
-interface Named { id?: string; attributes?: { name?: string; altNames?: Record<string, string>[] | null } | null }
+interface Named { id?: string; attributes?: { name?: string } | null }
 /** (AniList's staff are everybody who works on anything: only those who write or draw.) */
 const DRAWS = /manga|manhwa|manhua|artist|writer|author|illustrat|novel|story|cartoon|comic|original creator/i;
-interface Staff { id: number; name?: { full?: string | null; native?: string | null; alternative?: (string | null)[] | null } | null; primaryOccupations?: (string | null)[] | null }
-async function alPeople(q: string, net: Net): Promise<NameHit[]> {
-  const r = await gql<{ Page?: { staff?: (Staff | null)[] | null } | null }>('query($q:String){Page(perPage:12){staff(search:$q,sort:[SEARCH_MATCH,FAVOURITES_DESC]){id name{full native alternative} primaryOccupations}}}', { q }, false, false, net);
+interface Staff { id: number; name?: { full?: string | null; native?: string | null; alternative?: (string | null)[] | null } | null; primaryOccupations?: (string | null)[] | null; staffMedia?: { nodes?: ({ isAdult?: boolean | null } | null)[] | null } | null }
+/** A catalogue's people, and whether each is known for more than works for adults (undefined: it does not say). */
+type Found = CataloguePerson & { safe?: boolean };
+async function alPeople(q: string, net: Net): Promise<Found[]> {
+  const r = await gql<{ Page?: { staff?: (Staff | null)[] | null } | null }>('query($q:String){Page(perPage:12){staff(search:$q,sort:[SEARCH_MATCH,FAVOURITES_DESC]){id name{full native alternative} primaryOccupations staffMedia(type:MANGA,sort:[POPULARITY_DESC],perPage:6){nodes{isAdult}}}}}', { q }, false, false, net);
   return (r.Page?.staff ?? []).flatMap((s) => {
     const name = s?.name?.full?.trim(); const work = (s?.primaryOccupations ?? []).filter((x): x is string => !!x); if (!s || !name || (work.length && !work.some((x) => DRAWS.test(x)))) return [];
-    const typed = [s.name?.native, ...(s.name?.alternative ?? [])].filter((x): x is string => !!x); const hit = fits(q, name) >= 0 ? undefined : typed.find((x) => fits(q, x) >= 0);
-    const other = hit ?? s.name?.native; return [{ name, key: `al:${s.id}`, ...(other && other !== name ? { other } : {}) }];
+    const made = (s.staffMedia?.nodes ?? []).filter((x) => !!x); return [{ from: 'al' as const, id: s.id, sort: 'person' as const, names: [name, s.name?.native, ...(s.name?.alternative ?? [])].filter((x): x is string => !!x?.trim()), ...(made.length ? { safe: made.some((x) => !x!.isAdult) } : {}) }];
   });
 }
-async function mdNames(path: '/author' | '/group', q: string, net: Net): Promise<NameHit[]> {
+async function mdNames(path: '/author' | '/group', q: string, net: Net): Promise<Found[]> {
   const r = await md.get<{ data?: Named[] | null }>(path, [['name', q], ['limit', 15]], net);
-  return (r?.data ?? []).flatMap((x) => { const name = x.attributes?.name?.trim(); return name ? [{ name, ...(x.id ? { key: `md:${x.id}` } : {}) }] : []; });
+  return (r?.data ?? []).flatMap((x) => { const name = x.attributes?.name?.trim(); return name && x.id ? [{ from: 'md' as const, id: x.id, sort: path === '/group' ? 'group' as const : 'person' as const, names: [name] }] : []; });
 }
 /** The catalogues' names for what was typed; `on` with each answer, everything known so far. Ends when all have answered;
  *  false when none could be asked. */
 export async function namesFound(kind: NameKind, typed: string, on: (hits: NameHit[]) => void, o: NameAsk = {}): Promise<boolean> {
-  const q = typed.trim(); const here = namesHere(kind, q, o); if (plain(q).replace(/ /g, '').length < (/[㐀-鿿぀-ヿ가-힣]/.test(q) ? 1 : 2)) return true;
+  const q = typed.trim(), here = namesHere(kind, q, o); if ((spelled(q)?.line ?? '').replace(/ /g, '').length < (/[㐀-鿿぀-ヿ가-힣]/.test(q) ? 1 : 2)) return true;
   const net: Net = { signal: o.signal, quick: true, prio: 3 }; const asks = kind === 'people' ? [alPeople(q, net), mdNames('/author', q, net)] : kind === 'groups' ? [mdNames('/group', q, net)] : [];
   const got: NameHit[][] = asks.map(() => []); let ok = !asks.length;
-  await Promise.all(asks.map((a, i) => a.then((l) => { ok = true; got[i] = l.filter((x) => fits(q, x.name) >= 0 || (x.other && fits(q, x.other) >= 0)); if (!o.signal?.aborted) on(unite([here, ...got], kind === 'people')); }, () => undefined)));
+  await Promise.all(asks.map((a, i) => a.then((l) => {
+    ok = true; const may = l.filter((p) => (o.adult || (p.safe !== false && !onlyForAdults(p.sort, p.names.slice(0, 1), `${p.from}:${p.id}`))) && p.names.some((n) => fits(q, n) >= 0));
+    // (Whom a catalogue does not vouch for is learned as one that may be for adults: found again, never listed by itself.)
+    for (const safe of [true, false]) { const people = may.filter((p) => (p.safe === true) === safe).map(({ safe: _, ...p }) => p); if (people.length) learn({ sourceId: people[0].from, adult: !safe, people }); }
+    got[i] = may.map((p) => { const [name, ...rest] = p.names, other = fits(q, name) >= 0 ? rest.find((x) => scriptOf(x) !== scriptOf(name)) : rest.find((x) => fits(q, x) >= 0); return { name, key: `${p.from}:${p.id}`, ...(other && other !== name ? { other } : {}) }; });
+    if (!o.signal?.aborted) on(unite([here, ...got]));
+  }, () => undefined)));
   return ok;
 }
 /** Lists into one, each name once: the reader's own keep their place, and take the key a catalogue knows them by. */
-export function unite(lists: readonly (readonly NameHit[])[], people = false): NameHit[] {
-  const out: NameHit[] = []; const at = new Map<string, number>(); const id = (n: string) => (people && looseName(n)) || nameKey(n);
+export function unite(lists: readonly (readonly NameHit[])[]): NameHit[] {
+  const out: NameHit[] = [], at = new Map<string, number>();
   for (const l of lists) for (const x of l) {
-    const k = id(x.name); const i = at.get(k); if (i === undefined) { at.set(k, out.length); out.push(x); continue; }
+    const ids = [x.key, ...[x.name, x.other].map((n) => n && spelled(n)?.key)].filter((k): k is string => !!k); const i = ids.map((k) => at.get(k)).find((k) => k !== undefined); for (const k of ids) if (!at.has(k)) at.set(k, i ?? out.length); if (i === undefined) { out.push(x); continue; }
     // (Two of one catalogue under one name are two people: only the first is offered, as nothing here tells them apart.)
-    const had = out[i]; out[i] = { ...had, ...(had.key ? {} : x.key ? { key: x.key } : {}), ...(had.other ? {} : x.other ? { other: x.other } : {}) };
+    out[i] = { ...x, ...Object.fromEntries(Object.entries(out[i]).filter(([, v]) => v !== undefined)), ...(out[i].other ?? (x.other === out[i].name ? undefined : x.other) ? { other: out[i].other ?? x.other } : {}) } as NameHit;
   }
   return out;
 }

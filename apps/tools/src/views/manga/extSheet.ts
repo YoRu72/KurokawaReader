@@ -7,6 +7,7 @@ import { mangaEngine, type EnginePref, type EngineRepo, type EngineSource } from
 import { extensionsOf, hostOf, insteadOf, isOn, isPinned, orderPins, setOn, setPinned, setSourceOn, type Extension } from '../../manga/extList';
 import { langTag, UNKNOWN } from '../../manga/lang';
 import { mangaPrefs, readingLangs, setMangaPrefs } from '../../manga/prefs';
+import { setPrivateSource, sourcesPrivate } from '../../manga/private';
 import { passedAt } from '../../manga/siteCheck';
 import { cap, face, fact, faultBlock, iso, langName, langsText, some, styles, switchRow, tellRepos, waitBlock, whyText } from './extUi';
 import { forgetSite, openSite } from './sitePage';
@@ -27,7 +28,7 @@ export function extensionSheet(e: Extension, all: readonly Extension[], repos: r
     if (other) sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { const p = mangaPrefs(); if (!isOn(other, p.off)) setMangaPrefs({ off: setOn(p.off, other, true) }); extensionSheet(other, all, repos); } }, t('mangaExtInstead', { name: iso(other.name) })));
     sh.body.append(...body); return;
   }
-  const settings = e.prefs ? settingsBlock(e) : null; const more = e.sources.length > 1 ? sourcesBlock(e) : null;
+  const ids = e.sources.map((s) => s.id); const settings = e.prefs ? settingsBlock(e) : null; const more = e.sources.length > 1 ? sourcesBlock(e) : null;
   const sites = [...new Map(e.sources.filter(useful).map((s) => [hostOf(s.home), s])).values()];
   const act = (ic: string, label: string, run: (ev: Event) => void, sub?: string): HTMLElement => h('button', { type: 'button', class: 'mx-line mx-act', onclick: run }, icon(ic), h('span', { class: 'mx-t' }, h('b', null, label), sub ? h('small', { dir: 'auto' }, sub) : null));
   const which = (title: string, then: (s: EngineSource) => void) => (ev: Event): void => { if (sites.length === 1) then(sites[0]); else pickSheet(title, sites.map((s) => [s.id, hostOf(s.home)] as [string, string]), '', (id) => then(sites.find((s) => s.id === id)!), t('close'), ev); };
@@ -37,6 +38,7 @@ export function extensionSheet(e: Extension, all: readonly Extension[], repos: r
     // (A server of one's own is nothing without its address: its settings come before all else.)
     e.ownServer ? settings : null,
     switchRow(t('mangaExtPin'), t('mangaExtPinHint'), isPinned(e, mangaPrefs().sources), (on) => { setMangaPrefs({ sources: setPinned(mangaPrefs().sources, e, on) }); }, 'mx-pin'),
+    switchRow(t('mlSecret'), t('mangaExtSecretHint'), sourcesPrivate(ids), (on) => { if (!setPrivateSource(ids, on)) toast(t(on ? 'mrPrivateBrief' : 'mlFull'), 'error', 5000); }, 'mx-secret'),
     sites.length ? h('div', { class: 'mx-lines' }, act('external', t('mangaSiteOpen'), which(t('mangaSiteOpen'), (s) => void openSite(s).then(passed)), site || undefined), kept,
       act('trash', t('mangaSiteForget'), which(t('mangaSiteForget'), (s) => void forgetSite(hostOf(s.home)).then(passed)))) : null,
     more, e.ownServer ? null : settings, facts));

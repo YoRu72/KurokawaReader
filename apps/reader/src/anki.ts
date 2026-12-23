@@ -13,6 +13,7 @@ import DOMPurify from 'dompurify';
 import { decompress as unzstd } from './vendor/fzstd';
 import { db } from './db';
 import { safeDecode } from './formats/types';
+import { getLang, localDigits, arCount, countMinutes, countHours } from './i18n';
 
 /* ------------------------------------------------------------------ */
 /* SQLite (sql.js, loaded on demand from /vendor)                      */
@@ -290,6 +291,12 @@ export function schedule(st: CardState | undefined, g: Grade, now = Date.now()):
 }
 /** "1m", "10m", "3d", "2mo" — how long until the card returns. */
 export function dueLabel(st: CardState, now = Date.now()): string {
+  if (getLang() === 'ar') {
+    if (st.s === 1 || st.s === 3) { const m = Math.max(1, Math.round((st.due - now) / 60_000)); return m < 60 ? countMinutes(m) : countHours(Math.round(m / 60)); }
+    if (st.ivl < 30) return arCount(st.ivl, { one: 'يوم واحد', two: 'يومان', few: 'أيام', many: 'يومًا', hundred: 'يوم' });
+    if (st.ivl < 365) return arCount(Math.round(st.ivl / 30), { one: 'شهر واحد', two: 'شهران', few: 'أشهر', many: 'شهرًا', hundred: 'شهر' });
+    return `${localDigits((st.ivl / 365).toFixed(1))} سنة`;
+  }
   if (st.s === 1 || st.s === 3) { const m = Math.max(1, Math.round((st.due - now) / 60_000)); return m < 60 ? `${m}m` : `${Math.round(m / 60)}h`; }
   const d = st.ivl; return d < 30 ? `${d}d` : d < 365 ? `${Math.round(d / 30)}mo` : `${(d / 365).toFixed(1)}y`;
 }

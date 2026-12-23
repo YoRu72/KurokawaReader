@@ -1,10 +1,14 @@
 // One reorderable list for every place rows are put in order (the collections, a computer's home rows): each row
-// moved by its handle three ways — dragged (mouse, pen or finger; the row follows and drops where it is let go), with
+// moved by its handle three ways — dragged (mouse, pen or finger; the row follows, the others make room as it passes
+// them, and it drops where it is let go), with
 // Alt+↑ / Alt+↓ on the focused handle (the focus stays on it), or with its ↑ / ↓ buttons. Locked rows show a lock
 // in place of the handle and never move, nor can another go above them. A short buzz on a phone when a drag starts
 // and ends (and a longer one when a locked row is pressed). The caller keeps the order: `move(key, to)` and it draws
 // the rows again (`set`).
 import { h, icon, iconButton } from './dom';
+import { reducedMotion, settle } from './drag';
+import { slide } from './motion';
+import { zoomOf } from './zoomOf';
 import { t } from '../i18n';
 
 export interface ReorderRow {
@@ -34,20 +38,28 @@ export function reorderList(o: ReorderOpts): Reorder {
     o.move(key, dest);
     if (focus) requestAnimationFrame(() => el.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"] .ro-handle`)?.focus());
   };
-  // (A drag by the handle: the row follows the pointer, the others stay; it drops where the pointer is among the movable rows.)
+  // (A drag by the handle: the row follows the pointer; the others move aside to where they will be. Their places are
+  // read once, when it starts: reading them again on every move laid the list out for each.)
   const drag = (e: PointerEvent, key: string) => {
     if (e.button !== 0) return; const handle = e.currentTarget as HTMLElement; const rowEl = handle.closest<HTMLElement>('.ro-row')!;
     const from = rows.findIndex((r) => r.key === key); const { lo, hi } = range();
-    handle.setPointerCapture(e.pointerId); rowEl.classList.add('dragging'); buzz(12); const y0 = e.clientY; let to = from;
-    const others = [...el.children] as HTMLElement[];
+    handle.setPointerCapture(e.pointerId); buzz(12); const y0 = e.clientY; let to = from;
+    const others = [...el.children] as HTMLElement[]; const at = others.map((x) => x.getBoundingClientRect()); const top0 = el.getBoundingClientRect().top; const z = zoomOf(el);
+    // (How far a row that is passed moves: the dragged row's height and the gap under or over it.)
+    const near = at[from + 1] ?? at[from - 1]; const gap = near ? Math.max(0, from + 1 < at.length ? near.top - at[from].bottom : at[from].top - near.bottom) : 0; const step = at[from].height + gap;
+    rowEl.classList.add('dragging'); el.classList.add('sorting');
     const mv = (ev: PointerEvent) => {
-      rowEl.style.transform = `translateY(${ev.clientY - y0}px)`; to = from;
-      others.forEach((x, j) => { if (x === rowEl || j < lo || j > hi) return; const b = x.getBoundingClientRect(); const mid = b.top + b.height / 2; if (j > from && ev.clientY > mid) to = Math.max(to, j); if (j < from && ev.clientY < mid) to = Math.min(to, j); });
+      const drift = el.getBoundingClientRect().top - top0;   // (the page scrolled under the pointer)
+      rowEl.style.transform = `translateY(${(ev.clientY - y0 - drift) / z}px)`; to = from; const y = ev.clientY - drift;
+      at.forEach((b, j) => { if (j === from || j < lo || j > hi) return; const mid = b.top + b.height / 2; if (j > from && y > mid) to = Math.max(to, j); if (j < from && y < mid) to = Math.min(to, j); });
+      others.forEach((x, j) => { if (j === from) return; const by = j > from && j <= to ? -step : j < from && j >= to ? step : 0; const v = by ? `translateY(${by / z}px)` : ''; if (x.style.transform !== v) x.style.transform = v; });
     };
     const up = (ev: Event) => {
       handle.removeEventListener('pointermove', mv); handle.removeEventListener('pointerup', up); handle.removeEventListener('pointercancel', up);
-      rowEl.classList.remove('dragging'); rowEl.style.transform = '';
-      if (ev.type === 'pointerup' && to !== from) { buzz(12); go(key, to, false); }
+      const home = () => { el.classList.remove('sorting'); others.forEach((x) => { if (x !== rowEl) x.style.transform = ''; }); if (reducedMotion()) { rowEl.classList.remove('dragging'); rowEl.style.transform = ''; } else settle(rowEl, { transform: '' }, 200, () => rowEl.classList.remove('dragging')); };
+      if (ev.type !== 'pointerup' || to === from) { if (ev.type !== 'pointerup') el.classList.remove('sorting'); home(); return; }
+      // (Drawn again by the caller, each row slides from where it is now — `set`. Should the caller keep the old order, all go back.)
+      buzz(12); go(key, to, false); window.setTimeout(() => { if (rowEl.isConnected) home(); }, 400);
     };
     handle.addEventListener('pointermove', mv); handle.addEventListener('pointerup', up); handle.addEventListener('pointercancel', up);
   };
@@ -73,5 +85,5 @@ export function reorderList(o: ReorderOpts): Reorder {
       return h('div', { class: cls, role: 'listitem', 'data-k': r.key }, ...kids);
     }));
   };
-  return { el, set(next) { rows = next; draw(); } };
+  return { el, set(next) { const moved = rows.length > 0 && next.map((r) => r.key).join('\n') !== rows.map((r) => r.key).join('\n'); rows = next; el.classList.remove('sorting'); if (moved) slide(el, draw); else draw(); } };
 }

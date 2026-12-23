@@ -17,7 +17,7 @@ const DIST = path.resolve(__dirname, '../dist'); const MIME = { '.html': 'text/h
 const server = http.createServer((req, res) => { let f = path.join(DIST, decodeURIComponent(req.url.split('?')[0])); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html'); res.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(res); });
 // The words of each language (the strings of src/i18n).
 const W = LANG === 'ar'
-  ? { details: 'تحرير التفاصيل', selected: /^المحدَّد\. العدد: 3/, changed: /^تم التغيير\. العدد: 3/, more: 'المزيد', undo: 'تراجع', saveShelf: 'احفظ رفًّا', notes: 'التعليقات', bookmarks: 'العلامات', stats: 'إحصاءات القراءة' }
+  ? { details: 'تعديل التفاصيل', selected: /^المحدد: 3/, changed: /^تم التغيير \(العدد: 3\)/, more: 'المزيد', undo: 'تراجع', saveShelf: 'حفظ كرف', notes: 'الملاحظات', bookmarks: 'العلامات', stats: 'إحصاءات القراءة' }
   : { details: 'Edit details', selected: /^Selected\. Count: 3/, changed: /^Changed\. Count: 3/, more: 'More', undo: 'Undo', saveShelf: 'Save as shelf', notes: 'Notes', bookmarks: 'Bookmarks', stats: 'Reading statistics' };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kr-libhelpers-'));
 const NAMES = ['Dragon Tale Vol 2', 'Dragon Tale Vol 3', 'Dragon Tale Vol 1', 'Lone Book', 'Other Book'];

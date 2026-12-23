@@ -10,6 +10,7 @@ import { shownTitle } from '../../manga/titles';
 import type { Work } from '../../manga/types';
 import { coming, dayOf, dayStart, ymd, type Coming, type ComingRow, type Day } from '../../manga/upcoming';
 import { isOver } from '../../manga/updates';
+import { navigate } from '../../router';
 import { h, icon } from '../../ui/dom';
 import { DayList } from './dayList';
 import { button, count, cover, dateText, dayTitle, isPc, num, page, state, titleOpts, waiting, whenBack } from './daysUi';
@@ -30,7 +31,7 @@ export function render(host: HTMLElement): () => void {
   box.append(list.el, waiting(5)); p.body.append(...(pc ? [cal, main] : [cal, main]));
 
   function row(x: Item): HTMLElement {
-    const r = x.row, ch = x.chapter !== undefined ? t('mgdChapter', { n: localDigits(x.chapter) }) : '', how = x.paused ? (r.top !== undefined ? t('mgdLastWas', { c: t('mgdChapter', { n: localDigits(r.top) }) }) : '') : r.guess ? t('mgdGuess') : r.every ? (r.every === 7 ? t('mgdWeekly') : r.every === 1 ? t('mgdDaily') : t('mgdEvery', { n: localDigits(r.every) })) : '';
+    const r = x.row, ch = x.chapter !== undefined ? t('mgdChapter', { n: localDigits(x.chapter) }) : '', how = x.paused ? (r.top !== undefined ? t('mgdLastWas', { c: t('mgdChapter', { n: localDigits(r.top) }) }) : '') : r.guess ? t('mgdGuess') : r.every ? (r.every === 7 ? t('mgdWeekly') : r.every === 1 ? t('mgdDaily') : r.every === 2 ? t('mgdEvery2') : t(r.every > 10 ? 'mgdEvery' : 'mgdEveryFew', { n: localDigits(r.every) })) : '';
     return h('article', { class: 'mgd-row small', 'aria-label': r.title }, h('button', { type: 'button', class: 'mgd-go', 'data-main': '', onclick: () => openWork(r.key, r.work) }, cover(r.work, r.title), h('span', { class: 'mgd-text' }, h('b', { class: 'mgd-title', dir: 'auto' }, r.title), h('span', { class: 'mgd-line' }, [ch, how].filter(Boolean).join(' · '))), h('span', { class: 'mgd-chev', 'aria-hidden': 'true' }, icon('chevronRight'))));
   }
   function mark(day: string | undefined): void { for (const el of cal.querySelectorAll<HTMLElement>('[data-day]')) el.classList.toggle('at', el.dataset.day === day); }
@@ -50,7 +51,7 @@ export function render(host: HTMLElement): () => void {
     const rows = entries.map((e): Row => { const i = infos.get(e.workKey) ?? {}; return { key: e.workKey, work: e.work, title: shownTitle(e.work, o), categories: e.category, next: i.next, paused: i.paused, guess: i.guess, top: i.top, every: i.every, over: isOver(e.work, i, now) }; });
     got = coming(rows, { now }); const by = new Intl.Collator(getLang(), { numeric: true, sensitivity: 'base' }); for (const d of got.days) d.items.sort((a, b) => Number(!!a.row.guess) - Number(!!b.row.guess) || by.compare(a.row.title, b.row.title)); got.paused.sort((a, b) => by.compare(a.title, b.title));
     const days = [...got.days.map((d) => ({ key: String(d.day), items: d.items.map((x): Item => ({ key: x.row.key, row: x.row, ...(x.chapter !== undefined ? { chapter: x.chapter } : {}) })) })), ...(got.paused.length ? [{ key: 'paused', items: got.paused.map((r): Item => ({ key: r.key, row: r, paused: true })) }] : [])];
-    order = days.map((d) => d.key); box.querySelector('.mgd-wait')?.remove(); box.querySelector('.mgd-state')?.remove(); drawCal(); list.set(days); mark(order[0]); p.el.classList.toggle('bare', !days.length); if (!days.length) box.append(state('calendar', t('mgdUpcEmpty'), t(any ? 'mgdUpcEmptyNote' : 'mgdUpdNoLib')));
+    order = days.map((d) => d.key); box.querySelector('.mgd-wait')?.remove(); box.querySelector('.mgd-state')?.remove(); drawCal(); list.set(days); mark(order[0]); p.el.classList.toggle('bare', !days.length); if (!days.length) box.append(state('calendar', t('mgdUpcEmpty'), t(any ? 'mgdUpcEmptyNote' : 'mgdUpdNoLib'), any ? null : button(t('mlDiscover'), () => navigate('/manga'), { icon: 'search', cls: 'primary' })));
   }
   async function load(): Promise<void> {
     try { const i = await allInfos(); if (!gone) draw(i); } catch { if (gone || order.length) return; box.querySelector('.mgd-wait')?.remove(); box.querySelector('.mgd-state')?.remove(); cal.hidden = true; p.el.classList.add('bare'); box.append(state('alert', t('mgdUpcFail'), null, button(t('tryAgain'), () => { box.querySelector('.mgd-state')?.remove(); box.prepend(waiting(5)); void load(); }, { icon: 'refresh', cls: 'primary' }))); }

@@ -15,6 +15,7 @@ import { checkIfDue, mangaUpdates } from '../../src/manga/updateRun';
 import * as doubles from '../../src/manga/doubles';
 import { render as library } from '../../src/views/manga/library';
 import { openMove, render as move } from '../../src/views/manga/migrate';
+import { toggleLibrary } from '../../src/views/manga/ui';
 
 interface Seed { cats: string[]; works: { change: LibraryChange; cats: number[]; info?: Record<string, unknown>; chapters?: number; lang?: string; newestAt?: number }[] }
 const w = window as unknown as { __seed?: Seed; __ml: unknown; __offline?: boolean };
@@ -42,6 +43,6 @@ void (async () => {
     off = /^library/.test(at) ? library(host, at) : /^migrate/.test(at) ? move(host) : null; document.documentElement.dataset.drawn = String(Math.round(performance.now() - from));
   };
   onRoute(show); show();
-  w.__ml = { all: () => libraryPort.all(), get: (k: string) => libraryPort.get(k), info: (k: string) => infoOf(k), adult: setAdult, prefs: setMangaPrefs, shelf: shelfPrefs, jobs: mangaJobs, updates: mangaUpdates, checkIfDue, doubles, move: openMove };
+  w.__ml = { all: () => libraryPort.all(), get: (k: string) => libraryPort.get(k), info: (k: string) => infoOf(k), adult: setAdult, prefs: setMangaPrefs, shelf: shelfPrefs, jobs: mangaJobs, updates: mangaUpdates, checkIfDue, doubles, move: openMove, toggle: toggleLibrary };
   document.documentElement.dataset.ready = '1';
 })();

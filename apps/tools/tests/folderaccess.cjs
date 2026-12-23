@@ -28,14 +28,14 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.goto(`http://127.0.0.1:${port}/`); await p.waitForSelector('.task-card');
   const card = await p.textContent('.task-card'); console.log('card:', card.replace(/\s+/g, ' ').slice(0, 160));
   // (Since the cards' plain reasons (D4, src/downloads/errors.ts failureOf): «The folder can’t be written», as for EPERM / EACCES.)
-  check('the card says the folder cannot be written, not EPERM', /The folder can’t be written|تتعذّر الكتابة في المجلّد/.test(card) && !/EPERM|noFolderAccess/.test(card));
+  check('the card says the folder cannot be written, not EPERM', /The folder can’t be written|تعذرت الكتابة في المجلد/.test(card) && !/EPERM|noFolderAccess/.test(card));
   // The app's browser, no address needed.
   // (A phone's bar keeps Search, Options and More: the browser is More's second row.)
   await p.click('.downloads-view > .topbar .topbar-actions > button:last-child'); await p.click('.sheet .dest-row[data-act=globe]'); await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'browse'), null, { timeout: 3000 }).catch(() => undefined);
   check('the browser opened from Downloads with no address', (await p.evaluate(() => window.__calls)).some((c) => c[0] === 'browse' && c[1] === ''));
   // The fix from the download's page.
   await p.goto(`http://127.0.0.1:${port}/#/task/t1`); await p.waitForSelector('.plan-note.bad button');
-  check('its page explains it', /does not let the app save|لا يسمح أندرويد/.test(await p.textContent('.plan-note.bad')));
+  check('its page explains it', /does not let the app save|يسمح أندرويد 11 والأحدث للتطبيق بالحفظ في مجلداته/.test(await p.textContent('.plan-note.bad')));
   await p.click('.plan-note.bad button'); await p.waitForSelector('.sheet .btn.primary');
   check('why, with the folder named', /A K Tools/.test(await p.textContent('.sheet')));
   await p.click('.sheet .btn.primary'); await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'resume'), null, { timeout: 8000 });

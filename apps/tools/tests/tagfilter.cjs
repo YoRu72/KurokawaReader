@@ -21,7 +21,7 @@ const TAGS = [
 const GENRES = ['Action', 'Comedy', 'Drama', 'Fantasy', 'Mystery', 'Romance', 'Sci-Fi'];
 // (UIHUNT2: a genre's chip is named in the app's language; the query still sends AniList's English id)
 const MYSTERY = { en: 'Mystery', ar: 'غموض' };
-const NAMES = { en: { sport: 'Sports and games', time: 'Time period', cast: 'Main cast', odd: 'Odd · Group', drama: 'Drama' }, ar: { sport: 'الرياضة والألعاب', time: 'الحقبة الزمنية', cast: 'الشخصيات الرئيسة', odd: 'Odd · Group', drama: 'الدراما' } };
+const NAMES = { en: { sport: 'Sports and games', time: 'Time period', cast: 'Main cast', odd: 'Odd · Group', drama: 'Drama' }, ar: { sport: 'الرياضة والألعاب', time: 'الحقبة الزمنية', cast: 'الشخصيات الرئيسية', odd: 'Odd · Group', drama: 'الدراما' } };
 const open = async (br, lang, o) => {
   const { ctx, p } = await F.open(br, { ...o, lang, settings: { uiMode: 'dark' } }); p.asked = [];
   await ctx.route('https://graphql.anilist.co/**', (r) => {

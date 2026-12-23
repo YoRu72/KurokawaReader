@@ -7,13 +7,13 @@
 // along as hidden as any other such work of the library, so that nothing is missing when 18+ is switched on.
 import type { EngineSource } from './engine';
 import { sourceFacts } from './facts';
-import { keep, line, obj, type Keep, type LibraryPort } from './keep';
+import { keep, line, type Keep, type LibraryPort } from './keep';
 import { cleanNote } from './known';
-import { langTag, UNKNOWN } from './lang';
 import { ReadMarks } from './readMarks';
 import { plainName } from './chapters';
 import { asFile, printOf, readList, type Limits, type RawManga } from './mihonBackup';
 import { mayShow, never } from './policy';
+import { warningOf } from './rating';
 import { isSeen, type Seen, type SeenAt } from './seen';
 import type { Sort } from './shelf';
 import { shownTitle } from './titles';
@@ -26,7 +26,7 @@ export { BackupProblem, type BackupTrouble } from './mihonBackup';
 export type From = Pick<EngineSource, 'id' | 'name' | 'lang' | 'home' | 'warning'>;
 export interface PlanEntry {
   /** Its place in the file. */ n: number; /** «src:<source>|<address>». */ at: string; source: string; title: string;
-  /** In the other library; else only read there. */ kept: boolean; chapters: number; read: number; marked: number; /** Chapters left in the middle. */ begun: number; added: number; lastAt: number; cats: string[];
+  /** In the other library; else only read there. */ kept: boolean; chapters: number; read: number; marked: number; /** Chapters left in the middle. */ begun: number; added: number; lastAt: number; cats: string[]; /** The address of its picture. */ cover?: string; /** The work that is here has this very place already. */ known?: true;
   /** The reader: this one is a work of its own. */ apart?: boolean;
 }
 export interface PlanCard {
@@ -35,7 +35,7 @@ export interface PlanCard {
   /** Whether it comes: his to switch. */ on: boolean;
 }
 /** Two that may be one work: a card, and another one of the file (`b`) or a work that is here. */
-export interface PlanPair { a: number; b?: number; here?: string; titles: [string, string]; join: boolean }
+export interface PlanPair { a: number; b?: number; here?: string; titles: [string, string]; join: boolean; /** The reader: they are two. Not asked again. */ apart?: true }
 /** `offered`: a repository that is here has it · `device`: files on the other device, which no backup holds. */
 export interface PlanSource { id: string; name: string; lang: string; works: number; state: 'here' | 'offered' | 'gone' | 'device' }
 export interface BackupPlan {
@@ -43,7 +43,7 @@ export interface BackupPlan {
   /** Works that were in its library; and those only read there. */ cards: PlanCard[]; others: PlanCard[]; /** See above: never mentioned. */ behind: PlanCard[];
   pairs: PlanPair[]; sources: PlanSource[]; /** Repositories of its extensions: offered, never added by themselves. */ stores: { url: string; name: string }[];
   categories: { name: string; sort?: Sort }[]; /** Works tied to services this app does not keep in step with. */ services: { name: string; works: number }[];
-  /** Entries that could not be read. */ damaged: number; /** Its own settings are in it: they mean nothing here. */ settings: boolean;
+  /** Entries that could not be read. */ damaged: number; /** Works that are never kept here (rated.ts never): only their number. */ barred: number; /** Its own settings are in it: they mean nothing here. */ settings: boolean;
   /** Of every source it names, what is needed to read its works again; and each entry's address. */ from: Record<string, From>; at: string[];
 }
 export interface PlanDeps {
@@ -88,14 +88,14 @@ export async function planBackup(input: Blob | Uint8Array, d: PlanDeps): Promise
   const list = await readList(file, { limits: d.limits, signal: d.signal, works: async (m) => { if (m) { bytes += 600 + m.sum.uploads * 130; m.note = ''; } raws.push(m); await breathe(0.6 * Math.min(1, bytes / (file.size * 6))); } });
   const cats = new Map<number, string>(), sorts = new Map<string, Sort>(); for (const c of list.categories) { const name = line(c.name, 60); if (!name) continue; cats.set(c.order, name); const by = SORT[c.flags & 0b111100]; /* (64: by title, as every category begins) */ if (c.flags && c.flags !== 64 && by) sorts.set(name, { by, desc: !(c.flags & 0b1000000) }); }
   const at = new Map(d.sources.map((s) => [s.id, s])), off = new Map((d.offered ?? []).map((s) => [s.id, s])), theirs = new Map(list.sources.map((s) => [s.id, s])), from: BackupPlan['from'] = {};
-  const source = (id: string): From => (from[id] ??= ((s: From | undefined): From => { if (s) return { id, name: s.name, lang: s.lang, home: s.home, warning: s.warning }; const t = theirs.get(id), name = line(t?.name, 100); return { id, name, lang: line(t?.lang, 20) || 'all', home: /^mangadex/i.test(name) ? 'https://mangadex.org' : '', warning: 'safe' }; })(at.get(id) ?? off.get(id)));
+  const source = (id: string): From => (from[id] ??= ((s: From | undefined): From => { if (s) return { id, name: s.name, lang: s.lang, home: s.home, warning: s.warning }; const t = theirs.get(id), name = line(t?.name, 100); return { id, name, lang: line(t?.lang, 20) || 'all', home: /^mangadex/i.test(name) ? 'https://mangadex.org' : '', warning: warningOf(name) }; })(at.get(id) ?? off.get(id)));
 
   // ---- the entries, and what each says
   interface Light { e: PlanEntry; f: WorkFacts; k?: string; /** As this app itself wrote it down. */ w?: Work } const light: Light[] = [], facts = new Map<string, WorkFacts>(), services = new Map<string, Set<number>>(); let damaged = 0;
   for (const [n, m] of raws.entries()) {
     await breathe(0.6 + (0.15 * n) / raws.length); const own = m && oursOf(m), full = own && !own.also ? cleanOwn(m) : null; if (!m || (!m.source && !own)) { damaged++; continue; } let f: WorkFacts;
     try { const o = m.source ? null : full; if (o) { m.favourite = !!o.kept; m.added = o.at; m.sum.read = new ReadMarks(o.m).size; m.sum.chapters = o.known?.length ?? 0; m.sum.lastAt = o.hist?.c[0]?.at ?? 0; } f = o ? { ...factsOfWork(o.w), at: `own:${o.k}` } : entryFacts(m, source(m.source)); } catch { damaged++; continue; }
-    light.push({ f, ...(own ? { k: own.k } : {}), ...(full ? { w: full.w } : {}), e: { n, at: f.at, source: m.source, title: f.titles[0]?.text ?? '?', kept: m.favourite, chapters: m.sum.chapters, read: m.sum.read, marked: m.sum.marked, begun: m.sum.begun, added: when(m.added), lastAt: when(m.sum.lastAt), cats: [...new Set(m.cats.map((o) => cats.get(o)).filter((x): x is string => !!x))] } });
+    light.push({ f, ...(own ? { k: own.k } : {}), ...(full ? { w: full.w } : {}), e: { n, at: f.at, source: m.source, title: f.titles[0]?.text ?? '?', kept: m.favourite, chapters: m.sum.chapters, read: m.sum.read, marked: m.sum.marked, begun: m.sum.begun, added: when(m.added), lastAt: when(m.sum.lastAt), cats: [...new Set(m.cats.map((o) => cats.get(o)).filter((x): x is string => !!x))], ...((y) => (y ? { cover: y } : {}))(f.cover ?? full?.w.cover) } });
     const had = facts.get(f.at); facts.set(f.at, had && had.ref?.linkedBy === 'user' ? had : f); for (const s of new Set(m.tracks.map((y) => y.service))) if (s !== 2 && SERVICES[s] && m.favourite) { const l = services.get(SERVICES[s]); if (l) l.add(n); else services.set(SERVICES[s], new Set([n])); } raws[n] = null;
   }
 
@@ -120,11 +120,11 @@ export async function planBackup(input: Blob | Uint8Array, d: PlanDeps): Promise
   }
 
   // ---- the cards
-  const plan: BackupPlan = { print: await printOf(file), cards: [], others: [], behind: [], pairs: [], sources: [], stores: list.stores.map((s) => ({ url: s.url, name: line(s.name, 100) })), categories: [], services: [], damaged, settings: list.settings, from, at: [] }; const cardAt = new Map<string, PlanCard>(), byKey = new Map(entries.map((e) => [e.workKey, e])); let id = 0; const seen = new Set<PlanCard>(), used = new Map<string, 'shown' | 'hidden'>();
+  const plan: BackupPlan = { print: await printOf(file), cards: [], others: [], behind: [], pairs: [], sources: [], stores: list.stores.map((s) => ({ url: s.url, name: line(s.name, 100) })), categories: [], services: [], damaged, barred: 0, settings: list.settings, from, at: [] }; const cardAt = new Map<string, PlanCard>(), byKey = new Map(entries.map((e) => [e.workKey, e])); let id = 0; const seen = new Set<PlanCard>(), used = new Map<string, 'shown' | 'hidden'>();
   for (const [name, xs] of into) {
     await breathe(0.9 + (0.1 * id) / into.size); const e = name.startsWith('here ') ? byKey.get(name.slice(5)) : undefined, s = name.startsWith('seen ') ? read.find(([key]) => key === name.slice(5))?.[1] : undefined; const alone = xs.some((x) => parted.has(x.f.at)); const work = cardOf([...new Set(xs.map((x) => facts.get(x.f.at)!))], alone);
-    const said = [work, ...(e ? [e.work] : []), ...(s ? [s.w] : []), ...xs.flatMap((x) => (x.w ? [x.w] : []))]; if (said.some((w) => never(w))) { for (const x of xs) for (const y of x.e.cats) if (!used.has(y)) used.set(y, 'hidden'); continue; } const best = xs.reduce((a, b) => (Number(b.e.kept) - Number(a.e.kept) || b.e.read - a.e.read) > 0 ? b : a);
-    const k0 = xs.find((x) => x.k)?.k; if (k0) work.key = k0; const c: PlanCard = { id: id++, title: e ? shownTitle(e.work, d.langs?.[0] ? { lang: d.langs[0] } : {}) : best.e.title, work, entries: xs.map((x) => x.e).sort((a, b) => a.n - b.n), on: true, ...(e ? { here: { key: e.workKey, title: shownTitle(e.work) } } : {}), ...(s ? { old: name.slice(5) } : {}), ...(alone ? { alone: true as const } : {}) }; for (const x of c.entries) plan.at[x.n] = x.at; cardAt.set(name, c);
+    const said = [work, ...(e ? [e.work] : []), ...(s ? [s.w] : []), ...xs.flatMap((x) => (x.w ? [x.w] : []))]; if (said.some((w) => never(w))) { for (const x of xs) for (const y of x.e.cats) if (!used.has(y)) used.set(y, 'hidden'); if (xs.some(({ e: x }) => x.kept || x.read || x.marked || x.begun || x.lastAt)) plan.barred++; continue; } const best = xs.reduce((a, b) => (Number(b.e.kept) - Number(a.e.kept) || b.e.read - a.e.read) > 0 ? b : a);
+    const k0 = xs.find((x) => x.k)?.k; if (k0) work.key = k0; const had = new Set(e?.work.sourceRefs.map((r) => `src:${r.sourceId}|${r.url}`)); if (e) for (const x of xs) if (had.has(x.e.at) || x.k) x.e.known = true; const c: PlanCard = { id: id++, title: e ? shownTitle(e.work, d.langs?.[0] ? { lang: d.langs[0] } : {}) : best.e.title, work, entries: xs.map((x) => x.e).sort((a, b) => a.n - b.n), on: true, ...(e ? { here: { key: e.workKey, title: shownTitle(e.work) } } : {}), ...(s ? { old: name.slice(5) } : {}), ...(alone ? { alone: true as const } : {}) }; for (const x of c.entries) plan.at[x.n] = x.at; cardAt.set(name, c);
     // (Known, here or to the file's own words, as a work that may not be shown: whatever else is said of it, neither is this.)
     if (!said.every((w) => show(w))) { plan.behind.push(c); continue; } seen.add(c); if (e || c.entries.some((x) => x.kept)) plan.cards.push(c); else if (c.entries.some((x) => x.read || x.marked || x.begun || x.lastAt)) plan.others.push(c);
   }
@@ -165,13 +165,13 @@ export function works(plan: BackupPlan, parts: BringParts = ALL_PARTS, taken: Re
 export function answers(plan: BackupPlan): { a: string; b: string; how: 'same' | 'apart' }[] {
   const by = new Map([...plan.cards, ...plan.others].map((c) => [c.id, c])), name = (c: PlanCard): string => c.here?.key ?? c.entries.find((e) => !e.apart)?.at ?? c.entries[0].at; const out: ReturnType<typeof answers> = [];
   for (const c of by.values()) if (c.on) for (const e of c.entries) if (e.apart) for (const b of new Set([...(c.here ? [c.here.key] : []), ...c.entries.filter((x) => x !== e).map((x) => x.at)])) if (b !== e.at) out.push({ a: e.at, b, how: 'apart' });
-  for (const p of plan.pairs) { const a = by.get(p.a), b = p.here ?? (p.b === undefined || !by.has(p.b) ? undefined : name(by.get(p.b)!)); if (p.join && a?.on && b) out.push({ a: name(a), b, how: 'same' }); } return out;
+  for (const p of plan.pairs) { const a = by.get(p.a), b = p.here ?? (p.b === undefined || !by.has(p.b) ? undefined : name(by.get(p.b)!)); if ((p.join || p.apart) && a?.on && b) out.push({ a: name(a), b, how: p.join ? 'same' : 'apart' }); } return out;
 }
 export interface PlanSum { /** Entries of its library that come. */ entries: number; /** New here, and going into one that is here. */ added: number; joined: number; /** Entries that are one work with another. */ doubles: number; chapters: number; read: number; /** Works only read there. */ others: number; /** For adults; 0 while they are switched off. */ adult: number }
 /** The numbers of what is chosen now, without what may not be mentioned. */
 export function planSum(plan: BackupPlan): PlanSum {
   const by = new Map<number, PlanEntry>(), s: PlanSum = { entries: 0, added: 0, joined: 0, doubles: 0, chapters: 0, read: 0, others: 0, adult: 0 }; for (const c of [...plan.cards, ...plan.others]) for (const e of c.entries) by.set(e.n, e);
-  for (const g of works(plan)) { if (g.hidden) continue; const es = g.es.map((n) => by.get(n)!), kept = es.filter((e) => e.kept).length; if (!g.kept && !g.here) { s.others++; continue; } s.entries += kept; if (g.here) s.joined++; else s.added++; s.doubles += Math.max(0, kept - (g.here ? 0 : 1)); s.chapters += Math.max(...es.map((e) => e.chapters)); s.read += es.reduce((n, e) => n + e.read, 0); }
+  for (const g of works(plan)) { if (g.hidden) continue; const es = g.es.map((n) => by.get(n)!), kept = es.filter((e) => e.kept).length; if (!g.kept && !g.here) { s.others++; continue; } s.entries += kept; if (g.here) s.joined++; else s.added++; s.doubles += Math.max(0, g.here ? es.filter((e) => e.kept && !e.known).length : kept - 1); s.chapters += Math.max(...es.map((e) => e.chapters)); s.read += es.reduce((n, e) => n + e.read, 0); }
   s.adult = plan.cards.filter((c) => c.on && c.work.adult).length; return s;
 }
 /** Works whose every source is missing, the ones opened or read last first: «find elsewhere» takes them in this order, a

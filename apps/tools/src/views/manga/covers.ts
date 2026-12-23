@@ -10,9 +10,11 @@ import { t, getLang, localDigits, arCount } from '../../i18n';
 import { openPictures, type Picture, type PictureAction, type PictureSize, type PictureViewer } from '../pictureViewer';
 import { byVolume, chooseCover, chosenBytes, chosenCover, hashPixels, languages, loadCovers, volumeKey, volumeOrder, type ChosenCover, type Cover, type CoverKind, type CoverLoad, type CoverSet } from '../../manga/coverSet';
 import { picture, pictureSrc } from '../../manga/covers';
-import type { MangaEngine } from '../../manga/engine';
+import { mangaEngine, type MangaEngine } from '../../manga/engine';
+import { infoOf, setCover } from '../../manga/known';
 import { UNKNOWN } from '../../manga/lang';
 import { coverOf, mayShow, onPolicyChange, sourcesAllowed } from '../../manga/policy';
+import { onRated } from '../../manga/rating';
 import type { Work } from '../../manga/types';
 import { copyCover, saveCovers, saveOne, shareCover } from './coverSave';
 
@@ -41,7 +43,7 @@ const volumeName = (v: string): string => (Number.isFinite(volumeOrder(v)) ? t('
 const nameOf = (c: Cover): string => (c.volume !== undefined ? (c.kind === 'chapter' ? t('chapterN', { n: localDigits(c.volume) }) : volumeName(c.volume)) : c.from === 'work' ? t('mcOriginal') : c.by ?? c.note ?? t('mcOthers'));
 
 /* ---------- the engine ---------- */
-let engineOf: (() => Promise<MangaEngine | null> | MangaEngine | null) | undefined;
+let engineOf: (() => Promise<MangaEngine | null> | MangaEngine | null) | undefined = mangaEngine;
 /** How to reach the engine that runs the extensions, told once by the section when it has one: every linked extension's
  *  own cover is then in the set. Without it the catalogues' covers are shown. */
 export function setCoverEngine(f: (() => Promise<MangaEngine | null> | MangaEngine | null) | undefined): void { engineOf = f; }
@@ -72,8 +74,10 @@ export function openCovers(w: Work, o: { at?: string; title?: string } = {}): vo
   const typed = (): boolean => set.kinds.some((k) => k.kind === 'back' || k.kind === 'chapter');
   const ofKind = (c: Cover): boolean => (typed() ? c.kind === (kind === 'front' ? 'volume' : kind) : true);
   const pool = (): Cover[] => set.covers.filter(ofKind); const list = (): Cover[] => pool().filter((c) => lang === null || c.lang === lang);
+  /** A page the reader made its cover (readerPage.ts): it stands before any chosen here, until one is chosen here. */
+  let page: string | null = null; const readPage = infoOf(w.key).then((i) => { page = i.cover ?? null; if (page && !gone) { marks(); if (pc) drawSide(); viewer?.again(); } }, () => undefined);
   /** The one the work is shown with now: the chosen one, else the one its own picture is. */
-  const isCurrent = (c: Cover): boolean => { const x = chosenCover(w); return x ? c.ids.includes(x.id) : c.all.includes('work'); };
+  const isCurrent = (c: Cover): boolean => { if (page) return false; const x = chosenCover(w); return x ? c.ids.includes(x.id) : c.all.includes('work'); };
   const twin = new Map<string, boolean>(); const short = (tag: string): boolean => { const b = tag.split('-')[0]; if (!twin.has(b)) twin.set(b, new Set(set.covers.filter((c) => c.lang.split('-')[0] === b).map((c) => c.lang)).size > 1); return !twin.get(b); };
   const speech = (c: Cover): string => (c.lang === UNKNOWN ? '' : langName(c.lang, short(c.lang)));
   /** A picture nobody has rated, of a work nobody has rated: blurred while the reader wants nothing for adults. */
@@ -191,18 +195,18 @@ export function openCovers(w: Work, o: { at?: string; title?: string } = {}): vo
 
   /* ---------- what can be done with one ---------- */
   async function choose(c: Cover | null): Promise<void> {
-    const before = chosenCover(w); const kept = before?.kept ? await chosenBytes(w) : undefined;
-    const put = async (x: ChosenCover | null, b?: Blob): Promise<void> => { await chooseCover(w, x, b); if (!gone) { marks(); if (pc) drawSide(); viewer?.again(); } };
+    await readPage; const was = page, before = chosenCover(w); const kept = before?.kept ? await chosenBytes(w) : undefined;
+    const put = async (x: ChosenCover | null, b?: Blob, own: string | null = null): Promise<void> => { await chooseCover(w, x, b); if (own !== page) { await setCover(w.key, own); page = own; } if (!gone) { marks(); if (pc) drawSide(); viewer?.again(); } };
     const next: ChosenCover | null = c && { id: c.id, url: c.big, full: c.full, ...(c.volume !== undefined ? { volume: c.volume } : {}), ...(c.lang !== UNKNOWN ? { lang: c.lang } : {}) }; let bytes: Blob | undefined;
     try { if (c && local(c.big)) bytes = await (await fetch(c.big)).blob(); await put(next, bytes); } catch { toast(t('pvFailed'), 'error'); return; }
-    offerUndo(t('mcChanged'), () => put(before ?? null, kept), () => put(next, bytes), { scope: '*' });
+    offerUndo(t('mcChanged'), () => put(before ?? null, kept, was), () => put(next, bytes), { scope: '*' });
   }
   const done = async (f: () => Promise<unknown>, bad: string): Promise<void> => { try { await f(); } catch (e) { if ((e as Error)?.name !== 'AbortError') toast(bad, 'error', 4000); } };
   const save: PictureAction = { id: 'save', icon: 'download', label: t('save'), key: 'ctrl+s', run: (p) => { const c = find(p.id); if (c) void done(() => saveOne(w, title, c, set.covers), t('mcSaveFailed')); } };
   const share: PictureAction = { id: 'share', icon: 'share', label: t('share'), run: (p) => { const c = find(p.id); if (c) void done(() => shareCover(title, c, set.covers), t('mcShareFailed')); } };
   const copy: PictureAction = { id: 'copy', icon: 'copy', label: t('copy'), key: 'ctrl+c', run: (p) => { const c = find(p.id); if (c) void done(async () => { await copyCover(title, c); toast(t('mcCopied')); }, t('mcCopyFailed')); } };
   const setIt: PictureAction = { id: 'cover', icon: 'images', label: t('mcSet'), main: true, done: (p) => { const c = find(p.id); return c && isCurrent(c) ? { icon: 'check', label: t('mcCurrent') } : null; }, run: (p) => { const c = find(p.id); if (c && !isCurrent(c)) void choose(c); } };
-  const reset: PictureAction = { id: 'reset', icon: 'undo', label: t('mcReset'), when: () => !!chosenCover(w), run: () => void choose(null) };
+  const reset: PictureAction = { id: 'reset', icon: 'undo', label: t('mcReset'), when: () => !!page || !!chosenCover(w), run: () => void choose(null) };
   const sharing = canShareFiles() || typeof navigator.canShare === 'function';
   const actions = (): PictureAction[] => [setIt, save, ...(sharing ? [share] : []), ...(pc || !sharing ? [copy] : [])]; const more = (): PictureAction[] => [...(pc || !sharing ? [] : [copy]), reset];
   const openMore = (e: MouseEvent): void => { const sh = openSheet(t('more'), t('close'), { at: e, menu: true }); sh.body.append(h('button', { type: 'button', class: 'dest-row', 'data-act': 'reset', onclick: () => { sh.close(); void choose(null); } }, icon('undo'), h('span', { class: 'grow' }, t('mcReset')))); };
@@ -227,9 +231,9 @@ export function openCovers(w: Work, o: { at?: string; title?: string } = {}): vo
   }
   const beside = [...app.children].filter((x): x is HTMLElement => x instanceof HTMLElement && x !== view && getComputedStyle(x).display !== 'none'); const was = beside.map((x) => ({ x, d: x.style.display, top: x.querySelector<HTMLElement>('.body')?.scrollTop ?? 0 })); const opener = document.activeElement as HTMLElement | null;
   const size = new ResizeObserver(() => { const n = pc ? Math.max(3, Math.min(9, Math.round((grid.clientWidth + GAP) / (104 + GAP)))) : Math.max(3, Math.round(grid.clientWidth / 128)); if (n !== cols) { cols = n; view.style.setProperty('--mc-cols', String(cols)); } });
-  const unLayer = pushLayer({ kind: 'subpage', back: () => { close(); return true; }, on: () => view.isConnected, name: 'manga covers' }); const unPolicy = onPolicyChange(() => { if (mayShow(w, 'library')) start(); else close(); }); const onHash = (): void => close(true);
+  const unLayer = pushLayer({ kind: 'subpage', back: () => { close(); return true; }, on: () => view.isConnected, name: 'manga covers' }); const unPolicy = onPolicyChange(() => { if (mayShow(w, 'library')) start(); else close(); }), unRated = onRated(() => { if (!mayShow(w, 'library')) close(); else if (coverOf(w, 'library') !== seen) { seen = coverOf(w, 'library'); had = ''; draw(); } }); let seen = coverOf(w, 'library'); const onHash = (): void => close(true);
   function close(left = false): void {
-    if (gone) return; viewer?.close(); gone = true; stop.abort(); near.disconnect(); size.disconnect(); window.removeEventListener('keydown', onKey, true); window.removeEventListener('hashchange', onHash); unLayer(); unPolicy(); for (const k of cards.values()) hide(k); for (const v of hold.values()) v.release(); hold.clear(); view.remove(); shown = null;
+    if (gone) return; viewer?.close(); gone = true; stop.abort(); near.disconnect(); size.disconnect(); window.removeEventListener('keydown', onKey, true); window.removeEventListener('hashchange', onHash); unLayer(); unPolicy(); unRated(); for (const k of cards.values()) hide(k); for (const v of hold.values()) v.release(); hold.clear(); view.remove(); shown = null;
     for (const b of was) { b.x.style.display = b.d; const bd = b.x.querySelector<HTMLElement>('.body'); if (bd && !left) bd.scrollTop = b.top; } if (!left && opener?.isConnected) opener.focus({ preventScroll: true });
   }
   for (const b of beside) b.style.display = 'none'; app.append(view); size.observe(grid); window.addEventListener('keydown', onKey, true); window.addEventListener('hashchange', onHash); shown = { close: () => close() };

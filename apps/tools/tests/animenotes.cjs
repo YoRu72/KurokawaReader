@@ -113,7 +113,7 @@ const mutations = () => calls.filter((c) => /^\s*mutation/.test(c.query));
   check('the original cover first', /\/img\/orig\.png$/.test(await p.$eval('.anime-head .cover-btn img', (e) => e.getAttribute('src'))));
 
   // ---- covers ----
-  await p.click('.anime-head .cover-btn'); await p.waitForSelector('.cover-sheet');
+  await p.click('.anime-head .cover-edit'); await p.waitForSelector('.cover-sheet');
   check('the chooser: no reset while the cover is the original', await p.$eval('.cover-reset', (e) => e.hidden));
   await p.waitForTimeout(300); await shot(p, 'cover-chooser-phone');
   const msg = () => p.$eval('.cover-msg', (e) => ({ text: e.textContent, bad: e.classList.contains('bad') }));
@@ -147,7 +147,7 @@ const mutations = () => calls.filter((c) => /^\s*mutation/.test(c.query));
   const cont = await p.waitForFunction(() => { const x = [...document.querySelectorAll('.dc-cont img')].map((e) => e.getAttribute('src')); return x.length ? x : null; }, null, { timeout: 8000 }).then((h) => h.jsonValue()).catch(() => []);
   check('Continue watching (from the player\'s history)', cont.some((s) => /^blob:/.test(s || '')), cont);
   // Back to the original.
-  await p.goto(`${BASE}/#/anime/101`); await p.waitForSelector('.anime-head .cover-btn img'); await p.click('.anime-head .cover-btn'); await p.waitForSelector('.cover-sheet');
+  await p.goto(`${BASE}/#/anime/101`); await p.waitForSelector('.anime-head .cover-btn img'); await p.click('.anime-head .cover-edit'); await p.waitForSelector('.cover-sheet');
   await p.click('.cover-reset'); await p.waitForFunction(() => !JSON.parse(localStorage.getItem('kt.cache.animeCovers') || '{}')['101']);
   check('back to the original: the page and the index', /\/img\/orig\.png$/.test(await p.$eval('.anime-head .cover-btn img', (e) => e.getAttribute('src'))) && (await p.$eval('.cover-reset', (e) => e.hidden)));
   check('...and the picture gone from the device', await p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('kurokawa-tools'); r.onsuccess = () => { const q = r.result.transaction('files').objectStore('files').get('anime-cover:101'); q.onsuccess = () => ok(q.result === undefined); }; })));
@@ -290,7 +290,7 @@ const mutations = () => calls.filter((c) => /^\s*mutation/.test(c.query));
   // ================= the PC: the same screens at 1280×800, and MyAnimeList's paste on the web =================
   const q = await newPage({ width: 1280, height: 800 }, false);
   await q.goto(`${BASE}/#/anime/101`); await q.waitForSelector('.anime-head .cover-btn img');
-  await q.click('.anime-head .cover-btn'); await q.waitForSelector('.cover-sheet'); await q.fill('.cover-url-in', `${BASE}/img/big.png`); await q.click('.cover-use');
+  await q.click('.anime-head .cover-edit'); await q.waitForSelector('.cover-sheet'); await q.fill('.cover-url-in', `${BASE}/img/big.png`); await q.click('.cover-use');
   await q.waitForFunction(() => /^blob:/.test(document.querySelector('.cover-preview img')?.getAttribute('src') || '')); await q.waitForTimeout(300); await shot(q, 'cover-chooser-pc');
   await closeSheets(q); await q.waitForSelector('.anime-notes'); await q.waitForTimeout(300); await shot(q, 'show-custom-cover-pc');
   await q.click('.ep-row[data-ep="3"] .ep-title'); await q.waitForFunction(() => document.querySelectorAll('.ep-sheet .dest-row').length >= 4, null, { timeout: 8000 });

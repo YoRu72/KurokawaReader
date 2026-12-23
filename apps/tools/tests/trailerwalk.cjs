@@ -56,7 +56,7 @@ const val = (a, f) => (a ? a[a.indexOf(f) + 1] : undefined);
 
 async function walk(br, base, lang) {
   const en = lang === 'en';
-  const say = en ? { getting: 'Getting the trailer', failed: 'The trailer could not be played', yt: 'Watch on YouTube' } : { getting: 'جارٍ جلب الإعلان', failed: 'تعذّر تشغيل الإعلان', yt: 'شاهده على YouTube' };
+  const say = en ? { getting: 'Getting the trailer', failed: 'The trailer could not be played', yt: 'Watch on YouTube' } : { getting: 'جارٍ جلب الإعلان', failed: 'تعذر تشغيل الإعلان', yt: 'مشاهدة على YouTube' };
   for (const vp of [{ n: 'phone', w: 390, h: 844 }, { n: 'pc', pc: true, w: 1258, h: 860 }]) {
     const tag = `${lang} ${vp.n}`;
     // the add-on off: the page on YouTube
@@ -85,7 +85,7 @@ async function walk(br, base, lang) {
     ok(`${tag}: …the screen still waiting, no sheet yet`, !!(await p.$('.kt-start')) && !(await p.$('.kt-problem')));
     await emit(p, { id: 'tr2', state: 'failed', error: 'HTTP Error 403' }); await p.waitForSelector('.kt-problem');
     const sheet = await p.evaluate(() => { const b = document.querySelector('.kt-problem'); const m = b.closest('[role="dialog"], .sheet, .menu') ?? b.parentElement; return { text: m.textContent, btns: [...b.querySelectorAll('button')].map((x) => ({ t: x.textContent.trim(), h: Math.round(x.getBoundingClientRect().height) })) }; });
-    ok(`${tag}: both failed: «${say.failed}», the reason, Try again, «${say.yt}», Back`, sheet.text.includes(say.failed) && /newer yt-dlp|أحدثُ من yt-dlp/.test(sheet.text) && sheet.btns.length === 3 && sheet.btns[1].t.includes(say.yt), sheet);
+    ok(`${tag}: both failed: «${say.failed}», the reason, Try again, «${say.yt}», Back`, sheet.text.includes(say.failed) && /newer yt-dlp|تحديث yt-dlp/.test(sheet.text) && sheet.btns.length === 3 && sheet.btns[1].t.includes(say.yt), sheet);
     ok(`${tag}: its buttons ${vp.pc ? 40 : 48} px tall at least`, sheet.btns.every((b) => b.h >= (vp.pc ? 40 : 48)), sheet.btns);
     await shot(p, `trailer-failed-${vp.n}-${lang}`);
     await p.locator('.kt-problem button', { hasText: say.yt }).click(); await p.waitForTimeout(400);
@@ -121,10 +121,10 @@ async function walk(br, base, lang) {
     {
       const { ctx: c3, p: r } = await openPage(br, vp, lang, true, { trailerQuality: '1080p' });
       // Settings › Video: «Trailer size»
-      await r.goto(`${base}#/settings/video`); await r.waitForFunction((l) => [...document.querySelectorAll('.row, .field')].some((e) => e.textContent.includes(l)), en ? 'Trailer size' : 'حجم الإعلان', { timeout: 20000 }).catch(() => undefined);
-      const row = await r.evaluate((label) => { const r = [...document.querySelectorAll('.row, .field')].find((e) => e.textContent.includes(label)); const b = r?.querySelector('button'); return r ? { btn: b?.textContent.trim(), h: Math.round(b?.getBoundingClientRect().height ?? 0) } : null; }, en ? 'Trailer size' : 'حجم الإعلان');
+      await r.goto(`${base}#/settings/video`); await r.waitForFunction((l) => [...document.querySelectorAll('.row, .field')].some((e) => e.textContent.includes(l)), en ? 'Trailer size' : 'جودة الإعلان', { timeout: 20000 }).catch(() => undefined);
+      const row = await r.evaluate((label) => { const r = [...document.querySelectorAll('.row, .field')].find((e) => e.textContent.includes(label)); const b = r?.querySelector('button'); return r ? { btn: b?.textContent.trim(), h: Math.round(b?.getBoundingClientRect().height ?? 0) } : null; }, en ? 'Trailer size' : 'جودة الإعلان');
       ok(`${tag}: Settings has «Trailer size», 1080p as chosen`, !!row && /1080p/.test(row.btn ?? ''), row);
-      if (SHOTS && row) { await r.evaluate((label) => [...document.querySelectorAll('.row, .field')].find((e) => e.textContent.includes(label))?.scrollIntoView({ block: 'center' }), en ? 'Trailer size' : 'حجم الإعلان'); await shot(r, `trailer-setting-${vp.n}-${lang}`); }
+      if (SHOTS && row) { await r.evaluate((label) => [...document.querySelectorAll('.row, .field')].find((e) => e.textContent.includes(label))?.scrollIntoView({ block: 'center' }), en ? 'Trailer size' : 'جودة الإعلان'); await shot(r, `trailer-setting-${vp.n}-${lang}`); }
       await r.goto(`${base}#/tv/movie/tt3100007`); await r.waitForSelector('.trailer-btn'); await r.waitForTimeout(300); await r.click('.trailer-btn');
       await r.waitForFunction(() => window.__tr.adds.length === 1, null, { timeout: 5000 }).catch(() => undefined);
       const a = (await tr(r)).adds[0]?.args;

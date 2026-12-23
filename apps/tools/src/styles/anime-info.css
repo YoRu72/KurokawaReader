@@ -1,0 +1,42 @@
+/* What a show's page says beyond the catalogue (views/animeInfo.ts, views/animeStaff.ts): loaded with those pages. */
+.anime-head-text .title-local { color: var(--md-on-surface); font-size: 15px; font-weight: 600; line-height: 1.4; }
+/* An episode's sheet: its mark, date and length, then its summary (three lines, the rest on a tap) */
+.ep-about { display: grid; gap: 6px; margin: 0 0 10px; }
+.ep-about p { margin: 0; }
+.ep-about-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; color: var(--md-on-surface-variant); }
+.ep-rate { display: inline-flex; align-items: center; gap: 5px; color: var(--md-on-surface); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ep-rate svg { width: 14px; height: 14px; fill: var(--md-primary); stroke: none; }
+.ep-about-text { font-size: 14px; line-height: 1.55; color: var(--md-on-surface-variant); white-space: pre-line; cursor: pointer; }
+.ep-about-text.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* The specials, for information: closed until asked for */
+.ep-special { display: flex; align-items: center; gap: 12px; padding: 6px 0; min-height: 48px; }
+.ep-special + .ep-special { border-top: 1px solid var(--md-outline-variant); }
+.ep-special .ep-pic { width: 96px; }
+.ep-special .grow { min-width: 0; display: grid; gap: 2px; }
+.ep-special .ep-name { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.ep-special.spoil-thumb:not(.revealed) .ep-pic img { filter: blur(10px) saturate(.7); transform: scale(1.1); }
+.ep-special.spoil-title:not(.revealed) .ep-name { filter: blur(5px); }
+.ep-extras.ep-specials summary { min-height: var(--tap, 48px); gap: 8px; }
+/* (That it opens is seen: an arrow, turned over when open.) */
+.ep-extras > summary::after { content: ''; width: 7px; height: 7px; margin-block-start: -4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s; }
+.ep-extras > summary { gap: 10px; }
+.ep-extras[open] > summary::after { margin-block-start: 4px; transform: rotate(225deg); }
+/* Staff and studios: a role and its people, each a way to their works */
+.al-crew { display: grid; grid-template-columns: fit-content(36%) 1fr; column-gap: 10px; align-items: start; margin: 0; }
+.al-crew dt { display: flex; align-items: center; min-height: var(--tap, 48px); font-size: 13px; line-height: 1.3; color: var(--md-on-surface-variant); }
+.al-crew dd { margin: 0; display: flex; flex-wrap: wrap; column-gap: 4px; min-width: 0; }
+.al-crew a { display: inline-flex; align-items: center; min-height: var(--tap, 48px); padding: 0 8px; border-radius: var(--sh-md); color: var(--md-primary); font-weight: 600; font-size: 14px; text-decoration: none; }
+.al-crew-more { min-width: var(--tap, 48px); min-height: var(--tap, 48px); padding: 0 10px; border: 0; border-radius: var(--sh-full); background: none; color: var(--md-on-surface-variant); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.al-crew :is(a, .al-crew-more):hover { background: var(--md-surface-container-high); }
+.al-crew :is(a, .al-crew-more):focus-visible, .al-char-sheet a.al-va:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.al-char-sheet a.al-va { color: var(--md-primary); font-weight: 600; text-decoration: none; }
+html.pc .al-crew :is(a, dt, .al-crew-more) { min-height: 34px; }
+.al-ranks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.al-rank { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--sh-full); background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.al-rank svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
+/* One person's page */
+.staff-did { margin-top: 3px; font-size: 12px; line-height: 1.35; color: var(--md-on-surface-variant); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.staff-view .studio-text p + p { margin-top: 2px; }
+.staff-view .chip-row { row-gap: 8px; }
+/* (A name in another script keeps its own direction, but stands at the start of the page's.) */
+html[dir='rtl'] :is(.al-crew a, .ep-special .ep-name, .staff-did, .staff-view .studio-text p, .anime-head-text h2, .anime-head-text .src, .title-local) { text-align: right; }

@@ -106,7 +106,7 @@ const ctrl = (k) => `Control+${k}`;
     const places = await p.evaluate(() => [...document.querySelectorAll('.nav-rail [data-dest]')].map((b) => b.dataset.dest));
     ok(`${tag}: Ctrl+2 opens the menu's second place`, places[1] === 'search' && /^#\/search/.test(await hashAfter(ctrl('2'))), places);
     ok(`${tag}: Ctrl+Tab the next place, Ctrl+Shift+Tab back`, /^#\/anime/.test(await hashAfter(ctrl('Tab'))) && /^#\/search/.test(await hashAfter('Control+Shift+Tab')));
-    ok(`${tag}: Ctrl+, opens Settings, Ctrl+K Search`, /^#\/settings/.test(await hashAfter(ctrl('Comma'))) && /^#\/search/.test(await hashAfter(ctrl('k'))));
+    ok(`${tag}: Ctrl+, opens Settings, Ctrl+Shift+K Search`, /^#\/settings/.test(await hashAfter(ctrl('Comma'))) && /^#\/search/.test(await hashAfter('Control+Shift+KeyK')));
     await go(p, '#/tv?tab=discover', '.dc-hero-slide.on'); await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press('Slash'); await wait(200);
     ok(`${tag}: / puts the focus in the page's search field, and types there after`, await p.evaluate(() => document.activeElement?.classList.contains('dc-search-input') && document.activeElement.value === ''));
     await p.keyboard.press('Slash'); ok(`${tag}: … a second / is a letter in the field`, await p.evaluate(() => document.activeElement.value === '/')); await p.keyboard.press('Escape'); await p.evaluate(() => document.activeElement?.blur());

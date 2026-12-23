@@ -165,7 +165,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     // (Arabic: the page handed to the shell mirrored, its transport left to right.)
     await p.evaluate(() => localStorage.setItem('kr.lang', 'ar')); await p.goto(`http://127.0.0.1:${AP}/#/settings/lan`); await p.reload(); await p.waitForSelector('#lan .remote-switch'); await p.click('#lan .remote-switch'); await p.waitForSelector('#lan .qr-box svg'); await p.waitForTimeout(300);
     const givenAr = await p.evaluate(() => window.__calls.filter((c) => c.on === true).pop());
-    ok('pc: Arabic page, right to left', givenAr && /<html lang="ar" dir="rtl">/.test(givenAr.page) && givenAr.page.includes('التصفّح على الحاسوب'), givenAr && givenAr.page.slice(0, 200) + ' | ' + (await p.evaluate(() => localStorage.getItem('kr.lang') + document.documentElement.lang)));
+    ok('pc: Arabic page, right to left', givenAr && /<html lang="ar" dir="rtl">/.test(givenAr.page) && givenAr.page.includes('التنقل في الحاسوب'), givenAr && givenAr.page.slice(0, 200) + ' | ' + (await p.evaluate(() => localStorage.getItem('kr.lang') + document.documentElement.lang)));
     await shot(p, 'pc-settings-remote-ar.png');
     await p.close();
 

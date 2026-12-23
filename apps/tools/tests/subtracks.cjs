@@ -37,7 +37,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
       adds: adds.length, addsOneRow: adds.length > 1 && adds.every((b) => Math.abs(b.top - adds[0].top) < 1), addsEqual: adds.length > 1 && adds.every((b) => Math.abs(b.width - adds[0].width) < 1), addsTouch: adds.some((b, i) => i && Math.abs(b.left - adds[i - 1].right) < 8 && Math.abs(b.right - adds[i - 1].left) < 8),
       offLine: !!sh.querySelector('.kt-subs-off'), heads: [...sh.querySelectorAll('.kt-sublist .kt-subhead')].map((h) => h.textContent), rows, settingsBits: !!sh.querySelector('[data-row="subfont"]') };
   });
-  const OFF_WORDS = /No subtitles|Subtitles are off|بلا ترجمة|الترجمة متوقفة/;
+  const OFF_WORDS = /No subtitles|Subtitles are off|بلا ترجمة|بدون ترجمة|الترجمة معطّلة/;
   const shot = async (name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await p.waitForTimeout(350); await p.screenshot({ path: path.join(SHOTS, `subtracks-${TAG}-${name}.png`) }); };
   const subBtn = () => p.evaluate(() => (document.querySelector('.kt-top button[data-icon="subtitles"]') || [...document.querySelectorAll('.kt-top button')].find((x) => /subtitle|ترجم/i.test(x.getAttribute('aria-label') || '')))?.click());
   const sheet = async () => { await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove())); await subBtn(); await p.waitForSelector('.sheet .sheet-head', { timeout: 5000 }); await p.waitForTimeout(200); return probe(); };

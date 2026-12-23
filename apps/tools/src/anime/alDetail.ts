@@ -3,26 +3,27 @@
 // from the manga and novels), its characters with their voice actors (names only — no pictures of real people), and
 // what AniList's users recommend beside it. Its discussion threads and their comments are read on demand.
 import { gql, moreOf, type Anime, type Net } from '../anilist';
+import { toCrew, toRanks, type Crew, type Rank, type RawCrew } from './staff';
 
 export interface TitleRow { kind: 'native' | 'romaji' | 'english' | 'synonyms'; value: string }
-export interface DetailTag { name: string; rank: number; spoiler: boolean }
+export interface DetailTag { name: string; rank: number; spoiler: boolean; adult?: boolean }
 export interface StatusSlice { status: string; amount: number }
 export interface ScoreBucket { score: number; amount: number }
-export interface Related { id: number; title: string; relation: string; manga: boolean; format?: string; cover?: string; year?: number; score?: number; upcoming: boolean; url: string }
-export interface Va { name: string; native?: string; lang: 'ja' | 'en' }
+export interface Related { id: number; title: string; relation: string; manga: boolean; format?: string; cover?: string; year?: number; score?: number; upcoming: boolean; finished?: boolean; url: string }
+export interface Va { id?: number; name: string; native?: string; lang: 'ja' | 'en' }
 export interface Character { id: number; name: string; native?: string; image?: string; role: string; favourites?: number; url?: string; vas: Va[] }
-export interface Rec { id: number; title: string; cover?: string; banner?: string; color?: string; format?: string; year?: number; score?: number; weight: number }
-export interface Detail { titles: TitleRow[]; tags: DetailTag[]; status: StatusSlice[]; scores: ScoreBucket[]; related: Related[]; adaptations: Related[]; characters: Character[]; recs: Rec[] }
+export interface Rec { id: number; title: string; cover?: string; banner?: string; color?: string; format?: string; year?: number; score?: number; weight: number; genres: string[] }
+export interface Detail { titles: TitleRow[]; tags: DetailTag[]; status: StatusSlice[]; scores: ScoreBucket[]; related: Related[]; adaptations: Related[]; characters: Character[]; recs: Rec[]; crew: Crew; ranks: Rank[] }
 
 type RawTitle = { romaji?: string | null; english?: string | null; native?: string | null; userPreferred?: string | null };
 type RawVa = { id: number; name?: { full?: string | null; native?: string | null } | null };
-export type RawDetail = {
+export type RawDetail = RawCrew & {
   title?: RawTitle; synonyms?: string[] | null;
-  tags?: { name: string; rank?: number | null; isMediaSpoiler?: boolean; isGeneralSpoiler?: boolean }[] | null;
+  tags?: { name: string; rank?: number | null; isMediaSpoiler?: boolean; isGeneralSpoiler?: boolean; isAdult?: boolean }[] | null;
   stats?: { statusDistribution?: { status: string; amount: number }[] | null; scoreDistribution?: { score: number; amount: number }[] | null } | null;
   relations?: { edges?: { relationType?: string | null; node?: { id: number; type?: string | null; format?: string | null; status?: string | null; seasonYear?: number | null; averageScore?: number | null; siteUrl?: string | null; title?: RawTitle; coverImage?: { large?: string | null } | null; startDate?: { year?: number | null } | null; /** The works related to this one (few fields: anime/showQuery.ts). */ relations?: { edges?: { relationType?: string | null; node?: { id: number; type?: string | null; format?: string | null; status?: string | null; seasonYear?: number | null; startDate?: { year?: number | null } | null; title?: RawTitle } | null }[] | null } | null } | null }[] | null } | null;
   characters?: { edges?: { role?: string | null; node?: { id: number; siteUrl?: string | null; favourites?: number | null; name?: { full?: string | null; native?: string | null } | null; image?: { large?: string | null; medium?: string | null } | null } | null; ja?: RawVa[] | null; en?: RawVa[] | null }[] | null } | null;
-  recommendations?: { nodes?: { rating?: number | null; mediaRecommendation?: { id: number; type?: string | null; isAdult?: boolean | null; bannerImage?: string | null; format?: string | null; seasonYear?: number | null; averageScore?: number | null; title?: RawTitle; coverImage?: { large?: string | null; color?: string | null } | null } | null }[] | null } | null;
+  recommendations?: { nodes?: { rating?: number | null; mediaRecommendation?: { id: number; type?: string | null; isAdult?: boolean | null; genres?: string[] | null; bannerImage?: string | null; format?: string | null; seasonYear?: number | null; averageScore?: number | null; title?: RawTitle; coverImage?: { large?: string | null; color?: string | null } | null } | null }[] | null } | null;
 };
 
 /** The titles besides the one shown in the heading: each only once, none equal to the heading (case and spaces ignored). */
@@ -45,7 +46,7 @@ export function weighRecs(seeds: RawDetail[], exclude: Set<number>, adult = fals
     const m = n?.mediaRecommendation; if (!m || exclude.has(m.id) || (m.type && m.type !== 'ANIME') || (m.isAdult && !adult)) continue;
     const w = Math.max(0, n.rating ?? 0) + 1; const was = by.get(m.id);
     if (was) { was.weight += w; continue; }
-    by.set(m.id, { id: m.id, title: m.title?.userPreferred || m.title?.romaji || '', cover: m.coverImage?.large ?? undefined, banner: m.bannerImage ?? undefined, color: m.coverImage?.color ?? undefined, format: m.format ?? undefined, year: m.seasonYear ?? undefined, score: m.averageScore ?? undefined, weight: w });
+    by.set(m.id, { id: m.id, title: m.title?.userPreferred || m.title?.romaji || '', cover: m.coverImage?.large ?? undefined, banner: m.bannerImage ?? undefined, color: m.coverImage?.color ?? undefined, format: m.format ?? undefined, year: m.seasonYear ?? undefined, score: m.averageScore ?? undefined, weight: w, genres: m.genres ?? [] });
   }
   return [...by.values()].filter((r) => r.title).sort((a, b) => b.weight - a.weight);
 }
@@ -59,7 +60,7 @@ export function donutArcs(slices: StatusSlice[]): { status: string; amount: numb
 }
 
 export function toDetail(m: RawDetail, primary: string, selfId: number, adult = false): Detail {
-  const tags = (m.tags ?? []).filter((x) => x?.name).map((x) => ({ name: x.name, rank: x.rank ?? 0, spoiler: !!(x.isMediaSpoiler || x.isGeneralSpoiler) })).sort((a, b) => b.rank - a.rank);
+  const tags = (m.tags ?? []).filter((x) => x?.name).map((x) => ({ name: x.name, rank: x.rank ?? 0, spoiler: !!(x.isMediaSpoiler || x.isGeneralSpoiler), ...(x.isAdult ? { adult: true } : {}) })).sort((a, b) => b.rank - a.rank);
   const status = (m.stats?.statusDistribution ?? []).filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount);
   const scores = (m.stats?.scoreDistribution ?? []).filter((x) => x.amount >= 0).sort((a, b) => a.score - b.score);
   const related: Related[] = []; const adaptations: Related[] = [];
@@ -67,7 +68,7 @@ export function toDetail(m: RawDetail, primary: string, selfId: number, adult = 
     const n = e?.node; if (!n || n.id == null) continue;
     const title = n.title?.userPreferred || n.title?.romaji || n.title?.english || n.title?.native || ''; if (!title) continue;
     const manga = n.type === 'MANGA';
-    const r: Related = { id: n.id, title, relation: e.relationType ?? 'OTHER', manga, format: n.format ?? undefined, cover: n.coverImage?.large ?? undefined, year: n.seasonYear ?? n.startDate?.year ?? undefined, score: n.averageScore || undefined, upcoming: n.status === 'NOT_YET_RELEASED', url: n.siteUrl || `https://anilist.co/${manga ? 'manga' : 'anime'}/${n.id}` };
+    const r: Related = { id: n.id, title, relation: e.relationType ?? 'OTHER', manga, format: n.format ?? undefined, cover: n.coverImage?.large ?? undefined, year: n.seasonYear ?? n.startDate?.year ?? undefined, score: n.averageScore || undefined, upcoming: n.status === 'NOT_YET_RELEASED', ...(n.status === 'FINISHED' || n.status === 'CANCELLED' ? { finished: true } : {}), url: n.siteUrl || `https://anilist.co/${manga ? 'manga' : 'anime'}/${n.id}` };
     (manga ? adaptations : related).push(r);
   }
   // (The story's order first: what came before, then after, then the rest.)
@@ -75,13 +76,13 @@ export function toDetail(m: RawDetail, primary: string, selfId: number, adult = 
   const rank = (r: string) => { const i = order.indexOf(r); return i < 0 ? order.length : i; };
   related.sort((a, b) => rank(a.relation) - rank(b.relation) || (a.year ?? 9999) - (b.year ?? 9999));
   adaptations.sort((a, b) => (a.relation === 'SOURCE' ? 0 : 1) - (b.relation === 'SOURCE' ? 0 : 1) || (a.year ?? 9999) - (b.year ?? 9999));
-  const vas = (xs: RawVa[] | null | undefined, lang: Va['lang']): Va[] => (xs ?? []).filter((v) => v?.name?.full).slice(0, 2).map((v) => ({ name: v.name!.full!.trim(), native: v.name?.native ?? undefined, lang }));
+  const vas = (xs: RawVa[] | null | undefined, lang: Va['lang']): Va[] => (xs ?? []).filter((v) => v?.name?.full).slice(0, 2).map((v) => ({ id: v.id, name: v.name!.full!.trim(), native: v.name?.native ?? undefined, lang }));
   const characters: Character[] = [];
   for (const e of m.characters?.edges ?? []) {
     const n = e?.node; const name = n?.name?.full?.trim(); if (!n || !name) continue;
     characters.push({ id: n.id, name, native: n.name?.native ?? undefined, image: n.image?.large ?? n.image?.medium ?? undefined, role: e.role ?? 'SUPPORTING', favourites: n.favourites && n.favourites > 0 ? n.favourites : undefined, url: n.siteUrl ?? undefined, vas: [...vas(e.ja, 'ja'), ...vas(e.en, 'en')] });
   }
-  return { titles: titleRows(m.title, m.synonyms, primary), tags, status, scores, related, adaptations, characters, recs: weighRecs([m], new Set([selfId]), adult) };
+  return { titles: titleRows(m.title, m.synonyms, primary), tags, status, scores, related, adaptations, characters, recs: weighRecs([m], new Set([selfId]), adult), crew: toCrew(m), ranks: toRanks(m) };
 }
 
 /** The show's further facts: those that came with its page, or asked for now. */
@@ -135,7 +136,7 @@ export function postPieces(src: string): { text: string; spoiler?: boolean; medi
 }
 
 /* ---------- recommended for you (the home's row) ---------- */
-const SEED_QUERY = `query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids, type: ANIME) { id recommendations(sort: [RATING_DESC, ID], perPage: 6) { nodes { rating mediaRecommendation { id type isAdult format seasonYear averageScore bannerImage title { userPreferred romaji } coverImage { large color } } } } } } }`;
+const SEED_QUERY = `query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids, type: ANIME) { id recommendations(sort: [RATING_DESC, ID], perPage: 6) { nodes { rating mediaRecommendation { id type isAdult genres format seasonYear averageScore bannerImage title { userPreferred romaji } coverImage { large color } } } } } } }`;
 /** The list's shows that say most of a taste: watching or seen, the best scored and the latest first (40 at most). */
 export function seedsOf(list: { id: number; entry?: { status: string; score: number; completedAt?: { year?: number | null; month?: number | null; day?: number | null } | null } }[]): number[] {
   const when = (d?: { year?: number | null; month?: number | null; day?: number | null } | null) => (d?.year ?? 0) * 400 + (d?.month ?? 0) * 32 + (d?.day ?? 0);

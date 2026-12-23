@@ -19,7 +19,7 @@ try { ff('-i', path.join(MEDIA, 'sound.webm'), '-c', 'copy', '-bsf:v', 'noise=dr
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); if (!c) fails++; };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 240000).unref();
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webm': 'video/webm', '.ts': 'video/mp2t' };
-const T = LANG === 'ar' ? { noAudio: 'لا مسار صوت', noSound: 'تعذَّر تشغيل أيِّ صوت', damaged: 'تالف', format: 'لا يشغِّل هذا المشغِّل', play: 'تشغيل', other: 'افتحه في مشغّل آخر' } : { noAudio: 'no audio track', noSound: 'No sound could be played', damaged: 'looks damaged', format: "can't play this kind of file", play: 'Play', other: 'Open in another player' };
+const T = LANG === 'ar' ? { noAudio: 'لا يوجد مسار صوت', noSound: 'تعذر تشغيل أي صوت', damaged: 'تالف', format: 'لا يستطيع هذا المشغّل تشغيل', play: 'تشغيل', other: 'فتح في مشغّل آخر' } : { noAudio: 'no audio track', noSound: 'No sound could be played', damaged: 'looks damaged', format: "can't play this kind of file", play: 'Play', other: 'Open in another player' };
 const web = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
   const f = p.startsWith('/media/') ? path.join(MEDIA, p.slice(7)) : path.join(DIST, p);

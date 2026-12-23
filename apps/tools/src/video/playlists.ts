@@ -12,6 +12,7 @@ export interface Playlist {
   id: string; name: string; kind: 'user' | 'm3u'; items: PlItem[]; created: number; updated: number;
   /** A picture chosen for it (a small JPEG); none: its first video's. */ cover?: string;
   /** An M3U list's address (refreshed from it) or its file's name. */ src?: string;
+  /** A long M3U list: how many items it has — they are in the database (video/bigLists.ts), only the first here. */ big?: number;
   /** The item last played (its key) and when: «Resume» starts from it. */ last?: string; lastAt?: number;
 }
 
@@ -27,17 +28,17 @@ export const playlists = (): Playlist[] => read<Playlist[]>(KEY, []).filter((p) 
 export const playlistOf = (id: string): Playlist | undefined => playlists().find((p) => p.id === id);
 const put = (all: Playlist[]): void => write(KEY, all);
 const edit = (id: string, f: (p: Playlist) => void): Playlist | undefined => { const all = playlists(); const p = all.find((x) => x.id === id); if (!p) return undefined; f(p); p.updated = Date.now(); put(all); return p; };
-const newId = (): string => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+export const newId = (): string => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-export function createPlaylist(name: string, items: PlItem[] = [], kind: Playlist['kind'] = 'user', src?: string): Playlist {
-  const now = Date.now(); const p: Playlist = { id: newId(), name: name.trim() || 'Playlist', kind, items: dedupe(items), created: now, updated: now, ...(src ? { src } : {}) };
+export function createPlaylist(name: string, items: PlItem[] = [], kind: Playlist['kind'] = 'user', src?: string, o: { id?: string; big?: number } = {}): Playlist {
+  const now = Date.now(); const p: Playlist = { id: o.id ?? newId(), name: name.trim() || 'Playlist', kind, items: dedupe(items), created: now, updated: now, ...(src ? { src } : {}), ...(o.big ? { big: o.big } : {}) };
   put([...playlists(), p]); return p;
 }
 export const renamePlaylist = (id: string, name: string): void => { if (name.trim()) edit(id, (p) => { p.name = name.trim(); }); };
 export const deletePlaylist = (id: string): void => put(playlists().filter((p) => p.id !== id));
 /** A deleted list given back (Undo), at its place. */
 export const restorePlaylist = (p: Playlist, at: number): void => { const all = playlists().filter((x) => x.id !== p.id); all.splice(Math.max(0, Math.min(at, all.length)), 0, p); put(all); };
-const dedupe = (xs: PlItem[]): PlItem[] => { const seen = new Set<string>(); return xs.filter((x) => { const k = itemKey(x); if (!k || seen.has(k)) return false; seen.add(k); return true; }); };
+export const dedupe = (xs: PlItem[]): PlItem[] => { const seen = new Set<string>(); return xs.filter((x) => { const k = itemKey(x); if (!k || seen.has(k)) return false; seen.add(k); return true; }); };
 /** Videos added at the end (one already in the list stays where it is); → how many were new. */
 export function addToPlaylist(id: string, xs: PlItem[]): number {
   let n = 0; edit(id, (p) => { const have = new Set(p.items.map(itemKey)); for (const x of dedupe(xs)) if (!have.has(itemKey(x))) { p.items.push({ ...x, added: x.added || Date.now() }); n++; } }); return n;
@@ -72,7 +73,8 @@ export function resumeIndex(p: Playlist, mem: Record<string, { at: number }> = {
 /** An M3U list's items as a playlist's. */
 export const fromM3u = (items: M3uItem[]): PlItem[] => items.map((x) => ({ url: x.url, name: x.title, ...(x.logo ? { logo: x.logo } : {}), ...(x.group ? { group: x.group } : {}), ...(x.duration > 0 ? { duration: x.duration } : {}), added: Date.now() }));
 /** An M3U list read again from its address: its items replaced, its name, picture and place kept. */
-export const refreshM3u = (id: string, items: M3uItem[]): void => { edit(id, (p) => { p.items = dedupe(fromM3u(items)); }); };
+export const refreshM3u = (id: string, items: M3uItem[]): void => setItems(id, dedupe(fromM3u(items)), undefined);
+export const setItems = (id: string, items: PlItem[], big: number | undefined): void => { edit(id, (p) => { p.items = items; if (big) p.big = big; else delete p.big; }); };
 
 /* ---------- the lists kept by themselves ---------- */
 export interface AutoOn { recent: boolean; most: boolean }

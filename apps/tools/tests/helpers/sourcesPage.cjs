@@ -90,7 +90,7 @@ async function walk({ ok, same }) {
       });
       /* ---- a site that wants to see a person ---- */
       await part(`${W} a site's check`, p, async () => { await p.show();
-      ok(`${W} nothing waits: nothing is said`, !(await p.locator('.mx-wait').isVisible())); await p.engine((f) => { f.set('103', { check: 'lists', delay: 0 }); f.set('2499283573021220109', { check: 'lists' }); return Promise.allSettled([f.popular('105', 1), f.popular('103', 1), f.popular('2499283573021220109', 1)]).then(() => 1); });
+      ok(`${W} nothing waits: nothing is said`, !(await p.locator('.mx-wait').isVisible())); await p.engine((f) => { f.set('103', { check: 'lists', delay: 0 }); f.set('102', { check: 'lists' }); return Promise.allSettled([f.popular('105', 1), f.popular('103', 1), f.popular('102', 1)]).then(() => 1); });
       await p.waitForSelector('.mx-wait:not([hidden])'); same(`${W} «Waiting for you»: how many; no page opens by itself`, [(await text(p, '.mx-wait .mx-n')).trim(), await p.engine((f) => f.asked('openPage'))], ['3', 0]); await p.click('.mx-wait'); await p.waitForSelector('.mx-waits .mx-site-row'); if (process.env.SHOTS) await shot(p, `${lang}-${pc ? 'pc' : 'phone'}-waiting`);
       await p.locator('.mx-waits .mx-site-row').first().click(); await p.waitForSelector('.mx-waits .is-passed'); await p.waitForSelector('.mx-waits [data-key=all]:not(:disabled)'); same(`${W} one is opened by a tap, and only that one`, await p.engine((f) => f.asked('openPage')), 1);
       // (Which of the three came first hangs on the millisecond they were refused in: each of the two that are left is closed.)

@@ -21,7 +21,7 @@ export function translationPanel(extra?: HTMLElement, toGlossary?: () => void, b
   const sh = { body: h('div', { class: 'ai-tr-panel' }) };
   const field = (label: string, control: HTMLElement, hint?: string) => h('div', { class: 'field' }, h('span', { class: 'label' }, label), control, hint ? h('span', { class: 'hint' }, hint) : null);
 
-  const key = h('input', { type: 'password', value: s.aiKey, placeholder: 'API key', autocomplete: 'off', dir: 'ltr', onchange: () => updateSettings({ aiKey: key.value.trim() }) }) as HTMLInputElement;
+  const key = h('input', { type: 'password', value: s.aiKey, placeholder: t('apiKeyPh'), autocomplete: 'off', dir: 'ltr', onchange: () => updateSettings({ aiKey: key.value.trim() }) }) as HTMLInputElement;
   const keyLink = h('a', { class: 'btn small', href: providerInfo().keyUrl, target: '_blank', rel: 'noopener', hidden: !providerInfo().keyUrl }, icon('external'), t('getKey')) as HTMLAnchorElement;
   const model = h('input', { type: 'text', value: s.aiModel, placeholder: providerInfo().model, dir: 'ltr', spellcheck: 'false', onchange: () => updateSettings({ aiModel: model.value.trim() }) }) as HTMLInputElement;
   // "Browse models": asks the provider for its list with the key entered, then lets the reader pick one.
@@ -88,7 +88,7 @@ export function translationPanel(extra?: HTMLElement, toGlossary?: () => void, b
     local,
     custom,
     ...(cloudFields.push(
-      field('API key', h('div', { class: 'ai-input-row' }, key, keyLink)),
+      field(t('apiKeyPh'), h('div', { class: 'ai-input-row' }, key, keyLink)),
       field(t('aiModel'), h('div', { class: 'ai-input-row' }, model, modelsBtn), t('aiModelHint')),
       field(t('aiBaseUrl'), url)), cloudFields),
     langField,

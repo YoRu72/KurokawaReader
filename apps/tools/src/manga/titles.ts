@@ -11,13 +11,17 @@ import type { EditionId, Lang, Work, WorkTitle } from './types';
 const ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii'];
 /** What was worked out of a text, kept: a screen of works is put together again with every answer that comes in. */
 function keep<T>(make: (s: string) => T, max = 20_000): (s: string) => T { const had = new Map<string, T>(); return (s) => { let v = had.get(s); if (v === undefined) { if (had.size >= max) had.clear(); had.set(s, (v = make(s))); } return v; }; }
+/** A name as it is put to a catalogue or a source: with the plain signs of a keyboard. (Asked for «Hell’s Paradise», AniList
+ *  brings other works than for «Hell's Paradise»; sources and phones write the first.) */
+export const askable = (s: string): string => s.replace(/[’‘ʼ´`＇]/g, "'").replace(/[“”„＂]/g, '"').replace(/[‐‑‒–—―]/g, '-').replace(/\s+/g, ' ').trim();
 /* ---------- the same name, however it is written ---------- */
 /** Long vowels of romanised Japanese written the three ways they are (Shounen, Shōnen, Shonen). */
 const longVowels = (s: string): string => s.replace(/ou|oo/g, 'o').replace(/uu/g, 'u');
 /** A title's name as compared: no case, accents, spaces or punctuation; every script kept; «wo» and «o», «gyaru» and
  *  «gal» are one word romanised two ways. */
 export const normTitle: (title: string) => string = keep((title) => {
-  const f = fold(title).replace(/&/g, ' and ').replace(/[+＋](?=\s*(?:$|[-–—~〜～:：(]))/g, ' plus ').replace(/\bwo\b/g, 'o').replace(/\bgyaru\b/g, 'gal').replace(/\b(part|season|vol|volume|book|act) ([ivx]+)\b/g, (all, w: string, r: string) => (ROMAN.includes(r) ? `${w} ${ROMAN.indexOf(r) + 1}` : all));
+  // («HUNTER×HUNTER», «OPM × Dangan Tenshi»: most sites write the sign as an x.)
+  const f = fold(title).replace(/(?<=[\p{L}\p{N}] ?)×(?= ?[\p{L}\p{N}])/gu, 'x').replace(/&/g, ' and ').replace(/[+＋](?=\s*(?:$|[-–—~〜～:：(]))/g, ' plus ').replace(/\bwo\b/g, 'o').replace(/\bgyaru\b/g, 'gal').replace(/\b(part|season|vol|volume|book|act) ([ivx]+)\b/g, (all, w: string, r: string) => (ROMAN.includes(r) ? `${w} ${ROMAN.indexOf(r) + 1}` : all));
   const bare = longVowels(f.replace(/[^\p{L}\p{N}\p{M}]+/gu, ''));
   // (A title made only of signs — «×××», «!?» — is compared as it stands.)
   return bare || f.replace(/\s+/g, '');
@@ -27,13 +31,15 @@ export const scriptOf = (s: string): Script => (/\p{Script=Latin}/u.test(s) ? 'l
 
 /* ---------- what a title says besides the name ---------- */
 const words = (s: string): Set<string> => new Set(s.split('|').map((w) => fold(w)));
-const COLOUR = words('color|colour|colored|coloured|colorized|colourized|colorised|colourised|colors|colours|couleur|couleurs|colorido|colorida|coloreado|coloreada|colori|farbe|farbig|renkli|berwarna|цветная|цветной|цвете|ملون|ملونة|بالألوان|カラー|カラー版|フルカラー|フルカラー版|彩色|彩色版|全彩|全彩版|컬러|컬러판|풀컬러');
+const COLOUR = words('color|colour|cor|cores|colored|coloured|colorized|colourized|colorised|colourised|colors|colours|couleur|couleurs|colorido|colorida|coloreado|coloreada|colori|farbe|farbig|renkli|berwarna|цветная|цветной|цвете|ملون|ملونة|بالألوان|カラー|カラー版|フルカラー|フルカラー版|彩色|彩色版|全彩|全彩版|컬러|컬러판|풀컬러');
 const FAN = words('fan|fans|fanmade|amateur|unofficial|неофициальный|неофициальная|المعجبين');
 /** Words that may stand beside a colour or edition word without changing what it says. */
-const FILLER = words('official|officiel|officielle|oficial|ufficiale|offizielle|full|complete|digital|version|ver|edition|edicion|edicao|volume|volumes|vol|comics|comic|webtoon|release|a|en|in|the|в|公式|版|رسمي|رسمية|نسخة|النسخة|الرسمية');
+const FILLER = words('official|officiel|officielle|oficial|ufficiale|offizielle|full|complete|digital|version|ver|edition|edicion|edicao|volume|volumes|vol|comics|comic|webtoon|release|a|em|en|in|the|todo|versao|версия|издание|в|公式|版|رسمي|رسمية|نسخة|النسخة|الرسمية');
 /** «… version», «… edition» of the same pages: a book of a web comic, a new printing. */
-const EDITION = words('book|print|printed|remastered|remaster|uncensored|censored|deluxe|omnibus|collected|collectors|collector|bunko|revised|new|reprint|perfect|premium|hd|hq|kanzenban|tankobon|tankoubon|wide|digital|complete|full|definitive');
-const EDITION_HEAD = words('version|ver|edition|edicion|edicao|版');
+const EDITION = words('book|print|printed|remastered|remaster|uncensored|censored|deluxe|omnibus|collected|collectors|collector|bunko|revised|new|reprint|perfect|premium|hd|hq|kanzenban|tankobon|tankoubon|wide|digital|complete|full|definitive|black|anniversary|master|masters|ultimate|library|eternal|colossal|hardcover|vizbig|signature|box|set|boxset|all in one');
+/** … and those that say it alone, in a bracket. (Folded text.) */
+const BOOKS = /^(?:kanzen|bunko|shin ?sou?|ai ?zou?|wide)[ -]?ban$|^(?:tank(?:ou?|ō)bon|omnibus|deluxe|vizbig|remaster(?:ed)?|volumes?(?: (?:version|ver|edition))?|box ?set|\d in \d(?: \S+)?|all in one(?: edition)?)$/;
+const EDITION_HEAD = words('version|ver|edition|edicion|edicao|версия|издание|版');
 /** Said of the copy, never part of the name (a bracket holding only these is dropped). */
 const COPY = words('scan|scans|scanlation|scanlated|official|manga|manhwa|manhua|comic|comics|webtoon|ongoing|hiatus|hq|hd|translated|translation|translate|sub|subbed|version|ver|مترجم|مترجمة|مترجمه|مستمرة|مانجا|مانغا|مانهوا|مانها|رسمي|漫画|漫画版|マンガ|コミック|コミック版|コミックス|コミカライズ|만화|単行本|单行本|単話|単話版|分冊版|合本版|通常版|限定版|連載中|連載|连载中|连载|進行中|进行中|연재|연재중|翻訳|翻译|번역');
 const RAW = words('raw|raws|生肉|خام');
@@ -129,7 +135,8 @@ const mark: (inner: string) => Marks | null = keep((inner) => {
   if (ADULT.test(phrase)) return { adult: true };
   if (/^(?:19|20)\d\d$/.test(phrase)) return { year: Number(phrase) };
   const run = chapterSpan(inner.trim()); if (run && run.at === 0) return run.m;
-  const ws = phrase.split(' ').filter((w) => !/^\d+$/.test(w)); if (!ws.length) return null;
+  if (BOOKS.test(phrase)) return { edition: 'other', label: inner.trim() };
+  const ws = phrase.split(' ').filter((w) => !/^\d+(?:st|nd|rd|th)?$/.test(w)); if (!ws.length) return null;
   const colour = ws.some((w) => COLOUR.has(w)), fan = ws.some((w) => FAN.has(w));
   if (colour && ws.every((w) => COLOUR.has(w) || FAN.has(w) || FILLER.has(w))) return { edition: fan ? 'fan-colour' : 'colour', label: inner.trim() };
   const lang = [...ws].reverse().map((w) => LANGS.get(w)).find(Boolean);
@@ -139,24 +146,27 @@ const mark: (inner: string) => Marks | null = keep((inner) => {
   return null;
 });
 /** The same said without brackets, at the end: «… Color-ban», «… Digital Colored Comics», «… カラー版», «… Kanzenban». */
-const TAIL_COLOUR = /[\s:,–—-]*(?:(?:\s(?:full[ -])?colou?r(?:ed)?[ -]?(?:ban|edition|version))|(?:\s(?:official|fully|digital(?:ly)?) (?:(?:official|full|digital) )*colou?red(?: comics?| edition| version)?)|(?:[:–—-]\s*(?:official |full |digital )*colou?red(?: comics?| edition| version)?)|(?:[:–—-]\s*colou?r digital)|(?:(?:フル)?カラー版)|(?:全?彩色?版)|(?:\s?컬러판))\s*$/iu;
-const TAIL_OTHER = /[\s:,–—-]+(?:(?:kanzen|bunko|shinsou|shinsō|aizou|aizō|wide)[ -]?ban|完全版|文庫版|新装版|愛蔵版|ワイド版)\s*$/iu;
+const TAIL_COLOUR = /[\s:,–—-]*(?:(?:\s(?:full[ -])?colou?r(?:ed)?[ -]?(?:ban|edition|version))|(?:\s(?:official|fully|digital(?:ly)?) (?:(?:official|full|digital) )*colou?red(?: comics?| edition| version)?)|(?:[:–—-]\s*(?:official |full |digital )*colou?red(?: comics?| edition| version)?)|(?:[:–—-]\s*colou?r digital)|(?:\sfull[ -]colou?r(?:ed)?)|(?:(?:フル)?カラー版)|(?:全?彩色?版)|(?:\s?(?:풀 ?)?컬러판)|(?:\s(?:بالألوان|بالالوان|(?:ال)?نسخ[ةه] (?:ال)?ملون[ةه]|الملون[ةه]?)))\s*$/iu;
+const TAIL_OTHER = /[\s:,–—-]+(?:(?:kanzen|bunko|shinsou?|shinsō|aizou?|aizō|wide)[ -]?ban|完全版|文庫版|新装(?:再編)?版|愛蔵版|ワイド版|豪華版|(?:完全)?復刻版|典藏版|珍藏版|爱藏版|愛藏版|文库版|(?:완전|애장|신장|개정)판)\s*$/iu;
+/** … «: The Perfect Edition», «… Deluxe Edition», «… 3-in-1», «… Omnibus». (Not «Special», «Limited», «Short Story»: those are stories of their own.) */
+const TAIL_PRINT = /[\s:,–—-]+(?:(?:the )?(?:(?:perfect|deluxe|complete|definitive|ultimate|collector['’]?s?|master['’]?s?|black|library|eternal|colossal|fullmetal|hardcover|vizbig|signature|premium|revised|remastered|omnibus|\d+(?:st|nd|rd|th) anniversary|anniversary|\d[- ]in[- ]\d|all[- ]in[- ]one) )+edition|omnibus|vizbig|\d[- ]in[- ]\d)\s*$/iu;
 /** Words at the end that are the copy's: never after a word they belong to («In the Raw», «Special One-Shot»). */
 const TAIL_WORDS: [RegExp, Marks][] = [
   [/(?<!\b(?:the|in|a|an|of|so|and|or))[\s:,–—-]+raws?$/iu, { raw: true }], [/\s+(?:生肉|خام)$/u, { raw: true }],
   [/(?<!\b(?:special|the|a|an|my|first|last|bonus|another|and|of|manga|new))[\s:,–—-]+one[ -]?shot$/iu, { format: 'oneshot' }], [/[\s:–—-]+(?:読み?切り?|读切|讀切|단편|و?ا?ن[ -]?شوت)$/u, { format: 'oneshot' }],
+  [/\s*[:–—-]\s*pilot(?: chapter| version)?$|\s+pilot chapter$|[\s:–—-]+pre-?seriali[sz]ation$/iu, { format: 'oneshot', pilot: true }],
   [/\s*[@＠]\s*comics?$/iu, {}], [/\s+(?:مترجمة?|مترجمه|بالعربية?|بالعربي|كاملة?|كامله)$/u, { lang: 'ar' }], [/\s+(?:المانجا|مانجا|مانغا|مانهوا|مانها)$/u, {}],
   [/\s+(?:Scan(?:s|trad)?\s+)?(?:VF|VOSTFR)$/u, { lang: 'fr' }], [/\s+en español$/iu, { lang: 'es' }], [/\s+완결$/u, { complete: true }],
 ];
 const HEAD_WORDS = /^(?:مانجا|مانغا|مانجة|مانهوا|مانها|المانجا|المانهوا)\s+(?=\S)/u;
 /** «Manga …», «… Manga»: as often the name itself. */
-const MAYBE_WORDS = /^(?:manga|manhwa|manhua|webtoon|漫画|マンガ|만화|رواية)[\s:]+(?=\S)|[\s:–—-]+(?:manga|manhwa|manhua|webtoon|漫画|만화|english|raw scans?)$/iu;
+const MAYBE_WORDS = /^(?:manga|manhwa|manhua|webtoon|漫画|マンガ|만화|رواية)[\s:]+(?=\S)|[\s:–—-]+(?:manga|manhwa|manhua|webtoon|漫画|만화|english|raw scans?|colou?red|pilot|colorido|a color|en couleurs?|ملون[ةه]?)$/iu;
 /** «… + Omake»: the work, and something more in the same upload. */
 const BONUS = /^(.+?)\s*[+＋]\s*(?:omake|bonus|extras?|おまけ|オマケ|付録|特典|부록)(?!\p{L}).*$/iu;
 const LAST = /\s*(?:\(([^()]*)\)|（([^（）]*)）|\[([^[\]]*)\]|［([^［］]*)］|【([^【】]*)】|\{([^{}]*)\})\s*$/u;
 const FIRST = /^(?:\[([^[\]]+)\]|【([^【】]+)】|［([^［］]+)］)\s*/u;
 const CIRCLE = /^(.+?)\s*[(（]([^()（）]+)[)）]$/u;
-const quick = /[+＋([{｛【（［「『〈《〔|｜@＠/／ー版切ا-ي완편권화話话回巻卷]|colou?r|raws?$|shot$|ban$|manga|manhwa|manhua|webtoon|漫画|만화|\d$|VF$|VOSTFR$| (?:-|–|—|by) |english$|español$|生肉$/iu;
+const quick = /[+＋([{｛【（［「『〈《〔|｜@＠/／ー版切ا-ي완편권화話话回巻卷]|colou?r|raws?$|shot$|ban$|edition$|omnibus$|vizbig$|pilot|seriali|colorido$|couleurs?$|판$|manga|manhwa|manhua|webtoon|漫画|만화|\d$|VF$|VOSTFR$| (?:-|–|—|by) |english$|español$|生肉$/iu;
 
 function read(title: string, whole: boolean): TitleRead {
   const raw = title.normalize('NFC').replace(/\s+/g, ' ').trim(); if (!quick.test(raw) && !DOUJIN.test(fold(raw))) return { base: raw };
@@ -174,9 +184,9 @@ function read(title: string, whole: boolean): TitleRead {
     again = false;
     const b = LAST.exec(s); if (b && b.index > 0 && lettered(s.slice(0, b.index))) { const inner = (b[1] ?? b[2] ?? b[3] ?? b[4] ?? b[5] ?? b[6] ?? '').trim(); const round = b[1] !== undefined || b[2] !== undefined; if (strange.length < 5 && !(FIRST.test(s) && !lettered(s.slice(0, b.index).replace(FIRST, '')))) { strange.unshift({ open: round ? '(' : '[', text: inner, as: b[0] }); s = s.slice(0, b.index).trim(); again = true; continue; } }
     // (A word after an unread bracket belongs to what that bracket is part of: only ends are cut.)
-    const cut = (at: number, m: Marks): void => { if (at > 0 && lettered(s.slice(0, at)) && !numbered(s.slice(0, at))) { take(m); s = s.slice(0, at).replace(/[\s:,–—-]+$/, '').trim(); again = true; } };
+    const cut = (at: number, m: Marks): void => { if (at > 0 && lettered(s.slice(0, at)) && !/^(?:the|an?|my|our|your)$/i.test(s.slice(0, at)) && !numbered(s.slice(0, at))) { take(m); s = s.slice(0, at).replace(/[\s:,–—-]+$/, '').trim(); again = true; } };
     const c = TAIL_COLOUR.exec(s); if (c && c.index > 0 && !/\bin$/i.test(s.slice(0, c.index))) { cut(c.index, { edition: 'colour', label: c[0].replace(/^[\s:,–—-]+/, '').trim() }); continue; }
-    const o = TAIL_OTHER.exec(s); if (o && o.index > 0) { cut(o.index, { edition: 'other', label: o[0].replace(/^[\s:,–—-]+/, '').trim() }); continue; }
+    const o = TAIL_OTHER.exec(s) ?? TAIL_PRINT.exec(s); if (o && o.index > 0) { cut(o.index, { edition: 'other', label: o[0].replace(/^[\s:,–—-]+/, '').trim() }); continue; }
     const run = chapterSpan(s);
     if (run && run.at > 0 && lettered(s.slice(0, run.at)) && !numbered(s.slice(0, run.at))) {
       // (One chapter, «Ch. 5», is less sure than «Ch. 1-3» or «全3話»; and where it may be a chapter's own name, none is cut.)
@@ -227,6 +237,9 @@ export function readTitle(title: string, o: { authors?: readonly string[] } = {}
   // («Tatsuki Fujimoto Short Stories»: with or without the name it is the same book, if it is his.)
   const bare = withoutName(r.base, o.authors); return bare ? { ...r, doubts: [...(r.doubts ?? []), { name: bare }] } : r;
 }
+
+/** A chapter's name that says no more than that it is all there is: «Oneshot», «ون شوت», «読み切り», «Pilot». */
+export const saysOneshot = (name: string): boolean => { const p = tokens(name).join(' '); return ONESHOT.test(p) || PILOT.test(p) || readTitle(name).format === 'oneshot'; };
 
 /* ---------- parts and seasons ---------- */
 const DAI = ['', 'ichi', 'ni', 'san', 'yon', 'go', 'roku', 'nana', 'hachi', 'kyuu', 'juu'];
@@ -337,7 +350,8 @@ function withoutName(title: string, authors: readonly string[]): string | null {
  *  `prefer` says, else the first. */
 export function shownTitle(w: Pick<Work, 'titles'>, o: { lang?: Lang; prefer?: 'lang' | 'romaji' | 'english' | 'native'; origin?: string } = {}): string {
   const main = w.titles.filter((x) => x.kind === 'main'); const all = [...main, ...w.titles.filter((x) => x.kind !== 'main')];
-  const find = (xs: WorkTitle[], l: Lang | undefined): string | undefined => (l ? (xs.find((x) => langMatch(x.lang ?? UNKNOWN, l) === 2) ?? xs.find((x) => langMatch(x.lang ?? UNKNOWN, l) === 1))?.text : undefined);
+  const is = (k: Lang | undefined, l: Lang, n: 1 | 2): boolean => langMatch(k ?? UNKNOWN, l) === n; const best = (xs: WorkTitle[], l: Lang): WorkTitle | undefined => xs.find((x) => is(x.lang, l, 2)) ?? xs.find((x) => x.also?.some((k) => is(k, l, 2)));
+  const find = (xs: WorkTitle[], l: Lang | undefined): string | undefined => (l ? (best(xs.filter((x) => x.kind === 'main'), l) ?? best(xs, l) ?? xs.find((x) => is(x.lang, l, 1)))?.text : undefined);
   const romaji = all.find((x) => /-Latn$/.test(x.lang ?? ''))?.text; const english = find(main, 'en') ?? find(all, 'en'); const native = find(main, o.origin) ?? find(all, o.origin);
   const mine = find(all, o.lang);
   const order = o.prefer === 'romaji' ? [romaji, english] : o.prefer === 'english' ? [english, romaji] : o.prefer === 'native' ? [native, romaji] : [mine, english, romaji];

@@ -27,11 +27,14 @@ export async function addonInstalled(): Promise<boolean> {
   const { statusKept } = await import('../packs'); const st = await statusKept().catch(() => null);
   return !!st?.gif?.version;
 }
-/** The engine a GIF is made with now: «addon» when chosen or (Automatic) installed; «builtin» otherwise. */
-export async function engineNow(): Promise<'addon' | 'builtin'> {
-  const e = gifEngine(); if (e === 'builtin') return 'builtin';
-  if (await addonInstalled()) return 'addon';
-  return 'builtin';
+/** What makes a GIF here: the add-on, the app's own encoder, or — a phone's build without it — ffmpeg's palette,
+ *  which knows a frame rate, a width and a loop count and nothing else («basic»). */
+export type GifMaker = 'addon' | 'builtin' | 'basic';
+/** The engine a GIF is made with now: «addon» when chosen or (Automatic) installed; the app's own otherwise. */
+export async function engineNow(): Promise<GifMaker> {
+  if (gifEngine() !== 'builtin' && (await addonInstalled())) return 'addon';
+  if (window.kurokawaTools || !ktPlugin()) return 'builtin';
+  return (await (await import('./gifPhone')).phoneGifHere()) ? 'builtin' : 'basic';
 }
 
 /** A refusal or failure in words the user reads (the disk, the frame cap, the add-on missing). */

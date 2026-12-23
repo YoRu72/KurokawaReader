@@ -15,6 +15,7 @@ import { adultOn, alwaysOut, choicesNow, onPolicyChange, queryNow, ratingsNow, r
 import { emptyQuery, setTri, toLink, type MangaQuery, type SavedSearch, type TypeId } from '../../manga/query';
 import { askAniList, planAniList } from '../../manga/askAniList';
 import { tagById, tagName } from '../../manga/tags';
+import { onRated } from '../../manga/rating';
 import type { Work, WorkFacts } from '../../manga/types';
 import { buildWorks } from '../../manga/works';
 import { mangaHero } from './hero';
@@ -86,6 +87,6 @@ export function render(body: HTMLElement): () => void {
   const again = (): void => { drawReading(); hero.marks(); markCards(body); };
   void Promise.all([ready().catch(() => undefined), kept()]).then(() => { if (!signal.aborted) whole(); }); drawReading();
   window.addEventListener('kt-manga-lib', again, { signal }); window.addEventListener('kt-manga-prefs', () => { if (!signal.aborted) { draw(); row = ''; drawReading(); } }, { signal });
-  const offs = [onPolicyChange(whole), ...(isPc() ? [] : [pullToRefresh(body, () => load(true))])];
+  const offs = [onPolicyChange(whole), onRated((lists) => { if (lists && !signal.aborted) { draw(); row = ''; drawReading(); } }), ...(isPc() ? [] : [pullToRefresh(body, () => load(true))])];
   return () => { stop.abort(); hero.stop(); for (const f of offs) f(); body.classList.remove('dc-page', 'mgs-discover'); };
 }

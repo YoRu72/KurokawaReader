@@ -3,17 +3,18 @@
 // the menu of a row, and what is said when there is nothing to show.
 import css from '../../styles/manga-days.css' with { type: 'text' };
 import { calendarPref, dateLocale, formatHijri, getLang, localDigits, t } from '../../i18n';
-import { keptCover, pictureSrc } from '../../manga/covers';
 import { numberOf } from '../../manga/historyRows';
 import { langTag, UNKNOWN } from '../../manga/lang';
 import { onPolicyChange } from '../../manga/policy';
 import { mangaPrefs } from '../../manga/prefs';
+import { onRated } from '../../manga/rating';
 import { sourceName } from '../../manga/sourceNames';
 import type { shownTitle } from '../../manga/titles';
 import type { ChapterKey, Lang, Work } from '../../manga/types';
 import { dayOf, dayStart, type Day } from '../../manga/upcoming';
 import { back } from '../../router';
 import { pushLayer } from '../../ui/backstack';
+import { showCover } from './coverView';
 import { debounce, h, icon, iconButton, openSheet } from '../../ui/dom';
 
 export type Key = Parameters<typeof t>[0];
@@ -73,17 +74,8 @@ export function from(id: string, lang?: Lang): HTMLElement | null {
   return h('span', { class: 'mgd-from' }, s ? face(s) : null, h('span', { class: 'mgd-cut' }, s ? h('bdi', null, s.name) : null, s && words ? ' · ' : null, words ? h('bdi', { lang: l }, words) : null));
 }
 
-/** A work's cover: the library's own copy, else asked for once the row has stood still a moment; the first letter of
- *  its name until then, and for good when there is no picture. */
-export function cover(w: Pick<Work, 'key' | 'cover'>, title: string, keys: readonly string[] = [w.key]): HTMLElement {
-  const el = h('span', { class: 'mgd-cover', 'aria-hidden': 'true' }, h('i', null, [...title.trim()][0]?.toLocaleUpperCase() ?? '')); const img = h('img', { alt: '', decoding: 'async', draggable: 'false' }) as HTMLImageElement; let done: (() => void) | null = null;
-  img.addEventListener('load', () => { el.classList.add('in'); done?.(); }); img.addEventListener('error', () => { img.remove(); done?.(); });
-  const get = async (): Promise<void> => {
-    if (!el.isConnected) return; for (const k of keys) { const b = await keptCover(k); if (b) { const src = URL.createObjectURL(b); done = () => URL.revokeObjectURL(src); el.append(img); img.src = src; return; } }
-    if (!w.cover) return; const p = await pictureSrc(w.cover); done = p.release; if (!el.isConnected) { p.release(); return; } el.append(img); img.src = p.src;
-  };
-  setTimeout(() => void get().catch(() => undefined), 60); return el;
-}
+/** A work's cover; the first letter of its name until it is there, and for good when nobody has one. */
+export const cover = (w: Work, title: string, keys: readonly string[] = [w.key]): HTMLElement => showCover(h('span', { class: 'mgd-cover', 'aria-hidden': 'true' }, h('i', null, [...title.trim()][0]?.toLocaleUpperCase() ?? '')), w, { keys });
 
 /* ---------- the page ---------- */
 export interface Page { el: HTMLElement; body: HTMLElement; actions: HTMLElement; /** Under the bar, above what scrolls. */ under: HTMLElement; search?: { words: () => string; open: () => void; close: () => boolean; /** Whether there is anything to search at all. */ offer: (on: boolean) => void }; /** The page is left. */ drop: () => void }
@@ -99,11 +91,13 @@ export function page(host: HTMLElement, title: string, o: { cls: string; home?: 
     off = pushLayer({ kind: 'search', name: 'manga-days', on: () => el.isConnected && (pc ? !!input.value : !field!.hidden), back: () => { if (!pc) return close(); input.value = ''; clear.hidden = true; on(''); return true; } });
   }
   actions.append(...(o.actions ?? []));
-  const el = h('div', { class: `view mgd ${o.cls}` }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => { if (!search?.close()) back(o.home ?? '/manga'); }), h('div', { class: 'title' }, h('span', { role: 'heading', 'aria-level': '1' }, title)), actions), o.tabs ?? null, under, body);
+  // (Under the section's own tabs there is no second bar: the tab says the name, and what can be done stands beside the filters.)
+  const inside = host.classList.contains('anime-body'); if (inside) host.classList.add('mgd-in');
+  const el = h('div', { class: `view mgd ${o.cls}` }, inside ? null : h('header', { class: 'topbar' }, iconButton('back', t('back'), () => { if (!search?.close()) back(o.home ?? '/manga'); }), h('div', { class: 'title' }, h('span', { role: 'heading', 'aria-level': '1' }, title)), actions), o.tabs ?? null, inside ? h('div', { class: 'mgd-top' }, under, actions) : under, body);
   body.addEventListener('scroll', () => el.classList.toggle('down', body.scrollTop > 2), { passive: true });
   // («/» or Ctrl+F: the search, as on the app's other pages.)
   if (pc && search) el.addEventListener('keydown', (e) => { if ((e.key === '/' && !(e.target as HTMLElement).closest('input, textarea')) || (e.key === 'f' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); search!.open(); } });
-  host.append(el); return { el, body, actions, under, search, drop: () => { off?.(); el.remove(); } };
+  host.append(el); return { el, body, actions, under, search, drop: () => { off?.(); el.remove(); host.classList.remove('mgd-in'); } };
 }
 
 /** Nothing here yet, or something went wrong, and what can be done about it. */
@@ -121,12 +115,12 @@ export function actMenu(title: string, acts: (Act | null | false)[], at: Event |
   const sheet = openSheet(title, t('close'), { at }); const el = sheet.body.closest<HTMLElement>('.sheet'); el?.classList.add('mgd-menu'); if (top && !isPc()) { el?.classList.add('topped'); sheet.body.append(top); }
   for (const a of acts) if (a) sheet.body.append(h('button', { type: 'button', class: `dest-row ${a.danger ? 'danger' : ''}`, onclick: () => { sheet.close(); a.run(); } }, flips(icon(a.icon), a.icon), h('span', { class: 'grow' }, h('span', null, a.label), a.note ? h('small', null, a.note) : null), a.end ? h('span', { class: 'mgd-end' }, a.end) : null));
 }
-/** Called again when the page is come back to, or when what may be shown changes. `path`: its address. */
+/** Called again when the page is come back to, or when what may be shown, or what is known of it, changes. `path`: its address. */
 export function whenBack(el: HTMLElement, path: string, run: () => void): () => void {
   let here = true; const go = debounce(() => { if (el.isConnected) run(); }, 60); const see = (): void => { if (!document.hidden && here) go(); };
   const route = (): void => { const now = location.hash.replace(/^#/, '').split('?')[0] === path; if (now && !here) go(); here = now; };
-  window.addEventListener('hashchange', route); document.addEventListener('visibilitychange', see); window.addEventListener('kt-manga-prefs', go); const off = onPolicyChange(go);
-  return () => { window.removeEventListener('hashchange', route); document.removeEventListener('visibilitychange', see); window.removeEventListener('kt-manga-prefs', go); off(); };
+  window.addEventListener('hashchange', route); document.addEventListener('visibilitychange', see); window.addEventListener('kt-manga-prefs', go); const off = onPolicyChange(go), unrated = onRated((lists) => { if (lists) go(); });
+  return () => { window.removeEventListener('hashchange', route); document.removeEventListener('visibilitychange', see); window.removeEventListener('kt-manga-prefs', go); off(); unrated(); };
 }
 /** «5 minutes ago», in the app's language. */
 export function ago(at: number, now = Date.now()): string {

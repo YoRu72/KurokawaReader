@@ -140,7 +140,7 @@ function fake({ lang, mode }) {
       btns: [...e.querySelectorAll('.bat-eq-row > .btn')].map((b) => Math.round(b.getBoundingClientRect().width)) }));
     check('the card: its title, the two definitions with their ids and switches', card.title === (AR ? 'تعريفات أجهزتك' : 'Your device definitions') && card.rows.length === 2 && card.rows[0].sub.includes('2222:0001') && card.rows.every((r) => r.on), card);
     check('Teach and Import: equal widths', card.btns.length === 2 && Math.abs(card.btns[0] - card.btns[1]) <= 1, card.btns);
-    check('the count as the language writes it', card.count === (AR ? 'العدد: 2' : 'Definitions: 2'), card.count);
+    check('the count as the language writes it', card.count === (AR ? 'التعريفات: 2' : 'Definitions: 2'), card.count);
     check('a built-in reader\'s product used instead says so', (await p.textContent('.bat-def[data-id="d2"]')).includes('PlayStation'));
     check('no touching controls in the card', (await touching(p, '.bat-defs button, .bat-defs input')) === 0);
     check('a file read whole: no «set aside» line', !(await p.$('.bat-defs [data-state="aside"]')));
@@ -185,7 +185,7 @@ function fake({ lang, mode }) {
     await p.waitForFunction(() => window.__calls.filter((c) => c[0] === 'import').length === 2);
     await p.waitForFunction(() => document.querySelector('.toast.error'));
     const bad = await toastText(p);
-    check('a bad file: the shell\'s reason said, nothing added', bad.includes('send') && bad.includes(AR ? 'مجهول' : 'Unknown field') && (await p.$$('.bat-def')).length === 2, bad);
+    check('a bad file: the shell\'s reason said, nothing added', bad.includes('send') && bad.includes(AR ? 'حقل غير معروف' : 'Unknown field') && (await p.$$('.bat-def')).length === 2, bad);
     await pick(file('big.json', '{"name":"' + 'x'.repeat(17000) + '"}'));
     await p.waitForFunction(() => document.querySelector('.toast.error')?.textContent.includes('16'));
     check('a file over 16 KB: refused before the shell is asked', (await calls(p, 'import')).length === 2);
@@ -238,7 +238,7 @@ function fake({ lang, mode }) {
     check('a look every second while listening', true);
     await p.click('.bat-t-marks [data-mark="full"]'); await p.click('.bat-t-marks [data-mark="charging"]');
     await p.waitForSelector('.bat-t-cand[data-weak="true"]');
-    check('one level mark: proposals marked as not yet sure', (await p.textContent('.bat-t-cands')).includes(AR ? 'مستوًى واحدًا' : 'Only one level'));
+    check('one level mark: proposals marked as not yet sure', (await p.textContent('.bat-t-cands')).includes(AR ? 'مستوى واحدًا' : 'Only one level'));
     await p.evaluate(() => window.__setLevel(52, false));
     await p.click('.bat-t-marks [data-mark="half"]'); await p.click('.bat-t-marks [data-mark="notCharging"]');
     await p.evaluate(() => window.__setLevel(14, false));
@@ -247,7 +247,7 @@ function fake({ lang, mode }) {
     const cand = await p.$eval('.bat-t-cand[data-key="4:3:255"]', (e) => e.textContent);
     check('the best proposal chosen, explained, with its preview', cand.includes(AR ? 'التقرير 4، البايت 3' : 'Report 4, byte 3') && cand.includes('100') && cand.includes('52') && cand.includes('14') && cand.includes(AR ? 'من 0 إلى 100' : '0 to 100') && cand.includes(AR ? '14٪' : '14%'), cand);
     const charge = await p.$$eval('.bat-t-cands', (els) => [...els[1].querySelectorAll('.bat-t-cand')].map((e) => e.textContent));
-    check('the charging proposal and «no charging bit»', charge.length === 2 && charge[0].includes(AR ? 'البِتّ 7' : 'bit 7'), charge);
+    check('the charging proposal and «no charging bit»', charge.length === 2 && charge[0].includes(AR ? 'البت 7' : 'bit 7'), charge);
     await p.click('.bat-t-cand[data-key="4:4:7"]');
     check('the marks listed', (await p.textContent('.bat-t-marked')).includes(AR ? 'منخفضة' : 'Low'));
     check('the listening step: no touching controls', (await touching(p, '.bat-teach button, .bat-teach input')) === 0);
@@ -310,7 +310,7 @@ function fake({ lang, mode }) {
     await p.waitForSelector('.bat-defs');
     check('Linux: the card is there', true);
     const aside = await p.textContent('.bat-defs [data-state="aside"]').catch(() => '');
-    check('a damaged definitions file set aside: said calmly in the card', aside.includes('battery-defs.json.bad') && aside.includes(AR ? 'نُحّي جانبًا' : 'kept aside'), aside);
+    check('a damaged definitions file set aside: said calmly in the card', aside.includes('battery-defs.json.bad') && aside.includes(AR ? 'حُفظ جانبًا' : 'kept aside'), aside);
     await ctx.close();
   }
   {

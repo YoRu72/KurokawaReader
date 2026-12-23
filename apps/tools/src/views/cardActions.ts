@@ -38,7 +38,7 @@ async function tvRows(item: Item): Promise<MenuRow[]> {
   const rows: MenuRow[] = [];
   // (A series' own mark stands for «all watched»; «Mark all watched» also marks each aired episode.)
   const watched = lib.isSeen(item.id);
-  rows.push({ icon: watched ? 'eyeOff' : 'eye', label: watched ? t('cmUnwatched') : series ? t('cmAllWatched') : t('cmWatched'), run: () => void (async () => {
+  rows.push({ group: 'seen', icon: watched ? 'eyeOff' : 'eye', label: watched ? t('cmUnwatched') : series ? t('cmAllWatched') : t('cmWatched'), run: () => void (async () => {
     const was = { ...lib.seen() };
     if (!series) lib.setSeen(item.id, !watched);
     else if (watched) { for (const k of Object.keys(lib.seen())) if (k === item.id || k.startsWith(`${item.id}:`)) lib.setSeen(k, false); }
@@ -48,7 +48,7 @@ async function tvRows(item: Item): Promise<MenuRow[]> {
   })().catch(fail) });
   if (series && getSettings().addons.includes('tv')) {
     const f = lib.followOf(item.id); const on = !!f?.enabled;
-    rows.push({ icon: on ? 'bell' : 'download', label: on ? t('cmAutoStop') : t('cmAutoStart'), run: () => void (async () => {
+    rows.push({ group: 'seen', icon: on ? 'bell' : 'download', label: on ? t('cmAutoStop') : t('cmAutoStart'), run: () => void (async () => {
       if (on && f) { lib.dropFollow(item.id); offerUndo(t('cmAutoStopped', { name: named(item.name) }), () => { lib.saveFollow(f); void import('../tv/auto').then((a) => a.startTvAuto()); }); return; }
       const cm = await import('../tv/cinemeta'); const { tvPrefs } = await import('../tv/torrentio'); const m = await cm.meta('series', item.id);
       const last = lib.lastSeen(m); const latest = (m.videos ?? []).filter((v) => v.season > 0 && cm.aired(v)).pop();
@@ -74,13 +74,13 @@ async function animeRows(item: Item): Promise<MenuRow[]> {
         offerUndo(msg, () => void (had ? al.saveOrQueue(id, had, r.entry) : r.entry.id ? al.remove(r.entry.id, id) : Promise.resolve()).then(remount).catch(fail));
       };
       rows.push(done
-        ? { icon: 'eyeOff', label: t('cmUnwatched'), run: () => void write({ ...e!, status: 'PLANNING', progress: 0 }, t('cmMarkedUnwatched', { name: named(item.name) })).catch(fail) }
-        : { icon: 'eye', label: t('cmWatched'), run: () => void write({ status: 'COMPLETED', progress: a.episodes ?? e?.progress ?? 0, score: e?.score ?? 0, ...(e?.startedAt ? { startedAt: e.startedAt } : {}) }, t('cmMarkedWatched', { name: named(item.name) })).catch(fail) });
+        ? { group: 'seen', icon: 'eyeOff', label: t('cmUnwatched'), run: () => void write({ ...e!, status: 'PLANNING', progress: 0 }, t('cmMarkedUnwatched', { name: named(item.name) })).catch(fail) }
+        : { group: 'seen', icon: 'eye', label: t('cmWatched'), run: () => void write({ status: 'COMPLETED', progress: a.episodes ?? e?.progress ?? 0, score: e?.score ?? 0, ...(e?.startedAt ? { startedAt: e.startedAt } : {}) }, t('cmMarkedWatched', { name: named(item.name) })).catch(fail) });
     }
   } else {
     // (No account: the same mark in the app's own library.)
     const L = await import('../anime/myLibrary'); const was = L.entry(id); const done = was?.status === 'COMPLETED';
-    rows.push({ icon: done ? 'eyeOff' : 'eye', label: t(done ? 'cmUnwatched' : 'cmWatched'), run: () => void (async () => {
+    rows.push({ group: 'seen', icon: done ? 'eyeOff' : 'eye', label: t(done ? 'cmUnwatched' : 'cmWatched'), run: () => void (async () => {
       if (done) L.change(id, { status: 'PLANNING', progress: 0 });
       else { const eps = was?.eps ?? (await al.media(id).catch(() => null))?.episodes ?? undefined; L.add({ id, name: item.name, cover: item.poster, eps }); L.change(id, { status: 'COMPLETED' }); }
       offerUndo(t(done ? 'cmMarkedUnwatched' : 'cmMarkedWatched', { name: named(item.name) }), () => { if (was) L.restore(was); else L.take(id, false); });
@@ -88,7 +88,7 @@ async function animeRows(item: Item): Promise<MenuRow[]> {
   }
   if (getSettings().addons.includes('anime')) {
     const auto = await import('../anime/auto'); const r = auto.ruleOf(id); const on = !!r?.enabled;
-    rows.push({ icon: on ? 'bell' : 'download', label: on ? t('cmAutoStop') : t('cmAutoStart'), run: () => void (async () => {
+    rows.push({ group: 'seen', icon: on ? 'bell' : 'download', label: on ? t('cmAutoStop') : t('cmAutoStart'), run: () => void (async () => {
       if (on && r) { auto.dropRule(id); offerUndo(t('cmAutoStopped', { name: named(item.name) }), () => { auto.saveRule(r); auto.startAuto(); }); return; }
       // (The defaults of the auto-download page's «Add»: from the episode after the latest aired.)
       const full = await al.media(id); const aired = full.nextAiring ? full.nextAiring.episode - 1 : full.status === 'FINISHED' ? full.episodes ?? 0 : 0;
@@ -104,8 +104,8 @@ async function animeRows(item: Item): Promise<MenuRow[]> {
 export async function titleRows(item: Item): Promise<MenuRow[]> {
   const rows = await (item.kind === 'anime' ? animeRows(item) : tvRows(item)).catch(() => [] as MenuRow[]);
   const web = webPageOf(item);
-  if (web) rows.push({ icon: 'external', label: t('openInBrowser'), run: () => void import('../native').then((n) => n.openExternal(web)) });
-  if (shareLinkOf(item)) rows.push({ icon: 'share', label: t('cmShareLink'), run: () => void shareTitle(item) });
+  if (web) rows.push({ group: 'web', icon: 'external', label: t('openInBrowser'), run: () => void import('../native').then((n) => n.openExternal(web)) });
+  if (shareLinkOf(item)) rows.push({ group: 'web', icon: 'share', label: t('cmShareLink'), run: () => void shareTitle(item) });
   return rows;
 }
 
@@ -113,7 +113,7 @@ export async function titleRows(item: Item): Promise<MenuRow[]> {
  *  a video remembered under an address or a download (a local file has nothing to share). */
 export function streamLinkRow(memKey: string | undefined): MenuRow[] {
   if (!memKey || !/^(https?:|magnet:|stream:\/)/i.test(memKey)) return [];
-  return [{ icon: 'link', label: t('cmCopyStream'), run: () => void (async () => {
+  return [{ group: 'web', icon: 'link', label: t('cmCopyStream'), run: () => void (async () => {
     let link: string | undefined = /^(https?:|magnet:)/i.test(memKey) ? memKey : undefined;
     if (!link) {
       const id = memKey.slice('stream:/'.length).split('/')[0];

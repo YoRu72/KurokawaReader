@@ -252,10 +252,10 @@ function fake({ lang, mode }) {
     const pad = await p.$eval('.bat-card[data-key="xinput:0:pad"]', (e) => ({ bars: e.querySelectorAll('.bat-bars > i').length, on: e.querySelectorAll('.bat-bars > i.on').length, word: e.querySelector('.bat-word')?.textContent, pct: !!e.querySelector('.bat-pct') }));
     check('a coarse level as steps and a word, never a number', pad.bars === 5 && pad.on === 3 && !pad.pct && pad.word === (AR ? 'متوسطة' : 'Medium'), pad);
     const asleep = await p.$eval('.bat-card[data-key="hid:3333:4444:c:{M}"]', (e) => ({ cls: e.className, text: e.textContent, op: getComputedStyle(e.querySelector('.bat-who')).opacity }));
-    check('asleep: dimmed, its last reading with its age, and said', asleep.cls.includes('dim') && Number(asleep.op) < 1 && asleep.text.includes(AR ? 'نائم' : 'Asleep') && /71/.test(asleep.text), asleep);
+    check('asleep: dimmed, its last reading with its age, and said', asleep.cls.includes('dim') && Number(asleep.op) < 1 && asleep.text.includes(AR ? 'في وضع السكون' : 'Asleep') && /71/.test(asleep.text), asleep);
     const away = await p.$eval('.bat-card[data-key="bt:{K}"]', (e) => ({ cls: e.className, text: e.textContent, pct: !!e.querySelector('.bat-pct') }));
     check('not connected: no current level, dimmed, said', away.cls.includes('dim') && !away.pct && away.text.includes(AR ? 'غير متصل' : 'Not connected'), away);
-    check('not queried: said', (await p.textContent('.bat-card[data-key="hid:5555:6666:p:x"]')).includes(AR ? 'لا يُستعلَم' : 'Not queried'));
+    check('not queried: said', (await p.textContent('.bat-card[data-key="hid:5555:6666:p:x"]')).includes(AR ? 'القراءة متوقفة' : 'Not queried'));
     check('no yellow, amber or orange on the page', await p.evaluate(() => [...document.querySelectorAll('.battery-view *')].every((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.borderColor].every((x) => { const m = /rgba?\((\d+), (\d+), (\d+)/.exec(x); if (!m) return true; const [r, g, b] = m.slice(1).map(Number); return !(r > 180 && g > 100 && b < 90 && r - b > 120); }); })));
     check('no sideways overflow', (await overflow(p)) <= 1);
     // (Controls never touch: the cards apart, the menu button apart from the name.)
@@ -286,7 +286,7 @@ function fake({ lang, mode }) {
     const nq = (await calls(p)).filter((c) => c[0] === 'settings').pop();
     check('«do not query» kept', nq[1].set.noQuery.includes('bt:{H}') && nq[1].set.noQuery.includes('hid:5555:6666:p:x'), nq);
     await p.click('.bat-card[data-key="hid:5555:6666:p:x"] .bat-more');
-    check('a device not queried has no Refresh, and offers querying again', !(await p.$('.sheet [data-act="refresh"]')) && (await p.textContent('.sheet [data-act="noQuery"]')).includes(AR ? 'عاوِد' : 'again'));
+    check('a device not queried has no Refresh, and offers querying again', !(await p.$('.sheet [data-act="refresh"]')) && (await p.textContent('.sheet [data-act="noQuery"]')).includes(AR ? 'استئناف' : 'again'));
     await p.keyboard.press('Escape');
     // Settings of the page.
     await p.click('[data-name="low"]'); await p.click('.sheet .dest-row:has-text("' + (AR ? '٢٠٪' : '20%') + '"), .sheet .dest-row:has-text("20")'); await p.waitForTimeout(250);
@@ -306,10 +306,10 @@ function fake({ lang, mode }) {
     await p.waitForTimeout(150);
     check('12% under the default mark (20%): red', (await p.getAttribute('.bat-card[data-key="bt:{N}"]', 'class')).includes('low'));
     await p.click('.bat-card[data-key="bt:{N}"] .bat-more'); await p.waitForSelector('.sheet [data-act="mark"]');
-    check('the menu shows the device\'s mark (as the others)', (await p.textContent('.sheet [data-act="mark"] .bat-mark-val')) === (AR ? 'كسائر الأجهزة (20٪)' : 'Same as the others (20%)'));
+    check('the menu shows the device\'s mark (as the others)', (await p.textContent('.sheet [data-act="mark"] .bat-mark-val')) === (AR ? 'مثل باقي الأجهزة (20٪)' : 'Same as the others (20%)'));
     await p.click('.sheet [data-act="mark"]'); await p.waitForSelector('.sheet .dest-row input[type=radio]');
     const opts = (await p.$$eval('.sheet .dest-row .name', (e) => e.map((x) => x.textContent))).map(bare);
-    check('a device\'s own mark: as the others, 5–40, or no notice', opts.length === 10 && opts[9] === (AR ? 'بلا تنبيه' : 'No notice'), opts);
+    check('a device\'s own mark: as the others, 5–40, or no notice', opts.length === 10 && opts[9] === (AR ? 'بلا إشعار' : 'No notice'), opts);
     await p.waitForTimeout(450); await shot(p, 'mark');
     await p.click('.sheet .dest-row >> text=/^\\u200F?10' + (AR ? '٪' : '%') + '$/'); await p.waitForTimeout(250);
     const th = (await calls(p)).filter((c) => c[0] === 'settings').pop();
@@ -317,11 +317,11 @@ function fake({ lang, mode }) {
     check('12% over its own mark (10%): not red', !(await p.getAttribute('.bat-card[data-key="bt:{N}"]', 'class')).includes('low'));
     await p.click('.bat-card[data-key="bt:{N}"] .bat-more'); await p.waitForSelector('.sheet [data-act="mark"]');
     await p.click('.sheet [data-act="mark"]'); await p.waitForSelector('.sheet .dest-row input[type=radio]');
-    await p.click('.sheet .dest-row:has-text("' + (AR ? 'بلا تنبيه' : 'No notice') + '")'); await p.waitForTimeout(250);
+    await p.click('.sheet .dest-row:has-text("' + (AR ? 'بلا إشعار' : 'No notice') + '")'); await p.waitForTimeout(250);
     check('«no notice» kept as 0', (await calls(p)).filter((c) => c[0] === 'settings').pop()[1].set.thresholds['bt:{N}'] === 0);
     check('no notice: the card still reddens at the default mark', (await p.getAttribute('.bat-card[data-key="bt:{N}"]', 'class')).includes('low'));
     await p.click('.bat-card[data-key="bt:{N}"] .bat-more'); await p.waitForSelector('.sheet [data-act="mark"]');
-    check('the menu says «no notice»', (await p.textContent('.sheet [data-act="mark"] .bat-mark-val')) === (AR ? 'بلا تنبيه' : 'No notice'));
+    check('the menu says «no notice»', (await p.textContent('.sheet [data-act="mark"] .bat-mark-val')) === (AR ? 'بلا إشعار' : 'No notice'));
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
 
     // Piece 2: the Background group.
@@ -332,12 +332,12 @@ function fake({ lang, mode }) {
     check('no native number spinner on the page', !(await p.$('.battery-view input[type=number]')));
     const st = async (n) => p.$eval(`.bat-bg [data-row="${n}"]`, (e) => ({ on: e.querySelector('input').checked, dis: e.querySelector('input').disabled, hint: e.querySelector('small').textContent }));
     let s0 = await st('startup');
-    check('off by default; start with the system needs the background first', !(await st('background')).on && !s0.on && s0.dis && s0.hint === (AR ? 'يقتضي تشغيلَ «مواصلة العمل في الخلفية».' : 'Needs «Keep running in the background».'), s0);
+    check('off by default; start with the system needs the background first', !(await st('background')).on && !s0.on && s0.dis && s0.hint === (AR ? 'يحتاج إلى تفعيل «مواصلة العمل في الخلفية».' : 'Needs «Keep running in the background».'), s0);
     check('low notices on, fully charged off by default', (await st('notifyLow')).on && !(await st('notifyFull')).on);
     await p.click('.bat-bg [data-row="background"]'); await p.waitForTimeout(250);
     check('keep running in the background kept', JSON.stringify((await calls(p)).filter((c) => c[0] === 'settings').pop()[1].set) === JSON.stringify({ background: true }));
     s0 = await st('startup');
-    check('then the start with the system can be chosen', !s0.dis && !s0.on && s0.hint === (AR ? 'يُفتَح في علبة النظام عند تسجيل دخولك.' : 'Opens in the tray when you sign in.'), s0);
+    check('then the start with the system can be chosen', !s0.dis && !s0.on && s0.hint === (AR ? 'يُفتح في منطقة الإشعارات عند تسجيل دخولك.' : 'Opens in the tray when you sign in.'), s0);
     await p.evaluate(() => { window.__failStartup = true; });
     await p.click('.bat-bg [data-row="startup"]'); await p.waitForTimeout(300);
     const toastT = await p.evaluate(() => document.querySelector('.toast, .snackbar')?.textContent ?? '');
@@ -373,7 +373,7 @@ function fake({ lang, mode }) {
     check('a charging pad in steps: 2 of 4 with the charging mark', sw.bars === 4 && sw.on === 2 && sw.chip.includes(AR ? 'الشحن' : 'Charging') && sw.word === (AR ? '2 من 4' : '2 of 4'), sw);
     check('2 of 4 is not low, 1 of 4 would be', !sw.cls.includes('low'));
     const jl = await card('hid:057E:2006:c:{JL}');
-    check('«needs a query we do not send», said', jl.note === 'needsQuery' && jl.noteText === (AR ? 'لا يُخبر بمستواه إلا في وضعٍ لا تُشغِّله أدوات كروكاوا' : 'Tells its level only in a mode Kurokawa Tools does not switch on'), jl);
+    check('«needs a query we do not send», said', jl.note === 'needsQuery' && jl.noteText === (AR ? 'لا يبلّغ عن مستواه إلا في وضع لا تفعّله أدوات كروكاوا' : 'Tells its level only in a mode Kurokawa Tools does not switch on'), jl);
     const gs = await card('hid:3537:1098:c:{GS}');
     check('a family switched off: said with its name', gs.note === 'queryOff' && gs.noteText.includes('GameSir'), gs);
     const slot = await card('hid:28DE:1304:c:{SC}:i:02');
@@ -385,11 +385,11 @@ function fake({ lang, mode }) {
     // The card menu: the reader and its proof, quietly; the family's request only where the family sends one.
     await p.click('.bat-card[data-key="hid:054C:0CE6:c:{DS}"] .bat-more'); await p.waitForSelector('.sheet .bat-reader');
     const rd1 = await p.textContent('.sheet .bat-reader');
-    check('the menu names the reader and «ported, not yet tested on real hardware»', rd1 === (AR ? 'القارئ: PlayStation — منقولٌ لم يُختبَر بعدُ على جهازٍ حقيقي' : 'Reader: PlayStation — ported, not yet tested on real hardware'), rd1);
+    check('the menu names the reader and «ported, not yet tested on real hardware»', rd1 === (AR ? 'القارئ: PlayStation (مأخوذ من مشروع آخر ولم يُختبر بعد على جهاز حقيقي)' : 'Reader: PlayStation — ported, not yet tested on real hardware'), rd1);
     check('a passive family offers no request', !(await p.$('.sheet [data-act="padQuery"]')));
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     await p.click('.bat-card[data-key="hid:3537:1098:c:{GS}"] .bat-more'); await p.waitForSelector('.sheet [data-act="padQuery"]');
-    check('a family that must be asked: «Try reading: GameSir» in its menu', (await p.textContent('.sheet [data-act="padQuery"]')) === (AR ? 'جرِّب القراءة: GameSir' : 'Try reading: GameSir'));
+    check('a family that must be asked: «Try reading: GameSir» in its menu', (await p.textContent('.sheet [data-act="padQuery"]')) === (AR ? 'تجربة القراءة: GameSir' : 'Try reading: GameSir'));
     await p.waitForTimeout(400); await shot(p, 'pads-menu');
     await p.click('.sheet [data-act="padQuery"]'); await p.waitForTimeout(250);
     const set1 = (await calls(p)).filter((c) => c[0] === 'settings').pop();
@@ -398,7 +398,7 @@ function fake({ lang, mode }) {
     const pads = await p.$$eval('.bat-pads .bat-switch', (rows) => rows.map((r) => ({ fam: r.dataset.family, on: r.querySelector('input').checked, role: r.querySelector('input').getAttribute('role'), title: r.querySelector('.bat-sw-title').textContent, hint: r.querySelector('small').textContent })));
     check('«Controllers»: one switch per family that must be asked', JSON.stringify(pads.map((x) => x.fam)) === '["eightbitdo","gamesir","flydigi","beitong"]' && pads.every((x) => x.role === 'switch'), pads);
     check('off by default, but GameSir now on', pads.filter((x) => x.on).map((x) => x.fam).join() === 'gamesir', pads);
-    check('each says «Try reading: {family}» and «ported, not yet tested»', pads.every((x) => x.title.startsWith(AR ? 'جرِّب القراءة: ' : 'Try reading: ') && x.hint.includes(AR ? 'لم يُختبَر بعدُ' : 'not yet tested')), pads);
+    check('each says «Try reading: {family}» and «ported, not yet tested»', pads.every((x) => x.title.startsWith(AR ? 'تجربة القراءة: ' : 'Try reading: ') && x.hint.includes(AR ? 'لم يُختبر بعد' : 'not yet tested')), pads);
     check('the products it would ask are named', pads.find((x) => x.fam === 'flydigi').hint.includes('Vader 5 Pro'));
     await p.click('.bat-pads [data-row="pad-flydigi"]'); await p.waitForTimeout(250);
     const set2 = (await calls(p)).filter((c) => c[0] === 'settings').pop();
@@ -424,15 +424,15 @@ function fake({ lang, mode }) {
     const ax = await card('hid:1038:1838:c:{AX}');
     check('a mouse in steps: «14 of 20» drawn in tenths, never a percentage', ax.pct === null && ax.word === (AR ? '14 من 20' : '14 of 20') && ax.bars === 10 && ax.on === 7, ax);
     const rz = await card('hid:1532:00B6:c:{RZ}');
-    check('a family switched off: said with its brand (not a controller\'s words)', rz.note === 'queryOff' && rz.noteText === (AR ? 'القراءة موقوفة لأجهزة Razer' : 'Reading is off for Razer'), rz);
+    check('a family switched off: said with its brand (not a controller\'s words)', rz.note === 'queryOff' && rz.noteText === (AR ? 'القراءة معطّلة لأجهزة Razer' : 'Reading is off for Razer'), rz);
     const cs = await card('hid:1B1C:2B00:c:{CS}');
-    check('a receiver with no device linked: dimmed, said', cs.cls.includes('dim') && cs.note === 'unlinked' && cs.noteText === (AR ? 'لم يُوصَل بهذا المستقبِل جهاز' : 'No device linked to this receiver'), cs);
+    check('a receiver with no device linked: dimmed, said', cs.cls.includes('dim') && cs.note === 'unlinked' && cs.noteText === (AR ? 'لا يوجد جهاز مرتبط بهذا المستقبِل' : 'No device linked to this receiver'), cs);
     check('no sideways overflow (mice)', (await overflow(p)) <= 1);
     await shot(p, 'mice');
     // «Mice and keyboards»: collapsed, its count, then every family sorted by brand.
     check('«Mice and keyboards»: collapsed at first', (await p.$$('.bat-mice .bat-switch')).length === 0 && (await p.getAttribute('.bat-mice .bat-mk-toggle', 'aria-expanded')) === 'false');
     const tg = await p.textContent('.bat-mice .bat-mk-toggle');
-    check('the count, as the language writes it', tg.includes(AR ? 'العدد: 42' : '(42)'), tg);
+    check('the count, as the language writes it', tg.includes(AR ? 'إظهار الأنواع (42)' : '(42)'), tg);
     await p.click('.bat-mice .bat-mk-toggle'); await p.waitForSelector('.bat-mice .bat-switch');
     const rows = await p.$$eval('.bat-mice .bat-switch', (r) => r.map((e) => ({ fam: e.dataset.family, on: e.querySelector('input').checked, role: e.querySelector('input').getAttribute('role'), title: e.querySelector('.bat-sw-title').textContent, hint: e.querySelector('small').textContent })));
     check('one row per family, each a switch', rows.length === 42 && rows.every((x) => x.role === 'switch'), rows.length);
@@ -440,7 +440,7 @@ function fake({ lang, mode }) {
     check('sorted by brand, brands as text', JSON.stringify(titles) === JSON.stringify(titles.slice().sort((a, b) => a.localeCompare(b))) && titles.includes('Logitech') && titles.includes('Incott / Wraith'), titles.slice(0, 6));
     check('a family that sends: off by default; one that listens: on', rows.filter((x) => x.on).map((x) => x.fam).sort().join() === 'mk-rapoo,mk-xenta', rows.filter((x) => x.on));
     const hintOf = (f) => rows.find((x) => x.fam === f).hint;
-    check('each row says its way and «ported, not yet tested»', hintOf('mk-logitech').startsWith(AR ? 'يُرسِل سؤالًا عن الحال' : 'Sends a status request') && hintOf('mk-rapoo').startsWith(AR ? 'يُنصِت فحسب' : 'Listens only') && hintOf('mk-aula').startsWith(AR ? 'يُنصِت دائمًا' : 'Always listens') && rows.every((x) => x.hint.includes(AR ? 'لم يُختبَر بعدُ' : 'not yet tested')), [hintOf('mk-logitech'), hintOf('mk-aula')]);
+    check('each row says its way and «ported, not yet tested»', hintOf('mk-logitech').startsWith(AR ? 'يرسل طلب حالة' : 'Sends a status request') && hintOf('mk-rapoo').startsWith(AR ? 'يستمع فقط' : 'Listens only') && hintOf('mk-aula').startsWith(AR ? 'يستمع دائمًا' : 'Always listens') && rows.every((x) => x.hint.includes(AR ? 'لم يُختبر بعد' : 'not yet tested')), [hintOf('mk-logitech'), hintOf('mk-aula')]);
     await p.click('.bat-mice [data-row="mk-logitech"]'); await p.waitForTimeout(250);
     let set = (await calls(p)).filter((c) => c[0] === 'settings').pop();
     check('a family turned on: mkAsk kept, then a refresh asked', JSON.stringify(set[1].set.mkAsk) === '["mk-logitech"]' && (await calls(p)).some((c) => c[0] === 'refresh'), set);
@@ -467,7 +467,7 @@ function fake({ lang, mode }) {
     await p.$eval('.bat-mice', (e) => e.scrollIntoView({ block: 'start' })); await p.waitForTimeout(200); await shot(p, 'mice-families');
     // A card's menu turns its family's request on, as a controller's does.
     await p.click('.bat-card[data-key="hid:1532:00B6:c:{RZ}"] .bat-more'); await p.waitForSelector('.sheet [data-act="padQuery"]');
-    check('a mouse\'s menu: «Try reading: Razer»', (await p.textContent('.sheet [data-act="padQuery"]')) === (AR ? 'جرِّب القراءة: Razer' : 'Try reading: Razer'));
+    check('a mouse\'s menu: «Try reading: Razer»', (await p.textContent('.sheet [data-act="padQuery"]')) === (AR ? 'تجربة القراءة: Razer' : 'Try reading: Razer'));
     check('… and its reader quietly', (await p.textContent('.sheet .bat-reader')).startsWith(AR ? 'القارئ: Razer' : 'Reader: Razer'));
     await p.click('.sheet [data-act="padQuery"]'); await p.waitForTimeout(250);
     set = (await calls(p)).filter((c) => c[0] === 'settings').pop();
@@ -489,27 +489,27 @@ function fake({ lang, mode }) {
     check('the parts keep a real gap', gap >= 6, gap);
     const note = (k) => p.$eval(`.bat-card[data-key="${k}"] .bat-note`, (e) => ({ n: e.dataset.note, t: e.textContent }));
     const inCase = await note('hid:1038:230A:c:{GB}'); const nib = await note('advert:{AP}');
-    check('«both in the case» said', inCase.n === 'inCase' && inCase.t === (AR ? 'السماعتان كلتاهما في علبتهما' : 'Both earbuds are in their case'), inCase);
-    check('«not available in this build» said calmly', nib.n === 'notInBuild' && nib.t.startsWith(AR ? 'قراءتها تحتاج' : 'Reading these needs'), nib);
+    check('«both in the case» said', inCase.n === 'inCase' && inCase.t === (AR ? 'السماعتان في العلبة' : 'Both earbuds are in their case'), inCase);
+    check('«not available in this build» said calmly', nib.n === 'notInBuild' && nib.t.startsWith(AR ? 'تحتاج قراءتها' : 'Reading these needs'), nib);
     const ns = await p.$eval('.bat-card[data-key="hid:1038:12E0:c:{NP}"]', (e) => ({ word: e.querySelector('.bat-word')?.textContent, bars: e.querySelectorAll('.bat-bars > i').length, sub: e.querySelector('.bat-sub').textContent }));
     check('a headset in steps: «6 of 8», its kind said', ns.word === (AR ? '6 من 8' : '6 of 8') && ns.bars === 8 && ns.sub.includes(AR ? 'سماعة رأس' : 'Headset'), ns);
     const ph = await p.$eval('.bat-card[data-key="phonelink"]', (e) => ({ name: e.querySelector('.bat-name').textContent, sub: e.querySelector('.bat-sub').textContent, kind: e.dataset.kind }));
     check('a phone through Phone Link: a «phone» card', ph.kind === 'phone' && ph.name === 'Field Phone' && ph.sub.includes(AR ? 'هاتف' : 'Phone'), ph);
     const mic = await p.$eval('.bat-card[data-key="hid:352F:040E:c:{MC}"]', (e) => ({ kind: e.dataset.kind, sub: e.querySelector('.bat-sub').textContent, svg: e.querySelector('.bat-ic svg').innerHTML }));
-    check('D1: a microphone card — its own drawing and word', mic.kind === 'microphone' && mic.sub.includes(AR ? 'لاقط صوت' : 'Microphone') && mic.svg.includes('M5.5 11a6.5') && !mic.sub.includes('batKind'), mic);
+    check('D1: a microphone card — its own drawing and word', mic.kind === 'microphone' && mic.sub.includes(AR ? 'ميكروفون' : 'Microphone') && mic.svg.includes('M5.5 11a6.5') && !mic.sub.includes('batKind'), mic);
     check('Phone Link named as Windows names it in the page\'s language', ph.sub.includes(AR ? 'ارتباط الهاتف' : 'Phone Link') && (AR ? !ph.sub.includes('Phone Link') : true), ph.sub);
-    check('an Xbox pad named in the page\'s language', (await p.textContent('.bat-card[data-key="xinput:1:pad"] .bat-name')) === (AR ? 'يد Xbox رقم 2' : 'Xbox controller 2'));
+    check('an Xbox pad named in the page\'s language', (await p.textContent('.bat-card[data-key="xinput:1:pad"] .bat-name')) === (AR ? 'يد تحكم Xbox رقم 2' : 'Xbox controller 2'));
     check('no sideways overflow (headsets)', (await overflow(p)) <= 1);
     await shot(p, 'heads');
     // «Headsets and earbuds» and «Other»: collapsed, then every family, as «Mice and keyboards».
     check('«Headsets and earbuds» and «Other»: collapsed at first', (await p.$$('.bat-heads .bat-switch, .bat-other .bat-switch')).length === 0 && (await p.textContent('.bat-heads h3')) === (AR ? 'سماعات الرأس والأذن' : 'Headsets and earbuds') && (await p.textContent('.bat-other h3')) === (AR ? 'أجهزة أخرى' : 'Other'));
-    check('… the headsets\' count as the language writes it', (await p.textContent('.bat-heads .bat-mk-toggle')).includes(AR ? 'العدد: 18' : '(18)'));
+    check('… the headsets\' count as the language writes it', (await p.textContent('.bat-heads .bat-mk-toggle')).includes(AR ? 'إظهار الأنواع (18)' : '(18)'));
     await p.click('.bat-heads .bat-mk-toggle'); await p.waitForSelector('.bat-heads .bat-switch');
     const hr = await p.$$eval('.bat-heads .bat-switch', (r) => r.map((e) => ({ fam: e.dataset.family, on: e.querySelector('input').checked, title: e.querySelector('.bat-sw-title').textContent, hint: e.querySelector('small').textContent })));
     const ht = hr.map((x) => x.title);
     check('one switch per headset family, sorted by brand', hr.length === 18 && JSON.stringify(ht) === JSON.stringify(ht.slice().sort((a, b) => a.localeCompare(b))), ht.slice(0, 5));
     check('off by default but the ones that listen (AirPods)', hr.filter((x) => x.on).map((x) => x.fam).join() === 'hs-airpods', hr.filter((x) => x.on));
-    check('Galaxy Buds\' switch says it connects', hr.find((x) => x.fam === 'hs-galaxybuds').hint.startsWith(AR ? 'يتصل إذا شُغِّل' : 'When on, connects'), hr.find((x) => x.fam === 'hs-galaxybuds'));
+    check('Galaxy Buds\' switch says it connects', hr.find((x) => x.fam === 'hs-galaxybuds').hint.startsWith(AR ? 'عند التفعيل يتصل' : 'When on, connects'), hr.find((x) => x.fam === 'hs-galaxybuds'));
     check('the mice\' list stays shut', (await p.$$('.bat-mice .bat-switch')).length === 0);
     await p.click('.bat-heads [data-row="hs-galaxybuds"]'); await p.waitForTimeout(250);
     let set = (await calls(p)).filter((c) => c[0] === 'settings').pop();
@@ -542,7 +542,7 @@ function fake({ lang, mode }) {
     await p.waitForSelector('.bt-panel .bt-row[data-addr="00:11:22:33:44:55"]');
     const rows = await p.$$eval('.bt-paired > .bt-row', (r) => r.map((e) => ({ addr: e.dataset.addr, pic: e.querySelector('.bt-pic')?.dataset.picture, svg: !!e.querySelector('.bt-pic svg'), img: !!e.querySelector('img'), acts: [...e.querySelectorAll('.bt-act [data-act]')].map((b) => b.dataset.act), note: !!e.querySelector('.bt-note'), text: e.textContent })));
     check('the paired devices listed, each with its own drawn picture (no picture files)', rows.length === 5 && rows.every((r) => r.svg && !r.img) && JSON.stringify(rows.map((r) => r.pic)) === JSON.stringify(['headset', 'mouse', 'speaker', 'split', 'keyboard']), rows);
-    check('the count in the heading, as the language writes it', (await p.textContent('.bt-panel h4')).includes(AR ? 'العدد: 5' : '(5)'));
+    check('the count in the heading, as the language writes it', (await p.textContent('.bt-panel h4')).includes(AR ? 'الأجهزة المقترنة (5)' : '(5)'));
     const ph = rows[0];
     check('connected, with its battery (low in the error colour)', ph.text.includes(AR ? 'متصل' : 'Connected') && /9/.test(ph.text) && !!(await p.$('.bt-row[data-addr="00:11:22:33:44:55"] .bt-chip.low[data-battery="9"]')), ph);
     check('the action each device offers: disconnect / settings (LE) / connect / «press a button» (HID)', JSON.stringify(rows.map((r) => r.acts)) === JSON.stringify([['disconnect'], ['settings'], ['connect'], [], []]) && rows[3].note && rows[4].note, rows.map((r) => r.acts));
@@ -563,7 +563,7 @@ function fake({ lang, mode }) {
     check('Connect asked through btAct({ op, addr })', JSON.stringify((await calls(p)).filter((c) => c[0] === 'btAct').pop()) === JSON.stringify(['btAct', { op: 'connect', addr: '00:11:22:33:44:66' }]));
     await p.waitForSelector('.bt-row[data-addr="00:11:22:33:44:66"][aria-busy="false"] [data-act="disconnect"]');
     const tt = await p.evaluate(() => document.querySelector('.toast')?.textContent ?? '');
-    check('connected: told, and the row now offers Disconnect', tt.includes('Studio Speaker') && tt.includes(AR ? 'اتصل' : 'is connected'), tt);
+    check('connected: told, and the row now offers Disconnect', tt.includes('Studio Speaker') && tt.includes(AR ? 'تم الاتصال' : 'is connected'), tt);
     // Refused: in plain words with what to do, and the settings at hand.
     await p.evaluate(() => { window.__btPlan['00:11:22:33:44:55'] = { result: 'refused', ms: 30 }; });
     await p.click('.bt-row[data-addr="00:11:22:33:44:55"] [data-act="disconnect"]');
@@ -576,7 +576,7 @@ function fake({ lang, mode }) {
     await p.evaluate(() => { window.__btPlan['00:11:22:33:44:55'] = { result: 'timedOut', ms: 30 }; });
     await p.click('.bt-row[data-addr="00:11:22:33:44:55"] [data-act="disconnect"]'); await p.waitForTimeout(250);
     const to = await p.textContent('.bt-row[data-addr="00:11:22:33:44:55"] .bt-msg');
-    check('timed out: said with what to do', to.includes(AR ? 'طال الانتظار' : 'took too long'), to);
+    check('timed out: said with what to do', to.includes(AR ? 'استغرق الأمر وقتًا طويلًا' : 'took too long'), to);
     // Cancelled: the row free again, no error.
     await p.evaluate(() => { window.__btPlan['00:11:22:33:44:55'] = { result: 'ok', ms: 8000 }; });
     await p.click('.bt-row[data-addr="00:11:22:33:44:55"] [data-act="disconnect"]');
@@ -597,13 +597,13 @@ function fake({ lang, mode }) {
     await p.click('.bt-found .bt-row[data-addr="10:20:30:40:50:60"] [data-act="pair"]');
     await p.waitForSelector('.sheet .bt-pair-sheet .bt-pic.big[data-picture="pad"]');
     const sheet = await p.evaluate(() => { const s = document.querySelector('.sheet'); const b = s.querySelector('.sheet-body').getBoundingClientRect(); const last = s.querySelector('.bt-pair-sheet > :last-child').getBoundingClientRect(); const a = s.querySelector('.sheet-actions').getBoundingClientRect(); return { text: s.textContent, w: [...s.querySelectorAll('.sheet-actions .bat-eq')].map((x) => Math.round(x.getBoundingClientRect().width)), lastBottom: last.bottom, actionsTop: a.top, bodyBottom: b.bottom }; });
-    check('the pairing question shows the device\'s picture and name, and that Windows\' own window confirms (no code of ours)', sheet.text.includes('Field Pad') && sheet.text.includes(AR ? 'لا تُدخِل' : 'never enters a code'), sheet.text);
+    check('the pairing question shows the device\'s picture and name, and that Windows\' own window confirms (no code of ours)', sheet.text.includes('Field Pad') && sheet.text.includes(AR ? 'لا تُدخل' : 'never enters a code'), sheet.text);
     check('its two buttons share a width; the footer covers nothing', sheet.w.length === 2 && Math.abs(sheet.w[0] - sheet.w[1]) <= 1 && sheet.lastBottom <= sheet.actionsTop + 1, sheet);
     await p.waitForTimeout(400); await shot(p, 'bt-pair');
     await p.evaluate(() => { window.__btPlan['10:20:30:40:50:60'] = { result: 'ok', ms: 600 }; });
     await p.click('.sheet [data-act="pair"]');
     await p.waitForSelector('.bt-row[data-addr="10:20:30:40:50:60"][aria-busy="true"]');
-    check('pairing handed to the system: btAct({ op: pair }) and the row asks to answer Windows\' window', JSON.stringify((await calls(p)).filter((c) => c[0] === 'btAct').pop()) === JSON.stringify(['btAct', { op: 'pair', addr: '10:20:30:40:50:60' }]) && (await p.textContent('.bt-row[data-addr="10:20:30:40:50:60"] .bt-busy')).includes(AR ? 'نافذة الاقتران' : 'pairing window'));
+    check('pairing handed to the system: btAct({ op: pair }) and the row asks to answer Windows\' window', JSON.stringify((await calls(p)).filter((c) => c[0] === 'btAct').pop()) === JSON.stringify(['btAct', { op: 'pair', addr: '10:20:30:40:50:60' }]) && (await p.textContent('.bt-row[data-addr="10:20:30:40:50:60"] .bt-busy')).includes(AR ? 'نافذة ويندوز' : 'pairing window'));
     await p.waitForSelector('.bt-paired .bt-row[data-addr="10:20:30:40:50:60"]');
     check('paired: now among the paired devices', !(await p.$('.bt-found .bt-row[data-addr="10:20:30:40:50:60"]')));
     check('no yellow, amber or orange in the panel', await p.evaluate(() => [...document.querySelectorAll('.bt-panel *, .bt-panel')].every((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.borderColor, c.fill, c.stroke].every((x) => { const m = /rgba?\((\d+), (\d+), (\d+)/.exec(x); if (!m) return true; const [r, g, b] = m.slice(1).map(Number); return !(r > 180 && g > 100 && b < 90 && r - b > 120); }); })));
@@ -618,7 +618,7 @@ function fake({ lang, mode }) {
     const { ctx, p } = await open(m);
     await p.waitForSelector(`.bt-state[data-radio="${m === 'btoff' ? 'off' : 'missing'}"]`);
     const st = await p.evaluate(() => ({ text: document.querySelector('.bt-state').textContent, find: document.querySelector('.bt-head [data-act="find"]').disabled, settings: !!document.querySelector('.bt-head [data-act="settings"]'), rows: document.querySelectorAll('.bt-row').length }));
-    const want = m === 'btoff' ? (AR ? 'البلوتوث مُطفأ' : 'Bluetooth is off') : (AR ? 'لا بلوتوث' : 'has no Bluetooth');
+    const want = m === 'btoff' ? (AR ? 'البلوتوث متوقف' : 'Bluetooth is off') : (AR ? 'لا يوجد بلوتوث' : 'has no Bluetooth');
     check(`${m}: said calmly, no list, Find off, the settings at hand`, st.text.includes(want) && st.find && st.settings && st.rows === 0, st);
     if (m === 'btoff') { await p.$eval('.bt-panel', (e) => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(150); await shot(p, 'bt-radio-off'); }
     await ctx.close();
@@ -651,12 +651,12 @@ function fake({ lang, mode }) {
     const tb = async () => p.$$eval('.bat-tb .bat-switch', (r) => r.map((e) => ({ row: e.dataset.row, on: e.querySelector('input').checked, dis: e.querySelector('input').disabled, role: e.querySelector('input').getAttribute('role') })));
     let rows = await tb();
     check('«Taskbar»: switches, all waiting for the background at first', rows.length === 5 && rows.every((r) => r.dis && r.role === 'switch'), rows);
-    check('… its pickers too, and the reason said', (await p.$eval('[data-name="trayStyle"]', (e) => e.disabled)) && (await p.textContent('.bat-tb > .hint')) === (AR ? 'يقتضي تشغيلَ «مواصلة العمل في الخلفية».' : 'Needs «Keep running in the background».'));
+    check('… its pickers too, and the reason said', (await p.$eval('[data-name="trayStyle"]', (e) => e.disabled)) && (await p.textContent('.bat-tb > .hint')) === (AR ? 'يحتاج إلى تفعيل «مواصلة العمل في الخلفية».' : 'Needs «Keep running in the background».'));
     await p.click('.bat-bg [data-row="background"]'); await p.waitForTimeout(250);
     rows = await tb();
     const by = (n) => rows.find((r) => r.row === n);
     check('with the background: asleep devices shown, disconnected ones not, the strip off — as the original', by('trayAway').on && !by('trayGone').on && !by('strip').on && by('stripStacked').dis && by('stripPlate').dis, rows);
-    check('one icon per device by default, drawn as the number', (await p.textContent('[data-name="trayStyle"]')) === (AR ? 'أيقونةٌ لكل جهاز' : 'One icon per device') && (await p.textContent('[data-name="trayDraw"]')) === (AR ? 'الرقم' : 'The number'));
+    check('one icon per device by default, drawn as the number', (await p.textContent('[data-name="trayStyle"]')) === (AR ? 'أيقونة لكل جهاز' : 'One icon per device') && (await p.textContent('[data-name="trayDraw"]')) === (AR ? 'الرقم' : 'The number'));
     await p.click('[data-name="trayStyle"]'); await p.waitForSelector('.sheet .dest-row');
     const styles = await p.$$eval('.sheet .dest-row .name', (e) => e.map((x) => x.textContent));
     check('the tray\'s three ways', styles.length === 3, styles);
@@ -701,7 +701,7 @@ function fake({ lang, mode }) {
     // The checking interval from 30 s.
     await p.click('[data-name="every"]'); await p.waitForSelector('.sheet .dest-row');
     const ev = (await p.$$eval('.sheet .dest-row .name', (e) => e.map((x) => x.textContent.replace(/\u200F/g, ''))));
-    check('checking every 30 s to every hour', ev.length === 8 && ev[0] === (AR ? '30 ثانيةً' : '30 seconds') && ev[7] === (AR ? '60 دقيقةً' : '60 minutes'), ev);
+    check('checking every 30 s to every hour', ev.length === 8 && ev[0] === (AR ? '30 ثانية' : '30 seconds') && ev[7] === (AR ? '60 دقيقة' : '60 minutes'), ev);
     await p.click('.sheet .dest-row:nth-child(1)'); await p.waitForTimeout(250);
     check('30 s kept as intervalSec', (await last()).intervalSec === 30);
     // Order: the cards follow the user's order; up and down from a device's menu.
@@ -752,9 +752,9 @@ function fake({ lang, mode }) {
     const { ctx, p } = await open('tauri');
     await p.waitForSelector('.bat-card[data-key="hid:1111:2222:s:A1"] .bat-est');
     const est = await p.$$eval('.bat-card', (cs) => Object.fromEntries(cs.map((c) => [c.dataset.key, c.querySelector('.bat-est')?.textContent ?? null])));
-    check('a card says its time left, quietly', est['hid:1111:2222:s:A1'] === (AR ? 'يبقى نحوُ 5 ساعات' : 'About 5 hours left'), est);
-    check('… two hours in Arabic\'s dual, genitive after «نحو»', est['bt:{H}'] === (AR ? 'يبقى نحوُ ساعتين' : 'About 2 hours left'), est);
-    check('… «full in» while charging', est['bt:{E}'] === (AR ? 'يكتمل شحنُه بعد نحوِ 40 دقيقةً' : 'Full in about 40 minutes'), est);
+    check('a card says its time left, quietly', est['hid:1111:2222:s:A1'] === (AR ? 'يتبقى نحو 5 ساعات' : 'About 5 hours left'), est);
+    check('… two hours in Arabic\'s dual, genitive after «نحو»', est['bt:{H}'] === (AR ? 'يتبقى نحو ساعتين' : 'About 2 hours left'), est);
+    check('… «full in» while charging', est['bt:{E}'] === (AR ? 'يكتمل الشحن بعد نحو 40 دقيقة' : 'Full in about 40 minutes'), est);
     check('… nothing for an asleep device or one without an estimate', est['hid:3333:4444:c:{M}'] === null && est['xinput:0:pad'] === null, est);
     const estStyle = await p.$eval('.bat-card[data-key="hid:1111:2222:s:A1"] .bat-est', (e) => ({ size: parseFloat(getComputedStyle(e).fontSize), colour: getComputedStyle(e).color, title: e.title }));
     check('… small, in the quiet colour, with a word that it is a trend', estStyle.size <= 13.5 && !!estStyle.title, estStyle);
@@ -785,9 +785,9 @@ function fake({ lang, mode }) {
         now: Number(svg.querySelector('text.now').getAttribute('x')), yLab: Number(svg.querySelector('text').getAttribute('x')), title: document.querySelector('.sheet .sheet-head h3').textContent };
     });
     check('three periods, a week first', JSON.stringify(v.pressed) === '["false","true","false"]', v.pressed);
-    check('the summary: readings, lowest, highest, latest', v.sum.includes(AR ? 'عدد القراءات' : 'readings') && /9/.test(v.sum) && /96/.test(v.sum), v.sum);
+    check('the summary: readings, lowest, highest, latest', v.sum.includes(AR ? 'القراءات: ' : 'readings') && /9/.test(v.sum) && /96/.test(v.sum), v.sum);
     check('the chart is an image with that sentence, reachable by the keyboard', v.role === 'img' && v.tab === '0' && v.label.includes(v.sum), v.label);
-    check('the estimate with its rate', v.est.includes(AR ? 'يبقى نحوُ 5 ساعات' : 'About 5 hours left') && /1\.6/.test(v.est), v.est);
+    check('the estimate with its rate', v.est.includes(AR ? 'يتبقى نحو 5 ساعات' : 'About 5 hours left') && /1\.6/.test(v.est), v.est);
     const rgb = (c) => (/rgba?\((\d+), (\d+), (\d+)/.exec(c) || []).slice(1).map(Number);
     check('the line in the accent', v.acc.length > 10 && v.acc.every((c) => c === v.acc[0]), v.acc.slice(0, 2));
     check('red only below the low mark', v.low.length > 0 && v.low.every((c) => { const [r, g, b] = rgb(c); return r > g && r > b; }), v.low.slice(0, 2));
@@ -826,14 +826,14 @@ function fake({ lang, mode }) {
     await p.waitForFunction(() => window.__histCalls.some((c) => c[0] === 'clear'));
     check('… cleared through the bridge for that device', JSON.stringify((await p.evaluate(() => window.__histCalls.find((c) => c[0] === 'clear')))) === JSON.stringify(['clear', { key: 'hid:1111:2222:s:A1' }]));
     await p.waitForSelector('.bat-hist-empty');
-    check('… then nothing to show, said', (await p.textContent('.bat-hist-sum')) === (AR ? 'لا قراءاتِ في هذه المدة بعدُ؛ وإنما تُسجَّل ما دامت أدوات كروكاوا تفحص هذا الجهاز.' : 'No readings in this period yet. They are recorded while Kurokawa Tools checks this device.'));
+    check('… then nothing to show, said', (await p.textContent('.bat-hist-sum')) === (AR ? 'لا توجد قراءات في هذه المدة بعد. تُسجل القراءات أثناء فحص أدوات كروكاوا لهذا الجهاز.' : 'No readings in this period yet. They are recorded while Kurokawa Tools checks this device.'));
     await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('.sheet'));
     // (History off: kept through the settings; the sheet then says recording is off.)
     await p.click('.bat-hs [data-row="history"]'); await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'settings' && c[1].set && c[1].set.history === false));
     check('turning the history off is kept', (await last()).history === false);
     // (The microphone's picture, among ours.)
     await p.click('.bat-card[data-key="hid:1111:2222:s:A1"] .bat-more'); await p.click('.sheet [data-act="picture"]'); await p.waitForSelector('.bat-pics [data-picture="microphone"] svg');
-    check('a microphone drawing among the pictures', (await p.getAttribute('.bat-pics [data-picture="microphone"]', 'aria-label')) === (AR ? 'لاقط صوت' : 'Microphone'));
+    check('a microphone drawing among the pictures', (await p.getAttribute('.bat-pics [data-picture="microphone"]', 'aria-label')) === (AR ? 'ميكروفون' : 'Microphone'));
     await p.keyboard.press('Escape');
     check('no sideways overflow (W2)', (await overflow(p)) <= 1);
     await p.evaluate(() => { location.hash = '#/settings'; }); await p.waitForFunction(() => window.__subs === 0);
@@ -855,7 +855,7 @@ function fake({ lang, mode }) {
     check('the whole text is shown, left to right, editable', shown.v.includes('Devices the app sees (2)') && shown.v.includes('HID collections seen (1)') && shown.dir === 'ltr' && !shown.ro && !!shown.label, shown);
     check('nothing forbidden in what is shown (serial, address, user name, folder)', !/[0-9a-f]{2}([:-])[0-9a-f]{2}(\1[0-9a-f]{2}){4}/i.test(shown.v) && !/serial number:|SN-|Users[\\/]|\/home\//i.test(shown.v) && !/\bTester\b|MY-PC/i.test(shown.v), shown.v.slice(0, 200));
     const words = await p.$eval('.sheet .bat-rep', (e) => e.innerText);
-    check('says the text is English, what is left out, that nothing is sent by the app, and that it can be edited', words.includes(AR ? 'بالإنجليزية' : 'in English') && words.includes(AR ? 'حُذف عمدًا' : 'Left out on purpose') && words.includes(AR ? 'لا يرسل منه شيئًا' : 'sends nothing') && words.includes(AR ? 'تعديل النص' : 'edit the text') && words.includes('Kurokawa Tools'), words);
+    check('says the text is English, what is left out, that nothing is sent by the app, and that it can be edited', words.includes(AR ? 'بالإنجليزية' : 'in English') && words.includes(AR ? 'غير مضمنة عمدًا' : 'Left out on purpose') && words.includes(AR ? 'لا يرسل التطبيق أي شيء' : 'sends nothing') && words.includes(AR ? 'تعديل النص' : 'edit the text') && words.includes('Kurokawa Tools'), words);
     check('the counts', words.includes(AR ? 'الأجهزة: 2، ومجموعات HID: 1' : 'Devices: 2, HID collections: 1'), words);
     check('no link in the sheet', !(await p.$('.sheet .bat-rep a')));
     // Copy: the clipboard gets the text as it is shown — after an edit too.
@@ -891,7 +891,7 @@ function fake({ lang, mode }) {
     await p.waitForSelector('.bat-bg [data-row="startup"]');
     await p.click('.bat-bg [data-row="background"]'); await p.waitForTimeout(250);
     const m = await p.$eval('.bat-bg [data-row="startup"]', (e) => ({ dis: e.querySelector('input').disabled, hint: e.querySelector('small').textContent }));
-    check('a Mac: start with the system offered (LaunchAgent), its switch usable', !m.dis && m.hint === (AR ? 'يُفتَح في علبة النظام عند تسجيل دخولك.' : 'Opens in the tray when you sign in.'), m);
+    check('a Mac: start with the system offered (LaunchAgent), its switch usable', !m.dis && m.hint === (AR ? 'يُفتح في منطقة الإشعارات عند تسجيل دخولك.' : 'Opens in the tray when you sign in.'), m);
     await ctx.close();
   }
   {

@@ -7,6 +7,7 @@
 import { h, icon, iconButton } from '../ui/dom';
 import { t, localDigits, countMinutes } from '../i18n';
 import { navigate } from '../router';
+import { emptyPlace } from '../ui/emptyPlace';
 import * as cm from '../tv/cinemeta';
 import type { TvKind } from '../tv/cinemeta';
 import { seen, watchlist } from '../tv/library';
@@ -98,7 +99,7 @@ export function historyPane(box: HTMLElement, o: { live: () => boolean; q: () =>
     if (!o.live()) return;
     const p = histPrefs(); const shown = filterHist(all, p.type, words());
     o.hero(shown.filter((e) => e.name).map((e) => ({ kind: e.kind, id: e.id, type: e.type, name: e.name, poster: e.poster ?? e.cover, href: hrefOf(e), playLabel: !e.watched && e.progress > 0 ? t('histResume') : undefined })));
-    if (!all.length) { list.replaceChildren(h('div', { class: 'empty hist-empty' }, h('div', { class: 'glyph' }, icon('clock')), h('h3', null, t('histEmpty')), h('p', null, t('histEmptyHint')))); return; }
+    if (!all.length) { const e = emptyPlace('clock', t('histEmpty'), t('histEmptyHint'), ['star', t('tvDiscover'), () => navigate('/tv?tab=discover')]); e.classList.add('hist-empty'); list.replaceChildren(e); return; }
     if (!shown.length) { list.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('history')), h('p', null, t('tvNoMatchFilters')))); return; }
     const groups: { label: string | null; items: HistEntry[] }[] = p.flat ? [{ label: null, items: shown }] : groupByDate(shown, (e) => e.date).map((g) => ({ label: groupName(g), items: g.items }));
     const make = p.view === 'episodes' ? episodeOf : posterOf;

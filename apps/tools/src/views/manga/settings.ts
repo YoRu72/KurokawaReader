@@ -2,11 +2,13 @@
 // extensions, and the room it takes. The rare ones stand under «More». Each has its own words and says how it stands; the
 // reader's own settings are in the reader. (What holds for the whole app — the lock, DNS over HTTPS — is only led to.)
 import { formatBytes, getLang, t } from '../../i18n';
+import { nativePlatform } from '../../native';
 import { linked } from '../../anilist';
 import { navigate } from '../../router';
 import { h, icon, iconButton, openSheet, pickButton, toast } from '../../ui/dom';
 import { confirmSheet, offerUndo } from '../../ui/undo';
-import { clearPictures, PICTURES_MAX, picturesSize } from '../../manga/covers';
+import { clearPictures, PICTURE_CAPS, picturesMax, picturesSize, setPicturesMax } from '../../manga/covers';
+import { overMobile, setOverMobile } from '../../manga/fill';
 import { mangaEngine } from '../../manga/engine';
 import { hostOf } from '../../manga/extList';
 import { forgetWorks } from '../../manga/history';
@@ -49,21 +51,23 @@ function langSheet(done: () => void): void {
 /** What is left out of every list. */
 function outSheet(done: () => void): void {
   filterCss(); const sh = openSheet(t('mgsOut'), t('close'), { onClose: done }), box = h('div', { class: 'mgs-set' }), chips = h('div', { class: 'mgs-chips' }), found = h('div', { class: 'mgs-chips', 'aria-live': 'polite' }); const find = h('input', { type: 'search', class: 'mgs-out-find', placeholder: t('mgsOutFind'), 'aria-label': t('mgsOutFind'), dir: 'auto', autocomplete: 'off', enterkeyhint: 'search' }) as HTMLInputElement;
+  const people = h('div', { class: 'mgs-out-people', hidden: true });
   const put = (id: string, out: boolean): void => { const l = alwaysOut().tags.filter((x) => x !== id); setAlwaysOut({ tags: out ? [...l, id] : l }); draw(); };
   const draw = (): void => {
     const may = new Set(tagsNow().map((x) => x.id)), l = alwaysOut().tags.filter((id) => may.has(id));
     chips.replaceChildren(...(l.length ? l.map((id) => h('button', { type: 'button', class: 'mf-chip no', 'data-id': id, 'aria-label': t('tagRemove', { name: tagName(id, getLang()) }), onclick: () => put(id, false) }, icon('minus'), h('span', { class: 'mf-n', dir: 'auto' }, tagName(id, getLang())), icon('close'))) : [h('p', { class: 'hint' }, t('mgsOutNone'))]));
+    const names = alwaysOut().people ?? []; people.hidden = !names.length; people.replaceChildren(h('h4', null, t('mfPeople')), h('div', { class: 'mgs-chips' }, ...names.map((n) => h('button', { type: 'button', class: 'mf-chip no', 'aria-label': t('tagRemove', { name: n }), onclick: () => { setAlwaysOut({ people: names.filter((x) => x !== n) }); draw(); } }, icon('minus'), h('span', { class: 'mf-n', dir: 'auto' }, n), icon('close')))));
     const q = find.value.trim(); found.replaceChildren(...(q ? findTags(q, { lang: getLang(), adult: adultOn(), limit: 12 }).filter((f) => may.has(f.id) && !l.includes(f.id) && !f.id.startsWith('type:')).map((f) => h('button', { type: 'button', class: 'mf-chip', 'data-id': f.id, onclick: () => { find.value = ''; put(f.id, true); find.focus(); } }, icon('plus'), h('span', { class: 'mf-n', dir: 'auto' }, f.name), f.by ? h('small', { dir: 'auto' }, f.by) : null)) : []));
   };
   find.addEventListener('input', draw);
-  box.append(h('p', { class: 'hint' }, t('mgsOutHint')), h('h4', null, t('mgsOutTypes')), ...LEFT_OUT_TYPES.map((x) => switchRow(typeName(x), null, alwaysOut().types.includes(x), (on) => { const l = alwaysOut().types.filter((y) => y !== x); setAlwaysOut({ types: on ? [...l, x] : l }); }, `out-${x}`)), h('h4', null, t('mgsOutTags')), chips, h('label', { class: 'mf-field' }, icon('search'), find), found);
+  box.append(h('p', { class: 'hint' }, t('mgsOutHint')), h('h4', null, t('mgsOutTypes')), ...LEFT_OUT_TYPES.map((x) => switchRow(typeName(x), null, alwaysOut().types.includes(x), (on) => { const l = alwaysOut().types.filter((y) => y !== x); setAlwaysOut({ types: on ? [...l, x] : l }); }, `out-${x}`)), h('h4', null, t('mgsOutTags')), chips, h('label', { class: 'mf-field' }, icon('search'), find), found, people);
   sh.body.append(box); draw();
 }
 
 /** Fills the card of the settings page; answers how to let it go. */
 export function mangaSettings(box: HTMLElement): () => void {
   styles(); let more = false, room: { n: number; bytes: number } | null = null, gone = false; const host = h('div', { class: 'mgs-set' }); box.replaceChildren(host);
-  const outLine = (): string => { const o = alwaysOut(), may = new Set(tagsNow().map((x) => x.id)); const l = [...o.types.map(typeName), ...o.tags.filter((id) => may.has(id)).map((id) => tagName(id, getLang()))]; return l.length ? l.slice(0, 4).map(iso).join(' · ') + (l.length > 4 ? ` +${num(l.length - 4)}` : '') : t('mgsOutNone'); };
+  const outLine = (): string => { const o = alwaysOut(), may = new Set(tagsNow().map((x) => x.id)); const l = [...o.types.map(typeName), ...o.tags.filter((id) => may.has(id)).map((id) => tagName(id, getLang())), ...(o.people ?? [])]; return l.length ? l.slice(0, 4).map(iso).join(' · ') + (l.length > 4 ? ` +${num(l.length - 4)}` : '') : t('mgsOutNone'); };
   const measure = (): void => { void picturesSize().then((x) => { if (gone) return; room = x; draw(); }).catch(() => undefined); };
   const forget = async (): Promise<void> => {
     if (!(await confirmSheet(t('mgsOutside'), [t('mgsOutsideAsk')], t('mgsForgetThem')))) return; const { keys, undo } = forgetOutside(); const back = await forgetWorks(keys).catch(() => null); draw(); offerUndo(t('mgsCleared'), () => { undo(); void (async () => { await back?.(); })(); draw(); });
@@ -75,7 +79,10 @@ export function mangaSettings(box: HTMLElement): () => void {
   };
   function draw(): void {
     if (gone) return; const p = mangaPrefs(), out = outsideLibrary(), own = ownReaders(), at = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-set]')?.dataset.set;
+    const caps = PICTURE_CAPS.map((mb) => [String(mb), formatBytes(mb * 1024 * 1024)] as [string, string]);
     const rest = h('details', { open: more, ontoggle: (e: Event) => { more = (e.target as HTMLDetailsElement).open; } }, h('summary', null, t('more'), icon('chevronDown')),
+      ...[h('div', { class: 'row', 'data-set': 'cap' }, text(t('mgsCoverRoom'), t('mgsCoverRoomHint')), pickButton(t('mgsCoverRoom'), caps, String(picturesMax() / 1024 / 1024), (v) => { void setPicturesMax(Number(v)).then(measure); draw(); }, t('close'))),
+      nativePlatform() === 'desktop' ? null : switchRow(t('mgsFillMobile'), t('mgsFillMobileHint'), overMobile(), setOverMobile, 'fill')].filter((x): x is HTMLElement => !!x),
       actRow(t('mgsOutside'), t('mgsOutsideHint', { n: num(out) }), t('mgsForgetThem'), () => void forget(), 'outside', !out),
       actRow(t('mgsOwnReader'), t('mgsOwnReaderHint', { n: num(own) }), t('mgsReset'), () => { const back = resetReaders(); draw(); offerUndo(t('mgsCleared'), () => { back(); draw(); }); }, 'readers', !own),
       mangaEngine() ? actRow(t('mgsSites'), t('mgsSitesHint'), t('mgsClear'), () => void forgetSites(), 'sites') : null,
@@ -85,8 +92,8 @@ export function mangaSettings(box: HTMLElement): () => void {
       h('div', { class: 'row', 'data-set': 'titles' }, text(t('animeTitleLang')), pickButton(t('animeTitleLang'), [['preferred', t('mgsTitlesApp')], ['english', t('titleEnglish')], ['romaji', t('titleRomaji')], ['native', t('titleNative')]], p.titles, (v) => setMangaPrefs({ titles: v }), t('close'))),
       linked() ? switchRow(t('mgsAl'), t('mgsAlHint'), p.autoProgress, (on) => setMangaPrefs({ autoProgress: on }), 'al') : null,
       hasSwitch() ? switchRow(t('mgsAdult'), t('mgsAdultHint'), adultOn(), (on) => { setAdult(on); draw(); }, 'adult') : null,
-      goRow('eyeOff', t('mgsOut'), outLine(), () => outSheet(draw), 'out'), goRow('puzzle', t('mgsExts'), null, () => navigate('/manga/extensions'), 'exts'),
-      actRow(t('mgsCovers'), [room ? formatBytes(room.bytes) : '…', t('mgsCoversHint', { size: formatBytes(PICTURES_MAX) })].join(' · '), t('mgsClear'), () => void clearPictures().then(() => { toast(t('mgsCleared')); measure(); }).catch(() => undefined), 'covers', !room?.bytes), rest,
+      goRow('eyeOff', t('mgsOut'), outLine(), () => outSheet(draw), 'out'), goRow('puzzle', t('mgsExts'), null, () => navigate('/manga/extensions'), 'exts'), goRow('import', t('mbkTitle'), t('mbkSetHint'), () => navigate('/manga/backup'), 'backup'),
+      actRow(t('mgsCovers'), [room ? formatBytes(room.bytes) : '…', t('mgsCoversHint', { size: formatBytes(picturesMax()) })].join(' · '), t('mgsClear'), () => void clearPictures().then(() => { toast(t('mgsCleared')); measure(); }).catch(() => undefined), 'covers', !room?.bytes), rest,
     ].filter((x): x is HTMLElement => !!x));
     if (at) host.querySelector<HTMLElement>(`[data-set="${at}"]`)?.focus({ preventScroll: true });
   }

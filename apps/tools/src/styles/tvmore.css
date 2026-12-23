@@ -1,0 +1,110 @@
+/* TV & Movies: the titles on the disk (views/tvDisk.ts). */
+.dsk-file { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: start; unicode-bidi: plaintext; }
+.dsk-row .grow, .dsk-dir .grow { min-width: 0; }
+.dsk-row b { overflow-wrap: anywhere; font-size: 14.5px; } .dsk-row .grow > :is(b, small) { display: block; }
+/* (Latin names in the Arabic interface begin where its own words do.) */
+html[dir='rtl'] :is(.dsk-file, .dsk-row b, :is(.dsk-un, .dsk-found) .result-title, .m3u-item .plain > *, .pl-detail-head :is(b, h2, h3), .pl-row b, .videos-crumb b, .sb-row :is(b, small), .sb-where) { text-align: right; }
+.dsk-row + .dsk-row { border-top: 1px solid var(--md-outline-variant); }
+.dsk-play { flex: none; }
+.dsk-row .dsk-play.tonal { width: 48px; padding: 0; justify-content: center; }
+.dsk-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.dsk-head .dsk-say { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.dsk-head.busy .icon-btn svg { animation: spin 1.1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .dsk-head.busy .icon-btn svg { animation: none; } }
+.chip .chip-n { margin-inline-start: 6px; opacity: .75; font-variant-numeric: tabular-nums; }
+.dsk-words { opacity: .85; }
+.dsk-list { display: grid; gap: 6px; margin-top: 10px; }
+.dsk-un { align-items: center; }
+.dsk-un .grow, .dsk-found .grow { min-width: 0; display: grid; gap: 2px; text-align: start; }
+.dsk-nopic { display: grid; place-items: center; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); flex: none; }
+.dsk-nopic svg { width: 18px; height: 18px; }
+.dsk-found { display: grid; gap: 4px; margin-top: 10px; min-height: 40vh; align-content: start; }
+.dsk-access { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); margin-bottom: 10px; text-align: start; font-size: 14px; line-height: 1.5; }
+.dsk-access svg { flex: none; width: 20px; height: 20px; }
+.dsk-dir { gap: 12px; } .dsk-dir > svg { flex: none; width: 22px; height: 22px; color: var(--md-primary); }
+.dsk-dir .grow { display: grid; gap: 2px; flex: 1; }
+.dsk-add { margin-top: 12px; }
+.dsk-ep { display: flex; align-items: center; gap: 4px; }
+.dsk-ep > .video-row { flex: 1; min-width: 0; }
+.dsk-ep .grow { min-width: 0; display: grid; gap: 2px; text-align: start; }
+.dsk-ep.seen b { opacity: .65; }
+html:not(.pc) :is(.dsk-head, .dsk-un, .dsk-dir, .dsk-ep, .dsk-card) :is(.btn, .icon-btn), html:not(.pc) .dsk-add { min-height: 48px; }
+html:not(.pc) :is(.dsk-head, .dsk-dir, .dsk-ep, .dsk-card) .icon-btn { min-width: 48px; }
+
+/* Browsing by a service, a studio, a channel, a country or a year (views/tvBrowseBy.ts). */
+button.tm-prov { border: 0; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+button.tm-prov:hover { background: var(--md-surface-container-highest); }
+.by-page { padding-inline: 16px; }
+.by-kinds, .by-doors, .dsk-chips { display: flex; align-items: center; gap: 8px; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; } .by-kinds { padding-block: 8px; } .dsk-chips .chip, .dsk-chips .chip-sep { flex: none; }
+.by-kinds .chip { flex: none; min-height: 48px; } html.pc .by-kinds .chip { min-height: 40px; }
+.by-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 14px; margin-top: 8px; }
+.by-grid.apps { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+.by-grid.plain { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+html.pc .by-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px; } html.pc .by-grid.apps { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+html.pc .by-grid.plain { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.by-tile { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
+.by-logo { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; box-sizing: border-box; padding: 14px 18px; border-radius: var(--sh-lg, 16px); overflow: hidden; background: #eef0f4; color: #1b1c20; transition: transform .16s ease; }
+.by-logo img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
+.by-tile.app .by-logo, .by-top.app .by-logo { aspect-ratio: 1; padding: 0; background: var(--md-surface-container-high); color: var(--md-on-surface); }
+.by-tile.app .by-logo img, .by-top.app .by-logo img { width: 100%; height: 100%; object-fit: cover; }
+.by-logo.none { background: var(--md-surface-container-high); color: var(--md-on-surface); }
+.by-word { font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+.by-tile .by-logo.none + .by-name { visibility: hidden; }
+.by-tile.app .by-logo.none { padding: 10px; } .by-tile.app .by-word { font-size: 13px; }
+.by-name { font-size: 13.5px; font-weight: 600; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@media (hover: hover) { .by-tile:hover .by-logo { transform: translateY(-2px); } }
+.by-tile:focus-visible, .by-plain:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 3px; border-radius: var(--sh-lg, 16px); }
+@media (prefers-reduced-motion: reduce) { .by-logo { transition: none; } .by-tile:hover .by-logo { transform: none; } }
+.by-tile.door .by-logo { background: var(--md-primary-container); color: var(--md-on-primary-container); } .by-tile.door svg { width: 34px; height: 34px; }
+.by-plain { display: flex; align-items: center; gap: 12px; min-height: 56px; min-width: 0; padding: 8px 14px; border: 0; border-radius: var(--sh-md, 12px); background: var(--md-surface-container); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.by-plain:hover { background: var(--md-surface-container-high); }
+.by-code { flex: none; min-width: 34px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-align: center; color: var(--md-primary); }
+.by-region { display: flex; align-items: center; gap: 6px; margin: 4px 0 10px; } .by-region svg { width: 16px; height: 16px; flex: none; }
+.by-decade .chip { min-width: 68px; justify-content: center; min-height: 44px; }
+html:not(.pc) .by-decade .chip { min-height: 48px; }
+.by-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+html:not(.pc) .by-bar .chip, html:not(.pc) .by-bar .btn { min-height: 48px; }
+.by-of { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; } .by-of:not(:has(> :not([hidden]))) { display: none; } .by-of .by-region { margin: 0; } .by-top { flex: none; } .by-top .by-logo { width: 148px; } .by-top.app .by-logo { width: 52px; border-radius: 12px; }
+.by-bar .pick-btn { width: auto; min-width: 180px; min-height: 48px; } html.pc .by-bar .pick-btn { min-height: 40px; }
+.by-err { display: grid; justify-items: center; gap: 10px; }
+.by-rail .dc-row { align-items: flex-start; } .by-rail .by-tile { flex: none; width: 92px; scroll-snap-align: start; } html.pc .by-rail .by-tile { width: 108px; }
+.by-doors { margin: 4px 0 10px; } .by-doors .chip { flex: none; }
+.by-made { display: grid; grid-template-columns: minmax(72px, auto) minmax(0, 1fr); align-items: center; gap: 4px 14px; } .by-made + .by-made { margin-top: 8px; }
+html:not(.pc) .by-made .chip { min-height: 48px; }
+
+/* The cards' own size, tried on a few of them (Appearance). */
+/* (Two rows of the settings' list like the others: the list's gap round anything that is not a row is not for them.) */
+.settings-view.settings-view.settings-view .card > .card-look { position: relative; margin-block: 0; padding-block: 4px 14px; } .settings-view.settings-view.settings-view .card > .card-look + .switch-row { margin-block-start: 0; }
+.card-look::before { content: ''; position: absolute; inset-inline: 0; inset-block-start: 0; block-size: 1px; background: var(--kset-hairline, var(--md-outline-variant)); } .card-look .kt-vs { margin: 0; }
+.card-demo { margin: 10px 0 0; padding: 0 0 4px; overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(to var(--fade-end, right), #000 82%, transparent); mask-image: linear-gradient(to var(--fade-end, right), #000 82%, transparent); }
+[dir='rtl'] .card-demo { --fade-end: left; } html.pc .card-demo { margin-inline: 0; padding-inline: 0; }
+/* (A computer's cards are large: tried at half their size, so the row stays one of the list.) */
+html.pc .card-demo { zoom: .5; } .card-demo :is(.kc-pic, .kc-skel-bar) { background: var(--md-surface-container-highest); }
+.card-demo .kc-pic::after, .card-demo .kc-skel-bar::after { animation: none; display: none; }
+
+/* The mark of an anime being dubbed in English now (views/dubMark.ts). */
+.dub-mark { position: absolute; top: 6px; inset-inline-start: 6px; z-index: 2; padding: 3px 8px; border-radius: var(--sh-full); background: rgb(18 18 20 / .86); color: #fff; font-size: 11.5px; font-weight: 700; line-height: 1.3; }
+.dub-line { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13.5px; color: var(--md-on-surface-variant); } .dub-line svg { width: 16px; height: 16px; flex: none; }
+
+/* Subtitles chosen before a stream starts (views/subsBefore.ts). */
+.sheet.sub-before { max-width: 620px; }
+.sub-before .sb-where { margin: 0 0 4px; }
+.sub-before .sb-langs:not([hidden]) { display: flex; gap: 8px; } .sub-before .sb-langs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-block: 6px; margin-bottom: 4px; } .sub-before .sb-langs .chip { flex: none; gap: 8px; min-height: 48px; } html.pc .sub-before .sb-langs .chip { min-height: 40px; } .sub-before .sb-langs small { opacity: .7; font-variant-numeric: tabular-nums; }
+.sb-list { display: grid; gap: 4px; min-height: 220px; align-content: start; }
+.sb-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 14px; border: 0; border-radius: var(--sh-md, 12px); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.sb-row:hover { background: var(--md-surface-container-high); } .sb-row.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.sb-row:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.sb-row .grow { display: grid; gap: 2px; min-width: 0; } .sb-row b { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .sb-row.on small { color: inherit; opacity: .8; }
+.sb-dot { flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--md-outline); } .sb-row.on .sb-dot { box-shadow: inset 0 0 0 6px var(--md-primary); }
+.sb-best { flex: none; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: var(--sh-full); background: var(--md-primary); color: var(--md-on-primary); white-space: nowrap; }
+.sb-wait { display: flex; align-items: center; gap: 12px; padding: 14px; color: var(--md-on-surface-variant); font-size: 14px; } .sb-wait .spinner, .sb-go .spinner { width: 18px; height: 18px; border-width: 2px; flex: none; }
+.sub-before .sheet-actions .btn { min-height: 48px; } .sub-before .sb-go { flex: 1 1 auto; }
+
+/* An M3U list of any length (views/m3uList.ts). */
+.m3u-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 6px; } html.pc .m3u-grid { gap: 10px; }
+.m3u-q { width: 100%; box-sizing: border-box; min-height: 48px; margin: 10px 0 0; } html.pc .m3u-q { max-width: 420px; min-height: 40px; }
+.m3u-pick { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; } .m3u-pick .pl-groups { min-width: 0; max-width: 100%; } .m3u-pick .pick-btn { max-width: min(100%, 320px); min-height: 48px; } html.pc .m3u-pick .pick-btn { min-height: 40px; }
+.m3u-count { margin: 0 0 8px; } .m3u-count:empty { display: none; } .m3u-list { min-height: 40vh; }
+.m3u-item { box-sizing: border-box; } .m3u-item .plain b { -webkit-line-clamp: 1; overflow-wrap: anywhere; } .m3u-item .plain { min-height: 48px; justify-content: center; } .m3u-item .plain:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; border-radius: 8px; }
+.m3u-item .video-thumb img { object-fit: contain; }
+.m3u-star { color: var(--md-on-surface-variant); } .m3u-star.on { color: var(--md-primary); } .m3u-star.on svg { fill: currentColor; }

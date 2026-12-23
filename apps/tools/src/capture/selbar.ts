@@ -4,6 +4,7 @@
 // the rest under «More») — held above the bottom bar while the pictures scroll. A computer: one line, the actions of
 // one width, Delete apart from them at the end.
 import { h, icon, iconButton, openSheet } from '../ui/dom';
+import { menuCards } from '../views/menuCards';
 import { t } from '../i18n';
 
 export interface SelAction { key: string; icon: string; label: string; disabled?: boolean; run(): void; /** A phone: on a line of its own, the whole width (Tools 0.25.1: «Save selected · n»). */ wide?: boolean }
@@ -24,7 +25,7 @@ export function selectionBar(o: SelBarOpts): HTMLElement {
   const shown = row.length > 3 ? row.slice(0, 2) : row; const rest = row.length > 3 ? row.slice(2) : [];
   const more = rest.length ? h('button', { type: 'button', class: 'btn tonal cap-sel-act', 'data-act': 'more', title: t('capSelMore'), onclick: (e: Event) => {
     const sh = openSheet(t('capSelMore'), t('close'), { stack: true, at: e });
-    sh.body.append(h('div', { class: 'dest-list' }, ...rest.map((a) => h('button', { type: 'button', class: 'dest-row cap-menu-row', disabled: !!a.disabled, 'data-act': a.key, onclick: () => { sh.close(); a.run(); } }, icon(a.icon), h('span', null, a.label)))));
+    { const M = menuCards(sh).card(); for (const a of rest) M.row(a.icon, a.label, () => a.run(), { act: a.key, disabled: !!a.disabled }); }
   } }, icon('more'), h('span', { class: 'cap-sel-label' }, t('capSelMore'))) : null;
   return h('div', { class: cls, role: 'toolbar', 'aria-label': o.count },
     h('div', { class: 'cap-sel-top' }, done, count, del),

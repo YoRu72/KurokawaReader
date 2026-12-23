@@ -46,7 +46,7 @@ export interface PlayerApi {
   /** The bars drawn again (a control's state changed). */
   redraw(): void;
   // the chrome's own buttons
-  close(): void; neighbour(dir: number): void; nextEpisode(): void; /** The play queue's item before the one playing (library/queue.ts). */ queuePrev(): void; /** The play queue has items. */ queued(): boolean; rotateTurn(): void; /** (C26) On in the mini bar (a phone). */ mini(): void; toggleTimeEnd(): void;
+  close(): void; neighbour(dir: number): void; nextEpisode(): void; /** The play queue's item before the one playing (library/queue.ts). */ queuePrev(): void; /** The play queue has items. */ queued(): boolean; rotateTurn(): void; /** (C26) On in the mini bar (a phone), or small in the window's corner (a computer). */ mini(): void; canMini(): boolean; toggleTimeEnd(): void;
   /** The volume as heard (past 1 with the boost). */ level(): number; /** The loudest the volume goes (past 1 with the boost). */ volMax(): number;
   /** The bars held shown while a popover of theirs is open (a computer); a panel (the episodes, the streams) or the
    *  0–9 marks hold them too. */ holdChrome(on: boolean, by?: 'popover' | 'panel' | 'jump'): void;

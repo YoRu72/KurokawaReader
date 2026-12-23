@@ -180,7 +180,7 @@ export function convertSheet(book: Book, onDone?: () => void): void {
     grid.append(h('button', { class: 'convert-target', type: 'button', onclick: () => void run(tg.id) },
       icon(tg.id === 'pdf' ? 'file' : tg.id === 'kindle' ? 'books' : tg.id === 'docx' || tg.id === 'odt' || tg.id === 'rtf' ? 'note' : tg.id === 'epub' || tg.id === 'fb2' ? 'library' : tg.id === 'cbz' ? 'images' : 'type'),
       h('b', null, tg.label),
-      h('small', null, `.${tg.ext}`)));
+      h('small', { dir: 'ltr' }, `.${tg.ext}`)));
   }
   opts.showPdf(targets.some((x) => x.id === 'pdf'));
   opts.showDocx(book.format === 'pdf' && targets.some((x) => x.id === 'docx'));

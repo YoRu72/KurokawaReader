@@ -1,5 +1,5 @@
 // A download's folder shown (on a phone in the app's own Files, at the file; Back returns to where it was asked), and a download renamed — its name and its extension apart — with the file on disk following.
-import { h, icon, openSheet, toast } from '../ui/dom';
+import { h, icon, onLongPress, openSheet, toast } from '../ui/dom';
 import { t, formatBytes } from '../i18n';
 import { getEngine, isVideo, mainFilePath } from '../engine';
 import { navigate } from '../router';
@@ -55,7 +55,7 @@ export function folderSheet(dir: string, x?: Task): void {
         if (x && x.state === 'done' && x.files.length <= 1) { void getEngine().open?.(x.id).catch(() => toast(t('fileGone'), 'error')); return; }
         void kp?.openWith?.({ path: e.path, mime: 'application/octet-stream', title: e.name }).catch((er) => toast(String((er as Error).message ?? er), 'error'));
       } }, icon(e.dir ? 'folder' : isVideo(e.name) ? 'play' : 'file'), h('span', { class: 'name grow', dir: 'auto' }, e.name), h('small', { class: 'src' }, e.dir ? '' : formatBytes(e.size)));
-      if (!e.dir && kp) row.addEventListener('contextmenu', (ev) => { ev.preventDefault(); const m = openSheet(e.name, t('close'), { stack: true }); m.body.append(h('button', { type: 'button', class: 'dest-row', onclick: () => { m.close(); void kp.openChooser?.({ path: e.path, title: e.name }); } }, icon('external'), h('span', { class: 'name' }, t('openWith'))), h('button', { type: 'button', class: 'dest-row', onclick: () => { m.close(); void kp.shareFile?.({ path: e.path, title: e.name }); } }, icon('share'), h('span', { class: 'name' }, t('share')))); });
+      if (!e.dir && kp) onLongPress(row, (ev) => void import('./menuCards').then(({ menuCards }) => { const c = menuCards(openSheet(e.name, t('close'), { stack: true, at: ev })).card(); c.row('external', t('openWith'), () => void kp.openChooser?.({ path: e.path, title: e.name })); c.row('share', t('share'), () => void kp.shareFile?.({ path: e.path, title: e.name })); }));
       listEl.append(row);
     }
   })();

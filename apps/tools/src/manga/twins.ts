@@ -3,6 +3,7 @@
 // works joined and split by hand (library.ts linkWorks, splitWorks) and handed in here.
 // A one-shot and the later series of its name are two works, and a fan's own story is never the one it is based on.
 import { fold } from '../util/arNorm';
+import { higher, olderOf } from './rated';
 import { normTitle, partOf, readTitle, sameAuthors } from './titles';
 import type { LibraryEntry, SourceRef, Work } from './types';
 import { keysOf, type HandLinks } from './works';
@@ -42,9 +43,10 @@ export class TwinFinder {
 function inside(a: string, b: string): boolean { const [s, l] = a.length <= b.length ? [a, b] : [b, a]; return s.length >= 4 && l.startsWith(`${s} `) && !partOf(l) && !/^(?:\d+|[ivx]+)(?: |$)/.test(l.slice(s.length + 1)); }
 
 /** The work with the other one's places and names added: added to the library, it takes the other's place there, and what
- *  was read and chosen stays. */
+ *  was read and chosen stays. Whatever either says of who it is for (policy.ts) is said of the one card. */
 export function joined(a: Work, b: Work): Work {
+  const rating = higher(a.rating, b.rating), young = olderOf(a.young, b.young), tags = [...new Set([...(a.tags ?? []), ...(b.tags ?? [])])], from = [...new Set([...(a.adultFrom ?? []), ...(b.adultFrom ?? [])])];
   const refs = new Map<string, SourceRef>(); for (const r of [...a.sourceRefs, ...b.sourceRefs]) { const k = `${r.sourceId}|${r.url}`; if (!refs.has(k)) refs.set(k, r); }
   const seen = new Set(a.titles.map((t) => t.text)); const langs = new Set(a.synopses.map((s) => s.lang)); const md = [...new Set([...(a.ids.md ?? []), ...(b.ids.md ?? [])])];
-  return { ...a, ids: { ...b.ids, ...a.ids, ...(md.length ? { md } : {}) }, titles: [...a.titles, ...b.titles.filter((t) => !seen.has(t.text)).map((t) => ({ ...t, kind: 'alt' as const }))], authors: a.authors.length ? a.authors : b.authors, synopses: [...a.synopses, ...b.synopses.filter((s) => !langs.has(s.lang))], ...(a.genres?.length || !b.genres ? {} : { genres: b.genres }), ...(a.cover || !b.cover ? {} : { cover: b.cover }), adult: a.adult || b.adult, sourceRefs: [...refs.values()] };
+  return { ...a, ids: { ...b.ids, ...a.ids, ...(md.length ? { md } : {}) }, titles: [...a.titles, ...b.titles.filter((t) => !seen.has(t.text)).map((t) => ({ ...t, kind: 'alt' as const }))], authors: a.authors.length ? a.authors : b.authors, synopses: [...a.synopses, ...b.synopses.filter((s) => !langs.has(s.lang))], ...(a.genres?.length || !b.genres ? {} : { genres: b.genres }), ...(a.cover || !b.cover ? {} : { cover: b.cover }), adult: a.adult || b.adult, ...(from.length ? { adultFrom: from } : {}), ...(rating ? { rating } : {}), ...(tags.length ? { tags } : {}), ...(young ? { young } : {}), sourceRefs: [...refs.values()] };
 }

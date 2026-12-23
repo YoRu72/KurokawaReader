@@ -353,6 +353,8 @@ export function subtitlesPart(c: SubsCtx) {
   let releaseOnline: (() => void) | null = null; let stopRetry: (() => void) | null = null;
   function wantOnline(): void {
     // (Those drawn in a look-alike too: the font itself is still searched for.)
+    // (The names not found written down for the Fonts page's «Needed», with the show that asked; never in incognito.)
+    const seen = fontReport; if (seen && !getSettings().incognito) void Promise.all([import('../fonts/asked'), showMeta()]).then(([A, m]) => A.noteAsked(seen, { title: m.title || src.name, path: src.localPath, episode: m.episode })).catch(() => undefined);
     const r = fontReport; if (!r || getSettings().onlineFonts?.enabled === false || subPrefs().assMode === 'force' || c.gone()) return;
     void import('./fontNet/choices').then(async (C) => { const miss = C.stillWanted(r); if (!miss.length) return; const m = await import('./fontNet'); if (c.gone()) return; releaseOnline?.(); releaseOnline = m.holdFonts(miss); stopRetry ??= m.retryWhenOnline(); void m.ensureFonts(miss, { text: current?.ass }); }).catch(() => undefined);
   }
@@ -384,7 +386,7 @@ export function subtitlesPart(c: SubsCtx) {
   /** The show this video is an episode of, and what it remembers (read once its key is known). */
   let showKey: string | undefined; let show: ShowSubMem | null = null; let showReady: Promise<void> = Promise.resolve();
   /** Off at the open: this video was left off, the show was turned off in the menu, or «Start with subtitles off». */
-  const offAtOpen = (): boolean => !!mem?.subsHidden || subsOffFor(show, subPrefs().startOff) || waitingDescs.length > 0;
+  const offAtOpen = (): boolean => !!src.picked?.off || !!mem?.subsHidden || subsOffFor(show, subPrefs().startOff) || waitingDescs.length > 0;
   /** Nothing on now, and nothing should come on by itself. */
   const offNow = (): boolean => !slotsNow().length && (!!toggle.stash || (!chosenByHand && offAtOpen()));
   /** A choice by hand: the automatic pick and T's moment let go. */
@@ -480,6 +482,8 @@ export function subtitlesPart(c: SubsCtx) {
   async function loadSubtitleUrl(url: string, name: string, lang?: string) { try { const r = await request(url, { binary: true }); if (r.status >= 400) throw new Error(`HTTP ${r.status}`); const bytes = Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0)); if (bytes.length > SUB_LIMITS.networkBytes) throw new Error(t('subTooLarge', { name })); const tr = await addTrackFromBytes(name, bytes, lang); if (tr) { byHand(); showChose(tr); await useTrack(tr); toast(t('subsLoaded', { name })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); } }
   // (S6b) Subtitles live sync saved for this video before (syncedKeep.ts): tracks again, there to be chosen.
   void import('./syncedKeep').then(async (K) => { for (const k of await K.keptFor(key)) { if (c.gone()) return; const kt = await addTrackFromBytes(k.name, new TextEncoder().encode(k.text), k.lang); if (kt) autoSynced.add(kt.id); } }).catch(() => undefined);
+  // The one chosen before the start (views/subsBefore.ts): on, as if chosen here by hand (not again when the player reopens after a fault).
+  if (src.picked?.file && !src.retries) { const f = src.picked.file; byHand(); void addTrackFromBytes(f.name, f.bytes, f.lang).then(async (tr) => { if (c.gone()) return; if (tr) await useTrack(tr); else chosenByHand = false; }).catch(() => { chosenByHand = false; }); }
   // Subtitles that came with an online source: the default one (or the only one) turned on.
   void (async () => { const subs = src.subtitles ?? []; for (const sb of subs.slice(0, 12)) { try { const r = await request(sb.url, { binary: true }); if (r.status >= 400) continue; const b = Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0)); if (b.length > SUB_LIMITS.networkBytes) continue; const tr = await addTrackFromBytes(sb.name, b, sb.lang); if (tr) { ownTracks.add(tr.id); tr.default = !!sb.isDefault; tr.lastResort = subs.length === 1; offer(tr); } } catch { /* one missing */ } } })();
   // The subtitles inside the file itself (a Matroska's SRT/ASS tracks), read out by ffmpeg for the page's player.
@@ -1347,7 +1351,9 @@ export function subtitlesPart(c: SubsCtx) {
    *  the online search made of it, live; «Find missing fonts online» on top. */
   async function fontDetailsSheet(_r: import('./fontResolve').FontReport): Promise<void> {
     const [UI, SF] = await Promise.all([import('./fontNet/ui'), import('./subFont')]); if (c.gone()) return;
-    UI.fontsListSheet({ report: () => fontReport, fallback: () => fallbackNow || SF.effectiveFont(), want: () => wantOnline() });
+    UI.fontsListSheet({ report: () => fontReport, fallback: () => fallbackNow || SF.effectiveFont(), want: () => wantOnline(), text: () => current?.ass,
+      // (The Fonts page: a phone's video goes on in the mini bar, a computer's player closes.)
+      page: c.api ? (path) => { if (pc()) c.api!.close(); else c.api!.mini(); void import('../router').then((m) => m.navigate(path)); } : undefined });
   }
   /** A subtitle loaded «From a file» that is one of a show's set — a .zip of several episodes, or (on a computer, where
    *  the file's place is known) a file beside other numbered ones —: offered as the show's pack, in a toast. */

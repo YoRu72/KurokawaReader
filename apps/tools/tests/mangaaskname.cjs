@@ -8,6 +8,7 @@
 //     search counts only where the work is theirs, a source that cannot is not asked.
 const path = require('node:path'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src');
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 let fails = 0, passes = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '').slice(0, 700)); if (c) passes++; else fails++; }; const eq = (what, a, b) => ok(what, JSON.stringify(a) === JSON.stringify(b), a);
 const kept = new Map(); globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k) };
 const load = async () => {
@@ -116,6 +117,11 @@ const setIn = (was, is) => is.flatMap((f, i) => (f.kind === 'group' ? setIn(was[
     const all = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map((t) => book(t)), s = site([text('Author')], (q) => (q ? [book('Hers', 'Ayase Milk'), book('Not hers', 'Somebody Else')] : all), () => ({ author: 'Somebody Else' })), who = { sort: 'person', spellings: ['Ayase Milk'] };
     const p = await askName(s.engine, src(), who).next(); eq('a filter that does not listen is not believed; the plain search is asked', [titles(p), p.how], [['Hers'], 'plain']); ok('…two works are opened to see it', s.opened.filter((u) => u === '/One' || u === '/Two').length >= 2, s.opened);
     await askName(s.engine, src(), { sort: 'person', spellings: ['Boichi'] }).next(); s.said.length = 0; await askName(s.engine, src(), { sort: 'person', spellings: ['Somebody New'] }).next(); ok('…and one that gave two people the same works is left alone from then on', s.said.every((x) => !x.includes('Author=')), s.said); }
+  forgetHeard();
+  { // … and nobody is named anywhere, not on the works' own pages either: what it gives for nothing tells.
+    const all = Array.from({ length: 12 }, (_, i) => book(`Shelf ${i}`)), deaf = site([text('Author')], (q, set) => (q ? [] : all), () => ({})), who = { sort: 'person', spellings: ['Ayase Milk'] };
+    const p = await askName(deaf.engine, src(), who).next(); eq('a source that gives its whole shelf for a name: none of it is theirs', [titles(p), p.how, deaf.said.filter((x) => !/=./.test(x)).length > 0], [[], 'none', true]);
+    forgetHeard(); const good = site([text('Author')], (q, set) => (set.Author ? Array.from({ length: 12 }, (_, i) => book(`Hers ${i}`)) : all), () => ({})); const g = await askName(good.engine, src(), who).next(); ok('… one that gives something else for it is believed', titles(g).length === 12 && titles(g)[0] === 'Hers 0', titles(g)); }
   forgetHeard();
   { const s = site([text('Author')], () => [book('Silent')], () => ({ author: 'Ayase Milk' })), who = { sort: 'person', spellings: ['Ayase Milk'] }; await askName(s.engine, src(), who).next(); const n = s.opened.length; await askName(s.engine, src(), who).next(); ok('a list that names nobody: one work is opened to see whose they are, each time', n === 1 && s.opened.length === 2, s.opened); }
   forgetHeard();

@@ -86,6 +86,8 @@ html.pc.pc .dc-hero { height: clamp(440px, 62vh / var(--kz, 1), 660px); }
    wider the window the more of it a page takes: the column of a plain page from 1180 px to 1640 px at 2560 (capped
    at 1700); a poster grid in it gets more columns, each card the zoom's size larger. */
 html.pc .view:not(.downloads-view) { --col: min(1700px, calc(1180px + (var(--kz-auto, 1) - 1) * 1840px)); }
+/* (Anime and TV & Movies: lists of posters, as wide as the sheet — more columns, their start under the page's title.) */
+html.pc .view:is(.anime-view, .tv-view) { --col: 2000px; }
 /* (The homes — Anime, TV & Movies, the libraries —: their 1680 px column grows to 2000 in a 4K-wide window, the
    hero still edge to edge.) */
 @media (min-width: 2400px) {
@@ -93,7 +95,7 @@ html.pc .view:not(.downloads-view) { --col: min(1700px, calc(1180px + (var(--kz-
   html.pc .view .body.dc-page { --dc-pad: max(var(--gut, 36px), calc((100cqw - var(--dc-rail) - 2000px) / 2 + var(--gut, 36px))); }
 }
 /* (The cards: about 200 px on screen whatever the zoom — larger than a 1258 px window's 170 —, so the grid gains columns.) */
-@media (min-width: 1441px) { html.pc { --card-base: max(168px, calc(200px / var(--kz-auto, 1))); } }
+@media (min-width: 1441px) { html.pc { --card-base: calc(max(168px, calc(200px / var(--kz-auto, 1))) * var(--card-scale, 1)); } }
 
 /* Downloads, a list: as wide as the sheet up to 1700 px (beyond that centred, the status bar still from edge to edge
    of the sheet), and with the room for them two more columns — the time left on its own beside the bar, and the day
@@ -124,10 +126,10 @@ html.pc .downloads-view .body > .dl-cols .dl-col:is([data-k='eta'], [data-k='add
    the way to add a download a full button. */
 @media (min-width: 1600px) {
   html.pc .downloads-view .body > .empty:not([hidden]) { width: min(720px, 100%); padding: 56px 64px; gap: 16px; }
-  html.pc .downloads-view .body > .empty .glyph { width: 96px; height: 96px; border-radius: 26px; }
-  html.pc .downloads-view .body > .empty .glyph svg { width: 44px; height: 44px; }
-  html.pc .downloads-view .body > .empty h2 { font: 650 28px/36px var(--font-ui); }
-  html.pc .downloads-view .body > .empty p { font: 400 16px/24px var(--font-ui); color: var(--md-on-surface); max-width: 52ch; }
+  html.pc .body .empty:has(> .glyph) > .glyph { width: 96px; height: 96px; border-radius: 26px; }
+  html.pc .body .empty:has(> .glyph) > .glyph svg { width: 44px; height: 44px; }
+  html.pc .body .empty:has(> .glyph) > h2 { font: 650 28px/36px var(--font-ui); }
+  html.pc .body .empty:has(> .glyph) > p { font: 400 16px/24px var(--font-ui); color: var(--md-on-surface); max-width: 52ch; }
   html.pc .downloads-view .body > .empty .empty-go { min-height: 48px; padding-inline: 24px; font-size: 15px; }
 }
 

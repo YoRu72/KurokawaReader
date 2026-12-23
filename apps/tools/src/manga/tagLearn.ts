@@ -19,7 +19,7 @@ import { db } from '../db';
 import { pk } from '../library/profiles';
 import { fuzzyScore } from '../util/fuzzy';
 import type { EngineField, EngineManga } from './engine';
-import { catalogueWords, loadAliases, type Found } from './tagFind';
+import { loadAliases, type Found } from './tagFind';
 import { type Cleaned, judge, knowSite, listsOf, nearChildren, readList, saysAdult, tagKey, trust } from './tagRules';
 import { type Tag, plain, saysChild, setOwnTags, tagById, wordKey } from './tags';
 

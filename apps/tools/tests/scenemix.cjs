@@ -32,7 +32,7 @@ const PC = { viewport: { width: 1280, height: 800 } };
 const PHONE = { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true };
 const T = {
   en: { snowy: 'Snowy mixes', rainy: 'Rainy mixes', mine: 'Your mixes', newMix: 'Mix your own', title: 'Mix your own background', save: 'Save as preset', coldLight: 'Cold light snowflakes', particles: /^Particles: \d+ of 1600$/ },
-  ar: { snowy: 'خلفيّاتٌ ثلجيّةٌ ممزوجة', rainy: 'خلفيّاتٌ ماطرةٌ ممزوجة', mine: 'ما مزجتَه', newMix: 'امزُجْ خلفيّتَك', title: 'امزُجْ خلفيّتَك', save: 'احفظْه مزيجًا جاهزًا', coldLight: 'نُدَفُ الثلجِ في ضوءٍ بارد', particles: /^الجسيمات \(العدد: \d+ من 1600\)$/ },
+  ar: { snowy: 'خلفيات ثلجية ممزوجة', rainy: 'خلفيات ماطرة ممزوجة', mine: 'خلفياتك الممزوجة', newMix: 'مزج خلفية خاصة بك', title: 'مزج خلفية خاصة بك', save: 'حفظ كإعداد جاهز', coldLight: 'ندف ثلج في ضوء بارد', particles: /^الجسيمات: \d+ من 1600$/ },
 }[LANG];
 const PRESETS = ['cold-light', 'night-snow', 'blizzard-dusk', 'frosted-window', 'aurora-snow', 'first-snow', 'soft-rain', 'night-rain'];
 

@@ -33,7 +33,7 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
   await page.click('.reader-view .topbar .icon-btn[data-icon="back"]'); await page.waitForSelector('.book-view .chapter-list li', { timeout: 20000 }); await page.waitForTimeout(500); console.log('back lands on', page.url().split('#')[1].split('/')[1]);
   console.log('read', await page.$$eval('.chapter-list li.read', (l) => l.length), 'current', await page.$eval('.chapter-list li.current span', (e) => e.textContent).catch(() => 'none'));
   // Tracking: search, bind, set status/progress/score.
-  await page.click('.book-tile:has-text("المتابعة")'); await page.waitForSelector('.track-hit', { timeout: 10000 }); await page.screenshot({ path: `${SHOTS}/bookpage-2-search.png` });
+  await page.click('.book-tile:has-text("التتبع")'); await page.waitForSelector('.track-hit', { timeout: 10000 }); await page.screenshot({ path: `${SHOTS}/bookpage-2-search.png` });
   await page.click('.track-hit'); await page.waitForSelector('.track-grid'); await page.waitForTimeout(300);
   await page.fill('.track-grid input[type=number]', '4'); await page.fill('.track-grid input[step]', '8'); await page.screenshot({ path: `${SHOTS}/bookpage-3-entry.png` });
   await page.click('.sheet-actions .btn.primary'); await page.waitForTimeout(600);
@@ -45,7 +45,7 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
   await page.mouse.move(cb.x + 40, cb.y + cb.height / 2); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up(); await page.waitForTimeout(300);
   await page.click('.chapter-list li:nth-child(7) button'); await page.click('.chapter-list li:nth-child(8) button', { modifiers: ['Control'] }); await page.waitForTimeout(200);
   console.log('picked', await page.$$eval('.chapter-list li.picked', (l) => l.length), 'bar', !!(await page.$('.chapter-pick:not([hidden])')));
-  await page.click('.chapter-pick .sel-act[aria-label="عُدَّه مقروءًا"]'); await page.waitForTimeout(500);
+  await page.click('.chapter-pick .sel-act[aria-label="تحديد كمقروء"]'); await page.waitForTimeout(500);
   console.log('read now', await page.$$eval('.chapter-list li.read', (l) => l.length));
   // Right-click the heart: the tags sheet; tick a new tag.
   await page.click('.book-tile.has-more', { button: 'right' }); await page.waitForSelector('.dest-row'); await page.fill('.sheet input[type=text]', 'قصص'); await page.keyboard.press('Enter'); await page.waitForTimeout(500);

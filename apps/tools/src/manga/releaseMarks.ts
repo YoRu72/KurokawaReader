@@ -7,8 +7,9 @@ import { normTitle } from './titles';
 import type { Lang, Release } from './types';
 
 /** `paid`: it may have to be unlocked at its site. `official`: an official translation, wherever it is shown;
- *  `publisher`: at the publisher's own. `uncensored` is shown only while the 18+ switch is on. */
-export type Mark = 'paid' | 'official' | 'publisher' | 'machine' | 'uncensored' | 'digital' | 'raw';
+ *  `publisher`: at the publisher's own. `uncensored` is shown only while the 18+ switch is on, and so is `censored`; `volume`: scanned from the
+ *  book. (The last two are read off an entry's name: verTags.ts.) */
+export type Mark = 'paid' | 'official' | 'publisher' | 'machine' | 'uncensored' | 'digital' | 'raw' | 'censored' | 'volume';
 declare module './types' {
   interface Release { marks?: readonly Mark[]; /** Joined out of several places: the extensions where it may have to be paid for, while it is free at another. */ paidAt?: readonly string[]; /** Who put it up, when no group is named. */ uploader?: string }
 }

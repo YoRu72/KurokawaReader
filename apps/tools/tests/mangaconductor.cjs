@@ -6,7 +6,7 @@ let pass = 0, fail = 0; const ok = (what, cond, extra) => { if (cond) { pass++; 
 const SEC = 1000, MIN = 60 * SEC;
 (async () => {
   const code = (await esbuild.build({ stdin: { contents: "export * from './conductor'; export * from './pace'; export { mayAsk, note, resting, dead } from './sourceHealth'; export { EngineError } from './engine';", resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'iife', globalName: 'M', platform: 'neutral', target: ['es2022'], write: false, logLevel: 'error',
-    plugins: [{ name: 'phone', setup(b) { b.onResolve({ filter: /player\/prefs$/ }, () => ({ path: 'prefs', namespace: 'made' })); b.onResolve({ filter: /\/settings$/ }, () => ({ path: 'settings', namespace: 'made' })); b.onLoad({ filter: /.*/, namespace: 'made' }, () => ({ contents: 'export const isPhone = () => true; export const getSettings = () => ({});', loader: 'js' })); } }] })).outputFiles[0].text;
+    plugins: [{ name: 'phone', setup(b) { b.onResolve({ filter: /player\/prefs$/ }, () => ({ path: 'prefs', namespace: 'made' })); b.onResolve({ filter: /\/settings$/ }, () => ({ path: 'settings', namespace: 'made' })); b.onLoad({ filter: /.*/, namespace: 'made' }, () => ({ contents: 'export const isPhone = () => true; export const getSettings = () => ({}); export const updateSettings = () => undefined;', loader: 'js' })); } }] })).outputFiles[0].text;
   /** Time that passes only when it is told to, in jumps from one event to the next. */
   function clockOf() {
     let at = 0, n = 0; const list = new Map(); const settle = async () => { for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); };

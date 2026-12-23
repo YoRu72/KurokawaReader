@@ -24,13 +24,13 @@ const FORMAT_LABEL: Record<string, string> = { pdf: 'PDF', epub: 'EPUB', docx: '
  *  «نتيجةٌ واحدة في كتابٍ واحد»، «١٠ نتائج في كتابين»، «١٢ نتيجةً في ٣ كتب». */
 function foundText(found: number, books: number): string {
   if (getLang() !== 'ar') return t('foundInBooks', { n: localDigits(found), books: localDigits(books) });
-  const res = arCount(found, { one: 'نتيجةٌ واحدة', two: 'نتيجتان', few: 'نتائج', many: 'نتيجةً', hundred: 'نتيجةٍ' });
-  const bk = arCount(books, { one: 'كتابٍ واحد', two: 'كتابين', few: 'كتب', many: 'كتابًا', hundred: 'كتابٍ' });
+  const res = arCount(found, { one: 'نتيجة واحدة', two: 'نتيجتان', few: 'نتائج', many: 'نتيجة', hundred: 'نتيجة' });
+  const bk = arCount(books, { one: 'كتاب واحد', two: 'كتابين', few: 'كتب', many: 'كتابًا', hundred: 'كتاب' });
   return `${res} في ${bk}`;
 }
 function skippedText(n: number): string {
   if (getLang() !== 'ar') return t('skippedBooks', { n: localDigits(n) });
-  return `لم يُبحث في ${arCount(n, { one: 'كتابٍ واحد', two: 'كتابين', few: 'كتب', many: 'كتابًا', hundred: 'كتابٍ' })}`;
+  return `لم يُبحث في ${arCount(n, { one: 'كتاب واحد', two: 'كتابين', few: 'كتب', many: 'كتابًا', hundred: 'كتاب' })}`;
 }
 
 export function librarySearchSheet(books: Book[], folders: Folder[], activeFolder?: string | null, back?: Return): void {
@@ -193,7 +193,7 @@ export function librarySearchSheet(books: Book[], folders: Folder[], activeFolde
       shownOf.set(r.book.id, shown);
       more.hidden = shown >= r.hits.length;
       const left = r.hits.length - shown;
-      more.textContent = getLang() === 'ar' ? `عرض ${arCount(left, { one: 'نتيجةٍ أخرى', two: 'نتيجتين أخريين', few: 'نتائج أخرى', many: 'نتيجةً أخرى', hundred: 'نتيجةٍ أخرى' })}` : t('showMoreN', { n: localDigits(left) });
+      more.textContent = getLang() === 'ar' ? `عرض ${arCount(left, { one: 'نتيجة أخرى', two: 'نتيجتين أخريين', few: 'نتائج أخرى', many: 'نتيجة أخرى', hundred: 'نتيجة أخرى' })}` : t('showMoreN', { n: localDigits(left) });
     };
     more.addEventListener('click', drawMore);
     drawMore();

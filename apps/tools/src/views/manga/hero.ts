@@ -4,11 +4,10 @@
 import { getLang, localDigits, t } from '../../i18n';
 import { h, icon, onLongPress } from '../../ui/dom';
 import { continueReading } from '../../manga/library';
-import { coverOf } from '../../manga/policy';
 import { readingLangs } from '../../manga/prefs';
 import { pickSynopsis } from '../../manga/synopsis';
 import type { Work } from '../../manga/types';
-import { art, coverArt, facts, genresOf, goOn, inLibrary, kindOf, num, titleOf, toggleLibrary, workMenu } from './ui';
+import { backArt, coverArt, facts, genresOf, goOn, inLibrary, kindOf, num, titleOf, toggleLibrary, workMenu } from './ui';
 import { openWork } from './work';
 
 const EVERY = 9000;
@@ -21,8 +20,8 @@ export function mangaHero(): Hero {
   const bones = (): void => { stage.replaceChildren(h('div', { class: 'mgs-hero-in', 'aria-hidden': 'true' }, h('span', { class: 'mgs-hero-cover mgs-bone' }), h('div', { class: 'mgs-hero-text' }, h('i', { class: 'mgs-bone w60 tall' }), h('i', { class: 'mgs-bone w40' }), h('i', { class: 'mgs-bone' }), h('i', { class: 'mgs-bone w80' })))); }; bones();
 
   function slide(w: Work): HTMLElement {
-    const title = titleOf(w), syn = pickSynopsis(w.synopses, { app: getLang(), user: readingLangs() }), read = continueReading().find((r) => r.workKey === w.key || (r.work.ids.al && r.work.ids.al === w.ids.al)); const how = coverOf(w, 'browse'), open = (): void => openWork(w.key, w);
-    const s = h('div', { class: 'mgs-hero-slide', 'data-key': w.key }, art(w.banner ?? w.cover, w.key, `mgs-hero-back${w.banner ? '' : ' soft'}`, how),
+    const title = titleOf(w), syn = pickSynopsis(w.synopses, { app: getLang(), user: readingLangs() }), read = continueReading().find((r) => r.workKey === w.key || (r.work.ids.al && r.work.ids.al === w.ids.al)); const open = (): void => openWork(w.key, w);
+    const s = h('div', { class: 'mgs-hero-slide', 'data-key': w.key }, backArt(w, 'mgs-hero-back'),
       h('div', { class: 'mgs-hero-in' },
         h('button', { type: 'button', class: 'mgs-hero-cover', 'aria-label': title, onclick: open }, coverArt(w)),
         h('div', { class: 'mgs-hero-text' }, h('h2', { dir: 'auto' }, h('button', { type: 'button', onclick: open }, title)), h('p', { class: 'mgs-hero-facts' }, facts(kindOf(w), ...genresOf(w, 3), w.year && localDigits(String(w.year)))), syn ? h('p', { class: 'mgs-hero-syn', dir: 'auto', lang: syn.lang }, syn.text) : null),

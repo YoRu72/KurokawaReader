@@ -121,7 +121,7 @@ public class KurokawaPlugin extends Plugin {
                 android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
                 if (nm != null && nm.getNotificationChannel(ch) == null) {
                     @SuppressWarnings("deprecation") boolean ar = "ar".equals(c.getResources().getConfiguration().locale.getLanguage());
-                    nm.createNotificationChannel(new android.app.NotificationChannel(ch, ar ? "جديد الكتب والمصادر" : "New chapters and extension updates", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+                    nm.createNotificationChannel(new android.app.NotificationChannel(ch, ar ? "الفصول الجديدة وتحديثات الإضافات" : "New chapters and extension updates", android.app.NotificationManager.IMPORTANCE_DEFAULT));
                 }
             }
             int id = call.getInt("id", 7100);

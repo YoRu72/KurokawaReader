@@ -97,7 +97,7 @@ if (require.main === module) (async () => {
       // card menu: set as background
       await p.click('.dc-rail[data-row="series:top"] .dc-land >> nth=0', { button: 'right' }); await p.waitForSelector('.lib-menu');
       // (The menu's rows come in two steps — the title's own, the watchlist's, after —: «Set as background» stays last.)
-      await p.waitForFunction(() => /background|خلفية/.test(document.querySelector('.lib-menu .dest-row:last-child')?.textContent || ''), null, { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
+      await p.waitForFunction(() => /background|خلفية/.test([...document.querySelectorAll('.lib-menu .dest-row')].pop()?.textContent || ''), null, { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
       const menu = await p.evaluate(() => [...document.querySelectorAll('.lib-menu .dest-row')].map((b) => b.textContent.trim()));
       const bgAt = menu.findIndex((x) => /background|خلفية/i.test(x));
       ok(`${tag}: the card's menu offers «Set as background» (its last row)`, bgAt >= 2 && bgAt === menu.length - 1 && menu.filter((x) => /background|خلفية/i.test(x)).length === 1, menu);

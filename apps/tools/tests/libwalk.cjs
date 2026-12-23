@@ -190,7 +190,7 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
       await p.goto(`${base}#/settings/library`); await p.waitForSelector('#library .prof-now'); await p.waitForTimeout(300);
       const st = await p.evaluate(() => { const c = document.querySelector('#library'); return { text: c.textContent, cw: !!c.querySelector('input[type=checkbox]'), colBtn: !!c.querySelector('.col-manage-btn'), sw: !!c.querySelector('.prof-switch') }; });
       ok(`${tag}: settings: profile (switch, manage), continue watching, collections`, st.cw && st.colBtn && st.sw, st);
-      ok(`${tag}: settings: nothing about the home's rows on a phone`, !/Customize home|تخصيص الصفحة الرئيسة|Featured title|العنوان المميَّز/.test(st.text));
+      ok(`${tag}: settings: nothing about the home's rows on a phone`, !/Customize home|تخصيص الصفحة الرئيسية|Featured title|العمل المميز/.test(st.text));
       await p.evaluate(() => document.querySelector('#library').scrollIntoView()); await shot(p, `settings-phone${w}-${lang}`);
       const sts = await p.evaluate(new Function(`return ${small('#library .btn', 40)}`));
       ok(`${tag}: settings buttons at least 40 px`, sts.length === 0, sts);

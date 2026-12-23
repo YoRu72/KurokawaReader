@@ -2,7 +2,9 @@
 // (new episodes fetched as they air); a series' seasons and episodes — each marked seen or not, tapped to watch
 // now (picked by itself as the settings say, else the best release, played while it comes), download it, or choose
 // a stream from every source; a film the same.
+import { customCover, ownLater } from '../anime/covers';
 import { h, icon, iconButton, toast, openSheet , onLongPress } from '../ui/dom';
+import { menuCards } from './menuCards';
 import { t, localDigits, dateLocale, countEpisodes } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { addToCollectionSheet } from './libraryUi';
@@ -10,7 +12,7 @@ import { updateSettings } from '../settings';
 import { back, navigate } from '../router';
 import { getEngine, isVideo } from '../engine';
 import type { Task } from '../engine/types';
-import { openExternal } from '../native';
+import { openExternal, ktPlugin } from '../native';
 import * as cm from '../tv/cinemeta';
 import { titleWait } from '../ui/titleWait';
 import type { TvMeta, TvKind, TvEpisode } from '../tv/cinemeta';
@@ -20,6 +22,8 @@ import type { WatchTarget } from '../streams/autoplay';
 import * as lib from '../tv/library';
 import { isQueued, type QueueNew } from '../library/queue';
 import { episodePic, rail, poster } from '../ui/discover';
+import { gather } from '../ui/gather';
+import { tagChip, tvWords } from './tagTap';
 import { ratingChip, advisoryLine, whereLine, alertSwitch, keysOfMeta, ratingGridSheet } from './tvExtras';
 import { ratingValue, ratingGrid, randomEpisode, hasTrackers } from '../tv/extras';
 import { whereOf, noteGenres } from '../tv/alerts';
@@ -34,9 +38,13 @@ import { tvFileEps } from '../tv/fileEps';
 import { goOnInBatch, isBatch, noteFiles, noteSource, sameBatch, watchLabel } from '../streams/batch';
 import { fileComplete } from '../player/source';
 import * as EL from './epList';
+import { recapSlot } from './recap';
 import { matchEp, scrollTarget, masked, type EpProgress, type SpoilerMask } from '../tv/epLogic';
 import { ratingOf } from '../ratings/store';
 import { arrangeSections } from '../library/detailLayout';
+import * as PIC from './showPictures';
+import { img as tmImg } from '../tv/tmdb';
+import { runtimeName, tvGenreName } from './tvDiscover';
 
 const epKey = (m: TvMeta, v: { season: number; episode: number }) => `${m.id}:${v.season}:${v.episode}`;
 
@@ -47,30 +55,44 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   const body = h('div', { class: 'body anime-entry tv-entry' }, titleWait());
   const title = h('div', { class: 'title' }, h('span', null, ''));
   const root = h('div', { class: 'view anime-entry-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/tv')), title), body) as HTMLElement & { dispose?: () => void };
-  let m: TvMeta | null = null; let similar: TvMeta[] = []; let gone = false; let tasks: Task[] = []; let sel = season ?? -1;
+  let m: TvMeta | null = null; let rcp: HTMLElement | undefined; let similar: TvMeta[] = []; let gone = false; let tasks: Task[] = []; let sel = season ?? -1;
   // (The episodes' search — every season at once —, hidden ones shown or not, each one's watched share, the list opened at the next one.)
   let query = ''; let showHidden = false; let prog = new Map<string, EpProgress>(); let trk: HTMLElement | null | undefined;
   // (With the reader's own keys — views/tvTmdb.ts —: the text in the app's language, the cast's photos, pictures, where
   // it streams, the collection, the critics' scores; an episode group (arcs) shown in place of the seasons.)
   let X: typeof import('./tvTmdb') | null = null; let ex: import('./tvTmdb').Extras | null = null; let exEls: [string, HTMLElement | null][] = [];
+  // Its pictures, for the large view: the poster, the wide picture of its head, then all the film database has.
+  PIC.picturesCss(); const picRow = PIC.picturesRow(() => m?.name ?? '');
+  const shots = (mm: TvMeta): PIC.Shot[] => PIC.joinShots([PIC.posterShot(customCover(mm.id)), PIC.posterShot(ex?.poster), PIC.posterShot(mm.poster), PIC.posterShot(mm.background, 'wide')], ex?.tm ? PIC.tmdbShots(ex.tm, tmImg) : []);
   let arc: import('./tvTmdb').Arc | null = null; let arcAt = 0;
   const epName = (v: TvEpisode) => ex?.ep.get(`${v.season}:${v.episode}`)?.name ?? v.name; const epText = (v: TvEpisode) => ex?.ep.get(`${v.season}:${v.episode}`)?.overview ?? v.overview;
   // («On my server»: the copies on the user's own Plex or media server — src/media/titleCard.ts; only with one added.)
   let srvEl: HTMLElement | null = null;
-  const loadSrv = (fresh = false) => { const mm = m; if (!mm || !(getSettings().mediaServers ?? []).some((x) => x.type !== 'webdav')) return; void import('../media/titleCard').then((C) => C.serverCard(mm, () => loadSrv(true), fresh)).then((el) => { if (gone || m !== mm) return; srvEl = el; draw(); }).catch(() => undefined); };
+  const loadSrv = (fresh = false) => { const mm = m; if (!mm || !(getSettings().mediaServers ?? []).some((x) => x.type !== 'webdav')) return; void import('../media/titleCard').then((C) => C.serverCard(mm, () => loadSrv(true), fresh)).then((el) => { if (gone || m !== mm) return; srvEl = el; soon(); }).catch(() => undefined); };
+  // («On this device»: its files in the chosen folders — views/tvDisk.ts —, a download still in the list left to its own marks.)
+  let disk: import('../tv/disk').DiskFile[] = []; let diskMod: typeof import('./tvDisk') | null = null; let diskEps = new Set<string>();
+  const loadDisk = async () => { const mm = m; if (!mm || !(window.kurokawaTools || ktPlugin())) return; const [D, V] = await Promise.all([import('../tv/disk'), import('./tvDisk')]); const fs = await D.filesOf(mm.id, tasks); if (gone || m !== mm || (!fs.length && !disk.length)) return; disk = fs; diskMod = V; diskEps = new Set(D.byEpisode(fs).keys()); soon(); };
+  const heardDisk = () => void loadDisk().catch(() => undefined);
   const search = EL.searchBox((q) => { query = q.trim(); draw(); }); const auto = EL.autoScroller(root);
+  const { soon, began } = gather(() => draw(), () => !gone && !!m);
+  /** The cover: the reader's own picture when there is one. A tap opens it large with the others; its pen changes it (views/animeNotes.ts coverSheet). */
+  const coverBox = (mm: TvMeta): HTMLElement => {
+    const own = customCover(mm.id), src = own ?? ex?.poster ?? mm.poster; const change = () => void import('./animeNotes').then((N) => N.coverSheet({ id: mm.id, name: mm.name, cover: ex?.poster ?? mm.poster }, draw));
+    const el = h('button', { type: 'button', class: `anime-cover big cover-btn${src ? ' sp-open' : ''}`, 'aria-label': src ? t('tmGallery') : t('coverTitle'), onclick: src ? () => void PIC.openShots(shots(mm), 0, mm.name) : change }, src ? h('img', { src, alt: '' }) : icon('film'));
+    if (!own) ownLater(mm.id, el); return h('div', { class: 'cover-box' }, el, h('button', { type: 'button', class: 'cover-edit', title: t('coverTitle'), 'aria-label': t('coverTitle'), onclick: change }, icon('pen')));
+  };
   const draw = () => {
-    if (!m || gone) return; const mm = m;
+    if (!m || gone) return; const mm = m; began();
     (title.firstChild as HTMLElement).textContent = mm.name;
-    const facts = [mm.type === 'movie' ? t('tvFilm') : t('tvSeries'), mm.releaseInfo ?? mm.year ?? '', mm.runtime ?? '', mm.country ?? ''].filter(Boolean).join(' · ');
+    const facts = [mm.type === 'movie' ? t('tvFilm') : t('tvSeries'), mm.releaseInfo ?? mm.year ?? '', runtimeName(mm.runtime), mm.country ?? ''].filter(Boolean).join(' · ');
     const inWl = lib.inWatchlist(mm.id); const fol = lib.followOf(mm.id); const imdb = /^tt\d+$/.test(mm.id); const rating = ratingValue(mm.imdbRating);
     if (inWl || Object.keys(lib.seen()).some((k) => k.startsWith(`${mm.id}:`) || k === mm.id)) noteGenres(mm.id, mm.genres);
     const head = h('section', { class: 'anime-head tv-head-sec' },
-      mm.background ? h('img', { class: 'anime-banner', src: mm.background, alt: '' }) : null,
-      h('div', { class: 'anime-head-row' }, h('div', { class: 'anime-cover big' }, (ex?.poster ?? mm.poster) ? h('img', { src: ex?.poster ?? mm.poster, alt: '' }) : icon('film')),
+      mm.background ? PIC.openable(h('img', { class: 'anime-banner', src: mm.background, alt: '' }), t('tmGallery'), PIC.openAt(() => shots(mm), PIC.posterShot(mm.background, 'wide')!.url, () => mm.name)) : null,
+      h('div', { class: 'anime-head-row' }, coverBox(mm),
         h('div', { class: 'anime-head-text' }, h('h2', { dir: 'auto' }, mm.name), h('p', { class: 'anime-facts' }, facts),
           mm.advisory ? advisoryLine(mm.advisory) : null,
-          h('div', { class: 'chips' }, rating ? ratingChip(rating) : null, ratingOf(mm.id) ? myRateChip(mm) : null, ...(X ? X.scoreBadges(ex?.scores ?? null) : []), ...mm.genres.slice(0, 5).map((g) => h('span', { class: 'chip small' }, g))))),
+          h('div', { class: 'chips' }, rating ? ratingChip(rating) : null, ratingOf(mm.id) ? myRateChip(mm) : null, ...(X ? X.scoreBadges(ex?.scores ?? null) : []), ...tvWords(mm.genres, mm.type, getSettings().animeAdult).slice(0, 5).map((w) => tagChip(w))))),
       actions(mm, inWl, fol?.enabled === true, imdb));
     const desc = X ? X.overviewOf(ex, mm.description) : mm.description; const castCards = !!ex?.tm?.cast.length;
     const syn = desc ? h('section', { class: 'card anime-synopsis' }, h('h3', null, t('animeSynopsis')), h('p', { class: 'clamp', dir: 'auto', onclick: (ev: Event) => (ev.currentTarget as HTMLElement).classList.toggle('clamp') }, desc),
@@ -90,7 +112,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
       if (sel < 0) sel = next?.season ?? seasons[0] ?? 1;
       const byKey = arc ? new Map((mm.videos ?? []).map((v) => [`${v.season}:${v.episode}`, v])) : null;
       const eps = arc && byKey ? (arc.parts[arcAt]?.eps ?? []).map((k) => byKey.get(k)).filter((v): v is TvEpisode => !!v) : (mm.videos ?? []).filter((v) => v.season === sel);
-      if (ex && !arc) void ex.season(sel).then((more) => { if (more) draw(); });
+      if (ex && !arc) void ex.season(sel).then((more) => { if (more) soon(); });
       const hid = EL.hiddenOf(mm.id); const seenAt = lib.seen();
       const pool = query ? (mm.videos ?? []).filter((v) => v.season > 0 || sel === 0) : eps;
       const shown = pool.filter((v) => matchEp(query, v.episode, v.name ?? '') && (showHidden || !hid.has(`${v.season}:${v.episode}`)));
@@ -118,9 +140,9 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
           const aired = cm.aired(v); const seen = lib.isSeen(epKey(mm, v)); const got = taskFor(tasks, id, v.season, v.episode);
           const mask = EL.maskOf(seen, !!next && next.season === v.season && next.episode === v.episode); const p = prog.get(`${v.season}:${v.episode}`); const pw = EL.progressWords(p, seenAt[epKey(mm, v)], seen);
           const pic = episodePic(v.thumbnail, localDigits(v.episode)); EL.watchBar(pic, p, seen);
-          const rowEl = h('div', { class: 'ep-row' + (seen ? ' seen' : '') + (aired ? '' : ' future') + (got ? ' have' : '') + (hid.has(`${v.season}:${v.episode}`) ? ' hidden-ep' : ''), dataset: { se: `${v.season}:${v.episode}` }, role: aired ? 'button' : undefined, tabindex: aired ? '0' : undefined, onclick: (ev: Event) => { if (!aired || (ev.target as Element).closest('button')) return; episodeSheet(mm, v, got, rowEl.classList.contains('revealed') ? undefined : mask); } },
+          const rowEl = h('div', { class: 'ep-row' + (seen ? ' seen' : '') + (aired ? '' : ' future') + (got || diskEps.has(`${v.season}:${v.episode}`) ? ' have' : '') + (hid.has(`${v.season}:${v.episode}`) ? ' hidden-ep' : ''), dataset: { se: `${v.season}:${v.episode}` }, role: aired ? 'button' : undefined, tabindex: aired ? '0' : undefined, onclick: (ev: Event) => { if (!aired || (ev.target as Element).closest('button')) return; episodeSheet(mm, v, got, rowEl.classList.contains('revealed') ? undefined : mask); } },
             pic,
-            h('span', { class: 'grow' }, h('span', { class: 'ep-title' }, h('span', { class: 'ep-no' }, `${query && v.season !== sel ? `S${localDigits(v.season)} · ` : ''}${localDigits(v.episode)}. `), h('span', { class: 'ep-name', dir: 'auto' }, epName(v) || t('episodeN', { n: v.episode })), got ? badge(got) : null),
+            h('span', { class: 'grow' }, h('span', { class: 'ep-title' }, h('span', { class: 'ep-no' }, `${query && v.season !== sel ? `S${localDigits(v.season)} · ` : ''}${localDigits(v.episode)}. `), h('span', { class: 'ep-name', dir: 'auto' }, epName(v) || t('episodeN', { n: v.episode })), got ? badge(got) : diskEps.has(`${v.season}:${v.episode}`) ? h('span', { class: 'ep-badge dl have' }, t('dskOnThis')) : null),
               h('small', { class: 'src' }, v.released ? (aired ? df.format(new Date(v.released)) : `${t('animeNotYet')} · ${df.format(new Date(v.released))}`) : '', ratingValue(v.rating) ? h('span', { class: 'ep-rate', title: t('ratingChip', { n: localDigits(ratingValue(v.rating)!) }) }, ` · ${localDigits(ratingValue(v.rating)!)}`) : null, pw ? h('span', { class: 'ep-seen-when' }, h('span', { class: 'ep-sep' }, ' · '), pw) : null),
               got && got.state !== 'done' && got.state !== 'failed' ? h('div', { class: 'task-bar thin ep-prog' + (got.state === 'paused' ? ' paused' : '') }, h('i', { style: { width: `${got.total > 0 ? Math.round((got.done / got.total) * 100) : 2}%` } })) : null),
             aired ? dlButton(mm, v, () => episodeMenu(mm, v, taskFor(tasks, id, v.season, v.episode), seen, arc ? eps : null, () => draw())) : null,
@@ -139,14 +161,15 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     if (more.length) { const r = rail(t('tvMoreLikeThis'), 'grid'); r.fill(more.map((x) => poster({ image: x.poster, title: x.name, sub: x.releaseInfo, onClick: () => navigate(cm.titleHref(x)) }))); like = r.el; like.classList.add('tv-like'); }
     // (The sections in the profile's order, those it hid left out — library/detailLayout.ts; the head always first.)
     // (Trakt's and Simkl's card — views/trackTitle.ts —, fetched only when a service's application values are here.)
-    if (trk === undefined) { trk = null; if (hasTrackers()) void import('./trackTitle').then((x) => { if (gone || m !== mm) return; trk = x.trackCard({ type: mm.type, name: mm.name, ...(imdb ? { imdb: mm.id } : {}) }); if (trk) draw(); }); }
+    if (trk === undefined) { trk = null; if (hasTrackers()) void import('./trackTitle').then((x) => { if (gone || m !== mm) return; trk = x.trackCard({ type: mm.type, name: mm.name, ...(imdb ? { imdb: mm.id } : {}) }); if (trk) soon(); }); }
     // (Every section by a name of what it is, the late ones too — the server's card, the services' card, the extra
     // details —; the sheet lists those this title has.)
-    const secs: [string, HTMLElement | null][] = [['srv', srvEl], ['main', main], ['syn', syn], ['trk', trk ?? null], ...exEls, ['where', whereEl], ['like', like]];
-    const named: Record<string, string> = { srv: t('srvOnMine'), main: mm.type === 'movie' ? t('tvWatch') : t('episodes'), syn: t('animeSynopsis'), trk: t('trkTitle'), cast: t('tvCast'), gallery: t('tmGallery'), offers: t('dlayOffers'), coll: t('dlayCollection'), where: t('dlayWhere'), like: t('tvMoreLikeThis') };
+    const secs: [string, HTMLElement | null][] = [['disk', disk.length && diskMod ? diskMod.diskCard(mm, disk, heardDisk) : null], ['srv', srvEl], ['main', main], ['syn', syn], ['trk', trk ?? null], ...exEls, ['where', whereEl], ['like', like]];
+    const named: Record<string, string> = { disk: t('dskOnThis'), srv: t('srvOnMine'), main: mm.type === 'movie' ? t('tvWatch') : t('episodes'), syn: t('animeSynopsis'), trk: t('trkTitle'), cast: t('tvCast'), gallery: t('tmGallery'), offers: t('dlayOffers'), coll: t('dlayCollection'), made: t('byMade'), where: t('dlayWhere'), like: t('tvMoreLikeThis') };
     const listed = secs.filter(([, el]) => !!el).map(([k]): [string, string] => [k, named[k] ?? k]);
     const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((x) => x.detailLayoutSheet('tv', listed, draw, secs.map(([k]) => k))) }, icon('layout'), t('dlayOpen'));
-    body.replaceChildren(head, ...arrangeSections('tv', secs), arrangeBtn);
+    rcp ??= mm.type === 'movie' ? h('div', { class: 'rcp-slot', hidden: true }) : recapSlot({ imdbId: mm.id }, { more: () => !!m && !!lib.nextUp(m), none: () => { if (!gone) draw(); } });
+    const slot = rcp; EL.keepHeights(body, () => body.replaceChildren(head, slot, ...arrangeSections('tv', secs), arrangeBtn));
     // (Opened at the next episode — once, and only when it is not the first of the season shown.)
     if (!query && !arc && next && next.season === sel) { const first = (mm.videos ?? []).find((v) => v.season === sel)?.episode ?? 1; const n = scrollTarget(next.episode, first); auto.go(n ? `.ep-row[data-se="${sel}:${n}"]` : null); }
     auto.again();
@@ -270,20 +293,20 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   // (An episode the AI search found, opened once its series' page has its episodes: views/tvAi.ts OPEN_EP.)
   const openAsked = (mm: TvMeta) => { let want = ''; try { want = sessionStorage.getItem('kt.tv.openEp') ?? ''; } catch { return; } if (!want.startsWith(`${mm.id}:`)) return; try { sessionStorage.removeItem('kt.tv.openEp'); } catch { /* none */ }
     const [s, e] = want.slice(mm.id.length + 1).split(':').map(Number); const v = (mm.videos ?? []).find((x) => x.season === s && x.episode === e); if (v) reveal(mm, v); };
-  const load = async () => { try { m = await lookup(); tasks = await tasksOf(id); prog = await EL.progressOf({ imdbId: id }).catch(() => prog); draw(); loadSrv(); const mm = m; openAsked(mm); if (/^tt\d+$/.test(mm.id)) void cm.fillStills(mm).then((more) => { if (more && m === mm) draw(); });
-    void import('./tvTmdb').then(async (M) => { const e = await M.extrasFor(mm); if (!e || m !== mm || gone) return; X = M; ex = e; const tm = e.tm;
+  const load = async () => { try { m = await lookup(); tasks = await tasksOf(id); prog = await EL.progressOf({ imdbId: id }).catch(() => prog); draw(); loadSrv(); heardDisk(); void import('../tv/disk').then((D) => D.refreshStale()).catch(() => undefined); const mm = m; openAsked(mm); if (/^tt\d+$/.test(mm.id)) void cm.fillStills(mm).then((more) => { if (more && m === mm) soon(); });
+    void import('./tvTmdb').then(async (M) => { const e = await M.extrasFor(mm); if (!e || m !== mm || gone) return; X = M; ex = e; const tm = e.tm; const By = await import('./tvBrowseBy');
       // (Each by a name of what it is, for «Arrange this page».)
-      exEls = tm ? [['cast', M.peopleRow(t('tvCast'), tm.cast.map((c) => ({ id: c.id, name: c.name, photo: c.photo, role: c.role })), 'tm-cast')], ['gallery', M.gallery(tm.backdrops)], ['offers', M.whereToWatch(tm)], ['coll', M.collectionRow(tm)]] : []; draw(); }).catch(() => undefined); } catch (e) {
+      exEls = tm ? [['cast', M.peopleRow(t('tvCast'), tm.cast.map((c) => ({ id: c.id, name: c.name, photo: c.photo, role: c.role })), 'tm-cast')], ['gallery', picRow(shots(mm))], ['offers', M.whereToWatch(tm)], ['coll', M.collectionRow(tm)], ['made', By.madeBy(tm)]] : []; soon(); }).catch(() => undefined); } catch (e) {
       // (Said in plain words with a way on: a page that failed once stayed on «HTTP 503» until it was opened again.)
       const { failBlock, plainFault } = await import('./animeNet'); if (gone) return;
       body.replaceChildren(failBlock(plainFault(/^(HTTP 404|not found)$/.test((e as Error)?.message) ? new Error(t('noResults')) : e), () => { body.replaceChildren(titleWait()); void load(); }));
     } };
-  const off = getEngine().onChange((ts) => { if (!m || gone) return; const mine = ts.filter((x) => (x.meta as { imdbId?: string } | undefined)?.imdbId === id); const changed = mine.length !== tasks.length || mine.some((x, i) => x.state !== tasks[i]?.state); tasks = mine; if (changed) { draw(); return; }
+  const off = getEngine().onChange((ts) => { if (!m || gone) return; const mine = ts.filter((x) => (x.meta as { imdbId?: string } | undefined)?.imdbId === id); const changed = mine.length !== tasks.length || mine.some((x, i) => x.state !== tasks[i]?.state); tasks = mine; if (changed) { soon(); return; }
     // (Only the numbers moved: each episode's bar, badge and ring set in place.)
     for (const x of mine) { const row = x.meta?.season !== undefined ? body.querySelector<HTMLElement>(`.ep-row[data-se="${x.meta.season}:${x.meta.episode}"]`) : null; const bar = row?.querySelector<HTMLElement>('.ep-prog i'); if (bar) bar.style.width = `${x.total ? Math.round((x.done / x.total) * 100) : 2}%`; }
     for (const b of body.querySelectorAll<EpDlButton>('.ep-dl')) { const [s, e] = (b.dataset.se ?? '').split(':').map(Number); const g = b.dataset.se ? taskFor(tasks, id, s, e) : taskFor(tasks, id); b.update(epDl(g)); const old = b.closest('.ep-row')?.querySelector('.ep-badge.dl'); if (old && g) old.replaceWith(badge(g)); } });
-  void load();
-  root.dispose = () => { gone = true; off(); auto.dispose(); };
+  window.addEventListener('kt-tv-disk', heardDisk); void load();
+  root.dispose = () => { gone = true; off(); window.removeEventListener('kt-tv-disk', heardDisk); auto.dispose(); };
   return root;
 }
 /** A download's state in words: done, failed, paused, waiting, or its percentage. */
@@ -342,7 +365,15 @@ async function holding(m: TvMeta, v: TvEpisode, whole = false): Promise<Task | u
   const done = mine.find((x) => own(x) && has(x) >= 0 && fileComplete(x, has(x))) ?? mine.find((x) => packed(x) && has(x) >= 0 && fileComplete(x, has(x)));
   return done ?? (whole ? undefined : mine.find(own) ?? mine.find((x) => packed(x) && (x.files.find((f) => f.index === has(x))?.priority ?? 0) > 0));
 }
+/** The way to play this from the disk, when it is there and no finished download of the list holds it. */
+async function onDisk(m: TvMeta, v?: TvEpisode): Promise<(() => Promise<boolean>) | null> {
+  if (!(window.kurokawaTools || ktPlugin())) return null; if (v ? await holding(m, v, true) : taskFor(await tasksOf(m.id), m.id)?.state === 'done') return null;
+  const D = await import('../tv/disk'); const fs = await D.filesOf(m.id); if (!(v ? D.byEpisode(fs).has(`${v.season}:${v.episode}`) : fs.length)) return null;
+  return async () => (await import('./tvDisk')).playIfHere(m, v?.season, v?.episode);
+}
 async function watch(m: TvMeta, v?: TvEpisode): Promise<void> {
+  // (A copy in the chosen folders is played before anything is asked of the net: views/tvDisk.ts.)
+  if (await onDisk(m, v).then((go) => go?.() ?? false).catch(() => false)) return;
   const A = await import('../streams/autoplay'); await A.watchAuto(watchTarget(m, v));
 }
 /** The episode after this one for the player's next-episode card (src/streams/nextUp.ts): null when there is none or
@@ -359,13 +390,15 @@ export async function queuedUpTv(id: string, type: 'movie' | 'series', season?: 
   const series = type === 'series'; const m = await cm.meta(series ? 'series' : 'movie', id);
   const v = !series ? undefined : episode !== undefined ? (m.videos ?? []).find((x) => x.season === (season ?? 1) && x.episode === episode) : lib.nextUp(m) ?? undefined;
   if (series && (!v || !cm.aired(v))) return null;
-  const got = v ? await readyTv(m, v) : (await tasksOf(m.id)).some((x) => x.meta?.episode === undefined) ? { ready: () => plainWatch(m, v) } : {};
+  const got = v ? await readyTv(m, v) : (await tasksOf(m.id)).some((x) => x.meta?.episode === undefined) ? { ready: () => plainWatch(m, v) } : await fromDisk(m);
   const thumb = v?.thumbnail ?? m.poster;
   return { label: titleOf(m, v), w: watchTarget(m, v), ...(thumb ? { thumb } : {}), ...got };
 }
-/** An episode played as it is, nothing to choose: a download holds it, or the batch in use does (streams/batch.ts). */
+const fromDisk = async (m: TvMeta, v?: TvEpisode): Promise<{ ready?: () => Promise<void> }> => { const go = await onDisk(m, v).catch(() => null); return go ? { ready: async () => { if (!(await go())) await plainWatch(m, v); } } : {}; };
+/** An episode played as it is, nothing to choose: a download holds it whole, else a copy in the chosen folders, else the batch in use (streams/batch.ts). */
 async function readyTv(m: TvMeta, v: TvEpisode): Promise<{ ready?: () => Promise<void> }> {
-  const same = !(await holding(m, v, true)) && sameBatch(m.id, v.season, v.episode);
+  const whole = await holding(m, v, true); if (!whole) { const disk = await fromDisk(m, v); if (disk.ready) return disk; }
+  const same = !whole && sameBatch(m.id, v.season, v.episode);
   if (same) return { ready: async () => { if (!(await goOnInBatch({ ...watchTarget(m, v), next: true }))) await plainWatch(m, v); } };
   return (await holding(m, v)) ? { ready: () => plainWatch(m, v) } : {};
 }
@@ -445,14 +478,14 @@ async function addRelease(m: TvMeta, r: TvRelease, v?: TvEpisode, choose = false
  *  download's details, and its download deleted (files and all). */
 function episodeMenu(m: TvMeta, v: TvEpisode, got: Task | undefined, seen: boolean, arcPart: TvEpisode[] | null, changed: () => void, at?: Event): void {
   const sh = openSheet(titleOf(m, v), t('close'), { at }); sh.el.classList.add('ep-menu');
-  const row = (ic: string, label: string, fn: () => void, cls = '') => sh.body.append(h('button', { type: 'button', class: 'dest-row' + cls, onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow', dir: 'auto' }, label)));
-  if (v.name) sh.body.append(h('p', { class: 'src', dir: 'auto' }, v.name));
+  if (v.name) sh.body.append(h('p', { class: 'src menu-sub', dir: 'auto' }, v.name));
+  const M = menuCards(sh); const top = M.card(), marks = M.card(), file = M.card(), last = M.card(); const row = marks.row;
   const same = got?.state === 'done' ? undefined : sameBatch(m.id, v.season, v.episode);
-  row('play', got?.state === 'done' ? t('play') : t(same ? 'watchSameBatch' : 'epWatchNow'), () => void watch(m, v));
-  row('magnet', t(same ? 'epOtherSource' : 'epChoose'), () => void releasesSheet(m, v));
-  { const q = queueItemFor(m, v); row('list', isQueued(q) ? t('queueRemove') : t('queueAdd'), () => void import('../library/queuePlay').then((P) => P.toggleQueued(q))); }
+  top.tile('play', got?.state === 'done' ? t('play') : t(same ? 'watchSameBatch' : 'epWatchNow'), () => void watch(m, v));
+  top.tile('magnet', t(same ? 'epOtherSource' : 'epChoose'), () => void releasesSheet(m, v));
+  { const q = queueItemFor(m, v); top.tile('list', isQueued(q) ? t('queueRemove') : t('queueAdd'), () => void import('../library/queuePlay').then((P) => P.toggleQueued(q))); }
   row(seen ? 'circle' : 'check', seen ? t('epMarkUnseen') : t('animeMarkSeen'), () => { lib.setSeen(epKey(m, v), !seen); changed(); });
-  if (!seen && v.episode > 1) row('check', t('epMarkUpTo', { n: localDigits(v.episode) }), () => {
+  if (!seen && v.episode > 1) row('checkAll', t('epMarkUpTo', { n: localDigits(v.episode) }), () => {
     // (Up to it within its own season — or, in arc order, within its arc part up to its place there; never the list on screen,
     // which during a search spans every season.)
     const at = arcPart ? arcPart.findIndex((x) => x.season === v.season && x.episode === v.episode) : -1;
@@ -460,8 +493,8 @@ function episodeMenu(m: TvMeta, v: TvEpisode, got: Task | undefined, seen: boole
     for (const x of upTo) if (cm.aired(x)) lib.setSeen(epKey(m, x), true); changed(); });
   { const hid = EL.hiddenOf(m.id).has(`${v.season}:${v.episode}`); row(hid ? 'eye' : 'eyeOff', hid ? t('epUnhide') : t('epHide'), () => { EL.setHidden(m.id, v.season, v.episode, !hid); changed(); }); }
   if (got) {
-    row('info', t('details'), () => navigate(`/task/${encodeURIComponent(got.id)}`));
-    row('trash', t('epDeleteDownload'), () => void import('./epDelete').then((m) => m.deleteEpisodeSheet(got, v.episode, changed, v.season)), ' danger');
+    file.row('info', t('details'), () => navigate(`/task/${encodeURIComponent(got.id)}`));
+    last.row('trash', t('epDeleteDownload'), () => void import('./epDelete').then((m) => m.deleteEpisodeSheet(got, v.episode, changed, v.season)), { danger: true });
   }
 }
 /** Every stream of a film or an episode, source by source (src/views/streamList.ts): one tap adds it, the play

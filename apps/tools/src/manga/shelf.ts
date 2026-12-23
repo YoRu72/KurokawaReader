@@ -7,9 +7,11 @@
 import { fold } from '../util/arNorm';
 import { mayKeep } from './gate';
 import { choice, obj, oneOf, type LibraryChange } from './keep';
+import { OLD_OTHER, TYPES, typeOfLang, type HomeType } from './kinds';
 import type { WorkInfo } from './known';
 import { shelfQuery } from './shelfSearch';
 import { wordOf } from './tagFind';
+import { tagName } from './tags';
 import { shownTitle } from './titles';
 import type { Lang, LibraryEntry, Work } from './types';
 
@@ -51,7 +53,7 @@ export function cleanShelf(x: unknown): ShelfPrefs {
     into: typeof o.into === 'string' && o.into.length <= 100 ? o.into : 'ask', sort: cleanSort(o.sort, TITLE), catSort, seed: int(o.seed, 0, 2 ** 31, 1),
     tabs: bool(o.tabs, true), counts: bool(o.counts, true), layout: oneOf(o.layout, LAYOUTS, 'comfortable'), upright: int(o.upright, 0, 12, 0), sideways: int(o.sideways, 0, 20, 0),
     badges: { downloaded: bool(b.downloaded, false), unread: bool(b.unread, true), local: bool(b.local, true), lang: bool(b.lang, false) }, resume: bool(o.resume, true),
-    onlyDownloaded: bool(o.onlyDownloaded, false), filter: { flags, kinds: three(f.kinds), status: three(f.status), langs: three(f.langs), tags: three(f.tags), sources: three(f.sources) },
+    onlyDownloaded: bool(o.onlyDownloaded, false), filter: { flags, kinds: kindsKept(three(f.kinds)), status: three(f.status), langs: three(f.langs), tags: three(f.tags), sources: three(f.sources) },
   };
 }
 export const shelfPrefs = choice('kt.manga.shelf', cleanShelf);
@@ -69,11 +71,17 @@ export function sharedCategories(cats: readonly Category[], entries: readonly Li
 export const recategorised = (entries: readonly LibraryEntry[], want: Three): LibraryChange[] => entries.map((e) => ({ key: e.workKey, category: [...new Set([...e.category.filter((c) => want[c] !== -1), ...Object.keys(want).filter((c) => want[c] === 1)])] }));
 
 /* ---------- a work on the shelf ---------- */
-export const KINDS = ['manga', 'manhwa', 'manhua', 'other', 'longstrip', 'oneshot', 'doujinshi', 'novel'] as const;
-export type Kind = typeof KINDS[number];
+/** The search's own types (kinds.ts), then the form. */
+export type Kind = HomeType | 'rest' | 'longstrip' | 'oneshot' | 'doujinshi' | 'novel';
+export const KINDS: readonly Kind[] = [...(TYPES as readonly Kind[]), 'longstrip', 'oneshot', 'doujinshi', 'novel'];
+/** Under the names the search's filters give them. */
+export const kindName = (k: Kind, lang: string): string => tagName((TYPES as readonly string[]).includes(k) ? `type:${k}` : k === 'longstrip' ? 'long-strip' : k, lang);
+/** «Other» as it was kept or typed when only three countries had a type of their own. */
+export const kindsNamed = (k: string): string[] => (k === 'other' ? [...OLD_OTHER] : [k]);
+const kindsKept = (g: Three): Three => Object.fromEntries(Object.entries(g).flatMap(([k, v]) => kindsNamed(k).map((x) => [x, v] as const)));
 /** What a work is: where it is from, and what form it has. */
 export function kindsOf(w: Pick<Work, 'origin' | 'format' | 'longStrip' | 'doujinshi'>): Kind[] {
-  const o = (w.origin ?? '').split('-')[0]; const out: Kind[] = [o === 'ja' ? 'manga' : o === 'ko' ? 'manhwa' : o === 'zh' ? 'manhua' : 'other'];
+  const out: Kind[] = [typeOfLang(w.origin) ?? 'rest'];
   if (w.longStrip) out.push('longstrip'); if (w.format === 'oneshot') out.push('oneshot'); if (w.format === 'novel') out.push('novel'); if (w.doujinshi) out.push('doujinshi'); return out;
 }
 export interface ShelfRow {

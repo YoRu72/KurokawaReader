@@ -6,7 +6,7 @@
 const path = require('node:path'), http = require('node:http'), esb = require('esbuild'); const { chromium } = require('playwright'); const { inject } = require('./helpers/mangaFake.cjs');
 let failed = 0; const ok = (what, c, got) => { if (!c) failed++; console.log(`${c ? 'ok  ' : 'FAIL'} ${what} ${c || got === undefined ? '' : JSON.stringify(got).slice(0, 900)}`); };
 const PLACES = ['discover', 'search', 'library', 'updates', 'history', 'home', 'downloads', 'notes', 'widget', 'recent', 'saved'];
-const NIGHT = ['After Closing', 'Night Quay', 'Night shelf', 'hentai', 'smut', 'erotica', 'explicit', 'pornographic', '>Adult<', 'Tin Kettle', 'lolicon', 'source-107', 'aria-checked="true"'];
+const NIGHT = ['After Closing', 'Night Quay', 'Night shelf', 'hentai', 'smut', 'erotica', 'explicit', 'pornographic', '>Adult<', 'Tin Kettle', 'lolicon', 'source-107', '>loli<', '>shota<', 'Adult Cast', 'aria-checked="true"'];
 
 (async () => {
   const js = (await esb.build({ entryPoints: [path.join(__dirname, 'helpers/mangaPlaces.ts')], bundle: true, write: false, format: 'iife', platform: 'browser', target: ['es2022'], logLevel: 'error' })).outputFiles[0].text;

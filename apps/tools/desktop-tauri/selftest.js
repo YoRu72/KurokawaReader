@@ -600,6 +600,25 @@
       await waitA(async function () { var x = await browseWin(); return x && /\/site\/$/.test(x.url) ? x : null; }, 10000, 'the first tab shown again');
       return n + ' tabs';
     }, 30000);
+    var at = function (re, what) { return waitA(async function () { var x = await browseWin(); return x && re.test(x.url) ? x : null; }, 15000, what); };
+    var stateIs = function (fn, what) { return waitA(async function () { var s = await b({ act: 'state' }); return fn(s) ? s : null; }, 10000, what); };
+    await check('browser: Back to the page before, Forward to it again', win, async function () {
+      await b({ act: 'cmd', cmd: { act: 'go', url: cfg.base + '/site/popup' } }); await at(/\/site\/popup/, 'the second page');
+      await stateIs(function (s) { return s.back; }, 'a way back'); await env.sleep(600);
+      await b({ act: 'cmd', cmd: { act: 'back' } }); await at(/\/site\/$/, 'the page before');
+      await stateIs(function (s) { return s.fwd; }, 'a way on'); await env.sleep(600);
+      await b({ act: 'cmd', cmd: { act: 'forward' } }); await at(/\/site\/popup/, 'the second page again'); await env.sleep(600);
+      await b({ act: 'cmd', cmd: { act: 'back' } }); await at(/\/site\/$/, 'the page before again');
+      return 'back, forward, back';
+    }, 60000);
+    await check('browser: a new tab on the start page; closed, it comes back', win, async function () {
+      await b({ act: 'cmd', cmd: { act: 'new' } }); var s = await stateIs(function (x) { return x.tabs.length === 2 && x.start; }, 'the start page'); must(!s.back, 'a way back from a new tab');
+      await env.sleep(600); await b({ act: 'cmd', cmd: { act: 'go', url: cfg.base + '/site/popup' } }); await at(/\/site\/popup/, 'a page from the start page');
+      await b({ act: 'cmd', cmd: { act: 'close', id: '' } }); await at(/\/site\/$/, 'the first tab');
+      await b({ act: 'cmd', cmd: { act: 'reopen' } }); await at(/\/site\/popup/, 'the closed tab again');
+      await b({ act: 'cmd', cmd: { act: 'close', id: '' } }); await at(/\/site\/$/, 'the first tab again');
+      return 'start page, closed, back';
+    }, 60000);
     await check('browser: closed', win, async function () {
       await b({ act: 'close' });
       await waitA(async function () { return !(await browseWin()); }, 10000, 'the window closed');

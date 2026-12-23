@@ -9,7 +9,7 @@
 // works of their own stay apart. The outcome depends on what is said, never on who answered first.
 import { fold } from '../util/arNorm';
 import { langTag } from './lang';
-import { barred, higher, olderOf } from './rated';
+import { barred, higher, olderOf, unsure } from './rated';
 import { besideEach, CROWD, earTitle, isHouse, letters, likenesses, makersOf, marksBeyond, marksDiffer, otherPart, ownWords, printOf, sameStory, sameWords, shareNamePart, taleOf, taleWords, telling, volumeOf, withoutVolume, type Likeness, type Print, type Tale } from './proofs';
 import { nameKeys, normTitle, partOf, readTitle, sameAuthors, scriptOf } from './titles';
 import type { Edition, SourceRef, Synopsis, Work, WorkFacts, WorkRelation, WorkTitle } from './types';
@@ -87,7 +87,7 @@ function reading(f: WorkFacts): Reading {
   const out: Reading = { names, doubts, pairs, parts, series, parents, events, titles, all: [...titles, ...others], authors, makers, crowd, inside, prints: f.synopses.map((x) => printOf(taleOf(x.text))), shape: shapeOf(f, marked, piece || !!volume), marked, pilot, grown, piece, circled, volume, about: new Set([...(f.about ?? []), ...f.titles.flatMap((t) => readTitle(t.text, { authors }).parent ?? [])].flatMap(wordsIn)) }; kept.set(f, out); return out;
 }
 /** Names that say nothing of which work it is. */
-const GENERIC = new Set(['one shot', 'oneshot', 'untitled', 'no title', 'prologue', 'epilogue', 'extra', 'omake', 'bonus', 'special', 'short story', 'short stories', 'after story', 'side story', 'tanpen', 'tanpenshuu', 'yomikiri', 'mudai', 'collection', 'anthology', '読み切り', '読切', '無題', '短編', '短編集', '番外編', '特別編', '後日談', 'プロローグ', '读切', '短篇', '短篇集', '番外', '단편', '단편집', '무제', '외전', 'بدون عنوان', 'وان شوت', 'ون شوت', 'مقدمة', 'فصل خاص'].map(normTitle));
+export const GENERIC = new Set(['one shot', 'oneshot', 'untitled', 'no title', 'prologue', 'epilogue', 'extra', 'omake', 'bonus', 'special', 'short story', 'short stories', 'after story', 'side story', 'tanpen', 'tanpenshuu', 'yomikiri', 'mudai', 'collection', 'anthology', '読み切り', '読切', '無題', '短編', '短編集', '番外編', '特別編', '後日談', 'プロローグ', '读切', '短篇', '短篇集', '番外', '단편', '단편집', '무제', '외전', 'بدون عنوان', 'وان شوت', 'ون شوت', 'مقدمة', 'فصل خاص'].map(normTitle));
 
 /* ---------- a group of entries taken for one work ---------- */
 /** (Never changed once made: two groups joined are a new one. So what is worked out of a group is kept with it.) */
@@ -433,10 +433,10 @@ export function buildWorks(facts: readonly WorkFacts[], hand: HandLinks = { same
   for (const { g, w } of cards) for (const k of [...g.es.map((e) => e.f.at), ...keysOf(w)]) if (!of.has(k)) of.set(k, w.key);
   const cardOf = new Map(cards.map((c) => [c.g, c.w])), keyed = new Map(cards.map((c) => [c.w.key, c.w]));
   // (What a tie says of the other work's age is what everyone says of it, once it is known.)
-  const aged = (r: WorkRelation): WorkRelation => { const o = keyed.get(r.key); if (!o) return r; const rating = higher(r.rating, o.rating), young = olderOf(r.young, o.young); return { ...r, ...(r.adult || o.adult ? { adult: true } : {}), ...(rating ? { rating } : {}), ...(young ? { young } : {}) }; };
+  const aged = (r: WorkRelation): WorkRelation => { const o = keyed.get(r.key); if (!o) return r; const rating = higher(r.rating, o.rating), young = olderOf(r.young, o.young); return { ...r, ...(r.adult || o.adult ? { adult: true } : {}), ...(rating ? { rating } : {}), ...(young ? { young } : {}), ...(unsure(o) ? { mixed: true } : {}) }; };
   for (const { g, w } of cards) {
     // A one-shot and the series of its name name each other.
-    const more = [...(w.relations ?? [])]; for (const h of kin.get(g) ?? []) { const o = cardOf.get(h)!; if (o.key.startsWith('src:') || more.some((r) => (of.get(r.key) ?? r.key) === o.key)) continue; more.push({ relation: shape(g) === 'oneshot' || shape(h) === 'series' ? 'serialization' : 'preserialization', key: o.key, title: o.titles[0]?.text ?? '', format: o.format, ...(o.cover ? { cover: o.cover } : {}) }); }
+    const more = [...(w.relations ?? [])]; for (const h of kin.get(g) ?? []) { const o = cardOf.get(h)!; if (more.some((r) => (of.get(r.key) ?? r.key) === o.key)) continue; more.push({ relation: shape(g) === 'oneshot' || shape(h) === 'series' ? 'serialization' : 'preserialization', key: o.key, title: o.titles[0]?.text ?? '', format: o.format, ...(o.cover ? { cover: o.cover } : {}) }); }
     const seen = new Set<string>(); const rs = more.map((r) => (of.has(r.key) ? { ...r, key: of.get(r.key)! } : r)).filter((r) => r.key !== w.key && !seen.has(r.key) && !!seen.add(r.key)).map(aged); if (rs.length) w.relations = rs; else delete w.relations;
   }
   // What nobody has told of yet and would settle something.
@@ -473,11 +473,11 @@ function card(g: Group, owns: (al: number) => boolean, ties: readonly WorkRelati
   const ids: Work['ids'] = { ...(al ? { al } : {}), ...(top((f) => f.ids.mal) && (al || !es.some((e) => e.f.ids.al)) ? { mal: top((f) => f.ids.mal) } : {}), ...(md.length ? { md } : {}), ...(mb ? { mb } : {}), ...(top((f) => f.ids.mu) ? { mu: top((f) => f.ids.mu) } : {}), ...(top((f) => f.ids.kt) ? { kt: top((f) => f.ids.kt) } : {}) };
   const key = al ? `al:${al}` : md.length ? `md:${md[0]}` : mb ? `mb:${mb}` : es[0].f.at;
 
-  const titles: WorkTitle[] = []; const seen = new Set<string>();
+  const titles: WorkTitle[] = []; const seen = new Map<string, WorkTitle>();
   // (A copy's own mark, «(Official Colored)», is not another name of the work.)
   for (const kind of ['main', 'alt'] as const) for (const e of es) for (const t of e.f.titles) if (t.kind === kind) {
     const own = e.f.edition || RANK(e.f) === 3 ? readTitle(t.text, { authors: who }) : null;
-    for (const [i, text] of (own ? [own.base, ...(own.others ?? [])] : [t.text]).entries()) { const k = text.toLowerCase(); if (seen.has(k)) continue; seen.add(k); const { lang, ...rest } = t; titles.push({ ...rest, ...(lang && !own?.others ? { lang } : {}), text, kind: !i && RANK(e.f) === RANK(es[0].f) && !e.f.edition ? t.kind : 'alt' }); }
+    for (const [i, text] of (own ? [own.base, ...(own.others ?? [])] : [t.text]).entries()) { const k = text.toLowerCase(), had = seen.get(k); const { lang, ...rest } = t; if (had) { if (lang && !own && lang !== had.lang && !had.also?.includes(lang)) had.also = [...(had.also ?? []), lang]; continue; } const one: WorkTitle = { ...rest, ...(lang && !own?.others ? { lang } : {}), text, kind: !i && RANK(e.f) === RANK(es[0].f) && !e.f.edition ? t.kind : 'alt' }; seen.set(k, one); titles.push(one); }
   }
   const synopses: Synopsis[] = []; for (const e of es) for (const s of e.f.synopses) if (!synopses.some((x) => langTag(x.lang) === langTag(s.lang) && (x.text === s.text || x.from === s.from))) synopses.push(s);
   const relations: WorkRelation[] = []; for (const e of [{ keys: new Set<string>(), f: { relations: ties } }, ...es]) for (const r of e.f.relations ?? []) if (!relations.some((x) => x.key === r.key) && !e.keys.has(r.key)) relations.push(r);
@@ -504,9 +504,11 @@ function card(g: Group, owns: (al: number) => boolean, ties: readonly WorkRelati
 export interface TellWords { format?: (f: Work['format']) => string; chapters?: (n: number) => string; /** «Fan work», «One-shot», «Coloured»: said of the card that is one, before its year. */ fan?: string; oneshot?: string; coloured?: string }
 const VERSION_WORD = /version|\bver\b|\bv\d|edition|remake|reboot|pilot|serial|one-?shot|\bpart\b|\bold\b|\bnew\b|\bpromo\b|版|リメイク|読み?切り?|버전|단편|리메이크|نسخ|شوت/iu;
 /** What its titles add to the name: «Romance Dawn - Version 1», «Blue Box (Oneshot)». */
+/** (Words behind the name in letters the name has not are its translation, no version: «Eyeshield 21 - ไอ้หนู…».) */
+const scripts = (s: string): string[] => ['Latin', 'Han', 'Hiragana', 'Katakana', 'Hangul', 'Arabic', 'Cyrillic', 'Thai'].filter((x) => new RegExp(`\\p{Script=${x}}`, 'u').test(s));
 function versionOf(w: Work, name: string, any = false): string | undefined {
   const n = fold(name); if (!n) return undefined;
-  for (const t of w.titles) { const at = fold(t.text).indexOf(n); if (at !== 0 || t.text.normalize('NFC').length !== fold(t.text).length) continue; const rest = t.text.normalize('NFC').slice(n.length).replace(/^[\s:：,–—~〜([{（【-]+|[\s)\]}）】]+$/gu, ''); if (rest && rest.length <= 28 && /[\p{L}\p{N}]/u.test(rest) && (any || VERSION_WORD.test(rest))) return rest; }
+  for (const t of w.titles) { const at = fold(t.text).indexOf(n); if (at !== 0 || t.text.normalize('NFC').length !== fold(t.text).length) continue; const rest = t.text.normalize('NFC').slice(n.length).replace(/^[\s:：,–—~〜([{（【-]+|[\s)\]}）】]+$/gu, ''); if (rest && rest.length <= 28 && /[\p{L}\p{N}]/u.test(rest) && ((any && scripts(rest).every((x) => scripts(name).includes(x))) || VERSION_WORD.test(rest))) return rest; }
   return undefined;
 }
 /** Whether all there is of a work is coloured (its black and white is another card, or on no site). */

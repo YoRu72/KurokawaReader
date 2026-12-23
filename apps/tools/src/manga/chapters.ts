@@ -8,7 +8,7 @@ import type { EngineChapter } from './engine';
 import { langMatch, langTag, UNKNOWN } from './lang';
 import { readLock, readMakers, type Makers, type Mark } from './releaseMarks';
 import { groupKey, joinReleases, mirrorsIn } from './releases';
-import { readTitle } from './titles';
+import { readTitle, saysOneshot } from './titles';
 import type { ChapterKey, ChapterRow, EditionId, Lang, Release, Work } from './types';
 
 /** One source's list for the work (or one edition of it). */
@@ -20,14 +20,17 @@ export interface ChaptersIn {
   outline?: Outline;
   /** The catalogue says the numbers start again in every volume. */
   resets?: boolean;
-  /** What the work is: of a one-shot everything without a number, 0 and 1 are the one chapter. */
-  format?: Work['format'];
+  /** The work is a one-shot (everything without a number, 0, 1 and its book are the one chapter), or is known to be a longer
+   *  story (`oneshot()`); unset when nobody said. */
+  oneshot?: boolean;
   /** Languages in which a chapter's name is preferred. */
   languages?: readonly Lang[];
   /** Show the outline's chapters nobody offers too. */
   skeleton?: boolean;
 }
 declare module './types' { interface ChapterRow { /** Of a list that counts another way and could not be laid beside the others: it stands after them, on its own. */ apart?: true } }
+/** What a work's card says of that. (A card made of sources alone calls everything a manga: that says nothing.) */
+export const oneshot = (w: Pick<Work, 'format' | 'ids'>): boolean | undefined => (w.format === 'oneshot' ? true : w.ids.al || w.ids.md?.length || w.ids.mb ? false : undefined);
 export interface ChapterTable { /** In reading order. */ rows: ChapterRow[]; /** Whole volumes offered as one, in order. */ volumes: ChapterRow[]; resets: boolean }
 
 
@@ -135,13 +138,13 @@ function ownTitle(name: string, title: string): string | undefined {
 /* ---------- one list ---------- */
 /** What a name says alone: the slow half of the work, done once for each upload (a table is made again whenever another
  *  source answers). */
-interface NameFacts { title: string; plain: string; half: [string, string] | null; /** One of several pieces: which, of what, and the rest in plain words. */ piece?: { n: number; of: string; plain: string }; edition?: EditionId; own?: string; marks: readonly Mark[] }
+interface NameFacts { title: string; plain: string; half: [string, string] | null; /** One of several pieces: which, of what, and the rest in plain words. */ piece?: { n: number; of: string; plain: string }; edition?: EditionId; own?: string; /** «Oneshot». */ sole?: boolean; marks: readonly Mark[] }
 const FACTS = new WeakMap<EngineChapter, NameFacts>(), NONE: readonly Mark[] = [];
 function factsOf(c: EngineChapter, title: string, folded: string): NameFacts {
   const had = FACTS.get(c); if (had && had.title === title) return had;
   const { name, paid } = readLock(c.name), t = readTitle(name), own = ownTitle(name, title), p = piece(name);
   const marks: Mark[] = [...(paid ? ['paid' as const] : []), ...(t.uncensored ? ['uncensored' as const] : []), ...(t.digital ? ['digital' as const] : []), ...(t.raw ? ['raw' as const] : [])];
-  const f: NameFacts = { title, plain: plain(name, folded), half: half(name), marks: marks.length ? marks : NONE, ...(p ? { piece: { n: p.n, of: name.slice(0, name.search(PIECE)), plain: plain(p.rest, folded) } } : {}), ...(t.edition ? { edition: t.edition } : {}), ...(own ? { own } : {}) };
+  const f: NameFacts = { title, plain: plain(name, folded), half: half(name), marks: marks.length ? marks : NONE, ...(p ? { piece: { n: p.n, of: name.slice(0, name.search(PIECE)), plain: plain(p.rest, folded) } } : {}), ...(t.edition ? { edition: t.edition } : {}), ...(own ? { own } : {}), ...(saysOneshot(name) ? { sole: true } : {}) };
   FACTS.set(c, f); return f;
 }
 const MAKERS = new Map<string, Makers>();
@@ -153,7 +156,7 @@ interface Read {
   /** The whole number, a tenth or letter after it (12.1, 12a), and a part said in words. */ n: number | null; d: number | null; part: number | null;
   /** The number as it stands, when it is neither (12.55). */ exact: number | null;
   /** Where it stands when it has no number: the chapter it follows, the exact place, the volume there. */ after: number | null; at: number; atVolume?: string;
-  extra: boolean; wholeVolume: boolean; range?: [number, number]; release: Release; isPart?: boolean; /** From a list that counts another way, which could not be laid beside the others. */ apart?: boolean;
+  extra: boolean; wholeVolume: boolean; range?: [number, number]; release: Release; isPart?: boolean; /** Its name says it is all there is, or is the work's own. */ sole?: boolean; /** From a list that counts another way, which could not be laid beside the others. */ apart?: boolean;
 }
 const GENERIC = new Set('extra|extras|special|specials|omake|bonus|side|story|stories|afterword|interlude|chapter|ch|vol|volume|notice|announcement|the|a|and|of|part|season|mini|short|القادم|تنويه|اعلان'.split('|'));
 const slugOf = (s: string): string => s.replace(/[^\p{L}\p{N}\p{M}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60);
@@ -246,7 +249,7 @@ function* readList(list: SourceList): Steps<Read[]> {
     const bare = slugOf(name.replace(BOOK, ' ').replace(/\bch\. ?\d+(?:\.\d+)?[a-z]?/g, ' ').replace(ONE_SHOT, 'oneshot'));
     const volume = normVol(r.volume), stream = once(`${list.sourceId}|${lang}|${groupKey(groups)}|${edition}`);
     const base: Read = { list: once(here + lang), stream, name: c.name, plain: name, slug: bare, generic: bare.split('-').every((w) => GENERIC.has(w)),
-      ...(volume ? { volume } : {}), season: /\bseason \d/.test(name), n: null, d: null, part: null, exact: null, after: null, at: 1e6, extra: bonus.test(name), wholeVolume: false, release };
+      ...(volume ? { volume } : {}), season: /\bseason \d/.test(name), n: null, d: null, part: null, exact: null, after: null, at: 1e6, extra: bonus.test(name), wholeVolume: false, release, ...(facts[i].sole || (!bare && !/\d/.test(name)) ? { sole: true } : {}) };
     out.push(base);
     if (ranges[i]) { base.range = ranges[i]; continue; }
     // Nothing but the volume in the name (a source often gives such a one the volume's number as its own).
@@ -414,13 +417,15 @@ function* build(o: ChaptersIn): Steps<ChapterTable> {
   for (const r of lone) if (r.part == null && r.d! <= 4 && split.has(`${scope(r)}n:${r.n}`)) { r.part = r.d; r.isPart = true; }
   yield;
 
-  /* ---- a one-shot, whatever each calls it («Oneshot», «Chapter 1», its own name), however many put it up ---- */
-  const plainOne = (r: Read): boolean => !r.wholeVolume && !r.range && !r.extra && r.part == null && r.d == null && r.exact == null && (r.n != null ? r.n <= 1 : !/\bprologue\b/.test(r.plain));
-  const both = (l: readonly Read[]): boolean => l.some((r) => r.n === 0) && l.some((r) => r.n === 1);
-  const oneEach = lists.length > 0 && lists.every((l) => l.every(plainOne) && new Set(l.map((r) => r.n ?? r.slug)).size === 1);
-  const asTold = o.format === 'oneshot' && !reads.some((r) => r.n != null && r.n > 1) && !lists.some(both);
-  if (oneEach && (reads.some((r) => r.n == null) || numbersOf(reads).size > 1)) for (const r of reads) r.n = 1;
-  else if (asTold) { for (const r of reads) if (plainOne(r)) r.n = 1; }
+  /* ---- a one-shot, whatever each calls it («Oneshot», «Chapter 0», «Chapter 1», its own name), however many groups in however many languages put it up ---- */
+  const told = o.oneshot, plainOne = (r: Read): boolean => !r.range && !r.extra && r.part == null && r.d == null && r.exact == null && (r.wholeVolume ? told === true && r.volume === '1' : r.n != null ? r.n <= 1 : !/\bprologue\b/.test(r.plain));
+  const both = (l: readonly Read[]): boolean => l.some((r) => r.n === 0) && l.some((r) => r.n === 1);   // (who puts up a 0 and a 1 has two chapters)
+  const longer = told === false || reads.some((r) => (r.n ?? 0) > 1 || r.range || (r.wholeVolume && !plainOne(r))) || lists.some(both), streams = groupBy(reads, (r) => r.stream);
+  // (Told by the catalogue; or by a name among them when nobody has more than one; or every list has one chapter and no more.)
+  const asTold = told === true && !longer, asNamed = told === undefined && !longer && reads.some((r) => r.sole) && reads.every(plainOne) && [...streams.values()].every((l) => new Set(l.map((r) => (r.sole ? '' : `${r.n}|${r.slug}`))).size === 1);
+  const oneEach = lists.length > 0 && !(told === false && reads.some((r) => r.sole)) && lists.every((l) => l.every((r) => plainOne(r) && !r.wholeVolume) && new Set(l.map((r) => r.n ?? r.slug)).size === 1);
+  if (asNamed || (oneEach && (reads.some((r) => r.n == null) || numbersOf(reads).size > 1))) for (const r of reads) r.n = 1;
+  else if (asTold) { for (const r of reads) if (plainOne(r) && (r.n != null || r.wholeVolume || r.sole || !r.generic || streams.get(r.stream)!.length === 1)) { r.n = 1; r.wholeVolume = false; } }
   else if (reads.some((r) => r.n != null && !r.wholeVolume)) for (const l of lists) if (l.every((r) => r.n == null)) for (const r of l) if (!r.wholeVolume && !r.range && prologue.test(r.plain)) r.n = 0;
 
   /* ---- rows ---- */

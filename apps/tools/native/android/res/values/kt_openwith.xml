@@ -9,4 +9,6 @@
     <string name="kt_ow_any">Open with Kurokawa Files</string>
     <string name="kt_ow_browse">Kurokawa Files</string>
     <string name="kt_ow_mediainfo">Media info</string>
+    <string name="kt_ow_font">Kurokawa Tools · Add font</string>
+    <string name="kt_ow_manga">Kurokawa Tools · Manga backup</string>
 </resources>

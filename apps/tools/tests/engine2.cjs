@@ -36,7 +36,7 @@ const web = http.createServer((req, res) => { let p = decodeURIComponent(req.url
   const setUrl = await p.evaluate(() => window.__calls.find((c) => c[0] === 'setUrl')); console.log('setUrl:', JSON.stringify(setUrl));
   // Download again
   await card('movie.mkv').locator('button[aria-label]').last().click(); await p.waitForSelector('.sheet .dest-row');
-  await p.locator('.sheet .dest-row', { hasText: /Download again|نزِّله من جديد/ }).click(); await p.waitForTimeout(400);
+  await p.locator('.sheet .dest-row', { hasText: /Download again|إعادة التنزيل/ }).click(); await p.waitForTimeout(400);
   const again = await p.evaluate(() => window.__calls.filter((c) => (c[0] === 'remove' && c[1].id === 'b') || (c[0] === 'add' && c[1].name === 'movie.mkv')).map((c) => c[0] + (c[1].deleteFiles ? '+files' : '')));
   console.log('again:', again.join(','));
   // Remove missing

@@ -229,8 +229,8 @@ async function relay() {
 }
 
 /* ---------- 4. the page ---------- */
-const STREAM = LANG === 'ar' ? 'تشغيل في أثناء التنزيل' : 'Play while downloading';
-const OPENWITH = LANG === 'ar' ? 'افتحه في مشغّل آخر' : 'Open in another player';
+const STREAM = LANG === 'ar' ? 'تشغيل أثناء التنزيل' : 'Play while downloading';
+const OPENWITH = LANG === 'ar' ? 'فتح في مشغّل آخر' : 'Open in another player';
 const streamFrom = async (p, i) => { const cards = typeof i === 'string' ? [await p.$(`.task-card:has-text("${i}")`)] : await p.$$('.task-card'); await cards[typeof i === 'string' ? 0 : i].click(); const b = p.getByRole('button', { name: STREAM }).first(); await b.waitFor({ timeout: 10000 }); await b.click(); };
 async function page() {
   let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('skip page (no playwright)'); return; }

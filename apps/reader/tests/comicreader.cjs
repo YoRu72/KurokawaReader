@@ -50,7 +50,7 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 700))); if (!c) fails++; };
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'kr-comic-'));
 const AR = LANG === 'ar';
-const W = { finished: AR ? 'انتهى' : 'Finished', next: AR ? 'التالي' : 'Next:', general: AR ? 'عامّ' : 'General', mode: AR ? 'طريقة القراءة' : 'Reading mode', comics: AR ? 'القصص المصوَّرة' : 'Comics' };
+const W = { finished: AR ? 'انتهى' : 'Finished', next: AR ? 'التالي' : 'Next:', general: AR ? 'عام' : 'General', mode: AR ? 'وضع القراءة' : 'Reading mode', comics: AR ? 'القصص المصورة' : 'Comics' };
 
 const allBooks = (p) => p.evaluate(() => new Promise((res) => { const r = indexedDB.open('kurokawa-reader'); r.onsuccess = () => { const q = r.result.transaction('books').objectStore('books').getAll(); q.onsuccess = () => res(q.result); }; }));
 const bookOf = async (p, id) => (await allBooks(p)).find((b) => b.id === id);

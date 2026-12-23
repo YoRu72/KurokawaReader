@@ -3,8 +3,9 @@
 // not known never drops a work: it goes last (askAll.ts). In order of weight: what a voice says; what a catalogue would
 // have said, had it been so; what the voice was told. No screens and no network here.
 import { fold } from '../util/arNorm';
+import { LANGS_OF, typeOfLang, type HomeType, type TypeId } from './kinds';
 import { langMatch, langTag } from './lang';
-import { AUDIENCES, RATINGS, type Audience, type Held, type MangaQuery, type QueryPerson, type Rating, type TypeId } from './query';
+import { AUDIENCES, RATINGS, type Audience, type Held, type MangaQuery, type QueryPerson, type Rating } from './query';
 import { tagById } from './tags';
 import { normTitle, sameAuthors } from './titles';
 import type { Lang, Work, WorkFacts } from './types';
@@ -59,15 +60,15 @@ export function evidenceOf(voices: readonly Voice[]): Evidence {
 }
 
 /* ---------- the parts of a question ---------- */
-const HOME: Partial<Record<TypeId, string>> = { manga: 'ja', manhwa: 'ko', manhua: 'zh' };
 const root = (l: Lang): string => langTag(l).split('-')[0];
-function isType(e: Evidence, t: TypeId): boolean | undefined {
-  if (t === 'webtoon') return e.longStrip ?? (e.origin === 'ja' ? false : undefined);
-  if (!e.origin) return undefined; return t === 'other' ? !Object.values(HOME).includes(root(e.origin)) : root(e.origin) === HOME[t];
-}
+const isType = (e: Evidence, t: TypeId): boolean | undefined => { if (t === 'webtoon') return tag(e, 'long-strip'); const of = typeOfLang(e.origin); return of && of === t; };
 const anyOf = (l: (boolean | undefined)[]): boolean | undefined => (l.some((x) => x === true) ? true : l.every((x) => x === false) ? false : undefined);
 const not = (x: boolean | undefined): boolean | undefined => (x === undefined ? undefined : !x);
-const tag = (e: Evidence, id: string): boolean | undefined => (e.has.has(id) ? true : e.lacks(id) ? false : undefined);
+// (A long strip shows in other ways too: Korean series are, by a catalogue that has no word for it.)
+const tag = (e: Evidence, id: string): boolean | undefined => (e.has.has(id) ? true : id === 'long-strip' ? e.longStrip ?? (e.origin === 'ja' || e.lacks(id) ? false : undefined) : e.lacks(id) ? false : undefined);
+const without = (e: Evidence, id: string): boolean | undefined => not(tag(e, id) ?? (id === 'long-strip' && e.hint === 'ko' ? true : undefined));
+/** For whom it is; `none`: a catalogue that would say so says nothing, and nobody else says it. */
+const forWhom = (e: Evidence, a: Audience): boolean | undefined => (a !== 'none' ? tag(e, a) : AUDIENCES.some((x) => x !== 'none' && e.has.has(x)) ? false : e.has.has('none') || undefined);
 const among = (n: number | undefined, [a, b]: readonly [number | null, number | null]): boolean | undefined => (n === undefined ? undefined : (a === null || n >= a) && (b === null || n <= b));
 const named = (list: readonly string[], name: string): boolean | undefined => { const k = fold(name).replace(/\s+/g, ' ').trim(); if (!list.length) return undefined; return list.some((x) => { const y = fold(x).replace(/\s+/g, ' ').trim(); return y === k || ` ${y} `.includes(` ${k} `); }); };
 /** Whether one of these names is that person: names only, in any order and spelling (titles.ts). */
@@ -89,19 +90,20 @@ export function conditionsOf(h: Held, asked: MangaQuery = h.query, also: (p: Que
   const [yes, no] = split(q.tags); const lasting = h.tags.filter((id) => !no.includes(id) && !AUDIENCES.includes(id as Audience));
   // (Being told a tag is as good as saying it: the source lists the work under it.)
   if (q.yesMode === 'any' && yes.length > 1) add('+tags', true, (e) => (e.met.has('+tags') ? true : anyOf(yes.map((id) => tag(e, id))))); else for (const id of yes) add(`+tag:${id}`, true, (e) => (e.met.has(`+tag:${id}`) ? true : tag(e, id)));
-  if (q.noMode === 'all' && no.length > 1) add('-tags', false, (e) => { const all = no.map((id) => tag(e, id)); return all.every((x) => x === true) ? false : all.some((x) => x === false) ? true : undefined; }); else for (const id of no) add(`-tag:${id}`, false, (e) => not(tag(e, id)));
-  for (const id of lasting) add(`-tag:${id}`, false, (e) => not(tag(e, id)));
+  if (q.noMode === 'all' && no.length > 1) add('-tags', false, (e) => { const all = no.map((id) => tag(e, id)); return all.every((x) => x === true) ? false : all.some((x) => x === false) ? true : undefined; }); else for (const id of no) add(`-tag:${id}`, false, (e) => without(e, id));
+  for (const id of lasting) add(`-tag:${id}`, false, (e) => without(e, id));
   const novel = q.tags.novel === 1; add('novel', false, (e) => (novel ? true : e.format !== 'novel'));
   const [types, noTypes] = split(q.types); if (types.length) add('+type', true, (e) => anyOf(types.map((t) => isType(e, t))));
-  for (const t of noTypes) add(`-type:${t}`, false, (e) => { const is = isType(e, t); return is === undefined && e.hint && (HOME[t] === e.hint || (t === 'webtoon' && e.hint === 'ko')) ? false : not(is); });
+  for (const t of noTypes) add(`-type:${t}`, false, (e) => { const is = isType(e, t); return is === undefined && e.hint && LANGS_OF[t as HomeType]?.includes(e.hint) ? false : not(is); });
   const [from, notFrom] = split(q.origin); if (from.length) add('+origin', true, (e) => (e.origin ? from.some((l) => root(l) === root(e.origin!)) : undefined));
   for (const l of notFrom) add(`-origin:${l}`, false, (e) => (e.origin ? root(l) !== root(e.origin) : e.hint && root(l) === e.hint ? false : undefined));
-  const [aud, noAud] = split(q.audience); if (aud.length) add('+audience', true, (e) => anyOf(aud.map((a) => tag(e, a)))); for (const a of uniq([...noAud, ...h.tags.filter((x): x is Audience => AUDIENCES.includes(x as Audience))])) if (q.audience[a] !== 1) add(`-tag:${a}`, false, (e) => not(tag(e, a)));
+  const [aud, noAud] = split(q.audience); if (aud.length) add('+audience', true, (e) => anyOf(aud.map((a) => forWhom(e, a)))); for (const a of uniq([...noAud, ...h.tags.filter((x): x is Audience => AUDIENCES.includes(x as Audience))])) if (q.audience[a] !== 1) add(`-tag:${a}`, false, (e) => not(forWhom(e, a)));
   if (q.status.length) add('status', true, (e) => (e.status ? q.status.includes(e.status) : undefined));
   if (q.ratings.length) add('rating', true, (e) => (e.ratings ? (e.ratings.every((r) => q.ratings.includes(r)) ? true : e.ratings.some((r) => q.ratings.includes(r)) ? undefined : false) : undefined));
   if (q.chapters && (q.chapters[0] !== null || q.chapters[1] !== null)) { const r = q.chapters; add('chapters', true, (e) => among(e.chapters, r)); }
   if (q.years && (q.years[0] !== null || q.years[1] !== null)) { const r = q.years; add('years', true, (e) => among(e.year, r)); }
   if (q.score) { const n = q.score; add('score', true, (e) => (e.score === undefined ? undefined : e.score >= n)); }
+  if (q.added) add('added', true, () => undefined); // (Only who was told it and kept it knows.)
   if (q.readIn.length) add('readIn', true, (e) => (e.readIn.some((l) => q.readIn.some((w) => langMatch(l, w))) ? true : undefined));
   for (const p of q.people) {
     const more = also(p), is = (e: Evidence): boolean | undefined => { const own = p.role === 'author' ? e.writers : p.role === 'artist' ? e.artists : []; if (own.length) { const x = isBy(own, p, more); if (x !== undefined) return x; } return isBy([...e.people, ...(p.role === 'any' ? [...e.writers, ...e.artists] : [])], p, more); };

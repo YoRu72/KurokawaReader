@@ -7,7 +7,7 @@ import { joinRecords, type HistRecord } from '../../manga/historyRows';
 import { mangaJobs, onJobs, startJobs } from '../../manga/jobs';
 import { infos as allInfos, type WorkInfo } from '../../manga/known';
 import { handLinks, mangaLibrary } from '../../manga/library';
-import { shelfRows, type Kind, type ShelfRow } from '../../manga/shelf';
+import { kindName, shelfRows, type ShelfRow } from '../../manga/shelf';
 import { mangaStats, type MangaStats, type Share } from '../../manga/stats';
 import { shownTitle } from '../../manga/titles';
 import { dayOf, dayStart } from '../../manga/upcoming';
@@ -19,7 +19,6 @@ import { openWork } from './work';
 export const STATS = '/manga/stats';
 type Span = 30 | 365 | 0;
 const SPANS: [Span, Key][] = [[30, 'mgdSpan30'], [365, 'mgdSpanYear'], [0, 'mgdSpanAll']];
-const KIND: Record<Kind, Key> = { manga: 'mgdKManga', manhwa: 'mgdKManhwa', manhua: 'mgdKManhua', other: 'mgdKOther', longstrip: 'mgdKStrip', oneshot: 'mgdOneShot', doujinshi: 'mgdKDoujin', novel: 'mgdKNovel' };
 const nDays = count('mgdDay1', 'mgdDayN');
 interface Bar { at: number; to: number; seconds: number; chapters: number }
 
@@ -84,7 +83,7 @@ export function render(host: HTMLElement): () => void {
     const top = most.length ? card('mgd-most', t('mgdMost'), h('ol', null, ...most.map((x) => { const title = shownTitle(x.r.w, o); return h('li', null, h('button', { type: 'button', onclick: () => openWork(x.r.keys[0], x.r.w) }, cover(x.r.w, title, x.r.keys), h('span', { class: 'mgd-text' }, h('b', { class: 'mgd-title', dir: 'auto' }, title), h('span', { class: 'mgd-line' }, [spent(x.s), x.c ? nChapters(x.c) : ''].filter(Boolean).join(' · '))))); }))) : null;
     lib = inLibrary(s);
     const used = s.read.seconds > 0; const val = (x: Share<string>): number => (used ? x.seconds : x.works), say = (n: number): string => (used ? spent(n) : num(n));
-    const kinds = shares(t('mgdKinds'), s.kinds.filter((x) => x.id !== 'longstrip'), (k) => t(KIND[k]), val, say), langs = shares(t('mgdLangs'), s.langs, (l) => langName(l), val, say);
+    const kinds = shares(t('mgdKinds'), s.kinds.filter((x) => x.id !== 'longstrip'), (k) => kindName(k, getLang()), val, say), langs = shares(t('mgdLangs'), s.langs, (l) => langName(l), val, say);
     // (Nothing read in the time chosen: an empty chart says less than the noughts above it.)
     const drawn = used || s.read.chapters ? chart(s) : null, line = s.streak.best ? row : null; read.classList.toggle('alone', !line);
     if (pc) box.replaceChildren(...[read, line, drawn, top, kinds, langs, lib].filter((x): x is HTMLElement => !!x)); else box.replaceChildren(...[read, drawn, line, top, kinds, langs, lib].filter((x): x is HTMLElement => !!x));

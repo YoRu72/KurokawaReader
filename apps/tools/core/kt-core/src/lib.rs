@@ -97,3 +97,5 @@ pub mod transferpace;
 // (Casting to a television: DLNA and Chromecast found, started and followed, and the home-network address they fetch
 // from — the PC's shell (castlink.rs) and kt-android's `cast.*` methods; stdroots/cast.rs is its test root.)
 pub mod cast;
+// (0.28: the app's own GIF encoder — the PC shell's vtgif.rs and the phone's gifcall.rs feed it frames from ffmpeg.)
+pub mod gifenc;

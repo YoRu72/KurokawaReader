@@ -84,7 +84,7 @@ open class Shelf(override val id: Long, override val lang: String) : HttpSource(
     override suspend fun getMangaUpdate(manga: SManga, chapters: List<SChapter>, fetchDetails: Boolean, fetchChapters: Boolean) = SMangaUpdate(
         manga = suspend {
             if (!fetchDetails) manga else read<Work>("/api${manga.url}").let { w ->
-                manga.copy().apply { title = w.title; author = "A. Writer"; genres = listOf("Action", "Drama"); altTitles = listOf("Tana"); status = SManga.ON_HIATUS; description = " About it. "; w.note?.let { memo = JsonObject(mapOf("note" to JsonPrimitive(it))) } }
+                manga.copy().apply { title = w.title; author = "A. Writer"; genres = listOf("Action", "Drama"); altTitles = listOf("Tana"); status = SManga.ON_HIATUS; description = " About it. "; contentRating = SManga.ContentRating.Everyone; originalLanguage = "ja"; trackers = mapOf(SManga.Tracker.AniList to "11", SManga.Tracker.MyAnimeList to "22", SManga.Tracker.Bangumi to "33", SManga.Tracker.Kitsu to " "); readingMode = SManga.ReadingMode.RightToLeft; w.note?.let { memo = JsonObject(mapOf("note" to JsonPrimitive(it))) } }
             }
         },
         chapters = suspend {

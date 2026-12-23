@@ -6,6 +6,7 @@
 // progress and a result line. While the episode is still downloading, the run is queued and waits for it.
 import { h, icon, iconButton, openSheet, toast, onLongPress, pickButton } from '../ui/dom';
 import { pushLayer } from '../ui/backstack';
+import { menuCards } from '../views/menuCards';
 import { t, countLabel, countNum, getLang } from '../i18n';
 /** A count inside a string that names what it counts: «العدد: 12» in Arabic, the bare number elsewhere. */
 const num = (n: number): string => (getLang() === 'ar' ? countNum(n) : String(n));
@@ -21,7 +22,7 @@ import { gifControls } from './gifControls';
 import { cleanLook } from './gifLook';
 import type { Pick } from './types';
 
-export interface CaptureCtx { source: CaptureSource; video: HTMLVideoElement; hasSubtitle: boolean; /** The picks shown on the player's seek bar (null: none). */ marks?(times: number[] | null): void; /** Jump the player to a time. */ seek?(t: number): void; /** The player's A–B segment, when set. */ ab?: { a: number; b: number } | null }
+export interface CaptureCtx { source: CaptureSource; video: HTMLVideoElement; hasSubtitle: boolean; /** The picks shown on the player's seek bar (null: none). */ marks?(times: number[] | null): void; /** Jump the player to a time. */ seek?(t: number): void; /** The player's A–B segment, when set. */ ab?: { a: number; b: number } | null; /** The player left (what comes next is not over it). */ leave?(): void }
 const isPc = () => document.documentElement.classList.contains('pc');
 let openClose: (() => void) | null = null;
 
@@ -61,6 +62,10 @@ export function openCapture(ctx: CaptureCtx): void {
     h('button', { type: 'button', class: 'icon-btn', 'aria-label': `${t('capLess')} — ${label}`, disabled: v <= lo, onclick: () => fn(Math.max(lo, v - step)) }, '−'), h('output', { 'aria-live': 'polite' }, String(v)), h('button', { type: 'button', class: 'icon-btn', 'aria-label': `${t('capMore')} — ${label}`, disabled: v >= hi, onclick: () => fn(Math.min(hi, v + step)) }, '+')));
   const group = (label: string, ...kids: (HTMLElement | null | false)[]) => h('section', { class: 'cap-group' }, h('h4', null, label), ...kids.filter((x): x is HTMLElement => !!x));
 
+  async function editGif(): Promise<void> {
+    const at = ctx.ab ?? { a: ctx.video.currentTime || 0 }; const own = ctx.source.subtitle; const late = own?.ass ? own.delay ?? 0 : 0; const { sourceCues } = await import('./job'); const cues = own ? sourceCues(ctx.source).filter((c) => !c.sign).map((c) => ({ start: c.start + late, end: c.end + late, text: c.text })) : undefined;
+    const { openGif } = await import('../gif/open'); await openGif({ files: [ctx.source.src], name: ctx.source.name, ...at, cues }, t('gifMakeWhy'), () => { close(); ctx.leave?.(); });
+  }
   const srcW = () => prep?.probe.width || ctx.video.videoWidth || 0;
   const firstName = () => { const ep = parseEpisode(ctx.source.name); const tm = picks.find((p) => !p.off)?.t ?? ctx.video.currentTime ?? 0; return batchNames(r.naming, [tm], r.stills ? r.format : r.grid_.format, { name: ctx.source.name, custom: r.naming.custom, show: ctx.source.meta?.show ?? ep.show, ep: ctx.source.meta?.ep ?? ep.ep, date: new Date().toISOString().slice(0, 10) }, [])[0]; };
   const example = h('p', { class: 'cap-example', dir: 'auto' });
@@ -123,6 +128,8 @@ export function openCapture(ctx: CaptureCtx): void {
       r.grid ? h('div', { class: 'cap-field' }, h('span', { class: 'cap-label' }, t('capGridBackground')), h('div', { class: 'cap-swatches', role: 'group', 'aria-label': t('capGridBackground') }, ...Object.entries(GRID_BACKGROUNDS).map(([k, c]) => h('button', { type: 'button', class: 'cap-swatch', title: k, 'aria-label': k, 'aria-pressed': String(r.grid_.background === k), style: { background: c }, onclick: () => set({ grid_: { ...r.grid_, background: k } }) })),
         h('input', { type: 'color', class: 'cap-swatch', 'aria-label': t('capGridBackground'), value: /^#/.test(r.grid_.background) ? r.grid_.background : '#101317', onchange: (e: Event) => set({ grid_: { ...r.grid_, background: (e.target as HTMLInputElement).value } }) }))) : null,
       sw(t('capNameTime'), r.naming.includeTime, (v) => set({ naming: { ...r.naming, includeTime: v } }))];
+    // (The GIF editor on the A–B segment, else from the moment on the screen, with the lines the player shows.)
+    const gifEdit = web || streaming || !ctx.leave || /^https?:/i.test(ctx.source.src) ? null : h('button', { type: 'button', class: 'btn tonal cap-gif-edit', 'data-act': 'gif-edit', onclick: () => void editGif() }, icon('gif'), h('span', null, t('gifMakeHere')), h('small', { dir: 'ltr' }, ctx.ab ? `${timeLabel(ctx.ab.a)}–${timeLabel(ctx.ab.b)}` : timeLabel(ctx.video.currentTime || 0)));
     const modeRow = web ? null : h('div', { class: 'segmented cap-seg cap-mode', role: 'group', 'aria-label': t('capMode') }, h('button', { type: 'button', 'aria-pressed': String(r.mode === 'pick'), onclick: () => set({ mode: 'pick' }) }, t('capModePick')), h('button', { type: 'button', 'aria-pressed': String(r.mode === 'all'), onclick: () => set({ mode: 'all' }) }, t('capModeAll')));
     let shortSet: (HTMLElement | null)[] = pc ? [modeRow, ...counts, gifRow, gifLook, skip, dupes, subsRow, nameRow, ...whereRows] : [modeRow, ...counts, skip, subsRow];
     let moreSet: (HTMLElement | null)[] = pc ? finer : [gifRow, gifLook, dupes, nameRow, ...whereRows, ...finer];
@@ -141,7 +148,7 @@ export function openCapture(ctx: CaptureCtx): void {
     // when there are no picks to show: all frames, a stream still downloading.)
     form.replaceChildren(...([
       ...(streaming ? [h('p', { class: 'cap-note', role: 'status' }, icon('download'), h('span', null, t('capStreamWait')))] : []),
-      shortSet[0] === modeRow ? modeRow : null,
+      shortSet[0] === modeRow ? modeRow : null, gifEdit,
     ] as (HTMLElement | null)[]).filter((x): x is HTMLElement => !!x));
     const open = settingsOpen ?? (r.mode === 'all' || streaming);
     settingsBox.replaceChildren(h('details', { class: 'cap-settings', open, ontoggle: (e: Event) => { settingsOpen = (e.target as HTMLDetailsElement).open; } }, h('summary', null, icon('settings'), h('span', null, t('capSettings'))),
@@ -171,13 +178,12 @@ export function openCapture(ctx: CaptureCtx): void {
   };
   const tileMenu = (i: number, e: Event) => {
     if (!prep) return; const sh = openSheet(timeLabel(picks[i].t), t('close'), { stack: true, at: e });
-    const act = (label: string, ic: string, fn: () => void) => h('button', { type: 'button', class: 'dest-row cap-menu-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', null, label));
+    const M = menuCards(sh); const pick = M.card(), move = M.card();
     const redo = (np: Pick) => { picks[i] = np; const u = tileUrls.get(i); if (u) URL.revokeObjectURL(u); tileUrls.delete(i); drawPreview(); ctx.marks?.(picks.filter((x) => !x.off).map((x) => x.t)); void loadTiles([i]); };
-    sh.body.append(
-      act(picks[i].off ? t('capPutBack') : t('capLeaveOut'), picks[i].off ? 'undo' : 'close', () => { picks[i] = { ...picks[i], off: !picks[i].off }; drawPreview(); paintExample(); ctx.marks?.(picks.filter((x) => !x.off).map((x) => x.t)); }),
-      act(t('capReroll'), 'shuffle', () => { seed = (seed + 7919) >>> 0; const f = freshStills(prep!.scan, picks, [i], pickOptions(r, seed), shown, seed); if (f.stale.length) { toast(t('capNoFreshLeft')); shown = picks.map((x) => x.t); } shown.push(f.picks[i].t); redo(f.picks[i]); }),
-      act(t('capEarlier1s'), 'rewind', () => redo(nudge(prep!.scan, picks[i], -1, 'second'))), act(t('capEarlier1f'), 'rewind', () => redo(nudge(prep!.scan, picks[i], -1, 'frame'))),
-      act(t('capLater1f'), 'fastForward', () => redo(nudge(prep!.scan, picks[i], 1, 'frame'))), act(t('capLater1s'), 'fastForward', () => redo(nudge(prep!.scan, picks[i], 1, 'second'))));
+    pick.row(picks[i].off ? 'undo' : 'close', picks[i].off ? t('capPutBack') : t('capLeaveOut'), () => { picks[i] = { ...picks[i], off: !picks[i].off }; drawPreview(); paintExample(); ctx.marks?.(picks.filter((x) => !x.off).map((x) => x.t)); });
+    pick.row('shuffle', t('capReroll'), () => { seed = (seed + 7919) >>> 0; const f = freshStills(prep!.scan, picks, [i], pickOptions(r, seed), shown, seed); if (f.stale.length) { toast(t('capNoFreshLeft')); shown = picks.map((x) => x.t); } shown.push(f.picks[i].t); redo(f.picks[i]); });
+    move.row('rewind', t('capEarlier1s'), () => redo(nudge(prep!.scan, picks[i], -1, 'second'))); move.row('stepBack', t('capEarlier1f'), () => redo(nudge(prep!.scan, picks[i], -1, 'frame')));
+    move.row('stepFwd', t('capLater1f'), () => redo(nudge(prep!.scan, picks[i], 1, 'frame'))); move.row('fastForward', t('capLater1s'), () => redo(nudge(prep!.scan, picks[i], 1, 'second')));
   };
   const loadTiles = async (only?: number[]) => {
     const which = only ?? picks.map((_, i) => i);

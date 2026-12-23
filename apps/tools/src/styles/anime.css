@@ -4,7 +4,7 @@
 /* (the grid's columns and gaps: .kc-grid, styles/cards.css) */
 /* (a long grid: only the rows near the screen drawn, each at its place — ui/vgrid.ts) */
 .vgrid { position: relative; }
-.vgrid > .vgrid-row { position: absolute; top: 0; inset-inline-start: 0; width: 100%; }
+.vgrid > .vgrid-row { position: absolute; top: 0; inset-inline-start: 0; width: 100%; contain: layout style; }
 .anime-card { display: flex; flex-direction: column; gap: 8px; text-align: start; padding: 0; background: none; border-radius: var(--sh-lg); transition: transform var(--dur-short) var(--ease-spring); }
 .anime-card:active { transform: scale(.97); }
 .anime-cover { position: relative; aspect-ratio: 2 / 3; border-radius: var(--card-radius, var(--sh-lg)); overflow: hidden; background: var(--cover-color, var(--md-surface-container-high)); display: grid; place-items: center; color: var(--md-on-surface-variant); }
@@ -485,12 +485,20 @@ html.kt-mpv-on.kt-mpv-away .kt-player, html.kt-mpv-on.kt-mpv-away .kt-stage { ba
 .kt-tools { display: inline-flex; align-items: center; gap: 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 60vw; }
 .kt-tools::-webkit-scrollbar { display: none; }
 .kt-tools .icon-btn.on { color: var(--primary, #8ab4ff); }
-.kt-tool.on { color: var(--md-primary); }   /* (a tile in the tools sheet: the theme's own primary — the over-video blue was 1.7:1 on a light sheet) */
 .kt-tool-text { font-size: 13px; font-weight: 800; letter-spacing: .02em; }
-.kt-tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-bottom: 10px; }
-.kt-tool { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-radius: 14px; background: var(--surface-2, rgba(127,127,127,.12)); color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.kt-tool svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.kt-tool .kt-tool-text { width: 22px; text-align: center; }
+/* (The Tools sheet, player/controls.ts: every tool a tile under its group's heading — an icon over its name, lit when on.) */
+.kt-tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 8px 4px; }
+.kt-tool { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; min-height: 84px; padding: 6px 2px; border: 0; border-radius: 16px; background: none; color: var(--md-on-surface); font: inherit; font-size: 12.5px; line-height: 16px; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.kt-tool > :first-child { box-sizing: border-box; width: 52px; height: 44px; flex: none; padding: 11px 15px; border-radius: 16px; background: color-mix(in srgb, var(--md-on-surface) 7%, transparent); transition: background-color .2s, color .2s; }
+.kt-tool > img:first-child { object-fit: contain; }
+.kt-tool svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.kt-tool > .kt-tool-text { padding: 0; line-height: 44px; }
+.kt-tool > span { max-width: 100%; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.kt-tool:active > :first-child { background: color-mix(in srgb, var(--md-on-surface) 16%, transparent); }
+.kt-tool.on { color: var(--md-primary); font-weight: 600; }   /* (the theme's own primary — the over-video blue was 1.7:1 on a light sheet) */
+.kt-tool.on > :first-child { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-tool:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+html.pc .kt-tool:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
 .kt-frame-info { font-variant-numeric: tabular-nums; text-align: center; font-size: 15px; margin: 4px 0 10px; }
 /* (REX picture) the zoom with − and + at its sides; the reader's own ratios with a cross; a W:H pair to add one; a look's line. */
 .kt-zoom-row { display: flex; align-items: flex-end; gap: 6px; }
@@ -565,6 +573,8 @@ kbd { display: inline-block; min-width: 2.2em; padding: 2px 8px; border-radius: 
 .kt-player[data-seek='rounded'] .kt-seek::before, .kt-player[data-seek='rounded'] .kt-buf, .kt-player[data-seek='rounded'] .kt-played { height: 10px; top: 15px; border-radius: 5px; }
 .kt-player[data-seek='rounded'] .kt-knob { width: 20px; height: 20px; top: 10px; margin-inline-start: -10px; border-radius: 50%; box-shadow: 0 0 0 3px rgb(255 255 255 / .25); }
 .kt-top-tools { display: inline-flex; gap: 2px; flex: none; max-width: none; overflow: visible; } .kt-top .kt-title { min-width: 0; } .pp-layout-group { padding: 6px 0; border-bottom: 1px solid rgb(128 128 128 / .15); } .pp-layout-group .dest-row { cursor: grab; }
+/* (A button's place, «Bottom bar», is written whole: the button's own name takes what is left and wraps.) */
+.pp-layout-group .dest-row:has(> .icon-btn) { grid-template-columns: minmax(0, 1fr) auto auto fit-content(46%); }
 
 /* ---------- Discover (Anime and TV): hero, rails, posters, tiles, continue watching ---------- */
 .view .body.dc-page { gap: 26px; }
@@ -658,7 +668,7 @@ img.fade.in { opacity: 1; }
 .dc-cont-new { inset-inline: 10px auto; top: 10px; margin: 0; border-radius: var(--sh-sm); font-variant-numeric: tabular-nums; }
 /* «New episodes»: the count beside the heading, «Dismiss all» at its end, a dismiss button on each card (48 px to touch,
    a 32 px disc to see). */
-.ne-count { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; box-sizing: border-box; border-radius: 12px; background: var(--md-primary); color: var(--md-on-primary); font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; margin-inline-end: 8px; }
+.ne-count { display: inline-grid; flex: none; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; box-sizing: border-box; border-radius: 12px; background: var(--md-primary); color: var(--md-on-primary); font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .ne-all { min-height: 48px; gap: 6px; }
 .ne-all svg { width: 16px; height: 16px; }
 /* (A phone: the heading keeps its line — «Dismiss all» as its icon alone, named for a screen reader.) */
@@ -688,21 +698,21 @@ html:not(.pc) .ne-all span { display: none; }
 
 /* The player's sheets (menu/host.ts openMenu): compact — a panel along the end edge when the phone is on its side,
    min(420px, 50vw) wide; a short bottom sheet otherwise (a tall one for tabs); the rows smaller. */
-body:has(> .kt-player) > .sheet { max-width: 560px; max-height: 62vh; }
-@media (orientation: portrait) { html:not(.pc) body:has(> .kt-player) > .sheet.kt-menu-tall { max-height: 86vh; } }
-body:has(> .kt-player) > .sheet .sheet-head { padding: 2px 8px 2px 18px; }
-body:has(> .kt-player) > .sheet .sheet-head h3 { font-size: 16px; }
-body:has(> .kt-player) > .sheet .sheet-body { padding: 4px 12px 10px; font-size: 14px; line-height: 1.45; }
-body:has(> .kt-player) > .sheet .dest-row { padding: 7px 10px; gap: 10px; font-size: 14px; }
-body:has(> .kt-player) > .sheet .ep-num { width: 30px; height: 30px; border-radius: 8px; font-size: 13px; }
+body:has(> .kt-player:where(:not(.kt-mini))) > .sheet { max-width: 560px; max-height: 62vh; }
+@media (orientation: portrait) { html:not(.pc) body:has(> .kt-player:where(:not(.kt-mini))) > .sheet.kt-menu-tall { max-height: 86vh; } }
+body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .sheet-head { padding-block: 2px; padding-inline: 18px 8px; }
+body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .sheet-head h3 { font-size: 16px; }
+body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .sheet-body { padding: 4px 12px 10px; font-size: 14px; line-height: 1.45; }
+body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .dest-row { padding: 7px 10px; gap: 10px; font-size: 14px; }
+body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .ep-num { width: 30px; height: 30px; border-radius: 8px; font-size: 13px; }
 @media (orientation: landscape) {
-  body:has(> .kt-player) > .sheet, html.pc body:has(> .kt-player) > .sheet { inset: 0 0 0 auto; margin: 0; width: min(420px, 50vw); max-width: none; height: 100%; max-height: none; border-radius: var(--sh-xl) 0 0 var(--sh-xl); padding-bottom: 0; animation: side-in-rtl var(--dur-long) var(--ease-emph-decel); }
+  body:has(> .kt-player:where(:not(.kt-mini))) > .sheet, html.pc body:has(> .kt-player:where(:not(.kt-mini))) > .sheet { inset: 0 0 0 auto; margin: 0; width: min(420px, 50vw); max-width: none; height: 100%; max-height: none; border-radius: var(--sh-xl) 0 0 var(--sh-xl); padding-bottom: 0; animation: side-in-rtl var(--dur-long) var(--ease-emph-decel); }
   /* (PLY2b: the side panel ends above the phone's navigation area — its rows never scroll under it.) */
-  body:has(> .kt-player) > .sheet:not(.as-menu) { padding-bottom: var(--safe-bottom, 0px); box-sizing: border-box; }
-  [dir='rtl'] body:has(> .kt-player) > .sheet, html.pc[dir='rtl'] body:has(> .kt-player) > .sheet { inset: 0 auto 0 0; border-radius: 0 var(--sh-xl) var(--sh-xl) 0; animation-name: side-in; }
-  body:has(> .kt-player) > .sheet::before { display: none; }
-  body:has(> .kt-player) > .sheet .sheet-body { flex: 1; }
-  body:has(> .kt-player) > .sheet-scrim { background: rgb(0 0 0 / .25); }
+  body:has(> .kt-player:where(:not(.kt-mini))) > .sheet:not(.as-menu) { padding-bottom: var(--safe-bottom, 0px); box-sizing: border-box; }
+  [dir='rtl'] body:has(> .kt-player:where(:not(.kt-mini))) > .sheet, html.pc[dir='rtl'] body:has(> .kt-player:where(:not(.kt-mini))) > .sheet { inset: 0 auto 0 0; border-radius: 0 var(--sh-xl) var(--sh-xl) 0; animation-name: side-in; }
+  body:has(> .kt-player:where(:not(.kt-mini))) > .sheet::before { display: none; }
+  body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .sheet-body { flex: 1; }
+  body:has(> .kt-player:where(:not(.kt-mini))) > .sheet-scrim { background: rgb(0 0 0 / .25); }
 }
 .dest-row:has(> .ep-num) { grid-template-columns: auto 1fr auto; }
 .dest-row.kt-mark-row { grid-template-columns: minmax(0, 1fr) auto auto; } .kt-mark-row > .plain { align-self: stretch; }   /* (a bookmark: its name and time take the row, as tall as the row — Arabic glyph boxes are taller than a 30 px line) */
@@ -797,7 +807,7 @@ html[dir="ltr"] :is(.kt-fontdet-name, .kt-fontdet-where) { text-align: left; } h
 .kt-fn-ring { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--md-primary) 25%, transparent); border-top-color: var(--md-primary); animation: net-spin .9s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .kt-fn-ring { animation-duration: 3s; } }
 /* (A computer: a narrower dialog, two-line rows with the action at the row's end.) */
-html.pc .sheet.kt-fn-sheet, html.pc body:has(> .kt-player) > .sheet.kt-fn-sheet { width: min(520px, calc(100vw - 64px)); }
+html.pc .sheet.kt-fn-sheet, html.pc body:has(> .kt-player:where(:not(.kt-mini))) > .sheet.kt-fn-sheet { width: min(520px, calc(100vw - 64px)); }
 html.pc .kt-fontdet-row.has-act { grid-template-columns: 24px 1fr auto; }
 html.pc .kt-fontdet-row.has-act > svg { grid-row: 1 / span 2; align-self: center; }
 html.pc .kt-fn-sheet .kt-fontdet-where, html.pc .kt-fn-sheet .kt-fontdet-net > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -805,13 +815,8 @@ html.pc .kt-fn-sheet .kt-fontdet-net { min-width: 0; }
 html.pc .kt-fontdet-act { grid-column: 3; grid-row: 1 / span 2; align-self: center; margin: 0; margin-inline-start: 12px; align-self: center; }
 html.pc .kt-fontdet-act > .btn { min-height: 40px; }
 .kt-fn-group { border-top: 1px solid var(--md-outline-variant); margin-top: 8px; padding-top: 12px; }
-.kt-fn-rest[hidden] { display: none; }
-.kt-fn-rest { display: flex; flex-direction: column; gap: 8px; }
-.kt-fn-sources { display: flex; flex-direction: column; gap: 8px; }
-.kt-fn-sub { font-weight: 600; margin-top: 4px; } .kt-fn-sub > small { font-weight: 400; }
 .kt-fn-group .kt-fn-src { flex-wrap: nowrap; }
-/* (Ten sources or more) The list scrolls in its own box, about six rows high; each row's name with the scripts it covers. */
-.kt-fn-srcs { display: flex; flex-direction: column; gap: 8px; max-height: min(392px, 60vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-inline-end: 2px; }
+.kt-fn-srcs { display: flex; flex-direction: column; gap: 8px; }
 .kt-fn-srcs > .kt-fn-src { flex: none; }
 .kt-fn-src > .kt-fn-src-name { flex: 1 1 0; }
 .kt-fn-src > .kt-fn-move, .kt-fn-src > .kt-fn-src-sw { flex: none; width: auto; }
@@ -832,10 +837,7 @@ html:not(.pc) .kt-fn-src > .kt-fn-src-name { flex: 1 1 100%; }
 html.pc .kt-fn-move > .icon-btn { width: 40px; height: 40px; }
 /* (FONTNET-100) The search, the sections (folded: their name, count and a switch for all), each source's last answer. */
 .kt-fn-q { width: 100%; min-height: 48px; box-sizing: border-box; } html.pc .kt-fn-q { min-height: 40px; }
-/* (The sources' head — name, count, search — stays at the top of the page's scroll while the list passes under it.) */
-.kt-fn-srchead { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding-block: 4px 8px; margin-bottom: -8px; background: var(--kt-fn-head-bg, var(--th-solid-mid, var(--md-surface-container, var(--md-surface)))); }
 .kt-fn-total { display: block; color: var(--md-on-surface-variant); font-weight: 400; }
-.kt-fn-group .kt-fn-srcs { max-height: min(560px, 70vh); }
 .kt-fn-sec { display: flex; flex-direction: column; gap: 8px; flex: none; }
 .kt-fn-group .kt-fn-ghead { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; min-height: 56px; padding: 4px 12px 4px 4px; padding-inline: 4px 12px; border-radius: 14px; background: var(--md-surface-container-highest); }
 .kt-fn-gh { display: flex; align-items: center; gap: 12px; flex: 1 1 0; min-width: 0; min-height: 48px; padding: 4px 8px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: start; cursor: pointer; border-radius: 12px; }
@@ -851,26 +853,16 @@ html[dir="rtl"] .kt-fn-gh > svg { transform: scaleX(-1); }
 .kt-fn-move > .icon-btn[data-act="fn-test"]:disabled { opacity: .6; }
 .kt-fn-cache { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .kt-fn-cache-text { flex: 1 1 180px; min-width: 0; }
-.kt-fn-clear { min-height: 48px; } html.pc .kt-fn-clear { min-height: 40px; height: 40px; }
-/* (FONTNET-E) «Save all» / «Install all» beside «Clear»: equal widths on a line of their own; the result line; the badge. */
+/* (FONTNET-E) «Save all» / «Install all» beside «Clear»: equal widths on a line of their own. */
 .kt-fn-btns { display: flex; flex: none; }
 .kt-fn-btns.two { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .kt-fn-btns > .btn { min-height: 48px; height: auto; min-width: 0; justify-content: center; white-space: normal; text-align: center; line-height: 1.25; padding-block: 6px; }
 html.pc .kt-fn-btns > .btn { min-height: 40px; }
-.kt-fn-keepline { margin: 0; color: var(--md-on-surface-variant); overflow-wrap: anywhere; }
-.kt-fn-keepline[hidden] { display: none; }
-.kt-fn-busy .kt-fn-btns > .btn, .kt-fn-busy .kt-fn-font > .icon-btn { opacity: .6; pointer-events: none; }
-.kt-fn-badge { display: inline-block; margin-inline-start: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; vertical-align: middle; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-fn-busy .kt-fn-btns > .btn { opacity: .6; pointer-events: none; }
 .kt-fn-acts { display: flex; align-items: center; gap: 12px; }
 .kt-fn-acts > .btn { min-height: 48px; height: auto; }
 .kt-fn-acts > .icon-btn { width: 48px; height: 48px; flex: none; }
 html.pc .kt-fn-acts > .btn { min-height: 40px; } html.pc .kt-fn-acts > .icon-btn { width: 40px; height: 40px; }
-.kt-fn-list { display: flex; flex-direction: column; gap: 8px; }
-.kt-fn-font { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 12px; padding-inline: 12px 4px; border-radius: 14px; background: var(--md-surface-container-high); min-height: 56px; }
-.kt-fn-font > svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.kt-fn-font-text { display: flex; flex-direction: column; min-width: 0; }
-.kt-fn-font-name { font-weight: 600; overflow-wrap: anywhere; }
-.kt-fn-font > .icon-btn { width: 48px; height: 48px; } html.pc .kt-fn-font > .icon-btn { width: 40px; height: 40px; }
 /* (FONTNET-G) The PC check sheet: «Fetch the font in that window now?» — equal buttons, 40 px targets, 8 px apart. */
 .kt-fn-fetch .sheet-actions { gap: 8px; } .kt-fn-fetch .sheet-actions > .btn { flex: 1 1 0; min-height: 40px; }
 .kt-fn-fetch .sheet-head .icon-btn { width: 40px; height: 40px; }
@@ -890,7 +882,7 @@ html.pc .kt-fontdir-grid > .btn { min-height: 40px; }
 .kt-fontdir-forget > .btn { min-height: 48px; }
 html.pc .kt-fontdir-forget > .btn { min-height: 40px; }
 .kt-fontlist { max-height: 60vh; overflow: auto; }
-.sub-font-btn .sub-font-now { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub-font-btn .sub-font-now { padding-block: 4px; margin-block: -4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub-font-row { cursor: pointer; border-radius: 14px; }
 .sub-font-row.on { background: color-mix(in srgb, var(--md-primary) 14%, transparent); }
 .sub-font-sample { font-size: 18px; display: block; }
@@ -1264,7 +1256,7 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .al-part-fail { padding-top: 0; }
 .al-parts.net-fail { padding-top: 22px; }
 /* The cards of a show's page stand apart, whatever holds them (the head and a part's own place are no cards). */
-.anime-entry > .anime-head + .card, .anime-entry > .al-more-host + .card, .anime-entry > .card + .al-more-host > .net-box > .card, .anime-entry > .dc-rail + .card, .anime-entry > .dc-rail + .al-more-host > .net-box > .card { margin-top: 14px; }
+.anime-entry > .anime-head + .card, .anime-entry > .rcp-slot > .card, .anime-entry > .rcp-slot + .card, .anime-entry > .rcp-slot + .al-more-host > .net-box > .card, .anime-entry > .al-more-host + .card, .anime-entry > .card + .al-more-host > .net-box > .card, .anime-entry > .dc-rail + .card, .anime-entry > .dc-rail + .al-more-host > .net-box > .card { margin-top: 14px; }
 .anime-entry .entry-wait { display: grid; gap: 14px; }
 .entry-wait .kc-pic { width: 120px; flex: none; aspect-ratio: 2 / 3; }
 .entry-wait .kc-skel-lines { align-content: start; padding-top: 6px; gap: 10px; }
@@ -1407,6 +1399,7 @@ html[dir='rtl'] .sheet-body .cap-steprow > .cap-step:last-child { margin-left: 0
 .cap-example { margin: 2px 0 0; font-size: 12.5px; color: var(--md-on-surface-variant); overflow-wrap: anywhere; }
 .cap-note { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 13.5px; margin: 8px 0; }
 .cap-note svg { flex: none; width: 20px; height: 20px; }
+.cap-gif-edit { width: 100%; min-height: 48px; justify-content: center; } .cap-gif-edit small { opacity: .75; font-variant-numeric: tabular-nums; }
 .cap-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 .cap-swatch { width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 2px solid var(--md-outline-variant, rgba(127,127,127,.5)); cursor: pointer; }
 .cap-swatch[aria-pressed='true'] { outline: 3px solid var(--md-primary); outline-offset: 2px; }
@@ -1498,7 +1491,7 @@ html.pc .kt-fs-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--m
 .stream-group-head small { margin-inline-start: auto; }
 .stream-group-error { color: var(--md-error); text-align: end; overflow-wrap: anywhere; }
 .stream-skel { height: 52px; margin: 2px 8px; border-radius: 12px; background: var(--md-surface-container-high); position: relative; overflow: hidden; }
-.stream-skel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--md-on-surface) 8%, transparent) 50%, transparent 70%); background-size: 250% 100%; animation: kr-shimmer 1.3s linear infinite; }
+.stream-skel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--md-on-surface) 8%, transparent) 50%, transparent 70%); transform: translateX(-100%); animation: kc-shimmer 1.3s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .stream-skel::after { animation: none; } }
 .result-row.last-used { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .rel-tag.t-last { background: var(--md-primary); color: var(--md-on-primary); }
@@ -1829,14 +1822,14 @@ html:not(.pc) .kt-player .pcx-shot-b { min-height: 40px; padding: 4px 16px; }
 .kt-sub-adds > .kt-subadd > span { max-width: 100%; }
 .kt-sub-adds > .kt-subadd svg { width: 20px; height: 20px; }
 /* (PLY2b) The subtitle settings leave the picture visible — the change is seen live on the playing video. */
-body:has(> .kt-player) > .sheet-scrim:has(+ .sheet.kt-subprefs) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body:has(> .kt-player:where(:not(.kt-mini))) > .sheet-scrim:has(+ .sheet.kt-subprefs) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* (REX port) «Gestures over menus»: the shade lets touches through to the picture (player.ts syncGp). */
 body:has(> .kt-player.kt-gp) > .sheet-scrim { pointer-events: none; }
 
 /* (PLY2b) While a sheet or menu is open over the player, the floating strip does not peek out from behind it. */
 body:has(> .sheet) .kt-player .kt-fstrip { visibility: hidden; }
 /* (PLY2b) The subtitle sheets: taller for whole rows, and a clean fading edge where the list goes on. */
-@media (orientation: portrait) { html:not(.pc) body:has(> .kt-player) > .sheet.kt-subsheet { max-height: 78vh; } }
+@media (orientation: portrait) { html:not(.pc) body:has(> .kt-player:where(:not(.kt-mini))) > .sheet.kt-subsheet { max-height: 78vh; } }
 .kt-subsheet > .sheet-body { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); padding-bottom: 20px; }
 /* (Arabic: no letter spacing anywhere in these sheets — it breaks the joined letters.) */
 html[lang='ar'] .kt-subsheet, html[lang='ar'] .kt-subsheet * { letter-spacing: 0 !important; }
@@ -2363,6 +2356,14 @@ html.kt-minibar-on .fab { margin-bottom: 76px; }
   background: var(--md-surface-container-high, #22252b); color: var(--md-on-surface, #eceef2); border: 1px solid color-mix(in srgb, var(--md-outline-variant, #44474e) 60%, transparent); box-shadow: 0 10px 28px -12px rgb(0 0 0 / .6); }
 html.pc .kt-minibar { inset-inline-start: calc(var(--rail-w, 0px) + 16px); inset-inline-end: 16px; max-width: 560px; }
 html.pc[dir="rtl"] .kt-minibar { inset-inline-start: auto; inset-inline-end: calc(var(--rail-w, 0px) + 16px); }
+/* A computer: the video itself in the window's corner, its bar under it as one card; the whole picture is the way back. */
+html.pc.pc .kt-player.kt-mini.kt-corner { --cw: calc(clamp(300px, 26vw / var(--kz, 1), 420px) * var(--kz, 1)); display: block; inset: auto; inset-inline-end: calc(20px * var(--kz, 1)); bottom: calc(86px * var(--kz, 1)); z-index: 56; inline-size: var(--cw); block-size: calc(var(--cw) * 9 / 16); border-radius: calc(16px * var(--kz, 1)) calc(16px * var(--kz, 1)) 0 0; overflow: hidden; background: #000; box-shadow: 0 10px 36px rgb(0 0 0 / .45); cursor: pointer; animation: fade var(--dur-short, .16s) ease; }
+html.pc .kt-player.kt-mini.kt-corner > :not(.kt-stage) { display: none !important; }
+html.pc .kt-player.kt-mini.kt-corner > .kt-stage { cursor: pointer; }
+html.pc .kt-minibar.corner { inset-inline: auto 20px; bottom: 20px; inline-size: clamp(300px, 26vw / var(--kz, 1), 420px); max-width: none; block-size: 66px; border-radius: 0 0 16px 16px; padding: 4px 6px 4px 14px; box-shadow: 0 14px 36px rgb(0 0 0 / .45); }
+html.pc[dir="rtl"] .kt-minibar.corner { inset-inline: 20px auto; }   /* (the bar itself is left to right) */
+html.pc .kt-minibar.corner .kt-mini-btns .icon-btn { inline-size: 40px; block-size: 40px; min-inline-size: 40px; }
+html.pc.kt-corner-on body { padding-bottom: 0; }
 .kt-mini-line { position: absolute; inset-inline: 0; top: 0; height: 3px; background: color-mix(in srgb, currentColor 12%, transparent); }
 .kt-mini-fill { display: block; height: 100%; width: 0; background: var(--md-primary, #8ab4f8); }
 .kt-mini-open { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; min-height: 56px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }

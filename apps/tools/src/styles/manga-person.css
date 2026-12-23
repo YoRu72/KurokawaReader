@@ -1,0 +1,76 @@
+/* The page of an author, an artist, a circle (views/manga/person.ts), a name anywhere that leads to it, and its menu. */
+
+/* ---------- a name ---------- */
+a.person-link { position: relative; color: inherit; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; border-radius: 6px; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overflow-wrap: anywhere; }
+/* (a finger's height in a line of text that keeps its own) */
+html:not(.pc) a.person-link { display: inline-flex; align-items: center; vertical-align: middle; min-height: 48px; margin: -13px -6px; padding-inline: 6px; border-radius: 12px; }
+html:not(.pc) a.person-link:active { background: color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
+a.person-link:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 3px; }
+@media (hover: hover) { a.person-link:hover { text-decoration: underline; text-underline-offset: 3px; } }
+
+/* its menu on a phone: who it is on top */
+html:not(.pc) .mpr-menu .sheet-head h3 { display: flex; align-items: center; gap: 14px; min-width: 0; padding-block: 4px; }
+.mpr-face { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font: 700 17px/1 var(--font-ui); }
+.mpr-who { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; text-align: left; } html[dir='rtl'] .mpr-who { text-align: right; }
+.mpr-menu .dest-row { grid-template-columns: auto minmax(0, 1fr) auto; text-align: left; } html[dir='rtl'] .mpr-menu .dest-row { text-align: right; } .mpr-who small { font: 400 14px/1.4 var(--font-ui); color: var(--md-on-surface-variant); }
+
+/* ---------- the page ---------- */
+.mgs-person { position: relative; overflow: hidden; } .mgs-person [hidden] { display: none !important; }
+.view.mgs-person > .mpr-body { padding: 0 0 calc(24px + var(--safe-bottom, 0px)); position: relative; overflow: hidden auto; outline: none; display: block; }
+.mpr-bar .title[hidden] { display: none; }
+.mpr-find { flex: 1; min-width: 0; box-sizing: border-box; display: flex; align-items: center; height: 48px; border-radius: 24px; padding-inline-start: 14px; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
+.mpr-find:focus-within { box-shadow: inset 0 0 0 2px var(--md-primary); }
+.mpr-find > svg { flex: none; width: 20px; height: 20px; } .mpr-find svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.mpr-find input.mpr-q, .mpr-find input.mpr-q:focus-visible { all: unset; box-sizing: border-box; flex: 1; min-width: 0; height: 100%; padding-inline: 10px; font: 400 16px/1.3 var(--font-ui); color: var(--md-on-surface); text-overflow: ellipsis; } .mpr-find input.mpr-q::placeholder { color: var(--md-on-surface-variant); opacity: 1; } .mpr-find input::-webkit-search-cancel-button { display: none; }
+.mpr-x { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: none; color: inherit; cursor: pointer; } .mpr-x svg { width: 18px; height: 18px; }
+
+/* a phone: the bar lies on the picture until the name has gone under it */
+html:not(.pc) .view.mgs-person > .mpr-bar { position: absolute; inset: 0 0 auto; z-index: 20; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; transition: background var(--dur-short, .15s) linear; }
+html:not(.pc) .view.mgs-person > .mpr-bar:is(.solid, :has(.mpr-find:not([hidden]))) { background: var(--md-surface); }
+html:not(.pc) .mpr-bar .title > span { opacity: 0; transition: opacity var(--dur-short, .15s) linear; } html:not(.pc) .mpr-bar.solid .title > span { opacity: 1; }
+html:not(.pc) .mpr-bar:not(.solid):not(:has(.mpr-find:not([hidden]))) .icon-btn { background: color-mix(in srgb, var(--md-surface) 46%, transparent); }
+html:not(.pc) .mpr-body .mph-in { padding-top: calc(var(--topbar-h, 56px) + var(--safe-top, 0px) + 12px); }
+html:not(.pc) .mpr-body .mph.with-banner .mph-in { padding-top: calc(var(--topbar-h, 56px) + var(--safe-top, 0px) + 84px); }
+html:not(.pc) .mpr-body .mph-banner { height: min(100%, 290px); } html:not(.pc) .mpr-body .mph-banner.in { opacity: .72; }
+.mpr-body .mph.with-banner .mph-pic { box-shadow: 0 0 0 3px var(--mgs-page, var(--md-surface)); }
+
+.mpr-body .mph-acts svg { width: 21px; height: 21px; } .mpr-body .mph-acts .mpr-follow svg { width: 19px; height: 19px; }
+.mpr-follow { justify-content: center; } html:not(.pc) .mpr-follow { flex: 1; min-width: 0; height: 52px; border-radius: 26px; font-size: 16px; }
+html.pc .mpr-follow { height: 44px; padding-inline: 22px; border-radius: 22px; font-size: 15px; }
+.icon-btn.mpr-round { position: relative; flex: none; width: 52px; height: 52px; border-radius: 26px; background: var(--md-surface-container-high); color: var(--md-on-surface); }
+.icon-btn.mpr-round .mgs-badge { inset-block-start: 2px; inset-inline-end: 0; }
+
+/* what they did */
+.mpr-row { display: flex; align-items: center; gap: 12px; padding: 12px 0 0; }
+.mpr-chips { flex: 1; min-width: 0; display: flex; gap: 8px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; padding: 4px 16px; } .mpr-chips::-webkit-scrollbar { display: none; }
+.mpr-chips .chip small { font: 500 .88em/1 var(--font-ui); opacity: .72; } .mpr-chips .chip small:empty { display: none; }
+html:not(.pc) .mpr-chips .chip { height: 48px; padding-inline: 18px; font-size: 15px; border-radius: 16px; }
+.mpr-body > .mf-chosen { margin: 8px 0 0; border: 0; } html:not(.pc) .mpr-body > .mf-chosen { padding-inline: 16px; } html.pc .mpr-body > .mf-chosen { padding-inline: 32px; }
+html.pc .mpr-row { padding: 20px 32px 0; } html.pc .mpr-chips { flex-wrap: wrap; overflow: visible; padding: 0; } html.pc .mpr-tools { flex: none; display: flex; gap: 6px; align-self: flex-start; }
+html.pc .mpr-tool { height: 40px; padding-inline: 14px; border-radius: var(--sh-sm, 12px); color: var(--md-on-surface); font-size: 14px; } html.pc .mpr-tool:hover, html.pc .mpr-tool[aria-pressed='true'] { background: var(--md-surface-container-high); }
+
+/* how far it is */
+.mpr-said { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 48px; padding: 2px 16px; font: 400 14px/1.4 var(--font-ui); color: var(--md-on-surface-variant); } html.pc .mpr-said { padding-inline: 32px; min-height: 44px; }
+.mpr-part { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mpr-line { position: relative; flex: 1 1 60px; max-width: 420px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--md-surface-container-highest); } .mpr-line > i { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--md-primary); transition: inline-size .3s ease-out; }
+.mpr-line.any > i { inline-size: 34%; animation: mpr-any 1.3s ease-in-out infinite alternate; } @keyframes mpr-any { from { inset-inline-start: 0; } to { inset-inline-start: 66%; } }
+.mpr-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; } .mpr-said.busy .mpr-more { flex-basis: 100%; } .mpr-silent { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-width: 0; overflow-wrap: anywhere; }
+html:not(.pc) .mpr-more .btn { min-height: 48px; } .mpr-more .btn { padding-inline: 10px; margin-inline-start: -4px; } .mpr-more .btn svg { width: 17px; height: 17px; }
+
+.mpr-others { padding: 4px 16px 10px; } html.pc .mpr-others { padding-inline: 32px; } .mpr-others h2, .mpr-news h2 { margin: 0 0 8px; font: 650 14px/1.4 var(--font-ui); color: var(--md-on-surface-variant); }
+.mpr-same { display: flex; flex-wrap: wrap; gap: 8px; } .mpr-same .chip { max-width: 100%; } .mpr-same .chip bdi { overflow: hidden; text-overflow: ellipsis; } .mpr-same .chip small { opacity: .75; } html:not(.pc) .mpr-same .chip { height: 48px; }
+
+/* the works */
+.mpr-works { padding-inline: 16px; } html.pc .mpr-works { padding-inline: 32px; } .mpr-works .kc-grid { width: 100%; }
+html:not(.pc) .mpr-works .kc-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 12px; }
+.mpr-body.body > .mgs-results .empty { padding-block: 28px; }
+
+/* a computer: the filters beside the works */
+html.pc .mgs-person > .mpr-bar .title { flex: 1 1 auto; } html.pc .mpr-find { flex: 0 1 380px; height: 40px; border-radius: var(--sh-sm, 12px); margin-inline-end: 8px; } html.pc .mpr-find input.mpr-q { font-size: 14.5px; } html.pc .mpr-x { width: 36px; height: 36px; }
+html.pc .mgs-person.mgs-sided > .mpr-body { margin-inline-end: min(452px, 44%); }
+
+/* ---------- new works of those one follows, on the Updates page ---------- */
+.mpr-news { min-width: 0; padding: 8px 16px 4px; }
+.mpr-news .kc-row > .kc { width: 112px; }
+
+@media (prefers-reduced-motion: reduce) { .mpr-line > i { transition: none; } .mpr-line.any > i { animation: none; inline-size: 100%; opacity: .5; } }

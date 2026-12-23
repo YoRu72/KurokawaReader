@@ -117,9 +117,10 @@ export function t(key: keyof Strings, vars?: Record<string, string | number>): s
 
 /** Numbers interpolated into strings: the digits the interface uses (0–9 unless ١٢٣ was chosen in Arabic)
  *  (strings such as file names pass through untouched). */
+let plain: Intl.NumberFormat | null = null;
 export function formatNumber(v: string | number): string {
   // (A number inside a sentence is prose — ١٢٣ in Arabic when «auto» is chosen —; figures that stand alone are data.)
-  return typeof v === 'number' ? localDigits(new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, useGrouping: false }).format(v), 'prose') : v;
+  return typeof v === 'number' ? localDigits((plain ??= new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, useGrouping: false })).format(v), 'prose') : v;
 }
 
 const DATE_LOCALE: Record<Lang, string> = { ar: 'ar-SA-u-ca-gregory', en: 'en-GB', ja: 'ja-JP', zh: 'zh-CN', ko: 'ko-KR' };
@@ -172,7 +173,7 @@ export function formatDate(ts: number | undefined): string {
 export function formatBytes(n: number): string {
   const arabic = current === 'ar' && visualPref('sizeUnits') === 'arabic';
   if (n < 1024) return arabic ? `${localDigits(n)} بايت` : `\u2066${localDigits(n)} B\u2069`;
-  const units = arabic ? ['كيلوبايت', 'ميغابايت', 'قيقابايت', 'تيرابايت'] : ['KB', 'MB', 'GB', 'TB'];
+  const units = arabic ? ['كيلوبايت', 'ميغابايت', 'غيغابايت', 'تيرابايت'] : ['KB', 'MB', 'GB', 'TB'];
   let i = -1;
   do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
   // (Latin units keep their own left-to-right order after the number, whichever way the line runs.)
@@ -231,7 +232,7 @@ const enCount = (n: number, one: string, many: string) => `${n} ${n === 1 ? one 
 /** Counted nouns, each language's way: Arabic by its grammar (ملف، ملفان، ٣–١٠ ملفات، ١١+ ملفًا، ١٠٠ ملفٍ), CJK with
  *  their counters, English with its plural. */
 export function countFiles(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'ملف واحد', two: 'ملفان', few: 'ملفات', many: 'ملفًا', hundred: 'ملفٍ' });
+  if (current === 'ar') return arCount(n, { one: 'ملف واحد', two: 'ملفان', few: 'ملفات', many: 'ملفًا', hundred: 'ملف' });
   return cjkCount(n, 'file') ?? enCount(n, 'file', 'files');
 }
 /** A count where the string itself names what is counted (Arabic «… · العدد: {n}», «المحدَّد: {n}»): the bare number in
@@ -240,63 +241,63 @@ export function countNum(n: number): string { return current === 'ar' ? localDig
 /** A count standing alone (a list's header): «العدد: 20» in Arabic, «20 items» elsewhere. */
 export function countLabel(n: number): string { return current === 'ar' ? `العدد: ${localDigits(n)}` : countItems(n); }
 export function countItems(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'عنصر واحد', two: 'عنصران', few: 'عناصر', many: 'عنصرًا', hundred: 'عنصرٍ' });
+  if (current === 'ar') return arCount(n, { one: 'عنصر واحد', two: 'عنصران', few: 'عناصر', many: 'عنصرًا', hundred: 'عنصر' });
   return cjkCount(n, 'item') ?? enCount(n, 'item', 'items');
 }
 export function countFolders(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'مجلد واحد', two: 'مجلدان', few: 'مجلدات', many: 'مجلدًا', hundred: 'مجلدٍ' });
+  if (current === 'ar') return arCount(n, { one: 'مجلد واحد', two: 'مجلدان', few: 'مجلدات', many: 'مجلدًا', hundred: 'مجلد' });
   return cjkCount(n, 'folder') ?? enCount(n, 'folder', 'folders');
 }
 export function countEpisodes(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'حلقة واحدة', two: 'حلقتان', few: 'حلقات', many: 'حلقةً', hundred: 'حلقةٍ' });
+  if (current === 'ar') return arCount(n, { one: 'حلقة واحدة', two: 'حلقتان', few: 'حلقات', many: 'حلقة', hundred: 'حلقة' });
   return cjkCount(n, 'episode') ?? enCount(n, 'episode', 'episodes');
 }
 export function countConnections(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'اتصال واحد', two: 'اتصالان', few: 'اتصالات', many: 'اتصالًا', hundred: 'اتصالٍ' });
+  if (current === 'ar') return arCount(n, { one: 'اتصال واحد', two: 'اتصالان', few: 'اتصالات', many: 'اتصالًا', hundred: 'اتصال' });
   return cjkCount(n, 'connection') ?? enCount(n, 'connection', 'connections');
 }
 export function countVersions(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'إصدار واحد', two: 'إصداران', few: 'إصدارات', many: 'إصدارًا', hundred: 'إصدارٍ' });
+  if (current === 'ar') return arCount(n, { one: 'إصدار واحد', two: 'إصداران', few: 'إصدارات', many: 'إصدارًا', hundred: 'إصدار' });
   return cjkCount(n, 'item') ?? enCount(n, 'version', 'versions');
 }
 export function countSegments(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'مقطع واحد', two: 'مقطعان', few: 'مقاطع', many: 'مقطعًا', hundred: 'مقطعٍ' });
+  if (current === 'ar') return arCount(n, { one: 'مقطع واحد', two: 'مقطعان', few: 'مقاطع', many: 'مقطعًا', hundred: 'مقطع' });
   if (current === 'en') return enCount(n, 'segment', 'segments');
   return t('segmentsN', { n: localDigits(n) });
 }
 export function countPeers(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'نظير واحد', two: 'نظيران', few: 'نظراء', many: 'نظيرًا', hundred: 'نظيرٍ' });
+  if (current === 'ar') return arCount(n, { one: 'قرين واحد', two: 'قرينان', few: 'أقران', many: 'قرينًا', hundred: 'قرين' });
   return cjkCount(n, 'peer') ?? enCount(n, 'peer', 'peers');
 }
 export function countResults(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'نتيجة واحدة', two: 'نتيجتان', few: 'نتائج', many: 'نتيجةً', hundred: 'نتيجةٍ' });
+  if (current === 'ar') return arCount(n, { one: 'نتيجة واحدة', two: 'نتيجتان', few: 'نتائج', many: 'نتيجة', hundred: 'نتيجة' });
   return cjkCount(n, 'result') ?? enCount(n, 'result', 'results');
 }
 export function countAddons(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'إضافة واحدة', two: 'إضافتان', few: 'إضافات', many: 'إضافةً', hundred: 'إضافةٍ' });
+  if (current === 'ar') return arCount(n, { one: 'إضافة واحدة', two: 'إضافتان', few: 'إضافات', many: 'إضافة', hundred: 'إضافة' });
   return cjkCount(n, 'addon') ?? enCount(n, 'add-on', 'add-ons');
 }
 export function countSources(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'مصدر واحد', two: 'مصدران', few: 'مصادر', many: 'مصدرًا', hundred: 'مصدرٍ' });
+  if (current === 'ar') return arCount(n, { one: 'مصدر واحد', two: 'مصدران', few: 'مصادر', many: 'مصدرًا', hundred: 'مصدر' });
   return cjkCount(n, 'source') ?? enCount(n, 'source', 'sources');
 }
 export function countVideos(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'مقطع واحد', two: 'مقطعان', few: 'مقاطع', many: 'مقطعًا', hundred: 'مقطعٍ' });
+  if (current === 'ar') return arCount(n, { one: 'فيديو واحد', two: 'فيديوهان', few: 'فيديوهات', many: 'فيديو', hundred: 'فيديو' });
   return cjkCount(n, 'video') ?? enCount(n, 'video', 'videos');
 }
 export function countDays(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'يوم واحد', two: 'يومان', few: 'أيام', many: 'يومًا', hundred: 'يومٍ' });
+  if (current === 'ar') return arCount(n, { one: 'يوم واحد', two: 'يومان', few: 'أيام', many: 'يومًا', hundred: 'يوم' });
   return enCount(n, 'day', 'days');
 }
 export function countHours(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'ساعة واحدة', two: 'ساعتان', few: 'ساعات', many: 'ساعةً', hundred: 'ساعةٍ' });
+  if (current === 'ar') return arCount(n, { one: 'ساعة واحدة', two: 'ساعتان', few: 'ساعات', many: 'ساعة', hundred: 'ساعة' });
   return enCount(n, 'hour', 'hours');
 }
 export function countMinutes(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'دقيقة واحدة', two: 'دقيقتان', few: 'دقائق', many: 'دقيقةً', hundred: 'دقيقةٍ' });
+  if (current === 'ar') return arCount(n, { one: 'دقيقة واحدة', two: 'دقيقتان', few: 'دقائق', many: 'دقيقة', hundred: 'دقيقة' });
   return cjkCount(n, 'minute') ?? enCount(n, 'minute', 'minutes');
 }
 export function countSeconds(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'ثانية واحدة', two: 'ثانيتان', few: 'ثوانٍ', many: 'ثانيةً', hundred: 'ثانيةٍ' });
+  if (current === 'ar') return arCount(n, { one: 'ثانية واحدة', two: 'ثانيتان', few: 'ثوانٍ', many: 'ثانية', hundred: 'ثانية' });
   return cjkCount(n, 'second') ?? enCount(n, 'second', 'seconds');
 }

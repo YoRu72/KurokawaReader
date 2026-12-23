@@ -1,7 +1,7 @@
 // Chapters of many works put in the downloads at once: the next one of each, the next few, or everything left to read.
 // Each work's few best sources are asked for their lists (the ones a check for new chapters asks), a few works at a time.
 import { infosFor } from './adopt';
-import { buildChapters, type SourceList } from './chapters';
+import { buildChapters, oneshot, type SourceList } from './chapters';
 import type { EngineSource, MangaEngine } from './engine';
 import { addJobs, habitOf, planOf, type MangaJob } from './jobs';
 import { marksIn, readsIn } from './known';
@@ -24,7 +24,7 @@ export async function queueMany(entries: readonly LibraryEntry[], most: number, 
     const langs = e.lang ? [e.lang] : readingLangs(prefs); const refs = pickSources({ work: e.work, entry: e, info: infos.get(e.workKey) ?? {} }, langs, { sources, off: prefs.off, order: prefs.sources, now: Date.now() });
     const lists = (await Promise.all(refs.map(async (r): Promise<SourceList | null> => { try { const s = sources.get(r.sourceId)!; return { sourceId: r.sourceId, edition: r.edition, title: r.title, chapters: await engine.chapters(r.sourceId, r.url, d.signal), ...(s.lang && s.lang !== 'all' && s.lang !== 'multi' ? { lang: s.lang } : {}) }; } catch { return null; } }))).filter((x): x is SourceList => !!x);
     if (d.signal?.aborted) return; if (!lists.length) { out.failed.push(e); return; }
-    const table = buildChapters({ lists, resets: e.work.resetsPerVolume, languages: langs }); const plan = planOf(e.work, table, toRead(table.rows, e, most, langs), { ...(d.title ? { title: d.title(e) } : {}), prefs: habitOf(e.work) });
+    const table = buildChapters({ lists, resets: e.work.resetsPerVolume, oneshot: oneshot(e.work), languages: langs }); const plan = planOf(e.work, table, toRead(table.rows, e, most, langs), { ...(d.title ? { title: d.title(e) } : {}), prefs: habitOf(e.work) });
     if (plan.jobs.length) { await (d.add ?? addJobs)(plan.jobs); out.works++; out.chapters += plan.chapters; }
   };
   await Promise.all(Array.from({ length: Math.min(3, left.length) }, async () => { for (let e = left.shift(); e && !d.signal?.aborted; e = left.shift()) { await one(e); d.on?.(++done, entries.length); } })); return out;

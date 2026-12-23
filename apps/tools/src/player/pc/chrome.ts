@@ -84,13 +84,15 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
   const customBox = h('span', { class: 'kt-custom pcx-custom' });
   const fsBtn = tipIcon(iconButton('fullscreen', t('fullscreen'), () => void api.fullscreen()), t('fullscreen'), 'fullscreen');
   const lockBtn = tipIcon(iconButton('lock', t('lockScreen'), () => api.lock(true)), t('lockScreen'), 'lock');
-  const gridBtn = tipIcon(iconButton('grid', t('playerTools'), () => ctl.toolsSheet()), t('playerTools'));
+  const gridBtn = tipIcon(iconButton('grid', t('playerTools'), (e) => ctl.toolsSheet(e)), t('playerTools'));
   const sheetBtn = (ic: string, label: string, run: (e: MouseEvent) => void) => tipIcon(iconButton(ic, label, run), label);
+  // (A right-click on the picture: More at the pointer, where a computer's player has it.)
+  root.querySelector('.kt-stage')?.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!root.matches('.locked, .kt-mini')) api.sheet('more', e); });
   const parts: Record<string, HTMLElement | null> = {
     back: btn('pcx-back', () => t('back'), () => api.close(), 'close', own('back', 26, () => pcIcon('chevronLeft', 26, 2.2))), title, clock,
     'subs-menu': sheetBtn('subtitles', t('navSubs'), (e) => api.sheet('subs', e)), 'audio-menu': sheetBtn('music', t('audioTracks'), () => api.sheet('audio')),
     // (The episodes drawer — pc/episodes.ts —: a playlist, a torrent's other videos, or a known show's episodes.)
-    batch: (src.playlist?.length ?? 0) > 1 || api.batchCount() > 1 || !!(m?.episode && (m.anilistId || m.imdbId)) || api.queued() ? tipIcon(iconButton('list', t('episodes'), () => api.sheet('episodes')), t('episodes'), 'episodes') : null, more: sheetBtn('more', t('more'), () => api.sheet('more')),
+    batch: (src.playlist?.length ?? 0) > 1 || api.batchCount() > 1 || !!(m?.episode && (m.anilistId || m.imdbId)) || api.queued() ? tipIcon(iconButton('list', t('episodes'), () => api.sheet('episodes')), t('episodes'), 'episodes') : null, more: sheetBtn('more', t('more'), (e) => api.sheet('more', e)),
     'time-start': timeNow, 'time-end': timeEnd,
     lock: lockBtn, prev: list ? epBtn('prev', t('previous'), () => api.neighbour(-1)) : prevQBtn,
     'seek-back': seekStepButton(api, 'back', tips), 'play-pause': playBtn, 'seek-forward': seekStepButton(api, 'forward', tips),

@@ -3,10 +3,10 @@
 // lead the other); the speed is the finger's over its last ~100 ms, not the whole gesture's; the thing is let go by
 // DISTANCE or by SPEED (a short flick is enough); a cancel (the browser took the finger, a second finger landed)
 // puts everything back and never commits; what moves follows the finger 1:1 and, when a new touch lands while it is
-// still settling, is taken up where it visually is (interruptible, not restarted). The settling itself is a spring-like
-// curve (a little overshoot), and instant with reduced motion. Each gesture keeps its own DOM and its own thresholds.
+// still settling, is taken up where it visually is (interruptible, not restarted). The settling itself goes on at the
+// speed the finger let go with, and is instant with reduced motion. Each gesture keeps its own DOM and its own thresholds.
 
-export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduce-motion');
 /** The spring-like settle of Material 3 Expressive: a quick start and a small overshoot. */
 export const SPRING = 'cubic-bezier(.2, .9, .3, 1.15)';
 
@@ -49,10 +49,24 @@ export function grab(el: HTMLElement, axis: 'x' | 'y'): number {
   const t = timers.get(el); if (t) { clearTimeout(t); timers.delete(el); }
   const at = offsetNow(el, axis); el.style.transition = 'none'; return at;
 }
-/** Sets `el` settling toward `to` (`''` is home) over `ms` with the spring-like curve; `done` runs once it has landed, unless grabbed. */
-export function settle(el: HTMLElement, props: Record<string, string>, ms = 260, done?: () => void): void {
+/** The curve of a landing `ms` long over `dist` px that begins at the finger's own speed (`v` px/ms toward the end,
+ *  negative when it was moving away) and comes to rest without passing the end: a sheet that sprang past its place
+ *  would show the page under its foot. `out` for what leaves the screen: it does not slow down before the edge. */
+export function landing(v: number, dist: number, ms: number, out = false): string {
+  const slope = dist > 0 ? (v * ms) / dist : 0; const x = out ? 0.3 : 0.18;
+  const x1 = slope * x > 1 ? 1 / slope : x; const y1 = Math.max(out ? 0 : -0.4, slope * x1);
+  return `cubic-bezier(${x1.toFixed(3)}, ${y1.toFixed(3)}, ${out ? '.7, .8' : '.3, 1'})`;
+}
+/** How long what is flicked off the screen takes over its last `dist` px: the finger's own pace, never slower than a
+ *  let-go sheet's nor too quick to be seen. */
+export const leaveMs = (v: number, dist: number): number => Math.round(Math.max(110, Math.min(230, dist / Math.max(v, 1.5))));
+/** Pulled past where it may go: less and less of the finger's way, never more than `max` px. */
+export const rubber = (d: number, max: number): number => max * (1 - 1 / ((Math.max(0, d) * 0.55) / max + 1));
+
+/** Sets `el` settling toward `to` (`''` is home) over `ms` with the spring-like curve (or `ease`); `done` runs once it has landed, unless grabbed. */
+export function settle(el: HTMLElement, props: Record<string, string>, ms = 260, done?: () => void, ease = SPRING): void {
   const t0 = timers.get(el); if (t0) clearTimeout(t0);
-  const still = reducedMotion(); el.style.transition = still ? 'none' : Object.keys(props).map((k) => `${k === 'transform' ? 'transform' : k} ${ms}ms ${SPRING}`).join(', ');
+  const still = reducedMotion(); el.style.transition = still ? 'none' : Object.keys(props).map((k) => `${k === 'transform' ? 'transform' : k} ${ms}ms ${ease}`).join(', ');
   for (const [k, v] of Object.entries(props)) el.style.setProperty(k, v);
   const end = () => { timers.delete(el); el.style.transition = ''; done?.(); };
   if (still) end(); else timers.set(el, window.setTimeout(end, ms + 20));

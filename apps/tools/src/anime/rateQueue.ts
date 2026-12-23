@@ -64,9 +64,11 @@ export function makeQueue(o: { name: string; perMin: number; burst: number; conc
   let cap = 0; let spent: Sent[] = [];   // (the service's own limit a minute, 0 until it says; what was started in the last one)
   let probe: '' | 'due' | 'out' = '';    // (after a pause one request goes alone: its answer says how much there is again)
   let timer = 0; const maxTries = o.maxTries ?? 3;
-  const pauseLeft = (): number => Math.max(0, until - Date.now());
-  const refill = () => { const n = Date.now(); tokens = Math.min(o.burst, tokens + (n - last) * rate); last = n; };
-  const used = (): number => { const t = Date.now() - WINDOW; spent = spent.filter((x) => x.at > t || !x.end); return spent.reduce((a, x) => a + x.n, 0); };
+  // (A clock that was set back, by a day or by a minute, is not waited for: what was noted by it goes back as far.)
+  let seen = last; const now = (): number => { const n = Date.now(), d = seen - n; seen = n; if (d > 0) { until -= d; last -= d; for (const x of spent) { x.at -= d; if (x.end) x.end -= d; } for (const j of jobs) { j.at -= d; if (j.over) j.over -= d; } } return n; };
+  const pauseLeft = (): number => { const n = now(); return Math.max(0, until - n); };
+  const refill = () => { const n = now(); tokens = Math.min(o.burst, tokens + (n - last) * rate); last = n; };
+  const used = (): number => { const t = now() - WINDOW; spent = spent.filter((x) => x.at > t || !x.end); return spent.reduce((a, x) => a + x.n, 0); };
   /** Kept free in the service's minute: for the screens by the background, for the user's own action by the screens. */
   const spare = (prio: number): number => (prio >= 2 ? Math.min(6, Math.floor(cap / 4)) : prio === 1 ? Math.min(2, Math.floor(cap / 10)) : 0);
   /** How long until this one may go (0: now) — the slots aside. */
@@ -171,7 +173,7 @@ export function makeQueue(o: { name: string; perMin: number; burst: number; conc
       for (const x of [...spent]) { if (over <= 0) break; if (x === me || beside(x)) continue; const n = Math.min(over, x.n); x.n -= n; over -= n; }
       spent = spent.filter((x) => x.n > 0);
     },
-    pause(ms: number) { until = Math.max(until, Date.now() + ms); if (cap) probe = 'due'; pump(); },
+    pause(ms: number) { const n = now(); until = Math.max(until, n + ms); if (cap) probe = 'due'; pump(); },
     paused: pauseLeft,
     heldFor: (prio = 1, cost = 1) => waitOf({ prio, cost, tries: 0 }),
     free: () => { if (pauseLeft()) return 0; if (!cap) { refill(); return Math.max(0, tokens / o.burst); } return Math.max(0, 1 - used() / cap); },

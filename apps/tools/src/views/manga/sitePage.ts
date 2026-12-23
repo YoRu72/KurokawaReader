@@ -57,7 +57,7 @@ export async function passSite(source: Src, url = source.home, engine = mangaEng
 }
 /** «Open the site» in an extension's menu: to sign in, to say one's age, or to pass its check beforehand. */
 export async function openSite(source: Src, url = source.home): Promise<void> {
-  const engine = mangaEngine(); if (!engine || !url) return; const site = hostOf(url); forgetKnown(site);
+  const engine = mangaEngine(); if (!engine || !url) return; const site = hostOf(url); forgetKnown(site); void import('../../manga/jobs').catch(() => undefined);
   try { const r = await showPage(engine, source.id, url, { line: t('mangaSiteSign'), note: '', close: t('close') }); if (r?.passed) await goOn(url, { on: r.on }); } catch { toast(t('mangaLookNoAnswer', { host: iso(site) }), 'error', 5000); }
 }
 /** All that the site left here, and with it the pass of every source that stands on it. */

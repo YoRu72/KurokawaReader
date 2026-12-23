@@ -36,6 +36,8 @@ export interface StageSource {
   /** All that waits put in order: by number or by date, last first when `down`. */
   sort?(by: 'number' | 'date', down: boolean): Promise<unknown>;
   page?(g: Group): string | null;
+  /** Its picture, where an address alone does not give it (`cover` then only names it). */
+  picture?(cover: string): HTMLElement | null;
   /** Shows the page of the site these wait for. */
   openSite?(site: string): Promise<unknown>;
   siteName?(site: string): string;
@@ -165,7 +167,7 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
       el.replaceChildren(...(v.grip ? [grip(l.k, v.name)] : []), main, ...(btns.length ? [h('span', { class: 'task-actions' }, ...btns)] : [])); n.pic = undefined;
     }
     const q = <T extends HTMLElement = HTMLElement>(s: string): T | null => el.querySelector<T>(s);
-    const lead = q('.stg-lead'); if (lead) { const pic = v.glyph ? `i:${v.glyph}` : v.pic ?? ''; if (n.pic !== pic) { n.pic = pic; lead.className = `stg-lead ${v.glyph ? 'glyph' : 'cover'}`; lead.replaceChildren(v.glyph ? icon(v.glyph) : v.pic ? cover(v.pic) : icon(section === 'manga' ? 'books' : 'film')); } }
+    const lead = q('.stg-lead'); if (lead) { const pic = v.glyph ? `i:${v.glyph}` : v.pic ?? ''; if (n.pic !== pic) { n.pic = pic; lead.className = `stg-lead ${v.glyph ? 'glyph' : 'cover'}`; lead.replaceChildren(v.glyph ? icon(v.glyph) : v.pic ? src?.picture?.(v.pic) ?? cover(v.pic) : icon(section === 'manga' ? 'books' : 'film')); } }
     const set = (s: string, text: string): void => { const x = q(s); if (x && x.textContent !== text) x.textContent = text; };
     set('.task-name', v.name); { const tg = q('.stg-tag'); if (tg) { tg.hidden = !v.tag; set('.stg-tag', v.tag ?? ''); } }
     q('.task-line')?.replaceChildren(...v.parts.flatMap((p, i) => [...(i ? [h('span', { class: 'sep' }, ' · ')] : []), h('span', { class: 'lp' + (p.k ? ` ${p.k}` : '') }, p.s)]));

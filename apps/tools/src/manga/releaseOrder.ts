@@ -2,7 +2,7 @@
 // chapter never opens from one place, is fetched from another and followed by a third. The first difference decides:
 //   opens      it opens here · it may have to be paid for · it is locked or elsewhere (never opened by itself)
 //   language   his language, the same then near; one nobody named comes last of all
-//   edition    his edition
+//   edition    uncensored, when he would rather have that; his edition
 //   answers    some extension that has it can answer now: none that waits for its site's check, none that failed twice
 //   whole      not half a chapter, not a scrap of it; not a machine's translation, unless that is what he reads
 //   chosen     chosen by hand for this work, the last said first: a group, or an extension where no group is named
@@ -27,6 +27,8 @@ export interface ReleasePrefs {
   /** The language to read in; without one, the languages of `languages` in order. */
   lang?: Lang; languages?: readonly Lang[];
   edition?: EditionId;
+  /** «Prefer uncensored»: before the edition. */
+  uncensored?: boolean;
   /** Groups chosen before for this work, the last said first. */
   groups?: readonly string[];
   /** The user's order of extensions, first the best. */
@@ -122,7 +124,7 @@ function weigh(c: Choice, g: Ground): number[][] {
   return [
     [ACCESS[c.access] || Number(c.releases.some((r) => marked(r, 'paid')))],
     [langRank(c.lang, g.want)],
-    [Number(c.edition !== (t.edition ?? 'main'))],
+    [Number(!!t.uncensored && !c.releases.some((r) => marked(r, 'uncensored'))), Number(c.edition !== (t.edition ?? 'main'))],
     [Number(c.releases.some((r) => { const p = r.places.filter(isOpen); return (p.length ? p : r.places).every((x) => ill(x.sourceId)); }))],
     [!c.complete ? 2 : scrap || machine ? 1 : 0],
     [chosen], [home], [before], [rankIn(g.order, at)],

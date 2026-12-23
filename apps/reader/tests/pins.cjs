@@ -194,7 +194,7 @@ const sheetShown = () => !!document.querySelector('.sheet');
     await a.p.waitForSelector('.book-card[data-book="b2"] .pin-mark');
     const g = await a.p.$eval('.book-card[data-book="b2"]', (el) => { const r = (s) => el.querySelector(s).getBoundingClientRect().toJSON(); return { dir: document.documentElement.dir, mark: r('.pin-mark'), fmt: [...el.querySelectorAll('.badges .badge')].find((x) => !x.classList.contains('pin-mark')).getBoundingClientRect().toJSON(), cover: r('.cover'), name: el.querySelector('.pin-mark').getAttribute('aria-label') }; });
     const apart = (x, y) => x.right <= y.left + 0.5 || y.right <= x.left + 0.5 || x.bottom <= y.top + 0.5 || y.bottom <= x.top + 0.5;
-    ok('Arabic: right to left, the mark named «مثبَّت»', g.dir === 'rtl' && g.name === 'مثبَّت', g);
+    ok('Arabic: right to left, the mark named «مثبت في الأعلى»', g.dir === 'rtl' && g.name === 'مثبت في الأعلى', g);
     ok('Arabic: the mark inside the cover, beside the format badge, not over it', apart(g.mark, g.fmt) && g.mark.left >= g.cover.left && g.mark.right <= g.cover.right && g.mark.top >= g.cover.top, g);
     ok('Arabic: the pinned first (the book, then the folder)', (await H.order(a.p)).slice(0, 2).join() === 'b:b2*,f:f1*', await H.order(a.p));
     await a.p.$eval('.book-grid', (g) => g.scrollIntoView({ block: 'start' }));

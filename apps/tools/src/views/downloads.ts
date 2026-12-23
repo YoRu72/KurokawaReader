@@ -9,13 +9,12 @@ import { h, icon, iconButton, toast, openSheet, debounce } from '../ui/dom';
 import { t, formatBytes, localDigits, countNum, countLabel } from '../i18n';
 import { isStalled, phaseShort, steadyEta, retryLine } from '../downloads/live';
 import { getEngine, onEngineChange, displayName, isVideo, platformEngineProblem, retryPlatformEngine } from '../engine';
-import { noteOf, countFinished, autoClean, retryFailed } from '../downloads/extras';
+import { noteOf, countFinished, autoClean } from '../downloads/extras';
 import type { Task, TaskState } from '../engine/types';
 import { navigate } from '../router';
 import { getSettings, onSettingsChange } from '../settings';
-import { nativePlatform, ktPlugin, clipboardText } from '../native';
+import { nativePlatform, ktPlugin } from '../native';
 import { allCategories, categoryOf, categoryName } from '../downloads/categories';
-import { updateSettings } from '../settings';
 import { dlPrefs, applyFilters, sortTasks, groupOf, activeFilters, downloadsOptionsSheet, showRoute } from './downloadsOptions';
 import { historyOf, sparkline } from './taskspark';
 import { torEngineBadge } from './engineInfo';
@@ -48,7 +47,7 @@ const menu = () => import('./downloadsMenu');
 const keepEvent = (e?: Event): void => { if (e) Object.defineProperty(e, 'currentTarget', { value: e.currentTarget }); };
 const isMedia = (n: string): boolean => /\.(mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mts|wmv|flv|ogv|3gp|mp3|m4a|flac|ogg|opus|wav|aac)$/i.test(n);
 
-const ACTIVE: TaskState[] = ['queued', 'metadata', 'downloading', 'checking', 'seeding'];
+export const ACTIVE: TaskState[] = ['queued', 'metadata', 'downloading', 'checking', 'seeding'];
 // (A state this build does not know — an engine newer than the page — is shown as it came, never as undefined.)
 export const stateLabel = (s: TaskState): string => { const k = ({ queued: 'stateQueued', metadata: 'stateMetadata', downloading: 'stateDownloading', seeding: 'stateSeeding', paused: 'statePaused', done: 'stateDone', failed: 'stateFailed', checking: 'stateChecking' } as const)[s]; return k ? t(k) : String(s); };
 /** Time left as a clock (3:15, 1:02:40), the way the details page shows it — no unit words to translate. */
@@ -80,35 +79,9 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const fab = h('button', { type: 'button', class: 'fab', 'aria-label': t('addDownload'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; void import('./fabMenu').then((m) => m.fabMenu(b)); } }, icon('plus'), h('span', null, t('addDownload')));
   const title = h('div', { class: 'title' }, h('span', null, t('navDownloads')), h('small', { class: 'count' }));
   const phone = !document.documentElement.classList.contains('pc');
-  const err = (e: unknown) => toast(String((e as Error).message ?? e), 'error');
-  const moreMenu = () => {
-    const sh = openSheet(t('navDownloads'), t('close'));
-    const row = (ic: string, label: string, fn: () => void) => sh.body.append(h('button', { type: 'button', class: 'dest-row', 'data-act': ic, onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label)));
-    // (A phone's bar keeps Search, Options and More beside the title, on one row; the rest come first here. Select is
-    // also a long press on a download; the browser is also in «Add a download».)
-    if (phone) {
-      row('check', t('dlSelect'), () => setSelecting(true));
-      if (browseBtn) row('globe', t('browseOpen'), () => openBrowser(''));
-      if (screenBtn && !screenBtn.hidden) row('translate', t('scrTitle'), () => navigate('/screen'));
-    }
-    row('copy', t('pasteDownload'), () => void (async () => { const text = await clipboardText(); if (!text.trim()) { toast(t('clipboardEmpty'), 'error'); return; } addSheet(text.trim()); })());
-    // (Slow mode: the downloads held to a gentle speed — a call, a game, a shared connection —, and back.)
-    { const slow = !!getSettings().slowMode; row('clock', slow ? t('slowModeOff') : t('slowModeOn'), () => { const st = getSettings(); const was = st.slowMode; const limits = was ? (was.prev ?? { down: 0, up: 0 }) : { down: 512 * 1024, up: 64 * 1024 }; updateSettings({ limits, slowMode: was ? undefined : { prev: st.limits } }); void getEngine().setLimits?.(limits); toast(was ? t('slowModeOff') : t('slowModeOnToast')); }); }
-    void import('../downloads/wifishare').then((m) => { if (m.canShareWifi() && tasks.some((x) => x.state === 'done')) row('wifi', t('wifiShareDone'), () => void m.shareWifiSheet(tasks)); });
-    row('pause', t('pauseAll'), () => void Promise.all(tasks.filter((x) => ACTIVE.includes(x.state)).map((x) => getEngine().pause(x.id))).catch(err));
-    row('play', t('resumeAll'), () => void Promise.all(tasks.filter((x) => x.state === 'paused').map((x) => getEngine().resume(x.id))).catch(err));
-    row('trash', t('clearDone'), () => { const xs = tasks.filter((x) => x.state === 'done' || x.state === 'failed'); if (!xs.length) { toast(t('nothingToClear')); return; } removeWithUndo(xs, t('tasksRemoved', { n: countNum(xs.length) })); });
-    { const mb = window.kurokawaTools as unknown as { mini?(o: { action: string }): Promise<unknown> } | undefined; if (mb?.mini) row('mini', t('miniOpen'), () => void mb.mini!({ action: 'open' })); }
-    row('folder', t('removeMissing'), () => void menu().then((m) => m.removeMissing(tasks)).catch(err));
-    if (tasks.some((x) => x.state === 'failed')) row('refresh', t('retryFailed'), () => void retryFailed(tasks).then((n) => toast(t('retriedN', { n: countNum(n) }))).catch(err));
-    row('upload', t('exportList'), () => void menu().then((m) => m.exportListFile(tasks)));
-    row('download', t('importList'), () => void menu().then((m) => m.importListSheet(tasks)));
-    row('chart', t('dlStats'), () => void menu().then((m) => m.statsSheet(tasks)));
-    row('history', t('trashTitle'), () => void import('./trash').then((m) => m.trashSheet()));
-    if (getSettings().addons.includes('debrid')) row('cloud', t('cloud'), () => void import('./cloud').then((m) => m.cloudSheet()));
-    row('bell', t('autoMgrTitle'), () => void import('./autoManager').then((m) => m.openAutoManager()));
-    row('settings', t('settings'), () => navigate('/settings'));
-  };
+  // (The page's «More»: views/downloadsMore.ts, at its button on a computer. A phone's bar has no room for Select and
+  // Translate on screen: they are in it there.)
+  const moreMenu = (e: Event) => { keepEvent(e); void import('./downloadsMore').then((m) => m.openDownloadsMore(() => tasks, e, { select: phone ? () => setSelecting(true) : undefined, screen: phone && !!screenBtn && !screenBtn.hidden })); };
   // (The app's browser, opened straight away — no address needed: a site's downloads caught as they start.)
   const browseBtn = canBrowse() ? iconButton('globe', t('browseOpen'), () => openBrowser('')) : null; browseBtn?.classList.add('browse-btn');
   // (Translate on screen, when its add-on is here: its page, where the bubble — or the computer's shortcuts — start.)
@@ -134,11 +107,11 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     const s = getSettings(); const down = tasks.reduce((a, x) => a + (x.downSpeed || 0), 0); const up = tasks.reduce((a, x) => a + (x.upSpeed || 0), 0);
     const act = tasks.filter((x) => x.state === 'downloading' || x.state === 'metadata' || x.state === 'checking').length; const queued = tasks.filter((x) => x.state === 'queued').length;
     const next = s.schedule.enabled ? nextStart(s.schedule) : null;
-    const lim = s.limits.down;
-    if (line) line.draw({ down, up, act, queued, lim, free, folder: folderName() });
+    const lim = s.limits.down; const downText = t('perSecond', { n: formatBytes(down) }); const downWas = statusBar.querySelector('.sb.down > b')?.textContent;
+    if (line) line.draw({ down, up, act, queued, lim, free, folder: folderName() }, MO?.rollNodes);
     else statusBar.replaceChildren(...[
-      h('span', { class: 'sb down', title: t('sbTotalDown') }, icon('download'), h('b', { dir: 'ltr' }, t('perSecond', { n: formatBytes(down) }))),
-      up ? h('span', { class: 'sb', title: t('sbTotalUp') }, h('span', { class: 'sb-up' }, '↑'), h('b', { dir: 'ltr' }, t('perSecond', { n: formatBytes(up) }))) : null,
+      h('span', { class: 'sb down', title: t('sbTotalDown') }, icon('download'), h('b', null, ...(MO ? MO.rollNodes(downText, downWas) : [downText]))),
+      up ? h('span', { class: 'sb', title: t('sbTotalUp') }, h('span', { class: 'sb-up' }, '↑'), h('b', null, t('perSecond', { n: formatBytes(up) }))) : null,
       h('span', { class: 'sb' }, t('sbActive', { a: localDigits(act), q: localDigits(queued) })),
       next ? h('span', { class: 'sb' }, icon('clock'), t('sbNext', { time: next })) : null,
       h('span', { class: 'grow' }),
@@ -157,6 +130,8 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   // (The button shrinks to its plus while the list is read down, and is whole again with the first scroll up.)
   if (phone) { let was = 0; body.addEventListener('scroll', () => { const y = body.scrollTop; if (Math.abs(y - was) < 12 && y > 8) return; fab.classList.toggle('mini', y > was && y > 8); was = y; }, { passive: true }); }
   const root = h('div', { class: 'view downloads-view' }, h('header', { class: 'topbar' }, title, actions), ...(phone ? [searchRow, tabLine(chips, body)] : []), body, selectBar, fab) as HTMLElement & { dispose?: () => void };
+  // (Short of space, and watched episodes could give some back: one quiet line, once the page is up — local/lowSpace.ts.)
+  setTimeout(() => { if (root.isConnected) void import('../local/lowSpace').then((m) => m.lowSpaceNote()).then((el) => { if (el && root.isConnected) recovery.after(el); }).catch(() => undefined); }, 4000);
   // (A computer with the room for it: a download's details in a pane beside the list — the list stays where it was;
   // Esc or «Close» shuts it. A narrow window, a phone: the details' own page, as before.)
   const pane = h('aside', { class: 'dl-pane', hidden: true, 'aria-label': t('details') });
@@ -214,22 +189,23 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     const top = list.getBoundingClientRect().top; const view = window.innerHeight || 800; const per = Math.ceil(view / rowH);
     const first = Math.max(0, Math.floor(-top / rowH)); const start = Math.max(0, Math.min(n - 1, first - per)); return { start, end: Math.min(n, first + per * 2 + 2) };
   };
+  // (Read before anything is moved, at the start of a scroll's frame: read after, the page was laid out once more for it.)
   const measureRows = () => { const cs = [...list.querySelectorAll<HTMLElement>(':scope > .task-card')]; if (cs.length < 2) return; const a = cs[0].getBoundingClientRect().top, b = cs[cs.length - 1].getBoundingClientRect().top; const hgt = (b - a) / (cs.length - 1); if (hgt > 20 && Math.abs(hgt - rowH) > 1) rowH = hgt; };
   let scrollFrame = 0;
   // (Scrolled: only the window moved over the list as last drawn — not the whole draw, which filters, sorts and counts
   // every task: a frame of a fling over 2,000 rows cost that much each time.)
   let lastVis: Task[] = [];
-  const onScroll = () => { if (!win || scrollFrame || !root.isConnected) return; scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; if (!win) return; const r = windowOf(lastVis.length); if (Math.abs(r.start - win.start) >= 4 || Math.abs(r.end - win.end) >= 4) placeRows(windowRows(lastVis)); }); };
-  const windowRows = (vis: Task[]): HTMLElement[] => {
-    const r = windowOf(vis.length); win = r;
+  const onScroll = () => { if (!win || scrollFrame || !root.isConnected) return; scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; if (!win) return; measureRows(); const r = windowOf(lastVis.length); if (Math.abs(r.start - win.start) >= 4 || Math.abs(r.end - win.end) >= 4) placeRows(windowRows(lastVis, r)); }); };
+  // (By a scroll, the rows already there are as the last drawing left them: only those that come in are made.)
+  const windowRows = (vis: Task[], at?: { start: number; end: number }): HTMLElement[] => {
+    const r = at ?? windowOf(vis.length); win = r;
     topPad.style.height = `${Math.max(0, r.start * rowH - 10)}px`; bottomPad.style.height = `${Math.max(0, (vis.length - r.end) * rowH - 10)}px`;
-    return [...(r.start > 0 ? [topPad] : []), ...vis.slice(r.start, r.end).map((x) => cardFor(x)), ...(r.end < vis.length ? [bottomPad] : [])];
+    return [...(r.start > 0 ? [topPad] : []), ...vis.slice(r.start, r.end).map((x) => (at && cards.get(x.id)) || cardFor(x)), ...(r.end < vis.length ? [bottomPad] : [])];
   };
   const placeRows = (nodes: HTMLElement[]) => {
     const keep = new Set(nodes);
     for (const [id, el] of cards) if (!keep.has(el)) { el.remove(); cards.delete(id); }
     for (const pad of [topPad, bottomPad]) if (!keep.has(pad)) pad.remove();
-    if (win) measureRows();
     for (const [k, el] of heads) if (!keep.has(el)) { el.remove(); heads.delete(k); }
     nodes.forEach((el, i) => { if (list.children[i] !== el) list.insertBefore(el, list.children[i] ?? null); });
     // (Rows brought in by a scroll while choosing: their marks as chosen.)
@@ -237,6 +213,15 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   };
   document.addEventListener('scroll', onScroll, { capture: true, passive: true }); window.addEventListener('resize', onScroll);
   let places = new Map<string, number>();
+  // (ui/motion.ts, asked for once there is something to move: rows closing up when others leave, digits that roll. Until
+  // it is here the list is drawn without.)
+  let MO: typeof import('../ui/motion') | null = null; let moAsked = false; let order = '';
+  const motion = () => { if (!moAsked) { moAsked = true; void import('../ui/motion').then((m) => { MO = m; }).catch(() => undefined); } return MO; };
+  const placed = (nodes: HTMLElement[]) => {
+    const now = nodes.map((n) => n.dataset.id ?? '').join(); const moved = order && now !== order && root.isConnected; order = now;
+    const M = tasks.length ? motion() : null; if (moved && M) M.slide(list, () => placeRows(nodes)); else placeRows(nodes);
+  };
+  const rolling = (x: Task): boolean => (x.state === 'downloading' || x.state === 'seeding') && document.visibilityState === 'visible';
   const draw = () => {
     places = queuePlaces(tasks);
     if (!videoWordsReady() && tasks.some((x) => x.kind === 'video' && x.state === 'failed')) void videoWords().then(draw, () => undefined);
@@ -267,7 +252,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
         nodes.push(hd, ...g.items.map((x) => cardFor(x)));
       }
     }
-    placeRows(nodes);
+    placed(nodes);
     if (!vis.length && tasks.length) list.append(h('p', { class: 'empty small' }, t('noResults'), query ? wholeApp(() => query) : null));
     else list.querySelector(':scope > p.empty')?.remove();
     drawSelectBar(); drawStatus(); tickIfWaiting();
@@ -321,7 +306,9 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   // they do not fit on one line the line wraps between parts. The first part of a failure — its reason — may wrap itself.)
   const fillLine = (el: HTMLElement, x: Task) => {
     const parts = line2(x); const why = x.state === 'failed' || el.closest('.waiting') !== null;
-    el.replaceChildren(...parts.flatMap((p, i) => [...(i ? [h('span', { class: 'sep' }, ' · ')] : []), h('span', { class: (i === 0 && why) || p.length > 28 ? 'lp why' : 'lp', 'data-k': i ? kinds.get(p) ?? 'x' : 'st' }, p)]));
+    // (The speed's changed digits roll to the new ones.)
+    const M = rolling(x) ? motion() : null; const was = M ? el.querySelector('[data-k="sp"]')?.textContent : null;
+    el.replaceChildren(...parts.flatMap((p, i) => [...(i ? [h('span', { class: 'sep' }, ' · ')] : []), h('span', { class: (i === 0 && why) || p.length > 28 ? 'lp why' : 'lp', 'data-k': i ? kinds.get(p) ?? 'x' : 'st' }, ...(was && kinds.get(p) === 'sp' ? M!.rollNodes(p, was) : [p]))]));
   };
   const card = (x: Task): HTMLElement => {
     const el = h('article', { class: `task-card state-${x.state}` + (x.id === paneId ? ' in-pane' : ''), dataset: { id: x.id } },
@@ -332,11 +319,13 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
         h('span', { class: 'task-kind' }, icon(x.kind === 'torrent' ? 'magnet' : catOf(x).icon)),
         h('span', { class: 'task-text' }, h('span', { class: 'task-name', dir: nameDir(displayName(x)) }, ...nameNodes(displayName(x))), h('span', { class: 'task-line' }), h('span', { class: 'task-bar' }, h('i')))),
       h('span', { class: 'task-actions' }));
-    // (A phone: swiped to the right, its first action — pause, resume, retry —; to the left, removed (asked first).)
+    // (A phone: swiped to the right, its first action — pause, resume, retry —; to the left, removed (Undo).)
     swipeable(el, () => { const cur = tasks.find((y) => y.id === x.id) ?? x; const eng = getEngine();
       const right = ACTIVE.includes(cur.state) && eng.can.pause ? { label: t('pause'), icon: 'pause', run: () => void eng.pause(cur.id).catch((er) => toast(String(er.message ?? er), 'error')) }
         : cur.state === 'paused' || cur.state === 'failed' ? { label: t(cur.state === 'failed' ? 'retry' : cur.heldBy ? 'downloadNow' : 'resume'), icon: cur.state === 'failed' ? 'refresh' : 'play', run: () => void eng.resume(cur.id, !!cur.heldBy).catch((er) => toast(String(er.message ?? er), 'error')) } : null;
-      return { right, left: { label: t('removeTask'), icon: 'trash', run: () => void menu().then((m) => m.removeSheet([cur])) } }; }, icon, () => !selecting);
+      // (Off the list only, with Undo; its files stay — the ⋮ asks about those. Settings › «Swiping a download» turns the sides round.)
+      const gone = { label: t('removeTask'), icon: 'trash', run: () => removeWithUndo([cur], t('tasksRemoved', { n: countNum(1) })) };
+      return getSettings().dlSwipe === 'remove' ? { right: gone, left: right } : { right, left: gone }; }, icon, () => !selecting && getSettings().dlSwipe !== 'off');
     update(el, x); return el;
   };
   // (Keyed rows, each redrawn only when what it shows changed: a progress push of a long list touches the few rows that

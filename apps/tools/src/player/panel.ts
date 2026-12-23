@@ -153,6 +153,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       num(t('watchedAt'), 'watchedAt', 50, 100, 5), sw(t('markWatchedAuto'), 'markWatched'), sw(t('keepScreenOn'), 'keepScreenOn'), ...phoneRows(sw(t('ppKeepScreenPaused'), 'keepScreenPaused', t('ppKeepScreenPausedHint'))), sw(t('backgroundPlay'), 'backgroundPlay', t('backgroundPlayHint')),
       // (C24, REX Player's: what plays on — everything, sound files only, videos only.)
       pick(t('bgPlayKind'), 'backgroundKind', [['all', t('bgPlayKindAll')], ['audio', t('bgPlayKindAudio')], ['video', t('bgPlayKindVideo')]]),
+      ...pcRows(sw(t('backCorner'), 'backMini', t('backCornerHint'))),
       ...phoneRows(sw(t('pipOnLeave'), 'pipOnLeave', t('pipOnLeaveHint')), ...(nativePlatform() === 'android' ? [sw(t('pipOnBack'), 'pipOnBack', t('pipOnBackHint'))] : []), sw(t('backMini'), 'backMini', t('backMiniHint')), sw(t('rememberBrightness'), 'rememberBrightness', t('rememberBrightnessHint')),
       // (REX port: a fixed brightness each time the player opens, when none is remembered — the phone's own window level.)
       h('div', { class: 'row', 'data-pref': 'startBrightness' }, h('span', null, t('startBrightness'), h('small', { class: 'src' }, t('startBrightnessHint'))), pickButton(t('startBrightness'), [['-1', t('startBrightnessSystem')], ...[10, 25, 50, 75, 100].map((n) => [String(n / 100), `${localDigits(n)}%`] as [string, string])], String(p.startBrightness ?? -1), (v) => set({ startBrightness: Number(v) }), t('close'))),

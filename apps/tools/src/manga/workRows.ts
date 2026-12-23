@@ -5,7 +5,9 @@ import { chapterGap } from './chapterNumber';
 import type { ChapterTable } from './chapters';
 import { langMatch, langTag } from './lang';
 import type { ReadMarks } from './readMarks';
-import { choicesOf, groupKey, type Choice } from './releases';
+import type { Mark } from './releaseMarks';
+import { orderWays, pick, placed, type Taste } from './releaseOrder';
+import { groupKey, type Choice } from './releases';
 import type { ChapterKey, ChapterRow, EditionId, Lang, Release } from './types';
 import type { FilterId, ListView } from './workStore';
 
@@ -47,12 +49,12 @@ export function mirrorsOf(t: Pick<ChapterTable, 'rows'>): Mirrors {
       for (const p of x.places) { const k = `${p.sourceId}|${langTag(x.lang)}`; if (hits.size !== 1) { if (!hits.size) against.add(k); continue; } const g = [...hits][0], m = votes.get(k) ?? new Map<string, number>(); m.set(g, (m.get(g) ?? 0) + 1); votes.set(k, m); }
     }
   }
-  return new Map([...votes].filter(([k, m]) => !against.has(k) && m.size === 1).map(([k, m]) => [k, [...m.keys()][0]]));
+  return new Map([...votes].filter(([k, m]) => !against.has(k) && m.size === 1 && [...m.values()][0] >= 3).map(([k, m]) => [k, [...m.keys()][0]]));
 }
 
 export interface Spot { sourceId: string; releaseId: string; /** Reads it from there. */ choice: Choice }
 /** One upload, and every extension it can be read from. */
-export interface Upload { key: string; lang: Lang; groups: string[]; edition: EditionId; pages?: number; at?: number; version?: number; covers: Release['covers']; parts: number; complete: boolean; access: Release['access']; spots: Spot[]; /** The page counts say it is the same one everywhere. */ same: boolean; title?: string }
+export interface Upload { key: string; lang: Lang; groups: string[]; edition: EditionId; pages?: number; at?: number; version?: number; /** What it says of itself: official, a machine's, perhaps paid …; and who put it up. */ marks: readonly Mark[]; uploader?: string; covers: Release['covers']; parts: number; complete: boolean; access: Release['access']; spots: Spot[]; /** The page counts say it is the same one everywhere. */ same: boolean; title?: string }
 
 /** The same choice with one extension's own place first (it is the one tried first). */
 export function fromSource(c: Choice, sourceId: string): Choice {
@@ -62,7 +64,7 @@ function uploadOf(c: Choice): Upload {
   const ids = [...new Set(c.releases[0].places.map((p) => p.sourceId))].filter((id) => c.releases.every((r) => r.places.some((p) => p.sourceId === id)));
   const spots = (ids.length ? ids : [c.releases[0].places[0].sourceId]).map((sourceId): Spot => { const choice = fromSource(c, sourceId); return { sourceId, choice, releaseId: choice.releases[0].id }; });
   const r = c.releases[0]; const at = Math.min(...c.releases.map((x) => x.at ?? Infinity));
-  return { key: c.releases[0].id, lang: langTag(c.lang), groups: c.groups, edition: c.edition, covers: c.covers, parts: c.releases.length, complete: c.complete, access: c.access, spots, same: spots.length > 1, ...(c.pages ? { pages: c.pages } : {}), ...(Number.isFinite(at) ? { at } : {}), ...(r.version && r.version > 1 ? { version: r.version } : {}), ...(r.title ? { title: r.title } : {}) };
+  return { key: c.releases[0].id, lang: langTag(c.lang), groups: c.groups, edition: c.edition, covers: c.covers, marks: [...new Set(c.releases.flatMap((x) => x.marks ?? []))], ...(r.uploader ? { uploader: r.uploader } : {}), parts: c.releases.length, complete: c.complete, access: c.access, spots, same: spots.length > 1, ...(c.pages ? { pages: c.pages } : {}), ...(Number.isFinite(at) ? { at } : {}), ...(r.version && r.version > 1 ? { version: r.version } : {}), ...(r.title ? { title: r.title } : {}) };
 }
 const joined = (a: Upload, b: Upload, sure: boolean): Upload => ({ ...a, spots: [...a.spots, ...b.spots.filter((s) => !a.spots.some((x) => x.sourceId === s.sourceId))], same: sure && (a.spots.length < 2 || a.same), ...(a.pages || b.pages ? { pages: a.pages ?? b.pages } : {}), ...(a.at || b.at ? { at: a.at ?? b.at } : {}) });
 /** The uploads of a chapter, the best first as `rank` puts them, each once. One without a group's name joins the group
@@ -87,36 +89,13 @@ export function uploadsOf(ranked: readonly Choice[], mirrors: Mirrors = new Map(
 }
 
 /* ---------- the one opened without asking ---------- */
-export interface Taste {
-  lang?: Lang; languages: readonly Lang[]; edition?: EditionId;
-  /** «Always this group», the last one said first; what was read last; how many chapters each group has here. */
-  groups?: readonly string[]; last?: { lang: Lang; groups: readonly string[]; source: string }; most?: ReadonlyMap<string, number>;
-  /** Extensions put first for this work, then the usual order. */
-  first?: readonly string[]; order?: readonly string[];
-}
+export type { Taste } from './releaseOrder';
 /** How many chapters each group has in each language: «language|group». */
 export function groupCounts(t: Pick<ChapterTable, 'rows'>): Map<string, number> { const n = new Map<string, number>(); for (const r of t.rows) for (const k of new Set(uploadsIn(r).filter((x) => x.groups.length).map((x) => `${langTag(x.lang)}|${groupKey(x.groups)}`))) n.set(k, (n.get(k) ?? 0) + 1); return n; }
-const OPEN: Record<Release['access'], number> = { open: 0, locked: 1, external: 2, gone: 3 };
-/** The ways to read a chapter, the best first: what opens here, the group he always takes, the group and the extension he
- *  read last, his order of extensions, the group with most of this work, whole before split, a page count that is not
- *  odd, the newest version, the extension that answers best. */
-export function ranked(row: ChapterRow, o: Taste, withOlder = false): Choice[] {
-  const list = choicesOf(row, { edition: o.edition, groups: o.groups }, withOlder); const want = o.edition ?? 'main';
-  const pages = list.map((c) => c.pages).filter((n): n is number => !!n).sort((a, b) => a - b), usual = pages[Math.floor(pages.length / 2)] ?? 0;
-  const mine = (o.groups ?? []).map((g) => groupKey([g])), last = o.last ? groupKey(o.last.groups) : '';
-  const rank = (ids: readonly string[] | undefined, c: Choice): number => { const at = c.releases[0].places.map((p) => (ids ?? []).indexOf(p.sourceId)).filter((i) => i >= 0); return at.length ? Math.min(...at) : 9999; };
-  const score = (c: Choice): number[] => {
-    const keys = c.groups.map((g) => groupKey([g])); const g = groupKey(c.groups); const i = mine.findIndex((m) => keys.includes(m));
-    return [Number(c.edition !== want), OPEN[c.access], i < 0 ? 9999 : i, Number(!(last && g === last)), Number(!(o.last && c.releases[0].places.some((p) => p.sourceId === o.last!.source))), rank(o.first, c), Number(!c.complete), -(o.most?.get(`${langTag(c.lang)}|${g}`) ?? 0), Number(!!usual && !!c.pages && c.pages < usual * 0.6), -(c.releases[0].version ?? 1), rank(o.order, c)];
-  };
-  return list.map((c, i) => ({ c, s: score(c), i })).sort((a, b) => { for (let k = 0; k < a.s.length; k++) if (a.s[k] !== b.s[k]) return a.s[k] - b.s[k]; return a.i - b.i; }).map((x) => x.c);
-}
+/** The ways to read a chapter, the best first, each with its best extension first: the one order (releaseOrder.ts). */
+export const ranked = (row: ChapterRow, o: Taste, withOlder = false): Choice[] => orderWays(row, o, withOlder).map((c) => ({ ...c, releases: c.releases.map((r) => placed(r, o)) }));
 /** The one to open; null: the chapter is not there in any language he reads, so he is asked. */
-export function smartPick(row: ChapterRow, o: Taste): Choice | null {
-  const all = ranked(row, o).filter((c) => c.access === 'open');
-  for (const l of o.lang ? [o.lang] : o.languages) for (const near of [2, 1]) { const hit = all.find((c) => langMatch(c.lang, l) === near); if (hit) { const p = o.last && hit.releases[0].places.some((x) => x.sourceId === o.last!.source) ? o.last.source : o.first?.find((id) => hit.releases[0].places.some((x) => x.sourceId === id)); return p ? fromSource(hit, p) : hit; } }
-  return null;
-}
+export const smartPick = (row: ChapterRow, o: Taste): Choice | null => pick(row, o);
 
 /* ---------- groups left out ---------- */
 /** The chapters without the uploads of these groups (one made together with another stays). */
@@ -134,12 +113,19 @@ export function groupsOf(t: Pick<ChapterTable, 'rows'>): { name: string; langs: 
 
 /* ---------- the list ---------- */
 export type Item =
-  | { kind: 'volume'; key: string; volume?: string; n: number; read: number }
+  /** `volume` 'none': in no volume so far; `aside`: what stands outside the count. */
+  | { kind: 'volume'; key: string; volume: string; aside?: boolean; n: number; read: number }
   /** Chapters missing here; `elsewhere`: another language has some of them. */
   | { kind: 'gap'; key: string; from: number; to: number; elsewhere: boolean }
   | { kind: 'row'; key: ChapterKey; row: ChapterRow };
 export interface ListIn { view: ListView; marks: ReadMarks; marked: ReadonlySet<ChapterKey>; downloaded: (key: ChapterKey) => boolean; lang?: Lang; /** Where a chapter stands in the extensions' own lists. */ place?: (r: ChapterRow) => number; strays?: ReadonlySet<ChapterKey> }
 export const inLang = (r: ChapterRow, l: Lang | undefined): boolean => !l || uploadsIn(r).some((x) => there(x) && langMatch(x.lang, l) === 2);
+/** The volume each row stands under. (Few extensions say it of every chapter: one between two of the same volume is in it,
+ *  one between two volumes stays with the one before; after the last volume known they are in none so far.) */
+function volumesOf(rows: readonly ChapterRow[], strays?: ReadonlySet<ChapterKey>): Map<ChapterRow, string> {
+  const out = new Map<ChapterRow, string>(), l = rows.filter((r) => !strays?.has(r.key)); const known = (r: ChapterRow | undefined): r is ChapterRow => !!r?.volume && r.volume !== 'none'; let end = l.length - 1; while (end >= 0 && !known(l[end])) end--;
+  let now = l.find(known)?.volume ?? 'none'; l.forEach((r, i) => { if (known(r)) now = r.volume!; out.set(r, i > end || r.volume === 'none' ? 'none' : now); }); return out;
+}
 /** The rows shown, in their order, under their volumes; between two of them the chapters nobody has. */
 export function listItems(t: ChapterTable, o: ListIn): { items: Item[]; shown: number; all: number } {
   const v = o.view, only = !t.rows.length, files = only ? [] : t.volumes; const base = (only ? t.volumes : t.rows).filter((r) => inLang(r, o.lang));
@@ -152,12 +138,14 @@ export function listItems(t: ChapterTable, o: ListIn): { items: Item[]; shown: n
   }
   const items: Item[] = []; const vols = new Set(rows.map((r) => r.volume).filter(Boolean)); const headed = !only && vols.size > 0;
   const heads = new Map<string, Extract<Item, { kind: 'volume' }>>(); let last: ChapterRow | undefined; let head: string | null = null; let again = 0;
-  const open = (volume: string | undefined): void => {
-    const id = volume ?? ''; if (!headed || head === id) return; head = id;
-    const h: Extract<Item, { kind: 'volume' }> = { kind: 'volume', key: `head:${id}${heads.has(id) ? `~${++again}` : ''}`, n: 0, read: 0, ...(volume ? { volume } : {}) }; heads.set(id, h); items.push(h);
-    for (const f of files) if (volume && f.volume === volume && inLang(f, o.lang) && wanted(f)) items.push({ kind: 'row', key: f.key, row: f });
+  const volumeOf = volumesOf(t.rows, o.strays); const ASIDE = '~';
+  const open = (volume: string): void => {
+    const id = volume; if (!headed || head === id) return; head = id;
+    const h: Extract<Item, { kind: 'volume' }> = { kind: 'volume', key: `head:${id}${heads.has(id) ? `~${++again}` : ''}`, n: 0, read: 0, ...(volume === ASIDE ? { volume: 'none', aside: true } : { volume }) }; heads.set(id, h); items.push(h);
+    for (const f of files) if (f.volume === volume && inLang(f, o.lang) && wanted(f)) items.push({ kind: 'row', key: f.key, row: f });
   };
-  const run = v.up ? rows : [...rows].reverse();
+  // (What stands outside the count is not the newest chapter: it comes after all of them.)
+  const aside = rows.filter((r) => o.strays?.has(r.key)), inside = rows.filter((r) => !o.strays?.has(r.key)); const run = [...(v.up ? inside : inside.reverse()), ...aside];
   const plain = (r: ChapterRow): boolean => r.number !== null && !r.extra && !o.strays?.has(r.key); const whole = t.rows.filter(plain).map((r) => Math.floor(r.number!)); const holes = !filtered && !t.resets && !only;
   const gap = (from: number, to: number): Item => ({ kind: 'gap', key: `gap:${from}`, from, to, elsewhere: !!o.lang && whole.some((x) => x >= from && x <= to) });
   // (In one language the list may begin late or stop early: that is said too.)
@@ -169,7 +157,7 @@ export function listItems(t: ChapterTable, o: ListIn): { items: Item[]; shown: n
       const [hi, lo] = v.up ? [row.number, last.number] : [last.number, row.number]; const n = chapterGap(hi, lo);
       if (n > 0 && lo >= 0) items.push(gap(Math.floor(lo) + 1, Math.floor(lo) + n));
     }
-    open(row.volume); if (headed) { const h = heads.get(row.volume ?? '')!; h.n++; if (o.marks.isRead(row)) h.read++; }
+    const volume = o.strays?.has(row.key) ? ASIDE : volumeOf.get(row) ?? 'none'; open(volume); if (headed) { const h = heads.get(volume)!; h.n++; if (o.marks.isRead(row)) h.read++; }
     items.push({ kind: 'row', key: row.key, row }); if (row.number !== null) last = row;
   }
   if (v.up ? late : early) items.push((v.up ? late : early)!);

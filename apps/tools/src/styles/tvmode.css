@@ -8,7 +8,7 @@ html.pad-nav .kc:focus .kc-pic, html.tv-mode .kc:focus-visible .kc-pic { box-sha
 .kc .kc-pic { transition: transform .16s ease, box-shadow .16s ease; }
 html.pad-nav .kc:focus .kc-pic { transform: scale(1.04); }
 
-html.tv-mode { --card-base: clamp(150px, 15vw, 250px); --card-gap: 22px; --card-target: 56px; }
+html.tv-mode { --card-base: calc(clamp(150px, 15vw, 250px) * var(--card-scale, 1)); --card-gap: 22px; --card-target: 56px; }
 html.tv-mode .kc:focus-visible .kc-pic, html.tv-mode.pad-nav .kc:focus .kc-pic { transform: scale(1.07); }
 html.tv-mode .kc:focus-visible .anime-title, html.tv-mode.pad-nav .kc:focus .anime-title { color: var(--md-primary); }
 html.tv-mode :focus-visible { outline: 3px solid var(--md-primary); outline-offset: 3px; }

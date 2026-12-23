@@ -13,6 +13,7 @@ import { setHideSeen } from '../library/hideSeen';
 import type { ColItem } from '../library/collections';
 import * as Q from '../library/queue';
 import { itemFor, toggleQueued } from '../library/queuePlay';
+import { menuCards } from './menuCards';
 
 export const isPc = (): boolean => document.documentElement.classList.contains('pc');
 const sw = (label: string, on: boolean, set: (v: boolean) => void, hint?: string, cls = ''): HTMLElement =>
@@ -20,23 +21,32 @@ const sw = (label: string, on: boolean, set: (v: boolean) => void, hint?: string
 const named = (key: 'colAdded', name: string): string => t(key, { name: `⁨${name}⁩` });
 export const titleHrefOf = (x: Pick<ColItem, 'kind' | 'id' | 'type'>): string => (x.kind === 'anime' ? `/anime/${x.id}` : `/tv/${x.type ?? 'series'}/${encodeURIComponent(x.id)}`);
 
-export interface MenuRow { icon: string; label: string; run: () => void; danger?: boolean }
-/** A card's menu: a menu beside the pointer on a computer, a sheet on a phone. */
+/** `group`: the card of the menu it goes to — opening it («go»: its page, its next episode), keeping it («keep»: library,
+ *  status, collection, queue), what was watched («seen»: watched, auto-download), its address («web»: the browser, «Share»);
+ *  none: a card of the row's own, after them. */
+export interface MenuRow { icon: string; label: string; run: () => void; danger?: boolean; group?: 'go' | 'keep' | 'seen' | 'web' }
+/** A card's menu, in cards (views/menuCards.ts): beside the pointer on a computer, a sheet on a phone. */
 export function cardMenu(item: Omit<ColItem, 'added'>, at: Event, extra: MenuRow[] = []): void {
-  const sh = openSheet(item.name, t('close'), { at }); sh.el.classList.add('lib-menu', 'p12-solid');
-  const row = (r: MenuRow) => h('button', { type: 'button', class: 'dest-row' + (r.danger ? ' danger' : ''), onclick: () => { sh.close(); r.run(); } }, icon(r.icon), h('span', { class: 'grow' }, r.label));
-  // (The first rows at once; the title's own — in the library or not, its status, watched, auto-download, the web page,
-  // «Share as link»: views/libActions.ts and cardActions.ts — in their places once read.)
-  const wait = () => h('div', { class: 'lib-menu-wait', 'aria-busy': 'true' }, h('span', { class: 'spinner small' })); const lib = wait(), more = wait();
-  sh.body.append(h('div', { class: 'dest-list' }, row({ icon: 'info', label: t('details'), run: () => navigate(titleHrefOf(item)) }), lib, row({ icon: 'bookmarkAdd', label: t('colAddTo'), run: () => addToCollectionSheet(item) }), row(queueRow(item)), more, ...extra.map(row)));
-  void import('./libActions').then((m) => m.libraryRows(item)).then((r) => lib.replaceWith(row(r.watch), ...r.rows.map(row)), () => lib.remove());
-  void import('./cardActions').then((m) => m.titleRows(item)).then((rs) => more.replaceWith(...rs.map(row)), () => more.remove());
+  const sh = openSheet(item.name, t('close'), { at }); sh.el.classList.add('lib-menu', 'p12-solid'); const m = menuCards(sh);
+  // (Its genres first: views/tagTap.ts, a tap opens what has them.)
+  const tags = h('div', { class: 'tag-row' }); sh.body.prepend(tags); void import('./tagTap').then((x) => tags.replaceWith(x.tagRow(x.wordsOfTitle(item))), () => tags.remove());
+  const cards = { go: m.card(undefined, 'go'), keep: m.card(undefined, 'keep'), seen: m.card(undefined, 'seen'), web: m.card(undefined, 'web') }; const own = m.card(), last = m.card();
+  const add = (r: MenuRow) => (r.danger ? last : r.group ? cards[r.group] : own).row(r.icon, r.label, r.run, { danger: r.danger });
+  // (The first rows at once; the title's own — the next episode, in the library or not, its status, watched, auto-download,
+  // the web page, «Share as link»: views/libActions.ts and cardActions.ts — in their places once read; an anime's AniList
+  // entry is looked up first.)
+  const wait = () => h('div', { class: 'lib-menu-wait', 'aria-busy': 'true' }, h('span', { class: 'spinner small' }));
+  add({ icon: 'info', label: t('details'), group: 'go', run: () => navigate(titleHrefOf(item)) });
+  const collect = add({ icon: 'bookmarkAdd', label: t('colAddTo'), group: 'keep', run: () => addToCollectionSheet(item) }); add(queueRow(item));
+  const lib = wait(), more = wait(); cards.go.put(lib); cards.seen.put(more); extra.forEach(add);
+  void import('./libActions').then((x) => x.libraryRows(item)).then((r) => { add(r.watch); collect.before(...r.rows.map(add)); }).catch(() => undefined).finally(() => lib.remove());
+  void import('./cardActions').then((c) => c.titleRows(item)).catch(() => [] as MenuRow[]).then((rs) => { more.remove(); cards.seen.el.hidden = true; rs.forEach(add); });
 }
 
 /** «Add to queue» (or «Remove from queue»): a film as itself, a series or an anime as its next episode to watch. */
 export function queueRow(item: Pick<ColItem, 'kind' | 'id' | 'type' | 'name' | 'poster'>): MenuRow {
   const x = itemFor({ ...item, type: item.kind === 'tv' ? item.type ?? 'series' : undefined });
-  return { icon: 'list', label: Q.isQueued(x) ? t('queueRemove') : t('queueAdd'), run: () => { toggleQueued(x); } };
+  return { icon: 'list', label: Q.isQueued(x) ? t('queueRemove') : t('queueAdd'), group: 'keep', run: () => { toggleQueued(x); } };
 }
 
 /** «Add to collection»: each list with a switch (in it or not), and a new one made here. */

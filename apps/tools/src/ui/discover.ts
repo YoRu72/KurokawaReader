@@ -4,6 +4,7 @@
 // «continue watching» cards with their bar. Each rail is drawn at once with grey placeholders and filled when its
 // data comes, so the page never waits on its slowest row.
 import { h, icon, patchKids, fadeIn } from './dom';
+import { slide, stagger } from './motion';
 import { pageRow, wireArrows } from './homeRows';
 import { t } from '../i18n';
 import { shapeOfKind, skeletonCards, markWatched, progressBar, withRating } from './cards';
@@ -99,6 +100,7 @@ function classicHero(items: ClassicHeroItem[]): HTMLElement {
   return el;
 }
 
+const sameKeys = (row: HTMLElement, kids: HTMLElement[]): boolean => row.children.length === kids.length && kids.every((k, i) => k.dataset.key === (row.children[i] as HTMLElement).dataset.key);
 /** A rail: a heading (an icon, a title, «see all»), then the row itself, scrolling sideways. It is drawn at once with
  *  placeholders of the very shape of its cards; `fill` puts the cards in (an empty list hides the rail), `fail` says why
  *  it could not, and `offline` shows the offline card. Set `reload` to what asks for the row again: «Retry» runs it,
@@ -117,10 +119,15 @@ export function rail(title: string, ic?: string, opts: { seeAll?: () => void; ki
   wireArrows(row, head.querySelector<HTMLButtonElement>('.dc-prev'), head.querySelector<HTMLButtonElement>('.dc-next'));
   // (A row keeps its height while it goes from cards or placeholders to the offline or failure card and back, so the
   // rows under it never move; cards already shown are kept, not drawn again.)
+  // (Its first cards come in one after another, once: when they take the place of placeholders that were seen. Cards
+  // there from the start — an answer kept from before — are simply there. Later, those that stay slide.)
+  const born = performance.now(); let shown = false;
   const set = (state: string, ...kids: HTMLElement[]) => {
-    const hold = state === 'offline' || state === 'failed' ? row.offsetHeight : 0; row.style.minHeight = hold ? `${hold}px` : '';
+    const was = el.dataset.state; const hold = state === 'offline' || state === 'failed' ? row.offsetHeight : 0; row.style.minHeight = hold ? `${hold}px` : '';
     el.dataset.state = state; row.setAttribute('aria-busy', String(state === 'loading'));
-    if (state === 'ready') patchKids(row, kids); else row.replaceChildren(...kids);
+    if (state !== 'ready') { row.replaceChildren(...kids); return; }
+    if (was === 'ready' && sameKeys(row, kids)) patchKids(row, kids); else if (was === 'ready') slide(row, () => patchKids(row, kids)); else { patchKids(row, kids); if (!shown && was === 'loading' && performance.now() - born > 60) stagger(row); }
+    shown = true;
   };
   const r: Rail = {
     el, row,

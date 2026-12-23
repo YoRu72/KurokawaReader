@@ -33,6 +33,8 @@ const MARK: Partial<Record<StepState, string>> = { passed: 'check', refused: 'lo
 
 export function waitingSheet(sources: () => readonly EngineSource[]): void {
   styles(); const engine = mangaEngine(); if (!engine) return;
+  // (Chapters that wait for one of these sites go on after its pass: the queue has to be there to hear of it.)
+  void import('../../manga/jobs').catch(() => undefined);
   // (Rows keep their places while the sheet is open: what has been passed stays there with a check.)
   let rows: Site[] = [], ready = false, fault = false, gone = false, walk: Walk<EngineSource> | null = null, view: WalkView<EngineSource> | null = null; const states = new Map<string, StepState>();
   const sh = openSheet(t('mangaWait'), t('close'), { onClose: () => { gone = true; window.removeEventListener(MANGA_WAITING, read); walk?.stop(); } }); sh.el.classList.add('mx-sheet', 'mx-waits');

@@ -149,7 +149,7 @@ const MOD = `export default { async test() { return true; }, async single() { re
     // the unwatched, all; what is here or coming never counted.)
     ok(`${name}: the old loose buttons gone, one «Download» menu button`, !(await p.$('.ep-main-actions, .ep-get-missing, .ep-season-dl')) && (await p.$$('.anime-episodes .ep-dl-menu')).length === 1);
     await p.click('.ep-dl-menu'); await p.waitForSelector('.ep-menu-dl .dest-row');
-    const mrows = await p.$$eval('.ep-menu-dl .sheet-body > :is(button, label)', (r) => r.map((x) => x.className + ' ' + x.innerText.replace(/\s+/g, ' ')));
+    const mrows = await p.$$eval('.ep-menu-dl .menu-card > :is(button, label)', (r) => r.map((x) => x.className + ' ' + x.innerText.replace(/\s+/g, ' ')));
     ok(`${name}: menu — the season (5), choose; no unwatched row (the same), no switch (finished)`, mrows.length === 2 && /ep-menu-season/.test(mrows[0]) && /5/.test(digits(mrows[0])) && /ep-menu-choose/.test(mrows[1]), mrows);
     await p.click('.ep-menu-choose'); await p.waitForSelector('.sheet.stg-add .stg-opt[data-kind=part]'); await p.click('.stg-add .stg-opt[data-kind=part]');
     const nums = await p.$$eval('.stg-add .stg-nums input', (e) => e.filter((x) => x.offsetParent).map((x) => x.value)).then((x) => x.map((y) => Number(digits(y))));
@@ -204,12 +204,13 @@ const MOD = `export default { async test() { return true; }, async single() { re
     await shot(p, 'spoilers-phone412');
     ok('spoilers: no page errors', !p.errors.length, p.errors);
     // The kept art: a second page opens with it without asking the host again.
-    const kept = await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('kt.anime.epart') || '{}'); return k['5151'] && Object.keys(k['5151'].eps).length; });
+    const rec = (age) => p.evaluate((age) => new Promise((ok) => { const q = indexedDB.open('kurokawa-tools'); q.onerror = () => ok(null); q.onsuccess = () => { const d = q.result; const s = d.transaction('meta', 'readwrite').objectStore('meta'); const g = s.get('ainfo:5151'); g.onsuccess = () => { const r = g.result; const v = r?.by ? r : r?.value ?? r?.v; if (age && v?.by) { v.by.anizip.at = Date.now() - age; s.put(r, ...(s.keyPath ? [] : ['ainfo:5151'])).onsuccess = () => { d.close(); ok(true); }; return; } d.close(); ok(v?.by?.anizip?.eps ? Object.keys(v.by.anizip.eps).length : null); }; g.onerror = () => { d.close(); ok(null); }; }; }), age);
+    const kept = await rec(0);
     ok('episode art kept on the device (addresses and words)', kept === 3, kept);
     // (A week: a fresh copy is used without asking again; an older one is asked for again.)
     const before = artAsks; await p.reload(); await p.waitForSelector('.ep-row[data-ep="1"] .ep-name'); await p.waitForTimeout(400);
     ok('art cache: fresh → the host not asked again', artAsks === before && /Lantern Lit/.test(await p.$eval('.ep-row[data-ep="1"] .ep-name', (e) => e.textContent)), { before, artAsks });
-    await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('kt.anime.epart')); k['5151'].at = Date.now() - 8 * 86400000; localStorage.setItem('kt.anime.epart', JSON.stringify(k)); });
+    await rec(8 * 86400000);
     await p.reload(); await p.waitForSelector('.ep-row[data-ep="1"] .ep-name'); ok('art cache: older than a week → asked again', await settle(p, () => true) && await (async () => { for (let i = 0; i < 20 && artAsks === before; i++) await p.waitForTimeout(150); return artAsks > before; })(), { before, artAsks });
     await p.context().close();
   }

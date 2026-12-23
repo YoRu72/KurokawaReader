@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kt_home_widget">이어보기</string>
+    <string name="kt_home_about">보던 작품, 오늘의 에피소드, 진행 중인 다운로드.</string>
+</resources>

@@ -32,7 +32,7 @@ async function zipListing() {
   const info = await require(path.join(__dirname, '..', 'desktop', 'archive.cjs')).list(f); fs.rmSync(dir, { recursive: true, force: true }); return info;
 }
 
-const DIST = path.join(__dirname, '..', 'dist'); const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const DIST = process.env.KT_DIST || path.join(__dirname, '..', 'dist'); const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 const serve = () => new Promise((res) => { const s = http.createServer((req, r) => { let f = path.join(DIST, decodeURIComponent(req.url.split('?')[0])); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html'); r.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(r); }); s.listen(0, () => res(s)); });
 
 /** The in-page pretend phone (runs in the browser). `z`: the zip's listing; `lang`: the page's language. */

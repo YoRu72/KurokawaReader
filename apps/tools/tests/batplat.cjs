@@ -83,7 +83,7 @@ function fake({ lang, mode }) {
     check(`${vp.tag}: a closed node says so on its card and points below`, note.includes(AR ? 'السماح بالقراءة على لينكس' : 'Allow reading on Linux'), note);
     const card = await p.$eval('.bat-plat', (e) => ({ title: e.querySelector('h3').textContent, codes: [...e.querySelectorAll('code')].map((c) => ({ t: c.textContent, dir: c.getAttribute('dir') })), copies: e.querySelectorAll('.bat-cmd button').length, text: e.textContent }));
     check(`${vp.tag}: the access card: title, the saved file and the two commands, left to right, each with Copy`, card.title === (AR ? 'السماح بالقراءة على لينكس' : 'Allow reading on Linux') && card.codes.length === 3 && card.copies === 3 && card.codes.every((c) => c.dir === 'ltr') && card.codes[1].t.startsWith('sudo install -m 0644') && card.codes[2].t.includes('udevadm trigger'), card);
-    check(`${vp.tag}: it says Tools never runs them, and how to undo`, card.text.includes('/etc/udev/rules.d') && card.text.includes(AR ? 'لا تُنفِّذ' : 'never runs'), card.text.slice(-200));
+    check(`${vp.tag}: it says Tools never runs them, and how to undo`, card.text.includes('/etc/udev/rules.d') && card.text.includes(AR ? 'لا تنفّذ' : 'never runs'), card.text.slice(-200));
     check(`${vp.tag}: no sideways overflow`, (await overflow(p)) <= 1);
     check(`${vp.tag}: no touching controls in the card`, (await touching(p)) === 0);
     if (vp.tag === 'pc') {
@@ -93,7 +93,7 @@ function fake({ lang, mode }) {
       // (The connect panel's words on Linux: the desktop's settings, never Windows.)
       await p.waitForSelector('.bt-state[data-radio="off"]');
       const off = await p.textContent('.bt-state');
-      check('Bluetooth off: the desktop\'s settings, never Windows', noWindows(off) && off.includes(AR ? 'سطح مكتبك' : 'desktop'), off);
+      check('Bluetooth off: the desktop\'s settings, never Windows', noWindows(off) && off.includes(AR ? 'النظام' : 'desktop'), off);
     }
     await p.$eval('.bat-plat', (e) => e.scrollIntoView({ block: 'start' })); await p.waitForTimeout(100);
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, `batP1-linux-access-${vp.tag}-${lang}.png`) }); }
@@ -126,7 +126,7 @@ function fake({ lang, mode }) {
     const { ctx, p } = await open('mac', vp);
     await p.waitForSelector('.bat-plat[data-plat="mac"]');
     const t = await p.textContent('.bat-plat');
-    check(`${vp.tag}: the Mac note: what macOS reports, the readers not yet`, t.includes('macOS') && t.includes(AR ? 'لم تصل إلى ماك بعدُ' : 'not on macOS yet'), t);
+    check(`${vp.tag}: the Mac note: what macOS reports, the readers not yet`, t.includes('macOS') && t.includes(AR ? 'ليست متاحة على macOS بعد' : 'not on macOS yet'), t);
     check(`${vp.tag}: a Mac has no controller or mice switches`, !(await p.$('.bat-pads')) && !(await p.$('.bat-fams')));
     check(`${vp.tag}: no sideways overflow`, (await overflow(p)) <= 1);
     if (vp.tag === 'pc') {

@@ -60,13 +60,13 @@ const ROWS = ['dl', 'tor', 'screen', 'file'];
     check(`${tag}: torrent choices ${wantOpts.join(' / ')}`, JSON.stringify(opts) === JSON.stringify(wantOpts), opts);
     await ctx.close();
   }
-  // The release's configuration in Arabic: the four rows in Fusha, the torrent choices الكلاسيكيّ / الموجِّه.
+  // The release's configuration in Arabic: the four rows in Fusha, the torrent choices الكلاسيكي / الموجّه.
   const { p, ctx } = await open({ kind: 'phone', size: 'phone', core: '0.3.0', tor: null, lang: 'ar' });
   const ar = await p.$eval('#advanced', (e) => e.textContent);
-  check('Arabic: the four rows named in Arabic, one word for «Classic»', /محرّك التنزيل/.test(ar) && /محرّك التورنت/.test(ar) && /محرّك مترجم الشاشة/.test(ar) && /محرّك مهامّ الملفّات/.test(ar) && !/التقليديّ/.test(ar) && (ar.match(/ما أُعيد إلى الكلاسيكيّ، العدد/g) || []).length === 4, ar.slice(0, 500));
+  check('Arabic: the four rows named in Arabic, one word for «Classic»', /محرك التنزيل/.test(ar) && /محرك التورنت/.test(ar) && /محرك مترجم الشاشة/.test(ar) && /محرك عمليات الملفات/.test(ar) && !/التقليدي/.test(ar) && (ar.match(/المُعاد إلى الكلاسيكي: /g) || []).length === 4, ar.slice(0, 500));
   await p.click('#advanced .tor-engine-row button'); await p.waitForTimeout(300);
   const aro = await p.$$eval('label.dest-row', (e) => e.map((x) => x.textContent.trim()));
-  check('Arabic: torrent choices الكلاسيكيّ / الموجِّه', JSON.stringify(aro) === JSON.stringify(['الكلاسيكيّ', 'الموجِّه']), aro);
+  check('Arabic: torrent choices الكلاسيكي / الموجّه', JSON.stringify(aro) === JSON.stringify(['الكلاسيكي', 'الموجّه']), aro);
   await ctx.close();
   // No two controls touch (8 px apart at least), every button of a kind one height, the warning colour only on counts
   // that are not zero; the status block's actions in one row with a gap; the end of the card above the bottom bar.

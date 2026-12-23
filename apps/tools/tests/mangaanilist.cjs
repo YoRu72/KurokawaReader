@@ -31,7 +31,7 @@ globalThis.window = Object.assign(new EventTarget(), { setTimeout, clearTimeout,
 const heard = []; window.addEventListener('kt-manga-al', (e) => { if (e.detail) heard.push(e.detail); });
 const until = async (f, ms = 4000) => { const t = Date.now(); while (!f() && Date.now() - t < ms) await new Promise((r) => setTimeout(r, 15)); return !!f(); };
 (async () => {
-  const out = await esb.build({ stdin: { contents: `export * from './alManga'; export { setAdult } from './policy'; export { pendingEntries, alQueue } from '../anilist'; export * as mirror from '../anime/mirror';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, logLevel: 'error' });
+  const out = await esb.build({ stdin: { contents: `export * from './alManga'; export { setAdult } from './policy'; export { pendingEntries, alQueue, queryCost } from '../anilist'; export * as mirror from '../anime/mirror';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, logLevel: 'error', loader: { '.ttf': 'empty', '.woff2': 'empty', '.css': 'empty', '.wasm': 'empty', '.svg': 'empty' } });
   const M = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
   const SBR = 31706, CSM = 105778, OP = 30013, NARUTO = 30011; const last = () => S.asked[S.asked.length - 1]; const muts = () => S.asked.filter((a) => /^\s*mutation/.test(a.query));
 
@@ -39,6 +39,7 @@ const until = async (f, ms = 4000) => { const t = Date.now(); while (!f() && Dat
   let r = await M.searchManga({ q: 'steel ball' });
   ok('search: the works as facts', r.items[0].id === SBR && r.items[0].facts.at === 'al:31706' && r.items[0].facts.authors[0] === 'Hirohiko Araki' && r.items[0].facts.ids.mal === 1706 && r.items[0].url === 'https://anilist.co/manga/31706');
   ok('… only manga is asked for, nothing for adults, no filter that is not set', /type: MANGA/.test(last().query) && last().v.adult === false && !/_in:|_greater|countryOfOrigin:|status:/.test(last().query) && !('entry' in r.items[0]) && !/mediaListEntry/.test(last().query), last());
+  same('… and it is paid for as the one request it is: a fragment\'s fields are not requests', [last().query, 'query { a: Page { id } b: Page { id } ...x } fragment C on Media { id idMal title { romaji } }'].map(M.queryCost).map((n) => n < 4), [true, true]);
   await M.searchManga({ sort: 'score', origin: 'ko', adult: true, formats: ['oneshot'], notFormats: ['novel'], genres: ['Drama'], notTags: ['Long Strip'], from: 2010, to: 2012, status: 'finished', page: 3 });
   same('browsing: every filter said the way AniList takes it, nothing for adults with the switch off', last().v, { page: 3, perPage: 20, adult: false, formats: ['ONE_SHOT'], noFormats: ['NOVEL'], origin: 'KR', status: 'FINISHED', genres: ['Drama'], noTags: ['Long Strip'], from: 20099999, to: 20130000, sort: ['SCORE_DESC', 'POPULARITY_DESC'] });
   const before = S.asked.length; r = await M.searchManga({ adult: 'only', sort: 'match' }); ok('only works for adults with the switch off: nobody is asked', !r.items.length && S.asked.length === before);

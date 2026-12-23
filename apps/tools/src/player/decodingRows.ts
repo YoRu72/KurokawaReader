@@ -92,7 +92,7 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
   // (A computer: mpv's playback cache in a folder of the reader's choosing, or the app's own.)
   const pickDir = (window as unknown as { kurokawaTools?: { pickDir?(): Promise<string | null> } }).kurokawaTools?.pickDir;
   if (pc && pickDir) { const cur = getPrefs().mpvCacheDir ?? '';
-    rows.push(h('div', { class: 'row', 'data-dec': 'mpvCacheDir' }, h('span', null, t('cacheDirTitle'), h('small', { class: 'src' }, t('cacheDirHint')), h('small', { class: 'src', dir: 'ltr' }, cur || t('cacheDirDefault'))),
+    rows.push(h('div', { class: 'row', 'data-dec': 'mpvCacheDir' }, h('span', null, t('cacheDirTitle'), h('small', { class: 'src' }, t('cacheDirHint')), h('small', { class: 'src', dir: 'auto' }, cur || t('cacheDirDefault'))),
       h('span', { class: 'row-btns' }, h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { const d = await pickDir().catch(() => null); if (d) { setDecoding({ mpvCacheDir: d } as never); rerender(); } } }, t('cacheDirChoose')),
         cur ? h('button', { type: 'button', class: 'btn text small', onclick: () => { setDecoding({ mpvCacheDir: '' } as never); rerender(); } }, t('cacheDirReset')) : null))); }
   // (A computer: the reader's own mpv.conf lines — applied after everything above —, the risky keys and unreadable

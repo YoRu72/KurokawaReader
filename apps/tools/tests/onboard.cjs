@@ -154,7 +154,7 @@ const small = (p) => p.evaluate(() => [...document.querySelectorAll('.onboard bu
     const { ctx, p } = await page(br, base, { android: true, deny: true, lang: 'ar', vp: { width: 844, height: 390 } }); await p.waitForSelector('.onboard .ob-card'); await next(p);
     await p.click('.ob-grant'); const t0 = Date.now(); await p.waitForSelector('.ob-access-box[data-access="denied"]', { timeout: 3000 }).catch(() => undefined);
     ok('android, refused: said as soon as the system\'s window answers (not «Checking…» for a minute)', await p.$('.ob-access-box[data-access="denied"]') !== null && Date.now() - t0 < 2500, await p.textContent('.ob-access-box'));
-    ok('android, refused: said in place, «Allow access» offered again, «Continue without» kept', /لم يُسمح/.test(await p.textContent('.ob-access-state')) && await p.isVisible('.ob-grant') && await p.isVisible('.ob-skip'));
+    ok('android, refused: said in place, «Allow access» offered again, «Continue without» kept', /غير مسموح/.test(await p.textContent('.ob-access-state')) && await p.isVisible('.ob-grant') && await p.isVisible('.ob-skip'));
     ok('android, refused: asked once only (no asking again by itself)', (await p.evaluate(() => window.__calls.length)) === 1);
     const pad = await p.$eval('.ob-foot', (f) => getComputedStyle(f).paddingTop);
     ok('android, a short screen in Arabic: the foot\'s short padding (8 px) is not lost to a right-to-left rule', pad === '8px', pad);

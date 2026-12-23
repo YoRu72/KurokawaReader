@@ -92,6 +92,11 @@
       "run": false
     },
     {
+      "name": "fontspage-fixture.cjs",
+      "reason": "A helper (the pretend phone and Windows computer, and the made-up sites, of the Fonts page's test), not a test.",
+      "run": false
+    },
+    {
       "name": "fontfake.cjs",
       "reason": "A helper (the made-up fonts, zips and web fonts of the fontnet tests), not a test.",
       "run": false

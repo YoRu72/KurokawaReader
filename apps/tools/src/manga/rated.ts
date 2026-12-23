@@ -10,13 +10,19 @@ const ORDER: readonly Rating[] = ['safe', 'suggestive', 'erotica', 'explicit'];
 export const higher = (a: Rating | undefined, b: Rating | undefined): Rating | undefined => (!a ? b : !b ? a : ORDER.indexOf(a) >= ORDER.indexOf(b) ? a : b);
 export const forAdults = (r: Rating | undefined): boolean => r === 'erotica' || r === 'explicit';
 
-const ADULT_GENRE = /^(?:hentai|adults?|adult only|18\s?\+|\+\s?18|r-?18g?|nsfw|erotica|erotic|porn(?:o|ographic)?|smut|pwp|للكبار(?: فقط)?|للبالغين|بالغ|هنتاي|اباحي|اباحيه|\+?18|成人|エロ|성인|19금)$/;
+const ADULT_GENRE = /^(?:hentai|adults?|adult only|18\s?\+|\+\s?18|r-?18g?|nsfw|erotica|erotic|porn(?:o|ographic)?|smut|pwp|للكبار(?: فقط)?|(?:لل)?بالغين(?: فقط)?|بالغ|ايروتيكي?|ايروتيكيه|هنتاي|اباحي|اباحيه|\+?18|成人(?:向け?|指定|漫画|漫畫|コミック)?|成年(?:向け?|漫画|漫畫|コミック)|エロ(?:漫画|マンガ)?|성인(?:용|물|만화|웹툰)?|19금|dewasa|(?:truyen )?nguoi lon|18 ?tuoi\+?)$/;
 /** («Content rating: Erotica», as one source writes it among its genres.) */
 const LABEL = /^\s*(?:content |age )?rating\s*[:：]\s*/i;
 /** («Manhwa 18+», «R18 Manga»: the mark, whatever else the label says.) */
 const MARKED = /(?<!\d)(?:18|19)\s?\+|\+\s?1[89](?!\d)|(?<![a-z])r-?18g?(?![a-z\d])|(?:18|19)\s?[禁금]/;
 /** Whether a word plainly says it is for adults. («Ecchi» and «Mature» do not.) */
-export const adultWord = (w: string): boolean => { const f = fold(w); return ADULT_GENRE.test(f) || MARKED.test(f); };
+export function adultWord(w: string): boolean { let v = plain.get(w); if (v === undefined) { const f = fold(w); v = ADULT_GENRE.test(f) || MARKED.test(f); if (plain.size > 20_000) plain.clear(); plain.set(w, v); } return v; }
+const plain = new Map<string, boolean>(); // (Asked for every genre of every work, whenever a list is drawn.)
+const SAID = /(?<![a-z\d])r-?18g?(?![a-z\d])|(?<![\p{L}\d+.~–-])(?:1[89]\+|\+18)(?!\d)|1[89][禁금]|成人(?:向け|指定|漫画)|للكبار فقط/u, marks = new Map<string, boolean>();
+/** Whether a title carries such a mark («[Hentai] …», «… (R18)», «… 18+»). («Vol. 1-18 + extras» does not.) */
+export function titleMarked(t: string): boolean {
+  let v = marks.get(t); if (v === undefined) { v = SAID.test(fold(t)) || [...t.matchAll(/[[(（【<]\s*([^\])）】>]{2,24}?)\s*[\])）】>]/g)].some((m) => adultWord(m[1])); if (marks.size > 20_000) marks.clear(); marks.set(t, v); } return v;
+}
 /** The highest rating a list of genres or tags speaks of; unset when it speaks of none. */
 export function ratingOfWords(words: readonly string[] | undefined): Rating | undefined {
   let out: Rating | undefined;
@@ -58,12 +64,13 @@ const AGE = /(?<!\d)(?:1[0-7]|[1-9])(?:[\s-]?(?:years?|yrs?)[\s-]old\b|[\s-]?y\/
 export const youngInText = (text: string): Young | undefined => (saysChild(text) || AGE.test(fold(text)) ? 'cast' : undefined);
 
 /** As much of a work, a card or a stamp as there is: whatever is missing is not known. */
-export type Rated = Partial<Pick<Work, 'adult' | 'rating' | 'tags' | 'young' | 'origin' | 'format' | 'longStrip' | 'doujinshi' | 'genres' | 'synopses' | 'ids'>> & { titles?: readonly { text: string }[]; title?: string; sourceRefs?: readonly SourceRef[]; mixed?: boolean };
+export type Rated = Partial<Pick<Work, 'adult' | 'rating' | 'tags' | 'young' | 'origin' | 'format' | 'longStrip' | 'doujinshi' | 'genres' | 'synopses' | 'ids'>> & { titles?: readonly { text: string; from?: string }[]; title?: string; sourceRefs?: readonly SourceRef[]; mixed?: boolean };
 /** The rating known of it: what was said, and what its own words say. (A catalogue's «not for adults» is believed over a mere
  *  tag; its tags speak where nobody rated it.) */
 export const ratingOf = (w: Rated): Rating | undefined => (forAdults(w.rating) ? w.rating : higher(w.rating, ratingOfWords(w.rating ? w.genres : [...(w.genres ?? []), ...(w.tags ?? [])])));
-/** Whether it is for adults, by anything known of it. */
-export const isAdult = (w: Rated): boolean => w.adult === true || forAdults(ratingOf(w));
+/** Whether it is for adults, by anything known of it: also by a mark in its title, where nobody rated it (a source's list
+ *  gives no more than that). */
+export const isAdult = (w: Rated): boolean => w.adult === true || forAdults(ratingOf(w)) || (!w.rating && [w.title, w.titles?.[0]?.text].some((t) => !!t && titleMarked(t)));
 /** Nobody gave it a rating (its tags are none: sites put «Drama, Romance» on works for adults), and it comes from a source
  *  that has such works among others. */
 export const unsure = (w: Rated): boolean => !isAdult(w) && !w.rating && (w.mixed === true || (!!w.sourceRefs?.some((r) => r.mixed) && !w.sourceRefs.some((r) => !r.mixed && !r.adult)));

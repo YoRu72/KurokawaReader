@@ -120,7 +120,7 @@ const FIXTURE = (lang, port, size, pc) => {
       T(`the player's next («${lbl}») goes on in the same batch: episode 2, its own file, the same torrent`, await plays(null, 1) && (await eng(() => window.__eng.adds.every((x) => x.hash[0] === 'a'))), { lbl, ...(await src()) });
       T('…no source was asked for it', (await p.evaluate(() => (globalThis.__asked || []).length)) === asked0); await leave();
       await anime(); const s3 = await sheet(3); await shot('3-anime-watch-now-same-batch');
-      T('the page: «Watch now · same batch» with the batch named, and a way to another source', /Watch now · same batch|شاهد الآن · الحزمة نفسها/.test(s3[0]) && /\[Group\]/.test(s3[0]) && /Choose another source|اختر مصدرًا آخر/.test(s3[1]), s3);
+      T('the page: «Watch now · same batch» with the batch named, and a way to another source', /Watch now · same batch|المشاهدة الآن · الحزمة نفسها/.test(s3[0]) && /\[Group\]/.test(s3[0]) && /Choose another source|اختيار مصدر آخر/.test(s3[1]), s3);
       await p.click('.ep-sheet .dest-row.primary'); T('…it plays episode 3 from the batch', await plays(null, 2) && (await eng(() => window.__eng.adds.every((x) => x.hash[0] === 'a'))), await src()); await leave();
       // The switch on: the batch's own next file, never another release.
       await setting({ animePreloadNext: true }); await anime(); await eng(() => { window.__eng.adds = []; }); await sheet(2); await p.click('.ep-sheet .dest-row.primary'); await plays(null, 1); await seek(0.7);
@@ -139,7 +139,7 @@ const FIXTURE = (lang, port, size, pc) => {
       await p.waitForTimeout(1500); const tl = await next(); T(`the player's next («${tl}»): the same pack, episode 2's file`, await plays(null, 1) && (await eng(() => window.__eng.adds.every((x) => x.hash[0] === 'b'))), { tl, ...(await src()) }); await leave();
       await show(); const hero = await p.evaluate(() => ({ t: document.querySelector('.tv-watch-main')?.innerText, o: (() => { const r = document.querySelector('.tv-watch-other')?.getBoundingClientRect(); return r && [r.width, r.height]; })(), cut: (() => { const s = document.querySelector('.tv-watch-main span'); return s && s.scrollWidth > s.clientWidth + 1; })() })); await shot('6-tv-page-same-batch');
       T('the page\'s own button says so, whole, with another source beside it', /same batch|الحزمة نفسها/.test(hero.t) && hero.o?.[0] >= 48 && hero.o[1] >= (pc ? 40 : 47.5) && !hero.cut, hero);
-      const t3 = await tvSheet(3); await shot('7-tv-watch-now-same-batch'); T('the episode\'s sheet too', /same batch|الحزمة نفسها/.test(t3[0]) && /S01 COMPLETE/.test(t3[0]) && /Choose another source|اختر مصدرًا آخر/.test(t3[1]), t3);
+      const t3 = await tvSheet(3); await shot('7-tv-watch-now-same-batch'); T('the episode\'s sheet too', /same batch|الحزمة نفسها/.test(t3[0]) && /S01 COMPLETE/.test(t3[0]) && /Choose another source|اختيار مصدر آخر/.test(t3[1]), t3);
       await p.click('.ep-sheet .dest-row.primary'); T('…it plays episode 3 from the pack', await plays(null, 2) && (await eng(() => window.__eng.adds.every((x) => x.hash[0] === 'b'))), await src()); await leave();
       T('no page error', errs.length === 0, errs);
     } catch (e) { ok(`[${tag}] the walk ended by itself: ${String(e.message || e).split('\n')[0]}`, false); console.log(String(e.stack).split('\n').filter((l) => /batchwalk/.test(l)).join('\n'), JSON.stringify(await src().catch(() => ''))); await shot('fail'); }

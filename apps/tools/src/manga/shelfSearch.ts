@@ -7,6 +7,7 @@
 // to how deep brackets go.
 import { fold } from '../util/arNorm';
 import type { ShelfRow } from './shelf';
+import { kindsNamed } from './shelf';
 
 type Test = (r: ShelfRow) => boolean;
 const FIELDS: Record<string, string> = { title: 'title', author: 'author', artist: 'author', description: 'desc', desc: 'desc', synopsis: 'desc', genre: 'tag', tag: 'tag', source: 'source', src: 'source', notes: 'note', note: 'note', language: 'lang', lang: 'lang', source_id: 'sourceId', sourceid: 'sourceId', src_id: 'sourceId', srcid: 'sourceId', type: 'kind', status: 'status', category: 'cat', cat: 'cat' };
@@ -64,7 +65,7 @@ function text(f: string, v: string): Test | null {
     case 'sourceId': return (r) => r.sources.includes(v);
     case 'note': return (r) => has([r.info.note ?? '']);
     case 'lang': return (r) => !!r.lang && (fold(r.lang) === w || fold(r.lang).startsWith(`${w}-`));
-    case 'kind': return (r) => (r.kinds as string[]).includes(w);
+    case 'kind': { const l = kindsNamed(w); return (r) => l.some((k) => (r.kinds as string[]).includes(k)); }
     case 'status': return (r) => (r.status ?? '') === (w === 'completed' ? 'finished' : w === 'publishing' ? 'ongoing' : w === 'canceled' ? 'cancelled' : w);
     default: return (r) => has(r.catNames);
   }

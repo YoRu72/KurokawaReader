@@ -48,7 +48,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     check(`${lang}: at most 24 settings listed`, capped > 0 && nSet <= 24, { capped, nSet });
     // (Harbor's font search words — «subtitle font», «upload font», «font pair», «custom font», «arabic font» — each finds
     // the font rows: the interface's font, the default subtitle font.)
-    { const UIF = lang === 'ar' ? 'خط الواجهة' : 'Interface font'; const SUBF = lang === 'ar' ? 'خطّ الترجمة الافتراضي' : 'Default subtitle font';
+    { const UIF = lang === 'ar' ? 'خط الواجهة' : 'Interface font'; const SUBF = lang === 'ar' ? 'خط الترجمة الافتراضي' : 'Default subtitle font';
       const words = lang === 'ar' ? [['خط الترجمة', [SUBF]], ['رفع خط', [UIF, SUBF]], ['زوج خطوط', [UIF]], ['خط مخصص', [UIF, SUBF]], ['خط عربي', [SUBF]]] : [['subtitle font', [SUBF]], ['upload font', [UIF, SUBF]], ['font pair', [UIF]], ['custom font', [UIF, SUBF]], ['arabic font', [SUBF]]];
       const miss = [];
       for (const [w, want] of words) { await p.fill('.settings-search', w); await p.waitForTimeout(200); const got = await p.$$eval('.kset-rail-results .kset-rail-kid .kset-rail-label', (x) => x.map((e) => e.textContent.trim())); if (!want.every((n) => got.includes(n))) miss.push({ w, got }); }
@@ -59,13 +59,13 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
       check(`${lang}: a band's summary is searched (the Help band's page found)`, pgs.out.some((w) => w === (lang === 'ar' ? 'المساعدة وعن التطبيق' : 'Help & about')), pgs);
       await p.fill('.settings-search', lang === 'ar' ? 'خطوط النظام' : 'system fonts'); await p.waitForTimeout(200);
       const labels = await p.$$eval('.kset-rail-results .kset-rail-kid .kset-rail-label', (x) => x.map((e) => e.textContent.trim()));
-      const ns = lang === 'ar' ? 'عدم استعمال خطوط النظام في الترجمة أبدًا' : 'Never use system fonts for subtitles';
+      const ns = lang === 'ar' ? 'عدم استخدام خطوط النظام في الترجمة أبدًا' : 'Never use system fonts for subtitles';
       check(`${lang}: «${ns}» listed once`, labels.filter((x) => x === ns).length === 1 && new Set(labels).size === labels.length, labels); }
     await p.fill('.settings-search', 'zzqxv'); await p.waitForTimeout(200);
     check(`${lang}: nothing found says so`, (await p.isVisible('.kset-rail-empty')) && (await p.$$('.kset-rail-results .kset-rail-kid')).length === 0);
     await p.keyboard.press('Escape'); await p.waitForTimeout(150); v = await shown();
     check(`${lang}: Escape lets the search go, the bands back`, (await p.inputValue('.settings-search')) === '' && v.length === 1 && v[0] === 'downloads' && (await p.isVisible('.kset-rail-band')) && !(await p.isVisible('.kset-rail-results')), v);
-    await p.fill('.settings-search', lang === 'ar' ? 'حجم التخزين المؤقّت' : 'buffer'); await p.waitForTimeout(200); await p.press('.settings-search', 'Enter'); await p.waitForTimeout(300); v = await shown();
+    await p.fill('.settings-search', lang === 'ar' ? 'حجم التخزين المؤقت' : 'buffer'); await p.waitForTimeout(200); await p.press('.settings-search', 'Enter'); await p.waitForTimeout(300); v = await shown();
     const jumped = await p.evaluate(() => ({ lit: !!document.querySelector('.kset-jumped'), hash: location.hash, sub: [...document.querySelectorAll('.set-sub:not([hidden])')].map((x) => x.dataset.sub) }));
     check(`${lang}: Enter opens the first find, lit in the accent`, v[0] === 'player' && jumped.lit && /#\/settings\/player\/[a-z]+$/.test(jumped.hash) && jumped.sub.length === 1, { v, jumped });
     // (The Player's sub-groups: each a page, its name the title, its address kept.)

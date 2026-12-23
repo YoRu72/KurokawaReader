@@ -92,7 +92,7 @@ function phoneInit(o) {
     await p.waitForSelector('.pl-groups .chip', { timeout: 8000 });
     const chips = await p.$$eval('.pl-groups .chip', (e) => e.map((x) => x.textContent));
     check('M3U: read from its address, its groups as chips', chips.join() === 'All,News,Films', chips);
-    await p.click('.pl-groups .chip:has-text("News")'); const news = await p.$$eval('.videos-list .video-row b', (e) => e.map((x) => x.textContent));
+    await p.click('.pl-groups .chip:has-text("News")'); const news = await p.$$eval('.m3u-list .video-row b', (e) => e.map((x) => x.textContent));
     check('M3U: a group picked shows its channels', news.join() === 'News One,News Two', news);
     await shot(p, 'playlist-m3u-en-390x844');
     await p.click('.videos-crumb .icon-btn'); await p.waitForSelector('.pl-row'); await shot(p, 'playlists-en-390x844');

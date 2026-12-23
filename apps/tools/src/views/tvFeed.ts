@@ -45,7 +45,7 @@ export function feedRows(live: () => boolean, done: (x: { id: string }) => boole
   // (Its own heading first: the home layout names a row by the first title in it — views/libraryUi.ts.)
   const box = h('div', { class: 'tm-feed' }, h('div', { class: 'dc-head tm-feed-head' }, h('span', { class: 'dc-head-ic' }, icon('heart')), h('h3', { class: 'dc-title' }, t('tmForYou'))));
   const a = F.buildAffinity(F.events()); const down = F.votes();
-  let gone = goneOf(done); const fits = (c: T.TmdbCard) => down[`${c.kind}:${c.id}`] !== 'down' && !!c.poster && !gone(c); const asks: (() => void)[] = [];
+  let gone = goneOf(done); const fits = (c: T.TmdbCard) => down[`${c.kind}:${c.id}`] !== 'down' && !!c.poster && !gone(c) && F.genresKept([c]).length > 0; const asks: (() => void)[] = [];
   const keep = (cs: T.TmdbCard[]) => F.rankByTaste(cs.filter(fits), a).slice(0, 20);
   const row = (title: string, ic: string, ask: (page: number) => Promise<T.TmdbCard[]>, key: string) => {
     const r = rail(title, ic); r.el.classList.add('tm-feed-row'); r.el.dataset.row = key; box.append(r.el);

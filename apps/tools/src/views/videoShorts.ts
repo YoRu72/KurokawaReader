@@ -3,6 +3,9 @@
 // blocked ones left out (and let back in from their list), a clip deleted, the order shuffled again on request.
 import { bottomBarTop } from '../ui/bottomBar';
 import { h, icon, iconButton, toast, openSheet } from '../ui/dom';
+import { emptyPlace } from '../ui/emptyPlace';
+import { nativePlatform } from '../native';
+import { navigate } from '../router';
 import { t, localDigits } from '../i18n';
 import * as L from './vlib';
 import type { Vid, LibPrefs } from './vlib';
@@ -33,7 +36,7 @@ async function shapeWalked(lib: Vid[], folders: () => string[], probe: (p: strin
 
 export async function shortsView(out: HTMLElement, offs: (() => void)[]): Promise<void> {
   const V = await import('./videosLocal');
-  if (!V.hasLibrary()) { out.append(h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('film')), h('p', null, t('vlShortsNoLibrary')))); return; }
+  if (!V.hasLibrary()) { out.append(emptyPlace('film', t('vlShorts'), t('vlShortsNoLibrary'), ['folder', t(nativePlatform() === 'android' ? 'videosPhone' : 'videosFiles'), () => navigate('/videos?tab=phone')])); return; }
   let st = state(); let pr = L.libPrefs(); let lovedOnly = false;
   const feed = h('div', { class: 'vl-shorts', role: 'feed', 'aria-label': t('vlShorts') });
   const lovedChip = h('button', { type: 'button', class: 'chip', 'aria-pressed': 'false', onclick: () => { lovedOnly = !lovedOnly; lovedChip.classList.toggle('on', lovedOnly); lovedChip.setAttribute('aria-pressed', String(lovedOnly)); draw(); } }, icon('heart'), t('vlShortsLoved'));

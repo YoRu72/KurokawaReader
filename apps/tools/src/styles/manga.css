@@ -20,6 +20,7 @@ html:not(.pc) .manga-view > .mgs-tabs > button { position: relative; flex: none;
 html:not(.pc) .manga-view > .mgs-tabs > button::before { content: none; }
 html:not(.pc) .manga-view > .mgs-tabs > button.on { color: var(--md-on-surface); font-weight: 650; }
 html:not(.pc) .manga-view > .mgs-tabs > button.on::after { content: ''; position: absolute; inset-inline: 8px; inset-block-end: 0; block-size: 3px; border-radius: 3px 3px 0 0; background: var(--md-primary); }
+.mgs-fresh { display: inline-grid; place-items: center; box-sizing: border-box; min-inline-size: 20px; block-size: 20px; margin-inline-start: 6px; padding: 0 6px; border-radius: 10px; background: var(--md-primary); color: var(--md-on-primary); font: 650 12px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
 html:not(.pc) .manga-view > .mgs-tabs > button:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -3px; }
 
 /* ---------- the search field ---------- */
@@ -194,7 +195,7 @@ html:not(.pc) .mgs-said .btn { min-height: 48px; }
 /* (A computer: the panel stands beside the results, at the end.) */
 .mgs-side { position: absolute; inset-block-end: 0; inset-inline-end: 0; width: min(452px, 44%); overflow: hidden; z-index: 2; }
 .mgs-side .mf { height: 100%; }
-html.pc .manga-view.mgs-sided > .body { margin-inline-end: min(452px, 44%); }
+html.pc .manga-view.mgs-sided > .body { width: auto; max-width: none; margin-inline: 0 min(452px, 44%); }
 
 /* ---------- settings ---------- */
 .mgs-set { display: grid; gap: 4px; }

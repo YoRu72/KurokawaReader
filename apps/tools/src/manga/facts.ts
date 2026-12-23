@@ -43,6 +43,8 @@ export interface AlMedia {
 const ORIGIN: Record<string, string> = { JP: 'ja', KR: 'ko', CN: 'zh', TW: 'zh', HK: 'zh' };
 const AL_STATUS: Record<string, Work['status']> = { RELEASING: 'ongoing', FINISHED: 'finished', HIATUS: 'hiatus', CANCELLED: 'cancelled', NOT_YET_RELEASED: 'upcoming' };
 const alFormat = (f: string | null | undefined): Work['format'] | undefined => (f === 'NOVEL' ? 'novel' : f === 'ONE_SHOT' ? 'oneshot' : f === 'MANGA' ? 'manga' : undefined);
+/** (Of two equal ones the English is kept: else «Dr. STONE» has no English name, and one of its by-names is shown.) */
+const sameText = (a?: string | null, b?: string | null): boolean => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 export function alFacts(m: AlMedia): WorkFacts {
   const origin = m.countryOfOrigin ? ORIGIN[m.countryOfOrigin] ?? undefined : undefined; const latin = origin ? `${origin}-Latn` : UNKNOWN;
   const makers = (m.staff?.edges ?? []).filter((e) => /\b(?:story|art|original|illustration)\b/i.test(e.role ?? '') && !/translat|letter|assist|edit|touch|design/i.test(e.role ?? '')).map((e) => e.node?.name).filter((n): n is AlName => !!n);
@@ -52,7 +54,7 @@ export function alFacts(m: AlMedia): WorkFacts {
   const words = [...(m.genres ?? []), ...(m.tags ?? []).filter((t) => (t?.rank ?? 0) >= 18).map((t) => t!.name)], level = ratingOfWords(words); const rating: Rating | undefined = m.isAdult === true ? higher(level, 'erotica') : m.isAdult === false ? (level ? 'suggestive' : 'safe') : level;
   return marked({
     from: 'al', at: `al:${m.id}`, ids: tidy({ al: m.id, mal: id(m.idMal) }), full: !!m.staff,
-    titles: titles([tagged(m.title.romaji, latin, 'main', 'al'), tagged(m.title.english, 'en', 'main', 'al'), tagged(m.title.native, origin ?? UNKNOWN, 'main', 'al'), ...(m.synonyms ?? []).map((s) => tagged(s, guessLang(s), 'alt', 'al'))]),
+    titles: titles([...(sameText(m.title.romaji, m.title.english) ? [tagged(m.title.english, 'en', 'main', 'al')] : []), tagged(m.title.romaji, latin, 'main', 'al'), tagged(m.title.english, 'en', 'main', 'al'), tagged(m.title.native, origin ?? UNKNOWN, 'main', 'al'), ...(m.synonyms ?? []).map((s) => tagged(s, guessLang(s), 'alt', 'al'))]),
     authors: [...new Set(makers.map((n) => n.full?.replace(/\s+/g, ' ').trim()).filter((x): x is string => !!x))], authorsAlt: [...new Set(makers.flatMap((n) => [n.native, ...(n.alternative ?? [])]).filter((x): x is string => !!x))],
     drawn: apartFrom(drew(/\bart\b|illustration/i), drew(/story|original/i)), year: m.startDate?.year ?? undefined, format: alFormat(m.format), origin, status: AL_STATUS[m.status ?? ''], genres: m.genres ?? undefined, synopses: synopsis(m.description, 'en', 'al'),
     cover: m.coverImage?.extraLarge ?? m.coverImage?.large ?? undefined, banner: m.bannerImage ?? undefined, adult: typeof m.isAdult === 'boolean' ? m.isAdult : undefined, rating, relations,

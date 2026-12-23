@@ -84,7 +84,7 @@ const desktop = () => {
   const tasks = [];
   window.kurokawaTools = { platform: 'desktop', available: true, os: 'linux', ready: async () => ({}), list: async () => tasks, add: async () => ({ id: 't1' }), pause: async () => {}, resume: async () => {}, remove: async () => {}, setFiles: async () => {}, setLimits: async () => {}, configure: async () => {}, open: async () => {}, defaultDir: async () => '/d', pickDir: async () => '/x', onTasks: (cb) => { cb(tasks); return () => {}; } };
 };
-module.exports = { stubs, serve, DIST, desktop, SERIES, FILM };
+module.exports = { stubs, tmdb, serve, DIST, desktop, SERIES, FILM };
 
 // ---- the pure parts
 async function pure() {
@@ -174,12 +174,11 @@ async function app() {
   check('critics\' scores: Rotten Tomatoes (certified), audience, Metacritic, Letterboxd', scores.some((s) => /Certified Fresh91%/.test(s)) && scores.some((s) => /88%/.test(s)) && scores.some((s) => /MC78/.test(s)) && scores.some((s) => /LB3\.9/.test(s)), scores);
   check('scores: green for good, never a warm colour', await p.$eval('.tm-score.rt', (e) => e.classList.contains('t-good')));
   check('where to watch: StreamCo to stream, RentHub to rent, once', JSON.stringify(await p.$$eval('.tm-prov b', (e) => e.map((x) => x.textContent))) === '["StreamCo","RentHub"]');
-  check('the gallery', (await p.$$('.tm-gal-pic')).length === 4);
-  await p.click('.tm-gal-pic >> nth=1'); await p.waitForSelector('.tm-lightbox');
-  check('full size: the second of four', (await p.textContent('.tm-lb-count')) === '2 / 4');
-  await p.keyboard.press('ArrowRight'); check('the arrow key: the next', (await p.textContent('.tm-lb-count')) === '3 / 4');
-  await p.click('.tm-lb-next'); await p.click('.tm-lb-next'); check('round from the last to the first', (await p.textContent('.tm-lb-count')) === '1 / 4');
-  await p.keyboard.press('Escape'); check('Escape closes it', await p.$('.tm-lightbox') === null);
+  const pics = await p.$$eval('.sp-rail .sp-pic img', (e) => e.map((x) => x.getAttribute('src'))); check('its pictures in a row: the poster, the wide one, the database\'s four', pics.filter((x) => /still-bay/.test(x)).length === 4 && pics.length <= 6, pics);
+  const N = pics.length, on = (n) => p.waitForFunction((n) => document.querySelector('.pv-slide.on')?.dataset.i === String(n), n, { timeout: 4000 }).then(() => true, () => false);
+  await p.click('.sp-pic >> nth=1'); await p.waitForSelector('.pv'); check('large: the second of them', await on(1));
+  await p.keyboard.press('ArrowRight'); check('the arrow key: the next', await on(2)); await p.keyboard.press('End'); check('the last', await on(N - 1)); check('no way past it', await p.evaluate(() => { const b = document.querySelector('.pv-next'); return !b || b.disabled; }));
+  await p.keyboard.press('Escape'); check('Escape closes it', await p.waitForFunction(() => !document.querySelector('.pv'), null, { timeout: 3000 }).then(() => true, () => false));
   // (Episode groups: the arcs in place of the seasons.)
   check('the order chips: seasons, then the story arcs', JSON.stringify(await p.$$eval('.tm-order .chip', (e) => e.map((x) => x.textContent))) === '["Seasons","Story arcs"]');
   await p.click('.tm-order .chip:text-is("Story arcs")'); await p.waitForSelector('.tm-arcs .chip');
@@ -192,7 +191,7 @@ async function app() {
   await p.click('.ep-sheet .dest-row:has-text("Episode page")'); await p.waitForSelector('.tm-ep-head h2');
   check('the episode page: its name and facts', (await p.textContent('.tm-ep-head h2')) === 'High Tide 1.2' && /48 min/.test(await p.textContent('.tm-ep-head .anime-facts')), await p.textContent('.tm-ep-head'));
   check('its guest stars and crew', (await p.$$('.tm-guests .tm-person')).length === 2 && /Ana Mirel/.test(await p.textContent('.tm-crew')));
-  check('its stills', (await p.$$('.tm-gallery .tm-gal-pic')).length === 2);
+  check('its stills', (await p.$$('.sp-rail .sp-pic')).length === 2);
   await p.click('.tm-ep-next'); await p.waitForFunction(() => document.querySelector('.tm-ep-head h2')?.textContent === 'High Tide 1.3');
   check('the next episode', decodeURIComponent(await p.evaluate(() => location.hash)).includes(':1:3'));
   // ---- a person's page

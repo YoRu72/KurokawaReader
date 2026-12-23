@@ -15,6 +15,7 @@ export type Route =
   | { name: 'mangaPage'; page: string; at?: string }
   | { name: 'mangaWork'; at: string }
   | { name: 'mangaRead'; at: string }
+  | { name: 'animeStaff'; id: number; person?: string; voice?: boolean }
   | { name: 'subs'; q?: string }
   | { name: 'tv'; tab?: string; q?: string }
   | { name: 'tvTitle'; type: 'movie' | 'series'; id: string; season?: number; addon?: string; addonType?: string }
@@ -27,6 +28,12 @@ export type Route =
   | { name: 'find'; q?: string }
   /** What was being watched, taken up again (the app's icon held): asked over the page, no place of its own. */
   | { name: 'continue' }
+  /** The fonts on the device, more of them, and those subtitles ask for (views/fonts.ts). */
+  | { name: 'fonts'; tab?: string; q?: string; asked?: string; font?: string }
+  /** The GIF section (the GIF add-on's). */
+  | { name: 'gif' }
+  /** The small pages that live beside a section: a scene found by its words (Videos), the space the shows take (Downloads). */
+  | { name: 'extra'; page: 'scenes' | 'space'; q?: string }
   /** Device battery (a computer's: the batteries of mice, keyboards, headsets, controllers). */
   | { name: 'battery' }
   | { name: 'files'; p?: string; save?: string; c?: string; /** A stamp that only forces the page to be built anew (panes toggled). */ t?: string; /** The item in that folder to bring into view («Show in folder»). */ f?: string }
@@ -50,6 +57,7 @@ export function parseRoute(hash = location.hash): Route {
   if (p.startsWith('/add') || p === '/open') return { name: 'add', u: sp.get('u') ?? undefined };
   if (p.startsWith('/search')) return { name: 'search', q: sp.get('q') ?? undefined, addon: sp.get('addon') ?? undefined };
   const sto = /^\/anime\/studio\/(\d+)/.exec(p); if (sto) return { name: 'animeStudio', id: Number(sto[1]), studio: sp.get('name') ?? undefined };
+  const stf = /^\/anime\/staff\/(\d+)/.exec(p); if (stf) return { name: 'animeStaff', id: Number(stf[1]), person: sp.get('name') ?? undefined, voice: sp.get('v') === '1' || undefined };
   const an = /^\/anime\/(\d+)/.exec(p); if (an) return { name: 'animeEntry', id: Number(an[1]) };
   const mg = /^\/manga(?:\/([a-z]+))?(?:\/(.*))?$/.exec(p); if (mg) {
     const page = mg[1] ?? '', at = (mg[2] ?? '') + (qs ? `?${qs}` : ''); if (page === 'work') return { name: 'mangaWork', at }; if (page === 'read') return { name: 'mangaRead', at };
@@ -58,10 +66,14 @@ export function parseRoute(hash = location.hash): Route {
   if (p.startsWith('/subs')) return { name: 'subs', q: sp.get('q') ?? undefined };
   // (An add-on's title: any id, with the add-on and its own type name.)
   const tvt = /^\/tv\/(movie|series)\/([^/?#]+)/.exec(p); if (tvt) { let id = tvt[2]; try { id = decodeURIComponent(id); } catch { /* as it is */ } return { name: 'tvTitle', type: tvt[1] as 'movie', id, season: sp.get('s') ? Number(sp.get('s')) : undefined, addon: sp.get('a') ?? undefined, addonType: sp.get('t') ?? undefined }; }
+  if (p.startsWith('/scenes')) return { name: 'extra', page: 'scenes', q: sp.get('q') ?? undefined };
+  if (p.startsWith('/space')) return { name: 'extra', page: 'space' };
   if (p.startsWith('/screen')) return { name: 'screen' };
   if (p.startsWith('/capture')) return { name: 'capture', tab: sp.get('tab') ?? undefined };
   if (p.startsWith('/find')) return { name: 'find', q: sp.get('q') ?? undefined };
   if (p === '/continue') return { name: 'continue' };
+  if (p.startsWith('/fonts')) return { name: 'fonts', tab: sp.get('tab') ?? undefined, q: sp.get('q') ?? undefined, asked: sp.get('asked') ?? undefined, font: sp.get('font') ?? undefined };
+  if (p.startsWith('/gif')) return { name: 'gif' };
   if (p.startsWith('/battery')) return { name: 'battery' };
   if (p.startsWith('/pick')) return { name: 'pick', t: sp.get('t') ?? undefined };
   if (p.startsWith('/files')) return { name: 'files', p: sp.get('p') ?? undefined, save: sp.get('save') ?? undefined, c: sp.get('c') ?? undefined, t: sp.get('t') ?? undefined, f: sp.get('f') ?? undefined };
@@ -97,8 +109,13 @@ export const lastMove = () => move;
 /** The place on the screen, as its address stands (a page may change it in place), and the one shown before it. */
 let shown = stack[0]; let left = shown;
 export const leftPath = () => left;
+let moves = 0;
+/** How many places were gone to so far: the same number, the same visit — a page drawn anew in place. */
+export const moveNo = () => moves;
 /** The place before this one in the app's own history, if any. */
 export const previousPath = (): string | undefined => stack[stack.length - 2];
+/** The newest place under this address in the app's own history: the search a page was opened from, as it stands now. */
+export const lastPlace = (start: string): string | undefined => [...stack].reverse().find((p) => p === start || p.startsWith(`${start}?`));
 /** This place was reached by a link from another tab's section: it is looked at, not where its own tab was left. */
 export const isVisit = (): boolean => { const sec = sectionOf(current()); return stack.some((p) => sectionOf(p) !== sec); };
 const once = (path: string): boolean => /^\/(pick|open)(\?|$)/.test(path);
@@ -106,7 +123,7 @@ const once = (path: string): boolean => /^\/(pick|open)(\?|$)/.test(path);
 function show(how: Move): void {
   const path = stack[stack.length - 1]; move = how; const oldURL = location.href;
   if (path === current()) return;
-  history.replaceState(history.state, '', `#${path}`);
+  moves++; history.replaceState(history.state, '', `#${path}`);
   // (Told a moment later, as the browser tells a new address.)
   const ev = new HashChangeEvent('hashchange', { oldURL, newURL: location.href }); (ev as HashChangeEvent & { kt?: 1 }).kt = 1;
   setTimeout(() => window.dispatchEvent(ev), 0);
@@ -158,13 +175,16 @@ export function sectionOfRoute(r: Route): string {
   switch (r.name) {
     case 'downloads': case 'task': case 'add': case 'install': case 'continue': return 'downloads';
     case 'settings': case 'addons': case 'screen': case 'battery': return 'settings';
-    case 'anime': case 'animeEntry': case 'animeStudio': return 'anime';
+    case 'anime': case 'animeEntry': case 'animeStudio': case 'animeStaff': return 'anime';
     case 'manga': case 'mangaPage': case 'mangaWork': case 'mangaRead': return 'manga';
     case 'tv': case 'tvTitle': return 'tv';
     case 'videos': case 'courses': return 'videos';
     case 'files': case 'pick': case 'openWith': return 'files';
     case 'subs': return 'subs';
     case 'capture': return 'capture';
+    case 'fonts': return 'fonts';
+    case 'gif': return 'gif';
+    case 'extra': return r.page === 'scenes' ? 'videos' : 'downloads';
     case 'search': return 'search';
     case 'find': return 'find';
     default: { const never: never = r; return never; }

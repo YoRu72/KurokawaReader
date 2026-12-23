@@ -89,7 +89,7 @@ html:not(.pc) .col-item-top .icon-btn, html:not(.pc) .prof-row .icon-btn, html:n
 
 /* ---- the computer's home layout */
 .dc-row-off, .dc-hero-off { display: none !important; }
-html.pc .body.dc-page.dc-compact { --card-base: clamp(136px, 11vw, 172px); --card-gap: 12px; }
+html.pc .body.dc-page.dc-compact { --card-base: calc(clamp(136px, 11vw, 172px) * var(--card-scale, 1)); --card-gap: 12px; }
 html.pc .body.dc-page.dc-compact > .dc-rail { margin-block: 0; }
 html.pc .body.dc-page.dc-nohero { padding-top: 12px; }
 .dc-foot { display: flex; justify-content: center; padding: 24px 0 40px; }
@@ -324,9 +324,10 @@ html:not(.pc) .hl-renamed { min-height: 48px; }
 .lib-seg button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
 .lib-pane { flex: 1 1 auto; max-width: 420px; }
 .lib-pane button { flex: 1 1 0; }
-.lib-feat { height: 40px; gap: 6px; margin-inline-start: auto; }
-.lib-feat svg { width: 16px; height: 16px; }
-html:not(.pc) .lib-seg button, html:not(.pc) .lib-feat, html:not(.pc) .hist-type { min-height: 48px; height: 48px; }
+.lib-feat, .lib-ratings-btn, .lib-wrapped-btn { height: 40px; gap: 6px; }
+.lib-panes > .lib-seg + .chip { margin-inline-start: auto; }
+.lib-panes > .chip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+html:not(.pc) .lib-seg button, html:not(.pc) .lib-panes > .chip, html:not(.pc) .hist-type { min-height: 48px; height: 48px; }
 .lib-count { margin-inline-start: 6px; font-size: .86em; font-weight: 600; opacity: .72; font-variant-numeric: tabular-nums; }
 .lib-hero-box { margin-bottom: 16px; }
 .lib-hero .dc-hero { border-radius: var(--sh-xl, 24px); }
@@ -337,6 +338,7 @@ html.pc .lib-hero .dc-hero { --dc-bleed: 0px; height: clamp(300px, 40vh, 400px);
 html.pc .lib-hero .dc-hero-track { inset: 0; }
 html.pc .lib-hero .dc-hero-slide { -webkit-mask-image: none; mask-image: none; }
 html.pc .lib-hero .dc-hero-text { bottom: 48px; inset-inline-start: 40px; }
+html.pc .lib-hero .dc-hero-dots { inset-inline-start: 36px; }   /* (the lit dot's own start on the text's) */
 html.pc .lib-hero .dc-hero-desc { -webkit-line-clamp: 2; }
 html.pc .lib-hero .dc-hero-logo { max-height: 80px; }
 .hist-bar { gap: 10px; }
@@ -357,7 +359,6 @@ html:not(.pc) .hist-eps { grid-template-columns: repeat(auto-fill, minmax(min(10
 .hist-rm { position: absolute; top: 6px; inset-inline-end: 6px; z-index: 2; width: 36px; height: 36px; border-radius: 50%; background: rgb(10 12 16 / .78); color: #fff; opacity: 0; transition: opacity var(--dur-short, .15s); }
 .hist-rm svg { width: 18px; height: 18px; }
 .hist-cell:hover .hist-rm, .hist-cell:focus-within .hist-rm { opacity: 1; }
-.hist-empty h3 { margin: 4px 0; }
 .hist-eps .dc-cont { display: block; }
 /* ---- the play queue (views/queueSheet.ts): a row each — handle, place, picture, name and what it is, ↑/↓, play, remove */
 .q-list.ro-list { display: flex; flex-direction: column; gap: 6px; }
@@ -432,3 +433,10 @@ html:not(.pc) .hook-test { min-height: 48px; }
 .lib-part:empty { display: none; }
 /* (A card's «3 / 24» stands above its progress bar, not on it.) */
 .kc-pic:has(> .kc-bar) > .anime-badge { bottom: 18px; }
+/* A title's genres over the rows of its card's menu (views/tagTap.ts): one row to be pushed along on a phone, wrapped beside a mouse. */
+.tag-row { display: flex; gap: var(--tap-gap, 8px); min-height: var(--tap, 48px); padding: 0 16px 8px; margin: 0 -16px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.tag-row::-webkit-scrollbar { display: none; }
+.tag-row > .chip { flex: none; }
+html.pc .tag-row { flex-wrap: wrap; overflow: visible; margin: 0; padding: 4px 8px 8px; }
+.tag-menu .dest-row .grow { display: grid; gap: 2px; text-align: start; } .tag-menu .dest-row small { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-also svg { width: 14px; height: 14px; margin-inline-start: 4px; }

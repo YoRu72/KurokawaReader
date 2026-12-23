@@ -237,7 +237,7 @@ html[dir='rtl'] { --font-ui: var(--font-ui-ar); }
    (Canvas drawing and measuring ignore this: a context has its own wordSpacing.) */
 html[dir='rtl'] body { word-spacing: .16em; }
 :where(html[dir='rtl']) :where(button, input, select, textarea) { word-spacing: inherit; }   /* (the browser's own form-control style says «normal») */
-:where(html[dir='rtl']) :is(pre, code, kbd, samp, input[type='url'], input[type='email'], input[type='password'], input[type='number'], .hex-input, .css-box, .cover-log, .sync-uri, .al-token, .pdf-page, .pdf-page *, .textLayer, .textLayer *, .annotationLayer, .annotationLayer *, .comic-reader, .comic-reader *, [dir='ltr']):not(.kr-content, .kr-content *) { word-spacing: normal; }
+:where(html[dir='rtl']) :is(pre, code, kbd, samp, input[type='url'], input[type='email'], input[type='password'], input[type='number'], .hex-input, .css-box, .cover-log, .sync-uri, .al-token, .pdf-page, .pdf-page *, .textLayer, .textLayer *, .annotationLayer, .annotationLayer *, [dir='ltr']):not(.kr-content, .kr-content *) { word-spacing: normal; }
 /* Chinese, Japanese and Korean interfaces use the platform's own CJK sans; reading text in those scripts falls back to it too. */
 html[lang^='ja'], html[lang^='zh'], html[lang^='ko'] { --font-ui: var(--font-cjk); }
 .kr-content :is([lang^='ja'], [lang^='zh'], [lang^='ko']), .kr-content[lang^='ja'], .kr-content[lang^='zh'], .kr-content[lang^='ko'], .reader[data-lang^='ja'] .kr-content, .reader[data-lang^='zh'] .kr-content, .reader[data-lang^='ko'] .kr-content { font-family: var(--r-font), var(--font-cjk); }

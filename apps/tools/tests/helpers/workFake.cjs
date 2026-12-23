@@ -26,7 +26,7 @@ function workFake(opt) {
     async start() { calls.push({ what: 'start' }); await wait(O.start || 0); if (O.broken) throw error('crashed'); }, async stop() {}, popular: async () => ({ items: [], more: false }), latest: async () => ({ items: [], more: false }),
     search: (id, q, n, filters, signal) => via('search', id, q, signal, (s) => ({ items: s.works.filter((w) => fold(w.title).includes(fold(q)) || fold(q).includes(fold(w.title))).map((w) => entry(id, w)), more: false })),
     filters: async () => [], details: (id, url, signal) => via('details', id, url, signal, (s) => entry(id, find(s, url), true)), chapters: (id, url, signal) => via('chapters', id, url, signal, (s) => listOf(find(s, url))),
-    pages: async () => [], prefs: async () => [], setPref: async () => undefined, async openPage(id) { calls.push({ what: 'openPage', sourceId: id }); state[id] = Object.assign({}, state[id], { gate: 'open' }); return { passed: true }; },
+    pages: async (id, arg) => { calls.push({ what: 'pages', sourceId: id, arg }); return [{ src: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="440"><rect width="300" height="440" fill="#fff"/></svg>') }]; }, prefs: async () => [], setPref: async () => undefined, async openPage(id) { calls.push({ what: 'openPage', sourceId: id }); state[id] = Object.assign({}, state[id], { gate: 'open' }); return { passed: true }; },
   };
 }
 const inject = (opt) => `window.__ktMangaEngine = (${workFake.toString()})(${JSON.stringify(opt)});`;

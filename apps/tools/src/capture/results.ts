@@ -4,6 +4,7 @@
 // elsewhere, delete them, make a grid of them. Under them the scene map. Shown under the episode (by default) or in
 // a side panel (a computer) / a sheet (a phone).
 import { h, icon, iconButton, openSheet, toast, onLongPress } from '../ui/dom';
+import { menuCards } from '../views/menuCards';
 import { t, countLabel, countNum, getLang } from '../i18n';
 import { getLib, onLib, setLib } from './live';
 import { findEp, setPinned, uniqueResults, type LibItem, type LibBatch } from './library';
@@ -44,16 +45,17 @@ export function resultsPane(epId: string, o: { side: boolean; onClose?(): void }
   const batchOf = (path: string) => findEp(getLib(), epId)?.batches.find((b) => b.items.some((x) => x.path === path))?.id;
   const menu = (it: LibItem, ev?: Event) => {
     const sh = openSheet(it.name, t('close'), { stack: true, at: ev });
-    const act = (ic: string, label: string, fn: () => void, off = false) => { const b = h('button', { type: 'button', class: 'dest-row cap-menu-row', disabled: off, onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', null, label)); return b; };
+    const M = menuCards(sh); const pick = M.card(), file = M.card(), last = M.card(); const act = pick.row;
     const still = it.kind === 'still' && it.t !== undefined;
-    sh.body.append(h('div', { class: 'dest-list' },
-      ...(still ? [act('shuffle', t('capSwap'), () => void run(t('capSwap'), async () => { if (!(await swapItem(it.path))) toast(t('capSwapNone')); })),
-        act('rewind', t('capEarlier1f'), () => void run(t('capEarlier1f'), () => nudgeItem(it.path, -1))), act('fastForward', t('capLater1f'), () => void run(t('capLater1f'), () => nudgeItem(it.path, 1))),
-        act('pin', it.pinned ? t('capUnpin') : t('capPin'), () => setLib(setPinned(getLib(), it.path, !it.pinned)))] : []),
-      ...(it.kind === 'still' || (it.kind === 'gif' && it.t !== undefined && it.end !== undefined) ? [act('refresh', t('capReroll'), () => { const b = batchOf(it.path); if (b) void again(b, [it.path]); }, !!it.pinned)] : []),
-      ...(it.kind === 'gif' && it.t !== undefined ? [act('pin', it.pinned ? t('capUnpin') : t('capPin'), () => setLib(setPinned(getLib(), it.path, !it.pinned)))] : []),
-      ...(isWeb(it.path) ? [] : [act('external', t('capOpenFile'), () => void openItem(it.path)), isPc() ? act('folder', t('capShowFolder'), () => void showFolder(it.path)) : act('share', t('share'), () => void shareItems([it.path]))]),
-      act('trash', t('capRemove'), () => void (async () => { if (await confirmDelete(1)) await deleteItems([it.path]); })())));
+    if (still) {
+      act('shuffle', t('capSwap'), () => void run(t('capSwap'), async () => { if (!(await swapItem(it.path))) toast(t('capSwapNone')); }));
+      act('stepBack', t('capEarlier1f'), () => void run(t('capEarlier1f'), () => nudgeItem(it.path, -1))); act('stepFwd', t('capLater1f'), () => void run(t('capLater1f'), () => nudgeItem(it.path, 1)));
+      act('pin', it.pinned ? t('capUnpin') : t('capPin'), () => setLib(setPinned(getLib(), it.path, !it.pinned)));
+    }
+    if (it.kind === 'still' || (it.kind === 'gif' && it.t !== undefined && it.end !== undefined)) act('refresh', t('capReroll'), () => { const b = batchOf(it.path); if (b) void again(b, [it.path]); }, { disabled: !!it.pinned });
+    if (it.kind === 'gif' && it.t !== undefined) act('pin', it.pinned ? t('capUnpin') : t('capPin'), () => setLib(setPinned(getLib(), it.path, !it.pinned)));
+    if (!isWeb(it.path)) { file.row('external', t('capOpenFile'), () => void openItem(it.path)); if (isPc()) file.row('folder', t('capShowFolder'), () => void showFolder(it.path)); else file.row('share', t('share'), () => void shareItems([it.path])); }
+    last.row('trash', t('capRemove'), () => void (async () => { if (await confirmDelete(1)) await deleteItems([it.path]); })(), { danger: true });
   };
   const tile = (it: LibItem, list: LibItem[]) => {
     // (A clip: its still — videoStill.ts: the phone's or mpv's own frame, never a <video> there.)

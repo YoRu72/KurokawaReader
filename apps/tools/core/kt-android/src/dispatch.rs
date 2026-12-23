@@ -125,6 +125,11 @@ pub const METHODS: &[&str] = &[
     "cast.stop",
     "cast.status",
     "cast.tls",
+    // 0.28: the app's own GIF encoder (src/gifcall.rs; kt-core's gifenc)
+    "gif.open",
+    "bytes.gifFrame",
+    "gif.finish",
+    "gif.cancel",
 ];
 
 /// Bytes in, bytes out: what the JNI function hands over.
@@ -149,6 +154,7 @@ fn call_raw(m: &str, args: &[u8], data: &[u8]) -> Result<Vec<u8>, String> {
         "bytes.megaCtr" => crate::httpcall::mega_ctr(args, data),
         // (M4)
         "bytes.scrTrack" | "bytes.moShift" | "bytes.inpaint" | "bytes.hlsVariants" | "bytes.hlsMedia" => crate::m4call::call_raw(m, args, data),
+        "bytes.gifFrame" => crate::gifcall::frame(args, data),
         _ => Err(format!("no such method: {}", m)),
     }
 }
@@ -204,6 +210,7 @@ pub fn call_json(m: &str, a: &J) -> Result<J, String> {
         m if m.starts_with("fj.") || m.starts_with("ar.") || m.starts_with("vt.") || m.starts_with("rm.") => crate::m5call::call(m, a),
         // (Casting to a television: found, loaded and followed by kt-core's cast/.)
         m if m.starts_with("cast.") => kt_core::cast::call(m, a),
+        m if m.starts_with("gif.") => crate::gifcall::call(m, a),
 
         _ => Err(format!("no such method: {}", m)),
     }

@@ -57,6 +57,10 @@ export interface Settings {
    *  each used instead of the chosen one when set and still in the library (theme/animbg.ts variantOf). */
   wallLight?: string; wallTall?: string;
   /** Corners and spacing over any theme's: «theme» (unset) keeps the theme's own (styles/tools.css). */
+  /** The posters' size, a percentage of the app's own (70–140), and their names under them (off: pictures alone). */
+  cardSize?: number; cardNames?: boolean;
+  /** The mark on anime being dubbed in English (on unless turned off); subtitles chosen before a video starts (off unless turned on). */
+  animeDub?: boolean; subsBefore?: boolean;
   uiCorners?: 'square' | 'subtle' | 'round' | 'pill'; uiDensity?: 'comfortable' | 'compact'; animBgReact?: 'off' | 'subtle' | 'lively';
   /** A computer's own background mixes (theme/sceneMix.ts): stored as made, never trusted — cleaned (cleanMixes) on every
    *  read; chosen as animBg «scene:mix:<id>». They travel in the settings backup with the rest. */
@@ -197,6 +201,8 @@ export interface Settings {
   dl?: import('./views/downloadsOptions').DlPrefs;
   /** The clipboard watched for links (asked before adding), and the schedule downloads run in. */
   clipboardWatch: boolean;
+  /** «Continue» outside the app: the phone's icon menu and widget, the computer's taskbar menu (home/push.ts; on by default). A phone: a small bar offers a link copied elsewhere (ui/pasteBar.ts; on by default). A download row's swipe: pause to one side and remove to the other (default), the other way round, or none. */
+  homeTile?: boolean; pasteBar?: boolean; dlSwipe?: 'pause' | 'remove' | 'off';
   /** A post's link (X, Instagram, Bluesky, Reddit, Telegram…) opens its photos and videos at once (off: «Show them» first). */
   socialAuto?: boolean;
   /** Torrent options (another app's): peer discovery, encryption, when seeding stops (0 = never). */
@@ -251,6 +257,8 @@ export interface Settings {
   bluRayFirst?: boolean;
   /** Download season: the groups taken a season or episodes from (or picked by hand) there, and when (a small bonus next time; at most 20). */
   seasonLearned?: Record<string, number>;
+  /** Films and series on the disk (tv/disk.ts): the folders read, and the downloads folder with them unless turned off. */
+  tvDiskDirs?: string[]; tvDiskDownloads?: boolean;
   /** The TV & Movies add-on: the stream service's options, and the series followed. */
   tv?: Partial<import('./tv/torrentio').TvPrefs>;
   tvFollows?: import('./tv/library').Follow[];
@@ -418,6 +426,9 @@ export function applyChrome(s: Settings = current): void {
   // (The menu's style: read by the CSS only on a computer — html.pc[data-menu='rail'], styles/pclayout.css.)
   html.dataset.menu = s.menuStyle === 'rail' ? 'rail' : 'panel';
   // (Corners and spacing chosen over the theme's — Appearance; the CSS reads them.)
+  // (The cards' own size and the names under them: styles/cards.css.)
+  if (s.cardSize && s.cardSize !== 100) html.style.setProperty('--card-scale', String(s.cardSize / 100)); else html.style.removeProperty('--card-scale');
+  if (s.cardNames === false) html.dataset.cardNames = 'off'; else delete html.dataset.cardNames;
   if (s.uiDensity) html.dataset.density = s.uiDensity;
   if (s.uiCorners) html.dataset.corners = s.uiCorners; else delete html.dataset.corners;
   // (The interface's font: its module only when one is chosen, or to give the app's own back.)

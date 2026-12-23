@@ -93,7 +93,7 @@ const ORDER = ['setup', 'playback', 'languages', 'addons', 'downloads', 'appeara
     await p.evaluate(() => { window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' })); }); await p.waitForTimeout(500);
     check(L('the browser\'s resize-observer notice is never shown as an error'), !(await p.$$eval('.toast', (ts) => ts.some((x) => /ResizeObserver/.test(x.textContent)))));
     await back();
-    const q = AR ? 'حجم التخزين المؤقّت' : 'buffer'; await p.fill('.settings-search', q); await p.waitForTimeout(250);
+    const q = AR ? 'حجم التخزين المؤقت' : 'buffer'; await p.fill('.settings-search', q); await p.waitForTimeout(250);
     await p.locator('.kset-rail-results .kset-rail-kid').last().click(); await p.waitForTimeout(700);
     const lit = await p.evaluate(() => { const r = document.querySelector('.kset-jumped'); if (!r) return null; const b = r.getBoundingClientRect(); return { inView: b.top >= 0 && b.bottom <= innerHeight && b.height > 0, sub: r.closest('.set-sub')?.dataset.sub }; });
     check(L(`a setting found («${q}») and tapped: its page shown, the row in view and lit`), !!lit && lit.inView && (await level()) === 'page', lit);

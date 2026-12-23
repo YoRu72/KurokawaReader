@@ -34,6 +34,7 @@ import { liveRows } from '../liveUpdates';
 import { profileRows } from './profilesUi';
 import { collectionsSheet } from './libraryUi';
 import { cwPrefs, setCw, CW_MIN_CHOICES } from '../library/continueWatching';
+import { homeTileRows } from '../home/rows';
 import { FRAME_DAYS, frameDays, setFrameDays, clearFrames } from '../library/cwFrames';
 import { getPrefs, updatePrefs } from '../player/prefs';
 import { keepRunningOf } from '../downloads/keepRunning';
@@ -208,7 +209,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       row(t('ssPreview'), h('button', { type: 'button', class: 'btn tonal small ss-preview', onclick: () => void import('../ui/screensaver').then((m) => m.show(true)) }, icon('moon'), t('ssPreviewBtn')))));
     if (pc() && s.menuStyle !== 'rail') appearance.querySelector(':scope > .menu-style-row')?.after(railWidthRow());
     const eng = getEngine();
-    const dirLabel = h('span', { class: 'src', dir: 'ltr' }, s.downloadDir || t('defaultFolder'));
+    const dirLabel = h('span', { class: 'src', dir: 'auto' }, s.downloadDir || t('defaultFolder'));
     const canPick = !!(window.kurokawaTools?.pickDir || ktPlugin());
     // Connection (Prism's): the name given to servers, tries, how long to wait, a proxy, a file already there.
     const NET = { uaMode: 'app' as const, ua: '', retries: 5, timeout: 60, proxy: '', conflict: 'rename' as const, ...(s.net ?? {}) };
@@ -268,6 +269,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
           row(t('bindIface'), (() => { const b = pickButton(t('bindIface'), [['', t('bindAny')], ...(tor.bindIface ? [[tor.bindIface, tor.bindIface] as [string, string]] : [])], tor.bindIface ?? '', (v) => set({ bindIface: v }), t('close')); void (ktPlugin() as unknown as { interfaces?(): Promise<{ interfaces: { name: string; vpn: boolean }[] }> } | null)?.interfaces?.().then((r) => { const nb = pickButton(t('bindIface'), [['', t('bindAny')], ...r.interfaces.map((x) => [x.name, x.vpn ? `${x.name} · VPN` : x.name] as [string, string])], getSettings().torrent.bindIface ?? '', (v) => set({ bindIface: v }), t('close')); b.replaceWith(nb); }).catch(() => undefined); return b; })(), t('bindIfaceHint')),
           toggle(t('anonymousMode'), !!tor.anonymous, (v) => set({ anonymous: v }), t('anonymousHint')))]; })() : []),
       toggle(t('clipboardWatch'), s.clipboardWatch, (v) => updateSettings({ clipboardWatch: v }), t('clipboardWatchHint')),
+      ...(nativePlatform() === 'android' ? [toggle(t('pbSetting'), s.pasteBar !== false, (v) => updateSettings({ pasteBar: v }), t('pbSettingHint'))] : []),
+      ...(pc() ? [] : [row(t('dlSwipe'), pickButton(t('dlSwipe'), [['pause', t('dlSwipePause')], ['remove', t('dlSwipeRemove')], ['off', t('dlSwipeOff')]], s.dlSwipe ?? 'pause', (v) => updateSettings({ dlSwipe: v as 'pause' }), t('close')))]),
       toggle(t('socialAuto'), s.socialAuto !== false, (v) => updateSettings({ socialAuto: v }), t('socialAutoHint')),
       h('div', { class: 'row' }, h('span', null, t('rulesTitle'), h('small', { class: 'src' }, t('rulesHint'))), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../downloads/rules').then((m) => m.rulesSheet()) }, icon('filter'), t('rulesEdit'))),
       ...(nativePlatform() === 'android' ? [h('div', { class: 'row' }, h('span', null, t('cookiesTitle'), h('small', { class: 'src' }, t('cookiesHint'))), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../downloads/cookies').then((m) => m.cookiesSheet()) }, icon('key'), t('cookiesManage')))] : []),
@@ -308,7 +311,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
           const bits: string[] = [t('addonVersion', { v })]; if (here && st?.at) bits.push(t('addonUpdatedAt', { d: when(st.at) }));
           const wait = needsApp(a) && (!here || v !== a.version);
           const fail = here && st?.failed && st.failed.version === a.version && v !== a.version ? t('addonUpdateFailed', { v: st.failed.version, why: why[st.failed.kind] }) : '';
-          return h('small', { class: 'src addon-ver', dir: 'auto' }, h('span', { dir: 'auto' }, bits.join(' · ')), wait ? h('span', { class: 'addon-needs-app' }, ` · ${t('addonNeedsApp')}`) : null, fail ? h('span', { class: 'addon-failed' }, ` · ${fail}`) : null);
+          return h('small', { class: 'src addon-ver' }, h('span', { dir: 'auto' }, bits.join(' · ')), wait ? h('span', { class: 'addon-needs-app' }, ` · ${t('addonNeedsApp')}`) : null, fail ? h('span', { class: 'addon-failed' }, ` · ${fail}`) : null);
         };
         if (!parents.length) { addonsBox.replaceChildren(h('p', { class: 'src' }, t('addonsNone'))); return; }
         const rowOf = (a: AddonEntry, child = false): HTMLElement => {
@@ -324,10 +327,14 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
           // (The Subtitles add-on always has its gear: «Find subtitles automatically» is there, keys or none.)
           const subsGroup = a.kind === 'subtitles' && installed(a.id);
           const gear = withSettings.length || subsGroup ? iconButton('settings', t('addonSettings'), () => addonSettingsSheet(withSettings.length ? withSettings : [a], lang), { text: true }) : null;
+          // (The Fonts page is part of the app: opened from here whether or not it has its place in the menu. The GIF section: once added.)
+          const page = a.kind === 'fonts' ? ['type', '/fonts'] : a.kind === 'gif' && on ? ['gif', '/gif'] : null;
           if (!pc()) { const upNow = on && upd.includes(a.id); const list = withSettings.length ? withSettings : [a]; const name = nameOf(a, lang);
             return addonRow({ id: a.id, icon: a.icon ?? 'puzzle', name, desc: descOf(a, lang), line: () => (builtIn ? h('small', { class: 'src' }, t('addonBuiltIn')) : lineOf(a)), includes: kids.length ? t('addonIncludesN', { n: localDigits(kids.length) }) : '', on, act: builtIn && !upNow ? null : btn, actInRow: !on || upNow,
+              open: page ? { icon: page[0], run: () => navigate(page[1]) } : undefined,
               options: gear ? (note) => addonSettingsSheet(list, lang, { note, title: name }) : null }); }
-          return h('div', { class: 'addon-row' + (child ? ' child' : ''), dataset: { id: a.id } }, icon(a.icon ?? 'puzzle'), h('div', { class: 'grow' }, h('b', { dir: 'auto' }, nameOf(a, lang)), ...clampable(h('small', { class: 'src', dir: 'auto' }, descOf(a, lang)), t('more'), t('showLess')), lineOf(a), kids.length ? h('small', { class: 'src' }, t('addonIncludesN', { n: localDigits(kids.length) })) : null), h('div', { class: 'row-btns' }, gear, btn));
+          const open = page ? h('button', { type: 'button', class: 'btn small tonal', 'data-act': 'addon-open', onclick: () => navigate(page[1]) }, icon(page[0]), t('open')) : null;
+          return h('div', { class: 'addon-row' + (child ? ' child' : ''), dataset: { id: a.id } }, icon(a.icon ?? 'puzzle'), h('div', { class: 'grow' }, h('b', { dir: 'auto' }, nameOf(a, lang)), ...clampable(h('small', { class: 'src', ...(a.descriptions?.[lang] ? {} : { dir: 'auto' }) }, descOf(a, lang)), t('more'), t('showLess')), lineOf(a), kids.length ? h('small', { class: 'src' }, t('addonIncludesN', { n: localDigits(kids.length) })) : null), h('div', { class: 'row-btns' }, open, gear, btn));
         };
         addonsBox.replaceChildren(...parents.map((a) => rowOf(a)));
       } catch (e) { addonsBox.replaceChildren(h('p', { class: 'src' }, t('addonsFailed', { error: String((e as Error).message ?? e) }))); }
@@ -367,7 +374,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       return card('episodes', t('episodesTitle'), h('p', { class: 'hint' }, t('episodesHint')),
         row(t('episodesAfter'), pickButton(t('episodesAfter'), [['keep', t('episodesKeep')], ['watched', t('episodesWhenWatched')], ['days', t('episodesAfterDays')]], ec.mode, (v) => { updateSettings({ episodeCache: { ...ec, mode: v as 'keep' } }); rerender(); }, t('close'))),
         ec.mode === 'days' ? row(t('episodesDays'), numberField(ec.days, (v) => updateSettings({ episodeCache: { ...ec, days: Math.max(1, Math.min(365, v)) } }), { min: 1, max: 365 })) : null,
-        use, h('div', { class: 'row-actions wrap kt-ep-dels' }, del(true), del(false)));
+        use, h('div', { class: 'row-actions wrap kt-ep-dels' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => navigate('/space') }, icon('storage'), t('spcTitle')), del(true), del(false)));
     })() : null;
     // Streaming: what becomes of an episode that was only downloaded to be watched now, once the player is left
     // (asked each time until a choice is remembered in the question itself).
@@ -400,7 +407,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // (H13a: one Backup card — saved and restored by sections, sign-ins only when asked for; views/backupSheet.ts.)
     const backup = card('backup', t('backup'), h('p', { class: 'hint' }, t('backupHint')), h('div', { class: 'row-actions wrap' },
       h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'backup-save', onclick: () => void import('./backupSheet').then((m) => m.saveBackupSheet(APP_VERSION)) }, icon('download'), t('backupSave')),
-      h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'backup-restore', onclick: () => void import('./backupSheet').then((m) => m.restoreBackupPick()) }, icon('upload'), t('backupRestore'))));
+      h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'backup-restore', onclick: () => void import('./backupSheet').then((m) => m.restoreBackupPick()) }, icon('upload'), t('backupRestore')),
+      // (The Manga library has a file of its own, which other manga apps read and write too.)
+      s.addons.includes('manga') ? h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'backup-manga', onclick: () => navigate('/manga/backup') }, icon('book'), t('mbkTitle')) : null));
     // The Archives add-on (HatchZip): unpacking downloads, the space margin, verify first, closing when done.
     let archives: HTMLElement | null = null;
     if (s.addons.includes('archives')) { archives = card('archives', t('archivesSection'), toggle(t('autoUnpackSubs'), s.autoUnpackSubs, (v) => updateSettings({ autoUnpackSubs: v })), toggle(t('autoUnpackAll'), s.autoUnpackAll, (v) => updateSettings({ autoUnpackAll: v }), t('autoUnpackAllHint'))); void import('./extract').then((m) => archives!.append(...m.archiveSettingsRows(row, toggle))); }
@@ -409,7 +418,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // (What Settings says here is the default again: a choice kept from the sheet for the same thing gives way to it.)
     const dflt = (keys: string[]): { videoOpts?: Record<string, unknown> } => { const k = getSettings().videoOpts; if (!k) return {}; const o: Record<string, unknown> = { ...k }; for (const x of keys) delete o[x]; return { videoOpts: o }; };
     if (s.addons.includes('video')) {
-      const ver = h('small', { class: 'src', dir: 'ltr' }, '…');
+      const ver = h('small', { class: 'src', dir: 'auto' }, '…');
       void import('../video/ytdlp').then(async (m) => { const v = await m.videoVersion(); ver.textContent = v ?? t('videoGetting'); });
       const upd = h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { upd.disabled = true; try { ver.textContent = (await (await import('../video/updateAsk')).updateAndSay()) ?? ''; } catch { /* said */ } upd.disabled = false; } }, icon('refresh'), t('videoUpdate')) as HTMLButtonElement;
       video = card('video', t('videoKind'),
@@ -537,6 +546,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
         toggle(t('cwSetting'), cw.on, (v) => setC({ on: v }), t('cwSettingHint')),
         ...(cw.on ? [row(t('cwMin'), pickButton(t('cwMin'), CW_MIN_CHOICES.map((n) => [String(n), `${localDigits(n)}%`] as [string, string]), String(cw.minPct), (v) => setC({ minPct: Number(v) }), t('close')), t('cwMinHint', { n: localDigits(getPrefs().watchedAt || 90) })),
           toggle(t('cwNextUp'), cw.nextUp, (v) => setC({ nextUp: v }), t('cwNextUpHint')),
+          ...homeTileRows({ toggle, row }, rerender),
           row(t('cwFrames'), h('div', { class: 'cw-frames' }, pickButton(t('cwFrames'), FRAME_DAYS.map((n) => [String(n), n ? countDays(n) : t('cwFramesOff')] as [string, string]), String(frameDays()), (v) => { setFrameDays(Number(v)); rerender(); }, t('close')),
             frameDays() ? h('button', { type: 'button', class: 'btn tonal small cw-frames-clear', onclick: () => void clearFrames().then(() => toast(t('cwFramesCleared'))).catch(() => undefined) }, icon('trash'), t('cwFramesClear')) : null), t('cwFramesHint')),
           ...(Object.keys(cw.removed).length ? [row(t('cwRemovedN', { n: localDigits(Object.keys(cw.removed).length) }), h('button', { type: 'button', class: 'btn tonal small cw-restore', onclick: () => { const was = cwPrefs(); setC({ removed: {} }); offerUndo(t('cwRestored'), () => { setCw(was); rerender(); }); } }, icon('undo'), t('cwRestore')))] : [])] : []),
@@ -697,7 +707,7 @@ function fontRows(desktop: boolean): HTMLElement[] {
     h('div', { class: 'kt-fontdir-group', 'data-row': 'fontdir' }, h('span', { class: 'kt-fontdir-title' }, desktop ? t('fontsDirPc') : t('fontsDirPhone2')), folderBox),
     file,
     // (Online fonts: its group drawn by its own module, loaded with this page — never at the start.)
-    (() => { const box = h('div', { class: 'kt-fontdir-group kt-fn-group', 'data-row': 'onlinefonts' }); void import('../player/fontNet/ui').then((m) => m.onlineFontsGroup(box, desktop)); return box; })(),
+    (() => { const box = h('div', { class: 'kt-fontdir-group kt-fn-group', 'data-row': 'onlinefonts' }); void import('../player/fontNet/ui').then((m) => m.onlineFontsGroup(box)); return box; })(),
   ];
 }
 
@@ -739,7 +749,7 @@ function recorderSheet(m: typeof import('../downloads/recorder')): void {
 /** An add-on's name in the app's language while the add-on index has not come (offline, or still loading) — never
  *  its id. */
 function localAddonName(id: string): string {
-  const k: Record<string, string> = { anime: 'navAnime', manga: 'navManga', tv: 'navTv', player: 'playerSection', video: 'ruleKindVideo', subtitles: 'navSubs', files: 'filesTitle', 'torrent-search': 'torrentSearch' };
+  const k: Record<string, string> = { anime: 'navAnime', manga: 'navManga', tv: 'navTv', player: 'playerSection', video: 'ruleKindVideo', subtitles: 'navSubs', files: 'filesTitle', fonts: 'navFonts', gif: 'navGif', 'torrent-search': 'torrentSearch' };
   return k[id] ? t(k[id] as 'navAnime') : id;
 }
 

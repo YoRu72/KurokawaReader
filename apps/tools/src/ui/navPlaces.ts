@@ -1,6 +1,7 @@
 // The places of the bottom bar (the side rail on a computer), each with its icon, its name's key and its page: those
 // the installed add-ons bring, Settings last. The reader orders them and leaves some off (Settings → The app).
 import type { Settings } from '../settings';
+import { canBrowse } from '../browser';
 
 export function navPlacesAll(s: Settings): [id: string, icon: string, key: string, path: string][] {
   return [
@@ -12,11 +13,18 @@ export function navPlacesAll(s: Settings): [id: string, icon: string, key: strin
     ...(s.addons.includes('player') && s.videosTab !== false ? [['videos', 'playCircle', 'navVideos', '/videos'] as [string, string, string, string]] : []),
     // (Capture: stills, grids and GIFs from episodes — the player's own, so there whenever the player is.)
     ...(s.addons.includes('player') ? [['capture', 'aperture', 'navCapture', '/capture'] as [string, string, string, string]] : []),
+    ...(s.addons.includes('gif') ? [['gif', 'gif', 'navGif', '/gif'] as [string, string, string, string]] : []),
     ...(s.addons.includes('files') ? [['files', 'folder', 'navFiles', '/files'] as [string, string, string, string]] : []),
     ...(s.addons.includes('subtitles') ? [['subs', 'subtitles', 'navSubs', '/subs'] as [string, string, string, string]] : []),
+    ...(s.addons.includes('fonts') ? [['fonts', 'type', 'navFonts', '/fonts'] as [string, string, string, string]] : []),
+    // (The app's own browser: opened over the app, so it is no page here.)
+    ...(canBrowse() ? [['browser', 'globe', 'navBrowser', ''] as [string, string, string, string]] : []),
     ['settings', 'settings', 'navSettings', '/settings'],
   ];
 }
+
+/** The places left off: the reader's own choice; until one is made, a phone leaves the browser off its bar (its button is on the Downloads page). */
+export const hiddenPlaces = (s: Settings): string[] => s.navHidden ?? (window.kurokawaTools ? [] : ['browser']);
 
 /** A name for the phone's bar where the place's own is too wide for its slot (six at 360 px): main.ts fitNavLabels. */
 export const SHORT: Record<string, string> = { downloads: 'navDownloadsShort', search: 'navSearchShort', tv: 'navTvShort', capture: 'navCaptureShort', subs: 'navSubsShort', files: 'navFilesShort' };

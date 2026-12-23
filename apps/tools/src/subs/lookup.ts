@@ -56,8 +56,9 @@ export { bestCard, fileTitle, type CardHint } from './cardPick';
 export async function enrich(c: TitleCard): Promise<TitleCard> {
   if (c.kind === 'anime' && c.ids.anilist) { const ids = await al.idsOf(c.ids.anilist).catch(() => ({} as al.IdMap)); c.ids = { ...c.ids, imdb: c.ids.imdb ?? ids.imdb, tvdb: c.ids.tvdb ?? ids.tvdb, anidb: c.ids.anidb ?? ids.anidb, kitsu: c.ids.kitsu ?? ids.kitsu, mal: c.ids.mal ?? ids.mal, tmdb: c.ids.tmdb ?? ids.tmdb }; }
   if (c.kind === 'anime' && c.ids.anilist && !c.epMap) {
-    const r = await request(`https://api.ani.zip/mappings?anilist_id=${c.ids.anilist}`).catch(() => null);
-    if (r?.status === 200) { try { const j = JSON.parse(r.body) as { episodes?: Record<string, { seasonNumber?: number; episodeNumber?: number }>; mappings?: Record<string, unknown> }; const map: Record<number, { s: number; e: number }> = {}; for (const [k, v] of Object.entries(j.episodes ?? {})) { const n = Number(k); if (n > 0 && v.seasonNumber && v.episodeNumber) map[n] = { s: v.seasonNumber, e: v.episodeNumber }; } c.epMap = map; const m = j.mappings ?? {}; c.ids.imdb ??= typeof m.imdb_id === 'string' ? m.imdb_id : undefined; c.ids.tvdb ??= typeof m.thetvdb_id === 'number' ? m.thetvdb_id : undefined; } catch { /* none */ } }
+    // (The show's own record — anime/info —, which its page and the stream search share: nothing asked twice.)
+    const i = await (await import('../anime/info/index')).infoOf(c.ids.anilist, undefined, true).catch(() => null);
+    if (i && (i.at || i.eps.size)) { const map: Record<number, { s: number; e: number }> = {}; for (const [n, v] of i.eps) if (n > 0 && v.s && v.e) map[n] = { s: v.s, e: v.e }; c.epMap = map; c.ids.imdb ??= i.ids.imdb; c.ids.tvdb ??= i.ids.tvdb; }
   }
   if (c.kind === 'series' && c.ids.imdb && !c.seasons) { const r = await request(`https://v3-cinemeta.strem.io/meta/series/${c.ids.imdb}.json`).catch(() => null); if (r?.status === 200) { const m = (JSON.parse(r.body) as { meta?: { videos?: { season: number }[] } }).meta; if (m?.videos) c.seasons = Math.max(0, ...m.videos.map((v) => v.season)); } }
   return c;
@@ -68,9 +69,8 @@ export async function enrich(c: TitleCard): Promise<TitleCard> {
 export async function airDate(c: TitleCard, season?: number, episode?: number): Promise<string | undefined> {
   try {
     if (c.kind === 'anime' && c.ids.anilist && episode != null) {
-      const r = await request(`https://api.ani.zip/mappings?anilist_id=${c.ids.anilist}`); if (r.status !== 200) return undefined;
-      const e = (JSON.parse(r.body) as { episodes?: Record<string, { airdate?: string; airDate?: string; airDateUtc?: string }> }).episodes?.[String(episode)];
-      return e?.airDateUtc || e?.airdate || e?.airDate || undefined;
+      const e = (await (await import('../anime/info/index')).infoOf(c.ids.anilist)).eps.get(episode);
+      return e?.airUtc || e?.air || undefined;
     }
     if (!c.ids.imdb) return undefined;
     const r = await request(`https://v3-cinemeta.strem.io/meta/${c.kind === 'movie' ? 'movie' : 'series'}/${c.ids.imdb}.json`); if (r.status !== 200) return undefined;

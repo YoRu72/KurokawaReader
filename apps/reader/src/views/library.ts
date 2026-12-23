@@ -5,7 +5,7 @@ import { h, icon, iconButton, toast, hideToast, clear, coverColors, openSheet, a
 import { onBack } from '../ui/backstack';
 import { brandIcon } from '../ui/brandIcon';
 import { onHoldOrContext } from '../ui/hold';
-import { t, formatBytes, formatDate, countBooks, localDigits, formatDuration, getLang, countMinutes, countChapters, countVolumes, formatLabel } from '../i18n';
+import { t, formatBytes, formatDate, countBooks, localDigits, formatDuration, getLang, countMinutes, countChapters, countVolumes, countPages, formatLabel } from '../i18n';
 import { partOf } from '../series';
 import { langKeyOf, languagesOf, langLabel } from '../booklang';
 import { searchFormOf, safeDecode } from '../formats/types';
@@ -554,7 +554,7 @@ export function libraryView(): HTMLElement {
     const doneAt = getSettings().doneMark;
     // The mark: how far the book is read, and «read» once it is (the one takes the other's place).
     const isNew = book.addedAt > lastVisit && !book.lastOpenedAt;
-    const doneBadge = done && getSettings().showDone ? h('span', { class: `badge done at-${doneAt}` }, icon('check'), t('doneBadge')) : !done && pct > 0 && getSettings().showProgress ? h('span', { class: `badge done pct at-${doneAt}` }, getLang() === 'ar' ? `٪${localDigits(pct)}` : `${pct}%`) : null;
+    const doneBadge = done && getSettings().showDone ? h('span', { class: `badge done at-${doneAt}` }, icon('check'), t('doneBadge')) : !done && pct > 0 && getSettings().showProgress ? h('span', { class: `badge done pct at-${doneAt}` }, getLang() === 'ar' ? `${localDigits(pct)}٪` : `${pct}%`) : null;
     const cover = h('div', { class: 'cover' + (!url && doneBadge && doneAt === 'below' ? ' mark-below' : '') },
       url ? h('img', { src: url, alt: '', loading: 'lazy', decoding: 'async' }) : h('div', { class: 'gen', style: { '--c1': c1, '--c2': c2 } as unknown as Record<string, string> }, h('div', { class: 't', dir: 'auto' }, book.title), h('div', { class: 'a', dir: 'auto' }, book.author ?? '')),
       h('span', { class: 'badges' }, pinnedHere(P.pinBook(book.id)) ? pinMark() : null, book.remote?.newChapters ? h('span', { class: 'badge alert', title: countChapters(book.remote.newChapters) }, '!', h('small', null, localDigits(book.remote.newChapters))) : null, h('span', { class: 'badge' }, formatLabel(book.format)), book.remote?.online ? h('span', { class: 'badge online', title: t('onlineBook') }, icon('cloud')) : null, doneBadge && doneAt === 'beside' ? doneBadge : null, isNew ? h('span', { class: 'badge new' }, t('newBadge')) : null),
@@ -567,7 +567,7 @@ export function libraryView(): HTMLElement {
     (cover.querySelector('.gen') as HTMLElement | null)?.style.setProperty('--c2', c2);
     const el = h('button', { class: 'book-card', role: 'listitem', type: 'button', dataset: { book: book.id, ...(pinnedHere(P.pinBook(book.id)) ? { pinned: '1' } : {}) }, 'aria-selected': String(selecting && selected.has(book.id)), title: `${book.title}${book.author ? ' — ' + book.author : ''}` },
       cover,
-      h('div', { class: 'book-meta' }, h('div', { class: 'bt', dir: 'auto' }, book.title), (() => { const o = queryWords.length ? matchedOther(book, queryWords) : null; return o ? h('small', { class: 'lib-also', dir: 'auto' }, t('alsoTitle', { x: `\u2068${o}\u2069` })) : null; })(), h('div', { class: 'ba', dir: 'auto' }, book.author ?? (book.pageCount ? `${book.pageCount} ${t('pages').toLowerCase()}` : formatBytes(book.size))), book.rating ? h('div', { class: 'stars-badge', 'aria-label': `${book.rating}/5` }, '★'.repeat(book.rating) + '☆'.repeat(5 - book.rating)) : null),
+      h('div', { class: 'book-meta' }, h('div', { class: 'bt', dir: 'auto' }, book.title), (() => { const o = queryWords.length ? matchedOther(book, queryWords) : null; return o ? h('small', { class: 'lib-also', dir: 'auto' }, t('alsoTitle', { x: `\u2068${o}\u2069` })) : null; })(), h('div', { class: 'ba', dir: 'auto' }, book.author ?? (book.pageCount ? countPages(book.pageCount) : formatBytes(book.size))), book.rating ? h('div', { class: 'stars-badge', 'aria-label': `${book.rating}/5` }, '★'.repeat(book.rating) + '☆'.repeat(5 - book.rating)) : null),
     );
     // Mouse-only: on touch screens a long press is the folder menu, and a WebView
     // drag that never ends used to leave every chip with a dashed drop outline.
@@ -1193,11 +1193,11 @@ export function libraryView(): HTMLElement {
 
   // What is on its way into the library (busy.ts): a file being downloaded as a dimmed card of its own at the
   // head of the shelf, a book being filled (a novel's chapters) dimmed under its progress — clear once done.
-  const veil = (pct: number) => h('div', { class: 'busy-veil' }, h('span', { class: 'busy-pct' }, pct >= 0 ? (getLang() === 'ar' ? `٪${localDigits(pct)}` : `${pct}%`) : ''), h('div', { class: 'busy-bar' + (pct < 0 ? ' busy-any' : '') }, h('i', { style: { width: `${Math.max(0, pct)}%` } })));
+  const veil = (pct: number) => h('div', { class: 'busy-veil' }, h('span', { class: 'busy-pct' }, pct >= 0 ? (getLang() === 'ar' ? `${localDigits(pct)}٪` : `${pct}%`) : ''), h('div', { class: 'busy-bar' + (pct < 0 ? ' busy-any' : '') }, h('i', { style: { width: `${Math.max(0, pct)}%` } })));
   const setVeil = (cover: Element, pct: number) => {
     const v = cover.querySelector(':scope > .busy-veil');
     if (!v) { cover.append(veil(pct)); return; }
-    v.querySelector('.busy-pct')!.textContent = pct >= 0 ? (getLang() === 'ar' ? `٪${localDigits(pct)}` : `${pct}%`) : '';
+    v.querySelector('.busy-pct')!.textContent = pct >= 0 ? (getLang() === 'ar' ? `${localDigits(pct)}٪` : `${pct}%`) : '';
     v.querySelector('.busy-bar')!.classList.toggle('busy-any', pct < 0);
     (v.querySelector('.busy-bar i') as HTMLElement).style.width = `${Math.max(0, pct)}%`;
   };

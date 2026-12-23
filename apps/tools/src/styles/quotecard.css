@@ -1,0 +1,21 @@
+/* Quote card (src/views/quoteCard.ts; loaded with it). Theme colours only; logical sides for Arabic. */
+html.pc .sheet.qc-sheet { width: min(860px, calc(100vw - 64px)); }
+.qc-in { display: grid; gap: 14px; }
+/* (Side by side in its window; one under the other in the player's narrow panel.) */
+html.pc .qc-sheet > .sheet-body { container: qc / inline-size; }
+@container qc (min-width: 600px) { html.pc .qc-in { grid-template-columns: minmax(0, 1.55fr) minmax(220px, 1fr); align-items: start; gap: 20px; } html.pc .qc-stage { min-height: 260px; } }
+.qc-stage { display: grid; place-items: center; min-height: 190px; max-height: 46vh; border-radius: 16px; overflow: hidden; background: var(--md-surface-container-lowest); }
+html.pc .qc-stage { max-height: 58vh; }
+.qc-canvas { display: block; aspect-ratio: var(--ar, 1.777); max-width: 100%; width: calc(46vh * var(--ar, 1.777)); max-height: 46vh; }
+html.pc .qc-canvas { width: calc(58vh * var(--ar, 1.777)); max-height: 58vh; }
+.qc-stage.busy .qc-canvas { opacity: 0; }
+.qc-stage.busy { background: linear-gradient(100deg, var(--md-surface-container) 30%, var(--md-surface-container-high) 50%, var(--md-surface-container) 70%) 0 0 / 220% 100%; animation: qc-busy 1.4s linear infinite; }
+@keyframes qc-busy { to { background-position: -220% 0; } }
+.qc-side { display: grid; gap: 10px; min-width: 0; }
+.qc-text { width: 100%; box-sizing: border-box; resize: none; font-size: 15px; line-height: 1.45; min-height: 60px; max-height: 120px; field-sizing: content; }
+.qc-shapes { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.qc-shapes .chip { min-height: 48px; }
+html.pc .qc-shapes .chip { min-height: 40px; }
+.qc-sh { display: inline-block; border: 2px solid currentColor; border-radius: 3px; box-sizing: border-box; }
+.qc-sh.frame { width: 20px; height: 12px; } .qc-sh.square { width: 14px; height: 14px; } .qc-sh.story { width: 10px; height: 17px; }
+@media (prefers-reduced-motion: reduce) { .qc-stage.busy { animation: none; } }

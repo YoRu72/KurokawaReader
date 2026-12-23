@@ -52,7 +52,7 @@ const errors = []; const check = (what, ok) => { console.log(ok ? 'ok  ' : 'FAIL
   check('a shortcut set by pressing keys', (await lastCfg())?.pc?.keys?.region === 'Control+Alt+K' && (await p.inputValue('input[name="key-region"]')) === 'Control+Alt+K');
   await p.click('input[name="key-clipboard"]'); await p.keyboard.press('Shift'); await p.keyboard.press('KeyQ'); await p.waitForTimeout(300);
   check('a key without a modifier not taken', (await lastCfg())?.pc?.keys?.clipboard === 'Alt+Shift+C');
-  await p.locator('#scr-bg .switch-row', { hasText: lang === 'ar' ? 'ابدأ مع الحاسوب' : 'Start with the computer' }).locator('input').check(); await p.waitForTimeout(400);
+  await p.locator('#scr-bg .switch-row', { hasText: lang === 'ar' ? 'التشغيل مع بدء الحاسوب' : 'Start with the computer' }).locator('input').check(); await p.waitForTimeout(400);
   check('start with the computer', (await lastCfg())?.pc?.startup === true);
   await p.click('[data-name="ocr"] [data-v="ai"]'); await p.waitForTimeout(400);
   check('read by AI', (await lastCfg())?.pc?.ocr === 'ai');

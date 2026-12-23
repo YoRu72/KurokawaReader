@@ -11,6 +11,8 @@ export interface PlayerSource { url: string; name: string; task?: Task; fileInde
   meta?: Task['meta'];
   /** Subtitles that come with an online source. */
   subtitles?: { url: string; name: string; lang?: string; isDefault?: boolean }[];
+  /** Chosen before the start (views/subsBefore.ts): turned on as if by hand, or subtitles left off. */
+  picked?: import('../subs/before').PickedSubs;
   /** Opened by another app (Android's «Kurokawa Player»): where it asked to start, and whether it wants the position back when the player closes. */
   startAt?: number; forCaller?: boolean;
   /** A stream's fresh address when the one it has expired (an online episode's server asked again). A download's

@@ -7,14 +7,14 @@
       "kind": "group",
       "name": "Torrent search",
       "names": {
-        "ar": "بحث التورنت",
+        "ar": "البحث عن تورنت",
         "ja": "トレント検索",
         "ko": "토렌트 검색",
         "zh": "种子搜索"
       },
       "description": "Search torrent sites from the Search tab; each site is an add-on of its own below.",
       "descriptions": {
-        "ar": "ابحث في مواقع التورنت من تبويب البحث؛ كلُّ موقعٍ إضافةٌ مستقلةٌ أدناه."
+        "ar": "للبحث في مواقع التورنت من تبويب البحث. كل موقع إضافة مستقلة في القائمة أدناه."
       },
       "version": "0.2.0",
       "icon": "magnet",
@@ -39,7 +39,7 @@
       "name": "Nyaa",
       "description": "Anime torrents from nyaa.si, seeders first: a picked work asked by all its names in one request, its episode with them (and its season's «S02E05», «S2 - 05»); a mirror, a category and a filter to choose.",
       "descriptions": {
-        "ar": "تورنتات الأنمي من nyaa.si، الأكثر باذرين أولًا: يُسأل عن العمل المختار بجميع أسمائه في طلبٍ واحد، ومعها حلقته (وصيغ موسمه «S02E05» و«S2 - 05»)؛ ولك أن تختار موقعًا بديلًا وقسمًا ومرشّحًا."
+        "ar": "تورنت الأنمي من nyaa.si، مرتبًا حسب عدد البذور. يبحث عن العمل المختار بكل أسمائه في طلب واحد، ومعها الحلقة وصيغ موسمها («S02E05» و«S2 - 05»). يمكنك اختيار موقع بديل وقسم وعامل تصفية."
       },
       "version": "0.3.1",
       "module": "torrent-search/nyaa.mjs",
@@ -60,7 +60,7 @@
           "id": "category",
           "label": "Category (auto: anime for a picked anime; 0_0 all, 1_0 anime, 1_2 English, 1_3 other languages, 1_4 raw, 3_0 literature, 4_0 live action)",
           "labels": {
-            "ar": "القسم (auto: الأنمي إذا اخترتَ أنمي؛ 0_0 الكل، 1_0 أنمي، 1_2 بالإنجليزية، 1_3 بلغات أخرى، 1_4 خام، 3_0 كتب، 4_0 تمثيل حي)"
+            "ar": "القسم (auto: الأنمي إذا اخترت أنمي؛ 0_0 الكل، 1_0 أنمي، 1_2 بالإنجليزية، 1_3 بلغات أخرى، 1_4 خام، 3_0 كتب، 4_0 تمثيل حي)"
           },
           "type": "select",
           "options": [
@@ -79,7 +79,7 @@
           "id": "filter",
           "label": "Filter (0 none, 1 no remakes, 2 trusted only)",
           "labels": {
-            "ar": "المرشّح (0 لا شيء، 1 بلا إعادات، 2 الموثوق فقط)"
+            "ar": "التصفية (0 بدون، 1 دون النسخ المعاد إصدارها، 2 الموثوق فقط)"
           },
           "type": "select",
           "options": [
@@ -98,7 +98,7 @@
       "name": "Torrentio",
       "description": "Films, series and anime by their IMDb or Kitsu id (from the work you pick, or found by name), with cached links when a debrid key is set.",
       "descriptions": {
-        "ar": "الأفلام والمسلسلات والأنمي بمعرّفاتها في IMDb وKitsu (من العمل الذي تختاره أو بالبحث عن اسمه)، مع روابط مخزَّنة إن أضفت مفتاح خدمة Debrid."
+        "ar": "الأفلام والمسلسلات والأنمي بمعرّفها في IMDb أو Kitsu (من العمل الذي تختاره أو بالبحث عن اسمه)، مع روابط مخزّنة عند إضافة مفتاح ديبريد."
       },
       "version": "0.2.1",
       "module": "torrent-search/torrentio.mjs",
@@ -110,7 +110,7 @@
           "id": "debrid",
           "label": "Debrid service",
           "labels": {
-            "ar": "خدمة الديبريد"
+            "ar": "خدمة ديبريد"
           },
           "type": "select",
           "options": [
@@ -128,7 +128,7 @@
           "id": "debridKey",
           "label": "Debrid API key",
           "labels": {
-            "ar": "مفتاح واجهة الديبريد"
+            "ar": "مفتاح API لخدمة ديبريد"
           },
           "type": "password"
         },
@@ -150,7 +150,7 @@
       "name": "Knaben",
       "description": "One search across many public trackers (The Pirate Bay, 1337x, Nyaa and more).",
       "descriptions": {
-        "ar": "بحث واحد في متتبِّعات عامة كثيرة (The Pirate Bay و1337x وNyaa وغيرها)."
+        "ar": "بحث واحد في متتبعات عامة كثيرة (The Pirate Bay و1337x وNyaa وغيرها)."
       },
       "version": "0.1.0",
       "module": "torrent-search/knaben.mjs",
@@ -171,7 +171,7 @@
           "id": "hideXxx",
           "label": "Hide adult results",
           "labels": {
-            "ar": "أخفِ نتائج البالغين"
+            "ar": "إخفاء المحتوى المخصص للبالغين"
           },
           "type": "toggle",
           "value": true
@@ -185,7 +185,7 @@
       "name": "The Pirate Bay",
       "description": "Through its public API.",
       "descriptions": {
-        "ar": "عبر واجهتها البرمجية العامة."
+        "ar": "عبر واجهة API العامة للموقع."
       },
       "version": "0.1.0",
       "module": "torrent-search/tpb.mjs",
@@ -197,7 +197,7 @@
           "id": "domain",
           "label": "API address",
           "labels": {
-            "ar": "عنوان الواجهة"
+            "ar": "عنوان API"
           },
           "type": "text",
           "value": "https://apibay.org"
@@ -211,7 +211,7 @@
       "name": "YTS",
       "description": "Films in small encodes, by IMDb id when a film is picked.",
       "descriptions": {
-        "ar": "أفلام بترميزات صغيرة الحجم، بمعرّف IMDb حين تختار فيلمًا."
+        "ar": "أفلام بأحجام صغيرة، بمعرّف IMDb عند اختيار فيلم."
       },
       "version": "0.1.0",
       "module": "torrent-search/yts.mjs",
@@ -223,7 +223,7 @@
           "id": "domain",
           "label": "API address",
           "labels": {
-            "ar": "عنوان الواجهة"
+            "ar": "عنوان API"
           },
           "type": "text",
           "value": "https://yts.mx"
@@ -249,7 +249,7 @@
           "id": "domain",
           "label": "API address",
           "labels": {
-            "ar": "عنوان الواجهة"
+            "ar": "عنوان API"
           },
           "type": "text",
           "value": "https://eztvx.to"
@@ -263,7 +263,7 @@
       "name": "TorrentsDB",
       "description": "Films and episodes by IMDb id (pick a work first) from many sites — EZTV, YTS, 1337x, LimeTorrents, Rutor, Torrent9, 1lou and more —, each naming its file in a season pack. Also on film and episode pages.",
       "descriptions": {
-        "ar": "الأفلام والحلقات بمعرّف IMDb (اختر العمل أولًا) من مواقع كثيرة — EZTV وYTS و1337x وLimeTorrents وRutor وTorrent9 و1lou وغيرها —، وكلُّ نتيجةٍ تسمّي ملفَّها في حزمة الموسم. وتظهر أيضًا في صفحات الأفلام والحلقات.",
+        "ar": "الأفلام والحلقات بمعرّف IMDb (اختر العمل أولًا) من مواقع كثيرة، منها EZTV وYTS و1337x وLimeTorrents وRutor وTorrent9 و1lou، مع تحديد ملف كل نتيجة داخل حزمة الموسم. تظهر النتائج أيضًا في صفحات الأفلام والحلقات.",
         "ja": "IMDb ID で映画とエピソードを検索（先に作品を選択）。EZTV、YTS、1337x、LimeTorrents、Rutor、Torrent9、1lou など多くのサイトから取得し、シーズンパック内のファイルも示します。映画・エピソードのページにも表示されます。",
         "ko": "IMDb ID로 영화와 에피소드를 찾습니다(먼저 작품 선택). EZTV, YTS, 1337x, LimeTorrents, Rutor, Torrent9, 1lou 등 여러 사이트에서 가져오며 시즌 팩 안의 파일도 알려 줍니다. 영화·에피소드 페이지에도 나옵니다.",
         "zh": "按 IMDb ID 查找电影和剧集（先选作品），来自 EZTV、YTS、1337x、LimeTorrents、Rutor、Torrent9、1lou 等众多站点，并指明季包中的对应文件。也显示在电影和剧集页面。"
@@ -296,7 +296,7 @@
       "name": "TheRARBG",
       "description": "Films and series from RARBG's heir, with many dubbed and multi-language releases: a film by its IMDb id, an episode by name with its season's packs. Also on film and episode pages.",
       "descriptions": {
-        "ar": "الأفلام والمسلسلات من وريث RARBG، وفيه إصدارات مدبلجة ومتعددة اللغات كثيرة: الفيلم بمعرّف IMDb، والحلقة باسمها مع حزم موسمها. وتظهر أيضًا في صفحات الأفلام والحلقات.",
+        "ar": "الأفلام والمسلسلات من الموقع الذي حل محل RARBG، وفيه إصدارات كثيرة مدبلجة ومتعددة اللغات: الفيلم بمعرّف IMDb، والحلقة باسمها مع حزم موسمها. تظهر النتائج أيضًا في صفحات الأفلام والحلقات.",
         "ja": "RARBG の後継サイトから映画とシリーズを検索。吹き替えや多言語リリースが豊富です。映画は IMDb ID、エピソードは名前とシーズンパックで探します。映画・エピソードのページにも表示されます。",
         "ko": "RARBG의 후계 사이트에서 영화와 시리즈를 찾습니다. 더빙·다국어 릴리스가 많습니다. 영화는 IMDb ID로, 에피소드는 이름과 시즌 팩으로 찾습니다. 영화·에피소드 페이지에도 나옵니다.",
         "zh": "从 RARBG 的继任站点查找电影和剧集，配音和多语言版本丰富：电影按 IMDb ID，剧集按名称并附带整季合集。也显示在电影和剧集页面。"
@@ -329,7 +329,7 @@
       "name": "Torrents-CSV",
       "description": "An open index of torrents seen on the DHT, many from sites that cannot be read directly; by name, seeders first. Also on film and episode pages.",
       "descriptions": {
-        "ar": "فهرسٌ مفتوح للتورنتات التي تظهر في شبكة DHT، وكثيرٌ منها من مواقع لا تُقرأ مباشرة؛ بالاسم، الأكثر باذرين أولًا. وتظهر أيضًا في صفحات الأفلام والحلقات.",
+        "ar": "فهرس مفتوح للتورنت المرصود على شبكة DHT، وكثير منه من مواقع لا يمكن قراءتها مباشرة. البحث بالاسم، والترتيب حسب عدد البذور. تظهر النتائج أيضًا في صفحات الأفلام والحلقات.",
         "ja": "DHT 上で見つかったトレントのオープンな索引。直接読めないサイトのものも多く含みます。名前で検索し、シーダーの多い順。映画・エピソードのページにも表示されます。",
         "ko": "DHT에서 보이는 토렌트의 공개 색인으로, 직접 읽을 수 없는 사이트의 것도 많습니다. 이름으로 찾고 시더가 많은 순입니다. 영화·에피소드 페이지에도 나옵니다.",
         "zh": "DHT 网络中种子的开放索引，许多来自无法直接读取的站点；按名称搜索，做种多的在前。也显示在电影和剧集页面。"
@@ -380,7 +380,7 @@
       },
       "description": "Live-action dramas and films from nyaa.si — Japanese, Korean and Chinese series, raws and fan subtitles the other sites miss. Also on film and episode pages.",
       "descriptions": {
-        "ar": "المسلسلات والأفلام الحية من nyaa.si — مسلسلات يابانية وكورية وصينية، خامًا ومترجمةً من المعجبين، مما يفوت المواقع الأخرى. وتظهر أيضًا في صفحات الأفلام والحلقات.",
+        "ar": "المسلسلات والأفلام الحية من nyaa.si: أعمال يابانية وكورية وصينية، خام أو بترجمة المعجبين، لا تجدها في المواقع الأخرى. تظهر النتائج أيضًا في صفحات الأفلام والحلقات.",
         "ja": "nyaa.si の実写ドラマと映画。日本・韓国・中国のドラマ、生データ、ファン字幕など他のサイトにないものが見つかります。映画・エピソードのページにも表示されます。",
         "ko": "nyaa.si의 실사 드라마와 영화. 일본·한국·중국 드라마, 원본(raw), 팬 자막 등 다른 사이트에 없는 것을 찾습니다. 영화·에피소드 페이지에도 나옵니다.",
         "zh": "来自 nyaa.si 的真人剧集和电影——日剧、韩剧、华语剧、生肉和字幕组版本，其他站点常常没有。也显示在电影和剧集页面。"
@@ -408,7 +408,7 @@
           "id": "category",
           "label": "Category (auto: anime for a picked anime; 0_0 all, 1_0 anime, 1_2 English, 1_3 other languages, 1_4 raw, 3_0 literature, 4_0 live action)",
           "labels": {
-            "ar": "القسم (auto: الأنمي إذا اخترتَ أنمي؛ 0_0 الكل، 1_0 أنمي، 1_2 بالإنجليزية، 1_3 بلغات أخرى، 1_4 خام، 3_0 كتب، 4_0 تمثيل حي)",
+            "ar": "القسم (auto: الأنمي إذا اخترت أنمي؛ 0_0 الكل، 1_0 أنمي، 1_2 بالإنجليزية، 1_3 بلغات أخرى، 1_4 خام، 3_0 كتب، 4_0 تمثيل حي)",
             "ja": "カテゴリ（auto: アニメを選んだときはアニメ。0_0 すべて、1_0 アニメ、1_2 英語、1_3 その他の言語、1_4 生、3_0 文学、4_0 実写）",
             "ko": "카테고리 (auto: 애니메이션을 고르면 애니메이션; 0_0 전체, 1_0 애니메이션, 1_2 영어, 1_3 기타 언어, 1_4 원본, 3_0 문학, 4_0 실사)",
             "zh": "分类（auto：选了动画时为动画；0_0 全部，1_0 动画，1_2 英语，1_3 其他语言，1_4 生肉，3_0 文学，4_0 真人）"
@@ -430,7 +430,7 @@
           "id": "filter",
           "label": "Filter (0 none, 1 no remakes, 2 trusted only)",
           "labels": {
-            "ar": "المرشّح (0 لا شيء، 1 بلا إعادات، 2 الموثوق فقط)",
+            "ar": "التصفية (0 بدون، 1 دون النسخ المعاد إصدارها، 2 الموثوق فقط)",
             "ja": "フィルター（0 なし、1 リメイクを除く、2 信頼済みのみ）",
             "ko": "필터 (0 없음, 1 리메이크 제외, 2 신뢰된 것만)",
             "zh": "筛选（0 无，1 不含重制，2 仅可信）"
@@ -452,7 +452,7 @@
       "name": "Internet Archive",
       "description": "Public-domain and freely licensed feature films from archive.org as direct video files that play at once, no torrent; a film by its name and year. Also on film pages.",
       "descriptions": {
-        "ar": "أفلامٌ في الملك العام أو بتراخيص حرة من archive.org، ملفاتُ فيديو مباشرة تُشغَّل فورًا بلا تورنت؛ الفيلم باسمه وسنته. وتظهر أيضًا في صفحات الأفلام.",
+        "ar": "أفلام في الملكية العامة أو بتراخيص حرة من archive.org، كملفات فيديو مباشرة تعمل فورًا بدون تورنت. البحث باسم الفيلم وسنته. تظهر النتائج أيضًا في صفحات الأفلام.",
         "ja": "archive.org のパブリックドメインや自由ライセンスの長編映画を、すぐ再生できる直接の動画ファイルで。トレント不要。映画は名前と公開年で探します。映画のページにも表示されます。",
         "ko": "archive.org의 퍼블릭 도메인·자유 라이선스 장편 영화를 바로 재생되는 직접 동영상 파일로 제공합니다. 토렌트가 필요 없습니다. 영화는 이름과 연도로 찾습니다. 영화 페이지에도 나옵니다.",
         "zh": "来自 archive.org 的公有领域和自由许可长片，直接视频文件，即点即播，无需种子；电影按名称和年份查找。也显示在电影页面。"
@@ -493,7 +493,7 @@
       },
       "description": "An Anime tab: AniList search, your list with tracking, the season chart with countdowns, the week's schedule, and every episode found as a torrent through the sources below — or through extension repositories you add.",
       "descriptions": {
-        "ar": "تبويب للأنمي: بحث AniList، وقائمتك مع التتبّع، وجدول الموسم بالعدّ التنازلي، وجدول الأسبوع، وكل حلقة تُوجد تورنتًا عبر المصادر أدناه — أو عبر مستودعات امتدادات تضيفها."
+        "ar": "تبويب للأنمي: بحث في AniList، وقائمتك مع التتبع، وجدول الموسم مع العد التنازلي، وجدول الأسبوع، وتورنت كل حلقة من المصادر أدناه أو من مستودعات الإضافات التي تضيفها."
       },
       "version": "0.2.0",
       "icon": "tv",
@@ -517,7 +517,7 @@
       "name": "Nyaa (anime)",
       "description": "Episodes and batches from nyaa.si: every name of the show and every way releases write the episode («- 05», «S02E05», «S2 - 05», the number from the first season) asked in one request; only real batches answer a batch; a mirror, a section and a filter to choose.",
       "descriptions": {
-        "ar": "الحلقات والحزم من nyaa.si: كل أسماء العمل وكل صيغ كتابة الحلقة في الإصدارات («- 05» و«S02E05» و«S2 - 05» والرقم من الموسم الأول) في طلبٍ واحد؛ ولا يُجاب طلب الحزمة إلا بحزمٍ حقيقية؛ ولك أن تختار موقعًا بديلًا وقسمًا ومرشّحًا."
+        "ar": "الحلقات والحزم من nyaa.si: يبحث في طلب واحد بكل أسماء العمل وكل صيغ كتابة الحلقة في الإصدارات («- 05» و«S02E05» و«S2 - 05» والرقم من الموسم الأول). عند البحث عن حزمة لا تظهر إلا الحزم الفعلية. يمكنك اختيار موقع بديل وقسم وعامل تصفية."
       },
       "version": "0.3.1",
       "module": "anime/nyaa.mjs",
@@ -538,7 +538,7 @@
           "id": "category",
           "label": "Section (auto: English-translated when your subtitle languages are English only, all anime otherwise; 1_0 all anime, 1_2 English-translated, 1_3 other languages, 1_4 raw)",
           "labels": {
-            "ar": "القسم (auto: المترجَم إلى الإنجليزية إن كانت لغات ترجمتك الإنجليزية وحدها، وكل الأنمي غير ذلك؛ 1_0 كل الأنمي، 1_2 مترجَم إلى الإنجليزية، 1_3 بلغات أخرى، 1_4 خام)"
+            "ar": "القسم (auto: المترجم إلى الإنجليزية إذا كانت الإنجليزية لغة ترجمتك الوحيدة، وكل الأنمي في غير ذلك؛ 1_0 كل الأنمي، 1_2 مترجم إلى الإنجليزية، 1_3 بلغات أخرى، 1_4 خام)"
           },
           "type": "select",
           "options": [
@@ -554,7 +554,7 @@
           "id": "filter",
           "label": "Filter (0 none, 1 no remakes, 2 trusted only)",
           "labels": {
-            "ar": "المرشّح (0 لا شيء، 1 بلا إعادات، 2 الموثوق فقط)"
+            "ar": "التصفية (0 بدون، 1 دون النسخ المعاد إصدارها، 2 الموثوق فقط)"
           },
           "type": "select",
           "options": [
@@ -568,7 +568,7 @@
           "id": "keyword",
           "label": "Extra word (e.g. Dubbed, Arabic)",
           "labels": {
-            "ar": "كلمة إضافية (مثل Arabic)"
+            "ar": "كلمة إضافية (مثل Dubbed أو Arabic)"
           },
           "type": "text"
         },
@@ -576,7 +576,7 @@
           "id": "uploader",
           "label": "Uploader (one Nyaa account, e.g. a release group's; empty: everyone)",
           "labels": {
-            "ar": "الرافع (حساب واحد في Nyaa، كحساب فريق إصدار؛ فارغ: الجميع)",
+            "ar": "الرافع (حساب واحد في Nyaa، كحساب فريق إصدار؛ اتركه فارغًا للجميع)",
             "ja": "アップローダー（Nyaa のアカウント 1 つ、例: リリースグループのもの。空欄: 全員）",
             "ko": "업로더(Nyaa 계정 하나, 예: 릴리스 그룹 계정. 비우면 모두)",
             "zh": "上传者（一个 Nyaa 账号，如某发布组的；留空：所有人）"
@@ -592,7 +592,7 @@
       "name": "Torrentio (anime)",
       "description": "Torrentio's anime providers by Kitsu id; with a debrid key the links come resolved.",
       "descriptions": {
-        "ar": "مزوّدات الأنمي في Torrentio بمعرّف Kitsu؛ ومع مفتاح ديبريد تأتي الروابط محلولة."
+        "ar": "مصادر الأنمي في Torrentio بمعرّف Kitsu. مع مفتاح ديبريد تصلك روابط مباشرة جاهزة."
       },
       "version": "0.1.1",
       "module": "anime/torrentio.mjs",
@@ -604,7 +604,7 @@
           "id": "debrid",
           "label": "Debrid service",
           "labels": {
-            "ar": "خدمة الديبريد"
+            "ar": "خدمة ديبريد"
           },
           "type": "select",
           "options": [
@@ -622,7 +622,7 @@
           "id": "debridKey",
           "label": "Debrid API key",
           "labels": {
-            "ar": "مفتاح واجهة الديبريد"
+            "ar": "مفتاح API لخدمة ديبريد"
           },
           "type": "password"
         }
@@ -635,7 +635,7 @@
       "name": "SeaDex",
       "description": "The community's best releases (releases.moe), as batches.",
       "descriptions": {
-        "ar": "أفضل الإصدارات بإجماع المجتمع (releases.moe)، حزمًا."
+        "ar": "أفضل الإصدارات في رأي المجتمع (releases.moe)، على شكل حزم."
       },
       "version": "0.1.0",
       "module": "anime/seadex.mjs",
@@ -650,7 +650,7 @@
       "name": "nekoBT",
       "description": "Episodes and batches from nekoBT, an anime tracker whose answers say the size, seeders and which releases are batches.",
       "descriptions": {
-        "ar": "الحلقات والحزم من nekoBT، متتبّع أنمي تذكر إجاباته الحجم والباذرين وأيّ الإصدارات حزم.",
+        "ar": "الحلقات والحزم من nekoBT، وهو متتبع أنمي يعرض الحجم وعدد البذور ويحدد الإصدارات التي هي حزم.",
         "ja": "アニメ専門トラッカー nekoBT のエピソードとまとめ。サイズ・シーダー数・まとめかどうかが分かります。",
         "ko": "애니메이션 트래커 nekoBT의 에피소드와 묶음. 크기, 시더 수, 묶음 여부를 알려 줍니다.",
         "zh": "来自动漫种子站 nekoBT 的单集与合集，附大小、做种数，并标明哪些是合集。"
@@ -668,7 +668,7 @@
       "name": "SubsPlease",
       "description": "This season's simulcasts with English subtitles, each episode in 1080p, 720p and 480p, straight from SubsPlease's own list.",
       "descriptions": {
-        "ar": "أعمال الموسم المعروضة الآن بترجمة إنجليزية، كل حلقة بدقة 1080p و720p و480p، من قائمة SubsPlease نفسها.",
+        "ar": "حلقات الموسم الحالي بترجمة إنجليزية، كل حلقة بدقة 1080p و720p و480p، من قائمة SubsPlease نفسها.",
         "ja": "今期の同時配信作品（英語字幕）。各話 1080p・720p・480p を SubsPlease の一覧から。",
         "ko": "이번 분기 동시 방영작(영어 자막). 각 화 1080p·720p·480p를 SubsPlease 목록에서 바로.",
         "zh": "本季同步播出的英文字幕作品，每集提供 1080p、720p、480p，直接取自 SubsPlease 的列表。"
@@ -686,7 +686,7 @@
       "name": "AnimeTosho",
       "description": "AnimeTosho's archive, read from its pages (its feed is switched off): releases up to 9 May 2026, when the site stopped updating — older shows, not new episodes. By AniDB id when known.",
       "descriptions": {
-        "ar": "أرشيف AnimeTosho مقروءًا من صفحاته (أُوقفت خلاصته): الإصدارات حتى 9 مايو 2026 حين توقّف الموقع عن التحديث — للأعمال الأقدم لا للحلقات الجديدة. بمعرّف AniDB حين يُعرف."
+        "ar": "أرشيف AnimeTosho من صفحات الموقع (خلاصته متوقفة): الإصدارات حتى 9 مايو 2026 حين توقف الموقع عن التحديث، فهو للأعمال الأقدم لا للحلقات الجديدة. يبحث بمعرّف AniDB إن كان معروفًا."
       },
       "version": "0.2.1",
       "module": "anime/animetosho.mjs",
@@ -701,7 +701,7 @@
       "name": "Mikan",
       "description": "Releases of the Chinese fansub groups from Mikan Project. On at first only when Chinese is among your subtitle languages or is the app's language.",
       "descriptions": {
-        "ar": "إصدارات فرق الترجمة الصينية من Mikan Project. يعمل من البداية فقط إن كانت الصينية من لغات ترجمتك أو لغة التطبيق.",
+        "ar": "إصدارات فرق الترجمة الصينية من Mikan Project. لا يكون مفعّلًا من البداية إلا إذا كانت الصينية من لغات ترجمتك أو لغة التطبيق.",
         "ja": "Mikan Project の中国語字幕グループのリリース。字幕言語かアプリの言語が中国語のときだけ最初からオンになります。",
         "ko": "Mikan Project의 중국어 자막 그룹 릴리스. 자막 언어나 앱 언어가 중국어일 때만 처음부터 켜집니다.",
         "zh": "来自蜜柑计划（Mikan Project）的中文字幕组发布。仅当字幕语言或应用语言包含中文时默认开启。"
@@ -723,7 +723,7 @@
       "name": "Anime Garden",
       "description": "Releases of the Chinese fansub groups from dmhy, Bangumi Moe and ANi in one search (Anime Garden), with sizes and which are collections. On at first only when Chinese is among your subtitle languages or is the app's language.",
       "descriptions": {
-        "ar": "إصدارات فرق الترجمة الصينية من dmhy وBangumi Moe وANi في بحثٍ واحد (Anime Garden)، مع الأحجام وأيّها مجموعات. يعمل من البداية فقط إن كانت الصينية من لغات ترجمتك أو لغة التطبيق.",
+        "ar": "إصدارات فرق الترجمة الصينية من dmhy وBangumi Moe وANi في بحث واحد (Anime Garden)، مع الأحجام وتحديد المجموعات. لا يكون مفعّلًا من البداية إلا إذا كانت الصينية من لغات ترجمتك أو لغة التطبيق.",
         "ja": "dmhy・Bangumi Moe・ANi の中国語字幕グループのリリースを一度に検索（Anime Garden）。サイズとまとめかどうかが分かります。字幕言語かアプリの言語が中国語のときだけ最初からオンになります。",
         "ko": "dmhy·Bangumi Moe·ANi의 중국어 자막 그룹 릴리스를 한 번에 검색(Anime Garden). 크기와 묶음 여부를 알려 줍니다. 자막 언어나 앱 언어가 중국어일 때만 처음부터 켜집니다.",
         "zh": "一次搜索动漫花园、萌番组与 ANi 的中文字幕组发布（Anime Garden），附大小并标明合集。仅当字幕语言或应用语言包含中文时默认开启。"
@@ -745,7 +745,7 @@
       "name": "Tokyo Toshokan",
       "description": "Episodes and batches listed on Tokyo Toshokan, an index of releases from Nyaa, AniDex and the groups' own trackers — its anime, raw, non-English and batch sections only. It gives sizes but no seeder counts.",
       "descriptions": {
-        "ar": "الحلقات والحزم المدرجة في Tokyo Toshokan، فهرسٍ لإصدارات Nyaa وAniDex ومتتبّعات الفرق نفسها — من أقسام الأنمي والخام وغير الإنجليزية والحزم وحدها. يذكر الأحجام دون عدد الباذرين.",
+        "ar": "الحلقات والحزم المدرجة في Tokyo Toshokan، وهو فهرس لإصدارات Nyaa وAniDex ومتتبعات الفرق نفسها، من أقسام الأنمي والخام وغير الإنجليزية والحزم فقط. يعرض الأحجام دون عدد البذور.",
         "ja": "Nyaa・AniDex・各グループのトラッカーのリリースをまとめた索引 Tokyo Toshokan のエピソードとまとめ。アニメ・Raw・英語以外・まとめの各セクションのみ。サイズは分かりますがシーダー数はありません。",
         "ko": "Nyaa·AniDex·각 그룹 트래커의 릴리스를 모은 색인 Tokyo Toshokan의 에피소드와 묶음. 애니메이션·원본·비영어·묶음 섹션만. 크기는 알려 주지만 시더 수는 없습니다.",
         "zh": "东京图书馆（Tokyo Toshokan）收录的单集与合集，汇集 Nyaa、AniDex 及各字幕组自有 tracker 的发布——仅限动画、生肉、非英语和合集分区。提供大小，但没有做种数。"
@@ -764,7 +764,7 @@
       "name": "AniLiberty",
       "description": "Anime with Russian voice-over from AniLiberty (formerly AniLibria): season packs told by the show's MyAnimeList id, with sizes and seeders. On at first only when Russian is among your subtitle languages.",
       "descriptions": {
-        "ar": "أنمي بدبلجة روسية من AniLiberty (AniLibria سابقًا): حزم مواسم يُعرف العمل فيها بمعرّف MyAnimeList، مع الأحجام والباذرين. يعمل من البداية فقط إن كانت الروسية من لغات ترجمتك.",
+        "ar": "أنمي بدبلجة روسية من AniLiberty (سابقًا AniLibria): حزم مواسم يُعرف فيها العمل بمعرّفه في MyAnimeList، مع الأحجام وعدد البذور. لا يكون مفعّلًا من البداية إلا إذا كانت الروسية من لغات ترجمتك.",
         "ja": "AniLiberty（旧 AniLibria）のロシア語吹き替えアニメ。MyAnimeList の ID で作品を特定したシーズンまとめで、サイズとシーダー数付き。字幕言語にロシア語があるときだけ最初からオンになります。",
         "ko": "AniLiberty(구 AniLibria)의 러시아어 더빙 애니메이션. MyAnimeList ID로 작품을 찾은 시즌 묶음이며 크기와 시더 수를 알려 줍니다. 자막 언어에 러시아어가 있을 때만 처음부터 켜집니다.",
         "zh": "来自 AniLiberty（原 AniLibria）的俄语配音动画：按作品的 MyAnimeList ID 找到的整季合集，附大小与做种数。仅当字幕语言包含俄语时默认开启。"
@@ -816,7 +816,7 @@
       },
       "description": "A Subtitles tab: a title — or a link to its AniList or MyAnimeList page — resolved to the show or film, then every site below searched at once, by episode and language; the file downloaded in a tap.",
       "descriptions": {
-        "ar": "تبويب للترجمات: عنوان — أو رابط صفحته في AniList أو MyAnimeList — يُحلّ إلى العمل، ثم تُبحث كل المواقع أدناه دفعةً واحدةً بالحلقة واللغة؛ ويُنزَّل الملف بلمسة."
+        "ar": "تبويب للترجمات: اكتب العنوان أو الصق رابط صفحته في AniList أو MyAnimeList للعثور على العمل، ثم ابحث في كل المواقع أدناه معًا حسب الحلقة واللغة، ونزّل الملف بلمسة."
       },
       "version": "0.1.0",
       "icon": "subtitles",
@@ -840,7 +840,7 @@
       "name": "SubDL",
       "description": "subdl.com — films and series by IMDb id; a free key from your SubDL account.",
       "descriptions": {
-        "ar": "subdl.com — الأفلام والمسلسلات بمعرّف IMDb؛ مفتاح مجاني من حسابك في SubDL."
+        "ar": "subdl.com: الأفلام والمسلسلات بمعرّف IMDb. يحتاج إلى مفتاح مجاني من حسابك في SubDL."
       },
       "version": "0.2.1",
       "module": "subs/subdl.mjs",
@@ -852,7 +852,7 @@
           "id": "apiKey",
           "label": "SubDL API key",
           "labels": {
-            "ar": "مفتاح واجهة SubDL"
+            "ar": "مفتاح API لموقع SubDL"
           },
           "type": "password"
         }
@@ -865,7 +865,7 @@
       "name": "OpenSubtitles",
       "description": "opensubtitles.com — the largest library; works without a key, and with your free API key (opensubtitles.com/consumers) if you add one.",
       "descriptions": {
-        "ar": "opensubtitles.com — أكبر مكتبة؛ تعمل بلا مفتاح، وبمفتاحك المجّاني (opensubtitles.com/consumers) إن أضفته."
+        "ar": "opensubtitles.com: أكبر مكتبة ترجمات. يعمل بدون مفتاح، أو بمفتاح API المجاني الخاص بك (opensubtitles.com/consumers) إذا أضفته."
       },
       "version": "0.2.1",
       "module": "subs/opensubtitles.mjs",
@@ -877,7 +877,7 @@
           "id": "apiKey",
           "label": "OpenSubtitles API key (optional)",
           "labels": {
-            "ar": "مفتاح واجهة OpenSubtitles (اختياري)"
+            "ar": "مفتاح API لموقع OpenSubtitles (اختياري)"
           },
           "type": "password"
         }
@@ -890,7 +890,7 @@
       "name": "SubSource",
       "description": "subsource.net — films, series and anime; no key needed.",
       "descriptions": {
-        "ar": "subsource.net — الأفلام والمسلسلات والأنمي؛ بلا مفتاح."
+        "ar": "subsource.net: الأفلام والمسلسلات والأنمي، بدون مفتاح."
       },
       "version": "0.2.2",
       "module": "subs/subsource.mjs",
@@ -905,7 +905,7 @@
       "name": "Gestdown (Addic7ed)",
       "description": "Series subtitles mirrored from Addic7ed; no key.",
       "descriptions": {
-        "ar": "ترجمات المسلسلات من مرآة Addic7ed؛ بلا مفتاح."
+        "ar": "ترجمات المسلسلات المنسوخة من Addic7ed، بدون مفتاح."
       },
       "version": "0.1.1",
       "module": "subs/gestdown.mjs",
@@ -920,7 +920,7 @@
       "name": "Podnapisi",
       "description": "podnapisi.net — films and series in many languages; no key.",
       "descriptions": {
-        "ar": "podnapisi.net — الأفلام والمسلسلات بلغات كثيرة؛ بلا مفتاح."
+        "ar": "podnapisi.net: الأفلام والمسلسلات بلغات كثيرة، بدون مفتاح."
       },
       "version": "0.2.0",
       "module": "subs/podnapisi.mjs",
@@ -935,7 +935,7 @@
       "name": "Subf2m",
       "description": "subf2m.co (Subscene's successor); no key — the site may refuse automated requests.",
       "descriptions": {
-        "ar": "subf2m.co (خلف Subscene)؛ بلا مفتاح — وقد يرفض الموقع الطلبات الآلية."
+        "ar": "subf2m.co (الموقع الذي حل محل Subscene)، بدون مفتاح. قد يرفض الموقع الطلبات الآلية."
       },
       "version": "0.1.2",
       "module": "subs/subf2m.mjs",
@@ -950,7 +950,7 @@
       "name": "AnimeTosho",
       "description": "No longer works: AnimeTosho shut down the store that held its subtitle attachments (October 2026); it says so instead of searching.",
       "descriptions": {
-        "ar": "لم يعد يعمل: أغلق AnimeTosho المخزن الذي كان يحفظ ملفات الترجمة المرفقة (أكتوبر 2026)؛ فيقول ذلك بدل أن يبحث."
+        "ar": "لم يعد يعمل: أغلق AnimeTosho المخزن الذي كان يحفظ ملفات الترجمة المرفقة (أكتوبر 2026)، لذلك يعرض هذه الرسالة بدلًا من البحث."
       },
       "version": "0.3.1",
       "module": "subs/animetosho.mjs",
@@ -965,7 +965,7 @@
       "name": "Jimaku",
       "description": "jimaku.cc — Japanese anime subtitles by AniList id; a free key from your account.",
       "descriptions": {
-        "ar": "jimaku.cc — ترجمات الأنمي اليابانية بمعرّف AniList؛ مفتاح مجاني من حسابك."
+        "ar": "jimaku.cc: ترجمات الأنمي اليابانية بمعرّف AniList. يحتاج إلى مفتاح مجاني من حسابك."
       },
       "version": "0.2.1",
       "module": "subs/jimaku.mjs",
@@ -977,7 +977,7 @@
           "id": "apiKey",
           "label": "Jimaku API key",
           "labels": {
-            "ar": "مفتاح واجهة Jimaku"
+            "ar": "مفتاح API لموقع Jimaku"
           },
           "type": "password"
         }
@@ -990,7 +990,7 @@
       "name": "YIFY Subtitles",
       "description": "yifysubtitles.ch — films by IMDb id; no key.",
       "descriptions": {
-        "ar": "yifysubtitles.ch — الأفلام بمعرّف IMDb؛ بلا مفتاح."
+        "ar": "yifysubtitles.ch: الأفلام بمعرّف IMDb، بدون مفتاح."
       },
       "version": "0.1.1",
       "module": "subs/yify.mjs",
@@ -1005,7 +1005,7 @@
       "name": "Wyzie Subs",
       "description": "sub.wyzie.io — films and series by IMDb id, many sites in one search; a free key from sub.wyzie.io/redeem.",
       "descriptions": {
-        "ar": "sub.wyzie.io — الأفلام والمسلسلات بمعرّف IMDb، مواقع عدة في بحث واحد؛ مفتاح مجاني من sub.wyzie.io/redeem.",
+        "ar": "sub.wyzie.io: الأفلام والمسلسلات بمعرّف IMDb، من مواقع كثيرة في بحث واحد. يحتاج إلى مفتاح مجاني من sub.wyzie.io/redeem.",
         "ja": "sub.wyzie.io — IMDb ID で映画とシリーズを検索、複数のサイトを一度に。無料キーは sub.wyzie.io/redeem で。",
         "ko": "sub.wyzie.io — IMDb ID로 영화와 시리즈를 찾고 여러 사이트를 한 번에 검색합니다. 무료 키는 sub.wyzie.io/redeem에서.",
         "zh": "sub.wyzie.io — 按 IMDb ID 查找电影和剧集，一次搜索多个网站；免费密钥见 sub.wyzie.io/redeem。"
@@ -1020,7 +1020,7 @@
           "id": "apiKey",
           "label": "Wyzie API key",
           "labels": {
-            "ar": "مفتاح واجهة Wyzie",
+            "ar": "مفتاح API لموقع Wyzie",
             "ja": "Wyzie の API キー",
             "ko": "Wyzie API 키",
             "zh": "Wyzie API 密钥"
@@ -1031,7 +1031,7 @@
           "id": "sources",
           "label": "Wyzie's sources (comma-separated, blank: all)",
           "labels": {
-            "ar": "مصادر Wyzie (مفصولة بفواصل، فارغة: الكل)",
+            "ar": "مصادر Wyzie (افصل بينها بفواصل، أو اترك الحقل فارغًا للكل)",
             "ja": "Wyzie のソース（カンマ区切り、空欄ですべて）",
             "ko": "Wyzie 소스(쉼표로 구분, 비우면 전체)",
             "zh": "Wyzie 的来源（逗号分隔，留空为全部）"
@@ -1052,7 +1052,7 @@
       },
       "description": "Paste a link from any of over a thousand video sites into the Add bar: the downloader reads the page with yt-dlp, shows the qualities, audio and subtitles, and downloads it like any other task — playlists too. yt-dlp comes from its own GitHub releases and keeps itself up to date.",
       "descriptions": {
-        "ar": "الصق رابطًا من أي موقع من أكثر من ألف موقع فيديو في خانة الإضافة: يقرأ المنزِّل الصفحة بأداة yt-dlp، ويعرض الجودات والصوت والترجمات، ثم ينزّله كأي مهمة أخرى، وكذا قوائم التشغيل. تُجلَب yt-dlp من إصداراتها على GitHub وتُحدِّث نفسها.",
+        "ar": "الصق رابطًا من أي من أكثر من ألف موقع فيديو في خانة الإضافة: تُقرأ الصفحة بأداة yt-dlp وتُعرض الجودات والصوت والترجمات، ثم يُنزّل الفيديو كأي مهمة أخرى، وكذلك قوائم التشغيل. تُنزّل yt-dlp من إصداراتها الرسمية على GitHub وتحدّث نفسها تلقائيًا.",
         "ja": "千以上の動画サイトのリンクを追加欄に貼るだけ。yt-dlp でページを読み、画質・音声・字幕を表示して通常のタスクとしてダウンロードします（再生リストも）。yt-dlp は GitHub の公式リリースから取得し、自動で更新されます。",
         "ko": "천 개가 넘는 동영상 사이트의 링크를 추가 창에 붙여 넣으세요. yt-dlp로 페이지를 읽어 화질·오디오·자막을 보여 주고 일반 작업처럼 받습니다(재생목록 포함). yt-dlp는 GitHub 공식 릴리스에서 받아 스스로 업데이트합니다.",
         "zh": "把上千个视频网站的链接粘贴到添加栏：下载器用 yt-dlp 读取页面，列出画质、音频和字幕，像其他任务一样下载（包括播放列表）。yt-dlp 取自其 GitHub 官方发布，并会自动更新。"
@@ -1080,7 +1080,7 @@
       },
       "description": "The in-app player, for when you would rather not hand a video to another app: subtitles with their styles (ASS), a second subtitle line, gestures for seeking, volume and brightness, openings and endings skipped (a skip-times service and chapters), picture filters, a sleep timer, clips cut to a file, and anime episodes marked watched on AniList. It comes with ffmpeg (on Android about 35 MB, on a computer about 30 MB), which also does Convert, Make smaller and chapters. Without it, videos open in the app you pick.",
       "descriptions": {
-        "ar": "المشغّل داخل التطبيق، لمن لا يريد تسليم الفيديو إلى تطبيق آخر: ترجمات بتنسيقها (ASS) وسطر ترجمة ثانٍ، وإيماءات للتقديم والصوت والسطوع، وتخطّي الشارة والخاتمة (خدمة مواقيت التخطّي والفصول)، ومرشِّحات للصورة، ومؤقِّت للنوم، واقتطاع مقاطع إلى ملف، وتسجيل ما شاهدتَه من حلقات الأنمي في AniList. ويأتي معه ffmpeg (نحو ٣٥ م.ب على أندرويد، ونحو ٣٠ م.ب على الحاسوب)، وبه يكون التحويل وتصغير الحجم والفصول. ومن دونه يُفتح الفيديو في التطبيق الذي تختاره.",
+        "ar": "مشغّل داخل التطبيق إذا كنت لا تريد فتح الفيديو في تطبيق آخر: ترجمات بتنسيقها (ASS)، وسطر ترجمة ثانٍ، وإيماءات للتقديم والصوت والسطوع، وتخطي شارات البداية والنهاية (عبر خدمة لمواقيت التخطي والفصول)، وفلاتر للصورة، ومؤقت للنوم، وقص مقاطع إلى ملف، وتسجيل مشاهدة حلقات الأنمي في AniList. يأتي معه ffmpeg (نحو 35 ميغابايت على أندرويد و30 ميغابايت على الحاسوب)، وهو يتولى أيضًا التحويل وتصغير الحجم والفصول. بدون هذه الإضافة تُفتح الفيديوهات في التطبيق الذي تختاره.",
         "ja": "動画をほかのアプリに渡したくないときのためのアプリ内プレーヤー：書式付き字幕（ASS）と二行目の字幕、シーク・音量・明るさのジェスチャー、OP/ED のスキップ（スキップ時間サービスとチャプター）、画質フィルター、スリープタイマー、クリップの切り出し、AniList への視聴済み記録。ffmpeg（Android で約 35 MB、PC で約 30 MB）が付属し、変換・サイズ縮小・チャプターにも使われます。これがない場合は、選んだアプリで開きます。",
         "ko": "동영상을 다른 앱에 넘기고 싶지 않을 때 쓰는 앱 안 플레이어: 서식 있는 자막(ASS)과 두 번째 자막 줄, 탐색·볼륨·밝기 제스처, 오프닝·엔딩 건너뛰기(건너뛰기 시간 서비스와 챕터), 화면 필터, 수면 타이머, 클립 잘라내기, AniList 시청 기록. ffmpeg(안드로이드 약 35MB, 컴퓨터 약 30MB)가 함께 오며 변환·크기 줄이기·챕터에도 쓰입니다. 없으면 고른 앱에서 열립니다.",
         "zh": "不想把视频交给其他应用时使用的应用内播放器：带样式的字幕（ASS）与第二行字幕、拖动/音量/亮度手势、跳过片头片尾（跳过时间服务与章节）、画面滤镜、睡眠定时、剪辑导出，以及在 AniList 标记已看。附带 ffmpeg（安卓约 35 MB，电脑约 30 MB），也用于转换、缩小文件和章节。没有它时，视频会在你选择的应用中打开。"
@@ -1097,6 +1097,34 @@
       ]
     },
     {
+      "id": "gif",
+      "kind": "gif",
+      "name": "GIF",
+      "names": {
+        "ar": "صور GIF",
+        "ja": "GIF",
+        "ko": "GIF",
+        "zh": "GIF"
+      },
+      "description": "A GIF section: make one from a moment of a video, from pictures, or from a GIF or an animated WebP you have. Crop it, turn it, change its speed, play it backwards or there and back, and lay words, subtitle lines, shapes and pictures over it. See it as it will be, know its size beforehand, and save it as a GIF, a WebP or an MP4.",
+      "descriptions": {
+        "ar": "قسم لإنشاء صور GIF من لحظة في فيديو، أو من صور، أو من صورة GIF أو WebP متحركة. يتيح قص الأطراف والتدوير وتغيير السرعة والتشغيل إلى الخلف أو ذهابًا وإيابًا، وإضافة نصوص وجمل من الترجمة وأشكال وصور فوقها، مع معاينتها كما ستُحفظ ومعرفة حجمها مسبقًا، وحفظها بصيغة GIF أو WebP أو MP4.",
+        "ja": "GIF のセクション：動画の一場面、画像、手持ちの GIF やアニメーション WebP から GIF を作ります。切り抜き、回転、速度の変更、逆再生や往復再生ができ、文字、字幕のセリフ、図形、画像を重ねられます。仕上がりとサイズを確認してから、GIF・WebP・MP4 で保存できます。",
+        "ko": "GIF 섹션: 동영상의 한 순간, 이미지, 가지고 있는 GIF나 움직이는 WebP로 GIF를 만듭니다. 자르고, 회전하고, 속도를 바꾸고, 거꾸로 또는 왕복으로 재생하며, 글자, 자막 대사, 도형, 이미지를 얹을 수 있습니다. 완성될 모습과 크기를 미리 보고 GIF, WebP, MP4로 저장합니다.",
+        "zh": "GIF 版块：用视频中的一段、图片，或已有的 GIF、动态 WebP 制作 GIF。可以裁剪、旋转、变速、倒放或往返播放，并叠加文字、字幕台词、形状和图片。保存前即可看到成品和大小，可存为 GIF、WebP 或 MP4。"
+      },
+      "version": "0.1.0",
+      "icon": "gif",
+      "minApp": "0.28.0",
+      "platforms": [
+        "android",
+        "desktop"
+      ],
+      "packs": [
+        "ffmpeg"
+      ]
+    },
+    {
       "id": "archives",
       "kind": "archives",
       "name": "Archives",
@@ -1108,7 +1136,7 @@
       },
       "description": "Open zip, 7z, rar, tar and gzip/xz/bzip2 archives: see inside, extract beside them or elsewhere, extract ZIPs in place when the disk is short (the archive shrinks as files come out, resumable after a stop), make zips; subtitle archives unpacked as they arrive.",
       "descriptions": {
-        "ar": "افتح أرشيفات zip و7z وrar وtar وgzip/xz/bzip2: انظر ما بداخلها، واستخرجها بجانبها أو في مكان آخر، واستخرج ملفات ZIP في مكانها حين تضيق المساحة (يتقلّص الأرشيف كلما خرجت الملفات، ويُستأنف بعد التوقف)، وأنشئ ملفات zip؛ وتُفكّ أرشيفات الترجمة حين تصل."
+        "ar": "فتح أرشيفات zip و7z وrar وtar وgzip/xz/bzip2: عرض محتواها، واستخراجها بجانبها أو في مكان آخر، واستخراج ملفات ZIP مع تقليص الأرشيف عند ضيق المساحة (يصغر الأرشيف كلما خرجت الملفات، ويمكن الاستئناف بعد التوقف)، وإنشاء ملفات zip. تُستخرج أرشيفات الترجمة تلقائيًا عند وصولها."
       },
       "version": "0.1.0",
       "icon": "archive",
@@ -1129,7 +1157,7 @@
       },
       "description": "A file manager: the phone, its cards and the app's folder; list or grid, sort and filter by kind, search; open in the app or with any app (or as a kind); copy, cut, paste, delete, rename, zip, extract, share, properties; Kurokawa Tools in every app's file picker, and «Save to device» in every app's share sheet.",
       "descriptions": {
-        "ar": "مدير ملفات: الهاتف وبطاقاته ومجلد التطبيق؛ قائمة أو شبكة، ترتيب وتصفية بالنوع، بحث؛ فتح في التطبيق أو بأي تطبيق (أو بوصفه نوعًا)؛ نسخ وقص ولصق وحذف وإعادة تسمية وضغط واستخراج ومشاركة وخصائص؛ أدوات كوروكاوا في منتقي الملفات في كل تطبيق، و«احفظ في الجهاز» في قائمة المشاركة في كل تطبيق."
+        "ar": "مدير ملفات: الهاتف وبطاقات الذاكرة ومجلد التطبيق، بعرض قائمة أو شبكة، مع الترتيب والتصفية حسب النوع والبحث، والفتح في التطبيق أو في أي تطبيق آخر (أو كنوع آخر)، والنسخ والقص واللصق والحذف وإعادة التسمية والضغط والاستخراج والمشاركة والخصائص. تظهر أدوات كروكاوا في نافذة اختيار الملفات في كل تطبيق، و«حفظ في الجهاز» في قائمة المشاركة في كل تطبيق."
       },
       "version": "0.1.0",
       "icon": "folder",
@@ -1139,18 +1167,39 @@
       ]
     },
     {
+      "id": "fonts",
+      "kind": "fonts",
+      "name": "Fonts",
+      "names": {
+        "ar": "الخطوط",
+        "ja": "フォント",
+        "ko": "글꼴",
+        "zh": "字体"
+      },
+      "description": "Every font on the device drawn in its own face, more of them found by name or kind and tried before they are kept, and the ones your subtitles ask for.",
+      "descriptions": {
+        "ar": "كل خطوط الجهاز معروضة بشكلها، والبحث عن غيرها بالاسم أو النوع وتجربتها قبل حفظها، والخطوط التي تطلبها ترجماتك.",
+        "ja": "端末のフォントをその書体で表示し、名前や種類でさらに探して入手前に試せます。字幕に必要なフォントもわかります。",
+        "ko": "기기의 모든 글꼴을 그 모양대로 보여 주고, 이름이나 종류로 더 찾아 받기 전에 써 볼 수 있으며, 자막에 필요한 글꼴도 알려 줍니다.",
+        "zh": "以各自字形显示设备上的所有字体，按名称或类型查找更多字体并可先试用再获取，还会列出字幕所需的字体。"
+      },
+      "version": "0.1.0",
+      "icon": "type",
+      "minApp": "0.28.0"
+    },
+    {
       "id": "debrid",
       "kind": "debrid",
       "name": "Debrid",
       "names": {
-        "ar": "الديبريد",
+        "ar": "ديبريد",
         "ja": "デブリッド",
         "ko": "데브리드",
         "zh": "Debrid"
       },
       "description": "Real-Debrid, AllDebrid, Premiumize, TorBox and Debrid-Link: torrents and hoster links fetched in the cloud and downloaded from there at full speed — from the add sheet, the search and the anime pickers; a Cloud view of what the service holds.",
       "descriptions": {
-        "ar": "Real-Debrid وAllDebrid وPremiumize وTorBox وDebrid-Link: تُجلب التورنتات وروابط المستضيفين في السحابة وتُنزَّل منها بأقصى سرعة — من ورقة الإضافة والبحث ومنتقيات الأنمي؛ وعرضٌ للسحابة بما تحمله الخدمة."
+        "ar": "Real-Debrid وAllDebrid وPremiumize وTorBox وDebrid-Link: تُجلب ملفات التورنت وروابط مواقع الرفع إلى السحابة ثم تُنزّل منها بأقصى سرعة، من نافذة الإضافة والبحث ونوافذ اختيار الأنمي. ويعرض تبويب السحابة ما تحفظه الخدمة لك."
       },
       "version": "0.1.0",
       "icon": "cloud",
@@ -1178,7 +1227,7 @@
           "id": "realdebridKey",
           "label": "Real-Debrid API token (real-debrid.com/apitoken)",
           "labels": {
-            "ar": "رمز Real-Debrid (real-debrid.com/apitoken)",
+            "ar": "رمز وصول API لخدمة Real-Debrid (real-debrid.com/apitoken)",
             "ja": "Real-Debrid の API トークン (real-debrid.com/apitoken)",
             "ko": "Real-Debrid API 토큰 (real-debrid.com/apitoken)",
             "zh": "Real-Debrid API 令牌 (real-debrid.com/apitoken)"
@@ -1189,7 +1238,7 @@
           "id": "alldebridKey",
           "label": "AllDebrid API key (alldebrid.com/apikeys)",
           "labels": {
-            "ar": "مفتاح AllDebrid (alldebrid.com/apikeys)",
+            "ar": "مفتاح API لخدمة AllDebrid (alldebrid.com/apikeys)",
             "ja": "AllDebrid の API キー (alldebrid.com/apikeys)",
             "ko": "AllDebrid API 키 (alldebrid.com/apikeys)",
             "zh": "AllDebrid API 密钥 (alldebrid.com/apikeys)"
@@ -1200,7 +1249,7 @@
           "id": "premiumizeKey",
           "label": "Premiumize API key (premiumize.me/account)",
           "labels": {
-            "ar": "مفتاح Premiumize (premiumize.me/account)",
+            "ar": "مفتاح API لخدمة Premiumize (premiumize.me/account)",
             "ja": "Premiumize の API キー (premiumize.me/account)",
             "ko": "Premiumize API 키 (premiumize.me/account)",
             "zh": "Premiumize API 密钥 (premiumize.me/account)"
@@ -1211,7 +1260,7 @@
           "id": "torboxKey",
           "label": "TorBox API key (torbox.app/settings)",
           "labels": {
-            "ar": "مفتاح TorBox (torbox.app/settings)",
+            "ar": "مفتاح API لخدمة TorBox (torbox.app/settings)",
             "ja": "TorBox の API キー (torbox.app/settings)",
             "ko": "TorBox API 키 (torbox.app/settings)",
             "zh": "TorBox API 密钥 (torbox.app/settings)"
@@ -1222,7 +1271,7 @@
           "id": "debridlinkKey",
           "label": "Debrid-Link API key (debrid-link.com/webapp/apikey)",
           "labels": {
-            "ar": "مفتاح Debrid-Link (debrid-link.com/webapp/apikey)",
+            "ar": "مفتاح API لخدمة Debrid-Link (debrid-link.com/webapp/apikey)",
             "ja": "Debrid-Link の API キー (debrid-link.com/webapp/apikey)",
             "ko": "Debrid-Link API 키 (debrid-link.com/webapp/apikey)",
             "zh": "Debrid-Link API 密钥 (debrid-link.com/webapp/apikey)"
@@ -1243,7 +1292,7 @@
       },
       "description": "A TV & Movies tab: popular, new and top-rated films and series by genre, search, a watchlist, «continue watching», and every film or episode watched now or downloaded as a torrent — only the episode's file of a season pack, in the quality you set (a debrid key from the Debrid add-on resolves them to direct links). Followed series download their new episodes as they air.",
       "descriptions": {
-        "ar": "تبويب للأفلام والمسلسلات: الرائج والجديد والأعلى تقييمًا حسب النوع، والبحث، وقائمة المشاهدة، و«تابِع المشاهدة»، وكل فيلم أو حلقة تُشاهَد فورًا أو تُنزَّل تورنتًا — ملف الحلقة وحده من حزمة الموسم، بالجودة التي تختارها (ومفتاح إضافة Debrid يحوّلها إلى روابط مباشرة). والمسلسلات المتابَعة تُنزَّل حلقاتها الجديدة فور عرضها."
+        "ar": "تبويب للأفلام والمسلسلات: الرائج والجديد والأعلى تقييمًا حسب النوع، والبحث، وقائمة المشاهدة، و«متابعة المشاهدة». شاهد أي فيلم أو حلقة فورًا أو نزّله كتورنت، مع تنزيل ملف الحلقة وحده من حزمة الموسم وبالجودة التي تحددها (مفتاح إضافة ديبريد يحوّلها إلى روابط مباشرة). تُنزّل الحلقات الجديدة من المسلسلات التي تتابعها فور عرضها."
       },
       "version": "0.1.0",
       "icon": "film"
@@ -1257,7 +1306,7 @@
       "kind": "screen",
       "description": "Translate any app's screen: on a phone, a floating bubble (the screen's text, or a picture of it read by OCR; auto translation as you scroll); on a computer, shortcuts that work everywhere — draw a region, watch one for subtitles, translate the clipboard — running in the tray. Google Translate, DeepL or your AI model.",
       "descriptions": {
-        "ar": "ترجِم شاشة أيّ تطبيق: على الهاتف فقاعةٌ عائمة (نصّ الشاشة، أو صورتها بالتعرّف الضوئي، وترجمةٌ تلقائية مع التمرير)، وعلى الحاسوب اختصاراتٌ تعمل في كلّ مكان — ارسم منطقة، أو راقب واحدةً للترجمات، أو ترجِم الحافظة — وهي تعمل من منطقة الإعلام. بترجمة Google أو DeepL أو نموذجك من الذكاء الاصطناعي."
+        "ar": "ترجمة شاشة أي تطبيق: على الهاتف فقاعة عائمة (نص الشاشة، أو صورتها بالتعرف الضوئي OCR، مع ترجمة تلقائية أثناء التمرير)، وعلى الحاسوب اختصارات تعمل في كل مكان: تحديد منطقة، أو مراقبة منطقة للترجمات، أو ترجمة الحافظة، والتطبيق يعمل في منطقة الإشعارات. الترجمة عبر Google أو DeepL أو نموذج الذكاء الاصطناعي الذي تستخدمه."
       },
       "version": "1.0.0",
       "platforms": [
@@ -1278,7 +1327,7 @@
       },
       "description": "Online courses you are signed in to (Udemy and the other platforms yt-dlp reads): sign in through the app's browser once, read the course's outline, tick the sections and lectures you want, and download them numbered in order into one folder per course. Lectures protected by DRM are not taken; they are counted and reported.",
       "descriptions": {
-        "ar": "الدورات التي سجّلت دخولك فيها (Udemy وغيرها ممّا تقرؤه yt-dlp): سجّل دخولك عبر متصفّح التطبيق مرّةً، واقرأ فهرس الدورة، وحدّد الأقسام والمحاضرات التي تريدها، ثم نزّلها مرقَّمةً بالترتيب في مجلّد لكلّ دورة. والمحاضرات المحميّة بـ DRM لا تُؤخذ، بل تُعدّ ويُبلَّغ عنها.",
+        "ar": "الدورات التي سجّلت الدخول إليها (Udemy والمنصات الأخرى التي تدعمها yt-dlp): سجّل الدخول مرة واحدة من متصفح التطبيق، واقرأ محتوى الدورة، وحدّد الأقسام والمحاضرات التي تريدها، ثم نزّلها مرقمة بالترتيب في مجلد لكل دورة. المحاضرات المحمية بـ DRM لا تُنزّل، بل تُحصى وتُذكر لك.",
         "ja": "サインイン済みのオンライン講座（Udemy など yt-dlp が読めるサイト）。アプリのブラウザーで一度サインインし、講座の目次を読み、必要なセクションと講義にチェックを入れ、講座ごとのフォルダーに番号順でダウンロードします。DRM 保護の講義は取得せず、数えて報告します。",
         "ko": "로그인한 온라인 강의(Udemy 등 yt-dlp가 읽는 플랫폼): 앱 브라우저로 한 번 로그인하고, 강의 목차를 읽어 원하는 섹션과 강의를 고르면 강의별 폴더에 번호순으로 받습니다. DRM으로 보호된 강의는 받지 않고 세어 알려 줍니다.",
         "zh": "已登录的在线课程（Udemy 以及 yt-dlp 可读取的其他平台）：在应用内浏览器登录一次，读取课程大纲，勾选想要的章节和讲座，按顺序编号下载到每门课程各自的文件夹。受 DRM 保护的讲座不会获取，只计数并报告。"

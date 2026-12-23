@@ -94,7 +94,7 @@ const threadCalls = () => calls.filter((c) => /threads\(/.test(c.query)).length;
   check('the reveal shows the spoiler tag, marked', spoil.length === 1 && spoil[0] === 'Secret Twin', spoil);
   // Rails
   const rails = await p.evaluate(() => Object.fromEntries(['al-related-rail', 'al-adapt-rail', 'al-chars-rail', 'al-recs-rail'].map((k) => { const el = document.querySelector('.' + k); return [k, el ? [...el.querySelectorAll('.dc-poster')].map((c) => ({ t: c.querySelector('.dc-poster-title').textContent, s: c.querySelector('.dc-poster-sub').textContent, b: c.querySelector('.dc-badge')?.textContent ?? '', img: !!c.querySelector('img') })) : null]; })));
-  check('related anime as covers, sequel first, upcoming said', rails['al-related-rail']?.map((x) => x.t).join('|') === 'Starlit Cafe 2|Starlit Cafe Movie' && rails['al-related-rail'][0].img && /Upcoming|قادم|近日|공개|即将/.test(rails['al-related-rail'][0].s), rails['al-related-rail']);
+  check('related anime as covers, sequel first, upcoming said', rails['al-related-rail']?.map((x) => x.t).join('|') === 'Starlit Cafe 2|Starlit Cafe Movie' && rails['al-related-rail'][0].img && /Upcoming|قريبًا|近日|공개|即将/.test(rails['al-related-rail'][0].s), rails['al-related-rail']);
   check('the manga and novels in their own row, the source first', rails['al-adapt-rail']?.map((x) => x.t).join('|') === 'Starlit Cafe (Manga)|Starlit Cafe Stories', rails['al-adapt-rail']);
   check('the old text chips of related works gone once the covers came', !(await p.$('.anime-entry section.card:not(.anime-about) .chips button.chip > small')));
   check('characters with the Japanese voice actor named', rails['al-chars-rail']?.[0]?.t === 'Mira Hoshino' && rails['al-chars-rail'][0].s === 'Aki Madeup' && rails['al-chars-rail'].length === 2, rails['al-chars-rail']);
@@ -129,7 +129,7 @@ const threadCalls = () => calls.filter((c) => /threads\(/.test(c.query)).length;
   check('markup in a post never run or drawn as HTML', !ts.script && !ts.pwned, ts);
   await p.click('.al-op .al-spoiler'); check('the spoiler shown when tapped', /owner is a star/.test(await p.textContent('.al-op .al-post')));
   await shot(p, 'phone-thread');
-  await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
+  await p.keyboard.press('Escape'); await p.waitForSelector('.al-thread-sheet', { state: 'detached', timeout: 5000 }).catch(() => undefined);
   // (A thread whose comments could not be read, nor when asked again: the reason and «Try again» in the sheet, as the list of threads has it.)
   await p.click('.al-thread[data-id="9002"]'); const again = await p.waitForSelector('.al-comments .al-part-fail button.net-btn', { timeout: 15000 }).catch(() => null); const said = again ? await p.$eval('.al-comments .al-part-fail .hint', (x) => x.textContent.trim()) : ''; if (again) await again.click();
   check('comments that failed: tried again from the sheet', !!again && said.length > 5 && fails9002 === 2 && await p.waitForFunction(() => { const c = document.querySelector('.al-comments'); return !!c && !c.querySelector('button, .spinner') && !!c.querySelector('.hint'); }, null, { timeout: 10000 }).then(() => true, () => false));
@@ -170,7 +170,7 @@ const threadCalls = () => calls.filter((c) => /threads\(/.test(c.query)).length;
   }
   check('pc: no page errors', !q.errors.length, q.errors);
   // (The page's older parts — episode pictures, fillers — ask their own sites; refused here like everything outside.)
-  const older = /^https:\/\/(api\.ani\.zip|raw\.githubusercontent\.com\/(ThaUnknown|YoRu72\/KurokawaReader\/main\/repo)|www\.animefillerlist\.com)\//;
+  const older = /^https:\/\/(api\.ani\.zip|arm\.haglund\.dev|raw\.githubusercontent\.com\/(ThaUnknown|YoRu72\/KurokawaReader\/main\/repo)|www\.animefillerlist\.com)\//;
   check('the new parts ask nothing but the stand-in AniList (AniList pages opened outside)', !outside.filter((u) => !older.test(u) && !/anilist\.co\/(character|forum|anime|manga)/.test(u)).length, outside);
   await br.close(); server.close();
   console.log(fails ? `${fails} FAILED` : 'all ok'); process.exit(fails ? 1 : 0);

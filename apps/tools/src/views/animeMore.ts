@@ -13,17 +13,20 @@ import { getSettings } from '../settings';
 import { rail, poster } from '../ui/discover';
 import { openExternal } from '../native';
 import { fmtFormat, statusName, titleOf } from './anime';
+import { YOUNG, tagChip } from './tagTap';
 import type { Anime, AlStatus, Net } from '../anilist';
+import { crewCard, personHref, rankLine } from './animeCrew';
+import { openShots } from './showPictures';
 import { netLoad, moreWaits, reasonOf } from './animeNet';
 import { skeletonRows } from '../ui/cards';
 import { detailOf, donutArcs, threadsOf, commentsOf, postPieces, type Detail, type Related, type Character, type Thread } from '../anime/alDetail';
 
 /** A part and its key on «Arrange this page» (library/detailLayout.ts): named by what it is, so a saved layout keeps
  *  finding it whichever of the others a show has. («rel» is the relations' own key: the rail takes the chips' place.) */
-export type MoreKey = 'about' | 'rel' | 'adapt' | 'chars' | 'stats' | 'recs' | 'threads' | 'more';
+export type MoreKey = 'about' | 'rel' | 'adapt' | 'chars' | 'crew' | 'stats' | 'recs' | 'threads' | 'more';
 export type MorePart = [key: MoreKey, el: HTMLElement | null];
 export interface MoreParts { /** under the synopsis */ top: MorePart[]; /** under the episodes and notes */ bottom: MorePart[]; /** the details came (the old related chips can go) */ ready: boolean; /** a part's name on «Arrange this page» */ name: (k: MoreKey) => string; /** The page was asked for again: the parts from its new answer. */ update: () => void }
-const MORE_LABEL: Record<MoreKey, Parameters<typeof t>[0]> = { more: 'alStats', about: 'dlayAbout', rel: 'animeRelations', adapt: 'alAdaptations', chars: 'alCharacters', stats: 'alStats', recs: 'tvMoreLikeThis', threads: 'alDiscussions' };
+const MORE_LABEL: Record<MoreKey, Parameters<typeof t>[0]> = { more: 'alStats', about: 'dlayAbout', rel: 'animeRelations', adapt: 'alAdaptations', chars: 'alCharacters', crew: 'alStaff', stats: 'alStats', recs: 'tvMoreLikeThis', threads: 'alDiscussions' };
 
 const REL: Record<string, Parameters<typeof t>[0]> = { PREQUEL: 'relPrequel', SEQUEL: 'relSequel', SIDE_STORY: 'relSide', PARENT: 'relParent', ALTERNATIVE: 'relAlternative', SPIN_OFF: 'relSpinoff', SOURCE: 'relSource', ADAPTATION: 'relAdaptation', SUMMARY: 'relSummary', COMPILATION: 'relCompilation', CONTAINS: 'relContains', CHARACTER: 'relCharacter', OTHER: 'relOther' };
 const relName = (r: string) => (REL[r] ? t(REL[r]) : r);
@@ -56,7 +59,7 @@ export function animeMore(a: Anime, signal: AbortSignal, redraw: () => void): Mo
       const none = ([['chars', chars], ['stats', stats], ['recs', recs]] as const).filter(([, el]) => !el).map(([k]) => k);
       box.replaceChildren(...(none.length ? [partsCard(none, 'none', h('p', { class: 'hint' }, t('alPartsNone')))] : []));
       parts.top = [['about', aboutCard(d)]];
-      parts.bottom = [['rel', relatedRail(d.related, 'animeRelations', false)], ['adapt', relatedRail(d.adaptations, 'alAdaptations', true)], ['chars', chars], ['stats', stats], ['recs', recs], ['more', none.length ? host : null], ['threads', threads]];
+      parts.bottom = [['rel', relatedRail(d.related, 'animeRelations', false)], ['adapt', relatedRail(d.adaptations, 'alAdaptations', true)], ['chars', chars], ['crew', crewCard(d.crew)], ['stats', stats], ['recs', recs], ['more', none.length ? host : null], ['threads', threads]];
       parts.ready = true; redraw();
     } });
   parts.update = load; load();
@@ -80,9 +83,9 @@ function aboutCard(d: Detail): HTMLElement | null {
     sec.append(h('h3', null, t('alOtherTitles')), h('div', { class: 'al-titles' }, ...rows));
   }
   if (d.tags.length) {
-    const open = (name: string) => navigate(`/anime?tab=search&tag=${encodeURIComponent(name)}`);
-    const chip = (x: Detail['tags'][number]) => h('button', { type: 'button', class: 'chip small al-tag' + (x.spoiler ? ' spoil' : ''), title: t('alTagRank', { n: x.rank }), onclick: () => open(x.name) }, h('span', { dir: 'auto' }, x.name), h('small', { class: 'al-tag-rank' }, `${localDigits(x.rank)}%`));
-    const plain = d.tags.filter((x) => !x.spoiler); const spoil = d.tags.filter((x) => x.spoiler);
+    const chip = (x: Detail['tags'][number]) => { const el = tagChip({ s: 'anime', name: x.name, tag: true }, 'chip small al-tag' + (x.spoiler ? ' spoil' : ''), h('span', { dir: 'auto' }, x.name), h('small', { class: 'al-tag-rank' }, `${localDigits(x.rank)}%`)); el.title = t('alTagRank', { n: x.rank }); return el; };
+    // (One for adults is not there while they are switched off; one that names children never is.)
+    const may = d.tags.filter((x) => (!x.adult || getSettings().animeAdult) && !YOUNG.test(x.name)), plain = may.filter((x) => !x.spoiler), spoil = may.filter((x) => x.spoiler);
     const box = h('div', { class: 'chips al-tags' }, ...plain.map(chip));
     if (spoil.length) {
       const reveal = h('button', { type: 'button', class: 'chip small al-tag-reveal', 'aria-expanded': 'false' }, icon('eye'), t('alTagSpoilers', { n: spoil.length }));
@@ -111,18 +114,20 @@ function charactersRail(cs: Character[]): HTMLElement | null {
   if (!cs.length) return null;
   const r = rail(t('alCharacters'), undefined, { count: Math.min(8, cs.length) });
   r.fill(cs.map((c) => { const va = c.vas.find((v) => v.lang === 'ja') ?? c.vas[0];
-    return poster({ key: `ch:${c.id}`, image: c.image, title: c.name, badge: c.role === 'MAIN' ? roleName(c.role) : undefined, sub: va ? va.name : roleName(c.role), onClick: () => characterSheet(c) }); }));
+    return poster({ key: `ch:${c.id}`, image: c.image, title: c.name, badge: c.role === 'MAIN' ? roleName(c.role) : undefined, sub: va ? va.name : roleName(c.role), onClick: () => characterSheet(c, cs) }); }));
   r.el.classList.add('al-chars-rail');
   return r.el;
 }
-function characterSheet(c: Character): void {
+function characterSheet(c: Character, all: Character[]): void {
   const sh = openSheet(c.name, t('close')); sh.el.classList.add('al-char-sheet');
-  const line = (k: string, v: string, native?: string) => h('div', { class: 'al-title-row' }, h('span', { class: 'al-title-k' }, k), h('span', { class: 'al-title-v plain', dir: 'auto' }, v, native ? h('small', { class: 'src', dir: 'auto' }, ` ${native}`) : null));
+  // (A voice actor's name goes to their works.)
+  const line = (k: string, v: string, native?: string, id?: number) => h('div', { class: 'al-title-row' }, h('span', { class: 'al-title-k' }, k), h('span', { class: 'al-title-v plain', dir: 'auto' }, id ? h('a', { class: 'al-va', href: personHref({ id, name: v }, true), onclick: () => sh.close() }, v) : v, native ? h('small', { class: 'src', dir: 'auto' }, ` ${native}`) : null));
   sh.body.append(h('div', { class: 'al-char-head' },
     // (A character's drawing; the voice actors are named only, never pictured.)
-    c.image ? h('img', { class: 'al-char-pic', src: c.image, alt: '', decoding: 'async' }) : null,
+    // (Large, with the other characters a swipe away; closed, the sheet is back, for the one looked at last.)
+    c.image ? h('button', { type: 'button', class: 'sp-face', 'aria-label': c.name, onclick: () => { const seen = all.filter((x) => x.image); sh.close(); void openShots(seen.map((x) => ({ url: x.image!, kind: 'face', title: x.name, sub: roleName(x.role) })), seen.indexOf(c), t('alCharacters'), { onClose: (at) => characterSheet(seen[at], all) }); } }, h('img', { class: 'al-char-pic', src: c.image, alt: '', decoding: 'async' })) : null,
     h('div', { class: 'al-titles' }, h('p', { class: 'src al-char-role' }, [roleName(c.role), c.favourites ? t('alFavourites', { n: compact(c.favourites) }) : ''].filter(Boolean).join(' · ')), c.native ? line(t('alTitleNative'), c.native) : null,
-      ...c.vas.map((v) => line(t(v.lang === 'ja' ? 'alVaJa' : 'alVaEn'), v.name, v.native && v.native !== v.name ? v.native : undefined)))));
+      ...c.vas.map((v) => line(t(v.lang === 'ja' ? 'alVaJa' : 'alVaEn'), v.name, v.native && v.native !== v.name ? v.native : undefined, v.id)))));
   if (c.url) sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void openExternal(c.url!) }, icon('external'), t('alOpenAniList')));
 }
 
@@ -131,7 +136,7 @@ function statsCard(d: Detail): HTMLElement | null {
   const arcs = donutArcs(d.status); const scores = d.scores.filter((x) => x.amount > 0);
   if (!arcs.length && !scores.length) return null;
   const NS = 'http://www.w3.org/2000/svg';
-  const sec = h('section', { class: 'card anime-stats' }, h('h3', null, t('alStats')));
+  const sec = h('section', { class: 'card anime-stats' }, h('h3', null, t('alStats')), rankLine(d.ranks));
   if (arcs.length) {
     const total = arcs.reduce((s, x) => s + x.amount, 0);
     const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 42 42'); svg.setAttribute('class', 'al-donut-svg'); svg.setAttribute('aria-hidden', 'true');

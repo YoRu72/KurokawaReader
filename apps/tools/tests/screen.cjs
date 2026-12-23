@@ -79,7 +79,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   check('«Try» translated through the phone', /«.+»→ja/.test(await p.textContent('.screen-try-out')));
   // 6. Reading, auto, look.
   await p.click('[data-name="read"] [data-v="picture"]'); await p.click('[data-name="auto"] [data-v="interval"]'); await p.waitForSelector('input[name="interval"]');
-  await p.click('button:has-text("' + (lang === 'ar' ? 'انسَ المنطقة الثابتة' : 'Forget the fixed region') + '")'); await p.waitForTimeout(400);
+  await p.click('button:has-text("' + (lang === 'ar' ? 'نسيان المنطقة الثابتة' : 'Forget the fixed region') + '")'); await p.waitForTimeout(400);
   c = await calls(); last = c.filter((x) => x[0] === 'config').pop();
   check('read as a picture, auto every few seconds, the fixed region forgotten', last[1].read === 'picture' && last[1].auto === 'interval' && last[2] === true);
   // 7. History.

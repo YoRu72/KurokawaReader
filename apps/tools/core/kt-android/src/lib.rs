@@ -21,6 +21,8 @@ use kt_core::vidjson;
 #[path = "../../kt-core/src/fileindex/mod.rs"]
 #[allow(dead_code, unused_imports)]
 mod fileindex;
+// (0.28: the app's own GIF encoder's `gif.*` and `bytes.gifFrame`.)
+mod gifcall;
 
 /// The answer as Java reads it: one status byte (0 ok, 1 error), then the payload (the method's answer, or a UTF-8
 /// error message).

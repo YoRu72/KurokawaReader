@@ -68,7 +68,7 @@ public class KtPlugin extends Plugin {
         // the downloads with it. Sent once when the app comes back.)
         KtPlugin p = self;
         if (p != null) { if (p.visible) { JSObject ev = new JSObject(); try { ev.put("tasks", new JSArray(tasks.toString())); } catch (Exception ignored) {} p.notifyListeners("tasksChanged", ev); } else p.behind = true; }
-        KtService.update(app, tasks);
+        KtService.update(app, tasks); KtHome.downloads(app, tasks);
         KtService.maybeStop(app, engine);
     }
     private static void noteFinished(android.content.Context c, JSONArray before, JSONArray after) {
@@ -998,6 +998,25 @@ public class KtPlugin extends Plugin {
         call.resolve();
     }
     @android.annotation.TargetApi(26) static android.app.PictureInPictureParams pipParamsFor(android.content.Context c, int w, int h) { return pipParams(c, w, h, true); }
+    /** What the «Continue» widget and the icon's shortcuts show (KtHome); → how many widgets there are, and whether one can be offered. `pin`: offer it. */
+    @PluginMethod public void homeState(PluginCall call) {
+        String json = call.getString("json", ""); if (!json.isEmpty()) KtHome.set(getContext(), json); JSObject r = new JSObject(); r.put("widgets", KtHome.count(getContext())); r.put("canPin", KtHome.canPin(getContext()));
+        if (Boolean.TRUE.equals(call.getBoolean("pin", false))) r.put("pinned", KtHome.pin(getContext())); call.resolve(r);
+    }
+    /** What the system says ABOUT the clipboard — never its text (no «pasted from» notice) —, for the paste bar: {text, label, at, url, other}. */
+    @PluginMethod public void clipHint(PluginCall call) {
+        getActivity().runOnUiThread(() -> { try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE); JSObject r = new JSObject();
+            android.content.ClipDescription d = cm == null ? null : cm.getPrimaryClipDescription();
+            r.put("text", d != null && d.hasMimeType("text/*")); r.put("label", d == null || d.getLabel() == null ? "" : d.getLabel().toString());
+            r.put("at", d == null || android.os.Build.VERSION.SDK_INT < 26 ? 0 : d.getTimestamp()); double url = -1, other = -1;
+            if (d != null && android.os.Build.VERSION.SDK_INT >= 31 && d.getClassificationStatus() == android.content.ClipDescription.CLASSIFICATION_COMPLETE) {
+                url = d.getConfidenceScore(android.view.textclassifier.TextClassifier.TYPE_URL);
+                for (String t : new String[] { android.view.textclassifier.TextClassifier.TYPE_EMAIL, android.view.textclassifier.TextClassifier.TYPE_PHONE, android.view.textclassifier.TextClassifier.TYPE_ADDRESS, android.view.textclassifier.TextClassifier.TYPE_DATE_TIME }) other = Math.max(other, d.getConfidenceScore(t));
+            }
+            r.put("url", url); r.put("other", other); call.resolve(r);
+        } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } });
+    }
     /** What is on the clipboard (read while the app is in front, as Android allows), for the clipboard monitor. */
     @PluginMethod public void clipboardText(PluginCall call) {
         getActivity().runOnUiThread(() -> { try { android.content.ClipboardManager cm = (android.content.ClipboardManager) getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE); JSObject r = new JSObject(); String text = ""; if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) { CharSequence c = cm.getPrimaryClip().getItemAt(0).coerceToText(getContext()); if (c != null) text = c.toString(); } r.put("text", text); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } });
@@ -1697,9 +1716,12 @@ public class KtPlugin extends Plugin {
         catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
     /** A picture put on the clipboard as a picture (a chat pastes it), not as its address. */
-    @PluginMethod public void copyImage(PluginCall call) {
-        final File f = fileOf(call.getString("path", "")); final String title = call.getString("title", "");
-        if (!f.isFile()) { call.reject("nothing"); return; }
+    @PluginMethod public void copyImage(PluginCall call) { toClipboard(call, call.getString("title", "")); }
+    /** A file on the clipboard, to be pasted where files are taken (a content address read through our provider). */
+    @PluginMethod public void copyFile(PluginCall call) { toClipboard(call, null); }
+    private void toClipboard(PluginCall call, String name) {
+        final File f = fileOf(call.getString("path", "")); final String title = name == null ? f.getName() : name;
+        if (!f.isFile()) { call.reject("notFound"); return; }
         getActivity().runOnUiThread(() -> {
             try {
                 Uri u = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
@@ -2171,6 +2193,29 @@ public class KtPlugin extends Plugin {
                 res.put("code", 0); res.put("out", outPath); res.put("bytes", out.length()); res.put("frames", names.size()); res.put("encoder", "addon"); call.resolve(res);
             } catch (Throwable e) { out.delete(); res.put("code", 1); res.put("log", String.valueOf(e.getMessage())); call.resolve(res); }
             finally { gifJobs.remove(id); gifCancelled.remove(id); KtPacks.removeTree(work); }
+        });
+    }
+    /** (0.28) A GIF by the app's own encoder — KtGifRun: ffmpeg's raw frames, from the page's plan, into the Rust core.
+     *  { id, args, out, w, h, fps, quality, motion?, lossy?, fast?, loop } → { code, log, out, bytes, frames, encoder,
+     *  cancelled }; ffmpegProgress { id, time } meanwhile; «no-core» (127) on an APK without the core: the page then
+     *  uses ffmpeg's own palette. */
+    @PluginMethod public void gifMake(PluginCall call) {
+        final String id = call.getString("id", ""); final java.util.List<String> args = new java.util.ArrayList<>(); final KtGifRun.Ask a = new KtGifRun.Ask();
+        try {
+            JSArray l = call.getArray("args"); for (int i = 0; i < l.length(); i++) args.add(l.getString(i)); if (!KtGifRun.toPipe(args)) throw new Exception("args");
+            JSObject d = call.getData(); a.out = call.getString("out", ""); a.w = d.optInt("w", 0); a.h = d.optInt("h", 0); a.fpsMilli = Math.round(d.optDouble("fps", 12) * 1000); a.quality = call.getString("quality", "balanced");
+            a.motion = d.isNull("motion") ? null : (Integer) d.optInt("motion"); a.lossy = d.isNull("lossy") ? null : (Integer) d.optInt("lossy"); a.fast = d.optBoolean("fast", false); a.loop = d.optInt("loop", 0);
+        } catch (Exception e) { call.reject("args"); return; }
+        gifCancelled.remove(id);
+        bg.execute(() -> {
+            JSObject res = new JSObject(); final long[] last = { 0 }; final double fps = a.fpsMilli / 1000.0;
+            try {
+                KtGifRun.Result r = KtGifRun.run(KtPacks.command(getContext(), KtPacks.ffmpegBin(getContext()), args), a, () -> gifCancelled.contains(id), (p) -> gifJobs.put(id, p),
+                    (n) -> { long now = System.currentTimeMillis(); if (now - last[0] >= 300) { last[0] = now; JSObject ev = new JSObject(); ev.put("id", id); ev.put("time", n / fps); notifyListeners("ffmpegProgress", ev); } });
+                res.put("code", r.code); res.put("log", r.log); res.put("cancelled", r.cancelled); if (r.code == 0) { res.put("out", a.out); res.put("bytes", r.bytes); res.put("frames", r.frames); res.put("encoder", "kt-gif"); }
+            } catch (Throwable e) { res.put("code", 1); res.put("log", String.valueOf(e.getMessage())); }
+            finally { gifJobs.remove(id); gifCancelled.remove(id); }
+            call.resolve(res);
         });
     }
     @PluginMethod public void gifPackCancel(PluginCall call) { String id = call.getString("id", ""); gifCancelled.add(id); Process p = gifJobs.remove(id); if (p != null) p.destroyForcibly(); call.resolve(); }

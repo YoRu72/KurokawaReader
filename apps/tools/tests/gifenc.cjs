@@ -1,4 +1,4 @@
-// node tests/gifenc.cjs: the app's own GIF encoder (desktop-tauri/src-tauri/src/gifenc.rs) in its two stages, as the
+// node tests/gifenc.cjs: the app's own GIF encoder (core/kt-core/src/gifenc.rs) in its two stages, as the
 // PC shell runs it (vtgif.rs): stage 1, ffmpeg turns a made-up clip's range into raw RGBA frames on a pipe (the
 // arguments from the page's twin of the shell's planner, src/capture/clipPlan.ts gifFramesArgs — the same table as
 // burnplan.rs); stage 2, the encoder (compiled here with rustc from tests/native/gifcli.rs, which is gifenc.rs behind a

@@ -256,11 +256,11 @@ async function page(port, R) {
       ok(`[${tag}] ${id}: the reason in words («${reason.slice(0, 70)}»)`, reason.length > 3 && !raw.test(reason) && (lang !== 'ar' || /[\u0600-\u06ff]/.test(reason)), c.line);
       ok(`[${tag}] ${id}: the reason is seen whole (not cut off)`, !c.reasonCut, c.line);
       const labels = c.btns.map((b) => b.label).join(' | ');
-      const need = id === 'expired' ? /new link|رابط/i : id === 'folder' || id === 'full' ? /folder|مجلّد|مجلد/i : id === 'page' ? /browser|المتصفّح|try again|المحاولة/i : /try again|المحاولة/i;
+      const need = id === 'expired' ? /new link|رابط/i : id === 'folder' || id === 'full' ? /folder|مجلد/i : id === 'page' ? /browser|المتصفح|try again|المحاولة/i : /try again|المحاولة/i;
       ok(`[${tag}] ${id}: its next step is on the card («${labels}»)`, need.test(labels), labels);
     }
     if (by.nonet) ok(`[${tag}] nonet: waiting for a network, no countdown that never ends`, !/\d:\d\d/.test(by.nonet.line) && /network|الشبكة/.test(by.nonet.line), by.nonet.line);
-    if (by.oldtool) ok(`[${tag}] oldtool: the site changed → «Update yt-dlp», said whole on the card`, /yt-dlp/.test(by.oldtool.line) && !by.oldtool.reasonCut && by.oldtool.btns.some((b) => /update yt-dlp|حدِّث yt-dlp/i.test(b.label)), by.oldtool);
+    if (by.oldtool) ok(`[${tag}] oldtool: the site changed → «Update yt-dlp», said whole on the card`, /yt-dlp/.test(by.oldtool.line) && !by.oldtool.reasonCut && by.oldtool.btns.some((b) => /update yt-dlp|حدّث yt-dlp|تحديث yt-dlp/i.test(b.label)), by.oldtool);
     ok(`[${tag}] retrying: the reason and a countdown`, /\d:\d\d/.test(by.retrying?.line || '') && !/HTTP 503$/.test(by.retrying?.line || ''), by.retrying?.line);
     ok(`[${tag}] retrying/netwait: the countdown is seen whole`, !by.retrying?.reasonCut && !by.netwait?.reasonCut, [by.retrying?.line, by.netwait?.line]);
     ok(`[${tag}] netwait: no connection said, with a countdown`, /\d:\d\d/.test(by.netwait?.line || ''), by.netwait?.line);

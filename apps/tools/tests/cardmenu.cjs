@@ -59,7 +59,7 @@ const away = (p) => p.mouse.move(5, 5);
   const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
   for (const lang of LANGS) {
     const AR = lang === 'ar';
-    const L = AR ? { watch: /شاهد/, status: /^الحالة/, wl: /أضف إلى المكتبة/, wlOff: /أزل من المكتبة/, all: /تعليم الكل/, un: /غير مُشاهَد/, auto: /تنزيل الحلقات الجديدة/, stop: /إيقاف التنزيل/, web: /المتصف/, share: /مشاركة كرابط/, stream: /نسخ رابط البث/, resume: /استئناف م١ ح٢|استئناف م1 ح2/, queue: /إضافة إلى الطابور/, bg: /تعيينها خلفية/ }
+    const L = AR ? { watch: /مشاهدة|شاهد/, status: /^الحالة/, wl: /إضافة إلى المكتبة/, wlOff: /إزالة من المكتبة/, all: /تحديد الكل/, un: /كغير مشاهَد/, auto: /تنزيل الحلقات الجديدة/, stop: /إيقاف التنزيل/, web: /المتصف/, share: /مشاركة كرابط/, stream: /نسخ رابط البث/, resume: /استئناف م١ ح٢|استئناف م1 ح2/, queue: /إضافة إلى قائمة الانتظار/, bg: /تعيين كخلفية/ }
       : { watch: /^Watch/, status: /^Status/, wl: /^Add to library/, wlOff: /^Remove from library/, all: /Mark all watched/, un: /Mark as unwatched/, auto: /Auto-download new episodes/, stop: /Stop auto-downloading/, web: /Open in the browser/, share: /Share as link/, stream: /Copy stream link/, resume: /Resume S1 E2/, queue: /Add to queue/, bg: /Set as background/ };
     // ================= the computer: the menu
     {

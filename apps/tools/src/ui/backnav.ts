@@ -22,7 +22,7 @@ function domFallback(): boolean {
   if (btn) { btn.click(); return true; }
   return false;
 }
-const ROOT: Record<string, string> = { downloads: '/', search: '/search', anime: '/anime', manga: '/manga', tv: '/tv', videos: '/videos', files: '/files', subs: '/subs', settings: '/settings', capture: '/capture' };
+const ROOT: Record<string, string> = { downloads: '/', search: '/search', anime: '/anime', manga: '/manga', tv: '/tv', videos: '/videos', files: '/files', subs: '/subs', settings: '/settings', capture: '/capture', fonts: '/fonts', gif: '/gif' };
 /** A tab's own top (its sub-tabs and its drill-downs, which have Back of their own, included); a profile's pages are
  *  pages of the Anime tab, not its top. */
 const atTop = (r: Route): boolean => r.name in ROOT && !(r.name === 'anime' && /^(user|notifs|finduser|compare)$/.test(r.tab ?? ''));

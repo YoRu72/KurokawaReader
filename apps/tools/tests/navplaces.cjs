@@ -3,6 +3,7 @@
 // what the search of the whole app finds (views/findRank.ts), the app's held icon (res/xml/shortcuts.xml, the manifest)
 // and the names it shows in the five languages.
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const { buildSync } = require('esbuild');
+globalThis.window ??= globalThis; // (canBrowse asks the window whose browser it could open: none here.)
 const T = path.join(__dirname, '..'); let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x))); if (!c) fails++; };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-navplaces-'));
 const load = (f) => { const out = path.join(dir, path.basename(f) + '.cjs'); buildSync({ entryPoints: [path.join(T, 'src', f)], bundle: true, format: 'cjs', platform: 'node', outfile: out, logLevel: 'silent' }); return require(out); };
@@ -24,7 +25,8 @@ const load = (f) => { const out = path.join(dir, path.basename(f) + '.cjs'); bui
   // (A tab added to a section's page is in its held menu too; the words carried over to a section land on its search.)
   const tabs = (f) => [.../const TABS: .*/.exec(fs.readFileSync(path.join(T, 'src/views', f), 'utf8'))[0].matchAll(/\['(\w+)', (?:t\(|')/g)].map((m) => m[1]).filter((k) => k !== 'search').join();
   ok('Anime and TV held: every tab their pages have, in their order', inner.anime.map((x) => x.key).join() === tabs('anime.ts') && inner.tv.map((x) => x.key).join() === tabs('tv.ts'), [inner.anime.map((x) => x.key).join(), tabs('anime.ts'), inner.tv.map((x) => x.key).join(), tabs('tv.ts')]);
-  global.location = { hash: '' }; global.window = { addEventListener() {} }; const Rt = load('router.ts'); delete global.window;
+  { const f = P.innerPlaces('fonts', env); ok('Fonts held: every tab its page has, in their order', f.map((x) => x.key).join() === tabs('fonts.ts') && f.every((x) => new RegExp(`\\b${x.name}:`).test(en) && new RegExp(`\\b${x.icon}:`).test(icons)), [f.map((x) => x.key), tabs('fonts.ts')]); }
+  global.location = { hash: '' }; const win = global.window; global.window = { addEventListener() {} }; const Rt = load('router.ts'); if (win) global.window = win; else delete global.window;
   const own = [.../const OWN[^\n]*= (\[\[.*\]\]);/.exec(fs.readFileSync(path.join(T, 'src/views/findAll.ts'), 'utf8'))[1].matchAll(/\['(\w+)', '([^']+)'\]/g)].map((m) => [m[1], Rt.parseRoute(`#${m[2]}moss%20garden`)]);
   ok('the words of the whole app\'s search carried over: each section\'s own search', own.length === 5 && own.every(([id, r]) => Rt.sectionOfRoute(r) === id && (id === 'manga' ? r.page === 'search' && new URLSearchParams(r.at).get('q') === 'moss garden' : r.q === 'moss garden' && (!('tab' in r) || r.tab === 'search'))), own);
   // ---- the bar

@@ -1,11 +1,10 @@
 // A title page's extras from the film and series database (the reader's own key) and the score services (their own
 // keys): the summary and the episodes' text in the app's language, the cast with their photos (each opens the
-// person's page), a gallery of its pictures opened full size, where it streams in the reader's region, the rest of
+// person's page), where it streams in the reader's region, the rest of
 // its film collection, its episode groups (arcs) offered in place of the seasons, and the critics' scores beside
 // IMDb's. Nothing here is asked without a key; the page is whole without it.
-import { h, icon, iconButton, toast } from '../ui/dom';
+import { h, icon, toast } from '../ui/dom';
 import { titleMenu } from '../ui/titleMenu';
-import { pushLayer } from '../ui/backstack';
 import { t, localDigits } from '../i18n';
 import { navigate } from '../router';
 import { getSettings } from '../settings';
@@ -63,37 +62,12 @@ export async function openTmdb(c: { kind: T.TmdbKind; id: number }): Promise<voi
 }
 export const tmdbPoster = (c: T.TmdbCard, sub?: string): HTMLElement => titleMenu(poster({ key: `${c.kind}:${c.id}`, image: c.poster, title: c.name, sub: sub ?? [c.year ? localDigits(c.year) : '', c.vote ? `★ ${localDigits(c.vote.toFixed(1))}` : ''].filter(Boolean).join(' · '), onClick: () => void openTmdb(c) }), async () => { const tt = await T.imdbOf(c.kind, c.id); return tt ? { kind: 'tv', id: tt, type: c.kind === 'movie' ? 'movie' : 'series', name: c.name, poster: c.poster, ...(c.year ? { year: String(c.year) } : {}) } : null; });
 
-// ---- the gallery
-/** Pictures full size over the page: swiped, the arrow keys or the buttons go between them; Escape or the close button leaves. */
-export function lightbox(urls: string[], at = 0): void {
-  let i = at; const pic = h('img', { class: 'tm-lb-img', alt: '' }) as HTMLImageElement; const count = h('span', { class: 'tm-lb-count' });
-  const show = () => { pic.src = urls[i]; count.textContent = `${localDigits(i + 1)} / ${localDigits(urls.length)}`; };
-  const go = (d: number) => { i = (i + d + urls.length) % urls.length; show(); };
-  const rtl = () => document.documentElement.dir === 'rtl';
-  const close = () => { unLayer(); el.remove(); window.removeEventListener('keydown', key, true); };
-  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (e.key === 'ArrowRight') go(rtl() ? -1 : 1); else if (e.key === 'ArrowLeft') go(rtl() ? 1 : -1); };
-  let x0 = 0;
-  const el = h('div', { class: 'tm-lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('tmGallery'), onpointerdown: (e: PointerEvent) => { x0 = e.clientX; }, onpointerup: (e: PointerEvent) => { const dx = e.clientX - x0; if (Math.abs(dx) > 50) go((dx < 0 ? 1 : -1) * (rtl() ? -1 : 1)); } },
-    pic, count,
-    iconButton('close', t('close'), close),
-    urls.length > 1 ? h('button', { type: 'button', class: 'icon-btn tm-lb-prev', 'aria-label': t('previous'), onclick: () => go(-1) }, icon('chevronLeft')) : null,
-    urls.length > 1 ? h('button', { type: 'button', class: 'icon-btn tm-lb-next', 'aria-label': t('next'), onclick: () => go(1) }, icon('chevronRight')) : null);
-  el.querySelector('.icon-btn')?.classList.add('tm-lb-close');
-  const unLayer = pushLayer({ kind: 'overlay', name: 'gallery', back: () => { close(); return true; }, on: () => el.isConnected });
-  show(); document.body.append(el); window.addEventListener('keydown', key, true); (el.querySelector('.tm-lb-close') as HTMLElement | null)?.focus();
-}
-export function gallery(paths: string[], title = t('tmGallery')): HTMLElement | null {
-  if (!paths.length) return null;
-  const big = paths.map((p) => T.img(p, 'w1280')!); const small = paths.map((p) => T.img(p, 'w300')!);
-  return h('section', { class: 'card tm-gallery' }, h('h3', null, title), h('div', { class: 'tm-gal-row' }, ...small.map((u, i) => h('button', { type: 'button', class: 'tm-gal-pic', 'aria-label': `${title} ${localDigits(i + 1)}`, onclick: () => lightbox(big, i) }, h('img', { src: u, alt: '', loading: 'lazy', decoding: 'async' })))));
-}
-
 // ---- where to watch, the collection
 const KIND_LABEL = (k: T.Provider['kind']) => (k === 'flatrate' ? t('tmStream') : k === 'free' || k === 'ads' ? t('tmFree') : k === 'rent' ? t('tmRent') : t('tmBuy'));
 export function whereToWatch(tm: T.TmdbTitle): HTMLElement | null {
   const region = T.tmdbRegion();
   const body = tm.providers.length
-    ? h('div', { class: 'tm-prov-row' }, ...tm.providers.map((p) => h('span', { class: 'tm-prov', title: p.name }, p.logo ? h('img', { src: p.logo, alt: '' }) : null, h('span', { class: 'tm-prov-text' }, h('b', { dir: 'auto' }, p.name), h('small', null, KIND_LABEL(p.kind))))))
+    ? h('div', { class: 'tm-prov-row' }, ...tm.providers.map((p) => h('button', { type: 'button', class: 'tm-prov', title: p.name, 'data-by': `service:${p.id}`, onclick: () => navigate(`/tv?tab=by&q=${encodeURIComponent(`service:${p.id}`)}`) }, p.logo ? h('img', { src: p.logo, alt: '' }) : null, h('span', { class: 'tm-prov-text' }, h('b', { dir: 'auto' }, p.name), h('small', null, KIND_LABEL(p.kind))))))
     : h('p', { class: 'hint' }, t('tmNoProviders', { region }));
   return h('section', { class: 'card tm-where' }, h('div', { class: 'card-head' }, h('h3', null, t('tmWhereToWatch')), h('span', { class: 'chip small tm-region' }, icon('globe'), region)), body,
     tm.providerLink ? h('button', { type: 'button', class: 'btn text small', onclick: () => void import('../native').then((n) => n.openExternal(tm.providerLink!)) }, icon('external'), t('tmAllOffers')) : null);

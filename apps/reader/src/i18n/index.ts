@@ -141,7 +141,7 @@ export function formatDuration(ms: number): string {
 export function formatBytes(n: number): string {
   const arabic = current === 'ar' && visualPref('sizeUnits') === 'arabic';
   if (n < 1024) return `${localDigits(n)} ${arabic ? 'بايت' : 'B'}`;
-  const units = arabic ? ['كيلوبايت', 'ميغابايت', 'قيقابايت', 'تيرابايت'] : ['KB', 'MB', 'GB', 'TB'];
+  const units = arabic ? ['كيلوبايت', 'ميغابايت', 'غيغابايت', 'تيرابايت'] : ['KB', 'MB', 'GB', 'TB'];
   let i = -1;
   do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
   // (Latin units keep their own left-to-right order after the number, whichever way the line runs.)
@@ -216,13 +216,13 @@ const CJK_COUNT: Record<string, Record<'page' | 'minute' | 'card' | 'book' | 'ch
 const cjkCount = (n: number, what: keyof (typeof CJK_COUNT)['ja']): string | null => (CJK_COUNT[current] ? CJK_COUNT[current][what].replace('{n}', String(n)) : null);
 export function countPages(n: number): string {
   if (current !== 'ar') return cjkCount(n, 'page') ?? `${n} ${n === 1 ? 'page' : 'pages'}`;
-  return arCount(n, { one: 'صفحة واحدة', two: 'صفحتان', few: 'صفحات', many: 'صفحةً', hundred: 'صفحةٍ' });
+  return arCount(n, { one: 'صفحة واحدة', two: 'صفحتان', few: 'صفحات', many: 'صفحة', hundred: 'صفحة' });
 }
 
 /** "12 chapters" — in Arabic: فصل واحد · فصلان · ٣–١٠ فصول · ١١–٩٩ فصلًا · ١٠٠ فصلٍ. */
 export function countChapters(n: number): string {
   if (current !== 'ar') return cjkCount(n, 'chapter') ?? `${n} ${n === 1 ? 'chapter' : 'chapters'}`;
-  return arCount(n, { one: 'فصل واحد', two: 'فصلان', few: 'فصول', many: 'فصلًا', hundred: 'فصلٍ' });
+  return arCount(n, { one: 'فصل واحد', two: 'فصلان', few: 'فصول', many: 'فصلًا', hundred: 'فصل' });
 }
 
 /** A format's name as the interface shows it: the file kind in capitals, the online kinds by name. */
@@ -236,72 +236,72 @@ export function formatLabel(format: string): string {
 /** "3 novels" — in Arabic: رواية واحدة · روايتان · ٣–١٠ روايات · ١١–٩٩ روايةً · ١٠٠ روايةٍ. */
 export function countNovels(n: number): string {
   if (current !== 'ar') return `${n} ${n === 1 ? 'novel' : 'novels'}`;
-  return arCount(n, { one: 'رواية واحدة', two: 'روايتان', few: 'روايات', many: 'روايةً', hundred: 'روايةٍ' });
+  return arCount(n, { one: 'رواية واحدة', two: 'روايتان', few: 'روايات', many: 'رواية', hundred: 'رواية' });
 }
 
 /** "3 volumes" — in Arabic: مجلد واحد · مجلدان · ٣–١٠ مجلدات · ١١–٩٩ مجلدًا · ١٠٠ مجلدٍ. */
 export function countVolumes(n: number): string {
   if (current !== 'ar') return `${n} ${n === 1 ? 'volume' : 'volumes'}`;
-  return arCount(n, { one: 'مجلد واحد', two: 'مجلدان', few: 'مجلدات', many: 'مجلدًا', hundred: 'مجلدٍ' });
+  return arCount(n, { one: 'جزء واحد', two: 'جزآن', few: 'أجزاء', many: 'جزءًا', hundred: 'جزء' });
 }
 
 /** "3 series" — in Arabic: سلسلة واحدة · سلسلتان · ٣–١٠ سلاسل · ١١–٩٩ سلسلةً · ١٠٠ سلسلةٍ. */
 export function countSeries(n: number): string {
   if (current !== 'ar') return `${n} series`;
-  return arCount(n, { one: 'سلسلة واحدة', two: 'سلسلتان', few: 'سلاسل', many: 'سلسلةً', hundred: 'سلسلةٍ' });
+  return arCount(n, { one: 'سلسلة واحدة', two: 'سلسلتان', few: 'سلاسل', many: 'سلسلة', hundred: 'سلسلة' });
 }
 /** "yesterday", "3 days ago" — in Arabic: أمس · قبل يومين · قبل ٣ أيام · قبل ١١ يومًا · قبل ١٠٠ يومٍ. */
 export function daysAgo(n: number): string {
   if (current !== 'ar') return n === 1 ? 'yesterday' : `${n} days ago`;
   if (n === 1) return 'أمس';
   if (n === 2) return 'قبل يومين';
-  return `قبل ${arCount(n, { one: 'يوم', two: 'يومين', few: 'أيام', many: 'يومًا', hundred: 'يومٍ' })}`;
+  return `قبل ${arCount(n, { one: 'يوم', two: 'يومين', few: 'أيام', many: 'يومًا', hundred: 'يوم' })}`;
 }
 
 /** "3 files" — in Arabic: ملف واحد · ملفان · ٣–١٠ ملفات · ١١–٩٩ ملفًا · ١٠٠ ملفٍ. */
 export function countFiles(n: number): string {
   if (current !== 'ar') return `${n} ${n === 1 ? 'file' : 'files'}`;
-  return arCount(n, { one: 'ملف واحد', two: 'ملفان', few: 'ملفات', many: 'ملفًا', hundred: 'ملفٍ' });
+  return arCount(n, { one: 'ملف واحد', two: 'ملفان', few: 'ملفات', many: 'ملفًا', hundred: 'ملف' });
 }
 
 /** "3 min" — in Arabic: دقيقة واحدة · دقيقتان · ٣–١٠ دقائق · ١١–٩٩ دقيقةً · ١٠٠ دقيقةٍ. */
 export function countMinutes(n: number): string {
   if (current !== 'ar') return cjkCount(n, 'minute') ?? `${n} min`;
-  return arCount(n, { one: 'دقيقة واحدة', two: 'دقيقتان', few: 'دقائق', many: 'دقيقةً', hundred: 'دقيقةٍ' });
+  return arCount(n, { one: 'دقيقة واحدة', two: 'دقيقتان', few: 'دقائق', many: 'دقيقة', hundred: 'دقيقة' });
 }
 
 /** "6 hours" — in Arabic: ساعة واحدة · ساعتان · ٣–١٠ ساعات · ١١–٩٩ ساعةً · ١٠٠ ساعةٍ. */
 export function countHours(n: number): string {
   if (current !== 'ar') return `${n} ${n === 1 ? 'hour' : 'hours'}`;
-  return arCount(n, { one: 'ساعة واحدة', two: 'ساعتان', few: 'ساعات', many: 'ساعةً', hundred: 'ساعةٍ' });
+  return arCount(n, { one: 'ساعة واحدة', two: 'ساعتان', few: 'ساعات', many: 'ساعة', hundred: 'ساعة' });
 }
 
 /** "8 connections" — in Arabic: اتصال واحد · اتصالان · ٣–١٠ اتصالات · ١١–٩٩ اتصالًا · ١٠٠ اتصالٍ. */
 export function countVersions(n: number): string {
-  if (current === 'ar') return arCount(n, { one: 'إصدار واحد', two: 'إصداران', few: 'إصدارات', many: 'إصدارًا', hundred: 'إصدارٍ' });
+  if (current === 'ar') return arCount(n, { one: 'إصدار واحد', two: 'إصداران', few: 'إصدارات', many: 'إصدارًا', hundred: 'إصدار' });
   return `${n} ${n === 1 ? 'version' : 'versions'}`;
 }
 export function countConnections(n: number): string {
   if (current !== 'ar') return `${n} ${n === 1 ? 'connection' : 'connections'}`;
-  return arCount(n, { one: 'اتصال واحد', two: 'اتصالان', few: 'اتصالات', many: 'اتصالًا', hundred: 'اتصالٍ' });
+  return arCount(n, { one: 'اتصال واحد', two: 'اتصالان', few: 'اتصالات', many: 'اتصالًا', hundred: 'اتصال' });
 }
 
 /** "3 seconds" — in Arabic: ثانية واحدة · ثانيتان · ٣–١٠ ثوانٍ · ١١–٩٩ ثانيةً · ١٠٠ ثانيةٍ. */
 export function countSeconds(n: number): string {
   if (current !== 'ar') return cjkCount(n, 'second') ?? `${n} ${n === 1 ? 'second' : 'seconds'}`;
-  return arCount(n, { one: 'ثانية واحدة', two: 'ثانيتان', few: 'ثوانٍ', many: 'ثانيةً', hundred: 'ثانيةٍ' });
+  return arCount(n, { one: 'ثانية واحدة', two: 'ثانيتان', few: 'ثوانٍ', many: 'ثانية', hundred: 'ثانية' });
 }
 
 /** "3 items" — in Arabic: عنصر واحد · عنصران · ٣–١٠ عناصر · ١١–٩٩ عنصرًا · ١٠٠ عنصرٍ. */
 export function countItems(n: number): string {
   if (current !== 'ar') return `${n} ${n === 1 ? 'item' : 'items'}`;
-  return arCount(n, { one: 'عنصر واحد', two: 'عنصران', few: 'عناصر', many: 'عنصرًا', hundred: 'عنصرٍ' });
+  return arCount(n, { one: 'عنصر واحد', two: 'عنصران', few: 'عناصر', many: 'عنصرًا', hundred: 'عنصر' });
 }
 
 /** "12 cards" — in Arabic: بطاقة واحدة · بطاقتان · ٣–١٠ بطاقات · ١١–٩٩ بطاقةً · ١٠٠ بطاقةٍ. */
 export function countCards(n: number): string {
   if (current !== 'ar') return cjkCount(n, 'card') ?? `${n} ${n === 1 ? 'card' : 'cards'}`;
-  return arCount(n, { one: 'بطاقة واحدة', two: 'بطاقتان', few: 'بطاقات', many: 'بطاقةً', hundred: 'بطاقةٍ' });
+  return arCount(n, { one: 'بطاقة واحدة', two: 'بطاقتان', few: 'بطاقات', many: 'بطاقة', hundred: 'بطاقة' });
 }
 
 /** "1 file / 2 files" — and the Arabic rules for the counted noun (تمييز العدد):
@@ -312,8 +312,8 @@ export function countBooks(n: number): string {
   if (n === 1) return 'كتاب';
   if (n === 2) return 'كتابان';
   const r = n % 100;
-  if (r === 0) return `${localDigits(n, 'prose')} كتابٍ`;
+  if (r === 0) return `${localDigits(n, 'prose')} كتاب`;
   if (r >= 3 && r <= 10) return `${localDigits(n, 'prose')} كتب`;
-  if (r === 1 || r === 2) return `${localDigits(n, 'prose')} كتابٍ`; // مئةٌ وكتابٌ… تُرَدُّ إلى المفرد المجرور عرفًا في العرض
+  if (r === 1 || r === 2) return `${localDigits(n, 'prose')} كتاب`; // مئةٌ وكتابٌ… تُرَدُّ إلى المفرد المجرور عرفًا في العرض
   return `${localDigits(n, 'prose')} كتابًا`;
 }

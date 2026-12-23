@@ -67,7 +67,7 @@ fs.writeFileSync(BROKEN, Buffer.from('this is not a font file at all, only words
   const broken = rows.find((x) => /Broken/.test(x)); if (broken) { await p.evaluate(() => [...document.querySelectorAll('.sub-font-row')].find((r) => /Broken/.test(r.textContent))?.click()); await p.waitForTimeout(1000); }
   const c2 = await cue(); const toastTxt = await p.evaluate(() => [...document.querySelectorAll('.toast, [role="status"], [role="alert"]')].map((x) => x.textContent).join(' | '));
   ok('a font that cannot be loaded: the old face kept, the subtitle still there', !!c2 && c2.text === 'A plain line' && /^"?Caladea/.test(c2.font), { c2, rows });
-  ok('… and a toast says so', (LANG === 'ar' ? /تعذّر تحميل هذا الخط|ليس هذا ملفَّ خطّ/ : /could not be loaded|not a font file/).test(toastTxt) && (broken ? true : !/Broken/.test(rows.join(' '))), toastTxt);
+  ok('… and a toast says so', (LANG === 'ar' ? /تعذر تحميل هذا الخط|هذا ليس ملف خط/ : /could not be loaded|not a font file/).test(toastTxt) && (broken ? true : !/Broken/.test(rows.join(' '))), toastTxt);
   ok('no page errors', !errs.length, errs);
   await br.close(); web.close();
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

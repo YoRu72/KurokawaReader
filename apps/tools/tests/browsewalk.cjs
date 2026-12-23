@@ -61,7 +61,7 @@ async function rulePart() {
   const out = esbuild.buildSync({ entryPoints: [path.join(ROOT, 'src', 'browser.ts')], bundle: true, format: 'cjs', platform: 'node', write: false, external: ['./native', './downloads/*', './ui/*', './i18n'] });
   const m = { exports: {} }; try { new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, () => ({})); } catch (e) { ok('[rule] the page\'s rule loads', false, String(e)); return; }
   const ts = (x) => m.exports.addressOf ? m.exports.addressOf(x, 'S:').url : `(no addressOf)`;
-  const src = raw('INIT_JS'); const a = src.indexOf('function addr(v){'); const b = src.indexOf('\nvar FX='); const js = a >= 0 && b > a ? new Function(`${src.slice(a, b)}; return addr;`)() : null;
+  const src = raw('INIT_JS'); const a = src.indexOf('function addr(v,e){'); const b = src.indexOf('\nvar FX='); const js = a >= 0 && b > a ? new Function(`${src.slice(a, b)}; return addr;`)() : null;
   const bar = (x) => (js ? (js(x) ?? '').replace(/^https:\/\/duckduckgo\.com\/\?q=/, 'S:') : '(no addr)');
   let java = null; try { const { execFileSync } = require('node:child_process'); const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-webrules-'));
     execFileSync('javac', ['-nowarn', '-encoding', 'UTF-8', '-d', d, path.join(ROOT, 'native', 'android', 'KtWebRules.java'), path.join(__dirname, 'native', 'WebT.java')], { stdio: 'pipe' });
@@ -78,7 +78,7 @@ async function rulePart() {
 const barLib = require('./browsebar-lib.cjs'); const raw = barLib.raw;
 const GRAB = fs.readFileSync(path.join(SRC, 'grab.js'), 'utf8').trim();
 const N = 'n0nce'; const CMD = 'cmdtok'; const K = '__kt' + N;
-const WORDS = { en: { words: { back: 'Back', forward: 'Forward', reload: 'Reload', address: 'Address or search', grab: 'Grab links', copy: 'Copy address', external: 'Open in the system\'s browser' }, rtl: false }, ar: { words: { back: 'رجوع', forward: 'تقدّم', reload: 'إعادة التحميل', address: 'عنوان أو بحث', grab: 'التقاط الروابط', grabHint: 'التقاط الروابط: {n}', copy: 'نسخ العنوان', external: 'فتح في متصفّح النظام' }, rtl: true } };
+const WORDS = { en: { words: { back: 'Back', forward: 'Forward', reload: 'Reload', address: 'Address or search', grab: 'Grab links', grabHint: 'Grab links; media: {n}', copy: 'Copy address', external: 'Open in the system\'s browser' }, rtl: false }, ar: { words: { back: 'رجوع', forward: 'إلى الأمام', reload: 'إعادة التحميل', address: 'عنوان أو بحث', grab: 'التقاط الروابط', grabHint: 'التقاط الروابط؛ الوسائط: {n}', copy: 'نسخ العنوان', external: 'فتح في متصفح النظام' }, rtl: true } };
 // (The bar's shadow root opened for the test alone, to reach its buttons; tauribrowsertools.cjs checks it is closed.)
 const initFor = (lang) => barLib.initScript(K, N, 1500, CMD, WORDS[lang]).replace("[{mode:'closed'}]", "[{mode:'open'}]");
 
@@ -111,7 +111,7 @@ async function pcPart(br, base, lang) {
   for (const pg of ['/', '/links', '/404', '/500', '/form', '/perm', '/long', '/ar', '/dl', '/media']) {
     await p.goto(base + pg, { waitUntil: 'commit' }); await p.waitForFunction(() => !!document.getElementById('kt-browser-bar'), null, { timeout: 5000 }).catch(() => undefined);
     const b = await bar(); ok(`${L0} ${pg}: the bar is there`, !!b);
-    if (b && pg === '/') { const small = b.btns.filter((x) => x.w < 40 || x.h < 40).map((x) => [x.t, Math.round(x.w), Math.round(x.h)]); ok(`${L0} the bar's buttons are 40 px at least`, !small.length, small); ok(`${L0} the bar inside the window`, b.r[0] >= 0 && b.r[0] + b.r[2] <= 1280 && b.r[1] + b.r[3] <= 800, b.r); }
+    if (b && pg === '/') { const small = b.btns.filter((x) => x.w && (x.w < 40 || x.h < 40)).map((x) => [x.t, Math.round(x.w), Math.round(x.h)]); ok(`${L0} the bar's buttons are 40 px at least`, !small.length, small); ok(`${L0} the bar inside the window`, b.r[0] >= 0 && b.r[0] + b.r[2] <= 1280 && b.r[1] + b.r[3] <= 800, b.r); }
     if (pg === '/media' && lang === 'en') { await sleep(800); await p.screenshot({ path: path.join(SHOTS, 'D5-browser-pc-en.png') }); }
   }
   // the page that never finishes loading: the bar all the same (without it the window has no way back)

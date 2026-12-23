@@ -174,7 +174,7 @@ const SERIES = { id: 'tt7700001', imdb_id: 'tt7700001', type: 'series', name: 'G
     await r.click('.ep-sort');
     // (Hidden from the held menu; shown on request.)
     await r.click('.ep-row[data-se="1:3"] .ep-title', { button: 'right' }); await r.waitForSelector('.ep-menu .dest-row');
-    await r.locator('.ep-menu .dest-row').filter({ hasText: LANG === 'ar' ? 'أخفِ' : 'Hide episode' }).click();
+    await r.locator('.ep-menu .dest-row').filter({ hasText: LANG === 'ar' ? 'إخفاء الحلقة' : 'Hide episode' }).click();
     ok(`${name}: series — S1E3 hidden, «Hidden (1)»`, await settle(r, () => !document.querySelector('.ep-row[data-se="1:3"]') && !!document.querySelector('.ep-hidden-chip')));
     await r.click('.ep-hidden-chip');
     ok(`${name}: series — shown dimmed on request`, await settle(r, () => document.querySelector('.ep-row[data-se="1:3"]')?.classList.contains('hidden-ep')));

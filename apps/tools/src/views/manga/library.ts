@@ -14,26 +14,39 @@ import { infosFor } from '../../manga/adopt';
 import type { EngineSource } from '../../manga/engine';
 import { mangaJobs, onJobs, startJobs } from '../../manga/jobs';
 import { onChoices } from '../../manga/keep';
+import { bringNow, forgetBring, onBring } from '../../manga/bringNow';
+import { wakeFill } from '../../manga/fill';
 import { knownOf, marking, recount, type WorkInfo } from '../../manga/known';
 import { categories, libraryPort } from '../../manga/library';
+import { isNobody } from '../../manga/people';
 import { mayShow, onPolicyChange } from '../../manga/policy';
 import { isPrivate, setPrivateWork } from '../../manga/private';
 import { anyOne, asTable, badges, filtersOn, noFilter, Picked, shelfPrefs, shelfRows, shelve, type Shelf, type ShelfRow } from '../../manga/shelf';
+import { tagName } from '../../manga/tags';
+import { onRated } from '../../manga/rating';
 import type { LibraryEntry, Work } from '../../manga/types';
+import { tellApart } from '../../manga/works';
 import { checkByItself, mangaUpdates, sourcesHere } from '../../manga/updateRun';
 import { shelfPanel } from './libraryPanel';
 import { categoryMenu, chooseCategories, downloadSheet, editCategories, editNote, intervalSheet, reasonOf, resultsSheet, updateSettings } from './librarySheets';
 import { button, counted, cover, everyDays, isPc, iso, langName, libraryCss, menu, nChapters, num, nWorks, stateBlock, titleHow, titleOf, type MenuItem } from './libraryUi';
+import { tagsTop } from './tagsTop';
 import { filterCss } from './chosen';
 import { openCovers } from './covers';
+import { coverAgain, coverMissing } from './coverView';
+import { openPerson } from './person';
 import { openReader } from './reader';
+import { ageActs } from './veil';
+import { newText } from './updateNotice';
 import { openWork } from './work';
 
 /* ---------- what is known between two visits ---------- */
-let rows: ShelfRow[] | null = null; let names = new Map<string, EngineSource>(); let last: { tab: string; y: Record<string, number>; q: string } = { tab: '', y: {}, q: '' }; let opened: string | undefined; let closedAt = 0; let panelOpen = true; let whose = '';
+let rows: ShelfRow[] | null = null; let told: { of: ShelfRow[] | null; lines: Map<string, string> } = { of: null, lines: new Map() }; let names = new Map<string, EngineSource>(); let last: { tab: string; y: Record<string, number>; q: string; /** The category he searched from. */ from?: string } = { tab: '', y: {}, q: '' }; let opened: string | undefined; let closedAt = 0; let panelOpen = true; let whose = '';
 export const sourceNames = (): ReadonlyMap<string, EngineSource> => names;
 /** The names of the extensions here (a library can be looked at without them). */
 export async function readSources(): Promise<ReadonlyMap<string, EngineSource>> { try { names = new Map((await sourcesHere()).map((s) => [s.id, s])); } catch { /* the engine is not here: no names */ } return names; }
+// (What was drawn, and what the last check found, was with works that may be hidden now.)
+onPolicyChange(() => { rows = null; closedAt = Date.now(); });
 const ready = (): Map<string, number> => { const m = new Map<string, number>(); for (const j of mangaJobs()) if (j.stage === 'ready') m.set(j.workKey, (m.get(j.workKey) ?? 0) + 1); return m; };
 export function rowsOf(entries: readonly LibraryEntry[], infos: ReadonlyMap<string, WorkInfo>): ShelfRow[] {
   const have = ready(); return shelfRows({ entries, infos, cats: categories(), downloaded: (w) => have.get(w) ?? 0, source: (id) => { const s = names.get(id); return s ? { name: s.name } : undefined; }, title: titleHow(), locale: getLang() });
@@ -43,7 +56,6 @@ export function render(host: HTMLElement, at = ''): () => void {
   if (!/(?:^|\/)doubles$/.test(at)) { const p = new LibraryPage(host); return () => p.dispose(); }
   let off: (() => void) | null = null, gone = false; void import('./doubles').then((m) => { if (!gone) off = m.render(host); }); return () => { gone = true; off?.(); };
 }
-const newText = (s: { chapters: number; works: number }): string => `${counted(s.chapters, 'mlNewCh1', 'mlNewChN')} · ${nWorks(s.works)}`;
 const typing = (): boolean => { const a = document.activeElement as HTMLElement | null; return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
 
 class LibraryPage {
@@ -59,24 +71,25 @@ class LibraryPage {
     const box = h('label', { class: 'mf-field ml-find' }, icon('search'), this.field, clear); this.field.addEventListener('input', () => { clear.hidden = !this.field.value; this.find(this.field.value); });
     this.filterBtn = iconButton('filter', t('mlView'), () => this.openPanel()); this.filterBtn.classList.add('ml-filter'); this.refreshBtn = iconButton('refresh', t('mlCheck'), () => void this.check()); const more = iconButton('more', t('more'), (e) => this.moreMenu(e));
     this.plain = pc ? [this.tabs, box, iconButton('shuffle', t('mlRandom'), () => this.random()), this.refreshBtn, this.filterBtn, more] : [box, this.refreshBtn, this.filterBtn, more]; this.bar.append(...this.plain);
-    this.scroll.append(this.bar, ...(pc ? [] : [this.tabs]), this.strip, this.body); this.root.append(this.scroll, ...(pc ? [this.side] : []), this.acts);
+    this.scroll.append(this.bar, ...(pc ? [] : [h('div', { class: 'ml-tabbar' }, this.tabs)]), this.strip, this.body); this.root.append(this.scroll, ...(pc ? [this.side] : []), this.acts);
     this.scroll.addEventListener('scroll', () => { last.y[this.tab] = this.scroll.scrollTop; this.root.classList.toggle('moved', this.scroll.scrollTop > 4); }, { passive: true });
     this.onGrid(); if (pc) window.addEventListener('keydown', (e) => this.keys(e), { signal }); this.swipe();
-    window.addEventListener('kt-manga-lib', () => this.soon(), { signal }); window.addEventListener('online', () => this.drawStrips(), { signal });
+    window.addEventListener('kt-manga-lib', () => this.soon(), { signal }); window.addEventListener('online', () => this.drawStrips(), { signal }); this.offs.push(onBring(() => this.drawStrips()));
     const cols = (): void => { const n = this.columns(); if (this.root.style.getPropertyValue('--ml-cols') !== String(n)) this.draw(); }; const turned = matchMedia('(orientation: landscape)'); turned.addEventListener('change', cols, { signal });
-    let have = ''; this.offs.push(onChoices(() => this.draw()), onPolicyChange(() => { rows = null; this.picked.clear(); this.sheet?.close(); this.body.replaceChildren(); this.grid = null; void this.load(); }), mangaUpdates().on(() => this.drawStrips()), onJobs(() => { const s = JSON.stringify([...ready()]); if (s !== have) { have = s; this.soon(); } }));
+    let have = ''; this.offs.push(onRated((lists) => { if (lists) this.soon(false); }), onChoices(() => this.draw()), onPolicyChange(() => { rows = null; this.picked.clear(); this.sheet?.close(); this.body.replaceChildren(); this.grid = null; this.untidy = true; void this.load(); }), mangaUpdates().on(() => this.drawStrips()), onJobs(() => { const s = JSON.stringify([...ready()]); if (s !== have) { have = s; this.soon(); } }));
     const mine = `${getLang()} ${JSON.stringify(titleHow())}`; if (whose !== mine) { whose = mine; rows = null; }
     if (rows) { this.draw(); this.toPlace(); } else this.bones(); void this.load(true);
   }
   dispose(): void { last.tab = this.tab; last.q = this.q; last.y[this.tab] = this.scroll.scrollTop; this.stopper.abort(); clearTimeout(this.wait); this.unPick?.(); this.sheet?.close(); for (const f of this.offs) f(); this.host.classList.remove('ml-host'); this.host.replaceChildren(); }
 
   /* ---------- what is on the shelf ---------- */
-  private soon(): void { clearTimeout(this.wait); this.wait = window.setTimeout(() => void this.load(), 60); }
+  private soon(tidy = true): void { if (tidy) this.untidy = true; clearTimeout(this.wait); this.wait = window.setTimeout(() => void this.load(), 60); }
+  private untidy = false;
   private async load(first = false): Promise<void> {
     const mine = ++this.loads; const entries = libraryPort.all(); const infos = await infosFor(entries).catch(() => new Map<string, WorkInfo>()); if (mine !== this.loads || this.stopper.signal.aborted) return;
-    const had = !!rows; rows = rowsOf(entries, infos); this.draw(); if (!had) this.toPlace(); if (!first) { void this.tidy(); return; }
+    const had = !!rows; rows = rowsOf(entries, infos); this.draw(); if (!had) this.toPlace(); if (!first) { if (this.untidy) { this.untidy = false; void this.tidy(); } return; }
     void mangaUpdates().last().then(() => this.drawStrips(), () => undefined); checkByItself(); void startJobs().catch(() => undefined);
-    void readSources().then(() => { if (!this.stopper.signal.aborted && rows && names.size) { const by = new Map(rows.map((r) => [r.key, r.info])); rows = rowsOf(libraryPort.all(), by); this.draw(); } }); window.setTimeout(() => void this.tidy(), 700);
+    void readSources().then(() => { if (!this.stopper.signal.aborted && rows && names.size) { const by = new Map(rows.map((r) => [r.key, r.info])); rows = rowsOf(libraryPort.all(), by); this.draw(); } }); window.setTimeout(() => void this.tidy(), 700); window.setTimeout(() => { if (!this.stopper.signal.aborted) wakeFill(); }, 2500);
   }
   /** Doubles proven since the last look are joined, and it is said once. */
   private async tidy(): Promise<void> {
@@ -85,7 +98,11 @@ class LibraryPage {
   private prefs(): ReturnType<typeof shelfPrefs.get> { return shelfPrefs.get(); }
   private columns(): number { const p = this.prefs(); return p.layout === 'list' ? 1 : matchMedia('(orientation: landscape)').matches || isPc() ? p.sideways : p.upright; }
   private here(): ShelfRow[] { const s = this.shelf; return s ? (s.tabs.find((x) => x.id === this.tab) ?? s.tabs[0])?.rows ?? [] : []; }
-  private find(q: string): void { this.q = q; if (q) this.scroll.scrollTop = 0; this.draw(); }
+  /** (A search is over all categories; when it ends he is in the one he came from again, where he was.) */
+  private find(q: string): void {
+    const was = this.q.trim(), now = q.trim(); if (now && !was) last.from = this.tab; this.q = q; if (q) this.scroll.scrollTop = 0; const back = !now && was ? last.from : undefined; if (back !== undefined) { this.tab = back; delete last.from; }
+    this.draw(); if (back !== undefined) this.toPlace();
+  }
 
   private draw(): void {
     if (!rows || this.stopper.signal.aborted) return; const p = this.prefs(), cats = categories(), q = this.q.trim(); const s = (this.shelf = shelve(rows, q ? { ...p, tabs: false } : p, cats, { q })); if (!s.tabs.some((x) => x.id === this.tab)) this.tab = s.tabs[0]?.id ?? '';
@@ -100,7 +117,7 @@ class LibraryPage {
   }
   private bones(): void { const p = this.prefs(); this.body.replaceChildren(h('div', { class: `ml-grid ${p.layout} ml-bones`, 'aria-hidden': 'true' }, ...Array.from({ length: isPc() ? 24 : 12 }, () => h('div', { class: 'ml-card' }, h('span', { class: 'ml-cover' }), p.layout === 'comfortable' || p.layout === 'list' ? h('span', { class: 'ml-line' }) : null)))); }
   private nothing(s: Shelf, q: string, on: number): HTMLElement {
-    if (!s.all) return stateBlock('books', t('mlEmpty'), t('mlEmptyNote'), button(t('mlDiscover'), () => navigate('/manga'), { kind: 'primary', icon: 'search', id: 'discover' }));
+    if (!s.all) return stateBlock('books', t('mlEmpty'), t('mlEmptyNote'), button(t('mlDiscover'), () => navigate('/manga'), { kind: 'primary', icon: 'search', id: 'discover' }), button(t('mbkInT'), () => navigate('/manga/backup'), { icon: 'import', id: 'backup' }));
     if (q) return stateBlock('search', t('mlNoHit', { q: iso(q) }), null, on ? button(t('clearFilters'), () => this.noFilters(), { id: 'clear' }) : null, button(t('mlDiscover'), () => navigate(`/manga/search?q=${encodeURIComponent(q)}`), { id: 'discover' }));
     if (on && !s.shown) return stateBlock('filter', t('mlNoFit'), null, button(t('clearFilters'), () => this.noFilters(), { kind: 'primary', id: 'clear' }));
     return stateBlock('folder', on ? t('mlNoFitHere') : t('mlCatEmpty'), on ? null : t(isPc() ? 'mlCatEmptyPc' : 'mlCatEmptyNote'), on ? button(t('clearFilters'), () => this.noFilters(), { id: 'clear' }) : null);
@@ -116,12 +133,17 @@ class LibraryPage {
   private toPlace(y = last.y[this.tab] ?? 0): void { if (y > 0) requestAnimationFrame(() => { this.scroll.scrollTop = y; }); }
 
   /* ---------- a work ---------- */
+  /** What a card says under its name: that it is a fan's work, and, where two works have one name, what tells them apart. */
+  private apart(r: ShelfRow): string {
+    if (told.of !== rows) told = { of: rows, lines: tellApart((rows ?? []).map((x) => x.entry.work), { name: titleOf, say: { format: (f) => tagName(f === 'manga' ? 'type:manga' : f, getLang()), chapters: nChapters } }) };
+    const line = told.lines.get(r.key) ?? ''; return [r.entry.work.doujinshi ? tagName('doujinshi', getLang()) : '', /^\d+$/.test(line) ? num(line) : line].filter(Boolean).join(' · ');
+  }
   private card(r: ShelfRow): HTMLElement {
     const p = this.prefs(), b = badges(r, p), on = this.picked.keys.has(r.key), list = p.layout === 'list'; const marks = [b.unread ? h('span', { class: 'ml-b unread' }, num(b.unread)) : null, b.downloaded ? h('span', { class: 'ml-b down' }, icon('download'), num(b.downloaded)) : null, b.local ? h('span', { class: 'ml-b' }, icon('folder')) : null, b.lang ? h('span', { class: 'ml-b lang' }, b.lang.split('-')[0].toUpperCase()) : null].filter((x): x is HTMLElement => !!x);
-    const say = [r.title, r.unread ? t('mlLeft', { n: num(r.unread) }) : '', b.downloaded ? t('mlOnDevice', { n: num(b.downloaded) }) : '', b.lang ? langName(b.lang) : ''].filter(Boolean).join(', '); const pic = cover({ key: r.key, work: r.entry.work, title: r.title, ...(r.info.cover ? { own: r.info.cover } : {}) });
+    const apart = this.apart(r), say = [r.title, apart, r.unread ? t('mlLeft', { n: num(r.unread) }) : '', b.downloaded ? t('mlOnDevice', { n: num(b.downloaded) }) : '', b.lang ? langName(b.lang) : ''].filter(Boolean).join(', '); const pic = cover({ key: r.key, work: r.entry.work, title: r.title, ...(r.info.cover ? { own: r.info.cover } : {}) });
     const go = p.resume && r.unread && !this.picking() ? h('button', { type: 'button', class: 'ml-go', 'data-act': 'go', tabindex: '-1', 'aria-label': t('mlGoOn', { t: iso(r.title) }), title: t('mlResume') }, icon('play')) : null; const tick = this.picking() ? h('span', { class: 'ml-tick', 'aria-hidden': 'true' }, icon('check')) : null; const badge = marks.length ? h('span', { class: 'ml-badges', 'aria-hidden': 'true' }, ...marks) : null;
-    const open = h('button', { type: 'button', class: 'ml-open', 'aria-label': say, 'aria-pressed': this.picking() ? String(on) : null, tabindex: r.key === this.cur ? '0' : '-1' }, h('span', { class: 'ml-pic' }, pic, list ? null : badge, tick), p.layout === 'covers' ? null : h('span', { class: 'ml-name' }, h('span', { class: 'ml-title', dir: 'auto' }, r.title), list ? this.under(r) : null), list ? badge : null);
-    return h('div', { class: `ml-card${on ? ' on' : ''}`, 'data-key': r.key, title: p.layout === 'covers' && isPc() ? r.title : null }, open, go);
+    const open = h('button', { type: 'button', class: 'ml-open', 'aria-label': say, 'aria-pressed': this.picking() ? String(on) : null, tabindex: r.key === this.cur ? '0' : '-1' }, h('span', { class: 'ml-pic' }, pic, list ? null : badge, tick), p.layout === 'covers' ? null : h('span', { class: 'ml-name' }, h('span', { class: 'ml-title', dir: 'auto' }, r.title), apart ? h('small', { class: 'ml-apart', dir: 'auto' }, apart) : null, list ? this.under(r) : null), list ? badge : null);
+    return h('div', { class: `ml-card${on ? ' on' : ''}`, 'data-key': r.key, title: p.layout === 'covers' && isPc() ? [r.title, apart].filter(Boolean).join(' · ') : null }, open, go);
   }
   /** Where he is, how many there are, who made it: the name alone is cut when the row is short. */
   private under(r: ShelfRow): HTMLElement { const at = r.entry.last ? /^n:(\d+(?:\.\d+)?)/.exec(r.entry.last.key)?.[1] : undefined; const told = [at ? t('stgChapter', { n: num(at) }) : '', r.total ? nChapters(r.total) : ''].filter(Boolean).join(' · '), by = r.entry.work.authors[0] ?? ''; return h('small', { class: 'ml-under' }, told ? h('span', null, told, by ? ' ·' : null) : null, by ? h('bdi', null, by) : null); }
@@ -151,14 +173,15 @@ class LibraryPage {
       { id: 'check', icon: 'refresh', label: t('mlCheckOne'), run: () => void this.check([r.key]) }, { id: 'download', icon: 'download', label: t('mlDownload'), run: () => this.download([e]) },
       r.unread ? { id: 'read', icon: 'check', label: t('mlRead'), run: () => void this.mark([e], true) } : null, r.read || e.readKeys.length ? { id: 'unread', icon: 'undo', label: t('mlUnread'), run: () => void this.mark([e], false) } : null,
       { id: 'pick', icon: 'checks', label: t('mlPick'), run: () => { this.picked.toggle(r.key); this.drawPicked(true); } }, ...this.ownItems(r), { id: 'cats', icon: 'folder', label: t('mlCats'), note: r.catNames.join(', '), run: () => this.toCategories([e]) },
+      ...e.work.authors.filter((n) => !isNobody(n)).slice(0, 2).map((name): MenuItem => ({ id: 'by', icon: 'user', label: t('mprBy', { name: iso(name) }), run: () => openPerson({ name, of: r.key }) })),
       { id: 'move', icon: 'swap', label: t('mlMove'), run: () => this.move([r.key]) }, { id: 'gone', icon: 'trash', label: t('mlTakeOut'), danger: true, run: () => this.takeOut([e]) },
-    ], at);
+    ], at, tagsTop(e.work));
   }
   /** What is set for one work alone. */
   private ownItems(r: ShelfRow): (MenuItem | null)[] {
     const secret = isPrivate(r.entry.work); return [
       { id: 'note', icon: 'note', label: t('noteTitle'), note: r.info.note?.split('\n')[0]?.slice(0, 40), run: () => editNote(r.key, r.title, r.info.note ?? '', () => this.soon()) }, { id: 'every', icon: 'timer', label: t('mlEvery'), note: r.info.own ? everyDays(r.info.own) : undefined, run: () => intervalSheet(r.key, r.info.own, () => this.soon()) },
-      { id: 'cover', icon: 'images', label: t('mlCover'), run: () => openCovers(r.entry.work, { title: r.title }) }, { id: 'secret', icon: 'eyeOff', label: t('mlSecret'), on: secret, run: () => { setPrivateWork(r.entry.work, !secret); toast(t(secret ? 'mlSecretOff' : 'mlSecretOn')); } },
+      { id: 'cover', icon: 'images', label: t('mlCover'), run: () => openCovers(r.entry.work, { title: r.title }) }, coverMissing(r.entry.work) ? { id: 'coverAgain', icon: 'refresh', label: t('mgCoverAgain'), run: () => void coverAgain(r.entry.work) } : null, { id: 'secret', icon: 'eyeOff', label: t('mlSecret'), on: secret, run: () => { const kept = setPrivateWork(r.entry.work, !secret); if (kept) toast(t(secret ? 'mlSecretOff' : 'mlSecretOn')); else toast(t(secret ? 'mlFull' : 'mrPrivateBrief'), 'error', 5000); } }, ...ageActs(r.entry.work),
     ];
   }
   private tabMenu(id: string, at: Event): void {
@@ -185,8 +208,10 @@ class LibraryPage {
   private title(n: number, one: LibraryEntry | undefined): string { return n === 1 && one ? iso(titleOf(one.work)) : nWorks(n); }
   private async mark(entries: LibraryEntry[], read: boolean): Promise<void> {
     if (this.busy) return; this.busy = 'mark'; try {
-      const known = await Promise.all(entries.map((e) => knownOf(e.workKey).catch(() => []))); const undo = libraryPort.change(entries.map((e, i) => marking(e.workKey, known[i], e.lang, read))); if (!undo) { this.full(); return; }
-      const again = async (): Promise<void> => { for (const e of entries) { const now = libraryPort.get(e.workKey); if (now) await recount(now, now.lang); } this.soon(); }; await again(); this.leave(); offerUndo(t(read ? 'mlWasRead' : 'mlWasUnread', { t: this.title(entries.length, entries[0]) }), async () => { undo(); await again(); });
+      const known = await Promise.all(entries.map((e) => knownOf(e.workKey).catch(() => []))); const list = entries.map((e, i) => marking(e.workKey, known[i], e.lang, read)), some = entries.filter((_, i) => !read || (list[i].read as string[]).length); if (!some.length) { toast(t('mlNoKnown'), 'info', 5000); return; }
+      const undo = libraryPort.change(list); if (!undo) { this.full(); return; }
+      // (The counts of thousands of works take a while: what was done is said at once, with its way back.)
+      const again = async (): Promise<void> => { for (let i = 0; i < some.length; i += 40) await Promise.all(some.slice(i, i + 40).map((e) => { const now = libraryPort.get(e.workKey); return now && recount(now, now.lang); })); this.soon(); }; this.leave(); offerUndo(t(read ? 'mlWasRead' : 'mlWasUnread', { t: this.title(some.length, some[0]) }), async () => { undo(); await again(); }); await again();
     } finally { this.busy = ''; }
   }
   private takeOut(entries: LibraryEntry[]): void { const undo = libraryPort.change(entries.map((e) => ({ key: e.workKey, gone: true as const }))); if (!undo) { this.full(); return; } this.leave(); offerUndo(t('mlTakenOut', { t: this.title(entries.length, entries[0]) }), () => { undo(); }); }
@@ -218,7 +243,7 @@ class LibraryPage {
 
   /* ---------- new chapters ---------- */
   private async check(only?: string[]): Promise<void> {
-    const u = mangaUpdates(); if (u.running) { u.stop(); return; } if (navigator.onLine === false) { toast(t('mlOffline'), 'error', 4000); return; } closedAt = 0;
+    const u = mangaUpdates(); if (u.running) { if (!only) u.stop(); else toast(t('mlChecking', { a: num(u.state?.done ?? 0), b: num(u.state?.total ?? 0) })); return; } if (navigator.onLine === false) { toast(t('mlOffline'), 'error', 4000); return; } closedAt = 0;
     try { const s = await (only || !u.canResume() ? u.start({ by: 'user', ...(only ? { only } : {}) }) : u.resume()); if (only && s && !this.stopper.signal.aborted) toast(s.chapters ? newText(s) : s.troubles.length ? t('mlCheckFail') : t('mlNothingNew'), s.troubles.length && !s.chapters ? 'error' : 'info', 3500); }
     catch (e) { toast(reasonOf((e as { kind?: string }).kind ?? 'source-error'), 'error', 5000); } this.soon();
   }
@@ -228,10 +253,11 @@ class LibraryPage {
     const close = (run: () => void): HTMLElement => { const b = iconButton('close', t('close'), run); b.classList.add('ml-x'); return b; };
     if (u.running && s) out.push(h('div', { class: 'ml-strip', 'data-id': 'run' }, h('span', { class: 'grow' }, t('mlChecking', { a: num(s.done), b: num(s.total) }), s.chapters ? h('small', null, newText(s)) : null), button(t('mlStop'), () => u.stop(), { kind: 'text', small: true, id: 'stop' }), h('i', { class: 'ml-prog', role: 'progressbar', 'aria-valuenow': String(s.done), 'aria-valuemax': String(s.total), style: { '--p': String(s.total ? s.done / s.total : 0) } })));
     else if (s && s.at > closedAt && s.by === 'user' && Date.now() - (s.ended ?? s.at) < 6 * 36e5) {
-      const bad = new Set(s.troubles.map((x) => x.sourceId)).size; const text = !s.ended ? t(s.stopped === 'offline' ? 'mlHaltOffline' : 'mlHalted', { a: num(s.done), b: num(s.total) }) : s.chapters ? newText(s) : t('mlNothingNew');
+      const bad = new Set(s.troubles.map((x) => x.sourceId)).size; const text = s.stopped === 'store' ? t('mlFull') : !s.ended ? t(s.stopped === 'offline' ? 'mlHaltOffline' : 'mlHalted', { a: num(s.done), b: num(s.total) }) : s.chapters ? newText(s) : t('mlNothingNew');
       const hide = (): void => { closedAt = s.at; this.drawStrips(); }; out.push(h('div', { class: 'ml-strip', 'data-id': 'result' }, h('span', { class: 'grow' }, text, bad ? h('small', null, counted(bad, 'mlBad1', 'mlBadN')) : null), !s.ended ? button(t('mlGoOnCheck'), () => void this.check(), { kind: 'text', small: true, id: 'resume' }) : s.chapters || bad ? button(t('mlSee'), () => this.results(), { kind: 'text', small: true, id: 'see' }) : null, close(hide)));
     }
-    if (this.news) out.push(h('div', { class: 'ml-strip', 'data-id': 'doubles' }, icon('layers'), h('span', { class: 'grow' }, counted(this.news, 'mlJoined1', 'mlJoinedN')), button(t('mlSee'), () => { this.seen(); navigate('/manga/library/doubles'); }, { kind: 'text', small: true, id: 'see' }), close(() => { this.seen(); this.drawStrips(); })));
+    const b = bringNow(); if (b) { const how = { a: num(b.a), b: num(b.b) }; out.push(h('div', { class: 'ml-strip', 'data-id': 'bring' }, h('span', { class: 'grow' }, t(b.cut ? 'mbkHalted' : 'mbkGoing', how)), b.cut ? button(t('mlGoOnCheck'), () => void import('./bringing').then((m) => m.goOn(b.id)).then((x) => { if (!x) toast(t('mbkCut'), 'error', 5000); this.drawStrips(); }), { kind: 'text', small: true, id: 'resume' }) : button(t('mlSee'), () => navigate('/manga/backup'), { kind: 'text', small: true, id: 'see' }), b.cut ? close(() => { forgetBring(); this.drawStrips(); }) : null, b.cut ? null : h('i', { class: 'ml-prog', role: 'progressbar', 'aria-valuenow': String(b.a), 'aria-valuemax': String(b.b), style: { '--p': String(b.b ? b.a / b.b : 0) } }))); }
+    if (this.news && !(b && !b.cut)) out.push(h('div', { class: 'ml-strip', 'data-id': 'doubles' }, icon('layers'), h('span', { class: 'grow' }, counted(this.news, 'mlJoined1', 'mlJoinedN')), button(t('mlSee'), () => { this.seen(); navigate('/manga/library/doubles'); }, { kind: 'text', small: true, id: 'see' }), close(() => { this.seen(); this.drawStrips(); })));
     const sig = out.map((x) => x.textContent).join('|'); if (this.strip.dataset.sig === sig && this.strip.childElementCount === out.length) return; const held = (document.activeElement as HTMLElement | null)?.closest('.ml-strip')?.getAttribute('data-id'); this.strip.dataset.sig = sig; this.strip.replaceChildren(...out); if (held) this.strip.querySelector<HTMLElement>(`[data-id="${held}"] button`)?.focus();
   }
   private seen(): void { this.news = 0; void import('../../manga/doubles').then((d) => d.newsSeen()); }

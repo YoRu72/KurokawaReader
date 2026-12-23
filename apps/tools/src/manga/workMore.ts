@@ -7,21 +7,28 @@ import { kept } from './catalogue';
 import { alFacts, type AlMedia } from './facts';
 import { mdByIds } from './mangadex';
 import { mayShow } from './policy';
-import type { Work, WorkFacts } from './types';
+import type { Work, WorkFacts, WorkRelation } from './types';
 import { buildWorks } from './works';
 
 export interface Related { work: Work; /** How it is tied: AniList's or MangaDex's word for it. */ how: string }
 const CARD = 'id idMal title { romaji english native userPreferred } synonyms coverImage { large extraLarge } bannerImage format status chapters volumes countryOfOrigin startDate { year } genres averageScore popularity isAdult tags { name rank }';
 const card = (f: WorkFacts): Work => buildWorks([f]).works[0];
+/** What the tie itself says of the other work: all there is of one only an extension has, and enough for a card while the
+ *  catalogues are away. */
+function told(r: WorkRelation): WorkFacts | null {
+  const m = /^(al|md|src):(.+)$/.exec(r.key); if (!m || !r.title) return null; const cut = m[2].indexOf('|'), src = m[1] === 'src'; if (src && cut < 1) return null; const id = src ? m[2].slice(0, cut) : m[2];
+  return { from: src ? id : m[1], at: r.key, ids: m[1] === 'al' ? { al: Number(id) } : m[1] === 'md' ? { md: [id] } : {}, titles: [{ text: r.title, kind: 'main', from: src ? id : m[1] }], authors: [], synopses: [], format: r.format, cover: r.cover, adult: r.adult, rating: r.rating, young: r.young, ...(src ? { ref: { sourceId: id, url: m[2].slice(cut + 1), title: r.title, edition: 'main', linkedBy: 'title', ...(r.adult ? { adult: true } : {}), ...(r.mixed ? { mixed: true } : {}) } } : {}) };
+}
 
+/** What is known of its ties, as one word: another one, and relatedOf has more to say. */
+export const tiesKnown = (w: Pick<Work, 'relations'>): string => (w.relations ?? []).map((r) => r.key).sort().join();
 /** The works it is tied to: the story itself first, then what grew beside it. (Novels and films are not manga: left out.) */
 export async function relatedOf(w: Work, net?: Net): Promise<Related[]> {
-  const rel = (w.relations ?? []).filter((r) => /^(al|md):/.test(r.key)); if (!rel.length) return [];
-  const facts = await kept(`rel:${w.key}:${rel.length}`, 7, async () => {
-    const al = rel.filter((r) => r.key.startsWith('al:')).map((r) => Number(r.key.slice(3))), md = rel.filter((r) => r.key.startsWith('md:')).map((r) => r.key.slice(3));
-    return [...(al.length ? (await mangaByIds(al, net)).map((x) => x.facts) : []), ...(md.length ? await mdByIds(md, net).catch(() => []) : [])];
-  });
-  const of = new Map<string, string>(); for (const r of rel) if (!of.has(r.key)) of.set(r.key, r.relation);
+  const all = w.relations ?? []; if (!all.length) return []; const ids = (from: 'al' | 'md'): string[] => all.filter((r) => r.key.startsWith(`${from}:`)).map((r) => r.key.slice(3)); const al = ids('al').map(Number), md = ids('md');
+  // (Each catalogue for itself: one that is away takes nothing from the other, and is asked again next time.)
+  const facts = (await Promise.all([al.length ? kept(`rel:al:${w.key}:${al.length}`, 7, async () => (await mangaByIds(al, net)).map((x) => x.facts)).catch(() => []) : [], md.length ? kept(`rel:md:${w.key}:${md.length}`, 7, () => mdByIds(md, net)).catch(() => []) : []])).flat();
+  const known = new Set(facts.map((f) => f.at)); for (const r of all) if (!known.has(r.key)) { const f = told(r); if (f) facts.push(f); }
+  const of = new Map<string, string>(); for (const r of all) if (!of.has(r.key)) of.set(r.key, r.relation);
   const out: Related[] = []; const seen = new Set<string>([w.key]);
   for (const f of facts) { const c = card(f); const how = of.get(f.at) ?? of.get(c.key); if (!how || seen.has(c.key) || c.format === 'novel' || !mayShow(c, 'browse')) continue; seen.add(c.key); out.push({ work: c, how }); }
   const rank = (x: Related): number => { const i = ORDER.indexOf(kindOf(w, x)); return i < 0 ? 99 : i; }; return out.sort((a, b) => rank(a) - rank(b) || (a.work.year ?? 9999) - (b.work.year ?? 9999));

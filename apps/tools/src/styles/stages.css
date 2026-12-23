@@ -31,6 +31,7 @@ html[dir='rtl'] .stg-tag { text-align: right; } html:not([dir='rtl']) .stg-tag {
 .stg-lead { flex: none; display: grid; place-items: center; }
 .stg-lead.cover { inline-size: 40px; block-size: 56px; border-radius: 7px; overflow: hidden; background: var(--md-surface-container-highest); color: var(--md-on-surface-dim); }
 .stg-lead.cover img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
+.stg-cov { position: relative; display: grid; place-items: center; inline-size: 100%; block-size: 100%; } .stg-cov > img { position: absolute; inset: 0; }
 .stg-lead svg { inline-size: 20px; block-size: 20px; } .stg-lead.glyph { inline-size: 40px; block-size: 40px; border-radius: 14px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .stg-chev { flex: none; inline-size: 24px; block-size: 24px; display: grid; place-items: center; color: var(--md-on-surface-dim); transition: transform .18s; } .stg-chev svg { inline-size: 18px; block-size: 18px; }
 .stg-row [aria-expanded='true'] .stg-chev { transform: rotate(180deg); }

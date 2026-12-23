@@ -110,7 +110,7 @@ export function sourcesBlock(o: { key: string; title: string; wants: Want[]; ext
   const rowOf = (src: PK.PackSource, i: number) => {
     const stat = h('small', { class: 'src pack-src-stat' }, t('loading')); const un = h('div', { class: 'pack-unmatched' });
     const el = h('div', { class: 'dest-row pack-src', dataset: { path: src.path } }, icon(src.kind === 'archive' ? 'archive' : 'folder'),
-      h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, sourceName(src)), h('small', { class: 'src', dir: 'ltr' }, src.kind === 'tree' ? t('packTreeKept') : src.path), stat, un),
+      h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, sourceName(src)), h('small', { class: 'src', dir: 'auto' }, src.kind === 'tree' ? t('packTreeKept') : src.path), stat, un),
       i > 0 ? h('button', { type: 'button', class: 'icon-btn pack-src-up', title: t('packSrcUp'), 'aria-label': t('packSrcUp'), onclick: () => { PK.raiseSource(o.key, src.path); o.changed(); } }, icon('arrowUp')) : h('span', { class: 'pack-src-gap', 'aria-hidden': 'true' }),
       h('button', { type: 'button', class: 'icon-btn pack-src-remove', title: t('packSrcRemove'), 'aria-label': t('packSrcRemove'), onclick: () => { PK.removeSource(o.key, src.path); toast(t('packSrcRemoved')); o.changed(); } }, icon('trash')));
     return { el, stat, un };

@@ -17,7 +17,7 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
 const MOVIE = { id: 'tt7777777', imdb_id: 'tt7777777', type: 'movie', name: 'Long Night', poster: '', releaseInfo: '2021', genres: ['Drama'], description: 'A film.' };
 const STATES = [null, 'queued', 'downloading', 'paused', 'done', 'failed'];
 const L = LANG === 'ar'
-  ? { pct: '٤٢', start: 'تنزيل', cancel: 'يُنزَّل ٤٢٪ · انقر للإلغاء', paused: 'متوقف عند ٤٢٪ · انقر للاستئناف', retry: 'تعذّر التنزيل · انقر لإعادة المحاولة', fail: 'تعذّر' }
+  ? { pct: '٤٢', start: 'تنزيل', cancel: 'جارٍ التنزيل: ٤٢٪ · انقر للإلغاء', paused: 'متوقف مؤقتًا عند ٤٢٪ · انقر للاستئناف', retry: 'فشل التنزيل · انقر لإعادة المحاولة', fail: 'فشل' }
   : { pct: '42', start: 'Download', cancel: 'Downloading 42% · tap to cancel', paused: 'Paused at 42% · tap to resume', retry: 'Download failed · tap to retry', fail: 'Failed' };
 (async () => {
   const web = serve(DIST).listen(0); const port = web.address().port;

@@ -121,8 +121,6 @@ export interface PlayerPrefs {
   /** (C6) The speeds a tap on the speed button steps through. (C16) Where play, previous and next sit (the centre, the
    *  bottom row, hidden), previous and next shown. (G16) A double tap on the chapter pill goes to the next chapter. */
   speedCycle: number[]; playControls: 'center' | 'bottom' | 'hidden'; showPrevNext: boolean; chapterDoubleTap: boolean;
-  /** (C5) The tools in the More sheet's Controls tab, in order; the tab last open. */
-  moreTools: string[]; moreTab?: 'controls' | 'list';
   /** another player's layout groups: the tools on the top bar's end (besides the bottom bar's `bar`), and the extra ones shown only upright (portrait). */
   topTools: string[]; portraitTools: string[]; seekBelowButtons: boolean;
   /** A computer's bars laid out per slot in the over-video editor (pcSlots.ts; none: from `bar` and `topTools`), the
@@ -197,7 +195,6 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   rotate: 0, flipH: false, flipV: false, crop: '', filterPreset: '',
   customAspects: [], defaultZoom: 1, defaultPanX: 0, defaultPanY: 0, advancedZoom: false, defaultScaleX: 1, defaultScaleY: 1,
   customButtons: [], speedCycle: [1, 1.25, 1.5, 1.75, 2], playControls: 'center', showPrevNext: true, chapterDoubleTap: false,
-  moreTools: ['quality', 'rotation', 'decoder', 'audio', 'subs', 'speed', 'repeat', 'shuffle', 'zoom', 'frames', 'aspect', 'pip', 'lock', 'sleep'],
   fsClock: false, fsClockStyle: 'glass', fsClockSize: 13, fsClockFormat: 'system', fsClockSeconds: false, fsClockEnds: true, fsClockWindowed: false,
   seekHeight: 0, seekDot: 0, seekDotShape: 'circle', seekDotHover: true, seekColor: '', seekBuffered: true, seekBufOpacity: 35,
   titleScale: 1, titleSeriesFirst: true, hdrBadge: true, clipLastSecs: 30, advisoryToast: false,

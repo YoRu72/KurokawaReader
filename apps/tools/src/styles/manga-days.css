@@ -4,6 +4,9 @@
 .mgd { --mgd-ground: var(--md-surface); --mgd-card: var(--md-surface-container-low); --mgd-hover: var(--md-surface-container); }
 html.pc .mgd { --mgd-ground: var(--desk-sheet, var(--md-surface)); --mgd-card: var(--desk-raise, var(--md-surface-container)); --mgd-hover: color-mix(in srgb, var(--md-on-surface) 6%, var(--mgd-card)); --mgd-hair: inset 0 0 0 1px var(--desk-hair, transparent); }
 /* (No padding above what scrolls: a heading that stays at the top stays below it, and a row would show in between.) */
+/* (As a page of the section: it brings its own edges, so the section's body has none.) */
+html .view > .body.mgd-in.mgd-in { padding: 0 !important; gap: 0; max-width: none; margin: 0; overflow: hidden; } .mgd-in > .mgd { flex: 1 1 0; min-height: 0; }
+.mgd-top { flex: none; display: flex; align-items: flex-start; justify-content: flex-end; padding-block-start: 8px; } .mgd-top > .mgd-under { flex: 1; min-width: 0; } .mgd-top > .topbar-actions { flex: none; padding-inline-end: 6px; } .mgd-top .mgd-flags { margin-inline-end: 0; padding-inline-end: 0; } .mgd-top > .mgd-under { padding-inline-end: 4px; } html.pc .mgd-top { display: none; }
 .mgd > .body { position: relative; overflow-anchor: none; padding-top: 0; }
 html.pc .mgd > .body { padding-top: 0; border-top: 1px solid transparent; } /* (The sheet's own hairline shows through; a heading would cover it.) */
 .mgd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

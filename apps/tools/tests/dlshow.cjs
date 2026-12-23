@@ -23,7 +23,7 @@ const srv = http.createServer((q, r) => { let p = q.url.split('?')[0]; if (p ===
   await p.goto(`http://127.0.0.1:${srv.address().port}/`); await p.waitForSelector('.task-card');
   const rows = await p.$$eval('.task-list > *', (e) => e.map((x) => x.classList.contains('task-group') ? '# ' + (x.querySelector('.sg-title')?.textContent ?? x.firstChild.textContent) : x.dataset.id));
   console.log('rows:', rows.join(' | '));
-  ok('grouped by show, episodes in order', rows.join(' ') === `# Frieren b a # Severance e d # Dune: Part Two f # ${lang === 'ar' ? 'غير ذلك' : 'Other'} c`, rows);
+  ok('grouped by show, episodes in order', rows.join(' ') === `# Frieren b a # Severance e d # Dune: Part Two f # ${lang === 'ar' ? 'أخرى' : 'Other'} c`, rows);
   const heads = await p.$$eval('.show-group', (e) => e.map((x) => ({ img: !!x.querySelector('img'), line: x.querySelector('small').textContent, h: x.querySelector('.sg-go').getBoundingClientRect().height })));
   ok('show head: cover, episodes · size', heads[0].img && /2/.test(heads[0].line) && /GB|غ/.test(heads[0].line) && /·/.test(heads[0].line), heads[0]);
   ok('film head: size only', !/·/.test(heads[2].line), heads[2]);

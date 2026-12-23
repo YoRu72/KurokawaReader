@@ -162,6 +162,7 @@
     writeTempBytes: function (o) { return call('kt_write_temp_bytes', { o: obj(o) }); },
     tempUsage: function () { return call('kt_temp_usage', {}); },
     tempClear: function () { return call('kt_temp_clear', {}); },
+    tempDrop: function (p) { return call('kt_temp_drop', { p: str(p) }); },
     // (A font taken out of the app: its copy in mpv's fonts folder — fontseed.rs remove_copy.)
     mpvFontRemove: function (name) { return call('kt_mpv_font_remove', { name: name }); },
     removeFile: function (p) { return call('kt_remove_file', { p: str(p) }); },
@@ -294,6 +295,8 @@
     /* the last run's panic report, once, and whether it ended without a normal exit: lastCrash() → { text, unclean } */
     lastCrash: function () { return call('kt_last_crash'); },
     clipboardText: function () { return call('kt_clipboard_text'); },
+    /* a file on the clipboard, to be pasted as a file (src-tauri/src/copyfile.rs) */
+    copyFile: function (p) { return call('kt_copy_file', { p: str(p) }); },
 
     /* the window's own title bar (src-tauri/src/titlebar.rs, the Reader's): titleBar(o) — o.own asks for the app's own
        bar (true) or the system's frame (false), o.act works the window (minimize, maximize — or restore —, close,
@@ -511,6 +514,8 @@
     playbar: function (o) { return call('kt_playbar', { o: obj(o) }); },
     playbarArt: function (o) { return call('kt_playbar_art', { o: obj(o) }); },
     onPlaybar: function (cb) { return subscribe('kt:playbar', cb); },
+    /* The taskbar button's own menu (jumplist.rs, Windows): jumpList({ groups: [{ title, items: [{ title, sub?, link }] }] }) → { on }. */
+    jumpList: function (o) { return call('kt_jump_list', { o: obj(o) }); },
     discord: function (o) { return call('kt_discord', { o: obj(o) }); },
     onSubpopReady: function (cb) { return subscribe('kt:subpopReady', cb); },
     onSubpopClosed: function (cb) { return subscribe('kt:subpopClosed', cb); },

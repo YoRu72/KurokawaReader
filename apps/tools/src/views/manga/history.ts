@@ -10,11 +10,13 @@ import { chapterAfter } from '../../manga/nextAfter';
 import { mangaEngine } from '../../manga/engine';
 import { learnSources, sourceName } from '../../manga/sourceNames';
 import { getSettings, updateSettings } from '../../settings';
+import { navigate } from '../../router';
 import { h, icon, iconButton, onLongPress, toast } from '../../ui/dom';
 import { offerUndo } from '../../ui/undo';
 import { DayList } from './dayList';
 import { actMenu, button, chapterName, clock, count, cover, dayTitle, flips, from, iso, isPc, monthTitle, nChapters, num, page, state, titleOpts, waiting, whenBack, type Act } from './daysUi';
 import { openReader } from './reader';
+import { ageActs } from './veil';
 import { openWork } from './work';
 
 export const HISTORY = '/manga/history';
@@ -77,6 +79,7 @@ export function render(host: HTMLElement): () => void {
       { icon: 'library', label: t('mgdOpen'), run: () => openWork(x.key, x.work) },
       others.size > 0 && { icon: 'copy', label: t('mgdOtherExt'), end: num(others.size), run: () => openWork(x.key, x.work) },
       x.n > 1 && { icon: 'close', label: t('mgdForgetCh'), note: chapterName(x.last, x.work), run: () => void forget(x, false) },
+      ...ageActs(x.work),
       { icon: 'trash', label: t('mgdForget'), note: nChapters(x.n), danger: true, run: () => void forget(x, true) },
     ] satisfies (Act | false)[], pc ? e : undefined, top);
   }
@@ -106,7 +109,7 @@ export function render(host: HTMLElement): () => void {
   function draw(move = false): void {
     if (gone) return; days = historyLines(all, { q, title: titleOpts(), source: (id) => sourceName(id)?.name ?? '' }); const n = days.reduce((s, d) => s + d.rows.length, 0); box.querySelector('.mgd-wait')?.remove(); box.querySelector('.mgd-state')?.remove(); p.el.classList.toggle('bare', !n);
     list.set(days.map((d) => ({ key: String(d.day), items: d.rows })), move); said.textContent = q && n ? t(n === 1 ? 'mgdFound1' : 'mgdFoundN', { n: num(n) }) : ''; said.hidden = !said.textContent; p.search?.offer(n > 0 || !!q); drawMonths(); markMonth(0);
-    if (!n) box.append(q ? state('search', t('mgdNoHit', { q: iso(q) }), t('mgdNoHitNote')) : state('history', t('mgdHistEmpty'), t('mgdHistEmptyNote')));
+    if (!n) box.append(q ? state('search', t('mgdNoHit', { q: iso(q) }), t('mgdNoHitNote')) : state('history', t('mgdHistEmpty'), t('mgdHistEmptyNote'), button(t('mlDiscover'), () => navigate('/manga'), { icon: 'search', cls: 'primary' })));
   }
   async function load(move = false): Promise<void> {
     let got: Map<string, HistRecord>; try { got = joinRecords(await allHistory(), { entries: mangaLibrary(), hand: handLinks() }); } catch { if (gone) return; if (!all.size) { box.querySelector('.mgd-wait')?.remove(); box.querySelector('.mgd-state')?.remove(); p.el.classList.add('bare'); box.append(state('alert', t('mgdHistFail'), t('mgdHistFailNote'), button(t('tryAgain'), () => { box.querySelector('.mgd-state')?.remove(); box.prepend(waiting(6)); void load(); }, { icon: 'refresh', cls: 'primary' }))); } return; }

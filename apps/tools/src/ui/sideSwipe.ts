@@ -3,7 +3,7 @@
 // (Touch events, not pointer events: once the web view takes a finger for scrolling it cancels its pointer events,
 // while touch events keep coming.)
 import { claimTouch, inSideScroller, touchTaken } from './touchOwner';
-import { Track, commits, grab, offsetNow, settle } from './drag';
+import { Track, commits, grab, landing, leaveMs, offsetNow, reducedMotion, settle } from './drag';
 const rtl = (): boolean => getComputedStyle(document.documentElement).direction === 'rtl';
 const along = (x: number, x0: number): number => (x - x0) * (rtl() ? -1 : 1);
 
@@ -43,7 +43,7 @@ export function sideDrawer(sheet: HTMLElement, close: () => void): void {
   const scrim = (): HTMLElement | null => { const p = sheet.previousElementSibling as HTMLElement | null; return p?.classList.contains('scrim') ? p : null; };
   const dir = (): number => (rtl() ? -1 : 1);
   let tr: Track | null = null, dragging = false, closing = false, base = 0;
-  const home = () => { dragging = false; tr = null; settle(sheet, { transform: '' }); const sc = scrim(); if (sc) settle(sc, { opacity: '' }); };
+  const home = (v = 0, d = 0) => { dragging = false; tr = null; const ease = landing(v, d, 260); settle(sheet, { transform: '' }, 260, undefined, ease); const sc = scrim(); if (sc) settle(sc, { opacity: '' }, 260, undefined, ease); };
   sheet.addEventListener('touchstart', (e) => {
     if (e.touches.length > 1) { if (dragging) home(); tr = null; return; }
     tr = null; dragging = false; base = 0; if (closing) return;
@@ -61,9 +61,11 @@ export function sideDrawer(sheet: HTMLElement, close: () => void): void {
     const t = tr; tr = null; if (!t) return; if (!dragging) { if (base) home(); return; } dragging = false;
     const off = Math.min(0, (t.dx + base) * dir()); const v = -t.velocity('x', e.timeStamp) * dir();
     if (commits(-off, Math.min(70, sheet.offsetWidth * 0.3), v, 0.5, 30)) {
-      closing = true; sheet.dataset.leaving = '1'; settle(sheet, { transform: `translateX(${rtl() ? 105 : -105}%)` }, 200); const sc = scrim(); if (sc) settle(sc, { opacity: '0' }, 200);
-      setTimeout(close, 190);
-    } else home();
+      // (It leaves at the finger's own speed.)
+      const left = sheet.offsetWidth * 1.05 + off; const ms = leaveMs(v, left); const ease = landing(v, left, ms, true);
+      closing = true; sheet.dataset.leaving = '1'; settle(sheet, { transform: `translateX(${rtl() ? 105 : -105}%)` }, ms, undefined, ease); const sc = scrim(); if (sc) settle(sc, { opacity: '0' }, ms, undefined, ease);
+      setTimeout(close, reducedMotion() ? 0 : ms - 10);
+    } else home(-v, -off);
   };
   sheet.addEventListener('touchend', end); sheet.addEventListener('touchcancel', () => { if (dragging || base) home(); tr = null; });
 }

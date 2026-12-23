@@ -225,7 +225,7 @@ final class KtFolderShare {
             KtFolderShare fs = get(); boolean ar = KtService.ar(this); String web = fs.webUrl(), ftp = fs.ftpUrl();
             String text = (web == null ? "" : web) + (web != null && ftp != null ? "  ·  " : "") + (ftp == null ? "" : ftp);
             PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, Fg.class).setAction(ACT_STOP), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            Notification n = new NotificationCompat.Builder(this, CH).setSmallIcon(android.R.drawable.stat_sys_upload).setContentTitle(ar ? "المجلد مُشارَك على الشبكة" : "Folder shared on the network").setContentText(text).setStyle(new NotificationCompat.BigTextStyle().bigText(text)).setOngoing(true).setContentIntent(KtService.openApp(this)).addAction(0, ar ? "إيقاف" : "Stop", stop).build();
+            Notification n = new NotificationCompat.Builder(this, CH).setSmallIcon(android.R.drawable.stat_sys_upload).setContentTitle(ar ? "تتم مشاركة المجلد على الشبكة" : "Folder shared on the network").setContentText(text).setStyle(new NotificationCompat.BigTextStyle().bigText(text)).setOngoing(true).setContentIntent(KtService.openApp(this)).addAction(0, ar ? "إيقاف" : "Stop", stop).build();
             try { if (Build.VERSION.SDK_INT >= 34) startForeground(NOTE, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); else startForeground(NOTE, n); } catch (Throwable e) { Log.w(TAG, "startForeground: " + e); }
             return START_STICKY;
         }

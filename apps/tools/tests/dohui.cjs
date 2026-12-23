@@ -45,11 +45,11 @@ const STATUS = `(() => { const ids = ['cloudflare','google','quad9','adguard','a
     await p.locator('#privacy').scrollIntoViewIfNeeded(); await p.waitForSelector('#privacy .doh-hrow'); await p.waitForTimeout(300);
     const rows = await p.$$eval('#privacy .doh-hrow', (e) => e.map((r) => ({ id: r.dataset.id, cls: r.className, txt: r.innerText.replace(/\s+/g, ' ') })));
     check('every resolver listed with its health, in the order asked', rows.length === 9 && rows[0].id === 'cloudflare' && rows[8].id === 'google', rows.map((r) => r.id));
-    check('healthy: its time; failing: the reason in words (not the raw «timeout»); the rest not checked', /h-ok/.test(rows[0].cls) && /21|٢١/.test(rows[0].txt) && /h-fail/.test(rows[8].cls) && /no answer in time|لم يأتِ الجواب/.test(rows[8].txt) && !/timeout/.test(rows[8].txt) && /h-none/.test(rows[2].cls), [rows[0], rows[8]]);
+    check('healthy: its time; failing: the reason in words (not the raw «timeout»); the rest not checked', /h-ok/.test(rows[0].cls) && /21|٢١/.test(rows[0].txt) && /h-fail/.test(rows[8].cls) && /no answer in time|لم تصل الإجابة/.test(rows[8].txt) && !/timeout/.test(rows[8].txt) && /h-none/.test(rows[2].cls), [rows[0], rows[8]]);
     check('the first marked «asked first»', !!(await p.$('#privacy .doh-hrow[data-id="cloudflare"] .doh-first')));
     check('a filter said (Quad9 blocks malware)', /malware|البرمجيات الخبيثة/.test(rows[1].txt), rows[1]);
     const sw = p.locator('#privacy .switch-row', { hasText: W('system’s DNS', 'DNS النظام') });
-    check('the system-DNS switch, off by default, explained', (await sw.count()) === 1 && !(await sw.locator('input').isChecked()) && /privacy|safer|الأسلم/.test(await sw.innerText()));
+    check('the system-DNS switch, off by default, explained', (await sw.count()) === 1 && !(await sw.locator('input').isChecked()) && /privacy|safer|أكثر أمانًا/.test(await sw.innerText()));
     check('the phone\'s hello-split row is here', /Split the TLS hello|TLS/.test(await p.$eval('#privacy', (e) => e.innerText)));
     const cover = await p.$$eval('#privacy .doh-cover-list li', (e) => e.map((x) => x.className)); check('what goes through DoH on the phone: seven lines — HTTP trackers the engine\'s own, cloud accounts the system\'s, UDP trackers left out when unanswered', cover.length === 7 && cover.includes('c-engine') && cover.includes('c-system') && cover.includes('c-yesDrop') && !cover.includes('c-hidden'), cover);
     await shot(p.locator('#privacy'), 'phone-settings');
@@ -61,7 +61,7 @@ const STATUS = `(() => { const ids = ['cloudflare','google','quad9','adguard','a
     check('the switch: setDoh with allowSystem, and kept', await p.evaluate(() => window.__calls.some(([k, o]) => k === 'setDoh' && o.allowSystem === true && o.provider === 'auto')) && await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).dohSystem === true));
     // The user's own address, checked.
     await p.locator('#privacy .doh-rows > .row').first().locator('button').first().click(); await p.waitForTimeout(200);
-    await p.locator('.sheet .dest-row, .sheet label, .sheet button', { hasText: W('Another resolver', 'محلِّل آخر') }).first().click(); await p.waitForTimeout(200);
+    await p.locator('.sheet .dest-row, .sheet label, .sheet button', { hasText: W('Another resolver', 'خادم DNS آخر') }).first().click(); await p.waitForTimeout(200);
     await p.fill('#privacy .doh-url', 'http://dns.example/dns-query'); await p.locator('#privacy .doh-url').dispatchEvent('change'); await p.waitForTimeout(150);
     check('a plain-http address refused, with the reason', await p.$eval('#privacy .doh-err', (e) => !e.hidden && /https:\/\//.test(e.textContent)));
     await shot(p.locator('#privacy .doh-custom'), 'phone-custom-error');
@@ -76,7 +76,7 @@ const STATUS = `(() => { const ids = ['cloudflare','google','quad9','adguard','a
     await p.goto(base + '#/task/t2'); await p.waitForSelector('.kt-swarm', { timeout: 4000 }).catch(() => undefined); await p.waitForTimeout(600);
     await p.evaluate(() => { const d = document.querySelector('.kt-swarm details.swarm-sec:last-of-type') || [...document.querySelectorAll('.kt-swarm details')].pop(); if (d) d.open = true; }); await p.waitForTimeout(2300);
     const tr = await p.$eval('.kt-swarm', (e) => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
-    check('trackers: the name kept, the resolver said, the engine\'s own said, an unanswered one said left out', /left out|تُرك/.test(tr) && /tracker\.test/.test(tr) && /Cloudflare/.test(tr) && /engine|المحرّك|محرّك/.test(tr) && !/203\.0\.113\.7/.test(tr), tr.slice(0, 300));
+    check('trackers: the name kept, the resolver said, the engine\'s own said, an unanswered one said left out', /left out|لم يُستخدم/.test(tr) && /tracker\.test/.test(tr) && /Cloudflare/.test(tr) && /engine|المحرك|محرك/.test(tr) && !/203\.0\.113\.7/.test(tr), tr.slice(0, 300));
     await shot(p.locator('.kt-swarm'), 'phone-trackers');
     await ctx.close();
   }
@@ -97,7 +97,7 @@ const STATUS = `(() => { const ids = ['cloudflare','google','quad9','adguard','a
     const txt = await p.$eval('#privacy', (e) => e.innerText).catch(() => '');
     check(`${shell}: the health list and the switch`, (await p.$$('#privacy .doh-hrow')).length === 9 && /system’s DNS|DNS النظام/.test(txt));
     check(`${shell}: pinned — the hint names it`, /Quad9/.test(txt));
-    check(`${shell}: no phone-only rows (hello split, the live feed)`, !/Split the TLS hello|قسّم|تقسيم/.test(txt) && !(await p.$('#privacy .doh-card')));
+    check(`${shell}: no phone-only rows (hello split, the live feed)`, !/Split the TLS hello|تقسيم/.test(txt) && !(await p.$('#privacy .doh-card')));
     await p.click('#privacy .doh-cover summary'); await p.waitForTimeout(150);
     const cover = await p.$$eval('#privacy .doh-cover-list li', (e) => e.map((x) => x.className));
     check(`${shell}: what goes through DoH here (${cover.join(' ')})`, cover.length === 8 && (shell === 'electron' ? cover.filter((c) => c === 'c-system').length === 2 : cover.filter((c) => c === 'c-system').length === 3), cover);
@@ -112,11 +112,11 @@ const STATUS = `(() => { const ids = ['cloudflare','google','quad9','adguard','a
     // A certificate failure: the plain words, why it cannot be skipped for one download, and the browser as the way out.
     await p.goto(base + '#/task/g2'); await p.waitForSelector('.task-error', { timeout: 4000 }).catch(() => undefined);
     const err = await p.$eval('.task-error', (e) => e.innerText).catch(() => '');
-    check(`${shell}: a certificate failure in plain words, no way round it but the browser`, /certificate could not be verified|تعذّر التحقّق من شهادة/.test(err) && /cannot skip|لا يقدر/.test(err) && !!(await p.$('[data-act="cert-browser"]')) && !(await p.$('[data-act="ignore-cert"]')) && !/SSL\/TLS handshake/.test(err), err);
+    check(`${shell}: a certificate failure in plain words, no way round it but the browser`, /certificate could not be verified|تعذر التحقق من شهادة/.test(err) && /cannot skip|لا يمكن للمحرك تخطي/.test(err) && !!(await p.$('[data-act="cert-browser"]')) && !(await p.$('[data-act="ignore-cert"]')) && !/SSL\/TLS handshake/.test(err), err);
     if (shell === 'electron') await shot(p.locator('.task-error'), 'pc-cert-error');
     await p.goto(base + '#/task/g3'); await p.waitForSelector('.task-error', { timeout: 4000 }).catch(() => undefined);
     const blk = await p.$eval('.task-error', (e) => e.innerText).catch(() => '');
-    check(`${shell}: blocked by the chosen resolver — said with its name, no raw text`, /AdGuard/.test(blk) && /blocked|يحجبه/.test(blk) && !/DNS over HTTPS: ads\.test/.test(blk), blk);
+    check(`${shell}: blocked by the chosen resolver — said with its name, no raw text`, /AdGuard/.test(blk) && /blocked|يحجب/.test(blk) && !/DNS over HTTPS: ads\.test/.test(blk), blk);
     await ctx.close();
   }
   await br.close(); web.close();

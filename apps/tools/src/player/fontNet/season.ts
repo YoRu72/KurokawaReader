@@ -136,7 +136,9 @@ const READY = new Set<SeasonState>(['here', 'chosen', 'left']);
 export const isReady = (s: SeasonState): boolean => READY.has(s);
 function stateNow(s: FamilyState | undefined): { state: SeasonState; host?: string } {
   switch (s?.state) {
-    case undefined: return { state: 'missing' }; case 'saved': case 'present': case 'replaced': return { state: s!.by === 'like' ? 'like' : 'here' };
+    case undefined: return { state: 'missing' }; case 'saved': case 'present': return { state: s!.by === 'like' ? 'like' : 'here' };
+    // (Found nowhere, its lines in the usual font: still missing, whatever they are drawn in.)
+    case 'replaced': return { state: s!.by === 'like' ? 'like' : s!.by === 'choice' ? 'here' : 'notFound' };
     case 'searching': return { state: 'searching' }; case 'needsUser': return { state: 'needsUser', ...(s!.host ? { host: s!.host } : {}) }; case 'offline': return { state: 'offline' }; case 'failed': return { state: 'failed' }; default: return { state: 'notFound' };
   }
 }

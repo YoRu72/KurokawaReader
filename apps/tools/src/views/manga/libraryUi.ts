@@ -5,11 +5,11 @@ import { coverColors, h, icon, iconButton, openSheet } from '../../ui/dom';
 import { back } from '../../router';
 import { getLang, localDigits, t } from '../../i18n';
 import type { Strings } from '../../i18n/en';
-import { keepCover, keptCover } from '../../manga/covers';
-import { coverOf } from '../../manga/policy';
 import { mangaPrefs } from '../../manga/prefs';
 import { shownTitle } from '../../manga/titles';
 import type { Tri } from '../../manga/shelf';
+import { showCover, sourceWork } from './coverView';
+import type { EngineManga } from '../../manga/engine';
 import type { Lang, Work } from '../../manga/types';
 
 export const isPc = (): boolean => document.documentElement.classList.contains('pc');
@@ -57,9 +57,9 @@ export function face(name: string, pic?: string, cls = ''): HTMLElement {
   if (pic) el.append(h('img', { src: pic, alt: '', decoding: 'async', referrerpolicy: 'no-referrer', onerror: (e: Event) => (e.target as HTMLElement).remove() })); return el;
 }
 export interface MenuItem { id?: string; icon: string; label: string; /** Said smaller, after it. */ note?: string; run: () => void; on?: boolean; danger?: boolean }
-export function menu(title: string, items: (MenuItem | null | false)[], at?: Event | { x: number; y: number }): void {
+export function menu(title: string, items: (MenuItem | null | false)[], at?: Event | { x: number; y: number }, top?: HTMLElement): void {
   const sh = openSheet(title, t('close'), at ? { at } : {}); sh.el.classList.add('ml-menu');
-  sh.body.append(h('div', { class: 'ml-rows' }, ...items.filter((x): x is MenuItem => !!x).map((x) => h('button', { type: 'button', class: `ml-mi${x.danger ? ' danger' : ''}`, 'data-id': x.id ?? null, ...(x.on === undefined ? {} : { 'aria-pressed': String(x.on) }), onclick: () => { sh.close(); x.run(); } }, icon(x.icon), h('span', { class: 'grow', dir: 'auto' }, x.label), x.note ? h('small', { dir: 'auto' }, x.note) : null, x.on ? icon('check') : null))));
+  sh.body.append(...(top ? [top] : []), h('div', { class: 'ml-rows' }, ...items.filter((x): x is MenuItem => !!x).map((x) => h('button', { type: 'button', class: `ml-mi${x.danger ? ' danger' : ''}`, 'data-id': x.id ?? null, ...(x.on === undefined ? {} : { 'aria-pressed': String(x.on) }), onclick: () => { sh.close(); x.run(); } }, icon(x.icon), h('span', { class: 'grow', dir: 'auto' }, x.label), x.note ? h('small', { dir: 'auto' }, x.note) : null, x.on ? icon('check') : null))));
 }
 export function switchRow(label: string, on: boolean, set: (on: boolean) => void, note?: string, id?: string): HTMLElement {
   return h('label', { class: 'row switch-row ml-switch', 'data-id': id ?? null }, h('span', { class: 'grow' }, label, note ? h('small', null, note) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
@@ -78,38 +78,9 @@ export function segmented<T extends string>(label: string, all: readonly { id: T
 export const stateBlock = (glyph: string, title: string, note: string | null, ...actions: (HTMLElement | null)[]): HTMLElement => h('div', { class: 'empty ml-empty' }, h('div', { class: 'glyph', 'aria-hidden': 'true' }, icon(glyph)), h('h2', null, title), note ? h('p', null, note) : null, actions.some(Boolean) ? h('div', { class: 'actions' }, ...actions) : null);
 
 /* ---------- covers ---------- */
-// (Addresses of pictures already in hand; the ones shown longest ago are let go of when there are many.)
-const MOST = 500, AT_ONCE = 6; const here = new Map<string, string>(); let line: { id: string; go: () => Promise<Blob | string | undefined> }[] = []; let busy = 0; const none = new Set<string>();
-const spots = (id: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(`[data-art="${CSS.escape(id)}"]`)];
-const img = (src: string, seen: boolean): HTMLImageElement => h('img', { src, alt: '', draggable: 'false', decoding: 'async', class: seen ? 'in' : null });
-function arrived(id: string, src: string): void {
-  here.set(id, src); if (here.size > MOST) for (const [k, u] of here) { if (here.size <= MOST * 0.8) break; if (spots(k).length) continue; here.delete(k); if (u.startsWith('blob:')) URL.revokeObjectURL(u); }
-  for (const s of spots(id)) { if (s.querySelector('img')) continue; const i = img(src, false); i.addEventListener('load', () => i.classList.add('in'), { once: true }); s.prepend(i); }
-}
-function pump(): void {
-  while (busy < AT_ONCE && line.length) {
-    const x = line.pop()!; if (here.has(x.id) || !spots(x.id).length) continue; busy++;   // (scrolled past before its turn: asked again when it comes back)
-    void x.go().then((b) => { if (!b) { none.add(x.id); return; } arrived(x.id, typeof b === 'string' ? b : URL.createObjectURL(b)); }, () => { none.add(x.id); }).finally(() => { busy--; pump(); });
-  }
-  if (line.length > 200) line = line.slice(-200);
-}
-let soon = 0;
-function want(id: string, go: () => Promise<Blob | string | undefined>): void { if (none.has(id)) return; line = line.filter((x) => x.id !== id); line.push({ id, go }); if (!soon) soon = requestAnimationFrame(() => { soon = 0; pump(); }); }
-/** Asked for again: a cover that could not be had (the connection is back, another was chosen). */
-export function artAgain(key?: string): void { if (!key) { none.clear(); return; } for (const m of [none, here]) for (const k of [...m.keys()]) if (k === key || k.startsWith(`${key}\n`)) m.delete(k); }
-
-export interface Art { key: string; work: Work; title: string; /** The reader's own choice. */ own?: string }
+export interface Art { key: string; work: Work; title: string; /** The reader's own choice (null: none). */ own?: string | null }
+const plate = (title: string, cls: string): HTMLElement => { const [c1, c2] = coverColors(title); return h('span', { class: cls, style: { '--c1': c1, '--c2': c2 } }, h('span', { class: 'ml-letter', 'aria-hidden': 'true' }, [...title.trim()][0]?.toLocaleUpperCase() ?? '')); };
 /** A work's cover in its box: the picture, or its first letter on its own colours. */
-export function cover(a: Art, cls = 'ml-cover'): HTMLElement {
-  const how = coverOf({ ...a.work, mine: true }, 'library'); const [c1, c2] = coverColors(a.title || a.key); const url = a.own ?? a.work.cover; const id = a.own ? `${a.key}\n${a.own}` : a.key;
-  const el = h('span', { class: `${cls}${how === 'blur' ? ' blur' : ''}`, 'data-art': how === 'none' ? null : id, style: { '--c1': c1, '--c2': c2 } }, h('span', { class: 'ml-letter', 'aria-hidden': 'true' }, [...a.title.trim()][0]?.toLocaleUpperCase() ?? ''));
-  if (how === 'none') return el; const src = here.get(id); if (src) { here.delete(id); here.set(id, src); el.prepend(img(src, true)); return el; }
-  want(id, async () => { if (a.own) return remote(a.own); const kept = await keptCover(a.key); if (kept?.size) return kept; if (!url) return undefined; try { await keepCover(a.key, url); return (await keptCover(a.key)) ?? url; } catch { return url; } });
-  return el;
-}
-const remote = async (url: string): Promise<Blob | string> => { const { picture } = await import('../../manga/covers'); try { return await picture(url); } catch { return url; } };
+export const cover = (a: Art, cls = 'ml-cover'): HTMLElement => showCover(plate(a.title || a.key, cls), a.work.key === a.key ? a.work : { ...a.work, key: a.key }, { keys: [a.work.key], ...(a.own !== undefined ? { own: a.own } : {}) });
 /** A cover of a source's answer (not one of the library's). */
-export function foundCover(title: string, url: string | undefined, how: 'show' | 'blur' | 'none', cls = 'ml-cover'): HTMLElement {
-  const [c1, c2] = coverColors(title); const el = h('span', { class: `${cls}${how === 'blur' ? ' blur' : ''}`, 'data-art': url && how !== 'none' ? url : null, style: { '--c1': c1, '--c2': c2 } }, h('span', { class: 'ml-letter', 'aria-hidden': 'true' }, [...title.trim()][0]?.toLocaleUpperCase() ?? ''));
-  if (!url || how === 'none') return el; const src = here.get(url); if (src) el.prepend(img(src, true)); else want(url, () => (/^https?:/.test(url) && !/^https?:\/\/127\.0\.0\.1[:/]/.test(url) ? remote(url) : Promise.resolve(url))); return el;
-}
+export const foundCover = (m: EngineManga, how: 'show' | 'blur' | 'none', cls = 'ml-cover'): HTMLElement => showCover(plate(m.title, cls), sourceWork(m), { how, own: null });

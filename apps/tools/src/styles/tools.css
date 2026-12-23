@@ -507,7 +507,7 @@ html.pc .get-card { animation-name: get-in-up; }
 .kt-seg.active b { box-shadow: 1px 0 0 #fff; }
 .kt-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kt-panel { display: grid; gap: 18px; }
-@media (min-width: 900px) { .kt-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (min-width: 900px) { .kt-panel:has(> .kt-conn) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .kt-panel:not(:has(> .kt-conn)) .kt-chart { height: 190px; } } /* (a torrent has no connections beside its chart: the chart takes the width) */
 .kt-ph { font-size: 13px; font-weight: 600; margin-bottom: 8px; display: flex; gap: 8px; align-items: baseline; }
 .kt-ph small { font-weight: 400; color: var(--md-on-surface-variant); }
 .kt-lanes { display: grid; gap: 6px; }
@@ -597,10 +597,6 @@ html:not(.pc) .downloads-view .body > .empty h2 { font-size: 21px; }
 .get-actions .grow { flex: 1; }
 .done-card .icon-btn { margin: -6px -6px 0 0; }
 /* Prism's drop zone */
-.drop-veil { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; background: color-mix(in srgb, var(--md-scrim, #000) 40%, transparent); pointer-events: none; animation: fade-in .15s ease-out; }
-.drop-box { display: grid; justify-items: center; gap: 8px; padding: 40px 56px; border-radius: 28px; border: 2px dashed var(--md-primary); background: var(--md-surface-container-high); color: var(--md-on-surface); text-align: center; }
-.drop-box svg { width: 40px; height: 40px; color: var(--md-primary); fill: none; stroke: currentColor; stroke-width: 2; }
-.drop-box b { font-size: 18px; } .drop-box small { color: var(--md-on-surface-variant); }
 .video-part { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .video-part-range { display: inline-flex; align-items: center; gap: 6px; }
 .video-part-range input { width: 5.5em; text-align: center; font-variant-numeric: tabular-nums; }
@@ -1008,8 +1004,10 @@ html.pc .view > .filter-chips { padding-inline: max(40px, calc((100% - 1100px) /
 .bottom-nav { gap: 0; padding-inline: 0; } /* (UIHUNT2: the whole width for the names — a 320 px phone's «Downloads» fits its slot) */
 .bottom-nav .nav-item { flex: 1 1 0; min-width: 0; max-width: 96px; }
 .bottom-nav .nav-pill { width: min(64px, 100%); }
-.bottom-nav .nav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.bottom-nav .nav-label { max-width: 100%; padding-block: 3px; margin-block: -3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
 .bottom-nav[data-count="6"] .nav-label, .bottom-nav[data-count="7"] .nav-label { font-size: 12px; }
+/* (A left-to-right field, for an address or a number, shows its Arabic hint the right way round.) */
+html[dir='rtl'] :is(input, textarea)[dir='ltr']::placeholder { unicode-bidi: plaintext; text-align: start; word-spacing: .16em; font-family: var(--font-ui); }
 
 /* ---- Translate on screen (the add-on's page) ---- */
 .screen-body { display: flex; flex-direction: column; gap: 14px; padding-bottom: 96px; }
@@ -1033,6 +1031,7 @@ html.pc .view > .filter-chips { padding-inline: max(40px, calc((100% - 1100px) /
 .screen-range input { flex: 1; min-width: 90px; accent-color: var(--md-primary); }
 .screen-range output { font-variant-numeric: tabular-nums; min-width: 3.5em; text-align: end; font-size: 13px; color: var(--md-on-surface-variant); }
 .screen-colours { display: inline-flex; gap: 8px; align-items: center; }
+.settings-view .card .row > .screen-colours { flex: 0 1 auto; margin-inline-start: auto; } .screen-view input.screen-key { width: 168px; max-width: 46vw; text-align: center; }
 .screen-colour { width: 44px; height: 32px; padding: 0; border: 1px solid var(--md-outline-variant); border-radius: var(--sh-sm); background: none; }
 .screen-prompt { display: flex; flex-direction: column; gap: 6px; }
 .screen-prompt textarea { width: 100%; resize: vertical; min-height: 72px; }
@@ -1375,12 +1374,14 @@ html.kb-open .view .body { padding-bottom: 12px; }
 /* A download swiped aside: the action it will do shown under it. */
 .task-card { touch-action: pan-y; position: relative; overflow: hidden; }
 .task-card > .swipe-under { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding: 0 24px; font: 600 13.5px var(--font-ui); z-index: 0; }
-.task-card.swipe-r > .swipe-under { justify-content: flex-start; background: color-mix(in srgb, var(--md-primary) 22%, var(--md-surface-container)); color: var(--md-primary); }
-.task-card.swipe-l > .swipe-under { justify-content: flex-end; background: color-mix(in srgb, var(--md-error) 22%, var(--md-surface-container)); color: var(--md-error); }
+/* (The colour says what it does, whichever side it is on; the words stand on the side the row leaves.) */
+.task-card > .swipe-under { background: color-mix(in srgb, var(--md-primary) 22%, var(--md-surface-container)); color: var(--md-primary); }
+.task-card > .swipe-under.bad { background: color-mix(in srgb, var(--md-error) 22%, var(--md-surface-container)); color: var(--md-error); }
+.task-card.swipe-l > .swipe-under, [dir='rtl'] .task-card.swipe-r > .swipe-under { justify-content: flex-end; } [dir='rtl'] .task-card.swipe-l > .swipe-under { justify-content: flex-start; }
 .task-card.swiping > .swipe-under { opacity: .55; } .task-card.swiping.armed > .swipe-under { opacity: 1; }
 .task-card > .swipe-under svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .task-card > :not(.swipe-under) { position: relative; z-index: 1; transition: transform .22s cubic-bezier(.2,.9,.3,1.2); }
-.task-card.swiping > :not(.swipe-under) { transition: none; background: inherit; }
+.task-card.swiping > :not(.swipe-under) { transition: none; }
 .mega-box { margin: 6px 0 4px; } .mega-files { max-height: 260px; overflow-y: auto; border-radius: 14px; background: var(--md-surface-container-low, var(--md-surface-container)); }
 .mega-file { padding: 8px 12px; } .mega-file small { flex: none; }
 .mega-tools { display: flex; gap: 8px; align-items: center; margin: 0 0 6px; } .mega-tools .mega-filter { flex: 1; min-width: 0; }
@@ -2128,7 +2129,7 @@ html:not(.pc) .files-list.dense .files-row.picked .files-ic::after { content: ''
 .files-menu .segmented button, .files-menu .segmented button:first-child, .files-menu .segmented button:last-child { border-radius: 14px; }
 .files-menu .segmented button[aria-pressed='true'] { border-radius: 24px; }
 .files-drawer-row .files-main { min-width: 0; overflow: hidden; }
-.files-drawer-row .files-main small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-drawer-row .files-main small { display: block; overflow-wrap: anywhere; }
 .files-view:has(.files-sub-row input:checked) .files-list > .empty { display: none; }
 .files-menu .files-menu-label { margin-top: 12px; padding-top: 2px; }
 .files-menu .files-menu-label:first-child { margin-top: 0; }
@@ -2460,7 +2461,7 @@ html[dir='rtl'] .ob-next svg { transform: scaleX(-1); }
   .ob-sum-v { grid-column: 2; text-align: start; white-space: normal; margin-top: -10px; }
 }
 /* (The home chosen as «Simple» on a phone: compact cards, as the computer has them — library.css.) */
-html:not(.pc) .body.dc-page.dc-compact { --card-base: clamp(100px, 27vw, 128px); --card-gap: 10px; }
+html:not(.pc) .body.dc-page.dc-compact { --card-base: calc(clamp(100px, 27vw, 128px) * var(--card-scale, 1)); --card-gap: 10px; }
 /* (The card widths are worked out from --card-base where it is set — :root, cards.css —: worked out again here, or the
    compact base would change nothing, on a computer as on a phone.) */
 .body.dc-page.dc-compact { --card-poster-w: var(--card-base); --card-square-w: var(--card-base); --card-landscape-w: calc(var(--card-base) * 1.9); --card-wide-w: calc(var(--card-base) * 2.2); --card-grid-min: calc(var(--card-base) * 1.05); }

@@ -292,12 +292,14 @@ export function telling(title: string): boolean {
 const STOP = new Set('the and but for with from that this into about when who his her him she you your they their its was are have has had been will not all out only just over after before no ni wa ga wo to de mo ka na kara made shita suru sareta shite node kedo dake datta desu'.split(' '));
 /** The words of a name by ear, those of three letters marked: they tell two names apart («Cat Diary», «Dog Diary»), but do
  *  not make them one. */
-const longWords: (t: string) => ReadonlySet<string> = keep((t) => new Set(fold(t).replace(/['’]/g, '').split(/[^\p{L}\p{N}\p{M}]+/u).filter((w) => (w.length > 2 || /^[\db-ce-hj-lp-rv-z]\d*$/.test(w)) && !STOP.has(w)).map((w) => (w.length < 4 && !/^\d/.test(w) ? `·${w}` : /^[a-z]+$/.test(w) ? heard(/[^sui]s$/.test(w) ? w.slice(0, -1) : w) : w))));
+export const longWords: (t: string) => ReadonlySet<string> = keep((t) => new Set(fold(t).replace(/['’]/g, '').split(/[^\p{L}\p{N}\p{M}]+/u).filter((w) => (w.length > 2 || /^[\db-ce-hj-lp-rv-z]\d*$/.test(w)) && !STOP.has(w)).map((w) => (w.length < 4 && !/^\d/.test(w) ? `·${w}` : /^[a-z]+$/.test(w) ? heard(/[^sui]s$/.test(w) ? w.slice(0, -1) : w) : w))));
 /** How far two names say the same in nearly the same words: the long words they share out of all of the longer one's; 0 with
  *  fewer than three. */
 export function sameWords(a: string, b: string): { part: number; shared: number } {
   const x = longWords(a), y = longWords(b); let n = 0, long = 0; for (const w of x) if (y.has(w)) { n++; if (w[0] !== '·') long++; } return { part: long < 3 ? 0 : n / Math.max(x.size, y.size), shared: long };
 }
+/** The words by which `sameWords` can find it, for looking only at names that may be nearly the same; none for a short name. */
+export const findWords = (t: string): string[] => { const l = [...longWords(t)].filter((w) => w[0] !== '·'); return l.length < 3 ? [] : l.slice(0, 8); };
 
 /* ---------- who made it ---------- */
 /** Sites for comics and houses that stand where the artist should: nobody made a work because of them. */

@@ -40,7 +40,9 @@ export function attachNext(o: { root: HTMLElement; video: HTMLVideoElement; src:
       if (n && pressed) { pressed = false; N.goNext(n, o.leave); return; }
       if (n) card = N.nextCard(o.root, n, { running: () => !o.video.paused || o.video.ended, leave: o.leave, ask: () => still.due(nextPrefs()), onAuto: () => still.noteAuto(), onAnswer: (stay) => { if (stay) still.noteInput(); }, onInput: () => still.noteInput() });
       else { none = true; o.onNone?.(); if (pressed) toast(t('noNextEpisode')); }
-      if (!n && o.video.ended && getPrefs().closeAtEnd) o.close();
+      // (The last one of an anime made from a manga: where the story goes on — anime/mangaNext.ts.)
+      if (!n && m?.anilistId) { asking = true; const c = await Promise.race([import('../anime/mangaNext').then((M) => M.storyCard(o.root, m, { gone: o.gone, leave: o.leave })).catch(() => null), new Promise<null>((r) => window.setTimeout(() => r(null), 8000))]); asking = false; if (c) card = { ...c, stop: () => undefined }; }
+      if (!n && !card?.live() && o.video.ended && !o.gone() && getPrefs().closeAtEnd) o.close();
     }).catch(() => { asking = false; });
   }
   function postPlay(atEnd: boolean): void {

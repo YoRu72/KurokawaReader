@@ -5,7 +5,7 @@ import type { Strings } from '../../i18n/en';
 import { clear, h, icon, iconButton } from '../../ui/dom';
 import { categories } from '../../manga/library';
 import { wordsShown } from '../../manga/policy';
-import { BADGES, choices, FLAGS, filtersOn, KINDS, LAYOUTS, noFilter, shelfPrefs, SORTS, tagKey, turn, type ShelfFilter, type ShelfPrefs, type ShelfRow, type Sort, type Tri } from '../../manga/shelf';
+import { BADGES, choices, FLAGS, filtersOn, kindName, KINDS, LAYOUTS, noFilter, shelfPrefs, SORTS, tagKey, turn, type ShelfFilter, type ShelfPrefs, type ShelfRow, type Sort, type Tri } from '../../manga/shelf';
 import { tagById, tagName } from '../../manga/tags';
 import { button, isPc, iso, langName, num, nWorks, segmented, switchRow, triChip } from './libraryUi';
 
@@ -13,7 +13,7 @@ export type Part = 'filter' | 'sort' | 'show';
 type Key = keyof Strings;
 type Group = 'kinds' | 'status' | 'langs' | 'tags' | 'sources';
 export interface PanelOpts { rows: () => readonly ShelfRow[]; tab: () => string; /** Shown, of all there are. */ shown: () => [number, number]; source: (id: string) => string | undefined; part?: Part }
-const FEW = 14; const GONE = '\u0000gone'; const ICONS = { compact: 'grid', comfortable: 'layout', covers: 'images', list: 'list' } as const; const FLIPPED: Partial<Record<Sort['by'], boolean>> = { title: false };
+const FEW = 14; const GONE = '\u0000gone'; const FLIPPED: Partial<Record<Sort['by'], boolean>> = { title: false };
 let part: Part = 'filter'; const whole = new Set<Group>();
 
 export function shelfPanel(o: PanelOpts): { el: HTMLElement; /** What is left and the way back to all: on a phone it stands under the sheet's own scroll. */ foot: HTMLElement; refresh: () => void; part: (p: Part) => void } {
@@ -33,7 +33,7 @@ export function shelfPanel(o: PanelOpts): { el: HTMLElement; /** What is left an
       const chosen = Object.keys(f[g]); for (const id of chosen) if (!list.some((x) => x.id === id || x.ids?.includes(id))) list.push({ id, n: 0, label: g === 'langs' ? langName(id) : g === 'sources' ? o.source(id) ?? t('mlSrcGone') : id }); if (list.length < 2 && !chosen.length) return; const open = whole.has(g) || list.length <= FEW + 4; const shown = open ? list : list.filter((x, i) => i < FEW || (x.ids ?? [x.id]).some((y) => chosen.includes(y)));
       out.push(section(title, h('div', { class: 'mf-row' }, ...shown.map((x) => chip(g, x.id, x.label, x.n, x.ids)), list.length > FEW + 4 ? h('button', { type: 'button', class: 'mf-chip ml-allof', 'data-id': `all:${g}`, onclick: () => { if (open) whole.delete(g); else whole.add(g); draw(true); } }, h('span', { class: 'mf-n' }, open ? t('mlFewer') : t('mlAllOf', { n: num(list.length) }))) : null)));
     };
-    group('kinds', t('mfType'), KINDS.map((k) => ({ id: k as string, n: all.kinds.find((x) => x.id === k)?.n ?? 0, label: t(`mlK_${k}` as Key) })).filter((x) => x.n)); group('status', t('mlStatus'), all.status.map((x) => ({ ...x, label: t(`mlS_${x.id}` as Key) }))); group('langs', t('mlLang'), all.langs.map((x) => ({ ...x, label: langName(x.id) })));
+    group('kinds', t('mfType'), KINDS.map((k) => ({ id: k as string, n: all.kinds.find((x) => x.id === k)?.n ?? 0, label: kindName(k, getLang()) })).filter((x) => x.n)); group('status', t('mlStatus'), all.status.map((x) => ({ ...x, label: t(`mlS_${x.id}` as Key) }))); group('langs', t('mlLang'), all.langs.map((x) => ({ ...x, label: langName(x.id) })));
     const words = new Set(wordsShown(all.tags.map((x) => x.id))); group('tags', t('mlTags'), all.tags.filter((x) => words.has(x.id)).map((x) => ({ ...x, label: tagLabel(x.id) })));
     // (Extensions no longer here, together: their works are what one looks for to move them.)
     const known = all.sources.filter((x) => o.source(x.id)), lost = all.sources.filter((x) => !o.source(x.id)); const many = known.length ? lost : []; const n = many.length ? rows.filter((r) => r.sources.some((s) => many.some((x) => x.id === s))).length : 0;

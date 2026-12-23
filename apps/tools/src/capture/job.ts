@@ -242,14 +242,15 @@ export const ffmpegGif: GifEncoder = {
     // times, so no shifted copy of them is needed; the shape cut out first when one is asked.)
     void made; const { clipArgsFor } = await import('./clipPlan');
     const args = clipArgsFor({ input: o.src, out: o.out, a: o.start, b: o.end, output: 'gif', shape: o.shape ?? 'original', cropPos: o.cropPos ?? 0.5, srcW: o.srcW ?? 0, srcH: o.srcH ?? 0, res: 'keep', quality: 'balanced', mute: true, subs: o.subs ? 'burn' : 'none', ass: o.subs?.assPath, fontsDir: o.subs?.fontsDir, copy: false, gifFps: o.fps, gifWidth: o.width }, '');
+    const lp = args.indexOf('-loop'); if (lp >= 0) args[lp + 1] = String(o.loop ?? 0);
     const host = (io.kind === 'pc' ? window.kurokawaTools : (await import('../native')).ktPlugin()) as unknown as FfRun;
     const res = await host.ffmpeg({ id: o.id, args }); if (res.code !== 0) throw new Error((res.log || 'gif').split('\n').slice(-2).join(' ').slice(0, 300));
   },
 };
 /** The default, by the setting «GIF engine» (gifAddon.ts): the High-quality GIF add-on when it is chosen or —
  *  Automatic — installed (a computer's shell, a phone's plugin); else, on a computer whose shell has the app's own
- *  encoder (vtgif.rs), that one (loaded when first used); elsewhere — a phone, the web build, an older shell —
- *  ffmpeg's palette path above. «Add-on» chosen but not installed: the add-on is offered (its download card) first. */
+ *  encoder (vtgif.rs), or on a phone whose build has the Rust core (gifPhone.ts), that one (loaded when first used);
+ *  elsewhere — the web build, an older shell, a build without the core — ffmpeg's palette path above. «Add-on» chosen but not installed: the add-on is offered (its download card) first. */
 export const autoGif: GifEncoder = {
   async encode(o, io, made) {
     if (io.kind !== 'web') {
@@ -257,10 +258,12 @@ export const autoGif: GifEncoder = {
       if (eng === 'addon' && !(await A.addonInstalled())) { const P = await import('../packs'); const { t } = await import('../i18n'); if (P.packNames().includes('gif')) await P.ensurePacks(['gif'], t('gifAddonWhy')); }
       if (eng !== 'builtin' && (await A.addonInstalled())) { try { return await A.addonGif.encode(o, io, made); } catch (e) { if ((e as Error).message !== 'unavailable') throw e; } }
     }
+    if (io.kind === 'android') { const F = await import('./gifPhone'); try { return await F.phoneGif.encode(o, io, made); } catch (e) { if ((e as Error).message === 'unavailable') return ffmpegGif.encode(o, io, made); throw e; } }
     const S = io.kind === 'pc' ? await import('./gifShell') : null; if (!S?.shellGifAvailable()) return ffmpegGif.encode(o, io, made);
     try { await S.shellGif.encode(o, io, made); } catch (e) { if ((e as Error).message === 'unavailable') return ffmpegGif.encode(o, io, made); throw e; }
   },
   async estimate(o, io) {
+    if (io.kind === 'android') { const A = await import('./gifAddon'); return (await A.engineNow()) === 'builtin' ? (await import('./gifPhone')).phoneGif.estimate!(o, io) : null; }
     if (io.kind === 'pc') { const A = await import('./gifAddon'); if ((await A.engineNow()) === 'addon' && A.addonGif.estimate) { const b = await A.addonGif.estimate(o, io); if (b !== null) return b; } }
     const S = io.kind === 'pc' ? await import('./gifShell') : null; return S?.shellGifAvailable() && S.shellGif.estimate ? S.shellGif.estimate(o, io) : null;
   },

@@ -16,7 +16,7 @@ export interface AlMangaItem { id: number; facts: WorkFacts; /** Null: known not
 /* ---------- reading ---------- */
 const DATE = '{ year month day }';
 const ENTRY = `id status progress progressVolumes score repeat notes private startedAt ${DATE} completedAt ${DATE} updatedAt`;
-const CARD = `id idMal title { romaji english native userPreferred } synonyms coverImage { large extraLarge } bannerImage format status chapters volumes countryOfOrigin startDate { year } genres averageScore popularity isAdult siteUrl tags { name rank } staff(perPage: 6) { edges { role node { id name { full native alternative } } } }`;
+const CARD = `id idMal title { romaji english native userPreferred } synonyms coverImage { large extraLarge } bannerImage format status(version: 2) chapters volumes countryOfOrigin startDate { year } genres averageScore popularity isAdult siteUrl tags { name rank } staff(perPage: 6) { edges { role node { id name { full native alternative } } } }`;
 const FULL = `${CARD} description(asHtml: false) relations { edges { relationType(version: 2) node { id type format isAdult genres title { userPreferred romaji } coverImage { large } } } }`;
 
 type RawEntry = { id: number; status: AlStatus; progress?: number | null; progressVolumes?: number | null; score?: number | null; repeat?: number | null; notes?: string | null; private?: boolean | null; startedAt?: AlDate | null; completedAt?: AlDate | null; updatedAt?: number | null };
@@ -83,6 +83,13 @@ export async function mangaByIds(ids: readonly number[], net?: Net, by: 'al' | '
     out.push(...items(d.Page?.media));
   }
   return out;
+}
+/** Many names looked for in one question, ten at most: for each, the first few of that name. Every rating is asked for: what
+ *  is only for adults has to be known as that. (Not for a screen: fill.ts compares them with a work of the library.) */
+export async function mangaByNames(names: readonly string[], net?: Net): Promise<WorkFacts[][]> {
+  const l = names.slice(0, 10), card = CARD.replace('staff(perPage: 6)', 'staff(perPage: 4, sort: [RELEVANCE])').replace(' bannerImage', '').replace(' siteUrl', '');
+  const d = await gql<Record<string, { media?: (Raw | null)[] | null } | null>>(`query (${l.map((_, i) => `$q${i}: String`).join(', ')}) { ${l.map((_, i) => `a${i}: Page(perPage: 4) { media(type: MANGA, search: $q${i}, sort: [SEARCH_MATCH]) { ...c } }`).join(' ')} } fragment c on Media { ${card} description(asHtml: false) }`, Object.fromEntries(l.map((x, i) => [`q${i}`, x])), false, false, net);
+  return l.map((_, i) => items(d[`a${i}`]?.media).map((x) => x.facts));
 }
 /** The front page's rows in one request. */
 export async function mangaRows(o: { adult?: boolean; origin?: string } = {}, net?: Net): Promise<{ trending: AlMangaItem[]; popular: AlMangaItem[]; top: AlMangaItem[]; fresh: AlMangaItem[] }> {

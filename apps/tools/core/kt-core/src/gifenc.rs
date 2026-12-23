@@ -1,7 +1,8 @@
 #![allow(dead_code)]
 // Tools 0.24 (Capture): the app's own GIF encoder — std only, no crate, written for this app and checked alone with
-// `rustc --edition 2021 --test gifenc.rs`. The PC shell feeds it RGBA frames that ffmpeg decoded (vtgif.rs); the
-// page reaches it through the engine's GifEncoder interface (src/capture/gifShell.ts).
+// `rustc --edition 2021 --test gifenc.rs`. The PC shell feeds it RGBA frames that ffmpeg decoded (vtgif.rs), and the
+// phone's library does the same frame by frame (kt-android's gifcall.rs, GifFile below); the page reaches both
+// through the engine's GifEncoder interface (src/capture/gifShell.ts, gifPhone.ts).
 //
 // Each frame, in order:
 // 1. temporal smoothing — a pixel whose colour moved less than the quality's threshold keeps its previous colour
@@ -899,6 +900,40 @@ pub fn encode_raw<R: io::Read, W: Write>(mut r: R, out: W, width: u16, height: u
         }
     }
     g.finish(n as f64 / fps)
+}
+
+/// A GIF written to a file frame by frame, for a caller that cannot hand over a reader (the phone: Java reads
+/// ffmpeg's pipe). Plain functions rather than generic ones, so their pixel loops are built here, with this crate's
+/// optimisation, and not in the small-first library that calls them.
+pub struct GifFile {
+    g: GifWriter<io::BufWriter<std::fs::File>>,
+    size: usize,
+    fps: f64,
+    n: usize,
+}
+impl GifFile {
+    pub fn create(path: &std::path::Path, width: u16, height: u16, fps: f64, opt: Options) -> io::Result<GifFile> {
+        let f = io::BufWriter::with_capacity(1 << 18, std::fs::File::create(path)?);
+        let fps = if fps.is_finite() && fps > 0.0 { fps } else { 12.0 };
+        Ok(GifFile { g: GifWriter::new(f, width, height, opt), size: width.max(1) as usize * height.max(1) as usize * 4, fps, n: 0 })
+    }
+    /// The bytes one frame takes.
+    pub fn frame_size(&self) -> usize {
+        self.size
+    }
+    /// The next frame, 1/fps s after the one before; the number of frames so far.
+    pub fn push(&mut self, rgba: &[u8]) -> io::Result<usize> {
+        if rgba.len() != self.size {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a whole frame"));
+        }
+        self.g.push(rgba, self.n as f64 / self.fps)?;
+        self.n += 1;
+        Ok(self.n)
+    }
+    pub fn finish(self) -> io::Result<Stats> {
+        let end = self.n as f64 / self.fps;
+        self.g.finish(end).map(|(_, st)| st)
+    }
 }
 
 /// Encodes frames in one go (tests, the size estimate): `frames` are RGBA at `fps`.

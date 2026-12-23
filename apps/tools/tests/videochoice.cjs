@@ -8,7 +8,7 @@ const DIST = path.join(__dirname, '..', 'dist'); const REPO = path.join(__dirnam
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 const serve = (root) => http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(root, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); });
 const lang = process.argv[2] || 'en';
-const TX = lang === 'ar' ? { audio: 'الصوت وحده', extras: 'إضافات', one: 'هذا الفيديو فقط', all: 'القائمة كلها', range: 'نطاق منها' } : { audio: 'Audio only', extras: 'Extras', one: 'This video only', all: 'Whole playlist', range: 'A range' };
+const TX = lang === 'ar' ? { audio: 'الصوت فقط', extras: 'إضافات', one: 'هذا الفيديو فقط', all: 'القائمة كلها', range: 'نطاق' } : { audio: 'Audio only', extras: 'Extras', one: 'This video only', all: 'Whole playlist', range: 'A range' };
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x))); if (!c) fails++; };
 const MANIFEST = { version: '1.0.0', packs: { ffmpeg: { 'linux-x64': { file: 'ffmpeg-linux-x64.zip', size: 40e6, sha256: 'bb' } } } };
 (async () => {

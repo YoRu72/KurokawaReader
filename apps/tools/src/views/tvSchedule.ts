@@ -6,6 +6,7 @@ import { h, icon } from '../ui/dom';
 import { titleMenu, itemOfHref } from '../ui/titleMenu';
 import { t, localDigits, dateLocale } from '../i18n';
 import { navigate } from '../router';
+import { emptyPlace } from '../ui/emptyPlace';
 import { skeletonRows } from '../ui/cards';
 import { request } from '../http';
 import { netFail } from '../ui/pagedGrid';
@@ -54,7 +55,7 @@ function weekList(body: HTMLElement, live: () => boolean, toMonth: () => void): 
       ...(tracks ? [chip(prem, t('schedPrem'), () => { prem = true; })] : []), bell);
     if (prem) { if (!list.querySelector('.prem-row')) list.replaceChildren(skeletonRows(6)); await import('./trackSched').then((m) => m.premieresView(list, () => live() && prem)); return; }
     const shown = onlyMine ? rows.filter((r) => r.mine) : rows;
-    if (!shown.length) { list.replaceChildren(h('p', { class: 'empty small' }, onlyMine ? t('tvSchedMineNone') : t('noResults'))); return; }
+    if (!shown.length) { list.replaceChildren(onlyMine ? emptyPlace('clock', t('tvSchedMine'), t('tvSchedMineNone'), ['star', t('tvDiscover'), () => navigate('/tv?tab=discover')]) : h('p', { class: 'empty small' }, t('noResults'))); return; }
     const df = new Intl.DateTimeFormat(dateLocale('prose'), { weekday: 'long', day: 'numeric', month: 'long' }); const tf = new Intl.DateTimeFormat(dateLocale('data'), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
     const days = new Map<string, Row[]>(); for (const r of shown) { const k = df.format(new Date(r.at * 1000)); (days.get(k) ?? days.set(k, []).get(k)!).push(r); }
     const out: HTMLElement[] = [];

@@ -5,9 +5,9 @@
 import css from '../../styles/manga-filter.css' with { type: 'text' };
 import { h, icon, fadeEdges } from '../../ui/dom';
 import { getLang, localDigits, t } from '../../i18n';
-import { AUDIENCES, mild, setNamed, setPerson, setTri, type MangaQuery, type PersonRole, type Range, type Tri } from '../../manga/query';
+import { AUDIENCES, audienceId, mild, setNamed, setPerson, setTri, type Added, type MangaQuery, type PersonRole, type Range, type Tri } from '../../manga/query';
 import { adultOn } from '../../manga/policy';
-import { tagById, tagName } from '../../manga/tags';
+import { mayName, tagById, tagName } from '../../manga/tags';
 
 export function filterCss(): void { if (!document.getElementById('manga-filter-css')) document.head.append(h('style', { id: 'manga-filter-css' }, css as string)); }
 
@@ -24,6 +24,7 @@ export function spanText(r: Range | undefined, year = false): string {
   if (b === null && !year) return t('mfAtLeast', { n: n(a) });
   const to = Math.max(a, b ?? now); return a === to ? n(a) : `\u2066${n(a)} – ${n(to)}\u2069`;
 }
+export const addedText = (n: Added): string => t(n === 1 ? 'batRange_day' : n === 7 ? 'fsDateWeek' : n === 30 ? 'fsDateMonth' : 'fsDateYear');
 export const scoreText = (n: number | undefined): string => (n ? t('mfAtLeast', { n: `${localDigits(n)}%` }) : t('animeAny'));
 export const roleName = (r: PersonRole): string => t(r === 'artist' ? 'mfArtist' : r === 'author' ? 'mfAuthor' : 'mfAnyRole');
 
@@ -33,8 +34,8 @@ export function chosenOf(q: MangaQuery, sourceName?: (id: string) => string | un
   const out: Chosen[] = []; const lang = getLang();
   const add = (id: string, label: string, state: Tri, off: Chosen['off']) => out.push({ id, label, state, off });
   const word = (id: string, v: Tri) => add(id, tagName(id, lang), v, (x) => setTri(x, id, undefined));
-  for (const [id, v] of Object.entries(q.tags)) word(id, v);
-  for (const a of AUDIENCES) { const v = q.audience[a]; if (v) word(a, v); }
+  for (const [id, v] of Object.entries(q.tags)) { const x = tagById(id); if (!x || mayName(x, adultOn())) word(id, v); }
+  for (const a of AUDIENCES) { const v = q.audience[a]; if (v) word(audienceId(a), v); }
   for (const [id, v] of Object.entries(q.types)) if (v) word(`type:${id}`, v);
   for (const p of q.people) add(`${p.role}:${p.key ?? p.name}`, `${roleName(p.role)}: ${p.name}`, p.want, (x) => setPerson(x, p, undefined));
   for (const [kind, name] of [['magazines', 'mfMagazine'], ['groups', 'mfGroup']] as const) for (const [n, v] of Object.entries(q[kind])) add(`${kind}:${n}`, kind === 'groups' ? `${t(name)}: ${n}` : n, v, (x) => setNamed(x, kind, n, undefined));
@@ -46,6 +47,7 @@ export function chosenOf(q: MangaQuery, sourceName?: (id: string) => string | un
   for (const r of q.ratings) word(`rating:${r}`, 1);
   if (q.chapters && (q.chapters[0] !== null || q.chapters[1] !== null)) add('chapters', `${t('mfChapters')}: ${spanText(q.chapters)}`, 1, (x) => ({ ...x, chapters: undefined }));
   if (q.years && (q.years[0] !== null || q.years[1] !== null)) add('years', `${t('animeYear')}: ${spanText(q.years, true)}`, 1, (x) => ({ ...x, years: undefined }));
+  if (q.added) add('added', `${t('mfAdded')}: ${addedText(q.added)}`, 1, (x) => ({ ...x, added: undefined }));
   if (q.score) add('score', `${t('mfScore')}: ${scoreText(q.score)}`, 1, (x) => ({ ...x, score: undefined }));
   if (q.inLibrary) add('library', t('mfInLibrary'), q.inLibrary, (x) => ({ ...x, inLibrary: undefined }));
   return out.sort((a, b) => b.state - a.state);

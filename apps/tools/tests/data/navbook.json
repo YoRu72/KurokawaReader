@@ -1,0 +1,38 @@
+[
+  { "name": "kept, newest first, a title that is only the address left out", "ops": [
+      { "op": "mark", "url": "https://a.example/", "title": "A" }, { "op": "mark", "url": "https://www.b.example/", "title": "https://b.example" }, { "op": "mark", "url": "https://a.example/", "title": "A again" } ],
+    "want": { "bookmarks": [ { "url": "https://a.example/", "title": "A again" }, { "url": "https://www.b.example/", "title": "" } ] } },
+  { "name": "taken off and put back where it stood", "ops": [
+      { "op": "mark", "url": "https://c.example/", "title": "C" }, { "op": "mark", "url": "https://b.example/", "title": "B" }, { "op": "mark", "url": "https://a.example/", "title": "A" },
+      { "op": "unmark", "url": "https://b.example/" }, { "op": "mark", "url": "https://b.example/", "title": "B", "at": 1 } ],
+    "want": { "bookmarks": [ { "url": "https://a.example/", "title": "A" }, { "url": "https://b.example/", "title": "B" }, { "url": "https://c.example/", "title": "C" } ] } },
+  { "name": "folders: made, moved into by dragging, renamed, taken away with what is in them left", "ops": [
+      { "op": "mark", "url": "https://c.example/", "title": "C" }, { "op": "mark", "url": "https://b.example/", "title": "B", "folder": "Films" }, { "op": "mark", "url": "https://a.example/", "title": "A" },
+      { "op": "addFolder", "name": " News " }, { "op": "addFolder", "name": "News" }, { "op": "addFolder", "name": "" },
+      { "op": "moveMark", "url": "https://c.example/", "before": "https://b.example/" }, { "op": "moveMark", "url": "https://a.example/", "folder": "News" },
+      { "op": "renameFolder", "folder": "Films", "name": "Cinema" } ],
+    "want": { "folders": [ "Cinema", "News" ], "bookmarks": [ { "url": "https://c.example/", "title": "C", "folder": "Cinema" }, { "url": "https://b.example/", "title": "B", "folder": "Cinema" }, { "url": "https://a.example/", "title": "A", "folder": "News" } ] } },
+  { "name": "a folder renamed to one there is: the two are one; dropped: its pages stay", "ops": [
+      { "op": "mark", "url": "https://b.example/", "title": "B", "folder": "One" }, { "op": "mark", "url": "https://a.example/", "title": "A", "folder": "Two" },
+      { "op": "renameFolder", "folder": "One", "name": "Two" }, { "op": "dropFolder", "folder": "Two" } ],
+    "want": { "folders": [], "bookmarks": [ { "url": "https://a.example/", "title": "A" }, { "url": "https://b.example/", "title": "B" } ] } },
+  { "name": "dragged down, dragged onto itself", "ops": [
+      { "op": "mark", "url": "https://c.example/", "title": "C" }, { "op": "mark", "url": "https://b.example/", "title": "B" }, { "op": "mark", "url": "https://a.example/", "title": "A" },
+      { "op": "moveMark", "url": "https://a.example/", "before": "https://c.example/" }, { "op": "moveMark", "url": "https://a.example/", "before": "https://a.example/" }, { "op": "moveMark", "url": "https://b.example/", "folder": "" } ],
+    "want": { "bookmarks": [ { "url": "https://a.example/", "title": "A" }, { "url": "https://c.example/", "title": "C" }, { "url": "https://b.example/", "title": "B" } ] } },
+  { "name": "edited where it stands; its new address was kept already", "ops": [
+      { "op": "mark", "url": "https://c.example/", "title": "C" }, { "op": "mark", "url": "https://b.example/", "title": "B" }, { "op": "mark", "url": "https://a.example/", "title": "A" },
+      { "op": "editMark", "url": "https://b.example/", "to": "https://c.example/", "title": "Sea", "folder": "Films" }, { "op": "editMark", "url": "https://gone.example/", "title": "x" } ],
+    "want": { "folders": [ "Films" ], "bookmarks": [ { "url": "https://a.example/", "title": "A" }, { "url": "https://c.example/", "title": "Sea", "folder": "Films" } ] } },
+  { "name": "history: counted, a title that came late kept, one page and one site forgotten", "ops": [
+      { "op": "visited", "url": "https://a.example/1", "title": "One" }, { "op": "visited", "url": "https://www.a.example/2", "title": "" }, { "op": "visited", "url": "https://b.example/", "title": "" },
+      { "op": "visited", "url": "https://b.example/", "title": "Bee", "again": true }, { "op": "visited", "url": "https://b.example/", "title": "" }, { "op": "visited", "url": "https://c.example/", "title": "C" },
+      { "op": "forget", "url": "https://c.example/" }, { "op": "forgetSite", "site": "a.example" } ],
+    "want": { "history": [ { "url": "https://b.example/", "title": "Bee", "at": 1000, "n": 2 } ] } },
+  { "name": "closed tabs: the last first, one opened again", "ops": [
+      { "op": "closed", "tab": { "url": "https://a.example/", "title": "A" } }, { "op": "closed", "tab": { "url": "https://b.example/", "title": "B" } }, { "op": "closed", "tab": { "url": "https://c.example/", "title": "C" } }, { "op": "closed", "tab": { "url": "" } },
+      { "op": "reopened", "i": 1 }, { "op": "reopened", "i": 9 } ],
+    "want": { "closed": [ { "url": "https://c.example/", "title": "C" }, { "url": "https://a.example/", "title": "A" } ] } },
+  { "name": "choices; one not known is not kept", "ops": [ { "op": "pref", "key": "engine", "value": "bing.com" }, { "op": "pref", "key": "bottom", "value": true }, { "op": "pref", "key": "other", "value": 1 } ],
+    "want": { "prefs": { "engine": "bing.com", "bottom": true } } }
+]

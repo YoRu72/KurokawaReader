@@ -12,18 +12,20 @@ import { splitGroups } from './releases';
 import { keepTagSources, learnTags } from './tagLearn';
 
 const MONTH = 30 * 86400_000;
-let table = new Map<string, EngineSource>(), asking: Promise<unknown> | null = null, leaving = false;
+let table = new Map<string, EngineSource>(), asking: Promise<unknown> | null = null;
 // The works met, by their address: what its chapters' groups are to be told with.
 const met = new Map<string, { title: string; adult: boolean }>(); const place = (sourceId: string, url: unknown): string => `${sourceId} ${String(url)}`;
-function meet(m: EngineManga, adult: boolean): void { const k = place(m.sourceId, m.url); met.delete(k); met.set(k, { title: m.title, adult: adult || adultGenres(m.genres) }); if (met.size > 3000) met.delete(met.keys().next().value!); }
+function meet(m: EngineManga, adult: boolean): void { const k = place(m.sourceId, m.url); met.delete(k); met.set(k, { title: m.title, adult: adult || adultGenres(Array.isArray(m.genres) ? m.genres.filter((g) => typeof g === 'string') : []) }); if (met.size > 3000) met.delete(met.keys().next().value!); }
 
 /* ---------- which sources there are ---------- */
 const noteOf = (id: string): SourceNote => knownSources().find((s) => s.id === id)?.note ?? {};
-async function came(list: EngineSource[]): Promise<void> {
-  // (No source at all is an engine that is not ready, not a reader who threw everything away.)
-  if (!list.length) return; table = new Map(list.map((s) => [s.id, s])); await openBook(); tellSources(list.filter((s) => s.supported)); const now = Date.now(), gone: string[] = [];
-  for (const { id, note } of knownSources()) if (!table.has(id)) { if (leaving || (note?.gone && now - note.gone > MONTH)) gone.push(id); else if (!note?.gone) noteSource(id, { ...note, gone: now }); } else if (note?.gone) { const { gone: _, ...back } = note; noteSource(id, back); }
-  leaving = false; if (gone.length) forgetSources(gone); resting();
+/** (No source at all is an engine that is not ready — unless it says that every repository it has is switched off.) */
+const allOff = async (): Promise<boolean> => { const l = await mangaEngine()?.repos?.().catch(() => null); return !!l?.length && l.every((r) => !r.on); };
+/** `left`: the repository that was taken away just now. One that is only switched off keeps its names for when it is on again. */
+async function came(list: EngineSource[], left?: string): Promise<void> {
+  if (!list.length && left === undefined && !(await allOff())) return; table = new Map(list.map((s) => [s.id, s])); await openBook(); tellSources(list.filter((s) => s.supported)); const now = Date.now(), gone: string[] = [];
+  for (const { id, note } of knownSources()) if (!table.has(id)) { if ((left !== undefined && note?.repo === left) || (note?.gone && now - note.gone > MONTH)) gone.push(id); else if (!note?.gone) noteSource(id, { ...note, gone: now }); } else if (note?.gone) { const { gone: _, ...back } = note; noteSource(id, back); }
+  for (const s of list) { const n = noteOf(s.id); if (s.repo && s.supported && n.repo !== s.repo) noteSource(s.id, { ...n, repo: s.repo }); } if (gone.length) forgetSources(gone); resting();
 }
 /** (The tags learned (tagLearn.ts) come from the same answers, and go with their sources.) */
 const resting = (): void => { const no = new Set(mangaPrefs().off); keepTagSources([...table.keys()].filter((id) => !no.has(id))); restSources(knownSources().filter((s) => s.note?.gone || no.has(s.id)).map((s) => s.id)); };
@@ -66,7 +68,7 @@ export function hearEngine(a: EngineAnswer): void { if (a.ask !== 'sources' && a
 export const fed = (): Promise<unknown> => line;
 async function take(a: EngineAnswer): Promise<void> {
   if (a.ask === 'sources') { await came((a.answer as EngineSource[] | null) ?? []); return; }
-  if (a.ask === 'removeRepo') { leaving = true; const l = await mangaEngine()?.sources().catch(() => null); if (l) await came(l); leaving = false; return; }
+  if (a.ask === 'removeRepo') { const l = await mangaEngine()?.sources().catch(() => null); if (l) await came(l, String(a.args[0])); return; }
   await openBook(); const s = await sourceOf(a.sourceId); if (!s) return; const tags = { sourceId: s.id, adult: s.warning === 'adult', pkg: s.pkg, name: s.name };
   if (a.ask === 'filters') { learnTags({ ...tags, fields: (a.answer as EngineField[] | null) ?? [] }); filtersOf(s, (a.answer as EngineField[] | null) ?? []); return; }
   if (a.ask === 'chapters') {

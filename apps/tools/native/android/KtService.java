@@ -98,7 +98,7 @@ public class KtService extends Service {
     /** «Downloads paused» with a Resume all button, after Pause all. */
     static void pausedNote(Context c) {
         channels(c); boolean ar = ar(c);
-        Notification n = new NotificationCompat.Builder(c, CH_RUN).setSmallIcon(android.R.drawable.ic_media_pause).setContentTitle(ar ? "التنزيلات متوقّفة مؤقتًا" : "Downloads paused").setContentIntent(openApp(c)).setAutoCancel(true).setOnlyAlertOnce(true)
+        Notification n = new NotificationCompat.Builder(c, CH_RUN).setSmallIcon(android.R.drawable.ic_media_pause).setContentTitle(ar ? "التنزيلات متوقفة مؤقتًا" : "Downloads paused").setContentIntent(openApp(c)).setAutoCancel(true).setOnlyAlertOnce(true)
             .addAction(0, ar ? "استئناف الكل" : "Resume all", action(c, ACT_RESUME_ALL)).build();
         try { NotificationManagerCompat.from(c).notify(NOTE_PAUSED, n); } catch (SecurityException ignored) {}
     }
@@ -133,6 +133,7 @@ public class KtService extends Service {
         if (foreground) { if (offlineSince > 0 && now - offlineSince > 600_000) let(); else hold(c); }
         String title = active == 1 && one != null ? one : (ar ? arCount(active) : active + " downloads");
         String text = (total > 0 ? Math.round(done * 100.0 / total) + "% · " : "") + (total > 0 ? human(done) + " / " + human(total) + " · " : "") + (offline == active ? waitWords(c, false) : human(speed) + "/s") + (speed > 0 && total > done ? " · " + left(ar, (total - done) / speed) : "");
+        if (ar) text = arUnits(text);
         NotificationCompat.Builder b = builder(c, title, text, total > 0 ? (int) (done * 100 / total) : 0, total <= 0);
         // (Pause all / Resume all from the notification itself.)
         b.addAction(0, ar ? "إيقاف الكل مؤقتًا" : "Pause all", action(c, ACT_PAUSE_ALL));
@@ -155,10 +156,12 @@ public class KtService extends Service {
     static String left(boolean ar, long s) {
         if (s < 0 || s > 86400L * 30) return ar ? "وقت غير معروف" : "time unknown";
         long h = s / 3600, m = (s % 3600) / 60;
-        if (ar) return "بقي " + (h > 0 ? h + " س " + m + " د" : m > 0 ? m + " د" : s + " ث");
+        if (ar) return "المتبقي: " + (h > 0 ? h + " س " + m + " د" : m > 0 ? m + " د" : s + " ث");
         return (h > 0 ? h + " h " + m + " min" : m > 0 ? m + " min" : s + " s") + " left";
     }
-    private static String arCount(int n) { if (n == 2) return "تنزيلان"; if (n >= 3 && n <= 10) return n + " تنزيلات"; return n + " تنزيلًا"; }
+    private static String arCount(int n) { if (n == 1) return "تنزيل واحد"; if (n == 2) return "تنزيلان"; int r = n % 100; return n + (r >= 3 && r <= 10 ? " تنزيلات" : r > 10 ? " تنزيلًا" : " تنزيل"); }
+    /** Sizes and speeds with the units an Arabic line writes: «12 م.ب / 30 م.ب · 3 م.ب/ث». */
+    static String arUnits(String s) { return s.replace("%", "٪").replaceAll(" GB\\b", " غ.ب").replaceAll(" MB\\b", " م.ب").replaceAll(" KB\\b", " ك.ب").replaceAll(" B\\b", " بايت").replace("/s", "/ث"); }
     static String human(long b) { if (b < 1024) return b + " B"; if (b < 1048576) return String.format(java.util.Locale.US, "%.0f KB", b / 1024.0); if (b < 1073741824L) return String.format(java.util.Locale.US, "%.1f MB", b / 1048576.0); return String.format(java.util.Locale.US, "%.2f GB", b / 1073741824.0); }
     /** Stopped once nothing is under way (the notification goes); a finished one said in its own notification. */
     static void maybeStop(Context c, KtEngine e) {
@@ -169,7 +172,7 @@ public class KtService extends Service {
     static void finished(Context c, String name, boolean ok, String error) {
         channels(c);
         boolean ar = ar(c);
-        Notification n = new NotificationCompat.Builder(c, CH_DONE).setSmallIcon(ok ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error).setContentTitle(ok ? (ar ? "اكتمل التنزيل" : "Download finished") : (ar ? "تعذّر التنزيل" : "Download failed")).setContentText(ok ? name : name + (error != null ? " — " + error : "")).setAutoCancel(true).setContentIntent(openApp(c)).build();
+        Notification n = new NotificationCompat.Builder(c, CH_DONE).setSmallIcon(ok ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error).setContentTitle(ok ? (ar ? "اكتمل التنزيل" : "Download finished") : (ar ? "تعذر التنزيل" : "Download failed")).setContentText(ok ? name : name + (error != null ? " — " + error : "")).setAutoCancel(true).setContentIntent(openApp(c)).build();
         try { NotificationManagerCompat.from(c).notify(doneSeq++, n); } catch (SecurityException ignored) {}
     }
     /* ---------- Capture: a run kept going while the app is left ---------- */

@@ -7,10 +7,15 @@ import { wireBack, wirePcBack } from '../../src/ui/backnav';
 import { closeFilters, filtersOpen, openFilters, syncFilters } from '../../src/views/manga/filterPanel';
 import { chosenRow } from '../../src/views/manga/chosen';
 import * as Q from '../../src/manga/query';
-import { mangaPrefs, setMangaPrefs } from '../../src/manga/prefs';
-import { looseName } from '../../src/manga/nameFind';
+import { setMangaPrefs } from '../../src/manga/prefs';
+import { adultOn, alwaysOut, queryNow } from '../../src/manga/policy';
+import { mangaRoad, mangaWords } from '../../src/views/manga/tagRoad';
+import { tagChip } from '../../src/views/tagTap';
+import { spelled } from '../../src/manga/nameAlias';
 import { loadAliases, wordsOf } from '../../src/manga/tagFind';
 import { tagById, tagName } from '../../src/manga/tags';
+import { learnTags, settled } from '../../src/manga/tagLearn';
+import { learn, settled as learned, type Lesson } from '../../src/manga/nameBook';
 import type { EngineSource, MangaEngine } from '../../src/manga/engine';
 
 interface Card { title: string; cover?: string; type?: string; year?: number }
@@ -28,20 +33,21 @@ async function read(): Promise<void> {
   facts = [...by.values()];
 }
 function finds(q0: Q.MangaQuery): Fact[] {
-  const held = Q.withLeftOut(q0); const x = held.query; const out = [...held.tags, ...held.types.map((t) => `type:${t}`)];
+  const held = queryNow(q0); if (!held) return []; const x = held.query; const out = [...held.tags, ...held.types.map((t) => `type:${t}`)];
   return facts.filter((f) => {
-    if (f.adult && !mangaPrefs().adult) return false; if (out.some((id) => f.ids.has(id)) || held.groups.some((g) => f.groups.includes(g))) return false;
+    if (f.adult && !adultOn()) return false; if (out.some((id) => f.ids.has(id)) || held.groups.some((g) => f.groups.includes(g))) return false;
     const say = (r: Record<string, Q.Tri>, has: (k: string) => boolean, yes: 'all' | 'any', no: 'all' | 'any') => { const a = Object.keys(r).filter((k) => r[k] === 1), b = Object.keys(r).filter((k) => r[k] === -1); return (!a.length || (yes === 'all' ? a.every(has) : a.some(has))) && (!b.length || !(no === 'all' ? b.every(has) : b.some(has))); };
     if (!say(x.tags, (k) => f.ids.has(k), x.yesMode, x.noMode) || !say(x.types as Record<string, Q.Tri>, (k) => f.ids.has(`type:${k}`), 'any', 'any') || !say(x.groups, (k) => f.groups.includes(k), 'any', 'any')) return false;
     if (x.status.length && !x.status.some((s) => f.ids.has(`status:${s}`))) return false; if (Array.isArray(x.sources) && !x.sources.some((s) => f.sources.includes(s))) return false;
     if (x.chapters && ((x.chapters[0] ?? 0) > f.chapters || (x.chapters[1] ?? Infinity) < f.chapters)) return false;
-    return x.people.every((p) => { const names = p.role === 'author' ? f.authors : p.role === 'artist' ? f.artists : [...f.authors, ...f.artists]; return names.some((n) => looseName(n) === looseName(p.name)) === (p.want === 1); });
+    return x.people.every((p) => { const names = p.role === 'author' ? f.authors : p.role === 'artist' ? f.artists : [...f.authors, ...f.artists]; return names.some((n) => spelled(n)?.key === spelled(p.name)?.key) === (p.want === 1); });
   });
 }
 const cards = (x: Q.MangaQuery): Card[] => (w.__works ? w.__works.list : finds(x));
-const count = (x: Q.MangaQuery, signal: AbortSignal): Promise<{ n: number; more: boolean } | null> => new Promise((ok, no) => {
-  asked.push(Q.toLink(x)); signal.addEventListener('abort', () => no(new DOMException('stopped', 'AbortError')), { once: true });
-  setTimeout(() => { answered++; ok(w.__works ? { n: w.__works.total, more: true } : { n: finds(x).length, more: false }); }, 60);
+const count = (x: Q.MangaQuery, signal: AbortSignal): Promise<{ n: number; more: boolean; can?: number } | null> => new Promise((ok, no) => {
+  // (With what is always left out: a link does not carry it, and changing it is another question.)
+  asked.push(`${Q.toLink(x)}|${JSON.stringify(Q.leftOut())}`); signal.addEventListener('abort', () => no(new DOMException('stopped', 'AbortError')), { once: true });
+  setTimeout(() => { answered++; ok(w.__works ? { n: w.__works.total, more: true } : { n: finds(x).length, more: false, can: sources.length - 5 }); }, 60);
 });
 
 void (async () => {
@@ -53,6 +59,6 @@ void (async () => {
     if (filtersOpen()) { closeFilters(); return; } aside.hidden = !pc; const r = await openFilters(q, { ...(pc ? { host: aside, onChange: take } : {}), count, sources: async () => sources }); aside.hidden = true; last = r ? Q.toLink(r) : r; if (r) take(r);
   };
   document.body.append(h('div', { id: 'app', class: 'rv' }, h('main', null, h('div', { class: 'rv-top' }, n, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'icon-btn rv-filter', 'aria-label': 'Filters', onclick: () => void open() }, icon('filter'))), row, grid), aside)); draw();
-  w.__mf = { open, asked, answered: () => answered, last: () => last, link: () => Q.toLink(q), query: () => q, titles: () => cards(q).map((c) => c.title), set: (l: string) => { take(Q.fromLink(l)); syncFilters(q); }, prefs: setMangaPrefs, Q };
+  w.__mf = { open, asked, answered: () => answered, last: () => last, link: () => Q.toLink(q), query: () => q, titles: () => cards(q).map((c) => c.title), set: (l: string) => { take(Q.fromLink(l)); syncFilters(q); }, prefs: setMangaPrefs, Q, learn: (l: Parameters<typeof learnTags>[0]) => { learnTags(l); return settled(); }, names: (l: Lesson) => { learn(l); return learned(); }, road: mangaRoad, words: mangaWords, chip: tagChip, out: alwaysOut };
   document.documentElement.dataset.ready = '1';
 })();

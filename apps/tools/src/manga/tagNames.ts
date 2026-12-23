@@ -77,7 +77,7 @@ award-winning|Award Winning|حائز على جوائز|受賞作|수상작|获�
 doujinshi|Doujinshi|دوجينشي|同人誌|동인지|同人志
 fan-colored|Fan Colored|تلوين المعجبين|ファン彩色|팬 채색|粉丝上色
 full-color|Full Color|ملون بالكامل|フルカラー|풀컬러|全彩
-long-strip|Long Strip|شريط طويل|縦読み|세로 스크롤|长条
+long-strip|Long Strip (Webtoon)|شريط طويل (ويبتون)|縦読み（ウェブトゥーン）|세로 스크롤 (웹툰)|长条（条漫）
 official-colored|Official Colored|تلوين رسمي|公式彩色|공식 채색|官方上色
 oneshot|Oneshot|فصل واحد|読み切り|단편|单篇
 self-published|Self-Published|نشر ذاتي|個人出版|자비 출판|自主出版
@@ -564,8 +564,15 @@ nerd|Nerd|مهووس بالدراسة|ガリ勉|너드|书呆子
 type:manga|Manga|مانجا|日本漫画|일본 만화|日漫
 type:manhwa|Manhwa|مانهوا|韓国漫画|한국 만화|韩漫
 type:manhua|Manhua|مانها|中国漫画|중국 만화|国漫
-type:webtoon|Webtoon|ويبتون|ウェブトゥーン|웹툰|条漫
-type:other|Other|أخرى|その他|기타|其他
+type:comic|Comic|كوميكس|英語コミック|영어권 만화|英语漫画
+type:european|European|أوروبية|ヨーロッパ漫画|유럽 만화|欧洲漫画
+type:latin|Latin American|أمريكية لاتينية|中南米漫画|중남미 만화|拉美漫画
+type:indonesian|Indonesian|إندونيسية|インドネシア漫画|인도네시아 만화|印尼漫画
+type:thai|Thai|تايلندية|タイ漫画|태국 만화|泰国漫画
+type:vietnamese|Vietnamese|فيتنامية|ベトナム漫画|베트남 만화|越南漫画
+type:arabic|Arabic|عربية|アラブ漫画|아랍 만화|阿拉伯漫画
+type:rest|Other|أخرى|その他|기타|其他
+audience:none|No audience given|بلا فئة محددة|指定なし|독자층 미지정|未注明读者群
 status:ongoing|Ongoing|مستمر|連載中|연재중|连载中
 status:finished|Finished|مكتمل|完結|완결|已完结
 status:hiatus|On hiatus|متوقف مؤقتًا|休載中|휴재|休刊

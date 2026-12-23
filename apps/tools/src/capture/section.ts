@@ -15,6 +15,7 @@ import { dlProgress, onDlProgress } from './live';
 import { saveStateOf } from './keep';
 import { progressText, throttled } from '../ui/progressText';
 import { progWords } from '../ui/progress';
+import { pathOfDropped, takeHanded, CAP_FILES } from './dropped';
 import { getLib, setLib, onLib, onRuns, prefs, setPrefs, sectionRecipe, addFiles, downloadVideos, runEpisode, jobOf, isBusy, thumbFor, forgetThumb, estimateFor, startLive, peekEditor, settleEnded, onEditorAsk as onEditorAskS } from './live';
 import { counts, findEp, removeEpisode, clearHistory, thumbOf, episodesOnly, type LibEpisode } from './library';
 import { allPresets, cleanRecipe, savePreset, removePreset, renamePreset, type Recipe } from './recipe';
@@ -185,7 +186,10 @@ export function captureView(asked?: string): HTMLElement & { dispose?: () => voi
   root.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; root.classList.remove('cap-drop'); } });
   root.addEventListener('drop', (e) => {
     if (!carriesFiles(e)) return; e.preventDefault(); e.stopPropagation(); depth = 0; root.classList.remove('cap-drop');
-    const fs = Array.from(e.dataTransfer?.files ?? []).filter((f) => VIDEO.test(f.name) || f.type.startsWith('video/')); if (!fs.length) { toast(t('capNotVideo'), 'error'); return; }
+    takeFiles(Array.from(e.dataTransfer?.files ?? []));
+  });
+  const takeFiles = (all: File[]): void => {
+    const fs = all.filter((f) => VIDEO.test(f.name) || f.type.startsWith('video/')); if (!fs.length) { toast(t('capNotVideo'), 'error'); return; }
     void (async () => {
       if (web) { await addWebFiles(fs); return; }
       const found: { src: string; name: string; size: number; mtime: number }[] = []; const lost: string[] = [];
@@ -193,7 +197,9 @@ export function captureView(asked?: string): HTMLElement & { dispose?: () => voi
       if (found.length) added(await addFiles(found));
       if (lost.length) toast(t('capDropLost', { name: lost[0] }), 'error', 7000, { label: t('capAddEpisodes'), run: () => void pickEpisodes() });
     })();
-  });
+  };
+  // (Dropped on another page's «Capture» area: handed over as the section opens.)
+  const handed = () => { const fs = takeHanded(); if (fs.length) takeFiles(fs); }; window.addEventListener(CAP_FILES, handed); offs.push(() => window.removeEventListener(CAP_FILES, handed)); queueMicrotask(handed);
   const removeEp = (id: string) => { if (open === id) toggleResults(id); forgetThumb(id); setLib(removeEpisode(getLib(), id)); };
   const smartPick = async (id: string) => {
     const r = sectionRecipe();
@@ -334,15 +340,4 @@ export function captureView(asked?: string): HTMLElement & { dispose?: () => voi
     void import('../links/sheet').then((m) => m.openLinkSheet({ target: 'capture', text: l })); };
   linkAsked(); window.addEventListener('hashchange', linkAsked); offs.push(() => window.removeEventListener('hashchange', linkAsked));
   return root;
-}
-
-/** Where a dropped file is on this computer: its own path when the window gives one, else the download or the file
- *  index entry of the same name and size. */
-async function pathOfDropped(f: File): Promise<string | null> {
-  const own = (f as File & { path?: string }).path; if (own) return own;
-  const d = window.kurokawaTools as unknown as { pathForFile?(f: File): string | Promise<string>; fileSearch?(o: { text: string; sizeMin?: number; sizeMax?: number; limit?: number }): Promise<{ hits?: { path: string; size: number; name: string }[] }> } | undefined;
-  try { const p = await d?.pathForFile?.(f); if (p) return p; } catch { /* none */ }
-  try { const hit = (await downloadVideos()).find((v) => v.name === f.name); if (hit) return hit.path; } catch { /* none */ }
-  try { const r = await d?.fileSearch?.({ text: f.name, sizeMin: f.size, sizeMax: f.size, limit: 5 }); const hit = r?.hits?.find((x) => x.name === f.name && (!x.size || x.size === f.size)); if (hit) return hit.path; } catch { /* none */ }
-  return null;
 }

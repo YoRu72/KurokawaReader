@@ -5,11 +5,11 @@ import { t } from '../../i18n';
 import { savedDrop, savedNow, searchSave } from '../../manga/policy';
 import { isEmpty, type MangaQuery } from '../../manga/query';
 
-export function saveSheet(q: MangaQuery, use: (q: MangaQuery) => void): void {
+export function saveSheet(q: MangaQuery, use: (q: MangaQuery) => void, adult?: boolean): void {
   const sh = openSheet(t(isEmpty(q) ? 'mfSavedList' : 'mfSaveSearch'), t('close'), { stack: true }); sh.el.classList.add('mf-sheet');
   if (!isEmpty(q)) {
     const wanted = chosenOf(q).filter((c) => c.state === 1).map((c) => c.label); const name = h('input', { type: 'text', 'aria-label': t('mfSaveName'), placeholder: t('mfSaveName'), dir: 'auto', maxlength: '60', autocomplete: 'off', value: [q.text.trim(), ...wanted].filter(Boolean).slice(0, 3).join(t('listSep')) }) as HTMLInputElement;
-    const row = h('input', { type: 'checkbox', role: 'switch' }) as HTMLInputElement; const save = h('button', { type: 'button', class: 'btn primary', onclick: () => { const n = name.value.trim(); if (!n) { name.focus(); return; } searchSave(n, q, row.checked); sh.close(); toast(t('mfSaveDone')); } }, t('save'));
+    const row = h('input', { type: 'checkbox', role: 'switch' }) as HTMLInputElement; const save = h('button', { type: 'button', class: 'btn primary', onclick: () => { const n = name.value.trim(); if (!n) { name.focus(); return; } searchSave(n, q, row.checked, adult); sh.close(); toast(t('mfSaveDone')); } }, t('save'));
     name.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save.click(); } });
     sh.body.append(h('div', { class: 'mf-field' }, icon('bookmark'), name), h('label', { class: 'switch-row' }, h('span', { class: 'grow' }, t('mfSaveRow')), row)); sh.actions.append(save); if (document.documentElement.classList.contains('pc')) requestAnimationFrame(() => name.select());
   }

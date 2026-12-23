@@ -22,7 +22,9 @@ const mk = (i, x = {}) => ({ id: 100 + i, idMal: 7000 + i, title: { romaji: NAME
   description: `The synopsis of the work: a street, a key, and somebody who comes back after a long time away. ${'It goes on for a while, so that it has to be cut somewhere. '.repeat(3)}`, ...x });
 const WORKS = NAMES.map((_, i) => mk(i));
 const named = (romaji) => ({ romaji, english: romaji, native: null, userPreferred: romaji });
-WORKS.push(mk(40, { title: named('After Closing Time'), isAdult: true, genres: ['Hentai'], popularity: 95000, averageScore: 88 }), mk(41, { title: named('Lantern Street: After School'), popularity: 94000, tags: [{ name: 'Doujinshi', rank: 90 }] }));
+WORKS.push(mk(40, { title: named('After Closing Time'), isAdult: true, genres: ['Hentai'], popularity: 95000, averageScore: 88 }), mk(41, { title: named('Lantern Street: After School'), popularity: 94000, tags: [{ name: 'Doujinshi', rank: 90 }] }),
+  // (Two works of one name, one kind and one year, by two people.)
+  ...[42, 43].map((i) => mk(i, { title: named('Twin Harbors'), countryOfOrigin: 'JP', startDate: { year: 2019 }, popularity: 40 - i / 2, tags: [] })));
 /** What AniList would answer: the rows of Discover, a search (its words, country, genres, format), one work. */
 function answer(query, v) {
   const by = (list, x) => list.filter(x); const plain = by(WORKS, (w) => !w.isAdult);
@@ -34,7 +36,7 @@ function answer(query, v) {
 }
 
 async function open(br, base, o = {}) {
-  const { lang = 'en', pc = false, scale = 1, engine = {}, seed = {}, at = '/manga', reduce = true } = o;
+  const { lang = 'en', pc = false, scale = 1, engine = {}, seed = {}, records = [], init = '', at = '/manga', reduce = true } = o;
   const ctx = await br.newContext({ viewport: pc ? { width: 1440, height: 900 } : { width: 412, height: 915 }, deviceScaleFactor: scale, locale: lang === 'en' ? 'en-US' : lang, reducedMotion: reduce ? 'reduce' : 'no-preference', ...(pc ? {} : { hasTouch: true, isMobile: true }) });
   const asked = [], net = { off: false }; const say = o.answer ?? answer;
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (r) => {
@@ -47,15 +49,18 @@ async function open(br, base, o = {}) {
   });
   const p = await ctx.newPage(); p.setDefaultTimeout(20000); p.errs = []; p.asked = asked; p.net = net; p.on('pageerror', (e) => p.errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) p.errs.push(m.text()); });
   await p.addInitScript(([l, s]) => { if (localStorage.getItem('made')) return; localStorage.setItem('made', '1'); window.__ktAlScale = 0.05; for (const [k, v] of Object.entries({ 'kr.lang': l, 'kt.settings': JSON.stringify({ addons: ['manga'] }), 'kt.update.lastCheck': String(Date.now()), 'kt.pc.starter': '1', 'kt.onboarded': '1', ...s })) localStorage.setItem(k, v); }, [lang, seed]);
-  await p.addInitScript(`window.__ktAlScale = 0.05; window.__ktMangaEngine = (${mangaFake.toString()})(${JSON.stringify(engine)});`); await p.goto(`${base}#${at}`);
+  await p.addInitScript(`window.__ktAlScale = 0.05; window.__ktMangaEngine = (${mangaFake.toString()})(${JSON.stringify(engine)});${init}`);
+  // (`records`: what the app's own store holds before it starts; put there from a page of the same address that is not the app.)
+  if (records.length) { await ctx.route(`${base}made.html`, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' })); await p.goto(`${base}made.html`); await p.evaluate((l) => new Promise((res, rej) => { const q = indexedDB.open('kurokawa-tools', 1); q.onupgradeneeded = () => { q.result.createObjectStore('meta'); q.result.createObjectStore('files'); q.result.createObjectStore('history', { keyPath: 'id' }); }; q.onerror = () => rej(q.error); q.onsuccess = () => { const t = q.result.transaction('meta', 'readwrite'); for (const [k, v] of l) t.objectStore('meta').put(v, k); t.oncomplete = () => { q.result.close(); res(); }; t.onerror = () => rej(t.error); }; }), records); }
+  await p.goto(`${base}#${at}`);
   p.engine = (f, a) => p.evaluate(`(${f})(window.__ktMangaEngine, ${JSON.stringify(a ?? null)})`); p.go = async (to) => { await p.evaluate((x) => { location.hash = `#${x}`; }, to); }; p.shut = () => ctx.close(); return p;
 }
 /** What does not fit the page's width, and on a phone what is too small for a finger. */
 const fits = (p, root = '.manga-view') => p.evaluate((sel) => {
   const bad = [], w = document.documentElement.clientWidth, pc = document.documentElement.classList.contains('pc'); if (document.documentElement.scrollWidth > w + 1) bad.push(`page ${document.documentElement.scrollWidth}`);
   for (const el of document.querySelectorAll(`${sel} *`)) {
-    if (el.closest('.kc-row, .mgs-tabs, .mf-chosen, svg, .mgs-art, .mgs-hero-back')) continue; const r = el.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue; if (r.left < -1 || r.right > w + 1) bad.push(`${el.className || el.tagName} ${r.left | 0}…${r.right | 0}`);
-    if (!pc && el.matches('button, input, a[href], summary') && !el.closest('.mgs-card, .mgs-hero-text') && Math.round(r.height) < 48) { const l = el.closest('label')?.getBoundingClientRect(); if (!l || l.height < 48) bad.push(`${(el.className || el.tagName)} ${Math.round(r.height)} high`); }
+    if (el.closest('.kc-row, .mgs-tabs, .mnm-letters, .mnm-o, .mpr-chips, .mf-chosen, svg, .mgs-art, .mgs-hero-back, .ml-tabs, .mgd-flags, .mgd-sr')) continue; const r = el.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue; if (r.left < -1 || r.right > w + 1) bad.push(`${el.className || el.tagName} ${r.left | 0}…${r.right | 0}`);
+    const tall = Math.max(r.height, ...['::before', '::after'].map((x) => { const c = getComputedStyle(el, x); return c.position === 'absolute' && c.content !== 'none' && c.pointerEvents !== 'none' ? parseFloat(c.height) || 0 : 0; })); /* (an unseen edge laid round a control is hit by a finger too) */ if (!pc && el.matches('button, input, a[href], summary') && !el.closest('.mgs-card, .mgs-hero-text, .mf-chip, .mnm-row a') && Math.round(tall) < 48) { const l = el.closest('label')?.getBoundingClientRect(); if (!l || l.height < 48) bad.push(`${(el.className || el.tagName)} ${Math.round(tall)} high`); }
   } return [...new Set(bad)].slice(0, 8);
 }, root);
 module.exports = { serve, open, fits, answer, mk, WORKS, png };

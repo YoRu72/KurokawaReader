@@ -34,7 +34,7 @@ async function phone(browser, port, z, lang) {
   const scrollTo = async (sel) => { await p.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), sel); await wait(300); };
   const card = (id) => `.task-card[data-id="${id}"]`;
   const menuText = async (id, re) => { await p.evaluate((s) => document.querySelector(`${s} .task-actions [data-icon="more"]`).click(), card(id)); await p.waitForSelector('.sheet .dest-row'); await wait(250); await p.locator('.sheet .dest-row', { hasText: re }).first().click(); await wait(800); };
-  const W = lang === 'ar' ? { show: 'أظهِره في مجلّده', look: 'تصفّح الأرشيف' } : { show: 'Show in folder', look: 'Browse the archive' };
+  const W = lang === 'ar' ? { show: 'إظهار في المجلد', look: 'تصفح الأرشيف' } : { show: 'Show in folder', look: 'Browse the archive' };
   await p.goto(`http://localhost:${port}/#/`); await p.waitForSelector('.task-card'); await until(p, () => typeof window.__back === 'function'); await wait(900);
 
   // ---- 1. «Show in folder» from a list scrolled down

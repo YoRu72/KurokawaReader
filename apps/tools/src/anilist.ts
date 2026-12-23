@@ -9,11 +9,13 @@ import { makeQueue, requeue } from './anime/rateQueue';
 import { alGenres } from './anime/genres';
 import { makeBatcher } from './anime/batcher';
 import { db } from './db';
+import { animeKept, heldOut } from './library/tagsOut';
 import * as mirror from './anime/mirror';
 import { MORE_FIELDS } from './anime/showQuery';
 import { mergeShown, sameDate } from './anime/entryMerge';
 import type { RawDetail } from './anime/alDetail';
 import { stale as listStale } from './anime/listCache';
+import type { EpPart, Hint, Texts } from './anime/info/types';
 
 const API = 'https://graphql.anilist.co';
 // (The user's own covers — anime/covers.ts — read once, lazily, while the first request is on its way (never before
@@ -110,10 +112,11 @@ const pace = (r: { headers: Record<string, string> }, me: Sent): void => { const
  *  and no less than the refused one (`e`) was told it would. Every «is AniList holding us» of the screens asks this. */
 export const heldFor = (e?: unknown): number => Math.max(alQueue.heldFor(), (e as { waitMs?: number } | undefined)?.waitMs ?? 0);
 /** What AniList counts a query as: every field at its top is a request of its own (five aliased pages take five of the
- *  thirty a minute — measured), so a page of many aliases is paid for as that many. */
+ *  thirty a minute — measured), so a page of many aliases is paid for as that many. A fragment is only words written
+ *  once: its fields are inside the ones that use it. */
 export function queryCost(query: string): number {
   let depth = 0, par = 0, n = 0, word = false;
-  for (const c of query) {
+  for (const c of query.replace(/\bfragment\s[^]*$/, '')) {
     if (c === '(') { par++; continue; } if (c === ')') { par--; continue; } if (par) continue;
     if (c === '{') { depth++; word = false; continue; } if (c === '}') { depth--; word = false; continue; }
     if (depth !== 1) continue;
@@ -247,12 +250,12 @@ const toAnime = (m: Raw): Anime => (mirror.learn(m.id, m.idMal), {
 });
 /** Many answers made into shows: one that cannot be (nothing in its place, no id) is left out and the rest kept — one odd
  *  entry never blanks a list. */
-const toAnimes = (raws: (Raw | null | undefined)[] | null | undefined, per: (m: Raw) => Anime = toAnime): Anime[] => {
+export const toAnimes = (raws: (Raw | null | undefined)[] | null | undefined, per: (m: Raw) => Anime = toAnime): Anime[] => {
   const out: Anime[] = []; if (!Array.isArray(raws)) return out;
   for (const m of raws) { if (!m || typeof m !== 'object' || typeof m.id !== 'number') continue; try { out.push(per(m)); } catch { /* left out */ } }
   return out;
 };
-const CARD = 'id idMal title { romaji english native userPreferred } synonyms coverImage { large extraLarge color } format status episodes season seasonYear startDate { year month day } genres averageScore popularity isAdult siteUrl nextAiringEpisode { airingAt episode } mediaListEntry { id status progress score startedAt { year month day } completedAt { year month day } }';
+export const CARD = 'id idMal title { romaji english native userPreferred } synonyms coverImage { large extraLarge color } format status episodes season seasonYear startDate { year month day } genres averageScore popularity isAdult siteUrl nextAiringEpisode { airingAt episode } mediaListEntry { id status progress score startedAt { year month day } completedAt { year month day } }';
 const PAGE = `${CARD} duration endDate { year month day } bannerImage description(asHtml: false) studios(isMain: true) { nodes { id name } } trailer { id site thumbnail } airingSchedule(perPage: 50) { nodes { airingAt episode } } streamingEpisodes { title url site thumbnail } externalLinks { site url type }`;
 const FULL = `${PAGE} relations { edges { relationType(version: 2) node { id title { userPreferred romaji } format } } }`;
 
@@ -281,22 +284,24 @@ const byPrefix = (q: string, adult: boolean): Promise<number[]> => mirror.idsFor
 export async function searchBy(f: SearchFilters, page = 1, net?: HybridNet): Promise<{ media: Anime[]; hasNext: boolean; used?: string }> {
   // (Words, a format, a status, a sort and a lowest score: the mirror can answer those too.)
   const plain = !f.genres?.length && !f.tags?.length && !f.notTags?.length && !f.studios?.length && !f.season && !f.year && !f.from && f.onList === undefined && (f.formats?.length ?? 0) <= 1;
-  return hybrid({ al: (n) => searchAl(f, page, n), mi: plain ? (sig) => mirror.search(f, page, sig) : null, merge: (a, m) => ({ ...a, media: mirror.mergeList(a.media, m?.media) }), net });
+  return hybrid({ al: (n) => searchAl(f, page, n), mi: plain ? (sig) => mirror.search(f, page, sig).then((r) => (r ? { ...r, media: animeKept(r.media) } : r)) : null, merge: (a, m) => ({ ...a, media: mirror.mergeList(a.media, m?.media) }), net });
 }
 async function searchAl(f: SearchFilters, page: number, net?: Net): Promise<{ media: Anime[]; hasNext: boolean; used?: string }> {
   // (A genre only the mirror's catalogue knows by that name finds nothing on AniList: sent under AniList's own name.)
   const genres = f.genres?.length ? alGenres(f.genres) : []; if (genres.length < (f.genres?.length ?? 0) && !genres.length) genres.push(...f.genres!);
   const v: Record<string, unknown> = { page, adult: f.adult ? undefined : false, sort: [f.sort || (f.q ? 'SEARCH_MATCH' : 'POPULARITY_DESC')] };
-  if (f.q?.trim()) v.q = f.q.trim(); if (genres.length) v.genres = genres; if (f.tags?.length) v.tags = f.tags; if (f.notTags?.length) v.notTags = f.notTags;
+  if (f.q?.trim()) v.q = f.q.trim(); if (genres.length) v.genres = genres; if (f.tags?.length) v.tags = f.tags;
+  // (What is always left out, unless this search asks for it by name; of the reader's own list nothing is.)
+  const own = f.onList === true, notTags = [...new Set([...(f.notTags ?? []), ...(own ? [] : heldOut('tags', f.tags))])], notGenres = own ? [] : heldOut('anime', f.genres).flatMap((g) => [...new Set([g, ...alGenres([g])])]); if (notTags.length) v.notTags = notTags; if (notGenres.length) v.notGenres = notGenres;
   // (0 — «Any» — is sent too: left out, AniList takes 18 by itself and the shows a tag fits a little are missing.)
-  if (f.tags?.length || f.notTags?.length) v.minTagRank = f.minTagRank ?? 18;
+  if (f.tags?.length || notTags.length) v.minTagRank = f.minTagRank ?? 18;
   if (f.formats?.length) v.formats = f.formats; if (f.status) v.status = f.status; if (f.season) v.season = f.season; if (f.year) v.year = f.year; if (f.minScore) v.minScore = f.minScore; if (f.onList !== undefined) v.onList = f.onList;
   if (f.from) v.from = f.from * 10000; if (f.to) v.to = (f.to + 1) * 10000;
   // (AniList's search has no studio filter: the studios' works asked for once, by id, and the search kept to them —
   // so the genres, tags, sort and the rest still work on AniList's side.)
   if (f.studios?.length) { const ids = [...new Set((await Promise.all(f.studios.map((s) => studioIds(s.id)))).flat())]; if (!ids.length) return { media: [], hasNext: false }; v.ids = ids; }
   const key = JSON.stringify({ ...v, u: user()?.id ?? 0 }); const had = searchCache.get(key); if (had && Date.now() - had.at < 5 * 60000) return had.v;
-  const ask = (vars: Record<string, unknown>) => gql<{ Page: { pageInfo: { hasNextPage: boolean }; media: Raw[] } }>(`query ($q: String, $page: Int, $adult: Boolean, $genres: [String], $tags: [String], $notTags: [String], $minTagRank: Int, $formats: [MediaFormat], $status: MediaStatus, $season: MediaSeason, $year: Int, $sort: [MediaSort], $minScore: Int, $onList: Boolean, $from: FuzzyDateInt, $to: FuzzyDateInt, $ids: [Int], $mal: [Int]) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } media(search: $q, id_in: $ids, idMal_in: $mal, type: ANIME, isAdult: $adult, genre_in: $genres, tag_in: $tags, tag_not_in: $notTags, minimumTagRank: $minTagRank, format_in: $formats, status: $status, season: $season, seasonYear: $year, sort: $sort, averageScore_greater: $minScore, onList: $onList, startDate_greater: $from, startDate_lesser: $to) { ${CARD} } } }`, vars, true, false, net);
+  const ask = (vars: Record<string, unknown>) => gql<{ Page: { pageInfo: { hasNextPage: boolean }; media: Raw[] } }>(`query ($q: String, $page: Int, $adult: Boolean, $genres: [String], $tags: [String], $notTags: [String], $notGenres: [String], $minTagRank: Int, $formats: [MediaFormat], $status: MediaStatus, $season: MediaSeason, $year: Int, $sort: [MediaSort], $minScore: Int, $onList: Boolean, $from: FuzzyDateInt, $to: FuzzyDateInt, $ids: [Int], $mal: [Int]) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } media(search: $q, id_in: $ids, idMal_in: $mal, type: ANIME, isAdult: $adult, genre_in: $genres, genre_not_in: $notGenres, tag_in: $tags, tag_not_in: $notTags, minimumTagRank: $minTagRank, format_in: $formats, status: $status, season: $season, seasonYear: $year, sort: $sort, averageScore_greater: $minScore, onList: $onList, startDate_greater: $from, startDate_lesser: $to) { ${CARD} } } }`, vars, true, false, net);
   let d = await ask(v); let used: string | undefined; d.Page.media = Array.isArray(d.Page.media) ? d.Page.media : [];
   // (Nothing for the words as typed — a file's name, «Season 2», a subtitle, a typo's last word —: the same search with
   // the words cleaned up, then shortened; the results say which words found them.)
@@ -377,7 +382,7 @@ const withKept = (a: Anime): Anime => { const p = pendingNow()[a.id]; return p ?
  * the last few pages only — they are six times the size of the page itself —, on the device with the page. */
 const moreMem = new Map<number, RawDetail>(); const MORE_MAX = 12; const wholeRuns = new Map<number, Promise<unknown>>();
 function keepMore(id: number, m: RawDetail): void {
-  const v: RawDetail = { title: m.title, synonyms: m.synonyms, tags: m.tags, stats: m.stats, relations: m.relations, characters: m.characters, recommendations: m.recommendations };
+  const v: RawDetail = { title: m.title, synonyms: m.synonyms, tags: m.tags, stats: m.stats, relations: m.relations, characters: m.characters, recommendations: m.recommendations, staff: m.staff, crew: m.crew, rankings: m.rankings };
   moreMem.delete(id); moreMem.set(id, v); if (moreMem.size > MORE_MAX) moreMem.delete(moreMem.keys().next().value!);
   void db.setMeta(`alm:${id}:more`, v).catch(() => undefined);
 }
@@ -599,71 +604,18 @@ export function titlesOf(a: Anime): string[] { return [...new Set([a.titleRomaji
 
 /* ---------- other ids (the anime catalogue's for the torrent add-on, the anime database's for the anime torrent index, the tt ids for subtitles) ---------- */
 export interface IdMap { anidb?: number; kitsu?: number; mal?: number; imdb?: string; tmdb?: number; tvdb?: number; livechart?: number }
-const idCache = new Map<number, IdMap>(); const idRuns = new Map<number, Promise<IdMap>>();
-const IDS_MS = 6000;
-type RawIds = Record<string, number | string | null>;
-const tt = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
-/** One host's answer: `{}` when it does not know the show, null when it did not answer. */
-async function askIds(url: string, timeoutMs: number, read: (body: string) => IdMap): Promise<IdMap | null> {
-  try { const r = await request(url, { timeoutMs }); return r.status === 200 ? read(r.body) : r.status === 404 ? {} : null; } catch { return null; }
+// (Both come from the show's one record — anime/info —: the page, the subtitles, a stream search and the skip times ask
+// the services once between them.)
+export const idsOf = (anilistId: number): Promise<IdMap> => import('./anime/info/index').then((m) => m.idsFor(anilistId));
+export interface EpisodeArt { image?: string; title?: string; overview?: string; runtime?: number; /** (AN3) its number counted from the first season, and when it aired (YYYY-MM-DD). */ absolute?: number; airdate?: string; /** Its title in every language somebody wrote it in. */ t?: Texts; /** The viewers' mark for this episode, of ten. */ rate?: number }
+const artOf = (e: EpPart): EpisodeArt => ({ image: e.img, title: e.t?.en ?? e.t?.x, overview: e.ov, runtime: e.rt, absolute: e.abs, airdate: e.air, t: e.t, rate: e.rate });
+/** Each episode's picture, title and summary from the episode-metadata host: what is kept at once (it is asked again
+ *  behind it when old), an empty map when it has none or could not be reached. */
+export async function episodeArt(anilistId: number, hint?: Hint): Promise<Map<number, EpisodeArt>> {
+  const i = await (await import('./anime/info/index')).infoOf(anilistId, hint).catch(() => null);
+  return episodesArt(i?.eps);
 }
-const hasIds = (x: IdMap | null | undefined): x is IdMap => !!x && !!(x.kitsu || x.anidb);
-/** A show's ids elsewhere, within six seconds: one host asked, and a second beside it when the first is slow (1.5 s) or
- *  has neither of the ids the sources go by. Kept for the session — but a host that did not answer is no «none»: the next
- *  call asks again. */
-export function idsOf(anilistId: number): Promise<IdMap> {
-  const c = idCache.get(anilistId); if (c) return Promise.resolve(c); const had = idRuns.get(anilistId); if (had) return had;
-  const run = (async () => {
-    const wait = Math.min(1500, scaled(1500));
-    const a = askIds(`https://arm.haglund.dev/api/v2/ids?source=anilist&id=${anilistId}`, IDS_MS, (b) => { const j = (JSON.parse(b) ?? {}) as RawIds; return { anidb: num(j.anidb), kitsu: num(j.kitsu), mal: num(j.myanimelist), imdb: tt(j.imdb), tmdb: num(j.themoviedb), tvdb: num(j.thetvdb), livechart: num(j.livechart) }; });
-    const early = await Promise.race([a, new Promise<undefined>((ok) => setTimeout(() => ok(undefined), wait))]);
-    if (hasIds(early)) { idCache.set(anilistId, early); return early; }
-    const b = askIds(`https://api.ani.zip/mappings?anilist_id=${anilistId}`, IDS_MS - 1500, (x) => { const m = (JSON.parse(x) as { mappings?: RawIds }).mappings ?? {}; return { anidb: num(m.anidb_id), kitsu: num(m.kitsu_id), mal: num(m.mal_id), imdb: tt(m.imdb_id), tmdb: num(m.themoviedb_id), tvdb: num(m.thetvdb_id), livechart: num(m.livechart_id) }; });
-    const first = await new Promise<IdMap | null>((ok) => { let left = 2; for (const p of [a, b]) void p.then((x) => { if (hasIds(x)) ok(x); else if (!--left) ok(null); }); });
-    if (first && early === undefined) { idCache.set(anilistId, first); return first; }
-    const [x, y] = await Promise.all([a, b]); const out: IdMap = { ...y }; for (const [k, v] of Object.entries(x ?? {})) if (v !== undefined) Object.assign(out, { [k]: v });
-    if (hasIds(out) || (x && y)) idCache.set(anilistId, out); return out;
-  })().finally(() => idRuns.delete(anilistId));
-  idRuns.set(anilistId, run); return run;
-}
-const num = (v: unknown): number | undefined => (typeof v === 'number' && v > 0 ? v : undefined);
-export interface EpisodeArt { image?: string; title?: string; overview?: string; runtime?: number; /** (AN3) its number counted from the first season, and when it aired (YYYY-MM-DD). */ absolute?: number; airdate?: string }
-const epArt = new Map<number, Promise<Map<number, EpisodeArt>>>();
-// (AN3) Kept a week on the device — addresses and words only, never the pictures (those go through the image cache) —,
-// like the filler list: a show's page opens with its episodes' pictures and titles at once, offline too.
-const EPART_KEY = 'kt.anime.epart'; const ART_TTL = 7 * 86400000; const ART_MAX = 40;
-type ArtStore = Record<string, { at: number; eps: Record<string, EpisodeArt> }>;
-const artStore = (): ArtStore => { try { return JSON.parse(localStorage.getItem(EPART_KEY) ?? '{}') as ArtStore; } catch { return {}; } };
-/** The kept art of a show when still fresh (`now` handed in for the tests). */
-export function keptArt(anilistId: number, now = Date.now()): Map<number, EpisodeArt> | null {
-  const k = artStore()[String(anilistId)]; if (!k || now - k.at > ART_TTL) return null;
-  return new Map(Object.entries(k.eps).map(([n, e]) => [Number(n), e]));
-}
-function keepArt(anilistId: number, m: Map<number, EpisodeArt>): void {
-  const all = artStore(); all[String(anilistId)] = { at: Date.now(), eps: Object.fromEntries(m) };
-  const keys = Object.keys(all).sort((a, b) => all[b].at - all[a].at); for (const k of keys.slice(ART_MAX)) delete all[k];
-  try { localStorage.setItem(EPART_KEY, JSON.stringify(all)); } catch { /* full */ }
-}
-/** Each episode's picture, title and summary from the episode-metadata host, asked for once a week (kept on the
- *  device); an empty map when it has none. */
-export function episodeArt(anilistId: number): Promise<Map<number, EpisodeArt>> {
-  let p = epArt.get(anilistId);
-  if (!p) {
-    const kept = keptArt(anilistId);
-    p = kept ? Promise.resolve(kept) : (async () => {
-      const r = await request(`https://api.ani.zip/mappings?anilist_id=${anilistId}`, { timeoutMs: 8000 });
-      // (Only «not known» is an answer: anything else is asked again by the next page.)
-      if (r.status === 404) return new Map(); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
-      const eps = (JSON.parse(r.body) as { episodes?: Record<string, { episode?: string; episodeNumber?: number; absoluteEpisodeNumber?: number; image?: string; title?: Record<string, string>; overview?: string; summary?: string; runtime?: number; length?: number; airdate?: string; airDate?: string }> }).episodes ?? {};
-      const out = new Map<number, EpisodeArt>();
-      for (const [k, e] of Object.entries(eps)) { if (!/^\d+$/.test(k)) continue; out.set(Number(k), { image: e.image || undefined, title: e.title?.en || e.title?.['x-jat'] || undefined, overview: e.overview || e.summary || undefined, runtime: e.runtime || e.length || undefined, absolute: e.absoluteEpisodeNumber || undefined, airdate: e.airdate || e.airDate || undefined }); }
-      keepArt(anilistId, out);
-      return out;
-    })().catch(() => { epArt.delete(anilistId); return new Map<number, EpisodeArt>(); });
-    epArt.set(anilistId, p);
-  }
-  return p;
-}
+export const episodesArt = (eps: Map<number, EpPart> | undefined): Map<number, EpisodeArt> => new Map([...(eps ?? [])].map(([n, e]) => [n, artOf(e)]));
 
 /* ---------- Discover ---------- */
 export interface DiscoverData { trending: Anime[]; airing: (Anime & { sequel?: boolean })[]; season: Anime[]; top: Anime[]; movies: Anime[]; /** Whose list marks it carries (kept copies). */ u?: number }
@@ -790,8 +742,8 @@ function studioIds(id: number): Promise<number[]> {
   return p;
 }
 /** A studio's works: the page asked for, in the order chosen, its own productions only or with the ones it helped on. */
-export async function studioWorks(id: number, o: { page?: number; sort?: string; mainOnly?: boolean; net?: Net } = {}): Promise<{ studio: Studio; media: Anime[]; hasNext: boolean; total?: number }> {
+export async function studioWorks(id: number, o: { page?: number; sort?: string; mainOnly?: boolean; /** false: its adult works left out */ adult?: boolean; net?: Net } = {}): Promise<{ studio: Studio; media: Anime[]; hasNext: boolean; total?: number }> {
   const d = await gql<{ Studio: RawStudio & { works: { pageInfo: { hasNextPage: boolean; total?: number }; nodes: Raw[] } } }>(`query ($id: Int, $page: Int, $sort: [MediaSort], $main: Boolean) { Studio(id: $id) { ${STUDIO_FIELDS} works: media(page: $page, perPage: 30, sort: $sort, isMain: $main) { pageInfo { hasNextPage total } nodes { ${CARD} } } } }`, { id, page: o.page ?? 1, sort: [o.sort ?? 'POPULARITY_DESC'], main: o.mainOnly ? true : undefined }, true, false, o.net);
   const s = d.Studio; if (!s || typeof s.id !== 'number') throw fault('bad', 'AniList: no studio');
-  return { studio: toStudio(s), media: toAnimes(s.works?.nodes?.filter((m) => m?.siteUrl)), hasNext: !!s.works?.pageInfo?.hasNextPage, total: s.works?.pageInfo?.total };
+  return { studio: toStudio(s), media: toAnimes(s.works?.nodes?.filter((m) => m?.siteUrl && (o.adult !== false || !m.isAdult))), hasNext: !!s.works?.pageInfo?.hasNextPage, total: s.works?.pageInfo?.total };
 }

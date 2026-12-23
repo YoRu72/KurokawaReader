@@ -139,7 +139,7 @@ pub fn detect_tauri_p6(src: &str) -> Vec<Found> {
 }
 
 /// (Stage P7, browser.rs) the cfg names of the browser's cookie and download calls.
-pub const CFGS_P7: [&str; 4] = ["kt_cookie_read", "kt_cookie_all", "kt_download_api", "kt_new_window"];
+pub const CFGS_P7: [&str; 5] = ["kt_cookie_read", "kt_cookie_all", "kt_cookie_delete", "kt_download_api", "kt_new_window"];
 
 /// (Stage P7) What the squeezed tauri source offers the in-app browser — the Reader's detection (its apidetect.rs),
 /// under Tools' names: a site's cookies read, every cookie read, downloads caught (each on Webview and WebviewWindow).
@@ -152,6 +152,7 @@ pub fn detect_tauri_p7(src: &str) -> Vec<Found> {
     vec![
         Found { cfg: "kt_cookie_read", what: "the browser's cookies of a site read (cookies_for_url)", on: twice("pub fn cookies_for_url(&self, url: Url) -> crate::Result<Vec<Cookie<'static>>>") },
         Found { cfg: "kt_cookie_all", what: "all the browser's cookies read (cookies)", on: twice("pub fn cookies(&self) -> crate::Result<Vec<Cookie<'static>>>") },
+        Found { cfg: "kt_cookie_delete", what: "a site's cookies cleared (delete_cookie)", on: twice("pub fn delete_cookie(&self, cookie: Cookie<'_>) -> crate::Result<()>") },
         Found { cfg: "kt_download_api", what: "downloads in the browser caught (on_download)", on: download },
         Found {
             cfg: "kt_new_window",
@@ -356,10 +357,10 @@ mod tests {
 
     #[test]
     fn p7() {
-        let one = "pub fn on_new_window<F: Fn(Url, NewWindowFeatures) -> NewWindowResponse<R> + Send + 'static>(\npub fn cookies_for_url(\n &self,\n url: Url,\n ) -> crate::Result<Vec<Cookie<'static>>> {\npub fn on_download<F: Fn(Webview<R>, DownloadEvent<'_>) -> bool + Send + Sync + 'static>(\n";
+        let one = "pub fn on_new_window<F: Fn(Url, NewWindowFeatures) -> NewWindowResponse<R> + Send + 'static>(\npub fn cookies_for_url(\n &self,\n url: Url,\n ) -> crate::Result<Vec<Cookie<'static>>> {\npub fn delete_cookie(&self, cookie: Cookie<'_>) -> crate::Result<()> {\npub fn on_download<F: Fn(Webview<R>, DownloadEvent<'_>) -> bool + Send + Sync + 'static>(\n";
         let src = squeeze(&format!("{}{}pub enum NewWindowResponse<R: Runtime> {{\npub enum DownloadEvent<'a> {{\n Requested {{ url: Url, destination: &'a mut PathBuf }},", one, one));
         let f = detect_tauri_p7(&src);
-        assert!(f[0].on && !f[1].on && f[2].on && f[3].on);
+        assert!(f[0].on && !f[1].on && f[2].on && f[3].on && f[4].on);
         assert!(detect_tauri_p7(&squeeze(one)).iter().all(|x| !x.on));
         assert_eq!(detect_tauri_p7("").iter().map(|x| x.cfg).collect::<Vec<_>>(), CFGS_P7.to_vec());
     }

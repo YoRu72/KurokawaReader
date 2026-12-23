@@ -75,7 +75,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   ({ p, ctx } = await open({ kind: 'phone', core: '0.3.0', lang: 'ar' }));
   if (await p.$('#advanced') && !/advanced$/.test(await p.evaluate(() => location.hash))) { await p.evaluate(() => { location.hash = '#/settings/advanced'; }); await p.waitForSelector('#advanced:not([hidden])'); await p.waitForTimeout(300); }
   const ar = await p.$eval('#advanced', (e) => e.textContent);
-  check('Arabic: the row and the status in Arabic, counts as «العدد»', /محرّك مهامّ الملفّات/.test(ar) && /حالُ نواة Rust/.test(ar) && /العدد: ٤|العدد: 4/.test(ar) && /خططُ «الموجِّه»، العدد: (٣١|31)/.test(ar), ar.slice(0, 400));
+  check('Arabic: the row and the status in Arabic, counts after their labels', /محرك عمليات الملفات/.test(ar) && /حالة نواة Rust/.test(ar) && /: (٤|4)/.test(ar) && /خطط «الموجّه»: (٣١|31)/.test(ar), ar.slice(0, 400));
   await ctx.close();
   // No core: nothing.
   ({ p, ctx } = await open({ kind: 'phone', core: null }));

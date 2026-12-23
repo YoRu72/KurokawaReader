@@ -16,7 +16,7 @@ export function newEpisodesRow(anime = false): NewEpsRow {
   const r = rail(t('neTitle'), 'bell', { kind: 'cont', count: 3 }); r.el.hidden = true; r.el.classList.add('ne-rail'); r.el.dataset.row = 'newEps';
   const head = r.el.querySelector('.dc-head')!;
   const count = h('span', { class: 'ne-count', 'aria-hidden': 'true' });
-  head.querySelector('.dc-title')?.before(count);
+  head.querySelector('.dc-title')?.after(count);
   let all: NewEp[] = [];
   const draw = () => {
     const off = dismissed(); const list = all.filter((x) => !off.has(x.key));

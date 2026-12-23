@@ -81,15 +81,15 @@ export const archiveSource: Source = {
   name: 'Internet Archive',
   lang: 'en',
   site: 'https://archive.org',
-  get description() { return L('Millions of free books, texts and audiobooks: public domain works, community uploads and library scans. Fetch a book as PDF, EPUB, DjVu, Kindle or text.', 'ملايين الكتب والنصوص والكتب المسموعة المجانية: أعمال في الملك العام، ومرفوعات الناس، ومسوحات المكتبات. يُجلب الكتاب بصيغة PDF أو EPUB أو DjVu أو Kindle أو نصًّا.'); },
+  get description() { return L('Millions of free books, texts and audiobooks: public domain works, community uploads and library scans. Fetch a book as PDF, EPUB, DjVu, Kindle or text.', 'ملايين الكتب والنصوص والكتب المسموعة المجانية: أعمال في الملكية العامة، وملفات رفعها المستخدمون، ونسخ ممسوحة من المكتبات. يمكن تنزيل الكتاب بصيغة PDF أو EPUB أو DjVu أو Kindle أو كنص.'); },
   filters: (): SourceFilter[] => [
-    { id: 'sort', label: L('Sort', 'الترتيب'), kind: 'sort', value: 'downloads desc', options: [['downloads desc', L('Most downloaded', 'الأكثر تحميلًا')], ['', L('Relevance', 'الأقرب إلى البحث')], ['publicdate desc', L('Newest added', 'أحدث ما أُضيف')], ['year desc', L('Newest', 'الأحدث')], ['year asc', L('Oldest', 'الأقدم')], ['titleSorter asc', L('Title A–Z', 'العنوان')], ['week desc', L('Popular this week', 'رائج هذا الأسبوع')]].map(([value, label]) => ({ value, label })) },
+    { id: 'sort', label: L('Sort', 'الترتيب'), kind: 'sort', value: 'downloads desc', options: [['downloads desc', L('Most downloaded', 'الأكثر تنزيلًا')], ['', L('Relevance', 'الأقرب إلى البحث')], ['publicdate desc', L('Newest added', 'المضاف حديثًا')], ['year desc', L('Newest', 'الأحدث')], ['year asc', L('Oldest', 'الأقدم')], ['titleSorter asc', L('Title A–Z', 'العنوان')], ['week desc', L('Popular this week', 'الرائج هذا الأسبوع')]].map(([value, label]) => ({ value, label })) },
     { id: 'media', label: L('Kind', 'النوع'), kind: 'select', value: 'texts', options: [['texts', L('Books & texts', 'كتب ونصوص')], ['audio', L('Audiobooks & audio', 'كتب مسموعة وصوتيات')], ['', L('Anything', 'كل شيء')]].map(([value, label]) => ({ value, label })) },
     { id: 'language', label: L('Language', 'اللغة'), kind: 'select', value: '', options: LANGUAGES.map(([value, label]) => ({ value, label })) },
     { id: 'in', label: L('Search in', 'البحث في'), kind: 'select', value: 'any', options: [['any', L('Anywhere', 'كل الحقول')], ['title', L('Title', 'العنوان')], ['creator', L('Author', 'المؤلف')], ['subject', L('Subject', 'الموضوع')], ['text', L('Full text', 'النص الكامل')]].map(([value, label]) => ({ value, label })) },
     { id: 'from', label: L('Year from', 'من سنة'), kind: 'text', value: '', placeholder: '1800' },
     { id: 'to', label: L('Year to', 'إلى سنة'), kind: 'text', value: '', placeholder: '1950' },
-    { id: 'free', label: L('Downloadable only (no lending-library books)', 'ما يمكن تنزيله فقط (دون كتب الإعارة)'), kind: 'toggle', value: true },
+    { id: 'free', label: L('Downloadable only (no lending-library books)', 'القابل للتنزيل فقط (دون كتب الإعارة)'), kind: 'toggle', value: true },
   ],
   shelves: async () => SHELVES.map((s) => (s.id === 'texts' ? { ...s, label: L('All texts', 'كل النصوص') } : s)),
   async browse(q, f, page, shelf): Promise<SourcePage> {

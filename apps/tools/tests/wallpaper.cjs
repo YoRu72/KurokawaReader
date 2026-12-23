@@ -26,7 +26,7 @@ const serve = () => http.createServer((req, res) => {
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 700))); if (!c) fails++; };
 const PC = { viewport: { width: 1280, height: 800 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
-const T = { en: { mine: 'Your pictures' }, ar: { mine: 'صورُك' } }[LANG];
+const T = { en: { mine: 'Your pictures' }, ar: { mine: 'صورك' } }[LANG];
 
 function init({ settings, phone, lang }) {
   localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.themeMigrated', '1'); localStorage.setItem('kt.mainTheme', '1');
@@ -294,7 +294,7 @@ const READ = () => {
     // (Corners over any theme.)
     await p.goto(base + '#/settings/appearance'); await p.waitForSelector('[data-row="corners"] .pick-btn');
     await p.locator('[data-row="corners"] .pick-btn').scrollIntoViewIfNeeded(); await p.locator('[data-row="corners"] .pick-btn').click(); await p.waitForTimeout(300);
-    await p.locator(`text=${LANG === 'ar' ? 'مربّعة' : 'Square'}`).last().click(); await p.waitForTimeout(400);
+    await p.locator(`text=${LANG === 'ar' ? 'حادة' : 'Square'}`).last().click(); await p.waitForTimeout(400);
     const corners = await p.evaluate(() => ({ attr: document.documentElement.dataset.corners, lg: getComputedStyle(document.documentElement).getPropertyValue('--sh-lg').trim(), card: getComputedStyle(document.querySelector('.card')).borderTopLeftRadius }));
     ok('corners: square over the theme\'s own', corners.attr === 'square' && corners.lg === '6px', corners);
     ok('no page errors (4)', !errs.length, errs); await ctx.close();

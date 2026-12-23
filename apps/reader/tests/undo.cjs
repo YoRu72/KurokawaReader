@@ -109,7 +109,7 @@ async function flowSection(lang, file, title) {
   await settled(p);
   if (lang === 'en') await p.screenshot({ path: path.join(OUT, 'undo-highlight-phone.png') });
   else await p.screenshot({ path: path.join(OUT, 'undo-highlight-phone-ar.png') });
-  if (lang === 'ar') ok(tag + 'the snackbar in Arabic, «تراجع»', /أُزيل التظليل/.test(s1.text) && s1.action === 'تراجع', s1);
+  if (lang === 'ar') ok(tag + 'the snackbar in Arabic, «تراجع»', /تمت إزالة التظليل/.test(s1.text) && s1.action === 'تراجع', s1);
   await snack(p, true);
   let back;
   ok(tag + 'Undo: the highlight back — its text, note, colour and creation time; a new id', await until(async () => { back = (await bookNow(p, bk.id)).highlights.find((x) => x.text === firstPara); return !!back; }) && back.id !== 'hA' && back.note === 'keep this' && back.color === 'amber' && back.createdAt === now, back);

@@ -226,9 +226,17 @@ const nothing = (e: unknown): boolean => e instanceof EngineError && (e.kind ===
 // gave somebody else is not deaf: sources that look a name up first take the nearest one they know.
 interface Heard { yes: boolean; deaf: boolean; gave: { names: ReadonlySet<string>; urls: readonly string[] }[] }
 const seenOf = new Map<string, Heard>();
-export const forgetHeard = (): void => seenOf.clear();
+/** The works a source gives when it is asked for nothing (by its number and version): what it also gives when it does not
+ *  listen. Asked for only where nothing else tells. */
+export const shelfOf = new Map<string, readonly string[]>();
+export const forgetHeard = (): void => { seenOf.clear(); shelfOf.clear(); };
 /** Two first pages that are the same catalogue. (Its order may have moved a little in between.) */
 const alike = (a: readonly string[], b: readonly string[], least = 1): boolean => { const n = Math.min(a.length, b.length), has = new Set(a); return n >= least && b.filter((u) => has.has(u)).length >= n * 0.7; };
+/** Whether what a source gave is what it gives when it is asked for nothing: it did not understand the question. */
+export async function itsShelf(engine: Pick<MangaEngine, 'search'>, src: Pick<EngineSource, 'id' | 'version'>, urls: readonly string[], signal?: AbortSignal): Promise<boolean> {
+  if (urls.length < 8) return false; const k = `${src.id}@${src.version}`; let l = shelfOf.get(k); if (!l) { try { l = (await engine.search(src.id, '', 1, undefined, signal)).items.slice(0, 30).map((m) => m.url); } catch (e) { if (signal?.aborted) throw e; l = []; } shelfOf.set(k, l); }
+  return alike(l, urls.slice(0, 30), 8);
+}
 type Engine = Pick<MangaEngine, 'search' | 'filters' | 'details'>;
 /** A work, and what the field that gave it credits the name with. */
 interface Got { m: EngineManga; as: NameAsk['as'] }
@@ -280,6 +288,8 @@ export function askName(engine: Engine, src: Pick<EngineSource, 'id' | 'version'
     let other = said.includes(false); const near = person ? items.filter((x) => x.as !== 'none').slice(0, 2) : [], ask = async (some: Got[]): Promise<boolean> => { const xs = await Promise.all(some.map(async (g) => { const m = await details(g.m, signal); return m ? saidOf({ m, as: g.as }) : undefined; })); other ||= xs.includes(false); return xs.includes(true); };
     if (was.yes ? await ask(near.slice(0, 1)) || (other && await ask(near.slice(1))) : await ask(near)) return was.yes = true;
     const again = was.gave.some((g) => ![...us].some((n) => g.names.has(n)) && alike(g.urls, urls, 5)); was.gave = [...was.gave.slice(-3), { names: us, urls }]; if (again && !was.yes) was.deaf = true;
+    // (Nobody is named anywhere, not on the works' own pages either.)
+    if (!other && !again && !was.yes && await itsShelf(engine, src, urls, signal)) { was.deaf = true; refused.push(urls); return false; }
     if (other || again) { refused.push(urls); return false; } return true;
   };
   /** What of a plain search is theirs. Where the list does not say, some are opened, three at a time. */

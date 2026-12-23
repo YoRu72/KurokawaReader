@@ -253,7 +253,7 @@ async function partThree() {
       await p.fill('.add-input', 'https://www.youtube.com/watch?v=abc');
       const offer = await p.waitForSelector('.sheet[data-jsruntime="offer"]', { timeout: 8000 }).then(() => true, () => false);
       const words = offer ? await p.textContent('.sheet[data-jsruntime="offer"]') : '';
-      ok(`${lang}: no JavaScript runtime → told in the Add sheet, with «Get deno»`, offer && (lang === 'en' ? /found no JavaScript runtime/.test(words) && /Get deno/.test(words) : /بيئةً لتشغيل JavaScript/.test(words) && /نزِّل deno/.test(words)), words.slice(0, 200));
+      ok(`${lang}: no JavaScript runtime → told in the Add sheet, with «Get deno»`, offer && (lang === 'en' ? /found no JavaScript runtime/.test(words) && /Get deno/.test(words) : /بيئة لتشغيل JavaScript/.test(words) && /تنزيل deno/.test(words)), words.slice(0, 200));
       if (!offer) { await p.close(); continue; }
       await p.click('[data-act="get-deno"]');
       const inst = await p.waitForFunction(() => window.__calls.find((c) => c[0] === 'kt_pack_install'), null, { timeout: 8000 }).then((h) => h.jsonValue(), () => null);

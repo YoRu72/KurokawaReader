@@ -183,9 +183,9 @@ const run = (part) => !ONLY.length || ONLY.includes(part);
       ok(`${tag}: a source that answers 404 → the failure screen`, !!s, s);
       if (!s) { await c2.close(); continue; }
       const ar = lang === 'ar';
-      ok(`${tag}: in the UI language`, ar ? /[؀-ۿ]/.test(s.text) && /تعذّر التشغيل/.test(s.text) : /Couldn't play this/.test(s.text), s.text);
+      ok(`${tag}: in the UI language`, ar ? /[؀-ۿ]/.test(s.text) && /تعذر التشغيل/.test(s.text) : /Couldn't play this/.test(s.text), s.text);
       ok(`${tag}: what was tried, listed (with the count)`, s.tried >= 1 && (ar ? /العدد: \d/.test(s.text) : /What was tried \(\d\)/.test(s.text)), s);
-      ok(`${tag}: Retry, the outside player, Copy details`, s.buttons.length === 3 && (ar ? s.buttons.join('|') === 'إعادة المحاولة|الفتح في مشغّل خارجي|نسخ التفاصيل' : s.buttons.join('|') === 'Try again|Open in external player|Copy details'), s.buttons);
+      ok(`${tag}: Retry, the outside player, Copy details`, s.buttons.length === 3 && (ar ? s.buttons.join('|') === 'إعادة المحاولة|فتح في مشغّل خارجي|نسخ التفاصيل' : s.buttons.join('|') === 'Try again|Open in external player|Copy details'), s.buttons);
       const bad = await q.$$eval('.sheet .ext-error-actions button', (bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { h: r.height, w: r.width, l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
       const minH = kind === 'pc' ? 40 : 48; const touching = bad.some((a, i) => bad.some((b, j) => j > i && !(a.r + 4 <= b.l || b.r + 4 <= a.l || a.b + 4 <= b.t || b.b + 4 <= a.t)));
       ok(`${tag}: buttons ≥ ${minH} px, none touching`, bad.every((x) => x.h >= minH) && !touching, bad);

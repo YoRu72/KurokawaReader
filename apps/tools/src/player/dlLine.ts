@@ -15,7 +15,7 @@ export function downloadLine(top: HTMLElement, task: Task, gone: () => boolean, 
     if (x.state === 'done' || x.state === 'seeding') { doneAt = Date.now(); dlLine.replaceChildren(h('span', null, t('downloaded'))); dlLine.hidden = false; doneTm = window.setTimeout(() => { dlLine.hidden = true; }, 2500); return; }
     const parts: (HTMLElement | string)[] = [];
     if (total) parts.push(num(`${localDigits(Math.max(0, Math.min(100, Math.floor((got / total) * 100))))}%`));
-    if (Number.isFinite(x.downSpeed) && x.downSpeed > 0) parts.push(num(`${formatBytes(x.downSpeed)}/s`));
+    if (Number.isFinite(x.downSpeed) && x.downSpeed > 0) parts.push(h('span', null, `\u2068${t('perSecond', { n: formatBytes(x.downSpeed) })}\u2069`));
     if (total) parts.push(h('span', null, ...t('dlOfTotal', { a: '\u0001', b: '\u0002' }).split(/(\u0001|\u0002)/).map((seg) => (seg === '\u0001' ? num(formatBytes(got)) : seg === '\u0002' ? num(formatBytes(total)) : seg))));
     if (x.kind === 'torrent' && typeof x.peers === 'number' && Number.isFinite(x.peers)) parts.push(h('bdi', null, t('peersN', { n: localDigits(Math.max(0, x.peers)) })));
     dlLine.replaceChildren(...parts.flatMap((el, i) => (i ? [h('span', { class: 'sep', 'aria-hidden': 'true' }, '·'), el] : [el]))); dlLine.hidden = !parts.length;

@@ -47,7 +47,8 @@ export function deskSessionOn(src: PlayerSource, video: HTMLVideoElement, c: Ses
   const m = sessionMeta(src); const raw = src.task?.meta ?? src.meta;
   const meta = { show: raw?.title ?? '', episode: raw?.episode ? t('episodeN', { n: localDigits(raw.episode) }) : '', name: src.name, cover: raw?.cover ?? '' };
   const words = { play: t('play'), pause: t('pause'), previous: t('pbPrev'), next: t('pbNext'), back: t('pbBack'), forward: t('pbForward'), mute: t('pbMute'), unmute: t('pbUnmute') };
-  const mpv = () => document.documentElement.classList.contains('kt-mpv-on');
+  // (In the corner while the app is browsed: mpv's still, the page no longer see-through.)
+  const mpv = () => document.documentElement.classList.contains('kt-mpv-on') || !!document.querySelector('.kt-mini.kt-corner .kt-mpv-video');
   let gone = false; let last = '';
   const send = (force = false) => {
     if (gone) return;

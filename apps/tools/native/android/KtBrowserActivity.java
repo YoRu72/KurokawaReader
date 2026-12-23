@@ -48,21 +48,29 @@ import java.util.Map;
  * What a page may do to the window is KtWebRules.decide's: a window it opens, a jump to another site, another app's
  * link are held, and a small box says where it wants to go (guard, showAsk) — the ads that open on a tap end there —;
  * the same site is never stopped. The words and colours are the app's (KtBrowserUi), what is kept KtBrowserStore's.
+ *
+ * Getting around: a start page of its own (KtBrowserHome), the tabs as a grid (KtBrowserTabs), bookmarks and history
+ * (KtBrowserLists) — each over the page, closed by Back —; the rules for Back, the bars that slide away, the pull that
+ * loads again and what fits the words typed are KtBrowserNav's.
  */
 public class KtBrowserActivity extends Activity {
     public static final String EXTRA_URL = "url", EXTRA_DRESS = "dress";
-    private static final String HOME = "https://duckduckgo.com/", SEARCH = "https://duckduckgo.com/?q=", PRIVATE = "kt-private";
+    private static final String PRIVATE = "kt-private";
     /** Web views kept alive at once; the tabs beyond are put to sleep (their page and its history kept, opened again when shown). */
     private static final int AWAKE = 5;
 
     /* ---------- a tab ---------- */
     private static final int CHAIN_NONE = 0, CHAIN_APP = 1, CHAIN_LINK = 2;
-    private final class Tab {
+    final class Tab {
         String id = Long.toString(System.nanoTime(), 36); WebView wv; Bundle asleep; final boolean priv; Tab opener; boolean desktop;
         /** The page on screen (committed), what was asked for, the title. */
         String page = "", want = "", title = "";
         /** A window a page asked for, held until its address is known and let through. */
         boolean pending;
+        /** Its start page is the app's own (not a blank window a page opened and writes in itself). */
+        boolean mine;
+        /** Its pages, for Back; when it was last on screen; the address counted in the history last. */
+        final KtBrowserNav.Steps steps = new KtBrowserNav.Steps(); long at; String counted = "";
         /** Who started the load under way: the app itself (every redirect of it goes), or a tapped link (each hop looked at). */
         int chain = CHAIN_NONE; String hopFrom = "";
         long tapAt; volatile String over = ""; final java.util.LinkedHashSet<String> visited = new java.util.LinkedHashSet<>(); final java.util.HashSet<String> refused = new java.util.HashSet<>();
@@ -73,13 +81,14 @@ public class KtBrowserActivity extends Activity {
         volatile CookieManager jar = CookieManager.getInstance();
         Tab(boolean priv) { this.priv = priv; }
         String site() { return KtWebRules.siteOfUrl(page); }
-        String name() { return !title.isEmpty() ? title : !page.isEmpty() ? page : want; }
+        String url() { return page.isEmpty() ? want : page; }
+        boolean home() { return mine && KtBrowserNav.start(url()); }
+        String name() { return KtBrowserNav.start(url()) && title.isEmpty() ? ui.w("newTab", "New tab") : KtBrowserNav.name(title, url()); }
+        String under() { return KtBrowserNav.start(url()) ? "" : KtBrowserNav.under(title, url()); }
     }
     /** What the box asks: the kind of try, where to, the window held for it (null: none). */
     private static final class Ask { final String kind, to; final Tab held; int more; Ask(String kind, String to, Tab held) { this.kind = kind; this.to = to; this.held = held; } }
-    private final List<Tab> tabs = new ArrayList<>(); private Tab cur;
-    /** The pages' states of the tabs left open, for as long as the app runs. */
-    private static final Map<String, Bundle> KEPT = new java.util.HashMap<>();
+    final List<Tab> tabs = new ArrayList<>(); Tab cur;
 
     /** What a probe learnt of each media address: its content type and size (an HLS playlist's size estimated from its lengths and bandwidth). */
     private final Map<String, JSONObject> facts = new java.util.concurrent.ConcurrentHashMap<>();
@@ -118,25 +127,22 @@ public class KtBrowserActivity extends Activity {
         } catch (Exception e) { return 0; }
     }
 
-    private KtBrowserUi ui; private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
-    private LinearLayout root; private FrameLayout stage; private LinearLayout askBox, suggest; private EditText bar; private ImageView reload, lead, star, menuBtn, fwd; private TextView tabCount, grabBtn, doh, findCount; private ProgressBar prog; private LinearLayout bottom, findBar; private EditText findIn; private boolean loading;
+    KtBrowserUi ui; private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    FrameLayout root; private FrameLayout stage; private LinearLayout askBox, top; private View suggest; private EditText bar; private ImageView reload, lead, leave, menuBtn, backBtn, fwd; private TextView tabCount, grabBtn, findCount; private ProgressBar prog; private LinearLayout bottom, findBar; private EditText findIn; private boolean loading;
 
-    /* ---------- DNS over HTTPS: its light on the bar, its sheet ---------- */
+    /* ---------- DNS over HTTPS: its sheet, reached from the menu and the site's ---------- */
     private static volatile KtBrowserActivity shown;
-    static void dohEvent(String json) { KtBrowserActivity a = shown; if (a != null) a.h.post(() -> { a.paintDoh(); if (a.dohSheet != null) a.fillDoh(false); }); }
-    private void paintDoh() {
-        if (doh == null) return; String st = KrDoh.browserOn() ? KrDoh.state : "off";
-        doh.setTextColor("ok".equals(st) ? ui.good() : "failed".equals(st) ? ui.error() : "resolving".equals(st) ? ui.busy() : ui.muted());
-        doh.setText("ok".equals(st) ? "DoH ✓" : "failed".equals(st) ? "DoH ✕" : "resolving".equals(st) ? "DoH …" : "DoH"); doh.setContentDescription(ui.w("dohTitle", "DNS over HTTPS"));
-    }
+    static void dohEvent(String json) { KtBrowserActivity a = shown; if (a != null) a.h.post(() -> { if (a.dohSheet != null) a.fillDoh(false); }); }
+    /** How it fares, in a word. */
+    private String dohSaid() { String st = KrDoh.browserOn() ? KrDoh.state : "off"; return "ok".equals(st) ? ui.w("dohOk", "Working") : "failed".equals(st) ? ui.w("dohFailed", "Failed: {e}", "e", "").replaceAll("[\\s:：]+$", "") : "resolving".equals(st) ? ui.w("dohResolving", "Resolving…") : "off".equals(st) ? ui.w("dohIsOff", "Off") : ui.w("dohReady", "Ready, nothing asked yet"); }
     private Dialog dohSheet; private LinearLayout dohRows;
     /** The state with its light, the page, the app's proxy, each resolver with how it last fared (filled again while a test runs), the last events. */
     private void dohDialog() {
         dohRows = ui.col();
         LinearLayout acts = ui.pair(ui.button(ui.w(KrDoh.browserOn() ? "dohOff" : "dohOn", KrDoh.browserOn() ? "Turn off" : "Turn on"), false, v -> {
                 // (The browser's own switch: apart from the app's Settings, which it neither reads nor changes.)
-                String np = KrDoh.browserOn() ? "off" : "auto"; KrDoh.browserProvider = np; getSharedPreferences("kt", MODE_PRIVATE).edit().putString("dohBrowser", np).apply(); paintDoh(); if (dohSheet != null) dohSheet.dismiss(); h.postDelayed(this::again, 900); }),
-            ui.button(ui.w("dohTest", "Test"), true, v -> { fillDoh(true); new Thread(() -> { try { KrDoh.browser(() -> KrDoh.probe()); } catch (Exception ignored) {} h.post(() -> { paintDoh(); fillDoh(false); }); }, "kt-doh-probe").start(); }));
+                String np = KrDoh.browserOn() ? "off" : "auto"; KrDoh.browserProvider = np; getSharedPreferences("kt", MODE_PRIVATE).edit().putString("dohBrowser", np).apply(); if (dohSheet != null) dohSheet.dismiss(); h.postDelayed(this::again, 900); }),
+            ui.button(ui.w("dohTest", "Test"), true, v -> { fillDoh(true); new Thread(() -> { try { KrDoh.browser(() -> KrDoh.probe()); } catch (Exception ignored) {} h.post(() -> { fillDoh(false); }); }, "kt-doh-probe").start(); }));
         fillDoh(false); Dialog d = ui.sheet(ui.w("dohTitle", "DNS over HTTPS"), dohRows, acts); d.setOnDismissListener(x -> { dohSheet = null; dohRows = null; }); dohSheet = d; d.show();
     }
     private void dohRow(int light, String name, String detail) {
@@ -195,123 +201,279 @@ public class KtBrowserActivity extends Activity {
         @android.webkit.JavascriptInterface public void replayed(int i) { h.post(() -> { replayAt = Math.max(replayAt, i); say(ui.w("step", "Step {n}", "n", ui.n(i))); /* (a step that opens something on the same page — a dialog —: the next one looked for there too) */ h.postDelayed(() -> { if (replay != null && t.wv != null) t.wv.evaluateJavascript(replayJs(replay, replayAt), null); }, 1600); }); }
         @android.webkit.JavascriptInterface public void missing(int i) { h.post(() -> say(ui.w("stepMissing", "The same button was not found; go on by hand"))); }
     }
-    private void say(String m) { try { Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) {} }
+    void say(String m) { try { Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) {} }
     private String rule(String site) { return KtBrowserStore.rule(this, site); }
-    private void copy(String s) { try { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("url", s)); say(ui.w("copied", "Copied")); } catch (Throwable ignored) {} }
+    void copy(String s) { try { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("url", s)); say(ui.w("copied", "Copied")); } catch (Throwable ignored) {} }
 
     /* ---------- the screen ---------- */
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); try { String d = getIntent().getStringExtra(EXTRA_DRESS); if (d != null) { JSONObject o = new JSONObject(d); KtBrowserStore.keepDress(this, o.optJSONObject("words"), o.optJSONObject("look")); } } catch (Exception ignored) {}
         ui = new KtBrowserUi(this, KtBrowserStore.dress(this)); adBlock = KtBrowserStore.adblock(this); bars();
-        root = ui.col(); root.setBackgroundColor(ui.bg()); root.setFitsSystemWindows(true); root.setFocusableInTouchMode(true); /* (the address is not what is focused first) */ root.setLayoutDirection(ui.rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        root.addView(topBar(), KtBrowserUi.lp(KtBrowserUi.FULL, KtBrowserUi.WRAP));
-        prog = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); prog.setMax(100); prog.setProgressTintList(android.content.res.ColorStateList.valueOf(ui.accent())); prog.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)); prog.setVisibility(View.INVISIBLE); root.addView(prog, KtBrowserUi.lp(KtBrowserUi.FULL, ui.dp(3)));
-        stage = new FrameLayout(this); root.addView(stage, new LinearLayout.LayoutParams(KtBrowserUi.FULL, 0, 1f));
-        bottom = bottomBar(); root.addView(bottom, KtBrowserUi.lp(KtBrowserUi.FULL, ui.dp(56))); findBar = findBar(); findBar.setVisibility(View.GONE); root.addView(findBar, KtBrowserUi.lp(KtBrowserUi.FULL, ui.dp(56)));
-        setContentView(root); paintDoh();
+        root = new FrameLayout(this) { @Override public boolean dispatchTouchEvent(MotionEvent e) { if (e.getActionMasked() == MotionEvent.ACTION_DOWN && snack != null && outside(snack, e)) noSnack(); return super.dispatchTouchEvent(e); } };
+        root.setBackgroundColor(ui.bg()); root.setFitsSystemWindows(true); root.setFocusableInTouchMode(true); /* (the address is not what is focused first) */ root.setLayoutDirection(ui.rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        stage = new FrameLayout(this); root.addView(stage); pullView = ui.iconView("reload", ui.onAccent(), 20); pullView.setBackground(ui.shape(ui.accent(), 20)); pullView.setElevation(ui.dp(4)); pullView.setVisibility(View.GONE); stage.addView(pullView, new FrameLayout.LayoutParams(ui.dp(40), ui.dp(40), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        prog = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); prog.setMax(100); prog.setProgressTintList(android.content.res.ColorStateList.valueOf(ui.accent())); prog.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)); prog.setVisibility(View.INVISIBLE); root.addView(prog);
+        top = topBar(); root.addView(top); bottom = bottomBar(); root.addView(bottom); findBar = findBar(); findBar.setVisibility(View.GONE); root.addView(findBar); low = KtBrowserStore.prefs(this).optBoolean("bottom"); pull = new KtBrowserNav.Pull(ui.dp(64));
+        // (The keyboard over a page's own field: the row of buttons makes room for it.)
+        root.addOnLayoutChangeListener((v, l, t, r, b2, ol, ot, or, ob) -> { if (r - l != or - ol) tallest = 0; tallest = Math.max(tallest, b2 - t); boolean k = tallest - (b2 - t) > ui.dp(140); if (k != keys) { keys = k; h.post(this::place); } });
+        setContentView(root); place(); android.webkit.WebIconDatabase icons = null; try { icons = android.webkit.WebIconDatabase.getInstance(); icons.open(getCacheDir().getPath()); /* (asked for once: the web view then tells each page's icon) */ } catch (Throwable ignored) {}
         // The tabs left open before, each asleep until it is shown; then what the app asked for: a way to replay, an address, or nothing (the tab last on screen).
-        JSONArray kept = KtBrowserStore.tabs(this); for (int i = 0; i < kept.length(); i++) { JSONObject o = kept.optJSONObject(i); if (o == null || o.optString("url").isEmpty()) continue; Tab t = new Tab(false); t.id = o.optString("id", t.id); t.want = t.page = o.optString("url"); t.title = o.optString("title"); t.desktop = o.optBoolean("desktop"); t.asleep = KEPT.remove(t.id); tabs.add(t); }
-        String start = getIntent().getStringExtra(EXTRA_URL); if (start == null) start = "";
-        try { String r = getIntent().getStringExtra("replay"); if (r != null) { JSONObject o = new JSONObject(r); replayId = o.optString("id"); replay = o.getJSONArray("trail"); if (replay.length() > 0) start = replay.getJSONObject(0).optString("url", start); say(ui.w("relinkStart", "Getting a new link the same way…")); h.postDelayed(() -> { if (replay != null) { say(ui.w("relinkNone", "No new link was found")); replayEvent(null); finish(); } }, 120000); } } catch (Exception ignored) { replay = null; }
+        JSONArray kept = KtBrowserStore.tabs(this); Map<Tab, String> from = new java.util.HashMap<>(); for (int i = 0; i < kept.length(); i++) { JSONObject o = kept.optJSONObject(i); if (o == null || o.optString("url").isEmpty()) continue; Tab t = new Tab(false); t.id = o.optString("id", t.id); t.want = t.page = o.optString("url"); t.title = o.optString("title"); t.desktop = o.optBoolean("desktop"); t.at = o.optLong("at"); t.mine = true; tabs.add(t); from.put(t, o.optString("from")); }
+        for (Map.Entry<Tab, String> e : from.entrySet()) for (Tab t : tabs) if (t.id.equals(e.getValue())) e.getKey().opener = t;
+        String start = getIntent().getStringExtra(EXTRA_URL); if (start == null || b != null) start = ""; /* (made again by Android: what it was opened for is a tab already) */
+        try { String r = getIntent().getStringExtra("replay"); if (r != null && b == null) { JSONObject o = new JSONObject(r); replayId = o.optString("id"); replay = o.getJSONArray("trail"); if (replay.length() > 0) start = replay.getJSONObject(0).optString("url", start); say(ui.w("relinkStart", "Getting a new link the same way…")); h.postDelayed(() -> { if (replay != null) { say(ui.w("relinkNone", "No new link was found")); replayEvent(null); finish(); } }, 120000); } } catch (Exception ignored) { replay = null; }
         if (replay != null) { replayTab = new Tab(false); tabs.add(replayTab); show(replayTab); go(start); return; }
-        if (start.isEmpty() && !tabs.isEmpty()) { show(tabs.get(Math.max(0, Math.min(tabs.size() - 1, KtBrowserStore.activeTab(this))))); return; }
+        // (-1: the start page was on screen.)
+        int at = KtBrowserStore.activeTab(this); if (start.isEmpty() && at >= 0 && !tabs.isEmpty()) { show(tabs.get(Math.min(tabs.size() - 1, at))); return; }
         for (Tab t : tabs) if (!start.isEmpty() && start.equals(t.page)) { show(t); return; }
-        newTab(start.isEmpty() ? HOME : start, false);
+        newTab(start.isEmpty() ? null : start, false);
     }
     /** The system's bars in the page's colours, their icons dark on a light theme. */
     private void bars() { android.view.Window w = getWindow(); w.setStatusBarColor(ui.bg()); w.setNavigationBarColor(ui.bg()); w.getDecorView().setSystemUiVisibility(ui.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (android.os.Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0)); }
     private LinearLayout topBar() {
-        LinearLayout top = ui.line(); top.setPadding(ui.dp(2), ui.dp(4), ui.dp(4), ui.dp(4)); top.addView(ui.iconButton("close", ui.w("close", "Close the browser"), v -> finish()));
-        LinearLayout pill = ui.line(); pill.setBackground(ui.shape(ui.box(), 24)); pill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR); lead = ui.iconView("globe", ui.muted(), 18); pill.addView(lead, KtBrowserUi.lp(ui.dp(38), ui.dp(48)));
-        bar = new EditText(this); bar.setSingleLine(true); bar.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI); bar.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI); bar.setTextSize(15); bar.setBackground(null); bar.setPadding(0, 0, 0, 0); bar.setTextColor(ui.fg()); bar.setHintTextColor(ui.muted()); bar.setHint(ui.w("address", "Address or search")); bar.setSelectAllOnFocus(true); bar.setTextDirection(View.TEXT_DIRECTION_LTR);
+        LinearLayout l = ui.line(); l.setBackgroundColor(ui.bg()); l.setClickable(true); l.setPadding(ui.dp(2), ui.dp(4), ui.dp(2), ui.dp(4)); l.addView(leave = ui.iconButton("close", ui.w("close", "Close the browser"), v -> finish()));
+        Pill pill = new Pill(); pill.setBackground(ui.shape(ui.box(), 24)); pill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR); lead = ui.iconButton("search", "", v -> { if (cur != null && !cur.home()) siteSheet(); else bar.requestFocus(); }); pill.addView(lead, KtBrowserUi.lp(ui.dp(48), ui.dp(48)));
+        bar = new EditText(this) {
+            // (Back while typing: the keyboard and the suggestions go together.)
+            @Override public boolean onKeyPreIme(int k, KeyEvent e) { if (k == KeyEvent.KEYCODE_BACK && e.getAction() == KeyEvent.ACTION_UP && hasFocus()) { untype(); return true; } return super.onKeyPreIme(k, e); }
+        };
+        bar.setSingleLine(true); bar.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI); bar.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI); bar.setTextSize(15); bar.setBackground(null); bar.setPadding(0, 0, 0, 0); bar.setTextColor(ui.fg()); bar.setHintTextColor(ui.muted()); bar.setHint(ui.w("address", "Address or search")); bar.setSelectAllOnFocus(true); bar.setTextDirection(View.TEXT_DIRECTION_LTR);
         bar.setOnEditorActionListener((v, id, ev) -> { if (id == EditorInfo.IME_ACTION_GO || (ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER)) { go(bar.getText().toString()); return true; } return false; });
-        bar.setOnFocusChangeListener((v, f) -> { if (f) { if (cur != null) bar.setText(cur.page.isEmpty() ? cur.want : cur.page); bar.selectAll(); suggest(""); } else { paintBar(); noSuggest(); } });
-        bar.addTextChangedListener(new android.text.TextWatcher() { @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {} @Override public void onTextChanged(CharSequence s, int a, int b, int c) { if (bar.hasFocus()) suggest(s.toString()); } @Override public void afterTextChanged(android.text.Editable e) {} });
-        pill.addView(bar, new LinearLayout.LayoutParams(0, ui.dp(48), 1f)); reload = ui.iconButton("reload", ui.w("reload", "Reload"), v -> { if (cur == null || cur.wv == null) return; if (loading) cur.wv.stopLoading(); else again(); }); pill.addView(reload);
-        top.addView(pill, new LinearLayout.LayoutParams(0, ui.dp(48), 1f));
-        FrameLayout count = new FrameLayout(this); tabCount = ui.text("1", 13, ui.fg(), true); tabCount.setGravity(Gravity.CENTER); tabCount.setTextAlignment(View.TEXT_ALIGNMENT_CENTER); android.graphics.drawable.GradientDrawable edge = ui.shape(Color.TRANSPARENT, 7); edge.setStroke(ui.dp(2), ui.fg()); tabCount.setBackground(edge); FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(ui.dp(26), ui.dp(26), Gravity.CENTER); count.addView(tabCount, cp);
-        count.setBackground(ui.press(0, 24)); count.setClickable(true); count.setFocusable(true); count.setOnClickListener(v -> tabsSheet()); KtBrowserUi.role(count); top.addView(count, KtBrowserUi.lp(ui.dp(48), ui.dp(48))); return top;
+        bar.setOnFocusChangeListener((v, f) -> { slide(false); if (f && cur != null) { bar.setText(cur.home() ? "" : cur.url()); bar.selectAll(); } leave.setVisibility(f ? View.GONE : View.VISIBLE); place(); paintBar(); if (f) suggest(); else noSuggest(); });
+        KtBrowserUi.typed(bar, s -> { if (bar.hasFocus()) { paintBar(); suggest(); } });
+        pill.addView(bar, new LinearLayout.LayoutParams(0, ui.dp(48), 1f)); reload = ui.iconButton("reload", ui.w("reload", "Reload"), v -> { if (bar.hasFocus()) { bar.setText(""); return; } if (cur == null || cur.wv == null) return; if (loading) cur.wv.stopLoading(); else again(); }); pill.addView(reload);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ui.dp(48), 1f); p.setMarginEnd(ui.dp(4)); p.setMarginStart(ui.dp(4)); l.addView(pill, p); return l;
     }
+    /** The address's pill: pushed sideways, the tab beside it (the private ones among themselves). */
+    private final class Pill extends LinearLayout {
+        private float x0, y0; private boolean on; private final int slop = android.view.ViewConfiguration.get(KtBrowserActivity.this).getScaledTouchSlop() * 2;
+        Pill() { super(KtBrowserActivity.this); setGravity(Gravity.CENTER_VERTICAL); }
+        @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) { x0 = e.getRawX(); y0 = e.getRawY(); on = false; }
+            else if (e.getActionMasked() == MotionEvent.ACTION_MOVE && !on && !bar.hasFocus() && Math.abs(e.getRawX() - x0) > slop && Math.abs(e.getRawX() - x0) > 2 * Math.abs(e.getRawY() - y0)) { on = true; x0 = e.getRawX(); }
+            return on;
+        }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (!on) return super.onTouchEvent(e); float d = e.getRawX() - x0; Tab to = beside(d < 0 == !ui.rtl ? 1 : -1);
+            if (e.getActionMasked() == MotionEvent.ACTION_MOVE) { setTranslationX(to == null ? d / 5 : d); setAlpha(to == null ? 1 : Math.max(.3f, 1 - Math.abs(d) / getWidth())); }
+            else if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) { on = false; if (e.getActionMasked() == MotionEvent.ACTION_UP && to != null && Math.abs(d) > ui.dp(72)) { show(to); setTranslationX(-Math.signum(d) * ui.dp(96)); setAlpha(.3f); } animate().translationX(0).alpha(1).setDuration(180); }
+            return true;
+        }
+    }
+    /** The next tab of the same kind (step 1), or the one before (-1); null at the end. */
+    private Tab beside(int step) { for (int i = tabs.indexOf(cur) + step; cur != null && i >= 0 && i < tabs.size(); i += step) if (tabs.get(i).priv == cur.priv) return tabs.get(i); return null; }
     private LinearLayout bottomBar() {
-        LinearLayout l = ui.line(); l.setPadding(ui.dp(4), 0, ui.dp(4), 0); l.setGravity(Gravity.CENTER);
-        View[] vs = { ui.iconButton("back", ui.w("back", "Back"), v -> back()), fwd = ui.iconButton("forward", ui.w("forward", "Forward"), v -> { if (cur != null && cur.wv != null && cur.wv.canGoForward()) { cur.chain = CHAIN_APP; cur.wv.goForward(); } }),
-            grabBtn = ui.button(ui.w("grab", "Grab"), false, v -> grab()), doh = ui.button("DoH", false, v -> dohDialog()), star = ui.iconButton("bookmark", ui.w("bookmark", "Add a bookmark"), v -> mark()), menuBtn = ui.iconButton("menu", ui.w("menu", "Menu"), v -> menu()) };
-        doh.setBackground(ui.press(0, 24)); doh.setTextSize(12); doh.setPadding(ui.dp(4), 0, ui.dp(4), 0); doh.setMinWidth(ui.dp(48));
+        LinearLayout l = ui.line(); l.setBackgroundColor(ui.bg()); l.setClickable(true); l.setPadding(ui.dp(4), 0, ui.dp(4), 0); l.setGravity(Gravity.CENTER);
+        backBtn = ui.iconButton("back", ui.w("back", "Back"), v -> back()); backBtn.setOnLongClickListener(v -> { stepsSheet(true); return true; }); fwd = ui.iconButton("forward", ui.w("forward", "Forward"), v -> { if (cur != null) step(cur.steps.forward()); }); fwd.setOnLongClickListener(v -> { stepsSheet(false); return true; });
+        FrameLayout count = new FrameLayout(this); tabCount = ui.text("1", 13, ui.fg(), true); tabCount.setGravity(Gravity.CENTER); tabCount.setTextAlignment(View.TEXT_ALIGNMENT_CENTER); android.graphics.drawable.GradientDrawable edge = ui.shape(Color.TRANSPARENT, 7); edge.setStroke(ui.dp(2), ui.fg()); tabCount.setBackground(edge); count.addView(tabCount, new FrameLayout.LayoutParams(ui.dp(26), ui.dp(26), Gravity.CENTER));
+        count.setLayoutParams(KtBrowserUi.lp(ui.dp(48), ui.dp(48))); count.setBackground(ui.press(0, 24)); count.setClickable(true); count.setFocusable(true); count.setOnClickListener(v -> tabsPanel(cur != null && cur.priv)); count.setOnLongClickListener(v -> { if (cur != null && cur.priv) privateTab(); else newTab(null, false); return true; }); KtBrowserUi.role(count);
+        View[] vs = { backBtn, fwd, grabBtn = ui.button(ui.w("grab", "Grab"), false, v -> grab()), count, menuBtn = ui.iconButton("menu", ui.w("menu", "Menu"), v -> menu()) };
         for (int i = 0; i < vs.length; i++) { if (i > 0) { View gap = new View(this); l.addView(gap, new LinearLayout.LayoutParams(0, 1, 1f)); } l.addView(vs[i]); } return l;
     }
+
+    /* ---------- where the bars stand ---------- */
+    /** The address bar under the page (the user's choice); a keyboard is open over a page. */
+    private boolean low, keys, away; private int tallest; private long still; private final KtBrowserNav.Bars bars = new KtBrowserNav.Bars();
+    private int over() { return low ? 0 : ui.dp(56); }
+    private int under() { return (low ? ui.dp(56) : 0) + (bar.hasFocus() || keys && findBar.getVisibility() != View.VISIBLE ? 0 : ui.dp(56)); }
+    private static FrameLayout.LayoutParams at(int height, int gravity, int top, int bottom) { FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(KtBrowserUi.FULL, height, gravity); p.topMargin = top; p.bottomMargin = bottom; return p; }
+    /** Everything in its place, the bars there or away. */
+    private void place() {
+        stage.animate().cancel(); top.animate().cancel(); bottom.animate().cancel(); int bar56 = ui.dp(56), u = under(), rows = u - (low ? bar56 : 0); boolean f = findBar.getVisibility() == View.VISIBLE; bottom.setVisibility(rows == 0 || f ? View.GONE : View.VISIBLE);
+        stage.setTranslationY(0); stage.setLayoutParams(at(KtBrowserUi.FULL, Gravity.TOP, away ? 0 : over(), away ? 0 : u)); top.setLayoutParams(at(bar56, low ? Gravity.BOTTOM : Gravity.TOP, 0, low ? rows : 0)); bottom.setLayoutParams(at(bar56, Gravity.BOTTOM, 0, 0)); findBar.setLayoutParams(at(bar56, Gravity.BOTTOM, 0, 0)); prog.setLayoutParams(at(ui.dp(3), low ? Gravity.BOTTOM : Gravity.TOP, away ? 0 : over(), low && !away ? u : 0));
+        top.setTranslationY(away ? low ? u : -bar56 : 0); bottom.setTranslationY(away ? u : 0);
+    }
+    /** The bars slid away, or back. The page keeps one height while they move — made again once, at the start of going or
+     *  the end of coming —, and what is under the finger stays under it: the page moves up by what its own roll takes back. */
+    private void slide(boolean to) {
+        if (to == away) return; if (to && (bar.hasFocus() || keys || findBar.getVisibility() == View.VISIBLE || panel != null || suggest != null || cur == null || cur.ask != null || cur.home() || replay != null || touchRead())) { bars.back(); return; }
+        place(); away = to; still = android.os.SystemClock.uptimeMillis() + 260; int t = over(), u = under(); if (to) stage.setLayoutParams(at(KtBrowserUi.FULL, Gravity.TOP, t, -t));
+        stage.animate().translationY(to ? -t : t).setDuration(170).withEndAction(this::place); top.animate().translationY(to ? low ? u : -t : 0).setDuration(170); bottom.animate().translationY(to ? u : 0).setDuration(170); if (!to) bars.back();
+    }
+    /** (A screen reader goes through what is on the screen: nothing slides away from it.) */
+    private boolean touchRead() { android.view.accessibility.AccessibilityManager m = (android.view.accessibility.AccessibilityManager) getSystemService(ACCESSIBILITY_SERVICE); return m != null && m.isTouchExplorationEnabled(); }
+
+    /* ---------- pulled down to load again ---------- */
+    private KtBrowserNav.Pull pull; private ImageView pullView; private float drawn;
+    private void pullTo(float d) { drawn = d; pullView.setVisibility(d > 0 ? View.VISIBLE : View.GONE); pullView.setTranslationY(d - ui.dp(40)); pullView.setRotation(d * 3); pullView.setAlpha(pull.ready(d) ? 1f : .6f); if (d > 0) pullView.bringToFront(); }
+    /** A finger on the page: told to the tab (a tap is what lets a page open things), to Back's list, to the pull. */
+    private void touched(Tab t, MotionEvent e) {
+        t.steps.touch();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: if (bar.hasFocus()) untype(); if (t == cur) pull.down(e.getRawY(), t.wv.getScrollY() <= 0 && !loading); break;
+            case MotionEvent.ACTION_POINTER_DOWN: pull.cancel(); pullTo(0); break;
+            case MotionEvent.ACTION_MOVE: if (t == cur) { float d = pull.move(e.getRawY(), t.wv.getScrollY() <= 0); if (d != drawn) pullTo(d); } break;
+            case MotionEvent.ACTION_UP: t.tapAt = android.os.SystemClock.uptimeMillis(); if (t == cur) { boolean go = pull.up(drawn); pullTo(0); if (go) again(); } break;
+            case MotionEvent.ACTION_CANCEL: pull.cancel(); pullTo(0); break;
+            default: break;
+        }
+    }
+
+    /* ---------- over the page: the tabs, the lists; a word at the bottom with a way back ---------- */
+    interface Panel { View view(); /** One step inside it; false when it is to be closed. */ boolean back(); /** What it shows has changed. */ void again(); }
+    private Panel panel;
+    /** What is under a panel: not read aloud nor reached by keys while it is covered. */
+    private void covered(boolean on) { for (int i = 0; i < root.getChildCount(); i++) { View v = root.getChildAt(i); if (v == snack || panel != null && v == panel.view()) continue; v.setImportantForAccessibility(on ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO); if (v instanceof android.view.ViewGroup) ((android.view.ViewGroup) v).setDescendantFocusability(on ? android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS : android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS); } }
+    private void open(Panel p) { dropPanel(); if (bar.hasFocus()) untype(); slide(false); panel = p; covered(true); root.addView(p.view(), new FrameLayout.LayoutParams(KtBrowserUi.FULL, KtBrowserUi.FULL)); p.view().setAlpha(0); p.view().animate().alpha(1).setDuration(120); noSnack(); }
+    private void dropPanel() { if (panel == null) return; View v = panel.view(); panel = null; try { ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(), 0); } catch (Exception ignored) {} root.removeView(v); covered(false); root.requestFocus(); }
+    void closePanel() {
+        if (panel == null) return; dropPanel();
+        // (Every tab closed in the grid: the start page.)
+        if (cur == null && !isFinishing()) { if (tabs.isEmpty()) newTab(null, false); else show(tabs.get(tabs.size() - 1)); } if (home != null && home.getVisibility() == View.VISIBLE) home.fill(); paintBar();
+    }
+    void tabsPanel(boolean priv) { shoot(cur); open(new KtBrowserTabs(this, priv)); }
+    void lists(boolean marks, String folder) { open(new KtBrowserLists(this, marks, folder)); }
+    private LinearLayout snack; private final Runnable snackOff = this::noSnack;
+    private static boolean outside(View v, MotionEvent e) { android.graphics.Rect r = new android.graphics.Rect(); return !v.getGlobalVisibleRect(r) || !r.contains((int) e.getRawX(), (int) e.getRawY()); }
+    void noSnack() { h.removeCallbacks(snackOff); if (snack != null) { root.removeView(snack); snack = null; } }
+    void snack(String said, String act, Runnable on) {
+        noSnack(); LinearLayout l = ui.line(); l.setBackground(ui.shape(ui.high(), 16)); l.setElevation(ui.dp(8)); l.setPaddingRelative(ui.dp(16), 0, ui.dp(4), 0); l.setMinimumHeight(ui.dp(52)); l.setClickable(true); TextView t = ui.text(said, 14, ui.fg(), false); t.setMaxLines(2); t.setPadding(0, ui.dp(8), 0, ui.dp(8)); l.addView(t, KtBrowserUi.grow());
+        if (act != null) { TextView b = ui.button(act, false, v -> { noSnack(); on.run(); }); b.setBackground(ui.press(0, 12)); b.setTextColor(ui.accent()); l.addView(b); } FrameLayout.LayoutParams p = at(KtBrowserUi.WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, (panel != null ? ui.dp(72) : away ? 0 : under()) + ui.dp(8)); p.width = Math.min(getResources().getDisplayMetrics().widthPixels - ui.dp(16), ui.dp(480)); snack = l; root.addView(l, p); l.announceForAccessibility(said); h.postDelayed(snackOff, act == null ? 2500 : 6000);
+    }
     private LinearLayout findBar() {
-        LinearLayout l = ui.line(); l.setPadding(ui.dp(8), ui.dp(4), ui.dp(4), ui.dp(4)); findIn = new EditText(this); findIn.setSingleLine(true); findIn.setTextSize(15); findIn.setTextColor(ui.fg()); findIn.setHintTextColor(ui.muted()); findIn.setHint(ui.w("find", "Find in page")); findIn.setBackground(ui.shape(ui.box(), 24)); findIn.setPadding(ui.dp(16), 0, ui.dp(16), 0); findIn.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        LinearLayout l = ui.line(); l.setBackgroundColor(ui.bg()); l.setClickable(true); l.setPadding(ui.dp(8), ui.dp(4), ui.dp(4), ui.dp(4)); findIn = new EditText(this); findIn.setSingleLine(true); findIn.setTextSize(15); findIn.setTextColor(ui.fg()); findIn.setHintTextColor(ui.muted()); findIn.setHint(ui.w("find", "Find in page")); findIn.setBackground(ui.shape(ui.box(), 24)); findIn.setPadding(ui.dp(16), 0, ui.dp(16), 0); findIn.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         findIn.addTextChangedListener(new android.text.TextWatcher() { @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {} @Override public void onTextChanged(CharSequence s, int a, int b, int c) { if (cur != null && cur.wv != null) { if (s.length() == 0) { cur.wv.clearMatches(); findCount.setText(""); } else cur.wv.findAllAsync(s.toString()); } } @Override public void afterTextChanged(android.text.Editable e) {} });
         findIn.setOnEditorActionListener((v, id, ev) -> { if (cur != null && cur.wv != null) cur.wv.findNext(true); return true; });
         l.addView(findIn, new LinearLayout.LayoutParams(0, ui.dp(48), 1f)); findCount = ui.addr("", 13, ui.muted(), false); findCount.setPadding(ui.dp(8), 0, ui.dp(4), 0); l.addView(findCount);
         l.addView(ui.iconButton("up", ui.w("prev", "Previous"), v -> { if (cur != null && cur.wv != null) cur.wv.findNext(false); })); l.addView(ui.iconButton("down", ui.w("next", "Next"), v -> { if (cur != null && cur.wv != null) cur.wv.findNext(true); })); l.addView(ui.iconButton("close", ui.w("dontOpen", "Close"), v -> find(false))); return l;
     }
     private void find(boolean on) {
-        findBar.setVisibility(on ? View.VISIBLE : View.GONE); bottom.setVisibility(on ? View.GONE : View.VISIBLE); if (cur == null || cur.wv == null) return;
+        if (on) slide(false); findBar.setVisibility(on ? View.VISIBLE : View.GONE); place(); if (cur == null || cur.wv == null) return; if (!on && findIn.length() == 0 && !findIn.hasFocus()) return;
         InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (on) { cur.wv.setFindListener((active, count, done) -> { if (done) findCount.setText(count == 0 ? ui.w("findNone", "Nothing found") : ui.n(active + 1) + " / " + ui.n(count)); }); findIn.setText(""); findIn.requestFocus(); im.showSoftInput(findIn, 0); } else { cur.wv.clearMatches(); im.hideSoftInputFromWindow(findIn.getWindowToken(), 0); }
     }
     /** The bar, the counts and the buttons as the tab on screen has them. */
     private void paintBar() {
-        if (cur == null) return; Tab t = cur; String u = t.page.isEmpty() ? t.want : t.page;
-        if (!bar.hasFocus()) { bar.setText(u.replaceFirst("(?i)^https://", "")); bar.setSelection(0); }
-        lead.setImageDrawable(ui.new Icon(t.priv ? "private" : "globe", t.priv ? ui.accent() : ui.muted(), ui.dp(18))); lead.setContentDescription(t.priv ? ui.w("private", "Private tab") : null);
-        reload.setImageDrawable(ui.new Icon(loading ? "close" : "reload", ui.fg(), ui.dp(20))); reload.setContentDescription(loading ? ui.w("stop", "Stop") : ui.w("reload", "Reload"));
-        tabCount.setText(ui.n(tabs.size())); ((View) tabCount.getParent()).setContentDescription(ui.w("tabsN", "Open tabs: {n}", "n", ui.n(tabs.size())));
-        boolean kept = KtBrowserStore.marked(this, u); star.setImageDrawable(ui.new Icon(kept ? "marked" : "bookmark", kept ? ui.accent() : ui.fg(), ui.dp(22))); star.setContentDescription(kept ? ui.w("unbookmark", "Remove the bookmark") : ui.w("bookmark", "Add a bookmark"));
-        fwd.setAlpha(t.wv != null && t.wv.canGoForward() ? 1f : .38f); int n; synchronized (t.media) { n = t.media.size(); } grabBtn.setText(ui.w("grab", "Grab") + (n > 0 ? " · " + ui.n(n) : "")); grabBtn.setContentDescription(ui.w("grabHint", "Grab links; media seen on this page: {n}", "n", ui.n(n)));
-        KtBrowserUi.Icon m = ui.new Icon("menu", ui.fg(), ui.dp(22)); m.badge = t.dropped.isEmpty() ? "" : ui.n(Math.min(99, t.dropped.size())); menuBtn.setImageDrawable(m);
+        if (cur == null) return; Tab t = cur; boolean typing = bar.hasFocus(), start = t.home(); String u = t.url();
+        if (!typing) { bar.setText(start ? "" : KtBrowserNav.bare(u)); bar.setSelection(0); }
+        // (The site's own sheet behind it: a lock, or a word of warning; how many tries were stopped.)
+        boolean plain = u.regionMatches(true, 0, "http:", 0, 5); KtBrowserUi.Icon li = ui.new Icon(start || typing ? "search" : t.priv ? "private" : plain ? "info" : "lock", plain && !typing && !start ? ui.error() : t.priv ? ui.accent() : ui.muted(), ui.dp(18)); li.badge = start || typing || t.dropped.isEmpty() ? "" : ui.n(Math.min(99, t.dropped.size())); lead.setImageDrawable(li); lead.setContentDescription(start || typing ? ui.w("address", "Address or search") : ui.w("siteSheet", "About this site"));
+        boolean clear = typing && bar.length() > 0; reload.setVisibility(clear || !typing && !start ? View.VISIBLE : View.GONE); reload.setImageDrawable(ui.new Icon(clear || loading ? "close" : "reload", ui.fg(), ui.dp(20))); reload.setContentDescription(clear ? ui.w("clear", "Clear") : loading ? ui.w("stop", "Stop") : ui.w("reload", "Reload"));
+        int kin = 0; for (Tab x : tabs) if (x.priv == t.priv) kin++; tabCount.setText(kin > 99 ? ui.n(99) + "+" : ui.n(kin)); tabCount.setTextSize(kin > 99 ? 9 : 13); ((View) tabCount.getParent()).setContentDescription(ui.w("tabsN", "Open tabs: {n}", "n", ui.n(kin)));
+        backBtn.setAlpha(t.steps.back() >= 0 || t.opener != null && tabs.contains(t.opener) ? 1f : .38f); fwd.setAlpha(t.steps.forward() >= 0 ? 1f : .38f);
+        int n; synchronized (t.media) { n = t.media.size(); } grabBtn.setAlpha(start ? .38f : 1f); grabBtn.setEnabled(!start); grabBtn.setText(ui.w("grab", "Grab") + (n > 0 ? " · " + ui.n(n) : "")); grabBtn.setContentDescription(ui.w("grabHint", "Grab links; media seen on this page: {n}", "n", ui.n(n)));
+        boolean showHome = start; if (showHome && home == null) { home = new KtBrowserHome(this); stage.addView(home, 0, new FrameLayout.LayoutParams(KtBrowserUi.FULL, KtBrowserUi.FULL)); }
+        if (home != null && (showHome ? home.getVisibility() != View.VISIBLE || homeOf != t : home.getVisibility() == View.VISIBLE)) { home.setVisibility(showHome ? View.VISIBLE : View.GONE); homeOf = showHome ? t : null; if (showHome) { slide(false); home.fill(); home.scrollTo(0, 0); } } if (t.wv != null) t.wv.setVisibility(showHome ? View.INVISIBLE : View.VISIBLE);
     }
-    /** Pages opened before or bookmarked that fit what is typed, under the bar. */
-    private void suggest(String q) {
-        noSuggest(); String k = q.trim().toLowerCase(java.util.Locale.ROOT); if (cur == null || k.isEmpty() || q.equals(cur.page)) return; LinearLayout l = ui.col(); java.util.HashSet<String> seen = new java.util.HashSet<>();
-        for (JSONArray a : new JSONArray[] { KtBrowserStore.bookmarks(this), KtBrowserStore.history(this) }) for (int i = 0; i < a.length() && l.getChildCount() < 6; i++) { JSONObject o = a.optJSONObject(i); if (o == null) continue; String u = o.optString("url"), t = o.optString("title"); if (!(u + " " + t).toLowerCase(java.util.Locale.ROOT).contains(k) || !seen.add(u)) continue; l.addView(ui.row(seen.size() > 0 && a.length() > 0 && KtBrowserStore.marked(this, u) ? "bookmark" : "clock", t, u, null, v -> go(u))); }
-        if (l.getChildCount() == 0) return; l.setBackground(ui.shape(ui.bg(), 18)); l.setElevation(ui.dp(6)); l.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4)); FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(KtBrowserUi.FULL, KtBrowserUi.WRAP, Gravity.TOP); p.setMargins(ui.dp(8), ui.dp(4), ui.dp(8), 0); suggest = l; stage.addView(l, p);
+    private KtBrowserHome home; private Tab homeOf;
+    private void untype() { bar.clearFocus(); root.requestFocus(); try { ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(bar.getWindowToken(), 0); } catch (Exception ignored) {} }
+    /** What fits the words typed, over the page: open tabs, bookmarks, pages opened before, then the search; nothing typed yet — the link in the clipboard, the pages opened most. */
+    private void suggest() {
+        noSuggest(); if (cur == null) return; String q = bar.getText().toString().trim(); boolean none = q.isEmpty() || !cur.home() && q.equals(cur.url()); LinearLayout l = ui.col(); l.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(12)); List<KtBrowserNav.Page> all = new ArrayList<>();
+        if (none) {
+            if (linkHeld()) l.addView(ui.row("paste", ui.w("pasteGo", "Paste and go"), null, null, v -> { String s = clip(); if (!s.isEmpty()) go(s); }));
+            if (!cur.home() && !cur.priv) { JSONArray a = KtBrowserStore.history(this); for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); all.add(new KtBrowserNav.Page("seen", "", o.optString("url"), o.optString("title"), o.optInt("n", 1))); } java.util.Collections.sort(all, (x, y) -> y.n - x.n); java.util.HashSet<String> sites = new java.util.HashSet<>(); sites.add(KtBrowserNav.host(cur.page)); int n = 0; for (KtBrowserNav.Page p : all) if (n < 6 && sites.add(KtBrowserNav.host(p.url))) { l.addView(found(p)); n++; } }
+        } else {
+            for (Tab t : tabs) if (t != cur && t.priv == cur.priv && !KtBrowserNav.start(t.url())) all.add(new KtBrowserNav.Page("tab", t.id, t.url(), t.title, 0));
+            JSONArray a = KtBrowserStore.bookmarks(this); for (int i = 0; i < a.length(); i++) all.add(new KtBrowserNav.Page("mark", "", a.optJSONObject(i).optString("url"), a.optJSONObject(i).optString("title"), 0)); a = KtBrowserStore.history(this); for (int i = 0; i < a.length(); i++) all.add(new KtBrowserNav.Page("seen", "", a.optJSONObject(i).optString("url"), a.optJSONObject(i).optString("title"), a.optJSONObject(i).optInt("n", 1)));
+            for (KtBrowserNav.Page p : KtBrowserNav.suggest(q, all, 7)) l.addView(found(p)); String[] e = KtBrowserStore.engine(this); String to = KtWebRules.addressOf(q, e[1]); boolean search = to.startsWith(e[1]);
+            if (!search && !to.startsWith("magnet")) l.addView(ui.row("globe", ui.w("openIt", "Open {url}", "url", "\u2068" + KtBrowserNav.bare(to) + "\u2069"), null, null, v -> go(q))); l.addView(ui.row("search", ui.w("searchFor", "Search for «{q}»", "q", "\u2068" + q + "\u2069"), e[0], null, v -> go(e[1] + android.net.Uri.encode(q))));
+        }
+        // (The field at the bottom: the list stands on it, the best fit nearest the thumb.)
+        if (l.getChildCount() == 0) return; if (low) { for (int i = l.getChildCount() - 1; i >= 0; i--) { View v = l.getChildAt(i); l.removeViewAt(i); l.addView(v); } l.setGravity(Gravity.BOTTOM); }
+        android.widget.ScrollView sv = new android.widget.ScrollView(this); sv.setFillViewport(low); sv.setBackgroundColor(ui.bg()); sv.setClickable(true); sv.addView(l); suggest = sv; stage.addView(sv, new FrameLayout.LayoutParams(KtBrowserUi.FULL, none && cur.home() ? KtBrowserUi.WRAP : KtBrowserUi.FULL, low ? Gravity.BOTTOM : Gravity.TOP)); if (low) sv.post(() -> sv.fullScroll(View.FOCUS_DOWN));
+    }
+    private View found(KtBrowserNav.Page p) {
+        boolean tab = p.kind.equals("tab"); String name = KtBrowserNav.name(p.title, p.url), under = KtBrowserNav.under(p.title, p.url);
+        View into = tab ? null : ui.iconButton("into", ui.w("intoField", "Put in the address field"), v -> { bar.setText(p.url); bar.setSelection(p.url.length()); });
+        return ui.rowOf(ui.site(p.url, 28), name, tab ? ui.w("goToTab", "Go to that tab") + (under.isEmpty() ? "" : " · \u2066" + under + "\u2069") : (p.kind.equals("mark") ? "★ " : "") + under, into, v -> { if (!tab) { go(p.url); return; } untype(); for (Tab t : tabs) if (t.id.equals(p.id)) { Tab was = cur; show(t); if (was.home() && !was.priv) closeQuietly(was); return; } });
     }
     private void noSuggest() { if (suggest != null) { stage.removeView(suggest); suggest = null; } }
+    /** Whether the clipboard holds a link — by what it says of itself; its text is read on a tap only («{app} pasted from your clipboard» is Android's word for that). */
+    private boolean linkHeld() {
+        try {
+            android.content.ClipDescription d = ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).getPrimaryClipDescription(); if (d == null || !d.hasMimeType("text/*")) return false;
+            if (android.os.Build.VERSION.SDK_INT < 31 || d.getClassificationStatus() != android.content.ClipDescription.CLASSIFICATION_COMPLETE) return true; return d.getConfidenceScore(android.view.textclassifier.TextClassifier.TYPE_URL) > .4f;
+        } catch (Throwable e) { return false; }
+    }
+    private String clip() { try { android.content.ClipData c = ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip(); CharSequence s = c == null || c.getItemCount() == 0 ? null : c.getItemAt(0).coerceToText(this); return s == null ? "" : s.toString().trim(); } catch (Throwable e) { return ""; } }
 
     /* ---------- tabs ---------- */
     private static boolean privateHere() { return WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE); }
-    private void newTab(String url, boolean priv) { Tab t = new Tab(priv); int at = cur == null ? tabs.size() : tabs.indexOf(cur) + 1; tabs.add(at, t); show(t); if (url != null) go(url); }
-    private void show(Tab t) {
-        if (cur != t) { find(false); if (cur != null && cur.wv != null) { cur.wv.onPause(); cur.wv.setVisibility(View.GONE); } }
-        cur = t; if (t.wv == null) { t.wv = webView(t); if (t.asleep != null) { t.chain = CHAIN_APP; if (t.wv.restoreState(t.asleep) == null) load(t, t.want, null); t.asleep = null; } else if (!t.want.isEmpty()) load(t, t.want, null); }
-        if (t.wv.getParent() == null) stage.addView(t.wv, 0, new FrameLayout.LayoutParams(KtBrowserUi.FULL, KtBrowserUi.FULL)); t.wv.setVisibility(View.VISIBLE); t.wv.onResume(); loading = false; prog.setVisibility(View.INVISIBLE); drawAsk(); paintBar(); paintDoh();
-        // (The web views of the tabs longest away are let go: their pages come back as they were when shown.)
-        int up = 0; for (Tab x : tabs) if (x.wv != null) up++; for (Tab x : new ArrayList<>(tabs)) if (up > AWAKE && x != t && x.wv != null && x.ask == null && !x.priv && x != t.opener) { x.asleep = new Bundle(); x.wv.saveState(x.asleep); x.want = x.page; drop(x); up--; }
+    /** A tab beside the one on screen: `url`, or the start page. */
+    void newTab(String url, boolean priv) { Tab t = new Tab(priv); t.mine = true; int at = cur == null ? tabs.size() : tabs.indexOf(cur) + 1; tabs.add(at, t); if (url == null) t.want = t.page = KtBrowserNav.START; show(t); if (url != null) go(url); }
+    void show(Tab t) {
+        dropPanel(); if (bar.hasFocus()) untype(); if (cur != t) { find(false); if (cur != null) { shoot(cur); cur.at = System.currentTimeMillis(); if (cur.wv != null) { cur.wv.onPause(); cur.wv.setVisibility(View.GONE); } } }
+        cur = t; t.at = System.currentTimeMillis(); wake(t);
+        if (t.wv.getParent() == null) stage.addView(t.wv, 0, new FrameLayout.LayoutParams(KtBrowserUi.FULL, KtBrowserUi.FULL)); t.wv.setVisibility(View.VISIBLE); t.wv.onResume(); loading = t.wv.getProgress() < 100 && t.wv.getProgress() > 0; prog.setVisibility(View.INVISIBLE); pull.cancel(); pullTo(0); slide(false); drawAsk(); paintBar(); rest();
+    }
+    /** Its web view, its pages as they were: this run's state, the one written down, or its address. */
+    private void wake(Tab t) {
+        if (t.wv != null) return; t.wv = webView(t); Bundle s = t.asleep != null ? t.asleep : t.priv ? null : KtBrowserKeep.state(this, t.id); t.asleep = null; if (t.want.isEmpty()) return; t.chain = CHAIN_APP; android.webkit.WebBackForwardList l = null; try { if (s != null) l = t.wv.restoreState(s); } catch (Throwable ignored) {}
+        if (l == null || l.getSize() == 0) load(t, t.want, null); else pagesOf(t);
+    }
+    /** (The web views of the tabs longest away are let go: their pages come back as they were when shown.) */
+    private void rest() {
+        List<Tab> up = new ArrayList<>(); for (Tab x : tabs) if (x.wv != null) up.add(x); java.util.Collections.sort(up, (x, y) -> Long.compare(x.at, y.at)); int n = up.size();
+        for (Tab x : up) if (n > AWAKE && x != cur && x.ask == null && !x.priv && cur != null && x != cur.opener) { sleep(x); n--; }
+    }
+    private void sleep(Tab t) { if (t.wv == null) return; if (!t.priv) { Bundle s = new Bundle(); t.wv.saveState(s); if (!s.isEmpty()) { t.asleep = s; KtBrowserKeep.keepState(this, t.id, s); } } t.want = t.url(); drop(t); }
+    /** The page as it is on screen, small, for the grid. */
+    private void shoot(Tab t) {
+        if (t == null || t.priv || t.wv == null || t.wv.getWidth() <= 0 || t.home() || t.wv.getParent() == null || t.wv.getVisibility() != View.VISIBLE) return;
+        try { int w = Math.min(ui.dp(200), 480); float k = w / (float) t.wv.getWidth(); android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, Math.max(1, Math.min((int) (t.wv.getHeight() * k), w * 5 / 4)), android.graphics.Bitmap.Config.RGB_565); android.graphics.Canvas c = new android.graphics.Canvas(b); c.scale(k, k); c.translate(-t.wv.getScrollX(), -t.wv.getScrollY()); t.wv.draw(c); KtBrowserKeep.put(this, KtBrowserKeep.tab(t.id), b); } catch (Throwable ignored) {}
     }
     private void drop(Tab t) { if (t.wv == null) return; WebView w = t.wv; t.wv = null; if (w.getParent() != null) ((android.view.ViewGroup) w.getParent()).removeView(w); w.stopLoading(); w.destroy(); }
+    /** A tab closed; what it held goes to the ones closed lately (not a private one, not a start page). */
+    private int take(Tab t) {
+        int at = tabs.indexOf(t); if (at < 0) return -1; if (t.ask != null && t.ask.held != null) drop(t.ask.held); t.ask = null; boolean web = t.url().matches("(?i)^https?:.*");
+        if (!t.priv && web && t != replayTab) { if (t.wv != null) sleep(t); try { KtBrowserStore.change(this, new JSONObject().put("op", "closed").put("tab", new JSONObject().put("id", t.id).put("url", t.url()).put("title", t.title).put("desktop", t.desktop))); } catch (Exception ignored) {} }
+        tabs.remove(t); drop(t); if (homeOf == t) { homeOf = null; home.setVisibility(View.GONE); } if (t.priv) endPrivate(); return at;
+    }
+    private void closeQuietly(Tab t) { take(t); paintBar(); }
+    /** Closed by its page, or by Back: its opener comes, or the tab beside it; the last one gone, the browser. */
     private void closeTab(Tab t) {
-        int at = tabs.indexOf(t); if (at < 0) return; if (t.ask != null && t.ask.held != null) drop(t.ask.held); tabs.remove(t); boolean was = t == cur; drop(t); if (t.priv) endPrivate();
+        boolean was = t == cur; int at = take(t); if (at < 0) return; if (panel != null) { if (was) cur = null; panel.again(); return; }
         if (tabs.isEmpty()) { cur = null; finish(); return; } if (was) { cur = null; show(t.opener != null && tabs.contains(t.opener) ? t.opener : tabs.get(Math.min(at, tabs.size() - 1))); } else paintBar();
     }
+    /** Closed from the grid, which stays; brought back by «Undo». */
+    void closeFromList(Tab t) { closeMany(java.util.Collections.singletonList(t)); }
+    void closeMany(List<Tab> l) {
+        List<Tab> kept = new ArrayList<>(); List<Integer> at = new ArrayList<>(); final Tab was = cur; for (Tab t : l) { if (t == cur) shoot(t); String u = t.url(); int i = take(t); if (i < 0) continue; if (t == cur) cur = null; if (!t.priv && u.startsWith("http")) { kept.add(t); at.add(i); } }
+        if (cur == null && !tabs.isEmpty()) { Tab next = was != null && was.opener != null && tabs.contains(was.opener) ? was.opener : null; if (next == null) for (Tab t : tabs) if (was == null || t.priv == was.priv) next = t; cur = next == null ? tabs.get(tabs.size() - 1) : next; wakeUnder(); } if (kept.isEmpty()) return;
+        snack(kept.size() == 1 ? ui.w("tabClosed", "Tab closed") : ui.w("tabsClosed", "Tabs closed: {n}", "n", ui.n(kept.size())), ui.w("undo", "Undo"), () -> {
+            for (int i = kept.size() - 1; i >= 0; i--) { Tab t = kept.get(i); tabs.add(Math.min(tabs.size(), at.get(i)), t); reopened(t.id); } if (kept.contains(was)) { if (panel != null) { cur = was; wakeUnder(); } else show(was); } if (panel != null) panel.again(); else paintBar();
+        });
+    }
+    /** The tab now in use, made ready under the grid. */
+    private void wakeUnder() { Tab t = cur; Panel p = panel; panel = null; for (Tab x : tabs) if (x.wv != null && x != t) x.wv.setVisibility(View.GONE); show(t); panel = p; if (p != null) p.view().bringToFront(); if (snack != null) snack.bringToFront(); }
+    private void reopened(String id) { JSONArray a = KtBrowserStore.closed(this); for (int i = 0; i < a.length(); i++) if (id.equals(a.optJSONObject(i).optString("id"))) { KtBrowserStore.change(this, KtBrowserStore.o("reopened", "i", i)); return; } }
+    /** The tabs closed lately: opened again where they stood. */
+    void closedSheet() {
+        LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1]; JSONArray a = KtBrowserStore.closed(this);
+        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); String u = o.optString("url"), n = o.optString("title"); l.addView(ui.rowOf(ui.site(u, 28), KtBrowserNav.name(n, u), KtBrowserNav.under(n, u), null, v -> { d[0].dismiss(); reopened(o.optString("id")); Tab t = new Tab(false); t.mine = true; t.id = o.optString("id", t.id); t.want = t.page = u; t.title = n; t.desktop = o.optBoolean("desktop"); tabs.add(t); show(t); })); }
+        d[0] = ui.sheet(ui.w("closedTabs", "Closed lately"), l, ui.button(ui.w("clearList", "Clear the list"), false, v -> { d[0].dismiss(); KtBrowserStore.change(this, KtBrowserStore.o("clearClosed")); if (panel != null) panel.again(); })); d[0].show();
+    }
+    /** A link opened in a tab behind the page: the page stays, the way there is offered. */
+    void openBehind(Tab from, String url, String ref, boolean priv) {
+        if (priv && !privateHere()) { privateTab(); return; } Tab n = new Tab(priv); n.opener = from; int at = from == null ? tabs.size() : tabs.indexOf(from) + 1; while (from != null && at < tabs.size() && tabs.get(at).opener == from) at++; tabs.add(at, n); n.wv = webView(n); n.at = System.currentTimeMillis(); load(n, url, ref); rest(); paintBar(); offer(n);
+    }
+    private void offer(Tab n) { snack(ui.w("openedTab", "Opened in a new tab"), ui.w("goTo", "Go to it"), () -> { if (tabs.contains(n)) show(n); }); }
     /** The last private tab gone: its sign-ins and its store with it. */
     private void endPrivate() {
         for (Tab t : tabs) if (t.priv) return; if (!privateHere()) return;
         try { androidx.webkit.Profile p = androidx.webkit.ProfileStore.getInstance().getProfile(PRIVATE); if (p != null) { p.getCookieManager().removeAllCookies(null); p.getWebStorage().deleteAllData(); } } catch (Throwable ignored) {}
         h.postDelayed(() -> { try { androidx.webkit.ProfileStore.getInstance().deleteProfile(PRIVATE); } catch (Throwable ignored) { /* in use until the next start; it is empty */ } }, 1500);
     }
-    private void tabsSheet() {
-        LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1];
-        for (Tab t : tabs) { LinearLayout r = ui.row(t.priv ? "private" : "globe", t.name(), KtWebRules.hostOf(t.page.isEmpty() ? t.want : t.page), ui.iconButton("close", ui.w("closeTab", "Close tab"), v -> { d[0].dismiss(); boolean last = tabs.size() == 1; closeTab(t); if (!last) tabsSheet(); }), v -> { d[0].dismiss(); show(t); }); if (t == cur) r.setBackground(ui.press(ui.box(), 14)); l.addView(r); }
-        View priv = ui.button(ui.w("newPrivate", "New private tab"), false, v -> { d[0].dismiss(); privateTab(); });
-        d[0] = ui.sheet(ui.w("tabs", "Tabs"), l, ui.pair(priv, ui.button(ui.w("newTab", "New tab"), true, v -> { d[0].dismiss(); newTab(HOME, false); }))); d[0].show();
-    }
-    private void privateTab() { if (!privateHere()) { say(ui.w("privateNone", "This phone's web view has no private tabs. Updating “Android System WebView” may add them.")); return; } newTab(HOME, true); say(ui.w("privateHint", "Keeps no history; its sign-ins are forgotten when it is closed.")); }
+    void privateTab() { if (!privateHere()) { say(ui.w("privateNone", "This phone's web view has no private tabs. Updating “Android System WebView” may add them.")); return; } newTab(null, true); }
 
     /* ---------- a page's web view ---------- */
     private WebView webView(Tab t) {
-        WebView wv = new WebView(this); if (t.priv && privateHere()) try { WebViewCompat.setProfile(wv, PRIVATE); t.jar = androidx.webkit.ProfileStore.getInstance().getOrCreateProfile(PRIVATE).getCookieManager(); } catch (Throwable ignored) {}
+        KtBrowserPage wv = new KtBrowserPage(this); wv.moves = new KtBrowserPage.Moves() {
+            @Override public void scrolled(int y, int was, int range) { if (t == cur && android.os.SystemClock.uptimeMillis() > still && bars.moved(y, was, range, ui.dp(56))) slide(bars.away); }
+            @Override public void over() { if (t == cur) pull.over(); }
+        };
+        if (t.priv && privateHere()) try { WebViewCompat.setProfile(wv, PRIVATE); t.jar = androidx.webkit.ProfileStore.getInstance().getOrCreateProfile(PRIVATE).getCookieManager(); } catch (Throwable ignored) {}
         wv.setBackgroundColor(ui.dark ? 0xFF1B1B1B : Color.WHITE); wv.addJavascriptInterface(new Trail(t), "KtTrail");
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) try { WebViewCompat.addDocumentStartJavaScript(wv, GUARD_JS, java.util.Collections.singleton("*")); } catch (Throwable ignored) {}
         WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setLoadWithOverviewMode(true); s.setUseWideViewPort(true); s.setBuiltInZoomControls(true); s.setDisplayZoomControls(false);
         // (A page's windows come to onCreateWindow, asked for by a tap or not: held there, never opened by the web view itself.)
-        s.setMediaPlaybackRequiresUserGesture(true); s.setSupportMultipleWindows(true); s.setJavaScriptCanOpenWindowsAutomatically(true); if (t.desktop) s.setUserAgentString(desktopUa(wv));
+        s.setMediaPlaybackRequiresUserGesture(true); s.setSupportMultipleWindows(true); s.setJavaScriptCanOpenWindowsAutomatically(true); if (t.desktop) s.setUserAgentString(desktopUa(wv)); s.setTextZoom(textZoom());
         t.jar.setAcceptCookie(true); try { t.jar.setAcceptThirdPartyCookies(wv, true); } catch (Throwable ignored) {}
-        wv.setOnTouchListener((v, e) -> { if (e.getActionMasked() == MotionEvent.ACTION_UP) t.tapAt = android.os.SystemClock.uptimeMillis(); else if (e.getActionMasked() == MotionEvent.ACTION_DOWN && bar.hasFocus()) bar.clearFocus(); return false; });
-        // (A link held: opened, in a new tab too, copied, or sent to the app as a download — a downloader's browser.)
-        wv.setOnLongClickListener(v -> { WebView.HitTestResult hit = wv.getHitTestResult(); int ty = hit.getType(); String link = ty == WebView.HitTestResult.SRC_ANCHOR_TYPE ? hit.getExtra() : ty == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE ? linkUnderTap(t) : ty == WebView.HitTestResult.IMAGE_TYPE ? hit.getExtra() : null; if (link == null || link.isEmpty()) return false; linkMenu(t, link, ty == WebView.HitTestResult.IMAGE_TYPE); return true; });
+        wv.setOnTouchListener((v, e) -> { touched(t, e); return false; });
+        // (A link or a picture held: opened, in a tab behind too, copied, or sent to the app as a download — a downloader's browser.)
+        wv.setOnLongClickListener(v -> { WebView.HitTestResult hit = wv.getHitTestResult(); int ty = hit.getType(); String x = hit.getExtra() == null ? "" : hit.getExtra(); boolean both = ty == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE, pic = both || ty == WebView.HitTestResult.IMAGE_TYPE; String link = ty == WebView.HitTestResult.SRC_ANCHOR_TYPE ? x : both ? linkUnderTap(t) : ""; if (link.isEmpty() && (!pic || x.isEmpty())) return false; pull.cancel(); pullTo(0); linkMenu(t, link, pic ? x : ""); return true; });
         wv.setWebChromeClient(new Chrome(t)); wv.setWebViewClient(new Client(t));
         // A file the page downloads: to the app, with the page's cookies and address (the site expects them), its name and size.
         wv.setDownloadListener((url, ua, cd, mime, len) -> { Tab from = t.page.isEmpty() && t.opener != null ? t.opener : t; if (t.pending) drop(t); hand(t, url, URLUtil.guessFileName(url, cd, mime), from.page, len); });
@@ -321,6 +483,8 @@ public class KtBrowserActivity extends Activity {
     private static String desktopUa(WebView wv) { wv.getSettings().setUserAgentString(null); return wv.getSettings().getUserAgentString().replaceFirst("\\(Linux; [^)]*\\)", "(X11; Linux x86_64)").replaceFirst(" Version/[\\d.]+", "").replace(" Mobile", ""); }
     /** The address of the link the finger was on, in the web view's own words ("" for none). */
     private String linkUnderTap(Tab t) { try { Message m = Message.obtain(new android.os.Handler(android.os.Looper.getMainLooper())); t.wv.requestFocusNodeHref(m); String u = m.getData().getString("url"); return u == null ? "" : u; } catch (Throwable e) { return ""; } }
+    /** The web view's own list of the tab's pages, for Back. */
+    private void pagesOf(Tab t) { if (t.wv == null) return; android.webkit.WebBackForwardList l = t.wv.copyBackForwardList(); List<String> u = new ArrayList<>(); for (int i = 0; i < l.getSize(); i++) u.add(String.valueOf(l.getItemAtIndex(i).getUrl())); t.steps.now(u, l.getCurrentIndex()); }
     private boolean tapped(Tab t) { return t != null && android.os.SystemClock.uptimeMillis() - t.tapAt < 1500; }
 
     /** What becomes of a page's try (KtWebRules.decide), and what follows from it: the box, or one more in the count. */
@@ -366,16 +530,16 @@ public class KtBrowserActivity extends Activity {
         final Ask a = t.ask; if (a == null) return; t.ask = null; if (t == cur) drawAsk(); String site = KtWebRules.siteOfUrl(a.to), page = t.site(), ref = t.page;
         if ("allow".equals(how)) { KtBrowserStore.setRule(this, page, "allow"); how = a.kind.equals("open") ? "tab" : "here"; }
         if ("block".equals(how)) { String s = site.isEmpty() ? page : site; KtBrowserStore.setRule(this, s, "block"); if (!site.isEmpty()) say(ui.w("siteBlocked", "{site} will not be opened again", "site", "\u2068" + site + "\u2069")); }
-        if ("tab".equals(how) && a.held != null) { promote(t, a.held); if (!a.to.startsWith("about:")) load(a.held, a.to, ref); return; }
+        if ("tab".equals(how) && a.held != null) { promote(t, a.held); if (!a.to.startsWith("about:")) load(a.held, a.to, ref); paintBar(); return; }
         if (a.held != null) drop(a.held);
-        if ("tab".equals(how)) { Tab n = new Tab(t.priv); n.opener = t; tabs.add(tabs.indexOf(t) + 1, n); show(n); load(n, a.to, ref); }
+        if ("tab".equals(how)) openBehind(t, a.to, ref, t.priv);
         else if ("here".equals(how)) load(t, a.kind.equals("app") ? fallback(a.to) : a.to, ref);
         else if ("app".equals(how)) openApp(a.to);
         else { t.refused.add(target(a.to)); if (t.dropped.size() < 200) t.dropped.add(new String[] { a.kind, a.to }); }
         paintBar();
     }
-    /** A window held so far becomes a tab of its own, still tied to the page that opened it (a sign-in's window answers it). */
-    private void promote(Tab from, Tab held) { held.pending = false; held.opener = from; tabs.add(tabs.indexOf(from) + 1, held); show(held); }
+    /** A window held so far becomes a tab of its own, still tied to the page that opened it (a sign-in's window answers it): shown, as a link that asks for a window of its own is; Back returns to the page. */
+    private void promote(Tab from, Tab held) { held.pending = false; held.opener = from; held.steps.touch(); tabs.add(tabs.indexOf(from) + 1, held); show(held); }
     private void openApp(String u) {
         try { Intent i = u.startsWith("intent:") ? Intent.parseUri(u, Intent.URI_INTENT_SCHEME) : new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u)); i.addCategory(Intent.CATEGORY_BROWSABLE); i.setComponent(null); i.setSelector(null); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); }
         catch (Exception e) { String f = fallback(u); if (!f.isEmpty() && cur != null) load(cur, f, null); else say(ui.w("noApp", "No app on this device opens this link")); }
@@ -392,7 +556,8 @@ public class KtBrowserActivity extends Activity {
             h.postDelayed(() -> { if (held.pending && (t.ask == null || t.ask.held != held)) drop(held); }, 20000); return true;
         }
         @Override public void onCloseWindow(WebView v) { if (tabs.contains(t) && t.opener != null) closeTab(t); }
-        @Override public void onReceivedTitle(WebView v, String s) { t.title = s == null ? "" : s; }
+        @Override public void onReceivedTitle(WebView v, String s) { if (KtBrowserNav.start(v.getUrl()) && t.mine) return; t.title = s == null ? "" : s; }
+        @Override public void onReceivedIcon(WebView v, android.graphics.Bitmap i) { String host = KtBrowserNav.host(t.page); if (i == null || t.priv || t.pending || host.isEmpty()) return; android.graphics.Bitmap b = i.getWidth() > 96 ? android.graphics.Bitmap.createScaledBitmap(i, 96, 96 * i.getHeight() / i.getWidth(), true) : i; KtBrowserKeep.put(KtBrowserActivity.this, KtBrowserKeep.icon(host), b); }
         @Override public void onShowCustomView(View view, CustomViewCallback cb) { if (full != null) { cb.onCustomViewHidden(); return; } full = view; fullCb = cb; ((android.view.ViewGroup) getWindow().getDecorView()).addView(full, new android.view.ViewGroup.LayoutParams(-1, -1)); getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY); setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR); }
         @Override public void onHideCustomView() { smaller(); }
         // (D5: a page's file input — «Upload», «Attach» — opens the phone's own picker; nothing chosen answers none.)
@@ -402,7 +567,7 @@ public class KtBrowserActivity extends Activity {
             catch (Exception e) { upload = null; say(ui.w("pickFailed", "The file picker could not be opened")); return false; }
         }
         @Override public void onProgressChanged(WebView v, int p) {
-            if (t == cur) { prog.setProgress(p); prog.setVisibility(p >= 100 ? View.INVISIBLE : View.VISIBLE); boolean was = loading; loading = p < 100; if (was != loading) paintBar(); }
+            if (t == cur) { prog.setProgress(p); prog.setVisibility(p >= 100 || t.home() ? View.INVISIBLE : View.VISIBLE); boolean was = loading; loading = p < 100; if (was != loading) paintBar(); }
             // (A page that never finishes loading — ads, trackers —: recorded, and its step replayed, once it is mostly there.)
             if (p >= 40) v.evaluateJavascript(TRAIL_JS, null); if (p >= 80 && replay != null && t == replayTab) v.evaluateJavascript(replayJs(replay, replayAt), null);
         }
@@ -434,7 +599,10 @@ public class KtBrowserActivity extends Activity {
             promote(from, t); t.chain = CHAIN_LINK; t.hopFrom = u; return true;
         }
         @Override public void doUpdateVisitedHistory(WebView v, String u, boolean again) {
-            if (u == null) return; boolean moved = !KtWebRules.hostOf(u).equals(KtWebRules.hostOf(t.page)); t.page = u; t.chain = CHAIN_NONE; String s = KtWebRules.siteOfUrl(u); if (!s.isEmpty()) { t.visited.remove(s); t.visited.add(s); if (t.visited.size() > 40) t.visited.remove(t.visited.iterator().next()); } if (moved) t.refused.clear(); if (t == cur) paintBar();
+            if (u == null) return; boolean moved = !KtWebRules.hostOf(u).equals(KtWebRules.hostOf(t.page)); t.page = u; t.chain = CHAIN_NONE; String s = KtWebRules.siteOfUrl(u); if (!s.isEmpty()) { t.visited.remove(s); t.visited.add(s); if (t.visited.size() > 40) t.visited.remove(t.visited.iterator().next()); } if (moved) t.refused.clear(); pagesOf(t);
+            // (Gone back to: its name is known before it is told again.)
+            android.webkit.WebHistoryItem it = again ? null : v.copyBackForwardList().getCurrentItem(); if (it != null && it.getTitle() != null && !it.getTitle().isEmpty()) t.title = it.getTitle();
+            if (KtBrowserNav.start(u) && t.mine) t.title = ""; if (t == cur) { slide(false); paintBar(); }
         }
         @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
             String u = r.getUrl().toString();
@@ -453,13 +621,13 @@ public class KtBrowserActivity extends Activity {
             if (String.valueOf(e.getDescription()).contains("PROXY") && KrDohProxy.running()) { KtPlugin.dropProxy(String.valueOf(e.getDescription())); say(ui.w("dohNoProxy", "The app's proxy could not be reached; loading without it")); h.postDelayed(() -> load(t, u, null), 300); return; }
             boolean netFail = code == ERROR_CONNECT || code == ERROR_TIMEOUT || code == ERROR_FAILED_SSL_HANDSHAKE || code == ERROR_HOST_LOOKUP || code == ERROR_IO || code == ERROR_UNKNOWN;
             if (!netFail || KrDoh.isForcedBrowser(host)) return;
-            KrDoh.forceBrowser(host); paintDoh(); say(ui.w("dohRetry", "Unreachable directly; trying again through DoH")); h.postDelayed(() -> load(t, u, null), 300);
+            KrDoh.forceBrowser(host); say(ui.w("dohRetry", "Unreachable directly; trying again through DoH")); h.postDelayed(() -> load(t, u, null), 300);
         }
         // (A certificate that is not the site's on a site the network gives as it is: a filter's page in its place.
         // The site forced through the resolver and the split hello; the page asked again.)
         @Override public void onReceivedSslError(WebView v, android.webkit.SslErrorHandler handler, android.net.http.SslError error) {
             handler.cancel(); String host = null; final String back = error.getUrl(); try { host = android.net.Uri.parse(back).getHost(); } catch (Exception ignored) {}
-            if (KrDoh.browserOn() && host != null && !KrDoh.isForcedBrowser(host)) { KrDoh.forceBrowser(host); paintDoh(); say(ui.w("dohCert", "Not the site's certificate; trying again through DoH")); h.postDelayed(() -> load(t, back, null), 300); return; }
+            if (KrDoh.browserOn() && host != null && !KrDoh.isForcedBrowser(host)) { KrDoh.forceBrowser(host); say(ui.w("dohCert", "Not the site's certificate; trying again through DoH")); h.postDelayed(() -> load(t, back, null), 300); return; }
             // (D5: said, not a blank page: the certificate is not the site's — the page is not opened.)
             String css = String.format("font:16px/1.6 sans-serif;padding:24px;color:#%06x;background:#%06x", ui.fg() & 0xFFFFFF, ui.bg() & 0xFFFFFF);
             String page = "<!doctype html><meta name=viewport content='width=device-width'><body dir='" + (ui.rtl ? "rtl" : "ltr") + "' style='" + css + "'><h2>" + android.text.Html.escapeHtml(ui.w("certTitle", "Not a trusted certificate")) + "</h2><p>" + android.text.Html.escapeHtml(ui.w("certBody", "{site} was not opened: its certificate is not the site's, so someone on the way could read or change what is sent.", "site", "\u2068" + (host == null ? "" : host) + "\u2069")) + "</p></body>";
@@ -468,7 +636,7 @@ public class KtBrowserActivity extends Activity {
         @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap icon) {
             // (A held window sent somewhere by a form tells no address beforehand: stopped here and asked about all the same.)
             if (t.pending && u != null && u.matches("(?i)^https?:.*")) { if (!held(u) && t.wv != null) t.wv.stopLoading(); return; }
-            synchronized (t.media) { t.media.clear(); } t.ads = 0; if (t.ask == null) t.dropped.clear(); if (t == cur) { loading = true; paintBar(); paintDoh(); }
+            if (!u.equals(t.page)) t.counted = ""; synchronized (t.media) { t.media.clear(); } t.ads = 0; if (t.ask == null) t.dropped.clear(); if (t == cur) { loading = true; paintBar(); }
         }
         // (Taps recorded as soon as the page shows, not only once it has finished loading: a page still loading its ads
         // was tapped through unrecorded, and its replay stopped on the first page.)
@@ -478,7 +646,10 @@ public class KtBrowserActivity extends Activity {
             if (t.desktop) v.evaluateJavascript("(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m);}m.content='width=1100';})()", null);
         }
         @Override public void onPageFinished(WebView v, String u) {
-            CookieManager.getInstance().flush(); v.evaluateJavascript(TRAIL_JS, null); if (v.getTitle() != null) t.title = v.getTitle(); if (!t.priv && !t.pending && replay == null && u != null && u.matches("(?i)^https?:.*")) KtBrowserStore.visited(KtBrowserActivity.this, u, t.title);
+            if (KtBrowserNav.start(u) && t.mine) { if (!KtBrowserNav.start(t.page)) return; t.title = ""; pagesOf(t); if (t == cur) { loading = false; prog.setVisibility(View.INVISIBLE); paintBar(); } return; }
+            CookieManager.getInstance().flush(); v.evaluateJavascript(TRAIL_JS, null); if (v.getTitle() != null && !v.getTitle().isEmpty()) t.title = v.getTitle();
+            // (A page may say it is done more than once: one visit, its title filled in.)
+            if (!t.priv && !t.pending && replay == null && u != null && u.matches("(?i)^https?:.*")) { KtBrowserStore.change(KtBrowserActivity.this, KtBrowserStore.o("visited", "url", u, "title", t.title, "again", u.equals(t.counted))); t.counted = u; }
             if (t == cur) { loading = false; paintBar(); } if (replay != null && t == replayTab) v.evaluateJavascript(replayJs(replay, replayAt), (r) -> { if ("\"nostep\"".equals(r)) say(ui.w("stepMissing", "The same button was not found; go on by hand")); });
         }
         /** The page's process ended (out of memory, a crash): the page opened again, the app left standing. */
@@ -487,21 +658,33 @@ public class KtBrowserActivity extends Activity {
 
     /* ---------- going somewhere ---------- */
     /** What was typed, or an address the app gave, in the tab on screen. */
-    private void go(String text) {
+    void go(String text) {
         String t = text == null ? "" : text.trim(); if (t.isEmpty() || cur == null) return;
         // (One rule with the page's and the computer's: KtWebRules.)
-        String u = KtWebRules.addressOf(t, SEARCH); if (u.regionMatches(true, 0, "magnet:", 0, 7)) { hand(cur, u, null, null, 0); return; }
-        synchronized (trail) { trail.clear(); } startUrl = u; if (cur.ask != null) answer(cur, null); bar.clearFocus(); try { ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(bar.getWindowToken(), 0); } catch (Exception ignored) {}
+        String u = KtWebRules.addressOf(t, KtBrowserStore.engine(this)[1]); if (u.regionMatches(true, 0, "magnet:", 0, 7)) { hand(cur, u, null, null, 0); return; }
+        synchronized (trail) { trail.clear(); } startUrl = u; if (cur.ask != null) answer(cur, null); untype();
         load(cur, u, null);
     }
     /** An address the user chose: it goes, and so do its redirects. */
     private void load(Tab t, String u, String ref) {
-        if (t.wv == null || u == null || u.isEmpty()) return; t.want = u; t.chain = CHAIN_APP; t.hopFrom = u; if (t == cur && !bar.hasFocus() && t.page.isEmpty()) paintBar();
+        if (t.wv == null || u == null || u.isEmpty()) return; t.want = u; t.chain = CHAIN_APP; t.hopFrom = u; t.steps.touch(); if (t.home() && !KtBrowserNav.start(u)) t.page = ""; if (t == cur && !bar.hasFocus() && t.page.isEmpty()) paintBar();
         if (ref != null && ref.startsWith("http")) t.wv.loadUrl(u, java.util.Collections.singletonMap("Referer", ref)); else t.wv.loadUrl(u);
     }
     private void again() { if (cur == null || cur.wv == null) return; cur.chain = CHAIN_APP; if (cur.page.isEmpty()) load(cur, cur.want, null); else cur.wv.reload(); }
-    private void back() { if (cur == null) return; if (cur.wv != null && cur.wv.canGoBack()) { cur.chain = CHAIN_APP; cur.wv.goBack(); } else if (cur.opener != null && tabs.contains(cur.opener)) closeTab(cur); }
-    private void mark() { if (cur == null || cur.page.isEmpty()) return; KtBrowserStore.mark(this, cur.page, cur.title, !KtBrowserStore.marked(this, cur.page)); paintBar(); }
+    /** The tab's page before this one, else the page that opened the tab. */
+    private void back() { if (cur == null) return; if (cur.steps.back() >= 0) step(cur.steps.back()); else if (cur.opener != null && tabs.contains(cur.opener)) closeTab(cur); }
+    /** To one of the tab's pages, by its place in the web view's list. */
+    private void step(int to) { if (cur == null || cur.wv == null || to < 0) return; cur.chain = CHAIN_APP; cur.steps.touch(); cur.wv.goBackOrForward(to - cur.steps.at()); }
+    /** Back or Forward held: the pages there, to jump to. */
+    private void stepsSheet(boolean back) {
+        if (cur == null || cur.wv == null) return; android.webkit.WebBackForwardList w = cur.wv.copyBackForwardList(); LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1];
+        for (int i : cur.steps.places(back)) { android.webkit.WebHistoryItem it = i < w.getSize() ? w.getItemAtIndex(i) : null; if (it == null) continue; String u = String.valueOf(it.getUrl()), n = it.getTitle(); boolean start = KtBrowserNav.start(u); l.addView(ui.rowOf(start ? ui.iconView("tabs", ui.muted(), 22) : ui.site(u, 28), start ? ui.w("startPage", "Start page") : KtBrowserNav.name(n, u), start ? null : KtBrowserNav.under(n, u), null, v -> { d[0].dismiss(); step(i); })); }
+        if (l.getChildCount() == 0) return; d[0] = ui.sheet(back ? ui.w("back", "Back") : ui.w("forward", "Forward"), l, null); d[0].show();
+    }
+    private void mark() {
+        if (cur == null || cur.home() || cur.page.isEmpty()) return; String u = cur.page; boolean had = KtBrowserStore.marked(this, u); JSONArray was = KtBrowserStore.bookmarks(this); KtBrowserStore.mark(this, u, cur.title, !had);
+        if (had) snack(ui.w("removed", "Removed"), ui.w("undo", "Undo"), () -> KtBrowserStore.back(this, "bookmarks", was)); else snack(ui.w("marked", "Bookmark added"), ui.w("edit", "Edit"), () -> editMark(KtBrowserBook.marked(KtBrowserStore.book(this), u), () -> {}));
+    }
 
     private static final java.util.regex.Pattern FILE_EXT = java.util.regex.Pattern.compile("(?i)^https?://[^#?]*\\.(m3u8|mpd|mp4|mkv|webm|m4v|mov|mp3|m4a|flac|ogg|opus|zip|7z|rar|apk|pdf|epub)(\\?.*)?$");
     private static final java.util.regex.Pattern AUDIO_EXT = java.util.regex.Pattern.compile("(?i)^https?://[^#?]*\\.(mp3|m4a|flac|ogg|opus|aac|wav)(\\?.*)?$");
@@ -567,45 +750,91 @@ public class KtBrowserActivity extends Activity {
     private static final java.util.regex.Pattern AD_PATH = java.util.regex.Pattern.compile("(?i)/(ads?|adv|advert[a-z]*|banners?|popunder|pop-?under|popup|sponsor[a-z]*|tracking|tracker|pixel|beacon)[/._-]|/(ad|ads|adsbygoogle|pagead|gpt|prebid|popunder|pop)\\.js(\\?|$)|[?&](utm_|fbclid=|gclid=)");
     static boolean isAd(String host, String url) { if (host == null) return false; if (KtWebRules.adHost(host)) return true; int q = url.indexOf("//"); String path = q >= 0 ? url.substring(url.indexOf('/', q + 2) < 0 ? url.length() : url.indexOf('/', q + 2)) : url; return AD_PATH.matcher(path).find() && !path.matches("(?i).*\\.(mp4|mkv|webm|m3u8|mpd|mp3|m4a|zip|rar|7z|apk|pdf|epub)(\\?.*)?$"); }
     private void share(String link) { Intent sh = new Intent(Intent.ACTION_SEND); sh.setType("text/plain"); sh.putExtra(Intent.EXTRA_TEXT, link); try { startActivity(Intent.createChooser(sh, null)); } catch (Exception ignored) {} }
-    /** A held link's menu: open it here or in a new tab, copy it, share it, or send it to the app to download. */
-    private void linkMenu(Tab t, String link, boolean image) {
-        LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1]; TextView u = ui.addr(link, 13, ui.muted(), false); u.setMaxLines(4); u.setEllipsize(android.text.TextUtils.TruncateAt.END); u.setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(6)); l.addView(u); String ref = t.page;
-        l.addView(ui.row("globe", ui.w("openHere", "Open here"), null, null, v -> { d[0].dismiss(); load(t, link, ref); }));
-        l.addView(ui.row("tabs", ui.w("openTab", "Open in a new tab"), null, null, v -> { d[0].dismiss(); Tab n = new Tab(t.priv); n.opener = t; tabs.add(tabs.indexOf(t) + 1, n); show(n); load(n, link, ref); }));
-        l.addView(ui.row("download", ui.w("download", "Download with the app"), null, null, v -> { d[0].dismiss(); hand(t, link, image ? URLUtil.guessFileName(link, null, null) : null, ref, 0); }));
-        l.addView(ui.row("copy", ui.w("copyLink", "Copy link"), null, null, v -> { d[0].dismiss(); copy(link); })); l.addView(ui.row("share", ui.w("share", "Share"), null, null, v -> { d[0].dismiss(); share(link); }));
-        d[0] = ui.sheet(null, l, null); d[0].show();
-    }
-    private void menu() {
-        final Tab t = cur; if (t == null) return; final String u = t.page.isEmpty() ? t.want : t.page, site = t.site(); LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1];
-        l.addView(ui.row("plus", ui.w("newTab", "New tab"), null, null, v -> { d[0].dismiss(); newTab(HOME, false); })); l.addView(ui.row("private", ui.w("newPrivate", "New private tab"), null, null, v -> { d[0].dismiss(); privateTab(); }));
-        l.addView(ui.row("bookmark", ui.w("bookmarks", "Bookmarks"), null, null, v -> { d[0].dismiss(); pages(true); })); l.addView(ui.row("clock", ui.w("history", "History"), null, null, v -> { d[0].dismiss(); pages(false); }));
-        l.addView(ui.row("search", ui.w("find", "Find in page"), null, null, v -> { d[0].dismiss(); h.postDelayed(() -> find(true), 200); }));
-        android.widget.Switch desk = ui.toggle(t.desktop); l.addView(ui.row("desktop", ui.w("desktop", "Desktop site"), null, desk, v -> { d[0].dismiss(); t.desktop = !t.desktop; if (t.wv != null) { t.wv.getSettings().setUserAgentString(t.desktop ? desktopUa(t.wv) : null); again(); } }));
-        android.widget.Switch ads = ui.toggle(adBlock); l.addView(ui.row("shield", ui.w("adblock", "Block ads and trackers"), t.ads > 0 ? ui.w("blockedN", "Blocked on this page: {n}", "n", ui.n(t.ads)) : null, ads, v -> { d[0].dismiss(); adBlock = !adBlock; KtBrowserStore.setAdblock(this, adBlock); again(); }));
-        if (!site.isEmpty()) {
-            TextView s = ui.text(ui.w("thisSite", "When {site} opens another site or app", "site", "\u2068" + site + "\u2069"), 13, ui.muted(), false); s.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(6)); l.addView(s); String now = rule(site); List<View> bs = new ArrayList<>();
-            for (String[] k : new String[][] { { "ask", ui.w("ruleAsk", "Ask") }, { "allow", ui.w("ruleAllow", "Allow") }, { "block", ui.w("ruleBlock", "Block") } }) bs.add(ui.button(k[1], k[0].equals(now), v -> { KtBrowserStore.setRule(this, site, k[0]); d[0].dismiss(); }));
-            LinearLayout pr = ui.pair(bs.toArray(new View[0])); pr.setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(6)); l.addView(pr);
+    /** The menu of a link held, of a picture held, or of both. */
+    private void linkMenu(Tab t, String link, String pic) {
+        LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1]; String ref = t.page;
+        for (String[] k : new String[][] { { link, "" }, { pic, "pic" } }) {
+            String u = k[0]; boolean image = !k[1].isEmpty(); if (u.isEmpty()) continue; TextView a = ui.addr(u, 13, ui.muted(), false); a.setMaxLines(2); a.setEllipsize(android.text.TextUtils.TruncateAt.END); a.setPadding(ui.dp(12), l.getChildCount() == 0 ? 0 : ui.dp(12), ui.dp(12), ui.dp(6)); l.addView(a); boolean web = u.matches("(?i)^https?:.*");
+            if (web && !image) l.addView(ui.row("globe", ui.w("openHere", "Open here"), null, null, v -> { d[0].dismiss(); load(t, u, ref); }));
+            if (web) l.addView(ui.row(image ? "image" : "tabs", image ? ui.w("picTab", "Open the picture in a new tab") : ui.w("openTab", "Open in a new tab"), null, null, v -> { d[0].dismiss(); openBehind(t, u, ref, t.priv); }));
+            if (web && !image && !t.priv) l.addView(ui.row("private", ui.w("openPrivate", "Open in a private tab"), null, null, v -> { d[0].dismiss(); openBehind(t, u, null, true); }));
+            l.addView(ui.row("download", image ? ui.w("picDownload", "Download the picture") : ui.w("download", "Download with the app"), null, null, v -> { d[0].dismiss(); hand(t, u, image ? URLUtil.guessFileName(u, null, null) : null, ref, 0); }));
+            if (web) { l.addView(ui.row("copy", image ? ui.w("picCopy", "Copy the picture's link") : ui.w("copyLink", "Copy link"), null, null, v -> { d[0].dismiss(); copy(u); })); l.addView(ui.row("share", image ? ui.w("picShare", "Share the picture's link") : ui.w("share", "Share"), null, null, v -> { d[0].dismiss(); share(u); })); }
         }
-        if (!t.dropped.isEmpty()) l.addView(ui.row("shield", ui.w("blockedN", "Blocked on this page: {n}", "n", ui.n(t.dropped.size())), null, null, v -> { d[0].dismiss(); droppedSheet(t); }));
-        l.addView(ui.row("sites", ui.w("sites", "Choices for sites"), null, null, v -> { d[0].dismiss(); try { KtPlugin.browserEvent(new JSONObject().put("kind", "sites")); } catch (Exception ignored) {} finish(); }));
-        l.addView(ui.row("copy", ui.w("copyLink", "Copy link"), null, null, v -> { d[0].dismiss(); copy(u); })); l.addView(ui.row("share", ui.w("share", "Share"), null, null, v -> { d[0].dismiss(); share(u); }));
-        l.addView(ui.row("external", ui.w("external", "Open in the system's browser"), null, null, v -> { d[0].dismiss(); try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); } catch (Exception e) { say(ui.w("noApp", "No app on this device opens this link")); } }));
-        l.addView(ui.row("trash", ui.w("cookies", "Clear this site's cookies"), null, null, v -> { d[0].dismiss(); String host = KtWebRules.hostOf(u); CookieManager cm = t.jar; String ck = cm.getCookie(u); if (ck != null) for (String part : ck.split(";")) { String name = part.trim().split("=")[0]; cm.setCookie(u, name + "=; Max-Age=0; path=/"); cm.setCookie(u, name + "=; Max-Age=0; path=/; domain=" + host); cm.setCookie(u, name + "=; Max-Age=0; path=/; domain=" + site); } cm.flush(); say(ui.w("cleared", "Cleared")); again(); }));
+        l.addView(ui.row("sites", ui.w("grabPage", "Grab all of this page's links"), null, null, v -> { d[0].dismiss(); grab(); })); d[0] = ui.sheet(null, l, null); d[0].show();
+    }
+    /** One of the menu's first four: an icon over its name. */
+    private View tile(String icon, boolean on, String name, View.OnClickListener go) { LinearLayout c = ui.col(); c.setGravity(Gravity.CENTER_HORIZONTAL); c.setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(8)); c.setMinimumHeight(ui.dp(72)); c.setBackground(ui.press(ui.box(), 18)); c.addView(ui.iconView(icon, on ? ui.accent() : ui.fg(), 22), KtBrowserUi.lp(ui.dp(28), ui.dp(28))); TextView t = ui.text(name, 12, ui.fg(), false); t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER); t.setMaxLines(2); t.setPadding(0, ui.dp(4), 0, 0); c.addView(t, KtBrowserUi.lp(KtBrowserUi.FULL, KtBrowserUi.WRAP)); c.setClickable(true); c.setFocusable(true); c.setOnClickListener(go); KtBrowserUi.role(c); return c; }
+    private void menu() {
+        final Tab t = cur; if (t == null) return; final String u = t.url(); LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1]; boolean page = !t.home();
+        if (page) {
+            boolean kept = KtBrowserStore.marked(this, u); LinearLayout r = ui.pair(tile(kept ? "marked" : "bookmark", kept, kept ? ui.w("unbookmark", "Remove the bookmark") : ui.w("bookmarkIt", "Bookmark"), v -> { d[0].dismiss(); mark(); }), tile("share", false, ui.w("share", "Share"), v -> { d[0].dismiss(); share(u); }), tile("copy", false, ui.w("copyLink", "Copy link"), v -> { d[0].dismiss(); copy(u); }), tile("search", false, ui.w("find", "Find in page"), v -> { d[0].dismiss(); h.postDelayed(() -> find(true), 200); }));
+            r.setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(8)); r.setGravity(Gravity.TOP); l.addView(r);
+        }
+        l.addView(ui.row("plus", ui.w("newTab", "New tab"), null, null, v -> { d[0].dismiss(); newTab(null, false); })); l.addView(ui.row("private", ui.w("newPrivate", "New private tab"), null, null, v -> { d[0].dismiss(); privateTab(); }));
+        l.addView(ui.row("bookmark", ui.w("bookmarks", "Bookmarks"), null, null, v -> { d[0].dismiss(); lists(true, ""); })); l.addView(ui.row("clock", ui.w("history", "History"), null, null, v -> { d[0].dismiss(); lists(false, ""); }));
+        if (page) {
+            l.addView(ui.row("size", ui.w("textSize", "Text size"), ui.digits(textZoom() + "%"), null, v -> { d[0].dismiss(); sizeSheet(); }));
+            ui.toggleRow(l, "desktop", ui.w("desktop", "Desktop site"), null, t.desktop, on -> { d[0].dismiss(); t.desktop = on; if (t.wv != null) { t.wv.getSettings().setUserAgentString(on ? desktopUa(t.wv) : null); again(); } });
+            ui.toggleRow(l, "shield", ui.w("adblock", "Block ads and trackers"), t.ads > 0 ? ui.w("blockedN", "Blocked on this page: {n}", "n", ui.n(t.ads)) : null, adBlock, on -> { d[0].dismiss(); adBlock = on; KtBrowserStore.setAdblock(this, on); again(); });
+        }
+        ui.toggleRow(l, "low", ui.w("barLow", "Address bar at the bottom"), null, low, on -> { d[0].dismiss(); low = on; KtBrowserStore.pref(this, "bottom", on); place(); });
+        l.addView(ui.row("lock", ui.w("dohTitle", "DNS over HTTPS"), dohSaid(), null, v -> { d[0].dismiss(); dohDialog(); }));
+        if (page) l.addView(ui.row("external", ui.w("external", "Open in the system's browser"), null, null, v -> { d[0].dismiss(); try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); } catch (Exception e) { say(ui.w("noApp", "No app on this device opens this link")); } }));
+        l.addView(ui.row("sites", ui.w("settings", "Browser settings"), null, null, v -> { d[0].dismiss(); try { KtPlugin.browserEvent(new JSONObject().put("kind", "sites")); } catch (Exception ignored) {} finish(); }));
         d[0] = ui.sheet(null, l, null); d[0].show();
     }
+    private int textZoom() { return Math.max(50, Math.min(200, KtBrowserStore.prefs(this).optInt("zoom", 100))); }
+    /** The pages' text, smaller or larger, seen at once on the page behind. */
+    private void sizeSheet() {
+        LinearLayout l = ui.line(); l.setGravity(Gravity.CENTER); TextView now = ui.text("", 18, ui.fg(), true); now.setTextAlignment(View.TEXT_ALIGNMENT_CENTER); now.setMinWidth(ui.dp(96)); java.util.function.IntConsumer set = z -> { int v = Math.max(50, Math.min(200, z)); if (v != textZoom()) KtBrowserStore.pref(this, "zoom", v); now.setText(ui.digits(v + "%")); for (Tab t : tabs) if (t.wv != null) t.wv.getSettings().setTextZoom(v); }; set.accept(textZoom());
+        l.addView(ui.iconButton("minus", ui.w("smaller", "Smaller"), v -> set.accept(textZoom() - 10))); l.addView(now); l.addView(ui.iconButton("plus", ui.w("larger", "Larger"), v -> set.accept(textZoom() + 10))); Dialog d = ui.sheet(ui.w("textSize", "Text size"), l, ui.button(ui.w("usual", "Usual size"), false, v -> set.accept(100))); if (d.getWindow() != null) d.getWindow().setDimAmount(.1f); d.show();
+    }
+    /** What stands behind the address: who the page comes from and how, what it may do, what it keeps here. */
+    private void siteSheet() {
+        final Tab t = cur; if (t == null || t.wv == null) return; final String u = t.url(), site = t.site(), host = KtWebRules.hostOf(u); LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1]; boolean safe = u.regionMatches(true, 0, "https:", 0, 6);
+        String by = ""; try { android.net.http.SslCertificate c = t.wv.getCertificate(); if (c != null && c.getIssuedBy() != null) by = c.getIssuedBy().getOName() == null || c.getIssuedBy().getOName().isEmpty() ? c.getIssuedBy().getCName() : c.getIssuedBy().getOName(); } catch (Throwable ignored) {}
+        l.addView(ui.row(safe ? "lock" : "info", safe ? ui.w("safe", "Encrypted connection") : ui.w("unsafe", "Connection not encrypted"), safe ? by == null || by.isEmpty() ? null : ui.w("certBy", "Certificate from {name}", "name", "\u2068" + by + "\u2069") : ui.w("unsafeHint", "What you send to this site can be read on the way"), null, null));
+        l.addView(ui.row("shield", ui.w("dohTitle", "DNS over HTTPS"), dohSaid(), null, v -> { d[0].dismiss(); dohDialog(); }));
+        int stopped = t.dropped.size() + t.ads; if (stopped > 0) l.addView(ui.row("shield", ui.w("blockedN", "Blocked on this page: {n}", "n", ui.n(stopped)), t.dropped.isEmpty() ? null : ui.w("blockedTries", "Windows and jumps to other sites: {n}", "n", ui.n(t.dropped.size())), null, t.dropped.isEmpty() ? null : v -> { d[0].dismiss(); droppedSheet(t); }));
+        l.addView(ui.row("camera", ui.w("devices", "Camera, microphone, location"), ui.w("devicesOff", "No site gets them in this browser"), null, null));
+        if (!site.isEmpty()) {
+            TextView s = ui.text(ui.w("thisSite", "When {site} opens another site or app", "site", "\u2068" + site + "\u2069"), 13, ui.muted(), false); s.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(6)); l.addView(s); LinearLayout pr = ui.pair(); String[][] ks = { { "ask", ui.w("ruleAsk", "Ask") }, { "allow", ui.w("ruleAllow", "Allow") }, { "block", ui.w("ruleBlock", "Block") } }; pr.setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(6)); l.addView(pr); Runnable[] draw = new Runnable[1];
+            draw[0] = () -> { pr.removeAllViews(); List<View> bs = new ArrayList<>(); String now = rule(site); for (String[] k : ks) bs.add(ui.button(k[1], k[0].equals(now), v -> { KtBrowserStore.setRule(this, site, k[0]); draw[0].run(); })); LinearLayout in = ui.pair(bs.toArray(new View[0])); pr.addView(in, KtBrowserUi.grow()); }; draw[0].run();
+        }
+        String ck = t.jar.getCookie(u); int n = ck == null || ck.trim().isEmpty() ? 0 : ck.split(";").length;
+        l.addView(ui.row("cookie", ui.w("cookiesN", "This site's cookies: {n}", "n", ui.n(n)), null, null, null)); if (n > 0) { TextView b = ui.button(ui.w("cookies", "Clear this site's cookies"), false, v -> { d[0].dismiss(); clearCookies(t, u, host, site); }); LinearLayout.LayoutParams p = KtBrowserUi.lp(KtBrowserUi.FULL, KtBrowserUi.WRAP); p.setMargins(ui.dp(8), 0, ui.dp(8), ui.dp(4)); l.addView(b, p); }
+        d[0] = ui.sheet("\u2066" + host + "\u2069", l, null); d[0].show();
+    }
+    private void clearCookies(Tab t, String u, String host, String site) { CookieManager cm = t.jar; String ck = cm.getCookie(u); if (ck != null) for (String part : ck.split(";")) { String name = part.trim().split("=")[0]; cm.setCookie(u, name + "=; Max-Age=0; path=/"); cm.setCookie(u, name + "=; Max-Age=0; path=/; domain=" + host); cm.setCookie(u, name + "=; Max-Age=0; path=/; domain=" + site); } cm.flush(); say(ui.w("cleared", "Cleared")); again(); }
+
+    /* ---------- a bookmark, a folder: their menus ---------- */
+    void markMenu(JSONObject m, Runnable done) {
+        String u = m.optString("url"); LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1]; l.addView(ui.row("tabs", ui.w("openTab", "Open in a new tab"), null, null, v -> { d[0].dismiss(); openBehind(null, u, null, false); })); l.addView(ui.row("edit", ui.w("edit", "Edit"), null, null, v -> { d[0].dismiss(); editMark(m, done); }));
+        l.addView(ui.row("copy", ui.w("copyLink", "Copy link"), null, null, v -> { d[0].dismiss(); copy(u); })); l.addView(ui.row("trash", ui.w("remove", "Remove"), null, null, v -> { d[0].dismiss(); JSONArray was = KtBrowserStore.bookmarks(this); KtBrowserStore.mark(this, u, null, false); done.run(); snack(ui.w("removed", "Removed"), ui.w("undo", "Undo"), () -> { KtBrowserStore.back(this, "bookmarks", was); done.run(); }); }));
+        d[0] = ui.sheet(KtBrowserNav.name(m.optString("title"), u), l, null); d[0].show();
+    }
+    /** Its name, its address, its folder. */
+    private void editMark(JSONObject m, Runnable done) {
+        if (m == null) return; String u = m.optString("url"); LinearLayout l = ui.col(); l.setPadding(ui.dp(8), 0, ui.dp(8), 0); EditText name = ui.field(ui.w("name", "Name"), false), addr = ui.field(ui.w("address", "Address or search"), true); name.setText(KtBrowserNav.name(m.optString("title"), u)); addr.setText(u); l.addView(name); LinearLayout.LayoutParams p = KtBrowserUi.lp(KtBrowserUi.FULL, KtBrowserUi.WRAP); p.topMargin = ui.dp(8); l.addView(addr, p);
+        final String[] in = { m.optString("folder") }; LinearLayout where = ui.col(); l.addView(where); final Dialog[] d = new Dialog[1]; Runnable[] draw = new Runnable[1];
+        draw[0] = () -> { where.removeAllViews(); TextView t = ui.text(ui.w("folder", "Folder"), 13, ui.muted(), true); t.setPadding(ui.dp(4), ui.dp(12), ui.dp(4), ui.dp(4)); where.addView(t); JSONArray f = KtBrowserBook.list(KtBrowserStore.book(this), "folders"); List<String> all = new ArrayList<>(); all.add(""); for (int i = 0; i < f.length(); i++) all.add(f.optString(i)); if (!all.contains(in[0])) all.add(in[0]);
+            for (String x : all) { View tick = ui.iconView(x.equals(in[0]) ? "done" : "none", ui.accent(), 22); LinearLayout r = ui.row(x.isEmpty() ? "bookmark" : "folder", x.isEmpty() ? ui.w("noFolder", "No folder") : x, null, tick, v -> { in[0] = x; draw[0].run(); }); r.setMinimumHeight(ui.dp(48)); r.setSelected(x.equals(in[0])); where.addView(r); }
+            LinearLayout r = ui.row("plus", ui.w("newFolder", "New folder"), null, null, v -> folderName("", n -> { in[0] = n; draw[0].run(); })); r.setMinimumHeight(ui.dp(48)); where.addView(r); }; draw[0].run();
+        d[0] = ui.sheet(ui.w("editMark", "Edit the bookmark"), l, ui.button(ui.w("save", "Save"), true, v -> { d[0].dismiss(); String to = KtWebRules.addressOf(addr.getText().toString(), ""); KtBrowserStore.change(this, KtBrowserStore.o("editMark", "url", u, "to", to.startsWith("http") ? to : u, "title", name.getText().toString(), "folder", in[0])); done.run(); })); typable(d[0]); d[0].show();
+    }
+    void folderMenu(String f, Runnable done) {
+        LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1]; l.addView(ui.row("edit", ui.w("rename", "Rename"), null, null, v -> { d[0].dismiss(); folderName(f, n -> { KtBrowserStore.change(this, KtBrowserStore.o("renameFolder", "folder", f, "name", n)); done.run(); }); }));
+        l.addView(ui.row("trash", ui.w("dropFolder", "Remove the folder"), ui.w("dropFolderHint", "Its bookmarks stay, outside any folder"), null, v -> { d[0].dismiss(); JSONArray was = KtBrowserStore.bookmarks(this), fs = KtBrowserBook.list(KtBrowserStore.book(this), "folders"); try { was = new JSONArray(was.toString()); } catch (Exception ignored) {} final JSONArray w = was; KtBrowserStore.change(this, KtBrowserStore.o("dropFolder", "folder", f)); done.run(); snack(ui.w("removed", "Removed"), ui.w("undo", "Undo"), () -> { KtBrowserStore.back(this, "folders", fs); KtBrowserStore.back(this, "bookmarks", w); done.run(); }); }));
+        d[0] = ui.sheet(f, l, null); d[0].show();
+    }
+    void folderName(String was, java.util.function.Consumer<String> on) { EditText e = ui.field(ui.w("name", "Name"), false); e.setText(was); LinearLayout l = ui.col(); l.setPadding(ui.dp(8), 0, ui.dp(8), 0); l.addView(e); final Dialog[] d = new Dialog[1]; Runnable ok = () -> { String n = e.getText().toString().trim(); if (n.isEmpty()) return; d[0].dismiss(); on.accept(n); }; e.setOnEditorActionListener((v, id, ev) -> { ok.run(); return true; }); d[0] = ui.sheet(was.isEmpty() ? ui.w("newFolder", "New folder") : ui.w("rename", "Rename"), l, ui.button(ui.w("save", "Save"), true, v -> ok.run())); typable(d[0]); d[0].show(); e.requestFocus(); e.selectAll(); }
+    /** (A sheet with a field stands over the keyboard, which comes with it.) */
+    private static void typable(Dialog d) { if (d.getWindow() != null) d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE); }
     /** What this page tried and was not let do: each can be opened after all. */
     private void droppedSheet(Tab t) {
-        LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1]; for (int i = t.dropped.size() - 1; i >= 0 && l.getChildCount() < 60; i--) { String to = t.dropped.get(i)[1]; String host = KtWebRules.hostOf(to); boolean web = !host.isEmpty(); l.addView(ui.row("shield", to.isEmpty() ? ui.w("askOpen", "This page wants to open a new window") : web ? host : appName(to), to, web ? ui.iconButton("tabs", ui.w("openTab", "Open in a new tab"), v -> { d[0].dismiss(); Tab n = new Tab(t.priv); n.opener = t; tabs.add(tabs.indexOf(t) + 1, n); show(n); load(n, to, t.page); }) : null, null)); }
+        LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1]; for (int i = t.dropped.size() - 1; i >= 0 && l.getChildCount() < 60; i--) { String to = t.dropped.get(i)[1]; String host = KtWebRules.hostOf(to); boolean web = !host.isEmpty(); l.addView(ui.row("shield", to.isEmpty() ? ui.w("askOpen", "This page wants to open a new window") : web ? host : appName(to), to, web ? ui.iconButton("tabs", ui.w("openTab", "Open in a new tab"), v -> { d[0].dismiss(); openBehind(t, to, t.page, t.priv); }) : null, null)); }
         d[0] = ui.sheet(ui.w("blockedN", "Blocked on this page: {n}", "n", ui.n(t.dropped.size())), l, null); d[0].show();
-    }
-    /** Bookmarks, or the history: each opened by a tap, removed by its button. */
-    private void pages(boolean marks) {
-        JSONArray a = marks ? KtBrowserStore.bookmarks(this) : KtBrowserStore.history(this); LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1];
-        for (int i = 0; i < a.length() && i < 200; i++) { JSONObject o = a.optJSONObject(i); if (o == null) continue; String u = o.optString("url"); final View[] me = new View[1]; me[0] = ui.row(marks ? "bookmark" : "clock", o.optString("title", u), KtWebRules.hostOf(u), ui.iconButton("trash", ui.w("remove", "Remove"), v -> { if (marks) KtBrowserStore.mark(this, u, null, false); else KtBrowserStore.forget(this, u); l.removeView(me[0]); paintBar(); }), v -> { d[0].dismiss(); go(u); }); l.addView(me[0]); }
-        if (a.length() == 0) { TextView n = ui.text(marks ? ui.w("noBookmarks", "No bookmarks yet.") : ui.w("noHistory", "No pages opened yet."), 15, ui.muted(), false); n.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12)); l.addView(n); }
-        View foot = marks || a.length() == 0 ? null : ui.button(ui.w("clearHistory", "Clear history"), false, v -> { KtBrowserStore.clearHistory(this); d[0].dismiss(); }); d[0] = ui.sheet(marks ? ui.w("bookmarks", "Bookmarks") : ui.w("history", "History"), l, foot); d[0].show();
     }
 
     private static final int UPLOAD = 4811; private android.webkit.ValueCallback<android.net.Uri[]> upload;
@@ -620,15 +849,20 @@ public class KtBrowserActivity extends Activity {
         if (res != RESULT_OK || data == null || data.getClipData() == null) return null;
         android.content.ClipData c = data.getClipData(); android.net.Uri[] us = new android.net.Uri[c.getItemCount()]; for (int i = 0; i < us.length; i++) us[i] = c.getItemAt(i).getUri(); return us;
     }
-    @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); drawAsk(); }
-    @Override protected void onResume() { super.onResume(); shown = this; paintDoh(); }
+    @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); drawAsk(); if (panel instanceof KtBrowserTabs) tabsPanel(((KtBrowserTabs) panel).priv); if (home != null && home.getVisibility() == View.VISIBLE) home.fill(); }
+    @Override protected void onResume() { super.onResume(); shown = this; }
     @Override protected void onPause() { super.onPause(); if (shown == this) shown = null; }
-    @Override public void onBackPressed() { if (full != null) { smaller(); return; } if (cur != null && cur.ask != null) { answer(cur, null); return; } if (findBar.getVisibility() == View.VISIBLE) { find(false); return; } if (cur != null && ((cur.wv != null && cur.wv.canGoBack()) || (cur.opener != null && tabs.contains(cur.opener)))) back(); else super.onBackPressed(); }
-    /** The tabs kept for the next time: their addresses for good, their pages' own history while the app runs. A private tab, or a replay's, is not. */
+    /** One step back (KtBrowserNav.back: the app's one order). */
+    @Override public void onBackPressed() {
+        switch (KtBrowserNav.back(full != null, panel != null, bar.hasFocus(), cur != null && cur.ask != null, findBar.getVisibility() == View.VISIBLE, cur != null && cur.steps.back() >= 0, cur != null && cur.opener != null && tabs.contains(cur.opener))) {
+            case "video": smaller(); break; case "panel": if (!panel.back()) closePanel(); break; case "typing": untype(); break; case "ask": answer(cur, null); break; case "find": find(false); break; case "page": case "opener": back(); break; default: super.onBackPressed();
+        }
+    }
+    /** The tabs kept for the next time: their addresses, their pages' states, how the last one looks. A private tab, a start page or a replay's is not. */
     private void keepTabs() {
-        if (replay != null && tabs.size() <= 1) return; JSONArray a = new JSONArray(); int at = 0; KEPT.clear();
-        for (Tab t : tabs) { String u = t.page.isEmpty() ? t.want : t.page; if (t.priv || t == replayTab || !u.matches("(?i)^https?:.*")) continue; if (t == cur) at = a.length(); try { a.put(new JSONObject().put("id", t.id).put("url", u).put("title", t.title).put("desktop", t.desktop)); } catch (Exception ignored) {} Bundle s = t.asleep; if (t.wv != null) { s = new Bundle(); t.wv.saveState(s); } if (s != null) KEPT.put(t.id, s); }
-        KtBrowserStore.keepTabs(this, a, at);
+        if (replay != null && tabs.size() <= 1) return; JSONArray a = new JSONArray(), gone = KtBrowserStore.closed(this); int at = 0; java.util.Set<String> ids = new java.util.HashSet<>(); for (int i = 0; i < gone.length(); i++) ids.add(gone.optJSONObject(i).optString("id")); if (cur != null) { cur.at = System.currentTimeMillis(); shoot(cur); if (cur.home() && !cur.priv) at = -1; }
+        for (Tab t : tabs) { String u = t.url(); if (t.priv || t == replayTab || !u.matches("(?i)^https?:.*")) continue; if (t == cur) at = a.length(); ids.add(t.id); try { a.put(new JSONObject().put("id", t.id).put("url", u).put("title", t.title).put("desktop", t.desktop).put("at", t.at).put("from", t.opener == null || !tabs.contains(t.opener) ? "" : t.opener.id)); } catch (Exception ignored) {} if (t.wv != null) { Bundle s = new Bundle(); t.wv.saveState(s); KtBrowserKeep.keepState(this, t.id, s); } }
+        KtBrowserStore.keepTabs(this, a, at); KtBrowserKeep.sweep(this, ids);
     }
     @Override protected void onStop() { super.onStop(); keepTabs(); }
     @Override protected void onDestroy() { probes.shutdownNow(); h.removeCallbacksAndMessages(null); boolean priv = false; for (Tab t : new ArrayList<>(tabs)) { priv |= t.priv; if (t.ask != null && t.ask.held != null) drop(t.ask.held); drop(t); } tabs.clear(); if (priv) endPrivate(); super.onDestroy(); }

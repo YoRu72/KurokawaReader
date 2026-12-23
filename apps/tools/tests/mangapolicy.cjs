@@ -11,7 +11,7 @@ const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringif
 class Mem { constructor() { this.m = new Map(); } getItem(k) { return this.m.has(k) ? this.m.get(k) : null; } setItem(k, v) { this.m.set(k, String(v)); } removeItem(k) { this.m.delete(k); } key(i) { return [...this.m.keys()][i] ?? null; } get length() { return this.m.size; } }
 globalThis.localStorage = new Mem(); globalThis.sessionStorage = new Mem(); globalThis.window = new EventTarget(); globalThis.__meta = new Map();
 const DB = `export const uid = () => 'c' + (globalThis.__n = (globalThis.__n ?? 0) + 1); export const db = { getMeta: async (k) => globalThis.__meta.get(k), setMeta: async (k, v) => { globalThis.__meta.set(k, v); }, deleteMeta: async (k) => { globalThis.__meta.delete(k); } }; export const STAMPED = /(?!)/; export const openMeta = async () => { throw new Error('no database'); };`;
-const ENTRY = ['policy', 'rated', 'facts', 'works', 'library', 'prefs', 'covers'].map((m) => `export * from './${m}';`).join(' ') + ` export { emptyQuery, fromLink, toLink, clean } from './query'; export { TAGS, tagById } from './tags'; export * as P from '../library/profiles'; export * as Par from '../library/parental'; export { exportProfile } from '../library/profiles';`;
+const ENTRY = ['policy', 'rated', 'facts', 'works', 'library', 'prefs', 'covers'].map((m) => `export * from './${m}';`).join(' ') + ` export { isAdult } from './policy'; export { emptyQuery, fromLink, toLink, clean } from './query'; export { Board } from './askBoard'; export { saysChild } from './tags'; export { TAGS, tagById } from './tags'; export * as P from '../library/profiles'; export * as Par from '../library/parental'; export { exportProfile } from '../library/profiles';`;
 
 /* The table. One letter a cell: A always, S only while the switch is on (and there is one), N never, whatever is on.
    Places:   browse · library · updates · history · downloads · notification · widget · home · app-wide search · recent searches
@@ -28,7 +28,7 @@ const TABLE = {
   'safe, MangaBaka':                        ['AAAAAAAAAA', 's'],
   'pornographic, MangaBaka':                ['SSSSSSSSSS', '-'],
   'MangaBaka: safe, by its genres not':     ['SSSSSSSSSS', '-'],
-  'nobody rated it, a catalogue':           ['AAAAAAAAAA', 's'],
+  'nobody rated it, a catalogue':           ['AAAAAAAAAA', 'b'],
   'a safe source':                          ['AAAAAAAAAA', 's'],
   'a source for adults':                    ['SSSSSSSSSS', '-'],
   'a mixed source, unknown':                ['AAAAAAAAAA', 'b'],
@@ -60,7 +60,7 @@ const TABLE = {
 const STATES = ['off', 'on', 'locked', 'kids\' profile'];
 
 (async () => {
-  const out = await esb.build({ stdin: { contents: ENTRY, resolveDir: MANGA, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, logLevel: 'error', plugins: [{ name: 'db', setup(b) { b.onResolve({ filter: /^\.\.?\/db$/ }, () => ({ path: 'db', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: DB })); } }] });
+  const out = await esb.build({ stdin: { contents: ENTRY, resolveDir: MANGA, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, logLevel: 'error', loader: { '.ttf': 'empty', '.woff2': 'empty', '.css': 'empty', '.wasm': 'empty', '.svg': 'empty' }, plugins: [{ name: 'db', setup(b) { b.onResolve({ filter: /^\.\.?\/db$/ }, () => ({ path: 'db', namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: DB })); } }] });
   const M = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64')); await M.ready();
 
   /* ---------- the works, each through facts.ts and works.ts as in the app ---------- */
@@ -139,6 +139,21 @@ const STATES = ['off', 'on', 'locked', 'kids\' profile'];
   const both = work['clean, also on a source for adults'], refs = () => M.libraryEntry(both.key).work.sourceRefs.map((r) => r.sourceId).join(); M.setAdult(false); M.refreshWork(M.shown([both], 'library')[0]); M.addToLibrary(M.shown([both], 'library')[0]); M.setAdult(true); ok('a card kept again while they are hidden: the source for adults is still on it when they are not', refs() === '11,13' && (M.setAdult(false), refs() === '11'), refs()); ok('… nor does its page open by its key meanwhile', (await M.fullWork(hidden.key)) === null && (await M.fullWork(hidden.key, { all: true }))?.key === hidden.key && (await M.fullWork(both.key)).sourceRefs.length === 1);
   const two = work['two catalogues that do not agree'], less = M.buildWorks([al(Object.keys(TABLE).indexOf('two catalogues that do not agree'), false)]).works[0]; M.refreshWork(less); ok('… and an answer that knows less does not make a work for adults a clean one', less.key === two.key && !less.adult && !L().includes(two.key) && L({ all: true }).includes(two.key)); M.setAdult(true); M.refreshWork(two); M.setAdult(false);
 
+  /* ---------- a big library ---------- */
+  { // (Every answer of a search asks whether its works are his: the store is not read for each of them.)
+    const NAME = M.P.pk('kt.manga.lib'), was = localStorage.getItem(NAME), some = Object.values(work), voices = Array.from({ length: 300 }, (_, i) => ({ facts: { ...src(0, 'safe', ['Drama'], { title: `Pier number ${i * 7}` }), at: `src:11|/b/${i}`, from: '11', authors: [`Mira ${i}`] }, rank: i, has: [] })); const get = localStorage.getItem.bind(localStorage); let reads = 0; localStorage.getItem = (k) => { if (k === NAME) reads++; return get(k); };
+    const board = new M.Board(M.queryNow(M.emptyQuery()), M.emptyQuery(), { same: [], apart: [] }); board.add(voices); const cards = board.cards(); const took = reads; ok('three hundred cards of a search look into the library a few times, not each for itself', cards.length > 200 && took <= 30 && !cards.some((c) => 'mine' in c.work), [cards.length, took]);
+    const one = M.own.keys(); ok('… and what it finds there is worked out again only when the library has changed', one === M.own.keys() && one.size > 0 && (M.addToLibrary({ ...plain, key: 'src:11|/new', ids: {}, titles: [{ text: 'Brand New Pier', kind: 'main', from: '11', lang: 'en' }], sourceRefs: [{ sourceId: '11', url: '/new', title: 'Brand New Pier', edition: 'main', linkedBy: 'title' }] }), M.own.keys().has('src:11|/new')), some.length); localStorage.getItem = get; localStorage.setItem(NAME, was);
+  }
+  same('words for children that one site or another writes', ['oneshota', 'l0li', '幼童', '初中生', 'nieletnia', 'Lolicon', 'ショタ', 'لولي'].filter((x) => !M.never({ adult: true, genres: [x] })), []); same('… and names that only look like them', ['Charlotte', 'Shotaro', 'Lollipop', '正太郎', 'ロリポップ', 'Childhood Friends', '中国生活'].filter((x) => M.never({ adult: true, title: x })), []);
+
+  { // A source's row is a name and perhaps its genres: what they say is all there is.
+    M.setAdult(false); const row = (title, genres, warning = 'mixed') => M.itemsShown([{ sourceId: '12', url: `/row/${title}`, title, genres }], { warning }).length;
+    same('a row whose title is marked for adults is not there, from any source', ['Amber (R18)', '[Hentai] Amber', 'Amber 18+', '+18 Amber', 'アンバー【成人向け】', 'アンバー 18禁', '앰버 [19금]', 'عنبر (للكبار فقط)'].filter((t) => row(t) || row(t, undefined, 'safe')), []); same('… one with a number or a word like it is', ['Amber Vol. 1-18 + extras', 'Route 18', 'Amber 118+', 'The Adult Table', 'Amber (Remake)', 'R 1800', 'Season 1.18+'].filter((t) => !row(t)), []);
+    same('… nor by its genre, in the languages of the repositories', ['بالغين', 'إيروتيك', 'للكبار فقط', '成人漫画', '成人向け', '성인', 'Dewasa', 'Người lớn', 'Для взрослых', 'Yetişkin', 'Adulto'].filter((g) => row('Amber', [g])), []); ok('… and a catalogue that rates it safe is believed over a mark in the name', M.mayShow({ title: 'Amber [Adult]', rating: 'safe', adult: false }, 'browse'));
+    M.setAdult(true); ok('… all of them with the switch on, but not one that names children too', row('Amber (R18)') === 1 && row('Amber (R18) ロリ') === 0); M.setAdult(false);
+  }
+
   /* ---------- downloads ---------- */
   const job = (w, stage, x) => ({ id: w.key + stage, workKey: w.key, workTitle: w.titles[0].text, chapterKey: 'n:1', stage, rated: M.stampOf(w), ...x }); const q = [job(plain, 'downloading'), job(hidden, 'downloading'), job(hidden, 'waiting'), job(hidden, 'ready'), job(hidden, 'downloading', { pause: true })];
   const r = M.jobsShown(q); ok('downloads: the one that runs goes on without a name («1 hidden»); those that wait, rest or are done are not spoken of', r.jobs.length === 1 && r.running === 1 && !JSON.stringify(r).includes(hidden.titles[0].text), r); M.setAdult(true); ok('… all five with the switch on', M.jobsShown(q).jobs.length === 5 && M.jobsShown(q).running === 0); M.setAdult(false); const plainJob = job(plain, 'downloading'); delete plainJob.rated; ok('… one kept without its stamp is not named', M.jobsShown([plainJob]).jobs.length === 0 && M.jobsShown([plainJob]).running === 1);
@@ -157,7 +172,7 @@ const STATES = ['off', 'on', 'locked', 'kids\' profile'];
 
   /* ---------- what there is to choose from ---------- */
   const EV = Object.values(SITES); M.setAdult(false); const off = M.choicesNow(EV); M.setAdult(true); const all18 = M.choicesNow(EV); M.setAdult(false);
-  same('switched off: two ratings, no tag and no source for adults', [off.ratings, off.tags.some((t) => t.adult || ['erotica', 'explicit'].includes(t.rating)), off.sources.map((s) => s.id)], [['safe', 'suggestive'], false, ['11', '12']]); await go('locked'); ok('… under parental controls not even those that are there to be left out', !M.tagsNow().some((t) => t.young === 'never')); await go('off'); ok('switched on: all four, more tags, every source', all18.ratings.length === 4 && all18.tags.length > off.tags.length && all18.sources.length === 3, [all18.tags.length, off.tags.length]);
+  same('switched off: two ratings, no tag and no source for adults', [off.ratings, off.tags.some((t) => t.adult || ['erotica', 'explicit'].includes(t.rating)), off.sources.map((s) => s.id)], [['safe', 'suggestive'], false, ['11', '12']]); ok('… nor what names children, which is there to be left out while it is on; what was left out stays so', !['loli', 'shota', 'adult-cast'].some((x) => off.tags.some((t) => t.id === x)) && ['loli', 'shota', 'adult-cast'].every((x) => all18.tags.some((t) => t.id === x)) && M.queryNow(ask({ tags: { loli: -1 } })).query.tags.loli === -1); await go('locked'); ok('… nor under parental controls', !M.tagsNow().some((t) => t.young === 'never')); await go('off'); ok('switched on: all four, more tags, every source', all18.ratings.length === 4 && all18.tags.length > off.tags.length && all18.sources.length === 3, [all18.tags.length, off.tags.length]);
   ok('a search for what is not there now is not run at all', M.queryNow(ask({ ratings: ['explicit'] })) === null && M.queryNow(ask({ text: 'x', ratings: ['safe'] })).query.ratings.join() === 'safe' && M.queryNow(ask({ text: 'x' })).query.ratings.join() === 'safe,suggestive');
   M.setAdult(true); ok('… with the switch on it is, and what names children is left out of what is asked', (() => { const h = M.queryNow(ask({ ratings: ['explicit'] })); return h.query.ratings.join() === 'explicit' && !Object.entries(M.queryNow(ask({ ratings: ['explicit'], tags: { loli: 1 } })).query.tags).some(([k, v]) => k === 'loli' && v > 0); })());
   M.rememberRatings(['safe', 'erotica']); same('the ratings chosen last are there the next time, and only what there is', [M.ratingsChosen(), (M.setAdult(false), M.ratingsChosen()), (M.setAdult(true), M.ratingsChosen())], [['safe', 'erotica'], [], ['safe', 'erotica']]);
@@ -199,27 +214,30 @@ const FACTS_ = 'facts for WorkPool: what is known of a work must be complete bef
 const RAW = {
   'backupPlan.homeless': 'asks mayShow through its own `show`', 'proofs.idsInCover': 'numbers in a catalogue, read from a cover\'s address',
   'backupPlan.entryFacts': FACTS_, 'backupPlan.cardOf': FACTS_, 'backupOwn.cleanWork': 'one work read back from a file of our own: planBackup asks for it', 'backupOwn.histCard': 'the work it was given, for its history record',
-  'alManga.searchManga': FACTS_, 'alManga.mangaById': FACTS_, 'alManga.mangaByIds': FACTS_, 'alManga.mangaRows': FACTS_, 'alManga.myManga': FACTS_, 'facts.alFacts': FACTS_, 'facts.mdFacts': FACTS_, 'facts.mbFacts': FACTS_, 'facts.sourceFacts': FACTS_,
+  'alManga.searchManga': FACTS_, 'alManga.mangaById': FACTS_, 'alManga.mangaByIds': FACTS_, 'alManga.mangaByNames': FACTS_, 'alManga.mangaRows': FACTS_, 'alManga.myManga': FACTS_, 'facts.alFacts': FACTS_, 'facts.mdFacts': FACTS_, 'facts.mbFacts': FACTS_, 'facts.sourceFacts': FACTS_,
   'mangabaka.mbSearch': FACTS_, 'mangabaka.mbById': FACTS_, 'mangabaka.mbOf': FACTS_, 'mangadex.mdSearch': FACTS_, 'mangadex.mdById': FACTS_, 'mangadex.mdByIds': FACTS_, 'mangadex.mdOf': FACTS_,
   'mangabaka.mbImages': 'covers for covers.ts coversOf', 'mangadex.mdCovers': 'covers for covers.ts coversOf', 'covers.fromMd': 'part of coversOf', 'covers.fromMb': 'part of coversOf', 'covers.mergeCovers': 'part of coversOf', 'covers.coverFor': 'picks from what coversOf gave',
   'works.buildWorks': 'the cards of a pool: shown() is asked for what is drawn', 'works.WorkPool.out': 'as buildWorks', 'works.WorkPool.works': 'as buildWorks (without what is never shown)', 'works.WorkPool.get': 'as buildWorks', 'works.WorkPool.factsOf': FACTS_, 'works.WorkPool.add': 'the pool itself', 'works.WorkPool.link': 'the pool itself',
-  'library.libraryEntry': 'the entry of a work somebody already holds', 'library.addToLibrary': 'the entry of the work it was given', 'library.addCategory': 'the one just made', 'query.savedSearches': 'policy.ts savedNow asks it',
+  'library.fullWork': 'one work by its key: its page asks mayShow', 'library.libraryEntry': 'the entry of a work somebody already holds', 'library.addToLibrary': 'the entry of the work it was given', 'library.addCategory': 'the one just made', 'query.savedSearches': 'policy.ts savedNow asks it',
   'askName.fill': 'filters on their way to a source: they are not drawn', 'askName.askName': 'one source\'s rows: whoever asks draws them through itemsShown, or as works through shown',
-  'chapterFeed.factsOfWork': FACTS_, 'coverSet.byVolume': 'puts the covers it was given in order', 'doubles.suspects': 'picks from the entries it was given; the page of doubles asks for each pair', 'follow.newWorks': 'asks through its own `show` (gate.ts mayKeep)', 'shelf.Picked.of': 'picks from the entries it was given',
+  'chapterFeed.factsOfWork': FACTS_, 'coverSet.byVolume': 'puts the covers it was given in order', 'doubles.suspects': 'picks from the entries it was given; the page of doubles asks for each pair', 'follow.newWorks': 'asks through its own `show` (gate.ts mayKeep)', 'shelf.Picked.of': 'picks from the entries it was given', 'renewFacts.renewed': 'an entry he has, with newer facts: it is written down, and the shelf asks before it shows one',
+  'passes.waitsToo': 'says yes or no of a source it is handed',
   'releaseOrder.homeAfter': 'how a work is read (language, group, extension), not which one',
   'twins.joined': 'the work already held, with the other one\'s places', 'twins.TwinFinder.same': 'what the library holds, for the plan of a backup, which asks for each',
+  'people.worksOf': 'what somebody made as it is remembered for the next look (nothing that is never shown); follow.ts asks before it tells of one', 'askAll.filtersOf': 'the fields of one source for its own request: nothing of it is drawn',
 };
 /** What a file outside asks of a raw giver, and what it has to ask policy.ts for with it. */
 const RULES = [
-  [/\b(?:searchManga|mangaByIds?|mangaRows|myManga|alFacts|mdFacts|mbFacts|sourceFacts|mbSearch|mbById|mbOf|mdSearch|mdByIds?|mdOf|buildWorks|WorkPool)\b/, ['shown', 'mayShow', 'visible']],
+  [/\b(?:searchManga|mangaByIds?|mangaByNames|mangaRows|myManga|alFacts|mdFacts|mbFacts|sourceFacts|mbSearch|mbById|mbOf|mdSearch|mdByIds?|mdOf|buildWorks|WorkPool)\b/, ['shown', 'mayShow', 'visible']],
   [/\.(?:popular|latest)\(|\bengine\w*(?:\(\))?\.search\(/, ['itemsShown', 'shown', 'mayShow', 'visible']], [/\bengine\w*(?:\(\))?\.sources\(/, ['sourcesAllowed', 'choicesNow']], [/\bengine\w*(?:\(\))?\.filters\(/, ['fieldsShown']],
-  [/\bDownloadJob\b/, ['jobsShown', 'visible', 'mayShow']], [/\.relations\b/, ['relationsShown']], [/\.maybe\b/, ['pairsShown']], [/\baskName\(/, ['itemsShown', 'shown', 'mayShow', 'visible']], [/\b(?:findTags|learnedTags|findNames|listNames|letters|repoCounts|lookCounts)\(/, ['adultOn']], [/\bout\(\)\.ask\b/, ['asksShown']],
+  [/\bDownloadJob\b/, ['jobsShown', 'visible', 'mayShow']], [/\.relations\b/, ['relationsShown']], [/(?<!\.)\.maybe\b/, ['pairsShown']], [/\baskName\(/, ['itemsShown', 'shown', 'mayShow', 'visible']], [/\b(?:findTags|learnedTags|findNames|listNames|letters|repoCounts|lookCounts)\(/, ['adultOn']], [/\bout\(\)\.ask\b/, ['asksShown']],
 ];
 const NEVER_OUTSIDE = [[/\bmangaPrefs\(\)\.adult\b|setMangaPrefs\(\{[^}]*\badult\b/, 'adultOn, setAdult'], [/\b(?:recentSearches|savedSearches|rememberSearch|saveSearch|usualTags|listedTags|leftOut|setLeftOut|withLeftOut)\(/, 'recentNow, savedNow, searchRun, searchSave, choicesNow, alwaysOut, setAlwaysOut, queryNow']];
 /** Of RAW: what is given back is what the caller handed in, or no work at all. */
 const MINE = new Set(['library.libraryEntry', 'library.addToLibrary', 'library.addCategory', 'coverSet.byVolume', 'covers.coverFor', 'backupPlan.homeless', 'proofs.idsInCover']);
 /** (A file that is right as it is, and why.) */
 const EXCUSED = {
+  'views/manga/waitingSheet.ts uses .popular(': 'asked only whether the site lets the reader through: nothing of the answer is drawn',
   'views/manga/doubles.ts uses .maybe': 'each pair is asked of mayShow before it is drawn',
   'views/manga/work.ts uses .maybe': 'an extension\'s own entries of a like name: chapterFeed.ts asks for each', 'views/manga/workSheets.ts uses .maybe': 'the same',
 };
@@ -246,6 +264,6 @@ function register() {
   const known = new Set(mods.flatMap((f) => functionsOf(fs.readFileSync(f, 'utf8')).map(([n]) => `${path.basename(f, '.ts')}.${n}`))); const gone = Object.keys(RAW).filter((k) => !known.has(k)); ok('… and nothing stands in it that is no more', !gone.length, gone);
   const others = files(SRC).filter((f) => !f.startsWith(MANGA + path.sep)), outside = others.flatMap((f) => outsideFaults(path.relative(SRC, f).replace(/\\/g, '/'), fs.readFileSync(f, 'utf8'))); ok('every screen that asks for works asks the policy too', !outside.length, outside);
   // (The register itself: it must see what it is for.)
-  same('… it would see a list that does not', [insideFaults('people', 'export async function worksOf(name: string): Promise<Work[]> { return ask(name); }').length, insideFaults('people', 'export const worksOf = (name: string): Work[] => shown(ask(name));').length, insideFaults('people', 'export function worksOf(name: string) { return ask(name); }').length], [1, 0, 1]);
+  same('… it would see a list that does not', [insideFaults('people', 'export async function madeBy(name: string): Promise<Work[]> { return ask(name); }').length, insideFaults('people', 'export const madeBy = (name: string): Work[] => shown(ask(name));').length, insideFaults('people', 'export function madeBy(name: string) { return ask(name); }').length], [1, 0, 1]);
   same('… and a screen that does not', [outsideFaults('views/manga/x.ts', "import { WorkPool } from '../../manga/works'; const p = new WorkPool(); draw(p.works());").length, outsideFaults('views/manga/x.ts', "import { WorkPool } from '../../manga/works'; import { shown } from '../../manga/policy'; draw(shown(new WorkPool().works()));").length, outsideFaults('views/home.ts', "const { mangaPrefs } = await import('../manga/prefs'); if (mangaPrefs().adult) row();").length, outsideFaults('views/home.ts', 'const works = [];').length, outsideFaults('views/manga/y.ts', "import { cardOf } from '../../manga/backupPlan'; draw(cardOf(l));").length], [1, 0, 1, 0, 1]);
 }

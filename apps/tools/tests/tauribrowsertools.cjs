@@ -17,7 +17,7 @@ const GRAB = fs.readFileSync(path.join(SRC, 'grab.js'), 'utf8').trim();
 // (The grab wrapper as browser.rs's command() writes it: the format string's text, its {{ }} made single.)
 const wrapFmt = /let js = format!\(\s*"(\(function\(\)\{\{var S=window\[\{\}\];[^"]*)",/.exec(RS); assert.ok(wrapFmt, 'grab wrapper');
 const N = 'n0nce'; const CMD = 'cmdtok'; const K = '__kt' + N; const CH = 1500;
-const words = { words: { back: 'رجوع', forward: 'تقدّم', reload: 'إعادة', address: 'عنوان', grab: 'التقاط', external: 'خارجي' }, rtl: true, popups: false };
+const words = { words: { back: 'رجوع', forward: 'الأمام', reload: 'إعادة', address: 'عنوان', grab: 'التقاط', external: 'خارجي' }, rtl: true, popups: false };
 const init = bar.initScript(K, N, CH, CMD, words);
 // (The hybrid: the page's resource timing listed beside the grab — mediawatch.rs CAND_JS — for the header probe.)
 const CAND = /pub const CAND_JS: &str = "((?:[^"\\]|\\.)*)";/.exec(fs.readFileSync(path.join(SRC, 'mediawatch.rs'), 'utf8')); assert.ok(CAND, 'CAND_JS');
@@ -64,7 +64,7 @@ const site = http.createServer((req, res) => {
   assert.equal(await p.evaluate(() => !!document.getElementById('kt-browser-bar') && getComputedStyle(document.getElementById('kt-browser-bar')).right === '12px'), true, 'the bar, on the right for a right-to-left page');
   assert.equal(await p.evaluate(() => document.getElementById('kt-browser-bar').shadowRoot), null, 'closed shadow root');
   at('Ctrl+G'); await p.keyboard.press('Control+g');
-  const c = await until(() => got.find((m) => m.rid[0] === 'c'));
+  const c = await until(() => got.find((m) => m.rid[0] === 'c' && m.head.act !== 'came' && m.head.act !== 'touch'));
   assert.deepEqual(c.head, { act: 'grab', k: CMD });
   // (Ctrl+L: the address, to type over; Ctrl+T: a tab.)
   await p.keyboard.press('Control+l'); assert.equal(await p.evaluate(() => document.activeElement.id), 'kt-browser-bar', 'Ctrl+L: the address is in hand'); await p.evaluate(() => document.activeElement.blur());
