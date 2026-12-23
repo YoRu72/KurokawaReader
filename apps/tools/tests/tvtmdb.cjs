@@ -91,7 +91,7 @@ async function pure() {
   const STUBS = {
     http: `export const request = (u) => globalThis.__net(u);`,
     settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
-    i18n: `export const getLang = () => globalThis.__lang || 'en';`,
+    i18n: `export const t = (k) => k; export const getLang = () => globalThis.__lang || 'en';`,
     'library/profiles': `export const pk = (k) => k;`,
   };
   const plugin = { name: 'stubs', setup(b) {

@@ -70,7 +70,7 @@ const MOD = `export default { async test() { return true; }, async single() { re
   await p.goto(`${BASE}/#/settings/addons`); await p.waitForSelector('.addon-row[data-id="anime"] .btn', { timeout: 15000 }); await p.click('.addon-row[data-id="anime"] .btn');
   await settle(() => JSON.parse(localStorage.getItem('kt.settings')).addons.includes('anime-standin'), 20000);
   await toSettings();
-  ok('no layout yet: the root row says so, no section rows', !(await p.$('.dl-sec')) && /—/.test(await p.$eval('.dl-layout-text.dl-root small', (e) => e.textContent)));
+  ok('no layout yet: the root row says so, no section rows', !(await p.$('.dl-sec')) && /^(Not set|غير محدد)/.test(await p.$eval('.dl-layout-text.dl-root small', (e) => e.textContent)));
   await p.evaluate(() => window.__picks.push('D:\\Media')); await p.click('.dl-root .dl-change');
   await p.waitForSelector('.dl-sec-anime');
   const rows = await p.$$eval('.dl-sec .dl-path', (e) => e.map((x) => x.textContent));
