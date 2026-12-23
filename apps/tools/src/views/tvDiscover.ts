@@ -21,7 +21,7 @@ import { newEpisodesRow } from './newEpisodes';
 import { offerUndo as undoOffer } from '../ui/undo';
 import { layout, isRanked, heroRowsOf, arrange, isHidden } from '../library/homeLayout';
 import { dedupeRows } from '../ui/rowDedupe';
-import { leftOut, enough, noteSeries, placesOf, whenBack, MIN_LEFT } from '../library/hideSeen';
+import { leftOut, enough, noteSeries, placesOf, whenBack, hideSeenOn, MIN_LEFT } from '../library/hideSeen';
 import { withoutAnime, detect as detectAnime } from '../tv/animeHide';
 import { genreLog } from '../tv/alerts';
 import { pickedForYou, hasTrackers } from '../tv/extras';
@@ -170,19 +170,23 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
     heroSpot = layout().spotlight; renderHero(); drawPicked(); drawRows();
   }).catch(() => { if (o.live()) heroBox.replaceChildren(); });
   // (Each row asks for itself, and asks again — «Retry», or the connection coming back — through its own `reload`.)
+  const came = (x: TitleRow, r: { metas: TvMeta[] }): void => {
+    if (!o.live()) return; for (const m of r.metas) known.set(m.id, m); got.set(x.key, r.metas);
+    // (A row of the hero's that failed before and came now: its titles in the hero too.)
+    if (heroAsked && heroKeys.includes(x.key) && !heroCats.some((c) => c.key === x.key)) { for (const m of r.metas) heroKnown.set(m.id, m); heroCats = [...heroCats, { key: x.key, items: r.metas }]; pickHero(); renderHero(); }
+    drawPicked(); drawRows(); findAnime(r.metas);
+  };
   for (const x of titleRows) {
     if (rankedOf(x)) x.r.el.classList.add('dc-ranked');
-    const ask = () => void x.ask().then((r) => { if (!o.live()) return; for (const m of r.metas) known.set(m.id, m); got.set(x.key, r.metas);
-      // (A row of the hero's that failed before and came now: its titles in the hero too.)
-      if (heroAsked && heroKeys.includes(x.key) && !heroCats.some((c) => c.key === x.key)) { for (const m of r.metas) heroKnown.set(m.id, m); heroCats = [...heroCats, { key: x.key, items: r.metas }]; pickHero(); renderHero(); }
-      drawPicked(); drawRows(); findAnime(r.metas); })
+    const ask = () => void x.ask().then((r) => came(x, r))
       .catch((e) => { if (!o.live()) return; if (x.key === 'anim') x.r.el.hidden = true; else x.r.fail(netReason(e), e); });
     x.r.reload = ask; ask();
   }
-  // (Come back to with one of its titles finished meanwhile: the hero and the rows filled again, in place.)
+  // (Come back to with one of its titles finished meanwhile: the rows filled again in place, the hero only when its own
+  // titles change — else it keeps the slide it is on —; a row left short has more asked for, and stays when none comes.)
   const stopBack = whenBack('tv', body, () => {
-    if (!o.live()) return; done = leftOut('tv'); pickHero(); if (heroAsked) renderHero(); drawPicked(); drawRows();
-    for (const x of titleRows) if (got.has(x.key) && left(got.get(x.key)!).length < MIN_LEFT) x.r.reload?.();
+    if (!o.live()) return; done = leftOut('tv'); const was = heroPick.map((m) => m.id).join(); pickHero(); if (heroAsked && heroPick.map((m) => m.id).join() !== was) renderHero(); drawPicked(); drawRows();
+    if (hideSeenOn()) for (const x of titleRows) if (got.has(x.key) && left(got.get(x.key)!).length < MIN_LEFT) void x.ask().then((r) => came(x, r)).catch(() => undefined);
   });
   // ---- «Surprise me» (views/surprise.ts): a title picked at random among the popular ones the profile has not got yet
   const surprise = h('div', { class: 'dc-surprise-box' }); void import('./surprise').then((m) => { if (o.live()) surprise.replaceChildren(m.tvSurprise({ hide: (ms) => visible(ms) })); });

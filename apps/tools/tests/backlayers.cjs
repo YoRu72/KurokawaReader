@@ -32,6 +32,8 @@ async function phone(br, port) {
   await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.task-card'); await p.waitForFunction(() => !!window.__ktBack); await p.waitForTimeout(200);
   const home = async () => { await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.downloads-view .task-card'); await p.waitForTimeout(250); };
   const player = async () => { await p.evaluate(() => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: 'http://127.0.0.1:1/none.mp4', name: 'Test video' } }))); await p.waitForSelector('.kt-player'); await p.waitForTimeout(300); };
+  // (A finger held longer than a press, then let go where it was.)
+  const cdp = await ctx.newCDPSession(p); const hold = async (sel) => { const b = await p.locator(sel).first().boundingBox(); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] }); await p.waitForTimeout(600); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(150); };
   // [name, the kind that must be on top once it is open, open it, what Back must leave]
   const rows = [
     ['a sheet (the add sheet)', 'sheet', async () => { await home(); await p.click('.fab'); await p.locator('.fab-item').first().click(); await p.waitForSelector('.sheet'); }, async () => !(await p.$('.sheet')) && (await hash()) === '#/'],
@@ -40,7 +42,9 @@ async function phone(br, port) {
     ['the downloads\' selection', 'selection', async () => { await home(); await p.click('.downloads-view .topbar button[data-icon="more"]'); await p.click('.sheet .dest-row[data-act="check"]'); await p.waitForSelector('.downloads-view.selecting'); }, async () => !(await p.$('.downloads-view.selecting')) && (await hash()) === '#/'],
     ['the downloads\' search', 'selection', async () => { await home(); await p.click('.downloads-view .topbar button[data-icon="search"]'); await p.waitForSelector('.dl-search:not([hidden])'); await p.fill('.dl-search input', 'show'); }, async () => !!(await p.$('.dl-search[hidden]')) && (await hash()) === '#/'],
     ['a folder of Videos', 'drill', async () => { await p.click('[data-dest="videos"]'); await p.waitForSelector('.video-folder'); await p.click('.video-folder:has-text("Kurokawa")'); await p.waitForSelector('.videos-crumb'); }, async () => !(await p.$('.videos-crumb')) && /^#\/videos/.test(await hash())],
-    ['a search in a folder of Videos', 'search', async () => { await p.click('.video-folder:has-text("Kurokawa")'); await p.waitForSelector('.videos-crumb'); await p.fill('.videos-tools input[type=search]', 'a'); await p.waitForTimeout(100); }, async () => !!(await p.$('.videos-crumb')) && (await p.inputValue('.videos-tools input[type=search]')) === ''],
+    // (A phone's header has the search as its button: the field opens under it, and Back closes it with its words.)
+    ['a search in a folder of Videos', 'search', async () => { await p.click('.video-folder:has-text("Kurokawa")'); await p.waitForSelector('.videos-crumb'); await p.click('.videos-view .topbar .hd-search'); await p.fill('.videos-tools input[type=search]', 'a'); await p.waitForTimeout(100); }, async () => !!(await p.$('.videos-crumb')) && !(await p.isVisible('.videos-tools input[type=search]')) && (await p.inputValue('.videos-tools input[type=search]')) === ''],
+    ['a place of the bar held: what is inside it', 'menu', async () => { await home(); await hold('.bottom-nav [data-dest="videos"]'); await p.waitForSelector('.hold-menu .hold-row'); }, async () => !(await p.$('.hold-menu')) && (await hash()) === '#/'],
     ['Files (at its top)', 'drill', async () => { await navTo(p, 'files'); await p.waitForSelector('.files-view'); await p.waitForTimeout(300); }, async () => !(await p.$('.files-view')) && (await hash()) === '#/'],
     ['a search in Settings', 'search', async () => { await navTo(p, 'settings'); await p.waitForSelector('.settings-view .settings-search'); await p.fill('.settings-view .settings-search', 'player'); await p.waitForTimeout(100); }, async () => /^#\/settings/.test(await hash()) && (await p.inputValue('.settings-view .settings-search')) === ''],
     ['the player', 'player', async () => { await home(); await player(); }, async () => !(await p.$('.kt-player')) && (await hash()) === '#/'],
@@ -67,9 +71,16 @@ async function phone(br, port) {
   await p.click('[data-dest="videos"]'); await p.waitForSelector('.videos-view'); await navTo(p, 'files'); await p.waitForSelector('.files-view'); await p.click('[data-dest="videos"]'); await p.waitForSelector('.videos-view'); await p.waitForTimeout(200);
   await back(); ok('[phone] Videos → Files → Videos, Back: the downloads — not Files, not round', (await hash()) === '#/', await hash());
   await back(); ok('[phone] Back again: the downloads stay', (await hash()) === '#/', await hash());
-  // The in-page arrow of Settings does what Back does.
-  await p.click('[data-dest="search"]'); await p.waitForSelector('.search-view'); await navTo(p, 'settings'); await p.waitForSelector('.settings-view');
-  await p.click('.settings-view .topbar button[data-icon="back"]'); await p.waitForTimeout(400); ok('[phone] Settings\' arrow does what Back does: the downloads', (await hash()) === '#/', await hash());
+  // Settings is a place of the bar: no arrow at its top. The arrow of a page in it does what Back does: to where the link
+  // that opened it was tapped.
+  const arrow = '.settings-view .topbar button[data-icon="back"]';
+  await p.click('[data-dest="search"]'); await p.waitForSelector('.search-view'); await navTo(p, 'settings'); await p.waitForSelector('.settings-view[data-level="home"]');
+  ok('[phone] Settings at its top: a place of the bar, no arrow', !(await p.isVisible(arrow)));
+  for (const [how, go] of [['its arrow', async () => { await p.click(arrow); await p.waitForTimeout(400); }], ['Back', back]]) {
+    await p.click('[data-dest="search"]'); await p.waitForSelector('.search-view'); await p.evaluate(() => { location.hash = '#/settings/general'; }); await p.waitForSelector('.settings-view[data-level="page"]'); await p.waitForTimeout(200);
+    await go(); ok(`[phone] a page of Settings a link opened, ${how}: where the link was tapped (Search)`, (await hash()) === '#/search', await hash());
+  }
+  await back(); ok('[phone] Back at Search\'s top: the downloads', (await hash()) === '#/', await hash());
   ok('[phone] no page errors', !errors.length, errors);
   await ctx.close();
 }

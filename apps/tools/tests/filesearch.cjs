@@ -54,6 +54,8 @@ function fakeTauri({ lang }) {
     kt_files_stat: (a) => ({ exists: true, name: a.o.path.split('/').pop(), path: a.o.path, dir: true, size: 0, mtime: 1, readable: true, writable: true, hidden: false }),
     kt_pick_dir: () => fsx.pick,
     kt_fsearch_status: () => { fsx.polls++; if (fsx.busy && fsx.walkPolls && fsx.polls >= fsx.walkPolls) fsx.busy = false; return status(); },
+    // (filesearch.rs: no folder chosen, no service; the sizes themselves are filesfast.cjs's.)
+    kt_fsearch_ask: (a) => ({ text: JSON.stringify(!fsx.roots.length ? { off: 'none' } : a.o.what === 'open' ? { open: true, busy: fsx.busy, ready: !fsx.busy } : { known: false }) }),
     kt_fsearch_query: (a) => { fsx.queries.push(a.o); if (!fsx.roots.length) return { idle: true }; const r = query(a.o); const ms = fsx.slow[a.o.text] ?? 5; return new Promise((ok) => setTimeout(() => ok(r), ms)); },
     kt_fsearch_add: (a) => { const p = a.o.path; for (const r of fsx.roots) { if (r.path === p) return { ok: false, reason: 'same', other: r.path }; if (under(p, r.path)) return { ok: false, reason: 'inside', other: r.path }; if (under(r.path, p)) return { ok: false, reason: 'holds', other: r.path }; } fsx.roots.push({ path: p, exclude: [] }); fsx.busy = true; fsx.polls = 0; return { ok: true }; },
     kt_fsearch_remove: (a) => { const n = fsx.roots.length; fsx.roots = fsx.roots.filter((r) => r.path !== a.o.path); return { ok: fsx.roots.length < n }; },
@@ -84,7 +86,9 @@ function fakeTauri({ lang }) {
     await page.goto(`${base}#/files?p=${encodeURIComponent('/home/u')}`); await page.waitForSelector('.files-row', { timeout: 15000 });
     const calls = (c) => page.evaluate((c) => window.__fs.calls.filter((x) => x[0] === c).map((x) => x[1]), c);
     const lastQ = () => page.evaluate(() => window.__fs.queries[window.__fs.queries.length - 1]);
-    ok(L('nothing of the file search is asked for before it is used'), (await page.evaluate(() => window.__fs.calls.filter((x) => /^kt_fsearch/.test(x[0])).length)) === 0);
+    // (The folder shown asks once whether there is an index to take its folders' sizes from: the shell says «none», and nothing is started.)
+    await page.waitForFunction(() => window.__fs.calls.some((x) => x[0] === 'kt_fsearch_ask'), null, { timeout: 3000 }).catch(() => undefined); await page.waitForTimeout(300);
+    const early = await page.evaluate(() => window.__fs.calls.filter((x) => /^kt_fsearch/.test(x[0])).map((x) => `${x[0]}:${x[1].o?.what ?? ''}`)); ok(L('nothing of the file search is asked for before it is used'), early.join() === 'kt_fsearch_ask:open', early);
     // The filter button keeps the folder's own filter, as before.
     await page.click('.topbar-actions button[data-icon="filter"]'); await page.waitForTimeout(150);
     ok(L('the filter button still filters this folder'), await page.evaluate(() => !document.querySelector('.files-search').hidden && !document.querySelector('.fs-panel')));

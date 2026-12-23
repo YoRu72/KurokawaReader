@@ -625,8 +625,9 @@ fn tidy_info() {
 
 /// kt:videoInfo(o) → ytdlp.cjs info: `-J` (90 s at most), made small (vidslim.rs) and shaped by the page, as on the
 /// phone; one video's answer kept a few minutes (its id handed back as `infoId`) so the download that follows reads it
-/// instead of asking the site again. `items`: so much of a list («1:100»).
-pub async fn info(o: Value) -> Result<Value, String> {
+/// instead of asking the site again. `items`: so much of a list («1:100»). Answered as JSON text, read by bridge.js: an
+/// object of serde_json's sorts its names, and the languages are shown in the order yt-dlp gives them.
+pub async fn info(o: Value) -> Result<String, String> {
     ensure(None).await?;
     blocking(check_js).await?;
     let url = text_of(&o, "url");
@@ -656,21 +657,21 @@ pub async fn info(o: Value) -> Result<Value, String> {
     }
     let text = String::from_utf8_lossy(&ran.out).into_owned();
     let j = vidjson::parse(&text).map_err(|e| format!("yt-dlp: unreadable answer ({})", e))?;
-    let mut v: Value = serde_json::from_str(&vidslim::slim(&j).to_json()).map_err(|e| e.to_string())?;
+    let mut v = vidslim::slim(&j);
     let is_video = v.get("_type").and_then(|k| k.as_str()) != Some("playlist");
-    if let Some(o) = v.as_object_mut() {
+    if let vidjson::J::Obj(o) = &mut v {
         if js_missing {
-            o.insert("jsRuntime".into(), json!("missing"));
+            o.push(("jsRuntime".into(), vidjson::J::s("missing")));
         }
         if is_video {
             let id = vt::info_id(&url, false, if kept.is_some() { "kept" } else { cookies.as_str() });
             if write_private(&info_dir().join(format!("{}.json", id)), text.as_bytes()).is_ok() {
-                o.insert("infoId".into(), json!(id));
+                o.push(("infoId".into(), vidjson::J::s(&id)));
             }
             tidy_info();
         }
     }
-    Ok(v)
+    Ok(v.to_json())
 }
 
 /* ---------- gallery-dl ---------- */
@@ -744,7 +745,7 @@ pub async fn gallery_list(o: Value) -> Result<Value, String> {
 
 /// kt:videoInfo(o).
 #[tauri::command]
-pub async fn kt_video_info(o: Value) -> Result<Value, String> {
+pub async fn kt_video_info(o: Value) -> Result<String, String> {
     info(o).await
 }
 

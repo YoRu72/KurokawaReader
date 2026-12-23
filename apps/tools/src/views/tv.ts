@@ -21,6 +21,9 @@ import { netFail, pagedGrid } from '../ui/pagedGrid';
 
 export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist' | 'downloads';
 const TAB_KEY = 'kt.tv.tab'; const PREF_KEY = 'kt.tv.discover';
+/** The tab last on the screen, however it was opened: what the search covers, and goes back to (as views/anime.ts). */
+let lastTab: TvTab | null = null;
+const underSearch = (): TvTab => { const from = lastTab ?? (localStorage.getItem(TAB_KEY) as TvTab | null); return from && from !== 'search' ? from : 'discover'; };
 export function tvCard(m: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string; addon?: string; addonType?: string }, extra?: HTMLElement | null): HTMLElement {
   const facts = [m.type === 'movie' ? t('tvFilm') : t('tvSeries'), m.releaseInfo ?? m.year ?? '', m.imdbRating ? `★ ${localDigits(m.imdbRating)}` : ''].filter(Boolean).join(' · ');
   // (In the watchlist, or being watched: marked on the card.)
@@ -51,7 +54,7 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
   let current: TvTab = tab ?? ((stored === 'search' ? null : stored) ?? 'discover');
   const body = h('div', { class: 'body anime-body tv-body' }); const chips = tabLine(h('div', { class: 'chips filter-chips' }), body);
   const go = (k: TvTab) => { current = k; try { if (k !== 'search') localStorage.setItem(TAB_KEY, k); } catch { /* none */ } navigate(`/tv?tab=${k}`, true); draw(); };
-  const find = pc ? null : searchButton(() => current === 'search', (on) => go(on ? 'search' : ((localStorage.getItem(TAB_KEY) as TvTab | null) ?? 'discover')), true);
+  const find = pc ? null : searchButton(() => current === 'search', (on) => go(on ? 'search' : underSearch()), true);
   const root = h('div', { class: 'view tv-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navTv'))), h('div', { class: 'topbar-actions' }, find?.el ?? null, iconButton('settings', t('settings'), () => navigate('/settings/tv')))), chips, body) as HTMLElement & { dispose?: () => void };
   let token = 0;
   const TABS: [TvTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ['browse', t('tvBrowse'), 'grid'], ['schedule', t('animeSchedule'), 'clock'], ...(pc ? [] : [['search', t('search'), 'search'] as [TvTab, string, string]]), ['watchlist', t('tvWatchlist'), 'bookmark'], ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['downloads', t('navDownloads'), 'download'] as [TvTab, string, string]] : [])];
@@ -71,7 +74,7 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
   };
   let stopSched: (() => void) | null = null;
   const draw = () => {
-    stopSched?.(); stopSched = null;
+    stopSched?.(); stopSched = null; if (current !== 'search') lastTab = current;
     drawChips(); if (bar) { bar.hooks.submit = undefined; bar.hooks.input = undefined; bar.hooks.change = undefined; bar.hooks.esc = undefined; if (current !== 'search') bar.input.value = ''; } const my = ++token; body.replaceChildren(); body.classList.remove('dc-page'); root.classList.toggle('dc-on', current === 'discover');
     if (current === 'discover') {
       part(import('./tvDiscover'), my, (m) => { stopSched = m.tvDiscover(body, { live: () => my === token, browse: (p) => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* full */ } current = 'browse'; try { localStorage.setItem(TAB_KEY, 'browse'); } catch { /* none */ } navigate('/tv?tab=browse', true); draw(); body.scrollTop = 0; } }); });
@@ -143,7 +146,7 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
       if (bar) {
         bar.hooks.submit = submit; bar.hooks.input = typed; bar.hooks.change = () => rememberSearch('tv', input.value);
         // (Esc in the field: back to the tab the search was opened from.)
-        bar.hooks.esc = () => { const from = (localStorage.getItem(TAB_KEY) as TvTab | null); current = from && from !== 'search' ? from : 'discover'; navigate(`/tv?tab=${current}`, true); draw(); };
+        bar.hooks.esc = () => { current = underSearch(); navigate(`/tv?tab=${current}`, true); draw(); };
         body.append(results);
       } else {
         input.addEventListener('input', typed); input.addEventListener('change', () => rememberSearch('tv', input.value));

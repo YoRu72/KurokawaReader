@@ -21,8 +21,8 @@ export function innerPlaces(id: string, env: PlaceEnv): InnerPlace[] {
     case 'anime': return [
       tab('/anime', 'discover', 'tvDiscover', 'star'), tab('/anime', 'season', 'animeSeason', 'calendar'), tab('/anime', 'schedule', 'animeSchedule', 'clock'), tab('/anime', 'list', 'animeMyList', 'bookmark'),
       ...(env.mal ? [{ key: 'mal', text: 'MyAnimeList', icon: 'bookmarkAdd', path: '/anime?tab=mal' }] : []),
-      ...(app ? [tab('/anime', 'library', 'animeLibrary', 'folder')] : []), ...(env.anilist ? [tab('/anime', 'diary', 'animeDiary', 'chart')] : [])];
-    case 'tv': return [tab('/tv', 'discover', 'tvDiscover', 'star'), tab('/tv', 'browse', 'tvBrowse', 'grid'), tab('/tv', 'schedule', 'animeSchedule', 'clock'), tab('/tv', 'watchlist', 'tvWatchlist', 'bookmark')];
+      tab('/anime', 'library', 'animeLibrary', 'library'), ...(app ? [tab('/anime', 'downloads', 'navDownloads', 'download')] : []), ...(env.anilist ? [tab('/anime', 'diary', 'animeDiary', 'chart')] : [])];
+    case 'tv': return [tab('/tv', 'discover', 'tvDiscover', 'star'), tab('/tv', 'browse', 'tvBrowse', 'grid'), tab('/tv', 'schedule', 'animeSchedule', 'clock'), tab('/tv', 'watchlist', 'tvWatchlist', 'bookmark'), ...(app ? [tab('/tv', 'downloads', 'navDownloads', 'download')] : [])];
     case 'videos': return [
       tab('/videos', 'phone', env.platform === 'android' ? 'videosPhone' : 'videosFiles', 'folder'), tab('/videos', 'recent', 'videosRecent', 'history'), tab('/videos', 'playlists', 'videosPlaylists', 'list'),
       ...(app ? [tab('/videos', 'shorts', 'vlShorts', 'film')] : []), tab('/videos', 'servers', 'videosServers', 'cloud'), ...(has('video') ? [tab('/videos', 'followed', 'videosFollowed', 'bell')] : [])];

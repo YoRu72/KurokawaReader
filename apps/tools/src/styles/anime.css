@@ -1128,6 +1128,8 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-hint { position: absolute; inset-inline: 24px; margin-inline: auto; max-width: 420px; bottom: calc(var(--kt-bottom-h, 110px) + 24px); padding: 12px 18px; border-radius: 20px; background: rgb(0 0 0 / .74); color: #fff; font: 500 14px/1.45 var(--font-ui); text-align: center; pointer-events: none; z-index: 5; }
 .kt-hint[hidden] { display: none; }
 .kt-level-auto { width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: rgb(255 255 255 / .18); color: #fff; font: 700 12px/1.2 var(--font-ui); pointer-events: auto; }
+/* (Sideways: beside the card, on the picture's side — under the number it made the card reach the bottom bar's buttons.) */
+@media (max-height: 420px) { .kt-level-auto { position: absolute; top: calc(50% - 24px); right: calc(100% + 8px); background: rgb(0 0 0 / .55); backdrop-filter: blur(8px); } .kt-level.left .kt-level-auto { right: auto; left: calc(100% + 8px); } }
 .kt-level-auto[hidden] { display: none; }
 .kt-level-auto:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .kt-player.kt-pip .kt-level, .kt-player.kt-pip .kt-hint { display: none; }

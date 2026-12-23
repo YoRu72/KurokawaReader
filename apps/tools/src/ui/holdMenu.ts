@@ -63,7 +63,8 @@ export function wireHold(): void {
   const light = (x: HTMLElement | null) => { if (x === over) return; over?.classList.remove('over'); over = x; x?.classList.add('over'); };
   const open = (el: HTMLElement, key = false) => { stop(); try { if (!key) navigator.vibrate?.(12); } catch { /* none */ } holdMenu(el, el.dataset.dest!, key); };
   document.addEventListener('pointerdown', (e) => {
-    stop(); on = false; if (!e.isPrimary || e.button !== 0 || pc()) return;
+    // (A new press is a tap of its own, however soon: only the hold's own click is let go below.)
+    stop(); on = false; until = 0; if (!e.isPrimary || e.button !== 0 || pc()) return;
     const el = (e.target as Element).closest?.<HTMLElement>(SEL); if (!el) return;
     from = el; x0 = e.clientX; y0 = e.clientY; timer = window.setTimeout(() => { if (from !== el || !el.isConnected) return; on = true; open(el); }, HOLD);
   }, true);

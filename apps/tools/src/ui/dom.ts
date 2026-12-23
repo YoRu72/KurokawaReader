@@ -81,16 +81,16 @@ export function icon(name: keyof typeof PATHS | string): SVGElement {
  *  its own callback in a weak map, so nothing is held once the element is gone. Returns false where there is no ResizeObserver. */
 // (An element taken out of the page is let go — a closed sheet's body, a view's row — else the observer keeps it alive;
 // one put back on a later page change is watched again, as ui/homeRows.ts does. Not before it was ever in the page.)
-const roFns = new WeakMap<Element, () => void>(); let sharedRo: ResizeObserver | null = null;
+const roFns = new WeakMap<Element, (fresh: boolean) => void>(); let sharedRo: ResizeObserver | null = null;
 const roShown = new WeakSet<Element>(); let roParked: WeakRef<Element>[] = [];
 // (Listened to only while something waits to be watched again: no page-wide listener otherwise.)
 let roHashOn = false;
 const roHash = () => window.setTimeout(() => { roParked = roParked.filter((r) => { const x = r.deref(); if (!x) return false; if (!x.isConnected) return true; sharedRo?.observe(x); return false; }); if (!roParked.length && roHashOn) { roHashOn = false; window.removeEventListener('hashchange', roHash); } }, 0);
-function watchSize(el: Element, fn: () => void): boolean {
+function watchSize(el: Element, fn: (fresh: boolean) => void): boolean {
   if (typeof ResizeObserver === 'undefined') return false;
   if (!sharedRo) {
     sharedRo = new ResizeObserver((es) => { for (const e of es) {
-      if (e.target.isConnected) { roShown.add(e.target); roFns.get(e.target)?.(); }
+      if (e.target.isConnected) { const fresh = !roShown.has(e.target); roShown.add(e.target); roFns.get(e.target)?.(fresh); }
       else if (roShown.has(e.target)) { sharedRo!.unobserve(e.target); roShown.delete(e.target); if (roParked.length > 64) roParked = roParked.filter((r) => r.deref()); roParked.push(new WeakRef(e.target)); if (!roHashOn) { roHashOn = true; window.addEventListener('hashchange', roHash); } }
     } });
   }
@@ -106,12 +106,15 @@ export function fadeEdges(bar: HTMLElement): void {
   const upd = () => { const max = bar.scrollWidth - bar.clientWidth; const x = bar.scrollLeft; const rtl = getComputedStyle(bar).direction === 'rtl';
     const left = max > 1 && (rtl ? -x < max - 1 : x > 1); const right = max > 1 && (rtl ? x < -1 : x < max - 1);
     bar.classList.toggle('cut-l', left); bar.classList.toggle('cut-r', right); };
-  if (!(bar as HTMLElement & { _fade?: boolean })._fade) { (bar as HTMLElement & { _fade?: boolean })._fade = true; bar.addEventListener('scroll', upd, { passive: true }); watchSize(bar, upd); }
-  requestAnimationFrame(() => { const on = bar.querySelector<HTMLElement>('.chip.on, .chip[aria-selected="true"]');
+  if (!(bar as HTMLElement & { _fade?: boolean })._fade) { (bar as HTMLElement & { _fade?: boolean })._fade = true; bar.addEventListener('scroll', upd, { passive: true });
+    // (Out of the page a row forgets where it was scrolled: a phone's line put back when it has a width again.)
+    let was = 0; watchSize(bar, (fresh) => { const w = bar.clientWidth; if (w && (fresh || !was) && bar.classList.contains('one-line')) toChosen(); else upd(); was = w; }); }
+  requestAnimationFrame(toChosen);
+  function toChosen(): void { const on = bar.querySelector<HTMLElement>('.chip.on, .chip[aria-selected="true"]');
     // (Only when it is cut: a line that already shows its choice keeps its first button at the edge.)
     const a = on?.getBoundingClientRect(); const b = bar.getBoundingClientRect();
     if (a && (a.left < b.left + 24 || a.right > b.right - 24)) { bar.scrollLeft += (a.left + a.width / 2) - (b.left + b.width / 2); }
-    upd(); });
+    upd(); }
 }
 
 /** A long description folded to three lines with «More» (labels given by the caller): returns the text and its button,

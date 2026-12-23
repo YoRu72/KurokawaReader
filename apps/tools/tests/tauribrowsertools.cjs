@@ -10,6 +10,9 @@ const { chromium } = require('playwright'); const http = require('node:http'); c
 const SRC = path.join(__dirname, '..', 'desktop-tauri', 'src-tauri', 'src');
 const RS = fs.readFileSync(path.join(SRC, 'browser.rs'), 'utf8');
 const bar = require('./browsebar-lib.cjs');
+// (The page's messages leave as navigations answered 204: the page stays, and on GitHub's runner Playwright is never told
+// that they ended, so every locator would wait 30 s for one «to finish». Each step here waits for what it expects instead.)
+process.env.PLAYWRIGHT_SKIP_NAVIGATION_CHECK = '1';
 const GRAB = fs.readFileSync(path.join(SRC, 'grab.js'), 'utf8').trim();
 // (The grab wrapper as browser.rs's command() writes it: the format string's text, its {{ }} made single.)
 const wrapFmt = /let js = format!\(\s*"(\(function\(\)\{\{var S=window\[\{\}\];[^"]*)",/.exec(RS); assert.ok(wrapFmt, 'grab wrapper');

@@ -25,7 +25,7 @@ const RECENT = 'everywhere'; const FEW = 5;
 interface Find extends Findable { ic: string; small?: string; pic?: string; go: () => void }
 type FileHit = { name: string; path: string; dir: boolean };
 /** Each section's own search: its id, its address with the words. */
-const OWN: [id: string, path: string][] = [['anime', '/anime?tab=search&q='], ['tv', '/tv?tab=search&q='], ['manga', '/manga?tab=search&q='], ['search', '/search?q='], ['subs', '/subs?q=']];
+const OWN: [id: string, path: string][] = [['anime', '/anime?tab=search&q='], ['tv', '/tv?tab=search&q='], ['manga', '/manga/search?q='], ['search', '/search?q='], ['subs', '/subs?q=']];
 
 /** Where the words can be carried over to. */
 function ownSearches(q: string, places: ReturnType<typeof navPlacesAll>): Find[] {

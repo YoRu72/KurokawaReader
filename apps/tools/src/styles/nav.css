@@ -25,7 +25,8 @@
 @keyframes hold-in { from { opacity: 0; transform: scale(.94); } }
 
 /* ---- five places and «More»: every one named, on one line each at 360 px (the older rule named only the open one) */
-:root:root:not(.pc) .bottom-nav[data-count='6'] > .nav-item { padding-inline: 0; min-inline-size: 0; } .bottom-nav[data-count='6'] .nav-pill { max-inline-size: 54px; }
+/* (A sixth of 360 px is 60: «Downloads» is 62. The slots share the width by their names, none under 48 px.) */
+:root:root:not(.pc) .bottom-nav[data-count='6'] > .nav-item { padding-inline: 0; min-inline-size: 48px; } @media (orientation: portrait), (min-height: 481px) { :root:root:not(.pc) .bottom-nav[data-count='6'] > .nav-item { flex-basis: auto; } } .bottom-nav[data-count='6'] .nav-pill { max-inline-size: 54px; }
 :root:root:not(.pc) .bottom-nav[data-count='6'] .nav-item .nav-label.nav-label { display: block; box-sizing: border-box; inline-size: 100%; max-inline-size: 100%; font-size: 12px; }
 :root:root:not(.pc):not([dir='rtl']) .bottom-nav[data-count='6'] .nav-label.nav-label { letter-spacing: -.02em; }
 
@@ -39,8 +40,8 @@ html.tab-from-left .view > .tabline ~ .body { animation: tab-from-left .22s var(
 
 /* ---- the bars while a long list is read down (the tabs' own line: phonelook.css .tabline.away) */
 html:not(.pc) .view > .topbar { transition: background var(--dur-med) var(--ease-emph), margin-block-start .22s var(--ease-emph, ease-out), top .22s var(--ease-emph, ease-out); }
-html.bars-away:not(.pc) .view:has(> .body) > .topbar { margin-block-start: calc(-1 * var(--bar-h, 0px)); top: calc(-1 * var(--bar-h, 0px)); box-shadow: 0 1px 0 var(--md-outline-variant); }
-html:not(.pc) .view > .topbar > * { transition: opacity .16s ease-out; } html.bars-away:not(.pc) .view:has(> .body) > .topbar > * { opacity: 0; pointer-events: none; }
+html.bars-away:not(.pc) .view > .topbar.bar-away { margin-block-start: calc(-1 * var(--bar-h, 0px)); top: calc(-1 * var(--bar-h, 0px)); box-shadow: 0 1px 0 var(--md-outline-variant); }
+html:not(.pc) .view > .topbar > * { transition: opacity .16s ease-out; } html.bars-away:not(.pc) .view > .topbar.bar-away > * { opacity: 0; pointer-events: none; }
 @media not ((orientation: landscape) and (max-height: 480px)) {
   html:not(.pc) .bottom-nav { transition: transform .22s var(--ease-emph, ease-out), visibility 0s; } html:not(.pc) :is(.fab, .files-fab, .files-clipbar) { transition: bottom .22s var(--ease-emph, ease-out); }
   :root:root.nav-away:not(.pc) { --nav-h: 0px; } html.nav-away:not(.pc) .bottom-nav { transform: translateY(100%); visibility: hidden; transition: transform .22s var(--ease-emph, ease-out), visibility 0s .22s; }

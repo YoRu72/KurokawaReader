@@ -86,6 +86,10 @@ function player(w) {
     { const w = await world({ source: 'auto' }); w.down = true; const tries = []; for (const gap of [1000, 2000, 0]) { tries.push(await t(w, w.al.discover(false))); await w.run(gap); }
       ok(`cut: Discover asked three times in four seconds: each fails at once, for its own reason (${tries.map((x) => x.ms)} ms)`, tries.every((x) => x.ms < 500 && x.err === 'cut') && w.al.heldFor() === 0, tries);
       w.down = false; const back = await t(w, w.al.discover(false)); ok(`cut: … and the connection back, it is not held by the app's own pace (${back.ms} ms)`, back.ms < 1000 && back.v?.trending.length === 20, back); }
+    // (AniList's limit known, as it is after its first answer: what never reached it is not counted in its minute either.)
+    { const w = await world({ source: 'auto' }); await w.wait(w.al.media(1)); w.down = true; const tries = []; for (let i = 0; i < 6; i++) { tries.push(await t(w, w.al.discover(false))); await w.run(1000); }
+      ok(`cut, AniList's limit known: Discover asked six times: each fails at once, for its own reason (${tries.map((x) => x.ms)} ms)`, tries.every((x) => x.ms < 500 && x.err === 'cut') && w.al.heldFor() === 0, tries);
+      w.down = false; const back = await t(w, w.al.discover(false)); ok(`cut, AniList's limit known: … answered as soon as the connection is back (${back.ms} ms)`, back.ms < 1000 && back.v?.trending.length === 20 && !w.refused, back); }
     { const w = await world({ source: 'auto', other: () => 'hang' }); w.down = true; w.online = false; const r = await t(w, w.al.discover(false)); ok(`offline: said at once, the mirror not waited for (${r.ms} ms)`, r.ms < 100 && r.err === 'offline', r); }
     { const w = await world({ source: 'auto', other: () => ({ ms: 50, body: '{"data":[],"pagination":{"has_next_page":false}}' }) }); w.al.alQueue.pause(9000); const r = await t(w, w.al.airing(0, 1e10)); ok(`AniList held, the mirror with an empty schedule: AniList's own is waited for, not «no results» (${r.ms} ms)`, r.v?.length === 20 && r.ms >= 9000, [r.ms, r.v?.length, r.err]); }
   }

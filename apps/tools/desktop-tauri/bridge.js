@@ -432,7 +432,8 @@
        ffprobe's JSON; the ffmpeg pack (kt:packProgress). (videoUrl / audioUrl — the transcode stream and the sound
        track — are stage P4's above: one server, streamproxy.rs, with P5's ffmpeg and encoder rules.) A video
        download is kt_add with o.video, and its task comes in kt:tasks with the others. */
-    videoInfo: function (o) { return call('kt_video_info', { o: obj(o) }); },
+    // (Text, so that the languages keep the order yt-dlp gives them in: vtools.rs info.)
+    videoInfo: function (o) { return call('kt_video_info', { o: obj(o) }).then(function (r) { return typeof r === 'string' ? JSON.parse(r) : r; }); },
     videoCookies: function (o) { return call('kt_video_cookies', { o: obj(o) }); },
     videoReady: function () { return call('kt_video_ready'); },
     isVideoHost: function (u) { return call('kt_is_video_host', { u: str(u) }); },

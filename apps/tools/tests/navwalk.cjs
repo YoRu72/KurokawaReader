@@ -7,8 +7,8 @@
 //   4. the bar: names on one line at 360 px in the five languages, with five places; the header (and the bar, when asked
 //      to) away while a list is read down, back with the first move up, nothing left empty;
 //   5. the search of the whole app: a place, a download, a setting opened at its row, a file, what was watched, the words
-//      carried over to a section's own search;
-//   6. Back from there; the app's held icon; Android having ended the app: opened where it was, a video only offered.
+//      carried over to a section's own search; Back from what it opened, and from it;
+//   6. Back from a section's first page; the app's held icon; Android having ended the app: opened where it was, a video only offered.
 const { chromium } = require('playwright'); const F = require('./filesphone-fixture.cjs');
 const LANGS = process.argv[2] ? [process.argv[2]] : ['en', 'ar'];
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); };
@@ -93,7 +93,7 @@ const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
       // ---- 2. a place held
       await part('2', async () => {
         await T.hold(bar('anime')); const held = await p.$$eval('.hold-menu .hold-list .hold-row', (e) => e.map((x) => [x.dataset.go, Math.round(x.getBoundingClientRect().height)]));
-        ok(L('Anime held: its tabs, 48 px each'), held.map((x) => x[0]).join() === 'discover,season,schedule,list,library' && held.every((x) => x[1] >= 48), held);
+        ok(L('Anime held: its tabs, 48 px each'), held.map((x) => x[0]).join() === 'discover,season,schedule,list,library,downloads' && held.every((x) => x[1] >= 48), held);
         const row = await T.mid('.hold-row[data-go="schedule"]'); await T.send('touchMove', [row]); await sleep(80); const lit = await p.$$eval('.hold-row.over', (e) => e.map((x) => x.dataset.go)); await T.up(1100);
         ok(L('the finger slid onto «Schedule» and let go: there'), lit.join() === 'schedule' && (await T.hash()) === '#/anime?tab=schedule' && !(await p.$('.hold-menu')), [lit, await T.hash()]);
         await T.hold(bar('downloads')); await T.up(); ok(L('let go where it was: the menu stays, no place opened'), !!(await p.$('.hold-menu')) && (await T.hash()) === '#/anime?tab=schedule');
@@ -113,9 +113,10 @@ const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
         ok(L('the page is under the finger, the line goes along'), Math.abs(Math.abs(mid.x) - 240) < 14 && Math.sign(mid.x) === (rtl ? 1 : -1) && Math.sign(mid.dx) === (rtl ? -1 : 1), mid);
         await T.up(1300); ok(L('let go: the next tab'), (await T.hash()) === '#/anime?tab=schedule', await T.hash());
         await T.drag(...to(1)); await sleep(700); await T.drag(...to(1)); await sleep(700); { const x = await T.tab(); ok(L('two more: the library, its name in view'), (await T.hash()) === '#/anime?tab=library' && x.i === 4 && x.seen, [await T.hash(), x]); }
-        await T.drag(...to(1)); await sleep(500); ok(L('past the last: stays, back in place'), (await T.hash()) === '#/anime?tab=library' && (await p.evaluate(() => !document.querySelector('#app .anime-view > .body').style.transform)), await T.hash());
-        await T.drag(...to(-1)); await sleep(700); ok(L('the other way: the one before'), (await T.hash()) === '#/anime?tab=list', await T.hash());
-        await T.drag([200, 400], [205, 620]); ok(L('a move down changes nothing'), (await T.hash()) === '#/anime?tab=list');
+        await T.drag(...to(1)); await sleep(700); { const x = await T.tab(); ok(L('one more: the last, Downloads, its name in view'), (await T.hash()) === '#/anime?tab=downloads' && x.i === 5 && x.seen, [await T.hash(), x]); }
+        await T.drag(...to(1)); await sleep(500); ok(L('past the last: stays, back in place'), (await T.hash()) === '#/anime?tab=downloads' && (await p.evaluate(() => !document.querySelector('#app .anime-view > .body').style.transform)), await T.hash());
+        await T.drag(...to(-1)); await sleep(700); ok(L('the other way: the one before'), (await T.hash()) === '#/anime?tab=library', await T.hash());
+        await T.drag([200, 400], [205, 620]); ok(L('a move down changes nothing'), (await T.hash()) === '#/anime?tab=library', await T.hash());
         await p.evaluate(() => { location.hash = '#/anime?tab=season'; }); await sleep(900); const edge = (x0) => T.drag([x0, 520], [x0 < 200 ? 240 : 170, 526]); await edge(8); await edge(404); ok(L('from the screen\'s edges: Android\'s Back, not a tab'), (await T.hash()) === '#/anime?tab=season', await T.hash());
         await p.evaluate(() => { location.hash = '#/anime?tab=discover'; }); await sleep(1500);
         const strip = await p.evaluate(() => { const s = [...document.querySelectorAll('#app .anime-view > .body *')].find((e) => /auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 100 && e.clientHeight > 90); if (!s) return null; s.scrollIntoView({ block: 'center' }); const r = s.getBoundingClientRect(); return r.top + r.height / 2; }); await sleep(300);
@@ -148,11 +149,12 @@ const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
         await p.locator('.find-row', { hasText: f[S.settings]?.[0] ?? '-' }).first().tap(); await sleep(1600);
         const at = await p.evaluate(() => { const r = document.querySelector('.settings-view .kset-jumped') ?? [...document.querySelectorAll('#general .switch-row')].find((e) => e.getClientRects().length); const b = r?.getBoundingClientRect(); return { h: location.hash, seen: !!b && b.top > 0 && b.bottom < innerHeight - 60, text: r?.textContent }; });
         ok(L('opened at its row'), at.h === '#/settings/general' && at.seen && (at.text ?? '').length > 5, at);
+        // (Back from there, before the next part starts from the downloads again.)
+        await T.back(); ok(L('Back: the search as it was'), decodeURIComponent(await T.hash()) === `#/find?q=${S.set}` && (await p.inputValue('.find-input')) === S.set, await T.hash());
+        await T.back(); ok(L('Back again: where the search was opened from'), (await T.hash()) === '#/', await T.hash());
       });
       // ---- 6. Back, the held icon, a start after Android had ended the app
       await part('6', async () => {
-        await T.back(); ok(L('Back: the search as it was'), decodeURIComponent(await T.hash()) === `#/find?q=${S.set}` && (await p.inputValue('.find-input')) === S.set, await T.hash());
-        await T.back(); ok(L('Back again: where the search was opened from'), (await T.hash()) === '#/', await T.hash());
         await T.tap(bar('anime'), 700); await T.back(); ok(L('Back on a section\'s first page: the downloads'), (await T.hash()) === '#/', await T.hash());
         await p.evaluate(() => sessionStorage.setItem('walk.revived', JSON.stringify({ revived: false, go: '/find' }))); await p.goto('about:blank'); await p.goto(base); await p.waitForSelector('.find-view'); await sleep(500); await T.back(); ok(L('the app\'s held icon: Search, with the downloads under it'), (await T.hash()) === '#/', await T.hash());
         await T.tap(bar('anime'), 600); await p.evaluate(() => { location.hash = '#/anime?tab=season'; }); await sleep(1500); await p.evaluate(() => { document.querySelector('#app .anime-view > .body').scrollTop = 600; }); await sleep(200);

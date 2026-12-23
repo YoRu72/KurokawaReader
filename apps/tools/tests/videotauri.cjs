@@ -178,7 +178,7 @@ function pretendIpc() {
       case 'kt_pack_install': if (a.o && a.o.name === 'deno') { emit('kt:packProgress', { name: 'deno', done: 4e7, total: 4e7 }); window.__deno = a.o.version; } return null;
       case 'kt_video_ready': return { ok: true, version };
       case 'kt_video_version': return { version, ready: true };
-      case 'kt_video_info': return window.__jsMissing && !window.__deno ? { ...raw, jsRuntime: 'missing' } : raw;
+      case 'kt_video_info': return JSON.stringify(window.__jsMissing && !window.__deno ? { ...raw, jsRuntime: 'missing' } : raw); // (text, as vtools.rs answers)
       case 'kt_is_video_host': return /youtube\.com/.test(a.u);
       case 'kt_video_binary': return { path: '/home/u/.local/share/kt/bin/yt-dlp', managed: true, olds, min: '2025.11.12' };
       case 'kt_video_rollback': version = olds[0]; olds = []; return { version };

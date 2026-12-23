@@ -7,8 +7,8 @@ import { getSettings } from '../settings';
 
 const root = document.documentElement;
 const RUN_DOWN = 32, RUN_UP = 20, FROM = 96, ROOM = 160;
-let away = false; let rest = 0;
-export function barsBack(): void { if (!away) return; away = false; rest = performance.now() + 280; root.classList.remove('bars-away', 'nav-away'); }
+let away = false; let rest = 0; let gone: HTMLElement | null = null;
+export function barsBack(): void { if (!away) return; away = false; rest = performance.now() + 280; root.classList.remove('bars-away', 'nav-away'); gone?.classList.remove('bar-away'); gone = null; }
 /** Selecting: its header counts and its bar acts; neither goes. */
 const held = (): boolean => root.matches('.files-selecting, .kb-open, .pc') || !!document.querySelector('.select-bar:not([hidden]), .files-selbar:not([hidden]), .cap-selbar:not([hidden])');
 
@@ -31,6 +31,8 @@ export function wireBars(view: () => HTMLElement | null): void {
     const bar = v.querySelector<HTMLElement>(':scope > .topbar'); if (!bar) return;
     // (Its height as it is — a title on two lines makes it taller —, the status bar's room left out: that much stays.)
     const safe = parseFloat(getComputedStyle(bar).paddingTop) || 0; bar.style.setProperty('--bar-h', `${Math.round(bar.offsetHeight - safe)}px`);
+    // (Marked itself, not found by a «:has» of its view: that restyled the whole page with every change in it.)
+    gone = bar; bar.classList.add('bar-away');
     away = true; run = 0; rest = now + 280; root.classList.add('bars-away'); root.classList.toggle('nav-away', getSettings().navAway === true);
   }, { passive: true, capture: true });
   for (const ev of ['hashchange', 'resize', 'kt:bars']) window.addEventListener(ev, barsBack);

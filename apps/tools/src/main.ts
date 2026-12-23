@@ -127,21 +127,28 @@ function profileButton(): HTMLElement {
 const RAIL_KEY = 'kt.rail.mini';
 /** The phone's bar: a place's name too wide for its slot made smaller, down to 12 px (UIHUNT2: the least readable size),
  *  then its short name (ui/navPlaces.ts SHORT); only one still too wide takes two lines — never cut by an ellipsis.
- *  Measured after the bar is laid out, and again when the width changes. */
+ *  Measured after the bar is laid out, and again when the width changes or the interface's font has come in (the first
+ *  start draws with the system's, wider or narrower). */
 function fitNavLabels(): void {
   requestAnimationFrame(() => {
     if (!nav || isPc()) return;
-    nav.querySelectorAll<HTMLElement>('.nav-label').forEach((l) => {
-      l.classList.remove('fit2'); l.style.fontSize = ''; if (getComputedStyle(l).display === 'none') return;
-      const short = SHORT[l.closest<HTMLElement>('[data-dest]')?.dataset.dest ?? '']; const wide = () => l.scrollWidth > l.clientWidth + 0.5;
-      l.dataset.name ??= l.textContent ?? ''; l.textContent = l.dataset.name; l.closest('button')?.removeAttribute('aria-label');
-      const px0 = parseFloat(getComputedStyle(l).fontSize) || 12; let px = px0; const shrink = () => { while (wide() && px > 12) { px -= 0.5; l.style.fontSize = `${px}px`; } };
-      shrink(); const cut = wide() && !!short;
-      if (cut) { l.closest('button')!.setAttribute('aria-label', l.closest('button')!.title); l.textContent = t(short as 'navSearchShort'); px = px0; l.style.fontSize = ''; shrink(); }
-      if (wide()) l.classList.add('fit2');
-    });
+    const all = [...nav.querySelectorAll<HTMLElement>('.nav-label')]; const wide = (l: HTMLElement) => l.scrollWidth > l.clientWidth + 0.5;
+    for (const l of all) { l.classList.remove('fit2'); l.style.fontSize = ''; l.dataset.name ??= l.textContent ?? ''; l.textContent = l.dataset.name; l.closest('button')?.removeAttribute('aria-label'); }
+    const seen = all.filter((l) => getComputedStyle(l).display !== 'none');
+    // (Six share the width by their names: one wider than an even share takes its short name all the same — two long ones would touch.)
+    const share = nav.clientWidth > innerWidth / 2 ? nav.clientWidth / all.length : Infinity; const text = document.createRange();
+    const long = (l: HTMLElement) => { if (wide(l)) return true; text.selectNodeContents(l); return text.getBoundingClientRect().width > share; };
+    for (const l of seen) {
+      const short = SHORT[l.closest<HTMLElement>('[data-dest]')?.dataset.dest ?? ''];
+      const px0 = parseFloat(getComputedStyle(l).fontSize) || 12; let px = px0; const shrink = () => { while (wide(l) && px > 12) { px -= 0.5; l.style.fontSize = `${px}px`; } };
+      shrink(); if (!short || !long(l)) continue;
+      l.closest('button')!.setAttribute('aria-label', l.closest('button')!.title); l.textContent = t(short as 'navSearchShort'); px = px0; l.style.fontSize = ''; shrink();
+    }
+    // (One made shorter leaves the others room, so all are measured again.)
+    for (const l of seen) if (wide(l)) l.classList.add('fit2');
   });
 }
+try { document.fonts?.addEventListener('loadingdone', () => { if (!isPc()) fitNavLabels(); }); } catch { /* no font events */ }
 window.addEventListener('resize', () => { if (!isPc()) fitNavLabels(); }, { passive: true });
 /** (UIHUNT2) The phone's bar as tall as it really is — a name on two lines makes it taller —, the safe area below it left
  *  out: --nav-h, which the button over it (+) and the bars above it keep their distance from (0 with the bar at the

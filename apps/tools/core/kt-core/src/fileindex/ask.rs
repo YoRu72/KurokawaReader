@@ -154,6 +154,15 @@ fn look(s: &Service, d: &Path) {
     if StdFs.read_dir(d, &mut |n, m| items.push((n, m))).is_err() {
         return;
     }
+    // (A folder in it keeps the date the index read it at: taken over here, what changed inside it would not be seen when
+    // it is opened itself — and NTFS writes a folder's date into its parent's listing late, so a top never was sure.)
+    s.with(|ix| {
+        for (n, m) in items.iter_mut().filter(|(_, m)| m.is_dir) {
+            if let Some(was) = ix.lookup(&d.join(&*n)).map(|c| ix.meta(c)).filter(|w| w.is_dir) {
+                m.mtime = was.mtime;
+            }
+        }
+    });
     // (Nothing new in a storage's top: nothing to change, so its figures stay sure.)
     let same = top && s.with(|ix| ix.lookup(d).is_some_and(|id| ix.children(id).count() == items.len() && items.iter().all(|(n, m)| ix.lookup(&d.join(n)).is_some_and(|c| ix.meta(c) == *m))));
     if !same {

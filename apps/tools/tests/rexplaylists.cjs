@@ -113,7 +113,7 @@ function phoneInit(o) {
     await p.waitForSelector('.pl-row', { timeout: 15000 });
     check(`ar ${vp.width}: right to left`, (await p.getAttribute('html', 'dir')) === 'rtl');
     await shot(p, `playlists-ar-${vp.width}x${vp.height}`);
-    await p.click('.topbar .icon-btn >> nth=0'); await p.waitForSelector('.pl-recent-row');
+    await p.click('.topbar [data-icon="more"]'); await p.click('.sheet .dest-row[data-act="link"]'); await p.waitForSelector('.pl-recent-row');
     await shot(p, `play-link-ar-${vp.width}x${vp.height}`);
     if (vp.width === 390) {
       check('links: the recent ones listed', (await p.$$('.pl-recent-row')).length === 2);

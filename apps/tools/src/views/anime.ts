@@ -34,6 +34,9 @@ export type AnimeTab = 'discover' | 'search' | 'season' | 'schedule' | 'list' | 
 /** (H18) Signed in to MyAnimeList (its token kept by anime/mal.ts, read here without loading it). */
 export const malOn = (): boolean => { try { return !!localStorage.getItem('kt.mal.token'); } catch { return false; } };
 const TAB_KEY = 'kt.anime.tab';
+/** The tab last on the screen, however it was opened — tapped, a link, the held menu —: what the search covers, and goes back to. */
+let lastTab: AnimeTab | null = null;
+const underSearch = (): AnimeTab => { const from = lastTab ?? (localStorage.getItem(TAB_KEY) as AnimeTab | null); return from && from !== 'search' ? from : 'discover'; };
 
 export const seasonName = (s: Season): string => t(({ WINTER: 'seasonWinter', SPRING: 'seasonSpring', SUMMER: 'seasonSummer', FALL: 'seasonFall' } as const)[s]);
 export const fmtUntil = (secs: number): string => {
@@ -91,7 +94,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   const body = h('div', { class: 'body anime-body' });
   const chips = tabLine(h('div', { class: 'chips filter-chips' }), body);
   const go = (k: AnimeTab) => { current = k; if (k !== 'search') localStorage.setItem(TAB_KEY, k); navigate(`/anime?tab=${k}`, true); draw(); };
-  const find = pc ? null : searchButton(() => current === 'search', (on) => go(on ? 'search' : ((localStorage.getItem(TAB_KEY) as AnimeTab | null) ?? 'discover')), true);
+  const find = pc ? null : searchButton(() => current === 'search', (on) => go(on ? 'search' : underSearch()), true);
   const root = h('div', { class: 'view anime-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navAnime'))), h('div', { class: 'topbar-actions' }, find?.el ?? null, iconButton(pc ? 'puzzle' : 'settings', t('animeProviders'), () => navigate('/settings/anime')), avatarSlot())), chips, body) as HTMLElement & { dispose?: () => void };
   const TABS: [AnimeTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ...(pc ? [] : [['search', t('search'), 'search'] as [AnimeTab, string, string]]), ['season', t('animeSeason'), 'calendar'], ['schedule', t('animeSchedule'), 'clock'], ['list', t('animeMyList'), 'bookmark'], ...(malOn() ? [['mal', 'MyAnimeList', 'bookmarkAdd'] as [AnimeTab, string, string]] : []), ['library', t('animeLibrary'), 'library'], ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['downloads', t('navDownloads'), 'download'] as [AnimeTab, string, string]] : []), ...(al.linked() ? [['diary', t('animeDiary'), 'chart'] as [AnimeTab, string, string]] : [])];
   let timer = 0; let token = 0; let stopStages: (() => void) | null = null;
@@ -116,6 +119,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   /** «+ Plan» on a card of a show not on the list (the Season Guide's quick add). */
   const planBtn = (a: Anime): HTMLElement | null => (!al.linked() || a.entry ? null : h('span', { class: 'plan-chip', role: 'button', tabindex: '0', onclick: async (e: Event) => { e.stopPropagation(); const el = e.currentTarget as HTMLElement; el.classList.add('busy'); try { const r = await al.planIfNew(a.id); a.entry = r.entry; el.replaceWith(h('span', { class: 'plan-chip done' }, icon('check'), statusName(r.entry.status))); } catch (er) { toast(String((er as Error).message ?? er), 'error'); el.classList.remove('busy'); } } }, icon('plus'), t('plan')));
   const draw = () => {
+    if (current !== 'search') lastTab = current;
     drawChips(); if (bar) { bar.hooks.submit = undefined; bar.hooks.input = undefined; bar.hooks.change = undefined; bar.hooks.esc = undefined; if (current !== 'search') bar.input.value = ''; } window.clearInterval(timer); sc.stop(); stopStages?.(); stopStages = null; const my = ++token; body.replaceChildren(); body.classList.remove('dc-page');
     root.classList.toggle('dc-on', current === 'discover');
     idleCtl.abort(); idleCtl = new AbortController(); const ahead: (() => unknown)[] = [() => import('./animeEntry')];
@@ -199,7 +203,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       if (bar) {
         bar.hooks.submit = submit; bar.hooks.input = typed; bar.hooks.change = () => rememberSearch('anime', input.value);
         // (Esc in the field: back to the tab the search was opened from.)
-        bar.hooks.esc = () => { const from = localStorage.getItem(TAB_KEY) as AnimeTab | null; current = from && from !== 'search' ? from : 'discover'; navigate(`/anime?tab=${current}`, true); draw(); };
+        bar.hooks.esc = () => { current = underSearch(); navigate(`/anime?tab=${current}`, true); draw(); };
       } else { input.addEventListener('input', typed); input.addEventListener('change', () => rememberSearch('anime', input.value)); }
       body.append(h('form', { class: 'search-form row' + (bar ? ' pc-filters' : ''), onsubmit: (e: Event) => { e.preventDefault(); submit(); } }, ...(bar ? [] : [input]), fbtn, lucky), active, sNote.el, results);
       // (On the phone the box is not entered by itself: the keyboard would cover what is there to browse.)
@@ -362,7 +366,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   // (The kept lists read into memory first — a moment, once a session —, so the tab is painted from them in one go.)
   if (warmed()) draw(); else { const was = token; drawChips(); body.replaceChildren(spinner()); void ready().then(() => { if (token === was) draw(); }); }
   // (Pulled down at the top: the open tab read again.)
-  const unPull = pullToRefresh(root, () => { const y = body.scrollTop; stale(`${current}:`); if (current === 'discover') stale('list:'); draw(); body.scrollTop = y; }, { scroller: () => body });
+  const unPull = pullToRefresh(root, () => { const y = body.scrollTop; stale(`${current}:`); aheadPages.clear(); if (current === 'discover') stale('list:'); draw(); body.scrollTop = y; }, { scroller: () => body });
   root.dispose = () => { window.clearInterval(timer); stopStages?.(); token++; sc.stop(); unPull(); offHover(); idleCtl.abort(); find?.dispose(); };
   return root;
 }

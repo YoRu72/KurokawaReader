@@ -12,7 +12,7 @@ html:not(.pc) .body > .one-line:not(.tabline) { margin-inline: -16px; padding-in
 /* ---- the tabs: names on one line, the chosen one underlined; away while the page is read down */
 html:not(.pc) .view > .tabline.tabline { position: relative; z-index: 1; box-sizing: border-box; block-size: 49px; margin: 0; padding: 0 8px 1px; gap: var(--tap-gap); align-items: stretch; background: transparent; border: 0; border-radius: 0; transition: margin-block-start .22s var(--ease-emph, ease-out), opacity .16s ease-out, visibility 0s; }
 html:not(.pc) .view > .tabline.away { margin-block-start: -49px; opacity: 0; visibility: hidden; transition: margin-block-start .22s var(--ease-emph, ease-out), opacity .16s ease-out, visibility 0s .22s; }
-html:not(.pc) .view:has(> .tabline.away) > .topbar { box-shadow: 0 1px 0 var(--md-outline-variant); }
+html:not(.pc) .view > .topbar.lined { box-shadow: 0 1px 0 var(--md-outline-variant); }
 :root:root:not(.pc) .tabline > button { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0; min-block-size: 48px; min-inline-size: 48px; padding: 0 8px; border: 0; border-radius: 14px 14px 0 0; background: none; box-shadow: none; color: var(--md-on-surface-variant); font-size: 15px; font-weight: 500; line-height: 1.3; white-space: nowrap; transform: none; transition: color .15s, background-color .15s; }
 :root:root:not(.pc) .tabline > button > svg { display: none; }
 :root:root:not(.pc) .tabline > button:active { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }

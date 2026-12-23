@@ -1271,6 +1271,40 @@ fn a_search_kept_to_a_folder_and_to_what_is_shown() {
 }
 
 #[test]
+fn a_change_inside_a_folder_is_seen_when_it_is_opened_after_the_top() {
+    let t = Tmp::new("opened");
+    t.file("Download/a.bin", 1000);
+    t.file("DCIM/b.jpg", 500);
+    let mut s = Service::start(ServiceOptions {
+        file: None,
+        roots: vec![RootSpec { path: t.0.clone(), ..RootSpec::default() }],
+        source: Arc::new(DirWalker::new(StdFs)),
+        fs: Arc::new(StdFs),
+        watcher: Some(Box::new(IdleWatcher)),
+        poll_interval: Duration::from_secs(3600),
+        save_every: Duration::from_secs(30),
+        low_priority: true,
+    });
+    wait_until("the first walk", 10, || !s.provisional(&t.0));
+    let ask = |rel: &str| {
+        let dir = if rel.is_empty() { t.0.clone() } else { t.p(rel) };
+        let a = format!(r#"{{"dir":{}}}"#, crate::vidjson::J::Str(dir.to_string_lossy().into_owned()).to_json());
+        super::ask::call(&s, "sizes", &crate::vidjson::parse(&a).unwrap()).unwrap().to_json()
+    };
+    // (Past the clock's step, so DCIM's date is another one.)
+    std::thread::sleep(Duration::from_millis(50));
+    t.file("DCIM/n.jpg", 25);
+    let top = ask("");
+    assert!(top.contains(r#""sure":true,"total":{"size":1500,"#), "the top has nothing new of its own: {top}");
+    let dcim = ask("DCIM");
+    assert!(dcim.contains(r#""sure":false"#), "{dcim}");
+    wait_until("DCIM read again", 10, || !s.provisional(&t.0));
+    let dcim = ask("DCIM");
+    assert!(dcim.contains(r#""sure":true,"total":{"size":525,"files":2,"#), "{dcim}");
+    s.stop();
+}
+
+#[test]
 fn a_phones_service_walks_when_asked_and_says_what_is_provisional() {
     let t = Tmp::new("phone");
     t.file("Download/a.bin", 1000);

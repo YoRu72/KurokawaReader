@@ -181,10 +181,14 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const FILTERS: [string, string][] = [['all', t('filterAll')], ['active', t('filterActive')], ['done', t('filterDone')], ['failed', t('filterFailed')]];
   const catOf = (x: Task) => categoryOf(displayName(x), x.kind);
   const inFilter = (x: Task, k: string) => k === 'all' || (k === 'active' ? ACTIVE.includes(x.state) || x.state === 'paused' : k === 'done' ? x.state === 'done' : x.state === 'failed');
+  let chipsKey = '';
   const drawChips = () => {
     const cats = phone ? [] : allCategories().filter((c) => tasks.some((x) => catOf(x).id === c.id));
     // (Each with how many it holds; one with none is left out — unless it is the one chosen.)
-    chips.replaceChildren(...FILTERS.map(([k, label]) => [k, label, tasks.filter((x) => inFilter(x, k)).length] as const).filter(([k, , n]) => n || k === 'all' || k === current).map(([k, label, n]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => { current = k; navigate(`/${k === 'all' ? '' : `?f=${k}`}`, true); draw(); } }, label, h('small', { class: 'chip-n' }, localDigits(n)))),
+    const states = FILTERS.map(([k, label]) => [k, label, tasks.filter((x) => inFilter(x, k)).length] as const).filter(([k, , n]) => n || k === 'all' || k === current);
+    // (Drawn again only when they change, not with every push: a press is not lost between two draws, nor the page restyled.)
+    const key = JSON.stringify([current, cat, states, cats.map((c) => [c.id, c.icon, categoryName(c)]), getSettings().sort]); if (key === chipsKey) return; chipsKey = key;
+    chips.replaceChildren(...states.map(([k, label, n]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => { current = k; navigate(`/${k === 'all' ? '' : `?f=${k}`}`, true); draw(); } }, label, h('small', { class: 'chip-n' }, localDigits(n)))),
       ...(cats.length > 1 ? [h('span', { class: 'chip-sep' }), ...cats.map((c) => h('button', { type: 'button', class: 'chip' + (cat === c.id ? ' on' : ''), onclick: () => { cat = cat === c.id ? '' : c.id; draw(); } }, icon(c.icon), categoryName(c)))] : []),
       ...(phone ? [] : [h('button', { type: 'button', class: 'chip sort-chip', onclick: () => downloadsOptionsSheet(tasks, draw, 'sort') }, icon('sort'), t((({ queue: 'sortQueue', progress: 'sortProgress', speed: 'sortSpeed', eta: 'sortEta' } as Record<string, string>)[getSettings().sort] ?? `sort_${getSettings().sort}`) as 'sort_added'))]));
     fitChips();

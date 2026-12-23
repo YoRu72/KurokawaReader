@@ -11,14 +11,15 @@ const pcNow = () => document.documentElement.classList.contains('pc');
  *  phone on its side. */
 export const twoPanes = matchMedia('(min-width: 700px) and (min-height: 480px)');
 
+// (One observer for every row: each visit of a section makes its rows anew.)
+const lines = new WeakSet<Node>(); let redrawn: MutationObserver | null = null;
 /** A row of choices kept on one line on a phone: scrolled sideways, faded where it is cut, the chosen one in view —
  *  after every redraw of its children, and when a kept view comes back. */
 export function oneLine<T extends HTMLElement>(bar: T): T {
   if (pcNow() || bar.classList.contains('one-line')) return bar;
-  bar.classList.add('one-line'); const fit = () => fadeEdges(bar); fit();
-  new MutationObserver(fit).observe(bar, { childList: true });
-  // (Out of the page a row forgets where it was scrolled: put back when it has a width again.)
-  if (typeof ResizeObserver !== 'undefined') { let was = 0; new ResizeObserver(() => { const w = bar.clientWidth; if (w && !was) fit(); was = w; }).observe(bar); }
+  bar.classList.add('one-line'); lines.add(bar); fadeEdges(bar);
+  redrawn ??= new MutationObserver((ms) => { for (const x of new Set(ms.map((m) => m.target))) if (lines.has(x)) fadeEdges(x as HTMLElement); });
+  redrawn.observe(bar, { childList: true });
   return bar;
 }
 
@@ -27,7 +28,7 @@ export function tabLine<T extends HTMLElement>(bar: T, sc: HTMLElement): T {
   if (pcNow()) return bar;
   oneLine(bar).classList.add('tabline');
   let last = 0; let run = 0; let rest = 0;
-  const show = (on: boolean) => { if (bar.classList.contains('away') !== on) return; bar.classList.toggle('away', !on); run = 0; rest = performance.now() + 280; };
+  const show = (on: boolean) => { if (bar.classList.contains('away') !== on) return; bar.classList.toggle('away', !on); bar.parentElement?.querySelector(':scope > .topbar')?.classList.toggle('lined', !on); run = 0; rest = performance.now() + 280; };
   sc.addEventListener('scroll', () => {
     const y = sc.scrollTop; const d = y - last; last = y;
     if (y <= 8) { show(true); return; }

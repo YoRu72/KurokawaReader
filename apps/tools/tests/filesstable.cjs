@@ -46,6 +46,8 @@ async function phone(browser, port, z, lang) {
   const line = (x0, y0, x1, y1, n = 12) => Array.from({ length: n + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n]);
   const tapAt = async (x, y) => touch([[x, y]]);
   const center = async (sel) => { const r = await rect(p, sel); return [r.l + r.w / 2, r.t + r.h / 2]; };
+  // (A place not on a full phone bar is reached through its «≡» menu.)
+  const navTo = async (d) => { if (!(await p.$(`.bottom-nav [data-dest="${d}"]`)) && (await p.$('.nav-more'))) { await p.click('.nav-more'); await p.click(`.nav-menu-go[data-dest="${d}"]`); } else await p.click(`.bottom-nav [data-dest="${d}"]`); };
   const go = async (hash) => { await p.evaluate((h) => { location.hash = h; }, hash); };
   const rowSel = (name) => `.files-row:has(.files-name[title="${name}"])`;
   const shot = async (name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `F1-${name}${lang === 'ar' ? '-ar' : ''}.png`) }); };
@@ -146,6 +148,8 @@ async function phone(browser, port, z, lang) {
   await go(`/files?p=${encodeURIComponent(`${P}/Odd`)}`); await p.waitForSelector(rowSel('ok.txt'), { timeout: 5000 }).catch(() => undefined);
   ok(L('odd entries (no name, a broken date, a lone surrogate, a bad size, null, no path): the others still drawn'), (await p.$$eval('.files-view .files-row', (r) => r.length)) === 4, await p.$$eval('.files-view .files-row', (r) => r.map((x) => x.textContent)));
   // a remembered folder that is gone: its storage's top
+  // (Walked in Files' own tab: a folder come to from another tab's page is only visited, and is not the one Files opens at.)
+  await navTo('downloads'); await p.waitForFunction(() => !document.querySelector('.files-view')); await navTo('files'); await p.waitForSelector('.files-view');
   await go(`/files?p=${encodeURIComponent(K)}`); await p.waitForSelector(rowSel('Sub')); await p.click(`${rowSel('Sub')} .files-main`); await p.waitForSelector(rowSel('Deeper')); await p.click(`${rowSel('Deeper')} .files-main`); await p.waitForSelector(rowSel('deep.txt'));
   await p.evaluate((k) => { for (const x of [...window.__tree.keys()]) if (x.startsWith(`${k}/Sub/Deeper`)) window.__tree.delete(x); }, K);
   await go(fresh(''));
