@@ -98,6 +98,6 @@ html[dir='rtl'] .cm-between-card, html[dir='rtl'] .cm-lost-card { direction: rtl
 @media (pointer: coarse) {
   .comic-reader .topbar .icon-btn, .cm-bar .icon-btn, .cm-quick-row .icon-btn { width: 48px; min-width: 48px; height: 48px; min-height: 48px; }
   .cm-bar .cm-bar-nav { gap: 0; }
-  .cm-bar .cm-bar-nav input.cm-slider { height: 48px; }
+  .cm-bar .cm-bar-nav input.cm-slider { height: 48px; margin-inline: 6px; }   /* (its ends clear of the arrows beside it) */
   .cm-bar[data-layout='row'] .cm-quick-row { gap: 0; flex-wrap: nowrap; }
 }

@@ -162,9 +162,10 @@ function liftOverSheet(el: HTMLElement): void {
   if (h + 12 + th + 8 > innerHeight) { if (el.classList.contains('error')) { el.style.bottom = 'auto'; el.style.top = 'calc(8px + var(--safe-top, 0px))'; } else el.style.visibility = 'hidden'; return; }
   el.style.bottom = `${h + 12}px`;
 }
-/** The plain toast on the screen taken off (what it said is no longer so: «Importing…» given up at a question). */
-export function hideToast(): void {
-  document.querySelectorAll<HTMLElement>('.toast:not(.has-action)').forEach((x) => x.remove());
+/** The plain toast on the screen taken off (what it said is no longer so: «Importing…» given up at a question);
+ *  with `says`, only while it still says that: a word said since by somebody else stays. */
+export function hideToast(says?: string): void {
+  document.querySelectorAll<HTMLElement>('.toast:not(.has-action)').forEach((x) => { if (says === undefined || x.textContent === says) x.remove(); });
 }
 /** The plain toasts on the screen placed again: a sheet opened over them, or closed. */
 function relift(): void {

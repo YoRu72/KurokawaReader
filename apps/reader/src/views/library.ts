@@ -1270,11 +1270,11 @@ export function libraryView(): HTMLElement {
   function sayImported(ok: number, failed: string[]): void {
     const added = ok ? t('imported', { n: countBooks(ok) }) : '';
     if (failed.length) toast([added, ...failed.slice(0, 3), failed.length > 3 ? `+${localDigits(failed.length - 3)}` : ''].filter(Boolean).join('\n'), 'error', 5000 + 2000 * Math.min(3, failed.length));
-    else if (ok) toast(added); else hideToast();
+    else if (ok) toast(added);
   }
   async function doImport(files: FileList | File[], folderId: string | null = activeFolder, unread: string[] = []) {
-    const n = files.length;
-    toast(t('importing', { n: countBooks(n) }), 'info', 60000);
+    const adding = t('importing', { n: countBooks(files.length) });
+    toast(adding, 'info', 60000);
     let ok = 0;
     const target = folderId; const filed: Promise<unknown>[] = []; const failed = [...unread];
     await importFiles(files, (book, file, err) => {
@@ -1282,6 +1282,8 @@ export function libraryView(): HTMLElement {
       else failed.push(t('importFailed', { name: `\u2068${file.name}\u2069`, error: String((err as Error)?.message ?? err) }));
     });
     await Promise.all(filed);
+    // (Its own word only: an archive without pictures, or one cancelled, has said so itself — src/comic/prepare.ts.)
+    hideToast(adding);
     sayImported(ok, failed);
     await refresh();
   }

@@ -515,7 +515,7 @@ html[dir='rtl'] .panel-head { padding: 12px 22px 8px 10px; }
 html[dir='rtl'] .toc-book { text-transform: none; letter-spacing: 0; font-size: 14px; }
 .toc-list svg, .plain-list svg, .sheet-actions svg { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; align-self: center; }
 .plain-list li { display: flex; align-items: center; gap: 4px; }
-.plain-list li > :is(button, .plain-link):not(.del) { min-width: 0; }   /* (a long line in the row is cut short, instead of pushing the button after it out) */
+.plain-list li > :is(button, .plain-link):not(.del, .icon-btn) { min-width: 0; }   /* (a long line in the row is cut short, instead of pushing the button after it out) */
 .plain-list li .meta { font-size: 12.5px; color: var(--md-on-surface-dim); display: block; }
 .plain-list li .del { color: var(--md-on-surface-dim); width: 40px; height: 40px; border-radius: var(--sh-full); display: grid; place-items: center; flex: 0 0 auto; }
 .plain-list li .del:hover { color: var(--md-error); background: color-mix(in srgb, var(--md-error) 12%, transparent); }
