@@ -74,7 +74,7 @@ export function render(body: HTMLElement, at: string, f: SearchFrame): () => voi
       pc ? filterB : null, h('span', { class: 'mgs-count' }, a?.busy || !a ? h('span', { class: 'spinner tiny' }) : null, h('span', null, count ? t('mgsResults', { n: `\u2066${count}\u2069` }) : empty ? t('mgsTrending') : t('loading'))),
       a && a.of > 0 && !empty ? h('span', { class: 'mgs-asked' }, t('mgsAsked', { n: num(a.asked), all: num(a.of) })) : null, left ? button(t('mgsAskRest'), null, () => handle?.askTheRest()) : null,
       a && a.otherLangs > 0 && !empty && q.text.trim() ? button(t('mgsOtherLangs'), 'globe', () => handle?.askTheRest(true)) : null,
-      wait ? button(t('mgsWaiting', { n: num(wait) }), 'hand', () => { waitingSheet(() => sources); }, 'btn text small mgs-wait') : null, empty ? null : keepB,
+      wait ? button(t('mgsWaiting', { n: num(wait) }), 'hand', () => { waitingSheet(() => sources); }, 'btn text small mgs-wait-b') : null, empty ? null : keepB,
     ].flatMap((x) => x ?? []));
   }
 
