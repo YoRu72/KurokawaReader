@@ -591,7 +591,7 @@ html[dir='rtl'] .sheet-head { padding: 6px 22px 6px 12px; }
 .sheet-body .ar { font-family: var(--font-read-rtl); direction: rtl; font-size: 20px; }
 .sheet-actions { display: flex; gap: 8px; padding: 10px 22px 14px; flex-wrap: wrap; align-items: center; }
 .sheet-actions select { height: 40px; }
-.sheet-actions.eq > .btn { flex: 1 1 0; justify-content: center; min-height: 48px; }
+html .sheet-actions.eq > .btn.btn { flex: 1 1 0; justify-content: center; min-height: 48px; }
 
 /* Snackbar */
 .toast {
