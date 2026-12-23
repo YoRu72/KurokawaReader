@@ -183,7 +183,7 @@ function fitRail(): void {
 window.addEventListener('resize', () => { if (isPc()) fitRail(); }, { passive: true });
 window.addEventListener('kt-rail', fitRail);
 function placeNav(): void {
-  nav?.remove(); nav = buildNav(); nav.dataset.addons = navKey(getSettings()); nav.dataset.count = String(nav.querySelectorAll('[data-dest]').length);
+  nav?.remove(); nav = buildNav(); nav.dataset.addons = navKey(getSettings()); nav.dataset.count = String(nav.querySelectorAll('[data-dest], .nav-more').length); // (all its buttons: five places and «More» share the width by six)
   document.documentElement.classList.toggle('pc', isPc()); if (isPc()) { fitRail(); void import('./ui/pcShell').then((m) => m.startPcShell(nav!)); }
   if (isPc()) document.body.prepend(nav); else { document.body.append(nav); fitNavLabels(); watchNavHeight(nav); } void import('./ui/keyboard').then((m) => m.watchKeyboard());
   markNav(parseRoute()); if (abg) animBg(); markDl();

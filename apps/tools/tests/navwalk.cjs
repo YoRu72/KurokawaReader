@@ -137,7 +137,7 @@ const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
       await part('5', async () => {
         await T.tap('.nav-more', 700); await T.tap('.nav-find', 900); ok(L('two taps from anywhere: the search, its field ready'), (await T.hash()) === '#/find' && (await p.evaluate(() => document.activeElement?.className)) === 'find-input', await T.hash());
         const find = async (q, ms = 900) => { await p.fill('.find-input', q); await sleep(ms); return p.evaluate(() => { const o = {}; let k = ''; for (const e of document.querySelector('.find-list').children) if (e.matches('.find-head')) k = e.textContent; else if (e.matches('.lk-card')) o[k] = [...e.querySelectorAll('.find-row b')].map((x) => x.textContent); return o; }); };
-        const S = rtl ? { sched: 'الجدول', set: 'التنقل بين', places: 'الأقسام', dl: 'التنزيلات', settings: 'الإعدادات', files: 'الملفات', watched: 'شوهد' } : { sched: 'schedule', set: 'swipe between', places: 'Places', dl: 'Downloads', settings: 'Settings', files: 'Files', watched: 'Watched' };
+        const S = rtl ? { sched: 'مواعيد العرض', set: 'التنقل بين', places: 'الأقسام', dl: 'التنزيلات', settings: 'الإعدادات', files: 'الملفات', watched: 'تمت مشاهدته' } : { sched: 'schedule', set: 'swipe between', places: 'Places', dl: 'Downloads', settings: 'Settings', files: 'Files', watched: 'Watched' };
         let f = await find(S.sched); ok(L('a place inside a place'), (f[S.places] ?? []).length >= 1, f);
         f = await find('small lights'); ok(L('a download by its name'), f[S.dl]?.[0]?.startsWith('Harbor'), f);
         f = await find('salt wind'); ok(L('what was watched'), f[S.watched]?.[0] === 'Salt Wind Diaries', f);
