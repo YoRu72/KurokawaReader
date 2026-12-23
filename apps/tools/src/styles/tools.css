@@ -213,6 +213,8 @@ input, textarea, pre, code, .release-notes, .kv dd { -webkit-user-select: text; 
 .video-card.offer { grid-template-columns: 40px 1fr auto; }
 .video-thumb { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: var(--md-surface-container-highest); display: grid; place-items: center; }
 .video-card.offer .video-thumb { width: 40px; }
+/* (Its second button has a line of its own under the words: in the picture's narrow column it ran off the sheet.) */
+.video-card.offer > .btn.text { grid-column: 2 / -1; justify-self: start; }
 .video-thumb.none svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; color: var(--md-on-surface-variant); }
 .video-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .video-text b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
