@@ -17,5 +17,7 @@ export function browseSheet(initial = ''): void {
   const rec = recentSites();
   if (rec.length) sh.body.append(h('span', { class: 'label' }, t('browseRecent')), ...rec.map((u) => h('button', { type: 'button', class: 'dest-row browse-row', onclick: () => { sh.close(); openBrowser(u); } }, icon('globe'), h('span', { class: 'grow', dir: 'ltr' }, u.replace(/^https?:\/\//, '')))));
   sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { sh.close(); openBrowser(''); } }, icon('external'), t('browseOpen')), h('button', { type: 'button', class: 'btn primary', onclick: go }, icon('globe'), t('browseGo')));
+  // (The browser's own bookmarks, kept by the shell.)
+  void import('../browserData').then((m) => m.browserData()).then((d) => { if (d?.bookmarks.length) sh.body.append(h('span', { class: 'label' }, t('bwBookmarks')), ...d.bookmarks.slice(0, 12).map((b) => h('button', { type: 'button', class: 'dest-row browse-row', onclick: () => { sh.close(); openBrowser(b.url); } }, icon('bookmark'), h('span', { class: 'grow', dir: 'auto' }, b.title)))); });
   setTimeout(() => input.focus(), 60);
 }

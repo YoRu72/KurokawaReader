@@ -585,6 +585,15 @@ html:not(.pc) .downloads-view .body > .empty h2 { font-size: 21px; }
 .kt-hero > .grow { min-width: 0; flex: 1; }
 .kt-name { overflow-wrap: anywhere; }
 .get-ic.ok { background: color-mix(in srgb, #34c759 22%, transparent); color: #2fb350; }
+/* A stream come in full (player/loadedPill.ts): a line for four seconds, nothing to press. */
+.kt-loaded { position: fixed; top: calc(var(--safe-top, 0px) + 76px); left: 50%; transform: translateX(-50%); z-index: 9000; display: inline-flex; align-items: center; gap: 8px; max-width: min(92vw, 420px); box-sizing: border-box; padding: 6px 14px 6px 10px; border: 1px solid rgb(255 255 255 / .16); border-radius: 999px; background: rgb(0 0 0 / .72); white-space: nowrap; color: #fff; font: 600 13px/1.35 var(--font-ui); pointer-events: none; animation: kt-loaded-in 180ms ease-out; transition: opacity 180ms; }
+.kt-loaded:dir(rtl) { padding: 6px 10px 6px 14px; }
+.kt-loaded svg, .kt-loaded .icon { width: 16px; height: 16px; flex: none; }
+.kt-loaded.leaving { opacity: 0; }
+/* (An upright phone's player: under its two rows of buttons and the progress line.) */
+@media (max-width: 600px) and (orientation: portrait) { .kt-player > .kt-loaded { top: calc(var(--safe-top, 0px) + 152px); } }
+@keyframes kt-loaded-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .kt-loaded { animation: none; transition: none; } }
 .done-card .get-head small + small { margin-top: 1px; }
 .done-more { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .done-more:empty { display: none; }
@@ -1093,6 +1102,8 @@ html.kt-overlay-doc #app { padding: 0 !important; }
 .files-row { display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-radius: 14px; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 60px; }
 .files-row:active, .files-row.picked { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .files-row.hidden-file { opacity: .6; }
+.files-row.files-found { animation: files-found 2.6s ease-out; }
+@keyframes files-found { 0%, 55% { background: var(--md-secondary-container); } 100% { background: transparent; } }
 .files-ic { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--md-surface-container-high); color: var(--md-primary); overflow: hidden; }
 .files-ic.has-img img { width: 100%; height: 100%; object-fit: cover; }
 .files-main { display: flex; flex-direction: column; min-width: 0; }
@@ -1249,6 +1260,8 @@ html.pc .files-view.has-clip .files-body { padding-bottom: 96px; }
 .files-view.eink .files-row, .files-view.eink .chip, .files-view.eink .files-ic { border-radius: 4px; border: 1px solid var(--md-outline); }
 .files-view.eink .files-row.picked { background: var(--md-on-surface); color: var(--md-surface); }
 .recovery-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 16px 8px; padding: 10px 12px; border-radius: 14px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.recovery-note > svg { width: 20px; height: 20px; flex: none; } .recovery-note > .grow { flex: 1 1 0; min-width: 60%; }
+.recovery-more { display: flex; align-items: center; gap: 8px; flex-basis: 100%; }
 .cmd-text { max-height: 140px; overflow: auto; font-size: 12px; }
 .recorder-log { max-height: 50vh; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; background: var(--md-surface-container); border-radius: 12px; padding: 10px; }
 .courses-outline { margin-top: 10px; } .courses-head { margin: 10px 0 4px; display: flex; flex-direction: column; } .courses-section { margin-top: 10px; } .courses-lecture { padding-inline-start: 18px; }
@@ -1296,6 +1309,7 @@ html[dir='rtl'] .topbar .title > span:first-child { letter-spacing: 0; }
 /* The filters stay in sight above the list as it scrolls, instead of being cut in half under the bar. */
 .downloads-view .body > .chips { position: sticky; top: -8px; z-index: 6; margin-top: -8px; padding-top: 8px; padding-bottom: 8px; background: var(--md-surface); }
 html.pc .downloads-view .body > .chips { top: -18px; margin-top: -18px; padding-top: 18px; }
+html.pc .downloads-view .body > :is(.recovery-note, .engine-note) { margin-bottom: 28px; }   /* (clear of the strip, which starts 18 px higher than its place) */
 /* (The pull-up only covers the body's top padding when the chips come first: with the search field open it covered the field.) */
 .downloads-view .body > .dl-search:not([hidden]) + .chips { margin-top: 0; } /* (the field stands right before the chips: a sibling rule, because :has() on the body made every row update re-check the list) */
 .downloads-view .body > .dl-search:not([hidden]) { margin-bottom: 0; }

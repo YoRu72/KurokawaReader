@@ -2,20 +2,20 @@
 // wrapper, grab.js) run in Chromium on a local site, the channel's addresses answered as browser.rs answers them
 // (refused: 204, the page stays; read as kurokawa_shell::browserlogic reads them; each acknowledged): the title sent
 // with the user agent; the bar there (closed shadow root, right-to-left when asked) and its keys (Ctrl+G → a command
-// carrying the bar's own token, Ctrl+L); the grab's answer in several pieces, whole, with main.cjs's shape; a command a
+// carrying the bar's own token, Ctrl+L, Ctrl+T); the grab's answer in several pieces, whole, with main.cjs's shape; a command a
 // site forges with the wrong token is the only kind it can send and is told apart; window.open (by a click only)
-// and target=_blank kept in the same window. Plain node + Playwright.
+// and target=_blank asked of the shell, no window opened by the page (what is asked of the user: browseguard.cjs). Plain node + Playwright.
 'use strict';
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const assert = require('node:assert/strict');
 const SRC = path.join(__dirname, '..', 'desktop-tauri', 'src-tauri', 'src');
 const RS = fs.readFileSync(path.join(SRC, 'browser.rs'), 'utf8');
-const raw = (name) => { const m = new RegExp(`const ${name}: &str = r#"([\\s\\S]*?)"#;`).exec(RS); assert.ok(m, name); return m[1]; };
-const SENDER = raw('SENDER_JS'); const INIT = raw('INIT_JS'); const GRAB = fs.readFileSync(path.join(SRC, 'grab.js'), 'utf8').trim();
+const bar = require('./browsebar-lib.cjs');
+const GRAB = fs.readFileSync(path.join(SRC, 'grab.js'), 'utf8').trim();
 // (The grab wrapper as browser.rs's command() writes it: the format string's text, its {{ }} made single.)
 const wrapFmt = /let js = format!\(\s*"(\(function\(\)\{\{var S=window\[\{\}\];[^"]*)",/.exec(RS); assert.ok(wrapFmt, 'grab wrapper');
 const N = 'n0nce'; const CMD = 'cmdtok'; const K = '__kt' + N; const CH = 1500;
-const words = { back: 'رجوع', forward: 'تقدّم', reload: 'إعادة', address: 'عنوان', grab: 'التقاط', copy: 'نسخ', external: 'خارجي', rtl: true };
-const init = INIT.replace('__S__', `${SENDER}(${JSON.stringify(K)},${JSON.stringify(N)},${CH})`).replace('__CMD__', JSON.stringify(CMD)).replace('__C__', JSON.stringify(words));
+const words = { words: { back: 'رجوع', forward: 'تقدّم', reload: 'إعادة', address: 'عنوان', grab: 'التقاط', external: 'خارجي' }, rtl: true, popups: false };
+const init = bar.initScript(K, N, CH, CMD, words);
 // (The hybrid: the page's resource timing listed beside the grab — mediawatch.rs CAND_JS — for the header probe.)
 const CAND = /pub const CAND_JS: &str = "((?:[^"\\]|\\.)*)";/.exec(fs.readFileSync(path.join(SRC, 'mediawatch.rs'), 'utf8')); assert.ok(CAND, 'CAND_JS');
 const grabCall = (rid) => { let i = 0; const args = [JSON.stringify(K), GRAB, JSON.parse('"' + CAND[1] + '"'), JSON.stringify(rid)]; return wrapFmt[1].replace(/\{\{/g, '\u0001').replace(/\}\}/g, '\u0002').replace(/\{\}/g, () => args[i++]).replace(/\u0001/g, '{').replace(/\u0002/g, '}'); };
@@ -47,11 +47,12 @@ const site = http.createServer((req, res) => {
     const wanted = /^[tc]/.test(rid) ? total === 1 : rid[0] === 'g' && pending.has(rid);
     if (wanted) {
       const a = (parts[rid] = parts[rid] || { n: total, got: {} }); a.got[part] = b64u(u.search.slice(1));
-      if (Object.keys(a.got).length === a.n) { delete parts[rid]; const head = JSON.parse(a.got[0].toString('utf8')); const body = Buffer.concat(Array.from({ length: a.n - 1 }, (_, i) => a.got[i + 1])); got.push({ rid, head, body, n: a.n }); if (rid[0] === 'g') pending.delete(rid); }
+      if (Object.keys(a.got).length === a.n) { delete parts[rid]; const head = JSON.parse(a.got[0].toString('utf8')); const body = Buffer.concat(Array.from({ length: a.n - 1 }, (_, i) => a.got[i + 1])); got.push({ rid, head, body, n: a.n }); if (rid[0] === 'g') pending.delete(rid); if (rid[0] === 'c' && head.k === CMD) void sh.cmd(head); }
     }
     // (Acknowledged as browser.rs does — an eval that is no gesture: Playwright's evaluate would count as one, and let a page's own pop-up through.)
     await ackCdp(`(function(){var a=window[${JSON.stringify(K)}];if(a)a.ack(${JSON.stringify(`${rid}/${part}`)});})()`);
   });
+  const sh = bar.shell((o) => ackCdp(`(function(){var a=window[${JSON.stringify(K)}];if(a)a.run(${JSON.stringify(CMD)},${JSON.stringify(o)});})()`), () => p.url());
   const until = async (f, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = f(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } throw new Error('timed out at: ' + step); };
   const onUrl = (u) => until(() => p.url() === u);
   at('first page'); await p.goto(base + '/', { waitUntil: 'commit' });
@@ -62,8 +63,9 @@ const site = http.createServer((req, res) => {
   at('Ctrl+G'); await p.keyboard.press('Control+g');
   const c = await until(() => got.find((m) => m.rid[0] === 'c'));
   assert.deepEqual(c.head, { act: 'grab', k: CMD });
-  await p.keyboard.press('Control+l');
-  await until(() => got.find((m) => m.rid[0] === 'c' && m.head.act === 'copy'));
+  // (Ctrl+L: the address, to type over; Ctrl+T: a tab.)
+  await p.keyboard.press('Control+l'); assert.equal(await p.evaluate(() => document.activeElement.id), 'kt-browser-bar', 'Ctrl+L: the address is in hand'); await p.evaluate(() => document.activeElement.blur());
+  await p.keyboard.press('Control+t'); await until(() => got.find((m) => m.rid[0] === 'c' && m.head.act === 'new'));
   // (A site's own script can find the channel, but not the bar's token.)
   await p.evaluate((k) => { for (const n of Object.getOwnPropertyNames(window)) if (n.startsWith('__kt') && window[n] && window[n].send) window[n].send('cforged', { act: 'external', k: 'guess' }, null, 'c'); }, K);
   const forged = await until(() => got.find((m) => m.rid === 'cforged'));
@@ -81,16 +83,17 @@ const site = http.createServer((req, res) => {
   // (Told by order, not by a pause: g9 is sent first and g2, asked for, after it; once g2 is whole g9, which would have come first, has not.)
   at('an unasked answer'); await p.evaluate(grabCall('g9')); pending.add('g2'); await p.evaluate(grabCall('g2')); await until(() => got.find((m) => m.rid === 'g2'), 15000);
   assert.equal(got.some((m) => m.rid === 'g9'), false, 'an unasked grab taken');
-  // (New windows kept in this one.)
-  at('target=_blank'); /* (Not page.click: on GitHub it waits for a lane request — a navigation answered 204 — «to finish», for 30 s.) */ await p.evaluate(() => document.querySelector('#pop').click()); await onUrl(base + '/popup'); assert.equal(ctx.pages().length, 1, 'target=_blank opened a window');
-  // (A window the page opens by itself — no click — is not followed: a pop-up's way to take the window; one a click opens is, here.)
+  // (A new window of the same site: a tab, asked of the shell; this window stays, no window opens by itself.)
+  sh.st.tabs.length = 0; const nav = () => got.filter((m) => m.rid[0] === 'c' && m.head.act === 'nav').pop();
+  at('target=_blank'); { const b = await p.locator('#pop').boundingBox(); await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await until(() => nav()); assert.deepEqual(nav().head, { act: 'nav', kind: 'open', to: base + '/popup', tap: true, link: true, popup: false, k: CMD }); await until(() => sh.st.tabs.includes(base + '/popup')); assert.equal(p.url(), base + '/'); assert.equal(ctx.pages().length, 1, 'target=_blank opened a window'); }
+  // (A window the page opens by itself — no click — is not followed: a pop-up's way to take the window.)
   // (Nothing evaluated on that page first: Playwright's evaluate counts as a gesture.)
-  // (Opened afresh by the test, not by the click above: a gesture's activation follows its same-site navigation.)
-  at('window.open without a click'); { const n0 = got.length; await p.goto(base + '/popup', { waitUntil: 'commit' }); await until(() => got.slice(n0).find((m) => m.rid[0] === 't' && m.head.title === 'KT popup')); } await new Promise((r) => setTimeout(r, 600)); assert.equal(p.url(), base + '/popup', 'a window.open without a click took the window');
-  at('window.open by a click'); await p.mouse.click(80, 24); await onUrl(base + '/opened'); assert.equal(ctx.pages().length, 1, 'window.open opened a window');
+  at('window.open without a click'); { const n0 = got.length; await p.goto(base + '/popup', { waitUntil: 'commit' }); await until(() => got.slice(n0).find((m) => m.rid[0] === 't' && m.head.title === 'KT popup')); } await until(() => sh.st.dropped.includes(base + '/ad')); assert.equal(p.url(), base + '/popup', 'a window.open without a click took the window');
+  at('window.open by a click'); await p.mouse.click(80, 24); await until(() => sh.st.tabs.includes(base + '/opened')); assert.equal(p.url(), base + '/popup'); assert.equal(ctx.pages().length, 1, 'window.open opened a window');
+  await p.goto(base + '/opened', { waitUntil: 'commit' });
   await until(() => got.find((m) => m.rid[0] === 't' && m.head.title === 'KT opened'));
   at('load finished'); await p.waitForFunction(() => document.readyState === 'complete', null, { timeout: 15000 });
   assert.deepEqual(errors, []);
-  console.log(`tauribrowsertools: ok — title + user agent, the bar (closed, right-to-left), Ctrl+G / Ctrl+L, a forged command told apart, the grab in ${g.n} pieces (${page.links.length} links), an unasked answer refused, new windows kept`);
+  console.log(`tauribrowsertools: ok — title + user agent, the bar (closed, right-to-left), Ctrl+G / Ctrl+L / Ctrl+T, a forged command told apart, the grab in ${g.n} pieces (${page.links.length} links), an unasked answer refused, new windows kept`);
   await br.close(); site.close();
 });

@@ -1,11 +1,11 @@
 // yt-dlp's failures in plain words, one table for every platform: the desktop shells (Electron, Tauri) and the phone
 // hand the page yt-dlp's own last error line as it is, and this decides what the person is told and what they can
 // do about it (sign in, try again now or later, get a JavaScript runtime, bring yt-dlp up to date). The raw line
-// stays available under «Details». Pure: no DOM, no requests (tests/videoerrors.cjs runs it alone).
+// stays available under «Details». Pure: no DOM, no requests (tests/ytfail.cjs runs it alone).
 
 export type VideoErrKind = 'botCheck' | 'ageGate' | 'private' | 'members' | 'signIn' | 'rateLimit' | 'geo' | 'gone' | 'notLive' | 'noJs' | 'outdated' | 'timeout' | 'network' | 'unsupported' | 'other';
 /** What the sheet offers beside the message. */
-export type VideoErrAction = 'signIn' | 'retry' | 'retryLater' | 'getDeno' | null;
+export type VideoErrAction = 'signIn' | 'retry' | 'retryLater' | 'getDeno' | 'update' | null;
 export interface VideoErr { kind: VideoErrKind; /** The i18n key of the plain message. */ key: string; action: VideoErrAction; /** yt-dlp's own line, «ERROR:» and the extractor's tag taken off. */ raw: string }
 export type Shell = 'tauri' | 'electron' | 'android' | 'web';
 
@@ -20,8 +20,10 @@ const TABLE: [VideoErrKind, RegExp][] = [
   ['geo', /not available in your (country|region)|geo[- ]?restrict|blocked in your (country|region)|not made this video available in your country|unavailable in your location/i],
   ['gone', /video (is )?unavailable|has been removed|no longer available|does not exist|HTTP Error 404|account (has been )?(terminated|suspended)|was deleted|been deleted|content isn'?t available|post (is )?unavailable/i],
   ['signIn', /sign ?in|log ?in|login required|requires? (an )?account|authenticat|use --cookies|cookies (are|is) (needed|required)|this content requires/i],
+  // (An option this yt-dlp does not know — «--js-runtimes» in one of last year —: it is too old, whatever the option.)
+  ['outdated', /no such option/i],
   ['noJs', /No supported JavaScript runtime|n challenge solving failed|signature solving failed|js[- ]?runtimes?/i],
-  ['outdated', /unable to extract|failed to extract|failed to parse|nsig extraction failed|player response|Unable to download API page|KeyError|IndexError|please report this issue|update yt-dlp|yt-dlp -U/i],
+  ['outdated', /unable to extract|failed to extract|failed to parse|nsig extraction failed|player response|Unable to download API page|HTTP Error 403|requested format is not available|only images are available|needs to be reloaded|KeyError|IndexError|please report this issue|update yt-dlp|yt-dlp -U/i],
   ['timeout', /timed? ?out|timeout/i],
   ['unsupported', /unsupported url|no video formats found|no media found|is not a valid URL/i],
   ['network', /unable to download webpage|getaddrinfo|name or service not known|network is unreachable|connection (refused|reset)|temporary failure in name resolution|ssl|certificate|HTTP Error 5\d\d|remote end closed/i],
@@ -42,15 +44,16 @@ export function videoError(e: unknown, shell: Shell): VideoErr {
   switch (kind) {
     case 'botCheck': case 'ageGate': case 'private': case 'members': case 'signIn': action = 'signIn'; break;
     case 'rateLimit': case 'notLive': action = 'retryLater'; break;
-    // (A runtime the Tauri build fetches itself; Electron gives yt-dlp its own Node — there the binary is too old for
-    // it, said in the message —; a phone's yt-dlp is brought up to date and tried again.)
-    case 'noJs': action = shell === 'tauri' ? 'getDeno' : 'retry'; break;
+    // (A runtime the Tauri build fetches itself; Electron gives yt-dlp its own Node and the phone has its own — there
+    // it is yt-dlp that is too old for it.)
+    case 'noJs': action = shell === 'tauri' ? 'getDeno' : shell === 'web' ? 'retry' : 'update'; break;
+    case 'outdated': action = shell === 'web' ? 'retry' : 'update'; break;
     case 'geo': case 'gone': case 'unsupported': action = null; break;
     default: action = 'retry';
   }
   // (The sign-in a phone keeps in its cookie jars and the computers keep per site; on the web there is none.)
   if (action === 'signIn' && shell === 'web') action = null;
-  const key = kind === 'noJs' && shell === 'electron' ? 'vErrNoJsElectron' : KEY[kind];
+  const key = kind === 'noJs' && shell === 'electron' ? 'vErrNoJsElectron' : kind === 'noJs' && shell === 'android' ? 'vErrOutdated' : KEY[kind];
   return { kind, key, action, raw };
 }
 /** A failure an up-to-date yt-dlp often mends (the site changed): worth one update and one more try. */

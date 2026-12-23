@@ -19,7 +19,7 @@ export const CATEGORIES: { id: string; label: keyof Strings; glyph: string; card
   { id: 'playback', label: 'setBandPlayback', glyph: 'play', cards: ['player', 'playerprefs', 'streaming', 'episodes'] },
   { id: 'languages', label: 'setBandLanguages', glyph: 'languages', cards: ['sublangs'] },
   { id: 'addons', label: 'setBandAddons', glyph: 'puzzle', cards: ['addons', 'anime', 'manga', 'tv', 'video', 'archives', 'models'] },
-  { id: 'downloads', label: 'setBandDownloads', glyph: 'download', cards: ['downloads', 'connection', 'aria2', 'antivirus'] },
+  { id: 'downloads', label: 'setBandDownloads', glyph: 'download', cards: ['downloads', 'connection', 'browser', 'aria2', 'antivirus'] },
   { id: 'appearance', label: 'setBandAppearance', glyph: 'palette', cards: ['appearance', 'sounds', 'notifications'] },
   { id: 'devices', label: 'setBandDevices', glyph: 'keyboard', cards: ['shortcuts', 'controllers', 'screen', 'battery', 'lan'] },
   { id: 'system', label: 'setBandSystem', glyph: 'sliders', cards: ['window', 'storage', 'privacy', 'advanced'] },

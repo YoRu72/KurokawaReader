@@ -6,7 +6,7 @@ import { h, icon, iconButton, toast, openSheet, pickButton } from '../ui/dom';
 import { offerUndo } from '../ui/undo';
 import { skeletonRows } from '../ui/cards';
 import { t, formatBytes, localDigits } from '../i18n';
-import { navigate, up, back } from '../router';
+import { navigate, back } from '../router';
 import { onBack } from '../ui/backstack';
 import { ktPlugin, nativePlatform, openExternal } from '../native';
 import { getSettings, updateSettings } from '../settings';
@@ -37,15 +37,15 @@ export function videosView(route: Extract<Route, { name: 'videos' }>): HTMLEleme
   const content = h('div', { class: 'videos-content' }); body.append(content); const offs: (() => void)[] = [];
   // (The phone's own videos, Recent and Shorts: views/videosLocal.ts and videoShorts.ts, loaded with the tab.)
   if (tab === 'recent') void import('./videosLocal').then((m) => m.recentView(content, offs)); else if (tab === 'shorts') void import('./videoShorts').then((m) => m.shortsView(content, offs)); else if (tab === 'playlists') void import('./videoPlaylists').then((m) => m.playlistsTab(content, route.p, offs)); else if (tab === 'followed') void followed(content); else if (tab === 'servers') { if (route.srv?.startsWith('r:')) void import('./videoNetwork').then((m) => m.browseConn(content, route.srv!.slice(2), route.p)); else if (route.srv) void browse(content, route.srv, route.p); else servers(content); } else void import('./videosLocal').then((m) => m.localView(content, { folder: route.folder }, offs));
-  // Back inside a folder (the phone's, a server's): up one level, as the arrow beside its name does — the tab is
-  // left only from its top. (A kept view, out of the page, answers nothing.)
-  const unBack = onBack(() => { if (!root.isConnected) return false; if (tab === 'phone' && route.folder !== undefined) { const f = route.folder; void import('./videosLocal').then((m) => up(m.parentRoute(f)), () => upFolder()); return true; } if (tab === 'servers' && route.srv) { upServer(); return true; } if (tab === 'playlists' && route.p) { back('/videos?tab=playlists'); return true; } return false; }, 'drill', 'videos folder');
+  // Back inside a folder (the phone's, a server's) or a playlist, as the arrow beside its name does: to where it was
+  // opened from, else up a level — the tab is left only from its top. (A kept view, out of the page, answers nothing.)
+  const unBack = onBack(() => { if (!root.isConnected) return false; if (tab === 'phone' && route.folder !== undefined) { const f = route.folder; void import('./videosLocal').then((m) => back(m.parentRoute(f)), () => upFolder()); return true; } if (tab === 'servers' && route.srv) { const b = content.querySelector<HTMLButtonElement>('.videos-crumb button[data-icon="back"]'); if (b) b.click(); else upServer(); return true; } if (tab === 'playlists' && route.p) { back('/videos?tab=playlists'); return true; } return false; }, 'drill', 'videos folder');
   root.dispose = () => { unBack(); offs.forEach((f) => f()); };
   return root;
 }
 
-/** Up from a phone folder to the folders; up from a server's folder to the one above it (or the servers). */
-const upFolder = () => up('/videos?tab=phone');
+/** Out of a phone folder (its page did not load); out of a server's folder. */
+const upFolder = () => back('/videos?tab=phone');
 const upServer = () => back('/videos?tab=servers');
 
 /* ---------- playing ---------- */

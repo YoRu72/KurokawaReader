@@ -1,6 +1,7 @@
 // Parental controls of a profile (Settings → Library → a profile's Edit → Parental controls): a parent PIN, the places
 // of the bar hidden until it is entered, a daily watch-time limit; the page shown at a locked place; the lock over the
 // player once the day's time is used up (attachCurfew: the player's own hook).
+import { pushLayer } from '../ui/backstack';
 import { h, icon, openSheet, toast } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { getSettings } from '../settings';
@@ -57,9 +58,11 @@ export function curfewLock(): void {
   const el = h('div', { class: 'curfew-lock', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': t('curfewTitle') },
     h('div', { class: 'curfew-box' }, h('span', { class: 'curfew-ic' }, icon('timer')), h('h2', null, t('curfewTitle')), h('p', null, t('curfewText', { name: `⁨${nameOf(p)}⁩` })),
       h('div', { class: 'row-actions wrap' },
-        h('button', { type: 'button', class: 'btn primary curfew-pin', onclick: async () => { if (!(await pad(p, 'check'))) return; Pa.unlockToday(p.id); el.remove(); toast(t('curfewUnlocked')); } }, icon('key'), t('parentPinEnterBtn')),
+        h('button', { type: 'button', class: 'btn primary curfew-pin', onclick: async () => { if (!(await pad(p, 'check'))) return; Pa.unlockToday(p.id); close(); toast(t('curfewUnlocked')); } }, icon('key'), t('parentPinEnterBtn')),
         P.profiles().length > 1 ? h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('./profilesUi').then((m) => m.chooser()) }, icon('swap'), t('profileSwitch')) : null,
-        h('button', { type: 'button', class: 'btn text curfew-ok', onclick: () => el.remove() }, t('close')))));
+        h('button', { type: 'button', class: 'btn text curfew-ok', onclick: () => close() }, t('close')))));
+  const unLayer = pushLayer({ kind: 'overlay', name: 'time is up', back: () => { close(); return true; }, on: () => el.isConnected });
+  function close(): void { unLayer(); el.remove(); }
   document.body.append(el); requestAnimationFrame(() => el.querySelector<HTMLElement>('.curfew-pin')?.focus());
 }
 

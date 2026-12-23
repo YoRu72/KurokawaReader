@@ -344,19 +344,21 @@ final class KtEngine {
         String h = holdFor(x); if (h != null) { x.paused = true; x.heldBy = h; x.state = "paused"; persist(); tell(true); return; }
         x.heldBy = null; x.paused = false; x.error = null; if ("torrent".equals(x.kind)) { if (rsTor.holds(x)) rsTor.resume(x); else if (x.th != null && x.th.isValid()) { x.th.setFlags(TorrentFlags.AUTO_MANAGED); x.th.resume(); x.state = x.th.status().hasMetadata() ? "downloading" : "metadata"; } else addTorrent(x); KtService.ensure(ctx); } else if ("video".equals(x.kind)) startVideo(x); else if (busyHttp() >= maxActive) x.state = "queued"; else startHttp(x); persist(); tell(true); }
     /* ---------- everything at once, and the app's own pauses (Wi-Fi only, a low battery) ---------- */
-    void pauseAll() { for (Task x : snapshot()) if (!x.paused && isMoving(x)) pause(x.id); }
+    void pauseAll() { for (Task x : snapshot()) if (x.heldBy != null || !x.paused && isMoving(x)) pause(x.id); }
     void resumeAll() { for (Task x : snapshot()) if (x.paused && !"done".equals(x.state) && !"seeding".equals(x.state)) { try { resume(x.id); } catch (Exception e) { Log.w(TAG, "resume all", e); } } }
     private static boolean isMoving(Task x) { return "downloading".equals(x.state) || "metadata".equals(x.state) || "queued".equals(x.state) || "checking".equals(x.state); }
     private final java.util.Set<String> holds = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    /** While the downloads are being held or let go, one after the other: the service is not stopped in between. */ private volatile boolean holding;
     /** A reason to hold the downloads (`on`) or its end: held ones resumed when no reason is left. */
     synchronized void hold(String reason, boolean on) {
         if (on) holds.add(reason); else holds.remove(reason);
-        for (Task x : snapshot()) {
+        holding = true;
+        try { for (Task x : snapshot()) {
             // (Each held one looked at again: started once nothing holds it — the battery passing frees those not Wi-Fi only even
             // on mobile data; before, they waited for every hold to pass.)
             if (x.heldBy != null) { String h = holdFor(x); if (h != null) x.heldBy = h; else try { resume(x.id); } catch (Exception e) { Log.w(TAG, "resume held", e); } }
             else if (on && !x.paused && !x.anyway && isMoving(x) && heldBy(x, reason)) { pause(x.id); x.heldBy = reason; }
-        }
+        } } finally { holding = false; }
         if (holds.isEmpty()) for (Task x : snapshot()) x.anyway = false;
         tell(true);
     }
@@ -378,7 +380,7 @@ final class KtEngine {
         if (!on) { hold("metered", false); return; }
         netCb = new android.net.ConnectivityManager.NetworkCallback() {
             @Override public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities c) { hold("metered", !c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)); }
-            @Override public void onLost(android.net.Network n) { /* (nothing to download over; the downloads wait by themselves) */ }
+            @Override public void onLost(android.net.Network n) { /* (nothing to download over; the downloads wait by themselves: patient()) */ }
         };
         try { cm.registerDefaultNetworkCallback(netCb); } catch (Exception e) { Log.w(TAG, "network callback", e); }
         try { hold("metered", cm.isActiveNetworkMetered()); } catch (Exception ignored) {}
@@ -621,7 +623,7 @@ final class KtEngine {
         x.state = "downloading"; x.error = null; KtService.ensure(ctx); tell(true);
         bg.execute(() -> {
             try {
-                File out = KtVideo.run(ctx, x.id, x.source.getString("url"), new File(x.dir), x.meta, (done, total, speed, file, detail) -> { if (total > 0) { x.total = total; x.done = done; } x.downSpeed = speed; JSONObject lv = KtVideo.live.get(x.id); if (lv != null && x.meta != null) { try { for (java.util.Iterator<String> it = lv.keys(); it.hasNext(); ) { String k = it.next(); x.meta.put(k, lv.get(k)); } } catch (Exception ignored) {} } if (file != null) { x.httpOut = new File(x.dir, file.replaceAll("\\.f\\d+\\.(\\w+)$", ".$1")); x.name = x.httpOut.getName().replaceAll("\\.[^.]+$", ""); } tell(false); });
+                File out = videoRun(x);
                 if (x.paused) return;
                 if (out != null) { x.httpOut = out; x.name = out.getName().replaceAll("\\.[^.]+$", ""); if (out.exists()) { x.total = out.length(); } }
                 // (yt-dlp ended without an error but left nothing — no file, or an empty one —: a failure, not «done» at 0 B.)
@@ -632,6 +634,23 @@ final class KtEngine {
                 x.downSpeed = 0; persist(); tell(true); KtService.maybeStop(ctx, this);
             } finally { pumpVideo(); }
         });
+    }
+    /** One video through yt-dlp; stopped by the phone losing its network, it goes on from where it was once there is one —
+     *  and, the network back before yt-dlp gave up (Wi-Fi changing to mobile data takes a second), a few times by itself. */
+    private File videoRun(Task x) throws Exception {
+        int again = 0;
+        for (;;) {
+            try { return KtVideo.run(ctx, x.id, x.source.getString("url"), new File(x.dir), x.meta, (done, total, speed, file, detail) -> { if (total > 0) { x.total = total; x.done = done; } x.downSpeed = speed; JSONObject lv = KtVideo.live.get(x.id); if (lv != null && x.meta != null) { try { for (java.util.Iterator<String> it = lv.keys(); it.hasNext(); ) { String k = it.next(); x.meta.put(k, lv.get(k)); } } catch (Exception ignored) {} } if (file != null) { x.httpOut = new File(x.dir, file.replaceAll("\\.f\\d+\\.(\\w+)$", ".$1")); x.name = x.httpOut.getName().replaceAll("\\.[^.]+$", ""); } tell(false); });
+            } catch (Exception e) {
+                boolean here = online(); if (x.paused || task(x.id) != x || here && (again >= 3 || !KtDlRules.netFault(e.getMessage()) || x.meta != null && x.meta.optBoolean("noRetry"))) throw e;
+                KrDownloader.Result w = new KrDownloader.Result(); x.http = w; x.downSpeed = 0;
+                if (here) { w.retryWhy = "net"; w.retryAt = System.currentTimeMillis() + 3000L * ++again; while (System.currentTimeMillis() < w.retryAt && !x.paused && task(x.id) == x) { tell(false); Thread.sleep(300); } }
+                else { again = 0; w.retryWhy = KrDownloader.OFFLINE; }
+                while (!online()) { if (x.paused || task(x.id) != x) { x.http = null; throw e; } w.retryAt = System.currentTimeMillis() + KrDownloader.OFFLINE_SHOWN_MS; tell(false); Thread.sleep(500); }
+                x.http = null; Thread.sleep(1500);   // (the new network's names answer a moment after it is there)
+                if (x.paused || task(x.id) != x) throw e;
+            }
+        }
     }
     private synchronized void startHttp(Task x) {   // (one at a time: the queue, a hold passing and a restart may start the same download together)
         // (Its last run still stopping — paused and resumed at once —: started again when that run ends; before, the resume
@@ -683,7 +702,7 @@ final class KtEngine {
                 // (Stage M2: the engine for this run — the Rust core's decisions when chosen in Settings → Advanced and
                 // the core is here, else Java's; see dlFetch.)
                 final boolean[] rustEng = { useRustEngine(x) };
-                try { r = dlFetch(x, rustEng, new URL(url), part0, conns, u -> open(u, headers, false), x.cancel, x.got, info, tick, opt); }
+                try { r = dlFetch(x, rustEng, new URL(url), part0, conns, patient(x, info, tick, u -> open(u, headers, false)), x.cancel, x.got, info, tick, opt); }
                 catch (KrDownloader.Status st403) {
                     // (403 and nothing fetched yet: asked once more the way a browser following a link would — the site's
                     // own origin as the referer, the fetch hints a navigation carries, a plain range — before giving up.)
@@ -692,19 +711,19 @@ final class KtEngine {
                     URL u0 = new URL(url); String origin = u0.getProtocol() + "://" + u0.getHost() + (u0.getPort() > 0 ? ":" + u0.getPort() : "") + "/";
                     if (!h2.has("Referer") && !h2.has("referer")) h2.put("Referer", origin);
                     h2.put("Sec-Fetch-Site", "same-origin"); h2.put("Sec-Fetch-Mode", "navigate"); h2.put("Sec-Fetch-Dest", "document"); h2.put("Sec-Fetch-User", "?1"); h2.put("Accept", "*/*"); h2.put("Accept-Language", "en-US,en;q=0.9");
-                    final JSONObject hh = h2; r = dlFetch(x, rustEng, new URL(url), part0, conns, u -> open(u, hh, false), x.cancel, x.got, info, tick, opt);
+                    final JSONObject hh = h2; r = dlFetch(x, rustEng, new URL(url), part0, conns, patient(x, info, tick, u -> open(u, hh, false)), x.cancel, x.got, info, tick, opt);
                 }
                 catch (IOException e) {
                     // (With DNS over HTTPS on, a connection that failed on the way — not an answer the server gave —
                     // tried once more by the network's own DNS.)
                     if (!KrDoh.on() || e instanceof KrDownloader.Status || e instanceof KrDownloader.WebPage || e instanceof KrDownloaderRs.RustError || x.cancel.get()) throw e;
-                    try { r = dlFetch(x, rustEng, new URL(url), part0, conns, u -> open(u, headers, true), x.cancel, x.got, info, tick, opt); }
+                    try { r = dlFetch(x, rustEng, new URL(url), part0, conns, patient(x, info, tick, u -> open(u, headers, true)), x.cancel, x.got, info, tick, opt); }
                     catch (IOException e2) {
                         // (Neither way reached it: the site forced through the resolver with the TLS hello split — a
                         // filter reading names — and tried a last time.)
                         if (e2 instanceof KrDownloader.Status || e2 instanceof KrDownloader.WebPage || e2 instanceof KrDownloaderRs.RustError || x.cancel.get() || KrDoh.isForced(new URL(url).getHost())) throw e2;
                         KrDoh.force(new URL(url).getHost());
-                        r = dlFetch(x, rustEng, new URL(url), part0, conns, u -> open(u, headers, false), x.cancel, x.got, info, tick, opt);
+                        r = dlFetch(x, rustEng, new URL(url), part0, conns, patient(x, info, tick, u -> open(u, headers, false)), x.cancel, x.got, info, tick, opt);
                     }
                 }
                 if (r.out != null) part = r.out;
@@ -836,6 +855,12 @@ final class KtEngine {
             if (t.name != null) r.add(cleanName(t.name).toLowerCase(java.util.Locale.ROOT)); if (t.httpOut != null) r.add(t.httpOut.getName().toLowerCase(java.util.Locale.ROOT)); }
         return r;
     }
+    /** Whether the phone has a network now (true when it cannot be told). */
+    private boolean online() {
+        try { android.net.ConnectivityManager cm = (android.net.ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE); if (cm == null) return true;
+            android.net.Network n = cm.getActiveNetwork(); if (n == null) return false; android.net.NetworkCapabilities c = cm.getNetworkCapabilities(n); return c == null || c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET); } catch (Throwable e) { return true; }
+    }
+    private KrDownloader.Opener patient(Task x, KrDownloader.Result info, Runnable tick, KrDownloader.Opener op) { return KrDownloader.patient(op, this::online, x.cancel, info, tick); }
     /** The HLS way of a file download: pieces i/n and the phase on the task, the joined file kept as the task's file. */
     private void runHls(Task x, String url, JSONObject headers, File dir, String safe) {
         try {
@@ -843,7 +868,8 @@ final class KtEngine {
             int height = 0; try { String q = x.meta.optString("quality", ""); java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{3,4})").matcher(q); if (m.find()) height = Integer.parseInt(m.group(1)); } catch (Exception ignored) {}
             File work = new File(stateDir, x.id + ".hls");
             final long[] lastT = { 0, 0 };
-            KtHls.Result r = KtHls.run(ctx, url, new File(dir, safe), work, Math.max(1, Math.min(x.wantConnections, 8)), height, u -> open(u, headers, false), x.cancel, (piece, pieces, bytes, phase) -> {
+            final KrDownloader.Result wait = new KrDownloader.Result(); x.http = wait;   // (no network: said on the card and in the notification)
+            KtHls.Result r = KtHls.run(ctx, url, new File(dir, safe), work, Math.max(1, Math.min(x.wantConnections, 8)), height, patient(x, wait, () -> { x.downSpeed = 0; tell(false); }, u -> open(u, headers, false)), x.cancel, (piece, pieces, bytes, phase) -> {
                 x.got.set(bytes); x.done = bytes; if (pieces > 0) x.total = (long) (bytes * (double) pieces / Math.max(1, piece)); try { x.meta.put("frag", piece); x.meta.put("frags", pieces); x.meta.put("phase", phase); } catch (Exception ignored) {}
                 long now = System.currentTimeMillis(); if (now - lastT[0] >= 700) { x.downSpeed = lastT[0] == 0 ? 0 : (long) ((bytes - lastT[1]) / ((now - lastT[0]) / 1000.0)); lastT[0] = now; lastT[1] = bytes; tell(false); }
             }, useRustHls());   // (stage M4: the playlists read by Rust when the download engine is Rust)
@@ -901,7 +927,7 @@ final class KtEngine {
     static String nameFromUrl(String url) { return KrDownloader.nameFromUrl(url); }
 
     /* ---------- what the page sees ---------- */
-    boolean anyActive() { for (Task x : snapshot()) if ("downloading".equals(x.state) || "metadata".equals(x.state) || "checking".equals(x.state) || ("seeding".equals(x.state) && seedAfterDone)) return true; return false; }
+    boolean anyActive() { if (holding) return true; for (Task x : snapshot()) if (KtDlRules.keepsAlive(x.kind, x.state, x.paused, x.heldBy) || ("seeding".equals(x.state) && seedAfterDone)) return true; return false; }
 
     private void tell(boolean force) {
         long now = System.currentTimeMillis();

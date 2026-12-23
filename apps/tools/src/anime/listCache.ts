@@ -40,6 +40,9 @@ function index(): Index {
 function saveIndex(): void { try { store()?.setItem(IDX_KEY, JSON.stringify(idx ?? {})); } catch { /* full */ } }
 const drop = (k: string): void => { delete index()[k]; mem.delete(k); void idbCacheDelete(k); };
 const account = (): string => { try { return String((JSON.parse(store()?.getItem('kt.anilist.user') ?? 'null') as { id?: number } | null)?.id ?? 0); } catch { return '0'; } };
+/** The kept lists are waited for this long (ms): well past a slow phone's cold start, whose kept lists would else be
+ *  passed over — offline, for an error. */
+const READY_MS = 4000;
 let warming: Promise<void> | null = null; let warm = false;
 /** The kept lists read into memory (once a session); resolves at once after. A list is drawn from memory only. */
 export function ready(): Promise<void> {
@@ -49,10 +52,14 @@ export function ready(): Promise<void> {
     const u = account(); let was: string | null = null; try { was = store()?.getItem(UID_KEY) ?? null; } catch { /* none */ }
     if (was !== null && was !== u) for (const k of Object.keys(ix)) if (!k.startsWith('discover:')) drop(k);
     try { store()?.setItem(UID_KEY, u); } catch { /* none */ }
-    const all = await idbCacheAll();
-    if (all) for (const [k, e] of all) { if (!(k in ix)) { void idbCacheDelete(k); continue; } if (!mem.has(k) && e && e.data !== undefined) mem.set(k, e.data); }
-    for (const k of Object.keys(ix)) if (!mem.has(k)) delete ix[k];
-    saveIndex();
+    const read = idbCacheAll().then((all) => {
+      if (all) for (const [k, e] of all) { if (!(k in ix)) { void idbCacheDelete(k); continue; } if (!mem.has(k) && e && e.data !== undefined) mem.set(k, e.data); }
+      for (const k of Object.keys(ix)) if (!mem.has(k)) delete ix[k];
+      saveIndex();
+    }).catch(() => undefined);
+    // (A store that never answers — held by another window, a full disk — must not hold every list of the section on its
+    // placeholders: the lists are then asked for, and what it kept is taken in if it comes later.)
+    await Promise.race([read, new Promise<void>((r) => setTimeout(r, READY_MS))]);
   })().catch(() => undefined).finally(() => { warm = true; });
   return warming;
 }

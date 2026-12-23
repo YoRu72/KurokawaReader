@@ -20,8 +20,18 @@ final class KtLevels {
     static int[] volume(Context c) { AudioManager a = audio(c); return new int[] { a.getStreamVolume(AudioManager.STREAM_MUSIC), a.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }; }
     /** The media stream set to a step (held within 0…max), no system panel shown. */
     static int setVolume(Context c, int step) { AudioManager a = audio(c); int max = a.getStreamMaxVolume(AudioManager.STREAM_MUSIC); int s = Math.max(0, Math.min(max, step)); a.setStreamVolume(AudioManager.STREAM_MUSIC, s, 0); return s; }
-    /** The system's brightness as 0…1 — a starting value only; -1 when it cannot be read. */
-    static float systemBrightness(Context c) { try { return Math.max(0f, Math.min(1f, Settings.System.getInt(c.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS) / 255f)); } catch (Throwable e) { return -1f; } }
+    /** The system's brightness as 0…1 — what the screen shows while no window sets its own: with the automatic mode on the
+     *  system writes the level it chose there as the light changes. Read when a swipe begins; -1 when it cannot be read.
+     *  (The scale's top is 255 but on some makers' phones, whose own number the system tells.) */
+    static float systemBrightness(Context c) {
+        try {
+            int top = 255; try { int id = android.content.res.Resources.getSystem().getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android"); if (id != 0) top = Math.max(1, android.content.res.Resources.getSystem().getInteger(id)); } catch (Throwable ignored) {}
+            int v = Settings.System.getInt(c.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS); if (v > top) top = v <= 1023 ? 1023 : v <= 2047 ? 2047 : 4095;
+            return Math.max(0f, Math.min(1f, v / (float) top));
+        } catch (Throwable e) { return -1f; }
+    }
+    /** The system's automatic (light sensor's) brightness is on. */
+    static boolean autoBrightness(Context c) { try { return Settings.System.getInt(c.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC; } catch (Throwable e) { return false; } }
     /** The window's own brightness (-1: it follows the system). */
     static float windowBrightness(Activity a) { try { return a.getWindow().getAttributes().screenBrightness; } catch (Throwable e) { return -1f; } }
     /** The window's brightness set (0…1), or given back to the system (a negative value). On the UI thread. */

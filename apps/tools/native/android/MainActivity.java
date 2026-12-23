@@ -56,6 +56,7 @@ public class MainActivity extends BridgeActivity {
         noteLastExit(getApplicationContext());
         registerPlugin(KtPlugin.class);
         super.onCreate(savedInstanceState);
+        if (android.os.Build.VERSION.SDK_INT >= 34) try { backs = new KtBack(this, getBridge().getWebView()); } catch (Throwable ignored) {}
         // The page's renderer ending (a crash or Android reclaiming its memory) would take the whole app with it:
         // written down, and the page loaded again instead.
         try {
@@ -77,7 +78,9 @@ public class MainActivity extends BridgeActivity {
     }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handOver(intent); }
     // (Whether the app's window is in front: an install's confirm screen can only be opened then — KtApk.front.)
-    @Override public void onResume() { super.onResume(); KtApk.front(this, true); }
+    @Override public void onResume() { super.onResume(); KtApk.front(this, true); if (backs != null) ((KtBack) backs).front(); }
+    /** The Back gesture followed (KtBack; Android 14 and later, held as a plain object so that older ones never look the class up). */
+    private Object backs;
     @Override public void onPause() { KtApk.front(this, false); super.onPause(); }
 
     /** A magnet or a .torrent opened with the app, or a link shared to it: handed to the page as #/open?u=… */

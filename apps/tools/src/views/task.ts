@@ -10,7 +10,7 @@ import { ktPlugin, nativePlatform } from '../native';
 import { getSettings } from '../settings';
 import { t, localDigits } from '../i18n';
 import { liveLine } from '../downloads/live';
-import { plainEngineError, hideRaw, CERT } from '../downloads/errors';
+import { plainEngineError, failureOf, videoWords, videoWordsReady, hideRaw, CERT } from '../downloads/errors';
 import { nameNodes, setName, nameDir } from '../ui/fileName';
 import { layoutNow, tidyOff } from '../downloads/layoutRuntime';
 import { tidiedOf, tidyable, undoTidy, stopSeedingAndTidy } from '../downloads/tidy';
@@ -43,6 +43,7 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
   let task: Task | null = null; let filesOpen = true;
   const draw = () => {
     if (!task) return;
+    if (task.kind === 'video' && task.state === 'failed' && !videoWordsReady()) void videoWords().then(draw, () => undefined);
     const x = task; const name = displayName(x); const hst = historyOf(x);
     setName(title.firstChild as HTMLElement, name);
     const link = x.source.url ?? x.source.magnet ?? '';
@@ -102,7 +103,7 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     const panel = h('section', { class: 'card kt-panel' },
       x.kind !== 'torrent' ? h('div', { class: 'kt-conn' }, h('div', { class: 'kt-ph' }, t('connectionsTitle')), lanes(x)) : null,
       speedChart(hst, x));
-    body.replaceChildren(readyEl(x), hero, h('section', { class: 'card' }, meter(x), fileMap(x), tidyLine(x, draw), x.state === 'failed' && x.error ? h('div', { class: 'plan-note bad task-error' }, h('p', { class: 'err-line', dir: 'auto' }, errorText(x.error)), plainEngineError(x.error) && !hideRaw(x.error) ? h('p', { class: 'err-raw src', dir: 'ltr' }, x.error) : null, /^HTTP (401|403|410)$/.test(x.error) && x.kind === 'http' ? h('span', { class: 'err-actions expired-acts' },
+    body.replaceChildren(readyEl(x), hero, h('section', { class: 'card' }, meter(x), fileMap(x), tidyLine(x, draw), x.state === 'failed' && x.error ? h('div', { class: 'plan-note bad task-error' }, h('p', { class: 'err-line', dir: 'auto' }, x.kind === 'video' ? failureOf(x.error, 'video')?.text ?? errorText(x.error) : errorText(x.error)), (x.kind === 'video' || plainEngineError(x.error)) && !hideRaw(x.error) ? h('p', { class: 'err-raw src', dir: 'ltr' }, x.error) : null, /^HTTP (401|403|410)$/.test(x.error) && x.kind === 'http' ? h('span', { class: 'err-actions expired-acts' },
         h('small', { class: 'src' }, t('errExpiredHint')),
         h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'relink', onclick: () => void import('../browser').then((m) => m.relinkFromBrowser(x)) }, icon('globe'), t('relinkBrowser')),
         h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'paste', onclick: () => void import('./downloadsMenu').then((m) => m.newUrlSheet(x)) }, icon('link'), t('newUrl'))) : x.error === 'noFolderAccess' ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./folderAccess').then(async (m) => { if (await m.ensureFolderAccess(x.dir)) await getEngine().resume(x.id).catch(() => undefined); }) }, icon('key'), t('folderFix')) : (x.error === 'page' || (isCut(x.error) && !CERT.test(x.error))) && x.source.url ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../browser').then((m) => m.openBrowser(x.source.url!)) }, icon('globe'), t('openInBrowser')) : remedies(x)) : null, hlsLine, limitRow, acts),
@@ -148,6 +149,7 @@ function commandCard(x: Task): HTMLElement {
  *  network will not resolve, or an unreachable site → tried through the resolver (DoH); a cut-short file → tried again. */
 function remedies(x: Task): HTMLElement | null {
   const e = x.error ?? ''; const eng = getEngine(); const again = (label: string) => h('button', { type: 'button', class: 'btn tonal small', onclick: () => void eng.resume(x.id).catch(() => undefined) }, icon('refresh'), label);
+  if (failureOf(e, x.kind)?.step === 'update') return h('span', { class: 'err-actions' }, h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'update-ytdlp', onclick: () => void import('../video/updateAsk').then((m) => m.updateAndSay()).then(() => eng.resume(x.id)).catch(() => undefined) }, icon('refresh'), t('videoUpdate')));
   if (/ENOSPC|No space|noSpace/i.test(e)) return h('span', { class: 'err-actions' }, h('small', { class: 'src' }, t('errNoSpaceHint')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => navigate('/files') }, icon('chart'), t('filesAnalyzer')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => navigate('/settings/downloads') }, icon('folder'), t('changeFolder')));
   if (/^HTTP (429|50\d)$/.test(e)) { const wait = /429/.test(e) ? 60 : 20; const b = again(t('errRetryIn', { s: localDigits(wait) })); setTimeout(() => { if (b.isConnected) b.click(); }, wait * 1000); return h('span', { class: 'err-actions' }, h('small', { class: 'src' }, t('errBusyHint')), b); }
   if (/UnknownHost|Unable to resolve|ENETUNREACH|EHOSTUNREACH|No address|timed out|Connection refused|incomplete/i.test(e)) return h('span', { class: 'err-actions' }, h('small', { class: 'src' }, /incomplete/i.test(e) ? t('errIncompleteHint') : t('errNetHint')), ...(/UnknownHost|Unable to resolve|No address/i.test(e) && getSettings().doh === 'off' ? [h('button', { type: 'button', class: 'btn tonal small', onclick: () => navigate('/settings/downloads') }, icon('globe'), t('errTurnOnDoh'))] : []));

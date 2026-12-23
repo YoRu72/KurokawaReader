@@ -94,9 +94,17 @@ function bare(url: string, name: string, meta?: { anilistId?: number; episode?: 
   video.addEventListener('error', () => { toast(t('stateFailed'), 'error'); close(); void openExternal(url); });
   document.body.append(root);
 }
+/** The files whose episodes run without a gap around `cur`'s; all of them when its episode is not known or nothing is missing. */
+function inRow<F extends { index: number }>(vids: F[], cur: F | undefined, placeOf: ((g: F) => { season?: number; episode?: number }) | null): F[] {
+  const at = cur && placeOf?.(cur); if (!at || at.episode === undefined) return vids;
+  const by = new Map<number, F>(); for (const g of vids) { const p = placeOf!(g); if (p.episode !== undefined && p.season === at.season && !by.has(p.episode)) by.set(p.episode, g); }
+  let a = at.episode, b = at.episode; while (by.has(a - 1)) a--; while (by.has(b + 1)) b++;
+  const row = new Set<F>(); for (let n = a; n <= b; n++) { const g = by.get(n); if (g) row.add(g); }
+  return [...by.values()].every((g) => row.has(g)) ? vids : vids.filter((g) => row.has(g));
+}
 /** A task's file in the player: streamed while it comes, or the finished file from disk; the task's other videos as the playlist. */
 import { localPathOf } from '../engine/localPath';
-export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayOpts, 'start' | 'after' | 'another' | 'startup'> & { /** The player's title (default: the file's name). */ name?: string } = {}): Promise<void> {
+export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayOpts, 'start' | 'after' | 'another' | 'startup'> & { /** The player's title (default: the file's name). */ name?: string; /** The episode the file was opened as (watchWith). */ place?: { season?: number; episode?: number } } = {}): Promise<void> {
   const eng = getEngine();
   // (A download still coming, played from where the user is — a card's Stream button —: the player's own screen opens at
   // once and waits for the stream's address and first data; Back there stops it and leaves the page as it was.)
@@ -107,20 +115,26 @@ export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayO
     const start = openStart({ title: first?.path.split('/').pop() ?? x.name, meta: x.meta, onCancel: () => undefined }); start.status(t('streamStarting'));
     try { await playTaskFile(x, fileIndex, { ...extra, start }); } catch (e) { start.fail(String((e as Error).message ?? e), { retry: () => void playTaskFile(x, fileIndex, { ...extra, start }) }); }
     return;
-  } const { name: named, ...rest } = extra; const f = x.files.find((g) => g.index === fileIndex) ?? x.files[0]; const name = named || (f?.path.split('/').pop() ?? x.name);
+  } const { name: named, place, ...rest } = extra; const f = x.files.find((g) => g.index === fileIndex) ?? x.files[0]; const name = named || (f?.path.split('/').pop() ?? x.name);
   const localOf = (g: { index: number }) => localPathOf(x, g.index);
   const { localFileUrl } = await import('../player/files');
   const urlOf = async (g: { index: number; path: string; done: number; size: number }) => { const lp = localOf(g); if (fileComplete(x, g.index) && lp) { const u = await localFileUrl(lp); if (u) return u; } if (eng.streamUrl) return eng.streamUrl(x.id, g.index); return null; };
   const url = f ? await urlOf(f) : null; if (!url) { if (extra.start) { extra.start.fail(t('playerCantPlay'), { another: extra.another ?? extra.after }); return; } if (eng.open) await eng.open(x.id, fileIndex); else toast(t('playerCantPlay'), 'error'); return; }
-  const vids = x.files.filter((g) => isVideo(g.path) && g.priority > 0);
   // (An anime download's file: its own episode in the meta the player reads — a batch's meta names none, a stream's only
   // the first —: what is marked watched, AniList, Continue watching, the skip times. epIndex.ts episodeOfFile.)
   const anime = !!(x.meta as { anilistId?: number } | undefined)?.anilistId;
   const [E, S] = anime ? await Promise.all([import('../anime/epIndex'), import('../anime/epState')]) : [null, null];
-  const taskOf = (g: { index: number; path: string }): Task => (E && S ? { ...x, meta: { ...x.meta, episode: E.episodeOfFile(x, g.index, S.keptFileEps(x)) } as Task['meta'] } : x);
+  const series = !anime && !!x.meta?.imdbId && (x.meta.episode !== undefined || x.meta.season !== undefined); const TV = series ? await import('../tv/fileEps') : null;
+  const placeOf = (g: { index: number }): { season?: number; episode?: number } => (place?.episode !== undefined && g.index === f?.index ? { season: place.season ?? x.meta?.season, episode: place.episode } : E && S ? { season: x.meta?.season, episode: E.episodeOfFile(x, g.index, S.keptFileEps(x)) } : TV ? TV.tvEpisodeOfFile(x, g.index) : { season: x.meta?.season, episode: x.meta?.episode });
+  const taskOf = (g: { index: number; path: string }): Task => (E || TV ? { ...x, meta: { ...x.meta, ...placeOf(g) } as Task['meta'] } : x);
+  // (A download of several episodes: the show's next ones come from it too — streams/batch.ts.)
+  if (f && (E || TV) && x.files.length > 1) { const at = placeOf(f); const eps = x.files.filter((g) => isVideo(g.path)).map(placeOf).filter((e): e is { season?: number; episode: number } => e.episode !== undefined); const id = anime ? `anime:${(x.meta as { anilistId?: number }).anilistId}` : x.meta!.imdbId!; void import('../streams/batch').then((B) => B.noteDownload(id, x, { ...at, season: anime ? 1 : at.season }, anime ? eps.map((e) => ({ season: 1, episode: e.episode })) : eps)); }
   // (The other files still coming are not asked for a stream now: on a phone that prepares each one — its first pieces
   // put first — and they would share the download with the one watched. «stream:/<task>/<file>» stands in until the
   // player opens it (player.ts streamOf), the key its place is kept under.)
+  // (Of a known show only the episodes in a row with this one: from 5 the next is 6 — asked for in the same batch —, not
+  // the 7 that happens to be here.)
+  const vids = inRow(x.files.filter((g) => isVideo(g.path) && g.priority > 0), f, E || TV ? placeOf : null);
   const playlist = vids.length > 1 ? await Promise.all(vids.map(async (g) => ({ url: g.index === f?.index ? url : !fileComplete(x, g.index) && eng.streamUrl ? `stream:/${x.id}/${g.index}` : (await urlOf(g)) ?? '', name: g.path.split('/').pop() ?? g.path, localPath: fileComplete(x, g.index) ? localOf(g) : undefined, task: taskOf(g), fileIndex: g.index }))) : undefined;
   await openPlayer(url, name, { task: f ? taskOf(f) : x, fileIndex, localPath: f && fileComplete(x, f.index) ? localOf(f) : undefined, playlist: playlist?.filter((p) => p.url), ...rest });
 }

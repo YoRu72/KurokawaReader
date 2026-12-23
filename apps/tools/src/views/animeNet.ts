@@ -8,6 +8,7 @@
 import { h, icon } from '../ui/dom';
 import { t } from '../i18n';
 import { skeletonGrid } from '../ui/cards';
+import { moreWaits as waits, type MoreWaits } from '../ui/pagedGrid';
 import * as al from '../anilist';
 import { cached, keep, fresh, warmed, ready } from '../anime/listCache';
 
@@ -37,6 +38,11 @@ export function failBlock(e: unknown, retry: () => void): HTMLElement {
   return h('div', { class: 'empty net-fail' }, icon(al.faultKind(e) === 'offline' ? 'wifi' : 'alert'), h('p', { dir: 'auto' }, reasonOf(e)), h('button', { type: 'button', class: 'btn tonal net-btn', onclick: retry }, icon('refresh'), t('animeNetRetry')));
 }
 const spinner = (): HTMLElement => skeletonGrid();
+/** Placeholders alone stay at most this long: a list still waited for — AniList held for a minute, a request that never
+ *  ends — then says so, with «Try again»; the request goes on, and its answer takes the message's place when it comes. */
+export const SLOW_MS = 15000;
+/** Why nothing has come yet (see SLOW_MS). */
+export const slowFault = (): Error => Object.assign(new Error('slow'), { kind: al.alQueue.holding() > 0 ? 'busy' : 'timeout' });
 /** A failed list with nothing on screen is asked again by itself at these times after it was first asked. */
 export const REASK = [5000, 15000];
 /** The wait before the n-th re-ask (0, 1) of a list first asked at `t0` — never before a pause is over —, or null
@@ -76,6 +82,13 @@ export function notice(): Notice {
     clear: () => { stopWait(); el.hidden = true; el.replaceChildren(); },
   };
 }
+
+/** The «more» button of an AniList list (ui/pagedGrid.ts): a page AniList held or that timed out is asked again by itself
+ *  after the pause, three times. */
+export const moreWaits = (more: HTMLButtonElement): MoreWaits => waits(more, { reason: reasonOf, wait: (e, n) => {
+  const k = al.faultKind(e); if (n >= 3 || k === 'bad' || k === 'offline') return null;
+  return Math.max(al.scaled(2000 * (n + 1)), k === 'busy' || al.isLimited(e) ? al.alQueue.paused() + 400 : 0);
+} });
 
 export interface LoadOpts<T> {
   /** The list's place: filled with the strip and the content. */
@@ -145,6 +158,7 @@ export function netLoad<T>(o: LoadOpts<T>): void {
   // (A list fetched a short while ago: shown as it is, nothing asked, nothing said — coming back to a tab.)
   if (o.key && o.seed === undefined && o.held === undefined && had && restFor(o.key) && draw(had.v)) { stop(); return; }
   if (had && draw(had.v)) { kept = o.seed === undefined; if (o.seed === undefined) note.refreshing(); else note.mirror(); } else if (same) painted = true; else if (!o.tries || !box.querySelector(':scope > .net-fail')) box.replaceChildren(spinner());
+  if (!painted) later(Math.max(al.scaled(300), al.scaled(SLOW_MS) - (Date.now() - t0)), () => { if (!done && !painted && !box.querySelector(':scope > .net-fail')) box.replaceChildren(failBlock(slowFault(), () => again())); });
   let source: 'anilist' | 'mirror' = 'anilist';
   const net: al.HybridNet = { signal: ctl.signal, have: kept, mirrorSeed: o.seed, onSource: (s) => { source = s; if (s === 'mirror' && painted && !done) note.mirror(); },
     onWait: (n) => { if (!done && live() && painted && n > 0) note.refreshing(); } };

@@ -412,14 +412,16 @@ here (never more than Electron). What this shell does:
   (WebView2 deadlocks a cookie call made on it).
 - **Not here**, said plainly: Electron's `webRequest.onCompleted` list (media told by the answers' content types) — no
   system web view gives response headers; Grab has what GRAB_JS finds, including the page's resource timing (the media
-  it loaded by address). New windows a site opens stay in this window (Electron loaded http(s) ones there too).
+  it loaded by address). A new window or a jump to another site is held
+  and asked about (`popguard.rs`: the rules, one table with the phone's, tests/data/navguard.tsv; `browsebar.js`: the box,
+  the tabs, the lists; `browserstore.rs`: what is kept).
 - Tests: tests/tauribrowsertools.cjs (the page scripts in Chromium against a local site, the channel answered as
   browser.rs answers it: title + user agent, the bar closed and right-to-left, Ctrl+G / Ctrl+L, a forged command told
   apart, a grab in pieces whole and in main.cjs's shape, an unasked answer refused, new windows kept, the site's own load
   finishing); tests/tauribridge.cjs (methods, GRAB_JS equal, the self-test's browser rows against a pretend browser);
   apidetect.rs (`detect_tauri_p7`); selftest.js `browser:` rows on the loopback test site (`/site/`: opened, Grab,
   a magnet, a download with the site's cookies — required on Windows where `on_download` is found —, the app's request
-  then signed in and a target=_blank link kept — reported —, closed).
+  then signed in, a window no click asked for held, a jump to another site asked about, tabs, closed).
 
 ## Stage P8 — the Wi-Fi share, the local API, the antivirus (`lanshare.rs`, `lanlogic.rs` std only)
 

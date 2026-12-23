@@ -339,6 +339,14 @@ input[type='range']::-moz-range-thumb { width: 6px; height: 36px; border: 0; bor
 .switch input:checked + i::after { background: var(--md-on-primary); width: 24px; height: 24px; top: 4px; inset-inline-start: 4px; transform: translateX(20px); }
 html[dir='rtl'] .switch input:checked + i::after { transform: translateX(-20px); }
 
+/* Settings → Browser: a site and its choice on one line where there is room, the choice under it where there is not. */
+.bw-site { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; }
+.bw-site > span { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+/* (Three of one width: the settings pages' own segments are as wide as their words.) */
+:is(html, html.pc) .settings-view .card .bw-site > .segmented { flex: 1 1 260px; max-width: 380px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); inline-size: auto; }
+:is(html, html.pc) .settings-view .card .bw-site > .segmented > button { min-width: 0; padding-inline: 6px; justify-content: center; } html:not(.pc) .settings-view .card .bw-site > .segmented > button { min-height: 48px; }
+.bw-slot { padding-bottom: 8px; }
+.bw-add { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 8px; } .bw-add .search-input { flex: 1 1 200px; min-width: 0; } .bw-add .btn { min-height: 48px; }
 /* Connected button group (segmented) */
 .segmented { display: flex; gap: 3px; flex-wrap: wrap; }
 .segmented button { flex: 1; height: 44px; padding: 0 14px; border-radius: var(--sh-sm); background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font-size: 13.5px; font-weight: 500; white-space: normal; text-wrap: balance; line-height: 1.2; transition: border-radius var(--dur-med) var(--ease-spring), background var(--dur-short), color var(--dur-short), transform var(--dur-short) var(--ease-spring); }

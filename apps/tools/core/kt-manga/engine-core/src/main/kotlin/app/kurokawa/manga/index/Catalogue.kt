@@ -19,8 +19,9 @@ class Catalogue(lists: Collection<List<ExtensionEntry>>, pins: Map<String, Strin
             all.firstOrNull { it.repo.id == pins[pkg] && fits(it) && !bad(it) } ?: own.reduceOrNull { had, e -> if (better(e, had)) e else had }
         }
         val owner = HashMap<Long, ExtensionEntry>()
-        // A source may move to another package while the old one is still listed: the first repository keeps it.
-        extensions = best.mapNotNull { e ->
+        // A source may move to another package while the old one is still listed: the first repository keeps it. One that is in
+        // no list any more leaves it to one that is, and what came later into a list of the reader's own takes nobody's.
+        extensions = best.sortedBy { if (it.late) 2 else if (it.left) 1 else 0 }.mapNotNull { e ->
             val own = e.sources.filter { s -> s.id !in owner }.distinctBy { it.id }
             val kept = if (own.size == e.sources.size) e else e.copy(sources = own)
             own.forEach { owner[it.id] = kept }

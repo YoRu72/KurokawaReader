@@ -142,9 +142,11 @@ class IndexStore(
         if (had == null) return Known(now(), list)
         val since = had.held?.takeIf { age(it, now()) < Long.MAX_VALUE }
         if (had.list.size - list.size > FEW && list.size * 2 < had.list.size && (since == null || age(since, now()) < HOLD)) return Known(now(), had.list, had.left, since ?: now())
-        val here = list.packages()
-        return Known(now(), list, (had.list + had.left).filter { it.pkg !in here && kept(it) != null })
+        return Known(now(), list, gone(had, list))
     }
+
+    /** What was in [had], is in [list] no more, and has a file here. */
+    private fun gone(had: Known, list: List<ExtensionEntry>): List<ExtensionEntry> { val here = list.packages(); return (had.list + had.left).filter { it.pkg !in here && kept(it) != null } }
 
     private fun fault(repo: Repo, e: Throwable?): Fault = when (e) {
         is Fault -> e
@@ -197,7 +199,8 @@ class IndexStore(
             val id = idOf(l.url)
             val repo = Repo(id, l.url, l.key, name = l.name, builtIn = false)
             val list = l.list.map { it.copy(repo = repo) }
-            known[id] = Known(now(), list)
+            // Added again, to be asked about what is new in it: what goes on from its file goes on, but not under another key.
+            known[id] = Known(now(), list, known[id]?.let { gone(it, list) }.orEmpty().filter { it.repo.key == l.key }.map { it.copy(repo = repo) })
             faults.remove(id)
             distrusted.removeAll { it.first == id }
             write(repo)

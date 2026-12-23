@@ -28,7 +28,7 @@ export function parseTitleLink(url: string): { kind: TitleKind; id: string; path
 export async function openTitleLink(url: string): Promise<void> {
   const p = parseTitleLink(url);
   const { navigate } = await import('../router');
-  if (p) { navigate(p.path, true); return; }
+  if (p) { navigate(p.path); return; }
   const [{ toast }, { t }] = await Promise.all([import('../ui/dom'), import('../i18n')]);
   toast(t('cmBadLink'), 'error', 5000);
 }

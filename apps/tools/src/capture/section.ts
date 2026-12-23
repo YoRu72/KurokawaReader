@@ -7,6 +7,7 @@
 import { h, icon, iconButton, openSheet, toast, pickButton } from '../ui/dom';
 import { t, countLabel, countNum, getLang, formatBytes } from '../i18n';
 import { onBack } from '../ui/backstack';
+import { replaceAddress } from '../router';
 import { captureIO } from './io';
 import { dlProgress, onDlProgress } from './live';
 import { saveStateOf } from './keep';
@@ -325,7 +326,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   // (A link handed to the section — «#/capture?link=…», from a share or another view —: the 🔗 sheet with it, read at once.)
   const linkAsked = () => { const q = /[?&]link=([^&]+)/.exec(location.hash); if (!q) return; let l = ''; try { l = decodeURIComponent(q[1]); } catch { /* as is */ }
     // (Taken off the address once read: Back or a redraw does not open it again.)
-    history.replaceState(history.state, '', location.href.replace(/([?&])link=[^&]*&?/, '$1').replace(/[?&]$/, ''));
+    replaceAddress(location.hash.slice(1).replace(/([?&])link=[^&]*&?/, '$1').replace(/[?&]$/, ''));
     void import('../links/sheet').then((m) => m.openLinkSheet({ target: 'capture', text: l })); };
   linkAsked(); window.addEventListener('hashchange', linkAsked); offs.push(() => window.removeEventListener('hashchange', linkAsked));
   return root;

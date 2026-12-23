@@ -63,3 +63,6 @@ class Noted : SourceFactory {
         override fun getMangaUrl(manga: SManga) = "/read${manga.url}"
     }
 }
+
+/** Hands out as a work's page whatever it was called. */
+class Sly : Shelf(6, "en") { override fun getMangaUrl(manga: SManga) = manga.url }

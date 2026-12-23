@@ -277,6 +277,9 @@ ${a11y ? A11Y_SERVICE : ''}    <service android:name=".KtDownloadsTile" android:
 }
 manifest = manifest.replace(/android:launchMode="[^"]*"/, 'android:launchMode="singleTask"');
 if (!manifest.includes('android:launchMode')) manifest = manifest.replace('<activity', '<activity\n      android:launchMode="singleTask"');
+// (Predictive Back, Android 14 and later: this activity alone — its Back is taken by KtBack.java and the App plugin —;
+// for the whole app it would silence the older onBackPressed of the in-app browser, KtBrowserActivity.)
+if (!manifest.includes('android:enableOnBackInvokedCallback')) manifest = manifest.replace('<activity', '<activity\n      android:enableOnBackInvokedCallback="true"');
 // (The player's floating window: the main activity may shrink into picture in picture.)
 if (!manifest.includes('android:supportsPictureInPicture')) manifest = manifest.replace('<activity', '<activity\n      android:supportsPictureInPicture="true"');
 if (!manifest.includes('android:usesCleartextTraffic')) manifest = manifest.replace('<application', '<application android:usesCleartextTraffic="true"');

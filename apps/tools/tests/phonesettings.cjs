@@ -102,6 +102,9 @@ const ORDER = ['setup', 'playback', 'languages', 'addons', 'downloads', 'appeara
       const ok = (await shown()).join() === card && (await level()) === 'page' && (!sub || await p.isVisible(`#player .set-sub[data-sub="${sub}"]`)) && !(await p.isVisible('.kset-rail'));
       check(L(`a link ${hash} lands on its page`), ok, { shown: await shown(), level: await level() });
     }
+    // (Tapped somewhere in the app, a link is come back from to where it was tapped; the app opened on it has only the page's own list above.)
+    await back(); check(L('back from a page a link opened: where the link was'), await p.evaluate(() => location.hash) === '#/addons', await p.evaluate(() => location.hash));
+    await p.goto('about:blank'); await p.goto(base + '#/settings/models'); await p.waitForSelector('.settings-view'); await p.waitForTimeout(700);
     await back(); check(L('back from a linked page: its band\'s list (Add-ons & sources), its page among them'), (await level()) === 'band' && await p.isVisible('.kset-rail-row[data-sec="models"]'));
     // (An add-on's sources' options: a page of their own in the same band.)
     const srcRow = p.locator('.kset-rail-row[data-sec^="src-"]').first();

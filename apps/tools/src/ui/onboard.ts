@@ -12,6 +12,7 @@
 // again. Never under a test driver or the self-test. Loaded only at a first start (main.ts asks while kt.onboard is not
 // «done»), so it costs the start nothing after that.
 import { h, icon } from './dom';
+import { pushLayer } from './backstack';
 import { brandIcon } from './brandIcon';
 import { t, LANGS, getLang, setLangPref, onLangChange, localDigits, type Lang } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
@@ -61,11 +62,13 @@ export function showOnboarding(o: { afterFirstRun?: boolean } = {}): HTMLElement
   const el = h('div', { class: 'onboard', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ob-title' });
   const finish = () => {
     try { localStorage.setItem(ONBOARD, 'done'); } catch { /* private mode */ }
-    off(); listen(false); window.removeEventListener('keydown', onKey, true);
+    off(); unLayer(); listen(false); window.removeEventListener('keydown', onKey, true);
     el.classList.add('leaving'); setTimeout(() => el.remove(), 220);
   };
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && el.isConnected && !document.querySelector('.sheet')) { e.preventDefault(); e.stopPropagation(); finish(); } };
   window.addEventListener('keydown', onKey, true);
+  // (Back: the step before; on the first one it stays — the steps are shown once —, and leaves the app on a second press.)
+  const unLayer = pushLayer({ kind: 'overlay', name: 'first steps', back: () => { if (!at) return 'end'; go(at - 1); return true; }, on: () => el.isConnected && !el.classList.contains('leaving') });
   const go = (i: number) => { at = Math.max(0, Math.min(steps.length - 1, i)); render(true); };
 
   /** Radio cards or chips: one of `opts` (`cls` their look). */

@@ -23,8 +23,10 @@ class CloudflareInterceptor(private val refusals: Refusals, private val manners:
         leftAlone(request)?.let { return it }
         val response = chain.proceed(request)
         if (!isCheck(response)) {
-            manners.said(host, response.code, response.headers)?.let { refusals.note(Refusals.Seen(System.nanoTime(), null, it, host, places.isPicture(request.url))) }
-            if (response.isSuccessful) { refusals.answered(host, request.url.toString()); if (response.networkResponse != null) manners.answered(host) }
+            // (Whoever answered in the end asks for the pause: one site may lead to another.)
+            val from = response.request.url.host
+            manners.said(from, response.code, response.headers)?.let { refusals.note(Refusals.Seen(System.nanoTime(), null, it, host, places.isPicture(request.url))) }
+            if (response.isSuccessful) { refusals.answered(host, request.url.toString()); if (response.networkResponse != null) manners.answered(from) }
             return response
         }
         response.close()

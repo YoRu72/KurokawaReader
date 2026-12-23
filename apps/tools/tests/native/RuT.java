@@ -96,6 +96,11 @@ public class RuT {
     eq("moved: folder changed", KtDlRules.movedAll(true, 3), true);
     eq("none of its files found: folder kept", KtDlRules.movedAll(true, 0), false);
     eq("one failed: folder kept", KtDlRules.movedAll(false, 2), false);
+    eq("the notification's bar: one of unknown size left out", java.util.Arrays.toString(KtDlRules.noteTotals(new long[] { 50, 900 }, new long[] { 100, 0 })), "[50, 100]");
+    eq("the network changed under yt-dlp: gone on from there; a private video is not", KtDlRules.netFault("ERROR: [Errno 101] Network is unreachable") && KtDlRules.netFault("<urlopen error [Errno 7] No address associated with hostname>") && !KtDlRules.netFault("ERROR: [youtube] x: Private video") && !KtDlRules.netFault(null), true);
+    eq("the next one waiting its turn keeps the service", KtDlRules.keepsAlive("video", "queued", false, null) && KtDlRules.keepsAlive("http", "queued", false, null), true);
+    eq("held until Wi-Fi is back: kept", KtDlRules.keepsAlive("http", "paused", true, "metered"), true);
+    eq("paused by hand, done or failed: let go", KtDlRules.keepsAlive("http", "paused", true, null) || KtDlRules.keepsAlive("http", "done", false, null) || KtDlRules.keepsAlive("video", "failed", false, null), false);
     System.out.println(ok ? "dlrules: all passed" : "dlrules: FAILED"); System.exit(ok ? 0 : 1);
   }
 }

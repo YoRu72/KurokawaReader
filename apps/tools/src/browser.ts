@@ -4,13 +4,13 @@
 import { ktPlugin, nativePlatform, listen } from './native';
 
 export interface BrowserLink { href: string; text: string; kind: string; /** What the browser's probe learnt: the content type, the size (estimated for a playlist), a refusal. */ type?: string; size?: number; est?: boolean; status?: number }
-type Bridge = { browse?(o: { url: string }): Promise<unknown> };
+type Bridge = { browse?(o: { url: string; words?: object; look?: object }): Promise<unknown> };
 
 export const canBrowse = (): boolean => !!(window.kurokawaTools as unknown as Bridge | undefined)?.browse || nativePlatform() === 'android';
 const RECENT = 'kt.browser.recent';
 export const recentSites = (): string[] => { try { return JSON.parse(localStorage.getItem(RECENT) ?? '[]') as string[]; } catch { return []; } };
 /** What the browser goes to for what was typed — one rule, written the same in the phone's browser
- *  (KtWebRules.addressOf) and the computer's bar (browser.rs INIT_JS addr): an address with its scheme as it is; a
+ *  (KtWebRules.addressOf) and the computer's bar (browsebar.js addr): an address with its scheme as it is; a
  *  local name or number (localhost, 192.168.1.5:8080) on plain http, as local servers are; a name with a dot in any
  *  script, a port allowed (example.org:8443, مثال.مصر) on https; anything else — words, a space — a web search. */
 export function addressOf(text: string, search: string): { url: string; search: boolean } {
@@ -29,9 +29,9 @@ export function openBrowser(url = ''): void {
   if (lastOpen.url === url && Date.now() - lastOpen.at < 1200) return; lastOpen = { url, at: Date.now() };
   if (url) { try { localStorage.setItem(RECENT, JSON.stringify([url, ...recentSites().filter((x) => x !== url)].slice(0, 12))); } catch { /* full */ } }
   const d = window.kurokawaTools as unknown as Bridge | undefined;
-  if (d?.browse) { void d.browse({ url }); return; }
-  const p = ktPlugin() as unknown as { browse?(o: { url: string }): Promise<void> } | null;
-  if (p?.browse) { void p.browse({ url }); return; }
+  const p = ktPlugin() as unknown as Bridge | null; const go = d?.browse ? d : p?.browse ? p : null;
+  // (Its words and colours go with it: the shells draw the browser's bar, box and lists themselves.)
+  if (go) { void import('./browserData').then((m) => m.browserDress()).catch(() => ({})).then((dress) => go.browse!({ url, ...dress })); return; }
   window.open(url || 'https://duckduckgo.com/', '_blank', 'noopener');
 }
 /* ---------- a new link for a download whose link ran out (signed links: itch.io, cloud storage) ---------- */

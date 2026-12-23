@@ -1,8 +1,10 @@
-// A download's folder shown inside the app (the files beside it, each opened, played, shared or sent to the system's
-// apps), and a download renamed — its name and its extension apart — with the file on disk following.
+// A download's folder shown (on a phone in the app's own Files, at the file; Back returns to where it was asked), and a download renamed — its name and its extension apart — with the file on disk following.
 import { h, icon, openSheet, toast } from '../ui/dom';
 import { t, formatBytes } from '../i18n';
-import { getEngine, isVideo } from '../engine';
+import { getEngine, isVideo, mainFilePath } from '../engine';
+import { navigate } from '../router';
+import { getSettings } from '../settings';
+import { dirOfPath } from './filesPath';
 import type { Task } from '../engine/types';
 import { ktPlugin, nativePlatform } from '../native';
 import { splitName } from '../downloads/probe';
@@ -18,10 +20,20 @@ async function list(dir: string): Promise<Entry[]> {
 }
 const dirOf = (x: Task): string => { const d = (x.dir ?? '').replace(/[\\/]$/, ''); return x.kind === 'torrent' && x.files.length > 1 ? `${d}/${x.name}` : d; };
 
-/** The folder of `x`: on a computer the system's file manager with the file selected; on a phone the system's
- *  Files app at the folder when it opens one, else the folder listed here. */
+export const canListFolder = (dir: string): boolean => nativePlatform() === 'android' && dir.startsWith('/') && !!(ktPlugin() as unknown as { filesRoots?: unknown } | null)?.filesRoots;
+/** On a phone: the app's own Files at `dir`, `file` in it brought into view — a step like any other, so Back returns to
+ *  the page it was asked on. (The system's Files app was another app's screen on top: Back there walked its folders and
+ *  ended on the home screen or in whatever was open before.) False where the app cannot list the folder itself (one
+ *  picked through the system, `content:`) and on a computer. */
+export function filesAt(dir: string, file = ''): boolean {
+  if (!canListFolder(dir)) return false;
+  navigate(`/files?p=${encodeURIComponent(dir)}${file ? `&f=${encodeURIComponent(file)}` : ''}`); return true;
+}
+/** The folder of `x`: on a computer the system's file manager with the file selected; on a phone the app's Files. A
+ *  folder the app cannot list is shown by the system's Files app, else listed here. */
 export async function showInFolder(x: Task): Promise<void> {
-  const eng = getEngine();
+  const eng = getEngine(); const main = mainFilePath(x);
+  if (filesAt(x.dir || (main ? dirOfPath(main) : getSettings().downloadDir), x.kind === 'torrent' && x.files.length > 1 ? x.name : main.split('/').pop())) return;
   if (nativePlatform() !== 'android') { await eng.open?.(x.id, -1).catch(() => undefined); return; }
   const r = await eng.open?.(x.id, -1).catch(() => null);
   const opened = !!(r && typeof r === 'object' && r.opened); if (opened) return;

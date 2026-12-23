@@ -3,11 +3,12 @@
 // long until it airs; the shows you watch or keep on your list first, and a «Yours» filter. A tap opens the show's
 // page (by its tt id, the way the catalogue knows it).
 import { h, icon } from '../ui/dom';
+import { titleMenu, itemOfHref } from '../ui/titleMenu';
 import { t, localDigits, dateLocale } from '../i18n';
 import { navigate } from '../router';
 import { skeletonRows } from '../ui/cards';
 import { request } from '../http';
-import { netReason } from '../ui/netReason';
+import { netFail } from '../ui/pagedGrid';
 import { watchlist, watchingIds } from '../tv/library';
 import { hasTrackers } from '../tv/extras';
 
@@ -19,7 +20,7 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 const cache = new Map<string, { at: number; eps: MazeEp[] }>();
 async function dayOf(url: string): Promise<MazeEp[]> {
   const c = cache.get(url); if (c && Date.now() - c.at < 30 * 60_000) return c.eps;
-  const r = await request(url, { headers: { Accept: 'application/json' } }); if (r.status !== 200) throw new Error(`TVmaze: HTTP ${r.status}`);
+  const r = await request(url, { headers: { Accept: 'application/json' }, timeoutMs: 15000 }); if (r.status !== 200) throw new Error(`TVmaze: HTTP ${r.status}`);
   const eps = JSON.parse(r.body) as MazeEp[]; cache.set(url, { at: Date.now(), eps }); return eps;
 }
 
@@ -61,18 +62,18 @@ function weekList(body: HTMLElement, live: () => boolean, toMonth: () => void): 
     for (const [d, rs] of days) {
       // (Within a day, yours first, then by the time they air.)
       rs.sort((a, b) => Number(b.mine) - Number(a.mine) || a.at - b.at);
-      const rowsEl = await Promise.all(rs.map(async (r) => h('button', { type: 'button', class: 'sched-row' + (r.at <= now ? ' aired' : '') + (r.mine ? ' mine' : ''), onclick: () => navigate(`/tv/series/${r.imdb}${r.season ? `?s=${r.season}` : ''}`) },
+      const rowsEl = await Promise.all(rs.map(async (r) => titleMenu(h('button', { type: 'button', class: 'sched-row' + (r.at <= now ? ' aired' : '') + (r.mine ? ' mine' : ''), onclick: () => navigate(`/tv/series/${r.imdb}${r.season ? `?s=${r.season}` : ''}`) },
         h('span', { class: 'sched-time', dir: 'ltr' }, tf.format(new Date(r.at * 1000))),
         r.show.image?.medium ? h('img', { src: r.show.image.medium.replace(/^http:/, 'https:'), alt: '', loading: 'lazy' }) : h('span', { class: 'sched-noimg' }),
         h('span', { class: 'grow' }, h('span', { class: 'anime-title', dir: 'auto' }, r.show.name, r.mine ? h('span', { class: 'tv-sched-mine', title: t('tvSchedMine') }, icon('bookmark')) : null),
           h('small', { class: 'src', dir: 'auto' }, [`S${String(r.season).padStart(2, '0')}${r.episode != null ? `E${String(r.episode).padStart(2, '0')}` : ''}`, r.title, r.show.webChannel?.name ?? r.show.network?.name].filter(Boolean).join(' · '))),
-        h('span', { class: 'sched-until' }, r.at <= now ? t('animeAiredNow') : await until(r.at - now)))));
+        h('span', { class: 'sched-until' }, r.at <= now ? t('animeAiredNow') : await until(r.at - now))), itemOfHref(`/tv/series/${r.imdb}`, r.show.name, r.show.image?.medium?.replace(/^http:/, 'https:')))));
       out.push(h('section', { class: 'sched-day' }, h('h3', null, d), ...rowsEl));
     }
     if (live()) list.replaceChildren(...out);
   };
   head.append(bell);
-  void (async () => {
+  const load = async (): Promise<void> => {
     if (prem) void paint();
     try {
       const mine = new Set([...watchlist().map((w) => w.id), ...watchingIds()]);
@@ -96,8 +97,9 @@ function weekList(body: HTMLElement, live: () => boolean, toMonth: () => void): 
       }
       if (!rows.length && got.every((x) => !x.length)) throw new Error('TVmaze: nothing came back');
       await paint(); if (!live()) return;
-      timer = window.setInterval(() => void paint(), 60_000);
-    } catch (e) { if (live()) list.replaceChildren(h('p', { class: 'empty small', dir: 'auto' }, netReason(e))); }
-  })();
+      window.clearInterval(timer); timer = window.setInterval(() => void paint(), 60_000);
+    } catch (e) { if (live()) list.replaceChildren(netFail(e, () => { list.replaceChildren(skeletonRows(6)); void load(); })); }
+  };
+  void load();
   return () => window.clearInterval(timer);
 }

@@ -23,7 +23,7 @@ export const ko: Partial<Strings> = {
 
   galleryTitle: '이미지', galleryEmpty: '열린 책에 이미지가 없습니다', galleryCount: '이미지 {n}개', jumpToImage: '본문에서 보기', saveImage: '이미지 저장', imageFrom: '{title}에서',
 
-  language: '언어', languageEnglish: 'English', languageArabic: 'العربية', uiFont: '인터페이스 글꼴', storage: '저장 공간', storageUsed: '{quota} 중 {used} 사용', storageUnknown: '저장 공간 정보를 알 수 없습니다', about: '정보', aboutBody: '쿠로카와 리더는 완전한 오프라인 리더입니다. 책은 이 기기를 떠나지 않습니다.', supportedFormats: '지원 형식', version: '버전', installApp: '앱 설치', installed: '설치됨', clearLibrary: '모든 책 삭제', keyboardShortcuts: '키보드 단축키', fonts: '글꼴', fontsBody: '로마자는 Lora, 아랍 문자는 Uthman TN1, 인터페이스는 Inter와 Sultan을 사용합니다.',
+  language: '언어', languageEnglish: 'English', languageArabic: 'العربية', uiFont: '인터페이스 글꼴', storage: '저장 공간', storageUsed: '{quota} 중 {used} 사용', storageUnknown: '저장 공간 정보를 알 수 없습니다', about: '정보', aboutBody: '쿠로카와 리더는 완전한 오프라인 리더입니다. 책은 이 기기를 떠나지 않습니다.', supportedFormats: '지원 형식', version: '버전', installApp: '앱 설치', installed: '설치됨', clearLibrary: '모든 책 삭제', keyboardShortcuts: '키보드 단축키', fonts: '글꼴', fontsBody: '로마자는 Literata, 아랍 문자는 Uthman TN1, 인터페이스는 Inter와 Sultan을 사용합니다.',
 
   fmtEpub: 'EPUB 전자책', fmtPdf: 'PDF 문서', fmtDocx: 'Word 문서 (DOCX)', fmtXlsx: 'Excel 통합 문서 (XLSX)와 CSV', fmtPptx: 'PowerPoint 프레젠테이션 (PPTX)', fmtText: '텍스트, Markdown, HTML', fmtFb2: 'FictionBook (FB2)', fmtOdt: 'OpenDocument 텍스트 (ODT)', fmtCbz: '만화 압축 파일 (CBZ)', fmtImages: '이미지 (JPEG, PNG, GIF, WebP, SVG)',
 
@@ -1123,4 +1123,7 @@ export const ko: Partial<Strings> = {
   justifyGapMedium: "보통",
   justifyGapLoose: "넓게",
   justifyGapHint: "양쪽 정렬한 줄을 얼마나 늘릴지. 좁을수록 단어가 가까워지고, 그래도 간격이 넓은 문단은 기본 정렬로 둡니다.",
+  backupFailed: "백업을 만들지 못했습니다: {why}",
+  backupLeftOut: "백업을 만들었지만, 원래 위치에 없는 다음 책의 파일은 빠졌습니다: {list}",
+  goalNone: "하루 목표: 없음",
 };

@@ -37,6 +37,10 @@ export async function playTrailer(id: string, title: string): Promise<void> {
   const sw = sweepKept(readKept(), Date.now(), new Set(tasks.map((x) => x.id)));
   for (const d of sw.drop) void eng.remove(d, true).catch(() => undefined);
   const kept = sw.keep; writeKept(kept);
+  // (Kept: this size, or — the size picked by the connection — the other one: a trailer already here is not fetched again for a few more lines.)
+  const here = [`${yt}:${q}`, ...(pref === 'auto' ? [`${yt}:${q === '720p' ? '360p' : '720p'}`] : [])].map((k) => kept[k]?.task).map((tid) => tasks.find((x) => x.id === tid && x.state === 'done')).find(Boolean);
+  // (A phone's yt-dlp needs its Python pack; without it the trailer failed with «pack:python». Not asked for one already here.)
+  if (!here && !(await (await import('../packs')).ensurePacks(['python'], t('packWhyVideo')))) return;
   const { openStart } = await import('../player/starting');
   let task: Task | null = null; let off: (() => void) | null = null;
   const start = openStart({ title: label, onCancel: () => { off?.(); off = null; if (task && task.state !== 'done') { void eng.remove(task.id, true).catch(() => undefined); delete kept[`${yt}:${q}`]; writeKept(kept); } } });
@@ -49,8 +53,6 @@ export async function playTrailer(id: string, title: string): Promise<void> {
   };
   // (A kept file that will not play — gone from the cache —: Try again fetches it anew.)
   const playOrFail = (x: Task): void => { void play(x).catch((e) => { playing = false; start.fail(String((e as Error).message ?? e), failOpts(url, () => { void eng.remove(x.id, true).catch(() => undefined); for (const k of Object.keys(kept)) if (kept[k].task === x.id) delete kept[k]; writeKept(kept); void attempt(true); })); }); };
-  // (Kept: this size, or — the size picked by the connection — the other one: a trailer already here is not fetched again for a few more lines.)
-  const here = [`${yt}:${q}`, ...(pref === 'auto' ? [`${yt}:${q === '720p' ? '360p' : '720p'}`] : [])].map((k) => kept[k]?.task).map((tid) => tasks.find((x) => x.id === tid && x.state === 'done')).find(Boolean);
   if (here) { start.status(t('trailerGetting')); playOrFail(here); return; }
   async function attempt(merged: boolean): Promise<void> {
     start.status(t('trailerGetting'));
@@ -65,7 +67,7 @@ export async function playTrailer(id: string, title: string): Promise<void> {
     if (start.cancelled) { void eng.remove(task.id, true).catch(() => undefined); return; }
     kept[`${yt}:${q}`] = { task: task.id, at: Date.now() }; writeKept(kept);
     const mine = task.id;
-    const seen = (ts: Task[]) => {
+    const seen = async (ts: Task[]): Promise<void> => {
       const x = ts.find((y) => y.id === mine); if (!x || start.cancelled) return;
       task = x;
       if (x.state === 'done') { playOrFail(x); return; }
@@ -73,12 +75,13 @@ export async function playTrailer(id: string, title: string): Promise<void> {
         off?.(); off = null; void eng.remove(x.id, true).catch(() => undefined); delete kept[`${yt}:${q}`]; writeKept(kept);
         // (Joining failed — no ffmpeg after all, a format the joiner refused —: once more as one progressive file.)
         if (join) { void attempt(false); return; }
-        start.fail(x.error || t('trailerFailed'), failOpts(url, () => void attempt(true))); return;
+        const words = await import('../downloads/errors'); await words.videoWords().catch(() => undefined);
+        start.fail(words.failureOf(x.error, 'video')?.text ?? x.error ?? t('trailerFailed'), failOpts(url, () => void attempt(true))); return;
       }
       start.status(t('trailerGetting'), x.total > 0 ? (x.done / x.total) * 100 : undefined);
     };
-    off?.(); off = eng.onChange(seen);
-    try { seen(await eng.list()); } catch { /* the next change says */ }
+    off?.(); off = eng.onChange((ts) => void seen(ts));
+    try { await seen(await eng.list()); } catch { /* the next change says */ }
   }
   try { await attempt(true); } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
 }

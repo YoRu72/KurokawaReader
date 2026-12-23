@@ -147,7 +147,6 @@ function answer(S, body, auth) {
   if (/id_in: \$ids/.test(q)) return { data: { Page: { media: (v.ids || []).map((id) => media(id - 5000)) } } };
   if (/GenreCollection/.test(q)) return { data: { GenreCollection: ['Drama'], MediaTagCollection: [] } };
   if (/Page\(perPage: 1\)/.test(q)) { const o = {}; for (const m of q.matchAll(/(\w+): Page\(perPage: 1\)/g)) o[m[1]] = { media: [] }; return { data: o }; }
-  if (/Studio\(search/.test(q)) return { data: {} };
   return { data: { Page: { pageInfo: { hasNextPage: false }, media: [], airingSchedules: [] }, p1: { pageInfo: { hasNextPage: false }, airingSchedules: [] }, p2: null, p3: null } };
 }
 /** The stand-in server; `state` is what the app changed (and how AniList behaves: state.mode ok / 401 / 429 / down). */

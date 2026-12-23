@@ -63,10 +63,12 @@ object Contents {
         var reaches = false
         var size = 0L
         for (name in files.names) {
-            if (name.endsWith("/") || name.startsWith("res/") || name.startsWith("META-INF/") || name == "resources.arsc") continue
+            val code = name.endsWith(".class") || name.endsWith(".dex")
+            // (Code is looked at wherever it lies: a package may be called «res».)
+            if (name.endsWith("/") || !code && (name.startsWith("res/") || name.startsWith("META-INF/") || name == "resources.arsc")) continue
             val bytes = files[name]!!
             reaches = reaches || Reach.of(name, bytes)
-            if (name.endsWith(".class") || name.endsWith(".dex")) size += bytes.size
+            if (code) size += bytes.size
             // (An array of its own each time: small letters are written into it.)
             val text = bytes.let { b -> for (i in b.indices) if (b[i] in 65..90) b[i] = (b[i] + 32).toByte(); String(b, Charsets.ISO_8859_1) }
             marks.forEachIndexed { i, (mark, _) -> if (i !in hit && mark in text) hit += i }

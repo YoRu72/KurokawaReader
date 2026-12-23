@@ -158,8 +158,17 @@ function liftOverSheet(el: HTMLElement): void {
   if (!sh || getComputedStyle(sh).position !== 'fixed') return;
   const top = sh.offsetTop, h = sh.offsetHeight, th = el.offsetHeight;   // (layout, not the rise animation's moving picture)
   if (document.documentElement.classList.contains('pc')) { if (innerHeight - (top + h) >= th + 24) el.style.bottom = '16px'; return; }
-  if (h + 12 + th + 8 > innerHeight) { el.style.visibility = 'hidden'; return; }
+  // (No room above it: an error is still said — over the sheet's title, at the top —; a plain word is let go.)
+  if (h + 12 + th + 8 > innerHeight) { if (el.classList.contains('error')) { el.style.bottom = 'auto'; el.style.top = 'calc(8px + var(--safe-top, 0px))'; } else el.style.visibility = 'hidden'; return; }
   el.style.bottom = `${h + 12}px`;
+}
+/** The plain toast on the screen taken off (what it said is no longer so: «Importing…» given up at a question). */
+export function hideToast(): void {
+  document.querySelectorAll<HTMLElement>('.toast:not(.has-action)').forEach((x) => x.remove());
+}
+/** The plain toasts on the screen placed again: a sheet opened over them, or closed. */
+function relift(): void {
+  document.querySelectorAll<HTMLElement>('.toast:not(.has-action)').forEach((x) => { for (const k of ['top', 'bottom', 'visibility']) x.style.removeProperty(k); liftOverSheet(x); });
 }
 /** The snackbar: one at a time (a new one replaces it), said aloud (role=status). The third argument is its time,
  *  or { action, ms, onEnd }: a button on it, and longer to read (6.5 s unless said); `onEnd(acted)` once it goes —
@@ -212,7 +221,7 @@ export function openSheet(title: string, closeLabel: string, opts: { stack?: boo
   const body = h('div', { class: 'sheet-body' });
   const actions = h('div', { class: 'sheet-actions' });
   let closed = false;
-  const close = () => { el.remove(); scrim.remove(); offLayer(); window.removeEventListener('keydown', onEsc, true); if (!closed) { closed = true; opts.onClose?.(); } };
+  const close = () => { el.remove(); scrim.remove(); relift(); offLayer(); window.removeEventListener('keydown', onEsc, true); if (!closed) { closed = true; opts.onClose?.(); } };
   // Escape closes the top-most sheet (capture phase, so the reader's own shortcuts don't fire underneath).
   const onEsc = (e: KeyboardEvent) => { if (!el.isConnected) { close(); return; } if (e.key !== 'Escape') return; const all = document.querySelectorAll('.sheet'); if (all[all.length - 1] !== el) return; e.preventDefault(); e.stopPropagation(); close(); };
   window.addEventListener('keydown', onEsc, true);
@@ -222,6 +231,8 @@ export function openSheet(title: string, closeLabel: string, opts: { stack?: boo
   const scrim = h('div', { class: 'scrim sheet-scrim', style: depth ? { zIndex: String(69 + depth * 2) } : undefined, onclick: close });
   (el as HTMLElement & { __close?: () => void }).__close = close;
   document.body.append(scrim, el);
+  // (A word already on the screen — «Adding 1 file…» — goes above the sheet too, once its rows are in.)
+  requestAnimationFrame(relift);
   // (A layer of Back's stack: src/ui/backstack.ts.)
   const offLayer = pushLayer(close, el);
   if (opts.at && document.documentElement.classList.contains('pc')) placeMenu(el, scrim, opts.at);

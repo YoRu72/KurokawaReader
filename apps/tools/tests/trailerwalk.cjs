@@ -85,7 +85,7 @@ async function walk(br, base, lang) {
     ok(`${tag}: …the screen still waiting, no sheet yet`, !!(await p.$('.kt-start')) && !(await p.$('.kt-problem')));
     await emit(p, { id: 'tr2', state: 'failed', error: 'HTTP Error 403' }); await p.waitForSelector('.kt-problem');
     const sheet = await p.evaluate(() => { const b = document.querySelector('.kt-problem'); const m = b.closest('[role="dialog"], .sheet, .menu') ?? b.parentElement; return { text: m.textContent, btns: [...b.querySelectorAll('button')].map((x) => ({ t: x.textContent.trim(), h: Math.round(x.getBoundingClientRect().height) })) }; });
-    ok(`${tag}: both failed: «${say.failed}», the reason, Try again, «${say.yt}», Back`, sheet.text.includes(say.failed) && sheet.text.includes('HTTP Error 403') && sheet.btns.length === 3 && sheet.btns[1].t.includes(say.yt), sheet);
+    ok(`${tag}: both failed: «${say.failed}», the reason, Try again, «${say.yt}», Back`, sheet.text.includes(say.failed) && /newer yt-dlp|أحدثُ من yt-dlp/.test(sheet.text) && sheet.btns.length === 3 && sheet.btns[1].t.includes(say.yt), sheet);
     ok(`${tag}: its buttons ${vp.pc ? 40 : 48} px tall at least`, sheet.btns.every((b) => b.h >= (vp.pc ? 40 : 48)), sheet.btns);
     await shot(p, `trailer-failed-${vp.n}-${lang}`);
     await p.locator('.kt-problem button', { hasText: say.yt }).click(); await p.waitForTimeout(400);
@@ -121,7 +121,7 @@ async function walk(br, base, lang) {
     {
       const { ctx: c3, p: r } = await openPage(br, vp, lang, true, { trailerQuality: '1080p' });
       // Settings › Video: «Trailer size»
-      await r.goto(`${base}#/settings/video`); await r.waitForTimeout(900);
+      await r.goto(`${base}#/settings/video`); await r.waitForFunction((l) => [...document.querySelectorAll('.row, .field')].some((e) => e.textContent.includes(l)), en ? 'Trailer size' : 'حجم الإعلان', { timeout: 20000 }).catch(() => undefined);
       const row = await r.evaluate((label) => { const r = [...document.querySelectorAll('.row, .field')].find((e) => e.textContent.includes(label)); const b = r?.querySelector('button'); return r ? { btn: b?.textContent.trim(), h: Math.round(b?.getBoundingClientRect().height ?? 0) } : null; }, en ? 'Trailer size' : 'حجم الإعلان');
       ok(`${tag}: Settings has «Trailer size», 1080p as chosen`, !!row && /1080p/.test(row.btn ?? ''), row);
       if (SHOTS && row) { await r.evaluate((label) => [...document.querySelectorAll('.row, .field')].find((e) => e.textContent.includes(label))?.scrollIntoView({ block: 'center' }), en ? 'Trailer size' : 'حجم الإعلان'); await shot(r, `trailer-setting-${vp.n}-${lang}`); }

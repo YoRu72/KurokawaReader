@@ -13,7 +13,7 @@ import type { ColItem } from '../library/collections';
 import * as Q from '../library/queue';
 import { itemFor, toggleQueued } from '../library/queuePlay';
 
-const isPc = (): boolean => document.documentElement.classList.contains('pc');
+export const isPc = (): boolean => document.documentElement.classList.contains('pc');
 const sw = (label: string, on: boolean, set: (v: boolean) => void, hint?: string, cls = ''): HTMLElement =>
   h('label', { class: 'row switch-row ' + cls }, h('span', { dir: 'auto' }, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 const named = (key: 'colAdded', name: string): string => t(key, { name: `⁨${name}⁩` });
@@ -24,12 +24,12 @@ export interface MenuRow { icon: string; label: string; run: () => void; danger?
 export function cardMenu(item: Omit<ColItem, 'added'>, at: Event, extra: MenuRow[] = []): void {
   const sh = openSheet(item.name, t('close'), { at }); sh.el.classList.add('lib-menu', 'p12-solid');
   const row = (r: MenuRow) => h('button', { type: 'button', class: 'dest-row' + (r.danger ? ' danger' : ''), onclick: () => { sh.close(); r.run(); } }, icon(r.icon), h('span', { class: 'grow' }, r.label));
-  const open = row({ icon: 'arrowRight', label: t('libOpen'), run: () => navigate(titleHrefOf(item)) });
-  // (The title's own rows — watched, the watchlist, auto-download, the web page, «Share as link»: views/cardActions.ts —
-  // come in after «Add to collection» once read; an anime's AniList entry is looked up first.)
-  const wait = h('div', { class: 'lib-menu-wait', 'aria-busy': 'true' }, h('span', { class: 'spinner small' }));
-  sh.body.append(h('div', { class: 'dest-list' }, open, row({ icon: 'bookmarkAdd', label: t('colAddTo'), run: () => addToCollectionSheet(item) }), row(queueRow(item)), wait, ...extra.map(row)));
-  void import('./cardActions').then((m) => m.titleRows(item)).then((rs) => wait.replaceWith(...rs.map(row)), () => wait.remove());
+  // (The first rows at once; the title's own — in the library or not, its status, watched, auto-download, the web page,
+  // «Share as link»: views/libActions.ts and cardActions.ts — in their places once read.)
+  const wait = () => h('div', { class: 'lib-menu-wait', 'aria-busy': 'true' }, h('span', { class: 'spinner small' })); const lib = wait(), more = wait();
+  sh.body.append(h('div', { class: 'dest-list' }, row({ icon: 'info', label: t('details'), run: () => navigate(titleHrefOf(item)) }), lib, row({ icon: 'bookmarkAdd', label: t('colAddTo'), run: () => addToCollectionSheet(item) }), row(queueRow(item)), more, ...extra.map(row)));
+  void import('./libActions').then((m) => m.libraryRows(item)).then((r) => lib.replaceWith(row(r.watch), ...r.rows.map(row)), () => lib.remove());
+  void import('./cardActions').then((m) => m.titleRows(item)).then((rs) => more.replaceWith(...rs.map(row)), () => more.remove());
 }
 
 /** «Add to queue» (or «Remove from queue»): a film as itself, a series or an anime as its next episode to watch. */

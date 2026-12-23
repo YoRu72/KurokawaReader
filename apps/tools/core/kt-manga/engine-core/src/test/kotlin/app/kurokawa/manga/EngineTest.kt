@@ -204,6 +204,8 @@ class EngineTest {
         Thread.sleep(300)
         engine.popular(1, 1); assertTrue(stuck.all { (th) -> th.isAlive })
         stuck.forEach { (th, f) -> th.join(40_000); assertEquals(FaultKind.NETWORK, f()?.kind) }
+        // Four of them never ended: the next one is told at once, and other questions are answered.
+        val t = System.nanoTime(); assertEquals(FaultKind.NETWORK, fault { engine.search(4, "loop", 1, null) }.kind); assertTrue(System.nanoTime() - t < 4_000_000_000); engine.details(1, "/w/a")
     }
 
     private fun slowly(path: String, ms: Long) { val file = site.published(path); site.other[path] = { Thread.sleep(ms); MockResponse.Builder().body(okio.Buffer().write(file)).build() } }
@@ -274,6 +276,8 @@ class EngineTest {
         assertEquals("${site.base}/read/w/a", engine.site(1, "/w/a").url); assertEquals("https://one.example/x", engine.site(1, "https://one.example/x").url); assertEquals(site.base, engine.site(1, "").url)
         engine.chapters(1, "/w/a"); assertEquals("${site.base}/read/c/a1", engine.site(1, "/c/a1").url)
         engine.options("Window/2.0", null); assertEquals("Window/2.0", engine.site(1, "").ua)
+        // A window shows pages of the web and nothing else.
+        for (bad in listOf("javascript:alert(1)", "file:///etc/passwd", "data:text/html,x")) { site.also("one.example.sly", "one.example.shelf.Sly", listOf(Src(6, "Sly", "en", site.base))); engine.repos(refresh = true); assertEquals(FaultKind.UNSUPPORTED, fault { engine.site(6, bad) }.kind, bad) }
         // Some leave out the scheme, or the site too.
         site.also("one.example.noted", "one.example.shelf.Noted", listOf(Src(1000, "Noted", "en", site.base))); engine.repos(refresh = true)
         assertEquals("${site.base}/read/3", engine.site(1000, "/3").url)

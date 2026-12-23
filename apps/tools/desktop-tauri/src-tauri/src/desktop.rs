@@ -608,10 +608,11 @@ fn set_badge(_app: &AppHandle, _n: usize) {}
 fn lite(v: &Value) -> Vec<logic::TaskLite> {
     let f = |x: &Value, k: &str| x.get(k).and_then(|n| n.as_f64()).unwrap_or(0.0);
     let s = |x: &Value, k: &str| x.get(k).and_then(|n| n.as_str()).unwrap_or("").to_string();
+    let mark = |x: &Value, k: &str| x.get("meta").and_then(|m| m.get(k)).and_then(|n| n.as_bool()).unwrap_or(false);
     v.as_array()
         .map(|a| {
             a.iter()
-                .map(|x| logic::TaskLite { id: s(x, "id"), name: s(x, "name"), state: s(x, "state"), done: f(x, "done"), total: f(x, "total"), down: f(x, "downSpeed") })
+                .map(|x| logic::TaskLite { quiet: mark(x, "streamMade") || mark(x, "prefetched"), id: s(x, "id"), name: s(x, "name"), state: s(x, "state"), done: f(x, "done"), total: f(x, "total"), down: f(x, "downSpeed") })
                 .collect()
         })
         .unwrap_or_default()

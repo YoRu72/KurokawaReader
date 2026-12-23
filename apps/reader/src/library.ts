@@ -58,10 +58,11 @@ export async function importFiles(files: FileList | File[], onEach?: (book: Book
 
 /** Share a book's file (one at a time through the system sheet; the first when several are picked on platforms that take one). */
 export async function shareBooks(ids: string[]): Promise<void> {
-  const { shareFile } = await import('./ui/share');
+  const [{ shareFile }, { toast }, { t }] = await Promise.all([import('./ui/share'), import('./ui/dom'), import('./i18n')]);
   for (const id of ids) {
     const book = await db.getBook(id); if (!book) continue;
-    const file = await db.getFile(id); if (!file) continue;
+    const file = await db.getFile(id);
+    if (!file) { toast(t('linkedFileMissing', { title: book.title }), 'error', 5000); continue; }
     await shareFile(file, book.fileName || `${book.title}.${book.format}`, book.title);
   }
 }

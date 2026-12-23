@@ -15,15 +15,16 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
 /** So many wait for this site already that it would not be this one's turn for long: come back in [seconds]. Nobody's fault. */
-class BusyException(val seconds: Int) : IOException("The site is being asked as much as it may be")
+class BusyException(val seconds: Int, message: String = "The site is being asked as much as it may be") : IOException(message)
 
 /**
  * How much one site is asked, whatever asks it: two lists and four pictures at the same time, and no more than two lists a
  * second where the source sets no limit of its own. It sits at the network, where a request waits for nothing but the
  * site's answer; were it further out, a source that asks a second thing while its first one is being made would wait for
- * itself. [windowMs] is for the tests: 0 asks as fast as it goes.
+ * itself. [windowMs] is for the tests: 0 asks as fast as it goes. [rests]: how many seconds of the pause a host asked for
+ * are left ([Manners]): it may have begun while a request stood in the line, or another site may have led here.
  */
-class Places(private val site: (String) -> String = { it }, private val windowMs: Long = 2000, private val lists: Int = 2, private val pictures: Int = 4) : Interceptor {
+class Places(private val site: (String) -> String = { it }, private val windowMs: Long = 2000, private val lists: Int = 2, private val pictures: Int = 4, private val rests: (host: String) -> Int = { 0 }) : Interceptor {
     private class Pace(val most: Int, val ms: Long) { val begun = ArrayDeque<Long>() }
     /** A limit the site has published. It holds for all of its languages and whatever the source thinks. */
     private class Known(val site: String, val path: String, val most: Int, val ms: Long)
@@ -48,14 +49,15 @@ class Places(private val site: (String) -> String = { it }, private val windowMs
     fun isPicture(url: HttpUrl): Boolean = plain(url) in shown
 
     override fun intercept(chain: Interceptor.Chain): Response {
-        if (inside.get() == true) return chain.proceed(chain.request())
         val url = chain.request().url
+        if (inside.get() == true) { left(url); return chain.proceed(chain.request()) }
         val picture = isPicture(url)
         val slot = slots.getOrPut("${site(url.host)} $picture") { Semaphore(if (picture) pictures else lists, true) }
         val mine = try { slot.tryAcquire(PATIENCE, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { throw InterruptedIOException() }
         if (!mine) throw BusyException(5)
         try {
             if (!picture) pace(url, chain)
+            left(url)
             inside.set(true)
             return chain.proceed(chain.request())
         } finally {
@@ -63,6 +65,8 @@ class Places(private val site: (String) -> String = { it }, private val windowMs
             slot.release()
         }
     }
+
+    private fun left(url: HttpUrl) { val s = rests(url.host); if (s > 0) throw BusyException(s, "The site asked for a pause") }
 
     private fun pace(url: HttpUrl, chain: Interceptor.Chain) {
         val s = site(url.host)

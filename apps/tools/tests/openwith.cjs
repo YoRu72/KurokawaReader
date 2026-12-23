@@ -138,8 +138,11 @@ async function manifest() {
   let threw = false; try { M.patchManifest(fixture.replace('</application>', '<activity-alias android:name=".KtImageCopy" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.VIEW" /><data android:mimeType="image/*" /></intent-filter></activity-alias></application>')); } catch { threw = true; }
   ok('the build stops when a new filter claims what an alias claims', threw);
   // (Nothing else changed: the output with the intended additions taken out is the snapshot of the output before.)
+  // (Predictive Back: the main activity alone — the in-app browser takes its Back the older way.)
+  const PB = /\n {6}android:enableOnBackInvokedCallback="true"/;
+  ok('predictive Back: the main activity, not the whole app', PB.test(out) && out.indexOf('enableOnBackInvokedCallback') > out.indexOf('<activity') && out.indexOf('enableOnBackInvokedCallback') < out.indexOf('</activity>') && (out.match(/enableOnBackInvokedCallback/g) ?? []).length === 1);
   // (Capture's keep-alive service: its one line taken out too.)
-  const stripped = MS.reduce((o, re) => o.replace(re, ''), out).replace(BT, '')
+  const stripped = MS.reduce((o, re) => o.replace(re, ''), out).replace(BT, '').replace(PB, '')
     // (Android TV — tests/gamepad.cjs: the launcher category, the two features, the banner.)
     .replace(/\n\s*<category android:name="android\.intent\.category\.LEANBACK_LAUNCHER" \/>/, '').replace(/<uses-feature android:name="android\.(software\.leanback|hardware\.touchscreen)" android:required="false" \/>\n\s*/g, '').replace(' android:banner="@drawable/kt_tv_banner"', '').replace(/\n {4}<service android:name="\.KtService\$Capture"[^\n]*<\/service>/, '').replace(/\n[ \t]*<!-- open-with:start[\s\S]*?<!-- open-with:end -->/, '').replace(/\n {4}<intent><action android:name="android\.intent\.action\.VIEW" \/><data android:mimeType="\*\/\*" \/><\/intent>/, '')
     .replace(/(<data android:scheme="file" \/>\n)\s*<data android:host="\*" \/>\n(\s*<data android:mimeType="application\/octet-stream" \/>\n)((?:\s*<data android:pathPattern="[^"]*torrent" \/>\n)+)/i, (m, a, b) => `${a}${b}        <data android:pathPattern=".*\\\\.torrent" />\n        <data android:pathPattern=".*\\\\..*\\\\.torrent" />\n`);
@@ -206,7 +209,9 @@ async function pages(C) {
       kt.hashFile = async () => ({ md5: '0f343b0931126a20f133d67c2b018a3b', sha1: 'a9993e364706816aba3e25717850c26c9cd0d89d', sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' });
     }, { req, K, tsBytes, mpegB64, ar1256 });
     await p.goto(`http://localhost:${port}/#/`); await p.waitForTimeout(700);
-    if (req) { await p.evaluate(() => { location.hash = '#/open?kind=x&id=r1&t=1'; }); await p.waitForTimeout(o.wait ?? 1500); }
+    if (req) { await p.evaluate(() => { location.hash = '#/open?kind=x&id=r1&t=1'; }); await p.waitForTimeout(o.wait ?? 1500);
+      // (Then the page idle, unless the wait itself is what is measured: a machine at work takes longer than the number.)
+      if (o.wait === undefined) for (let i = 0; i < 3; i++) await p.evaluate(() => new Promise((r) => requestIdleCallback(() => setTimeout(r, 60), { timeout: 8000 }))); }
     return { p, errors };
   };
   const item = (o) => ({ uri: 'content://com.example/x', size: 1234, mime: '', dir: false, readable: true, ...o });

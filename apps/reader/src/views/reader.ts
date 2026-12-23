@@ -319,7 +319,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   // input is the engine's: a WKWebView moves the offset itself as it resizes —, when the reader last gave input — a
   // wheel, a touch, a press, a reading key, or an action of theirs that scrolls: a search hit, read-aloud, the
   // auto-scroll — and when a scroll was last taken for theirs.)
-  let layoutAt = -1e9; let lastInputAt = -1; let lastUserScrollAt = -1; const SETTLE_GRACE = 1500;
+  let layoutAt = -1e9; let lastInputAt = -1e9; let lastUserScrollAt = -1e9; const SETTLE_GRACE = 1500;
   // (The scroll offset the scroll handler last saw: a layout change that finds it moved since knows a scroll is to come.)
   let seenTop = 0;
   // (The offset the reader last put the text at by itself, and when — `programmatic`: a scroll event that finds the
@@ -571,16 +571,19 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     if (el) { const r = el.getBoundingClientRect(); const y = scroll.getBoundingClientRect().top + 8; if (y < r.top) { offset = 0; gap = r.top - y; } else if (r.height > 0) offset = (y - r.top) / r.height; }
     hold = { el, offset, loc: c.loc, at: performance.now(), gap };
   }
+  /** How far, in pixels, the text at the place held stands from where it was held (null: it is not on the page shown). */
+  function holdDrift(): number | null {
+    const el = hold?.el; if (!hold || !el?.isConnected || !el.getClientRects().length) return null;
+    const sr = scroll.getBoundingClientRect(); const r = el.getBoundingClientRect();
+    return r.top - sr.top - 8 - (hold.gap ?? 0) + hold.offset * r.height;
+  }
   /** The text put back at the place held — the same block at the same offset — when it has moved (false: it had not, or
    *  its chapter is not the one shown). */
   function putHold(why: string): boolean {
     const hd = hold; if (!hd || !reader.isConnected) return false;
-    const el = hd.el?.isConnected ? hd.el : null;
-    if (el) {
-      if (!el.getClientRects().length) return false;
-      const sr = scroll.getBoundingClientRect(); const r = el.getBoundingClientRect();
-      const d = r.top - sr.top - 8 - (hd.gap ?? 0) + hd.offset * r.height;
-      if (Math.abs(d) < 1) return false;
+    if (hd.el?.isConnected) {
+      const el = hd.el; const d = holdDrift();
+      if (d === null || Math.abs(d) < 1) return false;
       const from = scroll.scrollTop; placeScroll({ by: d });
       logPlace(why, { by: Math.round(d), from: Math.round(from), held: hd.loc?.block ?? (el.textContent ?? '').trim().slice(0, 14) });
       return true;
@@ -1410,9 +1413,17 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     // after the finger has left) —, not the reader's own placing (`programmatic`), nor the text reflowing while the
     // window changes size, nor the engine's own scroll while the place is held (see «held through layout changes»
     // below): those are neither taken for the reader's nor saved, and the engine's is put back.)
-    const now = performance.now(); const own = now - programmatic <= 150 && Math.abs(scroll.scrollTop - ownTop) <= 2;
+    const now = performance.now();
+    // (Told late — a slow or busy device draws its next frame long after the placing —: still the reader's own, the text
+    // standing where it was put and no input since. Taken for the reader's, it let go of the place held, and the text
+    // stayed where the runs laid out after it had moved it: a book opened a line or a paragraph off.)
+    const own = Math.abs(scroll.scrollTop - ownTop) <= 2 && (now - programmatic <= 150 || (!pointerHeld && lastInputAt < programmatic && lastUserScrollAt < programmatic));
     const input = recentInput(now);
-    const engine = !own && !input && !burst && holdingNow(now);
+    // (Nor the layout's own: with no input, an offset gone far while the text held stays within a line or two — the runs
+    // above it laid out, the browser keeping it in view —. A scroll of a script's or a screen reader's moves the text
+    // as far as the offset.)
+    const laid = (): boolean => { if (!holdValid() || early) return false; const d = holdDrift(); return d !== null && Math.abs(d) <= 48 && Math.abs(scroll.scrollTop - ownTop) > Math.abs(d) + 2; };
+    const engine = !own && !input && !burst && (holdingNow(now) || laid());
     const byReader = !own && (!burst || input) && !engine;
     seenTop = scroll.scrollTop;
     if (byReader && !input && !(suspect && now - suspect.at < 500)) suspect = { at: now, hold, lastUser: lastUserScrollAt, userScrolled };
@@ -1761,7 +1772,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   }
 
   function addNote(range: Range, text: string): void {
-    const sheet = openSheet(t('addNote'), t('close'));
+    const sheet = openSheet(t('addNote'), t('close')); sheet.body.classList.add('reads');
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '4', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     sheet.body.append(h('p', { class: 'src', dir: 'auto' }, text.length > 160 ? text.slice(0, 160) + '…' : text), ta);
@@ -1820,7 +1831,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const hl = doc?.book.highlights.find((x) => x.id === id);
     if (!doc || !hl) return;
     e.stopPropagation();
-    const sheet = openSheet(t('highlight'), t('close')); sheet.el.classList.add('hl-sheet');
+    const sheet = openSheet(t('highlight'), t('close')); sheet.body.classList.add('reads'); sheet.el.classList.add('hl-sheet');
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '3', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     ta.value = hl.note ?? '';
@@ -2988,7 +2999,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   function addPdfNote(range: Range, text: string): void {
     const groups = selectionRects(range);
     if (!groups.length) { toast(t('fmtPdf')); return; }
-    const sheet = openSheet(t('addNote'), t('close'));
+    const sheet = openSheet(t('addNote'), t('close')); sheet.body.classList.add('reads');
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '4', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     sheet.body.append(h('p', { class: 'src', dir: 'auto' }, text.length > 160 ? text.slice(0, 160) + '…' : text), ta);
@@ -3010,7 +3021,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   }
 
   function pdfHighlightSheet(hl: PdfHighlight): void {
-    const sheet = openSheet(t('highlight'), t('close')); sheet.el.classList.add('hl-sheet');
+    const sheet = openSheet(t('highlight'), t('close')); sheet.body.classList.add('reads'); sheet.el.classList.add('hl-sheet');
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '3', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     ta.value = hl.note ?? '';
@@ -3044,7 +3055,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   }
   function pinSheet(pin: PdfNote | { page: number; x: number; y: number }): void {
     const existing = 'id' in pin ? pin : null;
-    const sheet = openSheet(existing ? t('editNote') : t('addNote'), t('close'));
+    const sheet = openSheet(existing ? t('editNote') : t('addNote'), t('close')); sheet.body.classList.add('reads');
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '4', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     ta.value = existing?.note ?? '';

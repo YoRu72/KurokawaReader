@@ -6,6 +6,7 @@
 import { request, header } from '../http';
 import { getSettings } from '../settings';
 import { makeQueue, requeue } from './rateQueue';
+import { alGenres } from './genres';
 import type { Anime, AiringItem, DiscoverData, Season, SearchFilters } from '../anilist';
 
 const API = 'https://api.jikan.moe/v4';
@@ -67,7 +68,7 @@ export function toAnime(j: JAnime): Anime {
     cover: j.images?.webp?.large_image_url || j.images?.jpg?.large_image_url || j.images?.jpg?.image_url || undefined,
     format: j.type ? FORMAT[j.type] ?? j.type.toUpperCase() : undefined, status: j.status ? STATUS[j.status] : undefined, episodes: j.episodes ?? null,
     duration: Number(/(\d+)\s*min/.exec(j.duration ?? '')?.[1]) || null, season, seasonYear: j.year ?? undefined, startDate: dateOf(j.aired?.from), endDate: dateOf(j.aired?.to),
-    genres: (j.genres ?? []).map((g) => g?.name).filter((x): x is string => !!x), score: typeof j.score === 'number' && j.score > 0 ? Math.round(j.score * 10) : undefined, popularity: j.members,
+    genres: alGenres((j.genres ?? []).map((g) => g?.name).filter((x): x is string => !!x)), score: typeof j.score === 'number' && j.score > 0 ? Math.round(j.score * 10) : undefined, popularity: j.members,
     description: j.synopsis ?? undefined, isAdult: /^Rx/i.test(j.rating ?? ''), url: al ? `https://anilist.co/anime/${al}` : j.url ?? `https://myanimelist.net/anime/${j.mal_id}`,
     studio: j.studios?.[0]?.name, nextAiring: nextBroadcast(j), trailer: j.trailer?.youtube_id ? { id: j.trailer.youtube_id, site: 'youtube' } : undefined, mirror: true,
   } as Anime;

@@ -15,8 +15,10 @@ import type { Session } from '../../streams/gather';
 import type { WatchTarget } from '../../streams/autoplay';
 import * as KT from '../keyTable';
 import { pcIcon } from './icons';
+import { pushLayer } from '../../ui/backstack';
 import { closePop } from './popover';
 import { applyFilters, isCurrent, NO_FILTERS, PAGE, QUALITY_LABEL, type Filters } from './streamFilter';
+import { streamOfBatch } from '../../streams/batch';
 import type { PlayerApi } from '../core';
 
 export interface StreamsHost {
@@ -64,7 +66,7 @@ export function openStreams(api: PlayerApi, host: StreamsHost): void {
   const num = (n: number) => h('span', { class: 'pcx-sw-n', dir: 'ltr' }, localDigits(n));
   const section = (label: string, ...kids: Node[]) => h('div', { class: 'pcx-sw-sec' }, h('div', { class: 'pcx-sw-sec-l', dir: 'auto' }, label), ...kids);
   function drawMenu() {
-    const v = applyFilters(all(), f, cachedOf, hasDebrid); const items = all();
+    const v = applyFilters(all(), f, cachedOf, hasDebrid, w?.episode !== undefined ? streamOfBatch : undefined); const items = all();
     const kids: Node[] = [
       section(t('pcxSwSources'), h('div', { class: 'pcx-sw-chips grow' }, ...([['both', t('pcxSwBoth')], ['direct', t('pcxSwDirect')], ['p2p', t('pcxSwP2p')]] as const).map(([m, l]) => chip(v.filters.mode === m, () => set({ mode: m }), l)))),
     ];
@@ -113,7 +115,7 @@ export function openStreams(api: PlayerApi, host: StreamsHost): void {
   const refreshBtn = () => h('button', { type: 'button', class: 'pcx-sw-wide', onclick: () => void load(true) }, pcIcon('refresh', 14, 2.2), h('span', null, t('pcxSwRefresh')));
   function draw() {
     if (gone) return;
-    const items = all(); const v = applyFilters(items, f, cachedOf, hasDebrid); f = v.filters;
+    const items = all(); const v = applyFilters(items, f, cachedOf, hasDebrid, w?.episode !== undefined ? streamOfBatch : undefined); f = v.filters;
     const nowItem = items.find((s) => isCurrent(s, host.current)) ?? null;
     const list = nowItem ? [nowItem, ...v.list.filter((s) => s !== nowItem)] : v.list;
     refresh.disabled = loading() || !w; refresh.classList.toggle('spin', loading());
@@ -154,10 +156,11 @@ export function openStreams(api: PlayerApi, host: StreamsHost): void {
   const onDown = (e: PointerEvent) => { if (menuOpen && !fWrap.contains(e.target as Node)) setMenu(false); };
   window.addEventListener('keydown', onKey, true); window.addEventListener('pointerdown', onDown, true);
   function close(refocus = true) {
-    if (gone) return; gone = true; cur = null; off?.(); back.remove();
+    if (gone) return; gone = true; cur = null; off?.(); unLayer(); back.remove();
     window.removeEventListener('keydown', onKey, true); window.removeEventListener('pointerdown', onDown, true);
     api.holdChrome(false, 'panel'); if (refocus && was?.isConnected) was.focus();
   }
+  const unLayer = pushLayer({ kind: 'menu', name: 'player streams', back: () => { if (menuOpen) { setMenu(false); fBtn.focus(); } else close(); return true; }, on: () => back.isConnected });
   cur = { close: () => close(), root: api.root };
   api.root.append(back); api.holdChrome(true, 'panel'); draw(); closeBtn.focus();
   void load(false);

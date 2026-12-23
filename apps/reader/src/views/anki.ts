@@ -166,7 +166,7 @@ export async function mountAnki(root: HTMLElement, book: Book, onDispose: (fn: (
     input.addEventListener('input', draw); draw();
   }
   function preview(card: Card) {
-    const sh = openSheet(t('ankiPreview'), t('close'), { stack: true });
+    const sh = openSheet(t('ankiPreview'), t('close'), { stack: true }); sh.body.classList.add('reads');
     const host = h('div', { class: 'anki-card-host small' }); const shadow = host.attachShadow({ mode: 'open' });
     sh.body.append(host);
     const r = renderCard(deck, card, 'a', night());

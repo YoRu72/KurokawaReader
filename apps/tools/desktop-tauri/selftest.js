@@ -529,7 +529,8 @@
   }
 
   /* stage P7 (browser.rs): the browser opened on the test site; Grab, a magnet and a download handed to the app
-     (kt:browser) with the site's cookies; the app's requests then carry them; a link aimed at a new window kept; closed.
+     (kt:browser) the app's requests then carry them; a window no click asked for
+     held, a jump to another site asked about, tabs; closed.
      Required on Windows (and the download where build.rs found on_download); elsewhere reported with the reason. */
   async function runBrowser(kt, cfg, env, check, must, waitFor) {
     if (typeof kt.browse !== 'function') return;
@@ -537,7 +538,7 @@
     var b = function (o) { return env.invoke('kt_selftest_browse', { o: o }); };
     var waitA = async function (fn, ms, what) { var until = env.now() + ms; for (;;) { var v = await fn(); if (v) return v; if (env.now() > until) throw new Error('timeout: ' + what); await env.sleep(250); } };
     var seen = []; var off = kt.onBrowser(function (o) { seen.push(o); });
-    var browseWin = async function () { return ((await b({ act: 'list' })) || []).filter(function (w) { return w.label.indexOf('ktb-browse') === 0; })[0] || null; };
+    var browseWin = async function () { return ((await b({ act: 'list' })) || []).filter(function (w) { return w.label.indexOf('ktb-browse') === 0 && w.active; })[0] || null; };
     var opened = await check('browser: opened on the test site', win, async function () {
       must(await kt.browse({ url: cfg.base + '/site/' }) === true, 'browse did not answer true');
       var w = await waitA(async function () { var x = await browseWin(); return x && x.url.indexOf('/site/') > 0 ? x : null; }, 20000, 'the browser window on /site/');
@@ -573,12 +574,32 @@
       must(r.status === 200 && /^signed-in/.test(r.body), r.status + ' ' + short(r.body));
       return r.body.slice(0, 40);
     });
-    await check('browser: a link aimed at a new window opens in the same window', false, async function () {
+    await check('browser: a new window no click asked for is held, no window opens', win, async function () {
+      var s0 = await b({ act: 'state' }), was = s0.dropped;
       await b({ act: 'eval', js: 'document.getElementById("pop").click();' });
-      await waitA(async function () { var x = await browseWin(); return x && /\/site\/popup/.test(x.url) ? x : null; }, 15000, 'the popup in the same window');
-      var n = ((await b({ act: 'list' })) || []).filter(function (x) { return x.label.indexOf('ktb-browse') === 0; }).length; must(n === 1, n + ' browser windows');
-      return 'kept';
+      await waitA(async function () { return (await b({ act: 'state' })).dropped > was; }, 10000, 'the window counted as held');
+      var w = await browseWin(); must(w && /\/site\/$/.test(w.url), 'the page left: ' + short(w)); must((await b({ act: 'state' })).tabs.length === s0.tabs.length, 'a tab opened');
+      return 'held';
+    }, 20000);
+    // (The address is a made-up site: held, so never asked for. On Windows the web view itself is asked too: browser.rs gate.)
+    await check('browser: a jump to another site is asked about, the page stays; «Don\'t open»', win, async function () {
+      var to = 'https://jump.kt-elsewhere.invalid/x?y=1';
+      await b({ act: 'eval', js: 'location.href = ' + JSON.stringify(to) + ';' });
+      await waitA(async function () { return (await b({ act: 'state' })).ask === to; }, 10000, 'the box');
+      var w = await browseWin(); must(w && /\/site\/$/.test(w.url), 'the page left: ' + short(w));
+      await b({ act: 'cmd', cmd: { act: 'answer', how: '' } });
+      await waitA(async function () { return !(await b({ act: 'state' })).ask; }, 5000, 'the box closed');
+      return 'asked';
     }, 25000);
+    await check('browser: a second tab, and back to the first', win, async function () {
+      var n0 = (await b({ act: 'state' })).tabs.length;
+      await b({ act: 'cmd', cmd: { act: 'tab', url: cfg.base + '/site/popup' } });
+      await waitA(async function () { var x = await browseWin(); return x && /\/site\/popup/.test(x.url) ? x : null; }, 15000, 'the new tab shown');
+      var n = (await b({ act: 'state' })).tabs.length; must(n === n0 + 1, n + ' tabs after ' + n0);
+      await b({ act: 'cmd', cmd: { act: 'close', id: '' } });
+      await waitA(async function () { var x = await browseWin(); return x && /\/site\/$/.test(x.url) ? x : null; }, 10000, 'the first tab shown again');
+      return n + ' tabs';
+    }, 30000);
     await check('browser: closed', win, async function () {
       await b({ act: 'close' });
       await waitA(async function () { return !(await browseWin()); }, 10000, 'the window closed');

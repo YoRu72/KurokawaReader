@@ -62,7 +62,7 @@ export async function showStats(): Promise<void> {
 
   const done = goal ? Math.min(100, (today / (goal * 60000)) * 100) : 0;
   sheet.body.append(h('div', { class: 'goal-line', style: { marginTop: '14px' } },
-    h('span', null, goal ? t('goalProgress', { done: Math.round(today / 60000), goal }) : t('setGoal')),
+    h('span', null, goal ? t('goalProgress', { done: Math.round(today / 60000), goal }) : t('goalNone')),
     goal ? h('div', { class: 'bar' }, h('span', { style: { width: `${done}%` } })) : null,
     h('button', { class: 'btn small outlined', type: 'button', onclick: () => pickGoal() }, t('setGoal'))));
 
@@ -144,7 +144,7 @@ export async function showStats(): Promise<void> {
   const top = books.filter((b) => ((liveStatsOf(b.id) ?? b.stats)?.ms ?? 0) > 0).sort((a, b) => ((liveStatsOf(b.id) ?? b.stats)?.ms ?? 0) - ((liveStatsOf(a.id) ?? a.stats)?.ms ?? 0)).slice(0, 5);
   sheet.body.append(h('div', { style: { margin: '18px 0 4px', fontWeight: '600' } }, t('mostRead')));
   if (!top.length) sheet.body.append(h('p', { style: { color: 'var(--md-on-surface-dim)', margin: '4px 0' } }, t('noReadingYet')));
-  for (const b of top) sheet.body.append(h('div', { style: { display: 'grid', gridTemplateColumns: '1fr auto', gap: '10px', padding: '7px 0', borderBottom: '1px solid var(--md-outline-variant)' } },
+  for (const b of top) sheet.body.append(h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', overflowWrap: 'anywhere', gap: '10px', padding: '7px 0', borderBottom: '1px solid var(--md-outline-variant)' } },
     h('span', { dir: 'auto' }, b.title),
     h('span', { style: { color: 'var(--md-on-surface-dim)', fontVariantNumeric: 'tabular-nums' } }, formatDuration((liveStatsOf(b.id) ?? b.stats)?.ms ?? 0))));
 

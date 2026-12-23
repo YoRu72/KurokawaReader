@@ -22,12 +22,15 @@ export const GENRES: Record<TvKind, string[]> = {
 };
 export type Catalog = 'top' | 'year' | 'imdbRating';
 
+/** The catalogue's answer is waited for this long. */
+const WAIT_MS = 15000;
 const cache = new Map<string, { at: number; v: unknown }>();
 // (F5 on a computer — ui/pcKeys.ts —: what was kept let go, so the page made anew asks again.)
 if (typeof window !== 'undefined') window.addEventListener('kt:fresh', () => cache.clear());
 async function get<T>(url: string, ttl = 30 * 60000): Promise<T> {
   const had = cache.get(url); if (had && Date.now() - had.at < ttl) return had.v as T;
-  const r = await request(url); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+  // (A server that takes the request and never answers would leave its row, its page or the hero on placeholders for good.)
+  const r = await request(url, { timeoutMs: WAIT_MS }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
   const v = JSON.parse(r.body) as T; cache.set(url, { at: Date.now(), v }); if (cache.size > 120) cache.delete(cache.keys().next().value!);
   return v;
 }
@@ -41,13 +44,18 @@ const toMeta = (m: Raw, type: TvKind): TvMeta => ({
   videos: m.videos?.filter((v) => v.season !== undefined).map((v) => ({ id: v.id, season: v.season, episode: v.episode ?? v.number ?? 0, name: v.name ?? v.title ?? '', released: v.released ?? v.firstAired, thumbnail: v.thumbnail, overview: v.overview ?? v.description, ...(v.rating !== undefined && v.rating !== null && String(v.rating) ? { rating: String(v.rating) } : {}) })).sort((a, b) => a.season - b.season || a.episode - b.episode),
 });
 /** A catalogue page (100 a «skip»): popular, new (by year) or best rated, optionally of one genre or year. */
-export async function catalog(type: TvKind, cat: Catalog, genre?: string, skip = 0): Promise<{ metas: TvMeta[]; more: boolean }> {
+/*  `got`: how many the page held before what cannot be opened was left out — what the next `skip` counts by —, and `more`:
+ *  whether to ask again (a short page is not the end; one with nothing in it is). */
+export async function catalog(type: TvKind, cat: Catalog, genre?: string, skip = 0): Promise<{ metas: TvMeta[]; more: boolean; got: number }> {
   const extra = [genre ? `genre=${encodeURIComponent(genre)}` : '', skip ? `skip=${skip}` : ''].filter(Boolean).join('&');
   const j = await get<{ metas?: Raw[]; hasMore?: boolean }>(`${CAT}/${cat}/catalog/${type}/${cat}${extra ? `/${extra}` : ''}.json`);
-  return { metas: (j.metas ?? []).map((m) => toMeta(m, type)).filter((m) => m.id.startsWith('tt')), more: j.hasMore ?? (j.metas?.length ?? 0) >= 50 };
+  return { metas: (j.metas ?? []).map((m) => toMeta(m, type)).filter((m) => m.id.startsWith('tt')), more: j.hasMore ?? !!j.metas?.length, got: j.metas?.length ?? 0 };
 }
 export async function search(q: string): Promise<TvMeta[]> {
-  const [mv, sr] = await Promise.all((['movie', 'series'] as const).map((type) => get<{ metas?: Raw[] }>(`${META}/catalog/${type}/top/search=${encodeURIComponent(q.trim())}.json`, 10 * 60000).then((j) => (j.metas ?? []).map((m) => toMeta(m, type))).catch(() => [] as TvMeta[])));
+  const both = await Promise.allSettled((['movie', 'series'] as const).map((type) => get<{ metas?: Raw[] }>(`${META}/catalog/${type}/top/search=${encodeURIComponent(q.trim())}.json`, 10 * 60000).then((j) => (j.metas ?? []).map((m) => toMeta(m, type)))));
+  // (One of the two is enough; neither: the reason, not «no results».)
+  if (both.every((x) => x.status === 'rejected')) throw (both[0] as PromiseRejectedResult).reason;
+  const [mv, sr] = both.map((x) => (x.status === 'fulfilled' ? x.value : [] as TvMeta[]));
   // (Films and series together, the better known first: the catalogue orders each list by popularity.)
   const out: TvMeta[] = []; for (let i = 0; i < Math.max(mv.length, sr.length); i++) { if (sr[i]) out.push(sr[i]); if (mv[i]) out.push(mv[i]); }
   return out.filter((m) => m.id.startsWith('tt'));
@@ -105,9 +113,9 @@ const stillsAsked = new Set<string>();
 export async function fillStills(m: TvMeta): Promise<boolean> {
   const vids = m.videos ?? []; if (m.type !== 'series' || !vids.some((v) => !v.thumbnail) || stillsAsked.has(m.id)) return false; stillsAsked.add(m.id);
   try {
-    const show = await request(`https://api.tvmaze.com/lookup/shows?imdb=${encodeURIComponent(m.id)}`); if (show.status !== 200) return false;
+    const show = await request(`https://api.tvmaze.com/lookup/shows?imdb=${encodeURIComponent(m.id)}`, { timeoutMs: WAIT_MS }); if (show.status !== 200) return false;
     const sid = (JSON.parse(show.body) as { id?: number }).id; if (!sid) return false;
-    const r = await request(`https://api.tvmaze.com/shows/${sid}/episodes`); if (r.status !== 200) return false;
+    const r = await request(`https://api.tvmaze.com/shows/${sid}/episodes`, { timeoutMs: WAIT_MS }); if (r.status !== 200) return false;
     const eps = JSON.parse(r.body) as { season: number; number: number | null; name?: string; image?: { medium?: string; original?: string } | null }[];
     const at = new Map(eps.filter((e) => e.number !== null).map((e) => [`${e.season}:${e.number}`, e])); let added = false;
     for (const v of vids) { const e = at.get(`${v.season}:${v.episode}`); if (!e) continue; if (!v.thumbnail && e.image) { v.thumbnail = e.image.medium ?? e.image.original; added = true; } if (!v.name && e.name) { v.name = e.name; added = true; } }

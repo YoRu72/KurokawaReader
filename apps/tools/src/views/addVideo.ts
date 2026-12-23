@@ -167,7 +167,7 @@ export function videoPanel(onChange: () => void): VideoPanel {
     });
   };
   let look: AbortController | null = null; let healedNote = '';
-  /** The failure said: the plain message, its action — Sign in, Try again (now or later), Get deno —, the raw line folded. */
+  /** The failure said: the plain message, its action — Sign in, Try again (now or later), Get deno, Update yt-dlp —, the raw line folded. */
   const failed = (u: string, err: ReturnType<typeof videoError>) => {
     const again = () => { forgetPageInfo(u); url = null; check(u); };
     const act = (): HTMLElement | null => {
@@ -176,7 +176,8 @@ export function videoPanel(onChange: () => void): VideoPanel {
         if (videoShell() === 'tauri' || videoShell() === 'electron') return h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../video/signin').then((m) => m.pcSignIn(u, again)) }, icon('key'), t('vSignIn'));
         return null;
       }
-      if (err.action === 'getDeno') return h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../ui/jsruntime').then((m) => m.offerDeno()) }, icon('download'), t('vGetDeno'));
+      if (err.action === 'getDeno') return h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../ui/jsruntime').then((m) => m.offerDeno(true)) }, icon('download'), t('vGetDeno'));
+      if (err.action === 'update') return h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'update-ytdlp', onclick: (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; void import('../video/updateAsk').then((m) => m.updateAndSay()).then(again, () => { b.disabled = false; }); } }, icon('refresh'), t('videoUpdate'));
       if (err.action === 'retry' || err.action === 'retryLater') return h('button', { type: 'button', class: 'btn tonal small', onclick: again }, icon('refresh'), t('vTryAgain'));
       return null;
     };

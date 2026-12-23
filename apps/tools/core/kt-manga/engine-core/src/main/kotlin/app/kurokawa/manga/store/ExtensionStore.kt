@@ -13,6 +13,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /** The files an extension comes in: the first a host can run is taken. */
 enum class Format(val ext: String) { JAR("jar"), APK("apk") }
@@ -38,15 +39,16 @@ class ExtensionStore(
     @Serializable private class Known(val repo: String, val code: Long, val why: String, val clean: Long? = null)
     /**
      * A file that was found good: signed with [key], nothing against it in [Contents]. As long as it is the same file, by its
-     * [sha], it is not looked through again; a change of [RULES] forgets all of these.
+     * [sha], it is not looked through again, unless [RULES] have changed since: [rules] are those it was looked through by.
      */
     @Serializable private class Checked(
         val repo: String, val key: String, val code: Long, val size: Long, val at: Long, val sha: String,
-        val lib: String, val classes: List<String>, val bytes: Long, val reaches: Boolean = false,
+        val lib: String, val classes: List<String>, val bytes: Long, val reaches: Boolean = false, val rules: Int = 0,
     )
     @Serializable private class State(
         /** [refused]: by package and repository, so that the copies of two repositories do not make each other welcome again. */
         val rules: Int = 0, val refused: MutableMap<String, Refused> = HashMap(), val facts: MutableMap<String, MutableMap<String, Facts>> = HashMap(),
+        /** [checked]: likewise, so that one that left its list is still known when another repository's copy was used meanwhile. */
         val checked: MutableMap<String, Checked> = HashMap(),
         /** By source: the key of whoever its settings here were made with. */
         val signers: MutableMap<String, String> = HashMap(),
@@ -55,18 +57,23 @@ class ExtensionStore(
     private val stateFile = File(dir, "state.json")
     private val state: State = runCatching { json.decodeFromString<State>(stateFile.readText()) }.getOrElse { State() }
         // What an earlier version of the rules refused is looked at again.
-        .let { if (it.rules == RULES) it else State(rules = RULES, facts = it.facts, signers = it.signers) }
+        .let { if (it.rules == RULES) it else State(rules = RULES, facts = it.facts, checked = it.checked, signers = it.signers) }
     private val locks = HashMap<String, Any>()
+    /** Updates that could not be had, by file, and when. */
+    private val failed = HashMap<String, Long>()
 
     init {
         dir.mkdirs()
         dir.listFiles().orEmpty().forEach { d -> d.listFiles().orEmpty().filter { it.name.endsWith(".part") }.forEach { it.drop() } }
     }
 
+    /** A repository's copy of a package. */
+    private fun ExtensionEntry.of() = "$pkg ${repo.id}"
+
     private fun lock(pkg: String): Any = synchronized(locks) { locks.getOrPut(pkg) { Any() } }
 
     private fun home(pkg: String): File {
-        require(PACKAGE.matches(pkg)) { "not a package name" }
+        require(ExtensionEntry.isName(pkg)) { "not a package name" }
         return File(dir, pkg)
     }
 
@@ -74,14 +81,14 @@ class ExtensionStore(
     fun whyNot(e: ExtensionEntry): Why? {
         if (!Libs.runs(e.lib)) return Why.LIB
         if (!e.left && formats.none { address(e, it) != null }) return Why.PHONE_ONLY
-        synchronized(this) { state.refused["${e.pkg} ${e.repo.id}"]?.takeIf { it.code >= e.code } }?.let { Why.of(it.why) }?.let { return it }
+        synchronized(this) { state.refused[e.of()]?.takeIf { it.code >= e.code } }?.let { Why.of(it.why) }?.let { return it }
         // By its name alone: another repository's copy is the same extension, and a higher number says nothing about what is
         // in it. Some of these cannot be told by [Contents], so only a file that was looked at for a release lifts it.
         return KNOWN[e.pkg]?.takeIf { it.clean == null || e.code < it.clean }?.let { Why.of(it.why) }
     }
 
     /** Its code reaches past the network client it is given ([app.kurokawa.manga.verify.Reach]), as far as a file of it was seen. */
-    fun reaches(e: ExtensionEntry): Boolean = synchronized(this) { state.checked[e.pkg]?.let { it.repo == e.repo.id && it.reaches } == true }
+    fun reaches(e: ExtensionEntry): Boolean = synchronized(this) { state.checked[e.of()]?.reaches == true }
 
     fun facts(e: ExtensionEntry, source: Long): Facts? = synchronized(this) { state.facts[e.pkg]?.get(source.toString()) }
 
@@ -96,7 +103,7 @@ class ExtensionStore(
     }
 
     /** [code]: the number of the file that was looked at, which may be an older one than its list offers. */
-    fun refuse(e: ExtensionEntry, why: Why, code: Long = e.code) = synchronized(this) { state.refused["${e.pkg} ${e.repo.id}"] = Refused(code, why.wire); save() }
+    fun refuse(e: ExtensionEntry, why: Why, code: Long = e.code) = synchronized(this) { state.refused[e.of()] = Refused(code, why.wire); save() }
 
     private fun save() = stateFile.replaceWith(json.encodeToString(state))
 
@@ -114,20 +121,23 @@ class ExtensionStore(
 
     /** [e] as it goes on when no list has it any more: from the file here that was found good, and never another one. */
     fun kept(e: ExtensionEntry): ExtensionEntry? {
-        val c = synchronized(this) { state.checked[e.pkg] }?.takeIf { it.repo == e.repo.id && it.key == e.repo.key } ?: return null
+        val c = synchronized(this) { state.checked[e.of()] }?.takeIf { it.key == e.repo.key } ?: return null
         return if (have(e)?.code == c.code) e.copy(code = c.code, version = if (c.code == e.code) e.version else c.code.toString(), lib = c.lib, left = true) else null
     }
 
-    /** Sources of [ids] whose settings here belong to another signer than [key], with that one's key. */
-    fun strangers(ids: List<Long>, key: String): Map<Long, String> = synchronized(this) { ids.mapNotNull { id -> state.signers[id.toString()]?.takeIf { it != key }?.let { id to it } }.toMap() }
+    /** The key of whoever the settings of [source] here were made with. */
+    fun signer(source: Long): String? = synchronized(this) { state.signers[source.toString()] }
 
     fun signed(ids: List<Long>, key: String) = synchronized(this) { if (ids.count { state.signers.put(it.toString(), key) != key } > 0) save() }
 
     /** The newest there is, checked: nothing has to be fetched to use it. */
     fun isReady(e: ExtensionEntry): Boolean {
         val here = have(e) ?: return false
-        return here.code >= e.code && synchronized(this) { state.checked[e.pkg]?.let { it.repo == e.repo.id && it.key == e.repo.key && it.code == here.code && it.size == here.file.length() } == true }
+        return (here.code >= e.code || isBehind(e)) && synchronized(this) { state.checked[e.of()]?.let { it.rules == RULES && it.key == e.repo.key && it.code == here.code && it.size == here.file.length() } == true }
     }
+
+    /** Its update was tried a moment ago and could not be had: until it is tried again the file that is here is the newest there is. */
+    fun isBehind(e: ExtensionEntry): Boolean = synchronized(failed) { failed["${e.of()} ${e.code}"]?.let { System.nanoTime() - it < TimeUnit.MINUTES.toNanos(AGAIN) } == true }
 
     /**
      * A checked file of [e], fetched first when it is not here or an update is out. An older file from the list than the
@@ -136,7 +146,7 @@ class ExtensionStore(
     fun ready(e: ExtensionEntry): Verified = synchronized(lock(e.pkg)) {
         whyNot(e)?.let { throw refusal(e, it) }
         val here = have(e)
-        if (here != null && here.code >= e.code) {
+        if (here != null && (here.code >= e.code || isBehind(e))) {
             try { return@synchronized checked(here.file, e, here.code) } catch (f: Fault) { if (f.kind != FaultKind.UNTRUSTED) throw f; here.file.drop() }
         }
         if (e.left) throw Fault(FaultKind.GONE, "${e.name}: in no list any more, and its file is gone")
@@ -144,7 +154,7 @@ class ExtensionStore(
             fetch(e)
         } catch (x: Exception) {
             if (here == null || !here.file.exists() || (x as? Fault)?.kind in ABOUT_ITSELF) throw x
-            runCatching { checked(here.file, e, here.code) }.getOrElse { throw x }
+            runCatching { checked(here.file, e, here.code) }.getOrElse { throw x }.also { synchronized(failed) { failed["${e.of()} ${e.code}"] = System.nanoTime() } }
         }
     }
 
@@ -168,7 +178,8 @@ class ExtensionStore(
         } finally {
             part.drop()
         }
-        home(e.pkg).listFiles().orEmpty().filter { it != file }.forEach { it.drop() }
+        // Another repository's copy stays: it may be in no list any more, and he may go back to it.
+        home(e.pkg).listFiles().orEmpty().filter { it != file && it.name.startsWith("${e.repo.id}-") }.forEach { it.drop() }
         // The same as was checked, now in its place.
         return checked(file, e, e.code)
     }
@@ -176,12 +187,12 @@ class ExtensionStore(
     private fun checked(file: File, e: ExtensionEntry, code: Long): Verified {
         val bytes = try { file.readBytes() } catch (x: IOException) { throw unread(e, x) }
         val sha = bytes.sha()
-        synchronized(this) { state.checked[e.pkg] }?.takeIf { it.repo == e.repo.id && it.key == e.repo.key && it.code == code && it.sha == sha }
+        synchronized(this) { state.checked[e.of()] }?.takeIf { it.rules == RULES && it.key == e.repo.key && it.code == code && it.sha == sha }
             ?.let { return Verified(file, Archive(bytes), e.pkg, code, it.lib, it.classes, it.bytes) }
         val ok = try { verifier.check(file, e, code, bytes) } catch (f: Fault) { if (f.kind == FaultKind.UNSUPPORTED) refuse(e, Why.LIB, code); throw f } catch (x: IOException) { throw unread(e, x) }
         val look = Contents.look(ok.files)
         val why = look.against?.first ?: hostCheck(file) ?: return synchronized(this) {
-            state.checked[e.pkg] = Checked(e.repo.id, e.repo.key, code, file.length(), System.currentTimeMillis(), sha, ok.lib, ok.classes, look.bytes, look.reaches)
+            state.checked[e.of()] = Checked(e.repo.id, e.repo.key, code, file.length(), System.currentTimeMillis(), sha, ok.lib, ok.classes, look.bytes, look.reaches, RULES)
             save()
             Verified(file, ok.files, ok.pkg, code, ok.lib, ok.classes, look.bytes)
         }
@@ -201,10 +212,11 @@ class ExtensionStore(
 
     companion object {
         /** Raised when the marks in [Contents] or what a host can do change. */
-        const val RULES = 4
+        const val RULES = 5
+        /** Minutes until an update that could not be had is tried again. */
+        private const val AGAIN = 10L
 
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-        private val PACKAGE = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")
         private val FILE = Regex("([a-z0-9]+)-(\\d+)\\.(jar|apk)")
         private val ABOUT_ITSELF = setOf(FaultKind.OWN_SOLVER, FaultKind.UNSUPPORTED)
 

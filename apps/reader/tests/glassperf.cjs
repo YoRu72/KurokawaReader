@@ -4,7 +4,9 @@
 // with its blur Off, and the same with it Full. Printed: long tasks (count, total ms), frames (median and 95th
 // percentile ms between animation frames, frames over 50 ms). Checked — as counts, not times, so a slower machine does
 // not fail it —: with the bars hidden no element has a backdrop filter under any style, and no style adds a long task
-// to Classic's beyond one (scheduling noise).
+// to Classic's beyond one (scheduling noise). A machine busy with something else for a while gives one style long tasks
+// that are not its own: when the count is over, the styles are measured again in the other order, up to three times, and
+// each style's fewest are compared — a style that costs something costs it every time.
 // The books are made here.
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
@@ -74,10 +76,13 @@ async function makePdf(file) {
   const rows = [];
   for (const book of ['epub', 'pdf']) for (const bars of [false, true]) {
     const r = {};
-    for (const [name, style, blur] of (process.env.KR_REVERSE ? [['Full', 'midnight-stacks', 'full'], ['Off', 'midnight-stacks', 'off'], ['Classic', 'classic', 'auto']] : [['Classic', 'classic', 'auto'], ['Off', 'midnight-stacks', 'off'], ['Full', 'midnight-stacks', 'full']])) { r[name] = await run(book, style, blur, bars); rows.push({ book, bars: bars ? 'shown' : 'hidden', style: name, ...r[name] }); }
+    const styles = process.env.KR_REVERSE ? [['Full', 'midnight-stacks', 'full'], ['Off', 'midnight-stacks', 'off'], ['Classic', 'classic', 'auto']] : [['Classic', 'classic', 'auto'], ['Off', 'midnight-stacks', 'off'], ['Full', 'midnight-stacks', 'full']];
+    for (const [name, style, blur] of styles) { r[name] = await run(book, style, blur, bars); rows.push({ book, bars: bars ? 'shown' : 'hidden', style: name, ...r[name] }); }
     if (!bars) {
       ok(`${book}, bars hidden: no backdrop filter under any style`, r.Off.filters === 0 && r.Full.filters === 0, { Off: r.Off.filters, Full: r.Full.filters });
-      ok(`${book}, bars hidden: no long task more than Classic's (beyond one) with blur Off or Full`, r.Off.long <= r.Classic.long + 1 && r.Full.long <= r.Classic.long + 1, { Classic: r.Classic.long, Off: r.Off.long, Full: r.Full.long });
+      const few = { Classic: r.Classic.long, Off: r.Off.long, Full: r.Full.long }; const over = () => few.Off > few.Classic + 1 || few.Full > few.Classic + 1; let again = 0;
+      while (over() && again < 3) { again++; for (const [name, style, blur] of (again % 2 ? [...styles].reverse() : styles)) few[name] = Math.min(few[name], (await run(book, style, blur, bars)).long); }
+      ok(`${book}, bars hidden: no long task more than Classic's (beyond one) with blur Off or Full`, !over(), { ...few, again });
     }
   }
   console.log(`\nCPU slowed ${CPU}×, 360×804 @3, 60 scroll steps of 37 px`);

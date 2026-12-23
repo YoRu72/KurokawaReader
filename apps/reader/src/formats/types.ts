@@ -85,6 +85,13 @@ export interface OtherHandler {
 
 export type Handler = FlowHandler | PdfHandler | OtherHandler;
 
+/** Percent-decode a link's path or fragment without ever throwing: each run of valid escapes is decoded, and a
+ *  bare "%" (a file named "50%.xhtml", written unescaped as books often do) is kept as it is. */
+export function safeDecode(s: string): string {
+  if (!s.includes('%')) return s;
+  return s.replace(/(?:%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return m; } });
+}
+
 export function titleFromFileName(name: string): string {
   return name.replace(/\.[a-z0-9]+$/i, '').replace(/[_]+/g, ' ').trim() || name;
 }

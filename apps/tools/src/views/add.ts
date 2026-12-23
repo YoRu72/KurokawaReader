@@ -22,7 +22,7 @@ import { nativePlatform } from '../native';
 const toBase64 = (buf: ArrayBuffer): string => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 
 /** The Add sheet; `pickTorrent` opens the file picker at once, `video` says a video page is wanted (from the + menu). */
-export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boolean; torrent?: File; headers?: Record<string, string>; name?: string } = {}): void {
+export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boolean; torrent?: File; headers?: Record<string, string>; name?: string; /** The size the browser was told, shown until the link has been looked at. */ size?: number } = {}): void {
   const eng = getEngine();
   // (Its listener for «a link turned out to be a file» let go however the sheet goes — it piled up one per opening.)
   const sh = openSheet(t('addTitle'), t('close'), { onClose: () => window.removeEventListener('kt:direct', onDirect) });
@@ -57,7 +57,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
     if (!u || !/^https?:/i.test(u)) { sizeLine.hidden = true; void showStorage(); return; }
     // (A video site's page or a post: what it offers comes from yt-dlp or the post reader — no HEAD, no first bytes of the page.)
     if (isVideoHost(u) || socialOf(u) || feedOf(u)) { sizeLine.hidden = true; mega = null; megaBox.hidden = true; void showStorage(); return; }
-    sizeLine.hidden = false; sizeLine.replaceChildren(h('div', { class: 'spinner small' }), ` ${t('lookingAtLink')}`);
+    sizeLine.hidden = false; sizeLine.replaceChildren(h('div', { class: 'spinner small' }), ` ${how.size && u === initial ? `${formatBytes(how.size)} · ` : ''}${t('lookingAtLink')}`);
     mega = null; megaBox.hidden = true;
     const C = await import('../downloads/cloud'); const cloud = await C.cloudOf(u);
     if (cloud) {

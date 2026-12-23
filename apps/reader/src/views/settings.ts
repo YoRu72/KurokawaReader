@@ -2,7 +2,7 @@ import { brandIcon, setBrandIcon } from '../ui/brandIcon';
 import { h, icon, iconButton, toast, clear, openSheet, pickButton } from '../ui/dom';
 import { isPc, uiSize, setUiSize, UI_SIZES } from '../ui/pcshell';
 import { vocab, vocabSheet, onVocabChange } from '../ui/vocab';
-import { t, formatBytes, getLangPref, setLangPref, getDirPref, setDirPref, type LangPref, type DirPref, LANGS, systemLang, localDigits, getLang, countBooks, countChapters, countNovels, countHours } from '../i18n';
+import { t, formatBytes, getLangPref, setLangPref, getDirPref, setDirPref, type LangPref, type DirPref, LANGS, systemLang, relabel, localDigits, getLang, countBooks, countChapters, countNovels, countHours } from '../i18n';
 import { navigate, back } from '../router';
 import { onBack } from '../ui/backstack';
 import { db } from '../db';
@@ -33,12 +33,12 @@ export function settingsView(): HTMLElement {
   const dirs: [DirPref, string][] = [['auto', t('dirAuto')], ['ltr', t('dirLtr')], ['rtl', t('dirRtl')]];
   body.append(h('section', { class: 'card' }, h('h3', null, t('language')),
     // A list rather than a row of buttons: it grows as interface languages are added.
-    pickButton<LangPref>(t('language'), langs.map(([id, label]): [LangPref, string] => [id, label]), getLangPref(), (id) => { setLangPref(id); navigate('/settings', true); }, t('close')),
+    pickButton<LangPref>(t('language'), langs.map(([id, label]): [LangPref, string] => [id, label]), getLangPref(), (id) => { setLangPref(id); }, t('close')),
     ...(canSetAppName() ? [h('div', { class: 'field' }, resettable(t('appNameOnDevice'), 'appName', () => { void setAppName('auto'); renderAppearance(); }), pickButton<VisualSettings['appName']>(t('appNameOnDevice'), [['auto', t('appNameAuto')], ['en', 'KurokawaReader'], ['ar', 'قارئ كروكاوا'], ['ja', '黒川リーダー'], ['zh', '黑川阅读器'], ['ko', '쿠로카와 리더']], getSettings().appName, (v) => { updateSettings({ appName: v }); void setAppName(v); toast(t('appNameChanged')); }, t('close')), h('span', { class: 'hint' }, t('appNameHint')))] : []),
-    h('div', { class: 'field' }, h('span', { class: 'label' }, t('direction')), h('div', { class: 'segmented' }, ...dirs.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getDirPref() === id), onclick: () => { setDirPref(id); navigate('/settings', true); } }, label)))),
+    h('div', { class: 'field' }, h('span', { class: 'label' }, t('direction')), h('div', { class: 'segmented' }, ...dirs.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getDirPref() === id), onclick: () => { setDirPref(id); } }, label)))),
     ...(getLang() === 'ar' ? [
-      h('div', { class: 'field' }, h('span', { class: 'label' }, t('digitsPref')), h('div', { class: 'segmented' }, ...([['auto', t('digitsAuto')], ['western', '123'], ['eastern', '١٢٣']] as ['auto' | 'western' | 'eastern', string][]).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getSettings().arDigits === id), onclick: () => { updateSettings({ arDigits: id }); navigate('/settings', true); } }, label)))),
-      h('div', { class: 'field' }, h('span', { class: 'label' }, t('sizeUnitsPref')), h('div', { class: 'segmented' }, ...([['latin', 'KB · MB · GB'], ['arabic', 'كيلوبايت · ميغابايت']] as ['latin' | 'arabic', string][]).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getSettings().sizeUnits === id), onclick: () => { updateSettings({ sizeUnits: id }); navigate('/settings', true); } }, label)))),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, t('digitsPref')), h('div', { class: 'segmented' }, ...([['auto', t('digitsAuto')], ['western', '123'], ['eastern', '١٢٣']] as ['auto' | 'western' | 'eastern', string][]).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getSettings().arDigits === id), onclick: () => { updateSettings({ arDigits: id }); relabel(); } }, label)))),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, t('sizeUnitsPref')), h('div', { class: 'segmented' }, ...([['latin', 'KB · MB · GB'], ['arabic', 'كيلوبايت · ميغابايت']] as ['latin' | 'arabic', string][]).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getSettings().sizeUnits === id), onclick: () => { updateSettings({ sizeUnits: id }); relabel(); } }, label)))),
     ] : [])));
 
   // Appearance: interface mode, accent, orientation
@@ -116,14 +116,14 @@ export function settingsView(): HTMLElement {
     const url = h('input', { type: 'text', placeholder: t('fontUrlPlaceholder'), style: { flex: '1' }, dir: 'ltr' }) as HTMLInputElement;
     if (!fontsCard.querySelector('h3.card-title')) fontsCard.prepend(h('h3', null, t('fonts')));
     fontsCard.append(h('p', null, t('fontsBody')),
-      h('p', { class: 'sample' }, 'The quick brown fox jumps over the lazy dog — Merriweather carries the Latin text.'),
+      h('p', { class: 'sample', dir: 'auto', style: { fontFamily: "'Literata', var(--font-read)" } }, 'The quick brown fox jumps over the lazy dog.'),
       h('p', { class: 'sample ar' }, 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ — خطُّ عثمان طه للنصِّ العربيِّ، وسلطانُ للواجهة.'),
       h('h3', null, t('customFonts')), h('p', null, t('customFontsBody')),
       h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
         h('button', { class: 'btn small', onclick: () => fileInput.click() }, icon('import'), t('addFontFile')), fileInput,
         h('button', { class: 'btn small', onclick: () => fontSitesSheet() }, icon('external'), t('browseFonts')),
         canListSystemFonts() ? h('button', { class: 'btn small', onclick: () => void systemFontsSheet() }, icon('type'), t('systemFontsPick')) : null),
-      h('form', { style: { display: 'flex', gap: '8px' }, onsubmit: async (e: Event) => { e.preventDefault(); if (!url.value.trim()) return; try { const font = await addFontFromUrl(url.value.trim()); toast(t('fontAdded', { name: font.name })); url.value = ''; void renderFonts(); } catch (err) { toast(navigator.onLine ? String((err as Error).message ?? err) : t('offlineService'), 'error', 4000); } } }, url, h('button', { class: 'btn small tonal', type: 'submit' }, icon('download'), t('addFontUrl'))),
+      h('form', { style: { display: 'flex', alignItems: 'center', gap: '8px' }, onsubmit: async (e: Event) => { e.preventDefault(); if (!url.value.trim()) return; try { const font = await addFontFromUrl(url.value.trim()); toast(t('fontAdded', { name: font.name })); url.value = ''; void renderFonts(); } catch (err) { toast(navigator.onLine ? String((err as Error).message ?? err) : t('offlineService'), 'error', 4000); } } }, url, h('button', { class: 'btn small tonal', type: 'submit' }, icon('download'), t('addFontUrl'))),
       fonts.length ? h('ul', { class: 'plain-list' }, ...fonts.map((f) => h('li', null,
         h('span', { style: { flex: '1', fontFamily: `'${f.family}'`, fontSize: '18px', padding: '8px 10px' }, dir: 'auto' }, f.name, h('span', { class: 'meta' }, formatBytes(f.size))),
         h('div', { class: 'segmented', style: { flex: '0 0 auto' } }, ...(['latin', 'arabic', 'cjk'] as FontScript[]).map((sc) => h('button', { type: 'button', style: { height: '34px', padding: '0 10px' }, 'aria-pressed': String(f.script === sc), onclick: async () => { await setFontScript(f.id, sc); void renderFonts(); } }, sc === 'latin' ? t('fontForLatin') : sc === 'arabic' ? t('fontForArabic') : t('fontForCjk')))),
@@ -340,12 +340,13 @@ export function settingsView(): HTMLElement {
       const every = pickButton(t('autoBackup'), [0, 1, 3, 7].map((n): [string, string] => [String(n), n ? (n === 1 ? t('everyDay') : t('everyDays', { n: localDigits(n) })) : t('autoBackupOff')]), String(b.autoBackupEvery()), (v) => b.setAutoBackupEvery(Number(v)), t('close'));
       const keep = pickButton(t('autoBackupKeep'), [3, 5, 10].map((n): [string, string] => [String(n), localDigits(n)]), String(b.autoBackupKeep()), (v) => b.setAutoBackupKeep(Number(v)), t('close'));
       row.append(h('span', { class: 'label' }, t('autoBackup')), every, h('span', { class: 'label' }, t('autoBackupKeep')), keep, h('span', { class: 'hint' }, t('autoBackupHint')),
-        h('button', { type: 'button', class: 'btn small text', onclick: async () => { await b.makeAutoBackup(); toast(t('autoBackupMade')); } }, icon('download'), t('autoBackupNow')));
+        h('button', { type: 'button', class: 'btn small text', onclick: async () => { try { await b.makeAutoBackup(); toast(t('autoBackupMade')); } catch (err) { backupError(err); } } }, icon('download'), t('autoBackupNow')));
     });
     return row;
   }
   const restoreInput = h('input', { type: 'file', accept: '.json,.zip,application/json,application/zip', hidden: true }) as HTMLInputElement;
-  const bkStatus = h('p', { class: 'src' });
+  const bkStatus = h('p', { class: 'src bk-status', role: 'status' });
+  const backupError = (err: unknown): void => toast(t('backupFailed', { why: String((err as Error)?.message ?? err) }), 'error', 6000);
   restoreInput.addEventListener('change', async () => {
     const f = restoreInput.files?.[0]; restoreInput.value = ''; if (!f) return;
     bkStatus.textContent = t('importing', { n: countBooks(1) });
@@ -354,8 +355,8 @@ export function settingsView(): HTMLElement {
   });
   body.append(h('section', { class: 'card' }, h('h3', null, t('backup')), h('p', null, t('backupBody')),
     h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
-      h('button', { class: 'btn tonal small', onclick: async () => { const { backupNotes } = await import('../backup'); await backupNotes(); } }, icon('download'), t('backupNotes')),
-      h('button', { class: 'btn small', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { const { backupFull } = await import('../backup'); await backupFull((d, n) => { bkStatus.textContent = `${d}/${n}`; }); bkStatus.textContent = ''; } finally { b.disabled = false; } } }, icon('books'), t('backupFull')),
+      h('button', { class: 'btn tonal small', onclick: async () => { try { const { backupNotes } = await import('../backup'); await backupNotes(); } catch (err) { backupError(err); } } }, icon('download'), t('backupNotes')),
+      h('button', { class: 'btn small', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { const { backupFull } = await import('../backup'); const left = await backupFull((d, n) => { bkStatus.textContent = `${localDigits(d)}/${localDigits(n)}`; }); bkStatus.textContent = left.length ? t('backupLeftOut', { list: left.slice(0, 5).map((x) => `\u2068${x}\u2069`).join(getLang() === 'ar' ? '، ' : ', ') + (left.length > 5 ? ` +${localDigits(left.length - 5)}` : '') }) : ''; } catch (err) { bkStatus.textContent = ''; backupError(err); } finally { b.disabled = false; } } }, icon('books'), t('backupFull')),
       h('button', { class: 'btn small outlined', onclick: () => void import('../ui/restoresheet').then((m) => m.restoreSheet()) }, icon('import'), t('restore')), restoreInput),
     bkStatus, autoBackupRow()));
   // (Stage R6a, the Rust build only — where the shell reads a hand-over: the library from the previous version.)
@@ -430,7 +431,7 @@ export function settingsView(): HTMLElement {
   }).catch(() => undefined);
   paintStorage();
   if (navigator.storage?.persist) navigator.storage.persisted().then((p) => { if (!p) void navigator.storage.persist(); }).catch(() => undefined);
-  const importModeField = (fits('android') || fits('desktopApp')) ? h('div', { class: 'field' }, resettable(t('importMode'), 'importMode', () => renderAppearance()), h('div', { class: 'segmented' }, ...([['link', t('importLink')], ['copy', t('importCopy')]] as ['link' | 'copy', string][]).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getSettings().importMode === id), onclick: () => { updateSettings({ importMode: id }); navigate('/settings', true); } }, label))), h('span', { class: 'hint' }, t('importModeHint'))) : null;
+  const importModeField = (fits('android') || fits('desktopApp')) ? h('div', { class: 'field' }, resettable(t('importMode'), 'importMode', () => relabel()), h('div', { class: 'segmented' }, ...([['link', t('importLink')], ['copy', t('importCopy')]] as ['link' | 'copy', string][]).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getSettings().importMode === id), onclick: () => { updateSettings({ importMode: id }); relabel(); } }, label))), h('span', { class: 'hint' }, t('importModeHint'))) : null;
   body.append(h('section', { class: 'card' }, h('h3', null, t('storage')), storageP, storageActions, importModeField,
     h('div', null, h('button', { class: 'btn danger small', onclick: async () => { if (confirm(t('deleteConfirm', { n: (await db.allBooks()).length }))) { await db.clearAll(); toast(t('done')); } } }, icon('trash'), t('clearLibrary')))));
 
@@ -486,14 +487,20 @@ export function settingsView(): HTMLElement {
   const updOn = () => followedNow || extNow;
   const shown = () => titled.filter((c) => c !== updCard || updOn());
   if (!shown().some((c) => c.id === pcSec)) pcSec = shown()[0]?.id ?? '';
+  // (A phone: the sections open before a search, folded again as they were once it is emptied.)
+  let openBefore: Set<string> | null = null;
+  // (The section last seen may stand far down the side list: the list scrolled to it, once it is on the screen.)
+  const seeSec = (b: HTMLElement) => requestAnimationFrame(() => { if (b.isConnected && b.classList.contains('on')) b.scrollIntoView({ block: 'nearest' }); });
   const applySearch = () => {
     const q = search.value.trim().toLowerCase();
+    if (q && !openBefore && !pc()) openBefore = new Set(cards.filter((c) => !c.classList.contains('collapsed')).map((c) => c.id));
+    if (!q && openBefore) { const was = openBefore; openBefore = null; if (!pc()) for (const c of cards) if (c.id) c.classList.toggle('collapsed', !was.has(c.id)); }
     // (The section of the followed works: out of the list, its chip and every search while nothing is followed.)
     if (!shown().some((c) => c.id === pcSec)) pcSec = shown()[0]?.id ?? '';
     const one = pc() && !q;
     body.classList.toggle('pc-one', one);
     if (updCard) nav.querySelector<HTMLElement>(`[data-sec="${updCard.id}"]`)?.toggleAttribute('hidden', !updOn());
-    for (const b of Array.from(nav.querySelectorAll<HTMLElement>('[data-sec]'))) { const on = one && b.dataset.sec === pcSec; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); }
+    for (const b of Array.from(nav.querySelectorAll<HTMLElement>('[data-sec]'))) { const on = one && b.dataset.sec === pcSec; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); if (on) seeSec(b); }
     for (const card of cards) {
       if (card === updCard && !updOn()) { card.hidden = true; card.querySelectorAll<HTMLElement>('[data-sq]').forEach((el) => { el.hidden = false; el.removeAttribute('data-sq'); }); continue; }
       if (one) { card.hidden = card.id !== pcSec; card.classList.remove('collapsed'); card.querySelectorAll<HTMLElement>('[data-sq]').forEach((el) => { el.hidden = false; el.removeAttribute('data-sq'); }); continue; }
@@ -522,9 +529,11 @@ export function settingsView(): HTMLElement {
       }
       card.hidden = !any;
     }
+    none.hidden = !q || cards.some((c) => !c.hidden);
     // (Nothing followed: the rows about novels and chapters stay out, whatever the search says.)
     if (updCard) updCard.querySelectorAll<HTMLElement>('.upd-nov').forEach((el) => { if (!followedNow) el.hidden = true; else if (!el.hasAttribute('data-sq')) el.hidden = false; });
   };
+  const none = h('p', { class: 'hint settings-none', role: 'status', hidden: true }, t('noResults')); body.append(none);
   search.addEventListener('input', applySearch);
   applySearch();
   void import('../sources/updates').then((u) => {

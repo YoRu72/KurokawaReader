@@ -2,6 +2,7 @@
 // at start-up, so they work offline and show up in the Visual Options lists.
 import { db, uid } from './db';
 import { extraFamily } from './fontextras';
+import { safeDecode } from './formats/types';
 
 export type FontScript = 'latin' | 'arabic' | 'cjk';
 export interface CustomFont { id: string; name: string; family: string; script: FontScript; size: number }
@@ -55,7 +56,7 @@ export async function addFontFromUrl(url: string, script?: FontScript): Promise<
   const r = await fetch(url);
   if (!r.ok) throw new Error(String(r.status));
   const blob = await r.blob();
-  const name = decodeURIComponent(url.split('/').pop() ?? 'font');
+  const name = safeDecode(url.replace(/[?#].*$/, '').split('/').pop() || 'font');
   return addFontFromFile(new File([blob], name, { type: blob.type || 'font/ttf' }), script);
 }
 

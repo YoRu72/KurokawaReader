@@ -4,6 +4,8 @@
 // its film collection, its episode groups (arcs) offered in place of the seasons, and the critics' scores beside
 // IMDb's. Nothing here is asked without a key; the page is whole without it.
 import { h, icon, iconButton, toast } from '../ui/dom';
+import { titleMenu } from '../ui/titleMenu';
+import { pushLayer } from '../ui/backstack';
 import { t, localDigits } from '../i18n';
 import { navigate } from '../router';
 import { getSettings } from '../settings';
@@ -59,7 +61,7 @@ export async function openTmdb(c: { kind: T.TmdbKind; id: number }): Promise<voi
   if (!tt) { toast(t('tmNoPage'), 'error'); return; }
   navigate(`/tv/${c.kind === 'movie' ? 'movie' : 'series'}/${tt}`);
 }
-export const tmdbPoster = (c: T.TmdbCard, sub?: string): HTMLElement => poster({ key: `${c.kind}:${c.id}`, image: c.poster, title: c.name, sub: sub ?? [c.year ? localDigits(c.year) : '', c.vote ? `★ ${localDigits(c.vote.toFixed(1))}` : ''].filter(Boolean).join(' · '), onClick: () => void openTmdb(c) });
+export const tmdbPoster = (c: T.TmdbCard, sub?: string): HTMLElement => titleMenu(poster({ key: `${c.kind}:${c.id}`, image: c.poster, title: c.name, sub: sub ?? [c.year ? localDigits(c.year) : '', c.vote ? `★ ${localDigits(c.vote.toFixed(1))}` : ''].filter(Boolean).join(' · '), onClick: () => void openTmdb(c) }), async () => { const tt = await T.imdbOf(c.kind, c.id); return tt ? { kind: 'tv', id: tt, type: c.kind === 'movie' ? 'movie' : 'series', name: c.name, poster: c.poster, ...(c.year ? { year: String(c.year) } : {}) } : null; });
 
 // ---- the gallery
 /** Pictures full size over the page: swiped, the arrow keys or the buttons go between them; Escape or the close button leaves. */
@@ -68,7 +70,7 @@ export function lightbox(urls: string[], at = 0): void {
   const show = () => { pic.src = urls[i]; count.textContent = `${localDigits(i + 1)} / ${localDigits(urls.length)}`; };
   const go = (d: number) => { i = (i + d + urls.length) % urls.length; show(); };
   const rtl = () => document.documentElement.dir === 'rtl';
-  const close = () => { el.remove(); window.removeEventListener('keydown', key, true); };
+  const close = () => { unLayer(); el.remove(); window.removeEventListener('keydown', key, true); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (e.key === 'ArrowRight') go(rtl() ? -1 : 1); else if (e.key === 'ArrowLeft') go(rtl() ? 1 : -1); };
   let x0 = 0;
   const el = h('div', { class: 'tm-lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('tmGallery'), onpointerdown: (e: PointerEvent) => { x0 = e.clientX; }, onpointerup: (e: PointerEvent) => { const dx = e.clientX - x0; if (Math.abs(dx) > 50) go((dx < 0 ? 1 : -1) * (rtl() ? -1 : 1)); } },
@@ -77,6 +79,7 @@ export function lightbox(urls: string[], at = 0): void {
     urls.length > 1 ? h('button', { type: 'button', class: 'icon-btn tm-lb-prev', 'aria-label': t('previous'), onclick: () => go(-1) }, icon('chevronLeft')) : null,
     urls.length > 1 ? h('button', { type: 'button', class: 'icon-btn tm-lb-next', 'aria-label': t('next'), onclick: () => go(1) }, icon('chevronRight')) : null);
   el.querySelector('.icon-btn')?.classList.add('tm-lb-close');
+  const unLayer = pushLayer({ kind: 'overlay', name: 'gallery', back: () => { close(); return true; }, on: () => el.isConnected });
   show(); document.body.append(el); window.addEventListener('keydown', key, true); (el.querySelector('.tm-lb-close') as HTMLElement | null)?.focus();
 }
 export function gallery(paths: string[], title = t('tmGallery')): HTMLElement | null {

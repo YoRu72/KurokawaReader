@@ -5,8 +5,8 @@
 //   record; the app started again behind the player → that page with its history (Back as before), a stale record
 //   ignored;
 //   one switch for every automatic list update: an episode watched moves AniList and MyAnimeList once (no second
-//   send, never lowered, kept while unreachable and sent when back online); a finished download moves it without
-//   using up the episode's «once»; the switch off stops what was queued; a queued change of the user's own is put on
+//   send, never lowered, kept while unreachable and sent when back online); a finished download moves
+//   nothing (it is not a watched episode); the switch off stops what was queued; a queued change of the user's own is put on
 //   the entry as AniList has it then (never lowering it, never overwriting a score changed there);
 //   «Episode n watched. Review it?» with its running line (held while pointed at; not shown when a note exists or
 //   when turned off); the review button beside each episode;
@@ -147,17 +147,17 @@ const MEDIA_AL = () => ({ id: ID, idMal: IDMAL, title: { romaji: 'Hoshizora Kiss
   state.progress = 10; await play(4); await toEnd(); await back();
   ok('review asked for episode 4 (no note there)', !!(await p.waitForSelector('.review-bar', { timeout: 6000 }).catch(() => null)));
   ok('an episode below the progress: never lowered', saves.length === 1, saves);
-  // A finished download: progress moved, the episode's «once» not used up.
+  // A finished download is not a watched episode: nothing moves.
   state.progress = 1; await clear();
   await p.evaluate((ID) => { const t = { id: 'dl6', kind: 'http', name: 'Starlit 06.webm', source: { url: 'https://x/6' }, dir: '/sdcard/Download', state: 'downloading', done: 1, total: 2, downSpeed: 1, upSpeed: 0, files: [], meta: { anilistId: ID, episode: 6, title: 'Starlit Cafe' } }; window.__emit([...window.__tasks, t]); window.__emit([...window.__tasks.filter((x) => x.id !== 'dl6'), { ...t, state: 'done', done: 2 }]); }, ID);
-  ok('a download finished: progress moved to 6', await (async () => { for (let i = 0; i < 40 && saves.length < 2; i++) await p.waitForTimeout(100); return saves.length === 2 && saves[1].progress === 6; })(), saves);
+  ok('a download finished: the progress left as it is', !(await settle(() => false, 1200)) && saves.length === 1, saves);
   ok('…without using up episode 6\'s «once»', !(await p.evaluate((ID) => JSON.parse(localStorage.getItem('kt.anime.tracked') || '[]').includes(`${ID}:6`), ID)));
   // Unreachable: kept, sent when back online, read anew.
   state.progress = 1; await p.evaluate(() => localStorage.removeItem('kt.anime.tracked')); await clear();
   state.failAll = true; await play(5); await toEnd(); await back();
-  ok('unreachable: nothing sent, the episode kept', await settle(() => Object.keys(JSON.parse(localStorage.getItem('kt.tmp.animeWatchPending') || '{}')).length === 1) && saves.length === 2);
+  ok('unreachable: nothing sent, the episode kept', await settle(() => Object.keys(JSON.parse(localStorage.getItem('kt.tmp.animeWatchPending') || '{}')).length === 1) && saves.length === 1);
   state.failAll = false; await p.evaluate(() => window.dispatchEvent(new Event('online')));
-  ok('back online: sent then, read anew (1 → 5)', await (async () => { for (let i = 0; i < 40 && saves.length < 3; i++) await p.waitForTimeout(100); return saves.length === 3 && saves[2].progress === 5; })() && (await p.evaluate(() => localStorage.getItem('kt.tmp.animeWatchPending'))) === '{}', saves);
+  ok('back online: sent then, read anew (1 → 5)', await (async () => { for (let i = 0; i < 40 && saves.length < 2; i++) await p.waitForTimeout(100); return saves.length === 2 && saves[1].progress === 5; })() && (await p.evaluate(() => localStorage.getItem('kt.tmp.animeWatchPending'))) === '{}', saves);
   // The switch off: what was queued is dropped and nothing is sent by itself.
   state.progress = 1; await p.evaluate(() => localStorage.removeItem('kt.anime.tracked')); state.failAll = true; await play(4); await toEnd(); await back();
   await settle(() => Object.keys(JSON.parse(localStorage.getItem('kt.tmp.animeWatchPending') || '{}')).length === 1);
@@ -169,7 +169,7 @@ const MEDIA_AL = () => ({ id: ID, idMal: IDMAL, title: { romaji: 'Hoshizora Kiss
   ok('«Update my list after watching» off: the queue emptied', await settle(() => !Object.keys(JSON.parse(localStorage.getItem('kt.tmp.animeWatchPending') || '{}')).length));
   state.failAll = false; await p.evaluate(() => window.dispatchEvent(new Event('online')));
   await page(); await play(5); await toEnd(); await back();
-  ok('…and nothing sent by itself, queued or new', !(await settle(() => false, 1500)) && saves.length === 3, saves);
+  ok('…and nothing sent by itself, queued or new', !(await settle(() => false, 1500)) && saves.length === 2, saves);
   await setting('animeTrackAfterWatch', true); await setting('anilistPending', {});
   // A change of the user's own, queued while offline: put on the entry as AniList has it then.
   await page(true); state.progress = 2; state.score = 0; await page(true);
@@ -177,7 +177,9 @@ const MEDIA_AL = () => ({ id: ID, idMal: IDMAL, title: { romaji: 'Hoshizora Kiss
   await settle(() => Object.keys(JSON.parse(localStorage.getItem('kt.settings')).anilistPending || {}).length === 1);
   state.failAll = false; state.progress = 7; state.score = 9;   // (changed on AniList's site meanwhile)
   await p.evaluate(() => window.dispatchEvent(new Event('online')));
-  ok('a queued +1 sent later: progress not lowered below what AniList has (7), its score kept (9)', await (async () => { for (let i = 0; i < 40 && saves.length < 4; i++) await p.waitForTimeout(100); const l = saves[saves.length - 1]; return saves.length === 4 && l.progress === 7 && l.score === 9; })(), saves.slice(-1));
+  ok('a queued +1 sent later: progress not lowered below what AniList has (7), its score kept (9)', await (async () => { for (let i = 0; i < 40 && saves.length < 3; i++) await p.waitForTimeout(100); const l = saves[saves.length - 1]; return saves.length === 3 && l.progress === 7 && l.score === 9; })(), saves.slice(-1));
+  // (The app writes its settings once more when the queue is empty: after it, or the switch set next is written over.)
+  await settle(() => !Object.keys(JSON.parse(localStorage.getItem('kt.settings')).anilistPending || {}).length);
   // Turned off: no review bar.
   await setting('animeAskReview', false); state.progress = 1; await p.evaluate(() => localStorage.removeItem('kt.anime.tracked'));
   await page(true); await play(4); await toEnd(); await back();

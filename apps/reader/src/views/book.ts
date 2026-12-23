@@ -64,7 +64,7 @@ export function bookView(id: string): HTMLElement {
     const book = await db.getBook(id);
     if (!book) { navigate('/', true); return; }
     if (book.format === 'series' && book.remote?.link) { navigate(book.remote.link, true); return; }
-    top.querySelector('.title')!.textContent = book.title;
+    top.querySelector('.title')!.replaceChildren(h('span', { dir: 'auto' }, book.title));
     render(book);
   })();
 
@@ -140,7 +140,7 @@ export function bookView(id: string): HTMLElement {
       anilistOn() && (fromSource(book) || book.track || linked()) ? tile('globe', book.track ? t('tracked') : t('tracking'), !!book.track, async () => { if (!linked()) { await (await import('../ui/anilistlink')).anilistSignIn(() => render(book)); if (!linked()) return; } const { trackSheet } = await import('../ui/track'); trackSheet(book, () => render(book)); }) : null,
       // (A review on AniList: only with an account linked and the book matched there.)
       anilistOn() && linked() && book.track ? alTile(tile('note', book.track.reviewId ? t('alrEdit') : t('alrEntry'), !!book.track.reviewId, async () => { const m = await import('../ui/alreview'); m.reviewSheet((await db.getBook(book.id)) ?? book, () => void db.getBook(book.id).then((b) => { if (b) render(b); })); }), book) : null,
-      tile('pen', t('edit'), false, () => void import('../ui/booknames').then((m) => m.editNamesSheet(book, (b) => { top.querySelector('.title')!.textContent = b.title; render(book); }))),
+      tile('pen', t('edit'), false, () => void import('../ui/booknames').then((m) => m.editNamesSheet(book, (b) => { top.querySelector('.title')!.replaceChildren(h('span', { dir: 'auto' }, b.title)); render(book); }))),
       tile('star', book.rating ? '★'.repeat(book.rating) : t('reviewBook'), !!book.rating, async () => { const { reviewSheet } = await import('../ui/review'); reviewSheet(book, () => render(book)); }),
       tile('external', t('shareFile'), false, async () => { const { shareBooks } = await import('../library'); void shareBooks([book.id]); }),
       // (A novel from an extension: moved to another source — its site gone or blocked — with its reading kept.)

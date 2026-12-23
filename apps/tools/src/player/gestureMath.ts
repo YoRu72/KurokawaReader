@@ -78,6 +78,10 @@ export const volumeLabel = (v: Vol): { pct: number; steps: string; boost: number
 
 /** Where the brightness starts: the window's own level when set, else the system's (read only), else the middle. */
 export const brightnessStart = (windowLevel: number, systemLevel: number): number => (windowLevel >= 0 ? windowLevel : systemLevel >= 0 ? systemLevel : 0.5);
+/** How far past the bottom a brightness drag goes on before it means «Auto»: follow the phone again (about 45 px). */
+export const AUTO_PAST = 0.1;
+/** A brightness drag's level, or null once it is pulled past the bottom: follow the phone. */
+export const brightnessStep = (start: number, startY: number, y: number): number | null => (start + (startY - y) * SENS < -AUTO_PAST ? null : brightnessDrag(start, startY, y));
 /** The window's brightness during a vertical drag (0…1). */
 export const brightnessDrag = (start: number, startY: number, y: number): number => Math.max(0, Math.min(1, start + (startY - y) * SENS));
 

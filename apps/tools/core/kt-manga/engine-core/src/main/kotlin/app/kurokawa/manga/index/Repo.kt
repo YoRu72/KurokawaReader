@@ -53,6 +53,10 @@ data class ExtensionEntry(
     val ownServer: Boolean get() = repo.ownServer || (sources.isNotEmpty() && sources.all { atHome(it.home) })
 
     companion object {
+        private val NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")
+        /** Whether [pkg] is the name of a package at all: its files are kept under it. */
+        fun isName(pkg: String): Boolean = NAME.matches(pkg)
+
         /** A placeholder on the reader's own machine or network: the address is theirs to enter. */
         fun atHome(home: String): Boolean {
             val host = home.substringAfter("://", "").substringBefore('/').substringAfter('@').let { if (it.startsWith("[")) it.substringBefore(']').drop(1) else it.substringBefore(':') }

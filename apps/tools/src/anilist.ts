@@ -6,6 +6,7 @@ import { request, header } from './http';
 import { parseFilename } from './anime/anitomy';
 import { getSettings, updateSettings } from './settings';
 import { makeQueue, requeue } from './anime/rateQueue';
+import { alGenres } from './anime/genres';
 import { makeBatcher } from './anime/batcher';
 import { db } from './db';
 import * as mirror from './anime/mirror';
@@ -93,10 +94,23 @@ const budget = (): number => Math.max(60, scaled(BUDGET_MS));
  *  spare, two at a time, the same query asked twice at once sent once, a 429 holding the whole queue for its
  *  Retry-After (in the background) — the cause of the old «asked us to wait» was each screen and each show asking on
  *  its own and every caller retrying by itself, so one busy minute multiplied. */
-export const alQueue = makeQueue({ name: 'AniList', perMin: 60, burst: 10, concurrency: 2, maxTries: 4 });
+export const alQueue = makeQueue({ name: 'AniList', perMin: 60, burst: 15, concurrency: 2, maxTries: 4 });
 // (The pace follows the limit AniList says it has now — its X-RateLimit-Limit: 90, or 30 when it is degraded — a little
 // under it; a 429 drops it to 25 a minute until AniList says otherwise.)
-const pace = (r: { headers: Record<string, string> }): void => { const lim = Number(header(r, 'x-ratelimit-limit')); if (isFinite(lim) && lim > 0) alQueue.setRate(Math.max(10, Math.floor(lim * 0.9))); };
+const pace = (r: { headers: Record<string, string> }): void => { const lim = Number(header(r, 'x-ratelimit-limit')); if (!isFinite(lim) || lim <= 0) return; alQueue.setRate(Math.max(10, Math.floor(lim * 0.9)));
+  const left = header(r, 'x-ratelimit-remaining'); alQueue.limit(lim, left ? Number(left) : undefined); };
+/** What AniList counts a query as: every field at its top is a request of its own (five aliased pages take five of the
+ *  thirty a minute — measured), so a page of many aliases is paid for as that many. */
+export function queryCost(query: string): number {
+  let depth = 0, par = 0, n = 0, word = false;
+  for (const c of query) {
+    if (c === '(') { par++; continue; } if (c === ')') { par--; continue; } if (par) continue;
+    if (c === '{') { depth++; word = false; continue; } if (c === '}') { depth--; word = false; continue; }
+    if (depth !== 1) continue;
+    if (/[A-Za-z0-9_]/.test(c)) { if (!word) { word = true; n++; } } else { word = false; if (c === ':') n--; }
+  }
+  return Math.max(1, n);
+}
 /** One POST with the time budget. */
 function post(headers: Record<string, string>, body: string, creates: boolean): Promise<Awaited<ReturnType<typeof request>>> {
   return request(API, { method: 'POST', headers, body, timeoutMs: budget() }).catch((e) => {
@@ -144,7 +158,7 @@ export async function gql<T>(query: string, variables: Record<string, unknown> =
   // (A change the user makes goes first, past a pause (rateQueue). A post waits out one 429, then its sheet says when to
   // try again; a list entry's save is tried once — refused, it is kept and sent by itself once AniList is free
   // (saveOrQueue): he is told so at once, never left waiting in silence.)
-  try { const v = await alQueue.run<T>(key, once, { signal: net?.signal, quick: net?.quick, prio: net?.prio ?? (mutation ? 0 : 1), maxTries: net?.tries ?? (mutation ? 2 : undefined) }); await cv; return v; }
+  try { const v = await alQueue.run<T>(key, once, { signal: net?.signal, quick: net?.quick, prio: net?.prio ?? (mutation ? 0 : 1), maxTries: net?.tries ?? (mutation ? 2 : undefined), cost: queryCost(query) }); await cv; return v; }
   finally { end(); }
 }
 /** While a request waits because AniList asked: the screen told, quietly, and told again when it goes on. */
@@ -263,16 +277,19 @@ export async function searchBy(f: SearchFilters, page = 1, net?: HybridNet): Pro
   return hybrid({ al: (n) => searchAl(f, page, n), mi: plain ? (sig) => mirror.search(f, page, sig) : null, merge: (a, m) => ({ ...a, media: mirror.mergeList(a.media, m?.media) }), net });
 }
 async function searchAl(f: SearchFilters, page: number, net?: Net): Promise<{ media: Anime[]; hasNext: boolean; used?: string }> {
+  // (A genre only the mirror's catalogue knows by that name finds nothing on AniList: sent under AniList's own name.)
+  const genres = f.genres?.length ? alGenres(f.genres) : []; if (genres.length < (f.genres?.length ?? 0) && !genres.length) genres.push(...f.genres!);
   const v: Record<string, unknown> = { page, adult: f.adult ? undefined : false, sort: [f.sort || (f.q ? 'SEARCH_MATCH' : 'POPULARITY_DESC')] };
-  if (f.q?.trim()) v.q = f.q.trim(); if (f.genres?.length) v.genres = f.genres; if (f.tags?.length) v.tags = f.tags; if (f.notTags?.length) v.notTags = f.notTags;
-  if (f.tags?.length || f.notTags?.length) { const r = f.minTagRank ?? 18; if (r > 0) v.minTagRank = r; }
+  if (f.q?.trim()) v.q = f.q.trim(); if (genres.length) v.genres = genres; if (f.tags?.length) v.tags = f.tags; if (f.notTags?.length) v.notTags = f.notTags;
+  // (0 — «Any» — is sent too: left out, AniList takes 18 by itself and the shows a tag fits a little are missing.)
+  if (f.tags?.length || f.notTags?.length) v.minTagRank = f.minTagRank ?? 18;
   if (f.formats?.length) v.formats = f.formats; if (f.status) v.status = f.status; if (f.season) v.season = f.season; if (f.year) v.year = f.year; if (f.minScore) v.minScore = f.minScore; if (f.onList !== undefined) v.onList = f.onList;
   if (f.from) v.from = f.from * 10000; if (f.to) v.to = (f.to + 1) * 10000;
   // (AniList's search has no studio filter: the studios' works asked for once, by id, and the search kept to them —
   // so the genres, tags, sort and the rest still work on AniList's side.)
   if (f.studios?.length) { const ids = [...new Set((await Promise.all(f.studios.map((s) => studioIds(s.id)))).flat())]; if (!ids.length) return { media: [], hasNext: false }; v.ids = ids; }
   const key = JSON.stringify({ ...v, u: user()?.id ?? 0 }); const had = searchCache.get(key); if (had && Date.now() - had.at < 5 * 60000) return had.v;
-  const ask = (vars: Record<string, unknown>) => gql<{ Page: { pageInfo: { hasNextPage: boolean }; media: Raw[] } }>(`query ($q: String, $page: Int, $adult: Boolean, $genres: [String], $tags: [String], $notTags: [String], $minTagRank: Int, $formats: [MediaFormat], $status: MediaStatus, $season: MediaSeason, $year: Int, $sort: [MediaSort], $minScore: Int, $onList: Boolean, $from: FuzzyDateInt, $to: FuzzyDateInt, $ids: [Int], $mal: [Int]) { Page(page: $page, perPage: 30) { pageInfo { hasNextPage } media(search: $q, id_in: $ids, idMal_in: $mal, type: ANIME, isAdult: $adult, genre_in: $genres, tag_in: $tags, tag_not_in: $notTags, minimumTagRank: $minTagRank, format_in: $formats, status: $status, season: $season, seasonYear: $year, sort: $sort, averageScore_greater: $minScore, onList: $onList, startDate_greater: $from, startDate_lesser: $to) { ${CARD} } } }`, vars, true, false, net);
+  const ask = (vars: Record<string, unknown>) => gql<{ Page: { pageInfo: { hasNextPage: boolean }; media: Raw[] } }>(`query ($q: String, $page: Int, $adult: Boolean, $genres: [String], $tags: [String], $notTags: [String], $minTagRank: Int, $formats: [MediaFormat], $status: MediaStatus, $season: MediaSeason, $year: Int, $sort: [MediaSort], $minScore: Int, $onList: Boolean, $from: FuzzyDateInt, $to: FuzzyDateInt, $ids: [Int], $mal: [Int]) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } media(search: $q, id_in: $ids, idMal_in: $mal, type: ANIME, isAdult: $adult, genre_in: $genres, tag_in: $tags, tag_not_in: $notTags, minimumTagRank: $minTagRank, format_in: $formats, status: $status, season: $season, seasonYear: $year, sort: $sort, averageScore_greater: $minScore, onList: $onList, startDate_greater: $from, startDate_lesser: $to) { ${CARD} } } }`, vars, true, false, net);
   let d = await ask(v); let used: string | undefined; d.Page.media = Array.isArray(d.Page.media) ? d.Page.media : [];
   // (Nothing for the words as typed — a file's name, «Season 2», a subtitle, a typo's last word —: the same search with
   // the words cleaned up, then shortened; the results say which words found them.)
@@ -283,7 +300,8 @@ async function searchAl(f: SearchFilters, page: number, net?: Net): Promise<{ me
     const more = await byPrefix(String(v.q), !!f.adult).then((mal) => (mal.length ? ask({ ...v, q: undefined, sort: undefined, mal }).then((r) => r.Page.media.sort((a, b) => mal.indexOf(a.idMal ?? 0) - mal.indexOf(b.idMal ?? 0))) : [])).catch(() => [] as Raw[]);
     const seen = new Set(d.Page.media.map((m) => m.id)); d = { Page: { ...d.Page, media: [...d.Page.media, ...more.filter((m) => !seen.has(m.id))] } }; if (more.length) used = undefined;
   }
-  const out = { media: toAnimes(d.Page.media), hasNext: !!d.Page.pageInfo?.hasNextPage, used };
+  // (AniList gives the first 5000 of any list and refuses the page after them, though it says there is one.)
+  const out = { media: toAnimes(d.Page.media), hasNext: !!d.Page.pageInfo?.hasNextPage && page < 100, used };
   searchCache.set(key, { at: Date.now(), v: out }); if (searchCache.size > 60) searchCache.delete(searchCache.keys().next().value!);
   return out;
 }
@@ -436,9 +454,22 @@ export async function save(mediaId: number, e: AlEntry): Promise<AlEntry> {
   const more: Record<string, unknown> = {}; if (e.repeat !== undefined) more.repeat = e.repeat; if (e.notes !== undefined) more.notes = e.notes; if (e.private !== undefined) more.private = e.private; if (e.hiddenFromStatusLists !== undefined) more.hidden = e.hiddenFromStatusLists;
   const d = await gql<{ SaveMediaListEntry: NonNullable<RawEntry> }>('mutation ($mediaId: Int, $status: MediaListStatus, $progress: Int, $score: Float, $startedAt: FuzzyDateInput, $completedAt: FuzzyDateInput, $repeat: Int, $notes: String, $private: Boolean, $hidden: Boolean) { SaveMediaListEntry(mediaId: $mediaId, status: $status, progress: $progress, score: $score, startedAt: $startedAt, completedAt: $completedAt, repeat: $repeat, notes: $notes, private: $private, hiddenFromStatusLists: $hidden) { id status progress score startedAt { year month day } completedAt { year month day } } }',
     { mediaId, status: e.status, progress: Math.max(0, Math.round(e.progress)), score: e.score, startedAt: dateIn(e.startedAt), completedAt: dateIn(e.completedAt), ...more }, true, false, { prio: 0, tries: 1 });
-  forgetMedia(mediaId); listStale('list:'); return entryOf(d.SaveMediaListEntry)!;
+  const out = entryOf(d.SaveMediaListEntry)!; await tellLibrary(mediaId, out, 'sent'); forgetMedia(mediaId); listStale('list:'); return out;
 }
-export async function remove(entryId: number): Promise<void> { await gql('mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }', { id: entryId }); listStale('list:'); }
+/** An entry deleted from the account's list (`mediaId`: its show, so that its kept page and the library know). */
+export async function remove(entryId: number, mediaId?: number): Promise<void> {
+  await gql('mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }', { id: entryId }); listStale('list:');
+  if (mediaId) { forgetMedia(mediaId); await import('./anime/myLibrary').then((L) => L.noteRemoved(mediaId)).catch(() => undefined); }
+}
+/** The app's own library (anime/myLibrary.ts) told of an entry: `sent` — what the account has now; `set` — the same, as
+ *  the user has just set it; `kept` — his change, waiting to be sent. */
+async function tellLibrary(id: number, e: AlEntry, how: 'sent' | 'set' | 'kept'): Promise<void> {
+  try {
+    const L = await import('./anime/myLibrary'); const a = mediaMem.get(id)?.v; const had = L.entry(id); if (!a && !had) return;
+    const x = { id, name: a?.title ?? had!.name, cover: a?.cover, year: a?.seasonYear ?? undefined, eps: a?.episodes ?? undefined, format: a?.format, status: e.status, progress: e.progress, score: e.score, at: Date.now() };
+    if (how === 'kept') L.edited(x); else L.noteRemote(x, how === 'set');
+  } catch { /* the library is told by the next sync */ }
+}
 
 /* ---------- changes made offline: kept and sent when AniList can be reached ---------- */
 // (What is queued is what the user changed — each field with the value it had before —, not a copy of the whole
@@ -452,8 +483,8 @@ const keepPending = (p: Pending) => updateSettings({ anilistPending: p });
 export const pendingEntries = (): Pending => pendingNow();
 /** The entry written — or, when AniList cannot be reached, queued and reported as not yet sent. */
 export async function saveOrQueue(mediaId: number, entry: AlEntry, was?: AlEntry | null): Promise<{ entry: AlEntry; sent: boolean }> {
-  try { const e = await save(mediaId, entry); const p = pendingNow(); if (p[mediaId]) { delete p[mediaId]; keepPending(p); } return { entry: e, sent: true }; }
-  catch (err) { if (!isLater(err) && !isAuth(err)) throw err; const p = pendingNow(); const before = p[mediaId]?.was !== undefined ? p[mediaId].was : was ?? null; p[mediaId] = { entry, was: before, tries: 0 }; keepPending(p); flushLater(); return { entry, sent: false }; }
+  try { const e = await save(mediaId, entry); const p = pendingNow(); if (p[mediaId]) { delete p[mediaId]; keepPending(p); } await tellLibrary(mediaId, e, 'set'); return { entry: e, sent: true }; }
+  catch (err) { if (!isLater(err) && !isAuth(err)) throw err; const p = pendingNow(); const before = p[mediaId]?.was !== undefined ? p[mediaId].was : was ?? null; p[mediaId] = { entry, was: before, tries: 0 }; keepPending(p); flushLater(); await tellLibrary(mediaId, entry, 'kept'); return { entry, sent: false }; }
 }
 // (A change kept because AniList was holding requests is sent by itself once the pause is over, not at the next start.)
 let flushTm = 0;
@@ -574,16 +605,37 @@ export function tileArtKept(want: { key: string }[]): Record<string, Art> | null
   try { const k = JSON.parse(localStorage.getItem(ART_KEY) ?? 'null') as { at: number; v: Record<string, Art> } | null; if (k && Date.now() - k.at < 3 * 86400e3 && want.every((w) => w.key in k.v)) return k.v; } catch { /* none */ }
   return null;
 }
-/** A picture for each tile (the best known show of a genre, a season, a decade): asked for in one request, kept three days. */
+type ArtRaw = { genres?: string[]; season?: string; seasonYear?: number; startDate?: { year?: number }; bannerImage?: string; coverImage?: { extraLarge?: string; color?: string } };
+/** Whether a show belongs to a tile, by the tile's key (g:<genre>, s:<SEASON><year>, d:<first year>). */
+const inTile = (m: ArtRaw, key: string): boolean => {
+  const k = key.slice(2); if (key.startsWith('g:')) return !!m.genres?.includes(k); if (key.startsWith('s:')) return `${m.season}${m.seasonYear}` === k;
+  const y = m.startDate?.year ?? 0; return y >= Number(k) && y < Number(k) + 10;
+};
+/** A picture for each tile (a best known show of a genre, a season, a decade), kept three days. The fifty best known shows
+ *  and the last year's fifty give nearly every tile its picture for two of AniList's requests; only the tiles they leave
+ *  are asked for one by one, a few at a time — thirty tiles asked for each on its own took a whole minute of AniList's
+ *  limit, and everything after them on the page then waited for it. */
 export async function tileArt(want: { key: string; filter: string }[], net?: Net): Promise<Record<string, Art>> {
   let kept: { at: number; v: Record<string, Art> } = { at: 0, v: {} }; try { kept = JSON.parse(localStorage.getItem(ART_KEY) ?? 'null') ?? kept; } catch { /* first time */ }
-  const fresh = Date.now() - kept.at < 3 * 86400e3; const missing = want.filter((w) => !fresh || !(w.key in kept.v)); if (!missing.length) return kept.v;
+  const fresh = Date.now() - kept.at < 3 * 86400e3; let missing = want.filter((w) => !fresh || !(w.key in kept.v)); if (!missing.length) return kept.v;
+  const v = fresh ? { ...kept.v } : {}; const at = fresh ? kept.at : Date.now(); const ART = 'bannerImage coverImage { extraLarge color }';
+  const put = (key: string, m?: ArtRaw) => { v[key] = { image: m?.bannerImage ?? m?.coverImage?.extraLarge, color: calmTint(m?.coverImage?.color) }; };
+  const save = () => { try { localStorage.setItem(ART_KEY, JSON.stringify({ at, v })); } catch { /* full */ } };
+  const o = { ...net, prio: 2, quick: true };
+  if (missing.length > 4) {
+    const P = `type: ANIME, sort: [POPULARITY_DESC], isAdult: false`; const since = (new Date().getFullYear() - 1) * 10000;
+    const d = await gql<{ known?: { media: ArtRaw[] }; recent?: { media: ArtRaw[] } }>(`query { known: Page(perPage: 50) { media(${P}) { genres season seasonYear startDate { year } ${ART} } } recent: Page(perPage: 50) { media(${P}, startDate_greater: ${since}) { genres season seasonYear startDate { year } ${ART} } } }`, {}, false, false, o);
+    const pool = [...(d.known?.media ?? []), ...(d.recent?.media ?? [])].filter((m) => m && (m.bannerImage || m.coverImage?.extraLarge)); const used = new Set<ArtRaw>();
+    // (No show stands for two tiles while another can.)
+    missing = missing.filter((w) => { const xs = pool.filter((m) => inTile(m, w.key)); const m = xs.find((x) => !used.has(x)) ?? xs[0]; if (!m) return true; used.add(m); put(w.key, m); return false; });
+    save();
+  }
   const alias = (k: string) => 'a' + k.replace(/[^a-zA-Z0-9]/g, '_');
-  const q = `query { ${missing.map((w) => `${alias(w.key)}: Page(perPage: 1) { media(type: ANIME, sort: [POPULARITY_DESC], isAdult: false, ${w.filter}) { bannerImage coverImage { extraLarge color } } }`).join(' ')} }`;
-  const d = await gql<Record<string, { media: { bannerImage?: string; coverImage?: { extraLarge?: string; color?: string } }[] }>>(q, {}, false, false, { ...net, prio: 2, quick: true });
-  const v = fresh ? { ...kept.v } : {};
-  for (const w of missing) { const m = d[alias(w.key)]?.media?.[0]; v[w.key] = { image: m?.bannerImage ?? m?.coverImage?.extraLarge, color: calmTint(m?.coverImage?.color) }; }
-  try { localStorage.setItem(ART_KEY, JSON.stringify({ at: fresh ? kept.at : Date.now(), v })); } catch { /* full */ }
+  for (let i = 0; i < missing.length; i += 5) {
+    const some = missing.slice(i, i + 5);
+    const d = await gql<Record<string, { media: ArtRaw[] }>>(`query { ${some.map((w) => `${alias(w.key)}: Page(perPage: 1) { media(type: ANIME, sort: [POPULARITY_DESC], isAdult: false, ${w.filter}) { ${ART} } }`).join(' ')} }`, {}, false, false, o).catch(() => null);
+    if (!d) break; for (const w of some) put(w.key, d[alias(w.key)]?.media?.[0]); save();
+  }
   return v;
 }
 /* ---------- studios ---------- */
@@ -612,16 +664,17 @@ export async function searchStudios(q: string): Promise<Studio[]> {
   const d = await gql<{ Page: { studios: RawStudio[] } }>(`query ($q: String) { Page(perPage: 12) { studios(search: $q, sort: [SEARCH_MATCH]) { ${STUDIO_FIELDS} } } }`, { q }, false, false, { prio: 2 });
   const all = d.Page.studios.map(toStudio); return [...all.filter((s) => s.animation), ...all.filter((s) => !s.animation)];
 }
-const FAMOUS = ['MAPPA', 'ufotable', 'Kyoto Animation', 'Madhouse', 'Production I.G', 'Bones', 'Wit Studio', 'A-1 Pictures', 'CloverWorks', 'Trigger', 'Shaft', 'Pierrot', 'Toei Animation', 'Sunrise', 'David Production', 'Science SARU', 'P.A. Works', 'J.C.Staff', 'Studio Ghibli', 'Kinema Citrus'];
 const STUDIOS_KEY = 'kt.anime.studios';
 /** The best known studios are kept and fresh (no request needed). */
 export function studiosKept(): boolean { try { const k = JSON.parse(localStorage.getItem(STUDIOS_KEY) ?? 'null') as { at: number; v: Studio[] } | null; return !!k && Date.now() - k.at < 7 * 86400e3 && k.v.length > 0; } catch { return false; } }
 /** The best known studios, each with its id and its best known show's picture (asked once, kept a week). */
 export async function famousStudios(net?: Net): Promise<Studio[]> {
   try { const k = JSON.parse(localStorage.getItem(STUDIOS_KEY) ?? 'null') as { at: number; v: Studio[] } | null; if (k && Date.now() - k.at < 7 * 86400e3 && k.v.length) return k.v; } catch { /* first time */ }
-  const d = await gql<Record<string, RawStudio | null>>(`query { ${FAMOUS.map((n, i) => `s${i}: Studio(search: ${JSON.stringify(n)}) { ${STUDIO_FIELDS} }`).join(' ')} }`, {}, false, false, { ...net, prio: 2, quick: true });
+  // (The best liked animation studios, in one page: each asked for by its name took twenty of AniList's thirty requests a minute.)
+  const d = await gql<{ Page: { studios: RawStudio[] } }>(`query { Page(perPage: 40) { studios(sort: [FAVOURITES_DESC]) { ${STUDIO_FIELDS} } } }`, {}, false, false, { ...net, prio: 2 });
   const seen = new Set<number>(); const v: Studio[] = [];
-  FAMOUS.forEach((_, i) => { const s = d[`s${i}`]; if (s && !seen.has(s.id)) { seen.add(s.id); v.push(toStudio(s)); } });
+  for (const s of d.Page?.studios ?? []) if (s && s.isAnimationStudio && !seen.has(s.id) && v.length < 24) { seen.add(s.id); v.push(toStudio(s)); }
+  if (!v.length) throw fault('bad', 'AniList: no studios');
   try { localStorage.setItem(STUDIOS_KEY, JSON.stringify({ at: Date.now(), v })); } catch { /* full */ }
   return v;
 }

@@ -8,16 +8,13 @@ import { getEngine } from '../engine';
 import { getSettings, updateSettings } from '../settings';
 import type { Task } from '../engine/types';
 import { openMenu } from './menu/host';
+import { isMade, readMade, writeMade } from './streamMade';
 
-const MADE = 'kt.stream.made';
-const readMade = (): string[] => { try { const v = JSON.parse(localStorage.getItem(MADE) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(-200) : []; } catch { return []; } };
-const writeMade = (ids: string[]) => { try { localStorage.setItem(MADE, JSON.stringify(ids.slice(-200))); } catch { /* full */ } };
+export { isMade };
 /** A download made for a stream (not one the user started): the question may be asked about it. */
 /** The ids made in this run of the app (a stream made one in memory); what the list holds beyond them was made before a restart. */
 const thisRun = new Set<string>();
 export function markMade(id: string): void { thisRun.add(id); const m = readMade(); if (!m.includes(id)) { m.push(id); writeMade(m); } }
-/** Made by a stream only when both say so: this device's list (kept in step by markMade/unmark) and the marker the download carries from the moment it was created. Anything older is never touched. */
-export const isMade = (id: string, x?: Task): boolean => readMade().includes(id) && (!x || (x.meta as { streamMade?: boolean } | undefined)?.streamMade === true);
 export function unmark(id: string): void { const m = readMade(); if (m.includes(id)) writeMade(m.filter((x) => x !== id)); }
 
 /** The episodes streamed in this sitting (the player left, or going on to the next episode). */

@@ -233,7 +233,7 @@ export const ar: Strings = {
   clearLibrary: 'حذف الكتب كلِّها',
   keyboardShortcuts: 'اختصارات لوحة المفاتيح',
   fonts: 'الخطوط',
-  fontsBody: 'خط Lora للنص اللاتيني، وخط عثمان طه للنص العربي؛ وخطّا Inter وسلطان للواجهة.',
+  fontsBody: 'خط Literata للنص اللاتيني، وخط عثمان طه للنص العربي؛ وخطّا Inter وسلطان للواجهة.',
 
   // الصيغ
   fmtEpub: 'كتب EPUB',
@@ -2910,4 +2910,7 @@ export const ar: Strings = {
   justifyGapMedium: "متوسّطة",
   justifyGapLoose: "واسعة",
   justifyGapHint: "إلى أيّ حدٍّ يُمدّ السطر المضبوط: الضيّقة تُقرّب الكلمات، والفقرة التي تبقى فُرَجها واسعةً تُرسَل أسطرها على طبيعتها.",
+  backupFailed: "تعذّر إنشاء النسخة الاحتياطيّة: {why}",
+  backupLeftOut: "أُنشئت النسخة الاحتياطيّة، لكن دون ملفّات هذه الكتب لأنّها لم تعد في مواضعها: {list}",
+  goalNone: "الهدف اليوميّ: لا يوجد",
 };

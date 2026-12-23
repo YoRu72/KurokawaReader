@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.network
 
 import android.content.Context
+import app.kurokawa.manga.net.Bounds
 import app.kurokawa.manga.net.Manners
 import app.kurokawa.manga.net.Places
 import app.kurokawa.manga.net.Refusals
@@ -39,6 +40,7 @@ class NetworkHelper(
             .addInterceptor(UncaughtExceptionInterceptor())
             .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
             .addInterceptor(CloudflareInterceptor(refusals, manners, places))
+            .addInterceptor(Bounds())
             .addNetworkInterceptor(places)
             .apply(reach)
             .build()

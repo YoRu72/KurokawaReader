@@ -5,7 +5,7 @@
 //     where needed, no creds → refused; sign-out revokes where offered and always forgets;
 //   · a whole sync each way, incremental from the activity stamps, unchanged → no pull; 429 + Retry-After waited,
 //     too long → «busy» error kept for the card; 5xx retried with doubling waits; the token renewed;
-//   · the watchlist into «From <service>» (never duplicated) and local additions sent once; resume positions brought;
+//   · the watchlist into the library (never duplicated; one taken out stays out) and local additions sent once; resume positions brought;
 //   · the scrobbler: start after the first wait, pause, stop at the watched mark (counted, not sent again by the sync),
 //     rewatch off → nothing, offline → queued (oldest dropped past 50) and sent later;
 //   · per profile: another profile is signed out, deleting a profile forgets its sign-in; no sync key in a profile's
@@ -131,14 +131,15 @@ const until = async (f, ms = 3000) => { const t = Date.now(); while (Date.now() 
 
   // ---------- watchlist
   F.S.trakt.watchlist.push({ film: true, imdb: 'tt3000001' }, { film: false, imdb: 'tt3000002' }, { film: true, imdb: null });
-  store.setPrefs('trakt', { watchlist: true }); res = await run.syncNow('trakt', { colName: (n) => `From ${n}` });
-  const c1 = col.collections().find((c) => c.name === 'From Trakt');
-  ok('the watchlist brought into its own collection «From Trakt» (one without an id skipped)', c1 && c1.items.length === 2 && res.brought === 2 && res.skipped >= 1, { c1, res });
-  col.createCollection('Mine'); res = await run.syncNow('trakt', { colName: (n) => `From ${n}` });
-  ok('again: nothing doubled, the user\'s own lists untouched', col.collections().find((c) => c.name === 'From Trakt').items.length === 2 && col.collections().find((c) => c.name === 'Mine').items.length === 0 && res.brought === 0);
+  res = await run.syncNow('trakt');
+  ok('the watchlist brought into the library (one without an id skipped)', lib.inWatchlist('tt3000001') && lib.inWatchlist('tt3000002') && res.brought === 2 && res.skipped >= 1, res);
+  lib.toggleWatchlist({ id: 'tt3000002', type: 'series', name: 'x', genres: [] }); res = await run.syncNow('trakt');
+  ok('again: nothing doubled; one taken out here stays out, and is not deleted on the service', lib.watchlist().filter((x) => x.id === 'tt3000001').length === 1 && !lib.inWatchlist('tt3000002') && res.brought === 0 && F.S.trakt.watchlist.some((w) => w.imdb === 'tt3000002'), res);
   lib.toggleWatchlist({ id: 'tt3000009', type: 'movie', name: 'Glass Harbour' }); lib.toggleWatchlist({ id: 'tt3000002', type: 'series', name: 'Paper Comets' });
   store.setPrefs('trakt', { watchlistPush: true }); res = await run.syncNow('trakt');
   ok('local watchlist additions sent (only the one the service lacks)', F.S.trakt.wlAdds.length === 1 && JSON.stringify(F.S.trakt.wlAdds[0]) === JSON.stringify({ movies: [{ ids: { imdb: 'tt3000009' } }], shows: [] }), F.S.trakt.wlAdds);
+  { const x = lib.watchlist().find((w) => w.id === 'tt3000009'); F.S.trakt.watchlist.push(...(F.S.trakt.watchlist.some((w) => w.imdb === x.id) ? [] : [{ film: true, imdb: x.id }])); lib.toggleWatchlist(x); await run.syncNow('trakt');
+    ok('one sent from here and then taken out here: not brought back', !lib.inWatchlist(x.id)); lib.toggleWatchlist(x); }
   F.S.trakt.watchlist = F.S.trakt.watchlist.filter((w) => w.imdb !== 'tt3000009'); res = await run.syncNow('trakt');
   ok('…each sent once', F.S.trakt.wlAdds.length === 1);
 
@@ -181,13 +182,13 @@ const until = async (f, ms = 3000) => { const t = Date.now(); while (Date.now() 
 
   // ---------- Simkl sync
   lib.setSeen('tt6000001', true); F.S.simkl.history.set('tt6000002', Date.now() - day); F.S.simkl.history.set('tt6000003:1:4', Date.now() - day); F.S.simkl.noImdb = 1;
-  F.log.length = 0; res = await run.syncNow('simkl');
+  store.setPrefs('simkl', { watchlist: false, watchlistPush: false }); F.log.length = 0; res = await run.syncNow('simkl');
   ok('Simkl: history pulled (all-items with episode times), new ones brought, local ones sent (scrobble off: nothing sent)', lib.isSeen('tt6000002') && lib.isSeen('tt6000003:1:4') && res.sent === 0 && res.brought === 2, res);
   store.setPrefs('simkl', { scrobble: true }); F.S.simkl.stamp++; res = await run.syncNow('simkl');
   ok('…with «Send what I watch» on: the marks the service lacks sent', F.S.simkl.history.has('tt6000001') && res.sent > 0, res);
   ok('…every Simkl call carried simkl-api-key', F.log.filter((r) => r.who === 'simkl').every((r) => r.headers['simkl-api-key'] === F.cfg.clientId));
-  F.S.simkl.watchlist.push({ film: false, imdb: 'tt7000001' }); store.setPrefs('simkl', { watchlist: true }); await run.syncNow('simkl', { colName: (n) => `From ${n}` });
-  ok('Simkl\'s plan-to-watch into «From Simkl»', col.collections().find((c) => c.name === 'From Simkl')?.items[0]?.id === 'tt7000001');
+  F.S.simkl.watchlist.push({ film: false, imdb: 'tt7000001' }); store.setPrefs('simkl', { watchlist: true }); await run.syncNow('simkl');
+  ok('Simkl\'s plan-to-watch into the library', lib.inWatchlist('tt7000001'));
 
   // ---------- per profile, sign-out, exports
   const p2 = P.addProfile('Second'); P.setActive(p2.id);

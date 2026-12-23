@@ -123,6 +123,8 @@ class VerifierTest {
     }
 
     @Test fun `code that passes checks or loads code is noticed`() {
+        // Wherever its code lies.
+        for (n in listOf("res/One.class", "META-INF/One.class")) assertEquals(Why.OWN_SOLVER, Contents.reasonAgainst(zip(mapOf(n to "cf-turnstile".toByteArray()), File(dir, "hidden.jar")))?.first, n)
         fun why(text: String, name: String = "a/b/One.class") = Contents.reasonAgainst(zip(mapOf("x" to ByteArray(3), name to ("..." + text + "...").toByteArray()), File(dir, "c.jar")))?.first
         assertEquals(Why.OWN_SOLVER, why("https://challenges.cloudflare.com/Turnstile/v0/api.js"))
         assertEquals(Why.OWN_SOLVER, why("FlareSolverr")); assertEquals(Why.OWN_SOLVER, why("https://docs.opencv.org/4.5.0/opencv.js")); assertEquals(Why.OWN_SOLVER, why("aws-waf-token"))

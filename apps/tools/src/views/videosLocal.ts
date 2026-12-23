@@ -7,7 +7,7 @@ import { h, icon, iconButton, toast, openSheet, onLongPress, debounce } from '..
 import { offerUndo } from '../ui/undo';
 import { skeletonRows } from '../ui/cards';
 import { t, formatBytes, localDigits } from '../i18n';
-import { navigate, up } from '../router';
+import { navigate, back } from '../router';
 import { onBack } from '../ui/backstack';
 import { ktPlugin } from '../native';
 import { fold } from '../util/arNorm';
@@ -323,11 +323,11 @@ export function parentRoute(folder: string): string {
 /** Where the folder is: back up, its name; in the tree its steps from the top (LIB-30), the path when asked for. */
 function crumbs(folder: string, tree: boolean): HTMLElement {
   const pr = L.libPrefs(); const name = L.baseOf(folder) || folder;
-  if (!tree) return h('div', { class: 'row videos-crumb' }, iconButton('back', t('back'), () => up('/videos?tab=phone')), h('span', { class: 'grow vl-crumb-name' }, h('b', { dir: 'auto' }, name), pr.fieldsF.path ? h('small', { class: 'src vl-path', dir: 'ltr' }, folder) : null));
+  if (!tree) return h('div', { class: 'row videos-crumb' }, iconButton('back', t('back'), () => back('/videos?tab=phone')), h('span', { class: 'grow vl-crumb-name' }, h('b', { dir: 'auto' }, name), pr.fieldsF.path ? h('small', { class: 'src vl-path', dir: 'ltr' }, folder) : null));
   const root = L.treeRoot(L.visible(cache ?? [], pr.excluded)); const rel = L.under(folder, root) ? folder.slice(root === '/' ? 0 : root.length).replace(/^[\\/]/, '') : folder; const parts = rel ? rel.split(/[\\/]/) : [];
   const sep = folder.includes('\\') ? '\\' : '/'; // (a computer's own separator kept in the steps' paths)
   const steps = [h('button', { type: 'button', class: 'chip', onclick: () => navigate('/videos?tab=phone') }, icon('storage'), L.baseOf(root) || '/'), ...parts.map((p, i) => { const to = root === '/' ? (/^[A-Za-z]:$/.test(parts[0] ?? '') ? '' : '/') + parts.slice(0, i + 1).join(sep) : `${root}${sep}${parts.slice(0, i + 1).join(sep)}`; return h('button', { type: 'button', class: 'chip' + (i === parts.length - 1 ? ' on' : ''), dir: 'auto', onclick: () => navigate(`/videos?tab=phone&folder=${encodeURIComponent(to)}`) }, p); })];
-  return h('div', { class: 'row videos-crumb vl-tree-crumb' }, iconButton('back', t('back'), () => up(parentRoute(folder))), h('nav', { class: 'vl-steps', 'aria-label': t('vlPathSteps') }, ...steps), pr.treePath ? h('small', { class: 'src vl-path', dir: 'ltr' }, folder) : null);
+  return h('div', { class: 'row videos-crumb vl-tree-crumb' }, iconButton('back', t('back'), () => back(parentRoute(folder))), h('nav', { class: 'vl-steps', 'aria-label': t('vlPathSteps') }, ...steps), pr.treePath ? h('small', { class: 'src vl-path', dir: 'ltr' }, folder) : null);
 }
 
 /* ---------- pull to refresh (LIB-02): a phone's pull down at the top of the list ---------- */

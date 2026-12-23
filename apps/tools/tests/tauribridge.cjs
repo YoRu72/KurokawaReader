@@ -40,6 +40,8 @@ const RENAMED = { titleBar: 'kt_title_bar' };
 // (The Tauri shell's own: no channel in the preload; the page uses them where they are.)
 const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel', ['o']], filesAnswer: ['kt_files_answer', ['o']],
   updateDownload: ['kt_update_download', ['o']], updateInstall: ['kt_update_install', []], homeDir: ['kt_home_dir', []], filesRoots: ['kt_files_roots', []], filesStat: ['kt_files_stat', ['o']], writeBytes: ['kt_write_bytes', ['o']], filesMkdir: ['kt_files_mkdir', ['o']], filesRename: ['kt_files_rename', ['o']], videoJsRuntime: ['kt_video_js_runtime', []],
+  // (What the in-app browser keeps: the choices for sites, bookmarks, history — browserstore.rs.)
+  browserData: ['kt_browser_data', ['o']],
   // (Tools 0.21: fast file search — filesearch.rs.)
   fileSearchStatus: ['kt_fsearch_status', []], fileSearch: ['kt_fsearch_query', ['o']], fileSearchAdd: ['kt_fsearch_add', ['o']], fileSearchRemove: ['kt_fsearch_remove', ['o']],
   fileSearchExclude: ['kt_fsearch_exclude', ['o']], fileSearchRebuild: ['kt_fsearch_rebuild', []], fileSearchForget: ['kt_fsearch_forget', []], fileSearchPause: ['kt_fsearch_pause', ['o']],
@@ -203,6 +205,7 @@ function loadBridge(boot) {
     mangaStart: { ua: 'W/1', version: '0.28.0', code: 28, adult: false }, mangaPage: { url: 'https://site.example/', ua: 'W/1', line: 'site.example wants to see you', waits: true, top: 96 },
     gifAddon: { id: 'g3', kind: 'video', src: '/v/a.mkv', from: 12.5, to: 16, quality: 'balanced', loop: 0, out: '/v/b.gif' }, gifAddonCancel: 'g3',
     fontInstall: { files: [{ name: 'Alder.ttf', title: 'Alder Made Up', b64: 'AAEC' }] }, fontUninstall: { paths: ['C:\\f\\Alder.ttf'] }, fontInstalled: {},
+    browserData: { op: 'rule', site: 'e.org', rule: 'block' },
     fontWindow: { id: 'fw-1', url: 'https://fonts.example.invalid/face/a.htm', title: 'T', hosts: ['fonts.example.invalid'] }, fontWindowFiles: { id: 'fw-1' }, fontWindowGo: { id: 'fw-1', url: 'https://fonts.example.invalid/get/a.ttf' }, fontWindowClear: { id: 'fw-1' } ,
     mpvOpen: { url: 'C:\\v\\a b.mkv', options: { paused: false, start: '12.5', slang: 'ara,ar', 'http-header-fields': 'Referer: https://h/' } }, mpvCommand: { args: ['seek', '12.500', 'absolute'] }, mpvFontRemove: 'Made Up (1).ttf', mpvSet: { name: 'volume', value: '80' },
     mpvGet: { name: 'time-pos' }, mpvTimeRate: { ms: 1000 }, mpvShot: { name: 'Show 01 12.5s.png', subs: true }, mpvFrame: { subs: false, format: 'png' }, mpvPipEnter: { w: 1920, h: 1080 }, mpvPipExit: { show: true }, mpvBox: { left: 10, top: 60, width: 640, height: 360, clipLeft: 10, clipTop: 60, clipWidth: 640, clipHeight: 300, radius: 18, show: true, cssViewW: 1100, cssViewH: 740 }, mpvStill: { path: 'C:\\v\\a b.mkv', px: 240 }, mpvBg: { op: 'set', name: 'pause', value: 'yes' }, mpvRect: { cssLeft: 0, cssTop: 40, cssWidth: 1100, cssHeight: 619, cssViewW: 1100, cssViewH: 740 },
@@ -582,9 +585,12 @@ function loadBridge(boot) {
     const D = kt2.__desk;
     const siteAct = (o) => (o.act === 'list' ? (D.capture ? [{ label: 'kt-site-capture-1', url: D.capture.o.url }] : []) : o.act === 'go' ? (D.capture && D.capture.o.marker && o.url.includes(D.capture.o.marker) ? (D.capture.ok(o.url), D.capture = null, true) : true) : o.act === 'close' ? (D.capture && (D.capture.ok(null), D.capture = null), true) : undefined);
     const brTell = (o) => setTimeout(() => (D.brSubs || []).forEach((f) => f(o)), 5);
-    const brAct = (o) => (o.act === 'list' ? (D.br ? [{ label: 'ktb-keep-1', visible: false, url: 'about:blank' }, { label: 'ktb-browse-2', visible: true, url: D.br.url }] : [])
+    const brGuard = { ask: null, dropped: 0, tabs: 1 };
+    const brAct = (o) => (o.act === 'list' ? (D.br ? [{ label: 'ktb-keep-1', visible: false, url: 'about:blank' }, { label: 'ktb-browse-2', active: true, visible: true, url: D.br.url }] : [])
+      : o.act === 'state' ? { tabs: Array(brGuard.tabs).fill({}), ask: brGuard.ask, dropped: brGuard.dropped }
+      : o.act === 'cmd' && o.cmd.act === 'answer' ? (brGuard.ask = null, true) : o.act === 'cmd' && o.cmd.act === 'tab' ? (brGuard.tabs = 2, D.br.url = o.cmd.url, true) : o.act === 'cmd' && o.cmd.act === 'close' ? (brGuard.tabs = 1, D.br.url = cfg.base + '/site/', true)
       : o.act === 'cmd' ? (brTell({ kind: 'links', url: D.br.url, title: 'KR site', links: [{ href: cfg.base + '/site/file.epub', text: 'f', kind: 'a' }], ua: 'UA' }), true)
-      : o.act === 'eval' ? (/magnet:/.test(o.js) ? brTell({ kind: 'download', url: JSON.parse(o.js.slice(16, -1)) }) : /"dl"/.test(o.js) ? brTell({ kind: 'download', url: cfg.base + '/site/file.epub', name: 'f.epub', referer: D.br.url, cookie: 'kr_site=1' }) : /"pop"/.test(o.js) ? (D.br.url = cfg.base + '/site/popup') : 0, true)
+      : o.act === 'eval' ? (/magnet:/.test(o.js) ? brTell({ kind: 'download', url: JSON.parse(o.js.slice(16, -1)) }) : /"dl"/.test(o.js) ? brTell({ kind: 'download', url: cfg.base + '/site/file.epub', name: 'f.epub', referer: D.br.url, cookie: 'kr_site=1' }) : /"pop"/.test(o.js) ? brGuard.dropped++ : /location\.href/.test(o.js) ? (brGuard.ask = JSON.parse(o.js.slice(16, -1))) : 0, true)
       : o.act === 'cookies' ? { cookie: 'kr_site=1', api: true, download: true } : o.act === 'close' ? (D.br = null, true) : undefined);
     const trayShown = () => !!(D.prefs.tray || D.prefs.keepRunning);
     const deskAct = (o) => (o.act === 'closeAct' ? (D.prefs.keepRunning && trayShown() ? 'hide' : (o.moving || 0) > 0 ? 'ask' : 'quit') : o.act === 'state' ? { trayPossible: true, tray: trayShown(), keepRunning: D.prefs.keepRunning, shortcuts: true, single: true, progressApi: true, os: 'linux', bound: D.bound } : o.act === 'hotkey' ? (D.hk.forEach((f) => f({ mode: o.mode, text: '' })), true)
@@ -627,7 +633,7 @@ function loadBridge(boot) {
     const p6r = res.filter((r) => /^desktop:/.test(r.name));   // (12 since DL1-C: «closing the window follows «Keep running in the background»»; 13 with FONTNET-G's font window; 14 with PC mpv's.)
     assert.ok(p6r.length === 14 && p6r.some((r) => /font window/.test(r.name)) && p6r.some((r) => /mpvAvailable/.test(r.name)) && p6r.every((r) => r.ok), 'the P6 checks against the pretend shell: ' + JSON.stringify(p6r.filter((r) => !r.ok)));
     const p7b = res.filter((r) => /^browser:/.test(r.name));
-    assert.ok(p7b.length === 7 && p7b.filter((r) => r.name !== 'browser: the app\'s requests carry the browser\'s cookies').every((r) => r.ok), 'the P7 browser checks against the pretend browser: ' + JSON.stringify(p7b.filter((r) => !r.ok)));
+    assert.ok(p7b.length === 9 && p7b.filter((r) => r.name !== 'browser: the app\'s requests carry the browser\'s cookies').every((r) => r.ok), 'the P7 browser checks against the pretend browser: ' + JSON.stringify(p7b.filter((r) => !r.ok)));
     assert.ok(sent2.filter((c) => c.cmd === 'kt_selftest_desk').every((c) => c.args && c.args.o && typeof c.args.o.act === 'string'), 'kt_selftest_desk takes its object under «o»');
     assert.ok(p7.length === 8 && p7.filter((r) => r.required).every((r) => r.ok) && p7.filter((r) => !r.required).length === 3, 'the P7 checks against the pretend disk (the 7-Zip ones not required without wantSeven): ' + JSON.stringify(p7.filter((r) => r.required && !r.ok)));
     const p3 = res.filter((r) => /^(files|deletePath|archiveFree|font|megaDecrypt)/.test(r.name));

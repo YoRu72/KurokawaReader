@@ -34,7 +34,7 @@ final class KrDownloader {
         return false;
     }
     static final class Result { volatile File out; volatile String fileName, mime; volatile long total = -1; volatile boolean ranged, refused; volatile int connections = 1; volatile URL finalUrl;
-        /** Waiting to ask again (a busy server, no connection): until when (epoch ms; 0 none) and why («HTTP 503», «net»). */ volatile long retryAt; volatile String retryWhy; final java.util.List<Seg> segs = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); }
+        /** Waiting to ask again (a busy server, no connection): until when (epoch ms; 0 none) and why («HTTP 503», «net», «offline»). */ volatile long retryAt; volatile String retryWhy; final java.util.List<Seg> segs = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); }
     /** One range a connection is fetching (or fetched): what the details page draws as the file map and the lanes. */
     static final class Seg { final long start, end; volatile long pos; /** where this part stops now: brought nearer when an idle connection takes its second half */ volatile long stopAt; int chunk = -1; volatile double speed; volatile boolean active; volatile int worker; long lastT, lastPos; Seg(long s, long e, int w) { start = s; end = e; stopAt = e; pos = s; worker = w; active = true; lastT = System.currentTimeMillis(); lastPos = s; }
         void advance(long p) { pos = p; long now = System.currentTimeMillis(); if (now - lastT >= 500) { double inst = (p - lastPos) / ((now - lastT) / 1000.0); speed = speed == 0 ? inst : speed * 0.6 + inst * 0.4; lastT = now; lastPos = p; } } }
@@ -247,6 +247,26 @@ final class KrDownloader {
     static long retryAfterMs(HttpURLConnection c) {
         try { String ra = c == null ? null : c.getHeaderField("Retry-After"); if (ra == null) return 0; ra = ra.trim(); return ra.matches("\\d+") ? Long.parseLong(ra) * 1000 : Math.max(0, java.util.Date.parse(ra) - System.currentTimeMillis()); } catch (Throwable e) { return 0; }
     }
+    /** Every request made to wait while the phone has no network at all — a lift, a tunnel, Wi-Fi changing to mobile data —:
+     *  before, the tries ran out within seconds and the download failed for good. Waiting uses up none of them; the card
+     *  and the notification say so (`res.retryWhy` «offline», no countdown: nobody knows when it is back). A server that does not answer while there IS a network keeps
+     *  its tries. */
+    static Opener patient(Opener op, java.util.function.BooleanSupplier online, AtomicBoolean cancelled, Result res, Runnable tick) {
+        return u -> {
+            boolean waited = false;
+            while (!cancelled.get() && !local(u.getHost()) && !online.getAsBoolean()) {
+                waited = true; if (res != null) { res.retryWhy = OFFLINE; res.retryAt = System.currentTimeMillis() + OFFLINE_SHOWN_MS; } if (tick != null) tick.run();
+                try { Thread.sleep(500); } catch (InterruptedException e) { throw new IOException("cancelled"); }
+            }
+            if (cancelled.get()) throw new IOException("cancelled");
+            if (waited && res != null) { res.retryAt = 0; res.retryWhy = null; }
+            return op.open(u);
+        };
+    }
+    static final long OFFLINE_SHOWN_MS = 15_000; static final String OFFLINE = "offline";
+    /** An address reached without the network (the phone itself, or devices on its own hotspot). */
+    static boolean local(String h) { return h != null && (h.equals("localhost") || h.matches("127\\..*|10\\..*|192\\.168\\..*|172\\.(1[6-9]|2\\d|3[01])\\..*|\\[?::1\\]?")); }
+
     /** The first request (a one-byte range): asked again while the server is busy (429/503/502/504, its Retry-After
      *  heeded, at most two minutes) or the connection fails on the way, up to `opt.retries` times with a growing wait
      *  (1, 2, 4, 8, 16 s…) — before, one busy answer or a moment offline failed the download at once. While it waits,

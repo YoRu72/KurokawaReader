@@ -23,7 +23,7 @@ export const zh: Partial<Strings> = {
 
   galleryTitle: '图片', galleryEmpty: '打开的书中没有图片', galleryCount: '{n} 张图片', jumpToImage: '在正文中显示', saveImage: '保存图片', imageFrom: '来自 {title}',
 
-  language: '语言', languageEnglish: 'English', languageArabic: 'العربية', uiFont: '界面字体', storage: '存储', storageUsed: '已用 {used} / {quota}', storageUnknown: '无法获取存储信息', about: '关于', aboutBody: '黑川阅读器完全离线运行，你的书永远不会离开本设备。', supportedFormats: '支持的格式', version: '版本', installApp: '安装应用', installed: '已安装', clearLibrary: '删除所有图书', keyboardShortcuts: '键盘快捷键', fonts: '字体', fontsBody: '西文使用 Lora，阿拉伯文使用 Uthman TN1，界面使用 Inter 和 Sultan。',
+  language: '语言', languageEnglish: 'English', languageArabic: 'العربية', uiFont: '界面字体', storage: '存储', storageUsed: '已用 {used} / {quota}', storageUnknown: '无法获取存储信息', about: '关于', aboutBody: '黑川阅读器完全离线运行，你的书永远不会离开本设备。', supportedFormats: '支持的格式', version: '版本', installApp: '安装应用', installed: '已安装', clearLibrary: '删除所有图书', keyboardShortcuts: '键盘快捷键', fonts: '字体', fontsBody: '西文使用 Literata，阿拉伯文使用 Uthman TN1，界面使用 Inter 和 Sultan。',
 
   fmtEpub: 'EPUB 电子书', fmtPdf: 'PDF 文档', fmtDocx: 'Word 文档 (DOCX)', fmtXlsx: 'Excel 工作簿 (XLSX) 和 CSV', fmtPptx: 'PowerPoint 演示文稿 (PPTX)', fmtText: '纯文本、Markdown、HTML', fmtFb2: 'FictionBook (FB2)', fmtOdt: 'OpenDocument 文本 (ODT)', fmtCbz: '漫画压缩包 (CBZ)', fmtImages: '图片 (JPEG、PNG、GIF、WebP、SVG)',
 
@@ -1123,4 +1123,7 @@ export const zh: Partial<Strings> = {
   justifyGapMedium: "中",
   justifyGapLoose: "松",
   justifyGapHint: "两端对齐的行最多拉伸多少：越紧词越靠近；仍会出现大词距的段落改为行首对齐。",
+  backupFailed: "无法创建备份：{why}",
+  backupLeftOut: "备份已创建，但以下书籍的文件已不在原处，未包含在内：{list}",
+  goalNone: "每日目标：无",
 };

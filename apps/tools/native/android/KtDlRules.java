@@ -146,4 +146,20 @@ final class KtDlRules {
     /** A finished download moved to another folder: its folder changed only when nothing failed and a file moved (none
      *  found: its files are not in the new folder either). */
     static boolean movedAll(boolean ok, int moved) { return ok && moved > 0; }
+    /** yt-dlp's words for a connection lost on the way (Wi-Fi changing to mobile data): worth going on by itself. */
+    static boolean netFault(String err) {
+        String e = err == null ? "" : err.toLowerCase(java.util.Locale.ROOT);
+        for (String k : new String[] { "network is unreachable", "name resolution", "getaddrinfo", "no address associated", "name or service not known", "connection reset", "connection refused", "connection aborted", "caused connection abort", "remote end closed", "no route to host", "timed out" }) if (e.contains(k)) return true;
+        return false;
+    }
+    /** The notification's bar over several downloads: what has come and the whole, of those whose size is known — one of
+     *  unknown size counted in the first alone made it pass 100 %. */
+    static long[] noteTotals(long[] done, long[] total) { long d = 0, t = 0; for (int i = 0; i < done.length; i++) if (total[i] > 0) { d += Math.min(done[i], total[i]); t += total[i]; } return new long[] { d, t }; }
+    /** Whether a download keeps the service (and with it the app) alive: one under way; one queued — its turn comes when
+     *  another ends, and from the background Android lets no service start again —; one held until Wi-Fi is back. */
+    static boolean keepsAlive(String kind, String state, boolean paused, String heldBy) {
+        if ("downloading".equals(state) || "metadata".equals(state) || "checking".equals(state)) return true;
+        if ("queued".equals(state) && !paused && ("http".equals(kind) || "video".equals(kind))) return true;
+        return paused && "metered".equals(heldBy);
+    }
 }

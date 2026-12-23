@@ -16,17 +16,20 @@ const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.st
 
 export const watchlist = (): Saved[] => read<Saved[]>(WL(), []);
 export const inWatchlist = (id: string): boolean => watchlist().some((x) => x.id === id);
-export function toggleWatchlist(m: TvMeta): boolean { const l = watchlist(); const on = !l.some((x) => x.id === m.id); write(WL(), on ? [{ id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.year ?? m.releaseInfo, ...(m.imdbRating ? { rating: m.imdbRating } : {}), added: Date.now() }, ...l] : l.filter((x) => x.id !== m.id)); return on; }
+/** In or out of the library. `told`: the signed-in services learn of it shortly (not when it came from one). */
+export function toggleWatchlist(m: TvMeta, told = true): boolean { const l = watchlist(); const on = !l.some((x) => x.id === m.id); write(WL(), on ? [{ id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.year ?? m.releaseInfo, ...(m.imdbRating ? { rating: m.imdbRating } : {}), added: Date.now() }, ...l] : l.filter((x) => x.id !== m.id)); if (told) toTrackers(); return on; }
 
 /** Seen: «tt…» (a film) or «tt…:s:e» (an episode), with when. */
 type Seen = Record<string, number>;
 export const seen = (): Seen => read<Seen>(SEEN(), {});
 /** The seen marks put back whole (Undo). */
-export function putSeen(s: Seen): void { const was = seen(); write(SEEN(), s); unmark(Object.keys(was).filter((k) => !(k in s)), Object.keys(s).filter((k) => !(k in was))); toStremio(); }
+export function putSeen(s: Seen): void { const was = seen(); write(SEEN(), s); unmark(Object.keys(was).filter((k) => !(k in s)), Object.keys(s).filter((k) => !(k in was))); toServices(); }
 /** Signed into Stremio (sync/stremio.ts): a mark changed here is written there a few seconds later. */
-function toStremio(): void { try { if (localStorage.getItem(`kt.sync.stremio.${activeId()}.token`)) void import('../sync/stremio').then((m) => m.pushSoon()).catch(() => undefined); } catch { /* none */ } }
+function toServices(): void { toTrackers(); try { if (localStorage.getItem(`kt.sync.stremio.${activeId()}.token`)) void import('../sync/stremio').then((m) => m.pushSoon()).catch(() => undefined); } catch { /* none */ } }
+/** Signed in to Trakt or Simkl: a mark or a title changed here is sent a few seconds later (sync/auto.ts). */
+function toTrackers(): void { try { if (['trakt', 'simkl'].some((s) => localStorage.getItem(`kt.sync.${s}.${activeId()}.token`))) void import('../sync/auto').then((m) => m.syncSoon()).catch(() => undefined); } catch { /* none */ } }
 export const isSeen = (key: string): boolean => !!seen()[key];
-export function setSeen(key: string, on: boolean): void { const s = seen(); const had = key in s; if (on) s[key] = Date.now(); else delete s[key]; write(SEEN(), s); if (on) unmark([], [key]); else if (had) unmark([key], []); toStremio(); }
+export function setSeen(key: string, on: boolean): void { const s = seen(); const had = key in s; if (on) s[key] = Date.now(); else delete s[key]; write(SEEN(), s); if (on) unmark([], [key]); else if (had) unmark([key], []); toServices(); }
 /** When marks were taken away here (the tombstones a sync with a tracking service reads: sync/run.ts); kept 180 days. */
 export const unmarked = (): Seen => read<Seen>(UNSEEN(), {});
 function unmark(off: string[], on: string[]): void {

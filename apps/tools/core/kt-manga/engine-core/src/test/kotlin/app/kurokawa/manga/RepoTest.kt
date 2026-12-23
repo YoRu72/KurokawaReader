@@ -106,6 +106,18 @@ class RepoTest {
         engine.pin("one.example.shelf", id); assertEquals(true, login()); assertFalse(engine.prefs(4).first { it.key == "server" }.value == JsonPrimitive("https://a.example"))
     }
 
+    @Test fun `an app that is stopped while settings change hands loses nobody's`() {
+        engine.setPref(4, "login", JsonPrimitive("tin kettle")); engine.cookies(site.base, listOf("mine=yes; Path=/"))
+        site.second("two", Site.SECOND, 106005); val id = engine.addRepo(second, Site.SECOND.print).id
+        val state = File(dir, "files/manga/extensions/state.json"); val before = state.readText()
+        engine.prefs(4)
+        // Who signed what is written last: as if the app had been stopped just before.
+        val key = Regex("\"signers\":\\{[^}]*}"); state.writeText(key.replace(state.readText(), key.find(before)!!.value))
+        engine = site.engine { time }; assertEquals(id, engine.of("4")!!.repo); assertEquals(false, engine.prefs(4).first { it.key == "login" }.kept)
+        engine.setPref(4, "login", JsonPrimitive("")); engine.pin("one.example.shelf", "one"); assertEquals(true, engine.prefs(4).first { it.key == "login" }.kept)
+        assertEquals("tin kettle", site.host.context.getSharedPreferences("source_4", 0).getString("login", null))
+    }
+
     @Test fun `one that left its list goes on from its file`() {
         val tin = "one.example.tin"; val clay = "one.example.clay"
         site.also(tin, "one.example.shelf.Noted", listOf(Src(1000, "Tin", "en", site.base))); site.also(clay, "one.example.shelf.Noted", listOf(Src(2000, "Clay", "en", site.base)))

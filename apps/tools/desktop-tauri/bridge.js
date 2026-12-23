@@ -392,10 +392,12 @@
        or null when the window is closed first; siteWindow({ url, title }) → false unless https, else true once closed. */
     captureUrl: function (o) { return call('kt_capture_url', { o: obj(o) }); },
     siteWindow: function (o) { return call('kt_site_window', { o: obj(o) }); },
-    /* stage P7 (src-tauri/src/browser.rs): browse({ url }) → true, the in-app browser; onBrowser(cb) — what it hands the
+    /* stage P7 (src-tauri/src/browser.rs): browse({ url, words, look }) → true, the in-app browser (its bar in these
+       words and colours); browserData({ op, … }) → { sites, adblock, bookmarks, history }, what it keeps (browserstore.rs); onBrowser(cb) — what it hands the
        app: { kind: 'download', url, name, referer, ua, cookie } (a file or a magnet), { kind: 'links', url, title, links,
-       ua } (Grab). */
+       ua } (Grab), { kind: 'sites' } (its menu's «Choices for sites»). */
     browse: function (o) { return call('kt_browse', { o: obj(o) }); },
+    browserData: function (o) { return call('kt_browser_data', { o: obj(o) }); },
     onBrowser: function (cb) { return subscribe('kt:browser', cb); },
     /* stage P8 (src-tauri/src/lanshare.rs, rules in lanlogic.rs): shareWifi({ paths, names }) → { url, files };
        shareWifiStop(); shareWifiStatus() → { running, url, sent, hits }; localApi({ on, token, port }) → { on, token,

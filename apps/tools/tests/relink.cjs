@@ -37,7 +37,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   check('or a link pasted', (await p.evaluate(() => window.__calls.filter((x) => x[0] === 'setUrl').pop()))[2].endsWith('sig=pasted'));
   // The way kept from the browser, then replayed by itself (the switch on its page, off by default).
   await p.evaluate(() => { window.__calls = []; document.querySelectorAll('.sheet, .sheet-scrim').forEach((e) => e.remove()); localStorage.setItem('kt.trails', JSON.stringify({ 'https://mirror.example/Game-0.bin': [{ url: 'https://maker.itch.io/game', start: true }, { url: 'https://maker.itch.io/game', text: 'Download Now', tag: 'a', href: '', id: '', n: 0 }] })); });
-  await p.goto(`http://127.0.0.1:${port}/#/`); await p.goto(`http://127.0.0.1:${port}/#/task/t9`); await p.waitForSelector('[data-act="auto-relink"]');
+  await p.goto(`http://127.0.0.1:${port}/#/`); await p.goto(`http://127.0.0.1:${port}/#/task/t9`); /* (The page drawn anew: the one before, with nothing to replay, may still stand.) */ await p.waitForSelector('[data-act="auto-relink"]:enabled').catch(() => undefined);
   check('«Get a new link by itself» off by default', !(await p.$eval('[data-act="auto-relink"]', (e) => e.checked)) && !(await p.$eval('[data-act="auto-relink"]', (e) => e.disabled)));
   await p.check('[data-act="auto-relink"]'); await p.waitForTimeout(400);
   c = await p.evaluate(() => window.__calls); const rp = c.find((x) => x[0] === 'browse' && x[2]);

@@ -7,7 +7,7 @@
 import { h, icon, iconButton, toast, openSheet } from '../ui/dom';
 import { offerUndo } from '../ui/undo';
 import { t, localDigits } from '../i18n';
-import { navigate } from '../router';
+import { navigate, back } from '../router';
 import { ktPlugin } from '../native';
 import { pk } from '../library/profiles';
 import * as P from '../video/playlists';
@@ -87,7 +87,7 @@ function home(vids: Vid[], phone: Map<string, Vid>): HTMLElement[] {
 }
 
 function detail(id: string, vids: Vid[], phone: Map<string, Vid>): HTMLElement[] {
-  const crumb = (name: string, ...tail: (HTMLElement | null)[]) => h('div', { class: 'row videos-crumb' }, iconButton('back', t('back'), () => navigate('/videos?tab=playlists')), h('b', { class: 'grow', dir: 'auto' }, name), ...tail);
+  const crumb = (name: string, ...tail: (HTMLElement | null)[]) => h('div', { class: 'row videos-crumb' }, iconButton('back', t('back'), () => back('/videos?tab=playlists')), h('b', { class: 'grow', dir: 'auto' }, name), ...tail);
   // (The two kept by themselves: their videos, newest or most played first; nothing to edit.)
   if (id === AUTO_RECENT || id === AUTO_MOST) {
     const mem = memory(); const items = id === AUTO_RECENT ? P.recentlyAdded(vids).map(asItem) : P.mostPlayed(mem).map((k) => { const v = phone.get(k); return v ? asItem(v) : { ...(/^https?:|^[a-z]+:\/\//i.test(k) ? { url: k } : { path: k }), name: nameOf(k), added: mem[k].at }; });

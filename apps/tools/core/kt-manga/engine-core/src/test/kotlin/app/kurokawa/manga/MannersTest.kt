@@ -110,6 +110,32 @@ class MannersTest {
         val dex = asked(3, 5, listOf(own, c), "api.mangadex.org", "mangadex.org").first.values.flatten(); assertEquals(6, dex.size); assertTrue(dex.most(800) <= 3, "$dex")
     }
 
+    @Test fun `a pause that begins while others stand in the line holds for them, and for whoever is led there`() {
+        val asked = CopyOnWriteArrayList<String>(); val manners = Manners(site = Sites::of)
+        val web = MockWebServer().apply {
+            dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest): MockResponse {
+                asked += request.url.host
+                if (request.url.host == "two.example") return MockResponse.Builder().code(302).addHeader("Location", "http://one.example:${request.url.port}/x").build()
+                Thread.sleep(200); return MockResponse.Builder().code(429).addHeader("Retry-After", "60").build()
+            } }
+            start()
+        }
+        val c = NetworkHelper(Application().apply { attach(DeskContext(File(dir, "files"), File(dir, "cache"), "app.test")) }, "Test/1.0", manners = manners, places = Places(Sites::of, 0, rests = manners::rests), reach = { b -> b.dns { listOf(InetAddress.getLoopbackAddress()) } }).client
+        fun ask(host: String) = runCatching { c.newCall(Request.Builder().url("http://$host:${web.port}/").build()).execute().use { it.code } }
+        // The first to answer is one that was led there: the pause is for the one that asked for it.
+        assertEquals(429, ask("two.example").getOrThrow()); assertEquals(0, manners.rests("two.example")); assertTrue(manners.rests("one.example") > 50); assertEquals(listOf("two.example", "one.example"), asked.toList())
+        assertTrue((ask("two.example").exceptionOrNull() as BusyException).seconds > 50); assertEquals(listOf("two.example", "one.example", "two.example"), asked.toList())
+        // Ten at once, two at a time.
+        asked.clear(); val d = "three.example"; (1..10).map { thread { ask(d) } }.forEach { it.join() }; assertEquals(listOf(d, d), asked.toList()); web.close()
+    }
+
+    @Test fun `an answer that unpacks into more than the memory is cut off`() {
+        val big = okio.Buffer().also { b -> okio.GzipSink(b).let { z -> val zeros = okio.Buffer(); repeat(40) { zeros.write(ByteArray(1024 * 1024)); z.write(zeros, zeros.size) }; z.close() } }
+        val web = MockWebServer().apply { dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = MockResponse.Builder().addHeader("Content-Encoding", "gzip").addHeader("Content-Type", if (request.url.encodedPath == "/zip") "application/zip" else "application/json; charset=utf-8").body(big.clone()).build() }; start() }
+        val c = network(0).client; fun ask(path: String) = c.newCall(Request.Builder().url("http://one.example:${web.port}$path").build()).execute().use { it.body.bytes().size }
+        assertTrue(runCatching { ask("/json") }.exceptionOrNull()!!.message!!.contains("too long")); assertEquals(40 * 1024 * 1024, ask("/zip")); web.close()
+    }
+
     @Test fun `two at the same time, and nobody waits for ever`() {
         val c = network(0).client; assertEquals(2, asked(6, 100, listOf(c), "one.example").second)
         // What is asked while asking, on the same way, needs no place.

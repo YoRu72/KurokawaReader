@@ -130,6 +130,20 @@ public class T {
     cutAfter = 200 << 10; limit = 16; File out13 = new File(dir, "cut.part"); out13.delete(); boolean ok13;
     try { KrDownloader.fetch(u, out13, Integer.getInteger("c13", 6), op, new AtomicBoolean(), new AtomicLong(), new KrDownloader.Result(), () -> {}, new KrDownloader.Opts()); ok13 = Arrays.equals(java.nio.file.Files.readAllBytes(out13.toPath()), data); } catch (Exception e) { System.out.println("run13 threw " + e); ok13 = false; }
     cutAfter = 0; System.out.println("run13 connections cut every 200 KB, done anyway: " + ok13);
+    // 20: the phone without any network for longer than the tries last (here 6 s against 3 s): it waits and goes on from
+    // where it was; without the wait (how it was) the same outage ends the download.
+    boolean ok20; { limit = 16; URL far = new URL("http://files.test/f"); final AtomicBoolean off = new AtomicBoolean(); final URL near = u;
+      KrDownloader.Opener net = x -> { if (off.get()) throw new UnknownHostException("files.test"); return op.open(near); }; boolean[] end = new boolean[2]; long[] again = new long[2]; String[] said = { null };
+      for (int k = 0; k < 2; k++) { File o14 = new File(dir, "net" + k + ".part"), s14 = new File(dir, "net" + k + ".state"); o14.delete(); s14.delete(); KrDownloader.Opts p14 = new KrDownloader.Opts(); p14.retries = 2; p14.state = s14; p14.limiter = new KrDownloader.Limiter(6 << 20);
+        AtomicBoolean c14 = new AtomicBoolean(); AtomicLong g14 = new AtomicLong(); KrDownloader.Result r14 = new KrDownloader.Result(); long was = served.get(); off.set(false); cutAfter = 300 << 10; final int kk = k;
+        Thread cut = new Thread(() -> { try { while (g14.get() < 6 << 20) Thread.sleep(20); off.set(true); Thread.sleep(6000); if (kk == 1) said[0] = r14.retryWhy; off.set(false); } catch (InterruptedException e) {} }); cut.setDaemon(true); cut.start();
+        KrDownloader.Opener w = k == 0 ? net : KrDownloader.patient(net, () -> !off.get(), c14, r14, null);
+        try { KrDownloader.fetch(far, o14, 4, w, c14, g14, r14, () -> {}, p14); end[k] = Arrays.equals(java.nio.file.Files.readAllBytes(o14.toPath()), data); } catch (Exception e) { System.out.println("run20 " + (k == 0 ? "without" : "with") + " the wait: " + e); }
+        again[k] = served.get() - was; cut.join(); }
+      cutAfter = 0; ok20 = !end[0] && end[1] && "offline".equals(said[0]) && again[1] < 28L << 20;
+      AtomicBoolean gone = new AtomicBoolean(); new Thread(() -> { try { Thread.sleep(700); } catch (InterruptedException e) {} gone.set(true); }).start(); long t14 = System.currentTimeMillis(); boolean left = false;
+      try { KrDownloader.patient(net, () -> false, gone, null, null).open(far); } catch (IOException e) { left = System.currentTimeMillis() - t14 < 3000; } ok20 &= left;
+      System.out.println("run20 six seconds with no network: without the wait done=" + end[0] + ", with it done=" + end[1] + " said=" + said[0] + " sent=" + again[1] + " paused while waiting=" + left); }
     // 15: speed limits under the 16 KB a read asks (10 KB/s): the reads go on at that speed, not stopped for good; a
     // limit taken off while a read waits lets it through at once; a download under its own limit (8 KB/s) and the
     // global one (12 KB/s) both, the slower kept.
@@ -201,6 +215,6 @@ public class T {
     };
     boolean ok12 = true; for (String[] c : cases) if (!java.util.Objects.equals(c[0], c[1])) { ok12 = false; System.out.println("  sniff got " + c[0] + " wanted " + c[1]); }
     System.out.println("run12 file types from their bytes: " + ok12);
-    s.stop(0); System.exit(ok2 && ok3 && ok4 && ok5 && ok6 && ok7 && ok8 && ok9 && ok10 && ok11 && ok12 && ok13 && ok14 && ok15 && ok16 && ok17a && ok17b && ok18 && ok19 && splits.get() > 0 && got.get() == data.length && first.get() > (4 << 20) ? 0 : 1);
+    s.stop(0); System.exit(ok2 && ok3 && ok4 && ok5 && ok6 && ok7 && ok8 && ok9 && ok10 && ok11 && ok12 && ok13 && ok14 && ok20 && ok15 && ok16 && ok17a && ok17b && ok18 && ok19 && splits.get() > 0 && got.get() == data.length && first.get() > (4 << 20) ? 0 : 1);
   }
 }

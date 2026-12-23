@@ -90,10 +90,13 @@ internal object Filters {
 
 /** A source's settings, to the page and back. */
 internal object Settings {
-    /** Everything in [from] is in [to] afterwards, and nothing else is; [from] is empty. */
-    fun move(from: SharedPreferences, to: SharedPreferences) {
+    /** Whose settings these are, beside them: written in one go with them, so that a stop half way mixes up nobody's. */
+    const val SIGNER = "kt.signer"
+
+    /** Everything in [from] is in [to] afterwards, as [signer]'s, and nothing else is. False: the disk did not take it. */
+    fun copy(from: SharedPreferences, to: SharedPreferences, signer: String): Boolean {
         val e = to.edit().clear()
-        for ((k, v) in from.all) when (v) {
+        for ((k, v) in from.all) if (k != SIGNER) when (v) {
             is String -> e.putString(k, v)
             is Set<*> -> e.putStringSet(k, v.filterIsInstance<String>().toSet())
             is Boolean -> e.putBoolean(k, v)
@@ -101,8 +104,7 @@ internal object Settings {
             is Long -> e.putLong(k, v)
             is Float -> e.putFloat(k, v)
         }
-        // Gone from the one place only when it is in the other.
-        if (e.commit()) from.edit().clear().commit()
+        return e.putString(SIGNER, signer).commit()
     }
 
     private fun all(g: PreferenceGroup): List<Preference> =

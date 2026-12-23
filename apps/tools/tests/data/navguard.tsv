@@ -1,0 +1,53 @@
+# The in-app browser's guard rules, one table for every copy (tests/browseguard.cjs): the phone's KtWebRules.java, the
+# computer's popguard.rs, and - for «site» rows - the app page (src/browserData.ts).
+# site	host	the site it belongs to
+site	www.example.com	example.com
+site	example.com	example.com
+site	EXAMPLE.com.	example.com
+site	a.b.example.co.uk	example.co.uk
+site	news.example.com.sa	example.com.sa
+site	me.github.io	me.github.io
+site	a.me.github.io	me.github.io
+site	shop.pages.dev	shop.pages.dev
+site	192.168.1.5	192.168.1.5
+site	localhost	localhost
+site	[::1]	[::1]
+site	www.t.co	t.co
+site	مدونة.مثال.مصر	مثال.مصر
+# go	kind	from	to	tapped	link	visited	refused	ruleTo	ruleFrom	list	what happens
+go	leave	https://a.example/x	https://www.a.example/y	1	0	0	0	ask	ask	1	go
+go	leave	https://www.film.example/x	https://m.film.example/y	0	0	0	0	ask	ask	1	go
+go	hop	https://film.example/x	https://cdn.film.example/y	0	0	0	0	ask	block	1	go
+go	open	https://www.film.example/x	https://film.example/y	1	0	0	0	ask	ask	1	tab
+go	open	https://www.film.example/x	https://film.example/y	0	0	0	0	ask	ask	1	drop
+go	open	https://film.example/x	https://bets.example/ad	1	0	0	0	ask	ask	1	ask
+go	open	https://film.example/x	https://bets.example/ad	1	1	0	0	ask	ask	1	ask
+go	open	https://film.example/x	https://bets.example/ad	0	0	0	0	ask	ask	1	drop
+go	open	https://film.example/x	https://bets.example/ad	1	0	0	0	block	allow	1	drop
+go	open	https://film.example/x	https://login.example/o	1	0	0	0	ask	allow	1	tab
+go	open	https://film.example/x	https://login.example/o	1	0	0	0	allow	ask	1	tab
+go	open	https://film.example/x	https://login.example/o	1	0	0	0	ask	block	1	drop
+go	open	https://film.example/x	about:blank	1	0	0	0	ask	ask	1	ask
+go	leave	https://film.example/x	https://bets.example/ad	1	0	0	0	ask	ask	1	ask
+go	leave	https://film.example/x	https://bets.example/ad	0	0	0	0	ask	ask	1	ask
+go	leave	https://film.example/x	https://bets.example/ad	0	0	0	1	ask	ask	1	drop
+go	leave	https://film.example/x	https://bets.example/ad	1	0	0	1	ask	ask	1	ask
+go	leave	https://film.example/x	https://notes.example/a	1	1	0	0	ask	ask	1	go
+go	leave	https://film.example/x	https://notes.example/a	1	1	0	0	ask	block	1	go
+go	leave	https://film.example/x	https://notes.example/a	1	1	0	0	block	ask	1	drop
+go	leave	https://film.example/x	https://ad.doubleclick.net/c	1	1	0	0	ask	ask	1	drop
+go	leave	https://film.example/x	https://ad.doubleclick.net/c	1	0	0	0	ask	ask	0	ask
+go	leave	https://film.example/x	https://popads.net/c	1	0	0	0	allow	ask	1	go
+go	leave	https://login.example/o	https://film.example/back	0	0	1	0	ask	ask	1	go
+go	leave	https://film.example/x	https://login.example/o	1	0	0	0	ask	allow	1	go
+go	hop	https://short.example/a	https://bets.example/ad	0	0	0	0	ask	ask	1	ask
+go	hop	https://short.example/a	https://cdn.example/f/Film%2001.mkv?sig=1	0	0	0	0	ask	ask	1	go
+go	hop	https://duckduckgo.com/l/?u=1	https://notes.example/a	0	0	0	0	ask	ask	1	go
+go	hop	https://www.google.com/url?q=1	https://notes.example/a	0	0	0	0	ask	ask	1	go
+go	leave	about:blank	https://notes.example/a	0	0	0	0	ask	ask	1	go
+go	leave		https://notes.example/a	0	0	0	0	ask	ask	1	go
+go	app	https://film.example/x	intent://x#Intent;scheme=bet;package=com.bet;end	1	0	0	0	ask	ask	1	ask
+go	app	https://film.example/x	intent://x#Intent;scheme=bet;package=com.bet;end	0	0	0	0	ask	ask	1	drop
+go	app	https://film.example/x	market://details?id=com.bet	1	0	0	0	ask	block	1	drop
+go	app	https://film.example/x	market://details?id=com.bet	1	0	0	0	ask	allow	1	ask
+go	app	https://film.example/x	mailto:me@film.example	1	1	0	0	ask	ask	1	ask

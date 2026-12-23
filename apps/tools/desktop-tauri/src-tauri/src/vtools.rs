@@ -367,6 +367,15 @@ async fn latest_tag() -> Result<String, String> {
     Ok(v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string())
 }
 
+/// Whether the program here is the newest release's own file, by its checksum — asked when GitHub's API refuses (it
+/// answers 60 questions an hour for everyone behind one address; the release's files have no such limit).
+async fn newest_is_here() -> Result<bool, String> {
+    let sums = vtfetch::text(&format!("{}/SHA2-256SUMS", urls().yt_dl), None).await?;
+    let want = vt::sum_for(&sums, vt::ytdlp_asset(os(), util::node_arch())).ok_or("yt-dlp: no checksum")?;
+    let have = blocking(|| vtfetch::sha256_file(&managed_path())).await??;
+    Ok(want.eq_ignore_ascii_case(&have))
+}
+
 /// ytdlp.cjs update(force).
 pub async fn update(force: bool) -> Result<Value, String> {
     if !have_binary() {
@@ -381,7 +390,14 @@ pub async fn update(force: bool) -> Result<Value, String> {
         return Ok(json!({ "version": v, "updated": false }));
     }
     let have = blocking(version).await?;
-    let tag = latest_tag().await?;
+    let mut tag = match latest_tag().await {
+        Ok(t) => t,
+        Err(e) => match newest_is_here().await {
+            Ok(true) => have.clone().unwrap_or_default(),
+            Ok(false) => "newer".to_string(),
+            Err(_) => return Err(e),
+        },
+    };
     let pinned = st.get("pinned").and_then(|x| x.as_str()).map(|s| s.to_string());
     let mut updated = false;
     if vt::update_due(have.as_deref(), &tag, pinned.as_deref(), force) {
@@ -393,6 +409,9 @@ pub async fn update(force: bool) -> Result<Value, String> {
         write_stamp(cur);
     }
     let v = blocking(version).await?;
+    if tag == "newer" {
+        tag = v.clone().unwrap_or_default();
+    }
     Ok(json!({ "version": v, "latest": tag, "updated": updated }))
 }
 
@@ -425,7 +444,7 @@ pub fn check_js() {
     JS_OK.store(vt::js_ok(v.as_deref()), Ordering::SeqCst);
 }
 /// The JavaScript runtime yt-dlp is told of: the «deno» pack's when it is there (its folder also put first on the
-/// programs' PATH), else the first of deno / node / bun on the PATH (looked for once) — in a self-test run only the
+/// programs' PATH), else the first of deno / node / bun on the PATH that yt-dlp takes (looked for once) — in a self-test run only the
 /// pack's, never the runner's own node.
 fn js_runtime() -> Option<(String, String)> {
     let deno = crate::vtffmpeg::pack_deno();
@@ -445,7 +464,10 @@ fn js_runtime() -> Option<(String, String)> {
         .get_or_init(|| {
             for n in vt::JS_RUNTIMES.iter() {
                 if let Some(p) = vtproc::find_on_path(n) {
-                    return Some((n.to_string(), lossy(&p)));
+                    let out = vtproc::run(&p, &["--version".to_string()], Duration::from_secs(10), 1 << 14).ok().filter(|r| !r.timed_out && r.code == Some(0));
+                    if out.map(|r| vt::js_runtime_ok(n, &String::from_utf8_lossy(&r.out))).unwrap_or(false) {
+                        return Some((n.to_string(), lossy(&p)));
+                    }
                 }
             }
             None

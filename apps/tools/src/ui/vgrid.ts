@@ -92,13 +92,14 @@ export function vgrid<T>(items: T[], o: { cls: string; card: (x: T) => HTMLEleme
 
 /** Calls `load` when `el` — the «more» button at a list's foot — comes within 1000 px of the screen: the next page asked
  *  by scrolling, the button left for the keyboard and for a page that failed. `again()` after each page: still near
- *  (a tall screen), the next one is asked too. */
+ *  (a tall screen), the next one is asked too. A list off the page for now — kept aside while a show opened from it is in
+ *  front — is watched again once it is back, else its scrolling would end there for good. */
 export function whenNearEnd(el: HTMLElement, load: () => void): { again: () => void } {
-  let io: IntersectionObserver | null = null;
+  let io: IntersectionObserver | null = null; let ro: ResizeObserver | null = null;
   const again = (): void => {
-    io?.disconnect(); io = null; if (typeof IntersectionObserver !== 'function') return;
+    io?.disconnect(); io = null; ro?.disconnect(); ro = null; if (typeof IntersectionObserver !== 'function') return;
     requestAnimationFrame(() => {
-      if (!el.isConnected) return;
+      if (!el.isConnected) { ro?.disconnect(); ro = new ResizeObserver(() => { if (el.isConnected && el.offsetHeight) again(); }); ro.observe(el); return; }
       io?.disconnect();
       io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting) && !el.hidden && !(el as HTMLButtonElement).disabled && el.isConnected) { io?.disconnect(); io = null; load(); } }, { root: scrollerOf(el), rootMargin: '1000px 0px' });
       io.observe(el);

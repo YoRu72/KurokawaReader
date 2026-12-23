@@ -31,11 +31,13 @@ export function plainEngineError(raw: string): string | null {
  *  («… status=403 (22)», «Not enough disk space (9)»: its message and its code) — as one plain reason in the page's
  *  language, and the step that can help: a new link (the bytes here kept), another folder, the page in the browser,
  *  or trying again. `net`: failed for want of a connection (tried again by itself when the device is back online).
- *  Null: no plain wording (the raw line is shown, as before). */
-export type FailStep = 'newUrl' | 'chooseFolder' | 'browser' | 'retry';
-export interface Failure { text: string; step: FailStep; net?: boolean }
-export function failureOf(raw: string | undefined): Failure | null {
+ *  Null: no plain wording (the raw line is shown, as before). A video page's download (`kind` 'video') fails in
+ *  yt-dlp's words: those of the Add sheet (video/errors.ts), and — the site changed — yt-dlp's update as the step. */
+export type FailStep = 'newUrl' | 'chooseFolder' | 'browser' | 'retry' | 'update';
+export interface Failure { text: string; /** For a card, whose line is cut after three rows: the reason and the fix in a few words. */ short?: string; step: FailStep; net?: boolean }
+export function failureOf(raw: string | undefined, kind?: string): Failure | null {
   if (!raw) return null;
+  if (kind === 'video') { const v = videoFailure(raw); if (v) return v; }
   if (raw === 'page') return { text: t('errPageShort'), step: 'browser' };
   const aria = /\((\d+)\)\s*$/.exec(raw); const code = aria ? Number(aria[1]) : -1;
   const status = Number((/^HTTP (\d{3})$/.exec(raw) ?? /status=(\d{3})/.exec(raw) ?? [])[1] ?? 0);
@@ -54,12 +56,26 @@ export function failureOf(raw: string | undefined): Failure | null {
   const plain = plainEngineError(raw); return plain ? { text: plain, step: 'retry' } : null;
 }
 
+// (yt-dlp's table comes with the first failed video, not with the start: `videoWords()`, then the card is drawn again.)
+let words: typeof import('../video/errors').videoError | null = null;
+export const videoWordsReady = (): boolean => words !== null;
+export const videoWords = async (): Promise<void> => { words ??= (await import('../video/errors')).videoError; };
+/** yt-dlp's failure of a download, when it is one it names (a full disk, a folder, are the general ones above). */
+function videoFailure(raw: string): Failure | null {
+  if (raw === 'noFolderAccess' || /No space left|ENOSPC|EACCES|EPERM|Permission denied/i.test(raw)) return null;
+  if (NO_FILE.test(raw)) return { text: t('errExtractorNoFile'), step: 'update' };
+  if (!words) return null;
+  const shell = (window as unknown as { __KT_SHELL__?: string }).__KT_SHELL__ === 'tauri' ? 'tauri' : window.kurokawaTools ? 'electron' : 'android';
+  const e = words(raw, shell); if (e.kind === 'other') return null;
+  return { text: t(e.key as 'vErrOther'), step: e.action === 'update' ? 'update' : 'retry', ...(e.action === 'update' ? { short: t('vErrOutdatedShort') } : {}), ...(e.kind === 'network' || e.kind === 'timeout' ? { net: true } : {}) };
+}
+
 /** Back online: the downloads that failed for want of a connection tried again by themselves, once for each time the
  *  connection comes back (the engine's own waits end after its tries; this picks them up). */
 let onlineWired = false;
-export function retryWhenOnline(list: () => Promise<{ id: string; state: string; error?: string }[]>, resume: (id: string) => Promise<unknown>, said: (n: number) => void): void {
+export function retryWhenOnline(list: () => Promise<{ id: string; state: string; kind?: string; error?: string }[]>, resume: (id: string) => Promise<unknown>, said: (n: number) => void): void {
   if (onlineWired) return; onlineWired = true;
-  window.addEventListener('online', () => { void list().then(async (xs) => { const net = xs.filter((x) => x.state === 'failed' && failureOf(x.error)?.net); let n = 0; for (const x of net) { try { await resume(x.id); n++; } catch { /* one at a time */ } } if (n) said(n); }).catch(() => undefined); });
+  window.addEventListener('online', () => { void list().then(async (xs) => { if (xs.some((x) => x.kind === 'video' && x.state === 'failed')) await videoWords().catch(() => undefined); const net = xs.filter((x) => x.state === 'failed' && failureOf(x.error, x.kind)?.net); let n = 0; for (const x of net) { try { await resume(x.id); n++; } catch { /* one at a time */ } } if (n) said(n); }).catch(() => undefined); });
 }
 
 /** Tasks begun by the direct fallback in this session (their log says so; the engine's own meta may not keep the mark). */

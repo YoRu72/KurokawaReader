@@ -70,7 +70,15 @@ export function pageInfo(url: string, playlist = false, opts: { cookieJar?: stri
       // (The browser chosen in Settings → Video for a sign-in goes to the look too, not only to the download; a sign-in
       // kept by the app for the link's site wins over it in the shell.)
       let r: unknown;
-      try { r = await toolError(within(d.videoInfo({ url, playlist, ...(browser ? { cookiesFromBrowser: browser } : {}) }), INFO_WAIT_MS)); } catch (e) { if (d.videoJsRuntime) void d.videoJsRuntime().then((s) => { if (s && (s.seen || (s.missing && isVideoHost(url)))) void import('../ui/jsruntime').then((m) => m.offerDeno()); }).catch(() => undefined); throw e; }
+      try { r = await toolError(within(d.videoInfo({ url, playlist, ...(browser ? { cookiesFromBrowser: browser } : {}) }), INFO_WAIT_MS)); } catch (e) {
+        const s = d.videoJsRuntime ? await d.videoJsRuntime().catch(() => null) : null;
+        if (s && (s.seen || (s.missing && isVideoHost(url)))) {
+          void import('../ui/jsruntime').then((m) => m.offerDeno());
+          // (yt-dlp's own line says only «Requested format is not available»: what is missing is the runtime.)
+          const { videoError } = await import('./errors'); if (s.missing && ['outdated', 'other'].includes(videoError(e, 'tauri').kind)) throw new Error(`No supported JavaScript runtime: ${String((e as Error)?.message ?? e)}`);
+        }
+        throw e;
+      }
       if ((r as { jsRuntime?: string } | null)?.jsRuntime === 'missing') void import('../ui/jsruntime').then((m) => m.offerDeno());
       return normalise(r);
     }
@@ -97,7 +105,7 @@ export async function updateVideo(): Promise<string | null> { readyOnce = null; 
  *  looked for → the version it brought, or null when there was none newer (nothing to try again with). */
 let healed: Promise<string | null> | null = null;
 export function healOnce(): Promise<string | null> {
-  if (!healed) healed = (async () => { const before = await videoVersion(); const after = await updateVideo().catch(() => null); return after && after !== before ? after : null; })();
+  if (!healed) healed = (async () => { const before = await videoVersion(); const after = await updateVideo().catch(() => { healed = null; return null; }); return after && after !== before ? after : null; })();
   return healed;
 }
 /** Once a day, quietly: yt-dlp follows the sites as they change, so it is kept current. One owner per build: Electron's

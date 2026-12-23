@@ -315,7 +315,14 @@ html.pc .tf-cat > summary { min-height: 40px; }
   html.pc .anime-filters .af-col { min-width: 0; min-height: 0; overflow-y: auto; padding-bottom: 16px; }
 }
 .anime-filters .search-input.small { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
-.anime-filters .num-small { width: 7em; margin-top: 6px; } .anime-more { display: block; margin: 12px auto; } .genre-start { margin-top: 8px; }
+.anime-filters .num-small { width: 7em; margin-top: 6px; } .anime-more { display: block; margin: 12px auto; }
+.anime-more:not([hidden]):is(.waiting, :has(svg)) { display: flex; align-items: center; gap: 8px; }
+html:not(.pc) .anime-more { min-height: 48px; }
+.anime-more .mini-spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2.5px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; animation: net-spin .9s linear infinite; }
+.anime-active:empty, .dc-hero-box.away, .dc-hero-box.away ~ .dc-rail[data-state="failed"]:has(> .dc-row:empty) { display: none; }
+.genre-start { display: flex; gap: 8px; margin-top: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .genre-start::-webkit-scrollbar { display: none; } .genre-start:empty { min-height: 40px; } html:not(.pc) .genre-start .chip { min-height: 48px; }
+/* (A mouse cannot swipe a line whose bar is hidden: on a computer the genres go on to the next line.) */
+html.pc .genre-start { flex-wrap: wrap; overflow-x: visible; }
 /* The library */
 .lib-head { align-items: center; margin-bottom: 8px; } .lib-h { margin: 14px 0 8px; font-size: 15px; }
 .cont-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
@@ -1113,6 +1120,9 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-bubble[hidden] { display: none; }
 .kt-hint { position: absolute; inset-inline: 24px; margin-inline: auto; max-width: 420px; bottom: calc(var(--kt-bottom-h, 110px) + 24px); padding: 12px 18px; border-radius: 20px; background: rgb(0 0 0 / .74); color: #fff; font: 500 14px/1.45 var(--font-ui); text-align: center; pointer-events: none; z-index: 5; }
 .kt-hint[hidden] { display: none; }
+.kt-level-auto { width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: rgb(255 255 255 / .18); color: #fff; font: 700 12px/1.2 var(--font-ui); pointer-events: auto; }
+.kt-level-auto[hidden] { display: none; }
+.kt-level-auto:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .kt-player.kt-pip .kt-level, .kt-player.kt-pip .kt-hint { display: none; }
 .kt-player .kt-chip { unicode-bidi: plaintext; text-align: center; }
 

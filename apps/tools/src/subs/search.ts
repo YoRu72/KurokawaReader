@@ -70,12 +70,13 @@ export function rememberApplied(show: string, season: number | undefined, episod
   try { const all = JSON.parse(localStorage.getItem(APPLIED) ?? '{}') as Record<string, { id: string; at: number }>; all[appliedKey(show, season, episode)] = { id: resultId(r), at: Date.now() }; const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 300); localStorage.setItem(APPLIED, JSON.stringify(Object.fromEntries(keep))); } catch { /* full */ }
 }
 export function appliedFor(show: string, season: number | undefined, episode: number | undefined): string | undefined { try { return (JSON.parse(localStorage.getItem(APPLIED) ?? '{}') as Record<string, { id: string }>)[appliedKey(show, season, episode)]?.id; } catch { return undefined; } }
-/** Results ranked for the episode being watched: the one applied before first; this episode's, then a season's pack,
- *  then others; the user's languages in order (others last, marked); the video's own group; .ass before .srt; then
+/** Results ranked for the episode being watched: the one applied before first; packs of several files (of this season,
+ *  holding this episode as far as their names say), then this episode's own, then others; the user's languages in order (others last, marked); the video's own group; .ass before .srt; then
  *  popularity. Duplicates (the same name and language from two sources) kept once. */
-export async function rankForEpisode(rs: SubResult[], o: { langs: string[]; episode?: number; season?: number; videoName?: string; applied?: string; /** SDH first (else after the others); the setting when absent. */ hi?: boolean }): Promise<RankedSub[]> {
+export async function rankForEpisode(rs: SubResult[], o: { langs: string[]; episode?: number; season?: number; videoName?: string; applied?: string; /** SDH first (else after the others); the setting when absent. */ hi?: boolean;
+  /** One file wanted at once, picked by itself (./auto.ts): this episode's own before a pack. */ single?: boolean }): Promise<RankedSub[]> {
   const M = await import('../player/subMatch'); const vg = o.videoName ? M.groupOf(o.videoName) : undefined;
-  const seen = new Map<string, RankedSub>(); const out: RankedSub[] = []; const wantHi = o.hi ?? getSettings().subHiFirst === true;
+  const first = new Set<RankedSub>(); const seen = new Map<string, RankedSub>(); const out: RankedSub[] = []; const wantHi = o.hi ?? getSettings().subHiFirst === true;
   for (const r of rs) {
     const read = M.subEpisode(`${r.title}${/\.(srt|ass|ssa|vtt)$/i.test(r.title) ? '' : '.srt'}`); const ep = r.episode ?? (read.batch ? undefined : read.episode);
     const pack = read.batch || (!!r.archive && r.episode === undefined && (o.episode === undefined || ep === undefined));
@@ -91,9 +92,10 @@ export async function rankForEpisode(rs: SubResult[], o: { langs: string[]; epis
     if (r.hi !== undefined) sc += r.hi === wantHi ? 4 : -4;
     if (format === 'ASS') sc += 3; if (r.partial) sc -= 20; if (r.ai) sc -= 5; sc += Math.min(9, Math.log10((r.downloads ?? 0) + 1) * 2);
     const x: RankedSub = { r, score: sc, pack, otherLang, applied, format };
+    if (applied || (pack && !o.single && !(o.season !== undefined && (r.season ?? read.season ?? o.season) !== o.season) && !(o.episode !== undefined && read.episode !== undefined && read.end !== undefined && (o.episode < read.episode || o.episode > read.end)))) first.add(x);
     const dk = `${r.title.toLowerCase().replace(/\s+/g, ' ').trim()}|${lang ?? ''}|${r.archive ?? ''}`; const was = seen.get(dk);
     if (was) { if (x.score > was.score) { out[out.indexOf(was)] = x; seen.set(dk, x); } continue; }
     seen.set(dk, x); out.push(x);
   }
-  return out.sort((a, b) => Number(a.otherLang) - Number(b.otherLang) || b.score - a.score);
+  return out.sort((a, b) => Number(b.applied) - Number(a.applied) || Number(a.otherLang) - Number(b.otherLang) || Number(first.has(b)) - Number(first.has(a)) || b.score - a.score);
 }

@@ -3,6 +3,7 @@
 // entry editor (a sheet on a phone, a dialog on a computer) with an explicit Save; a change that cannot be sent now is
 // kept and sent later (anilist.ts saveOrQueue; a deletion: anime/alProfile.ts change).
 import { h, icon, openSheet, toast, pickSheet, pickButton, debounce } from '../ui/dom';
+import { titleMenu, animeItem } from '../ui/titleMenu';
 import { t } from '../i18n';
 import { navigate } from '../router';
 import * as al from '../anilist';
@@ -68,17 +69,17 @@ export function listSection(c: Ctx, host: HTMLElement): void {
     if (!es.length) { box.replaceChildren(h('p', { class: 'ap-empty' }, q || fmt ? t('apNoMatches') : t('apListEmpty'))); return; }
     if (!c.pc) {
       box.replaceChildren(h('div', { class: 'apl-rows', role: 'list' }, ...es.map((e) => h('div', { class: 'apl-row', role: 'listitem' },
-        h('button', { type: 'button', class: 'apl-open', onclick: () => open(e) }, cover(e.media), h('span', { class: 'apl-txt' }, h('b', null, bidi(e.media.title)), h('small', null, e.media.format ? fmtFormat(e.media.format) : '', ' · ', h('bdi', { dir: 'ltr' }, prog(e))), h('span', { class: 'ap-prog' }, h('i', { style: { width: `${pct(e)}%` } }))),
-          h('span', { class: 'apl-score' }, h('b', null, P.fmtScore(e.score)), outOfEl())), editBtn(e)))));
+        titleMenu(h('button', { type: 'button', class: 'apl-open', onclick: () => open(e) }, cover(e.media), h('span', { class: 'apl-txt' }, h('b', null, bidi(e.media.title)), h('small', null, e.media.format ? fmtFormat(e.media.format) : '', ' · ', h('bdi', { dir: 'ltr' }, prog(e))), h('span', { class: 'ap-prog' }, h('i', { style: { width: `${pct(e)}%` } }))),
+          h('span', { class: 'apl-score' }, h('b', null, P.fmtScore(e.score)), outOfEl())), animeItem(e.media)), editBtn(e)))));
       return;
     }
     if (mode === 'grid') {
-      box.replaceChildren(h('div', { class: 'apl-grid', role: 'list' }, ...es.map((e) => h('div', { class: 'apl-cell', role: 'listitem' }, h('button', { type: 'button', class: 'apl-open', onclick: () => open(e) }, cover(e.media), h('b', null, bidi(e.media.title)), h('span', { class: 'apl-meta' }, h('small', null, prog(e)), h('b', null, P.fmtScore(e.score)))), editBtn(e)))));
+      box.replaceChildren(h('div', { class: 'apl-grid', role: 'list' }, ...es.map((e) => h('div', { class: 'apl-cell', role: 'listitem' }, titleMenu(h('button', { type: 'button', class: 'apl-open', onclick: () => open(e) }, cover(e.media), h('b', null, bidi(e.media.title)), h('span', { class: 'apl-meta' }, h('small', null, prog(e)), h('b', null, P.fmtScore(e.score)))), animeItem(e.media)), editBtn(e)))));
       return;
     }
     const col = (s: Sort, label: string, cls = '') => h('th', { scope: 'col', class: cls, 'aria-sort': sort === s ? (desc ? 'descending' : 'ascending') : 'none' }, h('button', { type: 'button', onclick: () => { if (sort === s) desc = !desc; else { sort = s; desc = s !== 'title'; } setPref('kt.al.listSort', sort); setPref('kt.al.listAsc', desc ? '0' : '1'); draw(); } }, label, sort === s ? icon(desc ? 'arrowDown' : 'arrowUp') : null));
     box.replaceChildren(h('table', { class: 'apl-table' }, h('thead', null, h('tr', null, col('title', t('apColTitle'), 'ti'), col('score', t('apColScore')), col('progress', t('apColProgress')), col('type', t('apColType')), col('started', t('apColStarted')), col('finished', t('apColFinished')), own ? h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, t('apEdit'))) : null)),
-      h('tbody', null, ...es.map((e) => h('tr', null, h('td', { class: 'ti' }, h('button', { type: 'button', class: 'apl-open', onclick: () => open(e) }, cover(e.media), bidi(e.media.title))), h('td', null, P.fmtScore(e.score)), h('td', null, prog(e)), h('td', null, e.media.format ? fmtFormat(e.media.format) : ''), h('td', { dir: 'ltr' }, fmtDate(e.started) || '—'), h('td', { dir: 'ltr' }, fmtDate(e.completed) || '—'), own ? h('td', null, editBtn(e)) : null)))));
+      h('tbody', null, ...es.map((e) => h('tr', null, h('td', { class: 'ti' }, titleMenu(h('button', { type: 'button', class: 'apl-open', onclick: () => open(e) }, cover(e.media), bidi(e.media.title)), animeItem(e.media))), h('td', null, P.fmtScore(e.score)), h('td', null, prog(e)), h('td', null, e.media.format ? fmtFormat(e.media.format) : ''), h('td', { dir: 'ltr' }, fmtDate(e.started) || '—'), h('td', { dir: 'ltr' }, fmtDate(e.completed) || '—'), own ? h('td', null, editBtn(e)) : null)))));
   };
   netLoad<P.PLists>({ host: listHost, signal: c.signal, key: P.listKey(u.id), ask: (net) => P.userList(u.id, net), show: (d, b) => { data = d; b.replaceChildren(box); drawTabs(d); draw(); } });
 }
@@ -121,7 +122,7 @@ export function entryEditor(e: P.PEntry, done: (ne: P.PEntry | null) => void): v
   };
   const del = () => {
     const ask = openSheet(t('apDeleteAsk'), t('close'), { stack: true }); ask.body.append(h('p', { class: 'ap-sheet-txt' }, bidi(e.media.title)));
-    ask.actions.append(h('div', { class: 'ap-two' }, h('button', { type: 'button', class: 'btn', onclick: () => ask.close() }, t('apCancel')), h('button', { type: 'button', class: 'btn danger', onclick: () => { ask.close(); void P.change({ k: 'delete', entryId: e.id }).then((r) => { sh.close(); toast(r.sent ? t('apDeleted') : t('apKeptForLater')); done(null); }, (err) => toast(String((err as Error)?.message ?? err), 'error')); } }, icon('trash'), t('apDelete'))));
+    ask.actions.append(h('div', { class: 'ap-two' }, h('button', { type: 'button', class: 'btn', onclick: () => ask.close() }, t('apCancel')), h('button', { type: 'button', class: 'btn danger', onclick: () => { ask.close(); void P.change({ k: 'delete', entryId: e.id }).then((r) => { sh.close(); void import('../anime/myLibrary').then((L) => { if (r.sent) L.noteRemoved(e.media.id); else L.take(e.media.id, true); }); toast(r.sent ? t('apDeleted') : t('apKeptForLater')); done(null); }, (err) => toast(String((err as Error)?.message ?? err), 'error')); } }, icon('trash'), t('apDelete'))));
   };
   sh.actions.append(h('div', { class: 'ap-three' }, h('button', { type: 'button', class: 'btn danger ape-del', onclick: del }, icon('trash'), t('apDelete')), h('button', { type: 'button', class: 'btn', onclick: () => sh.close() }, t('apCancel')), h('button', { type: 'button', class: 'btn ap-follow ape-save', onclick: () => void save() }, t('apSave'))));
 }

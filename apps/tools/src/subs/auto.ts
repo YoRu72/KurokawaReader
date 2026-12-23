@@ -46,7 +46,7 @@ export async function autoFind(o: AutoAsk): Promise<AutoResult> {
     const { plainWhy } = await import('./why');
     const found = await S.searchSubtitles(query, (a, res) => { if (res instanceof Error) { out.errors.push(plainWhy(res, a.name)); out.failed.push({ a, e: res }); } }, only);
     if (o.stop()) return out;
-    out.cands = await S.rankForEpisode(found, { langs, episode: o.episode, season: o.season, videoName: o.videoName });
+    out.cands = await S.rankForEpisode(found, { langs, episode: o.episode, season: o.season, videoName: o.videoName, single: true });
     out.applied = await choose(out.cands, query, o, langs);
   } catch (e) { out.errors.push(String((e as Error)?.message ?? e)); }
   return out;

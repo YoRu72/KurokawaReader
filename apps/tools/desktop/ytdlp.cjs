@@ -13,7 +13,7 @@ let customPath = ''; function setCustomPath(p) { customPath = p && fs.existsSync
 const binPath = () => customPath || managedPath();
 const isManaged = () => !customPath;
 /** Releases older than this are not run: a forced update instead (sites change; an old yt-dlp fails everywhere). */
-const MIN_VERSION = '2025.01.01';
+const MIN_VERSION = '2025.11.12';
 const olderThan = (a, b) => String(a || '').replace(/[^\d.]/g, '') < String(b || '').replace(/[^\d.]/g, '');
 /** The last three binaries kept beside the current one (yt-dlp.<version>.old) for a rollback when a release breaks a site. */
 const olds = () => { try { return fs.readdirSync(binDir()).filter((n) => /\.old$/.test(n)).map((n) => ({ name: n, version: n.replace(/^yt-dlp(\.exe)?\./, '').replace(/\.old$/, ''), at: fs.statSync(path.join(binDir(), n)).mtimeMs })).sort((a, b) => b.at - a.at); } catch { return []; } };
@@ -281,7 +281,7 @@ function pusher(sendNow, every = 250) {
   return (progress) => { if (!progress) { now(); return; } if (timer) return; const wait = every - (Date.now() - at); if (wait <= 0) now(); else timer = setTimeout(now, wait); };
 }
 /** kt-core videotools.rs healable: a failure a newer yt-dlp often mends. */
-const healable = (line) => /unable to extract|failed to extract|failed to parse|nsig extraction failed|player response|please report this issue|update yt-dlp|yt-dlp -u|signature solving failed|n challenge solving failed/i.test(line);
+const healable = (line) => /unable to extract|failed to extract|failed to parse|nsig extraction failed|player response|please report this issue|update yt-dlp|yt-dlp -u|signature solving failed|n challenge solving failed|http error 403|requested format is not available|only images are available|needs to be reloaded|no such option/i.test(line);
 module.exports = { pusher, vetArgs, ensure, haveBinary, version, update, info, normalise, VideoJobs, maybeUpdate, setBusy, VIDEO_HOSTS, DIRECT_EXTS, isDirectFile, isVideoPage, binPath, rollback, olds, setCustomPath, isManaged, MIN_VERSION, cookieSite, cookieFileFor, saveCookies, listCookies, removeCookies, withShellInputs, infoId, freshInfo, healable };
 
 /* ---------- a bilingual subtitle: two .srt files beside the video (yt-dlp's «stem.lang.srt») merged, cue by cue ---------- */

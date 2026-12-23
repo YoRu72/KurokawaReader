@@ -85,7 +85,7 @@ internal class Extensions(private val host: Host, private val store: ExtensionSt
         return c
     }
 
-    private fun here(e: ExtensionEntry): Loaded? = loaded[e.pkg]?.takeIf { !it.stale && it.entry.repo.id == e.repo.id && it.code >= e.code }?.also { it.users++ }
+    private fun here(e: ExtensionEntry): Loaded? = loaded[e.pkg]?.takeIf { !it.stale && it.entry.repo.id == e.repo.id && (it.code >= e.code || store.isBehind(e)) }?.also { it.users++ }
 
     @Synchronized fun give(l: Loaded) {
         l.users--

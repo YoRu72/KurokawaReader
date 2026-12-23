@@ -1,8 +1,12 @@
 // One show: its cover and facts, the synopsis, the list entry (status, progress, score — written to AniList,
 // kept and sent later when offline), relations, and the episodes — each found as a torrent through the
 // providers and added as a download (in order, so it can play while it comes); a batch for the whole show.
+import { sameBatch } from '../streams/batch';
 import { arrangeSections } from '../library/detailLayout';
 import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress } from '../ui/dom';
+import * as L from '../anime/myLibrary';
+import { titleOfAnime } from '../anime/libSync';
+import { titleMenu, animeItem } from '../ui/titleMenu';
 import { t, localDigits, countEpisodes, formatBytes, dateLocale, countResults } from '../i18n';
 import { back, navigate } from '../router';
 import { getSettings, updateSettings } from '../settings';
@@ -11,7 +15,7 @@ import * as al from '../anilist';
 import { isQueued } from '../library/queue';
 import { episodePic } from '../ui/discover';
 import type { Anime, AlEntry } from '../anilist';
-import { fmtUntil, titleOf, fmtFormat, statusName, tickCountdowns, malOn } from './anime';
+import { fmtUntil, titleOf, itemOf, fmtFormat, statusName, tickCountdowns, malOn } from './anime';
 import { buildQuery, searchAll, rank, bluRayFirstOn, releaseTags, providers, servesStreams, syncBuiltins, magnetOf, type TorrentResult, type ProviderEntry } from '../anime/providers';
 import { parseFilename, matchesEpisode } from '../anime/anitomy';
 import { ruleOf, saveRule, dropRule, downloadRange, fillersOf, checkRules, startAuto, type AutoRule } from '../anime/auto';
@@ -54,6 +58,13 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     dropBar?.(); void import('./animeNotes').then((m) => { if (!gone) dropBar = m.reviewBar(ep, () => openNote(ep)); });
   };
   const pending = (key: string): { id: number; ep: number; at?: number } | null => { try { const x = JSON.parse(sessionStorage.getItem(key) ?? 'null'); return x && x.id === id ? x : null; } catch { return null; } };
+  // (The status and progress as the library has them: ahead of the page's own when an episode was just watched or a
+  // change waits to be sent, and the only ones there are without an account.)
+  // (`read`: the page as AniList has just told it — what it says of a title with nothing waiting here is the newer, and
+  // the library is told; else «one more» would be counted from an older number and written over it.)
+  const fromLib = (read = false) => { if (!a) return; const l = L.entry(id); if (read && al.linked() && a.entry && !a.mirror && l?.base && !L.dirty(l)) { if (l.progress !== a.entry.progress || l.status !== a.entry.status) L.noteRemote({ ...titleOfAnime(a), status: a.entry.status, progress: a.entry.progress, score: a.entry.score, at: Date.now() }, true); return; } if (al.linked() && (!l || (l.base ? !L.dirty(l) && !!a.entry && l.progress === a.entry.progress && l.status === a.entry.status : l.src === 'files'))) return; a.entry = l ? { ...(al.linked() ? a.entry : undefined), status: l.status, progress: l.progress, score: a.entry?.score ?? l.score ?? 0 } : undefined; };
+  const onLib = (e: Event) => { if (!a || gone || !(e as CustomEvent<{ ids: number[] }>).detail?.ids.includes(id)) return; if (al.linked() && !L.entry(id)) { if (!a.entry?.id) a.entry = undefined; draw(); return; } fromLib(); draw(); };
+  window.addEventListener('kt-anime-library', onLib);
   const onWatched = (e: Event) => { const d = (e as CustomEvent<{ id: number; ep: number }>).detail; if (d?.id === id) { if (NV) askReview(d.ep); focusEp(); loadProg(); } };
   window.addEventListener('kt-anime-watched', onWatched);
   const focusEp = () => { const f = pending('kt.anime.focusEp'); if (!f) return; requestAnimationFrame(() => { const row = body.querySelector<HTMLElement>(`.ep-row[data-ep="${f.ep}"]`); if (row) { row.scrollIntoView({ block: 'center' }); try { sessionStorage.removeItem('kt.anime.focusEp'); } catch { /* none */ } } }); };
@@ -100,8 +111,8 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
   const deleteEp = async (n: number, b: EpCopy) => {
     const D = await import('./epDelete');
     const after = () => { if (b.path) goneSet.add(b.path); void refreshTasks(); };
-    if (b.kind === 'task') { const x = taskOf(b.taskId); if (x) await D.deleteEpisodeSheet(x, n, after, undefined, b.fileIdx, canSel(n) ? () => toggleEp(n) : undefined); return; }
-    if (b.path) D.deleteDiskSheet(b.path, n, after);
+    if (b.kind === 'task') { const x = taskOf(b.taskId); if (x) await D.deleteEpisodeSheet(x, n, after, undefined, b.fileIdx, canSel(n) ? () => toggleEp(n) : undefined, itemOf(a!)); return; }
+    if (b.path) await D.deleteDiskSheet(b.path, n, after, itemOf(a!));
   };
   /* ---------- several episodes selected (a downloaded file each), deleted together ---------- */
   let sel: Set<number> | null = null; let lastPick = 0; let unSelBack: (() => void) | null = null;
@@ -137,9 +148,11 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const size = picks.reduce((s, p) => s + (p.b.size || 0), 0);
     const what = countEpisodes(picks.length) + (size ? ` · ${formatBytes(size)}` : '');
     const { confirmSheet } = await import('../ui/undo');
-    if (!(await confirmSheet(t('epSelDeleteAsk', { what }), [], t('epDeleteYes')))) return;
+    const lib = await (await import('./libActions')).keepPart([itemOf(a!)]);
+    if (!(await confirmSheet(t('epSelDeleteAsk', { what }), lib ? [lib.el] : [], t('epDeleteYes')))) return;
     const r = await (await import('./epDelete')).deleteCopies(picks, tasks);
     for (const p of picks) if (p.b.path && r.done.includes(p.n)) goneSet.add(p.b.path);
+    if (r.done.length) lib?.done();
     exitSel();
     const said = r.done.length ? t('epSelDeleted', { what: countEpisodes(r.done.length) }) : '';
     if (r.failed.length) toast([said, t('epSelFailed', { what: countEpisodes(r.failed.length) })].filter(Boolean).join(' · '), 'error', 5000); else toast(said);
@@ -197,7 +210,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     // (A computer's wider row: watching online, the review and «seen» beside; a phone keeps them in the row's menu.)
     if (aired && streams && st !== 'downloaded' && st !== 'ondisk') { const x = iconButton('globe', t('streamWatch'), () => void import('./animeStream').then((m) => m.streamSheet(a!, n))); x.classList.add('ep-wide'); out.push(x); }
     if (aired) { const x = iconButton('more', t('reviewThisEp'), () => openNote(n)); x.replaceChildren(reviewIcon()); x.classList.add('ep-note-btn', 'ep-wide'); if (noted) { x.classList.add('on'); x.setAttribute('aria-pressed', 'true'); } out.push(x); }
-    if (al.linked()) { const e = a!.entry; const x = iconButton(seen ? 'check' : 'circle', seen ? t('animeSeen') : t('animeMarkSeen'), () => (seen && e ? unmark(e, n) : void saveEntry({ ...(e ?? { status: 'CURRENT', progress: 0, score: 0, startedAt: al.today() }), progress: seen ? n - 1 : n, ...(n === a!.episodes && !seen ? { status: 'COMPLETED', completedAt: al.today() } : {}) }))); x.classList.add('ep-wide'); out.push(x); }
+    { const e = a!.entry; const x = iconButton(seen ? 'check' : 'circle', seen ? t('animeSeen') : t('animeMarkSeen'), () => (seen && e ? unmark(e, n) : void saveEntry({ ...(e ?? { status: 'CURRENT', progress: 0, score: 0, startedAt: al.today() }), progress: seen ? n - 1 : n, ...(n === a!.episodes && !seen ? { status: 'COMPLETED', completedAt: al.today() } : {}) }))); x.classList.add('ep-wide'); out.push(x); }
     if (aired) out.push(iconButton('more', t('epRowMenu'), (ev) => rowMenu(n, epTitle, ie, seen, ev, noted)));
     return out.filter((x): x is HTMLElement => !!x);
   };
@@ -245,7 +258,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const st = ie?.state ?? 'none'; const b = ie?.best; const local = st === 'downloaded' || st === 'ondisk' || st === 'partly'; const eng = getEngine();
     // (Play only for a complete file; a file still coming is «Stream» — played while it comes — where the engine streams.)
     const coming = st === 'downloading' || st === 'paused' || st === 'queued';
-    if (local) row('play', t('play'), () => playEp(n)); else if (coming) { if (eng.streamUrl) row('play', t('epStream'), () => playEp(n)); } else row('play', t('epWatchNow'), () => playEp(n));
+    if (local) row('play', t('play'), () => playEp(n)); else if (coming) { if (eng.streamUrl) row('play', t('epStream'), () => playEp(n)); } else { const same = sameBatch(`anime:${a!.id}`, 1, n); row('play', t(same ? 'watchSameBatch' : 'epWatchNow'), () => playEp(n)); if (same) row('globe', t('epOtherSource'), () => void torrentSheet(a!, n, 'stream')); }
     if (st === 'queued' && ie?.inBatch && b?.taskId && b.fileIdx !== undefined && eng.setFiles) row('top', t('epFirst'), () => void firstInBatch(b.taskId!, b.fileIdx!));
     if (local && b?.path && b.state === 'done') row('external', t('epPlayWith'), () => void playWith(b.path!, b.name, n));
     if (st === 'downloading' && b?.taskId) row('pause', t('pause'), () => void eng.pause(b.taskId!));
@@ -255,10 +268,10 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     row('magnet', local ? t('epAnotherVersion') : t('epChoose'), () => void torrentSheet(a!, n));
     { const q = { kind: 'anime' as const, mid: String(a!.id), name: titleOf(a!), ...(a!.cover ? { poster: a!.cover } : {}), season: 1, episode: n }; row('list', isQueued(q) ? t('queueRemove') : t('queueAdd'), () => void import('../library/queuePlay').then((P) => P.toggleQueued(q))); }
     if (streams && !local) row('globe', t('streamWatch'), () => void import('./animeStream').then((m) => m.streamSheet(a!, n)));
-    if (al.linked()) { const e = a!.entry; const set = (to: number) => void saveEntry({ ...(e ?? { status: 'CURRENT', progress: 0, score: 0, startedAt: al.today() }), progress: to }); row(seen ? 'circle' : 'check', seen ? t('epMarkUnseen') : t('animeMarkSeen'), () => set(seen ? n - 1 : n)); if (!seen && n > 1) row('check', t('epMarkUpTo', { n: localDigits(n) }), () => set(n)); }
+    { const e = a!.entry; const set = (to: number) => void saveEntry({ ...(e ?? { status: 'CURRENT', progress: 0, score: 0, startedAt: al.today() }), progress: to }); row(seen ? 'circle' : 'check', seen ? t('epMarkUnseen') : t('animeMarkSeen'), () => set(seen ? n - 1 : n)); if (!seen && n > 1) row('check', t('epMarkUpTo', { n: localDigits(n) }), () => set(n)); }
     row('note', noted ? t('noteEditEp') : t('noteWriteEp'), () => openNote(n));
     { const hid = EL.hiddenOf(`al:${id}`).has(`1:${n}`); row(hid ? 'eye' : 'eyeOff', hid ? t('epUnhide') : t('epHide'), () => { EL.setHidden(`al:${id}`, 1, n, !hid); draw(); }); }
-    if (b?.path && b.state !== 'gone') { const p = b.path; const dir = p.slice(0, Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'))); row('folder', t('epShowInFiles'), () => navigate(`/files?p=${encodeURIComponent(dir)}`)); }
+    if (b?.path && b.state !== 'gone') { const p = b.path; const cut = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')); row('folder', t('epShowInFiles'), () => navigate(`/files?p=${encodeURIComponent(p.slice(0, cut))}&f=${encodeURIComponent(p.slice(cut + 1))}`)); }
     if (b?.taskId) row('info', t('details'), () => navigate(`/task/${encodeURIComponent(b.taskId!)}`));
     if (b && (local || st === 'downloading' || st === 'paused') && b.state !== 'gone') row('trash', t('epDeleteFile'), () => void deleteEp(n, b), ' danger');
   };
@@ -291,12 +304,12 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     // The list entry
     const e = a.entry;
     const track = h('section', { class: 'card anime-track' }, h('h3', null, t('tracking')),
-      !al.linked() ? h('p', { class: 'hint' }, t('anilistLinkFirst'), ' ', h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./anilistLink').then((m) => m.anilistSignIn(() => draw())) }, t('anilistSignInWith')))
-        : h('div', { class: 'track-row' },
+      al.linked() ? null : h('p', { class: 'hint' }, t('libSignIn'), ' ', h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./anilistLink').then((m) => m.anilistSignIn(() => draw())) }, t('anilistSignInWith'))),
+      h('div', { class: 'track-row' },
           pickButton(t('animeStatus'), al.AL_STATUSES.map((st) => [st, statusName(st)] as [al.AlStatus, string]), e?.status ?? 'CURRENT', (v) => void saveEntry({ ...(e ?? { progress: 0, score: 0 }), status: v, ...(v === 'COMPLETED' && a!.episodes ? { progress: a!.episodes, completedAt: e?.completedAt ?? al.today() } : {}), ...(v === 'CURRENT' && !e?.startedAt ? { startedAt: al.today() } : {}) }), t('close')),
           h('div', { class: 'progress-ctl' }, iconButton('minus', t('less'), () => { if (e && e.progress > 0) { void saveEntry({ ...e, progress: e.progress - 1 }); malRewind(e.progress - 1); } }), h('span', { class: 'progress-num' }, `${localDigits(e?.progress ?? 0, 'prose')}${total ? ` / ${localDigits(total, 'prose')}` : ''}`), iconButton('plus', t('more'), () => void saveEntry({ ...(e ?? { status: 'CURRENT', progress: 0, score: 0, startedAt: al.today() }), progress: (e?.progress ?? 0) + 1 }))),
-          e ? h('button', { type: 'button', class: 'btn text small', onclick: () => scoreSheet() }, icon('star'), e.score ? localDigits(e.score) : t('animeScore')) : h('button', { type: 'button', class: 'btn tonal small', onclick: () => void saveEntry({ status: 'PLANNING', progress: 0, score: 0 }) }, icon('bookmark'), t('animeAddToList')),
-          e ? iconButton('trash', t('animeRemoveEntry'), () => void removeEntry()) : null));
+          !e ? h('button', { type: 'button', class: 'btn tonal small lib-add', onclick: () => void import('./libActions').then((m) => m.addAnime(itemOf(a!))) }, icon('library'), t('libAddTo')) : !al.linked() ? null : h('button', { type: 'button', class: 'btn text small', onclick: () => scoreSheet() }, icon('star'), e.score ? localDigits(e.score) : t('animeScore')),
+          e ? iconButton('trash', t(al.linked() ? 'animeRemoveEntry' : 'libRemoveFrom'), () => void (al.linked() ? removeEntry() : import('./libActions').then((m) => m.removeAnime(itemOf(a!))))) : null));
     // (H18b) The show on MyAnimeList's list: add, status, score, remove (views/animeMal.ts; signed in there only).
     if (a.idMal && malOn()) { const mb = h('div', { class: 'mal-track', hidden: true }); track.append(mb); const idMal = a.idMal; const name = titleOf(a); void import('./animeMal').then((m) => m.malTrackRow(mb, idMal, name)); }
     track.append(alertSwitch({ id: String(a.id), name: titleOf(a), kind: 'anime', poster: a.cover, keys: () => Array.from({ length: Math.max(0, airedCount) }, (_, i) => `1:${i + 1}`) }));
@@ -378,7 +391,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
       filters, ...(rangeChips ? [rangeChips] : []), listBox, extras, ...(!list ? [h('p', { class: 'hint' }, t('animeNotYet'))] : []));
     // Relations, links
     const rel = a.relations?.filter((r) => ['PREQUEL', 'SEQUEL', 'SIDE_STORY', 'PARENT', 'ALTERNATIVE', 'SPIN_OFF', 'SOURCE', 'ADAPTATION'].includes(r.relation) && r.format !== 'MANGA' && r.format !== 'NOVEL') ?? [];
-    const relSec = rel.length ? h('section', { class: 'card' }, h('h3', null, t('animeRelations')), h('div', { class: 'chips' }, ...rel.map((r) => h('button', { type: 'button', class: 'chip', onclick: () => navigate(`/anime/${r.id}`) }, h('small', null, relName(r.relation)), ' ', h('span', { dir: 'auto' }, r.title))))) : null;
+    const relSec = rel.length ? h('section', { class: 'card' }, h('h3', null, t('animeRelations')), h('div', { class: 'chips' }, ...rel.map((r) => titleMenu(h('button', { type: 'button', class: 'chip', onclick: () => navigate(`/anime/${r.id}`) }, h('small', null, relName(r.relation)), ' ', h('span', { dir: 'auto' }, r.title)), animeItem(r))))) : null;
     const links = [...(a.links ?? []).filter((l) => l.type === 'STREAMING').slice(0, 6), { site: 'AniList', url: a.url }, ...(a.idMal ? [{ site: 'MyAnimeList', url: `https://myanimelist.net/anime/${a.idMal}` }] : []), ];
     const linkSec = h('section', { class: 'card' }, h('h3', null, t('animeLinks')), h('div', { class: 'chips' }, ...links.map((l) => h('a', { class: 'chip', href: l.url, target: '_blank', rel: 'noopener' }, icon('external'), l.site)),
       // (The trailer plays in the app — views/trailer.ts —, or opens on YouTube without the Video add-on.)
@@ -413,7 +426,10 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     if (row && !row.classList.contains('spoil')) row.click();
   };
   // (A save is never silent: «Saving…» when it takes a moment, then whether it was sent or kept to be sent.)
-  const saveEntry = async (entry: AlEntry) => { if (!a) return; const slow = window.setTimeout(() => toast(t('animeSaving')), 400); try { const r = await al.saveOrQueue(a.id, entry, a.entry ?? null); a.entry = r.entry; draw(); toast(r.sent ? t('animeSaved') : t('animeQueued')); } catch (e) { toast(`AniList: ${(e as Error).message}`, 'error'); } finally { window.clearTimeout(slow); } };
+  const saveEntry = async (entry: AlEntry) => { if (!a) return;
+    // (No account: kept in the app's library, sent when there is one.)
+    if (!al.linked()) { L.edited({ ...titleOfAnime(a), status: entry.status, progress: entry.progress, score: entry.score, at: Date.now() }); return; }
+    const slow = window.setTimeout(() => toast(t('animeSaving')), 400); try { const r = await al.saveOrQueue(a.id, entry, a.entry ?? null); a.entry = r.entry; draw(); toast(r.sent ? t('animeSaved') : t('animeQueued')); } catch (e) { toast(`AniList: ${(e as Error).message}`, 'error'); } finally { window.clearTimeout(slow); } };
   // (H18c) Progress lowered here lowers MyAnimeList's too (when it is ahead; anime/mal.ts malRewind).
   const malRewind = (to: number) => { const idMal = a?.idMal; if (idMal) void import('../anime/mal').then((m) => m.malRewind(idMal, to)).catch(() => undefined); };
   // (undo-redo) Unmarking episode n sets the progress to n − 1 — below the later episodes too. Shown at once, with the
@@ -425,7 +441,10 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     show(next);
     void import('../ui/undo').then((u) => u.offerUndo(t('animeProgressSet', { to: localDigits(n - 1, 'prose'), from: localDigits(was.progress, 'prose') }), () => show(was), () => show(next), { commit: () => { malRewind(n - 1); return saveEntry(next); } }));
   };
-  const removeEntry = async () => { if (!a?.entry?.id) return; if (!(await askYes(t('animeRemoveEntryConfirm'), t('animeRemoveEntry')))) return; try { await al.remove(a.entry.id); a.entry = undefined; draw(); toast(t('animeRemoved')); } catch (e) { toast(`AniList: ${(e as Error).message}`, 'error'); } };
+  const removeEntry = async () => { if (!a?.entry) return;
+    // (Put in on this page, or known from the library only: the library's own way out.)
+    if (!a.entry.id) { void import('./libActions').then((m) => m.removeAnime(itemOf(a!))); return; }
+    if (!(await askYes(t('animeRemoveEntryConfirm'), t('animeRemoveEntry')))) return; try { await al.remove(a.entry.id, a.id); a.entry = undefined; draw(); toast(t('animeRemoved')); } catch (e) { toast(`AniList: ${(e as Error).message}`, 'error'); } };
   const scoreSheet = () => {
     if (!a?.entry) return; const u = al.user()!; const max = al.scoreMax(u.scoreFormat); const step = al.scoreStep(u.scoreFormat);
     const sh = openSheet(t('animeScore'), t('close')); const out = h('output', null, localDigits(a.entry.score));
@@ -455,7 +474,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     if (sq) idleWarm([() => al.warmMedia(sq.id, ctl.signal)], ctl.signal);
   };
   // (The show asked for with a time budget; a slow or failed answer is said, with «Try again», in place of the page.)
-  netLoad<Anime>({ host: body, signal: ctl.signal, live: () => !gone, ask: (net, part) => al.media(id, { ...net, part } as al.HybridNet), show: (m) => { if (gone) return; a = m; draw(); warmSequel(m); if (!AWU) void import('./awardsUi').then((W) => { AWU = W; if (!gone && a && W.winsFor(a).length) draw(); }).catch(() => undefined); if (!MORE) void import('./animeMore').then((x) => { if (gone || MORE) return; MORE = x.animeMore(m, ctl.signal, () => { if (!gone) draw(); }); draw(); }).catch(() => undefined); if (!m.mirror && !fr) void import('./animeFranchise').then((F) => F.franchiseOf(m, ctl.signal).then((chain) => { if (chain.length > 1 && !gone) { fr = { row: F.franchiseRow, chain }; draw(); } })).catch(() => undefined); void Promise.all([import('./animeNotes'), import('../anime/notes').then((N) => N.notesOf(id))]).then(([v, x]) => { NV = v; notes = x; if (gone) return; draw(); focusEp(); const ask = pending('kt.anime.reviewAsk'); if (ask && Date.now() - (ask.at ?? 0) < 10 * 60e3) askReview(ask.ep); }).catch(() => undefined); void loadIndex(m); void fillersOf(m).then((x) => { fillers = x; if (x.size && !gone) draw(); }).catch(() => undefined); void import('../anime/stream').then((st) => st.streamProviders()).then((x) => { streams = x.length; if (streams && !gone) draw(); }).catch(() => undefined); } });
+  netLoad<Anime>({ host: body, signal: ctl.signal, live: () => !gone, ask: (net, part) => al.media(id, { ...net, part } as al.HybridNet), show: (m) => { if (gone) return; a = m; fromLib(true); draw(); warmSequel(m); if (!AWU) void import('./awardsUi').then((W) => { AWU = W; if (!gone && a && W.winsFor(a).length) draw(); }).catch(() => undefined); if (!MORE) void import('./animeMore').then((x) => { if (gone || MORE) return; MORE = x.animeMore(m, ctl.signal, () => { if (!gone) draw(); }); draw(); }).catch(() => undefined); if (!m.mirror && !fr) void import('./animeFranchise').then((F) => F.franchiseOf(m, ctl.signal).then((chain) => { if (chain.length > 1 && !gone) { fr = { row: F.franchiseRow, chain }; draw(); } })).catch(() => undefined); void Promise.all([import('./animeNotes'), import('../anime/notes').then((N) => N.notesOf(id))]).then(([v, x]) => { NV = v; notes = x; if (gone) return; draw(); focusEp(); const ask = pending('kt.anime.reviewAsk'); if (ask && Date.now() - (ask.at ?? 0) < 10 * 60e3) askReview(ask.ep); }).catch(() => undefined); void loadIndex(m); void fillersOf(m).then((x) => { fillers = x; if (x.size && !gone) draw(); }).catch(() => undefined); void import('../anime/stream').then((st) => st.streamProviders()).then((x) => { streams = x.length; if (streams && !gone) draw(); }).catch(() => undefined); } });
   // Downloads of this show followed as they go: each episode's bar and percentage moved in place; the page
   // redrawn when one is added, finishes or fails.
   // Downloads of this show followed as they go: each episode's own bar and words moved in place; the page redrawn
@@ -473,7 +492,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
   });
   const tick = tickCountdowns(body);
   loadProg();
-  root.dispose = () => { gone = true; auto.dispose(); ctl.abort(); window.clearInterval(tick); offTasks(); window.removeEventListener('kt-anime-watched', onWatched); window.removeEventListener('keydown', onSelKey); unSelBack?.(); dropBar?.(); };
+  root.dispose = () => { gone = true; auto.dispose(); ctl.abort(); window.clearInterval(tick); offTasks(); window.removeEventListener('kt-anime-watched', onWatched); window.removeEventListener('kt-anime-library', onLib); window.removeEventListener('keydown', onSelKey); unSelBack?.(); dropBar?.(); };
   return root;
 }
 /** A yes/no in the app's own sheet (a browser confirm() looks foreign and blocks). */
@@ -506,7 +525,8 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   const states = new Map<string, { state: 'loading' | 'done' | 'failed'; error?: string; items: TorrentResult[] }>(); let onlySrc = ''; const provs: ProviderEntry[] = [...ps];
   const resetChips = () => { onlySrc = ''; for (const p of ps) states.set(p.id, { state: 'loading', items: [] }); status.replaceChildren(...ps.map((p) => h('span', { class: 'chip small busy', dataset: { id: p.id } }, h('span', { class: 'spinner tiny' }), p.name))); };
   const list = h('div', { class: 'torrent-list stream-list' });
-  const [{ streamGroup }, { bdChip, bdEmpty }] = await Promise.all([import('./streamList'), import('./bdChip')]);
+  const [{ streamGroup, batchGroup }, { bdChip, bdEmpty }] = await Promise.all([import('./streamList'), import('./bdChip')]);
+  const [{ isBatch }, { seasonFits }, { showRefOf }] = await Promise.all([import('../streams/batch'), import('../anime/anitomy'), import('../anime/epState')]); const season = showRefOf(a, []).season;
   const BD = await import('../streams/bluray'); let bd = BD.bdOnly('anime');
   const want = getSettings().animeQuality;
   const filterOn = h('label', { class: 'switch-row small' }, h('span', { class: 'grow' }, t('animeOnlyMatching')), h('input', { type: 'checkbox', checked: true, onchange: () => redraw() }));
@@ -531,14 +551,24 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
     if (r.url || !canPick()) return main;
     return h('div', { class: 'result-wrap' }, main, h('button', { type: 'button', class: 'icon-btn result-files', title: t('pickFilesTitle'), 'aria-label': t('pickFilesTitle'), onclick: () => void add(r, true) }, icon('list')));
   };
+  /** The batches holding the episode to watch, first in the list: what the sources gave for the episode, and what they
+   *  give when asked for the whole show (`packs` — an episode's search alone brings few). */
+  const packs = new Map<string, TorrentResult[]>(); let allPacks = false; let abs: number | undefined;
+  const holdsIt = (r: TorrentResult): boolean => {
+    if (!isBatch(r)) return false; const p = parseFilename(r.title);
+    if (p.episodeEnd !== undefined && p.episode !== undefined) return [episode, abs].some((n) => n !== undefined && n >= p.episode! && n <= p.episodeEnd!);
+    return r.accuracy === 'high' || seasonFits(p, season);
+  };
   const canPick = () => !!getEngine().torrentInfo && getEngine().can.pickFiles && !(getSettings().debridDefault && getSettings().addons.includes('debrid'));
   const redraw = () => {
     const only = episode && (filterOn.querySelector('input') as HTMLInputElement).checked;
-    const keepBut = (r: TorrentResult) => (!only || r.accuracy === 'high' || matchesEpisode(parseFilename(r.title), episode)) && (!qual || (r.resolution ?? parseFilename(r.title).resolution ?? '').startsWith(qual));
+    const quality = (r: TorrentResult) => !qual || (r.resolution ?? parseFilename(r.title).resolution ?? '').startsWith(qual);
+    const keepBut = (r: TorrentResult) => (!only || r.accuracy === 'high' || matchesEpisode(parseFilename(r.title), episode)) && quality(r);
     const keep = (r: TorrentResult) => keepBut(r) && (!bd || BD.isBluRay(r.title));
     // (By seeders or size: «Blu-ray first» kept over that order too.)
     const bdFirst = (x: TorrentResult[]) => (bluRayFirstOn() ? BD.bluRayFirst(x, (r) => r.title) : x);
-    const order = (rs: TorrentResult[]) => { const x = rank(rs.filter(keep), want); return sort === 'seeds' ? bdFirst([...x].sort((p, q) => q.seeders - p.seeders)) : sort === 'size' ? bdFirst([...x].sort((p, q) => q.size - p.size)) : x; };
+    // (`any`: the batches' own group, chosen already: only the quality and Blu-ray choices apply.)
+    const order = (rs: TorrentResult[], any = false) => { const x = rank(rs.filter(any ? (r) => quality(r) && (!bd || BD.isBluRay(r.title)) : keep), want); return sort === 'seeds' ? bdFirst([...x].sort((p, q) => q.seeders - p.seeders)) : sort === 'size' ? bdFirst([...x].sort((p, q) => q.size - p.size)) : x; };
     status.querySelectorAll<HTMLElement>('.chip[data-id]').forEach((c) => c.classList.toggle('on', c.dataset.id === onlySrc));
     const shownPs = provs.filter((p) => !onlySrc || p.id === onlySrc);
     // (Counted, and «none» said, over the sources shown: one source picked with no Blu-ray says so too.)
@@ -546,11 +576,12 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
     bdBox.replaceChildren(...(all.length ? [bdChip(bd, bdN, () => { bd = !bd; BD.setBdOnly('anime', bd); redraw(); })] : []));
     const best = rank(shownPs.flatMap((p) => states.get(p.id)?.items ?? []).filter(keep), want)[0];
     const groups = shownPs.map((p) => { const st = states.get(p.id) ?? { state: 'loading' as const, items: [] }; const rs = order(st.items); return streamGroup({ id: p.id, name: p.name, state: st.state, error: st.error, count: rs.length, rows: rs.slice(0, 60).map(row) }); });
-    list.replaceChildren(...(best ? [streamGroup({ id: 'best', name: t('animeBest'), state: 'done', count: 1, rows: [row(best)], cls: 'stream-best' })] : []), ...groups);
+    const had = new Set<string>(); const top = mode === 'stream' && episode ? order(shownPs.flatMap((p) => [...(states.get(p.id)?.items ?? []), ...(packs.get(p.id) ?? [])]).filter((r) => { const k = r.hash || r.url || r.link; return holdsIt(r) && !had.has(k) && !!had.add(k); }), true) : [];
+    list.replaceChildren(...(top.length ? [batchGroup(top.map(row), allPacks, () => { allPacks = true; redraw(); })] : []), ...(best ? [streamGroup({ id: 'best', name: t('animeBest'), state: 'done', count: 1, rows: [row(best)], cls: 'stream-best' })] : []), ...groups);
     // (Only Blu-ray and none: said so, with every release back, or the sources asked again with «BD» added.)
     const term = nameIn.value.trim();
     if (bd && !bdN && pool.some(keepBut) && !status.querySelector('.busy')) list.prepend(bdEmpty(() => { bd = false; BD.setBdOnly('anime', false); redraw(); }, !term || /\bBD$/i.test(term) ? undefined : () => { nameIn.value = `${term} BD`; void run(nameIn.value); }));
-    else if (!all.some(keep) && !status.querySelector('.busy')) list.append(h('p', { class: 'empty small' }, t('noResults')));
+    else if (!all.some(keep) && !top.length && !status.querySelector('.busy')) list.append(h('p', { class: 'empty small' }, t('noResults')));
   };
   /** One release added: a batch (or any torrent, when asked) shows its files first — this episode's ticked. */
   const add = async (r: TorrentResult, choose = false) => {
@@ -562,14 +593,14 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
         if (episode && r.hash && !choose) {
           const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(meta as Task['meta'])).catch(() => undefined);
           const via = await import('../downloads/viaDebrid').then((D) => D.addViaDebrid({ infoHash: r.hash, fileIdx: r.fileIdx }, { hint: { season: null, episode }, meta: meta as Task['meta'], ...(dir ? { dir } : {}) })).catch(() => null);
-          if (via) { toast(t('dlViaDebrid', { service: (await import('../debrid')).DEBRID_NAMES[via.meta?.debrid as 'torbox'] ?? via.meta?.debrid ?? '' }), 'info', 4000); void import('../anime/watch').then((w) => w.rememberPick(a.id, r)); void import('../ui/dlFloat').then((m) => m.downloadStarted(via, r.title)); sh.close(); return; }
+          if (via) { toast(t('dlViaDebrid', { service: (await import('../debrid')).DEBRID_NAMES[via.meta?.debrid as 'torbox'] ?? via.meta?.debrid ?? '' }), 'info', 4000); void import('../anime/watch').then((w) => w.rememberPick(a.id, r, episode || undefined)); void import('../ui/dlFloat').then((m) => m.downloadStarted(via, r.title)); sh.close(); return; }
         }
         const { sendToDebrid } = await import('../debrid/transfers'); const d = await sendToDebrid(source, { meta }); toast(d.kind === 'cloud' ? t('debridSent', { name: d.name }) : t('taskAdded', { name: d.name }), 'info', 5000, { label: t('toastShow'), run: () => navigate('/') }); sh.close(); return; }
       if (mode === 'stream') {
         // (Watched now: the file chosen first when asked; played while it comes; the release remembered.)
         let pick = r;
         if (choose && !r.url && canPick()) { const { pickFiles } = await import('./pickFiles'); const got = await pickFiles(source, r.title, episode ? [episode] : []); if (got === null) return; if (got !== 'all' && got.length) pick = { ...r, fileIdx: got[0] }; }
-        sh.close(); const w = await import('../anime/watch'); w.rememberPick(a.id, r); await w.watchEpisode(a, episode, `${titleOf(a)}${episode ? ` · ${t('episodeN', { n: episode })}` : ''}`, pick, () => void torrentSheet(a, episode, 'stream')); return;
+        sh.close(); const w = await import('../anime/watch'); w.rememberPick(a.id, r, episode || undefined); await w.watchEpisode(a, episode, `${titleOf(a)}${episode ? ` · ${t('episodeN', { n: episode })}` : ''}`, pick, () => void torrentSheet(a, episode, 'stream')); return;
       }
       let files: number[] | undefined = !r.url && r.fileIdx !== undefined && episode ? [r.fileIdx] : undefined;
       if (!r.url && canPick()) {
@@ -584,18 +615,22 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
       // (AN3-E) The show's own folder under the layout, when one is set (the root checked first).
       const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(meta as Task['meta']));
       const tk = await getEngine().add({ source, name: r.url ? r.title : undefined, sequential: !!r.url, files, meta, ...(dir ? { dir } : {}) });
-      void import('../anime/watch').then((w) => w.rememberPick(a.id, r));
+      void import('../anime/watch').then((w) => w.rememberPick(a.id, r, episode || undefined));
       // (Downloaded in the background: the show's page stays; «Show» goes to the download.)
       void import('../ui/dlFloat').then((m) => m.downloadStarted(tk, r.title)); sh.close();
     } catch (e) { toast(t('taskFailed', { error: String((e as Error).message ?? e) }), 'error', 5000); }
   };
-  const base = await buildQuery(a, episode); let token = 0;
+  const base = await buildQuery(a, episode); let token = 0; abs = base.absoluteEpisodeNumber;
   nameIn.value = base.titles[0] ?? '';
   altTitles.replaceChildren(...base.titles.slice(0, 6).map((n) => h('button', { type: 'button', class: 'chip small', dir: 'auto', onclick: () => { nameIn.value = n; void run(n); } }, n)));
   async function run(name: string): Promise<void> {
-    const my = ++token; all = []; list.replaceChildren(); resetChips();
+    const my = ++token; all = []; packs.clear(); list.replaceChildren(); resetChips();
     // (The show's own titles at first; a name typed by hand replaces them, and the sources search by it.)
     const q = name && name !== base.titles[0] ? { ...base, titles: [name, ...base.titles.filter((x) => x !== name)], query: name } : base;
+    // (To watch one episode: the sources asked for the show's batches too; a source that fails there has said so already.)
+    const whole = mode === 'stream' && episode && a.format !== 'MOVIE' && a.episodes !== 1 ? searchAll({ ...q, episode: 0, absoluteEpisodeNumber: undefined }, (p: ProviderEntry, res) => {
+      if (my !== token || res instanceof Error) return; const got = res.filter(isBatch); if (got.length) { packs.set(p.id, got); redraw(); }
+    }).catch(() => undefined) : null;
     await searchAll(q, (p: ProviderEntry, res) => {
       if (my !== token) return;
       const chip = status.querySelector<HTMLElement>(`[data-id="${CSS.escape(p.id)}"]`);
@@ -605,7 +640,8 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
       if (!(res instanceof Error)) { all = all.concat(res); redraw(); }
       else redraw();
     });
-    if (my === token && !all.length) list.replaceChildren(h('div', { class: 'empty small' }, h('p', null, t('noResultsTryName')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { nameIn.focus(); nameIn.select(); } }, icon('pen'), t('searchByName')), h('button', { type: 'button', class: 'btn text small', onclick: () => { sh.close(); navigate(`/search?q=${encodeURIComponent(`${nameIn.value.trim() || titleOf(a)}${episode ? ` ${String(episode).padStart(2, '0')}` : ''}`)}`); } }, icon('magnet'), t('searchEverywhere'))));
+    if (!all.length) await whole;
+    if (my === token && !all.length && ![...packs.values()].flat().some(holdsIt)) list.replaceChildren(h('div', { class: 'empty small' }, h('p', null, t('noResultsTryName')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { nameIn.focus(); nameIn.select(); } }, icon('pen'), t('searchByName')), h('button', { type: 'button', class: 'btn text small', onclick: () => { sh.close(); navigate(`/search?q=${encodeURIComponent(`${nameIn.value.trim() || titleOf(a)}${episode ? ` ${String(episode).padStart(2, '0')}` : ''}`)}`); } }, icon('magnet'), t('searchEverywhere'))));
   }
   await run('');
 }
@@ -680,10 +716,11 @@ function episodeSheet(a: Anime, n: number, title: string, thumb: string | undefi
       row('info', t('details'), '', () => navigate(`/task/${encodeURIComponent(got.id)}`));
     } else {
       // (Watch now says what it will play: the batch picked before, gone on in — or the best release found.)
-      const watchRow = h('button', { type: 'button', class: 'dest-row primary', onclick: () => { sh.close(); void import('../anime/watch').then((m) => m.watchEpisode(a, n, `${show} · ${t('episodeN', { n })}`, undefined, back)); } }, icon('play'), h('span', { class: 'grow' }, h('span', null, t('epWatchNow')), h('small', { class: 'src watch-hint', dir: 'auto' }, t(getSettings().animeWatchAuto ? 'epWatchNowHint' : 'epWatchPickHint'))));
+      const same = sameBatch(`anime:${a.id}`, 1, n);
+      const watchRow = h('button', { type: 'button', class: 'dest-row primary', onclick: () => { sh.close(); void import('../anime/watch').then((m) => m.watchEpisode(a, n, `${show} · ${t('episodeN', { n })}`, undefined, back)); } }, icon('play'), h('span', { class: 'grow' }, h('span', null, t(same ? 'watchSameBatch' : 'epWatchNow')), h('small', { class: 'src watch-hint', dir: 'auto' }, same ? same.title : t(getSettings().animeWatchAuto ? 'epWatchNowHint' : 'epWatchPickHint'))));
       sh.body.append(watchRow);
-      void import('../anime/watch').then((m) => m.watchPlan(a, n)).then((plan) => { const hint = watchRow.querySelector('.watch-hint'); if (hint && plan.picked) hint.textContent = t('epWatchContinue', { name: plan.picked.title }); });
-      row('magnet', t('epChooseToWatch'), t('epChooseToWatchHint'), () => void torrentSheet(a, n, 'stream'));
+      void import('../anime/watch').then((m) => m.watchPlan(a, n)).then((plan) => { const hint = watchRow.querySelector('.watch-hint'); if (hint && plan.picked && !same) hint.textContent = t('epWatchContinue', { name: plan.picked.title }); });
+      row('magnet', t(same ? 'epOtherSource' : 'epChooseToWatch'), t('epChooseToWatchHint'), () => void torrentSheet(a, n, 'stream'));
       void import('../anime/stream').then((st) => st.streamProviders()).then((ps) => { if (ps.length && sh.el.isConnected) row('globe', t('streamWatch'), t('epOnlineHint'), () => void import('./animeStream').then((m) => m.streamSheet(a, n))); });
       row('download', t('epDownloadBest'), t('epDownloadBestHint'), () => void (async () => {
         const { findBest } = await import('../anime/watch');

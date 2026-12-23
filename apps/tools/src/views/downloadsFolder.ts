@@ -19,7 +19,7 @@ export function savingToSheet(defDir: string, changed: () => void): void {
         if (!d) return; updateSettings({ downloadDir: d }); const ok = await import('./folderAccess').then((m) => m.ensureFolderAccess(d!)); if (ok) toast(t('folderPicked', { dir: d })); draw(); changed();
       } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
     };
-    const open = () => { if (!dir) return; if (desk?.openPath) void desk.openPath(dir).catch((e) => toast(String((e as Error).message ?? e), 'error')); else void import('./folder').then((m) => { sh.close(); m.folderSheet(dir); }); };
+    const open = () => { if (!dir) return; if (desk?.openPath) void desk.openPath(dir).catch((e) => toast(String((e as Error).message ?? e), 'error')); else void import('./folder').then((m) => { sh.close(); if (!m.filesAt(dir)) m.folderSheet(dir); }); };
     const slot = h('div', { class: 'dl-layout-slot' }); void import('./dlLayoutUi').then((m) => slot.replaceChildren(m.layoutBlock(draw)));
     sh.body.replaceChildren(
       h('p', { class: 'src dl-saving-path', dir: 'ltr' }, s.downloadDir || defDir || t('defaultFolder')),

@@ -13,6 +13,7 @@ import type { Session } from '../../streams/gather';
 import type { WatchTarget } from '../../streams/autoplay';
 import { openMenu } from '../menu/host';
 import { applyFilters, isCurrent, NO_FILTERS, PAGE, QUALITY_LABEL, type Filters } from '../pc/streamFilter';
+import { streamOfBatch } from '../../streams/batch';
 import type { StreamsHost } from '../pc/streams';
 
 let keptMode: Filters['mode'] = 'both';
@@ -63,7 +64,7 @@ export function openPhoneStreams(host: StreamsHost, o: { title?: string; stack?:
   const wide = (label: string, run: () => void, ic?: string) => h('button', { type: 'button', class: 'btn tonal kt-pst-wide', onclick: run }, ic ? icon(ic) : null, label);
   function draw() {
     if (gone) return;
-    const items = all(); const v = applyFilters(items, f, cachedOf, hasDebrid); f = v.filters;
+    const items = all(); const v = applyFilters(items, f, cachedOf, hasDebrid, w?.episode !== undefined ? streamOfBatch : undefined); f = v.filters;
     const nowItem = items.find((s) => isCurrent(s, host.current)) ?? null;
     const l = nowItem ? [nowItem, ...v.list.filter((s) => s !== nowItem)] : v.list;
     refresh.disabled = loading() || !w; refresh.classList.toggle('spin', loading());

@@ -68,8 +68,11 @@ export function getDirPref(): DirPref {
 export function setDirPref(d: DirPref): void {
   if (d === 'auto') localStorage.removeItem('kr.dir'); else localStorage.setItem('kr.dir', d);
   applyDocumentLang();
-  listeners.forEach((fn) => fn(current));
+  relabel();
 }
+/** What is written in the interface's language drawn again in the same language: the digits, the size units or the
+ *  direction chosen anew. */
+export function relabel(): void { listeners.forEach((fn) => fn(current)); }
 
 /** Touch-first device (phone/tablet) — hides keyboard-only hints. */
 export function isTouchDevice(): boolean {

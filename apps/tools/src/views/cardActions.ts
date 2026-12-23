@@ -1,7 +1,5 @@
-// A title card's own menu rows (Harbor's card menu): mark watched or unwatched, the watchlist (AniList's Planning for an
-// anime), new episodes downloaded by themselves, the title's page in the browser, «Share as link» and, on a «continue
-// watching» card that streams, its link copied. Each change is offered back with Undo. The anime rows that write to
-// AniList are there only while an AniList account is linked (nothing is sent otherwise).
+// A title card's own menu rows: mark watched or unwatched (the library and the status are views/libActions.ts's), new episodes downloaded by themselves, the title's page in the browser, «Share as link» and, on a «continue
+// watching» card that streams, its link copied. Each change is offered back with Undo.
 import { toast } from '../ui/dom';
 import { t } from '../i18n';
 import { offerUndo } from '../ui/undo';
@@ -37,12 +35,6 @@ export function webPageOf(item: Item): string | null {
 async function tvRows(item: Item): Promise<MenuRow[]> {
   const lib = await import('../tv/library'); const type = item.type ?? 'series'; const series = type === 'series';
   const rows: MenuRow[] = [];
-  const onWl = lib.inWatchlist(item.id);
-  rows.push({ icon: onWl ? 'check' : 'bookmark', label: onWl ? t('cmWlRemove') : t('tvAddWatchlist'), run: () => {
-    const m = { id: item.id, type, name: item.name, poster: item.poster, year: item.year, imdbRating: item.rating, genres: [] };
-    const on = lib.toggleWatchlist(m); remount();
-    offerUndo(on ? t('tvAddedWl') : t('tvRemovedWl'), () => { lib.toggleWatchlist(m); remount(); });
-  } });
   // (A series' own mark stands for «all watched»; «Mark all watched» also marks each aired episode.)
   const watched = lib.isSeen(item.id);
   rows.push({ icon: watched ? 'eyeOff' : 'eye', label: watched ? t('cmUnwatched') : series ? t('cmAllWatched') : t('cmWatched'), run: () => void (async () => {
@@ -78,14 +70,20 @@ async function animeRows(item: Item): Promise<MenuRow[]> {
       const e = a.entry; const done = e?.status === 'COMPLETED';
       const write = async (want: import('../anilist').AlEntry, msg: string) => {
         const r = await al.saveOrQueue(id, want, e ?? null); remount();
-        offerUndo(msg, () => void (e ? al.saveOrQueue(id, e, r.entry) : r.entry.id ? al.remove(r.entry.id) : Promise.resolve()).then(remount).catch(fail));
+        offerUndo(msg, () => void (e ? al.saveOrQueue(id, e, r.entry) : r.entry.id ? al.remove(r.entry.id, id) : Promise.resolve()).then(remount).catch(fail));
       };
-      if (!e) rows.push({ icon: 'bookmark', label: t('cmPlanAdd'), run: () => void write({ status: 'PLANNING', progress: 0, score: 0 }, t('apAddedPlanning')).catch(fail) });
-      else if (e.status === 'PLANNING' && e.id) { const eid = e.id; rows.push({ icon: 'check', label: t('cmPlanRemove'), run: () => void al.remove(eid).then(() => { remount(); offerUndo(t('cmPlanRemoved'), () => void al.saveOrQueue(id, { ...e, id: undefined }, null).then(remount).catch(fail)); }).catch(fail) }); }
       rows.push(done
         ? { icon: 'eyeOff', label: t('cmUnwatched'), run: () => void write({ ...e!, status: 'PLANNING', progress: 0 }, t('cmMarkedUnwatched', { name: named(item.name) })).catch(fail) }
         : { icon: 'eye', label: t('cmWatched'), run: () => void write({ status: 'COMPLETED', progress: a.episodes ?? e?.progress ?? 0, score: e?.score ?? 0, ...(e?.startedAt ? { startedAt: e.startedAt } : {}) }, t('cmMarkedWatched', { name: named(item.name) })).catch(fail) });
     }
+  } else {
+    // (No account: the same mark in the app's own library.)
+    const L = await import('../anime/myLibrary'); const was = L.entry(id); const done = was?.status === 'COMPLETED';
+    rows.push({ icon: done ? 'eyeOff' : 'eye', label: t(done ? 'cmUnwatched' : 'cmWatched'), run: () => void (async () => {
+      if (done) L.change(id, { status: 'PLANNING', progress: 0 });
+      else { const eps = was?.eps ?? (await al.media(id).catch(() => null))?.episodes ?? undefined; L.add({ id, name: item.name, cover: item.poster, eps }); L.change(id, { status: 'COMPLETED' }); }
+      offerUndo(t(done ? 'cmMarkedUnwatched' : 'cmMarkedWatched', { name: named(item.name) }), () => { if (was) L.restore(was); else L.take(id, false); });
+    })().catch(fail) });
   }
   if (getSettings().addons.includes('anime')) {
     const auto = await import('../anime/auto'); const r = auto.ruleOf(id); const on = !!r?.enabled;

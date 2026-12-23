@@ -17,8 +17,9 @@ import { t, formatBytes, formatDate, formatDateShort, formatRowDate, localDigits
 /** A count of files standing alone: «العدد: 2» in Arabic, «2 files» elsewhere. */
 const countLabelFiles = (n: number): string => (getLang() === 'ar' ? countLabel(n) : countFiles(n));
 import { ktPlugin, listen, nativePlatform } from '../native';
-import { navigate, previousPath, goPrev } from '../router';
+import { navigate, replaceAddress, previousPath, goPrev, isVisit, lastMove, parseRoute } from '../router';
 import { onBack as onBackStep } from '../ui/backstack';
+import { leavePlace } from '../ui/backnav';
 import { lazyThumb, placeImg, drawThumb, pcThumbable, pcVideo, dropThumbs } from '../ui/thumbs';
 import { mpvOnly, videoStill } from '../ui/videoStill';
 import { mimeMatches, mimeOfName, pickResult, kindsAsked, type PickRequest } from './pickLogic';
@@ -266,7 +267,7 @@ const pickRecent = (): string[] => readJson<string[]>(PICK_RECENT, []).filter((x
 export type PickMode = { req: PickRequest; done: (paths: string[]) => void | Promise<string[] | { refused: string[]; why?: string } | void>; cancel: () => void };
 type PaneOpts = { embedded?: boolean; side?: 'a' | 'b'; peer?: () => Pane | null; pick?: PickMode; /** Opened by another app («Open with»): its folders walked inside the page; Back at `start` hands back to that app. */ handedIn?: { start: string; leave: () => void } };
 /** Two panes when the reader asked and the screen is wide enough, else one. */
-export function filesView(route: { p?: string; save?: string; c?: string }): HTMLElement {
+export function filesView(route: { p?: string; save?: string; c?: string; f?: string }): HTMLElement {
   const wide = () => window.matchMedia('(min-width: 840px)').matches;
   if (!prefs.dual || !wide() || route.save || route.c) return filesPane(route);
   let a: Pane | null = null, b: Pane | null = null;
@@ -278,7 +279,7 @@ export function filesView(route: { p?: string; save?: string; c?: string }): HTM
   root.dispose = () => { mq.removeEventListener('change', onChange); a?.dispose?.(); b?.dispose?.(); };
   return root;
 }
-export function filesPane(route: { p?: string; save?: string; c?: string }, po: PaneOpts = {}): Pane {
+export function filesPane(route: { p?: string; save?: string; c?: string; f?: string }, po: PaneOpts = {}): Pane {
   // (A picker, like a pane beside another, keeps the address as it is: its folders are walked inside the page.)
   const pk = po.pick; const quiet = !!po.embedded || !!pk || !!po.handedIn;
   // (Another app's picker: like the reference pickers, a list with each folder's count and date — its own view.)
@@ -296,7 +297,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   const shelfEl = h('div', { class: 'files-shelf', hidden: true });
   // (What is on the clipboard, while it is: how many — or the one's name —, copied or to be moved, Paste here and Cancel.)
   const clipBar = h('div', { class: 'files-clipbar', role: 'toolbar', 'aria-label': t('filesClipboard'), hidden: true });
-  const backBtn = iconButton('back', t('back'), () => { backStep(); }); backBtn.classList.add('files-back'); backBtn.hidden = true;
+  const backBtn = iconButton('back', t('back'), () => { if (!backStep()) leavePlace(); }); backBtn.classList.add('files-back'); backBtn.hidden = true;
   const titleEl = h('span', { class: 'files-title' }, t('navFiles')); const subEl = h('small', { class: 'files-sub' });
   // (A phone's header: the folder's name, its parent's path under it; a tap opens the folders above — the crumbs, as a drop-down.)
   const pathEl = h('small', { class: 'files-path', dir: 'ltr' }, h('bdi', null)); const phoneNow = () => !document.documentElement.classList.contains('pc');
@@ -403,8 +404,10 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   const scrollNow = (): number => Math.max(window.scrollY, body.scrollTop);
   let movedOn = false; // (this page has gone elsewhere: its scroll was kept then, not again when it is taken down)
   const keepScroll = () => { if (movedOn) return; const k = collection ? `c:${collection}` : at; if (k && shownAt === k) scrollMemo.set(k, scrollNow()); };
-  const go = (path: string, how: 'push' | 'replace' | 'back' = 'push') => { if (gone) return; keepScroll(); collection = null; path = mendScheme(path); const was = at; at = /^[a-z]+:\/\/$/.test(path) ? path : /^(\/|[A-Za-z]:\/)/.test(path) ? resolvePath(path) : path.replace(/\/+$/, '') || '/'; if (po.side === 'b') prefs.lastB = at; else if (!pk) prefs.last = at; savePrefs(); picked.clear(); selecting = false; search.value = ''; query = ''; search.hidden = true; try { pcCtl?.bar(); } catch { /* drawn again with the listing */ } if (!quiet) { movedOn = true; if (how === 'back') goPrev(); else navigate(`/files?p=${encodeURIComponent(at)}`, how === 'replace' || was === at); } void load(); };
-  const openCollection = (kind: string) => { if (gone) return; keepScroll(); collection = kind; picked.clear(); selecting = false; query = ''; search.hidden = true; if (!quiet) { movedOn = true; navigate(`/files?c=${kind}`); } void load(); };
+  // (The tab opened without a folder in its address — the one left last —: named in it before going on, so that Back finds it.)
+  const nameIt = () => { if (!quiet && !collection && !route.p && !movedOn) replaceAddress(`/files?p=${encodeURIComponent(at)}`); };
+  const go = (path: string, how: 'push' | 'replace' | 'back' = 'push') => { if (gone) return; keepScroll(); nameIt(); collection = null; path = mendScheme(path); const was = at; at = /^[a-z]+:\/\/$/.test(path) ? path : /^(\/|[A-Za-z]:\/)/.test(path) ? resolvePath(path) : path.replace(/\/+$/, '') || '/'; if (po.side === 'b') prefs.lastB = at; else if (!pk && (quiet || !isVisit())) prefs.last = at; savePrefs(); picked.clear(); selecting = false; search.value = ''; query = ''; search.hidden = true; try { pcCtl?.bar(); } catch { /* drawn again with the listing */ } if (!quiet) { movedOn = true; if (how === 'back') goPrev(); else navigate(`/files?p=${encodeURIComponent(at)}`, how === 'replace' || was === at); } void load(); };
+  const openCollection = (kind: string) => { if (gone) return; keepScroll(); nameIt(); collection = kind; picked.clear(); selecting = false; query = ''; search.hidden = true; if (!quiet) { movedOn = true; navigate(`/files?c=${kind}`); } void load(); };
   /** The place above `p`: the folder up; inside an archive the folder up there, and from its top the folder that holds
    *  the archive; null at a storage's top (the top of Files). */
   const upOf = (p: string): string | null => {
@@ -414,15 +417,24 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
     const up = parentOf(p); return up && up !== p ? up : null;
   };
   /** Up one place, by Back: through the history when the place above is the step before (so Forward still works). */
-  const goUp = (to: string) => { const url = `/files?p=${encodeURIComponent(mendScheme(to))}`; go(to, !quiet && previousPath() === url ? 'back' : 'replace'); };
-  /** One step of Back inside Files: what is open first (the selection, the filter), then up a folder — out of an archive to
-   *  the folder that holds it — to the top of Files; false there (Files is left for where the reader came from). */
+  const goUp = (to: string) => { const was = previousPath(); const r = was === undefined ? null : parseRoute(`#${was}`); go(to, !quiet && r?.name === 'files' && !r.c && r.p === mendScheme(to) ? 'back' : 'replace'); };
+  /** Where the page was opened by a link («Browse», «Show in folder»): Back never climbs above it. (Panes beside each other
+   *  or handed in, whose folders are not in the address.) */
+  const startAt = quiet && isVisit() ? at : null;
+  /** One step of Back inside Files: what is open first (the path's menu, the selection, the clipboard, the filter), then to
+   *  the folder this one was opened from; the first one — the tab taken up again — goes up a folder at a time (out of an
+   *  archive to the folder that holds it) to the top of Files. False where Files is left for where the reader came from. */
   const backStep = (): boolean => {
     if (gone || !root.isConnected) return false;
+    if (pathOpen) { setPath(false); return true; }
     if (selecting) { leaveSel(); return true; }
     if (phoneNow() && !pk && clipboard && !clipboard.busy && canJobs() && at === clipAt && !isArc(at)) { clipAt = ''; setClip(null); return true; } // (a phone's paste bar, in the folder where it was filled: Back only puts the clipboard down; walking on, Back walks up)
     if (ew) { ew.close(); return true; }
     if (!search.hidden) { search.value = ''; query = ''; search.hidden = true; draw(); return true; }
+    return placeBack();
+  };
+  const placeBack = (): boolean => {
+    if (quiet ? at === startAt : previousPath() !== undefined) return false;
     if (collection) { const back = prefs.last && !prefs.last.startsWith('c:') ? prefs.last : roots[0]?.path; if (back) { goUp(back); return true; } return false; }
     const up = upOf(at); if (up) { goUp(up); return true; }
     return false;
@@ -469,6 +481,8 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
     status.textContent = note; if (missing) listEl.append(stateCard('gone'));
     if (!quiet && !collection && !missing) keepResume(po.side === 'b' ? { b: at } : { at, y });
     if (y) requestAnimationFrame(() => { if (stale()) return; window.scrollTo(0, y); body.scrollTop = y; });
+    // («Show in folder»: the item itself in the middle of the screen, marked a moment — once, not when come back to.)
+    if (route.f && first && lastMove() !== 'pop') { const f = entries.find((x) => x.name === route.f); if (f) { if (!rowEls.get(f.path)?.el?.isConnected) draw(0, f.path); requestAnimationFrame(() => { const el = rowEls.get(f.path)?.el; if (stale() || !el) return; el.scrollIntoView({ block: 'center' }); el.classList.add('files-found'); setTimeout(() => el.classList.remove('files-found'), 2600); }); } }
   };
   const shown = (): Entry[] => { if (pcCtl) sortOver = pcCtl.sortSet(); const re = kindRe(); const list = entries.filter((e) => (!re || e.dir || re.test(e.ext ?? '')) && (!query || fold(e.name).includes(query))); return collection ? list.sort((a, b) => b.mtime - a.mtime) : sortEntries(list); };
   // ---- columns of the grid and the gallery: pinched (phone) or Ctrl + wheel (computer), kept per view and kind of folder
@@ -1594,7 +1608,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   /** What the computer's file manager (views/filesPc.ts) may reach of this pane. */
   const pcHost = (): import('./filesPc').PcHost => ({
     root, body, listEl, side: po.side, dual: !!po.embedded, peer: () => po.peer?.() ?? null,
-    at: () => at, go: (p, how = 'push') => go(p, how), goUp: () => { const up = upOf(at); if (up) goUp(up); }, upOf: () => (collection ? null : upOf(at)), load: () => void load(), roots: () => roots,
+    at: () => at, back: placeBack, visit: () => at === startAt, go: (p, how = 'push') => go(p, how), goUp: () => { const up = upOf(at); if (up) goUp(up); }, upOf: () => (collection ? null : upOf(at)), load: () => void load(), roots: () => roots,
     shown, entries: () => entries, picked, setSel: (ps) => { picked.clear(); for (const x of ps) picked.add(x); selecting = picked.size > 0; applySel(); drawSel(); },
     open: (e) => void open(e), itemMenu: (e, ev) => itemSheet(e, ev), rowOf: (p) => rowEls.get(p)?.el, redraw: () => draw(window.scrollY),
     ensure: (p) => { let el = rowEls.get(p)?.el; if (!el?.isConnected) { draw(0, p); el = rowEls.get(p)?.el; } el?.scrollIntoView({ block: 'nearest' }); el?.focus({ preventScroll: true }); },

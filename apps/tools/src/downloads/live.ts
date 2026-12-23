@@ -37,6 +37,7 @@ export function steadyEta(x: Task): number | undefined {
 }
 /** A download waiting to ask again (the engine's retryAt / retryWhy): its words and the seconds left; null when not waiting. */
 export function retryLine(x: Task, fmt: (s: number) => string): string | null {
-  if (x.state !== 'downloading' || !x.retryAt) return null; const left = Math.ceil((x.retryAt - Date.now()) / 1000); if (left <= 0) return null;
+  if (x.state !== 'downloading' || !x.retryAt) return null; if (x.retryWhy === 'offline') return t('waitNetwork');
+  const left = Math.ceil((x.retryAt - Date.now()) / 1000); if (left <= 0) return null;
   const tm = fmt(left); return x.retryWhy === 'net' ? t('retryNetIn', { t: tm }) : /^HTTP (429|503|502|504)$/.test(x.retryWhy ?? '') ? t('retryBusyIn', { t: tm }) : t('retryIn', { t: tm });
 }

@@ -67,7 +67,7 @@ function fakeShell(fault) {
     pathInfo: async (p) => ({ exists: files.has(p), dir: false, size: (files.get(p) || '').length }),
     exists: async (ps) => ps.map((p) => files.has(p)),
     videoUpdate: async () => { const tag = st.served.version; if (tag !== st.yt) await fetchYt(false); return { version: st.yt, latest: tag, updated: true }; },
-    videoBinary: async () => ({ path: '/x/bin/yt-dlp', managed: true, olds: [...st.olds], min: '2025.01.01' }),
+    videoBinary: async () => ({ path: '/x/bin/yt-dlp', managed: true, olds: [...st.olds], min: '2025.11.12' }),
     videoRollback: async () => { const o = st.olds.shift(); if (!o) throw new Error('nothing to roll back to'); st.yt = o; return { version: o }; },
     galleryReady: async () => ({ ready: !!st.gdl, version: st.gdl }),
     galleryList: async (o) => { st.gdl = '1.30.2'; if (/fail/.test(o.url)) throw new Error("[gallery-dl][error] No suitable extractor found for '" + o.url + "'"); return { title: 'Fake gallery', items: [{ name: 'one.jpg' }, { name: '2.png', headers: { Referer: 'https://fake.test/' } }] }; },
@@ -175,7 +175,7 @@ function pretendIpc() {
       case 'kt_video_version': return { version, ready: true };
       case 'kt_video_info': return window.__jsMissing && !window.__deno ? { ...raw, jsRuntime: 'missing' } : raw;
       case 'kt_is_video_host': return /youtube\.com/.test(a.u);
-      case 'kt_video_binary': return { path: '/home/u/.local/share/kt/bin/yt-dlp', managed: true, olds, min: '2025.01.01' };
+      case 'kt_video_binary': return { path: '/home/u/.local/share/kt/bin/yt-dlp', managed: true, olds, min: '2025.11.12' };
       case 'kt_video_rollback': version = olds[0]; olds = []; return { version };
       case 'kt_video_update': return Promise.reject('kt-video:rolledback:yt-dlp:2025.12.01');
       case 'kt_add': {

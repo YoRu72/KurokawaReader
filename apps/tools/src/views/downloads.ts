@@ -20,7 +20,7 @@ import { historyOf, sparkline } from './taskspark';
 import { torEngineBadge } from './engineInfo';
 import { offerUndo } from '../ui/undo';
 import { onBack } from '../ui/backstack';
-import { plainEngineError, failureOf, retryWhenOnline, type Failure } from '../downloads/errors';
+import { plainEngineError, failureOf, retryWhenOnline, videoWords, videoWordsReady, type Failure } from '../downloads/errors';
 import { nameNodes, setName, nameDir } from '../ui/fileName';
 // (undo-redo) Downloads taken off the list with an Undo are only held out of sight until it is over — every kind,
 // a video or a .torrent's too, which the trash cannot put back —, then removed for real; Undo shows them again as
@@ -67,8 +67,12 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     recovery.hidden = recoveryDismissed || !cut.length; if (recovery.hidden) return;
     recovery.replaceChildren(icon('info'), h('span', { class: 'grow' }, t('recoveryNote', { n: countNum(cut.length) })),
       h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { recoveryDismissed = true; recovery.hidden = true; for (const x of cut) { try { await getEngine().resume(x.id); } catch { /* one at a time */ } } } }, icon('play'), t('resumeAll')),
-      h('button', { type: 'button', class: 'btn text small', onclick: () => { recoveryDismissed = true; recovery.hidden = true; } }, t('dismiss')));
+      h('button', { type: 'button', class: 'btn text small', onclick: () => { recoveryDismissed = true; recovery.hidden = true; } }, t('dismiss')),
+      batteryLimited ? h('span', { class: 'recovery-more' }, h('span', { class: 'grow' }, t('recoveryBattery')), h('button', { type: 'button', class: 'btn text small', 'data-act': 'battery', onclick: () => void batteryPlug()?.screenPermission?.({ what: 'battery' }) }, t('recoveryBatteryOpen'))) : '');
   };
+  // (An Android phone that limits the app's battery is the usual reason: said with the way to lift it.)
+  let batteryLimited = false; const batteryPlug = () => ktPlugin() as unknown as { screenStatus?(): Promise<{ battery?: boolean }>; screenPermission?(o: { what: string }): Promise<unknown> } | null;
+  if (nativePlatform() === 'android') void Promise.resolve(batteryPlug()?.screenStatus?.()).then((s) => { if (s?.battery === false) { batteryLimited = true; drawRecovery(); } }).catch(() => undefined);
   const fab = h('button', { type: 'button', class: 'fab', 'aria-label': t('addDownload'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; void import('./fabMenu').then((m) => m.fabMenu(b)); } }, icon('plus'), h('span', null, t('addDownload')));
   const title = h('div', { class: 'title' }, h('span', null, t('navDownloads')), h('small', { class: 'count' }));
   const phone = !document.documentElement.classList.contains('pc');
@@ -218,6 +222,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   let places = new Map<string, number>();
   const draw = () => {
     places = queuePlaces(tasks);
+    if (!videoWordsReady() && tasks.some((x) => x.kind === 'video' && x.state === 'failed')) void videoWords().then(draw, () => undefined);
     drawChips(); drawRecovery();
     const P = dlPrefs(); const vis = shown(); lastVis = vis;
     optBtn.dataset.n = String(activeFilters(P));
@@ -274,8 +279,8 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const line2 = (x: Task): string[] => {
     // (A failure says its reason first — on a phone the line is cut at its end, where the reason was —; one waiting to ask
     // the server again says why and counts down to it.)
-    const show = dlPrefs().show; const fail = x.state === 'failed' ? failureOf(x.error) : null; const wait = retryLine(x, fmtEta);
-    const parts: string[] = [fail ? fail.text : wait ?? (x.heldBy === 'metered' ? t('heldMetered') : x.heldBy === 'battery' ? t('heldBattery') : stateLabel(x.state))];
+    const show = dlPrefs().show; const fail = x.state === 'failed' ? failureOf(x.error, x.kind) : null; const wait = retryLine(x, fmtEta);
+    const parts: string[] = [fail ? fail.short ?? fail.text : wait ?? (x.heldBy === 'metered' ? t('heldMetered') : x.heldBy === 'battery' ? t('heldBattery') : stateLabel(x.state))];
     if (!show.size) { /* sizes hidden */ } else if (x.total > 0) parts.push(k(t('bytesOf', { done: formatBytes(x.done), total: formatBytes(x.total) }), 'sz'));
     // (Its size not known: a computer's Size column says «—» (with what came so far) rather than stay empty; a phone's line
     // says what came.)
@@ -319,10 +324,10 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   // (Keyed rows, each redrawn only when what it shows changed: a progress push of a long list touches the few rows that
   // moved, not every row's text and buttons — tests/rowpatch.cjs measures a list of 200 with 5 under way.)
   const seen = new WeakMap<HTMLElement, { key: string; acts: string }>();
-  const rowKey = (x: Task): string => { const m = x.meta ?? {}; const P = dlPrefs(); return [x.state, x.done, x.total, x.downSpeed, x.upSpeed, x.eta, displayName(x), x.error, x.heldBy, x.peers, x.seeds, x.readyFile, m.phase, m.frag, m.frags, m.dhtFallback, noteOf(x.id), places.get(x.id), x.state === 'downloading' && isStalled(x), JSON.stringify(P.show), P.look, x.retryAt ? Math.ceil((x.retryAt - Date.now()) / 1000) : 0, x.retryWhy, Math.round((steadyEta(x) ?? -1) / 5)].join('|'); };
+  const rowKey = (x: Task): string => { const m = x.meta ?? {}; const P = dlPrefs(); return [x.state, x.state === 'failed' && videoWordsReady(), x.done, x.total, x.downSpeed, x.upSpeed, x.eta, displayName(x), x.error, x.heldBy, x.peers, x.seeds, x.readyFile, m.phase, m.frag, m.frags, m.dhtFallback, noteOf(x.id), places.get(x.id), x.state === 'downloading' && isStalled(x), JSON.stringify(P.show), P.look, x.retryAt ? Math.ceil((x.retryAt - Date.now()) / 1000) : 0, x.retryWhy, Math.round((steadyEta(x) ?? -1) / 5)].join('|'); };
   const update = (el: HTMLElement, x: Task) => {
     const key = rowKey(x); const was = seen.get(el); if (was && was.key === key) return;
-    const fail = x.state === 'failed' ? failureOf(x.error) : null; const actsKey = `${x.state}|${x.heldBy ?? ''}|${displayName(x)}|${x.files?.length ?? 0}|${fail?.step ?? ''}`;
+    const fail = x.state === 'failed' ? failureOf(x.error, x.kind) : null; const actsKey = `${x.state}|${x.heldBy ?? ''}|${displayName(x)}|${x.files?.length ?? 0}|${fail?.step ?? ''}`;
     { const hst = historyOf(x); const old = el.querySelector('.kt-spark'); const sp = x.state === 'downloading' ? sparkline(hst) : null; if (sp) { if (old) old.replaceWith(sp); else el.querySelector('.task-text')?.append(sp); } else old?.remove(); }
     { const keep = ['swiping', 'swipe-r', 'swipe-l', 'armed'].filter((c) => el.classList.contains(c)); el.className = `task-card state-${x.state}`; el.classList.add(...keep); el.classList.toggle('waiting', !!retryLine(x, fmtEta)); }
     setName(el.querySelector('.task-name') as HTMLElement, displayName(x));
@@ -347,6 +352,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const nextStep = (x: Task, f: Failure): HTMLElement | null => {
     const eng = getEngine(); const mark = (b: HTMLElement, act: string) => { b.dataset.act = act; return b; };
     if (f.step === 'newUrl' && x.kind === 'http' && eng.setUrl) return mark(iconButton('link', t('newLinkShort'), (e) => { e.stopPropagation(); const y = tasks.find((z) => z.id === x.id) ?? x; void menu().then((m) => m.newUrlSheet(y)); }), 'newUrl');
+    if (f.step === 'update') return mark(iconButton('download', t('videoUpdate'), (e) => { e.stopPropagation(); void import('../video/updateAsk').then((m) => m.updateAndSay()).then(() => eng.resume(x.id)).catch(() => undefined); }), 'update');
     if (f.step === 'chooseFolder') return mark(iconButton('folder', t('pickFolderShort'), (e) => { e.stopPropagation(); const y = tasks.find((z) => z.id === x.id) ?? x; void menu().then((m) => m.intoAnotherFolder(y)); }), 'chooseFolder');
     if (f.step === 'browser' && x.source.url && canBrowse()) return mark(iconButton('globe', t('openInBrowser'), (e) => { e.stopPropagation(); openBrowser(x.source.url!); }), 'browser');
     return null;

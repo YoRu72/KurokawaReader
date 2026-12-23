@@ -1,5 +1,5 @@
 // One sync with a tracking service, for the profile in use: its history both ways (core.ts's rules), its watchlist
-// into a collection of its own, its resume positions into the player's memory, and the plays that waited sent. The
+// and the library both ways, its resume positions into the player's memory, and the plays that waited sent. The
 // result line «Brought · Sent · Skipped» and the time kept; a failure kept as the card's one error.
 import { plan, after } from './core';
 import { call, SyncError } from './net';
@@ -9,7 +9,7 @@ import { iso, parseKey, type ServiceDef, type SvcId, type Watch, type ListTitle,
 import { trakt } from './trakt';
 import { simkl } from './simkl';
 import * as lib from '../tv/library';
-import { collections, createCollection, addToCollection, collectionOf } from '../library/collections';
+import { posterOf } from './extra';
 import { memories, remember } from '../player/prefs';
 
 export const DEFS: Record<SvcId, ServiceDef> = { trakt, simkl };
@@ -19,7 +19,7 @@ const CHUNK = 100;
 const running = new Map<SvcId, Promise<Result>>();
 export const syncing = (svc: SvcId): boolean => running.has(svc);
 
-export interface RunOpts { /** The collection's name for the service's watchlist («From <service>»). */ colName?: (service: string) => string; now?: () => number }
+export interface RunOpts { now?: () => number }
 
 /** One sync (a second call while one runs gets the same one). */
 export function syncNow(svc: SvcId, o: RunOpts = {}): Promise<Result> {
@@ -34,6 +34,8 @@ async function run(def: ServiceDef, o: RunOpts): Promise<Result> {
   try {
     if (!creds(def.id).id) throw new SyncError('creds');
     if (!tok(def.id)) throw new SyncError('auth');
+    // (Plays that waited go first: counted as they are, so their marks are not sent a second time below.)
+    await flushQueue(def.id);
     const st = state(def.id); const res: Result = { brought: 0, sent: 0, skipped: 0 };
     let stamps: Stamps = {};
     try { stamps = def.readActivities(await call(def, def.activities)); } catch (e) { if (e instanceof SyncError && (e.why === 'auth' || e.why === 'offline' || e.why === 'busy')) throw e; /* else: everything is pulled */ }
@@ -56,25 +58,26 @@ async function run(def: ServiceDef, o: RunOpts): Promise<Result> {
       res.brought += lib.bringSeen(bring); res.sent += send.length; res.skipped += p.skipped; touched = !!(send.length || remove.length);
       memo = after(memo, { ...p, bring, send, remove }, remote, lib.seen(), now());
     }
-    let wlSent = st.wlSent ?? [];
+    let wlSent = st.wlSent ?? []; let wlIn = st.wlIn ?? [];
     if (st.prefs.watchlist || st.prefs.watchlistPush) {
       const remote: ListTitle[] = [];
       for (const req of def.watchlist) { const got = def.readWatchlist(req, await call(def, req)); remote.push(...got.items); if (st.prefs.watchlist) res.skipped += got.skipped; }
-      if (st.prefs.watchlist) res.brought += intoCollection(def, remote, o);
+      if (st.prefs.watchlist) { res.brought += intoLibrary(remote, wlIn); wlIn = [...new Set([...wlIn, ...remote.map((x) => x.imdb)])].slice(-5000); }
       if (st.prefs.watchlistPush) {
         const have = new Set(remote.map((x) => x.imdb));
         const mine = lib.watchlist().filter((x) => parseKey(x.id) && !have.has(x.id) && !wlSent.includes(x.id));
         const out: ListTitle[] = mine.map((x) => ({ imdb: x.id, type: x.type === 'movie' ? 'movie' : 'series', name: x.name }));
         if (out.length) { await call(def, def.watchlistAdd(out)); res.sent += out.length; }
         res.skipped += lib.watchlist().filter((x) => !parseKey(x.id)).length;
+        // (Sent from here: one taken out here later is not brought back from there.)
+        wlIn = [...new Set([...wlIn, ...out.map((x) => x.imdb)])].slice(-5000);
         wlSent = [...new Set([...wlSent, ...out.map((x) => x.imdb), ...remote.map((x) => x.imdb)])].slice(-2000);
       }
     }
     // (What was sent changed the service's own stamps: read again, so the next sync does not pull it back for nothing.)
     if (touched || res.sent) { try { stamps = def.readActivities(await call(def, def.activities)); } catch { stamps = {}; } }
     if (st.prefs.resume) await bringPositions(def);
-    await flushQueue(def.id);
-    patchState(def.id, { memo, stamps, wlSent, last: { at: now(), result: res }, error: undefined });
+    patchState(def.id, { memo, stamps, wlSent, wlIn, last: { at: now(), result: res }, error: undefined });
     return res;
   } catch (e) {
     const why = e instanceof SyncError ? e.why : 'bad';
@@ -83,18 +86,11 @@ async function run(def: ServiceDef, o: RunOpts): Promise<Result> {
   }
 }
 
-/** The service's watchlist into the profile's collection «From <service>» (made the first time; titles only added —
- *  nothing of the user's own lists is changed). How many titles were new. */
-function intoCollection(def: ServiceDef, items: ListTitle[], o: RunOpts): number {
-  if (!items.length) return 0;
-  const name = (o.colName ?? ((s) => `From ${s}`))(def.name);
-  const st = state(def.id);
-  let c = st.colId ? collectionOf(st.colId) : undefined;
-  c ??= collections().find((x) => x.name === name);
-  c ??= createCollection(name) ?? undefined; if (!c) return 0;
-  if (st.colId !== c.id) patchState(def.id, { colId: c.id });
-  let n = 0; const has = new Set(c.items.map((x) => x.id));
-  for (const x of [...items].reverse()) if (!has.has(x.imdb) && addToCollection(c.id, { kind: 'tv', id: x.imdb, type: x.type, name: x.name, ...(x.year ? { year: x.year } : {}) }, false)) n++;
+/** The service's watchlist into the profile's library: titles only added, each once — one the user took out stays
+ *  out, and one gone from the service stays in. How many were new. */
+function intoLibrary(items: ListTitle[], had: string[]): number {
+  let n = 0;
+  for (const x of [...items].reverse()) if (!had.includes(x.imdb) && !lib.inWatchlist(x.imdb)) { lib.toggleWatchlist({ id: x.imdb, type: x.type, name: x.name, genres: [], poster: posterOf(x.imdb), ...(x.year ? { year: x.year } : {}) }, false); n++; }
   return n;
 }
 

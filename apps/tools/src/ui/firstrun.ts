@@ -7,6 +7,7 @@
 // when it replaces the previous version). Everything here is also in Settings; «Start» (or Escape) closes it for good.
 // Not shown under the self-test or the hand-over check (their own profiles), nor in an automated browser.
 import { h, icon } from './dom';
+import { pushLayer } from './backstack';
 import { brandIcon } from './brandIcon';
 import type { Found } from '../handover';
 import { t, LANGS, getLang, setLangPref, onLangChange, type Lang } from '../i18n';
@@ -62,7 +63,7 @@ export function showFirstRun(o: { find?: () => Promise<Found | null> } = {}): HT
   const close = (reload = false, next = false) => {
     if (restoring) return;
     try { localStorage.setItem(DONE, String(Date.now())); } catch { /* private mode: shown again next time */ }
-    off(); window.removeEventListener('keydown', onKey, true);
+    off(); unLayer(); window.removeEventListener('keydown', onKey, true);
     if (reload) { location.reload(); return; }
     el.classList.add('leaving'); setTimeout(() => el.remove(), 220);
     // (Brought over and then closed some other way than «Continue»: the page takes up what came all the same.)
@@ -70,6 +71,8 @@ export function showFirstRun(o: { find?: () => Promise<Found | null> } = {}): HT
     // («Start»: the setup's other steps follow — the home, subtitles and audio, genres; ui/onboard.ts.)
     else if (next) void import('./onboard').then((m) => m.showOnboarding({ afterFirstRun: true })).catch(() => undefined);
   };
+  // (Back stays on it — it is shown once, and what it offers would be lost with a slip of the thumb.)
+  const unLayer = pushLayer({ kind: 'overlay', name: 'first run', back: () => 'end', on: () => el.isConnected && !el.classList.contains('leaving') });
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && el.isConnected && !document.querySelector('.sheet')) { e.preventDefault(); e.stopPropagation(); close(); } };
   window.addEventListener('keydown', onKey, true);
 

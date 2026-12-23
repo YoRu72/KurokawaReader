@@ -27,7 +27,7 @@ const STUBS = {
   http: `export const request = (...a) => __S.request(...a);`,
   engine: `export const getEngine = () => ({ onChange: () => () => {}, list: async () => [] }); export const onEngineChange = () => {};`,
   'ui/dom': `export const toast = () => {};`,
-  i18n: `export const t = (k) => k;`,
+  i18n: `export const t = (k) => k; export const localDigits = (n) => String(n);`,
   settings: `export const getSettings = () => ({ animeTrackAfterWatch: true, malClientId: 'x' });`,
 };
 const stubPlugin = { name: 'stubs', setup(b) {
@@ -37,7 +37,7 @@ const stubPlugin = { name: 'stubs', setup(b) {
 const load = async (contents, stub) => { const o = await esbuild.build({ stdin: { contents, resolveDir: src, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'error', loader: LOADERS, outdir: 'x', plugins: stub ? [stubPlugin] : [] }); const m = { exports: {} }; new Function('module', 'exports', 'require', o.outputFiles[0].text)(m, m.exports, require); return m.exports; };
 
 (async () => {
-const E = await load(`export * from './anime/anitomy'; export * from './anime/epIndex'; export { pickCovers } from './anime/watch'; export { batchHolds } from './anime/auto';`, false);
+const E = await load(`export * from './anime/anitomy'; export * from './anime/epIndex'; export { covers, isBatch } from './streams/batch'; export { batchHolds } from './anime/auto';`, false);
 
 /* ---------- the parser: the names of the findings, and ordinary names that read as before ---------- */
 const P = [
@@ -76,11 +76,12 @@ ok('mapFile: «Zom 100 - 05» → [5]', eq(E.mapFile('[SubsPlease] Zom 100 - 05 
 const BSD = { id: 2, titles: ['Bungou Stray Dogs 4'], episodes: 13, season: 4 };
 ok('mapFile: «Bungou Stray Dogs 4 - 05» → [5], not [4, 5]', eq(E.mapFile('[SubsPlease] Bungou Stray Dogs 4 - 05 (1080p).mkv', BSD).eps, [5]));
 
-/* ---------- a remembered pick, «prefer a batch» ---------- */
-ok('pick: a single «Season 2 - 01» never covers episode 2', !E.pickCovers('[Erai-raws] Kimetsu no Yaiba Season 2 - 01 [1080p]', 2));
-ok('pick: a single «Part 2 - 01» never covers episode 2', !E.pickCovers('[SubsPlease] Spy x Family Part 2 - 01 (1080p)', 2));
-ok('pick: a range covers its episodes only', E.pickCovers('[Lumen] Starlit Cafe - 01-12 [1080p] [Batch]', 5) && !E.pickCovers('[Lumen] Starlit Cafe - 01-12 [1080p] [Batch]', 13));
-ok('pick: a season pack covers any', E.pickCovers('[Lumen] Starlit Cafe Season 2 [1080p] [Batch]', 7));
+/* ---------- a remembered pick (streams/batch.ts), «prefer a batch» ---------- */
+const pickCovers = (title, ep) => E.isBatch({ title }) && E.covers('anime:1', { title, batch: true }, 1, ep);
+ok('pick: a single «Season 2 - 01» never covers episode 2', !pickCovers('[Erai-raws] Kimetsu no Yaiba Season 2 - 01 [1080p]', 2));
+ok('pick: a single «Part 2 - 01» never covers episode 2', !pickCovers('[SubsPlease] Spy x Family Part 2 - 01 (1080p)', 2));
+ok('pick: a range covers its episodes only', pickCovers('[Lumen] Starlit Cafe - 01-12 [1080p] [Batch]', 5) && !pickCovers('[Lumen] Starlit Cafe - 01-12 [1080p] [Batch]', 13));
+ok('pick: a season pack covers any', pickCovers('[Lumen] Starlit Cafe Season 2 [1080p] [Batch]', 7));
 const R = (title, type) => ({ title, type, hash: 'h', provider: 'x', size: 0, seeders: 1, leechers: 0, downloads: 0, accuracy: 'low' });
 ok('batch: one «Season 2 - 01» episode is no batch for 1-11', !E.batchHolds(R('[Erai-raws] Kimetsu no Yaiba Season 2 - 01 [1080p]'), 1, 11));
 ok('batch: one episode a provider calls a batch is not either', !E.batchHolds(R('[Erai-raws] Kimetsu no Yaiba Season 2 - 01 [1080p]', 'batch'), 1, 11));

@@ -3,6 +3,7 @@
 // their voice actors (names only), how AniList's users keep and score it, what they recommend beside it, and its
 // discussion threads (read here; replying is AniList's own page). Each part is made once and kept: the page draws
 // itself again often (a download's progress) and puts the same nodes back.
+import { titleMenu, animeItem } from '../ui/titleMenu';
 import { h, icon, toast, openSheet } from '../ui/dom';
 import { t, localDigits, dateLocale } from '../i18n';
 import { navigate } from '../router';
@@ -78,10 +79,10 @@ function aboutCard(d: Detail): HTMLElement | null {
 function relatedRail(xs: Related[], title: 'animeRelations' | 'alAdaptations', manga: boolean): HTMLElement | null {
   if (!xs.length) return null;
   const r = rail(t(title), manga ? 'books' : undefined, { count: Math.min(8, xs.length) });
-  r.fill(xs.map((x) => poster({ key: `rel:${x.id}`, image: x.cover, title: x.title, badge: relName(x.relation), badgeKind: x.upcoming ? 'soon' : 'plain',
+  r.fill(xs.map((x) => titleMenu(poster({ key: `rel:${x.id}`, image: x.cover, title: x.title, badge: relName(x.relation), badgeKind: x.upcoming ? 'soon' : 'plain',
     sub: [fmt(x.format), x.year ? localDigits(x.year) : '', x.upcoming ? t('alUpcoming') : ''].filter(Boolean).join(' · '),
     // (No reading here: a manga or a novel opens on AniList.)
-    onClick: () => (manga ? void openExternal(x.url) : navigate(`/anime/${x.id}`)) })));
+    onClick: () => (manga ? void openExternal(x.url) : navigate(`/anime/${x.id}`)) }), manga ? null : animeItem(x))));
   r.el.classList.add(manga ? 'al-adapt-rail' : 'al-related-rail');
   return r.el;
 }
@@ -137,7 +138,7 @@ function statsCard(d: Detail): HTMLElement | null {
 function recsRail(d: Detail): HTMLElement | null {
   if (!d.recs.length) return null;
   const r = rail(t('tvMoreLikeThis'), undefined, { count: Math.min(8, d.recs.length) });
-  r.fill(d.recs.map((x) => poster({ key: `rec:${x.id}`, image: x.cover, color: x.color ?? undefined, title: x.title, sub: [fmt(x.format), x.year ? localDigits(x.year) : ''].filter(Boolean).join(' · '), onClick: () => navigate(`/anime/${x.id}`) })));
+  r.fill(d.recs.map((x) => titleMenu(poster({ key: `rec:${x.id}`, image: x.cover, color: x.color ?? undefined, title: x.title, sub: [fmt(x.format), x.year ? localDigits(x.year) : ''].filter(Boolean).join(' · '), onClick: () => navigate(`/anime/${x.id}`) }), animeItem(x))));
   r.el.classList.add('al-recs-rail');
   return r.el;
 }

@@ -134,7 +134,7 @@ class IndexReader(private val fetch: (url: String) -> ByteArray) {
         val repo = meet(index.signingKey, index.name)
         val all = index.extensionList ?: index.extensionListUrl?.let { list(unpack(fetch(it))) }
             ?: throw Fault(FaultKind.SOURCE_ERROR, "$who: no list of extensions there")
-        return all.extensions.map { e ->
+        return all.extensions.filter { ExtensionEntry.isName(it.packageName) }.map { e ->
             ExtensionEntry(
                 repo, e.name, e.packageName, web(e.resources.jarUrl), web(e.resources.apkUrl), e.extensionLib, e.versionCode, e.versionName,
                 when (e.contentWarning) { WireWarning.NSFW -> Warning.ADULT; WireWarning.MIXED -> Warning.MIXED; else -> Warning.SAFE },
@@ -146,7 +146,7 @@ class IndexReader(private val fetch: (url: String) -> ByteArray) {
     private fun legacy(meet: (String, String) -> Repo, url: String, bytes: ByteArray): List<ExtensionEntry> {
         val base = url.substringBeforeLast('/')
         val repo = json.decodeFromString<WireLegacyRepo>(unpack(fetch("$base/repo.json")).decodeToString()).meta.let { meet(it.signingKeyFingerprint, it.name) }
-        return json.decodeFromString<List<WireLegacy>>(bytes.decodeToString()).map { e ->
+        return json.decodeFromString<List<WireLegacy>>(bytes.decodeToString()).filter { ExtensionEntry.isName(it.pkg) }.map { e ->
             ExtensionEntry(
                 repo, e.name.substringAfter("Tachiyomi: "), e.pkg, null, web("$base/apk/${e.apk}"), e.version.split('.').take(2).joinToString("."), e.code, e.version,
                 if (e.nsfw == 1) Warning.ADULT else Warning.SAFE,

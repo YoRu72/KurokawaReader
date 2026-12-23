@@ -25,7 +25,7 @@ export type Route =
   | { name: 'capture' }
   /** Device battery (a computer's: the batteries of mice, keyboards, headsets, controllers). */
   | { name: 'battery' }
-  | { name: 'files'; p?: string; save?: string; c?: string; /** A stamp that only forces the page to be built anew (panes toggled). */ t?: string }
+  | { name: 'files'; p?: string; save?: string; c?: string; /** A stamp that only forces the page to be built anew (panes toggled). */ t?: string; /** The item in that folder to bring into view («Show in folder»). */ f?: string }
   | { name: 'install'; p: string }
   /** Another app's «pick a file»; `t` marks each request, so a second one rebuilds the picker. */
   | { name: 'pick'; t?: string }
@@ -58,7 +58,7 @@ export function parseRoute(hash = location.hash): Route {
   if (p.startsWith('/capture')) return { name: 'capture' };
   if (p.startsWith('/battery')) return { name: 'battery' };
   if (p.startsWith('/pick')) return { name: 'pick', t: sp.get('t') ?? undefined };
-  if (p.startsWith('/files')) return { name: 'files', p: sp.get('p') ?? undefined, save: sp.get('save') ?? undefined, c: sp.get('c') ?? undefined, t: sp.get('t') ?? undefined };
+  if (p.startsWith('/files')) return { name: 'files', p: sp.get('p') ?? undefined, save: sp.get('save') ?? undefined, c: sp.get('c') ?? undefined, t: sp.get('t') ?? undefined, f: sp.get('f') ?? undefined };
   // (An app opened with «Kurokawa Installer»: the app's installer for it.)
   if (p.startsWith('/install') && sp.get('p')) return { name: 'install', p: sp.get('p')! };
   if (p.startsWith('/courses')) return { name: 'courses', url: sp.get('url') ?? undefined };
@@ -69,19 +69,36 @@ export function parseRoute(hash = location.hash): Route {
   return { name: 'downloads', filter: sp.get('f') ?? undefined };
 }
 const current = () => location.hash.replace(/^#/, '') || '/';
-// (The app keeps its own history — `stack` — and never steps through the browser's: a place is shown by changing the
-// address in place, so Android's WebView, the browser's Back or a mouse's back button cannot replay every screen ever
-// seen; ui/backnav.ts turns such a step back into the app's own Back.)
+// THE HISTORY (what Back walks; ui/backnav.ts has the whole order of Back). It is the app's own — `stack` —, never the
+// browser's: a place is shown by changing the address in place, so Android's WebView, a browser's Back or a mouse's back
+// button cannot replay every screen ever seen.
+//   · A link — anything tapped that opens another place, in this tab or in another one («Browse» on an app, «Show in
+//     folder», a show's page from a download, a notification, another app) — is a step: Back returns to exactly where it was
+//     tapped, scrolled as it was.
+//   · A tab tapped in the bar is not a step: each tab has a history of its own (`runs`), taken up where it was left, so
+//     Back never goes round between tabs. A place visited in another tab's section belongs to where the link was tapped:
+//     come back from, it is gone, and the tab it lives under keeps the place it had.
+//   · What only asks something over the page (a link to add, an app to install) is no place at all: main.ts shows it
+//     over whatever is open and `dropPlace` takes it off again. Another app's request (its picker, its files) is a place
+//     only while it is open: it is never come back to.
 const stack: string[] = [current()];
+const runs = new Map<string, string[]>();
 /** Where Back came from, for forward (the mouse's forward button, Alt+→); a new place clears it. */
 const ahead: string[] = [];
-let move: 'push' | 'pop' | 'replace' | 'start' = 'start';
+export type Move = 'push' | 'pop' | 'replace' | 'tab' | 'start';
+let move: Move = 'start';
 export const lastMove = () => move;
+/** The place on the screen, as its address stands (a page may change it in place), and the one shown before it. */
+let shown = stack[0]; let left = shown;
+export const leftPath = () => left;
 /** The place before this one in the app's own history, if any. */
 export const previousPath = (): string | undefined => stack[stack.length - 2];
-function show(path: string, how: 'push' | 'pop' | 'replace'): void {
-  if (how === 'push') stack.push(path); else if (how === 'pop') stack.pop(); else stack[stack.length - 1] = path;
-  move = how; const oldURL = location.href;
+/** This place was reached by a link from another tab's section: it is looked at, not where its own tab was left. */
+export const isVisit = (): boolean => { const sec = sectionOf(current()); return stack.some((p) => sectionOf(p) !== sec); };
+const once = (path: string): boolean => /^\/(pick|open)(\?|$)/.test(path);
+/** Shows the top of `stack`. */
+function show(how: Move): void {
+  const path = stack[stack.length - 1]; move = how; const oldURL = location.href;
   if (path === current()) return;
   history.replaceState(history.state, '', `#${path}`);
   // (Told a moment later, as the browser tells a new address.)
@@ -89,18 +106,44 @@ function show(path: string, how: 'push' | 'pop' | 'replace'): void {
   setTimeout(() => window.dispatchEvent(ev), 0);
 }
 export function navigate(path: string, replace = false): void {
-  if (!replace) ahead.length = 0;
-  show(path, replace || path === current() ? 'replace' : 'push');
+  const here = stack[stack.length - 1];
+  if (replace || path === here || once(here)) stack[stack.length - 1] = path;
+  // (A link back to the place just before — a show and its download, back and forth —: that place again, not a third one.)
+  else if (path === stack[stack.length - 2]) { ahead.length = 0; stack.pop(); show('pop'); return; }
+  else { ahead.length = 0; stack.push(path); show('push'); return; }
+  show('replace');
+}
+/** Each tab's own part of the history kept for when its tab is tapped again. */
+function keepRuns(): void {
+  const done = new Set<string>();
+  for (let i = stack.length - 1; i >= 0;) {
+    const sec = sectionOf(stack[i]); let j = i; while (j > 0 && sectionOf(stack[j - 1]) === sec) j--;
+    if (!done.has(sec) && !once(stack[i])) runs.set(sec, stack.slice(j, i + 1));
+    done.add(sec); i = j - 1;
+  }
+}
+/** A tab tapped: taken up where it was left; the tab already open goes to its top (`root`). */
+export function openTab(dest: string, root: string): void {
+  const again = sectionOf(current()) === dest; keepRuns(); ahead.length = 0;
+  const run = again ? [root] : runs.get(dest) ?? [root]; stack.splice(0, stack.length, ...run); show('tab');
+}
+/** Nothing before this place: the downloads' top, the start of everything; false there. */
+export function toStart(): boolean {
+  if (current() === '/') return false;
+  keepRuns(); ahead.length = 0; stack.splice(0, stack.length, '/'); show('tab'); return true;
 }
 /** The address changed in place (a sub-page of a view), nothing shown anew. */
-export function replaceAddress(path: string): void { stack[stack.length - 1] = path; try { history.replaceState(history.state, '', `#${path}`); } catch { /* not ours */ } }
+export function replaceAddress(path: string): void { if (shown === stack[stack.length - 1]) shown = path; stack[stack.length - 1] = path; try { history.replaceState(history.state, '', `#${path}`); } catch { /* not ours */ } }
+/** The place just asked for is none (a question shown over the page): off the history, the address of the page under it. */
+export function dropPlace(): void { if (stack.length > 1) stack.pop(); else stack[0] = '/'; const p = stack[stack.length - 1]; replaceAddress(p); shown = left = p; }
 /** Back to the place before this one in the app's history; false when there is none. */
 export function goPrev(): boolean {
   if (stack.length < 2) return false;
-  ahead.push(current()); show(stack[stack.length - 2], 'pop'); return true;
+  if (!once(current())) ahead.push(current()); stack.pop(); show('pop'); return true;
 }
 /** Forward again to where Back came from; false when there is nothing. */
-export function goAhead(): boolean { const p = ahead.pop(); if (p === undefined) return false; show(p, 'push'); return true; }
+export function goAhead(): boolean { const p = ahead.pop(); if (p === undefined) return false; stack.push(p); show('push'); return true; }
+export const canGoAhead = (): boolean => ahead.length > 0;
 /** The tab a place lives under — every place named here, so a new one cannot be left to fall under another tab. */
 export function sectionOfRoute(r: Route): string {
   switch (r.name) {
@@ -119,28 +162,19 @@ export function sectionOfRoute(r: Route): string {
 }
 /** The tab a path lives under. */
 export const sectionOf = (path: string): string => sectionOfRoute(parseRoute(`#${path}`));
-/** Up from this view: to the one it was opened from when that is in the same part of the app (a show opened from
- *  its list), else to `fallback`, its part's own top — never into another tab's past, which made Back go round
- *  between two tabs. */
-export function back(fallback = '/'): void {
-  const prev = stack[stack.length - 2];
-  if (prev !== undefined && sectionOf(prev) === sectionOf(current()) && prev !== current()) { goPrev(); return; }
-  navigate(fallback, true);
-}
-/** Up one level of a drill-down to `parent`: back when that is where it came from, else the parent in place of this one. */
-export function up(parent: string): void {
-  if (stack[stack.length - 2] === parent) { goPrev(); return; }
-  navigate(parent, true);
-}
-// (An address set from outside — a link, the phone's hand-over, a test —: a new place, the app's history grows by it.)
+/** Back from a page (its arrow, and Back when nothing is open over it): to where it was opened from, as it was; opened
+ *  from nowhere (its tab taken up again, the app started on it), up to `top`, what it is a page of. */
+export function back(top = '/'): void { if (!goPrev()) navigate(top, true); }
+// (An address set from outside — a link, the phone's hand-over, a test —: a step like any other link.)
 window.addEventListener('hashchange', (e) => {
   const now = current();
   if ((e as HashChangeEvent & { kt?: 1 }).kt) { /* the app's own */ }
   else if (now === stack[stack.length - 1]) return;
   else if (stack[stack.length - 2] === now) { stack.pop(); move = 'pop'; }
-  else { stack.push(now); move = 'push'; ahead.length = 0; }
+  else { if (once(stack[stack.length - 1])) stack.pop(); stack.push(now); move = 'push'; ahead.length = 0; }
+  if (now !== shown) { left = shown; shown = now; }
   listeners.forEach((fn) => fn(parseRoute()));
 });
 export function onRoute(fn: (r: Route) => void): () => void { listeners.add(fn); return () => listeners.delete(fn); }
 /** The router's own history and listeners (player/returnTo.ts puts them back after the app started again). */
-export const routerInternals = { stack, listeners, setMove: (m: typeof move) => { move = m; } };
+export const routerInternals = { stack, runs, keepRuns, listeners, setMove: (m: Move) => { move = m; } };

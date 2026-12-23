@@ -14,8 +14,9 @@
 //! - a site yt-dlp is always asked about (VIDEO_HOSTS);
 //! - two .srt files merged into a bilingual one (ytdlp.cjs bilingual).
 
-/// Releases older than this are not run: a forced update instead (sites change; an old yt-dlp fails everywhere).
-pub const MIN_VERSION: &str = "2025.01.01";
+/// Releases older than this are not run: a forced update instead (sites change; an old yt-dlp fails everywhere — and
+/// before this one it could not run the JavaScript YouTube asks for).
+pub const MIN_VERSION: &str = "2025.11.12";
 /// yt-dlp knows --js-runtimes since this release.
 pub const JS_SINCE: &str = "2025.11.12";
 
@@ -1184,6 +1185,20 @@ pub fn update_check_due(checked_ms: Option<u64>, now_ms: u64, force: bool) -> bo
 /// The JavaScript runtimes yt-dlp can be told of, in the order looked for on the PATH (Electron gave its own Node;
 /// this shell has none of its own).
 pub const JS_RUNTIMES: &[&str] = &["deno", "node", "bun"];
+/// Whether yt-dlp takes this runtime, from what its `--version` prints («deno 2.5.0 (…)», «v22.1.0», «1.3.1»): it
+/// leaves an older one unused without failing — one found here but refused there would never offer the «deno» pack.
+pub fn js_runtime_ok(name: &str, version_out: &str) -> bool {
+    let first = version_out.lines().next().unwrap_or("");
+    let Some(v) = first.split_whitespace().map(|w| w.trim_start_matches('v')).find(|w| w.starts_with(|c: char| c.is_ascii_digit())) else { return false };
+    let mut n = v.split(|c: char| !c.is_ascii_digit()).map(|x| x.parse::<u32>().unwrap_or(0));
+    let v = (n.next().unwrap_or(0), n.next().unwrap_or(0), n.next().unwrap_or(0));
+    match name {
+        "deno" => v >= (2, 3, 0),
+        "node" => v >= (22, 0, 0),
+        "bun" => v >= (1, 2, 11) && v <= (1, 3, 14),
+        _ => false,
+    }
+}
 
 /// packs.cjs: the marker beside the pack's program, holding its version.
 pub const PACK_MARKER: &str = ".kurokawa-pack";
@@ -1406,7 +1421,7 @@ pub fn queue_place(tasks: &[(String, String)], id: &str) -> Option<usize> {
 /// yt-dlp's failure is one a newer release often mends (the site changed): worth one update and one more try.
 pub fn healable(err: &str) -> bool {
     let e = err.to_ascii_lowercase();
-    ["unable to extract", "failed to extract", "failed to parse", "nsig extraction failed", "player response", "please report this issue", "update yt-dlp", "yt-dlp -u", "signature solving failed", "n challenge solving failed"].iter().any(|k| e.contains(k))
+    ["unable to extract", "failed to extract", "failed to parse", "nsig extraction failed", "player response", "please report this issue", "update yt-dlp", "yt-dlp -u", "signature solving failed", "n challenge solving failed", "http error 403", "requested format is not available", "only images are available", "needs to be reloaded", "no such option"].iter().any(|k| e.contains(k))
 }
 
 /* ---------- the video jobs' pushes to the page: progress merged, transitions never ---------- */
@@ -1477,6 +1492,8 @@ mod tests {
         assert!(!youtube_url("https://fake.test/watch?v=jswarn"));
         let w = "WARNING: [youtube] No supported JavaScript runtime could be found. YouTube extraction without a JS runtime has been deprecated, and some formats may be missing.";
         // Said by yt-dlp: told, whatever it was given.
+        assert!(js_runtime_ok("deno", "deno 2.5.0 (stable, release, x86_64-pc-windows-msvc)\nv8 14.0") && !js_runtime_ok("deno", "deno 2.2.9") && js_runtime_ok("node", "v22.1.0\r\n") && !js_runtime_ok("node", "v20.19.0"));
+        assert!(js_runtime_ok("bun", "1.3.1") && !js_runtime_ok("bun", "1.4.0") && !js_runtime_ok("bun", "1.1.9") && !js_runtime_ok("node", "") && !js_runtime_ok("node", "not found"));
         assert!(js_missing(w, true, true, "https://fake.test/x"));
         // Hidden by --no-warnings: YouTube asked without a runtime → told; with one → not.
         assert!(js_missing("", false, true, "https://www.youtube.com/watch?v=x"));
@@ -1500,13 +1517,13 @@ mod tests {
         assert_eq!(ytdlp_asset("linux", "arm64"), "yt-dlp_linux_aarch64");
         assert_eq!(gallery_asset("linux"), Some("gallery-dl.bin"));
         assert_eq!(gallery_asset("darwin"), None);
-        assert!(older_than("2024.12.31", MIN_VERSION) && !older_than("2025.01.01", MIN_VERSION) && !older_than("2026.03.01", MIN_VERSION));
+        assert!(older_than("2025.10.22", MIN_VERSION) && !older_than("2025.11.12", MIN_VERSION) && !older_than("2026.03.01", MIN_VERSION));
         // (Compared as text, as ytdlp.cjs does: «2025.9.1» is after «2025.10.22».)
         assert!(!older_than("2025.9.1", "2025.10.22"));
         assert!(js_ok(None) && js_ok(Some("2026.01.01")) && !js_ok(Some("2025.06.30")));
         assert!(update_due(Some("2025.10.22"), "2026.01.01", None, false));
         assert!(!update_due(Some("2026.01.01"), "2026.01.01", None, true));
-        assert!(!update_due(Some("2025.10.22"), "2026.01.01", Some("2025.10.22"), false));
+        assert!(!update_due(Some("2025.12.08"), "2026.01.01", Some("2025.12.08"), false));
         assert!(update_due(Some("2025.10.22"), "2026.01.01", Some("2025.10.22"), true));
         assert!(update_due(Some("2024.01.01"), "2026.01.01", Some("2024.01.01"), false));
         assert!(!update_due(Some("x"), "", None, true));

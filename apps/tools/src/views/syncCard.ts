@@ -54,8 +54,8 @@ async function startSignIn(svc: SvcId, redraw: () => void): Promise<void> {
   redraw();
 }
 async function syncOnce(svc: SvcId, redraw: () => void): Promise<void> {
-  const { syncNow } = await import('../sync/run');
-  const p = syncNow(svc, { colName: (name) => t('syncFromCol', { name }) }); redraw();
+  const { syncNow } = await import('../sync/run'); void import('../sync/auto').then((m) => m.startAutoSync());
+  const p = syncNow(svc); redraw();
   try { await p; } catch { /* kept as the card's error */ }
   redraw();
 }
@@ -114,7 +114,7 @@ function serviceBlock(svc: SvcId, redraw: () => void, syncing: (s: SvcId) => boo
     kids.push(
       sw(t('syncScrobble'), p.scrobble, (v) => set({ scrobble: v }), 'sync-sw-scrobble', t('syncScrobbleHint')),
       sw(t('syncHistory'), p.history, (v) => set({ history: v }), 'sync-sw-history', t('syncHistoryHint')),
-      sw(t('syncWatchlist'), p.watchlist, (v) => set({ watchlist: v }), 'sync-sw-watchlist', t('syncWatchlistHint', { name: t('syncFromCol', { name: def.name }) })),
+      sw(t('syncWatchlist'), p.watchlist, (v) => set({ watchlist: v }), 'sync-sw-watchlist', t('syncWatchlistHint')),
       sw(t('syncWatchlistPush'), p.watchlistPush, (v) => set({ watchlistPush: v }), 'sync-sw-wlpush'),
       sw(t('syncResume'), p.resume, (v) => set({ resume: v }), 'sync-sw-resume', t('syncResumeHint')),
       h('details', { class: 'sync-app' }, h('summary', null, t('syncApp')), ...app));

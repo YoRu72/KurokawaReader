@@ -45,6 +45,9 @@ mod playbar;
 mod sitewin;
 // (Stage P7: the in-app browser, kt:browse — its rules in the shared crate's browserlogic.rs.)
 mod browser;
+// (Its rules for what a page may open — the phone's too — and what it keeps.)
+mod browserstore;
+mod popguard;
 // (Stage P8: the Wi-Fi share, the local API, the antivirus check — lanlogic.rs their rules, std only.)
 mod lanlogic;
 mod lanshare;
@@ -340,6 +343,7 @@ fn main() {
             sitewin::kt_site_window,
             sitewin::kt_selftest_site,
             browser::kt_browse,
+            browser::kt_browser_data,
             browser::kt_selftest_browse,
             lanshare::kt_share_wifi,
             lanshare::kt_share_wifi_stop,

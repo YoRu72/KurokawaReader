@@ -8,11 +8,14 @@ import { kindOfFile } from './taskFiles';
 import { isArc, arcPath, parseArc } from './filesArc';
 import { resolvePath, dirOfPath } from './filesPath';
 import { nameEl, prefs, savePrefs, type Entry, type SortSet } from './files';
+import { goAhead, canGoAhead, lastMove } from '../router';
+import { leavePlace, covered } from '../ui/backnav';
+import { pushLayer } from '../ui/backstack';
 
 export type PcRoot = { kind: string; path: string; name: string; readable: boolean; free?: number; total?: number };
 export type PcHost = {
   root: HTMLElement; body: HTMLElement; listEl: HTMLElement; side?: 'a' | 'b'; dual: boolean; peer: () => { focusPc?: () => void } | null;
-  at: () => string; go: (p: string, how?: 'push' | 'replace') => void; goUp: () => void; upOf: () => string | null; load: () => void; roots: () => PcRoot[];
+  at: () => string; go: (p: string, how?: 'push' | 'replace') => void; goUp: () => void; /** One place back inside the page, false where it is left. */ back: () => boolean; /** Still where a link opened the page. */ visit: () => boolean; upOf: () => string | null; load: () => void; roots: () => PcRoot[];
   shown: () => Entry[]; entries: () => Entry[]; picked: Set<string>; setSel: (paths: string[]) => void;
   open: (e: Entry) => void; itemMenu: (e: Entry, ev: Event) => void; rowOf: (p: string) => HTMLElement | undefined; ensure: (p: string) => void; redraw: () => void;
   listDir: (p: string) => Promise<{ exists: boolean; entries: Entry[] }>; stat: (p: string) => Promise<{ exists: boolean; dir: boolean } | null>; rename: (dir: string, from: string, to: string) => Promise<void>; err: (m: string) => string;
@@ -57,13 +60,14 @@ export function popMenu(at: { x: number; y: number } | HTMLElement, items: MI[])
       x.ic ? icon(x.ic) : h('span', { class: 'pcx-mi-ic' }), h('bdi', { class: 'grow', dir: 'auto' }, x.label), x.on ? icon('check') : x.sub ? icon('chevronRight') : null)));
     place(); (el.querySelector('button:not(:disabled)') as HTMLElement | null)?.focus();
   };
-  const onDown = (e: Event) => { if (!el.contains(e.target as Node)) shut(); };
+  const onDown = (e: Event) => { if (!el.contains(e.target as Node) && (e as PointerEvent).button !== 3) shut(); }; // (the mouse's back button: Back closes it)
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(); return; }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault(); e.stopPropagation();
     const bs = [...el.querySelectorAll('button:not(:disabled)')] as HTMLElement[]; const i = bs.indexOf(document.activeElement as HTMLElement); bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length]?.focus();
   };
-  const shut = () => { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('keydown', onKey, true); el.remove(); if (openMenu?.shut === shut) openMenu = null; };
+  const shut = () => { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('keydown', onKey, true); el.remove(); unLayer(); if (openMenu?.shut === shut) openMenu = null; };
+  const unLayer = pushLayer({ kind: 'menu', name: 'files menu', back: () => { shut(); return true; }, on: () => el.isConnected });
   document.addEventListener('pointerdown', onDown, true); document.addEventListener('keydown', onKey, true); openMenu = { shut }; fill(items);
 }
 
@@ -115,12 +119,22 @@ export function mount(host: PcHost): PcCtl {
 
   // ---- history, the address bar
   // (A folder entered makes a new page — the router draws it afresh —, so what must outlive it, the history and the open tree, lives in the module.)
+  if (lastMove() !== 'replace') delete HIST[host.side ?? 'a'];
   const hs = (HIST[host.side ?? 'a'] ??= { hist: [], hi: -1 });
   const navBtn = iconButton('sidebar', t('pcNavPane'), toggleNav); navBtn.classList.add('pcx-navbtn'); navBtn.hidden = !hasNav; navBtn.setAttribute('aria-pressed', String(navOpen));
   const backB = iconButton('back', t('back'), () => step(-1)); const fwdB = iconButton('arrowRight', t('pcForward'), () => step(1)); fwdB.classList.add('pcx-fwd');
   const upB = iconButton('arrowUp', t('pcUp'), () => host.goUp()); const refresh = () => { kids.clear(); pending.clear(); host.load(); }; const refB = iconButton('refresh', t('refresh'), refresh);
-  const step = (d: number) => { const to = hs.hi + d; if (to < 0 || to >= hs.hist.length) return; hs.hi = to; moving = hs.hist[to]; host.go(moving, 'replace'); paintBar(); };
-  const paintBar = () => { backB.disabled = hs.hi <= 0; fwdB.disabled = hs.hi >= hs.hist.length - 1; upB.disabled = !host.upOf(); };
+  // (One pane: the app's own history, as everywhere — ui/backstack.ts THE RULE. Two panes: their folders are not in the
+  // address, so each keeps its own steps; before the first one Back goes up a folder, put before it so that Forward still
+  // works, and from where a link opened the page, or from the top, out of Files.)
+  const step = (d: number) => {
+    if (d < 0 && host.filterShut()) return;
+    if (!host.dual) { if (d > 0) goAhead(); else if (!host.back()) leavePlace(); return; }
+    const to = hs.hi + d; if (to >= hs.hist.length) return;
+    if (to < 0) { const up = host.visit() ? null : host.upOf(); if (!up) { leavePlace(); return; } hs.hist.unshift(up); } else hs.hi = to;
+    moving = hs.hist[hs.hi]; host.go(moving, 'replace'); paintBar();
+  };
+  const paintBar = () => { fwdB.disabled = host.dual ? hs.hi >= hs.hist.length - 1 : !canGoAhead(); upB.disabled = !host.upOf(); };
   bar.append(navBtn, backB, fwdB, upB, addr, refB); paintNavOpen();
   // (One toolbar row: the page's old top bar — drawer, back, title — gives way; its search, filter, view, sort and ⋮ come into this row.)
   const topEl = root.querySelector(':scope > .topbar'); const acts = topEl?.querySelector(':scope > .topbar-actions') ?? null; if (acts) bar.append(acts);
@@ -296,7 +310,7 @@ export function mount(host: PcHost): PcCtl {
     const up = () => { move.flush(); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('scroll', drop, true); band?.remove(); };
     document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('scroll', drop, { capture: true, passive: true });
   };
-  const onMouse = (ev: MouseEvent) => { if (ev.button === 3) { ev.preventDefault(); step(-1); } else if (ev.button === 4) { ev.preventDefault(); step(1); } };
+  const onMouse = (ev: MouseEvent) => { if (covered()) return; if (ev.button === 3) { ev.preventDefault(); step(-1); } else if (ev.button === 4) { ev.preventDefault(); step(1); } };
   body.addEventListener('contextmenu', onCtx); body.addEventListener('pointerdown', onDown); root.addEventListener('mouseup', onMouse); root.addEventListener('auxclick', (ev) => { if (ev.button === 3 || ev.button === 4) ev.preventDefault(); });
 
   // ---- the keys
@@ -310,6 +324,7 @@ export function mount(host: PcHost): PcCtl {
   const key = (ev: KeyboardEvent): boolean => {
     if (taken.has(ev) && (ev.key === 'F6' || ev.key === 'Tab')) return false; // (the other pane's page took it first: focus moves once)
     const k = ev.key; const mod = ev.ctrlKey || ev.metaKey; const lk = k.toLowerCase(); const yes = (f: () => void): boolean => { ev.preventDefault(); if (k === 'F6' || k === 'Tab') taken.add(ev); f(); return true; };
+    if (k === 'Backspace' && !mod && !ev.altKey && !ev.shiftKey) return yes(() => step(-1));
     if (ev.altKey && !mod) { if (k === 'ArrowLeft') return yes(() => step(-1)); if (k === 'ArrowRight') return yes(() => step(1)); if (k === 'Enter') { const o = oneEntry() ?? here(); return yes(() => host.props(o)); } if (lk === 'd') return yes(edit); }
     if ((mod && !ev.shiftKey && !ev.altKey && lk === 'l') || k === 'F4') return yes(edit);
     if (mod && !ev.shiftKey && !ev.altKey && lk === 'b') return yes(toggleNav);

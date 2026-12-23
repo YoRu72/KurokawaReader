@@ -23,7 +23,7 @@ export const ja: Partial<Strings> = {
 
   galleryTitle: '画像', galleryEmpty: '開いている本に画像はありません', galleryCount: '{n} 枚', jumpToImage: '本文で表示', saveImage: '画像を保存', imageFrom: '{title} より',
 
-  language: '言語', languageEnglish: 'English', languageArabic: 'العربية', uiFont: 'UI フォント', storage: 'ストレージ', storageUsed: '{quota} 中 {used} 使用', storageUnknown: 'ストレージ情報を取得できません', about: 'このアプリについて', aboutBody: '黒川リーダーは完全オフラインのリーダーです。本が端末の外に出ることはありません。', supportedFormats: '対応形式', version: 'バージョン', installApp: 'アプリをインストール', installed: 'インストール済み', clearLibrary: 'すべての本を削除', keyboardShortcuts: 'キーボードショートカット', fonts: 'フォント', fontsBody: '欧文は Lora、アラビア文字は Uthman TN1、UI は Inter と Sultan を使用。',
+  language: '言語', languageEnglish: 'English', languageArabic: 'العربية', uiFont: 'UI フォント', storage: 'ストレージ', storageUsed: '{quota} 中 {used} 使用', storageUnknown: 'ストレージ情報を取得できません', about: 'このアプリについて', aboutBody: '黒川リーダーは完全オフラインのリーダーです。本が端末の外に出ることはありません。', supportedFormats: '対応形式', version: 'バージョン', installApp: 'アプリをインストール', installed: 'インストール済み', clearLibrary: 'すべての本を削除', keyboardShortcuts: 'キーボードショートカット', fonts: 'フォント', fontsBody: '欧文は Literata、アラビア文字は Uthman TN1、UI は Inter と Sultan を使用。',
 
   fmtEpub: 'EPUB 電子書籍', fmtPdf: 'PDF 文書', fmtDocx: 'Word 文書 (DOCX)', fmtXlsx: 'Excel ブック (XLSX) と CSV', fmtPptx: 'PowerPoint (PPTX)', fmtText: 'テキスト・Markdown・HTML', fmtFb2: 'FictionBook (FB2)', fmtOdt: 'OpenDocument テキスト (ODT)', fmtCbz: 'コミック (CBZ)', fmtImages: '画像 (JPEG・PNG・GIF・WebP・SVG)',
 
@@ -1123,4 +1123,7 @@ export const ja: Partial<Strings> = {
   justifyGapMedium: "標準",
   justifyGapLoose: "広い",
   justifyGapHint: "両端揃えの行をどこまで広げるか。狭いほど語が詰まり、それでも語間が広がる段落は行頭揃えにします。",
+  backupFailed: "バックアップを作成できませんでした：{why}",
+  backupLeftOut: "バックアップを作成しましたが、元の場所に見つからない次の本のファイルは含まれていません：{list}",
+  goalNone: "1日の目標：なし",
 };

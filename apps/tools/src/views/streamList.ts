@@ -27,6 +27,7 @@ import { bdChip, bdEmpty } from './bdChip';
 import { byMode } from '../streams/mode';
 import { pickPrefs, bluRayFirstSetting } from '../streams/pick';
 import { matchesFilter, type StreamFilter } from '../streams/customFilters';
+import { packLine, streamOfBatch } from '../streams/batch';
 
 export interface StreamListOpts {
   title: string; target: Target;
@@ -62,6 +63,13 @@ export function streamGroup(g: { id: string; name: string; state: Group['state']
   const body = g.folded ? [] : g.state === 'loading' && !g.rows.length ? [h('div', { class: 'stream-skel', 'aria-hidden': 'true' }), h('div', { class: 'stream-skel', 'aria-hidden': 'true' })] : g.rows;
   return h('section', { class: `stream-group s-${g.state}${g.folded ? ' folded' : ''}${g.cls ? ` ${g.cls}` : ''}`, dataset: { source: g.id } }, head, ...body);
 }
+/** The batches that hold the episode, above everything else (an episode's list): the first of them, the rest a tap away. */
+const BATCHES = 6;
+export function batchGroup(rows: HTMLElement[], all: boolean, showAll: () => void, fold: { folded?: boolean; onFold?: () => void } = {}): HTMLElement {
+  const more = rows.length > BATCHES + 1 && !all;
+  return streamGroup({ id: 'batches', name: t('streamBatches'), state: 'done', count: rows.length, cls: 'stream-best stream-batches', ...fold,
+    rows: more ? [...rows.slice(0, BATCHES), h('button', { type: 'button', class: 'btn text stream-more', onclick: showAll }, t('showAllN', { n: localDigits(rows.length) }))] : rows });
+}
 const TIERS: Tier[] = ['4K_DV', '4K_HDR', '4K', '1080p_HDR', '1080p', '720p', 'SD', 'ROUGH'];
 const tierLabel = (k: Tier): string => (k === 'ROUGH' ? t('streamTierRough') : k === '4K_DV' ? '4K · Dolby Vision' : k.replace('_', ' '));
 /** What kind of copy a film's stream is, with its year (Harbor's confirmation line): a cinema copy named plainly;
@@ -89,7 +97,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
   const resume = o.last && o.resume && o.resume > 5 ? h('button', { type: 'button', class: 'stream-resume', onclick: () => { sh.close(); o.onPlay(o.last!.item); } }, icon('play'), h('span', { class: 'grow' }, t('streamResumeFrom', { time: fmtTime(o.resume) })), o.last.pct ? h('small', { class: 'src' }, `${localDigits(o.last.pct)}%`) : null) : null;
   sh.body.append(...(resume ? [resume] : []), ...(o.head ?? []), h('div', { class: 'stream-tools' }, filters, sortBtn, refresh), note, fellNote, list);
   if (!document.documentElement.classList.contains('pc')) fadeEdges(filters);
-  let session: Session | null = null; let off: (() => void) | null = null; let only = ''; let qual = 0; let size = ''; let lang = ''; let bd = bdOnly('streams'); const extra: Group[] = [];
+  let session: Session | null = null; let off: (() => void) | null = null; let only = ''; let qual = 0; let size = ''; let lang = ''; let bd = bdOnly('streams'); let allPacks = false; const extra: Group[] = [];
   const fold = folded();
   // (The player's audio languages, for the recommended row's language points.)
   let recLangs: string[] = []; void import('../player/prefs').then((P) => { recLangs = (P.getPrefs().audioLangs ?? []).map((x) => x.slice(0, 2).toLowerCase()); if (recLangs.length) draw(); }).catch(() => undefined);
@@ -140,10 +148,11 @@ export function streamListSheet(o: StreamListOpts): StreamList {
   /** A downloaded row played from the disk; false when it is not downloaded. */
   const playLocal = (s: StreamItem): boolean => { const c = completedFor(tasks, s, hint); if (!c) return false; sh.close(); void import('./player').then((P) => P.playTaskFile(c.task, c.fileIndex)); return true; };
   const lead = (s: StreamItem) => { const el = h('span', { class: 'stream-lead' }, icon(s.url ? 'link' : 'magnet')); setCached(el, s); leads.set(el, s); return el; };
-  /** A row; `extra` tags first (the recommended row's tier) and a line under it (the film's confirmation). */
-  const row = (s: StreamItem, extra: HTMLElement[] = [], note = '') => {
+  /** A row; `extra` tags first (the recommended row's tier) and a line under it (the film's confirmation); `named`: the
+   *  batch's own name, not the episode's file. */
+  const row = (s: StreamItem, extra: HTMLElement[] = [], note = '', named = '') => {
     const last = !!lastId && playbackId(s) === lastId;
-    const label = s.release.title || s.title || s.name || s.sourceName;
+    const label = named || s.release.title || s.title || s.name || s.sourceName;
     const sub = [s.name && s.name !== label ? s.name.replace(/\s+/g, ' ') : '', name({ kind: s.sourceKind, name: s.sourceName } as Group), (s.release as { languages?: string }).languages ?? ''].filter(Boolean).join(' · ');
     const main = h('button', { type: 'button', class: 'result-row' + (last ? ' last-used' : ''), onclick: () => { if (!playLocal(s)) void add(s, !s.url && o.canPick()); } },
       lead(s), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, label),
@@ -204,6 +213,11 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     // (Recommended — Harbor's primary card —: the best by score of what is shown, then the best of up to three other
     // tiers, each with its tier; a film's row says what kind of copy it is.)
     const pool = shown.flatMap((g) => g.items.filter(fits));
+    // (An episode: the batches holding it first of all, whatever source they come from; each stays in its source's group too.)
+    if (o.target.kind === 'title' && o.target.type === 'series' && o.target.episode !== undefined) {
+      const had = new Set<string>(); const packs = order(pool.filter((s) => { if (!streamOfBatch(s)) return false; const k = playbackId(s); return !had.has(k) && !!had.add(k); }));
+      if (packs.length) els.push(batchGroup(packs.map((x) => row(x, [], '', packLine(x))), allPacks, () => { allPacks = true; draw(); }, { folded: fold.has('batches'), onFold: () => { if (fold.has('batches')) fold.delete('batches'); else fold.add('batches'); setFolded(fold); draw(); } }));
+    }
     if (o.target.kind === 'title' && pool.length > 1) {
       cacheView = true;
       const tg = o.target; const r = rankBest(pool, { kind: tg.type, released: tg.released, runtime: runtimeMinutes(tg.runtime), langs: recLangs, byOrder: pickPrefs().streamFollowOrder, bandwidth: pickPrefs().streamBandwidthMbps });

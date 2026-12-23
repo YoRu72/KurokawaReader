@@ -95,32 +95,45 @@ export function better(a: EpCopy, b: EpCopy, want?: string): number {
   const w = (c: EpCopy) => (want && c.quality && c.quality.startsWith(want) ? 1 : 0);
   return w(b) - w(a) || resNum(b.quality) - resNum(a.quality) || b.version - a.version || (b.kind === 'task' ? 1 : 0) - (a.kind === 'task' ? 1 : 0) || b.size - a.size;
 }
+type EpMeta = { fileEps?: FileEps; episode?: number; batch?: boolean; fileIdx?: number } | undefined;
+/** The file of a one-episode download that is that episode: the one chosen in it; else, when it holds several videos
+ *  (a season pack streamed for one of its episodes), the one mapped to the episode; else its largest wanted video. */
+function ownFile(vids: Task['files'], m: { episode?: number; fileIdx?: number }, epsOf: (i: number) => number[] | undefined): Task['files'][number] | undefined {
+  return vids.find((f) => f.index === m.fileIdx && f.priority > 0)
+    ?? (vids.length > 1 ? vids.filter((f) => epsOf(f.index)?.includes(m.episode!)).sort((x, y) => y.done - x.done || y.size - x.size)[0] : undefined)
+    ?? [...vids].filter((f) => f.priority > 0 || f.done > 0).sort((x, y) => y.size - x.size)[0] ?? vids[0];
+}
 /** A task's files by episode: its meta's, else derived (an older download), else — one episode's download — its video. */
 export function taskFileEps(t: Task, show: ShowRef, derived?: (t: Task) => FileEps | undefined): FileEps {
-  const m = t.meta as { fileEps?: FileEps; episode?: number; batch?: boolean; fileIdx?: number } | undefined;
-  const vids = t.files.filter((f) => VIDEO.test(f.path));
+  const m = t.meta as EpMeta;
+  const vids = t.files.filter((f) => VIDEO.test(f.path)); const map = () => m?.fileEps ?? derived?.(t) ?? fileEpsOf(t.files, show);
   if (m?.episode && !m.batch) {
-    // (One episode's download: its chosen file, else its largest video, is that episode — whatever the name says.)
-    const pick = vids.find((f) => f.index === m.fileIdx && f.priority > 0) ?? [...vids].filter((f) => f.priority > 0 || f.done > 0).sort((x, y) => y.size - x.size)[0] ?? vids[0];
-    return pick ? { [String(pick.index)]: [m.episode] } : {};
+    // (One episode's download: its own file is that episode, whatever the name says. A pack gone on in for the next
+    // episodes: the others by their names, once the names tell the first one too — else their numbers are not this show's.)
+    const all = vids.length > 1 ? map() : {}; const pick = ownFile(vids, m, (i) => all[String(i)]); if (!pick) return {};
+    return { ...(Object.values(all).some((l) => l.includes(m.episode!)) ? all : {}), [String(pick.index)]: [m.episode] };
   }
-  return m?.fileEps ?? derived?.(t) ?? fileEpsOf(t.files, show);
+  return map();
 }
 /** The episode a download's file holds, for marking it watched: a single episode's download its own (its chosen file,
  *  else its largest video, as taskFileEps), else the file's episodes by the kept map (the last of a multi-episode file),
  *  else its name; undefined for an extra or a file with no number. */
 export function episodeOfFile(t: Task, fileIndex: number, kept?: FileEps): number | undefined {
-  const m = t.meta as { fileEps?: FileEps; episode?: number; batch?: boolean; fileIdx?: number } | undefined;
+  const m = t.meta as EpMeta; const fe = m?.fileEps ?? kept;
+  const named = (i: number): number | undefined => {
+    const f = t.files.find((g) => g.index === i); if (!f) return undefined;
+    const p = parseFilename(baseName(f.path)); if (p.extra || p.episode === undefined || !Number.isInteger(p.episode)) return undefined;
+    return p.episodeEnd === undefined ? p.episode : p.episodeEnd - p.episode <= 3 ? p.episodeEnd : undefined;
+  };
   if (m?.episode && !m.batch) {
-    const vids = t.files.filter((f) => VIDEO.test(f.path));
-    const own = vids.find((f) => f.index === m.fileIdx && f.priority > 0) ?? [...vids].filter((f) => f.priority > 0 || f.done > 0).sort((x, y) => y.size - x.size)[0] ?? vids[0];
-    // (A release streamed for one episode that turned out to hold several — a batch picked in the sheet —: its other files by their names.)
-    if (vids.length <= 1 || !own || own.index === fileIndex) return m.episode;
+    const vids = t.files.filter((f) => VIDEO.test(f.path)); if (vids.length <= 1) return m.episode;
+    // (Never the first episode's number for another file only because that file is the largest: the next episode, played
+    // from the same pack, was counted as the first again — and the one fetched ahead was the one being watched.)
+    const own = ownFile(vids, m, (i) => { const l = fe?.[String(i)]; if (l) return l; const n = named(i); return n === undefined ? undefined : [n]; });
+    if (!own || own.index === fileIndex) return m.episode;
   }
-  const fe = (m?.fileEps ?? kept)?.[String(fileIndex)]; if (fe) return fe.length ? fe[fe.length - 1] : undefined;
-  const f = t.files.find((g) => g.index === fileIndex); if (!f) return undefined;
-  const p = parseFilename(baseName(f.path)); if (p.extra || p.episode === undefined || !Number.isInteger(p.episode)) return undefined;
-  return p.episodeEnd === undefined ? p.episode : p.episodeEnd - p.episode <= 3 ? p.episodeEnd : undefined;
+  const l = fe?.[String(fileIndex)]; if (l) return l.length ? l[l.length - 1] : undefined;
+  return named(fileIndex);
 }
 export function buildIndex(o: IndexInput): ShowIndex {
   const { show } = o; const eps = new Map<number, EpInfo>(); const extras: ExtraInfo[] = []; const gone = o.gone ?? new Set<string>();

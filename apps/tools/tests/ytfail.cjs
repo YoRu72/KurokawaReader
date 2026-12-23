@@ -27,8 +27,12 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
     ['ERROR: [youtube] abc: Video unavailable. This video has been removed by the uploader', 'electron', 'gone', null],
     ['ERROR: [youtube] abc: This live event will begin in 3 hours.', 'tauri', 'notLive', 'retryLater'],
     ['WARNING: [youtube] No supported JavaScript runtime could be found. Only images are available', 'tauri', 'noJs', 'getDeno'],
-    ['WARNING: [youtube] No supported JavaScript runtime could be found.', 'electron', 'noJs', 'retry'],
-    ['ERROR: [youtube] abc: Unable to extract uploader id; please report this issue on https://github.com/yt-dlp/yt-dlp/issues', 'tauri', 'outdated', 'retry'],
+    ['WARNING: [youtube] No supported JavaScript runtime could be found.', 'electron', 'noJs', 'update'],
+    ['ERROR: [youtube] abc: n challenge solving failed', 'android', 'noJs', 'update'],
+    ['ERROR: unable to download video data: HTTP Error 403: Forbidden', 'android', 'outdated', 'update'],
+    ['ERROR: [youtube] abc: Requested format is not available. Use --list-formats for a list of available formats', 'android', 'outdated', 'update'],
+    ['yt-dlp: error: no such option: --js-runtimes', 'android', 'outdated', 'update'],
+    ['ERROR: [youtube] abc: Unable to extract uploader id; please report this issue on https://github.com/yt-dlp/yt-dlp/issues', 'tauri', 'outdated', 'update'],
     ['ERROR: timed out', 'android', 'timeout', 'retry'],
     ['ERROR: [generic] Unsupported URL: https://example.test/page', 'tauri', 'unsupported', null],
     ['ERROR: Unable to download webpage: <urlopen error [Errno -2] Name or service not known>', 'tauri', 'network', 'retry'],
@@ -54,11 +58,11 @@ const serve = () => http.createServer((req, res) => {
     await p.addInitScript(({ o, fxv, port }) => {
       localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.video.checked', String(Date.now()));
       localStorage.setItem('kt.settings', JSON.stringify({ addons: o.noAddon ? [] : ['video'] }));
-      window.__KT_SHELL__ = 'tauri'; window.__n = { info: 0, http: [], cookies: [], addon: 0 }; let fail = o.fail || null; window.__setFail = (f) => { fail = f; };
+      window.__KT_SHELL__ = 'tauri'; window.__n = { info: 0, http: [], cookies: [], addon: 0 }; window.__updateFails = !!o.updateFails; let fail = o.fail || null; window.__setFail = (f) => { fail = f; };
       const raw = { id: 'abc', title: 'Made-up clip', extractor_key: 'Youtube', webpage_url: 'https://www.youtube.com/watch?v=abc', formats: [{ format_id: '22', url: 'x', vcodec: 'avc1', acodec: 'mp4a', height: 720, fps: 30, tbr: 2000, ext: 'mp4' }] };
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       window.kurokawaTools = new Proxy({ platform: 'desktop', available: true, os: 'linux', list: async () => [], onTasks: (cb) => { cb([]); return () => {}; }, defaultDir: async () => '/d',
-        videoReady: async () => ({ ok: true }), videoVersion: async () => ({ version: '2026.10.10', ready: true }), videoUpdate: async () => ({ version: '2026.10.10' }), packStatus: async () => ({ ffmpeg: { version: '7', size: 1 } }), browse: async () => true,
+        videoReady: async () => ({ ok: true }), videoVersion: async () => ({ version: '2026.10.10', ready: true }), videoUpdate: async () => { if (window.__updateFails) throw new Error('offline'); return { version: '2026.10.10' }; }, ...(o.noRuntime ? { videoJsRuntime: async () => ({ missing: true, seen: true, pack: 'deno' }) } : {}), packStatus: async () => ({ ffmpeg: { version: '7', size: 1 } }), browse: async () => true,
         videoInfo: async (q) => { window.__n.info++; await wait(o.infoDelay || 30); if (fail) throw new Error(fail); return /x\.com/.test(q.url) ? { ...raw, extractor_key: 'Twitter', webpage_url: q.url } : raw; },
         videoCookies: async (q) => { window.__n.cookies.push(q.op); return q.op === 'save' ? { site: 'youtube.com', count: 3 } : []; },
         http: async (q) => {
@@ -90,6 +94,14 @@ const serve = () => http.createServer((req, res) => {
     if (btn === 'Sign in') { await s.p.click('.video-err-actions .btn:has-text("Sign in")'); await s.p.waitForSelector('.sheet .btn.primary:has-text("Use my sign-in")'); await s.p.evaluate(() => window.__setFail(null)); await s.p.click('.sheet .btn.primary:has-text("Use my sign-in")'); await s.p.waitForSelector('.video-choices', { timeout: 5000 }); ok('  «Sign in» → the site\'s sign-in kept, the link read again', (await s.n()).cookies.includes('save')); }
     ok('  no page errors', !s.errs.length, s.errs); await s.ctx.close();
   }
+  // An old yt-dlp's failure: «Update yt-dlp» on the failure itself — one that fails says why and leaves the button, one that
+  // succeeds says the version and reads the link again. No runtime on the computer: «Get deno», answered though offered before.
+  { const s = await open({ fail: 'ERROR: unable to download video data: HTTP Error 403: Forbidden', updateFails: true }); await s.paste('https://www.youtube.com/watch?v=abc'); await s.p.waitForSelector('.video-err-actions [data-act="update-ytdlp"]', { timeout: 8000 });
+    ok('an old yt-dlp: «Update yt-dlp» shown and in view', await inView(s.p, '[data-act="update-ytdlp"]')); if (process.env.SHOTS) await s.p.screenshot({ path: path.join(process.env.SHOTS, 'add-update.png') });
+    await s.p.click('[data-act="update-ytdlp"]'); await s.p.waitForFunction(() => /could not be updated: offline/.test(document.body.innerText), null, { timeout: 5000 }); ok('  an update that fails says why, the button still there', await s.p.$eval('[data-act="update-ytdlp"]', (b) => !b.disabled));
+    await s.p.evaluate(() => { window.__setFail(null); window.__updateFails = false; }); await s.p.click('[data-act="update-ytdlp"]'); await s.p.waitForSelector('.video-choices', { timeout: 5000 }); ok('  updated: said, and the link read again', /up to date \(2026\.10\.10\)/.test(await s.p.evaluate(() => document.body.innerText))); ok('  no page errors', !s.errs.length, s.errs); await s.ctx.close(); }
+  { const s = await open({ fail: 'ERROR: [youtube] abc: Requested format is not available', noRuntime: true }); await s.paste('https://www.youtube.com/watch?v=abc'); await s.p.waitForSelector('[data-jsruntime="offer"]', { timeout: 8000 }); await s.p.click('[data-jsruntime="offer"] .sheet-head .icon-btn'); await s.p.waitForSelector('.video-failed.kind-noJs', { timeout: 8000 });
+    await s.p.waitForTimeout(400); await s.p.click('.video-err-actions .btn:has-text("Get deno")'); ok('no JavaScript runtime: said as that, and «Get deno» answers though it was offered before', await s.p.waitForSelector('[data-jsruntime="offer"]', { timeout: 4000 }).then(() => true, () => false)); await s.ctx.close(); }
   // 3. X: the reader alone; the add-on not set up for it.
   { const s = await open({ noAddon: true }); await s.paste('https://x.com/sample_user/status/1700000000000000042'); await s.p.waitForSelector('.post-tile', { timeout: 8000 }); await s.p.waitForTimeout(400); const n = await s.n();
     ok('X: the post read by the reader, yt-dlp not run', n.info === 0); ok('X: the Video add-on not set up for a post the reader read', !(await s.p.$('.video-panel:not([hidden])')) && !JSON.parse(await s.p.evaluate(() => localStorage.getItem('kt.settings'))).addons.includes('video'));

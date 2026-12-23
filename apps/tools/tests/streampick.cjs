@@ -20,6 +20,8 @@ const STUBS = {
   'ui/dom': `export const toast = (m) => (globalThis.__toasts = globalThis.__toasts || []).push(m);`,
   i18n: `export const t = (k, v) => k + (v ? JSON.stringify(v) : ''); export const localDigits = (n) => String(n);`,
   engine: `export const getEngine = () => ({});`, http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const header = (r, n) => { for (const k of Object.keys(r.headers || {})) if (k.toLowerCase() === n.toLowerCase()) return r.headers[k]; };`, 'views/player': `export const canPlayExternally = () => false; export const openPlayer = async () => {};`,
+  // (The batch in use has its own test, batchuse.cjs.)
+  'streams/batch': `export const goOnInBatch = async () => false; export const noteStream = () => {}; export const batchInUse = () => undefined; export const covers = () => false; export const sameBatch = () => undefined; export const sayLacks = async () => {}; export const packsFirst = (x) => x;`,
   'streams/gather': `export const gather = async () => { throw new Error('not here'); };`,
   'player/starting': `export const openStart = () => ({ status() {}, fail() {}, close() {}, cancelled: false });`, 'anime/stream': `export const playableUrl = async (s) => s.url;`, 'streams/resolve': `export const streamServices = async () => [];`,
   debrid: `export const debridMessage = () => ''; export const debridServices = async () => []; export const magnetFromHash = (h) => 'magnet:?xt=urn:btih:' + h;`,

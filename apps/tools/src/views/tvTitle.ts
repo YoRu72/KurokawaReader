@@ -8,7 +8,7 @@ import { offerUndo } from '../ui/undo';
 import { addToCollectionSheet } from './libraryUi';
 import { updateSettings } from '../settings';
 import { back, navigate } from '../router';
-import { getEngine } from '../engine';
+import { getEngine, isVideo } from '../engine';
 import type { Task } from '../engine/types';
 import { openExternal } from '../native';
 import * as cm from '../tv/cinemeta';
@@ -29,6 +29,9 @@ import { epDl, taskFor } from '../downloads/epDlState';
 import { epDlButton, type EpDlButton } from './epDlButton';
 import { epMenuButton } from './epDownloadsMenu';
 import { pendingTv, perEpisode, fromPack, isSeasonPack, packViaDebrid } from '../tv/seasonDownload';
+import { tvFileEps } from '../tv/fileEps';
+import { goOnInBatch, isBatch, noteFiles, noteSource, sameBatch, watchLabel } from '../streams/batch';
+import { fileComplete } from '../player/source';
 import * as EL from './epList';
 import { matchEp, scrollTarget, masked, type EpProgress, type SpoilerMask } from '../tv/epLogic';
 import { ratingOf } from '../ratings/store';
@@ -120,7 +123,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
               h('small', { class: 'src' }, v.released ? (aired ? df.format(new Date(v.released)) : `${t('animeNotYet')} · ${df.format(new Date(v.released))}`) : '', ratingValue(v.rating) ? h('span', { class: 'ep-rate', title: t('ratingChip', { n: localDigits(ratingValue(v.rating)!) }) }, ` · ${localDigits(ratingValue(v.rating)!)}`) : null, pw ? h('span', { class: 'ep-seen-when' }, h('span', { class: 'ep-sep' }, ' · '), pw) : null),
               got && got.state !== 'done' && got.state !== 'failed' ? h('div', { class: 'task-bar thin ep-prog' + (got.state === 'paused' ? ' paused' : '') }, h('i', { style: { width: `${got.total > 0 ? Math.round((got.done / got.total) * 100) : 2}%` } })) : null),
             aired ? dlButton(mm, v, () => episodeMenu(mm, v, taskFor(tasks, id, v.season, v.episode), seen, arc ? eps : null, () => draw())) : null,
-            aired ? iconButton('play', t('epWatchNow'), () => void watch(mm, v)) : null,
+            aired ? iconButton('play', watchLabel(mm.id, v.season, v.episode), () => void watch(mm, v)) : null,
             aired ? iconButton(seen ? 'check' : 'circle', seen ? t('animeSeen') : t('animeMarkSeen'), () => { lib.setSeen(epKey(mm, v), !seen); draw(); }) : null);
           EL.maskRow(rowEl, mask);
           // (Held: the episode's options, its download deleted among them.)
@@ -183,7 +186,9 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     // a wide grid gets as many columns as split the places evenly; library.css.)
     const cells = grid.length + (grid.length % 2), cols = Math.min(cells, cells % 4 === 0 ? 4 : cells % 3 === 0 ? 3 : cells % 5 === 0 ? 5 : 4);
     return h('div', { class: 'tv-actions' },
-      next ? h('button', { type: 'button', class: 'btn primary tv-watch-main', onclick: () => void watch(mm, next) }, icon('play'), `${t('epWatchNow')} · S${localDigits(next.season)}E${localDigits(next.episode)}`) : null,
+      next ? h('div', { class: 'tv-watch-row' }, h('button', { type: 'button', class: 'btn primary tv-watch-main', onclick: () => void watch(mm, next) }, icon('play'), h('span', null, `${watchLabel(mm.id, next.season, next.episode)} · S${localDigits(next.season)}E${localDigits(next.episode)}`)),
+        // (Going on in the batch in use: another source one tap away.)
+        sameBatch(mm.id, next.season, next.episode) ? h('button', { type: 'button', class: 'btn tonal tv-watch-other', title: t('epOtherSource'), 'aria-label': t('epOtherSource'), onclick: () => void releasesSheet(mm, next) }, icon('list')) : null) : null,
       h('div', { class: 'tv-act-grid' + (grid.length % 2 ? ' odd' : ''), style: `--cols:${cols}` }, ...grid));
   };
   const rate = (mm: TvMeta) => void import('./ratingsUi').then((R) => R.rateSheet({ id: mm.id, type: mm.type, title: mm.name, poster: mm.poster, year: mm.releaseInfo ?? mm.year }, draw));
@@ -216,7 +221,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     const cur = () => taskFor(tasks, id, v?.season, v?.episode);
     const b = epDlButton(epDl(cur()), { label: !v, ...(onDone ? { onDone } : {}),
       onStart: () => void downloadBest(mm, v),
-      onCancel: () => { const g = cur(); if (!g) return; if (v) void import('./epDelete').then((E) => E.deleteEpisodeSheet(g, v.episode, () => draw(), v.season)); else removeSheet(g, () => draw()); },
+      onCancel: () => { const g = cur(); if (!g) return; if (v) void import('./epDelete').then((E) => E.deleteEpisodeSheet(g, v.episode, () => draw(), v.season)); else void removeSheet(g, () => draw()); },
       onRetry: () => { const g = cur(); if (!g) { void downloadBest(mm, v); return; } getEngine().resume(g.id, true).catch(() => void releasesSheet(mm, v)); } });
     b.dataset.se = v ? `${v.season}:${v.episode}` : '';
     return b;
@@ -247,9 +252,10 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     sh.body.append(h('div', { class: 'ep-sheet-head' }, v.thumbnail && !mask?.thumb ? h('img', { src: v.thumbnail, alt: '' }) : h('span', { class: 'ep-num big' }, localDigits(v.episode)), h('div', null, h('b', { dir: 'auto' }, mask?.title ? t('episodeN', { n: v.episode }) : epName(v)), epText(v) ? EL.maskText(h('p', { class: 'src clamp ep-overview', dir: 'auto' }, epText(v)!), !!mask?.desc) : null)));
     if (got) sh.body.append(progressLine(got));
     const row = (ic: string, l: string, hint: string, fn: () => void, primary = false) => sh.body.append(h('button', { type: 'button', class: 'dest-row' + (primary ? ' primary' : ''), onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, h('span', null, l), hint ? h('small', { class: 'src' }, hint) : null)));
-    row('play', got?.state === 'done' ? t('play') : t('epWatchNow'), got ? '' : t('epWatchNowHint'), () => void watch(mm, v), true);
+    const same = got?.state === 'done' ? undefined : sameBatch(mm.id, v.season, v.episode);
+    row('play', got?.state === 'done' ? t('play') : t(same ? 'watchSameBatch' : 'epWatchNow'), same ? same.title : got ? '' : t('epWatchNowHint'), () => void watch(mm, v), true);
     // (No «Download best» here: the row's own ring, always on screen, does it.)
-    row('magnet', t('epChoose'), t('epChooseHint'), () => void releasesSheet(mm, v));
+    row('magnet', t(same ? 'epOtherSource' : 'epChoose'), t('epChooseHint'), () => void releasesSheet(mm, v));
     if (got) row('info', t('details'), '', () => navigate(`/task/${encodeURIComponent(got.id)}`));
     if (/^tt\d+$/.test(mm.id)) row('tv', t('tmEpisodePage'), '', () => navigate(`/tv?tab=episode&q=${encodeURIComponent(`${mm.id}:${v.season}:${v.episode}`)}`));
   };
@@ -283,10 +289,11 @@ function dlText(x: Task): string {
 /** A row's download badge. */
 const badge = (x: Task): HTMLElement => { const k = epDl(x).kind; return h('span', { class: `ep-badge dl ${k === 'failed' ? 'fail' : k === 'paused' ? 'paused' : 'have'}` }, dlText(x)); };
 /** A film's download deleted (files and all), asked first. */
-function removeSheet(x: Task, changed: () => void): void {
+async function removeSheet(x: Task, changed: () => void): Promise<void> {
+  const { keepPart, titleOfTask } = await import('./libActions'); const lib = await keepPart(titleOfTask(x.meta, x.name));
   const c = openSheet(t('epDeleteDownload'), t('close'), { stack: true });
-  c.body.append(h('p', { class: 'src', dir: 'auto' }, x.name));
-  c.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => c.close() }, t('cancel')), h('button', { type: 'button', class: 'btn primary danger', onclick: () => { c.close(); void getEngine().remove(x.id, true).then(changed, (er) => toast(String((er as Error).message ?? er), 'error')); } }, icon('trash'), t('epDeleteYes')));
+  c.body.append(h('p', { class: 'src', dir: 'auto' }, x.name), lib?.el ?? '');
+  c.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => c.close() }, t('cancel')), h('button', { type: 'button', class: 'btn primary danger', onclick: () => { c.close(); void getEngine().remove(x.id, true).then(() => { lib?.done(); changed(); }, (er) => toast(String((er as Error).message ?? er), 'error')); } }, icon('trash'), t('epDeleteYes')));
 }
 function progressLine(x: Task): HTMLElement {
   const pct = x.state === 'done' ? 100 : x.total > 0 ? Math.round((x.done / x.total) * 100) : 0;
@@ -297,10 +304,15 @@ const idOf = (m: TvMeta, v?: TvEpisode) => (v ? `${m.id}:${v.season}:${v.episode
 const queueItemFor = (m: TvMeta, v?: TvEpisode): QueueNew => ({ kind: 'tv', mid: m.id, type: m.type === 'movie' ? 'movie' : 'series', name: m.name, ...(m.poster ? { poster: m.poster } : {}), ...(v ? { season: v.season, episode: v.episode } : {}) });
 const titleOf = (m: TvMeta, v?: TvEpisode) => (v ? `${m.name} · S${String(v.season).padStart(2, '0')}E${String(v.episode).padStart(2, '0')}` : m.name);
 const metaOf = (m: TvMeta, r: TvRelease, v?: TvEpisode): Task['meta'] => ({ imdbId: m.id, title: m.name, season: v?.season, episode: v?.episode, cover: m.poster, provider: r.provider, hash: r.hash, fileIdx: r.fileIdx });
-/** The episode's file in a release (its own index from the stream service, else matched by S/E, else the largest video). */
+/** The episode's file in a release: by S/E, else the only or the largest video; −1 when its files name other episodes and
+ *  not this one (a pack that lacks it: never another episode in its place). */
 function pickFile(x: Task, v?: TvEpisode): number {
   const vids = x.files.filter((f) => /\.(mkv|mp4|m4v|webm|avi|mov|ts)$/i.test(f.path)); if (!vids.length) return x.files[0]?.index ?? 0;
-  if (v && vids.length > 1) { const m = vids.find((f) => { const p = parseFilename(f.path.split('/').pop() ?? f.path); return p.episode === v.episode && (p.season ?? v.season) === v.season; }); if (m) return m.index; }
+  if (v && vids.length > 1) {
+    if (x.meta?.season === v.season && x.meta?.episode === v.episode && vids.some((f) => f.index === x.meta?.fileIdx)) return x.meta.fileIdx!;
+    const eps = tvFileEps(x, v.season); const m = eps.filter((e) => e.season === v.season && e.episode === v.episode).map((e) => vids.find((f) => f.index === e.index)!).sort((a, b) => b.done - a.done || b.size - a.size)[0];
+    if (m) return m.index; if (new Set(eps.map((e) => `${e.season}:${e.episode}`)).size > 1) return -1;
+  }
   return [...vids].sort((a, b) => b.size - a.size)[0].index;
 }
 /** The gathering target of a film or an episode (its own id from the title data). */
@@ -309,12 +321,21 @@ const watchTarget = (m: TvMeta, v?: TvEpisode): WatchTarget => {
   const target = targetOf(m, v);
   return { title: titleOf(m, v), target, parentId: m.id, type: m.type, videoId: targetId(target), season: v?.season, episode: v?.episode,
     meta: { imdbId: m.id, title: m.name, season: v?.season, episode: v?.episode, cover: m.poster },
-    torrent: (r, startup) => torrentWatch(m, r as TvRelease, v, startup), list: () => void releasesSheet(m, v), plain: () => plainWatch(m, v) };
+    ...(v ? { fileOf: (x: Task) => pickFile(x, v), here: async () => (await holding(m, v, true)) !== undefined } : {}),
+    torrent: (r, startup, lacks) => torrentWatch(m, r as TvRelease, v, startup, lacks), list: () => void releasesSheet(m, v), plain: () => plainWatch(m, v) };
 };
 /** A film's or an episode's target by its ids (the player's stream switcher, src/player/pc/streams.ts). */
 export async function tvWatchTarget(imdbId: string, season?: number, episode?: number): Promise<WatchTarget> {
   const series = episode !== undefined; const m = await cm.meta(series ? 'series' : 'movie', imdbId);
   return watchTarget(m, series ? (m.videos ?? []).find((x) => x.season === (season ?? 1) && x.episode === episode) : undefined);
+}
+/** A download that holds the episode: whole first (its own download, else a season pack's file), else — not `whole` only —
+ *  one still coming. */
+async function holding(m: TvMeta, v: TvEpisode, whole = false): Promise<Task | undefined> {
+  const mine = (await tasksOf(m.id)).filter((x) => x.state !== 'failed'); const own = (x: Task) => x.meta?.season === v.season && x.meta?.episode === v.episode;
+  const has = (x: Task): number => (x.files.length ? pickFile(x, v) : -1); const packed = (x: Task) => !own(x) && (x.meta?.batch || x.files.filter((f) => isVideo(f.path)).length > 1);
+  const done = mine.find((x) => own(x) && has(x) >= 0 && fileComplete(x, has(x))) ?? mine.find((x) => packed(x) && has(x) >= 0 && fileComplete(x, has(x)));
+  return done ?? (whole ? undefined : mine.find(own) ?? mine.find((x) => packed(x) && (x.files.find((f) => f.index === has(x))?.priority ?? 0) > 0));
 }
 async function watch(m: TvMeta, v?: TvEpisode): Promise<void> {
   const A = await import('../streams/autoplay'); await A.watchAuto(watchTarget(m, v));
@@ -325,8 +346,7 @@ export async function nextUpTv(imdbId: string, season: number, episode: number):
   const m = await cm.meta('series', imdbId);
   const vs = (m.videos ?? []).filter((x) => x.season > 0); const i = vs.findIndex((x) => x.season === season && x.episode === episode); const v = i >= 0 ? vs[i + 1] : undefined;
   if (!v || !cm.aired(v)) return null;
-  const got = (await tasksOf(m.id)).find((x) => x.meta?.season === v.season && x.meta?.episode === v.episode);
-  return { label: titleOf(m, v), w: watchTarget(m, v), ...(v.thumbnail ? { thumb: v.thumbnail } : {}), ...(got ? { ready: () => plainWatch(m, v) } : {}) };
+  return { label: titleOf(m, v), w: watchTarget(m, v), ...(v.thumbnail ? { thumb: v.thumbnail } : {}), ...(await readyTv(m, v)) };
 }
 /** A queued film or episode as the player's queue plays it (src/library/queuePlay.ts): a series queued without an
  *  episode gives its next one to watch; null when there is none (or it has not aired). */
@@ -334,19 +354,31 @@ export async function queuedUpTv(id: string, type: 'movie' | 'series', season?: 
   const series = type === 'series'; const m = await cm.meta(series ? 'series' : 'movie', id);
   const v = !series ? undefined : episode !== undefined ? (m.videos ?? []).find((x) => x.season === (season ?? 1) && x.episode === episode) : lib.nextUp(m) ?? undefined;
   if (series && (!v || !cm.aired(v))) return null;
-  const got = (await tasksOf(m.id)).find((x) => (v ? x.meta?.season === v.season && x.meta?.episode === v.episode : x.meta?.episode === undefined));
+  const got = v ? await readyTv(m, v) : (await tasksOf(m.id)).some((x) => x.meta?.episode === undefined) ? { ready: () => plainWatch(m, v) } : {};
   const thumb = v?.thumbnail ?? m.poster;
-  return { label: titleOf(m, v), w: watchTarget(m, v), ...(thumb ? { thumb } : {}), ...(got ? { ready: () => plainWatch(m, v) } : {}) };
+  return { label: titleOf(m, v), w: watchTarget(m, v), ...(thumb ? { thumb } : {}), ...got };
 }
+/** An episode played as it is, nothing to choose: a download holds it, or the batch in use does (streams/batch.ts). */
+async function readyTv(m: TvMeta, v: TvEpisode): Promise<{ ready?: () => Promise<void> }> {
+  const same = !(await holding(m, v, true)) && sameBatch(m.id, v.season, v.episode);
+  if (same) return { ready: async () => { if (!(await goOnInBatch({ ...watchTarget(m, v), next: true }))) await plainWatch(m, v); } };
+  return (await holding(m, v)) ? { ready: () => plainWatch(m, v) } : {};
+}
+/** A series' release and its files kept as the one in use, so its next episodes come from the same batch. */
+const noted = (m: TvMeta, v?: TvEpisode) => (v ? {
+  place: { season: v.season, episode: v.episode },
+  picked: (r: { title: string; hash: string; link: string; provider: string; type?: string; url?: string; size: number }) => noteSource(m.id, v, { title: r.title, hash: r.url ? '' : r.hash, link: r.url ? '' : magnetOf(r as TvRelease), provider: r.provider, batch: isBatch(r) }),
+  known: (x: Task, hash: string) => noteFiles(m.id, hash, x.files.filter((f) => isVideo(f.path)).length, tvFileEps(x, v.season), v),
+} : {});
 /** «Watch now» as the app does it when picking by itself is off: the best release by the quality settings. */
 async function plainWatch(m: TvMeta, v?: TvEpisode): Promise<void> {
   const { watchWith } = await import('../anime/watch');
-  await watchWith({ title: titleOf(m, v), have: async () => (await tasksOf(m.id)).find((x) => (v ? x.meta?.season === v.season && x.meta?.episode === v.episode : true)), find: async () => bestOf(await found(m, v)), meta: (r) => metaOf(m, r as TvRelease, v), pick: (x) => pickFile(x, v), choose: () => void releasesSheet(m, v) });
+  await watchWith({ title: titleOf(m, v), have: async () => (v ? holding(m, v) : (await tasksOf(m.id))[0]), ...noted(m, v), find: async () => bestOf(await found(m, v)), meta: (r) => metaOf(m, r as TvRelease, v), pick: (x) => pickFile(x, v), choose: () => void releasesSheet(m, v) });
 }
 /** One torrent release watched now (picked by itself or from the list). */
-async function torrentWatch(m: TvMeta, r: TvRelease, v?: TvEpisode, startup?: { ms: number; fail: (why: string) => boolean }): Promise<void> {
+async function torrentWatch(m: TvMeta, r: TvRelease, v?: TvEpisode, startup?: { ms: number; fail: (why: string) => boolean }, lacks?: () => void): Promise<void> {
   const { watchWith } = await import('../anime/watch');
-  await watchWith({ title: titleOf(m, v), find: async () => r, meta: (x) => metaOf(m, x as TvRelease, v), pick: (x) => pickFile(x, v), choose: () => void releasesSheet(m, v), ...(startup ? { startup } : {}) });
+  await watchWith({ title: titleOf(m, v), find: async () => r, ...noted(m, v), ...(lacks ? { lacks } : {}), meta: (x) => metaOf(m, x as TvRelease, v), pick: (x) => pickFile(x, v), choose: () => void releasesSheet(m, v), ...(startup ? { startup } : {}) });
 }
 async function downloadBest(m: TvMeta, v?: TvEpisode): Promise<void> {
   toast(t('watchFinding'));
@@ -410,8 +442,9 @@ function episodeMenu(m: TvMeta, v: TvEpisode, got: Task | undefined, seen: boole
   const sh = openSheet(titleOf(m, v), t('close'), { at }); sh.el.classList.add('ep-menu');
   const row = (ic: string, label: string, fn: () => void, cls = '') => sh.body.append(h('button', { type: 'button', class: 'dest-row' + cls, onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow', dir: 'auto' }, label)));
   if (v.name) sh.body.append(h('p', { class: 'src', dir: 'auto' }, v.name));
-  row('play', got?.state === 'done' ? t('play') : t('epWatchNow'), () => void watch(m, v));
-  row('magnet', t('epChoose'), () => void releasesSheet(m, v));
+  const same = got?.state === 'done' ? undefined : sameBatch(m.id, v.season, v.episode);
+  row('play', got?.state === 'done' ? t('play') : t(same ? 'watchSameBatch' : 'epWatchNow'), () => void watch(m, v));
+  row('magnet', t(same ? 'epOtherSource' : 'epChoose'), () => void releasesSheet(m, v));
   { const q = queueItemFor(m, v); row('list', isQueued(q) ? t('queueRemove') : t('queueAdd'), () => void import('../library/queuePlay').then((P) => P.toggleQueued(q))); }
   row(seen ? 'circle' : 'check', seen ? t('epMarkUnseen') : t('animeMarkSeen'), () => { lib.setSeen(epKey(m, v), !seen); changed(); });
   if (!seen && v.episode > 1) row('check', t('epMarkUpTo', { n: localDigits(v.episode) }), () => {

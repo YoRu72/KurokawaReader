@@ -12,6 +12,7 @@ import JSZip from 'jszip';
 import DOMPurify from 'dompurify';
 import { decompress as unzstd } from './vendor/fzstd';
 import { db } from './db';
+import { safeDecode } from './formats/types';
 
 /* ------------------------------------------------------------------ */
 /* SQLite (sql.js, loaded on demand from /vendor)                      */
@@ -221,7 +222,7 @@ export function renderCard(deck: Deck, card: Card, side: 'q' | 'a', night: boole
 export async function attachMedia(deck: Deck, root: ParentNode, urls: Map<string, string>): Promise<void> {
   const get = async (name: string) => {
     if (urls.has(name)) return urls.get(name)!;
-    const loader = deck.media.get(name) ?? deck.media.get(decodeURIComponent(name));
+    const loader = deck.media.get(name) ?? deck.media.get(safeDecode(name));
     if (!loader) return '';
     const u = URL.createObjectURL(await loader()); urls.set(name, u); return u;
   };

@@ -72,6 +72,15 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   ok('«Choose a release» leaves the player and opens the next episode\'s list', !(await p.$('.kt-player')) && /S01E02/.test(sheetTitle), sheetTitle);
   await clean();
 
+  // Left for the next one from its card, before the watched point (90 %): the episode is finished all the same.
+  const seenOne = () => p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('kt.tv.seen') || '{}')).includes('tt0000888:1:1'));
+  await p.evaluate(() => localStorage.removeItem('kt.tv.seen')); await p.reload(); await show(); await epSheet('Choose a release'); await p.waitForSelector('.stream-group[data-source="stremio:test.good"] .result-play', { timeout: 15000 });
+  await p.click('.stream-group[data-source="stremio:test.good"] .result-play'); await playing(1); await nearEnd(); await p.waitForSelector('.kt-next-choose', { timeout: 8000 });
+  const unseen = !(await seenOne()); const at = await p.evaluate(() => { const v = document.querySelector('.kt-player video.kt-video'); return v.currentTime / v.duration; });
+  await p.$eval('.kt-next-choose', (b) => b.click()); await p.waitForSelector('.stream-sheet-list', { timeout: 10000 }).catch(() => undefined);
+  ok('left from the card at about 77 %: the episode is marked watched', unseen && at < 0.9 && (await p.waitForFunction(() => 'tt0000888:1:1' in JSON.parse(localStorage.getItem('kt.tv.seen') || '{}'), null, { timeout: 3000 }).then(() => true, () => false)), { unseen, at });
+  await clean();
+
   // «The first stream», «next episode» playing on: the card counts down; its X stops it.
   await settings({ streamPick: { streamAutoPlayMode: 'FIRST_STREAM', streamAutoPlayNextEpisodeEnabled: true, streamAutoPlayTimeoutSeconds: 1 } }); await p.reload();
   await show(); await epSheet('Watch now'); ok('episode 1 plays (picked by itself)', await playing(1));

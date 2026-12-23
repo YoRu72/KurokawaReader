@@ -8,9 +8,10 @@ import { t } from '../i18n';
 
 const TOLD = 'kt.jsRuntime.told';
 let showing = false;
-export async function offerDeno(): Promise<void> {
+/** `asked`: the person pressed «Get deno» themselves — always answered, however often it was offered before. */
+export async function offerDeno(asked = false): Promise<void> {
   if (showing) return;
-  try { if (localStorage.getItem(TOLD)) return; localStorage.setItem(TOLD, String(Date.now())); } catch { /* told this time only */ }
+  try { if (!asked && localStorage.getItem(TOLD)) return; localStorage.setItem(TOLD, String(Date.now())); } catch { /* told this time only */ }
   showing = true;
   const s = openSheet(t('jsRtTitle'), t('notNow'), { stack: true, onClose: () => { showing = false; } });
   s.el.dataset.jsruntime = 'offer';

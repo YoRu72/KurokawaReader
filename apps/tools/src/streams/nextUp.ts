@@ -57,7 +57,7 @@ export { SWIPE_PX } from '../player/endCard';
 /** The next episode started now (the player left first): played when it may start by itself, else its list. */
 export function goNext(n: NextUp, leave: () => void, prefs?: PickPrefs): void {
   const p = prefs ?? pickPrefs(); leave();
-  if (autoNext(p, { parentId: n.w.parentId, key: lastLinkKey(n.w.type, n.w.videoId, n.w.parentId, n.w.season, n.w.episode), ready: !!n.ready })) void playNext(n); else n.w.list();
+  if (autoNext(p, { parentId: n.w.parentId, key: lastLinkKey(n.w.type, n.w.videoId, n.w.parentId, n.w.season, n.w.episode), ready: !!n.ready })) void playNext(n); else { void import('./batch').then((B) => B.sayLacks(n.w)); n.w.list(); }
 }
 /** The card, put into the player (its frame — small, closable by X, Esc, Back or a swipe — is src/player/endCard.ts):
  *  the still (or a placeholder), «Starts in N s» over the show's name and the episode, «Play now», the countdown's bar

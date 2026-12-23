@@ -11,6 +11,7 @@ import java.util.concurrent.Future
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
 
 /** One question to a source, which whoever asked may give up on. */
 class Asked {
@@ -74,6 +75,8 @@ class Asked {
  */
 class Calls(private val most: Int = 8) {
     private val slots = ConcurrentHashMap<String, Semaphore>()
+    /** How many are still busy although their time is over: Java cannot end them. */
+    private val stuck = ConcurrentHashMap<String, AtomicInteger>()
 
     /**
      * Never more than [places] at once for [who]. The [ms] an answer may take count from when [block] begins. [done] is
@@ -81,13 +84,19 @@ class Calls(private val most: Int = 8) {
      */
     fun <T> run(who: String, ms: Long, asked: Asked = Asked(), places: Int = most, done: () -> Unit = {}, block: suspend () -> T): T {
         val slot = slots.getOrPut(who) { Semaphore(places) }
+        val hanging = stuck.getOrPut(who) { AtomicInteger() }
+        // The next one would hang as they do: said now, and not after its time, and no core more is kept busy.
+        if (hanging.get() >= HANGING) { done(); throw late(ms) }
         if (!asked.place(slot, ms)) { done(); throw if (asked.givenUp) Asked.gone() else late(ms) }
         var result: Result<T>? = null
+        // 1 when it is over, or counted as one that hangs: whichever comes first.
+        val state = AtomicInteger()
         val thread = Thread(null, {
             try {
                 result = try { Result.success(runBlocking(asked.context) { block() }) } catch (t: Throwable) { Result.failure(t) }
             } finally {
                 slot.release()
+                if (!state.compareAndSet(0, 1)) hanging.decrementAndGet()
                 try { done() } finally { asked.end() }
             }
         }, "source $who").apply { isDaemon = true }
@@ -95,9 +104,11 @@ class Calls(private val most: Int = 8) {
         if (!begun) { slot.release(); done(); throw Asked.gone() }
         val inTime = asked.await(maxOf(1, ms))
         if (asked.givenUp) throw Asked.gone()
-        if (!inTime) { asked.giveUp(); throw late(ms) }
+        if (!inTime) { hanging.incrementAndGet(); if (!state.compareAndSet(0, 1)) hanging.decrementAndGet(); asked.giveUp(); throw late(ms) }
         return result!!.getOrThrow()
     }
 
     private fun late(ms: Long) = Fault(FaultKind.NETWORK, "no answer in ${ms / 1000} s")
+
+    private companion object { const val HANGING = 3 }
 }

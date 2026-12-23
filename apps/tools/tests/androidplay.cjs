@@ -161,9 +161,20 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 420000).un
       const n0 = (await calls('setDeviceVolume')).length; await p.keyboard.press('ArrowUp'); await p.waitForTimeout(150);
       ok(`${lang} ${tag} keys-android: a remote's Up shows the controls (focus moves between them), no volume change`, !(await p.evaluate(() => document.querySelector('.kt-player').classList.contains('hide-ui'))) && (await calls('setDeviceVolume')).length === n0);
       // (C22) floating: brightness given back; back while playing — the controls stay hidden; paused — shown.
-      await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: true }))); await p.waitForTimeout(100);
-      ok(`${lang} ${tag} C22: floating → the window's brightness given back to the system`, (await calls('setScreenBrightness')).some((c) => c[0].value === -1));
-      await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: false }))); await p.waitForTimeout(100);
+      const floated = async (on) => { await p.evaluate((d) => window.dispatchEvent(new CustomEvent('ktpip', { detail: d })), on); await p.waitForTimeout(100); };
+      const bright = async () => (await calls('setScreenBrightness')).map((c) => c[0].value);
+      await floated(true); await floated(false);
+      ok(`${lang} ${tag} the brightness follows the phone: opened, floated and back with no swipe → never set`, (await bright()).every((v) => v === -1), await bright());
+      // A swipe on the brightness side: from the phone's level now (0.5); «Auto» gives it back; past the bottom too.
+      const cdp = await ctx.newCDPSession(p); const swipe = async (from, to) => { const x = Math.round(vp.width * 0.25); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] }); for (let i = 1; i <= 12; i++) { await p.waitForTimeout(12); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: Math.round(from + (to - from) * i / 12) }] }); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(120); };
+      const mid = Math.round(vp.height / 2);
+      await swipe(mid + 60, mid - 60); const b1 = await bright(); ok(`${lang} ${tag} a swipe up: from the phone's level (50 %) up by its length`, Math.abs(b1.at(-1) - 0.764) < 0.02, b1);
+      const chip = await p.$eval('.kt-level-auto', (e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, hit: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e, text: e.textContent }; }); ok(`${lang} ${tag} «Auto» under it, at least 48 px, on top`, chip.w >= 48 && chip.h >= 48 && chip.hit, chip);
+      await shot(p, `${lang}-${tag}-brightness.png`);
+      await floated(true); ok(`${lang} ${tag} C22: floating → the window's brightness given back to the system`, (await bright()).at(-1) === -1); await floated(false); ok(`${lang} ${tag} C22: back → the level the finger set`, Math.abs((await bright()).at(-1) - b1.at(-1)) < 1e-6);
+      await swipe(mid, mid - 30); await p.tap('.kt-level-auto'); await p.waitForTimeout(80); ok(`${lang} ${tag} «Auto» tapped: the phone's brightness again, and said`, (await bright()).at(-1) === -1 && await p.$eval('.kt-level', (e) => !e.hidden && e.classList.contains('auto') && e.querySelector('.kt-level-auto').hidden)); await shot(p, `${lang}-${tag}-brightness-auto.png`);
+      await swipe(mid - 100, mid + 40); await swipe(mid - 100, mid + 90); ok(`${lang} ${tag} pulled past the bottom: «Auto» as well`, (await bright()).at(-1) === -1, await bright());
+      await p.evaluate(() => document.querySelector('.kt-player').classList.add('hide-ui'));
       ok(`${lang} ${tag} C22: back from it while playing → the controls stay hidden`, await p.evaluate(() => document.querySelector('.kt-player').classList.contains('hide-ui')));
       const pa = (await calls('pipAuto')).map((c) => c[0]); const lastPa = pa[pa.length - 1] || {};
       ok(`${lang} ${tag} C22: the window's shape from mpv's display size (853×480 → 1777:1000) and the picture's place on screen`, lastPa.w === 1777 && lastPa.h === 1000 && lastPa.rw > 0 && lastPa.rh > 0, lastPa);

@@ -46,7 +46,7 @@ function answer(q, mode) {
   if (/Page\(perPage: 5\) \{ media\(id_in: \$ids, type: ANIME\)/.test(text)) { const one = answer({ query: 'Media(id: $id, type: ANIME)', variables: { id: (v.ids || [])[0] } }, mode).Media; return { Page: { media: one ? [one] : [] } }; }
   if (/Media\(id: \$id, type: ANIME\)/.test(text)) return { Media: mode === 'empty' ? null : mode === 'odd' ? { id: 1001, title: null, siteUrl: null, genres: null, studios: null, relations: { edges: [null, { relationType: 'SEQUEL', node: null }] }, airingSchedule: null, streamingEpisodes: null, externalLinks: null, startDate: null, episodes: 'x' } : mk(1, { description: 'A made-up show.', relations: { edges: [] }, airingSchedule: { nodes: [] }, streamingEpisodes: [], externalLinks: [], trailer: null }) };
   if (/GenreCollection/.test(text)) return { GenreCollection: ['Action'], MediaTagCollection: [] };
-  if (/perPage: 30\) \{ pageInfo/.test(text)) return { Page: { pageInfo: { hasNextPage: false }, media: list(mode, 12) } };
+  if (/media\(search: \$q, id_in/.test(text)) return { Page: { pageInfo: { hasNextPage: false }, media: list(mode, 12) } };
   if (/perPage: 50\) \{ pageInfo \{ hasNextPage \} media\(type: ANIME, season/.test(text)) { const page = v.page || 1; return { Page: { pageInfo: { hasNextPage: page < 2 && mode === 'ok' }, media: mode === 'ok' ? (page === 1 ? many(50) : many(10, 51)) : list(mode) } }; }
   if (/Page\(perPage: 50\) \{ media\(type: ANIME, season/.test(text)) return { Page: { media: list(mode, 20) } };
   return {};

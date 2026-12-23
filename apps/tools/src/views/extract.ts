@@ -9,6 +9,7 @@ import { h, icon, toast, openSheet, pickButton } from '../ui/dom';
 import { t, formatBytes, countFiles, localDigits } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { nativePlatform, openFolder, canOpenFolder } from '../native';
+import { filesAt, canListFolder } from './folder';
 import { preflightFor, shelfAct, type Answers, type Choice, type Report } from '../archives/safety';
 import { extractArchiveJob, cancelArchive, createZip, pickFiles, parentOf, baseName, stem, testArchiveJob, restoreArchive, freeSpaceAt, existingIn, topLevel, type ArchiveInfo, listArchiveAuto, savePassword, rememberPasswords, setRememberPasswords } from '../archives';
 
@@ -201,7 +202,7 @@ export async function extractSheet(path: string, opts: { onDone?: (dest: string)
       ...(r.job ? [h('p', { class: 'hint undo-hint' }, t(inPlace ? 'doneUndoHintInPlace' : 'doneUndoHint'))] : []));
     const finish = () => { if (r.job && !undone) void shelfAct(r.job, 'dismiss').catch(() => {}); };
     sh.actions.replaceChildren(...(r.job ? [h('button', { type: 'button', class: 'btn tonal', onclick: async () => { undone = true; try { const u = await shelfAct(r.job!, 'undo'); const { undoSummary } = await import('./extractShelf'); const partial = !!(u as { keptOut?: string[] } | undefined)?.keptOut?.length; toast(undoSummary(u), partial ? 'error' : undefined, partial ? 8000 : undefined); } catch (e) { toast(errText(String((e as Error).message ?? e)), 'error'); } sh.close(); } }, icon('undo'), t('doneUndo'))] : []),
-      h('button', { type: 'button', class: 'btn tonal', onclick: () => { finish(); sh.close(); } }, t('done')), ...(canOpenFolder() ? [h('button', { type: 'button', class: 'btn primary', onclick: () => { finish(); sh.close(); void openFolder(r.dest); } }, icon('folder'), t('openFolder'))] : []));
+      h('button', { type: 'button', class: 'btn tonal', onclick: () => { finish(); sh.close(); } }, t('done')), ...(canOpenFolder() || canListFolder(r.dest) ? [h('button', { type: 'button', class: 'btn primary', onclick: () => { finish(); sh.close(); if (!filesAt(r.dest)) void openFolder(r.dest); } }, icon('folder'), t('openFolder'))] : []));
   };
   await load();
 }

@@ -8,7 +8,7 @@ import { t, localDigits, countFiles } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { getEngine } from '../engine';
 import { nativePlatform } from '../native';
-import { navigate, type Route } from '../router';
+import { navigate, back, type Route } from '../router';
 import { pageInfo, videoEnabled, type PlaylistInfo } from '../video/ytdlp';
 
 interface Course { url: string; title: string; at: number; jar?: string; dir?: string }
@@ -20,7 +20,7 @@ const dur = (s?: number) => { if (!s) return ''; s = Math.round(s); const m = Ma
 
 export function coursesView(route: Extract<Route, { name: 'courses' }>): HTMLElement & { dispose?: () => void } {
   const body = h('div', { class: 'body courses-body' });
-  const root = h('div', { class: 'view courses-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => navigate('/videos', true)), h('div', { class: 'title' }, h('span', null, t('coursesTitle'))), h('div', { class: 'topbar-actions' })), body) as HTMLElement & { dispose?: () => void };
+  const root = h('div', { class: 'view courses-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/videos')), h('div', { class: 'title' }, h('span', null, t('coursesTitle'))), h('div', { class: 'topbar-actions' })), body) as HTMLElement & { dispose?: () => void };
   const s = getSettings();
   const url = h('input', { type: 'url', dir: 'ltr', value: route.url ?? '', placeholder: 'https://www.udemy.com/course/…', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement;
   let jar = ''; const jarRow = h('div');

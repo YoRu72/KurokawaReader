@@ -65,6 +65,14 @@ const wait = async (p, fn, arg, ms = 12000) => p.waitForFunction(fn, arg, { time
     const lift = await p.evaluate(() => { const t = document.querySelector('.toast').getBoundingClientRect(), s = document.querySelector('.sheet').getBoundingClientRect(); return { toastBottom: Math.round(t.bottom), sheetTop: Math.round(s.top) }; });
     ok(tag + 'a plain toast over an open sheet rides above it', lift.toastBottom <= lift.sheetTop, lift);
     await p.evaluate(() => { window.__sh.close(); document.querySelectorAll('.toast').forEach((x) => x.remove()); }); await p.waitForTimeout(300);
+    // 5c. a plain toast there before the sheet goes above it too; over a sheet that leaves no room above, an error is still seen
+    await p.evaluate(() => { K.toast('Adding 1 file…', 'info', 20000); window.__sh = K.openSheet('Sheet', 'Close'); }); await p.waitForTimeout(700);
+    const lift2 = await p.evaluate(() => { const t = document.querySelector('.toast').getBoundingClientRect(), s = document.querySelector('.sheet').getBoundingClientRect(); return { toastBottom: Math.round(t.bottom), sheetTop: Math.round(s.top) }; });
+    ok(tag + '…and one that was there before the sheet opened', lift2.toastBottom <= lift2.sheetTop, lift2);
+    await p.evaluate(() => { window.__sh.body.style.height = '900px'; window.__sh.el.style.maxHeight = '96vh'; K.toast('Could not open', 'error', 20000); }); await p.waitForTimeout(500);   // (its rise)
+    const err = await p.$eval('.toast', (x) => { const r = x.getBoundingClientRect(); const cs = getComputedStyle(x); return { vis: cs.visibility, top: Math.round(r.top), h: Math.round(r.height) }; });
+    ok(tag + 'an error over a sheet as tall as the screen is seen, at its top', err.vis === 'visible' && err.top >= 0 && err.top < 40 && err.h < 120, err);
+    await p.evaluate(() => { window.__sh.close(); document.querySelectorAll('.toast').forEach((x) => x.remove()); }); await p.waitForTimeout(300);
     // 6. above a bar along the bottom
     await p.evaluate(() => { document.querySelector('.pdf-bar').style.cssText = 'display:flex;position:fixed;left:50%;transform:translateX(-50%);width:300px;height:48px;bottom:18px;z-index:31'; });
     await offer('six', 20000); await p.waitForTimeout(400);

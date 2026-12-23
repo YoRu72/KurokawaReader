@@ -99,7 +99,7 @@ class Engine(
     private val ahead = Ahead(store, threads, now)
     private val memory = Memory(File(host.dataDir, "manga/notes"))
     private val calls = Calls()
-    private val network = NetworkHelper(host.context, host.userAgent, Refusals(now), manners, Places(Sites::of, paceMs), host::reach)
+    private val network = NetworkHelper(host.context, host.userAgent, Refusals(now), manners, Places(Sites::of, paceMs, rests = manners::rests), host::reach)
     private val works = object : LinkedHashMap<String, Mutex>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Mutex>?) = size > 200 && !eldest!!.value.isLocked
     }
@@ -339,16 +339,21 @@ class Engine(
 
     /**
      * Before [e] runs for the first time in the place of somebody else's extension: what the reader entered there, and the
-     * site's cookies, were for the other one. Its settings are put aside, and are there again when it is.
+     * site's cookies, were for the other one. Its settings are put aside, and are there again when it is. Nothing is taken
+     * away before it is in the other place: the app may be stopped between any two of these steps.
      */
     private fun handOver(e: ExtensionEntry) {
         val ids = e.sources.map { it.id }
-        val strangers = store.strangers(ids, e.repo.key)
-        for ((id, other) in strangers) {
+        val strangers = HashSet<Long>()
+        for (id in ids) {
             val now = host.context.getSharedPreferences("source_$id", Context.MODE_PRIVATE)
+            val signed = store.signer(id)
+            if (signed != null && signed != e.repo.key) strangers += id
+            val other = now.getString(Settings.SIGNER, null) ?: signed ?: continue
+            if (other == e.repo.key) continue
+            strangers += id
             fun aside(key: String) = host.context.getSharedPreferences("aside_${key.take(16)}_$id", Context.MODE_PRIVATE)
-            Settings.move(now, aside(other))
-            Settings.move(aside(e.repo.key), now)
+            if (!Settings.copy(now, aside(other), other) || !Settings.copy(aside(e.repo.key), now, e.repo.key)) throw Fault(FaultKind.CRASHED, "${e.name}: the settings of another one could not be put aside")
         }
         if (strangers.isNotEmpty()) e.sources.filter { it.id in strangers }.mapTo(HashSet()) { hostOf(it.home) }.filter { it.isNotEmpty() }.forEach(host::forgetSite)
         store.signed(ids, e.repo.key)
@@ -402,6 +407,8 @@ class Engine(
             memory.isChapter(id, url) -> h.getChapterUrl(memory.chapter(id, url))
             else -> h.getMangaUrl(memory.work(id, url))
         }.let { p -> h?.baseUrl?.let { whole(p, it) } ?: p }
+        // What a source gives is opened in a window: a page of the web, and never a file or a line of code.
+        if (page.toHttpUrlOrNull() == null) throw Fault(FaultKind.UNSUPPORTED, "the source has no page for it")
         val at = hostOf(page)
         val waits = network.refusals.waiting().firstOrNull { it.host == at } ?: network.refusals.waiting().firstOrNull { Sites.near(it.host, at) }
         // As the request that was refused called itself: a pass is only good for the same name.

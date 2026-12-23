@@ -154,15 +154,20 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   // when one turns out to be anime — tv/animeHide.ts.)
   const findAnime = (ms: TvMeta[]) => void detectAnime(ms, (type, id) => cm.meta(type, id), () => { if (!o.live()) return; pickHero(); if (heroPick.length) renderHero(); drawRows(); drawPicked(); });
   // ---- the hero: from the rows the profile chose to feed it (by default the popular series and films), following them
-  void Promise.all(heroKeys.map((k) => titleRows.find((x) => x.key === k)!.ask().then((r) => ({ key: k, items: r.metas })))).then((cats) => {
-    if (!o.live()) return; for (const c of cats) for (const x of c.items) { known.set(x.id, x); heroKnown.set(x.id, x); }
+  let heroAsked = false;
+  void Promise.all(heroKeys.map((k) => titleRows.find((x) => x.key === k)!.ask().then((r) => ({ key: k, items: r.metas }), () => null))).then((all) => {
+    // (Of what came: one catalogue failing does not take the hero away from the other.)
+    if (!o.live()) return; heroAsked = true; const cats = all.filter((x): x is { key: string; items: TvMeta[] } => !!x); for (const c of cats) for (const x of c.items) { known.set(x.id, x); heroKnown.set(x.id, x); }
     heroCats = cats; pickHero();
     heroSpot = layout().spotlight; renderHero(); drawPicked(); drawRows();
   }).catch(() => { if (o.live()) heroBox.replaceChildren(); });
   // (Each row asks for itself, and asks again — «Retry», or the connection coming back — through its own `reload`.)
   for (const x of titleRows) {
     if (rankedOf(x)) x.r.el.classList.add('dc-ranked');
-    const ask = () => void x.ask().then((r) => { if (!o.live()) return; for (const m of r.metas) known.set(m.id, m); got.set(x.key, r.metas); drawPicked(); drawRows(); findAnime(r.metas); })
+    const ask = () => void x.ask().then((r) => { if (!o.live()) return; for (const m of r.metas) known.set(m.id, m); got.set(x.key, r.metas);
+      // (A row of the hero's that failed before and came now: its titles in the hero too.)
+      if (heroAsked && heroKeys.includes(x.key) && !heroCats.some((c) => c.key === x.key)) { for (const m of r.metas) heroKnown.set(m.id, m); heroCats = [...heroCats, { key: x.key, items: r.metas }]; pickHero(); renderHero(); }
+      drawPicked(); drawRows(); findAnime(r.metas); })
       .catch((e) => { if (!o.live()) return; if (x.key === 'anim') x.r.el.hidden = true; else x.r.fail(netReason(e), e); });
     x.r.reload = ask; ask();
   }

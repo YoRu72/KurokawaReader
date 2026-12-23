@@ -5,6 +5,7 @@
 // the frames proposed — tap to leave one out, hold or right-click to re-roll or nudge it —, then «Save», with its
 // progress and a result line. While the episode is still downloading, the run is queued and waits for it.
 import { h, icon, iconButton, openSheet, toast, onLongPress, pickButton } from '../ui/dom';
+import { pushLayer } from '../ui/backstack';
 import { t, countLabel, countNum, getLang } from '../i18n';
 /** A count inside a string that names what it counts: «العدد: 12» in Arabic, the bare number elsewhere. */
 const num = (n: number): string => (getLang() === 'ar' ? countNum(n) : String(n));
@@ -45,7 +46,8 @@ export function openCapture(ctx: CaptureCtx): void {
     body = h('div', { class: 'cap-body' }); actions = h('div', { class: 'cap-actions' });
     panel = h('aside', { class: 'kt-cap-panel' + (isPc() ? '' : ' phone'), role: 'dialog', 'aria-label': title, onpointerdown: (e: Event) => e.stopPropagation(), onclick: (e: Event) => e.stopPropagation() },
       h('div', { class: 'cap-head' }, h('h3', null, title), iconButton('close', t('close'), () => close())), body, actions);
-    close = () => { panel?.remove(); cleanup(); };
+    const unLayer = pushLayer({ kind: 'overlay', name: 'capture panel', back: () => { close(); return true; }, on: () => !!panel?.isConnected });
+    close = () => { unLayer(); panel?.remove(); cleanup(); };
     document.body.append(panel); document.addEventListener('keydown', onKey, true);
   } else {
     const sh = openSheet(title, t('close'), { onClose: () => cleanup() }); sh.el.classList.add('cap-sheet'); body = sh.body; actions = sh.actions; close = sh.close; actions.classList.add('cap-actions');

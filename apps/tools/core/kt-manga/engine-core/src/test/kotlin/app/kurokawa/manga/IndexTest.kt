@@ -4,6 +4,7 @@ import app.kurokawa.manga.index.Catalogue
 import app.kurokawa.manga.index.ExtensionEntry
 import app.kurokawa.manga.index.IndexReader
 import app.kurokawa.manga.index.Repo
+import app.kurokawa.manga.index.SourceEntry
 import app.kurokawa.manga.index.Warning
 import app.kurokawa.manga.store.IndexStore
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -182,6 +183,18 @@ class IndexTest {
             time += year; s.refresh(); assertFalse(s.wantsRefresh())
             time -= year; assertTrue(s.wantsRefresh()); s.refresh(); assertFalse(s.wantsRefresh())
         } finally { threads.shutdownNow() }
+    }
+
+    @Test fun `a source belongs to who lists it, then to who had it, then to who came later`() {
+        fun one(id: String, pkg: String, late: Boolean = false, left: Boolean = false) = ExtensionEntry(repo.copy(id = id), pkg, pkg, "https://x/$pkg.jar", null, "1.6", 5, "1.6.5", Warning.SAFE, listOf(SourceEntry(7, "Seven", "en", "https://x.example")), late = late, left = left)
+        val left = one("one", "a.b.old", left = true); val late = one("own1", "a.b.sly", late = true); val listed = one("own2", "a.b.new")
+        assertEquals("a.b.new", Catalogue(listOf(listOf(left), listOf(late), listOf(listed))).of(7)?.pkg)
+        assertEquals("a.b.old", Catalogue(listOf(listOf(late), listOf(left))).of(7)?.pkg)
+    }
+
+    @Test fun `what is no name of a package is not in the list`() {
+        val l = IndexReader { index(key) { extension("../../etc", 5); extension("one", 5, sources = listOf(Src(2))); extension("a.b.one", 5, sources = listOf(Src(3))) } }.read(repo)
+        assertEquals(listOf("a.b.one"), l.map { it.pkg })
     }
 
     /** With copies of the published lists at hand (KT_MANGA_INDEXES: a folder of <id>.pb|json and <id>-repo.json). */

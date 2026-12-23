@@ -215,7 +215,8 @@
   src: url('../assets/fonts/Sultan-Medium.woff2') format('woff2');
   font-weight: 400 600;
   font-display: swap;
-  unicode-range: U+0000-0027, U+002A-002F, U+003A-10FFFF;
+  /* (Not its percent sign, ٪, U+066A: drawn a third of a figure's height, it could not be read beside one; Noto Naskh's is.) */
+  unicode-range: U+0000-0027, U+002A-002F, U+003A-0669, U+066B-10FFFF;
 }
 
 :root {

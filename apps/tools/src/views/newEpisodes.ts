@@ -2,6 +2,7 @@
 // last 45 days: library/cwMore.ts), its count beside the heading, «Dismiss» on each card and «Dismiss all» in the
 // heading, each with Undo. Hidden while it has no card.
 import { h, icon } from '../ui/dom';
+import { titleMenu, itemOfHref } from '../ui/titleMenu';
 import { t, localDigits } from '../i18n';
 import { navigate } from '../router';
 import { rail, continueCard } from '../ui/discover';
@@ -21,9 +22,9 @@ export function newEpisodesRow(anime = false): NewEpsRow {
     const off = dismissed(); const list = all.filter((x) => !off.has(x.key));
     count.textContent = localDigits(list.length); r.el.setAttribute('aria-label', `${t('neTitle')} (${localDigits(list.length)})`);
     if (!list.length) { r.el.hidden = true; return; }
-    r.fill(list.map((x) => h('div', { class: 'ne-card', 'data-key': x.key },
+    r.fill(list.map((x) => titleMenu(h('div', { class: 'ne-card', 'data-key': x.key },
       continueCard({ key: x.key, image: x.still ?? x.poster, title: x.name, line: lineOf(x, anime), onClick: () => navigate(x.href) }),
-      h('button', { type: 'button', class: 'ne-x', 'aria-label': t('neDismissOne', { name: `⁨${x.name}⁩` }), title: t('neDismiss'), onclick: () => gone([x.key]) }, icon('close')))));
+      h('button', { type: 'button', class: 'ne-x', 'aria-label': t('neDismissOne', { name: `⁨${x.name}⁩` }), title: t('neDismiss'), onclick: () => gone([x.key]) }, icon('close'))), itemOfHref(x.href, x.name, x.poster))));
   };
   const gone = (keys: string[]) => { dismissEps(keys); draw(); offerUndo(keys.length > 1 ? t('neDismissedN', { n: localDigits(keys.length) }) : t('neDismissedOne'), () => { undismissEps(keys); draw(); }); };
   head.append(h('button', { type: 'button', class: 'btn text small ne-all', 'aria-label': t('neDismissAll'), onclick: () => { const off = dismissed(); gone(all.filter((x) => !off.has(x.key)).map((x) => x.key)); } }, h('span', null, t('neDismissAll')), icon('close')));

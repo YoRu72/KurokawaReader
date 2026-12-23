@@ -6,6 +6,7 @@
 // «Yours» for TV looks up each of your series' episodes on the catalogue, a few at a time, with a count of
 // how many are checked. Options: start the week on Monday, large posters.
 import { h, icon, iconButton, openSheet } from '../ui/dom';
+import { titleMenu, itemOfHref } from '../ui/titleMenu';
 import { t, localDigits, dateLocale, getLang } from '../i18n';
 import { navigate } from '../router';
 import { getSettings, updateSettings } from '../settings';
@@ -16,6 +17,8 @@ import { applyFilter, byDay, epHint, throttled, type CalItem, type CalFilter, ty
 const get = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k: string, v: string): void => { try { localStorage.setItem(k, v); } catch { /* full */ } };
 const LARGE = 'kt.cal.large';
+/** The title of a release, for its menu; a film from TMDB is known by TMDB's id only until its page is opened. */
+const titleOf = (x: CalItem) => (x.tmdb == null ? itemOfHref(x.href, x.name, x.poster) : null);
 
 export function releaseCal(body: HTMLElement, o: { from: 'tv' | 'anime'; live: () => boolean; week: () => void }): () => void {
   const animeOn = (getSettings().addons ?? []).includes('anime'); const tvOn = o.from === 'tv' || (getSettings().addons ?? []).includes('tv');
@@ -76,13 +79,13 @@ export function releaseCal(body: HTMLElement, o: { from: 'tv' | 'anime'; live: (
       }
       return h('div', { class: cls, 'data-day': key, ...cur },
         h('button', { type: 'button', class: 'rc-n', 'aria-label': label, onclick: () => daySheet(key, xs) }, d, xs.length ? h('small', null, localDigits(xs.length)) : null),
-        ...xs.slice(0, cap).map((x) => h('button', { type: 'button', class: `rc-chip k-${x.kind}` + (x.mine ? ' mine' : ''), title: `${x.name} ${epHint(x)}`, onclick: () => open(x) },
-          poster(x, 'rc-cp'), h('span', { class: 'rc-ct' }, h('b', { dir: 'auto' }, x.name), h('small', { dir: 'ltr' }, epHint(x) || (x.episode != null ? `E${x.episode}` : ''))))),
+        ...xs.slice(0, cap).map((x) => titleMenu(h('button', { type: 'button', class: `rc-chip k-${x.kind}` + (x.mine ? ' mine' : ''), title: `${x.name} ${epHint(x)}`, onclick: () => open(x) },
+          poster(x, 'rc-cp'), h('span', { class: 'rc-ct' }, h('b', { dir: 'auto' }, x.name), h('small', { dir: 'ltr' }, epHint(x) || (x.episode != null ? `E${x.episode}` : '')))), titleOf(x))),
         xs.length > cap ? h('button', { type: 'button', class: 'rc-more', onclick: () => daySheet(key, xs) }, t('calMore', { n: localDigits(xs.length - cap) })) : null);
     });
     grid.replaceChildren(...heads, ...cells);
     const total = [...days.values()].reduce((s, xs) => s + xs.length, 0);
-    note.replaceChildren(...(loading ? [h('span', { class: 'spinner small' }), progress] : failed && !total ? [h('span', { dir: 'auto' }, netReason(failed))] : !total ? [mine && filter !== 'anime' && filter !== 'dub' && !hasMine ? t('calMineEmpty') : mine ? t('calMineNone') : t('calNone')] : []));
+    note.replaceChildren(...(loading ? [h('span', { class: 'spinner small' }), progress] : failed && !total ? [h('span', { dir: 'auto' }, netReason(failed)), h('button', { type: 'button', class: 'btn tonal small', onclick: () => load() }, icon('refresh'), t('animeNetRetry'))] : !total ? [mine && filter !== 'anime' && filter !== 'dub' && !hasMine ? t('calMineEmpty') : mine ? t('calMineNone') : t('calNone')] : []));
     note.hidden = !note.childNodes.length;
   };
   let hasMine = true;
@@ -96,10 +99,10 @@ export function releaseCal(body: HTMLElement, o: { from: 'tv' | 'anime'; live: (
     const s = openSheet(longDate(key), t('close'));
     s.el.classList.add('rc-sheet'); if (large()) s.el.classList.add('large');
     if (!xs.length) { s.body.append(h('p', { class: 'empty small' }, t('calNoDay'))); return; }
-    s.body.append(h('p', { class: 'src small' }, t('calDayCount', { n: localDigits(xs.length) })), ...xs.map((x) => h('button', { type: 'button', class: 'sched-row rc-row' + (x.at <= Date.now() ? ' aired' : '') + (x.mine ? ' mine' : ''), onclick: () => { s.close(); open(x); } },
+    s.body.append(h('p', { class: 'src small' }, t('calDayCount', { n: localDigits(xs.length) })), ...xs.map((x) => titleMenu(h('button', { type: 'button', class: 'sched-row rc-row' + (x.at <= Date.now() ? ' aired' : '') + (x.mine ? ' mine' : ''), onclick: () => { s.close(); open(x); } },
       x.kind === 'movie' ? h('span', { class: 'sched-time' }, t('calFilm')) : h('span', { class: 'sched-time', dir: 'ltr' }, tf.format(new Date(x.at))), poster(x, 'rc-rp'),
       h('span', { class: 'grow' }, h('span', { class: 'anime-title', dir: 'auto' }, x.name, x.mine ? h('span', { class: 'tv-sched-mine', title: t('tvSchedMine') }, icon('bookmark')) : null),
-        h('small', { class: 'src', dir: 'auto' }, filter === 'all' ? h('span', { class: `rc-tag k-${x.kind}` }, kindName(x.kind)) : null, sub(x))))));
+        h('small', { class: 'src', dir: 'auto' }, filter === 'all' ? h('span', { class: `rc-tag k-${x.kind}` }, kindName(x.kind)) : null, sub(x)))), titleOf(x))));
   }
 
   /** The TMDB key (the same setting plugins and the player use), entered here; the month asked again once it is set. */

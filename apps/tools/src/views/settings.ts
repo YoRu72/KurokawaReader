@@ -14,10 +14,11 @@ import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, 
 import { BUILT_IN, getSettings, updateSettings } from '../settings';
 import { appearanceCard } from './appearance';
 import { releaseGalleryLive } from '../theme/galleryLive';
-import { navigate, replaceAddress } from '../router';
+import { navigate, replaceAddress, previousPath, lastMove } from '../router';
 import { onBack, pushLayer } from '../ui/backstack';
 import { APP_VERSION, REPO, SITE_URL } from '../repo';
 import { nativePlatform, ktPlugin, openExternal } from '../native';
+import { canBrowse } from '../browser';
 import { Aria2Rpc } from '../engine/aria2';
 import { getEngine } from '../engine';
 import { animeSettingsCard, anilistCard } from './animeSettings';
@@ -70,7 +71,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   const body = h('div', { class: 'body settings-body kset-one' });
   const heading = h('span', null, t('settings'));
   // (The arrow goes up a level on a phone — a page to its band, a band to the sections —, else leaves Settings.)
-  const root = h('div', { class: 'view settings-view kset-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => { if (!up()) void import('../ui/backnav').then((m) => m.leaveTab()); }), h('div', { class: 'title' }, heading)), body) as HTMLElement & { dispose?: () => void };
+  const root = h('div', { class: 'view settings-view kset-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => { if (!up()) void import('../ui/backnav').then((m) => m.leavePlace()); }), h('div', { class: 'title' }, heading)), body) as HTMLElement & { dispose?: () => void };
   const search = h('input', { type: 'search', class: 'settings-search', placeholder: t('searchSettings'), 'aria-label': t('searchSettings') }) as HTMLInputElement;
   // (Each installed add-on's sources' options: a page of their own, with the add-ons.)
   let index: Awaited<ReturnType<typeof loadIndex>> | null = null;
@@ -94,6 +95,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   const showSec = (id: string) => {
     const again = id === pcSec && !search.value && level === 'page';
     if (level !== 'page' && rail) railTop.set(band, rail.el.scrollTop);
+    if (!again) linked = false;
     pcSec = id; level = 'page'; search.value = ''; applySearch(); body.scrollTop = 0;
     if (!again) cascade(cardOf(id));
     address(id);
@@ -101,11 +103,14 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   // (A phone: the list of the bands (''), or a band's pages; scrolled as it was when coming back up to it.)
   const showList = (b: string, back = false) => {
     if (level !== 'page' && rail) railTop.set(band, rail.el.scrollTop);
-    level = b ? 'band' : 'home'; band = b; applySearch(); address('');
+    linked = false; level = b ? 'band' : 'home'; band = b; applySearch(); address('');
     if (rail) rail.el.scrollTop = back ? railTop.get(b) ?? 0 : 0;
   };
+  // (A page opened by a link from elsewhere — «Turn it on in Settings» —: Back leaves Settings for there, unless the
+  // reader went on inside it. Come back to with Back itself, it goes up as usual.)
+  let linked = !!section && lastMove() === 'push' && previousPath() !== undefined;
   const up = (): boolean => {
-    if (pc() || level === 'home') return false;
+    if (pc() || level === 'home' || linked) return false;
     if (level === 'band') { showList('', true); return true; }
     const b = bandOf(pcSec); showList((rail?.pagesOf(b).length ?? 0) > 1 ? b : '', true);
     return true;
@@ -395,7 +400,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     if (s.addons.includes('video')) {
       const ver = h('small', { class: 'src', dir: 'ltr' }, '…');
       void import('../video/ytdlp').then(async (m) => { const v = await m.videoVersion(); ver.textContent = v ?? t('videoGetting'); });
-      const upd = h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { upd.disabled = true; ver.textContent = t('videoGetting'); try { const m = await import('../video/ytdlp'); const v = await m.updateVideo(); ver.textContent = v ?? ''; toast(t('videoUpdated', { v: v ?? '' })); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } upd.disabled = false; } }, icon('refresh'), t('videoUpdate')) as HTMLButtonElement;
+      const upd = h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { upd.disabled = true; try { ver.textContent = (await (await import('../video/updateAsk')).updateAndSay()) ?? ''; } catch { /* said */ } upd.disabled = false; } }, icon('refresh'), t('videoUpdate')) as HTMLButtonElement;
       video = card('video', t('videoKind'),
         h('div', { class: 'row' }, h('span', null, 'yt-dlp', ver), upd),
         // (A computer: the managed binary's older releases kept for a rollback, and a binary of the reader's own choosing.)
@@ -531,8 +536,10 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // (The phone remote and the devices paired to send a video to — src/remote/settingsCard.ts, loaded with the card.)
     const lan = (window.kurokawaTools as { lanFind?: unknown } | undefined)?.lanFind || (nativePlatform() === 'android' && !!(ktPlugin() as { lanFind?: unknown } | null)?.lanFind) ? (() => { const slot = h('div', { class: 'lan-slot' }); void import('../remote/settingsCard').then((m) => slot.replaceChildren(m.lanBlock())); return card('lan', t('lanCard'), slot); })() : null;
     // (A game controller and TV mode: views/controllers.ts — every device, a phone with a Bluetooth pad and a television too.)
+    // (The app's own browser: what it may do at each site, its ad list, its history — views/browserCard.ts, loaded with the card.)
+    const browser = canBrowse() ? (() => { const slot = h('div', { class: 'bw-slot' }); const c = card('browser', t('browserCard'), h('p', { class: 'hint' }, t('browserCardHint')), slot); void import('./browserCard').then((m) => m.browserBlock(slot)); return c; })() : null;
     const controllers = card('controllers', t('padTitle'), ...controllerRows(rerender));
-    return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, controllers, screen, battery, lan, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, manga, tvCard, winCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
+    return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, browser, sounds, player, playerPrefs, controllers, screen, battery, lan, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, manga, tvCard, winCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
   };
   rerender();
   // (Back: a search typed is let go first; on a phone, then up a level — a page to its band, a band to the list.)

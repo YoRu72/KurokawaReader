@@ -1,14 +1,14 @@
 import { readPending, writePending, onPendingChanged } from '../sources/pending';
 import { diagMark } from '../diag';
 import { busyNow, onBusy } from '../busy';
-import { h, icon, iconButton, toast, clear, coverColors, openSheet, askText } from '../ui/dom';
+import { h, icon, iconButton, toast, hideToast, clear, coverColors, openSheet, askText } from '../ui/dom';
 import { onBack } from '../ui/backstack';
 import { brandIcon } from '../ui/brandIcon';
 import { onHoldOrContext } from '../ui/hold';
 import { t, formatBytes, formatDate, countBooks, localDigits, formatDuration, getLang, countMinutes, countChapters, countVolumes, formatLabel } from '../i18n';
 import { partOf } from '../series';
 import { langKeyOf, languagesOf, langLabel } from '../booklang';
-import { searchFormOf } from '../formats/types';
+import { searchFormOf, safeDecode } from '../formats/types';
 import { namesSearchForm, matchedOther } from '../booktitles';
 import { importFiles, listBooks, removeBooks, coverUrl, forgetCover, shareBooks, moveToFolder, deleteFolder, renameFolder } from '../library';
 import { db, uid, stampAfter, FAV_TAG, TOREAD_TAG, type Book, type Folder, type TagDef } from '../db';
@@ -170,20 +170,22 @@ export function libraryView(): HTMLElement {
     try { picked = (await k.pickDocuments()).files; } catch { return; }
     if (!picked.length) return;
     const link = getSettings().importMode === 'link';
-    const files: File[] = [];
+    const files: File[] = []; const unread: string[] = [];
     toast(t('importing', { n: countBooks(picked.length) }), 'info', 60000);
     for (const f of picked) {
       try {
         const file = await readContentUri(f.uri, f.name || 'document', f.mime || '') as File & { krSource?: { uri: string } };
         if (link) file.krSource = { uri: f.uri };
         files.push(file);
-      } catch (err) { toast(t('importFailed', { name: f.name, error: String((err as Error).message ?? err) }), 'error', 4000); }
+      } catch (err) { unread.push(t('importFailed', { name: `\u2068${f.name}\u2069`, error: String((err as Error)?.message ?? err) })); }
     }
+    hideToast();
+    if (!files.length) { sayImported(0, unread); return; }
     if (folders.length || books.length) {
       const d = await pickDestination(folders, activeFolder ? { kind: 'folder', id: activeFolder } : { kind: 'library' }, t('importBooks'));
       if (!d) return;
-      await doImport(files, await resolveDestination(d));
-    } else await doImport(files);
+      await doImport(files, await resolveDestination(d), unread);
+    } else await doImport(files, activeFolder, unread);
   }
   function importMenu() {
     import('../ui/dom').then(({ openSheet }) => {
@@ -213,7 +215,7 @@ export function libraryView(): HTMLElement {
       let url = addr.value.trim(); if (!url) { addr.focus(); return; }
       if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
       let u: URL; try { u = new URL(url); } catch { status.textContent = t('badLink'); return; }
-      const name = decodeURIComponent(u.pathname.split('/').pop() || '') || u.host;
+      const name = safeDecode(u.pathname.split('/').pop() || '') || u.host;
       // (A novel's page, a Shamela book, an Archive item — not a file: opened in its source.)
       if (!/\.[a-z0-9]{2,5}$/i.test(u.pathname)) { const { targetOf } = await import('../sources/linkopen'); const to = await targetOf(url); if ('route' in to) { sh.close(); navigate(to.route); return; } }
       go.disabled = true; status.textContent = t('downloadStartedBg');
@@ -374,8 +376,9 @@ export function libraryView(): HTMLElement {
   /* ---------- (end of pins) ---------- */
 
   function setSelecting(v: boolean) {
+    // (Chosen anew too: a book whose menu was opened — bookMenu — is not already among the chosen.)
+    if (!v || !selecting) selected.clear();
     selecting = v;
-    if (!v) selected.clear();
     selectBtn.setAttribute('aria-pressed', String(v));
     renderGrid();
   }
@@ -1262,25 +1265,36 @@ export function libraryView(): HTMLElement {
     renderGrid();
   }
 
-  async function doImport(files: FileList | File[], folderId: string | null = activeFolder) {
+  // (Said once, at the end: a file that could not be added is named beside the ones that were — the «added» that
+  // followed at once took its error off the screen.)
+  function sayImported(ok: number, failed: string[]): void {
+    const added = ok ? t('imported', { n: countBooks(ok) }) : '';
+    if (failed.length) toast([added, ...failed.slice(0, 3), failed.length > 3 ? `+${localDigits(failed.length - 3)}` : ''].filter(Boolean).join('\n'), 'error', 5000 + 2000 * Math.min(3, failed.length));
+    else if (ok) toast(added); else hideToast();
+  }
+  async function doImport(files: FileList | File[], folderId: string | null = activeFolder, unread: string[] = []) {
     const n = files.length;
     toast(t('importing', { n: countBooks(n) }), 'info', 60000);
     let ok = 0;
-    const target = folderId;
+    const target = folderId; const filed: Promise<unknown>[] = []; const failed = [...unread];
     await importFiles(files, (book, file, err) => {
-      if (book) { ok++; if (target) void db.updateBook(book.id, (b) => { b.folderId = target; b.folderAt = stampAfter(b.folderAt); }); } else toast(t('importFailed', { name: file.name, error: String((err as Error)?.message ?? err) }), 'error', 5000);
+      if (book) { ok++; if (target) filed.push(db.updateBook(book.id, (b) => { b.folderId = target; b.folderAt = stampAfter(b.folderAt); })); }
+      else failed.push(t('importFailed', { name: `\u2068${file.name}\u2069`, error: String((err as Error)?.message ?? err) }));
     });
-    if (ok) toast(t('imported', { n: countBooks(ok) }));
+    await Promise.all(filed);
+    sayImported(ok, failed);
     await refresh();
   }
 
   // Drag and drop anywhere on the view.
   let overlay: HTMLElement | null = null;
   let dragDepth = 0;
-  root.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; if (!overlay) { overlay = h('div', { class: 'drop-overlay' }, t('dropHint')); document.body.appendChild(overlay); } });
-  root.addEventListener('dragover', (e) => e.preventDefault());
-  root.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; overlay?.remove(); overlay = null; } });
-  root.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; overlay?.remove(); overlay = null; if (e.dataTransfer?.files.length) void doImport(e.dataTransfer.files); });
+  // (Files brought over the window only: a book of the library dragged to a folder is not an import.)
+  const bringsFiles = (e: DragEvent): boolean => !!e.dataTransfer?.types.includes('Files') && !e.dataTransfer.types.includes('text/kr-book');
+  root.addEventListener('dragenter', (e) => { if (!bringsFiles(e)) return; e.preventDefault(); dragDepth++; if (!overlay) { overlay = h('div', { class: 'drop-overlay' }, t('dropHint')); document.body.appendChild(overlay); } });
+  root.addEventListener('dragover', (e) => { if (bringsFiles(e)) e.preventDefault(); });
+  root.addEventListener('dragleave', () => { if (overlay && --dragDepth <= 0) { dragDepth = 0; overlay?.remove(); overlay = null; } });
+  root.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; overlay?.remove(); overlay = null; if (bringsFiles(e) && e.dataTransfer?.files.length) void doImport(e.dataTransfer.files); });
 
   // Files handed to the installed app (PWA file handling).
   const lq = (window as unknown as { launchQueue?: { setConsumer(fn: (p: { files: FileSystemFileHandle[] }) => void): void } }).launchQueue;

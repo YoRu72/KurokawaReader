@@ -133,6 +133,23 @@ class StoreTest {
         assertNull(store().whyNot(next)); assertEquals(Why.NEEDS_BROWSER, store().whyNot(next.copy(code = 106005)))
     }
 
+    @Test fun `new rules do not lose one that left its list, nor does another repository's copy`() {
+        val e = publish(106005); store().ready(e); files.clear()
+        newRules()
+        val left = store().kept(e.copy(code = 106009))!!; assertEquals(106005L to true, left.code to left.left); assertFalse(store().isReady(left)); assertEquals(106005, store().ready(left).code); assertTrue(store().isReady(left))
+        val two = publish(106007).let { it.copy(repo = it.repo.copy(id = "two")) }; store().ready(two)
+        assertEquals(listOf("one-106005.jar", "two-106007.jar"), here()); assertEquals(106005L, store().kept(e)?.code); assertEquals(106007L, store().kept(two)?.code)
+        // What the new rules have against it counts for it too.
+        newRules(); assertEquals(FaultKind.UNSUPPORTED, kind { store { Why.NEEDS_BROWSER }.ready(left) }); assertEquals(Why.NEEDS_BROWSER, store().whyNot(left))
+    }
+
+    @Test fun `an update that cannot be had is not tried at every question`() {
+        val s = store(); s.ready(publish(106005)); val next = publish(106006); files.clear()
+        assertFalse(s.isReady(next)); assertEquals(106005, s.ready(next).code); val n = web.requestCount
+        assertEquals(106005, s.ready(next).code); assertTrue(s.isReady(next)); assertEquals(n, web.requestCount)
+        assertEquals(106007, s.ready(publish(106007)).code)
+    }
+
     private fun newRules() = File(dir, "extensions/state.json").run { val had = readText(); val was = "\"rules\":${ExtensionStore.RULES}"; assertTrue(was in had); writeText(had.replace(was, "\"rules\":1")) }
 
     @Test fun `a file that was found good is looked through once`() {

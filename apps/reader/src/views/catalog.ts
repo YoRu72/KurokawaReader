@@ -84,7 +84,7 @@ export function catalogView(url?: string, q?: string): HTMLElement & { dispose?:
   async function renderFeed(feedUrl: string, query?: string): Promise<void> {
     body.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner' }), t('loading')));
     const cat = catalogFor(feedUrl);
-    titleEl.textContent = cat?.name ?? hostOf(feedUrl);
+    titleEl.replaceChildren(h('span', { dir: 'auto' }, cat?.name ?? hostOf(feedUrl)));
     let feed: OpdsFeed;
     try {
       feed = await fetchFeed(feedUrl);

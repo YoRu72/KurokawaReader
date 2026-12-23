@@ -30,7 +30,7 @@ export async function tmdbGet<T>(path: string, params: Record<string, string | n
   if (!v4) q.set('api_key', key);
   const url = `${API}${path}?${q}`;
   const had = cache.get(url); if (had && Date.now() - had.at < ttl) return had.v as T;
-  const r = await request(url, v4 ? { headers: { Authorization: `Bearer ${key}`, accept: 'application/json' } } : {});
+  const r = await request(url, { timeoutMs: 15000, ...(v4 ? { headers: { Authorization: `Bearer ${key}`, accept: 'application/json' } } : {}) });
   if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
   const v = JSON.parse(r.body) as T; cache.set(url, { at: Date.now(), v }); if (cache.size > 200) cache.delete(cache.keys().next().value!);
   return v;

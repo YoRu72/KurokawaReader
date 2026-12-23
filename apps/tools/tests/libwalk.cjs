@@ -53,16 +53,16 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
       ok(`${tag}: continue watching shows the part-watched episode`, cw0 === 1, cw0);
       await p.click('.dc-cont', { button: 'right' }); await p.waitForSelector('.lib-menu'); await p.waitForFunction(() => !document.querySelector('.lib-menu-wait'));
       const menu = await p.evaluate(() => [...document.querySelectorAll('.lib-menu .dest-row')].map((b) => ({ t: b.textContent.trim(), danger: b.classList.contains('danger') })));
-      // (Open, add to collection, the title's own rows — watchlist, mark all watched, auto-download, IMDb, share as link: tests/cardmenu.cjs —, remove from continue watching last.)
-      ok(`${tag}: a card's menu: open, add to collection, the title's rows, remove from continue watching (last)`, menu.length >= 6 && menu[menu.length - 1].danger && menu.filter((x) => x.danger).length === 1, menu);
+      // (Details, watch, library, add to collection, the title's own rows — mark all watched, auto-download, IMDb, share as link: tests/cardmenu.cjs —, remove from continue watching last.)
+      ok(`${tag}: a card's menu: details, watch, library, add to collection, the title's rows, remove from continue watching (last)`, menu.length >= 6 && menu[menu.length - 1].danger && menu.filter((x) => x.danger).length === 1, menu);
       await surface(p, tag, '.lib-menu', 'card menu'); await shot(p, `cw-menu-pc-${lang}`);
       await p.click('.lib-menu .dest-row.danger'); await p.waitForTimeout(300);
       ok(`${tag}: removed from continue watching`, await p.evaluate(() => [...document.querySelectorAll('.dc-cont')].every((c) => c.offsetParent === null)));
       await p.click('.undo-snack[data-mode=undo] .toast-act'); await p.waitForTimeout(400);
       ok(`${tag}: Undo puts it back`, await p.evaluate(() => [...document.querySelectorAll('.dc-cont')].some((c) => c.offsetParent !== null)));
       // add to collection from a catalogue card
-      await p.click('.dc-k-land .dc-land >> nth=0', { button: 'right' }); await p.waitForSelector('.lib-menu');
-      await p.click('.lib-menu .dest-row >> nth=1'); await p.waitForSelector('.col-add');
+      await p.click('.dc-k-land .dc-land >> nth=0', { button: 'right' }); await p.waitForSelector('.lib-menu'); await p.waitForFunction(() => !document.querySelector('.lib-menu-wait'));
+      await p.click(`.lib-menu .dest-row:has-text("${lang === 'ar' ? 'إضافة إلى مجموعة' : 'Add to collection'}")`); await p.waitForSelector('.col-add');
       await p.fill('.col-add .col-new-input', lang === 'ar' ? 'سهرة الجمعة' : 'Friday night'); await p.click('.col-add .col-new-go'); await p.waitForTimeout(200);
       const added = await p.evaluate(() => ({ on: [...document.querySelectorAll('.col-add .switch-row input')].map((i) => i.checked), store: JSON.parse(localStorage.getItem('kt.collections')) }));
       ok(`${tag}: «Add to collection»: a new list made, the title in it (its switch on)`, added.on.length === 1 && added.on[0] && added.store.lists[0].items.length === 1, added);
@@ -222,7 +222,7 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
       await p.dispatchEvent('.lib-grid .kc >> nth=0', 'pointerup', { button: 0, pointerType: 'touch' });
       await p.waitForSelector('.lib-menu .dest-row');
       ok(`${tag}: a long press opens the card's menu (as a sheet)`, await p.evaluate(() => !document.querySelector('.lib-menu').classList.contains('as-menu')));
-      await p.click('.lib-menu .dest-row >> nth=1'); await p.waitForSelector('.col-add .switch-row');
+      await p.waitForFunction(() => !document.querySelector('.lib-menu-wait')); await p.click(`.lib-menu .dest-row:has-text("${lang === 'ar' ? 'إضافة إلى مجموعة' : 'Add to collection'}")`); await p.waitForSelector('.col-add .switch-row');
       ok(`${tag}: «Add to collection» from it: the list with its switch`, await p.evaluate(() => document.querySelectorAll('.col-add .switch-row input[role=switch]').length === 1));
       await surface(p, tag, '.col-add', '«Add to collection»'); await shot(p, `collection-add-phone${w}-${lang}`);
       const at = await p.evaluate(new Function(`return ${small('.col-add .btn, .col-add input[type=text]', 48)}`));
@@ -256,7 +256,7 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
     await p.goto(`${base}#/tv?tab=watchlist`); await p.waitForSelector('.lib-sf'); await p.click('.lib-sf'); await p.waitForSelector('.lib-sheet .lib-group'); await surface(p, tag, '.lib-sheet', '«Sort and filter»'); await p.click('.lib-done');
     const c0 = p.locator('.lib-grid .kc >> nth=0'); if (pc) await c0.click({ button: 'right' }); else { const b = await c0.boundingBox(); await p.dispatchEvent('.lib-grid .kc >> nth=0', 'pointerdown', { button: 0, clientX: b.x + 20, clientY: b.y + 20, pointerType: 'touch' }); await p.waitForTimeout(650); await p.dispatchEvent('.lib-grid .kc >> nth=0', 'pointerup', { button: 0, pointerType: 'touch' }); }
     await p.waitForSelector('.lib-menu .dest-row'); await surface(p, tag, '.lib-menu', 'card menu');
-    await p.click('.lib-menu .dest-row >> nth=1'); await p.waitForSelector('.col-add .switch-row'); await surface(p, tag, '.col-add', '«Add to collection»'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    await p.waitForFunction(() => !document.querySelector('.lib-menu-wait')); await p.click(`.lib-menu .dest-row:has-text("${lang === 'ar' ? 'إضافة إلى مجموعة' : 'Add to collection'}")`); await p.waitForSelector('.col-add .switch-row'); await surface(p, tag, '.col-add', '«Add to collection»'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     await p.goto(`${base}#/settings/library`); await p.waitForSelector('.prof-switch'); await p.click('.prof-switch'); await p.waitForSelector('.prof-chooser .prof-card'); await surface(p, tag, '.prof-chooser', '«Who is watching?»');
     await p.click('.prof-manage'); await p.waitForSelector('.prof-manage-sheet .prof-row'); await surface(p, tag, '.prof-manage-sheet', 'profiles managed');
     await p.click('.prof-manage-sheet .prof-row >> nth=0 >> .icon-btn >> nth=0'); await p.waitForSelector('.prof-edit .prof-pin-set'); await surface(p, tag, '.prof-edit', 'profile edit');

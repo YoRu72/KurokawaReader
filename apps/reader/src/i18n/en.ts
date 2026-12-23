@@ -228,7 +228,7 @@ export const en = {
   clearLibrary: 'Delete all books',
   keyboardShortcuts: 'Keyboard shortcuts',
   fonts: 'Fonts',
-  fontsBody: 'Lora for Latin text, Uthman TN1 for Arabic text; Inter and Sultan for the interface.',
+  fontsBody: 'Literata for Latin text, Uthman TN1 for Arabic text; Inter and Sultan for the interface.',
 
   // Formats (for the list)
   fmtEpub: 'EPUB books',
@@ -2908,6 +2908,9 @@ export const en = {
   justifyGapMedium: "Medium",
   justifyGapLoose: "Loose",
   justifyGapHint: "How far a justified line may stretch: tighter sets words closer; a paragraph that would still open wide gaps is set ragged.",
+  backupFailed: "The backup could not be made: {why}",
+  backupLeftOut: "The backup is made, but without these books’ files, which are no longer where they were: {list}",
+  goalNone: "Daily goal: none",
 };
 
 export type Strings = typeof en;

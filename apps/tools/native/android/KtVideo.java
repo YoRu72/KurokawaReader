@@ -32,37 +32,69 @@ final class KtVideo {
     }
     /** After a pack comes or goes: initialised again on next use. */
     static synchronized void reset() { inited = false; }
-    /** yt-dlp in place: the APK carries only a placeholder of it (see overlay.mjs), which youtubedl-android unpacks
-     *  the first time; the real one is taken from the Python pack, or — a pack from before it carried yt-dlp — fetched
-     *  by youtubedl-android's own update. One unpacked by an older version of the app is kept as it is. */
-    private static void ensureYtdlp(Context ctx) throws Exception {
-        File y = new File(ctx.getNoBackupFilesDir(), "youtubedl-android/yt-dlp/yt-dlp");
-        if (y.isFile() && y.length() > 100_000) return;
-        File fromPack = new File(KtPacks.dir(ctx, "python"), "yt-dlp");
-        if (fromPack.isFile() && fromPack.length() > 100_000) {
-            y.getParentFile().mkdirs(); File tmp = new File(y.getPath() + ".part");
-            try (java.io.InputStream in = new java.io.FileInputStream(fromPack); java.io.OutputStream out = new java.io.FileOutputStream(tmp)) { byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); }
-            if (!tmp.renameTo(y)) throw new java.io.IOException("yt-dlp: could not be put in place");
-            return;
-        }
-        YoutubeDL.getInstance().updateYoutubeDL(ctx, YoutubeDL.UpdateChannel.STABLE.INSTANCE);
-        if (!y.isFile() || y.length() <= 100_000) throw new IllegalStateException("pack:python");
-    }
-    static void update(Context ctx) { try { init(ctx); YoutubeDL.getInstance().updateYoutubeDL(ctx, YoutubeDL.UpdateChannel.STABLE.INSTANCE); } catch (Throwable e) { Log.w(TAG, "update: " + e); } }
-    static String version(Context ctx) { try { init(ctx); return YoutubeDL.getInstance().version(ctx); } catch (Throwable e) { return null; } }
 
-    /** yt-dlp's JavaScript runtime on the phone: QuickJS when the APK carries it (libqjs.so beside the app's other native
-     *  libraries) and this yt-dlp knows --js-runtimes (2025.11.12 on); nothing otherwise — as before. */
-    private static volatile String jsRuntime = null; private static volatile boolean jsLooked = false;
-    static java.util.List<String> jsArgs(Context ctx) {
-        if (!jsLooked) {
-            jsLooked = true;
-            try {
-                File q = new File(ctx.getApplicationInfo().nativeLibraryDir, "libqjs.so"); String v = YoutubeDL.getInstance().version(ctx);
-                if (q.isFile() && v != null && v.replaceAll("[^\\d.]", "").compareTo("2025.11.12") >= 0) jsRuntime = "quickjs:" + q.getAbsolutePath();
-            } catch (Throwable e) { Log.w(TAG, "js runtime: " + e); }
-        }
-        return jsRuntime == null ? java.util.Collections.<String>emptyList() : java.util.Arrays.asList("--js-runtimes", jsRuntime);
+    /* ---------- the yt-dlp file: here, recent enough, and never swapped under a run (KtYtdlp) ---------- */
+    static KtYtdlp.Open net = u -> KrDoh.open(u);
+    private static File home(Context ctx) { return new File(ctx.getNoBackupFilesDir(), "youtubedl-android"); }
+    private static File bin(Context ctx) { return new File(home(ctx), "yt-dlp/yt-dlp"); }
+    /** One fetched while a run was under way: put in place before the next run that finds none. */
+    private static File next(Context ctx) { return new File(home(ctx), "yt-dlp.next"); }
+    private static File stamp(Context ctx) { return new File(home(ctx), "yt-dlp.checked"); }
+    /** Held (read) by every run: Python opens the file again and again as it imports, so it may not change meanwhile. */
+    private static final java.util.concurrent.locks.ReentrantReadWriteLock use = new java.util.concurrent.locks.ReentrantReadWriteLock();
+    /** yt-dlp in place: the APK carries only a placeholder of it (see overlay.mjs), which youtubedl-android unpacks the
+     *  first time; the real one is the Python pack's when that is newer than the one here (an app updated from an older
+     *  version kept one that no longer runs), else — none, or one too old for youtubedl-android's own flags — the newest. */
+    private static void ensureYtdlp(Context ctx) throws Exception {
+        File y = bin(ctx); String have = KtYtdlp.versionOf(y); File fromPack = new File(KtPacks.dir(ctx, "python"), "yt-dlp"); String pack = KtYtdlp.versionOf(fromPack);
+        if (pack != null && (have == null || KtYtdlp.older(have, pack))) { KtYtdlp.copy(fromPack, y); have = pack; }
+        swapIn(ctx); have = KtYtdlp.versionOf(y);
+        if (have != null && !KtYtdlp.older(have, KtYtdlp.OLDEST)) return;
+        fetch(ctx); if (KtYtdlp.versionOf(y) == null) throw new IllegalStateException("pack:python");
+    }
+    private static void swapIn(Context ctx) {
+        File n = next(ctx); if (!n.isFile() || !use.writeLock().tryLock()) return;
+        try { String v = KtYtdlp.versionOf(n), have = KtYtdlp.versionOf(bin(ctx)); if (v == null || (have != null && !KtYtdlp.older(have, v))) { n.delete(); return; } bin(ctx).getParentFile().mkdirs(); if (!n.renameTo(bin(ctx))) Log.w(TAG, "the new yt-dlp could not be put in place"); }
+        finally { use.writeLock().unlock(); }
+    }
+    /** The newest release looked for now → the version that runs next. Throws when it could not be looked for. */
+    private static String fetch(Context ctx) throws java.io.IOException {
+        File st = stamp(ctx);
+        try { String v = KtYtdlp.fetchNewer(bin(ctx), next(ctx), net); touch(st, System.currentTimeMillis()); swapIn(ctx); return v != null ? v : KtYtdlp.versionOf(bin(ctx)); }
+        catch (java.io.IOException e) { touch(st, System.currentTimeMillis() - CHECK_MS + 3600_000L); throw e; }   // (looked for again in an hour, not before every look)
+    }
+    private static void touch(File f, long at) { try { f.getParentFile().mkdirs(); f.createNewFile(); f.setLastModified(at); } catch (java.io.IOException ignored) {} }
+    static final long CHECK_MS = 24 * 3600_000L;
+    private static final java.util.concurrent.atomic.AtomicBoolean checking = new java.util.concurrent.atomic.AtomicBoolean();
+    /** Before a run, once a day: is there a newer yt-dlp? One over a month old is replaced first — the video sites change
+     *  every few weeks and the old one then fails —, waited for at most FRESH_WAIT_MS; a younger one while it works.
+     *  Never a failure of the run itself. */
+    static long FRESH_WAIT_MS = 15_000;
+    static void fresh(Context ctx) {
+        File st = stamp(ctx); long now = System.currentTimeMillis(); if (st.isFile() && now - st.lastModified() < CHECK_MS && st.lastModified() <= now) return;
+        String have = KtYtdlp.versionOf(bin(ctx)); if (!checking.compareAndSet(false, true)) return;
+        Runnable look = () -> { try { fetch(ctx); } catch (Throwable e) { Log.w(TAG, "yt-dlp not checked: " + e); } finally { checking.set(false); } };
+        Thread t = new Thread(look, "kt-ytdlp-check"); t.setDaemon(true); t.start();
+        if (have == null || KtYtdlp.ageDays(have, now) > 30) try { t.join(FRESH_WAIT_MS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+    /** «Update yt-dlp»: the version that runs from now on; throws with the reason when the release could not be read. */
+    static String update(Context ctx) throws Exception { init(ctx); return fetch(ctx); }
+    static String version(Context ctx) { try { init(ctx); return KtYtdlp.versionOf(bin(ctx)); } catch (Throwable e) { return null; } }
+    /** The yt-dlp each download last ran with: of several that fail together the first brings the newer one, and the others
+     *  — their failure was the old one's — must see that it changed too. */
+    private static final java.util.Map<String, String> ranWith = new java.util.concurrent.ConcurrentHashMap<>();
+    /** How long a failed download waits for the others to let go of the old yt-dlp (it is never swapped under a run). */
+    static long SWAP_WAIT_MS = 60_000;
+    /** The newer yt-dlp in place of `was`, waited for a while; false when others still hold the old one. */
+    private static boolean swapped(Context ctx, String was, String id) {
+        long until = System.currentTimeMillis() + SWAP_WAIT_MS;
+        for (;;) { swapIn(ctx); String now = KtYtdlp.versionOf(bin(ctx)); if (now != null && !now.equals(was)) return true; if (stopped.contains(id) || System.currentTimeMillis() > until) return false; try { Thread.sleep(300); } catch (InterruptedException e) { return false; } }
+    }
+    private static YoutubeDLResponse execute(Context ctx, YoutubeDLRequest r, String pid, kotlin.jvm.functions.Function3<? super Float, ? super Long, ? super String, kotlin.Unit> cb) throws Exception {
+        swapIn(ctx); use.readLock().lock();
+        if (pid != null && !pid.startsWith("info-")) { String v = KtYtdlp.versionOf(bin(ctx)); if (v != null) ranWith.put(pid, v); }
+        // (QuickJS — libqjs.so beside the app's other native libraries — is named by youtubedl-android itself on every run.)
+        try { return YoutubeDL.getInstance().execute(r, pid, cb); } finally { use.readLock().unlock(); }
     }
     /** How long a look may take before it is given up (the desktop's 90 s, less on a phone: its Python starts slower but the answer is the same). */
     static long INFO_TIMEOUT_MS = 75_000;
@@ -83,13 +115,12 @@ final class KtVideo {
     static String info(Context ctx, String url, boolean playlist, String cookieJar) throws Exception { return info(ctx, url, playlist, cookieJar, null); }
     /** As above, given up after INFO_TIMEOUT_MS (yt-dlp's process ended), or when `token` is cancelled. */
     static String info(Context ctx, String url, boolean playlist, String cookieJar, String token) throws Exception {
-        init(ctx);
+        init(ctx); fresh(ctx);
         // (A page that does not answer let go of after 15 s a try; a known extractor error tried once more, not three times — as on the desktop.)
         YoutubeDLRequest r = new YoutubeDLRequest(url); r.addOption("-J"); r.addOption("--no-warnings"); r.addOption("--socket-timeout", "15"); r.addOption("--extractor-retries", "1"); r.addOption(playlist ? "--flat-playlist" : "--no-playlist");
-        java.util.List<String> js = jsArgs(ctx); if (!js.isEmpty()) r.addOption(js.get(0), js.get(1));
         if (cookieJar != null && !cookieJar.isEmpty()) { try { r.addOption("--cookies", KtCookies.disposable(ctx, cookieJar).getAbsolutePath()); } catch (Exception e) { Log.w(TAG, "cookie jar: " + e); } }
         final String pid = "info-" + infoSeq.incrementAndGet(); if (token != null && !token.isEmpty()) infoProcs.put(token, pid);
-        java.util.concurrent.Future<YoutubeDLResponse> f = infoRun.submit(() -> YoutubeDL.getInstance().execute(r, pid, null));
+        java.util.concurrent.Future<YoutubeDLResponse> f = infoRun.submit(() -> execute(ctx, r, pid, null));
         YoutubeDLResponse res;
         try { res = f.get(INFO_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS); }
         catch (java.util.concurrent.TimeoutException e) { try { YoutubeDL.getInstance().destroyProcessById(pid); } catch (Throwable ignored) {} f.cancel(true); throw new Exception("ERROR: timed out"); }
@@ -142,50 +173,49 @@ final class KtVideo {
     /** Runs one download; blocks until it ends; `id` lets it be cancelled with cancel(). Throws on failure. */
     /** The exact arguments of the last attempt, by download id (shown as «the command», taken as the start of «edit and try again»). */
     static final java.util.Map<String, java.util.List<String>> lastCommand = new java.util.concurrent.ConcurrentHashMap<>();
-    /** The ladder a refusal climbs (OmniGet's cascade): each step the extra arguments it adds, tried in turn when the
-     *  one before failed the way the step mends — a 429 or a signature/SABR fault with another YouTube player client,
-     *  a TLS-fingerprint block with impersonation, a postprocessing fault with a plainer format. */
+    /** What is tried when a run fails the way another way mends: the site limiting requests or a connection cut — once
+     *  more, slower; a fault after the download (ffmpeg, a cover, tags) — the plainest format with nothing embedded.
+     *  (No YouTube «player client» is forced: which one works changes by the month and yt-dlp's own choice follows it,
+     *  the ones once named here answer 403 now. No --impersonate either: this Python has no curl_cffi for it.) */
     static final String[][] LADDER = {
-        { },                                                                                   // as asked
-        { "--extractor-args", "youtube:player_client=android,web", "--retry-sleep", "exp=1:30" },  // 429 / nsig / SABR: another client, backing off
-        { "--extractor-args", "youtube:player_client=ios,mweb", "--sleep-requests", "1", "--throttled-rate", "100K" },
-        { "--impersonate", "chrome", "--retry-sleep", "exp=2:60" },                                    // a block on the connection's fingerprint
-        { "-f", "best", "--no-embed-metadata", "--no-embed-thumbnail" },                               // a postprocessing fault: the plainest format, nothing embedded
+        { },                                                                  // as asked
+        { "--retry-sleep", "exp=1:30", "--sleep-requests", "1" },             // a 429, a 5xx, a cut connection
+        { "-f", "b/bv*+ba", "--no-embed-metadata", "--no-embed-thumbnail" },  // a fault after the download
     };
     static int stepFor(String err, int step) {
         String e = err == null ? "" : err.toLowerCase(java.util.Locale.ROOT);
-        if (e.contains("429") || e.contains("too many requests") || e.contains("nsig") || e.contains("sabr") || e.contains("sign in to confirm") || e.contains("player response") || e.contains("unable to extract")) return Math.max(step + 1, 1);
-        if (e.contains("handshake") || e.contains("ssl") || e.contains("403") || e.contains("forbidden") || e.contains("fingerprint") || e.contains("impersonat")) return Math.max(step + 1, 3);
-        if (e.contains("postprocess") || e.contains("ffmpeg") || e.contains("merging") || e.contains("embed")) return 4;
-        if (e.contains("http error 5") || e.contains("timed out") || e.contains("connection reset") || e.contains("incomplete")) return step + 1;
+        if (e.contains("postprocess") || e.contains("ffmpeg") || e.contains("merging") || e.contains("embed")) return 2;
+        if (e.contains("429") || e.contains("too many requests") || e.contains("http error 5") || e.contains("timed out") || e.contains("connection reset") || e.contains("incomplete")) return 1;
         return -1;   // (not a fault another way mends: a private video, a missing file, a wrong address)
     }
     static File run(Context ctx, String id, String url, File dir, JSONObject meta, Progress pr) throws Exception {
-        init(ctx);
-        Exception last = null; int step = meta != null && meta.has("ladderStep") ? meta.optInt("ladderStep", 0) : 0;
+        init(ctx); fresh(ctx);
+        Exception first = null; int step = meta != null && meta.has("ladderStep") ? meta.optInt("ladderStep", 0) : 0;
         for (int attempt = 0; attempt < LADDER.length; attempt++) {
             try { File out = runOnce(ctx, id, url, dir, meta, pr, step); if (out != null && meta != null && meta.has("bilingual")) { try { bilingual(out, meta.optString("bilingual")); } catch (Throwable e) { Log.w(TAG, "bilingual", e); } } return out; }
             catch (Exception e) {
-                last = e; if (cancelled(id)) throw e;
+                if (cancelled(id)) throw e;
                 // (The page read before could not be used — its addresses expired, or it was refused —: read again, once, at once.)
                 if (meta != null && meta.optBoolean("infoUsed", false) && !meta.optBoolean("noInfo", false)) { try { meta.put("noInfo", true); } catch (Exception ignored) {} attempt--; continue; }
-                // (A site that changed: most «it stopped working» is an old yt-dlp. A newer one looked for once — not more than
-                // once in six hours —, and with one, tried again once, at the same step.)
-                if (healable(e.getMessage()) && meta != null && !meta.optBoolean("healTried", false) && System.currentTimeMillis() - lastHeal > 6 * 3600_000L) {
+                if (first == null) first = e;   // (what is told in the end: the run as asked, not the last thing tried)
+                // (A site that changed: most «it stopped working» is an old yt-dlp. A newer one looked for once a
+                // download, and with one, tried again once, at the same step.)
+                if (healable(e.getMessage()) && meta != null && !meta.optBoolean("healTried", false)) {
                     try { meta.put("healTried", true); } catch (Exception ignored) {}
-                    lastHeal = System.currentTimeMillis(); String before = YoutubeDL.getInstance().version(ctx); pr.on(0, 0, 0, null, "yt-dlp update");
-                    update(ctx); String after = YoutubeDL.getInstance().version(ctx);
-                    if (after != null && !after.equals(before)) { try { meta.put("healed", after); } catch (Exception ignored) {} attempt--; continue; }
+                    String before = ranWith.get(id); if (before == null) before = version(ctx); pr.on(0, 0, 0, null, "yt-dlp update"); String after = null;
+                    try { after = update(ctx); } catch (Exception up) { Log.w(TAG, "yt-dlp not updated: " + up); }
+                    boolean newer = after != null && !after.equals(before) && swapped(ctx, before, id);
+                    if (cancelled(id)) throw e;
+                    if (newer) { try { meta.put("healed", after); } catch (Exception ignored) {} first = null; attempt--; continue; }
                 }
-                int next = stepFor(e.getMessage(), step); if (next < 0 || next >= LADDER.length || next <= step) throw e;
+                int next = stepFor(e.getMessage(), step); if (next <= step) throw first;
                 step = next; pr.on(0, 0, 0, null, "retry: " + String.join(" ", LADDER[step]));
             }
         }
-        throw last;
+        throw first;
     }
-    private static volatile long lastHeal = 0;
     /** kt-core videotools.rs healable: a failure a newer yt-dlp often mends. */
-    static boolean healable(String err) { String e = err == null ? "" : err.toLowerCase(java.util.Locale.ROOT); for (String k : new String[] { "unable to extract", "failed to extract", "failed to parse", "nsig extraction failed", "player response", "please report this issue", "update yt-dlp", "yt-dlp -u", "signature solving failed", "n challenge solving failed" }) if (e.contains(k)) return true; return false; }
+    static boolean healable(String err) { String e = err == null ? "" : err.toLowerCase(java.util.Locale.ROOT); for (String k : new String[] { "unable to extract", "failed to extract", "failed to parse", "nsig extraction failed", "player response", "please report this issue", "update yt-dlp", "yt-dlp -u", "signature solving failed", "n challenge solving failed", "http error 403", "requested format is not available", "only images are available", "needs to be reloaded", "no such option" }) if (e.contains(k)) return true; return false; }
     /** A request with no address of its own (the page read before given with --load-info-json); null when this
      *  youtubedl-android has no such constructor — the download then asks the site again, as before. */
     private static YoutubeDLRequest requestWithoutUrl() { try { return YoutubeDLRequest.class.getConstructor(java.util.List.class).newInstance(new java.util.ArrayList<String>()); } catch (Throwable e) { return null; } }
@@ -223,7 +253,6 @@ final class KtVideo {
         if (r != null) { r.addOption("--load-info-json", infoFile.getAbsolutePath()); try { meta.put("infoUsed", true); } catch (Exception ignored) {} }
         else { r = new YoutubeDLRequest(url); if (meta != null) { try { meta.remove("infoUsed"); } catch (Exception ignored) {} } }
         r.addOption("--no-warnings"); r.addOption("--continue"); r.addOption("--no-mtime"); r.addOption("--newline");
-        { java.util.List<String> js = jsArgs(ctx); if (!js.isEmpty()) r.addOption(js.get(0), js.get(1)); }
         String outName = meta != null ? meta.optString("outName", "").replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f]+", " ").trim() : "";
         String tpl = meta != null ? meta.optString("template", "") : ""; if (tpl.isEmpty() || tpl.contains("/") || tpl.contains("\\") || tpl.contains("..")) tpl = "%(title)s [%(id)s]";
         // (A list the page built is run as it is, vetted, in the download folder (-P); a task from before it runs the older way below.)
@@ -262,11 +291,17 @@ final class KtVideo {
         String extra = meta != null ? meta.optString("extraArgs", "") : "";
         if (!extra.isEmpty()) { java.util.List<String> xs = splitArgs(extra); for (int i = 0; i < xs.size(); i++) { String a = xs.get(i); if (a.startsWith("-") && i + 1 < xs.size() && !xs.get(i + 1).startsWith("-")) { r.addOption(a, xs.get(++i)); } else r.addOption(a); } }
         String jar = meta != null ? meta.optString("cookieJar", "") : ""; if (!jar.isEmpty()) { try { r.addOption("--cookies", KtCookies.disposable(ctx, jar).getAbsolutePath()); } catch (Exception e) { Log.w(TAG, "cookie jar: " + e); } }
-        r.addOption("--print", "pre_process:KT|%(resolution)s|%(vcodec)s|%(acodec)s|%(ext)s|%(filesize_approx)s|%(duration)s");
+        // (What is about to be downloaded, and the finished file's path. --print at an EARLIER stage than «before_dl» makes
+        // yt-dlp only simulate — it printed the line, downloaded nothing and ended well: «yt-dlp made no file» for every
+        // video on every phone —, and any --print is quiet unless told not to be: the progress lines read below.)
+        r.addOption("--no-simulate"); r.addOption("--no-quiet");
+        r.addOption("--print", "before_dl:KT|%(resolution)s|%(vcodec)s|%(acodec)s|%(ext)s|%(filesize_approx)s|%(duration)s");
+        r.addOption("--print", "after_move:KTFILE|%(filepath)s");
         lastCommand.put(id, r.buildCommand()); live.remove(id);
-        final String[] dest = { null }; final long[] last = { 0 }; final int[] dests = { 0 };
-        YoutubeDLResponse res = YoutubeDL.getInstance().execute(r, id, (progress, eta, line) -> {
+        final String[] dest = { null }, made = { null }; final long[] last = { 0 }; final int[] dests = { 0 };
+        YoutubeDLResponse res = execute(ctx, r, id, (progress, eta, line) -> {
             try {
+                { String l0 = line.trim(); if (l0.startsWith("KTFILE|")) { made[0] = l0.substring(7); return kotlin.Unit.INSTANCE; } }
                 note(id, line, dest, dests); Matcher d = DEST.matcher(line.trim()); if (d.find()) dest[0] = d.group(1);
                 Matcher m = LINE.matcher(line); long total = 0, speed = 0, done = 0;
                 if (m.find()) { total = (long) (Double.parseDouble(m.group(2)) * unit(m.group(3))); done = (long) (total * Double.parseDouble(m.group(1)) / 100.0); if (m.group(4) != null) speed = (long) (Double.parseDouble(m.group(4)) * unit(m.group(5))); }
@@ -275,6 +310,7 @@ final class KtVideo {
             return kotlin.Unit.INSTANCE;
         });
         if (res.getExitCode() != 0) throw new Exception(lastError(res.getErr()));
+        if (made[0] != null && new File(made[0]).isFile()) return new File(made[0]);
         return dest[0] != null ? new File(dest[0].replaceAll("\\.f\\d+\\.(\\w+)$", ".$1")) : null;
     }
     static java.util.List<String> splitArgs(String s) { java.util.List<String> out = new java.util.ArrayList<>(); Matcher m = java.util.regex.Pattern.compile("\"([^\"]*)\"|'([^']*)'|(\\S+)").matcher(s); while (m.find()) out.add(m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3)); return out; }

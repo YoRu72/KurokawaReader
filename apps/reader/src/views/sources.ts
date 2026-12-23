@@ -1481,7 +1481,7 @@ const downloads = new Map<string, { done: number; total: number; live: boolean }
 
 function detailsView(src: Source, id: string, hnd?: Handle): HTMLElement & { dispose?: () => void } {
   const body = h('div', { class: 'library-body src-details' });
-  const titleEl = h('div', { class: 'title' }, src.name);
+  const titleEl = h('div', { class: 'title' }, h('span', { dir: 'auto' }, src.name));
   const root = h('div', { class: 'view sources-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back(path(src.id))), titleEl), body) as HTMLElement & { dispose?: () => void };
   let gone = false; root.dispose = () => { gone = true; };
   body.append(h('div', { class: 'center' }, h('div', { class: 'spinner' }), t('loading')));

@@ -10,6 +10,7 @@ import * as mal from '../anime/mal';
 import type { MalEntry, MalStatus } from '../anime/mal';
 import { cached, keep, ready } from '../anime/listCache';
 import { vgrid, type VGridEl } from '../ui/vgrid';
+import { titleMenu, animeItem } from '../ui/titleMenu';
 import { putPlate, rail, poster } from '../ui/discover';
 import { offerUndo } from '../ui/undo';
 import { failBlock } from './animeNet';
@@ -24,10 +25,15 @@ const keyOf = (): string => `mal:${mal.malUser() ?? ''}`;
 const newest = (a: MalEntry, b: MalEntry): number => (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0);
 const progressText = (e: Pick<MalEntry, 'watched' | 'eps'>): string => `${localDigits(e.watched)}${e.eps ? ` / ${localDigits(e.eps)}` : ''}`;
 
-/** The show's page in the app (its AniList id found from MAL's); none known: MyAnimeList's own page. */
-export async function openMalShow(idMal: number): Promise<void> {
+/** The show's id on AniList — the app's own — from MAL's; undefined: not known there. */
+async function appId(idMal: number): Promise<number | undefined> {
   const { alIdOf } = await import('../anime/mirror'); let id = alIdOf(idMal);
   if (!id) { const al = await import('../anilist'); const d = await al.gql<{ Media: { id: number } | null }>('query ($mal: Int) { Media(idMal: $mal, type: ANIME) { id } }', { mal: idMal }, false).catch(() => null); id = d?.Media?.id ?? undefined; }
+  return id;
+}
+/** The show's page in the app; not known there: MyAnimeList's own page. */
+export async function openMalShow(idMal: number): Promise<void> {
+  const id = await appId(idMal);
   if (id) { navigate(`/anime/${id}`); return; }
   const { openExternal } = await import('../native'); await openExternal(`https://myanimelist.net/anime/${idMal}`);
 }
@@ -97,10 +103,10 @@ export function malTab(body: HTMLElement, o: { live: () => boolean; redraw: () =
     const minus = iconButton('minus', t('less'), () => { if (e.watched > 0) void edit(e, { watched: e.watched - 1 }); }); minus.disabled = e.watched <= 0;
     const plus = iconButton('plus', t('more'), () => { if (!e.eps || e.watched < e.eps) void edit(e, { watched: e.watched + 1 }); }); plus.disabled = !!e.eps && e.watched >= e.eps;
     const score = pickButton(t('animeScore'), scoreOptions(), String(e.score), (v) => void edit(e, { score: Number(v) }), t('close')); score.classList.add('mal-score');
-    return h('div', { class: 'mal-card kc kc-poster', 'data-key': String(e.id), 'data-status': e.status },
+    return titleMenu(h('div', { class: 'mal-card kc kc-poster', 'data-key': String(e.id), 'data-status': e.status },
       cover, h('span', { class: 'anime-title', dir: 'auto' }, name), st,
       h('div', { class: 'mal-prog progress-ctl' }, minus, h('span', { class: 'progress-num' }, progressText(e)), plus),
-      h('div', { class: 'mal-row' }, score, iconButton('trash', t('malRemove'), () => remove(e))));
+      h('div', { class: 'mal-row' }, score, iconButton('trash', t('malRemove'), () => remove(e)))), async () => { const id = await appId(e.id); return id ? animeItem({ id, title: name, cover: e.pic }) : null; });
   };
   const show = () => {
     const xs = visible();

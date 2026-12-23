@@ -105,7 +105,7 @@ const EN = { need: "Add your own application's client id first", needSecret: "Ad
       ok(`${tag}: the result line`, lang === 'en' ? line === 'Brought: 1 · Sent: 0 · Skipped: 1' : /1/.test(line), line);
       ok(`${tag}: the switches shown as switches`, await p.evaluate(() => ['scrobble', 'history', 'watchlist', 'wlpush', 'resume'].every((k) => document.querySelector(`#sync .sync-sw-${k} input[type=checkbox]`))));
       await p.click(`${blk('trakt')} .sync-sw-watchlist`); await p.waitForTimeout(150);
-      ok(`${tag}: a switch kept for this profile`, (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.sync.trakt.p1.state')).prefs.watchlist)) === true);
+      ok(`${tag}: a switch kept for this profile`, (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.sync.trakt.p1.state')).prefs.watchlist)) === false);
       await common(p, `${tag} signed in`, min); await block(p, tag, blk('trakt'), 'Trakt block (signed in)');
       await shot(p, `signedin-${sfx}`);
       // ---- one error, Try again

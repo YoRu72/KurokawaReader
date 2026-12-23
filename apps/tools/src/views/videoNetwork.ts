@@ -7,7 +7,7 @@
 // and their pictures, for WebDAV too (views/videos.ts).
 import { h, icon, iconButton, toast, openSheet, pickButton } from '../ui/dom';
 import { t, formatBytes } from '../i18n';
-import { navigate } from '../router';
+import { navigate, back } from '../router';
 import { ktPlugin } from '../native';
 import { netView, setNetView, arrange } from '../video/netView';
 import type { Conn } from './filesRemote';
@@ -107,7 +107,7 @@ export async function browseConn(out: HTMLElement, id: string, at?: string): Pro
   if (!c) { navigate('/videos?tab=servers', true); return; }
   const here = at || c.path || '/';
   const list = h('div', { class: 'videos-list' }, h('div', { class: 'spinner small' }));
-  const up = () => { if (here === (c.path || '/') || here === '/') navigate('/videos?tab=servers'); else navigate(`/videos?tab=servers&srv=r:${encodeURIComponent(id)}&p=${encodeURIComponent(here.replace(/\/[^/]+\/?$/, '') || '/')}`); };
+  const up = () => { if (here === (c.path || '/') || here === '/') back('/videos?tab=servers'); else back(`/videos?tab=servers&srv=r:${encodeURIComponent(id)}&p=${encodeURIComponent(here.replace(/\/[^/]+\/?$/, '') || '/')}`); };
   let items: RE[] = [];
   const draw = () => {
     const shown = arrange(items); const vids = shown.filter((x) => x.video);

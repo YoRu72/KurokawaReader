@@ -99,12 +99,15 @@ export function removeSheet(tasks: Task[], done?: () => void): void {
   const box = h('input', { type: 'checkbox', checked: false, disabled: !canDelete }) as HTMLInputElement;
   sh.body.append(h('p', { dir: 'auto' }, tasks.length === 1 ? displayName(tasks[0]) : t('removeTasksAsk', { n: localDigits(tasks.length) })),
     h('label', { class: 'row switch-row remove-files' }, h('span', null, t('deleteFromDevice'), h('small', { class: 'src' }, t('deleteFromDeviceHint'))), box));
+  // (With the files deleted: whether their titles stay in the library is a choice of its own.)
+  let lib: import('./libActions').KeepPart | null = null;
+  void import('./libActions').then(async (m) => { lib = await m.keepPart(tasks.flatMap((x) => m.titleOfTask(x.meta, displayName(x)))); if (!lib) return; lib.el.hidden = !box.checked; box.addEventListener('change', () => { lib!.el.hidden = !box.checked; }); sh.body.append(lib.el); }).catch(() => undefined);
   sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => sh.close() }, t('cancel')), h('button', { type: 'button', class: 'btn primary danger', onclick: async () => {
     sh.close(); let n = 0;
     // (undo-redo) From the list only: held with an Undo. With the files deleted: for good — there is no Undo for that.
     if (!box.checked) { removeWithUndo(tasks, t('tasksRemoved', { n: countNum(tasks.length) })); done?.(); return; }
     for (const x of tasks) { try { await eng.remove(x.id, box.checked); n++; } catch (er) { toast(String((er as Error).message ?? er), 'error'); } }
-    toast(box.checked ? t('removedWithFiles', { n: localDigits(n) }) : t('tasksRemoved', { n: countNum(n) })); done?.();
+    toast(box.checked ? t('removedWithFiles', { n: localDigits(n) }) : t('tasksRemoved', { n: countNum(n) })); if (n) lib?.done(); done?.();
   } }, icon('trash'), t('remove')));
 }
 
