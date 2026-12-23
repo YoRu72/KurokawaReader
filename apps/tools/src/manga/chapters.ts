@@ -172,6 +172,12 @@ function readList(list: SourceList, li: number): Read[] {
 }
 
 /* ---------- from uploads to rows ---------- */
+/** Where the longest run of numbers that never go down stands in a list. */
+function longestRise(a: readonly number[]): number[] {
+  const tails: number[] = [], before: number[] = [];
+  a.forEach((x, i) => { let lo = 0, hi = tails.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[tails[m]] <= x) lo = m + 1; else hi = m; } before[i] = lo ? tails[lo - 1] : -1; tails[lo] = i; });
+  const out: number[] = []; for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = before[i]) out.push(i); return out.reverse();
+}
 const volNo = (v: string | undefined): number => { const n = v == null ? NaN : parseFloat(v); return Number.isFinite(n) ? n : NaN; };
 const normVol = (v: string | undefined | null): string | undefined => { const s = (v ?? '').trim().toLowerCase(); if (!s || s === 'none' || s === 'null') return undefined; return /^\d/.test(s) ? s.replace(/^0+(?=\d)/, '') : s; };
 const groupBy = <T>(xs: readonly T[], k: (x: T) => string): Map<string, T[]> => { const m = new Map<string, T[]>(); for (const x of xs) { const key = k(x), g = m.get(key); if (g) g.push(x); else m.set(key, [x]); } return m; };
@@ -185,7 +191,7 @@ function restarts(reads: readonly Read[]): boolean {
 export function buildChapters(o: ChaptersIn): ChapterTable {
   const reads = o.lists.flatMap(readList);
   for (const r of reads) r.volume = normVol(r.volume);
-  const outline = (o.outline ?? []).map((v) => ({ volume: normVol(v.volume), chapters: v.chapters }));
+  let outline = (o.outline ?? []).map((v) => ({ volume: normVol(v.volume), chapters: v.chapters }));
 
   /* ---- do the numbers start again in every volume? ---- */
   const lists = [...groupBy(reads, (r) => `${r.list}|${r.release.lang}`).values()]; const again = lists.filter(restarts);
@@ -208,10 +214,15 @@ export function buildChapters(o: ChaptersIn): ChapterTable {
   const scope = (r: Pick<Read, 'volume'>): string => (resets && r.volume ? `v${r.volume}/` : '');
 
   /* ---- volumes filled in: said by most, else by the catalogue, else by both neighbours ---- */
-  const volumeOf = new Map<string, string>();
+  const volumeOf = new Map<string, string>(), odd = new Set<string>();
   if (!resets) {
     for (const [k, rs] of groupBy(reads.filter((r) => r.n != null), (r) => String(r.n))) { const n = new Map<string, number>(); for (const r of rs) if (r.volume) n.set(r.volume, (n.get(r.volume) ?? 0) + 1); const top = [...n.entries()].sort((a, b) => b[1] - a[1])[0]; if (top) volumeOf.set(k, top[0]); }
     for (const v of outline) if (v.volume) for (const c of v.chapters) { const k = String(Math.floor(Number(c))); if (k !== 'NaN' && !volumeOf.has(k)) volumeOf.set(k, v.volume); }
+    // (One slip is enough to put the newest chapter in volume 1: a volume that breaks the order of the others is not
+    // believed, whoever says it.)
+    const said = [...volumeOf.keys()].filter((k) => !Number.isNaN(volNo(volumeOf.get(k)))).sort((a, b) => Number(a) - Number(b)); const inOrder = new Set(longestRise(said.map((k) => volNo(volumeOf.get(k)))).map((i) => said[i]));
+    for (const k of said) if (!inOrder.has(k)) { volumeOf.delete(k); odd.add(k); }
+    if (odd.size) outline = outline.map((v) => (v.volume ? { ...v, chapters: v.chapters.filter((c) => !odd.has(String(Math.floor(Number(c))))) } : v));
     const ns = [...new Set(reads.map((r) => r.n).filter((n): n is number => n != null))].sort((a, b) => a - b); let last: string | undefined; const gap: number[] = [];
     for (const n of ns) { const v = volumeOf.get(String(n)); if (!v) { gap.push(n); continue; } if (v === last) for (const g of gap) volumeOf.set(String(g), v); gap.length = 0; last = v; }
   }
@@ -255,7 +266,7 @@ export function buildChapters(o: ChaptersIn): ChapterTable {
       const row = rowAt(key, () => ({ number: null, order: place(volume, r.at), ...(r.volume ? { volume: r.volume } : {}), ...(r.extra ? { extra: true } : {}) }));
       add(row, r.release); continue;
     }
-    const volume = resets ? r.volume : volumeOf.get(String(r.n)) ?? r.volume;
+    const volume = resets ? r.volume : volumeOf.get(String(r.n)) ?? (odd.has(String(r.n)) ? undefined : r.volume);
     if (r.isPart) {
       const key: ChapterKey = `${scope(r)}n:${r.exact ?? r.n}`; const row = rowAt(key, () => ({ number: r.exact ?? r.n, order: place(r.volume, r.exact ?? r.n!), ...(volume ? { volume } : {}) }));
       const pk = `${key}#${r.part}`; let part = row.parts?.find((x) => x.key === pk);
