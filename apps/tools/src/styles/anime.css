@@ -869,7 +869,7 @@ html.pc .kt-fn-acts > .btn { min-height: 40px; } html.pc .kt-fn-acts > .icon-btn
 .kt-fn-fetch .sheet-actions { gap: 8px; } .kt-fn-fetch .sheet-actions > .btn { flex: 1 1 0; min-height: 40px; }
 .kt-fn-fetch .sheet-head .icon-btn { width: 40px; height: 40px; }
 .kt-fonts-text .icon { flex: none; margin-top: 2px; }
-.kt-fontdir-group { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }
+.kt-fontdir-group { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
 .kt-fontdir-title { font-weight: 600; }
 .kt-fontdir-path { overflow-wrap: anywhere; }
 /* (PERF1) the folder's actions: equal-width tonal buttons, two columns; «Forget» alone at the end */
