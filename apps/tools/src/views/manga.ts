@@ -8,6 +8,7 @@ import { linked } from '../anilist';
 import { back, navigate } from '../router';
 import { fadeEdges, h, icon, iconButton } from '../ui/dom';
 import { mangaEngine, type MangaEngine } from '../manga/engine';
+import { phoneTooOld } from '../manga/phoneAge';
 import { isRepoLink } from '../manga/repoLink';
 import { ENGINE_HERE } from '../manga/start';
 import type { Field } from './manga/search';
@@ -31,19 +32,20 @@ export const PLACES: [string, Key, string][] = [['history', 'mgsHistory', 'histo
 let rating = false; const rate = (): void => { if (rating) return; rating = true; window.setTimeout(() => void import('../manga/rating').then((m) => m.startRatings()).catch(() => { rating = false; }), 1500); };
 
 /* ---------- what runs the extensions ---------- */
-let starting: Promise<MangaEngine | null> | null = null; let part = -1; let failed = false; const watch = new Set<() => void>(); const tell = (): void => { for (const f of [...watch]) f(); };
+let starting: Promise<MangaEngine | null> | null = null; let part = -1; let failed = false; let often = false; const watch = new Set<() => void>(); const tell = (): void => { for (const f of [...watch]) f(); };
 /** Started once; fetched first where it is not here yet. Null: there is none, or it could not be had. */
 export function engineReady(again = false): Promise<MangaEngine | null> {
   const e = mangaEngine(); if (!e) return Promise.resolve(null); if (failed && again) starting = null;
   return (starting ??= (async () => {
-    failed = false; tell(); try { await e.start((p) => { part = Math.max(0, Math.min(1, p)); tell(); }); part = -1; try { localStorage.setItem(ENGINE_HERE, '1'); } catch { /* full */ } return e; } catch { failed = true; part = -1; return null; } finally { tell(); }
+    failed = often = false; tell(); try { await e.start((p) => { part = Math.max(0, Math.min(1, p)); tell(); }); part = -1; try { localStorage.setItem(ENGINE_HERE, '1'); } catch { /* full */ } return e; } catch (x) { failed = true; often = (x as Error)?.message === 'tooOften'; part = -1; return null; } finally { tell(); }
   })());
 }
 function engineLine(): { el: HTMLElement; off: () => void } {
   const el = h('div', { class: 'mgs-line', role: 'status', hidden: true });
   const draw = (): void => {
+    const old = phoneTooOld(); if (old) { el.hidden = false; el.classList.add('bad'); el.replaceChildren(icon('info'), h('span', null, t('mgsOldPhone', { v: num(old) }))); return; }
     const busy = part >= 0 && part < 1 && !failed; el.hidden = !busy && !failed; el.classList.toggle('bad', failed); if (el.hidden) { el.replaceChildren(); return; }
-    if (failed) { el.replaceChildren(icon('alert'), h('span', null, t('mgsPartFail')), h('button', { type: 'button', class: 'btn text small', onclick: () => void engineReady(true) }, t('retry'))); return; }
+    if (failed) { el.replaceChildren(icon('alert'), h('span', null, t(often ? 'mgsStopped' : 'mgsPartFail')), h('button', { type: 'button', class: 'btn text small', onclick: () => void engineReady(true) }, t('retry'))); return; }
     const pct = Math.floor(part * 100), said = t('mgsPart', { p: num(pct) }); const bar = el.querySelector<HTMLElement>('.mgs-line-bar > i'); if (bar) { bar.style.inlineSize = `${pct}%`; el.querySelector('span')!.textContent = said; } else el.replaceChildren(h('span', null, said), h('span', { class: 'mgs-line-bar', 'aria-hidden': 'true' }, h('i', { style: { inlineSize: `${pct}%` } })));
   };
   watch.add(draw); draw(); return { el, off: () => { watch.delete(draw); } };

@@ -34,8 +34,12 @@ html:not(.pc) .mpr-body .mph.with-banner .mph-in { padding-top: calc(var(--topba
 html:not(.pc) .mpr-body .mph-banner { height: min(100%, 290px); } html:not(.pc) .mpr-body .mph-banner.in { opacity: .72; }
 .mpr-body .mph.with-banner .mph-pic { box-shadow: 0 0 0 3px var(--mgs-page, var(--md-surface)); }
 
+/* (An empty field's own direction is left to right: its hint reads as the page does.) */
+html[dir='rtl'] .mpr-q:placeholder-shown { direction: rtl; text-align: right; }
+/* (A name in Latin letters stands beside its picture in Arabic too.) */
+html[dir='rtl'] .mpr-body .mph-name { text-align: right; }
 .mpr-body .mph-acts svg { width: 21px; height: 21px; } .mpr-body .mph-acts .mpr-follow svg { width: 19px; height: 19px; }
-.mpr-follow { justify-content: center; } html:not(.pc) .mpr-follow { flex: 1; min-width: 0; height: 52px; border-radius: 26px; font-size: 16px; }
+.mpr-follow { justify-content: center; } html:not(.pc) .mph-acts > .btn.mpr-follow { flex: 1; min-width: 0; height: 52px; min-height: 52px; margin: 0; border-radius: 26px; font-size: 16px; } .mph-acts > .icon-btn.mpr-round { margin: 0; }
 html.pc .mpr-follow { height: 44px; padding-inline: 22px; border-radius: 22px; font-size: 15px; }
 .icon-btn.mpr-round { position: relative; flex: none; width: 52px; height: 52px; border-radius: 26px; background: var(--md-surface-container-high); color: var(--md-on-surface); }
 .icon-btn.mpr-round .mgs-badge { inset-block-start: 2px; inset-inline-end: 0; }
@@ -54,8 +58,9 @@ html.pc .mpr-tool { height: 40px; padding-inline: 14px; border-radius: var(--sh-
 .mpr-part { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mpr-line { position: relative; flex: 1 1 60px; max-width: 420px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--md-surface-container-highest); } .mpr-line > i { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--md-primary); transition: inline-size .3s ease-out; }
 .mpr-line.any > i { inline-size: 34%; animation: mpr-any 1.3s ease-in-out infinite alternate; } @keyframes mpr-any { from { inset-inline-start: 0; } to { inset-inline-start: 66%; } }
-.mpr-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; } .mpr-said.busy .mpr-more { flex-basis: 100%; } .mpr-silent { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-width: 0; overflow-wrap: anywhere; }
-html:not(.pc) .mpr-more .btn { min-height: 48px; } .mpr-more .btn { padding-inline: 10px; margin-inline-start: -4px; } .mpr-more .btn svg { width: 17px; height: 17px; }
+/* (What is still to be done, side by side in one row: it never pushes the covers down.) */
+.mpr-more { display: flex; align-items: center; gap: 0 4px; min-width: 0; flex: 1 1 100%; margin-inline: -16px; padding-inline: 6px; overflow-x: auto; scrollbar-width: none; } .mpr-more::-webkit-scrollbar { display: none; } html.pc .mpr-more { flex-wrap: wrap; margin-inline: -10px; padding: 0; overflow: visible; }
+html:not(.pc) .mpr-more .btn { min-height: 48px; } .mpr-more .btn { flex: none; margin: 0; padding-inline: 10px; gap: 7px; white-space: nowrap; } .mpr-more .mpr-silent { color: var(--md-on-surface-variant); } .mpr-more .btn svg { width: 17px; height: 17px; }
 
 .mpr-others { padding: 4px 16px 10px; } html.pc .mpr-others { padding-inline: 32px; } .mpr-others h2, .mpr-news h2 { margin: 0 0 8px; font: 650 14px/1.4 var(--font-ui); color: var(--md-on-surface-variant); }
 .mpr-same { display: flex; flex-wrap: wrap; gap: 8px; } .mpr-same .chip { max-width: 100%; } .mpr-same .chip bdi { overflow: hidden; text-overflow: ellipsis; } .mpr-same .chip small { opacity: .75; } html:not(.pc) .mpr-same .chip { height: 48px; }
@@ -67,7 +72,7 @@ html:not(.pc) .mpr-works .kc-grid { grid-template-columns: repeat(auto-fill, min
 
 /* a computer: the filters beside the works */
 html.pc .mgs-person > .mpr-bar .title { flex: 1 1 auto; } html.pc .mpr-find { flex: 0 1 380px; height: 40px; border-radius: var(--sh-sm, 12px); margin-inline-end: 8px; } html.pc .mpr-find input.mpr-q { font-size: 14.5px; } html.pc .mpr-x { width: 36px; height: 36px; }
-html.pc .mgs-person.mgs-sided > .mpr-body { margin-inline-end: min(452px, 44%); }
+html.pc .mgs-person.mgs-sided > .mpr-body { width: calc(100% - min(452px, 44%)); margin-inline-end: min(452px, 44%); }
 
 /* ---------- new works of those one follows, on the Updates page ---------- */
 .mpr-news { min-width: 0; padding: 8px 16px 4px; }

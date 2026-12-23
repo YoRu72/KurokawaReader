@@ -23,7 +23,7 @@ object Checks {
     @Serializable private class Wall(val text: Int, val links: Int, val okText: Int, val okScripts: Int, val okLength: Int)
     @Serializable private class Kind(val who: String, val asks: String, val pass: List<String> = emptyList())
     @Serializable private class Head(val name: String, val kind: String, val `is`: List<String>? = null, val starts: List<String> = emptyList(), val status: List<Int>? = null, val cookie: List<String>? = null, val family: String? = null)
-    @Serializable private class Rule(val kind: String, val marks: List<List<String>>, val wall: Boolean = false, val ok: Boolean = false)
+    @Serializable private class Rule(val kind: String, val marks: List<List<String>>, val shown: List<List<String>>? = null, val wall: Boolean = false, val ok: Boolean = false)
     @Serializable private class Table(val note: String, val wall: Wall, val kinds: Map<String, Kind>, val headers: List<Head>, val pages: List<Rule>, val data: List<Rule>, val widgets: List<Rule>, val refusals: List<Rule>, val words: Map<String, List<String>>, val patterns: Map<String, String>)
 
     private const val PEEK = 65536
@@ -31,7 +31,14 @@ object Checks {
     private val patterns: Map<String, Regex> by lazy { t.patterns.mapValues { Regex(it.value) } }
     private fun rx(name: String) = patterns.getValue(name)
     private fun any(words: String, text: String) = t.words.getValue(words).any { it in text }
-    private fun Rule.said(text: String) = marks.any { all -> all.all { it in text } }
+    private fun said(marks: List<List<String>>, text: String) = marks.any { all -> all.all { it in text } }
+    private fun Rule.said(text: String) = said(marks, text)
+
+    /**
+     * Answers that say no: there a widget's script alone tells the check. An ordinary page, or one that is missing, may be
+     * an empty shell its own script draws, which loads the widget for its login.
+     */
+    private val NO = setOf(401, 403, 405, 418, 429, 503)
 
     /** A page that holds next to nothing: only there does a widget or a word tell a check from a login or a comment form. */
     private class Page(val text: String) {
@@ -98,21 +105,22 @@ object Checks {
         }
         if (bad && any("country", text) && p.length < t.wall.text) return Verdict(Family.COUNTRY, "words")
         if (!p.wall) return null
+        val words = any("checking", text)
+        fun there() = if (words || status in NO) widget() else t.widgets.firstOrNull { said(it.shown ?: it.marks, text) }
         if (bad || asked != Asked.PAGE) {
-            widget()?.let { return check(it.kind) }
+            there()?.let { return check(it.kind) }
             val work = any("work", text)
             val script = rx("checkScript").containsMatchIn(text)
-            val words = any("checking", text)
             return when {
                 work && (script || words) -> check("own-pow")
-                script && (words || any("script", text)) -> check("unknown")
+                script && (words || any("script", text) && widget() == null) -> check("unknown")
                 rx("cookieScript").containsMatchIn(text) -> check("cookie-script")
                 else -> null
             }
         }
         if (rx("password").containsMatchIn(text) || rx("scripts").findAll(text).count() > t.wall.okScripts || p.length >= t.wall.okText) return null
-        widget()?.let { return check(it.kind) }
-        if (any("work", text) && any("checking", text)) return check("own-pow")
+        there()?.let { return check(it.kind) }
+        if (words && any("work", text)) return check("own-pow")
         return if (text.length < t.wall.okLength && rx("cookieScript").containsMatchIn(text)) check("cookie-script") else null
     }
 }

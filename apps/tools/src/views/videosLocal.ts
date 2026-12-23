@@ -19,6 +19,7 @@ import { hear } from '../nativeHear';
 import * as L from './vlib';
 import { readMem, writeMem, memoryMoved, memoriesMoved, memoryGone } from './vlibMem';
 import type { Vid, Mem, LibPrefs } from './vlib';
+import type { PlItem } from '../video/playlists';
 
 type Entry = L.WalkEntry;
 type JobEv = { id: string; status: 'progress' | 'conflict' | 'done' | 'cancelled' | 'failed'; done?: number; total?: number; files?: number; ofFiles?: number; name?: string; from?: string; to?: string; /** «name: why» lines, not paths. */ failed?: string[]; message?: string; /** (The end) each file that arrived: where it was → the path it was written as («keep both» names it anew). */ placed?: Record<string, string>; /** (A move's end) what is still where it was. */ remaining?: string[] };
@@ -117,6 +118,12 @@ function factsOf(v: Vid, put: (f: { s: string[]; f: number }) => void): void {
   probeQ.push(async () => { const r = await probe(v.path); if (!r) return; const f = L.probeFacts(r); s[k] = { s: f.subs, f: f.fps }; saveProbes(); put(s[k]); }); pump();
 }
 
+/* ---------- choosing several, and the playlist they go to ---------- */
+/** A mouse's right click, not a finger's hold (Android sends «contextmenu» for that too). */
+const rightClick = (e: Event): boolean => e.type === 'contextmenu' && matchMedia('(pointer: fine)').matches;
+const plItem = (v: Vid): PlItem => ({ path: v.path, name: v.name, duration: v.duration / 1000, added: v.mtime });
+const addToPlaylist = (items: PlItem[], done?: () => void): void => void import('./videoPlaylists').then((m) => m.addToPlaylistSheet(items, undefined, done));
+
 /* ---------- the view ---------- */
 type Ctx = { out: HTMLElement; folder?: string; offs: (() => void)[]; top?: VideosTop };
 /** `top`: a phone's bar, which takes the search, the order and the rest of the tools of this page. */
@@ -156,7 +163,7 @@ function drawLib(body: HTMLElement, c: Ctx): void {
   // (An address of before LIB-01 — a folder's bare name —: the first folder of that name.)
   let folder = c.folder; if (folder !== undefined && !folder.includes('/') && !folder.includes('\\')) folder = L.groupFolders(isAll()).find((f) => f.name === folder)?.key ?? folder;
   const view = pr.view; const inTree = view === 'tree'; const viewKey = view;
-  const sel = new Set<string>(); let selOn = false;
+  const picks: L.Picks = { sel: new Set(), anchor: '' }; const sel = picks.sel; let selOn = false;
   const search = h('input', { type: 'search', class: 'settings-search', placeholder: folder !== undefined ? t('vlSearchIn') : t('vlSearchAll'), 'aria-label': t('videosSearch') }) as HTMLInputElement;
   let searchAll = folder === undefined;
   const scopeChip = folder !== undefined ? h('button', { type: 'button', class: 'chip vl-scope', 'aria-pressed': 'false', onclick: () => { searchAll = !searchAll; scopeChip!.classList.toggle('on', searchAll); scopeChip!.setAttribute('aria-pressed', String(searchAll)); draw(); } }, icon('globe'), t('vlSearchEverywhere')) : null;
@@ -252,15 +259,15 @@ function drawLib(body: HTMLElement, c: Ctx): void {
     const row = h('div', { class: 'video-row' + (m?.watched ? ' seen' : '') + (last ? ' vl-last' : '') + (pin ? ' pinned' : '') + (sel.has(v.path) ? ' sel' : ''), 'data-path': v.path, role: 'button', tabindex: '0', 'aria-selected': selOn ? String(sel.has(v.path)) : null },
       tb, h('span', { class: 'grow' }, h('b', { dir: 'auto' }, v.name), badges.childNodes.length ? badges : null, facts, fv.subs ? subs : null),
       iconButton('more', t('more'), (e) => { e.stopPropagation(); videoMenu(v, inList, e); }));
-    row.addEventListener('click', () => { if (selOn) { toggleSel(v.path); return; } void playList(inList, inList.indexOf(v)); });
+    row.addEventListener('click', (e) => { const by = L.clickPick(e as MouseEvent) ?? (selOn ? 'one' : null); if (by) { choose(v.path, by); return; } void playList(inList, inList.indexOf(v)); });
     row.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === row) row.click(); });
-    // (A finger's hold selects, as Files does; a mouse's right click opens the row's menu.)
-    onLongPress(row, (e) => { if (e.type === 'contextmenu' && matchMedia('(pointer: fine)').matches && !selOn) { videoMenu(v, inList, e); return; } if (!selOn) { selOn = true; sel.clear(); } toggleSel(v.path); });
+    // (A finger's hold selects, as Files does, and the next hold everything up to there; a mouse's right click opens the row's menu.)
+    onLongPress(row, (e) => { const right = rightClick(e); if (right && !selOn) { videoMenu(v, inList, e); return; } choose(v.path, right ? 'one' : 'run'); });
     return row;
   };
 
   // ---- the selection (LIB-18) and its bar
-  const toggleSel = (p: string) => { if (sel.has(p)) sel.delete(p); else sel.add(p); if (!sel.size) selOn = false; paintSel(); };
+  const choose = (p: string, by: L.PickBy) => { L.pick(picks, shown.map((v) => v.path), p, by); selOn = sel.size > 0; paintSel(); };
   const paintSel = () => {
     list.querySelectorAll<HTMLElement>('.video-row[data-path]').forEach((r) => { const on = sel.has(r.dataset.path!); r.classList.toggle('sel', on); r.setAttribute('aria-selected', selOn ? String(on) : 'false'); });
     selBar.hidden = !selOn; body.classList.toggle('vl-selecting', selOn); if (!selOn) return;
@@ -268,6 +275,7 @@ function drawLib(body: HTMLElement, c: Ctx): void {
     const b = (ic: string, label: string, run: () => void) => h('button', { type: 'button', class: 'vl-selbtn', title: label, 'aria-label': label, onclick: run }, icon(ic), h('span', null, label));
     selBar.replaceChildren(h('span', { class: 'vl-selcount', dir: 'auto' }, t('vlSelected', { n: localDigits(vs.length), of: localDigits(shown.length) })),
       b('play', t('vlPlaySelected'), () => { const l = vs; leave(); void playList(l, 0); }),
+      b('list', t('plAddTo'), () => addToPlaylist(vs.map(plItem), leave)),
       ...(canJobs() ? [b('copy', t('filesCopy'), () => void fileJob('copy', vs, leave)), b('scissors', t('filesMove'), () => void fileJob('move', vs, leave))] : []),
       ...(one && canRename() ? [b('pen', t('rename'), () => renameSheet(one, leave))] : []),
       ...(canJobs() ? [b('trash', t('delete'), () => deleteSheet(vs, leave))] : []),
@@ -306,11 +314,11 @@ function drawLib(body: HTMLElement, c: Ctx): void {
     const mem = readMem(); const pinOn = L.pins(viewKey, pr.pinsIsolate).includes(v.path);
     top.tile('play', t('play'), () => void playList(inList, inList.indexOf(v)));
     if (mem[v.path]?.pos) top.tile('refresh', t('videosFromStart'), () => { const m = readMem(); if (m[v.path]) { m[v.path] = { ...m[v.path], pos: 0 }; writeMem(m); } void playList(inList, inList.indexOf(v)); });
-    top.tile('list', t('plAddTo'), () => void import('./videoPlaylists').then((m) => m.addToPlaylistSheet([{ path: v.path, name: v.name, duration: v.duration / 1000, added: v.mtime }])));
+    top.tile('list', t('plAddTo'), () => addToPlaylist([plItem(v)]));
     if (plug()?.shareFile) top.tile('share', t('share'), () => void share([v]));
     marks.row('check', t('vlMarkAs'), () => markSheet([v], draw));
     marks.row('pin', pinOn ? t('vlUnpin') : t('vlPin'), () => { L.togglePin(v.path, viewKey, pr.pinsIsolate); draw(); });
-    marks.row('grid', t('vlSelect'), () => { selOn = true; sel.clear(); toggleSel(v.path); });
+    marks.row('grid', t('vlSelect'), () => { sel.clear(); choose(v.path, 'one'); });
     // (A rename, a copy, a move, a deletion or the vault let the library go: read again, not drawn from nothing.)
     if (ktPlugin()) file.row('external', t('openWithPlayer'), () => void plug()?.openWith?.({ path: v.path, mime: 'video/*', title: v.name }));
     if (canRename()) file.row('pen', t('rename'), () => renameSheet(v, forgetLibraryIfChanged));
@@ -506,9 +514,9 @@ export async function recentView(out: HTMLElement, offs: (() => void)[]): Promis
   const pr = L.libPrefs();
   if (!pr.history) { out.append(h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('history')), h('p', null, t('vlHistoryOff')), sw(t('vlHistoryOn'), false, (v) => { L.setLibPrefs({ history: v }); out.replaceChildren(); void recentView(out, offs); }))); return; }
   let all = Object.entries(readMem()).sort((a, b) => b[1].at - a[1].at);
-  const list = h('div', { class: 'videos-list' }); const sel = new Set<string>(); let selOn = false;
+  const list = h('div', { class: 'videos-list' }); const picks: L.Picks = { sel: new Set(), anchor: '' }; const sel = picks.sel; let selOn = false;
   const nameOf = (k: string) => { try { return decodeURIComponent(k.split(/[\\/]/).pop()?.split('?')[0] ?? k); } catch { return k; } };
-  const isLocal = (k: string) => k.startsWith('/') || /^[A-Za-z]:[\\/]/.test(k);
+  const isLocal = (k: string) => k.startsWith('/') || /^[A-Za-z]:[\\/]/.test(k); const canPlay = (k: string) => isLocal(k) || /^https?:/.test(k);
   const bar = h('div', { class: 'vl-selbar', hidden: true });
   // (A folder's videos as the queue: the library's, else the folder listed.)
   const queueFor = async (k: string): Promise<{ path: string; name: string }[]> => {
@@ -528,40 +536,44 @@ export async function recentView(out: HTMLElement, offs: (() => void)[]): Promis
   const forget = (keys: string[]) => { const m = readMem(); for (const k of keys) delete m[k]; writeMem(m); all = all.filter(([k]) => !keys.includes(k)); };
   const draw = () => {
     list.replaceChildren(...(all.length ? all.map(([k, m]) => {
-      const f = m.watched ? 1 : m.duration ? Math.min(1, m.pos / m.duration) : 0; const local = isLocal(k); const playable = local || /^https?:/.test(k);
+      const f = m.watched ? 1 : m.duration ? Math.min(1, m.pos / m.duration) : 0; const local = isLocal(k);
       const tb = local ? thumb({ id: 0, path: k, mtime: known.get(k)?.mtime ?? 0, size: known.get(k)?.size ?? 0, name: nameOf(k) }) : h('span', { class: 'video-thumb' }, icon('cloud'));
       if (f > 0) tb.append(h('i', { class: 'video-prog', style: { width: `${f * 100}%` } }));
+      const tap = (e: Event) => { const by = L.clickPick(e as MouseEvent) ?? (selOn ? 'one' : null); if (by) choose(k, by); else if (canPlay(k)) void play(k); };
+      tb.addEventListener('click', tap);
       const row = h('div', { class: 'video-row' + (m.watched ? ' seen' : '') + (sel.has(k) ? ' sel' : ''), 'data-path': k }, tb,
-        h('button', { type: 'button', class: 'grow plain', disabled: !playable, onclick: () => { if (selOn) { toggle(k); return; } void play(k); } }, h('b', { dir: 'auto' }, nameOf(k)), h('small', { class: 'src' }, [m.watched ? t('videosWatched') : m.pos ? t('videosLeftAt', { t: dur(m.pos * 1000) }) : '', local ? L.baseOf(L.dirOf(k)) : '', new Date(m.at).toLocaleDateString()].filter(Boolean).join(' · '))),
+        h('button', { type: 'button', class: 'grow plain', disabled: !canPlay(k), onclick: tap }, h('b', { dir: 'auto' }, nameOf(k)), h('small', { class: 'src' }, [m.watched ? t('videosWatched') : m.pos ? t('videosLeftAt', { t: dur(m.pos * 1000) }) : '', local ? L.baseOf(L.dirOf(k)) : '', new Date(m.at).toLocaleDateString()].filter(Boolean).join(' · '))),
         iconButton('close', t('videosForget'), () => {
           // (undo-redo) Undo: the video's memory and its place in the list, as they were.
           const at = all.findIndex((x) => x[0] === k); const item = all[at]; const kept = readMem()[k];
           const go = () => { forget([k]); draw(); }; go();
           offerUndo(t('videoForgotten', { name: nameOf(k) }), () => { const mm = readMem(); mm[k] = kept; writeMem(mm); if (!all.some((x) => x[0] === k)) all.splice(Math.min(at, all.length), 0, item); draw(); }, go);
         }));
-      onLongPress(row, () => { selOn = true; toggle(k); });
+      onLongPress(row, (e) => choose(k, rightClick(e) ? 'one' : 'run'));
       return row;
     }) : [emptyPlace('history', t('videosRecent'), t('videosNoRecent'), ['folder', t(nativePlatform() === 'android' ? 'videosPhone' : 'videosFiles'), () => navigate('/videos?tab=phone')])]));
   };
-  const toggle = (k: string) => { if (sel.has(k)) sel.delete(k); else sel.add(k); if (!sel.size) selOn = false; paint(); };
+  const choose = (k: string, by: L.PickBy) => { L.pick(picks, all.map(([x]) => x), k, by); selOn = sel.size > 0; paint(); };
+  const leave = () => { sel.clear(); selOn = false; paint(); };
   const paint = () => {
     list.querySelectorAll<HTMLElement>('.video-row').forEach((r) => r.classList.toggle('sel', sel.has(r.dataset.path!))); bar.hidden = !selOn; if (!selOn) return;
     const b = (ic: string, label: string, run: () => void) => h('button', { type: 'button', class: 'vl-selbtn', title: label, 'aria-label': label, onclick: run }, icon(ic), h('span', null, label));
+    const pl = all.filter(([k]) => sel.has(k) && canPlay(k)).map(([k, m]): PlItem => ({ ...(isLocal(k) ? { path: k } : { url: k }), name: nameOf(k), duration: m.duration, added: Date.now() }));
     bar.replaceChildren(h('span', { class: 'vl-selcount' }, t('vlSelected', { n: localDigits(sel.size), of: localDigits(all.length) })),
-      b('close', t('vlRemoveFromRecent'), () => removeSheet()), b('grid', t('vlSelectAll'), () => { for (const [k] of all) sel.add(k); paint(); }), b('swap', t('vlInvert'), () => { for (const [k] of all) if (sel.has(k)) sel.delete(k); else sel.add(k); if (!sel.size) selOn = false; paint(); }), b('back', t('close'), () => { sel.clear(); selOn = false; paint(); }));
+      ...(pl.length ? [b('list', t('plAddTo'), () => addToPlaylist(pl, leave))] : []), b('close', t('vlRemoveFromRecent'), () => removeSheet()), b('grid', t('vlSelectAll'), () => { for (const [k] of all) sel.add(k); paint(); }), b('swap', t('vlInvert'), () => { for (const [k] of all) if (sel.has(k)) sel.delete(k); else sel.add(k); if (!sel.size) selOn = false; paint(); }), b('back', t('close'), leave));
   };
   // (LIB-22) Several taken out of Recent at once, the files themselves too when asked.
   const removeSheet = () => {
     const keys = [...sel]; const sh = openSheet(t('vlRemoveFromRecent'), t('cancel')); let alsoFiles = false;
     sh.body.append(h('p', null, t('vlRemoveAsk', { n: localDigits(keys.length) })), ...(canJobs() && keys.some(isLocal) ? [sw(t('vlAlsoDelete'), false, (v) => { alsoFiles = v; }, t('vlAlsoDeleteHint'))] : []));
-    sh.actions.append(h('button', { type: 'button', class: 'btn primary danger', onclick: () => { sh.close(); forget(keys); sel.clear(); selOn = false; paint(); draw(); if (alsoFiles) void fileJob('delete', keys.filter(isLocal).map((k) => ({ path: k, name: nameOf(k) })), draw); } }, icon('close'), t('vlRemove')));
+    sh.actions.append(h('button', { type: 'button', class: 'btn primary danger', onclick: () => { sh.close(); forget(keys); leave(); draw(); if (alsoFiles) void fileJob('delete', keys.filter(isLocal).map((k) => ({ path: k, name: nameOf(k) })), draw); } }, icon('close'), t('vlRemove')));
   };
   // (LIB-22) The folders played lately: one tap carries on there.
   const folders = [...new Set(all.filter(([k]) => isLocal(k)).map(([k]) => L.dirOf(k)))].slice(0, 6);
   const shelf = folders.length > 1 ? h('div', { class: 'chips vl-recent-folders', 'aria-label': t('vlRecentFolders') }, ...folders.map((d) => h('button', { type: 'button', class: 'chip', onclick: () => { const k = all.find(([x]) => L.dirOf(x) === d)![0]; void play(k); } }, icon('folder'), h('span', { dir: 'auto' }, L.baseOf(d))))) : null;
   draw();
   out.append(...(shelf ? [h('h4', { class: 'vl-h' }, t('vlRecentFolders')), shelf] : []), list, bar, ...(all.length ? [h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small danger', onclick: () => { if (!confirm(t('videosClearAsk'))) return; const was = readMem(); writeMem({}); all = []; draw(); offerUndo(t('vlCleared'), () => { writeMem(was); all = Object.entries(was).sort((a, b) => b[1].at - a[1].at); draw(); }, () => { writeMem({}); all = []; draw(); }); } }, icon('trash'), t('videosClear')))] : []));
-  offs.push(onBack(() => { if (!out.isConnected || !selOn) return false; sel.clear(); selOn = false; paint(); return true; }, 'selection', 'recent selection'));
+  offs.push(onBack(() => { if (!out.isConnected || !selOn) return false; leave(); return true; }, 'selection', 'recent selection'));
   // (LIB-20) Files deleted since: hidden from Recent — let go of when «Remove deleted files» is on.
   // A file is only let go of when its storage is there and readable and the app may see videos: an ejected memory
   // card, a USB drive out or access taken away make files look gone too — those rows are hidden for this visit only.

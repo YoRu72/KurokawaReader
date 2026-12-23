@@ -2,8 +2,6 @@ package app.kurokawa.manga.verify
 
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
  * Whether an extension's own code reaches past the network client it is given: starts programs, opens connections of its
@@ -27,7 +25,7 @@ internal object Reach {
     fun of(name: String, bytes: ByteArray): Boolean = try {
         when {
             name.endsWith(".class") -> jvm(bytes)
-            name.endsWith(".dex") -> dex(bytes)
+            name.endsWith(".dex") -> Dex(bytes).calls.any { reaches(it.owner, it.name) }
             else -> false
         }
     } catch (_: Exception) {
@@ -57,22 +55,5 @@ internal object Reach {
             i++
         }
         return (1 until n).any { tag[it] in 9..11 && reaches(texts[a[a[it]]]!!, texts[a[b[it]]]!!) }
-    }
-
-    private fun dex(bytes: ByteArray): Boolean {
-        require(bytes.size > 0x70 && bytes[0] == 'd'.code.toByte() && bytes[1] == 'e'.code.toByte() && bytes[2] == 'x'.code.toByte())
-        val d = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        val strings = d.getInt(0x3c); val types = d.getInt(0x44); val methods = d.getInt(0x5c)
-        fun text(i: Int): String {
-            var at = d.getInt(strings + 4 * i)
-            while (bytes[at++] < 0) Unit // its length
-            var end = at
-            while (bytes[end] != 0.toByte()) end++
-            return String(bytes, at, end - at, Charsets.UTF_8)
-        }
-        return (0 until d.getInt(0x58)).any { m ->
-            val owner = text(d.getInt(types + 4 * (d.getShort(methods + 8 * m).toInt() and 0xffff)))
-            reaches(owner.removePrefix("L").removeSuffix(";"), text(d.getInt(methods + 8 * m + 4)))
-        }
     }
 }

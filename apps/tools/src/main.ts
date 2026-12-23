@@ -55,7 +55,7 @@ void import('./ui/fitTopbar').then((m) => setTimeout(m.startFitTopbar, 0));
 const app = document.getElementById('app')!;
 // (A resize observer that had more to tell in one frame is the browser's own notice, not a fault: never shown.)
 window.addEventListener('error', (e) => { if (/^ResizeObserver loop/.test(String(e.message))) return; console.error(e.error ?? e.message); void import('./ui/dom').then((m) => m.toast(String(e.error?.message ?? e.message), 'error', 6000)); });
-window.addEventListener('unhandledrejection', (e) => { const r = (e as PromiseRejectionEvent).reason; console.error(r); void import('./ui/dom').then((m) => m.toast(String(r?.message ?? r), 'error', 6000)); });
+window.addEventListener('unhandledrejection', (e) => { const r = (e as PromiseRejectionEvent).reason; console.error(r); void import('./ui/dom').then((m) => m.toast(String(r?.message ?? r), 'error', 6000), () => undefined /* (offline: failing here would call this again without end) */); });
 let current: (HTMLElement & { dispose?: () => void }) | null = null; let currentKey = ''; let shownPath = ''; const scrolls = new Map<string, [number, number]>(); let noted = '';
 
 /** A failed page's «Report this»: the bug report filled with the failure (views/bugReport.ts, loaded then). */
@@ -152,6 +152,8 @@ function fitNavLabels(): void {
 }
 try { document.fonts?.addEventListener('loadingdone', () => { if (!isPc()) fitNavLabels(); }); } catch { /* no font events */ }
 window.addEventListener('resize', () => { if (!isPc()) fitNavLabels(); }, { passive: true });
+// (Measured in the stand-in's letters while the app's font was still loading, a name that fits kept its two lines.)
+document.fonts?.addEventListener('loadingdone', () => { if (!isPc()) fitNavLabels(); });
 /** (UIHUNT2) The phone's bar as tall as it really is — a name on two lines makes it taller —, the safe area below it left
  *  out: --nav-h, which the button over it (+) and the bars above it keep their distance from (0 with the bar at the
  *  screen's edge, a phone on its side). */
@@ -202,13 +204,19 @@ function countDownloads(): void {
 }
 const destOf = sectionOfRoute;
 /* Each tab remembers where it was (a show's page in Anime, a section of Settings…): going back to the tab
-   brings that screen back as it was, scrolled where it was; tapping the tab that is open goes to its start. */
+   brings that screen back as it was, scrolled where it was; tapping the tab that is open goes to its start.
+   THE RULE (mountInner): a page left for another is put away whole, and given back when its own address is gone to from
+   another page — Back, its tab, a link to it. A tab chosen in the page itself — a chip, a row's «See all» — is always
+   drawn as it was just asked for. A link into another section is a visit: the page that section's own tab was left on
+   stays put away meanwhile. */
 interface Kept { path: string; el: HTMLElement & { dispose?: () => void }; scroll: number; spots: [Element, number, number][] }
 const kept = new Map<string, Kept>();
 /** The page a link was tapped on in the same tab (a list, under the show or the download opened from it), kept the same
  *  way — one for each tab —, so Back is instant, in place, its rows as far along as they were. */
 const under = new Map<string, Kept>();
 const UNDER: Route['name'][] = ['anime', 'tv', 'downloads', 'manga', 'mangaPage'];
+/** The sections whose pages may stand side by side (a list under its show, and one put away). */
+const SIDE = ['anime', 'tv', 'downloads', 'manga'];
 const drop = (m: Map<string, Kept>, k: string, but?: HTMLElement): void => { const x = m.get(k); if (!x) return; m.delete(k); if (x.el !== but) { x.el.dispose?.(); x.el.remove(); } };
 /** The page in front put away as it is, for `m` to give back. */
 function keep(m: Map<string, Kept>, k: string, path: string, el: Kept['el']): void {
@@ -259,26 +267,28 @@ function mountInner(route: Route): void {
   const path = (shownPath = location.hash.replace(/^#/, '') || '/'); const dest = destOf(route); const how = lastMove();
   if (current && prevRoute && path !== was) {
     const pd = destOf(prevRoute); const asked = prevRoute.name === 'pick' || prevRoute.name === 'openWith';
-    // Leaving a tab: its screen kept (not torn down) to come back to; a list under what was opened from it kept as well;
-    // otherwise replaced.
-    if (pd !== dest && !asked) keep(kept, pd, was, current);
+    // Leaving a tab: its screen kept (not torn down) to come back to — not one only visited, while the tab's own is kept —;
+    // a list under what was opened from it kept as well; otherwise replaced.
+    if (pd !== dest && !asked && !(how === 'pop' && kept.has(pd))) keep(kept, pd, was, current);
     else if (pd === dest && how === 'push' && UNDER.includes(prevRoute.name)) keep(under, pd, was, current);
     else { current.dispose?.(); current.remove(); }
   } else { current?.dispose?.(); current?.remove(); }
   closeSheets();
   // (Files kept while it was choosing: the bottom bar it hides belongs to the place in front now, and hides again with it.)
   document.documentElement.classList.remove('files-selecting');
-  // (A tab chosen in the page itself — a chip, a row's «See all» — is drawn as it was just asked for, never the page put
-  // away under a link, which shows what was chosen then.)
-  const back = how === 'replace' && prevRoute?.name === route.name ? undefined : [kept, under].find((m) => m.get(dest)?.path === path)?.get(dest);
+  // (Come to by a link or by Back: what the section's own tab was left on stays put away. Both at one address: the list
+  // under what was opened from it, for a step inside the section.)
+  const aside = (how === 'push' || how === 'pop') && SIDE.includes(dest); const inside = !!prevRoute && destOf(prevRoute) === dest;
+  const back = how === 'replace' && prevRoute?.name === route.name ? undefined : (inside ? [under, kept] : [kept, under]).find((m) => m.get(dest)?.path === path)?.get(dest);
   if (back) {
+    // (`kt:returned`: a page is on the screen again. Never `kt:back`, which asks for a step back — ui/backnav.ts.)
     for (const m of [kept, under]) if (m.get(dest) === back) m.delete(dest);
-    drop(kept, dest); current = back.el; app.appendChild(current); window.dispatchEvent(new Event('kt:back'));
+    if (!aside) drop(kept, dest); current = back.el; app.appendChild(current); window.dispatchEvent(new Event('kt:returned'));
     if (current.querySelector('.files-selbar.phone-sel:not([hidden])')) document.documentElement.classList.add('files-selecting');
     requestAnimationFrame(() => { window.scrollTo(0, back.scroll); for (const [x, y, z] of back.spots) { x.scrollTop = y; x.scrollLeft = z; } });
     markNav(route); return;
   }
-  drop(kept, dest);
+  if (!aside) drop(kept, dest);
   // (A place parental controls locked for this profile: the parent PIN asked first — views/parental.ts.)
   if (lockedPlaces(activeProfile().id).includes(dest)) current = lazyView(() => import('./views/parental').then((m) => m.lockedView(dest)));
   else switch (route.name) {
@@ -457,7 +467,8 @@ else {
   // before it came with it gets it now, offered once, a while after the app opens.)
   if (getSettings().addons.includes('player')) window.setTimeout(() => void (async () => { const pk = await import('./packs'); if (!pk.packsHere()) return; const want = pk.packNames().filter((n) => n === 'ffmpeg' || n === 'mpv'); const need = await pk.packsToFetch(want).catch(() => []); if (!need.length) return; try { if (localStorage.getItem('kt.playerPacksAsked') === need.map((x) => x.n).join()) return; localStorage.setItem('kt.playerPacksAsked', need.map((x) => x.n).join()); } catch { /* none */ } const { t } = await import('./i18n'); await pk.ensurePacks(need.map((x) => x.n), t('packWhyPlayer'), { start: true }); })().catch(() => undefined), 8000);
   if (getSettings().addons.includes('debrid')) void import('./debrid/transfers');
-  // (Add-ons, themes and wallpapers from the repository: at idle, back in the foreground, every 6 hours — liveUpdates.ts.)
+  // (Everything the app looks for by itself — new chapters and episodes, add-ons, its own version, lists still to be sent —: one clock, check/all.ts.)
+  void import('./check/all').then((m) => m.start()).catch(() => undefined);
   void import('./liveUpdates').then((m) => m.startLiveChecks()).catch(() => undefined);
   void import('./ui/imgRetry').then((m) => m.startImgRetry());
   // (A card growing into its title's page and back: the phone's.)
@@ -466,11 +477,8 @@ else {
   void import('./downloads/background').then((m) => { m.startScheduler(); m.startClipboardWatch((text) => void import('./views/add').then((a) => a.addSheet(text))); });
   void import('./home/push').then((m) => m.startTile()).catch(() => undefined);
   if (nativePlatform() === 'android') void import('./ui/pasteBar').then((m) => m.startPasteBar((text) => void import('./views/add').then((a) => a.addSheet(text))));
-  if (getSettings().addons.includes('anime')) void import('./anime/auto').then((m) => m.startAuto());
   // (Anime opens at once the first time too: its code and Discover's rows fetched a few seconds after the start, when idle.)
   if (getSettings().addons.includes('anime')) window.setTimeout(() => { const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback; if (idle) idle(warmAnime, { timeout: 2500 }); else warmAnime(); }, 3000);
-  if (getSettings().addons.includes('tv')) void import('./tv/auto').then((m) => m.startTvAuto());
-  void import('./tv/alerts').then((m) => m.startAlerts());
   void import('./downloads/trash').then((m) => m.startTrash());
   void import('./ui/crash').then((m) => m.showLastCrash());
   // (Public trackers for torrents, refreshed daily, handed to the phone's engine.)

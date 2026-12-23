@@ -39,8 +39,6 @@ const MORE = `{ const list = [{ url: '/x/1', name: 'Chapter 1', number: 1, at: 1
     const shot = async (n) => { if (SHOTS) { await sleep(250); await p.screenshot({ path: path.join(SHOTS, `t-${pc ? 'pc' : 'phone'}-${LANG}-${n}.png`) }); } };
     const audit = async (n) => { const bad = await A.run(p, { pc, rtl: LANG === 'ar', scope: '.mf', kinds: A.KINDS.filter((k) => k !== 'dead-area') }); ok(`${tag}: ${n}: sizes, contrast, cut labels, mirroring`, !bad.length, bad.slice(0, 6)); };
     await p.goto(`${web.base}/#${pc ? 'pc' : 'phone'}`); await p.waitForFunction(() => document.documentElement.dataset.ready === '1');
-    // (A question is its link and what is always left out: when that list changes, the same link is a new question.)
-    await p.evaluate(() => { const { asked, Q } = window.__mf; asked.push = (l) => Array.prototype.push.call(asked, `${l} | ${JSON.stringify(Q.leftOut())}`); });
 
     // ---------- opened ----------
     await p.click('.rv-filter'); await p.waitForSelector('.mf-type .mf-chip'); const all = await number();

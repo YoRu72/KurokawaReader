@@ -143,6 +143,14 @@ const rssMB = () => { try { const out = cp.execSync('ps -eo rss,comm,args', { en
     ok('an archive of text files: «This archive holds no pictures.»', await until(p, (w) => (document.querySelector('.toast')?.textContent ?? '').includes(w), W.noPictures, 8000), await toastText(p));
     ok('… no button where the Archives tool does not exist; no book; nothing stored', !(await p.$('.toast .toast-action')) && (await allBooks(p)).length === 8 && (await fileKeys(p)).length === files0);
     if (SHOTS) { await p.waitForTimeout(700); await p.screenshot({ path: path.join(SHOTS, 'S5c-nopictures.png') }); }
+    // (Several files at once: the closing «added» does not take the refusal off the screen — it is in it, with the file's name.)
+    { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kr-arch-')); const two = [['Plain book.txt', Buffer.from('A line.\n\nAnother line.')], ['Only notes.cbt', await fx.makeTar([{ name: 'a.txt', data: Buffer.from('one') }])]].map(([n, b]) => { const f = path.join(dir, n); fs.writeFileSync(f, b); return f; });
+      await home(p); await p.setInputFiles('.library-view input[type=file]', two); await p.waitForSelector('.sheet .dest-list', { timeout: 8000 }); await p.evaluate(() => [...document.querySelectorAll('.sheet:has(.dest-list) .sheet-actions button')].pop()?.click());
+      const both = await until(p, (w) => { const x = document.querySelector('.toast.error')?.textContent ?? ''; return x.includes('Only notes.cbt') && x.includes(w) && x.split('\n').length === 2; }, W.noPictures, 10000);
+      ok('added beside a book: the closing note counts the book and names the archive, with why', both, await toastText(p));
+      if (SHOTS) { await p.waitForTimeout(500); await p.screenshot({ path: path.join(SHOTS, 'S5c-nopictures-several.png') }); }
+      const id = (await allBooks(p)).find((b) => b.fileName === 'Plain book.txt')?.id; ok('… and the book is there', !!id);
+      fs.rmSync(dir, { recursive: true, force: true }); }
     await p.evaluate(() => { window.__picked = 0; window.kurokawaDesktop = { archiveList() {}, async archivePickFile() { window.__picked++; return []; } }; });
     await home(p); await give(p, 'Notes only 2.cbt', await fx.makeTar([{ name: 'a.txt', data: Buffer.from('one') }]));
     ok('where the Archives tool exists: its button says «Open in Archives»', await until(p, (w) => document.querySelector('.toast .toast-action')?.textContent === w, W.openIn, 8000), await toastText(p));

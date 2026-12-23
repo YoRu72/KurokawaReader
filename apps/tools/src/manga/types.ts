@@ -11,7 +11,7 @@ export type Young = 'never' | 'cast';
 export interface WorkTitle { text: string; lang?: Lang; /** The same words are its name in these languages too. */ also?: Lang[]; kind: 'main' | 'alt'; from: string }
 /** A synopsis as somebody wrote it: the section never translates one by machine. */
 export interface Synopsis { lang: Lang; text: string; from: string }
-export interface SourceRef { sourceId: string; url: string; title?: string; edition: EditionId; linkedBy: 'id' | 'title' | 'user'; /** From a source meant for adults: not offered while such things are hidden. */ adult?: boolean; /** From a source that has both, and nothing there said which this is. */ mixed?: boolean }
+export interface SourceRef { sourceId: string; url: string; /** It holds this part of the work only: its «chapter 1» is that number. */ part?: number; title?: string; edition: EditionId; linkedBy: 'id' | 'title' | 'user'; /** From a source meant for adults: not offered while such things are hidden. */ adult?: boolean; /** From a source that has both, and nothing there said which this is. */ mixed?: boolean }
 export interface Edition { id: EditionId; md?: string; label?: string }
 /** Another work this one is tied to (a sequel, the novel it comes from…): its own card, shown on this one's page. */
 export interface WorkRelation { relation: string; key: string; title: string; format?: Work['format']; cover?: string; adult?: boolean; rating?: Rating; young?: Young; /** Nobody said whether it is for adults, and it comes from a source that has both. */ mixed?: boolean }
@@ -185,7 +185,8 @@ export interface DownloadJob {
   chapterKey: ChapterKey;
   release: Release;
   stage: DownloadStage;
-  pause?: 'user' | 'wifi' | 'space' | 'limit';
+  /** 'net': the machine has no connection; 'limit': the site asked for a pause. */
+  pause?: 'user' | 'wifi' | 'net' | 'space' | 'limit';
   error?: string;
   done: number;
   total: number;

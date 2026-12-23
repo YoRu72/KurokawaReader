@@ -136,7 +136,10 @@ export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayO
   const placeOf = (g: { index: number }): { season?: number; episode?: number } => (place?.episode !== undefined && g.index === f?.index ? { season: place.season ?? x.meta?.season, episode: place.episode } : E && S ? { season: x.meta?.season, episode: E.episodeOfFile(x, g.index, S.keptFileEps(x)) } : TV ? TV.tvEpisodeOfFile(x, g.index) : { season: x.meta?.season, episode: x.meta?.episode });
   const taskOf = (g: { index: number; path: string }): Task => (E || TV ? { ...x, meta: { ...x.meta, ...placeOf(g) } as Task['meta'] } : x);
   // (A download of several episodes: the show's next ones come from it too — streams/batch.ts.)
-  if (f && (E || TV) && x.files.length > 1) { const at = placeOf(f); const eps = x.files.filter((g) => isVideo(g.path)).map(placeOf).filter((e): e is { season?: number; episode: number } => e.episode !== undefined); const id = anime ? `anime:${(x.meta as { anilistId?: number }).anilistId}` : x.meta!.imdbId!; void import('../streams/batch').then((B) => B.noteDownload(id, x, { ...at, season: anime ? 1 : at.season }, anime ? eps.map((e) => ({ season: 1, episode: e.episode })) : eps)); }
+  if (f && (E || TV) && x.files.length > 1) { const at = placeOf(f); const eps = x.files.filter((g) => isVideo(g.path)).map(placeOf).filter((e): e is { season?: number; episode: number } => e.episode !== undefined); const id = anime ? `anime:${(x.meta as { anilistId?: number }).anilistId}` : x.meta!.imdbId!;
+    // (An anime's files read by their names alone, and this one's says another number: they count from the first season.)
+    const sure = !E || !S || !!(x.meta?.fileEps ?? S.keptFileEps(x)) || E.episodeInName(f.path) === at.episode;
+    void import('../streams/batch').then((B) => B.noteDownload(id, x, { ...at, season: anime ? 1 : at.season }, anime ? eps.map((e) => ({ season: 1, episode: e.episode })) : eps, sure)); }
   // (The other files still coming are not asked for a stream now: on a phone that prepares each one — its first pieces
   // put first — and they would share the download with the one watched. «stream:/<task>/<file>» stands in until the
   // player opens it (player.ts streamOf), the key its place is kept under.)

@@ -29,7 +29,8 @@ exports.shell = (run, page, on = {}) => {
     }
     if (m.act === 'drop') { st.dropped.push(m.to); return state(); }
     if (m.act === 'go') return run({ op: 'go', url: m.url });
-    if (m.act === 'back' || m.act === 'forward') return run({ op: 'step', by: m.act === 'back' ? -1 : 1 });
+    // (Pressed again before the page came: on from where it was going, as browser.rs `under_way`.)
+    if (m.act === 'back' || m.act === 'forward') { const g = st.going, from = page(), by = (m.act === 'back' ? -1 : 1) + (g && g.from === from && Date.now() - g.at < 1500 ? g.by : 0); st.going = { from, by, at: Date.now() }; return run({ op: 'step', by }); }
     if (m.act === 'tab' || m.act === 'new') { st.tabs.push(m.url || 'new'); return state(); }
     if (m.act === 'rule') { st.rules[m.site] = m.rule; return state(); }
     return undefined;

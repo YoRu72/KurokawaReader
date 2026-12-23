@@ -47,7 +47,10 @@ async function phone(browser, port, z, lang) {
   s = await back(); ok(L('Back: the list, scrolled as it was'), same(s, was), { was, s }); await shot('3-back');
 
   // ---- 2. deeper from there: each folder once, then the list again; the Files tab keeps a place of its own
-  await menuText('t17', W.show); await p.evaluate(() => [...document.querySelectorAll('.files-row')].find((x) => x.querySelector('.files-name')?.title === 'Sub').querySelector('.files-main').click()); await wait(700);
+  // (A page put away and asked for again is on the screen at once, and stays: being given back is not a press of Back.)
+  await p.evaluate(() => { window.__exits = 0; const A = window.Capacitor.Plugins.App; const x = A.exitApp; A.exitApp = (...a) => { window.__exits++; return x?.(...a); }; });
+  await menuText('t17', W.show); s = await st(); ok(L('the same file shown again: Files, and it stays'), s.h.startsWith(`/files?p=${K}&f=`) && s.stack === 2 && !!(await p.$('.files-row')), s);
+  await p.evaluate(() => [...document.querySelectorAll('.files-row')].find((x) => x.querySelector('.files-name')?.title === 'Sub').querySelector('.files-main').click()); await wait(700);
   s = await st(); ok(L('a folder opened there'), s.h === `/files?p=${K}/Sub`, s);
   s = await back(); ok(L('Back: the folder shown first'), s.h.startsWith(`/files?p=${K}&f=`), s);
   s = await back(); ok(L('Back: the list — never above the folder shown first'), same(s, was), s);
@@ -112,6 +115,7 @@ async function phone(browser, port, z, lang) {
   ok(L('the walk back is as long as the way in, and ends at the start'), steps === 9 && new Set(seen).size === seen.length, seen);
   await back(); ok(L('at the start: a warning first'), (await p.evaluate(() => window.__min || 0)) === min0 && !!(await p.$('.toast'))); await p.evaluate(() => window.__back()); await wait(300); ok(L('and again: out of the app'), (await p.evaluate(() => window.__min || 0)) === min0 + 1);
   const left = await p.evaluate(() => window.__ktBack.layers.filter((l) => { try { return l.kind !== 'drill' && (l.on ? l.on() : false); } catch { return false; } }).map((l) => l.name)); ok(L('nothing left open behind'), !left.length, left);
+  ok(L('the app never left by itself'), !(await p.evaluate(() => window.__exits)));
   const errs = watchErrors(errors); ok(L('no page errors'), !errs.length, errs); await p.close();
 }
 

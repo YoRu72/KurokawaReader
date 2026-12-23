@@ -20,7 +20,11 @@ let own = false;
 export const ownDrag = (): boolean => own;
 
 export function startDropAndKeys(): void {
-  window.addEventListener('dragstart', () => { own = true; }, true); for (const ev of ['dragend', 'pointerdown', 'pointermove']) window.addEventListener(ev, () => { own = false; }, true);
+  // (A drag begun inside the page — a poster, a link, selected text, a row of Files — is the page's own business.)
+  const over = () => { own = false; };
+  window.addEventListener('dragstart', () => { own = true; }, true); for (const ev of ['dragend', 'pointerdown']) window.addEventListener(ev, over, true);
+  // (What was dragged taken off the page meanwhile — a list redrawn — ends with no word of it: the next move of the pointer, which a drag never sends, tells.)
+  window.addEventListener('pointermove', over, { capture: true, passive: true }); window.addEventListener('drop', () => setTimeout(over, 0), true);
   let veil: Veil | null = null; let wanted = false; let areas: typeof import('./dropAreas') | null = null;
   const show = async (items: { kind: string; type: string }[]) => { if (veil || wanted) return; wanted = true; areas ??= await import('./dropAreas'); if (wanted && !veil) veil = areas.dropVeil(items); };
   const hide = () => { wanted = false; veil?.remove(); veil = null; };

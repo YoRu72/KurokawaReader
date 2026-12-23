@@ -1,6 +1,7 @@
 // What the manga pages that go by days share (history, updates, what is coming, statistics): the page itself with its
 // bar and its search, covers that come in late, an extension's small picture, names of languages, days and chapters,
 // the menu of a row, and what is said when there is nothing to show.
+import { partNoted } from './partUi';
 import css from '../../styles/manga-days.css' with { type: 'text' };
 import { calendarPref, dateLocale, formatHijri, getLang, localDigits, t } from '../../i18n';
 import { numberOf } from '../../manga/historyRows';
@@ -55,8 +56,8 @@ export function dayTitle(day: Day, now = Date.now()): string {
 export const monthTitle = (at: number, year = true): string => { const s = dateText(at, { month: 'long', ...(year ? { year: 'numeric' } : {}) }); return s.charAt(0).toLocaleUpperCase() + s.slice(1); };
 
 /** A chapter by the name it goes by: its number (a part's too), its volume, or what it is called. */
-export function chapterName(c: { k: ChapterKey; n?: number; t?: string; v?: string }, w?: Pick<Work, 'format'>): string {
-  if (w?.format === 'oneshot') return t('mgdOneShot'); const vol = /^vol:(.+)$/.exec(c.k)?.[1]; if (vol) return t('mgdVolN', { n: localDigits(vol) });
+export function chapterName(c: { k: ChapterKey; n?: number; t?: string; v?: string }, w?: Pick<Work, 'format'> & Partial<Pick<Work, 'parts' | 'sourceRefs'>>): string {
+  const piece = partNoted(c.k, w, c.t); if (piece) return piece; if (w?.format === 'oneshot') return t('mgdOneShot'); const vol = /^vol:(.+)$/.exec(c.k)?.[1]; if (vol) return t('mgdVolN', { n: localDigits(vol) });
   const again = /^v([^/]+)\/n:/.exec(c.k)?.[1], n = numberOf(c); if (n === undefined) return c.t ? iso(c.t) : t('mgdExtra'); return again ? t('mgdVolCh', { v: localDigits(again), n: localDigits(n) }) : t('mgdChapter', { n: localDigits(n) });
 }
 

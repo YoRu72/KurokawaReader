@@ -17,9 +17,14 @@ const SOURCES = [...Array.from({ length: 107 }, (_, i) => src('h' + i, 'Harbor D
   src('b1', 'Lamp Blog', 'es', 'https://lampblog.blogspot.com'), src('b2', 'Pier Blog', 'es', 'https://pierblog.blogspot.com'), src('g1', 'The Gatehouse', 'en', 'https://the-gatehouse.example'), src('own', 'Shelfside', 'all', '', { ownServer: true })];
 module.exports = { SOURCES, src };
 
+/** The strings of one language, said by `t` as in the app, without the app's start around them. */
+const say = { lang: 'en', table: {} }; globalThis.__say = say;
+const WORDS = { name: 'words', setup(b) { b.onResolve({ filter: /^\.\.\/i18n$/ }, (a) => (/checkWords\.ts$/.test(a.importer) ? { path: 'i18n', namespace: 'words' } : undefined)); b.onLoad({ filter: /.*/, namespace: 'words' }, () => ({ contents: "const s = globalThis.__say; export const getLang = () => s.lang; export const localDigits = String; export const t = (k, v = {}) => (s.table[k] ?? 'undefined').replace(/\\{(\\w+)\\}/g, (_, n) => v[n] ?? 'undefined');", loader: 'js' })); } };
+const setLang = async (lang) => { const out = await esb.build({ entryPoints: [path.join(ROOT, 'src/i18n', lang + '.ts')], bundle: true, write: false, format: 'esm', logLevel: 'silent' }); say.lang = lang; say.table = (await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64')))[lang]; };
+
 async function logic() {
   Object.defineProperty(globalThis, 'localStorage', { value: new Mem(), configurable: true });
-  const out = await esb.build({ stdin: { contents: `export * from './sites'; export * from './siteCheck'; export * from './passes'; export { EngineError } from './engine';`, resolveDir: path.join(ROOT, 'src', 'manga'), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'neutral', logLevel: 'error' });
+  const out = await esb.build({ stdin: { contents: `export * from './sites'; export * from './siteCheck'; export * from './passes'; export * from './checkWords'; export { EngineError } from './engine';`, resolveDir: path.join(ROOT, 'src', 'manga'), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'neutral', logLevel: 'error', plugins: [WORDS] });
   const M = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64')); const fresh = () => localStorage.removeItem('kt.cache.mangaSites'); const tick = (ms = 0) => new Promise((f) => setTimeout(f, ms));
 
   /* ---- one site ---- */
@@ -89,6 +94,24 @@ async function logic() {
   let here = true; ({ e, w } = await start({}, { before: (x) => { x.set('h0', { person: 'waits' }); }, walk: { here: () => here } })); await tick(20); here = false; e.person('passes'); await tick(20); same('the reader has left the app: no page opens behind their back', [w.view().at, w.view().n, pages(e)], ['choose', 2, ['h0']]); here = true; w.open(); v = await w.over; same('… it goes on when they say so', pages(e), ['h0', 't1', 'g1']); fresh();
   ({ e, w } = await start({}, { before: (x) => { x.set('h0', { person: 'waits' }); } })); await tick(20); await e.openPage('t1', 'https://en.tidepool.example/'); e.calls.length = 0; e.person('passes'); v = await w.over; same('one that has been passed meanwhile is not opened again', [pages(e), states(v)[1]], [['g1'], 'tidepool:passed']); fresh();
   ({ e, w } = await start({}, { n: 4, before: () => { M.noteNo('harbordots.example'); M.noteNo('harbordots.example'); } })); v = await w.over; same('one that rests is not in the walk', [v.of, pages(e)], [3, ['t1', 'g1', 'b1']]); fresh();
+
+  /* ---- which check it is, in words ---- */
+  const C = { bot: { kind: 'made-up-a', who: 'self', asks: 'work' }, bot2: { kind: 'made-up-b', who: 'self', asks: 'work' }, pic: { kind: 'made-up-c', who: 'person', asks: 'pictures' } }; const WC = (host, ids, since, check) => ({ ...W(host, ids, since), check });
+  l = M.waitingSites([WC('the-gatehouse.example', ['g1'], 1, C.bot), WC('harbordots.example', ['h5'], 9, C.pic), WC('en.tidepool.example', ['t1'], 6, C.bot2), WC('lampblog.blogspot.com', ['b1'], 2, C.pic)], SOURCES);
+  same('those that ask for the same are gone through together, the kind of the largest site first', l.map((x) => [x.key, x.check.asks]), [['harbordots.example', 'pictures'], ['lampblog.blogspot.com', 'pictures'], ['tidepool.example', 'work'], ['the-gatehouse.example', 'work']]); same('… and what is known of a site is known for its page', M.checkAt('https://fr.tidepool.example/x')?.kind, 'made-up-b');
+  const T = JSON.parse(fs.readFileSync(path.join(ROOT, 'core/kt-manga/source-api/src/main/resources/site-checks.json'), 'utf8')); const asksOf = [...new Set(Object.values(T.kinds).map((k) => k.asks))]; const BRANDS = /cloudflare|turnstile|captcha|recaptcha|datadome|imperva|akamai|sucuri|anubis|geetest|arkose|ddos/i;
+  for (const lang of ['en', 'ar', 'ja', 'ko', 'zh']) {
+    await setLang(lang); const said = asksOf.map((asks) => M.checkText({ kind: 'x', who: 'either', asks })), lines = ['self', 'person', 'either'].map((who) => M.siteLine('dots.example', { kind: 'x', who, asks: 'other' })), no = ['locked', 'country', 'refused', 'limited'].map((why) => M.stoppedText({ why, until: Date.UTC(2026, 0, 1, 12, 20) }));
+    ok(`${lang}: every kind there is has words of its own, short, and no company is named`, said.every((x) => x && x.length < 52) && new Set(said).size === asksOf.length && new Set(lines).size === 3 && new Set(no).size === 4 && ![...said, ...lines, ...no].some((x) => BRANDS.test(x) || /undefined|\{|\bmanga[A-Z]/.test(x)), [said, lines, no]);
+  }
+  await setLang('en'); { const from = new Date(2026, 0, 1, 12, 0).getTime(), said = (h) => M.stoppedText({ why: 'limited', until: from + h * 3600e3 }, from); ok('a pause that ends another day says which day', !/Jan/.test(said(2)) && /Jan 4/.test(said(72)) && /12:00/.test(said(72)), [said(2), said(72)]); }
+  same('a kind the engine could not tell: nothing is said of it', [M.checkText(undefined), M.checkText({ kind: 'x', who: 'person', asks: 'juggle' })], ['', '']);
+  const NO = (host, why, ids, until) => ({ host, why, sourceIds: ids, ...(until ? { until } : {}) }); const no = M.stoppedSites([NO('the-gatehouse.example', 'locked', ['g1']), NO('en.tidepool.example', 'country', ['t1', 't2']), NO('harbordots.example', 'refused', ['h1']), NO('nobody.example', 'refused', ['zz'])], SOURCES, [{ key: 'harbordots.example' }]);
+  same('a sign-in, a country, a refusal are no checks: apart, for the sources one has, and not where a check waits', no.map((x) => [x.key, x.why, x.asked.length]), [['tidepool.example', 'country', 2], ['the-gatehouse.example', 'locked', 1]]);
+  /* ---- never in a loop ---- */
+  { let at = Date.UTC(2026, 0, 1); const now = () => at; const no2 = async () => { throw new M.EngineError('needs-page', 'again', { url: 'https://the-gatehouse.example/' }); }; const e = engine(); const go = () => M.through({ engine: e, sourceId: 'g1', url: 'https://the-gatehouse.example/', call: no2, now });
+    same('refused right after a pass: said, its page not shown again by itself; a second time it rests', [await go(), pages(e).length, await go(), await go(), pages(e).length], [{ stop: 'refused' }, 1, { stop: 'rests' }, { stop: 'rests' }, 2]); fresh();
+    await go(); at += 3 * 86400e3; same('… two refusals days apart are no reason to give up', await go(), { stop: 'refused' }); fresh(); }
 
   /* ---- the app shows a page, and nothing more ---- */
   const files = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((x) => (x.isDirectory() ? files(`${d}/${x.name}`) : /\.ts$/.test(x.name) ? [`${d}/${x.name}`] : [])); const all = [...files('src/manga'), ...files('src/views/manga')]; const body = (n) => fs.readFileSync(path.join(ROOT, n), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');

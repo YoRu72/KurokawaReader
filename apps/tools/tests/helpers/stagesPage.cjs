@@ -9,6 +9,8 @@ const web = () => new Promise((res) => { const s = http.createServer((q, r) => {
 
 /** The shell: `window.__shell` holds the tasks and what was asked of them. */
 const shell = (o) => {
+  // (A machine cut off from the net is «offline» to the browser, and the app then opens its Downloads page instead.)
+  Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => true });
   for (const [k, v] of Object.entries(o.store ?? {})) if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
   const cbs = new Set(); const S = window.__shell = { tasks: o.tasks ?? [], calls: [], free: o.free ?? 4e11, push() { S.tasks = S.tasks.slice(); for (const cb of cbs) cb(S.tasks); } }; const find = (id) => S.tasks.find((x) => x.id === id); const say = (what, ...a) => { S.calls.push([what, ...a]); };
   const api = { platform: 'desktop', available: true, os: 'linux', list: async () => S.tasks, onTasks: (cb) => { cbs.add(cb); cb(S.tasks); return () => cbs.delete(cb); }, defaultDir: async () => '/d', archiveFree: async () => ({ free: S.free }),

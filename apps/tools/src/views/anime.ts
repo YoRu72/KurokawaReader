@@ -9,7 +9,7 @@ import { genreName } from '../anime/genres';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
 import { wholeApp } from '../ui/wholeApp';
 import { t, localDigits, countEpisodes, dateLocale, getLang, countDays, countHours, countMinutes } from '../i18n';
-import { lastMove, moveNo, navigate } from '../router';
+import { lastMove, navigate } from '../router';
 import { emptyPlace } from '../ui/emptyPlace';
 import { getSettings } from '../settings';
 import { nativePlatform } from '../native';
@@ -38,7 +38,7 @@ export type AnimeTab = 'discover' | 'search' | 'season' | 'schedule' | 'list' | 
 /** (H18) Signed in to MyAnimeList (its token kept by anime/mal.ts, read here without loading it). */
 export const malOn = (): boolean => { try { return !!localStorage.getItem('kt.mal.token'); } catch { return false; } };
 const TAB_KEY = 'kt.anime.tab';
-/** The tab last on the screen, however it was opened — tapped, a link, the held menu —: what the search covers, and goes back to. */
+/** The tab last on the screen, however it was opened — tapped, a link, the held menu, a kept page come back to —: what the search covers, and goes back to. */
 let lastTab: AnimeTab | null = null;
 const underSearch = (): AnimeTab => { const from = lastTab ?? (localStorage.getItem(TAB_KEY) as AnimeTab | null); return from && from !== 'search' ? from : 'discover'; };
 
@@ -98,8 +98,8 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   let current: AnimeTab = tab ?? (stored === 'search' || (stored === 'mal' && !malOn()) ? null : stored) ?? 'discover';
   const body = h('div', { class: 'body anime-body' });
   const chips = tabLine(h('div', { class: 'chips filter-chips' }), body);
-  const go = (k: AnimeTab) => { current = k; if (k !== 'search') localStorage.setItem(TAB_KEY, k); navigate(`/anime?tab=${k}`, true); draw(); };
-  const find = pc ? null : searchButton(() => current === 'search', (on) => go(on ? 'search' : underSearch()), true);
+  const go = (k: AnimeTab) => { if (k === 'search' && current !== k) lastTab = current; current = k; if (k !== 'search') localStorage.setItem(TAB_KEY, k); navigate(`/anime?tab=${k}`, true); draw(); };
+  const find = pc ? null : searchButton(() => current === 'search', (on, over) => go(on ? 'search' : (over as AnimeTab | undefined) ?? underSearch()), true);
   const root = h('div', { class: 'view anime-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navAnime'))), h('div', { class: 'topbar-actions' }, find?.el ?? null, iconButton(pc ? 'puzzle' : 'settings', t('animeProviders'), () => navigate('/settings/anime')), avatarSlot())), chips, body) as HTMLElement & { dispose?: () => void };
   const TABS: [AnimeTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ...(pc ? [] : [['search', t('search'), 'search'] as [AnimeTab, string, string]]), ['season', t('animeSeason'), 'calendar'], ['schedule', t('animeSchedule'), 'clock'], ['list', t('animeMyList'), 'bookmark'], ...(malOn() ? [['mal', 'MyAnimeList', 'bookmarkAdd'] as [AnimeTab, string, string]] : []), ['library', t('animeLibrary'), 'library'], ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['downloads', t('navDownloads'), 'download'] as [AnimeTab, string, string]] : []), ...(al.linked() ? [['diary', t('animeDiary'), 'chart'] as [AnimeTab, string, string]] : [])];
   let timer = 0; let token = 0; let stopStages: (() => void) | null = null;
@@ -138,8 +138,8 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       // earlier search narrowed it before, and most of a tag's shows were missing with nothing to say why.)
       // (The address names one genre or tag; what was added to it since is in the kept filters. The page drawn anew at that
       // place — Back to it, a genre left out for good from it — goes on with those, not with the bare genre again.)
-      const f = searchFilters(), sig = preset ? JSON.stringify(preset) : ''; if (!preset) { if (q !== undefined) Object.assign(f, noFilters(), { q }); } else if (sig !== taken || (lastMove() === 'push' && moveNo() !== takenAt)) Object.assign(f, noFilters(), preset);
-      taken = sig; takenAt = moveNo(); preset = undefined; q = undefined;
+      const f = searchFilters(), sig = preset ? JSON.stringify(preset) : ''; if (!preset) { if (q !== undefined) Object.assign(f, noFilters(), { q }); } else if (sig !== taken || (lastMove() === 'push' && visit !== takenAt)) Object.assign(f, noFilters(), preset);
+      taken = sig; takenAt = visit; preset = undefined; q = undefined;
       const input = bar ? bar.input : h('input', { type: 'search', class: 'search-input', placeholder: t('animeSearchHint'), value: f.q ?? '', enterkeyhint: 'search' }) as HTMLInputElement; if (bar) input.value = f.q ?? '';
       const results = h('div'); const sNote = notice(); const active = h('div', { class: 'chip-row wrap anime-active' });
       // (Something to watch, picked at random among the 600 best known — a nudge when nothing comes to mind.)
@@ -428,6 +428,8 @@ function diaryYear(acts: Awaited<ReturnType<typeof guide.activities>>): HTMLElem
 const FKEY = 'kt.anime.search';
 /** The genre or tag of the address the kept filters started from; none once they are another search's. */
 let taken = ''; let takenAt = -1;
+/** Which visit this is: the same one while a page is only drawn anew in place. */
+let visit = 0; window.addEventListener('hashchange', () => { visit++; }, true); // (Told first, before the page is drawn.)
 /** The next search opened on a genre or a tag is that one alone, also at the place it was opened at before. */
 export const searchAnew = (): void => { taken = ''; };
 /** Every filter off (the words kept apart): one list, so a filter added later is cleared with the rest. */

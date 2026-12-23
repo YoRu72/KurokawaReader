@@ -6,6 +6,7 @@ import { t, localDigits, formatBytes, countResults } from '../i18n';
 import { navigate } from '../router';
 import { poster } from '../ui/discover';
 import { skeletonCards } from '../ui/cards';
+import { emptyPlace } from '../ui/emptyPlace';
 import { getSettings, updateSettings } from '../settings';
 import { lookup, enrich, parseRef, type TitleCard } from '../subs/lookup';
 import { searchSubtitles, subtitleSources, queryFor, rankForEpisode, type SubResult, type SubQuery } from '../subs/search';
@@ -21,10 +22,12 @@ export function subsView(q?: string): HTMLElement & { dispose?: () => void } {
   const input = h('input', { type: 'search', class: 'search-input', placeholder: t('subsSearchHint'), value: q ?? '', enterkeyhint: 'search' }) as HTMLInputElement;
   const cards = h('div', { class: 'title-cards kc-row' }); const picked = h('div'); const results = h('div', { class: 'subs-results' });
   body.append(h('form', { class: 'search-form', onsubmit: (e: Event) => { e.preventDefault(); void find(); } }, input), cards, picked, results);
-  /** Nothing asked yet: what this place does, and what was looked for before. */
-  const start = () => { const hc = historyChips('subs', (w) => { input.value = w; void find(); });
-    results.replaceChildren(h('div', { class: 'empty subs-start' }, h('div', { class: 'glyph' }, icon('subtitles')), h('h2', null, t('subsStartTitle')), h('p', null, t('subsStart'))), ...(hc ? [hc] : [])); };
   let token = 0; let current: TitleCard | null = null; let season: number | undefined; let episode: number | undefined;
+  // (Nothing looked for yet: what the page does, with the names looked for before; or that it has no site to ask, and the way to one.)
+  const start = (): void => { const my = token; const hc = historyChips('subs', (w) => { input.value = w; void find(); });
+    results.replaceChildren(emptyPlace('subtitles', t('subsStartTitle'), t('subsStart')), ...(hc ? [hc] : []));
+    void subtitleSources().then((xs) => { if (xs.length || my !== token || input.value.trim() || current) return;
+      results.replaceChildren(emptyPlace('subtitles', t('subsFind'), t('subsNoSources'), ['puzzle', t('subsGetAddon'), () => navigate('/addons')])); }).catch(() => undefined); };
   const find = async () => {
     const s = input.value.trim(); const my = ++token; picked.replaceChildren(); results.replaceChildren(); current = null;
     if (!s) { cards.replaceChildren(); start(); return; }

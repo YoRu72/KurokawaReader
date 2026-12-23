@@ -109,9 +109,6 @@ export const lastMove = () => move;
 /** The place on the screen, as its address stands (a page may change it in place), and the one shown before it. */
 let shown = stack[0]; let left = shown;
 export const leftPath = () => left;
-let moves = 0;
-/** How many places were gone to so far: the same number, the same visit — a page drawn anew in place. */
-export const moveNo = () => moves;
 /** The place before this one in the app's own history, if any. */
 export const previousPath = (): string | undefined => stack[stack.length - 2];
 /** The newest place under this address in the app's own history: the search a page was opened from, as it stands now. */
@@ -123,7 +120,7 @@ const once = (path: string): boolean => /^\/(pick|open)(\?|$)/.test(path);
 function show(how: Move): void {
   const path = stack[stack.length - 1]; move = how; const oldURL = location.href;
   if (path === current()) return;
-  moves++; history.replaceState(history.state, '', `#${path}`);
+  history.replaceState(history.state, '', `#${path}`);
   // (Told a moment later, as the browser tells a new address.)
   const ev = new HashChangeEvent('hashchange', { oldURL, newURL: location.href }); (ev as HashChangeEvent & { kt?: 1 }).kt = 1;
   setTimeout(() => window.dispatchEvent(ev), 0);

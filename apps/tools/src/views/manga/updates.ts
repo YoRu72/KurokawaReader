@@ -10,7 +10,7 @@ import { categories, libraryEntry, mangaLibrary, setRead } from '../../manga/lib
 import { engineReady, mangaUpdates } from '../../manga/updateRun';
 import { learnSources, sourceName } from '../../manga/sourceNames';
 import { chapterOf, runs, saveUpdatesView, updateRows, updatesView, type UpdateLine, type UpdatesView } from '../../manga/updateRows';
-import { updateDays, updatesLog, type LogRow, type RunState, type Trouble, type UpdateFlag, type UpdateItem } from '../../manga/updates';
+import { unchecked, updateDays, updatesLog, type LogRow, type RunState, type Trouble, type UpdateFlag, type UpdateItem } from '../../manga/updates';
 import type { ChapterKey, Lang, Work } from '../../manga/types';
 import { keysOf } from '../../manga/works';
 import { navigate } from '../../router';
@@ -26,7 +26,7 @@ import { openWork } from './work';
 
 export const UPDATES = '/manga/updates';
 const FLAGS: [UpdateFlag, 'mgdUnread' | 'mgdDownloaded' | 'mgdStarted' | 'mgdMarked'][] = [['unread', 'mgdUnread'], ['downloaded', 'mgdDownloaded'], ['started', 'mgdStarted'], ['bookmarked', 'mgdMarked']];
-const nManga = count('mgdManga1', 'mgdMangaN'), nExt = count('mgdExt1', 'mgdExtN');
+const nManga = count('mgdManga1', 'mgdMangaN');
 const releaseOf = (r: LogRow): string => `${r.s}|${r.u}`;
 const LINE = 56;
 
@@ -118,10 +118,12 @@ export function render(host: HTMLElement): () => void {
     if (gone) return; check.setAttribute('aria-label', t(run.running ? 'mgdStop' : 'mgdCheckNow')); check.title = t(run.running ? 'mgdStop' : 'mgdCheckNow'); check.hidden = pc || run.running || !mangaLibrary().length; // (The card says «Stop» while it runs.)
     if (s && !run.running) s = { ...s, chapters: told(s) };
     const act = (key: 'mgdStop' | 'mgdCheckNow' | 'mgdCheckOn', ic: string): HTMLElement => button(t(key), () => { if (run.running) run.stop(); else void begin(); }, { icon: ic, cls: run.running ? 'text' : pc ? 'tonal' : 'text' });
-    status.hidden = false; status.classList.remove('quiet'); const works = new Set(named(s).map((x) => x.sourceId)).size;
-    const troubles = works && !run.running ? h('button', { type: 'button', class: 'mgd-warn', onclick: (e: Event) => troubleSheet(e) }, icon('alert'), h('span', { class: 'grow' }, t('mgdTroubleN', { c: nExt(works), n: num(works) })), icon('chevronRight')) : null;
+    status.hidden = false; status.classList.remove('quiet'); const has = new Set(mangaLibrary().map((e) => e.workKey)), left = s && !run.running ? unchecked(s, (k) => has.has(k)) : { n: 0 };
+    // (An extension that failed while another had the work is no matter for the reader: the library's last check lists it.)
+    const troubles = s && left.n ? h('button', { type: 'button', class: 'mgd-warn', onclick: (e: Event) => troubleSheet(e) }, icon('alert'), h('span', { class: 'grow' }, t('mgdUnchecked', { n: nManga(left.n) }), left.why ? h('small', null, t(WHY[left.why] ?? 'mgdWhyError')) : null), icon('chevronRight')) : null;
     if (run.running && s) {
-      const part = s.total ? s.done / s.total : 0; status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, h('b', null, t('mgdChecking', { n: num(s.done), m: num(s.total) })), s.chapters ? h('small', null, t('mgdFoundNew', { c: nChapters(s.chapters), n: num(s.chapters) })) : null), act('mgdStop', 'close')), h('div', { class: 'mgd-bar' }, h('i', { style: { width: `${Math.round(part * 100)}%` } }))); return;
+      // (First the sites' own lists of what came last, then the works that moved.)
+      const lists = !s.total && s.lists ? s.lists : null, part = lists ? lists[0] / Math.max(1, lists[1]) : s.total ? s.done / s.total : 0; status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, h('b', null, !s.total ? lists?.[1] ? t('mgdLooking', { n: num(lists[0]), m: num(lists[1]) }) : t('checking') : t('mgdChecking', { n: num(s.done), m: num(s.total) })), s.chapters ? h('small', null, t('mgdFoundNew', { c: nChapters(s.chapters), n: num(s.chapters) })) : null), act('mgdStop', 'close')), h('div', { class: 'mgd-bar' }, h('i', { style: { width: `${Math.round(part * 100)}%` } }))); return;
     }
     if (!s) { if (!pc) { status.hidden = true; return; } status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, h('b', null, t('mgdNeverChecked')))), act('mgdCheckNow', 'refresh')); return; }
     const cut = !!s.stopped && s.left.length > 0; const why = s.stopped === 'store' ? t('mlFull') : s.stopped === 'offline' ? t('mgdCutOffline') : s.stopped === 'no-engine' ? t('mgdCutEngine') : t('mgdCut', { n: num(s.done), m: num(s.total) });

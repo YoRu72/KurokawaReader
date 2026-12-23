@@ -19,6 +19,7 @@ import { idsOf, titlesOf, episodeArt, type Anime } from '../anilist';
 import { CryptoJS } from './cryptojs';
 import { toJs } from './tsjs';
 import { noteHealth } from './addonHealth';
+import { siteFault } from '../siteFault';
 
 export type Accuracy = 'high' | 'medium' | 'low';
 export interface AnimeQuery {
@@ -83,8 +84,8 @@ const ghCode = (c: string) => (c.startsWith('gh:') ? `https://esm.sh/gh/${c.slic
 const FILE_MS = 20000;
 /** Everything a repository URL offers: the torrent-streaming app array, the media-server app marketplace array, `{urls:[…]}`, or one manifest. */
 export async function readRepo(url: string): Promise<ProviderEntry[]> {
-  const r = await request(url, { timeoutMs: FILE_MS }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
-  let j: unknown; try { j = JSON.parse(r.body); } catch { throw new Error('not JSON'); }
+  const r = await request(url, { timeoutMs: FILE_MS }); if (r.status !== 200) throw await siteFault(r, url, `HTTP ${r.status}`);
+  let j: unknown; try { j = JSON.parse(r.body); } catch { throw await siteFault(r, url, 'not JSON'); }
   const out: ProviderEntry[] = [];
   const takeSea = async (m: SeanimeManifest, from: string) => {
     if (m.type !== 'anime-torrent-provider' && m.type !== 'onlinestream-provider') return;
@@ -370,11 +371,11 @@ async function runStremio(p: ProviderEntry, q: AnimeQuery): Promise<TorrentResul
   if (!id) return [];
   const type = isMovie && !id.startsWith('kitsu:') ? 'movie' : 'series';
   const S = await import('../streams/parse');
-  let r: Awaited<ReturnType<typeof request>>;
-  try { r = await withTimeout(request(S.streamUrl(p, type, id), { timeoutMs: TIMEOUT }), TIMEOUT, p.name); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); }
+  let r: Awaited<ReturnType<typeof request>>; const url = S.streamUrl(p, type, id);
+  try { r = await withTimeout(request(url, { timeoutMs: TIMEOUT }), TIMEOUT, p.name); if (r.status !== 200) throw await siteFault(r, url, `HTTP ${r.status}`); }
   catch (e) { noteHealth(p.id, e); throw e; }
   noteHealth(p.id);
-  let raw: unknown[] = []; try { const j = JSON.parse(r.body) as { streams?: unknown }; raw = Array.isArray(j.streams) ? j.streams : []; } catch { throw new Error(`${p.name}: not JSON`); }
+  let raw: unknown[] = []; try { const j = JSON.parse(r.body) as { streams?: unknown }; raw = Array.isArray(j.streams) ? j.streams : []; } catch { throw await siteFault(r, url, `${p.name}: not JSON`); }
   const out: TorrentResult[] = [];
   for (const st of raw) {
     const it = S.parseStreamEntry(st, { id: p.id, name: p.name, kind: 'addon' }); if (!it || (!it.infoHash && !it.url)) continue;
@@ -418,7 +419,7 @@ export async function searchAll(q: AnimeQuery, onEach: (p: ProviderEntry, res: T
       if (over) return;
       for (const g of s.groups) {
         if (g.state === 'loading' || told.has(g.id)) continue; told.add(g.id); const p = ps.find((x) => x.id === g.id); if (!p) continue;
-        if (g.state === 'failed') onEach(p, new Error(g.error)); else took(p, g.items.map((x) => x.release));
+        if (g.state === 'failed') onEach(p, Object.assign(new Error(g.error), g.site ? { code: 'check', site: g.site } : {})); else took(p, g.items.map((x) => x.release));
       }
       if (!s.loading) { end(); return; }
       if (opt.enough && !graceTimer && opt.enough(all)) graceTimer = window.setTimeout(end, opt.grace ?? 2000);

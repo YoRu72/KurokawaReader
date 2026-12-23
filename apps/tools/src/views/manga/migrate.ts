@@ -15,8 +15,8 @@ import type { EngineManga, EngineSource } from '../../manga/engine';
 import { jobsOf, takeOut } from '../../manga/jobs';
 import { readsIn } from '../../manga/known';
 import { libraryPort } from '../../manga/library';
-import { byHand, MoveList, movePrefs, takeOver, type Match, type MoveItem, type MoveParts } from '../../manga/migrate';
-import { asAsked, coverOf, itemsShown, onPolicyChange } from '../../manga/policy';
+import { byHand, mayJoin, MoveList, movePrefs, takeOver, type Match, type MoveItem, type MoveParts } from '../../manga/migrate';
+import { asAsked, coverOf, itemsShown, onPolicyChange, wouldGo } from '../../manga/policy';
 import { mangaPrefs, readingLangs } from '../../manga/prefs';
 import { shownTitle } from '../../manga/titles';
 import type { LibraryEntry } from '../../manga/types';
@@ -24,6 +24,7 @@ import { engineReady } from '../../manga/updateRun';
 import { readSources } from './library';
 import { reasonOf } from './librarySheets';
 import { button, counted, cover, face, foundCover, langName, nChapters, num, nWorks, onOff, stateBlock, subPage, switchRow, titleOf } from './libraryUi';
+import { veil } from './veil';
 
 type Key = keyof Strings; type Step = 'from' | 'works' | 'where' | 'match' | 'done';
 interface Run { step: Step; /** The source whose works are chosen from ('' : those no longer here). */ from: string | null; picked: Set<string>; /** Opened for these works: the first two steps are left out. */ given: boolean; list: MoveList | null; extra: string; result: { n: number; how: 'move' | 'copy'; undo: () => Promise<void>; left: LibraryEntry[] } | null }
@@ -74,11 +75,12 @@ export function render(host: HTMLElement): () => void {
   const goOn = (): void => { const l = run.list!, p = movePrefs.get(); void engineReady().then((engine) => l.look({ engine, sources: order().filter((s) => (use ? use.has(s.id) : p.sources.includes(s.id))), langs: readingLangs(), deep: p.deep, furthest: p.furthest, ...(run.extra.trim() ? { extra: run.extra.trim() } : {}) })).catch((e) => toast(reasonOf((e as { kind?: string }).kind ?? 'source-error'), 'error', 5000)); };
 
   /* ---------- side by side ---------- */
-  const hidden = (m: EngineManga): 'show' | 'blur' | 'none' => { const s = sources!.get(m.sourceId); return s ? coverOf(asAsked(m, s), 'browse') : 'show'; };
+  // (Under the veil, which is lifted where it stands once somebody has said who the work is for.)
+  const found = (m: EngineManga, s = sources!.get(m.sourceId)): HTMLElement => { const w = s && asAsked(m, s), el = foundCover(m, w && coverOf(w, 'browse') === 'none' ? 'none' : 'show'); if (w) veil(el, w, 'browse'); return el; };
   const upTo = (n: number | undefined): string => (n ? t('stgChapter', { n: num(n) }) : '');
   function pair(it: MoveItem): HTMLElement {
     const e = it.entry, m = it.pick, title = titleOf(e.work), olds = [...new Set(leaves(e).map(name))], placed = olds.slice(0, 2).join(t('mlComma')) + (olds.length > 2 ? ` +${num(olds.length - 2)}` : ''), more = m && it.top !== undefined && m.top !== undefined ? Math.floor(m.top) - Math.floor(it.top) : 0; const now = h('div', { class: 'ml-now' }, cover({ key: e.workKey, work: e.work, title }), h('span', { class: 'ml-two' }, h('span', { dir: 'auto' }, title), h('small', { dir: 'auto' }, placed), h('small', null, upTo(it.top))));
-    const there = m ? h('button', { type: 'button', class: 'ml-to', 'aria-label': t('mlOthers'), onclick: () => others(it) }, foundCover(m.manga, hidden(m.manga)), h('span', { class: 'ml-two' }, h('span', { dir: 'auto' }, m.manga.title), h('small', { dir: 'auto' }, name(m.ref.sourceId)), h('small', { class: more > 0 ? 'up' : more < 0 ? 'less' : null }, upTo(m.top) || nChapters(m.chapters), more ? h('b', null, ` ${more > 0 ? '+' : '−'}${num(Math.abs(more))}`) : null), m.sure ? null : h('small', { class: 'ml-unsure' }, t('mlUnsure'))))
+    const there = m ? h('button', { type: 'button', class: 'ml-to', 'aria-label': t('mlOthers'), onclick: () => others(it) }, found(m.manga), h('span', { class: 'ml-two' }, h('span', { dir: 'auto' }, m.manga.title), h('small', { dir: 'auto' }, name(m.ref.sourceId)), h('small', { class: more > 0 ? 'up' : more < 0 ? 'less' : null }, upTo(m.top) || nChapters(m.chapters), more ? h('b', null, ` ${more > 0 ? '+' : '−'}${num(Math.abs(more))}`) : null), m.sure ? null : h('small', { class: 'ml-unsure' }, t('mlUnsure'))))
       : it.state === 'looking' ? h('div', { class: 'ml-to wait' }, h('span', { class: 'spinner' }), h('span', null, t('mlLooking'))) : it.state === 'none' ? h('div', { class: 'ml-to none' }, h('span', null, t('mlNoMatch')), button(t('mlByHand'), () => search(it), { small: true, id: 'hand' })) : h('div', { class: 'ml-to wait' }, h('span', { class: 'ml-dim' }, t('mlWaits')));
     return h('div', { class: `ml-pair ${it.state}${it.on ? ' on' : ''}`, 'data-key': it.key }, now, h('span', { class: 'ml-arrow', 'aria-hidden': 'true' }, icon('arrowRight')), there, m ? onOff(t('mlTakeIt', { t: title }), it.on, (on) => run.list!.turn(it.key, on)) : iconButton('close', t('mlLeaveOut'), () => run.list!.leaveOut(it.key)));
   }
@@ -93,17 +95,17 @@ export function render(host: HTMLElement): () => void {
   /** What else was found for a work, and the way to look for it oneself. */
   function others(it: MoveItem): void {
     const all = [it.looked?.best, ...(it.looked?.others ?? []), it.pick].filter((m, i, l): m is Match => !!m && l.findIndex((x) => x?.ref.sourceId === m.ref.sourceId && x.ref.url === m.ref.url) === i); const sh = openSheet(titleOf(it.entry.work), t('close')); sh.el.classList.add('ml-sheet');
-    sh.body.append(h('div', { class: 'ml-rows' }, ...all.map((m) => h('button', { type: 'button', class: `ml-mi ml-res${m === it.pick ? ' on' : ''}`, onclick: () => { run.list!.choose(it.key, m); sh.close(); } }, foundCover(m.manga, hidden(m.manga)), h('span', { class: 'grow ml-two' }, h('span', { dir: 'auto' }, m.manga.title), h('small', { dir: 'auto' }, [name(m.ref.sourceId), upTo(m.top), nChapters(m.chapters)].filter(Boolean).join(' · '))), m === it.pick ? icon('check') : null))));
+    sh.body.append(h('div', { class: 'ml-rows' }, ...all.map((m) => h('button', { type: 'button', class: `ml-mi ml-res${m === it.pick ? ' on' : ''}`, onclick: () => { run.list!.choose(it.key, m); sh.close(); } }, found(m.manga), h('span', { class: 'grow ml-two' }, h('span', { dir: 'auto' }, m.manga.title), h('small', { dir: 'auto' }, [name(m.ref.sourceId), upTo(m.top), nChapters(m.chapters)].filter(Boolean).join(' · '))), m === it.pick ? icon('check') : null))));
     sh.actions.append(button(t('mlLeaveOut'), () => { sh.close(); run.list!.leaveOut(it.key); }, { kind: 'text' }), button(t('mlByHand'), () => { sh.close(); search(it); }, { icon: 'search' }));
   }
   function search(it: MoveItem): void {
     const srcs = order(), first = srcs.filter((s) => use?.has(s.id)); let at = (first[0] ?? srcs[0])?.id ?? '', stop: AbortController | null = null; const sh = openSheet(t('mlByHand'), t('close'), { onClose: () => stop?.abort() }); sh.el.classList.add('ml-sheet', 'ml-hand'); const field = h('input', { type: 'search', value: shownTitle(it.entry.work, { lang: getLang() }), 'aria-label': t('mlByHand'), dir: 'auto', enterkeyhint: 'search' }), out = h('div', { class: 'ml-hits' }), chips = h('div', { class: 'ml-chips' });
     const go = async (): Promise<void> => {
       stop?.abort(); const c = (stop = new AbortController()); for (const b of chips.children) b.classList.toggle('on', (b as HTMLElement).dataset.id === at); const q = field.value.trim(); if (!q || !at) return; out.replaceChildren(h('span', { class: 'spinner' }));
-      try { const e = await engineReady(), s = sources!.get(at)!, r = itemsShown((await e.search(at, q, 1, undefined, c.signal)).items, s); if (c.signal.aborted) return; out.replaceChildren(...(r.length ? r.slice(0, 60).map((m) => h('button', { type: 'button', class: 'ml-hit', onclick: () => void pick(m, s) }, foundCover(m, coverOf(asAsked(m, s), 'browse')), h('span', { dir: 'auto' }, m.title))) : [stateBlock('search', t('mlNoMatch'), null)])); }
+      try { const e = await engineReady(), s = sources!.get(at)!, r = itemsShown((await e.search(at, q, 1, undefined, c.signal)).items, s).filter((m) => mayJoin(it.entry.work, m, s)); if (c.signal.aborted) return; out.replaceChildren(...(r.length ? r.slice(0, 60).map((m) => h('button', { type: 'button', class: 'ml-hit', onclick: () => void pick(m, s) }, found(m, s), h('span', { dir: 'auto' }, m.title))) : [stateBlock('search', t('mlNoMatch'), null)])); }
       catch (e) { if (!c.signal.aborted) out.replaceChildren(stateBlock('alert', reasonOf((e as { kind?: string }).kind ?? 'source-error'), null, button(t('retry'), () => void go()))); }
     };
-    const pick = async (m: EngineManga, s: EngineSource): Promise<void> => { const c = stop!; out.replaceChildren(h('span', { class: 'spinner' })); let x: { chapters?: number; top?: number } = {}; try { const e = await engineReady(), rows = buildChapters({ lists: [{ sourceId: s.id, title: m.title, chapters: await e.chapters(s.id, m.url, c.signal), ...(s.lang !== 'all' && s.lang !== 'multi' ? { lang: s.lang } : {}) }] }).rows; x = { chapters: rows.length, top: Math.max(0, ...rows.map((r) => r.number ?? 0)) || undefined }; } catch { /* its list can wait */ } if (c.signal.aborted) return; run.list!.choose(it.key, byHand(m, { ...x, adult: s.warning === 'adult' })); sh.close(); };
+    const pick = async (m: EngineManga, s: EngineSource): Promise<void> => { const c = stop!; out.replaceChildren(h('span', { class: 'spinner' })); let x: { chapters?: number; top?: number } = {}; try { const e = await engineReady(), list = await e.chapters(s.id, m.url, c.signal); if (wouldGo(it.entry.work, list.map((y) => y.name))) { void go(); return; } const rows = buildChapters({ lists: [{ sourceId: s.id, title: m.title, chapters: list, ...(s.lang !== 'all' && s.lang !== 'multi' ? { lang: s.lang } : {}) }] }).rows; x = { chapters: rows.length, top: Math.max(0, ...rows.map((r) => r.number ?? 0)) || undefined }; } catch { /* its list can wait */ } if (c.signal.aborted) return; run.list!.choose(it.key, byHand(m, { ...x, adult: s.warning === 'adult' })); sh.close(); };
     chips.append(...[...first, ...srcs.filter((s) => !first.includes(s))].slice(0, 30).map((s) => h('button', { type: 'button', class: 'chip', 'data-id': s.id, onclick: () => { at = s.id; void go(); } }, s.name))); sh.body.append(h('form', { onsubmit: (e: Event) => { e.preventDefault(); void go(); } }, h('label', { class: 'mf-field' }, icon('search'), field)), chips, out); void go();
   }
   async function take(how: 'move' | 'copy'): Promise<void> {

@@ -43,6 +43,11 @@ const asked = (w) => w.log.filter((x) => x.q && !x.mutation);
     // (Another account: the page, without the first one's entry.)
     w.localStorage.setItem('kt.anilist.user', JSON.stringify({ id: 9002, name: 'Another', scoreFormat: 'POINT_10' })); w.entries.clear(); const c = open(w, 1); await w.wait(c.p); ok('another account: the kept page without the first one’s entry', c.painted.length === 2 && c.painted[0].kept && c.painted[0].progress === undefined, c.painted.map((x) => [x.kept, x.progress]));
   }
+  // ------------------------------------------------ the library read another number for it
+  {
+    const w = await world(); w.entries.set(1, entry(5)); await w.wait(open(w, 1).p); await w.run(60e3); const n = asked(w).length; await w.wait(open(w, 1).p); ok('opened again within ten minutes: not asked for', asked(w).length === n);
+    w.entries.set(1, entry(9)); w.al.forgetMedia(1); const a = open(w, 1); await w.wait(a.p); ok('its entry changed on another device: painted at once all the same, and AniList asked', a.painted.length === 2 && a.painted[0].kept && a.painted[0].at < 100 && a.painted[1].progress === 9 && !a.painted[1].kept, a.painted.map((x) => [x.at, x.kept, x.progress]));
+  }
   // ------------------------------------------------ the copy says 5, AniList 9, the user marks 6
   {
     const w = await world(); const mark = async () => { w.entries.set(1, entry(5)); await w.wait(w.al.media(1, undefined, true)); await w.run(HOUR); w.entries.set(1, entry(9)); };

@@ -55,7 +55,7 @@ function begin(el: HTMLElement): void {
     const own = s.ask.own ?? (s.ask.own === null ? undefined : (await infoOf(s.id).catch(() => undefined))?.cover); if (off) return;
     // (His own choice is taken as it is: a page he cut, a cover he picked. One picked in the covers viewer is kept there.)
     const mine = own || s.ask.own === null ? undefined : chosen(s);
-    if (own || mine) { const b = (mine?.kept ? await chosenBytes({ key: mine.at }) : undefined) ?? await picture(own ?? mine!.url).catch(() => null); if (off) return; if (b) { const src = hold(s.id, b, 'own'); draw(s.id, src); return; } }
+    if (own || mine) { const b = (mine?.kept ? await chosenBytes({ key: mine.at, ids: {} }) : undefined) ?? await picture(own ?? mine!.url).catch(() => null); if (off) return; if (b) { const src = hold(s.id, b, 'own'); draw(s.id, src); return; } }
     const C = await covers(); if (off) return; const w = C.want(subject(s.ask), (g) => { draw(s.id, hold(s.id, g.blob, g.by, g.mixed)); }, s.below ? 1 : 0); stop = w.stop; await w.done; if (off) return; asked.add(s.id); s.stop = undefined; if (!s.src && C.missing(subject(s.ask).key)) { again(s.id, C.when(subject(s.ask).key)); s.ask.none?.(); }
   })().catch(() => { s.stop = undefined; });
 }

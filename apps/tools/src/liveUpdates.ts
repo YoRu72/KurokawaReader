@@ -1,15 +1,13 @@
 // Add-ons, themes and wallpapers that arrive by themselves from the repository — no app update needed for them (one
 // is asked for only when an entry says the app is too old: «needs the app update», and the app's own updater offers
-// it). Checked at start (after the first paint, when the page is idle), when the app comes back to the foreground,
-// and every 6 hours while it stays open — never more; one check at a time; not on a metered or data-saving connection
-// when the platform says so; only while «Add-ons, themes and wallpapers: update by themselves» is on (on by default).
+// it). When it is time is said by the app's one clock (check/all.ts): when the app is opened, when it comes back to the
+// foreground, and every 6 hours while it stays open — never more; one check at a time; not on a metered or data-saving
+// connection; only while «Add-ons, themes and wallpapers: update by themselves» is on (on by default).
 // «Check now» asks at once, whatever the setting. After updates: one quiet grouped notice; the list is in Settings.
 import { getSettings, updateSettings } from './settings';
 
 const LAST = 'kt.live.lastCheck';
 export const EVERY_MS = 6 * 3600_000;
-/** Back in the foreground: checked again only when the last check is at least this old. */
-const FOREGROUND_MS = 30 * 60_000;
 export interface LiveReport { at: number; addons: { id: string; name: string; from: string; to: string }[]; themes: { id: string; name: string; from: string; to: string }[]; scenes: { id: string; name: string; from: string; to: string }[]; waiting: string[]; failed: string[]; offline: boolean }
 
 export const lastLiveCheck = (): number => { try { return Number(localStorage.getItem(LAST) ?? 0) || 0; } catch { return 0; } };
@@ -68,29 +66,14 @@ async function notice(rep: LiveReport): Promise<void> {
   toast(t('liveUpdated', { list: items.join(t('listSep')) + more }), 'info', 7000, { label: t('liveShow'), run: () => navigate(rep.addons.length ? '/settings/addons' : '/settings/appearance') });
 }
 
-let started = false; let timer = 0;
-/** Starts the checks (main.ts, after the first paint). Returns the way to stop them (the tests). */
-export function startLiveChecks(): () => void {
-  if (started) return () => undefined; started = true;
+let started = false;
+/** The idle work of a start that belongs to these (main.ts, after the first paint). */
+export function startLiveChecks(): void {
+  if (started) return; started = true;
   // (The Videos page's start-up work — the Jellyfin cast target, connections chosen to connect, Material You —: here
   // with the rest of the idle work, so the start's own code stays as it is: video/atStart.ts.)
   void import('./video/atStart').then((m) => m.videoAtStart()).catch(() => undefined);
-  // (The next one 6 hours after the last check, whatever started it — never sooner.)
-  const arm = (): void => { window.clearTimeout(timer); if (!started) return; const last = lastLiveCheck(); timer = window.setTimeout(onTimer, Math.max(60_000, (last ? last + EVERY_MS : Date.now() + EVERY_MS) - Date.now())); };
-  const auto = (): void => {
-    if (!liveOn() || metered() || !navigator.onLine) { arm(); return; }
-    void runLiveCheck(false).catch(() => undefined).finally(arm);
-  };
-  // (A «Check now» in between moved the last check: the timer waits the rest of the 6 hours from it.)
-  const onTimer = (): void => { if (Date.now() - lastLiveCheck() < EVERY_MS - 60_000) arm(); else auto(); };
   void import('./themeIo').then((m) => m.registerKeptThemes()).then(async (ids) => { if (ids.includes(getSettings().theme ?? '')) { const s = await import('./settings'); s.reloadThemePictures(); } }).catch(() => undefined);
-  const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-  // (A start soon after a check — a reload, a restart — waits for the timer instead: the catalogues were just read.)
-  const start = (): void => { if (Date.now() - lastLiveCheck() < FOREGROUND_MS) arm(); else auto(); };
-  const first = window.setTimeout(() => { if (idle) idle(start, { timeout: 10_000 }); else start(); }, 5000);
-  const onVis = (): void => { if (document.visibilityState === 'visible' && Date.now() - lastLiveCheck() >= FOREGROUND_MS) auto(); };
-  document.addEventListener('visibilitychange', onVis);
-  return () => { started = false; window.clearTimeout(first); window.clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); };
 }
 
 /** The Updates card's rows for these: the switch, «Check now», when it was last checked. */

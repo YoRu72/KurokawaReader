@@ -91,6 +91,8 @@ interface Union {
 interface View extends LearnedTag { order: number; words: { text: string; plain: string; key: string }[] }
 interface Index { byKey: Map<string, Union>; ids: Map<Union, string>; tags: Map<Union, View>; open: Map<Union, View> }
 let index: Index | null = null;
+/** Another number whenever the index is made anew: rated.ts keeps what it read until then. */
+let at = 0;
 const siteOf = (id: string, k: Kept): string => k.p ?? id;
 /** What the source had to say about a label, thought about once. */
 const thought = new Map<string, ReturnType<typeof judge>>();
@@ -98,7 +100,7 @@ const think = (label: string): ReturnType<typeof judge> => { let j = thought.get
 /** Names of extensions, never tags: only what was judged before and is one of them is thought about again. */
 function sitesAre(names: Iterable<string>): void {
   const no = new Set<string>(); for (const n of names) for (const k of knowSite(n)) no.add(k); if (!no.size) return;
-  for (const [label, j] of thought) if ('tag' in j && no.has(wordKey(j.tag.name))) { thought.delete(label); index = null; }
+  for (const [label, j] of thought) if ('tag' in j && no.has(wordKey(j.tag.name))) { thought.delete(label); index = null; at++; }
 }
 
 function build(): Index {
@@ -177,6 +179,7 @@ const unionOf = (id: string): Union | undefined => (id.startsWith('~') ? now().b
 
 /* ---------- the rest of the app's way in ---------- */
 const own = {
+  at: () => at,
   tag(id: string): Tag | undefined {
     const u = unionOf(id); if (!u) return undefined; if (u.known) return tagById(u.known); const v = now().tags.get(u);
     return v && { id: v.id, group: 'more', adult: v.adult, young: v.young };
@@ -266,7 +269,7 @@ const heard = new Set<() => void>(); let telling = false; let saving: ReturnType
 /** Tells when the learned tags may have changed (a panel that is open draws them again). */
 export function onLearned(f: () => void): () => void { heard.add(f); return () => heard.delete(f); }
 function changed(): void {
-  index = null; if (!telling) { telling = true; setTimeout(() => { telling = false; for (const f of [...heard]) f(); }, 60); }
+  index = null; at++; if (!telling) { telling = true; setTimeout(() => { telling = false; for (const f of [...heard]) f(); }, 60); }
   save();
 }
 function save(): void { if (ready) saving ??= setTimeout(() => void saveLearned(), 1500); }
@@ -302,7 +305,7 @@ export function loadLearned(): Promise<void> {
     // (A few thousand words are judged anew after every start: a little at a time, not all of them in the first search.)
     let until = Date.now() + 6;
     for (const k of kept.values()) for (const l of [...k.t, ...k.m, ...Object.keys(k.g)]) { think(l); if (Date.now() >= until) { await new Promise<void>((r) => { setTimeout(r, 0); }); until = Date.now() + 6; } }
-    index = null; ready = true; setOwnTags(own); for (const gone of early) drop(gone); early = []; if (queue.length) later();
+    index = null; at++; ready = true; setOwnTags(own); for (const gone of early) drop(gone); early = []; if (queue.length) later();
   }).catch((e: unknown) => { loading = null; throw e; }));
 }
 /** Writes it down now (otherwise a moment after the last change). */

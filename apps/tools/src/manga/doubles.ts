@@ -20,7 +20,7 @@ export interface Doubles { /** The best card first. */ sure: LibraryEntry[][]; m
 export interface Links { get(): HandLinks; same(a: string, b: string): void; apart(a: string, b: string): void; off(a: string, b: string): void }
 export interface DoublesDeps { library?: LibraryPort; keep?: Keep; links?: Links; now?: () => number }
 const LINKS: Links = { get: handLinks, same: linkWorks, apart: splitWorks, off: unlinkWorks };
-const RECORD = 'join:', SEEN = 'joinsSeen'; const KINDS = ['info:', 'known:', 'hist:', 'watch:'];
+const RECORD = 'join:', SEEN = 'joinsSeen'; const KINDS = ['info:', 'known:', 'hist:', 'told:', 'watch:'];
 
 const rank = (w: Work): number => (w.ids.al ? 0 : w.ids.md?.length ? 1 : w.ids.mb ? 2 : 3) + (w.key.startsWith('src:') ? 0.5 : 0);
 const best = (a: LibraryEntry, b: LibraryEntry): number => rank(a.work) - rank(b.work) || b.readKeys.length - a.readKeys.length || b.work.sourceRefs.length - a.work.sourceRefs.length || a.addedAt - b.addedAt;

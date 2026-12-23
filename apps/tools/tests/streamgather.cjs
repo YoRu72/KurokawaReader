@@ -60,6 +60,7 @@ globalThis.__net = async (u) => {
     const host = /^https:\/\/([^/]+)/.exec(u)?.[1] ?? '';
     const key = host.startsWith('alpha') ? 'alpha' : host.startsWith('beta') ? 'beta' : host.startsWith('broken') ? 'broken' : /\/stream\/(movie|series)\//.test(u) ? 'builtin' : '';
     await new Promise((r) => setTimeout(r, delay[key] ?? 5));
+    if (fail[key] === 'check') return { status: 200, url: u, headers: { 'content-type': 'text/html' }, body: '<!DOCTYPE html><html><head><title>Checking your browser</title><script>window._cf_chl_opt={cType:1};</script></head><body></body></html>' };
     if (key === 'broken' || fail[key]) return { status: 500, url: u, headers: {}, body: '' };
     return { status: 200, url: u, headers: {}, body: JSON.stringify({ streams: answers[key] ?? [] }) };
   } finally { inFlight--; }
@@ -184,6 +185,9 @@ globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTi
   delay.builtin = 150; const o1 = await G.gather({ ...film, metaId: 'tt250' });
   delay.builtin = 1; answers.builtin = answers.builtinSave; const o2 = await G.gather({ ...film, metaId: 'tt250' }, { fresh: true }); await o2.done; await o1.done;
   ok('a cancelled search ending after its refresh leaves the refresh kept', o1.cancelled && o2.items().length > 0 && (await G.gather({ ...film, metaId: 'tt250' })) === o2);
+  // (An add-on's site that shows a check in place of its answer: said so, with the one address to open.)
+  fail.alpha = 'check'; const c1 = await G.gather({ ...film, metaId: 'tt260' }, { fresh: true }); await c1.done; const ca = c1.groups.find((g) => g.name === 'Alpha' || /alpha/i.test(g.id)), cb = c1.groups.find((g) => /beta/i.test(g.id));
+  ok('a check in place of an answer: the group says it, and which site to open; a plain fault has none', ca?.state === 'failed' && ca.site === 'https://alpha.example.test' && /a check before its pages/.test(ca.error) && (!cb || !cb.site), [ca, cb]);
   fail.alpha = false; fail.beta = false; answers.builtin = answers.builtinSave;
   G.clearSessions(); const many = []; for (let i = 0; i < 14; i++) { const x = await G.gather({ ...film, metaId: `tt3${String(i).padStart(2, '0')}` }); await x.done; many.push(x); }
   const again = await G.gather({ ...film, metaId: 'tt300' }); const kept = await G.gather({ ...film, metaId: 'tt313' });

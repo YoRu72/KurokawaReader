@@ -84,7 +84,7 @@ const enc = (text, pass) => { const salt = crypto.randomBytes(8); let d = Buffer
   await p.fill('.repo-add input', 'plugrepo.test/repo'); await p.click('.repo-add button');
   await p.waitForSelector('.plugin-warn', { timeout: 15000 });
   const warn = await p.$eval('.plugin-warn', (e) => e.innerText);
-  ok('the warning sheet says what will happen, in plain words', /restricted sandbox/.test(warn) && /trust/.test(warn) && /Sandbox test plugins/.test(warn), warn);
+  ok('the warning sheet says what will happen, in plain words', /sandbox that cannot reach your files/.test(warn) && /trust/.test(warn) && /Sandbox test plugins/.test(warn), warn);
   await p.click('.plugin-warn .sheet-actions .btn.text'); await p.waitForSelector('.plugin-warn', { state: 'detached' });
   ok('Cancel: nothing added', !(await p.$('.plugin-row')));
   await p.click('.repo-add button'); await p.waitForSelector('.plugin-warn'); await p.click('.plugin-warn .sheet-actions .btn.primary');

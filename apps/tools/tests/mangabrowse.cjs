@@ -66,6 +66,9 @@ async function pages(langs) {
       await type('zzzz nobody'); ok(`${W} nothing found: said, with a way on`, await vis('.mgs-none')); same(`${W} it fits`, await P.fits(p), []); await type('');
       await p.focus(field);
       same(`${W} the field draws no ring of its own in its frame`, await p.$eval(field, (e) => { const c = getComputedStyle(e); return [c.boxShadow, c.outlineStyle, c.borderTopWidth, c.backgroundColor]; }), ['none', 'none', '0px', 'rgba(0, 0, 0, 0)']);
+      }); await part('chosen for adults', async () => {
+      await p.go('/manga/search?q=lantern&tags=hentai'); await settled(); ok(`${W} an old link with a tag for adults, the switch off: the rest of it is looked for, and nothing says that something is hidden`, (await cards()).includes('Lantern Street') && !(await vis('.mgs-badge')) && !/hentai/.test(await hash()) && !(await p.locator('.mgs-over .mf-chip').count()), [await cards(), await hash()]);
+      await p.go('/manga/search'); await settled();
       }); await part('two of one name', async () => {
       await type('twin harbors'); await p.waitForFunction(() => document.querySelectorAll('.mgs-results .mgs-card').length === 2); const under = await p.$$eval('.mgs-results .mgs-card .kc-sub', (l) => l.map((x) => x.textContent.replace(/[\u2066-\u2069]/g, ''))); ok(`${W} two works that would look like one twice say what tells them apart, first in the line`, /^Author 42 ·/.test(under[0]) && /^Author 43 ·/.test(under[1]), under); await type('');
       }); await part('the filters', async () => {

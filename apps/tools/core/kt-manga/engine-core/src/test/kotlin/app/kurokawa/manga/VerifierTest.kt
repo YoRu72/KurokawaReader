@@ -128,6 +128,12 @@ class VerifierTest {
         fun why(text: String, name: String = "a/b/One.class") = Contents.reasonAgainst(zip(mapOf("x" to ByteArray(3), name to ("..." + text + "...").toByteArray()), File(dir, "c.jar")))?.first
         assertEquals(Why.OWN_SOLVER, why("https://challenges.cloudflare.com/Turnstile/v0/api.js"))
         assertEquals(Why.OWN_SOLVER, why("FlareSolverr")); assertEquals(Why.OWN_SOLVER, why("https://docs.opencv.org/4.5.0/opencv.js")); assertEquals(Why.OWN_SOLVER, why("aws-waf-token"))
+        // Every other kind of check the same: proofs of work, sliders, and the services that pass them for money.
+        for (x in listOf("/.within.website/x/cmd/anubis/api/pass-challenge", "gatekeeper-pow-v1:", "_basedflare_pow", "geetest_validate", "frc-captcha-solution", "https://api.capmonster.cloud", "nopecha")) assertEquals(Why.OWN_SOLVER, why(x), x)
+        // One that a site made itself: a hash, its zeros, and what they are for; any two of them have other uses.
+        assertEquals(Why.OWN_SOLVER, why("SHA-256 challenge java/lang/Integer numberOfLeadingZeros")); assertNull(why("SHA-256 challenge")); assertNull(why("numberOfLeadingZeros SHA-256"))
+        // One that only says «open the site» when it meets a check does nothing of the kind.
+        assertNull(why("anubis_challenge /.lsrecap/recaptcha Open the site and pass its verification"))
         assertEquals(Why.OWN_NETWORK, why("Lorg/chromium/net/CronetEngine;"))
         assertEquals(Why.OWN_LOADER, why("dalvik/system/DexClassLoader", "classes.dex"))
         assertEquals(Why.OWN_SOLVER, why("cf-turnstile-response dalvik/system/DexClassLoader"))

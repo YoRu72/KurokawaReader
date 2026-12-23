@@ -13,6 +13,7 @@
 // 'waits' leaves the page up until `f.person('passes' | 'closes' | 'other' | 'skips' | 'stops')`. What a pass leaves is
 // kept like a browser keeps it, under a domain: all of the site (`.site.example`), a blog's own host on a shared one, or
 // `f.set(id, {on: 'one.site.example'})`; every source it reaches is let in. `tells`: the engine says which domain it was.
+// `asks: { kind, who, asks }`: which check it is. `f.stop([{ host, why, sourceIds, until }])`: sites with nothing to pass.
 // Repositories: two built in and one for a server of one's own; these links answer a look, in their own ways:
 //   https://manga.example.org/index.min.json         twelve extensions, nine of them new
 //   https://github.com/someone/shelf                  found at the branch `repo`
@@ -80,8 +81,8 @@ function mangaFake(opt) {
     if (s.once) { state[sourceId].once = null; throw error(s.once, 'made to fail once', s.once === 'limited' ? { retryAfter: 1 } : {}); } if (s.fail) throw error(s.fail, 'made to fail', s.fail === 'limited' ? { retryAfter: 30 } : {});
     const S = SOURCES.find((x) => x.id === sourceId); if (!S) throw error('gone', 'no such source'); if (!S.supported) throw error('unsupported', S.why);
     const check = s.check || (sourceId === ID.gate ? 'lists' : ''), host = hostOf(S.home) || S.name;
-    const wait1 = () => { const w = waits.get(host) || { host, url: S.home + '/', sourceIds: [], since: Date.now() }; if (!w.sourceIds.includes(sourceId)) w.sourceIds.push(sourceId); waits.set(host, w); tell(); };
-    if (check === 'never' || (check === 'lists' && s.gate !== 'open')) { wait1(); throw error('needs-page', 'the site wants to see the reader', { url: S.home + '/', ua: 'made-up' }); }
+    const wait1 = () => { const w = waits.get(host) || { host, url: S.home + '/', sourceIds: [], since: Date.now(), check: s.asks }; if (!w.sourceIds.includes(sourceId)) w.sourceIds.push(sourceId); waits.set(host, w); tell(); };
+    if (check === 'never' || (check === 'lists' && s.gate !== 'open')) { wait1(); throw error('needs-page', 'the site wants to see the reader', { url: S.home + '/', ua: 'made-up', check: s.asks }); }
     if (check === 'pictures' && what === 'pages' && s.gate !== 'open') { wait1(); return give().map((p) => Object.assign({}, p, { src: 'data:image/png;base64,#needs-page' })); }
     if (check && s.lasts != null) { state[sourceId].lasts = s.lasts - 1; if (s.lasts <= 1) state[sourceId] = Object.assign({}, state[sourceId], { gate: 'shut', lasts: null }); }
     if (sourceId === ID.broken) { if (what === 'search') throw error('source-error', 'the page is not as expected'); const k = what + arg; if (!failed.has(k)) { failed.add(k); throw error('network', 'connection reset'); } if (what === 'pages' && /\/20$/.test(arg)) throw error('gone', 'HTTP 404'); }
@@ -125,6 +126,7 @@ function mangaFake(opt) {
     async setRepo(id, x) { calls.push({ what: 'setRepo', arg: id, on: x.on }); await wait(O.delay); if (O.noSet) throw error('crashed', 'not kept'); REPOS.find((y) => y.id === id).on = x.on; },
     turnKey(url) { LOOKS[url].key = 'c04e77d1' + KEY(77).slice(8, 60) + '92aa'; const x = REPOS.find((y) => y.url === url); if (x) x.error = { kind: 'key-changed', message: 'signed with another key now' }; },
     async waiting() { return JSON.parse(JSON.stringify([...waits.values()])); },
+    async stopped() { return JSON.parse(JSON.stringify(O.stopped || [])); }, stop(l) { O.stopped = l; tell(); },
     async forgetSite(host) { calls.push({ what: 'forgetSite', arg: host }); for (const S of SOURCES) if ((hostOf(S.home) || S.name) === host && state[S.id]) state[S.id].gate = 'shut'; },
   };
 }

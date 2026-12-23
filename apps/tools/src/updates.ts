@@ -11,6 +11,7 @@ import { APP_VERSION, TAG_PREFIX, REPO } from './repo';
 import { releasesOf, suitableAsset, fetchAndInstall, keptDownload, downloadRunning, cmpVersion, installVia, setInstallVia, type Release, type Progress } from './installer';
 import { newerThan, whatsNew, versionChange, sha256Of } from './updateCore';
 import { openExternal, nativePlatform, ktPlugin } from './native';
+import { poke, type Check } from './check/clock';
 
 const LAST = 'kt.update.lastCheck';
 export const lastChecked = (): number => Number(localStorage.getItem(LAST) ?? 0);
@@ -25,23 +26,20 @@ export async function checkForUpdate(ignoreSkipped = false): Promise<Release | n
   if (!ignoreSkipped && localStorage.getItem('kt.update.skip') === rel.version) return null;
   return rel;
 }
-const everyMs = (): number => { const e = getSettings().updateEvery ?? 'launch'; return e === 'weekly' ? 7 * 86400000 : e === 'daily' ? 86400000 : 30 * 60000; };
-let timer = 0;
-export function scheduleAutoCheck(): void {
-  window.clearInterval(timer);
-  const run = (delay: number) => {
-    const s = getSettings();
-    if (!s.autoUpdateCheck || !navigator.onLine || Date.now() - lastChecked() < everyMs()) return;
-    setTimeout(() => { checkForUpdate().then((rel) => { if (rel) void arrived(rel); }).catch(() => undefined); }, delay);
-  };
-  run(3000);
-  // (The app left open for days: looked at again every six hours.)
-  timer = window.setInterval(() => run(0), 6 * 3600000);
-  afterUpdate();
-}
-/** A new version found: offered — or, with background fetching on (Android), fetched first and offered ready. */
-async function arrived(rel: Release): Promise<void> {
-  if (getSettings().updateAutoDownload && nativePlatform() === 'android') {
+/** This app's own check, for the clock (check/clock.ts): weekly, daily, or each time the app is opened and every six hours
+ *  while it stays open. */
+const each = (): string => getSettings().updateEvery ?? 'launch';
+export const appCheck: Check = {
+  id: 'app', last: lastChecked, get onOpen() { return each() === 'launch' ? 30 * 60000 : undefined; },
+  every: () => (!getSettings().autoUpdateCheck ? 0 : each() === 'weekly' ? 7 * 86400000 : each() === 'daily' ? 86400000 : 6 * 3600000),
+  async run({ conn }) { const rel = await checkForUpdate(); if (rel) void arrived(rel, !conn.counted && !conn.saver); return { ended: 'ok', found: rel ? 1 : 0 }; },
+};
+/** At the start, and when its switch is moved. */
+export function scheduleAutoCheck(): void { poke(); afterUpdate(); }
+/** A new version found: offered — or, with background fetching on (Android), fetched first and offered ready; on a
+ *  connection where each megabyte costs it is only offered. */
+async function arrived(rel: Release, free: boolean): Promise<void> {
+  if (free && getSettings().updateAutoDownload && nativePlatform() === 'android') {
     const a = await suitableAsset(rel).catch(() => undefined);
     if (a) { try { await fetchAndInstall(a, () => undefined, undefined, { fetchOnly: true }); offerUpdate(rel, true); return; } catch { /* offered as usual */ } }
   }

@@ -463,12 +463,19 @@
     gifAddon: function (o) { return call('kt_gif_addon', { o: obj(o) }); },
     gifAddonCancel: function (id) { return call('kt_gif_addon_cancel', { id: str(id) }); },
     gifAddonStatus: function () { return call('kt_gif_addon_status', {}); },
-    /* The Manga section's engine (src-tauri/src/manga.rs): mangaStart({ ua, version, code, adult }) → { port, key };
+    /* The Manga section's engine (src-tauri/src/manga.rs): mangaStart({ ua, version, code, adult, again? }) → { port, key };
        mangaPage({ url, ua, line, waits, top }) → { passed, on? } once the site's window is closed. */
     mangaStart: function (o) { return call('kt_manga_start', { o: obj(o) }); },
-    mangaStop: function () { return call('kt_manga_stop'); },
+    mangaStop: function (o) { return call('kt_manga_stop', { o: obj(o) }); },
     mangaPage: function (o) { return call('kt_manga_page', { o: obj(o) }); },
     mangaPageClose: function () { return call('kt_manga_page_close'); },
+    // (Its downloads, src-tauri/src/mangajobs.rs: src/manga/jobsNative.ts says what each means.)
+    mangaJobAdd: function (o) { return call('kt_manga_job_add', { o: obj(o) }); },
+    mangaJobPause: function (o) { return call('kt_manga_job_pause', { o: obj(o) }); },
+    mangaJobResume: function (o) { return call('kt_manga_job_resume', { o: obj(o) }); },
+    mangaJobRemove: function (o) { return call('kt_manga_job_remove', { o: obj(o) }); },
+    mangaJobList: function () { return call('kt_manga_job_list'); },
+    onMangaJob: function (cb) { return subscribe('kt:mangaJob', cb); },
     packStatus: function () { return call('kt_pack_status'); },
     packInstall: function (o) { return call('kt_pack_install', { o: obj(o) }); },
     packCancel: function (n) { return call('kt_pack_cancel', { n: str(n) }); },

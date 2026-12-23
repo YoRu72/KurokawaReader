@@ -19,6 +19,7 @@ import { crewCard, personHref, rankLine } from './animeCrew';
 import { openShots } from './showPictures';
 import { netLoad, moreWaits, reasonOf } from './animeNet';
 import { skeletonRows } from '../ui/cards';
+import { mangaHere } from '../anime/mangaIn';
 import { detailOf, donutArcs, threadsOf, commentsOf, postPieces, type Detail, type Related, type Character, type Thread } from '../anime/alDetail';
 
 /** A part and its key on «Arrange this page» (library/detailLayout.ts): named by what it is, so a saved layout keeps
@@ -103,8 +104,8 @@ function relatedRail(xs: Related[], title: 'animeRelations' | 'alAdaptations', m
   const r = rail(t(title), manga ? 'books' : undefined, { count: Math.min(8, xs.length) });
   r.fill(xs.map((x) => titleMenu(poster({ key: `rel:${x.id}`, image: x.cover, title: x.title, badge: relName(x.relation), badgeKind: x.upcoming ? 'soon' : 'plain',
     sub: [fmt(x.format), x.year ? localDigits(x.year) : '', x.upcoming ? t('alUpcoming') : ''].filter(Boolean).join(' · '),
-    // (No reading here: a manga or a novel opens on AniList.)
-    onClick: () => (manga ? void openExternal(x.url) : navigate(`/anime/${x.id}`)) }), manga ? null : animeItem(x))));
+    // (A manga opens in the Manga section when that is added; a novel, or one without the section, on AniList.)
+    onClick: () => { const here = manga ? mangaHere(x) : `/anime/${x.id}`; if (here) navigate(here); else void openExternal(x.url); } }), manga ? null : animeItem(x))));
   r.el.classList.add(manga ? 'al-adapt-rail' : 'al-related-rail');
   return r.el;
 }

@@ -125,8 +125,10 @@ class MannersTest {
         // The first to answer is one that was led there: the pause is for the one that asked for it.
         assertEquals(429, ask("two.example").getOrThrow()); assertEquals(0, manners.rests("two.example")); assertTrue(manners.rests("one.example") > 50); assertEquals(listOf("two.example", "one.example"), asked.toList())
         assertTrue((ask("two.example").exceptionOrNull() as BusyException).seconds > 50); assertEquals(listOf("two.example", "one.example", "two.example"), asked.toList())
-        // Ten at once, two at a time.
-        asked.clear(); val d = "three.example"; (1..10).map { thread { ask(d) } }.forEach { it.join() }; assertEquals(listOf(d, d), asked.toList()); web.close()
+        // Ten at once, two at a time, through a source's own client that takes its time over each answer.
+        val slow = c.newBuilder().addInterceptor { chain -> chain.proceed(chain.request()).also { Thread.sleep(150) } }.build()
+        fun later(host: String) = runCatching { slow.newCall(Request.Builder().url("http://$host:${web.port}/").build()).execute().close() }
+        asked.clear(); val d = "three.example"; (1..10).map { thread { later(d) } }.forEach { it.join() }; assertEquals(listOf(d, d), asked.toList()); web.close()
     }
 
     @Test fun `an answer that unpacks into more than the memory is cut off`() {

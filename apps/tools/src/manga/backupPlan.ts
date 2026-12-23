@@ -11,8 +11,10 @@ import { keep, line, type Keep, type LibraryPort } from './keep';
 import { cleanNote } from './known';
 import { ReadMarks } from './readMarks';
 import { plainName } from './chapters';
-import { asFile, printOf, readList, type Limits, type RawManga } from './mihonBackup';
-import { mayShow, never } from './policy';
+import { asFile, printOf, readList, type Limits, type Names, type RawManga } from './mihonBackup';
+import { chapterSays } from './chapterRule';
+import { adultGenres, olderOf, youngNamed } from './rated';
+import { chaptersShown, isNever as never, mayShow } from './policy'; // (never by anybody's word, a chapter's name read before too)
 import { warningOf } from './rating';
 import { isSeen, type Seen, type SeenAt } from './seen';
 import type { Sort } from './shelf';
@@ -67,11 +69,15 @@ function idsOf(m: RawManga): Work['ids'] {
 export const mayList = (w: Work): boolean => mayShow({ ...w, mine: true }, 'library');
 /** (The backup counts them from 0.) */
 const AGES: readonly string[] = ['everyone', 'teen', 'mature', 'adults'];
+/** Whose chapters' names are read for what they say of the work: every entry's but those that are plainly not for adults. */
+export function namesRead(sources: Iterable<Pick<From, 'id' | 'warning'>>): Names { const safe = new Set([...sources].filter((s) => s.warning === 'safe').map((s) => s.id)); return (m) => (safe.has(m.source) && !adultGenres(m.genres) ? null : chapterSays); }
 /** What one entry says of its work. */
 export function entryFacts(m: RawManga, src: From): WorkFacts {
   const title = line(m.title, 300) || line(m.alt[0], 300) || line(m.url.split(/[/?#]/).filter(Boolean).at(-1), 100) || '?', cover = openCover(m.cover), first = m.sum.first && plainName(m.sum.first, title);
   const f = sourceFacts({ sourceId: m.source, url: m.url, title, author: line(m.author, 200), artist: line(m.artist, 200), description: cleanNote(m.about), genres: m.genres.map((g) => line(g, 60)).filter(Boolean), altTitles: m.alt.map((t) => line(t, 300)).filter(Boolean), ...(STATUS[m.status] ? { status: STATUS[m.status] } : {}), ...(cover ? { cover } : {}), ...(AGES[m.rating] ? { rating: AGES[m.rating] } : {}), ...(m.origin ? { origin: m.origin } : {}) }, src, { full: true, ...(first && first.length > 3 && !/\d/.test(first) ? { firstChapter: first } : {}), ...(m.sum.top ? { held: m.sum.top } : {}) });
-  f.ids = { ...f.ids, ...idsOf(m) }; if (f.ref && f.ref.linkedBy !== 'id' && m.favourite) f.ref.linkedBy = 'user'; return f;
+  f.ids = { ...f.ids, ...idsOf(m) }; if (f.ref && f.ref.linkedBy !== 'id' && m.favourite) f.ref.linkedBy = 'user';
+  // (chapterRule.ts: the only chapter's name is one more title, and what one of an anthology is called says nothing of the rest.)
+  const told = f.tags?.includes('anthology') ? undefined : m.sum.young || (m.sum.chapters === 1 && m.sum.first ? youngNamed([...f.titles.map((x) => x.text), m.sum.first], f.tags) : undefined); if (told) f.young = olderOf(f.young, told); return f;
 }
 /** The card of entries that are one work, whoever said so. `alone`: known by its address only, whatever ids it names. */
 export function cardOf(facts: readonly WorkFacts[], alone = false): Work {
@@ -85,7 +91,7 @@ const factsOfWork = (w: Work): WorkFacts => ({ ...ratedOf(w), ...(w.adult ? { ad
 export async function planBackup(input: Blob | Uint8Array, d: PlanDeps): Promise<BackupPlan> {
   const file = asFile(input), now = d.now ?? Date.now(), k = d.keep ?? keep(), show = d.show ?? mayList; let breath = performance.now(); const breathe = async (part: number): Promise<void> => { if (performance.now() - breath < 24) return; d.progress?.(part); await new Promise((r) => setTimeout(r, 0)); d.signal?.throwIfAborted(); breath = performance.now(); };
   const when = (t: number): number => (t > 0 && t <= now + 864e5 ? t : 0); const raws: (RawManga | null)[] = []; let bytes = 0;
-  const list = await readList(file, { limits: d.limits, signal: d.signal, works: async (m) => { if (m) { bytes += 600 + m.sum.uploads * 130; m.note = ''; } raws.push(m); await breathe(0.6 * Math.min(1, bytes / (file.size * 6))); } });
+  const list = await readList(file, { limits: d.limits, signal: d.signal, names: namesRead([...d.sources, ...(d.offered ?? [])]), works: async (m) => { if (m) { bytes += 600 + m.sum.uploads * 130; m.note = ''; } raws.push(m); await breathe(0.6 * Math.min(1, bytes / (file.size * 6))); } });
   const cats = new Map<number, string>(), sorts = new Map<string, Sort>(); for (const c of list.categories) { const name = line(c.name, 60); if (!name) continue; cats.set(c.order, name); const by = SORT[c.flags & 0b111100]; /* (64: by title, as every category begins) */ if (c.flags && c.flags !== 64 && by) sorts.set(name, { by, desc: !(c.flags & 0b1000000) }); }
   const at = new Map(d.sources.map((s) => [s.id, s])), off = new Map((d.offered ?? []).map((s) => [s.id, s])), theirs = new Map(list.sources.map((s) => [s.id, s])), from: BackupPlan['from'] = {};
   const source = (id: string): From => (from[id] ??= ((s: From | undefined): From => { if (s) return { id, name: s.name, lang: s.lang, home: s.home, warning: s.warning }; const t = theirs.get(id), name = line(t?.name, 100); return { id, name, lang: line(t?.lang, 20) || 'all', home: /^mangadex/i.test(name) ? 'https://mangadex.org' : '', warning: warningOf(name) }; })(at.get(id) ?? off.get(id)));
@@ -95,6 +101,7 @@ export async function planBackup(input: Blob | Uint8Array, d: PlanDeps): Promise
   for (const [n, m] of raws.entries()) {
     await breathe(0.6 + (0.15 * n) / raws.length); const own = m && oursOf(m), full = own && !own.also ? cleanOwn(m) : null; if (!m || (!m.source && !own)) { damaged++; continue; } let f: WorkFacts;
     try { const o = m.source ? null : full; if (o) { m.favourite = !!o.kept; m.added = o.at; m.sum.read = new ReadMarks(o.m).size; m.sum.chapters = o.known?.length ?? 0; m.sum.lastAt = o.hist?.c[0]?.at ?? 0; } f = o ? { ...factsOfWork(o.w), at: `own:${o.k}` } : entryFacts(m, source(m.source)); } catch { damaged++; continue; }
+    if (full?.hist) chaptersShown(full.w, full.hist.c, (c) => c.t); // (what a chapter read is called may say it of the work: remembered, and asked for below)
     light.push({ f, ...(own ? { k: own.k } : {}), ...(full ? { w: full.w } : {}), e: { n, at: f.at, source: m.source, title: f.titles[0]?.text ?? '?', kept: m.favourite, chapters: m.sum.chapters, read: m.sum.read, marked: m.sum.marked, begun: m.sum.begun, added: when(m.added), lastAt: when(m.sum.lastAt), cats: [...new Set(m.cats.map((o) => cats.get(o)).filter((x): x is string => !!x))], ...((y) => (y ? { cover: y } : {}))(f.cover ?? full?.w.cover) } });
     const had = facts.get(f.at); facts.set(f.at, had && had.ref?.linkedBy === 'user' ? had : f); for (const s of new Set(m.tracks.map((y) => y.service))) if (s !== 2 && SERVICES[s] && m.favourite) { const l = services.get(SERVICES[s]); if (l) l.add(n); else services.set(SERVICES[s], new Set([n])); } raws[n] = null;
   }

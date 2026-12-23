@@ -11,7 +11,7 @@ html[data-ui='light'] .mr-dark {
 .mr-root button { font-family: inherit; }
 .mr-root.reader-view.comic-reader .reader.comic-stage { inset: var(--mr-top) var(--mr-side-r, 0px) 0 var(--mr-side-l, 0px); }
 /* A name in another script keeps its own direction, but stands on the side everything else stands on. */
-html[dir='rtl'] :is(.mr-root, .mr-sheet) [dir='auto']:not(.mr-say *, .mr-lost *) { text-align: right; } html[dir='ltr'] :is(.mr-root, .mr-sheet) [dir='auto']:not(.mr-say *, .mr-lost *) { text-align: left; }
+html[dir='rtl'] :is(.mr-root, .mr-sheet) [dir='auto']:not(.mr-say *, .mr-lost *, .mx-say *) { text-align: right; } html[dir='ltr'] :is(.mr-root, .mr-sheet) [dir='auto']:not(.mr-say *, .mr-lost *, .mx-say *) { text-align: left; }
 html[dir='ltr'] .mr-root { --mr-side-r: var(--mr-side); } html[dir='rtl'] .mr-root { --mr-side-l: var(--mr-side); }
 .mr-root.reader-view.comic-reader.no-cut .reader.comic-stage { inset-block-start: max(var(--mr-top), var(--safe-top)); }
 .mr-bidi { unicode-bidi: isolate; }
@@ -42,8 +42,9 @@ html[dir='ltr'] .mr-root { --mr-side-r: var(--mr-side); } html[dir='rtl'] .mr-ro
 .mr-pill { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border-radius: 999px; background: var(--md-surface-container-highest); }
 .mr-n { min-width: 2ch; text-align: center; font: 600 14px/1 var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
 input[type='range'].mr-slider { flex: 1 1 auto; min-width: 0; height: 48px; margin: 0; --p: 0%; }
-input[type='range'].mr-slider::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--md-primary) 0 var(--p), color-mix(in srgb, var(--md-on-surface) 26%, transparent) var(--p)); }
-input[type='range'].mr-slider[dir='rtl']::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--md-primary) 0 var(--p), color-mix(in srgb, var(--md-on-surface) 26%, transparent) var(--p)); }
+/* (By its own direction, which is the reading's: the app's rule for sliders goes by the interface's.) */
+:is(.mr-root, .mr-sheet) input[type='range'].mr-slider::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--md-primary) 0 var(--p), color-mix(in srgb, var(--md-on-surface) 26%, transparent) var(--p)); }
+:is(.mr-root, .mr-sheet) input[type='range'].mr-slider[dir='rtl']::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--md-primary) 0 var(--p), color-mix(in srgb, var(--md-on-surface) 26%, transparent) var(--p)); }
 input[type='range'].mr-slider::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--md-primary); box-shadow: 0 1px 4px rgb(0 0 0 / .5); }
 input[type='range'].mr-slider:focus-visible { outline: 0; } input[type='range'].mr-slider:focus-visible::-webkit-slider-thumb { outline: 2px solid #fff; outline-offset: 2px; }
 .mr-tools { display: flex; justify-content: space-between; margin-top: 4px; }
@@ -76,7 +77,7 @@ html.pc .mr-foot .icon-btn { width: 44px; height: 44px; background: none; } html
 .mr-tip { position: absolute; z-index: 18; left: 50%; bottom: calc(110px + var(--safe-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 999px; background: rgb(20 22 27 / .88); color: #f2f2f5; font: 600 14px/1.3 var(--font-ui); pointer-events: none; opacity: 0; transition: opacity .25s; }
 .mr-tip.in { opacity: 1; } .mr-tip svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
 .mr-flash { position: absolute; inset: 0; z-index: 15; pointer-events: none; }
-.mr-root .cm-zones { inset: 0; z-index: 25; }
+.mr-root .cm-zones { inset: 0; z-index: 25; } .mr-root .cm-zones-hint { left: 50%; right: auto; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 999px; background: rgb(0 0 0 / .6); text-shadow: none; }
 
 /* ---------- a state in the middle ---------- */
 .mr-lay { position: absolute; z-index: 10; inset: var(--mr-top) var(--mr-side-r, 0px) 0 var(--mr-side-l, 0px); display: grid; place-items: center; padding: calc(72px + var(--safe-top)) 24px calc(72px + var(--safe-bottom)); background: color-mix(in srgb, var(--cm-bg, #000) 92%, transparent); color: var(--cm-ink, #e8e8e8); overflow: auto; }
@@ -98,7 +99,7 @@ html.pc .mr-lay { padding: 24px; }
 .mr-line { width: 2px; height: 34px; margin-inline-start: 10px; border-radius: 1px; background: color-mix(in srgb, var(--cm-ink) 26%, transparent); }
 .mr-big { font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; } .mr-big.mid { font-size: 23px; line-height: 1.35; }
 html[lang='ar'] .mr-big { letter-spacing: 0; }
-.mr-under { font-size: 16px; line-height: 1.5; color: color-mix(in srgb, var(--cm-ink) 74%, transparent); overflow-wrap: anywhere; } .mr-asks { display: flex; align-items: center; gap: 10px; }
+.mr-orig { margin-top: -6px; font-size: 14px; line-height: 1.5; color: color-mix(in srgb, var(--cm-ink) 58%, transparent); overflow-wrap: anywhere; } .mr-under { font-size: 16px; line-height: 1.5; color: color-mix(in srgb, var(--cm-ink) 74%, transparent); overflow-wrap: anywhere; } .mr-asks { display: flex; align-items: center; gap: 10px; }
 .mr-label { font-size: 14px; color: color-mix(in srgb, var(--cm-ink) 66%, transparent); }
 .mr-from { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; min-height: 64px; padding: 10px 14px; margin-top: 8px; border-radius: 18px; background: var(--md-surface-container-high); color: var(--md-on-surface); text-align: start; } .mr-from b { font-size: 16px; font-weight: 600; } .mr-from > svg { flex: none; width: 20px; height: 20px; color: var(--md-primary); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .mr-from.wait { justify-content: flex-start; color: var(--md-on-surface-variant); }

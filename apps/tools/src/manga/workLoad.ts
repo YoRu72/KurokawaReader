@@ -9,6 +9,7 @@ import { sourceFacts } from './facts';
 import { fullWork, handLinks } from './library';
 import { mbById, mbOf } from './mangabaka';
 import { mdById, mdOf } from './mangadex';
+import { isNever } from './policy';
 import { hearFacts } from './rating';
 import type { Work, WorkFacts } from './types';
 import { keysOf, WorkPool } from './works';
@@ -20,7 +21,7 @@ export function handOver(w: Work): void { for (const k of keysOf(w)) handed.set(
 export interface Loaded { work: Work; facts: WorkFacts[]; /** Its entry on his AniList list; null: none; unset: nobody signed in, or not known yet. */ entry?: AlMangaEntry | null }
 /** `on` is told every time more is known. Fails only when nothing is known at all. */
 export async function loadWork(key: string, on: (l: Loaded) => void, o: { signal: AbortSignal; engine?: MangaEngine | null; net?: Net; fresh?: boolean }): Promise<void> {
-  const pool = new WorkPool(handLinks()); let entry: AlMangaEntry | null | undefined; let shown = ''; let error: unknown; const seen = new Set<string>();
+  if (isNever({ key })) throw new Error('not here'); const pool = new WorkPool(handLinks()); let entry: AlMangaEntry | null | undefined; let shown = ''; let error: unknown; const seen = new Set<string>();
   const first = handed.get(key) ?? (await fullWork(key)) ?? undefined; if (o.signal.aborted) return; if (first) pool.add(factsOfWork(first));
   /** (The extensions it was read from stay with it: what is said of a work does not name them. Unless one was split off by hand.) */
   const placed = (w: Work): Work => { const parted = handLinks().apart, mine = new Set(keysOf(w)), more = (first?.sourceRefs ?? []).filter((r) => { const at = `src:${r.sourceId}|${r.url}`; return !w.sourceRefs.some((x) => x.sourceId === r.sourceId && x.url === r.url) && !parted.some(([a, b]) => (a === at && mine.has(b)) || (b === at && mine.has(a))); }); return more.length ? { ...w, sourceRefs: [...w.sourceRefs, ...more] } : w; };

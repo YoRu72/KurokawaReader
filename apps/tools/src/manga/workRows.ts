@@ -17,8 +17,8 @@ const there = (r: Release): boolean => r.access !== 'gone';
 
 /** Rows at the end whose number says nothing about how far the work goes: past the length of a finished one, or half a
  *  chapter with no whole one anywhere near it (an extension's own counting). Listed, but no hole is seen before them. */
-export function strays(t: Pick<ChapterTable, 'rows' | 'resets'>, w: { status?: string; chapters?: number } = {}): ReadonlySet<ChapterKey> {
-  const out = new Set<ChapterKey>(); if (t.resets) return out; const ns = t.rows.filter((r) => r.number !== null && !r.extra); const total = w.status === 'finished' && w.chapters ? w.chapters : Infinity;
+export function strays(t: Pick<ChapterTable, 'rows' | 'resets' | 'parts'>, w: { status?: string; chapters?: number } = {}): ReadonlySet<ChapterKey> {
+  const out = new Set<ChapterKey>(); if (t.resets) return out; const ns = t.rows.filter((r) => r.number !== null && !r.extra); const total = w.status === 'finished' && w.chapters && !t.parts ? w.chapters : Infinity;
   for (let i = ns.length - 1; i > 0; i--) { const n = ns[i].number!, before = Math.floor(ns[i - 1].number!); if ((n > total + 1 && before < n - 1) || (!Number.isInteger(n) && n - before > 10)) { for (const r of ns.slice(i)) out.add(r.key); continue; } if (n <= total && Number.isInteger(n)) break; } return out;
 }
 
@@ -187,4 +187,4 @@ export function onward(t: ChapterTable, m: ReadMarks, at: { key: ChapterKey; pag
 
 /* ---------- a one-shot ---------- */
 /** One chapter and nothing more to come: no list is shown. */
-export const isSingle = (w: { format: string; chapters?: number; status?: string }, t: ChapterTable): boolean => { const n = t.rows.length + t.volumes.length; return n === 1 && (w.format === 'oneshot' || (w.status === 'finished' && w.chapters === 1)); };
+export const isSingle = (w: { format: string; chapters?: number; status?: string }, t: ChapterTable): boolean => { const n = t.rows.length + t.volumes.length; return n === 1 && !t.parts && (w.format === 'oneshot' || (w.status === 'finished' && w.chapters === 1)); };

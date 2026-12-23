@@ -14,10 +14,10 @@ import { mangaEngine } from './engine';
 import { choicesFor } from './library';
 import { langMatch, langTag } from './lang';
 import { onPassed } from './passes';
-import { adultOn, isAdult, mayShow, onPolicyChange } from './policy';
+import { adultOn, chapterShown, isAdult, isNever, mayShow, onPolicyChange } from './policy';
 import { mangaPrefs, readingLangs } from './prefs';
 import type { Taste } from './releaseOrder';
-import { byLanguage, choicesOf, compareReleases, groupKey, pick, type Choice, type ReleasePrefs } from './releases';
+import { choicesOf, compareReleases, groupKey, pick, type Choice, type ReleasePrefs } from './releases';
 import { keysOf } from './works';
 import { prefersUncensored, setsOf } from './workStore';
 import type { ChapterKey, ChapterRow, Lang, Release, Work } from './types';
@@ -49,12 +49,14 @@ function take(e: JobEvent): void {
   let strange = false;
   for (const l of e.jobs) {
     const was = all.get(l.id); if (!was) { strange = true; continue; }
-    const { pause: _p, error: _e, tried: _t, speed: _s, file: _f, doneAt: _d, ...asked } = was; all.set(l.id, { ...asked, ...l });
+    const { pause: _p, error: _e, tried: _t, speed: _s, file: _f, doneAt: _d, from: _w, ...asked } = was; all.set(l.id, { ...asked, ...l });
   }
   for (const id of e.gone ?? []) { all.delete(id); out.delete(id); } if (e.gone?.length) line = line.filter((id) => all.has(id));
   if (strange) void again(); changed();
 }
-async function again(): Promise<void> { const n = jobsNative(); if (!n) return; const { jobs } = await n.mangaJobList(); all.clear(); for (const j of jobs) all.set(j.id, j); line = jobs.map((j) => j.id); changed(); }
+async function again(): Promise<void> { const n = jobsNative(); if (!n) return; const { jobs } = await n.mangaJobList(); all.clear(); for (const j of jobs) all.set(j.id, j); line = jobs.map((j) => j.id); const no = lostOf(jobs); changed();
+  const ids = [...no].filter((j) => j.stage !== 'ready' && j.pause !== 'user').map((j) => j.id); if (ids.length) await n.mangaJobPause({ ids }); // (nothing more of such a work is fetched)
+}
 /** Asks what is there, once; false where chapters cannot be downloaded. */
 export function startJobs(): Promise<boolean> {
   return (started ??= (async () => {
@@ -70,7 +72,12 @@ export function stopJobs(): void { off?.(); off = null; offPolicy?.(); offPolicy
 
 /** Every job but those just deleted, the waiting ones in the order they run. */
 export const mangaJobs = (): MangaJob[] => line.filter((id) => !out.has(id)).map((id) => all.get(id)).filter((j): j is MangaJob => !!j);
-export const jobShown = (j: Pick<MangaJob, 'work' | 'workKey' | 'workTitle'>): boolean => mayShow({ ...j.work, key: j.workKey, title: j.workTitle, mine: true }, 'library');
+const workOf = (j: Pick<MangaJob, 'work' | 'workKey' | 'workTitle'>): Parameters<typeof mayShow>[0] => ({ ...j.work, key: j.workKey, title: j.workTitle, mine: true });
+export const jobShown = (j: Pick<MangaJob, 'work' | 'workKey' | 'workTitle'> & { info?: MangaJob['info'] }): boolean => mayShow(workOf(j), 'library') && chapterShown(workOf(j), j.info?.title);
+/** Of a work that is never shown, as its card, its key or the name of the chapter says. */
+const lost = (j: MangaJob): boolean => isNever(workOf(j)) || !chapterShown(workOf(j), j.info?.title);
+/** (Looked at twice: the last chapter's name may tell what the first one's does not.) */
+const lostOf = (jobs: readonly MangaJob[]): Set<MangaJob> => { for (const j of jobs) lost(j); return new Set(jobs.filter(lost)); };
 type Known = Pick<Work, 'key' | 'ids' | 'sourceRefs'>;
 /** A work's jobs, under any key it ever had. */
 export function jobsOf(w: Known): MangaJob[] { const k = new Set(keysOf(w)); return mangaJobs().filter((j) => k.has(j.workKey)); }
@@ -94,13 +101,20 @@ export function fileName(row: Pick<ChapterRow, 'number' | 'part' | 'volume' | 't
   const title = row.title ? safeName(row.title, 120) : ''; const stem = safeName(cut(safeName([head, title === '_' ? '' : title].filter(Boolean).join(' - ') || row.key.replace(/^x:/, ''), 160), 200), 200);
   for (let i = 1; ; i++) { const n = `${stem}${tail}${i > 1 ? ` (${i})` : ''}.cbz`; if (!taken(n.toLowerCase())) return n; }
 }
-/** The work's folder under Manga: the one it has already, under whatever key it was made. */
+/** Which work has which folder: what was given out before, and what the jobs here say. */
+const foldersNow = (): Taken => { const F: Taken = json(FOLDERS, {}); for (const j of all.values()) F[j.folder.toLowerCase()] ??= j.workKey; return F; };
+/** The work's folder under Manga: the one it has already, under whatever key it was made. Two works never share one: the
+ *  same chapter of both has the same file name. (Given out for good when its first chapter is added.) */
 export function folderFor(w: Work, title: string): string {
-  const keys = new Set(keysOf(w)); const F: Taken = json(FOLDERS, {}); for (const j of all.values()) F[j.folder.toLowerCase()] ??= j.workKey;
-  const had = [...all.values()].find((j) => keys.has(j.workKey))?.folder; if (had) return had;
-  for (const [f, k] of Object.entries(F)) if (keys.has(k)) F[f] = w.key;
-  const f = cut(showFolder({ id: w.key.replace(/[^\w-]+/g, ' ').trim(), title, year: w.year }, F), 200) || '_';
-  try { localStorage.setItem(FOLDERS, JSON.stringify(F)); } catch { /* full: made again from the jobs */ } return f;
+  const keys = new Set(keysOf(w)); const had = [...all.values()].find((j) => keys.has(j.workKey))?.folder; if (had) return had;
+  const F = foldersNow(); for (const [f, k] of Object.entries(F)) if (keys.has(k)) F[f] = w.key;
+  const f = cut(showFolder({ id: w.key.replace(/[^\w-]+/g, ' ').trim(), title, year: w.year }, { ...F }), 200) || '_'; const free = (n: string): boolean => (F[n.toLowerCase()] ?? w.key) === w.key;
+  // (Two long names that begin alike are one once cut.)
+  for (let i = 1; ; i++) { const n = i > 1 ? `${cut(f, 190)} (${i})` : f; if (free(n)) return n; }
+}
+function keepFolders(jobs: readonly MangaJob[]): void {
+  const F = foldersNow(); let more = false; for (const j of jobs) { const k = j.folder.toLowerCase(); if (F[k] !== j.workKey) { F[k] = j.workKey; more = true; } }
+  if (more) try { localStorage.setItem(FOLDERS, JSON.stringify(F)); } catch { /* full: made again from the jobs */ }
 }
 
 /* ---------- what to fetch ---------- */
@@ -111,16 +125,18 @@ export function habitOf(w: Work): Taste {
   const c = choicesFor(w), p = mangaPrefs(), s = setsOf(w);
   return { ...(c.lang ? { lang: c.lang } : {}), languages: readingLangs(p), ...(s.edition ? { edition: s.edition } : {}), ...(adultOn() && prefersUncensored() ? { uncensored: true } : {}), ...(c.preferredGroups?.length ? { groups: c.preferredGroups } : {}), ...(s.hand ? { chosen: [{ source: s.hand }] } : {}), ...(s.home ? { home: s.home } : {}), ...(s.last ? { before: s.last } : {}), ...(s.first ? { first: s.first } : {}), sources: p.sources };
 }
+/** (Every way to read a chapter, worked out once: a long series is asked about several times over.) */
+const ways = new WeakMap<ChapterRow, Choice[]>(); const waysOf = (r: ChapterRow): Choice[] => { let v = ways.get(r); if (!v) ways.set(r, v = choicesOf(r)); return v; };
 /** The languages these chapters can be had in, with how many of them: the one a whole download is offered in is the first. */
 export function languagesOf(rows: readonly ChapterRow[], p: ReleasePrefs): { lang: Lang; count: number }[] {
-  const n = new Map<Lang, number>(); for (const r of rows) for (const l of byLanguage(r)) if (choicesOf(r).some((c) => c.access === 'open' && langTag(c.lang) === l.lang)) n.set(l.lang, (n.get(l.lang) ?? 0) + 1);
+  const n = new Map<Lang, number>(); for (const r of rows) for (const l of new Set(waysOf(r).filter((c) => c.access === 'open').map((c) => langTag(c.lang)))) n.set(l, (n.get(l) ?? 0) + 1);
   const want = [...(p.lang ? [p.lang] : []), ...(p.languages ?? [])]; const at = (l: Lang): number => { const i = want.findIndex((x) => langMatch(l, x) > 0); return i < 0 ? 99 : i; };
   return [...n].map(([lang, count]) => ({ lang, count })).sort((a, b) => at(a.lang) - at(b.lang) || b.count - a.count || (a.lang < b.lang ? -1 : 1));
 }
 /** The groups that made them in a language, the ones with the most chapters first. */
 export function groupsOf(rows: readonly ChapterRow[], lang: Lang): { name: string; count: number }[] {
   const n = new Map<string, { name: string; count: number }>();
-  for (const r of rows) { const here = new Map<string, string>(); for (const c of choicesOf(r)) if (c.access === 'open' && langTag(c.lang) === langTag(lang)) for (const g of c.groups) here.set(groupKey([g]), g); for (const [k, g] of here) { const e = n.get(k) ?? { name: g, count: 0 }; e.count++; n.set(k, e); } }
+  for (const r of rows) { const here = new Map<string, string>(); for (const c of waysOf(r)) if (c.access === 'open' && langTag(c.lang) === langTag(lang)) for (const g of c.groups) here.set(groupKey([g]), g); for (const [k, g] of here) { const e = n.get(k) ?? { name: g, count: 0 }; e.count++; n.set(k, e); } }
   return [...n.values()].sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1));
 }
 
@@ -140,38 +156,50 @@ export interface Plan {
   bytes: number;
 }
 export interface PlanOpts { /** The name it is kept under. */ title?: string; prefs?: Taste; /** This way of reading it, when one was chosen for the chapter itself. */ choice?: Choice; now?: number }
-/** What downloading these chapters means. */
-export function planOf(w: Work, t: Pick<ChapterTable, 'rows'>, rows: readonly ChapterRow[], o: PlanOpts = {}): Plan {
-  const prefs: Taste = { rows: t.rows, ...(o.prefs ?? habitOf(w)) }; const mine = jobsOf(w); const size = sizer(w, t); const title = o.title ?? nameOf(w); const now = o.now ?? Date.now(); const plan: Plan = { jobs: [], chapters: 0, have: 0, missing: 0, bytes: 0 };
-  let folder: string | undefined; const names = new Set(mine.map((j) => j.name.toLowerCase())); const batchId = rows.length > 1 ? `b${now.toString(36)}` : undefined;
-  const has = (key: ChapterKey, r: Release): boolean => mine.some((j) => j.chapterKey === key && j.release.edition === r.edition && langTag(j.release.lang) === langTag(r.lang));
-  const add = (row: ChapterRow, r: Release, next: Release[], whole: ChapterRow): void => {
-    const name = fileName({ ...row, volume: row.volume ?? whole.volume, title: row.title ?? whole.title }, r, (n) => names.has(n)); names.add(name.toLowerCase()); const estimate = size(r.pages, row.key.startsWith('vol:'));
-    plan.bytes += estimate; folder ??= folderFor(w, title);
-    plan.jobs.push({ id: `${w.key}|${row.key}|${langTag(r.lang)}|${r.edition}`, workKey: w.key, workTitle: title, chapterKey: row.key, release: r, next, place: 0, stage: 'waiting', done: 0, total: r.pages ?? 0, bytes: 0, estimate, addedAt: now, folder, name, ...(batchId ? { batchId } : {}),
-      info: { number: row.number, ...(row.part ? { part: row.part } : {}), ...(row.volume ?? whole.volume ? { volume: row.volume ?? whole.volume } : {}), ...(row.title ?? whole.title ?? r.title ? { title: row.title ?? whole.title ?? r.title } : {}), ...(w.authors.length ? { authors: w.authors.slice(0, 4) } : {}), ...(w.origin === 'ja' && !w.longStrip ? { rtl: true } : {}) },
-      work: { adult: isAdult(w), format: w.format, ...(w.origin ? { origin: w.origin } : {}), ...(w.longStrip ? { longStrip: true } : {}) }, ...(w.cover ? { cover: w.cover } : {}) });
+export interface Planner { /** What it comes to, without making the jobs: cheap enough to ask while a range is being dragged. */ measure(rows: readonly ChapterRow[]): Omit<Plan, 'jobs'>; plan(rows: readonly ChapterRow[], choice?: Choice): Plan }
+interface Want { row: ChapterRow; r: Release; next: Release[] }
+/** (The one picked has its best place first, and its id is that place's: releaseOrder.ts placed.) */
+const same = (a: Release, b: Release): boolean => a.id === b.id || a.places.some((p) => b.places.some((q) => p.sourceId === q.sourceId && p.url === q.url));
+/** What downloading chapters of this work means, each looked at once however often it is asked about. */
+export function plannerOf(w: Work, t: Pick<ChapterTable, 'rows'>, o: PlanOpts = {}): Planner {
+  const prefs: Taste = { rows: t.rows, ...(o.prefs ?? habitOf(w)) }; const mine = jobsOf(w); const size = sizer(w, t); const one = (key: ChapterKey, r: Pick<Release, 'edition' | 'lang'>): string => `${key}|${r.edition}|${langTag(r.lang)}`; const here = new Set(mine.map((j) => one(j.chapterKey, j.release)));
+  const bytesOf = (x: Want): number => size(x.r.pages, x.row.key.startsWith('vol:'));
+  /** What is to be fetched of a chapter; null: it cannot be had in that language. None: it is here, or asked for. */
+  const look = (row: ChapterRow, choice?: Choice): Want[] | null => {
+    const c = choice ?? pick(row, prefs); if (!c || c.access !== 'open') return null; const lang = langTag(c.lang);
+    const like = (r: Release): boolean => r.access === 'open' && r.edition === c.edition && langTag(r.lang) === lang; if (here.has(one(row.key, c))) return [];
+    // (The whole of it, or its parts: whichever way it is here, it is here.)
+    if (c.covers === 'whole') return row.parts?.length && row.parts.every((p) => here.has(one(p.key, c))) ? [] : [{ row, r: c.releases[0], next: choicesOf(row, prefs).filter((x) => x.covers === 'whole' && !same(x.releases[0], c.releases[0]) && like(x.releases[0])).map((x) => x.releases[0]) }];
+    return c.releases.flatMap((r) => { const part = row.parts?.find((p) => p.releases.some((x) => same(x, r))); return !part || here.has(one(part.key, r)) ? [] : [{ row: part, r, next: part.releases.filter((x) => !same(x, r) && like(x)).sort((a, b) => compareReleases(a, b, prefs)) }]; });
   };
-  for (const row of rows) {
-    const c = o.choice ?? pick(row, prefs); if (!c || c.access !== 'open') { plan.missing++; continue; }
-    const like = (r: Release): boolean => r.access === 'open' && r.edition === c.edition && langTag(r.lang) === langTag(c.lang);
-    const before = plan.jobs.length; let had = 0;
-    if (c.covers === 'whole') { if (has(row.key, c.releases[0])) had++; else add(row, c.releases[0], choicesOf(row, prefs).filter((x) => x.covers === 'whole' && x.releases[0].id !== c.releases[0].id && like(x.releases[0])).map((x) => x.releases[0]), row); }
-    else for (const r of c.releases) {
-      const part = row.parts?.find((p) => p.releases.some((x) => x.id === r.id)); if (!part) continue;
-      if (has(part.key, r)) had++; else add(part, r, part.releases.filter((x) => x.id !== r.id && like(x)).sort((a, b) => compareReleases(a, b, prefs)), row);
+  const looked = new Map<ChapterRow, { want: Want[] | null; bytes: number }>(); const at = (row: ChapterRow): { want: Want[] | null; bytes: number } => { let v = looked.get(row); if (!v) { const want = look(row, o.choice); looked.set(row, v = { want, bytes: (want ?? []).reduce((n, x) => n + bytesOf(x), 0) }); } return v; };
+  const measure = (rows: readonly ChapterRow[]): Omit<Plan, 'jobs'> => { const m = { chapters: 0, have: 0, missing: 0, bytes: 0 }; for (const row of rows) { const v = at(row); if (!v.want) m.missing++; else if (v.want.length) { m.chapters++; m.bytes += v.bytes; } else m.have++; } return m; };
+  return { measure, plan(rows, choice) {
+    const title = o.title ?? nameOf(w); const now = o.now ?? Date.now(); const batchId = rows.length > 1 ? `b${now.toString(36)}` : undefined; let folder: string | undefined; const jobs: MangaJob[] = []; const m = { chapters: 0, have: 0, missing: 0, bytes: 0 };
+    // (A file just deleted counts too, until the deletion can no longer be undone: a new one by its name would go with it.)
+    const keys = new Set(keysOf(w)); const names = new Map<string, string>(); for (const j of all.values()) if (keys.has(j.workKey)) names.set(j.name.toLowerCase(), j.id);
+    for (const whole of rows) {
+      const want = choice ? look(whole, choice) : at(whole).want; if (!want) { m.missing++; continue; } if (!want.length) { m.have++; continue; } m.chapters++;
+      for (const { row, r, next } of want) {
+        const id = `${w.key}|${row.key}|${langTag(r.lang)}|${r.edition}`; const volume = row.volume ?? whole.volume, name0 = row.title ?? whole.title; const name = fileName({ ...row, volume, title: name0 }, r, (n) => (names.get(n) ?? id) !== id); names.set(name.toLowerCase(), id);
+        const estimate = bytesOf({ row, r, next }); m.bytes += estimate; folder ??= folderFor(w, title); const said = name0 ?? r.title;
+        jobs.push({ id, workKey: w.key, workTitle: title, chapterKey: row.key, release: r, next, place: 0, stage: 'waiting', done: 0, total: r.pages ?? 0, bytes: 0, estimate, addedAt: now, folder, name, ...(batchId ? { batchId } : {}),
+          info: { number: row.number, ...(row.piece ? { piece: true as const } : {}), ...(row.part ? { part: row.part } : {}), ...(volume ? { volume } : {}), ...(said ? { title: said } : {}), ...(w.authors.length ? { authors: w.authors.slice(0, 4) } : {}), ...(w.origin === 'ja' && !w.longStrip ? { rtl: true } : {}) },
+          work: { adult: isAdult(w), format: w.format, ...(w.origin ? { origin: w.origin } : {}), ...(w.longStrip ? { longStrip: true } : {}) }, ...(w.cover ? { cover: w.cover } : {}) });
+      }
     }
-    if (plan.jobs.length > before) plan.chapters++; else if (had) plan.have++;
-  }
-  return plan;
+    return { jobs, ...m };
+  } };
 }
+/** What downloading these chapters means. */
+export const planOf = (w: Work, t: Pick<ChapterTable, 'rows'>, rows: readonly ChapterRow[], o: PlanOpts = {}): Plan => plannerOf(w, t, o).plan(rows);
 
 /* ---------- the queue ---------- */
 const need = async (): Promise<NonNullable<ReturnType<typeof jobsNative>>> => { const n = jobsNative(); if (!n || !(await startJobs())) throw new Error('no-engine'); return n; };
 export async function addJobs(jobs: readonly MangaJob[]): Promise<void> {
-  const n = await need(); const fresh = jobs.filter((j) => all.get(j.id)?.stage !== 'ready' || out.has(j.id)); if (!fresh.length) return;
+  const n = await need(), no = lostOf(jobs); const fresh = jobs.filter((j) => !no.has(j) && (all.get(j.id)?.stage !== 'ready' || out.has(j.id))); if (!fresh.length) return;
   // (Deleted a moment ago and wanted again: it is there still.)
-  const back = fresh.filter((j) => out.has(j.id) && all.get(j.id)?.stage === 'ready'); for (const j of back) out.delete(j.id); const send = fresh.filter((j) => !back.includes(j));
+  const back = fresh.filter((j) => out.has(j.id) && all.get(j.id)?.stage === 'ready'); for (const j of back) out.delete(j.id); const send = fresh.filter((j) => !back.includes(j)); keepFolders(send);
   for (const j of send) { if (!all.has(j.id)) line.push(j.id); out.delete(j.id); all.set(j.id, j); } changed(); if (!send.length) return;
   try { await n.mangaJobAdd({ jobs: [...send] }); } catch (e) { await again().catch(() => undefined); throw e; }
 }
@@ -179,7 +207,7 @@ export async function addJobs(jobs: readonly MangaJob[]): Promise<void> {
 const local = (ids: readonly string[], f: (j: MangaJob) => MangaJob): string[] => { const hit = ids.filter((id) => { const j = all.get(id); return !!j && j.stage !== 'ready'; }); for (const id of hit) all.set(id, f(all.get(id)!)); if (hit.length) changed(); return hit; };
 export async function pauseJobs(ids: readonly string[]): Promise<void> { const hit = local(ids, ({ speed: _s, ...j }) => ({ ...j, stage: 'waiting', pause: 'user' })); if (hit.length) await (await need()).mangaJobPause({ ids: hit }); }
 /** Goes on, or tries again what failed. */
-export async function resumeJobs(ids: readonly string[]): Promise<void> { const hit = local(ids, ({ pause: _p, error: _e, ...j }) => ({ ...j, stage: j.stage })); if (hit.length) await (await need()).mangaJobResume({ ids: hit }); }
+export async function resumeJobs(ids: readonly string[]): Promise<void> { const hit = local(ids.filter((id) => { const j = all.get(id); return !j || !lost(j); }), ({ pause: _p, error: _e, ...j }) => ({ ...j, stage: j.stage })); if (hit.length) await (await need()).mangaJobResume({ ids: hit }); }
 /** Puts these, in their own order, before another one (null: last). Only what waits has an order. */
 export async function moveJobs(ids: readonly string[], before: string | null): Promise<void> {
   const mine = new Set(ids); const w = waitingIds(); const go = w.filter((id) => mine.has(id)); const rest = w.filter((id) => !mine.has(id)); const at = before === null ? rest.length : rest.indexOf(before);
@@ -217,8 +245,10 @@ onPassed((stands) => void (async () => {
 export const sourceOf = (j: MangaJob): string => { const p = [j.release, ...j.next].flatMap((r) => r.places.filter((x) => (x.access ?? 'open') === 'open')); return (p[j.place] ?? p[0])?.sourceId ?? ''; };
 
 /** Told by the reader when a finished chapter is left (its pages are no longer on screen): its file goes, when «Delete
- *  after reading» is on. Answers whether it did. */
-export async function finishedReading(w: Known, key: ChapterKey): Promise<boolean> {
-  if (!jobPrefs().deleteRead || !(await startJobs())) return false; const hit = jobsOf(w).filter((j) => j.stage === 'ready' && (j.chapterKey === key || j.chapterKey.startsWith(`${key}#`)));
-  if (!hit.length) return false; await takeOut(hit.map((j) => j.id)).commit(); return true;
+ *  after reading» is on. `lang`: the one it was read in; not said, and here in several, all stay — the others were not
+ *  read. The last copy there is stays, and so does a chapter with a bookmark. Answers whether it did. */
+export async function finishedReading(w: Known, key: ChapterKey, lang?: Lang): Promise<boolean> {
+  if (!jobPrefs().deleteRead || !(await startJobs())) return false; const here = jobsOf(w).filter((j) => j.stage === 'ready' && (j.chapterKey === key || j.chapterKey.startsWith(`${key}#`)));
+  const hit = lang ? here.filter((j) => langTag(j.release.lang) === langTag(lang)) : new Set(here.map((j) => langTag(j.release.lang))).size > 1 ? [] : here;
+  const go = hit.length ? await (await import('./lastPlaces')).mayGo(w, hit) : []; if (!go.length) return false; await takeOut(go.map((j) => j.id)).commit(); return true;
 }

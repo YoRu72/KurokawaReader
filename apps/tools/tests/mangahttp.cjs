@@ -6,11 +6,11 @@ const http = require('http'); const fs = require('fs'); const path = require('pa
 const ROOT = path.join(__dirname, '..'); let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); if (!c) fails++; };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 120000).unref();
 const fake = { name: 'fake', setup(b) {
-  b.onResolve({ filter: /\/packs$/ }, (a) => (a.importer.endsWith('httpEngine.ts') ? { path: 'packs', namespace: 'fake' } : undefined)); b.onResolve({ filter: /\/pageBar$/ }, () => ({ path: 'bar', namespace: 'fake' }));
+  b.onResolve({ filter: /\/packs$/ }, (a) => (a.importer.endsWith('httpEngine.ts') ? { path: 'packs', namespace: 'fake' } : undefined)); b.onResolve({ filter: /\/pageBar$/ }, () => ({ path: 'bar', namespace: 'fake' })); b.onResolve({ filter: /player\/prefs$/ }, () => ({ path: 'phone', namespace: 'fake' })); b.onLoad({ filter: /^phone$/, namespace: 'fake' }, () => ({ contents: 'export const isPhone = () => false;' })); b.onResolve({ filter: /\/nameFeed$/ }, () => ({ path: 'feed', namespace: 'fake' })); b.onLoad({ filter: /^feed$/, namespace: 'fake' }, () => ({ contents: 'export const hearEngine = () => undefined;' }));
   b.onLoad({ filter: /^packs$/, namespace: 'fake' }, () => ({ contents: 'export const packsToFetch = (n) => globalThis.__packs.want(n); export const fetchPacks = (l, p) => globalThis.__packs.get(l, p);' }));
   b.onLoad({ filter: /^bar$/, namespace: 'fake' }, () => ({ contents: 'export const pageBar = (site, words, leave) => { globalThis.__bar = { site, words, leave, open: true }; return { bottom: () => 100, chose: () => globalThis.__bar.said ?? {}, close() { globalThis.__bar.open = false; } }; };' }));
 } };
-const load = async (f) => { const out = await esbuild.build({ entryPoints: [path.join(ROOT, f)], bundle: true, write: false, format: 'cjs', platform: 'node', plugins: [fake], define: { __APP_VERSION__: '"0.28.3"' }, logLevel: 'error' }); const m = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require); return m.exports; };
+const load = async (f) => { const out = await esbuild.build({ entryPoints: [path.join(ROOT, f)], bundle: true, write: false, format: 'cjs', platform: 'node', plugins: [fake], define: { __APP_VERSION__: '"0.28.3"' }, logLevel: 'error', loader: { '.woff2': 'empty', '.ttf': 'empty' } }); const m = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require); return m.exports; };
 const kind = async (p) => { try { await p; return 'answered'; } catch (e) { return e.kind ?? e.name; } };
 
 (async () => {
@@ -35,7 +35,7 @@ const kind = async (p) => { try { await p; return 'answered'; } catch (e) { retu
   await E.start(); ok('started once', did.length === 3);
   answers.sources = [{ id: '1' }]; ok('its sources', (await E.sources())[0].id === '1');
   await E.search('9007199254740993', 'one', 2, [{ kind: 'text', name: 'a', state: 'b' }]); await E.pages('1', '/c/1'); await E.setPref('1', 'k', ['a']); await E.setRepo('own1', { on: false }); await E.addRepo('https://a.example/index.pb', 'ff');
-  ok('what is asked', JSON.stringify(asked.slice(1)) === JSON.stringify([['search', { sourceId: '9007199254740993', q: 'one', page: 2, filters: [{ kind: 'text', name: 'a', state: 'b' }] }], ['pages', { sourceId: '1', chapterUrl: '/c/1' }], ['setPref', { sourceId: '1', key: 'k', value: ['a'] }], ['setRepo', { id: 'own1', on: false }], ['addRepo', { url: 'https://a.example/index.pb', key: 'ff' }]]), asked);
+  ok('what is asked', JSON.stringify(asked.filter((x) => x[0] !== 'health').slice(1)) === JSON.stringify([['search', { sourceId: '9007199254740993', q: 'one', page: 2, filters: [{ kind: 'text', name: 'a', state: 'b' }] }], ['pages', { sourceId: '1', chapterUrl: '/c/1' }], ['setPref', { sourceId: '1', key: 'k', value: ['a'] }], ['setRepo', { id: 'own1', on: false }], ['addRepo', { url: 'https://a.example/index.pb', key: 'ff' }]]), asked);
 
   // What goes wrong.
   answers.lookRepo = { error: { kind: 'untrusted', message: 'signed by another', detail: { repo: 'key-changed' } } };
@@ -54,6 +54,11 @@ const kind = async (p) => { try { await p; return 'answered'; } catch (e) { retu
   page = async () => ({ passed: true, on: ['.site.example'] }); r = await E.openPage('1', ''); ok('let through: said, with how far the pass reaches', r.passed && r.on[0] === '.site.example' && told === 2, [r, told]);
   await kind(E.latest('1', 1)); ok('it asks again: said again', told === 3); answers.latest = { items: [], more: false }; await E.latest('1', 1); ok('it answers again without a page: said too', told === 4, told);
   answers.latest = no; await kind(E.latest('1', 1)); await E.forgetSite('site.example'); ok('forgotten', told === 6 && asked.at(-1)[0] === 'forgetSite' && asked.at(-1)[1].host === 'site.example', told);
+  // A check that looks like any other page from outside: the window is told how to know that the reader is through.
+  const guard = { kind: 'made-up', who: 'self', asks: 'work' }; answers.site = () => ({ url: 'https://www.site.example/list', ua: 'W/1', waits: true, sure: false, passes: ['made-pass'], check: guard }); page = async () => ({ passed: true, on: ['.site.example'] }); did.length = 0; await E.openPage('1', '');
+  ok('the window hears that a page alone says nothing, and which cookie does', did[0][1].sure === false && did[0][1].passes[0] === 'made-pass', did);
+  answers.latest = { error: { ...no.error, detail: { ...no.error.detail, check: guard } } }; const saw = await E.latest('1', 1).catch((e) => e); ok('which check it is comes with the refusal', saw.detail.check.asks === 'work' && saw.detail.check.who === 'self', saw.detail);
+  answers.stopped = [{ host: 'site.example', why: 'country', sourceIds: ['1'] }]; ok('sites with nothing to pass are asked for apart', (await E.stopped())[0].why === 'country'); answers.latest = no;
   page = async () => { throw new Error('no window'); }; await kind(E.openPage('1', '')); ok('a page that cannot be shown leaves no bar behind', !__bar.open); await E.closePage(); ok('the page is taken away', did.at(-1)[0] === 'close');
 
   // For adults or not: told at the start, and when it changes.

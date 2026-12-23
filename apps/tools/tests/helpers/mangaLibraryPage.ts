@@ -3,6 +3,7 @@
 import { applyDocumentLang, getLang, loadLang, t } from '../../src/i18n';
 import { h } from '../../src/ui/dom';
 import { wireBack, wirePcBack } from '../../src/ui/backnav';
+import { wireScrollEdges } from '../../src/ui/scrollEdge';
 import { onRoute } from '../../src/router';
 import { addCategory, libraryPort } from '../../src/manga/library';
 import { infoKey, infoOf, knownKey } from '../../src/manga/known';
@@ -11,12 +12,16 @@ import { setAdult } from '../../src/manga/policy';
 import { setMangaPrefs } from '../../src/manga/prefs';
 import { shelfPrefs } from '../../src/manga/shelf';
 import { mangaJobs } from '../../src/manga/jobs';
-import { checkIfDue, mangaUpdates } from '../../src/manga/updateRun';
+import { dueAt } from '../../src/check/clock';
+import { conn } from '../../src/manga/conn';
+import { mangaCheck, mangaUpdates } from '../../src/manga/updateRun';
 import * as doubles from '../../src/manga/doubles';
 import { render as library } from '../../src/views/manga/library';
 import { openMove, render as move } from '../../src/views/manga/migrate';
 import { toggleLibrary } from '../../src/views/manga/ui';
 
+/** What the clock does when its time has come. */
+async function checkIfDue(): Promise<boolean> { const c = mangaCheck(), at = dueAt(c, {}, Date.now()); if (at === null || at > Date.now()) return false; await c.run({ by: 'clock', signal: new AbortController().signal, conn: conn() }); return true; }
 interface Seed { cats: string[]; works: { change: LibraryChange; cats: number[]; info?: Record<string, unknown>; chapters?: number; lang?: string; newestAt?: number }[] }
 const w = window as unknown as { __seed?: Seed; __ml: unknown; __offline?: boolean };
 // (The machine the test runs on may have no network at all.)
@@ -32,7 +37,7 @@ async function seed(s: Seed): Promise<void> {
   await keep().write(ops);
 }
 void (async () => {
-  const pc = new URLSearchParams(location.search).has('pc'); document.documentElement.classList.toggle('pc', pc); await loadLang(getLang()); applyDocumentLang(); wireBack(); wirePcBack(); setMangaPrefs({ languages: ['en', 'ar'] });
+  const pc = new URLSearchParams(location.search).has('pc'); document.documentElement.classList.toggle('pc', pc); await loadLang(getLang()); applyDocumentLang(); wireBack(); wirePcBack(); wireScrollEdges(); setMangaPrefs({ languages: ['en', 'ar'] });
   if (w.__seed && !libraryPort.all().length) await seed(w.__seed);
   const app = h('div', { id: 'app' }); document.body.append(app); let off: (() => void) | null = null;
   const show = (): void => {

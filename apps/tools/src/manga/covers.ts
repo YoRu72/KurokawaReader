@@ -10,7 +10,7 @@ import { mdCover } from './facts';
 import { langMatch, langTag, UNKNOWN } from './lang';
 import { mbImages, type MbImage } from './mangabaka';
 import { mdCovers, type MdCover } from './mangadex';
-import { adultOn, never } from './policy';
+import { adultOn, isNever, never } from './policy';
 import type { Rated } from './rated';
 import type { EditionId, Lang, Work } from './types';
 
@@ -61,7 +61,7 @@ export function coverFor(list: readonly Cover[], volume: string | null, o: { lan
 export interface CoversOut { covers: Cover[]; /** Catalogues that could not be asked: there may be more. */ failed: string[] }
 /** Every cover the catalogues have of a work. `onPart`: told as soon as one of them has answered. */
 export async function coversOf(w: Pick<Work, 'ids' | 'editions' | 'cover' | 'origin'> & Rated, o: { net?: Net; onPart?: (c: Cover[]) => void } = {}): Promise<CoversOut> {
-  if (never(w)) return { covers: [], failed: [] };
+  if (isNever(w)) return { covers: [], failed: [] };
   const md = [...new Set([...w.editions.map((e) => e.md), ...(w.ids.md ?? [])])].filter((x): x is string => !!x); const failed: string[] = []; const got: Cover[][] = [[], []];
   const now = (): Cover[] => { const l = mergeCovers(got[0], got[1]).filter((c) => !c.adult || (adultOn() && !never({ ...w, adult: true }))); if (l.length || !w.cover) return l; return [{ volume: null, lang: w.origin ? langTag(w.origin) : UNKNOWN, edition: 'main', kind: 'front', from: 'work', small: w.cover, large: w.cover, full: w.cover }]; };
   const ask = async (i: number, from: string, f: Promise<Cover[]>): Promise<void> => { try { got[i] = await f; if (got[i].length && !o.net?.signal?.aborted) o.onPart?.(now()); } catch (e) { if ((e as { kind?: string })?.kind === 'cancelled') throw e; failed.push(from); } };

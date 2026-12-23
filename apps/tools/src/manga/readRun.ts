@@ -2,15 +2,18 @@
 // pages come from. No drawing here (views/manga/reader.ts) and no choice of what comes next (nextUp.ts).
 //   · a place that fails is replaced by the next place of the same upload, and when none is left by the next best way to
 //     read the chapter; a site that waits for its check comes last, and its page is never opened from here;
-//   · the next chapter is found, and its first pages fetched, when 70 % of this one is read; at most three are held;
+//   · the next chapter is found, and the list of its pages fetched, when 70 % of this one is read, its first pictures at
+//     90 %; at most three are held;
 //   · without a connection nothing is given up: what is missing is fetched when it is back;
-//   · a chapter is read when its last page was on the screen, once, and only if that page could be shown.
+//   · a chapter is read when its last page was on the screen and could be shown, or was read on over while it was on its way;
+//     once.
 import { ChapterPages, fetchPicture, offline, PageError, RunSource, whyOf, type NetPage } from './chapterPages';
 import type { ChapterTable } from './chapters';
 import type { EngineError } from './engine';
-import { langsOf, lookAhead, onward, placesInOrder, waysToRead, type Around, type Change, type Hole, type Now, type Onward } from './nextUp';
+import { firstAhead, langsOf, lookAhead, onward, placesInOrder, waysToRead, type Around, type Change, type Hole, type Now, type Onward } from './nextUp';
 import { langMatch } from './lang';
 import type { Choice } from './releases';
+import { pageThere, type Reached } from './samePage';
 import type { ChapterKey, ChapterRow, Lang, Release } from './types';
 
 /** One upload of a chapter: its places, and the addresses of its pages at the one used. */
@@ -51,7 +54,7 @@ export interface RunHost {
   listWait?: number;
 }
 
-const LIST_WAIT = 30_000, FIRST_PAGES = 3; let numbers = 0;
+const LIST_WAIT = 30_000, FIRST_PAGES = 2; let numbers = 0;
 const pause = (ms: number, signal: AbortSignal): Promise<void> => new Promise((ok, no) => { const t = setTimeout(ok, ms); signal.addEventListener('abort', () => { clearTimeout(t); no(new Error('aborted')); }, { once: true }); });
 /** Of several faults the one to tell: what the reader can do something about first. */
 const RANK: PageError['why'][] = ['offline', 'needs-page', 'limited', 'silent', 'network', 'source', 'expired', 'unreadable', 'locked', 'gone'];
@@ -59,7 +62,7 @@ export const worse = (a: PageError | undefined, b: PageError): PageError => (a &
 export function errorOf(e: unknown, sourceId?: string): PageError {
   if (e instanceof PageError) { if (sourceId && !e.detail.sourceId) e.detail.sourceId = sourceId; return e; }
   // (A site that answered was reached, whatever the browser says of the connection.)
-  const x = e as Partial<EngineError>, why = x?.kind ? whyOf(x.kind) : 'network'; if (offline() && (why === 'network' || why === 'source')) return new PageError('offline'); return new PageError(why, x?.message, { sourceId, url: x?.detail?.url, retryAfter: x?.detail?.retryAfter });
+  const x = e as Partial<EngineError>, why = x?.kind ? whyOf(x.kind) : 'network'; if (offline() && (why === 'network' || why === 'source')) return new PageError('offline'); return new PageError(why, x?.message, { sourceId, url: x?.detail?.url, retryAfter: x?.detail?.retryAfter, why: x?.detail?.why });
 }
 
 export class ReadRun {
@@ -96,10 +99,10 @@ export class ReadRun {
     return { no: o.no ?? ++numbers, row, ways, way: ways[0], wayAt: 0, state: 'list', pieces: [], pages: null, file: null, hole: o.hole ?? null, passed: o.passed ?? [], change: o.change ?? {}, done: false, swapping: false, stop: new AbortController() };
   }
   /** Opens a chapter, and nothing else is on the screen any more once it is there. False: it could not be had (`cur.why`). */
-  async open(row: ChapterRow, ways: Choice[], page: number | 'end' = 0): Promise<boolean> {
+  async open(row: ChapterRow, ways: Choice[], page: number | 'end' | Reached = 0): Promise<boolean> {
     for (const d of [1, -1] as const) this.drop(d); this.want = 0; this.unread = null; const c = this.make(row, ways); const old = this.chapters; this.opening?.stop.abort(); this.opening = c;
     await this.load(c); if (this.closed || this.opening !== c) return false; this.opening = null; if (c.state !== 'ready') { this.unread = c; return false; } this.unread = null;
-    this.chapters = [c]; this.source.set([c.pages!]); for (const x of old) this.shut(x); this.cur = c; const n = c.pages!.pages.length; this.page = page === 'end' ? n - 1 : Math.max(0, Math.min(n - 1, page)); c.pages!.look(this.page); this.host.run(); return true;
+    this.chapters = [c]; this.source.set([c.pages!]); for (const x of old) this.shut(x); this.cur = c; const n = c.pages!.pages.length; this.page = page === 'end' ? n - 1 : typeof page === 'object' ? pageThere(page, n, c.file?.releaseId ?? c.way.releases[0]?.id) : Math.max(0, Math.min(n - 1, page)); c.pages!.look(this.page); this.host.run(); return true;
   }
   opening: RunChapter | null = null;
   /** The chapter that could not be opened, and why. */
@@ -148,23 +151,24 @@ export class ReadRun {
   /* ---------- a page ---------- */
   /** One picture: from the place read from, twice (with a fresh address the second time), then from the same upload elsewhere. */
   private async get(c: RunChapter, p: NetPage, signal: AbortSignal, tell: (part: number) => void): Promise<Blob> {
-    if (c.file) return c.file.read(p.at); const piece = c.pieces[p.piece], tried = new Set<number>(); let why: PageError | undefined;
+    if (c.file) return c.file.read(p.at); const piece = c.pieces[p.piece], tried = new Set<number>(); let why: PageError | undefined, mute = -1;
     for (;;) {
-      const i = tried.has(piece.at) ? piece.places.findIndex((_, k) => !tried.has(k)) : piece.at; if (i < 0) throw why ?? new PageError('gone'); tried.add(i);
+      // (One that says nothing costs half a minute: left for the next place at once, and asked again only when none is left.)
+      let i = tried.has(piece.at) ? piece.places.findIndex((_, k) => !tried.has(k)) : piece.at, last = tried.size + 1 >= piece.places.length; if (i < 0) { if (mute < 0) throw why ?? new PageError('gone'); i = mute; mute = -1; last = true; } tried.add(i);
       try {
-        const b = await this.from(piece, i, p, signal, tell);
+        const b = await this.from(piece, i, p, signal, tell, last);
         if (i !== piece.at) { const l = await piece.lists.get(i); if (l) { piece.at = i; piece.srcs = l; this.host.told(); } } return b;
-      } catch (e) { if (signal.aborted) throw e; const x = errorOf(e, piece.places[i].sourceId); if (x.why === 'offline') throw x; if (x.why === 'needs-page') this.waiting.set(piece.places[i].sourceId, { url: x.detail.url }); why = worse(why, x); }
+      } catch (e) { if (signal.aborted) throw e; const x = errorOf(e, piece.places[i].sourceId); if (x.why === 'offline') throw x; if (x.why === 'silent' && !last && mute < 0) mute = i; if (x.why === 'needs-page') this.waiting.set(piece.places[i].sourceId, { url: x.detail.url }); why = worse(why, x); }
     }
   }
-  private async from(piece: Piece, i: number, p: NetPage, signal: AbortSignal, tell: (part: number) => void): Promise<Blob> {
+  private async from(piece: Piece, i: number, p: NetPage, signal: AbortSignal, tell: (part: number) => void, last = true): Promise<Blob> {
     let list = i === piece.at ? piece.srcs : await this.list(piece, i, signal);
     // (Another place that cuts it up otherwise is no replacement for one page.)
     if (list.length !== piece.srcs.length) throw new PageError('gone', 'other pages', { sourceId: piece.places[i].sourceId });
     for (let turn = 0; ; turn++) {
       try { return await (this.host.picture ?? fetchPicture)(list[p.k], signal, tell); }
       catch (e) {
-        if (signal.aborted) throw e; const x = errorOf(e, piece.places[i].sourceId); if (turn || x.why === 'offline' || x.why === 'needs-page' || x.why === 'locked' || x.why === 'unreadable') throw x;
+        if (signal.aborted) throw e; const x = errorOf(e, piece.places[i].sourceId); if (turn || (x.why === 'silent' && !last) || x.why === 'offline' || x.why === 'needs-page' || x.why === 'locked' || x.why === 'unreadable') throw x;
         if (x.why === 'limited') await pause(Math.min(10, x.detail.retryAfter ?? 3) * 1000, signal);
         else {
           // (Addresses live for minutes: asked for anew, once for all the pages that need it.)
@@ -192,7 +196,7 @@ export class ReadRun {
     const n = this.make(c.row, ways, { no: c.no, hole: c.hole, passed: c.passed, change: c.change }); await this.load(n, false); c.swapping = false;
     const i = this.chapters.indexOf(c); if (this.closed || i < 0) { this.shut(n); return false; }
     if (n.state !== 'ready') { if (by === 'dead') c.wayAt = c.ways.length; this.host.told(); return false; }
-    n.done = c.done; n.wayAt = by === 'dead' ? c.ways.indexOf(n.way) : 0; n.ways = by === 'dead' ? c.ways : ways;
+    n.done = c.done; n.back = c.back; n.wayAt = by === 'dead' ? c.ways.indexOf(n.way) : 0; n.ways = by === 'dead' ? c.ways : ways;
     const was = c.pages!.pages.length, now = n.pages!.pages.length, at = c === this.cur ? this.page : 0; const page = was === now ? at : was < 2 ? 0 : Math.round((at / (was - 1)) * (now - 1));
     this.chapters[i] = n; if (this.cur === c) { this.cur = n; this.page = page; } this.shut(c); this.source.set(this.chapters.map((x) => x.pages!)); n.pages!.look(page);
     // (What comes after was looked for beside the release that is gone: looked for again.)
@@ -203,25 +207,29 @@ export class ReadRun {
   /** What the viewer shows: the pages, or a page between two chapters. */
   seen(pages: readonly number[], kind: 'page' | 'before' | 'after' | 'between'): void {
     if (this.closed) return; if (kind === 'before') { void this.reach(-1); return; }
-    if (kind === 'after') { void this.reach(1); return; } if (kind === 'between' || !pages.length) return;
+    this.past = kind === 'after' || kind === 'between'; if (kind === 'after') { void this.reach(1); return; } if (kind === 'between' || !pages.length) return;
     const list = pages.map((i) => this.source.pages[i]).filter(Boolean); const c = list.length ? this.byNo(list[0].chapter) : undefined; if (!c?.pages) return;
-    if (c !== this.cur) { const back = this.cur && this.chapters.indexOf(c) < this.chapters.indexOf(this.cur); this.cur?.pages?.rest(); this.cur = c; if (!back) this.want = 0; }
+    if (c !== this.cur) { const back = this.cur && this.chapters.indexOf(c) < this.chapters.indexOf(this.cur); if (this.cur && !back) this.finish(this.cur, [this.page], true); this.cur?.pages?.rest(); this.cur = c; if (!back) this.want = 0; }
     this.page = Math.max(...list.map((p) => p.at)); if (c.back && this.page < c.pages.pages.length / 2) c.back = c.done = false; c.pages.look(list[0].at);
     if (lookAhead(this.page, c.pages.pages.length)) void this.reach(1); this.finish(c, list.map((p) => p.at)); this.rescue(c); this.host.told();
   }
-  private finish(c: RunChapter, at: number[]): void {
-    const pages = c.pages!.pages; if (c.done || !at.includes(pages.length - 1) || pages[pages.length - 1].state === 'error') return; c.done = true; this.host.read(c, this.onward(c, 1).kind === 'end');
+  /** `over`: read on over its last page, which may still be on its way. */
+  private finish(c: RunChapter, at: number[], over = false): void {
+    const pages = c.pages!.pages, s = pages[pages.length - 1]?.state; if (c.done || !at.includes(pages.length - 1) || (over ? s === 'error' : s !== 'ready')) return; c.done = true; this.host.read(c, this.onward(c, 1).kind === 'end');
   }
   /** The chapter after the last one here (or before the first): found, its first pages fetched, put beside the others. */
   async reach(dir: 1 | -1): Promise<void> {
     const edge = dir > 0 ? this.last : this.chapters[0]; if (this.closed || !edge || this.pending[dir]) return;
-    if (dir > 0 && edge !== this.cur && this.cur) { edge.pages?.start(FIRST_PAGES); return; }
+    if (dir > 0 && edge !== this.cur && this.cur) { this.ahead(edge); return; }
     const o = this.onward(edge, dir); if (o.kind !== 'chapter') { this.host.told(); return; }
     const c = this.make(o.row, o.ways, { hole: o.hole, passed: o.passed, change: o.change }); this.pending[dir] = c; this.host.told(); await this.load(c);
     if (this.closed || this.pending[dir] !== c) return; if (c.state !== 'ready') { this.host.told(); return; }
     delete this.pending[dir]; c.change = this.changed(edge, c); if (dir > 0) this.chapters.push(c); else { this.chapters.unshift(c); c.done = c.back = true; for (const p of c.pages!.pages.slice(-2)) void p.blob().catch(() => undefined); }
-    this.source.set(this.chapters.map((x) => x.pages!)); if (dir > 0) c.pages!.start(FIRST_PAGES); this.host.run(); if (dir === this.want) { this.want = 0; this.go?.(dir); }
+    this.source.set(this.chapters.map((x) => x.pages!)); if (dir > 0) this.ahead(c); this.host.run(); if (dir === this.want) { this.want = 0; this.go?.(dir); }
   }
+  /** The first pictures of the chapter after the one read, once he is near its end or has gone past it. */
+  private past = false;
+  private ahead(next: RunChapter): void { const c = this.cur; if (!c?.pages || this.past || firstAhead(this.page, c.pages.pages.length)) next.pages?.start(FIRST_PAGES); }
   /** (The place that answered may be another than the best one: what changed is said of what was opened.) */
   private changed(a: RunChapter, b: RunChapter): Change {
     const from = this.sourceOf(a), to = this.sourceOf(b), has = [...b.row.releases, ...(b.row.parts ?? []).flatMap((p) => p.releases)].some((r) => langMatch(r.lang, this.lang) > 0 && r.places.some((p) => p.sourceId === from && (p.access ?? 'open') === 'open')); const { source: _s, ...rest } = b.change;
@@ -229,9 +237,16 @@ export class ReadRun {
   }
   /** One step past the last page there is: remembered, and taken once when the chapter is there. */
   go?: (dir: 1 | -1) => void;
-  step(dir: 1 | -1): void { const c = this.pending[dir]; if (c?.state === 'failed') return; this.want = dir; void this.reach(dir); }
+  step(dir: 1 | -1): void { const c = this.pending[dir]; if (c?.state === 'failed') return; this.want = dir; this.past ||= dir > 0; void this.reach(dir); }
   /** A chapter that could not be had, asked for again from its best way. */
   again(dir: 1 | -1): void { this.drop(dir); this.host.told(); void this.reach(dir); }
+  /** More extensions have answered: a chapter that could not be had is asked for again when there is a new way to it. */
+  grown(): void {
+    for (const d of [1, -1] as const) {
+      const c = this.pending[d], edge = d > 0 ? this.last : this.chapters[0]; if (c?.state !== 'failed' || !edge || langMatch(c.way.lang, this.lang) <= 0) continue;
+      const places = (w: readonly Choice[]): string[] => w.flatMap((x) => x.releases.flatMap((r) => r.places.map((p) => `${p.sourceId}|${p.url}`))), had = new Set(places(c.ways)), o = this.onward(edge, d); if (o.kind === 'chapter' && places(o.ways).some((x) => !had.has(x))) this.again(d);
+    }
+  }
   /** The chapter in another language, this once. */
   async other(row: ChapterRow, ways: Choice[], dir: 1 | -1): Promise<void> {
     this.drop(dir); const edge = dir > 0 ? this.last : this.chapters[0]; if (!edge) return; const c = this.make(row, ways, { change: { lang: ways[0].lang } }); this.pending[dir] = c; this.want = dir; this.host.told(); await this.load(c);

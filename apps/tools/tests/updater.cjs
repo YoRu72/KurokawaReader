@@ -94,7 +94,7 @@ const UNIVERSAL = RELEASES.map((r) => { const v = r.tag_name.replace(/^\D+/, '')
   p = await page({});
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   await p.locator('#updates button', { hasText: 'Earlier versions' }).click(); await p.waitForSelector('[data-act="rollback"][data-v="0.0.1"]', { timeout: 10000 });
-  check('history: an earlier version offers «Install this version», with the hint', /Install an earlier one/.test(await p.evaluate(() => document.querySelector('.sheet .hint')?.textContent || '')));
+  check('history: an earlier version offers «Install this version», with the hint', /Installs an earlier version/.test(await p.evaluate(() => document.querySelector('.sheet .hint')?.textContent || '')));
   await p.click('[data-act="rollback"][data-v="0.0.1"]'); await p.waitForSelector('.rollback-sheet');
   const ra = await p.evaluate(() => { const s = [...document.querySelectorAll('.rollback-sheet')].pop(); return { title: s.textContent.includes('Go back to 0.0.1'), note: /can.t install an earlier version over a newer one/.test(s.textContent), go: !!s.querySelector('.btn.primary:not([hidden])'), page: !!s.querySelector('.btn.text') }; });
   check('Android: the rollback says why it cannot install in place, and offers the release page only', ra.title && ra.note && !ra.go && ra.page);

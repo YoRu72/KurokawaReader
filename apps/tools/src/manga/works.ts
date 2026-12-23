@@ -11,6 +11,7 @@ import { fold } from '../util/arNorm';
 import { langTag } from './lang';
 import { barred, higher, olderOf, unsure } from './rated';
 import { besideEach, CROWD, earTitle, isHouse, letters, likenesses, makersOf, marksBeyond, marksDiffer, otherPart, ownWords, printOf, sameStory, sameWords, shareNamePart, taleOf, taleWords, telling, volumeOf, withoutVolume, type Likeness, type Print, type Tale } from './proofs';
+import { oneChapter, partKey, partsOf, type Part } from './parts';
 import { nameKeys, normTitle, partOf, readTitle, sameAuthors, scriptOf } from './titles';
 import type { Edition, SourceRef, Synopsis, Work, WorkFacts, WorkRelation, WorkTitle } from './types';
 
@@ -34,8 +35,8 @@ const RANK = (f: WorkFacts): number => (f.from === 'al' ? 0 : f.from === 'md' ? 
 type Shape = 'novel' | 'oneshot' | 'single' | 'series';
 interface Name { text: string; main: boolean; /** Nothing was read off it. */ whole: boolean }
 interface Doubt { text: string; who?: string[]; or?: string; weak?: boolean; bonus?: boolean }
-interface Reading { names: Map<string, Name>; doubts: Map<string, Doubt>; pairs: [string, string][]; parts: Set<number>; series: Set<string>; parents: Set<string>; events: Set<string>; /** Its titles, and all its names, as written. */ titles: string[]; all: string[]; /** Who made it, without houses; nobody for a book by a crowd. */ authors: string[]; makers: string[]; crowd: boolean; /** Stories it holds, by name. */ inside: Set<string>; prints: Print[]; shape?: Shape; /** Its title itself says one-shot. */ marked: boolean; pilot: boolean; grown: boolean; /** One upload of one book, signed in its title: «[Circle (Artist)] …». */ piece: boolean; /** … by a circle: a doujinshi, as such books are signed, but no more than likely. */ circled: boolean; /** Which volume of a series it is, uploaded alone. */ volume: number | null; /** The words of whose people it draws. */ about: Set<string>; tales?: Tale[] }
-interface Entry { f: WorkFacts; i: number; keys: Set<string>; r: Reading; /** Its AniList id is that work's for certain. */ firm: boolean; /** Names it lists that are another work's. */ taken: Set<string>; /** The families of works it is of. */ kin: Set<string>; /** Entries like it, though their names differ. */ like: Map<Entry, Likeness> }
+interface Reading { names: Map<string, Name>; doubts: Map<string, Doubt>; pairs: [string, string][]; parts: Set<number>; series: Set<string>; parents: Set<string>; events: Set<string>; /** Its titles, and all its names, as written. */ titles: string[]; all: string[]; /** Who made it, without houses; nobody for a book by a crowd. */ authors: string[]; makers: string[]; crowd: boolean; /** Stories it holds, by name. */ inside: Set<string>; prints: Print[]; shape?: Shape; /** Its title itself says one-shot. */ marked: boolean; pilot: boolean; grown: boolean; /** One upload of one book, signed in its title: «[Circle (Artist)] …». */ piece: boolean; /** … by a circle: a doujinshi, as such books are signed, but no more than likely. */ circled: boolean; /** Which volume of a series it is, uploaded alone. */ volume: number | null; /** The words of whose people it draws. */ about: Set<string>; tales?: Tale[]; /** An extension's entry that is this chapter alone. */ chapter?: number }
+interface Entry { f: WorkFacts; i: number; keys: Set<string>; r: Reading; /** Its AniList id is that work's for certain. */ firm: boolean; /** Names it lists that are another work's. */ taken: Set<string>; /** The families of works it is of. */ kin: Set<string>; /** Entries like it, though their names differ. */ like: Map<Entry, Likeness>; /** Names of its parts, and which. */ inside: Map<string, number>; /** The part of the whole this entry is. */ part?: number }
 
 const running = (f: WorkFacts): boolean => f.status === 'ongoing' || f.status === 'hiatus';
 /** (Two chapters are said of one-shots in two halves: neither the one nor the other. What a source says of its state is
@@ -60,11 +61,14 @@ const talesOf = (e: Entry): Tale[] => (e.r.tales ??= e.f.synopses.map((x) => tal
 const kept = new WeakMap<WorkFacts, Reading>();
 function reading(f: WorkFacts): Reading {
   const had = kept.get(f); if (had) return had;
-  const names = new Map<string, Name>(), doubts = new Map<string, Doubt>(), pairs: [string, string][] = [], parts = new Set<number>(), series = new Set<string>(), parents = new Set<string>(), events = new Set<string>(), inside = new Set((f.contents ?? []).map((c) => normTitle(readTitle(c).base))), titles: string[] = [], others: string[] = []; const makers = f.authors.filter((a) => !isHouse(a)), crowd = makers.length > CROWD, authors = [...makers, ...(f.authorsAlt ?? []).filter((a) => !isHouse(a))];
+  const names = new Map<string, Name>(), doubts = new Map<string, Doubt>(), pairs: [string, string][] = [], parts = new Set<number>(), series = new Set<string>(), parents = new Set<string>(), events = new Set<string>(), inside = new Set((f.contents ?? []).map((c) => normTitle(readTitle(c).base))), titles: string[] = [], others: string[] = []; const strip = !!f.longStrip || f.origin === 'ko', makers = f.authors.filter((a) => !isHouse(a, strip)), crowd = makers.length > CROWD, authors = [...makers, ...(f.authorsAlt ?? []).filter((a) => !isHouse(a, strip))];
   let marked = false, pilot = false, grown = false, piece = false, circled = false; const doubt = (name: string, d: Omit<Doubt, 'text'>): void => { const k = normTitle(name); if (k && !/^[a-z]{1,3}$/.test(k) && (!doubts.has(k) || (doubts.get(k)!.weak && !d.weak))) doubts.set(k, { ...d, text: name }); };
   // («… 07巻», «… V09»: a volume of the series, whose name is the rest. A doujinshi's number is a book of its own.)
   const volume = RANK(f) === 3 && !f.doujinshi ? volumeOf(f.titles.map((t) => readTitle(t.text, { authors }).base), !!f.genres?.some((g) => /^tank[oō]u?bon$/i.test(g))) : null;
-  for (const t of f.titles) {
+  let chapter: number | undefined;
+  for (const t0 of f.titles) {
+    // (An extension's entry of one chapter is an entry of the work, at that place.)
+    const one = RANK(f) === 3 ? oneChapter(t0.text) : null, t = one ? { ...t0, text: one.title } : t0; if (t0.kind === 'main') chapter = one?.n;
     const read = readTitle(t.text, { authors }), r = volume ? { ...read, base: withoutVolume(read.base, volume) } : read, main = t.kind === 'main'; const whole = normTitle(t.text);
     const name = (text: string): string => { const k = normTitle(text), n = names.get(k); if (k) { if (!n) names.set(k, { text, main, whole: main && k === whole }); else if (main) { n.main = true; n.whole ||= k === whole; } } return k; };
     if (main && RANK(f) === 3 && (r.circle || r.event || (r.artists && /^\s*[[【［]/.test(t.text)))) piece = true;
@@ -84,7 +88,7 @@ function reading(f: WorkFacts): Reading {
   for (const n of [...names.values()]) { const m = /\d\s*[-–—~〜～－]\s*\d+$/.test(n.text) ? RUN_OF_BOOKS.exec(n.text) : null; if (!m) continue; const k = normTitle(m[1]); if (k.length > 3 && !names.get(k)?.main) { names.delete(k); doubts.set(k, { text: m[1], weak: true }); } }
   const many = manyNames(f), heads = [...names].filter(([, n]) => n.main).map(([k]) => k); if (many) heads.push(many[0]); // (its own name in its own language comes first)
   if (many || (RANK(f) < 3 && [...names.values()].some((n) => n.main && STORIES.test(fold(n.text))))) for (const [k, n] of [...names]) if (!n.main && !(many && heads.some((h) => k.includes(h) || h.includes(k))) && !STORIES.test(fold(n.text)) && !/\d/.test(n.text) && !readTitle(n.text, { authors }).doubts?.some((d) => !d.who && !d.weak)) { names.delete(k); doubts.set(k, { text: n.text, weak: true }); }
-  const out: Reading = { names, doubts, pairs, parts, series, parents, events, titles, all: [...titles, ...others], authors, makers, crowd, inside, prints: f.synopses.map((x) => printOf(taleOf(x.text))), shape: shapeOf(f, marked, piece || !!volume), marked, pilot, grown, piece, circled, volume, about: new Set([...(f.about ?? []), ...f.titles.flatMap((t) => readTitle(t.text, { authors }).parent ?? [])].flatMap(wordsIn)) }; kept.set(f, out); return out;
+  const out: Reading = { names, doubts, pairs, parts, series, parents, events, titles, all: [...titles, ...others], authors, makers, crowd, inside, prints: f.synopses.map((x) => printOf(taleOf(x.text))), shape: shapeOf(f, marked, piece || !!volume), marked, pilot, grown, piece, circled, volume, about: new Set([...(f.about ?? []), ...f.titles.flatMap((t) => readTitle(t.text, { authors }).parent ?? [])].flatMap(wordsIn)), ...(chapter ? { chapter } : {}) }; kept.set(f, out); return out;
 }
 /** Names that say nothing of which work it is. */
 export const GENERIC = new Set(['one shot', 'oneshot', 'untitled', 'no title', 'prologue', 'epilogue', 'extra', 'omake', 'bonus', 'special', 'short story', 'short stories', 'after story', 'side story', 'tanpen', 'tanpenshuu', 'yomikiri', 'mudai', 'collection', 'anthology', '読み切り', '読切', '無題', '短編', '短編集', '番外編', '特別編', '後日談', 'プロローグ', '读切', '短篇', '短篇集', '番外', '단편', '단편집', '무제', '외전', 'بدون عنوان', 'وان شوت', 'ون شوت', 'مقدمة', 'فصل خاص'].map(normTitle));
@@ -97,7 +101,7 @@ const all = <T>(g: Group, of: (e: Entry) => Iterable<T>): Set<T> => once(g, of, 
 const pick = (of: (n: Name) => boolean) => function* (e: Entry): Iterable<string> { for (const [k, n] of e.r.names) if (of(n) && !e.taken.has(k)) yield k; };
 const NAMES = pick(() => true), MAINS = pick((n) => n.main), WHOLE = pick((n) => n.whole);
 const DOUBTS = function* (e: Entry): Iterable<string> { for (const k of e.r.doubts.keys()) if (!e.taken.has(k)) yield k; };
-const PARTS = (e: Entry): Set<number> => e.r.parts, SERIES = (e: Entry): Set<string> => e.r.series, WHO = (e: Entry): string[] => e.r.authors, MAKERS = (e: Entry): string[] => e.r.makers, DRAWN = (e: Entry): string[] => (e.f.drawn ?? []).filter((a) => !isHouse(a)), TITLES = (e: Entry): string[] => e.r.titles, INSIDE = (e: Entry): Set<string> => e.r.inside, PARENTS = (e: Entry): Set<string> => e.r.parents, FIRM = (e: Entry): number[] => (e.f.ids.al && e.firm ? [e.f.ids.al] : []), AL = (e: Entry): number[] => (e.f.ids.al ? [e.f.ids.al] : []);
+const PARTS = (e: Entry): Set<number> => e.r.parts, SERIES = (e: Entry): Set<string> => e.r.series, WHO = (e: Entry): string[] => e.r.authors, MAKERS = (e: Entry): string[] => e.r.makers, DRAWN = (e: Entry): string[] => (e.f.drawn ?? []).filter((a) => !isHouse(a, !!e.f.longStrip || e.f.origin === 'ko')), TITLES = (e: Entry): string[] => e.r.titles, INSIDE = (e: Entry): Set<string> => e.r.inside, PARENTS = (e: Entry): Set<string> => e.r.parents, FIRM = (e: Entry): number[] => (e.f.ids.al && e.firm ? [e.f.ids.al] : []), AL = (e: Entry): number[] => (e.f.ids.al ? [e.f.ids.al] : []);
 const HELD = (e: Entry): number | undefined => e.f.held ?? (RANK(e.f) < 3 || e.f.status === 'finished' ? e.f.chapters : undefined); const FROM = (e: Entry): string[] => [e.f.from]; const FIRST = (e: Entry): string[] => (e.f.firstChapter ? [normTitle(e.f.firstChapter)] : []), MU = (e: Entry): string[] => (e.f.ids.mu ? [e.f.ids.mu] : []), KT = (e: Entry): string[] => (e.f.ids.kt ? [e.f.ids.kt] : []);
 const SOLD = (e: Entry): Set<string> => e.r.events;
 const ORIGIN = (e: Entry): string | undefined => e.f.origin, YEAR = (e: Entry): number | undefined => e.f.year, SHAPE = (e: Entry): Shape | undefined => e.r.shape;
@@ -317,6 +321,11 @@ const twins = (a: Entry, b: Entry): boolean => RANK(a.f) < 3 && a.f.from === b.f
 /** (Two pages of sources with one link, the one a part of the other's work.) */
 const strays = (a: Entry, b: Entry): boolean => RANK(a.f) === 3 && RANK(b.f) === 3 && !shareName(a, b) && marksDiffer(a.r.titles, b.r.titles);
 const shareName = (a: Entry, b: Entry): boolean => { for (const k of a.r.names.keys()) if (b.r.names.has(k)) return true; return false; };
+/** A name of one of its parts is not a name of the whole: it says which place in it an entry of that name has (0: none that
+ *  can be told, as when two parts share the name or the numbers begin again with a second book). */
+function inside(es: readonly Entry[]): void {
+  for (const e of es) if (RANK(e.f) < 3) { const said = partsOf(e.f.synopses), ps: readonly Pick<Part, 'n' | 'names' | 'book'>[] = said.length ? said : e.f.parts ?? [], books = ps.some((p) => p.book); for (const p of ps) for (const name of p.names) { const k = partKey(name); if (!k || e.r.names.get(k)?.main || GENERIC.has(k)) continue; const had = e.inside.get(k); e.inside.set(k, !books && (had === undefined || had === p.n) ? p.n : 0); e.taken.add(k); } }
+}
 /** Names an entry lists that are other works': titles of what it is tied to, and of other entries of a catalogue by the
  *  same people (a book of stories lists the stories, a second part the first). */
 function take(es: readonly Entry[]): void {
@@ -353,9 +362,9 @@ export function buildWorks(facts: readonly WorkFacts[], hand: HandLinks = { same
   // (An entry split from the work its own id names loses that id: the id was the mistake.)
   const es = [...last.values()].map(({ f, i, r }): Entry => {
     let ids = f.ids; for (const [a, b] of apart) for (const [x, y] of [[a, b], [b, a]]) if (x === f.at) { ids = { ...ids }; if (y === `al:${ids.al}`) { delete ids.al; delete ids.mal; } if (y === `mb:${ids.mb}` && f.from !== 'mb') delete ids.mb; if (f.from !== 'md' && ids.md?.some((m) => y === `md:${m}`)) delete ids.md; }
-    const g = ids === f.ids ? f : { ...f, ids }; return { f: g, i, keys: new Set(keysOfFacts(g)), r: reading(r), firm: true, taken: new Set(), kin: new Set(), like: new Map() };
+    const g = ids === f.ids ? f : { ...f, ids }; return { f: g, i, keys: new Set(keysOfFacts(g)), r: reading(r), firm: true, taken: new Set(), kin: new Set(), like: new Map(), inside: new Map() };
   }).sort((a, b) => RANK(a.f) - RANK(b.f) || (a.f.at < b.f.at ? -1 : 1));
-  const pictures = vouch(es); disown(es); const ties = settle(es); take(es);
+  const pictures = vouch(es); disown(es); const ties = settle(es); take(es); inside(es);
   const texts = es.flatMap((e) => e.r.prints.map((print) => ({ e, from: e.f.from, print }))), own = new Map<Entry, Print[]>(); ownWords(texts).forEach((p, i) => { const l = own.get(texts[i].e); if (l) l.push(p); else own.set(texts[i].e, [p]); });
   // (Nor by ear is a name that is another work's one of its own.)
   const called = (e: Entry): string[] => { const others = e.r.all.slice(e.r.titles.length), gone = e.taken.size ? others.filter((n) => e.taken.has(normTitle(n))) : []; return gone.length ? [...e.r.titles, ...others.filter((n) => !gone.some((g) => g === n || earTitle(g) === earTitle(n) || sameWords(g, n).part > 0.9))] : e.r.all; };
@@ -409,18 +418,32 @@ export function buildWorks(facts: readonly WorkFacts[], hand: HandLinks = { same
   // join is looked at anew: a search over twenty sources brings hundreds of entries.)
   const found = new Map<Group, ReturnType<typeof fits>>(); const fit = (g: Group): ReturnType<typeof fits> => { let f = found.get(g); if (!f) found.set(g, (f = fits(g))); return f; };
   const line = [...live].sort(order); const place = (g: Group): number => { let lo = 0, hi = line.length; while (lo < hi) { const m = (lo + hi) >> 1; if (line[m].o < g.o) lo = m + 1; else hi = m; } return lo; };
+  const settled = (gone: readonly Group[], both: Group, touched: Set<Group>): void => {
+    for (const x of gone) { live.delete(x); touched.delete(x); found.delete(x); said.delete(x); for (const k of words(x)) index.get(k)!.delete(x); }
+    live.add(both); list(both); for (const x of near(both)) touched.add(x); for (const x of touched) { found.delete(x); const l = said.get(x); if (l) for (const y of gone) l.delete(y); }
+  };
   for (let i = 0; i < line.length;) {
     const g = line[i], hs = fit(g).with; if (!hs) { i++; continue; } const gone = [g], nears = new Map([g, ...hs].map((x) => [x, near(x)])); for (const h of hs) if (unite(g.es[0], h.es[0])) gone.push(h); if (gone.length < 2) { i++; continue; } const both = group.get(g.es[0])!, touched = new Set(gone.flatMap((x) => [...nears.get(x)!]));
-    for (const x of gone) { line.splice(place(x), 1); live.delete(x); touched.delete(x); found.delete(x); said.delete(x); for (const k of words(x)) index.get(k)!.delete(x); }
-    line.splice(place(both), 0, both); live.add(both); list(both); for (const x of near(both)) touched.add(x);
-    i = place(both); for (const x of touched) { found.delete(x); const s = said.get(x); if (s) for (const y of gone) s.delete(y); i = Math.min(i, place(x)); }
+    for (const x of gone) line.splice(place(x), 1); line.splice(place(both), 0, both);
+    settled(gone, both, touched); i = place(both); for (const x of touched) i = Math.min(i, place(x));
   }
+  // An extension's entry of one part goes into the whole, at its place (unless that part is a work of its own, which it has joined by now).
+  const holders = new Map<string, Entry[]>(); for (const e of es) for (const [k, n] of e.inside) if (n) { const l = holders.get(k); if (l) l.push(e); else holders.set(k, [e]); }
+  const loose: [Entry, Entry][] = [];
+  if (holders.size) for (const g of [...live]) {
+    if (strength(g) !== 1) continue; const where = new Map<Group, Set<number>>(); for (const k of all(g, MAINS)) for (const e of holders.get(k) ?? []) { const h = group.get(e)!; where.set(h, (where.get(h) ?? new Set()).add(e.inside.get(k)!)); }
+    if (where.size !== 1) continue; const [[h, ns]] = where; const who = authorsOf(g, h); if (h === g || ns.size !== 1 || who === 'other') continue; if (who !== 'same') { loose.push([g.es[0], h.es[0]]); continue; }
+    const mine = [...g.es], touched = new Set([...near(g), ...near(h)]); if (!unite(h.es[0], g.es[0])) continue; for (const e of mine) e.part = [...ns][0]; settled([g, h], group.get(h.es[0])!, touched);
+  }
+  // (Joined another way, by the reader's hand: its place is the same.)
+  if (holders.size) for (const g of live) if (strength(g) > 1) for (const e of g.es) if (RANK(e.f) === 3 && !e.part && !e.r.chapter) { const ns = new Set([...e.r.names].flatMap(([k, n]) => (n.main ? (holders.get(k) ?? []).filter((h) => group.get(h) === g).map((h) => h.inside.get(k)!) : []))); if (ns.size === 1) e.part = [...ns][0]; }
   const maybe = new Map<string, [Group, Group]>(); const note = (a: Group, b: Group): void => { const [x, y] = [a, b].sort((p, q) => pos.get(p.es[0])! - pos.get(q.es[0])!); maybe.set(`${x.es[0].f.at}¦${y.es[0].f.at}`, [x, y]); };
   const kin = new Map<Group, Group[]>(); const tie = (a: Group, b: Group): void => { const l = kin.get(a); if (l) l.push(b); else kin.set(a, [b]); };
   const groups = [...live].sort((a, b) => pos.get(a.es[0])! - pos.get(b.es[0])!);
   // (A novel only when there is no comic of that name.)
   const idle = (src: Group, book: Group): boolean => silent(src) && novel(book) === true && [...near(src)].some((x) => x !== book && !silent(x) && !novel(x) && ['yes', 'maybe'].includes(verdict(src, x)?.v ?? 'no'));
   for (const g of groups) { for (const h of near(g)) { const s = verdict(g, h); if (s?.v === 'maybe' && !idle(g, h) && !idle(h, g)) note(g, h); if (s?.pilot) tie(g, h); } for (const h of fit(g).torn ?? []) note(g, h); }
+  for (const [e, o] of loose) if (group.get(e) !== group.get(o) && !split(group.get(e)!, group.get(o)!)) note(group.get(e)!, group.get(o)!);
   // A name written nearly the same, by the same people.
   const byWho = new Map<string, Group[]>(); for (const g of groups) for (const k of new Set([...all(g, WHO)].flatMap(nameKeys))) { const l = byWho.get(k); if (l) l.push(g); else byWho.set(k, [g]); }
   for (const l of byWho.values()) for (let i = 1; i < l.length; i++) for (let j = 0; j < i; j++) { const a = l[j], b = l[i]; if (alike(a, b) && !verdict(a, b) && !split(a, b)) note(a, b); }
@@ -490,7 +513,7 @@ function card(g: Group, owns: (al: number) => boolean, ties: readonly WorkRelati
 
   const editions: Edition[] = [{ id: 'main', ...(es.find((e) => e.f.from === 'md' && !e.f.edition) ? { md: es.find((e) => e.f.from === 'md' && !e.f.edition)!.f.ids.md![0] } : {}) }];
   for (const e of es) if (e.f.edition && e.f.edition !== 'main') { const own = e.f.from === 'md' ? e.f.ids.md?.[0] : undefined; const had = editions.find((x) => x.id === e.f.edition && (!own || !x.md || x.md === own)); if (had) { if (own && !had.md) had.md = own; } else editions.push({ id: e.f.edition, ...(own ? { md: own } : {}), ...(e.f.editionLabel ? { label: e.f.editionLabel } : {}) }); }
-  const sourceRefs: SourceRef[] = es.filter((e) => e.f.ref).map((e) => ({ ...e.f.ref!, linkedBy: g.byHand && e.f.ref!.linkedBy !== 'id' ? 'user' : e.f.ref!.linkedBy }));
+  const sourceRefs: SourceRef[] = es.filter((e) => e.f.ref).map((e) => ({ ...e.f.ref!, ...(e.part ?? e.r.chapter ? { part: e.part ?? e.r.chapter } : {}), linkedBy: g.byHand && e.f.ref!.linkedBy !== 'id' ? 'user' : e.f.ref!.linkedBy }));
   const get = <K extends keyof WorkFacts>(k: K): Partial<Record<K, NonNullable<WorkFacts[K]>>> => { const v = top((f) => f[k]); return (v === undefined ? {} : { [k]: v }) as Partial<Record<K, NonNullable<WorkFacts[K]>>>; };
   return {
     key, ids, titles, authors: top((f) => (f.authors.length ? f.authors : undefined)) ?? [], ...get('year'), format: shape(g) === 'oneshot' ? 'oneshot' : top((f) => f.format) ?? 'manga', ...get('origin'), ...get('status'), ...get('genres'), synopses, ...get('cover'), ...get('banner'),

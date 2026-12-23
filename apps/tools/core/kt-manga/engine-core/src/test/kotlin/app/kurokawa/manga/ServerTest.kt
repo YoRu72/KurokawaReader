@@ -95,6 +95,24 @@ class ServerTest {
         for (p in listOf("/options", "/rest", "/cookies")) ask(p, buildJsonObject { put("url", site.base) })
     }
 
+    @Test fun `a chapter downloaded by the engine itself`() {
+        val job = WIRE.parseToJsonElement("""{"id":"w|n:1|en|main","workKey":"w","workTitle":"Work A","chapterKey":"n:1","release":{"id":"1|/c/a1","lang":"en","groups":[],"edition":"main","access":"open","covers":"whole","places":[{"sourceId":"1","url":"/c/a1"}]},
+            "next":[],"stage":"waiting","done":0,"total":0,"bytes":0,"estimate":1,"addedAt":1,"folder":"Work A","name":"Ch. 001 [en].cbz","place":0,"info":{"number":1},"work":{"adult":false}}""").jsonObject
+        ask("/jobs/add", buildJsonObject { put("jobs", JsonArray(listOf(job))); put("options", buildJsonObject { put("atOnce", 2); put("wifiOnly", false); put("quiet", false); put("root", File(dir, "books").path) }) })
+        val id = job.getValue("id").jsonPrimitive.content; val ids = buildJsonObject { put("ids", JsonArray(listOf(JsonPrimitive(id)))) }
+        var since = 0; var last: JsonObject? = null; val end = System.nanoTime() + 60_000_000_000
+        while (last?.get("stage") != JsonPrimitive("ready")) {
+            assertTrue(System.nanoTime() < end && last?.get("error") == null, "$last")
+            val said = ask("/jobs/watch", buildJsonObject { put("since", since) }).jsonObject; since = said.getValue("seq").jsonPrimitive.int; said.getValue("jobs").jsonArray.lastOrNull()?.let { last = it.jsonObject }
+        }
+        assertEquals("2", last!!.getValue("total").toString()); assertEquals("Shelf", last!!.getValue("from").jsonObject.getValue("name").jsonPrimitive.content)
+        val file = File(last!!.getValue("file").jsonPrimitive.content); assertEquals(File(dir, "books/Manga/Work A/Ch. 001 [en].cbz"), file)
+        java.util.zip.ZipFile(file).use { z -> assertEquals(3, z.size()); assertArrayEquals(PNG, z.getInputStream(z.entries().asSequence().first { it.name.endsWith(".png") }).readBytes()) }
+        assertEquals("ready", ask("/jobs").jsonObject.getValue("jobs").jsonArray.single().jsonObject.getValue("stage").jsonPrimitive.content)
+        ask("/jobs/pause", ids); ask("/jobs/resume", ids); assertTrue(file.exists())
+        ask("/jobs/remove", ids); assertTrue(!file.exists()); assertEquals(0, ask("/jobs").jsonObject.getValue("jobs").jsonArray.size)
+    }
+
     @Test fun `only the app's own page, with the session's key`() {
         fun code(r: Request) = send(r).use { it.code to it.header("Access-Control-Allow-Origin") }
         assertEquals(200 to "https://localhost", code(request("/health")))
@@ -129,6 +147,9 @@ class ServerTest {
         assertThrows(Fault::class.java) { Pictures().read(Pictures().address(1, false, Picture("https://one.example/a.png"))) }
         val p = Pictures(); val long = "https://one.example/#" + "x".repeat(50_000)
         assertTrue(p.address(1, true, Picture("", long)).length < 200); assertEquals(long, p.read(p.address(1, true, Picture("", long))).picture.image)
+        // Whole pictures in their addresses: the oldest go before they fill the memory.
+        val many = (0 until 60).map { p.address(1, true, Picture("", "https://one.example/$it#" + "x".repeat(300_000))) }
+        assertThrows(Fault::class.java) { p.read(many.first()) }; assertTrue(p.read(many.last()).picture.image!!.startsWith("https://one.example/59#"))
     }
 
     @Test fun `mistakes come as the page expects them`() {
@@ -137,7 +158,7 @@ class ServerTest {
         send(request("/popular", source("1", "page" to 3))).use { r ->
             assertEquals(428, r.code); assertEquals("https://localhost", r.header("Access-Control-Allow-Origin"))
             val e = r.json().jsonObject.getValue("error").jsonObject
-            assertEquals("needs-page", e.getValue("kind").jsonPrimitive.content); assertEquals("""{"url":"${site.base}/api/popular?page=3&lang=en","ua":"Test/1.0","about":"site","ask":"list"}""", e.getValue("detail").toString())
+            assertEquals("needs-page", e.getValue("kind").jsonPrimitive.content); assertEquals("""{"url":"${site.base}/api/popular?page=3&lang=en","ua":"Test/1.0","about":"site","ask":"list","check":{"kind":"cloudflare","who":"either","asks":"tap"}}""", e.getValue("detail").toString())
         }
         fun code(path: String, body: String) = send(request(path).newBuilder().post(body.toRequestBody()).build()).use { it.code }
         assertEquals(400, code("/popular", "{}")); assertEquals(400, code("/popular", "[")); assertEquals(400, code("/nothing", "{}")); assertEquals(400, code("/setPref", """{"sourceId":"1","key":"x"}"""))
@@ -157,6 +178,8 @@ class ServerTest {
         assertEquals("HTTP/1.1 400 Error", raw("hello\r\n\r\n")); assertEquals("HTTP/1.1 400 Error", raw("GET /health HTTP/1.1\r\n${host}Host: evil.example\r\n\r\n"))
         assertEquals("HTTP/1.1 411 Error", raw("POST /popular HTTP/1.1\r\n${host}Transfer-Encoding: chunked\r\n\r\n")); assertEquals("HTTP/1.1 413 Error", raw("POST /popular HTTP/1.1\r\n${host}Content-Length: 99999999\r\n\r\n"))
         assertEquals("", raw("GET /" + "x".repeat(40_000) + " HTTP/1.1\r\n\r\n"))
+        // Two megabytes are announced without the key: answered at once, and none of them waited for.
+        Socket("127.0.0.1", server.port).use { s -> s.soTimeout = 30_000; s.getOutputStream().write("POST /popular HTTP/1.1\r\nHost: 127.0.0.1:${server.port}\r\nContent-Length: 2000000\r\n\r\n".toByteArray()); assertTrue(s.getInputStream().readBytes().decodeToString().startsWith("HTTP/1.1 403")) }
         assertEquals("true", ask("/health").jsonObject.getValue("ok").toString())
     }
 

@@ -3,11 +3,13 @@
 // The engine's side is core/kt-manga; tests answer with tests/helpers/mangaFake.cjs.
 
 import { getSettings } from '../settings';
+import { after, conduct, MINDED, type LaneOptions } from './conductor';
+import type { Lane } from './pace';
 
 /** `needs-page`: the site wants to see the reader's own browser — the page is shown and the reader passes it; never the app. */
 export type EngineErrorKind = 'needs-page' | 'untrusted' | 'unsupported' | 'own-solver' | 'network' | 'limited' | 'locked' | 'gone' | 'source-error' | 'crashed' | 'no-engine';
 export class EngineError extends Error {
-  constructor(public kind: EngineErrorKind, message: string, public detail: { url?: string; ua?: string; retryAfter?: number; /** What is wrong with a repository (`repos` … `setRepo`). */ repo?: RepoFault } = {}) { super(message); this.name = 'EngineError'; }
+  constructor(public kind: EngineErrorKind, message: string, public detail: { url?: string; ua?: string; retryAfter?: number; /** What is wrong with a repository (`repos` … `setRepo`). */ repo?: RepoFault; /** `needs-page`: which check stands there. */ check?: EngineCheck; /** `source-error`: the site turns this connection, or this country, away. */ why?: 'refused' | 'country'; /** The engine itself ended or did not start. */ ended?: boolean; /** Whose fault: the extension's file could not be had, or its site. */ about?: 'package' | 'site' } = {}) { super(message); this.name = 'EngineError'; }
 }
 
 export interface EngineSource { id: string; name: string; lang: string; home: string; repo: string; pkg: string; version: number; warning: 'safe' | 'mixed' | 'adult'; ownServer: boolean; supported: boolean; why?: string; filters: boolean; prefs: boolean; latest: boolean; icon?: string }
@@ -46,8 +48,12 @@ export interface EngineRepoLook {
   /** How many (and how many for adults) no repository here has yet. */ fresh: number; freshAdult: number;
   /** The repository here with the same address or the same key and list. */ has?: string;
 }
+/** A site's check: `who` passes it (its page by itself, the reader, or either), and what it `asks` for. */
+export interface EngineCheck { /** Its name in site-checks.json; for the log, never shown. */ kind: string; who: 'self' | 'person' | 'either'; asks: 'browser' | 'work' | 'tap' | 'tick' | 'pictures' | 'slide' | 'code' | 'hold' | 'other' }
 /** A site that wants to see its reader; nothing waits for it. */
-export interface EngineWaiting { host: string; url: string; sourceIds: string[]; since: number }
+export interface EngineWaiting { host: string; url: string; sourceIds: string[]; since: number; check?: EngineCheck }
+/** A site that does not answer and has nothing to pass; `until`: when it may be asked again (`limited`). */
+export interface EngineStopped { host: string; why: 'limited' | 'locked' | 'country' | 'refused'; sourceIds: string[]; until?: number }
 /** What the engine's own page says around the site's: written by the app, in its language (views/manga/sitePage.ts). */
 export interface PageWords {
   line: string; note: string; close: string; other?: string;
@@ -67,6 +73,9 @@ export interface MangaEngine {
   /** Fetches the engine the first time (`progress`: 0–1), starts it, and answers when it is ready. */
   start(progress?: (part: number) => void): Promise<void>;
   stop(): Promise<void>;
+  /** Everything it keeps on this machine deleted — extensions, their settings, what sites left, the reader's own
+   *  repositories — but for the chapters that were downloaded. The next question starts it anew. */
+  wipe?(): Promise<void>;
   sources(): Promise<EngineSource[]>;
   popular(sourceId: string, page: number, signal?: AbortSignal): Promise<EngineList>;
   latest(sourceId: string, page: number, signal?: AbortSignal): Promise<EngineList>;
@@ -95,6 +104,8 @@ export interface MangaEngine {
   setRepo(id: string, set: { on: boolean }): Promise<void>;
   /** Sites waiting for the reader, the longest first. */
   waiting(): Promise<EngineWaiting[]>;
+  /** Sites that do not answer now, with nothing for the reader to pass there. */
+  stopped?(): Promise<EngineStopped[]>;
   /** Clears what this site left here (cookies, storage, a sign-in): it asks again next time. */
   forgetSite(host: string): Promise<void>;
 }
@@ -115,13 +126,15 @@ function listening(e: MangaEngine): MangaEngine {
   const made = new Map<PropertyKey, { from: unknown; f: unknown }>();
   return new Proxy(e, { get(t, k) {
     const from = Reflect.get(t, k, t) as unknown; if (typeof from !== 'function') return from; const had = made.get(k); if (had?.from === from) return had.f; const run = from as (...a: unknown[]) => unknown;
-    const f = !TOLD.has(k) ? run.bind(t) : (...args: unknown[]): unknown => {
-      const p = run.apply(t, args); if (k !== 'sources' && getSettings().incognito) return p;
+    const f = !TOLD.has(k) && !MINDED.has(k) ? run.bind(t) : (...args: unknown[]): unknown => {
+      const p = run.apply(t, args); if (MINDED.has(k) && p instanceof Promise) p.then((v) => after(k, args, v), () => undefined); if (!TOLD.has(k) || (k !== 'sources' && getSettings().incognito)) return p;
       if (p instanceof Promise) p.then((answer: unknown) => setTimeout(() => hear({ ask: k as keyof MangaEngine, sourceId: k === 'sources' ? '' : String(args[0]), args, answer })), () => undefined); return p;
     }; made.set(k, { from, f }); return f;
   } });
 }
-const slot = globalThis as { __ktMangaEngine?: MangaEngine }; let eared: MangaEngine | undefined;
+const slot = globalThis as { __ktMangaEngine?: MangaEngine }; let eared: MangaEngine | undefined, lanes: ReturnType<typeof conduct> | undefined;
 /** Where the engine is reached: its two shells put it there, the tests a made-up one. (Put back with its ears on, for
- *  whoever takes it from there.) */
-export function mangaEngine(): MangaEngine | null { const e = slot.__ktMangaEngine; if (!e) return null; if (e !== eared) slot.__ktMangaEngine = eared = listening(e); return eared; }
+ *  whoever takes it from there.) With a lane: in the one line for all questions (conductor.ts); without one, straight. */
+export function mangaEngine(lane?: Lane, o?: LaneOptions): MangaEngine | null {
+  const e = slot.__ktMangaEngine; if (!e) return null; if (e !== eared) { slot.__ktMangaEngine = eared = listening(e); lanes = conduct(eared, { quiet: e }); } return lane ? lanes!(lane, o) : eared!;
+}

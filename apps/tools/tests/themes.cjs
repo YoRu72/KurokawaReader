@@ -183,7 +183,8 @@ const OLD = {
     await go(p, '', '.downloads-view .dl-status');
     const got = await p.evaluate((keys) => { const o = {}; for (const q of keys) { const e = document.querySelector(q); o[q] = e ? getComputedStyle(e).backgroundColor : null; } o.text = getComputedStyle(document.body).color; o.topbarFilter = getComputedStyle(document.querySelector('.topbar')).backdropFilter; return o; }, Object.keys(OLD.default).filter((k) => k !== 'text' && k !== 'topbarFilter'));
     // (0.21: the one change on purpose — a chosen chip and the bottom bar's place a step lighter and cooler, told at a glance.)
-    const SELECTED = { '.chip': 'rgb(58, 64, 75)', '.nav-item.active .nav-pill': 'rgb(58, 64, 75)' };
+    // (The phone's filters are one line of words since: the chosen one is underlined, not filled.)
+    const SELECTED = { '.chip': 'rgba(0, 0, 0, 0)', '.nav-item.active .nav-pill': 'rgb(58, 64, 75)' };
     const diff = Object.entries({ ...OLD.default, ...SELECTED }).filter(([k, v]) => got[k] !== v);
     ok('Expressive 3, in one tap, gives back the old default\'s computed colours exactly (its selected tone a step clearer)', diff.length === 0, JSON.stringify(diff.map(([k]) => [k, got[k]])));
     await ctx.close();

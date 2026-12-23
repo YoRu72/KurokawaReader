@@ -9,7 +9,8 @@
 // see its reader is not asked again by itself. No screen here: views/manga/coverView.ts draws.
 import { upright, worth, type Look } from './coverLook';
 import { MANGA_WAITING, type EngineErrorKind, type EngineManga, type EngineSource, type MangaEngine } from './engine';
-import { adultGenres, isAdult, never, unsure, type Rated } from './rated';
+import { isNever as never } from './policy';
+import { adultGenres, isAdult, unsure, type Rated } from './rated';
 import type { SourceRef, Work } from './types';
 
 /** Who gave it: a catalogue, an extension, or a bare address (`at`). */
@@ -90,7 +91,7 @@ export class Gate {
 
 /* ---------- finding one ---------- */
 /** A cover somebody has; `s`: the extension it is of. */
-export interface Named { by: By; url: string; s?: string; /** Told by an extension: true while its site has works for adults too and says nothing of what this one is. */ mx?: boolean }
+export interface Named { by: By; url: string; s?: string }
 export interface Known { work: CoverWork; covers: Named[]; /** Somebody was busy: worth another question after so long. */ later?: number }
 interface Asked { signal: AbortSignal; prio: number; found?: (c: Named, work?: CoverWork) => void }
 export interface CoverStore {
@@ -171,17 +172,17 @@ export class Covers {
     let best: Found | null = null, over = false, end!: () => void; const enough = new Promise<void>((res) => { end = res; }); const free = d.may({ ...s.work, adult: true }), good = (): boolean => !!best && upright(best.look.w, best.look.h) && best.look.w >= GOOD && (!best.mixed || free);
     /** The best of all found so far, whoever has it. (A bare address of old is the last among equals.) */
     const take = (f: Found | null): void => { if (!f || over || (best && worth(f.look) <= worth(best.look) && !(best.by === 'at' && f.by !== 'at' && worth(f.look) >= worth(best.look) * 0.9))) return; best = f; if (!had) { this.lost.delete(s.key); tell(got(f)); } if (good()) end(); };
-    /** (Only a site that has works for adults too had it, and now somebody else has it as well, or says what it is.) */
+    /** (Only a site that has works for adults too had it, and now a catalogue has rated it, or a site without such works has it as well.) */
     const vouch = (): void => { if (r.sure) return; r.sure = true; if (!best?.mixed || over) return; best = { ...best, mixed: undefined }; if (!had) tell(got(best)); if (good()) end(); };
-    const one = async (c: Named, refs?: readonly SourceRef[]): Promise<void> => { const p = over || good() ? null : placeOf(c.url); if (!p || (p.host && (tried.has(p.url) || !tried.add(p.url)))) return; take(await this.marked(r, c.by === 'src' || p.by === 'at' || p.by === 'src' ? await this.atHand(r, { ...p, ...(c.s ? { source: c.s } : {}) }, refs) : await this.open(r, p), c, refs ?? s.work.sourceRefs)); };
+    const one = async (c: Named, refs?: readonly SourceRef[]): Promise<void> => { if (c.s && !r.sure && (await this.kinds([c.s]))[0] === 'safe') vouch(); const p = over || good() ? null : placeOf(c.url); if (!p || (p.host && (tried.has(p.url) || !tried.add(p.url)))) return; take(await this.marked(r, c.by === 'src' || p.by === 'at' || p.by === 'src' ? await this.atHand(r, { ...p, ...(c.s ? { source: c.s } : {}) }, refs) : await this.open(r, p), c, refs ?? s.work.sourceRefs)); };
     /** (What was learnt of it says that it may not be shown here: nothing of it stays.) */
     const forbid = async (w: CoverWork): Promise<void> => { if (r.no) return; over = r.no = true; best = null; end(); this.lost.add(s.key); d.barred?.(s.key); await d.store.drop(s.key); await d.store.setNote(s.key, { at: d.now(), sig: sigOf(s.work), ...(never(w) ? { x: 2 as const } : isAdult(w) ? { x: 1 as const } : { next: d.now() + 7 * DAY }) }); };
     /** (For adults, and they are shown now: known the next time too, when they may not be.) */
     const grown = async (w: CoverWork): Promise<void> => { if (r.x || !isAdult(w)) return; r.x = true; if (r.put) await this.known(s.key); };
-    const opening: Promise<unknown>[] = [], found = (c: Named, known?: CoverWork): void => { if (known && !d.may(known)) { opening.push(forbid(known)); return; } if (c.mx === false || (known && rated(known))) vouch(); opening.push(one(c).catch(() => undefined)); }, drain = async (): Promise<void> => { for (let i = 0; i < opening.length; i++) await opening[i]; };
+    const opening: Promise<unknown>[] = [], found = (c: Named, known?: CoverWork): void => { if (known && !d.may(known)) { opening.push(forbid(known)); return; } if (known && rated(known)) vouch(); opening.push(one(c).catch(() => undefined)); }, drain = async (): Promise<void> => { for (let i = 0; i < opening.length; i++) await opening[i]; };
     const later = (e: unknown): null => { if (signal.aborted) throw gone(); if (!aborted(e)) r.later ||= HOUR; return null; };
     try {
-      const before = s.lib ? await d.recall(s.key) : [], hand = s.work.cover; const mine = async (): Promise<void> => { for (const c of [...before, ...(hand ? [{ by: 'at', url: hand } as Named] : [])]) { if (c.mx === false) vouch(); await one(c, s.work.sourceRefs); if (good()) return; } };
+      const before = s.lib ? await d.recall(s.key) : [], hand = s.work.cover; const mine = async (): Promise<void> => { for (const c of [...before, ...(hand ? [{ by: 'at', url: hand } as Named] : [])]) { await one(c, s.work.sourceRefs); if (good()) return; } };
       const learn = async (): Promise<void> => { const k = await d.know(s.work, { signal, get prio() { return over || good() ? 2 : ask; }, found }).catch(later); if (!k) return; if (k.later) r.later ||= k.later; else d.hosts.hear(d.now()); if (d.may(k.work)) { await grown(k.work); if (rated(k.work)) vouch(); k.covers.forEach((c) => found(c)); return; } await forbid(k.work); };
       const wide = async (): Promise<void> => { if (good() || over) return; const [, all] = await Promise.all([this.others(r, s.work, found), d.hunt(s.work, { signal: side.signal, prio: ask, found }).catch(later)]); if (all === false) r.later ||= 6 * HOUR; };
       const all = async (): Promise<void> => {
@@ -236,10 +237,10 @@ export class Covers {
   /** The address at hand: as the engine signed it, through the extension of that site, else as it is. */
   private async atHand(r: Run, p: Place, refs: readonly SourceRef[] = r.s.work.sourceRefs): Promise<Found | null> { const f = await this.near(r, p, refs), s = f?.s ?? p.source; return f && s ? { ...f, by: 'src', s } : f; }
   /** An extension told it, or it came with a work read there, whichever way it was fetched: from a site that has works for
-   *  adults too it is unsure, till somebody vouches for the work (policy.ts unsure). */
+   *  adults too it is unsure. That site's own harmless tags say nothing of the picture (such sites call them «Drama»). */
   private async marked(r: Run, f: Found | null, c: Named, refs: readonly SourceRef[]): Promise<Found | null> {
-    if (!f || r.sure || c.mx === false || (c.by !== 'src' && c.by !== 'at')) return f;
-    const k = c.mx ? ['mixed'] : await this.kinds(c.s ? [c.s] : refs.map((x) => x.sourceId)); return k.includes('mixed') && !k.includes('safe') && !r.sure ? { ...f, mixed: true } : f;
+    if (!f || r.sure || (c.by !== 'src' && c.by !== 'at')) return f;
+    const k = await this.kinds(c.s ? [c.s] : refs.map((x) => x.sourceId)); return k.includes('mixed') && !k.includes('safe') && !r.sure ? { ...f, mixed: true } : f;
   }
   private kinds(ids: readonly string[]): Promise<(string | undefined)[]> { const d = this.d; return Promise.all(ids.map(async (id) => (d.warns ? d.warns(id) : (await d.source(id))?.warning))); }
   private async near(r: Run, p: Place, refs: readonly SourceRef[]): Promise<Found | null> {
@@ -256,7 +257,7 @@ export class Covers {
   private async others(r: Run, w: CoverWork, found: (c: Named, known?: CoverWork) => void): Promise<void> {
     const d = this.d, e = d.engine(); if (!e || !w.sourceRefs.length || (r.note.asked && d.now() - r.note.asked < 7 * DAY)) return; const own: [EngineSource, string][] = [];
     for (const x of w.sourceRefs) { if (own.length >= 3) break; const s = await d.source(x.sourceId); if (s) own.push([s, x.url]); } if (own.length) r.note.asked = d.now();
-    await Promise.all(own.map(async ([s, url]) => { try { const ask = (): Promise<EngineManga> => e.details(s.id, url, r.signal), m = await (d.turn ? d.turn(s, r, ask) : ask()); d.hosts.hear(d.now()); d.went(s, 'ok'); if (m.cover) found({ by: 'src', url: m.cover, s: s.id, mx: s.warning === 'mixed' && !m.genres?.length }, adultGenres(m.genres) ? { ...w, adult: true } : undefined); } catch (x) { this.fell(r, s, x); } }));
+    await Promise.all(own.map(async ([s, url]) => { try { const ask = (): Promise<EngineManga> => e.details(s.id, url, r.signal), m = await (d.turn ? d.turn(s, r, ask) : ask()); d.hosts.hear(d.now()); d.went(s, 'ok'); if (m.cover) found({ by: 'src', url: m.cover, s: s.id }, adultGenres(m.genres) ? { ...w, adult: true } : undefined); } catch (x) { this.fell(r, s, x); } }));
   }
   /** (`tell`: a better one than the kept copy; without that each was told as it came.) */
   private async known(key: string): Promise<void> { const n = await this.d.store.note(key); if (n && !n.x) await this.d.store.setNote(key, { ...n, x: 1 }); }

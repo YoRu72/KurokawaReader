@@ -26,7 +26,6 @@ import { netFail, pagedGrid } from '../ui/pagedGrid';
 
 export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist' | 'downloads' | 'disk';
 const TAB_KEY = 'kt.tv.tab'; const PREF_KEY = 'kt.tv.discover';
-const genreName = (g: string): string => { const k = `tvGenre_${g.replace(/[^a-zA-Z]/g, '')}`; const v = t(k as 'tvFilm'); return v && v !== k ? v : g; };
 /** The tab last on the screen, however it was opened: what the search covers, and goes back to (as views/anime.ts). */
 let lastTab: TvTab | null = null;
 const underSearch = (): TvTab => { const from = lastTab ?? (localStorage.getItem(TAB_KEY) as TvTab | null); return from && from !== 'search' ? from : 'discover'; };
@@ -62,8 +61,8 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue' | 'by', q?: 
   const stored = localStorage.getItem(TAB_KEY) as TvTab | null;
   let current: TvTab = tab ?? ((stored === 'search' ? null : stored) ?? 'discover');
   const body = h('div', { class: 'body anime-body tv-body' }); const chips = tabLine(h('div', { class: 'chips filter-chips' }), body);
-  const go = (k: TvTab) => { current = k; try { if (k !== 'search') localStorage.setItem(TAB_KEY, k); } catch { /* none */ } navigate(`/tv?tab=${k}`, true); draw(); };
-  const find = pc ? null : searchButton(() => current === 'search', (on) => go(on ? 'search' : underSearch()), true);
+  const go = (k: TvTab) => { if (k === 'search' && current !== k) lastTab = current; current = k; try { if (k !== 'search') localStorage.setItem(TAB_KEY, k); } catch { /* none */ } navigate(`/tv?tab=${k}`, true); draw(); };
+  const find = pc ? null : searchButton(() => current === 'search', (on, over) => go(on ? 'search' : (over as TvTab | undefined) ?? underSearch()), true);
   const root = h('div', { class: 'view tv-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navTv'))), h('div', { class: 'topbar-actions' }, find?.el ?? null, iconButton('settings', t('settings'), () => navigate('/settings/tv')))), chips, body) as HTMLElement & { dispose?: () => void };
   let token = 0;
   const TABS: [TvTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ['browse', t('tvBrowse'), 'grid'], ['schedule', t('animeSchedule'), 'clock'], ...(pc ? [] : [['search', t('search'), 'search'] as [TvTab, string, string]]), ['watchlist', t('tvWatchlist'), 'bookmark'], ...(window.kurokawaTools || ktPlugin() ? [['disk', t('dskTab'), 'storage'] as [TvTab, string, string]] : []), ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['downloads', t('navDownloads'), 'download'] as [TvTab, string, string]] : [])];

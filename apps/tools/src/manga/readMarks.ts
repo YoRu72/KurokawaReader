@@ -7,7 +7,7 @@ import type { ChapterKey, ChapterRow } from './types';
 /** As kept: whole chapters as ranges ('1-24,26'), those of volumes that count for themselves by volume, the rest by key. */
 export interface MarksData { n?: string; v?: Record<string, string>; o?: ChapterKey[]; /** Made while the numbers began again in every volume. */ r?: 1 }
 
-const PLAIN = /^n:(\d+)$/, INVOL = /^v([^/]+)\/n:(\d+)$/; const MOST = 20_000;
+const PLAIN = /^n:(\d+)$/, INVOL = /^v([^/]+)\/n:(\d+)$/; const PACK = /^x:(v[^/]+\/)?(\d+)-(\d+)$/; const MOST = 20_000;
 export function toRanges(s: ReadonlySet<number>): string {
   const a = [...s].sort((x, y) => x - y), out: string[] = []; for (let i = 0; i < a.length; i++) { let j = i; while (a[j + 1] === a[j] + 1) j++; out.push(j > i ? `${a[i]}-${a[j]}` : `${a[i]}`); i = j; } return out.join(',');
 }
@@ -65,6 +65,8 @@ export class ReadMarks {
       const whole = parentOf(r); if (whole && this.has(whole.key)) { this.put(whole.key, false); for (const p of whole.parts ?? []) if (p.key !== r.key) this.put(p.key); }
       clear(r); for (const p of r.parts ?? []) clear(p); if (holds(r)) for (let n = r.spans![0]; n <= r.spans![1]; n++) this.put(`${countOf(r.key)}n:${n}`, false);
       for (const x of t.rows) if (within(r, x)) clear(x);
+      // (A file of several chapters with this one in it is not read any more; the others of it stay so.)
+      if (r.number !== null) for (const k of [...this.o]) { const p = PACK.exec(k); if (p && (p[1] ?? '') === countOf(r.key) && r.number >= Number(p[2]) && Math.floor(r.number) <= Number(p[3])) this.o.delete(k); }
     }
   }
   /** The numbers turned out to begin again in every volume, or not to: the marks go to the same chapters by their place.

@@ -27,9 +27,13 @@ interfaces.
 | xmlutil | Apache-2.0 |
 | apksig | Apache-2.0 |
 | quickjs-java: compiled against, not part of what is shipped | Apache-2.0 |
-| On a computer: quickjs-kt (with QuickJS, MIT, and c-vector, MIT) | Apache-2.0 |
+| quickjs-kt (with QuickJS, MIT, and c-vector, MIT) | Apache-2.0 |
 | On a computer: TwelveMonkeys ImageIO, for JPEG and WebP | BSD-3-Clause |
 | On a computer: a part of OpenJDK 21 as Eclipse Temurin builds it, made by `jlink`; its texts are in the pack's `runtime/legal` | GPL-2.0 with the Classpath Exception |
+
+On a phone OkHttp's own reader of the public suffix list is replaced by a small one of ours
+(`engine-android/src/main/java/okhttp3/internal/publicsuffix`): the list comes with the engine, not with the application.
+D8 (part of R8, BSD-3-Clause) turns the classes into Android's kind when the pack is built, and is not in it.
 
 Their texts are in [LICENSES](LICENSES), and go with the engine in its pack (`licences/`).
 

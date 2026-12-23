@@ -4,17 +4,17 @@
 //   · its page is shown only for what the reader has just tapped, when nobody else has it — one page, never two;
 //   · once the reader has come through, the call they made is made again, once. Refused again, the page is not shown by
 //     itself a second time: they choose (views/manga/sitePage.ts);
-//   · refused twice though they passed, the site is left alone for a day.
+//   · refused twice though they passed, the site is left alone for a day, and its page is offered in the browser.
 // Work in the background has no way in here: it notes that the site waits, and goes on elsewhere.
 // What is known is kept per site (manga/sites.ts): one pass is good for every source that stands on it (manga/passes.ts).
-import { MANGA_WAITING, type EngineError, type EngineSource, type EngineWaiting, type MangaEngine, type PageResult, type PageWords } from './engine';
+import { MANGA_WAITING, type EngineCheck, type EngineError, type EngineSource, type EngineWaiting, type MangaEngine, type PageResult, type PageWords } from './engine';
 import { bareHost, reaches, siteOf } from './sites';
 
 export const wantsPage = (e: unknown): boolean => (e as Partial<EngineError>)?.kind === 'needs-page';
 
 /* ---------- what is known of a site (of this device: never in a backup) ---------- */
 const KEY = 'kt.cache.mangaSites'; const DAY = 86_400_000;
-interface Known { /** The reader came through at this time, and the site has kept it so far. */ ok?: number; /** Refused, though the reader came through. */ no?: number; /** Left alone until then. */ rest?: number; /** How far a pass reaches here, where that is known: `.site.example`, or one host of it. */ on?: string[] }
+interface Known { /** The reader came through at this time, and the site has kept it so far. */ ok?: number; /** Refused, though the reader came through: how often, and when last. */ no?: number; noAt?: number; /** Left alone until then. */ rest?: number; /** How far a pass reaches here, where that is known: `.site.example`, or one host of it. */ on?: string[] }
 const all = (): Record<string, Known> => { try { const j: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return j && typeof j === 'object' && !Array.isArray(j) ? (j as Record<string, Known>) : {}; } catch { return {}; } };
 function put(host: string, k: Known | null): void { const j = all(); if (k) j[host] = k; else delete j[host]; try { localStorage.setItem(KEY, JSON.stringify(j)); } catch { /* only a hint is lost */ } }
 /** Under which name an address is known: its site, or its own host where the site's pass is known not to reach it.
@@ -36,10 +36,16 @@ export function noteReach(address: string, on?: string[]): void { const s = site
 export function notePass(address: string, now = Date.now()): void { const key = siteKey(address); put(key, { ok: now, on: all()[key]?.on }); }
 /** The site let this host in and still refuses another one of its own: a pass reaches no further than its host. */
 export function noteNarrow(address: string): void { const h = bareHost(address), s = siteOf(h); put(s, { ...all()[s], on: [h], ...(h === s ? {} : { ok: undefined }) }); }
-/** Refused though the reader came through; the second time it is left alone for a day, and then no longer waits for them. */
-export function noteNo(address: string, now = Date.now()): Known { const key = siteKey(address), was = all()[key]; const k: Known = { no: (was?.no ?? 0) + 1, on: was?.on }; if (k.no! >= 2) { k.no = 0; k.rest = now + DAY; } put(key, k); if (k.rest && typeof window !== 'undefined') window.dispatchEvent(new Event(MANGA_WAITING)); return k; }
+/** Refused though the reader came through; the second time (within a day) it is left alone for a day, and then no longer waits for them. */
+export function noteNo(address: string, now = Date.now()): Known { const key = siteKey(address), was = all()[key]; const k: Known = { no: (was?.no && now - (was.noAt ?? now) < DAY ? was.no : 0) + 1, noAt: now, on: was?.on }; if (k.no! >= 2) { k.no = 0; k.rest = now + DAY; } put(key, k); if (k.rest && typeof window !== 'undefined') window.dispatchEvent(new Event(MANGA_WAITING)); return k; }
 /** «Forget this site», or «Try again» on one that rests: every host of it. */
 export const forgetKnown = (address: string): void => { const s = siteOf(address); for (const h of Object.keys(all())) if (siteOf(h) === s) put(h, null); };
+
+/* ---------- which check it was ---------- */
+/** By site, as long as the app runs: what is said around a site's page goes by it (checkWords.ts). */
+const checks = new Map<string, EngineCheck>();
+export function noteCheck(address: string, c: EngineCheck | undefined): void { const s = siteOf(address); if (c && s) checks.set(s, c); }
+export const checkAt = (address: string): EngineCheck | undefined => checks.get(siteOf(address));
 
 /* ---------- others first ---------- */
 export type Got<S, T> = { from: S; got: T } | { waiting: { source: S; error: EngineError }[]; failed: { source: S; error: unknown }[] };

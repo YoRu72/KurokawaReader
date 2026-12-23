@@ -14,8 +14,8 @@ import { lasting, type Known, type CoverWork, type Named } from './coverOf';
 import type { EngineErrorKind, EngineSource, MangaEngine } from './engine';
 import { sourceFacts } from './facts';
 import { keep, type Keep } from './keep';
-import { carried } from './policy';
-import { isAdult, never, ratingOf } from './rated';
+import { carried, isNever as never } from './policy';
+import { isAdult, ratingOf } from './rated';
 import type { SourceRef, Work, WorkFacts } from './types';
 import { normTitle, readTitle } from './titles';
 import { buildWorks, type HandLinks } from './works';
@@ -209,8 +209,8 @@ type Ask = (who: string, id: string, f: () => Promise<readonly (WorkFacts | null
 const rested = (ms: number, signal: AbortSignal): Promise<void> => new Promise((res) => { if (signal.aborted) { res(); return; } const off = (): void => { clearTimeout(t); signal.removeEventListener('abort', off); res(); }, t = setTimeout(off, ms); signal.addEventListener('abort', off); });
 const isCatalogue = (f: WorkFacts): boolean => f.from === 'al' || f.from === 'md' || f.from === 'mb';
 /** Their covers, a catalogue's before an extension's. */
-const named = (l: readonly WorkFacts[]): Named[] => l.filter((f) => f.cover).map((f): Named => ({ by: isCatalogue(f) ? (f.from as 'al' | 'md' | 'mb') : 'src', url: f.cover!, ...(f.ref ? { s: f.ref.sourceId, mx: !!f.ref.mixed } : {}) })).sort((a, b) => Number(a.by === 'src') - Number(b.by === 'src'));
-function tell(got: { work: Work; mine: readonly WorkFacts[] }, told: Set<string>, o: Want): void { if (o.found) for (const c of named(got.mine)) if (!told.has(c.url)) { told.add(c.url); o.found(c, got.work); } }
+const named = (l: readonly WorkFacts[]): Named[] => l.filter((f) => f.cover).map((f): Named => ({ by: isCatalogue(f) ? (f.from as 'al' | 'md' | 'mb') : 'src', url: f.cover!, ...(f.ref ? { s: f.ref.sourceId } : {}) })).sort((a, b) => Number(a.by === 'src') - Number(b.by === 'src'));
+function tell(got: { work: Work; mine: readonly WorkFacts[] }, told: Set<string>, o: Want): void { if (o.found) for (const c of named(got.mine)) { const id = `${c.s ?? c.by} ${c.url}`; if (!told.has(id)) { told.add(id); o.found(c, got.work); } } }
 /** The work as it is kept, and what its own page says of it now, as one. */
 function own(w: Work, page?: WorkFacts): WorkFacts { const f = factsOfWork(w); if (!page) return f; const has = new Set(page.titles.map((t) => normTitle(t.text))); return { ...page, full: true, ids: { ...f.ids, ...page.ids }, titles: [...page.titles, ...f.titles.filter((t) => !has.has(normTitle(t.text))).map((t) => (page.titles.length ? { ...t, kind: 'alt' as const } : t))], authors: page.authors.length ? page.authors : f.authors }; }
 /** Put with what is known; an entry's own page takes the place of what a list said of it. */

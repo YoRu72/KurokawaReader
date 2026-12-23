@@ -55,6 +55,10 @@ const TASKS = [['a', 'glass-harbour-s01e01.mkv', 'downloading'], ['b', 'orbit.mp
     ok(`${T}: next time what was used is first`, (await rows())[0] === 'dl:b', await rows());
     await p.keyboard.press('Control+KeyK'); await wait(400); const again = !!(await p.$('.cmd-box:not(.closing)')); await p.keyboard.press('Control+KeyK'); await p.waitForSelector('.cmd-box .cmd-row'); await p.keyboard.press('Escape'); await wait(400);
     ok(`${T}: Ctrl+K again and Esc close it`, !again && !(await p.$('.cmd-box:not(.closing)')));
+    // (A section locked by parental controls: not named, nor looked in.)
+    await p.evaluate(() => { localStorage.setItem('kt.parental', JSON.stringify({ p1: { pin: { salt: 'x', hash: 'y', iter: 1 }, tabs: ['tv', 'downloads'] } })); });
+    await blur(); await p.keyboard.press('Control+KeyK'); await p.waitForSelector('.cmd-box .cmd-row'); await wait(400); const locked = await rows(); await type('orbit'); const locked2 = await rows(); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.evaluate(() => localStorage.removeItem('kt.parental')); await wait(300);
+    ok(`${T}: a locked section is not named, its downloads neither`, !locked.some((x) => /^place:(tv|downloads)/.test(x)) && locked.includes('place:anime') && !locked2.some((x) => /^dl:|^find:tv/.test(x)), { locked, locked2 });
     // ---- «?»
     await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.task-card'); await wait(400); await blur(); await p.keyboard.press('Shift+Slash'); await p.waitForSelector('.key-hints .kh-row');
     const kh = await p.evaluate(() => [...document.querySelectorAll('.key-hints .kh-col')].map((c) => c.querySelectorAll('.kh-row').length)); ok(`${T}: «?»: this page's keys and the app's`, kh.length === 2 && kh[0] >= 8 && kh[1] >= 8, kh);

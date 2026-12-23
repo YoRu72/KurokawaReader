@@ -22,7 +22,8 @@ import { sameAuthors } from './titles';
 import { keysOf, type Asked as Wanted, type Maybe } from './works';
 
 export type { Rating, Stamp, Held, LeftOut };
-export { never, ratingOf } from './rated';
+export { barsKnown, never, ratingOf } from './rated';
+export { chapterShown, chaptersShown, listsShown, rowsShown, wouldGo } from './chapterRule';
 /** Whether it is for adults, by anything known of it. */
 export const isAdult = (w: About): boolean => forWhom(w) === 'adult';
 /** `browse`: Discover, Search, a source's list, related works, a person's works. `library`: what the reader added, read or
@@ -85,9 +86,11 @@ function isLeftOut(w: Rated, h: Held): boolean {
 }
 /** Whether a work may be there at all. `asked`: the search it answers, which may lift what is always left out. */
 export function mayShow(w: Asked, place: Place, asked?: MangaQuery): boolean {
-  if (barred(allWords(w)) || (!adultOn() && isAdult(w))) return false;
+  if (isNever(w) || (!adultOn() && isAdult(w))) return false;
   return place === 'library' || !!w.mine || !isLeftOut(w, heldFor(asked));
 }
+/** Never shown, asked for or kept, by anybody's word on it. */
+export const isNever = (w: Asked): boolean => barred(allWords(w));
 /** Of anything that names a work (rows of the history, updates, items of a list), those whose work may be there. */
 export const visible = <T>(list: readonly T[], place: Place, work: (x: T) => Asked, asked?: MangaQuery): T[] => list.filter((x) => mayShow(work(x), place, asked));
 /** A work that may be there, without the entries of sources that may not (`no`: also without these). */

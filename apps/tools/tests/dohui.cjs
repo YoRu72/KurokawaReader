@@ -49,7 +49,7 @@ const STATUS = `(() => { const ids = ['cloudflare','google','quad9','adguard','a
     check('the first marked «asked first»', !!(await p.$('#privacy .doh-hrow[data-id="cloudflare"] .doh-first')));
     check('a filter said (Quad9 blocks malware)', /malware|البرمجيات الخبيثة/.test(rows[1].txt), rows[1]);
     const sw = p.locator('#privacy .switch-row', { hasText: W('system’s DNS', 'DNS النظام') });
-    check('the system-DNS switch, off by default, explained', (await sw.count()) === 1 && !(await sw.locator('input').isChecked()) && /privacy|safer|أكثر أمانًا/.test(await sw.innerText()));
+    check('the system-DNS switch, off by default, explained', (await sw.count()) === 1 && !(await sw.locator('input').isChecked()) && /Safer off|أكثر أمانًا/.test(await sw.innerText()));
     check('the phone\'s hello-split row is here', /Split the TLS hello|TLS/.test(await p.$eval('#privacy', (e) => e.innerText)));
     const cover = await p.$$eval('#privacy .doh-cover-list li', (e) => e.map((x) => x.className)); check('what goes through DoH on the phone: seven lines — HTTP trackers the engine\'s own, cloud accounts the system\'s, UDP trackers left out when unanswered', cover.length === 7 && cover.includes('c-engine') && cover.includes('c-system') && cover.includes('c-yesDrop') && !cover.includes('c-hidden'), cover);
     await shot(p.locator('#privacy'), 'phone-settings');

@@ -303,10 +303,12 @@ export const findWords = (t: string): string[] => { const l = [...longWords(t)].
 
 /* ---------- who made it ---------- */
 /** Sites for comics and houses that stand where the artist should: nobody made a work because of them. */
-const HOUSES = new RegExp('^(?:top ?toon|toomics|lezhin(?: comics)?|bomtoon|tappytoon|tapas|(?:line |naver )?webtoons?|naver(?: webtoon)?|kakao ?(?:page|webtoon|entertainment)?|daum(?: webtoon)?|ridi(?:books)?|manta(?: comics)?|pocket ?comics|comico|piccoma|kuaikan(?: manhua| comics)?|bili ?bili(?: comics| manga)?|tencent(?: comics| animation(?: and comics)?)?|ac ?qq|ink ?r|mangatoon|webcomics|red ?ice(?: studio)?|redice studio|contents ?lab\\.? ?blue|ylab|copin(?: comics)?|mr\\.? ?blue|peanu ?toon|anytoon|shueisha|kodansha|kadokawa|shogakukan|square enix|탑툰|투믹스|레진(?:코믹스)?|네이버(?: ?웹툰)?|카카오(?:페이지|웹툰)?|레드아이스(?: ?스튜디오)?|봄툰|리디|腾讯动漫|騰訊動漫|快看漫画|哔哩哔哩漫画)$', 'u');
+const HOUSES = new RegExp('^(?:top ?toon|toomics|lezhin(?: comics)?|bomtoon|tappytoon|tapas|(?:line |naver )?webtoons?|naver(?: webtoon)?|kakao ?(?:page|webtoon|entertainment)|daum(?: webtoon)?|ridi(?:books)?|manta(?: comics)?|pocket ?comics|comico|piccoma|kuaikan(?: manhua| comics)?|bili ?bili(?: comics| manga)?|tencent(?: comics| animation(?: and comics)?)?|ac ?qq|ink ?r|mangatoon|webcomics|red ?ice(?: studio)?|redice studio|contents ?lab\\.? ?blue|ylab|copin(?: comics)?|mr\\.? ?blue|peanu ?toon|anytoon|shueisha|kodansha|kadokawa|shogakukan|square enix|탑툰|투믹스|레진(?:코믹스)?|네이버(?: ?웹툰)?|카카오(?:페이지|웹툰)|레드아이스(?: ?스튜디오)?|봄툰|리디|腾讯动漫|騰訊動漫|快看漫画|哔哩哔哩漫画)$', 'u');
 /** A name that stands on every such upload, and nobody's. */
 const NOBODYS = /^(?:(?:pixiv )?fan ?box|fantia|patreon|fansly|only ?fans|pixiv|various|artist ?cg|fakku|irodori comics)$/;
-export const isHouse = (name: string): boolean => { const n = fold(name).replace(/[.,]/g, '').trim(); return HOUSES.test(n) || NOBODYS.test(n); };
+/** Houses whose name alone is a person's as well («kakao» draws manga): a house only beside a webtoon. */
+const EITHER = /^(?:kakao|카카오)$/u;
+export const isHouse = (name: string, webtoon = false): boolean => { const n = fold(name).replace(/[.,]/g, '').trim(); return HOUSES.test(n) || NOBODYS.test(n) || (webtoon && EITHER.test(n)); };
 /** More people than make one story: a book by many, of which one in common says nothing. */
 export const CROWD = 6;
 

@@ -12,6 +12,7 @@ import type { ChapterRow, Lang, Work } from '../../manga/types';
 import { versionTags, type VerTag } from '../../manga/verTags';
 import { preferUncensored, prefersUncensored } from '../../manga/workStore';
 import { ranked, uploadsOf, type LangSpan, type Mirrors, type Spot, type Taste, type Upload } from '../../manga/workRows';
+import { partHead } from './partUi';
 import { bdiLang, face, iso, nPages, num, openBook, spanText, switchRow, type Key } from './workUi';
 
 export interface PanelNow {
@@ -83,17 +84,17 @@ export class ReleasePanel {
     const look = u.access === 'open' ? iconButton('images', t('pkOpenOf', { x: iso(lead) }), () => this.o.peek(this.row!, (on && u.spots.find((s) => s.sourceId === this.from)) || u.spots[0], u, this.uploads)) : null; if (look) look.dataset.at = `p${u.key}`;
     const card = h('div', { class: `mw-up ${on ? 'on' : ''}` }, h('div', { class: 'mw-up-top' }, head, look)); if (one || !on) return card;
     card.append(h('div', { class: 'mw-spots', role: 'radiogroup', 'aria-label': lead }, ...u.spots.map((s) => { const n = names(s.sourceId), sp = this.inline ? undefined : now.span(s.sourceId, u.lang), is = this.from ? s.sourceId === this.from : s === u.spots[0];
-      return h('button', { type: 'button', class: 'mw-spot', role: 'radio', 'aria-checked': String(is), 'data-at': `s${s.sourceId}`, onclick: pick(s.sourceId) }, face(n), h('span', { class: 'grow mw-line' }, h('b', { dir: 'auto' }, n.name), sp ? h('small', null, spanText(sp, true)) : null), dot(is)); }))); return card;
+      return h('button', { type: 'button', class: 'mw-spot', role: 'radio', 'aria-checked': String(is), 'data-at': `s${s.sourceId}`, onclick: pick(s.sourceId) }, face(n), h('span', { class: 'grow mw-line' }, h('b', { dir: 'auto' }, n.name), sp ? h('small', null, spanText(sp, true, !!this.row?.piece)) : null), dot(is)); }))); return card;
   }
 
   private download(row: ChapterRow, now: PanelNow, chosen: { upload: Upload; spot: Spot } | null): HTMLElement {
     const vol = row.volume && row.volume !== 'none' ? row.volume : null; const inVol = vol ? now.table.rows.filter((r) => r.volume === vol) : [];
     const add = (rows: readonly ChapterRow[], choice?: Choice) => async (e: Event): Promise<void> => {
       const b = e.currentTarget as HTMLButtonElement; b.disabled = true;
-      try { const p = planOf(now.work, now.table, rows, { title: now.title, prefs: now.taste, ...(choice ? { choice } : {}) }); if (p.jobs.length) await addJobs(p.jobs); toast(p.chapters ? t('mwDlAdded', { n: num(p.chapters) }) : t('mwDlHad')); if (p.chapters) b.classList.add('did'); } catch { toast(t('mwDlFail'), 'error', 4000); } finally { b.disabled = false; }
+      try { const p = planOf(now.work, now.table, rows, { title: now.title, prefs: now.taste, ...(choice ? { choice } : {}) }); if (p.jobs.length) await addJobs(p.jobs); toast(p.chapters ? t('mwDlAdded', { n: num(p.chapters) }) : t(p.have ? 'mwDlHad' : 'mangaNoChapters')); if (p.chapters) b.classList.add('did'); } catch { toast(t('mwDlFail'), 'error', 4000); } finally { b.disabled = false; }
     };
     return h('div', { class: 'mw-dlrow' }, h('span', null, t('download')), h('div', { class: 'segmented small', role: 'group', 'aria-label': t('download') },
-      h('button', { type: 'button', 'data-dl': 'one', class: 'main', disabled: !chosen || chosen.upload.access !== 'open', onclick: add([row], chosen?.spot.choice) }, t('mwDlThis')),
+      h('button', { type: 'button', 'data-dl': 'one', class: 'main', disabled: !chosen || chosen.upload.access !== 'open', onclick: add([row], chosen?.spot.choice) }, partHead(row) ?? t('mwDlThis')),
       vol && inVol.length > 1 ? h('button', { type: 'button', 'data-dl': 'volume', onclick: add(inVol) }, t('mwVolumeN', { n: num(vol) })) : null,
       now.table.rows.length > 1 ? h('button', { type: 'button', 'data-dl': 'all', onclick: () => this.o.all(row) }, t('mwDlAll')) : null));
   }

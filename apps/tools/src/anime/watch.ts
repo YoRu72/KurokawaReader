@@ -128,7 +128,10 @@ async function animeTarget(a: Anime, ep: number, title: string, after?: () => vo
 /** A torrent's files seen: which episodes of the show it holds, kept with the release picked (streams/batch.ts). */
 function filesKnown(id: number, x: Task, hash: string, ep: number, ref: ShowRef): void {
   const vids = x.files.filter((f) => isVideo(f.path)); const fe = (x.meta as { fileEps?: FileEps } | undefined)?.fileEps ?? fileEpsOf(x.files, ref);
-  noteFiles(`anime:${id}`, hash, vids.length, vids.flatMap((f) => fe[String(f.index)] ?? []).map((n) => ({ episode: n })), { episode: ep || undefined });
+  const eps = vids.flatMap((f) => fe[String(f.index)] ?? []);
+  // (The episode is in it and the numbers do not say so: they count otherwise than the show — nothing told by them.)
+  const odd = !!ep && !eps.includes(ep) && episodeFile(x, ep, ref) >= 0;
+  noteFiles(`anime:${id}`, hash, vids.length, odd ? [] : eps.map((n) => ({ episode: n })), { episode: ep || undefined });
 }
 /** An episode as picking by itself sees it, by its show's id (the player's stream switcher, src/player/pc/streams.ts). */
 export async function animeWatchTarget(anilistId: number, ep: number): Promise<import('../streams/autoplay').WatchTarget> {
@@ -226,7 +229,7 @@ export async function watchWith(o: { title: string; have?: () => Promise<Task | 
         const fi = chosen?.fileIdx !== undefined && x.files.some((f) => f.index === chosen!.fileIdx) ? chosen.fileIdx : o.pick(x, chosen);
         // (No file of this episode: another episode is never played in its place. What was added for it goes.)
         if (fi < 0) {
-                    if (madeHere) { await eng.remove(x.id, true).catch(() => undefined); K.unmark(x.id); } taskId = ''; madeHere = false; if (my !== gen) return;
+          if (madeHere) { await eng.remove(x.id, true).catch(() => undefined); K.unmark(x.id); } taskId = ''; madeHere = false; if (my !== gen) return;
           if (o.startup?.fail(t('releaseLacks'))) { stop(); start.close(); return; }
           if (o.lacks) { stop(); start.close(); o.lacks(); } else fail(t('releaseLacks'), false);
           return;

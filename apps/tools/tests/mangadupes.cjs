@@ -9,7 +9,7 @@ const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringif
 /** Rows that must hold one by one: only what does not is said. */
 const table = (what, rows) => { const bad = rows.filter(([, got, want]) => JSON.stringify(got) !== JSON.stringify(want)); ok(`${what} (${rows.length})`, !bad.length, bad); };
 (async () => {
-  const out = await esb.build({ stdin: { contents: `export * from './titles'; export * from './facts'; export * from './works';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, logLevel: 'error' });
+  const out = await esb.build({ stdin: { contents: `export * from './titles'; export * from './facts'; export * from './works'; export { isHouse } from './proofs';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, logLevel: 'error' });
   const M = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
 
   /* ---- the catalogues' answers, as they come ---- */
@@ -96,6 +96,24 @@ const table = (what, rows) => { const bad = rows.filter(([, got, want]) => JSON.
   f = S('Look Back', undefined); o = W([...base, f]); same('(8) a name alone: apart, and offered', [at(o, f), offered(o, f)], [f.at, ['al:136807']]); f = S('Look Back', 'Someone Else'); o = W([...base, f]); same('… by somebody else: not offered', [at(o, f), offered(o, f)], [f.at, []]);
   f = S('Goodbye Erl', FT); o = W([...base, f]); same('… a letter wrong, by the same author: offered', offered(o, f), ['al:146983']); f = S('Chainsaw Man: Buddy Stories', FT); o = W([...base, f]); same('… the only work of that name is a novel, and this site has comics: offered', [at(o, f), offered(o, f)], [f.at, ['al:138829']]);
   f = S('Inuyasha', undefined); o = W([...base, f]); same('… a comic and a novel of that name: the comic is offered', offered(o, f), ['al:30676']); f = S('Untitled', 'Mori Aoi'); { const g = S('Untitled', 'Mori Aoi'); same('… «Untitled» by one author, twice: offered, not joined', [W([f, g]).works.length, W([f, g]).maybe.length], [2, 1]); }
+
+  /* ---- 9: a work that came out part by part, and its parts as entries of their own ---- */
+  { const text = '1. A Lamp by the Lake / Mizuumi no Akari (湖の灯り); Magazine 2021-04\n2. A Walk in the Rain / Ame no Sanpo (雨の散歩); Magazine 2021-09\n3. The Last Ferry / Saigo no Watashibune (最後の渡し船)';
+    const whole = (t) => ({ ...al({ id: 993, t: ['Mizuumi no Machi', 'The Town by the Lake', '湖の町'], syn: ['A Walk in the Rain', 'The Last Ferry'], f: 'MANGA', s: 'FINISHED', y: 2021, ch: 3, vol: 1, who: [['Story & Art', 'Mori Aoi', '森葵']] }), synopses: [{ lang: 'en', text: t, from: 'al' }] });
+    const by = (t, who = 'Mori Aoi') => S(t, who), parts = [by('A Lamp by the Lake'), by('[Mori Aoi] Ame no Sanpo [English]'), by('最後の渡し船', '森葵'), by('The Town by the Lake')], w = whole(text); o = W([w, ...parts]); const place = (o, f) => [at(o, f), card(o, f.at).sourceRefs.find((r) => r.url === f.ref.url).part ?? null];
+    same('(9) each part goes to its place in the whole, in any script; the whole has none', parts.map((f) => place(o, f)), [['al:993', 1], ['al:993', 2], ['al:993', 3], ['al:993', null]]); anyOrder([w, ...parts]);
+    const other = by('The Last Ferry', 'Someone Else'), nobody = S('A Lamp by the Lake', undefined); o = W([w, other, nobody]); same('… by somebody else: apart; by nobody known: offered', [at(o, other), offered(o, other), at(o, nobody), offered(o, nobody)], [other.at, [], nobody.at, ['al:993']]);
+    const own = al({ id: 994, t: ['Saigo no Watashibune', 'The Last Ferry', '最後の渡し船'], f: 'ONE_SHOT', s: 'FINISHED', y: 2020, ch: 1, who: [['Story & Art', 'Mori Aoi', '森葵']] }); o = W([w, own, parts[2]]); same('… a part that is a work of its own keeps its entries', place(o, parts[2]), ['al:994', null]);
+    // (A site for fans' work: every chapter an entry of its own, in several languages, its magazine beside it.)
+    const plain = al({ id: 995, t: ['Mizuumi no Machi', 'The Town by the Lake', '湖の町'], f: 'MANGA', s: 'FINISHED', y: 2021, ch: 6, vol: 1, who: [['Story & Art', 'Mori Aoi', '森葵']] });
+    const ones = ['[Mori Aoi] Mizuumi no Machi', '[Mori Aoi] Mizuumi no Machi [cap 3]', '[Mori Aoi] Mizuumi no Machi Ch. 2 | La Ciudad del Lago Cap. 2 (Comic Example Vol. 18) [Spanish]', '[Mori Aoi] Mizuumi no Machi Dai Ichi Wa (Comic Example Vol. 14) [Korean]', '湖の町 第5話', '[Mori Aoi] Mizuumi no Machi Ch. 1-5 [Chinese]'].map((t) => by(t));
+    o = W([plain, ...ones]); same('… entries of one chapter: one card, each at its chapter; a run of chapters and the whole at none', ones.map((f) => place(o, f)), [null, 3, 2, 1, 5, null].map((n) => ['al:995', n])); anyOrder([plain, ...ones]);
+    const kk = al({ id: 996, t: ['Mizuumi no Machi'], f: 'MANGA', s: 'FINISHED', y: 2021, who: [['Story & Art', 'kakao', 'kakao']] }), mine = by('[kakao] Mizuumi no Machi', 'kakao'); o = W([kk, mine]); same('… by the artist «kakao», who is no publisher', at(o, mine), 'al:996'); same('… beside a webtoon the same word is the publisher', [M.isHouse('Kakao', true), M.isHouse('Kakao'), M.isHouse('KakaoPage')], [true, false, true]);
+    const two = by('A Lamp by the Lake'); o = W([whole(`Volume 1\n${text}\nVolume 2\n1. Night Train\n2. Snow`), two]); same('… numbers that begin again with a second book: no place is said', card(o, two.at).sourceRefs[0].part, undefined); }
+
+  /* ---- 10: one name in three ways of writing ---- */
+  table('(10) simplified, traditional and Japanese characters are one name', [['鬼灭之刃', '鬼滅之刃', '鬼滅の刃'], ['药师少女', '藥師少女', '薬師少女'], ['无职转生', '無職轉生', '無職転生'], ['盾之勇者成名录', '盾之勇者成名錄']].map((l) => [l[0], new Set(l.map(M.normTitle)).size, 1]));
+  same('… and words that differ stay apart', new Set(['間諜過家家', '間諜家家酒', '鬼灭之刃', '鬼之刃'].map(M.normTitle)).size, 4);
 
   /* ---- 18+ facts travel with every join ---- */
   const safeAl = al({ id: 991, t: ['Yoru no Tomoshibi', null, '夜の灯火'], f: 'MANGA', s: 'FINISHED', y: 2020, ch: 12, vol: 2, who: [['Story & Art', 'Mori Aoi', '森葵']] }, { isAdult: undefined, genres: ['Drama'] }); const hot = md({ id: 'bbbbbbb1-0000-4000-8000-000000000000', t: ['ja-ro', 'Yoru no Tomoshibi'], alt: [['ja', '夜の灯火']], y: 2020, ch: '12', who: ['Mori Aoi'], r: 'erotica' });

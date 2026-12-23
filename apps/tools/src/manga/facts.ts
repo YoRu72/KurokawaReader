@@ -4,7 +4,7 @@ import { fold } from '../util/arNorm';
 import type { EngineManga, EngineSource } from './engine';
 import { guessLang, langTag, UNKNOWN } from './lang';
 import { cleanSynopsis } from './synopsis';
-import { adultGenres, forAdults, higher, ratingOfWords, sourceRating, tagIds, youngInText, youngOf } from './rated';
+import { adultGenres, forAdults, higher, olderOf, ratingOfWords, sourceRating, tagIds, youngInText, youngNamed, youngOf } from './rated';
 import { idsInCover, readAside } from './proofs';
 import { nameKeys, normTitle, readTitle, sameAuthors, splitNames } from './titles';
 import type { EditionId, Lang, Rating, Synopsis, Work, WorkFacts, WorkRelation, WorkTitle, Young } from './types';
@@ -29,8 +29,8 @@ const synopsis = (raw: string | null | undefined, lang: Lang, from: string): Syn
 const rated = (r: unknown): Rating | undefined => (r === 'pornographic' ? 'explicit' : r === 'erotica' || r === 'suggestive' || r === 'safe' ? r : undefined);
 const said = (r: Rating | undefined): boolean | undefined => (r ? forAdults(r) : undefined);
 /** (Read here, from every name and tag there is: a work keeps only some of them.) */
-const young = (names: readonly WorkTitle[], words: readonly string[], text: readonly Synopsis[]): Young | undefined => youngOf([...words, ...names.map((t) => t.text)]) ?? (text.some((s) => youngInText(s.text)) ? 'cast' : undefined);
-const marked = (f: WorkFacts, words: readonly string[]): WorkFacts => tidy<WorkFacts>({ ...f, tags: tagIds(words), young: young(f.titles, words, f.synopses) });
+const young = (f: WorkFacts, words: readonly string[]): Young | undefined => olderOf(youngOf(words), youngNamed([...f.titles.map((t) => t.text), ...(f.ref?.title ? [f.ref.title] : []), ...(f.about ?? [])], words)) ?? (f.synopses.some((s) => youngInText(s.text)) ? 'cast' : undefined);
+const marked = (f: WorkFacts, words: readonly string[]): WorkFacts => tidy<WorkFacts>({ ...f, tags: tagIds(words), young: young(f, words) });
 
 /* ---------- AniList (type MANGA) ---------- */
 interface AlName { full?: string | null; native?: string | null; alternative?: (string | null)[] | null }

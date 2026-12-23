@@ -759,7 +759,7 @@ html.pc .kt-fp-btn:hover { background: rgb(255 255 255 / .12); }
 .sp-box { width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--md-outline); display: grid; place-items: center; }
 .sp-row.on .sp-box { background: var(--md-primary); border-color: var(--md-primary); color: var(--md-on-primary); }
 .sp-box svg { width: 14px; height: 14px; }
-.sp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-name { min-width: 0; overflow-wrap: anywhere; }
 .sp-row small { white-space: nowrap; }
 
 /* The volume slider is a computer's (styles/playerpc.css); a phone has its gestures. */
@@ -1252,6 +1252,8 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .net-host { position: relative; }
 /* A show's page: the loader's place takes no room once the page is there; a part that did not come, on one line. */
 .entry-net .net-box:empty, .al-more-host .net-box:empty { display: none; }
+/* (A show opens at its next episode: the thin line stays at the screen's top edge, not at the page's.) */
+.entry-net.net-host:has(> .net-bar) { position: sticky; top: 0; z-index: 3; }
 .al-threads .net-box, .al-comments .net-box { display: flex; flex-direction: column; }
 .al-part-fail { padding-top: 0; }
 .al-parts.net-fail { padding-top: 22px; }
@@ -1489,6 +1491,8 @@ html.pc .kt-fs-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--m
 .stream-group-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 2px; min-height: 28px; }
 .stream-group-head b { font: 600 13px/1.3 var(--font-ui); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stream-group-head small { margin-inline-start: auto; }
+.stream-site { margin-inline-start: auto; flex: none; }
+@media (pointer: coarse) { .stream-site { min-height: 48px; } }
 .stream-group-error { color: var(--md-error); text-align: end; overflow-wrap: anywhere; }
 .stream-skel { height: 52px; margin: 2px 8px; border-radius: 12px; background: var(--md-surface-container-high); position: relative; overflow: hidden; }
 .stream-skel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--md-on-surface) 8%, transparent) 50%, transparent 70%); transform: translateX(-100%); animation: kc-shimmer 1.3s linear infinite; }

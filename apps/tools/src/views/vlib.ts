@@ -74,6 +74,27 @@ export function sortFolders(fs: Folder[], key: FSort, asc: boolean): Folder[] {
   return [...fs].sort((a, b) => (asc ? f(a, b) : -f(a, b)) || coll().compare(a.name, b.name));
 }
 
+/* ---------- choosing several (LIB-18) ---------- */
+/** The run from `from` to `to`, both with it, in the order the list shows; `to` alone where `from` is not in that list. */
+export function runOf(shown: readonly string[], from: string, to: string): string[] {
+  const i = shown.indexOf(from), j = shown.indexOf(to); return i < 0 || j < 0 ? [to] : shown.slice(Math.min(i, j), Math.max(i, j) + 1);
+}
+/** What is chosen, and the item the next run starts from. */
+export interface Picks { sel: Set<string>; anchor: string }
+/** One item touched while choosing. «one» (a tap, Ctrl+click): it alone, on or off. «run» (a hold): everything from the
+ *  last one touched, added. «only» (Shift+click): that run instead of what was chosen, its start kept, so that the next
+ *  Shift+click makes it longer or shorter — as in Files; «more» (Ctrl+Shift+click): the same, added. */
+export type PickBy = 'one' | 'run' | 'only' | 'more';
+export function pick(s: Picks, shown: readonly string[], p: string, by: PickBy): void {
+  if (!s.sel.size) s.anchor = '';
+  if (by === 'one') { if (!s.sel.delete(p)) s.sel.add(p); s.anchor = p; return; }
+  const run = runOf(shown, s.anchor, p); if (by === 'only') s.sel.clear();
+  for (const x of run) s.sel.add(x);
+  if (by === 'run' || !shown.includes(s.anchor)) s.anchor = p;
+}
+/** What a mouse's click asks for while its keys are held; null: a plain click. */
+export const clickPick = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): PickBy | null => { const mod = e.ctrlKey || e.metaKey; return e.shiftKey ? (mod ? 'more' : 'only') : mod ? 'one' : null; };
+
 /* ---------- pins (LIB-27): kept at the top whatever the sort; one set, or one per view ---------- */
 const PINS = 'kt.videos.pins';
 export function pins(view: string, isolate: boolean, s: Store | null = store()): string[] { try { const all = JSON.parse(s?.getItem(PINS) ?? '{}') as Record<string, string[]>; return all[isolate ? view : '*'] ?? []; } catch { return []; } }

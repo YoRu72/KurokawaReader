@@ -14,6 +14,8 @@ import { choice, keep, obj, strings, type Keep, type Op, type LibraryChange, typ
 import { counted, editInfo, infoKey, infoOf, knownKey, knownOf, marksIn, tidy, toKnown, type WorkInfo } from './known';
 import { isQuotaError } from '../storage/recovery';
 import { langMatch } from './lang';
+import { inParts, partSaid, partsKnown } from './partPlace';
+import { asAsked, mayShow, never, wouldGo } from './policy';
 import { normTitle, partOf, readTitle, sameAuthors, splitNames } from './titles';
 import type { ChapterKey, Lang, LibraryEntry, SourceRef, Work } from './types';
 import { keysOf } from './works';
@@ -63,15 +65,19 @@ export function compare(w: Pick<Work, 'titles' | 'authors' | 'format'>, m: Engin
   for (const t of w.titles) { const p = partOf(t.text); if ((p?.n ?? 1) !== (part?.n ?? 1)) continue; for (const n of names) best = Math.max(best, alike(fold(bareName(t.text)), fold(bareName(n)))); }
   return best >= MIN ? { alike: best, sure: false } : null;
 }
+/** Whether an entry may be put beside this work: not one that is never shown, nor one whose name would make the two that. */
+export const mayJoin = (w: Work, m: EngineManga, s: Pick<EngineSource, 'warning'>): boolean => mayShow({ ...asAsked(m, s), mine: true }, 'library') && !never({ ...w, titles: [...w.titles, ...[m.title, ...(m.altTitles ?? [])].map((text) => ({ text }))], genres: [...(w.genres ?? []), ...(m.genres ?? [])] });
 async function lookInOne(e: Pick<LibraryEntry, 'work' | 'lang'>, s: EngineSource, d: LookIn): Promise<Match | null> {
   const w = e.work, have = new Set(w.sourceRefs.map((r) => `${r.sourceId}|${r.url}`)); const found = new Map<string, { m: EngineManga; alike: number; sure: boolean }>(); const names = namesFor(w, s, d.deep ? 3 : 2); const ask = async (q: string): Promise<void> => {
-    d.signal?.throwIfAborted(); for (const m of (await d.engine.search(s.id, [q, d.extra?.trim()].filter(Boolean).join(' '), 1, undefined, d.signal)).items.slice(0, 40)) { if (have.has(`${s.id}|${m.url}`) || found.has(m.url)) continue; const c = compare(w, m); if (c) found.set(m.url, { m, ...c }); }
+    d.signal?.throwIfAborted(); for (const m of (await d.engine.search(s.id, [q, d.extra?.trim()].filter(Boolean).join(' '), 1, undefined, d.signal)).items.slice(0, 40)) { if (have.has(`${s.id}|${m.url}`) || found.has(m.url)) continue; const c = compare(w, m); if (c && mayJoin(w, m, s)) found.set(m.url, { m, ...c }); }
   };
   for (const n of names) { await ask(n); if ([...found.values()].some((f) => f.sure)) break; }
   if (d.deep && ![...found.values()].some((f) => f.sure)) for (const q of [...new Set(names.flatMap(shorter))].slice(0, 6)) { await ask(q); if ([...found.values()].some((f) => f.sure)) break; }
   const best = [...found.values()].sort((a, b) => Number(b.sure) - Number(a.sure) || b.alike - a.alike)[0]; if (!best) return null;
-  const list = await d.engine.chapters(s.id, best.m.url, d.signal); const t = buildChapters({ lists: [{ sourceId: s.id, chapters: list, title: best.m.title, ...(s.lang && s.lang !== 'all' ? { lang: s.lang } : {}) }] }); const known = toKnown(t.rows, t.volumes, 0).filter((k) => { const want = e.lang ? [e.lang] : d.langs; return !want.length || k.l.some((l) => want.some((x) => langMatch(l, x) > 0)); }); const c = counted(known, marksIn([]), undefined);
-  return { ref: { sourceId: s.id, url: best.m.url, title: best.m.title, edition: readTitle(best.m.title).edition ?? 'main', linkedBy: 'title', ...(s.warning === 'adult' ? { adult: true } : {}) }, manga: best.m, alike: best.alike, sure: best.sure, chapters: c.total ?? 0, ...(c.top !== undefined ? { top: c.top } : {}) };
+  const list = await d.engine.chapters(s.id, best.m.url, d.signal); if (wouldGo(w, list.map((c) => c.name))) return null; const t = buildChapters({ lists: [{ sourceId: s.id, chapters: list, title: best.m.title, ...(s.lang && s.lang !== 'all' ? { lang: s.lang } : {}) }] }); const known = toKnown(t.rows, t.volumes, 0).filter((k) => { const want = e.lang ? [e.lang] : d.langs; return !want.length || k.l.some((l) => want.some((x) => langMatch(l, x) > 0)); }); const c = counted(known, marksIn([]), undefined);
+  // (Of a work in parts: which of them that entry is; its other parts are found on the work's page.)
+  const of = inParts(w) ? partsKnown(w) : undefined, said = of ? partSaid(best.m.title, of) : null;
+  return { ref: { sourceId: s.id, url: best.m.url, title: best.m.title, ...(typeof said === 'number' ? { part: said } : {}), edition: readTitle(best.m.title).edition ?? 'main', linkedBy: 'title', ...(s.warning === 'adult' ? { adult: true } : {}) }, manga: best.m, alike: best.alike, sure: best.sure, chapters: c.total ?? 0, ...(c.top !== undefined ? { top: c.top } : {}) };
 }
 const better = (a: Match, b: Match): number => Number(b.sure) - Number(a.sure) || (b.top ?? -1) - (a.top ?? -1) || b.chapters - a.chapters || b.alike - a.alike;
 /** The work looked for in these sources. A source that has it without a chapter in his languages is no help. */

@@ -387,7 +387,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
       const prog = a!.entry?.progress ?? 0; const unseen = want.filter((n) => n > prog); const next = Math.max(1, airedCount + 1);
       return { pending: want.length, onSeason: openSeason,
         unwatched: unseen.length, onUnwatched: () => rangeSheet(a!, unseen[0], unseen[unseen.length - 1], true),
-        onChoose: () => void import('./stagesAddEpisodes').then((m) => m.addAnime(a!, airedCount, { at: unseen[0] ?? want[0], pending: new Set(want), tasks }, { one: (n) => rangeSheet(a!, n, n, true, true), range: (x, y) => rangeSheet(a!, x, y, true, true), all: openSeason })),
+        onChoose: () => airedCount < 1 ? rangeSheet(a!, 1, 1) : void import('./stagesAddEpisodes').then((m) => m.addAnime(a!, airedCount, { at: unseen[0] ?? want[0], pending: new Set(want), tasks, quality: ruleOf(a!.id)?.resolution, group: ruleOf(a!.id)?.group }, { one: (n) => rangeSheet(a!, n, n, true, true), range: (x, y) => rangeSheet(a!, x, y, true, true), all: openSeason, ask: (x, y) => rangeSheet(a!, x, y, true) })),
         ...(a!.status === 'RELEASING' || a!.status === 'NOT_YET_RELEASED' ? { auto: { on: !!ruleOf(a!.id)?.enabled, options: () => ruleSheet(a!, next, () => draw()),
           set: (on: boolean) => { if (!on) { dropRule(a!.id); toast(t('autoOff')); draw(); return; } saveRule(defaultRule(a!, next)); startAuto(); toast(t('autoOn')); draw(); void checkRules(false); } } } : {}) };
     };
@@ -533,11 +533,10 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     warmSequel(m);
   };
   // (The show asked for with a time budget. Opened before: as it was, at once, and AniList's answer put in its place when
-  // it comes. A slow or failed answer is said, with «Try again», in place of the page or above it.)
-  // (`read`: AniList's answer itself. A kept copy painted before it says nothing new to the library.)
-  let read: Anime | undefined;
+  // it comes. A slow or failed answer is said, with «Try again», in place of the page or above it. The library is told
+  // what AniList says only by its answer, never by a kept page: that would set a title back.)
   netLoad<Anime>({ host: net, signal: ctl.signal, live: () => !gone, key: `show:${id}`, empty: () => true, look: { wait: titleWait, kept: t('animeNetKeptPage') },
-    ask: (n, part) => al.media(id, { ...n, whole: true, part } as al.HybridNet).then((m) => { read = m; return m; }), show: (m, box) => { if (gone) return; box.replaceChildren(); a = m; fromLib(m === read); draw(); begin(m); } });
+    ask: (n, part) => al.media(id, { ...n, whole: true, part } as al.HybridNet), show: (m, box) => { if (gone) return; box.replaceChildren(); a = m; fromLib(!m.kept); draw(); begin(m); } });
   // Downloads of this show followed as they go: each episode's bar and percentage moved in place; the page
   // redrawn when one is added, finishes or fails.
   // Downloads of this show followed as they go: each episode's own bar and words moved in place; the page redrawn
@@ -587,7 +586,7 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   // the sources' order, each ranked as the show's choices say; the best of them all first, on its own. A source's chip
   // shows that source alone.)
   const status = h('div', { class: 'chips provider-chips' });
-  const states = new Map<string, { state: 'loading' | 'done' | 'failed'; error?: string; items: TorrentResult[] }>(); let onlySrc = ''; const provs: ProviderEntry[] = [...ps];
+  const states = new Map<string, { state: 'loading' | 'done' | 'failed'; error?: string; site?: string; items: TorrentResult[] }>(); let onlySrc = ''; const provs: ProviderEntry[] = [...ps];
   const resetChips = () => { onlySrc = ''; for (const p of ps) states.set(p.id, { state: 'loading', items: [] }); status.replaceChildren(...ps.map((p) => h('span', { class: 'chip small busy', dataset: { id: p.id } }, h('span', { class: 'spinner tiny' }), p.name))); };
   const list = h('div', { class: 'torrent-list stream-list' });
   const [{ streamGroup, batchGroup }, { bdChip, bdEmpty }] = await Promise.all([import('./streamList'), import('./bdChip')]);
@@ -640,7 +639,7 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
     const pool = shownPs.flatMap((p) => states.get(p.id)?.items ?? []); const bdN = pool.filter((r) => keepBut(r) && BD.isBluRay(r.title)).length;
     bdBox.replaceChildren(...(all.length ? [bdChip(bd, bdN, () => { bd = !bd; BD.setBdOnly('anime', bd); redraw(); })] : []));
     const best = rank(shownPs.flatMap((p) => states.get(p.id)?.items ?? []).filter(keep), want)[0];
-    const groups = shownPs.map((p) => { const st = states.get(p.id) ?? { state: 'loading' as const, items: [] }; const rs = order(st.items); return streamGroup({ id: p.id, name: p.name, state: st.state, error: st.error, count: rs.length, rows: rs.slice(0, 60).map(row) }); });
+    const groups = shownPs.map((p) => { const st = states.get(p.id) ?? { state: 'loading' as const, items: [] }; const rs = order(st.items); return streamGroup({ id: p.id, name: p.name, state: st.state, error: st.error, site: st.site, onSite: () => void run(nameIn.value.trim(), true), count: rs.length, rows: rs.slice(0, 60).map(row) }); });
     const had = new Set<string>(); const top = mode === 'stream' && episode ? order(shownPs.flatMap((p) => [...(states.get(p.id)?.items ?? []), ...(packs.get(p.id) ?? [])]).filter((r) => { const k = r.hash || r.url || r.link; return holdsIt(r) && !had.has(k) && !!had.add(k); }), true) : [];
     list.replaceChildren(...(top.length ? [batchGroup(top.map(row), allPacks, () => { allPacks = true; redraw(); })] : []), ...(best ? [streamGroup({ id: 'best', name: t('animeBest'), state: 'done', count: 1, rows: [row(best)], cls: 'stream-best' })] : []), ...groups);
     // (Only Blu-ray and none: said so, with every release back, or the sources asked again with «BD» added.)
@@ -658,7 +657,7 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
         if (episode && r.hash && !choose) {
           const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(meta as Task['meta'])).catch(() => undefined);
           const via = await import('../downloads/viaDebrid').then((D) => D.addViaDebrid({ infoHash: r.hash, fileIdx: r.fileIdx }, { hint: { season: null, episode }, meta: meta as Task['meta'], ...(dir ? { dir } : {}) })).catch(() => null);
-          if (via) { toast(t('dlViaDebrid', { service: (await import('../debrid')).DEBRID_NAMES[via.meta?.debrid as 'torbox'] ?? via.meta?.debrid ?? '' }), 'info', 4000); void import('../anime/watch').then((w) => w.rememberPick(a.id, r, episode || undefined)); void import('../ui/dlFloat').then((m) => m.downloadStarted(via, r.title)); sh.close(); return; }
+          if (via) { toast(t('dlViaDebrid', { service: (await import('../debrid')).DEBRID_NAMES[via.meta?.debrid as 'torbox'] ?? via.meta?.debrid ?? '' }), 'info', 4000); if (isBatch(r)) void import('../anime/watch').then((w) => w.rememberPick(a.id, r, episode || undefined)); void import('../ui/dlFloat').then((m) => m.downloadStarted(via, r.title)); sh.close(); return; }
         }
         const { sendToDebrid } = await import('../debrid/transfers'); const d = await sendToDebrid(source, { meta }); toast(d.kind === 'cloud' ? t('debridSent', { name: d.name }) : t('taskAdded', { name: d.name }), 'info', 5000, { label: t('toastShow'), run: () => navigate('/') }); sh.close(); return; }
       if (mode === 'stream') {
@@ -680,7 +679,8 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
       // (AN3-E) The show's own folder under the layout, when one is set (the root checked first).
       const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(meta as Task['meta']));
       const tk = await getEngine().add({ source, name: r.url ? r.title : undefined, sequential: !!r.url, files, meta, ...(dir ? { dir } : {}) });
-      void import('../anime/watch').then((w) => w.rememberPick(a.id, r, episode || undefined));
+      // (One episode only downloaded is not a source gone on in: the batch being watched stays the one in use.)
+      if (isBatch(r)) void import('../anime/watch').then((w) => w.rememberPick(a.id, r, episode || undefined));
       // (Downloaded in the background: the show's page stays; «Show» goes to the download.)
       void import('../ui/dlFloat').then((m) => m.downloadStarted(tk, r.title)); sh.close();
     } catch (e) { toast(t('taskFailed', { error: String((e as Error).message ?? e) }), 'error', 5000); }
@@ -689,7 +689,7 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   const baseP = buildQuery(a, episode); const names = al.titlesOf(a); let token = 0;
   nameIn.value = names[0] ?? '';
   altTitles.replaceChildren(...names.slice(0, 6).map((n) => h('button', { type: 'button', class: 'chip small', dir: 'auto', onclick: () => { nameIn.value = n; void run(n); } }, n)));
-  async function run(name: string): Promise<void> {
+  async function run(name: string, fresh = false): Promise<void> {
     const my = ++token; all = []; packs.clear(); resetChips(); redraw();
     const base = await baseP; if (my !== token) return; abs = base.absoluteEpisodeNumber;
     // (The show's own titles at first; a name typed by hand replaces them, and the sources search by it.)
@@ -703,10 +703,10 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
       const chip = status.querySelector<HTMLElement>(`[data-id="${CSS.escape(p.id)}"]`);
       if (chip) { chip.classList.remove('busy'); chip.querySelector('.spinner')?.remove(); if (res instanceof Error) { chip.classList.add('failed'); chip.title = res.message; chip.prepend(icon('alert')); chip.onclick = () => toast(`${p.name}: ${res.message}`, 'error', 6000); } else { chip.append(h('small', null, ` ${countResults(res.length)}`)); chip.setAttribute('role', 'button'); chip.tabIndex = 0; chip.onclick = () => { onlySrc = onlySrc === p.id ? '' : p.id; redraw(); }; } }
       if (!provs.some((x) => x.id === p.id)) provs.push(p);
-      states.set(p.id, res instanceof Error ? { state: 'failed', error: res.message, items: [] } : { state: 'done', items: res });
+      states.set(p.id, res instanceof Error ? { state: 'failed', error: res.message, site: (res as Error & { site?: string }).site, items: [] } : { state: 'done', items: res });
       if (!(res instanceof Error)) { all = all.concat(res); redraw(); }
       else redraw();
-    });
+    }, { fresh });
     if (!all.length) await whole;
     if (my === token && !all.length && ![...packs.values()].flat().some(holdsIt)) list.replaceChildren(h('div', { class: 'empty small' }, h('p', null, t('noResultsTryName')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { nameIn.focus(); nameIn.select(); } }, icon('pen'), t('searchByName')), h('button', { type: 'button', class: 'btn text small', onclick: () => { sh.close(); navigate(`/search?q=${encodeURIComponent(`${nameIn.value.trim() || titleOf(a)}${episode ? ` ${String(episode).padStart(2, '0')}` : ''}`)}`); } }, icon('magnet'), t('searchEverywhere'))));
   }

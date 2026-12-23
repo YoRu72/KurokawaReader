@@ -8,6 +8,7 @@ import { request } from '../http';
 import { getSettings, updateSettings } from '../settings';
 import { nativePlatform } from '../native';
 import { noteHealth, forgetHealth } from './addonHealth';
+import { siteFault } from '../siteFault';
 import { providers, saveProviders, logoOf, type ProviderEntry, type TorrentResult, type AnimeQuery } from './providers';
 import { callPlugin } from './pluginHost';
 import { SIZE_NUM, sizeNumber } from '../streams/parse';
@@ -233,13 +234,13 @@ const fileKey = (id: string) => `provider:${id}`; const pendingKey = (id: string
 
 async function fetchManifest(url: string): Promise<PluginManifest> {
   const r = await request(url, { headers: { Accept: 'application/json' }, timeoutMs: PLUGIN_FETCH_MS });
-  if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status}`);
+  if (r.status < 200 || r.status >= 300) throw await siteFault(r, url, `HTTP ${r.status}`);
   if (!r.body.trim()) throw new Error('empty answer');
-  let j: unknown; try { j = JSON.parse(r.body); } catch { throw new Error('not JSON'); }
+  let j: unknown; try { j = JSON.parse(r.body); } catch { throw await siteFault(r, url, 'not JSON'); }
   return parsePluginManifest(j);
 }
 async function fetchScript(u: string): Promise<string> {
-  const r = await request(u, { timeoutMs: PLUGIN_FETCH_MS }); if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status}`);
+  const r = await request(u, { timeoutMs: PLUGIN_FETCH_MS }); if (r.status < 200 || r.status >= 300) throw await siteFault(r, u, `HTTP ${r.status}`);
   if (r.body.length > PLUGIN_SCRIPT_CAP) throw new Error('too large'); return r.body;
 }
 /** An address pasted, read as a plugin repository when it is one (its manifest is returned), else null. */

@@ -67,8 +67,9 @@ html[dir='rtl'] .mph-link bdi { font-family: 'Inter', var(--font-ui); }
   .mph-links { flex-wrap: wrap; overflow: visible; margin: 0; padding: 4px 0; }
   .mph.bare .mph-in { align-items: center; } .mph.bare .mph-id, .mph.bare .mph-acts { grid-row: 1 / span 2; } .mph.bare .mph-pic { align-self: center; }
 }
-/* (A mouse cannot push a row aside: on a computer they always wrap, in a narrow window too.) */
+/* (A mouse cannot push a row aside: beside an open panel and in a narrow window, where the page is a phone's, they wrap.) */
 html.pc .mph-links { flex-wrap: wrap; overflow: visible; margin: 0; padding: 4px 0; }
+@media (hover: hover) and (pointer: fine) { .mph-links { flex-wrap: wrap; overflow: visible; margin: 0; padding: 4px 0; } }
 html.pc .mph-link { height: 34px; padding: 0 13px; } html.pc .mph-bar.chip-like { height: 34px; } html.pc .mph-foot { min-height: 34px; } html.pc .mph-skel { padding-bottom: 40px; } html.pc .mph-foot button { min-height: 34px; }
 html.pc .mph-link:hover { background: var(--md-surface-container-high); } html.pc .mph-foot button:hover { color: var(--md-on-surface); text-decoration: underline; text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .mph-about, .mph-pic img, .mph-banner { transition: none; } .mph-bar::after { animation: none; } }

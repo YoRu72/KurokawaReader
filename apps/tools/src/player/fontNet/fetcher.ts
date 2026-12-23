@@ -8,6 +8,7 @@
 // browser's DecompressionStream): only font files inside are read; a path that climbs out (`..`, absolute) rejects
 // the whole archive; archives inside are never opened.
 import { safeDecode } from '../../safeDecode';
+import { judge } from '../../siteChecks';
 import type { CatalogueSourceDef, IndexSourceDef, IndexStep, PageSourceDef, SourceDef } from './source';
 import { isBlocked, normFamily, weightOf } from './normalise';
 import { aliasesOf, namesOf } from './aliases';
@@ -17,8 +18,8 @@ import { asFamily, faceStyle, libassNames } from '../fontSet';
 /** The network as the fetcher sees it. `location` / `url`: a redirect handed back unfollowed, or the address that
  *  answered (both are checked against the allow-list). `max`: the body read at most this far. */
 export interface Net {
-  text(url: string): Promise<{ status: number; body: string; url?: string; location?: string }>;
-  bytes(url: string, max?: number, part?: Part): Promise<{ status: number; bytes: Uint8Array; url?: string; location?: string; /** The whole file's size, when the answer says it. */ total?: number }>;
+  text(url: string): Promise<{ status: number; body: string; url?: string; location?: string; headers?: Record<string, string> }>;
+  bytes(url: string, max?: number, part?: Part): Promise<{ status: number; bytes: Uint8Array; url?: string; location?: string; headers?: Record<string, string>; /** The whole file's size, when the answer says it. */ total?: number }>;
 }
 /** One piece of a file (its first and last byte), asked for only when the whole one broke off (steady.ts). */
 export interface Part { from: number; to: number }
@@ -47,9 +48,12 @@ export interface FetchOpts {
 }
 type VerifyOpts = Pick<FetchOpts, 'familyNames' | 'maxBytes' | 'subsets' | 'others' | 'also' | 'refuse'>;
 
-/** A page that is a bot check, not the site's own page. (A plain 429 or 503 is a busy site, not a check: the user would
- *  open it and find nothing to pass.) */
-export const isChallenge = (status: number, body: string): boolean => status === 403 || ((status === 429 || status === 503) && /challenges\.cloudflare\.com|captcha/i.test(body)) || /captcha-delivery|challenge-platform\/(?!scripts\/jsd\/)|cf-chl|cf_chl|Just a moment\.\.\.|Attention Required!|Checking your browser|hcaptcha\.com\/captcha|recaptcha\/api2\/bframe|ddos-guard/i.test(body);
+/** A page that is a site's check, not its own page: what the one table of checks says (siteChecks.ts), and a plain «forbidden»
+ *  with nothing on it, which the user's own window may still pass. (A plain 429 or 503 is a busy site, and a country shut
+ *  out or a blocked address has nothing to pass: the user would open it and find nothing.) */
+export function isChallenge(status: number, body: string, headers?: Record<string, string>, asked: 'page' | 'data' | 'picture' = 'page'): boolean { const v = judge({ status, body, headers, asked }); return v.family === 'check' || v.kind === '403'; }
+/** As much of a file's bytes as tells whether it is a page. */
+const PEEK = 65536;
 const tag = (b: Uint8Array): string => (b.length >= 4 ? String.fromCharCode(b[0], b[1], b[2], b[3]) : '');
 /** What a file is by its first bytes. */
 export function fileKind(b: Uint8Array): 'ttf' | 'otf' | 'ttc' | 'woff' | 'zip' | null {
@@ -127,7 +131,7 @@ async function verifyRaw(bytes: Uint8Array, fileUrl: string, family: string, o: 
     const base = safeDecode(fileUrl.split(/[?#]/)[0].split('/').pop() ?? '').replace(/[^\w.-]+/g, '_') || 'font';
     return { result: 'saved', files: [{ name: /\.(ttf|otf|ttc|otc)$/i.test(base) ? base : `${base}.${kind}`, bytes }] };
   }
-  if (kind !== 'zip') return { result: isChallenge(200, new TextDecoder().decode(bytes.subarray(0, 4096))) ? 'challenge' : 'wrongFont', why: 'notFont' };
+  if (kind !== 'zip') return { result: isChallenge(200, new TextDecoder().decode(bytes.subarray(0, PEEK)), undefined, 'picture') ? 'challenge' : 'wrongFont', why: 'notFont' };
   // (A zip: its list read, every name checked before anything is taken.)
   const Z = await import('../../ipa/zip'); const blob = new Blob([bytes as Uint8Array<ArrayBuffer>]);
   let entries: Awaited<ReturnType<typeof Z.zipEntries>>; try { entries = await Z.zipEntries(blob); } catch { return { result: 'failed', why: 'archive' }; }
@@ -188,7 +192,7 @@ async function fetchPages(def: PageSourceDef, family: string, query: string, net
   let page: string | null = null;
   for (let n = 1; n <= Math.max(1, def.pages ?? 1) && !page; n++) {
     const s = await get(new URL(def.search(query, n), origin).href, allowed, text); if (!s.ok) return { ...s.out, host: s.out.host ?? host };
-    if (isChallenge(s.r.status, s.r.body)) return { result: 'challenge', host, url: s.url };
+    if (isChallenge(s.r.status, s.r.body, s.r.headers)) return { result: 'challenge', host, url: s.url };
     if (s.r.status === 404) break;
     if (s.r.status !== 200 || !/<html|<a\b/i.test(s.r.body)) return { result: 'failed', host, why: `search ${s.r.status}` };
     page = def.pickResult(s.r.body, family, s.url);
@@ -196,12 +200,12 @@ async function fetchPages(def: PageSourceDef, family: string, query: string, net
   if (!page) return { result: 'notFound', host };
   // 2. the font page: its file
   const f = await get(page, allowed, text); if (!f.ok) return { ...f.out, host: f.out.host ?? host };
-  if (isChallenge(f.r.status, f.r.body)) return { result: 'challenge', host, url: f.url };
+  if (isChallenge(f.r.status, f.r.body, f.r.headers)) return { result: 'challenge', host, url: f.url };
   if (f.r.status !== 200) return { result: 'failed', host, why: `page ${f.r.status}` };
   const file = def.pickFile(f.r.body, f.url); if (!file) return { result: 'notFound', host };
   // 3. the file, verified
   const b = await get(file, allowed, bytes); if (!b.ok) return { ...b.out, host: b.out.host ?? host };
-  if (isChallenge(b.r.status, b.r.status === 200 ? '' : new TextDecoder().decode(b.r.bytes.subarray(0, 4096)))) return { result: 'challenge', host, url: f.url, file };
+  if (isChallenge(b.r.status, b.r.status === 200 ? '' : new TextDecoder().decode(b.r.bytes.subarray(0, PEEK)), b.r.headers, 'picture')) return { result: 'challenge', host, url: f.url, file };
   if (b.r.status !== 200) return { result: 'failed', host, why: `file ${b.r.status}` };
   let v = await verifyDownload(b.r.bytes, b.url, family, o);
   if (v.result === 'saved' && v.files) { const ok = v.files.filter((x) => covers(x.bytes, o.subsets)); v = ok.length ? { ...v, files: ok } : { result: 'wrongFont', why: 'script', files: v.files }; }
@@ -405,7 +409,7 @@ export async function probe(def: SourceDef, family: string, net: Net, origin?: s
   const text = (u: string) => net.text(u);
   const ask = async (u: string): Promise<{ ok: false; r: ProbeResult } | { ok: true; status: number; body: string; url: string }> => {
     const a = await get(u, allowed, text); if (!a.ok) return { ok: false, r: a.out.result === 'offline' ? 'offline' : a.out.result === 'refused' ? 'refused' : 'failed' };
-    if (isChallenge(a.r.status, a.r.body)) return { ok: false, r: 'challenge' };
+    if (isChallenge(a.r.status, a.r.body, a.r.headers, def.kind === 'catalogue' ? 'data' : 'page')) return { ok: false, r: 'challenge' };
     return { ok: true, status: a.r.status, body: a.r.body, url: a.url };
   };
   try {

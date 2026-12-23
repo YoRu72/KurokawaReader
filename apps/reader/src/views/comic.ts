@@ -38,6 +38,7 @@ import type { Edge } from '../../../../shared/comic-ts/crop';
 import { comicModeFields, comicGeneralFields, comicColourFields, modeName } from '../comic/settingsui';
 import { oddZip } from '../comic/oddzip';
 import { stepOf } from '../../../../shared/comic-ts/zones';
+import { watchNotes } from '../../../../shared/comic-ts/notes';
 
 type OnDispose = (fn: () => void) => void;
 interface Op { placed(): void; shown(): void; failed(why: string): void; size(k: 'pages' | 'paras' | 'bytes', v: number): void }
@@ -175,6 +176,8 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   queueMicrotask(syncComfort);
   // (The page number stands above the page bar while it is shown: its room measured.)
   { const ro = new ResizeObserver(() => { const r = bar.getBoundingClientRect(); root.style.setProperty('--cm-bar-room', `${Math.max(0, Math.round(innerHeight - r.top))}px`); }); ro.observe(bar); onDispose(() => ro.disconnect()); }
+  // (No passing note on the bars' buttons. A sheet that is open places the note itself, and a note with a button is ui/pill.ts's.)
+  onDispose(watchNotes('.toast:not(.has-action)', () => (document.querySelector('.sheet') ? null : [topbar, bar, ...root.querySelectorAll<HTMLElement>('.read-status, .tr-pill, .tr-mini')])));
 
   // The pages between volumes: the end («Finished», the next volume) and, when there is one, the volume before.
   let nextBook: Book | null = null, prevBook: Book | null = null, queued = false;

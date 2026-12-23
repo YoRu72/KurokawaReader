@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""The manga engine's pack for a computer (.github/workflows/pack-manga.yml): core/kt-manga as a program of its own with
-the parts of Java it needs, in one gzipped tar that the app unpacks into its packs folder. Standard library only.
+"""The manga engine's packs (.github/workflows/pack-manga.yml), each unpacked by the app into its packs folder. Standard
+library only. For a computer: core/kt-manga as a program of its own with the parts of Java it needs, one gzipped tar. For
+a phone: the same engine as Android's own kind of code, one ZIP for every processor.
 
+  mangapack.py phone <pack> <api-versions.xml> <out>   pack: what engine-android's task «pack» made; the list: an SDK platform's
   mangapack.py build <libs> <jdk> <key> <out>   libs: engine-desktop's «installDist» lib folder; key: win32-x64, linux-x64
   mangapack.py try <pack.gz> [new folder]       unpacks it and starts it the way the app does; nothing is asked of any site
   mangapack.py merge <packs.json> <artifacts>   its entry put into the release's packs file
 
-What is in it: runtime/ (made by jlink from the JDK given, its licences in runtime/legal), app/ (the engine's JAR files),
-engine.args (how Java is started; read by desktop-tauri/src-tauri/src/manga.rs) and licences/."""
+What is in a computer's: runtime/ (made by jlink from the JDK given, its licences in runtime/legal), app/ (the engine's JAR files),
+engine.args (how Java is started; read by desktop-tauri/src-tauri/src/manga.rs) and licences/. In a phone's: engine.jar
+(loaded by native/android/KtMangaService.java), lib/<processor>/ and licences/."""
 import gzip, hashlib, io, json, os, shutil, subprocess, sys, tarfile, tempfile, time, urllib.request, urllib.error, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -91,6 +94,44 @@ def build(libs, jdk, key, out):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+# The processors of the app's own APK (native/android/overlay.mjs), and the oldest Android the engine is made for.
+PHONES = ['arm64-v8a', 'armeabi-v7a', 'x86_64']
+OLDEST = 26
+
+
+def phone(src, versions, out):
+    sys.path.insert(0, HERE)
+    import dexrefs
+    gone = dexrefs.missing(os.path.join(src, 'engine.jar'), versions, OLDEST)
+    if gone:
+        raise SystemExit('Android %d has no\n  %s' % (OLDEST, '\n  '.join(gone)))
+    os.makedirs(out, exist_ok=True)
+    files = {'engine.jar': os.path.join(src, 'engine.jar'), 'licences/NOTICE.md': os.path.join(KT, 'NOTICE.md')}
+    for f in os.listdir(os.path.join(KT, 'LICENSES')):
+        files['licences/' + f] = os.path.join(KT, 'LICENSES', f)
+    for abi in PHONES:
+        libs = os.listdir(os.path.join(src, 'lib', abi))
+        if sorted(libs) != ['libquickjs.so', 'libzstd-kmp.so']:
+            raise SystemExit('lib/%s has %s' % (abi, libs))
+        files.update({'lib/%s/%s' % (abi, f): os.path.join(src, 'lib', abi, f) for f in libs})
+    name = 'KurokawaTools-pack-manga-android.zip'
+    path = os.path.join(out, name)
+    sums = hashlib.sha256()
+    with zipfile.ZipFile(path, 'w') as z:
+        for n in sorted(files):
+            with open(files[n], 'rb') as f:
+                body = f.read()
+            sums.update(n.encode() + b'\0' + hashlib.sha256(body).digest())
+            z.writestr(zipfile.ZipInfo(n, (1980, 2, 1, 0, 0, 0)), body, zipfile.ZIP_DEFLATED, 9)
+    with open(path, 'rb') as f:
+        sha = hashlib.sha256(f.read()).hexdigest()
+    entry = {'file': name, 'size': os.path.getsize(path), 'sha256': sha, 'version': 'a%d-%s' % (OLDEST, sums.hexdigest()[:12])}
+    # (By processor, as a phone asks for it: a computer without a pack of its own must not be given this one.)
+    with open(os.path.join(out, 'manga-android.packpart.json'), 'w') as f:
+        json.dump({abi: entry for abi in PHONES}, f)
+    print('%s: %.1f MB, %.1f MB unpacked (%d files), version %s' % (name, entry['size'] / 1e6, sum(os.path.getsize(p) for p in files.values()) / 1e6, len(files), entry['version']))
+
+
 def try_it(pack, to=None):
     own = to is None
     top = to or tempfile.mkdtemp()
@@ -160,7 +201,7 @@ def merge(packs, art):
 
 
 if __name__ == '__main__':
-    do = {'build': (build, 4, 4), 'try': (try_it, 1, 2), 'merge': (merge, 2, 2)}.get(sys.argv[1] if len(sys.argv) > 1 else '')
+    do = {'phone': (phone, 3, 3), 'build': (build, 4, 4), 'try': (try_it, 1, 2), 'merge': (merge, 2, 2)}.get(sys.argv[1] if len(sys.argv) > 1 else '')
     if not do or not do[1] <= len(sys.argv) - 2 <= do[2]:
         raise SystemExit(__doc__)
     do[0](*sys.argv[2:])

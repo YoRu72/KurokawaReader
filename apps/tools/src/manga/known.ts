@@ -5,6 +5,7 @@ import { keep, line, type Keep, type LibraryChange, type Op } from './keep';
 import { langMatch, langTag, UNKNOWN } from './lang';
 import { ReadMarks } from './readMarks';
 import type { ChapterKey, ChapterRow, Lang, LibraryEntry } from './types';
+import { lagsOf } from './watch';
 
 export interface WorkInfo {
   /** Chapters in the language it is read in, and how many of them are left to read. */
@@ -20,8 +21,10 @@ export interface WorkInfo {
   marks?: ChapterKey[]; note?: string; cover?: string; groupsOut?: string[];
   /** Where it is tracked elsewhere, as a backup said it: the service's number and its own, how far, of how many, score, state. */
   tracks?: Tracked[];
-  /** What each source had when it was last asked: tells which to ask first. */
-  from?: Record<string, { n: number; top?: number; at: number; fails?: number }>;
+  /** When a source was last looked through for more parts of it. */
+  looked?: Record<string, number>;
+  /** What each source had when it was last asked: tells which to ask first. `lag`: hours it is behind the first (watch.ts). */
+  from?: Record<string, { n: number; top?: number; at: number; fails?: number; lag?: number }>;
 }
 export interface Tracked { s: number; id: string; p?: number; t?: number; v?: number; st?: number }
 /** A chapter as it was first found: its number, volume, languages, date there and first seen here; `x` an extra, `p` the
@@ -88,8 +91,13 @@ export function counted(known: readonly KnownChapter[], m: ReadMarks, lang: Lang
 /** Counted again after something was read, or its language changed. `rows`: its chapters as they were just listed. */
 export async function recount(entry: Pick<LibraryEntry, 'workKey' | 'readKeys'>, lang: Lang | undefined, k: Keep = keep(), rows?: { rows: readonly ChapterRow[]; volumes: readonly ChapterRow[] }): Promise<WorkInfo> {
   let known = await knownOf(entry.workKey, k);
-  if (rows) { const i = await infoOf(entry.workKey, k); known = joinKnown(known, toKnown(rows.rows, rows.volumes, Date.now(), i.groupsOut), false); await k.set(knownKey(entry.workKey), known); }
-  return editInfo(entry.workKey, counted(known, marksIn(entry.readKeys), lang), k);
+  let from: WorkInfo['from']; if (rows) {
+    const now = Date.now(), i = await infoOf(entry.workKey, k); known = joinKnown(known, toKnown(rows.rows, rows.volumes, now, i.groupsOut), false); await k.set(knownKey(entry.workKey), known);
+    // (All its sources were asked for its page: how far each one is, and how long behind the first — so the check knows whom to ask.)
+    const lags = lagsOf(rows.rows), here = new Map<string, { n: number; top?: number }>(); for (const r of rows.rows) for (const id of new Set(r.releases.filter((x) => readsIn([x.lang], lang)).flatMap((x) => x.places.map((p) => p.sourceId)))) { const h = here.get(id) ?? { n: 0 }; h.n++; if (r.number !== null) h.top = Math.max(h.top ?? -Infinity, r.number); here.set(id, h); }
+    from = { ...i.from }; for (const [id, h] of here) { const lag = lags.get(id) ?? from[id]?.lag; from[id] = { ...h, at: now, ...(lag !== undefined ? { lag } : {}) }; }
+  }
+  return editInfo(entry.workKey, { ...counted(known, marksIn(entry.readKeys), lang), ...(from ? { from, checkedAt: Date.now() } : {}) }, k);
 }
 
 /** Many chapters marked at once, from the library: all in the language it is read in, those up to a number, or some. */
@@ -100,4 +108,4 @@ export function marking(key: string, known: readonly KnownChapter[], lang: Lang 
 }
 
 /** A work taken out of the library: its counts and chapters go, its history stays until the reader clears it. */
-export const forget = (works: readonly string[], k: Keep = keep()): Promise<void> => k.write(works.flatMap((w): Op[] => [[infoKey(w), undefined], [knownKey(w), undefined]]));
+export const forget = (works: readonly string[], k: Keep = keep()): Promise<void> => k.write(works.flatMap((w): Op[] => [[infoKey(w), undefined], [knownKey(w), undefined], [`told:${w}`, undefined], [`due:${w}`, undefined]]));

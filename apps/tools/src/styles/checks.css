@@ -1,0 +1,11 @@
+/* «Checking for what is new» (src/views/checksCard.ts): a row for each thing the app looks for by itself. */
+.checks-sheet .ck-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.checks-sheet .ck-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.checks-sheet .ck-row .icon-btn { flex: none; min-width: 48px; min-height: 48px; }
+.checks-sheet .ck-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 0; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: start; }
+.checks-sheet button.ck-open { cursor: pointer; } .checks-sheet button.ck-open > svg { flex: none; opacity: .6; }
+.checks-sheet .ck-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
+.checks-sheet .ck-open .grow { display: grid; gap: 2px; min-width: 0; } .checks-sheet .ck-open b { font-weight: 600; overflow-wrap: anywhere; }
+.checks-sheet .ck-open small { color: var(--md-on-surface-variant); line-height: 1.4; } .checks-sheet .ck-open small.bad { color: var(--md-error); }
+.checks-sheet .ck-now:empty { display: none; }
+html[dir="rtl"] .checks-sheet button.ck-open > svg { transform: scaleX(-1); }

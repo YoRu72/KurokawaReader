@@ -216,7 +216,8 @@ const until = async (what, fn, ms = 15000) => { const end = Date.now() + ms; for
     const last = () => q.evaluate(() => Number(localStorage.getItem('kt.live.lastCheck') || 0));
     await q.clock.runFor(3000);
     ok('on: no check before the first paint has settled (3 s)', (await last()) === 0);
-    await q.clock.runFor(15_000);
+    // (The app's one clock begins twenty seconds after the start, one check after another: check/clock.ts.)
+    await q.clock.runFor(25_000);
     const t1 = await until('first check', last);
     await q.clock.runFor(3 * 3600_000);
     ok('…no other check within 6 hours', (await last()) === t1);

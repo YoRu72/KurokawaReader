@@ -131,7 +131,7 @@ export async function searchFonts(query: string, on: (found: FoundFont[], p: Sea
         const a = await get(new URL(at, origin).href, hosts, (u) => guard.text(u)); at = null;
         if (!a.ok) { if (a.out.result === 'offline' && !E.d.online()) p.offline = true; else if (!gone()) p.failed++; return; }
         // (Only a site's own page has a check for the user to pass; an index that refuses is just not answering.)
-        if (isChallenge(a.r.status, a.r.body)) { if (d.kind === 'index' || d.kind === 'catalogue') { p.failed++; return; } E.q.pause(host, a.url); check(); return; }
+        if (isChallenge(a.r.status, a.r.body, a.r.headers, d.kind === 'catalogue' ? 'data' : 'page')) { if (d.kind === 'index' || d.kind === 'catalogue') { p.failed++; return; } E.q.pause(host, a.url); check(); return; }
         if (a.r.status !== 200 && a.r.status !== 404) { p.failed++; return; }
         const x = offeredIn(d, { status: a.r.status, body: a.r.body }, name, n, a.url); if (over()) return;
         best = Math.max(best, take(d, x.fonts)); if (x.itself && best < 0.7 + 0.3 * STRONG) { put(readable(name) ?? name, rel(name) || 0.9, { source: d.id, label: d.label, name, ...(x.fonts.find((f) => normFamily(f.name) === normFamily(name)) ?? {}) }); best = 1; }

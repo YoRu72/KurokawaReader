@@ -472,6 +472,23 @@ pub fn select_files(priorities: &[i64]) -> String {
     v.join(",")
 }
 
+/// What removing a download with its files deletes: its files, but never one another download still listed has taken (the
+/// same torrent once more beside a finished one, for an episode left out of it: aria2 names every file of the torrent in
+/// both). `others` not known: only the files this one asked for.
+pub fn files_to_delete(mine: &Status, others: Option<&[Status]>) -> Vec<String> {
+    let kept = |path: &str| match others {
+        Some(all) => all.iter().any(|o| {
+            o.gid != mine.gid && o.status != "removed" && o.files.iter().any(|f| f.selected == "true" && f.path == path)
+        }),
+        None => mine.files.iter().any(|f| f.path == path && f.selected != "true"),
+    };
+    mine.files
+        .iter()
+        .filter(|f| !f.path.is_empty() && !kept(&f.path))
+        .map(|f| f.path.clone())
+        .collect()
+}
+
 /// kt:move(id, how): aria2's changePosition arguments (−2 first, 2 last, ±1 one place).
 pub fn move_args(how: i64) -> (i64, &'static str) {
     let pos = if how == -2 || how == 2 { 0 } else { how };
@@ -980,6 +997,32 @@ mod tests {
             }],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn removing_one_of_two_downloads_of_a_torrent_leaves_the_others_files() {
+        let pack = |gid: &str, wanted: &[usize]| Status {
+            gid: gid.into(),
+            status: "complete".into(),
+            info_hash: Some("a".repeat(40)),
+            files: (1..=3)
+                .map(|i| FileSt {
+                    index: i.to_string(),
+                    path: format!("/dl/P/{}.mkv", i),
+                    selected: wanted.contains(&i).to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let own = pack("own", &[1, 2]);
+        let stream = pack("stream", &[3]);
+        let all = [own.clone(), stream.clone()];
+        assert_eq!(files_to_delete(&stream, Some(&all)), ["/dl/P/3.mkv"]);
+        assert_eq!(files_to_delete(&own, Some(&all)), ["/dl/P/1.mkv", "/dl/P/2.mkv"]);
+        assert_eq!(files_to_delete(&stream, None), ["/dl/P/3.mkv"]);
+        // (Alone: every file of it, the pieces that ran over into a file not asked for too.)
+        assert_eq!(files_to_delete(&stream, Some(&[stream.clone()])).len(), 3);
     }
 
     #[test]

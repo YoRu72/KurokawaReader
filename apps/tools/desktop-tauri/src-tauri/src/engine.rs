@@ -1269,6 +1269,17 @@ impl Engine {
         Ok(())
     }
 
+    /// Every download aria2 knows; None when it does not answer.
+    fn statuses(&self) -> Option<Vec<ec::Status>> {
+        let mut out = Vec::new();
+        for (m, p) in [("tellActive", vec![]), ("tellWaiting", vec![json!(0), json!(1000)]), ("tellStopped", vec![json!(0), json!(1000)])] {
+            if let Value::Array(xs) = self.call(m, p).ok()? {
+                out.extend(xs.iter().map(status_of));
+            }
+        }
+        Some(out)
+    }
+
     pub fn remove(&self, id: &str, delete_files: bool) -> Result<(), String> {
         // (Stage P4, hybrid engine: its watchers ended and librqbit's hold let go before aria2 removes it and its files.)
         crate::streamserver::done(id);
@@ -1298,15 +1309,14 @@ impl Engine {
         let _ = self.call("removeDownloadResult", vec![json!(id)]);
         if delete_files {
             if let Some(s) = &st {
-                for f in s.files.iter() {
-                    if f.path.is_empty() {
-                        continue;
-                    }
-                    let p = Path::new(&f.path);
+                // (A torrent may be here twice, for different files of it: what the other one took stays.)
+                let others = if s.info_hash.is_some() { self.statuses() } else { Some(Vec::new()) };
+                for path in ec::files_to_delete(s, others.as_deref()) {
+                    let p = Path::new(&path);
                     if p.exists() {
                         let _ = fs::remove_file(p);
                     }
-                    let a = PathBuf::from(format!("{}.aria2", f.path));
+                    let a = PathBuf::from(format!("{}.aria2", path));
                     if a.exists() {
                         let _ = fs::remove_file(&a);
                     }

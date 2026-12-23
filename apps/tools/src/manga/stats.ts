@@ -1,6 +1,7 @@
 // What the library and the history add up to: works, chapters, time, by type and language, days in a row. Works that may
 // not be shown are in none of the numbers, nor is the time spent on them.
 import { mayKeep } from './gate';
+import { chaptersShown } from './policy';
 import type { HistWork } from './history';
 import { kindsOf, type Kind, type ShelfRow } from './shelf';
 import type { Lang, Work } from './types';
@@ -23,7 +24,7 @@ export interface MangaStats {
 }
 /** `since`: only what was read from that moment on (the library's own numbers are always those of now). */
 export function mangaStats(o: { rows: readonly ShelfRow[]; history: ReadonlyMap<string, HistWork>; now: number; since?: number; show?: (w: Work) => boolean }): MangaStats {
-  const show = o.show ?? ((w: Work): boolean => mayKeep(w)); const rows = o.rows.filter((r) => show(r.entry.work)), hist = [...o.history].filter(([, h]) => show(h.w)); const sum = (f: (r: ShelfRow) => number): number => rows.reduce((n, r) => n + f(r), 0);
+  const show = o.show ?? ((w: Work): boolean => mayKeep(w)); const rows = o.rows.filter((r) => show(r.entry.work)), hist = [...o.history].filter(([, h]) => show(h.w) && (!h.c.length || chaptersShown(h.w, h.c, (c) => c.t).length > 0)); const sum = (f: (r: ShelfRow) => number): number => rows.reduce((n, r) => n + f(r), 0);
   const today = dayOf(o.now), from = o.since === undefined ? -Infinity : dayOf(o.since); const days = new Map<Day, [number, number]>(), every = new Set<Day>(); const kinds = new Map<Kind, Share<Kind>>(), langs = new Map<Lang, Share<Lang>>();
   const of = <T extends string>(m: Map<T, Share<T>>, id: T): Share<T> => { let x = m.get(id); if (!x) m.set(id, (x = { id, works: 0, chapters: 0, seconds: 0 })); return x; };
   for (const r of rows) { for (const k of r.kinds) of(kinds, k).works++; if (r.lang ?? r.info.lang) of(langs, (r.lang ?? r.info.lang)!).works++; }

@@ -56,11 +56,13 @@ const setFolded = (f: Set<string>) => { try { localStorage.setItem(FOLD_KEY, JSO
 const langsOf = (s: StreamItem): string[] => ((s.release as { languages?: string }).languages ?? '').split(/\s*[/|,·]\s*|\s{2,}/).map((x) => x.trim()).filter(Boolean);
 /** One source's group as the list shows it — its name, its state (a spinner and grey rows while it asks, the reason
  *  when it failed, else how many) and its rows —: the anime release sheet draws its sources with it too. */
-export function streamGroup(g: { id: string; name: string; state: Group['state']; error?: string; count: number; rows: HTMLElement[]; cls?: string; folded?: boolean; onFold?: () => void }): HTMLElement {
+export function streamGroup(g: { id: string; name: string; state: Group['state']; error?: string; /** Its site shows a check: the address to open once, and what then asks again. */ site?: string; onSite?: () => void; count: number; rows: HTMLElement[]; cls?: string; folded?: boolean; onFold?: () => void }): HTMLElement {
+  const site = g.state === 'failed' && g.onSite ? g.site : undefined;
   const bits = [h('b', { dir: 'auto' }, g.name),
-    g.state === 'loading' ? h('span', { class: 'spinner tiny', 'aria-label': t('loading') }) : g.state === 'failed' ? h('small', { class: 'stream-group-error', dir: 'auto' }, g.error ?? '') : h('small', { class: 'src' }, localDigits(g.count))];
+    g.state === 'loading' ? h('span', { class: 'spinner tiny', 'aria-label': t('loading') }) : site ? h('button', { type: 'button', class: 'btn text small stream-site', title: t('subsWhyCheck', { name: g.name }), onclick: () => void import('../subs/common').then((m) => m.siteCheck(site, g.name)).then(g.onSite) }, icon('shield'), t('subsOpenSite'))
+      : g.state === 'failed' ? h('small', { class: 'stream-group-error', dir: 'auto' }, g.error ?? '') : h('small', { class: 'src' }, localDigits(g.count))];
   // (Folding: the head a button — its chevron, the rows hidden while shut.)
-  const head = g.onFold ? h('button', { type: 'button', class: 'stream-group-head fold', 'aria-expanded': String(!g.folded), onclick: g.onFold }, icon('chevronDown'), ...bits) : h('div', { class: 'stream-group-head' }, ...bits);
+  const head = g.onFold && !site ? h('button', { type: 'button', class: 'stream-group-head fold', 'aria-expanded': String(!g.folded), onclick: g.onFold }, icon('chevronDown'), ...bits) : h('div', { class: 'stream-group-head' }, ...bits);
   const body = g.folded ? [] : g.state === 'loading' && !g.rows.length ? [h('div', { class: 'stream-skel', 'aria-hidden': 'true' }), h('div', { class: 'stream-skel', 'aria-hidden': 'true' })] : g.rows;
   return h('section', { class: `stream-group s-${g.state}${g.folded ? ' folded' : ''}${g.cls ? ` ${g.cls}` : ''}`, dataset: { source: g.id } }, head, ...body);
 }
@@ -233,7 +235,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     }
     els.push(...shown.map((g) => {
       const items = order(g.items.filter(fits));
-      return streamGroup({ id: g.id, name: name(g), state: g.state, error: g.error, count: items.length, rows: g.state === 'loading' ? [] : items.map((x) => row(x)), folded: fold.has(g.id),
+      return streamGroup({ id: g.id, name: name(g), state: g.state, error: g.error, site: g.site, onSite: () => void load(true), count: items.length, rows: g.state === 'loading' ? [] : items.map((x) => row(x)), folded: fold.has(g.id),
         onFold: () => { if (fold.has(g.id)) fold.delete(g.id); else fold.add(g.id); setFolded(fold); draw(); } });
     }));
     const anyItems = groups.some((g) => g.items.length); const loading = !!session?.loading;

@@ -8,6 +8,7 @@ import { t, formatBytes } from './i18n';
 import { ktPlugin, listen, openExternal } from './native';
 import { REPO, APP_VERSION } from './repo';
 import { request } from './http';
+import { phoneEngine } from './manga/phoneAge';
 
 export type PackName = 'python' | 'ffmpeg' | 'mpv' | 'deno' | 'gif' | 'shaders' | 'manga';
 type Status = Record<PackName, { version: string | null; size: number }> & { abi?: string; platform?: string; arch?: string };
@@ -25,11 +26,11 @@ export const packsHere = (): boolean => !!(plug() || desk());
 /** The packs this platform has (the desktop has only ffmpeg: yt-dlp there is a single program). */
 // (The Tauri shell also has «deno», yt-dlp's JavaScript runtime — Electron gives yt-dlp its own Node.)
 // (Tools 0.24: «gif», the High-quality GIF add-on, where the shell or the phone can run it — kt:gifAddon / gifPack.)
-export const packNames = (): PackName[] => (desk() ? ['ffmpeg', ...(mpvPackHere() ? ['mpv', 'shaders'] as PackName[] : []), ...((window.kurokawaTools as unknown as { videoJsRuntime?: unknown })?.videoJsRuntime ? ['deno' as PackName] : []), ...(gifPackHere() ? ['gif' as PackName] : []), ...(mangaPackHere() ? ['manga' as PackName] : [])] : plug() ? ['python', 'ffmpeg', 'mpv', ...(gifPackHere() ? ['gif' as PackName] : []), 'shaders'] : []);
+export const packNames = (): PackName[] => (desk() ? ['ffmpeg', ...(mpvPackHere() ? ['mpv', 'shaders'] as PackName[] : []), ...((window.kurokawaTools as unknown as { videoJsRuntime?: unknown })?.videoJsRuntime ? ['deno' as PackName] : []), ...(gifPackHere() ? ['gif' as PackName] : []), ...(mangaPackHere() ? ['manga' as PackName] : [])] : plug() ? ['python', 'ffmpeg', 'mpv', ...(gifPackHere() ? ['gif' as PackName] : []), 'shaders', ...(mangaPackHere() ? ['manga' as PackName] : [])] : []);
 /** Whether this computer gets the in-app player's mpv as a pack (Windows, a shell with mpv inside the window). */
 export function mpvPackHere(): boolean { const d = window.kurokawaTools as unknown as { mpvAvailable?: unknown; packStatus?: unknown; os?: string } | undefined; return !!d?.packStatus && typeof d.mpvAvailable === 'function' && (d.os === 'windows' || d.os === 'win32'); }
-/** Whether this computer runs the manga sources by a pack (Windows, a shell that can start it). */
-export function mangaPackHere(): boolean { const d = window.kurokawaTools as unknown as { mangaStart?: unknown; os?: string } | undefined; return typeof d?.mangaStart === 'function' && (d.os === 'windows' || d.os === 'win32'); }
+/** Whether this computer (Windows, a shell that can start it) or this phone (Android 8 or later) runs the manga sources by a pack. */
+export function mangaPackHere(): boolean { const d = window.kurokawaTools as unknown as { mangaStart?: unknown; os?: string } | undefined; if (d) return typeof d.mangaStart === 'function' && (d.os === 'windows' || d.os === 'win32'); return phoneEngine(); }
 /** Whether this build can run the High-quality GIF add-on (a computer's shell with kt:gifAddon, a phone with gifPack). */
 export function gifPackHere(): boolean { const d = window.kurokawaTools as unknown as { gifAddon?: unknown; packStatus?: unknown } | undefined; if (d?.packStatus) return typeof d.gifAddon === 'function'; const p = ktPlugin() as unknown as { gifPack?: unknown; packStatus?: unknown } | null; return !!p?.packStatus && typeof p.gifPack === 'function'; }
 

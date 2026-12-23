@@ -171,7 +171,8 @@ export function libraryView(): HTMLElement {
     if (!picked.length) return;
     const link = getSettings().importMode === 'link';
     const files: File[] = []; const unread: string[] = [];
-    toast(t('importing', { n: countBooks(picked.length) }), 'info', 60000);
+    const reading = t('importing', { n: countBooks(picked.length) });
+    toast(reading, 'info', 60000);
     for (const f of picked) {
       try {
         const file = await readContentUri(f.uri, f.name || 'document', f.mime || '') as File & { krSource?: { uri: string } };
@@ -179,7 +180,7 @@ export function libraryView(): HTMLElement {
         files.push(file);
       } catch (err) { unread.push(t('importFailed', { name: `\u2068${f.name}\u2069`, error: String((err as Error)?.message ?? err) })); }
     }
-    hideToast();
+    hideToast(reading);
     if (!files.length) { sayImported(0, unread); return; }
     if (folders.length || books.length) {
       const d = await pickDestination(folders, activeFolder ? { kind: 'folder', id: activeFolder } : { kind: 'library' }, t('importBooks'));
@@ -1280,9 +1281,10 @@ export function libraryView(): HTMLElement {
     await importFiles(files, (book, file, err) => {
       if (book) { ok++; if (target) filed.push(db.updateBook(book.id, (b) => { b.folderId = target; b.folderAt = stampAfter(b.folderAt); })); }
       else failed.push(t('importFailed', { name: `\u2068${file.name}\u2069`, error: String((err as Error)?.message ?? err) }));
-    });
+    }, (said) => { if (said && files.length + unread.length > 1) failed.push(said); });
     await Promise.all(filed);
-    // (Its own word only: an archive without pictures, or one cancelled, has said so itself — src/comic/prepare.ts.)
+    // (Its own word only: an archive without pictures, or one cancelled, has said so itself — src/comic/prepare.ts. Among
+    // several files the closing word takes that off the screen, so it is said again there.)
     hideToast(adding);
     sayImported(ok, failed);
     await refresh();

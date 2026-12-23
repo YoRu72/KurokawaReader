@@ -345,7 +345,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const otherApps = card('apps', t('otherApps'), h('p', { class: 'hint' }, t('otherAppsHint')), readerBox);
     void drawOtherApp(readerBox.querySelector('.app-actions') as HTMLElement);
     // Updates
-    const updates = card('updates', t('updates'), ...updateRows(row, toggle, (label, opts, value, set) => row(label, pickButton(label, opts, value, (v) => { set(v); rerender(); }, t('close')))),
+    const updates = card('updates', t('updates'), row(t('ckTitle'), h('button', { type: 'button', class: 'btn tonal small ck-go', onclick: () => void import('./checksCard').then((m) => m.checksSheet()) }, icon('clock'), t('open'))), ...updateRows(row, toggle, (label, opts, value, set) => row(label, pickButton(label, opts, value, (v) => { set(v); rerender(); }, t('close')))),
       ...liveRows(toggle, h as never, (k, v) => t(k as 'updates', v), (ms) => new Date(ms).toLocaleString(dateLocale()), icon));
     // (Stage P9, the Tauri build only: the data the previous (Electron) version handed over — brought again, from a
     // folder, or its space freed; ui/handoversheet.ts. Nothing on a phone, the web or the Electron build.)

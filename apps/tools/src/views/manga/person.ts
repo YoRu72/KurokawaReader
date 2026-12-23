@@ -152,13 +152,14 @@ export function render(host: HTMLElement, at = ''): () => void {
   const put = (at2: HTMLElement, list: PersonCard[]): void => { const g = at2.querySelector<VGridEl<PersonCard>>(':scope > .vgrid'); if (g?.vg) g.vg.set(list, card); else at2.append(vgrid(list, { cls: 'mgs-grid kc-grid', card })); };
   const silent = (a: PersonAsking): string[] => [...(Object.keys(CATALOGUES) as (keyof typeof CATALOGUES)[]).filter((c) => a.catalogues[c] === 'failed').map((c) => CATALOGUES[c]), ...a.failed];
   const down = (a: PersonAsking): boolean => Object.values(a.catalogues).every((c) => c === 'failed');
-  function drawSaid(n: number): void {
-    const a = state, busy = !a || a.busy, on = busy && !!a?.total; const lost = !busy && !a!.found && down(a!); label.hidden = !busy && !n; label.textContent = !busy ? t('mprWorks', { n: num(n) }) : on ? t('mprLooking') : t('loading'); said.classList.toggle('busy', busy); part.textContent = on ? `${num(a!.asked)} / ${num(a!.total)}` : ''; part.hidden = line.hidden = !busy; part.hidden ||= !on;
+  const again = (said1: string): HTMLElement => { const b = button(said1, 'refresh', () => handle.retry()); b.classList.add('mpr-silent'); b.setAttribute('aria-label', `${said1}. ${t('retry')}`); if (pc) b.title = t('retry'); return b; };
+  function drawSaid(): void {
+    const a = state, busy = !a || a.busy, on = busy && !!a?.total; const lost = !busy && !a!.found && down(a!); /* (How many there are stands on the chip.) */ label.hidden = !busy; label.textContent = !busy ? '' : on ? t('mprLooking') : t('loading'); said.classList.toggle('busy', busy); part.textContent = on ? `${num(a!.asked)} / ${num(a!.total)}` : ''; part.hidden = line.hidden = !busy; part.hidden ||= !on;
     line.classList.toggle('any', !on); const share = on ? Math.round((a!.asked / a!.total) * 100) : 0; fill.style.inlineSize = on ? `${Math.max(4, share)}%` : ''; if (on) line.setAttribute('aria-valuenow', String(share)); else line.removeAttribute('aria-valuenow');
     const none = a && a.settled && !lost ? silent(a) : [], waits = a ? new Set(a.waiting.map((w) => { try { return new URL(w.url ?? '').host; } catch { return w.id; } })).size : 0; const key = JSON.stringify([none, waits, busy ? 0 : a?.otherLangs]); if (more.dataset.key === key) { said.hidden = label.hidden && more.hidden && !busy; return; } more.dataset.key = key;
     more.replaceChildren(...[
       waits ? button(t('mgsWaiting', { n: num(waits) }), 'hand', () => waitingSheet(() => sources), 'btn text small mgs-wait-b') : null,
-      none.length && !busy ? h('span', { class: 'mpr-silent' }, h('span', { dir: 'auto' }, t('mprSilent', { names: none.slice(0, 2).map(iso).join(getLang() === 'ar' ? '، ' : ', ') + (none.length > 2 ? ` +${num(none.length - 2)}` : '') })), button(t('retry'), 'refresh', () => handle.retry())) : null,
+      none.length && !busy ? again(t('mprSilent', { names: none.slice(0, 2).map(iso).join(getLang() === 'ar' ? '، ' : ', ') + (none.length > 2 ? ` +${num(none.length - 2)}` : '') })) : null,
       a?.otherLangs && !busy ? button(t('mgsOtherLangs'), 'globe', () => handle.askTheRest()) : null,
     ].filter((x): x is HTMLElement => !!x)); more.hidden = !more.childElementCount; said.hidden = label.hidden && more.hidden && !busy;
   }
@@ -171,7 +172,7 @@ export function render(host: HTMLElement, at = ''): () => void {
     const a = state, n = chosenCount({ ...q, text: '' }); badge.hidden = !n; badge.textContent = num(n); filterB.setAttribute('aria-label', n ? `${t('animeFilters')}, ${t('mfChosenN', { n: num(n) })}` : t('animeFilters')); if (pc) { filterB.setAttribute('aria-pressed', String(filtersOpen())); const o = order(); sortT.textContent = t(ORDERS.find(([k]) => k === o)?.[1] ?? 'sortBy'); }
     const shownName = nameFor(person); name.textContent = shownName; input.placeholder = t('mprFind', { name: iso(shownName) }); input.setAttribute('aria-label', t('mprFind', { name: iso(shownName) }));
     for (const c of ORDER) { const x = chips.get(c)!, k = a?.counts[c] ?? 0; x.el.hidden = c !== 'all' && !k && c !== chip; x.el.classList.toggle('on', c === chip); x.el.setAttribute('aria-pressed', String(c === chip)); x.n.textContent = a && (k || !a.busy) ? num(k) : ''; }
-    const list = (a?.cards ?? []).filter((c) => inChip(c, chip)); drawSaid(list.length); if (!a) { if (!box.firstChild) box.append(skeletonGrid(pc ? 16 : 9)); return; } drawOthers(a);
+    const list = (a?.cards ?? []).filter((c) => inChip(c, chip)); drawSaid(); if (!a) { if (!box.firstChild) box.append(skeletonGrid(pc ? 16 : 9)); return; } drawOthers(a);
     // (Nobody of this name, or nobody to ask: there is nothing to follow, to sort or to filter.)
     const nothing = !a.busy && !a.found; row.hidden = nothing; followB.hidden = nothing && !down(a); if (!pc) filterB.hidden = sortB.hidden = nothing;
     // (Who somebody is does not change with what is filtered: it is told from the fullest list there was.)

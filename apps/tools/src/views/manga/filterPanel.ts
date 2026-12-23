@@ -30,6 +30,8 @@ export interface FilterOptions {
   onChange?: (q: MangaQuery) => void;
   /** How many works a query finds (null: nobody can say). */
   count: (q: MangaQuery, signal: AbortSignal) => Promise<FilterCount | null>;
+  /** Whether what a query found has works for adults in it, where that is known beside the number (`FilterCount.adult`). */
+  brought?: (q: MangaQuery) => boolean | undefined;
   /** The extensions one may choose among. */
   sources?: () => Promise<readonly EngineSource[]>;
 }
@@ -288,7 +290,7 @@ function panel(q0: MangaQuery, o: FilterOptions, done: (q: MangaQuery | null) =>
   const title = h('h2', null, t('animeFilters')); const head = h('div', { class: 'mf-head' }, ...(pc ? [title, resetB, xB] : [xB, title, resetB]));
   const body = h('div', { class: 'mf-body' });
   const showB = h('button', { type: 'button', class: 'btn primary mf-show', onclick: () => finish(q) }) as HTMLButtonElement;
-  const saveB = h('button', { type: 'button', class: 'btn tonal mf-save', 'aria-label': t('mfSaveSearch'), title: t('mfSaveSearch'), onclick: () => void import('./saveSearch').then((m) => m.saveSheet(q, (next) => { find.clear(); change(next); }, question() === answered ? total?.adult : undefined)) }, icon('bookmark'), pc ? h('span', null, t('save')) : null) as HTMLButtonElement;
+  const saveB = h('button', { type: 'button', class: 'btn tonal mf-save', 'aria-label': t('mfSaveSearch'), title: t('mfSaveSearch'), onclick: () => void import('./saveSearch').then((m) => m.saveSheet(q, (next) => { find.clear(); change(next); }, o.brought?.(q) ?? (question() === answered ? total?.adult : undefined))) }, icon('bookmark'), pc ? h('span', null, t('save')) : null) as HTMLButtonElement;
   const root = h('div', { class: `mf ${o.host ? 'side' : pc ? 'page drawer' : 'page'}`, role: o.host ? 'complementary' : 'dialog', 'aria-label': t('animeFilters'), tabindex: '-1', ...(o.host ? {} : { 'aria-modal': 'true' }) }, head, strip, body, h('div', { class: 'mf-foot' }, saveB, showB), live);
 
   function build(): void {

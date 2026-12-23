@@ -1,15 +1,14 @@
 // Release alerts, «where to watch» and the genres a profile watched — small stores on the device, and the check that
-// raises a notification when a title with an alert on has an episode aired that the stored list did not hold. The check
-// runs when the app opens and then every hour while it is open; on a phone the notification is the app's own (the
+// raises a notification when a title with an alert on has an episode aired that the stored list did not hold. When that is
+// looked at, and who is asked, is check/episodes.ts's; on a phone the notification is the app's own (the
 // channel of its finished jobs, through the plugin), on a computer a system notification beside the in-app message.
 // The notification permission is asked only when the first alert is turned on.
 import { toast } from '../ui/dom';
 import { t } from '../i18n';
 import { pk } from '../library/profiles';
 import { ktPlugin, nativePlatform } from '../native';
-import { airedKeys, alertNotice, uniqueNames, type AlertEp } from './extras';
+import { alertNotice, uniqueNames, type AlertEp } from './extras';
 import type { TvMeta } from './cinemeta';
-import { aired } from './cinemeta';
 
 /** `episodes` / `seasons`: what is told (every new episode, a season's start; both when unset); `poster` and `open`
  *  (the title page's address) for the list of alerts; `at`: when it was turned on (nothing aired before is told). */
@@ -120,27 +119,15 @@ export async function checkAlerts(load: (a: AlertRec) => Promise<AlertEp[] | nul
   return notes.length;
 }
 async function postDefault(notes: AlertNote[]): Promise<void> { const w = await import('./webhooks'); if (w.webhooksOn()) await w.postNotes(notes); }
-/** The episodes of a title with an alert, from the catalogue (or its add-on); AniList's for an anime. */
-export async function loadEpisodes(a: AlertRec): Promise<AlertEp[] | null> {
-  if (a.kind === 'anime') {
-    const al = await import('../anilist'); const x = await al.media(Number(a.id)).catch(() => null); if (!x) return null;
-    const now = Date.now() / 1000; const last = x.status === 'FINISHED' ? x.episodes ?? 0 : x.nextAiring ? x.nextAiring.episode - 1 : Math.max(0, ...(x.schedule ?? []).filter((s) => s.airingAt <= now).map((s) => s.episode));
-    const when = new Map((x.schedule ?? []).map((s) => [s.episode, s.airingAt * 1000]));
-    return Array.from({ length: Math.min(last, 5000) }, (_, i) => ({ key: `1:${i + 1}`, label: `E${i + 1}`, ...(when.has(i + 1) ? { at: when.get(i + 1) } : {}) }));
-  }
-  const cm = await import('./cinemeta'); let m: TvMeta | null = null;
-  try { m = /^tt\d+$/.test(a.id) ? await cm.meta('series', a.id) : null; } catch { m = null; }
-  if (!m) { const A = await import('./addonCatalog'); m = await A.addonMeta('series', a.id).catch(() => null); }
-  return m ? airedKeys(m.videos, (v) => aired(v)) : null;
+/** A series' page, from the catalogue or from its add-on; null when neither answers. */
+export async function seriesOf(id: string): Promise<TvMeta | null> {
+  const cm = await import('./cinemeta'); const m = /^tt\d+$/.test(id) ? await cm.meta('series', id).catch(() => null) : null;
+  return m ?? (await import('./addonCatalog')).addonMeta('series', id).catch(() => null);
 }
-/** The hourly check: what is out, then the notices waiting for their subtitles. */
-async function check(): Promise<void> {
-  await checkAlerts(loadEpisodes); if (!alerts().some((a) => a.ready)) return;
+/** The notices waiting for their subtitles. */
+export async function checkReady(): Promise<void> {
+  if (!alerts().some((a) => a.ready)) return;
   const R = await import('./readyAlerts'); await R.checkHeld(alerts(), R.findSubs, async (a, eps) => { await R.sayReady(a, eps); markUnseen(a.id); });
 }
-let timer = 0;
-/** Starts the check: shortly after the app opens, then every hour (nothing runs while no alert is on). */
-export function startAlerts(): void {
-  window.clearInterval(timer); if (!alerts().length) return;
-  setTimeout(() => void check(), 25000); timer = window.setInterval(() => void check(), 60 * 60000);
-}
+/** An alert was turned on or off: the clock looks at its list again (check/episodes.ts asks for the episodes). */
+export function startAlerts(): void { void import('../check/clock').then((m) => m.poke()).catch(() => undefined); }

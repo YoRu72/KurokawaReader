@@ -267,9 +267,11 @@ export function openPictures(o: PictureViewerOpts): PictureViewer {
   document.body.append(root); window.addEventListener('keydown', onKey, true); ro.observe(stage); measure(); around(); measure(); show(); root.focus({ preventScroll: true });
   return {
     el: root, get at() { return at; }, go: (i) => go(i), again: () => { if (!shut) { drawActs(); } }, close,
-    set: (list, i) => { if (shut) return; if (!list.length) { close(); return; } const same = list[i]?.id === items[at]?.id; if (!same) unzoom(); items = list; at = Math.max(0, Math.min(list.length - 1, i)); cancelAnimationFrame(frame); pos = at; 
+    set: (list, i) => { if (shut) return; if (!list.length) { close(); return; } const same = list[i]?.id === items[at]?.id; const was = at; if (!same) unzoom(); items = list; at = Math.max(0, Math.min(list.length - 1, i)); cancelAnimationFrame(frame);
+      // (More covers are found while a finger is on the picture, or while it still slides: neither may jump.)
+      if (same) { pos += at - was; from += at - was; } else pos = at;
       // (A picture that is still in it keeps what it shows, wherever it stands now.)
       const old = [...slides.values()]; slides.clear(); for (const s of old) { const j = list.findIndex((p) => p.id === s.id); if (j >= 0) { s.i = j; s.el.dataset.i = String(j); slides.set(j, s); } else { s.own?.stop(); s.el.remove(); } }
-      around(); place(); show(); },
+      around(); place(); show(); if (pos !== at && !tr) settle(at); },
   };
 }

@@ -14,18 +14,18 @@ import { keyText, repoCounts, repoFault, repoPlace } from '../../manga/repos';
 import { addRepoSheet } from './addRepo';
 import { cap, countExt, face, fact, faultBlock, iso, isPc, langName, langsText, langWords, num, readyEngine, repoLine, REPOS_CHANGED, some, styles, tellRepos, toggle, waitBlock, whyText, type Key } from './extUi';
 import { extensionOf, extensionSheet, orderSheet } from './extSheet';
-import { sitesWaiting, waitingSheet } from './waitingSheet';
+import { sitesStopped, sitesWaiting, waitingSheet } from './waitingSheet';
 
 /** What was open and looked for stays while the app runs. */
 const kept = { q: '', open: new Set<string>() };
 const HOME = '/manga/extensions'; const REPOS = '/manga/extensions/repos';
-type State = { engine: MangaEngine | null; sources: EngineSource[]; repos: EngineRepo[] | null; exts: Extension[]; waits: number; fault: boolean; busy: boolean };
+type State = { engine: MangaEngine | null; sources: EngineSource[]; repos: EngineRepo[] | null; exts: Extension[]; waits: number; stopped: number; fault: boolean; busy: boolean };
 
 /** Draws the page into `host` (a scroller of the section's). `at` «repos»: the repositories — on a phone a page of its own
  *  with its own top bar. Answers what takes it away again. */
 export function render(host: HTMLElement, at?: string): () => void {
   styles(); const pc = isPc(); const onRepos = at === 'repos' && !pc; let gone = false; let wantFind = false; try { wantFind = sessionStorage.getItem('kt.mx.find') === '1'; sessionStorage.removeItem('kt.mx.find'); } catch { /* not kept */ }
-  const s: State = { engine: null, sources: [], repos: null, exts: [], waits: 0, fault: false, busy: true };
+  const s: State = { engine: null, sources: [], repos: null, exts: [], waits: 0, stopped: 0, fault: false, busy: true };
   const root = h('div', { class: `mx${pc ? ' pc' : ''}${onRepos ? ' repos' : ''}` });
 
   /* ----- the parts ----- */
@@ -113,7 +113,7 @@ export function render(host: HTMLElement, at?: string): () => void {
   }
   // (A built-in one with nothing but what is for adults is not here while that is switched off.)
   const shown = (r: EngineRepo): boolean => !r.builtIn || !r.extensions || repoCounts(r, adultOn()).all > 0;
-  const drawWait = (): void => { wait.hidden = !s.waits; wait.replaceChildren(icon('hand'), h('span', { class: 'mx-t' }, h('b', null, t('mangaWait')), h('small', null, t('mangaWaitSub'))), h('span', { class: 'mx-n' }, num(s.waits)), icon('chevronRight')); };
+  const drawWait = (): void => { wait.hidden = !s.waits && !s.stopped; wait.replaceChildren(icon(s.waits ? 'hand' : 'globe'), h('span', { class: 'mx-t' }, h('b', null, t(s.waits ? 'mangaWait' : 'mangaStopped')), s.waits ? h('small', null, t('mangaWaitSub')) : null), h('span', { class: 'mx-n' }, num(s.waits || s.stopped)), icon('chevronRight')); };
 
   /* ----- read, and read again when something changes ----- */
   let turn = 0; const look = (): string => { const p = mangaPrefs(); return JSON.stringify([adultOn(), p.sources, p.languages]); }; let last = look();
@@ -125,7 +125,7 @@ export function render(host: HTMLElement, at?: string): () => void {
       const [repos, sources] = await Promise.all([engine.repos(), engine.sources()]); if (gone || mine !== turn) return; s.repos = repos; s.sources = sources; s.busy = false; settle(); void waits();
     } catch { if (gone || mine !== turn) return; s.busy = false; s.fault = true; drawList(); drawRepos(); }
   }
-  async function waits(): Promise<void> { const w = await mangaEngine()?.waiting().catch(() => []) ?? []; if (gone) return; s.waits = sitesWaiting(w, s.sources).filter((x) => !x.rest).length; drawWait(); }
+  async function waits(): Promise<void> { const e = mangaEngine(); const [w, no] = await Promise.all([e?.waiting().catch(() => []) ?? [], e?.stopped?.().catch(() => []) ?? []]); if (gone) return; const all = sitesWaiting(w, s.sources); s.waits = all.filter((x) => !x.rest).length; s.stopped = sitesStopped(no, s.sources, all).length; drawWait(); }
   const onWait = (): void => void waits(); const onRepo = (): void => void load();
   const follow = (): void => {
     if (gone || !s.repos) return; if (look() !== last) { settle(); void waits(); return; }

@@ -36,6 +36,12 @@ export async function mdByIds(ids: readonly string[], net?: Net): Promise<WorkFa
   for (let i = 0; i < want.length; i += 100) { const part = want.slice(i, i + 100); const r = await md.get<List<MdManga>>('/manga', [...part.map((x) => ['ids[]', x] as const), ['limit', 100], ...WITH, ...RATED], net); out.push(...heard(r?.data ?? []).map(mdFacts)); }
   return out;
 }
+/** Which chapter was put up last there, whatever its language, for up to a hundred of its works in one question. */
+export async function mdLast(ids: readonly string[], net?: Net): Promise<Map<string, string>> {
+  const want = [...new Set(ids)].filter((x) => UUID.test(x)).slice(0, 100); if (!want.length) return new Map();
+  const r = await md.get<List<{ id?: string; attributes?: { latestUploadedChapter?: string | null } | null }>>('/manga', [...want.map((x) => ['ids[]', x] as const), ['limit', 100], ...RATED], net);
+  if (!r?.data) throw new Error('no answer'); return new Map(r.data.flatMap((m) => (m?.id ? [[m.id, m.attributes?.latestUploadedChapter ?? '']] as [string, string][] : [])));
+}
 /** What it has of a work: by the ids known, else by its names (at most three of them). What comes back is only a
  *  candidate — whether it is the same work is decided in works.ts. */
 export async function mdOf(w: Pick<Work, 'titles' | 'ids'>, net?: Net): Promise<WorkFacts[]> {

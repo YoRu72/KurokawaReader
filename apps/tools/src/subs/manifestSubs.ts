@@ -4,6 +4,7 @@
 // expected shape is no results, not an error.
 import { providers, type ProviderEntry } from '../anime/providers';
 import { request } from '../http';
+import { siteFault } from '../siteFault';
 import { noteHealth } from '../anime/addonHealth';
 import type { SubQuery, SubResult } from './search';
 
@@ -49,7 +50,7 @@ type Item = { id?: unknown; url?: unknown; lang?: unknown };
 export async function searchManifest(p: ProviderEntry, q: SubQuery): Promise<SubResult[]> {
   const u = subtitlesUrl(p, q); if (!u) return [];
   let r: Awaited<ReturnType<typeof request>>;
-  try { r = await request(u, { timeoutMs: 20000, headers: { Accept: 'application/json' } }); if (r.status !== 200) throw new Error(r.status === 429 ? 'too many requests; try again later' : `HTTP ${r.status}`); }
+  try { r = await request(u, { timeoutMs: 20000, headers: { Accept: 'application/json' } }); if (r.status !== 200 || /^\s*</.test(r.body)) { const e = await siteFault(r, u, r.status === 200 ? '' : r.status === 429 ? 'too many requests; try again later' : `HTTP ${r.status}`); if (e.message) throw e; } }
   catch (e) { noteHealth(p.id, e); throw e; }
   noteHealth(p.id);
   let j: unknown; try { j = JSON.parse(r.body); } catch { return []; }

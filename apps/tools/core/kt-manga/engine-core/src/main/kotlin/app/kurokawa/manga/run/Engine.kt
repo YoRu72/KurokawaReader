@@ -8,8 +8,10 @@ import app.kurokawa.manga.Fault
 import app.kurokawa.manga.FaultKind
 import app.kurokawa.manga.RepoFault
 import app.kurokawa.manga.WIRE
+import app.kurokawa.manga.WireAgain
 import app.kurokawa.manga.WireAhead
 import app.kurokawa.manga.WireChapter
+import app.kurokawa.manga.WireCheck
 import app.kurokawa.manga.WireList
 import app.kurokawa.manga.WireLook
 import app.kurokawa.manga.WireManga
@@ -18,12 +20,16 @@ import app.kurokawa.manga.WirePref
 import app.kurokawa.manga.WireRepo
 import app.kurokawa.manga.WireSite
 import app.kurokawa.manga.WireSource
+import app.kurokawa.manga.WireStopped
 import app.kurokawa.manga.WireWaiting
 import app.kurokawa.manga.index.Catalogue
 import app.kurokawa.manga.index.ExtensionEntry
 import app.kurokawa.manga.index.IndexReader
 import app.kurokawa.manga.index.Repo
 import app.kurokawa.manga.index.Warning
+import app.kurokawa.manga.jobs.Chapters
+import app.kurokawa.manga.jobs.Jobs
+import app.kurokawa.manga.jobs.Standing
 import app.kurokawa.manga.net.Manners
 import app.kurokawa.manga.net.Places
 import app.kurokawa.manga.net.Refusals
@@ -54,7 +60,9 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import nl.adaptivity.xmlutil.XmlDeclMode
 import nl.adaptivity.xmlutil.core.XmlVersion
 import nl.adaptivity.xmlutil.serialization.XML
+import okhttp3.CacheControl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Request
 import okhttp3.Response
 import okio.utf8Size
 import uy.kohesive.injekt.Injekt
@@ -86,14 +94,15 @@ class Engine(
     local: Boolean = false,
     private val callMs: Long = 90_000,
     private val pictureMs: Long = 120_000,
-    now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = System::currentTimeMillis,
     /** For the tests: 0 asks a site as fast as it answers. */
     paceMs: Long = 2000,
 ) : Closeable {
     private val threads = Executors.newCachedThreadPool { r -> Thread(r, "manga engine").apply { isDaemon = true } }
     private val manners = Manners(now, Sites::of, File(host.dataDir, "manga/rests.json"))
     private val downloader = Downloader(host.cacheDir, local, host::reach, manners)
-    private val store = ExtensionStore(File(host.dataDir, "manga/extensions"), host.formats, downloader, hostCheck = host::check)
+    private val marks = Marks(File(host.dataDir, "manga/marks"), host.fell, now)
+    private val store = ExtensionStore(File(host.dataDir, "manga/extensions"), host.formats, downloader, hostCheck = host::check, marked = marks::marked)
     private val index = IndexStore(File(host.dataDir, "manga/lists"), repos, IndexReader(downloader::bytes), threads, store::kept, { store.whyNot(it) == null }, now)
     private val extensions = Extensions(host, store, threads, startMs = callMs, ::handOver)
     private val ahead = Ahead(store, threads, now)
@@ -231,7 +240,13 @@ class Engine(
 
     fun waiting(): List<WireWaiting> = network.refusals.waiting().map { w ->
         // One found by its pictures belongs to the source that led there.
-        WireWaiting(bare(w.host), w.page.url, w.sources.map { it.toString() }, w.since)
+        WireWaiting(bare(w.host), w.page.url, w.sources.map { it.toString() }, w.since, WireCheck.of(w.page.check))
+    }
+
+    /** Sites that do not answer and have nothing to pass: a pause, a sign-in, a country shut out, a refusal. */
+    fun stopped(): List<WireStopped> = network.refusals.stopped().mapNotNull { s ->
+        val left = if (s.why == "limited") manners.rests(s.host) else 0
+        if (s.why == "limited" && left == 0) null else WireStopped(bare(s.host), s.why, s.sources.map { it.toString() }, if (left > 0) now() + left * 1000L else null)
     }
 
     /** Whatever the site left here is gone, and it asks again. */
@@ -240,6 +255,7 @@ class Engine(
         if (h.isEmpty()) return
         host.forgetSite(h)
         network.refusals.clear { Sites.near(it, h) }
+        network.refusals.goesOn { Sites.near(it, h) }
         network.client.connectionPool.evictAll()
     }
 
@@ -258,24 +274,38 @@ class Engine(
         val from = System.nanoTime()
         val homes = hosts ?: e.sources.filter { it.id == id }.mapTo(HashSet()) { hostOf(it.home) }
         var about = "package"
+        val mark = marks.begin(e); var good = false
         try {
             if (kind != Kind.INSIDE && store.whyNot(e) == null) homes.maxOfOrNull(manners::rests)?.let { if (it > 0) { about = "site"; throw Fault(FaultKind.LIMITED, "the site asked for a pause", retryAfter = it) } }
             // First the extension, for as long as fetching it takes; the time its source has begins afterwards.
             val l = extensions.take(e, asked)
             about = "site"
             val answer = calls.run("${e.pkg} $kind", if (kind == Kind.PICTURE) pictureMs else callMs, asked, done = { extensions.give(l) }) { l.source(id).let { s -> meet(e, s, homes); run(s) } }
+            if (kind != Kind.INSIDE && kind != Kind.PICTURE) network.refusals.goesOn { h -> homes.any { Sites.near(it, h) } }
             if (kind == Kind.LIST && (answer as? WireList)?.items?.isEmpty() == true || kind == Kind.WORK && (answer as? List<*>)?.isEmpty() == true) Faults.swallowed(network.refusals, from, homes)?.let { throw it }
+            good = true
             return answer
         } catch (t: Throwable) {
+            // (Whatever took the memory: the extensions that nobody is using give theirs back.)
+            if (generateSequence(t) { it.cause }.take(16).any { it is OutOfMemoryError }) extensions.clear()
             val f = Faults.of(t, network.refusals, from, homes)
-            if (f.kind == FaultKind.NEEDS_PAGE && f.url != null) network.refusals.by(hostOf(f.url), id)
+            if (f.kind == FaultKind.NEEDS_PAGE && f.url != null) { network.refusals.by(hostOf(f.url), id); network.refusals.goesOn { h -> Sites.near(h, hostOf(f.url)) } }
+            else if (kind != Kind.INSIDE && kind != Kind.PICTURE && about == "site") homes.firstOrNull()?.let { h -> stop(f, h)?.let { network.refusals.stopped(h, it, id) } }
             // The newest that can be verified: a file somebody else signed is not taken, the next repository's is.
             if (f.kind == FaultKind.UNTRUSTED && !asked.givenUp && index.distrust(e, id)) return ask(id, asked, kind, hosts, run)
             // Nor one that this machine cannot or may not run, when another repository's can.
             if ((f.kind == FaultKind.OWN_SOLVER || f.kind == FaultKind.UNSUPPORTED) && about == "package" && !asked.givenUp && index.again().of(id)?.let { it != e && store.whyNot(it) == null } == true) return ask(id, asked, kind, hosts, run)
             // A class or a method that is missing here is the extension's trouble, whenever it is found.
             throw f.about(if (f.kind == FaultKind.UNSUPPORTED && f.cause != null) "package" else about, kind.wire)
+        } finally {
+            marks.end(mark, e, good)
         }
+    }
+
+    private fun stop(f: Fault, host: String): String? = when {
+        f.kind == FaultKind.LOCKED -> "locked"
+        f.kind == FaultKind.LIMITED && manners.rests(host) > 0 -> "limited"
+        else -> f.why
     }
 
     private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').substringBefore('?').substringAfter('@').substringBefore(':')
@@ -329,10 +359,13 @@ class Engine(
         }
     }
 
-    fun pages(id: Long, chapterUrl: String, asked: Asked = Asked(), note: String? = null): List<WirePage> = ask(id, asked, Kind.PAGES) { s ->
+    fun pages(id: Long, chapterUrl: String, asked: Asked = Asked(), note: String? = null): List<WirePage> =
+        readers.at(siteOf(id)) { pageList(id, chapterUrl, asked, note) }.map { p -> WirePage(p.index, pageBase + pictures.address(id, true, p)) }
+
+    private fun pageList(id: Long, chapterUrl: String, asked: Asked, note: String?): List<Picture> = ask(id, asked, Kind.PAGES) { s ->
         val list = s.getPageList(memory.chapter(id, chapterUrl).also { if (it.memo.isEmpty()) memo(note)?.let { m -> it.memo = m } })
         if (list.isEmpty()) throw Fault(FaultKind.SOURCE_ERROR, "the source found no pages")
-        list.mapIndexed { i, p -> WirePage(i, pageBase + pictures.address(id, true, Picture(p.url, p.imageUrl, i))) }
+        list.mapIndexed { i, p -> Picture(p.url, p.imageUrl, i) }
     }
 
     // ---- settings
@@ -412,7 +445,8 @@ class Engine(
         val at = hostOf(page)
         val waits = network.refusals.waiting().firstOrNull { it.host == at } ?: network.refusals.waiting().firstOrNull { Sites.near(it.host, at) }
         // As the request that was refused called itself: a pass is only good for the same name.
-        WireSite(page, waits?.page?.ua?.ifEmpty { null } ?: h?.headers?.get("User-Agent") ?: network.userAgent, waits != null)
+        val ua = waits?.page?.ua?.ifEmpty { null } ?: h?.headers?.get("User-Agent") ?: network.userAgent
+        if (waits == null) WireSite(page, ua) else WireSite(page, ua, true, waits.page.sure, waits.page.check?.pass.orEmpty(), WireCheck.of(waits.page.check))
     }
 
     /** Some sources leave the scheme out of an address, or the site too: a window opens neither. */
@@ -426,15 +460,38 @@ class Engine(
     }
 
     /** The cookies the reader got by opening a site's page, on a machine where the window's own are not the engine's. */
-    fun cookies(url: String, cookies: List<String>) {
+    fun cookies(url: String, cookies: List<String>, passed: Boolean = true) {
         val m = CookieManager.getInstance()
         cookies.forEach { m.setCookie(url, it) }
         m.flush()
-        passed(url)
+        if (passed) passed(url)
     }
 
-    /** The reader was on the site's page: it is asked again, and waits for them only if it refuses again. */
-    fun passed(url: String) = network.refusals.clear { Sites.near(it, hostOf(url)) }
+    /** The reader was on the site's page: it is asked again, and waits for them (or for a sign-in) only if it refuses again. */
+    fun passed(url: String) {
+        network.refusals.clear { Sites.near(it, hostOf(url)) }
+        network.refusals.goesOn { Sites.near(it, hostOf(url)) }
+        if (queue.isInitialized()) queue.value.passed(Sites.of(hostOf(url)))
+    }
+
+    /**
+     * What the site at [url] refused is asked once more, with the cookies the reader's window has brought: some checks look
+     * like any other page from outside, and only the answer tells whether they are passed. One request, and only when the
+     * window has gone on to another page or was closed.
+     */
+    fun again(url: String): WireAgain {
+        val at = hostOf(url)
+        val w = network.refusals.waiting().let { l -> l.firstOrNull { it.host == at } ?: l.firstOrNull { Sites.near(it.host, at) } } ?: return WireAgain(true)
+        val request = w.request ?: Request.Builder().url(w.page.url).header("User-Agent", w.page.ua).build()
+        return try {
+            // (Whatever else it answers is its own; refused or put off, the page stays before the reader.)
+            val open = network.client.newCall(request.newBuilder().cacheControl(CacheControl.FORCE_NETWORK).build()).execute().use { it.code < 500 && it.code != 403 && it.code != 429 }
+            if (open) passed(url)
+            WireAgain(open)
+        } catch (_: java.io.IOException) {
+            WireAgain(false)
+        }
+    }
 
     fun options(userAgent: String?, adult: Boolean?) {
         if (!userAgent.isNullOrBlank()) network.userAgent = userAgent
@@ -445,12 +502,17 @@ class Engine(
         }
     }
 
+    /** The way out is another one now: nothing goes on over the one before. */
+    fun reachChanged() { network.client.connectionPool.evictAll(); if (queue.isInitialized()) queue.value.look() }
+
     /** Puts everything away that is not in use, when the section is left or memory is short. */
     fun rest() = extensions.clear()
 
     override fun close() {
+        if (queue.isInitialized()) queue.value.close()
         extensions.clear()
         threads.shutdownNow()
+        marks.close()
         downloader.close()
         network.client.dispatcher.cancelAll()
         network.client.dispatcher.executorService.shutdown()
@@ -458,9 +520,30 @@ class Engine(
         try { network.client.cache?.close() } catch (_: java.io.IOException) {}
     }
 
+    // ---- chapters to download
+
+    private val readers = Readers(now)
+    private fun siteOf(id: Long): String = index.again().of(id)?.let { e -> Sites.of(hostOf(e.sources.first { it.id == id }.home)) }?.ifEmpty { null } ?: "source $id"
+
+    /** Told how the queue stands, about once a second while it moves. */
+    @Volatile var onJobs: (Standing) -> Unit = {}
+    private val queue = lazy {
+        Jobs(File(host.dataDir, "manga/jobs"), object : Chapters {
+            override fun site(source: Long) = siteOf(source)
+            override fun name(source: Long) = index.again().of(source)?.let { e -> e.sources.first { it.id == source }.name.ifEmpty { e.name } }
+            override fun pages(source: Long, url: String, note: String?, asked: Asked) = pageList(source, url, asked, note)
+            override fun picture(source: Long, page: Picture, sink: PictureSink, asked: Asked) { load(Pictures.Link(source, true, page), sink, asked) }
+            override fun reader(site: String) = readers.of(site)
+        }, host.ground, told = { onJobs(it) })
+    }
+    /** The queue, which goes on with what it has as soon as somebody looks at it. */
+    val jobs: Jobs get() = queue.value
+
     // ---- pictures
 
-    fun picture(link: Pictures.Link, sink: PictureSink, asked: Asked = Asked()) = ask(link.source, asked, Kind.PICTURE, setOf(hostOf(link.picture.image ?: link.picture.url))) { s ->
+    fun picture(link: Pictures.Link, sink: PictureSink, asked: Asked = Asked()) = if (link.page) readers.at(siteOf(link.source)) { load(link, sink, asked) } else load(link, sink, asked)
+
+    private fun load(link: Pictures.Link, sink: PictureSink, asked: Asked) = ask(link.source, asked, Kind.PICTURE, setOf(hostOf(link.picture.image ?: link.picture.url))) { s ->
         val h = s as? HttpSource ?: throw Fault(FaultKind.UNSUPPORTED, "the source gives no pictures")
         network.refusals.justRefused(hostOf(link.picture.image ?: link.picture.url))?.let { throw it.page }
         fetch(h, link).use { r ->

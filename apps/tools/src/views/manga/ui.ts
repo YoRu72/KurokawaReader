@@ -1,5 +1,6 @@
 // What Discover, Search and the section's settings have in common: how a work is named, its picture, its card with the
 // score and the mark of the library, the card of what is being read, and the menu of both.
+import { partNoted } from './partUi';
 import css from '../../styles/manga.css' with { type: 'text' };
 import { getLang, localDigits, t } from '../../i18n';
 import { h, icon, onLongPress, openSheet, toast } from '../../ui/dom';
@@ -50,7 +51,7 @@ export const facts = (...x: (string | number | undefined | false)[]): string => 
 export const scoreOf = (w: Work): string => (w.score ? num((w.score / 10).toFixed(1)) : '');
 /** «Chapter 12», «Volume 3 · Chapter 1», «Volume 4», or its title where it has no number. */
 export function chapterName(key: ChapterKey, title?: string, w?: Work): string {
-  const m = /^(?:v([^/]+)\/)?n:([\d.]+)/.exec(key); if (w?.format === 'oneshot' && (!m || Number(m[2]) <= 1)) return kindOf(w); if (m) return facts(m[1] && t('stgVolume', { n: num(m[1]) }), t('stgChapter', { n: num(m[2]) }));
+  const piece = partNoted(key, w, title); if (piece) return piece; const m = /^(?:v([^/]+)\/)?n:([\d.]+)/.exec(key); if (w?.format === 'oneshot' && (!m || Number(m[2]) <= 1)) return kindOf(w); if (m) return facts(m[1] && t('stgVolume', { n: num(m[1]) }), t('stgChapter', { n: num(m[2]) }));
   const v = /^vol:(.+)$/.exec(key)?.[1]; return v ? t('stgVolume', { n: num(v) }) : iso(title || key.replace(/^x:/, '').replace(/~.*$/, ''));
 }
 
@@ -113,12 +114,18 @@ export function workMenu(w: Work, at?: Event, more: (Act | null)[] = []): void {
 /** What it is and from when: the line under its name. */
 const lineOf = (w: Work): string => facts(kindOf(w), w.year && num(String(w.year)));
 /** Cards with one name and one line under it, on one screen, would look like the same work twice: what tells them apart
- *  goes first in their lines (another version, who made it). By their keys. */
+ *  goes first in their lines (another version, who made it). By their keys. A search asks this again with every answer that
+ *  comes in: what was worked out for a card, and for the same cards of one name, is kept. */
 export function linesApart(works: readonly Work[]): Map<string, string> {
-  const by = new Map<string, Work[]>(), out = new Map<string, string>(); for (const w of works) { const k = `${titleOf(w).toLowerCase()}\n${lineOf(w)}`, l = by.get(k); if (l) l.push(w); else by.set(k, [w]); }
-  for (const l of by.values()) if (l.length > 1) for (const [k, s] of tellApart(l, { name: titleOf, say: { coloured: tagName('full-color', getLang()) } })) out.set(k, facts(iso(s), lineOf(l[0])));
+  const say = `${getLang()} ${mangaPrefs().titles}`; const by = new Map<string, Work[]>(), out = new Map<string, string>();
+  for (const w of works) { let m = names.get(w); if (m?.say !== say) names.set(w, (m = { say, k: `${titleOf(w).toLowerCase()}\n${lineOf(w)}` })); const l = by.get(m.k); if (l) l.push(w); else by.set(m.k, [w]); }
+  for (const l of by.values()) if (l.length > 1) {
+    let t = told.get(l[0]); if (!t || t.say !== say || t.l.length !== l.length || t.l.some((w, i) => w !== l[i])) told.set(l[0], (t = { say, l, lines: [...tellApart(l, { name: titleOf, say: { coloured: tagName('full-color', getLang()) } })].map(([k, s]) => [k, facts(iso(s), lineOf(l[0]))]) }));
+    for (const [k, s] of t.lines) out.set(k, s);
+  }
   return out;
 }
+const names = new WeakMap<Work, { say: string; k: string }>(), told = new WeakMap<Work, { say: string; l: Work[]; lines: [string, string][] }>();
 /** A work as a poster: cover, score, what it is and from when. `rank`: its place, large over the cover's foot. */
 export function workCard(w: Work, o: { rank?: number; sub?: string } = {}): HTMLElement {
   const title = titleOf(w), score = scoreOf(w), sub = o.sub ?? lineOf(w);

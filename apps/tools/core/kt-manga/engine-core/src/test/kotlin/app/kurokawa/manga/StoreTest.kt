@@ -54,7 +54,7 @@ class StoreTest {
         store().ready(five)
         assertEquals(1, web.requestCount)
         val six = publish(106006)
-        assertEquals(106006, store().ready(six).code); assertEquals(listOf("one-106006.jar"), here())
+        assertEquals(106006, store().ready(six).code); assertEquals(listOf("one-106005.jar.old", "one-106006.jar"), here())
         // A list that offers the older one again does not bring it back.
         assertEquals(106006, store().ready(five).code); assertEquals(2, web.requestCount)
     }
@@ -66,6 +66,26 @@ class StoreTest {
         files.clear()
         assertEquals(106005, store().ready(bad.copy(code = 106007)).code)
         assertEquals(listOf("one-106005.jar"), here())
+    }
+
+    @Test fun `the version before stays for two weeks, alone and unused`() {
+        val folder = File(dir, "extensions/a.b.one"); val old = File(folder, "one-106006.jar.old")
+        val first = publish(106005); store().ready(first); store().ready(publish(106006)); val seven = publish(106007); store().ready(seven)
+        assertEquals(listOf("one-106006.jar.old", "one-106007.jar"), here()); assertEquals(106007L, store().installed(first)); assertTrue(System.currentTimeMillis() - old.lastModified() < 60_000)
+        // The new one spoiled and out of reach: the old one is not taken instead, and a new copy of the same leaves it.
+        val file = File(folder, "one-106007.jar"); file.setWritable(true); file.writeBytes(ByteArray(10)); val bytes = files.remove("/one-106007.jar")!!
+        assertEquals(FaultKind.NETWORK, kind { store().ready(seven) }); assertNull(store().installed(seven)); assertEquals(listOf(old.name), here())
+        files["/one-106007.jar"] = bytes; store().ready(seven); assertEquals(listOf(old.name, "one-106007.jar"), here())
+        // Another repository's update is not this one's; its own repository gone, it goes too.
+        val two = publish(106008).let { it.copy(repo = it.repo.copy(id = "two")) }; store().ready(two); assertEquals(listOf(old.name, "one-106007.jar", "two-106008.jar"), here())
+        val day = 24 * 3600_000L; old.setWritable(true); old.setLastModified(System.currentTimeMillis() - 13 * day); store(); assertTrue(old.exists()); store().tidy(setOf("one", "two")); assertTrue(old.exists())
+        old.setLastModified(System.currentTimeMillis() - 15 * day); store(); assertFalse(old.exists()); assertEquals(listOf("one-106007.jar", "two-106008.jar"), here())
+        store().ready(publish(106009)); assertEquals(listOf("one-106007.jar.old", "one-106009.jar", "two-106008.jar"), here()); store().tidy(setOf("two")); assertEquals(listOf("two-106008.jar"), here())
+    }
+
+    @Test fun `a version that was refused is not set aside`() {
+        store().ready(publish(106005)); newRules(); val s = store { if (it.name.startsWith("one-106005")) Why.NEEDS_BROWSER else null }
+        assertEquals(FaultKind.UNSUPPORTED, kind { s.ready(publish(106005)) }); s.ready(publish(106006)); assertEquals(listOf("one-106006.jar"), here())
     }
 
     @Test fun `a file that cannot be read is not one that is wrongly signed`() {

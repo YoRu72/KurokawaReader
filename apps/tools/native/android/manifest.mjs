@@ -93,8 +93,11 @@ if (!manifest.includes('FOREGROUND_SERVICE_DATA_SYNC')) {
     <service android:name=".KtService$Capture" android:exported="false" android:foregroundServiceType="dataSync|specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Capture runs (pictures taken from a video) the user started, kept going while the app is in the background" /></service>
     <service android:name=".KtFileService" android:exported="false" android:foregroundServiceType="dataSync|specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Copying, moving and archiving files the user started, kept going while the app is in the background" /></service>
     <receiver android:name=".KtFileService$Actions" android:exported="false" />
-    <activity android:name=".KtAuthActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
+    <activity android:name=".KtAuthActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize" android:windowSoftInputMode="adjustResize" />
     <activity android:name=".KtBrowserActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation|uiMode|density|screenLayout|smallestScreenSize" android:windowSoftInputMode="adjustResize" />
+    <!-- The Manga section's engine and the sites' own pages: a process of their own (KtMangaService) -->
+    <service android:name=".KtMangaService" android:exported="false" android:process=":manga" android:foregroundServiceType="dataSync|specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Chapters the user chose to download, kept going while the app is in the background" /></service>
+    <activity android:name=".KtMangaPageActivity" android:exported="false" android:process=":manga" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode" android:windowSoftInputMode="adjustResize" />
     <!-- Kurokawa Tools in every app's file picker (Open / Save), and «Save to device» in every app's share sheet -->
     <provider android:name=".KtDocumentsProvider" android:authorities="app.kurokawa.tools.documents" android:exported="true" android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS">
       <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>

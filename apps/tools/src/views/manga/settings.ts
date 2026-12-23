@@ -77,6 +77,10 @@ export function mangaSettings(box: HTMLElement): () => void {
     const e = mangaEngine(); if (!e || !(await confirmSheet(t('mgsSites'), [t('mgsSitesAsk')], t('mgsClear')))) return;
     try { await e.start(); for (const site of new Set((await e.sources()).map((s) => hostOf(s.home)).filter(Boolean))) { await e.forgetSite(site); forgetKnown(site); } toast(t('mgsCleared')); } catch { toast(t('mangaExtNotKept'), 'error', 5000); }
   };
+  const wipe = async (): Promise<void> => {
+    const e = mangaEngine(); if (!e?.wipe || !(await confirmSheet(t('mgsWipe'), [t('mgsWipeAsk')], t('mgsReset')))) return;
+    try { await e.wipe(); toast(t('mgsCleared')); } catch { toast(t('mangaExtNotKept'), 'error', 5000); }
+  };
   function draw(): void {
     if (gone) return; const p = mangaPrefs(), out = outsideLibrary(), own = ownReaders(), at = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-set]')?.dataset.set;
     const caps = PICTURE_CAPS.map((mb) => [String(mb), formatBytes(mb * 1024 * 1024)] as [string, string]);
@@ -86,6 +90,7 @@ export function mangaSettings(box: HTMLElement): () => void {
       actRow(t('mgsOutside'), t('mgsOutsideHint', { n: num(out) }), t('mgsForgetThem'), () => void forget(), 'outside', !out),
       actRow(t('mgsOwnReader'), t('mgsOwnReaderHint', { n: num(own) }), t('mgsReset'), () => { const back = resetReaders(); draw(); offerUndo(t('mgsCleared'), () => { back(); draw(); }); }, 'readers', !own),
       mangaEngine() ? actRow(t('mgsSites'), t('mgsSitesHint'), t('mgsClear'), () => void forgetSites(), 'sites') : null,
+      mangaEngine()?.wipe ? actRow(t('mgsWipe'), t('mgsWipeHint'), t('mgsReset'), () => void wipe(), 'wipe') : null,
       goRow('lock', t('mgsPrivacy'), t('mgsPrivacyHint'), () => navigate('/settings/privacy'), 'privacy'));
     host.replaceChildren(...[
       goRow('globe', t('mgsLangs'), readingLangs(p).map((l) => iso(langName(l))).join(' · '), () => langSheet(draw), 'langs'),

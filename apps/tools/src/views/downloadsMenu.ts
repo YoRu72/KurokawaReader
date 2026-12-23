@@ -59,7 +59,7 @@ export function openTaskMenu(x: Task, at?: Event, o: { details?: () => void; lea
     void import('./convert').then((c) => { if (!c.canConvert() || !c.kindOf(single)) return; file.row('convert', t('convertTitle'), () => void c.convertSheet(single, 'convert')); file.row('archive', t('shrinkTitle'), () => void c.convertSheet(single, 'shrink')); });
     file.row('shield', t('verifyTitle'), () => void import('../downloads/prism').then((v) => v.verifySheet(single)));
   }
-  const copy = (text: string) => () => void navigator.clipboard?.writeText(text).then(() => toast(t('copied')));
+  const copy = (text: string) => () => void import('./cardActions').then((c) => c.copyAndSay(text));
   if (x.source.magnet) link.row('magnet', t('copyMagnet'), copy(x.source.magnet));
   if (x.source.url) link.row('copy', t('copyLink'), copy(x.source.url));
   if (x.kind === 'http' && !done && eng.setUrl) link.row('link', t('newUrl'), () => newUrlSheet(x));

@@ -54,7 +54,7 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     const hero = h('section', { class: 'card kt-hero' },
       h('span', { class: 'task-kind big' }, icon(x.kind === 'torrent' ? 'magnet' : categoryOf(name, x.kind).icon)),
       h('div', { class: 'grow' }, h('div', { class: 'kt-name', dir: nameDir(name) }, ...nameNodes(name)),
-        link ? h('div', { class: 'kt-url' }, icon('link'), h('span', { class: 'sel', dir: 'ltr' }, link), h('button', { type: 'button', class: 'kt-copy', 'aria-label': t('copyLink'), onclick: () => void navigator.clipboard?.writeText(link).then(() => toast(t('copied'))) }, icon('copy'))) : null,
+        link ? h('div', { class: 'kt-url' }, icon('link'), h('span', { class: 'sel', dir: 'ltr' }, link), h('button', { type: 'button', class: 'kt-copy', 'aria-label': t('copyLink'), onclick: () => void import('./cardActions').then((m) => m.copyAndSay(link)) }, icon('copy'))) : null,
         h('div', { class: 'kt-badges' }, h('span', { class: `kt-badge state-${x.state}` }, live ? h('span', { class: 'kt-live' }) : null, stateLabel(x.state)),
           x.kind !== 'torrent' && (x.segments?.length ?? 0) > 1 ? h('span', { class: 'kt-badge ok' }, icon('check'), t('badgeResumable')) : null), dohSlot));
     // (A file download's own speed limit, in KB/s; 0 lifts it. The engine's global limit still caps everything.)

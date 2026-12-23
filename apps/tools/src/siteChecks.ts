@@ -8,7 +8,7 @@ import table from '../core/kt-manga/source-api/src/main/resources/site-checks.js
 export type Family = 'check' | 'refused' | 'country' | 'limited' | 'locked' | 'gone' | 'down' | 'none';
 /** Who passes it: the page by itself while it is shown, the person, or the site decides. */
 export type CheckWho = 'self' | 'person' | 'either';
-/** What it asks for; what the app says about it (siteCheckWords.ts). */
+/** What it asks for; what the app says about it (manga/checkWords.ts). */
 export type CheckAsks = 'browser' | 'work' | 'tap' | 'tick' | 'pictures' | 'slide' | 'code' | 'hold' | 'other';
 export interface Verdict { family: Family; /** Whose check it is, for the details: never shown as a name. */ kind: string; who?: CheckWho; asks?: CheckAsks }
 export interface Answer {
@@ -17,7 +17,7 @@ export interface Answer {
   /** What was wanted. A web page instead of data or a picture is looked at more closely. */ asked?: 'page' | 'data' | 'picture';
 }
 
-interface Rule { kind: string; marks: string[][]; wall?: boolean; ok?: boolean }
+interface Rule { kind: string; marks: string[][]; /** Of a widget: those that say it stands there, and not only that its script is loaded. */ shown?: string[][]; wall?: boolean; ok?: boolean }
 interface HeadRule { name: string; kind: string; is?: string[]; starts?: string[]; status?: number[]; cookie?: string[]; family?: string }
 const T = table as unknown as {
   wall: { text: number; links: number; okText: number; okScripts: number; okLength: number }; kinds: Record<string, { who: CheckWho; asks: CheckAsks; pass?: string[] }>;
@@ -30,6 +30,9 @@ const count = (text: string, name: string): number => (text.match(rx(name)) ?? [
 const PEEK = 65536;
 const said = (marks: string[][], text: string): boolean => marks.some((all) => all.every((w) => text.includes(w)));
 const any = (words: string[], text: string): boolean => words.some((w) => text.includes(w));
+/** Answers that say no: there a widget's script alone tells the check. An ordinary page, or one that is missing, may be
+ *  an empty shell its own script draws, which loads the widget for its login. */
+const NO = [401, 403, 405, 418, 429, 503];
 
 /** A page that holds next to nothing: only there does a widget or a word tell a check from a login or a comment form. */
 class Page {
@@ -81,16 +84,18 @@ function read(text: string, status: number, bad: boolean, asked: string): Verdic
   }
   if (bad && any(T.words.country, text) && p.length < T.wall.text) return is('country', 'words');
   if (!p.wall) return null;
+  const words = any(T.words.checking, text);
+  const there = (): Rule | undefined => (words || NO.includes(status) ? widget() : T.widgets.find((r) => said(r.shown ?? r.marks, text)));
   if (bad || asked !== 'page') {
-    const w = widget(); if (w) return check(w.kind);
-    const work = any(T.words.work, text); const script = rx('checkScript').test(text); const words = any(T.words.checking, text);
+    const w = there(); if (w) return check(w.kind);
+    const work = any(T.words.work, text); const script = rx('checkScript').test(text);
     if (work && (script || words)) return check('own-pow');
-    if (script && (words || any(T.words.script, text))) return check('unknown');
+    if (script && (words || (any(T.words.script, text) && !widget()))) return check('unknown');
     return rx('cookieScript').test(text) ? check('cookie-script') : null;
   }
   if (count(text, 'password') || count(text, 'scripts') > T.wall.okScripts || p.length >= T.wall.okText) return null;
-  const w = widget(); if (w) return check(w.kind);
-  if (any(T.words.work, text) && any(T.words.checking, text)) return check('own-pow');
+  const w = there(); if (w) return check(w.kind);
+  if (words && any(T.words.work, text)) return check('own-pow');
   return text.length < T.wall.okLength && rx('cookieScript').test(text) ? check('cookie-script') : null;
 }
 

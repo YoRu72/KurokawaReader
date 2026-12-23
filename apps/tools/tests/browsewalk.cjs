@@ -92,7 +92,8 @@ async function pcPart(br, base, lang) {
     const u = new URL(route.request().url()); const seg = u.pathname.slice(1).split('/'); await route.fulfill({ status: 204, body: '' });
     if (seg.length !== 4 || seg[0] !== N) return; const [rid, part, total] = [seg[1], +seg[2], +seg[3]];
     // (Answered on the page that sent it: a second tab's messages wait for their own.)
-    const from = route.request().frame().page(); if (!cdps.has(from)) cdps.set(from, await ctx.newCDPSession(from));
+    // (A new window's first message comes before the test's browser knows the window: asked again until it does.)
+    let from = null; for (let i = 0; i < 40 && !from; i++) { try { from = route.request().frame().page(); } catch { await sleep(50); } } if (!from) return; if (!cdps.has(from)) cdps.set(from, await ctx.newCDPSession(from));
     const a = (parts[rid] = parts[rid] || { n: total, got: {} }); a.got[part] = Buffer.from(u.search.slice(1).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
     if (Object.keys(a.got).length === a.n) { delete parts[rid]; got.push({ rid, head: JSON.parse(a.got[0].toString('utf8')), body: Buffer.concat(Array.from({ length: a.n - 1 }, (_, i) => a.got[i + 1])) }); const m = got[got.length - 1]; if (rid[0] === 'c' && m.head.k === CMD) { if (!shells.has(from)) shells.set(from, barLib.shell((o) => ackCdp(cdps.get(from), `window[${JSON.stringify(K)}].run(${JSON.stringify(CMD)},${JSON.stringify(o)})`), () => from.url())); void shells.get(from).cmd(m.head); } }
     // (Acknowledged as browser.rs does — an eval that is no gesture: Playwright's evaluate would count as one, and let a page's own pop-up through.)

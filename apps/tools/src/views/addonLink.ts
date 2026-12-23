@@ -3,6 +3,7 @@
 import { h, icon, toast, openSheet } from '../ui/dom';
 import { t } from '../i18n';
 import { addonLink } from '../tv/addonCatalog';
+import { toastFault } from './faultToast';
 
 export function addonLinkSheet(raw: string): void {
   const got = addonLink(raw);
@@ -15,7 +16,7 @@ export function addonLinkSheet(raw: string): void {
   const go = h('button', { type: 'button', class: 'btn primary', onclick: async () => {
     go.disabled = true;
     try { const { installRepo } = await import('../anime/providers'); const r = await installRepo(got.url); sh.close(); toast(t('addonInstalledToast', { name: r[0]?.name ?? got.host })); }
-    catch (e) { toast(`${got.host}: ${String((e as Error)?.message ?? e)}`, 'error', 6000); go.disabled = false; }
+    catch (e) { toastFault(e, got.host); go.disabled = false; }
   } }, icon('plus'), t('addonInstall')) as HTMLButtonElement;
   sh.actions.append(go);
 }

@@ -81,7 +81,7 @@ export function wireHold(): void {
   };
   document.addEventListener('touchend', end, true); document.addEventListener('touchcancel', end, true);
   document.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') end(e); }, true); document.addEventListener('pointercancel', stop, true);
-  // (The tap a browser makes of a finger let go after a hold is not one.)
+  // (The tap a browser makes of a finger let go after a hold is not one; a finger put down since is.)
   document.addEventListener('click', (e) => { if (e.isTrusted && performance.now() < until) { e.preventDefault(); e.stopPropagation(); } }, true);
   // (A long press as the system tells it — TalkBack's too —, the menu key, a right button.)
   document.addEventListener('contextmenu', (e) => {

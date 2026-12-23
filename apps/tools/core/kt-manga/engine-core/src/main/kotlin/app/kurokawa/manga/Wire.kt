@@ -1,5 +1,6 @@
 package app.kurokawa.manga
 
+import app.kurokawa.manga.net.Checks
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -85,11 +86,29 @@ class WireLook(
 )
 
 @Serializable
-class WireWaiting(val host: String, val url: String, val sourceIds: List<String>, val since: Long)
+class WireWaiting(val host: String, val url: String, val sourceIds: List<String>, val since: Long, val check: WireCheck? = null)
 
-/** What to show to the reader, and as which browser. [waits]: the site has refused the engine and wants to see them. */
+/** Which check stands before a site: [who] passes it (`self`, `person`, `either`), and what it [asks] for (site-checks.json). */
 @Serializable
-class WireSite(val url: String, val ua: String, val waits: Boolean = false)
+class WireCheck(val kind: String, val who: String, val asks: String) {
+    companion object { fun of(v: Checks.Verdict?): WireCheck? = if (v?.who == null) null else WireCheck(v.kind, v.who!!, v.asks!!) }
+}
+
+/** A site that does not answer, with nothing to pass there; [until]: when it may be asked again (`limited`). */
+@Serializable
+class WireStopped(val host: String, val why: String, val sourceIds: List<String>, val until: Long? = null)
+
+/**
+ * What to show to the reader, and as which browser. [waits]: the site has refused the engine and wants to see them. The
+ * window then goes away by itself once they are through: with [sure], when a page of the site loads as it should; else
+ * when a cookie that begins like one of [passes] is new; else the engine asks the site again ([Engine.again]).
+ */
+@Serializable
+class WireSite(val url: String, val ua: String, val waits: Boolean = false, val sure: Boolean = true, val passes: List<String> = emptyList(), val check: WireCheck? = null)
+
+/** Whether what was refused is answered now. */
+@Serializable
+class WireAgain(val open: Boolean)
 
 /** How far «fetch these ahead» is: extensions that are here and checked, on their way, and those that cannot be had now. */
 @Serializable
@@ -98,7 +117,7 @@ class WireAhead(val ready: Int, val left: Int, val failed: Int)
 @Serializable
 class WireError(val kind: String, val message: String, val detail: Detail) {
     @Serializable
-    class Detail(val url: String? = null, val ua: String? = null, val retryAfter: Int? = null, val repo: String? = null, val about: String? = null, val ask: String? = null)
+    class Detail(val url: String? = null, val ua: String? = null, val retryAfter: Int? = null, val repo: String? = null, val about: String? = null, val ask: String? = null, val check: WireCheck? = null, val why: String? = null)
 
-    constructor(f: Fault) : this(f.kind.wire, f.message.orEmpty(), Detail(f.url, f.ua, f.retryAfter, f.repo?.wire, f.about, f.ask))
+    constructor(f: Fault) : this(f.kind.wire, f.message.orEmpty(), Detail(f.url, f.ua, f.retryAfter, f.repo?.wire, f.about, f.ask, WireCheck.of(f.check), f.why))
 }

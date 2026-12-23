@@ -31,7 +31,8 @@ export function reasonOf(e: unknown): string {
  *  is said in the same words. */
 export function plainFault(e: unknown): unknown {
   const m = String((e as Error)?.message ?? e); if (al.faultKind(e)) return e;
-  const kind: al.FaultKind | undefined = navigator.onLine === false ? 'offline' : /time(d)?[\s_-]?out|abort/i.test(m) ? 'timeout' : /^HTTP 429/.test(m) ? 'busy' : /^HTTP 5/.test(m) ? 'server' : /^HTTP |JSON|unexpected token/i.test(m) ? 'bad' : /fetch|network|load failed|connect/i.test(m) ? 'cut' : undefined;
+  // (An answer with a status came over the network, whatever the system says of it.)
+  const kind: al.FaultKind | undefined = /^HTTP 429/.test(m) ? 'busy' : /^HTTP 5/.test(m) ? 'server' : /^HTTP |JSON|unexpected token/i.test(m) ? 'bad' : navigator.onLine === false ? 'offline' : /time(d)?[\s_-]?out|abort/i.test(m) ? 'timeout' : /fetch|network|load failed|connect/i.test(m) ? 'cut' : undefined;
   return kind ? Object.assign(new Error(m), { kind }) : e;
 }
 

@@ -4,7 +4,7 @@ import { joinHist, type HistWork } from './history';
 import { keep, type Keep, type Op } from './keep';
 import { infos, joinKnown, type KnownChapter, type WorkInfo } from './known';
 import { joinAddresses, type Addresses } from './seen';
-import type { Watched } from './updates';
+import type { Said, Watched } from './updates';
 import type { Work } from './types';
 import { keysOf } from './works';
 
@@ -13,6 +13,7 @@ const JOIN: Record<string, (now: never, old: never) => unknown> = {
   'known:': (n: KnownChapter[], o: KnownChapter[]): KnownChapter[] => joinKnown(o, n, false),
   'hist:': (n: HistWork, o: HistWork): HistWork => joinHist(n, o),
   'addr:': (n: Addresses, o: Addresses): Addresses => joinAddresses(n, o),
+  'told:': (n: Said, o: Said): Said => ({ ...o, ...n }),
   'watch:': (n: Watched, o: Watched): Watched => ({ ...n, wishes: [...n.wishes, ...o.wishes] }),
 };
 export async function adopt(older: readonly string[], to: string, k: Keep = keep()): Promise<void> {

@@ -106,7 +106,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const drawStatus = () => {
     const s = getSettings(); const down = tasks.reduce((a, x) => a + (x.downSpeed || 0), 0); const up = tasks.reduce((a, x) => a + (x.upSpeed || 0), 0);
     const act = tasks.filter((x) => x.state === 'downloading' || x.state === 'metadata' || x.state === 'checking').length; const queued = tasks.filter((x) => x.state === 'queued').length;
-    const next = s.schedule.enabled ? nextStart(s.schedule) : null;
+    const next = s.schedule.enabled ? nextStart(s.schedule) : null; moving = tasks.filter((x) => x.downSpeed || x.upSpeed).length;
     const lim = s.limits.down; const downText = t('perSecond', { n: formatBytes(down) }); const downWas = statusBar.querySelector('.sb.down > b')?.textContent;
     if (line) line.draw({ down, up, act, queued, lim, free, folder: folderName() }, MO?.rollNodes);
     else statusBar.replaceChildren(...[
@@ -130,8 +130,11 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   // (The button shrinks to its plus while the list is read down, and is whole again with the first scroll up.)
   if (phone) { let was = 0; body.addEventListener('scroll', () => { const y = body.scrollTop; if (Math.abs(y - was) < 12 && y > 8) return; fab.classList.toggle('mini', y > was && y > 8); was = y; }, { passive: true }); }
   const root = h('div', { class: 'view downloads-view' }, h('header', { class: 'topbar' }, title, actions), ...(phone ? [searchRow, tabLine(chips, body)] : []), body, selectBar, fab) as HTMLElement & { dispose?: () => void };
-  // (Short of space, and watched episodes could give some back: one quiet line, once the page is up — local/lowSpace.ts.)
-  setTimeout(() => { if (root.isConnected) void import('../local/lowSpace').then((m) => m.lowSpaceNote()).then((el) => { if (el && root.isConnected) recovery.after(el); }).catch(() => undefined); }, 4000);
+  // (Short of space, and watched episodes could give some back: one quiet line, once the page is up — local/lowSpace.ts.
+  // The page is kept while another is in front: asked again whenever it is come back to, space may have been made since.)
+  let low: HTMLElement | null = null; let lowSoon = 0;
+  const lowSpace = () => { clearTimeout(lowSoon); lowSoon = window.setTimeout(() => { if (root.isConnected) void import('../local/lowSpace').then((m) => m.lowSpaceNote()).then((el) => { low?.remove(); low = el; if (el && root.isConnected) recovery.after(el); }).catch(() => undefined); }, 4000); };
+  lowSpace(); window.addEventListener('hashchange', lowSpace);
   // (A computer with the room for it: a download's details in a pane beside the list — the list stays where it was;
   // Esc or «Close» shuts it. A narrow window, a phone: the details' own page, as before.)
   const pane = h('aside', { class: 'dl-pane', hidden: true, 'aria-label': t('details') });
@@ -162,7 +165,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     // (Each with how many it holds; one with none is left out — unless it is the one chosen.)
     const states = FILTERS.map(([k, label]) => [k, label, tasks.filter((x) => inFilter(x, k)).length] as const).filter(([k, , n]) => n || k === 'all' || k === current);
     // (Drawn again only when they change, not with every push: a press is not lost between two draws, nor the page restyled.)
-    const key = JSON.stringify([current, cat, states, cats.map((c) => [c.id, c.icon, categoryName(c)]), getSettings().sort]); if (key === chipsKey) return; chipsKey = key;
+    const key = JSON.stringify([current, cat, states, localDigits(1), cats.map((c) => [c.id, c.icon, categoryName(c)]), getSettings().sort]); if (key === chipsKey) return; chipsKey = key;
     chips.replaceChildren(...states.map(([k, label, n]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => { current = k; navigate(`/${k === 'all' ? '' : `?f=${k}`}`, true); draw(); } }, label, h('small', { class: 'chip-n' }, localDigits(n)))),
       ...(cats.length > 1 ? [h('span', { class: 'chip-sep' }), ...cats.map((c) => h('button', { type: 'button', class: 'chip' + (cat === c.id ? ' on' : ''), onclick: () => { cat = cat === c.id ? '' : c.id; draw(); } }, icon(c.icon), categoryName(c)))] : []),
       ...(phone ? [] : [h('button', { type: 'button', class: 'chip sort-chip', onclick: () => downloadsOptionsSheet(tasks, draw, 'sort') }, icon('sort'), t((({ queue: 'sortQueue', progress: 'sortProgress', speed: 'sortSpeed', eta: 'sortEta' } as Record<string, string>)[getSettings().sort] ?? `sort_${getSettings().sort}`) as 'sort_added'))]));
@@ -215,13 +218,14 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   let places = new Map<string, number>();
   // (ui/motion.ts, asked for once there is something to move: rows closing up when others leave, digits that roll. Until
   // it is here the list is drawn without.)
-  let MO: typeof import('../ui/motion') | null = null; let moAsked = false; let order = '';
+  let moving = 0; let MO: typeof import('../ui/motion') | null = null; let moAsked = false; let order = '';
   const motion = () => { if (!moAsked) { moAsked = true; void import('../ui/motion').then((m) => { MO = m; }).catch(() => undefined); } return MO; };
   const placed = (nodes: HTMLElement[]) => {
     const now = nodes.map((n) => n.dataset.id ?? '').join(); const moved = order && now !== order && root.isConnected; order = now;
     const M = tasks.length ? motion() : null; if (moved && M) M.slide(list, () => placeRows(nodes)); else placeRows(nodes);
   };
-  const rolling = (x: Task): boolean => (x.state === 'downloading' || x.state === 'seeding') && document.visibilityState === 'visible';
+  // (A few at once only: with dozens of them moving, digits rolling in every row would keep a phone drawing without a pause.)
+  const rolling = (x: Task): boolean => moving <= 6 && (x.state === 'downloading' || x.state === 'seeding') && document.visibilityState === 'visible';
   const draw = () => {
     places = queuePlaces(tasks);
     if (!videoWordsReady() && tasks.some((x) => x.kind === 'video' && x.state === 'failed')) void videoWords().then(draw, () => undefined);
@@ -272,7 +276,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
       iconButton('list', t('dlSelectAll'), () => { for (const x of shown()) picked.add(x.id); draw(); }),
       ...(sel.some((x) => ACTIVE.includes(x.state)) && eng.can.pause ? [iconButton('pause', t('pause'), each((x) => (ACTIVE.includes(x.state) ? eng.pause(x.id) : Promise.resolve())))] : []),
       ...(sel.some((x) => x.state === 'paused' || x.state === 'failed') ? [iconButton('play', t('resume'), each((x) => (x.state === 'paused' || x.state === 'failed' ? eng.resume(x.id) : Promise.resolve())))] : []),
-      ...(links ? [iconButton('copy', t('copyLink'), () => void navigator.clipboard?.writeText(links).then(() => toast(t('copied'))))] : []),
+      ...(links ? [iconButton('copy', t('copyLink'), () => void import('./cardActions').then((m) => m.copyAndSay(links)))] : []),
       iconButton('trash', t('removeTask'), () => void menu().then((m) => m.removeSheet(sel, () => setSelecting(false)))));
   };
   const bar = (x: Task) => (x.total > 0 ? Math.min(100, (x.done / x.total) * 100) : 0);
@@ -405,7 +409,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   window.addEventListener('keydown', onKey);
   // (Back: out of the selection first, then the search closed — before the app is left.)
   const unBack = onBack(() => { if (!root.isConnected) return false; if (selecting) setSelecting(false); else if (!searchRow.hidden) setSearch(false); else return false; return true; }, 'selection');
-  root.dispose = () => { unBack(); find?.dispose(); closePane(false); window.removeEventListener('resize', onPaneResize); document.removeEventListener('scroll', onScroll, { capture: true }); window.removeEventListener('resize', onScroll); cancelAnimationFrame(scrollFrame); document.removeEventListener('visibilitychange', onVis); cancelAnimationFrame(paintFrame); window.clearTimeout(paintTimer); heldWatch.delete(reheld); off(); offEngine(); offScreen(); window.removeEventListener('keydown', onKey); window.removeEventListener('kt:limits', onLimits); window.clearInterval(tickTimer); tickTimer = 0; };
+  root.dispose = () => { unBack(); window.removeEventListener('hashchange', lowSpace); clearTimeout(lowSoon); find?.dispose(); closePane(false); window.removeEventListener('resize', onPaneResize); document.removeEventListener('scroll', onScroll, { capture: true }); window.removeEventListener('resize', onScroll); cancelAnimationFrame(scrollFrame); document.removeEventListener('visibilitychange', onVis); cancelAnimationFrame(paintFrame); window.clearTimeout(paintTimer); heldWatch.delete(reheld); off(); offEngine(); offScreen(); window.removeEventListener('keydown', onKey); window.removeEventListener('kt:limits', onLimits); window.clearInterval(tickTimer); tickTimer = 0; };
   return root;
 }
 /** The next time the scheduler starts, as «HH:MM» (with the weekday when it is not today). */

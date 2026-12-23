@@ -145,16 +145,61 @@ class EngineTest {
         assertEquals(FaultKind.NEEDS_PAGE, f.kind); assertEquals("${site.base}/api/popular?page=1&lang=en", f.url); assertEquals("Test/1.0", f.ua)
         assertEquals(1, site.asked.count { it.url.encodedPath == "/api/popular" }) // Asked once: nothing is tried on it.
         assertEquals(FaultKind.NEEDS_PAGE, fault { engine.search(4, "swallow", 1, null) }.kind)
-        site.other["/api/popular"] = { MockResponse.Builder().code(403).addHeader("Server", "ddos-guard").build() }
+        site.other["/api/popular"] = { MockResponse.Builder().code(403).addHeader("Server", "ddos-guard").addHeader("Set-Cookie", "__ddgmark_=1").build() }
         assertEquals(FaultKind.NEEDS_PAGE, fault { engine.popular(1, 1) }.kind)
-        // An ordinary refusal is not a check.
-        site.other["/api/popular"] = { MockResponse(code = 403) }
-        assertEquals(FaultKind.SOURCE_ERROR, fault { engine.popular(1, 1) }.kind)
+        // An ordinary refusal is not a check, whoever's machines it comes from.
+        for (r in listOf(MockResponse(code = 403), MockResponse.Builder().code(403).addHeader("Server", "ddos-guard").build())) { site.other["/api/popular"] = { r }; with(fault { engine.popular(1, 1) }) { assertEquals(FaultKind.SOURCE_ERROR, kind); assertEquals("refused", why) } }
         // The reader passed it: the window's cookies go along from now on.
         site.other["/api/popular"] = { r -> if (r.headers["Cookie"].orEmpty().contains("pass=yes")) MockResponse(body = """{"list":[],"more":false}""") else site.check(r) }
         engine.cookies(site.base, listOf("pass=yes; Path=/; Max-Age=600"))
         assertEquals(0, engine.popular(1, 1).items.size)
         assertEquals(0, site.engine().popular(1, 1).items.size)
+    }
+
+    private fun page(status: Int, html: String, vararg h: Pair<String, String>) = MockResponse.Builder().code(status).addHeader("Content-Type", "text/html; charset=utf-8").apply { h.forEach { addHeader(it.first, it.second) } }.body("<!DOCTYPE html><html><head></head><body>$html</body></html>").build()
+    private val work = "<script id=\"anubis_challenge\" type=\"application/json\">{}</script>"
+
+    @Test fun `every kind of check is told apart, and what it asks for`() {
+        fun met(r: MockResponse) = site.run { other["/api/popular"] = { r }; fault { engine.popular(1, 1) }.also { assertEquals(FaultKind.NEEDS_PAGE, it.kind) }.check!!.let { "${it.kind} ${it.who} ${it.asks}" } }
+        assertEquals("anubis self work", met(page(200, work)))
+        // With «come back in ten minutes» on it all the same: it is the check that is told, and nobody rests.
+        assertEquals("own-pow self work", met(page(503, "<script src=\"/challenge.js\"></script><p>verifying... please wait</p><script>x={\"difficultyBits\":16}</script>", "Retry-After" to "600")))
+        assertEquals("hcaptcha person pictures", met(page(403, "<div class=\"h-captcha\"></div>")))
+        assertEquals("aws-pictures person pictures", met(page(405, "", "x-amzn-waf-action" to "captcha")))
+        assertEquals("qrator self browser", met(page(401, "", "Server" to "QRATOR")))
+        // An ordinary page with such a thing in its comment form is read as ever, to the end.
+        val shelf = "<p>${"word ".repeat(400)}</p><div class=\"h-captcha\"></div>" + (1..3000).joinToString("") { "<a class=\"work\" href=\"/old/w/$it\">One</a>" }
+        site.other["/old/list"] = { page(200, shelf) }
+        assertEquals(3000, engine.popular(3, 1).items.size)
+    }
+
+    @Test fun `a check that looks like any other page is passed when the site says so`() {
+        site.other["/api/popular"] = { r -> if (r.headers["Cookie"].orEmpty().contains("cap=ok")) MockResponse(body = """{"list":[],"more":false}""") else page(200, work, "Cache-Control" to "max-age=600") }
+        val f = fault { engine.popular(1, 1) }
+        with(engine.site(1, f.url!!)) { assertTrue(waits); assertFalse(sure); assertEquals(listOf("techaro.lol-anubis-auth"), passes); assertEquals("work", check!!.asks) }
+        // The window went on to a page, and it was the check again; then the reader is through.
+        engine.cookies(f.url!!, listOf("other=1; Path=/"), false); assertFalse(engine.again(f.url!!).open); assertEquals(1, engine.waiting().size)
+        engine.cookies(f.url!!, listOf("cap=ok; Path=/"), false); assertTrue(engine.again(f.url!!).open); assertTrue(engine.waiting().isEmpty())
+        // The page of the check is not what is kept for the next time.
+        assertEquals(0, engine.popular(1, 1).items.size)
+        // One that came as a refusal needs no such question.
+        site.other["/api/popular"] = site::check; val g = fault { engine.popular(1, 1) }
+        with(engine.site(1, g.url!!)) { assertTrue(sure); assertEquals(listOf("cf_clearance"), passes); assertEquals("tap", check!!.asks) }
+    }
+
+    @Test fun `where there is nothing to pass, no page is offered`() {
+        fun stopped() = engine.stopped().joinToString { "${it.why} ${it.sourceIds}" }
+        fun say(r: MockResponse) { site.other["/api/popular"] = { r } }
+        say(page(403, "<p>Not available in your country</p>")); with(fault { engine.popular(1, 1) }) { assertEquals(FaultKind.SOURCE_ERROR, kind); assertEquals("country", why) }
+        fault { engine.popular(2, 1) }; assertEquals("country [1, 2]", stopped()); assertTrue(engine.waiting().isEmpty())
+        // Swallowed by the source: «nothing there» would be a lie.
+        say(page(403, "<title>Attention Required! | Cloudflare</title>")); assertEquals("refused", fault { engine.search(4, "nothing", 1, null) }.why); assertEquals("refused [4]", stopped())
+        say(page(401, "")); assertEquals(FaultKind.LOCKED, fault { engine.popular(1, 1) }.kind); assertEquals("locked [1]", stopped())
+        // Been to its page (to sign in): it says so only if it refuses again.
+        engine.passed(site.base); assertEquals("", stopped()); fault { engine.popular(1, 1) }; assertEquals("locked [1]", stopped())
+        site.other.remove("/api/popular"); engine.popular(1, 1); assertEquals("", stopped())
+        say(MockResponse.Builder().code(429).addHeader("Retry-After", "600").build()); assertEquals(FaultKind.LIMITED, fault { engine.popular(1, 1) }.kind); assertEquals("limited [1]", stopped())
+        assertTrue(engine.stopped().single().until!! - System.currentTimeMillis() in 500_000..600_000)
     }
 
     @Test fun `what went wrong, in words the page knows`() {
@@ -317,7 +362,10 @@ class EngineTest {
 
     @Test fun `put away means gone`() {
         val gone = ArrayList<java.lang.ref.WeakReference<ClassLoader>>(); val classes = java.lang.management.ManagementFactory.getMemoryPoolMXBeans().first { it.name == "Metaspace" }
-        fun here(): Int { for (i in 0 until 50) { System.gc(); if (gone.count { it.get() != null } <= 1) break; Thread.sleep(50) }; return gone.count { it.get() != null } }
+        // (A thread of the network's pool remembers who was at work when it was started, until it ends after a minute of
+        // rest. A busy machine starts a second one: that many may still be held, never one for each time.)
+        fun idle() = Thread.getAllStackTraces().keys.count { it.name == "OkHttp Dispatcher" }.coerceIn(1, 8)
+        fun here(): Int { for (i in 0 until 50) { System.gc(); if (gone.count { it.get() != null } <= idle()) break; Thread.sleep(50) }; return gone.count { it.get() != null } }
         var early = 0L
         for (i in 1..200) {
             engine.popular(1, 1); engine.chapters(1, "/w/a"); engine.popular(3, 1); fault { engine.search(4, "said", 1, null) }
@@ -326,6 +374,6 @@ class EngineTest {
         }
         assertEquals(200, gone.size); val left = here(); val grown = classes.usage.used - early
         val each = entries(File(System.getProperty("kt.testext"))).filterKeys { it.endsWith(".class") }.values.sumOf { it.size }
-        assertTrue(left <= 1, "$left are still here"); assertTrue(grown < each * 180L / 4, "$grown bytes more, one is $each")
+        assertTrue(left <= idle(), "$left are still here"); assertTrue(grown < each * 180L / 4, "$grown bytes more, one is $each")
     }
 }

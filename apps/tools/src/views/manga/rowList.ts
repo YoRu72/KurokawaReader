@@ -44,14 +44,16 @@ export class RowList<T> {
     });
   }
   paint(): void {
-    if (this.gone || !this.el.isConnected) return; const s = this.o.scroller, top = s.scrollTop - this.offset(), high = s.clientHeight; const from = top - 240, to = top + high + 360; const keep = new Set<string>();
+    if (this.gone || !this.el.isConnected) return; const s = this.o.scroller, top = s.scrollTop - this.offset(), high = s.clientHeight; const from = top - 240, to = top + high + 360; const keep = new Set<string>(); let moved = false;
     if (this.items.length && to > 0 && from < this.tops[this.items.length]) for (let i = this.find(Math.max(0, from)); i < this.items.length && this.tops[i] < to; i++) {
       const x = this.items[i], k = this.o.key(x), sig = this.o.sig(x); keep.add(k); let n = this.live.get(k);
       if (!n || n.sig !== sig) { const el = this.o.draw(x, i); el.dataset.key = k; el.classList.add('mw-cell'); el.setAttribute('role', 'listitem'); el.setAttribute('aria-posinset', String(i + 1)); el.setAttribute('aria-setsize', String(this.items.length)); if (n) n.el.replaceWith(el); else this.el.append(el); n = { el, sig }; this.live.set(k, n); }
-      const h = this.o.height(x); n.el.style.transform = `translateY(${this.tops[i]}px)`; n.el.style.height = `${h}px`; n.el.classList.toggle('cur', k === this.cur);
+      const h = this.o.height(x); if (Math.abs(this.tops[i + 1] - this.tops[i] - h) > 0.5) moved = true; n.el.style.transform = `translateY(${this.tops[i]}px)`; n.el.style.height = `${h}px`; n.el.classList.toggle('cur', k === this.cur);
     }
     // (A row a finger is on stays until it is let go.)
     for (const [k, n] of this.live) if (!keep.has(k)) { if (n.el.matches(':active')) continue; n.el.remove(); this.live.delete(k); }
+    // (A row is higher or lower than when it was laid: other words on it, another width.)
+    if (moved) this.set(this.items);
   }
   /** Scrolls so that the row stands under the bar, or in the middle; then it is there. */
   show(key: string, where: 'top' | 'middle' | 'near' = 'middle'): boolean {

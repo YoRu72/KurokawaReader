@@ -398,6 +398,9 @@ on libmpv, licensed under the Apache License, Version 2.0 (<http://www.apache.or
   `utils/media/PlaybackStateKeys.kt` (a file known by its exact size and its length, two seconds of tolerance, the closest
   length of several). Written anew in TypeScript, no file copied, over our own memory, which stays kept by path:
   `src/player/contentKey.ts`.
+- Choosing a run of videos by holding its first and its last, and all of them into a playlist: read at the same commit,
+  `ui/browser/selection/SelectionManager.kt`, `SelectionState.kt` and `ui/browser/dialogs/AddToPlaylistDialog.kt`.
+  Written anew in TypeScript, no file copied: `runOf` and `pick` in `src/views/vlib.ts`.
 
 ## Subtitles lined up with the speech of a stream — after Harbor
 

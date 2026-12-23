@@ -13,6 +13,7 @@ import { editEntry } from '../../manga/sync';
 import type { Work } from '../../manga/types';
 import { FILTERS, ORDERS, plainView, setsOf, type ListView } from '../../manga/workStore';
 import type { LangSpan } from '../../manga/workRows';
+import { nParts } from './partUi';
 import { face, isPc, langName, nChapters, num, rowButton, switchRow, toggle, type Key } from './workUi';
 
 const sheet = (title: string, sub: string, o: Parameters<typeof openSheet>[2] = {}): ReturnType<typeof openSheet> => { const sh = openSheet(title, t('close'), o); sh.el.classList.add('mw-sheet'); if (sub) sh.el.querySelector('.sheet-head h3')?.append(h('small', { dir: 'auto' }, sub)); return sh; };
@@ -65,14 +66,14 @@ export function extensionSheet(work: Work, title: string, o: ExtDo): { refresh: 
     const row = (x: FeedSource, sub: string | Node, end: Node | null, more = false): HTMLElement => h('div', { class: `mw-ext ${x.off ? 'off' : ''}`, 'data-src': x.source.id }, face(x.source, 'big'), h('span', { class: 'grow mw-two' }, h('span', { class: 'mw-up-name' }, h('b', { dir: 'auto' }, x.source.name), first[0] === x.source.id && !x.off ? h('span', { class: 'mw-badge' }, t('mwPreferred')) : null), h('small', { dir: 'auto' }, sub)),
       more ? iconButton('more', `${t('more')}: ${x.source.name}`, (e?: Event) => menu(x.source.name, [!x.off && { icon: 'pin', label: t('mwPrefer'), on: first[0] === x.source.id, run: () => { o.prefer(x.source.id, first[0] !== x.source.id); refresh(); } }, { icon: 'external', label: t('mwOpenPage'), run: () => o.open(x) }, { icon: 'refresh', label: t('mwAskAgain'), run: () => o.again(x.source.id) }, { icon: 'minus', label: t('mwNotThis'), danger: true, run: () => { o.drop(x); refresh(); } }], e)) : null, end);
     const use = (x: FeedSource): HTMLElement => h('label', { class: 'mw-sw' }, toggle(!x.off, (on) => { o.use(x.source.id, on); refresh(); }, x.source.name));
-    const langs = (x: FeedSource): string => { const l = o.spans(x.source.id); return l.length ? l.slice(0, 3).map((y) => `${langName(y.lang)} ${y.first === undefined ? num(y.count) : y.first === y.last ? num(y.first) : `${num(y.first)}–${num(y.last!)}`}`).join(' · ') + (l.length > 3 ? ` +${num(l.length - 3)}` : '') : nChapters(x.count); };
+    const langs = (x: FeedSource): string => { const l = o.spans(x.source.id); return l.length ? l.slice(0, 3).map((y) => `${langName(y.lang)} ${y.first === undefined ? num(y.count) : y.first === y.last ? num(y.first) : `${num(y.first)}–${num(y.last!)}`}`).join(' · ') + (l.length > 3 ? ` +${num(l.length - 3)}` : '') : f.table.parts ? nParts(x.count) : nChapters(x.count); };
     const at = (x: FeedSource): number => { const i = first.indexOf(x.source.id); return i < 0 ? 99 : i; };
-    const has = f.sources.filter((x) => x.state === 'ok' && (x.count || x.off)).sort((a, b) => at(a) - at(b)), you = f.sources.filter((x) => x.state === 'check' || x.state === 'maybe'), bad = f.sources.filter((x) => x.state === 'failed' || x.state === 'resting'), none = f.sources.filter((x) => x.state === 'none' || (x.state === 'ok' && !x.count && !x.off));
+    const has = f.sources.filter((x) => x.state === 'ok' && (x.count || x.off)).sort((a, b) => at(a) - at(b)), you = f.sources.filter((x) => x.state === 'check' || x.maybe?.length), bad = f.sources.filter((x) => x.state === 'failed' || x.state === 'resting'), none = f.sources.filter((x) => x.state === 'none' || (x.state === 'ok' && !x.count && !x.off));
     head.replaceChildren(...(f.done ? [] : [h('span', { class: 'spinner tiny' }), h('span', null, t('mwAsking', { a: num(f.asked), n: num(f.of) }))])); head.hidden = f.done;
-    const maybe = (x: FeedSource): HTMLElement => h('div', { class: 'mw-maybe' }, row(x, t('mwStMaybe'), null), ...(x.maybe ?? []).slice(0, 3).map((m) => h('div', { class: 'mw-maybe-one' }, h('span', { class: 'grow', dir: 'auto' }, m.title), act(t('mwYesThis'), () => o.is(x, m.url, true)), iconButton('close', `${t('mwNotThis')}: ${m.title}`, () => o.is(x, m.url, false)))));
+    const maybe = (x: FeedSource): HTMLElement => h('div', { class: 'mw-maybe' }, row(x, t('mwMaybeSame'), null), ...(x.maybe ?? []).slice(0, 8).map((m) => h('div', { class: 'mw-maybe-one' }, h('span', { class: 'grow', dir: 'auto' }, m.title), act(t('mwYesThis'), () => o.is(x, m.url, true)), iconButton('close', `${t('mwNotThis')}: ${m.title}`, () => o.is(x, m.url, false)))));
     const list = (title: string, kids: HTMLElement[]): HTMLElement | null => (kids.length ? part(title, ...kids) : null);
     const y = sh.body.scrollTop; box.replaceChildren(...[
-      list(t('mwGrpYou'), you.map((x) => (x.state === 'maybe' ? maybe(x) : row(x, t('mwStCheck'), act(t('mwOpenSite'), () => o.open(x)))))),
+      list(t('mwGrpYou'), you.map((x) => (x.maybe?.length ? maybe(x) : row(x, t('mwStCheck'), act(t('mwOpenSite'), () => o.open(x)))))),
       list(t('mwGrpUse'), has.map((x) => row(x, x.off ? t('mwStOff') : langs(x), use(x), true))),
       list(t('mwStFailed'), bad.map((x) => row(x, x.state === 'resting' ? t('mwStRests') : x.source.home.replace(/^https?:\/\/(www\.)?|\/.*$/g, ''), act(t('retry'), () => o.again(x.source.id))))),
       none.length ? part(t('mwGrpNone'), h('p', { class: 'mw-dim', dir: 'auto' }, none.map((x) => x.source.name).join(' · '))) : null,

@@ -23,7 +23,7 @@ export async function preloadNextSources(m: { anilistId?: number; imdbId?: strin
   try { kept = await preload(m); } finally { if (!kept) done.delete(key); }
 }
 /** The batch in use holds the next episode: its link prepared, no other source asked (./ahead.ts). */
-const inBatch = async (parentId: string, season: number | undefined, episode: number): Promise<boolean> => (await import('./ahead')).warm(parentId, season, episode).catch(() => false);
+const inBatch = (parentId: string, season: number | undefined, episode: number): Promise<boolean> => import('./ahead').then((A) => A.warm(parentId, season, episode)).catch(() => false);
 async function preload(m: { anilistId?: number; imdbId?: string; season?: number; episode?: number }): Promise<boolean> {
   if (m.imdbId && m.season !== undefined) {
     const cm = await import('../tv/cinemeta'); const meta = await cm.meta('series', m.imdbId);

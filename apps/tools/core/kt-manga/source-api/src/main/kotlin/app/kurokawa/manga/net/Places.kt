@@ -37,6 +37,9 @@ class Places(private val site: (String) -> String = { it }, private val windowMs
     /** This thread is making a request already: what it asks meanwhile, for the same answer, needs no place of its own. */
     private val inside = ThreadLocal<Boolean>()
 
+    /** Hears each answer before the place goes to the next in the line: a pause it asks for holds for that one already. */
+    internal var heard: (Response) -> Unit = {}
+
     /** What is asked for at [url] while [run] runs is a picture. */
     suspend fun <T> picture(url: String, run: suspend () -> T): T {
         val key = url.toHttpUrlOrNull()?.let(::plain) ?: return run()
@@ -59,7 +62,7 @@ class Places(private val site: (String) -> String = { it }, private val windowMs
             if (!picture) pace(url, chain)
             left(url)
             inside.set(true)
-            return chain.proceed(chain.request())
+            return chain.proceed(chain.request()).also(heard)
         } finally {
             inside.remove()
             slot.release()

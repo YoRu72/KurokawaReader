@@ -15,7 +15,7 @@ import { startRatings } from '../../manga/rating';
 import { loadLearned } from '../../manga/tagLearn';
 import { changeSaved, chosenCount, emptyQuery, forgetSearch, fromLink, isEmpty, parseTyped, toLink, type MangaQuery, type SavedSearch } from '../../manga/query';
 import type { Work } from '../../manga/types';
-import { chosenOf, chosenRow } from './chosen';
+import { chosenOf, chosenRow, withoutAdult } from './chosen';
 import { closeFilters, filtersOpen, openFilters, syncFilters } from './filterPanel';
 import { saveSheet } from './saveSearch';
 import { siteKeys } from '../../manga/siteCheck';
@@ -42,14 +42,18 @@ export function saysQuery(q: MangaQuery, name?: (id: string) => string | undefin
 export function render(body: HTMLElement, at: string, f: SearchFrame): () => void {
   const pc = isPc(), { field } = f, { input } = field, stop = new AbortController(), { signal } = stop; body.classList.add('mgs-search');
   let base: MangaQuery = at ? { ...fromLink(at), text: '' } : { ...emptyQuery(), ratings: ratingsChosen() }, sources: EngineSource[] = [], handle: AskHandle | null = null, asked = '', state: Asking | null = null, unknown: string[] = []; input.value = fromLink(at).text;
-  const now = (): MangaQuery => { const p = parseTyped(input.value); unknown = p.unknown; return both(base, p.query); };
+  // (While 18+ is off, what was chosen for adults is not in the query, the address or the number on the button; it is there
+  //  again with the switch.)
+  const now = (): MangaQuery => { const p = parseTyped(input.value); unknown = p.unknown; return both(withoutAdult(base), p.query); };
+  /** Whether what this search found has works for adults in it; undefined while nobody can say (its answers still come). */
+  const brought = (q: MangaQuery): boolean | undefined => (state?.works.length && !state.busy && toLink(q) === asked ? state.works.some(isAdult) : undefined);
   const nameOf = (id: string): string | undefined => sources.find((s) => s.id === id)?.name;
 
   /* ---- what stands over the results ---- */
   const chips = chosenRow(base, (q) => { base = { ...q, text: '' }; if (toLink(now()) !== toLink(q)) input.value = q.text; go(); }, { wrap: pc, sourceName: nameOf });
   const start = h('div', { class: 'mgs-start' }), said = h('div', { class: 'mgs-said' }), odd = h('p', { class: 'mgs-odd', hidden: true, dir: 'auto' }), box = h('div', { class: 'mgs-results' }), open = h('div', { class: 'mgs-open', hidden: true }), foot = h('button', { type: 'button', class: 'mgs-foot btn text', hidden: true }), live = h('p', { class: 'mgs-live', role: 'status' });
   const badge = h('span', { class: 'mgs-badge', hidden: true }), filterB = field.filter ?? h('button', { type: 'button', class: 'btn tonal small mgs-filter' }, icon('filter'), h('span', null, t('animeFilters'))); filterB.append(badge); filterB.addEventListener('click', () => void filters(), { signal });
-  const keepB = iconButton('bookmarkAdd', t('mfSaveSearch'), () => saveSheet(now(), use)); keepB.classList.add('mgs-keep');
+  const keepB = iconButton('bookmarkAdd', t('mfSaveSearch'), () => { const q = now(); saveSheet(q, use, brought(q)); }); keepB.classList.add('mgs-keep');
   body.replaceChildren(h('div', { class: 'mgs-over' }, start, chips, odd, said), box, open, foot, live); const near = whenNearEnd(foot, () => handle?.more());
   const side = h('aside', { class: 'mgs-side', hidden: true }); if (pc) { f.root.append(side); }
 
@@ -110,7 +114,7 @@ export function render(body: HTMLElement, at: string, f: SearchFrame): () => voi
   async function filters(): Promise<void> {
     if (filtersOpen()) { closeFilters(); return; } const take = (q: MangaQuery): void => { base = { ...q, text: '' }; if (q.text !== parseTyped(input.value).query.text || toLink(now()) !== toLink(q)) input.value = q.text; go(); };
     if (pc) { side.hidden = false; side.style.insetBlockStart = `${body.offsetTop}px`; f.root.classList.add('mgs-sided'); try { localStorage.setItem(SIDE, '1'); } catch { /* full */ } }
-    const p = openFilters(now(), { ...(pc ? { host: side, onChange: take } : {}), count: countAll, sources: allSources }); drawSaid(); const got = await p; if (signal.aborted) return;
+    const p = openFilters(now(), { ...(pc ? { host: side, onChange: take } : {}), count: countAll, brought, sources: allSources }); drawSaid(); const got = await p; if (signal.aborted) return;
     if (pc) { side.hidden = true; f.root.classList.remove('mgs-sided'); try { localStorage.removeItem(SIDE); } catch { /* none */ } } if (got) { take(got); note(); } drawSaid();
   }
 

@@ -6,6 +6,7 @@
 // most three catalogue requests run at once.
 import { request } from '../http';
 import { noteHealth } from '../anime/addonHealth';
+import { siteFault } from '../siteFault';
 import type { ProviderEntry, AddonCatalogDef, AddonResource } from '../anime/providers';
 import type { TvMeta, TvKind, TvEpisode } from './cinemeta';
 import { advisoryOf, similarOf } from './extras';
@@ -85,8 +86,8 @@ export function getJson(p: ProviderEntry, url: string, ttl: number, limited: boo
   const fly = flying.get(url); if (fly) return fly;
   const run = async () => {
     const r = await request(url, { timeoutMs: TIMEOUT, headers: { Accept: 'application/json' } });
-    if (r.status !== 200) throw new Error(r.status === 429 ? 'too many requests' : `HTTP ${r.status}`);
-    try { return JSON.parse(r.body) as unknown; } catch { return null; }
+    if (r.status !== 200) throw await siteFault(r, url, r.status === 429 ? 'too many requests' : `HTTP ${r.status}`);
+    try { return JSON.parse(r.body) as unknown; } catch { const e = await siteFault(r, url, ''); if (e.code) throw e; return null; }
   };
   const pr = (limited ? slot(run) : run()).then((v) => { noteHealth(p.id); put(url, v, ttl); return v; }, (e: unknown) => { noteHealth(p.id, e); throw e; }).finally(() => flying.delete(url));
   flying.set(url, pr); return pr;

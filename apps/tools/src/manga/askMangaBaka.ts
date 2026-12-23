@@ -25,6 +25,10 @@ const RATE: Record<Rating, string> = { safe: 'safe', suggestive: 'suggestive', e
  *  «other» are Japanese), so those are asked for by the original language. */
 const TYPED = ['manga', 'manhwa', 'manhua'];
 const code = (l: string): string => { const k = langTag(l); return k === 'es-419' ? 'es-la' : k === 'pt-BR' ? 'pt-br' : k.split('-')[0]; };
+/** It refuses a question with more than 25 languages in one list («European» alone has 27): those it has no series in
+ *  (December 2026) are the first to go. */
+const MOST = 25, NONE_THERE = new Set('it pl uk nl sv da fi cs sk hu ro el bg sr hr sl lt lv et ca eu'.split(' '));
+const few = (l: readonly string[]): string[] => { const all = [...new Set(l)]; return all.length <= MOST ? all : [...all.filter((x) => !NONE_THERE.has(x)), ...all.filter((x) => NONE_THERE.has(x))].slice(0, MOST); };
 export function mbVoice(s: MbSeries & { rating?: number | null; publishers?: ({ name?: string | null } | null)[] | null }, rank: number, met?: ReadonlySet<string>): Voice {
   const f = mbFacts(s), has = [...new Set((s.genres ?? []).map((g) => OURS.get(g)).filter((x): x is string => !!x))], rating = RATINGS.find((r) => RATE[r] === s.content_rating);
   return { facts: f, rank, has: f.format === 'novel' ? [...has, 'novel'] : has, tells: (id) => (id in GENRES && !!s.genres?.length) || id === 'novel', ...(rating ? { ratings: [rating] } : {}), writers: s.authors ?? [], artists: s.artists ?? [], magazines: (s.publishers ?? []).map((p) => p?.name).filter((x): x is string => !!x), ...(s.rating ? { score: Math.round(s.rating) } : {}), ...(met ? { met } : {}) };
@@ -51,7 +55,7 @@ export function planMangaBaka(h: Held, ratings: readonly Rating[]): MbPlan | nul
     else if (yes.length) { const l = yes.flatMap(langsOf).map(code); langs = from.length ? l.filter((x) => from.includes(x)) : l; if (!langs.length) return null; met.add('+type'); }
     if (novel && !any) { p.push(['type', 'novel']); met.add('+tag:novel'); } else push('type_not', [...out1.filter((t) => TYPED.includes(t)), ...(novel ? [] : ['novel'])]);
   }
-  push('original_language', langs); push('original_language_not', notFrom); untold += (out1.includes('rest') ? 1 : 0) + (strip ? 1 : 0);
+  push('original_language', few(langs)); push('original_language_not', few(notFrom)); untold += (out1.includes('rest') ? 1 : 0) + (strip ? 1 : 0);
   const STATE = { ongoing: 'releasing', finished: 'completed', hiatus: 'hiatus', cancelled: 'cancelled', upcoming: 'upcoming' } as const; if (q.status.length < 5) for (const s of q.status) p.push(['status', STATE[s]]);
   if (q.chapters?.[0]) p.push(['chapters_lower', q.chapters[0]]); if (q.chapters?.[1]) p.push(['chapters_upper', q.chapters[1]]); if (q.score) p.push(['rating_lower', q.score]);
   if (q.years?.[0]) p.push(['published_start_date_lower', `${q.years[0]}-01-01`]); if (q.years?.[1]) p.push(['published_start_date_upper', `${q.years[1]}-12-31`]);

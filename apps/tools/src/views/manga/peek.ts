@@ -13,7 +13,7 @@ import { addJobs, jobFor, jobsOf, onJobs, planOf, type MangaJob } from '../../ma
 import { keptChapter } from '../../manga/keptChapter';
 import { langTag } from '../../manga/lang';
 import { PeekRun, shelf, type PeekPlace } from '../../manga/peekPages';
-import { coverOf, mayShow, onPolicyChange } from '../../manga/policy';
+import { chapterShown, coverOf, mayShow, onPolicyChange } from '../../manga/policy';
 import { errorOf } from '../../manga/readRun';
 import { modeFor } from '../../manga/readerPrefs';
 import type { ChapterRow, Release, Work } from '../../manga/types';
@@ -49,7 +49,7 @@ const DRAWN = 72, SKELETON = 9;
 interface Way { u: Upload; s: Spot; job?: MangaJob; run: PeekRun | null; grid: HTMLElement; cells: HTMLButtonElement[]; sight: Set<number>; io: IntersectionObserver | null; drawn: Set<number> }
 
 export function openPeek(o: PeekAt): { close: () => void } {
-  const may = (): boolean => mayShow({ ...o.work, mine: true }, 'library'); if (!may()) return { close: () => undefined };
+  const may = (): boolean => mayShow({ ...o.work, mine: true }, 'library') && chapterShown(o.work, o.row.title ?? o.name); if (!may()) return { close: () => undefined };
   styles(); if (!document.getElementById('pk-css')) document.head.append(h('style', { id: 'pk-css' }, css as string));
   const { work: w, row } = o; const kept = jobsOf(w).filter((j) => j.chapterKey === row.key && j.stage === 'ready');
   const ways: Way[] = o.uploads.map((u): Way => { const job = kept.find((j) => langTag(j.release.lang) === langTag(u.lang) && sameRelease([j.release], u.spots.flatMap((s) => s.choice.releases))); const at = o.at?.upload.key === u.key ? u.spots.find((s) => s.sourceId === o.at!.spot.sourceId) : undefined; return way(u, at ?? u.spots[0], job); });
@@ -63,7 +63,7 @@ export function openPeek(o: PeekAt): { close: () => void } {
   const read = h('button', { type: 'button', class: 'btn primary', 'data-pk': 'read', onclick: () => go() }, openBook(), h('span', null, t('mrReadBtn'))), get = h('button', { type: 'button', class: 'btn tonal pk-get', 'data-pk': 'get', onclick: () => void keep() }) as HTMLButtonElement;
   const close = (): void => { if (gone) return; gone = true; for (const x of ways) { x.io?.disconnect(); x.run?.close(); } for (const f of offs) f(); };
   const offs: (() => void)[] = []; const sh = openSheet(o.name, t('close'), { stack: !!document.querySelector('.sheet'), onClose: close }); sh.el.classList.add('pk-sheet'); if (o.dark) sh.el.classList.add('mr-dark');
-  sh.el.querySelector('.sheet-head h3')?.append(sub); if (ways.length > 1) sh.el.querySelector('.sheet-head')?.after(chips); sh.body.append(stage); sh.actions.append(read, get);
+  sh.el.querySelector('.sheet-head h3')?.append(sub); if (ways.length > 1) sh.el.querySelector('.sheet-head')?.after(chips); sh.body.append(stage); sh.actions.classList.add('even'); sh.actions.append(read, get);
   const veil = (): void => { sh.el.classList.toggle('pk-veil', coverOf({ ...w, mine: true }, 'library') !== 'show'); }; veil();
   offs.push(onPolicyChange(() => { if (may()) veil(); else { shelf.clear(); sh.close(); } }), onJobs(() => drawGet()));
   const online = (): void => { if (cur.run?.trouble?.why === 'offline') cur.run.again(); }; window.addEventListener('online', online); offs.push(() => window.removeEventListener('online', online));
@@ -113,14 +113,16 @@ export function openPeek(o: PeekAt): { close: () => void } {
     const kids = up ? (some ? [up, x.grid] : [up]) : [x.grid]; if (stage.children.length !== kids.length || kids.some((k, n) => stage.children[n] !== k)) { fresh ||= !x.grid.isConnected; stage.replaceChildren(...kids); }
     sh.actions.hidden = !!say && !some; if (fresh && x.cells.length) { if (keepTop) { sh.body.scrollTop = keepTop; keepTop = 0; } watch(x); } drawGet();
   }
+  /** What is shown is the file on the device. */
+  function own(x: Way): boolean { return !!x.job && (!x.run || x.run.onDevice); }
   function drawSub(): void {
-    const x = cur, own = !!x.job && (!x.run || x.run.onDevice), id = x.run?.place?.sourceId ?? x.s.sourceId, f = o.face(id), n = x.run?.whole ? x.run.pages.length : x.u.pages; const by = x.u.groups.length ? x.u.groups.map(iso).join(' + ') : null;
-    sub.replaceChildren(own ? h('span', { class: 'mr-face own' }, icon('download')) : face(f), h('span', { dir: 'auto' }, lines(own ? t('mrOnDevice') : iso(f.name), by && by !== iso(f.name) ? by : null, iso(langName(x.u.lang)), n ? nPages(n) : null)));
+    const x = cur, kept = own(x), id = x.run?.place?.sourceId ?? x.s.sourceId, f = o.face(id), n = x.run?.whole ? x.run.pages.length : x.u.pages; const by = x.u.groups.length ? x.u.groups.map(iso).join(' + ') : null;
+    sub.replaceChildren(kept ? h('span', { class: 'mr-face own' }, icon('download')) : face(f), h('span', null, lines(kept ? t('mrOnDevice') : iso(f.name), by && by !== iso(f.name) ? by : null, iso(langName(x.u.lang)), n ? nPages(n).replace(/ /g, '\u00a0') : null)));
   }
 
   /* ---------- what cannot be shown, and what helps ---------- */
-  const act = (label: string, run: () => void, cls: string, ic?: string): HTMLElement => h('button', { type: 'button', class: `btn ${cls}`, onclick: run }, ic ? glyph(ic) : null, h('span', { dir: 'auto' }, label));
-  const block = (ic: string, title: string, note: string | null, ...acts: (HTMLElement | null)[]): HTMLElement => h('div', { class: 'pk-say', role: 'status' }, h('span', { class: 'pk-glyph' }, glyph(ic)), h('p', { dir: 'auto' }, title), note ? h('small', { dir: 'auto' }, note) : null, h('div', { class: 'pk-acts' }, ...acts.filter((a): a is HTMLElement => !!a)));
+  const act = (label: string, run: () => void, cls: string, ic?: string): HTMLElement => h('button', { type: 'button', class: `btn ${cls}`, onclick: run }, ic ? glyph(ic) : null, h('span', null, label));
+  const block = (ic: string, title: string, note: string | null, ...acts: (HTMLElement | null)[]): HTMLElement => h('div', { class: 'pk-say', role: 'status' }, h('span', { class: 'pk-glyph' }, glyph(ic)), h('p', null, title), note ? h('small', null, note) : null, h('div', { class: 'pk-acts' }, ...acts.filter((a): a is HTMLElement => !!a)));
   /** Another release to look at instead: one that is open, and not of an extension that just failed. */
   const other = (x: Way): Way | undefined => { const bad = new Set(ways.filter((y) => y.run?.trouble).map((y) => y.s.sourceId)); const l = ways.filter((y) => y !== x && !refused(y) && !y.run?.trouble); return l.find((y) => !bad.has(y.s.sourceId) && y.u.lang === x.u.lang) ?? l.find((y) => !bad.has(y.s.sourceId)) ?? l[0]; };
   const tryOther = (x: Way, cls = 'tonal'): HTMLElement | null => { const y = other(x); return y ? act(t('pkTry', { a: iso(lead(y)) }), () => show(y), cls) : null; };
@@ -146,7 +148,7 @@ export function openPeek(o: PeekAt): { close: () => void } {
   function go(page?: number): void { const { u } = cur, id = cur.run?.place?.sourceId; const s = (id && u.spots.find((v) => v.sourceId === id)) || cur.s; sh.close(); o.read(u, s, page); }
   const job = (): MangaJob | undefined => jobFor(w, row.key, cur.u.lang);
   function drawGet(): void {
-    get.hidden = o.canKeep === false || !!refused(cur); const j = job(), ready = j?.stage === 'ready', sig = `${j?.stage}|${j ? Math.round((j.done / Math.max(1, j.total)) * 20) : ''}`; if (get.dataset.sig === sig) return; get.dataset.sig = sig; get.disabled = !!j;
+    get.hidden = o.canKeep === false || !!refused(cur) || own(cur); const j = job(), ready = j?.stage === 'ready', sig = `${j?.stage}|${j ? Math.round((j.done / Math.max(1, j.total)) * 20) : ''}`; if (get.dataset.sig === sig) return; get.dataset.sig = sig; get.disabled = !!j;
     get.replaceChildren(j && !ready ? h('span', { class: 'mr-ring', style: { '--part': String(j.total ? j.done / j.total : 0) } }) : icon(ready ? 'check' : 'download'), h('span', null, t(ready ? 'mrOnDevice' : j ? 'mrDownloading' : 'mrDownload')));
   }
   async function keep(): Promise<void> {

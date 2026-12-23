@@ -45,7 +45,7 @@ export function repoLine(r: EngineRepo, most: boolean): string {
   if (!r.builtIn) return `${iso(repoPlace(r.url))} · ${iso(countExt(c.all))}`;
   const what = most || !c.only || c.only >= c.all ? (r.langs.length ? langsText(r.langs) : '') : t('mangaExtOnly', { n: num(c.only) }); return [countExt(c.all), what].filter(Boolean).map(iso).join(' · ');
 }
-const WHY: Record<string, Key> = { 'own-solver': 'mangaWhySolver', 'own-network': 'mangaWhyNetwork', 'own-loader': 'mangaWhyLoader', lib: 'mangaWhyLib', 'too-old': 'mangaWhyLib', 'phone-only': 'mangaWhyPhone', 'needs-browser': 'mangaWhyBrowser', missing: 'mangaWhyMissing' };
+const WHY: Record<string, Key> = { 'own-solver': 'mangaWhySolver', 'own-network': 'mangaWhyNetwork', 'own-loader': 'mangaWhyLoader', lib: 'mangaWhyLib', 'too-old': 'mangaWhyLib', 'phone-only': 'mangaWhyPhone', 'needs-browser': 'mangaWhyBrowser', missing: 'mangaWhyMissing', crashes: 'mangaWhyCrashes' };
 export const whyText = (why: string | undefined): string => t(WHY[why ?? ''] ?? 'mangaWhyMissing');
 
 /* ---------- parts ---------- */

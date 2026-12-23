@@ -18,7 +18,7 @@ const fault = (kind: string, m: string, later = true): Error => Object.assign(ne
 const UA = 'KurokawaTools/1.0'; const MIN = 60_000;
 const FAILS = 4, REST = 5 * MIN, REFUSED = 20 * MIN;
 
-export function makeCatalogue(name: string, base: string, queue: Queue): Catalogue {
+export function makeCatalogue(name: string, base: string, queue: Queue, accept = 'application/json'): Catalogue {
   let until = 0, fails = 0; const closed = (): number => Math.max(0, until - Date.now());
   // (Whoever is still in line when it closes is told so at once: waiting for a turn only to hear «closed» held all up.)
   const line = new Set<() => void>(); const close = (ms: number): void => { fails = 0; until = Date.now() + ms; const l = [...line]; setTimeout(() => l.forEach((f) => f()), 0); };
@@ -32,7 +32,7 @@ export function makeCatalogue(name: string, base: string, queue: Queue): Catalog
       try { return await q.run<T | null>(sent ? `${url} ${sent}` : url, async () => {
         if (closed()) throw shut();
         let r: Awaited<ReturnType<typeof request>>;
-        try { r = await request(url, { ...(sent ? { method: 'POST', body: sent } : {}), headers: { Accept: 'application/json', 'User-Agent': UA, ...(sent ? { 'Content-Type': 'application/json' } : {}) }, timeoutMs: 15_000 }); }
+        try { r = await request(url, { ...(sent ? { method: 'POST', body: sent } : {}), headers: { Accept: accept, 'User-Agent': UA, ...(sent ? { 'Content-Type': 'application/json' } : {}) }, timeoutMs: 15_000 }); }
         catch (e) { if (tries++ < 1 && !/time/i.test(String(e))) throw requeue(fault('cut', `${name}: ${String((e as Error)?.message ?? e)}`)); failed(); throw fault('cut', `${name}: ${String((e as Error)?.message ?? e)}`); }
         if (r.status === 429) {
           // (Seconds to wait, or the moment to come back at — MangaDex says the latter.)

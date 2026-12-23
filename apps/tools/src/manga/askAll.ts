@@ -180,9 +180,10 @@ export function askAll(q: MangaQuery, on: (a: Asking) => void, o: AskOptions = {
 
   /* ---- drawing ---- */
   // (Thousands of entries take a phone a while to put together: in small bites, so that scrolling stays smooth. Answers that
-  //  keep coming in meanwhile do not hold the picture up for ever.)
+  //  keep coming in meanwhile do not hold the picture up for ever. The more a picture costs, drawing it too, the longer the
+  //  next one waits.)
   const paint = (): void => {
-    if (ended || timer) return; let bites = 0, took = 0; const step = (): void => { const t = Date.now(), all = !board || board.build(BITE) || ++bites > (drawn ? 80 : 4); took += Date.now() - t; if (all) { timer = undefined; cost = took; draw(); } else timer = setTimeout(step, 0); };
+    if (ended || timer) return; let bites = 0, took = 0; const step = (): void => { const t = Date.now(), all = !board || board.build(BITE) || ++bites > (drawn ? 80 : 4); took += Date.now() - t; if (all) { timer = undefined; const d = Date.now(); draw(); cost = took + Date.now() - d; } else timer = setTimeout(step, 0); };
     timer = setTimeout(step, drawn ? Math.max(paintMs, cost * 4) : 0);
   };
   /** With the switch for adults off: cards that nobody rated, from sources that have both. The catalogues are asked who they

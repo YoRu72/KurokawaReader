@@ -6,7 +6,7 @@
 const F = require('./helpers/mangaShelfFake.cjs'); const { ok, entry, work, T0 } = F; const DAY = 864e5;
 
 async function main() {
-  const M = await F.load(['history', 'private', 'stats', 'shelf', 'keep', 'known', 'adopt', 'upcoming', 'library/profiles', './settings']); const { history: H, private: P, stats: S, shelf: Sh, keep: K, profiles: Pr } = M; const mem = K.inMemory(); K.useBacking(mem);
+  const M = await F.load(['history', 'private', 'stats', 'shelf', 'keep', 'known', 'adopt', 'upcoming', 'placeIn', 'library/profiles', './settings']); const { history: H, private: P, stats: S, shelf: Sh, keep: K, profiles: Pr } = M; const mem = K.inMemory(); K.useBacking(mem);
   const naruto = work(1, { title: 'Naruto', authors: ['Kishimoto'] }), tower = work(2, { title: 'Tower of God', origin: 'ko' }), secret = work(3, { title: 'Secret', adult: true }), arabic = work(4, { titles: [{ text: 'One Piece', kind: 'main', from: 'al' }, { text: 'ون بيس', lang: 'ar', kind: 'alt', from: 'al' }] });
   const read = (w, n, at, x = {}) => H.noteReading(w, { key: `n:${n}`, number: n, lang: 'en', releaseId: 's1|/c', page: 4, pages: 20, seconds: 300, ...x }, { now: at });
   await read(naruto, 1, T0 - 2 * DAY, { done: true, page: 19 }); await read(naruto, 2, T0 - DAY, { done: true }); await read(naruto, 3, T0 - 3e6); await read(naruto, 3, T0 - 2e6, { page: 7 }); await read(tower, 5.5, T0 - 1e6, { title: 'Extra' }); await read(secret, 1, T0 - 5e5, { seconds: 3000 }); await read(arabic, 1, T0 - DAY, { lang: 'ar', done: true });
@@ -15,6 +15,8 @@ async function main() {
   ok('searched: name in any language, author, chapter', (await list({ q: 'tower' }))[0] === 'Tower of God:5.5/1' && (await list({ q: 'ون بيس' })).length === 1 && (await list({ q: 'kishimoto 3' })).length === 1 && (await list({ q: 'secret' })).length === 0);
   const h1 = (await H.allHistory()).get('al:1'); ok('the same chapter twice is one line with all its time', h1.c.length === 3 && h1.c[0].s === 600 && h1.c[0].p === 7 && h1.d.length === 3 && h1.d.reduce((n, d) => n + d[3], 0) === 2, h1);
   ok('goes on: in the middle of a chapter, or after the one finished', H.resumeAt(h1.c[0]).open === 'n:3' && H.resumeAt(h1.c[0]).page === 7 && H.resumeAt(h1.c[1]).after === 'n:2' && H.resumeAt({ k: 'n:9', r: 'x', p: 19, of: 20 }).after === 'n:9' && H.resumeAt({ k: 'n:9', r: 'x', p: 0, of: 0 }).open === 'n:9');
+
+  { const at = await M.placeIn.placesIn(naruto); ok('where he was is kept by chapter: of each that was begun, in which copy and of how many pages', at.get('n:3').page === 7 && at.get('n:3').pages === 20 && at.get('n:3').releaseId === 's1|/c' && !at.has('n:1') && !at.has('n:9'), [...at]); }
 
   // ---- private
   const before = JSON.stringify([...mem.map]); M.settings.getSettings().incognito = true;

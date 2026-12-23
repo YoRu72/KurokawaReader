@@ -371,7 +371,7 @@ export function recentSearches(adult: boolean): MangaQuery[] { return strings(lo
 const lost = (link: string): boolean => (/(?:^|[?&])tags=([^&]*)/.exec(link)?.[1] ?? '').split(',').some((x) => { const id = dec(x).replace(/^-/, ''); return id.startsWith('~') && !tagById(id); });
 /** The same search, though a tag in it goes by another id since it was written down. */
 const sameLink = (kept: string, link: string): boolean => { const l = bare(kept); return l === link || (l.includes('~') && !lost(l) && toLink(fromLink(l)) === link); };
-/** Remember a search that was run (and which tags it used). `adult`: it brought works for adults. */
+/** Remember a search that was run (and which tags and names it used). `adult`: it brought works for adults. */
 export function rememberSearch(q0: MangaQuery, adult = false): void {
   const q = clean(q0); if (isEmpty(q)) return; const link = toLink(q);
   store('recent', [adult ? link + MARK : link, ...strings(load('recent')).filter((x) => !sameLink(x, link))].slice(0, RECENT));

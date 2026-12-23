@@ -5,6 +5,7 @@
 // letters, in any script. An equal title alone never joins two works: parts of a series, a pilot and the series, a novel and
 // its comic often share one.
 import { fold } from '../util/arNorm';
+import { foldHan } from './han';
 import { langMatch, UNKNOWN } from './lang';
 import type { EditionId, Lang, Work, WorkTitle } from './types';
 
@@ -21,7 +22,7 @@ const longVowels = (s: string): string => s.replace(/ou|oo/g, 'o').replace(/uu/g
  *  «gal» are one word romanised two ways. */
 export const normTitle: (title: string) => string = keep((title) => {
   // («HUNTER×HUNTER», «OPM × Dangan Tenshi»: most sites write the sign as an x.)
-  const f = fold(title).replace(/(?<=[\p{L}\p{N}] ?)×(?= ?[\p{L}\p{N}])/gu, 'x').replace(/&/g, ' and ').replace(/[+＋](?=\s*(?:$|[-–—~〜～:：(]))/g, ' plus ').replace(/\bwo\b/g, 'o').replace(/\bgyaru\b/g, 'gal').replace(/\b(part|season|vol|volume|book|act) ([ivx]+)\b/g, (all, w: string, r: string) => (ROMAN.includes(r) ? `${w} ${ROMAN.indexOf(r) + 1}` : all));
+  const f = foldHan(fold(title).replace(/(?<=[\p{L}\p{N}] ?)×(?= ?[\p{L}\p{N}])/gu, 'x')).replace(/&/g, ' and ').replace(/[+＋](?=\s*(?:$|[-–—~〜～:：(]))/g, ' plus ').replace(/\bwo\b/g, 'o').replace(/\bgyaru\b/g, 'gal').replace(/\b(part|season|vol|volume|book|act) ([ivx]+)\b/g, (all, w: string, r: string) => (ROMAN.includes(r) ? `${w} ${ROMAN.indexOf(r) + 1}` : all));
   const bare = longVowels(f.replace(/[^\p{L}\p{N}\p{M}]+/gu, ''));
   // (A title made only of signs — «×××», «!?» — is compared as it stands.)
   return bare || f.replace(/\s+/g, '');

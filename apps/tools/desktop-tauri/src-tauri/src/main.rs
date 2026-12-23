@@ -57,6 +57,7 @@ mod popguard;
 mod lanlogic;
 mod lanshare;
 mod manga;
+mod mangajobs;
 mod mangarun;
 // (The phone remote and the LAN finder — remotelogic.rs their rules, std only.)
 mod remote;
@@ -422,6 +423,11 @@ fn main() {
             manga::kt_manga_stop,
             manga::kt_manga_page,
             manga::kt_manga_page_close,
+            mangajobs::kt_manga_job_add,
+            mangajobs::kt_manga_job_pause,
+            mangajobs::kt_manga_job_resume,
+            mangajobs::kt_manga_job_remove,
+            mangajobs::kt_manga_job_list,
             vtselftest::kt_selftest_vt,
             // (Screen translator.)
             screentr::kt_screen_config,
@@ -600,6 +606,8 @@ fn main() {
                 commands::default_dir(&handle),
                 res_dirs,
             );
+            // (Chapters that were left half downloaded go on a little later.)
+            mangajobs::at_start(&handle);
             // (What Electron's preload knows before the first call: the OS and the CPU, in Node's words.)
             let boot =
                 serde_json::json!({ "os": util::node_platform(), "arch": util::node_arch() });

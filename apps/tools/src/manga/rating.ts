@@ -11,12 +11,13 @@
 import type { Net } from '../anilist';
 import { activeId, keyFor } from '../library/profiles';
 import { setItemWithRecovery } from '../storage/recovery';
-import type { EngineAnswer, EngineList, EngineManga } from './engine';
+import type { EngineAnswer, EngineError, EngineList, EngineManga, EngineSource, MangaEngine } from './engine';
 import type { AlMedia } from './facts';
 import { adultGenres, adultWord, forAdults, isAdult, olderOf, ratingOf, ratingOfWords, ratingSaid, tagIds, youngOf, type Rated } from './rated';
 import { fold } from '../util/arNorm';
 import { askable, normTitle, readTitle, sameAuthors, scriptOf } from './titles';
-import type { Rating, Work, WorkFacts, Young } from './types';
+import { resting as sourceRests, went } from './sourceHealth';
+import type { Rating, SourceRef, Work, WorkFacts, Young } from './types';
 import { GENERIC } from './works';
 
 /** As much of a work as there is: a card, a stamp with its key, an entry of a source's list. */
@@ -248,16 +249,40 @@ function chosen(i: Item, facts: readonly WorkFacts[]): WorkFacts[] {
   const me = identOf(i.w), l = facts.map((f) => ({ f, a: alike(me, identOf({ ...f, key: f.at })) })).filter((x) => x.a && factLevel(x.f)), sure = l.filter((x) => x.a === 2); const use = (sure.length ? sure : l).map((x) => x.f);
   return sure.length || new Set(use.map((f) => factLevel(f) >= ADULT)).size === 1 ? use : [];
 }
+/* A work no catalogue has cleared: its own sources' pages say for whom it is too (hearSource), so they are read, one after
+ * the other. Else it would stand under its veil until the reader opens it, and look like a cover that did not load. */
+/** Of one source, and of all, so many pages in one run. */
+const OF_ONE = 40, PAGE_WAIT = 25_000; let shop: { e: MangaEngine; by: Map<string, EngineSource> } | null = null, lookedAt = 0, pagesRead = 0; const read = new Map<string, number>(), leafed = new Set<string>();
+const pageKey = (r: SourceRef): string => `src:${r.sourceId}|${r.url}`;
+/** Which extensions there are: none where the engine is not on the device yet (it is not fetched for this). */
+async function sourcesNow(): Promise<void> { if (Date.now() - lookedAt < 60_000) return; lookedAt = Date.now(); try { const e = (await import('./engine')).mangaEngine(), l = e ? await e.sources() : []; shop = e && l.length ? { e, by: new Map(l.filter((s) => s.supported).map((s) => [s.id, s])) } : null; } catch { shop = null; } }
+/** Its pages that can still be read: not one that said nothing within the month, nor of a source that rests or fails. */
+function pagesOf(i: Item): SourceRef[] {
+  if (!shop || pagesRead >= ONE_BY_ONE || !i.w.sourceRefs?.length || forWhom(i.w) !== 'unsure') return [];
+  return i.w.sourceRefs.filter((r) => { const k = pageKey(r), s = shop!.by.get(r.sourceId), blank = sayOf([`page:${k}`]); return !!s && !leafed.has(k) && (read.get(r.sourceId) ?? 0) < OF_ONE && !sourceRests(s) && !sayOf([k]).src && !(blank.asked && today() - blank.day < 30); });
+}
+async function readPage(i: Item, r: SourceRef, signal: AbortSignal | undefined): Promise<void> {
+  const k = pageKey(r), s = shop!.by.get(r.sourceId)!, c = new AbortController(), stop = (): void => c.abort(); leafed.add(k); pagesRead++; read.set(r.sourceId, (read.get(r.sourceId) ?? 0) + 1); signal?.addEventListener('abort', stop); let t: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const late = new Promise<never>((_, no) => { t = setTimeout(() => { stop(); no(new Error('no answer')); }, PAGE_WAIT); c.signal.addEventListener('abort', () => no(new Error('stopped'))); });
+    const m = await Promise.race([shop!.e.details(r.sourceId, r.url, c.signal), late]); if (signal?.aborted) return; went(s, 'ok'); hearSource({ ask: 'details', sourceId: r.sourceId, args: [r.sourceId, r.url], answer: m }); if (!sayOf([k]).src) put([`page:${k}`], { asked: 8, day: today() });
+  } catch (e) {
+    if (signal?.aborted) return; const x = e as Partial<EngineError>, why = x?.name === 'EngineError' ? x.kind : undefined;
+    // (An entry that is gone says nothing against its source: it is only not asked for more of them now, a few times wrong.)
+    if (why === 'limited' || why === 'needs-page' || why === 'locked') went(s, why, { retryAfter: x.detail?.retryAfter }); else { if (why === 'source-error') put([`page:${k}`], { asked: 8, day: today() }); read.set(r.sourceId, (read.get(r.sourceId) ?? 0) + OF_ONE / 4); }
+  } finally { clearTimeout(t); signal?.removeEventListener('abort', stop); if (!pagesOf(i).length) front.delete(idOf(i)); }
+}
 /** One question put, its answers written down. False: it could not be asked. */
 async function question(kind: Kind, list: readonly Item[], signal: AbortSignal | undefined, prio: number): Promise<boolean> {
   const site = SITE[kind]; for (const i of list) asking.add(idOf(i));
   try {
     const got = await from.ask(kind, list.map((i) => ({ ids: i.w.ids ?? {}, name: nameFor(i.w) })), { signal, prio }); if (signal?.aborted) return false; resting.delete(site); if (AT_ONCE[kind] === 1) alone.set(kind, (alone.get(kind) ?? 0) + 1); let news = false; const was = list.map((i) => forWhom(i.w));
     list.forEach((i, n) => {
-      const facts = kind.endsWith('?') ? chosen(i, got[n] ?? []) : (got[n] ?? []).filter((f) => factLevel(f)), t = tried.get(idOf(i)) ?? new Set<Kind>(); tried.set(idOf(i), t.add(kind)); front.delete(idOf(i));
+      const facts = kind.endsWith('?') ? chosen(i, got[n] ?? []) : (got[n] ?? []).filter((f) => factLevel(f)), t = tried.get(idOf(i)) ?? new Set<Kind>(); tried.set(idOf(i), t.add(kind));
       if (facts.length) { const y = Math.max(0, ...facts.map((f) => YOUNG.indexOf(f.young))); news = put([...i.keys, ...facts.map((f) => f.at)], { [site]: Math.max(...facts.map(factLevel)), ...(y ? { young: y } : {}), asked: 0, day: 0 }) || news; }
       else if (kind.endsWith('?') || kinds(i).every((k) => k.endsWith('?') || t.has(k))) { const say = sayOf(i.keys); news = put(i.keys, { asked: (today() - say.day < 30 ? say.asked : 0) | BIT[kind], day: today() }) || news; }
     });
+    for (const i of list) if (!pagesOf(i).length) front.delete(idOf(i));
     // (That one more catalogue does not know a work is nothing to draw a page anew for.)
     const turned = news ? list.filter((i, n) => forWhom(i.w) !== was[n]) : []; if (turned.length) tell(false, list.some((i, n) => (was[n] === 'adult') !== (forWhom(i.w) === 'adult'))); return true;
   } catch (e) { if (signal?.aborted) return false; const had = resting.get(site), n = Math.min(5, (had?.n ?? 0) + 1); if (!had || had.until < Date.now()) resting.set(site, { until: Date.now() + 60_000 * 2 ** (n - 1), n }); console.warn('manga ratings', site, String((e as Error)?.message ?? e)); return false; }
@@ -276,18 +301,23 @@ async function next(line: Iterable<Item>, only?: (k: Kind) => boolean): Promise<
 }
 const nap = (ms: number): Promise<void> => new Promise((r) => { idle(setTimeout(r, ms)); });
 async function pump(): Promise<void> {
-  if (running || !on) return; running = true; line = null; clearTimeout(wake); wake = undefined; const signal = off?.signal; let n = 0;
+  if (running || !on) return; running = true; line = null; clearTimeout(wake); wake = undefined; const signal = off?.signal; let n = 0, leaves: Item[] | null = null;
   try {
+    if ([...front.values(), ...items].some((i) => i.w.sourceRefs?.length && forWhom(i.w) === 'unsure')) await sourcesNow();
     for (;;) {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) break; const some = front.size > 0; const q = await next([...[...front.values()].reverse(), ...(line ??= items.filter(toAsk))]); if (!q || signal?.aborted) break;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) break; const some = front.size > 0; const q = await next([...[...front.values()].reverse(), ...(line ??= items.filter(toAsk))]); if (signal?.aborted) break;
+      // (Those on the screen first, here too; the others once no catalogue has anything more to be asked.)
+      const list = q && 'list' in q ? q.list : null, open = list && front.has(idOf(list[0])) ? undefined : [...front.values()].reverse().find((i) => pagesOf(i).length) ?? (list ? undefined : (leaves ??= shop ? items.filter((i) => pagesOf(i).length) : []).find((i) => pagesOf(i).length));
+      if (open) { await readPage(open, pagesOf(open)[0], signal); n++; if (signal?.aborted) break; await nap(pace); if (signal?.aborted) break; continue; }
+      if (!q) break;
       if ('wait' in q) { wake = idle(setTimeout(() => void pump(), Math.min(30 * 60_000, Math.max(1000, q.wait) + 500))); break; }
-      quiet = some ? 400 : 4000; await question(q.kind, q.list, signal, some ? 1 : 2); if (++n % 10 === 0) { line = null; await learn(); } await nap(front.size ? pace / 5 : pace); if (signal?.aborted) break;
+      quiet = some ? 400 : 4000; await question(q.kind, q.list, signal, some ? 1 : 2); if (++n % 10 === 0) { line = leaves = null; await learn(); } await nap(front.size ? pace / 5 : pace); if (signal?.aborted) break;
     }
   } finally { running = false; if (n) await learn(); save(); }
 }
-/** A work on the screen whose cover is held back: asked about before the others. */
+/** A work on the screen whose cover is held back: asked about before the others, its own page too. */
 export function askFirst(w: About): void {
-  if (!on) return; const i = item(w); if (!i.keys.length || front.has(idOf(i)) || !toAsk(i) || kinds(i).every((k) => tried.get(idOf(i))?.has(k))) return; front.set(idOf(i), i); if (front.size > 60) front.delete(front.keys().next().value!);
+  if (!on) return; const i = item(w); if (!i.keys.length || front.has(idOf(i)) || (!pagesOf(i).length && (!toAsk(i) || kinds(i).every((k) => tried.get(idOf(i))?.has(k))))) return; front.set(idOf(i), i); if (front.size > 60) front.delete(front.keys().next().value!);
   if (!running) { clearTimeout(wake); wake = idle(setTimeout(() => void pump(), pace / 4)); }
 }
 /** A work in a list of results, with the switch for adults off: whether somebody is still to say who it is for. It is asked
@@ -315,4 +345,4 @@ export function startRatings(o: { catalogues?: Catalogues; pace?: number } = {})
 let going: Promise<void> = Promise.resolve();
 /** (Tests:) once there is nothing more to ask for now. */
 export const ratingsDone = (): Promise<void> => going;
-export function stopRatings(): void { on = false; off?.abort(); clearTimeout(wake); front.clear(); tried.clear(); resting.clear(); alone.clear(); save(); }
+export function stopRatings(): void { on = false; off?.abort(); clearTimeout(wake); front.clear(); tried.clear(); resting.clear(); alone.clear(); leafed.clear(); read.clear(); pagesRead = lookedAt = 0; shop = null; save(); }

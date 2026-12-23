@@ -5,6 +5,7 @@
 // order pages come in, a place that dies, no connection, a page that never answers, a site's check, 200 chapters in a row.
 const path = require('node:path'); const fs = require('node:fs'); const esb = require('esbuild'); const SRC = path.join(__dirname, '..', 'src', 'manga');
 const real = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'manga', 'nextup-cases.json'), 'utf8')).works;
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} }; globalThis.window ??= new EventTarget(); // (the names of chapters are asked of policy.ts, which reads the settings)
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringify(want), { got, want });
 (async () => {
@@ -107,6 +108,7 @@ const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringif
   const m = new C.ReadMarks(), file = off.rows.find((r) => r.spans); m.mark([file], true, off); same('… read there, nothing of the others is read', [off.rows.filter((r) => m.isRead(r)).map((r) => r.key), m.data().n ?? null], [['x:v4/5-9'], null]); m.mark([file], false, off); ok('… and taken back whole', m.size === 0, m.data());
 
   /* ---- when to look, and when more may come ---- */
+  same('its first pictures from 90 %, or two pages before the end', [[17, 20], [18, 20], [7, 9], [8, 10], [0, 0]].map(([p, n]) => C.firstAhead(p, n)), [true, true, true, true, false]);
   same('looked for from 70 %, or three pages before the end', [[12, 20], [13, 20], [0, 3], [4, 9], [6, 9], [0, 0]].map(([p, n]) => C.lookAhead(p, n)), [false, true, true, false, true, false]);
   ok('a chapter a week: the next one a week after the last', C.expectedAt(ab.rows, 'en', T0 + 43 * DAY) === T0 + 49 * DAY, (C.expectedAt(ab.rows, 'en', T0 + 43 * DAY) - T0) / DAY);
   ok('nothing is expected of a work that stopped long ago, or of two chapters', C.expectedAt(ab.rows, 'en', T0 + 400 * DAY) === undefined && C.expectedAt(T(L('A', 'en', [1, 2])).rows, 'en', T0 + 15 * DAY) === undefined);
@@ -156,11 +158,16 @@ const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringif
     net.calls = []; net.wait = 5; const { run, start } = Run(ab, { source: 'B' }); await start('n:5', 4); await until(() => run.cur.pages.settledAll);
     const at = net.calls.map((x) => Number(/\/(\d+)\?/.exec(x)[1])); same('the page looked at first and alone, the next, the one before, then on, then back', at, [4, 5, 3, 6, 7, 8, 9, 2, 1, 0]); ok('no more than five at once', net.most <= 5, net.most); run.dispose(); net.wait = 0;
   }
+  { // A jump: what was under way where he was is stopped, and it goes on from where he is.
+    net.calls = []; net.wait = 40; const { run, start, show } = Run(ab, { source: 'B', n: () => 60 }); await start('n:5'); show(run.cur, 0); await new Promise((r) => setTimeout(r, 60)); const under = run.cur.pages.pages.filter((p) => p.state === 'load').map((p) => p.at); show(run.cur, 40); await new Promise((r) => setTimeout(r, 5)); const now = run.cur.pages.pages.filter((p) => p.state === 'load').map((p) => p.at);
+    ok('after a jump nothing goes on where he was', under.length > 0 && under.every((x) => x < 12) && now.length > 0 && now.every((x) => x >= 38), { under, now }); const before = net.calls.length; await until(() => net.calls.length > before + 3); const at = net.calls.slice(before).map((x) => Number(/\/(\d+)\?/.exec(x)[1])); ok('… and it goes on from there', at.every((x) => x >= 38), at); ok('never a page of which nothing is needed: far fewer than the chapter has', net.calls.length < 30, net.calls.length); run.dispose(); net.wait = 0;
+  }
   { net.calls = []; const { run, start } = Run(ab, { source: 'B', ahead: 'few' }); await start('n:5', 4); await until(() => net.calls.length >= 6); await new Promise((r) => setTimeout(r, 30)); same('on a metered connection only the one before and four after', net.calls.map((x) => Number(/\/(\d+)\?/.exec(x)[1])).sort(), [3, 4, 5, 6, 7, 8]); run.dispose(); }
 
   { // A 1–3 and B 1–6: from A 3 on to B 4, found and begun at 70 %, and back again.
     const { run, log, start, show } = Run(ab, { source: 'A', groups: ['Dock'] }); await start('n:3'); ok('opened at A', run.sourceOf(run.cur) === 'A'); show(run.cur, 5); await new Promise((r) => setTimeout(r, 20)); ok('at 60 % the next chapter is not looked for yet', run.chapters.length === 1);
-    show(run.cur, 6); await until(() => run.chapters.length === 2 && run.last.pages.begun(3)); ok('at 70 % it is there, from B, its first pages fetched and no more', run.sourceOf(run.last) === 'B' && run.last.row.number === 4 && run.last.pages.pages.filter((p) => p.state === 'ready').length === 3, run.last.pages.pages.map((p) => p.state));
+    show(run.cur, 6); await until(() => run.chapters.length === 2); await new Promise((r) => setTimeout(r, 30)); ok('at 70 % it is there, from B, with the list of its pages and no picture yet', run.sourceOf(run.last) === 'B' && run.last.row.number === 4 && run.last.pages.pages.length === 10 && run.last.pages.pages.every((p) => p.state === 'queue'), run.last.pages.pages.map((p) => p.state));
+    { const i = run.indexOf(run.cur, 8); run.source.keepNear([i], 0); run.seen([i], 'page'); } await until(() => run.last.pages.begun(2)); await new Promise((r) => setTimeout(r, 30)); ok('at 90 % its first two pictures, and no more', run.last.pages.pages.filter((p) => p.state === 'ready').length === 2, run.last.pages.pages.map((p) => p.state));
     same('what changed is known', { source: run.last.change.source, groups: run.last.change.groups }, { source: { from: 'A', to: 'B', lacks: true }, groups: true }); show(run.cur, 9); same('the last page seen: read, once', log.filter((x) => /^read/.test(x)), ['read 3']); show(run.cur, 8); show(run.cur, 9); ok('and not told twice', log.filter((x) => /^read/.test(x)).length === 1);
     show(run.last, 0); ok('4 is being read', run.cur.row.number === 4 && run.page === 0); run.seen([], 'before'); show(run.last, 7); await until(() => run.last.row.number === 5); run.tidy(); same('3, 4 and 5 are held', run.chapters.map((c) => c.row.number), [3, 4, 5]); show(run.last, 0); ok('in 5: 3 is let go', run.tidy() && run.chapters.map((c) => c.row.number).join() === '4,5'); run.dispose();
   }
@@ -193,6 +200,25 @@ const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringif
   }
   { // The release switched by hand.
     const t = T(L('A', 'en', [[1, 2]], { group: 'Dock' }), L('E', 'es', [[1, 2]], { group: 'Mar' })); const { run, log, start, show } = Run(t, { n: () => 12 }); await start('n:1'); show(run.cur, 7); const w = C.waysToRead(C.rowOf(t, 'n:1'), t.rows, { lang: 'es', groups: [], edition: 'main' }); await run.swap(run.cur, w, 'hand'); ok('another release in its place, the page kept', log.includes('swap n:1 7 hand') && run.cur.way.lang === 'es' && run.page === 7, log); run.dispose();
+  }
+  { // The last page on the screen, and still on its way.
+    const f = globalThis.fetch; let let9 = null; const hold = new Promise((r) => { let9 = r; }); globalThis.fetch = async (s, o) => { if (/\/B\/en\/4\/9\?/.test(s)) await hold; return f(s, o); };
+    const { run, log, start, show } = Run(ab, { source: 'B', silent: 5000 }); await start('n:4'); show(run.cur, 9); await new Promise((r) => setTimeout(r, 30)); ok('the last page asked for and not there yet: not read', !log.includes('read 4'), log); show(run.cur, 8); let9(); await until(() => run.cur.pages.pages[9].state === 'ready'); ok('gone back before it came: still not read', !log.includes('read 4'), log);
+    show(run.cur, 9); ok('seen: read', log.includes('read 4'), log); run.dispose();
+    let let5 = null; const hold5 = new Promise((r) => { let5 = r; }); globalThis.fetch = async (s, o) => { if (/\/B\/en\/5\/9\?/.test(s)) await hold5; return f(s, o); }; const b = Run(ab, { source: 'B', silent: 5000 }); await b.start('n:5'); b.show(b.run.cur, 9); let5(); await until(() => b.log.includes('read 5')); ok('waited for on the screen: read when it comes', b.log.includes('read 5'), b.log); b.run.dispose();
+    globalThis.fetch = async (s, o) => { if (/\/B\/en\/5\/9\?/.test(s)) await new Promise(() => {}); return f(s, o); }; const c = Run(ab, { source: 'B', silent: 5000 }); await c.start('n:5'); c.show(c.run.cur, 9); await until(() => c.run.chapters.length === 2); c.show(c.run.last, 0); ok('read on over it: read all the same', c.log.includes('read 5'), c.log); c.run.dispose(); globalThis.fetch = f;
+  }
+  { // Come into from behind, and its release replaced there.
+    const t = T(L('A', 'en', [[1, 3]], { group: 'Dock' }), L('B', 'en', [[1, 3]], { group: 'Quay' })); const { run, log, start, show } = Run(t, { source: 'A', groups: ['Dock'] }); await start('n:3'); run.seen([], 'before'); await until(() => run.chapters.length === 2); show(run.chapters[0], 9); const w = C.waysToRead(C.rowOf(t, 'n:2'), t.rows, { lang: 'en', groups: ['Quay'], edition: 'main' });
+    await run.swap(run.cur, w, 'hand'); ok('still a chapter come into from behind', run.cur.back === true && run.cur.done); show(run.cur, 1); await until(() => run.cur.pages.pages[9].state === 'ready'); show(run.cur, 9); ok('and read when he goes through it', log.includes('read 2'), log); run.dispose();
+  }
+  { // The next chapter could not be had; then another extension brings its list.
+    const lists2 = [L('A', 'en', [[1, 3]], { group: 'Dock' })]; let t = T(...lists2); const { run, start, show } = Run({ get rows() { return t.rows; }, get volumes() { return t.volumes; } }, { source: 'A', groups: ['Dock'], noList: new Set() }); await start('n:1'); net.gate.add('A'); show(run.cur, 9); await until(() => run.wait(1)?.state === 'failed'); const had = lists.length; run.grown?.(); await new Promise((r) => setTimeout(r, 20)); ok('nothing new: not asked for again', lists.length === had && run.wait(1)?.state === 'failed');
+    t = T(...lists2, L('B', 'en', [[1, 3]], { group: 'Quay' })); run.grown?.(); await until(() => run.chapters.length === 2); ok('a new way to read it: taken by itself', run.chapters.length === 2 && run.sourceOf(run.last) === 'B'); run.dispose(); net.gate.clear();
+  }
+  { // One upload in two places, the first never answers: the second is asked, not the first one again.
+    const t = T(L('A', 'en', [1], { group: 'Dock' }), L('B', 'en', [1], { group: 'Dock' })); const f = globalThis.fetch; globalThis.fetch = async (s, o) => { if (/\/A\//.test(s) && /\/2\?/.test(s)) await new Promise((_, no) => o?.signal?.addEventListener('abort', () => no(new Error('aborted')))); return f(s, o); };
+    const had = lists.length; const { run, start, show } = Run(t, { source: 'A', groups: ['Dock'] }); await start('n:1'); show(run.cur, 2); await until(() => run.cur.pages.pages[2].state === 'ready'); same('a silent place is left for the next one at once', lists.slice(had).map((x) => x[0]), ['A', 'B']); globalThis.fetch = f; run.dispose();
   }
   { // Two hundred chapters in a row, from two extensions in turn, and a strip of 300 pieces: what is held stays flat.
     net.size = 40000; const nine = Array.from({ length: 200 }, (_, i) => i + 1); const t = T(L('A', 'en', nine.filter((n) => n % 2), { group: 'Dock' }), L('B', 'en', nine.filter((n) => n % 2 === 0), { group: 'Quay' })); const { run, log, start, show } = Run(t, { source: 'A' }); await start('n:1'); let most = 0, urls = 0, held = 0;

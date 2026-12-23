@@ -176,6 +176,10 @@ html.pc .mx-item { min-height: 38px; font-size: 14px; }
 /* (A name in another script stands under its site, at the page's own edge.) */
 :is(.mx-site-row, .mx-torepos) :is(b, small) { text-align: match-parent; }
 .mx-site-row .mx-main > small { white-space: normal; }
+.mx-site-row .mx-main > small.mx-asks { color: var(--md-on-surface); }
+.mx-site-row > .mx-out { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; color: var(--md-primary); font-size: 13.5px; font-weight: 600; }
+.mx-out svg { width: 18px; height: 18px; }
+.mx-waits .mx-rows > h3 { margin: 18px 6px 4px; font-size: 14px; font-weight: 650; color: var(--md-on-surface-variant); }
 html[dir='rtl'] :is(.mx-site-row, .mx-wait, .mx-torepos) > svg:last-child { transform: scaleX(-1); }
 .mx-walk { display: grid; gap: 14px; }
 .mx-walk p { margin: 0; line-height: 1.5; color: var(--md-on-surface-variant); }

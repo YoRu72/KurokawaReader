@@ -43,6 +43,8 @@ export const dedupe = (xs: PlItem[]): PlItem[] => { const seen = new Set<string>
 export function addToPlaylist(id: string, xs: PlItem[]): number {
   let n = 0; edit(id, (p) => { const have = new Set(p.items.map(itemKey)); for (const x of dedupe(xs)) if (!have.has(itemKey(x))) { p.items.push({ ...x, added: x.added || Date.now() }); n++; } }); return n;
 }
+/** What is said of `n` new ones out of `of` given: one alone in the words of its own menu, several with their numbers. */
+export const addedSay = (n: number, of: number): 'plAdded' | 'plAlready' | 'plAddedN' | 'plAddedSome' | 'plAlreadyN' => (of <= 1 ? (n ? 'plAdded' : 'plAlready') : !n ? 'plAlreadyN' : n < of ? 'plAddedSome' : 'plAddedN');
 export const removeFromPlaylist = (id: string, key: string): void => { edit(id, (p) => { p.items = p.items.filter((x) => itemKey(x) !== key); }); };
 /** An item dragged from one place to another. */
 export function moveItem(id: string, from: number, to: number): void {
@@ -97,6 +99,12 @@ export function linkValid(u: string): boolean {
   const s = u.trim(); if (!s || /\s/.test(s)) return false;
   const m = /^([a-z][a-z0-9+.-]*):(.*)$/i.exec(s); if (!m || !LINK_SCHEMES.includes(m[1].toLowerCase())) return false;
   try { const x = new URL(s); return !!(x.hostname || x.pathname.replace(/^\/+/, '')); } catch { return /^\/\/[^/]/.test(m[2]); }
+}
+/** What a typed link is: one the player opens, a page of a video site (`site` knows them; the downloader's work — a stream's
+ *  own list on such a site is still the player's), or neither. */
+export function linkKind(u: string, site: (u: string) => boolean): 'play' | 'page' | 'bad' {
+  const s = u.trim(); if (!linkValid(s)) return 'bad';
+  return /^https?:/i.test(s) && site(s) && !/\.(m3u8?|mpd)$/i.test(new URL(s).pathname) ? 'page' : 'play';
 }
 export const recentLinks = (): string[] => read<string[]>(LINKS, []).filter((x) => typeof x === 'string');
 /** A link played: first in the list (once), the list kept to twenty. */

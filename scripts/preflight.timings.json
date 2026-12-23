@@ -148,6 +148,11 @@
     "updaterules.cjs": 1
   },
   "tools": {
+    "mangafreeable.cjs": 5,
+    "mangadaylimit.cjs": 5,
+    "mangalikethis.cjs": 5,
+    "mangasound.cjs": 8,
+    "mangalastplaces.cjs": 10,
     "playercontrols.cjs": 3,
     "pcchrome.cjs": 1,
     "pcseek.cjs": 40,
@@ -357,6 +362,8 @@
     "openwith.cjs": 55,
     "ownerlock.cjs": 5,
     "packs.cjs": 9,
+    "sitechecks.cjs": 2,
+    "sitefault.cjs": 3,
     "pcengine.cjs": 3,
     "pcmenu.cjs": 4,
     "pcsettings.cjs": 4,
@@ -602,6 +609,11 @@
     "subfallback.cjs": 2,
     "subpop.cjs": 25,
     "svp.cjs": 30,
-    "musicengine.cjs": 20
+    "musicengine.cjs": 20,
+    "mangaconductor.cjs": 12,
+    "mangahealth.cjs": 2,
+    "checkclock.cjs": 3,
+    "mangalatest.cjs": 35,
+    "checkepisodes.cjs": 3
   }
 }

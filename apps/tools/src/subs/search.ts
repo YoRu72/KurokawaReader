@@ -5,6 +5,7 @@
 // are asked beside them, each as a source of its own (`manifest:<id>`).
 import { loadIndex, installed, moduleUrl, addonSettings, type AddonEntry } from '../addons';
 import { addonFetch } from '../http';
+import { watched, type SiteFault } from '../siteFault';
 import { getSettings } from '../settings';
 import { langRankOf, normLang } from '../player/langPrefs';
 import type { TitleCard } from './lookup';
@@ -30,7 +31,10 @@ export async function subtitleSources(): Promise<AddonEntry[]> {
 async function searchOne(a: AddonEntry, q: SubQuery): Promise<SubResult[]> {
   const M = await import('./manifestSubs');
   if (a.id.startsWith(M.MANIFEST)) { const p = (await M.manifestSubSources()).find((x) => `${M.MANIFEST}${x.id}` === a.id); return p ? M.searchManifest(p, q) : []; }
-  const m = await load(a.id); return m.search(q, { settings: addonSettings(a), lang: getSettings().subLangs[0] ?? 'en' });
+  // (A module that says nothing of a check a site showed it: told here, by the app's own table.)
+  const m = await load(a.id), w = watched(q.fetch);
+  try { const rows = await m.search({ ...q, fetch: w.fetch }, { settings: addonSettings(a), lang: getSettings().subLangs[0] ?? 'en' }); const f = rows.length ? undefined : w.met(); if (f) throw f; return rows; }
+  catch (e) { throw (e as SiteFault)?.code ? e : w.met() ?? e; }
 }
 /** (A list emptied by hand still searches — in English —: the sources ask once per language, and none would be asked.) */
 export function queryFor(c: TitleCard, season: number | undefined, episode: number | undefined, languages: string[]): SubQuery {

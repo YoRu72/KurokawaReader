@@ -82,7 +82,7 @@ public class KtPlugin extends Plugin {
     private volatile boolean visible = true, behind = false;
     @Override protected void handleOnPause() { super.handleOnPause(); visible = KtFileService.appShown = false; }
     @Override protected void handleOnDestroy() { visible = false; if (self == this) self = null; stopTurnWatch(); try { KtMediaSession.get().release(); } catch (Throwable ignored) {} super.handleOnDestroy(); }
-    @Override protected void handleOnResume() { super.handleOnResume(); visible = KtFileService.appShown = true; if (behind) { behind = false; JSObject ev = new JSObject(); try { ev.put("tasks", new JSArray(lastTasks.toString())); } catch (Exception ignored) {} notifyListeners("tasksChanged", ev); }
+    @Override protected void handleOnResume() { super.handleOnResume(); visible = KtFileService.appShown = true; KtMangaJobs.watch(getContext()); if (behind) { behind = false; JSObject ev = new JSObject(); try { ev.put("tasks", new JSArray(lastTasks.toString())); } catch (Exception ignored) {} notifyListeners("tasksChanged", ev); }
         // (0.21 P2: back from the «Nearby devices» dialog — the device battery page told the answer.)
         if (KtBattery.askPending) { KtBattery.askPending = false; final android.app.Activity a = getActivity(); bg.execute(() -> batteryEvent(KtBattery.state(getContext(), a))); } }
     private static volatile KtPlugin self;
@@ -96,7 +96,7 @@ public class KtPlugin extends Plugin {
     }
     /** What the app's browser keeps — the choices for sites, the ad list's switch, bookmarks, history —, read or changed (KtBrowserStore.op). */
     @PluginMethod public void browserData(PluginCall call) { try { call.resolve(JSObject.fromJSONObject(KtBrowserStore.op(getContext(), call.getData()))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }
-    @Override public void load() { wireDoh(); self = this; applyPickerDefault(); KtBattery.sink = this::batteryEvent; try { KtBattery.reset(getContext()); } catch (Throwable ignored) {} try { android.content.SharedPreferences sp = getContext().getSharedPreferences("kt", android.content.Context.MODE_PRIVATE); KrDoh.provider = sp.getString("doh", "off"); KrDoh.browserProvider = sp.getString("dohBrowser", "off"); KrDoh.split = sp.getString("dohSplit", "auto"); KrDoh.allowSystem = sp.getBoolean("dohSystem", false); } catch (Exception ignored) {}
+    @Override public void load() { wireDoh(); self = this; KtMangaJobs.appHere(getContext()); applyPickerDefault(); KtBattery.sink = this::batteryEvent; try { KtBattery.reset(getContext()); } catch (Throwable ignored) {} try { android.content.SharedPreferences sp = getContext().getSharedPreferences("kt", android.content.Context.MODE_PRIVATE); KrDoh.provider = sp.getString("doh", "off"); KrDoh.browserProvider = sp.getString("dohBrowser", "off"); KrDoh.split = sp.getString("dohSplit", "auto"); KrDoh.allowSystem = sp.getBoolean("dohSystem", false); } catch (Exception ignored) {}
         // (0.21 P9: no automatic DoH probe on a metered connection.)
         try { final android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE); if (cm != null) KrDoh.metered = cm::isActiveNetworkMetered; } catch (Throwable ignored) {} bg.execute(KtPlugin::applyDohProxy); bg.execute(this::engine); rustCore(); }
     /** The Rust core (stage M0–M1, KtCore): its state in the log, «Rust core: 0.1.0» or «Rust core: absent»; on a
@@ -1040,6 +1040,7 @@ public class KtPlugin extends Plugin {
         // (0.21 P9: the system's DNS when every resolver failed — the reader's choice, off by default.)
         Boolean sys = call.getBoolean("allowSystem", null); if (sys != null) { KrDoh.allowSystem = sys; getContext().getSharedPreferences("kt", android.content.Context.MODE_PRIVATE).edit().putBoolean("dohSystem", sys).apply(); }
         if (p != null) bg.execute(KtPlugin::applyDohProxy);
+        if (p != null || sp != null || sys != null) KtManga.reachChanged();
         final String test = call.getString("test", null); JSObject r = new JSObject(); r.put("provider", KrDoh.provider);
         if (test == null) { call.resolve(r); return; }
         bg.execute(() -> { try { java.net.InetAddress[] ips = KrDoh.resolve(test); org.json.JSONArray a = new org.json.JSONArray(); for (java.net.InetAddress ip : ips) a.put(ip.getHostAddress()); r.put("ips", a); call.resolve(r); } catch (Exception e) { call.reject("DoH: " + e.getMessage(), e); } });
@@ -2131,10 +2132,26 @@ public class KtPlugin extends Plugin {
             } catch (Exception e) { call.reject(e.getMessage()); }
         });
     }
+    /* ---------- the Manga section's engine and its downloads (KtManga, KtMangaJobs; src/manga/shellAndroid.ts) ---------- */
+    @PluginMethod public void mangaStart(PluginCall call) { manga.execute(() -> KtManga.start(getContext(), call)); }
+    @PluginMethod public void mangaStop(PluginCall call) { manga.execute(() -> KtManga.stop(getContext(), call)); }
+    @PluginMethod public void mangaPage(PluginCall call) { if (!KtManga.here()) { call.reject("tooOld"); return; } startActivityForResult(call, KtManga.page(getContext(), call), "mangaPageDone"); }
+    @ActivityCallback private void mangaPageDone(PluginCall call, ActivityResult result) { if (call != null) call.resolve(KtManga.saw(result.getData())); }
+    @PluginMethod public void mangaPageClose(PluginCall call) { KtManga.closePage(); call.resolve(); }
+    @PluginMethod public void mangaJobAdd(PluginCall call) { manga.execute(() -> KtMangaJobs.add(getContext(), call)); }
+    @PluginMethod public void mangaJobPause(PluginCall call) { manga.execute(() -> KtMangaJobs.tell(getContext(), call, "pause")); }
+    @PluginMethod public void mangaJobResume(PluginCall call) { manga.execute(() -> KtMangaJobs.tell(getContext(), call, "resume")); }
+    @PluginMethod public void mangaJobRemove(PluginCall call) { manga.execute(() -> KtMangaJobs.tell(getContext(), call, "remove")); }
+    @PluginMethod public void mangaJobList(PluginCall call) { manga.execute(() -> KtMangaJobs.list(getContext(), call)); }
+    /** (Asked one after the other, on a thread of their own: the first may wait while the engine starts.) */
+    private final java.util.concurrent.ExecutorService manga = java.util.concurrent.Executors.newSingleThreadExecutor();
+    static void mangaJobs(JSONObject e) { KtPlugin p = self; if (p != null) try { p.notifyListeners("mangaJob", JSObject.fromJSONObject(e)); } catch (Exception ignored) {} }
+    static boolean pageSeen() { KtPlugin p = self; return p != null && p.visible; }
+
     /* ---------- packs: the heavy native parts, downloaded when an add-on needs them ---------- */
     private final java.util.Map<String, java.util.concurrent.atomic.AtomicBoolean> packJobs = new java.util.concurrent.ConcurrentHashMap<>();
     @PluginMethod public void packStatus(PluginCall call) {
-        bg.execute(() -> { JSObject r = new JSObject(); for (String n : new String[] { "python", "ffmpeg", "mpv", KtPacks.GIF, KtPacks.SHADERS }) { JSObject o = new JSObject(); String v = KtPacks.installed(getContext(), n); o.put("version", v == null ? JSObject.NULL : v); o.put("size", v == null ? 0 : KtPacks.sizeOnDisk(getContext(), n)); if (KtPacks.SHADERS.equals(n) && v != null) o.put("dir", KtPacks.shaderDir(getContext()).getAbsolutePath()); r.put(n, o); } r.put("abi", android.os.Build.SUPPORTED_ABIS[0]); call.resolve(r); });
+        bg.execute(() -> { JSObject r = new JSObject(); for (String n : new String[] { "python", "ffmpeg", "mpv", KtPacks.GIF, KtPacks.SHADERS, KtPacks.MANGA }) { JSObject o = new JSObject(); String v = KtPacks.installed(getContext(), n); o.put("version", v == null ? JSObject.NULL : v); o.put("size", v == null ? 0 : KtPacks.sizeOnDisk(getContext(), n)); if (KtPacks.SHADERS.equals(n) && v != null) o.put("dir", KtPacks.shaderDir(getContext()).getAbsolutePath()); r.put(n, o); } r.put("abi", android.os.Build.SUPPORTED_ABIS[0]); call.resolve(r); });
     }
     @PluginMethod public void packInstall(PluginCall call) {
         final String name = call.getString("name", ""); final String url = call.getString("url", ""); final String sha = call.getString("sha256", ""); final String ver = call.getString("version", "1");

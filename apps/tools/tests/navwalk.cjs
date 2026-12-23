@@ -72,9 +72,15 @@ const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
       // ---- 1. places kept
       await part('1', async () => {
         await T.tap(bar('anime'), 1500); await T.tap(tab(1), 1500); await p.waitForFunction(() => { const b = document.querySelector('#app .anime-view > .body'); return b && b.scrollHeight - b.clientHeight > 700; });
-        await p.evaluate(() => { document.querySelector('#app .anime-view > .body').scrollTop = 600; }); await sleep(300);
+        await p.evaluate(() => { const v = document.querySelector('#app .anime-view'); v.dataset.was = 'mine'; v.querySelector(':scope > .body').scrollTop = 600; }); await sleep(300);
+        // (`whole`: the very page that was left, not one made anew at its address.)
+        const whole = async () => { const b = await T.body(); return [await T.hash(), b, await p.evaluate(() => document.querySelector('#app .anime-view')?.dataset.was ?? null)]; }; const asLeft = (x) => x[0] === '#/anime?tab=season' && Math.abs((x[1]?.y ?? 0) - 600) < 30 && x[2] === 'mine';
         await T.tap(bar('downloads')); ok(L('another place'), (await T.hash()) === '#/');
-        await T.tap(bar('anime')); { const b = await T.body(); ok(L('come back to: the same tab, scrolled as it was'), (await T.hash()) === '#/anime?tab=season' && Math.abs(b.y - 600) < 30, [await T.hash(), b]); }
+        await T.tap(bar('anime'), 900); { const x = await whole(); ok(L('come back to: the same tab, scrolled as it was'), asLeft(x), x); }
+        // (A show opened by a link from elsewhere is a visit: Back returns to the link, the tab has kept its own page.)
+        await T.tap(bar('downloads')); await p.evaluate(() => { location.hash = '#/anime/103'; }); await sleep(900); const there = await T.hash(); await T.back(); await sleep(400); ok(L('a show visited by a link, Back: where the link was'), there === '#/anime/103' && (await T.hash()) === '#/', [there, await T.hash()]);
+        await T.tap(bar('anime'), 900); { const x = await whole(); ok(L('the tab after a visit: its own page still, scrolled as it was'), asLeft(x), x); }
+        await p.evaluate(() => { location.hash = '#/anime/103'; }); await sleep(900); await T.back(); await sleep(400); { const x = await whole(); ok(L('a show opened from the page, Back: that page whole'), asLeft(x), x); }
         // (The line of tabs is away while a page is read down: a little up brings it back.)
         await T.drag([300, 400], [300, 460], { steps: 8, ms: 160 }); const y0 = (await T.body()).y; await T.tap(tab(0), 900); await T.tap(tab(1), 1500); { const b = await T.body(); ok(L('a tab left and come back to: scrolled as it was'), y0 > 400 && Math.abs(b.y - y0) < 50, [y0, b]); }
         await T.tap(bar('anime'), 900); { const b = await T.body(); ok(L('the open place tapped: the top of the same tab'), (await T.hash()) === '#/anime?tab=season' && b.y < 5, [await T.hash(), b]); }

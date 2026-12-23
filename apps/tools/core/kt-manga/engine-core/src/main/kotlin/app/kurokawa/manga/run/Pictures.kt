@@ -24,14 +24,19 @@ class Pictures(private val now: () -> Long = System::currentTimeMillis) {
     class Link(val source: Long, val page: Boolean, val picture: Picture)
 
     private val secret = ByteArray(32).also { SecureRandom().nextBytes(it) }
-    private val long = object : LinkedHashMap<String, String>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 4000
+    private val long = LinkedHashMap<String, String>(64, 0.75f, true)
+    private var held = 0L
+    /** The oldest go when they are too much together: some hold a whole picture each. */
+    private fun hold(name: String, text: String) = synchronized(long) {
+        if (long.put(name, text) == null) held += text.length
+        val all = long.values.iterator()
+        while (held > LONG && long.size > 1) { held -= all.next().length; all.remove() }
     }
 
     fun address(source: Long, page: Boolean, picture: Picture): String {
         val text = json.encodeToString(picture)
         // Some sources write the picture itself, or a page of text, into its address: that stays here under a name.
-        val what = if (text.length <= 3000) text.encodeUtf8().base64Url().trimEnd('=') else "~" + text.encodeUtf8().sha256().hex().also { synchronized(long) { long[it] = text } }
+        val what = if (text.length <= 3000) text.encodeUtf8().base64Url().trimEnd('=') else "~" + text.encodeUtf8().sha256().hex().also { hold(it, text) }
         // The end is rounded, so that the same picture keeps its address for a while and the browser's copy is used again.
         val until = (now() / WINDOW + 2) * WINDOW / 1000
         val said = "${if (page) "p" else "c"}/$source/$until/$what"
@@ -54,6 +59,8 @@ class Pictures(private val now: () -> Long = System::currentTimeMillis) {
 
     companion object {
         private const val WINDOW = 30 * 60 * 1000L
+        /** Letters: about 16 MB, or twice that where one is written in another script. */
+        private const val LONG = 16_000_000L
         private val json = Json { explicitNulls = false }
 
         internal fun same(a: String, b: String) = MessageDigest.isEqual(a.toByteArray(), b.toByteArray())

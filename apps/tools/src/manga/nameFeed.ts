@@ -87,15 +87,15 @@ const NOT_MAKER = /translat|letter|editing|editor|touch|assist|design|lettering|
 export function heardAniList(list: readonly (AlMedia | null | undefined)[]): void {
   for (const m of list) {
     // (A work that is never shown is no work of theirs here either.)
-    if (!m || never({ adult: !!m.isAdult, title: m.title?.romaji ?? '', genres: [...(m.genres ?? []), ...(m.tags ?? []).map((t) => t?.name)].filter((x): x is string => !!x) })) continue;
+    if (!m || never({ adult: !!m.isAdult, titles: [m.title?.romaji, m.title?.english, m.title?.native].flatMap((text) => (text ? [{ text }] : [])), genres: [...(m.genres ?? []), ...(m.tags ?? []).map((t) => t?.name)].filter((x): x is string => !!x) })) continue;
     const people: CataloguePerson[] = []; for (const e of m?.staff?.edges ?? []) { const n = e?.node, names = [n?.name?.full, n?.name?.native, ...(n?.name?.alternative ?? [])].filter((x): x is string => !!x?.trim()); if (n?.id && names.length && !NOT_MAKER.test(e?.role ?? '')) people.push({ from: 'al', id: n.id, sort: 'person', names }); }
     const of = m?.title?.romaji ?? m?.title?.english ?? m?.title?.native ?? undefined; if (people.length) learn({ sourceId: 'al', adult: !!m?.isAdult, people, ...(of ? { of } : {}) });
   }
 }
 /** MangaDex's authors and artists of these works, with their ids. */
-export function heardMangaDex(list: readonly ({ attributes?: { title?: Record<string, string>; contentRating?: string | null; tags?: { attributes?: { name?: Record<string, string> } | null }[] | null } | null; relationships?: MdRel[] | null } | null | undefined)[]): void {
+export function heardMangaDex(list: readonly ({ attributes?: { title?: Record<string, string>; altTitles?: Record<string, string>[] | null; contentRating?: string | null; tags?: { attributes?: { name?: Record<string, string> } | null }[] | null } | null; relationships?: MdRel[] | null } | null | undefined)[]): void {
   for (const m of list) {
-    const adult = /erotica|pornographic/.test(m?.attributes?.contentRating ?? ''), of = Object.values(m?.attributes?.title ?? {})[0]; if (never({ adult, title: of ?? '', genres: (m?.attributes?.tags ?? []).flatMap((t) => Object.values(t.attributes?.name ?? {})) })) continue;
+    const adult = /erotica|pornographic/.test(m?.attributes?.contentRating ?? ''), of = Object.values(m?.attributes?.title ?? {})[0]; if (never({ adult, titles: [m?.attributes?.title ?? {}, ...(m?.attributes?.altTitles ?? [])].flatMap((x) => Object.values(x).map((text) => ({ text }))), genres: (m?.attributes?.tags ?? []).flatMap((t) => Object.values(t.attributes?.name ?? {})) })) continue;
     const people = [...new Map((m?.relationships ?? []).filter((r) => (r.type === 'author' || r.type === 'artist') && r.attributes?.name).map((r) => [r.id, r])).values()].map((r): CataloguePerson => ({ from: 'md', id: r.id, sort: 'person', names: [r.attributes!.name!] }));
     if (people.length) learn({ sourceId: 'md', adult, people, ...(of ? { of } : {}) });
   }

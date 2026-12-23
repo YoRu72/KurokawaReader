@@ -42,6 +42,7 @@ export interface StageSource {
   openSite?(site: string): Promise<unknown>;
   siteName?(site: string): string;
   options?(e: Event): void;
+  /** Held for Wi-Fi, «Resume» changes nothing: the switch is among the options. */ wifiInOptions?: boolean;
   /** Free space where they go; −1 not known. */
   free(): Promise<number>;
   stop?(): void;
@@ -88,7 +89,9 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
   const ids = (xs: readonly StageItem[]): string[] => [...new Set(xs.map((x) => x.id))];
   const act = (p: Promise<unknown> | undefined): void => { void p?.catch(fail); };
   const take = (xs: StageItem[], label: string): void => { const r = src?.remove(xs, t('stgDeleted', { name: label })); if (r) offerUndo(t('stgDeleted', { name: label }), () => r.back(), undefined, { commit: () => r.commit() }); };
-  const held = (x: StageItem): boolean => !!x.why && x.why !== 'turn';
+  const held = (x: StageItem): boolean => !!x.why && x.why !== 'turn'; const stays = (x: StageItem): boolean => x.why === 'wifi' && !!src?.wifiInOptions && !!src.options; const canGo = (x: StageItem): boolean => held(x) && x.why !== 'site' && !stays(x);
+  /** Read or watched, and nothing else goes with it: a season that came as one file or torrent, only once all of it was. */
+  const sweepable = (xs: readonly StageItem[]): StageItem[] => { const on = new Set(xs.filter((x) => !x.seen).map((x) => x.id)); return xs.filter((x) => !on.has(x.id)); };
   const goSite = async (site: string): Promise<void> => { try { await src?.openSite?.(site); } catch (e) { fail(e); } };
   const nextOf = (xs: readonly StageItem[]): StageItem => xs.find((x) => !x.seen) ?? xs[0];
   const menu = (g: Group, e: Event): void => {
@@ -97,7 +100,7 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     if (page) row(section === 'manga' ? 'books' : section === 'tv' ? 'tv' : 'film', t('stgOpenWork'), () => navigate(page));
     if (w.length && src?.edge) { row('arrowUp', t('stgTop'), () => act(src!.edge!(ids(w), true))); row('arrowDown', t('stgEnd'), () => act(src!.edge!(ids(w), false))); }
     if (w.some((x) => !held(x))) row('pause', t('pause'), () => act(src!.pause(ids(w.filter((x) => !held(x))))));
-    if (w.some((x) => held(x) && x.why !== 'site')) row('play', t('resume'), () => act(src!.resume(ids(w.filter((x) => held(x) && x.why !== 'site')))));
+    if (w.some(canGo)) row('play', t('resume'), () => act(src!.resume(ids(w.filter(canGo)))));
     row('trash', t('delete'), () => take(xs, `${g.title} · ${countOf(section, xs.length)}`), 'danger');
   };
 
@@ -110,7 +113,7 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
   const size = (n: number, about?: boolean): string => (n > 0 ? (about ? t('stgAbout', { size: formatBytes(n) }) : formatBytes(n)) : '');
   const sum = (xs: readonly StageItem[]): string => size(xs.reduce((n, x) => n + x.bytes, 0), xs.some((x) => x.about));
   const turn = new Map<string, number>();
-  const whyOf = (x: StageItem): Part => (x.why === 'turn' || !x.why ? { s: t('stgTurn', { n: localDigits(turn.get(x.id) ?? 1) }) } : { s: x.whyText ?? WHY[x.why](), k: x.why === 'failed' || x.why === 'space' ? 'why' : undefined });
+  const whyOf = (x: StageItem): Part => (x.why === 'turn' || !x.why ? { s: x.whyText ?? t('stgTurn', { n: localDigits(turn.get(x.id) ?? 1) }) } : { s: x.whyText ?? WHY[x.why](), k: x.why === 'failed' || x.why === 'space' ? 'why' : undefined });
   const live = (x: StageItem): Part[] => {
     const p: Part[] = [];
     if (x.unit === 'pages') { if (x.total) p.push({ s: t('stgPageOf', { done: localDigits(x.done), total: localDigits(x.total) }) }); } else if (x.total) p.push({ s: t('bytesOf', { done: formatBytes(x.done), total: formatBytes(x.total) }) });
@@ -123,6 +126,7 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     // (One file of a season's download: deleted with the season, from the work's menu.)
     if (x.stage === 'ready') return [...(solo ? [{ id: 'go', icon: words.icon, label: words.go(), word: true, run: () => src!.open(x) }] : []), ...(x.file === undefined || solo ? [del] : [])];
     if (x.stage === 'downloading' || !held(x)) return [{ id: 'p', icon: 'pause', label: t('pause'), run: () => act(src!.pause([x.id])) }, del];
+    if (stays(x)) return [{ id: 'o', icon: 'settings', label: t('stgOptions'), run: (e) => src!.options!(e) }, del];
     if (x.why === 'site') return [{ id: 's', icon: 'globe', label: t('subsOpenSite'), run: () => void goSite(x.site ?? '') }, del];
     const again = x.why === 'failed' || x.why === 'space'; return [{ id: again ? 'r' : 'g', icon: again ? 'refresh' : 'play', label: t(again ? 'retry' : 'resume'), run: () => act(src!.resume([x.id])) }, del];
   };
@@ -177,7 +181,7 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
   };
   const cover = (u: string): HTMLElement => { const i = h('img', { src: u, alt: '', loading: 'lazy', decoding: 'async' }) as HTMLImageElement; i.addEventListener('error', () => i.replaceWith(icon(section === 'manga' ? 'books' : 'film')), { once: true }); return i; };
   // (A phone: aside to one side pauses or goes on, to the other deletes — the Downloads page's own ways.)
-  const swipes = (el: HTMLElement, k: string): void => swipeable(el, () => { const l = cur.get(k); if (!l?.x) return {}; const a = itemActs(l.x, l.kind === 'solo'); const first = l.x.stage === 'ready' ? null : a[0], del = a.find((y) => y.id === 'x'); const w = (y: Act) => ({ label: y.label, icon: y.icon, run: () => y.run(new Event('swipe')) }); return { right: first ? w(first) : null, left: del ? w(del) : null }; }, icon);
+  const swipes = (el: HTMLElement, k: string): void => swipeable(el, () => { const l = cur.get(k); if (!l?.x) return {}; const a = itemActs(l.x, l.kind === 'solo'); const first = l.x.stage === 'ready' || a[0].id === 'o' ? null : a[0], del = a.find((y) => y.id === 'x'); const w = (y: Act) => ({ label: y.label, icon: y.icon, run: () => y.run(new Event('swipe')) }); return { right: first ? w(first) : null, left: del ? w(del) : null }; }, icon);
 
   /* ---------- put in order: dragged by its handle, or Alt+↑ ↓ on it ---------- */
   let lines: Line[] = []; let grid: VGridEl<Line> | null = null; let dragging = false;
@@ -233,9 +237,9 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     const bytes = shown.reduce((n, x) => n + (x.stage === 'ready' ? x.bytes : Math.max(0, x.bytes - (x.unit === 'bytes' ? x.done : 0))), 0); const speed = shown.reduce((n, x) => n + (x.speed ?? 0), 0);
     if (shown.length) { if (s === 'ready') add(t('stgUsed', { size: formatBytes(bytes) })); else if (s === 'downloading') { if (speed) add(t('perSecond', { n: formatBytes(speed) })); } else add(size(bytes, true)); if (free >= 0) add(t('stgFree', { size: formatBytes(free) }), s === 'waiting' && free < bytes ? 'why' : ''); }
     const btns: Node[] = []; const word = (id: string, ic: string, label: string, run: () => void) => btns.push(h('button', { type: 'button', class: 'btn text small', 'data-act': id, onclick: run }, icon(ic), h('span', null, label)));
-    if (s !== 'ready' && shown.length > 1) { const on = shown.filter((x) => !held(x)), offX = shown.filter((x) => held(x) && x.why !== 'site'); if (on.length) word('all', 'pause', t('pauseAll'), () => act(src!.pause(ids(shown.filter((x) => !held(x)))))); else if (offX.length) word('all', 'play', t('resumeAll'), () => act(src!.resume(ids(offX)))); }
+    if (s !== 'ready' && shown.length > 1) { const on = shown.filter((x) => !held(x)), offX = shown.filter(canGo); if (on.length) word('all', 'pause', t('pauseAll'), () => act(src!.pause(ids(shown.filter((x) => !held(x)))))); else if (offX.length) word('all', 'play', t('resumeAll'), () => act(src!.resume(ids(offX)))); }
     if (s === 'waiting' && src?.sort && shown.length > 1) { const b = iconButton('sort', t('sortBy'), sortMenu); b.dataset.act = 'sort'; btns.push(b); }
-    if (s === 'ready') { const seen = shown.filter((x) => x.seen); if (seen.length > 1) word('sweep', 'trash', words.sweep(localDigits(seen.length)), () => take(seen, countOf(section, seen.length))); }
+    if (s === 'ready') { const seen = sweepable(shown); if (seen.length > 1) word('sweep', 'trash', words.sweep(localDigits(seen.length)), () => take(seen, countOf(section, seen.length))); }
     if (src?.options) { const b = iconButton('settings', t('stgOptions'), (e) => src!.options!(e)); b.dataset.act = 'options'; btns.push(b); }
     const key = JSON.stringify([s, say.map((x) => x.textContent), btns.map((b) => (b as HTMLElement).dataset.act! + b.textContent)]); if (bar.dataset.key === key) return; bar.dataset.key = key;
     bar.replaceChildren(h('span', { class: 'stg-say' }, ...say), ...btns); bar.hidden = !say.length && !btns.length;

@@ -1,8 +1,10 @@
 // What was read and when: one record a work, with its chapters, the time spent and the days it was read on. The list
 // shows a work once, at the last chapter opened. Nothing is written in private reading, and what is for adults is not
 // listed, counted or hinted at while it is switched off.
+import { partsKept } from './partPlace';
 import { fold } from '../util/arNorm';
 import { mayKeep } from './gate';
+import { chaptersShown } from './policy';
 import { keep, type Keep, type Op } from './keep';
 import { isPrivate } from './private';
 import { shownTitle } from './titles';
@@ -12,8 +14,8 @@ import { keysOf } from './works';
 
 export interface HistChapter { k: ChapterKey; n?: number; t?: string; l?: Lang; /** The release read, the page (from 0) and how many it has. */ r: string; p: number; of: number; at: number; /** Seconds. */ s: number; /** Read to its end. */ d?: 1 }
 export interface HistWork { w: Work; /** The last read first. */ c: HistChapter[]; /** Day, language, seconds, chapters finished. */ d: [number, Lang, number, number][] }
-const CHAPTERS_MAX = 5000; const histKey = (work: string): string => `hist:${work}`;
-const card = (w: Work): Work => { const { relations: _r, banner: _b, ...rest } = w; return { ...rest, synopses: [], titles: w.titles.slice(0, 6) }; };
+const CHAPTERS_MAX = 5000; export const histKey = (work: string): string => `hist:${work}`;
+const card = (w: Work): Work => { const { relations: _r, banner: _b, ...rest } = w; const parts = partsKept(w); return { ...rest, synopses: [], ...(parts?.length ? { parts } : {}), titles: w.titles.slice(0, 6) }; };
 
 /** Two records of what turned out to be one work. */
 export function joinHist(a: HistWork, b: HistWork): HistWork {
@@ -36,12 +38,15 @@ export async function noteReading(w: Work, x: Reading, o: { now?: number; keep?:
   });
   return true;
 }
+const STILL = 120_000;
 /** The time spent reading: a page left open counts for two minutes at most, and nothing while the app is away. */
 export class ReadClock {
   private at: number | null = null; private sum = 0;
   constructor(private now: () => number = Date.now) {}
   /** Reading begins, or a page was turned. */
-  turn(): void { const t = this.now(); if (this.at !== null) this.sum += Math.min(120_000, Math.max(0, t - this.at)); this.at = t; }
+  turn(): void { const t = this.now(); if (this.at !== null) this.sum += Math.min(STILL, Math.max(0, t - this.at)); this.at = t; }
+  /** Being read now: not away, and a page turned lately (a reader left open on the table is not reading). */
+  get running(): boolean { return this.at !== null && this.now() - this.at < STILL; }
   pause(): void { if (this.at !== null) { this.turn(); this.at = null; } }
   /** Seconds since this was last asked. */
   take(): number { if (this.at !== null) this.turn(); const s = Math.floor(this.sum / 1000); this.sum -= s * 1000; return s; }
@@ -53,7 +58,7 @@ export interface HistRow { key: string; work: Work; title: string; at: number; l
 /** By day, the last read first. `q`: in its names, its authors, or the last chapter's number. */
 export function historyDays(all: ReadonlyMap<string, HistWork>, o: { q?: string; show?: (w: Work) => boolean; title?: Parameters<typeof shownTitle>[1] } = {}): { day: number; at: number; rows: HistRow[] }[] {
   const show = o.show ?? ((w: Work): boolean => mayKeep(w)), words = fold(o.q ?? '').split(' ').filter(Boolean); const days = new Map<number, HistRow[]>();
-  const rows = [...all].filter(([, h]) => h.c.length && show(h.w)).filter(([, h]) => { if (!words.length) return true; const hay = fold([...h.w.titles.map((t) => t.text), ...h.w.authors, String(h.c[0].n ?? ''), h.c[0].t ?? ''].join('\n')); return words.every((w) => hay.includes(w)); });
+  const rows = [...all].map(([key, h]): [string, HistWork] => [key, h.c.length && show(h.w) ? { ...h, c: [...chaptersShown(h.w, h.c, (c) => c.t)] } : { ...h, c: [] }]).filter(([, h]) => h.c.length).filter(([, h]) => { if (!words.length) return true; const hay = fold([...h.w.titles.map((t) => t.text), ...h.w.authors, String(h.c[0].n ?? ''), h.c[0].t ?? ''].join('\n')); return words.every((w) => hay.includes(w)); });
   for (const [key, h] of rows.sort((a, b) => b[1].c[0].at - a[1].c[0].at)) { const r: HistRow = { key, work: h.w, title: shownTitle(h.w, o.title), at: h.c[0].at, last: h.c[0], n: h.c.length }; const d = dayOf(r.at), l = days.get(d); if (l) l.push(r); else days.set(d, [r]); }
   return [...days].map(([day, l]) => ({ day, at: dayStart(day), rows: l }));
 }

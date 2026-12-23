@@ -57,7 +57,7 @@ function dayOf(at){var d=new Date(at||0),t=new Date(),k=function(x){return x.get
 /* (One page of the history: it, or all of its site.) */
 function drawEntry(){var x=arg;add(panel,head(x.name,function(){show('history');}),row('trash',w('remove','Remove'),'',function(){cmd({act:'forget',url:x.url});show('history');}),row('trash',fill(w('removeSite','Remove all of {site}'),'site','\u2068'+x.site+'\u2069'),'',function(){cmd({act:'forgetSite',site:x.site});show('history');}));}
 function field(label,v){var i=el('input');setVal(i,v);A(sa,i,['aria-label',label]);add(panel,add(el('label','',label),i));return i;}
-function drawEdit(){var x=arg,to=function(){show('bookmarks',x.folder||'');};add(panel,head(w('editMark','Edit the bookmark'),to));var n=field(w('name','Name'),x.name),u=field(w('address','Address or search'),x.url),pickF=x.folder||'',g=el('div','ch'),nf;
+function drawEdit(){var x=arg,to=function(){show('bookmarks',x.folder||'');};add(panel,head(w('editMark','Edit the bookmark'),to));var n=field(w('name','Name'),x.name),u=field(w('url','Address'),x.url),pickF=x.folder||'',g=el('div','ch'),nf;
 function chips(){empty(g);[''].concat(st.folders||[]).forEach(function(f){add(g,word(f||w('noFolder','No folder'),function(){pickF=f;setVal(nf,'');chips();},f===pickF&&!getVal(nf)?'pri':''));});}
 add(panel,el('div','h',w('folder','Folder')),g);nf=field(w('newFolder','New folder'),'');on(nf,'input',chips);chips();
 function save(){var t=addr(getVal(u),'');cmd({act:'editMark',url:x.url,to:t&&web(t)?t:x.url,title:getVal(n),folder:getVal(nf)||pickF});x.folder=getVal(nf)||pickF;to();}
@@ -68,6 +68,6 @@ on(n,'keydown',function(e){if(e.key==='Enter'){stop(e);save();}});var r=el('div'
 
 /* ---- what stands behind the address */
 function drawSite(){var safe=location.protocol==='https:',i;add(panel,head('\u2066'+location.hostname+'\u2069'),row(safe?'lock':'info',safe?w('safe','Encrypted connection'):w('unsafe','Connection not encrypted'),safe?'':w('unsafeHint','What you send to this site can be read on the way'),function(){}));
-if(st.dropped)add(panel,row('shield',fill(w('blockedTries','Windows and jumps to other sites: {n}'),'n',num(st.dropped)),'',function(){show('blocked');}));
+if(st.dropped)add(panel,row('shield',fill(w('blockedN','Blocked on this page: {n}'),'n',num(st.dropped)),'',function(){show('blocked');}));
 if(st.site){add(panel,el('div','h',fill(w('thisSite','When {site} opens another site or app'),'site','\u2068'+st.site+'\u2069')));var s=el('div','w'),R=[['ask',w('ruleAsk','Ask')],['allow',w('ruleAllow','Allow')],['block',w('ruleBlock','Block')]];for(i=0;i<3;i++)(function(x){add(s,word(x[1],function(){cmd({act:'rule',site:st.site,rule:x[0]});},st.rule===x[0]?'pri':''));})(R[i]);add(panel,s);}
 if(st.cookies>=0){add(panel,row('cookie',fill(w('cookiesN','This site’s cookies: {n}'),'n',num(st.cookies)),'',function(){}));if(st.cookies){var g=el('div','w');add(g,word(w('cookies','Clear this site’s cookies'),function(){shut();cmd('clearCookies');}));add(panel,g);}}}
