@@ -134,10 +134,10 @@ export function formatDate(ts: number | undefined): string {
 /** The date with the hour, in the chosen language, digits and calendar (never the device's own). */
 export const formatDateTime = (ts: number): string => `${formatDate(ts)}${current === 'ar' ? '، ' : ', '}${new Intl.DateTimeFormat(dateLocale(), { timeStyle: 'short' }).format(new Date(ts))}`;
 
-/** Reading time as "2h 5m" (localised digits and unit). */
+/** Reading time as "2h 5m", under an hour "5 min" (localised digits and unit). */
 export function formatDuration(ms: number): string {
   const m = Math.round(ms / 60000);
-  return t('hoursMinutes', { h: Math.floor(m / 60), m: m % 60 });
+  return m < 60 ? t('minShort', { n: m }) : t('hoursMinutes', { h: Math.floor(m / 60), m: m % 60 });
 }
 
 export function formatBytes(n: number): string {

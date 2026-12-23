@@ -1,0 +1,15 @@
+# What a live download that was stopped is put together from. Read by videolive.rs and by tests/native/VideoT.java (KtVideoLive.java).
+# name | its file, as last named | what stands in the folder (name:bytes) | made of | name of the file (without its kind) | cleared away
+one file, from now | Live.mp4 | Live.mp4.part:9000 | Live.mp4.part | Live |
+picture and sound apart, from the beginning (the sound was named last) | Live.m4a | Live.f140.m4a.part:500,Live.f299.mp4.part:9000,Live.f299.mp4.part-Frag77.part:10,Live.f299.mp4.ytdl:3 | Live.f299.mp4.part,Live.f140.m4a.part | Live | Live.f299.mp4.part-Frag77.part,Live.f299.mp4.ytdl
+one stream ended, the other not | Live.f299.mp4 | Live.f299.mp4:9000,Live.f140.m4a.part:500 | Live.f299.mp4,Live.f140.m4a.part | Live |
+another download's parts are not its own | Live.mp4 | Live.mp4.part:9000,Live 2.mp4.part:9000,Livestream.f1.mp4.part:5,Live.en.vtt.part:4 | Live.mp4.part | Live |
+in a folder of its channel | Chan/Live.mp4 | Live.mp4.part:9000,Live.jpg:20 | Live.mp4.part | Live |
+the name is taken | Live.mp4 | Live.mp4.part:9000,Live.mp4:50 | Live.mp4.part | Live (2) |
+twice taken | Live.webm | Live.webm.part:9000,Live.mp4:50,Live (2).mkv:50 | Live.webm.part | Live (3) |
+nothing arrived yet | Live.mp4 | Live.mp4.part:0,Live.mp4.ytdl:3 | | |
+a finished file alone is no recording | Live.mp4 | Live.mp4:900 | | |
+nothing at all | Live.mp4 | | | |
+no name yet | | Live.mp4.part:900 | | |
+the sound alone | Live.m4a | Live.m4a.part:700 | Live.m4a.part | Live |
+dots in the name | Ep. 1.f2 live.mp4 | Ep. 1.f2 live.f1.mp4.part:9 | Ep. 1.f2 live.f1.mp4.part | Ep. 1.f2 live |

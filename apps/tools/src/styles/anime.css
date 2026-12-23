@@ -336,6 +336,9 @@ html.pc .tf-cat > summary { min-height: 40px; }
 html:not(.pc) .anime-more { min-height: 48px; }
 .anime-more .mini-spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2.5px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; animation: net-spin .9s linear infinite; }
 .anime-active:empty, .dc-hero-box.away > *, .dc-hero-box.away ~ .dc-rail:is([data-state="failed"], [data-state="offline"]):has(> .dc-row:empty) { display: none; }
+/* (Offline: the reason in the hero's room, and the rows that wait keep theirs, unseen — back online nothing moves.) */
+.dc-hero-box.says { position: relative; } .dc-hero-box.says > .dc-hero, .dc-hero-box.says ~ .dc-rail[data-state="offline"]:has(> .dc-row:empty) { visibility: hidden; }
+.dc-hero-box.says > .net-fail { position: absolute; inset: 0; box-sizing: border-box; padding: 16px; justify-content: center; }
 .genre-start { display: flex; gap: 8px; margin-top: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .genre-start::-webkit-scrollbar { display: none; } .genre-start:empty { min-height: 40px; } html:not(.pc) .genre-start .chip { min-height: 48px; }
 /* (A mouse cannot swipe a line whose bar is hidden: on a computer the genres go on to the next line.) */
 html.pc .genre-start { flex-wrap: wrap; overflow-x: visible; }

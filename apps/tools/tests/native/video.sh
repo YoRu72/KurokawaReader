@@ -46,13 +46,21 @@ public class YoutubeDL { static final YoutubeDL I = new YoutubeDL(); public stat
     return new YoutubeDLResponse((Integer) s[1], (String) s[2], (String) s[3]); }
   public boolean destroyProcessById(String id) { destroyed.add(id); Thread t = running.remove(id); if (t != null) t.interrupt(); return t != null; } }
 J
-printf 'import java.io.File; final class KtPacks { static String installed(android.content.Context c, String n) { return "python".equals(n) ? "3.11" : null; } static File dir(android.content.Context c, String n) { return new File(android.content.Context.root, "packs/" + n); } }' > "$D/src/KtPacks.java"
+printf 'import java.io.File; final class KtPacks { static String installed(android.content.Context c, String n) { return "python".equals(n) ? "3.11" : null; } static File dir(android.content.Context c, String n) { return new File(android.content.Context.root, "packs/" + n); } static File ffmpegBin(android.content.Context c) { return new File(System.getProperty("ffmpeg")); } static ProcessBuilder command(android.content.Context c, File bin, java.util.List<String> a) { java.util.List<String> l = new java.util.ArrayList<>(); l.add(bin.getPath()); l.addAll(a); return new ProcessBuilder(l); } }' > "$D/src/KtPacks.java"
 printf 'import java.io.File; final class KtCookies { static File disposable(android.content.Context c, String jar) throws Exception { File f = File.createTempFile("jar", ".txt"); return f; } }' > "$D/src/KtCookies.java"
 echo 'final class KrDoh { static java.net.HttpURLConnection open(java.net.URL u) throws java.io.IOException { return (java.net.HttpURLConnection) u.openConnection(); } }' > "$D/src/KrDoh.java"
 sed 's/^package app.kurokawa.tools;//' "$HERE/../../native/android/KtYtdlp.java" > "$D/src/KtYtdlp.java"
-for f in KtVideoFiles KtVideoNext KtYtdlpKeep KtVideoArchive KtCaptions; do sed 's/^package app.kurokawa.tools;//' "$HERE/../../native/android/$f.java" > "$D/src/$f.java"; done
+for f in KtVideoFiles KtVideoLive KtVideoNext KtYtdlpKeep KtVideoArchive KtCaptions; do sed 's/^package app.kurokawa.tools;//' "$HERE/../../native/android/$f.java" > "$D/src/$f.java"; done
 sed 's/^package app.kurokawa.tools;//; s/^final class KtVideo/public final class KtVideo/' "$HERE/../../native/android/KtVideo.java" > "$D/src/KtVideo.java"
 cp "$HERE/VideoT.java" "$D/src/"; cd "$D"
 javac -encoding UTF-8 -nowarn -cp "$J" -d out $(find src -name '*.java')
 # (File names in Arabic: Java writes them only where the system speaks UTF-8.)
-LC_ALL=C.UTF-8 java -Dcases="$HERE/../../core/kt-core/src" -cp "out:$J" VideoT "$@"
+# (ffmpeg's stand-in: what the inputs hold, one after the other, in the file asked for; a name with «bad» in it fails.)
+cat > "$D/ffmpeg" <<'F'
+#!/bin/sh
+i=""; for a; do [ "$p" = -i ] && i="$i
+$a"; p="$a"; done; case "$i" in *wait*) while :; do sleep 0.2; done;; *bad*) echo "Invalid data"; exit 1;; esac
+: > "$p"; printf '%s\n' "$i" | while IFS= read -r f; do [ -n "$f" ] && cat "$f" >> "$p"; done; exit 0
+F
+chmod +x "$D/ffmpeg"
+LC_ALL=C.UTF-8 java -Dffmpeg="$D/ffmpeg" -Dcases="$HERE/../../core/kt-core/src" -cp "out:$J" VideoT "$@"

@@ -90,7 +90,7 @@ export function glossaryPanel(book0?: { id: string; title: string }, o: { scan?:
   // (Before translating — for this book: ask, gather by itself, or don't: its own choice, kept with it; the global default is in the AI settings.)
   const gatherBox = h('div', { class: 'gloss-gather' });
   if (book0) void gatherModeOf(book0.id).then((v) => gatherBox.append(threeWay(t('gatherModeLabel'), GATHER_OPTS(), v, (x) => void setBookGather(book0.id, x), t('gatherModeHint'), 'gloss-gather-mode')));
-  const opts = h('details', { class: 'gloss-opts' }, h('summary', null, icon('settings'), t('glossOptions')),
+  const opts = h('details', { class: 'fold gloss-opts' }, h('summary', null, icon('settings'), t('glossOptions')),
     h('label', { class: 'row tr-opt gloss-auto' }, h('span', { class: 'label' }, t('glossAuto'), h('small', { class: 'hint' }, t('glossAutoHint'))), h('span', { class: 'switch' }, autoCb, h('i'))),
     // (In the text: the names marked with a dotted line, and a tap on one opening its entry — independent: with the marks off a tap still works.)
     h('label', { class: 'row tr-opt gloss-marks' }, h('span', { class: 'label' }, t('glossMarkNames')), h('span', { class: 'switch' }, h('input', { type: 'checkbox', checked: getSettings().glossMarks !== false, onchange: (e: Event) => updateSettings({ glossMarks: (e.target as HTMLInputElement).checked }) }), h('i'))),
@@ -154,7 +154,7 @@ export function glossaryPanel(book0?: { id: string; title: string }, o: { scan?:
         h('button', { type: 'button', class: 'btn small primary gloss-vol-share', onclick: () => choose(() => shareGlossary(book!.id, c), t('glossVolShared', { title: iso(c.title) })) }, icon('folder'), t('glossVolShare')),
         h('button', { type: 'button', class: 'btn small tonal gloss-vol-copy', onclick: () => choose(() => copyGlossary(book!.id, c), t('glossVolCopied')) }, icon('copy'), t('glossVolCopy')),
         h('button', { type: 'button', class: 'btn small gloss-vol-empty', onclick: () => choose(() => setVolChoice(book!.id, { choice: 'empty' }), t('glossVolEmptyDone')) }, icon('plus'), t('glossVolEmpty'))),
-      ...(others.length ? [h('details', { class: 'gloss-vol-others' }, h('summary', null, t('glossVolOthers')),
+      ...(others.length ? [h('details', { class: 'fold gloss-vol-others' }, h('summary', null, t('glossVolOthers')),
         ...others.map((x) => h('button', { type: 'button', class: 'dest-row', onclick: () => { cands = [x, ...cands!.filter((y) => y !== x)]; draw(); } }, icon('folder'), h('span', { class: 'grow' }, t('glossVolFrom', { title: iso(x.title), n: localDigits(x.count) })))))] : [])));
   }
 
@@ -526,7 +526,7 @@ export function retranslateSheet(list: Term[], o: { changed?: () => void; undo?:
   sh.body.append(h('p', { class: 'gloss-retr-info' }, t('glossRetrInfo', { n: localDigits(list.length), lang: langLabel(target) })),
     h('label', { class: 'field' }, h('span', { class: 'label' }, t('glossRetrPrompt')), box),
     h('div', { class: 'gloss-retr-tools' }, h('small', { class: 'hint' }, t('glossRetrHint')), reset), track, status, report);
-  const cancel = h('button', { type: 'button', class: 'btn text gloss-retr-cancel', onclick: () => { if (running) { stop = true; cancel.disabled = true; } else sh.close(); } }, t('cancel'));
+  const cancel = h('button', { type: 'button', class: 'btn gloss-retr-cancel', onclick: () => { if (running) { stop = true; cancel.disabled = true; } else sh.close(); } }, t('cancel'));
   const go = h('button', { type: 'button', class: 'btn primary gloss-retr-go', onclick: () => void run() }, icon('rotate'), t('glossRetranslate'));
   sh.actions.append(cancel, go);
   setTimeout(() => box.focus(), 60);

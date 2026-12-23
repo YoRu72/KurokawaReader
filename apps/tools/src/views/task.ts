@@ -13,6 +13,7 @@ import { ktPlugin, nativePlatform } from '../native';
 import { getSettings } from '../settings';
 import { t, localDigits } from '../i18n';
 import { liveLine } from '../downloads/live';
+import { liveNote, pauseWords } from '../video/live';
 import { plainEngineError, failureOf, videoWords, videoWordsReady, hideRaw, CERT } from '../downloads/errors';
 import { nameNodes, setName, nameDir } from '../ui/fileName';
 import { layoutNow, tidyOff } from '../downloads/layoutRuntime';
@@ -61,7 +62,7 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
           x.kind !== 'torrent' && (x.segments?.length ?? 0) > 1 ? h('span', { class: 'kt-badge ok' }, icon('check'), t('badgeResumable')) : null), dohSlot));
     // (A file download's own speed limit, in KB/s; 0 lifts it. The engine's global limit still caps everything.)
     const limitRow = x.kind === 'http' && eng.setTaskLimits && x.state !== 'done' ? h('label', { class: 'field row task-limit' }, h('span', { class: 'label' }, t('taskSpeedLimit')), h('input', { type: 'number', inputmode: 'numeric', min: '0', value: String(Math.round(((x as Task & { limitDown?: number }).limitDown ?? 0) / 1024)), placeholder: '0', onchange: (e: Event) => void eng.setTaskLimits!(x.id, Math.max(0, Number((e.target as HTMLInputElement).value) || 0) * 1024, 0).then(() => toast(t('done'))).catch(() => undefined) })) : null;
-    const hlsLine = (x.meta?.hls || x.kind === 'video') && (x.state === 'downloading' || x.state === 'metadata') ? h('p', { class: 'src' }, icon('film'), ' ', liveLine(x)) : null;
+    const hlsLine = (x.meta?.hls || x.kind === 'video') && (x.state === 'downloading' || x.state === 'metadata') && liveLine(x) ? h('p', { class: 'src kt-said' }, icon('film'), ' ', liveLine(x)) : null;
     const acts = h('div', { class: 'task-detail-actions' });
     // (One held by the app — Wi‑Fi only on mobile data, a low battery —: «Download now», started in spite of the hold.)
     // (One main action: a failed download with nothing in the file is «Try again»; with part of it here, «Resume»; a held or paused one, «Resume» / «Download now».)
@@ -69,7 +70,7 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     const f = x.state === 'failed' ? failureOf(x.error, x.kind) : null; const own = personStep(f);
     if (own) acts.append(h('button', { type: 'button', class: 'btn primary', 'data-act': f!.step, onclick: () => void takeStep(x, f!) }, icon(own.icon), own.label));
     if (x.state === 'paused' || x.state === 'failed') { const fresh = x.state === 'failed' && !(x.done > 0) && !x.heldBy; acts.append(h('button', { type: 'button', class: own ? 'btn tonal' : 'btn primary', 'data-act': fresh ? 'try-again' : 'resume', onclick: () => void eng.resume(x.id, !!x.heldBy) }, icon(fresh ? 'refresh' : 'play'), t(x.heldBy ? 'downloadNow' : fresh ? 'retry' : 'resume'))); }
-    if (['queued', 'metadata', 'downloading', 'checking', 'seeding'].includes(x.state) && eng.can.pause) acts.append(h('button', { type: 'button', class: 'btn tonal', 'data-act': 'pause', onclick: () => void eng.pause(x.id) }, icon('pause'), t('pause')));
+    if (['queued', 'metadata', 'downloading', 'checking', 'seeding'].includes(x.state) && eng.can.pause) acts.append(h('button', { type: 'button', class: 'btn tonal', 'data-act': 'pause', onclick: () => void eng.pause(x.id) }, icon(pauseWords(x).icon), pauseWords(x).label));
     if (x.state !== 'done') acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../downloads/rules').then((m) => m.clockSheet(x)) }, icon('clock'), t('clockTitle')));
     // What the main file is decides the first button: a video or a sound plays in the app, an app installs, an
     // archive opens inside, anything else goes to the system's viewer; «Open with…» offers every app; «Show in
@@ -113,7 +114,7 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     const panel = h('section', { class: 'card kt-panel' },
       x.kind !== 'torrent' ? h('div', { class: 'kt-conn' }, h('div', { class: 'kt-ph' }, t('connectionsTitle')), lanes(x)) : null,
       speedChart(hst, x));
-    body.replaceChildren(strip, hero, h('section', { class: 'card' }, meter(x, body.querySelector('.kt-meter')), fileMap(x), tidyLine(x, draw), missedNote(x), extrasNote(x) ? h('p', { class: 'src' }, icon('info'), ' ', extrasNote(x)) : null, x.state === 'failed' && x.error ? h('div', { class: 'plan-note bad task-error' }, h('p', { class: 'err-line', dir: 'auto' }, x.kind === 'video' ? failureOf(x.error, 'video')?.text ?? errorText(x.error) : errorText(x.error)), (x.kind === 'video' || plainEngineError(x.error)) && !hideRaw(x.error) ? h('p', { class: 'err-raw src', dir: 'ltr' }, x.error) : null, /^HTTP (401|403|410)$/.test(x.error) && x.kind === 'http' ? h('span', { class: 'err-actions expired-acts' },
+    body.replaceChildren(strip, hero, h('section', { class: 'card' }, meter(x, body.querySelector('.kt-meter')), fileMap(x), tidyLine(x, draw), missedNote(x), extrasNote(x) ? h('p', { class: 'src kt-said' }, icon('info'), ' ', extrasNote(x)) : null, liveNote(x) ? h('p', { class: 'src kt-said' }, icon('info'), ' ', liveNote(x)) : null, x.state === 'failed' && x.error ? h('div', { class: 'plan-note bad task-error' }, h('p', { class: 'err-line', dir: 'auto' }, x.kind === 'video' ? failureOf(x.error, 'video')?.text ?? errorText(x.error) : errorText(x.error)), (x.kind === 'video' || plainEngineError(x.error)) && !hideRaw(x.error) ? h('p', { class: 'err-raw src', dir: 'ltr' }, x.error) : null, /^HTTP (401|403|410)$/.test(x.error) && x.kind === 'http' ? h('span', { class: 'err-actions expired-acts' },
         h('small', { class: 'src' }, t('errExpiredHint')),
         h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'relink', onclick: () => void import('../browser').then((m) => m.relinkFromBrowser(x)) }, icon('globe'), t('relinkBrowser')),
         h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'paste', onclick: () => void import('./downloadsMenu').then((m) => m.newUrlSheet(x)) }, icon('link'), t('newUrl'))) : x.error === 'noFolderAccess' ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./folderAccess').then(async (m) => { if (await m.ensureFolderAccess(x.dir)) await getEngine().resume(x.id).catch(() => undefined); }) }, icon('key'), t('folderFix')) : (x.error === 'page' || (isCut(x.error) && !CERT.test(x.error))) && x.source.url ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../browser').then((m) => m.openBrowser(x.source.url!)) }, icon('globe'), t('openInBrowser')) : remedies(x)) : null, hlsLine, limitRow, acts),

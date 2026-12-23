@@ -516,6 +516,7 @@ html.pc .get-card { animation-name: get-in-up; }
 .kt-seg.active b { box-shadow: 1px 0 0 #fff; }
 .kt-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kt-panel { display: grid; gap: 18px; }
+.kt-said { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; } .kt-said > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
 @media (min-width: 900px) { .kt-panel:has(> .kt-conn) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .kt-panel:not(:has(> .kt-conn)) .kt-chart { height: 190px; } } /* (a torrent has no connections beside its chart: the chart takes the width) */
 .kt-ph { font-size: 13px; font-weight: 600; margin-bottom: 8px; display: flex; gap: 8px; align-items: baseline; }
 .kt-speed > .kt-ph { margin-bottom: 14px; } /* (the chart's top label stands on its line) */
@@ -1312,8 +1313,9 @@ html[dir='rtl'] .topbar .title > span:first-child { letter-spacing: 0; }
 .ic-row { display: flex; align-items: center; gap: 8px; }
 .ic-row > svg { width: 20px; height: 20px; flex: none; color: var(--md-on-surface-variant); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ic-row input[type=range] { flex: 1; }
-.ic-fill { display: flex; align-items: center; gap: 10px; }
-.ic-fill input[type=color] { width: 40px; height: 28px; border: 0; padding: 0; background: none; }
+.ic-fill { display: flex; align-items: center; gap: 10px; min-height: 48px; box-sizing: border-box; }
+.ic-fill > span { flex: 1; min-width: 0; }
+.ic-fill input[type=color] { width: 48px; height: 32px; border: 0; padding: 0; background: none; }
 .app-icon-row { display: flex; align-items: center; gap: 12px; }
 .app-icon-now { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; flex: none; }
 .app-icon-row .grow { display: flex; flex-direction: column; gap: 2px; }

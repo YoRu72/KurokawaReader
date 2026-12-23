@@ -217,8 +217,10 @@ const until = async (what, fn, ms = 15000) => { const end = Date.now() + ms; for
     await q.clock.runFor(3000);
     ok('on: no check before the first paint has settled (3 s)', (await last()) === 0);
     // (The app's one clock begins twenty seconds after the start, one check after another: check/clock.ts.)
-    await q.clock.runFor(25_000);
-    const t1 = await until('first check', last);
+    // The code of the clock is fetched for real while this time is made up, so the twenty seconds may begin late: the time goes
+    // on in small steps, and the check has to come within a minute of it.
+    let t1 = 0; for (let i = 0; i < 57 && !t1; i++) { await q.clock.runFor(1000); await new Promise((r) => setTimeout(r, 100)); t1 = await last(); }
+    ok('…the first check within a minute of the start', t1 > 0);
     await q.clock.runFor(3 * 3600_000);
     ok('…no other check within 6 hours', (await last()) === t1);
     await q.clock.runFor(3 * 3600_000 + 60_000);

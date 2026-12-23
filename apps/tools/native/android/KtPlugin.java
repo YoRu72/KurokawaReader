@@ -2127,8 +2127,8 @@ public class KtPlugin extends Plugin {
     }
     /* ---------- yt-dlp (the video add-on): what a page offers, its version, and updating it ---------- */
     @PluginMethod public void videoInfo(PluginCall call) {
-        final String url = call.getString("url", ""); final boolean playlist = Boolean.TRUE.equals(call.getBoolean("playlist", false)); final String jar = call.getString("cookieJar", ""); final String token = call.getString("token", ""), items = call.getString("items", "");
-        bg.execute(() -> { try { JSObject r = new JSObject(); r.put("json", KtVideo.info(getContext(), url, playlist, jar, token, items)); if (!playlist) r.put("infoId", KtVideo.infoId(url, false, jar)); call.resolve(r); } catch (Throwable e) { call.reject(KtVideo.lastError(e.getMessage())); } });
+        final String url = call.getString("url", ""); final boolean playlist = Boolean.TRUE.equals(call.getBoolean("playlist", false)); final String jar = call.getString("cookieJar", ""); final String token = call.getString("token", ""), items = call.getString("items", ""); final boolean upcoming = Boolean.TRUE.equals(call.getBoolean("upcoming", false));
+        bg.execute(() -> { try { JSObject r = new JSObject(); r.put("json", KtVideo.info(getContext(), url, playlist, jar, token, items, upcoming)); if (!playlist && !upcoming) r.put("infoId", KtVideo.infoId(url, false, jar)); call.resolve(r); } catch (Throwable e) { call.reject(KtVideo.lastError(e.getMessage())); } });
     }
     /** The look under the page's token stopped (the Add sheet moved on, or «Try again»). */
     @PluginMethod public void videoInfoCancel(PluginCall call) { JSObject r = new JSObject(); r.put("cancelled", KtVideo.cancelInfo(call.getString("token", ""))); call.resolve(r); }

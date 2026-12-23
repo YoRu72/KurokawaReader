@@ -99,7 +99,7 @@ function freeSheet(dir: string, bytes: number): void {
   sh.body.style.fontFamily = 'var(--font-ui)';
   sh.body.append(h('p', null, t('handoverFreeAsk', { size: formatBytes(bytes) })), pathLine(dir), h('p', { class: 'hint' }, t('handoverFreeKeeps')));
   sh.actions.append(
-    h('button', { type: 'button', class: 'btn text', onclick: () => sh.close() }, t('cancel')),
+    h('button', { type: 'button', class: 'btn', onclick: () => sh.close() }, t('cancel')),
     h('button', { type: 'button', class: 'btn primary', 'data-handover-free-yes': '1', onclick: async () => {
       try { const r = await api()!.free!(dir); sh.close(); toast(t('handoverFreed', { size: formatBytes(r?.freed ?? bytes) })); }
       catch (e) { sh.close(); toast(String((e as Error)?.message ?? e), 'error', 5000); }

@@ -40,6 +40,7 @@ pub mod captions;
 pub mod videoarchive;
 pub mod videofiles;
 pub mod videokeep;
+pub mod videolive;
 pub mod videonext;
 pub mod videotools;
 pub mod vidjson;

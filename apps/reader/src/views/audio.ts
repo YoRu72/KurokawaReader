@@ -67,14 +67,15 @@ export async function mountAudio(root: HTMLElement, books: Book[], onDispose: (f
   const topbar = h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/')), h('div', { class: 'title', dir: 'auto' }, t('audiobooks')), listBtn);
   root.append(topbar, h('div', { class: 'audio-main' },
     cover, titleEl, authorEl, chapterEl,
-    h('div', { class: 'audio-seek-row' }, seek, h('div', { class: 'audio-times' }, cur, dur)),
-    h('div', { class: 'audio-controls' },
+    // (A player's controls run left to right in every language.)
+    h('div', { class: 'audio-seek-row', dir: 'ltr' }, seek, h('div', { class: 'audio-times' }, cur, dur)),
+    h('div', { class: 'audio-controls', dir: 'ltr' },
       iconButton('chevronLeft', t('audioPrev'), () => jumpChapter(-1)),
       h('button', { class: 'audio-skip', dir: 'ltr', type: 'button', 'aria-label': '−15', onclick: () => { audio.currentTime = Math.max(0, audio.currentTime - 15); } }, '−15'),
       playBtn,
       h('button', { class: 'audio-skip', dir: 'ltr', type: 'button', 'aria-label': '+30', onclick: () => { audio.currentTime = Math.min(audio.duration || Infinity, audio.currentTime + 30); } }, '+30'),
       iconButton('chevronRight', t('audioNext'), () => jumpChapter(1))),
-    h('div', { class: 'audio-extra' }, rateBtn, sleepBtn)));
+    h('div', { class: 'audio-extra', dir: 'ltr' }, rateBtn, sleepBtn)));
 
   const track = () => tracks[ti];
   const chapterAt = (tm: number) => { const ch = track().chapters; let k = -1; for (let i = 0; i < ch.length; i++) if (ch[i].start <= tm + 0.5) k = i; return k; };

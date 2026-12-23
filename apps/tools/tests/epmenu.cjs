@@ -68,8 +68,10 @@ const STREAM = (e) => ({ streams: [{ name: 'Torrentio\n1080p', title: `Night.Shi
   const clean = (p) => p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim, .toast').forEach((e) => e.remove()));
   const shot = async (p, n) => { if (!SHOTS) return; await p.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove())); await p.waitForTimeout(250); await p.screenshot({ path: path.join(SHOTS, `epmenu-${n}-${LANG}.png`) }); };
   const menuRows = (p) => p.$$eval('.ep-menu-dl .menu-card > :is(button, label)', (r) => r.map((x) => ({ cls: x.className.replace(/\s*dest-row\s*/, ' ').trim(), text: x.innerText.replace(/\s+/g, ' ').trim(), off: !!x.disabled, sw: x.querySelector('[role=switch]')?.checked ?? null })));
+  // (How many episodes a choice says, its size after the dot aside; Arabic says one in words.)
+  const count = (s) => { const c = digits(s.split(' · ')[0]); return Number(/\d+/.exec(c)?.[0] ?? (/واحدة/.test(c) ? 1 : 0)); };
   // (The adding sheet's choices: which, how many episodes it would fetch, whether it is the one chosen.)
-  const adding = async (p) => { await settle(p, () => !!document.querySelector('.sheet.stg-add .stg-opt'), 8000); return (await p.$$eval('.sheet.stg-add .stg-opt', (e) => e.map((x) => [x.dataset.kind, x.querySelector('.c').textContent, x.getAttribute('aria-checked') === 'true']))).map(([k, c, on]) => [k, Number(/\d+/.exec(digits(c))?.[0] ?? 0), on]); };
+  const adding = async (p) => { await settle(p, () => !!document.querySelector('.sheet.stg-add .stg-opt'), 8000); return (await p.$$eval('.sheet.stg-add .stg-opt', (e) => e.map((x) => [x.dataset.kind, x.querySelector('.c').textContent, x.getAttribute('aria-checked') === 'true']))).map(([k, c, on]) => [k, count(c), on]); };
   const open = async (p) => { await clean(p); await p.click('.ep-dl-menu'); return settle(p, () => !!document.querySelector('.sheet.ep-menu-dl .dest-row'), 4000); };
 
   for (const [kind, vp, phone] of [['pc', { width: 1280, height: 720 }, false], ['phone', { width: 360, height: 800 }, true]]) {

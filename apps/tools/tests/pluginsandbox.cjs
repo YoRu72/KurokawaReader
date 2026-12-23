@@ -60,6 +60,8 @@ const enc = (text, pass) => { const salt = crypto.randomBytes(8); let d = Buffer
   };
   const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 420, height: 860 } });
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
+  // (A pretend internet: a machine with no network of its own must not have the page say «You're offline».)
+  await p.addInitScript(() => Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => true }));
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
   const outside = []; const privateHits = [];
   await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => { outside.push(r.request().url()); return r.fulfill({ status: 404, headers: cors, body: '' }); });
@@ -105,7 +107,8 @@ const enc = (text, pass) => { const salt = crypto.randomBytes(8); let d = Buffer
   await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 20000 }).catch(() => undefined);
   const took = Date.now() - t0;
   const groups = await p.$$eval('.stream-group', (es) => es.map((e) => e.className + ' ' + e.innerText.replace(/\s+/g, ' ')));
-  ok('the failing plugins\' groups say why', groups.some((g) => /s-failed/.test(g) && /Throwing Plugin/.test(g) && /boom from plugin/.test(g)) && groups.some((g) => /s-failed/.test(g) && /Hanging Plugin/.test(g) && /timed out/.test(g)), groups);
+  // (Why, in the user's words — src/streams/sourceReason.ts —; the plugin's own message stays on its page, looked at under «health».)
+  ok('the failing plugins\' groups say why, each its own reason, in plain words', groups.some((g) => /s-failed/.test(g) && /Throwing Plugin couldn't be read\. Try again/.test(g)) && groups.some((g) => /s-failed/.test(g) && /Hanging Plugin didn't answer in time/.test(g)) && !groups.some((g) => /boom from plugin|timed out/.test(g)), groups);
   // (The «Recommended» group on top repeats the best rows of the others; the sources' own groups are counted here.)
   const list = await p.$$eval('.torrent-list .stream-group:not(.stream-rec) .result-row', (es) => es.map((e) => e.innerText.replace(/\s+/g, ' ')));
   const recList = await p.$$eval('.torrent-list .stream-rec .result-row', (es) => es.map((e) => e.innerText.replace(/\s+/g, ' ')));

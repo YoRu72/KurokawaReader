@@ -4,7 +4,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf
 import { cmapsUrl } from '../slim';
 import { buildTextLayer } from '../pdflayer';
 import type { BookMeta, TocItem } from './types';
-import { titleFromFileName, normalizeForSearch } from './types';
+import { titleFromFileName, normalizeForSearch, wordsAround } from './types';
 import { h, askPassword } from '../ui/dom';
 import { t } from '../i18n';
 
@@ -1418,11 +1418,7 @@ export class PdfViewer {
       let count = 0;
       while (idx >= 0 && count < 20) {
         const start = norm.map[idx], end = norm.map[Math.min(norm.map.length - 1, idx + q.length)];
-        // The context cut at word boundaries, about eight words each side.
-        let a = Math.max(0, start - 60); if (a > 0) { const sp = text.indexOf(' ', a); a = sp >= 0 && sp < start ? sp + 1 : a; }
-        let b = Math.min(text.length, end + 60); if (b < text.length) { const sp = text.lastIndexOf(' ', b); b = sp > end ? sp : b; }
-        const before = (a > 0 ? '… ' : '') + text.slice(a, start).replace(/\s+/g, ' ').trimStart();
-        const after = text.slice(end, b).replace(/\s+/g, ' ').trimEnd() + (b < text.length ? ' …' : '');
+        const { before, after } = wordsAround(text.slice(0, start), text.slice(end));
         // (Shown without the tatweels that stretch the page's lines.)
         const k = (x: string) => x.replace(/\u0640/g, '');
         hits.push({ page: n, excerpt: k(before + text.slice(start, end) + after), term: k(text.slice(start, end)), before: k(before), after: k(after) });

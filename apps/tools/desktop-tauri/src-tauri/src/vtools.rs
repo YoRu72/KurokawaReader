@@ -602,7 +602,8 @@ fn tidy_info() {
 /// kt:videoInfo(o) → ytdlp.cjs info: `-J` (90 s at most), made small (vidslim.rs) and shaped by the page, as on the
 /// phone; one video's answer kept a few minutes (its id handed back as `infoId`) so the download that follows reads it
 /// instead of asking the site again. `items`: so much of a list («1:100»). Answered as JSON text, read by bridge.js: an
-/// object of serde_json's sorts its names, and the languages are shown in the order yt-dlp gives them.
+/// object of serde_json's sorts its names, and the languages are shown in the order yt-dlp gives them. `upcoming`: when
+/// it begins is all that is asked (not kept: a download needs the page as it is then).
 pub async fn info(o: Value) -> Result<String, String> {
     ensure(None).await?;
     blocking(check_js).await?;
@@ -611,12 +612,16 @@ pub async fn info(o: Value) -> Result<String, String> {
     let playlist = truthy(o.get("playlist"));
     let url2 = url.clone();
     let items = text_of(&o, "items");
+    let upcoming = truthy(o.get("upcoming"));
+    if url.starts_with('-') {
+        return Err("ERROR: not a link".into());
+    }
     let kept = cookie_file_for(&url);
     let kept2 = kept.clone();
     let cookies2 = cookies.clone();
     let (ran, have_rt) = blocking(move || {
         let js = js_args();
-        let base = vt::info_args(&url2, playlist, Some(cookies2.as_str()).filter(|c| !c.is_empty()), &js, Some(items.as_str()));
+        let base = vt::info_args(&url2, playlist, Some(cookies2.as_str()).filter(|c| !c.is_empty()), &js, Some(items.as_str()), upcoming);
         let ck = kept2.as_ref().map(|p| lossy(p));
         let args = vt::with_shell_inputs(&base, ck.as_deref(), None);
         vtproc::run(&bin_path(), &args, Duration::from_secs(90), 64 << 20).map(|r| (r, !js.is_empty()))
@@ -639,7 +644,7 @@ pub async fn info(o: Value) -> Result<String, String> {
         if js_missing {
             o.push(("jsRuntime".into(), vidjson::J::s("missing")));
         }
-        if is_video {
+        if is_video && !upcoming {
             let id = vt::info_id(&url, false, if kept.is_some() { "kept" } else { cookies.as_str() });
             if write_private(&info_dir().join(format!("{}.json", id)), text.as_bytes()).is_ok() {
                 o.push(("infoId".into(), vidjson::J::s(&id)));

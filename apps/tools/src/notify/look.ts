@@ -12,15 +12,17 @@ import { idOf, nextAt, whereTo, type Item, type Note } from './rules';
 interface Work { id: string; key: string; title: string; open: string; pic?: string }
 interface Show extends Work { no: number | string; s: number; e: number; since: number; eps: boolean; seasons: boolean; next?: number; asked?: number }
 interface Manga extends Work { src: string; url: string; top: number; lang?: string }
+/** A followed channel or list: its page, what is known of it (the newest first), its parts. */
+interface Page { id: string; url: string; title: string; known: string[]; tab?: string; tabs?: string[]; every: number; wifi?: true; asked?: number }
 interface Where { net: 'any' | 'free' | 'wifi'; charging: boolean; battery: boolean }
 /** `every`: minutes between two looks; the manga part has hours and wishes of its own. */
-export interface Watch extends Where { profile: string; every: number; anime: Show[]; series: Show[]; manga?: { works: Manga[]; every: number; adult: boolean } & Where }
+export interface Watch extends Where { profile: string; every: number; anime: Show[]; series: Show[]; manga?: { works: Manga[]; every: number; adult: boolean } & Where; /** All of them have one notice: its name, key and page. */ videos?: Work & { every: number; net: Where['net']; list: Page[] } }
 export interface LookState { /** When the phone looked last by itself. */ last?: number; /** Whether it can ask the manga sources without the app's window. */ manga?: boolean }
-interface Found { id: string; kind: 'episodes' | 'chapters'; key: string; at: number; title: string; open: string; pic?: string; items: { k: string; n: number; s?: number; t?: string; url?: string; src?: string; name?: string; lang?: string; group?: string; date?: number }[] }
+interface Found { id: string; kind: 'episodes' | 'chapters' | 'videos'; /** The follow it belongs to. */ f?: string; key: string; at: number; title: string; open: string; pic?: string; items: { k: string; n: number; s?: number; t?: string; url?: string; src?: string; name?: string; lang?: string; group?: string; date?: number }[] }
 interface Phone { lookPlan(o: { watch?: Watch }): Promise<void>; lookTake(): Promise<{ found?: Found[] } & LookState>; lookState(): Promise<LookState> }
 const phone = (): Phone | null => ktPlugin() as unknown as Phone | null;
 
-const HOURS4 = 240, SHOWS = 150, MANGA = 400;
+const HOURS4 = 240, SHOWS = 150, MANGA = 400, PAGES = 60, KNOWN = 150;
 /** The newest of the episodes known, from their «season:episode». */
 export function newest(known: readonly string[]): [number, number] { let s = 0, e = 0; for (const k of known) { const [a, b] = k.split(':').map(Number); if (a > s || (a === s && b > e)) { s = a; e = b; } } return [s, e]; }
 
@@ -34,9 +36,16 @@ export async function watchOf(): Promise<Watch | null> {
       const [s, e] = newest(a.known), key = `${a.kind}:${a.id}`; (a.kind === 'anime' ? anime : series).push({ id: idOf('episodes', me, key), key, no: a.kind === 'anime' ? Number(a.id) : a.id, title: a.name, open: A.pageOf(a), ...(a.poster?.startsWith('https://') ? { pic: a.poster } : {}), s: a.kind === 'anime' ? 1 : s, e, since: a.at ?? 0, eps: a.episodes !== false, seasons: a.seasons !== false, ...(k?.next ? { next: k.next } : {}), ...(k ? { asked: k.at } : {}) });
     }
   }
-  if (on('manga')) manga = await mangaOf(me).catch(() => undefined);
-  if (!anime.length && !series.length && !manga?.works.length) return null; const shows = anime.length + series.length > 0;
-  return { profile: me, every: shows ? HOURS4 : Math.max(HOURS4, manga!.every * 60), ...(shows || !manga ? { net: 'any', charging: false, battery: true } : { net: manga.net, charging: manga.charging, battery: manga.battery }), anime: anime.slice(0, SHOWS), series: series.slice(0, SHOWS), ...(manga?.works.length ? { manga } : {}) };
+  if (on('manga')) manga = await mangaOf(me).catch(() => undefined); const videos = on('video') && !p.off.includes('videos') ? await videosOf(me).catch(() => undefined) : undefined;
+  if (!anime.length && !series.length && !manga?.works.length && !videos) return null; const shows = anime.length + series.length > 0; if (!manga?.works.length) manga = undefined;
+  return { profile: me, every: shows ? HOURS4 : Math.max(HOURS4, Math.min(manga ? manga.every * 60 : Infinity, videos?.every ?? Infinity)), ...(shows || (manga && videos) ? { net: 'any' as const, charging: false, battery: true } : manga ? { net: manga.net, charging: manga.charging, battery: manga.battery } : { net: videos!.net, charging: false, battery: true }), anime: anime.slice(0, SHOWS), series: series.slice(0, SHOWS), ...(manga ? { manga } : {}), ...(videos ? { videos } : {}) };
+}
+/** The followed channels and lists that were looked at once. (Only what is on top of them is asked for, so a list that grows at its end is for the app.) */
+async function videosOf(me: string): Promise<Watch['videos']> {
+  const [F, C, { t }] = await Promise.all([import('../video/follow'), import('../video/followCheck'), import('../i18n')]); const list = F.follows().filter((f) => f.lastAt && f.seen.length).map((f): Page => {
+    const at = F.pageOf(f); return { id: f.id, url: at.url, title: f.title, known: f.seen.slice(0, KNOWN), ...(at.tab ? { tab: at.tab } : {}), ...(f.tabs ? { tabs: f.tabs } : {}), every: Math.max(HOURS4, f.every * 60), ...(f.wifi ? { wifi: true as const } : {}), asked: Math.max(f.lastAt ?? 0, f.triedAt ?? 0) };
+  }).slice(0, PAGES); if (!list.length) return undefined;
+  return { id: idOf('videos', me, C.KEY), key: C.KEY, title: t('ntVideos'), open: C.PAGE, every: Math.min(...list.map((x) => x.every)), net: list.every((x) => x.wifi) ? 'wifi' : 'any', list };
 }
 /** The works of the library that its own check looks after, each at the source that had its newest chapter. */
 async function mangaOf(me: string): Promise<Watch['manga']> {
@@ -57,23 +66,29 @@ async function mangaOf(me: string): Promise<Watch['manga']> {
 let was = '', timer = 0;
 async function hand(): Promise<void> { const p = phone(); if (!p) return; const w = await watchOf(), now = JSON.stringify(w); if (now === was) return; was = now; await p.lookPlan(w ? { watch: w } : {}); }
 export function startLook(): void {
-  const soon = (ms: number): void => { clearTimeout(timer); timer = window.setTimeout(() => void hand().catch((e) => console.warn('look', e)), ms); };
+  const now = (): void => { clearTimeout(timer); void hand().catch((e) => console.warn('look', e)); }; const soon = (ms: number): void => { clearTimeout(timer); timer = window.setTimeout(now, ms); };
   // (When the app is left, with what it knows by then; and a while after its start, should it be ended before that.)
-  document.addEventListener('visibilitychange', () => { if (document.hidden) soon(0); }); onNotePrefs(() => soon(500)); onSettingsChange(() => soon(5000)); soon(45_000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) now(); }); onNotePrefs(() => soon(500)); onSettingsChange(() => soon(5000)); soon(45_000);
 }
 export const lookState = async (): Promise<LookState> => (await phone()?.lookState().catch(() => null)) ?? {};
 
 /* ---------- taken over ---------- */
 export function noteOfFound(f: Found): Note {
+  if (f.kind === 'videos') return { kind: 'videos', key: f.key, title: f.title, open: f.open, ...(f.pic ? { pic: f.pic } : {}), items: f.items as unknown as Item[], acts: [{ id: 'download' }, { id: 'later' }] };
   const row = (x: Found['items'][number]): LogRow => ({ w: f.key, k: x.k, n: x.n, l: x.lang ?? '', s: x.src ?? '', u: x.url ?? '', f: f.at, ...(x.name ? { t: x.name } : {}), ...(x.group ? { g: [x.group] } : {}), ...(x.date ? { at: x.date } : {}) });
   const items = f.items.map((x): Item => ({ k: x.k, n: x.n, ...(x.s !== undefined ? { s: x.s } : {}), ...(x.t ? { t: x.t } : {}), ...(f.kind === 'chapters' ? { d: row(x) } : {}) }));
   return { kind: f.kind, key: f.key, title: f.title, open: f.open, ...(f.pic ? { pic: f.pic } : {}), items, acts: f.kind === 'chapters' ? [{ id: 'read' }, { id: 'markRead' }, { id: 'download' }, { id: 'later' }] : [{ id: 'play' }, ...(f.key.startsWith('anime:') ? [{ id: 'download' as const }] : []), { id: 'later' }] };
 }
 let taking: Promise<void> | null = null;
 /** What the phone found since: written down as told there. (The checks of the page find it again, and say nothing more.) */
+/** New videos: into their follows' lists, and one notice for all of them. */
+async function videos(l: Found[]): Promise<Found[]> {
+  if (!l.length) return []; const C = await import('../video/followCheck'), got = C.fromPhone(l.map((f) => ({ f: f.f, at: f.at, items: f.items as unknown as { url: string; title?: string }[] }))).filter((x) => !x.auto); if (!got.length) return [];
+  const n = await C.noteOf(got); return [{ ...l[l.length - 1], key: n.key, title: n.title, open: n.open, ...(n.pic ? { pic: n.pic } : {}), items: (n.items ?? []) as unknown as Found['items'] }];
+}
 export function found(): Promise<void> {
   return (taking ??= (async () => {
-    const r = await phone()?.lookTake().catch(() => null), l = (r?.found ?? []).filter((f) => f && (f.kind === 'episodes' || f.kind === 'chapters') && Array.isArray(f.items) && f.items.length && typeof f.title === 'string'); if (!l.length) return; const p = notePrefs(), me = activeId();
+    const r = await phone()?.lookTake().catch(() => null), all = (r?.found ?? []).filter((f) => f && Array.isArray(f.items) && f.items.length && typeof f.title === 'string'), l = [...all.filter((f) => f.kind === 'episodes' || f.kind === 'chapters'), ...await videos(all.filter((f) => f.kind === 'videos'))]; if (!l.length) return; const p = notePrefs(), me = activeId();
     // (Of another profile, or no longer to be told of: left alone.)
     await teller().learned(l.filter((f) => f.id === idOf(f.kind, me, f.key)).map((f) => { const to = whereTo(f.kind, { front: false, busy: false, looking: false, access: true }, p); return { n: noteOfFound(f), at: f.at, sys: to === 'system', ...(to === 'wait' ? { until: nextAt(p.digest.at, f.at) } : {}) }; }));
   })().finally(() => { taking = null; }));

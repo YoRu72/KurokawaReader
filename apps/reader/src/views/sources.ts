@@ -630,7 +630,7 @@ function updatesSheet(after: () => void): void {
     }
     if (!novels.length && !exts.length && !vols.length && !rep?.failed.length) body.append(h('div', { class: 'empty small' }, h('div', { class: 'glyph' }, icon('check')), h('p', null, t('nothingNew'))));
     // How the checks go: folded under «Settings», the same switches as everywhere.
-    const opts = h('details', { class: 'upd-settings' }, h('summary', null, icon('settings'), t('settings')));
+    const opts = h('details', { class: 'fold upd-settings' }, h('summary', null, icon('settings'), t('settings')));
     opts.append(h('div', { class: 'field' }, h('span', null, t('checkEvery')), pickButton(t('checkEvery'), [0, 1, 3, 6, 12, 24].map((n): [string, string] => [String(n), n ? (n === 24 ? t('everyDay') : n === 1 ? t('everyHour') : t('everyHours', { n: countHours(n) })) : t('neverAuto')]), String(every), (v) => { setCheckEvery(Number(v)); if (Number(v)) void askNotifyPermission().catch(() => false); void draw(); }, t('close'))));
     const sw = (label: string, on: boolean, set: (v: boolean) => void) => h('label', { class: 'switch-row' }, h('span', null, label), h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
     const pref = updatePrefs();
@@ -1409,7 +1409,7 @@ function filterSheet(src: Source, current: FilterValues, apply: (v: FilterValues
           const by = new Map<string, HTMLElement[]>();
           f.options.forEach((o, i) => { const c = o.label.trim()[0]?.toUpperCase() ?? '#'; const k = /[0-9]/.test(c) ? '0–9' : /[A-Z]/.test(c) ? c : '#'; (by.get(k) ?? by.set(k, []).get(k)!).push(rows[i]); });
           groups = [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, rs]) => {
-            const g = h('details', { class: 'fs-letter' }, h('summary', null, k), ...rs);
+            const g = h('details', { class: 'fold fs-letter' }, h('summary', null, k), ...rs);
             return g;
           });
         }
@@ -1572,7 +1572,7 @@ async function duplicatesFirst(title: string): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const sh = openSheet(t('possibleDuplicates'), t('close')); let done = false; const end = (v: boolean) => { if (done) return; done = true; resolve(v); };
     sh.body.append(h('p', { class: 'hint' }, t('possibleDuplicatesHint')), h('div', { class: 'dest-list' }, ...dup.map((x) => h('button', { type: 'button', class: 'dest-row', onclick: () => { end(false); sh.close(); navigate(x.format === 'series' && x.remote?.link ? x.remote.link : `/read/${x.id}`); } }, icon('books'), h('span', { class: 'grow' }, h('b', { dir: 'auto' }, x.title), x.author ? h('small', { class: 'src', dir: 'auto' }, x.author) : null)))));
-    sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { end(false); sh.close(); } }, t('cancel')), h('button', { type: 'button', class: 'btn primary', onclick: () => { end(true); sh.close(); } }, icon('plus'), t('addAnyway')));
+    sh.actions.append(h('button', { type: 'button', class: 'btn', onclick: () => { end(false); sh.close(); } }, t('cancel')), h('button', { type: 'button', class: 'btn primary', onclick: () => { end(true); sh.close(); } }, icon('plus'), t('addAnyway')));
     void import('../ui/pdftools').then((m) => m.onSheetClosed(sh.el, () => end(false)));
   });
 }
@@ -1771,7 +1771,7 @@ async function novelActions(box: HTMLElement, d: SourceDetails, hnd: Handle, gon
     const dl = downloads.get(dkey);
     if (offline) row.append(h('span', { class: 'hint src-offline' }, icon('check'), ` ${t('offlineReady')}`));
     else {
-      const bar = h('span'); const track = h('div', { class: 'progress-bar' }, bar);
+      const bar = h('span'); const track = h('div', { class: 'progress-bar', hidden: !dl }, bar);
       const label = h('span', { class: 'grow' }, dl ? t('fetchingChapters', { n: localDigits(dl.done), total: localDigits(dl.total) }) : have ? t('fetchChaptersRest', { n: localDigits(have), total: countChapters(total) }) : t('fetchChapters', { n: countChapters(total) }));
       const btn = h('button', { type: 'button', class: 'btn tonal src-file' }, icon(dl ? 'stop' : 'download'), label) as HTMLButtonElement;
       if (dl) bar.style.width = `${(dl.done / dl.total) * 100}%`;
@@ -1989,7 +1989,7 @@ async function shamelaActions(box: HTMLElement, d: SourceDetails, id: string, go
     const dl = downloads.get(bookId);
     if (offline) row.append(h('span', { class: 'hint src-offline' }, icon('check'), ` ${t('offlineReady')}`));
     else {
-      const bar = h('span'); const track = h('div', { class: 'progress-bar' }, bar); const label = h('span', { class: 'grow' }, dl ? t('fetchingPages', { n: localDigits(dl.done), total: localDigits(dl.total) }) : have ? t('fetchOfflineRest', { n: localDigits(have), total: localDigits(info!.pages) }) : t('fetchOffline', { n: localDigits(info!.pages) }));
+      const bar = h('span'); const track = h('div', { class: 'progress-bar', hidden: !dl }, bar); const label = h('span', { class: 'grow' }, dl ? t('fetchingPages', { n: localDigits(dl.done), total: localDigits(dl.total) }) : have ? t('fetchOfflineRest', { n: localDigits(have), total: localDigits(info!.pages) }) : t('fetchOffline', { n: localDigits(info!.pages) }));
       const btn = h('button', { type: 'button', class: 'btn tonal src-file' }, icon(dl ? 'stop' : 'download'), label) as HTMLButtonElement;
       if (dl) { bar.style.width = `${(dl.done / dl.total) * 100}%`; }
       btn.addEventListener('click', async () => {

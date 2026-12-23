@@ -145,6 +145,16 @@ function normTable(): string[] {
 const isLetter = (c: string) => /\p{L}/u.test(c);
 const isSpace = (code: number) => code === 32 || (code >= 9 && code <= 13) || code === 0xa0 || code === 0x1680 || (code >= 0x2000 && code <= 0x200a) || code === 0x2028 || code === 0x2029 || code === 0x202f || code === 0x205f || code === 0x3000 || code === 0xfeff;
 
+/** The words on both sides of what a search found, about `reach` letters each way: cut between two words, with «…» only
+ *  where something was left out. */
+export function wordsAround(before: string, after: string, reach = 60): { before: string; after: string } {
+  const flat = (x: string) => x.replace(/\s+/g, ' ');
+  let b = before.slice(-reach); if (before.length > reach) b = `… ${b.slice(b.indexOf(' ') + 1).trimStart()}`;
+  const end = after.lastIndexOf(' ', reach);
+  const a = after.length > reach ? `${after.slice(0, end > 0 ? end : reach).trimEnd()} …` : after.trimEnd();
+  return { before: flat(b).trimStart(), after: flat(a) };
+}
+
 /** Normalise text for search: case-fold, strip Arabic diacritics and tatweel,
  *  unify alef/yaa/taa-marbuta variants. Returns the string and a map from
  *  normalised index → original index. */

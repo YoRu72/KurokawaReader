@@ -207,7 +207,7 @@ pub fn push(app: &Option<AppHandle>) {
     push_now(app);
 }
 /// Progress only: sent now, or merged into one push a moment later.
-fn push_progress(app: &Option<AppHandle>) {
+pub fn push_progress(app: &Option<AppHandle>) {
     let action = gate().offer(false, now_ms(), EVERY_MS);
     match action {
         vt::PushAction::Now => push_now(app),
@@ -491,6 +491,11 @@ impl Jobs {
 
     /// The job run to its end (blocking).
     fn run(self: &Arc<Self>, id: &str) {
+        // (A live stream taken up again would write over what it had: that is made a video instead — vtlive.rs.)
+        if self.live_kept(id) {
+            self.live_done(id);
+            return;
+        }
         vtools::check_js();
         let t = match self.task(id) {
             Some(t) => t,
@@ -573,6 +578,7 @@ impl Jobs {
             }
         };
         self.lock().procs.insert(id.to_string(), lines.pid);
+        self.live_watch(id);
         // (Paused or removed while it started: ended now.)
         let st = self.task(id).and_then(|t| s_of(&t, "state"));
         if st.as_deref() != Some("downloading") {
@@ -595,6 +601,13 @@ impl Jobs {
         if trial {
             vtkeep::verdict(code == Some(0));
         }
+        // (Its place kept while what a live stream left is put together.)
+        self.lock().procs.insert(id.to_string(), 0);
+        if code != Some(0) && self.live_kept(id) {
+            self.live_done(id);
+            return;
+        }
+        self.lock().procs.remove(id);
         if self.lock().again.remove(id) {
             self.go(id);
             return;
@@ -669,6 +682,18 @@ impl Jobs {
             let (me, id2) = (self.clone(), id.to_string());
             tauri::async_runtime::spawn(async move { me.subs_again(&id2).await });
         }
+    }
+
+    fn live_done(self: &Arc<Self>, id: &str) {
+        {
+            let mut g = self.lock();
+            g.procs.remove(id);
+            g.again.remove(id);
+            g.gate.ended(id);
+        }
+        self.save();
+        push(&self.app);
+        self.pump();
     }
 
     /// The subtitles a site refused a finished video, asked for once more — they alone, beside it; the video is not
@@ -765,7 +790,9 @@ pub fn set_meta(m: &mut Map<String, Value>, k: &str, v: Option<Value>) {
 
 /// What the reader knows, put on the task (ytdlp.cjs lineReader's writes to `t`).
 fn apply(m: &mut Map<String, Value>, p: &vt::Progress, seen_bytes: bool) {
-    if seen_bytes {
+    // (A stream on the air: its size is read from its files, vtlive.rs.)
+    let live = m.get("meta").and_then(|x| s_of(x, "live")).map(|l| !l.is_empty()).unwrap_or(false);
+    if seen_bytes && !live {
         m.insert("done".into(), json!(p.done));
         m.insert("total".into(), json!(p.total));
         m.insert("downSpeed".into(), json!(p.speed));
@@ -1092,6 +1119,28 @@ mod tests {
         resume(&a);
         done(&a);
         done(&b);
+
+        // A stream on the air that broke off, one stopped by hand, one that gave nothing: what came is a file, done.
+        let live = |run: &str| {
+            let dir = vtools::dirs().data.join("videos").join(run);
+            id_of(&add(&json!({ "url": format!("https://onair.test/watch?v=live0000001&run={}", run), "dir": dir.to_string_lossy(), "title": run, "args": ["-f", "b"], "meta": { "live": "now" } })).unwrap()).to_string()
+        };
+        let kept = |t: &Value, run: &str| {
+            let f = vtools::dirs().data.join("videos").join(run).join(first_file(t));
+            assert!(f.is_file() && !first_file(t).ends_with(".part"), "{}", t);
+            assert_eq!(meta(t, "live"), Value::Null);
+        };
+        let t = done(&live("live-start"));
+        kept(&t, "live-start");
+        assert_eq!(meta(&t, "liveCut"), json!(true));
+        let id = live("live-now");
+        until(&id, "its size", |t| t["done"].as_u64().unwrap_or(0) > 0);
+        pause(&id);
+        let t = done(&id);
+        kept(&t, "live-now");
+        assert_eq!(meta(&t, "livePart"), json!(true));
+        let id = live("live-nothing");
+        assert_eq!(st(&until(&id, "nothing", |t| st(t) != "queued" && st(t) != "downloading")), "failed");
 
         // The app ended while one ran and one waited: both offered, or gone on with.
         let a = job("killed");

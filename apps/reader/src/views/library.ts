@@ -5,7 +5,7 @@ import { h, icon, iconButton, toast, hideToast, clear, coverColors, openSheet, a
 import { onBack } from '../ui/backstack';
 import { brandIcon } from '../ui/brandIcon';
 import { onHoldOrContext } from '../ui/hold';
-import { t, formatBytes, formatDate, countBooks, localDigits, formatDuration, getLang, countMinutes, countChapters, countVolumes, countPages, formatLabel, formatPercent, listSep, signed } from '../i18n';
+import { t, formatBytes, formatDate, countBooks, localDigits, getLang, countChapters, countVolumes, countPages, formatLabel, formatPercent, listSep, signed } from '../i18n';
 import { tagLabel, tagIcon } from '../ui/tags';
 import { partOf } from '../series';
 import { langKeyOf, languagesOf, langLabel } from '../booklang';
@@ -113,7 +113,8 @@ export function libraryView(): HTMLElement {
   // The downloads, a button of their own: a count on it while some run.
   const downloadsBtn = iconButton('download', t('downloads'), () => void import('../ui/downloadsheet').then((m) => m.downloadsSheet())); downloadsBtn.classList.add('tool-btn', 'downloads-btn');
   { const count = h('span', { class: 'count', hidden: true }); downloadsBtn.append(count);
-    void import('../downloads').then(({ downloadsNow, onDownloads }) => { const refresh = () => { const n = downloadsNow().filter((d) => d.state === 'running').length; count.hidden = !n; count.textContent = localDigits(n); downloadsBtn.classList.toggle('busy', n > 0); }; refresh(); const off = onDownloads(() => { if (!downloadsBtn.isConnected) { off(); return; } refresh(); }); }); }
+    // (At the start nothing runs yet — main.ts takes the kept ones up again a moment later —, so its 13 KB wait too.)
+    setTimeout(() => void import('../downloads').then(({ downloadsNow, onDownloads }) => { const refresh = () => { const n = downloadsNow().filter((d) => d.state === 'running').length; count.hidden = !n; count.textContent = localDigits(n); downloadsBtn.classList.toggle('busy', n > 0); }; refresh(); const off = onDownloads(() => { if (!downloadsBtn.isConnected) { off(); return; } refresh(); }); }), performance.now() < 4000 ? 2600 : 0); }
   let markIncognito = (): void => undefined;
   const browseBtn = iconButton('globe', t('sources'), () => navigate('/sources')); browseBtn.classList.add('tool-btn', 'browse-btn');
   // (A red mark on the Browse button while something new waits at the sources — new chapters or volumes.)
@@ -970,7 +971,7 @@ export function libraryView(): HTMLElement {
     const importChip = getSettings().importButton === 'chips' ? h('button', { type: 'button', class: 'chip add import-chip', 'aria-label': t('importBooks'), title: t('importBooks'), onclick: () => importMenu() }, icon('import'), h('span', null, t('importBooks'))) : null;
     if (!books.length) { if (importChip) chips.append(importChip); else chips.hidden = true; return; }
     const chip = (label: string, id: string | null, iconName?: IconName) => {
-      const c = h('button', { type: 'button', class: 'chip' + (activeFolder === id ? ' on' : ''), role: 'tab', 'aria-selected': String(activeFolder === id), dataset: { folder: id ?? '' }, onclick: () => openFolder(id) }, iconName ? icon(iconName) : null, h('span', null, label));
+      const c = h('button', { type: 'button', class: 'chip' + (activeFolder === id ? ' on' : ''), role: 'tab', 'aria-selected': String(activeFolder === id), dataset: { folder: id ?? '' }, onclick: () => openFolder(id) }, iconName ? icon(iconName) : null, h('span', { dir: 'auto' }, label));
       // Drop target for dragged books
       c.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('text/kr-book')) { e.preventDefault(); c.classList.add('drop'); } });
       c.addEventListener('dragleave', () => c.classList.remove('drop'));
@@ -1067,7 +1068,7 @@ export function libraryView(): HTMLElement {
       h('div', { class: 'resume-meta' },
         h('div', { class: 'eyebrow' }, t('continueReading')),
         h('div', { class: 'bt', dir: 'auto' }, last.title),
-        h('div', { class: 'sub' }, last.author ? h('bdi', null, last.author) : null, last.author ? ' · ' : null, h('bdi', null, formatPercent(pct))),
+        h('div', { class: 'sub' }, last.author ? h('span', { class: 'by', dir: 'auto' }, last.author) : null, h('span', null, last.author ? '· ' : null, h('bdi', null, formatPercent(pct)))),
         h('div', { class: 'bar' }, h('span', { style: { width: `${pct}%` } }))),
       h('button', { class: 'btn primary small', type: 'button', onclick: () => navigate(`/read/${last.id}`) }, icon('play'), t('open')));
   }
@@ -1079,7 +1080,7 @@ export function libraryView(): HTMLElement {
     heroGoal.hidden = !goal;
     if (!goal) return;
     heroGoal.append(
-      h('span', null, `${t('today')}: ${formatDuration(today)} · ${countMinutes(goal)}`),
+      h('span', null, `${t('today')}: ${t('goalProgress', { done: Math.round(today / 60000), goal })}`),
       h('div', { class: 'bar' }, h('span', { style: { width: `${Math.min(100, (today / (goal * 60000)) * 100)}%` } })));
   }
 

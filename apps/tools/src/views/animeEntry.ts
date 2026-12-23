@@ -230,8 +230,8 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     else if (st === 'queued' && ie?.inBatch && b?.taskId && b.fileIdx !== undefined && eng.setFiles) out.push(iconButton('top', t('epFirst'), () => void firstInBatch(b.taskId!, b.fileIdx!)));
     else if (st === 'gone' && aired) out.push(iconButton('refresh', t('epDownloadAgain'), () => torrentSheet(a!, n)));
     else if (aired || st !== 'none') out.push(ringOf(n, ie));
-    // (A computer's wider row: watching it now, the review and «seen» beside; a phone keeps them in the row's menu.)
-    if (aired && st !== 'downloaded' && st !== 'ondisk' && st !== 'partly') { const x = iconButton('play', t(sameBatch(`anime:${a!.id}`, 1, n) ? 'watchSameBatch' : 'epWatchNow'), () => playEp(n)); x.classList.add('ep-wide'); out.push(x); }
+    // (A computer's wider row: watching it now — not a file still waiting in its batch —, the review and «seen» beside; a phone keeps them in the row's menu.)
+    if (aired && st !== 'downloaded' && st !== 'ondisk' && st !== 'partly' && !(st === 'queued' && ie?.inBatch)) { const x = iconButton('play', t(sameBatch(`anime:${a!.id}`, 1, n) ? 'watchSameBatch' : 'epWatchNow'), () => playEp(n)); x.classList.add('ep-wide'); out.push(x); }
     if (aired) { const x = iconButton('more', t('reviewThisEp'), () => openNote(n)); x.replaceChildren(reviewIcon()); x.classList.add('ep-note-btn', 'ep-wide'); if (noted) { x.classList.add('on'); x.setAttribute('aria-pressed', 'true'); } out.push(x); }
     { const e = a!.entry; const x = iconButton(seen ? 'check' : 'circle', seen ? t('animeSeen') : t('animeMarkSeen'), () => (seen && e ? unmark(e, n) : void saveEntry({ ...(e ?? { status: 'CURRENT', progress: 0, score: 0, startedAt: al.today() }), progress: seen ? n - 1 : n, ...(n === a!.episodes && !seen ? { status: 'COMPLETED', completedAt: al.today() } : {}) }, e))); x.classList.add('ep-wide'); out.push(x); }
     if (aired) out.push(iconButton('more', t('epRowMenu'), (ev) => rowMenu(n, epTitle, ie, seen, ev, noted)));

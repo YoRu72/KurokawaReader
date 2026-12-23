@@ -80,7 +80,7 @@ export const ar: Strings = {
   sortAuthor: 'المؤلف',
   continueReading: 'متابعة القراءة',
   unknownAuthor: 'مؤلف غير معروف',
-  deleteConfirm: 'هل تريد حذف الكتب المحددة من المكتبة؟ (العدد: {n}) ستُحذف ملفاتها من هذا الجهاز، ولا يمكن التراجع عن هذا.', deleteConfirmMany: 'هل تريد حذف هذه الكتب من المكتبة؟ (العدد: {n}) ستُحذف ملفاتها من هذا الجهاز، ولا يمكن التراجع عن هذا.',
+  deleteConfirm: 'هل تريد حذف الكتب المحددة من المكتبة؟ (العدد: {n}) ستُحذف ملفاتها من هذا الجهاز، ولا يمكن التراجع عن هذا.', 
   bookDetails: 'التفاصيل',
   format: 'الصيغة',
   size: 'الحجم',
@@ -387,15 +387,15 @@ export const ar: Strings = {
   migrated: 'تم النقل إلى {source}. الفصول المتطابقة: {n} من {total}',
   glossary: 'قائمة مصطلحات الترجمة',
   glossaryAdd: 'إضافة مصطلح',
-  glossaryEdit: 'تعديل المصطلح',
+  
   glossaryAddSelection: 'إضافة إلى قائمة المصطلحات',
   glossaryFrom: 'المصطلح',
   glossaryTo: 'يُترجم دائمًا إلى',
-  glossaryToHint: 'مثل اسم تكتبه كما تحب',
-  glossaryHint: 'يستخدمها مترجم الذكاء الاصطناعي: يُترجم المصطلح هكذا أينما ورد.',
-  glossaryAbout: 'أسماء ومصطلحات يترجمها مترجم الذكاء الاصطناعي بالطريقة نفسها دائمًا، في كتاب واحد أو في كل الكتب، فتبقى أسماء الشخصيات ثابتة في كل الفصول.',
+  
+  
+  
   glossaryNone: 'لا توجد مصطلحات بعد. حدّد اسمًا في كتاب، ثم «المزيد» ← «إضافة إلى قائمة المصطلحات».',
-  glossarySaved: 'تم حفظ المصطلح',
+  
   discover: 'استكشاف',
   discoverTrending: 'الروايات الخفيفة الرائجة',
   discoverPopular: 'الأكثر شعبية',
@@ -480,7 +480,7 @@ export const ar: Strings = {
   sharePage: 'مشاركة الصفحة',
   pagesGrid: 'الصفحات',
   pageSaved: 'تم حفظ الصفحة',
-  imageSaved: 'تم حفظ الصورة',
+  
   shareUnavailable: 'المشاركة غير متاحة هنا، لذلك حُفظ الملف.',
 
   // أدوات التحديد
@@ -503,11 +503,11 @@ export const ar: Strings = {
   folderName: 'اسم المجلد',
   allBooks: 'كل الكتب',
   moveToFolder: 'نقل إلى مجلد',
-  removeFromFolder: 'إزالة من المجلد',
+  
   deleteFolder: 'حذف المجلد',
   deleteFolderConfirm: 'هل تريد حذف المجلد «{name}»؟ تبقى الكتب في المكتبة.',
   renameFolder: 'إعادة تسمية المجلد',
-  dropOnFolder: 'أفلت الكتاب على مجلد لنقله',
+  
   emptyFolder: 'هذا المجلد فارغ',
   importHere: 'إضافة إلى هذا المجلد',
   noFolder: 'بلا مجلد',
@@ -554,7 +554,7 @@ export const ar: Strings = {
   bookPageAlways: 'دائمًا',
   bookPageNever: 'أبدًا',
   anilistEnable: 'التتبع على AniList',
-  anilistHowTo: 'أنشئ عميل API في AniList (بأي اسم، ورابط إعادة التوجيه: https://anilist.co/api/v2/oauth/pin) وضع معرّفه هنا، ثم سجّل الدخول، فيربط التطبيق الحساب تلقائيًا. (في متصفح الويب، الصق رمز الوصول الذي يعرضه AniList.)',
+  
   anilistSignInWindow: 'سجّل الدخول إلى AniList. ستُغلق هذه النافذة تلقائيًا ويُربط الحساب',
   anilistClientId: 'معرّف العميل (Client ID)',
   anilistNeedClient: 'أدخل معرّف العميل أولًا',
@@ -563,7 +563,7 @@ export const ar: Strings = {
   anilistLink: 'ربط الحساب',
   anilistUnlink: 'إلغاء الربط',
   anilistLinkedAs: 'مرتبط باسم {name}',
-  anilistLinkFirst: 'اربط حسابك في AniList من الإعدادات أولًا',
+  
   trackTurnOn: 'فعّل التتبع على AniList من الإعدادات أولًا',
   trackAddFirst: 'أضف جزءًا إلى المكتبة أولًا، ثم فعّل تتبعه',
   anilistAutoProgress: 'إرسال الفصول المقروءة كتقدم في القراءة',
@@ -607,8 +607,8 @@ export const ar: Strings = {
   readOf: 'المقروء: {n}',
   markReadUpTo: 'تحديد كمقروء حتى هنا',
   markUnreadFrom: 'تحديد كغير مقروء من هنا',
-  markAllRead: 'تحديد الكل كمقروء',
-  markAllUnread: 'تحديد الكل كغير مقروء',
+  
+  
   digitsPref: 'الأرقام',
   digitsAuto: 'حسب السياق',
   sizeUnitsPref: 'وحدات الحجم',
@@ -741,7 +741,7 @@ export const ar: Strings = {
   checking: 'جارٍ التحقق…',
   upToDate: 'لديك أحدث إصدار',
   updateAvailable: 'يتوفر تحديث: {v}',
-  updateAvailableShort: 'يتوفر التحديث {v}',
+  
   autoCheck: 'التحقق تلقائيًا عند الاتصال بالإنترنت',
   downloadInstall: 'تنزيل وتثبيت',
   downloading: 'جارٍ التنزيل: {p}٪',
@@ -870,7 +870,7 @@ export const ar: Strings = {
   ankiDoneToday: 'أحسنت! أنهيت هذه الرزمة حاليًا.',
   ankiStudy: 'بدء الدراسة',
   ankiSubdeck: 'رزمة فرعية',
-  ankiTotal: 'البطاقات: {n}',
+  
   ankiStudied: 'المدروسة: {n}',
   ankiMature: 'الراسخة: {n}',
   ankiShowAnswer: 'إظهار الإجابة',
@@ -895,7 +895,7 @@ export const ar: Strings = {
   kaishiBody: '1500 كلمة يابانية أساسية مع جمل وصوت وصور (≈ 104 م.ب).',
   hskBody: 'مفردات HSK للصينية المندرينية (HSK الجديد 2025) مع الصوت.',
   openInBrowser: 'فتح صفحة التنزيل',
-  downloadingDeck: 'جارٍ تنزيل الرزمة… {p}٪',
+  
   storageAppTotal: 'يستخدم التطبيق {size}',
   storageBooks: 'الكتب: {n}، في مكانها: {linked}، منسوخة داخل التطبيق: {copied} ({size})',
   storageCache: 'الذاكرة المؤقتة {size}',
@@ -988,7 +988,7 @@ export const ar: Strings = {
   aiModel: 'النموذج',
   aiBaseUrl: 'عنوان API (للخوادم المخصصة)',
   aiPrompt: 'تعليمات المترجم',
-  resetPrompt: 'التعليمات الافتراضية',
+  
   getKey: 'الحصول على مفتاح',
   translatorOn: 'تمت الترجمة',
   translatorOff: 'النص الأصلي',
@@ -1019,7 +1019,7 @@ export const ar: Strings = {
   glossFolderOn: "يستخدم هذا الكتاب أسماء المجلد الآن",
   glossFolderOff: "لم يعد هذا الكتاب يستخدم المجلد",
   glossRename: "إعادة التسمية",
-  glossFolderDeleteAsk: "هل تريد حذف المجلد «{name}» وأسمائه؟",
+  
   glossBookToFolder: "إنشاء مجلد من أسماء هذا الكتاب (لأجزائه الأخرى)",
   anilistLinkTitle: "ربط AniList",
   anilistSignInWith: "تسجيل الدخول بحساب AniList",
@@ -1048,7 +1048,7 @@ export const ar: Strings = {
   trKeepBookHint: "يُفتح الكتاب مترجمًا كل مرة، حتى بدون إنترنت، من الترجمات المحفوظة على هذا الجهاز. فعّل الترجمة أو عطّلها كما تشاء، وسيُفتح الكتاب كما تركته.",
   trKept: "تم حفظ الترجمة مع هذا الكتاب",
   trNotKept: "لم تعد الترجمة محفوظة مع هذا الكتاب",
-  glossAll: "الكل",
+  
   glossPeople: "الشخصيات",
   glossPlaces: "الأماكن",
   glossGroups: "الجماعات",
@@ -1058,7 +1058,7 @@ export const ar: Strings = {
   glossAuto: "إضافة الأسماء تلقائيًا",
   glossAutoHint: "أثناء الترجمة، تُضاف الشخصيات والأماكن والمصطلحات إلى قائمة مصطلحات هذا الكتاب، فتُترجم بالشكل نفسه في كل مكان. يمكنك تعديل أي منها هنا.",
   glossAutoBadge: "أضافه المترجم",
-  glossThisBook: "هذا الكتاب",
+  
   glossEveryBook: "كل الكتب",
   glossAutoAdded: "أُضيفت أسماء إلى قائمة المصطلحات (العدد: {n})",
   trTitles: "العناوين",
@@ -1158,7 +1158,7 @@ export const ar: Strings = {
   systemFontsBody: 'يمكن استخدام الخطوط المثبتة على هذا الحاسوب مباشرة.',
   browseFonts: 'البحث عن خطوط على الإنترنت',
   openAs: 'فتح كـ…',
-  openAsFont: 'خط (يُضاف إلى خطوطك)',
+  
   openAsFontsZip: 'خطوط (كل ملفات TTF/OTF بداخله)',
   openAsBook: 'كتاب / قصة مصورة',
   fontsAdded: 'تمت إضافة خطوط (العدد: {n})',
@@ -1467,7 +1467,7 @@ export const ar: Strings = {
   updatesSectionBody: 'عند فتح التطبيق أو العودة إليه، يتحقق من صدور فصول وأجزاء جديدة للروايات والسلاسل التي تتابعها من مصادرك. وتظهر علامة حمراء على «التصفح» عند وجود جديد.',
   updOnlyOngoing: 'تخطي الروايات المكتملة',
   updAutoFetch: 'تنزيل الفصول الجديدة فور العثور عليها',
-  extUpdatedAuto: 'تم تحديثها تلقائيًا',
+  
   libraryOptions: 'المكتبة',
   displayMode: 'العرض',
   readingStatus: 'حالة القراءة',
@@ -1552,7 +1552,7 @@ export const ar: Strings = {
   toolToImages: "PDF إلى صور",
   toolToImagesSub: "الصفحات بصيغة PNG أو JPEG",
   addImages: "إضافة صور",
-  addPdfs: "إضافة ملفات PDF",
+  
   fromLibrary: "من المكتبة",
   fromDevice: "من هذا الجهاز",
   pageSize: "مقاس الصفحة",
@@ -1577,8 +1577,8 @@ export const ar: Strings = {
   deleteSelected: "حذف المحدد",
   saveChanges: "حفظ مع هذه التغييرات",
   rotatePage: "تدوير",
-  moveEarlier: "تقديم",
-  moveLater: "تأخير",
+  
+  
   notProtected: "ليس لهذا الملف كلمة مرور ولا قيود.",
   imageFormat: "الصيغة",
   resolution: "الدقة",
@@ -1728,16 +1728,16 @@ export const ar: Strings = {
   borrowOnly: 'هذا الكتاب في مكتبة الإعارة: يمكن استعارته من archive.org، ولا يمكن تنزيله.',
   noFilesOffered: 'لا يوجد ملف متاح لهذا الكتاب.',
   folderAdded: 'تمت إضافة «{name}»: مجلد ويب تتصفحه من المصادر.',
-  webFolder: 'مجلد ويب',
+  
   folderSourceDesc: 'مجلد كتب على الويب: تظهر سلاسله كأغلفة، ولكل سلسلة صفحة بأجزائها (الغلاف والفهرس والنسخ)، تُنزّل واحدًا واحدًا أو كلها معًا. مع فهرس بكل الملفات للبحث في المجلد كله.',
   fileKinds: 'أنواع الملفات',
   sortName: 'حسب الاسم',
   sortNewest: 'الأحدث أولًا',
   sortBiggest: 'الأكبر أولًا',
-  allFilesHere: 'كل الملفات هنا',
+  
   searchResultsIn: 'النتائج: {n}',
   folderPath: 'المجلد',
-  filesN: 'الملفات',
+  
   fileName: 'الملف',
   fileSize: 'الحجم',
   fileDate: 'التاريخ',
@@ -1909,7 +1909,7 @@ export const ar: Strings = {
   removeRepo: 'إزالة المستودع',
   removeRepoConfirm: 'هل تريد إزالة «{name}» وإضافاته؟ تبقى الروايات الموجودة في المكتبة، لكن لن تتمكن من قراءتها من الموقع.',
   repoRemoved: 'تمت إزالة المستودع.',
-  repoStats: 'الإضافات التي تعمل هنا: {n}',
+  
   repoStatsNotRunnable: 'مصادر روايات لتطبيق {app} لا تعمل هنا (العدد: {n})',
   repoStatsOther: 'إضافات لتطبيق {app} لا تعمل هنا (العدد: {n})',
   repoNoNovels: 'لا توجد مصادر روايات في مستودع {app} هذا.',
@@ -2023,10 +2023,10 @@ export const ar: Strings = {
   localTry: "تجربة",
   download: "تنزيل",
   archives: 'الأرشيفات', archivesHint: 'افتح أرشيفًا لترى محتوياته وتستخرجها، أو أنشئ ملف ZIP. ويمكن استخراج ملفات ZIP مع تقليص الأرشيف عندما تكون المساحة قليلة.',
-  extract: 'استخراج…', extractNow: 'استخراج', extractTo: 'الاستخراج إلى', extractNewFolder: 'مجلد باسم الأرشيف', extractHere: 'بجانب الأرشيف', extractElsewhere: 'مكان آخر…', chooseFolder: 'اختر مجلدًا', existingFiles: 'الملفات الموجودة بالفعل', replaceFiles: 'استبدال', skipFiles: 'تخطي', keepBoth: 'الاحتفاظ بكليهما',
+  extract: 'استخراج…', extractNow: 'استخراج', extractTo: 'الاستخراج إلى', extractNewFolder: 'مجلد باسم الأرشيف', extractElsewhere: 'مكان آخر…', chooseFolder: 'اختر مجلدًا', existingFiles: 'الملفات الموجودة بالفعل', replaceFiles: 'استبدال', skipFiles: 'تخطي', keepBoth: 'الاحتفاظ بكليهما',
   extractInPlace: 'الاستخراج مع تقليص الأرشيف', extractInPlaceHint: 'يصغر الأرشيف كلما استُخرجت ملفاته، فلا تحتاج إلا إلى مساحة الملفات نفسها. وإن توقف في المنتصف يمكن إكماله لاحقًا.', deleteArchiveAfter: 'حذف الأرشيف بعد الاستخراج', extracting: 'جارٍ الاستخراج…', extracted: 'تم الاستخراج: {n}', extractContinue: 'متابعة الاستخراج', extractResumable: 'مستخرج جزئيًا', extractPausedInPlace: 'توقف الاستخراج. بقي الأرشيف كما هو ويمكن المتابعة لاحقًا', 
   notAnArchive: 'لا يستطيع التطبيق فتح هذا الملف كأرشيف.', encrypted: 'مشفر', password: 'كلمة المرور', passwordNeeded: 'هذا الأرشيف محمي بكلمة مرور.', wrongPassword: 'كلمة المرور غير صحيحة.', noSpace: 'لا توجد مساحة كافية على القرص.', openArchive: 'فتح أرشيف', createZip: 'إنشاء ملف zip', zipping: 'جارٍ الضغط…', zipped: 'تم إنشاء {name} ({size})',
-  otherApps: 'تطبيقات كروكاوا الأخرى', otherAppsHint: 'تشترك التطبيقات في المظهر، وربط AniList، ومستودع الإضافات.', appTools: 'أدوات كروكاوا', appToolsDesc: 'التنزيلات والتورنت والبث، مع إضافات للأنمي والترجمات والأرشيفات.', appInstalled: 'مثبت · فتح', appGet: 'تنزيل', appOpenReleases: 'فتح صفحة الإصدارات', appInstallerOpened: 'تم إرسال التطبيق إلى برنامج التثبيت',   alreadyThere: 'موجودة بالفعل: {n}', archiveContents: 'المحتويات', archiveDamaged: 'ملفات تالفة: {names}. لم يُحذف شيء.', archiveDuplicate: 'يتكرر «{name}» في هذا الأرشيف، لذلك لا يمكن استخراجه مع التقليص.', archiveRestore: 'التراجع واستعادة الأرشيف', archiveRestored: 'عاد الأرشيف سليمًا، وفيه ما لم يُستخرج بعد ({n}).', archiveRestoredTar: 'عاد الأرشيف صالحًا للاستخدام بما بقي فيه.', archiveSfvBad: 'فشل فحص ‎.sfv‎: {names}. لم يتغير شيء.', archiveTest: 'فحص', archiveTestOk: 'كل الملفات سليمة ({n}).', archiveTesting: 'جارٍ الفحص…', archiveUnsafe: 'رُفض هذا الأرشيف: سيُستخرج «{name}» خارج المجلد.', archiveVerifyFirst: 'التحقق أولًا', archiveVerifyFirstHint: 'تُفحص بصمة كل ملف قبل تقليص الأرشيف. مفيد للتنزيلات التي يصعب الحصول عليها مرة أخرى.', extractHereSmart: 'هنا (في مجلد إذا احتوى على عدة عناصر)', planAfter: 'المساحة المتاحة بعد الاستخراج', planFree: 'المساحة المتاحة الآن', planInPlace: 'المساحة اللازمة مع التقليص', planInPlaceChosen: 'المساحة لا تكفي إلا للاستخراج مع التقليص: يصغر الأرشيف كلما استُخرجت ملفاته.', planNoFit: 'لا توجد مساحة كافية، حتى مع تقليص الأرشيف. لن يتغير شيء.', planNormal: 'المساحة اللازمة للاستخراج العادي',
+  appGet: 'تنزيل',   alreadyThere: 'موجودة بالفعل: {n}', archiveContents: 'المحتويات', archiveDamaged: 'ملفات تالفة: {names}. لم يُحذف شيء.', archiveDuplicate: 'يتكرر «{name}» في هذا الأرشيف، لذلك لا يمكن استخراجه مع التقليص.', archiveRestore: 'التراجع واستعادة الأرشيف', archiveRestored: 'عاد الأرشيف سليمًا، وفيه ما لم يُستخرج بعد ({n}).', archiveRestoredTar: 'عاد الأرشيف صالحًا للاستخدام بما بقي فيه.', archiveSfvBad: 'فشل فحص ‎.sfv‎: {names}. لم يتغير شيء.', archiveTest: 'فحص', archiveTestOk: 'كل الملفات سليمة ({n}).', archiveTesting: 'جارٍ الفحص…', archiveUnsafe: 'رُفض هذا الأرشيف: سيُستخرج «{name}» خارج المجلد.', archiveVerifyFirst: 'التحقق أولًا', archiveVerifyFirstHint: 'تُفحص بصمة كل ملف قبل تقليص الأرشيف. مفيد للتنزيلات التي يصعب الحصول عليها مرة أخرى.', extractHereSmart: 'هنا (في مجلد إذا احتوى على عدة عناصر)', planAfter: 'المساحة المتاحة بعد الاستخراج', planFree: 'المساحة المتاحة الآن', planInPlace: 'المساحة اللازمة مع التقليص', planInPlaceChosen: 'المساحة لا تكفي إلا للاستخراج مع التقليص: يصغر الأرشيف كلما استُخرجت ملفاته.', planNoFit: 'لا توجد مساحة كافية، حتى مع تقليص الأرشيف. لن يتغير شيء.', planNormal: 'المساحة اللازمة للاستخراج العادي',
   copyPrompt: "نسخ التعليمات",
   glossCopyAll: "نسخ قائمة المصطلحات كاملة",
   glossPasted: "المصطلحات المضافة: {n}",

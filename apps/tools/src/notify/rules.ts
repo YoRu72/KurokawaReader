@@ -2,8 +2,8 @@
 // behind the bell only, or nowhere yet. Pure: the same table is read by the phone's part (KtLookRules.java) and by the
 // computer's (noticelogic.rs) — tests/data/notify/where.tsv holds them together.
 
-export type Kind = 'chapters' | 'episodes' | 'done' | 'failed' | 'site' | 'lists' | 'app' | 'test';
-export const KINDS: readonly Kind[] = ['chapters', 'episodes', 'done', 'failed', 'site', 'lists', 'app', 'test'];
+export type Kind = 'chapters' | 'episodes' | 'videos' | 'done' | 'failed' | 'site' | 'lists' | 'app' | 'test';
+export const KINDS: readonly Kind[] = ['chapters', 'episodes', 'videos', 'done', 'failed', 'site', 'lists', 'app', 'test'];
 export type ActId = 'open' | 'read' | 'markRead' | 'play' | 'download' | 'again' | 'folder' | 'signin' | 'install' | 'later';
 export const ACTS: readonly ActId[] = ['open', 'read', 'markRead', 'play', 'download', 'again', 'folder', 'signin', 'install', 'later'];
 export interface Act { id: ActId; arg?: string }
@@ -12,7 +12,7 @@ export interface Item { k: string; n?: number; s?: number; t?: string; d?: unkno
 export interface Note {
   kind: Kind; /** The same key again is the same notice: what is new joins it. */ key: string; title: string;
   /** The app's page it leads to. */ open: string; /** Words of its own; else they are made of `items`. */ text?: string;
-  items?: Item[]; /** How many there are, where `items` is only a part. */ count?: number; pic?: string; acts?: Act[]; /** Only for adults: taken away when those are hidden. */ adult?: boolean;
+  items?: Item[]; /** How many there are, where `items` is only a part. */ count?: number; pic?: string; acts?: Act[]; /** Not before this time (ms): something that is known to begin then. */ when?: number; /** Only for adults: taken away when those are hidden. */ adult?: boolean;
 }
 
 /** `lock`: no names on the lock screen. `hide`: none anywhere. `quiet`: without a sound between two times of the day

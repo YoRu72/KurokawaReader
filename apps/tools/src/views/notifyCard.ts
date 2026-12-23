@@ -25,7 +25,7 @@ export async function notifyRows(): Promise<HTMLElement> {
   noticeStyle(); const box = h('div', { class: 'nt-rows' }), has = (x: string): boolean => getSettings().addons.includes(x), phone = out().name === 'android';
   // (New chapters have their switch in the manga section's own settings too: it is the same one.)
   const manga = has('manga') ? (await import('../manga/updates')).updatePrefs : null; let acc = await access(), look: { last?: number; manga?: boolean } | null = null;
-  const kinds: [Kind, Key][] = [...(manga ? [['chapters', 'ntChapters'] as [Kind, Key]] : []), ...(has('anime') || has('tv') ? [['episodes', 'ntEpisodes'] as [Kind, Key]] : []), ['done', 'ntDone'], ['failed', 'ntFailed'], ...(manga ? [['site', 'ntSites'] as [Kind, Key]] : []), ['lists', 'ntLists'], ['app', 'ntApp']];
+  const kinds: [Kind, Key][] = [...(manga ? [['chapters', 'ntChapters'] as [Kind, Key]] : []), ...(has('anime') || has('tv') ? [['episodes', 'ntEpisodes'] as [Kind, Key]] : []), ...(has('video') ? [['videos', 'ntVideos'] as [Kind, Key]] : []), ['done', 'ntDone'], ['failed', 'ntFailed'], ...(manga ? [['site', 'ntSites'] as [Kind, Key]] : []), ['lists', 'ntLists'], ['app', 'ntApp']];
   const isOn = (k: Kind): boolean => (k === 'chapters' ? !!manga?.get().notify : !notePrefs().off.includes(k));
   const turn = (k: Kind, on: boolean): void => {
     if (k === 'chapters') manga?.edit((p) => ({ ...p, notify: on })); else { const off = notePrefs().off.filter((x) => x !== k); setNotePrefs({ off: on ? off : [...off, k] }); }

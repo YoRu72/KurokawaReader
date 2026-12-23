@@ -120,8 +120,8 @@ function afterUpdate(): void {
 export function versionNotes(list: ReleaseInfo[]): HTMLElement {
   return h('div', { class: 'upd-versions' }, ...list.slice(0, 15).map((r, i) => {
     const items = whatsNew(r.notes);
-    return h('details', { class: 'upd-version', open: i === 0 }, h('summary', null, h('b', { dir: 'ltr' }, r.version), r.publishedAt ? h('small', null, formatDate(Date.parse(r.publishedAt))) : null),
-      items.length ? h('ul', { class: 'upd-notes' }, ...items.map((l) => h('li', { dir: 'auto' }, l))) : h('p', null, t('updNoNotes')));
+    return h('details', { class: 'fold upd-version', open: i === 0 }, h('summary', null, h('b', { dir: 'ltr' }, r.version), r.publishedAt ? h('small', null, formatDate(Date.parse(r.publishedAt))) : null),
+      items.length ? h('ul', { class: 'upd-notes', dir: 'auto' }, ...items.map((l) => h('li', null, l))) : h('p', null, t('updNoNotes')));
   }));
 }
 

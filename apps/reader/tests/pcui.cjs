@@ -22,7 +22,7 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     // (A computer shows one section at a time: Appearance picked from the side list.)
     await p.locator('.settings-nav .chip', { hasText: /Appearance|المظهر/ }).first().click(); await p.waitForTimeout(200);
     check(`${lang}: one section shown at a time`, (await p.$$eval('.settings-body > .card:not([hidden])', (e) => e.length)) === 1);
-    const btn = p.locator('.segmented button', { hasText: /^(120|١٢٠)%$/ }).first();
+    const btn = p.locator('.segmented button', { hasText: /^(120|١٢٠)\P{L}?[%٪]$/u }).first();
     if (!(await btn.count())) console.log('segmented:', await p.$$eval('.segmented button', (e) => e.slice(0, 12).map((x) => x.textContent)));
     const has = await btn.count(); if (has) await btn.click({ force: true });
     check(`${lang}: Appearance sets the interface size`, has > 0 && (await p.evaluate(() => window.__zoom.at(-1))) === 1.2, await p.evaluate(() => window.__zoom.slice(-3)));

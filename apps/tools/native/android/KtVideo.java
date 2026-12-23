@@ -186,12 +186,14 @@ final class KtVideo {
     /** As above, given up after INFO_TIMEOUT_MS (yt-dlp's process ended), or when `token` is cancelled. */
     static String info(Context ctx, String url, boolean playlist, String cookieJar, String token) throws Exception { return info(ctx, url, playlist, cookieJar, token, null); }
     /** As above; `items`: only so much of a list («1:100»). */
-    static String info(Context ctx, String url, boolean playlist, String cookieJar, String token, String items) throws Exception {
-        init(ctx); fresh(ctx);
+    static String info(Context ctx, String url, boolean playlist, String cookieJar, String token, String items) throws Exception { return info(ctx, url, playlist, cookieJar, token, items, false); }
+    /** As above; `upcoming`: a page that said it has not begun, asked for when it does (a page without a video is an answer then; not kept). */
+    static String info(Context ctx, String url, boolean playlist, String cookieJar, String token, String items, boolean upcoming) throws Exception {
+        if (url.startsWith("-")) throw new Exception("ERROR: not a link"); init(ctx); fresh(ctx);
         // (A page that does not answer let go of after 15 s a try; a known extractor error tried once more, not three times — as on the desktop.)
         YoutubeDLRequest r = new YoutubeDLRequest(url); r.addOption("-J"); r.addOption("--no-warnings"); r.addOption("--socket-timeout", "15"); r.addOption("--extractor-retries", "1"); 
         // (A list always only flat — a channel's page asked for as a video read every one of its videos, for minutes —; one video never walks its list.)
-        r.addOption("--flat-playlist"); if (!playlist) r.addOption("--no-playlist"); if (KtVideoFiles.itemsOk(items)) r.addOption("--playlist-items", items);
+        r.addOption("--flat-playlist"); if (!playlist) r.addOption("--no-playlist"); if (upcoming) r.addOption("--ignore-no-formats-error"); if (KtVideoFiles.itemsOk(items)) r.addOption("--playlist-items", items);
         if (cookieJar != null && !cookieJar.isEmpty()) { try { r.addOption("--cookies", KtCookies.disposable(ctx, cookieJar).getAbsolutePath()); } catch (Exception e) { Log.w(TAG, "cookie jar: " + e); } }
         final String pid = "info-" + infoSeq.incrementAndGet(); if (token != null && !token.isEmpty()) infoProcs.put(token, pid);
         java.util.concurrent.Future<YoutubeDLResponse> f = infoRun.submit(() -> execute(ctx, r, pid, null));
@@ -202,7 +204,7 @@ final class KtVideo {
         finally { if (token != null) infoProcs.remove(token); }
         String out = res.getOut();
         // (One video's answer kept a few minutes, for the download that follows.)
-        if (!playlist && out != null && out.length() < (48 << 20) && !isList(out)) { try { File d = infoDir(ctx); d.mkdirs(); File[] old = d.listFiles(); if (old != null) for (File o : old) if (System.currentTimeMillis() - o.lastModified() > INFO_FRESH_MS * 2) o.delete(); java.nio.file.Files.write(new File(d, infoId(url, false, cookieJar) + ".json").toPath(), out.getBytes(java.nio.charset.StandardCharsets.UTF_8)); } catch (Exception e) { Log.w(TAG, "info kept: " + e); } }
+        if (!playlist && !upcoming && out != null && out.length() < (48 << 20) && !isList(out)) { try { File d = infoDir(ctx); d.mkdirs(); File[] old = d.listFiles(); if (old != null) for (File o : old) if (System.currentTimeMillis() - o.lastModified() > INFO_FRESH_MS * 2) o.delete(); java.nio.file.Files.write(new File(d, infoId(url, false, cookieJar) + ".json").toPath(), out.getBytes(java.nio.charset.StandardCharsets.UTF_8)); } catch (Exception e) { Log.w(TAG, "info kept: " + e); } }
         return out;
     }
     /** Whether an answer is a list's (in a text of the page a quotation mark is written «\\"»: these words are never one's). */
@@ -217,8 +219,8 @@ final class KtVideo {
     /** The audio format a download converts to (for the phase's words), by download id. */
     static final java.util.Map<String, String> audioFmt = new java.util.concurrent.ConcurrentHashMap<>();
     /** The flags the page's argument builder (src/downloads/videoArgs.ts) writes, and those that take no value: a list with any other is refused. */
-    private static final java.util.Set<String> ALLOWED = new java.util.HashSet<>(java.util.Arrays.asList("-f", "-S", "--merge-output-format", "--remux-video", "-x", "--audio-format", "--audio-quality", "--embed-thumbnail", "--convert-thumbnails", "--embed-metadata", "--parse-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--sub-langs", "--embed-subs", "--convert-subs", "--sub-format", "-k", "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--sponsorblock-remove", "--sponsorblock-mark", "--download-sections", "--add-header", "--no-playlist", "--yes-playlist", "--playlist-items", "-o", "-N", "--http-chunk-size", "--retries", "--fragment-retries", "--throttled-rate", "--buffer-size", "--ignore-errors", "--force-keyframes-at-cuts", "--sleep-subtitles"));
-    private static final java.util.Set<String> ALONE = new java.util.HashSet<>(java.util.Arrays.asList("-x", "-k", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--embed-subs", "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist", "--ignore-errors", "--force-keyframes-at-cuts"));
+    private static final java.util.Set<String> ALLOWED = new java.util.HashSet<>(java.util.Arrays.asList("-f", "-S", "--merge-output-format", "--remux-video", "-x", "--audio-format", "--audio-quality", "--embed-thumbnail", "--convert-thumbnails", "--embed-metadata", "--parse-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--sub-langs", "--embed-subs", "--convert-subs", "--sub-format", "-k", "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--sponsorblock-remove", "--sponsorblock-mark", "--download-sections", "--add-header", "--no-playlist", "--yes-playlist", "--playlist-items", "-o", "-N", "--http-chunk-size", "--retries", "--fragment-retries", "--throttled-rate", "--buffer-size", "--ignore-errors", "--force-keyframes-at-cuts", "--sleep-subtitles", "--live-from-start"));
+    private static final java.util.Set<String> ALONE = new java.util.HashSet<>(java.util.Arrays.asList("-x", "-k", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--embed-subs", "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist", "--ignore-errors", "--force-keyframes-at-cuts", "--live-from-start"));
     /** The page's finished argument list checked: only known flags, values that are not flags, «-o» patterns inside the download folder. Null when it fails. */
     static java.util.List<String> vet(org.json.JSONArray a) {
         if (a == null || a.length() > 200) return null;
@@ -273,7 +275,8 @@ final class KtVideo {
                 if (out != null && meta.has("bilingual")) { try { bilingual(out, meta.optString("bilingual")); } catch (Throwable e) { Log.w(TAG, "bilingual", e); } }
                 return out;
             } catch (Exception e) {
-                if (cancelled(id)) throw e;
+                if (wrote.get(id) != null) KtVideoLive.endRest(wrote.get(id));
+                if (cancelled(id) || liveLeft(dir, wrote.get(id) == null ? null : KtVideoFiles.rel(dir, wrote.get(id)), meta) != null) throw e;   // (a live stream started anew writes over what it had: the engine makes a video of that)
                 String err = String.valueOf(e.getMessage()), kind = KtVideoNext.kind(err), ran = ranWith.get(id); if (ran == null) ran = String.valueOf(KtYtdlp.versionOf(bin(ctx)));
                 if (first == null) first = e;   // (what is told in the end: the run as asked, not the last thing tried)
                 for (boolean again = false; !again; ) {
@@ -342,6 +345,22 @@ final class KtVideo {
     private static final java.util.Set<String> stopped = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
     private static boolean cancelled(String id) { return stopped.remove(id); }
     /** Before a run: a stop asked while none was under way is forgotten (it would end the next at its first fault). */
+    /** What a live download (`meta.live`) that did not end by itself left in its folder; null: no such one, or nothing arrived. */
+    static KtVideoLive.Kept liveLeft(File dir, String own, JSONObject meta) {
+        if (own == null || meta == null || meta.optString("live").isEmpty()) return null; File[] fs = new File(dir, KtVideoFiles.folder(own)).listFiles(); if (fs == null) return null;
+        java.util.List<String> names = new java.util.ArrayList<>(); java.util.List<Long> sizes = new java.util.ArrayList<>(); for (File f : fs) if (f.isFile()) { names.add(f.getName()); sizes.add(f.length()); } return KtVideoLive.kept(own, names, sizes);
+    }
+    /** … made a video that plays: the streams copied into one file, or — ffmpeg missing, or unable — the first as it is. Null when neither worked. */
+    static File liveJoin(Context ctx, File dir, String own, KtVideoLive.Kept k, boolean audio) {
+        File at = new File(dir, KtVideoFiles.folder(own)); java.util.List<String> in = new java.util.ArrayList<>(); for (String n : k.inputs) in.add(new File(at, n).getAbsolutePath());
+        for (String kind : KtVideoLive.kinds(audio)) {
+            File out = new File(at, k.stem + "." + kind);
+            try { Process p = KtPacks.command(ctx, KtPacks.ffmpegBin(ctx), KtVideoLive.joinArgs(in, audio, kind, out.getAbsolutePath())).redirectErrorStream(true).start(); p.getOutputStream().close(); StringBuilder log = new StringBuilder(); try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) { for (String l; (l = r.readLine()) != null; ) if (log.length() < 2000) log.append(l).append(' '); }
+                if (p.waitFor() == 0 && out.length() > 0) { for (String n : k.inputs) new File(at, n).delete(); for (String n : k.leftovers) new File(at, n).delete(); return out; } Log.w(TAG, "live " + kind + ": " + log);
+            } catch (Exception e) { Log.w(TAG, "live " + kind, e); } out.delete();
+        }
+        File raw = new File(at, k.stem + ".ts"); return new File(at, k.inputs.get(0)).renameTo(raw) ? raw : null;
+    }
     static boolean begin(String id) { stopped.remove(id); return true; }
     private static File runOnce(Context ctx, String id, String url, File dir, JSONObject meta, Progress pr) throws Exception {
         boolean audioOnly = meta != null && meta.optBoolean("audioOnly", false); String format = meta != null ? meta.optString("format", "") : ""; String container = meta != null ? meta.optString("container", "") : "";

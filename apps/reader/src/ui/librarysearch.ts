@@ -112,7 +112,7 @@ export function librarySearchSheet(books: Book[], folders: Folder[], activeFolde
       h('button', { class: 'btn small primary', type: 'button', onclick: () => { p.close(); scope = chosen.size ? { kind: 'picked', ids: chosen, leaveOut } : { kind: 'all' }; drawScope(); } }, icon('check'), t('done')));
   };
 
-  const filters = h('details', { class: 'ls-filters' },
+  const filters = h('details', { class: 'fold ls-filters' },
     h('summary', null, icon('sort'), h('span', null, t('searchFilters'))),
     h('div', { class: 'ls-field' }, h('span', { class: 'label' }, t('searchMatch')), seg, h('div', { class: 'chip-row wrap' }, toggle(t('wholeWords'), 'wholeWord'), toggle(t('matchMarks'), 'exact'))),
     h('div', { class: 'ls-field' }, h('span', { class: 'label' }, t('searchIn')), scopeRow),

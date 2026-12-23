@@ -1,7 +1,7 @@
 // The edge where a scrolled page or sheet passes under its header (UIHUNT2 «scroll-cut»): once the scroller under a
 // header has moved, the header shows the app's divider (styles/base.css `.scrolled`), so text is never cut hard under it.
 // One listener for the whole app (scroll does not bubble: caught on its way down), for every header and its scroller.
-const HEADS = '.sheet-head, .topbar, .filter-chips, .af-summary, .sheet-tabs, .mgd-top, .mgd-under';
+const HEADS = '.sheet-head, .topbar, .filter-chips, .af-summary, .sheet-tabs, .mgd-top, .mgd-under, .ml-phead';
 /** A header with nothing in it (folded away, or empty for now) is not the one that is seen above the scroller. */
 const away = (e: Element | null): boolean => !!e && (!!(e as HTMLElement).hidden || !(e as HTMLElement).offsetHeight);
 /** The bottom edge: a sheet's scroller with more below fades out there (.more-below); read on scroll and when it changes size. */

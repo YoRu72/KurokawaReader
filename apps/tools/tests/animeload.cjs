@@ -1,7 +1,7 @@
 // node tests/animeload.cjs: the Anime screens while the catalogue is slow, busy or away. The season's pages are asked
 // together and painted in order; a 429 on one of them never takes a card off the screen (the pages already there stay,
 // the missing ones are asked again by themselves after AniList's Retry-After), and no query is sent twice but for the
-// one AniList refused. «Discover» opened offline says so once, in the first row, in the room of the placeholders, and
+// one AniList refused. «Discover» opened offline says so once, on screen, in the room of the hero's placeholder, and
 // fills by itself when the connection comes back, without a click. Nothing on the page moves: the layout shift stays
 // under 0.05 on a phone and a computer. Opened again — back from a show, the app started again — the kept page is on
 // screen before any answer (nothing asked, scrolled where it was); an old one is replaced in place, never fewer cards;
@@ -85,7 +85,7 @@ const cls = (p) => p.evaluate(() => +window.__cls.toFixed(4));
     Object.assign(S, { mode: 'ok', offline: true, n: 0, refused: [], log: [] });
     { const { p, ctx } = await open('discover', w, hh, true);
       let off = 0; for (let i = 0; i < 30 && !off; i++) { await sleep(100); off = await p.evaluate(() => document.querySelectorAll('.dc-rail[data-state="offline"]').length); }
-      ok(`discover ${at}: offline said in place, once`, off >= 5 && await p.evaluate(() => document.querySelectorAll('.dc-rail .net-fail').length === 1 && /offline/i.test(document.querySelector('.dc-rail .net-fail').textContent)), off);
+      ok(`discover ${at}: offline said in place, once`, off >= 5 && await p.evaluate(() => { const all = [...document.querySelectorAll('.net-fail')]; const b = all[0]?.getBoundingClientRect(); return all.length === 1 && /offline/i.test(all[0].textContent) && b.height > 60 && b.top >= 0 && b.bottom <= innerHeight; }), off);
       // (Continue watching and New episodes stay hidden with nothing to show — nothing watched here.)
       const hiddenRows = await p.evaluate(() => [...document.querySelectorAll('.dc-rail')].filter((x) => x.hidden && x.getAttribute('aria-label') !== 'Continue watching' && !x.classList.contains('ne-rail')).map((x) => x.getAttribute('aria-label') || x.className));
       ok(`discover ${at}: no row hidden`, !hiddenRows.length, hiddenRows);

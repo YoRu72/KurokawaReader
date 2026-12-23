@@ -1,0 +1,86 @@
+# What the stand-in yt-dlp says and leaves behind, run by run — one list for both: desktop-tauri's vtfake.rs (a program), and the
+# phone's tests/native/VideoT.java. Written from yt-dlp's own lines (2025.12); a new way it fails belongs here, once.
+# == name     a run begins
+# say TEXT    a line on its output ({dir}: the download's folder)
+# err TEXT    a line on its error output
+# progress DONE TOTAL SPEED FILE   how far it is, in the form this app asks for (a computer's «KT|…», a phone's «[download] …%»)
+# file BYTES NAME   a file it writes          wait MS          exit CODE
+
+== expired
+say [download] Destination: {dir}/Fake video [abc].f137.mp4
+progress 10000 100000 50000 Fake video [abc].f137.mp4
+err ERROR: unable to download video data: HTTP Error 403: Forbidden
+exit 1
+
+== cut-off
+say [download] Destination: {dir}/Fake video [abc].f137.mp4
+progress 20000 100000 50000 Fake video [abc].f137.mp4
+err ERROR: [download] Got error: [Errno 104] Connection reset by peer
+exit 1
+
+== name-too-long
+err ERROR: unable to open for writing: [Errno 36] File name too long: 'x'
+exit 1
+
+== extras-failed
+say [download] Destination: {dir}/Fake video [abc].mp4
+file 9 Fake video [abc].mp4
+progress 9 9 9 Fake video [abc].mp4
+err ERROR: Postprocessing: Error opening output files: Invalid argument
+exit 1
+
+== private
+err ERROR: [youtube] abc: Private video. Sign in if you've been granted access to this video
+exit 1
+
+== not-begun
+err ERROR: [youtube] abc: Premieres in 3 hours
+exit 1
+
+== protected
+err ERROR: [DRM] The requested site is known to use DRM protection. It will NOT be supported.
+exit 1
+
+# (From now: ffmpeg writes one file; yt-dlp says nothing of its size.)
+== live-now
+say [download] Destination: {dir}/On air [live0000001].mp4
+file 9000 On air [live0000001].mp4.part
+wait 8000
+file 12000 On air [live0000001].mp4.part
+err ERROR: ffmpeg exited with code 1
+exit 1
+
+# (From the beginning: the picture and the sound side by side, in pieces.)
+== live-start
+say [download] Destination: {dir}/On air [live0000001].f299.mp4
+say [download] Destination: {dir}/On air [live0000001].f140.m4a
+file 9000 On air [live0000001].f299.mp4.part
+file 800 On air [live0000001].f140.m4a.part
+file 40 On air [live0000001].f299.mp4.part-Frag77.part
+file 3 On air [live0000001].f299.mp4.ytdl
+progress 9000 9000 500 On air [live0000001].f299.mp4
+err ERROR: unable to download video data: HTTP Error 403: Forbidden
+exit 1
+
+# (It broke off before anything came.)
+== live-nothing
+err ERROR: [youtube] live0000001: This live event has ended.
+exit 1
+
+# (Slowed down in the middle: this one and its site's others wait.)
+== rate-limit
+say [download] Destination: {dir}/Fake video [abc].f137.mp4
+progress 20000 100000 50000 Fake video [abc].f137.mp4
+err ERROR: [youtube] abc: HTTP Error 429: Too Many Requests
+exit 1
+
+# (Two subtitles asked for, one refused: the video is there.)
+== subtitle-refused
+say [download] Destination: {dir}/Fake video [abc].en.vtt
+file 7 Fake video [abc].en.vtt
+say [download] Destination: {dir}/Fake video [abc].mp4
+file 5000 Fake video [abc].mp4
+progress 5000 5000 5000 Fake video [abc].mp4
+say KTFILE|{dir}/Fake video [abc].mp4
+say KTSUB|en, ar|["{dir}/Fake video [abc].en.vtt"]
+exit 0

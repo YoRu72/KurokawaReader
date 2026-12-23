@@ -64,7 +64,7 @@ export function anilistLinkSheet(linked: () => void, paste = false): void {
     step(4, t('anilistStep4'), big()));
   if (BUILTIN_ANILIST_CLIENT && !getSettings().anilistClientId) {
     // (The app's own client: one tap, as in Mihon; a client of one's own still possible below.)
-    sh.body.append(h('p', { class: 'hint' }, t('anilistOneTap')), big(), h('details', { class: 'al-own' }, h('summary', null, t('anilistOwnClient')), guide));
+    sh.body.append(h('p', { class: 'hint' }, t('anilistOneTap')), big(), h('details', { class: 'fold al-own' }, h('summary', null, t('anilistOwnClient')), guide));
   } else sh.body.append(h('p', { class: 'hint' }, t('anilistGuideIntro')), guide);
   if (paste) { window.open(al.authUrl(), '_blank', 'noopener'); pasteRow.hidden = false; }
   sh.body.append(pasteRow, h('button', { type: 'button', class: 'btn text small al-show-paste', onclick: () => { pasteRow.hidden = !pasteRow.hidden; } }, t('anilistHaveToken')));

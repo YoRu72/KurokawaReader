@@ -72,8 +72,8 @@ const ENV = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
 // (The page builds the argument list — src/downloads/videoArgs.ts —; this side only refuses what that builder never writes: a flag outside the list
 // below, a value that is a flag, a file name pattern that leaves the download folder. The folder itself (-P), the ffmpeg location, the progress template
 // and a sign-in are put beside it here, never taken from the page's list.)
-const ALLOWED = new Set(['-f', '-S', '--merge-output-format', '--remux-video', '-x', '--audio-format', '--audio-quality', '--embed-thumbnail', '--convert-thumbnails', '--embed-metadata', '--parse-metadata', '--embed-chapters', '--split-chapters', '--write-subs', '--write-auto-subs', '--sub-langs', '--embed-subs', '--convert-subs', '--sub-format', '-k', '--write-thumbnail', '--write-info-json', '--no-clean-info-json', '--write-comments', '--sponsorblock-remove', '--sponsorblock-mark', '--download-sections', '--add-header', '--no-playlist', '--yes-playlist', '--playlist-items', '-o', '-N', '--http-chunk-size', '--retries', '--fragment-retries', '--throttled-rate', '--buffer-size', '--ignore-errors', '--force-keyframes-at-cuts', '--sleep-subtitles']);
-const ALONE = new Set(['-x', '-k', '--embed-thumbnail', '--embed-metadata', '--embed-chapters', '--split-chapters', '--write-subs', '--write-auto-subs', '--embed-subs', '--write-thumbnail', '--write-info-json', '--no-clean-info-json', '--write-comments', '--no-playlist', '--yes-playlist', '--ignore-errors', '--force-keyframes-at-cuts']);
+const ALLOWED = new Set(['-f', '-S', '--merge-output-format', '--remux-video', '-x', '--audio-format', '--audio-quality', '--embed-thumbnail', '--convert-thumbnails', '--embed-metadata', '--parse-metadata', '--embed-chapters', '--split-chapters', '--write-subs', '--write-auto-subs', '--sub-langs', '--embed-subs', '--convert-subs', '--sub-format', '-k', '--write-thumbnail', '--write-info-json', '--no-clean-info-json', '--write-comments', '--sponsorblock-remove', '--sponsorblock-mark', '--download-sections', '--add-header', '--no-playlist', '--yes-playlist', '--playlist-items', '-o', '-N', '--http-chunk-size', '--retries', '--fragment-retries', '--throttled-rate', '--buffer-size', '--ignore-errors', '--force-keyframes-at-cuts', '--sleep-subtitles', '--live-from-start']);
+const ALONE = new Set(['-x', '-k', '--embed-thumbnail', '--embed-metadata', '--embed-chapters', '--split-chapters', '--write-subs', '--write-auto-subs', '--embed-subs', '--write-thumbnail', '--write-info-json', '--no-clean-info-json', '--write-comments', '--no-playlist', '--yes-playlist', '--ignore-errors', '--force-keyframes-at-cuts', '--live-from-start']);
 function vetArgs(args) {
   if (!Array.isArray(args) || args.length > 200 || !args.every((a) => typeof a === 'string' && a.length <= 4000 && !a.includes('\0'))) return null;
   const out = [];
@@ -155,16 +155,17 @@ function tidyInfo() { try { for (const n of fs.readdirSync(infoDir())) { const f
 /** What a page offers: title, thumbnail, duration, formats; a playlist's entries (flat). One video's answer is kept a
  *  few minutes (its id handed back), so the download that follows reads it instead of asking the site again. */
 async function info(url, opts = {}) {
+  if (String(url).startsWith('-')) throw new Error('ERROR: not a link');
   await ensure();
   await checkJs();
   // (-J reads the page once and prints everything; a list always flat — its entries, not each video: a channel's page asked for as a video read every one of its videos —; one video never walks its list; a page that does not answer is let go of after 15 s a try, and a known extractor error is tried once more, not three times.)
   const ck = cookieFileFor(url);
-  const base = ['-J', '--no-warnings', '--skip-download', '--socket-timeout', '15', '--extractor-retries', '1', ...jsArgs(), '--flat-playlist', ...(opts.playlist ? [] : ['--no-playlist']), ...(/^\d{1,5}:\d{1,5}$/.test(opts.items || '') ? ['--playlist-items', opts.items] : []), ...(opts.cookiesFromBrowser ? ['--cookies-from-browser', String(opts.cookiesFromBrowser)] : []), String(url)];
+  const base = ['-J', '--no-warnings', '--skip-download', '--socket-timeout', '15', '--extractor-retries', '1', ...jsArgs(), '--flat-playlist', ...(opts.playlist ? [] : ['--no-playlist']), ...(opts.upcoming ? ['--ignore-no-formats-error'] : []), ...(/^\d{1,5}:\d{1,5}$/.test(opts.items || '') ? ['--playlist-items', opts.items] : []), ...(opts.cookiesFromBrowser ? ['--cookies-from-browser', String(opts.cookiesFromBrowser)] : []), String(url)];
   const args = withShellInputs(base, ck, null);
   const out = await new Promise((res, rej) => execFile(binPath(), args, { maxBuffer: 64 << 20, timeout: 90000, env: ENV }, (e, so, se) => (e ? rej(new Error(e.killed && !se ? 'ERROR: timed out' : String(se || e.message).trim().split('\n').pop())) : res(so))));
   const j = JSON.parse(out);
   const shaped = normalise(j);
-  if (shaped.kind === 'video') { try { fs.mkdirSync(infoDir(), { recursive: true, mode: 0o700 }); const id = infoId(String(url), false, ck ? 'kept' : String(opts.cookiesFromBrowser || '')); fs.writeFileSync(path.join(infoDir(), `${id}.json`), out, { mode: 0o600 }); shaped.infoId = id; tidyInfo(); } catch { /* not kept: the download reads the page again */ } }
+  if (shaped.kind === 'video' && !opts.upcoming) { try { fs.mkdirSync(infoDir(), { recursive: true, mode: 0o700 }); const id = infoId(String(url), false, ck ? 'kept' : String(opts.cookiesFromBrowser || '')); fs.writeFileSync(path.join(infoDir(), `${id}.json`), out, { mode: 0o600 }); shaped.infoId = id; tidyInfo(); } catch { /* not kept: the download reads the page again */ } }
   return shaped;
 }
 function normalise(j) {
@@ -176,7 +177,7 @@ function normalise(j) {
   const bestAudio = [...audioOnly].sort((a, b) => (b.abr || b.tbr || 0) - (a.abr || a.tbr || 0))[0];
   const choices = [...byHeight.values()].map(({ f }) => f).sort((a, b) => (b.height || 0) - (a.height || 0)).map((f) => { const muxed = f.acodec && f.acodec !== 'none'; const size = (f.filesize || f.filesize_approx || 0) + (muxed || !bestAudio ? 0 : (bestAudio.filesize || bestAudio.filesize_approx || 0)); return { id: muxed ? f.format_id : `${f.format_id}+${bestAudio ? bestAudio.format_id : 'bestaudio'}`, kind: 'video', label: `${f.height ? `${f.height}p${f.fps && f.fps > 30 ? Math.round(f.fps) : ''}` : f.format_note || f.format_id}${f.dynamic_range && /HDR|HLG/i.test(f.dynamic_range) ? ' HDR' : ''}`, ext: f.ext, height: f.height, fps: f.fps, size: size || undefined, vcodec: f.vcodec, acodec: muxed ? f.acodec : bestAudio?.acodec, note: f.format_note }; });
   const audio = [...audioOnly].sort((a, b) => (b.abr || b.tbr || 0) - (a.abr || a.tbr || 0)).slice(0, 4).map((f) => ({ id: f.format_id, kind: 'audio', label: `${Math.round(f.abr || f.tbr || 0)} kbps ${f.acodec || ''}`.trim(), ext: f.ext, size: f.filesize || f.filesize_approx || undefined, acodec: f.acodec }));
-  return { kind: 'video', id: j.id, title: j.title, thumbnail: j.thumbnail, duration: j.duration, site: j.extractor_key, url: j.webpage_url || j.original_url, uploader: j.uploader || j.channel, choices, audio, subtitles: Object.keys(j.subtitles || {}), live: !!j.is_live, chapters: (j.chapters || []).length };
+  return { kind: 'video', id: j.id, title: j.title, thumbnail: j.thumbnail, duration: j.duration, site: j.extractor_key, url: j.webpage_url || j.original_url, uploader: j.uploader || j.channel, choices, audio, subtitles: Object.keys(j.subtitles || {}), live: !!j.is_live, ...(j.live_status === 'is_upcoming' ? { soon: j.release_timestamp ? { at: j.release_timestamp * 1000 } : {} } : {}), channelUrl: j.channel_url || j.uploader_url || undefined, chapters: (j.chapters || []).length };
 }
 
 /** What one line of yt-dlp's output says, kept on the task: bytes over all the streams (video, then audio — the bar does not start again),

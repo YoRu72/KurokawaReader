@@ -3,12 +3,12 @@
 //! the phone and here alike (its own copy in Rust had fallen behind: no automatic subtitles, no list's parts).
 use crate::vidjson::J;
 
-const TOP: &[&str] = &["_type", "id", "title", "thumbnail", "duration", "extractor_key", "webpage_url", "original_url", "uploader", "channel", "is_live", "upload_date", "timestamp", "playlist_count", "language", "_format_sort_fields"];
+const TOP: &[&str] = &["_type", "id", "title", "thumbnail", "duration", "extractor_key", "webpage_url", "original_url", "uploader", "channel", "is_live", "upload_date", "timestamp", "playlist_count", "language", "_format_sort_fields", "live_status", "release_timestamp", "channel_url", "uploader_url"];
 const FORMAT: &[&str] = &[
     "format_id", "vcodec", "acodec", "width", "height", "fps", "tbr", "vbr", "abr", "asr", "audio_channels", "ext", "protocol", "filesize", "filesize_approx", "dynamic_range", "format_note",
     "language_preference", "quality", "source_preference", "preference", "has_drm",
 ];
-const ENTRY: &[&str] = &["_type", "id", "title", "url", "webpage_url", "original_url", "duration", "chapter", "chapter_number", "upload_date", "timestamp", "ie_key", "extractor_key"];
+const ENTRY: &[&str] = &["_type", "id", "title", "url", "webpage_url", "original_url", "duration", "chapter", "chapter_number", "upload_date", "timestamp", "ie_key", "extractor_key", "channel", "uploader", "live_status", "release_timestamp"];
 
 fn pick(o: &J, keys: &[&str]) -> Vec<(String, J)> {
     keys.iter().filter_map(|k| o.get(k).filter(|v| !matches!(v, J::Null)).map(|v| (k.to_string(), v.clone()))).collect()

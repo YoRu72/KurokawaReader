@@ -95,7 +95,7 @@ html:not(.pc) .anime-entry .anime-synopsis > h3 { display: none; }
   .anime-entry .ep-row .ep-prog { max-width: none; }
   .anime-entry .ep-actions { gap: var(--tap-gap, 8px); }
 }
-@media (max-width: 380px) { .anime-entry .ep-row { gap: 10px; } .anime-entry .ep-row .ep-pic { width: 76px; } }
+@media (max-width: 380px) { .anime-entry .ep-row { gap: 10px; padding-block: 5px; } .anime-entry .ep-row .ep-pic { width: 76px; } }
 
 /* ---- the tracking, in its sheet or in the side column */
 .anime-track .track-row { gap: 10px; } .track-sheet .anime-track { padding: 0; background: none; border: 0; box-shadow: none; } .track-sheet .anime-track > h3 { display: none; }

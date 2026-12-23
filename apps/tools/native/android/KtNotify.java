@@ -69,6 +69,7 @@ final class KtNotify {
     /* ---------- channels ---------- */
     private static final String[][] CH = { /* kind, channel, group, name before the page said one: English, Arabic */
         { "chapters", "kt_new_chapters", "library", "New chapters", "الفصول الجديدة" }, { "episodes", "kt_new_episodes", "library", "New episodes", "الحلقات الجديدة" },
+        { "videos", "kt_new_videos", "library", "New videos", "المقاطع الجديدة" },
         { "running", KtService.CH_RUN, "downloads", "Downloads in progress", "التنزيلات الجارية" }, { "done", KtService.CH_DONE, "downloads", "Finished downloads", "التنزيلات المكتملة" }, { "failed", "kt_failed", "downloads", "Failed downloads", "التنزيلات الفاشلة" }, { "site", "kt_sites", "downloads", "Sites waiting for you", "مواقع في انتظارك" },
         { "lists", "kt_lists", "app", "Lists and tracking", "القوائم والتتبع" }, { "app", "kt_app", "app", "App updates", "تحديثات التطبيق" } };
     static String channel(String kind) { for (String[] x : CH) if (x[0].equals(kind)) return x[1]; return "kt_app"; }

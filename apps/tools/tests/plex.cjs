@@ -207,7 +207,9 @@ async function inApp(lang, vp, phone, tag) {
   await go('#/tv/movie/tt0000001'); await p.waitForSelector('.srv-card', { timeout: 10000 });
   const card = await p.$eval('.srv-card', (e) => e.innerText.replace(/\s+/g, ' '));
   ok(`${tag}: a film's page: on my server, resume`, (en ? /On my server/i.test(card) && /Resume from my server/.test(card) && /Left at 10:00/.test(card) : /على خادمي/.test(card)) && /Den/.test(card), card);
-  ok(`${tag}: the card right under the title's head`, await p.evaluate(() => { let e = document.querySelector('.srv-card')?.previousElementSibling; while (e && !e.getBoundingClientRect().height) e = e.previousElementSibling; return !!e?.classList.contains('anime-head'); })); // (the empty place of «Where were you?» between them does not count)
+  // (Nothing but the head's own summary and the empty place of «Where were you?» between them; a wide window has the summary beside, in a column of its own.)
+  const under = () => p.evaluate(() => { const c = document.querySelector('.srv-card'); const over = []; for (let e = c; e;) { if (e.classList.contains('anime-head')) return over; const up = e.previousElementSibling; if (!up) { e = e.parentElement; continue; } e = up; if (e.getBoundingClientRect().height && !e.classList.contains('anime-synopsis') && !e.classList.contains('anime-head')) over.push(e.className); } return ['no head above']; });
+  { const o = await under(); ok(`${tag}: the card right under the title's head`, !o.length, o); }
   if (phone) { const bh = await p.$eval('.srv-card .srv-play', (b) => b.getBoundingClientRect().height); ok(`${tag}: its button 48 px`, bh >= 48, bh); }
   await shot('plex-film');
   await p.click('.srv-card .srv-play'); await p.waitForSelector('.kt-player video', { timeout: 10000 });
@@ -220,6 +222,7 @@ async function inApp(lang, vp, phone, tag) {
   await go('#/tv/series/tt0000002'); await p.waitForSelector('.srv-card', { timeout: 10000 });
   const sc = await p.$eval('.srv-card', (e) => e.innerText.replace(/\s+/g, ' '));
   ok(`${tag}: a show's page: the episode to go on with, the count`, en ? /Resume from my server · S1E2/.test(sc) && /Episodes on your server: 3/.test(sc) : /[2٢]/.test(sc), sc);
+  { const o = await under(); ok(`${tag}: a show's page: the card over the episodes too, right under the head`, !o.length, o); }
   if (lang === 'ar') { const [a, b] = await p.$$eval('.srv-card .row-actions .btn', (e) => e.map((x) => [x.getBoundingClientRect().right, x.getBoundingClientRect().top])); ok(`${tag}: mirrored (the first button on the right, or above)`, a[0] >= b[0] && (a[0] > b[0] || a[1] < b[1]) && await p.$eval('.srv-card', (e) => getComputedStyle(e).direction === 'rtl'), [a, b]); }
   await shot('plex-series');
   await p.click('.srv-card .srv-choose'); await p.waitForSelector('.sheet .srv-ep');

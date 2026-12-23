@@ -19,10 +19,17 @@ export function putEngine(): void {
   const hear = (): void => { if (!real) void load().then(() => again(), () => undefined); };
   const put = (): void => { for (const e of ['kt-manga-prefs', 'kt-parental']) window.addEventListener(e, hear); g.__ktMangaEngine ??= new Proxy({} as MangaEngine, { get: (_, name) => (name === 'then' ? undefined : async (...a: unknown[]) => { asking++; try { return await ((await load()) as unknown as Record<string | symbol, (...a: unknown[]) => unknown>)[name](...a); } finally { asking--; at = Date.now(); } }) }); };
   // (Started by its downloads alone, only the phone's side knows of it: told directly.)
-  if (here) setInterval(() => {
-    if (asking || /^#\/manga\b/.test(location.hash)) { at = Date.now(); return; } if (Date.now() - at < QUIET) return; at = Date.now();
-    void (real ? real.then((e) => e.stop()) : (ktPlugin() as unknown as { mangaStop(o: object): Promise<void> }).mangaStop({})).catch(() => undefined);
-  }, 60_000);
+  // (One timer, to the moment it could be let go; none while the app is out of sight, where the phone frees what it wants
+  // itself: KtMangaService.onTrimMemory. Back again, what is due is done.)
+  if (here) {
+    let timer = 0; const manga = (url: string): boolean => /#\/manga\b/.test(url);
+    const rest = (): void => {
+      clearTimeout(timer); if (document.hidden) return; if (asking || manga(location.hash)) at = Date.now();
+      else if (Date.now() - at >= QUIET) { at = Date.now(); void (real ? real.then((e) => e.stop()) : (ktPlugin() as unknown as { mangaStop(o: object): Promise<void> }).mangaStop({})).catch(() => undefined); }
+      timer = window.setTimeout(rest, Math.max(1000, at + QUIET - Date.now()));
+    };
+    window.addEventListener('hashchange', (e) => { if (manga(e.oldURL)) at = Date.now(); }); document.addEventListener('visibilitychange', rest); rest();
+  }
   // (Its pack is published for Windows. Another computer has the engine only where somebody put the pack in place.)
   if (here || desk?.os === 'windows' || desk?.os === 'win32') put(); else void desk?.packStatus?.().then((s) => { if (s?.manga?.version) put(); }, () => undefined);
 }

@@ -87,6 +87,18 @@ final class KtLookRules {
     }
     static String episodes(int count, String last, JSONObject w) { return count == 1 ? fill(w.optString("episode"), "ep", last) : fill(w.optString("episodes"), "n", num(count, w), "ep", last); }
 
+    /** «Channel · the video», or how many there are and of which channels. */
+    static String videos(int count, String title, List<String> chs, JSONObject w) {
+        StringBuilder c = new StringBuilder(); for (int i = 0; i < Math.min(3, chs.size()); i++) { if (i > 0) c.append(w.optString("comma", ", ")); c.append(iso(chs.get(i))); } if (chs.size() > 3) c.append("…");
+        if (count == 1 && !title.isEmpty()) return (chs.isEmpty() ? "" : iso(chs.get(0)) + " · ") + iso(title); return fill(w.optString("videos", "{n}"), "n", num(count, w)) + (c.length() > 0 ? " · " + c : "");
+    }
+    /** The one notice of all that was found on the followed channels. */
+    static JSONObject videoNote(List<JSONObject> found, JSONObject w) throws org.json.JSONException {
+        JSONObject f = found.get(found.size() - 1); int n = 0; String title = "", pic = ""; List<String> chs = new ArrayList<>();
+        for (JSONObject x : found) { JSONArray items = x.getJSONArray("items"); n += items.length(); if (title.isEmpty()) title = items.getJSONObject(0).optString("title"); for (int i = 0; i < items.length() && pic.isEmpty(); i++) pic = items.getJSONObject(i).optString("thumb"); if (!x.optString("from").isEmpty() && !chs.contains(x.optString("from"))) chs.add(x.optString("from")); }
+        JSONObject o = new JSONObject().put("id", f.optString("id")).put("kind", "videos").put("title", f.optString("title")).put("at", f.optLong("at")).put("count", n).put("chs", new JSONArray(chs)).put("text", videos(n, title, chs, w)).put("acts", new JSONArray().put(act("download", w)).put(act("later", w))); if (!pic.isEmpty()) o.put("pic", pic); return o;
+    }
+
     /* ---------- a kind's notices, as the page would give them ---------- */
     private static JSONObject act(String id, JSONObject w) throws org.json.JSONException { return new JSONObject().put("id", id).put("label", w.optString(id, id)); }
     static String hidden(String kind, int count, String name, JSONObject w) { return daily(kind) ? fill(w.optString("hidden"), "n", num(count, w)) : name; }
@@ -95,7 +107,7 @@ final class KtLookRules {
         if (old == null) return news; JSONArray a = old.optJSONArray("ns"), b = news.optJSONArray("ns"); TreeSet<Double> all = new TreeSet<>(); int had = Math.max(old.optInt("count", 1), 1), add = Math.max(news.optInt("count", 1), 1);
         if (a != null) for (int i = 0; i < a.length(); i++) all.add(a.optDouble(i)); int before = all.size(); if (b != null) for (int i = 0; i < b.length(); i++) all.add(b.optDouble(i));
         JSONObject x = new JSONObject(news.toString()); int count = a != null && b != null ? had + all.size() - before : had + add; x.put("count", count);
-        if (a != null && b != null) { double[] ns = new double[all.size()]; int i = 0; for (double n : all) ns[i++] = n; x.put("ns", new JSONArray(all)); x.put("text", numbers(ns, count, w)); } else if (news.has("ep")) x.put("text", episodes(count, news.optString("ep"), w)); else if (b != null) x.put("text", numbers(new double[0], count, w));
+        if (a != null && b != null) { double[] ns = new double[all.size()]; int i = 0; for (double n : all) ns[i++] = n; x.put("ns", new JSONArray(all)); x.put("text", numbers(ns, count, w)); } else if (news.has("ep")) x.put("text", episodes(count, news.optString("ep"), w)); else if (news.has("chs")) { List<String> c = new ArrayList<>(); for (JSONArray l : new JSONArray[] { news.optJSONArray("chs"), old.optJSONArray("chs") }) if (l != null) for (int i = 0; i < l.length(); i++) if (!c.contains(l.optString(i))) c.add(l.optString(i)); x.put("chs", new JSONArray(c)).put("text", videos(count, "", c, w)); } else if (b != null) x.put("text", numbers(new double[0], count, w));
         return x;
     }
     /** All that stands of a kind: the newest five on their own and the one that holds them together. With names hidden, or

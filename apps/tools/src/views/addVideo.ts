@@ -13,7 +13,8 @@ import type { AddOptions } from '../engine/types';
 import { isDirectFile, scriptNamed, probeSaysFile, markDirect } from '../downloads/direct';
 import { VIDEO_ADDON, isVideoHost, looksLikeFile, pageInfo, forgetPageInfo, FIRST_ITEMS, videoEnabled, videoSupported, videoShell, healOnce, type PageInfo, type PlaylistInfo } from '../video/ytdlp';
 import { videoError, healable } from '../video/errors';
-import type { VideoSheet } from './videoSheet';
+import { protectedSite } from '../video/sites';
+import type { Picked, VideoSheet } from './videoSheet';
 
 export type VideoPick = NonNullable<AddOptions['video']>;
 export interface VideoPanel {
@@ -22,12 +23,13 @@ export interface VideoPanel {
   check(url: string | null): void;
   /** What to add for the link checked: one video, a playlist's videos, or null (an ordinary download) — non-null
    *  once yt-dlp has read the page, so the sheet can drop an ordinary file's parts. */
-  picks(): { url: string; video: VideoPick }[] | null;
+  picks(): Picked[] | null;
   /** Whether a check is still running (the Download button waits for it, a setup and the read after it included). */
   busy(): Promise<void>;
   /** The sign-in (a cookie jar) the page is read with; a change reads it again. */
   setJar(id: string): void;
   /** A video site's link the panel could not read (yt-dlp missing or refusing it): not to be saved as a page. */
+  /** A service whose videos are copy-protected: nothing to get there. */ shut(): boolean;
   unread(): boolean;
   /** Just before adding: the choice kept as the default, a long list's rest read, and ffmpeg offered when the choice needs it (false: add nothing). */
   gate(): Promise<boolean>;
@@ -75,10 +77,12 @@ export function videoPanel(onChange: () => void): VideoPanel {
       h('button', { type: 'button', class: 'btn tonal small', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; const { needAddon } = await import('../addons/need'); if (await needAddon(VIDEO_ADDON, t('addonWhyVideo'), { start: true })) { const u = url; url = null; check(u); } else b.disabled = false; } }, t('videoAddIt')),
       h('button', { type: 'button', class: 'btn text small', onclick: () => { closeSheets(); void import('../router').then((r) => r.navigate('/settings/addons')); } }, t('videoOpenAddons'))));
   };
-  let jar = '';
+  let jar = ''; let shut: string | null = null;
   const check = (u: string | null) => {
     if (u === url) return; url = u; if (!u) { look?.abort(); look = null; } info = null; sheet?.stop(); sheet = null; const my = ++token; const dev = videoDevice();
     if (!u || !pageLike(u)) { el.hidden = true; el.replaceChildren(); onChange(); return; }
+    // (A service whose videos are copy-protected: said at once, nothing is asked for it.)
+    shut = protectedSite(u); if (shut) { running = Promise.resolve(); void import('./videoSheet').then((m) => m.styles()); failed(u, { kind: 'drm', key: 'vwShut', action: null, raw: '' }); onChange(); return; }
     // (A script's name — file.php — on a site yt-dlp knows: the link is asked first; a file it gives is a plain download, never yt-dlp's.)
     if (scriptNamed(u) && isVideoHost(u) && !asked.has(u)) {
       asked.add(u); el.hidden = false; el.replaceChildren(waiting());
@@ -104,6 +108,8 @@ export function videoPanel(onChange: () => void): VideoPanel {
       // with what can be done (src/video/errors.ts, one table for every platform), yt-dlp's own line under «Details».
       if (!isVideoHost(u)) { el.hidden = true; el.replaceChildren(); onChange(); return; }
       const shell = videoShell(); const err = videoError(e, shell);
+      // (Not begun yet: asked once more for its name and its hour — yt-dlp gives them only when told not to mind the missing streams.)
+      if (err.kind === 'notLive') { const got = await pageInfo(u, false, { ...(jar ? { cookieJar: jar } : {}), signal: ac.signal, upcoming: true }).catch(() => null); if (my !== token) return; if (got?.kind === 'video' && got.soon) { await show(got, u, my); if (my === token) onChange(); return; } }
       // (Self-healing, once a session: the way an old yt-dlp fails → a newer one fetched, the link read again, one line said.)
       if (healable(err.kind) && !healedNote && shell !== 'web') {
         el.replaceChildren(h('div', { class: 'center small' }, h('div', { class: 'spinner small' }), ` ${t('vHealing')}`));
@@ -133,15 +139,16 @@ export function videoPanel(onChange: () => void): VideoPanel {
     };
     el.hidden = false;
     el.replaceChildren(h('div', { class: `video-failed kind-${err.kind}` },
-      h('p', { class: 'video-err-msg', dir: 'auto' }, icon(err.action === 'signIn' ? 'lock' : 'alert'), ' ', t(err.key as 'vErrOther')),
-      h('div', { class: 'video-err-actions' }, act(), err.action === 'signIn' && err.kind === 'botCheck' && (videoShell() === 'tauri' || videoShell() === 'electron') ? h('button', { type: 'button', class: 'btn text small', onclick: () => void import('../browser').then((m) => m.openBrowser(u)) }, icon('globe'), t('vOpenInBrowser')) : null),
+      h('p', { class: 'video-err-msg', dir: 'auto' }, icon(err.action === 'signIn' ? 'lock' : 'alert'), ' ', t(err.key as 'vwShut', { name: shut ?? '' })),
+      h('div', { class: 'video-err-actions' }, err.kind === 'drm' ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./videoWorks').then((m) => m.worksWith()) }, icon('info'), t('vwTitle')) : null, act(), err.action === 'signIn' && err.kind === 'botCheck' && (videoShell() === 'tauri' || videoShell() === 'electron') ? h('button', { type: 'button', class: 'btn text small', onclick: () => void import('../browser').then((m) => m.openBrowser(u)) }, icon('globe'), t('vOpenInBrowser')) : null),
       err.raw ? h('details', { class: 'video-why' }, h('summary', null, t('vDetails')), h('p', { class: 'src small', dir: 'ltr' }, err.raw)) : null,
       // (A video site's page is never saved as a file: the Download button waits for a read page — the sheet says why.)
-      h('p', { class: 'src small video-page-off' }, icon('info'), ' ', t('vPageNotSaved'))));
+      err.kind === 'drm' ? null : h('p', { class: 'src small video-page-off' }, icon('info'), ' ', t('vPageNotSaved'))));
   };
   return {
     el, check, setJar: (id: string) => { if (id === jar) return; jar = id; if (url) { const u = url; url = null; check(u); } }, busy: async () => { let r: Promise<void>; do { r = running; await r.catch(() => undefined); } while (r !== running); },
-    unread: () => !!url && isVideoHost(url) && !info,
+    unread: () => !!url && (isVideoHost(url) || !!shut) && !info,
+    shut: () => !!url && !!shut,
     gate: async () => (sheet && url ? sheet.gate() : true), picks: () => (sheet && url ? sheet.picks() : null), label: () => sheet?.label() ?? null, none: () => sheet?.none() ?? false, slot,
   };
 }

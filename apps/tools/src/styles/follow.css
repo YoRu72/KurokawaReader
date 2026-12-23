@@ -1,0 +1,36 @@
+/* The followed channels: what is new on them, to pick from, and the channels themselves. (The rows are the video sheet's.) */
+.fv { display: flex; flex-direction: column; gap: 22px; font-family: var(--font-ui); padding-bottom: 24px; }
+.fv button { font-family: inherit; }
+.fv-sec { display: flex; flex-direction: column; gap: 10px; min-width: 0; } .fv-sec[hidden] { display: none; }
+.fv-head { display: flex; align-items: center; gap: 8px; min-height: 48px; flex-wrap: wrap; } .fv-head h2 { margin: 0; flex: 1; min-width: 0; font: 600 18px/1.3 var(--font-ui); letter-spacing: 0; }
+.fv-head h2 small { font: 600 14px/1 var(--font-ui); color: var(--md-on-surface-variant); margin-inline-start: 8px; font-variant-numeric: tabular-nums; }
+.fv-head .btn { min-height: 48px; } .fv-head .icon-btn { width: 48px; height: 48px; flex: none; }
+.fv-head .icon-btn.busy svg { animation: fv-turn 1s linear infinite; } @keyframes fv-turn { to { transform: rotate(360deg); } } @media (prefers-reduced-motion: reduce) { .fv-head .icon-btn.busy svg { animation: none; opacity: .5; } }
+.fv .vp-items { gap: 4px; } .fv .vp-item-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv .vp-item { transition: background .15s; } .fv .vp-item-main { min-height: 76px; } .fv button:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.fv-bar { position: sticky; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 8px; padding: 10px 0; background: var(--md-surface); }
+.fv-bar .btn { min-height: 52px; } .fv-bar .btn.primary { flex: 1; font-size: 16px; font-variant-numeric: tabular-nums; }
+.fv-more.btn { align-self: center; min-height: 48px; }
+.fv-chs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.fv-ch { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 14px; min-height: 68px; min-width: 0; padding: 10px 14px; border-radius: var(--sh-md); background: var(--md-surface-container); cursor: pointer; } @media (hover: hover) { .fv-ch:hover { background: var(--md-surface-container-high); } }
+.fv-face { flex: none; position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; overflow: hidden; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font: 600 19px/1 var(--font-ui); } .fv-face > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fv-ch-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .fv-ch-text b { font: 600 15px/1.35 var(--font-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } html[dir='rtl'] .fv-ch-text b { text-align: right; }
+.fv-ch-text small { font: 400 13px/1.4 var(--font-ui); color: var(--md-on-surface-variant); } .fv-ch-text small.bad { color: var(--md-error); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fv-n { flex: none; min-width: 26px; box-sizing: border-box; padding: 5px 8px; border-radius: var(--sh-full); background: var(--md-primary); color: var(--md-on-primary); font: 600 13px/1.2 var(--font-ui); text-align: center; font-variant-numeric: tabular-nums; }
+.fv-ch > svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; color: var(--md-on-surface-variant); }
+.fv-note { margin: 0; font: 400 13.5px/1.5 var(--font-ui); color: var(--md-on-surface-variant); }
+
+/* A follow's own settings. */
+.fv-sheet .sheet-body { display: flex; flex-direction: column; gap: 18px; font-family: var(--font-ui); } .fv-sheet .label { margin: 0 0 8px; font: 600 13px/1.3 var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--md-on-surface-variant); }
+.fv-lines { display: flex; flex-direction: column; border-radius: var(--sh-lg); background: var(--md-surface-container-low); box-shadow: inset 0 0 0 1px var(--md-outline-variant); overflow: hidden; }
+.fv-lines > * { box-sizing: border-box; min-height: 56px; padding: 6px 14px; margin: 0; } .fv-lines > * + * { border-top: 1px solid var(--md-outline-variant); }
+.fv-line { display: flex; align-items: center; gap: 12px; font: 500 14.5px/1.35 var(--font-ui); } .fv-line > span { flex: 1; min-width: 0; } .fv-sheet .fv-line .pick-btn { flex: 0 1 auto; width: auto; min-width: 0; max-width: 62%; min-height: 48px; margin: 0; }
+.fv-lines > .vp-switch.switch-row { min-height: 56px; padding: 8px 14px; } .fv-dir { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 14px; border-top: 1px solid var(--md-outline-variant); } .fv-dir > svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; color: var(--md-on-surface-variant); }
+.fv-dir > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font: 500 14.5px/1.35 var(--font-ui); } .fv-dir small { font: 400 13px/1.4 var(--font-ui); color: var(--md-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-sheet input.field { width: 100%; box-sizing: border-box; min-height: 52px; } .fv-sheet .btn.fv-off { align-self: start; color: var(--md-error); min-height: 48px; } .fv-sheet .sheet-actions .btn { min-height: 48px; } .fv-sheet .sheet-actions .btn.primary { flex: 1; }
+
+/* «Follow», beside the picker. */
+.vp-follow.btn { align-self: start; min-height: 40px; padding: 6px 16px 6px 12px; margin-top: 2px; font: 600 13.5px/1.2 var(--font-ui); position: relative; } html[dir='rtl'] .vp-follow.btn { padding: 6px 12px 6px 16px; } .vp-follow::after { content: ''; position: absolute; inset: -5px 0; } .vp-follow svg { width: 17px; height: 17px; }
+
+html.pc .fv { max-width: 1180px; } html.pc .fv-chs, html.pc .fv .vp-items { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 6px; } html.pc .fv-head .btn, html.pc .fv-head .icon-btn { min-height: 40px; } html.pc .fv-head .icon-btn { width: 40px; height: 40px; }
+html.pc .fv-bar .btn { min-height: 44px; } html.pc .fv-bar .btn.primary { flex: 0 1 auto; min-width: 240px; }

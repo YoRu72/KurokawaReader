@@ -167,8 +167,10 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     return {};
   };
   /** The hero's placeholder out of the way while the first row says why nothing came: a grey block that waits for nothing
-   *  pushed the reason off the screen, offline too. */
-  const heroAway = (on: boolean) => { heroBox.classList.toggle('away', on && !!heroBox.querySelector('.dc-hero.skeleton')); };
+   *  pushed the reason off the screen. (Offline the reason stands in that room itself — heroSays —: the page fills by
+   *  itself when the connection is back, and nothing moves then.) */
+  const heroAway = (on: boolean) => { heroBox.classList.toggle('away', on && !!heroBox.querySelector('.dc-hero.skeleton')); heroBox.classList.remove('says'); heroBox.querySelector(':scope > .net-fail')?.remove(); };
+  const heroSays = (why: HTMLElement): boolean => { if (!heroBox.offsetHeight || !heroBox.querySelector('.dc-hero.skeleton')) return false; heroAway(false); heroBox.classList.add('says'); heroBox.append(why); return true; };
   const fillFrom = (all: al.DiscoverData) => {
     lastData = all; heroAway(false);
     // (The mirror has no banners: its covers stand in, so the hero is never an empty card.)
@@ -229,6 +231,8 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   /** Why nothing came, in the first of the rows that is shown (a computer's layout can hide or move any of them). */
   const sayFail = (e: unknown, retry: () => void): void => {
     for (const r of dataRails) { r.fail('', e); r.row.replaceChildren(); }
+    if (al.faultKind(e) === 'offline' && heroSays(failBlock(e, retry))) return;
+    heroAway(true);
     const seen = dataRails.filter((r) => !r.el.classList.contains('dc-row-off')).sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
     (seen[0] ?? trending).row.replaceChildren(failBlock(e, retry));
   };
@@ -237,7 +241,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     const stop = () => { if (ended) return; ended = true; asking = false; o.signal.removeEventListener('abort', onAbort); };
     const onAbort = () => ctl.abort(); o.signal.addEventListener('abort', onAbort);
     // (Still nothing after a while — AniList held for a minute —: said in place, with «Try again»; the request goes on.)
-    if (!painted) later(Math.max(al.scaled(300), al.scaled(SLOW_MS) - (Date.now() - t0)), () => { if (ended || painted || dataRails.some((r) => r.row.querySelector('.net-fail'))) return; heroAway(true); sayFail(slowFault(waits), () => { ctl.abort(); stop(); reask(); }); });
+    if (!painted) later(Math.max(al.scaled(300), al.scaled(SLOW_MS) - (Date.now() - t0)), () => { if (ended || painted || heroBox.querySelector('.net-fail') || dataRails.some((r) => r.row.querySelector('.net-fail'))) return; sayFail(slowFault(waits), () => { ctl.abort(); stop(); reask(); }); });
     asking = true; al.discover(adult, { signal: ctl.signal, have: kept && !mirrorSeed, mirrorSeed, onSource: (s) => { src = s; }, part: ((d: al.DiscoverData) => { if (!ended && o.live()) { try { fillFrom(d); painted = true; note.mirror(); } catch { /* the full answer follows */ } } }) as never,
       onWait: (n) => { waits = n > 0; if (!ended && o.live() && painted && n > 0) note.refreshing(); } }).then((d) => {
       stop(); if (!o.live()) return;
@@ -250,11 +254,11 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
       if (painted && busy) { note.refreshing(); later(Math.max(al.scaled(1500), al.heldFor(e) + 400), () => ask(mirrorSeed)); return; }
       if (painted) { note.failed(e, false, () => ask(mirrorSeed), key); return; }
       // (Nothing to show: asked again by itself at 5 s — nothing said before — and at 15 s. The failure is said once, in
-      // place, in the first row, with «Try again» — the placeholders' room kept so nothing moves, the rows under it left
+      // place — offline in the hero's room, else in the first row —, with «Try again» — the placeholders' room kept so nothing moves, the rows under it left
       // blank —, while the last re-ask is waited for. The rows ask again by themselves when the connection comes back.)
       const wait = reaskIn(tries, t0, e);
       if (wait !== null && tries === 0) { later(wait, () => ask(mirrorSeed, 1, t0)); return; }
-      heroAway(true); sayFail(e, reask);
+      sayFail(e, reask);
       if (wait !== null) later(wait, () => { if (asking) return; heroAway(false); for (const r of dataRails) r.loading(); ask(mirrorSeed, tries + 1, t0); });
     });
   };

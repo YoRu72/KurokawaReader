@@ -36,7 +36,7 @@ export async function extractSheet(path: string, opts: { onDone?: (dest: string)
     if (info.unsafe) { sh.body.replaceChildren(h('p', { class: 'empty small' }, t('archiveUnsafe', { name: info.unsafe }))); sh.actions.replaceChildren(); return; }
     if (info.resumable) inPlace = true;
     const summary = h('p', { class: 'src' }, [info.format.toUpperCase(), countFiles(files.length), info.total > 0 ? formatBytes(info.total) : '', info.encrypted ? t('encrypted') : '', info.resumable ? t('extractResumable') : '', info.sfv ? `.sfv ✓` : ''].filter(Boolean).join(' · '));
-    const list = h('details', { class: 'entry-details' }, h('summary', null, t('archiveContents')), h('div', { class: 'entry-list' }, ...info.entries.slice(0, 300).map((e) => h('div', { class: 'entry-row' + (e.dir ? ' dir' : '') }, icon(e.dir ? 'folder' : 'file'), h('span', { class: 'grow', dir: 'auto' }, e.path), e.dir || e.size < 0 ? null : h('small', { class: 'src' }, formatBytes(e.size)))), info.entries.length > 300 ? h('p', { class: 'src' }, t('andMore', { n: info.entries.length - 300 })) : null));
+    const list = h('details', { class: 'fold entry-details' }, h('summary', null, t('archiveContents')), h('div', { class: 'entry-list' }, ...info.entries.slice(0, 300).map((e) => h('div', { class: 'entry-row' + (e.dir ? ' dir' : '') }, icon(e.dir ? 'folder' : 'file'), h('span', { class: 'grow', dir: 'auto' }, e.path), e.dir || e.size < 0 ? null : h('small', { class: 'src' }, formatBytes(e.size)))), info.entries.length > 300 ? h('p', { class: 'src' }, t('andMore', { n: info.entries.length - 300 })) : null));
     const plan = h('div', { class: 'space-plan' });
     const conflicts = h('small', { class: 'src' });
     const destOut = h('span', { class: 'src', dir: 'ltr' }, destOf());
@@ -80,7 +80,7 @@ export async function extractSheet(path: string, opts: { onDone?: (dest: string)
   const failed = (m: string) => { sh.body.replaceChildren(h('p', { class: 'empty small' }, errText(m))); sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', onclick: () => { void load(); } }, t('back'))); };
   const runTest = async () => {
     const job = testArchiveJob(path, password || undefined, progressUi(t('archiveTesting')));
-    sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', onclick: () => void cancelArchive(job.id) }, t('cancel')));
+    sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn', onclick: () => void cancelArchive(job.id) }, t('cancel')));
     try { const r = await job.done; sh.body.replaceChildren(h('div', { class: 'empty small' }, h('div', { class: 'glyph' }, icon(r.ok ? 'check' : 'alert')), h('p', null, r.ok ? t('archiveTestOk', { n: countFiles(r.files) }) : t('archiveDamaged', { names: r.bad.map((x) => `\u2068${x}\u2069`).join(listSep()) })))); sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', onclick: () => void load() }, t('back'))); }
     catch (e) { const m = String((e as Error).message ?? e); if (m === 'stopped') { void load(); return; } failed(m); }
   };
@@ -91,7 +91,7 @@ export async function extractSheet(path: string, opts: { onDone?: (dest: string)
   const start = async () => {
     const dest = destOf(); if (!dest) { toast(t('chooseFolder'), 'error'); return; }
     const job = extractArchiveJob({ path, dest, inPlace, deleteAfter, replace, password: password || undefined, verifyFirst: inPlace && verifyFirst, keepFree: keepFreeNow() }, progressUi(t('extracting')));
-    sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', onclick: () => void cancelArchive(job.id) }, t('cancel')));
+    sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn', onclick: () => void cancelArchive(job.id) }, t('cancel')));
     try {
       const r = await job.done; opts.onDone?.(r.dest);
       const next = opts.queue?.shift();

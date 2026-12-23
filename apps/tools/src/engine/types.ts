@@ -73,7 +73,7 @@ export interface Task {
     hls?: boolean; frag?: number; frags?: number; phase?: string;
     /** A finished video: the languages whose subtitles the site refused; being asked for again now. */
     subsMissed?: string[]; subsTrying?: boolean;
-    /** The queue's own marks (KtVideoNext.java, vtnext.rs): saved without its cover, tags or chapters; the newer yt-dlp it needed; the one before it went back to. */ extrasMissed?: boolean; healed?: string; wentBack?: string;
+    /** The queue's own marks (KtVideoNext.java, vtnext.rs): saved without its cover, tags or chapters; the newer yt-dlp it needed; the one before it went back to. */ extrasMissed?: boolean; /** A stream on the air, taken from now or from its beginning; one stopped by hand, or cut off: what came was kept. */ live?: 'now' | 'start'; livePart?: boolean; liveCut?: boolean; /** Begins by itself then (video/live.ts). */ soon?: number; healed?: string; wentBack?: string;
     /** (AN3) An anime download's files by episode (file index → episodes; [] an extra or another show's file), kept at add. */
     fileEps?: Record<string, number[]>;
     /** (AN3) Each file's path under the folder by the layout (index → relative path), placed by the engine where it can; `placed` once done (the phone's engine). */

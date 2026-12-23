@@ -61,10 +61,10 @@ export function catalogView(url?: string, q?: string): HTMLElement & { dispose?:
   /** The form for a catalogue: new, or `c` to change or remove. */
   function editCatalog(c?: Catalog, after?: () => void): void {
     const sh = openSheet(c ? c.name : t('addCatalog'), t('close'));
-    const name = h('input', { type: 'text', value: c?.name ?? '', placeholder: t('catalogName'), dir: 'auto' }) as HTMLInputElement;
+    const name = h('input', { type: 'text', value: c?.name ?? '', dir: 'auto' }) as HTMLInputElement;
     const addr = h('input', { type: 'url', value: c?.url ?? '', placeholder: 'https://…/opds', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false', dir: 'ltr' }) as HTMLInputElement;
-    const user = h('input', { type: 'text', value: c?.user ?? '', placeholder: t('catalogUser'), autocapitalize: 'off', autocomplete: 'username' }) as HTMLInputElement;
-    const pass = h('input', { type: 'password', value: c?.pass ?? '', placeholder: t('catalogPass'), autocomplete: 'current-password' }) as HTMLInputElement;
+    const user = h('input', { type: 'text', value: c?.user ?? '', autocapitalize: 'off', autocomplete: 'username' }) as HTMLInputElement;
+    const pass = h('input', { type: 'password', value: c?.pass ?? '', autocomplete: 'current-password' }) as HTMLInputElement;
     const field = (label: string, input: HTMLElement) => h('label', { class: 'field' }, h('span', null, label), input);
     sh.body.append(field(t('catalogName'), name), field(t('catalogUrl'), addr), field(t('catalogUser'), user), field(t('catalogPass'), pass), h('p', { class: 'hint' }, t('catalogLoginHint')));
     const save = h('button', { type: 'button', class: 'btn primary', onclick: () => {

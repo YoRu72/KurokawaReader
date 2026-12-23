@@ -114,6 +114,7 @@ mod vtgifpack;
 mod vtarchive;
 mod vtjobs;
 mod vtkeep;
+mod vtlive;
 mod vtnext;
 mod vtools;
 mod vtproc;

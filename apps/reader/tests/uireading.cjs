@@ -78,7 +78,7 @@ function wav() {
     await cmd(p, 'toc', '.panel.open .toc-list');
     const len = await p.waitForSelector('.panel.open .toc-len').then((e) => e.textContent(), () => ''); ok('a chapter\'s length in Japanese', /^\d+\s*分/.test(len), len); await closeAll(p);
     await cmd(p, 'glossary', '.ai-sheet .ai-tab'); await p.click('.ai-tab[data-tab="translation"]'); await p.waitForSelector('.ai-panel[data-tab="translation"] .tr-options, .ai-panel[data-tab="translation"] input[type=password]', { state: 'attached' });
-    const key = await p.locator('.ai-panel input[type=password]').first().getAttribute('placeholder'); ok('the key\'s label in Japanese', /キー/.test(key), key);
+    const key = await p.locator('.ai-panel input[type=password]').first().getAttribute('aria-label'); ok('the key\'s label in Japanese', /キー/.test(key), key);
     await p.context().close();
   }
 
@@ -182,6 +182,17 @@ function wav() {
     const said = await p.waitForFunction(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent).find((x) => /15/.test(x)), null, { timeout: 5000 }).then((h) => h.jsonValue(), () => ''); ok('the sleep timer says minutes', /15\s*min/i.test(said), said);
     await p.waitForTimeout(500); await p.locator('.audio-extra .btn').nth(1).click(); await p.waitForTimeout(500);
     const marked = await p.locator('.sheet .dest-row.on').allTextContents(); ok('…and keeps its choice marked', marked.some((x) => /15/.test(x)), marked);
+    await p.context().close();
+  }
+
+  // 11b. Arabic: the audio player's controls run left to right (‹ −15 ▶ +30 ›), the search's switch ends its line.
+  {
+    const p = await open('ar', [await pdf(), wav()]); const aid = p.ids[Object.keys(p.ids).find((k) => k !== 'pdf')]; await read(p, aid, '.audio-main');
+    const x = await p.evaluate(() => { const l = [...document.querySelectorAll('.audio-controls > *')].map((e) => Math.round(e.getBoundingClientRect().left)); const s = document.querySelector('.audio-seek'); s.value = '0'; const t = [...document.querySelectorAll('.audio-times > *')].map((e) => e.getBoundingClientRect().left); return { l, dir: getComputedStyle(s).direction, times: t[0] < t[1] }; });
+    ok('Arabic: the audio player runs left to right', x.l.length > 2 && x.l.every((v, i) => !i || v > x.l[i - 1]) && x.dir === 'ltr' && x.times, x);
+    await read(p, p.ids.pdf, '.pdf-page canvas'); await p.keyboard.press('/'); await p.waitForSelector('.panel.open .search-keep .switch');
+    const k = await p.evaluate(() => { const b = (e) => e.getBoundingClientRect(); const r = document.querySelector('.panel.open .search-keep'); return { name: b(r.children[0]).right, sw: b(r.querySelector('.switch')).left, l: b(r).left, r: b(r).right }; });
+    ok('…and the search\'s switch stands at the end of its line, after its name', Math.abs(k.sw - k.l) < 2 && Math.abs(k.name - k.r) < 2, k);
     await p.context().close();
   }
 

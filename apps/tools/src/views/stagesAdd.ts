@@ -4,7 +4,8 @@
 import { h, icon, openSheet, toast } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
 import { freeSpace } from '../downloads/freeSpace';
-import { countOf, stagesCss, type StageSection } from './stages';
+import { countOf, type StageSection } from './stages';
+import { stagesCss } from './stagesCss';
 
 export interface AddEntry { /** Said at the ends of a range. */ no: number | null; label: string; /** Its volume or season. */ part?: string; seen: boolean }
 export interface Measured { count: number; bytes: number; have: number; missing: number }

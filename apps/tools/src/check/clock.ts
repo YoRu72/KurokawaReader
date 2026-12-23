@@ -40,7 +40,7 @@ function put(name: string, k: Kept): void { const b = book(); b[name] = k; try {
 const list = new Map<CheckId, Check>(), running = new Map<CheckId, { ac: AbortController; done: Promise<void>; name: string }>();
 const heard = new Set<() => void>(); const say = (): void => { for (const f of [...heard]) try { f(); } catch (e) { console.warn('checks', e); } };
 
-let T = { now: (): number => Date.now(), timer: (f: () => void, ms: number): unknown => setTimeout(f, ms), untimer: (t: unknown): void => clearTimeout(t as number), conn: connNow, on: onConn };
+let T = { now: (): number => Date.now(), timer: (f: () => void, ms: number): unknown => setTimeout(f, ms), untimer: (t: unknown): void => clearTimeout(t as number), conn: connNow, on: onConn, away: (): boolean => false };
 let going = false, calm = 0, timer: unknown, line: Promise<void> | null = null, again = false, opened = 0;
 
 /** What a check waits for now, or nothing. */
@@ -63,18 +63,18 @@ export function dueAt(c: Pick<Check, 'every' | 'soonest' | 'onOpen' | 'last'>, k
 const stateOf = (c: Check, now: number): Kept => mend(book()[nameOf(c)], running.has(c.id), now);
 const needsOf = (c: Check): Needs => c.needs?.() ?? {};
 function arm(): void {
-  T.untimer(timer); timer = undefined; if (!going || line) return; const now = T.now(), net = T.conn(); let at = Infinity;
+  T.untimer(timer); timer = undefined; if (!going || line || T.away()) return; const now = T.now(), net = T.conn(); let at = Infinity;
   for (const c of list.values()) { if (running.has(c.id)) continue; const d = dueAt(c, stateOf(c, now), now, opened); if (d !== null && !waitsFor(needsOf(c), net)) at = Math.min(at, d); }
   if (at < Infinity) timer = T.timer(() => { timer = undefined; look(); }, Math.max(0, Math.min(CLOCK.nap, Math.max(at, calm) - now)));
 }
 /** The checks that are due, one after another. */
 function look(by: By = 'clock'): void {
-  if (!going) return; if (line) { again = true; return; } if (T.now() < calm) { arm(); return; }
+  if (!going || (by !== 'wake' && T.away())) return; if (line) { again = true; return; } if (T.now() < calm) { arm(); return; }
   line = (async () => {
     const had = new Set<CheckId>();
     for (;;) {
       const now = T.now(), net = T.conn(); const c = ORDER.map((id) => list.get(id)).find((x) => { if (!x || had.has(x.id) || running.has(x.id) || waitsFor(needsOf(x), net)) return false; const d = dueAt(x, stateOf(x, now), now, opened); return d !== null && d <= now; });
-      if (!c || !going) break; had.add(c.id); await start(c, by);
+      if (!c || !going || (by !== 'wake' && T.away())) break; had.add(c.id); await start(c, by);
     }
   })().finally(() => { line = null; if (again) { again = false; look(by); } else arm(); });
 }
@@ -110,14 +110,14 @@ export function states(): CheckState[] {
 }
 export function onChecks(f: () => void): () => void { heard.add(f); return () => { heard.delete(f); }; }
 
-/** The clock goes. With two windows of the app only one has it; the other takes over when that one closes. Answers what stops it. */
-export function startClock(o: { now?: () => number; timer?: (f: () => void, ms: number) => unknown; untimer?: (t: unknown) => void; conn?: () => Conn; onConn?: (f: (c: Conn) => void) => () => void } = {}): () => void {
-  if (going) return () => undefined; T = { now: o.now ?? T.now, timer: o.timer ?? T.timer, untimer: o.untimer ?? T.untimer, conn: o.conn ?? connNow, on: o.onConn ?? onConn };
+/** The clock goes. `away`: the page is out of sight and is to rest — no timer; what came due is caught up with when it is back. With two windows of the app only one has it; the other takes over when that one closes. Answers what stops it. */
+export function startClock(o: { now?: () => number; timer?: (f: () => void, ms: number) => unknown; untimer?: (t: unknown) => void; conn?: () => Conn; onConn?: (f: (c: Conn) => void) => () => void; away?: () => boolean } = {}): () => void {
+  if (going) return () => undefined; T = { now: o.now ?? T.now, timer: o.timer ?? T.timer, untimer: o.untimer ?? T.untimer, conn: o.conn ?? connNow, on: o.onConn ?? onConn, away: o.away ?? T.away };
   let over = false, letGo: (() => void) | undefined, offs: (() => void)[] = [];
   const go = (): void => {
     if (over) return; going = true; opened = T.now(); calm = opened + CLOCK.calm;
     offs.push(T.on(() => { if (T.conn().online) mendCut(); look(); say(); }));
-    if (typeof document !== 'undefined') { const seen = (): void => { if (document.visibilityState !== 'visible') return; opened = T.now(); look('wake'); }; document.addEventListener('visibilitychange', seen); offs.push(() => document.removeEventListener('visibilitychange', seen)); }
+    if (typeof document !== 'undefined') { const seen = (): void => { if (document.visibilityState !== 'visible') { if (T.away()) { T.untimer(timer); timer = undefined; } return; } opened = T.now(); look('wake'); }; document.addEventListener('visibilitychange', seen); offs.push(() => document.removeEventListener('visibilitychange', seen)); }
     arm(); say();
   };
   const locks = typeof navigator === 'undefined' ? undefined : (navigator as { locks?: { request(n: string, f: () => Promise<void>): Promise<unknown> } }).locks;

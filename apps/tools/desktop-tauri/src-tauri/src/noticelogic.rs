@@ -3,7 +3,7 @@
 // which downloads have just failed, and which ones end together. What asks the system is notices.rs.
 use std::collections::HashMap;
 
-pub const KINDS: [&str; 8] = ["chapters", "episodes", "done", "failed", "site", "lists", "app", "test"];
+pub const KINDS: [&str; 9] = ["chapters", "episodes", "videos", "done", "failed", "site", "lists", "app", "test"];
 pub const ACTS: [&str; 10] = ["open", "read", "markRead", "play", "download", "again", "folder", "signin", "install", "later"];
 /// A download's own notice is `task.<its id>`: the shell tells of those by itself while the window is not in front.
 pub const TASK: &str = "task";
@@ -158,7 +158,7 @@ pub fn toast_xml(n: &Notice, key: &str, esc: &dyn Fn(&str) -> String, protocol: 
 /// A press whose work is done without looking at the app: its window stays where it is. (An episode's download asks
 /// which file first.)
 pub fn in_place(id: &str, act: &str) -> bool {
-    matches!(act, "markRead" | "later" | "again" | "folder") || (act == "download" && group_of(id) == "chapters")
+    matches!(act, "markRead" | "later" | "again" | "folder") || (act == "download" && matches!(group_of(id), "chapters" | "videos"))
 }
 /// Windows gets them all: one pops up, the works stand still under their kind's name with buttons of their own. A system
 /// that has no such groups gets the one that holds them together, and nothing when nothing in it is new.

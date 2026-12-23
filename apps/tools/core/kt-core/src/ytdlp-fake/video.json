@@ -1,0 +1,4 @@
+{"id":"abc","title":"Fake video","thumbnail":"https://fake.test/t.jpg","duration":12,"extractor_key":"Fake","webpage_url":"https://fake.test/watch?v=abc","uploader":"KT","subtitles":{"en":[],"ar":[]},"chapters":[{"title":"one"}],"is_live":false,"formats":[
+{"format_id":"140","url":"https://fake.test/a","vcodec":"none","acodec":"mp4a.40.2","abr":129.5,"ext":"m4a","filesize":3000},
+{"format_id":"18","url":"https://fake.test/v18","vcodec":"avc1","acodec":"mp4a.40.2","height":360,"fps":30,"tbr":500,"ext":"mp4","filesize":20000},
+{"format_id":"137","url":"https://fake.test/v137","vcodec":"avc1","acodec":"none","height":1080,"fps":30,"tbr":4000,"ext":"mp4","filesize":900000}]}

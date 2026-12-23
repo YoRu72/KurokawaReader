@@ -23,7 +23,7 @@ export function translationPanel(extra?: HTMLElement, toGlossary?: () => void, b
   const sh = { body: h('div', { class: 'ai-tr-panel' }) };
   const field = (label: string, control: HTMLElement, hint?: string) => h('div', { class: 'field' }, h('span', { class: 'label' }, label), control, hint ? h('span', { class: 'hint' }, hint) : null);
 
-  const key = h('input', { type: 'password', value: s.aiKey, placeholder: t('apiKeyPh'), autocomplete: 'off', dir: 'ltr', onchange: () => updateSettings({ aiKey: key.value.trim() }) }) as HTMLInputElement;
+  const key = h('input', { type: 'password', value: s.aiKey, 'aria-label': t('apiKeyPh'), autocomplete: 'off', dir: 'ltr', onchange: () => updateSettings({ aiKey: key.value.trim() }) }) as HTMLInputElement;
   const keyLink = h('a', { class: 'btn small', href: providerInfo().keyUrl, target: '_blank', rel: 'noopener', hidden: !providerInfo().keyUrl }, icon('external'), t('getKey')) as HTMLAnchorElement;
   const model = h('input', { type: 'text', value: s.aiModel, placeholder: providerInfo().model, dir: 'ltr', spellcheck: 'false', onchange: () => updateSettings({ aiModel: model.value.trim() }) }) as HTMLInputElement;
   // "Browse models": asks the provider for its list with the key entered, then lets the reader pick one.
@@ -271,7 +271,7 @@ function apiSheet(edit: CustomApi | null, done: () => void): void {
     search.addEventListener('input', drawRows); modelInfo = d.models.find((m) => m.id === model); drawRows();
     out.replaceChildren(h('div', { class: 'api-service' }, icon('check'), h('b', null, d.service.name), h('small', { class: 'src', dir: 'ltr' }, `${d.style === 'openai' ? 'OpenAI' : d.style === 'anthropic' ? 'Anthropic' : 'Gemini'} API · ${d.base}`)),
       h('p', { class: 'src' }, t('apiModelsFound', { n: localDigits(d.models.length), free: localDigits(free) }), d.service.freeNote === 'tier' ? ` ${t('apiFreeTier')}` : ''),
-      search, rows, nameIn, h('details', null, h('summary', null, t('apiHeaders')), headers));
+      search, rows, nameIn, h('details', { class: 'fold' }, h('summary', null, t('apiHeaders')), headers));
     status.textContent = '';
   };
   const run = async (c?: KnownService) => {

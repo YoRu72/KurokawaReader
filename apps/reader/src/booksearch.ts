@@ -4,7 +4,7 @@
 // tatweel and letter variants, vertical and full-width forms, case), or exactly, as chosen.
 import { db, type Book } from './db';
 import { cmapsUrl } from './slim';
-import { normalizeForSearch, searchFormOf } from './formats/types';
+import { normalizeForSearch, searchFormOf, wordsAround } from './formats/types';
 import { flowHandlerFor } from './formats';
 
 export type Unit = { label: string; text: string };
@@ -157,10 +157,9 @@ export function searchUnits(units: Unit[], query: string, o: Options, limit = 20
       if (hits.length >= limit) continue;
       if (!norm) { raw = rawOf(u); norm = prep(raw); }
       const s = norm.map[i], e = norm.map[Math.min(norm.map.length - 1, i + len)];
-      let a = Math.max(0, s - 70); if (a > 0) { const sp = raw.indexOf(' ', a); a = sp >= 0 && sp < s ? sp + 1 : a; }
-      let b = Math.min(raw.length, e + 70); if (b < raw.length) { const sp = raw.lastIndexOf(' ', b); b = sp > e ? sp : b; }
       const clean = (x: string) => x.replace(/ـ/g, '').replace(/[-]/g, '').replace(/\s+/g, ' ');
-      hits.push({ unit: ui, label: u.label, nth: nth++, before: (a > 0 ? '… ' : '') + clean(raw.slice(a, s)).trimStart(), match: clean(raw.slice(s, e)), after: clean(raw.slice(e, b)).trimEnd() + (b < raw.length ? ' …' : '') });
+      const near = wordsAround(raw.slice(0, s), raw.slice(e), 70);
+      hits.push({ unit: ui, label: u.label, nth: nth++, match: clean(raw.slice(s, e)), before: clean(near.before), after: clean(near.after) });
     }
   });
   return { hits, total };

@@ -168,7 +168,8 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     if (trk === undefined) { trk = null; if (hasTrackers()) void import('./trackTitle').then((x) => { if (gone || m !== mm) return; trk = x.trackCard({ type: mm.type, name: mm.name, ...(imdb ? { imdb: mm.id } : {}) }); if (trk) soon(); }); }
     // (Every section by a name of what it is, the late ones too — the server's card, the services' card, the extra
     // details —; the sheet lists those this title has.)
-    const secs: [string, HTMLElement | null][] = [['syn', syn], ['main', main], ['disk', disk.length && diskMod ? diskMod.diskCard(mm, disk, heardDisk) : null], ['srv', srvEl], ['trk', trk ?? null], ...exEls, ['where', whereEl], ['like', like]];
+    // (The server's card stands over the episodes: their rows do not say what the server has, and under a long list it is not found.)
+    const secs: [string, HTMLElement | null][] = [['syn', syn], ['srv', srvEl], ['main', main], ['disk', disk.length && diskMod ? diskMod.diskCard(mm, disk, heardDisk) : null], ['trk', trk ?? null], ...exEls, ['where', whereEl], ['like', like]];
     const named: Record<string, string> = { disk: t('dskOnThis'), srv: t('srvOnMine'), main: mm.type === 'movie' ? t('tvWatch') : t('episodes'), syn: t('animeSynopsis'), trk: t('trkTitle'), cast: t('tvCast'), gallery: t('tmGallery'), offers: t('dlayOffers'), coll: t('dlayCollection'), made: t('byMade'), where: t('dlayWhere'), like: t('tvMoreLikeThis') };
     const listed = secs.filter(([, el]) => !!el).map(([k]): [string, string] => [k, named[k] ?? k]);
     arrange = () => void import('./detailLayoutSheet').then((x) => x.detailLayoutSheet('tv', listed, draw, secs.map(([k]) => k)));

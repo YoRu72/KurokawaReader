@@ -4,8 +4,8 @@
 // runs, a work's run of chapters folded under its cover, dragged into place, each held one saying why; Ready is by work,
 // with what is read or watched and a button to go on.
 // (Only the rows near the screen are in the page — ui/vgrid.ts —, and a row under way is updated in place: a series of
-// 500 chapters costs what is seen of it. Its styles come with it, as text: CSS of a lazy module would land in app.css.)
-import css from '../styles/stages.css' with { type: 'text' };
+// 500 chapters costs what is seen of it. Its styles: stagesCss.ts.)
+import { stagesCss } from './stagesCss';
 import { h, icon, iconButton, openSheet, toast } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
 import { vgrid, type VGridEl } from '../ui/vgrid';
@@ -51,7 +51,6 @@ export interface StageSource {
 const STAGES: DownloadStage[] = ['waiting', 'downloading', 'ready'];
 /** Where each section's menu was left: the stage, the works unfolded. */
 const left: Partial<Record<StageSection, { tab?: DownloadStage; open: Set<string> }>> = {};
-export function stagesCss(): void { if (!document.getElementById('stages-css')) document.head.append(h('style', { id: 'stages-css' }, css as string)); }
 const fail = (e: unknown): void => { toast(String((e as Error)?.message ?? e), 'error', 5000); };
 export const countOf = (section: StageSection, n: number): string => (section === 'manga' ? (n === 1 ? t('stgCh1') : t('stgChN', { n: localDigits(n) })) : n === 1 ? t('stgEp1') : t('stgEpN', { n: localDigits(n) }));
 const WHY: Record<Exclude<WaitWhy, 'turn'>, () => string> = { user: () => t('statePaused'), wifi: () => t('heldMetered'), battery: () => t('heldBattery'), space: () => t('failFull'), site: () => t('stgWhySite'), failed: () => t('stateFailed') };

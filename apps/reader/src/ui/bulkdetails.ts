@@ -31,7 +31,7 @@ export function bulkDetailsSheet(books: Book[], reread: () => void, applied?: ()
 
   const input = (): BulkInput => ({ author: author.value, onlyNoAuthor: onlyEmpty.checked, series: series.value, byOrder: byOrder.checked, removeSeries: removing });
   const apply = h('button', { type: 'button', class: 'btn primary bulk-apply', onclick: () => void go() }, t('bulkApply')) as HTMLButtonElement;
-  const cancel = h('button', { type: 'button', class: 'btn tonal bulk-cancel', onclick: () => sheet.close() }, t('cancel'));
+  const cancel = h('button', { type: 'button', class: 'btn bulk-cancel', onclick: () => sheet.close() }, t('cancel'));
 
   function paint(): void {
     const inp = input();

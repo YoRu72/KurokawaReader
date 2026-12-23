@@ -17,7 +17,7 @@ interface DeckDef { id: string; title: string; lang: 'ja' | 'zh'; body: () => st
 import { REPO as APP_REPO } from '../repo';
 export const DECKS: DeckDef[] = [
   {
-    id: 'kaishi', title: 'Kaishi 1.5k', lang: 'ja', body: () => t('kaishiBody'), license: '—',
+    id: 'kaishi', title: 'Kaishi 1.5k', lang: 'ja', body: () => t('kaishiBody'), license: '',
     // No licence for redistribution, so it is not mirrored here: the author's release only.
     sources: [{ repo: 'donkuri/Kaishi', pick: (n) => /kaishi.*\.apkg$/i.test(n), label: 'donkuri/Kaishi' }],
     page: 'https://github.com/donkuri/Kaishi/releases/latest',
@@ -129,7 +129,8 @@ export function decksCard(): HTMLElement {
         h('div', { class: 'deck-info' },
           h('b', null, `${d.title} `, h('small', { lang: d.lang }, d.lang === 'ja' ? '日本語' : '中文')),
           h('p', null, d.body()),
-          h('p', { class: 'deck-meta' }, `${t('deckSources')}: ${d.sources.map((s) => s.label).join(getLang() === 'ar' ? ' ← ' : ' → ')} · ${t('deckLicense')}: ${d.license}`),
+          h('p', { class: 'deck-meta' }, `${t('deckSources')}: ${d.sources.map((s) => s.label).join(getLang() === 'ar' ? ' ← ' : ' → ')}`),
+          d.license ? h('p', { class: 'deck-meta' }, `${t('deckLicense')}: ${d.license}`) : null,
           track, status),
         actions));
     }

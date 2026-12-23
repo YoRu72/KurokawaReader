@@ -118,10 +118,11 @@ const ALLOWED: &[&str] = &[
     "--parse-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--sub-langs", "--embed-subs", "--convert-subs", "--sub-format", "-k",
     "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--sponsorblock-remove", "--sponsorblock-mark", "--download-sections", "--add-header",
     "--no-playlist", "--yes-playlist", "--playlist-items", "-o", "-N", "--http-chunk-size", "--retries", "--fragment-retries", "--throttled-rate", "--buffer-size", "--ignore-errors", "--force-keyframes-at-cuts", "--sleep-subtitles",
+    "--live-from-start",
 ];
 const ALONE: &[&str] = &[
     "-x", "-k", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--embed-subs", "--write-thumbnail",
-    "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist", "--ignore-errors", "--force-keyframes-at-cuts",
+    "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist", "--ignore-errors", "--force-keyframes-at-cuts", "--live-from-start",
 ];
 const OUT_KINDS: &[&str] = &["chapter", "thumbnail", "subtitle", "infojson", "description", "pl_thumbnail", "pl_infojson", "pl_description", "default"];
 
@@ -180,12 +181,16 @@ pub fn js_args(version: Option<&str>, runtime: Option<(&str, &str)>) -> Vec<Stri
 /// `-J` for what a page offers (ytdlp.cjs info): read once; a list always only flat — a channel's page asked for as a
 /// video read every one of its videos, for minutes —; one video never walks its list; a page that does not answer let
 /// go of after 15 s a try; a known extractor error tried once more, not three times. `items`: so much of a list («1:100»).
-pub fn info_args(url: &str, playlist: bool, cookies_from_browser: Option<&str>, js: &[String], items: Option<&str>) -> Vec<String> {
+/// `upcoming`: a page that said it has not begun, asked for when it does (a page without a video is an answer then).
+pub fn info_args(url: &str, playlist: bool, cookies_from_browser: Option<&str>, js: &[String], items: Option<&str>, upcoming: bool) -> Vec<String> {
     let mut a: Vec<String> = vec!["-J".into(), "--no-warnings".into(), "--skip-download".into(), "--socket-timeout".into(), "15".into(), "--extractor-retries".into(), "1".into()];
     a.extend(js.iter().cloned());
     a.push("--flat-playlist".into());
     if !playlist {
         a.push("--no-playlist".into());
+    }
+    if upcoming {
+        a.push("--ignore-no-formats-error".into());
     }
     if let Some(i) = items.filter(|i| crate::videofiles::items_ok(i)) {
         a.push("--playlist-items".into());
@@ -1628,11 +1633,13 @@ mod tests {
         assert!(a.windows(4).any(|w| w == s(&["-f", "bestaudio/best", "-x", "--audio-format"]).as_slice()));
         assert!(a.contains(&"thumbnail:/d/A  b c.%(ext)s".to_string()));
         assert_eq!(safe_name("  a:b  "), "a b");
-        let i = info_args("https://u", true, Some("chrome"), &js_args(Some("2026.01.01"), Some(("deno", "/bin/deno"))), Some("1:100"));
+        let i = info_args("https://u", true, Some("chrome"), &js_args(Some("2026.01.01"), Some(("deno", "/bin/deno"))), Some("1:100"), false);
         assert_eq!(i, s(&["-J", "--no-warnings", "--skip-download", "--socket-timeout", "15", "--extractor-retries", "1", "--js-runtimes", "deno:/bin/deno", "--flat-playlist", "--playlist-items", "1:100", "--cookies-from-browser", "chrome", "https://u"]));
         // (A page asked for as one video may be a channel: read flat all the same; what is no range is left out.)
-        let one = info_args("https://u", false, None, &[], Some("--exec"));
+        let one = info_args("https://u", false, None, &[], Some("--exec"), false);
         assert_eq!(one[one.len() - 3..], s(&["--flat-playlist", "--no-playlist", "https://u"])[..]);
+        let soon = info_args("https://u", false, None, &[], None, true);
+        assert_eq!(soon[soon.len() - 2..], s(&["--ignore-no-formats-error", "https://u"])[..]);
         assert!(js_args(Some("2025.06.30"), Some(("node", "/n"))).is_empty());
     }
 

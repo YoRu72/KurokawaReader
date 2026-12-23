@@ -19,7 +19,7 @@ export interface Ends {
   act(a: Act, n: Note): Promise<void> | void; open(path: string): void;
   timer(f: () => void, ms: number): number; untimer(id: number): void;
 }
-const WHERE: Partial<Record<Kind, string>> = { chapters: '/manga/updates', episodes: '#recent', done: '/', failed: '/', site: '/manga/downloads', lists: '/settings/sync' };
+const WHERE: Partial<Record<Kind, string>> = { chapters: '/manga/updates', episodes: '#recent', videos: '/videos?tab=followed', done: '/', failed: '/', site: '/manga/downloads', lists: '/settings/sync' };
 
 export class Teller {
   private timer = 0; private at = 0; private line: Promise<unknown> = Promise.resolve();
@@ -43,7 +43,7 @@ export class Teller {
             note = { ...n, items, text: old.n.items?.length ? undefined : n.text, count: partly ? countOf(old.n) + countOf(n) - (n.items.length - more.length) : undefined };
           }
         }
-        const was = old?.st === 'seen' ? [...had].slice(-80) : old?.was; const rec: Rec = { id, p, n: note, st: 'due', at: now, ...(was?.length ? { was } : {}), ...(old?.sys ? { sys: 1 as const } : {}) }; const i = recs.findIndex((r) => r.id === id); if (i >= 0) recs[i] = rec; else recs.push(rec);
+        const was = old?.st === 'seen' ? [...had].slice(-80) : old?.was; const rec: Rec = { id, p, n: note, st: 'due', at: now, ...(n.when !== undefined && n.when > now ? { until: n.when, later: 1 as const } : {}), ...(was?.length ? { was } : {}), ...(old?.sys ? { sys: 1 as const } : {}) }; const i = recs.findIndex((r) => r.id === id); if (i >= 0) recs[i] = rec; else recs.push(rec);
       }
       if (recs.length) { this.book.put(...recs); await this.show(recs.map((r) => r.id)); }
     });

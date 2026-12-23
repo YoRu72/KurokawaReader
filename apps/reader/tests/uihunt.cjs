@@ -165,7 +165,7 @@ const VIEWS = [
       window.__fakeAndroid = true; Object.defineProperty(window, 'Capacitor', { configurable: true, get: () => (window.__fakeAndroid ? mock : undefined) });
     });
     await p.evaluate(() => { location.hash = '#/settings'; }); await p.waitForSelector('.settings-body .card', { state: 'attached' }); await p.evaluate(() => document.querySelectorAll('.settings-body .card.collapsed').forEach((c) => c.classList.remove('collapsed')));
-    await p.evaluate(() => { const bt = [...document.querySelectorAll('.settings-body button')].find((x) => x.querySelector('svg') && /Check for updates|التحقق/i.test(x.textContent)); if (!bt) throw new Error('no check button'); bt.scrollIntoView(); bt.click(); });
+    await p.evaluate(() => { const bt = [...document.querySelectorAll('.settings-body button')].find((x) => x.querySelector('svg') && /Check for updates|التحقق من التحديثات/i.test(x.textContent)); if (!bt) throw new Error('no check button'); bt.scrollIntoView(); bt.click(); });
     await p.waitForSelector('.update-sheet .upd-go', { timeout: 10000 }); await p.click('.update-sheet .upd-go'); await p.waitForSelector('.inst-go:not([disabled])', { timeout: 10000 });
     await p.evaluate(() => { window.__fakeAndroid = false; }); await p.waitForFunction(() => document.getAnimations().length === 0, null, { timeout: 5000 }).catch(() => undefined); }, 'phone'],
   // The AI translator's question and new settings rows (src/ui/gather.ts, src/ui/aisettings.ts, src/ui/glossarysheet.ts): the provider made up (nothing is sent).
@@ -281,7 +281,7 @@ function hunt({ phone, rtl, lang }) {
     if (e.tagName === 'BUTTON' && (e.textContent || '').trim() && !e.closest('svg, .scrim, [aria-hidden=true], .panel:not(.open)')) { // (Only the button's own label: text held in a box that clips on purpose or is the book's own text — a card's cover, title and author, ellipsized — is judged elsewhere.)
       const rg0 = document.createRange(); let q0 = null; const tw = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
       for (let n = tw.nextNode(); n; n = tw.nextNode()) { if (!n.textContent.trim()) continue; const pe = n.parentElement; let clipped = book(pe); for (let a = pe; a && a !== e && !clipped; a = a.parentElement) { if (/(hidden|clip)/.test(getComputedStyle(a).overflowX)) clipped = true; } if (clipped) continue; rg0.selectNodeContents(n); const q = rg0.getBoundingClientRect(); if (!q.width) continue; q0 = q0 ? { left: Math.min(q0.left, q.left), right: Math.max(q0.right, q.right), width: 1 } : { left: q.left, right: q.right, width: 1 }; }
-      const ownScroll = !e.querySelector('.cover, .book-meta') && e.scrollWidth > e.clientWidth + 1;
+      const ownScroll = !e.querySelector('.cover, .book-meta') && [...e.children].some((c) => { const q = c.getBoundingClientRect(); return q.width && getComputedStyle(c).position !== 'absolute' && (q.right > r.right + 1.5 || q.left < r.left - 1.5); });   // (its parts, not the finger's wider area drawn around it)
       if ((q0 && (q0.right > r.right + 1.5 || q0.left < r.left - 1.5)) || ownScroll) add('label-leaves-button', e, q0 ? `text ${Math.round(q0.left)}..${Math.round(q0.right)} in button ${Math.round(r.left)}..${Math.round(r.right)}` : `content ${e.scrollWidth} > ${e.clientWidth}`); }
     if (e.tagName === 'SPAN' && e.closest('.book-tile')) { const tr = e.closest('.book-tile').getBoundingClientRect(); const rg = document.createRange(); rg.selectNodeContents(e); const q = rg.getBoundingClientRect(); if (q.right > tr.right + 1 || q.left < tr.left - 1 || e.scrollWidth > e.clientWidth + 1 || cs.textOverflow === 'ellipsis') add('clipped', e, `tile label «${e.textContent}» cut or past its tile`); }
     for (const prop of ['color', 'backgroundColor', 'borderTopColor']) {
@@ -318,9 +318,9 @@ function hunt({ phone, rtl, lang }) {
       if ([bs[i].e, bs[j].e].some((x) => x.classList.contains('icon-btn') && getComputedStyle(x).position === 'absolute') && [bs[i].e, bs[j].e].some((x) => x.tagName === 'INPUT')) continue;
       const a = bs[i].r, b = bs[j].r; if (Math.abs(a.top - b.top) > 8 && Math.abs(a.bottom - b.bottom) > 8) continue;
       const gap = Math.max(b.left - a.right, a.left - b.right); const ov = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-      if (p.closest('.segmented, .seg')) continue; const icons = bs[i].e.classList.contains('icon-btn') && bs[j].e.classList.contains('icon-btn'); if (ov > 4 && gap < (icons ? 1 : 4)) add('touching', bs[j].e, `in ${p.tagName.toLowerCase()}.${[...p.classList].join('.')} with ${desc(bs[i].e)} gap ${Math.round(gap)}`);
+      if (p.closest('.segmented, .seg')) continue; const icons = bs[i].e.classList.contains('icon-btn') && bs[j].e.classList.contains('icon-btn'); /* (bare icons that each have a whole finger's width need no gap) */ if (icons && [bs[i], bs[j]].every((x) => x.r.width >= 48 && /, 0\)$|transparent/.test(getComputedStyle(x.e).backgroundColor))) continue; if (ov > 4 && gap < (icons ? 1 : 4)) add('touching', bs[j].e, `in ${p.tagName.toLowerCase()}.${[...p.classList].join('.')} with ${desc(bs[i].e)} gap ${Math.round(gap)}`);
     }
-    const btns = es.filter((e) => e.tagName === 'BUTTON' && e.textContent.trim() && !e.closest('.chips, .chip-row, .folder-chips, .settings-nav, [role=tablist], .seg, .segmented, .tabs'));
+    const btns = es.filter((e) => e.tagName === 'BUTTON' && e.textContent.trim() && !e.closest('.chips, .chip-row, .folder-chips, .settings-nav, [role=tablist], .seg, .segmented, .tabs, .sel-actions'));   // (a selection's actions: as wide as their words)
     if (btns.length >= 2 && btns.length === es.length && /actions|btns|row|buttons/.test(p.className + ' ')) {
       const rs = btns.map((e) => e.getBoundingClientRect()); const sameLine = rs.every((r) => Math.abs(r.top - rs[0].top) < 8);
       if (sameLine) { const w = rs.map((r) => Math.round(r.width)); if (Math.max(...w) - Math.min(...w) > 3) add('unequal-buttons', p, w.join('/')); }

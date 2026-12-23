@@ -173,7 +173,7 @@ export function openScanSheet(o: ScanSheetOptions): void {
   const wholeBtn = canScanWhole() ? h('button', { class: 'btn small primary', type: 'button', onclick: () => void scan('whole') }, icon('search'), t('wholeDevice')) : null;
   const isAndroid = cap()?.getPlatform?.() === 'android';
   const dlBtn = isAndroid && canScanWhole() ? h('button', { class: 'btn small tonal', type: 'button', onclick: () => void scan('downloads') }, icon('download'), t('downloadFolder')) : null;
-  sheet.body.append(h('div', { class: 'field' }, h('span', { class: 'label' }, t('filterFormats')), typeRow), status, h('div', { class: 'actions-row' }, wholeBtn, dlBtn, pickBtn),
+  sheet.body.append(h('div', { class: 'field' }, h('span', { class: 'label' }, t('filterFormats')), typeRow), status, h('div', { class: dlBtn ? 'actions-row acts-even' : 'actions-row' }, wholeBtn, dlBtn, pickBtn),
     ...(isAndroid ? [h('p', { class: 'hint' }, t('pickFolderAndroidHint'))] : []), list);
 
   let result: ScanResult | null = null;

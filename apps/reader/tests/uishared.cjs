@@ -20,6 +20,14 @@ none('no list of the browser (<select>)', find(/h\('select'/));
 none('no date or time in the device\'s language', find(/toLocale(Date|Time)String\((\)|undefined|\[\])/));
 none('a name does not lend its direction to a count beside it', find(/dir: 'auto' \}, [\w.()]+, h\('(span|small|b)', \{.{0,90}\}, (` ·|formatPercent|localDigits)/));
 none('a number with its sign is written by signed()', find(/`\+\$\{(localDigits|v)\b/));
+none('what folds open has the app\'s arrow (.fold), not the browser\'s triangle', find(/h\('details', (null|\{ class: '(?!fold\b|ls-group))/));
+none('«Cancel» in a sheet\'s foot is a plain button everywhere', find(/class: 'btn (text|tonal)[^']*'(?:(?!class:).)*\}, (icon\('\w+'\), )?t\('cancel'\)/, (f) => /theme[\\/]editor|librarysearch/.test(f)));
+none('Arabic: page numbers to type stand as they are typed (1-3, not 3-1)', find(/^(?!.*\u2066).*\d-(\d|[)،])/, (f) => !/^i18n[\\/]ar/.test(f)));
+{ // What a search found, with the words around it: «…» only where something was left out, never half a word.
+  const { wordsAround } = (() => { const m = { exports: {} }; new Function('module', 'exports', 'require', require('esbuild').transformSync(fs.readFileSync(path.join(SRC, 'formats/types.ts'), 'utf8'), { loader: 'ts', format: 'cjs' }).code)(m, m.exports, require); return m.exports; })();
+  const all = wordsAround('He lit the ', ' and slept.'), cut = wordsAround('one two three four ', ' five six seven eight', 12);
+  ok('the words around a hit: whole words, «…» only where more was left', all.before === 'He lit the ' && all.after === ' and slept.' && cut.before === '… three four ' && cut.after === ' five six …', { all, cut });
+}
 // (The licence of what the comic reader took over is the one place where a name has to stand.)
 none('no other reading app named in the strings', find(/^(?!.*comicCredit:).*(Moon\+|Mihon|Tachiyomi)/i, (f) => !/^i18n[\\/]/.test(f)));
 

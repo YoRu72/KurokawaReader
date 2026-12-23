@@ -595,7 +595,7 @@ html[dir='rtl'] .panel-head { padding: 12px 22px 8px 10px; }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 22px; }
 /* (UIHUNT2: a header with its scroller moved under it shows the app's divider — ui/scrollEdge.ts sets .scrolled.) */
-:is(.sheet-head, .topbar, .filter-chips, .af-summary, .sheet-tabs, .mgd-top, .mgd-under).scrolled { box-shadow: 0 1px 0 var(--md-outline-variant); }
+:is(.sheet-head, .topbar, .filter-chips, .af-summary, .sheet-tabs, .mgd-top, .mgd-under, .ml-phead).scrolled { box-shadow: 0 1px 0 var(--md-outline-variant); }
 :is(.sheet-head, .af-summary).scrolled { position: relative; z-index: 1; }
 html[dir='rtl'] .sheet-head { padding: 6px 22px 6px 12px; }
 .sheet-head h3 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }

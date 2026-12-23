@@ -53,7 +53,7 @@ export function videosView(route: Extract<Route, { name: 'videos' }>): HTMLEleme
   if (pc) body.append(chips); else root.insertBefore(tabLine(chips, body), body);
   const content = h('div', { class: 'videos-content' }); body.append(content); const offs: (() => void)[] = [];
   // (The phone's own videos, Recent and Shorts: views/videosLocal.ts and videoShorts.ts, loaded with the tab.)
-  if (tab === 'recent') void import('./videosLocal').then((m) => m.recentView(content, offs)); else if (tab === 'shorts') void import('./videoShorts').then((m) => m.shortsView(content, offs)); else if (tab === 'playlists') void import('./videoPlaylists').then((m) => m.playlistsTab(content, route.p, offs)); else if (tab === 'followed') void followed(content); else if (tab === 'servers') { if (route.srv?.startsWith('r:')) void import('./videoNetwork').then((m) => m.browseConn(content, route.srv!.slice(2), route.p)); else if (route.srv) void browse(content, route.srv, route.p); else servers(content); } else void import('./videosLocal').then((m) => m.localView(content, { folder: route.folder }, offs, top));
+  if (tab === 'recent') void import('./videosLocal').then((m) => m.recentView(content, offs)); else if (tab === 'shorts') void import('./videoShorts').then((m) => m.shortsView(content, offs)); else if (tab === 'playlists') void import('./videoPlaylists').then((m) => m.playlistsTab(content, route.p, offs)); else if (tab === 'followed') void import('./followView').then((m) => m.followView(content, offs)); else if (tab === 'servers') { if (route.srv?.startsWith('r:')) void import('./videoNetwork').then((m) => m.browseConn(content, route.srv!.slice(2), route.p)); else if (route.srv) void browse(content, route.srv, route.p); else servers(content); } else void import('./videosLocal').then((m) => m.localView(content, { folder: route.folder }, offs, top));
   // Back inside a folder (the phone's, a server's) or a playlist, as the arrow beside its name does: to where it was
   // opened from, else up a level — the tab is left only from its top. (A kept view, out of the page, answers nothing.)
   const unBack = onBack(() => { if (!root.isConnected) return false; if (tab === 'phone' && route.folder !== undefined) { const f = route.folder; void import('./videosLocal').then((m) => back(m.parentRoute(f)), () => upFolder()); return true; } if (tab === 'servers' && route.srv) { const b = content.querySelector<HTMLButtonElement>('.videos-crumb button[data-icon="back"]'); if (b) b.click(); else upServer(); return true; } if (tab === 'playlists' && route.p) { back('/videos?tab=playlists'); return true; } return false; }, 'drill', 'videos folder');
@@ -289,32 +289,4 @@ async function webdav(s: Server, at?: string): Promise<Entry[]> {
   // (The network folders' sort, order and hidden files: video/netView.ts.)
   const { arrange } = await import('../video/netView');
   return arrange(out.filter((x) => x.folder || x.video || /\.(srt|ass|vtt)$/i.test(x.name)));
-}
-
-/* ---------- followed channels and playlists: looked at now and then; new videos added on their own or counted ---------- */
-async function followed(content: HTMLElement): Promise<void> {
-  const m = await import('../video/follow'); const { videoEnabled } = await import('../video/ytdlp');
-  const fmtAgo = (ms?: number) => { if (!ms) return t('followNever'); const mins = Math.round((Date.now() - ms) / 60000); return mins < 60 ? t('followMinutesAgo', { n: localDigits(mins) }) : mins < 1440 ? t('followHoursAgo', { n: localDigits(Math.round(mins / 60)) }) : t('followDaysAgo', { n: localDigits(Math.round(mins / 1440)) }); };
-  const list = h('div', { class: 'dest-list' }); const hint = h('p', { class: 'hint' }, videoEnabled() ? t('followedHint') : t('videoYtdlpMissingLong'));
-  const bar = h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.tick(true).then(draw) }, icon('refresh'), t('followCheckAll')), h('button', { type: 'button', class: 'btn primary', onclick: () => editSheet(null) }, icon('plus'), t('followAdd')));
-  const draw = () => {
-    const fs = m.follows(); hint.hidden = bar.hidden = !fs.length;
-    list.replaceChildren(...(fs.length ? fs.map((f) => h('div', { class: 'dest-row' + (f.error ? ' off' : '') },
-      icon(f.checking ? 'refresh' : f.auto ? 'download' : 'bell'),
-      h('button', { type: 'button', class: 'grow plain files-main', onclick: () => editSheet(f) }, h('span', { class: 'name', dir: 'auto' }, f.title), h('small', { class: 'src', dir: 'auto' }, [f.auto ? t('followAuto') : t('followNotify'), t('followEvery', { h: localDigits(f.every) }), fmtAgo(f.lastAt), f.newCount ? t('followNewN', { n: localDigits(f.newCount) }) : '', f.error ? f.error : ''].filter(Boolean).join(' · '))),
-      iconButton('refresh', t('followCheckNow'), () => { void m.check(f, true).then((n) => { toast(n ? t(f.auto ? 'followAdded' : 'followNew', { n: String(n) }) : t('followNothingNew')); draw(); }); draw(); }),
-      iconButton('trash', t('delete'), () => { const all = m.follows(); const at = all.findIndex((x) => x.id === f.id); const was = all[at] ?? f; m.unfollow(f.id); draw(); offerUndo(t('unfollowed', { name: f.title }), () => { m.refollow(was, at); draw(); }, () => { m.unfollow(f.id); draw(); }); }))) : [emptyPlace('bell', t('followEmpty'), hint.textContent!, ['plus', t('followAdd'), () => editSheet(null)])]));   // (undo-redo)
-  };
-  const editSheet = (f: import('../video/follow').Follow | null) => {
-    const sh = openSheet(f ? f.title : t('followAdd'), t('cancel'));
-    const url = h('input', { type: 'url', dir: 'ltr', value: f?.url ?? '', placeholder: 'https://example.com/@channel/videos', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement;
-    const title = h('input', { type: 'text', dir: 'auto', value: f?.title && f.title !== f.url ? f.title : '', placeholder: t('followTitleHint') }) as HTMLInputElement;
-    let every = f?.every ?? 6; const everyBtn = pickButton(t('followEveryLabel'), [['1', t('followEvery', { h: localDigits(1) })], ['3', t('followEvery', { h: localDigits(3) })], ['6', t('followEvery', { h: localDigits(6) })], ['12', t('followEvery', { h: localDigits(12) })], ['24', t('followEvery', { h: localDigits(24) })]], String(every), (v) => { every = Number(v); }, t('close'));
-    const auto = h('input', { type: 'checkbox', checked: !!f?.auto }) as HTMLInputElement; const max = h('input', { type: 'number', value: String(f?.max ?? 5), min: '1', max: '50' }) as HTMLInputElement; const dir = h('input', { type: 'text', dir: 'ltr', value: f?.dir ?? '', placeholder: t('ruleDirHint') }) as HTMLInputElement;
-    sh.body.append(h('p', { class: 'hint' }, t('followHint')), h('label', { class: 'field' }, h('span', null, t('followUrl')), url), h('label', { class: 'field' }, h('span', null, t('ruleName')), title), h('div', { class: 'row' }, h('span', null, t('followEveryLabel')), everyBtn),
-      h('label', { class: 'check-row' }, auto, h('span', null, t('followAutoLabel'), h('small', { class: 'src' }, t('followAutoHint')))), h('label', { class: 'field row' }, h('span', { class: 'label' }, t('followMax')), max), h('label', { class: 'field' }, h('span', null, t('ruleDir')), dir));
-    sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { const u = url.value.trim(); if (!/^https?:\/\//i.test(u)) { toast(t('invalidLink'), 'error'); return; } const nf = f ?? m.newFollow(u); const patch = { url: u, title: title.value.trim() || (f && f.url === u ? f.title : u), every, auto: auto.checked, max: Math.max(1, Number(max.value) || 5), dir: dir.value.trim() || undefined }; if (f) m.setFollow(f.id, patch); else m.addFollow({ ...nf, ...patch }); sh.close(); draw(); if (!f || f.url !== u) void m.check(nf).then(draw); } }, icon('check'), t('save')));
-  };
-  content.replaceChildren(hint, list, bar);
-  draw(); const off = m.onFollowsChange(draw); const mo = new MutationObserver(() => { if (!content.isConnected) { off(); mo.disconnect(); } }); mo.observe(document.body, { childList: true, subtree: true });
 }

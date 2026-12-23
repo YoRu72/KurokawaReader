@@ -25,7 +25,7 @@ import { fontsSync } from '../fonts';
 import { db, uid, stampAfter, type PdfNote, type PdfHighlight, type InkStroke, type Book, type Locator, type Bookmark, type Highlight, FAV_TAG } from '../db';
 import { flowHandlerFor } from '../formats';
 import type { FlowRender, ImageRef, TocItem } from '../formats/types';
-import { normalizeForSearch, searchFormOf } from '../formats/types';
+import { normalizeForSearch, searchFormOf, wordsAround } from '../formats/types';
 import { BLOCK_SELECTOR, setLazyRoot } from '../formats/shared';
 import { applyTitleSettings, prepareFlow, stripChapterLabel } from '../formats/titles';
 import { PdfViewer, type PdfSearchHit } from '../formats/pdf';
@@ -76,7 +76,7 @@ import { attachGlossMarks, type GlossMarks, type NameHit } from '../ui/glossmark
 const searchKeep = (): boolean => { try { return localStorage.getItem('kr.searchKeep') !== '0'; } catch { return true; } };
 function keepToggle(onOff: () => void): HTMLElement {
   const box = h('input', { type: 'checkbox', checked: searchKeep(), onchange: (e: Event) => { const v = (e.target as HTMLInputElement).checked; try { localStorage.setItem('kr.searchKeep', v ? '1' : '0'); } catch { /* none */ } if (!v) onOff(); } }) as HTMLInputElement;
-  return h('label', { class: 'search-keep' }, h('span', { class: 'switch' }, box, h('i')), h('span', null, t('searchKeepLast')));
+  return h('label', { class: 'search-keep' }, h('span', null, t('searchKeepLast')), h('span', { class: 'switch' }, box, h('i')));
 }
 
 interface OpenDoc {
@@ -2106,11 +2106,11 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
           // (The words around it, from the same paragraph.)
           let match = a === b ? startNode.data.slice(s, e) : startNode.data.slice(s);
           for (let k = a + 1; k <= b; k++) match += k === b ? endNode.data.slice(0, e) : ix.nodes[k].data;
-          let before = startNode.data.slice(0, s); for (let k = a; k > 0 && !ix.brk[k] && before.length < 60; k--) before = ix.nodes[k - 1].data + before;
-          let after = endNode.data.slice(e); for (let k = b + 1; k < ix.nodes.length && !ix.brk[k] && after.length < 60; k++) after += ix.nodes[k].data;
+          let before = startNode.data.slice(0, s); for (let k = a; k > 0 && !ix.brk[k] && before.length <= 60; k--) before = ix.nodes[k - 1].data + before;
+          let after = endNode.data.slice(e); for (let k = b + 1; k < ix.nodes.length && !ix.brk[k] && after.length <= 60; k++) after += ix.nodes[k].data;
           const block = startNode.parentElement?.closest(BLOCK_SELECTOR) as HTMLElement | null;
           const bi = block ? Math.max(0, blockIndexOf(doc, block)) : 0;
-          const hit = { bookId: doc.book.id, label: labelFor(doc, bi), pct: all.length ? (bi / all.length) * 100 : 0, before: before.slice(-60), match, after: after.slice(0, 60), range };
+          const hit = { bookId: doc.book.id, label: labelFor(doc, bi), pct: all.length ? (bi / all.length) * 100 : 0, match, ...wordsAround(before, after), range };
           hits.push(hit); batch.push(hit);
         }
         if (done >= SLICE) {
@@ -2190,7 +2190,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
         goToHit(hit);
       } },
         h('span', { class: 'meta' }, h('bdi', null, hit.label), h('b', { class: 'hit-pct' }, formatPercent(hit.pct, 'data', 1))),
-        h('span', { class: 'ctx', dir: 'auto' }, (hit.before ? '…' : '') + hit.before, h('mark', null, hit.match), hit.after + (hit.after ? '…' : ''))));
+        h('span', { class: 'ctx', dir: 'auto' }, hit.before, h('mark', null, hit.match), hit.after)));
       const flushRows = (max = PAGE) => {
         if (!pending.length) { more.hidden = true; return; }
         const frag = document.createDocumentFragment();

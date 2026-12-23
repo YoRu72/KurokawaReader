@@ -14,6 +14,11 @@ chapters	1	0	0	1	1	0	1	page
 chapters	0	0	0	1	0	1	1	bell
 episodes	0	0	0	1	0	0	1	wait
 episodes	1	1	0	0	0	0	0	hold
+videos	0	0	0	1	0	0	0	system
+videos	0	0	0	1	0	0	1	system
+videos	1	0	1	1	0	0	0	seen
+videos	0	0	0	1	0	1	0	bell
+videos	1	1	0	1	0	0	0	hold
 done	0	0	0	1	0	0	1	system
 done	1	1	0	1	0	0	0	hold
 failed	0	0	0	1	0	1	0	bell

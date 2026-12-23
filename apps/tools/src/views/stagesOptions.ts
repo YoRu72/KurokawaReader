@@ -6,7 +6,7 @@ import { nativePlatform } from '../native';
 import { categories } from '../manga/library';
 import { AFTER, AHEAD_BY, habits, type Habits } from '../manga/jobHabits';
 import { AT_ONCE, jobPrefs, setJobPrefs } from '../manga/jobs';
-import { stagesCss } from './stages';
+import { stagesCss } from './stagesCss';
 
 const text = (label: string, hint?: string): HTMLElement => h('span', { class: 'grow' }, h('span', null, label), hint ? h('small', null, hint) : null);
 const sw = (id: string, label: string, hint: string | undefined, on: boolean, set: (v: boolean) => void): HTMLElement => h('label', { class: 'row switch-row' }, text(label, hint), h('input', { type: 'checkbox', role: 'switch', checked: on, 'data-set': id, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));

@@ -674,6 +674,7 @@ final class KtEngine {
             if (x.videoRun != run) return; if (x.paused || task(x.id) != x) { gate.ended(x.id); return; }
             final long started = System.currentTimeMillis();
             try {
+                if (liveKept(x)) return;   // (a live stream taken up again would write over what it had)
                 File out = videoRun(x, site);
                 if (x.paused || x.videoRun != run) return;
                 if (out != null) { x.httpOut = out; x.name = out.getName().replaceAll("\\.[^.]+$", ""); if (out.exists()) { x.total = out.length(); } }
@@ -687,6 +688,7 @@ final class KtEngine {
                 persist(); tell(true); if (!later.isEmpty()) subsAgain(x); KtService.maybeStop(ctx, this);
             } catch (Exception e) {
                 if (x.videoRun != run) return;   // (paused and started again meanwhile: that run tells how it goes)
+                if (liveKept(x)) return;
                 String step = e instanceof KtVideo.Halt ? ((KtVideo.Halt) e).step : "stop"; if (x.meta != null && x.meta.optBoolean("noRetry") && step.equals("pause")) step = "stop";
                 x.downSpeed = 0; x.http = null;
                 if (x.paused) x.state = "paused";
@@ -701,6 +703,22 @@ final class KtEngine {
             } finally { if (!"downloading".equals(x.state)) gate.ended(x.id); pumpVideo(); }
         } });
     }
+    /** What a stream on the air has come to, read from its files: yt-dlp says no size of one, and its picture and sound come side by side. */
+    private void liveWatch(Task x) {
+        final int run = x.videoRun; Thread t = new Thread(() -> { while (x.videoRun == run && "downloading".equals(x.state) && !"merge".equals(x.meta.optString("phase"))) {
+            try { Thread.sleep(2000); } catch (InterruptedException e) { return; } if (x.httpOut == null || !"downloading".equals(x.state)) continue; File at = new File(x.dir, KtVideoFiles.folder(relOut(x))); KtVideoLive.Kept k = KtVideo.liveLeft(new File(x.dir), relOut(x), x.meta); if (k == null) continue;
+            long sum = 0; for (String n : k.inputs) sum += new File(at, n).length(); x.downSpeed = Math.max(0, sum - x.done) / 2; x.done = sum; tell(false); } }, "kt-live"); t.setDaemon(true); t.start();
+    }
+    /** A live download that ended before its stream did — «Stop and keep», the connection gone, the app closed in the middle —: what
+     *  arrived is made a video that plays (KtVideoLive). `meta.livePart`: stopped by hand, `meta.liveCut`: cut off. False: no such one. */
+    private boolean liveKept(Task x) {
+        if (x.httpOut == null || task(x.id) != x) return false; File dir = new File(x.dir); String own = relOut(x); KtVideoLive.Kept k = KtVideo.liveLeft(dir, own, x.meta); if (k == null) return false;
+        boolean hand = x.paused && x.heldBy == null; x.paused = false; x.heldBy = null; x.http = null; x.error = null; x.downSpeed = 0; x.state = "downloading"; try { x.meta.put("phase", "merge"); } catch (Exception ignored) {} KtService.ensure(ctx); tell(true);
+        File out = KtVideo.liveJoin(ctx, dir, own, k, x.meta.optBoolean("audioOnly")); for (String m : new String[] { "phase", "frag", "frags", "interrupted" }) x.meta.remove(m);
+        if (out == null) { x.paused = true; x.state = "paused"; persist(); tell(true); return true; }
+        x.httpOut = out; x.name = KtVideoFiles.stem(out.getName()); x.done = x.total = out.length(); x.state = "done"; x.doneAt = System.currentTimeMillis(); KtVideo.live.remove(x.id); for (String m : new String[] { "live", "parts", "made", "tried", "stepArgs" }) x.meta.remove(m); try { x.meta.put(hand ? "livePart" : "liveCut", true); } catch (Exception ignored) {}
+        scan(x); persist(); tell(true); KtService.maybeStop(ctx, this); return true;
+    }
     private static KrDownloader.Result wait(String why, long until) { KrDownloader.Result w = new KrDownloader.Result(); w.retryWhy = why; w.retryAt = until; return w; }
     private long wakeAt;
     /** The queue looked at again at `at` (a site's pause is over). */
@@ -713,14 +731,15 @@ final class KtEngine {
     /** One video through yt-dlp; stopped by the phone losing its network, it goes on from where it was once there is one —
      *  and, the network here but the connection cut, after a while longer each time, as often as KtVideoNext says. */
     private File videoRun(Task x, String site) throws Exception {
+        final boolean live = x.meta != null && !x.meta.optString("live").isEmpty(); if (live) liveWatch(x);
         for (;;) {
             final long from = x.done; if (!KtVideo.begin(x.id) || x.paused) throw new Exception("paused");
             try { return KtVideo.run(ctx, x.id, x.source.getString("url"), new File(x.dir), x.meta, (done, total, speed, file, detail) -> {
                 if (done > 0 && speed > 0 && gate.through(site, x.id, System.currentTimeMillis())) { for (Task o : snapshot()) if (o != x && "queued".equals(o.state) && o.http != null) o.http = null; bg.execute(this::pumpVideo); }
-                if (total > 0) { x.total = total; x.done = done; } x.downSpeed = speed; JSONObject lv = KtVideo.live.get(x.id); if (lv != null && x.meta != null) { try { for (java.util.Iterator<String> it = lv.keys(); it.hasNext(); ) { String k = it.next(); x.meta.put(k, lv.get(k)); } } catch (Exception ignored) {} } if (file != null) { x.httpOut = new File(x.dir, KtVideoFiles.streamBase(file)); x.name = x.httpOut.getName().replaceAll("\\.[^.]+$", ""); } tell(false); });
+                if (!live) { if (total > 0) { x.total = total; x.done = done; } x.downSpeed = speed; } JSONObject lv = KtVideo.live.get(x.id); if (lv != null && x.meta != null) { try { for (java.util.Iterator<String> it = lv.keys(); it.hasNext(); ) { String k = it.next(); x.meta.put(k, lv.get(k)); } } catch (Exception ignored) {} } if (file != null) { x.httpOut = new File(x.dir, KtVideoFiles.streamBase(file)); x.name = x.httpOut.getName().replaceAll("\\.[^.]+$", ""); } tell(false); });
             } catch (Exception e) {
                 boolean here = online(), cut = e instanceof KtVideo.Halt && ((KtVideo.Halt) e).step.equals("wait");
-                if (x.paused || task(x.id) != x || here && (!cut || x.meta != null && x.meta.optBoolean("noRetry"))) throw e;
+                if (x.paused || task(x.id) != x || x.httpOut != null && KtVideo.liveLeft(new File(x.dir), relOut(x), x.meta) != null || here && (!cut || x.meta != null && x.meta.optBoolean("noRetry"))) throw e;
                 KtVideoNext.Tried t = KtVideo.tried(x.meta); if (x.done > from + (1 << 20)) t.net = 0;   // (it got on since: counted anew)
                 x.downSpeed = 0;
                 if (here) { x.http = wait("net", System.currentTimeMillis() + KtVideoNext.netWaitMs(t.net++)); KrDownloader.Result w = x.http; while (System.currentTimeMillis() < w.retryAt && !x.paused && task(x.id) == x) { tell(false); Thread.sleep(300); } }

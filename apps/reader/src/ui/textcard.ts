@@ -583,16 +583,16 @@ export function showSnapshot(canvas: HTMLCanvasElement, filename: string, title:
     holder.after(namesBox); showNames();
   }
   const png = async () => blob ?? (blob = await canvasToBlob(canvas, 'image/png'));
-  const styleBtn = h('button', { class: 'btn small', type: 'button' }, t(getSettings().snapStyle === 'plain' ? 'snapCard' : 'snapPlain'));
-  styleBtn.hidden = kind !== 'card';
-  styleBtn.addEventListener('click', async () => {
-    const next = getSettings().snapStyle === 'plain' ? 'card' : 'plain';
-    updateSettings({ snapStyle: next });
-    styleBtn.textContent = t(next === 'plain' ? 'snapCard' : 'snapPlain'); showNames();
-    mount(await rerender(next, picOn, fmtOn, readOn));
-  });
+  // (The card's two looks: a choice of its own under the picture, not a button among the ones that copy and save it.)
+  const styleBtn = h('div', { class: 'chips snap-style', role: 'radiogroup', 'aria-label': t('textAsImage') });
+  const paintStyle = () => styleBtn.replaceChildren(...(['card', 'plain'] as const).map((k) => h('button', { type: 'button', class: 'chip', role: 'radio', 'aria-checked': String((getSettings().snapStyle === 'plain') === (k === 'plain')), 'aria-pressed': String((getSettings().snapStyle === 'plain') === (k === 'plain')), onclick: async () => {
+    if ((getSettings().snapStyle === 'plain') === (k === 'plain')) return;
+    updateSettings({ snapStyle: k }); paintStyle(); showNames();
+    mount(await rerender(k, picOn, fmtOn, readOn));
+  } }, t(k === 'plain' ? 'snapPlain' : 'snapCard'))));
+  paintStyle(); styleBtn.hidden = kind !== 'card'; holder.after(styleBtn);
   const copy = h('button', { class: 'btn small', type: 'button', onclick: async () => { if (await copyImage(await png())) toast(t('copied')); } }, icon('copy'), t('copyImage'));
   const share = h('button', { class: 'btn small', type: 'button', onclick: async () => { const b = await png(); sheet.close(); void shareFile(b, filename, title); } }, icon('share'), t('shareText'));
   const save = h('button', { class: 'btn small primary', type: 'button', onclick: async () => { const b = await png(); sheet.close(); void saveImage(b, filename); } }, icon('download'), t('saveImage'));
-  sheet.actions.append(styleBtn, copy, share, save);
+  sheet.actions.append(copy, share, save);
 }

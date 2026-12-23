@@ -26,7 +26,7 @@ export function translatedEpubSheet(book: Book, hooks: TrEpubHooks = {}): void {
   const status = h('p', { class: 'hint tre-status', role: 'status' }, t('teReading'));
   const bar = h('span'); const track = h('div', { class: 'progress-bar', hidden: true }, bar);
   const form = h('div', { class: 'tre-form', hidden: true });
-  const cancel = h('button', { type: 'button', class: 'btn text tre-cancel', onclick: () => { if (busy) { sig.stop = true; return; } sh.close(); } }, t('cancel')) as HTMLButtonElement;
+  const cancel = h('button', { type: 'button', class: 'btn tre-cancel', onclick: () => { if (busy) { sig.stop = true; return; } sh.close(); } }, t('cancel')) as HTMLButtonElement;
   const save = h('button', { type: 'button', class: 'btn primary tre-save', disabled: true, onclick: () => void go() }, icon('download'), t('teSaveGo')) as HTMLButtonElement;
   sh.actions.append(cancel, save);
   sh.body.append(status, track, form);

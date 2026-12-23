@@ -42,7 +42,7 @@ import org.json.JSONObject;
  */
 public class KtUpdateJob extends JobService {
     private static final int LOOK = 8401, LATER = 8402; private static final long BUDGET = 4 * KtLookRules.MIN;
-    private static final int SOURCES = 12, WORKS = 30, SERIES = 25;
+    private static final int SOURCES = 12, WORKS = 30, SERIES = 25, PAGES = 8; private static final String ASKING = "look";
     private volatile boolean stop = false;
 
     /* ---------- planned ---------- */
@@ -71,7 +71,7 @@ public class KtUpdateJob extends JobService {
         new Thread(() -> { try { if (later) KtNotify.showDue(c); else look(c); } catch (Throwable e) { android.util.Log.w("KtUpdateJob", "run", e); } finally { jobFinished(p, false); } }, "kt-look").start(); return true;
     }
     /** Android takes its time back (the network is gone, a call came): what is found is kept, the rest is for the next time. */
-    @Override public boolean onStopJob(JobParameters p) { if (p.getJobId() != LATER) stop = true; return false; }
+    @Override public boolean onStopJob(JobParameters p) { if (p.getJobId() != LATER) stop = true; KtVideo.cancelInfo(ASKING); return false; }
 
     static synchronized String read(File f) { try (InputStream in = new java.io.FileInputStream(f)) { ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n); return new String(o.toByteArray(), StandardCharsets.UTF_8); } catch (IOException e) { return null; } }
     /** (Whole or not at all: written beside it, then put in its place.) */
@@ -82,14 +82,16 @@ public class KtUpdateJob extends JobService {
 
     private void look(Context c) throws JSONException {
         JSONObject w = KtNotify.obj(read(new File(dir(c), "watch.json"))); if (!w.has("profile")) return; File sf = new File(dir(c), "state.json"); JSONObject s = KtNotify.obj(read(sf)); if (!w.optString("profile").equals(s.optString("profile"))) s = new JSONObject().put("profile", w.optString("profile"));
-        long begun = System.currentTimeMillis(), end = begun + BUDGET; KtNotify.wire(c); JSONObject asked = part(s, "asked"), told = part(s, "told"); List<JSONObject> eps = new ArrayList<>(), chs = new ArrayList<>(); boolean any = false;
+        long begun = System.currentTimeMillis(), end = begun + BUDGET; KtNotify.wire(c); JSONObject asked = part(s, "asked"), told = part(s, "told"); List<JSONObject> eps = new ArrayList<>(), chs = new ArrayList<>(), vids = new ArrayList<>(); boolean any = false;
         try { any |= anime(w.optJSONArray("anime"), told, eps, begun); } catch (Throwable e) { android.util.Log.w("KtUpdateJob", "anime", e); }
         try { any |= series(w.optJSONArray("series"), asked, told, eps, begun, end); } catch (Throwable e) { android.util.Log.w("KtUpdateJob", "series", e); }
         // (The engine started for this alone is ended with it; one that the open app uses is left.)
         boolean ran = said("door") != null; try { any |= manga(c, w.optJSONObject("manga"), s, asked, told, chs, begun, end); } catch (Throwable e) { android.util.Log.w("KtUpdateJob", "manga", e); } if (!ran && !KtNotify.front) said("leave");
+        // (The followed channels last: each asks yt-dlp, which takes longest.)
+        try { any |= videos(c, w.optJSONObject("videos"), asked, told, vids, begun, end); } catch (Throwable e) { android.util.Log.w("KtUpdateJob", "videos", e); }
         // (Kept before it is told: told twice is worse than behind the bell alone.)
-        if (!eps.isEmpty() || !chs.isEmpty()) synchronized (KtUpdateJob.class) { File f = new File(dir(c), "found.json"); JSONArray l = KtNotify.arr(read(f)); for (JSONObject x : eps) l.put(x); for (JSONObject x : chs) l.put(x); while (l.length() > 200) l.remove(0); write(f, l.toString()); }
-        if (any) s.put("last", System.currentTimeMillis()); trim(asked); trim(told); write(sf, s.toString()); JSONObject said = KtNotify.words(c); KtNotify.news(c, "episodes", notes(eps, said)); KtNotify.news(c, "chapters", notes(chs, said)); if (!eps.isEmpty() || !chs.isEmpty()) KtPlugin.tell("noteAct");
+        if (!eps.isEmpty() || !chs.isEmpty() || !vids.isEmpty()) synchronized (KtUpdateJob.class) { File f = new File(dir(c), "found.json"); JSONArray l = KtNotify.arr(read(f)); for (JSONObject x : eps) l.put(x); for (JSONObject x : chs) l.put(x); for (JSONObject x : vids) l.put(x); while (l.length() > 200) l.remove(0); write(f, l.toString()); }
+        if (any) s.put("last", System.currentTimeMillis()); trim(asked); trim(told); write(sf, s.toString()); JSONObject said = KtNotify.words(c); KtNotify.news(c, "episodes", notes(eps, said)); KtNotify.news(c, "chapters", notes(chs, said)); if (!vids.isEmpty()) KtNotify.news(c, "videos", java.util.Collections.singletonList(KtLookRules.videoNote(vids, said))); if (!eps.isEmpty() || !chs.isEmpty() || !vids.isEmpty()) KtPlugin.tell("noteAct");
     }
     private static JSONObject part(JSONObject s, String k) throws JSONException { JSONObject o = s.optJSONObject(k); if (o == null) s.put(k, o = new JSONObject()); return o; }
     private static void trim(JSONObject o) { java.util.Iterator<String> i = o.keys(); List<String> ks = new ArrayList<>(); while (i.hasNext()) ks.add(i.next()); for (int j = 0; j < ks.size() - 1500; j++) o.remove(ks.get(j)); }
@@ -153,6 +155,19 @@ public class KtUpdateJob extends JobService {
                 }
             } catch (IOException | JSONException e) { /* refused, away, or it wants to see the reader: the app's own check says so */ }
             Thread.sleep(400);
+        } return any;
+    }
+    /* ---------- the followed channels ---------- */
+    /** Their newest videos, a few channels a round, those asked longest ago first (KtFollowRules). Nothing is downloaded here:
+     *  Android lets no download begin from a check in the background, so that is for the app. */
+    private boolean videos(Context c, JSONObject v, JSONObject asked, JSONObject told, List<JSONObject> out, long now, long end) throws JSONException {
+        if (v == null) return false; boolean any = false, wifi = may(c, new JSONObject().put("net", "wifi"));
+        for (JSONObject x : KtFollowRules.due(v.getJSONArray("list"), asked, now, PAGES)) {
+            if (stop || KtNotify.front || System.currentTimeMillis() > end - 40_000) break; if (x.optBoolean("wifi") && !wifi) continue; String k = "v:" + x.optString("id"); asked.put(k, now);
+            try {
+                JSONArray had = told.optJSONArray(k); List<JSONObject> f = KtFollowRules.fresh(new JSONObject(KtVideo.info(c, x.optString("url"), true, "", ASKING, "1:30")), x, had); any = true; if (f.isEmpty()) continue; JSONArray items = new JSONArray(), t = new JSONArray();
+                for (JSONObject y : f) { items.put(y); t.put(y.optString("k")); } if (had != null) for (int i = 0; i < had.length() && t.length() < 100; i++) t.put(had.optString(i)); told.put(k, t); out.add(found(v, "videos", now, items).put("f", x.optString("id")).put("from", x.optString("title")));
+            } catch (Exception e) { android.util.Log.w("KtUpdateJob", "channel: " + e.getMessage()); }
         } return any;
     }
     /** The choices of that section, where they ask for more than the job itself waited for. */

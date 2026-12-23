@@ -5,9 +5,11 @@
 .as-video :is(.add-tools, .add-size, .save-as > .field) { display: none; }
 .as-video .add-field .add-clear { top: 0; height: 100%; min-height: 0; width: 48px; inset-inline-end: 0; border-radius: 14px; background: var(--md-surface-container-highest); } .as-video .add-clear::after { content: ''; position: absolute; inset: -2px 0; }
 html:not(.pc) .as-video .add-field .add-input { height: 48px; padding-block: 14px; }
+html[dir='rtl'] .as-video .add-field .add-input { padding-right: 0; border-right: 14px solid transparent; }   /* (a long address ends before the edge, not under it) */
 .add-sheet:has(.vp-reading.sure) :is(.add-tools, .add-size, .save-as > .field) { display: none; }
 .as-video .save-as .label { text-transform: none; letter-spacing: 0; font: 500 13px/1.3 var(--font-ui); } .as-video .save-as .dest-row { font: 500 14px/1.35 var(--font-ui); }
 .as-video .save-as { margin-top: 12px; }
+.as-shut :is(.add-size, .save-as, .check-grid, .add-options, .debrid-row) { display: none !important; }
 .as-video .sheet-actions .btn.primary { flex: 1; min-height: 52px; font-size: 16px; font-variant-numeric: tabular-nums; }
 .video-panel:has(> .vp), .video-panel:has(> .vp-reading) { background: none; padding: 0; }
 .vp { display: flex; flex-direction: column; gap: 12px; }
@@ -142,3 +144,8 @@ html.pc .vp-chip { min-height: 34px; padding: 5px 13px; font-size: 13.5px; } htm
 html.pc .vp.is-list { grid-template-columns: 300px minmax(0, 1fr); align-items: stretch; } html.pc .vp.is-list .vp-side .video-card { grid-template-columns: 104px minmax(0, 1fr); } html.pc .vp.is-list .video-text b { font-size: 15px; }
 html.pc .vp.is-list > .vp-list { position: relative; height: min(56vh, 540px); overflow: auto; overscroll-behavior: contain; padding-inline-end: 6px; scrollbar-gutter: stable; } html.pc .vp-listbar { top: 0; padding-top: 0; } html.pc .vp-item-main { min-height: 62px; padding-block: 5px; } html.pc .vp-find > .icon-btn { width: 40px; height: 40px; } html.pc .vp-findbox, html.pc .vp .vp-findbox input.field { min-height: 40px; } html.pc .vp-all { min-height: 40px; }
 html.pc .vp-step .icon-btn { width: 40px; height: 40px; } html.pc .vp-step input.field.vp-time { min-height: 40px; }
+
+/* On the air, or not begun yet: from where, and when. */
+.vp-air { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.vp-when { display: flex; align-items: center; gap: 12px; margin: 0; padding: 12px 14px; border-radius: 16px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font: 400 13px/1.4 var(--font-ui); }
+.vp-when > svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; } .vp-when > span { display: flex; flex-direction: column; min-width: 0; } .vp-when b { font-size: 16px; font-weight: 700; } .vp-when small { font-size: 13px; }
