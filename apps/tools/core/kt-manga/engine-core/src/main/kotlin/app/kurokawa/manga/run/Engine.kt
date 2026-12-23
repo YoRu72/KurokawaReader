@@ -14,6 +14,7 @@ import app.kurokawa.manga.WirePref
 import app.kurokawa.manga.WireRepo
 import app.kurokawa.manga.WireSite
 import app.kurokawa.manga.WireSource
+import app.kurokawa.manga.index.Catalogue
 import app.kurokawa.manga.index.ExtensionEntry
 import app.kurokawa.manga.index.IndexReader
 import app.kurokawa.manga.index.Repo
@@ -114,14 +115,19 @@ class Engine(
 
     // ---- lists
 
-    fun sources(): List<WireSource> {
+    /** The lists as they are here; waited for only when there is none at all, which may be while a shelf is opened. */
+    private fun catalogue(): Catalogue {
         if (index.isEmpty()) {
             index.refresh()
             if (index.isEmpty()) throw index.states().firstNotNullOfOrNull { it.fault } ?: Fault(FaultKind.NETWORK, "no list of sources")
         } else if (index.wantsRefresh()) {
             threads.execute { index.refresh() }
         }
-        return index.catalogue().extensions.flatMap { e ->
+        return index.catalogue()
+    }
+
+    fun sources(): List<WireSource> {
+        return catalogue().extensions.flatMap { e ->
             val why = store.whyNot(e)
             e.sources.map { s ->
                 val f = store.facts(e, s.id)
@@ -140,7 +146,7 @@ class Engine(
 
     // ---- one source
 
-    private fun entry(id: Long): ExtensionEntry = index.catalogue().of(id) ?: throw Fault(FaultKind.GONE, "the source is in no list any more")
+    private fun entry(id: Long): ExtensionEntry = catalogue().of(id) ?: throw Fault(FaultKind.GONE, "the source is in no list any more")
 
     private fun <T> ask(id: Long, asked: Asked, ms: Long = callMs, places: String = "", run: suspend (Source) -> T): T {
         val e = entry(id)

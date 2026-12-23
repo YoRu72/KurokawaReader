@@ -59,7 +59,7 @@ internal class HttpServer(private val threads: ExecutorService, private val answ
                 val s = try { socket.accept() } catch (_: IOException) { continue }
                 if (count.incrementAndGet() > MOST_CONNECTIONS) { count.decrementAndGet(); s.quietly(); continue }
                 open += s
-                threads.execute { try { serve(s) } catch (_: IOException) {} finally { open -= s; count.decrementAndGet(); s.quietly() } }
+                threads.execute { try { serve(s) } catch (_: IOException) {} catch (_: InterruptedException) {} finally { open -= s; count.decrementAndGet(); s.quietly() } }
             }
         }
     }
