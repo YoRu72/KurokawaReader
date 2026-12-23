@@ -1,0 +1,10 @@
+{
+  "eu.kanade.tachiyomi.extension.all.manhwadashraw": {"repo": "keiyoushi", "code": 106071, "why": "own-solver"},
+  "eu.kanade.tachiyomi.extension.ar.kawiimanga": {"repo": "keiyoushi", "code": 106005, "why": "own-solver"},
+  "eu.kanade.tachiyomi.extension.ar.mangatek": {"repo": "keiyoushi", "code": 106016, "why": "own-solver"},
+  "eu.kanade.tachiyomi.extension.ar.procomic": {"repo": "keiyoushi", "code": 106014, "why": "own-solver"},
+  "eu.kanade.tachiyomi.extension.es.templescanesp": {"repo": "keiyoushi", "code": 106083, "why": "own-loader"},
+  "eu.kanade.tachiyomi.extension.fr.scanmanga": {"repo": "keiyoushi", "code": 106006, "why": "own-solver"},
+  "eu.kanade.tachiyomi.extension.ru.puremanga": {"repo": "keiyoushi", "code": 106008, "why": "own-solver"},
+  "eu.kanade.tachiyomi.extension.tr.mangatr": {"repo": "keiyoushi", "code": 106030, "why": "own-solver"}
+}

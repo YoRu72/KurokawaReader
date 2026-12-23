@@ -31,3 +31,9 @@ tasks.test {
     maxHeapSize = "768m"
     testLogging { events("failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
+
+// The tests sign their own extensions with the tools of the Java they run on.
+tasks.compileTestKotlin {
+    compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21; freeCompilerArgs = listOf("-Xjdk-release=21") }
+}
+tasks.compileTestJava { options.release = 21 }
