@@ -142,9 +142,9 @@ const PROBE = () => {
     S.pageswipe = {
       axis: [-fwd, 0], thr: () => Math.min(120, Math.round(W * 0.28)), flick: true, follow: 0.1,
       async setup() { await fresh('#/'); },
-      // (On the page's title line: a fixed height on the screen lands on a download card at 360 px now the filter chips
-      // wrap to three lines, and a card's own sideways swipe — Pause, Remove — rightly takes the finger there.)
-      async start() { const r = await rectOf('.downloads-view .title'); return [W / 2 + fwd * 80, Math.round(r.cy)]; },
+      // (On the bar of places: Downloads has a line of tabs of its own now, and a swipe on the page goes to the next tab —
+      // ui/tabSwipe.ts; from the bar the swipe goes to the next place on every page.)
+      async start() { const r = await rectOf('.bottom-nav'); return [W / 2 + fwd * 80, Math.round(r.cy)]; },
       async nested() { const r = await p.$eval('.filter-chips', (e) => { const b = e.getBoundingClientRect(); return { sw: e.scrollWidth, cw: e.clientWidth, cx: b.x + b.width / 2, cy: b.y + b.height / 2 }; }).catch(() => null); return r && r.sw > r.cw + 2 ? [r.cx, r.cy] : null; },
       async offset() { return p.evaluate(() => { const v = document.querySelector('#app > *'); return v ? new DOMMatrix(getComputedStyle(v).transform).m41 : 0; }); },
       state: () => p.evaluate(() => location.hash), committedIf: (s, s0) => s !== s0, edgeX: () => (rtl ? W - 8 : 8),
@@ -167,7 +167,7 @@ const PROBE = () => {
     S.pill = {
       axis: [fwd, 0], thr: () => 100, flick: true, follow: 0.8, noMidShot: false,
       async setup() { await fresh('#/'); await p.waitForSelector('.task-card[data-id="a"]'); const r = await rectOf('.task-card[data-id="a"]');
-        await finger(cdp, { pts: lerp([r.cx + fwd * r.w * 0.25, r.cy], [r.cx - fwd * r.w * 0.3, r.cy], 12), ms: 12 }); await p.waitForSelector('.sheet .btn.danger', { timeout: 4000 }); await p.click('.sheet .btn.danger'); await p.waitForSelector('.undo-snack', { timeout: 4000 }); await sleep(500); },
+        await finger(cdp, { pts: lerp([r.cx + fwd * r.w * 0.25, r.cy], [r.cx - fwd * r.w * 0.3, r.cy], 12), ms: 12 }); await p.waitForSelector('.undo-snack', { timeout: 4000 }); await sleep(500); }, // (Removed at once, with Undo: no question first.)
       async start() { const r = await rectOf('.undo-snack'); return [r.x + r.w * 0.3, r.cy]; },
       nested: async () => null,
       async offset() { return p.evaluate(() => { const e = document.querySelector('.undo-snack'); return e ? new DOMMatrix(getComputedStyle(e).transform).m41 + e.offsetWidth / 2 : 9999; }); },
@@ -306,7 +306,8 @@ const PROBE = () => {
       await p.evaluate(() => { const v = document.querySelector('.kt-video'); if (v.paused) void v.play(); }); await sleep(200);
       const yl = sg.y + sg.h * 0.3; await finger(cdp, { pts: lerp([sg.cx, yl], [sg.cx, yl - 90], 8), ms: 16, hold: 700, tail: 120 }); await sleep(400);
       ok('player: a swipe up while holding locks the speed — it stays after the release', (await R()) > 1.5 && await p.evaluate(() => !document.querySelector('.kt-player.holding')), await R());
-      await finger(cdp, { pts: lerp([sg.cx, yl - 60], [sg.cx, yl + 30], 8), ms: 16, hold: 700, tail: 120 }); await sleep(500);
+      // (Below the «Speed locked» chip, a 48 px button of its own at the top of the picture.)
+      await finger(cdp, { pts: lerp([sg.cx, yl], [sg.cx, yl + 90], 8), ms: 16, hold: 700, tail: 120 }); await sleep(500);
       ok('player: held again and swiped down, the release gives the speed back', (await R()) <= 1.01, await R());
       // (A9) four fingers tapped together: More
       await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
