@@ -136,7 +136,7 @@ html.pc .mf-nh { padding-inline: 0; } html.pc .mf-nh .mf-t, html.pc .mf-val { fo
 .mf-foot { flex: none; display: flex; align-items: center; gap: 10px; }
 .mf.page:not(.drawer) .mf-foot { position: absolute; inset-inline: 0; bottom: var(--safe-bottom, 0px); padding: 0 16px 16px; }
 .mf .mf-foot .btn { height: 52px; border-radius: 26px; justify-content: center; }
-.mf .mf-foot .mf-show { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; } .mf-show > span { overflow: hidden; text-overflow: ellipsis; transition: opacity var(--dur-short, .15s); } .mf-show.busy > span { opacity: .55; }
+.mf .mf-foot .mf-show { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; } .mf-show > span { overflow: hidden; text-overflow: ellipsis; transition: opacity var(--dur-short, .15s); } .mf-show.busy > span { opacity: .8; }
 .mf .mf-foot .mf-save { background: var(--md-surface-container-high); color: var(--md-on-surface); } html:not(.pc) .mf .mf-foot .mf-save { width: 52px; padding: 0; } .mf .mf-save svg { width: 20px; height: 20px; }
 html.pc .mf-foot { padding: 12px 18px; border-top: 1px solid var(--md-outline-variant); } html.pc .mf .mf-foot .btn { height: 42px; border-radius: 21px; font-size: 14px; }
 
