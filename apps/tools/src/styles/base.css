@@ -324,6 +324,8 @@ input[type='color']::-webkit-color-swatch { border-radius: 50%; border: 2px soli
 input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: max(44px, var(--tap, 44px)); background: transparent; cursor: pointer; --f: 0; --thumb-w: 6px; --fill-at: calc(var(--thumb-w) / 2 + (100% - var(--thumb-w)) * var(--f)); }
 input[type='range']::-webkit-slider-runnable-track { height: 16px; border-radius: var(--sh-full); background: linear-gradient(to right, var(--md-primary) 0 var(--fill-at), var(--md-secondary-container) var(--fill-at)); }
 html[dir='rtl'] input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--md-primary) 0 var(--fill-at), var(--md-secondary-container) var(--fill-at)); }
+/* (One that keeps left and right as seen — a picture's shift — in an Arabic page: filled from the left, as its thumb goes.) */
+html[dir='rtl'] input[type='range']:where([dir='ltr'])::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--md-primary) 0 var(--fill-at), var(--md-secondary-container) var(--fill-at)); }
 input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 36px; margin-top: -10px; border-radius: 3px; background: var(--md-on-surface); box-shadow: 0 0 0 5px var(--md-surface-container-low); transition: transform var(--dur-short) var(--ease-spring); }
 input[type='range']:active::-webkit-slider-thumb { transform: scaleX(.6); }
 input[type='range']::-moz-range-track { height: 16px; border-radius: var(--sh-full); background: var(--md-secondary-container); }
