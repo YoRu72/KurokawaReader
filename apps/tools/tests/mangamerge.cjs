@@ -98,5 +98,10 @@ const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringif
   const pool = new M.WorkPool(); const before = pool.add(...md.csm.data.map(M.mdFacts)).works().map((w) => w.key); pool.add(...al.csm.data.Page.media.map(M.alFacts));
   ok('a pool: a better key when AniList answers, the work still found by the old one', before.includes('al:105778') && pool.get(`md:${md.csm.data[0].id}`)?.key === 'al:105778' && pool.factsOf('al:105778').length === 4, [before, pool.factsOf('al:105778').length]);
 
+  // A search over twenty sources is hundreds of entries: weighed once each, not again after every join (it took fourteen
+  // seconds then, a third of one now; the limit is wide for a busy machine).
+  const many = []; for (let s = 0; s < 20; s++) for (let i = 0; i < 20; i++) { const n = (i * 3 + s) % 60; many.push(M.sourceFacts({ sourceId: String(100 + s), url: `/m/${n}`, title: `Work Number ${n} of the Harbor`, altTitles: n % 2 ? [`作品${n}番`] : [], author: `Author N${n}` }, { id: String(100 + s), lang: 'en', warning: 'safe', home: 'https://a.example' }, { full: true })); }
+  const t0 = performance.now(), big = M.buildWorks(many).works.length, took = performance.now() - t0; ok('twenty sources at once: sixty works, and no long wait', big === 60 && took < 4000, { big, took });
+
   console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

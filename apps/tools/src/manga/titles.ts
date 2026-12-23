@@ -111,7 +111,9 @@ export function splitNames(s: string | undefined): { names: string[]; alt: strin
 }
 const latin = (s: string): boolean => /[a-z]/.test(s);
 /** A person's name as compared: its parts in no order (Araki Hirohiko, Hirohiko Araki), long vowels folded (Ohba, Ooba). */
-function nameKeys(name: string): string[] {
+const keysMade = new Map<string, string[]>();
+function nameKeys(name: string): string[] { let k = keysMade.get(name); if (!k) { if (keysMade.size > 5000) keysMade.clear(); keysMade.set(name, (k = makeKeys(name))); } return k; }
+function makeKeys(name: string): string[] {
   const f = fold(name); if (!latin(f)) return [f.replace(/[^\p{L}\p{N}\p{M}]+/gu, '')].filter(Boolean);
   const ps = f.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((p) => longVowels(p.replace(/oh(?![aeiou])/g, 'o')));
   return [...new Set([[...ps].sort().join(''), ps.join('')])].filter(Boolean);
