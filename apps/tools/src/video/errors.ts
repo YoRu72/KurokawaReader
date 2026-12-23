@@ -2,6 +2,7 @@
 // hand the page yt-dlp's own last error line as it is, and this decides what the person is told and what they can
 // do about it (sign in, try again now or later, get a JavaScript runtime, bring yt-dlp up to date). The raw line
 // stays available under «Details». Pure: no DOM, no requests (tests/ytfail.cjs runs it alone).
+import { NOT_LIVE } from './notLive';
 
 export type VideoErrKind = 'botCheck' | 'ageGate' | 'private' | 'members' | 'signIn' | 'rateLimit' | 'geo' | 'gone' | 'notLive' | 'noJs' | 'outdated' | 'timeout' | 'network' | 'unsupported' | 'drm' | 'nameLong' | 'noSpace' | 'noStart' | 'other';
 /** What the sheet offers beside the message. */
@@ -17,7 +18,7 @@ const TABLE: [VideoErrKind, RegExp][] = [
   ['ageGate', /age[- ]?restrict|confirm your age|inappropriate for some users|age[- ]?gate|age verification|\b18\+/i],
   ['private', /private video|this video is private|video is private|protected (tweet|post|account)|private (post|account|profile)|this account is private/i],
   ['members', /members[- ]?only|join this channel|available to (this channel's )?members|premium members|requires? (a )?(paid )?subscription/i],
-  ['notLive', /live event will begin|premieres? in|this live event|is upcoming|has not (yet )?started|stream (has )?not (yet )?(started|begun)|waiting for (the )?(live|stream)/i],
+  ['notLive', NOT_LIVE],
   // (A full disk and a name the disk will not take: the computer's words and a phone's.)
   ['noSpace', /no space left|ENOSPC|errno 28\b|not enough (disk )?space|disk full|os error 112|winerror 112/i],
   ['nameLong', /name too long|errno 36\b|ENAMETOOLONG|filename or extension is too long|winerror 206|path too long/i],

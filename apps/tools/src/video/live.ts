@@ -4,7 +4,7 @@
 import { t, getLang, localDigits } from '../i18n';
 import type { Task } from '../engine/types';
 import type { VideoInfo } from './ytdlp';
-import { videoError } from './errors';
+import { NOT_LIVE } from './notLive';
 
 export type From = 'now' | 'start';
 /** The sites whose streams yt-dlp can take from their beginning. */
@@ -29,7 +29,7 @@ const keep = (b: Record<string, Tried>): void => { const ids = Object.keys(b); f
 export function soonAt(x: Task): number | null {
   const at = (x.meta as { soon?: number } | undefined)?.soon; if (typeof at !== 'number' || (x.state !== 'paused' && x.state !== 'failed')) return null;
   const was = book()[x.id]; if (x.state === 'paused') return was || x.done > 0 ? null : at;
-  return videoError(x.error, 'web').kind !== 'notLive' || (was?.n ?? 0) >= TRIES ? null : was?.at ?? at;
+  return !NOT_LIVE.test(x.error ?? '') || (was?.n ?? 0) >= TRIES ? null : was?.at ?? at;
 }
 /** Those whose time has come, started. */
 export async function beginDue(tasks: readonly Task[], resume: (id: string) => Promise<unknown>, now = Date.now()): Promise<void> {
