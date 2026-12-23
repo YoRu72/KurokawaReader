@@ -8,3 +8,6 @@ dependencies {
     compileOnly(project(":android-shim"))
     compileOnly(project(":source-api"))
 }
+
+// Half of it is the older way of writing one, which the source classes rightly call outdated.
+kotlin { compilerOptions { suppressWarnings = true } }

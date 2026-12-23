@@ -23,7 +23,6 @@ class Refusals {
         last.addLast(seen)
     }
 
-    /** The newest refusal of [hosts] since [from] (System.nanoTime) that [pick] accepts. */
-    @Synchronized fun since(from: Long, hosts: Set<String>, pick: (Seen) -> Boolean): Seen? =
-        last.lastOrNull { it.at - from >= 0 && it.host in hosts && pick(it) }
+    /** The newest refusal since [from] (System.nanoTime) that [pick] accepts. */
+    @Synchronized fun since(from: Long, pick: (Seen) -> Boolean): Seen? = last.lastOrNull { it.at - from >= 0 && pick(it) }
 }

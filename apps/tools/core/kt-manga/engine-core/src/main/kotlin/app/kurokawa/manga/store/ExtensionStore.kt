@@ -33,10 +33,12 @@ class ExtensionStore(
     private val hostCheck: (File) -> Why? = { null },
 ) {
     @Serializable private class Refused(val repo: String, val code: Long, val why: String)
-    @Serializable private class State(val refused: MutableMap<String, Refused> = HashMap(), val facts: MutableMap<String, MutableMap<String, Facts>> = HashMap())
+    @Serializable private class State(val rules: Int = 0, val refused: MutableMap<String, Refused> = HashMap(), val facts: MutableMap<String, MutableMap<String, Facts>> = HashMap())
 
     private val stateFile = File(dir, "state.json")
     private val state: State = runCatching { json.decodeFromString<State>(stateFile.readText()) }.getOrElse { State() }
+        // What an earlier version of the rules refused is looked at again.
+        .let { if (it.rules == RULES) it else State(rules = RULES, facts = it.facts) }
     private val locks = HashMap<String, Any>()
 
     init {
@@ -126,7 +128,10 @@ class ExtensionStore(
     fun remove(pkg: String) = synchronized(lock(pkg)) { home(pkg).listFiles().orEmpty().forEach { it.drop() }; home(pkg).delete() }
 
     companion object {
-        private val json = Json { ignoreUnknownKeys = true }
+        /** Raised when the marks in [Contents] or what a host can do change. */
+        const val RULES = 1
+
+        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         private val PACKAGE = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")
         private val FILE = Regex("([a-z0-9]+)-(\\d+)\\.(jar|apk)")
         private val ABOUT_ITSELF = setOf(FaultKind.OWN_SOLVER, FaultKind.UNSUPPORTED)
