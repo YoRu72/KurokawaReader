@@ -23,7 +23,8 @@ export function startTitleBar(bridge: Bridge | undefined, name: string): void {
   let last = '';
   const paint = () => { const cs = getComputedStyle(bar); const o = { color: hex(cs.backgroundColor), symbol: hex(cs.color) }; const k = o.color + o.symbol; if (k === last) return; last = k; void Promise.resolve(bridge.titleBar!(o)).catch(() => undefined); };
   void Promise.resolve(bridge.titleBar()).then((info) => {
-    if (!info) { bar.remove(); root.classList.remove('frameless'); return; }
+    // (No height told: no bar of ours. «undefinedpx» left the page as tall as all it holds, with nothing to scroll.)
+    if (!info || !(info.height > 0)) { bar.remove(); root.classList.remove('frameless'); return; }
     root.dataset.os = info.platform; root.style.setProperty('--tb-h', `${info.height}px`); full(info.fullscreen); paint();
   }).catch(() => { bar.remove(); root.classList.remove('frameless'); });
   bridge.onTitleBarState?.((s) => full(s.fullscreen));

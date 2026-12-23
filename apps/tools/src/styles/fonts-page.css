@@ -5,6 +5,8 @@
 /* (A phone's bottom bar lies over the page: the lists, the bar of what is chosen and the compared fonts end above it.) */
 html:not(.pc) .fonts-page { padding-bottom: calc(var(--nav-h, 64px) + var(--safe-bottom, 0px)); box-sizing: border-box; }
 .fonts-page [hidden], .fp-pick [hidden], .fp-review [hidden], .fp-compare [hidden], .fp-sources [hidden] { display: none; }
+/* (A phone's bottom bar lies over the page: what sticks to the page's foot — the selection's actions, the comparison's tray — stands on it.) */
+html:not(.pc) .fonts-page { padding-bottom: calc(var(--nav-h, 64px) + var(--safe-bottom, 0px)); box-sizing: border-box; }
 .fp-src-btn { height: 48px; padding-inline: 14px; } html.pc .fp-src-btn { height: 36px; }
 .fp-tabs { display: flex; gap: 4px; padding-inline: var(--fp-pad); border-bottom: 1px solid var(--md-outline-variant); flex: none; }
 .fp-tab { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 16px; background: none; color: var(--md-on-surface-variant); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
