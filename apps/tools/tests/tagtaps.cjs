@@ -16,7 +16,8 @@ const show = (id, name, genres, x = {}) => ({ id, idMal: id + 5000, title: { rom
 const LAMP = show(101, 'Lamp Street', ['Action', 'Horror', 'Hentai']); const ALL = [LAMP, show(102, 'Dark Well', ['Horror']), show(103, 'Tea Hours', ['Comedy']), show(104, 'My Old Ghosts', ['Horror'], { mediaListEntry: { id: 9, status: 'CURRENT', progress: 2, score: 0 } }), show(105, 'River Post', ['Comedy', 'Action'])];
 const tag = (name, rank, x = {}) => ({ name, rank, isMediaSpoiler: false, isGeneralSpoiler: false, isAdult: false, ...x });
 const answer = (q, v) => {
-  if (/characters\(/.test(q)) return { Media: { id: 101, title: LAMP.title, synonyms: [], tags: [tag('Cafe', 80), tag('Iyashikei', 70), tag('Bondage', 60, { isAdult: true }), tag('Shota', 50)], stats: { statusDistribution: [], scoreDistribution: [] }, relations: { edges: [] }, characters: { edges: [] }, recommendations: { nodes: [] } } };
+  // (The page asks for the show and all it says of it in one question.)
+  if (/characters\(/.test(q)) return { Media: { ...(ALL.find((x) => x.id === v.id) ?? LAMP), tags: [tag('Cafe', 80), tag('Iyashikei', 70), tag('Bondage', 60, { isAdult: true }), tag('Shota', 50)], stats: { statusDistribution: [], scoreDistribution: [] }, relations: { edges: [] }, characters: { edges: [] }, recommendations: { nodes: [] } } };
   if (/Media\(id/.test(q)) return { Media: ALL.find((x) => x.id === v.id) ?? LAMP }; if (/GenreCollection/.test(q)) return { GenreCollection: ['Action', 'Comedy', 'Horror'], MediaTagCollection: [{ name: 'Cafe', category: 'Setting-Scene', description: '', isAdult: false, isGeneralSpoiler: false, isMediaSpoiler: false }] };
   const page = { pageInfo: { hasNextPage: false }, media: ALL }; if (/trending: Page/.test(q)) return { trending: page, airing: page, season: page, top: page, movies: page }; return { Page: { ...page, studios: [], airingSchedules: [] } };
 };
