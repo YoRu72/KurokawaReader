@@ -34,14 +34,16 @@ export const langWords = (tag: string): string => `${langName(tag)} ${langName(t
 const bases = (langs: readonly string[]): { list: string[]; all: boolean } => { const tags = langs.map(langTag); return { list: [...new Set(tags.filter((l) => l !== UNKNOWN).map((l) => l.split('-')[0]))], all: tags.includes(UNKNOWN) }; };
 /** «العربية, English», «12 languages», «every language». */
 export function langsText(langs: readonly string[], o: { own?: boolean; most?: number } = {}): string {
-  const { list, all } = bases(langs); if (list.length > 24 || (all && !list.length)) return t('mangaLangsAll');
+  const { list } = bases(langs); if (list.length > 24 || !list.length) return t('mangaLangsAll');
   const most = o.most ?? 2; return list.length <= most ? list.map((l) => iso(langName(l, o.own))).join(getLang() === 'ar' ? '، ' : getLang() === 'ja' || getLang() === 'zh' ? '、' : ', ') : t('mangaLangsN', { n: num(list.length) });
 }
+/** At the start of a line of its own. */
+export const cap = (s: string): string => s.replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase());
 /** A repository's second line: how many, and what is special about it. */
 export function repoLine(r: EngineRepo, most: boolean): string {
   const adult = adultOn(), c = repoCounts(r, adult); if (r.ownServer && r.builtIn) return t('mangaExtOwnFor');
   if (!r.builtIn) return `${iso(repoPlace(r.url))} · ${iso(countExt(c.all))}`;
-  return `${iso(countExt(c.all))} · ${iso(most || !c.only || c.only >= c.all ? langsText(r.langs) : t('mangaExtOnly', { n: num(c.only) }))}`;
+  const what = most || !c.only || c.only >= c.all ? (r.langs.length ? langsText(r.langs) : '') : t('mangaExtOnly', { n: num(c.only) }); return [countExt(c.all), what].filter(Boolean).map(iso).join(' · ');
 }
 const WHY: Record<string, Key> = { 'own-solver': 'mangaWhySolver', 'own-network': 'mangaWhyNetwork', 'own-loader': 'mangaWhyLoader', lib: 'mangaWhyLib', 'too-old': 'mangaWhyLib', 'phone-only': 'mangaWhyPhone', 'needs-browser': 'mangaWhyBrowser', missing: 'mangaWhyMissing' };
 export const whyText = (why: string | undefined): string => t(WHY[why ?? ''] ?? 'mangaWhyMissing');
@@ -63,7 +65,8 @@ export const switchRow = (label: string, hint: string | null, on: boolean, set: 
 export const waitBlock = (text: string): HTMLElement => h('div', { class: 'mx-busy', role: 'status' }, h('span', { class: 'spinner tiny' }), h('span', null, text));
 /** What went wrong, and one way on. */
 export const faultBlock = (text: string, again: () => void, label: string = t('tryAgain')): HTMLElement => h('div', { class: 'mx-fault', role: 'alert' }, h('span', { class: 'mx-glyph' }, icon('alert')), h('p', { dir: 'auto' }, text), h('button', { type: 'button', class: 'btn tonal', onclick: again }, icon('refresh'), label));
-/** A fact of a repository or an extension: a small picture, a line, a quieter one under it. */
-export const fact = (ic: string, line: string | Node, sub?: string | Node | null): HTMLElement => h('div', { class: 'mx-fact' }, icon(ic), h('span', { class: 'mx-t' }, h('span', { dir: 'auto' }, line), sub ? h('small', { dir: 'auto' }, sub) : null));
+/** A fact of a repository or an extension: a small picture, a line, a quieter one under it. (In the page's direction: a
+    line made of set-apart names alone has none of its own, and would be put the wrong way round in Arabic.) */
+export const fact = (ic: string, line: string | Node, sub?: string | Node | null): HTMLElement => h('div', { class: 'mx-fact' }, icon(ic), h('span', { class: 'mx-t' }, h('span', null, line), sub ? h('small', null, sub) : null));
 /** What is there of these, for `append`. */
 export const some = (...xs: (HTMLElement | null)[]): HTMLElement[] => xs.filter((x): x is HTMLElement => !!x);

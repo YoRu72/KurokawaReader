@@ -8,6 +8,8 @@ import { getSettings, updateSettings } from '../settings';
 import { HEIGHTS, SPONSOR_CATS, buildVideoArgs, normaliseOptions, safeRange, safeTemplate, type AudioFormat, type VideoOptions } from '../downloads/videoArgs';
 import type { VideoInfo, PlaylistInfo } from '../video/ytdlp';
 import { BUILT_IN, deletePreset, presetsList, savePreset } from '../video/choice';
+import { everywhere, pickFor, plays, sizeName } from '../video/pick';
+import type { Picked } from '../downloads/formatPick';
 
 export interface ChooserCtx {
   info: VideoInfo | PlaylistInfo; o: VideoOptions; ffmpeg: boolean;
@@ -33,15 +35,35 @@ export function heightsOf(info: VideoInfo | PlaylistInfo): { h: number; size?: n
   const seen = new Map<number, number | undefined>(); for (const c of info.choices) { const hh = c.height ?? 0; if (hh >= 144 && (!seen.has(hh) || (c.size ?? 0) > (seen.get(hh) ?? 0))) seen.set(hh, c.size); }
   return [...seen].map(([hh, size]) => ({ h: hh, size })).sort((a, b) => b.h - a.h);
 }
-/** A short line for what is chosen: «MP4 · 1080p», «MP3 · 320 kbps». */
-export function summary(o: VideoOptions): string {
+/** A short line for what is chosen: «MP4 · 1080p», «MP3 · 320 kbps» — with the page read, the size «Best» comes to. */
+export function summary(o: VideoOptions, got?: Picked | null): string {
   if (o.mode === 'audio') return [o.audio.toUpperCase(), o.audio === 'mp3' ? (o.mp3Rate === 'vbr' ? 'VBR' : `${localDigits(o.mp3Rate)} kbps`) : ''].filter(Boolean).join(' · ');
-  return [o.container.toUpperCase(), o.height ? `${localDigits(o.height)}p` : t('videoBest')].join(' · ');
+  return [o.container.toUpperCase(), sizeName(got ?? null, localDigits) || (o.height ? `${localDigits(o.height)}p` : t('videoBest'))].join(' · ');
+}
+/** The qualities, each with what it really fetches: «Best» with its true size first, «1080p, plays everywhere» one tap
+ *  beside it, then the page's other sizes. What the two would share is one chip. */
+function qualities(o: VideoOptions, info: VideoInfo | PlaylistInfo, set: (fn: () => void) => () => void): HTMLElement {
+  const v = info.kind === 'video' ? info : null; const heights = heightsOf(info).map((x) => x.h); const at = (h: number, more: Partial<VideoOptions> = {}) => (v ? pickFor({ ...o, height: h, ...more }, v) : null);
+  const sub = (...xs: (string | undefined | false | null)[]) => xs.filter(Boolean).join(' · ') || undefined; const known = (h: number) => heightsOf(info).find((x) => x.h === h)?.size;
+  const EVERY = { codec: 'compat', container: 'mp4' } as const; const std = heights.find((x) => x <= 1080);
+  const best = at(0); const easy = std ? at(std, EVERY) : null; const same = !!best?.video && best.video.id === easy?.video?.id; const isEasy = o.codec === 'compat' && o.container === 'mp4';
+  const everyOne = std !== undefined && (!v?.streams || everywhere(easy?.video));
+  const onBest = !o.height || !heights.includes(o.height) || (same && o.height === std);
+  const row: Node[] = [chip(best ? `${t('videoBest')} · ${sizeName(best, localDigits)}` : t('videoBest'), onBest, set(() => { o.height = 0; }), sub(same && everyOne && isEasy && t('vcEverywhere'), sizeText(best?.size ?? (v && !v.streams ? known(heights[0]) : undefined))))];
+  if (std !== undefined && !same) {
+    const on = !onBest && o.height === std; const mine = on ? at(std) : easy;
+    row.push(chip(`${localDigits(std)}p`, on, set(() => { o.height = std; if (everyOne) Object.assign(o, EVERY); }), sub(everyOne && (!on || isEasy) && t('vcEverywhere'), sizeText(mine?.size ?? known(std)))));
+  }
+  for (const x of heights) {
+    if (x === std) continue; const p = at(x); if (p?.video && best?.video && p.video.id === best.video.id) continue;
+    row.push(chip(`${localDigits(x)}p`, !onBest && o.height === x, set(() => { o.height = x; }), sub(p && !plays(p.video) && t('vcHeavy'), sizeText(p?.size ?? known(x)))));
+  }
+  return h('div', { class: 'chip-row wrap video-qualities' }, ...row);
 }
 
 export function chooser(c: ChooserCtx): HTMLElement {
   const o = c.o; const info = c.info; const v = info.kind === 'video' ? info : null; const set = (fn: () => void) => () => { fn(); c.change(); c.redraw(); };
-  const audio = o.mode === 'audio'; const heights = heightsOf(info);
+  const audio = o.mode === 'audio';
   const fold = (k: 'adv' | 'extras', cls: string, title: string, ...kids: (Node | null)[]) => { const d = h('details', { class: cls, ontoggle: () => { c.folds[k] = d.open; } }, h('summary', null, title), ...kids.filter((x): x is Node => !!x)) as HTMLDetailsElement; if (c.folds[k]) d.open = true; return d; };
   // (What this choice needs ffmpeg for, and what an audio file taken as it is would lose without it.)
   const probe = buildVideoArgs(o, { ffmpeg: false }); const needsNote = !c.ffmpeg && probe.needs.length ? h('p', { class: 'src small video-ffmpeg', dir: 'auto' }, icon('alert'), ' ', t('vcNeedsFfmpegNote')) : !c.ffmpeg && probe.dropped.length ? h('p', { class: 'src small video-ffmpeg', dir: 'auto' }, icon('alert'), ' ', t('vcDroppedNote')) : null;
@@ -58,16 +80,15 @@ export function chooser(c: ChooserCtx): HTMLElement {
 
   let body: (Node | null)[];
   if (!audio) {
-    const eff = o.height && heights.some((x) => x.h === o.height) ? o.height : 0;
     body = [
-      block(t('videoQuality'), h('div', { class: 'chip-row wrap video-qualities' }, chip(t('videoBest'), eff === 0, set(() => { o.height = 0; })), ...heights.map((x) => chip(`${localDigits(x.h)}p`, eff === x.h, set(() => { o.height = x.h; }), sizeText(x.size))))),
+      block(t('videoQuality'), qualities(o, info, set)),
       block(t('videoContainer'), h('div', { class: 'chip-row wrap' }, ...(['mp4', 'mkv', 'webm'] as const).map((k) => chip(k === 'webm' ? 'WebM' : k.toUpperCase(), o.container === k, set(() => { o.container = k; })))), h('small', { class: 'src video-hint' }, t(o.container === 'mp4' ? 'vcHintMp4' : o.container === 'mkv' ? 'vcHintMkv' : 'vcHintWebm'))),
       fold('adv', 'video-fold', t('vcAdvanced'),
-        check(t('vcFps60'), o.fps60, (x) => { o.fps60 = x; c.change(); }),
+        check(t('vcFps60'), o.fps60, (x) => { o.fps60 = x; c.change(); c.redraw(); }),
         block(t('vcCodec'), h('div', { class: 'chip-row wrap' }, chip(t('vcCodecCompat'), o.codec === 'compat', set(() => { o.codec = 'compat'; })), chip(t('vcCodecSmall'), o.codec === 'small', set(() => { o.codec = 'small'; }))))),
     ];
   } else {
-    const a0 = v?.audio[0];
+    const got = v ? pickFor(o, v) : null; const a0 = got?.size ? { size: got.size } : v?.audio[0];
     body = [
       block(t('vcAudioFormat'), h('div', { class: 'chip-row wrap' }, ...FORMATS.map((f) => chip(f === 'm4a' ? 'M4A' : f.toUpperCase(), o.audio === f, set(() => { o.audio = f; }), f === 'm4a' || f === 'opus' ? t('vcAsIsShort') : undefined))), h('small', { class: 'src video-hint' }, t(HINT[o.audio]), a0?.size ? ` · ${t('vcApprox', { size: formatBytes(a0.size) })}` : '')),
       o.audio === 'mp3' ? block(t('vcMp3Rate'), h('div', { class: 'chip-row wrap' }, ...(['320', '256', '192', '128', 'vbr'] as const).map((r) => chip(r === 'vbr' ? t('vcVbr') : `${localDigits(r)} kbps`, o.mp3Rate === r, set(() => { o.mp3Rate = r; }))))) : null,

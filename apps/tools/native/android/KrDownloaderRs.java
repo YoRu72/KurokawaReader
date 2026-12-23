@@ -210,7 +210,7 @@ final class KrDownloaderRs {
                 }
             }
             res.connections = Math.min(res.connections, started);
-            for (int i = 0; i < started; i++) workers[i].join();
+            KrDownloader.join(workers, started, res, opt, cancelled);
             Map<String, Object> f = ask("http.finish", "h", h, "cancelled", cancelled.get(), "failed", fail.get() != null);
             save(f.get("record"), f.get("seq"));
             res.refused = res.refused || yes(f.get("refused")); res.connections = (int) num(f.get("connections"));
@@ -247,12 +247,14 @@ final class KrDownloaderRs {
                             c = KrDownloader.follow(u, opener, "bytes=" + pos + "-" + (seg.stopAt - 1));
                             int rc = c.getResponseCode();
                             if (rc != 206) throw new KrDownloader.Status(rc);
+                            seg.silent = false; seg.live = c;
                             try (InputStream in = c.getInputStream()) { copySeg(in, raf, h, sid, seg, pos, wrote); }
                             pos += wrote[0]; wrote[0] = 0;
                             // (An answer that ended early without an error is a failed attempt too.)
                             if (pos < seg.stopAt && !cancelled.get()) throw new IOException("Connection closed early");
                         } catch (Exception e) {
                             if (e instanceof KtCore.Failure || e instanceof RustError) throw e;
+                            if (seg.silent) e = new IOException("stalled");
                             pos += wrote[0];
                             if (c != null) c.disconnect();
                             int sc = e instanceof KrDownloader.Status ? ((KrDownloader.Status) e).code : 0;
@@ -263,7 +265,7 @@ final class KrDownloaderRs {
                             if (act.equals("fail")) throw e;
                             first = yes(d.get("first"));
                             try { Thread.sleep(num(d.get("wait"))); } catch (InterruptedException ie) { throw e; }
-                        } finally { if (c != null) c.disconnect(); }
+                        } finally { seg.live = null; if (c != null) c.disconnect(); }
                     }
                     Map<String, Object> end = ask("http.segEnd", "h", h, "seg", sid, "now", now());
                     synchronized (seg) { seg.pos = num(end.get("pos")); seg.active = false; seg.speed = 0; }
@@ -277,34 +279,30 @@ final class KrDownloaderRs {
         /** A part's bytes until its end — which the Rust core may bring nearer while it runs (its second half taken by
          *  another connection): only what is still this part's is written and counted. */
         private void copySeg(InputStream in, RandomAccessFile raf, long h, long sid, KrDownloader.Seg seg, long base, long[] wrote) throws IOException, KtCore.Failure {
-            byte[] buf = new byte[1 << 17]; int r; final KrDownloader.Stall stall = new KrDownloader.Stall(opt.stallMs, opt.limiter);
+            final KrDownloader.Gather g = new KrDownloader.Gather(); final KrDownloader.Stall stall = new KrDownloader.Stall(opt.stallMs, opt.limiter);
             while (!cancelled.get()) {
                 long left = seg.stopAt - (base + wrote[0]); if (left <= 0) break;
-                boolean limited = KrDownloader.GLOBAL.rate() > 0 || (opt.limiter != null && opt.limiter.rate() > 0);   // (each read: a limit set while it runs is felt at once)
-                int want = (int) Math.min(limited ? 1 << 14 : buf.length, left);
-                try { if (opt.limiter != null) opt.limiter.take(want); KrDownloader.GLOBAL.take(want); } catch (InterruptedException ie) { throw new IOException("cancelled"); }
-                r = in.read(buf, 0, want); if (r <= 0) break;
-                stall.saw(r);
-                int n = (int) num(call("http.take", "h", h, "seg", sid, "n", r));
-                if (n > 0) { raf.seek(base + wrote[0]); raf.write(buf, 0, n); wrote[0] += n; got.addAndGet(n); mine.addAndGet(n); seg.pos = base + wrote[0]; }
-                if (n < r) break;   // (cut short by a split: its end reached, nothing more to note)
-                Map<String, Object> w = ask("http.wrote", "h", h, "seg", sid, "now", now());
-                seg.stopAt = num(w.get("stopAt")); seg.speed = dbl(w.get("speed"));
-                save(w.get("save"), w.get("seq"));
-                tick.run();
+                int r = g.read(in, left, opt.limiter, stall, cancelled);
+                if (r > 0) {
+                    int n = (int) num(call("http.take", "h", h, "seg", sid, "n", r));
+                    if (n > 0) { raf.seek(base + wrote[0]); raf.write(g.buf, 0, n); wrote[0] += n; got.addAndGet(n); mine.addAndGet(n); seg.pos = base + wrote[0]; }
+                    if (n < r) break;   // (cut short by a split: its end reached, nothing more to note)
+                    Map<String, Object> w = ask("http.wrote", "h", h, "seg", sid, "now", now());
+                    seg.stopAt = num(w.get("stopAt")); seg.speed = dbl(w.get("speed"));
+                    save(w.get("save"), w.get("seq"));
+                    tick.run();
+                }
+                if (g.broke != null) throw g.broke; if (g.end) break;
             }
         }
 
         /** Copies the whole answer (no ranges), counting as it goes. */
         private void copy(InputStream in, RandomAccessFile raf) throws IOException {
-            byte[] buf = new byte[1 << 17]; int r; final KrDownloader.Stall stall = new KrDownloader.Stall(opt.stallMs, opt.limiter);
+            final KrDownloader.Gather g = new KrDownloader.Gather(); final KrDownloader.Stall stall = new KrDownloader.Stall(opt.stallMs, opt.limiter);
             while (!cancelled.get()) {
-                boolean limited = KrDownloader.GLOBAL.rate() > 0 || (opt.limiter != null && opt.limiter.rate() > 0);
-                int want = limited ? 1 << 14 : buf.length;
-                try { if (opt.limiter != null) opt.limiter.take(want); KrDownloader.GLOBAL.take(want); } catch (InterruptedException ie) { throw new IOException("cancelled"); }
-                if ((r = in.read(buf, 0, want)) <= 0) break;
-                stall.saw(r);
-                raf.write(buf, 0, r); got.addAndGet(r); mine.addAndGet(r); tick.run();
+                int r = g.read(in, Long.MAX_VALUE, opt.limiter, stall, cancelled);
+                if (r > 0) { raf.write(g.buf, 0, r); got.addAndGet(r); mine.addAndGet(r); tick.run(); }
+                if (g.broke != null) throw g.broke; if (g.end) break;
             }
         }
 

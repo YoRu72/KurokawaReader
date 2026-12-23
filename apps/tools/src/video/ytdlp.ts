@@ -5,11 +5,15 @@
 import { nativePlatform as getPlatform, ktPlugin } from '../native';
 import { getSettings } from '../settings';
 import { isDirectFile } from '../downloads/direct';
+import { shortSide, type Stream } from '../downloads/formatPick';
 
 export const VIDEO_ADDON = 'video';
 export interface VideoChoice { id: string; kind: 'video' | 'audio'; label: string; ext?: string; height?: number; fps?: number; size?: number; vcodec?: string; acodec?: string; note?: string }
-export interface VideoInfo { kind: 'video'; id: string; /** The shell's name for this answer, kept a few minutes: the download reads it instead of asking the site again. */ infoId?: string; title: string; thumbnail?: string; duration?: number; site?: string; url: string; uploader?: string; choices: VideoChoice[]; audio: VideoChoice[]; subtitles: string[]; /** Languages with automatic captions only. */ autoSubs?: string[]; live: boolean; chapters: number }
-export interface PlaylistInfo { kind: 'playlist'; title: string; url: string; count: number; entries: { url: string; title?: string; duration?: number; id?: string; /** A course's section (chapter) and its number, when the site tells. */ chapter?: string; chapterNo?: number }[] }
+export interface VideoInfo { kind: 'video'; id: string; /** The shell's name for this answer, kept a few minutes: the download reads it instead of asking the site again. */ infoId?: string; title: string; thumbnail?: string; duration?: number; site?: string; url: string; uploader?: string; choices: VideoChoice[]; audio: VideoChoice[]; subtitles: string[]; /** Languages with automatic captions only. */ autoSubs?: string[]; live: boolean; chapters: number; /** The page's streams and the site's own order of them: what a choice takes, and its true size, is worked out from these (src/downloads/formatPick.ts). */ streams?: Stream[]; sortBy?: string[] }
+export interface ListEntry { url: string; title?: string; duration?: number; id?: string; /** A course's section (chapter) and its number, when the site tells. */ chapter?: string; chapterNo?: number; /** The part of a channel it stands in, and its place there (from 1). */ tab?: string; n?: number; /** Several videos on one page: which of them this is (from 1). */ item?: number }
+/** A part of a channel's page: its videos, its shorts, its past live streams — each a list of its own. */
+export interface ListTab { key: string; title: string; count: number }
+export interface PlaylistInfo { kind: 'playlist'; title: string; url: string; count: number; entries: ListEntry[]; tabs?: ListTab[]; /** Only the first ones were asked for, and there are more. */ more?: boolean }
 export type PageInfo = VideoInfo | PlaylistInfo;
 
 /** Sites yt-dlp is always asked about (others are, too, when the link is a web page rather than a file). */
@@ -23,7 +27,7 @@ export const looksLikeFile = (url: string): boolean => { try { const p = new URL
 export const videoSupported = (): boolean => { const p = getPlatform(); return (p === 'desktop' && !!window.kurokawaTools?.videoInfo) || (p === 'android' && !!ktPlugin()); };
 export const videoEnabled = (): boolean => videoSupported() && getSettings().addons.includes(VIDEO_ADDON);
 
-interface Bridge { videoJsRuntime?(): Promise<{ missing: boolean; seen?: boolean; installed: string | null } | null>; videoInfo?(o: { url: string; playlist?: boolean; cookiesFromBrowser?: string }): Promise<unknown>; videoCookies?(o: { op: string; url?: string; site?: string }): Promise<unknown>; videoReady?(): Promise<unknown>; videoVersion?(): Promise<{ version: string | null; ready: boolean }>; videoUpdate?(): Promise<{ version: string | null; updated?: boolean; latest?: string }> }
+interface Bridge { videoJsRuntime?(): Promise<{ missing: boolean; seen?: boolean; installed: string | null } | null>; videoInfo?(o: { url: string; playlist?: boolean; items?: string; cookiesFromBrowser?: string }): Promise<unknown>; videoCookies?(o: { op: string; url?: string; site?: string }): Promise<unknown>; videoReady?(): Promise<unknown>; videoVersion?(): Promise<{ version: string | null; ready: boolean }>; videoUpdate?(): Promise<{ version: string | null; updated?: boolean; latest?: string }> }
 const desk = (): Bridge | null => (window.kurokawaTools as unknown as Bridge | undefined) ?? null;
 /** The Tauri shell's own codes for a new yt-dlp / gallery-dl that did not start (stage P5: the one before put back, or
  *  none and it was removed) in the page's language; any other error as it came. */
@@ -35,7 +39,7 @@ export async function toolError<T>(p: Promise<T>): Promise<T> {
     throw new Error(m[1] === 'rolledback' ? t('videoNewFailedBack', { tool: m[2], v: m[3] ?? '' }) : t('videoNewFailed', { tool: m[2] }));
   }
 }
-const plug = () => ktPlugin() as unknown as { videoInfo(o: { url: string; playlist?: boolean; cookieJar?: string; token?: string }): Promise<{ json: string; infoId?: string }>; videoInfoCancel?(o: { token: string }): Promise<unknown>; videoWarm?(): Promise<{ ready: boolean; ms?: number }>; videoVersion(): Promise<{ version: string | null; ready: boolean }>; videoUpdate(): Promise<{ version: string | null }> } | null;
+const plug = () => ktPlugin() as unknown as { videoInfo(o: { url: string; playlist?: boolean; items?: string; cookieJar?: string; token?: string }): Promise<{ json: string; infoId?: string }>; videoInfoCancel?(o: { token: string }): Promise<unknown>; videoWarm?(): Promise<{ ready: boolean; ms?: number }>; videoVersion(): Promise<{ version: string | null; ready: boolean }>; videoUpdate(): Promise<{ version: string | null }> } | null;
 
 // (Kept ten minutes: the sheet, the add that follows and a second look at the same link cost one yt-dlp run, not three.)
 const INFO_TTL = 10 * 60 * 1000;
@@ -56,10 +60,15 @@ export function warmVideo(): void {
   void import('../packs').then(async (m) => { const st = await m.statusKept(); if (st?.python?.version) void plug()?.videoWarm?.().catch(() => undefined); await m.packsToFetch(['python', 'ffmpeg']); }).catch(() => undefined);
 }
 let tokenSeq = 0;
-/** What a page offers (asked once per link per session). Throws yt-dlp's own last error line. */
-export function pageInfo(url: string, playlist = false, opts: { cookieJar?: string; signal?: AbortSignal } = {}): Promise<PageInfo> {
+/** A long list's first look: this many of each of its parts. A channel of thousands is read page by page by yt-dlp, and the
+ *  sheet stood empty for a minute; the rest follows while the first are on screen (src/views/addVideo.ts). */
+export const FIRST_ITEMS = 100;
+export const firstItems = (n = FIRST_ITEMS): string => `1:${n}`;
+/** What a page offers (asked once per link per session). `first`: only that many of a list. Throws yt-dlp's own last error line. */
+export function pageInfo(url: string, playlist = false, opts: { cookieJar?: string; signal?: AbortSignal; first?: number } = {}): Promise<PageInfo> {
+  const items = opts.first ? firstItems(opts.first) : undefined; const shape = (r: unknown) => normalise(r, opts.first);
   const browser = shellKind() === 'electron' || shellKind() === 'tauri' ? getSettings().videoCookies || '' : '';
-  const key = `${playlist ? 'p' : 'v'}|${opts.cookieJar ?? ''}|${browser}|${url}`; const hit = cache.get(key); if (hit && Date.now() - hit.at < INFO_TTL) return hit.p;
+  const key = `${playlist ? 'p' : 'v'}${items ?? ''}|${opts.cookieJar ?? ''}|${browser}|${url}`; const hit = cache.get(key); if (hit && Date.now() - hit.at < INFO_TTL) return hit.p;
   const p = (async () => {
     const { withPacks } = await import('../packs'); const { t } = await import('../i18n');
     // (yt-dlp needs Python and ffmpeg on a phone. On a computer reading a page needs neither: ffmpeg is asked for when a choice that needs it is added — an audio file taken as it is never does.)
@@ -70,7 +79,7 @@ export function pageInfo(url: string, playlist = false, opts: { cookieJar?: stri
       // (The browser chosen in Settings → Video for a sign-in goes to the look too, not only to the download; a sign-in
       // kept by the app for the link's site wins over it in the shell.)
       let r: unknown;
-      try { r = await toolError(within(d.videoInfo({ url, playlist, ...(browser ? { cookiesFromBrowser: browser } : {}) }), INFO_WAIT_MS)); } catch (e) {
+      try { r = await toolError(within(d.videoInfo({ url, playlist, ...(items ? { items } : {}), ...(browser ? { cookiesFromBrowser: browser } : {}) }), INFO_WAIT_MS)); } catch (e) {
         const s = d.videoJsRuntime ? await d.videoJsRuntime().catch(() => null) : null;
         if (s && (s.seen || (s.missing && isVideoHost(url)))) {
           void import('../ui/jsruntime').then((m) => m.offerDeno());
@@ -80,12 +89,12 @@ export function pageInfo(url: string, playlist = false, opts: { cookieJar?: stri
         throw e;
       }
       if ((r as { jsRuntime?: string } | null)?.jsRuntime === 'missing') void import('../ui/jsruntime').then((m) => m.offerDeno());
-      return normalise(r);
+      return shape(r);
     }
     const k = plug(); if (k) {
       const token = `t${++tokenSeq}`; opts.signal?.addEventListener('abort', () => void k.videoInfoCancel?.({ token }).catch(() => undefined), { once: true });
-      const got = await withPacks(['python', 'ffmpeg'], t('packWhyVideo'), () => within(k.videoInfo({ url, playlist, cookieJar: opts.cookieJar, token }), INFO_WAIT_MS, () => void k.videoInfoCancel?.({ token }).catch(() => undefined)));
-      const info = normalise(JSON.parse(got.json)); if (info.kind === 'video' && got.infoId && /^[0-9a-f]{16}$/.test(got.infoId)) info.infoId = got.infoId; return info;
+      const got = await withPacks(['python', 'ffmpeg'], t('packWhyVideo'), () => within(k.videoInfo({ url, playlist, ...(items ? { items } : {}), cookieJar: opts.cookieJar, token }), INFO_WAIT_MS, () => void k.videoInfoCancel?.({ token }).catch(() => undefined)));
+      const info = shape(JSON.parse(got.json)); if (info.kind === 'video' && got.infoId && /^[0-9a-f]{16}$/.test(got.infoId)) info.infoId = got.infoId; return info;
     }
     throw new Error('yt-dlp');
   })();
@@ -123,28 +132,55 @@ export function autoUpdateVideo(): void {
   setTimeout(() => void go(0).catch(() => undefined), 20000);
 }
 
-type Fmt = { format_id: string; url?: string; manifest_url?: string; vcodec?: string; acodec?: string; height?: number; fps?: number; tbr?: number; abr?: number; ext?: string; filesize?: number; filesize_approx?: number; dynamic_range?: string; format_note?: string };
-type Raw = { _type?: string; id?: string; title?: string; thumbnail?: string; duration?: number; extractor_key?: string; webpage_url?: string; original_url?: string; uploader?: string; channel?: string; formats?: Fmt[]; subtitles?: Record<string, unknown>; is_live?: boolean; chapters?: unknown[]; entries?: (Raw & { url?: string })[]; kind?: string; choices?: unknown };
+type Fmt = { format_id: string; url?: string; manifest_url?: string; vcodec?: string | null; acodec?: string | null; width?: number; height?: number; fps?: number; tbr?: number; vbr?: number; abr?: number; asr?: number; audio_channels?: number; ext?: string; protocol?: string; filesize?: number; filesize_approx?: number; dynamic_range?: string; format_note?: string; language_preference?: number; quality?: number; source_preference?: number; preference?: number; has_drm?: boolean };
+type Raw = { _type?: string; id?: string; title?: string; thumbnail?: string; duration?: number; extractor_key?: string; webpage_url?: string; original_url?: string; uploader?: string; channel?: string; formats?: Fmt[]; subtitles?: Record<string, unknown>; is_live?: boolean; chapters?: unknown[]; entries?: (Raw & { url?: string; chapter?: string; chapter_number?: number })[]; kind?: string; choices?: unknown; _format_sort_fields?: string[] };
+const slim = (f: Fmt): Stream => { const o: Stream = { id: String(f.format_id), v: f.vcodec, a: f.acodec, w: f.width, h: f.height, fps: f.fps, tbr: f.tbr, vbr: f.vbr, abr: f.abr, asr: f.asr, ch: f.audio_channels, size: f.filesize, about: f.filesize_approx, ext: f.ext, proto: f.protocol, hdr: f.dynamic_range, lang: f.language_preference, q: f.quality, src: f.source_preference, pref: f.preference }; for (const k of Object.keys(o) as (keyof Stream)[]) if (o[k] === undefined || (o[k] === null && k !== 'v' && k !== 'a')) delete o[k]; return o; };
+/** A list's answer: its videos in one row, a channel's parts (Videos, Shorts, Live: lists inside the list) told apart — taken
+ *  as videos themselves they were three «videos» with the channel's id, and a follow never found anything new in them. */
+function listOf(j: Raw, first?: number): PlaylistInfo {
+  const raw = (j.entries ?? []).filter(Boolean); const nested = raw.some((e) => Array.isArray(e.entries));
+  const entries: ListEntry[] = []; const tabs: ListTab[] = []; let more = false;
+  const put = (list: typeof raw, tab?: string) => {
+    // (A video read in full has the media file's own passing address in `url`: its page is what a download is given. Several on one page: told apart by their place.)
+    const page = (e: typeof raw[number]) => (e.formats ? e.webpage_url ?? e.original_url ?? e.url : e.url ?? e.webpage_url ?? e.original_url) ?? '';
+    const times = new Map<string, number>(); for (const e of list) times.set(page(e), (times.get(page(e)) ?? 0) + 1);
+    list.forEach((e, i) => { const u = page(e); entries.push({ url: u, title: e.title, duration: e.duration, id: e.id, chapter: e.chapter, chapterNo: e.chapter_number, ...(tab ? { tab } : {}), ...(tab ? { n: i + 1 } : {}), ...(e.formats && (times.get(u) ?? 0) > 1 ? { item: i + 1 } : {}) }); });
+    if (first && list.length >= first) more = true;
+  };
+  if (!nested) put(raw);
+  else {
+    const loose = raw.filter((e) => !Array.isArray(e.entries)); if (loose.length) put(loose);
+    raw.filter((e) => Array.isArray(e.entries)).forEach((e, i) => {
+      const u = String(e.webpage_url ?? e.original_url ?? ''); const m = /\/(videos|shorts|streams|live|podcasts|releases)\/?(?:[?#]|$)/i.exec(u); let key = m ? m[1].toLowerCase().replace('streams', 'live') : `part${i + 1}`; if (tabs.some((x) => x.key === key)) key = `part${i + 1}`;
+      const flat = (x: typeof raw): typeof raw => x.filter(Boolean).flatMap((y) => (Array.isArray(y.entries) ? flat(y.entries) : [y])); const list = flat(e.entries!);
+      if (!list.length) return; tabs.push({ key, title: e.title ?? '', count: list.length }); put(list, key);
+    });
+  }
+  return { kind: 'playlist', title: j.title ?? '', url: j.webpage_url ?? j.original_url ?? '', count: entries.length, entries, ...(tabs.length ? { tabs } : {}), ...(more ? { more } : {}) };
+}
 /** yt-dlp's `-J` shaped for the sheet: one choice per height (the best stream of it, with the best audio when the
- *  stream has none), the four best audio streams, the subtitle languages. Already-shaped info passes through. */
-export function normalise(input: unknown): PageInfo {
+ *  stream has none), the four best audio streams, the subtitle languages, a list's videos. The one place it is done: the
+ *  shells hand over what yt-dlp said. Already-shaped info passes through. */
+export function normalise(input: unknown, first?: number): PageInfo {
   const j = input as Raw;
   if (j.kind === 'video' && Array.isArray(j.choices)) return j as unknown as VideoInfo;
   if (j.kind === 'playlist' && Array.isArray(j.entries) && !j._type) return j as unknown as PlaylistInfo;
-  if (j._type === 'playlist') return { kind: 'playlist', title: j.title ?? '', url: j.webpage_url ?? j.original_url ?? '', count: (j.entries ?? []).length, entries: (j.entries ?? []).filter(Boolean).map((e) => ({ url: e.url ?? e.webpage_url ?? e.original_url ?? '', title: e.title, duration: e.duration, id: e.id, chapter: (e as { chapter?: string }).chapter, chapterNo: (e as { chapter_number?: number }).chapter_number })) };
-  const fmts = (j.formats ?? []).filter((f) => f.url || f.manifest_url);
-  const has = (c?: string) => !!c && c !== 'none';
+  if (j._type === 'playlist') return listOf(j, first);
+  const fmts = (j.formats ?? []).filter((f) => (f.url || f.manifest_url) && !f.has_drm);
+  const has = (c?: string | null) => !!c && c !== 'none';
   const video = fmts.filter((f) => has(f.vcodec)); const audioOnly = fmts.filter((f) => !has(f.vcodec) && has(f.acodec));
   const hdr = (f: Fmt) => !!f.dynamic_range && /HDR|HLG/i.test(f.dynamic_range);
+  // (The size of a picture is its short side: an upright 1080 × 1920 is 1080p, as yt-dlp and the sites count it.)
+  const tall = (f: Fmt) => shortSide({ w: f.width, h: f.height });
   const byHeight = new Map<string, { f: Fmt; score: number }>();
-  for (const f of video) { const key = `${f.height ?? 0}${hdr(f) ? ' HDR' : ''}`; const score = (f.fps ?? 0) * 1000 + (f.tbr ?? 0) + (has(f.acodec) ? 1 : 0); const prev = byHeight.get(key); if (!prev || score > prev.score) byHeight.set(key, { f, score }); }
+  for (const f of video) { const key = `${tall(f)}${hdr(f) ? ' HDR' : ''}`; const score = (f.fps ?? 0) * 1000 + (f.tbr ?? 0) + (has(f.acodec) ? 1 : 0); const prev = byHeight.get(key); if (!prev || score > prev.score) byHeight.set(key, { f, score }); }
   const abr = (f: Fmt) => f.abr ?? f.tbr ?? 0; const size = (f?: Fmt) => (f ? f.filesize ?? f.filesize_approx ?? 0 : 0);
   const audios = [...audioOnly].sort((a, b) => abr(b) - abr(a)); const best = audios[0];
-  const choices: VideoChoice[] = [...byHeight.values()].map((v) => v.f).sort((a, b) => (b.height ?? 0) - (a.height ?? 0)).map((f) => {
-    const muxed = has(f.acodec); const sz = size(f) + (muxed ? 0 : size(best));
-    return { id: muxed ? f.format_id : `${f.format_id}+${best ? best.format_id : 'bestaudio'}`, kind: 'video', label: `${f.height ? `${f.height}p${f.fps && f.fps > 30 ? Math.round(f.fps) : ''}` : f.format_note ?? f.format_id}${hdr(f) ? ' HDR' : ''}`, ext: f.ext, height: f.height, fps: f.fps, size: sz || undefined, vcodec: f.vcodec, acodec: muxed ? f.acodec : best?.acodec, note: f.format_note };
+  const choices: VideoChoice[] = [...byHeight.values()].map((v) => v.f).sort((a, b) => tall(b) - tall(a)).map((f) => {
+    const muxed = has(f.acodec); const sz = size(f) + (muxed ? 0 : size(best)); const hh = tall(f);
+    return { id: muxed ? f.format_id : `${f.format_id}+${best ? best.format_id : 'bestaudio'}`, kind: 'video', label: `${hh ? `${hh}p${f.fps && f.fps > 30 ? Math.round(f.fps) : ''}` : f.format_note ?? f.format_id}${hdr(f) ? ' HDR' : ''}`, ext: f.ext, height: hh || undefined, fps: f.fps, size: sz || undefined, vcodec: f.vcodec ?? undefined, acodec: (muxed ? f.acodec : best?.acodec) ?? undefined, note: f.format_note };
   });
-  const audio: VideoChoice[] = audios.slice(0, 4).map((f) => ({ id: f.format_id, kind: 'audio', label: `${Math.round(abr(f))} kbps ${f.acodec && f.acodec !== 'none' ? f.acodec.split('.')[0] : ''}`.trim(), ext: f.ext, size: size(f) || undefined, acodec: f.acodec }));
+  const audio: VideoChoice[] = audios.slice(0, 4).map((f) => ({ id: f.format_id, kind: 'audio', label: `${Math.round(abr(f))} kbps ${f.acodec && f.acodec !== 'none' ? f.acodec.split('.')[0] : ''}`.trim(), ext: f.ext, size: size(f) || undefined, acodec: f.acodec ?? undefined }));
   const infoId = typeof (j as { infoId?: unknown }).infoId === 'string' && /^[0-9a-f]{16}$/.test((j as { infoId: string }).infoId) ? (j as { infoId: string }).infoId : undefined;
-  return { kind: 'video', id: j.id ?? '', ...(infoId ? { infoId } : {}), title: j.title ?? '', thumbnail: j.thumbnail, duration: j.duration, site: j.extractor_key, url: j.webpage_url ?? j.original_url ?? '', uploader: j.uploader ?? j.channel, choices, audio, subtitles: Object.keys(j.subtitles ?? {}), autoSubs: Object.keys((j as { automatic_captions?: Record<string, unknown> }).automatic_captions ?? {}).filter((k) => !(k in (j.subtitles ?? {}))), live: !!j.is_live, chapters: (j.chapters ?? []).length };
+  return { kind: 'video', id: j.id ?? '', ...(infoId ? { infoId } : {}), title: j.title ?? '', thumbnail: j.thumbnail, duration: j.duration, site: j.extractor_key, url: j.webpage_url ?? j.original_url ?? '', uploader: j.uploader ?? j.channel, choices, audio, subtitles: Object.keys(j.subtitles ?? {}), autoSubs: Object.keys((j as { automatic_captions?: Record<string, unknown> }).automatic_captions ?? {}).filter((k) => !(k in (j.subtitles ?? {}))), live: !!j.is_live, chapters: (j.chapters ?? []).length, ...(fmts.length ? { streams: fmts.map(slim) } : {}), ...(Array.isArray(j._format_sort_fields) ? { sortBy: j._format_sort_fields.map(String) } : {}) };
 }

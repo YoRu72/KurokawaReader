@@ -70,8 +70,12 @@ export interface WorkFacts {
   authors: string[];
   /** The same names in other spellings or scripts: compared, never shown. */
   authorsAlt?: string[];
+  /** The catalogue's entry whose picture it shows: its own only when something else says so too. */
+  shown?: Pick<WorkFacts['ids'], 'al' | 'md'>;
   /** Who drew it, where they are said to be others than who wrote it. */
   drawn?: string[];
+  /** Its page names an artist only, nobody who wrote it. */
+  drewOnly?: boolean;
   year?: number;
   format?: Work['format'];
   origin?: string;
@@ -99,6 +103,12 @@ export interface WorkFacts {
   /** Asked for in full (a search answer often lacks the author and the other names). */
   full?: boolean;
   doujinshi?: boolean;
+  /** How many pages it has, where it is one book uploaded whole. */
+  pages?: number;
+  /** Whose people a fans' work draws, as its page names them: the works, then the characters. */
+  about?: string[];
+  /** «from»: a series made after a doujinshi, mostly of its name; «into»: the doujinshi such a series was made after. */
+  made?: 'from' | 'into';
   longStrip?: boolean;
   relations?: WorkRelation[];
   score?: number;

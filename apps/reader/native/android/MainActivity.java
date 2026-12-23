@@ -121,6 +121,7 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         resumed = true;
         if (remakeOnResume) { remake(); return; }
+        KrInstaller.front(this, true);
         kick();
     }
 
@@ -294,6 +295,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onPause() {
         resumed = false;
+        KrInstaller.front(this, false);
         KurokawaPlugin.volumeKeys = false;
         volumeTaken = 0;
         super.onPause();

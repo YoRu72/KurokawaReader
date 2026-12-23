@@ -52,6 +52,9 @@ export function joinRecords(all: ReadonlyMap<string, HistWork>, o: { entries?: r
   return out;
 }
 
+/** The number a chapter goes by: a part of one is «81.2» (its key says which part, `n` only the chapter). */
+export function numberOf(c: { k: string; n?: number }): string | undefined { const p = /#(\d+)$/.exec(c.k)?.[1]; return c.n === undefined ? undefined : p && Number.isInteger(c.n) ? `${c.n}.${p}` : String(c.n); }
+
 const hays = new WeakMap<Work, string>();
 const hayOf = (w: Work): string => { let s = hays.get(w); if (s === undefined) hays.set(w, (s = fold([...w.titles.map((t) => t.text), ...w.authors].join('\n')))); return s; };
 /** By day, the last read first. `q`: in its names, its authors, the last chapter's number or name, or the extension it
@@ -61,7 +64,7 @@ export function historyLines(all: ReadonlyMap<string, HistRecord>, o: { q?: stri
   for (const [key, h] of all) {
     if (!show(h.w)) continue; const last = h.c[0]; let by: string | undefined;
     if (words.length) {
-      const hay = hayOf(h.w), rest = fold(`${last.n ?? ''}\n${last.t ?? ''}\n${o.source?.(last.r.split('|', 1)[0]) ?? ''}`); if (!words.every((w) => hay.includes(w) || rest.includes(w))) continue;
+      const hay = hayOf(h.w), rest = fold(`${numberOf(last) ?? ''}\n${last.t ?? ''}\n${o.source?.(last.r.split('|', 1)[0]) ?? ''}`); if (!words.every((w) => hay.includes(w) || rest.includes(w))) continue;
       by = h.w.titles.find((t) => { const f = fold(t.text); return words.some((w) => f.includes(w)); })?.text;
     }
     const title = shownTitle(h.w, { origin: h.w.origin, ...o.title }); if (by && words.some((w) => fold(title).includes(w))) by = undefined;

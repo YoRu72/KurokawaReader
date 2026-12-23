@@ -8,6 +8,7 @@ import { tastePicks, anilistGenre } from '../tv/tastePicks';
 
 type ListRaw = { status: al.AlStatus; score: number; progress: number; updatedAt?: number; media: { id: number; genres?: string[]; tags?: { name: string; rank: number }[]; averageScore?: number; episodes?: number | null; duration?: number | null; studios?: { nodes: { name: string }[] }; title: { userPreferred?: string; romaji?: string }; coverImage?: { large?: string }; nextAiringEpisode?: { episode: number } | null; status?: string } };
 let tasteCache: { at: number; w: Map<string, number> } | null = null;
+if (typeof window !== 'undefined') window.addEventListener('kt-al-account', () => { tasteCache = null; });   // (another account's taste)
 
 /** The user's taste: each genre and tag, weighed by their scores (or by status when they do not score). */
 export async function taste(net?: al.Net): Promise<Map<string, number>> {

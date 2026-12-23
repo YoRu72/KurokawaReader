@@ -194,7 +194,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
   const metadata = async () => {
     { let one = sources(); let u = one.length === 1 && one[0].url ? one[0].url : null;
       // (A short link — t.co —: followed once by the app's own requests, then taken as the link it leads to, shown in the field.)
-      if (u && (isShortLink(u) || (await import('../links/normalize')).isShareLink(u))) { const to = isShortLink(u) ? await resolveShort(u) : await (await import('../links/resolve')).followShare(u); if (to && sources()[0]?.url === u) { ta.value = ta.value.replace(u, to); one = sources(); u = to; } }
+      if (u && (isShortLink(u) || (await import('../links/normalize')).isShareLink(u))) { const to = isShortLink(u) ? await resolveShort(u) : await (await import('../links/resolve')).followShare(u); if (to && sources()[0]?.url === u) { ta.value = ta.value.replace(u, () => to); one = sources(); u = to; } }
       // (A post the reader will read first: yt-dlp waits — peekHf asks it only if the reader lists nothing.)
       const readerFirst = !!u && one.length === 1 && getSettings().socialAuto !== false && !!socialOf(u);
       if (how.video && u) { const { forcePage } = await import('../downloads/direct'); forcePage(u); }

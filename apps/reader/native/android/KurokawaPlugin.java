@@ -206,7 +206,7 @@ public class KurokawaPlugin extends Plugin {
         new Thread(() -> {
             try {
                 // (With DNS over HTTPS the redirects are followed here, each by its own name; else by the connection.)
-                java.net.URL at = new java.net.URL(urlStr); String verb = method; String sent = body;
+                java.net.URL at = new java.net.URL(urlStr); String verb = method; String sent = body; boolean otherHost = false;
                 java.net.HttpURLConnection conn; int code;
                 for (int hop = 0; ; hop++) {
                     conn = KrDoh.open(at);
@@ -216,7 +216,11 @@ public class KurokawaPlugin extends Plugin {
                     boolean hasUa = false, hasCookie = false;
                     java.util.Iterator<String> it = headers.keys();
                     // (Compression is the connection's own business: a caller naming an encoding would get raw gzip back.)
-                    while (it.hasNext()) { String k = it.next(); if (k.equalsIgnoreCase("accept-encoding")) continue; conn.setRequestProperty(k, headers.getString(k)); if (k.equalsIgnoreCase("user-agent")) hasUa = true; if (k.equalsIgnoreCase("cookie")) hasCookie = true; }
+                    while (it.hasNext()) { String k = it.next(); if (k.equalsIgnoreCase("accept-encoding")) continue;
+                        // (As the system's client follows a redirect: what signs in at one host is not sent on to another.)
+                        if (otherHost && (k.equalsIgnoreCase("authorization") || k.equalsIgnoreCase("proxy-authorization") || k.equalsIgnoreCase("cookie"))) continue;
+                        if (sent == null && body != null && (k.equalsIgnoreCase("content-type") || k.equalsIgnoreCase("content-length"))) continue;
+                        conn.setRequestProperty(k, headers.getString(k)); if (k.equalsIgnoreCase("user-agent")) hasUa = true; if (k.equalsIgnoreCase("cookie")) hasCookie = true; }
                     // The app's own identity and cookies go with the request (a Cloudflare clearance passed in the
                     // app's web view is bound to both), and what the site sets comes back into the same jar.
                     if (!hasUa) { try { conn.setRequestProperty("User-Agent", android.webkit.WebSettings.getDefaultUserAgent(getContext())); } catch (Exception ignored) {} }
@@ -227,8 +231,11 @@ public class KurokawaPlugin extends Plugin {
                     try { java.util.List<String> set = conn.getHeaderFields().get("Set-Cookie"); if (set != null) { android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance(); for (String c : set) cm.setCookie(here, c); cm.flush(); } } catch (Exception ignored) {}
                     String loc = code >= 300 && code < 400 ? conn.getHeaderField("Location") : null;
                     if (loc == null || !KrDoh.on() || hop >= 9) break;
-                    conn.disconnect();
-                    at = new java.net.URL(at, loc);
+                    java.net.URL next = new java.net.URL(at, loc);
+                    // (Never from https down to http: the redirect itself is handed back.)
+                    if (!next.getProtocol().equalsIgnoreCase("https") && !(next.getProtocol().equalsIgnoreCase("http") && at.getProtocol().equalsIgnoreCase("http"))) break;
+                    if (!next.getHost().equalsIgnoreCase(at.getHost())) otherHost = true;
+                    conn.disconnect(); at = next;
                     if (code == 303 || ((code == 301 || code == 302) && "POST".equalsIgnoreCase(verb))) { verb = "GET"; sent = null; }
                 }
                 InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
@@ -318,6 +325,15 @@ public class KurokawaPlugin extends Plugin {
         super.load();
         current = this;
         try { KrDoh.provider = getContext().getSharedPreferences("kr", android.content.Context.MODE_PRIVATE).getString("doh", "off"); } catch (Exception ignored) {}
+        new Thread(this::sweepInstalled, "kr-sweep").start();
+    }
+    /** The update this app was installed from, once it has done its work: an APK fetched before the app's own last
+     *  install is that version or an older one, which nothing else would remove before the next update. */
+    private void sweepInstalled() {
+        try {
+            long since = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0).lastUpdateTime; File[] all = new File(getContext().getCacheDir(), "kr-update").listFiles(); if (all == null) return;
+            for (File x : all) if (x.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".apk") && x.lastModified() < since) x.delete();
+        } catch (Exception ignored) { /* left for the next update's own sweep */ }
     }
 
     /** {provider: "off" | "cloudflare" | "google" | "quad9" | "adguard" | "https://…/dns-query"}; {test: host}
@@ -375,9 +391,13 @@ public class KurokawaPlugin extends Plugin {
                         notifyListeners("downloadProgress", ev);
                     }
                 };
-                KrDownloader.Result res = KrDownloader.fetch(url, out, connections, u -> open(u, headers), cancelled, got, info, report);
+                // (Its record beside it, under its own name: a file asked for again under that name — an update — goes on
+                // where it was; one whose name is never asked for again is swept after a day.)
+                KrDownloader.Opts opt = new KrDownloader.Opts(); opt.state = new File(dir, name + ".part.state");
+                sweepParts(dir);
+                KrDownloader.Result res = KrDownloader.fetch(url, out, connections, KrDownloader.patient(u -> open(u, headers), this::online, cancelled, 10 * 60_000L), cancelled, got, info, report, opt);
                 final long fTotal = res.total;
-                if (cancelled.get()) { out.delete(); call.reject("cancelled"); return; }
+                if (cancelled.get()) { out.delete(); opt.state.delete(); call.reject("cancelled"); return; }
                 if (fTotal > 0 && out.length() != fTotal) { out.delete(); call.reject("Download failed: incomplete (" + out.length() + " of " + fTotal + ")"); return; }
                 done0.delete();
                 if (!out.renameTo(done0)) { out.delete(); call.reject("Download failed: cannot keep the file"); return; }
@@ -388,6 +408,19 @@ public class KurokawaPlugin extends Plugin {
             } catch (Exception e) { call.reject("Download failed: " + e.getMessage(), e); }
             finally { if (!id.isEmpty()) downloads.remove(id); }
         }).start();
+    }
+
+    /** What downloads that failed or were cut short by the app's end left behind (.part, its record), a day old. */
+    private static void sweepParts(File dir) {
+        File[] all = dir.listFiles(); long old = System.currentTimeMillis() - 24 * 3600_000L; if (all == null) return;
+        for (File x : all) if (x.lastModified() < old && (x.getName().endsWith(".part") || x.getName().endsWith(".part.state") || x.getName().startsWith("kt-download-"))) x.delete();
+    }
+    /** Whether the phone has a network now (true when it cannot be told). */
+    private boolean online() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE); if (cm == null || Build.VERSION.SDK_INT < 23) return true;
+            android.net.Network n = cm.getActiveNetwork(); if (n == null) return false; android.net.NetworkCapabilities c = cm.getNetworkCapabilities(n); return c == null || c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Throwable e) { return true; }
     }
 
     @PluginMethod
@@ -1911,6 +1944,15 @@ public class KurokawaPlugin extends Plugin {
         if (Boolean.TRUE.equals(call.getBoolean("multiple", false))) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         startActivityForResult(call, i, "archiveFilePicked");
     }
+    /** A place in `dir` under a name given by someone else (a document provider's): one plain name — no separator or control
+     *  character to lead elsewhere —, «name (2).zip» beside another file already there (one of the same size is the same
+     *  file picked again: its copy is used). */
+    static File freeIn(File dir, String given, long size) {
+        String s = given == null ? "" : given.replaceAll("[\\\\/:*?\"<>|\\u0000-\\u001f]", "_"); if (s.isEmpty() || s.equals(".") || s.equals("..")) s = "file";
+        int dot = s.lastIndexOf('.'); String stem = dot > 0 ? s.substring(0, dot) : s, ext = dot > 0 ? s.substring(dot) : ""; File f = new File(dir, s);
+        for (int i = 2; f.exists() && f.length() != size; i++) f = new File(dir, stem + " (" + i + ")" + ext);
+        return f;
+    }
     @ActivityCallback private void archiveFilePicked(PluginCall call, ActivityResult result) {
         if (call == null) return; Intent data = result.getData(); if (data == null) { call.reject("cancelled"); return; }
         final java.util.List<Uri> uris = new java.util.ArrayList<>();
@@ -1920,10 +1962,14 @@ public class KurokawaPlugin extends Plugin {
             try {
                 JSArray paths = new JSArray();
                 for (Uri u : uris) {
-                    String name = "file"; try (android.database.Cursor c = getContext().getContentResolver().query(u, null, null, null, null)) { if (c != null && c.moveToFirst()) { int ix = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME); if (ix >= 0) name = c.getString(ix); } }
-                    File dir = new File(getContext().getExternalFilesDir(null), "Archives"); dir.mkdirs(); File out = new File(dir, name);
+                    String name = "file"; long size = -1; try (android.database.Cursor c = getContext().getContentResolver().query(u, null, null, null, null)) { if (c != null && c.moveToFirst()) { int ix = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME); if (ix >= 0) name = c.getString(ix); ix = c.getColumnIndex(android.provider.OpenableColumns.SIZE); if (ix >= 0 && !c.isNull(ix)) size = c.getLong(ix); } }
+                    // (The provider's name cleaned and never over another file; copied whole under a temporary name first, so a
+                    // copy cut off half-way leaves nothing that looks like the archive.)
+                    File dir = new File(getContext().getExternalFilesDir(null), "Archives"); dir.mkdirs(); File out = freeIn(dir, name, size), part = new File(out.getPath() + ".part");
                     // (A file already in the app's folders is used where it is; anything else is copied in.)
-                    try (java.io.InputStream in = getContext().getContentResolver().openInputStream(u); java.io.OutputStream os = new java.io.FileOutputStream(out)) { byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) os.write(b, 0, n); }
+                    try (java.io.InputStream in = getContext().getContentResolver().openInputStream(u); java.io.OutputStream os = new java.io.FileOutputStream(part)) { if (in == null) throw new java.io.IOException("cannot read"); byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) os.write(b, 0, n); }
+                    catch (Exception e) { part.delete(); throw e; }
+                    if (!part.renameTo(out)) { part.delete(); throw new java.io.IOException("rename"); }
                     paths.put(out.getAbsolutePath());
                 }
                 JSObject r = new JSObject(); r.put("paths", paths); call.resolve(r);

@@ -9,7 +9,8 @@ export interface HomeLayout { v: 1; order: Partial<Record<HomePage, string[]>>; 
   /** A row's own name (a key not here: the row's name). */ names?: Partial<Record<HomePage, Record<string, string>>>;
   /** A row's Top-10 numerals turned on or off (a key not here: the row's default). */ ranked?: Partial<Record<HomePage, Record<string, boolean>>>;
   /** The rows that feed the hero (none: the page's default rows). */ heroRows?: Partial<Record<HomePage, string[]>>;
-  /** Titles that look like anime kept out of the TV & Movies rows (anime has its own tab). */ hideAnime?: boolean }
+  /** Titles that look like anime kept out of the TV & Movies rows (anime has its own tab). */ hideAnime?: boolean;
+  /** Titles already watched kept out of the rows of both homes (library/hideSeen.ts). */ hideSeen?: boolean }
 export const LAYOUT_DEFAULT: HomeLayout = { v: 1, order: {}, hidden: {}, hero: true, spotlight: true, density: 'comfortable', hideUnreleased: false };
 /** A row's name as the profile set it: one line, no control or direction-override characters, 60 at most. */
 export const cleanRowName = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) : '');
@@ -25,11 +26,11 @@ export function layout(): HomeLayout {
     return out;
   };
   return { v: 1, order: pages(j.order), hidden: pages(j.hidden), hero: j.hero !== false, spotlight: j.spotlight !== false, density: j.density === 'compact' ? 'compact' : 'comfortable', hideUnreleased: !!j.hideUnreleased,
-    names: maps(j.names, (x) => cleanRowName(x) || undefined), ranked: maps(j.ranked, (x) => (typeof x === 'boolean' ? x : undefined)), heroRows: pages(j.heroRows), hideAnime: !!j.hideAnime };
+    names: maps(j.names, (x) => cleanRowName(x) || undefined), ranked: maps(j.ranked, (x) => (typeof x === 'boolean' ? x : undefined)), heroRows: pages(j.heroRows), hideAnime: !!j.hideAnime, hideSeen: !!j.hideSeen };
 }
 export function setLayout(patch: Partial<HomeLayout>): HomeLayout { const n = { ...layout(), ...patch, v: 1 as const }; try { localStorage.setItem(key(), JSON.stringify(n)); } catch { /* full */ } return n; }
 /** Back to the defaults; answers what was there (for Undo: `putLayout`). */
-export function resetLayout(): string | null { const was = localStorage.getItem(key()); const l = layout(); setLayout({ ...LAYOUT_DEFAULT, order: {}, hidden: {}, names: {}, ranked: {}, heroRows: {}, hideUnreleased: l.hideUnreleased, hideAnime: l.hideAnime }); return was; }
+export function resetLayout(): string | null { const was = localStorage.getItem(key()); const l = layout(); setLayout({ ...LAYOUT_DEFAULT, order: {}, hidden: {}, names: {}, ranked: {}, heroRows: {}, hideUnreleased: l.hideUnreleased, hideAnime: l.hideAnime, hideSeen: l.hideSeen }); return was; }
 export function putLayout(raw: string | null): void { if (raw === null) localStorage.removeItem(key()); else try { localStorage.setItem(key(), raw); } catch { /* full */ } }
 
 /** The two ready-made homes offered at the first start (ui/onboard.ts) and in Settings → TV & Movies: «featured» — the hero

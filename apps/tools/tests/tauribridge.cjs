@@ -43,7 +43,7 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   // (What the in-app browser keeps: the choices for sites, bookmarks, history — browserstore.rs.)
   browserData: ['kt_browser_data', ['o']],
   // (Tools 0.21: fast file search — filesearch.rs.)
-  fileSearchStatus: ['kt_fsearch_status', []], fileSearch: ['kt_fsearch_query', ['o']], fileSearchAdd: ['kt_fsearch_add', ['o']], fileSearchRemove: ['kt_fsearch_remove', ['o']],
+  fileSearchStatus: ['kt_fsearch_status', []], fileSearch: ['kt_fsearch_query', ['o']], filesIndex: ['kt_fsearch_ask', ['o']], fileSearchAdd: ['kt_fsearch_add', ['o']], fileSearchRemove: ['kt_fsearch_remove', ['o']],
   fileSearchExclude: ['kt_fsearch_exclude', ['o']], fileSearchRebuild: ['kt_fsearch_rebuild', []], fileSearchForget: ['kt_fsearch_forget', []], fileSearchPause: ['kt_fsearch_pause', ['o']],
   // (0.21, device battery: battery.rs.)
   batteryList: ['kt_battery_list', []], batteryRefresh: ['kt_battery_refresh', ['o']], batterySettings: ['kt_battery_settings', ['o']],
@@ -87,7 +87,9 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   // (Settings → Window and the tray, the link scheme, the app's memory: winextras.rs; the player on the taskbar and the
   // system's media controls: playbar.rs; Discord: discord.rs.)
   winPrefs: ['kt_win_prefs', ['o']], scheme: ['kt_scheme', ['o']], procMemory: ['kt_proc_memory', []],
-  playbar: ['kt_playbar', ['o']], playbarArt: ['kt_playbar_art', ['o']], discord: ['kt_discord', ['o']] };
+  playbar: ['kt_playbar', ['o']], playbarArt: ['kt_playbar_art', ['o']], discord: ['kt_discord', ['o']],
+  // (Casting to a television: castlink.rs over kt-core's cast/.)
+  cast: ['kt_cast', ['o']] };
 // (The shell's own events: no channel in the preload.)
 const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv', 'onSubpopCue', 'onSubpopReady', 'onSubpopClosed', 'onMusic', 'onRemote', 'onRemotePair', 'onWinPrefs', 'onWindowActivity', 'onPlaybar'];   // (onShell: DL1-C's tray actions, close note and question.)
 // (Preload methods the Tauri bridge has none of. Empty since Tools 0.21 P11 ported the safe-extraction engine —
@@ -195,7 +197,7 @@ function loadBridge(boot) {
   const ownSamples = { filesJob: { id: 'fj-1', op: 'move', paths: ['/a/x', '/a/D'], dest: '/b', conflict: 'ask' }, filesCancel: { id: 'fj-1' }, filesAnswer: { id: 'fj-1', answer: 'keepAll' },
     updateDownload: { beta: false }, filesStat: { path: '/a/x' }, writeBytes: { path: '/a/x.png', b64: 'AAEC' }, filesMkdir: { path: '/a/New' }, filesRename: { path: '/a/x', name: 'y' },
     fileSearch: { text: 'report ext:pdf', kinds: ['document'], sizeMin: 1024, sizeMax: 1048576, after: 1700000000000, before: 1800000000000, sort: 'date', desc: true, limit: 500 },
-    fileSearchAdd: { path: '/a/Videos' }, fileSearchRemove: { path: '/a/Videos' }, fileSearchExclude: { root: '/a/Videos', path: '/a/Videos/old', remove: false }, fileSearchPause: { paused: true, pauseOnBattery: false },
+    filesIndex: { what: 'sizes', args: '{"dir":"/a/Videos"}' }, fileSearchAdd: { path: '/a/Videos' }, fileSearchRemove: { path: '/a/Videos' }, fileSearchExclude: { root: '/a/Videos', path: '/a/Videos/old', remove: false }, fileSearchPause: { paused: true, pauseOnBattery: false },
     batteryRefresh: { key: 'hid:046D:C547:s:A1' }, batteryHistory: { key: 'hid:046D:C547:s:A1', range: 'week' }, batteryHistoryClear: { key: 'bt:{A}' }, batterySettings: { set: { names: { 'bt:{A}': 'Desk mouse' }, noQuery: ['hid:1'], background: true, startup: true, thresholds: { 'bt:{A}': 15 } } },
     btScan: { seconds: 20 }, btAct: { op: 'connect', addr: '00:11:22:33:44:55' },
     batteryDefImport: { text: '{"kurokawaDevice":1}', mineFirst: true }, batteryDefExport: { id: 'd1a2b' }, batteryDefRemove: { id: 'd1a2b' }, batteryDefSet: { id: 'd1a2b', on: false, mineFirst: false },
@@ -212,7 +214,7 @@ function loadBridge(boot) {
     saveBytes: { dir: 'Screenshots/Frieren', name: 'Frieren 01 03.12.500.png', b64: 'AAEC' }, revealPath: '/d/Kurokawa/Screenshots/Frieren/Frieren 01 03.12.500.png',
     subpopPush: { text: 'A line', lang: 'en', paused: false }, subpopSize: { big: true }, svpApply: { target: '48' }, musicPlay: { urls: ['C:\\m\\a.flac', 'C:\\m\\b.flac'], index: 1, volume: 80, replayGain: 'track' }, musicCommand: { op: 'seek', pos: 12.5 },
     remote: { on: true, page: '<!doctype html>' }, remotePush: { state: '{"idle":true}' }, lanFind: { ms: 1500 },
-    winPrefs: { onTop: true, pauseMin: false }, scheme: { scheme: 'stremio', on: true }, playbar: { playing: true, title: 'Show 01', pos: 12.5, dur: 1440 }, playbarArt: { rgba: 'AAEC', size: 1 }, discord: { appId: '0', presence: null } };
+    winPrefs: { onTop: true, pauseMin: false }, scheme: { scheme: 'stremio', on: true }, playbar: { playing: true, title: 'Show 01', pos: 12.5, dur: 1440 }, playbarArt: { rgba: 'AAEC', size: 1 }, discord: { appId: '0', presence: null }, cast: { m: 'cast.seek', o: { to: 12.5 } } };
   for (const [m, [cmd, ks]] of Object.entries(OWN)) {
     tCalls = []; await kt[m](ownSamples[m]);
     tCalls = tCalls.filter((c) => c.cmd !== 'kt_state');

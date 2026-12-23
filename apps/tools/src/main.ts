@@ -418,6 +418,10 @@ else {
   onLangChange(() => { window.dispatchEvent(new Event('kt:forget')); currentKey = ''; placeNav(); mount(parseRoute()); });
   // (F5 on a computer — ui/pcKeys.ts —: the page in front made anew, its data asked for again.)
   window.addEventListener('kt:remount', () => { currentKey = ''; mount(parseRoute()); });
+  // (The same page made anew — another language, F5 —: scrolled where it was, not at its top.)
+  const stay = () => { const path = shownPath; const [y, b] = scrolls.get(path) ?? [0, 0]; let there = !y && !b;
+    for (const ms of [0, 150, 500]) setTimeout(() => { if (there || shownPath !== path) return; const el = current?.querySelector<HTMLElement>('.body'); if (y) window.scrollTo(0, y); if (el && b) el.scrollTop = b; there = window.scrollY >= y - 1 && (el?.scrollTop ?? b) >= b - 1; }, ms); };
+  onLangChange(stay); window.addEventListener('kt:remount', stay);
   // (A setting that changes what kept screens show — the TV keys, views/tvKeys.ts —: they are made anew when next opened.)
   window.addEventListener('kt:forget', () => { for (const m of [kept, under]) for (const k of [...m.keys()]) drop(m, k); });
   // (The phone: where the page is, kept as it moves — read once, before this start could write over it, for the page that
@@ -495,6 +499,8 @@ else {
   window.addEventListener('kt:open', (e) => { const u = (e as CustomEvent<string>).detail; if (u) navigate(`/add?u=${encodeURIComponent(u)}`); });
   // (The app started again while a video was open in its player: back to that page, its history — player/returnTo.ts.)
   try { if (localStorage.getItem('kt.tmp.playerFrom')) void import('./player/returnTo').then((m) => m.restoreAtStart()); } catch { /* none */ }
+  // (The page loaded again while a television plays: its bar is back — src/cast/run.ts.)
+  try { if (sessionStorage.getItem('kt.tmp.cast')) void import('./cast/run').then((m) => m.resume()); } catch { /* none */ }
   if (location.hash.startsWith('#/open?')) { const u = new URLSearchParams(location.hash.split('?')[1]).get('u'); if (u) navigate(`/add?u=${encodeURIComponent(u)}`, true); }
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !isNative()) {

@@ -1,7 +1,7 @@
 // The converter sheet: pick a target, watch the progress, then save / share /
 // add the result to the library or send it to a Kindle.
 import { h, icon, openSheet, toast, pickSheet, askPassword } from './dom';
-import { t, formatBytes } from '../i18n';
+import { t, formatBytes, getLang } from '../i18n';
 import { TARGETS, convertBook, convertible, type Target, type ConvOptions, type PdfPaper } from '../convert';
 import { db, stampAfter, type Book } from '../db';
 import { importFiles } from '../library';
@@ -100,7 +100,7 @@ export function convertManySheet(books: Book[], onDone?: () => void): void {
       try { const out = await convertBook(book, target, (_m, pct) => { if (pct !== undefined) bar.style.width = `${((i + pct / 100) / list.length) * 100}%`; }, undefined, opts.get()); outs.push({ ...out, book }); }
       catch (e) { failed.push(book.title); console.warn('[kurokawa] convert failed', book.title, e); }
     }
-    status.textContent = t('convertManyDone', { n: outs.length }) + (failed.length ? ` — ${t('convertFailed')}: ${failed.join('، ')}` : '');
+    status.textContent = t('convertManyDone', { n: outs.length }) + (failed.length ? ` — ${t('convertFailed')}: ${failed.join(getLang() === 'ar' ? '، ' : ', ')}` : '');
     const tg = TARGETS.find((x) => x.id === target)!;
     result.replaceChildren(
       h('button', { class: 'btn small primary', type: 'button', onclick: async () => { const { default: JSZip } = await import('jszip'); const zip = new JSZip(); for (const o of outs) { zip.file(o.name, o.blob); if (o.fonts?.length) for (const f of folderFiles(o.fonts)) zip.file(`${folderName(o.name)}/${f.name}`, f.data); } downloadBlob(await zip.generateAsync({ type: 'blob', compression: 'STORE' }), `${tg.label}.zip`); } }, icon('download'), t('saveZip')),

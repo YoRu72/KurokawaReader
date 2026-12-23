@@ -2,7 +2,9 @@
 // (spoiler tags hidden until asked), its related anime and its manga and novels as cover rows, its characters with
 // their voice actors (names only), how AniList's users keep and score it, what they recommend beside it, and its
 // discussion threads (read here; replying is AniList's own page). Each part is made once and kept: the page draws
-// itself again often (a download's progress) and puts the same nodes back.
+// itself again often (a download's progress) and puts the same nodes back. None is ever just missing: until they came a
+// row of placeholders stands for them, then what AniList has none of is said in one line, or why they did not come, with
+// «Try again» (views/animeNet.ts netLoad).
 import { titleMenu, animeItem } from '../ui/titleMenu';
 import { h, icon, toast, openSheet } from '../ui/dom';
 import { t, localDigits, dateLocale } from '../i18n';
@@ -11,15 +13,17 @@ import { getSettings } from '../settings';
 import { rail, poster } from '../ui/discover';
 import { openExternal } from '../native';
 import { fmtFormat, statusName, titleOf } from './anime';
-import type { Anime, AlStatus } from '../anilist';
+import type { Anime, AlStatus, Net } from '../anilist';
+import { netLoad, moreWaits, reasonOf } from './animeNet';
+import { skeletonRows } from '../ui/cards';
 import { detailOf, donutArcs, threadsOf, commentsOf, postPieces, type Detail, type Related, type Character, type Thread } from '../anime/alDetail';
 
 /** A part and its key on «Arrange this page» (library/detailLayout.ts): named by what it is, so a saved layout keeps
  *  finding it whichever of the others a show has. («rel» is the relations' own key: the rail takes the chips' place.) */
-export type MoreKey = 'about' | 'rel' | 'adapt' | 'chars' | 'stats' | 'recs' | 'threads';
+export type MoreKey = 'about' | 'rel' | 'adapt' | 'chars' | 'stats' | 'recs' | 'threads' | 'more';
 export type MorePart = [key: MoreKey, el: HTMLElement | null];
-export interface MoreParts { /** under the synopsis */ top: MorePart[]; /** under the episodes and notes */ bottom: MorePart[]; /** the details came (the old related chips can go) */ ready: boolean; /** a part's name on «Arrange this page» */ name: (k: MoreKey) => string }
-const MORE_LABEL: Record<MoreKey, Parameters<typeof t>[0]> = { about: 'dlayAbout', rel: 'animeRelations', adapt: 'alAdaptations', chars: 'alCharacters', stats: 'alStats', recs: 'tvMoreLikeThis', threads: 'alDiscussions' };
+export interface MoreParts { /** under the synopsis */ top: MorePart[]; /** under the episodes and notes */ bottom: MorePart[]; /** the details came (the old related chips can go) */ ready: boolean; /** a part's name on «Arrange this page» */ name: (k: MoreKey) => string; /** The page was asked for again: the parts from its new answer. */ update: () => void }
+const MORE_LABEL: Record<MoreKey, Parameters<typeof t>[0]> = { more: 'alStats', about: 'dlayAbout', rel: 'animeRelations', adapt: 'alAdaptations', chars: 'alCharacters', stats: 'alStats', recs: 'tvMoreLikeThis', threads: 'alDiscussions' };
 
 const REL: Record<string, Parameters<typeof t>[0]> = { PREQUEL: 'relPrequel', SEQUEL: 'relSequel', SIDE_STORY: 'relSide', PARENT: 'relParent', ALTERNATIVE: 'relAlternative', SPIN_OFF: 'relSpinoff', SOURCE: 'relSource', ADAPTATION: 'relAdaptation', SUMMARY: 'relSummary', COMPILATION: 'relCompilation', CONTAINS: 'relContains', CHARACTER: 'relCharacter', OTHER: 'relOther' };
 const relName = (r: string) => (REL[r] ? t(REL[r]) : r);
@@ -31,16 +35,31 @@ const compact = (n: number) => { try { return new Intl.NumberFormat(dateLocale('
 // (The list states' colours: cool hues and a red — never yellow, amber or orange.)
 const STATUS_COLOR: Record<string, string> = { CURRENT: 'hsl(210 70% 60%)', COMPLETED: 'hsl(155 50% 50%)', PLANNING: 'hsl(265 55% 66%)', PAUSED: 'hsl(190 45% 55%)', DROPPED: 'hsl(350 65% 60%)', REPEATING: 'hsl(300 40% 62%)' };
 
+/** Why a part of the page did not come, on one line, with «Try again». */
+const partFail = (e: unknown, retry: () => void): HTMLElement => h('div', { class: 'net-fail al-part-fail' }, h('p', { class: 'hint', dir: 'auto' }, reasonOf(e)), h('button', { type: 'button', class: 'btn tonal net-btn', onclick: retry }, icon('refresh'), t('animeNetRetry')));
+/** A card that stands for several parts, named by them. */
+const partsCard = (keys: MoreKey[], cls: string, ...body: (HTMLElement | null)[]): HTMLElement => h('section', { class: `card al-parts ${cls}` }, h('h3', null, keys.map((k) => t(MORE_LABEL[k])).join(' · ')), ...body);
+
+/** `redraw`: the parts have changed, and the page puts them in place. */
 export function animeMore(a: Anime, signal: AbortSignal, redraw: () => void): MoreParts {
-  const parts: MoreParts = { top: [], bottom: [], ready: false, name: (k) => t(MORE_LABEL[k]) };
-  const threads = threadsCard(a, signal); parts.bottom = [['threads', threads]];
-  const adult = !!getSettings().animeAdult;
-  void detailOf(a.id, titleOf(a), adult).then((d) => {
-    if (signal.aborted) return;
-    parts.top = [['about', aboutCard(d)]];
-    parts.bottom = [['rel', relatedRail(d.related, 'animeRelations', false)], ['adapt', relatedRail(d.adaptations, 'alAdaptations', true)], ['chars', charactersRail(d.characters)], ['stats', statsCard(d)], ['recs', recsRail(d)], ['threads', threads]];
-    parts.ready = true; redraw();
-  }).catch(() => undefined);
+  const parts: MoreParts = { top: [], bottom: [], ready: false, name: (k) => t(MORE_LABEL[k]), update: () => undefined };
+  // (A show only the mirror knows so far has no page on AniList to ask for these.)
+  if (a.id <= 0) return parts;
+  const threads = threadsCard(a, signal); const adult = !!getSettings().animeAdult;
+  const wait = () => { const r = rail(t('alCharacters'), undefined, { count: 6 }); r.el.classList.add('al-chars-wait'); return r.el; };
+  const host = h('div', { class: 'al-more-host' }); parts.bottom = [['more', host], ['threads', threads]]; let drawn = '';
+  const load = () => netLoad<Detail>({ host, signal, key: `more:${a.id}`, empty: () => true, ask: (net) => detailOf(a.id, titleOf(a), adult, net),
+    look: { wait, fail: (e, retry) => partsCard(['chars', 'stats', 'recs'], 'net-fail', partFail(e, retry)) },
+    show: (d, box) => {
+      const sig = JSON.stringify(d); if (sig === drawn) return; drawn = sig;
+      const chars = charactersRail(d.characters); const stats = statsCard(d); const recs = recsRail(d);
+      const none = ([['chars', chars], ['stats', stats], ['recs', recs]] as const).filter(([, el]) => !el).map(([k]) => k);
+      box.replaceChildren(...(none.length ? [partsCard(none, 'none', h('p', { class: 'hint' }, t('alPartsNone')))] : []));
+      parts.top = [['about', aboutCard(d)]];
+      parts.bottom = [['rel', relatedRail(d.related, 'animeRelations', false)], ['adapt', relatedRail(d.adaptations, 'alAdaptations', true)], ['chars', chars], ['stats', stats], ['recs', recs], ['more', none.length ? host : null], ['threads', threads]];
+      parts.ready = true; redraw();
+    } });
+  parts.update = load; load();
   return parts;
 }
 
@@ -148,27 +167,15 @@ function recsRail(d: Detail): HTMLElement | null {
  *  Arabic date would otherwise run the date's digits into the like count. */
 const metaBits = (xs: string[]): (HTMLElement | string)[] => xs.filter(Boolean).flatMap((x, i) => [...(i ? [' · '] : []), h('bdi', null, x)]);
 function threadsCard(a: Anime, signal: AbortSignal): HTMLElement {
-  const list = h('div', { class: 'al-threads' }, h('div', { class: 'spinner small' }));
+  const list = h('div', { class: 'al-threads' }, skeletonRows(3));
   const sec = h('section', { class: 'card anime-threads' }, h('h3', null, t('alDiscussions')), list);
-  let page = 1; let started = false;
+  let started = false;
   const df = new Intl.DateTimeFormat(dateLocale('data'), { day: 'numeric', month: 'short', year: 'numeric' });
   const row = (x: Thread) => h('button', { type: 'button', class: 'dest-row al-thread', dataset: { id: String(x.id) }, onclick: () => threadSheet(x, df) },
     icon(x.sticky ? 'pin' : 'note'),
     h('span', { class: 'grow' }, h('span', { class: 'al-thread-t', dir: 'auto' }, x.title), h('small', { class: 'src' }, ...metaBits([x.by, x.at ? df.format(new Date(x.at * 1000)) : '', x.sticky ? t('alPinned') : '', x.locked ? t('alLocked') : '']))),
     h('span', { class: 'al-thread-n', title: t('alRepliesN', { n: x.replies }) }, icon('note'), localDigits(x.replies)));
-  const load = async () => {
-    try {
-      const r = await threadsOf(a.id, page); if (signal.aborted) return;
-      list.querySelector('.spinner, .al-more')?.remove();
-      if (page === 1 && !r.threads.length) { list.replaceChildren(h('p', { class: 'hint' }, t('alNoThreads'))); return; }
-      list.append(...r.threads.map(row));
-      if (r.more) { const more = h('button', { type: 'button', class: 'btn text small al-more', onclick: () => { more.replaceWith(h('div', { class: 'spinner small' })); page++; void load(); } }, t('more')); list.append(more); }
-    } catch (e) {
-      if (signal.aborted) return;
-      list.querySelector('.spinner')?.remove();
-      list.append(h('p', { class: 'hint al-more' }, String((e as Error).message ?? e), ' ', h('button', { type: 'button', class: 'btn text small', onclick: () => { list.querySelector('.al-more')?.remove(); list.append(h('div', { class: 'spinner small' })); void load(); } }, t('retry'))));
-    }
-  };
+  const load = () => pagedPart(list, signal, (page, net) => threadsOf(a.id, page, net).then((r) => ({ rows: r.threads.map(row), more: r.more })), t('alNoThreads'));
   // (Asked for only when the card comes near the screen: most visits never scroll this far. The margin counts against
   // the box the page scrolls in — found once the card is on the page —: against the window it would be clipped away by
   // that box, and the card would be asked for only once already on screen, showing its spinner every time.)
@@ -177,11 +184,23 @@ function threadsCard(a: Anime, signal: AbortSignal): HTMLElement {
     if (signal.aborted || started) return;
     if (!sec.isConnected) { setTimeout(watch, 400); return; } // (not on the page yet, or left off it by «Arrange this page»)
     let root: HTMLElement | null = sec.parentElement; while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
-    io = new IntersectionObserver((es) => { if (started || !es.some((x) => x.isIntersecting)) return; started = true; io?.disconnect(); void load(); }, { root, rootMargin: '300px 0px' });
+    io = new IntersectionObserver((es) => { if (started || !es.some((x) => x.isIntersecting)) return; started = true; io?.disconnect(); load(); }, { root, rootMargin: '300px 0px' });
     io.observe(sec);
   };
   requestAnimationFrame(watch); signal.addEventListener('abort', () => io?.disconnect(), { once: true });
   return sec;
+}
+/** A list a part of the page shows page by page: the first with placeholders, a reason and «Try again»; the next ones by
+ *  the button at its foot, which says it is on its way and asks again by itself (views/animeNet.ts moreWaits). */
+function pagedPart(host: HTMLElement, signal: AbortSignal, ask: (page: number, net: Net) => Promise<{ rows: HTMLElement[]; more: boolean }>, none: string): void {
+  netLoad<{ rows: HTMLElement[]; more: boolean }>({ host, signal, ask: (net) => ask(1, net), look: { wait: () => skeletonRows(3), fail: partFail }, show: (first, box) => {
+    if (!first.rows.length) { box.replaceChildren(h('p', { class: 'hint' }, none)); return; }
+    let page = 1; const more = h('button', { type: 'button', class: 'btn text al-more', hidden: !first.more, onclick: () => void next() }, t('more')) as HTMLButtonElement; const mw = moreWaits(more);
+    const next = async (tries = 0): Promise<void> => {
+      mw.on(); try { const r = await ask(page + 1, { signal }); if (signal.aborted) return; page++; mw.off(); more.before(...r.rows); more.hidden = !r.more; } catch (e) { if (!signal.aborted) mw.failed(e, tries, () => { if (!signal.aborted) void next(tries + 1); }); }
+    };
+    box.replaceChildren(...first.rows, more);
+  } });
 }
 /** A post's words: plain text, spoilers hidden behind a tap, pictures and videos named, never shown. */
 function postBody(src: string): HTMLElement {
@@ -194,19 +213,10 @@ function postBody(src: string): HTMLElement {
   return p;
 }
 function threadSheet(x: Thread, df: Intl.DateTimeFormat): void {
-  const sh = openSheet(x.title, t('close')); sh.el.classList.add('al-thread-sheet');
+  const ctl = new AbortController(); const sh = openSheet(x.title, t('close'), { onClose: () => ctl.abort() }); sh.el.classList.add('al-thread-sheet');
   const meta = (by: string, at: number, likes?: number) => h('small', { class: 'src al-post-meta' }, ...metaBits([by, at ? df.format(new Date(at * 1000)) : '', likes ? `♥ ${localDigits(likes)}` : '']));
   sh.body.append(h('article', { class: 'al-op' }, meta(x.by, x.at), postBody(x.body)));
-  const box = h('div', { class: 'al-comments' }, h('div', { class: 'spinner small' })); sh.body.append(box);
-  let page = 1;
-  const load = async () => {
-    try {
-      const r = await commentsOf(x.id, page); box.querySelector('.spinner')?.remove();
-      if (page === 1 && !r.comments.length) box.append(h('p', { class: 'hint' }, t('alNoComments')));
-      box.append(...r.comments.map((c) => h('article', { class: 'al-comment', dataset: { depth: String(c.depth) } }, meta(c.by, c.at, c.likes), postBody(c.text))));
-      if (r.more) { const more = h('button', { type: 'button', class: 'btn text small', onclick: () => { more.replaceWith(h('div', { class: 'spinner small' })); page++; void load(); } }, t('more')); box.append(more); }
-    } catch (e) { box.querySelector('.spinner')?.remove(); box.append(h('p', { class: 'hint' }, String((e as Error).message ?? e))); }
-  };
-  void load();
+  const box = h('div', { class: 'al-comments' }); sh.body.append(box);
+  pagedPart(box, ctl.signal, (page, net) => commentsOf(x.id, page, net).then((r) => ({ rows: r.comments.map((c) => h('article', { class: 'al-comment', dataset: { depth: String(c.depth) } }, meta(c.by, c.at, c.likes), postBody(c.text))), more: r.more })), t('alNoComments'));
   sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void openExternal(x.url) }, icon('external'), t('alOpenAniList')));
 }

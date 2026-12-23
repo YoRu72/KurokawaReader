@@ -20,6 +20,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use kt_core::videotools as vt;
 use kt_core::vidjson;
+use kt_core::vidslim;
 use kurokawa_shell::util;
 
 use crate::{vtfetch, vtproc};
@@ -622,8 +623,9 @@ fn tidy_info() {
     }
 }
 
-/// kt:videoInfo(o) → ytdlp.cjs info: `-J` (90 s at most), shaped by normalise; one video's answer kept a few minutes
-/// (its id handed back as `infoId`) so the download that follows reads it instead of asking the site again.
+/// kt:videoInfo(o) → ytdlp.cjs info: `-J` (90 s at most), made small (vidslim.rs) and shaped by the page, as on the
+/// phone; one video's answer kept a few minutes (its id handed back as `infoId`) so the download that follows reads it
+/// instead of asking the site again. `items`: so much of a list («1:100»).
 pub async fn info(o: Value) -> Result<Value, String> {
     ensure(None).await?;
     blocking(check_js).await?;
@@ -631,12 +633,13 @@ pub async fn info(o: Value) -> Result<Value, String> {
     let cookies = text_of(&o, "cookiesFromBrowser");
     let playlist = truthy(o.get("playlist"));
     let url2 = url.clone();
+    let items = text_of(&o, "items");
     let kept = cookie_file_for(&url);
     let kept2 = kept.clone();
     let cookies2 = cookies.clone();
     let (ran, have_rt) = blocking(move || {
         let js = js_args();
-        let base = vt::info_args(&url2, playlist, Some(cookies2.as_str()).filter(|c| !c.is_empty()), &js);
+        let base = vt::info_args(&url2, playlist, Some(cookies2.as_str()).filter(|c| !c.is_empty()), &js, Some(items.as_str()));
         let ck = kept2.as_ref().map(|p| lossy(p));
         let args = vt::with_shell_inputs(&base, ck.as_deref(), None);
         vtproc::run(&bin_path(), &args, Duration::from_secs(90), 64 << 20).map(|r| (r, !js.is_empty()))
@@ -653,8 +656,8 @@ pub async fn info(o: Value) -> Result<Value, String> {
     }
     let text = String::from_utf8_lossy(&ran.out).into_owned();
     let j = vidjson::parse(&text).map_err(|e| format!("yt-dlp: unreadable answer ({})", e))?;
-    let mut v: Value = serde_json::from_str(&vidjson::normalise(&j).to_json()).map_err(|e| e.to_string())?;
-    let is_video = v.get("kind").and_then(|k| k.as_str()) == Some("video");
+    let mut v: Value = serde_json::from_str(&vidslim::slim(&j).to_json()).map_err(|e| e.to_string())?;
+    let is_video = v.get("_type").and_then(|k| k.as_str()) != Some("playlist");
     if let Some(o) = v.as_object_mut() {
         if js_missing {
             o.insert("jsRuntime".into(), json!("missing"));

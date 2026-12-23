@@ -132,7 +132,7 @@ export function askVolumeBack(id: string): boolean {
   const sh = openSheet(t('back'), t('close'));
   sh.el.classList.add('vol-back'); sh.body.style.fontFamily = 'var(--font-ui)';
   void db.getBook(from).then((b) => { if (b && prev.isConnected) prev.querySelector('span')?.append(h('small', { dir: 'auto' }, b.title)); });
-  const prev = h('button', { type: 'button', class: 'btn tonal vol-back-prev', onclick: () => { sh.close(); forgetVolume(); diagLeaveIntent('prev-volume'); navigate(`/read/${from}`, true); } }, icon('back'), h('span', null, t('backToPrevVolume')));
+  const prev = h('button', { type: 'button', class: 'btn tonal vol-back-prev', 'data-icon': 'back', onclick: () => { sh.close(); forgetVolume(); diagLeaveIntent('prev-volume'); navigate(`/read/${from}`, true); } }, icon('back'), h('span', null, t('backToPrevVolume')));
   const home = h('button', { type: 'button', class: 'btn tonal vol-back-home', onclick: () => { sh.close(); forgetVolume(); diagLeaveIntent('top-back'); if (viewBelow() === '/') goBackView('/'); else navigate('/', true); } }, icon('library'), h('span', null, t('backToMainPage')));
   sh.body.append(h('div', { class: 'vol-back-list' }, prev, home));
   sh.actions.append(h('button', { type: 'button', class: 'btn small vol-back-stay', onclick: () => sh.close() }, t('stayHere')));
@@ -325,6 +325,9 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   // (The offset the reader last put the text at by itself, and when — `programmatic`: a scroll event that finds the
   // offset there is the reader's own placing; one that finds it elsewhere moved after it — the engine, or the reader.)
   let ownTop = -1;
+  // (The offset the place held was taken or put at: a scroll event with no input measures from it how far the offset has
+  // gone, against how far the text has.)
+  let heldTop = 0;
   /** A scroll of the reader's still going on: an input within the second, a finger or the mouse held down, or a scroll of
    *  theirs within 300 ms (a fling goes on after the finger has left). */
   const recentInput = (now: number): boolean => now - lastInputAt < 1000 || pointerHeld || now - lastUserScrollAt < 300;
@@ -355,7 +358,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   const placeScroll = (to: { by?: number; top?: number }): void => {
     programmatic = performance.now();
     if (to.top !== undefined) scroll.scrollTop = to.top; else scroll.scrollTop += to.by ?? 0;
-    ownTop = scroll.scrollTop;
+    ownTop = heldTop = scroll.scrollTop;
   };
   const openedAt = performance.now();
   // (A scroll with no input taken for the reader's, and what was held before it: when the window starts changing size
@@ -569,7 +572,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     // the probe above it, a negative offset — and held at 0 it would be scrolled down into that room.)
     let offset = c.loc.offset ?? 0, gap: number | undefined;
     if (el) { const r = el.getBoundingClientRect(); const y = scroll.getBoundingClientRect().top + 8; if (y < r.top) { offset = 0; gap = r.top - y; } else if (r.height > 0) offset = (y - r.top) / r.height; }
-    hold = { el, offset, loc: c.loc, at: performance.now(), gap };
+    hold = { el, offset, loc: c.loc, at: performance.now(), gap }; heldTop = scroll.scrollTop;
   }
   /** How far, in pixels, the text at the place held stands from where it was held (null: it is not on the page shown). */
   function holdDrift(): number | null {
@@ -583,7 +586,8 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const hd = hold; if (!hd || !reader.isConnected) return false;
     if (hd.el?.isConnected) {
       const el = hd.el; const d = holdDrift();
-      if (d === null || Math.abs(d) < 1) return false;
+      if (d === null) return false;
+      if (Math.abs(d) < 1) { heldTop = scroll.scrollTop; return false; }
       const from = scroll.scrollTop; placeScroll({ by: d });
       logPlace(why, { by: Math.round(d), from: Math.round(from), held: hd.loc?.block ?? (el.textContent ?? '').trim().slice(0, 14) });
       return true;
@@ -1142,7 +1146,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       const wr = doc.wrapper.getBoundingClientRect();
       placeScroll({ by: wr.top - sr.top + (loc.pct ?? 0) * wr.height });
     }
-    placed = loc; placedAt = performance.now(); ownTop = scroll.scrollTop;
+    placed = loc; placedAt = performance.now(); ownTop = heldTop = scroll.scrollTop;
     if (block && block === doc.allBlocks[loc.block ?? -1]) hold = { el: block, offset: loc.offset ?? 0, loc, at: placedAt }; else holdHere();
   }
 
@@ -1422,7 +1426,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     // (Nor the layout's own: with no input, an offset gone far while the text held stays within a line or two — the runs
     // above it laid out, the browser keeping it in view —. A scroll of a script's or a screen reader's moves the text
     // as far as the offset.)
-    const laid = (): boolean => { if (!holdValid() || early) return false; const d = holdDrift(); return d !== null && Math.abs(d) <= 48 && Math.abs(scroll.scrollTop - ownTop) > Math.abs(d) + 2; };
+    const laid = (): boolean => { if (!holdValid() || early) return false; const d = holdDrift(); return d !== null && Math.abs(d) <= 48 && Math.abs(scroll.scrollTop - heldTop) > Math.abs(d) + 2; };
     const engine = !own && !input && !burst && (holdingNow(now) || laid());
     const byReader = !own && (!burst || input) && !engine;
     seenTop = scroll.scrollTop;
@@ -1772,7 +1776,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   }
 
   function addNote(range: Range, text: string): void {
-    const sheet = openSheet(t('addNote'), t('close')); sheet.body.classList.add('reads');
+    const sheet = openSheet(t('addNote'), t('close'));
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '4', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     sheet.body.append(h('p', { class: 'src', dir: 'auto' }, text.length > 160 ? text.slice(0, 160) + '…' : text), ta);
@@ -1831,7 +1835,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const hl = doc?.book.highlights.find((x) => x.id === id);
     if (!doc || !hl) return;
     e.stopPropagation();
-    const sheet = openSheet(t('highlight'), t('close')); sheet.body.classList.add('reads'); sheet.el.classList.add('hl-sheet');
+    const sheet = openSheet(t('highlight'), t('close')); sheet.el.classList.add('hl-sheet');
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '3', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     ta.value = hl.note ?? '';
@@ -2999,7 +3003,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   function addPdfNote(range: Range, text: string): void {
     const groups = selectionRects(range);
     if (!groups.length) { toast(t('fmtPdf')); return; }
-    const sheet = openSheet(t('addNote'), t('close')); sheet.body.classList.add('reads');
+    const sheet = openSheet(t('addNote'), t('close'));
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '4', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     sheet.body.append(h('p', { class: 'src', dir: 'auto' }, text.length > 160 ? text.slice(0, 160) + '…' : text), ta);
@@ -3021,7 +3025,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   }
 
   function pdfHighlightSheet(hl: PdfHighlight): void {
-    const sheet = openSheet(t('highlight'), t('close')); sheet.body.classList.add('reads'); sheet.el.classList.add('hl-sheet');
+    const sheet = openSheet(t('highlight'), t('close')); sheet.el.classList.add('hl-sheet');
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '3', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     ta.value = hl.note ?? '';
@@ -3055,7 +3059,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   }
   function pinSheet(pin: PdfNote | { page: number; x: number; y: number }): void {
     const existing = 'id' in pin ? pin : null;
-    const sheet = openSheet(existing ? t('editNote') : t('addNote'), t('close')); sheet.body.classList.add('reads');
+    const sheet = openSheet(existing ? t('editNote') : t('addNote'), t('close'));
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '4', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     ta.value = existing?.note ?? '';

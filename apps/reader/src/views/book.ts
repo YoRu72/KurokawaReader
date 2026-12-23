@@ -125,7 +125,7 @@ export function bookView(id: string): HTMLElement {
     const favTile = tile(isFav ? 'heartFill' : 'heart', isFav ? t('inLibraryFav') : t('favorite'), isFav, async () => { const { toggleFavorite } = await import('./reader'); await toggleFavorite(book); render(book); }, t('holdForTags'));
     // Held, or right-clicked: the book's tags, not just the one heart.
     void import('../ui/tags').then((m) => m.onHoldOrContext(favTile, () => m.tagsSheetFor(book, () => render(book))));
-    if (others.length) favTile.querySelector('span')!.textContent = `${isFav ? t('inLibraryFav') + ' · ' : ''}${others.slice(0, 2).join('، ')}${others.length > 2 ? '…' : ''}`;
+    if (others.length) favTile.querySelector('span')!.textContent = `${isFav ? t('inLibraryFav') + ' · ' : ''}${others.slice(0, 2).join(getLang() === 'ar' ? '، ' : ', ')}${others.length > 2 ? '…' : ''}`;
     // (The review entry's label is right the first time: a stale or unknown review state is asked once, in the background.)
     const alTile = (el: HTMLElement, bk: Book): HTMLElement => {
       el.dataset.alReview = '1';

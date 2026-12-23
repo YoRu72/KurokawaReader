@@ -71,6 +71,8 @@ export interface Task {
     /** The extractor failed on a link that is a file: tried once as a plain download (downloads/fallback.ts), and this is that try. */ directTried?: boolean; directRetry?: boolean; wifiOnly?: boolean; noRetry?: boolean; hidden?: boolean; later?: boolean; /** Paused by the «later» scheduler (or added paused to wait for its window): what it resumes when the window opens. */ schedPaused?: boolean; /** Started by hand (or by its own clock) while the window was shut: not paused by the scheduler until the window has opened again. */ schedSkip?: boolean; cookieJar?: string;
     /** A stream fetched piece by piece (HLS): the pieces here of all, and the phase (variant, pieces, join, remux). */
     hls?: boolean; frag?: number; frags?: number; phase?: string;
+    /** A finished video: the languages whose subtitles the site refused; being asked for again now. */
+    subsMissed?: string[]; subsTrying?: boolean;
     /** (AN3) An anime download's files by episode (file index → episodes; [] an extra or another show's file), kept at add. */
     fileEps?: Record<string, number[]>;
     /** (AN3) Each file's path under the folder by the layout (index → relative path), placed by the engine where it can; `placed` once done (the phone's engine). */
@@ -102,7 +104,7 @@ export interface AddOptions {
   /** Start paused (to pick files once the metadata is here). */
   paused?: boolean;
   /** A page for yt-dlp (the Video add-on): the format chosen and what the list shows. */
-  video?: { format?: string; title?: string; site?: string; label?: string; audioOnly?: boolean; container?: string; subs?: string; thumbnail?: string; playlistIndex?: number; embedThumb?: boolean; sponsorblock?: boolean; headers?: Record<string, string>; outName?: string;
+  video?: { format?: string; title?: string; site?: string; label?: string; audioOnly?: boolean; container?: string; subs?: string; thumbnail?: string; playlistIndex?: number; /** Several videos on the one page: which of them (from 1). */ item?: number; embedThumb?: boolean; sponsorblock?: boolean; headers?: Record<string, string>; outName?: string;
     /** Chapters kept in the file; the file name's pattern (yt-dlp's); only a part («1:00-2:30»); a browser's cookies (desktop). */
     chapters?: boolean; template?: string; section?: string; cookies?: string;
     /** Parts by chapter name (a regular expression), the file split by its chapters, the sponsor segments' mode and categories. */

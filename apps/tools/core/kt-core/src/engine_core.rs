@@ -365,6 +365,18 @@ pub struct AddIn {
     /// None: no `source.headers`; Some: its entries, values as String(v).
     pub headers: Option<Vec<(String, String)>>,
     pub no_retry: bool,
+    /// The app's folder layout (meta.placePaths): the torrent's file (from 0) → its own path under the folder.
+    pub place: Vec<(i64, String)>,
+}
+
+/// meta.placePaths as aria2's index-out, one per file (a batch's wrapper folder dropped, extras under Extras/): never a
+/// path that leaves the download's folder.
+pub fn index_outs(place: &[(i64, String)]) -> Vec<String> {
+    place
+        .iter()
+        .filter(|(i, r)| *i >= 0 && !r.is_empty() && !r.starts_with('/') && !r.contains("..") && !r.contains('\\') && !r.contains(':'))
+        .map(|(i, r)| format!("{}={}", i + 1, r))
+        .collect()
 }
 
 pub fn header_lines(h: &[(String, String)]) -> Vec<String> {
@@ -394,6 +406,10 @@ pub fn add_options(a: &AddIn) -> Vec<(String, OptVal)> {
         let s: Vec<String> = a.files.iter().map(|i| (i + 1).to_string()).collect();
         o.push(("select-file".to_string(), OptVal::S(s.join(","))));
     }
+    let outs = index_outs(&a.place);
+    if !outs.is_empty() {
+        o.push(("index-out".to_string(), OptVal::L(outs)));
+    }
     if a.sequential {
         o.push((
             "bt-prioritize-piece".to_string(),
@@ -408,6 +424,38 @@ pub fn add_options(a: &AddIn) -> Vec<(String, OptVal)> {
         o.push(("header".to_string(), OptVal::L(header_lines(h))));
     }
     if a.no_retry {
+        o.push(("max-tries".to_string(), OptVal::S("1".to_string())));
+    }
+    o
+}
+
+/// What a download that stopped with an error is added again with: aria2 cannot unpause one («cannot be unpaused now»),
+/// so «Retry» adds it anew — under its own id, over the same file, which aria2 goes on with. `had`: what aria2 says it had
+/// (getOption; a list one line each); `file`: its file under its folder («» for a torrent, whose names are its own).
+pub fn again_options(gid: &str, had: &[(String, String)], dir: &str, file: &str, no_retry: bool) -> Vec<(String, OptVal)> {
+    let mut o: Vec<(String, OptVal)> = vec![
+        ("gid".to_string(), OptVal::S(gid.to_string())),
+        ("continue".to_string(), OptVal::S("true".to_string())),
+    ];
+    if !dir.is_empty() {
+        o.push(("dir".to_string(), OptVal::S(dir.to_string())));
+    }
+    if !file.is_empty() {
+        o.push(("out".to_string(), OptVal::S(file.to_string())));
+    }
+    for (k, v) in had.iter().filter(|(_, v)| !v.trim().is_empty()) {
+        match k.as_str() {
+            "split" | "max-connection-per-server" | "select-file" | "bt-prioritize-piece" | "stream-piece-selector" => {
+                o.push((k.clone(), OptVal::S(v.clone())))
+            }
+            "header" | "index-out" => o.push((
+                k.clone(),
+                OptVal::L(v.lines().filter(|l| !l.trim().is_empty()).map(|l| l.to_string()).collect()),
+            )),
+            _ => {}
+        }
+    }
+    if no_retry {
         o.push(("max-tries".to_string(), OptVal::S("1".to_string())));
     }
     o
@@ -733,6 +781,17 @@ pub fn rel_path_on(fp: &str, dir: &str, windows: bool) -> String {
     f
 }
 
+/// A download's file under its folder — with the folders of its own name —, for aria2's «out»; its name alone when it
+/// is not under it.
+pub fn out_under(fp: &str, dir: &str, windows: bool) -> String {
+    let r = rel_path_on(fp, dir, windows);
+    if r.is_empty() || r.starts_with(['/', '\\']) || r.contains(':') || r.split(['/', '\\']).any(|p| p == "..") {
+        base_name(fp).to_string()
+    } else {
+        r
+    }
+}
+
 /// aria2.cjs's task(st) — every part but the kept source and meta, which engine.rs adds as they were kept.
 pub fn task_core(st: &Status, ex: &Extra, now: i64) -> TaskCore {
     task_core_on(st, ex, now, cfg!(windows))
@@ -947,6 +1006,39 @@ mod tests {
         assert_eq!(missing_reason("linux"), "aria2c missing");
     }
 
+    /// A download that failed is added again as it was: its id, folder, file, connections, chosen files and headers.
+    #[test]
+    fn again() {
+        let had: Vec<(String, String)> = [
+            ("dir", "/dl"),
+            ("out", "asked.bin"),
+            ("split", "9"),
+            ("header", "A: b\nC: d\n"),
+            ("select-file", "1,3"),
+            ("index-out", ""),
+            ("max-tries", "5"),
+            ("all-proxy", "http://old:1"),
+        ]
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+        let o = again_options("00aa", &had, "/dl", "Show/asked.1.bin", false);
+        let get = |k: &str| o.iter().find(|(a, _)| a == k).map(|(_, v)| v.clone());
+        assert_eq!(get("gid"), Some(OptVal::S("00aa".into())));
+        assert_eq!(get("continue"), Some(OptVal::S("true".into())));
+        assert_eq!(get("out"), Some(OptVal::S("Show/asked.1.bin".into())));
+        assert_eq!(get("split"), Some(OptVal::S("9".into())));
+        assert_eq!(get("select-file"), Some(OptVal::S("1,3".into())));
+        assert_eq!(get("header"), Some(OptVal::L(vec!["A: b".into(), "C: d".into()])));
+        // (The connection settings are those of now, not those it failed with.)
+        assert!(get("max-tries").is_none() && get("all-proxy").is_none() && get("index-out").is_none());
+        assert_eq!(out_under("/dl/Show/ep 1.mkv", "/dl", false), "Show/ep 1.mkv");
+        assert_eq!(out_under("/else/ep.mkv", "/dl", false), "ep.mkv");
+        assert_eq!(out_under("D:/dl/Show/ep.mkv", "D:\\dl", true), "Show/ep.mkv");
+        assert_eq!(out_under("E:/x/ep.mkv", "D:\\dl", true), "ep.mkv");
+        assert!(again_options("a", &[], "", "", true).contains(&("max-tries".to_string(), OptVal::S("1".into()))));
+    }
+
     #[test]
     fn args() {
         let c = EngineConfig::default();
@@ -1028,6 +1120,7 @@ mod tests {
             sequential: true,
             headers: Some(vec![("Referer".into(), "https://x/".into())]),
             no_retry: true,
+            place: vec![(0, "Show - 01.mkv".into()), (1, "../out.mkv".into()), (2, "Extras/NCOP.mkv".into()), (3, "/etc/x".into())],
         };
         let o = add_options(&a);
         let keys: Vec<&str> = o.iter().map(|(k, _)| k.as_str()).collect();
@@ -1040,6 +1133,7 @@ mod tests {
                 "split",
                 "max-connection-per-server",
                 "select-file",
+                "index-out",
                 "bt-prioritize-piece",
                 "stream-piece-selector",
                 "header",
@@ -1049,7 +1143,8 @@ mod tests {
         assert_eq!(o[3].1, OptVal::S("32".into()));
         assert_eq!(o[4].1, OptVal::S("16".into()));
         assert_eq!(o[5].1, OptVal::S("1,3".into()));
-        assert_eq!(o[8].1, OptVal::L(vec!["Referer: https://x/".into()]));
+        assert_eq!(o[6].1, OptVal::L(vec!["1=Show - 01.mkv".into(), "3=Extras/NCOP.mkv".into()]));
+        assert_eq!(o[9].1, OptVal::L(vec!["Referer: https://x/".into()]));
         assert!(add_options(&AddIn::default()).is_empty());
         let no_url = AddIn {
             name: "x".into(),

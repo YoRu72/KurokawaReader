@@ -22,6 +22,8 @@ export interface AddAsk {
 type Kind = 'one' | 'picked' | 'part' | 'new' | 'all';
 const isPc = (): boolean => document.documentElement.classList.contains('pc');
 
+/** For a manga's chapters (views/stagesAddManga.ts). */
+export async function openAdd(o: import('./stagesAddManga').MangaAdd): Promise<void> { await (await import('./stagesAddManga')).openAdd(o); }
 export function openAddSheet(a: AddAsk): void {
   stagesCss(); const n = a.list.length; if (!n) return; const manga = a.section === 'manga';
   const sh = openSheet(a.title, t('close')); sh.el.classList.add('stg-add'); const all = a.list.map((_, i) => i); const fresh = all.filter((i) => !a.list[i].seen);

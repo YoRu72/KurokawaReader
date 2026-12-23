@@ -9,6 +9,7 @@ import { getSettings } from '../settings';
 import { rail } from '../ui/discover';
 import * as T from '../tv/tmdb';
 import * as F from '../tv/feed';
+import { goneOf, learn, wholeRow } from '../tv/tmdbSeen';
 import { tmdbPoster } from './tvTmdb';
 import { tvGenreName } from './tvDiscover';
 import * as lib from '../tv/library';
@@ -34,39 +35,43 @@ async function backfill(max = 8): Promise<void> {
 const SESSION: Record<F.Bucket, string> = { morning: 'tmMorning', afternoon: 'tmAfternoon', evening: 'tmTonight', late: 'tmLateNight' };
 export const langName = (code: string): string => { try { return new Intl.DisplayNames([getLang()], { type: 'language' }).of(code) ?? code; } catch { return code; } };
 /** Films and series of one query, one of each in turn, without what was voted down. */
-async function both(params: (k: T.TmdbKind) => Record<string, string>): Promise<T.TmdbCard[]> {
-  const [mv, tv] = await Promise.all((['movie', 'tv'] as const).map((k) => T.discover(k, params(k)).catch(() => [] as T.TmdbCard[])));
+const both = (params: (k: T.TmdbKind) => Record<string, string>) => async (page: number): Promise<T.TmdbCard[]> => {
+  const [mv, tv] = await Promise.all((['movie', 'tv'] as const).map((k) => T.discover(k, params(k), page).catch(() => [] as T.TmdbCard[])));
   const out: T.TmdbCard[] = []; for (let i = 0; i < Math.max(mv.length, tv.length); i++) { if (tv[i]) out.push(tv[i]); if (mv[i]) out.push(mv[i]); }
   return out;
-}
-export function feedRows(live: () => boolean, now = new Date()): HTMLElement {
+};
+/** `done`: the titles the home leaves out (library/hideSeen.ts). */
+export function feedRows(live: () => boolean, done: (x: { id: string }) => boolean = () => false, now = new Date()): HTMLElement {
   // (Its own heading first: the home layout names a row by the first title in it — views/libraryUi.ts.)
   const box = h('div', { class: 'tm-feed' }, h('div', { class: 'dc-head tm-feed-head' }, h('span', { class: 'dc-head-ic' }, icon('heart')), h('h3', { class: 'dc-title' }, t('tmForYou'))));
   const a = F.buildAffinity(F.events()); const down = F.votes();
-  const keep = (cs: T.TmdbCard[]) => F.rankByTaste(cs.filter((c) => down[`${c.kind}:${c.id}`] !== 'down' && c.poster), a).slice(0, 20);
-  const row = (title: string, ic: string, ask: () => Promise<T.TmdbCard[]>, key: string) => {
+  let gone = goneOf(done); const fits = (c: T.TmdbCard) => down[`${c.kind}:${c.id}`] !== 'down' && !!c.poster && !gone(c); const asks: (() => void)[] = [];
+  const keep = (cs: T.TmdbCard[]) => F.rankByTaste(cs.filter(fits), a).slice(0, 20);
+  const row = (title: string, ic: string, ask: (page: number) => Promise<T.TmdbCard[]>, key: string) => {
     const r = rail(title, ic); r.el.classList.add('tm-feed-row'); r.el.dataset.row = key; box.append(r.el);
-    r.reload = () => void ask().then((cs) => { if (live()) r.fill(keep(cs).map((c) => tmdbPoster(c))); }).catch(() => { if (live()) r.el.hidden = true; });
-    r.reload();
+    r.reload = () => void wholeRow(ask, fits).then((cs) => { if (live()) r.fill(keep(cs).map((c) => tmdbPoster(c))); }).catch(() => { if (live()) r.el.hidden = true; });
+    r.reload(); asks.push(r.reload);
   };
   // (The queue's door: a wide button, first.)
   box.append(h('button', { type: 'button', class: 'tm-queue-door', onclick: () => navigate('/tv?tab=queue') }, icon('thumbUp'), h('span', { class: 'grow' }, h('b', null, t('tmQueue')), h('small', null, t('tmQueueHint'))), icon('chevronRight')));
-  row(t('tmTrending'), 'flash', () => T.trending('all', 'day'), 'trending');
-  row(t('tmTopRated'), 'star', () => both((k) => F.anchorParams('topRated', k)), 'top-rated');
+  row(t('tmTrending'), 'flash', (p) => T.trending('all', 'day', p), 'trending');
+  row(t('tmTopRated'), 'star', both((k) => F.anchorParams('topRated', k)), 'top-rated');
   const season = F.seasonalOf(now);
-  if (season) row(t(`tmSeason_${season.id}` as 'tmTonight'), 'calendar', () => both((k) => F.seasonalParams(season, k, now)), `season-${season.id}`);
+  if (season) row(t(`tmSeason_${season.id}` as 'tmTonight'), 'calendar', both((k) => F.seasonalParams(season, k, now)), `season-${season.id}`);
   const { bucket, moods } = F.pickMoods(now, season ? 2 : 3, season?.kin);
-  for (const m of moods) row(`${t(SESSION[bucket] as 'tmTonight')} · ${t(`tmMood_${m.id}` as 'tmTonight')}`, 'star', () => both((k) => F.moodParams(m, k)), `mood-${m.id}`);
+  for (const m of moods) row(`${t(SESSION[bucket] as 'tmTonight')} · ${t(`tmMood_${m.id}` as 'tmTonight')}`, 'star', both((k) => F.moodParams(m, k)), `mood-${m.id}`);
   for (const g of F.topGenres(a, 2)) {
     const name = F.GENRE_NAME[g]; if (!name) continue;
-    row(t('tmBecause', { genre: tvGenreName(name) }), 'heart', () => both((k) => ({ with_genres: String(k === 'tv' ? F.tvGenreOf(g) : g), sort_by: 'popularity.desc', 'vote_count.gte': '200' })), `genre-${g}`);
+    row(t('tmBecause', { genre: tvGenreName(name) }), 'heart', both((k) => ({ with_genres: String(k === 'tv' ? F.tvGenreOf(g) : g), sort_by: 'popularity.desc', 'vote_count.gte': '200' })), `genre-${g}`);
   }
   const decade = F.pickDecade(a, now);
-  row(t('tmBestOf', { decade: localDigits(decade.slice(0, 4)) }), 'calendar', () => both((k) => F.decadeParams(decade, k)), `decade-${decade}`);
+  row(t('tmBestOf', { decade: localDigits(decade.slice(0, 4)) }), 'calendar', both((k) => F.decadeParams(decade, k)), `decade-${decade}`);
   for (const l of F.homeLangs(getSettings().tvHomeLangs, getLang()))
-    row(t('tmLangRow', { lang: langName(l) }), 'translate', () => both(() => ({ with_original_language: l, sort_by: 'popularity.desc', 'vote_count.gte': '30' })), `lang-${l}`);
+    row(t('tmLangRow', { lang: langName(l) }), 'translate', both(() => ({ with_original_language: l, sort_by: 'popularity.desc', 'vote_count.gte': '30' })), `lang-${l}`);
   const close = F.closingAnchor(now);
-  row(t(`tmAnchor_${close}` as 'tmTonight'), 'star', () => both((k) => F.anchorParams(close, k)), `anchor-${close}`);
+  row(t(`tmAnchor_${close}` as 'tmTonight'), 'star', both((k) => F.anchorParams(close, k)), `anchor-${close}`);
   void backfill();
+  // (A finished title's number learned just now: the rows drawn again without it, from the answers kept.)
+  void learn(done).then((n) => { if (n && live()) { gone = goneOf(done); for (const f of asks) f(); } });
   return box;
 }

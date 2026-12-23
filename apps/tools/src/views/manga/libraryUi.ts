@@ -17,6 +17,9 @@ export function libraryCss(): void { if (!document.getElementById('manga-library
 export const num = (n: number | string): string => localDigits(n);
 /** «1 chapter», «12 chapters»: a string for one, a string for many. */
 export const counted = (n: number, one: keyof Strings, many: keyof Strings): string => (n === 1 ? t(one) : t(many, { n: num(n) }));
+/** «Every 5 days»: how often something is looked at (Arabic has a word of its own for two, a few and many). */
+export const everyDays = (n: number): string => (n === 1 ? t('mlDay1') : n === 2 ? t('mlDays2') : t(n > 10 ? 'mlDays' : 'mlDaysFew', { n: num(n) }));
+export const everyHours = (n: number): string => (n === 24 ? t('mlDay1') : t(n > 10 ? 'mlHours' : 'mlHoursFew', { n: num(n) }));
 export const nWorks = (n: number): string => counted(n, 'mlWork1', 'mlWorkN');
 export const nChapters = (n: number): string => counted(n, 'stgCh1', 'stgChN');
 /** A name in the middle of a sentence, whichever way it is written. */
@@ -61,6 +64,8 @@ export function menu(title: string, items: (MenuItem | null | false)[], at?: Eve
 export function switchRow(label: string, on: boolean, set: (on: boolean) => void, note?: string, id?: string): HTMLElement {
   return h('label', { class: 'row switch-row ml-switch', 'data-id': id ?? null }, h('span', { class: 'grow' }, label, note ? h('small', null, note) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 }
+/** The switch of a row that has its own words. */
+export const onOff = (label: string, on: boolean, set: (on: boolean) => void): HTMLElement => h('label', { class: 'switch-row ml-onoff' }, h('input', { type: 'checkbox', role: 'switch', checked: on, 'aria-label': label, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 /** Off, only these, not these: a tap goes round, a right click or a long press leaves out at once (`out`). */
 export function triChip(id: string, label: string, state: Tri | undefined, o: { n?: number; tap: () => void; out: () => void }): HTMLButtonElement {
   const b = h('button', { type: 'button', class: `mf-chip${state === 1 ? ' yes' : state === -1 ? ' no' : ''}`, 'data-id': id, 'aria-pressed': String(state === 1), 'aria-label': state ? `${label} (${t(state === 1 ? 'tagRequired' : 'tagLeftOut')})` : label, onclick: o.tap }, state ? icon(state === 1 ? 'check' : 'minus') : null, h('span', { class: 'mf-n', dir: 'auto' }, label), o.n ? h('small', null, num(o.n)) : null);

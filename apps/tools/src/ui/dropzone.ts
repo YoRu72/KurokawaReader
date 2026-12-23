@@ -13,11 +13,17 @@ const typing = (e: Event) => { const el = e.target as HTMLElement | null; return
 // (The Capture section takes dropped episodes itself.)
 const sheetOpen = () => !!document.querySelector('.sheet, .kt-player:not(.kt-mini), .cap-view');
 
+/** Whether what is dragged started in this page (a file between two Files panes, a cover, a selected word): not brought
+ *  over from outside, so nothing to download. (The browser says «Files» and «text» of these too.) */
+let own = false;
+export const ownDrag = (): boolean => own;
+
 export function startDropAndKeys(): void {
+  window.addEventListener('dragstart', () => { own = true; }, true); for (const ev of ['dragend', 'pointerdown', 'pointermove']) window.addEventListener(ev, () => { own = false; }, true);
   let depth = 0; let veil: HTMLElement | null = null;
   const show = () => { if (veil) return; veil = h('div', { class: 'drop-veil' }, h('div', { class: 'drop-box' }, icon('download'), h('b', null, t('dropHere')), h('small', null, t('dropHint')))); document.body.append(veil); };
   const hide = () => { veil?.remove(); veil = null; depth = 0; };
-  const carries = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).some((x) => x === 'Files' || x === 'text/uri-list' || x === 'text/plain');
+  const carries = (e: DragEvent) => !own && !!e.dataTransfer && Array.from(e.dataTransfer.types).some((x) => x === 'Files' || x === 'text/uri-list' || x === 'text/plain');
   window.addEventListener('dragenter', (e) => { if (!carries(e) || sheetOpen()) return; depth++; show(); });
   window.addEventListener('dragleave', () => { if (--depth <= 0) hide(); });
   window.addEventListener('dragover', (e) => { if (veil) e.preventDefault(); });

@@ -96,6 +96,25 @@ final class KtDlRules {
 
     /* ---------- (No Rust twin yet: these are not shadowed.) ---------- */
 
+    /** How many connections a file download is given: what it asks for, what its host is known to take, what is left of the
+     *  budget over every download — but FAIR of them at least, when it may have that many: begun while another held the
+     *  whole budget it got one, and kept to that one to its end, long after the other was done. */
+    static int share(int want, Integer hostLimit, int budget, int inUse) {
+        int most = Math.max(1, hostLimit == null ? want : Math.min(want, hostLimit)); return Math.min(most, Math.max(FAIR, budget - inUse));
+    }
+    static final int FAIR = 4;
+    /** Two hosts of one site («www.a.com» and «dl.a.com»; under «co.uk» and the like the name before it counts too), as
+     *  a site's cookies are shared; an address by numbers is its own site. */
+    static boolean sameSite(String a, String b) {
+        if (a == null || b == null) return false; a = a.toLowerCase(Locale.ROOT); b = b.toLowerCase(Locale.ROOT); if (a.equals(b)) return true;
+        if (a.matches("[\\d.]+") || b.matches("[\\d.]+") || a.contains(":") || b.contains(":")) return false;
+        return siteOf(a).equals(siteOf(b));
+    }
+    private static String siteOf(String h) {
+        String[] p = h.split("\\."); int n = p.length; if (n <= 2) return h;
+        int k = p[n - 1].length() == 2 && p[n - 2].length() <= 3 ? 3 : 2; return String.join(".", java.util.Arrays.copyOfRange(p, n - k, n));
+    }
+
     /** Whether a torrent being added (`hash`) is one the list holds already (a failed one aside: never in libtorrent's
      *  session). Its files are then added to that one — never a second task: libtorrent refuses the second, whose alerts
      *  then took the first's (no kept copy, no resume data), and removing it took the first's handle and files. */

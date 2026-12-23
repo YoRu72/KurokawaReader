@@ -14,29 +14,32 @@ import { openAddSheet, type Measured } from './stagesAdd';
 export interface MangaAdd {
   work: Work; table: ChapterTable;
   /** Asked from this chapter's row; `choice`: read in this language and by this group there. */
-  at?: ChapterKey; choice?: Choice;
+  at?: ChapterKey | ChapterRow; choice?: Choice;
   /** The chapters ticked in the list. */
-  picked?: readonly ChapterKey[];
+  picked?: readonly (ChapterKey | ChapterRow)[];
   /** The work's name as its page shows it (its folder's name too). */
   title?: string;
 }
+const keyOf = (x: ChapterKey | ChapterRow): ChapterKey => (typeof x === 'string' ? x : x.key);
 const nameRow = (r: ChapterRow): string => chapterName({ chapterKey: r.key, info: { number: r.number, ...(r.part ? { part: r.part } : {}), ...(r.volume ? { volume: r.volume } : {}), ...(r.title ? { title: r.title } : {}) } });
 
 /** One chapter, at once, the usual way (a tap on its row's own button). False: it cannot be had. */
-export async function addChapter(o: MangaAdd & { at: ChapterKey }): Promise<boolean> {
-  const row = [...o.table.rows, ...o.table.volumes].find((r) => r.key === o.at); if (!row) return false;
+export async function addChapter(o: MangaAdd & { at: ChapterKey | ChapterRow }): Promise<boolean> {
+  const row = [...o.table.rows, ...o.table.volumes].find((r) => r.key === keyOf(o.at)); if (!row) return false;
   const p = planOf(o.work, o.table, [row], { ...(o.title ? { title: o.title } : {}), ...(o.choice ? { choice: o.choice } : {}) }); if (!p.jobs.length) return p.have > 0; await addJobs(p.jobs); return true;
 }
 export async function openAdd(o: MangaAdd): Promise<void> {
   if (!(await startJobs())) { toast(t('stgNone'), 'info', 5000); return; }
   // (A work with whole volumes alone is asked by volume.)
-  const rows = o.table.rows.some((r) => r.releases.length || r.parts?.length) ? o.table.rows : o.table.volumes; const at = o.at ? rows.findIndex((r) => r.key === o.at) : -1; const marks = marksOf(o.work); const title = o.title ?? nameOf(o.work);
+  const rows = o.table.rows.some((r) => r.releases.length || r.parts?.length) ? o.table.rows : o.table.volumes; const at = o.at ? rows.findIndex((r) => r.key === keyOf(o.at!)) : -1; const picked = o.picked?.length ? new Set(o.picked.map(keyOf)) : null; const marks = marksOf(o.work); const title = o.title ?? nameOf(o.work);
   let prefs: ReleasePrefs = habitOf(o.work); const langs = languagesOf(rows, prefs); if (o.choice) prefs = { ...prefs, lang: o.choice.lang, ...(o.choice.groups.length ? { groups: [...o.choice.groups, ...(prefs.groups ?? [])] } : {}) };
-  const lang = (): string => prefs.lang ?? langs[0]?.lang ?? ''; if (!prefs.lang && lang()) prefs = { ...prefs, lang: lang() }; let touched = false; let own = o.choice;
+  // (One language for all of them: the habit's, else the first the chapter — or the ones — asked for can be had in.)
+  const asked = picked ? rows.filter((r) => picked.has(r.key)) : at >= 0 ? [rows[at]] : rows; const near = languagesOf(asked, prefs); if (near.length && !near.some((l) => l.lang === prefs.lang)) prefs = { ...prefs, lang: near[0].lang };
+  const lang = (): string => prefs.lang ?? langs[0]?.lang ?? ''; let touched = false; let own = o.choice;
   const plan = (ix: number[]) => planOf(o.work, o.table, ix.map((i) => rows[i]), { title, prefs, ...(own && ix.length === 1 && ix[0] === at ? { choice: own } : {}) });
   openAddSheet({
     section: 'manga', title, list: rows.map((r) => ({ no: r.number, label: nameRow(r), ...(r.volume ? { part: r.volume } : {}), seen: marks.isRead(r) })), ...(at >= 0 ? { at, atLabel: nameRow(rows[at]) } : {}),
-    ...(o.picked?.length ? { picked: o.picked.map((k) => rows.findIndex((r) => r.key === k)).filter((i) => i >= 0) } : {}), part: { short: (p) => localDigits(p), name: (p) => t('stgVolume', { n: localDigits(p) }) },
+    ...(picked ? { picked: rows.map((r, i) => (picked.has(r.key) ? i : -1)).filter((i) => i >= 0) } : {}), part: { short: (p) => localDigits(p), name: (p) => t('stgVolume', { n: localDigits(p) }) },
     measure: (ix): Measured => { const p = plan(ix); return { count: p.chapters, bytes: p.bytes, have: p.have, missing: p.missing }; },
     missing: (n) => t('stgMissing', { lang: langName(lang()), n: localDigits(n) }),
     how: { icon: 'translate', text: () => `${langName(lang())} · ${prefs.groups?.[0] ?? t('stgAnyShort')}`, open: (changed) => howSheet(rows, langs, prefs, (p) => { prefs = p; own = undefined; touched = true; changed(); }) },

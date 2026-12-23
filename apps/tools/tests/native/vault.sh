@@ -9,6 +9,7 @@ done
 sh "$HERE/jsonjar.sh" > /dev/null
 echo 'package android.util; public final class Log { public static int w(String t, String m) { return 0; } public static int w(String t, String m, Throwable e) { return 0; } public static int i(String t, String m) { return 0; } public static int e(String t, String m, Throwable e) { return 0; } public static int d(String t, String m) { return 0; } }' > "$D/src/android/util/Log.java"
 sed 's/^package app.kurokawa.tools;//; s/^public final class KtArchive/public final class KtArchive/' "$HERE/../../native/android/KtArchive.java" > "$D/src/KtArchive.java"
+sed 's/^package app.kurokawa.tools;//' "$HERE/../../native/android/KtFileJobs.java" > "$D/src/KtFileJobs.java"
 sed 's/^package app.kurokawa.tools;//' "$HERE/../../native/android/KtNameSafe.java" > "$D/src/KtNameSafe.java"
 sed 's/^package app.kurokawa.tools;//; s/^final class KtVault/public final class KtVault/' "$HERE/../../native/android/KtVault.java" > "$D/src/KtVault.java"
 # (KtFiles pulls in Android; the two bits KtVault needs are stubbed.)
@@ -16,5 +17,5 @@ printf 'import java.io.File; final class KtFiles { interface Events { void on(or
 
 cp "$HERE/VaultT.java" "$D/src/"
 CP=$(ls "$LIB"/*.jar | tr '\n' ':'); cd "$D"
-javac -encoding UTF-8 -nowarn -cp "$CP" -d out src/android/util/Log.java src/KtNameSafe.java src/KtArchive.java src/KtVault.java src/KtFilesStub.java src/VaultT.java
+javac -encoding UTF-8 -nowarn -cp "$CP" -d out src/android/util/Log.java src/KtNameSafe.java src/KtFileJobs.java src/KtArchive.java src/KtVault.java src/KtFilesStub.java src/VaultT.java
 java -Xmx64m -cp "out:$CP" VaultT

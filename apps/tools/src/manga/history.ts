@@ -3,7 +3,7 @@
 // listed, counted or hinted at while it is switched off.
 import { fold } from '../util/arNorm';
 import { mayKeep } from './gate';
-import { keep, type Keep } from './keep';
+import { keep, type Keep, type Op } from './keep';
 import { isPrivate } from './private';
 import { shownTitle } from './titles';
 import type { ChapterKey, Lang, Work } from './types';
@@ -24,14 +24,15 @@ export function joinHist(a: HistWork, b: HistWork): HistWork {
 export interface Reading { key: ChapterKey; number?: number | null; title?: string; lang?: Lang; releaseId: string; page: number; pages: number; /** Seconds read since the last note (ReadClock). */ seconds?: number; done?: boolean }
 /** Noted when a page has settled, a chapter ends, or the reader is left. False: private, nothing was written. */
 export async function noteReading(w: Work, x: Reading, o: { now?: number; keep?: Keep } = {}): Promise<boolean> {
-  if (isPrivate(w, x.releaseId)) return false; const k = o.keep ?? keep(), now = o.now ?? Date.now(), s = Math.min(3600, Math.max(0, Math.round(x.seconds ?? 0))), l = x.lang ?? ''; let older: HistWork | undefined;
-  // (Read before a catalogue knew it: brought along from its older key.)
-  if (!(await k.get(histKey(w.key)))) for (const y of keysOf(w)) if (y !== w.key) { const h = await k.get<HistWork>(histKey(y)); if (h) { older = older ? joinHist(older, h) : h; await k.del(histKey(y)); } }
-  await k.change<HistWork>(histKey(w.key), (had) => {
-    const h = had && older ? joinHist(had, older) : had ?? older ?? { w: card(w), c: [], d: [] }; const was = h.c.find((c) => c.k === x.key); const first = !!x.done && !was?.d;
+  if (isPrivate(w, x.releaseId)) return false; const k = o.keep ?? keep(), now = o.now ?? Date.now(), s = Math.min(3600, Math.max(0, Math.round(x.seconds ?? 0))), l = x.lang ?? ''; const to = histKey(w.key), others = keysOf(w).filter((y) => y !== w.key).map(histKey);
+  await k.together([to, ...others], async (is) => {
+    // (Read before a catalogue knew it: brought along from its older keys, in the same write that takes them away. Two
+    // numbers of AniList are two works, whatever address they share.)
+    const ops: Op[] = []; let h = (is.get(to) as HistWork | undefined) ?? { w: card(w), c: [], d: [] }; for (const y of others) { const o = is.get(y) as HistWork | undefined; if (!o || (o.w.ids.al && w.ids.al && o.w.ids.al !== w.ids.al)) continue; h = joinHist(h, o); ops.push([y, undefined]); }
+    const was = h.c.find((c) => c.k === x.key); const first = !!x.done && !was?.d;
     const c: HistChapter = { k: x.key, ...(x.number !== undefined && x.number !== null ? { n: x.number } : {}), ...(x.title ? { t: x.title.slice(0, 120) } : {}), ...(l ? { l } : {}), r: x.releaseId, p: Math.max(0, Math.floor(x.page)), of: Math.max(0, Math.floor(x.pages)), at: now, s: (was?.s ?? 0) + s, ...(x.done || was?.d ? { d: 1 as const } : {}) };
     const day = dayOf(now), d = h.d.map((y): HistWork['d'][number] => [...y]); const today = d.find((y) => y[0] === day && y[1] === l); if (today) { today[2] += s; if (first) today[3]++; } else if (s || first) d.push([day, l, s, first ? 1 : 0]);
-    return { w: card(w), c: [c, ...h.c.filter((y) => y.k !== x.key)].slice(0, CHAPTERS_MAX), d };
+    await k.write([...ops, [to, { w: card(w), c: [c, ...h.c.filter((y) => y.k !== x.key)].slice(0, CHAPTERS_MAX), d } satisfies HistWork]]);
   });
   return true;
 }
@@ -61,15 +62,20 @@ export const resumeAt = (c: HistChapter): { open: ChapterKey; releaseId: string;
 
 /* ---------- taken away ---------- */
 type Undo = () => Promise<void>;
+/** What was taken away joined with what was read since. */
+const backIn = (now: HistWork | undefined, away: HistWork | undefined): HistWork | undefined => (now && away ? joinHist(now, away) : now ?? away);
 /** One chapter's line, everything of these works, or all of it — the time and the days too. Each answers how to take it
  *  back. (Read marks stay; library.ts hideReading takes a work off «continue reading».) */
 export async function forgetChapter(work: string, chapter: ChapterKey, k: Keep = keep()): Promise<Undo> {
-  const was = await k.get<HistWork>(histKey(work)); await k.change<HistWork>(histKey(work), (h) => { const x = h?.c.find((c) => c.k === chapter); if (!h || !x) return h; const c = h.c.filter((y) => y !== x); if (!c.length) return undefined;
+  let away: HistWork | undefined; await k.change<HistWork>(histKey(work), (h) => { const x = h?.c.find((c) => c.k === chapter); if (!h || !x) return h; const c = h.c.filter((y) => y !== x); if (!c.length) { away = h; return undefined; }
     // (Its time goes from the day it was last read on, as far as that day holds it.)
-    let s = x.s; let done = x.d ? 1 : 0; const d = h.d.map((y): HistWork['d'][number] => [...y]).sort((a, b) => b[0] - a[0]); for (const y of d) { if (y[0] > dayOf(x.at) || (x.l ?? '') !== y[1]) continue; const t = Math.min(s, y[2]); y[2] -= t; s -= t; if (done && y[3]) { y[3]--; done = 0; } if (!s && !done) break; }
-    return { ...h, c, d: d.filter((y) => y[2] || y[3]).reverse() }; });
-  return () => k.set(histKey(work), was);
+    let s = x.s; let done = x.d ? 1 : 0; const gone: HistWork['d'] = []; const d = h.d.map((y): HistWork['d'][number] => [...y]).sort((a, b) => b[0] - a[0]); for (const y of d) { if (y[0] > dayOf(x.at) || (x.l ?? '') !== y[1]) continue; const t = Math.min(s, y[2]), n = done && y[3] ? 1 : 0; y[2] -= t; s -= t; y[3] -= n; done -= n; if (t || n) gone.push([y[0], y[1], t, n]); if (!s && !done) break; }
+    away = { w: h.w, c: [x], d: gone }; return { ...h, c, d: d.filter((y) => y[2] || y[3]).reverse() }; });
+  return async () => { await k.change<HistWork>(histKey(work), (h) => backIn(h, away)); };
 }
-export async function forgetWorks(works: readonly string[], k: Keep = keep()): Promise<Undo> { const was = await Promise.all(works.map(async (w) => [histKey(w), await k.get(histKey(w))] as const)); await k.write(works.map((w) => [histKey(w), undefined])); return () => k.write(was.filter(([, v]) => v !== undefined).map(([a, v]) => [a, v])); }
+export async function forgetWorks(works: readonly string[], k: Keep = keep()): Promise<Undo> {
+  const keys = works.map(histKey); const was = await k.together(keys, async (is) => { await k.write(keys.map((x) => [x, undefined])); return is as Map<string, HistWork>; });
+  return () => k.together([...was.keys()], (is) => k.write([...was].map(([x, h]) => [x, backIn(is.get(x) as HistWork | undefined, h)])));
+}
 /** Everything. Works that are hidden just now go too: the history is empty after this, whatever is switched on later. */
 export async function clearHistory(k: Keep = keep()): Promise<Undo> { return forgetWorks([...(await allHistory(k)).keys()], k); }

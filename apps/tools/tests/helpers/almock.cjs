@@ -124,7 +124,9 @@ function answer(S, body, auth) {
   if (/MediaListCollection/.test(q)) { const L = S.lists[9001]; return { data: { MediaListCollection: { lists: [{ entries: L.filter((e) => (v.status || ['CURRENT']).includes(e.status)).map((e) => ({ id: e.id, status: e.status, progress: e.progress, score: e.score10, startedAt: e.startedAt, completedAt: e.completedAt, media: e.media })) }] } } }; }
   if (/activities\(userId: \$id/.test(q)) {
     let A = S.acts; if (v.id) A = A.filter((a) => a.user === v.id); else if (v.following) A = A.filter((a) => [9003, 9005].includes(a.user) || (S.follows[a.user] ?? USERS[a.user].isFollowing));
-    const page = v.page || 1; return { data: { Page: { pageInfo: { hasNextPage: false }, activities: page === 1 ? A.map((a) => actObj(S, a)) : [] } } };
+    // (`actPages`: how many pages the feed has; a later page is one post naming it.)
+    const page = v.page || 1; const later = page > 1 && page <= (S.actPages || 1) ? [{ id: 7900 + page, user: 9002, kind: 'text', createdAt: NOW - 9e6, likeCount: 0, isLiked: false, text: `A post of page ${page}` }] : [];
+    return { data: { Page: { pageInfo: { hasNextPage: page < (S.actPages || 1) }, activities: (page === 1 ? A : later).map((a) => actObj(S, a)) } } };
   }
   if (/following\(userId: \$id/.test(q)) {
     const soc = (u) => ({ ...mini(u), isFollowing: S.follows[u.id] ?? u.isFollowing, isFollower: u.isFollower, statistics: { anime: { count: u.count } } });

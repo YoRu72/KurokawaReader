@@ -15,7 +15,7 @@ import { recategorised, sharedCategories, shelfPrefs, type Three } from '../../m
 import type { LibraryEntry, Work } from '../../manga/types';
 import { mangaUpdates } from '../../manga/updateRun';
 import { EVERY, updatePrefs, updatesLog, type LogRow, type UpdatePrefs, type Why } from '../../manga/updates';
-import { askText, button, counted, cover, face, iso, menu, nChapters, num, nWorks, segmented, stateBlock, switchRow, titleOf, triChip } from './libraryUi';
+import { askText, button, counted, cover, everyDays, everyHours, face, iso, menu, nChapters, num, nWorks, segmented, stateBlock, switchRow, titleOf, triChip } from './libraryUi';
 
 type Key = keyof Strings;
 
@@ -42,12 +42,14 @@ export function editCategories(): void {
 export function categoryMenu(o: { id: string; name: string; n: number; at: Event; check: () => void; read: () => void; sort: () => void; pick: () => void }): void {
   const real = !!o.id; menu(o.name, [o.n ? { id: 'check', icon: 'refresh', label: t('mlCheckCat'), run: o.check } : null, o.n ? { id: 'pick', icon: 'checks', label: t('mlPickAll'), run: o.pick } : null, o.n ? { id: 'read', icon: 'check', label: t('mlReadAll'), run: o.read } : null, { id: 'sort', icon: 'sort', label: t('mlSort'), run: o.sort }, real ? { id: 'name', icon: 'pencil', label: t('mlCatRename'), run: () => rename(o.id, o.name) } : null, { id: 'edit', icon: 'folder', label: t('mlCatsEdit'), run: () => editCategories() }, real ? { id: 'drop', icon: 'trash', label: t('mlCatDel'), danger: true, run: () => drop(o.id) } : null], o.at);
 }
+/** What is done, and to what. */
+const ofWorks = (what: string, entries: readonly LibraryEntry[]): string => `${what} · ${entries.length === 1 ? iso(titleOf(entries[0].work)) : nWorks(entries.length)}`;
 /** The categories of one work, or of many: in, out, or as each of them is. */
 export function chooseCategories(entries: readonly LibraryEntry[], done: (change: LibraryChange[]) => void): void {
   if (!categories().length) { newCategory(() => chooseCategories(entries, done)); return; }
-  const was = sharedCategories(categories(), entries), want: Three = {}; const sh = openSheet(entries.length === 1 ? titleOf(entries[0].work) : nWorks(entries.length), t('close')); sh.el.classList.add('ml-sheet'); const list = h('div', { class: 'ml-rows' });
+  const was = sharedCategories(categories(), entries), want: Three = {}; const sh = openSheet(ofWorks(t('mlCats'), entries), t('close')); sh.el.classList.add('ml-sheet'); const list = h('div', { class: 'ml-rows' });
   const state = (id: string): 1 | -1 | 0 => (want[id] === 1 ? 1 : want[id] === -1 ? 0 : was[id] ?? 0);
-  const draw = (): void => { list.replaceChildren(...categories().map((c) => { const s = state(c.id); return h('button', { type: 'button', class: `ml-mi ml-pickcat${s === 1 ? ' on' : s === -1 ? ' some' : ''}`, role: 'checkbox', 'data-id': c.id, 'aria-checked': s === 1 ? 'true' : s === -1 ? 'mixed' : 'false', onclick: () => { if (s === 1) want[c.id] = -1; else want[c.id] = 1; draw(); list.querySelector<HTMLElement>(`[data-id="${CSS.escape(c.id)}"]`)?.focus(); } }, h('i', { class: 'ml-mark', 'aria-hidden': 'true' }, s ? icon(s === 1 ? 'check' : 'minus') : null), h('span', { class: 'grow', dir: 'auto' }, c.name)); })); };
+  const draw = (): void => { list.replaceChildren(...categories().map((c) => { const s = state(c.id); return h('button', { type: 'button', class: `ml-mi ml-pickcat${s === 1 ? ' on' : s === -1 ? ' some' : ''}`, role: 'checkbox', 'data-id': c.id, 'aria-checked': s === 1 ? 'true' : s === -1 ? 'mixed' : 'false', onclick: () => { if (s === 1) want[c.id] = -1; else want[c.id] = 1; draw(); list.querySelector<HTMLElement>(`[data-id="${CSS.escape(c.id)}"]`)?.focus(); } }, h('span', { class: 'grow', dir: 'auto' }, c.name), h('i', { class: 'ml-mark', 'aria-hidden': 'true' }, s ? icon(s === 1 ? 'check' : 'minus') : null)); })); };
   sh.body.append(list, button(t('mlCatNew'), () => newCategory((id) => { want[id] = 1; draw(); }), { kind: 'text', icon: 'plus', id: 'new' })); sh.actions.append(button(t('cancel'), () => sh.close(), { kind: 'text' }), button(t('save'), () => { sh.close(); if (Object.keys(want).length) done(recategorised(entries, want)); }, { kind: 'primary', id: 'ok' })); draw();
 }
 /** For a work just added: asked only when the reader said so. */
@@ -58,7 +60,7 @@ export function editNote(key: string, title: string, text: string, done: () => v
   const box = h('textarea', { class: 'ml-note', rows: '7', maxlength: String(NOTE_MAX), dir: 'auto', 'aria-label': t('noteText') }, text), sh = openSheet(title, t('close'), { stack: true }); sh.el.classList.add('ml-sheet'); sh.body.append(box);
   const save = (v: string): void => { sh.close(); void setNote(key, v).then(done, () => toast(t('mlFull'), 'error', 5000)); }; sh.actions.append(text ? button(t('remove'), () => save(''), { kind: 'text' }) : button(t('cancel'), () => sh.close(), { kind: 'text' }), button(t('save'), () => save(box.value), { kind: 'primary', id: 'ok' })); requestAnimationFrame(() => box.focus());
 }
-export function intervalSheet(key: string, now: number | undefined, done: () => void): void { const days = [1, 2, 3, 5, 7, 14, 28]; if (now && !days.includes(now)) days.push(now); pickSheet<string>(t('mlEvery'), [['0', t('mlEveryAuto')], ...days.sort((a, b) => a - b).map((d): [string, string] => [String(d), d === 1 ? t('mlDay1') : t('mlDays', { n: num(d) })])], String(now ?? 0), (v) => { void setOwnInterval(key, Number(v) || null).then(done); }, t('close')); }
+export function intervalSheet(key: string, now: number | undefined, done: () => void): void { const days = [1, 2, 3, 5, 7, 14, 28]; if (now && !days.includes(now)) days.push(now); pickSheet<string>(t('mlEvery'), [['0', t('mlEveryAuto')], ...days.sort((a, b) => a - b).map((d): [string, string] => [String(d), everyDays(d)])], String(now ?? 0), (v) => { void setOwnInterval(key, Number(v) || null).then(done); }, t('close')); }
 
 /* ---------- what is checked, and when ---------- */
 export function updateSettings(): void {
@@ -66,12 +68,12 @@ export function updateSettings(): void {
   const draw = (): void => {
     const p = updatePrefs.get(), cats = [...categories(), { id: '', name: t('mlNoCat') }]; const sw = (k: 'wifi' | 'unmetered' | 'charging' | 'unread' | 'finished' | 'unstarted' | 'early' | 'facts' | 'notify', label: Key, note?: Key): HTMLElement => switchRow(t(label), p[k], (on) => edit({ [k]: on }), note ? t(note) : undefined, k); const sec = (title: Key, ...kids: HTMLElement[]): HTMLElement => h('section', { class: 'ml-sec' }, h('h4', null, t(title)), ...kids);
     const turned = (id: string, out: boolean): void => { const has = (l: readonly string[]): boolean => l.includes(id), rid = (l: readonly string[]): string[] => l.filter((x) => x !== id), c = updatePrefs.get().cats; edit({ cats: out ? { in: rid(c.in), out: has(c.out) ? rid(c.out) : [...c.out, id] } : has(c.in) ? { in: rid(c.in), out: [...c.out, id] } : has(c.out) ? { in: c.in, out: rid(c.out) } : { in: [...c.in, id], out: c.out } }); draw(); };
-    body.replaceChildren(h('div', { class: 'row' }, h('span', { class: 'grow' }, t('mlUpdEvery')), pickButton<string>(t('mlUpdEvery'), EVERY.map((n): [string, string] => [String(n), everyWord(n)]), String(p.every), (v) => { edit({ every: Number(v) as UpdatePrefs['every'] }); draw(); }, t('close'))),
+    body.replaceChildren(h('div', { class: 'row' }, h('span', { class: 'grow' }, t('mlUpdEvery'), p.every ? h('small', null, t('mlUpdOpen')) : null), pickButton<string>(t('mlUpdEvery'), EVERY.map((n): [string, string] => [String(n), everyWord(n)]), String(p.every), (v) => { edit({ every: Number(v) as UpdatePrefs['every'] }); draw(); }, t('close'))),
       ...(p.every ? [sw('wifi', 'wifiOnly'), sw('unmetered', 'mlUnmetered'), sw('charging', 'mlCharging'), sw('notify', 'mlNotify')] : []), ...(categories().length ? [sec('mlUpdCats', h('div', { class: 'mf-row' }, ...cats.map((c) => triChip(`cat:${c.id || 'none'}`, c.name, p.cats.in.includes(c.id) ? 1 : p.cats.out.includes(c.id) ? -1 : undefined, { tap: () => turned(c.id, false), out: () => turned(c.id, true) }))))] : []),
       sec('mlSkip', sw('finished', 'mlSkip_finished'), sw('early', 'mlSkip_early', 'mlSkipEarlyNote'), sw('unread', 'mlSkip_unread'), sw('unstarted', 'mlSkip_unstarted')), sec('mlAlso', sw('facts', 'mlFacts')));
   }; draw();
 }
-const everyWord = (h1: number): string => (!h1 ? t('mlEveryHand') : h1 < 24 ? t('mlHours', { n: num(h1) }) : h1 === 24 ? t('mlDay1') : h1 === 168 ? t('mlWeek1') : t('mlDays', { n: num(h1 / 24) }));
+const everyWord = (h1: number): string => (!h1 ? t('mlEveryHand') : h1 <= 24 ? everyHours(h1) : h1 === 168 ? t('mlWeek1') : everyDays(h1 / 24));
 
 /* ---------- what the last check found ---------- */
 export const reasonOf = (why: string): string => t((['needs-page', 'untrusted', 'unsupported', 'own-solver', 'network', 'limited', 'locked', 'gone', 'crashed', 'no-engine', 'timeout', 'resting'].includes(why) ? `mlW_${why.replace('-', '_')}` : 'mlW_source_error') as Key);
@@ -93,7 +95,7 @@ export function resultsSheet(o: Results): void {
 
 /* ---------- downloads of many ---------- */
 export function downloadSheet(entries: readonly LibraryEntry[], done: () => void): void {
-  menu(entries.length === 1 ? titleOf(entries[0].work) : nWorks(entries.length), ([[1, 'mlNext1'], [5, 'mlNextN'], [10, 'mlNextN'], [0, 'mlNextAll']] as [number, Key][]).map(([n, label]) => ({ id: `n${n}`, icon: 'download', label: t(label, { n: num(n) }), run: () => void go(n) })));
+  menu(ofWorks(t('mlDownloadShort'), entries), ([[1, 'mlNext1'], [5, 'mlNextN'], [10, 'mlNextN'], [0, 'mlNextAll']] as [number, Key][]).map(([n, label]) => ({ id: `n${n}`, icon: 'download', label: t(label, { n: num(n) }), run: () => void go(n) })));
   const go = async (n: number): Promise<void> => {
     done(); const stop = new AbortController(); const say = h('span', { class: 'grow', role: 'status' }, t('mlQueueing')); const bar = h('div', { class: 'ml-strip ml-float' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), say, button(t('mlStop'), () => stop.abort(), { kind: 'text', small: true })); document.body.append(bar);
     try { const { queueMany } = await import('../../manga/addMany'); const r = await queueMany(entries, n, { signal: stop.signal, title: (e) => titleOf(e.work), on: (a, b) => { if (b > 1) say.textContent = t('mlQueueingN', { a: num(a), b: num(b) }); } }); toast(r.chapters ? counted(r.chapters, 'mlQueued1', 'mlQueuedN') : r.failed.length ? counted(r.failed.length, 'mlQueueFail1', 'mlQueueFailN') : t('mlQueueNone'), r.failed.length && !r.chapters ? 'error' : 'info', 4000); }

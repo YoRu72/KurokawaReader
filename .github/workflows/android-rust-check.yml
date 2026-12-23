@@ -116,6 +116,13 @@ jobs:
         working-directory: apps/tools/core/kt-android
         run: sh jvmtest/filejobs-rust.sh target/release/libkt_android.so
       # ---- (end of stage M5)
+      - name: The phone's file index through Java (host library; and with no library)
+        working-directory: apps/tools/core/kt-android
+        run: sh jvmtest/fileindex-rust.sh target/release/libkt_android.so
+
+      - name: Casting to a television through the phone's Rust engine (two televisions made for the test; TLS by KtCastTls)
+        working-directory: apps/tools/core/kt-android
+        run: sh jvmtest/cast-rust.sh target/release/libkt_android.so
 
       - name: The library for Android (arm64-v8a, armeabi-v7a, x86_64)
         run: bash apps/tools/core/kt-android/build-android.sh "$RUNNER_TEMP/jniLibs"

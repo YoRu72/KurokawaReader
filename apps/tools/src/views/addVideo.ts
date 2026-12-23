@@ -9,10 +9,12 @@ import { nativePlatform as getPlatform, ktPlugin } from '../native';
 import { noteChanges } from '../video/snapshots';
 import { defaultOptions, hasSavedChoice, saveDefaults, ffmpegHere, gateFfmpeg, build, audioName } from '../video/choice';
 import { chooser, summary, heightsOf } from './videoChooser';
+import { pickFor } from '../video/pick';
+import { videoDevice } from '../video/device';
 import { safeRange, type VideoOptions } from '../downloads/videoArgs';
 import type { AddOptions } from '../engine/types';
 import { isDirectFile, scriptNamed, probeSaysFile, markDirect } from '../downloads/direct';
-import { VIDEO_ADDON, isVideoHost, looksLikeFile, pageInfo, forgetPageInfo, videoEnabled, videoSupported, videoShell, healOnce, type PageInfo, type PlaylistInfo, type VideoInfo } from '../video/ytdlp';
+import { VIDEO_ADDON, isVideoHost, looksLikeFile, pageInfo, forgetPageInfo, FIRST_ITEMS, videoEnabled, videoSupported, videoShell, healOnce, type PageInfo, type PlaylistInfo, type VideoInfo } from '../video/ytdlp';
 import { videoError, healable } from '../video/errors';
 
 export type VideoPick = NonNullable<AddOptions['video']>;
@@ -46,7 +48,7 @@ export const nativeHls = (url: string): boolean => getPlatform() === 'android' &
 
 type Ryd = { likes: number; dislikes: number };
 const RYD = new Map<string, Promise<Ryd | null>>();
-const rydOf = (id: string): Promise<Ryd | null> => { let p = RYD.get(id); if (!p) { p = import('../http').then(({ request }) => request(`https://returnyoutubedislikeapi.com/votes?videoId=${encodeURIComponent(id)}`, { timeoutMs: 6000 })).then((r) => { if (r.status !== 200) return null; const j = JSON.parse(r.body) as { likes?: number; dislikes?: number }; return j.likes === undefined ? null : { likes: j.likes, dislikes: j.dislikes ?? 0 }; }).catch(() => null); RYD.set(id, p); if (RYD.size > 200) RYD.delete(RYD.keys().next().value!); } return p; };
+const rydOf = (id: string): Promise<Ryd | null> => { let p = RYD.get(id); if (!p) { p = import('../http').then(({ request }) => request(`https://returnyoutubedislikeapi.com/votes?videoId=${encodeURIComponent(id)}`, { timeoutMs: 6000 })).then((r) => { if (r.status !== 200) { if (r.status !== 404) RYD.delete(id); return null; } const j = JSON.parse(r.body) as { likes?: number; dislikes?: number }; return j.likes === undefined ? null : { likes: j.likes, dislikes: j.dislikes ?? 0 }; }).catch(() => { RYD.delete(id); return null; }); RYD.set(id, p); if (RYD.size > 200) RYD.delete(RYD.keys().next().value!); } return p; };
 /** Whether sign-ins (cookie jars) can be kept here: the Android app's. */
 const hasCookieJars = (): boolean => !!(window as unknown as { Capacitor?: { isNativePlatform?(): boolean } }).Capacitor?.isNativePlatform?.();
 export function videoPanel(onChange: () => void): VideoPanel {
@@ -56,13 +58,16 @@ export function videoPanel(onChange: () => void): VideoPanel {
   const s = getSettings();
   // What to get: the default (the last choice) to begin with; a playlist's videos (a link with a list beside the video: read once, when asked for).
   let opts: VideoOptions = defaultOptions(); let ff = true; let listInfo: PlaylistInfo | null = null; let open = s.videoAsk !== false; let withList = false;
+  // A channel's parts (Videos, Shorts, Live): one at a time, its videos numbered by their place in it. And a long list's rest, read while its first videos are on screen.
+  let tab = ''; let rest: 'none' | 'reading' | 'failed' = 'none'; let restRun: Promise<void> = Promise.resolve(); let lowered: { from: number; to: number } | null = null;
   const entriesOf = (): PlaylistInfo | null => (info?.kind === 'playlist' ? info : listInfo);
   const pickDefault = (i: PageInfo) => {
     opts = defaultOptions();
     if (i.kind !== 'video') { opts.playlist = 'all'; return; }
     opts.playlist = 'one'; opts.range = '';
     // (A height this video does not have: the tallest below it — the chooser shows only what is there.)
-    const hs = heightsOf(i).map((x) => x.h); if (opts.height && !hs.includes(opts.height)) opts.height = hs.find((x) => x <= opts.height) ?? 0;
+    // (The next one up when it has nothing that small; only this once: the default keeps the height that was chosen.)
+    const hs = heightsOf(i).map((x) => x.h); lowered = null; if (opts.height && !hs.includes(opts.height)) { const to = hs.find((x) => x <= opts.height) ?? hs[hs.length - 1] ?? 0; lowered = { from: opts.height, to }; opts.height = to; }
     // (Before any choice was kept: the subtitles of the wanted languages are on when the page has them, as before.)
     const have = s.subLangs.filter((l) => i.subtitles.some((x) => x === l || x.startsWith(`${l}-`)));
     if (!hasSavedChoice()) opts.subs = { ...opts.subs, on: have.length > 0 && opts.mode === 'video', langs: have };
@@ -70,21 +75,33 @@ export function videoPanel(onChange: () => void): VideoPanel {
     if (opts.subs.on && !opts.subs.langs.length) opts.subs.on = false;
   };
   /** The videos a playlist choice means: all, or those the range names (their places in the list kept). */
+  const rangeOf = (): Set<number> => { const want = new Set<number>(); const r = safeRange(opts.range); if (r) for (const part of r.split(',')) { const [a, b] = part.split('-').map(Number); for (let k = a; k <= (b ?? a) && k - a < 5000; k++) want.add(k); } return want; };
+  const tabOf = (pl: PlaylistInfo): string | undefined => (pl.tabs?.length ? (pl.tabs.some((x) => x.key === tab) ? tab : pl.tabs[0].key) : undefined);
   const chosenEntries = (): { e: PlaylistInfo['entries'][number]; n: number }[] => {
-    const pl = entriesOf(); if (!pl) return []; const all = pl.entries.map((e, k) => ({ e, n: k + 1 })).filter((x) => x.e.url);
+    const pl = entriesOf(); if (!pl) return []; const key = tabOf(pl); const all = pl.entries.filter((e) => e.tab === key).map((e, k) => ({ e, n: e.n ?? k + 1 })).filter((x) => x.e.url);
     if (opts.playlist !== 'range') return all;
-    const r = safeRange(opts.range); if (!r) return []; const want = new Set<number>();
-    for (const part of r.split(',')) { const [a, b] = part.split('-').map(Number); for (let k = a; k <= (b ?? a) && k - a < 5000; k++) want.add(k); }
-    return all.filter((x) => want.has(x.n));
+    const want = rangeOf(); return all.filter((x) => want.has(x.n));
   };
+  /** The list's own name: a channel's part carries its own («Rail Channel - Shorts»), so each has its own folder. */
+  const listName = (pl: PlaylistInfo): string => { const key = tabOf(pl); return pl.tabs?.find((x) => x.key === key)?.title || pl.title; };
   const loadList = () => {
     if (!url || listInfo || !withList) return; const u = url; const my = token;
-    running = pageInfo(u, true, jar ? { cookieJar: jar } : {}).then((got) => { if (my !== token) return; if (got.kind === 'playlist') listInfo = got; draw(); onChange(); }, () => { if (my !== token) return; opts.playlist = 'one'; draw(); onChange(); });
+    running = pageInfo(u, true, { ...(jar ? { cookieJar: jar } : {}), first: FIRST_ITEMS }).then((got) => { if (my !== token) return; if (got.kind === 'playlist') { listInfo = got; readRest(u, true, my); } draw(); onChange(); }, () => { if (my !== token) return; opts.playlist = 'one'; draw(); onChange(); });
   };
+  /** The rest of a long list, while its first videos are there to choose from (a range within them does not wait for it). */
+  const readRest = (u: string, playlist: boolean, my: number) => {
+    if (!entriesOf()?.more) return; rest = 'reading';
+    restRun = pageInfo(u, playlist, jar ? { cookieJar: jar } : {}).then((got) => { if (my !== token) return; if (got.kind === 'playlist') { if (info?.kind === 'playlist') info = got; else listInfo = got; } rest = 'none'; draw(); onChange(); }, () => { if (my !== token) return; rest = 'failed'; draw(); onChange(); });
+  };
+  const needsRest = (): boolean => rest === 'reading' && isListMode() && (opts.playlist !== 'range' || [...rangeOf()].some((n) => n > FIRST_ITEMS));
+  const restLine = (): HTMLElement | null => (rest === 'reading' ? h('p', { class: 'src small video-rest' }, h('span', { class: 'spinner small' }), ' ', t('vListRest'))
+    : rest === 'failed' ? h('p', { class: 'src small video-rest' }, icon('alert'), ' ', t('vListFirstOnly', { n: localDigits(FIRST_ITEMS) }), ' ', h('button', { type: 'button', class: 'btn text small', onclick: () => { if (url) { readRest(url, info?.kind !== 'playlist' || listLike(url), token); draw(); } } }, t('vTryAgain'))) : null);
+  const tabName = (key: string, title: string): string => (key === 'videos' ? t('vTabVideos') : key === 'shorts' ? t('vTabShorts') : key === 'live' ? t('vTabLive') : title.split(' - ').pop() || title);
+  const tabRow = (): HTMLElement | null => { const pl = entriesOf(); if (!pl?.tabs || pl.tabs.length < 2 || !isListMode()) return null; const on = tabOf(pl); return h('div', { class: 'chip-row wrap video-tabs', role: 'group', 'aria-label': t('vcPlaylist') }, ...pl.tabs.map((x) => h('button', { type: 'button', class: `chip small${x.key === on ? ' on' : ''}`, 'aria-pressed': String(x.key === on), onclick: () => { tab = x.key; draw(); onChange(); } }, h('span', null, tabName(x.key, x.title)), h('small', { class: 'src' }, `${localDigits(x.count)}${pl.more ? '+' : ''}`)))); };
   /** The chooser (or, once the reader has said «use my default», one line with what it is and «Change»). */
   const folds = { adv: false, extras: false };
   const chooserEl = (i: PageInfo): HTMLElement => {
-    if (!open) return h('div', { class: 'video-using' }, h('span', { dir: 'auto' }, t('vcUsing', { what: summary(opts) })), h('button', { type: 'button', class: 'btn text small', onclick: () => { open = true; draw(); } }, t('vcChange')));
+    if (!open) return h('div', { class: 'video-using' }, h('span', { dir: 'auto' }, t('vcUsing', { what: summary(opts, i.kind === 'video' ? pickFor(opts, i) : null) })), h('button', { type: 'button', class: 'btn text small', onclick: () => { open = true; draw(); } }, t('vcChange')));
     return chooser({ info: i, o: opts, ffmpeg: ff, withList, want: s.subLangs, folds, change: () => { onChange(); if (withList && opts.playlist !== 'one') loadList(); }, redraw: () => { draw(); } });
   };
   const askRow = (): HTMLElement | null => (open ? h('label', { class: 'check-row video-ask' }, h('input', { type: 'checkbox', checked: getSettings().videoAsk !== false, onchange: (e: Event) => { updateSettings({ videoAsk: (e.target as HTMLInputElement).checked }); } }), h('span', null, t('vcAlwaysAsk'), h('small', { class: 'src' }, t('vcAlwaysAskHint')))) : null);
@@ -92,7 +109,7 @@ export function videoPanel(onChange: () => void): VideoPanel {
     if (!info) return;
     if (info.kind === 'playlist') {
       el.replaceChildren(h('div', { class: 'video-card' }, h('span', { class: 'video-thumb none' }, icon('list')),
-        h('div', { class: 'video-text' }, h('b', { dir: 'auto' }, info.title || url || ''), h('small', { class: 'src' }, `${countVideos(chosenEntries().length || info.count)} · ${summary(opts)}`))), chooserEl(info), ...(open ? [askRow()!] : []));
+        h('div', { class: 'video-text' }, h('b', { dir: 'auto' }, info.title || url || ''), h('small', { class: 'src' }, `${countVideos(chosenEntries().length || info.count)}${info.more && opts.playlist !== 'range' ? '+' : ''} · ${summary(opts)}`))), ...[tabRow(), restLine(), chooserEl(info), open ? askRow() : null].filter((x): x is HTMLElement => !!x));
       return;
     }
     const i = info;
@@ -110,7 +127,7 @@ export function videoPanel(onChange: () => void): VideoPanel {
       h('div', { class: 'video-card' },
         i.thumbnail ? h('img', { class: 'video-thumb', src: i.thumbnail, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : h('span', { class: 'video-thumb none' }, icon('film')),
         h('div', { class: 'video-text' }, h('b', { dir: 'auto' }, i.title), meta ? h('small', { class: 'src', dir: 'auto' }, meta) : null, i.live ? h('span', { class: 'badge live' }, t('videoLive')) : null)),
-      chooserEl(i),
+      tabRow(), restLine(), chooserEl(i),
       // (Which of the wanted languages the page has, which only as automatic captions, which not at all — before any is asked for.)
       s.subLangs.length ? h('div', { class: 'chip-row wrap video-sub-probe' }, ...s.subLangs.map((l) => { const has = langs.includes(l); const auto = !has && (i.autoSubs ?? []).some((x) => x === l || x.startsWith(`${l}-`)); return h('span', { class: 'chip small' + (has ? ' on' : auto ? ' auto' : ' off'), title: has ? t('subHave') : auto ? t('subAuto') : t('subMissing') }, icon(has ? 'check' : auto ? 'alert' : 'close'), ' ', l, auto ? ` (${t('subAutoShort')})` : ''); })) : null,
       opts.subs.on && wanted.length >= 2 && opts.mode === 'video' ? h('label', { class: 'check-row' }, h('input', { type: 'checkbox', checked: bilingual, onchange: (e: Event) => { bilingual = (e.target as HTMLInputElement).checked; } }), h('span', null, t('videoBilingual', { a: wanted[0], b: wanted[1] }), h('small', { class: 'src' }, t('videoBilingualHint')))) : null,
@@ -131,7 +148,7 @@ export function videoPanel(onChange: () => void): VideoPanel {
   };
   let jar = '';
   const check = (u: string | null) => {
-    if (u === url) return; url = u; if (!u) { look?.abort(); look = null; } info = null; listInfo = null; withList = false; open = getSettings().videoAsk !== false; const my = ++token; void ffmpegHere().then((v) => { ff = v; });
+    if (u === url) return; url = u; if (!u) { look?.abort(); look = null; } info = null; listInfo = null; withList = false; tab = ''; rest = 'none'; restRun = Promise.resolve(); lowered = null; open = getSettings().videoAsk !== false; const my = ++token; void ffmpegHere().then((v) => { ff = v; }); const dev = videoDevice();
     if (!u || !pageLike(u)) { el.hidden = true; el.replaceChildren(); onChange(); return; }
     // (A script's name — file.php — on a site yt-dlp knows: the link is asked first; a file it gives is a plain download, never yt-dlp's.)
     if (scriptNamed(u) && isVideoHost(u) && !asked.has(u)) {
@@ -149,9 +166,10 @@ export function videoPanel(onChange: () => void): VideoPanel {
       return;
     }
     el.hidden = false; el.replaceChildren(h('div', { class: 'center small' }, h('div', { class: 'spinner small' }), ` ${t('videoChecking')}`));
-    const playlist = /[?&]list=|\/playlist\b|\/sets\/|\/album\//i.test(u) && !/[?&]v=/.test(u);
+    const playlist = listLike(u);
     look?.abort(); const ac = new AbortController(); look = ac;
-    running = pageInfo(u, playlist, { ...(jar ? { cookieJar: jar } : {}), signal: ac.signal }).then((got) => { if (my !== token) return; info = got; withList = got.kind === 'video' && /[?&]list=/.test(u) && /[?&]v=|youtu\.be\//.test(u); changeNote = got.kind === 'video' ? noteChanges(got) : null; pickDefault(got); draw(); if (healedNote) el.prepend(h('p', { class: 'src small video-healed' }, icon('refresh'), ' ', t('vHealed', { v: healedNote }))); onChange(); }, async (e: unknown) => {
+    // (Any page may turn out to be a list — a channel, an album, a post with several videos: the first of them only, the rest after. What this device plays is known by then.)
+    running = pageInfo(u, playlist, { ...(jar ? { cookieJar: jar } : {}), signal: ac.signal, first: FIRST_ITEMS }).then(async (got) => { await dev; return got; }).then((got) => { if (my !== token) return; info = got; if (got.kind === 'playlist') readRest(u, playlist, my); withList = got.kind === 'video' && /[?&]list=/.test(u) && /[?&]v=|youtu\.be\//.test(u); changeNote = got.kind === 'video' ? noteChanges(got) : null; pickDefault(got); draw(); if (healedNote) el.prepend(h('p', { class: 'src small video-healed' }, icon('refresh'), ' ', t('vHealed', { v: healedNote }))); onChange(); }, async (e: unknown) => {
       if (my !== token) return;
       // Not a page yt-dlp reads: an ordinary download, said quietly only when a video site was expected — in plain words
       // with what can be done (src/video/errors.ts, one table for every platform), yt-dlp's own line under «Details».
@@ -166,6 +184,7 @@ export function videoPanel(onChange: () => void): VideoPanel {
       failed(u, err); onChange();
     });
   };
+  const listLike = (u: string): boolean => /[?&]list=|\/playlist\b|\/sets\/|\/album\//i.test(u) && !/[?&]v=/.test(u);
   let look: AbortController | null = null; let healedNote = '';
   /** The failure said: the plain message, its action — Sign in, Try again (now or later), Get deno, Update yt-dlp —, the raw line folded. */
   const failed = (u: string, err: ReturnType<typeof videoError>) => {
@@ -195,7 +214,9 @@ export function videoPanel(onChange: () => void): VideoPanel {
     // (Just before adding: the choice kept as the default — a playlist's part and range belong to one link, not kept —, and ffmpeg asked for when the choice needs it.)
     async gate() {
       if (!url || !info) return true;
-      if (getSettings().videoRememberPreset !== false) saveDefaults(opts);
+      if (getSettings().videoRememberPreset !== false) saveDefaults(lowered && lowered.to === opts.height ? { ...opts, height: lowered.from } : opts);
+      // (The whole list was asked for and its end is not read yet: waited for; when it could not be read the sheet says how many there are, and nothing is added behind that.)
+      if (needsRest()) { await restRun; if (String(rest) === 'failed') return false; }
       const more = { playlistIndex: isListMode() ? 1 : undefined, extras: extras() };
       const ok = await gateFfmpeg(build(opts, false, more).needs); ff = await ffmpegHere(); if (!ok) { draw(); onChange(); }
       return ok;
@@ -207,16 +228,17 @@ export function videoPanel(onChange: () => void): VideoPanel {
         const pl = entriesOf(); if (!pl) return null;
         // (A list's videos one task each, so each has its own bar: a task per video, numbered by its place in the list — which also keeps the host's
         // work to the one video, not the list again. The range, when there is one, picks which.)
-        return chosenEntries().map(({ e, n }) => ({ url: e.url, video: pick(e.title, undefined, { ...opts, playlist: 'one' }, { playlistIndex: n, playlistTitle: pl.title }) }));
+        return chosenEntries().map(({ e, n }) => ({ url: e.url, video: pick(e.title, undefined, { ...opts, playlist: 'one' }, { playlistIndex: n, playlistTitle: listName(pl), item: e.item }) }));
       }
       const i = info as VideoInfo; return [{ url: i.url || url, video: pick(i.title, i, opts, { extras: extras() }, { site: i.site, thumbnail: i.thumbnail, ...(i.infoId ? { infoId: i.infoId } : {}) }) }];
     },
   };
   /** One pick for the engine: the argument list (the one pure builder) and the few fields the list shows. */
-  function pick(title: string | undefined, i: VideoInfo | undefined, o: VideoOptions, more: { playlistIndex?: number; playlistTitle?: string; extras?: NonNullable<Parameters<typeof build>[2]>['extras'] }, shown: Partial<VideoPick> = {}): VideoPick {
-    const b = build(o, ff, { playlistIndex: more.playlistIndex, playlistTitle: more.playlistTitle, extras: more.extras });
-    const choice = i ? (o.mode === 'audio' ? i.audio[0] : (o.height ? i.choices.find((c) => c.height === o.height) : i.choices[0])) : undefined;
-    return { ...shown, title, args: b.args, audioFmt: audioName(o), expect: choice?.size, audioOnly: o.mode === 'audio', container: o.mode === 'audio' ? undefined : o.container, label: summary(o), chapters: o.chapters !== 'off', splitChapters: o.chapters === 'split' || undefined, playlistIndex: more.playlistIndex, playlistTitle: more.playlistTitle, section: more.extras?.section, chapterMatch: more.extras?.chapterMatch, bilingual: more.extras?.bilingual ? o.subs.langs.slice(0, 2).join(',') : undefined, subs: o.subs.on && o.subs.langs.length ? o.subs.langs.join(',') : undefined, cookies: s.videoCookies || undefined };
+  function pick(title: string | undefined, i: VideoInfo | undefined, o: VideoOptions, more: { playlistIndex?: number; playlistTitle?: string; item?: number; extras?: NonNullable<Parameters<typeof build>[2]>['extras'] }, shown: Partial<VideoPick> = {}): VideoPick {
+    const b = build(o, ff, { playlistIndex: more.playlistIndex, playlistTitle: more.playlistTitle, item: more.item, extras: more.extras });
+    // (The size of what is really fetched: one bar over picture and sound, and the list's own number, start from it.)
+    const got = i ? pickFor(o, i) : null; const choice = i && !got ? (o.mode === 'audio' ? i.audio[0] : (o.height ? i.choices.find((c) => c.height === o.height) : i.choices[0])) : undefined;
+    return { ...shown, title, args: b.args, audioFmt: audioName(o), expect: got ? got.size : choice?.size, audioOnly: o.mode === 'audio', container: o.mode === 'audio' ? undefined : o.container, label: summary(o, got), chapters: o.chapters !== 'off', splitChapters: o.chapters === 'split' || undefined, playlistIndex: more.playlistIndex, playlistTitle: more.playlistTitle, section: more.extras?.section, chapterMatch: more.extras?.chapterMatch, bilingual: more.extras?.bilingual ? o.subs.langs.slice(0, 2).join(',') : undefined, subs: o.subs.on && o.subs.langs.length ? o.subs.langs.join(',') : undefined, cookies: s.videoCookies || undefined };
   }
   function isListMode(): boolean { return !!info && (info.kind === 'playlist' || (withList && opts.playlist !== 'one')); }
   /** The parts the sheet asks for (a time range, chapters by name, two languages in one file). */

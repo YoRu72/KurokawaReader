@@ -13,7 +13,7 @@ const SHOTS = process.env.KT_SHOTS || path.join(__dirname, 'shots-animedetail');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 let fails = 0; const check = (what, ok, extra) => { console.log((ok ? 'ok   ' : 'FAIL ') + what + (ok || extra === undefined ? '' : '  ' + JSON.stringify(extra).slice(0, 400))); if (!ok) fails++; };
 
-const calls = []; let BASE = '';
+const calls = []; let BASE = ''; let failed9002 = false;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAYAAAA7KqwyAAAAEklEQVR42mP8z8DwnxEPYBxVSAoA0KkFE3ZgS1AAAAAASUVORK5CYII=', 'base64');
 const img = (n) => `${BASE}/img/${n}.png`;
 const MEDIA = (id) => ({ id, idMal: 501, title: { romaji: 'Hoshizora Kissa', english: 'Starlit Cafe', native: '星空喫茶', userPreferred: 'Starlit Cafe' }, synonyms: ['Starlight Coffee', 'starlit cafe'], coverImage: { large: img('c'), extraLarge: img('c'), color: '#5c6bc0' }, format: 'TV', status: 'FINISHED', episodes: 3, season: 'FALL', seasonYear: 2026, startDate: { year: 2026, month: 10, day: 1 }, genres: ['Slice of Life'], averageScore: 77, popularity: 1000, isAdult: false, siteUrl: `https://anilist.co/anime/${id}`, nextAiringEpisode: null, mediaListEntry: null, duration: 24, description: 'A made-up show about a café under the stars.', studios: { nodes: [{ id: 1, name: 'Made-up Studio' }] }, airingSchedule: { nodes: [] }, streamingEpisodes: [], externalLinks: [], relations: { edges: [{ relationType: 'SEQUEL', node: { id: 102, title: { userPreferred: 'Starlit Cafe 2' }, format: 'TV' } }] }, bannerImage: null, trailer: null });
@@ -38,7 +38,8 @@ const COMMENTS = [{ id: 1, comment: 'Loved it <script>window.__pwned = 1</script
 const answer = (q, v) => {
   if (/threadComments/.test(q)) return { Page: { pageInfo: { hasNextPage: false }, threadComments: v.id === 9001 ? COMMENTS : [] } };
   if (/threads\(/.test(q)) return { Page: { pageInfo: { hasNextPage: false }, threads: THREADS } };
-  if (/characters\(/.test(q)) return { Media: DETAIL };
+  // (The page and its further parts in one request: AniList's own answer holds both, and the entry of the one signed in.)
+  if (/characters\(/.test(q)) { const id = v.id ?? 101; return { Media: { ...MEDIA(id), ...DETAIL, id } }; }
   if (/Viewer/.test(q)) return { Viewer: { id: 9001, name: 'Test Viewer', mediaListOptions: { scoreFormat: 'POINT_10' } } };
   if (/Media\(id/.test(q)) return { Media: MEDIA(v.id ?? 101) };
   if (/GenreCollection/.test(q)) return { GenreCollection: ['Slice of Life'], MediaTagCollection: [{ name: 'Iyashikei', category: 'Theme', isAdult: false, isMediaSpoiler: false, description: '' }] };
@@ -51,7 +52,7 @@ const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'); const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, authorization, accept', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
   const send = (status, body, type = 'application/json') => { const b = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body); res.writeHead(status, { ...cors, 'content-type': type }); res.end(b); };
   if (req.method === 'OPTIONS') return send(204, '');
-  if (u.pathname === '/graphql') { const body = JSON.parse(await read(req)); calls.push(body); return send(200, { data: answer(body.query, body.variables || {}) }); }
+  if (u.pathname === '/graphql') { const body = JSON.parse(await read(req)); calls.push(body); if (/threadComments/.test(body.query) && body.variables?.id === 9002 && !failed9002) { failed9002 = true; return send(400, { errors: [{ message: 'made-up failure', status: 400 }], data: null }); } return send(200, { data: answer(body.query, body.variables || {}) }); }
   if (u.pathname.startsWith('/img/')) return send(200, PNG, 'image/png');
   let p = decodeURIComponent(u.pathname); if (p === '/') p = '/index.html'; const f = path.join(DIST, p);
   if (!f.startsWith(DIST) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return send(404, 'no', 'text/plain');
@@ -129,6 +130,10 @@ const threadCalls = () => calls.filter((c) => /threads\(/.test(c.query)).length;
   await p.click('.al-op .al-spoiler'); check('the spoiler shown when tapped', /owner is a star/.test(await p.textContent('.al-op .al-post')));
   await shot(p, 'phone-thread');
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
+  // (A thread whose comments could not be read: «Try again» in the sheet, as the list of threads has it.)
+  await p.click('.al-thread[data-id="9002"]'); const again = await p.waitForSelector('.al-comments .hint button', { timeout: 15000 }).catch(() => null); if (again) await again.click();
+  check('comments that failed: tried again from the sheet', !!again && await p.waitForFunction(() => { const c = document.querySelector('.al-comments'); return !!c && !c.querySelector('button, .spinner') && !!c.querySelector('.hint'); }, null, { timeout: 10000 }).then(() => true, () => false));
+  await p.keyboard.press('Escape'); await p.waitForSelector('.al-thread-sheet', { state: 'detached', timeout: 5000 }).catch(() => undefined);
   // The page's own redraws (a list change) keep the parts and ask nothing again
   const n0 = detailCalls(); await p.evaluate(() => window.scrollTo(0, 0)); await p.click('.al-related-rail .dc-poster'); await p.waitForFunction(() => /\/anime\/102/.test(location.hash));
   check('a related cover opens its page', true);

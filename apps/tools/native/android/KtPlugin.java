@@ -80,9 +80,9 @@ public class KtPlugin extends Plugin {
      *  download the user started, so its end is no notification — the app shows a small line (player/loadedPill.ts). */
     static boolean forStream(JSONObject t) { JSONObject m = t.optJSONObject("meta"); return m != null && (m.optBoolean("streamMade") || m.optBoolean("prefetched")); }
     private volatile boolean visible = true, behind = false;
-    @Override protected void handleOnPause() { super.handleOnPause(); visible = false; }
+    @Override protected void handleOnPause() { super.handleOnPause(); visible = KtFileService.appShown = false; }
     @Override protected void handleOnDestroy() { visible = false; if (self == this) self = null; stopTurnWatch(); try { KtMediaSession.get().release(); } catch (Throwable ignored) {} super.handleOnDestroy(); }
-    @Override protected void handleOnResume() { super.handleOnResume(); visible = true; if (behind) { behind = false; JSObject ev = new JSObject(); try { ev.put("tasks", new JSArray(lastTasks.toString())); } catch (Exception ignored) {} notifyListeners("tasksChanged", ev); }
+    @Override protected void handleOnResume() { super.handleOnResume(); visible = KtFileService.appShown = true; if (behind) { behind = false; JSObject ev = new JSObject(); try { ev.put("tasks", new JSArray(lastTasks.toString())); } catch (Exception ignored) {} notifyListeners("tasksChanged", ev); }
         // (0.21 P2: back from the «Nearby devices» dialog — the device battery page told the answer.)
         if (KtBattery.askPending) { KtBattery.askPending = false; final android.app.Activity a = getActivity(); bg.execute(() -> batteryEvent(KtBattery.state(getContext(), a))); } }
     private static volatile KtPlugin self;
@@ -103,6 +103,7 @@ public class KtPlugin extends Plugin {
      *  debuggable build its shadow mode on (each download rule also asked of Rust, differences counted — Java's answer
      *  used). Off the main thread; nothing changes for the user whether the library is there or not. */
     private void rustCore() {
+        try { KtFileService.init(getContext()); } catch (Throwable ignored) {}
         try { KtCore.log = (line) -> android.util.Log.i("KtCore", line); KtCore.shadow = (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0; } catch (Throwable ignored) {}
         bg.execute(() -> { try { KtCore.available(); } catch (Throwable ignored) {} });
         // (Stage M5: the file jobs' engine as chosen, their shadow on debuggable builds, their journals in private storage.)
@@ -369,7 +370,13 @@ public class KtPlugin extends Plugin {
      *  and the place asked for from the app's held icon. Given once. */
     @PluginMethod public void revived(PluginCall call) { JSObject r = new JSObject(); r.put("revived", MainActivity.revived); r.put("go", MainActivity.go); MainActivity.revived = false; MainActivity.go = null; call.resolve(r); }
     /** The Files jobs still running in the engine (a page loaded anew shows them again), each with the name-taken question it waits on, if any. */
-    @PluginMethod public void filesLive(PluginCall call) { JSArray out = new JSArray(); for (KtFileJobs.Job j : KtFileJobs.jobs.values()) { JSObject o = new JSObject(); o.put("id", j.id); org.json.JSONObject q = j.asking; if (q != null) { try { o.put("asking", JSObject.fromJSONObject(q)); } catch (Exception ignored) {} } out.put(o); } JSObject r = new JSObject(); r.put("jobs", out); call.resolve(r); }
+    @PluginMethod public void filesLive(PluginCall call) { KtFileService.words(getContext(), call.getString("lang", "")); JSArray out = new JSArray(); for (KtFileJobs.Job j : KtFileJobs.jobs.values()) { JSObject o = new JSObject(); o.put("id", j.id); org.json.JSONObject q = j.asking; if (q != null) { try { o.put("asking", JSObject.fromJSONObject(q)); } catch (Exception ignored) {} } out.put(o); } JSObject r = new JSObject(); r.put("jobs", out); call.resolve(r); }
+    private interface FileWork { void run(KtFileJobs.Events ev); }
+    /** A file job on a thread of its own, kept going while the app is left (KtFileWork, KtFileService): its events go to `to` with their speed and time left. */
+    private static void fileWork(String id, String kind, Runnable stop, KtFileJobs.Events to, FileWork w) {
+        KtFileWork.begin(id, kind, stop);
+        new Thread(() -> { try { w.run(KtFileWork.watch(id, to)); } finally { KtFileWork.end(id, "failed", 0, 0); } }, "kt-files-job").start();
+    }
     /** A Files job's event to the page that is there now — the plugin of a page loaded anew, not the one that started it. */
     private static void filesEvent(org.json.JSONObject ev) { KtPlugin p = self; if (p == null) return; try { p.notifyListeners("files", JSObject.fromJSONObject(ev), true); } catch (Exception ignored) {} }
     /** What went wrong last time (written down by the app as it happened, or from Android's record at the start). Given once. */
@@ -887,8 +894,8 @@ public class KtPlugin extends Plugin {
     /** Whether files are there (for «Remove the ones whose files are gone»). */
     @PluginMethod public void exists(PluginCall call) { run(call, () -> { JSArray in = call.getArray("paths"); JSArray out = new JSArray(); if (in != null) for (int i = 0; i < in.length(); i++) out.put(fileOf(in.optString(i, "")).exists()); JSObject r = new JSObject(); r.put("exists", out); call.resolve(r); }); }
     @PluginMethod public void hashFile(PluginCall call) {
-        final File f = fileOf(call.getString("path", ""));
-        bg.execute(() -> { try { java.security.MessageDigest md5 = java.security.MessageDigest.getInstance("MD5"), sha1 = java.security.MessageDigest.getInstance("SHA-1"), sha256 = java.security.MessageDigest.getInstance("SHA-256"); byte[] b = new byte[1 << 16]; try (java.io.InputStream in = new java.io.FileInputStream(f)) { int n; while ((n = in.read(b)) > 0) { md5.update(b, 0, n); sha1.update(b, 0, n); sha256.update(b, 0, n); } } JSObject r = new JSObject(); r.put("md5", hex(md5.digest())); r.put("sha1", hex(sha1.digest())); r.put("sha256", hex(sha256.digest())); r.put("size", f.length()); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } });
+        final File f = fileOf(call.getString("path", "")); final String wid = "hash-" + System.nanoTime(); KtFileWork.begin(wid, "check", null);
+        bg.execute(() -> { try { java.security.MessageDigest md5 = java.security.MessageDigest.getInstance("MD5"), sha1 = java.security.MessageDigest.getInstance("SHA-1"), sha256 = java.security.MessageDigest.getInstance("SHA-256"); byte[] b = new byte[1 << 16]; try (java.io.InputStream in = new java.io.FileInputStream(f)) { int n; while ((n = in.read(b)) > 0) { md5.update(b, 0, n); sha1.update(b, 0, n); sha256.update(b, 0, n); } } JSObject r = new JSObject(); r.put("md5", hex(md5.digest())); r.put("sha1", hex(sha1.digest())); r.put("sha256", hex(sha256.digest())); r.put("size", f.length()); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } finally { KtFileWork.end(wid, "done", 0, 0); } });
     }
     private static String hex(byte[] d) { StringBuilder sb = new StringBuilder(); for (byte x : d) sb.append(String.format("%02x", x)); return sb.toString(); }
     /** The app's icon of the user's choosing on a home-screen shortcut that opens the app (Android lets an app change
@@ -1105,27 +1112,29 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void archiveExtract(PluginCall call) { KtArchive.nameCharset = call.getString("charset", null);
         final String id = call.getString("id", ""); final AtomicBoolean stop = new AtomicBoolean(false); if (!id.isEmpty()) archiveJobs.put(id, stop);
         final File f = fileOf(call.getString("path", "")); final String destS = call.getString("dest", f.getParent()); final File dest = "cache:".equals(destS) ? new File(getContext().getCacheDir(), "archive-view") : fileOf(destS);
+        final String wid = id.isEmpty() ? "arc-" + System.nanoTime() : id; KtFileWork.begin(wid, "extract", () -> stop.set(true));
         final KtArchive.Options o = new KtArchive.Options(); o.inPlace = Boolean.TRUE.equals(call.getBoolean("inPlace", false)) && call.getArray("only") == null; o.deleteAfter = Boolean.TRUE.equals(call.getBoolean("deleteAfter", false)); o.replace = call.getString("replace", "replace"); o.password = call.getString("password", null);
         o.verifyFirst = Boolean.TRUE.equals(call.getBoolean("verifyFirst", false)); try { com.getcapacitor.JSArray only = call.getArray("only"); if (only != null && only.length() > 0) { o.only = new java.util.HashSet<>(); for (int i = 0; i < only.length(); i++) o.only.add(only.getString(i)); } } catch (Exception ignored) {} Double kf = call.getDouble("keepFree"); if (kf != null && kf >= 0) o.keepFree = kf.longValue();
         bg.execute(() -> {
             final long[] last = { 0 };
             try {
                 int n = KtArchive.extract(f, dest, o, new KtArchive.Progress() {
-                    public void on(long done, long total, String file) { long now = System.currentTimeMillis(); if (now - last[0] < 250 && done < total) return; last[0] = now; JSObject ev = new JSObject(); ev.put("id", id); ev.put("done", done); ev.put("total", total); ev.put("file", file); notifyListeners("archiveProgress", ev); }
+                    public void on(long done, long total, String file) { long now = System.currentTimeMillis(); if (now - last[0] < 250 && done < total) return; last[0] = now; JSObject ev = new JSObject(); ev.put("id", id); ev.put("done", done); ev.put("total", total); ev.put("file", file); KtFileWork.paced(wid, ev); notifyListeners("archiveProgress", ev); }
                     public boolean stopped() { return stop.get(); }
                 });
-                JSObject r = new JSObject(); r.put("files", n); r.put("dest", dest.getAbsolutePath()); call.resolve(r);
+                KtFileWork.end(wid, "done", n, 0); KtFileIndex.changed(dest, f); JSObject r = new JSObject(); r.put("files", n); r.put("dest", dest.getAbsolutePath()); call.resolve(r);
             } catch (Exception e) { call.reject(e.getMessage() == null ? e.toString() : e.getMessage(), e); }
-            finally { if (!id.isEmpty()) archiveJobs.remove(id); }
+            finally { KtFileWork.end(wid, stop.get() ? "cancelled" : "failed", 0, 0); if (!id.isEmpty()) archiveJobs.remove(id); }
         });
     }
     /** HatchZip's other verbs: test (read every file, write nothing), restore (give up an extraction in place),
      *  the free space of a folder, and which of an archive's files already exist where it would go. */
-    private KtArchive.Progress progressFor(String id, AtomicBoolean stop) { final long[] last = { 0 }; return new KtArchive.Progress() { public void on(long done, long total, String file) { long now = System.currentTimeMillis(); if (now - last[0] < 250 && done < total) return; last[0] = now; JSObject ev = new JSObject(); ev.put("id", id); ev.put("done", done); ev.put("total", total); ev.put("file", file); notifyListeners("archiveProgress", ev); } public boolean stopped() { return stop.get(); } }; }
+    private KtArchive.Progress progressFor(String id, AtomicBoolean stop) { final long[] last = { 0 }; return new KtArchive.Progress() { public void on(long done, long total, String file) { long now = System.currentTimeMillis(); if (now - last[0] < 250 && done < total) return; last[0] = now; JSObject ev = new JSObject(); ev.put("id", id); ev.put("done", done); ev.put("total", total); ev.put("file", file); KtFileWork.paced(id, ev); notifyListeners("archiveProgress", ev); } public boolean stopped() { return stop.get(); } }; }
     @PluginMethod public void archiveTest(PluginCall call) { KtArchive.nameCharset = call.getString("charset", null);
         final String id = call.getString("id", ""); final AtomicBoolean stop = new AtomicBoolean(false); if (!id.isEmpty()) archiveJobs.put(id, stop);
         final File f = fileOf(call.getString("path", ""));
-        bg.execute(() -> { try { call.resolve(new JSObject(KtArchive.test(f, call.getString("password", null), progressFor(id, stop)).toString())); } catch (Exception e) { call.reject(String.valueOf(e.getMessage()), e); } finally { archiveJobs.remove(id); } });
+        KtFileWork.begin(id, "test", () -> stop.set(true));
+        bg.execute(() -> { try { call.resolve(new JSObject(KtArchive.test(f, call.getString("password", null), progressFor(id, stop)).toString())); } catch (Exception e) { call.reject(String.valueOf(e.getMessage()), e); } finally { KtFileWork.end(id, "done", 0, 0); archiveJobs.remove(id); } });
     }
     @PluginMethod public void archiveRestore(PluginCall call) { final File f = fileOf(call.getString("path", "")); bg.execute(() -> { try { JSObject r = new JSObject(); r.put("left", KtArchive.restore(f)); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage()), e); } }); }
     @PluginMethod public void archiveFree(PluginCall call) { File d = fileOf(call.getString("dir", "")); while (d != null && !d.exists()) d = d.getParentFile(); JSObject r = new JSObject(); r.put("free", d == null ? -1 : d.getUsableSpace()); call.resolve(r); }
@@ -1151,13 +1160,14 @@ public class KtPlugin extends Plugin {
         final String id = call.getString("id", ""); final AtomicBoolean stop = new AtomicBoolean(false); if (!id.isEmpty()) archiveJobs.put(id, stop);
         final File out = fileOf(call.getString("out", "")); final java.util.List<File> ins = new java.util.ArrayList<>();
         try { JSArray a = call.getArray("inputs"); for (int i = 0; i < a.length(); i++) ins.add(fileOf(a.getString(i))); } catch (Exception e) { call.reject("inputs"); return; }
+        final String wid = id.isEmpty() ? "arc-" + System.nanoTime() : id; KtFileWork.begin(wid, "pack", () -> stop.set(true));
         bg.execute(() -> {
             final long[] last = { 0 };
             final KtArchive.MakeOptions mo = new KtArchive.MakeOptions(); mo.format = call.getString("format", "zip"); mo.level = call.getInt("level", 6); mo.password = call.getString("password", null); mo.deleteAfter = Boolean.TRUE.equals(call.getBoolean("deleteAfter", false)); mo.comment = call.getString("comment", null); mo.splitMb = call.getInt("splitMb", 0);
-            try { int n = KtArchive.create(out, ins, mo, new KtArchive.Progress() { public void on(long done, long total, String file) { long now = System.currentTimeMillis(); if (now - last[0] < 250 && done < total) return; last[0] = now; JSObject ev = new JSObject(); ev.put("id", id); ev.put("done", done); ev.put("total", total); ev.put("file", file); notifyListeners("archiveProgress", ev); } public boolean stopped() { return stop.get(); } });
-                JSObject r = new JSObject(); r.put("files", n); r.put("path", out.getAbsolutePath()); r.put("size", out.length()); call.resolve(r);
+            try { int n = KtArchive.create(out, ins, mo, new KtArchive.Progress() { public void on(long done, long total, String file) { long now = System.currentTimeMillis(); if (now - last[0] < 250 && done < total) return; last[0] = now; JSObject ev = new JSObject(); ev.put("id", id); ev.put("done", done); ev.put("total", total); ev.put("file", file); KtFileWork.paced(wid, ev); notifyListeners("archiveProgress", ev); } public boolean stopped() { return stop.get(); } });
+                KtFileWork.end(wid, "done", n, 0); ins.add(out); KtFileIndex.changed(ins); JSObject r = new JSObject(); r.put("files", n); r.put("path", out.getAbsolutePath()); r.put("size", out.length()); call.resolve(r);
             } catch (Exception e) { call.reject(e.getMessage() == null ? e.toString() : e.getMessage(), e); }
-            finally { if (!id.isEmpty()) archiveJobs.remove(id); }
+            finally { KtFileWork.end(wid, stop.get() ? "cancelled" : "failed", 0, 0); if (!id.isEmpty()) archiveJobs.remove(id); }
         });
     }
     /** A file picked by the user (an archive to open), copied into the app's files when it is a content URI. */
@@ -1204,7 +1214,7 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void vfsRename(PluginCall call) { final String path = call.getString("path", ""), name = call.getString("name", ""); bg.execute(() -> { try { KtVfs.rename(getContext(), path, name); call.resolve(); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
     @PluginMethod public void vfsJob(PluginCall call) {
         final String id = call.getString("id", "vj" + System.currentTimeMillis()), op = call.getString("op", "down"), dest = call.getString("dest", "/"); final java.util.List<String> paths = strings(call.getArray("paths")); final boolean del = Boolean.TRUE.equals(call.getBoolean("deleteAfter", false));
-        new Thread(() -> KtVfs.transfer(getContext(), id, op, paths, dest, del, (ev) -> { try { notifyListeners("files", JSObject.fromJSONObject(ev), true); } catch (Exception ignored) {} }), "kt-vfs-job").start();
+        fileWork(id, op.equals("up") ? "upload" : "download", () -> KtRemote.cancel(id), KtPlugin::filesEvent, (ev) -> KtVfs.transfer(getContext(), id, op, paths, dest, del, ev::on));
         JSObject r = new JSObject(); r.put("id", id); call.resolve(r);
     }
     /** Root only: chmod / chown / a symbolic link / a mount remounted; `cmd` is one of those with its arguments checked here. */
@@ -1246,7 +1256,7 @@ public class KtPlugin extends Plugin {
         final java.util.List<File> paths = new java.util.ArrayList<>(); JSArray a = call.getArray("paths"); if (a != null) for (int i = 0; i < a.length(); i++) paths.add(fileOf(a.optString(i, "")));
         if (pw.isEmpty()) { call.reject("password"); return; }
         final java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean(); vaultJobs.put(id, stop);
-        new Thread(() -> { try { KtVault.run(id, lock, paths, pw, del, stop, (ev) -> { try { notifyListeners("files", JSObject.fromJSONObject(ev), true); } catch (Exception ignored) {} }); } finally { vaultJobs.remove(id); } }, "kt-vault").start();
+        fileWork(id, lock ? "lock" : "unlock", () -> stop.set(true), KtPlugin::filesEvent, (ev) -> { try { KtVault.run(id, lock, paths, pw, del, stop, ev::on); } finally { vaultJobs.remove(id); } });
         JSObject r = new JSObject(); r.put("id", id); call.resolve(r);
     }
     @PluginMethod public void vaultCancel(PluginCall call) { java.util.concurrent.atomic.AtomicBoolean b = vaultJobs.get(call.getString("id", "")); if (b != null) b.set(true); call.resolve(); }
@@ -1285,7 +1295,7 @@ public class KtPlugin extends Plugin {
     /** down: remote `paths` into the local folder `dest`; up: local `paths` into the remote folder `dest`. Progress and the end on «files» with `id`. */
     @PluginMethod public void remoteJob(PluginCall call) {
         final String id = call.getString("id", "rj" + System.currentTimeMillis()), op = call.getString("op", "down"), conn = call.getString("conn", ""), dest = call.getString("dest", "/"); final java.util.List<String> paths = strings(call.getArray("paths")); final boolean del = Boolean.TRUE.equals(call.getBoolean("deleteAfter", false));
-        new Thread(() -> KtRemote.transfer(getContext(), id, op, conn, paths, dest, del, (ev) -> { try { notifyListeners("files", JSObject.fromJSONObject(ev), true); } catch (Exception ignored) {} }), "kt-remote-job").start();
+        fileWork(id, op.equals("up") ? "upload" : "download", () -> KtRemote.cancel(id), KtPlugin::filesEvent, (ev) -> KtRemote.transfer(getContext(), id, op, conn, paths, dest, del, ev::on));
         JSObject r = new JSObject(); r.put("id", id); call.resolve(r);
     }
     @PluginMethod public void remoteCancel(PluginCall call) { KtRemote.cancel(call.getString("id", "")); call.resolve(); }
@@ -1321,7 +1331,7 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void remoteScanStop(PluginCall call) { scanStop.set(true); call.resolve(); }
 
     /* ---------- the Files add-on: folders of the device (see KtFiles) ---------- */
-    @PluginMethod public void filesList(PluginCall call) { final File d = fileOf(call.getString("path", "")); final boolean counts = Boolean.TRUE.equals(call.getBoolean("counts", false)), hidden = Boolean.TRUE.equals(call.getBoolean("hidden", false)); bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtFiles.list(d, counts, hidden))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
+    @PluginMethod public void filesList(PluginCall call) { final File d = fileOf(call.getString("path", "")); final boolean counts = Boolean.TRUE.equals(call.getBoolean("counts", false)), hidden = Boolean.TRUE.equals(call.getBoolean("hidden", false)); final int skip = Math.max(0, call.getInt("skip", 0)); bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtFiles.list(d, counts, hidden, skip))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
     @PluginMethod public void filesCounts(PluginCall call) { final JSArray ps = call.getArray("paths", new JSArray()); final boolean hidden = Boolean.TRUE.equals(call.getBoolean("hidden", false)); bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtFiles.counts(ps, hidden))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
     @PluginMethod public void filesRoots(PluginCall call) { bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtFiles.roots(getContext(), engine().defaultDir()))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
     private final java.util.Map<String, java.util.concurrent.atomic.AtomicBoolean> statRuns = new java.util.concurrent.ConcurrentHashMap<>();
@@ -1359,39 +1369,62 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void appsBackup(PluginCall call) { final String pkg = call.getString("pkg", ""); final File dest = fileOf(call.getString("dest", "")); bg.execute(() -> { try { JSObject r = new JSObject(); r.put("path", KtApps.backup(getContext(), pkg, dest).getAbsolutePath()); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
     @PluginMethod public void appsAct(PluginCall call) { final String pkg = call.getString("pkg", ""); final String what = call.getString("what", ""); try { if ("launch".equals(what)) KtApps.launch(getContext(), pkg); else if ("info".equals(what)) KtApps.info(getContext(), pkg); else if ("uninstall".equals(what)) KtApps.uninstall(getContext(), pkg); else { call.reject("what"); return; } call.resolve(); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }
     @PluginMethod public void filesDecode(PluginCall call) { final File f = fileOf(call.getString("path", "")); bg.execute(() -> { try { JSObject r = new JSObject(); r.put("path", KtFiles.decode(getContext(), f).getAbsolutePath()); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
-    @PluginMethod public void filesThumb(PluginCall call) { final File f = fileOf(call.getString("path", "")); final int px = call.getInt("px", 160); bg.execute(() -> { JSObject r = new JSObject(); r.put("url", KtFiles.thumb(getContext(), f, px)); call.resolve(r); }); }
+    /** A small picture of a file: { url } (a data: address), or with `file` { path } — a file of the cache, for the page to show by its address. */
+    @PluginMethod public void filesThumb(PluginCall call) { final File f = fileOf(call.getString("path", "")); final int px = call.getInt("px", 160); final boolean file = Boolean.TRUE.equals(call.getBoolean("file", false)); bg.execute(() -> { JSObject r = new JSObject(); if (file) { File t = KtFiles.thumbPicture(getContext(), f, px); r.put("path", t == null ? null : t.getAbsolutePath()); } else r.put("url", KtFiles.thumb(getContext(), f, px)); call.resolve(r); }); }
     @PluginMethod public void filesMkdir(PluginCall call) { bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtFiles.mkdir(fileOf(call.getString("path", ""))))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
-    @PluginMethod public void filesRename(PluginCall call) { bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtFiles.rename(fileOf(call.getString("path", "")), call.getString("name", "")))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
-    @PluginMethod public void filesSearch(PluginCall call) { final File d = fileOf(call.getString("path", "")); final String q = call.getString("q", ""); final boolean hidden = Boolean.TRUE.equals(call.getBoolean("hidden", false)); bg.execute(() -> { try { JSObject r = new JSObject(); r.put("entries", new JSArray(KtFiles.search(d, q, hidden, null).toString())); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
+    @PluginMethod public void filesRename(PluginCall call) { bg.execute(() -> { try { File f = fileOf(call.getString("path", "")); JSONObject t = KtFiles.rename(f, call.getString("name", "")); KtFileScan.told(getContext(), java.util.Collections.singletonList(f), java.util.Collections.singletonList(new File(t.optString("path")))); call.resolve(JSObject.fromJSONObject(t)); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
+    private final java.util.Map<String, java.util.concurrent.atomic.AtomicBoolean> searches = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The phone's file index (KtFileIndex): `what` = open, set { on }, or a question of the library's with its `args` (JSON text); the answer is one text the page reads itself (thousands of rows). */
+    @PluginMethod public void filesIndex(PluginCall call) {
+        final String what = call.getString("what", "status"), args = call.getString("args", "{}"); final boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        bg.execute(() -> { try { JSObject r = new JSObject(); if ("set".equals(what)) KtFileScan.indexSwitch(getContext(), on); r.put("text", "open".equals(what) || "set".equals(what) ? KtFileScan.indexOpen(getContext()) : KtFileIndex.ask(what, args)); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } });
+    }
+    /** Files and folders by name below `path` (from the index when it can say, else the folders walked: KtFileWalk). With an `id`, a new search stops the one of that id before it, as filesSearchStop does. */
+    @PluginMethod public void filesSearch(PluginCall call) {
+        final File d = fileOf(call.getString("path", "")); final String q = call.getString("q", ""), id = call.getString("id", ""); final boolean hidden = Boolean.TRUE.equals(call.getBoolean("hidden", false)); final int limit = Math.max(1, Math.min(5000, call.getInt("limit", 400)));
+        final java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean(); if (!id.isEmpty()) { java.util.concurrent.atomic.AtomicBoolean old = searches.put(id, stop); if (old != null) old.set(true); }
+        bg.execute(() -> { try { JSObject r = new JSObject(); JSONArray got = KtFileIndex.search(d, q, hidden, limit); r.put("entries", new JSArray((got != null ? got : KtFileWalk.search(d, q, hidden, limit, stop)).toString())); if (stop.get()) r.put("stopped", true); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } finally { if (!id.isEmpty()) searches.remove(id, stop); } });
+    }
+    @PluginMethod public void filesSearchStop(PluginCall call) { java.util.concurrent.atomic.AtomicBoolean s = searches.remove(call.getString("id", "")); if (s != null) s.set(true); call.resolve(); }
     @PluginMethod public void filesHead(PluginCall call) { final File f = fileOf(call.getString("path", "")); final int max = call.getInt("max", 200000); bg.execute(() -> { try { JSObject r = new JSObject(); r.put("text", KtFiles.head(f, max)); r.put("size", f.length()); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
     /** A job — copy, move or delete `paths` (into `dest`) — run in the background; its progress, its questions (a name taken) and its end come as «files» events with its id. */
     @PluginMethod public void filesJob(PluginCall call) {
         final String id = call.getString("id", String.valueOf(System.currentTimeMillis())); final String op = call.getString("op", "copy"); final String conflict = call.getString("conflict", "ask");
         final java.util.List<File> paths = new java.util.ArrayList<>(); JSArray a = call.getArray("paths"); if (a != null) for (int i = 0; i < a.length(); i++) paths.add(fileOf(a.optString(i, "")));
         final File dest = call.getString("dest", null) == null ? null : fileOf(call.getString("dest", ""));
-        new Thread(() -> KtFiles.run(id, op, paths, dest, conflict, KtPlugin::filesEvent), "kt-files-job").start();
+        fileWork(id, op, () -> KtFiles.cancel(id), (ev) -> { if (!"progress".equals(ev.optString("status")) && !"conflict".equals(ev.optString("status"))) KtFileScan.after(getContext(), op, paths, ev); filesEvent(ev); }, (ev) -> KtFiles.run(id, op, paths, dest, conflict, ev::on));
         JSObject r = new JSObject(); r.put("id", id); call.resolve(r);
     }
     @PluginMethod public void filesCollection(PluginCall call) { final String kind = call.getString("kind", "recent"); final int limit = call.getInt("limit", 500); bg.execute(() -> { try { JSObject r = new JSObject(); r.put("entries", new JSArray(KtFiles.collection(getContext(), kind, limit).toString())); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
-    @PluginMethod public void filesTrash(PluginCall call) { final java.util.List<File> paths = new java.util.ArrayList<>(); JSArray a = call.getArray("paths"); if (a != null) for (int i = 0; i < a.length(); i++) paths.add(fileOf(a.optString(i, ""))); bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtFiles.trash(getContext(), paths, null))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
+    @PluginMethod public void filesTrash(PluginCall call) { final java.util.List<File> paths = new java.util.ArrayList<>(); JSArray a = call.getArray("paths"); if (a != null) for (int i = 0; i < a.length(); i++) paths.add(fileOf(a.optString(i, ""))); bg.execute(() -> { try { JSONObject t = KtFiles.trash(getContext(), paths, null); KtFileIndex.binned(paths, KtFiles.TRASH); KtFileScan.told(getContext(), paths, new java.util.ArrayList<>()); call.resolve(JSObject.fromJSONObject(t)); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
     @PluginMethod public void filesTrashList(PluginCall call) { bg.execute(() -> { try { JSObject r = new JSObject(); r.put("items", new JSArray(KtFiles.trashList(getContext()).toString())); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
-    @PluginMethod public void filesTrashRestore(PluginCall call) { final File slot = fileOf(call.getString("slot", "")); bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtFiles.trashRestore(slot))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
-    @PluginMethod public void filesTrashEmpty(PluginCall call) { final java.util.List<File> slots = call.getArray("slots") == null ? null : new java.util.ArrayList<>(); JSArray a = call.getArray("slots"); if (a != null) for (int i = 0; i < a.length(); i++) slots.add(fileOf(a.optString(i, ""))); final long older = call.getInt("olderThanDays", 0) * 86400000L; bg.execute(() -> { try { JSObject r = new JSObject(); r.put("n", KtFiles.trashEmpty(getContext(), slots, older)); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
+    @PluginMethod public void filesTrashRestore(PluginCall call) { final File slot = fileOf(call.getString("slot", "")); bg.execute(() -> { try { JSONObject t = KtFiles.trashRestore(slot); KtFileIndex.changed(slot); KtFileScan.told(getContext(), new java.util.ArrayList<>(), java.util.Collections.singletonList(new File(t.optString("path")))); call.resolve(JSObject.fromJSONObject(t)); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
+    @PluginMethod public void filesTrashEmpty(PluginCall call) { final java.util.List<File> slots = call.getArray("slots") == null ? null : new java.util.ArrayList<>(); JSArray a = call.getArray("slots"); if (a != null) for (int i = 0; i < a.length(); i++) slots.add(fileOf(a.optString(i, ""))); final long older = call.getInt("olderThanDays", 0) * 86400000L; bg.execute(() -> { try { JSObject r = new JSObject(); r.put("n", KtFiles.trashEmpty(getContext(), slots, older)); KtFileIndex.binned(new java.util.ArrayList<>(), KtFiles.TRASH); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
     @PluginMethod public void filesMeta(PluginCall call) { final File f = fileOf(call.getString("path", "")); bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtFiles.meta(getContext(), f))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
-    @PluginMethod public void filesWrite(PluginCall call) { final File f = fileOf(call.getString("path", "")); final String text = call.getString("text", ""); bg.execute(() -> { try { KtFiles.write(f, text); JSObject r = new JSObject(); r.put("size", f.length()); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
+    @PluginMethod public void filesWrite(PluginCall call) { final File f = fileOf(call.getString("path", "")); final String text = call.getString("text", ""); bg.execute(() -> { try { KtFiles.write(f, text); KtFileIndex.changed(f); JSObject r = new JSObject(); r.put("size", f.length()); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
     /** A picture set as the wallpaper (the system's chooser when it has one: home, lock or both). */
     @PluginMethod public void filesWallpaper(PluginCall call) {
         try { File f = fileOf(call.getString("path", "")); Uri u = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f); Intent i = android.app.WallpaperManager.getInstance(getContext()).getCropAndSetWallpaperIntent(u); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION); getContext().startActivity(i); call.resolve(); }
         catch (Exception e) { try { File f = fileOf(call.getString("path", "")); android.app.WallpaperManager.getInstance(getContext()).setStream(new java.io.FileInputStream(f)); call.resolve(); } catch (Exception e2) { call.reject(String.valueOf(e2.getMessage())); } }
     }
-    private final java.util.concurrent.atomic.AtomicBoolean analyzeStop = new java.util.concurrent.atomic.AtomicBoolean();
-    @PluginMethod public void filesAnalyze(PluginCall call) { final File root = fileOf(call.getString("path", "")); analyzeStop.set(false); new Thread(() -> { try { call.resolve(JSObject.fromJSONObject(KtFiles.analyze(root, analyzeStop, (ev) -> { try { notifyListeners("files", JSObject.fromJSONObject(ev), true); } catch (Exception ignored) {} }))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }, "kt-analyze").start(); }
+    /** The run under way (one at a time: a new one stops the one before it, and a Cancel stops the one it was meant for). */
+    private volatile java.util.concurrent.atomic.AtomicBoolean analyzeStop = new java.util.concurrent.atomic.AtomicBoolean();
+    private interface Analysis { JSONObject of(File root, java.util.concurrent.atomic.AtomicBoolean stop, KtFileJobs.Events ev) throws Exception; }
+    private void analysis(PluginCall call, String kind, Analysis what) {
+        final String wid = kind + "-" + System.nanoTime();
+        final File root = fileOf(call.getString("path", "")); final java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean(); analyzeStop.set(true); analyzeStop = stop;
+        KtFileWork.begin(wid, kind, () -> stop.set(true));
+        new Thread(() -> { try { call.resolve(JSObject.fromJSONObject(what.of(root, stop, (ev) -> { KtFileWork.paced(wid, ev); filesEvent(ev); }))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } finally { KtFileWork.end(wid, "done", 0, 0); } }, "kt-analyze").start();
+    }
+    /** What takes the room below `path` (KtFileWalk.analyze); the doubles are asked for apart: they read the files. */
+    @PluginMethod public void filesAnalyze(PluginCall call) { analysis(call, "analyze", KtFileWalk::analyze); }
+    @PluginMethod public void filesDuplicates(PluginCall call) { analysis(call, "duplicates", KtFileWalk::duplicates); }
     @PluginMethod public void filesAnalyzeStop(PluginCall call) { analyzeStop.set(true); call.resolve(); }
     @PluginMethod public void filesCancel(PluginCall call) { KtFiles.cancel(call.getString("id", "")); call.resolve(); }
     @PluginMethod public void filesAnswer(PluginCall call) { KtFiles.answer(call.getString("id", ""), call.getString("answer", "skip")); call.resolve(); }
     // (Stage M5: the Rust engine's journals — the list, a job cut short resumed or rolled back, a finished one undone.)
     @PluginMethod public void filesJournals(PluginCall call) { bg.execute(() -> { try { JSObject r = new JSObject(); r.put("items", new JSArray(KtFileExec.journals().toString())); call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
-    @PluginMethod public void filesJournalResume(PluginCall call) { final String jid = call.getString("journal", ""); final String id = call.getString("id", "resume-" + System.currentTimeMillis()); new Thread(() -> KtFileExec.resume(jid, id, KtPlugin::filesEvent), "kt-files-resume").start(); JSObject r = new JSObject(); r.put("id", id); call.resolve(r); }
+    @PluginMethod public void filesJournalResume(PluginCall call) { final String jid = call.getString("journal", ""); final String id = call.getString("id", "resume-" + System.currentTimeMillis()); fileWork(id, "copy", () -> KtFiles.cancel(id), (ev) -> { if (!"progress".equals(ev.optString("status")) && !"conflict".equals(ev.optString("status"))) KtFileScan.after(getContext(), "copy", new java.util.ArrayList<>(), ev); filesEvent(ev); }, (ev) -> KtFileExec.resume(jid, id, ev)); JSObject r = new JSObject(); r.put("id", id); call.resolve(r); }
     @PluginMethod public void filesJournalRollback(PluginCall call) { final String jid = call.getString("journal", ""); final boolean undo = Boolean.TRUE.equals(call.getBoolean("undo", false)); bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtFileExec.rollback(jid, undo))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
     @PluginMethod public void filesJournalDismiss(PluginCall call) { final String jid = call.getString("journal", ""); bg.execute(() -> { JSObject r = new JSObject(); r.put("ok", KtFileExec.dismiss(jid)); call.resolve(r); }); }
     /** Whether the app may read the whole storage (All files access), and the system's page to grant it. */
@@ -1554,11 +1587,18 @@ public class KtPlugin extends Plugin {
         final String s = call.getString("uri", ""), path = call.getString("path", null); final byte[] bytes = android.util.Base64.decode(call.getString("b64", ""), android.util.Base64.DEFAULT);
         bg.execute(() -> {
             try {
-                if (path != null) { File f = fileOf(path); File tmp = new File(f.getParentFile(), "." + f.getName() + ".kt-tmp"); try (java.io.FileOutputStream os = new java.io.FileOutputStream(tmp)) { os.write(bytes); os.getFD().sync(); } if (!tmp.renameTo(f)) { tmp.delete(); throw new java.io.IOException("cannot write"); } }
-                else try (java.io.OutputStream os = getContext().getContentResolver().openOutputStream(Uri.parse(s), "wt")) { if (os == null) throw new java.io.IOException("unwritable"); os.write(bytes); }
+                if (path != null) KtFileJobs.write(fileOf(path), bytes);
+                else writeLink(Uri.parse(s), bytes);
                 JSObject r = new JSObject(); r.put("size", bytes.length); call.resolve(r);
             } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
         });
+    }
+    /** Another app's document written over. It has no «write beside, then rename»: what it held is read first and put back when the write fails half way. */
+    private void writeLink(Uri u, byte[] bytes) throws java.io.IOException {
+        byte[] was = null; android.content.ContentResolver cr = getContext().getContentResolver();
+        try (java.io.InputStream in = cr.openInputStream(u)) { if (in != null) { java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0 && bo.size() <= 20 << 20) bo.write(b, 0, n); if (bo.size() <= 20 << 20) was = bo.toByteArray(); } } catch (Exception ignored) { /* (a link that can only be written) */ }
+        try (java.io.OutputStream os = cr.openOutputStream(u, "wt")) { if (os == null) throw new java.io.IOException("unwritable"); os.write(bytes); os.flush(); }
+        catch (java.io.IOException | RuntimeException e) { if (was != null) try (java.io.OutputStream os = cr.openOutputStream(u, "wt")) { if (os != null) os.write(was); } catch (Exception ignored) { /* (told by the first failure) */ } throw e; }
     }
     /** A link the web view can show (a picture handed in that is not a file here): through the app's stream server. */
     @PluginMethod public void contentUrl(PluginCall call) { run(call, () -> { JSObject r = new JSObject(); r.put("url", engine().stream().contentUrl(call.getString("uri", ""))); call.resolve(r); }); }
@@ -1631,7 +1671,7 @@ public class KtPlugin extends Plugin {
         /* `uris`: save only those (and take only those off the list); without it, everything pending. */
         final JSArray want = call.getArray("uris"); final java.util.Set<String> only = want == null ? null : new java.util.HashSet<String>();
         if (want != null) for (int i = 0; i < want.length(); i++) only.add(want.optString(i, ""));
-        sharedSaving++;
+        sharedSaving++; final String wid = "shared-" + System.nanoTime(); KtFileWork.begin(wid, "copy", null);
         bg.execute(() -> {
           try {
             JSArray saved = new JSArray(); JSArray failed = new JSArray(); java.util.List<Uri> us = new java.util.ArrayList<>(); synchronized (shared) { for (Uri x : shared) if (only == null || only.contains(x.toString())) us.add(x); }
@@ -1640,7 +1680,7 @@ public class KtPlugin extends Plugin {
             if (clear) { if (only == null) shared.clear(); else synchronized (shared) { shared.removeAll(done); } }
             JSObject r = new JSObject(); r.put("saved", saved); r.put("failed", failed); r.put("dir", dir.getAbsolutePath()); call.resolve(r);
           } catch (Throwable t) { call.reject(String.valueOf(t.getMessage())); }
-          finally { sharedSaving--; }
+          finally { sharedSaving--; KtFileWork.end(wid, "done", 0, 0); }
         });
     }
     /** Some of the pending files dropped from the list (the sheet's remove button). */
@@ -1826,6 +1866,9 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void relayOpen(PluginCall call) { run(call, () -> call.resolve(obj(engine().stream().relayOpen(call.getData())))); }
     @PluginMethod public void relayClose(PluginCall call) { run(call, () -> { JSObject r = new JSObject(); r.put("closed", engine().stream().relayClose(call.getString("token", ""))); call.resolve(r); }); }
     @PluginMethod public void relayStatus(PluginCall call) { run(call, () -> call.resolve(obj(engine().stream().relayStatus(call.getString("token", ""))))); }
+    /** Casting to a television (KtCast over the shared Rust engine): cast({ m, o }) → { r }; castAvailable() → { ok }. */
+    @PluginMethod public void cast(PluginCall call) { run(call, () -> { JSObject r = new JSObject(); r.put("r", KtCast.call(getContext(), call.getString("m", ""), call.getObject("o", new JSObject()))); call.resolve(r); }); }
+    @PluginMethod public void castAvailable(PluginCall call) { run(call, () -> { JSObject r = new JSObject(); r.put("ok", KtCast.available()); call.resolve(r); }); }
     /** A path another app may be given: not inside this app's own folders (its data, cache, files, external private ones). */
     private boolean shareable(File f) {
         try {
@@ -2045,8 +2088,8 @@ public class KtPlugin extends Plugin {
     }
     /* ---------- yt-dlp (the video add-on): what a page offers, its version, and updating it ---------- */
     @PluginMethod public void videoInfo(PluginCall call) {
-        final String url = call.getString("url", ""); final boolean playlist = Boolean.TRUE.equals(call.getBoolean("playlist", false)); final String jar = call.getString("cookieJar", ""); final String token = call.getString("token", "");
-        bg.execute(() -> { try { JSObject r = new JSObject(); r.put("json", KtVideo.info(getContext(), url, playlist, jar, token)); if (!playlist) r.put("infoId", KtVideo.infoId(url, false, jar)); call.resolve(r); } catch (Throwable e) { call.reject(KtVideo.lastError(e.getMessage())); } });
+        final String url = call.getString("url", ""); final boolean playlist = Boolean.TRUE.equals(call.getBoolean("playlist", false)); final String jar = call.getString("cookieJar", ""); final String token = call.getString("token", ""), items = call.getString("items", "");
+        bg.execute(() -> { try { JSObject r = new JSObject(); r.put("json", KtVideo.info(getContext(), url, playlist, jar, token, items)); if (!playlist) r.put("infoId", KtVideo.infoId(url, false, jar)); call.resolve(r); } catch (Throwable e) { call.reject(KtVideo.lastError(e.getMessage())); } });
     }
     /** The look under the page's token stopped (the Add sheet moved on, or «Try again»). */
     @PluginMethod public void videoInfoCancel(PluginCall call) { JSObject r = new JSObject(); r.put("cancelled", KtVideo.cancelInfo(call.getString("token", ""))); call.resolve(r); }

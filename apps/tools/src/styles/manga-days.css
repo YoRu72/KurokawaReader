@@ -153,7 +153,7 @@ html.pc .mgd-menu .dest-row:hover { background: color-mix(in srgb, var(--md-on-s
 .mgd-flags { display: flex; gap: 8px; margin-inline: -16px; padding: 0 16px 10px; overflow-x: auto; scrollbar-width: none; } .mgd-flags::-webkit-scrollbar { display: none; }
 .mgd-flags[hidden], .mgd-under[hidden] { display: none; }
 .mgd-flag { flex: none; height: 48px; border-radius: 14px; }
-.mgd-cats .switch-row { min-height: 52px; padding-inline: 12px; } html.pc .mgd-cats { min-width: 280px; } html.pc .mgd-cats .switch-row { min-height: 42px; }
+.mgd-cats .switch-row { min-height: 52px; padding-inline: 12px; } html[dir='rtl'] .mgd-cats .grow { text-align: right; } html.pc .mgd-cats { min-width: 280px; } html.pc .mgd-cats .switch-row { min-height: 42px; }
 .mgd-check { font: 500 14px/1.45 var(--font-ui); color: var(--md-on-surface); border-radius: 18px; background: var(--md-surface-container); padding: 12px 8px 12px 16px; margin-bottom: 6px; }
 [dir='rtl'] .mgd-check { padding: 12px 16px 12px 8px; }
 .mgd-check[hidden] { display: none; } .mgd-check:has(.mgd-warn) { padding-bottom: 2px; }
@@ -190,7 +190,7 @@ html.pc .mgd-updates .mgd-row { height: 100px; } html.pc .mgd-updates .mgd-row .
 html.pc .mgd-updates .mgd-row > :is(.icon-btn, .mgd-dl) { margin-inline-end: 0; width: 40px; } html.pc .mgd-updates .mgd-play { cursor: pointer; margin-inline: 8px 4px; } html.pc .mgd-updates .mgd-row:has(.mgd-go:hover) .mgd-play, html.pc .mgd-updates .mgd-play:hover { background: var(--md-primary); color: var(--md-on-primary); }
 .mgd-group { flex: none; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13.5px/1.4 var(--font-ui); color: var(--md-on-surface-variant); margin-inline: 12px 4px; }
 html.pc .mgd-many { margin-inline-end: 0; } html.pc .mgd-many:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
-html.pc .mgd-lines { padding-inline: 82px 10px; } html.pc .mgd-l { border-top-color: var(--desk-hair, var(--md-outline-variant)); } html.pc .mgd-l:first-child { border-top-color: transparent; } html.pc .mgd-l .mgd-dl { margin: 0; width: 40px; height: 40px; }
+html.pc .mgd-lines { padding-inline: 82px 54px; } html.pc .mgd-l { border-top-color: var(--desk-hair, var(--md-outline-variant)); } html.pc .mgd-l:first-child { border-top-color: transparent; } html.pc .mgd-l .mgd-dl { margin: 0; width: 40px; height: 40px; }
 html.pc .mgd-lgo { flex-direction: row; align-items: center; justify-content: flex-start; gap: 16px; } html.pc .mgd-lgo > :first-child { flex: 1; } html.pc .mgd-lgo:hover { color: var(--md-primary); }
 .mgd-side { position: sticky; top: 0; padding: 12px 0 24px; display: flex; flex-direction: column; gap: 22px; }
 .mgd-side .mgd-check { padding: 18px; margin: 0; display: flex; flex-direction: column; gap: 14px; background: var(--mgd-card); box-shadow: var(--mgd-hair); } .mgd-side .mgd-check .btn { min-height: 44px; } .mgd-side .mgd-check > .mgd-bar { margin: 0; } .mgd-side .mgd-check .mgd-crow { flex-wrap: wrap; } .mgd-side .mgd-check:has(.mgd-warn) { padding-bottom: 8px; gap: 10px; } .mgd-side .mgd-warn { gap: 8px; font-size: 13.5px; width: calc(100% + 16px); margin-inline: -8px; padding-inline: 4px; border-radius: 12px; }

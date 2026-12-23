@@ -1,6 +1,6 @@
 // The Files page's jobs — copy, move, delete — and rename, in plain std: the port of the Android app's
 // native/android/KtFileJobs.java, rule for rule, with the same events, so the page (src/views/files.ts) reads a
-// computer's jobs exactly as a phone's. Std only, checked alone: `rustc --edition 2021 --test filejobs.rs` (the tests
+// computer's jobs exactly as a phone's. Std only: `cargo test --lib filejobs` (the tests
 // are tests/native/FilesT.java's, on temp folders, with a second volume where /dev/shm is one).
 //
 // The rule of a move: a source item is removed only when that item itself was copied whole (its size checked) to a
@@ -12,7 +12,8 @@
 // through.
 //
 // Events (one JSON object each, Event::to_json — the shell sends them to the page as «kt:files»):
-//   { id, status: 'progress', done, total, files, ofFiles, name }               at most every 200 ms, and after each file
+//   { id, status: 'progress', done, total, files, ofFiles, name, speed?, eta? }  at most every 200 ms, and after each file
+//                                                                    (speed: bytes a second, eta: seconds left — transferpace.rs)
 //   { id, status: 'conflict', from, to, size, existingSize, mtime, existingMtime, dir }   then the job waits for answer()
 //   { id, status: 'done' | 'cancelled', done, total, files, failed: [«name: why»], skipped, left?, remaining? }
 //   { id, status: 'failed', message }
@@ -23,6 +24,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use crate::transferpace::Pace;
 
 /* ---------- the events ---------- */
 
@@ -35,6 +38,8 @@ pub struct Event {
     pub total: Option<u64>,
     pub files: Option<u64>,
     pub of_files: Option<u64>,
+    pub speed: Option<u64>,
+    pub eta: Option<u64>,
     pub name: Option<String>,
     pub from: Option<String>,
     pub to: Option<String>,
@@ -89,6 +94,8 @@ impl Event {
         num("total", self.total);
         num("files", self.files);
         num("ofFiles", self.of_files);
+        num("speed", self.speed);
+        num("eta", self.eta);
         num("size", self.size);
         num("existingSize", self.existing_size);
         num("mtime", self.mtime);
@@ -249,6 +256,38 @@ pub fn cancel(id: &str) {
             g.push((id.to_string(), Instant::now()));
         }
     }
+}
+
+/// How many jobs are under way (the shell asks before it quits over them).
+pub fn under_way() -> usize {
+    match registry().lock() {
+        Ok(m) => m.len(),
+        Err(p) => p.into_inner().len(),
+    }
+}
+
+/// Every job told to stop, and waited for `wait` at most: an app that quits leaves no half-written copy behind. True
+/// when none is left.
+pub fn stop_all(wait: Duration) -> bool {
+    let ids: Vec<String> = match registry().lock() {
+        Ok(m) => m.keys().cloned().collect(),
+        Err(p) => p.into_inner().keys().cloned().collect(),
+    };
+    stop_these(&ids, wait)
+}
+
+fn stop_these(ids: &[String], wait: Duration) -> bool {
+    for id in ids {
+        cancel(id);
+    }
+    let until = Instant::now() + wait;
+    while ids.iter().any(|x| job_of(x).is_some()) {
+        if Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    true
 }
 
 /// The page's answer to a name already taken: skip, replace, keep (both), or the same for all that follow (…All).
@@ -463,6 +502,8 @@ struct Run<'a> {
     left: u64,
     /// Where the file or folder copied last arrived, under the name it was written as.
     arrived: Option<PathBuf>,
+    pace: Pace,
+    began: Instant,
 }
 
 impl<'a> Run<'a> {
@@ -493,6 +534,7 @@ impl<'a> Run<'a> {
         e.files = Some(self.done[1]);
         e.of_files = Some(self.total[1]);
         e.name = Some(name.to_string());
+        (e.speed, e.eta) = self.pace.tell(now.duration_since(self.began).as_secs_f64(), self.done[0], self.total[0]);
         (self.on)(&e);
     }
     /// What to do about `to` already there: the job's standing answer, else the page asked and waited for.
@@ -514,6 +556,7 @@ impl<'a> Run<'a> {
         e.dir = Some(is_dir(from));
         // (Sent with nothing held: the page may answer at once, from inside this call.)
         (self.on)(&e);
+        self.pace.rest();
         let j = self.j.clone();
         let mut g = match j.ask.lock() {
             Ok(g) => g,
@@ -587,7 +630,7 @@ fn run_job(j: Arc<Job>, op: &str, paths: &[PathBuf], dest: Option<&Path>, on: &d
             return e;
         }
     };
-    let mut r = Run { j: j.clone(), on, mv: op == "move", same_vol: false, done: [0, 0], total: [0, 0], told: None, failed: Vec::new(), skipped: 0, left: 0, arrived: None };
+    let mut r = Run { j: j.clone(), on, mv: op == "move", same_vol: false, done: [0, 0], total: [0, 0], told: None, failed: Vec::new(), skipped: 0, left: 0, arrived: None, pace: Pace::default(), began: Instant::now() };
     if !delete {
         for f in paths {
             count(f, &mut r.total, Some(&j));
@@ -747,7 +790,7 @@ fn transfer(from: &Path, to: PathBuf, r: &mut Run) -> bool {
             }
         }
         // (A folder replacing a file: built under another name, put in the file's place only once complete.)
-        if swap && all && (fs::remove_file(&to).is_err() || fs::rename(&into, &to).is_err()) {
+        if swap && all && !put_in_place(&into, &to) {
             r.fail(from, &format!("cannot replace {}", name_of(&to)));
             return false;
         }
@@ -859,10 +902,16 @@ fn keep_time(from: &Path, to: &Path) {
     }
 }
 
-/// The finished `part` named `to`; a file already there is set aside first and put back if the rename fails.
+/// The finished `part` named `to`, over what is there. A rename over a file is one step for the disk: the old file or
+/// the new one is there at every moment, even when the power goes in between. Only where that is refused (and for a
+/// folder taking a file's place) is the old one set aside first and put back if the rename fails; it is never deleted
+/// before the new one stands.
 fn put_in_place(part: &Path, to: &Path) -> bool {
     if !there(to) {
         return fs::rename(part, to).is_ok();
+    }
+    if !is_dir(part) && !is_dir(to) && fs::rename(part, to).is_ok() {
+        return true;
     }
     let parent = to.parent().map(|p| p.to_path_buf()).unwrap_or_default();
     let old = keep_both(&parent.join(format!("{}.ktold", name_of(to))), false);
@@ -916,7 +965,7 @@ pub fn move_whole(from: &Path, to: &Path) -> Result<(), String> {
     let id = format!("x-{}", SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
     let j = Arc::new(Job::new(&id, "keep"));
     let quiet = |_: &Event| {};
-    let mut r = Run { j, on: &quiet, mv: true, same_vol: true, done: [0, 0], total: [0, 0], told: None, failed: Vec::new(), skipped: 0, left: 0, arrived: None };
+    let mut r = Run { j, on: &quiet, mv: true, same_vol: true, done: [0, 0], total: [0, 0], told: None, failed: Vec::new(), skipped: 0, left: 0, arrived: None, pace: Pace::default(), began: Instant::now() };
     if transfer(from, to.to_path_buf(), &mut r) {
         Ok(())
     } else {
@@ -1429,6 +1478,28 @@ mod tests {
         assert_eq!(end.status, "done");
         assert!(t.elapsed() >= Duration::from_millis(4 * 60), "four pieces, a pause after each");
         assert!(n.load(Ordering::SeqCst) >= 2);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_quit_leaves_no_half_written_copy() {
+        let (root, other) = roots();
+        if let Some(o) = other {
+            let _ = fs::remove_dir_all(o);
+        }
+        let s = fresh(&root, "s");
+        let d = fresh(&root, "d");
+        let f = big(&s, "q.bin", 4);
+        let (f2, d2) = (f.clone(), d.clone());
+        let j = std::thread::spawn(move || run_paced("quit", "copy", &[f2], Some(&d2), "ask", 100, &|_| {}));
+        while !d.join("q.bin.ktpart").exists() && !j.is_finished() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(under_way() >= 1);
+        assert!(stop_these(&["quit".to_string()], Duration::from_secs(5)));
+        let end = j.join().unwrap();
+        assert_eq!((end.status, f.exists(), d.join("q.bin").exists()), ("cancelled", true, false));
+        assert_eq!(fs::read_dir(&d).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains("ktpart")).count(), 0);
         let _ = fs::remove_dir_all(&root);
     }
 

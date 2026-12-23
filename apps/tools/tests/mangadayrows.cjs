@@ -46,6 +46,12 @@ async function main() {
   await k.set('known:al:80', [{ k: 'n:1', n: 1, l: ['en'], f: 1 }, { k: 'x:omake', x: 1, l: ['en'], f: 1 }, { k: 'n:2', n: 2, l: ['ar'], f: 1 }, { k: 'n:3', n: 3, l: ['en'], f: 1 }]); const asked = E.asked.length; ok('from what the library knows, in the language read, extras passed over', await N.chapterAfter({ ...X, last: last(1) }, { engine: E }) === 'n:3' && E.asked.length === asked);
   delete E.lists['s1|/w']; ok('no answer and nothing known: it is said that it is not known', await N.chapterAfter({ ...X, last: last(40) }, { engine: E }) === undefined); ok('no answer, but known to be the last', await N.chapterAfter({ ...X, last: last(3) }, { engine: E }) === null);
 
+  // ---- a part of a chapter
+  ok('a part goes by its own number', [{ k: 'n:81#2', n: 81 }, { k: 'v1/n:3#1', n: 3 }, { k: 'n:81', n: 81 }, { k: 'n:5.5', n: 5.5 }, { k: 'x:omake' }].map(R.numberOf).join() === '81.2,3.1,81,5.5,');
+  await k.set('known:al:80', [{ k: 'n:81', n: 81, p: ['n:81#1', 'n:81#2'], l: ['en'], f: 1 }, { k: 'n:82', n: 82, l: ['en'], f: 1 }]); const from81 = (k1) => N.chapterAfter({ ...X, last: last(81, { k: k1 }) }, { engine: E });
+  ok('after one part comes the next, after the last the next chapter', await from81('n:81#1') === 'n:81#2' && await from81('n:81#2') === 'n:82' && await from81('n:81') === 'n:82');
+  { const m = new Map([['al:81', { w: work(81, { title: 'Cut' }), c: [{ ...last(81), k: 'n:81#2' }], d: [] }]]); const j2 = R.joinRecords(m); ok('and it is found by that number', flat(R.historyLines(j2, { q: 'cut 81.2' })).length === 1 && !flat(R.historyLines(j2, { q: 'cut 81.3' })).length); }
+
   // ---- as long as a history gets
   const big = new Map(); let n = 0; for (let i = 0; i < 2300; i++) { const c = [], at = T0 - Math.floor((i / 2300) * 610) * DAY - (i % 9) * 36e5, many = 1 + (i * 7) % 16; for (let j = 0; j < many; j++, n++) c.push({ k: `n:${j}`, n: j, l: 'en', r: `s${i % 5}|/c/${i}/${j}`, p: 19, of: 20, at: at - j * 6e4, s: 60, d: 1 }); big.set(`al:${9000 + i}`, { w: work(9000 + i, { titles: [name(`Work number ${i}`), name(`العمل ${i}`, 'ar'), name(`作品${i}`, 'ja')], authors: [`Author ${i % 400}`] }), c, d: [] }); }
   let t = performance.now(); const j = R.joinRecords(big), tj = performance.now() - t; t = performance.now(); const l1 = R.historyLines(j), t1 = performance.now() - t; t = performance.now(); R.historyLines(j, { q: 'number 77' }); const t2 = performance.now() - t; t = performance.now(); const l3 = R.historyLines(j, { q: 'العمل 1200' }), t3 = performance.now() - t;

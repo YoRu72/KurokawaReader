@@ -9,6 +9,7 @@ import { offerUndo } from '../ui/undo';
 import { navigate } from '../router';
 import * as C from '../library/collections';
 import * as L from '../library/homeLayout';
+import { setHideSeen } from '../library/hideSeen';
 import type { ColItem } from '../library/collections';
 import * as Q from '../library/queue';
 import { itemFor, toggleQueued } from '../library/queuePlay';
@@ -116,7 +117,7 @@ export interface SheetRow { key: string; label: string; titles?: { ranked: boole
 export function homeLayoutSheet(page: L.HomePage, rows: SheetRow[], locked: string, redraw: () => void): void {
   // (Titles not out yet, anime kept out, the numerals and the hero's rows are read when the rows are filled: a change
   // there draws the page again once the sheet closes.)
-  const sig = () => { const l = L.layout(); return JSON.stringify([l.hideUnreleased, !!l.hideAnime, l.ranked?.[page] ?? {}, l.heroRows?.[page] ?? []]); }; const was = sig();
+  const sig = () => { const l = L.layout(); return JSON.stringify([l.hideUnreleased, !!l.hideSeen, !!l.hideAnime, l.ranked?.[page] ?? {}, l.heroRows?.[page] ?? []]); }; const was = sig();
   const sh = openSheet(t('homeCustomize'), t('close'), { onClose: () => { if (sig() !== was) window.dispatchEvent(new Event('kt:remount')); } }); sh.el.classList.add('hl-sheet', 'p12-solid');
   const titleRows = rows.filter((r) => r.titles).map((r) => r.key);
   const keys = rows.map((r) => r.key); const name = new Map(rows.map((r) => [r.key, r.label]));
@@ -163,6 +164,7 @@ export function homeLayoutSheet(page: L.HomePage, rows: SheetRow[], locked: stri
     sw(t('spotlight'), l.spotlight, (v) => { L.setLayout({ spotlight: v }); redraw(); }, t('spotlightHint'), 'hl-spotlight'),
     h('div', { class: 'row hl-density' }, h('span', null, t('homeDensity')), h('div', { class: 'segmented' }, ...(['comfortable', 'compact'] as const).map((d) => h('button', { type: 'button', 'aria-pressed': String(l.density === d), onclick: () => { L.setLayout({ density: d }); drawOpts(); redraw(); } }, t(d === 'compact' ? 'homeDensityCompact' : 'homeDensityComfortable'))))),
     sw(t('hideUnreleased'), l.hideUnreleased, (v) => { L.setLayout({ hideUnreleased: v }); }, t('hideUnreleasedHint'), 'hl-unreleased'),
+    sw(t('hideSeen'), !!l.hideSeen, setHideSeen, t('hideSeenHint'), 'hl-hideseen'),
     page === 'tv' ? sw(t('hlHideAnime'), !!l.hideAnime, (v) => { L.setLayout({ hideAnime: v }); }, t('hlHideAnimeHint'), 'hl-hideanime') : null,
     titleRows.length ? h('p', { class: 'hint hl-hero-note' }, t('hlHeroHint', { n: localDigits(L.HERO_ROWS_MAX) })) : null].filter((x): x is HTMLElement => !!x)); };
   sh.body.append(h('p', { class: 'hint' }, t('homeCustomizeHint')), list, box);

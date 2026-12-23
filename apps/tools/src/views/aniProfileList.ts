@@ -115,9 +115,10 @@ export function entryEditor(e: P.PEntry, done: (ne: P.PEntry | null) => void): v
     const want: al.AlEntry = { id: e.id, status, score: Math.max(0, Math.min(max, Number(score.value) || 0)), progress: Math.max(0, Math.round(Number(progress.value) || 0)), startedAt: toDate(start.value), completedAt: toDate(end.value), repeat: Math.max(0, Math.round(Number(rep.value) || 0)), notes: notes.value, private: priv.i.checked, hiddenFromStatusLists: hide.i.checked };
     const was: al.AlEntry = { id: e.id, status: e.status, score: e.score, progress: e.progress, startedAt: e.started, completedAt: e.completed, repeat: e.repeat, notes: e.notes, private: e.private, hiddenFromStatusLists: e.hidden };
     try {
-      const r = await al.saveOrQueue(e.media.id, want, was); sh.close();
+      // (The list may be the kept one: AniList's own entry is read first, and only what was changed here put on it.)
+      const r = await al.saveOverKept(e.media.id, want, was); sh.close();
       toast(r.sent ? t('apSaved') : t('apKeptForLater'));
-      done({ ...e, status: want.status, score: want.score, progress: want.progress, started: want.startedAt, completed: want.completedAt, repeat: want.repeat!, notes: want.notes!, private: want.private!, hidden: want.hiddenFromStatusLists!, updatedAt: Math.floor(Date.now() / 1000) });
+      done({ ...e, status: r.entry.status, score: r.entry.score, progress: r.entry.progress, started: r.entry.startedAt, completed: r.entry.completedAt, repeat: want.repeat!, notes: want.notes!, private: want.private!, hidden: want.hiddenFromStatusLists!, updatedAt: Math.floor(Date.now() / 1000) });
     } catch (err) { toast(String((err as Error)?.message ?? err), 'error', 5000); }
   };
   const del = () => {

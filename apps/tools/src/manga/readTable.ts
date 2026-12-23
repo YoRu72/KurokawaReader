@@ -40,7 +40,7 @@ export class ReadTable {
   private async kept(): Promise<void> {
     try {
       const { jobsOf, startJobs } = await import('./jobs'); await startJobs(); const w = this.work; if (!w || this.stop.signal.aborted) return;
-      this.extra = jobsOf(w).filter((j) => j.stage === 'ready').map((j, i): ChapterRow => ({ key: j.chapterKey, number: j.info.number, ...(j.info.part ? { part: j.info.part } : {}), ...(j.info.volume ? { volume: j.info.volume } : {}), ...(j.info.title ? { title: j.info.title } : {}), releases: [j.release], order: j.info.number ?? 1e6 + i }));
+      this.extra = jobsOf(w).filter((j) => j.stage === 'ready').map((j, i): ChapterRow => ({ key: j.chapterKey, number: j.info.number, ...(j.info.part ? { part: j.info.part } : {}), ...(j.info.volume ? { volume: j.info.volume } : {}), ...(j.info.title ? { title: j.info.title } : {}), releases: [{ ...j.release, access: 'open' }], order: j.info.number ?? 1e6 + i }));
       if (this.extra.length) { this.table = withKept(this.table, this.extra); this.tell(); }
     } catch { /* no downloads here */ }
   }
@@ -49,7 +49,10 @@ export class ReadTable {
   row(key: string): ChapterRow | undefined { return this.table.rows.find((r) => r.key === key) ?? this.table.volumes.find((r) => r.key === key) ?? this.table.rows.find((r) => r.parts?.some((p) => p.key === key)); }
   dispose(): void { this.stop.abort(); this.feed?.stop(); this.subs.clear(); }
 }
+/** … and those the lists call locked or gone by now: what is on the device is open. */
 export function withKept(t: ChapterTable, extra: readonly ChapterRow[]): ChapterTable {
-  const has = new Set([...t.rows, ...t.volumes].map((r) => r.key)), add = extra.filter((r) => !has.has(r.key) && !r.key.includes('#')); if (!add.length) return t;
-  return { ...t, rows: [...t.rows, ...add].sort((a, b) => a.order - b.order || (a.number ?? 0) - (b.number ?? 0)) };
+  if (!extra.length) return t; const mine = new Map(extra.map((r) => [r.key, r])), has = new Set([...t.rows, ...t.volumes].map((r) => r.key)), add = extra.filter((r) => !has.has(r.key) && !r.key.includes('#'));
+  let changed = false; const open = (r: ChapterRow): ChapterRow => { const k = mine.get(r.key)?.releases[0]; if (!k || r.releases.some((x) => x.access === 'open' && x.lang === k.lang)) return r; changed = true; return { ...r, releases: [...r.releases.filter((x) => x.id !== k.id), k] }; };
+  const rows = t.rows.map(open), volumes = t.volumes.map(open); if (!add.length && !changed) return t;
+  return { ...t, volumes, rows: [...rows, ...add].sort((a, b) => a.order - b.order || (a.number ?? 0) - (b.number ?? 0)) };
 }

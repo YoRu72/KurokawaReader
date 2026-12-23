@@ -269,9 +269,11 @@
        { hits, total, micros } | { cancelled } | { idle } —; a folder chosen or forgotten — fileSearchAdd({ path }) →
        { ok } | { ok: false, reason, other }, fileSearchRemove({ path }) —; a folder inside one left out —
        fileSearchExclude({ root, path, remove }) —; fileSearchRebuild(), fileSearchForget() (the index removed),
-       fileSearchPause({ paused, pauseOnBattery }) → the state. Nothing is sent anywhere. */
+       fileSearchPause({ paused, pauseOnBattery }) → the state; folder sizes and what takes the room, as the phone
+       is asked — filesIndex({ what, args }) → { text } —. Nothing is sent anywhere. */
     fileSearchStatus: function () { return call('kt_fsearch_status'); },
     fileSearch: function (o) { return call('kt_fsearch_query', { o: obj(o) }); },
+    filesIndex: function (o) { return call('kt_fsearch_ask', { o: obj(o) }); },
     fileSearchAdd: function (o) { return call('kt_fsearch_add', { o: obj(o) }); },
     fileSearchRemove: function (o) { return call('kt_fsearch_remove', { o: obj(o) }); },
     fileSearchExclude: function (o) { return call('kt_fsearch_exclude', { o: obj(o) }); },
@@ -365,6 +367,10 @@
     extPlayerStart: function (o) { return call('kt_ext_player_start', { o: obj(o) }); },
     extPlayerStatus: function (o) { return call('kt_ext_player_status', { o: obj(o) }); },
     extPlayerStop: function (o) { return call('kt_ext_player_stop', { o: obj(o) }); },
+    /* casting to a television (src-tauri/src/castlink.rs over kt-core's cast/): cast({ m, o }), m the engine's own
+       method and o its arguments — cast.find({ again, ms }) → { searching, devices }, cast.load({ device, url, … }), cast.play, cast.pause,
+       cast.seek({ to }), cast.volume({ to }), cast.sub({ i }), cast.stop, cast.status → { open, item, state, pos, … }. */
+    cast: function (o) { return call('kt_cast', { o: obj(o) }); },
     /* stage P6 (src-tauri/src/desktop.rs, rules in desklogic.rs): the computer's side of the downloads — desktopPrefs(o)
        → the choices in force (keepAwake, whenDone, notifyDone, tray, hotkeys; this shell also takes o.labels, the
        interface's words for the tray's menu and a Mac's menu bar, and answers hotkeyErrors { mode: why } for a hotkey

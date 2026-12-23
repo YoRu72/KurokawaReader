@@ -7,7 +7,7 @@ import { categories } from '../../manga/library';
 import { wordsShown } from '../../manga/policy';
 import { BADGES, choices, FLAGS, filtersOn, KINDS, LAYOUTS, noFilter, shelfPrefs, SORTS, tagKey, turn, type ShelfFilter, type ShelfPrefs, type ShelfRow, type Sort, type Tri } from '../../manga/shelf';
 import { tagById, tagName } from '../../manga/tags';
-import { button, isPc, iso, langName, num, segmented, switchRow, triChip } from './libraryUi';
+import { button, isPc, iso, langName, num, nWorks, segmented, switchRow, triChip } from './libraryUi';
 
 export type Part = 'filter' | 'sort' | 'show';
 type Key = keyof Strings;
@@ -16,9 +16,9 @@ export interface PanelOpts { rows: () => readonly ShelfRow[]; tab: () => string;
 const FEW = 14; const GONE = '\u0000gone'; const ICONS = { compact: 'grid', comfortable: 'layout', covers: 'images', list: 'list' } as const; const FLIPPED: Partial<Record<Sort['by'], boolean>> = { title: false };
 let part: Part = 'filter'; const whole = new Set<Group>();
 
-export function shelfPanel(o: PanelOpts): { el: HTMLElement; refresh: () => void; part: (p: Part) => void } {
+export function shelfPanel(o: PanelOpts): { el: HTMLElement; /** What is left and the way back to all: on a phone it stands under the sheet's own scroll. */ foot: HTMLElement; refresh: () => void; part: (p: Part) => void } {
   if (o.part) part = o.part; const el = h('div', { class: 'ml-panel mf' }), body = h('div', { class: 'ml-pbody' }), foot = h('div', { class: 'ml-pfoot' }); let sig = '';
-  const parts = (): HTMLElement => segmented<Part>(t('mlView'), [{ id: 'filter', label: t('filters') }, { id: 'sort', label: t('mlSort') }, { id: 'show', label: t('mlShow') }], part, (p) => { part = p; draw(true); }); const head = h('div', { class: 'ml-phead' }, parts()); el.append(head, body, foot);
+  const parts = (): HTMLElement => segmented<Part>(t('mlView'), [{ id: 'filter', label: t('filters') }, { id: 'sort', label: t('mlSort') }, { id: 'show', label: t('mlShow') }], part, (p) => { part = p; draw(true); const box = scroller(); if (box) box.scrollTop = 0; }); const head = h('div', { class: 'ml-phead' }, parts()); el.append(head, body, foot);
   const edit = (f: (p: ShelfPrefs) => ShelfPrefs): void => { shelfPrefs.edit(f); draw(true); };
   const section = (title: string, ...kids: (HTMLElement | null)[]): HTMLElement => h('section', { class: 'ml-sec' }, h('h4', null, title), ...kids);
 
@@ -26,8 +26,8 @@ export function shelfPanel(o: PanelOpts): { el: HTMLElement; refresh: () => void
     const rows = o.rows(), all = choices(rows), f = p.filter; const flag = (r: ShelfRow, k: typeof FLAGS[number]): boolean => (k === 'downloaded' ? r.downloaded > 0 || r.local : k === 'unread' ? r.unread > 0 : k === 'started' ? r.started : k === 'bookmarked' ? r.marks > 0 : k === 'finished' ? r.status === 'finished' : k === 'tracked' ? r.tracked : !!r.info.own);
     const set = (g: keyof ShelfFilter, ids: string[], to?: Tri): void => edit((q) => { let x = { ...q.filter[g] } as Record<string, Tri | undefined>; const next = to !== undefined ? (x[ids[0]] === to ? undefined : to) : turn(x, ids[0])[ids[0]]; x = { ...x }; for (const id of ids) if (next) x[id] = next; else delete x[id]; return { ...q, filter: { ...q.filter, [g]: x } }; });
     const chip = (g: keyof ShelfFilter, id: string, label: string, n: number, ids = [id]): HTMLElement => triChip(`${g}:${id === GONE ? 'gone' : id}`, label, (f[g] as Record<string, Tri | undefined>)[ids[0]], { n, tap: () => set(g, ids), out: () => set(g, ids, -1) });
-    // (What finds nothing is not offered, unless it is chosen: then it can be taken back.)
-    const flags = FLAGS.map((k) => ({ k, n: rows.filter((r) => flag(r, k)).length })).filter((x) => x.n || f.flags[x.k]); const out: HTMLElement[] = [switchRow(t('mlOnlyDown'), p.onlyDownloaded, (on) => edit((q) => ({ ...q, onlyDownloaded: on })), undefined, 'onlyDownloaded')];
+    // (What finds nothing is not offered, unless it is chosen: then it can be taken back. «Finished» is one of the states below.)
+    const flags = FLAGS.filter((k) => k !== 'finished' || f.flags.finished).map((k) => ({ k, n: rows.filter((r) => flag(r, k)).length })).filter((x) => x.n || f.flags[x.k]); const out: HTMLElement[] = [switchRow(t('mlOnlyDown'), p.onlyDownloaded, (on) => edit((q) => ({ ...q, onlyDownloaded: on })), undefined, 'onlyDownloaded')];
     if (flags.length) out.push(section(t('mlProgress'), h('div', { class: 'mf-row' }, ...flags.map((x) => chip('flags', x.k, t(`mlF_${x.k}` as Key), x.n)))));
     const group = (g: Group, title: string, list: { id: string; n: number; label: string; ids?: string[] }[]): void => {
       const chosen = Object.keys(f[g]); for (const id of chosen) if (!list.some((x) => x.id === id || x.ids?.includes(id))) list.push({ id, n: 0, label: g === 'langs' ? langName(id) : g === 'sources' ? o.source(id) ?? t('mlSrcGone') : id }); if (list.length < 2 && !chosen.length) return; const open = whole.has(g) || list.length <= FEW + 4; const shown = open ? list : list.filter((x, i) => i < FEW || (x.ids ?? [x.id]).some((y) => chosen.includes(y)));
@@ -60,8 +60,8 @@ export function shelfPanel(o: PanelOpts): { el: HTMLElement; refresh: () => void
     body.replaceChildren(...(part === 'filter' ? filter(p) : part === 'sort' ? sort(p) : show(p))); if (inside && held) (body.querySelector<HTMLElement>(`[data-id="${CSS.escape(held)}"] input, button[data-id="${CSS.escape(held)}"]`))?.focus({ preventScroll: true }); if (box) box.scrollTop = y; said(n, all, p);
   }
   const scroller = (): HTMLElement | null => (isPc() ? body : el.closest<HTMLElement>('.sheet-body'));
-  function said(n: number, all: number, p: ShelfPrefs): void { const on = filtersOn(p); clear(foot); foot.hidden = part !== 'filter' || !on; if (!foot.hidden) foot.append(h('span', { class: 'grow', 'aria-live': 'polite' }, t('mlShown', { a: num(n), b: num(all) })), button(t('clearFilters'), () => edit((q) => ({ ...q, filter: noFilter(), onlyDownloaded: false })), { kind: 'text', small: true, id: 'clear' })); }
-  return { el, refresh: () => draw(), part: (p) => { part = p; draw(true); } };
+  function said(n: number, all: number, p: ShelfPrefs): void { const on = filtersOn(p); clear(foot); foot.hidden = isPc() && !on; foot.append(h('span', { class: 'grow', 'aria-live': 'polite' }, on ? t('mlShown', { a: num(n), b: num(all) }) : nWorks(all))); if (on) foot.append(button(t('clearFilters'), () => edit((q) => ({ ...q, filter: noFilter(), onlyDownloaded: false })), { kind: 'text', small: true, id: 'clear' })); }
+  return { el, foot, refresh: () => draw(), part: (p) => { part = p; draw(true); } };
 }
 /** A tag by its name in the app's language, or as its source writes it. */
 const tagLabel = (word: string): string => { const id = tagKey(word); return tagById(id) ? tagName(id, getLang()) : word; };

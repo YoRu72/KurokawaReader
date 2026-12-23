@@ -134,11 +134,11 @@ const ALLOWED: &[&str] = &[
     "-f", "-S", "--merge-output-format", "--remux-video", "-x", "--audio-format", "--audio-quality", "--embed-thumbnail", "--convert-thumbnails", "--embed-metadata",
     "--parse-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--sub-langs", "--embed-subs", "--convert-subs", "--sub-format", "-k",
     "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--sponsorblock-remove", "--sponsorblock-mark", "--download-sections", "--add-header",
-    "--no-playlist", "--yes-playlist", "--playlist-items", "-o", "-N", "--http-chunk-size", "--retries", "--fragment-retries", "--throttled-rate", "--buffer-size",
+    "--no-playlist", "--yes-playlist", "--playlist-items", "-o", "-N", "--http-chunk-size", "--retries", "--fragment-retries", "--throttled-rate", "--buffer-size", "--ignore-errors",
 ];
 const ALONE: &[&str] = &[
     "-x", "-k", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--embed-subs", "--write-thumbnail",
-    "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist",
+    "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist", "--ignore-errors",
 ];
 const OUT_KINDS: &[&str] = &["chapter", "thumbnail", "subtitle", "infojson", "description", "pl_thumbnail", "pl_infojson", "pl_description", "default"];
 
@@ -194,15 +194,19 @@ pub fn js_args(version: Option<&str>, runtime: Option<(&str, &str)>) -> Vec<Stri
     }
 }
 
-/// `-J` for what a page offers (ytdlp.cjs info): read once; a playlist only flat; one video never walks its list; a
-/// page that does not answer let go of after 15 s a try; a known extractor error tried once more, not three times.
-pub fn info_args(url: &str, playlist: bool, cookies_from_browser: Option<&str>, js: &[String]) -> Vec<String> {
+/// `-J` for what a page offers (ytdlp.cjs info): read once; a list always only flat — a channel's page asked for as a
+/// video read every one of its videos, for minutes —; one video never walks its list; a page that does not answer let
+/// go of after 15 s a try; a known extractor error tried once more, not three times. `items`: so much of a list («1:100»).
+pub fn info_args(url: &str, playlist: bool, cookies_from_browser: Option<&str>, js: &[String], items: Option<&str>) -> Vec<String> {
     let mut a: Vec<String> = vec!["-J".into(), "--no-warnings".into(), "--skip-download".into(), "--socket-timeout".into(), "15".into(), "--extractor-retries".into(), "1".into()];
     a.extend(js.iter().cloned());
-    if playlist {
-        a.push("--flat-playlist".into());
-    } else {
+    a.push("--flat-playlist".into());
+    if !playlist {
         a.push("--no-playlist".into());
+    }
+    if let Some(i) = items.filter(|i| crate::videofiles::items_ok(i)) {
+        a.push("--playlist-items".into());
+        a.push(i.to_string());
     }
     if let Some(c) = cookies_from_browser.filter(|c| !c.is_empty()) {
         a.push("--cookies-from-browser".into());
@@ -214,6 +218,15 @@ pub fn info_args(url: &str, playlist: bool, cookies_from_browser: Option<&str>, 
 
 /// The progress template every job runs with (the KT| lines lineReader reads).
 pub const PROGRESS_TEMPLATE: &str = "download:KT|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.fragment_index)s|%(progress.fragment_count)s|%(info.filename)s";
+
+/// Every job's: its lines in UTF-8 — on Windows yt-dlp writes to a pipe in the system's old code page and leaves out what
+/// that has no letter for, so a video with an Arabic or a Japanese title was never found again —, and in the end the
+/// file's own path and the subtitles written (videofiles.rs). (--print says it wants no download and no other line: told otherwise.)
+pub const TOLD: &[&str] = &[
+    "--encoding", "utf-8", "--no-simulate", "--no-quiet", "--print", "after_move:KTFILE|%(filepath)s", "--print", "after_move:KTSUB|%(requested_subtitles|)l|%(requested_subtitles.:.filepath|)j",
+];
+/// How long a name the older way gives may be, in bytes (src/downloads/videoNames.ts NAME_BYTES).
+const NAME_BYTES: usize = 200;
 
 /// A task's settings (the task's meta, as ytdlp.cjs reads it).
 #[derive(Clone, Debug, Default)]
@@ -246,7 +259,7 @@ pub struct JobMeta {
 }
 
 /// ytdlp.cjs safe(): a name given by the page made a file name (the characters a file name may not hold blanks, at
-/// most 180 UTF-16 units, trimmed).
+/// most 200 bytes, trimmed).
 pub fn safe_name(x: &str) -> String {
     let mut out = String::new();
     let mut run = false;
@@ -261,17 +274,7 @@ pub fn safe_name(x: &str) -> String {
             run = false;
         }
     }
-    let t = out.trim();
-    let mut n = 0;
-    let mut cut = String::new();
-    for c in t.chars() {
-        if n + c.len_utf16() > 180 {
-            break;
-        }
-        n += c.len_utf16();
-        cut.push(c);
-    }
-    cut
+    crate::videofiles::cut_bytes(out.trim(), NAME_BYTES)
 }
 
 fn join(dir: &str, name: &str, sep: char) -> String {
@@ -289,6 +292,8 @@ fn pad2(s: &str) -> String {
     }
 }
 
+const TITLE: &str = "%(title).150B [%(id).32B]";
+
 /// A job's whole argument list (ytdlp.cjs VideoJobs.start), or Err("invalid options") when the page's own list does
 /// not pass vet_args. `common`: --no-warnings, --no-playlist-reverse, the JavaScript runtime, --ffmpeg-location;
 /// `sep` the system's path separator.
@@ -299,13 +304,13 @@ pub fn job_args(m: &JobMeta, dir: &str, url: &str, common: &[String], sep: char)
     };
     let tpl: String = match &m.template {
         Some(t) if !t.is_empty() && !(t.contains('/') || t.contains('\\') || t.contains("..")) => t.clone(),
-        _ => "%(title)s [%(id)s]".to_string(),
+        _ => TITLE.to_string(),
     };
     let lead = m.playlist_index.as_ref().filter(|p| !p.is_empty()).map(|p| format!("{} - ", pad2(p))).unwrap_or_default();
     let out_tpl = match (&m.out_name, &m.template) {
         (Some(n), _) if !n.is_empty() => join(dir, &format!("{}.%(ext)s", safe_name(n)), sep),
         (_, Some(t)) if !t.is_empty() => join(dir, &format!("{}{}.%(ext)s", lead, tpl), sep),
-        _ => join(dir, &format!("{}%(title)s [%(id)s].%(ext)s", lead), sep),
+        _ => join(dir, &format!("{}{}.%(ext)s", lead, TITLE), sep),
     };
     let mut a: Vec<String> = common.to_vec();
     a.push("--newline".into());
@@ -316,11 +321,12 @@ pub fn job_args(m: &JobMeta, dir: &str, url: &str, common: &[String], sep: char)
     a.push("--no-mtime".into());
     a.push("--progress-template".into());
     a.push(PROGRESS_TEMPLATE.into());
+    a.extend(TOLD.iter().map(|x| x.to_string()));
     match &vetted {
         Some(v) => {
             a.push("-P".into());
             a.push(dir.to_string());
-            a.extend(v.iter().cloned());
+            a.extend(crate::videofiles::runnable(v));
         }
         None => {
             a.push("-o".into());
@@ -347,7 +353,7 @@ pub fn job_args(m: &JobMeta, dir: &str, url: &str, common: &[String], sep: char)
             a.push(m.container.clone().filter(|c| !c.is_empty()).unwrap_or_else(|| "mp4".into()));
         }
         if let Some(s) = m.subs.as_ref().filter(|s| !s.is_empty()) {
-            a.extend(["--write-subs".to_string(), "--sub-langs".to_string(), s.clone(), "--embed-subs".to_string()]);
+            a.extend(["--ignore-errors".to_string(), "--write-subs".to_string(), "--sub-langs".to_string(), s.clone(), "--embed-subs".to_string()]);
             if m.bilingual {
                 a.extend(["--sub-format", "srt/best", "--convert-subs", "srt", "-k"].iter().map(|x| x.to_string()));
             }
@@ -408,7 +414,7 @@ pub fn job_args(m: &JobMeta, dir: &str, url: &str, common: &[String], sep: char)
         if m.split_chapters {
             a.push("--split-chapters".into());
             a.push("-o".into());
-            a.push(format!("chapter:{}", join(dir, &format!("{} - %(section_number)02d %(section_title)s.%(ext)s", named), sep)));
+            a.push(format!("chapter:{}", join(dir, &format!("{} - %(section_number)02d %(section_title).60B.%(ext)s", if named == TITLE { "%(title).80B [%(id).32B]" } else { &named }), sep)));
         }
         for (k, v) in m.headers.iter() {
             if !k.is_empty() && !v.is_empty() {
@@ -419,6 +425,19 @@ pub fn job_args(m: &JobMeta, dir: &str, url: &str, common: &[String], sep: char)
     }
     a.push(url.to_string());
     Ok(a)
+}
+/// The run that fetches only the subtitles a finished video missed, beside it (`main`: its file, relative to `dir`).
+pub fn subs_job(m: &JobMeta, dir: &str, url: &str, common: &[String], langs: &[String], main: &str) -> Vec<String> {
+    let own = m.args.as_ref().and_then(|a| vet_args(a)).unwrap_or_else(|| vec!["--no-playlist".to_string()]);
+    let mut a = common.to_vec();
+    a.extend(["--encoding".to_string(), "utf-8".into(), "-P".into(), dir.to_string()]);
+    a.extend(crate::videofiles::subs_args(&own, langs, main));
+    if let Some(c) = m.cookies_from_browser.as_ref().filter(|c| !c.is_empty()) {
+        a.push("--cookies-from-browser".into());
+        a.push(c.clone());
+    }
+    a.push(url.to_string());
+    a
 }
 /// /^[\d:.]+-[\d:.]+$/
 fn section_ok(s: &str) -> bool {
@@ -439,14 +458,25 @@ pub struct Progress {
     pub eta: Option<f64>,
     pub frag: Option<(u64, u64)>,
     pub phase: Option<String>,
-    /// The file's name (no folder) and whether it is whole (merged).
+    /// The file, relative to the download folder (its list's folder in it), and whether it is whole (merged).
     pub file: Option<String>,
     pub file_whole: bool,
+    /// The files it was split into by its chapters, and the languages whose subtitles the site refused (known at the end).
+    pub parts: Vec<String>,
+    /// Every file finished (a whole list is one download), as named at the end.
+    pub made: Vec<String>,
+    pub subs_missed: Option<Vec<String>>,
     pub name: Option<String>,
     pub detail: Option<String>,
 }
 
 pub struct LineReader {
+    dir: String,
+    fold: bool,
+    /// The stream's name came from its «Destination:» line, which is in UTF-8 (the progress lines are not, on Windows).
+    told: bool,
+    /// What is being fetched now stands beside the video (a subtitle): no stream, no progress of it.
+    side: bool,
     dests: u32,
     offset: u64,
     stream_total: u64,
@@ -471,15 +501,15 @@ fn base_name(p: &str) -> &str {
 }
 /// «T.f137.mp4» → «T.mp4», «T.mp4.part» → «T.mp4».
 fn stream_base(file: &str) -> String {
-    let mut b = base_name(file).to_string();
-    // (/\.f\d+\.(\w+)$/ → '.$1')
+    let mut b = file.to_string();
+    // (/\.f\d[\w-]*\.(\w+)$/ → '.$1')
     if let Some(dot) = b.rfind('.') {
         let ext = &b[dot + 1..];
         if !ext.is_empty() && ext.chars().all(|c| c.is_alphanumeric() || c == '_') {
             let head = &b[..dot];
             if let Some(d2) = head.rfind('.') {
                 let f = &head[d2 + 1..];
-                if f.len() > 1 && f.starts_with('f') && f[1..].chars().all(|c| c.is_ascii_digit()) {
+                if f.len() > 1 && f.starts_with('f') && f[1..].starts_with(|c: char| c.is_ascii_digit()) && f[1..].chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
                     b = format!("{}.{}", &head[..d2], ext);
                 }
             }
@@ -508,9 +538,21 @@ fn bracket_tag(l: &str) -> Option<&str> {
 }
 
 impl LineReader {
-    /// `phase`: the task's phase from an earlier run (a resumed task keeps it).
-    pub fn new(audio_only: bool, audio_fmt: &str, expect: u64, phase: Option<String>) -> LineReader {
-        LineReader { dests: 0, offset: 0, stream_total: 0, audio_only, fmt: audio_fmt.to_uppercase(), expect, p: Progress { phase, ..Progress::default() } }
+    /// `phase`: the task's phase from an earlier run (a resumed task keeps it). `dir`: the download folder the files are
+    /// named within; `fold`: its letters' case does not count (Windows).
+    pub fn new(audio_only: bool, audio_fmt: &str, expect: u64, phase: Option<String>, dir: &str, fold: bool) -> LineReader {
+        LineReader { dir: dir.to_string(), fold, told: false, side: false, dests: 0, offset: 0, stream_total: 0, audio_only, fmt: audio_fmt.to_uppercase(), expect, p: Progress { phase, ..Progress::default() } }
+    }
+    /// The file as yt-dlp names it now (`whole`: the finished one).
+    fn file_is(&mut self, file: &str, whole: bool) {
+        let rel = crate::videofiles::rel_name(&self.dir, file, self.fold);
+        let rel = if whole { rel } else { stream_base(&rel) };
+        let stem = stem_of(base_name(&rel));
+        if !stem.is_empty() {
+            self.p.name = Some(stem);
+            self.p.file = Some(rel);
+            self.p.file_whole = whole;
+        }
     }
     fn phase_to(&mut self, p: &str) -> bool {
         if self.p.phase.as_deref() == Some(p) {
@@ -529,7 +571,20 @@ impl LineReader {
     /// One line → whether the page should be told at once (the phase changed).
     pub fn line(&mut self, l: &str) -> bool {
         let mut force = false;
-        if let Some(rest) = l.strip_prefix("KT|") {
+        if let Some(f) = l.strip_prefix("KTFILE|") {
+            if !f.trim().is_empty() && f.trim() != "NA" {
+                self.file_is(f, true);
+                let rel = self.p.file.clone().unwrap_or_default();
+                if self.p.made.len() < 5000 && !self.p.made.contains(&rel) {
+                    self.p.made.push(rel);
+                }
+            }
+        } else if l.starts_with("KTSUB|") {
+            self.p.subs_missed = Some(crate::videofiles::subs_missed(l));
+        } else if let Some(rest) = l.strip_prefix("KT|") {
+            if self.side {
+                return false;
+            }
             let parts: Vec<&str> = rest.split('|').collect();
             let g = |i: usize| parts.get(i).copied().unwrap_or("");
             let file = if parts.len() > 7 { parts[7..].join("|") } else { String::new() };
@@ -560,16 +615,19 @@ impl LineReader {
                 let sp = self.stream_phase();
                 force = self.phase_to(sp);
             }
-            if !file.is_empty() && file != "NA" {
-                let base = stream_base(&file);
-                let stem = stem_of(&base);
-                self.p.file = Some(base);
-                self.p.file_whole = false;
-                if !stem.is_empty() {
-                    self.p.name = Some(stem);
-                }
+            if !self.told && !file.is_empty() && file != "NA" {
+                self.file_is(&file, false);
             }
-        } else if l.starts_with("[download] Destination:") {
+        } else if let Some(f) = l.strip_prefix("[download] Destination:") {
+            // (A subtitle or a live chat is fetched before the video: neither a stream of it nor its name.)
+            self.side = crate::videofiles::beside(f);
+            if self.side {
+                return false;
+            }
+            if !f.trim().is_empty() {
+                self.told = true;
+                self.file_is(f, false);
+            }
             self.dests += 1;
             if self.dests > 1 {
                 self.offset += self.stream_total;
@@ -593,6 +651,11 @@ impl LineReader {
             } else if ["EmbedThumbnail", "Metadata", "EmbedSubtitle", "ThumbnailsConvertor", "SubtitlesConvertor"].contains(&tag) {
                 force = self.phase_to("embed");
                 quiet(self);
+            } else if let Some((_, f)) = l.split_once("; Destination: ").filter(|_| tag == "SplitChapters") {
+                let rel = crate::videofiles::rel_name(&self.dir, f, self.fold);
+                if self.p.parts.len() < 2000 && !self.p.parts.contains(&rel) {
+                    self.p.parts.push(rel);
+                }
             } else if ["SponsorBlock", "ModifyChapters", "SplitChapters", "VideoRemuxer", "VideoConvertor"].contains(&tag) || (tag.starts_with("Fixup")) {
                 force = self.phase_to("finish");
                 quiet(self);
@@ -612,10 +675,7 @@ impl LineReader {
                 if let Some(j) = rest.rfind('"') {
                     let f = &rest[..j];
                     if !f.is_empty() {
-                        let b = base_name(f).to_string();
-                        self.p.name = Some(stem_of(&b));
-                        self.p.file = Some(b);
-                        self.p.file_whole = true;
+                        self.file_is(f, true);
                     }
                 }
             }
@@ -1585,7 +1645,7 @@ mod tests {
             ..Default::default()
         };
         let a = job_args(&old, "C:\\dl", "https://u", &common, '\\').unwrap();
-        assert_eq!(a[a.iter().position(|x| x == "-o").unwrap() + 1], "C:\\dl\\03 - %(title)s [%(id)s].%(ext)s");
+        assert_eq!(a[a.iter().position(|x| x == "-o").unwrap() + 1], "C:\\dl\\03 - %(title).150B [%(id).32B].%(ext)s");
         assert!(a.contains(&"--no-playlist".to_string()) && !a.contains(&"-P".to_string()));
         let f = a.iter().position(|x| x == "-f").unwrap();
         assert_eq!(&a[f..f + 4], &s(&["-f", "137+140/best", "--merge-output-format", "mp4"])[..]);
@@ -1600,15 +1660,18 @@ mod tests {
         assert!(a.windows(4).any(|w| w == s(&["-f", "bestaudio/best", "-x", "--audio-format"]).as_slice()));
         assert!(a.contains(&"thumbnail:/d/A  b c.%(ext)s".to_string()));
         assert_eq!(safe_name("  a:b  "), "a b");
-        let i = info_args("https://u", true, Some("chrome"), &js_args(Some("2026.01.01"), Some(("deno", "/bin/deno"))));
-        assert_eq!(i, s(&["-J", "--no-warnings", "--skip-download", "--socket-timeout", "15", "--extractor-retries", "1", "--js-runtimes", "deno:/bin/deno", "--flat-playlist", "--cookies-from-browser", "chrome", "https://u"]));
+        let i = info_args("https://u", true, Some("chrome"), &js_args(Some("2026.01.01"), Some(("deno", "/bin/deno"))), Some("1:100"));
+        assert_eq!(i, s(&["-J", "--no-warnings", "--skip-download", "--socket-timeout", "15", "--extractor-retries", "1", "--js-runtimes", "deno:/bin/deno", "--flat-playlist", "--playlist-items", "1:100", "--cookies-from-browser", "chrome", "https://u"]));
+        // (A page asked for as one video may be a channel: read flat all the same; what is no range is left out.)
+        let one = info_args("https://u", false, None, &[], Some("--exec"));
+        assert_eq!(one[one.len() - 3..], s(&["--flat-playlist", "--no-playlist", "https://u"])[..]);
         assert!(js_args(Some("2025.06.30"), Some(("node", "/n"))).is_empty());
     }
 
     #[test]
     fn reading_lines() {
         // (tests/videojob.cjs's lines, with its expectations.)
-        let mut r = LineReader::new(false, "MP3", 300_000_000, None);
+        let mut r = LineReader::new(false, "MP3", 300_000_000, None, "/x", false);
         assert!(r.line("[download] Destination: /x/T.f137.mp4"));
         assert_eq!(r.p.phase.as_deref(), Some("video"));
         r.line("KT|50000000|100000000|NA|2000000|25|7|40|/x/T.f137.mp4");
@@ -1635,13 +1698,13 @@ mod tests {
         assert!(r.line("[FixupM3u8] Fixing"));
         assert_eq!(r.p.phase.as_deref(), Some("finish"));
         // (info first; a total only estimated; a name with «|» in it; .part taken off.)
-        let mut q = LineReader::new(true, "", 0, None);
+        let mut q = LineReader::new(true, "", 0, None, "/x", false);
         assert!(q.line("[youtube] abc: Downloading webpage"));
         assert_eq!(q.p.phase.as_deref(), Some("info"));
         assert!(q.line("KT|5|NA|1000|NA|NA|NA|NA|/x/a|b.webm.part"));
         assert_eq!((q.p.phase.as_deref(), q.p.total, q.p.file.as_deref()), (Some("audio"), 1000, Some("a|b.webm")));
         assert!(!q.line("[generic] later"));
-        let mut c = LineReader::new(true, "", 0, None);
+        let mut c = LineReader::new(true, "", 0, None, "", false);
         c.line("[ExtractAudio] Destination: x.opus");
         assert_eq!(c.p.phase.as_deref(), Some("convert"));
         assert_eq!(job_error("[x] a\nERROR: [youtube] abc: Video unavailable\nWARNING: z\n", Some(1)), "[youtube] abc: Video unavailable");
@@ -1652,6 +1715,34 @@ mod tests {
         assert_eq!(last_line("", "spawn failed"), "spawn failed");
         assert_eq!(gallery_error("a\nb\n\n", "x"), "b");
         assert_eq!(gallery_error("", ""), "gallery-dl failed");
+    }
+
+    #[test]
+    fn a_job_told_and_found_again() {
+        // A list kept from before the update: run without --throttled-rate; its lines in UTF-8; its end told.
+        let m = JobMeta { args: Some(s(&["-f", "b", "--throttled-rate", "100K", "--ignore-errors", "--write-subs", "--sub-langs", "ar"])), ..Default::default() };
+        let a = job_args(&m, "/d", "u", &[], '/').unwrap();
+        assert!(!a.iter().any(|x| x == "--throttled-rate" || x == "100K") && a.contains(&"--ignore-errors".to_string()));
+        assert!(a.windows(2).any(|w| w == s(&["--encoding", "utf-8"]).as_slice()) && a.contains(&"--no-simulate".to_string()) && a.contains(&"after_move:KTFILE|%(filepath)s".to_string()));
+        let again = subs_job(&m, "/d", "u", &s(&["--no-warnings"]), &s(&["ar"]), "List/T.mp4");
+        assert_eq!(again.join(" "), "--no-warnings --encoding utf-8 -P /d --skip-download --ignore-errors --write-subs --sub-langs ar -o List/T.%(ext)s u");
+        // A list's own folder; a subtitle fetched first is no stream; what the code page of the progress line lost does
+        // not name the file; a sound file is the one made in the end, not the stream it came from.
+        let mut r = LineReader::new(true, "mp3", 0, None, "C:\\Dl", true);
+        assert!(!r.line("[download] Destination: C:\\Dl\\قائمة\\03 - أغنية.ar.vtt"));
+        assert!(!r.line("KT|44|44|NA|NA|NA|NA|NA|NA"));
+        assert_eq!((r.p.done, r.p.file.clone()), (0, None));
+        assert!(r.line("[download] Destination: C:\\Dl\\قائمة\\03 - أغنية.f251-drc.webm"));
+        r.line("KT|50|100|NA|1|1|NA|NA|C:\\Dl\\\\03 - .f251-drc.webm");
+        assert_eq!((r.p.file.as_deref(), r.p.name.as_deref(), r.p.done), (Some("قائمة/03 - أغنية.webm"), Some("03 - أغنية"), 50));
+        r.line("[SplitChapters] Chapter 001; Destination: C:\\Dl\\قائمة\\03 - أغنية - 01 مقدمة.mp3");
+        assert_eq!(r.p.parts, s(&["قائمة/03 - أغنية - 01 مقدمة.mp3"]));
+        r.line("KTFILE|C:\\Dl\\قائمة\\03 - أغنية.mp3");
+        assert_eq!((r.p.file.as_deref(), r.p.file_whole, r.p.subs_missed.clone()), (Some("قائمة/03 - أغنية.mp3"), true, None));
+        r.line("KTSUB|ar, en|[\"C:\\\\Dl\\\\x.en.vtt\"]");
+        assert_eq!(r.p.subs_missed, Some(s(&["ar"])));
+        // (A name of the page's own: by bytes, never in the middle of a letter.)
+        assert!(safe_name(&"あ".repeat(180)).len() <= 200 && safe_name(&"あ".repeat(180)).chars().all(|c| c == 'あ'));
     }
 
     #[test]

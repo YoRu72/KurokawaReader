@@ -1147,6 +1147,12 @@ html.pc .files-view.has-clip .files-body { padding-bottom: 96px; }
 .files-list.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
 /* (A block of a big folder's rows — views/files.ts draw —: in a list, one column; in a grid, whole lines of the list's own columns.) */
 .files-chunk { display: flex; flex-direction: column; }
+/* (A folder being read again behind the rows it showed last time, when that takes a while: a thin line runs along its top.) */
+.files-list.reading { position: relative; }
+.files-index-row { display: contents; }
+.files-list.reading::before { content: ""; position: absolute; inset: -4px 0 auto; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--md-primary), transparent) 0 0 / 40% 100% no-repeat, color-mix(in srgb, var(--md-primary) 16%, transparent); animation: files-reading 1.2s linear infinite; pointer-events: none; }
+@keyframes files-reading { from { background-position: -60% 0, 0 0; } to { background-position: 160% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .files-list.reading::before { animation: none; background: var(--md-primary); opacity: .5; } }
 .files-list.grid > .files-chunk, .files-list.grid > .files-more-sentinel { grid-column: 1 / -1; display: grid; grid-template-columns: inherit; gap: inherit; }
 .files-list.grid .files-row { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; contain-intrinsic-size: auto 150px; }
 .files-list.grid .files-ic { width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; }
@@ -1165,9 +1171,20 @@ html.pc .files-view.has-clip .files-body { padding-bottom: 96px; }
 .files-selbar > .icon-btn { width: 40px; height: 40px; }
 .files-selcount { font-weight: 600; padding: 0 10px; white-space: nowrap; }
 .files-jobs { display: flex; flex-direction: column; gap: 6px; padding: 6px 4px; }
+/* (In sight while it runs, however long the folder: over the list's lower edge; the round button stands above it.) */
+.files-jobs:not(:empty) { position: sticky; bottom: calc(var(--nav-h, 64px) + var(--safe-bottom, 0px) + 4px); z-index: 27; max-height: 44vh; overflow-y: auto; }
+.files-jobs > .files-job { flex: none; box-shadow: 0 2px 10px rgb(0 0 0 / .16); }
+.files-view.has-clip .files-jobs:not(:empty) { bottom: calc(var(--nav-h, 64px) + var(--safe-bottom, 0px) + 74px); }
+html.pc .files-jobs:not(:empty) { bottom: 0; }
+html:not(.pc) .files-view:not(.has-clip) .files-fab { bottom: calc(var(--nav-h, 64px) + 18px + var(--jobs-h, 0px) + var(--safe-bottom, 0px)); }
 .files-job { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px; background: var(--md-surface-container); }
 .files-job-bar { height: 4px; border-radius: 2px; background: var(--md-surface-container-highest); overflow: hidden; margin: 6px 0 4px; }
 .files-job-bar i { display: block; height: 100%; width: 0; background: var(--md-primary); transition: width .3s; }
+.files-job-meta { display: block; font-variant-numeric: tabular-nums; }
+.files-job-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.files-job-name:empty { display: none; }
+[dir='rtl'] :is(.files-job-name, .files-qwhat) { text-align: right; }
+.files-job > .grow, .files-qmain { min-width: 0; }
 .files-props { display: flex; flex-direction: column; gap: 10px; }
 .files-prop { display: flex; flex-direction: column; }
 .files-prop span { overflow-wrap: anywhere; }
@@ -1999,6 +2016,14 @@ html[data-corners='pill'] { --sh-xs: 14px !important; --sh-sm: 20px !important; 
 .files-state > small { max-width: 36ch; line-height: 1.45; }
 .files-state-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: min(100%, 360px); margin-top: 8px; }
 .files-state-acts .btn { min-height: 48px; min-width: 0; justify-content: center; }
+/* (Over the rows shown last time: one line, not a page of its own.) */
+.files-list > .files-state[data-state='failed']:not(:last-child) { grid-template-columns: auto minmax(0, 1fr) auto; justify-items: start; align-items: center; gap: 0 12px; padding: 8px 8px 8px 14px; margin: 2px 2px 8px; border-radius: 16px; background: var(--md-surface-container); text-align: start; }
+[dir='rtl'] .files-list > .files-state[data-state='failed']:not(:last-child) { padding: 8px 14px 8px 8px; }
+.files-list > .files-state[data-state='failed']:not(:last-child) > svg { width: 24px; height: 24px; grid-row: 1 / 3; }
+.files-list > .files-state[data-state='failed']:not(:last-child) > :is(b, small) { grid-column: 2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.files-list > .files-state[data-state='failed']:not(:last-child) > small { white-space: nowrap; }
+.files-list > .files-state[data-state='failed']:not(:last-child) > .files-state-acts { grid-column: 3; grid-row: 1 / 3; width: auto; margin: 0; }
+.files-list > .files-state[data-state='failed']:not(:last-child) :is(.files-state-root, .files-state-report) { display: none; }
 .files-state-acts .btn > span, .files-state-acts .btn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- Files, a phone's list (F2a): one compact header, one strip, dense rows with the date at the end, a «..» row ---- */
@@ -2038,6 +2063,7 @@ html[data-corners='pill'] { --sh-xs: 14px !important; --sh-sm: 20px !important; 
   html:not(.pc) .files-uprow:active { background: var(--md-secondary-container); }
   html:not(.pc) .files-uprow .files-ic { width: 36px; height: 36px; border-radius: 10px; }
   html:not(.pc) .files-uprow .files-name { font-weight: 600; letter-spacing: .08em; }
+  [dir='rtl']:not(.pc) .files-uprow .files-name { text-align: right; }
   html:not(.pc) .files-list.dense .files-row { gap: 12px; padding-block: 0; height: 56px; min-height: 56px; box-sizing: border-box; contain-intrinsic-size: auto 56px; }
   html:not(.pc) .files-list.dense .files-ic { width: 36px; height: 36px; border-radius: 10px; }
   html:not(.pc) .files-list.dense .files-ic svg { width: 22px; height: 22px; }

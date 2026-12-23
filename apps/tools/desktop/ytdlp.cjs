@@ -72,8 +72,8 @@ const ENV = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
 // (The page builds the argument list — src/downloads/videoArgs.ts —; this side only refuses what that builder never writes: a flag outside the list
 // below, a value that is a flag, a file name pattern that leaves the download folder. The folder itself (-P), the ffmpeg location, the progress template
 // and a sign-in are put beside it here, never taken from the page's list.)
-const ALLOWED = new Set(['-f', '-S', '--merge-output-format', '--remux-video', '-x', '--audio-format', '--audio-quality', '--embed-thumbnail', '--convert-thumbnails', '--embed-metadata', '--parse-metadata', '--embed-chapters', '--split-chapters', '--write-subs', '--write-auto-subs', '--sub-langs', '--embed-subs', '--convert-subs', '--sub-format', '-k', '--write-thumbnail', '--write-info-json', '--no-clean-info-json', '--write-comments', '--sponsorblock-remove', '--sponsorblock-mark', '--download-sections', '--add-header', '--no-playlist', '--yes-playlist', '--playlist-items', '-o', '-N', '--http-chunk-size', '--retries', '--fragment-retries', '--throttled-rate', '--buffer-size']);
-const ALONE = new Set(['-x', '-k', '--embed-thumbnail', '--embed-metadata', '--embed-chapters', '--split-chapters', '--write-subs', '--write-auto-subs', '--embed-subs', '--write-thumbnail', '--write-info-json', '--no-clean-info-json', '--write-comments', '--no-playlist', '--yes-playlist']);
+const ALLOWED = new Set(['-f', '-S', '--merge-output-format', '--remux-video', '-x', '--audio-format', '--audio-quality', '--embed-thumbnail', '--convert-thumbnails', '--embed-metadata', '--parse-metadata', '--embed-chapters', '--split-chapters', '--write-subs', '--write-auto-subs', '--sub-langs', '--embed-subs', '--convert-subs', '--sub-format', '-k', '--write-thumbnail', '--write-info-json', '--no-clean-info-json', '--write-comments', '--sponsorblock-remove', '--sponsorblock-mark', '--download-sections', '--add-header', '--no-playlist', '--yes-playlist', '--playlist-items', '-o', '-N', '--http-chunk-size', '--retries', '--fragment-retries', '--throttled-rate', '--buffer-size', '--ignore-errors']);
+const ALONE = new Set(['-x', '-k', '--embed-thumbnail', '--embed-metadata', '--embed-chapters', '--split-chapters', '--write-subs', '--write-auto-subs', '--embed-subs', '--write-thumbnail', '--write-info-json', '--no-clean-info-json', '--write-comments', '--no-playlist', '--yes-playlist', '--ignore-errors']);
 function vetArgs(args) {
   if (!Array.isArray(args) || args.length > 200 || !args.every((a) => typeof a === 'string' && a.length <= 4000 && !a.includes('\0'))) return null;
   const out = [];
@@ -85,6 +85,17 @@ function vetArgs(args) {
   }
   return out;
 }
+/** What a vetted list runs with: not --throttled-rate, which lists kept from before still hold (on a slow connection it asked the site again and again). */
+const runnable = (args) => { const out = []; for (let i = 0; i < args.length; i++) { if (args[i] === '--throttled-rate') { i++; continue; } out.push(args[i]); } return out; };
+/** A file yt-dlp names, relative to the download folder (a list's own folder stays in it); one outside it: its name alone. */
+function relName(dir, file) { const f = String(file).replace(/\\/g, '/'); const d = String(dir || '').replace(/\\/g, '/').replace(/\/+$/, '') + '/'; const in_ = process.platform === 'win32' ? f.toLowerCase().startsWith(d.toLowerCase()) : f.startsWith(d); const rel = in_ && d !== '/' ? f.slice(d.length).replace(/^\/+/, '') : ''; return rel && !rel.split('/').includes('..') ? rel : f.slice(f.lastIndexOf('/') + 1); }
+// (What a video leaves beside itself: its streams and pieces, subtitles by language, its cover and facts. A name that only BEGINS like it is another file — «Talk 1» and «Talk 10».)
+const OWN_ENDING = /^(?:(?:f(?:\d|hls|dash|http)[\w-]*\.)?(?:temp\.)?(?:mp4|mkv|webm|m4v|mov|flv|avi|3gp|ts|m4a|mp3|opus|ogg|oga|flac|wav|aac|mka|mhtml)(?:\.part)?(?:-Frag\d+)?(?:\.part)?(?:\.ytdl|\.temp|\.aria2)?|(?:[a-z]{2,3}(?:[-_][\w-]{1,30})?\.)?(?:srt|vtt|ass|ssa|ttml|lrc|srv[123]|json3)(?:\.part)?|(?:jpe?g|png|webp|gif|avif)(?:\.part)?|info\.json|live_chat\.json(?:\.part)?(?:-Frag\d+)?(?:\.part)?(?:\.ytdl)?|description|annotations\.xml|nfo|(?:chapters|comments)\.txt)$/i;
+// (The same name with another ending, whole: the page's sound taken before, since cleared from the list — a finished video leaves none.)
+const TWIN = /^(?:mp4|mkv|webm|m4v|mov|flv|avi|3gp|ts|m4a|mp3|opus|ogg|oga|flac|wav|aac|mka|mhtml)$/i;
+/** What yt-dlp says it writes stands beside the video — a subtitle, a live chat —: no stream of it. */
+const BESIDE = /\.(?:live_chat\.json|srt|vtt|ass|ssa|ttml|lrc|srv[123]|json3)(?:\.part)?\s*$/i;
+const ownFile = (stem, name) => name.startsWith(`${stem}.`) && OWN_ENDING.test(name.slice(stem.length + 1));
 const common = () => { const ff = Ffmpeg.binary(); return ['--no-warnings', '--no-playlist-reverse', ...jsArgs(), ...(fs.existsSync(ff) ? ['--ffmpeg-location', ff] : [])]; };
 
 /* ---------- a sign-in kept per site (the in-app browser's cookies of that site only), a read page reused ---------- */
@@ -146,9 +157,9 @@ function tidyInfo() { try { for (const n of fs.readdirSync(infoDir())) { const f
 async function info(url, opts = {}) {
   await ensure();
   await checkJs();
-  // (-J reads the page once and prints everything; a playlist only flat — its entries, not each video —; one video never walks its list; a page that does not answer is let go of after 15 s a try, and a known extractor error is tried once more, not three times.)
+  // (-J reads the page once and prints everything; a list always flat — its entries, not each video: a channel's page asked for as a video read every one of its videos —; one video never walks its list; a page that does not answer is let go of after 15 s a try, and a known extractor error is tried once more, not three times.)
   const ck = cookieFileFor(url);
-  const base = ['-J', '--no-warnings', '--skip-download', '--socket-timeout', '15', '--extractor-retries', '1', ...jsArgs(), ...(opts.playlist ? ['--flat-playlist'] : ['--no-playlist']), ...(opts.cookiesFromBrowser ? ['--cookies-from-browser', String(opts.cookiesFromBrowser)] : []), String(url)];
+  const base = ['-J', '--no-warnings', '--skip-download', '--socket-timeout', '15', '--extractor-retries', '1', ...jsArgs(), '--flat-playlist', ...(opts.playlist ? [] : ['--no-playlist']), ...(/^\d{1,5}:\d{1,5}$/.test(opts.items || '') ? ['--playlist-items', opts.items] : []), ...(opts.cookiesFromBrowser ? ['--cookies-from-browser', String(opts.cookiesFromBrowser)] : []), String(url)];
   const args = withShellInputs(base, ck, null);
   const out = await new Promise((res, rej) => execFile(binPath(), args, { maxBuffer: 64 << 20, timeout: 90000, env: ENV }, (e, so, se) => (e ? rej(new Error(e.killed && !se ? 'ERROR: timed out' : String(se || e.message).trim().split('\n').pop())) : res(so))));
   const j = JSON.parse(out);
@@ -172,23 +183,24 @@ function normalise(j) {
  *  speed and time left of the stream running, its pieces (fragment i of n), and the phase — video, audio, merging, converting, embedding, finishing.
  *  The page is told at most every 400 ms, and at once when the phase changes. */
 function lineReader(t, m, emit) {
-  let dests = 0, offset = 0, last = 0, streamTotal = 0; const fmt = String(m.audioFmt || '').toUpperCase(); const meta = () => (t.meta = t.meta || {});
+  let dests = 0, offset = 0, last = 0, streamTotal = 0, side = false; const fmt = String(m.audioFmt || '').toUpperCase(); const meta = () => (t.meta = t.meta || {});
   const phaseOf = (p) => { const x = meta(); if (x.phase === p) return false; x.phase = p; return true; };
   return (l) => {
     let force = false;
-    if (l.startsWith('KT|')) {
+    if (/^\[download\] Destination:/.test(l)) { side = BESIDE.test(l); if (side) return; }
+    if (l.startsWith('KT|')) { if (side) return;
       const [, done, total, est, speed, eta, fi, fc, ...rest] = l.split('|'); const file = rest.join('|'); const cur = Number(done) || 0; const tot = Number(total) || Number(est) || 0; streamTotal = tot || streamTotal;
       t.done = offset + cur; t.total = Math.max(Number(m.expect) || 0, offset + tot); t.downSpeed = Number(speed) || 0; t.eta = Number(eta) || undefined;
       const x = meta(); if (fc && fc !== 'NA' && Number(fc) > 1) { x.frag = Number(fi) || 0; x.frags = Number(fc); } else { delete x.frag; delete x.frags; }
       if (!x.phase || x.phase === 'info') force = phaseOf(m.audioOnly || dests > 1 ? 'audio' : 'video');
-      if (file && file !== 'NA') { const base = path.basename(file).replace(/\.f\d+\.(\w+)$/, '.$1').replace(/\.part$/, ''); t.files = [{ index: 0, path: base, size: t.total, done: t.done, priority: 1 }]; t.name = base.replace(/\.[^.]+$/, '') || t.name; }
+      if (file && file !== 'NA') { const base = relName(t.dir, file).replace(/\.part$/, '').replace(/\.f\d[\w-]*\.(\w+)$/, '.$1'); t.files = [{ index: 0, path: base, size: t.total, done: t.done, priority: 1 }]; t.name = path.basename(base).replace(/\.[^.]+$/, '') || t.name; }
     } else if (/^\[download\] Destination:/.test(l)) { dests++; if (dests > 1) { offset += streamTotal; streamTotal = 0; } force = phaseOf(m.audioOnly || dests > 1 ? 'audio' : 'video'); }
     else if (/^\[(Merger)\]/.test(l)) { force = phaseOf('merge'); t.downSpeed = 0; t.eta = undefined; delete meta().frag; delete meta().frags; }
     else if (/^\[ExtractAudio\]/.test(l)) { force = phaseOf(`convert ${fmt}`.trim()); t.downSpeed = 0; t.eta = undefined; }
     else if (/^\[(EmbedThumbnail|Metadata|EmbedSubtitle|ThumbnailsConvertor|SubtitlesConvertor)\]/.test(l)) { force = phaseOf('embed'); t.downSpeed = 0; t.eta = undefined; }
     else if (/^\[(SponsorBlock|ModifyChapters|SplitChapters|VideoRemuxer|VideoConvertor|Fixup\w*)\]/.test(l)) { force = phaseOf('finish'); t.downSpeed = 0; t.eta = undefined; }
     else if (/^\[(info|youtube|generic)\]/.test(l) && !meta().phase) force = phaseOf('info');
-    if (/\[(Merger|ExtractAudio|EmbedSubtitle|Metadata|ffmpeg)\]/.test(l)) { t.detail = l.replace(/^\[\w+\]\s*/, '').slice(0, 120); if (/Merging formats into "(.+)"/.test(l)) { const f = /Merging formats into "(.+)"/.exec(l)[1]; t.files = [{ index: 0, path: path.basename(f), size: t.total, done: t.total, priority: 1 }]; t.name = path.basename(f).replace(/\.[^.]+$/, ''); } }
+    if (/\[(Merger|ExtractAudio|EmbedSubtitle|Metadata|ffmpeg)\]/.test(l)) { t.detail = l.replace(/^\[\w+\]\s*/, '').slice(0, 120); if (/Merging formats into "(.+)"/.test(l)) { const f = /Merging formats into "(.+)"/.exec(l)[1]; t.files = [{ index: 0, path: relName(t.dir, f), size: t.total, done: t.total, priority: 1 }]; t.name = path.basename(f).replace(/\.[^.]+$/, ''); } }
     const now = Date.now(); if (force || now - last > 400) { last = now; emit(!force); }
   };
 }
@@ -224,7 +236,7 @@ class VideoJobs {
     // (A list the page built — src/downloads/videoArgs.ts — runs as it is, vetted, in the download folder (-P); a task from before it, or one the local API added, runs the older way below.)
     const vetted = Array.isArray(m.args) ? vetArgs(m.args) : null;
     if (Array.isArray(m.args) && !vetted) { this.active.delete(id); t.state = 'failed'; t.error = 'invalid options'; this.emit(); this.save(); this.pump(); return; }
-    const args = [...common(), '--newline', ...(vetted ? [] : ['--no-playlist']), '--continue', '--no-mtime', '--progress-template', 'download:KT|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.fragment_index)s|%(progress.fragment_count)s|%(info.filename)s', ...(vetted ? ['-P', t.dir, ...vetted] : ['-o', outTpl])];
+    const args = [...common(), '--newline', ...(vetted ? [] : ['--no-playlist']), '--continue', '--no-mtime', '--progress-template', 'download:KT|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.fragment_index)s|%(progress.fragment_count)s|%(info.filename)s', ...(vetted ? ['-P', t.dir, ...runnable(vetted)] : ['-o', outTpl])];
     if (!vetted) {
     if (m.audioOnly) args.push('-f', m.format || 'bestaudio/best', '-x', ...(m.container ? ['--audio-format', m.container] : [])); else args.push('-f', m.format ? `${m.format}/best` : 'bestvideo+bestaudio/best', ...(m.container ? ['--merge-output-format', m.container] : ['--merge-output-format', 'mp4']));
     if (m.subs) { args.push('--write-subs', '--sub-langs', m.subs, '--embed-subs'); if (m.bilingual) args.push('--sub-format', 'srt/best', '--convert-subs', 'srt', '-k'); } if (m.embedThumb) args.push('--embed-thumbnail'); if (m.infoJson) args.push('--write-info-json', '--no-clean-info-json'); if (m.comments) args.push('--write-comments'); if (m.liveChat) args.push('--write-subs', '--sub-langs', (m.subs ? m.subs + ',' : '') + 'live_chat'); if (m.cover) args.push('--write-thumbnail', '--convert-thumbnails', 'jpg', '-o', `thumbnail:${path.join(t.dir, `${m.outName ? safe(m.outName) : tpl}.%(ext)s`)}`); if (m.embedMeta !== false) args.push('--embed-metadata'); { const mode = m.sponsorMode || (m.sponsorblock ? 'remove' : 'off'); const cats = m.sponsorCats || 'sponsor'; if (mode === 'remove') args.push('--sponsorblock-remove', cats); else if (mode === 'mark') args.push('--sponsorblock-mark', cats, '--embed-chapters'); }
@@ -258,7 +270,14 @@ class VideoJobs {
   }
   pause(id) { const t = this.tasks.get(id); if (!t) return; t.state = 'paused'; t.downSpeed = 0; const p = this.procs.get(id); if (p) p.kill(); else { this.active.delete(id); this.pump(); } this.save(); this.emit(); }
   resume(id) { const t = this.tasks.get(id); if (!t) return; void this.start(id); }
-  remove(id, deleteFiles) { const t = this.tasks.get(id); if (!t) return; t.state = 'removed'; const p = this.procs.get(id); if (p) p.kill(); else { this.active.delete(id); } this.tasks.delete(id); this.pump(); if (deleteFiles && t.dir) { try { for (const f of fs.readdirSync(t.dir)) if (t.files[0] && f.startsWith(t.files[0].path.replace(/\.[^.]+$/, ''))) fs.rmSync(path.join(t.dir, f), { force: true }); } catch { /* ignore */ } } this.save(); this.emit(); }
+  remove(id, deleteFiles) { const t = this.tasks.get(id); if (!t) return; t.state = 'removed'; const p = this.procs.get(id); if (p) p.kill(); else { this.active.delete(id); } this.tasks.delete(id); this.pump(); if (deleteFiles && t.dir) { try { this.deleteFiles(t); } catch { /* ignore */ } } this.save(); this.emit(); }
+  /** The video's own files, where it was saved — never one that only begins with the same words, nor another download's. */
+  deleteFiles(t) {
+    const rel = t.files[0] && t.files[0].path; if (!rel) return; const at = path.dirname(rel); const dir = path.join(t.dir, at); const main = path.basename(rel); const stem = main.replace(/\.[^.]+$/, '');
+    const others = [...this.tasks.values()].filter((x) => x.id !== t.id && x.dir === t.dir && x.files && x.files[0] && path.dirname(x.files[0].path) === at).map((x) => path.basename(x.files[0].path)); const names = fs.readdirSync(dir); const shared = others.some((n) => n.replace(/\.[^.]+$/, '') === stem) || (t.doneAt && names.some((n) => n !== main && n.startsWith(`${stem}.`) && TWIN.test(n.slice(stem.length + 1))));
+    for (const f of names) if (!others.includes(f) && (f === main || (!shared && ownFile(stem, f)))) fs.rmSync(path.join(dir, f), { force: true });
+    if (at !== '.') { try { fs.rmdirSync(dir); } catch { /* not empty: it stays */ } }
+  }
   fileOf(id) { const t = this.tasks.get(id); return t && t.files[0] ? path.join(t.dir, t.files[0].path) : t?.dir; }
   stop() { for (const p of this.procs.values()) p.kill(); }
 }

@@ -9,6 +9,8 @@
 //   · the first row of tiles: our own icon and name on a tinted surface (no picture, no other service's art); a tile goes
 //     to its row; the «Search or paste link» field at the top sends a word to the search and a magnet to «Add»;
 //   · «Hide unreleased» keeps a title not out yet out of the rows and the hero;
+//   · «Hide what I have watched» keeps finished titles out of both, each number the title's own; a row with nothing left
+//     goes; a title marked from its card stays until the page is drawn again;
 //   · the phone: no arrows, rows scroll by touch.
 const { chromium } = require('playwright'); const F = require('./homefix.cjs');
 const LANGS = process.argv[2] === 'en' || process.argv[2] === 'ar' ? [process.argv[2]] : ['en', 'ar'];
@@ -108,6 +110,26 @@ const BASE = `(() => { const pr = document.createElement('i'); pr.style.cssText 
       await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-k-land .dc-land'); await p.waitForSelector('.dc-hero-slide'); await p.waitForTimeout(300);
       const has = await p.evaluate(() => ({ cards: document.querySelectorAll('.dc-land[data-key="tt300001"]').length, hero: document.querySelectorAll('.dc-hero-slide[data-key="tt300001"]').length }));
       ok(`${tag}: the title not out yet is ${hide ? 'left out of' : 'in'} the rows and the hero`, hide ? has.cards === 0 && has.hero === 0 : has.cards > 0 && has.hero === 1, has);
+      await ctx.close();
+    }
+    // ---------- «Hide what I have watched» (library/hideSeen.ts): two series and every film marked seen, a series begun
+    for (const hide of [false, true]) {
+      const tag = `${lang} pc «Hide what I have watched» ${hide ? 'on' : 'off'}`; const { ctx, p } = await F.open(br, { pc: true, w: 1280, h: 860, lang });
+      await ctx.addInitScript((on) => { if (localStorage.getItem('kt.tv.seen')) return; const films = Array.from({ length: 14 }, (_, i) => [`tt31000${i + 7}`, 1]); localStorage.setItem('kt.tv.seen', JSON.stringify({ tt300000: 1, tt300001: 1, 'tt300003:1:1': 1, ...Object.fromEntries(films) })); localStorage.setItem('kt.home.layout', JSON.stringify({ v: 1, hideSeen: on })); }, hide);
+      const see = () => p.evaluate(() => { const shown = (k) => { const r = document.querySelector(`.dc-rail[data-row="${k}"]`); return !!r && r.offsetParent !== null; }; const row = [...document.querySelectorAll('.dc-rail[data-row="series:top"] .dc-land')]; return { first: row.slice(0, 3).map((c) => c.dataset.key), badge: (row[0]?.querySelector('.dc-badge')?.textContent ?? '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)), marked: !!row[0]?.classList.contains('kc-watched-on'), hero: [...new Set([...document.querySelectorAll('.dc-hero-slide')].map((x) => x.dataset.key))], films: ['movie:top', 'movie:year', 'movie:rated'].map(shown) }; });
+      const land = async (first = '') => { await p.waitForSelector('.dc-hero-slide'); await p.waitForFunction((f) => { const rs = ['series:top', 'movie:top', 'movie:year', 'movie:rated'].map((k) => document.querySelector(`.dc-rail[data-row="${k}"]`)); return rs.every((r) => r && (r.hidden || r.dataset.state === 'ready')) && (!f || !!rs[0].querySelector(f)); }, first, { timeout: 15000 }).catch(() => undefined); };
+      await p.goto(`${base}#/tv?tab=discover`); await land(); const a = await see();
+      if (!hide) ok(`${tag}: every title in its place, the films' rows shown`, a.first.join() === 'tt300000,tt300001,tt300002' && a.badge === '#1' && a.films.every(Boolean) && a.hero.includes('tt300000'), a);
+      else {
+        ok(`${tag}: what was watched is out of the rows and the hero; a series begun stays; the numbers stay the titles' own`, a.first.join() === 'tt300002,tt300003,tt300004' && a.badge === '#3' && a.hero.length > 2 && !a.hero.some((k) => k === 'tt300000' || k === 'tt300001' || k.startsWith('tt31')), a);
+        ok(`${tag}: a row with nothing left is not shown`, a.films.every((x) => !x), a.films);
+        await p.click('.dc-rail[data-row="series:top"] .dc-land >> nth=0', { button: 'right' }); await p.waitForSelector('.lib-menu'); await p.waitForFunction(() => !document.querySelector('.lib-menu-wait'));
+        await p.locator('.lib-menu [role="menuitem"], .lib-menu button').filter({ hasText: lang === 'ar' ? /كمُشاهَد/ : /mark all watched/i }).first().click(); await land('.dc-land.kc-watched-on'); const b = await see();
+        ok(`${tag}: marked from its card, a title keeps its place, with its mark`, b.first[0] === 'tt300002' && b.marked, b);
+        await p.evaluate(() => { location.hash = '#/tv?tab=browse'; }); await p.waitForFunction(() => !document.querySelector('.dc-rail[data-row="series:top"]')); await p.evaluate(() => { location.hash = '#/tv?tab=discover'; }); await land(); const c = await see();
+        ok(`${tag}: …and is gone the next time the page is drawn`, c.first[0] === 'tt300003' && c.badge === '#4', c);
+      }
+      ok(`${tag}: the page raised no error`, p.errs.length === 0, p.errs);
       await ctx.close();
     }
     // ---------- the phone: poster rows as before

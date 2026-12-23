@@ -1,10 +1,12 @@
 /* The Manga section's extensions and repositories, and what is said around a site's check (views/manga/sources.ts,
    addRepo.ts, extSheet.ts, sitePage.ts). Comes with those pages, not with the app's start. */
 .mx, .mx-sheet, .mx-block { font-family: var(--font-ui); }
-.mx-in { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 32px; }
-.mx.pc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 32px; align-items: start; padding-block-end: 40px; }
+/* (Drawn into the section's own scroller, whose padding is around it; the repositories' page on a phone has a bar of its
+   own over that padding.) */
+.mx-in { display: flex; flex-direction: column; gap: 12px; padding-block: 4px 8px; }
+.mx.pc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 32px; align-items: start; }
 .mx-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; position: sticky; top: 0; }
-.mx-top { margin-inline: 0; }
+html:not(.pc) .mx-top { margin: -8px -16px -4px; }
 .mx-top .title { margin: 0; font-size: 21px; font-weight: 650; }
 html:not(.pc) .mx-top .icon-btn { width: 48px; height: 48px; }
 
@@ -17,7 +19,6 @@ html:not(.pc) .mx-top .icon-btn { width: 48px; height: 48px; }
 .mx-wait[hidden], .mx-torepos[hidden], .mx-clear[hidden], .mx-passed[hidden], .mx-paste[hidden] { display: none; }
 .mx-wait { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .mx-wait small { color: inherit; opacity: .82; }
-:is(.mx-wait, .mx-torepos):hover { filter: brightness(1.08); }
 .mx .mx-wait .mx-n { background: var(--md-on-primary-container); color: var(--md-primary-container); }
 :is(.mx, .mx-sheet, .mx-block, .mx-menu) svg { width: 22px; height: 22px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 :is(.mx, .mx-sheet, .mx-block) .btn svg { width: 18px; height: 18px; stroke-width: 2; }
@@ -30,7 +31,6 @@ html:not(.pc) .mx-top .icon-btn { width: 48px; height: 48px; }
 /* rows: a picture, a name and a line, a switch */
 .mx-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; min-height: 64px; min-width: 0; }
 .mx-open { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 6px; margin-inline-start: -6px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: 14px; }
-.mx-open:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
 .mx-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .mx-main > b { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .mx-main > b > bdi, .mx-main > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -38,7 +38,10 @@ html:not(.pc) .mx-top .icon-btn { width: 48px; height: 48px; }
 .mx-row.no .mx-main > small, .mx-row.bad .mx-main > small { white-space: normal; }
 .mx-row.bad .mx-main > small { color: var(--md-error); }
 .mx-row.no .mx-face { opacity: .6; }
-.mx-lookagain { margin-inline-start: 58px; margin-block-end: 10px; }
+.mx-under { flex: 0 0 100%; padding: 0 58px 12px; box-sizing: border-box; }
+.mx-reporow .mx-main > small { white-space: normal; }
+/* (A name in another script starts where the page's lines start, beside its picture.) */
+:is(.mx-main, .mx-t) > [dir], .mx-hint, .mx-host { text-align: -webkit-match-parent; text-align: match-parent; }
 html:not(.pc) .mx-row .icon-btn { width: 48px; height: 48px; }
 .mx-face { position: relative; flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; overflow: hidden; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font-weight: 650; font-size: 18px; }
 .mx-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .15s; background: var(--md-surface-container-high); }
@@ -46,13 +49,13 @@ html:not(.pc) .mx-row .icon-btn { width: 48px; height: 48px; }
 .mx-badge { flex: 0 0 auto; display: inline-block; padding: 1px 7px; border-radius: 6px; font-size: 11.5px; font-weight: 650; line-height: 1.5; background: color-mix(in srgb, var(--md-error) 18%, transparent); color: var(--md-error); }
 .mx-fact .mx-badge { margin-inline-start: 8px; }
 /* (The app's switch, with a full finger's room around it on a phone.) */
-.mx-switch { appearance: none; flex: 0 0 auto; position: relative; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: var(--md-surface-container-highest); cursor: pointer; transition: background .18s; }
-.mx-switch::before { content: ''; position: absolute; inset-block-start: 5px; inset-inline-start: 5px; width: 22px; height: 22px; border-radius: 50%; background: var(--md-on-surface-variant); transition: inset-inline-start .18s, background .18s; }
-.mx-switch::after { content: ''; position: absolute; inset: -8px -4px; }
-.mx-switch:checked { background: var(--md-primary); }
-.mx-switch:checked::before { inset-inline-start: 25px; background: var(--md-on-primary); }
-:is(.mx-switch, .mx-open, .mx-head, .mx-line, .mx-wait, .mx-torepos, .mx-item):focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .mx-switch, .mx-switch::before, .mx-face img, .mx-head svg { transition: none; } }
+input.mx-switch { appearance: none; flex: 0 0 auto; position: relative; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: var(--md-surface-container-highest); box-shadow: inset 0 0 0 2px var(--md-outline); cursor: pointer; transition: background .18s, box-shadow .18s; }
+input.mx-switch::before { content: ''; position: absolute; inset-block-start: 8px; inset-inline-start: 8px; width: 16px; height: 16px; border-radius: 50%; background: var(--md-outline); transition: inset .18s, width .18s, height .18s, background .18s; }
+input.mx-switch::after { content: ''; position: absolute; inset: -8px -4px; }
+input.mx-switch:checked { background: var(--md-primary); box-shadow: none; }
+input.mx-switch:checked::before { inset-block-start: 4px; inset-inline-start: 24px; width: 24px; height: 24px; background: var(--md-on-primary); }
+:is(input.mx-switch, .mx-open, .mx-head, .mx-line, .mx-wait, .mx-torepos, .mx-item):focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { input.mx-switch, input.mx-switch::before, .mx-face img, .mx-head svg { transition: none; } }
 
 /* repositories */
 .mx-repos h3 { margin: 14px 0 4px; font-size: 15px; font-weight: 650; }
@@ -61,11 +64,13 @@ html:not(.pc) .mx-row .icon-btn { width: 48px; height: 48px; }
 .mx.pc .mx-main > small { font-size: 12.5px; }
 
 /* the list */
-.mx-bar { position: sticky; top: 0; z-index: 5; background: var(--md-surface); padding-block: 6px; margin-block: -2px; }
+.mx-bar { position: sticky; top: 0; z-index: 5; background: var(--mgs-page, var(--md-surface)); padding-block: 6px; margin-block: -2px; }
+html.pc .mx-bar { background: var(--mgs-page, var(--desk-sheet, var(--md-surface))); }
+.mx.pc .mx-bar { padding-block-start: 0; }
 .mx-find { display: flex; align-items: center; gap: 10px; height: 48px; padding-inline: 16px 4px; border-radius: 24px; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
 .mx-find:focus-within { box-shadow: 0 0 0 2px var(--md-primary); }
 .mx-find > svg { width: 20px; height: 20px; }
-.mx-find input, .mx-field input, .mx-input input { flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; background: none; box-shadow: none; outline: none; color: var(--md-on-surface); font: inherit; font-size: 16px; }
+:is(.mx-find, .mx-field, .mx-input) input:not([type=checkbox]), :is(.mx-find, .mx-field, .mx-input) input:not([type=checkbox]):focus-visible { flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; background: none; box-shadow: none; outline: none; color: var(--md-on-surface); font: inherit; font-size: 16px; }
 .mx-find input::-webkit-search-cancel-button { display: none; }
 .mx-find .mx-clear { width: 40px; height: 40px; }
 .mx-list { min-height: 40vh; }
@@ -75,7 +80,6 @@ html:not(.pc) .mx-row .icon-btn { width: 48px; height: 48px; }
 .mx-group.open { padding-block-end: 10px; }
 .mx-headrow { display: flex; align-items: center; gap: 8px; }
 .mx-head { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px; margin-inline: -6px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.mx-head:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
 .mx-head > .mx-t { flex-direction: row; align-items: baseline; gap: 10px; }
 .mx-head svg { width: 20px; height: 20px; color: var(--md-on-surface-variant); transition: transform .18s; }
 .mx-head[aria-expanded='true'] svg { transform: rotate(180deg); }
@@ -93,12 +97,16 @@ html:not(.pc) .mx-row .icon-btn { width: 48px; height: 48px; }
 html:not(.pc) .mx-sheet { max-height: 88vh; }
 .mx-sheet .sheet-actions { display: flex; gap: 10px; }
 .mx-sheet .sheet-actions:empty { display: none; }
+html:not(.pc) .mx-sheet .sheet-actions { padding-inline: 22px; }
 .mx-sheet .sheet-actions > .btn { flex: 1 1 0; min-width: 0; min-height: 48px; height: auto; padding-block: 6px; font-size: 15px; white-space: normal; text-align: center; line-height: 1.25; }
 html.pc .mx-sheet .sheet-actions > .btn { flex: 0 1 auto; min-height: 44px; }
 html.pc .mx-sheet .sheet-actions { justify-content: flex-end; }
 .mx-site .sheet-actions { flex-wrap: wrap; }
 html:not(.pc) .mx-site .sheet-actions { flex-direction: column-reverse; }
 html:not(.pc) .mx-site .sheet-actions > .btn { width: 100%; flex: 0 0 auto; }
+.mx-look { display: grid; gap: 14px; }
+.mx-look:empty { display: none; }
+.mx-waits .mx-row { column-gap: 14px; }
 .mx-hint { margin: 0; font-size: 13.5px; color: var(--md-on-surface-dim); }
 .mx-host { margin: 0; font-weight: 600; text-align: start; }
 .mx-field { display: flex; align-items: center; gap: 12px; height: 56px; padding-inline: 16px 6px; border-radius: 16px; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
@@ -108,8 +116,6 @@ html:not(.pc) .mx-site .sheet-actions > .btn { width: 100%; flex: 0 0 auto; }
 .mx-found { background: var(--md-surface-container-high); display: grid; gap: 14px; }
 .mx-found .mx-face { background: var(--md-surface-container-highest); }
 .mx-who { display: flex; align-items: center; gap: 14px; }
-.mx-who > .mx-main > small { text-align: start; }
-html[dir='rtl'] .mx-who > .mx-main > small[dir='ltr'], html[dir='rtl'] .mx-row b[dir='ltr'] { text-align: right; }
 .mx-fact { display: flex; gap: 14px; align-items: flex-start; }
 .mx-fact > svg { margin-block-start: 1px; width: 20px; height: 20px; color: var(--md-on-surface-variant); }
 .mx-facts { display: grid; gap: 14px; padding: 16px; border-radius: 16px; background: var(--md-surface-container); }
@@ -129,7 +135,6 @@ html.pc .mx-acts > .btn { flex: 0 0 auto; }
 .mx-line { display: flex; align-items: center; gap: 14px; min-height: 56px; padding-block: 8px; width: 100%; }
 .mx-set { cursor: pointer; }
 .mx-act { border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: 14px; padding-inline: 6px; margin-inline: -6px; width: calc(100% + 12px); }
-.mx-act:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
 .mx-act > svg { color: var(--md-on-surface-variant); }
 .mx-use { background: var(--md-surface-container-high); border-radius: 16px; padding-inline: 16px; width: auto; }
 .mx-tall { flex-direction: column; align-items: stretch; gap: 8px; }
@@ -143,7 +148,7 @@ html.pc .mx-acts > .btn { flex: 0 0 auto; }
 html:not(.pc) .mx-chips .chip { height: 44px; }
 .mx-passed { display: flex; align-items: center; gap: 8px; padding-inline-start: 36px; }
 .mx-passed svg { width: 16px; height: 16px; color: var(--md-primary); }
-.mx-prefs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.mx-prefs-head { margin-block-end: 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
 .mx-prefs-head h4, .mx-fold summary { margin: 0; font-size: 15px; font-weight: 650; }
 .mx-fold summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; cursor: pointer; list-style: none; }
 .mx-fold summary::-webkit-details-marker { display: none; }
@@ -152,7 +157,46 @@ html:not(.pc) .mx-chips .chip { height: 44px; }
 html:not(.pc) .mx-ro-row .icon-btn { width: 48px; height: 48px; }
 html:not(.pc) .mx-ro-row :is(.ro-up, .ro-down) { display: none; }
 .mx-item { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 15px; text-align: start; cursor: pointer; }
-.mx-item:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
 .mx-item.danger { color: var(--md-error); }
 .mx-item svg { width: 20px; height: 20px; }
 html.pc .mx-item { min-height: 38px; font-size: 14px; }
+
+/* the sites that wait, and the way through all of them (waitingSheet.ts) */
+.mx-waits .mx-rows { display: grid; }
+.mx-waits .mx-card { background: var(--md-surface-container-high); }
+.mx-site-row { position: relative; width: 100%; min-height: 64px; margin: 0; padding: 10px 6px; }
+.mx-site-row + .mx-site-row::before { content: ''; position: absolute; inset: 0 6px auto; height: 1px; background: color-mix(in srgb, var(--md-outline-variant) 55%, transparent); }
+:is(div.mx-site-row, .mx-site-row:disabled) { cursor: default; background: none; }
+.mx-site-row:disabled { opacity: 1; }
+.mx-site-row:disabled > svg { visibility: hidden; }
+.mx-mark { flex: 0 0 auto; width: 24px; height: 24px; display: grid; place-items: center; color: var(--md-on-surface-variant); }
+.mx-site-row.is-passed .mx-mark { color: var(--md-primary); }
+.mx-site-row:is(.is-refused, .is-silent) .mx-mark { color: var(--md-error); }
+.mx-site-row .mx-main > b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (A name in another script stands under its site, at the page's own edge.) */
+:is(.mx-site-row, .mx-torepos) :is(b, small) { text-align: match-parent; }
+.mx-site-row .mx-main > small { white-space: normal; }
+html[dir='rtl'] :is(.mx-site-row, .mx-wait, .mx-torepos) > svg:last-child { transform: scaleX(-1); }
+.mx-walk { display: grid; gap: 14px; }
+.mx-walk p { margin: 0; line-height: 1.5; color: var(--md-on-surface-variant); }
+.mx-walkhead { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.mx-walkhead > b { flex: 0 0 auto; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.mx-walkhead > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-on-surface-variant); }
+.mx-steps { display: flex; gap: 6px; }
+.mx-steps > i { flex: 1 1 0; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--md-on-surface) 16%, transparent); transition: background .2s; }
+.mx-steps > i:is(.passed, .asking) { background: var(--md-primary); }
+.mx-steps > i.open { background: color-mix(in srgb, var(--md-primary) 50%, transparent); }
+.mx-steps > i:is(.skipped, .refused, .rests, .silent) { background: color-mix(in srgb, var(--md-on-surface) 40%, transparent); }
+.mx-walk .mx-acts > .btn { flex: 1 1 0; min-height: 48px; height: auto; white-space: normal; }
+.mx-walk .mx-acts > .btn.primary { flex-basis: 100%; }
+html.pc .mx-walk .mx-acts { flex-wrap: nowrap; }
+html.pc .mx-walk .mx-acts > .btn.primary { flex: 1 1 auto; }
+@media (prefers-reduced-motion: reduce) { .mx-steps > i { transition: none; } }
+/* (Only for a mouse: after a tap the colour would stay.) */
+@media (hover: hover) {
+  :is(.mx-wait, .mx-torepos):hover { filter: brightness(1.08); }
+  .mx-open:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
+  .mx-head:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
+  .mx-act:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
+  .mx-item:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+}

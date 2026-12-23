@@ -614,7 +614,7 @@ function updatesSheet(after: () => void): void {
       body.append(list);
     }
     const autoDone = (rep?.extensions ?? []).filter((u) => u.done);
-    if (autoDone.length) body.append(h('p', { class: 'hint' }, icon('check'), ' ', t('extUpdatedAutoN', { n: localDigits(autoDone.length), names: autoDone.slice(0, 3).map((u) => u.name).join('، ') })));
+    if (autoDone.length) body.append(h('p', { class: 'hint' }, icon('check'), ' ', t('extUpdatedAutoN', { n: localDigits(autoDone.length), names: autoDone.slice(0, 3).map((u) => u.name).join(getLang() === 'ar' ? '، ' : ', ') })));
     // What could not be checked: each with its reason, asked again on its own.
     if (rep?.failed.length) {
       body.append(h('h3', { class: 'section-title warn' }, t('checkFailedTitle')));

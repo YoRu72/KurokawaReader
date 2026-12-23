@@ -345,7 +345,8 @@ fn device_icons(app: &AppHandle) {
 fn close_decision(moving: Option<usize>) -> logic::CloseAct {
     let (keep, moving, noted) = {
         let d = desk();
-        (d.prefs.keep_running, moving.unwrap_or(d.last_moving), d.prefs.close_noted)
+        // (A copy or a move under way counts as a download does: quitting over it would cut it short unasked.)
+        (d.prefs.keep_running, moving.unwrap_or_else(|| d.last_moving + kt_core::filejobs::under_way()), d.prefs.close_noted)
     };
     let keep = keep || crate::battery::background_keeps();
     logic::close_act(keep, tray_is_on(), moving, crate::screentr::keep_in_tray(), noted)
@@ -680,6 +681,10 @@ fn when_all_done(app: &AppHandle, what: &str) {
     let app = app.clone();
     let what = what.to_string();
     let _ = std::thread::Builder::new().name("kt-when-done".into()).spawn(move || {
+        // (The downloads are done, a copy may not be: it is waited for.)
+        while kt_core::filejobs::under_way() > 0 {
+            std::thread::sleep(Duration::from_secs(1));
+        }
         if what == "quit" {
             std::thread::sleep(Duration::from_secs(3));
             app.exit(0);
@@ -1051,7 +1056,8 @@ pub fn on_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                 }
                 logic::CloseAct::Ask => {
                     api.prevent_close();
-                    let _ = app.emit("kt:shell", json!({ "what": "closeAsk" }));
+                    let files = desk().last_moving == 0 && kt_core::filejobs::under_way() > 0;
+                    let _ = app.emit("kt:shell", json!({ "what": "closeAsk", "files": files }));
                 }
                 logic::CloseAct::Quit | logic::CloseAct::Leave => {}
             }

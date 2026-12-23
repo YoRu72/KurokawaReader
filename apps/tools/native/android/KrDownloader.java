@@ -36,7 +36,7 @@ final class KrDownloader {
     static final class Result { volatile File out; volatile String fileName, mime; volatile long total = -1; volatile boolean ranged, refused; volatile int connections = 1; volatile URL finalUrl;
         /** Waiting to ask again (a busy server, no connection): until when (epoch ms; 0 none) and why («HTTP 503», «net», «offline»). */ volatile long retryAt; volatile String retryWhy; final java.util.List<Seg> segs = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); }
     /** One range a connection is fetching (or fetched): what the details page draws as the file map and the lanes. */
-    static final class Seg { final long start, end; volatile long pos; /** where this part stops now: brought nearer when an idle connection takes its second half */ volatile long stopAt; int chunk = -1; volatile double speed; volatile boolean active; volatile int worker; long lastT, lastPos; Seg(long s, long e, int w) { start = s; end = e; stopAt = e; pos = s; worker = w; active = true; lastT = System.currentTimeMillis(); lastPos = s; }
+    static final class Seg { final long start, end; volatile long pos; /** where this part stops now: brought nearer when an idle connection takes its second half */ volatile long stopAt; int chunk = -1; volatile double speed; volatile boolean active; /** The answer being read now, and whether it was let go for its silence (see join). */ volatile HttpURLConnection live; volatile boolean silent; volatile int worker; long lastT, lastPos; Seg(long s, long e, int w) { start = s; end = e; stopAt = e; pos = s; worker = w; active = true; lastT = System.currentTimeMillis(); lastPos = s; }
         void advance(long p) { pos = p; long now = System.currentTimeMillis(); if (now - lastT >= 500) { double inst = (p - lastPos) / ((now - lastT) / 1000.0); speed = speed == 0 ? inst : speed * 0.6 + inst * 0.4; lastT = now; lastPos = p; } } }
 
     private KrDownloader() {}
@@ -58,6 +58,8 @@ final class KrDownloader {
                 Thread.sleep(Math.max(5, Math.min(250, wait)));
             }
         }
+        /** What was let through and did not come given back: a read brings what it brings (see Gather), and the limit is on that. */
+        synchronized void back(int n) { if (rate > 0 && n > 0) tokens += n; }
     }
     /** The limit over every HTTP download at once (set from the settings). */
     static final Limiter GLOBAL = new Limiter(0);
@@ -532,6 +534,7 @@ final class KrDownloader {
                                 c = follow(u, opener, "bytes=" + pos + "-" + (seg.stopAt - 1));
                                 int rc = c.getResponseCode();
                                 if (rc != 206) throw new Status(rc);
+                                seg.silent = false; seg.live = c;
                                 try (InputStream in = c.getInputStream()) {
                                     final long base = pos; final long[] w = wrote;
                                     copySeg(in, raf, seg, base, cancelled, got, new Stall(opt.stallMs, opt.limiter), () -> { seg.advance(base + w[0]); if (fromStart) st.setPartial(seg.chunk, base + w[0] - chunkStart); long now = System.currentTimeMillis(); if (now - lastSave[0] > 3000) { lastSave[0] = now; st.write(opt.state); } tick.run(); }, wrote, opt.limiter);
@@ -540,6 +543,7 @@ final class KrDownloader {
                                 // (An answer that ended early without an error is a failed attempt too.)
                                 if (pos < seg.stopAt && !cancelled.get()) throw new IOException("Connection closed early");
                             } catch (Exception e) {
+                                if (seg.silent) e = new IOException("stalled");
                                 // (What came before the break is in the file already: the next attempt goes on from there. An
                                 // attempt that brought bytes is no failure to count — a weak phone link drops a connection every
                                 // few hundred kilobytes and still gets there —; only attempts that brought nothing use the retries.)
@@ -561,7 +565,7 @@ final class KrDownloader {
                                 if (moved) { try { Thread.sleep(250); } catch (InterruptedException ie) { throw e; } continue; }
                                 long after = 0; try { String ra = c == null ? null : c.getHeaderField("Retry-After"); if (ra != null) { ra = ra.trim(); after = ra.matches("\\d+") ? Long.parseLong(ra) * 1000 : Math.max(0, java.util.Date.parse(ra) - System.currentTimeMillis()); } } catch (Throwable ignored) {}
                                 try { Thread.sleep(after > 0 ? Math.min(60000L, after) : Math.min(8000L, 400L * (attempt + 1) * (sc == 429 || sc == 503 ? 3 : 1))); } catch (InterruptedException ie) { throw e; }
-                            } finally { if (c != null) c.disconnect(); }
+                            } finally { seg.live = null; if (c != null) c.disconnect(); }
                         }
                         synchronized (seg) { seg.pos = Math.min(pos, seg.stopAt); seg.active = false; seg.speed = 0; }
                         if (leave) return;
@@ -590,7 +594,7 @@ final class KrDownloader {
             }
         }
         res.connections = Math.min(res.connections, started);
-        for (int i = 0; i < started; i++) workers[i].join();
+        join(workers, started, res, opt, cancelled);
         // (Stopped because it was removed — its file deleted under it —: its record is not written back, nothing is left.)
         if (cancelled.get() && !out.exists()) { if (opt.state != null) opt.state.delete(); return res; }
         st.write(opt.state);
@@ -602,6 +606,28 @@ final class KrDownloader {
         if (!cancelled.get() && got.get() < total) throw new IOException("incomplete (" + got.get() + " of " + total + ")");
         if (!cancelled.get() && opt.state != null) opt.state.delete();
         return res;
+    }
+
+    /** Waits for the connections, and lets go one that has gone silent: the stall rule counts bytes as they come, and a
+     *  connection that brings none at all sits in its read until the time limit (a minute as set) — at the end of a file
+     *  everything waited for that one. Dropped after Opts.stallMs without a byte, its range is asked again; stopping a
+     *  download no longer waits for such a read either. (On its own thread: Android closes the socket under the read,
+     *  other Javas wait for it.) */
+    static void join(Thread[] ws, int n, Result res, Opts opt, AtomicBoolean cancelled) throws InterruptedException {
+        final java.util.Map<Seg, Object[]> seen = new java.util.IdentityHashMap<>();
+        for (int i = 0; i < n; i++) while (ws[i].isAlive()) {
+            ws[i].join(1000); if (!ws[i].isAlive()) break;
+            final boolean stop = cancelled.get();
+            if (!stop && (opt.stallMs <= 0 || GLOBAL.rate() > 0 || (opt.limiter != null && opt.limiter.rate() > 0))) { seen.clear(); continue; }   // (held by a speed limit: not the server's doing)
+            final long now = System.currentTimeMillis(); final java.util.List<HttpURLConnection> drop = new java.util.ArrayList<>();
+            synchronized (res.segs) { for (Seg s : res.segs) {
+                final HttpURLConnection c = s.live; if (c == null) { seen.remove(s); continue; }
+                final Object[] was = seen.get(s);
+                if (!stop && (was == null || was[0] != c || (Long) was[1] != s.pos)) { seen.put(s, new Object[] { c, s.pos, now }); continue; }
+                if (stop || now - (Long) was[2] >= opt.stallMs) { s.silent = true; s.live = null; seen.remove(s); drop.add(c); }
+            } }
+            for (final HttpURLConnection c : drop) { Thread t = new Thread(c::disconnect, "kt-drop"); t.setDaemon(true); t.start(); }
+        }
     }
 
     /** Done chunks whose last bytes are all zero in the file were never really written (the app was stopped before
@@ -667,28 +693,50 @@ final class KrDownloader {
     /** Copies a part's bytes until its end — which may be brought nearer while it runs (its second half taken by
      *  another connection): only what is still this part's is written and counted. */
     private static void copySeg(InputStream in, RandomAccessFile raf, Seg seg, long base, AtomicBoolean cancelled, AtomicLong got, Stall stall, Runnable tick, long[] wrote, Limiter own) throws IOException {
-        byte[] buf = new byte[1 << 17]; int r;
+        final Gather g = new Gather();
         while (!cancelled.get()) {
             long left; synchronized (seg) { left = seg.stopAt - (base + wrote[0]); } if (left <= 0) break;
-            boolean limited = GLOBAL.rate() > 0 || (own != null && own.rate() > 0);   // (each read: a limit set while it runs is felt at once)
-            int want = (int) Math.min(limited ? 1 << 14 : buf.length, left);
-            try { if (own != null) own.take(want); GLOBAL.take(want); } catch (InterruptedException ie) { throw new IOException("cancelled"); }
-            r = in.read(buf, 0, want); if (r <= 0) break;
-            if (stall != null) stall.saw(r);
-            synchronized (seg) { long allow = seg.stopAt - (base + wrote[0]); int n = (int) Math.min(r, Math.max(0, allow)); if (n > 0) { raf.seek(base + wrote[0]); raf.write(buf, 0, n); wrote[0] += n; got.addAndGet(n); seg.pos = base + wrote[0]; } if (n < r) break; }
-            tick.run();
+            int r = g.read(in, left, own, stall, cancelled);
+            if (r > 0) {
+                synchronized (seg) { long allow = seg.stopAt - (base + wrote[0]); int n = (int) Math.min(r, Math.max(0, allow)); if (n > 0) { raf.seek(base + wrote[0]); raf.write(g.buf, 0, n); wrote[0] += n; got.addAndGet(n); seg.pos = base + wrote[0]; } if (n < r) break; }
+                tick.run();
+            }
+            if (g.broke != null) throw g.broke; if (g.end) break;
         }
     }
     /** Copies up to `max` bytes, counting them in `wrote[0]` as they are written. */
     private static void copy(InputStream in, RandomAccessFile raf, long max, AtomicBoolean cancelled, AtomicLong got, Runnable tick, long[] wrote, Limiter own, Stall stall) throws IOException {
-        byte[] buf = new byte[1 << 17]; int r;
+        final Gather g = new Gather();
         while (wrote[0] < max && !cancelled.get()) {
-            boolean limited = GLOBAL.rate() > 0 || (own != null && own.rate() > 0);
-            int want = (int) Math.min(limited ? 1 << 14 : buf.length, max - wrote[0]);
-            try { if (own != null) own.take(want); GLOBAL.take(want); } catch (InterruptedException ie) { throw new IOException("cancelled"); }
-            if ((r = in.read(buf, 0, want)) <= 0) break;
-            if (stall != null) stall.saw(r);
-            raf.write(buf, 0, r); wrote[0] += r; got.addAndGet(r); tick.run();
+            int r = g.read(in, max - wrote[0], own, stall, cancelled);
+            if (r > 0) { raf.write(g.buf, 0, r); wrote[0] += r; got.addAndGet(r); tick.run(); }
+            if (g.broke != null) throw g.broke; if (g.end) break;
+        }
+    }
+    /** What a connection brings, gathered before it is written: Android's HttpURLConnection hands over at most 8 KB a read
+     *  (a segment of its okio), whatever is asked, and each piece written on its own is a seek and a write more — on the
+     *  phone's shared storage each one a round through FUSE. Up to WHOLE bytes, or what came in WAIT_MS, whichever is
+     *  first; with a speed limit each read at once, paying for what came and not for what was asked (it let through half
+     *  the limit). A connection that fails keeps what it brought: `broke`, to be thrown once that is written. */
+    static final class Gather {
+        static final int WHOLE = 1 << 16; static final long WAIT_MS = 250;
+        final byte[] buf = new byte[1 << 17]; IOException broke; boolean end;
+        int read(InputStream in, long left, Limiter own, Stall stall, AtomicBoolean cancelled) {
+            int n = 0; long from = 0; broke = null; end = false;
+            try {
+                do {
+                    boolean limited = GLOBAL.rate() > 0 || (own != null && own.rate() > 0);   // (each read: a limit set while it runs is felt at once)
+                    int want = (int) Math.min(limited ? 1 << 14 : buf.length - n, left - n);
+                    try { if (own != null) own.take(want); GLOBAL.take(want); } catch (InterruptedException ie) { throw new IOException("cancelled"); }
+                    int r = in.read(buf, n, want);
+                    if (limited) { int over = want - Math.max(0, r); if (own != null) own.back(over); GLOBAL.back(over); }
+                    if (r <= 0) { end = true; break; }
+                    n += r; if (stall != null) stall.saw(r);
+                    long now = System.currentTimeMillis(); if (from == 0) from = now;
+                    if (limited || now - from >= WAIT_MS) break;
+                } while (n < WHOLE && n < left && !cancelled.get());
+            } catch (IOException e) { broke = e; }
+            return n;
         }
     }
 

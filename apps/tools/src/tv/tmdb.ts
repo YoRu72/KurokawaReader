@@ -122,8 +122,8 @@ export async function discover(kind: TmdbKind, params: Record<string, string | n
   const j = await tmdbGet<{ results?: RawCard[] }>(`/discover/${kind}`, { language: tmdbLang(), page, include_adult: 'false', ...params }, 3 * 3600e3);
   return (j.results ?? []).map((r) => toCard(r, kind));
 }
-export async function trending(kind: TmdbKind | 'all', window: 'day' | 'week' = 'day'): Promise<TmdbCard[]> {
-  const j = await tmdbGet<{ results?: RawCard[] }>(`/trending/${kind}/${window}`, { language: tmdbLang() }, 3 * 3600e3);
+export async function trending(kind: TmdbKind | 'all', window: 'day' | 'week' = 'day', page = 1): Promise<TmdbCard[]> {
+  const j = await tmdbGet<{ results?: RawCard[] }>(`/trending/${kind}/${window}`, { language: tmdbLang(), ...(page > 1 ? { page } : {}) }, 3 * 3600e3);
   return (j.results ?? []).filter((r) => r.media_type !== 'person').map((r) => toCard(r, kind === 'all' ? undefined : kind));
 }
 export async function recommendations(kind: TmdbKind, id: number): Promise<TmdbCard[]> {

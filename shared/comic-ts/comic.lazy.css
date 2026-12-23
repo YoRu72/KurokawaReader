@@ -23,7 +23,8 @@ html[dir='rtl'] .cm-between-card, html[dir='rtl'] .cm-lost-card { direction: rtl
 @keyframes cm-turn { to { transform: rotate(1turn); } }
 .cm-lost-card { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px; max-width: 320px; text-align: center; font: 500 15px/1.5 var(--font-ui); }
 .cm-lost-card p { margin: 0; }
-.cm-lost-card .btn { min-height: 48px; }
+/* (The height itself: a phone's own least height for such buttons would win over another one here.) */
+.cm-lost-card .btn { height: 48px; }
 /* The colour: greyscale, inverted colours and a brightness over the pages (a filter on them, not on the bars), and the
    layer for the tint and the darkening over the pages only — the bars are not under it. */
 .comic-stage .cm-track, .comic-stage .cm-scroll { filter: var(--cm-filter, none); }
@@ -38,7 +39,7 @@ html[dir='rtl'] .cm-between-card, html[dir='rtl'] .cm-lost-card { direction: rtl
 .cm-between-card .cm-b-label { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .cm-between-card .cm-b-main { font-size: 18px; font-weight: 600; }
 .cm-between-card .hint { color: color-mix(in srgb, currentColor 70%, transparent); }
-.cm-between-card .btn { min-width: 160px; min-height: 48px; }
+.cm-between-card .btn { min-width: 160px; height: 48px; }
 /* The strip: every page a placeholder as tall as its size makes it; the pictures near the screen inside. */
 .cm-scroll { position: absolute; inset: 0; overflow: auto scroll; overflow-anchor: none; touch-action: pan-x pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
 .cm-list { position: relative; }
@@ -53,9 +54,9 @@ html[dir='rtl'] .cm-between-card, html[dir='rtl'] .cm-lost-card { direction: rtl
 .reader-view.comic-reader.rb-on.rb-imm.immersive .cm-pnum { bottom: calc(var(--rb-size, 24px) + var(--safe-bottom, 0px) + 8px); }
 .cm-pnum[hidden] { display: none; }
 /* The page bar: the mode and settings buttons at its ends, the number shown while the slider is dragged. */
-.cm-bar { overflow: visible; }
-/* (Laid out as the arrows point, whatever the interface's direction: the left arrow at the left.) */
-.cm-bar .cm-bar-nav { gap: 6px; direction: ltr; }
+/* (Laid out as the arrows point, whatever the interface's direction: the left arrow at the left, − before +.) */
+.cm-bar { overflow: visible; direction: ltr; }
+.cm-bar .cm-bar-nav { gap: 6px; }
 .cm-bar .pcount { min-width: 72px; direction: ltr; }
 .cm-seek { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; pointer-events: none;
   background: var(--md-inverse-surface, #2f3033); color: var(--md-inverse-on-surface, #f1f0f4); font: 700 16px/1.2 var(--font-ui); font-variant-numeric: tabular-nums; direction: ltr; box-shadow: var(--el-2); }

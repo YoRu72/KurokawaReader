@@ -178,8 +178,21 @@ fn ytdlp(version: &str, args: &[String], out: &mut dyn Write, err: &mut dyn Writ
             None => PathBuf::new(),
         },
     };
+    // (A list's own folder, written out in -o, is made in it — as yt-dlp does.)
+    let named = args.iter().position(|a| a == "-o").and_then(|i| args.get(i + 1)).cloned().unwrap_or_default();
+    let dir = match named.split_once('/') {
+        Some((d, _)) if arg_after(args, "-P").is_some() && !d.contains('%') => dir.join(d),
+        _ => dir,
+    };
     let _ = std::fs::create_dir_all(&dir);
     let stem = "Fake video [abc]";
+    // The subtitles alone: the one refused before is there now.
+    if args.iter().any(|a| a == "--skip-download") {
+        for l in arg_after(args, "--sub-langs").unwrap_or("").split(',').filter(|l| !l.is_empty()) {
+            let _ = std::fs::write(dir.join(format!("{}.{}.vtt", stem, l)), "WEBVTT\n");
+        }
+        return 0;
+    }
     let v = dir.join(format!("{}.f137.mp4", stem));
     let a = dir.join(format!("{}.f140.m4a", stem));
     let whole = dir.join(format!("{}.mp4", stem));
@@ -189,6 +202,14 @@ fn ytdlp(version: &str, args: &[String], out: &mut dyn Write, err: &mut dyn Writ
         let _ = out.flush();
     };
     say(out, "[youtube] abc: Downloading webpage");
+    // (Two subtitles asked for, one refused by the site: a warning, and the video goes on.)
+    let subs = url.contains("subs");
+    let vtt = dir.join(format!("{}.en.vtt", stem));
+    if subs {
+        say(out, &format!("[download] Destination: {}", vtt.to_string_lossy()));
+        say(out, "KT|44|44|NA|NA|NA|NA|NA|NA");
+        let _ = std::fs::write(&vtt, "WEBVTT\n");
+    }
     say(out, &format!("[download] Destination: {}", vs));
     if url.contains("slow") {
         start_grandchild(exe, &dir.join("kt-fake-pids.txt"));
@@ -214,6 +235,8 @@ fn ytdlp(version: &str, args: &[String], out: &mut dyn Write, err: &mut dyn Writ
     }
     pause(60);
     say(out, &format!("[Metadata] Adding metadata to \"{}\"", whole.to_string_lossy()));
+    say(out, &format!("KTFILE|{}", whole.to_string_lossy()));
+    say(out, &if subs { format!("KTSUB|en, ar|[\"{}\"]", vtt.to_string_lossy().replace('\\', "\\\\")) } else { "KTSUB||\"\"".to_string() });
     0
 }
 
@@ -554,6 +577,11 @@ mod tests {
         assert_eq!(c, 0);
         assert!(o.contains("[download] Destination:") && o.contains("KT|25000|100000|NA|50000|3|10|40|") && o.contains("[Merger] Merging formats into"));
         assert_eq!(std::fs::read(dir.join("Fake video [abc].mp4")).unwrap().len(), 120_000);
+        // (In its list's folder, with a subtitle refused; then that subtitle alone.)
+        let (c, o, _) = run("yt-dlp", "ok", &["-P", &d, "-o", "List/%(title)s.%(ext)s", "https://fake.test/subs"]);
+        assert!(c == 0 && o.contains("KTSUB|en, ar|[") && dir.join("List").join("Fake video [abc].mp4").is_file());
+        let (c, _, _) = run("yt-dlp", "ok", &["-P", &d, "--skip-download", "--sub-langs", "ar", "-o", "List/Fake video [abc].%(ext)s", "https://fake.test/subs"]);
+        assert!(c == 0 && dir.join("List").join("Fake video [abc].ar.vtt").is_file());
         let (c, o, _) = run("gallery-dl", "ok", &["-j", "--no-download", "https://fake.test/g"]);
         assert!(c == 0 && o.starts_with("[[2,"));
         // (ffmpeg: a conversion with progress blocks and its file; the encoder test; the stream.)

@@ -50,6 +50,9 @@ const DB = `const m = new Map(); export const uid = () => 'c1'; export const db 
   const joined = table(L('A', all, { by: 'Dock', pages: 20 }), L('B', all, { by: 'Dock', pages: 20 }), L('C', all, { by: 'Dock', pages: 20 })); const at = (taste) => { const r = O.pick(row(joined, 5), { languages: ['en'], ...taste }).releases[0]; return `${r.places.map((p) => p.sourceId).join('')} ${r.id.split('|')[0]}`; };
   same('one upload at three extensions: the one chosen, of home, of the chapter before, of his order; a sick one last; its id is where it is read', [at({}), at({ chosen: [{ source: 'C' }] }), at({ home: { groups: ['Dock'], source: 'B' }, before: { groups: [], source: 'C' } }), at({ before: { groups: [], source: 'C' } }), at({ sources: ['C', 'B'] }), at({ waiting: new Set(['A']) }), at({ trouble: (s) => (s === 'A' ? 3 : 0) })], ['ABC A', 'CAB C', 'BCA B', 'CAB C', 'CBA C', 'BCA B', 'BCA B']);
 
+  const half = table(L('A', all, { by: 'Dock', pages: 20, pre: '🔒 ' }), L('B', all, { by: 'Dock', pages: 20 })); const from = (taste) => O.pick(row(half, 5), { languages: ['en'], ...taste }).releases[0].places.map((p) => p.sourceId).join('');
+  same('the same upload free at one extension and locked at another: read where it is free, whatever his order says', [row(half, 5).releases.length, from({}), from({ sources: ['A', 'B'] }), from({ home: { groups: ['Dock'], source: 'A' } })], [1, 'BA', 'BA', 'BA']);
+
   /* ---- what is only read for want of the usual changes no habit ---- */
   const gap = table(L('A', [1, 2, 3, 5, 6], { by: 'Dock' }), L('B', all, { by: 'Quay' })); let home, before; const path5 = [];
   for (const n of span(1, 6)) { const c = O.pick(row(gap, n), { languages: ['en'], home, before, rows: gap.rows, ...(n === 1 ? { groups: ['Dock'] } : {}) }); const r = { lang: c.lang, groups: c.groups, source: src(c.releases[0]) }; before = r; home = O.homeAfter(home, r, { lately: gap.rows.slice(Math.max(0, n - 3), n) }); path5.push(r.source); }

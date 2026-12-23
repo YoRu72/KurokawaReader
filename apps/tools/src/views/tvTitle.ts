@@ -12,6 +12,7 @@ import { getEngine, isVideo } from '../engine';
 import type { Task } from '../engine/types';
 import { openExternal } from '../native';
 import * as cm from '../tv/cinemeta';
+import { titleWait } from '../ui/titleWait';
 import type { TvMeta, TvKind, TvEpisode } from '../tv/cinemeta';
 import { bestOf, tvPrefs, type TvRelease } from '../tv/torrentio';
 import { targetId, type TitleTarget, type Group } from '../streams/gather';
@@ -43,7 +44,7 @@ const epKey = (m: TvMeta, v: { season: number; episode: number }) => `${m.id}:${
 async function tasksOf(id: string): Promise<Task[]> { try { return (await getEngine().list()).filter((x) => (x.meta as { imdbId?: string } | undefined)?.imdbId === id); } catch { return []; } }
 
 export function tvTitleView(type: TvKind, id: string, season?: number, from: { addon?: string; addonType?: string } = {}): HTMLElement & { dispose?: () => void } {
-  const body = h('div', { class: 'body anime-entry tv-entry' }, h('div', { class: 'center' }, h('div', { class: 'spinner' })));
+  const body = h('div', { class: 'body anime-entry tv-entry' }, titleWait());
   const title = h('div', { class: 'title' }, h('span', null, ''));
   const root = h('div', { class: 'view anime-entry-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/tv')), title), body) as HTMLElement & { dispose?: () => void };
   let m: TvMeta | null = null; let similar: TvMeta[] = []; let gone = false; let tasks: Task[] = []; let sel = season ?? -1;
@@ -272,7 +273,11 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   const load = async () => { try { m = await lookup(); tasks = await tasksOf(id); prog = await EL.progressOf({ imdbId: id }).catch(() => prog); draw(); loadSrv(); const mm = m; openAsked(mm); if (/^tt\d+$/.test(mm.id)) void cm.fillStills(mm).then((more) => { if (more && m === mm) draw(); });
     void import('./tvTmdb').then(async (M) => { const e = await M.extrasFor(mm); if (!e || m !== mm || gone) return; X = M; ex = e; const tm = e.tm;
       // (Each by a name of what it is, for «Arrange this page».)
-      exEls = tm ? [['cast', M.peopleRow(t('tvCast'), tm.cast.map((c) => ({ id: c.id, name: c.name, photo: c.photo, role: c.role })), 'tm-cast')], ['gallery', M.gallery(tm.backdrops)], ['offers', M.whereToWatch(tm)], ['coll', M.collectionRow(tm)]] : []; draw(); }).catch(() => undefined); } catch (e) { body.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); } };
+      exEls = tm ? [['cast', M.peopleRow(t('tvCast'), tm.cast.map((c) => ({ id: c.id, name: c.name, photo: c.photo, role: c.role })), 'tm-cast')], ['gallery', M.gallery(tm.backdrops)], ['offers', M.whereToWatch(tm)], ['coll', M.collectionRow(tm)]] : []; draw(); }).catch(() => undefined); } catch (e) {
+      // (Said in plain words with a way on: a page that failed once stayed on «HTTP 503» until it was opened again.)
+      const { failBlock, plainFault } = await import('./animeNet'); if (gone) return;
+      body.replaceChildren(failBlock(plainFault(/^(HTTP 404|not found)$/.test((e as Error)?.message) ? new Error(t('noResults')) : e), () => { body.replaceChildren(titleWait()); void load(); }));
+    } };
   const off = getEngine().onChange((ts) => { if (!m || gone) return; const mine = ts.filter((x) => (x.meta as { imdbId?: string } | undefined)?.imdbId === id); const changed = mine.length !== tasks.length || mine.some((x, i) => x.state !== tasks[i]?.state); tasks = mine; if (changed) { draw(); return; }
     // (Only the numbers moved: each episode's bar, badge and ring set in place.)
     for (const x of mine) { const row = x.meta?.season !== undefined ? body.querySelector<HTMLElement>(`.ep-row[data-se="${x.meta.season}:${x.meta.episode}"]`) : null; const bar = row?.querySelector<HTMLElement>('.ep-prog i'); if (bar) bar.style.width = `${x.total ? Math.round((x.done / x.total) * 100) : 2}%`; }

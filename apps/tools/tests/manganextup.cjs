@@ -8,7 +8,7 @@ const real = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'manga', 'n
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringify(want), { got, want });
 (async () => {
-  const out = await esb.build({ stdin: { contents: `export * from './chapters'; export * from './nextUp'; export { choicesOf } from './releases'; export * from './readRun'; export * from './chapterPages'; export { nextIn } from './nextAfter'; export { toKnown } from './known'; export { ReadMarks, unread } from './readMarks';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, logLevel: 'silent' });
+  const out = await esb.build({ stdin: { contents: `export * from './chapters'; export * from './nextUp'; export { choicesOf } from './releases'; export * from './readRun'; export * from './chapterPages'; export { nextIn } from './nextAfter'; export { toKnown, joinKnown, countable } from './known'; export { ReadMarks, unread } from './readMarks';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, logLevel: 'silent' });
   const C = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
   const DAY = 86400000, T0 = 1.7e12;
   const nums = (rs) => rs.flatMap((r) => (Array.isArray(r) ? Array.from({ length: r[1] - r[0] + 1 }, (_, i) => r[0] + i) : [r]));
@@ -97,6 +97,14 @@ const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringif
   const own = T(L('S', 'all', [[1, 3]]), L('B', 'es', [[1, 4]])); is('his own server names no language: read on there', C.onward(own, now('n:1', { lang: 'und', sourceId: 'S' })), '2@S'); is('also while he reads in English, for want of anything in it', C.onward(own, now('n:1')), '2@S');
   same('… which is not said to be another language', C.onward(own, now('n:1')).change, {});
   const next = (t, k, l = 'en') => C.nextIn(C.toKnown(t.rows, t.volumes, 0), { k, l }); same('the library\'s next chapter goes the same way', [next(pack, 'n:190'), next(pack, 'x:191-200'), next(both, 'x:191-200'), next(both, 'n:190'), next(both, 'n:195'), next(inside, 'n:1', 'ar'), next(inside, 'x:2-4', 'ar'), next(pack, 'n:201')], ['x:191-200', 'n:201', 'n:201', 'n:191', 'n:196', 'x:2-4', 'n:5', null]);
+
+  same('the shelf counts them once, and does not lead into them either; in that list it goes on in itself', [C.countable(C.toKnown(apart.rows, apart.volumes, 0), 'en').length, next(apart, 'v3/n:3'), next(apart, 'n:90')], [9, null, 'n:94']);
+  const later = T(P('A', 'en', ['Ch.202'])); const kept = (t) => C.joinKnown(C.toKnown(t.rows, t.volumes, 0), C.toKnown(later.rows, later.volumes, 1), false); same('a list kept while not every extension answered: the file is still where it belongs, and volumes that start again stay in order',
+    [C.nextIn(kept(pack), { k: 'n:190', l: 'en' }), C.nextIn(C.joinKnown(C.toKnown(apart.rows, apart.volumes, 0), [], false), { k: 'v1/n:1', l: 'en' })], ['x:191-200', 'v1/n:2']);
+  /* A file of several chapters of a list whose volumes start again, beside one that counts through. */
+  const through = P('B', 'en', Array.from({ length: 30 }, (_, i) => `Vol.${Math.floor((29 - i) / 10) + 1} Ch.${30 - i}`)), begins = (v, ...more) => P('A', 'en', [...more, `Vol.${v} Ch.5-9`, ...[4, 3, 2, 1].map((n) => `Vol.${v} Ch.${n}`), ...[3, 2, 1].map((n) => `Vol.2 Ch.${n}`), ...[3, 2, 1].map((n) => `Vol.1 Ch.${n}`)]);
+  const laid = T(through, begins(3)), off = T(through, begins(4)); const files = (t) => t.rows.filter((r) => r.spans).map((r) => `${r.key}${r.apart ? ' apart' : ''}`); same('«Vol.3 Ch.5-9» is 25 to 29, and what does not fit stands apart: never 5 to 9 of the others', [files(laid), files(off)], [['x:25-29'], ['x:v4/5-9 apart']]);
+  const m = new C.ReadMarks(), file = off.rows.find((r) => r.spans); m.mark([file], true, off); same('… read there, nothing of the others is read', [off.rows.filter((r) => m.isRead(r)).map((r) => r.key), m.data().n ?? null], [['x:v4/5-9'], null]); m.mark([file], false, off); ok('… and taken back whole', m.size === 0, m.data());
 
   /* ---- when to look, and when more may come ---- */
   same('looked for from 70 %, or three pages before the end', [[12, 20], [13, 20], [0, 3], [4, 9], [6, 9], [0, 0]].map(([p, n]) => C.lookAhead(p, n)), [false, true, true, false, true, false]);

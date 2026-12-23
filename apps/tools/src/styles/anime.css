@@ -741,7 +741,7 @@ html.pc .kt-fp-btn:hover { background: rgb(255 255 255 / .12); }
 
 /* The filters' studio list: a search box over a list of rows to tick, the ticked first. */
 .studio-picker .sheet-body { display: flex; flex-direction: column; gap: 8px; }
-.studio-picker .search-input { width: 100%; box-sizing: border-box; }
+.studio-picker .search-input { width: 100%; box-sizing: border-box; flex: none; }
 .sp-count { min-height: 1em; }
 .sp-list { display: flex; flex-direction: column; min-height: 40vh; }
 .sp-row { all: unset; box-sizing: border-box; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 10px 6px; border-bottom: 1px solid var(--md-outline-variant); cursor: pointer; }
@@ -777,6 +777,8 @@ html.pc .kt-fp-btn:hover { background: rgb(255 255 255 / .12); }
 .kt-fontdet-row { display: grid; grid-template-columns: 24px 1fr; column-gap: 12px; align-items: center; min-height: 48px; padding: 8px 12px; border-radius: 12px; background: var(--md-surface-container-high); }
 .kt-fontdet-row > svg { width: 20px; height: 20px; grid-row: span 2; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .kt-fontdet-name { font-weight: 600; overflow-wrap: anywhere; } .kt-fontdet-where { color: var(--md-on-surface-variant); }
+/* (A Latin name in an Arabic list — or the other way — keeps its own order of letters and stays beside its icon.) */
+html[dir="ltr"] :is(.kt-fontdet-name, .kt-fontdet-where) { text-align: left; } html[dir="rtl"] :is(.kt-fontdet-name, .kt-fontdet-where) { text-align: right; }
 .kt-fontdet-row.missing { background: var(--md-error-container); color: var(--md-on-error-container); } .kt-fontdet-row.missing .kt-fontdet-where { color: inherit; }
 .kt-fonts-text { display: flex; gap: 8px; align-items: flex-start; line-height: 1.45; align-self: stretch; min-width: 0; }
 .kt-fonts-text > svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -1254,6 +1256,19 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .net-box { min-height: 40px; }
 /* (0.26.7) The refreshing mark: a thin moving line over the list's top edge, out of the flow — nothing below it moves. */
 .net-host { position: relative; }
+/* A show's page: the loader's place takes no room once the page is there; a part that did not come, on one line. */
+.entry-net .net-box:empty, .al-more-host .net-box:empty { display: none; }
+.al-threads .net-box, .al-comments .net-box { display: flex; flex-direction: column; }
+.al-part-fail { padding-top: 0; }
+.al-parts.net-fail { padding-top: 22px; }
+/* The cards of a show's page stand apart, whatever holds them (the head and a part's own place are no cards). */
+.anime-entry > .anime-head + .card, .anime-entry > .al-more-host + .card, .anime-entry > .card + .al-more-host > .net-box > .card, .anime-entry > .dc-rail + .card, .anime-entry > .dc-rail + .al-more-host > .net-box > .card { margin-top: 14px; }
+.anime-entry .entry-wait { display: grid; gap: 14px; }
+.entry-wait .kc-pic { width: 120px; flex: none; aspect-ratio: 2 / 3; }
+.entry-wait .kc-skel-lines { align-content: start; padding-top: 6px; gap: 10px; }
+.al-part-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.al-part-fail > .hint { flex: 1 1 220px; margin: 0; }
+.al-parts h3 { overflow-wrap: anywhere; }
 .net-note.net-bar { position: absolute; inset-inline: 0; top: 0; height: 3px; min-height: 0; margin: 0; padding: 0; border-radius: 2px; background: color-mix(in srgb, var(--md-primary) 18%, transparent); overflow: hidden; z-index: 2; pointer-events: none; }
 .net-note.net-bar > i { position: absolute; inset-block: 0; inset-inline-start: 0; width: 35%; border-radius: inherit; background: var(--md-primary); animation: net-slide 1.2s ease-in-out infinite; }
 @keyframes net-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
@@ -1351,7 +1366,7 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-sync-result { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .kt-sync-result .kt-sync-line { margin: 0; flex: 1 1 200px; color: var(--md-on-surface-variant); }
 .kt-sync[data-state="moved"] .kt-sync-line, .kt-sync[data-state="insync"] .kt-sync-line { color: var(--md-on-surface); }
-.kt-sync[data-state="fail"] .kt-sync-line { color: var(--md-error); }
+.kt-sync:is([data-state="fail"], [data-state="refused"], [data-state="slow"]) .kt-sync-line { color: var(--md-error); }
 .kt-sync-result .kt-sync-undo { min-height: 48px; min-width: 7em; justify-content: center; }
 .sheet .progress-ctl .icon-btn { min-width: 48px; min-height: 48px; }
 /* «Heard» and «Shown»: one row, equal widths, starting where the other timing controls start. */

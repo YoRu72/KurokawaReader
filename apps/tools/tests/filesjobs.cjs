@@ -52,13 +52,19 @@ const K = '/storage/emulated/0/Download/Kurokawa', P = '/storage/emulated/0';
   ok('… and a second paste copies it again', (await calls()).includes(`copy:Song.mp3>${P}/DCIM`), await calls());
   // a cut whose move was cancelled with the file still in place: still cut; a move that went through: the clipboard emptied
   await goTo(K); await itemAct('Song.mp3', 'Cut'); await goTo(P);
+  // (What the player remembers of a file goes with it: views/filesQueue.ts → player/followFile.ts.)
+  await p.evaluate((x) => localStorage.setItem('kt.player.memory', JSON.stringify({ [x]: { pos: 42, duration: 100, at: 1 } })), `${K}/Song.mp3`);
+  const kept = () => p.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('kt.player.memory') || '{}')).map(([k, m]) => `${k}@${m.pos}`).join());
   await p.evaluate(() => { window.__plan.push({ end: (paths) => ({ status: 'cancelled', left: 1, remaining: paths }) }); });
   await pasteClick(); await p.waitForTimeout(500);
   ok('a cut whose move was cancelled stays on the clipboard', (await calls()).includes(`move:Song.mp3>${P}`) && await pasteShown());
+  const stayed = await kept();
   await p.click('.files-row:has-text("Music") .files-main'); await p.waitForTimeout(300);
   await p.evaluate(() => { window.__plan.push({ end: { status: 'done', left: 0, remaining: [] } }); });
   await pasteClick(); await p.waitForTimeout(500);
   ok('… pasted again, it moves; once moved, Paste is gone', (await calls()).includes(`move:Song.mp3>${P}/Music`) && !(await pasteShown()));
+  await p.waitForFunction((x) => localStorage.getItem('kt.player.memory').includes(x), `${P}/Music/Song.mp3`, { timeout: 4000 }).catch(() => undefined);
+  ok('… and its place in the player is under its new path', stayed === `${K}/Song.mp3@42` && (await kept()) === `${P}/Music/Song.mp3@42`, [stayed, await kept()]);
   // ---- 2. a folder cut, then its own inside: no Paste there (nor in the + sheet); a sibling sharing its prefix keeps it
   await goTo(K); await itemAct('Sub', 'Cut'); await p.click('.files-row:has-text("Sub") >> nth=0'); await p.waitForTimeout(300);
   ok('inside the cut folder Paste is not offered', !(await pasteShown()));

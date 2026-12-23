@@ -4,6 +4,7 @@
 import css from '../../styles/manga-days.css' with { type: 'text' };
 import { calendarPref, dateLocale, formatHijri, getLang, localDigits, t } from '../../i18n';
 import { keptCover, pictureSrc } from '../../manga/covers';
+import { numberOf } from '../../manga/historyRows';
 import { langTag, UNKNOWN } from '../../manga/lang';
 import { onPolicyChange } from '../../manga/policy';
 import { mangaPrefs } from '../../manga/prefs';
@@ -52,10 +53,10 @@ export function dayTitle(day: Day, now = Date.now()): string {
 }
 export const monthTitle = (at: number, year = true): string => { const s = dateText(at, { month: 'long', ...(year ? { year: 'numeric' } : {}) }); return s.charAt(0).toLocaleUpperCase() + s.slice(1); };
 
-/** A chapter by the name it goes by: its number, its volume, or what it is called. */
+/** A chapter by the name it goes by: its number (a part's too), its volume, or what it is called. */
 export function chapterName(c: { k: ChapterKey; n?: number; t?: string; v?: string }, w?: Pick<Work, 'format'>): string {
   if (w?.format === 'oneshot') return t('mgdOneShot'); const vol = /^vol:(.+)$/.exec(c.k)?.[1]; if (vol) return t('mgdVolN', { n: localDigits(vol) });
-  const again = /^v([^/]+)\/n:/.exec(c.k)?.[1]; if (c.n === undefined) return c.t ? iso(c.t) : t('mgdExtra'); return again ? t('mgdVolCh', { v: localDigits(again), n: localDigits(c.n) }) : t('mgdChapter', { n: localDigits(c.n) });
+  const again = /^v([^/]+)\/n:/.exec(c.k)?.[1], n = numberOf(c); if (n === undefined) return c.t ? iso(c.t) : t('mgdExtra'); return again ? t('mgdVolCh', { v: localDigits(again), n: localDigits(n) }) : t('mgdChapter', { n: localDigits(n) });
 }
 
 /* ---------- pictures ---------- */

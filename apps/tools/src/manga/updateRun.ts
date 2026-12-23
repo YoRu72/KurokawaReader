@@ -6,7 +6,7 @@ import { libraryPort } from './library';
 import { mayShow, sourcesAllowed } from './policy';
 import { mangaPrefs, readingLangs } from './prefs';
 import type { Work } from './types';
-import { Updates, type UpdateDeps } from './updates';
+import { due, updatePrefs, Updates, type Conditions, type UpdateDeps } from './updates';
 
 const extra: Partial<UpdateDeps> = {};
 /** What other parts add to it: who is told of what was found, works by people followed, facts asked for again. */
@@ -27,3 +27,21 @@ export function mangaUpdates(): Updates {
     onFound: (f) => extra.onFound?.(f), refresh: async (w, s) => extra.refresh?.(w, s), ...(extra.worksOf ? { worksOf: extra.worksOf } : {}),
   }));
 }
+
+/* ---------- by itself ---------- */
+type Net = { type?: string; saveData?: boolean; metered?: boolean };
+async function asThingsAre(): Promise<Conditions> {
+  const c = (navigator as unknown as { connection?: Net }).connection, metered = !!(c && (c.metered || c.saveData || c.type === 'cellular'));
+  const b = await (navigator as Navigator & { getBattery?(): Promise<{ charging: boolean }> }).getBattery?.().catch(() => undefined);
+  // (A computer often cannot say how it is connected: then by a cable or by Wi-Fi.)
+  return { online: navigator.onLine !== false, wifi: c?.type ? c.type === 'wifi' || c.type === 'ethernet' : !metered, metered, charging: b ? b.charging : true };
+}
+/** Looks for new chapters when it is time and things are as the reader wants them; one cut short goes on. False: not now. */
+export async function checkIfDue(): Promise<boolean> {
+  const u = mangaUpdates(), p = updatePrefs.get(); if (!p.every || u.running || !mangaEngine() || !libraryPort.all().length) return false;
+  const last = await u.last(), cut = u.canResume() && last?.stopped !== 'user', now = Date.now(); if (due(p, cut ? undefined : last?.at, now, await asThingsAre()) !== 'now' || u.running) return false;
+  await (cut ? u.resume() : u.start({ by: 'auto' })); return true;
+}
+let clock = 0;
+/** From now on, as long as the app is open. (Nothing wakes the app for it when it is closed.) */
+export function checkByItself(): void { if (clock) return; const look = (): void => { void checkIfDue().catch(() => undefined); }; window.setTimeout(look, 20_000); clock = window.setInterval(look, 15 * 60_000); }

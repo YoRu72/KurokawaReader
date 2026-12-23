@@ -105,7 +105,7 @@ export async function subPlan(io: CaptureIO, s: CaptureSource, r: Recipe, probe:
   for (const p of await io.dumpFonts(s.src, probe.fonts, dir, id)) { made.push(p); const b = await io.read(p); if (b) for (const f of F.familyNames(b)) have.add(f); }
   for (const [name, b] of Object.entries(s.fonts ?? {})) { made.push(await io.tempBytes(name.replace(/[\\/]/g, '_'), b, sub)); for (const f of F.familyNames(b)) have.add(f); }
   const used = F.fontsUsed(ass).filter((x) => !have.has(x.toLowerCase()) && ![...have].some((h) => h.toLowerCase() === x.toLowerCase()));
-  try { const lib = await F.fontFiles(used); for (const [fam, b] of Object.entries(lib)) { made.push(await io.tempBytes(`${fam.replace(/[^\w.-]+/g, '_')}.ttf`, b, sub)); have.add(fam); } } catch { /* none */ }
+  try { const lib = await F.fontFiles(used); const { fontFileName } = await import('../player/fontFileName'); for (const [fam, b] of Object.entries(lib)) { made.push(await io.tempBytes(`${fontFileName(fam)}.ttf`, b, sub)); have.add(fam); } } catch { /* none */ }
   // (Every line whose font is not here — Latin too — in the default font; the shell's rule too, burnplan.rs.)
   const miss = F.fontsUsed(ass).filter((x) => ![...have].some((h) => h.toLowerCase() === x.toLowerCase())); const lined = arF && otF ? SB.lineFaces(ass, miss, (a) => (a ? arF : otF).family) : ass;
   for (const f of [arF, otF]) if (f) have.add(f.family); const fixed = assDefaultFont(lined, have, fb?.family).ass; const assPath = await io.temp(`cap-${id}.ass`, fixed); made.push(assPath);

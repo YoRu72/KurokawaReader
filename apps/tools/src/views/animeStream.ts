@@ -77,7 +77,7 @@ export async function streamSheet(a: Anime, episode: number): Promise<void> {
       h('span', { class: 'grow' }, h('b', null, v.quality ? localDigits(v.quality) : v.label || v.type.toUpperCase()), h('small', { class: 'src' }, [v.label && v.quality ? v.label : '', v.type === 'm3u8' ? 'HLS' : v.type === 'mp4' ? 'MP4' : '', sv.server].filter(Boolean).join(' · '))),
       h('button', { type: 'button', class: 'btn tonal small', onclick: () => void download(v, sv, ep) }, icon('download'), t('download')),
       h('button', { type: 'button', class: 'btn primary small', onclick: () => void play(v, sv, ep, subs) }, icon('play'), t('play')))),
-      ...(subs.length ? [h('p', { class: 'hint' }, t('streamSubs', { list: [...new Set(subs.map((s) => s.language))].join('، ') }))] : []));
+      ...(subs.length ? [h('p', { class: 'hint' }, t('streamSubs', { list: [...new Set(subs.map((s) => s.language))].join(t('listSep')) }))] : []));
   }
   async function play(v: S.StreamSource, sv: S.StreamServer, ep: S.StreamEpisode, subs: S.StreamSource['subtitles']) {
     // (The player opens at once, from here: its own screen waits for the address and the first data. The chooser is put

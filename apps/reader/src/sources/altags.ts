@@ -179,10 +179,10 @@ export function aliasesOf(q: string): Promise<string[][]> {
       const FIELDS = 'id title { romaji english native } synonyms';
       const query = `query ($q: String) { a: Page(perPage: 8) { media(search: $q, type: MANGA, format: NOVEL, sort: SEARCH_MATCH) { ${FIELDS} } } b: Page(perPage: 4) { media(search: $q, type: MANGA, sort: SEARCH_MATCH) { ${FIELDS} } } }`;
       const r = await localHttp(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ query, variables: { q } }), timeoutMs: 15000 });
-      if (r.status >= 400) return [];
+      if (r.status >= 400) { asked.delete(key); return []; }
       const j = JSON.parse(r.body) as { data?: { a?: { media?: Raw[] }; b?: { media?: Raw[] } } };
       return [...(j.data?.a?.media ?? []), ...(j.data?.b?.media ?? [])].map(titlesOf).filter((l) => l.length);
-    } catch { return []; }
+    } catch { asked.delete(key); return []; }   // (no answer — offline, busy — is not «no other names»: asked again next time)
   })();
   asked.set(key, p); if (asked.size > 100) asked.delete(asked.keys().next().value!);
   return p;

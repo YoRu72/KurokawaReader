@@ -1,5 +1,6 @@
 // node tests/readerfaults.cjs: faults found by walking the app, kept from coming back.
-//  1. Settings: a digits choice shows the one chosen at once, the page where it was; the update choices show theirs.
+//  1. Settings: a digits choice shows the one chosen at once, the page and the search where they were; the update choices show theirs;
+//     in Arabic, Back points right.
 //  2. Settings search on a phone: emptied, the sections fold again as they were; nothing found is said.
 //  3. Settings on a computer: the section last seen is in view in the side list when Settings opens.
 //  4. Import: a file that cannot be read is named beside the count of the ones added.
@@ -7,7 +8,8 @@
 //  6. A full backup says which linked books' files are not in it; a backup that fails says so.
 //  7. An address that is not well formed («%») opens the app all the same.
 //  8. A sheet's own words are in the interface's font.
-//  9. A long text opens at the line it was left at on a busy device too, whose frames come late.
+//  9. A long text opens at the line it was left at on a busy device too, whose frames come late; a small scroll with no
+//     input (a screen reader's) is not taken back.
 // The books are made here; nothing is fetched.
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
@@ -45,6 +47,10 @@ const file = (name, text) => { const f = path.join(TMP, name); fs.writeFileSync(
     ok('a search emptied: the sections folded as they were', (await folded()) === was && during !== was, { was, during, now: await folded() });
     await p.fill('.settings-search', 'zzqq'); ok('nothing found is said', await p.locator('.settings-none').isVisible()); await p.fill('.settings-search', '');
     ok('…and only then', !(await p.locator('.settings-none').isVisible()));
+    await p.fill('.settings-search', '١٢٣'); const found = p.locator('.settings-body .segmented:visible', { hasText: '٣' }).first(); await found.waitFor(); await found.locator('button[aria-pressed=false]').first().click(); await p.waitForTimeout(600);
+    ok('a choice made in what a search found: the search stays', (await p.inputValue('.settings-search')) === '١٢٣' && await p.locator('.settings-body .segmented:visible', { hasText: '٣' }).first().isVisible());
+    await p.fill('.settings-search', ''); ok('…and once emptied, the sections fold as they were', (await folded()) === was, { was, now: await folded() });
+    ok('Back points right in Arabic', /^matrix\(-1,/.test(await p.$eval('.settings-view .topbar [data-icon=back] svg', (s) => getComputedStyle(s).transform)));
     await p.context().close();
   }
 
@@ -118,7 +124,10 @@ const file = (name, text) => { const f = path.join(TMP, name); fs.writeFileSync(
     const read = async () => { await p.evaluate((id) => { location.hash = `#/read/${id}`; }, id); await p.waitForFunction(() => [...document.querySelectorAll('.reader-flow p')].some((e) => e.offsetParent)); await p.waitForTimeout(3200); };
     await read();
     await p.evaluate(() => { const sc = document.querySelector('.reader-scroll'); const el = [...document.querySelectorAll('.reader-flow p')].find((x) => x.textContent.startsWith('[P120]')); sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 2; });
-    await p.waitForTimeout(1500); await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.library-view'); await p.waitForTimeout(800);
+    await p.waitForTimeout(1500);
+    const small = await p.evaluate(async () => { const sc = document.querySelector('.reader-scroll'); const was = sc.scrollTop; sc.scrollTop += 30; await new Promise((r) => setTimeout(r, 600)); return Math.round(sc.scrollTop - was); });
+    ok('a small scroll with no input is not taken back', Math.abs(small - 30) <= 2, small); await p.waitForTimeout(900);
+    await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.library-view'); await p.waitForTimeout(800);
     const { at } = await book(); await p.evaluate(() => sessionStorage.setItem('late', '1')); await p.reload(); await p.waitForSelector('.library-view'); await read();
     // (How far the line at the top of the text is from the one saved: the block and the share through it — db.ts Locator.)
     const off = await p.evaluate((at) => { const sc = document.querySelector('.reader-scroll').getBoundingClientRect(); const ps = [...document.querySelectorAll('.reader-flow .kr-content :is(p, h1, h2)')]; const e = ps[at.block]; const r = e.getBoundingClientRect(); return { px: Math.round(r.top - sc.top - 8 + at.offset * r.height), para: e.textContent.slice(0, 7) }; }, at);

@@ -26,6 +26,19 @@ public class KrJobService extends Service {
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
+    // (The processor kept on while the work runs: with the screen off it sleeps under a foreground service too, and the
+    // conversion or the download stood still until the phone was picked up. Taken anew with each report, let go at the end.)
+    private static android.os.PowerManager.WakeLock wake; private static long wakeAt;
+    private static synchronized void hold(Context c) {
+        long now = android.os.SystemClock.elapsedRealtime(); if (wake != null && wake.isHeld() && now - wakeAt < 60_000L) return;
+        try {
+            if (wake == null) { wake = ((android.os.PowerManager) c.getApplicationContext().getSystemService(Context.POWER_SERVICE)).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "kurokawareader:work"); wake.setReferenceCounted(false); }
+            wake.acquire(20 * 60_000L); wakeAt = now;
+        } catch (Throwable ignored) { /* the work goes on without it */ }
+    }
+    private static synchronized void let() { try { if (wake != null && wake.isHeld()) wake.release(); } catch (Throwable ignored) {} }
+    @Override public void onDestroy() { let(); super.onDestroy(); }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         channels(this);
@@ -35,6 +48,7 @@ public class KrJobService extends Service {
         Notification n = running(this, title != null ? title : "", text != null ? text : "", pct);
         if (Build.VERSION.SDK_INT >= 34) startForeground(NOTE_RUN, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         else startForeground(NOTE_RUN, n);
+        hold(this);
         return START_NOT_STICKY;
     }
 
@@ -82,12 +96,14 @@ public class KrJobService extends Service {
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
             return;
         }
+        hold(c);
         try { NotificationManagerCompat.from(c).notify(NOTE_RUN, running(c, title, text, pct)); } catch (SecurityException ignored) { /* notifications not allowed */ }
     }
 
     /** Done (or failed): the service stops, and a notification says so (when there is something to say). */
     static void done(Context c, String title, String text, boolean ok, boolean stop) {
         if (stop) {
+            let();
             c.stopService(new Intent(c, KrJobService.class));
             try { NotificationManagerCompat.from(c).cancel(NOTE_RUN); } catch (Exception ignored) { }
         }

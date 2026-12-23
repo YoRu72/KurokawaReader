@@ -5,13 +5,14 @@ import { t } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { getSettings } from '../settings';
 import { shareLinkOf } from '../library/titleLink';
+import { sameDrawing } from '../library/hideSeen';
 import type { ColItem } from '../library/collections';
 import type { MenuRow } from './libraryUi';
 
 type Item = Omit<ColItem, 'added'>;
 const named = (s: string) => `⁨${s}⁩`;
 const fail = (e: unknown) => toast(String((e as Error)?.message ?? e), 'error');
-const remount = () => window.dispatchEvent(new Event('kt:remount'));
+const remount = () => { sameDrawing(); window.dispatchEvent(new Event('kt:remount')); };
 
 /** Text to the clipboard (a hidden text box when the clipboard API is refused). */
 export async function copyText(text: string): Promise<boolean> {
@@ -69,8 +70,8 @@ async function animeRows(item: Item): Promise<MenuRow[]> {
     if (a) {
       const e = a.entry; const done = e?.status === 'COMPLETED';
       const write = async (want: import('../anilist').AlEntry, msg: string) => {
-        const r = await al.saveOrQueue(id, want, e ?? null); remount();
-        offerUndo(msg, () => void (e ? al.saveOrQueue(id, e, r.entry) : r.entry.id ? al.remove(r.entry.id, id) : Promise.resolve()).then(remount).catch(fail));
+        const r: Awaited<ReturnType<typeof al.saveOverKept>> = await (a.kept !== undefined ? al.saveOverKept : al.saveOrQueue)(id, want, e ?? null); remount(); const had = r.was ?? e;
+        offerUndo(msg, () => void (had ? al.saveOrQueue(id, had, r.entry) : r.entry.id ? al.remove(r.entry.id, id) : Promise.resolve()).then(remount).catch(fail));
       };
       rows.push(done
         ? { icon: 'eyeOff', label: t('cmUnwatched'), run: () => void write({ ...e!, status: 'PLANNING', progress: 0 }, t('cmMarkedUnwatched', { name: named(item.name) })).catch(fail) }

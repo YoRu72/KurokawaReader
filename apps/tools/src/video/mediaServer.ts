@@ -133,13 +133,13 @@ export function metaOf(x: JfItem, seriesImdb?: string): { title?: string; imdbId
   return { title: x.Name, imdbId: id };
 }
 const seriesCache = new Map<string, Promise<string | undefined>>();
-/** A show's IMDb id, asked once per show. */
+/** A show's IMDb id, asked once per show (a server that did not answer is asked again). */
 export function seriesImdb(s: Server, seriesId: string): Promise<string | undefined> {
   const k = `${s.id}|${seriesId}`; let p = seriesCache.get(k);
   if (!p) {
     p = request(`${s.url}/Users/${s.userId}/Items/${encodeURIComponent(seriesId)}?Fields=ProviderIds`, { headers: headersOf(s.token), timeoutMs: 8000 })
-      .then((r) => { if (r.status !== 200) return undefined; const j = JSON.parse(r.body) as JfItem; const id = j.ProviderIds?.Imdb ?? j.ProviderIds?.IMDB; return id && /^tt\d+$/.test(id) ? id : undefined; })
-      .catch(() => undefined);
+      .then((r) => { if (r.status !== 200) { if (r.status !== 404) seriesCache.delete(k); return undefined; } const j = JSON.parse(r.body) as JfItem; const id = j.ProviderIds?.Imdb ?? j.ProviderIds?.IMDB; return id && /^tt\d+$/.test(id) ? id : undefined; })
+      .catch(() => { seriesCache.delete(k); return undefined; });
     seriesCache.set(k, p);
   }
   return p;

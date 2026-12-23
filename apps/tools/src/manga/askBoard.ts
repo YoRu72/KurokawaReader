@@ -29,17 +29,19 @@ const NOTHING = { types: [], tags: [], groups: [], langs: [], sources: [] };
 const isCatalogue = (f: WorkFacts): boolean => f.from === 'al' || f.from === 'md' || f.from === 'mb';
 const strength = (w: Work): number => (w.ids.al ? 3 : w.ids.md?.length || w.ids.mb ? 2 : 1);
 
-/** Whatever two entries of one work may have in common: rather too much than too little, it is only looked at together. */
+/** Whatever two entries of one work may have in common: rather too much than too little, it is only looked at together.
+ *  (Also the catalogue's entry whose picture it shows.) */
 function linksOf(f: WorkFacts): string[] {
   const out = new Set<string>([...keysOfFacts(f), ...(f.editionOf ?? []), ...(f.ids.mal ? [`mal:${f.ids.mal}`] : [])]); const name = (s: string | undefined): void => { const k = s ? normTitle(s) : ''; if (k) out.add(`t:${k}`); };
   const authors = [...f.authors, ...(f.authorsAlt ?? [])];
   for (const t of f.titles) { const r = readTitle(t.text, { authors }); for (const s of [t.text, r.base, r.parent, partOf(r.base)?.series, ...(r.others ?? []), ...(r.doubts ?? []).flatMap((d) => [d.name, d.or])]) name(s); }
+  if (f.shown?.al) out.add(`al:${f.shown.al}`); for (const id of f.shown?.md ?? []) out.add(`md:${id}`);
   return [...out];
 }
 /** What the rules of one card look at. Two entries of sources that are equal in it are weighed as one. */
 function alikeKey(f: WorkFacts, byHand: ReadonlySet<string>): string {
   if (isCatalogue(f) || Object.values(f.ids).some((x) => (Array.isArray(x) ? x.length : x)) || f.editionOf?.length || byHand.has(f.at)) return f.at;
-  return JSON.stringify([f.titles.map((t) => `${t.kind}${normTitle(t.text)}`).sort(), [...f.authors, ...(f.authorsAlt ?? [])].map((x) => x.toLowerCase()).sort(), f.year, f.format, f.origin, f.status, !!f.doujinshi, f.edition, f.firstChapter, !!f.adult, !!f.adultSite, f.rating, f.young, !!f.longStrip, f.chapters, f.volumes]);
+  return JSON.stringify([f.titles.map((t) => `${t.kind}${normTitle(t.text)}`).sort(), [...f.authors, ...(f.authorsAlt ?? [])].map((x) => x.toLowerCase()).sort(), f.year, f.format, f.origin, f.status, !!f.doujinshi, f.edition, f.shown, (f.drawn ?? []).map((x) => x.toLowerCase()).sort(), (f.contents ?? []).map(normTitle).sort(), f.firstChapter, !!f.adult, !!f.adultSite, f.rating, f.young, !!f.longStrip, f.chapters, f.volumes, f.pages, f.made, !!f.drewOnly, (f.about ?? []).map((x) => x.toLowerCase()).sort()]);
 }
 interface Heap { ats: Set<string>; links: string[]; cards: Card[] | null }
 

@@ -24,7 +24,49 @@ public class VideoT {
     h.start(); return h;
   }
   static void write(File f, byte[] b) throws Exception { f.getParentFile().mkdirs(); java.nio.file.Files.write(f.toPath(), b); }
-  public static void main(String[] a) throws Exception {
+  static List<String> l(String... xs) { return new ArrayList<>(Arrays.asList(xs)); }
+  /** What a video leaves behind: the cases of kt-core's videofiles.rs, and the runs that tell them. */
+  static void files(android.content.Context ctx, File root) throws Exception {
+    File d = new File(root, "Kurokawa"); d.mkdirs();
+    ok("a file in its list's folder is named with it", KtVideoFiles.rel(d, d.getPath() + "/قائمة/03 - T.mp4").equals("قائمة/03 - T.mp4") && KtVideoFiles.rel(d, d.getPath() + "2/T.mp4").equals("T.mp4") && KtVideoFiles.rel(d, d.getPath() + "/../x").equals("x"), "");
+    for (String n : new String[] { "mp4", "f137.mp4", "f616-drc.webm.part", "f140.m4a.part-Frag12", "f140.m4a.part-Frag12.part", "f616.webm.ytdl", "temp.mp4", "f137.temp.mp4", "en.vtt", "zh-Hans.srt", "en-j3PyPqV-e1s.vtt", "en-ar.srt", "srt", "jpg", "webp", "info.json", "live_chat.json", "live_chat.json.part", "description", "nfo", "chapters.txt", "mp4.part" }) ok("its own: ." + n, KtVideoFiles.own("Talk 1 [x]", "Talk 1 [x]." + n), n);
+    for (String n : new String[] { "Talk 10.mp4", "Talk 1 - extra.mp4", "Talk 1.part2.mp4", "Talk 1.5.mp4", "Talk 1.final.mp4", "Talk 1.part2.srt", "Talk 1.txt", "Talk 1.zip", "Talk 1", "Talk 1." }) ok("another's: " + n, !KtVideoFiles.own("Talk 1", n), n);
+    List<String> disk = l("Talk.mp4", "Talk.en.vtt", "Talk.jpg", "Talk 2.mp4", "Talkative.mkv", "Talk.f251.webm", "Talk - 01 Intro.mp4", "notes.txt");
+    ok("deleted: the video and what it left", KtVideoFiles.toDelete("Talk.mp4", true, l(), l(), disk).equals(l("Talk.mp4", "Talk.en.vtt", "Talk.jpg", "Talk.f251.webm")), KtVideoFiles.toDelete("Talk.mp4", true, l(), l(), disk));
+    ok("…with the parts it was split into, never another download's", KtVideoFiles.toDelete("Talk.mp4", true, l("Talk - 01 Intro.mp4"), l("Talk 2.mp4"), disk).equals(l("Talk.mp4", "Talk.en.vtt", "Talk.jpg", "Talk.f251.webm", "Talk - 01 Intro.mp4")) && KtVideoFiles.toDelete("Talk.mp4", true, l(), l("Talk.webm"), disk).equals(l("Talk.mp4")), "");
+    ok("its sound taken before, no longer in the list, stays", KtVideoFiles.toDelete("Talk.mp4", true, l(), l(), l("Talk.mp3", "Talk.jpg", "Talk.mp4")).equals(l("Talk.mp4")), "");
+    ok("a second try that never ended: only its pieces", KtVideoFiles.toDelete("Talk.mp4", false, l(), l("Talk.mp4"), l("Talk.mp4", "Talk.en.vtt", "Talk.f137.mp4.part", "Talk.f140.m4a", "Talk.temp.mp4")).equals(l("Talk.f137.mp4.part", "Talk.f140.m4a", "Talk.temp.mp4")), "");
+    for (String n : new String[] { "L/T.mp4", "L/T.srt", "L/U.mp4", "L/V.mp4", "T.mp4", "M/T.mp4" }) write(new File(d, n), new byte[3]);
+    List<String> gone = KtVideoFiles.plan(l("L/T.mp4", "L/U.mp4"), true, l(), l("T.mp4", "L/V.mp4"), f -> KtVideoFiles.names(d, f)); Collections.sort(gone);
+    ok("a list's folder: looked in, and only there", gone.equals(l("L/T.mp4", "L/T.srt", "L/U.mp4")), gone);
+    KtVideoFiles.delete(d, gone); boolean stays = new File(d, "L").isDirectory(); KtVideoFiles.delete(d, l("L/V.mp4")); ok("the list's folder goes when nothing is left in it, not before", stays && !new File(d, "L").exists() && new File(d, "T.mp4").isFile(), "");
+    write(new File(d, "Road 100%/07 - T.mp4"), new byte[3]); write(new File(d, "Third/W.mp4"), new byte[3]);
+    ok("an earlier version's entry is found in its list's folder", "Road 100%/07 - T.mp4".equals(KtVideoFiles.movedTo(d, "07 - T.mp4", l("-o", "Road 100%%/07 - %(title).195B.%(ext)s"))) && "Third/W.mp4".equals(KtVideoFiles.movedTo(d, "W.mp4", l("-o", "%(playlist_title).120B/%(title)s.%(ext)s"))) && KtVideoFiles.movedTo(d, "W.mp4", l("-o", "%(title)s.%(ext)s")) == null && KtVideoFiles.movedTo(d, "T.mp4", l("-o", "%(playlist_title)s/%(title)s.%(ext)s")) == null, "");
+    ok("names cut by bytes, never inside a letter", KtVideoFiles.cutBytes("あいう", 7).equals("あい") && KtVideoFiles.cutBytes("ab. cd", 4).equals("ab") && KtVideoFiles.cutBytes("a😀b", 4).equals("a"), "");
+    // A look: always flat, only so much of a list, and a list's answer is not one video's to download from.
+    String ch = "https://www.youtube.com/@kt"; YoutubeDL.script.add(new Object[] { 1, 0, "{\"id\": \"c\", \"_type\": \"playlist\", \"entries\": []}", "" }); KtVideo.info(ctx, ch, false, "", "f1", "1:100");
+    ok("a channel asked for as a video is read flat, its first hundred", last().contains("--flat-playlist") && last().contains("--no-playlist") && String.join(" ", last()).contains("--playlist-items 1:100"), last());
+    ok("…and its answer is not kept as a video's", KtVideo.freshInfo(ctx, KtVideo.infoId(ch, false, "")) == null, "");
+    YoutubeDL.script.add(new Object[] { 1, 0, "{}", "" }); KtVideo.info(ctx, ch, true, "", "f2", "1; --exec"); ok("anything but a range is left out", !last().contains("--playlist-items"), last());
+    // A run in a list's folder, a subtitle refused, split by chapters; an earlier list with --throttled-rate.
+    String mp4 = new File(d, "قائمة/03 - T.mp4").getPath(); write(new File(mp4), new byte[10]);
+    JSONObject m = new JSONObject().put("args", new JSONArray(l("-f", "b", "--throttled-rate", "100K", "--ignore-errors", "--write-subs", "--sub-langs", "en,ar", "-o", "قائمة/03 - %(title)s.%(ext)s")));
+    YoutubeDL.script.add(new Object[] { 5, 0, "[download] Destination: " + d.getPath() + "/قائمة/03 - T.en.vtt\n[download] 100% of 1.00KiB\n[download] Destination: " + d.getPath() + "/قائمة/03 - T.f137-drc.mp4\n[download] 100.0% of 10.00MiB at 1.00MiB/s ETA 00:00\n[SplitChapters] Chapter 001; Destination: " + d.getPath() + "/قائمة/03 - T - 01 A.mp4\nKTFILE|" + mp4 + "\nKTSUB|en, ar|[\"" + d.getPath() + "/قائمة/03 - T.en.vtt\"]", "" });
+    List<String> named = new ArrayList<>(); long[] top = { 0, Long.MAX_VALUE }; File out = KtVideo.run(ctx, "s1", "https://www.youtube.com/watch?v=s", d, m, (dn, t, s, f, det) -> { if (f != null) named.add(f); if (t > 0) top[1] = Math.min(top[1], t); });
+    ok("the finished file keeps its list's folder", new File(mp4).equals(out), out);
+    ok("--throttled-rate of an earlier list is left out", !last().contains("--throttled-rate") && !last().contains("100K") && last().contains("--ignore-errors"), last());
+    ok("a subtitle is not the video: neither its name nor its size", !named.isEmpty() && named.stream().noneMatch(x -> x.endsWith(".vtt")) && named.get(0).startsWith("قائمة/") && top[1] == 10 * 1048576, named + " " + top[1]);
+    ok("the subtitle refused is told, the split parts kept", "[\"ar\"]".equals(String.valueOf(m.optJSONArray("subsMissed"))) && String.valueOf(m.optJSONArray("parts")).contains("01 A.mp4") && !m.has("made"), m);
+    // Only the missed ones again, beside the video, which is not asked for.
+    YoutubeDL.script.add(new Object[] { 5, 1, "", "ERROR: HTTP Error 429" }); List<String> left = KtVideo.subsAgain(ctx, "s1", "https://www.youtube.com/watch?v=s", d, m, "قائمة/03 - T.mp4"); String cmd = String.join(" ", last());
+    ok("only the missing subtitle asked for, beside the video", cmd.contains("--skip-download") && cmd.contains("--sub-langs ar") && cmd.contains("-o قائمة/03 - T.%(ext)s") && !last().contains("-f") && left.equals(l("ar")), cmd + " " + left);
+    write(new File(d, "قائمة/03 - T.ar.vtt"), new byte[3]); YoutubeDL.script.add(new Object[] { 5, 0, "", "" }); ok("…and once it is there, nothing is missing", KtVideo.subsAgain(ctx, "s1", "https://www.youtube.com/watch?v=s", d, m, "قائمة/03 - T.mp4").isEmpty(), "");
+    // A whole list as one download: every file it finished is known.
+    JSONObject w = new JSONObject().put("args", new JSONArray(l("-f", "b", "--yes-playlist"))); YoutubeDL.script.add(new Object[] { 5, 0, "KTFILE|" + d.getPath() + "/A.mp4\nKTSUB|en|[]\nKTFILE|" + d.getPath() + "/B.mp4\nKTSUB|en|[]", "" }); KtVideo.run(ctx, "s2", "https://www.youtube.com/playlist?list=w", d, w, (dn, t, s, f, det) -> {});
+    ok("a whole list: every file it finished is known", "[\"A.mp4\",\"B.mp4\"]".equals(String.valueOf(w.optJSONArray("made"))) && !w.has("subsMissed"), w);
+  }
+  public static void main(String[] a) throws Exception { try { run(a); } catch (Throwable e) { e.printStackTrace(System.out); System.exit(1); } }
+  static void run(String[] a) throws Exception {
     File root = java.nio.file.Files.createTempDirectory("ktv").toFile(); android.content.Context.root = root; File libs = new File(root, "lib"); libs.mkdirs(); android.content.Context.libs = libs.getPath();
     File y = new File(root, "nobackup/youtubedl-android/yt-dlp/yt-dlp"); com.sun.net.httpserver.HttpServer srv = serve(); KtYtdlp.BASE = "http://127.0.0.1:" + srv.getAddress().getPort() + "/latest";
     java.util.Calendar now = java.util.Calendar.getInstance(); String recent = now.get(java.util.Calendar.YEAR) + "." + (now.get(java.util.Calendar.MONTH) + 1) + "." + now.get(java.util.Calendar.DAY_OF_MONTH);
@@ -105,6 +147,7 @@ public class VideoT {
     for (int i = 0; i < 2; i++) { final String n = "p" + i; two[i] = new Thread(() -> { try { KtVideo.run(ctx, n, "https://www.youtube.com/watch?v=" + n, dir, new JSONObject(), (d, t, s, f, det) -> {}); went.incrementAndGet(); } catch (Exception ignored) {} }); two[i].start(); Thread.sleep(50); } for (Thread t : two) t.join();
     ok("two failing together: both tried again with the newer one", went.get() == 2 && YoutubeDL.ran.size() == before + 4 && "2099.02.01".equals(KtYtdlp.versionOf(y)), went + " " + (YoutubeDL.ran.size() - before));
     ok("older or not, number by number", KtYtdlp.older("2026.9.30", "2026.10.1") && !KtYtdlp.older("2026.12.12", "2026.12.12") && KtYtdlp.older("2026.12.12", "2026.12.12.1"), "");
+    files(ctx, root);
     if (a.length > 0) ok("a real yt-dlp file's version read", KtYtdlp.versionOf(new File(a[0])) != null, a[0]);
     srv.stop(0);
     System.out.println(fails == 0 ? "all passed" : fails + " failed"); System.exit(fails == 0 ? 0 : 1);

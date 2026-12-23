@@ -9,7 +9,10 @@
 //   · anime kept out (tv/animeHide.ts): the genre, animation from Japan, an anime catalogue's id; an animated title
 //     without a country asked once and the answer kept (and not asked again), off by default;
 //   · the layout's row names (cleaned, reset by the own name), numerals, hero rows (four at most), «Reset» keeping the
-//     anime switch.
+//     anime switch;
+//   · «Hide what I have watched» (library/hideSeen.ts, anime/homeMore.ts, tv/tmdbSeen.ts): what counts as finished, the
+//     hero, a title marked from its card kept in place until the next drawing, a short row's next pages (two at most),
+//     an empty row, places kept.
 const path = require('node:path'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src');
 let fails = 0, passes = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '').slice(0, 500)); if (c) passes++; else fails++; };
@@ -108,6 +111,71 @@ const ids = (xs) => xs.map((x) => x.id).join(',');
     const was = L.resetLayout();
     ok('«Reset layout»: names, numerals and hero rows gone; the anime switch kept', !Object.keys(L.layout().names).length && !Object.keys(L.layout().heroRows).length && L.layout().hideAnime === true);
     L.putLayout(was); ok('…and its Undo brings them back', L.heroRowsOf('anime', ['b', 'd', 'e']).length === 3);
+  }
+
+  // ---------- «Hide what I have watched»
+  {
+    globalThis.localStorage = new Mem(); globalThis.window ??= globalThis; globalThis.addEventListener ??= () => undefined; const sent = []; const wasSend = globalThis.dispatchEvent; globalThis.dispatchEvent = (e) => { sent.push(e.type); return true; };
+    const H = await load('library/hideSeen.ts'); const put = (k, v) => localStorage.setItem(k, JSON.stringify(v)); const DAY = 864e5; const now = Date.now();
+    ok('off by default: nothing is left out', !H.hideSeenOn() && !H.leftOut('tv')({ id: 'tt1' }));
+    put('kt.tv.seen', { tt1: now, tt2: now, 'tt3:1:1': now, 'tt3:1:2': now, 'tt4:1:1': now });
+    ok('…also of what is marked seen', !H.leftOut('tv')({ id: 'tt1' }) && !H.leftOut('anime')({ id: 1, entry: { status: 'COMPLETED' } }));
+    H.setHideSeen(true); ok('switched on: kept in the profile\'s layout, the homes kept behind drawn anew', H.hideSeenOn() && JSON.parse(localStorage.getItem('kt.home.layout')).hideSeen === true && sent.includes('kt:forget'), sent);
+    const page = (id, status, eps) => ({ id, status, videos: eps.map(([season, episode, days]) => ({ season, episode, released: new Date(now + days * DAY).toISOString() })) });
+    const tv = (id, at) => H.tvDone(at)({ id });
+    ok('a film and a series marked seen are finished; a series begun is not', tv('tt1') && tv('tt2') && !tv('tt3') && !tv('tt4') && !tv('tt9'));
+    const p3 = page('tt3', 'Continuing', [[0, 1, -900], [1, 1, -40], [1, 2, -20], [2, 1, 5]]);
+    ok('every episode out seen (specials aside): finished once its page was read, which is handed on', H.noteSeries(p3) === p3 && tv('tt3'));
+    ok('…until the next one airs', !tv('tt3', now + 6 * DAY));
+    H.noteSeries(page('tt4', 'Continuing', [[1, 1, -40], [1, 2, -20]])); ok('an episode out not seen: not finished', !tv('tt4'));
+    put('kt.tv.seen', { 'tt3:1:1': now, 'tt5:1:1': now }); ok('an episode\'s mark taken off: not finished any more', !tv('tt3'));
+    H.noteSeries(page('tt5', 'Ended', [[1, 1, -400]])); ok('an ended series: for good', tv('tt5', now + 900 * DAY));
+    H.noteSeries(page('tt5', 'Continuing', [[1, 1, -400]])); ok('no day known for the next: two weeks', tv('tt5', now + 13 * DAY) && !tv('tt5', now + 15 * DAY));
+    H.noteSeries(page('tt5', 'Continuing', [[1, 1, -400], [1, 2, -1]])); ok('a new episode out: its note goes', !tv('tt5'));
+    H.noteSeries(page('tt6', 'Ended', [])); ok('a page with no episodes says nothing', !tv('tt6'));
+    // anime
+    const an = (status, id = 1) => H.animeDone()({ id, ...(status ? { entry: { status } } : {}) });
+    ok('anime: Completed only — watching, again, paused, dropped, planned and unlisted stay', an('COMPLETED') && !['CURRENT', 'REPEATING', 'PAUSED', 'DROPPED', 'PLANNING', ''].some((s) => an(s)));
+    put('kt.anime.library', { items: { 7: { status: 'COMPLETED', src: 'app' }, 8: { status: 'CURRENT', src: 'al' }, 9: { status: 'PLANNING', src: 'files' } } });
+    ok('…the app\'s own list counts with no account, is the newest word with one, and says nothing of a title there for its files', an('', 7) && !an('COMPLETED', 8) && an('COMPLETED', 9) && !an('', 9));
+    // the hero: what is left out never reaches it
+    const U = await load('ui/homeHero.ts'); const done = H.animeDone(); const hs = [{ id: 7 }, { id: 11 }, { id: 8 }].filter((a) => !done(a));
+    ok('the hero is picked from what is left', U.pickHeroItems([{ key: 'trending', items: hs }], { id: (a) => String(a.id), art: () => true, source: ['trending'] }).map((a) => a.id).join() === '11,8');
+    // marked from a card
+    put('kt.tv.seen', { tt1: now }); const d1 = H.leftOut('tv'); const first = [d1({ id: 'tt1' }), d1({ id: 'tt2' })]; put('kt.tv.seen', { tt1: now, tt2: now }); H.sameDrawing(); const d2 = H.leftOut('tv');
+    ok('marked from its card: the title keeps its place in the page drawn for the mark, what was out stays out', !first[1] && first[0] && !d2({ id: 'tt2' }) && d2({ id: 'tt1' }));
+    ok('…and leaves with the next drawing', H.leftOut('tv')({ id: 'tt2' }));
+    const e = { id: 21, entry: { status: 'CURRENT' } }; const a1 = H.leftOut('anime'); a1(e); e.entry = { status: 'COMPLETED' }; H.sameDrawing(); const a2 = H.leftOut('anime');
+    ok('…an anime the same', !a2(e) && H.leftOut('anime')(e));
+    // short and empty rows
+    const N = (a, b) => Array.from({ length: b - a }, (_, i) => ({ id: a + i })); const pager = (pages) => { const asked = []; return { asked, next: async (n) => { asked.push(n); const x = pages[n - 1]; if (x instanceof Error) throw x; return x ?? []; } }; };
+    const run = async (gone, pages) => { const pg = pager(pages); const all = await H.enough(N(0, 20), (xs) => xs.filter((x) => !gone(x.id)), pg.next); return { all, left: all.filter((x) => !gone(x.id)).length, asked: pg.asked.join() }; };
+    let r = await run((i) => i < 12, [N(20, 40)]); ok('eight left: nothing more asked', r.asked === '' && r.left === 8, r);
+    r = await run((i) => i < 13, [N(15, 35), N(35, 55)]); ok('seven left: the next page, no title twice', r.asked === '1' && r.all.length === 35 && r.left === 22, [r.asked, r.all.length]);
+    r = await run((i) => i < 500, [N(20, 40), N(40, 60), N(60, 80)]); ok('all seen: two more pages at most, the row then empty', r.asked === '1,2' && r.left === 0, r.asked);
+    r = await run((i) => i < 19, [new Error('no')]); ok('a page that fails: the row shows what it has', r.asked === '1' && r.left === 1);
+    r = await run((i) => i < 19, []); ok('the end of the catalogue: asked no further', r.asked === '1' && r.left === 1);
+    ok('a title\'s place is its own in the whole list', H.placesOf(N(5, 9)).get(7) === 2);
+    H.setHideSeen(false); r = await run((i) => i < 500, [N(20, 40)]); ok('switched off: no page asked besides', r.asked === ''); H.setHideSeen(true);
+    // the Anime home's rows, asked for one at a time
+    const M = await load('anime/homeMore.ts'); const S = (a, b, status) => N(a, b).map((x) => ({ ...x, title: `Show ${x.id}`, popularity: x.id % 2 ? 50000 : 100, ...(status ? { entry: { status } } : {}) }));
+    const data = { trending: S(1, 21, 'COMPLETED'), airing: S(30, 50), season: S(60, 80), top: S(100, 120, 'COMPLETED'), movies: [] }; const asks = []; let drawn = 0; const ctl = new AbortController();
+    const left = (k, xs) => xs.filter((a) => a.entry?.status !== 'COMPLETED'); const mk = (ask) => M.homeMore({ adult: false, signal: ctl.signal, left, drawn: () => { drawn++; }, ask });
+    const m = mk(async (f, pg) => { asks.push(`${f.sort}:${pg}`); return f.sort === 'TRENDING_DESC' ? S(pg * 30 - 25, pg * 30 + 5) : S(200 + pg * 10, 210 + pg * 10); });
+    m.check(data); m.check(data); ok('anime: the rows left short wait for more, the others and one with no list do not', m.waits('trending') && m.waits('top') && !m.waits('airing') && !m.waits('movies'));
+    await new Promise((f) => setTimeout(f, 60)); const w = m.with(data);
+    ok('…each asked once, in turn; a page after the first only when still short; only well-known shows among the best rated', asks.join() === 'TRENDING_DESC:1,SCORE_DESC:1,SCORE_DESC:2' && drawn === 2 && !m.waits('trending') && !m.waits('top'), [asks, drawn]);
+    ok('…added after the page\'s own, none twice, the other rows as they were', left('', w.trending).length === 14 && new Set(w.trending.map((a) => a.id)).size === w.trending.length && left('', w.top).length === 10 && left('', w.top).every((a) => a.id % 2) && w.airing === data.airing, [w.trending.length, w.top.length]);
+    const again = mk(async () => { asks.push('again'); return []; }); ok('…kept: the page opened again has them at once', left('', again.with(data).trending).length === 14); again.check(data); ok('…and nothing is asked', !again.waits('trending') && !asks.includes('again'));
+    const mirrored = mk(async () => []); localStorage.setItem('kt.cache.animeIdx', '{}'); const mm = { ...data, season: S(60, 80, 'COMPLETED').map((a) => ({ ...a, mirror: true })) }; mirrored.check(mm); ok('…the stand-in catalogue\'s shows: waits for AniList\'s own answer', !mirrored.waits('season'));
+    // the database's rows (its own numbers)
+    const X = await load('tv/tmdbSeen.ts'); put('kt.tmdb.numbers', { tt1: 'movie:12', tt2: 'tv:12', tt3: '' }); const gone = X.goneOf((x) => x.id === 'tt1');
+    ok('the database\'s titles are known by the number learned for them', gone({ kind: 'movie', id: 12 }) && !gone({ kind: 'tv', id: 12 }) && !gone({ kind: 'movie', id: 13 }));
+    const cs = (a, b) => N(a, b).flatMap((x) => [{ kind: 'movie', id: x.id }, { kind: 'tv', id: x.id }]); const pagesAsked = [];
+    const wr = await X.wholeRow(async (p) => { pagesAsked.push(p); return cs(p * 10, p * 10 + 10); }, (c) => c.id >= 18); ok('…a row of them left short takes the next page; a film and a series of one number are two titles', pagesAsked.join() === '1,2' && wr.length === 40, [pagesAsked, wr.length]);
+    // the layout
+    const L = await load('library/homeLayout.ts'); L.resetLayout(); ok('«Reset layout» keeps the switch', L.layout().hideSeen === true);
+    globalThis.dispatchEvent = wasSend;
   }
 
   console.log(`\n${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

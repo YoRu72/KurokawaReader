@@ -31,7 +31,7 @@ ok('progressive 360p: 18 first', val(p360, '-f').startsWith('18/') && val(p360, 
 // the size chosen in Settings (Trailer size)
 ok('Settings: auto or unknown follows the connection; a size chosen is kept', P.resolveQuality('auto', { saveData: true }) === '360p' && P.resolveQuality(undefined, null) === '720p' && P.resolveQuality('x', { downlink: 1 }) === '360p' && ['360p', '720p', '1080p', 'best'].every((q) => P.resolveQuality(q, { saveData: true }) === q));
 const m1080 = P.trailerArgs('1080p', { merged: true, outName: 'trailer-abcdefghijk-1080p' }); const mBest = P.trailerArgs('best', { merged: true, outName: 'trailer-abcdefghijk-best' });
-ok('joined 1080p: up to 1080; best: no height cap', /^res:1080,/.test(val(m1080, '-S')) && !/res:/.test(val(mBest, '-S')) && val(mBest, '--merge-output-format') === 'mp4', { m1080, mBest });
+ok('joined 1080p: up to 1080; best: 1080 too (a 4K trailer is hundreds of megabytes before it starts)', /^res:1080,/.test(val(m1080, '-S')) && /^res:1080,/.test(val(mBest, '-S')) && val(mBest, '--merge-output-format') === 'mp4', { m1080, mBest });
 const p1080 = P.trailerArgs('1080p', { merged: false, outName: 'trailer-abcdefghijk-1080p' }); const pBest = P.trailerArgs('best', { merged: false, outName: 'trailer-abcdefghijk-best' });
 ok('without joining: the best single MP4 up to that size, 18 last', val(p1080, '-f') === P.PROGRESSIVE['1080p'] && val(pBest, '-f') === P.PROGRESSIVE.best && !p1080.includes('-S') && !pBest.includes('-S'), { p1080, pBest });
 const all = [m720, m360, p720, p360, m1080, mBest, p1080, pBest];

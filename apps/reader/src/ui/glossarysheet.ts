@@ -238,7 +238,7 @@ export function glossaryPanel(book0?: { id: string; title: string }, o: { scan?:
     if (!book0) {
       const withGloss = books.map((b) => ({ b, n: terms().filter((x) => (!x.folder && x.book === b.id) || (!!x.folder && linkedFolders(b.id).includes(x.folder))).length })).filter((x) => x.n);
       bookList.replaceChildren(...(withGloss.length ? [h('h4', { class: 'upd-title' }, t('glossBooksList')), h('div', { class: 'dest-list' }, ...withGloss.map(({ b, n }) => h('button', { type: 'button', class: 'dest-row gloss-book', onclick: () => { book = { id: b.id, title: b.title }; where = 'book'; file = null; volDone = true; (destEl as HTMLElement & { redraw?: () => void }).redraw?.(); draw(); } }, icon('books'), h('span', { class: 'grow', dir: 'auto' }, b.title), h('small', null, t('glossCount', { n: localDigits(n) })))))] : []));
-      if (book) bookList.prepend(h('button', { type: 'button', class: 'btn text small', onclick: () => { book = undefined; where = 'all'; file = null; draw(); } }, icon('back'), t('glossBooksList')));
+      if (book) bookList.prepend(h('button', { type: 'button', class: 'btn text small', 'data-icon': 'back', onclick: () => { book = undefined; where = 'all'; file = null; draw(); } }, icon('back'), t('glossBooksList')));
     }
   }
   const destEl = opts.querySelector('.gloss-dest') as HTMLElement;

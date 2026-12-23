@@ -10,7 +10,7 @@ import type { Lang, Release } from './types';
  *  `publisher`: at the publisher's own. `uncensored` is shown only while the 18+ switch is on. */
 export type Mark = 'paid' | 'official' | 'publisher' | 'machine' | 'uncensored' | 'digital' | 'raw';
 declare module './types' {
-  interface Release { marks?: readonly Mark[]; /** Who put it up, when no group is named. */ uploader?: string }
+  interface Release { marks?: readonly Mark[]; /** Joined out of several places: the extensions where it may have to be paid for, while it is free at another. */ paidAt?: readonly string[]; /** Who put it up, when no group is named. */ uploader?: string }
 }
 export const marked = (r: Pick<Release, 'marks'>, m: Mark): boolean => !!r.marks?.includes(m);
 

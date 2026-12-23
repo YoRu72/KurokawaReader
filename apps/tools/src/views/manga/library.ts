@@ -20,10 +20,10 @@ import { mayShow, onPolicyChange } from '../../manga/policy';
 import { isPrivate, setPrivateWork } from '../../manga/private';
 import { anyOne, asTable, badges, filtersOn, noFilter, Picked, shelfPrefs, shelfRows, shelve, type Shelf, type ShelfRow } from '../../manga/shelf';
 import type { LibraryEntry, Work } from '../../manga/types';
-import { mangaUpdates, sourcesHere } from '../../manga/updateRun';
+import { checkByItself, mangaUpdates, sourcesHere } from '../../manga/updateRun';
 import { shelfPanel } from './libraryPanel';
 import { categoryMenu, chooseCategories, downloadSheet, editCategories, editNote, intervalSheet, reasonOf, resultsSheet, updateSettings } from './librarySheets';
-import { button, counted, cover, isPc, iso, langName, libraryCss, menu, nChapters, num, nWorks, stateBlock, titleHow, titleOf, type MenuItem } from './libraryUi';
+import { button, counted, cover, everyDays, isPc, iso, langName, libraryCss, menu, nChapters, num, nWorks, stateBlock, titleHow, titleOf, type MenuItem } from './libraryUi';
 import { filterCss } from './chosen';
 import { openCovers } from './covers';
 import { openReader } from './reader';
@@ -75,7 +75,7 @@ class LibraryPage {
   private async load(first = false): Promise<void> {
     const mine = ++this.loads; const entries = libraryPort.all(); const infos = await infosFor(entries).catch(() => new Map<string, WorkInfo>()); if (mine !== this.loads || this.stopper.signal.aborted) return;
     const had = !!rows; rows = rowsOf(entries, infos); this.draw(); if (!had) this.toPlace(); if (!first) { void this.tidy(); return; }
-    void mangaUpdates().last().then(() => this.drawStrips(), () => undefined); void startJobs().catch(() => undefined);
+    void mangaUpdates().last().then(() => this.drawStrips(), () => undefined); checkByItself(); void startJobs().catch(() => undefined);
     void readSources().then(() => { if (!this.stopper.signal.aborted && rows && names.size) { const by = new Map(rows.map((r) => [r.key, r.info])); rows = rowsOf(libraryPort.all(), by); this.draw(); } }); window.setTimeout(() => void this.tidy(), 700);
   }
   /** Doubles proven since the last look are joined, and it is said once. */
@@ -90,7 +90,7 @@ class LibraryPage {
   private draw(): void {
     if (!rows || this.stopper.signal.aborted) return; const p = this.prefs(), cats = categories(), q = this.q.trim(); const s = (this.shelf = shelve(rows, q ? { ...p, tabs: false } : p, cats, { q })); if (!s.tabs.some((x) => x.id === this.tab)) this.tab = s.tabs[0]?.id ?? '';
     this.field.placeholder = s.all ? t('mlFind', { n: num(s.all) }) : t('mlFindNone'); this.field.setAttribute('aria-label', t('mlFindNone')); const on = filtersOn(p); this.filterBtn.classList.toggle('dot', on > 0); this.filterBtn.setAttribute('aria-label', on ? `${t('mlView')} (${num(on)})` : t('mlView')); if (isPc()) this.filterBtn.setAttribute('aria-pressed', String(panelOpen));
-    this.root.classList.toggle('panel', isPc() && panelOpen); this.drawTabs(s, p.counts, !q && p.tabs); this.picked.keepOnly(s.rows); const list = this.here();
+    this.root.classList.toggle('bare', !s.all); this.root.classList.toggle('withside', isPc() && panelOpen && !!s.all); this.drawTabs(s, p.counts, !q && p.tabs); this.picked.keepOnly(s.rows); const list = this.here();
     if (isPc()) { if (!this.panel) { this.panel = shelfPanel({ rows: () => rows ?? [], tab: () => this.tab, shown: () => [this.shelf?.shown ?? 0, this.shelf?.all ?? 0], source: (id) => names.get(id)?.name }); this.side.append(this.panel.el); } if (panelOpen) this.panel.refresh(); } else this.panel?.refresh();
     const n = this.columns(), sig = `${p.layout} ${n}`; this.root.style.setProperty('--ml-cols', String(n));
     if (!list.length) { this.grid = null; this.body.replaceChildren(this.nothing(s, q, on)); }
@@ -101,7 +101,7 @@ class LibraryPage {
   private bones(): void { const p = this.prefs(); this.body.replaceChildren(h('div', { class: `ml-grid ${p.layout} ml-bones`, 'aria-hidden': 'true' }, ...Array.from({ length: isPc() ? 24 : 12 }, () => h('div', { class: 'ml-card' }, h('span', { class: 'ml-cover' }), p.layout === 'comfortable' || p.layout === 'list' ? h('span', { class: 'ml-line' }) : null)))); }
   private nothing(s: Shelf, q: string, on: number): HTMLElement {
     if (!s.all) return stateBlock('books', t('mlEmpty'), t('mlEmptyNote'), button(t('mlDiscover'), () => navigate('/manga'), { kind: 'primary', icon: 'search', id: 'discover' }));
-    if (q) return stateBlock('search', t('mlNoHit', { q: iso(q) }), null, on ? button(t('clearFilters'), () => this.noFilters(), { id: 'clear' }) : null);
+    if (q) return stateBlock('search', t('mlNoHit', { q: iso(q) }), null, on ? button(t('clearFilters'), () => this.noFilters(), { id: 'clear' }) : null, button(t('mlDiscover'), () => navigate(`/manga/search?q=${encodeURIComponent(q)}`), { id: 'discover' }));
     if (on && !s.shown) return stateBlock('filter', t('mlNoFit'), null, button(t('clearFilters'), () => this.noFilters(), { kind: 'primary', id: 'clear' }));
     return stateBlock('folder', on ? t('mlNoFitHere') : t('mlCatEmpty'), on ? null : t(isPc() ? 'mlCatEmptyPc' : 'mlCatEmptyNote'), on ? button(t('clearFilters'), () => this.noFilters(), { id: 'clear' }) : null);
   }
@@ -120,10 +120,11 @@ class LibraryPage {
     const p = this.prefs(), b = badges(r, p), on = this.picked.keys.has(r.key), list = p.layout === 'list'; const marks = [b.unread ? h('span', { class: 'ml-b unread' }, num(b.unread)) : null, b.downloaded ? h('span', { class: 'ml-b down' }, icon('download'), num(b.downloaded)) : null, b.local ? h('span', { class: 'ml-b' }, icon('folder')) : null, b.lang ? h('span', { class: 'ml-b lang' }, b.lang.split('-')[0].toUpperCase()) : null].filter((x): x is HTMLElement => !!x);
     const say = [r.title, r.unread ? t('mlLeft', { n: num(r.unread) }) : '', b.downloaded ? t('mlOnDevice', { n: num(b.downloaded) }) : '', b.lang ? langName(b.lang) : ''].filter(Boolean).join(', '); const pic = cover({ key: r.key, work: r.entry.work, title: r.title, ...(r.info.cover ? { own: r.info.cover } : {}) });
     const go = p.resume && r.unread && !this.picking() ? h('button', { type: 'button', class: 'ml-go', 'data-act': 'go', tabindex: '-1', 'aria-label': t('mlGoOn', { t: iso(r.title) }), title: t('mlResume') }, icon('play')) : null; const tick = this.picking() ? h('span', { class: 'ml-tick', 'aria-hidden': 'true' }, icon('check')) : null; const badge = marks.length ? h('span', { class: 'ml-badges', 'aria-hidden': 'true' }, ...marks) : null;
-    const open = h('button', { type: 'button', class: 'ml-open', 'aria-label': say, 'aria-pressed': this.picking() ? String(on) : null, tabindex: r.key === this.cur ? '0' : '-1' }, h('span', { class: 'ml-pic' }, pic, list ? null : badge, tick), p.layout === 'covers' ? null : h('span', { class: 'ml-name' }, h('span', { class: 'ml-title', dir: 'auto' }, r.title), list ? h('small', { dir: 'auto' }, this.under(r)) : null), list ? badge : null);
+    const open = h('button', { type: 'button', class: 'ml-open', 'aria-label': say, 'aria-pressed': this.picking() ? String(on) : null, tabindex: r.key === this.cur ? '0' : '-1' }, h('span', { class: 'ml-pic' }, pic, list ? null : badge, tick), p.layout === 'covers' ? null : h('span', { class: 'ml-name' }, h('span', { class: 'ml-title', dir: 'auto' }, r.title), list ? this.under(r) : null), list ? badge : null);
     return h('div', { class: `ml-card${on ? ' on' : ''}`, 'data-key': r.key, title: p.layout === 'covers' && isPc() ? r.title : null }, open, go);
   }
-  private under(r: ShelfRow): string { const at = r.entry.last ? /^n:(\d+(?:\.\d+)?)/.exec(r.entry.last.key)?.[1] : undefined; return [at ? t('stgChapter', { n: num(at) }) : '', r.total ? nChapters(r.total) : '', r.entry.work.authors[0] ?? ''].filter(Boolean).join(' · '); }
+  /** Where he is, how many there are, who made it: the name alone is cut when the row is short. */
+  private under(r: ShelfRow): HTMLElement { const at = r.entry.last ? /^n:(\d+(?:\.\d+)?)/.exec(r.entry.last.key)?.[1] : undefined; const told = [at ? t('stgChapter', { n: num(at) }) : '', r.total ? nChapters(r.total) : ''].filter(Boolean).join(' · '), by = r.entry.work.authors[0] ?? ''; return h('small', { class: 'ml-under' }, told ? h('span', null, told, by ? ' ·' : null) : null, by ? h('bdi', null, by) : null); }
   private rowAt(e: Event): ShelfRow | undefined { const key = (e.target as Element | null)?.closest?.<HTMLElement>('.ml-card')?.dataset.key; return key ? this.here().find((r) => r.key === key) : undefined; }
   private onGrid(): void {
     this.body.addEventListener('click', (e) => {
@@ -156,7 +157,7 @@ class LibraryPage {
   /** What is set for one work alone. */
   private ownItems(r: ShelfRow): (MenuItem | null)[] {
     const secret = isPrivate(r.entry.work); return [
-      { id: 'note', icon: 'note', label: t('noteTitle'), note: r.info.note?.split('\n')[0]?.slice(0, 40), run: () => editNote(r.key, r.title, r.info.note ?? '', () => this.soon()) }, { id: 'every', icon: 'timer', label: t('mlEvery'), note: r.info.own ? t('mlDays', { n: num(r.info.own) }) : undefined, run: () => intervalSheet(r.key, r.info.own, () => this.soon()) },
+      { id: 'note', icon: 'note', label: t('noteTitle'), note: r.info.note?.split('\n')[0]?.slice(0, 40), run: () => editNote(r.key, r.title, r.info.note ?? '', () => this.soon()) }, { id: 'every', icon: 'timer', label: t('mlEvery'), note: r.info.own ? everyDays(r.info.own) : undefined, run: () => intervalSheet(r.key, r.info.own, () => this.soon()) },
       { id: 'cover', icon: 'images', label: t('mlCover'), run: () => openCovers(r.entry.work, { title: r.title }) }, { id: 'secret', icon: 'eyeOff', label: t('mlSecret'), on: secret, run: () => { setPrivateWork(r.entry.work, !secret); toast(t(secret ? 'mlSecretOff' : 'mlSecretOn')); } },
     ];
   }
@@ -173,7 +174,7 @@ class LibraryPage {
   }
   private openPanel(part?: 'filter' | 'sort' | 'show'): void {
     if (isPc()) { panelOpen = part ? true : !panelOpen; this.draw(); if (part) this.panel?.part(part); return; }
-    const p = (this.panel = shelfPanel({ rows: () => rows ?? [], tab: () => this.tab, shown: () => [this.shelf?.shown ?? 0, this.shelf?.all ?? 0], source: (id) => names.get(id)?.name, ...(part ? { part } : {}) })); const sh = openSheet(t('mlView'), t('close'), { onClose: () => { this.panel = null; this.sheet = null; } }); this.sheet = sh; sh.el.classList.add('ml-sheet'); sh.body.append(p.el); p.refresh();
+    const p = (this.panel = shelfPanel({ rows: () => rows ?? [], tab: () => this.tab, shown: () => [this.shelf?.shown ?? 0, this.shelf?.all ?? 0], source: (id) => names.get(id)?.name, ...(part ? { part } : {}) })); const sh = openSheet(t('mlView'), t('close'), { onClose: () => { this.panel = null; this.sheet = null; } }); this.sheet = sh; sh.el.classList.add('ml-sheet', 'ml-shown'); sh.body.append(p.el); sh.actions.append(p.foot); p.refresh();
   }
   private async save(): Promise<void> {
     const list = (rows ?? []).filter((r) => mayShow({ ...r.entry.work, mine: true }, 'library')); const table = asTable(list, { title: t('mlColTitle'), authors: t('mlColBy'), type: t('mfType'), status: t('mlStatus'), language: t('mlLang'), read: t('mlColRead'), total: t('mfChapters'), score: t('sortScore'), added: t('mlSort_added'), address: t('mlColAt') });
@@ -209,7 +210,7 @@ class LibraryPage {
     this.acts.hidden = false; this.acts.setAttribute('aria-label', t('mlPicked', { n: num(n) })); if (isPc()) this.acts.replaceChildren(...head, h('i', { class: 'ml-sep' }), ...all); else { this.bar.replaceChildren(...head); if (this.acts.childElementCount !== all.length) this.acts.replaceChildren(...all); }
   }
   private manyMenu(at: Event): void {
-    const es = this.entries(), one = es.length === 1 ? this.shelf?.rows.find((r) => r.key === es[0].workKey) : undefined; menu(t('mlPicked', { n: num(es.length) }), [
+    const es = this.entries(), one = es.length === 1 ? this.shelf?.rows.find((r) => r.key === es[0].workKey) : undefined; menu(this.title(es.length, es[0]), [
       { id: 'read', icon: 'check', label: t('mlRead'), run: () => void this.mark(es, true) }, { id: 'unread', icon: 'undo', label: t('mlUnread'), run: () => void this.mark(es, false) }, { id: 'check', icon: 'refresh', label: t('mlCheckOne'), run: () => { this.leave(); void this.check(es.map((e) => e.workKey)); } },
       { id: 'move', icon: 'swap', label: t('mlMove'), run: () => this.move(es.map((e) => e.workKey)) }, ...(one ? this.ownItems(one) : []),
     ], at);

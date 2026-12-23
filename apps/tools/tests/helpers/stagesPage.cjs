@@ -19,7 +19,7 @@ const shell = (o) => {
 async function openPage(br, o) {
   const s = o.web ?? await web(); const base = `http://127.0.0.1:${s.address().port}`; const c = await br.newContext({ viewport: o.view ?? { width: 412, height: 915 }, deviceScaleFactor: o.scale ?? 1, ...(o.phone === false ? {} : { hasTouch: true, isMobile: true }) });
   await c.route((u) => u.origin !== base, (r) => { const got = o.serve?.(r.request().url(), r.request()); if (got) return r.fulfill(got); return r.abort(); });
-  await c.addInitScript(shell, { tasks: o.tasks, free: o.free, store: { 'kr.lang': o.lang ?? 'en', 'kt.pc.starter': '1', 'kt.update.lastCheck': String(Date.now()), ...o.store } }); if (o.jobs) await c.addInitScript(injectJobs(o.jobs));
+  await c.addInitScript(shell, { tasks: o.tasks, free: o.free, store: { 'kr.lang': o.lang ?? 'en', 'kt.pc.starter': '1', 'kt.update.lastCheck': String(Date.now()), 'kr.tools.settings': JSON.stringify({ addons: ['anime', 'tv'], ...o.settings }), ...o.store } }); if (o.jobs) await c.addInitScript(injectJobs(o.jobs));
   const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); await p.goto(`${base}/#${o.at ?? '/anime?tab=downloads'}`);
   return { p, c, errs, base, web: s, async close() { await c.close(); if (!o.web) s.close(); } };
 }

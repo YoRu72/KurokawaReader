@@ -17,6 +17,7 @@ day).
 | `native/android/KrDownloaderRs.java` | M2: the second download engine — KrDownloader's surface, every decision asked of Rust |
 | `native/android/KtCore.java` | Java's door: lazy load, `available()`, `version()`, `call`, `callBytes`, `r`, shadow mode |
 | `kt-android/src/m5call.rs` | M5: `fj.*` (the file jobs' planner and journal), `ar.*`, `vt.*`, `rm.*` (kt-core's `fileplan.rs`, `filejournal.rs`, `remoterules.rs`) |
+| `kt-android/src/fxcall.rs` | The phone's file index: `fx.*` — `open`, `close`, `forget`, and kt-core's `fileindex/ask.rs` (its header lists the questions and the answers' shape); Java's side is `KtFileIndex.java` |
 | `native/android/KtFilePlan.java`, `KtFileExec.java`, `KtRemoteRules.java` | M5: Java's planner (the reference), the executor with the engine choice, the cross-check and the journal; the network storages' rules in two hands |
 | `jvmtest/` | the library built for the computer, loaded by a plain JVM through `KtCore` (no emulator); `downloader-rust.sh` runs T.java's runs 1–19 through the Rust engine |
 | `build-android.sh` | the three ABIs with the runner's NDK |
@@ -106,6 +107,11 @@ ratio every CI run so far has shown) — raised from 250 KB because the screen t
 and the file jobs' safety checks are worth their size; nothing was shrunk to meet the old line. M6's removals of Java
 classes pay some of it back in dex. The torrent library (`libkt_torrent.so`, librqbit) is not counted here and does not
 ship in 0.19.0 (its own section below): it would add 2.0–2.75 MB per APK.
+**The phone's file index (`fx.*`, 2026-12), host: 1 072 640 bytes `.so`, 523 400 gzip -9** (+135 KB compressed over the
+387 900 rebuilt here without it): the walk, the store, the search, the saved file and the folder sizes. **Budget, from
+0.28: under 550 KB compressed per ABI.** It fits because kt-android compiles kt-core's `fileindex` files itself, at its
+own opt-level «z» (src/lib.rs): through kt-core, at 3, the library came to 565 KB and a search over 1,000,000 names took
+the same 10–40 ms on this computer.
 
 ## Next stages
 

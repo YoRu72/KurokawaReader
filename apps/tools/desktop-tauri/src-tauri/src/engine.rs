@@ -1033,6 +1033,10 @@ impl Engine {
             sequential: truthy(o.get("sequential")),
             headers,
             no_retry: truthy(o.get("meta").and_then(|m| m.get("noRetry"))),
+            place: match o.get("meta").and_then(|m| m.get("placePaths")) {
+                Some(Value::Object(pp)) => pp.iter().filter_map(|(i, r)| Some((i.parse::<i64>().ok()?, r.as_str()?.to_string()))).collect(),
+                _ => Vec::new(),
+            },
         };
         // A file of that name there already, with «Skip» chosen: not downloaded again.
         let conflict = {
@@ -1163,7 +1167,7 @@ impl Engine {
         opts.insert("dir".into(), json!(native(&st.dir)));
         opts.insert("continue".into(), json!("true"));
         if !f.is_empty() {
-            opts.insert("out".into(), json!(ec::base_name(&f)));
+            opts.insert("out".into(), json!(ec::out_under(&f, &st.dir, WIN)));
         }
         if let Some(Value::Object(h)) = k.get("source").and_then(|s| s.get("headers")) {
             let pairs: Vec<(String, String)> =
@@ -1210,8 +1214,58 @@ impl Engine {
             self.tick();
             return Ok(());
         }
-        self.call("unpause", vec![json!(id)])?;
+        // (One that stopped with an error cannot be unpaused: added again over its file — «Retry», «Retry failed», and the
+        // downloads taken up again when the connection is back.)
+        let stopped = self.call("tellStatus", vec![json!(id)]).map(|v| status_of(&v)).ok();
+        match stopped {
+            Some(st) if matches!(st.status.as_str(), "error" | "removed") => self.again(id, &st)?,
+            _ => {
+                self.call("unpause", vec![json!(id)])?;
+            }
+        }
         self.tick();
+        Ok(())
+    }
+
+    /// A failed download added again as it was, under its own id (ec::again_options).
+    fn again(&self, id: &str, st: &ec::Status) -> Result<(), String> {
+        let k = self.lock().keep.get(id).cloned().unwrap_or(Value::Null);
+        let source = k.get("source").cloned().unwrap_or(Value::Null);
+        let had: Vec<(String, String)> = match self.call("getOption", vec![json!(id)])? {
+            Value::Object(m) => m.iter().map(|(a, b)| (a.clone(), text(Some(b)))).collect(),
+            _ => Vec::new(),
+        };
+        let first = st.files.first();
+        let file = match first {
+            Some(f) if !st.bittorrent && !f.path.is_empty() && !f.path.starts_with("[METADATA]") => ec::out_under(&f.path, &st.dir, WIN),
+            _ => String::new(),
+        };
+        let mut opts = Map::new();
+        for (n, v) in ec::again_options(id, &had, &native(&st.dir), &file, truthy(k.get("meta").and_then(|m| m.get("noRetry")))) {
+            opts.insert(n, match v {
+                ec::OptVal::S(s) => Value::String(s),
+                ec::OptVal::L(l) => json!(l),
+            });
+        }
+        let opts = Value::Object(opts);
+        let (method, params) = if truthy(source.get("torrent")) {
+            ("addTorrent", vec![source.get("torrent").cloned().unwrap_or(Value::Null), json!([]), opts])
+        } else {
+            let link = if truthy(source.get("magnet")) {
+                crate::dohtools::rewrite_magnet(&text(source.get("magnet")))
+            } else if truthy(source.get("url")) {
+                text(source.get("url"))
+            } else if let Some(u) = first.and_then(|f| f.uris.first()) {
+                u.clone()
+            } else if let Some(h) = st.info_hash.as_deref().filter(|h| !h.is_empty()) {
+                format!("magnet:?xt=urn:btih:{}", h)
+            } else {
+                return Err("no source".to_string());
+            };
+            ("addUri", vec![json!([link]), opts])
+        };
+        self.call("removeDownloadResult", vec![json!(id)])?;
+        self.call(method, params)?;
         Ok(())
     }
 

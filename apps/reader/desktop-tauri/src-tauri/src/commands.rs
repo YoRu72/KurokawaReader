@@ -35,7 +35,7 @@ pub async fn kr_folder_read(p: String) -> Result<Option<String>, String> {
 /// kr:folder-write: the text written (UTF-8; the folder must be there, as Node's writeFile) → true.
 #[tauri::command]
 pub async fn kr_folder_write(p: String, text: String) -> Result<bool, String> {
-    std::fs::write(&p, text.as_bytes()).map_err(|e| e.to_string())?;
+    files::write_over(std::path::Path::new(&p), text.as_bytes()).map_err(|e| e.to_string())?;
     Ok(true)
 }
 

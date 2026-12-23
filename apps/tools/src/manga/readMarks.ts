@@ -18,6 +18,8 @@ export function fromRanges(s: unknown): Set<number> {
 }
 /** 'n:12#1' and 'n:12.1' are one thing written two ways. */
 const twin = (k: ChapterKey): ChapterKey | null => { const p = /^(.*n:\d+)#(\d)$/.exec(k); if (p) return p[2] === '0' ? null : `${p[1]}.${p[2]}`; const d = /^(.*n:\d+)\.([1-9])$/.exec(k); return d ? `${d[1]}#${d[2]}` : null; };
+/** 'v3/' of a chapter, or a file of several, where the volumes count for themselves. */
+const countOf = (k: ChapterKey): string => /^(?:x:)?(v[^/]+\/)/.exec(k)?.[1] ?? '';
 const wholeOf = (k: ChapterKey): ChapterKey | null => { const i = k.indexOf('#'); return i > 0 ? k.slice(0, i) : null; };
 /** (What stands apart is the same story counted another way: it is not counted twice.) */
 const counted = (r: ChapterRow): boolean => r.number !== null && Number.isInteger(r.number) && r.number >= 1 && !r.extra && !r.apart;
@@ -40,26 +42,28 @@ export class ReadMarks {
     if (this.either(row.key)) return true; const whole = wholeOf(row.key); if (whole && this.has(whole)) return true;
     if (row.parts?.length && row.parts.every((p) => this.either(p.key))) return true;
     if (row.volume && row.number !== null && this.o.has(`vol:${row.volume}`)) return true;
-    return !!row.spans && !this.perVolume && row.spans[1] - row.spans[0] < 500 && Array.from({ length: row.spans[1] - row.spans[0] + 1 }, (_, i) => row.spans![0] + i).every((x) => this.n.has(x));
+    const of = countOf(row.key); return !!row.spans && (of ? true : !this.perVolume) && row.spans[1] - row.spans[0] < 500 && Array.from({ length: row.spans[1] - row.spans[0] + 1 }, (_, i) => row.spans![0] + i).every((x) => this.has(`${of}n:${x}`));
   }
   /** These rows marked as read or not, with everything that says the same of the same chapters. */
   mark(rows: readonly ChapterRow[], on: boolean, t: Pick<ChapterTable, 'rows' | 'resets'>): void {
     const clear = (r: ChapterRow): void => { this.put(r.key, false); const x = twin(r.key); if (x) this.put(x, false); };
     /** A chapter that a volume's file, or a file of several chapters, holds. */
-    const within = (r: ChapterRow, x: ChapterRow): boolean => r.number === null && x.number !== null && (r.key === `vol:${x.volume}` || (!!r.spans && !t.resets && x.number >= r.spans[0] && x.number <= r.spans[1]));
+    const within = (r: ChapterRow, x: ChapterRow): boolean => r.number === null && x.number !== null && (r.key === `vol:${x.volume}` || (holds(r) && countOf(x.key) === countOf(r.key) && x.number >= r.spans![0] && Math.floor(x.number) <= r.spans![1]));
+    /** Its numbers say which chapters are in it. (Not when it counts through and they do not.) */
+    const holds = (r: ChapterRow): boolean => !!r.spans && (!t.resets || !!countOf(r.key)) && r.spans[1] - r.spans[0] < 500;
     const parentOf = (r: ChapterRow): ChapterRow | undefined => { const w = wholeOf(r.key); return w ? t.rows.find((x) => x.key === w) : undefined; };
     for (const r of rows) {
       if (on) {
         this.put(r.key); for (const p of r.parts ?? []) clear(p);
         for (const x of t.rows) if (within(r, x)) this.put(x.key);
-        if (r.spans && !t.resets && r.spans[1] - r.spans[0] < 500) for (let n = r.spans[0]; n <= r.spans[1]; n++) this.put(`n:${n}`);
+        if (holds(r)) for (let n = r.spans![0]; n <= r.spans![1]; n++) this.put(`${countOf(r.key)}n:${n}`);
         const whole = parentOf(r); if (whole?.parts?.every((p) => this.either(p.key))) { this.put(whole.key); whole.parts.forEach(clear); }
         continue;
       }
       // (Taken back from under something wider: the rest of that stays read.)
       if (r.volume && r.key !== `vol:${r.volume}` && this.o.has(`vol:${r.volume}`)) { this.o.delete(`vol:${r.volume}`); for (const x of t.rows) if (x.volume === r.volume && x.number !== null && x !== r) this.put(x.key); }
       const whole = parentOf(r); if (whole && this.has(whole.key)) { this.put(whole.key, false); for (const p of whole.parts ?? []) if (p.key !== r.key) this.put(p.key); }
-      clear(r); for (const p of r.parts ?? []) clear(p); if (r.spans && !t.resets) for (let n = r.spans[0]; n <= Math.min(r.spans[1], r.spans[0] + 500); n++) this.put(`n:${n}`, false);
+      clear(r); for (const p of r.parts ?? []) clear(p); if (holds(r)) for (let n = r.spans![0]; n <= r.spans![1]; n++) this.put(`${countOf(r.key)}n:${n}`, false);
       for (const x of t.rows) if (within(r, x)) clear(x);
     }
   }

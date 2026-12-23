@@ -351,6 +351,9 @@ fn query_of(o: &Value) -> Query {
         sort,
         descending: o.get("desc").and_then(|v| v.as_bool()).unwrap_or(false),
         limit: rules::clamp_limit(o.get("limit").and_then(|v| v.as_f64())),
+        // («This folder» only, and what is hidden left out, when the page asks for them.)
+        under: Some(PathBuf::from(text_of(o, "under"))).filter(|p| !p.as_os_str().is_empty()),
+        visible: o.get("hidden").and_then(|v| v.as_bool()) == Some(false),
     }
 }
 
@@ -382,6 +385,24 @@ pub async fn kt_fsearch_query(app: AppHandle, o: Value) -> Result<Value, String>
                 })).collect::<Vec<_>>(),
             })),
         }
+    })
+    .await
+}
+
+/// filesIndex({ what, args? }) → { text }: the phone's questions (kt-core's fileindex/ask.rs says which, and the shape
+/// of the answers) put to this computer's index — what every folder holds, what takes the room. `args` and the answer
+/// are JSON text; «open» starts the service and answers the status, { "off": "none" } where no folder was chosen.
+#[tauri::command]
+pub async fn kt_fsearch_ask(app: AppHandle, o: Value) -> Result<Value, String> {
+    blocking(move || {
+        let Some(run) = ensure(&app) else { return Ok(json!({ "text": "{\"off\":\"none\"}" })) };
+        let what = match text_of(&o, "what").as_str() {
+            "open" => "status".to_string(),
+            "pause" => return Err("fileSearchPause".into()), // (the user's own switch, kept in the settings)
+            w => w.to_string(),
+        };
+        let args = kt_core::vidjson::parse(&text_of(&o, "args")).unwrap_or(kt_core::vidjson::J::Null);
+        Ok(json!({ "text": fi::ask::call(&run.svc, &what, &args)?.to_json() }))
     })
     .await
 }

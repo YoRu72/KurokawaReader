@@ -12,7 +12,7 @@ export function autoSyncRows(): HTMLElement {
   const draw = () => {
     const sp = subPrefs();
     box.replaceChildren(h('h4', { class: 'kt-autosync-head' }, t('autoSyncTitle')), h('p', { class: 'hint' }, t('autoSyncHint')),
-      sw(t('autoSyncOn'), t('autoSyncOnHint'), sp.autoSync, (v) => setSubPrefs({ autoSync: v }), 'autoSync'),
+      sw(t('autoSyncOn'), `${t('autoSyncOnHint')} ${t('autoSyncStream')}`, sp.autoSync, (v) => setSubPrefs({ autoSync: v }), 'autoSync'),
       ...(sp.autoSync ? [h('div', { class: 'kt-autosync-more' }, sw(t('autoSyncApply'), t('autoSyncApplyHint'), sp.autoSyncApply, (v) => setSubPrefs({ autoSyncApply: v }), 'autoSyncApply'))] : []));
   };
   draw(); return box;

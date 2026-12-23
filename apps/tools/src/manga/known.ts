@@ -25,8 +25,8 @@ export interface WorkInfo {
 }
 export interface Tracked { s: number; id: string; p?: number; t?: number; v?: number; st?: number }
 /** A chapter as it was first found: its number, volume, languages, date there and first seen here; `x` an extra, `p` the
- *  parts it was cut into. */
-export interface KnownChapter { k: ChapterKey; n?: number; v?: string; x?: 1; p?: ChapterKey[]; l: Lang[]; at?: number; f: number }
+ *  parts it was cut into, `a` of a list that counts another way (chapters.ts `apart`): the same story once more. */
+export interface KnownChapter { k: ChapterKey; n?: number; v?: string; x?: 1; a?: 1; p?: ChapterKey[]; l: Lang[]; at?: number; f: number }
 export const infoKey = (work: string): string => `info:${work}`;
 export const knownKey = (work: string): string => `known:${work}`;
 
@@ -58,7 +58,7 @@ export function toKnown(rows: readonly ChapterRow[], volumes: readonly ChapterRo
   for (const r of rows.length ? rows : volumes) {
     const all = [...r.releases, ...(r.parts ?? []).flatMap((p) => p.releases)].filter((x) => x.access !== 'gone' && !(left.size && x.groups.length && x.groups.every((g) => left.has(g)))); if (!all.length) continue;
     const dates = all.map((x) => x.at ?? 0).filter((t) => t > 0);
-    out.push({ k: r.key, ...(r.number !== null ? { n: r.number } : {}), ...(r.volume ? { v: r.volume } : {}), ...(r.extra ? { x: 1 as const } : {}), ...(r.parts?.length ? { p: r.parts.map((x) => x.key) } : {}), l: [...new Set(all.map((x) => x.lang))], ...(dates.length ? { at: Math.min(...dates) } : {}), f: now });
+    out.push({ k: r.key, ...(r.number !== null ? { n: r.number } : {}), ...(r.volume ? { v: r.volume } : {}), ...(r.extra ? { x: 1 as const } : {}), ...(r.apart ? { a: 1 as const } : {}), ...(r.parts?.length ? { p: r.parts.map((x) => x.key) } : {}), l: [...new Set(all.map((x) => x.lang))], ...(dates.length ? { at: Math.min(...dates) } : {}), f: now });
   }
   return out;
 }
@@ -72,8 +72,8 @@ export function joinKnown(old: readonly KnownChapter[], now: readonly KnownChapt
 /** The marks a work's keys stand for (library.ts keeps them; a chapter cut in parts, a volume read whole count alike). */
 export function marksIn(keys: readonly ChapterKey[]): ReadMarks { const m = new ReadMarks(); for (const k of keys) m.put(k); return m; }
 export const isRead = (c: KnownChapter, m: ReadMarks): boolean => m.isRead({ key: c.k, number: c.n ?? null, releases: [], order: 0, ...(c.v ? { volume: c.v } : {}), ...(c.p ? { parts: c.p.map((key) => ({ key, number: null, releases: [], order: 0 })) } : {}) });
-/** The chapters that are counted, as on the work's page: numbered ones, no extras; all of them where none has a number. */
-export function countable(known: readonly KnownChapter[], lang: Lang | undefined): KnownChapter[] { const mine = known.filter((c) => readsIn(c.l, lang)); const main = mine.filter((c) => c.n !== undefined && !c.x); return main.length ? main : mine; }
+/** The chapters that are counted, as on the work's page: numbered ones, no extras, none twice; all of them where none has a number. */
+export function countable(known: readonly KnownChapter[], lang: Lang | undefined): KnownChapter[] { const mine = known.filter((c) => readsIn(c.l, lang)); const main = mine.filter((c) => c.n !== undefined && !c.x && !c.a); return main.length ? main : mine; }
 /** The counts of a work, for the shelf. */
 export function counted(known: readonly KnownChapter[], m: ReadMarks, lang: Lang | undefined): Pick<WorkInfo, 'total' | 'unread' | 'top' | 'newestAt' | 'lang'> {
   let unread = 0, top = -Infinity, newest = 0; const list = countable(known, lang);

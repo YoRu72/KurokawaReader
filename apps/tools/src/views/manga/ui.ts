@@ -7,7 +7,7 @@ import { offerUndo } from '../../ui/undo';
 import { putPlate } from '../../ui/discover';
 import { progressBar } from '../../ui/cards';
 import { pictureSrc } from '../../manga/covers';
-import { knownOf, readsIn } from '../../manga/known';
+import { knownOf } from '../../manga/known';
 import { addToLibrary, categories, choicesFor, hideReading, libraryEntry, removeFromLibrary, type Reading } from '../../manga/library';
 import { coverOf, isAdult, wordsShown } from '../../manga/policy';
 import { mangaPrefs } from '../../manga/prefs';
@@ -76,8 +76,8 @@ export function markCards(root: HTMLElement): void { for (const c of root.queryS
 /** On from where it was left; after a finished chapter the next one the library knows, else the manga's page, which asks. */
 export async function goOn(r: Pick<Reading, 'work' | 'workKey' | 'place' | 'done'>): Promise<void> {
   const { place: p } = r; if (!r.done) { openReader({ work: r.workKey, chapter: p.key, release: p.releaseId, page: p.page }); return; }
-  const list = await knownOf(r.workKey).catch(() => []), i = list.findIndex((c) => c.k === p.key || c.p?.includes(p.key)), lang = choicesFor(r.work).lang; const next = i < 0 ? undefined : list.slice(i + 1).find((c) => !c.x && readsIn(c.l, lang));
-  if (next) openReader({ work: r.workKey, chapter: next.k }); else openWork(r.workKey, r.work);
+  const list = await knownOf(r.workKey).catch(() => []), next = (await import('../../manga/nextAfter')).nextIn(list, { k: p.key, l: choicesFor(r.work).lang });
+  if (next) openReader({ work: r.workKey, chapter: next }); else openWork(r.workKey, r.work);
 }
 
 /* ---------- menus ---------- */

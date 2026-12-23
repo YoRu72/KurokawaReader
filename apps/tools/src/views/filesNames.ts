@@ -1,6 +1,7 @@
 // Names in the Files browser, pure (tests/filesnames.cjs runs them in node): a name split into its stem and its
 // extension the way the phone's side does (KtFileJobs.extOf: the last dot, not the first character, a short ending),
 // and the batch rename's pattern.
+import { safeDecode } from '../safeDecode';
 export type NamedEntry = { name: string; dir: boolean; size: number; mtime: number };
 /** «Show.S01E01.720p.mkv» → [«Show.S01E01.720p», «mkv»]; «archive.tar.gz» → [«archive.tar», «gz»] (the last one only);
  *  «.gitignore», «README», «notes.» and «a.verylongending» have none; a folder has none. */
@@ -69,7 +70,7 @@ const strOf = (v: unknown): string => (typeof v === 'string' ? v : '');
 export function readShared(raw: unknown): SharedItem[] {
   return arr((raw as { items?: unknown } | null)?.items).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object').map((x) => {
     const uri = strOf(x.uri); const nm = strOf(x.name);
-    const name = nm && nm !== 'null' ? nm : decodeURIComponent(uri.split(/[/?#]/).filter(Boolean).pop() ?? '') || 'file';
+    const name = nm && nm !== 'null' ? nm : safeDecode(uri.split(/[/?#]/).filter(Boolean).pop() ?? '') || 'file';
     const size = typeof x.size === 'number' && isFinite(x.size) ? x.size : -1;
     return { uri, name, size, mime: strOf(x.mime) };
   }).filter((it, i, all) => all.findIndex((o) => o.uri === it.uri || (it.size >= 0 && o.size === it.size && o.name === it.name)) === i);   // (the same file twice — an old build kept repeats — shows once)

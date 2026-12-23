@@ -7,7 +7,7 @@ import { t } from '../../i18n';
 import type { EngineRepo, EngineRepoLook } from '../../manga/engine';
 import { adultOn } from '../../manga/policy';
 import { findRepo, keyText, linkIn, lookCounts, repoAddresses, repoFault, repoPlace } from '../../manga/repos';
-import { countExt, face, fact, iso, langsText, num, readyEngine, styles, tellRepos, waitBlock } from './extUi';
+import { cap, countExt, face, fact, iso, langsText, num, readyEngine, styles, tellRepos, waitBlock } from './extUi';
 
 export function addRepoSheet(link = ''): void {
   styles(); let stop: AbortController | null = null; let timer = 0; let looked = ''; let gone = false;
@@ -17,7 +17,7 @@ export function addRepoSheet(link = ''): void {
   const out = h('div', { class: 'mx-look', 'aria-live': 'polite' });
   const cancel = h('button', { type: 'button', class: 'btn tonal', onclick: () => sh.close() }, t('cancel'));
   const add = h('button', { type: 'button', class: 'btn primary mx-go', disabled: true }, t('animeRepoAdd')) as HTMLButtonElement;
-  sh.body.append(h('label', { class: 'mx-field' }, icon('link'), field, paste), out); sh.actions.append(cancel, add);
+  sh.body.append(h('label', { class: 'mx-field' }, icon('link'), field, paste), out); sh.actions.classList.add('equal'); sh.actions.append(cancel, add);
   const ready = (label: string | null, run?: () => Promise<void>): void => { add.disabled = !label; add.textContent = label ?? t('animeRepoAdd'); add.onclick = run ? () => void run() : null; };
   const say = (text: string, hint: string | null, again: boolean): void => {
     out.replaceChildren(h('div', { class: 'mx-note bad', role: 'alert' }, icon('alert'), h('span', { class: 'mx-t' }, h('span', { dir: 'auto' }, text), hint ? h('small', { dir: 'auto' }, hint) : null, again ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => look(true) }, icon('refresh'), t('tryAgain')) : null)));
@@ -38,8 +38,9 @@ export function addRepoSheet(link = ''): void {
       changed ? h('div', { class: 'mx-note bad' }, icon('alert'), h('span', { class: 'mx-t', dir: 'auto' }, t('mangaRepoKey'))) : had ? h('div', { class: 'mx-note' }, icon('check'), h('span', { class: 'mx-t', dir: 'auto' }, t('mangaRepoHave'))) : '',
       h('div', { class: 'mx-card mx-found' }, h('div', { class: 'mx-who' }, face(l.name), h('span', { class: 'mx-main' }, h('b', { dir: 'auto' }, l.name), h('small', { dir: 'ltr' }, repoPlace(l.url)))),
         c.all ? fact('puzzle', h('span', null, countExt(c.all), adult && l.adult ? h('span', { class: 'mx-badge' }, `18+ · ${num(l.adult)}`) : null), had ? null : news) : null,
-        l.langs.length ? fact('globe', langsText(l.langs, { own: true, most: 4 })) : null,
-        fact('key', h('span', null, t('mangaSigned', { key: iso(keyText(l.key)) })), changed ? t('mangaLookWas', { key: iso(keyText(had!.key)) }) : t('mangaSignedNote'))));
+        l.langs.length ? fact('globe', cap(langsText(l.langs, { own: true, most: 4 }))) : null,
+        fact('key', h('span', null, t('mangaSigned', { key: iso(keyText(l.key)) })), changed ? t('mangaLookWas', { key: iso(keyText(had!.key)) }) : t('mangaSignedNote'))),
+      had && !changed ? '' : h('p', { class: 'mx-hint', dir: 'auto' }, t('mangaRepoTrust')));
     // (One that is here and switched off is switched on again; a changed signature is taken only by this button.)
     if (changed) ready(t('mangaRepoAccept'), join(l)); else if (!had) ready(t('animeRepoAdd'), join(l)); else if (!had.on) ready(t('animeRepoAdd'), async () => { await (await readyEngine()).setRepo(had.id, { on: true }); tellRepos(); toast(t('mangaRepoAdded', { name: iso(had.name) })); sh.close(); }); else ready(null);
   };

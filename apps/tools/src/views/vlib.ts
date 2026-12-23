@@ -3,7 +3,7 @@
 // marks, the tree, search, the subtitle files beside a video, the Shorts pick, the library prefs and the walk of the
 // folders Android's media index leaves out (.nomedia, dot-folders, roots added by hand).
 export type Vid = { id: number; path: string; name: string; folder: string; /** (LIB-01) The folder's full path (newer plugins). */ dir?: string; duration: number; size: number; width: number; height: number; mtime: number; /** Degrees the picture is turned (Android's media index). */ rot?: number; /** Found by the app's own walk, not Android's index. */ walked?: boolean };
-export type Mem = { pos: number; duration: number; watched?: boolean; at: number };
+export type Mem = { pos: number; duration: number; watched?: boolean; at: number; /** The file's size in bytes, and the path a copy of this record was given to (player/contentKey.ts). */ size?: number; given?: string };
 export type VSort = 'date' | 'name' | 'size' | 'length';
 export type FSort = VSort | 'count';
 export type FieldsV = { thumb: boolean; length: boolean; ext: boolean; size: boolean; res: boolean; fps: boolean; subs: boolean; progress: boolean; date: boolean };
@@ -110,17 +110,27 @@ export function playTarget(vs: Vid[], mem: Record<string, Mem>): number {
   return mem[l.path]?.watched && i + 1 < vs.length ? i + 1 : i;
 }
 /** (LIB-26) Mark as: New (no memory, the label on), Last played (its time now), Finished (watched), None (no memory, no label). */
-export function markAs(mem: Record<string, Mem>, v: { path: string; duration: number }, how: 'new' | 'last' | 'finished' | 'none', s: Store | null = store(), now = Date.now()): Record<string, Mem> {
+export function markAs(mem: Record<string, Mem>, v: { path: string; duration: number; size?: number }, how: 'new' | 'last' | 'finished' | 'none', s: Store | null = store(), now = Date.now()): Record<string, Mem> {
   const out = { ...mem };
   if (how === 'new' || how === 'none') { delete out[v.path]; setMark(v.path, how === 'new' ? 'new' : 'none', s); }
-  else { setMark(v.path, null, s); const prev = out[v.path] ?? { pos: 0, duration: v.duration / 1000, at: now }; out[v.path] = how === 'finished' ? { ...prev, watched: true, at: now } : { ...prev, at: now }; }
+  else { setMark(v.path, null, s); const prev = out[v.path] ?? { pos: 0, duration: v.duration / 1000, at: now, ...(v.size ? { size: v.size } : {}) }; out[v.path] = how === 'finished' ? { ...prev, watched: true, at: now } : { ...prev, at: now }; }
   return out;
 }
 
 /* ---------- memory following renames and deletions (LIB-20) ---------- */
-export function memMoved(mem: Record<string, Mem>, from: string, to: string): Record<string, Mem> {
-  const out: Record<string, Mem> = {}; for (const [k, m] of Object.entries(mem)) { if (k === from) out[to] = m; else if (under(k, from)) out[to + k.slice(from.length)] = m; else out[k] = m; } return out;
+/** Where each path is after these moves, all at once (two names swapped stay two): the item itself, or the folder above
+ *  it that moved; a path none of them touches is given back as it is. */
+export function movedBy(pairs: [string, string][]): (p: string) => string {
+  const at = new Map(pairs.map(([from, to]) => [slashed(from), to]));
+  return (p) => { const s = slashed(p); for (let i = s.length; i > 0; i = s.lastIndexOf('/', i - 1)) { const to = at.get(s.slice(0, i)); if (to !== undefined) return to + p.slice(i); } return p; };
 }
+/** The memory under its new paths; a record that moved wins over one of the file it replaced. */
+export function memRe(mem: Record<string, Mem>, re: (p: string) => string): Record<string, Mem> {
+  const out: Record<string, Mem> = {}; const went = new Set<string>();
+  for (const [k, m] of Object.entries(mem)) { const to = re(k); if (to !== k) went.add(to); else if (went.has(k)) continue; out[to] = m; }
+  return out;
+}
+export const memMoved = (mem: Record<string, Mem>, from: string, to: string): Record<string, Mem> => memRe(mem, movedBy([[from, to]]));
 /** (LIB-19) The files a move carried, each with the path it arrived as: those the job says it placed; an engine that
  *  does not say, those it did not leave behind (`remaining`), under their plain names. A skipped, failed or cancelled
  *  file is in neither. */

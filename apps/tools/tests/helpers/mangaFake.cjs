@@ -9,7 +9,10 @@
 // `f.set(id, {delay, fail, once, gate})` changes a source while a test runs; `f.calls` is what was asked, in order.
 // A site's own check, on any source: `f.set(id, {check})` with 'lists' (every call waits), 'pictures' (only the pages'
 // pictures), 'never' (passed, and still refused); `lasts: 3` is a pass good for three calls; `person: 'closes'` or
-// 'other' is a reader who closes the page, or takes another extension.
+// 'other' is a reader who closes the page, or takes another extension; 'skips' and 'stops' press the page's own buttons;
+// 'waits' leaves the page up until `f.person('passes' | 'closes' | 'other' | 'skips' | 'stops')`. What a pass leaves is
+// kept like a browser keeps it, under a domain: all of the site (`.site.example`), a blog's own host on a shared one, or
+// `f.set(id, {on: 'one.site.example'})`; every source it reaches is let in. `tells`: the engine says which domain it was.
 // Repositories: two built in and one for a server of one's own; these links answer a look, in their own ways:
 //   https://manga.example.org/index.min.json         twelve extensions, nine of them new
 //   https://github.com/someone/shelf                  found at the branch `repo`
@@ -28,14 +31,14 @@ function mangaFake(opt) {
   if (O.many) { const L = ['en', 'ja', 'es', 'pt-BR', 'ar', 'tr', 'id', 'zh', 'fr', 'ko'], A = ['Amber', 'Birch', 'Cinder', 'Delta', 'Ember', 'Fern', 'Glade', 'Hollow', 'Iris', 'Juniper'], B = ['Pages', 'Scans', 'Quay', 'Shelf', 'Press', 'House', 'Corner', 'Lane']; for (let i = 0; i < O.many; i++) SOURCES.push(src(String(5000 + i), A[i % 10] + ' ' + B[(i >> 3) % 8] + ' ' + (i + 1), i % 3 ? 'en' : L[(i / 3 | 0) % 10], { pkg: 'made.up.m' + i, warning: i % 11 === 5 ? 'adult' : 'safe', icon: 'https://icons.example/' + i + '.png' })); }
   if (O.sources) SOURCES.splice(0, SOURCES.length, ...O.sources);
   const langsOf = (l) => [...new Set(l.map((x) => x.lang))];
-  const REPOS = O.repos || [{ id: 'harbor', name: 'Harbor Lists', url: 'https://repo.example/index.min.json' }, { id: 'pier', name: 'Pier 12', url: 'https://pier.example/index.pb', extensions: 40, adult: 6, only: 5, onlyAdult: 2, langs: ['en', 'fr'] }, { id: 'own', name: 'Shelfside', url: 'https://own.example/index.min.json', extensions: 1, langs: ['all'], ownServer: true }]
+  const REPOS = O.repos || [{ id: 'harbor', name: 'Harbor Lists', url: 'https://repo.example/index.min.json' }, { id: 'pier', name: 'Pier 12', url: 'https://pier.example/index.pb', extensions: 40, adult: 6, only: 5, onlyAdult: 2, langs: ['en', 'fr'] }, { id: 'own', name: 'Shelfside', url: 'https://own.example/index.min.json', extensions: 1, adult: 0, langs: ['all'], ownServer: true }]
     .map((x, i) => Object.assign({ builtIn: true, on: true, key: KEY(i + 1), extensions: SOURCES.length, adult: SOURCES.filter((y) => y.warning === 'adult').length, only: 0, onlyAdult: 0, langs: langsOf(SOURCES), at: Date.now() - (i + 1) * 3600000 }, x));
   const shelf = () => Array.from({ length: 12 }, (_, i) => src(String(900 + i), 'Shelf ' + (i + 1), i % 2 ? 'ar' : 'en', { pkg: 'made.up.shelf' + i, warning: i === 11 ? 'adult' : 'safe' }));
   const LOOKS = {
     [SHELF]: { name: 'My repository', key: KEY(9), extensions: 12, adult: 1, langs: ['ar', 'en'], fresh: 9, freshAdult: 1 },
     'https://raw.githubusercontent.com/someone/shelf/repo/index.min.json': { name: 'Someone\u2019s shelf', key: KEY(10), extensions: 3, adult: 0, langs: ['en'], fresh: 0, freshAdult: 0 },
   };
-  const lost = new Map(); const waits = new Map(); const tell = () => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('mangaWaiting')); };
+  let shown = null; const lost = new Map(); const waits = new Map(); const tell = () => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('mangaWaiting')); };
   const hostOf = (u) => { try { return new URL(u).host; } catch (e) { return ''; } };
   function look(url) {
     const L = LOOKS[url]; if (L) return Object.assign({ url }, JSON.parse(JSON.stringify(L)), REPOS.find((x) => x.url === url) ? { has: REPOS.find((x) => x.url === url).id } : {});
@@ -104,9 +107,13 @@ function mangaFake(opt) {
     },
     async setPref(id, key, value) { calls.push({ what: 'setPref', sourceId: id, arg: key, value }); state[id] = Object.assign({}, state[id], { [key]: value }); },
     async openPage(id, url, words) {
-      calls.push({ what: 'openPage', sourceId: id, arg: url, words }); await wait(O.delay); const s = state[id] || {}; if (s.person === 'closes') return { passed: false }; if (s.person === 'other') return { passed: false, other: true };
-      state[id] = Object.assign({}, s, { gate: 'open' }); if (s.check !== 'never') { const S = SOURCES.find((x) => x.id === id); waits.delete(hostOf(S.home) || S.name); tell(); } return { passed: true };
+      calls.push({ what: 'openPage', sourceId: id, arg: url, words }); await wait(O.delay); let who = (state[id] || {}).person; if (who === 'silent') throw error('network', 'no answer');
+      if (who === 'waits') { who = await new Promise((f) => { shown = f; }); shown = null; } if (who === 'closes') return { passed: false }; if (who === 'other') return { passed: false, other: true }; if (who === 'skips' || who === 'stops') return { passed: false, chose: who.slice(0, 4) };
+      const s = state[id] || {}, S = SOURCES.find((x) => x.id === id), host = hostOf(url) || hostOf(S.home) || S.name, shared = /\.(blogspot\.com|vercel\.app)$/.test(host); const on = s.on || (shared ? host : '.' + host.split('.').slice(-2).join('.'));
+      const in1 = (h) => (on[0] === '.' ? ('.' + h).endsWith(on) : h === on); state[id] = Object.assign({}, s, { gate: 'open' }); for (const x of SOURCES) if (in1(hostOf(x.home) || x.name)) state[x.id] = Object.assign({}, state[x.id], { gate: 'open' });
+      if (s.check !== 'never') { for (const h of [...waits.keys()]) if (in1(h) || h === host) waits.delete(h); tell(); } return Object.assign({ passed: true }, s.tells ? { on: [on] } : {});
     },
+    async closePage() { calls.push({ what: 'closePage' }); if (shown) shown('closes'); }, person(what) { const up = !!shown; if (up) shown(what); return up; }, pageUp: () => !!shown,
     async repos() { calls.push({ what: 'repos' }); if (!up) throw error('no-engine', 'not started'); if (O.noRepos) throw error('crashed', 'no answer'); return JSON.parse(JSON.stringify(REPOS)); },
     async lookRepo(url, signal) { calls.push({ what: 'lookRepo', arg: url }); await wait(O.delay, signal); return look(url); },
     async addRepo(url, key) {
@@ -116,7 +123,7 @@ function mangaFake(opt) {
     },
     async removeRepo(id) { calls.push({ what: 'removeRepo', arg: id }); const i = REPOS.findIndex((x) => x.id === id); if (i < 0 || REPOS[i].builtIn) throw error('gone', 'not one of the reader\u2019s own'); lost.set(id, REPOS.splice(i, 1)[0]); for (let k = SOURCES.length; k--;) if (SOURCES[k].repo === id) SOURCES.splice(k, 1); },
     async setRepo(id, x) { calls.push({ what: 'setRepo', arg: id, on: x.on }); await wait(O.delay); if (O.noSet) throw error('crashed', 'not kept'); REPOS.find((y) => y.id === id).on = x.on; },
-    turnKey(url) { LOOKS[url].key = KEY(77); const x = REPOS.find((y) => y.url === url); if (x) x.error = { kind: 'key-changed', message: 'signed with another key now' }; },
+    turnKey(url) { LOOKS[url].key = 'c04e77d1' + KEY(77).slice(8, 60) + '92aa'; const x = REPOS.find((y) => y.url === url); if (x) x.error = { kind: 'key-changed', message: 'signed with another key now' }; },
     async waiting() { return JSON.parse(JSON.stringify([...waits.values()])); },
     async forgetSite(host) { calls.push({ what: 'forgetSite', arg: host }); for (const S of SOURCES) if ((hostOf(S.home) || S.name) === host && state[S.id]) state[S.id].gate = 'shut'; },
   };

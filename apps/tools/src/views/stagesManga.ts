@@ -6,7 +6,7 @@ import { nativePlatform } from '../native';
 import { freeSpace } from '../downloads/freeSpace';
 import type { StageItem, WaitWhy } from '../downloads/stageItems';
 import { mangaEngine as engine } from '../manga/engine';
-import { AT_ONCE, jobPrefs, jobShown, mangaJobs, moveJobs, onJobs, pauseJobs, resumeJobs, setJobPrefs, siteOpened, sourceOf, startJobs, takeOut, type JobError, type MangaJob } from '../manga/jobs';
+import { AT_ONCE, jobPrefs, jobShown, mangaJobs, moveJobs, onJobs, pauseJobs, resumeJobs, setJobPrefs, siteOpened, sortJobs, sourceOf, startJobs, takeOut, type JobError, type MangaJob } from '../manga/jobs';
 import { libraryEntry, marksOf } from '../manga/library';
 import { placesOf } from '../manga/jobsNative';
 import type { StageSource } from './stages';
@@ -36,7 +36,7 @@ export function mangaSource(): StageSource {
     },
     hidden: () => hidden,
     on(f) { extra.add(f); off = onJobs(f); window.addEventListener('kt-manga-lib', f); return () => { extra.delete(f); off?.(); window.removeEventListener('kt-manga-lib', f); }; },
-    pause: pauseJobs, resume: resumeJobs, move: moveJobs, remove: (xs) => takeOut(xs.map((x) => x.id)),
+    pause: pauseJobs, resume: resumeJobs, move: moveJobs, sort: sortJobs, remove: (xs) => takeOut(xs.map((x) => x.id)),
     async edge(ids, front) { const w = mangaJobs().filter((j) => j.stage === 'waiting' && !ids.includes(j.id)); await moveJobs(ids, front ? w[0]?.id ?? null : null); },
     open(x) { const j = mangaJobs().find((y) => y.id === x.id); if (j) void import('./manga/reader').then((m) => m.openReader({ work: j.workKey, chapter: j.chapterKey, release: placesOf(j)[j.place]?.release.id ?? j.release.id })); },
     page: (g) => `/manga/work/${encodeURIComponent(g.items[0].group)}`,

@@ -20,6 +20,7 @@ export type PcHost = {
   open: (e: Entry) => void; itemMenu: (e: Entry, ev: Event) => void; rowOf: (p: string) => HTMLElement | undefined; ensure: (p: string) => void; redraw: () => void;
   listDir: (p: string) => Promise<{ exists: boolean; entries: Entry[] }>; stat: (p: string) => Promise<{ exists: boolean; dir: boolean } | null>; rename: (dir: string, from: string, to: string) => Promise<void>; err: (m: string) => string;
   del: (paths: string[]) => void; forever: (paths: string[]) => void; paste: () => void; hasClip: () => boolean; newFolder: () => void; props: (e: Entry) => void;
+  /** What a folder holds, where that is known. */ sizeText: (e: Entry) => string;
   filterShut: () => boolean; setView: (v: 'list' | 'grid' | 'gallery') => void;
 };
 export type PcCtl = {
@@ -258,7 +259,7 @@ export function mount(host: PcHost): PcCtl {
     const el = h('div', { class: 'files-row d-row' + (host.picked.has(e.path) ? ' picked' : '') + (e.hidden ? ' hidden-file' : ''), role: 'row', tabindex: '-1', 'aria-selected': String(host.picked.has(e.path)), 'data-p': e.path,
       onclick: (ev: Event) => pick(e, ev as MouseEvent), ondblclick: (ev: Event) => { ev.preventDefault(); host.open(e); }, oncontextmenu: (ev: Event) => { ev.preventDefault(); if (!host.picked.has(e.path)) { host.setSel([e.path]); anchor = cur = e.path; } host.itemMenu(e, ev); } },
       h('span', { class: 'd-name files-main', role: 'gridcell' }, ic, nameEl(e.name, e.dir)),
-      ...c.slice(1).map((k) => h('span', { class: `d-${k}`, role: 'gridcell' }, k === 'size' ? (!e.dir && e.size >= 0 ? formatBytes(e.size) : '') : k === 'type' ? typeWord(e) : whenOf(e.mtime)))) as HTMLElement;
+      ...c.slice(1).map((k) => h('span', { class: `d-${k}`, role: 'gridcell' }, k === 'size' ? (e.dir ? host.sizeText(e) : e.size >= 0 ? formatBytes(e.size) : '') : k === 'type' ? typeWord(e) : whenOf(e.mtime)))) as HTMLElement;
     if (host.dual) { el.draggable = true; el.addEventListener('dragstart', (ev) => { const ps = host.picked.has(e.path) ? [...host.picked] : [e.path]; ev.dataTransfer?.setData('text/kt-paths', JSON.stringify(ps)); ev.dataTransfer?.setData('text/plain', ps.join('\n')); if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'copyMove'; }); }
     return el;
   };

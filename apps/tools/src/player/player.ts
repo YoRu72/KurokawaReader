@@ -62,6 +62,8 @@ import { SpriteSheets, SPRITE, canMakePreviews, mayMakeNow } from './seekSprite'
 import { Track } from '../ui/drag';
 import { mpvDone, mpvChapters, type MpvControl } from './mpv';
 import { fmtTime, keysOf, memoryOfSource, parseTime, titleKeyOf, VIDEO_EXT, type PlayerSource } from './source';
+import { castTakes } from '../cast/active';
+import { castHere, find as findTvs, found as foundTvs } from '../cast/bridge';
 import { downloadLine } from './dlLine';
 import { mediaSessionOn, mediaSessionOff } from './mediaSession';
 import { subtitlesPart, type Subtitles } from './subtitles';
@@ -98,6 +100,8 @@ let miniCarry = false;
 // (The brightness a finger set, taken along to the next episode or a reload; not to a player opened later.)
 let brightCarry: { v: number; at: number } | null = null;
 export function openPlayer(src: PlayerSource): void {
+  // (A television plays what is opened while it is cast to — src/cast/run.ts.)
+  if (castTakes(src)) return;
   // (C26: a player playing on behind the mini bar gives way to the new one — one mpv, one sound.)
   document.querySelectorAll('.player-view.kt-player.kt-mini').forEach((el) => el.dispatchEvent(new CustomEvent('kt-close', { detail: 'replaced' })));
   const P = getPrefs(); const { key, urlKey, altKey } = keysOf(src);
@@ -2062,7 +2066,8 @@ export function openPlayer(src: PlayerSource): void {
       ...(chapters.length ? [row('toc', t('chapters'), () => stopsSheet(), localDigits(chapters.length))] : []),
       row(pictureOff ? 'eye' : 'music', pictureOff ? t('pictureOn') : t('pictureOff'), () => { pictureOff = !pictureOff; root.classList.toggle('picture-off', pictureOff); }),
       row('heart', getPrefs().ambient ? t('ambientOff') : t('ambientOn'), () => { updatePrefs({ ambient: !getPrefs().ambient }); ambientTick(); }),
-      ...(remote && !video.disableRemotePlayback ? [row('tv', t('castTo'), () => void cast())] : []),
+      ...(remote && !video.disableRemotePlayback && !castHere() ? [row('tv', t('castTo'), () => void cast())] : []),
+      ...(castHere() && !src.forCaller ? [castRow(row)] : []),
       // (Another phone or computer with the app on this network — src/remote/playOn.ts.)
       ...((window.kurokawaTools as { lanFind?: unknown } | undefined)?.lanFind || (nativePlatformIs('android') && !!(ktPlugin() as { lanFind?: unknown } | null)?.lanFind) ? [row('wifi', t('playOn'), () => void import('../remote/playOn').then((m) => m.playOnSheet({ url: src.url, name: src.name, localPath: src.localPath, headers: src.headers, meta: metaNow(), at: () => video.currentTime, pause: () => video.pause() })))] : []),
       ...(canOpenWith() ? [row('external', t('openWithPlayer'), () => void openWith())] : []),
@@ -2208,6 +2213,21 @@ export function openPlayer(src: PlayerSource): void {
   });
   // Another player (another app) through Android's chooser.
   function canOpenWith() { return !!window.kurokawaTools || !!(window as unknown as { Capacitor?: { isNativePlatform?(): boolean } }).Capacitor?.isNativePlatform?.(); }
+  /** A television (src/cast): the video handed over where it is with the subtitle on screen, this player closed. */
+  function castTv() {
+    void Promise.all([import('../cast/devices'), import('../cast/subs')]).then(([D, U]) => D.castSheet((d) => {
+      if (playerGone) return; const m = src.task?.meta ?? src.meta; const cur = S.current; const tr = S.tracks.filter((x) => x.cues.length); const sid = cur ? 0 : mpv?.sid() ?? 0;
+      const s = { src, at: video.ended ? 0 : video.currentTime, dur: video.duration, watched: watchedSent, segs: skipH?.segments() ?? [], subDelay: S.subDelay,
+        had: { list: tr.map((x) => U.tvSub(x, S.subDelay)), on: cur ? tr.indexOf(cur) : -1, stream: sid ? mpv?.tracks().find((x) => x.type === 'sub' && x.id === sid)?.ffIndex : undefined } };
+      const at = location.hash; goingOn = true; handingOver = true; close();
+      void import('../cast/run').then((R) => R.castTo(d, s)); void import('./returnTo').then((r) => r.playerClosed({ watched: s.watched, meta: m, at }));
+    }));
+  }
+  /** Its row in the More menu, with the name of the television found (a quick look as the menu opens). */
+  function castRow(row: (ic: string, label: string, fn: () => void, extra?: string) => HTMLElement): HTMLElement {
+    const el = row('tv', t('tvcRow'), castTv, ' '); const at = el.querySelector('small')!; const say = (l: { name: string }[]) => { at.textContent = l.length === 1 ? l[0].name : l.length ? localDigits(l.length) : ''; at.dir = 'auto'; };
+    say(foundTvs()); void findTvs((l) => say(l), 2500); return el;
+  }
   /** Another app from here (external/run.ts): the player chooser always, from where it is now; this player closed so
    *  what the other app tells back is the one «watched»; «the in-app player» brings it back at the same place. */
   let handingOver = false;

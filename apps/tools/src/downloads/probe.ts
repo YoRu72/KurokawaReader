@@ -3,6 +3,7 @@
 // even when the site sends «file.bin» or «application/octet-stream» (and the engines fix the name again once the
 // file is here: KrDownloader on Android, desktop/sniff.cjs on a computer).
 import { request } from '../http';
+import { safeDecode } from '../safeDecode';
 
 export interface Probe {
   /** Bytes, when the site says. */
@@ -79,9 +80,7 @@ export function dispositionName(cd: string | undefined): string | null {
   return null;
 }
 
-/** `%XX` sequences decoded, a bare «%» (or a broken sequence) left as it is: decodeURIComponent throws on «100%.mkv»
- *  and the download — a whole batch — stopped there. */
-export const safeDecode = (s: string): string => { try { return decodeURIComponent(s); } catch { return s.replace(/(%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return m; } }); } };
+export { safeDecode };
 /** The name a link gives by itself (its last part, decoded), or the host. */
 export function nameFromUrl(url: string): string {
   try { const u = new URL(url); const last = u.pathname.split('/').filter(Boolean).pop() ?? ''; const d = safeDecode(last); return d && d !== '/' ? d : u.hostname; } catch { return url.split('?')[0].split('/').pop() ?? url; }

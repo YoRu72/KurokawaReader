@@ -18,7 +18,7 @@ const mods = new Map<string, Promise<Mod>>();
 addEventListener('kt:addon-updated', (e) => { mods.delete(String((e as CustomEvent<string>).detail)); });
 async function load(id: string): Promise<Mod> {
   let m = mods.get(id);
-  if (!m) { m = (async () => { const u = await moduleUrl(id); if (!u) throw new Error('not installed'); try { const mod = (await import(/* @vite-ignore */ u)) as { default?: Mod } & Mod; return mod.default ?? mod; } finally { URL.revokeObjectURL(u); } })(); mods.set(id, m); }
+  if (!m) { m = (async () => { const u = await moduleUrl(id); if (!u) throw new Error('not installed'); try { const mod = (await import(/* @vite-ignore */ u)) as { default?: Mod } & Mod; return mod.default ?? mod; } finally { URL.revokeObjectURL(u); } })(); mods.set(id, m); m.catch(() => mods.delete(id)); }
   return m;
 }
 export async function subtitleSources(): Promise<AddonEntry[]> {

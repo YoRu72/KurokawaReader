@@ -15,7 +15,7 @@ import { ktPlugin } from '../native';
 import { fold } from '../util/arNorm';
 import { hear } from '../nativeHear';
 import * as L from './vlib';
-import { readMem, writeMem, memoryMoved, memoryGone } from './vlibMem';
+import { readMem, writeMem, memoryMoved, memoriesMoved, memoryGone } from './vlibMem';
 import type { Vid, Mem, LibPrefs } from './vlib';
 
 type Entry = L.WalkEntry;
@@ -63,8 +63,12 @@ export async function library(force = false): Promise<Vid[]> {
     }
     base = [...base, ...extra];
   }
-  cache = base; return base;
+  cache = base; follow(base); return base;
 }
+/** Videos moved or renamed since they were watched get their records back, after the list is up; the rows of those drawn again. */
+let onFollowed: ((paths: string[]) => void) | null = null;
+let followed: Promise<unknown> = Promise.resolve();
+const follow = (vs: Vid[]): void => { followed = import('../player/followFile').then((f) => f.afterLibrary(vs)).then((ps) => { if (ps.length) onFollowed?.(ps); }).catch(() => undefined); };
 
 /* ---------- playing (LIB-03: the whole folder as the queue, each address asked for only when it plays) ---------- */
 async function urlOf(path: string): Promise<string | null> { const { localFileUrl } = await import('../player/files'); return localFileUrl(path); }
@@ -278,7 +282,8 @@ function drawLib(body: HTMLElement, c: Ctx): void {
   const forgetLibraryIfChanged = () => { if (changed) { changed = false; void rescan(); } else draw(); };
   let changed = false; onChanged = () => { changed = true; };
   c.offs.push(onBack(() => { if (!body.isConnected || !selOn) return false; leave(); return true; }, 'selection', 'videos selection'));
-  c.offs.push(() => { onChanged = null; });
+  onFollowed = (ps) => { const mem = readMem(), mk = L.marks(), pinned = L.pins(viewKey, pr.pinsIsolate); for (const v of shown) if (ps.includes(v.path)) list.querySelector(`.video-row[data-path="${CSS.escape(v.path)}"]`)?.replaceWith(videoEl(v, shown, mem, mk, pinned)); if (!search.value.trim()) afterDraw(mem); };
+  c.offs.push(() => { onChanged = null; onFollowed = null; });
 
   // ---- a folder's own menu: play it, pin it, hide it from the library, its facts
   const folderMenu = (n: L.Node, at?: Event) => {
@@ -406,7 +411,7 @@ export async function fileJob(op: 'copy' | 'move' | 'delete', vs: { path: string
       // (Which files the job did is read from what it tells — where each arrived, what a move left behind —: `failed`
       // holds «name: why» lines, and a skipped or cancelled file is in neither.)
       const paths = vs.map((v) => v.path);
-      if (op === 'move' && dest) for (const [p, to] of L.jobMoved(paths, e, dest)) memoryMoved(p, to);
+      if (op === 'move' && dest) memoriesMoved(L.jobMoved(paths, e, dest));
       let gone = 0;
       if (op === 'delete') {
         // (Each file looked at before its memory goes, unless the job ended whole and clean.)
@@ -447,7 +452,7 @@ async function toVault(paths: string[], done: () => void): Promise<void> {
 }
 
 /* ---------- Mark as (LIB-26) ---------- */
-export function markSheet(vs: { path: string; duration: number }[], done: () => void): void {
+export function markSheet(vs: { path: string; duration: number; size?: number }[], done: () => void): void {
   const sh = openSheet(t('vlMarkAs'), t('close'));
   const row = (ic: string, label: string, hint: string, how: 'new' | 'last' | 'finished' | 'none') => h('button', { type: 'button', class: 'dest-row', onclick: () => { let m = readMem(); for (const v of vs) m = L.markAs(m, v, how); writeMem(m); sh.close(); done(); } }, icon(ic), h('span', { class: 'grow' }, label, h('small', { class: 'src' }, hint)));
   sh.body.append(h('div', { class: 'dest-list' }, row('star', t('vlMarkNew'), t('vlMarkNewHint'), 'new'), row('history', t('vlMarkLast'), t('vlMarkLastHint'), 'last'), row('check', t('vlMarkFinished'), t('vlMarkFinishedHint'), 'finished'), row('circle', t('vlMarkNone'), t('vlMarkNoneHint'), 'none')));
@@ -566,6 +571,8 @@ export async function recentView(out: HTMLElement, offs: (() => void)[]): Promis
       for (const x of part) { if (x.r && x.r.exists === false) gone.push(x.k); else if (x.r?.exists && !known.has(x.k) && (x.r.mtime || x.r.size)) { known.set(x.k, { mtime: x.r.mtime ?? 0, size: x.r.size ?? 0 }); fresh = true; } }
       if (!out.isConnected) return;
     }
+    // (Gone from there may be moved: the library, read, finds those again before any is let go of, and they show where they are now.)
+    if (gone.length) { await library().catch(() => null); await followed; if (!out.isConnected) return; for (const v of cache ?? []) known.set(v.path, { mtime: v.mtime, size: v.size }); all = Object.entries(readMem()).sort((a, b) => b[1].at - a[1].at); }
     if (gone.length && pr.dropDeleted) {
       const acc = p.mediaAccess ? await p.mediaAccess({}).catch(() => null) : { granted: true };
       const roots = acc?.granted && !acc.partial ? ((await p.filesRoots?.().catch(() => null))?.roots ?? []) as { path: string; readable?: boolean }[] : [];

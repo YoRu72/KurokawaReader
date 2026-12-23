@@ -1237,15 +1237,16 @@
         must((await kt.isVideoHost('https://m.youtube.com/watch?v=x')) === true, 'youtube'); must((await kt.isVideoHost('https://example.org/a.mp4')) === false, 'example.org');
         return 'youtube yes, example.org no';
       });
-      await check('yt-dlp: -J read and shaped (video, playlist, error)', true, async function () {
+      await check('yt-dlp: -J read and handed over small (video, playlist, error)', true, async function () {
+        // (Shaped by the page, src/video/ytdlp.ts normalise: here only what it reads, the addresses left out.)
         var i = await kt.videoInfo({ url: 'https://fake.test/watch?v=abc' });
-        must(i && i.kind === 'video' && i.title === 'Fake video' && i.id === 'abc', short(i));
-        must(i.choices.length === 2 && i.choices[0].id === '137+140' && i.choices[0].label === '1080p' && i.choices[1].id === '18', 'choices ' + short(i.choices));
-        must(i.audio.length === 1 && i.audio[0].id === '140' && i.subtitles.join() === 'en,ar' && i.chapters === 1, 'audio/subs ' + short(i));
-        var p = await kt.videoInfo({ url: 'https://fake.test/playlist?list=p', playlist: true });
-        must(p.kind === 'playlist' && p.count === 2 && p.entries[1].id === 'b', short(p));
+        must(i && i.title === 'Fake video' && i.id === 'abc' && /^[0-9a-f]{16}$/.test(i.infoId || ''), short(i));
+        must(i.formats.length === 3 && i.formats[2].format_id === '137' && i.formats[2].height === 1080 && i.formats[2].url === '-', 'formats ' + short(i.formats));
+        must(Object.keys(i.subtitles).join() === 'en,ar' && i.chapters.length === 1, 'subs ' + short(i));
+        var p = await kt.videoInfo({ url: 'https://fake.test/playlist?list=p', playlist: true, items: '1:100' });
+        must(p._type === 'playlist' && p.entries.length === 2 && p.entries[1].id === 'b' && !p.infoId, short(p));
         var e = await rejects(kt.videoInfo({ url: 'https://fake.test/fail' })); must(e && /Unsupported URL/.test(e.message), 'error ' + short(e && e.message));
-        return i.choices.map(function (c) { return c.label; }).join(', ') + '; playlist of ' + p.count + '; ' + e.message.slice(0, 50);
+        return i.formats.length + ' streams; playlist of ' + p.entries.length + '; ' + e.message.slice(0, 50);
       }, 30000);
       await check('yt-dlp: a video job — progress, phases, fragments, its file', true, async function () {
         var t = await kt.add({ source: { url: 'https://fake.test/watch?v=abc' }, dir: dir, video: { title: 'Fake video', args: ['-f', '137+140', '--merge-output-format', 'mp4', '-o', '%(title)s [%(id)s].%(ext)s'], expect: 120000, label: '1080p' } });
@@ -1261,6 +1262,22 @@
         await kt.remove(t.id, true);
         var e = await kt.exists([join(dir, 'Fake video [abc].mp4', os)]); must(e[0] === false, 'its file stayed');
         return phases.filter(function (x, k) { return phases.indexOf(x) === k; }).join(' → ') + '; ' + (snaps[t.id] || []).length + ' pushes';
+      }, 45000);
+      await check('yt-dlp: a list\'s folder, a subtitle refused and asked for again, only its own files deleted', true, async function () {
+        var at = function (n) { return join(join(dir, 'KT list', os), n, os); };
+        var t = await kt.add({ source: { url: 'https://fake.test/subs' }, dir: dir, video: { title: 'Fake video', args: ['-f', 'b', '--ignore-errors', '--write-subs', '--sub-langs', 'en,ar', '-o', 'KT list/%(title)s [%(id)s].%(ext)s'] } });
+        var d = await waitFor(function () { var x = cur(t.id); return x && (x.state === 'done' || x.state === 'failed') ? x : null; }, 30000, 'done');
+        must(d.state === 'done' && d.files[0].path === 'KT list/Fake video [abc].mp4' && d.files[0].size === 120000, d.state + ' ' + short(d.files) + ' ' + (d.error || ''));
+        must((d.meta.subsMissed || []).join() === 'ar', 'missed ' + short(d.meta.subsMissed));
+        await kt.resume(t.id);
+        await waitFor(function () { var x = cur(t.id); return x && !x.meta.subsMissed && !x.meta.subsTrying ? x : null; }, 15000, 'the subtitle');
+        must(cur(t.id).state === 'done' && (await kt.exists([at('Fake video [abc].ar.vtt')]))[0], 'not fetched');
+        await kt.writeText({ path: at('Fake video [abc]d.mp4'), text: 'another' });
+        await kt.remove(t.id, true);
+        var e = await kt.exists([at('Fake video [abc].mp4'), at('Fake video [abc].en.vtt'), at('Fake video [abc].ar.vtt'), at('Fake video [abc]d.mp4')]);
+        must(!e[0] && !e[1] && !e[2] && e[3], 'left ' + short(e));
+        await kt.removeFile(at('Fake video [abc]d.mp4')).catch(function () {});
+        return 'its three files gone, the one named alike kept';
       }, 45000);
       await check('yt-dlp: removing a running job ends its whole tree', true, async function () {
         var d2 = join(dir, 'slow', os);

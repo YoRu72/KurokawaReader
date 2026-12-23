@@ -21,28 +21,32 @@ import { ktPlugin, listen, nativePlatform } from '../native';
 import { navigate, replaceAddress, previousPath, goPrev, isVisit, lastMove, parseRoute } from '../router';
 import { onBack as onBackStep } from '../ui/backstack';
 import { leavePlace } from '../ui/backnav';
-import { lazyThumb, placeImg, drawThumb, pcThumbable, pcVideo, dropThumbs } from '../ui/thumbs';
+import { lazyThumb, phoneThumb, placeImg, drawThumb, pcThumbable, pcVideo, dropThumbs } from '../ui/thumbs';
 import { mpvOnly, videoStill } from '../ui/videoStill';
 import { mimeMatches, mimeOfName, pickResult, kindsAsked, type PickRequest } from './pickLogic';
 import { kindOfFile } from './taskFiles';
 import { isArc, arcPath, parseArc, arcName, looksArchive, canExtractName } from './filesArc';
 import { isApps, appsPath, parseApps, appsAvailable } from './filesApps';
 import { nameDotExt } from '../ui/nameExt';
-import { sizeOf, calcSize, watchSize, sizeRunning, type SizeInfo } from './filesSize';
+import { sizeOf, calcSize, watchSize, sizeRunning, putIndexed, indexTurn, type SizeInfo } from './filesSize';
+import { askIndex, folderSizes, openIndex } from './filesIndex';
+import { Listings, inParts, mergeRows, sameOrder, type Listed } from './filesListCache';
 import { refitTopbar } from '../ui/fitTopbar';
 import { folderIcon } from './filesGlyph';
+import { jobMeta, jobPct, type PaceEvent } from './filesPace';
 import { splitExt, nameParts, joinMeta, readablePath, placeName, readShared, readSaved } from './filesNames';
 type AppEntry = Entry & { pkg?: string; sub?: string; special?: 'data' | 'obb' | 'media' };
 
 export interface Entry { name: string; path: string; dir: boolean; size: number; mtime: number; ext?: string; hidden?: boolean; count?: number }
 interface Root { kind: string; path: string; name: string; readable: boolean; free?: number; total?: number; appFolder?: string }
-type JobEvent = { id: string; status: 'progress' | 'conflict' | 'done' | 'cancelled' | 'failed'; done?: number; total?: number; files?: number; ofFiles?: number; name?: string; from?: string; to?: string; size?: number; existingSize?: number; mtime?: number; existingMtime?: number; dir?: boolean; failed?: string[]; /** A Full check's: the files that passed it, and the ones whose copy differed. */ verified?: number; mismatch?: string[]; message?: string; /** A move's: the files left where they were (skipped, failed, cancelled), and the chosen paths still there. */ left?: number; remaining?: string[]; skipped?: number };
+type JobEvent = PaceEvent & { id: string; status: 'progress' | 'conflict' | 'done' | 'cancelled' | 'failed'; done?: number; total?: number; files?: number; ofFiles?: number; name?: string; from?: string; to?: string; size?: number; existingSize?: number; mtime?: number; existingMtime?: number; dir?: boolean; failed?: string[]; /** A Full check's: the files that passed it, and the ones whose copy differed. */ verified?: number; mismatch?: string[]; message?: string; /** A move's: the files left where they were (skipped, failed, cancelled), and the chosen paths still there. */ left?: number; remaining?: string[]; /** Each file or folder that arrived whole: where it was → where it is. */ placed?: Record<string, string>; skipped?: number };
 type Plug = {
-  filesList(o: { path: string; counts?: boolean; hidden?: boolean }): Promise<{ exists: boolean; entries: Entry[]; truncated?: boolean }>;
+  /** At most 20,000 entries an answer: `truncated` says there are more, asked for with `skip` (the answer's `next`). */
+  filesList(o: { path: string; counts?: boolean; hidden?: boolean; skip?: number }): Promise<Listed<Entry>>;
   /** Child counts of folders, on demand (at most 64 paths a call; -1: unreadable; a count of 10000 means «10000 or more»). */ filesCounts?(o: { paths: string[]; hidden?: boolean }): Promise<{ counts: Record<string, number> }>;
   filesRoots(): Promise<{ allFiles: boolean; roots: Root[] }>;
   filesStat(o: { path: string; id?: string }): Promise<Entry & { exists: boolean; files?: number; folders?: number; mime?: string; readable: boolean; writable: boolean }>;
-  filesThumb(o: { path: string; px: number }): Promise<{ url: string | null }>;
+  filesThumb(o: { path: string; px: number; file?: boolean }): Promise<{ url?: string | null; path?: string | null }>;
   filesMkdir(o: { path: string }): Promise<{ ok: boolean; path: string }>;
   filesRename(o: { path: string; name: string }): Promise<{ ok: boolean; path: string }>;
   filesSearch(o: { path: string; q: string; hidden?: boolean }): Promise<{ entries: Entry[] }>;
@@ -133,6 +137,8 @@ const clipWatch = new Set<() => void>();
 /** Where each folder was scrolled to, kept while the app runs: coming back to a folder (Back, a breadcrumb) finds it there.
  *  A picker that is left keeps nothing here: the next request starts at its folder's top, the recent folders in view. */
 const scrollMemo = new Map<string, number>();
+/** The last listings of this run, by place (and whether hidden files are in them); the storages as last read. */
+const listings = new Listings<Entry>(); let lastRoots: Root[] = [];
 /** The pane last touched (two side by side): the one Back walks up. */
 let activePane: object | null = null;
 /** The panes told when the pane the keys go to changes (its focus ring drawn). */
@@ -217,11 +223,12 @@ export function nameEl(name: string, dir = false, cls = 'files-name'): HTMLEleme
 async function askArcPassword(wrong: boolean): Promise<string | null> {
   return new Promise((res) => { const sh = openSheet(t('passwordNeeded'), t('cancel'), { onClose: () => res(null) }); const pw = h('input', { type: 'password', dir: 'ltr', autocomplete: 'off' }) as HTMLInputElement; sh.body.append(h('p', { class: 'hint' }, wrong ? t('wrongPassword') : t('passwordNeeded')), h('label', { class: 'field' }, h('span', null, t('password')), pw)); sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { const v = pw.value; sh.close(); res(v || null); } }, t('ok'))); setTimeout(() => pw.focus(), 50); });
 }
-async function listDir(path: string): Promise<{ exists: boolean; entries: Entry[]; truncated?: boolean }> {
+async function listDir(path: string, part?: (rows: Entry[]) => boolean): Promise<Listed<Entry>> {
   if (isArc(path)) { const { arcList } = await import('./filesArc'); return arcList(path, askArcPassword); }
   if (isApps(path)) { const { appsList } = await import('./filesApps'); return appsList(path); }
   if (isVirtual(path)) { const r = await vfs.list(path); return { exists: r.exists, entries: r.entries.filter((e) => prefs.hidden || !e.name.startsWith('.')) }; }
-  const p = plug(); if (p) return p.filesList({ path, counts: false, hidden: prefs.hidden });
+  // (A very big folder comes in parts: `part` has the first ones to show meanwhile; asked without it, the first part only.)
+  const p = plug(); if (p) { const ask = (skip: number) => p.filesList({ path, counts: false, hidden: prefs.hidden, ...(skip ? { skip } : {}) }); return part ? inParts(ask, part) : ask(0); }
   const d = desk(); if (d?.listDir) { const r = await d.listDir(path); return { exists: true, entries: (r.entries ?? []).filter((e) => prefs.hidden || !e.name.startsWith('.')).map((e) => ({ ...e, ext: e.dir ? undefined : (e.name.split('.').pop() ?? '').toLowerCase() })) }; }
   return { exists: false, entries: [] };
 }
@@ -341,6 +348,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   // (Extractions left half done — a stop, a crash, a full disk: Finish, Restore the archive, or Leave as is.)
   if (!quiet) void import('./extractShelf').then((m) => m.shelfBanner(shelfEl)).catch(() => {});
   body.append(sizeNote, listEl, subHost, status, jobsEl);
+  const jobsRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const n = jobsEl.childElementCount ? jobsEl.offsetHeight : 0; if (n) root.style.setProperty('--jobs-h', `${n}px`); else root.style.removeProperty('--jobs-h'); }) : null; jobsRo?.observe(jobsEl);
   // (A phone's button tapped twice in a blink — a thumb's bounce —: done once. Only a finger's taps; a mouse's are its own.)
   { let byTouch = false; let last: { el: Element | null; at: number } = { el: null, at: 0 };
     root.addEventListener('pointerdown', (e) => { byTouch = e.pointerType === 'touch'; }, true);
@@ -354,12 +362,12 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     const pl = plug();
     if (isArc(path)) return (await import('./filesArc')).arcThumb(path, px);
     if (isApps(path)) return (await import('./filesApps')).appIcon(parseApps(path).pkg);
-    if (pl) return (await pl.filesThumb({ path, px })).url;
+    if (pl) return (await pl.filesThumb({ path, px })).url ?? null;
     // (A video on Windows: mpv's own frame — ui/videoStill.ts —, never the web view's <video>.)
     if (mpvOnly() && pcVideo(name)) return videoStill(path, px);
     const u = await desk()?.fileUrl?.(path); return u ? drawThumb(u, name, px) : null;
   };
-  const thumbInto = (el: HTMLElement, e: Entry) => { const px = prefs.view === 'grid' ? 240 : prefs.view === 'gallery' ? (colsNow() <= 3 ? 240 : 160) : 96; lazyThumb(el, `f:${e.path}:${e.mtime}:${e.size}:${px}`, () => thumbOf(e.path, e.name, px), (u) => placeImg(el, u)); };
+  const thumbInto = (el: HTMLElement, e: Entry) => { const px = prefs.view === 'grid' ? 240 : prefs.view === 'gallery' ? (colsNow() <= 3 ? 240 : 160) : 96; const key = `f:${e.path}:${e.mtime}:${e.size}:${px}`; const pl = plug(); if (pl && !isArc(e.path) && !isApps(e.path)) { phoneThumb(el, key, e.path, px, (o) => pl.filesThumb(o)); return; } lazyThumb(el, key, () => thumbOf(e.path, e.name, px), (u) => placeImg(el, u)); };
   const pcThumbs = () => !plug() && !!desk()?.fileUrl;
 
   // ---- the storages and the way here
@@ -373,7 +381,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
       icon(rootIcon(r.kind)), h('span', null, r.name), r.free !== undefined ? h('small', { class: 'src' }, ` ${formatBytes(r.free)}`) : null)));
     remotes = (await within(connections().catch(() => [] as Conn[]), 4000)) ?? []; for (const c of remotes) roots.push({ kind: 'remote', path: `remote://${c.id}`, name: c.name, readable: true });
     vroots = (await within(vfsRoots().catch(() => vroots), 4000)) ?? vroots; if (vroots.shell) roots.push({ kind: 'root', path: 'root://', name: t('filesRootStorage'), readable: true }); for (const tr of vroots.trees) roots.push({ kind: 'saf', path: `saf://${tr.id}`, name: tr.name, readable: true });
-    if (!at) { at = roots[0]?.path ?? ''; }
+    if (!at) { at = roots[0]?.path ?? ''; } if (roots.length) lastRoots = roots;
   };
   // (An archive that wants a password: asked here, the Files browser's own sheet; the right one is remembered by the archives module.)
   const openInArc = async (e: Entry, m: typeof import('./filesArc')) => {
@@ -457,35 +465,92 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
         top && top !== at ? h('button', { type: 'button', class: 'btn tonal files-state-root', onclick: () => go(top) }, icon('storage'), t('filesGoRoot')) : null,
         kind === 'failed' ? h('button', { type: 'button', class: 'btn text files-state-report', onclick: () => void import('./bugReport').then((m) => m.reportError(new Error(`${t('filesShowFailed')} ${why}`))) }, icon('note'), t('bugRepThis')) : null));
   };
-  const load = async () => {
-    const my = ++loadSeq; const want = collection ? `c:${collection}` : at; const stale = () => gone || my !== loadSeq; const first = firstLoad; firstLoad = false;
+  /** The place asked for: its folder or collection, and whether hidden files are in the listing. */
+  const placeNow = (): string => (collection ? `c:${collection}` : at);
+  const listKey = (): string => `${placeNow()}${prefs.hidden ? '|hidden' : ''}`;
+  // (What is on the screen now: whose listing the rows are — null while a spinner or a card stands there —, and how they
+  // were drawn: a setting changed since then is drawn anew, a listing read again changes only its changed rows.)
+  let drawnKey: string | null = null; let drawnLook = '';
+  const look = (): string => JSON.stringify([{ ...prefs, last: 0, lastB: 0, home: 0 }, pcCtl ? pcCtl.sortSet() : sortOver, query, phoneNow(), denseNow(), indexTurn()]);
+  const setEntries = (rows: Entry[]) => { entries = rows; const have = new Set(entries.map((e) => e.path)); for (const x of [...picked]) if (!have.has(x)) picked.delete(x); if (!picked.size) selecting = false; reorder(); };
+  const scrollThere = (y: number) => { const place = placeNow(); const to = () => { if (gone || !root.isConnected || placeNow() !== place) return; window.scrollTo(0, y); body.scrollTop = y; }; if (y) { to(); requestAnimationFrame(to); } };
+  /** The place now asked for, before its answer: what it showed last time, at once; else a spinner. */
+  const arrive = async (stale: () => boolean): Promise<void> => {
     if (!pcm && !phoneNow() && !pk && !po.handedIn) { try { pcm = await import('./filesPc'); } catch { /* the plain list */ } if (stale()) return; }
     if (pcm && !pcCtl && !phoneNow() && !pk && !po.handedIn) pcCtl = pcm.mount(pcHost());
-    if (want !== shownAt) { entries = []; picked.clear(); selecting = false; shownAt = want; }
-    sortOver = collection || !phoneNow() ? null : sortFor(at); if (!collection && !pk && !isVirtual(at)) noteRecent(at);
+    const want = placeNow(); if (want !== shownAt) { entries = []; picked.clear(); selecting = false; shownAt = want; drawnKey = null; }
+    sortOver = collection || !phoneNow() ? null : sortFor(at);
     try { drawCrumbs(); pcCtl?.at(at); } catch { /* the way here is drawn again next time */ }
-    void checkWritable(); drawPaste(); listEl.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner small' }))); status.textContent = ''; fab.hidden = !!collection || isArc(at);
-    const still = window.setTimeout(() => { if (!stale()) listEl.replaceChildren(stateCard('still')); }, STILL_MS);
-    let got: Entry[] = []; let note = ''; let missing = false;
+    drawPaste(); status.textContent = ''; fab.hidden = !!collection || isArc(at);
+    if (drawnKey === listKey()) { listEl.querySelector(':scope > .files-state')?.remove(); if (drawnLook !== look()) try { draw(scrollNow()); } catch { drawnKey = null; } if (drawnKey) return; }
+    const kept = listings.get(listKey()); drawnKey = null;
+    if (kept) try { const y = scrollMemo.get(want) ?? 0; setEntries(kept); draw(y); drawSel(); drawnKey = listKey(); scrollThere(y); return; } catch { drawnKey = null; }
+    listEl.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner small' })));
+  };
+  /** The answer laid over what is shown: only what changed is drawn, what is in sight stays where it is. */
+  const applyRows = (now: Entry[]) => {
+    const m = mergeRows(entries, now); listings.put(listKey(), m.rows); if (!m.added.length && !m.gone.length && !m.changed.length && sameOrder(entries, m.rows)) return;
+    setEntries(m.rows); const list = shown(); const byDay = !!collection || prefs.sort === 'date';
+    if (!byDay && list.length && sameOrder(fastList, list)) { for (let i = 0; i < list.length; i++) fastList[i] = list[i]; const ch = new Set(m.changed); for (const e of list) if (ch.has(e.path)) refreshRow(e.path, e); pcCtl?.sync(list); paintSizeNote(list); }
+    else holdPlace((ensure) => draw(0, ensure, true), new Set(list.map((e) => e.path)));
+    drawSel();
+  };
+  // ---- the folder sizes the index knows (views/filesIndex.ts), asked for when a folder is shown; while it is still
+  // looking around, asked again a few times — the numbers so far shown as such («≈»)
+  let sizesT = 0; const sortNow = (): Prefs['sort'] => (pcCtl ? pcCtl.sortSet() : sortOver)?.sort ?? prefs.sort;
+  const askSizes = (n = 0) => {
+    clearTimeout(sizesT); if (gone || collection || isVirtual(at) || isArc(at) || isApps(at) || isRemote(at)) return;
+    if (prefs.dirSizes === false && sortNow() !== 'size') { if (!n) void openIndex(); return; }
+    const place = at; void folderSizes(place).then((r) => {
+      if (gone || !r || at !== place || shownAt !== place) return;
+      const other = putIndexed(entries, r.sizes, r.sure);
+      if (other.length) {
+        // (Sorted by size, a new number can move its folder.)
+        if (sortNow() === 'size' && !sameOrder(fastList, shown())) holdPlace((ensure) => draw(0, ensure, true), null); for (const p of other) refreshRow(p); paintSizeNote(fastList);
+      }
+      if (!r.sure && n < 40) sizesT = window.setTimeout(() => { if (root.isConnected) askSizes(n + 1); }, Math.min(15_000, 900 * 2 ** n));
+    });
+  };
+  const load = async () => {
+    const my = ++loadSeq; const want = placeNow(); const again = drawnKey === listKey(); const stale = () => gone || my !== loadSeq; const first = firstLoad; firstLoad = false;
+    // (Gone on to another place: the router is building that place's own page. Drawn here only if none has come.)
+    if (movedOn && want !== shownAt) { await new Promise((r) => setTimeout(r, 500)); if (stale()) return; }
+    await arrive(stale); if (stale()) return; if (!collection && !pk && !isVirtual(at)) noteRecent(at); void checkWritable();
+    const key = listKey(); const keep = (list: unknown, hid: string[]): Entry[] => sane(list).filter((e) => !e.name.startsWith(STAGE) && !hid.includes(e.path));
+    const still = window.setTimeout(() => { if (!stale() && !drawnKey) listEl.replaceChildren(stateCard('still')); }, STILL_MS);
+    const busy = window.setTimeout(() => { if (!stale()) listEl.classList.add('reading'); }, 700);
+    /** Drawn: over the rows there are, or from the start (back to a folder seen before: where it was scrolled to). */
+    const put = (rows: Entry[]): boolean => {
+      try { if (drawnKey === key) { applyRows(rows); return true; } const y = scrollMemo.get(want) ?? 0; listings.put(key, rows); setEntries(rows); draw(y); drawSel(); drawnKey = key; scrollThere(y); return true; }
+      catch (err) { drawnKey = null; listEl.replaceChildren(stateCard('failed', String((err as Error)?.message ?? err))); return false; }
+    };
+    let got: Entry[] = []; let note = ''; let missing = false; let failed = false;
     try {
-      if (collection) { const pl = plug(); const r = pl ? await pl.filesCollection({ kind: collection, limit: 600 }) : { entries: [] }; if (stale()) return; got = r.entries; }
-      else { const r = await listDir(at); if (stale()) return; const hid = (await import('./filesMore')).hiddenPaths(); if (stale()) return; const all = sane(r?.entries); got = (hid.length ? all.filter((e) => !hid.includes(e.path)) : all).filter((e) => !e.name.startsWith(STAGE)); if (r?.exists === false) { note = t('folderNotFound'); missing = true; } if (r?.truncated) toast(t('filesTruncated'), 'info'); }
+      if (collection) { const pl = plug(); const r = pl ? await pl.filesCollection({ kind: collection, limit: 600 }) : { entries: [] }; if (stale()) return; got = sane(r.entries); }
+      else {
+        // (The listing and the module that knows the folders left out, side by side.)
+        let hid: string[] | null = null; const asked = listDir(at, (rows) => { if (stale()) return false; if (hid && (drawnKey !== key || rows.length > entries.length)) { clearTimeout(still); put(keep(rows, hid)); listEl.classList.add('reading'); } return true; }); asked.catch(() => undefined);
+        hid = (await import('./filesMore')).hiddenPaths(); const r = await asked; if (stale()) return; got = keep(r?.entries, hid); if (r?.exists === false) { note = t('folderNotFound'); missing = true; } if (r?.truncated) toast(t('filesTruncated', { n: localDigits(got.length) }), 'info');
+      }
     }
-    catch (e) { if (stale()) return; got = []; note = String((e as Error)?.message ?? e); }
-    finally { window.clearTimeout(still); }
+    catch (e) { if (stale()) return; got = []; failed = true; note = String((e as Error)?.message ?? e); }
+    finally { window.clearTimeout(still); window.clearTimeout(busy); if (!stale()) listEl.classList.remove('reading'); }
     // (The folder the page came back to — the last one, remembered — is gone or no longer allowed: its storage's top instead.)
     if (missing && first && !route.p && !collection) { const top = topOf(at); if (top && top !== at) { go(top, 'replace'); return; } }
-    entries = sane(got); { const have = new Set(entries.map((e) => e.path)); for (const x of [...picked]) if (!have.has(x)) picked.delete(x); } if (!picked.size) selecting = false; reorder();
-    // (Back to a folder seen before: where it was scrolled to.)
-    const y = scrollMemo.get(want) ?? 0;
-    try { draw(y); drawSel(); } catch (err) { listEl.replaceChildren(stateCard('failed', String((err as Error)?.message ?? err))); return; }
+    // (Not read this time — a network place out of reach —: what it showed last stays under the card that says so.)
+    if (failed) { listEl.querySelector(':scope > .files-state')?.remove(); const card = stateCard('failed', note); if (drawnKey === key) listEl.prepend(card); else { setEntries([]); draw(); listEl.replaceChildren(card); } return; }
+    if (missing) { listings.drop(key); drawnKey = null; }
+    if (!put(got)) return;
+    listEl.querySelector(':scope > .files-state')?.remove();
     // (A folder gone: the list says it is empty, the line under it why, and the way to the storage's top beside them.)
-    status.textContent = note; if (missing) listEl.append(stateCard('gone'));
-    if (!quiet && !collection && !missing) keepResume(po.side === 'b' ? { b: at } : { at, y });
-    if (y) requestAnimationFrame(() => { if (stale()) return; window.scrollTo(0, y); body.scrollTop = y; });
+    status.textContent = note; if (missing) { listings.drop(key); drawnKey = null; listEl.append(stateCard('gone')); }
+    if (!quiet && !collection && !missing) keepResume(po.side === 'b' ? { b: at } : { at, y: again ? scrollNow() : scrollMemo.get(want) ?? 0 });
     // («Show in folder»: the item itself in the middle of the screen, marked a moment — once, not when come back to.)
     if (route.f && first && lastMove() !== 'pop') { const f = entries.find((x) => x.name === route.f); if (f) { if (!rowEls.get(f.path)?.el?.isConnected) draw(0, f.path); requestAnimationFrame(() => { const el = rowEls.get(f.path)?.el; if (stale() || !el) return; el.scrollIntoView({ block: 'center' }); el.classList.add('files-found'); setTimeout(() => el.classList.remove('files-found'), 2600); }); } }
+    askSizes();
   };
+  /** Read again because the reader asked: the index looks over its places too (what other apps changed deeper down). */
+  const reread = async () => { const looked = askIndex('refresh', { olderThan: 60_000 }); await load(); void looked.then(() => askSizes()); };
   const shown = (): Entry[] => { if (pcCtl) sortOver = pcCtl.sortSet(); const re = kindRe(); const list = entries.filter((e) => (!re || e.dir || re.test(e.ext ?? '')) && (!query || fold(e.name).includes(query))); return collection ? list.sort((a, b) => b.mtime - a.mtime) : sortEntries(list); };
   // ---- columns of the grid and the gallery: pinched (phone) or Ctrl + wheel (computer), kept per view and kind of folder
   let mediaFolder = false;
@@ -507,9 +572,9 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   listEl.addEventListener('touchstart', onTouchStart, { passive: true }); listEl.addEventListener('touchmove', onTouchMove, { passive: false }); listEl.addEventListener('touchend', onTouchEnd, { passive: true }); listEl.addEventListener('touchcancel', onTouchEnd, { passive: true }); listEl.addEventListener('wheel', onWheel, { passive: false });
   // ---- folder sizes on demand (views/filesSize.ts): counted in the background, kept until the folder's date changes
   const sizeable = (e: Entry): boolean => e.dir && !collection && !isVirtual(e.path) && !isApps(e.path) && !!(plug() || desk()?.listDir);
-  const sizeList = async (p: string): Promise<Entry[]> => { const pl = plug(); if (pl) return (await pl.filesList({ path: p, counts: false, hidden: true })).entries; return (await desk()!.listDir!(p)).entries ?? []; };
+  const sizeList = async (p: string): Promise<Entry[]> => { const pl = plug(); if (pl) return (await inParts((skip) => pl.filesList({ path: p, counts: false, hidden: true, ...(skip ? { skip } : {}) }), () => true)).entries; return (await desk()!.listDir!(p)).entries ?? []; };
   let batch: { stop: boolean; done: number; total: number; run: { cancel(): void } | null } | null = null;
-  const refreshRow = (path: string) => { const r = rowEls.get(path); if (r?.el.isConnected) r.el.replaceWith(safeRow(r.e)); };
+  const refreshRow = (path: string, now?: Entry) => { const r = rowEls.get(path); if (!r?.el.isConnected) return; const held = document.activeElement === r.el; dropThumbs(r.el); const el = safeRow(now ?? r.e); r.el.replaceWith(el); if (held) el.focus({ preventScroll: true }); };
   const paintSizeNote = (list: Entry[]) => {
     if (batch) { const b = batch; sizeNote.hidden = false; sizeNote.replaceChildren(h('span', { class: 'grow' }, t('filesSizeBatch', { done: localDigits(b.done), total: localDigits(b.total) })), h('button', { type: 'button', class: 'btn text small', onclick: () => { b.stop = true; b.run?.cancel(); } }, t('cancel'))); return; }
     const unknown = prefs.sort === 'size' ? list.filter((e) => sizeable(e) && !sizeOf(e.path, e.mtime)) : [];
@@ -595,11 +660,14 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   // (A phone's empty folder: a calm drawn box, what it says, and what can be done: a new folder, paste what was copied.)
   const emptyBox = (): HTMLElement => { const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 96 72'); svg.setAttribute('aria-hidden', 'true'); svg.innerHTML = '<path d="M14 26 48 10l34 16v34L48 68 14 60z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M14 26l34 16 34-16M48 42v26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>';
     return h('div', { class: 'files-empty empty', role: 'status' }, svg, h('b', null, t('fmEmpty')), h('div', { class: 'files-empty-btns' }, ...(isArc(at) || isVirtual(at) ? [] : [h('button', { type: 'button', class: 'btn tonal', onclick: () => newFolderSheet() }, icon('folderPlus'), t('newFolder'))]), ...(canPaste() ? [h('button', { type: 'button', class: 'btn tonal', onclick: () => void paste() }, icon('copy'), t('filesPaste'))] : []))); };
-  const draw = (minPx = 0, ensure = '') => {
+  /** The list drawn: down to `minPx`, or to the item `ensure`. With `keep`, the rows there are stay the same elements
+   *  (their pictures, what they wait for): only new ones and changed ones are made. */
+  const draw = (minPx = 0, ensure = '', keep = false) => {
     const list = shown(); pcCtl?.sync(list); { const on = !search.hidden && phoneNow() && !pk; searchMeta.hidden = !on; if (on) { countEl.textContent = t('fmOf', { n: localDigits(list.length), m: localDigits(entries.length) }); clearBtn.hidden = !search.value; } else if (subSw.checked) { subSw.checked = false; runSub(); } } listEl.className = `files-list ${prefs.view === 'gallery' ? 'grid gallery' : prefs.view}${forcedCols(list) ? ' cols' : ''}${prefs.density === 'compact' ? ' compact' : ''}${denseNow() ? ' dense' : ''}${prefs.textSize ? ` ts-${prefs.textSize}` : ''}`; root.classList.toggle('eink', !!prefs.eink);
-    moreIo?.disconnect(); moreIo = null; chunkIo?.disconnect(); chunkIo = null; dropThumbs(listEl); rowEls.clear(); cntReset();
+    moreIo?.disconnect(); moreIo = null; chunkIo?.disconnect(); chunkIo = null; let had = keep ? new Map(rowEls) : null; const focused = keep && listEl.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+    if (!keep) dropThumbs(listEl); rowEls.clear(); cntReset(); drawnLook = look();
     paintSizeNote(list);
-    if (!list.length) { fastList = []; syncFast(); subEl.textContent = ''; listEl.replaceChildren(...upRow(), query || !phoneNow() || collection || entries.length || pk ? h('p', { class: 'empty small' }, query ? t('filesNothingMatches') : t('folderEmpty')) : emptyBox()); return; }
+    if (!list.length) { dropThumbs(listEl); fastList = []; syncFast(); subEl.textContent = ''; listEl.replaceChildren(...upRow(), query || !phoneNow() || collection || entries.length || pk ? h('p', { class: 'empty small' }, query ? t('filesNothingMatches') : t('folderEmpty')) : emptyBox()); return; }
     // (Big folders drawn in slices: the first screenfuls at once, the rest as the list is scrolled towards — a folder of
     // twenty thousand entries opens as fast as one of twenty. Each slice is a block of its own, and a block a few screens
     // away from what is seen keeps only its height — its rows let go, drawn again when it comes back near —: the page
@@ -608,10 +676,11 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     const byDay = !!collection || prefs.sort === 'date'; let drawn = 0;
     const cols = prefs.view !== 'list' && listEl.isConnected ? Math.max(1, getComputedStyle(listEl).gridTemplateColumns.split(' ').filter((x) => x && x !== 'none').length) : 1;
     const CHUNK = cols * Math.ceil(120 / cols);
+    const rowFor = (e: Entry): HTMLElement => { const o = had?.get(e.path); if (!o || o.e !== e) return safeRow(e); had!.delete(e.path); rowEls.set(e.path, o); cntWant(o.el, e); return o.el; };
     const rowsOf = (from: number, to: number): DocumentFragment => {
       const frag = document.createDocumentFragment(); let lastDay = '';
       if (byDay) for (let i = from - 1; i >= 0; i--) if (!list[i].dir) { lastDay = dayOf(list[i].mtime); break; }
-      for (let i = from; i < to; i++) { const e = list[i]; if (byDay && !e.dir) { let day = ''; try { day = dayOf(e.mtime); } catch { /* none */ } if (day !== lastDay) { lastDay = day; frag.append(h('div', { class: 'files-section' }, day)); } } frag.append(safeRow(e)); }
+      for (let i = from; i < to; i++) { const e = list[i]; if (byDay && !e.dir) { let day = ''; try { day = dayOf(e.mtime); } catch { /* none */ } if (day !== lastDay) { lastDay = day; frag.append(h('div', { class: 'files-section' }, day)); } } frag.append(rowFor(e)); }
       return frag;
     };
     chunkIo = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => {
@@ -623,14 +692,20 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
         else if (!x.isIntersecting && !c.dataset.away && c.childElementCount) { c.style.height = `${c.offsetHeight}px`; c.dataset.away = '1'; dropThumbs(c); for (const [k, v] of rowEls) if (c.contains(v.el)) rowEls.delete(k); c.replaceChildren(); }
       }
     }, { root: null, rootMargin: '1600px 0px' }) : null;
-    const slice = (): HTMLElement => { const from = drawn; drawn = Math.min(list.length, drawn + CHUNK); const c = h('div', { class: 'files-chunk' }) as HTMLElement & { from?: number; to?: number }; c.from = from; c.to = drawn; c.append(rowsOf(from, drawn)); chunkIo?.observe(c); return c; };
-    listEl.replaceChildren(...upRow(), slice());
+    // (`far`: a slice passed over on the way down to a place deep in the list — a block of its height, its rows drawn when
+    // it comes near —: going back to the ten thousandth item costs what the first does.)
+    const slice = (far = false): HTMLElement => { const from = drawn; drawn = Math.min(list.length, drawn + CHUNK); const c = h('div', { class: 'files-chunk' }) as HTMLElement & { from?: number; to?: number }; c.from = from; c.to = drawn; if (far) { c.style.height = `${Math.round(per * (drawn - from))}px`; c.dataset.away = '1'; } else c.append(rowsOf(from, drawn)); chunkIo?.observe(c); return c; };
+    let per = 0; const top0 = slice(); const n0 = drawn; listEl.replaceChildren(...upRow(), top0);
+    const rowPx = (): number => { if (!per && chunkIo) per = top0.offsetHeight / n0; return per; };
+    /** Whether the next slice ends well short of the item `to`. */
+    const short = (to: number): boolean => drawn + CHUNK < to - 2 * CHUNK && rowPx() > 0;
     // (The fast scroller's: slices drawn down to an index, in place before the sentinel that asks for more.)
-    fastList = list; drawTo = (i) => { const sen = listEl.querySelector('.files-more-sentinel'); while (drawn <= i && drawn < list.length) { const c = slice(); if (sen) sen.before(c); else listEl.append(c); } if (drawn >= list.length) { moreIo?.disconnect(); moreIo = null; sen?.remove(); } };
+    fastList = list; drawTo = (i) => { const sen = listEl.querySelector('.files-more-sentinel'); while (drawn <= i && drawn < list.length) { const c = slice(short(i)); if (sen) sen.before(c); else listEl.append(c); } if (drawn >= list.length) { moreIo?.disconnect(); moreIo = null; sen?.remove(); } };
     // (A scroll to come back to: drawn down to it first.)
     // (A page laid out at no size — built while hidden —: one slice is enough until it is seen; never the whole folder.)
-    while (minPx && drawn < list.length && listEl.offsetHeight < minPx + window.innerHeight) { const h0 = listEl.offsetHeight; listEl.append(slice()); if (listEl.offsetHeight <= h0) break; }
-    if (ensure) { const at = list.findIndex((x) => x.path === ensure); while (at >= drawn && drawn < list.length) listEl.append(slice()); }
+    while (minPx && drawn < list.length && listEl.offsetHeight < minPx + window.innerHeight) { const h0 = listEl.offsetHeight; listEl.append(slice(h0 + rowPx() * CHUNK < minPx - 2400 && rowPx() > 0)); if (listEl.offsetHeight <= h0) break; }
+    if (ensure) { const to = list.findIndex((x) => x.path === ensure); while (to >= drawn && drawn < list.length) listEl.append(slice(short(to))); }
+    if (had) { for (const o of had.values()) dropThumbs(o.el); had = null; if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true }); }
     // (Watched anew after each slice: a slice too short to push the sentinel out of reach — a grid on a tall screen —
     // left it «still in view», and no change, no call: the list stopped there.)
     if (drawn < list.length) { const sentinel = h('div', { class: 'files-more-sentinel' }); listEl.append(sentinel); moreIo = new IntersectionObserver((es) => { if (!es.some((x) => x.isIntersecting)) return; sentinel.before(slice()); if (drawn >= list.length) { moreIo?.disconnect(); moreIo = null; sentinel.remove(); return; } moreIo?.unobserve(sentinel); moreIo?.observe(sentinel); }, { root: null, rootMargin: '1200px 0px' }); moreIo.observe(sentinel); }
@@ -653,13 +728,17 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   const paintView = () => { const next = NEXT_VIEW[prefs.view]; const to = next === 'gallery' ? 'images' : next; viewBtn.dataset.icon = to; viewBtn.replaceChildren(icon(to)); const lbl = t(VIEW_TO[next]); viewBtn.title = lbl; viewBtn.setAttribute('aria-label', lbl); };
   /** The view changed: the first row in sight stays where it is on the screen, the rows are drawn at the new size (their
    *  pictures asked again at it), the button shows what a tap does now. */
-  const applyView = () => {
-    paintView(); let anchor: { path: string; top: number } | null = null; const edge = (root.querySelector('.topbar') as HTMLElement | null)?.getBoundingClientRect().bottom ?? 0;
-    for (const [p, { el }] of rowEls) { if (!el.isConnected) continue; const r = el.getBoundingClientRect(); if (r.bottom > edge + 1 && (!anchor || r.top < anchor.top)) anchor = { path: p, top: r.top }; }
-    draw(0, anchor?.path ?? '');
+  const applyView = () => { paintView(); if (!holdPlace((ensure) => draw(0, ensure), null, true)) window.scrollTo(0, 0); };
+  /** `f` draws the list anew (down to the item it is given): what is in sight stays where it is on the screen — the first
+   *  row there that is still in the list (`left`: the paths that are). At the very top, new items show above it instead —
+   *  unless `always`. False when nothing could be held. */
+  const holdPlace = (f: (ensure: string) => void, left: Set<string> | null, always = false): boolean => {
+    let anchor: { path: string; top: number } | null = null; const edge = (root.querySelector('.topbar') as HTMLElement | null)?.getBoundingClientRect().bottom ?? 0;
+    if (always || scrollNow() > 4) for (const [p, { el }] of rowEls) { if (!el.isConnected || (left && !left.has(p))) continue; const r = el.getBoundingClientRect(); if (r.bottom > edge + 1 && (!anchor || r.top < anchor.top)) anchor = { path: p, top: r.top }; }
+    f(anchor?.path ?? '');
     const now = anchor ? rowEls.get(anchor.path)?.el : null;
     if (anchor && now) { const d = now.getBoundingClientRect().top - anchor.top; if (d) { if (body.scrollHeight > body.clientHeight + 1 && body.scrollTop) body.scrollTop += d; else window.scrollBy(0, d); } }
-    if (!anchor) { window.scrollTo(0, 0); }
+    return !!anchor;
   };
   /** A row that cannot be drawn — whatever is odd about its entry — is drawn plainly, never taking the list with it. */
   const safeRow = (e: Entry): HTMLElement => {
@@ -674,10 +753,10 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     const ic = h('span', { class: 'files-ic' + ((thumbable && (!isVirtual(e.path) || isArc(e.path)) || appIc) && prefs.thumbs !== false ? ' thumb' : ''), 'data-thumb': canThumb ? e.path : undefined }, e.dir && phoneNow() && !ae.special && !appIc && !isVirtual(e.path) ? folderIcon(e.name) : icon(e.dir ? (ae.special ? 'folder' : appIc ? 'apps' : 'folder') : ICON[k] ?? 'file'));
     // (The second line: only what is known — an archive's entry without a date shows its size alone, never «10 MB ·».)
     const when = e.mtime > 0 && !prefs.hideDate ? (prefs.view !== 'list' ? formatDateShort(e.mtime) : formatDate(e.mtime)) : '';
-    const known = e.dir && prefs.dirSizes !== false && sizeable(e) ? sizeOf(e.path, e.mtime) : null;
-    const meta = ae.sub ? joinMeta([ae.sub, ae.pkg && e.dir && !ae.special ? formatBytes(e.size) : '']) : e.dir ? joinMeta([e.count !== undefined && e.count >= 0 ? cntText(e.count) : '', known ? formatBytes(known.bytes) : '', isArc(e.path) ? when : '']) : collection ? joinMeta([formatBytes(e.size), baseOf(parentOf(e.path))]) : joinMeta([e.size >= 0 && !prefs.hideSize ? formatBytes(e.size) : '', when]);
+    const known = e.dir && prefs.dirSizes !== false && sizeable(e) ? sizeOf(e.path, e.mtime) : null; const knownText = known && !(known.bytes === 0 && e.count === 0) ? `${known.about ? '≈ ' : ''}${formatBytes(known.bytes)}` : '';
+    const meta = ae.sub ? joinMeta([ae.sub, ae.pkg && e.dir && !ae.special ? formatBytes(e.size) : '']) : e.dir ? joinMeta([e.count !== undefined && e.count >= 0 ? cntText(e.count) : '', knownText, isArc(e.path) ? when : '']) : collection ? joinMeta([formatBytes(e.size), baseOf(parentOf(e.path))]) : joinMeta([e.size >= 0 && !prefs.hideSize ? formatBytes(e.size) : '', when]);
     const dense = denseNow();
-    const metaD = dense && !ae.sub && !collection ? (e.dir ? joinMeta([e.count !== undefined && e.count >= 0 ? (e.count === 0 ? t('filesRowEmpty') : cntText(e.count)) : '', known ? formatBytes(known.bytes) : '']) : e.size >= 0 && !prefs.hideSize ? formatBytes(e.size) : '') : meta;
+    const metaD = dense && !ae.sub && !collection ? (e.dir ? joinMeta([e.count !== undefined && e.count >= 0 ? (e.count === 0 ? t('filesRowEmpty') : cntText(e.count)) : '', knownText]) : e.size >= 0 && !prefs.hideSize ? formatBytes(e.size) : '') : meta;
     if (pk) {
       // (The picker's row: a folder opens; a file is chosen — or, of another kind than asked, greyed and said so.)
       const ok = e.dir || pickable(e);
@@ -1061,7 +1140,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
       const bmd = bookmarks().some((x) => x.path === at);
       void import('./filesMenu').then((m) => m.moreMenu({
         prefs, savePrefs, at, setOver: (o) => { sortOver = o; }, redraw: (w) => { if (w === 'view') { applyView(); po.peer?.()?.restyle(); } else if (w === 'hidden') void load(); else draw(); },
-        folder: [...(real ? [A('folderPlus', t('newFolder'), () => newFolderSheet())] : []), A('check', t('filesSelectAll'), () => { selecting = true; for (const e of shown()) picked.add(e.path); applySel(); drawSel(); }), A('refresh', t('refresh'), () => void load()),
+        folder: [...(real ? [A('folderPlus', t('newFolder'), () => newFolderSheet())] : []), A('check', t('filesSelectAll'), () => { selecting = true; for (const e of shown()) picked.add(e.path); applySel(); drawSel(); }), A('refresh', t('refresh'), () => void reread()),
           ...(real ? [A(bmd ? 'bookmark' : 'bookmarkAdd', bmd ? t('fmUnbookmark') : t('filesBookmarkHere'), () => { if (bmd) saveBookmarks(bookmarks().filter((x) => x.path !== at)); else { const b = bookmarks(); b.push({ name: placeName(at) || at, path: at }); saveBookmarks(b); toast(t('filesBookmarked')); } })] : []),
           A('info', t('properties'), () => void propertiesSheet({ name: placeName(at), path: at, dir: true, size: 0, mtime: 0 }))],
         tools: [...(plug() ? [A('chart', t('filesAnalyzer'), () => pickSheet(t('filesAnalyzer'), roots.filter((r) => r.readable).map((r): [string, string, string] => [r.path, r.name, 'storage']), roots[0]?.path ?? '', (path) => { const r = roots.find((x) => x.path === path)!; void import('./filesMore').then((mm) => mm.analyzerSheet(r, (e) => void open(e), (d) => go(d), (paths) => void confirmDelete(paths))); }, t('close')))] : []),
@@ -1081,7 +1160,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
       ...(isArc(at) || collection ? [] : [act('folderPlus', t('newFolder'), () => newFolderSheet())]),
       act('check', t('filesSelectAll'), () => { selecting = true; for (const e of shown()) picked.add(e.path); applySel(); drawSel(); }),
       act(prefs.hidden ? 'eye' : 'eye', prefs.hidden ? t('filesHideHidden') : t('filesShowHidden'), () => { prefs.hidden = !prefs.hidden; savePrefs(); void load(); }),
-      act('refresh', t('refresh'), () => void load()),
+      act('refresh', t('refresh'), () => void reread()),
       ...(plug() ? [act('trash', t('filesTrashSetting'), () => void import('./filesMore').then((m) => { m.setTrashOn(!m.trashOn()); toast(m.trashOn() ? t('filesTrashOn') : t('filesTrashOff')); }))] : []),
       ...(window.matchMedia('(min-width: 840px)').matches ? [act('columns', prefs.dual ? t('filesOnePane') : t('filesTwoPanes'), () => { prefs.dual = !prefs.dual; savePrefs(); navigate(`/files?p=${encodeURIComponent(at)}&t=${Date.now()}`, true); })] : []),
       act('settings', t('filesSettings'), () => void import('./filesMore').then((m) => m.filesSettingsSheet(at, () => { void loadRoots(); void load(); }))),
@@ -1112,7 +1191,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     items: items.map((e) => ({ path: e.path, name: e.name, dir: e.dir, size: e.size, mtime: e.mtime })), shown: shown().map((e) => ({ path: e.path, name: e.name, dir: e.dir, size: e.size, mtime: e.mtime })), byHand: true,
     names: namesIn, rename: renameOne, fmtSize: formatBytes,
     progress: (label: string, cancel: () => void) => { const id = `rn-${Date.now()}`; const el = jobRow(id, label, cancel); return { set: (d: number, n: number) => { const b = el.querySelector('.files-job-bar i') as HTMLElement | null; if (b && n) b.style.width = `${Math.round((d / n) * 100)}%`; const m = el.querySelector('.files-job-meta'); if (m) m.textContent = `${localDigits(d)} / ${localDigits(n)}`; }, end: () => el.remove() }; },
-    after: (moved: Map<string, string>) => { if (moved.size && picked.size) { const next = [...picked].map((x) => moved.get(x) ?? x); picked.clear(); for (const x of next) picked.add(x); } void load().then(() => { if (!gone && localStorage.getItem('kt.files.renamejob')) void import('./filesBatchUi').then((m) => m.interruptedBanner(batchHost([]), body)); }); },
+    after: (moved: Map<string, string>) => { void import('../player/followFile').then((f) => f.renamed(moved)); if (moved.size && picked.size) { const next = [...picked].map((x) => moved.get(x) ?? x); picked.clear(); for (const x of next) picked.add(x); } void load().then(() => { if (!gone && localStorage.getItem('kt.files.renamejob')) void import('./filesBatchUi').then((m) => m.interruptedBanner(batchHost([]), body)); }); },
   });
   const batchRename = async () => {
     const byPath = new Map(entries.map((e) => [e.path, e])); const items = [...picked].map((p) => byPath.get(p)).filter((e): e is Entry => !!e);
@@ -1197,7 +1276,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   const extractHere = async (e: Entry) => {
     const id = nid('fe'); const dest = parentOf(e.path);
     const job: import('./filesQueue').QJob = { id, kind: 'extract', label: t('filesExtracting', { name: e.name }), what: e.name, from: e.path, to: dest, cancel: () => undefined, save: { op: 'extractHere', paths: [e.path], dest },
-      start: async () => { const a = await import('../archives'); const aj = a.extractArchiveJob({ path: e.path, dest, replace: 'ask' as never }); job.cancel = () => void a.cancelArchive(aj.id); watchArchiveJob(aj.id, aj.done, e.name); void aj.done.then(() => Q?.finish(id), () => Q?.finish(id)); return true; } };
+      start: async () => { const a = await import('../archives'); const aj = a.extractArchiveJob({ path: e.path, dest, replace: 'ask' as never }, (pr) => { const el = jobsEl.querySelector(`[data-id="${pr.id}"]`); if (el) rowTell(el, pr, baseOf(pr.file || '')); Q?.progress(id, jobPct(pr), jobMeta(pr), baseOf(pr.file || '')); }); job.cancel = () => void a.cancelArchive(aj.id); watchArchiveJob(aj.id, aj.done, e.name); void aj.done.then(() => Q?.finish(id), () => Q?.finish(id)); return true; } };
     await queued(job);
   };
   const watchArchiveJob = (id: string, done: Promise<unknown>, name: string) => { const el = jobRow(id, t('filesExtracting', { name }), () => void import('../archives').then((m) => m.cancelArchive(id))); done.then(() => { el.remove(); void load(); toast(t('filesExtracted', { name })); }, (err) => { el.remove(); toast(String((err as Error).message ?? err), 'error'); }); };
@@ -1214,9 +1293,10 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   if (!stagesSwept) { stagesSwept = true; try { if (localStorage.getItem('kt.files.stages')) void import('./filesVerify').then((m) => { const jb = jobs(); if (jb) m.sweepStages((ps) => jb.filesJob({ id: nid('fq'), op: 'delete', paths: ps })); }); } catch { /* none */ } }
   const me = {};
   const jobRow = (id: string, label: string, cancel: () => void): HTMLElement => {
-    const el = h('div', { class: 'files-job', 'data-id': id }, h('div', { class: 'grow' }, h('span', { class: 'files-job-label', dir: 'auto' }, label), h('div', { class: 'files-job-bar' }, h('i')), h('small', { class: 'src files-job-meta' })), iconButton('close', t('cancel'), cancel));
+    const el = h('div', { class: 'files-job', 'data-id': id }, h('div', { class: 'grow' }, h('span', { class: 'files-job-label', dir: 'auto' }, label), h('div', { class: 'files-job-bar' }, h('i')), h('small', { class: 'src files-job-meta' }), h('small', { class: 'src files-job-name', dir: 'auto' })), iconButton('close', t('cancel'), cancel));
     jobsEl.append(el); return el;
   };
+  const rowTell = (el: Element, ev: PaceEvent, name: string) => { (el.querySelector('.files-job-bar i') as HTMLElement).style.width = `${jobPct(ev)}%`; (el.querySelector('.files-job-meta') as HTMLElement).textContent = jobMeta(ev); (el.querySelector('.files-job-name') as HTMLElement).textContent = name; };
   /** A job of this pane's: its row here, and it known as this pane's (the other pane only reads its folder again at the end). */
   const ownRow = (id: string, label: string, cancel: () => void) => { liveJobs.set(id, { owner: gone ? null : me, label, cancel }); return jobRow(id, label, cancel); };
   /** The first names of what a job is about, for the Jobs sheet. */
@@ -1289,7 +1369,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
       progress: bar,
       words: { copying: (n) => t('filesVerifyCopying', { name: n }), checking: (n, i, c) => t('filesVerifyChecking', { name: n, i: localDigits(i), n: localDigits(c) }), placing: t('filesVerifyPlacing'), mismatch: (n) => t('filesVerifyMismatch', { name: n }), kept: (n) => t('filesVerifyKept', { name: n }) },
     }, { id, op, paths, dest, stage });
-    void run.done.then((r) => { subJobs.delete(id); onJob({ id, status: r.status, files: r.files, done: r.files, total: r.files, failed: r.failed, skipped: r.skipped, verified: r.verified, mismatch: r.mismatch, ...(op === 'move' ? { left: r.left, remaining: r.remaining } : {}) } as JobEvent); });
+    void run.done.then((r) => { subJobs.delete(id); onJob({ id, status: r.status, files: r.files, done: r.files, total: r.files, failed: r.failed, skipped: r.skipped, verified: r.verified, mismatch: r.mismatch, ...(op === 'move' ? { left: r.left, remaining: r.remaining, placed: r.placed } : {}) } as JobEvent); });
     return true;
   };
   // ---- Compare two files; Find duplicate files (views/filesCompare.ts, filesDups.ts)
@@ -1379,7 +1459,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     const el = jobRow(id, label, () => { stopped = true; if (jobId) void a.cancelArchive(jobId); }); qj.cancel = () => { stopped = true; if (jobId) void a.cancelArchive(jobId); };
     const dropStage = () => void jb.filesJob({ id: nid('fq'), op: 'delete', paths: [stage] }).catch(() => undefined);
     try {
-      const job = m.arcExtract(paths, stage, (pr) => { const pct = pr.total ? Math.round((pr.done / pr.total) * 100) : 0; const b = el.querySelector('.files-job-bar i') as HTMLElement | null; if (b && pr.total) b.style.width = `${pct}%`; const meta = `${baseOf(pr.file || '')} · ${formatBytes(pr.done)}${pr.total ? ` / ${formatBytes(pr.total)}` : ''}`; (el.querySelector('.files-job-meta') as HTMLElement).textContent = meta; Q?.progress(id, pct, meta); });
+      const job = m.arcExtract(paths, stage, (pr) => { rowTell(el, pr, baseOf(pr.file || '')); Q?.progress(id, jobPct(pr), jobMeta(pr), baseOf(pr.file || '')); });
       jobId = job.id; await job.done;
     } catch (err) { el.remove(); dropStage(); if (!stopped && !/stopped|cancel/i.test(String((err as Error).message ?? err))) toast(String((err as Error).message ?? err), 'error', 5000); else toast(t('filesCancelled')); return false; }
     el.remove(); if (stopped) { dropStage(); toast(t('filesCancelled')); return false; }
@@ -1402,7 +1482,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   };
   const ends = (ev: JobEvent) => ev.status === 'done' || ev.status === 'cancelled' || ev.status === 'failed';
   const onJob = (ev: JobEvent) => {
-    if (ends(ev)) Q?.finish(ev.id);
+    if (ends(ev)) Q?.finish(ev.id, ev);
     const subJob = subJobs.get(ev.id); if (subJob) { subJob(ev); return; }
     // (A cut whose move ended — this page's, or one a page Android ended had started —: what the move left stays cut.)
     if (ends(ev)) { const c = clipboard; if (c?.busy === ev.id) { const rest = ev.remaining ?? (ev.status === 'done' && !ev.failed?.length ? [] : c.paths); setClip(rest.length ? { op: 'move', paths: rest } : null); } }
@@ -1414,7 +1494,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     const el = jobsEl.querySelector(`[data-id="${ev.id}"]`) as HTMLElement | null;
     // (Another part's job — none of this pane's —: its end only reads the folder again.)
     if (!el && !rec) { if (ends(ev)) void load(); return; }
-    if (ev.status === 'progress') { if (!el) return; const b = el.querySelector('.files-job-bar i') as HTMLElement; const pct = ev.total ? Math.round(((ev.done ?? 0) / ev.total) * 100) : 0; b.style.width = `${pct}%`; (el.querySelector('.files-job-meta') as HTMLElement).textContent = `${ev.name ?? ''} · ${formatBytes(ev.done ?? 0)}${ev.total ? ` / ${formatBytes(ev.total)}` : ''} · ${localDigits(ev.files ?? 0)}/${localDigits(ev.ofFiles ?? 0)}`; return; }
+    if (ev.status === 'progress') { if (!el) return; rowTell(el, ev, ev.name ?? ''); return; }
     if (ev.status === 'conflict') { conflictSheet(ev); return; }
     { const q = asks.findIndex((a) => a.id === ev.id); if (q >= 0) asks.splice(q, 1); }
     el?.remove(); void load();
@@ -1531,10 +1611,10 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     // when it does not: its items are moved, or half moved. A copy comes back as it was.)
     if (back?.clip && !clipboard && Array.isArray(back.clip.paths) && back.clip.paths.length) { const op = back.clip.op === 'move' ? 'move' : 'copy'; const busy = op === 'move' && typeof back.clip.busy === 'string' ? back.clip.busy : ''; setClip({ op, paths: back.clip.paths.filter((x) => typeof x === 'string'), ...(busy ? { busy } : {}) }); restoredBusy = busy; }
     if (back?.y && back.at === at) scrollMemo.set(at, back.y); }
-  const pfl = plug() as unknown as { filesLive?(): Promise<{ jobs?: { id: string; asking?: JobEvent | null }[] }> } | null;
+  const pfl = plug() as unknown as { filesLive?(o?: { lang?: string }): Promise<{ jobs?: { id: string; asking?: JobEvent | null }[] }> } | null;
   const dropBusy = (live: { id: string }[]) => { if (restoredBusy && clipboard?.busy === restoredBusy && !live.some((j) => j.id === restoredBusy)) setClip(null); restoredBusy = ''; };
   if (restoredBusy && !pfl?.filesLive) dropBusy([]);
-  if (!quiet && !pk && pfl?.filesLive) void pfl.filesLive().then(async (r) => {
+  if (!quiet && !pk && pfl?.filesLive) void pfl.filesLive({ lang: getLang() }).then(async (r) => {
     const live = Array.isArray(r?.jobs) ? r.jobs : []; const notes = liveNotes(); dropBusy(live);
     for (const id of Object.keys(notes)) if (!live.some((j) => j.id === id)) liveNote(id, null);
     for (const j of live) {
@@ -1550,12 +1630,15 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   // (Offered again at the next page until the user has answered: «queueOffered» is set by the answer, not by the offer.)
   if (!quiet && !pk && canJobs() && !queueOffered) { try { if (localStorage.getItem('kt.files.queue') || localStorage.getItem('kt.files.queue.unfinished')) void useQueue().then((m) => { if (!gone && !queueOffered) offUnfinished = m.offerUnfinished(resumeSaved, () => { queueOffered = true; }); }); } catch { /* none */ } }
   const pl = plug(); if (pl) void import('./filesMore').then((m) => m.pruneTrash());
-  listEl.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner small' })));
+  if (!listings.get(listKey())) listEl.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner small' })));
   // (No storage at all — none listed, or access not given yet —: the spinner goes, a card says so with Try again,
   // which asks for the storages again.)
   const noStorage = () => h('div', { class: 'files-state', 'data-state': 'failed', role: 'status' }, icon('storage'), h('b', null, t('filesNoStorage')),
     h('div', { class: 'files-state-acts' }, h('button', { type: 'button', class: 'btn tonal files-state-retry', onclick: () => { listEl.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner small' }))); void begin(); } }, icon('refresh'), t('tryAgain'))));
-  const begin = async () => { try { await loadRoots(); } catch { /* the storages' row stays as it is */ } drawKinds(); if (gone) return; if (!at && !collection) { listEl.replaceChildren(noStorage()); return; } await load(); if (route.save) void saveSharedSheet(); if (!pk && po.side !== 'b' && localStorage.getItem('kt.files.renamejob')) void import('./filesBatchUi').then((m) => m.interruptedBanner(batchHost([]), body)); };
+  // (Laid out by then: the page is put in its place just after this returns.)
+  const mounted = () => new Promise<void>((res) => { requestAnimationFrame(() => res()); setTimeout(res, 60); });
+  // (A folder seen before in this run is there at once: the storages, asked first otherwise, are read again behind it.)
+  const begin = async () => { if (lastRoots.length && (at || collection)) { roots = lastRoots; if (listings.get(listKey())) { const my = loadSeq; await mounted(); await arrive(() => gone || my !== loadSeq); if (gone) return; } } try { await loadRoots(); } catch { /* the storages' row stays as it is */ } drawKinds(); if (gone) return; if (!at && !collection) { listEl.replaceChildren(noStorage()); return; } await load(); if (route.save) void saveSharedSheet(); if (!pk && po.side !== 'b' && localStorage.getItem('kt.files.renamejob')) void import('./filesBatchUi').then((m) => m.interruptedBanner(batchHost([]), body)); };
   void begin();
   let wake: { release(): Promise<void> } | null = null;
   if (prefs.keepOn) void (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').then((w) => { wake = w; }).catch(() => undefined);
@@ -1605,11 +1688,12 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   window.addEventListener('scroll', onScrollKeep, { passive: true }); body.addEventListener('scroll', onScrollKeep, { passive: true });
   const unSwipe = swipeToOpen(root, () => drawer());
   // (Pulled down at the top: the folder read again — what another app changed shows.)
-  const unPull = po.embedded ? () => undefined : pullToRefresh(root, () => load(), { scroller: () => body });
-  root.dispose = () => { offFades?.(); offFades = null; if (pk && pageView) { prefs.view = pageView; pageView = null; } pcCtl?.dispose(); pcCtl = null; pcObs.disconnect(); stopSub?.(); stopSub = null; window.visualViewport?.removeEventListener('resize', onVv); if (!pk) keepScroll(); gone = true; cntReset(); dragOff?.(); document.documentElement.classList.remove('files-selecting'); offPath(); mqW.removeEventListener('change', onMqW); clearTimeout(mqT); watchSelBar(false); clipWatch.delete(drawPaste); paneWatch.delete(drawActive); for (const r of liveJobs.values()) if (r.owner === me) r.owner = null; unSwipe(); unPull(); for (const [ev, fn] of [['touchstart', onTouchStart], ['touchmove', onTouchMove], ['touchend', onTouchEnd], ['touchcancel', onTouchEnd], ['wheel', onWheel]] as const) listEl.removeEventListener(ev, fn as EventListener); fast?.dispose(); fast = null; moreIo?.disconnect(); chunkIo?.disconnect(); dropThumbs(listEl); sub?.remove(); offQ?.(); offQ = null; offUnfinished?.(); unBack(); window.removeEventListener('keydown', onKeys); window.removeEventListener('scroll', onScrollKeep); body.removeEventListener('scroll', onScrollKeep); window.removeEventListener('kt:filesearch', onEverywhere); ew?.dispose(); ew = null; void wake?.release().catch(() => undefined); };
+  const unPull = po.embedded ? () => undefined : pullToRefresh(root, () => reread(), { scroller: () => body });
+  root.dispose = () => { jobsRo?.disconnect(); offFades?.(); offFades = null; if (pk && pageView) { prefs.view = pageView; pageView = null; } pcCtl?.dispose(); pcCtl = null; pcObs.disconnect(); stopSub?.(); stopSub = null; window.visualViewport?.removeEventListener('resize', onVv); if (!pk) keepScroll(); gone = true; cntReset(); dragOff?.(); document.documentElement.classList.remove('files-selecting'); offPath(); mqW.removeEventListener('change', onMqW); clearTimeout(mqT); watchSelBar(false); clipWatch.delete(drawPaste); paneWatch.delete(drawActive); for (const r of liveJobs.values()) if (r.owner === me) r.owner = null; unSwipe(); unPull(); for (const [ev, fn] of [['touchstart', onTouchStart], ['touchmove', onTouchMove], ['touchend', onTouchEnd], ['touchcancel', onTouchEnd], ['wheel', onWheel]] as const) listEl.removeEventListener(ev, fn as EventListener); fast?.dispose(); fast = null; moreIo?.disconnect(); chunkIo?.disconnect(); dropThumbs(listEl); sub?.remove(); offQ?.(); offQ = null; offUnfinished?.(); unBack(); window.removeEventListener('keydown', onKeys); window.removeEventListener('scroll', onScrollKeep); body.removeEventListener('scroll', onScrollKeep); window.removeEventListener('kt:filesearch', onEverywhere); ew?.dispose(); ew = null; void wake?.release().catch(() => undefined); };
   /** What the computer's file manager (views/filesPc.ts) may reach of this pane. */
   const pcHost = (): import('./filesPc').PcHost => ({
     root, body, listEl, side: po.side, dual: !!po.embedded, peer: () => po.peer?.() ?? null,
+    sizeText: (e) => { const k = prefs.dirSizes !== false && sizeable(e) ? sizeOf(e.path, e.mtime) : null; return k ? `${k.about ? '≈ ' : ''}${formatBytes(k.bytes)}` : ''; },
     at: () => at, back: placeBack, visit: () => at === startAt, go: (p, how = 'push') => go(p, how), goUp: () => { const up = upOf(at); if (up) goUp(up); }, upOf: () => (collection ? null : upOf(at)), load: () => void load(), roots: () => roots,
     shown, entries: () => entries, picked, setSel: (ps) => { picked.clear(); for (const x of ps) picked.add(x); selecting = picked.size > 0; applySel(); drawSel(); },
     open: (e) => void open(e), itemMenu: (e, ev) => itemSheet(e, ev), rowOf: (p) => rowEls.get(p)?.el, redraw: () => draw(window.scrollY),

@@ -21,6 +21,9 @@ import { pairField, licencesSheet } from '../readertheme/field';
 
 declare global { interface Window { __krInstallPrompt?: { prompt(): Promise<void> } } }
 
+/** A search typed, kept while the page is drawn anew in the same language (digits, units or direction chosen in what it found). */
+let typed: { q: string; lang: string; open: Set<string> | null } | null = null;
+
 export function settingsView(): HTMLElement {
   const body = h('div', { class: 'settings-body' });
   const root = h('div', { class: 'view settings-view' },
@@ -374,8 +377,12 @@ export function settingsView(): HTMLElement {
         const combo = bindingFor(sc.id);
         const keyBtn = h('button', { type: 'button', class: 'key-cap', dir: 'ltr', 'aria-label': t('pressNewShortcut') }, combo || '—');
         keyBtn.addEventListener('click', () => {
+          list.dispatchEvent(new Event('kr-key-off'));   // (one waits at a time)
           keyBtn.textContent = t('pressKeys'); keyBtn.classList.add('listening');
+          list.addEventListener('kr-key-off', () => { window.removeEventListener('keydown', onKey, true); keyBtn.textContent = combo || '—'; keyBtn.classList.remove('listening'); }, { once: true });
           const onKey = (e: KeyboardEvent) => {
+            // (Settings left with the pointer while a key was waited for: the wait ends, the key goes where it was meant to.)
+            if (!keyBtn.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
             e.preventDefault(); e.stopPropagation();
             if (e.key === 'Escape') { window.removeEventListener('keydown', onKey, true); renderKeys(); return; }
             const c = comboOf(e); if (!c) return;
@@ -535,7 +542,10 @@ export function settingsView(): HTMLElement {
   };
   const none = h('p', { class: 'hint settings-none', role: 'status', hidden: true }, t('noResults')); body.append(none);
   search.addEventListener('input', applySearch);
+  if (typed?.lang === getLang()) { search.value = typed.q; openBefore = typed.open; }
+  typed = null;
   applySearch();
+  (root as HTMLElement & { dispose?: () => void }).dispose = () => { if (search.value.trim() && location.hash.startsWith('#/settings')) typed = { q: search.value, lang: getLang(), open: openBefore }; };
   void import('../sources/updates').then((u) => {
     extNow = u.installedExtCount() > 0; applySearch();
     const set = (n: number) => { const on = n > 0; if (on === followedNow) return; followedNow = on; applySearch(); };

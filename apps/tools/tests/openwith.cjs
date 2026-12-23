@@ -114,6 +114,9 @@ async function manifest() {
   // and the notification's buttons — not exported.)
   const MS = [/\n {4}<uses-permission android:name="android\.permission\.FOREGROUND_SERVICE_MEDIA_PLAYBACK" \/>/, /\n +<service android:name="\.KtMediaSession\$Svc" android:exported="false" android:foregroundServiceType="mediaPlayback" \/>/, /\n +<receiver android:name="\.KtMediaSession\$Buttons" android:exported="false" \/>/];
   ok('media session (0.27.5): the mediaPlayback service\'s permission, the service and the buttons\' receiver, not exported, once each', MS.every((re) => (out.match(new RegExp(re.source, 'g')) || []).length === 1) && M.patchManifest(out) === out);
+  // (0.28, the «add this repository» link of a repository of manga extensions: one filter of the app's own, two schemes, one place.)
+  const RL = /\n\s*<!-- The «add this repository» link[^\n]*-->\s*<intent-filter>[\s\S]*?<\/intent-filter>/;
+  ok('a repository\'s link (0.28): tachiyomi:// and mihon://, only their add-repo, once', (out.match(new RegExp(RL.source, 'g')) || []).length === 1 && (RL.exec(out)?.[0].match(/<data /g) || []).length === 2 && /scheme="tachiyomi" android:host="add-repo"/.test(RL.exec(out)?.[0] ?? '') && /scheme="mihon" android:host="add-repo"/.test(RL.exec(out)?.[0] ?? ''));
   ok('no permission asked anew (beyond those three)', (out.match(/<uses-permission /g) || []).length === (before.match(/<uses-permission /g) || []).length + 3);
   // (Android's matching over the result: who answers which file — disabled aliases left out.)
   const on = F.filter((f) => f.enabled);
@@ -141,10 +144,10 @@ async function manifest() {
   // (Predictive Back: the main activity alone — the in-app browser takes its Back the older way.)
   const PB = /\n {6}android:enableOnBackInvokedCallback="true"/;
   ok('predictive Back: the main activity, not the whole app', PB.test(out) && out.indexOf('enableOnBackInvokedCallback') > out.indexOf('<activity') && out.indexOf('enableOnBackInvokedCallback') < out.indexOf('</activity>') && (out.match(/enableOnBackInvokedCallback/g) ?? []).length === 1);
-  // (Capture's keep-alive service: its one line taken out too.)
-  const stripped = MS.reduce((o, re) => o.replace(re, ''), out).replace(BT, '').replace(PB, '').replace(/\n\s*<meta-data android:name="android\.app\.shortcuts"[^\n]*\/>/, '') // (the app's icon held: tests/navplaces.cjs)
+  // (Capture's keep-alive service: its one line taken out too; the file jobs' service and its Cancel.)
+  const stripped = MS.reduce((o, re) => o.replace(re, ''), out).replace(BT, '').replace(RL, '').replace(PB, '').replace(/\n\s*<meta-data android:name="android\.app\.shortcuts"[^\n]*\/>/, '') // (the app's icon held: tests/navplaces.cjs)
     // (Android TV — tests/gamepad.cjs: the launcher category, the two features, the banner.)
-    .replace(/\n\s*<category android:name="android\.intent\.category\.LEANBACK_LAUNCHER" \/>/, '').replace(/<uses-feature android:name="android\.(software\.leanback|hardware\.touchscreen)" android:required="false" \/>\n\s*/g, '').replace(' android:banner="@drawable/kt_tv_banner"', '').replace(/\n {4}<service android:name="\.KtService\$Capture"[^\n]*<\/service>/, '').replace(/\n[ \t]*<!-- open-with:start[\s\S]*?<!-- open-with:end -->/, '').replace(/\n {4}<intent><action android:name="android\.intent\.action\.VIEW" \/><data android:mimeType="\*\/\*" \/><\/intent>/, '')
+    .replace(/\n\s*<category android:name="android\.intent\.category\.LEANBACK_LAUNCHER" \/>/, '').replace(/<uses-feature android:name="android\.(software\.leanback|hardware\.touchscreen)" android:required="false" \/>\n\s*/g, '').replace(' android:banner="@drawable/kt_tv_banner"', '').replace(/\n {4}<service android:name="\.KtService\$Capture"[^\n]*<\/service>/, '').replace(/\n {4}<service android:name="\.KtFileService"[^\n]*<\/service>\n {4}<receiver android:name="\.KtFileService\$Actions"[^\n]*>/, '').replace(/\n[ \t]*<!-- open-with:start[\s\S]*?<!-- open-with:end -->/, '').replace(/\n {4}<intent><action android:name="android\.intent\.action\.VIEW" \/><data android:mimeType="\*\/\*" \/><\/intent>/, '')
     .replace(/(<data android:scheme="file" \/>\n)\s*<data android:host="\*" \/>\n(\s*<data android:mimeType="application\/octet-stream" \/>\n)((?:\s*<data android:pathPattern="[^"]*torrent" \/>\n)+)/i, (m, a, b) => `${a}${b}        <data android:pathPattern=".*\\\\.torrent" />\n        <data android:pathPattern=".*\\\\..*\\\\.torrent" />\n`);
   ok('nothing else in the manifest changed (snapshot of the output before)', stripped === before, (() => { const a = stripped.split('\n'), b = before.split('\n'); const i = a.findIndex((l, k) => l !== b[k]); return i < 0 ? 'lengths' : [i, a[i], b[i]]; })());
 }

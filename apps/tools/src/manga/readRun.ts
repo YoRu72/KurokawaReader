@@ -58,7 +58,8 @@ const RANK: PageError['why'][] = ['offline', 'needs-page', 'limited', 'silent', 
 const worse = (a: PageError | undefined, b: PageError): PageError => (a && RANK.indexOf(a.why) <= RANK.indexOf(b.why) ? a : b);
 export function errorOf(e: unknown, sourceId?: string): PageError {
   if (e instanceof PageError) { if (sourceId && !e.detail.sourceId) e.detail.sourceId = sourceId; return e; }
-  const x = e as Partial<EngineError>; if (offline()) return new PageError('offline'); return new PageError(x?.kind ? whyOf(x.kind) : 'network', x?.message, { sourceId, url: x?.detail?.url, retryAfter: x?.detail?.retryAfter });
+  // (A site that answered was reached, whatever the browser says of the connection.)
+  const x = e as Partial<EngineError>, why = x?.kind ? whyOf(x.kind) : 'network'; if (offline() && (why === 'network' || why === 'source')) return new PageError('offline'); return new PageError(why, x?.message, { sourceId, url: x?.detail?.url, retryAfter: x?.detail?.retryAfter });
 }
 
 export class ReadRun {
@@ -115,7 +116,7 @@ export class ReadRun {
       const pieces: Piece[] = []; let bad = false;
       for (const r of c.ways[w].releases) { try { pieces.push(await this.locate(c, r, signal)); } catch (e) { if (signal.aborted) return; why = worse(why, errorOf(e)); bad = true; break; } }
       if (!bad && pieces.length) { c.way = c.ways[w]; c.wayAt = w; c.pieces = pieces; this.fill(c, pieces.map((p) => p.srcs.map((_, i) => ({ name: `${i + 1}` })))); return; }
-      if (why?.why === 'offline') break;
+      if (why?.why === 'offline' && w > 1) break;
     }
     c.state = 'failed'; c.why = why ?? new PageError('gone');
   }
@@ -124,7 +125,7 @@ export class ReadRun {
   }
   private async locate(c: RunChapter, release: Release, signal: AbortSignal): Promise<Piece> {
     const places = placesInOrder(release, { sourceId: this.prefer ?? (this.cur && this.cur !== c ? this.sourceOf(this.cur) : undefined) }, this.around()); let why: PageError | undefined; const piece: Piece = { release, places, at: 0, srcs: [], lists: new Map(), fresh: null };
-    for (let i = 0; i < places.length; i++) { try { piece.srcs = await this.list(piece, i, signal); piece.at = i; return piece; } catch (e) { if (signal.aborted) throw e; why = worse(why, errorOf(e)); if (why.why === 'offline') break; } }
+    for (let i = 0; i < places.length; i++) { try { piece.srcs = await this.list(piece, i, signal); piece.at = i; return piece; } catch (e) { if (signal.aborted) throw e; why = worse(why, errorOf(e)); if (why.why === 'offline' && i > 1) break; } } // (`navigator.onLine` can be wrong: one or two more are tried.)
     throw why ?? new PageError('gone');
   }
   /** The addresses at one place; asked for once at a time. */

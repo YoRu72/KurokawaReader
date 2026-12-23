@@ -64,7 +64,11 @@ const AR_WORDS = /(?<![\p{L}\p{M}])(الجزء|الموسم|المجلد|الف�
  *  understood («الثاني بعد الألف»): no number is better than a wrong one. */
 function arabic(ws: readonly string[]): { n: number; used: number } | null {
   let n = AR_ONE[ws[0]], used = 1;
-  if (n === undefined) { n = AR_TEN[ws[0]]; if (n === undefined) return null; }
+  if (n === undefined) {
+    n = AR_TEN[ws[0]]; if (n === undefined) return null;
+    // («المئة والخامس», «المئة والخامس والعشرون».)
+    if (n === 100 && ws[1]?.startsWith('و')) { const rest = arabic([ws[1].slice(1), ...ws.slice(2)].filter(Boolean)); if (rest && rest.n < 100) return { n: 100 + rest.n, used: rest.used + (ws[1] === 'و' ? 2 : 1) }; }
+  }
   else if (n < 10) {
     const and = ws[1] === 'و' ? ws[2] : ws[1]?.startsWith('و') ? ws[1].slice(1) : undefined, tens = and ? AR_TEN[and] : undefined;
     if (/^عشره?$/.test(ws[1] ?? '')) { n += 10; used = 2; } else if (tens && tens < 100) { n += tens; used = ws[1] === 'و' ? 3 : 2; }
@@ -349,19 +353,24 @@ function* build(o: ChaptersIn): Steps<ChapterTable> {
     const { at, open } = laidOut(known); const end = at.at(-1), longest = Math.max(0, ...[...known.values()].map((ns) => Math.max(...ns)));
     const placeOf = (n: number): [string, number] | null => { if (!end) return null; if (n < 1) return [at[0].volume, n]; const x = at.find((v) => n <= v.before + v.count) ?? (open ? end : undefined); return x ? [x.volume, n - x.before] : null; };
     for (const l of lists) {
-      if (again.has(l)) continue; const ns = [...numbersOf(l)].filter((n) => n >= 1), top = Math.max(0, ...ns), said = l.filter((r) => r.volume && r.n != null), unsaid = l.filter((r) => !r.volume && r.n != null);
+      if (again.has(l)) continue; const ns = [...numbersOf(l)].filter((n) => n >= 1), top = Math.max(0, ...ns), said = l.filter((r) => r.volume && r.n != null), unsaid = l.filter((r) => !r.volume && (r.n != null || r.range));
       const here = said.filter((r) => placeOf(r.n!)?.[0] === r.volume && placeOf(r.n!)![1] !== r.n).length, own = said.filter((r) => known.get(r.volume!)?.has(r.n!)).length;
       const through = top > longest && ns.length >= top * 0.9 && here >= own;
-      for (const r of through ? l : unsaid) { const p = through && r.n != null ? placeOf(r.n) : null; if (p) [r.volume, r.n] = p; else if (r.n != null || !r.volume) { r.apart = true; if (through && r.n != null) delete r.volume; } }
+      for (const r of through ? l : unsaid) {
+        if (r.range) { const a = through ? placeOf(r.range[0]) : null, b = through ? placeOf(r.range[1]) : null; if (a && b && a[0] === b[0]) { r.volume = a[0]; r.range = [a[1], b[1]]; } else { r.apart = true; delete r.volume; } continue; }
+        const p = through && r.n != null ? placeOf(r.n) : null; if (p) [r.volume, r.n] = p; else if (r.n != null || !r.volume) { r.apart = true; if (through && r.n != null) delete r.volume; }
+      }
     }
     // (New chapters in no volume yet, in a list that starts again: they go on after its last volume.)
-    for (const l of again) { const last = inOrder(books.get(l)!).at(-1), top = last ? Math.max(...last[1]) : 0; const loose = l.filter((r) => !r.volume && r.n != null); if (last && loose.length && loose.every((r) => r.n! >= top)) for (const r of loose) if (r.n! > top) r.volume = last[0]; }
+    for (const l of again) { const last = inOrder(books.get(l)!).at(-1), top = last ? Math.max(...last[1]) : 0; const loose = l.filter((r) => !r.volume && r.n != null); if (last && loose.length && loose.every((r) => r.n! >= top)) { for (const r of loose) if (r.n! > top) r.volume = last[0]; } if (last) for (const r of l) if (r.range && !r.volume && r.range[0] > top) r.volume = last[0]; }
   } else if (again.size) {
     // The other way round: numbers that start again, in a work that counts through. Laid on its volumes where they reach.
     const span = new Map<string, [number, number]>(); for (const l of running) for (const [v, ns] of books.get(l)!) { const s = span.get(v), lo = Math.min(...ns), hi = Math.max(...ns); span.set(v, s ? [Math.min(s[0], lo), Math.max(s[1], hi)] : [lo, hi]); }
     const lastV = [...span.keys()].sort((a, b) => volNo(b) - volNo(a))[0];
     for (const l of again) {
       const fits = [...books.get(l)!].every(([v, ns]) => { const s = span.get(v); return !!s && Math.min(...ns) >= 1 && (v === lastV || Math.max(...ns) <= s[1] - s[0] + 1); });
+      // (A file of several chapters counts as they do: «Vol.3 Ch.5-9» is 25 to 29, or it stands apart with them.)
+      for (const r of l) if (r.volume && r.range) { const s = span.get(r.volume), by = s ? s[0] - 1 : 0; if (fits && s && r.range[0] >= 1 && (r.volume === lastV || r.range[1] <= s[1] - by)) r.range = [r.range[0] + by, r.range[1] + by]; else r.apart = true; }
       for (const r of l) if (r.volume && r.n != null) { if (fits) r.n += span.get(r.volume)![0] - 1; else r.apart = true; }
     }
   }

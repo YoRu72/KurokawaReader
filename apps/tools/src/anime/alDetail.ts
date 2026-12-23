@@ -1,8 +1,8 @@
-// A show's further facts from AniList, fetched after its page is up (one request, kept for the session): its other
+// A show's further facts from AniList, asked for with its page (anime/showQuery.ts; anilist.ts moreOf): its other
 // titles, tags (spoilers marked), how its watchers rate and keep it, its related works with covers (the anime apart
 // from the manga and novels), its characters with their voice actors (names only — no pictures of real people), and
 // what AniList's users recommend beside it. Its discussion threads and their comments are read on demand.
-import { gql, myList } from '../anilist';
+import { gql, moreOf, myList, type Anime, type Net } from '../anilist';
 
 export interface TitleRow { kind: 'native' | 'romaji' | 'english' | 'synonyms'; value: string }
 export interface DetailTag { name: string; rank: number; spoiler: boolean }
@@ -14,21 +14,13 @@ export interface Character { id: number; name: string; native?: string; image?: 
 export interface Rec { id: number; title: string; cover?: string; banner?: string; color?: string; format?: string; year?: number; score?: number; weight: number }
 export interface Detail { titles: TitleRow[]; tags: DetailTag[]; status: StatusSlice[]; scores: ScoreBucket[]; related: Related[]; adaptations: Related[]; characters: Character[]; recs: Rec[] }
 
-const VA = 'id name { full native }';
-const DETAIL_QUERY = `query ($id: Int) { Media(id: $id, type: ANIME) { id title { romaji english native userPreferred } synonyms
-  tags { name rank isMediaSpoiler isGeneralSpoiler }
-  stats { statusDistribution { status amount } scoreDistribution { score amount } }
-  relations { edges { relationType(version: 2) node { id type format status seasonYear averageScore siteUrl title { userPreferred romaji english native } coverImage { large } startDate { year } } } }
-  characters(sort: [ROLE, RELEVANCE, ID], perPage: 25) { edges { role node { id siteUrl favourites name { full native } image { large medium } } ja: voiceActors(language: JAPANESE, sort: [RELEVANCE, ID]) { ${VA} } en: voiceActors(language: ENGLISH, sort: [RELEVANCE, ID]) { ${VA} } } }
-  recommendations(sort: [RATING_DESC, ID], perPage: 16) { nodes { rating mediaRecommendation { id type isAdult format seasonYear averageScore title { userPreferred romaji } coverImage { large color } } } } } }`;
-
 type RawTitle = { romaji?: string | null; english?: string | null; native?: string | null; userPreferred?: string | null };
 type RawVa = { id: number; name?: { full?: string | null; native?: string | null } | null };
 export type RawDetail = {
   title?: RawTitle; synonyms?: string[] | null;
   tags?: { name: string; rank?: number | null; isMediaSpoiler?: boolean; isGeneralSpoiler?: boolean }[] | null;
   stats?: { statusDistribution?: { status: string; amount: number }[] | null; scoreDistribution?: { score: number; amount: number }[] | null } | null;
-  relations?: { edges?: { relationType?: string | null; node?: { id: number; type?: string | null; format?: string | null; status?: string | null; seasonYear?: number | null; averageScore?: number | null; siteUrl?: string | null; title?: RawTitle; coverImage?: { large?: string | null } | null; startDate?: { year?: number | null } | null } | null }[] | null } | null;
+  relations?: { edges?: { relationType?: string | null; node?: { id: number; type?: string | null; format?: string | null; status?: string | null; seasonYear?: number | null; averageScore?: number | null; siteUrl?: string | null; title?: RawTitle; coverImage?: { large?: string | null } | null; startDate?: { year?: number | null } | null; /** The works related to this one (few fields: anime/showQuery.ts). */ relations?: { edges?: { relationType?: string | null; node?: { id: number; type?: string | null; format?: string | null; status?: string | null; seasonYear?: number | null; startDate?: { year?: number | null } | null; title?: RawTitle } | null }[] | null } | null } | null }[] | null } | null;
   characters?: { edges?: { role?: string | null; node?: { id: number; siteUrl?: string | null; favourites?: number | null; name?: { full?: string | null; native?: string | null } | null; image?: { large?: string | null; medium?: string | null } | null } | null; ja?: RawVa[] | null; en?: RawVa[] | null }[] | null } | null;
   recommendations?: { nodes?: { rating?: number | null; mediaRecommendation?: { id: number; type?: string | null; isAdult?: boolean | null; bannerImage?: string | null; format?: string | null; seasonYear?: number | null; averageScore?: number | null; title?: RawTitle; coverImage?: { large?: string | null; color?: string | null } | null } | null }[] | null } | null;
 };
@@ -92,13 +84,8 @@ export function toDetail(m: RawDetail, primary: string, selfId: number, adult = 
   return { titles: titleRows(m.title, m.synonyms, primary), tags, status, scores, related, adaptations, characters, recs: weighRecs([m], new Set([selfId]), adult) };
 }
 
-const kept = new Map<number, Promise<Detail>>();
-/** The show's further facts, once a session (a failure is not kept, so the next visit asks again). */
-export function detailOf(id: number, primary: string, adult = false): Promise<Detail> {
-  let p = kept.get(id);
-  if (!p) { p = gql<{ Media: RawDetail }>(DETAIL_QUERY, { id }, true, false, { prio: 2 }).then((d) => toDetail(d.Media ?? {}, primary, id, adult)); p.catch(() => kept.delete(id)); kept.set(id, p); }
-  return p;
-}
+/** The show's further facts: those that came with its page, or asked for now. */
+export const detailOf = async (id: number, primary: string, adult = false, net?: Net): Promise<Detail> => toDetail(await moreOf(id, net), primary, id, adult);
 
 /* ---------- discussion threads (read-only) ---------- */
 export interface Thread { id: number; title: string; body: string; replies: number; views: number; sticky: boolean; locked: boolean; at: number; by: string; url: string }
@@ -108,8 +95,8 @@ const COMMENTS_QUERY = `query ($id: Int, $page: Int) { Page(page: $page, perPage
 type RawThread = { id: number; title?: string; body?: string | null; replyCount?: number; viewCount?: number; isLocked?: boolean; isSticky?: boolean; createdAt?: number; siteUrl?: string | null; user?: { name?: string } | null };
 type RawComment = { id: number; comment?: string | null; likeCount?: number; createdAt?: number; user?: { name?: string } | null; childComments?: RawComment[] | null };
 
-export async function threadsOf(mediaId: number, page = 1): Promise<{ threads: Thread[]; more: boolean }> {
-  const d = await gql<{ Page: { pageInfo?: { hasNextPage?: boolean }; threads?: RawThread[] | null } }>(THREADS_QUERY, { id: mediaId, page }, true, false, { prio: 2 });
+export async function threadsOf(mediaId: number, page = 1, net?: Net): Promise<{ threads: Thread[]; more: boolean }> {
+  const d = await gql<{ Page: { pageInfo?: { hasNextPage?: boolean }; threads?: RawThread[] | null } }>(THREADS_QUERY, { id: mediaId, page }, true, false, net);
   const threads = (d.Page?.threads ?? []).filter((x) => x?.id).map((x) => ({ id: x.id, title: (x.title ?? '').trim(), body: x.body ?? '', replies: x.replyCount ?? 0, views: x.viewCount ?? 0, sticky: !!x.isSticky, locked: !!x.isLocked, at: x.createdAt ?? 0, by: x.user?.name ?? '', url: x.siteUrl || `https://anilist.co/forum/thread/${x.id}` }));
   return { threads, more: !!d.Page?.pageInfo?.hasNextPage };
 }
@@ -122,8 +109,8 @@ export function flattenComments(xs: RawComment[] | null | undefined, depth = 0, 
   }
   return out;
 }
-export async function commentsOf(threadId: number, page = 1): Promise<{ comments: Comment[]; more: boolean }> {
-  const d = await gql<{ Page: { pageInfo?: { hasNextPage?: boolean }; threadComments?: RawComment[] | null } }>(COMMENTS_QUERY, { id: threadId, page }, true, false, { prio: 2 });
+export async function commentsOf(threadId: number, page = 1, net?: Net): Promise<{ comments: Comment[]; more: boolean }> {
+  const d = await gql<{ Page: { pageInfo?: { hasNextPage?: boolean }; threadComments?: RawComment[] | null } }>(COMMENTS_QUERY, { id: threadId, page }, true, false, net);
   return { comments: flattenComments(d.Page?.threadComments), more: !!d.Page?.pageInfo?.hasNextPage };
 }
 
@@ -158,13 +145,15 @@ export function seedsOf(list: { id: number; entry?: { status: string; score: num
 }
 let forYouP: Promise<Rec[]> | null = null;
 /** What AniList's users recommend beside the shows on the signed-in user's list, weighed together; nothing already on
- *  the list (any state). Once a session. */
-export function forYou(adult = false): Promise<Rec[]> {
+ *  the list (any state). Once a session. `mine`: the list, when the page asks for it anyway. */
+export function forYou(adult = false, mine?: () => Promise<Anime[]>): Promise<Rec[]> {
   forYouP ??= (async () => {
-    const list = await myList(undefined, { prio: 2 }); const ids = seedsOf(list); if (!ids.length) return [];
+    const list = await (mine?.() ?? myList(undefined, { prio: 2 })); const ids = seedsOf(list); if (!ids.length) return [];
     const d = await gql<{ Page: { media: RawDetail[] } }>(SEED_QUERY, { ids }, true, false, { prio: 2 });
     return weighRecs(d.Page?.media ?? [], new Set(list.map((a) => a.id)), adult).slice(0, 24);
   })();
-  forYouP.catch(() => { forYouP = null; });
-  return forYouP;
+  const p = forYouP; p.catch(() => { if (forYouP === p) forYouP = null; });
+  return p;
 }
+// (Another account: its own list's.)
+if (typeof window !== 'undefined') window.addEventListener('kt-al-account', () => { forYouP = null; });

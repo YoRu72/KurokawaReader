@@ -9,6 +9,7 @@ import { getSettings, updateSettings } from '../settings';
 import { getEngine, isVideo } from '../engine';
 import type { Task } from '../engine/types';
 import { forgetPlayerOpen } from '../player/returnTo';
+import { casting } from '../cast/active';
 import type { ServerPlay } from '../video/mediaServer';
 
 type PlayOpts = { task?: Task; fileIndex?: number; localPath?: string; playlist?: { url: string; name: string; localPath?: string; task?: Task; fileIndex?: number; meta?: Task['meta']; subtitles?: PlayOpts['subtitles']; startAt?: number; server?: ServerPlay; /** Its address asked only when it plays (its url a `kt-lazy:` stub). */ resolve?: () => Promise<string>; /** Its lasting id (player/source.ts memKey). */ memKey?: string }[]; meta?: Task['meta']; /** The file's lasting id when its address is not one (player/source.ts). */ memKey?: string;
@@ -30,9 +31,11 @@ export async function openPlayer(url: string, name: string, opts: PlayOpts = {})
 async function openPlayerNow(url: string, name: string, opts: PlayOpts): Promise<void> {
   // (One question at most: the hand-over's own chooser — the app's own player or the outside way — asks it, with the
   // default for this kind of video; «Watch videos with» in Settings feeds that default. No second sheet before it.)
-  const how: 'app' | 'external' = canPlayExternally() && getSettings().playerWith !== 'app' ? 'external' : 'app';
+  const how: 'app' | 'external' = !casting() && canPlayExternally() && getSettings().playerWith !== 'app' ? 'external' : 'app';
   // (A video opened from a folder: its folder's other videos become the queue, in name order, when the player's setting says.)
   if (!opts.playlist && opts.localPath && !opts.task) { try { const { getPrefs } = await import('../player/prefs'); if (getPrefs().autoQueueFolder !== false) { const { siblingFiles, localFileUrl } = await import('../player/files'); const sibs = (await siblingFiles(opts.localPath)).filter((p) => /\.(mkv|mp4|m4v|webm|avi|mov|wmv|flv|ts|m2ts|mts|mpg|mpeg|ogv|3gp)$/i.test(p)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); if (sibs.length > 1 && sibs.includes(opts.localPath)) { const pl = []; for (const p of sibs) { const u = p === opts.localPath ? url : await localFileUrl(p); if (u) pl.push({ url: u, name: p.split('/').pop() ?? p, localPath: p }); } if (pl.length > 1) opts = { ...opts, playlist: pl }; } } } catch { /* alone */ } }
+  // (A file moved or renamed since it was watched: its place comes with it, before it opens.)
+  await import('../player/followFile').then((f) => f.beforePlay({ url, name, ...opts })).catch(() => undefined);
   if (how === 'external') {
     // (Another app: the player for this kind of source, the relay when the source needs headers, subtitles and the
     // start handed over, and what the app tells back fed to the same «watched» hook — src/player/external.)
@@ -50,6 +53,8 @@ async function openPlayerNow(url: string, name: string, opts: PlayOpts): Promise
 async function inApp(url: string, name: string, opts: PlayOpts): Promise<void> {
   if (!url && opts.inAppUrl) { try { url = await opts.inAppUrl(); } catch (e) { const why = String((e as Error).message ?? e); if (opts.start && !opts.start.cancelled) { opts.start.fail(why, { retry: opts.retry, another: opts.another ?? opts.after }); return; } toast(why, 'error'); return; } }
   if (opts.start?.cancelled) return;
+  // (A television plays: what is opened goes to it, without a player here — src/cast.)
+  if (casting() && !opts.forCaller) { const { start: _s, retry: _r, ...rest } = opts; void _s; void _r; (await import('../player/player')).openPlayer({ url, name, ...rest }); return; }
   // (Where it goes back to — the app's own player only, not another app's, nor a video handed in by another app.)
   if (!opts.forCaller) await import('../player/returnTo').then((r) => r.notePlayerOpen(opts.task?.meta ?? opts.meta)).catch(() => undefined);
   if (!getSettings().addons.includes('player')) {

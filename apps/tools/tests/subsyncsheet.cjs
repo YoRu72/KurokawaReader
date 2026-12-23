@@ -5,7 +5,8 @@
 // working (the app's own bar, the button off), «moved by +0.84 s» (the delay set, mpv told, a toast with Undo, the
 // row's Undo puts it back), «already in sync» on a second tap, «could not sync» on silence (nothing changed), «not
 // available» for a picture subtitle (mpv's PGS); the manual delay ±60 s in 0.05 s steps that repeat while held;
-// targets ≥ 40 px (computer) / 48 px (phone), nothing yellow, amber or orange. Shots only with --shots <dir>.
+// targets ≥ 40 px (computer) / 48 px (phone), nothing yellow, amber or orange. Then the same on a stream (a link, no
+// file). Shots only with --shots <dir>; --stream: that part alone.
 const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os'); const http = require('node:http'); const { execFileSync } = require('node:child_process');
 const DIST = path.join(__dirname, '..', 'dist');
 const argv = process.argv.slice(2); const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
@@ -47,42 +48,44 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', '', '[V4+ Styles]', 'Format:
   const BASE = `http://127.0.0.1:${web.address().port}`;
   const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }); const errors = [];
 
-  for (const kind of ['pc', 'phone']) for (const lang of ['en', 'ar']) {
+  const stub = ([k, l, base]) => {
+    // (ffmpeg stubbed: a stretch of sound asked for as raw samples is fetched from the test, a subtitle taken out is
+    // the test's ASS; the «file» kept here by its temporary name. `__hold`: the run waits until released.)
+    const files = new Map(); window.__ff = []; window.__mode = 'speech'; window.__calls = [];
+    const ffmpeg = async (o) => {
+      window.__ff.push(o.args); if (window.__hold && (await new Promise((r) => { window.__release = r; })) === 'cancel') return { code: 255, log: '' }; if (window.__refuse) return { code: 1, log: '[https @ 0x55] HTTP error 403 Forbidden\nError opening input files: Server returned 403 Forbidden (access denied)\n' };
+      const out = o.args[o.args.length - 1]; const a = o.args;
+      if (a.includes('s16le')) { const ss = a[a.indexOf('-ss') + 1], t = a[a.indexOf('-t') + 1]; files.set(out, new Uint8Array(await (await fetch(`${base}/synth?ss=${ss}&t=${t}&mode=${window.__mode}`)).arrayBuffer())); }
+      else if (a.includes('-c:s')) files.set(out, new Uint8Array(await (await fetch(`${base}/sub.ass`)).arrayBuffer()));
+      return { code: 0, log: '' };
+    };
+    const writeTemp = async (n) => `/tmp/kt/${n}`;
+    const ffmpegCancel = async () => { window.__cancels = (window.__cancels ?? 0) + 1; window.__release?.('cancel'); };
+    if (k === 'pc') {
+      localStorage.setItem('kt.pc.starter', '1');
+      window.kurokawaTools = new Proxy({ platform: 'desktop', available: true, os: 'linux', list: async () => [], onTasks: () => () => {}, ffmpeg, ffmpegCancel, writeTemp, ffprobe: async () => ({ streams: [] }), ffmpegAvailable: async () => ({ ok: true }),
+        siblings: async (p0) => [p0.replace(/\.webm$/, '.srt')],
+        readFile: async (p0) => { if (files.has(p0)) return files.get(p0).buffer; if (p0.endsWith('.srt')) return (await fetch(`${base}/sub.srt`)).arrayBuffer(); throw new Error('none'); } },
+      { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => undefined) });
+    } else {
+      const listeners = {}; window.__emit = (ev, d) => (listeners[ev] || []).forEach((f) => f(d));
+      const plugin = new Proxy({ addListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); return { remove: () => undefined }; }, list: async () => ({ tasks: [] }),
+        packStatus: async () => ({ python: { version: null, size: 0 }, ffmpeg: { version: '1', size: 1 }, mpv: { version: 'm1', size: 1 }, abi: 'arm64-v8a' }),
+        mpvAvailable: async () => ({ available: true }), mpvOpen: async (o) => { window.__calls.push(['open', o.url]); }, mpvSet: async (o) => { window.__calls.push(['set', o.name, o.value]); }, mpvCommand: async (o) => { window.__calls.push(['cmd', ...o.args]); }, mpvClose: async () => undefined,
+        ffmpeg, ffmpegCancel, writeTemp: async (o) => ({ path: await writeTemp(o.name) }), ffprobe: async () => ({ json: JSON.stringify({ streams: [{ index: 0, codec_type: 'video', codec_name: 'hevc' }, { index: 1, codec_type: 'audio', codec_name: 'aac' }, { index: 2, codec_type: 'subtitle', codec_name: 'ass' }, { index: 3, codec_type: 'subtitle', codec_name: 'hdmv_pgs_subtitle' }] }) }),
+        siblings: async () => ({ paths: [] }),
+        localUrl: async (o) => (files.has(o.path) ? { url: URL.createObjectURL(new Blob([files.get(o.path)])) } : { url: `${base}/media/clip.webm` }) },
+      { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => ({})) });
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
+    }
+    if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.player.hint', '1'); localStorage.setItem('kt.player', JSON.stringify({ autoSubs: false, resume: 'never', controlsTimeout: 30 })); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', playerPauseOverlay: false, subLangs: ['en'] })); }
+  };
+  for (const kind of argv.includes('--stream') ? [] : ['pc', 'phone']) for (const lang of ['en', 'ar']) {
     const tag = `${kind} ${lang}`; const W = kind === 'pc' ? 1280 : 412;
     const ctx = await br.newContext({ viewport: kind === 'pc' ? { width: 1280, height: 800 } : { width: 412, height: 860 }, colorScheme: 'dark', hasTouch: kind !== 'pc' });
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
     const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(`${tag}: ${e.message}`));
-    await p.addInitScript(([k, l, base]) => {
-      // (ffmpeg stubbed: a stretch of sound asked for as raw samples is fetched from the test, a subtitle taken out is
-      // the test's ASS; the «file» kept here by its temporary name. `__hold`: the run waits until released.)
-      const files = new Map(); window.__ff = []; window.__mode = 'speech'; window.__calls = [];
-      const ffmpeg = async (o) => {
-        window.__ff.push(o.args); if (window.__hold) await new Promise((r) => { window.__release = r; });
-        const out = o.args[o.args.length - 1]; const a = o.args;
-        if (a.includes('s16le')) { const ss = a[a.indexOf('-ss') + 1], t = a[a.indexOf('-t') + 1]; files.set(out, new Uint8Array(await (await fetch(`${base}/synth?ss=${ss}&t=${t}&mode=${window.__mode}`)).arrayBuffer())); }
-        else if (a.includes('-c:s')) files.set(out, new Uint8Array(await (await fetch(`${base}/sub.ass`)).arrayBuffer()));
-        return { code: 0, log: '' };
-      };
-      const writeTemp = async (n) => `/tmp/kt/${n}`;
-      if (k === 'pc') {
-        localStorage.setItem('kt.pc.starter', '1');
-        window.kurokawaTools = new Proxy({ platform: 'desktop', available: true, os: 'linux', list: async () => [], onTasks: () => () => {}, ffmpeg, writeTemp, ffprobe: async () => ({ streams: [] }), ffmpegAvailable: async () => ({ ok: true }),
-          siblings: async (p0) => [p0.replace(/\.webm$/, '.srt')],
-          readFile: async (p0) => { if (files.has(p0)) return files.get(p0).buffer; if (p0.endsWith('.srt')) return (await fetch(`${base}/sub.srt`)).arrayBuffer(); throw new Error('none'); } },
-        { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => undefined) });
-      } else {
-        const listeners = {}; window.__emit = (ev, d) => (listeners[ev] || []).forEach((f) => f(d));
-        const plugin = new Proxy({ addListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); return { remove: () => undefined }; }, list: async () => ({ tasks: [] }),
-          packStatus: async () => ({ python: { version: null, size: 0 }, ffmpeg: { version: '1', size: 1 }, mpv: { version: 'm1', size: 1 }, abi: 'arm64-v8a' }),
-          mpvAvailable: async () => ({ available: true }), mpvOpen: async (o) => { window.__calls.push(['open', o.url]); }, mpvSet: async (o) => { window.__calls.push(['set', o.name, o.value]); }, mpvCommand: async (o) => { window.__calls.push(['cmd', ...o.args]); }, mpvClose: async () => undefined,
-          ffmpeg, writeTemp: async (o) => ({ path: await writeTemp(o.name) }), ffprobe: async () => ({ json: JSON.stringify({ streams: [{ index: 0, codec_type: 'video', codec_name: 'hevc' }, { index: 1, codec_type: 'audio', codec_name: 'aac' }, { index: 2, codec_type: 'subtitle', codec_name: 'ass' }, { index: 3, codec_type: 'subtitle', codec_name: 'hdmv_pgs_subtitle' }] }) }),
-          siblings: async () => ({ paths: [] }),
-          localUrl: async (o) => (files.has(o.path) ? { url: URL.createObjectURL(new Blob([files.get(o.path)])) } : { url: `${base}/media/clip.webm` }) },
-        { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => ({})) });
-        window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
-      }
-      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.player.hint', '1'); localStorage.setItem('kt.player', JSON.stringify({ autoSubs: false, resume: 'never', controlsTimeout: 30 })); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', playerPauseOverlay: false, subLangs: ['en'] })); }
-    }, [kind, lang, BASE]);
+    await p.addInitScript(stub, [kind, lang, BASE]);
     await p.goto(`${BASE}/#/`); await p.waitForTimeout(800);
     const file = '/videos/Lantern Grove 01.webm';
     for (let i = 0; i < 5; i++) { await p.evaluate(([u, f]) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Lantern Grove 01', path: f } })), [`${BASE}/media/clip.webm`, file]); if (await p.waitForSelector('.kt-player', { timeout: 3000 }).then(() => true, () => false)) break; }
@@ -188,6 +191,56 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', '', '[V4+ Styles]', 'Format:
       await tracks(true); await sleep(300); await openSheet(); r = await row();
       ok(`${tag}: a picture subtitle — «not available», the button off`, r && !r.hidden && r.state === 'picture' && r.disabled && !r.lineHidden, r);
       await shot('sync-picture');
+    }
+    await ctx.close();
+  }
+  // ---- a stream (a link with headers, no file here — streamSound.ts): the row under a subtitle from outside only, the
+  // wait for 20 s ahead, working with the stream's own headers, the picture's room running out, moved, refused; and the
+  // automatic run, quiet until it has something to say, not on mobile data.
+  for (const kind of ['phone', 'pc']) for (const lang of kind === 'pc' ? ['en'] : ['en', 'ar']) {
+    const tag = `${kind} ${lang} stream`; const ctx = await br.newContext({ viewport: kind === 'pc' ? { width: 1440, height: 900 } : { width: 412, height: 915 }, deviceScaleFactor: SHOTS && kind !== 'pc' ? 2 : 1, colorScheme: 'dark', hasTouch: kind !== 'pc' });
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+    const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(`${tag}: ${e.message}`));
+    await p.addInitScript(stub, [kind, lang, BASE]); await p.goto(`${BASE}/#/`); await p.waitForTimeout(800);
+    const URL0 = `${BASE}/media/clip.webm`; const shot = async (name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `stream-${name}-${kind}-${lang}.png`) }); };
+    const play = async (name) => { await p.evaluate(([u, n]) => { window.__ff.length = 0; window.__cancels = 0; window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: n, headers: { Referer: 'https://site.example/', 'User-Agent': 'Player/1' } } })); }, [`${URL0}?${encodeURIComponent(name)}`, name]); await p.waitForSelector('.kt-player', { timeout: 6000 }).catch(() => undefined);
+      if (kind === 'phone') { await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 6000 }).catch(() => null); await p.evaluate(() => { const e = window.__emit; e('mpv', { prop: 'duration', value: 60 }); e('mpv', { event: 'loaded' }); e('mpv', { prop: 'track-list', value: JSON.stringify([{ id: 1, type: 'video', codec: 'hevc', selected: true }, { id: 1, type: 'audio', lang: 'jpn', codec: 'aac', selected: true }]) }); e('mpv', { prop: 'time-pos', value: 1 }); e('mpv', { prop: 'pause', value: false }); }); }
+      else await p.waitForFunction(() => document.querySelector('.kt-video')?.duration > 50, null, { timeout: 15000 }).catch(() => undefined); await sleep(600); };
+    const ahead = (v) => p.evaluate((x) => window.__emit('mpv', { prop: 'demuxer-cache-time', value: x }), v);
+    const drop = (name) => p.evaluate(async ([n, b]) => { const f = new File([await (await fetch(`${b}/sub.srt`)).text()], n); const d = new DataTransfer(); d.items.add(f); document.querySelector('.kt-player').dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); }, [name, BASE]);
+    const leave = async () => { await p.evaluate(() => { document.querySelectorAll('.sheet, .sheet-scrim, .toast').forEach((x) => x.remove()); document.querySelector('.kt-player')?.dispatchEvent(new CustomEvent('kt-close')); }); await sleep(500); };
+    const ffs = () => p.evaluate(() => window.__ff.filter((a) => a.includes('s16le')));
+    const headersOk = (a) => !!a && a[a.indexOf('-user_agent') + 1] === 'Player/1' && a[a.indexOf('-headers') + 1] === 'Referer: https://site.example/\r\n' && a[a.indexOf('-i') + 1].startsWith(URL0);
+    if (kind === 'pc') {
+      await play('Lantern Grove 02'); await drop('Lantern Grove 02.srt'); await sleep(700);
+      const panel = async () => { if (!(await p.$('.pcx-subpanel'))) { await p.mouse.move(640, 300); await p.mouse.move(660, 320); await p.evaluate(() => document.querySelector('[data-ctl="subs-menu"]')?.click()); } await p.waitForSelector('.pcx-subpanel', { timeout: 5000 }).catch(() => undefined); await sleep(250); };
+      const v = () => p.evaluate(() => { const x = document.querySelector('.pcx-sp-verdict'); return x ? { phase: x.dataset.phase, text: x.textContent, btns: x.querySelectorAll('.pcx-sp-use').length } : null; }); const menu = async () => { await panel(); await p.click('.pcx-sp-syncbtn'); await sleep(350); return p.evaluate(() => { const b = document.querySelectorAll('.pcx-sp-mi')[1]; return { off: b.disabled, text: b.textContent }; }); };
+      const at = (ph) => p.waitForFunction((x) => document.querySelector('.pcx-sp-verdict')?.dataset.phase === x, ph, { timeout: 20000 }).then(() => true, () => false);
+      const m = await menu(); ok(`${tag}: «Auto sync» can be pressed for a subtitle from outside`, !m.off, m); await shot('ready');
+      await p.evaluate(() => { window.__hold = true; }); await p.evaluate(() => document.querySelectorAll('.pcx-sp-mi')[1].click()); ok(`${tag}: working`, await at('working')); await p.waitForFunction(() => window.__ff.length > 0, null, { timeout: 5000 }).catch(() => undefined); await sleep(600); await shot('working');
+      ok(`${tag}: ffmpeg reads the link with the stream's headers`, headersOk((await ffs())[0]), (await ffs())[0]);
+      await p.evaluate(() => { window.__hold = false; window.__release?.(); }); const done = await at('synced'); const d = await p.evaluate(() => document.querySelector('.kt-player')._kt.subDelay); ok(`${tag}: done — ${d} s`, done && Math.abs(d - SHIFT) <= 0.08, { v: await v(), d }); await sleep(250); await shot('done');
+      await p.evaluate(() => { window.__refuse = true; }); await menu(); await p.evaluate(() => document.querySelectorAll('.pcx-sp-mi')[1].click()); const no = await at('refused'); const n = (await ffs()).length; ok(`${tag}: refused — said, «Sync manually» only, one request`, no && (await v()).btns === 1 && n === 2, { v: await v(), n }); await sleep(250); await shot('refused');
+      await menu(); await p.evaluate(() => document.querySelectorAll('.pcx-sp-mi')[1].click()); await sleep(900); ok(`${tag}: pressed again — the server is not asked again`, (await ffs()).length === n && (await v()).phase === 'refused', { n: (await ffs()).length });
+      await ctx.close(); continue;
+    }
+    const openSheet = async () => { await p.evaluate(() => { document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()); document.querySelector('.kt-player')?.classList.remove('hide-ui'); document.querySelector('.kt-top [data-icon="subtitles"]')?.click(); }); await p.waitForSelector('.sheet .kt-subtab[data-tab="delay"]', { timeout: 6000 }).catch(() => undefined); await p.evaluate(() => document.querySelector('.sheet .kt-subtab[data-tab="delay"]')?.click()); await p.waitForSelector('.sheet .kt-sync:not([hidden])', { timeout: 6000 }).catch(() => undefined); await sleep(400); };
+    const row = () => p.evaluate(() => { const x = document.querySelector('.sheet .kt-sync'); if (!x) return null; const b = x.querySelector('.kt-sync-speech'); return { hidden: x.hidden, state: x.dataset.state, off: b.disabled, h: b.getBoundingClientRect().height, line: x.querySelector('.kt-sync-line').textContent, hint: x.querySelector('small').textContent, wide: x.scrollWidth > x.clientWidth + 1 }; });
+    const show = () => p.evaluate(() => document.querySelector('.sheet .kt-sync')?.scrollIntoView({ block: 'center' })); const at = (st) => p.waitForFunction((x) => document.querySelector('.sheet .kt-sync')?.dataset.state === x, st, { timeout: 20000 }).then(() => true, () => false);
+    await play('Lantern Grove 02'); await drop('Lantern Grove 02.srt'); await sleep(700); await ahead(6); await openSheet(); await show(); let q = await row();
+    ok(`${tag}: the row is there for a subtitle from outside, its hint says it reads a little of the stream, ≥ 48 px`, q && !q.hidden && !q.off && q.h >= 47.5 && !q.wide && q.hint.length > 40, q); await sleep(250); await shot('ready');
+    await p.evaluate(() => { window.__hold = true; }); await p.click('.sheet .kt-sync-speech'); await at('working'); await sleep(700); q = await row(); const waiting = q.line; ok(`${tag}: 6 s loaded ahead — it waits, nothing asked of the server`, q.state === 'working' && (await ffs()).length === 0 && q.line.length > 10, q); await shot('waiting');
+    await ahead(40); await p.waitForFunction(() => window.__ff.length > 0, null, { timeout: 5000 }).catch(() => undefined); await sleep(200); q = await row(); ok(`${tag}: 40 s ahead — reading, with the stream's headers`, q.state === 'working' && q.line !== waiting && headersOk((await ffs())[0]), { q, a: (await ffs())[0] }); await shot('working');
+    await ahead(3); await p.waitForFunction(() => window.__cancels > 0, null, { timeout: 5000 }).catch(() => undefined); await sleep(700); q = await row(); ok(`${tag}: under 5 s ahead — ffmpeg stopped, it waits again`, (await p.evaluate(() => window.__cancels)) === 1 && q.line === waiting, q);
+    await p.evaluate(() => { window.__hold = false; }); await ahead(45); const moved = await at('moved'); const d = await p.evaluate(() => document.querySelector('.kt-player')._kt.subDelay); ok(`${tag}: done — ${d} s`, moved && Math.abs(d - SHIFT) <= 0.08, { q: await row(), d }); await show(); await sleep(250); await shot('done');
+    await p.evaluate(() => { window.__refuse = true; document.querySelectorAll('.toast').forEach((x) => x.remove()); }); const n0 = (await ffs()).length; await p.click('.sheet .kt-sync-speech'); const no = await at('refused'); q = await row(); ok(`${tag}: refused — said, the button off, asked once`, no && q.off && q.line.length > 10 && !q.wide && (await ffs()).length === n0 + 1, { q, n: (await ffs()).length - n0 }); await show(); await sleep(250); await shot('refused'); await leave();
+    if (lang === 'en') {
+      // (the automatic run: quiet, then offered; on mobile data not at all; leaving stops ffmpeg)
+      await p.evaluate(() => { window.__refuse = false; localStorage.setItem('kt.player.subs.v1', JSON.stringify({ autoSync: true })); localStorage.removeItem('kt.player.memory'); }); await p.reload(); await p.waitForTimeout(800);
+      await p.evaluate(() => { Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: 'cellular' } }); }); await play('Lantern Grove 03'); await ahead(40); await drop('Lantern Grove 03.srt'); await sleep(2500); ok(`${tag}: by itself, on mobile data with «Wi-Fi only» — not read`, (await ffs()).length === 0); await leave();
+      await p.evaluate(() => { Object.defineProperty(navigator, 'connection', { configurable: true, value: { type: 'wifi' } }); window.__hold = true; }); await play('Lantern Grove 04'); await ahead(40); await drop('Lantern Grove 04.srt'); await p.waitForFunction(() => window.__ff.length > 0, null, { timeout: 8000 }).catch(() => undefined);
+      ok(`${tag}: by itself on Wi-Fi — read, nothing said meanwhile`, (await ffs()).length === 1 && !(await p.$('.kt-sv')), await ffs()); await p.evaluate(() => { window.__hold = false; window.__release?.(); }); const offer = await p.waitForSelector('.kt-sv[data-phase="offer"], .kt-sv[data-phase="synced"]', { timeout: 15000 }).then(() => true, () => false); await sleep(300); ok(`${tag}: a result — offered over the picture`, offer); await shot('auto-offer'); await leave();
+      await p.evaluate(() => { window.__hold = true; }); await play('Lantern Grove 05'); await ahead(40); await drop('Lantern Grove 05.srt'); await p.waitForFunction(() => window.__ff.length > 0, null, { timeout: 8000 }).catch(() => undefined); await leave(); await sleep(800); ok(`${tag}: the video left while it reads — ffmpeg cancelled`, (await p.evaluate(() => window.__cancels)) === 1 && !(await p.$('.kt-player')), await p.evaluate(() => window.__cancels));
     }
     await ctx.close();
   }

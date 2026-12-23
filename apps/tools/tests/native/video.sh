@@ -5,7 +5,8 @@
 # token, the look's flags, the read page reused by the download and the automatic run with the address when that fails,
 # one deliberate playlist flag, a run that really downloads (never yt-dlp's «only simulate»), and the yt-dlp file itself:
 # taken from the pack when newer, the newest release fetched from a loopback server (checksum, a broken file refused),
-# one update-and-retry on an extractor error, never swapped under a run.
+# one update-and-retry on an extractor error, never swapped under a run. And what a video leaves behind (KtVideoFiles):
+# found in its list's folder, only its own files deleted, a refused subtitle told and fetched alone.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd); D=$(mktemp -d); LIB=${KT_JARS:-$HOME/.cache/kt-test-jars}; mkdir -p "$LIB"
 J=$(sh "$HERE/jsonjar.sh")
@@ -46,7 +47,9 @@ printf 'import java.io.File; final class KtPacks { static String installed(andro
 printf 'import java.io.File; final class KtCookies { static File disposable(android.content.Context c, String jar) throws Exception { File f = File.createTempFile("jar", ".txt"); return f; } }' > "$D/src/KtCookies.java"
 echo 'final class KrDoh { static java.net.HttpURLConnection open(java.net.URL u) throws java.io.IOException { return (java.net.HttpURLConnection) u.openConnection(); } }' > "$D/src/KrDoh.java"
 sed 's/^package app.kurokawa.tools;//' "$HERE/../../native/android/KtYtdlp.java" > "$D/src/KtYtdlp.java"
+sed 's/^package app.kurokawa.tools;//' "$HERE/../../native/android/KtVideoFiles.java" > "$D/src/KtVideoFiles.java"
 sed 's/^package app.kurokawa.tools;//; s/^final class KtVideo/public final class KtVideo/' "$HERE/../../native/android/KtVideo.java" > "$D/src/KtVideo.java"
 cp "$HERE/VideoT.java" "$D/src/"; cd "$D"
-javac -nowarn -cp "$J" -d out $(find src -name '*.java')
-java -cp "out:$J" VideoT "$@"
+javac -encoding UTF-8 -nowarn -cp "$J" -d out $(find src -name '*.java')
+# (File names in Arabic: Java writes them only where the system speaks UTF-8.)
+LC_ALL=C.UTF-8 java -cp "out:$J" VideoT "$@"

@@ -44,19 +44,28 @@ const account = (): string => { try { return String((JSON.parse(store()?.getItem
  *  passed over — offline, for an error. */
 const READY_MS = 4000;
 let warming: Promise<void> | null = null; let warm = false;
+/** Another account than the lists were kept for: its lists let go, Discover's public rows kept. */
+function ownOnly(): void {
+  const u = account(); let was: string | null = null; try { was = store()?.getItem(UID_KEY) ?? null; } catch { /* none */ }
+  if (was !== null && was !== u) { for (const k of Object.keys(index())) if (!k.startsWith('discover:')) drop(k); saveIndex(); }
+  try { store()?.setItem(UID_KEY, u); } catch { /* none */ }
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('kt-al-account', ownOnly);
+/** What the store kept, into memory; false when it could not be read — the index then stays as it is: the lists are
+ *  there, only not to be had now. */
+async function readAll(): Promise<boolean> {
+  const all = await idbCacheAll().catch(() => null); if (!all) return false; const ix = index();
+  for (const [k, e] of all) { if (!(k in ix)) { void idbCacheDelete(k); continue; } if (!mem.has(k) && e && e.data !== undefined) mem.set(k, e.data); }
+  for (const k of Object.keys(ix)) if (!mem.has(k)) delete ix[k];
+  saveIndex(); return true;
+}
+/** The store asked again a little later, three times. */
+const again = (n = 0): void => { if (n < 3) setTimeout(() => { void readAll().then((ok) => { if (!ok) again(n + 1); }); }, 6000 * (n + 1)); };
 /** The kept lists read into memory (once a session); resolves at once after. A list is drawn from memory only. */
 export function ready(): Promise<void> {
   warming ??= (async () => {
-    const ix = index();
-    // (Another account than the lists were kept for: its lists let go, Discover's public rows kept.)
-    const u = account(); let was: string | null = null; try { was = store()?.getItem(UID_KEY) ?? null; } catch { /* none */ }
-    if (was !== null && was !== u) for (const k of Object.keys(ix)) if (!k.startsWith('discover:')) drop(k);
-    try { store()?.setItem(UID_KEY, u); } catch { /* none */ }
-    const read = idbCacheAll().then((all) => {
-      if (all) for (const [k, e] of all) { if (!(k in ix)) { void idbCacheDelete(k); continue; } if (!mem.has(k) && e && e.data !== undefined) mem.set(k, e.data); }
-      for (const k of Object.keys(ix)) if (!mem.has(k)) delete ix[k];
-      saveIndex();
-    }).catch(() => undefined);
+    index(); ownOnly();
+    const read = readAll().then((ok) => { if (!ok) again(); });
     // (A store that never answers — held by another window, a full disk — must not hold every list of the section on its
     // placeholders: the lists are then asked for, and what it kept is taken in if it comes later.)
     await Promise.race([read, new Promise<void>((r) => setTimeout(r, READY_MS))]);

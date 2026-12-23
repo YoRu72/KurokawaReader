@@ -8,5 +8,6 @@
 .mpb-step { flex: none; padding: 1px 9px; border-radius: 99px; background: var(--md-surface-container-highest); }
 .mpb p { margin: 0; font-size: 15px; line-height: 1.45; font-weight: 500; }
 .mpb small { font-size: 13px; line-height: 1.4; color: var(--md-on-surface-variant); }
-.mpb-acts { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-@media (max-width: 720px) { .mpb { flex-direction: column; align-items: stretch; } }
+.mpb-acts { flex: none; display: grid; gap: 8px; max-width: 300px; }
+.mpb-acts .btn { width: 100%; }
+@media (max-width: 720px) { .mpb { flex-direction: column; align-items: stretch; } .mpb-acts { max-width: none; grid-auto-flow: column; grid-auto-columns: 1fr; } }

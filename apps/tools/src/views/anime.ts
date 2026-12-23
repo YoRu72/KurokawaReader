@@ -114,7 +114,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   const offHover = hoverWarm(root); let idleCtl = new AbortController();
 
   /** «+ Plan» on a card of a show not on the list (the Season Guide's quick add). */
-  const planBtn = (a: Anime): HTMLElement | null => (!al.linked() || a.entry ? null : h('span', { class: 'plan-chip', role: 'button', tabindex: '0', onclick: async (e: Event) => { e.stopPropagation(); const el = e.currentTarget as HTMLElement; el.classList.add('busy'); try { const r = await al.saveOrQueue(a.id, { status: 'PLANNING', progress: 0, score: 0 }, null); a.entry = r.entry; el.replaceWith(h('span', { class: 'plan-chip done' }, icon('check'), t('statusPlanning'))); } catch (er) { toast(String((er as Error).message ?? er), 'error'); el.classList.remove('busy'); } } }, icon('plus'), t('plan')));
+  const planBtn = (a: Anime): HTMLElement | null => (!al.linked() || a.entry ? null : h('span', { class: 'plan-chip', role: 'button', tabindex: '0', onclick: async (e: Event) => { e.stopPropagation(); const el = e.currentTarget as HTMLElement; el.classList.add('busy'); try { const r = await al.planIfNew(a.id); a.entry = r.entry; el.replaceWith(h('span', { class: 'plan-chip done' }, icon('check'), statusName(r.entry.status))); } catch (er) { toast(String((er as Error).message ?? er), 'error'); el.classList.remove('busy'); } } }, icon('plus'), t('plan')));
   const draw = () => {
     drawChips(); if (bar) { bar.hooks.submit = undefined; bar.hooks.input = undefined; bar.hooks.change = undefined; bar.hooks.esc = undefined; if (current !== 'search') bar.input.value = ''; } window.clearInterval(timer); sc.stop(); stopStages?.(); stopStages = null; const my = ++token; body.replaceChildren(); body.classList.remove('dc-page');
     root.classList.toggle('dc-on', current === 'discover');
@@ -133,7 +133,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       // (Something to watch, picked at random among the 600 best known — a nudge when nothing comes to mind.)
       const lucky = h('button', { type: 'button', class: 'btn tonal small', title: t('animeLucky'), onclick: async () => { try { const r = await al.searchBy({ sort: 'POPULARITY_DESC', adult: getSettings().animeAdult }, 1 + Math.floor(Math.random() * 20)); const a = r.media[Math.floor(Math.random() * r.media.length)]; if (a) navigate(`/anime/${a.id}`); } catch (e) { toast(reasonOf(e), 'error'); } } }, icon('star'), t('animeLucky'));
       const fbadge = h('span', { class: 'af-badge', hidden: true }); const fbtn = h('button', { type: 'button', class: 'btn tonal small anime-filter-btn', onclick: () => filterSheet(f, () => { saveFilters(f); drawActive(); void run(); }) }, icon('filter'), t('animeFilters'), fbadge) as HTMLButtonElement;
-      let runs = 0; let page = 1; let all: Anime[] = []; const studioBox = h('div', { class: 'studio-box' });
+      let runs = 0; let waits = false; let page = 1; let all: Anime[] = []; const studioBox = h('div', { class: 'studio-box' });
       // (A search by words: its first show is the «Top match», large, with its sequels and prequels — views/searchTop.ts —;
       // the grid holds the rest.)
       const topBox = h('div', { class: 'top-box' }); let topN = 0; let topCtl: AbortController | null = null;
@@ -170,9 +170,9 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
         const paint = (r: { media: Anime[]; hasNext: boolean }) => { const seen = new Set(all.map((a) => a.id)); all = all.concat(r.media.filter((a) => !seen.has(a.id))); results.classList.remove('refreshing'); mw.off(); const vg = results.querySelector<VGridEl<Anime>>(':scope > .vgrid')?.vg; if (next && vg && all.length) vg.set(all.slice(topN)); else { drawTop(!!f.q); results.replaceChildren(...lead, ...(used && all.length ? [h('p', { class: 'hint small' }, t('searchShowingFor', { q: used }))] : []), studioBox, topBox, all.length ? grid(all.slice(topN)) : h('p', { class: 'empty small' }, t('noResults')), more); } more.hidden = !r.hasNext; nearEnd.again(); };
         if (!next) { page = 1; all = []; more.hidden = true; mw.off(); used = undefined; sNote.clear(); if (kept && restFor(skey)) { paint(kept.v); return; } if (kept) { paint(kept.v); sNote.refreshing(); } else if (any && results.querySelector('.vgrid, .anime-grid, .grid, .empty:not(.net-fail)')) results.classList.add('refreshing'); else results.replaceChildren(...lead, spinner()); } else { page++; mw.on(); }
         // (Still nothing after a while — AniList held for a minute, an answer that never comes —: said, with «Try again»; what comes later still takes its place.)
-        if (!next && !kept) window.setTimeout(() => { if (my !== token || mine !== runs || all.length || !(results.querySelector('.kc-grid-skel') || results.classList.contains('refreshing'))) return; results.classList.remove('refreshing'); results.replaceChildren(...lead, failBlock(slowFault(), () => void run())); }, Math.max(al.scaled(300), al.scaled(SLOW_MS) - (Date.now() - t0)));
+        if (!next && !kept) window.setTimeout(() => { if (my !== token || mine !== runs || all.length || !(results.querySelector('.kc-grid-skel') || results.classList.contains('refreshing'))) return; results.classList.remove('refreshing'); results.replaceChildren(...lead, failBlock(slowFault(waits), () => void run())); }, Math.max(al.scaled(300), al.scaled(SLOW_MS) - (Date.now() - t0)));
         const shown = () => !!kept || !!results.querySelector('.vgrid, .anime-grid, .grid');
-        const net: al.HybridNet = { signal: sc.next(), have: !!kept, onWait: (n) => { if (my === token && mine === runs && n > 0 && shown()) sNote.refreshing(); } };
+        const net: al.HybridNet = { signal: sc.next(), have: !!kept, onWait: (n) => { if (my !== token || mine !== runs) return; waits = n > 0; if (n > 0 && shown()) sNote.refreshing(); } };
         try {
           const r = await al.searchBy({ ...by, adult }, page, net); if (my !== token || mine !== runs) return; sNote.clear();
           if (!next) { used = r.used; all = []; page = 1; } paint(r);
@@ -186,7 +186,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
           const again = (ms: number, n: number) => { window.setTimeout(() => { if (my === token && mine === runs) void run(false, n, t0); }, ms); };
           if (next) { page--; mw.failed(e, tries, () => { if (my === token && mine === runs) void run(true, tries + 1); }); return; }
           // (The kept answer on screen and AniList only asked to slow down: nothing said; asked again after the pause.)
-          if (kept && busy) { sNote.refreshing(); again(Math.max(al.scaled(1500), al.alQueue.paused() + 400), tries); return; }
+          if (kept && busy) { sNote.refreshing(); again(Math.max(al.scaled(1500), al.heldFor(e) + 400), tries); return; }
           if (kept) { sNote.failed(e, false, () => void run(), skey); return; }
           // (Nothing to show: asked again by itself at 5 s — nothing said before — and at 15 s, the failure said meanwhile.)
           const wait = reaskIn(tries, t0, e); if (wait !== null && tries === 0) { again(wait, 1); return; }
@@ -266,7 +266,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
               }
             // (A page that failed leaves the later ones running: what they bring is kept for the retry.)
             } finally { if (!partial) { stopRest(); net.signal?.removeEventListener('abort', stopRest); } }
-            if (partial && partialTries++ < 3) { const again = mine; window.setTimeout(() => { if (my === token && again === loads) load(true); }, Math.max(al.scaled(3000), al.alQueue.paused() + 600)); }
+            if (partial && partialTries++ < 3) { const again = mine; window.setTimeout(() => { if (my === token && again === loads) load(true); }, Math.max(al.scaled(3000), al.heldFor() + 600)); }
             if (by !== 'FOR_YOU') return { r, partial };
             const w = await guide.taste(net).catch((e) => { if (al.faultKind(e) === 'cancelled') throw e; return new Map<string, number>(); });
             const fits: Record<number, number> = {}; for (const a of r) { try { fits[a.id] = guide.fit(a, w); } catch { fits[a.id] = 0; } }
@@ -309,7 +309,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
         timer = window.setInterval(() => { const n = Math.floor(Date.now() / 1000); box.querySelectorAll<HTMLElement>('.sched-row').forEach((row, i) => { const it = shown[i]; if (!it) return; const u = row.querySelector('.sched-until'); if (!u) return; u.textContent = it.airingAt <= n ? t('animeAiredNow') : fmtUntil(it.airingAt - n); row.classList.toggle('aired', it.airingAt <= n); }); }, 30000);
       };
       netLoad<al.AiringItem[]>({
-        host: list, signal: sc.next(), live: () => my === token, key: `schedule:${getSettings().animeAdult ? 1 : 0}`, empty: (x) => !x.length,
+        host: list, signal: sc.next(), live: () => my === token, key: `schedule:${getSettings().animeAdult ? 1 : 0}:${al.user()?.id ?? 0}`, empty: (x) => !x.length,
         ask: async (net, part) => { const now = Math.floor(Date.now() / 1000); const keep = (xs: al.AiringItem[]) => xs.filter((x) => getSettings().animeAdult || !x.media.isAdult); return keep(await al.airing(now - 6 * 3600, now + 7 * 86400, { ...net, part: (x: al.AiringItem[]) => part(keep(x)) } as al.HybridNet, getSettings().animeAdult)); },
         show: showSched,
       });

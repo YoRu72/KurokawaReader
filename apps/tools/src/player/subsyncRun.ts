@@ -8,17 +8,17 @@ import { speechOf, dialogueSpans, windowsFor, type SpeechWindow, type Span } fro
 import { parseCues } from './subs';
 
 type Run = (o: { id: string; args: string[] }) => Promise<{ code: number; log: string }>;
-export type Route = { run: Run; temp(name: string): Promise<string>; probe(path: string): Promise<{ streams?: { index: number; codec_type: string; codec_name?: string }[] } | null>; remove?(p: string): Promise<unknown>; phone: boolean };
+export type Route = { run: Run; temp(name: string): Promise<string>; probe(path: string): Promise<{ streams?: { index: number; codec_type: string; codec_name?: string }[] } | null>; remove?(p: string): Promise<unknown>; /** A run ended before its end. */ cancel?(id: string): Promise<unknown>; phone: boolean };
 function route(): Route | null {
-  const d = window.kurokawaTools as unknown as { ffmpeg?: Run; writeTemp?(n: string, t: string): Promise<string>; ffprobe?(p: string): Promise<never>; removeFile?(p: string): Promise<unknown> } | undefined;
-  if (d?.ffmpeg && d.writeTemp && d.ffprobe) return { run: (o) => d.ffmpeg!(o), temp: (n) => d.writeTemp!(n, ''), probe: (p) => d.ffprobe!(p), remove: d.removeFile ? (p) => d.removeFile!(p) : undefined, phone: false };
-  const p = ktPlugin() as unknown as { ffmpeg?: Run; writeTemp?(o: { name: string; text: string }): Promise<{ path: string }>; ffprobe?(o: { path: string }): Promise<{ json: string }> } | null;
-  if (p?.ffmpeg && p.writeTemp && p.ffprobe) return { run: (o) => p.ffmpeg!(o), temp: async (n) => (await p.writeTemp!({ name: n, text: '' })).path, probe: async (x) => JSON.parse((await p.ffprobe!({ path: x })).json), phone: true };
+  const d = window.kurokawaTools as unknown as { ffmpeg?: Run; writeTemp?(n: string, t: string): Promise<string>; ffprobe?(p: string): Promise<never>; removeFile?(p: string): Promise<unknown>; ffmpegCancel?(id: string): Promise<unknown> } | undefined;
+  if (d?.ffmpeg && d.writeTemp && d.ffprobe) return { run: (o) => d.ffmpeg!(o), temp: (n) => d.writeTemp!(n, ''), probe: (p) => d.ffprobe!(p), remove: d.removeFile ? (p) => d.removeFile!(p) : undefined, cancel: async (id) => d.ffmpegCancel?.(id).catch(() => undefined), phone: false };
+  const p = ktPlugin() as unknown as { ffmpeg?: Run; writeTemp?(o: { name: string; text: string }): Promise<{ path: string }>; ffprobe?(o: { path: string }): Promise<{ json: string }>; ffmpegCancel?(o: { id: string }): Promise<unknown> } | null;
+  if (p?.ffmpeg && p.writeTemp && p.ffprobe) return { run: (o) => p.ffmpeg!(o), temp: async (n) => (await p.writeTemp!({ name: n, text: '' })).path, probe: async (x) => JSON.parse((await p.ffprobe!({ path: x })).json), cancel: async (id) => p.ffmpegCancel?.({ id }).catch(() => undefined), phone: true };
   return null;
 }
 /** The same ffmpeg route for others that read a local file's sound (introFind.ts), or null where there is none. */
 export const audioRoute = (): Route | null => route();
-/** The button is there only for a file on this device with ffmpeg's route to it (a stream from afar has none). */
+/** A file on this device with ffmpeg's route to it (a stream has its own way: streamSound.ts). */
 export const canSyncSpeech = (localPath?: string): boolean => !!localPath && !!route();
 /** On a phone the ffmpeg pack is fetched first when missing (asked, as for clips); on a computer it is the app's own. */
 export async function readyToSync(why: string): Promise<boolean> {

@@ -12,7 +12,7 @@ import { byVolume, chooseCover, chosenBytes, chosenCover, hashPixels, languages,
 import { picture, pictureSrc } from '../../manga/covers';
 import type { MangaEngine } from '../../manga/engine';
 import { UNKNOWN } from '../../manga/lang';
-import { mayShow, onPolicyChange, sourcesAllowed } from '../../manga/policy';
+import { coverOf, mayShow, onPolicyChange, sourcesAllowed } from '../../manga/policy';
 import type { Work } from '../../manga/types';
 import { copyCover, saveCovers, saveOne, shareCover } from './coverSave';
 
@@ -60,8 +60,8 @@ export function openCovers(w: Work, o: { at?: string; title?: string } = {}): vo
   let load: CoverLoad | null = null; let stop = new AbortController(); let viewer: PictureViewer | null = null; let gone = false; let want = o.at; let at = ''; let picked = false;
 
   /* ---------- its parts ---------- */
-  const count = h('small', { dir: 'auto' }); const saveBtn = iconButton('download', t('mcSaveMany'), (e) => openSave(e)); const moreBtn = iconButton('more', t('more'), (e) => openMore(e));
-  const head = h('header', { class: 'topbar' }, iconButton('back', t('back'), () => close()), h('div', { class: 'title' }, h('span', { dir: 'auto' }, pc ? title : t('mcCovers')), pc ? null : count), h('div', { class: 'topbar-actions' }, saveBtn, moreBtn));
+  const count = h('small', { class: 'mc-count' }); const saveBtn = iconButton('download', t('mcSaveMany'), (e) => openSave(e)); const moreBtn = iconButton('more', t('more'), (e) => openMore(e));
+  const head = h('header', { class: 'topbar' }, iconButton('back', t('back'), () => close()), h('div', { class: 'title' }, h('span', null, h('bdi', null, pc ? title : t('mcCovers'))), pc ? null : count), h('div', { class: 'topbar-actions' }, saveBtn, moreBtn));
   const wait = h('div', { class: 'mc-wait', role: 'progressbar', 'aria-label': t('loading') }); const langs = h('div', { class: 'mc-chips', role: 'group', 'aria-label': t('language') }); const kinds = h('div', { class: 'mc-chips mc-kinds', role: 'group', 'aria-label': t('mcCovers'), hidden: true });
   const part = h('div', { class: 'mc-part', role: 'status', hidden: true }, icon('alert'), h('span', null, t('mcPart')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => start() }, t('tryAgain')));
   const grid = h('div', { class: 'mc-grids' }); const total = h('span', { class: 'mc-total' }); const side = pc ? h('aside', { class: 'mc-side' }) : null;
@@ -76,6 +76,8 @@ export function openCovers(w: Work, o: { at?: string; title?: string } = {}): vo
   const isCurrent = (c: Cover): boolean => { const x = chosenCover(w); return x ? c.ids.includes(x.id) : c.all.includes('work'); };
   const twin = new Map<string, boolean>(); const short = (tag: string): boolean => { const b = tag.split('-')[0]; if (!twin.has(b)) twin.set(b, new Set(set.covers.filter((c) => c.lang.split('-')[0] === b).map((c) => c.lang)).size > 1); return !twin.get(b); };
   const speech = (c: Cover): string => (c.lang === UNKNOWN ? '' : langName(c.lang, short(c.lang)));
+  /** A picture nobody has rated, of a work nobody has rated: blurred while the reader wants nothing for adults. */
+  const veil = (c: Cover): boolean => !c.rating && coverOf(w, 'library') === 'blur';
   const under = (c: Cover): string => [speech(c), c.kind === 'back' ? t('mcBack') : '', c.edition ? w.editions.find((e) => e.id === c.edition)?.label ?? '' : '', c.volume !== undefined ? c.note ?? '' : ''].filter(Boolean).join(' · ');
 
   /* ---------- the pictures ---------- */
@@ -96,23 +98,24 @@ export function openCovers(w: Work, o: { at?: string; title?: string } = {}): vo
    *  they stand: most are the first volume's picture once more, and the one the work is shown with now is among them. */
   const probed = new Set<string>(); let probing = false;
   const probe = async (): Promise<void> => {
-    if (probing || busy) return; probing = true; const sig = stop.signal;
-    for (const c of set.covers.filter((x) => x.volume === undefined && !x.hash && !probed.has(x.id)).slice(0, 24)) {
+    if (probing || busy) return; const sig = stop.signal; const todo = set.covers.filter((x) => x.volume === undefined && !x.hash && !probed.has(x.id)).slice(0, 24); if (!todo.length) return; probing = true;
+    for (const c of todo) {
       probed.add(c.id); try { const b = local(c.small) ? await (await fetch(c.small, { signal: sig })).blob() : await picture(c.small, { signal: sig, prio: 1 }); if (gone || sig.aborted) break; const bmp = await createImageBitmap(b); measure(c, bmp, bmp.width, bmp.height); bmp.close(); } catch { if (gone || sig.aborted) break; }
     }
-    probing = false;
+    // (What was learnt is told together, a moment later: until then the page still says that it is not all.)
+    setTimeout(() => { probing = false; if (!gone) draw(); }, 340);
   };
   const show = (k: Card): void => {
     if (k.ask || k.free) return; const u = k.c.small; k.el.classList.remove('fail'); if (local(u)) { k.free = () => undefined; k.img.src = u; return; }
-    const ask = (k.ask = new AbortController()); void pictureSrc(u, { signal: ask.signal, prio: 1 }).then((r) => { if (ask.signal.aborted || k.ask !== ask) { r.release(); return; } k.ask = undefined; k.free = r.release; k.img.src = r.src; }, () => { if (k.ask === ask) { k.ask = undefined; k.el.classList.add('fail'); } });
+    const ask = (k.ask = new AbortController()); k.el.classList.add('asking'); void pictureSrc(u, { signal: ask.signal, prio: 1 }).then((r) => { if (ask.signal.aborted || k.ask !== ask) { r.release(); return; } k.ask = undefined; k.free = r.release; k.img.src = r.src; }, () => { if (k.ask === ask) { k.ask = undefined; k.el.classList.remove('asking'); k.el.classList.add('fail'); } });
   };
-  const hide = (k: Card): void => { k.ask?.abort(); k.ask = undefined; k.free?.(); k.free = undefined; k.img.removeAttribute('src'); k.el.classList.remove('in'); };
+  const hide = (k: Card): void => { k.ask?.abort(); k.ask = undefined; k.free?.(); k.free = undefined; k.img.removeAttribute('src'); k.el.classList.remove('in', 'asking'); };
   const by = new WeakMap<Element, Card>(); const near = new IntersectionObserver((es) => { for (const e of es) { const k = by.get(e.target); if (k) { if (e.isIntersecting) show(k); else hide(k); } } }, { root: body, rootMargin: '700px 0px' });
   const card = (c: Cover): Card => {
     const had = cards.get(c.id); if (had) { had.c = c; return had; }
-    const img = h('img', { alt: '', draggable: 'false' }) as HTMLImageElement; const pic = h('span', { class: 'mc-pic' }, img, h('span', { class: 'mc-tick' }, icon('check'))); const cap = h('bdi');
-    const el = h('button', { type: 'button', class: 'mc-card', 'data-id': c.id }, pic, h('span', { class: 'mc-cap' }, cap)) as HTMLButtonElement; const k: Card = { c, el, pic, img, cap };
-    img.onload = () => { el.classList.add('in'); look(k); }; img.onerror = () => { if (img.getAttribute('src')) el.classList.add('fail'); };
+    const img = h('img', { alt: '', draggable: 'false' }) as HTMLImageElement; const pic = h('span', { class: 'mc-pic' }, img, h('span', { class: 'mc-tick' }, icon('check'))); const cap = h('span', { class: 'mc-cap', dir: 'auto' });
+    const el = h('button', { type: 'button', class: 'mc-card', 'data-id': c.id }, pic, cap) as HTMLButtonElement; const k: Card = { c, el, pic, img, cap };
+    img.onload = () => { el.classList.remove('asking'); el.classList.add('in'); look(k); }; img.onerror = () => { if (img.getAttribute('src')) { el.classList.remove('asking'); el.classList.add('fail'); } };
     el.onclick = () => { if (pc && !k.c.ids.includes(at)) pick(k.c.id); else full(k.c.id); };
     by.set(el, k); near.observe(el); cards.set(c.id, k); return k;
   };
@@ -128,7 +131,7 @@ export function openCovers(w: Work, o: { at?: string; title?: string } = {}): vo
     kinds.hidden = !typed(); if (typed()) { const names: Record<CoverKind, string> = { volume: t('mcVolumes'), back: t('mcBacks'), chapter: t('chapters'), other: t('mcOthers') }; const now = kind === 'front' ? 'volume' : kind; kinds.replaceChildren(...set.kinds.map((k) => chip(names[k.kind], k.n, k.kind === now, () => { if (now === k.kind) return; kind = k.kind; lang = null; picked = false; draw(); body.scrollTo({ top: 0 }); }, { 'data-key': `kind:${k.kind}`, 'data-kind': k.kind }))); } else kind = 'front';
     if (keep) view.querySelector<HTMLElement>(`.mc-chip[data-key="${CSS.escape(keep)}"]`)?.focus({ preventScroll: true }); if (!pc) for (const x of [langs, kinds]) if (!x.hidden) fadeEdges(x);
   };
-  const gridOf = (cs: Cover[], cap: (c: Cover) => [string, string?]): HTMLElement => h('div', { class: 'mc-grid' }, ...cs.map((c) => { const k = card(c); const [text, l] = cap(c); k.cap.textContent = text; if (l) k.cap.lang = l; else k.cap.removeAttribute('lang'); k.el.setAttribute('aria-label', [nameOf(c), under(c)].filter(Boolean).join(' · ')); return k.el; }));
+  const gridOf = (cs: Cover[], cap: (c: Cover) => [string, string?]): HTMLElement => h('div', { class: 'mc-grid' }, ...cs.map((c) => { const k = card(c); k.el.classList.toggle('veil', veil(c)); const [text, l] = cap(c); k.cap.textContent = text; if (l) k.cap.lang = l; else k.cap.removeAttribute('lang'); k.el.setAttribute('aria-label', [nameOf(c), under(c)].filter(Boolean).join(' · ')); return k.el; }));
   const section = (name: string, cs: Cover[], cap: (c: Cover) => [string, string?], extra: Record<string, string> = {}): HTMLElement => h('section', { class: 'mc-sec', style: { containIntrinsicBlockSize: `auto ${46 + Math.ceil(cs.length / cols) * (rowH() + GAP)}px` }, ...extra }, h('h2', { class: 'mc-h' }, h('span', { dir: 'auto' }, name), h('small', null, covers(cs.length))), gridOf(cs, cap));
   const rowH = (): number => ((grid.clientWidth || 380) - GAP * (cols - 1)) / cols * 1.5 + 32;
   const skeleton = (n: number): HTMLElement => h('div', { class: 'mc-grid mc-skel', 'aria-hidden': 'true' }, ...Array.from({ length: n }, () => h('span', { class: 'mc-card' }, h('span', { class: 'mc-pic' }), h('span', { class: 'mc-cap' }))));
@@ -138,8 +141,8 @@ export function openCovers(w: Work, o: { at?: string; title?: string } = {}): vo
     const parts: HTMLElement[] = !cs.length ? [] : lang !== null ? [gridOf(cs, nm)] : [...byVolume(vols).map((p) => section(p.covers[0].kind === 'chapter' ? nameOf(p.covers[0]) : volumeName(p.volume!), p.covers, own, { 'data-volume': p.volume! })), ...(rest.length ? [vols.length ? section(t('mcOthers'), rest, nm) : gridOf(rest, nm)] : [])];
     const bare = busy && !vols.length; if (bare) { if (parts.length) parts[0] = h('div', { class: 'mc-grid' }, ...[...parts[0].children], ...[...skeleton(Math.max(3, cols * 3 - rest.length)).children].map((x) => { x.classList.add('mc-ghost'); return x as HTMLElement; })); else parts.push(skeleton(cols * 3)); }
     if (!parts.length) parts.push(empty()); grid.replaceChildren(...parts); body.scrollTop = top;
-    const n = pool().length; const nl = languages(pool(), first).length; const words = bare ? t('loading') : n ? covers(n) : ''; count.textContent = [title, words].filter(Boolean).join(' · '); total.textContent = bare ? t('loading') : !n ? '' : nl > 1 ? t('mcInLangs', { covers: covers(n), langs: inLangs(nl) }) : covers(n);
-    wait.hidden = !busy; void probe(); part.hidden = busy || !failed.length || !cs.length; saveBtn.hidden = !set.covers.length || bare; marks(); if (pc) drawSide(); follow();
+    const n = pool().length; const nl = languages(pool(), first).length; const words = bare ? t('loading') : n ? covers(n) : ''; count.replaceChildren(h('bdi', null, title), ...(words ? [h('span', null, `\u00a0· ${words}`)] : [])); total.textContent = bare ? t('loading') : !n ? '' : nl > 1 ? t('mcInLangs', { covers: covers(n), langs: inLangs(nl) }) : covers(n);
+    void probe(); wait.hidden = !busy && !probing; body.classList.toggle('mc-bare', !cs.length && !busy); part.hidden = busy || !failed.length || !cs.length; saveBtn.hidden = !set.covers.length || bare; marks(); if (pc) drawSide(); follow();
   }
   const empty = (): HTMLElement => { const bad = failed.length > 0; return h('div', { class: 'empty mc-empty' }, h('div', { class: 'glyph' }, icon(bad ? 'alert' : 'images')), h('h2', null, t(bad ? 'mcFailed' : 'mcNone')), h('p', null, t(bad ? 'mcFailedText' : 'mcNoneText')), bad ? h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => start() }, t('tryAgain'))) : null); };
   /** Which card is the work's cover now, and which one is shown large. */
@@ -154,7 +157,7 @@ export function openCovers(w: Work, o: { at?: string; title?: string } = {}): vo
     const root = h('div', { class: 'mc-stick' }, box, h('div', { class: 'mc-line' }, name, n), h('p', { class: 'mc-hint' }, t('mcPcHint')), acts); side!.append(root); return { root, box, low, img, name, n, acts, prev, next };
   };
   const drawSide = (): void => {
-    const cs = list(); big ??= makeSide(); let i = cs.findIndex((c) => c.ids.includes(at)); if (i < 0 || !picked) { const j = cs.findIndex(isCurrent); i = i >= 0 && picked ? i : Math.max(0, j); } const c = cs[i]; side!.classList.toggle('none', !c); if (!c) { at = ''; return; }
+    const cs = list(); big ??= makeSide(); let i = cs.findIndex((c) => c.ids.includes(at)); if (i < 0 || !picked) { const j = cs.findIndex(isCurrent); i = i >= 0 && picked ? i : Math.max(0, j); } const c = cs[i]; side!.classList.toggle('none', !c); big.root.classList.toggle('veil', !!c && veil(c)); if (!c) { at = ''; return; }
     at = c.id; big.name.textContent = [nameOf(c), under(c)].filter(Boolean).join(' · '); big.n.textContent = cs.length > 1 ? t('pvOf', { n: localDigits(i + 1), total: localDigits(cs.length) }) : ''; big.prev.disabled = i <= 0; big.next.disabled = i >= cs.length - 1;
     big.acts.replaceChildren(...actions().map((a) => { const p = pictureOf(c); const d = a.done?.(p); const l = d ?? a; const run = (): void => void a.run(p, i); return a.main ? h('button', { type: 'button', class: `btn ${d ? 'tonal' : 'primary'} mc-set`, 'data-act': a.id, onclick: run }, icon(l.icon), h('span', null, l.label)) : h('button', { type: 'button', class: 'icon-btn mc-round', 'data-act': a.id, 'aria-label': l.label, title: l.label, onclick: run }, icon(l.icon)); }));
     marks(); if (held.id === c.id) return; held.id = c.id; held.free?.(); held.free = undefined; const b = big; b.box.classList.remove('ready', 'near', 'fail'); b.img.removeAttribute('src'); b.low.removeAttribute('src'); const thumb = cards.get(c.id)?.img; if (thumb?.getAttribute('src')) b.low.src = thumb.src;
@@ -171,7 +174,7 @@ export function openCovers(w: Work, o: { at?: string; title?: string } = {}): vo
     try { const r = await pictureSrc(u, { signal: stop.signal, prio: size === 'small' ? 1 : 0 }); if (gone || hold.has(k)) { r.release(); return gone ? null : r.src; } hold.set(k, r); let bigs = [...hold.keys()].filter((x) => x[0] === 'b').length; for (const [x, v] of hold) { if (hold.size <= MOST && bigs <= 10) break; if (x === k || (hold.size <= MOST && x[0] !== 'b')) continue; if (x[0] === 'b') bigs--; hold.delete(x); v.release(); } return r.src; }
     catch { return size === 'big' && c.full !== u ? addressOf(c, 'full') : null; }
   }
-  const pictureOf = (c: Cover): Picture => ({ id: c.id, title: nameOf(c), sub: under(c), ...(c.w && c.h ? { w: c.w, h: c.h } : {}) }); const find = (id: string): Cover | undefined => set.covers.find((c) => c.ids.includes(id));
+  const pictureOf = (c: Cover): Picture => ({ id: c.id, title: nameOf(c), sub: under(c), veil: veil(c), ...(c.w && c.h ? { w: c.w, h: c.h } : {}) }); const find = (id: string): Cover | undefined => set.covers.find((c) => c.ids.includes(id));
   let had = '';
   function full(id: string): void {
     const cs = list(); const start = cs.findIndex((c) => c.ids.includes(id)); if (start < 0 || viewer) return; had = cs.map((c) => c.id).join();
@@ -218,7 +221,9 @@ export function openCovers(w: Work, o: { at?: string; title?: string } = {}): vo
   /* ---------- open, load, close ---------- */
   function start(): void {
     stop.abort(); stop = new AbortController(); busy = true; failed = [];
-    load = loadCovers(w, (a) => { set = a.set; busy = a.busy; failed = a.failed; draw(); }, { signal: stop.signal, langs: order, allow: (r) => mayShow({ ...w, rating: r }, 'library'), engine: engineOf, sources: sourcesAllowed }); wait.hidden = false; part.hidden = true;
+    let drawn = '';
+    // (Most of what is learnt of a picture changes nothing on the page: then nothing is drawn.)
+    load = loadCovers(w, (a) => { set = a.set; busy = a.busy; failed = a.failed; const now = [busy, failed, ...set.covers.map((c) => `${c.kind}|${c.volume}|${c.lang}|${c.ids}`)].join('\n'); if (now !== drawn) { drawn = now; draw(); } }, { signal: stop.signal, langs: order, allow: (r) => mayShow({ ...w, rating: r }, 'library'), engine: engineOf, sources: sourcesAllowed }); wait.hidden = false; part.hidden = true;
   }
   const beside = [...app.children].filter((x): x is HTMLElement => x instanceof HTMLElement && x !== view && getComputedStyle(x).display !== 'none'); const was = beside.map((x) => ({ x, d: x.style.display, top: x.querySelector<HTMLElement>('.body')?.scrollTop ?? 0 })); const opener = document.activeElement as HTMLElement | null;
   const size = new ResizeObserver(() => { const n = pc ? Math.max(3, Math.min(9, Math.round((grid.clientWidth + GAP) / (104 + GAP)))) : Math.max(3, Math.round(grid.clientWidth / 128)); if (n !== cols) { cols = n; view.style.setProperty('--mc-cols', String(cols)); } });

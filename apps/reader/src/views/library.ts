@@ -233,7 +233,7 @@ export function libraryView(): HTMLElement {
     const gone: Book[] = [];
     for (const b of books) { if (!b.source) continue; try { const f = await db.getFile(b.id); if (!f) gone.push(b); } catch { gone.push(b); } }
     if (!gone.length) { toast(t('noMissing')); return; }
-    if (!confirm(t('removeMissingConfirm', { n: gone.length, list: gone.slice(0, 6).map((b) => b.title).join('، ') }))) return;
+    if (!confirm(t('removeMissingConfirm', { n: gone.length, list: gone.slice(0, 6).map((b) => b.title).join(getLang() === 'ar' ? '، ' : ', ') }))) return;
     await removeBooks(gone.map((b) => b.id)); gone.forEach((b) => forgetCover(b.id));
     await refresh(); toast(t('removedMissing', { n: gone.length }));
   }
@@ -1172,7 +1172,7 @@ export function libraryView(): HTMLElement {
       const name = list.length ? partOf(list[0])?.name ?? '' : '';
       if (!list.length) { activeSeries = null; localStorage.removeItem('kr.series'); renderGrid(); return; }
       grid.append(h('div', { class: 'series-bar', style: { gridColumn: '1 / -1' } },
-        h('button', { type: 'button', class: 'chip on', onclick: () => openSeriesHere(null) }, icon('back'), h('span', { dir: 'auto' }, name)),
+        h('button', { type: 'button', class: 'chip on', 'data-icon': 'back', onclick: () => openSeriesHere(null) }, icon('back'), h('span', { dir: 'auto' }, name)),
         h('span', { class: 'src' }, countVolumes(list.length))));
     }
     const BATCH = 60;

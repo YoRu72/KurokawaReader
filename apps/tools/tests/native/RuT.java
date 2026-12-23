@@ -43,6 +43,12 @@ public class RuT {
     eq("4 → 8", KtDlRules.nextHostLimit(4, 24, false, 4), 8);
     eq("16 → 24 (no more than asked)", KtDlRules.nextHostLimit(16, 24, false, 16), 24);
     eq("fewer used than allowed (a small file): kept", KtDlRules.nextHostLimit(4, 24, false, 2), 4);
+    eq("connections: the first takes what it asks", KtDlRules.share(24, null, 24, 0), 24);
+    eq("… the second, the budget spent: four, not one", KtDlRules.share(24, null, 24, 24), 4);
+    eq("… what is left when that is more", KtDlRules.share(24, null, 24, 14), 10);
+    eq("… never more than its host takes, or than it asks", KtDlRules.share(24, 2, 24, 24) * 10 + KtDlRules.share(1, null, 24, 0), 21);
+    eq("one site: www. and dl. of it", KtDlRules.sameSite("www.files.com", "dl2.files.com") && KtDlRules.sameSite("a.files.co.uk", "files.co.uk") && KtDlRules.sameSite("X.com", "x.com"), true);
+    eq("… not another's storage, another «co.uk», another address", KtDlRules.sameSite("huggingface.co", "cdn.hf.co") || KtDlRules.sameSite("a.co.uk", "b.co.uk") || KtDlRules.sameSite("10.0.0.1", "10.0.1.1") || KtDlRules.sameSite("files.com", null), false);
     int lim = 1, n = 0; while (lim < 24 && n < 50) { lim = KtDlRules.nextHostLimit(lim, 24, false, lim); n++; }
     eq("downloads from 1 back to 24", n, 5);
     // Resumed while it was still stopping.

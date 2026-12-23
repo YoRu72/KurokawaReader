@@ -48,6 +48,10 @@ function fakeShell(fault) {
     if (/fail/.test(url)) { await sleep(5); return set({ state: 'failed', error: '[generic] Unsupported URL: ' + url }); }
     if (/slow/.test(url)) { const a = ++pid, b = ++pid; alive.add(a); alive.add(b); t.pids = [a, b]; files.set(t.dir + '/kt-fake-pids.txt', `${a} ${b}`); for (let i = 1; i < 400 && alive.has(a); i++) { set({ done: i * 1000, total: 1e8 }); await sleep(20); } return; }
     for (const [ph, fr] of [['info'], ['video', 40], ['audio'], ['merge'], ['embed']]) { t.meta = { ...t.meta, phase: ph, ...(fr ? { frag: 40, frags: fr } : {}) }; if (!fr) { delete t.meta.frag; delete t.meta.frags; } set({ done: 1, total: 120000 }); await sleep(5); }
+    if (/subs/.test(url)) {   // (Into its list's folder; the Arabic subtitle refused.)
+      const at = 'KT list/Fake video [abc]'; files.set(`${t.dir}/${at}.mp4`, 'x'.repeat(120000)); files.set(`${t.dir}/${at}.en.vtt`, 'x'); t.meta = { ...t.meta, subsMissed: ['ar'] };
+      return set({ state: 'done', done: 120000, files: [{ index: 0, path: fault.flatName ? 'Fake video [abc].mp4' : `${at}.mp4`, size: 120000, done: 120000, priority: 1 }], name: 'Fake video [abc]', doneAt: Date.now() });
+    }
     files.set(t.dir + '/Fake video [abc].mp4', 'x'.repeat(120000));
     set({ state: 'done', done: 120000, files: [{ index: 0, path: 'Fake video [abc].mp4', size: 120000, done: 120000, priority: 1 }], name: 'Fake video [abc]', doneAt: Date.now() });
   };
@@ -59,11 +63,13 @@ function fakeShell(fault) {
     videoVersion: async () => ({ version: st.yt, ready: !!st.yt }),
     videoReady: async () => { if (!st.yt) await fetchYt(true); return { ok: true, version: st.yt }; },
     isVideoHost: async (u) => /youtube\.com|youtu\.be/.test(u),
-    videoInfo: async (o) => { if (/fail/.test(o.url)) throw new Error('ERROR: [generic] Unsupported URL: ' + o.url); if (o.playlist) return { kind: 'playlist', title: 'Fake list', entries: [{ id: 'a' }, { id: 'b' }], count: 2 };
-      return { kind: 'video', id: 'abc', title: 'Fake video', choices: [{ id: '137+140', label: '1080p' }, { id: '18', label: '360p' }], audio: [{ id: '140' }], subtitles: ['en', 'ar'], chapters: 1 }; },
+    videoInfo: async (o) => { if (/fail/.test(o.url)) throw new Error('ERROR: [generic] Unsupported URL: ' + o.url); if (o.playlist) return { _type: 'playlist', title: 'Fake list', entries: [{ id: 'a' }, { id: 'b' }] };
+      return { id: 'abc', title: 'Fake video', infoId: '0123456789abcdef', formats: [{ format_id: '18', height: 360, url: '-' }, { format_id: '140', url: '-' }, { format_id: '137', height: 1080, url: '-' }], subtitles: { en: 1, ar: 1 }, chapters: [1] }; },
     add: async (o) => { const t = { id: 'v' + (++pid), kind: 'video', engine: 'native', name: o.video.title, source: o.source, dir: o.dir, state: 'queued', done: 0, total: 0, files: [], meta: { kind: 'video', quality: o.video.label, args: o.video.args } }; tasks.push(t); pushTasks(); void job(t); return JSON.parse(JSON.stringify(t)); },
     list: async () => JSON.parse(JSON.stringify(tasks)),
-    remove: async (id, del) => { const i = tasks.findIndex((t) => t.id === id); if (i < 0) return; const t = tasks[i]; t.state = 'removed'; if (t.pids) t.pids.forEach((p) => alive.delete(p)); tasks.splice(i, 1); if (del) for (const k of [...files.keys()]) if (k.startsWith(t.dir + '/Fake video')) files.delete(k); pushTasks(); },
+    remove: async (id, del) => { const i = tasks.findIndex((t) => t.id === id); if (i < 0) return; const t = tasks[i]; t.state = 'removed'; if (t.pids) t.pids.forEach((p) => alive.delete(p)); tasks.splice(i, 1); if (del) for (const k of [...files.keys()]) if (t.files[0] ? k.startsWith(`${t.dir}/${t.files[0].path.replace(/\.\w+$/, '')}${fault.deletesAlike ? '' : '.'}`) : k.startsWith(t.dir + '/Fake video')) files.delete(k); pushTasks(); },
+    resume: async (id) => { const t = tasks.find((x) => x.id === id); t.meta = { ...t.meta, subsTrying: true }; pushTasks(); await sleep(5); files.set(`${t.dir}/${t.files[0].path.replace(/\.\w+$/, '')}.ar.vtt`, 'x'); t.meta = { ...t.meta }; delete t.meta.subsMissed; delete t.meta.subsTrying; pushTasks(); },
+    writeText: async (o) => { files.set(o.path, o.text); },
     pathInfo: async (p) => ({ exists: files.has(p), dir: false, size: (files.get(p) || '').length }),
     exists: async (ps) => ps.map((p) => files.has(p)),
     videoUpdate: async () => { const tag = st.served.version; if (tag !== st.yt) await fetchYt(false); return { version: st.yt, latest: tag, updated: true }; },
@@ -138,8 +144,8 @@ async function partOne() {
   const good = await runP5(lib, fakeShell({}));
   const bad = good.filter((r) => r.required && !r.ok);
   ok('every P5 check passes against a shell that behaves', bad.length === 0, bad);
-  ok('…and there are all of them (18)', good.length === 18, good.map((r) => r.name));
-  for (const [fault, name] of [['keepBroken', 'yt-dlp: a broken newer release is rolled back at once'], ['childLives', 'ffmpeg: cancel ends its whole tree'], ['noResume', 'ffmpeg pack: a wrong checksum refused, a cancel, a resumed install'], ['anyToken', 'transcode stream: the bytes ffmpeg makes, x264 after the cards\' encoders fail']]) {
+  ok('…and there are all of them (19)', good.length === 19, good.map((r) => r.name));
+  for (const [fault, name] of [['flatName', 'yt-dlp: a list\'s folder, a subtitle refused and asked for again, only its own files deleted'], ['deletesAlike', 'yt-dlp: a list\'s folder, a subtitle refused and asked for again, only its own files deleted'], ['keepBroken', 'yt-dlp: a broken newer release is rolled back at once'], ['childLives', 'ffmpeg: cancel ends its whole tree'], ['noResume', 'ffmpeg pack: a wrong checksum refused, a cancel, a resumed install'], ['anyToken', 'transcode stream: the bytes ffmpeg makes, x264 after the cards\' encoders fail']]) {
     const r = await runP5(lib, fakeShell({ [fault]: true }));
     const failed = r.filter((x) => x.required && !x.ok).map((x) => x.name);
     ok(`a shell with «${fault}» fails «${name}»`, failed.includes(name), failed);
@@ -156,9 +162,8 @@ function pretendIpc() {
   localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.pc.starter', '1');
   window.__calls = []; const ls = {}; window.__KT_BOOT__ = { os: 'linux', arch: 'x64' };
   const emit = (name, payload) => setTimeout(() => (ls[name] || []).forEach((f) => f({ event: name, payload: JSON.parse(JSON.stringify(payload)) })), 0);
-  const raw = { kind: 'video', id: 'abc', title: 'A short film about trains', thumbnail: '', duration: 754, site: 'Youtube', url: 'https://www.youtube.com/watch?v=abc', uploader: 'Rail', subtitles: ['en'], live: false, chapters: 0,
-    choices: [{ id: '137+140', kind: 'video', label: '1080p', ext: 'mp4', height: 1080, fps: 30, size: 309e6, vcodec: 'avc1', acodec: 'mp4a.40.2' }, { id: '22', kind: 'video', label: '720p', ext: 'mp4', height: 720, fps: 30, size: 120e6, vcodec: 'avc1', acodec: 'mp4a' }],
-    audio: [{ id: '140', kind: 'audio', label: '128 kbps mp4a.40.2', ext: 'm4a', size: 9e6, acodec: 'mp4a.40.2' }] };
+  const raw = { id: 'abc', title: 'A short film about trains', thumbnail: '', duration: 754, extractor_key: 'Youtube', webpage_url: 'https://www.youtube.com/watch?v=abc', uploader: 'Rail', subtitles: { en: 1 }, infoId: '0123456789abcdef',
+    formats: [{ format_id: '140', url: '-', vcodec: 'none', acodec: 'mp4a.40.2', abr: 128, ext: 'm4a', filesize: 9e6 }, { format_id: '137', url: '-', vcodec: 'avc1.640028', acodec: 'none', width: 1920, height: 1080, fps: 30, tbr: 4000, ext: 'mp4', filesize: 300e6 }, { format_id: '22', url: '-', vcodec: 'avc1.64001F', acodec: 'mp4a.40.2', width: 1280, height: 720, fps: 30, tbr: 2000, ext: 'mp4', filesize: 120e6 }] };
   const tasks = []; let olds = ['2025.11.20']; let version = '2025.12.01';
   const answer = (cmd, a) => {
     switch (cmd) {

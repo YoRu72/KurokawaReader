@@ -6,7 +6,7 @@ import { guessLang, langTag, UNKNOWN } from './lang';
 import { cleanSynopsis } from './synopsis';
 import { adultGenres, forAdults, higher, ratingOfWords, sourceRating, tagIds, youngInText, youngOf } from './rated';
 import { idsInCover, readAside } from './proofs';
-import { nameKeys, normTitle, readTitle, splitNames } from './titles';
+import { nameKeys, normTitle, readTitle, sameAuthors, splitNames } from './titles';
 import type { EditionId, Lang, Rating, Synopsis, Work, WorkFacts, WorkRelation, WorkTitle, Young } from './types';
 
 const num = (v: unknown): number | undefined => { const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+(?:\.\d+)?$/.test(v.trim()) ? Number(v) : NaN; return Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined; };
@@ -106,6 +106,7 @@ export function mbFacts(s: MbSeries): WorkFacts {
 }
 
 /* ---------- a source of the engine ---------- */
+const ofPicture = (url: string | undefined): WorkFacts['shown'] => { const x = idsInCover(url); return x.al || x.md ? x : undefined; };
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 /** `full`: from the entry's own page, not from a list of results. `held`: the number of its last chapter there. */
 /** The numbers a source gives for the catalogues. (MangaUpdates' is a long one there, and a short word in its addresses.) */
@@ -116,15 +117,21 @@ function idsGiven(g: EngineManga['ids']): WorkFacts['ids'] {
 export function sourceFacts(m: EngineManga, src: Pick<EngineSource, 'id' | 'lang' | 'warning' | 'home'>, o: { full?: boolean; firstChapter?: string; held?: number } = {}): WorkFacts {
   const lang = langTag(src.lang), given = people([m.author, m.artist]), read = readTitle(m.title, { authors: [...given.names, ...given.alt] }); // (Fans' works carry who made them in the title: «[Circle (Artist)] …».)
   const signed = people([...(read.artists ?? []), read.circle]); const makers = given.names.length ? given : signed; const site = src.warning === 'adult', genres = m.genres?.map((g) => g.trim()).filter(Boolean);
+  // (Its whole title in two languages, one below the other: the bracket before the second names whom the first one's does.)
+  const aside = readAside(m.description), heads = aside.whole.map((t) => /^[[【［]([^\]】］]{1,80})[\]】］]/u.exec(t)?.[1]), theirs = [...makers.names, ...makers.alt, ...signed.names, ...signed.alt];
+  const twice = heads.length === 2 && heads[0] && heads[1] && splitNames(heads[0]).names.concat(splitNames(heads[0]).alt).some((n) => sameAuthors([n], theirs) === 'same') ? splitNames(heads[1]) : { names: [], alt: [] };
   // (A source of a catalogue we know shows its id in the address: the same work without a doubt.)
-  const md = /(?:^|\/\/|\.)mangadex\.org/.test(src.home) ? UUID.exec(m.url)?.[0]?.toLowerCase() : undefined; const aside = readAside(m.description); const kind = (genres ?? []).map(fold);
-  const format: Work['format'] | undefined = read.format ?? (kind.some((g) => /^(?:light |web )?novel$|^روايه$/.test(g)) && !kind.some((g) => /^(?:manga|manhwa|manhua|comic|webtoon|doujinshi)s?$/.test(g)) ? 'novel' : kind.some((g) => /^one.?shot$/.test(g)) ? 'oneshot' : undefined);
+  const md = /(?:^|\/\/|\.)mangadex\.org/.test(src.home) ? UUID.exec(m.url)?.[0]?.toLowerCase() : undefined; const kind = (genres ?? []).map(fold);
+  // (A fans' work names whose people it draws; the series a doujinshi became, and that doujinshi, are two of one name.)
+  const alone = o.held !== undefined && o.held <= 1 && !!o.firstChapter && readTitle(`X (${o.firstChapter})`).format === 'oneshot'; const fans = read.doujinshi || !!read.event || !!read.parent || kind.some((g) => g === 'doujinshi') || !!aside.parody.length || !!aside.doujinshi;
+  const early = aside.made === 'into' && (fans || /\boriginal\b[^.\n]{0,24}doujin/i.test(m.description ?? '')); const made = early ? 'into' as const : !fans && (aside.made || kind.some((g) => /^(?:based on|adapted from) (?:a |an |the )?doujin(?:shi)?$/.test(g))) ? 'from' as const : undefined;
+  const format: Work['format'] | undefined = read.format ?? (alone ? 'oneshot' : undefined) ?? (kind.some((g) => /^(?:light |web )?novel$|^روايه$/.test(g)) && !kind.some((g) => /^(?:manga|manhwa|manhua|comic|webtoon|doujinshi)s?$/.test(g)) ? 'novel' : kind.some((g) => /^one.?shot$/.test(g)) ? 'oneshot' : undefined);
   const said = sourceRating({ rating: m.rating, genres }, src.warning), rating = higher(said, read.adult ? 'erotica' : undefined), strip = m.reading === 'strip', from = langTag(m.origin).split('-')[0];
   return marked({
-    from: m.sourceId, at: `src:${m.sourceId}|${m.url}`, ids: { ...idsInCover(md ? undefined : m.cover), ...aside.ids, ...idsGiven(m.ids), ...(md ? { md: [md] } : {}) }, full: o.full || undefined,
-    titles: titles([tagged(m.title, guessLang(m.title, UNKNOWN), 'main', m.sourceId), ...[...(m.altTitles ?? []), ...aside.names].map((t) => tagged(t, guessLang(t, UNKNOWN), 'alt', m.sourceId))]),
-    authors: makers.names, authorsAlt: [...new Set([...makers.alt, ...signed.names, ...signed.alt])].filter((n) => !makers.names.includes(n)), format, contents: aside.contents, chapters: aside.chapters, volumes: aside.volumes, held: o.held, status: STATUS[fold(m.status ?? '')], genres, synopses: aside.story ? synopsis(aside.story, guessLang(aside.story, lang), m.sourceId) : [], cover: m.cover,
-    drawn: apartFrom(m.artist, m.author), adult: forAdults(rating) || undefined, adultSite: site || undefined, rating, edition: read.edition, editionLabel: read.label, year: read.year, doujinshi: read.doujinshi || !!read.event || !!read.parent || kind.some((g) => g === 'doujinshi') || undefined, longStrip: strip || kind.some((g) => /^(?:long strip|webtoons?|manhwa|مانهوا|ويبتون)$/.test(g)) || undefined,
+    from: m.sourceId, at: `src:${m.sourceId}|${m.url}`, ids: { ...aside.ids, ...idsGiven(m.ids), ...(md ? { md: [md] } : {}) }, shown: md ? undefined : ofPicture(m.cover), full: o.full || undefined,
+    titles: titles([m.title, ...aside.whole].map((t) => tagged(t, guessLang(t, UNKNOWN), 'main', m.sourceId)).concat([...(m.altTitles ?? []), ...aside.names.filter((n) => !aside.whole.includes(n))].map((t) => tagged(t, guessLang(t, UNKNOWN), 'alt', m.sourceId)))),
+    authors: makers.names, authorsAlt: [...new Set([...makers.alt, ...signed.names, ...signed.alt, ...twice.names, ...twice.alt])].filter((n) => !makers.names.includes(n)), format, contents: aside.contents, chapters: aside.chapters, volumes: aside.volumes, held: o.held, status: STATUS[fold(m.status ?? '')], genres, synopses: aside.story ? synopsis(aside.story, guessLang(aside.story, lang), m.sourceId) : [], cover: m.cover,
+    drawn: apartFrom(m.artist, m.author), drewOnly: (!!m.artist && !people([m.author]).names.length && people([m.artist]).names.length > 0) || undefined, about: [...aside.parody, ...aside.cast], pages: aside.pages, made, adult: forAdults(rating) || undefined, adultSite: site || undefined, rating, edition: read.edition, editionLabel: read.label, year: read.year, doujinshi: fans || early || undefined, longStrip: strip || kind.some((g) => /^(?:long strip|webtoons?|manhwa|مانهوا|ويبتون)$/.test(g)) || undefined,
     origin: from !== UNKNOWN ? from : kind.some((g) => /^manhwa$|^مانهوا$/.test(g)) ? 'ko' : kind.some((g) => /^manhua$|^مانها$/.test(g)) ? 'zh' : undefined, firstChapter: o.firstChapter && normTitle(o.firstChapter) ? o.firstChapter : undefined,
     ref: tidy({ sourceId: m.sourceId, url: m.url, title: m.title, edition: read.edition ?? 'main', linkedBy: md ? 'id' as const : 'title' as const, adult: site || forAdults(rating) || undefined, mixed: (src.warning === 'mixed' && !rating) || undefined }),
   }, genres ?? []);

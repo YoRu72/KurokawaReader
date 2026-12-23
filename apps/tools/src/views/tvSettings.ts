@@ -3,6 +3,7 @@
 // add-on's key used or not, or a configuration copied from the stream service's own page; a link to the series
 // followed (the «New episodes» manager).
 import { layout, setLayout, presetOf, applyPreset, type HomePreset } from '../library/homeLayout';
+import { hideSeenOn, setHideSeen } from '../library/hideSeen';
 import { tastePicks, setTastePicks, TASTE_MAX } from '../tv/tastePicks';
 import { GENRES } from '../tv/cinemeta';
 import { h, icon, pickButton, toast } from '../ui/dom';
@@ -37,6 +38,7 @@ export function tvSettingsCard(rerender: () => void): HTMLElement {
     row(t('obHomeLayout'), pickButton<string>(t('obHomeLayout'), [['featured', t('obFeatured'), t('obFeaturedHint')], ['simple', t('obSimple'), t('obSimpleHint')], ...(presetOf() ? [] : [['own', t('obHomeOwn')] as [string, string]])], presetOf() ?? 'own', (v) => { if (v !== 'own') { applyPreset(v as HomePreset); rerender(); } }, t('close'))),
     h('span', { class: 'label' }, t('obGenres')), tasteChips(), h('small', { class: 'src tv-taste-hint' }, t('obGenresHint', { max: localDigits(TASTE_MAX) })),
     h('label', { class: 'row switch-row' }, h('span', null, t('hideUnreleased'), h('small', { class: 'src' }, t('hideUnreleasedHint'))), h('input', { type: 'checkbox', role: 'switch', checked: layout().hideUnreleased, onchange: (e: Event) => setLayout({ hideUnreleased: (e.target as HTMLInputElement).checked }) })),
+    h('label', { class: 'row switch-row home-hideseen' }, h('span', null, t('hideSeen'), h('small', { class: 'src' }, t('hideSeenHint'))), h('input', { type: 'checkbox', role: 'switch', checked: hideSeenOn(), onchange: (e: Event) => setHideSeen((e.target as HTMLInputElement).checked) })),
     // (Anime kept out of the rows here — it has its own tab: tv/animeHide.ts.)
     h('label', { class: 'row switch-row tv-hide-anime' }, h('span', null, t('hlHideAnime'), h('small', { class: 'src' }, t('hlHideAnimeHint'))), h('input', { type: 'checkbox', role: 'switch', checked: !!layout().hideAnime, onchange: (e: Event) => setLayout({ hideAnime: (e.target as HTMLInputElement).checked }) })),
     row(t('tvCustom'), h('input', { type: 'text', dir: 'ltr', value: p.custom, placeholder: 'https://…/manifest.json', autocomplete: 'off', onchange: (e: Event) => { set({ custom: (e.target as HTMLInputElement).value.trim() }); toast(t('save')); } }), t('tvCustomHint')),

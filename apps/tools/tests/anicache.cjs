@@ -122,10 +122,10 @@ async function unit() {
     const t1 = Date.now(); const w = await q.run('z', async () => 2); ok(`queue: while paused, a normal request waits quietly and then runs (${Date.now() - t1} ms)`, w === 2 && Date.now() - t1 >= 250, Date.now() - t1);
     const ac = new AbortController(); q.pause(300); const pr = q.run('c', async () => 3, { signal: ac.signal }); ac.abort(); let e2; try { await pr; } catch (e) { e2 = e; } await sleep(350); ok('queue: a waiting request whose screen left is dropped, not sent', e2 && e2.kind === 'cancelled' && q.started === 3, [e2 && e2.kind, q.started]); }
   { const q = Q.makeQueue({ name: 'T', perMin: 6000, burst: 40, concurrency: 5 }); q.limit(30); await q.run(null, async () => 1, { cost: 30 }); let sent = false; void q.run('next', async () => { sent = true; }); await sleep(30);
-    ok('queue: the service’s minute used up, the next request held and the queue saying so', !sent && q.holding() > 50000 && q.paused() === 0, [sent, q.holding()]);
-    q.limit(30, 0); q.pause(200); await sleep(300); ok('queue: refused, it goes on when the service said it would be free, not a minute after that', sent && q.holding() === 0, [sent, q.holding()]); }
-  { const q = Q.makeQueue({ name: 'T', perMin: 60000, burst: 60, concurrency: 1 }); q.limit(30); await q.run(null, async () => 1, { cost: 28 }); await q.run(null, async () => q.limit(30, 29)); let sent = false; void q.run(null, async () => { sent = true; }, { cost: 20 }); await sleep(30);
-    ok('queue: the service’s minute begun anew, its own count followed: nothing held for what no longer counts', sent, [sent, q.holding()]); }
+    ok('queue: the service’s minute used up, the next request held and the queue saying so', !sent && q.heldFor() > 50000 && q.paused() === 0, [sent, q.heldFor()]);
+    q.limit(30, 0); q.pause(200); await sleep(300); ok('queue: refused, it goes on when the service said it would be free, not a minute after that', sent && q.heldFor() === 0, [sent, q.heldFor()]); }
+  { const q = Q.makeQueue({ name: 'T', perMin: 60000, burst: 60, concurrency: 1 }); q.limit(30); await q.run(null, async () => 1, { cost: 26 }); await q.run(null, async () => q.limit(30, 29)); let sent = false; void q.run(null, async () => { sent = true; }, { cost: 20 }); await sleep(30);
+    ok('queue: the service’s minute begun anew, its own count followed: nothing held for what no longer counts', sent, [sent, q.heldFor()]); }
   { const runs = []; const b = B.makeBatcher(async (keys) => { runs.push(keys); return new Map(keys.map((k) => [k, k * 10])); }, { wait: 20, max: 5, missing: () => new Error('none'), cancelled: () => new Error('c') });
     const r = await Promise.all([1, 2, 3, 3, 4, 5, 6, 7].map((k) => b(k))); ok(`batcher: 8 lookups (7 shows, one twice) made into ${runs.length} requests (${runs.map((x) => x.length).join('+')})`, runs.length === 2 && runs[0].length === 5 && runs[1].length === 2 && r[2] === 30 && r[3] === 30, runs); }
 }

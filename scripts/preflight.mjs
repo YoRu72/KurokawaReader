@@ -353,6 +353,22 @@ async function preflight(app) {
     else add('every test is in the workflow or listed', stale.length ? 'WARN' : 'PASS', `${inChain.size} in ${wf}, ${elsewhere.length} only in a check workflow, ${notInCi.length} listed as not-in-ci${stale.length ? `; stale not-in-ci entries: ${stale.join(', ')}` : ''}`);
   }
 
+  // 5b. a request of the film sections without a time limit: a host that never answers would hold its panel for good
+  if (S1 && app === 'tools') await guard('requests with a time limit', async () => {
+    const files = ['src/anilist.ts']; for (const d of ['src/anime', 'src/tv', 'src/streams']) for (const f of fs.readdirSync(path.join(APP, d), { recursive: true })) if (/\.ts$/.test(f)) files.push(path.join(d, String(f)));
+    const bad = [];
+    for (const f of files) {
+      const s = fs.readFileSync(path.join(APP, f), 'utf8');
+      for (const m of s.matchAll(/(?<![\w.])request\(/g)) {
+        const line = s.slice(s.lastIndexOf('\n', m.index) + 1, s.indexOf('\n', m.index)); if (/^\s*(\/\/|\*|\/\*)|function request/.test(line)) continue;
+        let i = m.index + m[0].length, deep = 1; while (i < s.length && deep) { const c = s[i++]; if (c === '(') deep++; else if (c === ')') deep--; }
+        const call = s.slice(m.index, i); if (/timeoutMs|\.\.\.\w|, *\w+\)$/.test(call)) continue;
+        bad.push(`${f}:${s.slice(0, m.index).split('\n').length}`);
+      }
+    }
+    add('requests of Anime, TV and the streams have a time limit', bad.length ? 'FAIL' : 'PASS', bad.length ? `no timeoutMs: ${bad.slice(0, 8).join(', ')}` : '');
+  });
+
   // 6. leftovers, big files, yellow
   if (S1) await guard('leftovers, big files, colours', async () => {
     const hits = [], mark = /^(<<<<<<<|>>>>>>>) |\b(describe|it|test)\.only\s*\(|\bdebugger\s*;|console\.log\(\s*['"`](DEBUG|XXX|TMPDEBUG)/;

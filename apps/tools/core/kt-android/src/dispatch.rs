@@ -102,6 +102,29 @@ pub const METHODS: &[&str] = &[
     "rm.downName",
     "rm.fetchDir",
     "rm.upload",
+    // The phone's file index (src/fxcall.rs; kt-core's fileindex): names, sizes and dates of the storages' files
+    "fx.open",
+    "fx.status",
+    "fx.search",
+    "fx.sizes",
+    "fx.children",
+    "fx.summary",
+    "fx.changed",
+    "fx.refresh",
+    "fx.pause",
+    "fx.close",
+    "fx.forget",
+    // Casting to a television (kt-core's cast/; KtCast.java)
+    "cast.find",
+    "cast.load",
+    "cast.play",
+    "cast.pause",
+    "cast.seek",
+    "cast.volume",
+    "cast.sub",
+    "cast.stop",
+    "cast.status",
+    "cast.tls",
 ];
 
 /// Bytes in, bytes out: what the JNI function hands over.
@@ -171,6 +194,7 @@ pub fn call_json(m: &str, a: &J) -> Result<J, String> {
         "tr.cacheKey" => Ok(J::s(&translatekey::cache_key(&config(a)?, &string(a, "text")?))),
 
         m if m.starts_with("http.") => crate::httpcall::call(m, a),
+        m if m.starts_with("fx.") => crate::fxcall::call(m, a),
         // (Stage M3: torrents.)
         m if m.starts_with("tdir.") || m.starts_with("tor.") => crate::m3call::call(m, a),
         // (M4)
@@ -178,6 +202,8 @@ pub fn call_json(m: &str, a: &J) -> Result<J, String> {
 
         // (Stage M5: file jobs, the bin, archives, the vault, network storages — src/m5call.rs.)
         m if m.starts_with("fj.") || m.starts_with("ar.") || m.starts_with("vt.") || m.starts_with("rm.") => crate::m5call::call(m, a),
+        // (Casting to a television: found, loaded and followed by kt-core's cast/.)
+        m if m.starts_with("cast.") => kt_core::cast::call(m, a),
 
         _ => Err(format!("no such method: {}", m)),
     }

@@ -91,5 +91,5 @@ function nextBoundary(now: number): number | null {
 /** The next followed channel's look (the Video add-on), none when nothing is followed. */
 async function nextFollow(): Promise<number[]> {
   if (!getSettings().addons.includes('video')) return [];
-  try { const f = await import('../video/follow'); return f.follows().map((x) => (x.lastAt ? x.lastAt + x.every * 3600e3 : Date.now() + 60000)); } catch { return []; }
+  try { const f = await import('../video/follow'); const now = Date.now(); return f.follows().map((x) => (x.lastAt || x.triedAt ? f.dueAt(x, now) : now + 60000)); } catch { return []; }
 }

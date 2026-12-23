@@ -114,10 +114,14 @@ final class KtVideo {
     static String info(Context ctx, String url, boolean playlist) throws Exception { return info(ctx, url, playlist, "", null); }
     static String info(Context ctx, String url, boolean playlist, String cookieJar) throws Exception { return info(ctx, url, playlist, cookieJar, null); }
     /** As above, given up after INFO_TIMEOUT_MS (yt-dlp's process ended), or when `token` is cancelled. */
-    static String info(Context ctx, String url, boolean playlist, String cookieJar, String token) throws Exception {
+    static String info(Context ctx, String url, boolean playlist, String cookieJar, String token) throws Exception { return info(ctx, url, playlist, cookieJar, token, null); }
+    /** As above; `items`: only so much of a list («1:100»). */
+    static String info(Context ctx, String url, boolean playlist, String cookieJar, String token, String items) throws Exception {
         init(ctx); fresh(ctx);
         // (A page that does not answer let go of after 15 s a try; a known extractor error tried once more, not three times — as on the desktop.)
-        YoutubeDLRequest r = new YoutubeDLRequest(url); r.addOption("-J"); r.addOption("--no-warnings"); r.addOption("--socket-timeout", "15"); r.addOption("--extractor-retries", "1"); r.addOption(playlist ? "--flat-playlist" : "--no-playlist");
+        YoutubeDLRequest r = new YoutubeDLRequest(url); r.addOption("-J"); r.addOption("--no-warnings"); r.addOption("--socket-timeout", "15"); r.addOption("--extractor-retries", "1"); 
+        // (A list always only flat — a channel's page asked for as a video read every one of its videos, for minutes —; one video never walks its list.)
+        r.addOption("--flat-playlist"); if (!playlist) r.addOption("--no-playlist"); if (KtVideoFiles.itemsOk(items)) r.addOption("--playlist-items", items);
         if (cookieJar != null && !cookieJar.isEmpty()) { try { r.addOption("--cookies", KtCookies.disposable(ctx, cookieJar).getAbsolutePath()); } catch (Exception e) { Log.w(TAG, "cookie jar: " + e); } }
         final String pid = "info-" + infoSeq.incrementAndGet(); if (token != null && !token.isEmpty()) infoProcs.put(token, pid);
         java.util.concurrent.Future<YoutubeDLResponse> f = infoRun.submit(() -> execute(ctx, r, pid, null));
@@ -128,9 +132,11 @@ final class KtVideo {
         finally { if (token != null) infoProcs.remove(token); }
         String out = res.getOut();
         // (One video's answer kept a few minutes, for the download that follows.)
-        if (!playlist && out != null && out.length() < (48 << 20)) { try { File d = infoDir(ctx); d.mkdirs(); File[] old = d.listFiles(); if (old != null) for (File o : old) if (System.currentTimeMillis() - o.lastModified() > INFO_FRESH_MS * 2) o.delete(); java.nio.file.Files.write(new File(d, infoId(url, false, cookieJar) + ".json").toPath(), out.getBytes(java.nio.charset.StandardCharsets.UTF_8)); } catch (Exception e) { Log.w(TAG, "info kept: " + e); } }
+        if (!playlist && out != null && out.length() < (48 << 20) && !isList(out)) { try { File d = infoDir(ctx); d.mkdirs(); File[] old = d.listFiles(); if (old != null) for (File o : old) if (System.currentTimeMillis() - o.lastModified() > INFO_FRESH_MS * 2) o.delete(); java.nio.file.Files.write(new File(d, infoId(url, false, cookieJar) + ".json").toPath(), out.getBytes(java.nio.charset.StandardCharsets.UTF_8)); } catch (Exception e) { Log.w(TAG, "info kept: " + e); } }
         return out;
     }
+    /** Whether an answer is a list's (in a text of the page a quotation mark is written «\\"»: these words are never one's). */
+    static boolean isList(String json) { return json.contains("\"_type\": \"playlist\"") || json.contains("\"_type\":\"playlist\""); }
     /** The look under the page's token stopped (the sheet moved on, or the person asked to try again). */
     static boolean cancelInfo(String token) { String pid = token == null ? null : infoProcs.remove(token); if (pid == null) return false; try { return YoutubeDL.getInstance().destroyProcessById(pid); } catch (Throwable e) { return false; } }
     interface Progress { void on(long done, long total, long speed, String file, String detail); }
@@ -141,8 +147,8 @@ final class KtVideo {
     /** The audio format a download converts to (for the phase's words), by download id. */
     static final java.util.Map<String, String> audioFmt = new java.util.concurrent.ConcurrentHashMap<>();
     /** The flags the page's argument builder (src/downloads/videoArgs.ts) writes, and those that take no value: a list with any other is refused. */
-    private static final java.util.Set<String> ALLOWED = new java.util.HashSet<>(java.util.Arrays.asList("-f", "-S", "--merge-output-format", "--remux-video", "-x", "--audio-format", "--audio-quality", "--embed-thumbnail", "--convert-thumbnails", "--embed-metadata", "--parse-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--sub-langs", "--embed-subs", "--convert-subs", "--sub-format", "-k", "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--sponsorblock-remove", "--sponsorblock-mark", "--download-sections", "--add-header", "--no-playlist", "--yes-playlist", "--playlist-items", "-o", "-N", "--http-chunk-size", "--retries", "--fragment-retries", "--throttled-rate", "--buffer-size"));
-    private static final java.util.Set<String> ALONE = new java.util.HashSet<>(java.util.Arrays.asList("-x", "-k", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--embed-subs", "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist"));
+    private static final java.util.Set<String> ALLOWED = new java.util.HashSet<>(java.util.Arrays.asList("-f", "-S", "--merge-output-format", "--remux-video", "-x", "--audio-format", "--audio-quality", "--embed-thumbnail", "--convert-thumbnails", "--embed-metadata", "--parse-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--sub-langs", "--embed-subs", "--convert-subs", "--sub-format", "-k", "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--sponsorblock-remove", "--sponsorblock-mark", "--download-sections", "--add-header", "--no-playlist", "--yes-playlist", "--playlist-items", "-o", "-N", "--http-chunk-size", "--retries", "--fragment-retries", "--throttled-rate", "--buffer-size", "--ignore-errors"));
+    private static final java.util.Set<String> ALONE = new java.util.HashSet<>(java.util.Arrays.asList("-x", "-k", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--embed-subs", "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist", "--ignore-errors"));
     /** The page's finished argument list checked: only known flags, values that are not flags, «-o» patterns inside the download folder. Null when it fails. */
     static java.util.List<String> vet(org.json.JSONArray a) {
         if (a == null || a.length() > 200) return null;
@@ -161,7 +167,7 @@ final class KtVideo {
             JSONObject o = live.get(id); if (o == null) { o = new JSONObject(); live.put(id, o); }
             String l = line.trim();
             if (l.startsWith("KT|")) { String[] p = l.split("\\|", -1); if (p.length >= 7) { if (!"NA".equals(p[1])) o.put("res", p[1]); if (!"NA".equals(p[2]) && !"none".equals(p[2])) o.put("vcodec", p[2].replaceAll("\\..*$", "")); if (!"NA".equals(p[3]) && !"none".equals(p[3])) o.put("acodec", p[3].replaceAll("\\..*$", "")); if (!"NA".equals(p[4])) o.put("ext", p[4]); try { o.put("sizeApprox", Long.parseLong(p[5])); } catch (Exception ignored) {} try { o.put("duration", (long) Double.parseDouble(p[6])); } catch (Exception ignored) {} } return; }
-            if (l.startsWith("[download] Destination:")) { dests[0]++; String f = l.substring(24).trim(); boolean audio = dests[0] > 1 || f.matches(".*\\.(m4a|opus|webm|mp3|ogg|aac)$") && dest[0] == null; o.put("phase", audio && dests[0] > 1 ? "audio" : "video"); o.remove("frag"); o.remove("frags"); return; }
+            if (l.startsWith("[download] Destination:")) { if (KtVideoFiles.beside(l.substring(23))) return; dests[0]++; String f = l.substring(24).trim(); boolean audio = dests[0] > 1 || f.matches(".*\\.(m4a|opus|webm|mp3|ogg|aac)$") && dest[0] == null; o.put("phase", audio && dests[0] > 1 ? "audio" : "video"); o.remove("frag"); o.remove("frags"); return; }
             if (l.startsWith("[Merger]")) { o.put("phase", "merge"); return; }
             if (l.startsWith("[ExtractAudio]")) { o.put("phase", "convert " + audioFmt.getOrDefault(id, "")); return; }
             if (l.startsWith("[EmbedThumbnail]") || l.startsWith("[Metadata]") || l.startsWith("[EmbedSubtitle]") || l.startsWith("[ThumbnailsConvertor]")) { o.put("phase", "embed"); return; }
@@ -253,14 +259,14 @@ final class KtVideo {
         if (r != null) { r.addOption("--load-info-json", infoFile.getAbsolutePath()); try { meta.put("infoUsed", true); } catch (Exception ignored) {} }
         else { r = new YoutubeDLRequest(url); if (meta != null) { try { meta.remove("infoUsed"); } catch (Exception ignored) {} } }
         r.addOption("--no-warnings"); r.addOption("--continue"); r.addOption("--no-mtime"); r.addOption("--newline");
-        String outName = meta != null ? meta.optString("outName", "").replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f]+", " ").trim() : "";
-        String tpl = meta != null ? meta.optString("template", "") : ""; if (tpl.isEmpty() || tpl.contains("/") || tpl.contains("\\") || tpl.contains("..")) tpl = "%(title)s [%(id)s]";
+        String outName = meta != null ? KtVideoFiles.cutBytes(meta.optString("outName", "").replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f]+", " ").trim(), 200) : "";
+        String tpl = meta != null ? meta.optString("template", "") : ""; if (tpl.isEmpty() || tpl.contains("/") || tpl.contains("\\") || tpl.contains("..")) tpl = "%(title).150B [%(id).32B]";
         // (A list the page built is run as it is, vetted, in the download folder (-P); a task from before it runs the older way below.)
         org.json.JSONArray ya = meta != null ? meta.optJSONArray("args") : null; java.util.List<String> vetted = ya != null ? vet(ya) : null;
         if (ya != null && vetted == null) throw new Exception("invalid options");
         if (meta != null && !meta.optString("audioFmt", "").isEmpty()) audioFmt.put(id, meta.optString("audioFmt")); else audioFmt.remove(id);
         if (vetted != null) {
-            r.addOption("-P", dir.getAbsolutePath());
+            r.addOption("-P", dir.getAbsolutePath()); vetted = KtVideoFiles.runnable(vetted);
             for (int i = 0; i < vetted.size(); i++) { String a0 = vetted.get(i); if (ALONE.contains(a0) || i + 1 >= vetted.size()) r.addOption(a0); else r.addOption(a0, vetted.get(++i)); }
         } else {
         // (One deliberate flag: a list the page built says --no-playlist or --yes-playlist itself; the older way never walks a list.)
@@ -270,12 +276,12 @@ final class KtVideo {
         // Parts: time ranges (several, «1:30-2:00»), or chapters whose names match; the file split by its chapters when asked.
         String section = meta != null ? meta.optString("section", "") : ""; for (String sec : section.split("\\s*[,;]\\s*")) { if (sec.matches("[\\d:.]+-[\\d:.]+")) r.addOption("--download-sections", "*" + sec); }
         String chapterMatch = meta != null ? meta.optString("chapterMatch", "") : ""; if (!chapterMatch.isEmpty()) r.addOption("--download-sections", chapterMatch);
-        if (meta != null && meta.optBoolean("splitChapters", false)) { r.addOption("--split-chapters"); r.addOption("-o", "chapter:" + new File(dir, (!outName.isEmpty() ? outName : tpl) + " - %(section_number)02d %(section_title)s.%(ext)s").getAbsolutePath()); }
+        if (meta != null && meta.optBoolean("splitChapters", false)) { r.addOption("--split-chapters"); r.addOption("-o", "chapter:" + new File(dir, (!outName.isEmpty() ? outName : tpl) + " - %(section_number)02d %(section_title).60B.%(ext)s").getAbsolutePath()); }
         JSONObject hd = meta != null ? meta.optJSONObject("headers") : null;
         if (hd != null) for (java.util.Iterator<String> it = hd.keys(); it.hasNext(); ) { String k = it.next(); String v = hd.optString(k, ""); if (!k.isEmpty() && !v.isEmpty()) r.addOption("--add-header", k + ":" + v); }
         if (audioOnly) { r.addOption("-f", format.isEmpty() ? "bestaudio/best" : format); r.addOption("-x"); if (!container.isEmpty()) r.addOption("--audio-format", container); }
         else { r.addOption("-f", format.isEmpty() ? "bestvideo+bestaudio/best" : format + "/best"); r.addOption("--merge-output-format", container.isEmpty() ? "mp4" : container); }
-        if (meta != null && meta.has("subs")) { r.addOption("--write-subs"); r.addOption("--sub-langs", meta.optString("subs")); r.addOption("--embed-subs"); if (meta.has("bilingual")) { r.addOption("--sub-format", "srt/best"); r.addOption("--convert-subs", "srt"); r.addOption("-k"); } }
+        if (meta != null && meta.has("subs")) { r.addOption("--ignore-errors"); r.addOption("--write-subs"); r.addOption("--sub-langs", meta.optString("subs")); r.addOption("--embed-subs"); if (meta.has("bilingual")) { r.addOption("--sub-format", "srt/best"); r.addOption("--convert-subs", "srt"); r.addOption("-k"); } }
         if (meta != null && meta.optBoolean("embedThumb", false)) r.addOption("--embed-thumbnail");
         if (meta != null && meta.optBoolean("infoJson", false)) { r.addOption("--write-info-json"); r.addOption("--no-clean-info-json"); }
         if (meta != null && meta.optBoolean("comments", false)) r.addOption("--write-comments");
@@ -297,21 +303,45 @@ final class KtVideo {
         r.addOption("--no-simulate"); r.addOption("--no-quiet");
         r.addOption("--print", "before_dl:KT|%(resolution)s|%(vcodec)s|%(acodec)s|%(ext)s|%(filesize_approx)s|%(duration)s");
         r.addOption("--print", "after_move:KTFILE|%(filepath)s");
+        r.addOption("--print", "after_move:KTSUB|%(requested_subtitles|)l|%(requested_subtitles.:.filepath|)j");
         lastCommand.put(id, r.buildCommand()); live.remove(id);
-        final String[] dest = { null }, made = { null }; final long[] last = { 0 }; final int[] dests = { 0 };
+        final String[] dest = { null }, made = { null }; final long[] last = { 0 }; final int[] dests = { 0 }; final boolean[] side = { false };
+        // (What it leaves on the storage, for the day it is deleted: the parts it is split into, a whole list's files; and the subtitles the site refused.)
+        final java.util.List<String> parts = strings(meta, "parts"), all = strings(meta, "made");
         YoutubeDLResponse res = execute(ctx, r, id, (progress, eta, line) -> {
             try {
-                { String l0 = line.trim(); if (l0.startsWith("KTFILE|")) { made[0] = l0.substring(7); return kotlin.Unit.INSTANCE; } }
-                note(id, line, dest, dests); Matcher d = DEST.matcher(line.trim()); if (d.find()) dest[0] = d.group(1);
+                { String l0 = line.trim(); if (l0.startsWith("KTFILE|")) { made[0] = l0.substring(7); String f = KtVideoFiles.rel(dir, made[0]); if (!all.contains(f)) all.add(f); if (meta != null && all.size() > 1) meta.put("made", new org.json.JSONArray(all)); return kotlin.Unit.INSTANCE; }
+                  // (A whole list's last line would speak for its last video alone.)
+                  if (l0.startsWith("KTSUB|")) { java.util.List<String> no = KtVideoFiles.subsMissed(l0); if (meta != null) { if (no.isEmpty() || all.size() > 1) meta.remove("subsMissed"); else meta.put("subsMissed", new org.json.JSONArray(no)); } return kotlin.Unit.INSTANCE; }
+                  String part = KtVideoFiles.part(l0); if (part != null) { part = KtVideoFiles.rel(dir, part); if (meta != null && !parts.contains(part)) { parts.add(part); meta.put("parts", new org.json.JSONArray(parts)); } return kotlin.Unit.INSTANCE; } }
+                // (A subtitle or a live chat is fetched before the video: neither a stream of it nor its name, and its few bytes are not the download's.)
+                note(id, line, dest, dests); Matcher d = DEST.matcher(line.trim()); if (d.find()) { side[0] = KtVideoFiles.beside(d.group(1)); if (!side[0]) dest[0] = d.group(1); }
+                if (side[0]) return kotlin.Unit.INSTANCE;
                 Matcher m = LINE.matcher(line); long total = 0, speed = 0, done = 0;
                 if (m.find()) { total = (long) (Double.parseDouble(m.group(2)) * unit(m.group(3))); done = (long) (total * Double.parseDouble(m.group(1)) / 100.0); if (m.group(4) != null) speed = (long) (Double.parseDouble(m.group(4)) * unit(m.group(5))); }
-                long now = System.currentTimeMillis(); if (now - last[0] > 300 || done >= total) { last[0] = now; pr.on(done, total, speed, dest[0] != null ? new File(dest[0]).getName() : null, line.startsWith("[download]") ? null : line.trim()); }
+                long now = System.currentTimeMillis(); if (now - last[0] > 300 || done >= total) { last[0] = now; pr.on(done, total, speed, dest[0] != null ? KtVideoFiles.rel(dir, dest[0]) : null, line.startsWith("[download]") ? null : line.trim()); }
             } catch (Exception ignored) {}
             return kotlin.Unit.INSTANCE;
         });
         if (res.getExitCode() != 0) throw new Exception(lastError(res.getErr()));
         if (made[0] != null && new File(made[0]).isFile()) return new File(made[0]);
-        return dest[0] != null ? new File(dest[0].replaceAll("\\.f\\d+\\.(\\w+)$", ".$1")) : null;
+        return dest[0] != null ? new File(KtVideoFiles.streamBase(dest[0])) : null;
+    }
+    /** A list of names in a download's meta. */
+    static java.util.List<String> strings(JSONObject meta, String key) { java.util.List<String> out = new java.util.ArrayList<>(); org.json.JSONArray a = meta == null ? null : meta.optJSONArray(key); if (a != null) for (int i = 0; i < a.length(); i++) { String v = a.optString(i, ""); if (!v.isEmpty()) out.add(v); } return out; }
+    /** The subtitles a site refused a finished video, asked for once more — they alone, beside `main` (relative to `dir`);
+     *  the video is not touched. Returns the languages still missing. */
+    static java.util.List<String> subsAgain(Context ctx, String id, String url, File dir, JSONObject meta, String main) throws Exception {
+        java.util.List<String> langs = strings(meta, "subsMissed"); if (langs.isEmpty() || main.isEmpty()) return langs;
+        init(ctx); fresh(ctx); org.json.JSONArray ya = meta.optJSONArray("args"); java.util.List<String> own = ya != null ? vet(ya) : null; if (own == null) own = java.util.Collections.singletonList("--no-playlist");
+        YoutubeDLRequest r = new YoutubeDLRequest(url); r.addOption("--no-warnings"); r.addOption("--no-mtime"); r.addOption("-P", dir.getAbsolutePath());
+        java.util.List<String> as = KtVideoFiles.subsArgs(own, langs, main);
+        for (int i = 0; i < as.size(); i++) { String a = as.get(i); if (a.equals("--skip-download") || ALONE.contains(a)) r.addOption(a); else r.addOption(a, as.get(++i)); }
+        String jar = meta.optString("cookieJar", ""); if (!jar.isEmpty()) { try { r.addOption("--cookies", KtCookies.disposable(ctx, jar).getAbsolutePath()); } catch (Exception e) { Log.w(TAG, "cookie jar: " + e); } }
+        try { execute(ctx, r, id, null); } catch (Exception e) { Log.w(TAG, "subtitles: " + e); }
+        java.util.List<String> left = KtVideoFiles.subsAbsent(KtVideoFiles.stem(KtVideoFiles.name(main)), langs, KtVideoFiles.names(dir, KtVideoFiles.folder(main)));
+        if (left.isEmpty() && meta.has("bilingual")) { try { bilingual(new File(dir, main), meta.optString("bilingual")); } catch (Throwable e) { Log.w(TAG, "bilingual", e); } }
+        return left;
     }
     static java.util.List<String> splitArgs(String s) { java.util.List<String> out = new java.util.ArrayList<>(); Matcher m = java.util.regex.Pattern.compile("\"([^\"]*)\"|'([^']*)'|(\\S+)").matcher(s); while (m.find()) out.add(m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3)); return out; }
     static boolean cancel(String id) { stopped.add(id); try { return YoutubeDL.getInstance().destroyProcessById(id); } catch (Throwable e) { return false; } }

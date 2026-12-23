@@ -93,7 +93,7 @@ public class T {
     KrDownloader.fetch(u, out6, 4, op, c6, g6, new KrDownloader.Result(), () -> { if (g6.get() > (8 << 20)) c6.set(true); }, o6);
     long b6 = served.get(); c6.set(false); g6.set(0); AtomicLong f6 = new AtomicLong(-1);
     KrDownloader.fetch(u, out6, 4, op, c6, g6, new KrDownloader.Result(), () -> f6.compareAndSet(-1, g6.get()), o6);
-    boolean ok6 = Arrays.equals(java.nio.file.Files.readAllBytes(out6.toPath()), data) && f6.get() >= (7 << 20) && served.get() - b6 < (14L << 20);
+    boolean ok6 = Arrays.equals(java.nio.file.Files.readAllBytes(out6.toPath()), data) && f6.get() >= 5 * 1310720 && served.get() - b6 < (15L << 20);   // (the whole chunks — 1.25 MB each — here at 8 MB: five or six of them)
     System.out.println("run6 changing ETag resumed from=" + f6.get() + " served=" + (served.get() - b6) + " match=" + ok6);
     // 7: the record lost (only the .part left): the chunks there found by their bytes, checked, and kept.
     st6.delete(); out6.delete(); c6.set(false); g6.set(0);

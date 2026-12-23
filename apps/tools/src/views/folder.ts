@@ -18,7 +18,7 @@ async function list(dir: string): Promise<Entry[]> {
   const p = ktPlugin() as unknown as Lister | null; if (p?.listDir) return (await p.listDir({ path: dir })).entries ?? [];
   return [];
 }
-const dirOf = (x: Task): string => { const d = (x.dir ?? '').replace(/[\\/]$/, ''); return x.kind === 'torrent' && x.files.length > 1 ? `${d}/${x.name}` : d; };
+const dirOf = (x: Task): string => { const d = (x.dir ?? '').replace(/[\\/]$/, ''); const f = x.kind === 'video' ? x.files[0]?.path ?? '' : ''; return x.kind === 'torrent' && x.files.length > 1 ? `${d}/${x.name}` : f.includes('/') ? `${d}/${f.slice(0, f.lastIndexOf('/'))}` : d; };
 
 export const canListFolder = (dir: string): boolean => nativePlatform() === 'android' && dir.startsWith('/') && !!(ktPlugin() as unknown as { filesRoots?: unknown } | null)?.filesRoots;
 /** On a phone: the app's own Files at `dir`, `file` in it brought into view — a step like any other, so Back returns to

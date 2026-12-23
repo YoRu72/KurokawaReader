@@ -206,6 +206,7 @@ const RAW = {
   'library.libraryEntry': 'the entry of a work somebody already holds', 'library.addToLibrary': 'the entry of the work it was given', 'library.addCategory': 'the one just made', 'query.savedSearches': 'policy.ts savedNow asks it',
   'askName.fill': 'filters on their way to a source: they are not drawn', 'askName.askName': 'one source\'s rows: whoever asks draws them through itemsShown, or as works through shown',
   'chapterFeed.factsOfWork': FACTS_, 'coverSet.byVolume': 'puts the covers it was given in order', 'doubles.suspects': 'picks from the entries it was given; the page of doubles asks for each pair', 'follow.newWorks': 'asks through its own `show` (gate.ts mayKeep)', 'shelf.Picked.of': 'picks from the entries it was given',
+  'releaseOrder.homeAfter': 'how a work is read (language, group, extension), not which one',
   'twins.joined': 'the work already held, with the other one\'s places', 'twins.TwinFinder.same': 'what the library holds, for the plan of a backup, which asks for each',
 };
 /** What a file outside asks of a raw giver, and what it has to ask policy.ts for with it. */

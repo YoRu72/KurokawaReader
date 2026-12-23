@@ -93,7 +93,7 @@ async function familyFile(fam: string): Promise<{ name: string; bytes: Uint8Arra
   if (f) { const b = await FS.fontBytes(`db:${f.id}`); return b && !isWoff(b) ? { name: (await import('./fontAdd')).mpvName(f.file).replace(/\.woff2?$/i, '.ttf'), bytes: b } : null; }
   const g = ((await F.folderIndex().catch(() => null)) ?? []).find((x) => x.families.some((n) => n.toLowerCase() === k)); if (!g) return null;
   const b = await FS.fontBytes(`path:${g.path}`).catch(() => null);
-  return b && !isWoff(b) ? { name: (g.path.split(/[\\/]/).pop() ?? 'font.ttf').replace(/\.woff2?$/i, '.ttf').replace(/[^\w.-]/g, '_'), bytes: b } : null;
+  return b && !isWoff(b) ? { name: (await import('./fontFileName')).fontFileName((g.path.split(/[\\/]/).pop() ?? 'font.ttf').replace(/\.woff2?$/i, '.ttf')), bytes: b } : null;
 }
 /** The app's own fonts (Uthman, the Latin companion) and the font in use put in mpv's fonts folder under their own
  *  names (a styled subtitle may name them), then the subtitle font set (fontSet.ts) of the family in use: that font,

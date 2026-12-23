@@ -26,7 +26,7 @@ export { BackupProblem, type BackupTrouble } from './mihonBackup';
 export type From = Pick<EngineSource, 'id' | 'name' | 'lang' | 'home' | 'warning'>;
 export interface PlanEntry {
   /** Its place in the file. */ n: number; /** «src:<source>|<address>». */ at: string; source: string; title: string;
-  /** In the other library; else only read there. */ kept: boolean; chapters: number; read: number; marked: number; added: number; lastAt: number; cats: string[];
+  /** In the other library; else only read there. */ kept: boolean; chapters: number; read: number; marked: number; /** Chapters left in the middle. */ begun: number; added: number; lastAt: number; cats: string[];
   /** The reader: this one is a work of its own. */ apart?: boolean;
 }
 export interface PlanCard {
@@ -70,7 +70,7 @@ const AGES: readonly string[] = ['everyone', 'teen', 'mature', 'adults'];
 /** What one entry says of its work. */
 export function entryFacts(m: RawManga, src: From): WorkFacts {
   const title = line(m.title, 300) || line(m.alt[0], 300) || line(m.url.split(/[/?#]/).filter(Boolean).at(-1), 100) || '?', cover = openCover(m.cover), first = m.sum.first && plainName(m.sum.first, title);
-  const f = sourceFacts({ sourceId: m.source, url: m.url, title, author: line(m.author, 200), artist: line(m.artist, 200), description: cleanNote(m.about), genres: m.genres.map((g) => line(g, 60)).filter(Boolean), altTitles: m.alt.map((t) => line(t, 300)).filter(Boolean), ...(STATUS[m.status] ? { status: STATUS[m.status] } : {}), ...(cover ? { cover } : {}), ...(AGES[m.rating] ? { rating: AGES[m.rating] } : {}), ...(m.origin ? { origin: m.origin } : {}) }, src, { full: true, ...(first && first.length > 3 && !/\d/.test(first) ? { firstChapter: first } : {}) });
+  const f = sourceFacts({ sourceId: m.source, url: m.url, title, author: line(m.author, 200), artist: line(m.artist, 200), description: cleanNote(m.about), genres: m.genres.map((g) => line(g, 60)).filter(Boolean), altTitles: m.alt.map((t) => line(t, 300)).filter(Boolean), ...(STATUS[m.status] ? { status: STATUS[m.status] } : {}), ...(cover ? { cover } : {}), ...(AGES[m.rating] ? { rating: AGES[m.rating] } : {}), ...(m.origin ? { origin: m.origin } : {}) }, src, { full: true, ...(first && first.length > 3 && !/\d/.test(first) ? { firstChapter: first } : {}), ...(m.sum.top ? { held: m.sum.top } : {}) });
   f.ids = { ...f.ids, ...idsOf(m) }; if (f.ref && f.ref.linkedBy !== 'id' && m.favourite) f.ref.linkedBy = 'user'; return f;
 }
 /** The card of entries that are one work, whoever said so. `alone`: known by its address only, whatever ids it names. */
@@ -84,7 +84,7 @@ const factsOfWork = (w: Work): WorkFacts => ({ ...ratedOf(w), ...(w.adult ? { ad
 /** Everything the file would bring. Throws BackupProblem when it is not a backup, or not a whole one. */
 export async function planBackup(input: Blob | Uint8Array, d: PlanDeps): Promise<BackupPlan> {
   const file = asFile(input), now = d.now ?? Date.now(), k = d.keep ?? keep(), show = d.show ?? mayList; let breath = performance.now(); const breathe = async (part: number): Promise<void> => { if (performance.now() - breath < 24) return; d.progress?.(part); await new Promise((r) => setTimeout(r, 0)); d.signal?.throwIfAborted(); breath = performance.now(); };
-  const when = (t: number): number => (t > 0 && t <= now + 864e5 ? Math.min(t, now) : 0); const raws: (RawManga | null)[] = []; let bytes = 0;
+  const when = (t: number): number => (t > 0 && t <= now + 864e5 ? t : 0); const raws: (RawManga | null)[] = []; let bytes = 0;
   const list = await readList(file, { limits: d.limits, signal: d.signal, works: async (m) => { if (m) { bytes += 600 + m.sum.uploads * 130; m.note = ''; } raws.push(m); await breathe(0.6 * Math.min(1, bytes / (file.size * 6))); } });
   const cats = new Map<number, string>(), sorts = new Map<string, Sort>(); for (const c of list.categories) { const name = line(c.name, 60); if (!name) continue; cats.set(c.order, name); const by = SORT[c.flags & 0b111100]; /* (64: by title, as every category begins) */ if (c.flags && c.flags !== 64 && by) sorts.set(name, { by, desc: !(c.flags & 0b1000000) }); }
   const at = new Map(d.sources.map((s) => [s.id, s])), off = new Map((d.offered ?? []).map((s) => [s.id, s])), theirs = new Map(list.sources.map((s) => [s.id, s])), from: BackupPlan['from'] = {};
@@ -95,7 +95,7 @@ export async function planBackup(input: Blob | Uint8Array, d: PlanDeps): Promise
   for (const [n, m] of raws.entries()) {
     await breathe(0.6 + (0.15 * n) / raws.length); const own = m && oursOf(m), full = own && !own.also ? cleanOwn(m) : null; if (!m || (!m.source && !own)) { damaged++; continue; } let f: WorkFacts;
     try { const o = m.source ? null : full; if (o) { m.favourite = !!o.kept; m.added = o.at; m.sum.read = new ReadMarks(o.m).size; m.sum.chapters = o.known?.length ?? 0; m.sum.lastAt = o.hist?.c[0]?.at ?? 0; } f = o ? { ...factsOfWork(o.w), at: `own:${o.k}` } : entryFacts(m, source(m.source)); } catch { damaged++; continue; }
-    light.push({ f, ...(own ? { k: own.k } : {}), ...(full ? { w: full.w } : {}), e: { n, at: f.at, source: m.source, title: f.titles[0]?.text ?? '?', kept: m.favourite, chapters: m.sum.chapters, read: m.sum.read, marked: m.sum.marked, added: when(m.added), lastAt: when(m.sum.lastAt), cats: [...new Set(m.cats.map((o) => cats.get(o)).filter((x): x is string => !!x))] } });
+    light.push({ f, ...(own ? { k: own.k } : {}), ...(full ? { w: full.w } : {}), e: { n, at: f.at, source: m.source, title: f.titles[0]?.text ?? '?', kept: m.favourite, chapters: m.sum.chapters, read: m.sum.read, marked: m.sum.marked, begun: m.sum.begun, added: when(m.added), lastAt: when(m.sum.lastAt), cats: [...new Set(m.cats.map((o) => cats.get(o)).filter((x): x is string => !!x))] } });
     const had = facts.get(f.at); facts.set(f.at, had && had.ref?.linkedBy === 'user' ? had : f); for (const s of new Set(m.tracks.map((y) => y.service))) if (s !== 2 && SERVICES[s] && m.favourite) { const l = services.get(SERVICES[s]); if (l) l.add(n); else services.set(SERVICES[s], new Set([n])); } raws[n] = null;
   }
 
@@ -126,7 +126,7 @@ export async function planBackup(input: Blob | Uint8Array, d: PlanDeps): Promise
     const said = [work, ...(e ? [e.work] : []), ...(s ? [s.w] : []), ...xs.flatMap((x) => (x.w ? [x.w] : []))]; if (said.some((w) => never(w))) { for (const x of xs) for (const y of x.e.cats) if (!used.has(y)) used.set(y, 'hidden'); continue; } const best = xs.reduce((a, b) => (Number(b.e.kept) - Number(a.e.kept) || b.e.read - a.e.read) > 0 ? b : a);
     const k0 = xs.find((x) => x.k)?.k; if (k0) work.key = k0; const c: PlanCard = { id: id++, title: e ? shownTitle(e.work, d.langs?.[0] ? { lang: d.langs[0] } : {}) : best.e.title, work, entries: xs.map((x) => x.e).sort((a, b) => a.n - b.n), on: true, ...(e ? { here: { key: e.workKey, title: shownTitle(e.work) } } : {}), ...(s ? { old: name.slice(5) } : {}), ...(alone ? { alone: true as const } : {}) }; for (const x of c.entries) plan.at[x.n] = x.at; cardAt.set(name, c);
     // (Known, here or to the file's own words, as a work that may not be shown: whatever else is said of it, neither is this.)
-    if (!said.every((w) => show(w))) { plan.behind.push(c); continue; } seen.add(c); if (e || c.entries.some((x) => x.kept)) plan.cards.push(c); else if (c.entries.some((x) => x.read || x.marked || x.lastAt)) plan.others.push(c);
+    if (!said.every((w) => show(w))) { plan.behind.push(c); continue; } seen.add(c); if (e || c.entries.some((x) => x.kept)) plan.cards.push(c); else if (c.entries.some((x) => x.read || x.marked || x.begun || x.lastAt)) plan.others.push(c);
   }
   const kept = new Set(plan.cards);
   for (const [x, y] of maybe) { const [a, b] = cardAt.has(x) ? [x, y] : [y, x], ca = cardAt.get(a), cb = cardAt.get(b); if (!ca || !kept.has(ca) || (ca.here && (!cb || cb.here))) continue; if (cb) { if (kept.has(cb)) plan.pairs.push({ a: ca.id, b: cb.id, titles: [ca.title, cb.title], join: false }); continue; } const e = b.startsWith('here ') ? byKey.get(b.slice(5)) : undefined; if (e && show(e.work)) plan.pairs.push({ a: ca.id, here: e.workKey, titles: [ca.title, shownTitle(e.work)], join: false }); }
@@ -176,6 +176,7 @@ export function planSum(plan: BackupPlan): PlanSum {
 }
 /** Works whose every source is missing, the ones opened or read last first: «find elsewhere» takes them in this order, a
  *  few at a time (migrate.ts lookFor). */
-export function homeless(entries: readonly LibraryEntry[], sources: ReadonlySet<string>, show: (w: Work) => boolean = (w) => mayShow({ ...w, mine: true }, 'library')): LibraryEntry[] {
-  return entries.filter((e) => e.work.sourceRefs.length && !e.work.sourceRefs.some((r) => sources.has(r.sourceId)) && show(e.work)).sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0) || b.readKeys.length - a.readKeys.length || b.addedAt - a.addedAt);
+export function homeless(entries: readonly LibraryEntry[], sources: ReadonlySet<string>, show?: (w: Work) => boolean): LibraryEntry[] {
+  const may = show ?? ((w: Work): boolean => mayShow({ ...w, mine: true }, 'library'));
+  return entries.filter((e) => e.work.sourceRefs.length && !e.work.sourceRefs.some((r) => sources.has(r.sourceId)) && may(e.work)).sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0) || b.readKeys.length - a.readKeys.length || b.addedAt - a.addedAt);
 }

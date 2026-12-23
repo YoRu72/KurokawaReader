@@ -238,7 +238,8 @@ export interface VideoMemory { pos: number; duration: number; sub?: string; /** 
   /** What the video is an episode of (Continue watching on the Anime and TV pages: how much of it is left). */
   /** (C20) The way the reader turned this video last (Orientation «Smart»). */ turn?: 'landscape' | 'portrait';
   anilistId?: number; imdbId?: string; season?: number; episode?: number; show?: string; cover?: string;
-  /** (REX port) The held speed kept for this video («Per video»). */ holdSpeed?: number; /** How many times it was played. */ plays?: number }
+  /** (REX port) The held speed kept for this video («Per video»). */ holdSpeed?: number; /** How many times it was played. */ plays?: number;
+  /** A file on the device: its size in bytes, and the path a copy of this record was given to (contentKey.ts). */ size?: number; given?: string }
 type Memory = Record<string, VideoMemory>;
 const memory = (): Memory => { try { return JSON.parse(localStorage.getItem(MEM()) ?? '{}') as Memory; } catch { return {}; } };
 export const memoryOf = (key: string): VideoMemory | undefined => memory()[key];
@@ -249,13 +250,15 @@ const libHistory = (): { historyExternal: boolean; historyMax: number } => { try
 /** (LIB-21) The video playing came from another app (its «Open with»): kept out of the history when asked. */
 let fromOtherApp = false;
 export const historyFrom = (external: boolean): void => { fromOtherApp = external; };
+/** The sizes of the files on the device seen since the app opened, by path (followFile.ts): kept with their records. */
+export const sizes = new Map<string, number>();
 export function remember(key: string, m: Partial<VideoMemory>): void {
   // (LIB-21) Nothing kept with Incognito on, nor for a video another app handed in when the library says so.
   if (getSettings().incognito) return; const lp = libHistory(); if (fromOtherApp && !lp.historyExternal) return;
   const all = memory(); const prev: VideoMemory = all[key] ?? { pos: 0, duration: 0, at: 0 };
   // (Each time a video is taken up again — nothing remembered of it for half an hour — counts as one more play: the
   // Videos page's «Most played», video/playlists.ts.)
-  const now = Date.now(); all[key] = { ...prev, ...m, at: now, plays: (prev.plays ?? 0) + (now - prev.at > 30 * 60_000 ? 1 : 0) };
+  const now = Date.now(); all[key] = { ...prev, ...m, ...(sizes.has(key) ? { size: sizes.get(key) } : {}), at: now, plays: (prev.plays ?? 0) + (now - prev.at > 30 * 60_000 ? 1 : 0) };
   // The oldest forgotten past the number chosen in the library's settings (none: all kept).
   const cap = lp.historyMax; const keys = Object.keys(all); if (cap > 0 && keys.length > cap) for (const k of keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - cap)) delete all[k];
   try { localStorage.setItem(MEM(), JSON.stringify(all)); } catch { /* full */ }

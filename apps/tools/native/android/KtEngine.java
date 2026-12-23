@@ -341,6 +341,8 @@ final class KtEngine {
     /** `anyway`: the user's «Download now» on one held — started in spite of the holds. Otherwise a hold that applies
      *  keeps it paused, marked with its reason (resumed by itself when the hold passes). */
     void resume(String id, boolean anyway) throws Exception { Task x = task(id); if (x == null) return; if (anyway) x.anyway = true;
+        // (A finished video that missed subtitles: they alone, again; the video stays as it is.)
+        if ("video".equals(x.kind) && "done".equals(x.state) && !KtVideo.strings(x.meta, "subsMissed").isEmpty()) { subsAgain(x); return; }
         String h = holdFor(x); if (h != null) { x.paused = true; x.heldBy = h; x.state = "paused"; persist(); tell(true); return; }
         x.heldBy = null; x.paused = false; x.error = null; if ("torrent".equals(x.kind)) { if (rsTor.holds(x)) rsTor.resume(x); else if (x.th != null && x.th.isValid()) { x.th.setFlags(TorrentFlags.AUTO_MANAGED); x.th.resume(); x.state = x.th.status().hasMetadata() ? "downloading" : "metadata"; } else addTorrent(x); KtService.ensure(ctx); } else if ("video".equals(x.kind)) startVideo(x); else if (busyHttp() >= maxActive) x.state = "queued"; else startHttp(x); persist(); tell(true); }
     /* ---------- everything at once, and the app's own pauses (Wi-Fi only, a low battery) ---------- */
@@ -407,7 +409,7 @@ final class KtEngine {
         if (kept != null) { java.util.Set<File> dirs = new java.util.HashSet<>(); for (int i = 0; i < kept.numFiles(); i++) { String rel = pathOf(x, kept.files(), i); if (!KtDlRules.deleteOnRemove(!rel.equals(kept.files().filePath(i)), x.priorities, i)) continue; File f = new File(x.dir, rel); f.delete(); new File(f.getPath() + ".part").delete(); File d = f.getParentFile(); while (d != null && !d.getAbsolutePath().equals(new File(x.dir).getAbsolutePath())) { dirs.add(d); d = d.getParentFile(); } } List<File> ds = new ArrayList<>(dirs); ds.sort((a, b) -> b.getAbsolutePath().length() - a.getAbsolutePath().length()); for (File d : ds) { String[] k = d.list(); if (k != null && k.length == 0) d.delete(); } }
         if (x.infoHash != null) byHash.remove(x.infoHash, x);
         if (x.cancel != null) x.cancel.set(true);
-        if ("video".equals(x.kind)) { KtVideo.cancel(x.id); bg.execute(this::pumpVideo); if (deleteFiles && x.httpOut != null) { File[] kids = new File(x.dir).listFiles(); String stem = x.httpOut.getName().replaceAll("\\.[^.]+$", ""); if (kids != null) for (File k : kids) if (k.getName().startsWith(stem)) k.delete(); } }
+        if ("video".equals(x.kind)) { KtVideo.cancel(x.id); bg.execute(this::pumpVideo); if (deleteFiles && x.httpOut != null) KtVideoFiles.delete(new File(x.dir), ownFiles(x)); }
         if (deleteFiles && x.httpOut != null && !"video".equals(x.kind)) { x.httpOut.delete(); new File(x.httpOut.getPath() + ".part").delete(); }
         new File(stateDir, id + ".http").delete(); new File(stateDir, id + ".fastresume").delete(); new File(stateDir, id + ".torrent").delete();
         // (D4: a file download still stopping writes its record — and, removed before its first byte, makes its .part — after
@@ -416,6 +418,28 @@ final class KtEngine {
         if ("http".equals(x.kind) && run != null && run.isAlive()) bg.execute(() -> { try { run.join(15000); } catch (InterruptedException ignored) {} new File(stateDir, id + ".http").delete(); if (deleteFiles && out0 != null) { new File(out0.getPath() + ".part").delete(); if (!"done".equals(x.state)) out0.delete(); } });
         persist(); tell(true); KtService.maybeStop(ctx, this);
         if ("http".equals(x.kind)) bg.execute(() -> { try { if (x.httpThread != null) x.httpThread.join(3000); } catch (InterruptedException ignored) {} pumpQueue(); });
+    }
+    /** A task's file, relative to its download folder (a video saved in its list's folder: with it). */
+    private static String relOut(Task x) { return x.httpOut != null ? KtVideoFiles.rel(new File(x.dir), x.httpOut.getAbsolutePath()) : x.name; }
+    /** What a video left on the storage — itself, its pieces, subtitles, cover, the parts it was split into, a whole list's
+     *  files —, never another download's that is named alike. */
+    private List<String> ownFiles(Task x) {
+        File dir = new File(x.dir); List<String> mains = KtVideo.strings(x.meta, "made"), others = new ArrayList<>(); String own = relOut(x); if (!mains.contains(own)) mains.add(own);
+        // (One that failed has no file to lose.)
+        for (Task t : snapshot()) { if (t == x || t.dir == null || t.httpOut == null || "failed".equals(t.state)) continue;
+            List<String> fs = KtVideo.strings(t.meta, "made"); fs.addAll(KtVideo.strings(t.meta, "parts")); fs.add(relOut(t)); for (String f : fs) { String r = KtVideoFiles.inside(dir, new File(t.dir, f).getAbsolutePath()); if (r != null) others.add(r); } }
+        return KtVideoFiles.plan(mains, "done".equals(x.state), KtVideo.strings(x.meta, "parts"), others, d -> KtVideoFiles.names(dir, d));
+    }
+    /** The subtitles a site refused a finished video, asked for again; `meta.subsTrying` while it runs. */
+    private void subsAgain(Task x) {
+        synchronized (this) { if (x.httpOut == null || x.meta.optBoolean("subsTrying")) return; try { x.meta.put("subsTrying", true); } catch (Exception ignored) {} }
+        tell(true);
+        bg.execute(() -> {
+            List<String> left = KtVideo.strings(x.meta, "subsMissed");
+            try { left = KtVideo.subsAgain(ctx, x.id, x.source.getString("url"), new File(x.dir), x.meta, relOut(x)); } catch (Throwable e) { Log.w(TAG, "subtitles", e); }
+            try { x.meta.remove("subsTrying"); if (left.isEmpty()) x.meta.remove("subsMissed"); else x.meta.put("subsMissed", new JSONArray(left)); } catch (Exception ignored) {}
+            if (task(x.id) == x) { scan(x); persist(); tell(true); }
+        });
     }
     void setFiles(String id, int[] prios) {
         Task x = task(id); if (x == null) return; x.priorities = prios; applyPriorities(x);
@@ -640,7 +664,7 @@ final class KtEngine {
     private File videoRun(Task x) throws Exception {
         int again = 0;
         for (;;) {
-            try { return KtVideo.run(ctx, x.id, x.source.getString("url"), new File(x.dir), x.meta, (done, total, speed, file, detail) -> { if (total > 0) { x.total = total; x.done = done; } x.downSpeed = speed; JSONObject lv = KtVideo.live.get(x.id); if (lv != null && x.meta != null) { try { for (java.util.Iterator<String> it = lv.keys(); it.hasNext(); ) { String k = it.next(); x.meta.put(k, lv.get(k)); } } catch (Exception ignored) {} } if (file != null) { x.httpOut = new File(x.dir, file.replaceAll("\\.f\\d+\\.(\\w+)$", ".$1")); x.name = x.httpOut.getName().replaceAll("\\.[^.]+$", ""); } tell(false); });
+            try { return KtVideo.run(ctx, x.id, x.source.getString("url"), new File(x.dir), x.meta, (done, total, speed, file, detail) -> { if (total > 0) { x.total = total; x.done = done; } x.downSpeed = speed; JSONObject lv = KtVideo.live.get(x.id); if (lv != null && x.meta != null) { try { for (java.util.Iterator<String> it = lv.keys(); it.hasNext(); ) { String k = it.next(); x.meta.put(k, lv.get(k)); } } catch (Exception ignored) {} } if (file != null) { x.httpOut = new File(x.dir, KtVideoFiles.streamBase(file)); x.name = x.httpOut.getName().replaceAll("\\.[^.]+$", ""); } tell(false); });
             } catch (Exception e) {
                 boolean here = online(); if (x.paused || task(x.id) != x || here && (again >= 3 || !KtDlRules.netFault(e.getMessage()) || x.meta != null && x.meta.optBoolean("noRetry"))) throw e;
                 KrDownloader.Result w = new KrDownloader.Result(); x.http = w; x.downSpeed = 0;
@@ -660,7 +684,7 @@ final class KtEngine {
         final String url = x.source.optString("url"); JSONObject headers0 = x.source.optJSONObject("headers");
         // (A cookie jar named for this download: its cookies for the host as the Cookie header, unless one was given.)
         if (x.meta != null && !x.meta.optString("cookieJar", "").isEmpty()) { try { String ck = KtCookies.headerFor(ctx, x.meta.optString("cookieJar"), new URL(url).getHost()); if (!ck.isEmpty()) { JSONObject h2 = new JSONObject(); if (headers0 != null) { Iterator<String> it = headers0.keys(); while (it.hasNext()) { String k = it.next(); h2.put(k, headers0.get(k)); } } if (!h2.has("Cookie") && !h2.has("cookie")) h2.put("Cookie", ck); headers0 = h2; } } catch (Exception ignored) {} }
-        final JSONObject headers = headers0;
+        final JSONObject headers = headers0 == null ? null : new Own(hostOf(url), headers0);
         x.httpThread = new Thread(() -> { try {
             try {
                 File dir = new File(x.dir); dir.mkdirs();
@@ -695,7 +719,7 @@ final class KtEngine {
                 opt.cookies = (u, set) -> { try { android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance(); for (String c : set) cm.setCookie(u.toString(), c); } catch (Throwable ignored) {} };
                 // (What the host is known to take, and what the budget over every download leaves: the smaller.)
                 int inUse = 0; for (Task t : snapshot()) if (t != x && "http".equals(t.kind) && "downloading".equals(t.state)) inUse += Math.max(1, t.connections);
-                final int conns = Math.max(1, Math.min(lim == null ? x.wantConnections : Math.min(x.wantConnections, lim), Math.max(1, budget - inUse)));
+                final int conns = KtDlRules.share(x.wantConnections, lim, budget, inUse);
                 final Runnable tick = () -> { x.total = Math.max(0, info.total); /* (-1 while the size is unknown: 0, «unknown», on the page) */ x.done = x.got.get(); x.connections = info.connections; long now = System.currentTimeMillis(); if (now - x.lastT >= 700) { long g = x.got.get(); x.downSpeed = x.lastT == 0 ? 0 : (long) ((g - x.lastGot) / ((now - x.lastT) / 1000.0)); x.lastT = now; x.lastGot = g; tell(false); } };
                 KrDownloader.Result r;
                 final File part0 = part;
@@ -707,7 +731,7 @@ final class KtEngine {
                     // (403 and nothing fetched yet: asked once more the way a browser following a link would — the site's
                     // own origin as the referer, the fetch hints a navigation carries, a plain range — before giving up.)
                     if (st403.code != 403 || x.got.get() > 0 || x.cancel.get()) throw st403;
-                    JSONObject h2 = new JSONObject(); if (headers != null) { Iterator<String> it = headers.keys(); while (it.hasNext()) { String k = it.next(); h2.put(k, headers.optString(k)); } }
+                    JSONObject h2 = new Own(hostOf(url), headers);
                     URL u0 = new URL(url); String origin = u0.getProtocol() + "://" + u0.getHost() + (u0.getPort() > 0 ? ":" + u0.getPort() : "") + "/";
                     if (!h2.has("Referer") && !h2.has("referer")) h2.put("Referer", origin);
                     h2.put("Sec-Fetch-Site", "same-origin"); h2.put("Sec-Fetch-Mode", "navigate"); h2.put("Sec-Fetch-Dest", "document"); h2.put("Sec-Fetch-User", "?1"); h2.put("Accept", "*/*"); h2.put("Accept-Language", "en-US,en;q=0.9");
@@ -903,16 +927,23 @@ final class KtEngine {
         if (x.cancel != null) x.cancel.set(true); if (x.httpThread != null) x.httpThread.join(5000);
         x.source.put("url", url); if (headers != null && headers.length() > 0) x.source.put("headers", headers); x.paused = false; x.error = null; persist(); startHttp(x); tell(true);
     }
+    /** The headers given with a download, and the site they were given for: what signs in there is not sent on to another
+     *  one it redirects to (a storage's signed address is refused with them, and they are nobody else's business). */
+    private static final class Own extends JSONObject {
+        final String site;
+        Own(String site, JSONObject of) { this.site = site; if (of != null) for (Iterator<String> it = of.keys(); it.hasNext(); ) { String k = it.next(); try { put(k, of.get(k)); } catch (org.json.JSONException ignored) {} } }
+        static boolean sends(JSONObject h, String key, String host) { return !(h instanceof Own) || KtDlRules.sameSite(((Own) h).site, host) || !(key.equalsIgnoreCase("Authorization") || key.equalsIgnoreCase("Cookie")); }
+    }
     private HttpURLConnection open(URL u, JSONObject headers, boolean plainDns) throws IOException {
         takeTurn(hostOf(u.toString()));
         java.net.Proxy px = proxyOf(proxy);
         // (The network's own DNS only when DoH is off, or the reader allowed it as a fall-back — 0.21 P9; else DoH again.)
         HttpURLConnection c = px != null ? (HttpURLConnection) u.openConnection(px) : plainDns && KrDoh.systemOk(u.getHost(), "a download tried once more by the system's DNS") ? (HttpURLConnection) u.openConnection() : KrDoh.open(u);
         // (The cookies the site set — here or in the app's browser, where a site's check is passed.)
-        try { String ck = android.webkit.CookieManager.getInstance().getCookie(u.toString()); if (ck != null && !ck.isEmpty() && (headers == null || (!headers.has("Cookie") && !headers.has("cookie")))) c.setRequestProperty("Cookie", ck); } catch (Throwable ignored) {}
+        try { String ck = android.webkit.CookieManager.getInstance().getCookie(u.toString()); if (ck != null && !ck.isEmpty() && (headers == null || !Own.sends(headers, "Cookie", u.getHost()) || (!headers.has("Cookie") && !headers.has("cookie")))) c.setRequestProperty("Cookie", ck); } catch (Throwable ignored) {}
         c.setConnectTimeout(Math.min(30000, timeoutS * 1000)); c.setReadTimeout(timeoutS * 1000); c.setInstanceFollowRedirects(false);
         c.setRequestProperty("User-Agent", ua);
-        if (headers != null) { Iterator<String> it = headers.keys(); while (it.hasNext()) { String k = it.next(); c.setRequestProperty(k, headers.optString(k)); } }
+        if (headers != null) { Iterator<String> it = headers.keys(); while (it.hasNext()) { String k = it.next(); if (Own.sends(headers, k, u.getHost())) c.setRequestProperty(k, headers.optString(k)); } }
         return c;
     }
     /** «http://host:port» or «socks5://host:port» (or «host:port», http) — or none. */
@@ -1025,7 +1056,7 @@ final class KtEngine {
             } else if ("torrent".equals(x.kind) && infoOf(x) != null) {
                 FileStorage fs = infoOf(x).files(); boolean done = "done".equals(x.state) || "seeding".equals(x.state);
                 for (int i = 0; i < fs.numFiles(); i++) { int p = x.priorities == null || i >= x.priorities.length ? 1 : x.priorities[i]; JSONObject f = new JSONObject(); f.put("index", i); f.put("path", pathOf(x, fs, i)); f.put("size", fs.fileSize(i)); f.put("done", done && p > 0 ? fs.fileSize(i) : 0); f.put("priority", p == 0 ? 0 : p >= 2 ? 2 : 1); arr.put(f); }
-            } else if ("http".equals(x.kind) || "video".equals(x.kind)) { JSONObject f = new JSONObject(); f.put("index", 0); f.put("path", x.httpOut != null ? x.httpOut.getName() : x.name); f.put("size", x.total); f.put("done", x.done); f.put("priority", 1); arr.put(f); }
+            } else if ("http".equals(x.kind) || "video".equals(x.kind)) { JSONObject f = new JSONObject(); f.put("index", 0); f.put("path", relOut(x)); f.put("size", x.total); f.put("done", x.done); f.put("priority", 1); arr.put(f); }
         } catch (Exception ignored) {}
         return arr;
     }
@@ -1091,11 +1122,12 @@ final class KtEngine {
             try {
                 List<String> rels = new ArrayList<>();
                 if ("torrent".equals(x.kind)) { TorrentInfo ti = infoOf(x); if (ti == null) continue; for (int i = 0; i < ti.numFiles(); i++) rels.add(pathOf(x, ti.files(), i)); }
-                else if (x.httpOut != null) rels.add(x.httpOut.getName()); else continue;
+                else if (x.httpOut != null) { if ("video".equals(x.kind)) rels.addAll(ownFiles(x)); if (!rels.contains(relOut(x))) rels.add(relOut(x)); } else continue;
                 boolean ok = true; int moved = 0;
                 for (String rel : rels) { File a = new File(x.dir, rel); if (!a.exists()) continue; File b = new File(to, rel); b.getParentFile().mkdirs(); if (!a.renameTo(b)) { try { java.nio.file.Files.copy(a.toPath(), b.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); a.delete(); moved++; } catch (Exception e) { ok = false; } } else moved++; }
                 if (!KtDlRules.movedAll(ok, moved)) continue;
-                if (!"torrent".equals(x.kind)) x.httpOut = new File(to, x.httpOut.getName());
+                if ("video".equals(x.kind)) KtVideoFiles.tidy(new File(x.dir), rels);
+                if (!"torrent".equals(x.kind)) x.httpOut = new File(to, relOut(x));
                 x.dir = to.getAbsolutePath(); n++; scan(x);
             } catch (Throwable e) { Log.w(TAG, "move", e); }
         }
@@ -1109,6 +1141,7 @@ final class KtEngine {
             if ("torrent".equals(x.kind)) { TorrentInfo ti = infoOf(x); if (ti != null) for (int i = 0; i < ti.numFiles() && paths.size() < 500; i++) if (x.priorities == null || i >= x.priorities.length || x.priorities[i] > 0) paths.add(new File(x.dir, pathOf(x, ti.files(), i)).getAbsolutePath()); }
             else if (x.httpOut != null) paths.add(x.httpOut.getAbsolutePath());
             if (!paths.isEmpty()) android.media.MediaScannerConnection.scanFile(ctx, paths.toArray(new String[0]), null, null);
+            List<File> fs = new ArrayList<>(); for (String p : paths) fs.add(new File(p)); KtFileIndex.changed(fs);
         } catch (Throwable ignored) {}
     }
     KtStream stream() { return stream; }
@@ -1148,7 +1181,7 @@ final class KtEngine {
     private synchronized void persist() {
         try {
             JSONArray arr = new JSONArray();
-            for (Task x : tasks.values()) { JSONObject o = json(x); o.put("priorities", x.priorities == null ? JSONObject.NULL : new JSONArray(toList(x.priorities))); o.put("paused", x.paused); o.put("connections", x.wantConnections); o.put("files", JSONObject.NULL); if ("video".equals(x.kind) && x.httpOut != null) o.put("file", x.httpOut.getName()); arr.put(o); }
+            for (Task x : tasks.values()) { JSONObject o = json(x); o.put("priorities", x.priorities == null ? JSONObject.NULL : new JSONArray(toList(x.priorities))); o.put("paused", x.paused); o.put("connections", x.wantConnections); o.put("files", JSONObject.NULL); if ("video".equals(x.kind) && x.httpOut != null) o.put("file", relOut(x)); arr.put(o); }
             // (The list as it was kept beside the new one: read back if the new one is ever cut short.)
             File cur = new File(stateDir, "tasks.json"); if (cur.length() > 2) { try { java.nio.file.Files.copy(cur.toPath(), new File(stateDir, "tasks.json.bak").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); } catch (Exception ignored) {} }
             write(cur, arr.toString());
@@ -1177,7 +1210,9 @@ final class KtEngine {
                 // (A download that was running when the app died comes back paused and marked: the page offers to resume them all.)
                 boolean wasRunning = "downloading".equals(x.state) || "queued".equals(x.state);
                 if ("http".equals(x.kind)) { x.httpOut = new File(x.dir, x.name); if (!"done".equals(x.state)) { x.state = "paused"; x.paused = true; } }
-                if ("video".equals(x.kind)) { String vf = o.optString("file", ""); if (!vf.isEmpty()) x.httpOut = new File(x.dir, vf); if (!"done".equals(x.state)) { x.state = "paused"; x.paused = true; } }
+                if ("video".equals(x.kind)) { String vf = o.optString("file", ""); // (One an earlier version saved in its list's folder and named without it: found again.)
+                    if (!vf.isEmpty() && "done".equals(x.state)) { String at = KtVideoFiles.movedTo(new File(x.dir), vf, KtVideo.strings(x.meta, "args")); if (at != null) vf = at; }
+                    if (!vf.isEmpty()) x.httpOut = new File(x.dir, vf); if (x.meta != null) x.meta.remove("subsTrying"); if (!"done".equals(x.state)) { x.state = "paused"; x.paused = true; } }
                 if (wasRunning && ("http".equals(x.kind) || "video".equals(x.kind))) { try { if (x.meta == null) x.meta = new JSONObject(); x.meta.put("interrupted", true); } catch (Exception ignored) {} }
                 tasks.put(x.id, x);
                 if ("torrent".equals(x.kind)) {

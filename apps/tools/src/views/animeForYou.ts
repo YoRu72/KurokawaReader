@@ -7,10 +7,11 @@ import { getSettings } from '../settings';
 import { rail, poster } from '../ui/discover';
 import { fmtFormat } from './anime';
 import { forYou } from '../anime/alDetail';
+import type { Anime } from '../anilist';
 import type { HomeRow } from './libraryUi';
 
-export async function forYouRow(signal: AbortSignal): Promise<HomeRow | null> {
-  const recs = await forYou(!!getSettings().animeAdult); if (signal.aborted || !recs.length) return null;
+export async function forYouRow(signal: AbortSignal, list?: () => Promise<Anime[]>): Promise<HomeRow | null> {
+  const recs = await forYou(!!getSettings().animeAdult, list); if (signal.aborted || !recs.length) return null;
   const r = rail(t('alForYou'), 'star', { kind: 'land' });
   r.fill(recs.map((x) => titleMenu(poster({ key: `fy:${x.id}`, shape: 'landscape', image: x.cover, backdrop: x.banner, color: x.color, title: x.title,
     sub: [x.format ? fmtFormat(x.format) : '', x.year ? localDigits(x.year) : ''].filter(Boolean).join(' · '), onClick: () => navigate(`/anime/${x.id}`) }), animeItem(x))));

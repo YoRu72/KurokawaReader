@@ -3,6 +3,8 @@
 // and the ffmpeg pack checked before a choice that needs it is added. The Add sheet's chooser, a clipboard hotkey, a followed
 // channel, a course, a grabbed stream — all end here, so they agree.
 import { autoFragments } from './queue';
+import { deviceKnown, videoDevice } from './device';
+import { ENDINGS, PATH_MAX } from '../downloads/videoNames';
 import { getSettings, updateSettings } from '../settings';
 import { t } from '../i18n';
 import type { AddOptions } from '../engine/types';
@@ -48,8 +50,10 @@ export function settingsExtras(): NonNullable<ArgsContext['extras']> {
 }
 // (Auto — neither setting given —: each job's share of a budget over the video jobs that may run together, src/video/queue.ts.)
 export const fragmentsNow = (): number => { const st = getSettings(); return (st.videoFragments ?? 0) > 0 || (st.connections ?? 0) > 0 ? resolveFragments(st.videoFragments, st.connections) : autoFragments(); };
-export const argsContext = (ffmpeg: boolean, more: ArgsContext = {}): ArgsContext => ({ fragments: fragmentsNow(), ffmpeg, ...more, extras: { ...settingsExtras(), ...(more.extras ?? {}) } });
-export const build = (o: VideoOptions, ffmpeg: boolean, more: ArgsContext = {}): BuiltArgs => buildVideoArgs(o, argsContext(ffmpeg, more));
+/** Windows: what a path has left for a video's name after the download folder (videoNames.ts). */
+const pathRoom = (dir?: string): number | undefined => { const d = window.kurokawaTools as unknown as { os?: string } | undefined; if (!/^win/.test(d?.os ?? '')) return undefined; return PATH_MAX - ENDINGS - 1 - ((dir || getSettings().downloadDir || '').length || 60); };
+export const argsContext = (ffmpeg: boolean, more: ArgsContext = {}, dir?: string): ArgsContext => ({ fragments: fragmentsNow(), ffmpeg, device: deviceKnown(), room: pathRoom(dir), ...more, extras: { ...settingsExtras(), ...(more.extras ?? {}) } });
+export const build = (o: VideoOptions, ffmpeg: boolean, more: ArgsContext = {}, dir?: string): BuiltArgs => buildVideoArgs(o, argsContext(ffmpeg, more, dir));
 
 /** The audio format's name for the phase line («converting to MP3»). */
 export const audioName = (o: VideoOptions): string => (o.mode === 'audio' ? o.audio.toUpperCase() : '');
@@ -70,8 +74,8 @@ export const extrasOfPick = (v: Pick): NonNullable<ArgsContext['extras']> => ({ 
  *  Throws the reason when the choice needs ffmpeg and it was declined. */
 export async function withVideoArgs(o: AddOptions): Promise<AddOptions> {
   const v = o.video; if (!v || v.args) return o;
-  const opts = optionsFromPick(v); const have = await ffmpegHere();
+  const opts = optionsFromPick(v); const have = await ffmpegHere(); await videoDevice();
   if (!(await gateFfmpeg(build(opts, false, { playlistIndex: v.playlistIndex, extras: extrasOfPick(v) }).needs))) throw new Error(t('vcNeedsFfmpeg'));
-  const b = build(opts, await ffmpegHere() || have, { playlistIndex: v.playlistIndex, playlistTitle: v.playlistTitle, extras: extrasOfPick(v) });
+  const b = build(opts, await ffmpegHere() || have, { playlistIndex: v.playlistIndex, playlistTitle: v.playlistTitle, item: v.item, extras: extrasOfPick(v) }, o.dir);
   return { ...o, video: { ...v, args: b.args, audioFmt: audioName(opts), audioOnly: opts.mode === 'audio', container: opts.mode === 'audio' ? undefined : opts.container } };
 }

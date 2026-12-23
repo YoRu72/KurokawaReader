@@ -56,7 +56,9 @@ public class KtService extends Service {
     private static android.os.PowerManager.WakeLock wake; private static android.net.wifi.WifiManager.WifiLock wifi;
     private static synchronized void hold(Context c) {
         try { if (wake == null) { android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE); wake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "kurokawa:downloads"); wake.setReferenceCounted(false); } if (!wake.isHeld()) wake.acquire(6 * 3600 * 1000L); } catch (Throwable ignored) {}
-        try { if (wifi == null) { android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE); @SuppressWarnings("deprecation") int mode = android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF; wifi = wm.createWifiLock(mode, "kurokawa:downloads"); wifi.setReferenceCounted(false); } if (!wifi.isHeld()) wifi.acquire(); } catch (Throwable ignored) {}
+        // (Up to Android 13. From 14 on Android takes this mode for its low-latency one, which holds only while the app is on
+        // the screen — nothing for a download in the background — and there may lower the throughput: WifiManager's own words.)
+        if (Build.VERSION.SDK_INT < 34) try { if (wifi == null) { android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE); @SuppressWarnings("deprecation") int mode = android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF; wifi = wm.createWifiLock(mode, "kurokawa:downloads"); wifi.setReferenceCounted(false); } if (!wifi.isHeld()) wifi.acquire(); } catch (Throwable ignored) {}
     }
     private static synchronized void let() {
         try { if (wake != null && wake.isHeld()) wake.release(); } catch (Throwable ignored) {}

@@ -78,6 +78,9 @@ const store = new Map(); globalThis.localStorage = { getItem: (k) => store.get(k
   const c = r.last.set.covers.find((x) => x.all.join() === 'md'); r.load.learn(c, 'aaaaaaaaaaaaaaaa'); await new Promise((d) => setTimeout(d, 350));
   ok('what was learnt of a picture is kept', JSON.stringify([...meta]).includes('aaaaaaaaaaaaaaaa'));
 
+  meta.clear(); asked.length = 0; down = () => true; r = await run({ ...w, cover: undefined, sourceRefs: refs }, { engine: async () => engine, sources: (l) => l.filter((x) => x.warning !== 'adult') }); down = () => false;
+  ok('every catalogue away: the covers of the extensions stand on their own', asked.length > 1 && r.last.set.covers.map((c) => c.by).join() === 'One' && !r.last.busy, [asked, r.last]);
+
   /* the chosen cover */
   const heard = []; S.onCoverChange((k) => heard.push(k));
   ok('none chosen: the work’s own', S.chosenCover(w) === undefined && (await S.coverUrlOf(w)) === w.cover);

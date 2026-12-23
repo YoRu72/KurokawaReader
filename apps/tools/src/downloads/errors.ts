@@ -49,8 +49,9 @@ export function failureOf(raw: string | undefined, kind?: string): Failure | nul
   if (status >= 500) return { text: t('failServer'), step: 'retry' };
   if (/Too many redirects/i.test(raw) || code === 23) return { text: t('failRedirects'), step: 'retry' };
   if (/stalled|too slow/i.test(raw) || code === 5) return { text: t('failStalled'), step: 'retry' };
-  if (/incomplete|Premature EOF|unexpected end|closed early|Connection reset|broken pipe/i.test(raw) || code === 8) return { text: t('failCut'), step: 'retry' };
-  if (/Unable to resolve host|UnknownHost|Name resolution|Network is unreachable|failed to connect|Connection refused|No route to host|timed out|timeout|Network problem/i.test(raw) || code === 19 || code === 6 || code === 2) return { text: t('failNet'), step: 'retry', net: true };
+  // (aria2 puts the system's words after «cause:», in the system's language: its own first words are the ones read.)
+  if (/incomplete|Premature EOF|unexpected end|closed early|Connection reset|broken pipe|Got EOF|Failed to (?:receive|send) data/i.test(raw) || code === 8) return { text: t('failCut'), step: 'retry' };
+  if (/Unable to resolve host|UnknownHost|Name resolution|Network is unreachable|failed to connect|failed to establish connection|Connection refused|No route to host|timed out|timeout|Network problem/i.test(raw) || code === 19 || code === 6 || code === 2) return { text: t('failNet'), step: 'retry', net: true };
   if (/checksum|hash mismatch/i.test(raw) || code === 32) return { text: t('failChecksum'), step: 'retry' };
   if (code === 17 || /I\/O error|EIO/i.test(raw)) return { text: t('failFile'), step: 'chooseFolder' };
   const plain = plainEngineError(raw); return plain ? { text: plain, step: 'retry' } : null;

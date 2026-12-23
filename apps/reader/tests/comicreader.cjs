@@ -1,4 +1,4 @@
-// node tests/comicreader.cjs [en|ar]: the comic reader (src/views/comic.ts, src/comic/*.ts) with made-up CBZ books
+// node tests/comicreader.cjs [en|ar]: the comic reader (src/views/comic.ts, src/comic/*.ts, shared/comic-ts/*.ts) with made-up CBZ books
 // (tests/helpers/comicfixture.cjs — numbered pages of made-up art, no real comic pages), on a phone (412×915) and a
 // computer (1280×800):
 //  1. a CBZ opens in the comic reader, not the flow reader; pages in natural order, system entries left out, folders
@@ -27,6 +27,13 @@
 //  (save through the app's save, cover set and undone, the whole page or as shown, off when set off, the right click on a
 //  computer); the strip (an 800×40,000 page as 10 slices, every part sharp at its own size, the pixels held at most, side
 //  padding, zooming out and its switch, wide pages stacked); the rotation lock (a phone's); the pair at 1280×800 and 1920×1080.
+// Part 3 (0.72.0, the reader read through with real books): a strip opened again to the pixel, its place, zoom and glide kept
+//  while volumes and sizes are found; a page that cannot be read says so, is not asked for without end and is tried again;
+//  the fingers (a page caught in mid-slide, a finger left after a pinch, a tap and at once a swipe, two quick taps, a fling
+//  stopped, a pinch after a scroll, the point under a double tap in Arabic too); the volume before opened at its last page,
+//  one read before at its first, a step past the end; the words between volumes on white; 48 px to touch; a computer: a page
+//  taller than the window gone down before it is turned, the wheel along a wide page, the strip's width, the scroll bar;
+//  closed books let go.
 // Screenshots (KR_SHOTS=<dir>; KR_DSF=2 for a phone at twice the pixels): S5b-paged-rtl, S5b-split, S5b-crop-before-after,
 // S5b-colour-tab, S5b-wide-settings, S5b-longpress, S5b-strip, S5b-spread-phone, S5b-spread-pc;
 // S5a-paged-rtl, S5a-strip, S5a-settings-mode, S5a-settings-general, S5a-zones-overlay,
@@ -54,12 +61,12 @@ async function stored(p, id, test, ms = 5000) { const end = Date.now() + ms; for
 const until = (p, fn, arg, ms = 5000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
 const noToast = (p) => until(p, () => !document.querySelector('.toast'), null, 8000);
 const home = async (p) => { await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.library-view', { timeout: 15000 }); };
-/** Open a book in the reader and wait until its first picture is drawn. */
+/** Open a book in the reader and wait until its first picture is drawn (or said to be broken). */
 async function open(p, id, wantComic = true) {
   await home(p);
   await p.evaluate((id) => { location.hash = `#/read/${id}`; }, id);
   if (!wantComic) { await p.waitForSelector('.reader-view .kr-content img:not(.kr-img-failed)', { timeout: 15000 }); return; }
-  await p.waitForFunction(() => window.__krComic && window.__krComic.openMs > 0, null, { timeout: 15000 });
+  await p.waitForFunction(() => window.__krComic && (window.__krComic.openMs > 0 || document.querySelector('.cm-current .cm-lost-card')), null, { timeout: 15000 });
 }
 const reload = async (p) => { await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.library-view', { timeout: 15000 }); await p.reload(); await p.waitForSelector('.library-view', { timeout: 15000 }); };
 /** Wait until the strip stops moving (a wheel's or a smooth scroll's glide). */
@@ -308,7 +315,7 @@ async function importBooks(p, files, want) {
     s = await key(p, 'End', 'item'); ok('a computer: End goes to the end', s.page === 4, s);
     s = await key(p, 'Home', 'item'); ok('a computer: Home goes to the first page', s.page === 0, s);
     await p.mouse.move(640, 400);
-    for (let i = 0; i < 4; i++) await p.mouse.wheel(0, 60);
+    await Promise.all([0, 1, 2, 3].map(() => p.mouse.wheel(0, 60)));
     await until(p, () => window.__krComic.viewer.page === 1, null, 1500); await p.waitForTimeout(400);
     s = await st(p); ok('a computer: one group of wheel notches turns one page', s.page === 1, s);
     s = await tapAt(p, 0.1, 0.5); ok('a computer: a click on the left is the next page (right to left)', s.page === 2, s);
@@ -334,7 +341,7 @@ async function importBooks(p, files, want) {
   const track = (p) => p.evaluate(() => getComputedStyle(document.querySelector('.cm-slider'), '::-webkit-slider-runnable-track').backgroundImage);
   const display = (p) => p.evaluate(() => { const v = window.__krComic.viewer; return { n: v.displayPos, total: v.displayTotal, page: v.page, count: document.querySelector('.cm-bar .pcount').textContent, max: document.querySelector('.cm-slider').max }; });
   const onShow = (p) => p.evaluate(() => [...document.querySelectorAll('.cm-current .cm-part')].map((e) => ({ page: Number(e.dataset.page), x: Math.round(e.getBoundingClientRect().left) })));
-  const bars = (p, on) => p.evaluate((on) => document.querySelector('.reader-view').classList[on ? 'remove' : 'add']('immersive'), on);
+  const bars = (p, on) => p.evaluate(async (on) => { document.querySelector('.reader-view').classList[on ? 'remove' : 'add']('immersive'); await Promise.all([...document.querySelectorAll('.cm-bar, .topbar')].flatMap((e) => e.getAnimations()).map((a) => a.finished.catch(() => {}))); }, on);
   const importAll = async (p, list, want) => { await p.setInputFiles('.library-view input[type=file]', list); let books = []; for (let i = 0; i < 600; i++) { books = await allBooks(p); if (books.length >= want) break; await p.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(); s?.querySelector('.sheet-actions button, button.btn')?.click(); }); await p.waitForTimeout(250); } return ids2(books); };
   const settle2 = (p) => p.waitForTimeout(250);
   const sized = async (p) => { await until(p, () => window.__krComic.source.pages.every((x) => x.width && x.height), null, 10000); await p.waitForTimeout(300); };
@@ -426,7 +433,7 @@ async function importBooks(p, files, want) {
     // Spreads: two pages side by side.
     await visual(p, { comicDual: 'always' }); await reload(p); await open(p, ids.v1); await bars(p, false);
     await sized(p);
-    const seq = async () => { await p.evaluate(() => window.__krComic.viewer.goTo(0)); await settle2(p); const out = []; for (let i = 0; i < 9; i++) { out.push((await onShow(p)).map((x) => x.page).join('+')); const b = await st(p); await p.evaluate(() => window.__krComic.viewer.step(1, { pan: false })); await until(p, (it) => window.__krComic.viewer.item !== it, b.item, 1500); } return out; };
+    const seq = async () => { await p.evaluate(() => window.__krComic.viewer.goTo(0)); await settle2(p); const out = []; for (let i = 0; i < 9; i++) { out.push((await onShow(p)).map((x) => x.page).join('+')); const b = await st(p); if (b.kind === 'after') break; await p.evaluate(() => window.__krComic.viewer.step(1, { pan: false })); await until(p, (it) => window.__krComic.viewer.item !== it, b.item, 1500); } return out; };
     let sq = await seq();
     ok('A: two pages side by side: the cover alone, then pairs; a wide page (4) alone; the pairing starts again after it', JSON.stringify(sq.slice(0, 6)) === JSON.stringify(['0', '1+2', '3', '4+5', '6+7', '8+9']), sq);
     await p.evaluate(() => window.__krComic.viewer.goTo(1)); await settle2(p);
@@ -646,6 +653,127 @@ async function importBooks(p, files, want) {
     await p.keyboard.press('Escape'); await until(p, () => !document.querySelector('.cm-page-menu'), null, 2000);
     ok('PC: the settings of the pairing and the wide pages are there', await (async () => { await p.evaluate(() => document.querySelector('.reader-view').classList.remove('immersive')); await p.click('.cm-settings-btn'); await p.waitForSelector('.panel.open [data-key="comicDual"]', { timeout: 4000 }); return true; })());
     await p.evaluate(() => document.querySelector('.panel.open .panel-head .icon-btn')?.click());
+  });
+
+  /* ---------------------------------------------------------------- part 3: read through with real books */
+  const s1 = path.join(TMP, 'Lantern Comic Vol. 1.cbz'), s2 = path.join(TMP, 'Lantern Comic Vol. 2.cbz'), odd = path.join(TMP, 'Harbour Sketches.cbz'), lost = path.join(TMP, 'single-picture.cbz');
+  fs.writeFileSync(s1, await makeCbz({ pages: 14, width: 400, height: 600 })); fs.writeFileSync(s2, await makeCbz({ pages: 9, width: 400, height: 600 }));
+  fs.writeFileSync(odd, await makeCbz({ pages: 24, width: 300, height: 260, tall: [1, 4, 5, 9, 12, 16, 20] })); fs.writeFileSync(lost, await makeCbz({ pages: 6, width: 400, height: 600, broken: [3] }));
+  /** What stands at the top edge of the strip: the page and how many px of it are above. */
+  const place = (p) => p.evaluate(() => { const sc = document.querySelector('.cm-scroll'); const top = sc.getBoundingClientRect().top; for (const b of document.querySelectorAll('.cm-block')) { const r = b.getBoundingClientRect(); if (r.bottom > top + 1) return { page: Number(b.dataset.page ?? -1), above: Math.round(top - r.top) }; } return null; });
+  const same = (a, b, by = 3) => !!a && !!b && a.page === b.page && Math.abs(a.above - b.above) <= by;
+  const bookAt = (p, id, patch) => p.evaluate(({ id, patch }) => new Promise((res) => { const r = indexedDB.open('kurokawa-reader'); r.onsuccess = () => { const tx = r.result.transaction('books', 'readwrite'); const os = tx.objectStore('books'); const q = os.get(id); q.onsuccess = () => { os.put({ ...q.result, ...patch }); }; tx.oncomplete = () => res(); }; }), { id, patch });
+  /** A book opened anew with a mode and a place of its own (the app started again: nothing of it is remembered). */
+  const openAt = async (p, id, mode, page, pct = 0.1) => { await home(p); await bookAt(p, id, { prefs: { comicMode: mode }, progress: page ? { page, pct, chapter: 0, offset: 0 } : undefined }); await reload(p); await open(p, id); await p.waitForTimeout(500); };
+  const middleOf = (p, sel) => p.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; }, sel);
+  const setView = (p, o) => p.evaluate((o) => { const v = window.__krComic.viewer; v.set(window.__krComic.mode(), { ...v.o, ...o }); }, o);
+  const ink = (p, sel) => p.evaluate((sel) => { const c = getComputedStyle(document.querySelector(sel)).color.match(/[\d.]+/g).map(Number); const l = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; const y = 0.2126 * l(c[0]) + 0.7152 * l(c[1]) + 0.0722 * l(c[2]); return 1.05 / (y + 0.05); }, sel);
+  await session(true, async (p) => {
+    const cdp = await p.context().newCDPSession(p); const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    const drag = async (a, b, n = 6, ms = 10) => { await touch('touchStart', [a]); for (let i = 1; i <= n; i++) { await touch('touchMove', [[a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]]); if (ms) await p.waitForTimeout(ms); } };
+    const tapTo = async (x, y) => { await touch('touchStart', [[x, y]]); await touch('touchEnd', []); };
+    const ids = await importBooks(p, [s1, s2, odd, lost], 4); await p.evaluate(() => localStorage.setItem('kr.comicZonesSeen', '1'));
+
+    // The strip: left and opened again, to the pixel.
+    await openAt(p, ids.other, 4, 0);
+    for (const y of [900, 2350, 5200]) {
+      await p.evaluate((y) => { document.querySelector('.cm-scroll').scrollTop = y; }, y); await p.waitForTimeout(400); const left = await place(p);
+      await home(p); await open(p, ids.other); await p.waitForTimeout(500); const back = await place(p);
+      ok(`strip: left ${y} px down and opened again at the same place`, same(left, back), { left, back });
+    }
+    await setMode(p, 5); await p.waitForTimeout(300); const g0 = await place(p); await setMode(p, 4); await p.waitForTimeout(300); const g1 = await place(p);
+    ok('strip: gaps on and off again: the same place', same(g0, g1, 20), { g0, g1 });
+    // Found volumes and sizes leave what is on the screen alone.
+    const kept = await p.evaluate(async () => { const v = window.__krComic.viewer; const im = document.querySelector('.cm-block img.cm-img[src]'); const y = document.querySelector('.cm-scroll').scrollTop; v.refresh(); await new Promise((r) => setTimeout(r, 200)); return { im: im.isConnected, by: Math.round(document.querySelector('.cm-scroll').scrollTop - y) }; });
+    ok('strip: the items made again keep the pictures and the place', kept.im && Math.abs(kept.by) <= 1, kept);
+    await openAt(p, ids.v1, 2, 5); const zoomed = await p.evaluate(async () => { const v = window.__krComic.viewer; v.zoomTo(2, 200, 400, false); const im = document.querySelector('.cm-current img.cm-img'); v.refresh(); await new Promise((r) => setTimeout(r, 100)); return { z: v.zoom, im: im.isConnected, page: v.page }; });
+    ok('one page per screen: the items made again keep the zoom, the picture and the page', zoomed.z === 2 && zoomed.im && zoomed.page === 4, zoomed);
+    // A step in the strip while heights above are still being found goes its whole way.
+    await openAt(p, ids.other, 4, 14); const t0 = (await st(p)).top; await p.evaluate(() => { const v = window.__krComic.viewer; v.step(1); setTimeout(() => v.measureStrip(), 60); setTimeout(() => v.measureStrip(), 140); }); await p.waitForTimeout(200); await still(p); const by = (await st(p)).top - t0;
+    ok('strip: a step glides three quarters of the screen, heights measured on the way', Math.abs(by - 915 * 0.75) < 40, by);
+
+    // A page that cannot be read.
+    await openAt(p, ids.pic, 2, 3);
+    const said = await p.evaluate(() => { const e = document.querySelector('.cm-current .cm-lost-card'); const b = e?.querySelector('button'); const img = document.querySelector('.cm-current img.cm-img'); return { text: e?.textContent ?? '', h: b?.getBoundingClientRect().height ?? 0, sign: !!img && getComputedStyle(img).visibility !== 'hidden' }; });
+    ok('a page that cannot be read says so, with a button of 48 px and no sign of a broken picture behind it', said.text.length > 10 && said.h >= 48 && !said.sign, said);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `S28-lost-page-${LANG}.png`) });
+    await p.evaluate(() => { const s = window.__krComic.source; s.pages[2].blob = s.pages[1].blob; }); await p.tap('.cm-current .cm-retry');
+    ok('«Try again» shows it once it can be read', await until(p, () => !document.querySelector('.cm-current .cm-lost') && document.querySelector('.cm-current img.cm-img')?.naturalWidth > 0, null, 4000));
+    await openAt(p, ids.pic, 4, 2); const asked = await p.evaluate(async () => { const s = window.__krComic.source; const was = s.size; let n = 0; s.size = (i) => { n++; return was.call(s, i); }; window.__krComic.viewer.goTo(2); await new Promise((r) => setTimeout(r, 1200)); return { n, said: !!document.querySelector('.cm-block[data-page="2"] .cm-lost-card') }; });
+    ok('strip: a page that cannot be read says so and is not asked for without end', asked.said && asked.n < 12, asked);
+
+    // The fingers, one page per screen (right to left: on to the right).
+    await openAt(p, ids.v1, 2, 5);
+    await tapTo(40, 450); await drag([60, 500], [330, 500]); await touch('touchEnd', []); await p.waitForTimeout(500);
+    ok('a tap and at once a swipe: two pages on', (await st(p)).page === 6, (await st(p)).page);
+    await openAt(p, ids.v1, 2, 5); await tapTo(40, 300); await p.waitForTimeout(60); await tapTo(40, 640); await p.waitForTimeout(700); let f = await st(p);
+    ok('two quick taps at different heights: two pages on, no zoom', f.page === 6 && f.drawn.z === 1, { page: f.page, z: f.drawn.z });
+    await openAt(p, ids.v1, 2, 5); await touch('touchStart', [[150, 450], [260, 450]]); for (let i = 1; i <= 8; i++) { await touch('touchMove', [[150 - i * 8, 450], [260 + i * 8, 450]]); await p.waitForTimeout(10); } for (let i = 7; i >= 0; i--) { await touch('touchMove', [[150 - i * 8, 450], [260 + i * 8, 450]]); await p.waitForTimeout(10); }
+    await touch('touchEnd', [[150, 450]]); for (let i = 1; i <= 8; i++) { await touch('touchMove', [[150 + i * 22, 450]]); await p.waitForTimeout(10); } await touch('touchEnd', []); await p.waitForTimeout(500); f = await st(p);
+    ok('a finger left after a pinch turns no page', f.page === 4, f.page);
+    const w0 = await p.evaluate(async () => { const v = window.__krComic.viewer; v.set(2, { ...v.o, transitions: true, navPan: false }); v.zoomTo(2, 200, 450, false); const old = document.querySelector('.cm-current .cm-piece'); v.step(1); await new Promise((r) => setTimeout(r, 40)); return old.getBoundingClientRect().width / old.offsetWidth; });
+    ok('the page left keeps its zoom while it slides away', w0 > 1.9, w0); await p.waitForTimeout(400);
+    const leap = await p.evaluate(() => { window.__krComic.viewer.set(2, { ...window.__krComic.viewer.o, transitions: true }); window.__krComic.viewer.step(1); }).then(async () => { await p.waitForTimeout(60); await touch('touchStart', [[200, 450]]); const x = () => p.evaluate(() => document.querySelector('.cm-current').getBoundingClientRect().left); const a = await x(); await p.waitForTimeout(120); const b = await x(); await touch('touchEnd', []); await p.waitForTimeout(400); return { held: Math.round(b - a), rest: Math.round(await x()) }; });
+    ok('a page touched while it slides stays under the finger, and settles when it is let go', Math.abs(leap.held) <= 1 && leap.rest === 0, leap);
+
+    // The fingers in the strip: a double tap grows it about the point touched; two fingers after one has begun to scroll.
+    await openAt(p, ids.other, 4, 7); const under = (x, y) => p.evaluate(([x, y]) => { const b = document.elementsFromPoint(x, y).find((e) => e.classList.contains('cm-block')); const r = b.getBoundingClientRect(); return { page: b.dataset.page, x: (x - r.left) / r.width, y: (y - r.top) / r.height, w: r.width, h: r.height }; }, [x, y]);
+    const u0 = await under(100, 300); await tapTo(100, 300); await p.waitForTimeout(60); await tapTo(100, 300); await p.waitForTimeout(300); const u1 = await under(100, 300);
+    ok('strip: a double tap doubles it about the point touched', u0.page === u1.page && u1.w > u0.w * 1.9 && Math.abs(u1.x - u0.x) * u1.w < 4 && Math.abs(u1.y - u0.y) * u1.h < 4, { u0, u1 });
+    await openAt(p, ids.other, 4, 7); await drag([200, 600], [200, 520], 5); await touch('touchStart', [[200, 520], [260, 560]]); for (let i = 1; i <= 10; i++) { await touch('touchMove', [[200 - i * 8, 520 - i * 8], [260 + i * 8, 560 + i * 8]]); await p.waitForTimeout(12); } await touch('touchEnd', []); await p.waitForTimeout(200);
+    ok('strip: a second finger after a scroll has begun zooms', (await st(p)).drawn.z > 1.5, (await st(p)).drawn.z);
+
+    // From volume to volume.
+    await openAt(p, ids.v2, 2, 1); await until(p, () => window.__krComic.viewer.items[0].kind === 'before'); await p.evaluate(() => window.__krComic.viewer.goFirst()); await p.waitForTimeout(200);
+    const btn = await middleOf(p, '.cm-current .cm-open-volume'); ok('the button between volumes is 48 px high', btn.h >= 48, btn);
+    await p.tap('.cm-current .cm-open-volume'); await until(p, () => window.__krComic?.viewer.total === 14 && window.__krComic.openMs > 0, null, 8000); await p.waitForTimeout(300);
+    ok('back into the volume before: its last page', (await st(p)).page === 13, (await st(p)).page);
+    await bookAt(p, ids.v2, { progress: { page: 9, pct: 1, chapter: 0, offset: 0 } }); await until(p, () => window.__krComic.viewer.items.at(-1).kind === 'after');
+    await p.evaluate(() => { const v = window.__krComic.viewer; v.step(1); }); await p.waitForTimeout(400); ok('a step past the last page: the page between volumes', (await st(p)).kind === 'after', (await st(p)).kind);
+    await visual(p, { comicBackground: 'white' }); await p.evaluate(() => document.querySelector('.comic-reader').style.setProperty('--x', '1'));
+    await p.evaluate(() => window.__krComic.viewer.step(1)); await until(p, () => window.__krComic?.viewer.total === 9 && window.__krComic.openMs > 0, null, 8000); await p.waitForTimeout(300);
+    ok('a step past the page between: the next volume; read to its end before, it opens at its first page', (await st(p)).page === 0 && (await st(p)).total === 9, await st(p));
+    await openAt(p, ids.v2, 2, 1); await until(p, () => window.__krComic.viewer.items[0].kind === 'before'); await p.evaluate(() => window.__krComic.viewer.goFirst()); await p.waitForTimeout(200);
+    const contrast = await ink(p, '.cm-current .cm-b-label'); ok('the words between volumes are read on a white background', contrast > 7, contrast); await visual(p, { comicBackground: 'black' });
+    await openAt(p, ids.v1, 4, 0); await openAt(p, ids.v2, 4, 1); await until(p, () => window.__krComic.viewer.items[0].kind === 'before'); await p.evaluate(() => { const v = window.__krComic.viewer; v.goFirst(); v.step(-1); }); await until(p, () => window.__krComic?.viewer.total === 14 && window.__krComic.openMs > 0, null, 8000); await p.waitForTimeout(600);
+    const foot = await p.evaluate(() => { const v = window.__krComic.viewer; const b = document.querySelector('.cm-block[data-page="13"]'); return { page: v.page, foot: Math.round(b.getBoundingClientRect().bottom - innerHeight) }; });
+    ok('strip: back into the volume before: the foot of its last page at the foot of the screen', foot.page === 13 && Math.abs(foot.foot) <= 3, foot);
+
+    // 48 px to touch.
+    await openAt(p, ids.v1, 2, 5); await p.evaluate(() => document.querySelector('.reader-view').classList.remove('immersive')); await p.waitForTimeout(400);
+    const small = await p.evaluate(() => [...document.querySelectorAll('.comic-reader .topbar button, .cm-bar button, .cm-bar input')].filter((e) => e.offsetWidth).map((e) => { const r = e.getBoundingClientRect(); return [e.getAttribute('aria-label') ?? e.className, Math.round(r.width), Math.round(r.height), Math.round(r.left), Math.round(r.right)]; }).filter((x) => x[1] < 48 || x[2] < 48 || x[3] < 0 || x[4] > innerWidth));
+    ok('the bars: everything 48 px to touch, on the screen', small.length === 0, small);
+    const rows = await p.evaluate(() => { const l = [...document.querySelectorAll('.cm-bar .icon-btn')].filter((b) => b.offsetWidth).map((b) => { const r = b.getBoundingClientRect(); return { n: b.getAttribute('aria-label'), x: r.left, y: r.top }; }); return { n: l.length, back: l.filter((b, i) => i && Math.abs(b.y - l[i - 1].y) < 4 && b.x < l[i - 1].x).map((b) => b.n) }; });
+    ok('the bars: every row of buttons runs from left to right in either interface', rows.n > 6 && rows.back.length === 0, rows);
+
+    // Closed books are let go: of ten readers opened, none but the last may still be in memory (counted by weak
+    // references to each reader's screen and viewer — the page's own number of elements would count the library's too).
+    const cdp3 = await p.context().newCDPSession(p); await cdp3.send('HeapProfiler.enable');
+    const go = async (hash, what) => { await p.evaluate((h) => { location.hash = h; }, hash); await until(p, what, null, 15000); await p.waitForTimeout(150); };
+    const read = async (id) => {
+      await go('#/', () => !!document.querySelector('.library-view')); await go(`#/read/${id}`, () => window.__krComic?.openMs > 0);
+      await p.evaluate(() => { (window.__opened ??= []).push([new WeakRef(document.querySelector('.comic-reader')), new WeakRef(window.__krComic.viewer)]); });
+    };
+    for (let i = 0; i < 10; i++) await read(i % 2 ? ids.v1 : ids.v2);
+    await go('#/', () => !!document.querySelector('.library-view')); await p.waitForTimeout(500); for (let i = 0; i < 4; i++) { await cdp3.send('HeapProfiler.collectGarbage'); await p.waitForTimeout(60); }
+    const left = await p.evaluate(() => { const o = window.__opened; return { opened: o.length, screens: o.filter(([a]) => a.deref()).length, viewers: o.filter(([, b]) => b.deref()).length }; });
+    ok('ten books opened and closed: their screens and viewers are let go', left.opened === 10 && left.screens <= 1 && left.viewers <= 1, left);
+  });
+  await session(false, async (p) => {
+    const wide = path.join(TMP, 'Harbour Sketches wide.cbz'); fs.writeFileSync(wide, await makeCbz({ pages: 8, width: 400, height: 600, wide: [4] }));
+    const ids = await importBooks(p, [s1, wide], 2); await p.evaluate(() => localStorage.setItem('kr.comicZonesSeen', '1'));
+    // A page taller than the window: gone down before it is turned.
+    await openAt(p, ids.v1, 2, 5); const seen = {};
+    for (const k of ['ArrowDown', 'PageDown', 'Space', 'wheel']) { await setView(p, { scale: 'width', transitions: false }); await p.evaluate(() => { const v = window.__krComic.viewer; v.goTo(3); v.goTo(4); }); await p.waitForTimeout(300); await p.mouse.move(640, 400); if (k === 'wheel') await p.mouse.wheel(0, 200); else await p.keyboard.press(k); await p.waitForTimeout(400); const s = await st(p); seen[k] = [s.page, Math.round(s.drawn.y)]; }
+    ok('PC: fit width: ↓, Page Down, Space and the wheel first go down the page', Object.values(seen).every(([a, y]) => a === 4 && y < -100), seen);
+    for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowDown'); await p.waitForTimeout(300); let s = await st(p); ok('PC: fit width: at its foot the next page, from its top', s.page === 5 && s.drawn.y === 0, s);
+    await p.keyboard.press('ArrowUp'); await p.waitForTimeout(300); s = await st(p); ok('PC: fit width: ↑ goes back to the foot of the page before', s.page === 4 && Math.abs(s.drawn.y + s.drawn.h - 800) < 2, s);
+    // The wheel along a wide page grown to the window's height.
+    await openAt(p, ids.other, 2, 4); await p.waitForTimeout(1400); await p.mouse.move(640, 400); const was = await st(p); for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, 120); await p.waitForTimeout(300); } s = await st(p);
+    ok('PC: the wheel goes along a wide page, then turns it', was.page === 3 && s.page > 3, { was: was.drawn, page: s.page });
+    // The strip: no wider than a page reads well; the scroll bar is not a page.
+    await openAt(p, ids.v1, 4, 3); const w = await p.evaluate(() => { const r = document.querySelector('.cm-block').getBoundingClientRect(); const sc = document.querySelector('.cm-scroll'); return { w: Math.round(r.width), mid: Math.round((r.left + r.right) / 2 - sc.clientWidth / 2), sideways: sc.scrollWidth - sc.clientWidth }; });
+    ok('PC: the strip is 900 px wide, in the middle, nothing to scroll sideways', w.w === 900 && Math.abs(w.mid) <= 1 && w.sideways === 0, w);
   });
 
   /* ---------------------------------------------------------------- a big archive */

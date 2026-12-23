@@ -13,6 +13,14 @@ mod m3call;
 mod m4call;
 // (Stage M5: the file jobs' `fj.*`, archives' `ar.*`, the vault's `vt.*`, network storages' `rm.*`.)
 mod m5call;
+// (The phone's file index: `fx.*`. Its code is kt-core's own files, compiled here a second time: this crate is built
+// small (Cargo.toml: opt-level «z»), kt-core fast, and built fast the index alone would put the library over its budget
+// — 565 KB against 522 KB compressed, for searches that take the same time.)
+mod fxcall;
+use kt_core::vidjson;
+#[path = "../../kt-core/src/fileindex/mod.rs"]
+#[allow(dead_code, unused_imports)]
+mod fileindex;
 
 /// The answer as Java reads it: one status byte (0 ok, 1 error), then the payload (the method's answer, or a UTF-8
 /// error message).

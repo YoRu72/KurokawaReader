@@ -199,6 +199,13 @@ async function keysSection() {
   ok(tag + 'Ctrl+Y redoes it', await until(async () => (await stored(p)) !== before));
   // Shortcuts reset (Settings, a computer): Undo.
   await p.evaluate(() => { location.hash = '#/settings'; }); await p.waitForSelector('.key-cap', { state: 'attached' });
+  // (Two buttons pressed one after the other: one waits; Settings left while it does: the next key is not taken for a shortcut.)
+  await p.evaluate(() => { const k = document.querySelectorAll('.key-cap'); k[1].click(); k[2].click(); });
+  ok(tag + 'one shortcut waits for its keys at a time', (await p.$$('.key-cap.listening')).length === 1);
+  await p.evaluate(() => { location.hash = '#/'; }); await p.waitForFunction(() => !document.querySelector('.key-cap')); const binds = await p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('kr.visual') ?? '{}').shortcuts ?? null));
+  await p.keyboard.press('Control+Shift+Y'); await p.waitForTimeout(200);
+  ok(tag + 'Settings left while a key was waited for: no shortcut taken', (await p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('kr.visual') ?? '{}').shortcuts ?? null))) === binds, binds);
+  await p.evaluate(() => { location.hash = '#/settings'; }); await p.waitForSelector('.key-cap', { state: 'attached' });
   await p.evaluate(() => document.querySelector('.key-cap').click()); await p.waitForSelector('.key-cap.listening', { state: 'attached' }); await p.keyboard.press('Control+Shift+K');
   const changed = await until(async () => JSON.parse((await p.evaluate(() => localStorage.getItem('kr.visual'))) ?? '{}').shortcuts?.import === 'Ctrl+Shift+K');
   ok(tag + 'a shortcut rebound', changed);

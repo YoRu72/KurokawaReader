@@ -138,15 +138,20 @@ fn folding_unicode() {
     assert_eq!(fold("ÑANDÚ Şişli Ā"), "nandu sisli a");
     assert_eq!(fold("İstanbul"), "istanbul");
     assert_eq!(fold("STRASSE"), "strasse");
-    // Arabic: vowel marks, shadda, tatweel dropped; hamza forms of alef are alef; ة and ى stay.
+    // Arabic: vowel marks, shadda, tatweel dropped; hamza forms of alef are alef; ة ه and ى ي are one, as typed.
     assert_eq!(fold("كِتَابٌ"), "كتاب");
-    assert_eq!(fold("مـــدرسة"), "مدرسة");
+    assert_eq!(fold("مـــدرسة"), "مدرسه");
     assert_eq!(fold("أحمد إبراهيم آمال"), "احمد ابراهيم امال");
     assert_eq!(fold("ا\u{654}حمد"), "احمد"); // alef + hamza above (decomposed أ)
     assert_eq!(fold("مؤمن"), "مومن");
     assert_eq!(fold("مسؤول"), fold("مسو\u{654}ول"));
-    assert_ne!(fold("مدرسة"), fold("مدرسه"));
-    assert_ne!(fold("على"), fold("علي"));
+    assert_eq!(fold("مدرسة"), fold("مدرسه"));
+    assert_eq!(fold("على"), fold("علي"));
+    // The page's arNorm.ts table (tests/arnorm.cjs), so both filters find the same names.
+    assert_eq!(fold("الحلقة ٣"), "الحلقه 3");
+    assert_eq!(fold("فصل ۱۲"), "فصل 12");
+    assert_eq!(fold("کتابی"), "كتابي");
+    assert_eq!(fold("\u{200F}تقرير\u{200E}.pdf"), "تقرير.pdf");
     // Japanese: decomposed kana compose, the voiced kana stay distinct from the plain ones.
     assert_eq!(fold("か\u{3099}"), "が");
     assert_eq!(fold("ハ\u{309A}ン"), "パン");
@@ -1188,6 +1193,140 @@ fn a_search_is_not_held_up_while_a_big_walk_is_installed() {
 }
 
 // ---- the shell's rules ----
+
+/// A storage as a phone has it: pictures, an app's leftovers, an installer, a link, two files of one size.
+fn storage() -> (Index, PathBuf) {
+    let r = root("storage");
+    let mut ix = Index::new();
+    ix.add_root(RootSpec { path: r.clone(), ..RootSpec::default() }).unwrap();
+    let link = Meta { is_link: true, ..file(999_999, 0) };
+    for (p, m) in [
+        ("DCIM/Camera/a.jpg", file(5_000_000, 100)),
+        ("DCIM/Camera/b.mp4", file(90_000_000, 2_000)),
+        ("DCIM/Screenshots/x.png", file(300_000, 2_000)),
+        ("Download/app.apk", file(40_000_000, 100)),
+        ("Download/again.jpg", file(5_000_000, 3_000)),
+        ("Download/half.mkv.part", file(7_000_000, 100)),
+        ("Android/media/com.app/cache/t.bin", file(70_000, 2_000)),
+        ("Music/link.mp3", link),
+        ("Music/empty/none", dirm()),
+    ] {
+        add_path(&mut ix, &r, p, m);
+    }
+    (ix, r)
+}
+
+#[test]
+fn folder_totals_and_children_by_size() {
+    let (mut ix, r) = storage();
+    let all = ix.folder_total(&r).unwrap();
+    assert_eq!((all.bytes, all.files), (147_370_000, 7));
+    assert_eq!(ix.folder_total(&r.join("DCIM")), Some(Total { bytes: 95_300_000, files: 3, folders: 2 }));
+    assert_eq!(ix.folder_total(&r.join("Music")), Some(Total { bytes: 0, files: 0, folders: 2 }), "a link takes no room");
+    assert_eq!(ix.folder_total(&r.join("Nowhere")), None);
+    assert_eq!(ix.folder_total(&r.join("Download/app.apk")), None, "a file is no folder");
+
+    let kids = ix.children_by_size(&r, 2).unwrap();
+    assert_eq!(kids.rows.iter().map(|x| (x.name.as_str(), x.size, x.files, x.is_dir)).collect::<Vec<_>>(), [("DCIM", 95_300_000, 3, true), ("Download", 52_000_000, 3, true)]);
+    assert_eq!(kids.more.bytes, 70_000);
+    assert_eq!(kids.total, all);
+
+    // The totals follow a change of the index, up to the root.
+    let _ = ix.apply(&Change::Removed { path: r.join("DCIM/Camera") });
+    assert_eq!(ix.folder_total(&r).unwrap().bytes, 52_370_000);
+    assert_eq!(ix.folder_total(&r.join("DCIM")), Some(Total { bytes: 300_000, files: 1, folders: 1 }));
+}
+
+#[test]
+fn the_storage_summary() {
+    let (ix, r) = storage();
+    let s = ix.summary(&r, &SummaryAsk { old_before: 1_000, rows: 2, folders: 3, same: 5, ..SummaryAsk::default() }).unwrap();
+    let n = |l: &[Row]| l.iter().map(|x| x.name.clone()).collect::<Vec<_>>();
+    assert_eq!(s.kinds, [("video", 90_000_000, 1), ("apk", 40_000_000, 1), ("image", 10_300_000, 3), ("other", 7_070_000, 2)]);
+    assert_eq!(n(&s.folders), ["DCIM", "Camera", "Download"], "each with all that lies below it");
+    assert_eq!(n(&s.largest.rows), ["b.mp4", "app.apk"]);
+    assert_eq!((s.largest.bytes, s.largest.files), (147_370_000, 7), "the rows are few, the sum is of all");
+    assert_eq!((n(&s.old.rows), s.old.files), (vec!["app.apk".into(), "half.mkv.part".into()], 3));
+    assert_eq!(n(&s.screenshots.rows), ["x.png"]);
+    assert_eq!(n(&s.leftovers.rows), ["half.mkv.part", "t.bin"]);
+    assert_eq!(n(&s.installers.rows), ["app.apk"]);
+    assert_eq!(s.same.len(), 1);
+    assert_eq!((s.same[0].0, n(&s.same[0].1).len()), (5_000_000, 2));
+    // Asked of a folder inside: only what lies there; the place the folder itself lies in still counts.
+    let d = ix.summary(&r.join("Android/media/com.app/cache"), &SummaryAsk::default()).unwrap();
+    assert_eq!((d.total.files, d.leftovers.files, d.same.len()), (1, 1, 0));
+    assert!(ix.summary(&r.join("gone"), &SummaryAsk::default()).is_none());
+}
+
+#[test]
+fn a_search_kept_to_a_folder_and_to_what_is_shown() {
+    let r = root("r");
+    let ix = fixture(&["a/note.txt", "a/deep/note 2.txt", "a/.hid/note 3.txt", "a/.note", "b/note.txt"]);
+    let ask = |q: Query| { let mut n = names(&ix.search(&Query { text: "note".into(), ..q }, &Searcher::new().begin()).unwrap()); n.sort(); n };
+    assert_eq!(ask(Query::default()).len(), 5);
+    assert_eq!(ask(Query { visible: true, ..Query::default() }), ["note 2.txt", "note.txt", "note.txt"]);
+    assert_eq!(ask(Query { under: Some(r.join("a")), ..Query::default() }), [".note", "note 2.txt", "note 3.txt", "note.txt"]);
+    assert_eq!(ask(Query { under: Some(r.join("a/.hid")), visible: true, ..Query::default() }), ["note 3.txt"], "asked in a hidden folder: its own files are shown");
+    assert!(ask(Query { under: Some(r.join("nowhere")), ..Query::default() }).is_empty());
+}
+
+#[test]
+fn a_phones_service_walks_when_asked_and_says_what_is_provisional() {
+    let t = Tmp::new("phone");
+    t.file("Download/a.bin", 1000);
+    t.file("DCIM/b.jpg", 500);
+    let mut s = Service::start(ServiceOptions {
+        file: None,
+        roots: vec![RootSpec { path: t.0.clone(), ..RootSpec::default() }],
+        source: Arc::new(DirWalker::new(StdFs)),
+        fs: Arc::new(StdFs),
+        watcher: Some(Box::new(IdleWatcher)),
+        poll_interval: Duration::from_secs(3600),
+        save_every: Duration::from_secs(30),
+        low_priority: true,
+    });
+    wait_until("the first walk", 10, || !s.provisional(&t.0));
+    assert_eq!(s.with(|ix| ix.folder_total(&t.0)).unwrap().bytes, 1500);
+    // Nothing is watched: a file from elsewhere is seen when the page asks for a refresh, not before.
+    t.file("Download/c.bin", 250);
+    assert_eq!(s.refresh(3_600_000), 0, "walked just now");
+    assert_eq!(s.refresh(-1), 1);
+    wait_until("the refresh", 10, || !s.provisional(&t.0) && s.with(|ix| ix.folder_total(&t.0)).unwrap().bytes == 1750);
+    // One folder told of (our own job ended there): only it is read again, and only it is provisional meanwhile.
+    s.set_paused(true);
+    t.file("DCIM/d.jpg", 50);
+    s.push_changes(vec![Change::Overflow { dir: t.p("DCIM") }]);
+    wait_until("the change taken", 10, || s.status().queued > 0);
+    assert!(s.provisional(&t.p("DCIM")) && s.provisional(&t.0));
+    wait_until("Download known", 10, || !s.provisional(&t.p("Download")));
+    s.set_paused(false);
+    wait_until("the folder", 10, || !s.provisional(&t.0));
+    assert_eq!(s.with(|ix| ix.folder_total(&t.p("DCIM"))).unwrap().bytes, 550);
+    // The page's questions, in JSON.
+    let ask = |m: &str, a: &str| super::ask::call(&s, m, &crate::vidjson::parse(a).unwrap()).unwrap().to_json();
+    let at = |rel: &str| crate::vidjson::J::Str(t.p(rel).to_string_lossy().into_owned()).to_json();
+    let here = crate::vidjson::J::Str(t.0.to_string_lossy().into_owned()).to_json();
+    let found = ask("search", &format!(r#"{{"text":"B.J","under":{here},"kinds":["image"],"hidden":false}}"#));
+    assert!(found.starts_with(r#"{"total":1,"entries":[{"name":"b.jpg","path":"#) && found.contains(r#""dir":false,"size":500,"#) && found.contains(r#""kind":"image","ext":"jpg"}],"sure":true"#), "{found}");
+    let sizes = ask("sizes", &format!(r#"{{"dir":{here}}}"#));
+    assert!(sizes.contains(r#""known":true,"sure":true,"total":{"size":1800,"files":4,"folders":2}"#) && sizes.contains(r#""DCIM":[550,2,0]"#), "{sizes}");
+    assert_eq!(ask("sizes", &format!(r#"{{"dir":{}}}"#, at("nowhere"))), r#"{"known":false}"#);
+    assert!(ask("sizes", &format!(r#"{{"paths":[{},{}]}}"#, at("DCIM"), at("nowhere"))).ends_with(r#":[550,2,0,true]}}"#));
+    assert!(ask("children", &format!(r#"{{"path":{here},"limit":1}}"#)).contains(r#""files":2}],"more":{"size":550,"files":2,"folders":1}"#));
+    let sum = ask("summary", &format!(r#"{{"path":{here},"same":3,"sameMin":1}}"#));
+    assert!(sum.contains(r#""total":1800,"files":4,"kinds":[{"kind":"other","size":1250,"count":2},{"kind":"image","size":550,"count":2}]"#), "{sum}");
+    assert!(ask("status", "{}").contains(r#""ready":true,"entries":6,"#));
+    // Our own delete and a new folder: told of, not found by a walk of everything.
+    std::fs::remove_file(t.p("Download/c.bin")).unwrap();
+    t.file("New/deep/x.zip", 30);
+    assert_eq!(ask("changed", &format!(r#"{{"paths":[{},{}]}}"#, at("Download/c.bin"), at("New"))), "3");
+    wait_until("the changes", 10, || !s.provisional(&t.0));
+    assert!(ask("sizes", &format!(r#"{{"dir":{here}}}"#)).contains(r#""total":{"size":1580,"files":4,"folders":4}"#));
+    assert!(super::ask::call(&s, "nothing", &crate::vidjson::J::Obj(vec![])).is_err());
+    let t0 = Instant::now();
+    s.stop();
+    assert!(t0.elapsed() < Duration::from_secs(5), "an idle watcher does not hold the stop up");
+}
 
 #[test]
 fn the_shells_rules_for_folders_battery_and_limits() {

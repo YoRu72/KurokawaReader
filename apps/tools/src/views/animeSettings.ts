@@ -2,6 +2,7 @@
 // qualities are chosen, and the anime sources — the add-on's own providers and the extension repositories the
 // user adds (other apps), each provider switchable, removable, updatable.
 import { layout, setLayout } from '../library/homeLayout';
+import { hideSeenOn, setHideSeen } from '../library/hideSeen';
 import { h, icon, iconButton, toast, pickButton, openSheet, clampable } from '../ui/dom';
 import { t, getLang, countSources, formatRowDate, localDigits } from '../i18n';
 import { openExternal } from '../native';
@@ -48,6 +49,7 @@ export function animeSettingsCard(rerender: () => void): HTMLElement {
     row(t('animeTitleLang'), pickButton(t('animeTitleLang'), [['preferred', t('titlePreferred')], ['romaji', t('titleRomaji')], ['english', t('titleEnglish')], ['native', t('titleNative')]], s.animeTitleLang, (v) => updateSettings({ animeTitleLang: v as 'preferred' }), t('close'))),
     toggle(t('animeAdult'), s.animeAdult, (v) => updateSettings({ animeAdult: v })),
     toggle(t('hideUnreleased'), layout().hideUnreleased, (v) => setLayout({ hideUnreleased: v }), t('hideUnreleasedHint')),
+    toggle(t('hideSeen'), hideSeenOn(), setHideSeen, t('hideSeenHint')),
     // (Where the catalogue is read from: AniList with the mirror beside it, or one of them; the list itself is always AniList's.)
     h('div', { class: 'anime-source' }, row(t('animeSourceTitle'), pickButton(t('animeSourceTitle'), [['auto', t('animeSourceAuto')], ['anilist', t('animeSourceAniList')], ['mirror', t('animeSourceMirror')]], s.animeSource ?? 'auto', (v) => updateSettings({ animeSource: v as 'auto' }), t('close')), t('animeSourceHint'))),
   ];

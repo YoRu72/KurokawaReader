@@ -85,6 +85,8 @@ export interface TitleDoubt {
   or?: string;
   /** Nothing more than possible. */
   weak?: boolean;
+  /** That something is what this copy has beside the work: «… + Omake». */
+  bonus?: boolean;
 }
 export interface TitleRead extends TitleMarks {
   /** The name without what is only said about the copy. */
@@ -149,10 +151,12 @@ const TAIL_WORDS: [RegExp, Marks][] = [
 const HEAD_WORDS = /^(?:مانجا|مانغا|مانجة|مانهوا|مانها|المانجا|المانهوا)\s+(?=\S)/u;
 /** «Manga …», «… Manga»: as often the name itself. */
 const MAYBE_WORDS = /^(?:manga|manhwa|manhua|webtoon|漫画|マンガ|만화|رواية)[\s:]+(?=\S)|[\s:–—-]+(?:manga|manhwa|manhua|webtoon|漫画|만화|english|raw scans?)$/iu;
+/** «… + Omake»: the work, and something more in the same upload. */
+const BONUS = /^(.+?)\s*[+＋]\s*(?:omake|bonus|extras?|おまけ|オマケ|付録|特典|부록)(?!\p{L}).*$/iu;
 const LAST = /\s*(?:\(([^()]*)\)|（([^（）]*)）|\[([^[\]]*)\]|［([^［］]*)］|【([^【】]*)】|\{([^{}]*)\})\s*$/u;
 const FIRST = /^(?:\[([^[\]]+)\]|【([^【】]+)】|［([^［］]+)］)\s*/u;
 const CIRCLE = /^(.+?)\s*[(（]([^()（）]+)[)）]$/u;
-const quick = /[([{｛【（［「『〈《〔|｜@＠/／ー版切ا-ي완편권화話话回巻卷]|colou?r|raws?$|shot$|ban$|manga|manhwa|manhua|webtoon|漫画|만화|\d$|VF$|VOSTFR$| (?:-|–|—|by) |english$|español$|生肉$/iu;
+const quick = /[+＋([{｛【（［「『〈《〔|｜@＠/／ー版切ا-ي완편권화話话回巻卷]|colou?r|raws?$|shot$|ban$|manga|manhwa|manhua|webtoon|漫画|만화|\d$|VF$|VOSTFR$| (?:-|–|—|by) |english$|español$|生肉$/iu;
 
 function read(title: string, whole: boolean): TitleRead {
   const raw = title.normalize('NFC').replace(/\s+/g, ' ').trim(); if (!quick.test(raw) && !DOUJIN.test(fold(raw))) return { base: raw };
@@ -208,6 +212,7 @@ function read(title: string, whole: boolean): TitleRead {
   // «Title - Its Author», «Title by Its Author»: another part of the name just as often.
   const by = /^(.+?)(?:\s+[-–—]\s+|\s+by\s+)([^-–—]+)$/iu.exec(s); if (by && lettered(by[1]) && lettered(by[2])) doubts.push({ name: by[1].trim(), who: [by[2].trim()], ...(scriptOf(by[1]) !== scriptOf(by[2]) && !ANOTHER.test(fold(by[2])) ? { or: by[2].trim(), weak: true } : {}) });
   const first = /^([^-–—]+?)\s+[-–—]\s+(.+)$/u.exec(s); if (first && lettered(first[1])) doubts.push({ name: first[2].trim(), who: [first[1].trim()] });
+  const more = BONUS.exec(s); if (more && lettered(more[1])) doubts.push({ name: more[1].trim(), bonus: true });
   const word = MAYBE_WORDS.exec(s); if (word) { const name = s.replace(MAYBE_WORDS, '').trim(); if (lettered(name)) doubts.push({ name }); }
   out.base = s; if (doubts.length) out.doubts = doubts; return out;
 }
@@ -268,7 +273,7 @@ function pieces(s: string): string[] {
 /** One written name as the people it names: «A, B», «Chugong (추공)» — the second in both spellings —, «Last, First
  *  (Story & Art)», «Story by A, Art by B», «原作：A／作画：B». */
 export function splitNames(s: string | undefined): { names: string[]; alt: string[] } {
-  // («ahorobo・ハヤシ» are two: a dot stands within a name of one script only.)
+  // («yorozu・ハヤシ» are two: a dot stands within a name of one script only.)
   const names: string[] = [], alt: string[] = []; const text = (s ?? '').replace(/(?<=\p{Script=Latin})\s*・\s*(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])\s*・\s*(?=\p{Script=Latin})/gu, ', ').replace(/（/g, '(').replace(/）/g, ')').replace(/，/g, ',').replace(/；/g, ';').replace(/[ \t]+/g, ' ').replace(/[\s,]+et al\.?$/i, '').trim(); if (NOBODY.has(normTitle(text))) return { names, alt };
   const add = (part: string): void => {
     const inner = /[([]([^()[\]]*)[)\]]\s*$/.exec(part)?.[1]?.trim(); const name = part.replace(/\s*[([][^()[\]]*[)\]]\s*$/, '').replace(/^[\s.:-]+|[\s:]+$/g, '').trim(); if (NOBODY.has(normTitle(name)) || isRole(name)) return;

@@ -25,13 +25,15 @@ function sameUpload(a: Release, b: Release, mirrors?: Mirrors): boolean {
   return g ? (pages ?? dates ?? false) : pages === true && dates === true;
 }
 function join(a: Release, b: Release): Release {
+  // (Where it may have to be paid for: said of the upload while that is so everywhere, else of those places.)
+  const paidAt = [a, b].flatMap((r) => (r.marks?.includes('paid') ? r.places.map((p) => p.sourceId) : r.paidAt ?? []));
   const places = [...a.places, ...b.places.filter((q) => !a.places.some((p) => p.sourceId === q.sourceId && p.url === q.url))]
-    .sort((x, y) => rankAccess(x.access) - rankAccess(y.access));
-  const head = rankAccess(b.access) < rankAccess(a.access) ? b : a, other = head === a ? b : a;
+    .sort((x, y) => rankAccess(x.access) - rankAccess(y.access) || Number(paidAt.includes(x.sourceId)) - Number(paidAt.includes(y.sourceId)));
+  const head = places[0] === b.places[0] ? b : a, other = head === a ? b : a;
   // («Perhaps paid» is said of a place: joined with one that is open it is open. The other marks are the upload's.)
   const marks = [...new Set([...(head.marks ?? []), ...(other.marks ?? [])])].filter((m) => m !== 'paid' || (head.marks?.includes('paid') && (other.access !== 'open' || other.marks?.includes('paid'))));
-  const { marks: _, uploader: __, ...rest } = head; void _; void __; const groups = a.groups.length >= b.groups.length ? a.groups : b.groups, uploader = groups.length ? undefined : a.uploader ?? b.uploader;
-  return { ...rest, places, groups, ...(a.pages || b.pages ? { pages: head.pages ?? a.pages ?? b.pages } : {}), ...(a.at || b.at ? { at: Math.min(a.at ?? Infinity, b.at ?? Infinity) } : {}), ...(a.title || b.title ? { title: a.title ?? b.title } : {}), ...(a.upstream || b.upstream ? { upstream: a.upstream ?? b.upstream } : {}), ...(marks.length ? { marks } : {}), ...(uploader ? { uploader } : {}) };
+  const { marks: _, uploader: __, paidAt: ___, ...rest } = head; void _; void __; void ___; const groups = a.groups.length >= b.groups.length ? a.groups : b.groups, uploader = groups.length ? undefined : a.uploader ?? b.uploader;
+  return { ...rest, places, groups, ...(a.pages || b.pages ? { pages: head.pages ?? a.pages ?? b.pages } : {}), ...(a.at || b.at ? { at: Math.min(a.at ?? Infinity, b.at ?? Infinity) } : {}), ...(a.title || b.title ? { title: a.title ?? b.title } : {}), ...(a.upstream || b.upstream ? { upstream: a.upstream ?? b.upstream } : {}), ...(marks.length ? { marks } : {}), ...(paidAt.length && !marks.includes('paid') ? { paidAt } : {}), ...(uploader ? { uploader } : {}) };
 }
 /** The uploads of one chapter with the same one from several places made one, in the order they came. */
 export function joinReleases(list: readonly Release[], mirrors?: Mirrors): Release[] {

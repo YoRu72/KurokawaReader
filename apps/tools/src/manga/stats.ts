@@ -7,6 +7,7 @@ import type { Lang, Work } from './types';
 import { dayOf, dayStart, type Day } from './upcoming';
 import { isOver } from './updates';
 
+const DAYS_MAX = 30 * 366; // (A clock once set wrong does not make a chart of a century.)
 export interface Share<T extends string> { id: T; works: number; chapters: number; seconds: number }
 export interface MangaStats {
   works: number; /** Read to the end of everything there will be. */ finished: number; started: number; unread: number; local: number; tracked: number;
@@ -15,7 +16,7 @@ export interface MangaStats {
   read: { seconds: number; chapters: number; works: number; days: number };
   kinds: Share<Kind>[]; langs: Share<Lang>[];
   streak: { now: number; best: number; /** Read today already: the row grows tomorrow. */ today: boolean };
-  /** Every day of the time asked for (at most a year), the oldest first: for the chart. */
+  /** Every day of the time asked for (at most the last thirty years), the oldest first: for the chart. */
   days: { day: Day; at: number; seconds: number; chapters: number }[];
   /** The reader's own scores, out of 100. */
   score?: { mean: number; n: number };
@@ -37,7 +38,7 @@ export function mangaStats(o: { rows: readonly ShelfRow[]; history: ReadonlyMap<
   }
   // (A day not over yet does not break the row.)
   const read = [...every].filter((d) => d <= today).sort((a, b) => a - b); let best = 0, run = 0, now = 0; read.forEach((d, i) => { run = i && read[i - 1] === d - 1 ? run + 1 : 1; best = Math.max(best, run); if (d === today || d === today - 1) now = run; });
-  const first = Math.max(o.since === undefined ? Math.min(today, ...days.keys()) : from, today - 365); const scored = rows.filter((r) => r.mine); const by = <T extends string>(m: Map<T, Share<T>>): Share<T>[] => [...m.values()].sort((a, b) => b.works - a.works || b.seconds - a.seconds);
+  const first = Math.max(o.since === undefined ? Math.min(today, ...days.keys()) : from, today - DAYS_MAX); const scored = rows.filter((r) => r.mine); const by = <T extends string>(m: Map<T, Share<T>>): Share<T>[] => [...m.values()].sort((a, b) => b.works - a.works || b.seconds - a.seconds);
   return {
     works: rows.length, finished: rows.filter((r) => r.total > 0 && !r.unread && isOver(r.entry.work, r.info, o.now)).length, started: rows.filter((r) => r.started).length, unread: rows.filter((r) => r.unread > 0).length, local: rows.filter((r) => r.local).length, tracked: rows.filter((r) => r.tracked).length,
     chapters: { total: sum((r) => r.total), read: sum((r) => r.read), downloaded: sum((r) => r.downloaded) }, read: { seconds, chapters, works, days: days.size }, kinds: by(kinds), langs: by(langs), streak: { now, best, today: every.has(today) },

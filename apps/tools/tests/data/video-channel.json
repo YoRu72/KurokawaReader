@@ -1,0 +1,54 @@
+{
+ "_type": "playlist",
+ "id": "UCabc",
+ "title": "Chan",
+ "webpage_url": "https://www.youtube.com/@chan",
+ "extractor": "youtube:tab",
+ "extractor_key": "YoutubeTab",
+ "entries": [
+  {
+   "_type": "playlist",
+   "id": "UCabc",
+   "title": "Chan - Videos",
+   "webpage_url": "https://www.youtube.com/@chan/videos",
+   "extractor": "youtube:tab",
+   "extractor_key": "YoutubeTab",
+   "entries": [
+    {
+     "_type": "url",
+     "ie_key": "Youtube",
+     "id": "a1",
+     "url": "https://www.youtube.com/watch?v=a1",
+     "title": "a1"
+    },
+    {
+     "_type": "url",
+     "ie_key": "Youtube",
+     "id": "a2",
+     "url": "https://www.youtube.com/watch?v=a2",
+     "title": "a2"
+    }
+   ],
+   "playlist_count": 2
+  },
+  {
+   "_type": "playlist",
+   "id": "UCabc",
+   "title": "Chan - Shorts",
+   "webpage_url": "https://www.youtube.com/@chan/shorts",
+   "extractor": "youtube:tab",
+   "extractor_key": "YoutubeTab",
+   "entries": [
+    {
+     "_type": "url",
+     "ie_key": "Youtube",
+     "id": "s1",
+     "url": "https://www.youtube.com/watch?v=s1",
+     "title": "s1"
+    }
+   ],
+   "playlist_count": 1
+  }
+ ],
+ "playlist_count": 2
+}

@@ -3,13 +3,16 @@
 // at the side) how the last check went: how far it is, what did not answer and what can be done about it.
 import { getLang, localDigits, t } from '../../i18n';
 import { recount, infos as allInfos, type WorkInfo } from '../../manga/known';
-import { addJobs, jobFor, onJobs, planOf, startJobs } from '../../manga/jobs';
+import { addJobs, jobFor as jobOf, mangaJobs, onJobs, planOf, startJobs, type MangaJob } from '../../manga/jobs';
+import { mayKeep } from '../../manga/gate';
 import { keep } from '../../manga/keep';
 import { categories, libraryEntry, mangaLibrary, setRead } from '../../manga/library';
 import { engineReady, mangaUpdates } from '../../manga/updateRun';
 import { learnSources, sourceName } from '../../manga/sourceNames';
 import { chapterOf, runs, saveUpdatesView, updateRows, updatesView, type UpdateLine, type UpdatesView } from '../../manga/updateRows';
 import { updateDays, updatesLog, type LogRow, type RunState, type Trouble, type UpdateFlag, type UpdateItem } from '../../manga/updates';
+import type { ChapterKey, Lang, Work } from '../../manga/types';
+import { keysOf } from '../../manga/works';
 import { navigate } from '../../router';
 import { h, icon, iconButton, onLongPress, openSheet, toast } from '../../ui/dom';
 import { offerUndo } from '../../ui/undo';
@@ -35,6 +38,14 @@ export function render(host: HTMLElement): () => void {
     sig: (x) => JSON.stringify([x.title, x.items.map((i) => [i.row.k, i.read, i.fresh, i.row.s, i.row.l, jobMark(x, i)]), opened.has(x.key), x.work.cover, sourceName(x.items[0].row.s) ?? 0]), draw: row,
   });
   box.append(list.el, waiting(6)); if (pc) { main.append(box); side.append(status, flags); p.body.append(main, side); } else { p.under.append(flags); main.append(status, box); p.body.append(main); }
+
+  /* ---- downloads ---- */
+  /** (Asked for every chapter of the log at each draw: only one that has a download is looked for in the queue.) */
+  let queued: Set<string> | null = null, had = '';
+  const jobFor = (w: Work, k: ChapterKey, l?: Lang): MangaJob | undefined => { queued ??= new Set(mangaJobs().map((j) => `${j.workKey}\n${j.chapterKey}`)); return queued.size && keysOf(w).some((x) => queued!.has(`${x}\n${k}`)) ? jobOf(w, k, l) : undefined; };
+  const there = (): string => mangaJobs().filter((j) => j.stage === 'ready').map((j) => j.id).join('\n');
+  /** The list is made anew only when one more is there and «Downloaded» is asked for; else the rows on the screen follow. */
+  function jobsMoved(): void { queued = null; if (gone || !ready) return; const now = view.filter.downloaded ? there() : ''; if (now !== had) { had = now; draw(); } else list.paint(); }
 
   /* ---- a row ---- */
   const next = (x: UpdateLine): UpdateItem => x.unread[0] ?? x.items[0];
@@ -83,7 +94,7 @@ export function render(host: HTMLElement): () => void {
     try { if (!(await startJobs())) throw new Error('none');
       // (Each in the language it came in and from the group that made it, whatever he usually reads.)
       const all = items.map((i) => chapterOf(i.row)); let n = 0; const jobs = items.flatMap((i, k) => { const plan = planOf(x.work, { rows: all }, [all[k]], { title: x.title, prefs: { lang: i.row.l, ...(i.row.g?.length ? { groups: i.row.g } : {}) } }); n += plan.chapters; return plan.jobs; });
-      if (!n) throw new Error('none'); await addJobs(jobs); if (pc || items.length > 1) toast(t('mgdAdded', { c: nChapters(n) }), 'info', 3000, { label: t('mgdSee'), run: () => navigate('/manga/downloads') }); }
+      if (!n) throw new Error('none'); await addJobs(jobs); if (pc || items.length > 1) toast(t('mgdAdded', { c: nChapters(n), n: num(n) }), 'info', 3000, { label: t('mgdSee'), run: () => navigate('/manga/downloads') }); }
     catch { toast(t('mgdNoDownload'), 'error', 4000); }
   }
   function mark(x: UpdateLine, items: UpdateItem[], on: boolean): void {
@@ -97,17 +108,20 @@ export function render(host: HTMLElement): () => void {
     if (!mangaLibrary().length) { toast(t('mgdUpdNoLib'), 'info', 4000); return; } void (again !== undefined ? run.retry(again || undefined) : run.canResume() ? run.resume() : run.start({ by: 'user' })).catch(() => toast(t('mgdCheckFail'), 'error', 4000));
   }
   let ranAt = 0;
+  /** What a check brought that may be told: nothing of a manga that is not there any more, or not to be shown now. */
+  function told(s: RunState): number { if (!s.chapters) return 0; const here = new Set(mangaLibrary().filter((e) => mayKeep(e.work)).map((e) => e.workKey)); return Math.max(0, s.chapters - log.filter((r) => r.f >= s.at && !here.has(r.w) && !(r.c && mayKeep(r.c))).length); }
   function drawCheck(s: RunState | null = run.state): void {
-    if (gone) return; check.setAttribute('aria-label', t(run.running ? 'mgdStop' : 'mgdCheckNow')); check.title = t(run.running ? 'mgdStop' : 'mgdCheckNow'); check.classList.toggle('turning', run.running); if (pc) check.hidden = true;
+    if (gone) return; check.setAttribute('aria-label', t(run.running ? 'mgdStop' : 'mgdCheckNow')); check.title = t(run.running ? 'mgdStop' : 'mgdCheckNow'); check.hidden = pc || run.running; // (The card says «Stop» while it runs.)
+    if (s && !run.running) s = { ...s, chapters: told(s) };
     const act = (key: 'mgdStop' | 'mgdCheckNow' | 'mgdCheckOn', ic: string): HTMLElement => button(t(key), () => { if (run.running) run.stop(); else void begin(); }, { icon: ic, cls: run.running ? 'text' : pc ? 'tonal' : 'text' });
     status.hidden = false; status.classList.remove('quiet'); const works = new Set(named(s).map((x) => x.sourceId)).size;
-    const troubles = works && !run.running ? h('button', { type: 'button', class: 'mgd-warn', onclick: (e: Event) => troubleSheet(e) }, icon('alert'), h('span', { class: 'grow' }, t('mgdTroubleN', { n: nExt(works) })), icon('chevronRight')) : null;
+    const troubles = works && !run.running ? h('button', { type: 'button', class: 'mgd-warn', onclick: (e: Event) => troubleSheet(e) }, icon('alert'), h('span', { class: 'grow' }, t('mgdTroubleN', { c: nExt(works), n: num(works) })), icon('chevronRight')) : null;
     if (run.running && s) {
-      const part = s.total ? s.done / s.total : 0; status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, h('b', null, t('mgdChecking', { n: num(s.done), m: num(s.total) })), s.chapters ? h('small', null, t('mgdFoundNew', { c: nChapters(s.chapters) })) : null), act('mgdStop', 'close')), h('div', { class: 'mgd-bar' }, h('i', { style: { width: `${Math.round(part * 100)}%` } }))); return;
+      const part = s.total ? s.done / s.total : 0; status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, h('b', null, t('mgdChecking', { n: num(s.done), m: num(s.total) })), s.chapters ? h('small', null, t('mgdFoundNew', { c: nChapters(s.chapters), n: num(s.chapters) })) : null), act('mgdStop', 'close')), h('div', { class: 'mgd-bar' }, h('i', { style: { width: `${Math.round(part * 100)}%` } }))); return;
     }
     if (!s) { if (!pc) { status.hidden = true; return; } status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, h('b', null, t('mgdNeverChecked')))), act('mgdCheckNow', 'refresh')); return; }
     const cut = !!s.stopped && s.left.length > 0; const why = s.stopped === 'offline' ? t('mgdCutOffline') : s.stopped === 'no-engine' ? t('mgdCutEngine') : t('mgdCut', { n: num(s.done), m: num(s.total) });
-    const words = cut ? [h('b', null, why), s.stopped === 'offline' ? h('small', null, t('mgdCutOfflineNote')) : null] : [h(pc ? 'b' : 'span', null, t('mgdChecked', { ago: ago(s.ended ?? s.at) })), h('small', null, s.chapters ? t('mgdFoundNew', { c: nChapters(s.chapters) }) : t('mgdFoundNone'))];
+    const words = cut ? [h('b', null, why), s.stopped === 'offline' ? h('small', null, t('mgdCutOfflineNote')) : null] : [h(pc ? 'b' : 'span', null, t('mgdChecked', { ago: ago(s.ended ?? s.at) })), h('small', null, s.chapters ? t('mgdFoundNew', { c: nChapters(s.chapters), n: num(s.chapters) }) : t('mgdFoundNone'))];
     status.classList.toggle('quiet', !cut && !troubles && !pc); status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, ...words), cut && !pc ? act('mgdCheckOn', 'play') : null), ...(pc ? [act(cut ? 'mgdCheckOn' : 'mgdCheckNow', cut ? 'play' : 'refresh')] : []), ...(troubles ? [troubles] : []));
   }
   /** (Only extensions that can be named: one for adults is not hinted at while such things are off, one taken off is gone.) */
@@ -125,18 +139,18 @@ export function render(host: HTMLElement): () => void {
 
   /* ---- the page ---- */
   /** (A category that is gone leaves nothing out.) */
-  const leftOut = (): string[] => { const l = new Set(['', ...categories().map((c) => c.id)]); return categories().length ? (view.catsOut ?? []).filter((id) => l.has(id)) : []; };
+  const catsLeft = (): string[] => { const l = new Set(['', ...categories().map((c) => c.id)]); return categories().length ? (view.catsOut ?? []).filter((id) => l.has(id)) : []; };
   const groupsLeft = (): boolean => [...infos.values()].some((i) => i.groupsOut?.length);
   function change(to: Partial<UpdatesView>): void { view = { ...view, ...to }; void saveUpdatesView(to).catch(() => undefined); drawFlags(); draw(); }
   function pickCats(e: Event): void {
     const sheet = openSheet(t('mgdCats'), t('close'), pc ? { at: e } : {}); sheet.body.closest('.sheet')?.classList.add('mgd-menu', 'mgd-cats');
     const sw = (label: string, on: boolean, set: (v: boolean) => void): HTMLElement => h('label', { class: 'row switch-row' }, h('span', { class: 'grow', dir: 'auto' }, label), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (x: Event) => set((x.target as HTMLInputElement).checked) }));
-    const cat = (id: string, name: string): HTMLElement => sw(name, !leftOut().includes(id), (v) => change({ catsOut: v ? leftOut().filter((x) => x !== id) : [...leftOut(), id] }));
+    const cat = (id: string, name: string): HTMLElement => sw(name, !catsLeft().includes(id), (v) => change({ catsOut: v ? catsLeft().filter((x) => x !== id) : [...catsLeft(), id] }));
     sheet.body.append(...(categories().length ? [...categories().map((c) => cat(c.id, c.name)), cat('', t('mgdCatNone'))] : []), ...(groupsLeft() ? [sw(t('mgdGroupsOut'), view.groupsOut === true, (v) => change({ groupsOut: v }))] : []));
   }
-  function drawFlags(): void { flags.replaceChildren(...(pc ? [h('h2', null, t('mgdShowOnly'))] : []), ...FLAGS.map(([f, k]) => { const on = view.filter[f] === 1; return h('button', { type: 'button', class: `chip mgd-flag${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: () => { const next = { ...view.filter }; if (on) delete next[f]; else next[f] = 1; change({ filter: next }); p.body.scrollTop = 0; } }, on ? icon('check') : null, h('span', null, t(k))); }), ...(categories().length || groupsLeft() ? [h('button', { type: 'button', class: `chip mgd-flag${leftOut().length || (view.groupsOut && groupsLeft()) ? ' on' : ''}`, 'aria-haspopup': 'dialog', onclick: (e: Event) => pickCats(e) }, h('span', null, t('mgdCats')), icon('chevronDown'))] : [])); }
+  function drawFlags(): void { flags.replaceChildren(...(pc ? [h('h2', null, t('mgdShowOnly'))] : []), ...FLAGS.map(([f, k]) => { const on = view.filter[f] === 1; return h('button', { type: 'button', class: `chip mgd-flag${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: () => { const next = { ...view.filter }; if (on) delete next[f]; else next[f] = 1; change({ filter: next }); p.body.scrollTop = 0; } }, on ? icon('check') : null, h('span', null, t(k))); }), ...(categories().length || groupsLeft() ? [h('button', { type: 'button', class: `chip mgd-flag${catsLeft().length || (view.groupsOut && groupsLeft()) ? ' on' : ''}`, 'aria-haspopup': 'dialog', onclick: (e: Event) => pickCats(e) }, h('span', null, t('mgdCats')), icon('chevronDown'))] : [])); }
   function draw(move = false): void {
-    if (gone || !ready) return; const entries = mangaLibrary(), left = leftOut(), o = { log, entries, infos, seenAt: view.seenAt, title: titleOpts(), downloaded: (w: string, k: string): boolean => { const e = by.get(w); return !!e && jobFor(e, k)?.stage === 'ready'; } }; const by = new Map(entries.map((e) => [e.workKey, e.work])); for (const r of log) if (r.c && !by.has(r.w)) by.set(r.w, r.c);
+    if (gone || !ready) return; const entries = mangaLibrary(), left = catsLeft(), o = { log, entries, infos, seenAt: view.seenAt, title: titleOpts(), downloaded: (w: string, k: string): boolean => { const e = by.get(w); return !!e && jobFor(e, k)?.stage === 'ready'; } }; const by = new Map(entries.map((e) => [e.workKey, e.work])); for (const r of log) if (r.c && !by.has(r.w)) by.set(r.w, r.c);
     const days = updateRows(updateDays({ ...o, filter: view.filter, cats: { in: [], out: left }, groupsOut: view.groupsOut })); box.querySelector('.mgd-wait')?.remove(); box.querySelector('.mgd-state')?.remove(); list.set(days.map((d) => ({ key: String(d.day), items: d.rows })), move); const any = days.length > 0, all = any || updateDays({ ...o, groupsOut: true }).length > 0; p.el.classList.toggle('bare', !any); flags.hidden = !all; if (!pc) p.under.hidden = !all;
     if (any) return; const none = !entries.length;
     box.append(all ? state('filter', t('mgdUpdNoFit'), null, button(t('mgdShowAll'), () => { change({ filter: {}, catsOut: [], groupsOut: !updateDays(o).length || view.groupsOut === true }); })) : none ? state('bell', t('mgdUpdEmpty'), t('mgdUpdNoLib')) : state('bell', t('mgdUpdEmpty'), t('mgdUpdEmptyNote'), run.running ? null : button(t('mgdCheckNow'), () => void begin(), { icon: 'refresh', cls: 'primary' })));
@@ -149,7 +163,7 @@ export function render(host: HTMLElement): () => void {
   void load(); const offs = [
     // (New chapters come in while the check goes on; written every few seconds, and read again then.)
     run.on((s) => { drawCheck(s); const now = Date.now(); if (!run.running || (s.chapters && now - ranAt > 3500)) { ranAt = now; void load(true); } }),
-    onJobs(() => { if (view.filter.downloaded) draw(); else list.paint(); }), whenBack(p.el, UPDATES, () => void load()),
+    onJobs(jobsMoved), whenBack(p.el, UPDATES, () => void load()),
   ];
   return () => { gone = true; for (const f of offs) f(); list.dispose(); p.drop(); };
 }

@@ -146,7 +146,49 @@ pub fn write_text(p: &str, text: &str) -> io::Result<()> {
             fs::create_dir_all(parent)?;
         }
     }
-    fs::write(p, text.as_bytes())
+    write_over(Path::new(p), text.as_bytes())
+}
+
+/// `bytes` as the whole of the file at `p`: written beside it and flushed to the disk, then renamed over it, so a save
+/// cut short (no room, the app or the machine gone) leaves the old file or the new one, never half of either. Where the
+/// folder takes no new file, or another program holds the old one so that it cannot be renamed over, it is written in
+/// place — and if that fails too, the whole new text stays beside it under its passing name.
+pub fn write_over(p: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    // (A link: the file it points at is the one replaced, the link kept.)
+    let real = match fs::symlink_metadata(p) {
+        Ok(m) if m.file_type().is_symlink() => fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()),
+        _ => p.to_path_buf(),
+    };
+    let name = real.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // (A name takes 255 bytes at most: a long one gets a short passing name.)
+    let short = if name.len() > 230 { format!("kt-{:x}", name.bytes().fold(5381u64, |h, b| h.wrapping_mul(33) ^ u64::from(b))) } else { name };
+    let tmp = real.with_file_name(format!("{}.{}.ktpart", short, std::process::id()));
+    let made = (|| {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.flush()?;
+        f.sync_all()
+    })();
+    if let Err(e) = made {
+        let _ = fs::remove_file(&tmp);
+        // (Only a folder that takes no new file is a reason to write in place: a full disk is not.)
+        return if e.kind() == io::ErrorKind::PermissionDenied { fs::write(&real, bytes) } else { Err(e) };
+    }
+    if let Ok(m) = fs::metadata(&real) {
+        if m.is_dir() {
+            let _ = fs::remove_file(&tmp);
+            return Err(io::Error::new(io::ErrorKind::Other, "a folder has this name"));
+        }
+        #[cfg(unix)]
+        let _ = fs::set_permissions(&tmp, m.permissions());
+    }
+    if fs::rename(&tmp, &real).is_ok() {
+        return Ok(());
+    }
+    fs::write(&real, bytes).map_err(|e| io::Error::new(e.kind(), format!("{} (the new text is in {})", e, tmp.display())))?;
+    let _ = fs::remove_file(&tmp);
+    Ok(())
 }
 
 /// kt:removeFile: gone if it was there; an error is not one.
@@ -208,6 +250,40 @@ pub fn read_text(p: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_save_never_loses_the_file() {
+        let d = scratch("save");
+        let f = d.join("ملاحظات.txt");
+        let p = f.to_str().unwrap().to_string();
+        write_text(&p, "one").unwrap();
+        write_text(&p, "الثانية").unwrap();
+        assert_eq!(fs::read_to_string(&f).unwrap(), "الثانية");
+        assert_eq!(fs::read_dir(&d).unwrap().count(), 1, "nothing left beside it");
+        // A name as long as names get.
+        let l = d.join(format!("{}.txt", "ن".repeat(124)));
+        write_over(&l, b"OLD").unwrap();
+        write_over(&l, b"NEW").unwrap();
+        assert_eq!(fs::read(&l).unwrap(), b"NEW");
+        // A folder of that name: refused, untouched.
+        fs::create_dir_all(d.join("dir/in")).unwrap();
+        assert!(write_over(&d.join("dir"), b"x").is_err());
+        assert!(d.join("dir/in").is_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // Its rights are kept, and a link stays a link.
+            fs::set_permissions(&f, fs::Permissions::from_mode(0o600)).unwrap();
+            let ln = d.join("link.txt");
+            std::os::unix::fs::symlink(&f, &ln).unwrap();
+            write_over(&ln, b"through").unwrap();
+            assert_eq!(fs::read(&f).unwrap(), b"through");
+            assert!(fs::symlink_metadata(&ln).unwrap().file_type().is_symlink());
+            assert_eq!(fs::metadata(&f).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        assert_eq!(fs::read_dir(&d).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".ktpart")).count(), 0);
+        let _ = fs::remove_dir_all(&d);
+    }
 
     fn scratch(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("kt-files-test-{}-{}", tag, std::process::id()));

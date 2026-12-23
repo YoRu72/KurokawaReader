@@ -45,13 +45,13 @@ let bundle = null;
 async function code() {
   bundle ??= (await esbuild.build({ stdin: { contents: `
     export { openCovers, setCoverEngine, langName } from './src/views/manga/covers'; export { coverName } from './src/views/manga/coverSave'; export { openPictures } from './src/views/pictureViewer';
-    export { chosenCover, coverUrlOf } from './src/manga/coverSet'; export { goBack } from './src/ui/backnav'; import { loadLang, loadRest, getLang } from './src/i18n'; export const ready = () => loadLang(getLang()).then(loadRest);`, resolveDir: ROOT, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: '__mc', platform: 'browser', target: 'es2022', define: { 'import.meta.url': '"/"' }, logLevel: 'error' })).outputFiles[0].text;
+    export { chosenCover, coverUrlOf } from './src/manga/coverSet'; export { goBack } from './src/ui/backnav'; import { loadLang, loadRest, getLang } from './src/i18n'; export const ready = () => loadLang(getLang()).then(loadRest);`, resolveDir: ROOT, loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: '__mc', platform: 'browser', target: 'es2022', define: { 'import.meta.url': '"/"' }, banner: { js: 'globalThis.__ktKeep = globalThis.__ktLazy;' }, footer: { js: 'globalThis.__ktLazy = globalThis.__ktKeep;' /* the app loads its own chunks */ }, logLevel: 'error' })).outputFiles[0].text;
   return bundle;
 }
 /** A page of the app with the covers' code beside it. `real(p)`: another picture in place of the drawn one (or null).
  *  `net`: what was asked and what fails: { asked: [], down: (url) => boolean, change: (url, body) => body }. */
-async function open(br, base, { lang = 'en', pc = false, real, net = { asked: [] }, scale = 1, size, before } = {}) {
-  const ctx = await br.newContext({ viewport: size ?? (pc ? { width: 1440, height: 900 } : { width: 412, height: 915 }), deviceScaleFactor: scale, locale: lang === 'en' ? 'en-US' : lang, ...(pc ? {} : { hasTouch: true, isMobile: true }) });
+async function open(br, base, { lang = 'en', pc = false, real, net = { asked: [] }, scale = 1, size, before, dark = false } = {}) {
+  const ctx = await br.newContext({ viewport: size ?? (pc ? { width: 1440, height: 900 } : { width: 412, height: 915 }), deviceScaleFactor: scale, colorScheme: dark ? 'dark' : 'light', locale: lang === 'en' ? 'en-US' : lang, ...(pc ? {} : { hasTouch: true, isMobile: true }) });
   if (pc) await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base.replace(/\/$/, '') });
   const cors = { 'access-control-allow-origin': '*' };
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (r) => {
@@ -66,8 +66,8 @@ async function open(br, base, { lang = 'en', pc = false, real, net = { asked: []
   await p.goto(`${base}#/`); await p.waitForSelector('.downloads-view'); if (before) await p.evaluate(before);
   await p.addScriptTag({ content: await code() }); await p.evaluate(() => window.__mc.ready()); return p;
 }
-/** Until nothing is waited for: everybody has answered, and the covers on the screen are drawn. */
-const settled = (p) => p.waitForFunction(() => { const w = document.querySelector('.mc-wait'); const b = document.querySelector('.mc .mc-body')?.getBoundingClientRect(); return w && w.hidden && b && [...document.querySelectorAll('.mc-card')].filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > b.top && r.top < b.bottom; }).every((c) => c.classList.contains('in') || c.classList.contains('fail')); }, null, { timeout: 30000 });
+/** Until nothing is waited for: everybody has answered, the covers on the screen are drawn and looked at. */
+const settled = (p) => p.waitForFunction(() => { const n = document.querySelector('.mc-chip[data-key="all"]')?.textContent; const s = (window.__still ??= { n, at: performance.now() }); if (s.n !== n) { s.n = n; s.at = performance.now(); } if (performance.now() - s.at < 700) return false; const w = document.querySelector('.mc-wait'); const b = document.querySelector('.mc .mc-body')?.getBoundingClientRect(); return w && w.hidden && b && [...document.querySelectorAll('.mc-card')].filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > b.top && r.top < b.bottom; }).every((c) => c.classList.contains('in') || c.classList.contains('fail')); }, null, { timeout: 30000 });
 
 /* ---------- fingers ---------- */
 /** Real touches, sent the way a screen sends them. */

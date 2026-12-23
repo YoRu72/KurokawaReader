@@ -12,7 +12,7 @@ export const MODES: readonly Mode[] = [2, 1, 3, 4, 5];
 export const BLENDS = ['normal', 'multiply', 'screen', 'overlay', 'lighten', 'darken'] as const;
 
 /** `number`s keep to [least, most]; a list's first value is the usual one. */
-const NUMBERS = { padding: [0, 25, 0], railHeight: [40, 100, 65], brightness: [-75, 100, 0], tintR: [0, 255, 0], tintG: [0, 255, 0], tintB: [0, 255, 0], tintA: [0, 255, 0], autoSpeed: [1, 30, 8], flashMs: [100, 1500, 100], flashEvery: [1, 10, 1], zoomMs: [0, 1000, 500], zones: [0, 5, 0], zonesStrip: [0, 5, 0], mode: [0, 5, 0] } as const;
+const NUMBERS = { padding: [0, 25, 0], stripMax: [0, 2400, 900], gap: [4, 64, 16], railHeight: [40, 100, 65], brightness: [-75, 100, 0], tintR: [0, 255, 0], tintG: [0, 255, 0], tintB: [0, 255, 0], tintA: [0, 255, 0], autoSpeed: [1, 30, 8], flashMs: [100, 1500, 100], flashEvery: [1, 10, 1], zoomMs: [0, 1000, 500], zones: [0, 5, 0], zonesStrip: [0, 5, 0], mode: [0, 5, 0] } as const;
 const SWITCHES = {
   // what is common
   crop: false, cropStrip: false, volume: false, volumeSwap: false, awake: false, transitions: true, number: true, longPress: true,
@@ -82,7 +82,7 @@ export function optionsOf(mode: Mode, p: ReaderPrefs, own: Own = {}): ViewerOpti
     transitions: p.transitions, scale: p.scale, zoomStart: p.zoomStart, navPan: p.navPan, landscapeZoom: p.landscapeZoom, stripZoom: p.stripZoom, tapZoom: p.tapZoom, zoomMs: p.zoomMs,
     zones: (strip ? p.zonesStrip : p.zones) as ViewerOptions['zones'], invert: strip ? p.invertStrip : p.invert,
     split: strip ? p.splitStrip : p.split, splitInvert: strip ? p.splitInvertStrip : p.splitInvert, rotate: strip ? p.rotateStrip : p.rotate, rotateInvert: strip ? p.rotateInvertStrip : p.rotateInvert,
-    dual: p.dual, shift: own.shift === true, crop: strip ? p.cropStrip : p.crop, auto: p.background === 'auto', padding: p.padding, noZoomOut: p.noZoomOut, longPress: p.longPress,
+    dual: p.dual, shift: own.shift === true, crop: strip ? p.cropStrip : p.crop, auto: p.background === 'auto', padding: p.padding, stripMax: p.stripMax, gap: p.gap, noZoomOut: p.noZoomOut, longPress: p.longPress,
   };
 }
 /** The mirrors of the pages' settings and the strip's: which one a mode uses. */

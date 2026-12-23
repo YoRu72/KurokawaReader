@@ -16,7 +16,7 @@
 // between files — a file being summed is let go and its result ignored.
 import type { Entry } from './files';
 
-export interface VerifyEnd { status: 'done' | 'cancelled'; files: number; verified: number; failed: string[]; mismatch: string[]; skipped: number; left?: number; remaining?: string[]; moved: boolean }
+export interface VerifyEnd { status: 'done' | 'cancelled'; files: number; verified: number; failed: string[]; mismatch: string[]; skipped: number; left?: number; remaining?: string[]; /** A move's items that arrived whole: where each was → where it is. */ placed?: Record<string, string>; moved: boolean }
 export interface VerifyHost {
   /** A job of the engine: its events (progress, a name taken, the end) come to `on`. Resolves when it has started. */
   start(id: string, op: 'copy' | 'move' | 'delete', paths: string[], dest: string | undefined, conflict: string, on: (ev: SubEvent) => void): Promise<void>;
@@ -28,7 +28,7 @@ export interface VerifyHost {
   progress(pct: number, meta: string): void;
   words: { copying: (name: string) => string; checking: (name: string, i: number, n: number) => string; placing: string; mismatch: (name: string) => string; kept: (name: string) => string };
 }
-export interface SubEvent { id: string; status: string; done?: number; total?: number; name?: string; failed?: string[]; skipped?: number; remaining?: string[]; files?: number; message?: string }
+export interface SubEvent { id: string; status: string; done?: number; total?: number; name?: string; failed?: string[]; skipped?: number; remaining?: string[]; placed?: Record<string, string>; files?: number; message?: string }
 const KEY = 'kt.files.stages';
 const base = (p: string) => p.replace(/\/+$/, '').split('/').pop() ?? p;
 const join = (a: string, b: string) => `${a.replace(/\/+$/, '')}/${b}`;
@@ -100,12 +100,12 @@ export function runVerified(host: VerifyHost, o: { id: string; op: 'copy' | 'mov
       // ---- 3. what is whole moves from the stage to the destination
       host.progress(92, host.words.placing);
       const after = await host.list(o.stage); const present = new Set(after.map((e) => e.name));
-      const items = o.paths.filter((p) => present.has(base(p))); let leftInStage: string[] = [];
+      const items = o.paths.filter((p) => present.has(base(p))); let leftInStage: string[] = []; let put: Record<string, string> | undefined;
       if (items.length) {
         const pl = await sub('p', 'move', items.map((p) => join(o.stage, base(p))), o.dest, 'ask', undefined, (ev) => host.ask(ev));
         if (pl.status === 'failed') throw new Error(pl.message ?? 'failed');
         for (const f of pl.failed ?? []) failed.push(f);
-        skipped += pl.skipped ?? 0; leftInStage = (pl.remaining ?? []).map(base);
+        skipped += pl.skipped ?? 0; leftInStage = (pl.remaining ?? []).map(base); put = pl.placed;
         if (stopped || pl.status === 'cancelled') { await cleanup(); return end('cancelled', true, o.paths); }
       }
       // ---- 4. a move: the originals that passed and arrived
@@ -116,7 +116,8 @@ export function runVerified(host: VerifyHost, o: { id: string; op: 'copy' | 'mov
         if (gone.length) { const d = await sub('d', 'delete', gone, undefined, 'ask'); if (stopped || d.status === 'cancelled') { await cleanup(); return end('cancelled', true, [...remaining, ...gone]); } for (const f of d.failed ?? []) { failed.push(f); } remaining.push(...gone.filter((g) => (d.failed ?? []).some((f) => f.startsWith(`${base(g)}:`)))); }
       }
       await cleanup();
-      return end('done', true, remaining);
+      const placed: Record<string, string> = {}; if (remaining) for (const p of o.paths) if (!remaining.includes(p)) placed[p] = put?.[join(o.stage, base(p))] ?? join(o.dest, base(p));
+      return { ...end('done', true, remaining), ...(remaining ? { placed } : {}) };
     } catch (e) {
       failed.push(String((e as Error).message ?? e)); await cleanup().catch(() => undefined);
       return end('done', false, o.paths);

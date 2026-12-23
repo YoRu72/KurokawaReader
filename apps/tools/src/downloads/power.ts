@@ -50,7 +50,7 @@ function wireRelabel(d: { desktopPrefs?(o: Record<string, unknown>): Promise<unk
  *  when the window is closed with downloads under way and the app not kept in the background. */
 let shellWired = false;
 function wireShell(): void {
-  const d = window.kurokawaTools as unknown as { onShell?(cb: (m: { what?: string }) => void): unknown; desktopPrefs?(o: Record<string, unknown>): Promise<unknown> } | undefined;
+  const d = window.kurokawaTools as unknown as { onShell?(cb: (m: { what?: string; files?: boolean }) => void): unknown; desktopPrefs?(o: Record<string, unknown>): Promise<unknown> } | undefined;
   if (shellWired || !d?.onShell) return; shellWired = true;
   d.onShell((m) => {
     const what = m?.what;
@@ -59,7 +59,7 @@ function wireShell(): void {
     else if (what === 'left') window.dispatchEvent(new Event('ktleft'));
     else if (what === 'closeNoted') updateSettings({ power: { ...powerOf(), closeNoted: true } });
     else if (what === 'closeAsk') void import('../ui/dom').then(({ openSheet, h, icon }) => {
-      const sh = openSheet(t('closeAskTitle'), t('close')); sh.body.append(h('p', null, t('closeAskBody')));
+      const sh = openSheet(t(m.files ? 'closeAskFilesTitle' : 'closeAskTitle'), t('close')); sh.body.append(h('p', null, t(m.files ? 'closeAskFilesBody' : 'closeAskBody')));
       sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => sh.close() }, t('cancel')),
         h('button', { type: 'button', class: 'btn primary danger', 'data-act': 'quit-now', onclick: () => { sh.close(); void d.desktopPrefs?.({ quitNow: true }); } }, icon('close'), t('trayQuit')));
     });

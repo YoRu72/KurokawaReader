@@ -394,6 +394,18 @@ on libmpv, licensed under the Apache License, Version 2.0 (<http://www.apache.or
   buttons grouped in capsules, the bottom-left region from the start, the bottom-right at the end) and the default regions
   in `preferences/AppearancePreferences.kt` (lock, rotation, speed; repeat and A-B; picture-in-picture, aspect ratio).
   Ported as our own TypeScript and CSS, no file copied: `src/player/chrome/phone.ts`, `src/styles/anime.css`.
+- A video's place found again after it is moved or renamed: read at commit `069dac674357ce2e6aaa4dd77969b8e8a51e17e4`,
+  `utils/media/PlaybackStateKeys.kt` (a file known by its exact size and its length, two seconds of tolerance, the closest
+  length of several). Written anew in TypeScript, no file copied, over our own memory, which stays kept by path:
+  `src/player/contentKey.ts`.
+
+## Subtitles lined up with the speech of a stream — after Harbor
+
+`src/player/streamSound.ts` (Tools 0.28) reads short stretches of a stream's sound with ffmpeg as **Harbor** does —
+Copyright (c) 2026 Harbor, MIT License: <https://github.com/crazyrabbit0/harbor> —, its
+`src-tauri/src/subsync/extract.rs` (the player's name apart from the other headers, the seek before the input, a limit
+in time) and `src/lib/subtitles/autosync/pipeline.ts` (what may be asked of a stream). Written anew for this app's
+ffmpeg route; finding the speech and lining the subtitle up are the app's own.
 
 ## Manga: chapter numbers — ported from Mihon
 
@@ -429,6 +441,50 @@ with the app, and it is shown as it was written there.
 - **AniList** (<https://anilist.co>): search, details and the user's own list, by its public API.
 - `tests/data/manga/` holds a few of their public answers, cut short, for the tests: facts and addresses only, no
   pictures and nothing of any account.
+
+## File jobs' speed and time left — from RustyFiles
+
+The moving average behind a file job's speed and time left (`core/kt-core/src/transferpace.rs` and its Java twin
+`native/android/KtPace.java`, Tools 0.28) is adapted from **RustyFiles** (`crates/rf-core/src/transfer.rs`: `SpeedMeter`,
+`eta_secs`), licensed under the MIT License:
+
+> Copyright (c) 2026 Özer Güzel (gelenmedya)
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+> documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+> rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+> persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+> Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+> WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+> COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+> OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+## Casting to a television — after Harbor and rust_cast
+
+`core/kt-core/src/cast/` (DLNA, Chromecast, and the address a television fetches from) is written for this app; it follows
+two MIT-licensed projects in what it says to a television and in what order:
+
+- **Harbor** — Copyright (c) 2026 Harbor, MIT License: <https://github.com/crazyrabbit0/harbor>, its `src-tauri/cast` and
+  `src-tauri/src/cast_*.rs`, read at commit `925f602`: the DIDL-Lite of a video, what some televisions want before
+  «Play», how a refused «Play» is read, and what is served to a television and how.
+- **rust_cast** — Copyright (c) 2014 Aleh Zasypkin, MIT License: <https://github.com/azasypkin/rust-cast>: the CASTV2
+  channels and messages. Its code is not linked in: the envelope's six fields are written by hand.
+
+Changed: plain threads and the standard library only, so the same file runs in the Windows program and in the phone's
+shared library; one server per casting, behind a token, open only to the television; subtitles as plain text.
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+> documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+> rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+> persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and
+> this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED
+> "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+> MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+> HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+> ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## libmpv on Windows (shipped with the program, and the mpv pack)
 
@@ -483,7 +539,7 @@ Copyright © 2015 Javier Tomás, Copyright © 2024 Mihon Open Source Project, li
 | `FetchInterval.kt`, `ReleaseSchedule.kt`, `ReleasePattern.kt`, `UpcomingViewModel.kt` (the next chapter) | `upcoming.ts` |
 | `LibraryUpdateJob.kt`, `LibraryUpdateNotifier.kt` (which works are checked, and why not) | `updates.ts` |
 | `BaseSmartSearchEngine.kt`, `MigrationListViewModel.kt`, `MigrateMangaUseCase.kt` (moving to another source) | `migrate.ts` |
-| `data/backup/models/*.kt` (the numbers of a backup's fields; the reader is our own) | `mihonRead.ts` |
+| `data/backup/models/*.kt` (the numbers of a backup's fields; the reader and the writer are our own) | `mihonBackup.ts`, `mihonExport.ts` |
 
 `tests/mangaupdates.cjs` holds the cases of its tests for the fetch interval, under the same licence.
 

@@ -268,7 +268,7 @@ export function loadCovers(w: Work, on: (a: CoverAsk) => void, o: LoadOpts = {})
     // (Kept with the answer, so the next visit begins with what was learnt. Told together: a screen full of covers learns
     // a dozen at once.)
     for (const p of Object.values(saved.parts)) for (const r of p.raws) if (r.full === c.full && !r.hash) { r.hash = hash; news = true; }
-    clearTimeout(soon); soon = setTimeout(() => { if (news) keep(); news = false; tell(); }, 300) as unknown as number;
+    if (!soon) soon = setTimeout(() => { soon = 0; if (news) keep(); news = false; tell(); }, 300) as unknown as number;
   } };
 }
 async function anilistCover(id: number): Promise<RawCover[]> {

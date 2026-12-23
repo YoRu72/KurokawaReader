@@ -31,6 +31,8 @@ export interface ViewerOptions {
   crop?: boolean; auto?: boolean;
   /** The strip: room left and right (percent of the width), and no zooming out below the width. */
   padding?: number; noZoomOut?: boolean;
+  /** … how wide it is at most on a wide screen (CSS px; 0: all of it), and the gap between its pages where it has one. */
+  stripMax?: number; gap?: number;
   /** A long press (a right click) on a page is told. */
   longPress?: boolean;
   /** A double tap zooms a page (one page per screen; the strip has `stripZoom`); how long zooming takes (ms, 0: at once). */
@@ -331,7 +333,7 @@ export class ComicViewer {
       img.src = u;
       // (A picture cut short is shown as far as it goes; only one with nothing to show has failed.)
       await img.decode().catch((why: unknown) => { if (!img.naturalWidth) throw why; });
-      if (this.disposed) return;
+      if (this.disposed) return; arrived();
       const known = !!(pg.width && pg.height);
       const wrong = !!img.naturalWidth && (!known || pg.width !== img.naturalWidth || pg.height !== img.naturalHeight);
       if (wrong) { pg.width = img.naturalWidth; pg.height = img.naturalHeight; }
@@ -353,6 +355,8 @@ export class ComicViewer {
   private fail(el: HTMLElement, pg: ComicPage, why: unknown): void {
     if (!this.host.failed || el.querySelector('.cm-lost')) return;
     const box = document.createElement('div'); box.className = 'cm-lost'; box.append(this.host.failed(pg.index, () => this.retry(pg.index), why)); el.append(box);
+    // (Else the browser's own sign for a broken picture, and its frame, stand behind the words.)
+    for (const img of el.querySelectorAll<HTMLElement>('.cm-img')) img.style.visibility = 'hidden';
   }
   /** A page asked for again, wherever it stands. */
   retry(p: number): void {
@@ -711,10 +715,10 @@ export class ComicViewer {
       if (moved || pressed || performance.now() - start.at > 500) return;
       // A tap: a double tap zooms (in to 2× at that spot, or back out); one alone, once it is sure no second comes,
       // goes to the zones.
-      const now = performance.now(), twice = this.o.tapZoom !== false;
+      // (On a page between chapters there is nothing to zoom: every tap counts, and at once.)
+      const now = performance.now(), twice = this.o.tapZoom !== false && this.items[this.cur]?.kind === 'page';
       if (twice && now - lastTap.at < DOUBLE_TAP_MS && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) {
         clearTimeout(tapTimer); tapped = null; lastTap.at = 0;
-        if (this.items[this.cur]?.kind !== 'page') return;
         if (this.z > 1.01) { this.startPosition(true); this.applyZoom(true); } else this.zoomTo(2, e.clientX, e.clientY, true);
         return;
       }
@@ -724,11 +728,12 @@ export class ComicViewer {
       clearTimeout(tapTimer); tapTimer = window.setTimeout(tapNow, twice ? DOUBLE_TAP_MS : 0);
     };
     // The wheel: zoomed in, it moves the page; with Ctrl, zooms; else a page for each group of notches.
-    let wheelAt = 0;
+    let wheelAt = -1000;
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       if (e.ctrlKey) { this.zoomTo(this.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY, false); return; }
-      const now = performance.now(); const fresh = now - wheelAt > 250; wheelAt = now; const dir = (e.deltaY || e.deltaX) > 0 ? 1 : -1;
+      // (By when the notch was turned: a page busy with a picture gets to them late, and one group would turn several.)
+      const now = e.timeStamp || performance.now(); const fresh = now - wheelAt > 250; wheelAt = now; const dir = (e.deltaY || e.deltaX) > 0 ? 1 : -1;
       if (this.larger() && this.items[this.cur]?.kind === 'page') {
         // (A page as tall as the screen but wider: the wheel goes along it the way it is read.)
         const x = this.x; const wide = this.bh * this.z <= el.clientHeight + 1 && !e.deltaX;
@@ -788,7 +793,7 @@ export class ComicViewer {
   private stripPad(): number { return Math.min(25, Math.max(0, this.o.padding ?? 0)) / 100; }
   /** The strip's width at 1×, its side padding in it: the screen's (without the scroll bar), but on a wide one no more than
    *  leaves the pictures 900 px — a page across a whole computer screen is blown up past its own size and seen a quarter at a time. */
-  private stripWide(): number { const W = this.scroller?.clientWidth || this.el.clientWidth || 360; return W > 1024 ? Math.min(W, STRIP_WIDE / (1 - 2 * this.stripPad())) : W; }
+  private stripWide(): number { const W = this.scroller?.clientWidth || this.el.clientWidth || 360; const most = this.o.stripMax ?? STRIP_WIDE; return W > 1024 && most ? Math.min(W, most / (1 - 2 * this.stripPad())) : W; }
   private contentWidth(): number { return this.stripWide() * this.stripZ * (1 - 2 * this.stripPad()); }
   /** Whether a page is drawn as slices: taller than 4096 px at the strip's width (at 1×), or too many pixels for one
    *  decode — drawn by parts, lazily, so nothing is blank or downscaled. */
@@ -823,7 +828,7 @@ export class ComicViewer {
   /** Every block's height from what is known now; what is on the screen kept where it is. */
   private measureStrip(keep = true): void {
     const sc = this.scroller; if (!sc) return;
-    const full = this.stripWide() * this.stripZ; const W = this.contentWidth(); const gap = this.mode === 5 ? GAP * this.stripZ : 0;
+    const full = this.stripWide() * this.stripZ; const W = this.contentWidth(); const gap = this.mode === 5 ? (this.o.gap ?? GAP) * this.stripZ : 0;
     const was = this.heights; const heights = this.items.map((_, i) => this.itemHeight(i, W));
     // (Held by a page on the screen whose height stays: a page above it, still empty, finds its height without pushing it.)
     const turned = full !== this.wide; this.wide = full;
@@ -858,7 +863,7 @@ export class ComicViewer {
   private aim: number | null = null; private aimTimer = 0;
   /** The strip was gliding on by itself when it was touched. */
   private caught = false;
-  private tops(): number[] { const gap = this.mode === 5 ? GAP * this.stripZ : 0; const out: number[] = []; let y = 0; for (const h of this.heights) { out.push(y); y += h + gap; } return out; }
+  private tops(): number[] { const gap = this.mode === 5 ? (this.o.gap ?? GAP) * this.stripZ : 0; const out: number[] = []; let y = 0; for (const h of this.heights) { out.push(y); y += h + gap; } return out; }
 
   /** Where a page begins in the strip and how tall it is (its halves together, when it is split). */
   private span(page: number): { top: number; h: number } {

@@ -2,6 +2,7 @@
 // its thumbnails), each with how far it was watched; the ones played lately, to carry on; and media servers —
 // a media server (signed in, its libraries browsed, played straight from it) and WebDAV (a NAS, a cloud folder) — whose
 // videos play in the app's player like any other. A video file can also be opened from anywhere.
+import { safeDecode } from '../safeDecode';
 import { h, icon, iconButton, toast, openSheet, pickButton } from '../ui/dom';
 import { offerUndo } from '../ui/undo';
 import { skeletonRows } from '../ui/cards';
@@ -188,7 +189,7 @@ async function browse(out: HTMLElement, srvId: string, at?: string): Promise<voi
   quality?.classList.add('srv-quality'); quality?.setAttribute('aria-label', t('serversQuality'));
   // (WebDAV: the network folders' choices — sort, hidden files, pictures — a tap away; a change draws the folder again.)
   const opts = s.type === 'webdav' ? await import('./videoNetwork').then((m) => m.netOptionsButton(() => navigate(location.hash.slice(1), true))) : null;
-  const crumb = h('div', { class: 'row videos-crumb' }, iconButton('back', t('back'), upServer), h('b', { class: 'grow', dir: 'auto' }, s.name), h('small', { class: 'src', dir: 'auto' }, at && s.type === 'webdav' ? decodeURIComponent(at) : ''), quality, opts);
+  const crumb = h('div', { class: 'row videos-crumb' }, iconButton('back', t('back'), upServer), h('b', { class: 'grow', dir: 'auto' }, s.name), h('small', { class: 'src', dir: 'auto' }, at && s.type === 'webdav' ? safeDecode(at) : ''), quality, opts);
   const list = h('div', { class: 'videos-list' }, skeletonRows(6));
   out.append(crumb, list);
   try {
@@ -275,7 +276,7 @@ async function webdav(s: Server, at?: string): Promise<Entry[]> {
     const href = resp.getElementsByTagNameNS('DAV:', 'href')[0]?.textContent ?? ''; const p = (() => { try { return new URL(href, dir).pathname; } catch { return href; } })();
     if (p.replace(/\/?$/, '/') === here) continue;
     const folder = resp.getElementsByTagNameNS('DAV:', 'collection').length > 0;
-    const nm = resp.getElementsByTagNameNS('DAV:', 'displayname')[0]?.textContent || decodeURIComponent(p.replace(/\/$/, '').split('/').pop() ?? p);
+    const nm = resp.getElementsByTagNameNS('DAV:', 'displayname')[0]?.textContent || safeDecode(p.replace(/\/$/, '').split('/').pop() ?? p);
     const size = Number(resp.getElementsByTagNameNS('DAV:', 'getcontentlength')[0]?.textContent ?? 0) || undefined;
     const video = !folder && VIDEO_RE.test(nm); const mtime = Date.parse(resp.getElementsByTagNameNS('DAV:', 'getlastmodified')[0]?.textContent ?? '') || undefined;
     out.push({ id: p, name: nm, folder, video, size, mtime, url: video ? `${new URL(s.url).origin}${p}` : undefined, headers: video && s.user ? { Authorization: basic(s) } : undefined });
@@ -296,7 +297,7 @@ async function followed(content: HTMLElement): Promise<void> {
       icon(f.checking ? 'refresh' : f.auto ? 'download' : 'bell'),
       h('button', { type: 'button', class: 'grow plain files-main', onclick: () => editSheet(f) }, h('span', { class: 'name', dir: 'auto' }, f.title), h('small', { class: 'src', dir: 'auto' }, [f.auto ? t('followAuto') : t('followNotify'), t('followEvery', { h: localDigits(f.every) }), fmtAgo(f.lastAt), f.newCount ? t('followNewN', { n: localDigits(f.newCount) }) : '', f.error ? f.error : ''].filter(Boolean).join(' · '))),
       iconButton('refresh', t('followCheckNow'), () => { void m.check(f, true).then((n) => { toast(n ? t(f.auto ? 'followAdded' : 'followNew', { n: String(n) }) : t('followNothingNew')); draw(); }); draw(); }),
-      iconButton('trash', t('delete'), () => { const was = m.follows(); m.unfollow(f.id); draw(); offerUndo(t('unfollowed', { name: f.title }), () => { m.saveFollows(was); draw(); }, () => { m.unfollow(f.id); draw(); }); }))) : [h('p', { class: 'empty small' }, t('followEmpty'))]));   // (undo-redo)
+      iconButton('trash', t('delete'), () => { const all = m.follows(); const at = all.findIndex((x) => x.id === f.id); const was = all[at] ?? f; m.unfollow(f.id); draw(); offerUndo(t('unfollowed', { name: f.title }), () => { m.refollow(was, at); draw(); }, () => { m.unfollow(f.id); draw(); }); }))) : [h('p', { class: 'empty small' }, t('followEmpty'))]));   // (undo-redo)
   };
   const editSheet = (f: import('../video/follow').Follow | null) => {
     const sh = openSheet(f ? f.title : t('followAdd'), t('cancel'));
@@ -306,7 +307,7 @@ async function followed(content: HTMLElement): Promise<void> {
     const auto = h('input', { type: 'checkbox', checked: !!f?.auto }) as HTMLInputElement; const max = h('input', { type: 'number', value: String(f?.max ?? 5), min: '1', max: '50' }) as HTMLInputElement; const dir = h('input', { type: 'text', dir: 'ltr', value: f?.dir ?? '', placeholder: t('ruleDirHint') }) as HTMLInputElement;
     sh.body.append(h('p', { class: 'hint' }, t('followHint')), h('label', { class: 'field' }, h('span', null, t('followUrl')), url), h('label', { class: 'field' }, h('span', null, t('ruleName')), title), h('div', { class: 'row' }, h('span', null, t('followEveryLabel')), everyBtn),
       h('label', { class: 'check-row' }, auto, h('span', null, t('followAutoLabel'), h('small', { class: 'src' }, t('followAutoHint')))), h('label', { class: 'field row' }, h('span', { class: 'label' }, t('followMax')), max), h('label', { class: 'field' }, h('span', null, t('ruleDir')), dir));
-    sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { const u = url.value.trim(); if (!/^https?:\/\//i.test(u)) { toast(t('invalidLink'), 'error'); return; } const all = m.follows(); const nf = f ? all.find((x) => x.id === f.id)! : m.newFollow(u); Object.assign(nf, { url: u, title: title.value.trim() || (f?.title ?? u), every, auto: auto.checked, max: Math.max(1, Number(max.value) || 5), dir: dir.value.trim() || undefined }); if (!f) all.push(nf); m.saveFollows(all); sh.close(); draw(); if (!f) void m.check(nf).then(draw); } }, icon('check'), t('save')));
+    sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { const u = url.value.trim(); if (!/^https?:\/\//i.test(u)) { toast(t('invalidLink'), 'error'); return; } const nf = f ?? m.newFollow(u); const patch = { url: u, title: title.value.trim() || (f && f.url === u ? f.title : u), every, auto: auto.checked, max: Math.max(1, Number(max.value) || 5), dir: dir.value.trim() || undefined }; if (f) m.setFollow(f.id, patch); else m.addFollow({ ...nf, ...patch }); sh.close(); draw(); if (!f || f.url !== u) void m.check(nf).then(draw); } }, icon('check'), t('save')));
   };
   content.replaceChildren(h('p', { class: 'hint' }, videoEnabled() ? t('followedHint') : t('videoYtdlpMissingLong')), list, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.tick(true).then(draw) }, icon('refresh'), t('followCheckAll')), h('button', { type: 'button', class: 'btn primary', onclick: () => editSheet(null) }, icon('plus'), t('followAdd'))));
   draw(); const off = m.onFollowsChange(draw); const mo = new MutationObserver(() => { if (!content.isConnected) { off(); mo.disconnect(); } }); mo.observe(document.body, { childList: true, subtree: true });

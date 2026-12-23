@@ -26,7 +26,7 @@ const MANIFEST = { version: '1.0.0', packs: { ffmpeg: { 'linux-x64': { file: 'ff
     window.kurokawaTools = { platform: 'desktop', available: true, os: 'linux', ready: async () => ({}), list: async () => [], add: async (o) => { window.__added.push(o); return { id: 't' + window.__added.length, name: o.video?.title || o.source.url, ...o }; }, pause: async () => {}, resume: async () => {}, remove: async () => {}, setFiles: async () => {}, setLimits: async () => {}, configure: async () => {}, torrentInfo: async () => null, open: async () => {}, defaultDir: async () => '/home/u/Downloads', pickDir: async () => null, onTasks: (cb) => { cb([]); return () => {}; },
       http: async (o) => (/KurokawaTools-packs\.json$/.test(o.url) ? { status: 200, url: o.url, headers: {}, body: JSON.stringify(manifest) } : { status: 404, url: o.url, headers: {}, body: '' }),
       packStatus: async () => ({ ffmpeg: window.__ff, platform: 'linux', arch: 'x64' }), packInstall: async () => {}, packCancel: async () => {}, packRemove: async () => {}, onPackProgress: () => () => {},
-      videoReady: async () => true, videoInfo: async (o) => { window.__info.push({ url: o.url, playlist: !!o.playlist }); await new Promise((r) => setTimeout(r, 120)); if (!/youtube/.test(o.url)) throw new Error('Unsupported URL'); return o.playlist ? list : raw; }, videoVersion: async () => ({ version: '2026.10.10', ready: true }), videoUpdate: async () => ({ version: '2026.10.22', updated: true }) };
+      videoReady: async () => true, videoInfo: async (o) => { window.__info.push({ url: o.url, playlist: !!o.playlist, items: o.items }); await new Promise((r) => setTimeout(r, 120)); if (!/youtube/.test(o.url)) throw new Error('Unsupported URL'); return o.playlist ? list : raw; }, videoVersion: async () => ({ version: '2026.10.10', ready: true }), videoUpdate: async () => ({ version: '2026.10.22', updated: true }) };
   }, [lang, MANIFEST, true]);
   const base = `http://127.0.0.1:${port}/`;
   const openSheet = async (url) => { if (await p.$('.sheet')) { await p.keyboard.press('Escape'); await p.waitForSelector('.sheet', { state: 'detached', timeout: 4000 }).catch(() => 0); } await p.goto(base + '#/'); await p.waitForSelector('.fab'); await p.click('.fab'); await p.click('.fab-item >> nth=0'); await p.waitForSelector('.sheet'); await p.fill('.add-input', url); };
@@ -39,15 +39,15 @@ const MANIFEST = { version: '1.0.0', packs: { ffmpeg: { 'linux-x64': { file: 'ff
   // 1. only the heights the page has, with sizes; the page is read once
   await openSheet(URLV); await p.waitForSelector('.video-qualities', { timeout: 10000 });
   const q = await p.$$eval('.video-qualities .chip', (cs) => cs.map((c) => ({ t: c.querySelector('span')?.textContent ?? '', s: c.querySelector('small')?.textContent ?? '' })));
-  ok('qualities: Best + exactly the heights the page has (1080, 720, 360)', q.length === 4 && JSON.stringify(q.slice(1).map((x) => num(x.t))) === '[1080,720,360]', q);
-  ok('each height shows an approximate size', q.slice(1).every((x) => /\d/.test(x.s)), q);
+  ok('qualities: Best with its true size, then the page\'s other heights (1080, 720, 360), none twice', JSON.stringify(q.map((x) => num(x.t))) === '[1080,720,360]', q);
+  ok('each height shows an approximate size', q.every((x) => /\d/.test(x.s)), q);
   await p.screenshot({ path: path.join(__dirname, `shot-videochoice-${lang}.png`) });
   // 2. audio → MP3 → 320 → add
   await clickChip(TX.audio); await p.waitForSelector('.video-chooser .chip:has-text("MP3")');
   ok('MP3 at 320 kbps is the first choice made', await chipOn('MP3') && await p.evaluate(() => [...document.querySelectorAll('.video-chooser .chip.on')].some((c) => /320/.test(c.textContent.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))))));
   await p.click('.sheet .btn.primary'); await p.waitForFunction(() => window.__added.length === 1);
   const a0 = (await A(0)).video.args.join(' ');
-  ok('MP3 320 passes the exact arguments to the bridge', a0.startsWith('-f ba/b -x --audio-format mp3 --audio-quality 320K --embed-thumbnail --convert-thumbnails jpg --embed-metadata --embed-chapters --no-playlist -o %(title)s [%(id)s].%(ext)s') && /-N \d+ --http-chunk-size 10M/.test(a0), a0);
+  ok('MP3 320 passes the exact arguments to the bridge', a0.startsWith('-f ba/b -x --audio-format mp3 --audio-quality 320K --embed-thumbnail --convert-thumbnails jpg --embed-metadata --embed-chapters --no-playlist -o %(title).165B [%(id).32B].%(ext)s') && /-N \d+ --http-chunk-size 10M/.test(a0), a0);
   ok('…and no folder or program option came from the page', !/(^| )-P |--ffmpeg-location|--exec|--cookies/.test(a0));
   ok('the page was read once for the sheet and the add', (await p.evaluate(() => window.__info.length)) === 1, await p.evaluate(() => window.__info));
   // 3. remembered

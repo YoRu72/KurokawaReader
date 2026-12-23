@@ -17,7 +17,7 @@ import { loadLearned } from '../../manga/tagLearn';
 import { chosenOf, chosenRow } from './chosen';
 import { closeFilters, filtersOpen, openFilters, syncFilters } from './filterPanel';
 import { saveSheet } from './saveSearch';
-import { waitingSheet } from './sitePage';
+import { waitingSheet } from './waitingSheet';
 import { actMenu, isPc, iso, markCards, num, workCard } from './ui';
 
 /** The field the section's frame draws: in the bar of a phone's page, in the row of tabs on a computer. */

@@ -174,8 +174,18 @@ export async function pauseJobs(ids: readonly string[]): Promise<void> { const h
 export async function resumeJobs(ids: readonly string[]): Promise<void> { const hit = local(ids, ({ pause: _p, error: _e, ...j }) => ({ ...j, stage: j.stage })); if (hit.length) await (await need()).mangaJobResume({ ids: hit }); }
 /** Puts these, in their own order, before another one (null: last). Only what waits has an order. */
 export async function moveJobs(ids: readonly string[], before: string | null): Promise<void> {
-  const mine = new Set(ids); const w = line.filter((id) => all.get(id)?.stage === 'waiting'); const go = w.filter((id) => mine.has(id)); const rest = w.filter((id) => !mine.has(id)); const at = before === null ? rest.length : rest.indexOf(before);
-  if (!go.length || at < 0) return; const next = [...rest.slice(0, at), ...go, ...rest.slice(at)]; if (next.every((id, i) => id === w[i])) return;
+  const mine = new Set(ids); const w = waitingIds(); const go = w.filter((id) => mine.has(id)); const rest = w.filter((id) => !mine.has(id)); const at = before === null ? rest.length : rest.indexOf(before);
+  if (go.length && at >= 0) await inOrder([...rest.slice(0, at), ...go, ...rest.slice(at)]);
+}
+/** All that waits, put in order: by number — each work's chapters together, the works as they stand —, or by the day they came out (those that do not say, last). */
+export async function sortJobs(by: 'number' | 'date', down = false): Promise<void> {
+  const w = waitingIds().map((id, i) => ({ j: all.get(id)!, i })); const place = new Map<string, number>(); for (const { j, i } of w) if (!place.has(j.workKey)) place.set(j.workKey, i); const s = down ? -1 : 1;
+  const no = (j: MangaJob): number => (j.info.number ?? 1e6) + (j.info.part ?? 0) / 100; const day = (j: MangaJob): number => j.release.at ?? (down ? -Infinity : Infinity);
+  await inOrder(w.sort((a, b) => (by === 'number' ? place.get(a.j.workKey)! - place.get(b.j.workKey)! || s * (no(a.j) - no(b.j)) : day(a.j) === day(b.j) ? 0 : s * (day(a.j) < day(b.j) ? -1 : 1)) || a.i - b.i).map((x) => x.j.id));
+}
+const waitingIds = (): string[] => line.filter((id) => all.get(id)?.stage === 'waiting');
+async function inOrder(next: string[]): Promise<void> {
+  const w = waitingIds(); if (next.every((id, i) => id === w[i])) return;
   let i = 0; line = line.map((id) => (all.get(id)?.stage === 'waiting' ? next[i++] : id)); changed(); await (await need()).mangaJobAdd({ order: next });
 }
 /** Takes jobs away, their files with them, once `commit` is called; `back` brings them back as they were. What was running

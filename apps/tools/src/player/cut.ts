@@ -160,10 +160,10 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
       /** Font files written beside the subtitle (in «fonts»), each with its path and type, for libass or to attach. */
       const writeFonts = async (fams: string[]): Promise<{ path: string; mime: string }[]> => {
         const outF: { path: string; mime: string }[] = []; if (!fams.length) return outF;
-        const F = await import('./fonts'); const files = await F.fontFiles(fams);
+        const F = await import('./fonts'); const files = await F.fontFiles(fams); const { fontFileName } = await import('./fontFileName');
         for (const [fam, bytes] of Object.entries(files)) {
           let b64 = ''; for (let i = 0; i < bytes.length; i += 0x8000) b64 += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); b64 = btoa(b64);
-          const otf = bytes[0] === 0x4f && bytes[1] === 0x54 && bytes[2] === 0x54 && bytes[3] === 0x4f; const name = `${fam.replace(/[^\w.-]+/g, '_')}.${otf ? 'otf' : 'ttf'}`;
+          const otf = bytes[0] === 0x4f && bytes[1] === 0x54 && bytes[2] === 0x54 && bytes[3] === 0x4f; const name = `${fontFileName(fam)}.${otf ? 'otf' : 'ttf'}`;
           const path = d?.writeTempBytes ? await d.writeTempBytes({ name, b64, sub: 'fonts' }) : p?.writeTempBytes ? (await p.writeTempBytes({ name, b64, sub: 'fonts' })).path : '';
           if (path) outF.push({ path, mime: otf ? 'application/vnd.ms-opentype' : 'application/x-truetype-font' });
         }

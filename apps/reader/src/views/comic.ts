@@ -289,7 +289,7 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   else viewer.goTo(Math.max(0, Math.min(total - 1, startPage)), at?.offset ?? 0);
   placed = true;
   // (First page visible: its picture decoded.)
-  const firstShown = () => { const img = reader.querySelector<HTMLImageElement>('.cm-current img.cm-img, .cm-block img.cm-img'); if (img?.complete && img.naturalWidth) { (window as unknown as { __krComic: { openMs: number } }).__krComic.openMs = Math.round(performance.now() - t0); op?.shown(); return; } if (!gone()) requestAnimationFrame(firstShown); };
+  const firstShown = () => { if (gone()) return; const img = reader.querySelector<HTMLImageElement>('.cm-current img.cm-img, .cm-block img.cm-img'); if (img?.complete && img.naturalWidth) { (window as unknown as { __krComic: { openMs: number } }).__krComic.openMs = Math.round(performance.now() - t0); op?.shown(); return; } requestAnimationFrame(firstShown); };
   requestAnimationFrame(firstShown);
   op?.size('bytes', file.size); op?.size('pages', total); op?.placed();
   void touchBook(book.id);

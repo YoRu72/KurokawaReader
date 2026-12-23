@@ -178,12 +178,12 @@ export function compareReleases(a: Release, b: Release, p: Taste = {}): number {
 /** Only what opens here, in a language he reads. */
 const forHim = (t: Taste): ((c: Choice) => boolean) => { const want = wanted(t); return (c) => c.access === 'open' && reads(c.lang, want); };
 
-/** The places of one upload in the order they are tried: those that can answer, the extension chosen by hand, the one he
+/** The places of one upload in the order they are tried: those where it is free, those that can answer, the extension chosen by hand, the one he
  *  reads the work from, the one of the chapter before, his order of them, those that answer well. */
 export function orderPlaces(r: Release, t: Taste = {}): Release['places'] {
   const chosen = (t.chosen ?? []).flatMap((x) => ('source' in x ? [x.source] : [])), order = [...(t.first ?? []), ...(t.sources ?? [])]; const rank = (l: readonly string[], s: string): number => { const i = l.indexOf(s); return i < 0 ? l.length : i; };
   const open = r.places.filter(isOpen); if (open.length < 2) return open;
-  const w = (s: string): number[] => { const ill = t.trouble?.(s) ?? 0; return [Number((t.waiting?.has(s) ?? false) || ill >= 2), rank(chosen, s), Number(s !== t.home?.source), Number(s !== t.before?.source), ill, rank(order, s), t.speed?.(s) ?? 0]; };
+  const w = (s: string): number[] => { const ill = t.trouble?.(s) ?? 0; return [Number(r.paidAt?.includes(s) ?? false), Number((t.waiting?.has(s) ?? false) || ill >= 2), rank(chosen, s), Number(s !== t.home?.source), Number(s !== t.before?.source), ill, rank(order, s), t.speed?.(s) ?? 0]; };
   return open.map((p, i) => ({ p, w: [...w(p.sourceId), i] })).sort((a, b) => byRank(a.w, b.w)).map((x) => x.p);
 }
 /** The upload with the place it is read from first; its id is that place's. */

@@ -83,6 +83,7 @@ mod stream_hybrid;
 #[cfg(feature = "rqbit")]
 mod stream_rqbit;
 mod streamproxy;
+mod castlink;
 mod extplayer;
 mod relaylogic;
 mod streamserver;
@@ -117,6 +118,7 @@ mod svp;
 mod handover;
 // (PC mpv, Windows: mpv inside the main window, under the page — the Android engine's twin; kt-core mpvrules.rs its rules.)
 mod mpvwin;
+mod pagefail;
 // (Stage P9, after the hand-over: one program runs the downloads both sessions name — the owner file, its heartbeat;
 // kt-core's ownerlogic.rs decides.)
 mod ownerlock;
@@ -318,6 +320,7 @@ fn main() {
             extractcmds::kt_archive_job,
             filesearch::kt_fsearch_status,
             filesearch::kt_fsearch_query,
+            filesearch::kt_fsearch_ask,
             filesearch::kt_fsearch_add,
             filesearch::kt_fsearch_remove,
             filesearch::kt_fsearch_exclude,
@@ -377,6 +380,7 @@ fn main() {
             extplayer::kt_ext_player_start,
             extplayer::kt_ext_player_status,
             extplayer::kt_ext_player_stop,
+            castlink::kt_cast,
             streamtest::kt_selftest_stream,
             // (Stage P5: the video tools.)
             vtools::kt_video_info,
@@ -665,6 +669,8 @@ fn main() {
             fit_work_area(&b.build()?);
             winextras::after_window(&handle, first);
             mpvwin::at_start(&handle);
+            // (The page's own process gone: the player's picture stopped, the page opened again.)
+            pagefail::watch(&handle);
             // (Stage P6 part: the icon of the user's choosing put on again — window, taskbar, shortcuts, entry.)
             appicon::at_start(&handle);
             // (The original system: a portable copy's AppUserModelID, a Mac's notice delegate — before this launch's
@@ -695,6 +701,8 @@ fn main() {
             if let tauri::RunEvent::Exit = event {
                 // (A normal exit: not reported as a crash at the next start.)
                 kt_core::crashlog::clean_exit();
+                // (Copies and moves under way stopped as Cancel stops them: nothing half-written stays.)
+                kt_core::filejobs::stop_all(std::time::Duration::from_secs(2));
                 // (Stage P4: the stream server stopped — its port and files let go, its ffmpegs ended.)
                 streamserver::stop();
                 if let Some(e) = engine::get() {

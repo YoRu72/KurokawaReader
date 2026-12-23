@@ -9,6 +9,8 @@
 //! - query: the query language, filters, ranking, the cap with the total, supersedable tickets
 //! - walk: `Fs` (std's disk or a fake), `Source` — the walker; the extension point for the NTFS «whole drive» mode —,
 //!   progress, pause and cancel, the background-priority hint
+//! - ask: the questions and answers in JSON, for both shells' pages
+//! - sizes: folder totals, children by size, the storage summary — from the index alone
 //! - persist: the file (versioned, length-checked, checksummed; never trusted), temp name then rename
 //! - watch: the watcher trait, inotify (Linux), ReadDirectoryChangesW (Windows), the mtime poller (macOS), a fake
 //! - service: the two threads that run it all for the shell
@@ -16,11 +18,13 @@
 //!
 //! Nothing here is sent anywhere, and no file's contents are ever read: names and metadata only. Std only; tested
 //! through stdroots/fileindex.rs (`rustc --edition 2021 --test stdroots/fileindex.rs`) and with the crate.
+pub mod ask;
 pub mod fold;
 pub mod persist;
 pub mod query;
 pub mod service;
 pub mod shellrules;
+pub mod sizes;
 pub mod store;
 pub mod walk;
 pub mod watch;
@@ -29,9 +33,10 @@ pub use fold::{fold, Kind};
 pub use persist::LoadError;
 pub use query::{Cancelled, Hit, Query, QueryResult, Searcher, SortKey, Ticket};
 pub use service::{Service, ServiceOptions, Status};
+pub use sizes::{Children, Listed, Row, Summary, SummaryAsk, Total, Totals};
 pub use store::{Applied, Change, EntryId, Index, IndexStats, Meta, RootSpec, RootStatus, Walked};
 pub use walk::{lower_thread_priority, DirWalker, Fs, Progress, Source, StdFs, WalkCtrl};
-pub use watch::{native_watcher, to_changes, FakeWatcher, MtimePoller, RawEvent, Watcher};
+pub use watch::{native_watcher, to_changes, FakeWatcher, IdleWatcher, MtimePoller, RawEvent, Watcher};
 
 #[cfg(test)]
 mod tests;

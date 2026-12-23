@@ -79,14 +79,16 @@ type HayaseManifest = { manifestVersion: number; id: string; name: string; descr
 type SeanimeManifest = { id: string; name: string; description?: string; version: string; type: string; language?: string; author?: string; icon?: string; manifestURI?: string; payload?: string; payloadURI?: string; userConfig?: { fields?: { type: string; name: string; label: string; default?: string; options?: { value: string; label: string }[] }[] } };
 const ghCode = (c: string) => (c.startsWith('gh:') ? `https://esm.sh/gh/${c.slice(3)}/es2022/${c.split('/').slice(3).join('/') || 'index'}.mjs` : c.startsWith('npm:') ? `https://esm.sh/${c.slice(4)}/es2022/index.mjs` : c);
 
+// (A list of add-ons or one add-on's code: given up after this long.)
+const FILE_MS = 20000;
 /** Everything a repository URL offers: the torrent-streaming app array, the media-server app marketplace array, `{urls:[…]}`, or one manifest. */
 export async function readRepo(url: string): Promise<ProviderEntry[]> {
-  const r = await request(url); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+  const r = await request(url, { timeoutMs: FILE_MS }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
   let j: unknown; try { j = JSON.parse(r.body); } catch { throw new Error('not JSON'); }
   const out: ProviderEntry[] = [];
   const takeSea = async (m: SeanimeManifest, from: string) => {
     if (m.type !== 'anime-torrent-provider' && m.type !== 'onlinestream-provider') return;
-    if (!m.payload && !m.payloadURI) { if (m.manifestURI) { const rr = await request(m.manifestURI); if (rr.status === 200) { try { m = { ...m, ...(JSON.parse(rr.body) as SeanimeManifest) }; } catch { return; } } } }
+    if (!m.payload && !m.payloadURI) { if (m.manifestURI) { const rr = await request(m.manifestURI, { timeoutMs: FILE_MS }); if (rr.status === 200) { try { m = { ...m, ...(JSON.parse(rr.body) as SeanimeManifest) }; } catch { return; } } } }
     if (!m.payload && !m.payloadURI) return;
     const options: ProviderEntry['options'] = {};
     for (const f of m.userConfig?.fields ?? []) options[f.name] = { type: f.type === 'switch' ? 'boolean' : f.type === 'select' ? 'select' : 'string', label: f.label, default: f.default, values: f.options?.map((o) => o.value) };
@@ -141,7 +143,7 @@ export function manifestEntry(m: StremioManifest, url: string): ProviderEntry | 
 /** One entry of a marketplace installed by itself (the user picks from the list instead of taking everything). */
 export async function installEntry(p: ProviderEntry): Promise<void> {
   if (p.format !== 'stremio') {
-    const code = p.code.startsWith('inline:') ? p.code.slice(7) : await (async () => { const r = await request(p.code); if (r.status !== 200) throw new Error(`${p.name}: HTTP ${r.status}`); return r.body; })();
+    const code = p.code.startsWith('inline:') ? p.code.slice(7) : await (async () => { const r = await request(p.code, { timeoutMs: FILE_MS }); if (r.status !== 200) throw new Error(`${p.name}: HTTP ${r.status}`); return r.body; })();
     await db.putFile(`provider:${p.id}`, new Blob([p.format === 'seanime' ? await toJs(code) : code], { type: 'text/javascript' }));
   }
   const cur = await providers(); const i = cur.findIndex((x) => x.id === p.id); const merged = { ...p, enabled: i >= 0 ? cur[i].enabled : true };
@@ -153,7 +155,7 @@ export async function installRepo(url: string): Promise<ProviderEntry[]> {
   const cur = await providers();
   for (const p of found) {
     if (p.format !== 'stremio') {
-      const code = p.code.startsWith('inline:') ? p.code.slice(7) : await (async () => { const r = await request(p.code); if (r.status !== 200) throw new Error(`${p.name}: HTTP ${r.status}`); return r.body; })();
+      const code = p.code.startsWith('inline:') ? p.code.slice(7) : await (async () => { const r = await request(p.code, { timeoutMs: FILE_MS }); if (r.status !== 200) throw new Error(`${p.name}: HTTP ${r.status}`); return r.body; })();
       await db.putFile(`provider:${p.id}`, new Blob([p.format === 'seanime' ? await toJs(code) : code], { type: 'text/javascript' }));
     }
     const i = cur.findIndex((x) => x.id === p.id); const merged = { ...p, enabled: i >= 0 ? cur[i].enabled : true }; if (i >= 0) cur[i] = merged; else cur.push(merged);
@@ -203,7 +205,7 @@ export async function load(p: ProviderEntry): Promise<HayaseModule | SeanimeClas
       const u = URL.createObjectURL(b.type === 'text/javascript' ? b : new Blob([b], { type: 'text/javascript' }));
       try { const mod = (await import(/* @vite-ignore */ u)) as { default?: HayaseModule } & HayaseModule; return mod.default ?? mod; } finally { URL.revokeObjectURL(u); }
     })();
-    modules.set(p.id, m);
+    modules.set(p.id, m); m.catch(() => modules.delete(p.id));
   }
   return m;
 }
@@ -318,7 +320,9 @@ export const magnetOf = (r: TorrentResult): string => (r.link?.startsWith('magne
 
 /** The query for a show and an episode (0 = the whole thing / a batch / a movie), ids filled in from the mapping services. */
 export async function buildQuery(media: Anime, episode: number): Promise<AnimeQuery> {
-  const s = getSettings(); const ids = await idsOf(media.id).catch(() => ({} as Awaited<ReturnType<typeof idsOf>>));
+  // (The ids and the episode map asked for side by side: neither waits for the other.)
+  const s = getSettings(); const idsP = idsOf(media.id).catch(() => ({} as Awaited<ReturnType<typeof idsOf>>));
+  const artP = episode > 0 ? Promise.race([episodeArt(media.id), new Promise<null>((ok) => setTimeout(() => ok(null), 2500))]).catch(() => null) : null;
   // (HEVC left out only where nothing here plays it: not on a computer (its graphics card, else ffmpeg's conversion),
   // not on a phone with mpv.)
   // (Asked of the web view only where it is the player: the browser build; a phone asks mpv.)
@@ -327,7 +331,8 @@ export async function buildQuery(media: Anime, episode: number): Promise<AnimeQu
   // third season's 11th —, as some groups name it: from the episode map the show's page has usually read already;
   // not waited on long.)
   let abs: number | undefined;
-  if (episode > 0) { const art = await Promise.race([episodeArt(media.id), new Promise<null>((ok) => setTimeout(() => ok(null), 2500))]).catch(() => null); const a = art?.get(episode)?.absolute; if (a && a !== episode) abs = a; }
+  if (artP) { const a = (await artP)?.get(episode)?.absolute; if (a && a !== episode) abs = a; }
+  const ids = await idsP;
   return { media, anilistId: media.id, anidbAid: ids.anidb, kitsuId: ids.kitsu, imdbId: ids.imdb, tmdbId: ids.tmdb, tvdbId: ids.tvdb, titles: titlesOf(media), episode, episodeCount: media.episodes ?? undefined, absoluteEpisodeNumber: abs, resolution: s.animeQuality, exclusions: ex, subLangs: [...(s.subLangs ?? [])] };
 }
 // (Some sources — the anime torrent index, the ElfHosted add-ons — take long to answer on a slow day.)
@@ -366,7 +371,7 @@ async function runStremio(p: ProviderEntry, q: AnimeQuery): Promise<TorrentResul
   const type = isMovie && !id.startsWith('kitsu:') ? 'movie' : 'series';
   const S = await import('../streams/parse');
   let r: Awaited<ReturnType<typeof request>>;
-  try { r = await withTimeout(request(S.streamUrl(p, type, id)), TIMEOUT, p.name); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); }
+  try { r = await withTimeout(request(S.streamUrl(p, type, id), { timeoutMs: TIMEOUT }), TIMEOUT, p.name); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); }
   catch (e) { noteHealth(p.id, e); throw e; }
   noteHealth(p.id);
   let raw: unknown[] = []; try { const j = JSON.parse(r.body) as { streams?: unknown }; raw = Array.isArray(j.streams) ? j.streams : []; } catch { throw new Error(`${p.name}: not JSON`); }

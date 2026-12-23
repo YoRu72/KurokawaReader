@@ -212,7 +212,7 @@ function androidIO(p: Plug): CaptureIO {
     async names(dir) { try { const r = await p.filesList({ path: dir }) as { items?: { name: string }[]; entries?: { name: string }[] }; return (r.items ?? r.entries ?? []).map((e) => e.name); } catch { return []; } },
     async mkdir(dir) { await p.filesMkdir({ path: dir }); },
     async write(path, bytes) { await p.uriWrite({ path, b64: b64of(bytes) }); },
-    async rename(path, name) { const r = await p.filesRename({ path, name }); return r?.path ?? path.replace(/[^/]+$/, name); },
+    async rename(path, name) { const r = await p.filesRename({ path, name }); return r?.path ?? path.replace(/[^/]+$/, () => name); },
     remove, async open(path) { await p.openWith?.({ path, mime: /\.(png|jpe?g|webp|gif)$/i.test(path) ? 'image/*' : 'resource/folder', title: path.split('/').pop() ?? '' }); },
     async defaultDir() { return (await p.clipsDir()).dir.replace(/\/Movies\/KUROKAWACLIPS$/, '/Pictures'); },
     async pickDir() { try { const r = await p.pickDir(); return r.dir.startsWith('content:') ? null : r.dir; } catch { return null; } },

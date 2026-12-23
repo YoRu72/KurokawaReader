@@ -5,6 +5,7 @@
 // once whole. An episode's results open under it, or in a side panel when asked. The gallery holds everything saved;
 // the grid tool makes a sheet of any pictures. Settings: the recipe and its presets, the history, the scan cache.
 import { h, icon, iconButton, openSheet, toast, pickButton } from '../ui/dom';
+import { ownDrag } from '../ui/dropzone';
 import { t, countLabel, countNum, getLang, formatBytes } from '../i18n';
 import { onBack } from '../ui/backstack';
 import { tabLine } from '../ui/phoneHeader';
@@ -178,7 +179,7 @@ export function captureView(asked?: string): HTMLElement & { dispose?: () => voi
   // (A computer: episodes dropped anywhere on the section. A dropped file carries no path in the app's window, so it is
   // found by its name and size — among the downloads, then the computer's file index; else the picker is offered.)
   let depth = 0;
-  const carriesFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
+  const carriesFiles = (e: DragEvent) => !ownDrag() && !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
   root.addEventListener('dragenter', (e) => { if (!carriesFiles(e)) return; e.preventDefault(); depth++; root.classList.add('cap-drop'); });
   root.addEventListener('dragover', (e) => { if (!carriesFiles(e)) return; e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
   root.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; root.classList.remove('cap-drop'); } });

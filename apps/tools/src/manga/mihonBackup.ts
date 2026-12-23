@@ -18,7 +18,7 @@ class Bad extends Error {}
 export interface RawChapter { url: string; name: string; groups: string[]; read: boolean; marked: boolean; page: number; found: number; at: number; number?: number; volume?: string; lang?: string }
 export interface RawTrack { service: number; id: string; progress: number; total: number; score: number; status: number; started: number; finished: number }
 /** Its chapters counted, a chapter with several uploads once. */
-export interface RawSum { uploads: number; chapters: number; read: number; marked: number; /** When it was last read. */ lastAt: number; /** The name of its first chapter. */ first?: string }
+export interface RawSum { uploads: number; chapters: number; read: number; marked: number; /** Left in the middle. */ begun: number; /** The number of the last chapter there. */ top?: number; /** When it was last read. */ lastAt: number; /** The name of its first chapter. */ first?: string }
 export interface RawManga {
   source: string; url: string; title: string; alt: string[]; artist: string; author: string; about: string; genres: string[]; status: number; cover: string; added: number;
   /** As the source lists them; empty when only counted. */ chapters: RawChapter[]; sum: RawSum;
@@ -84,10 +84,10 @@ function chapter(m: Msg): Placed {
 }
 /** A chapter only counted: its number, and whether it is read or marked. */
 class Counter {
-  private all = new Set<number>(); private done = new Set<number>(); private bare = 0; private bareDone = 0; uploads = 0; marked = 0; lastAt = 0; first: string | undefined;
-  add(m: Msg): void { let n: number | undefined, read = false, name: Msg | null = null; while (m.next()) if (m.field === 2) name = m.sub(); else if (m.field === 4) read = m.yes(); else if (m.field === 5) { if (m.yes()) this.marked++; } else if (m.field === 9) n = plainNumber(m.float()); else m.skip(); this.count(n, read); if (n === 1 && name) this.first ??= name.text(300); }
+  private all = new Set<number>(); private done = new Set<number>(); private bare = 0; private bareDone = 0; uploads = 0; marked = 0; begun = 0; lastAt = 0; first: string | undefined;
+  add(m: Msg): void { let n: number | undefined, read = false, page = 0, name: Msg | null = null; while (m.next()) if (m.field === 2) name = m.sub(); else if (m.field === 4) read = m.yes(); else if (m.field === 5) { if (m.yes()) this.marked++; } else if (m.field === 6) page = m.int(); else if (m.field === 9) n = plainNumber(m.float()); else m.skip(); this.count(n, read); if (!read && page > 0) this.begun++; if (n === 1 && name) this.first ??= name.text(300); }
   count(n: number | undefined, read: boolean): void { this.uploads++; if (n === undefined) { this.bare++; if (read) this.bareDone++; } else { this.all.add(n); if (read) this.done.add(n); } }
-  get sum(): RawSum { return { uploads: this.uploads, chapters: this.all.size + this.bare, read: this.done.size + this.bareDone, marked: this.marked, lastAt: this.lastAt, ...(this.first ? { first: this.first } : {}) }; }
+  get sum(): RawSum { let top = this.all.size ? 0 : this.bare === 1 ? 1 : 0; for (const n of this.all) if (n > top) top = n; return { ...(top ? { top } : {}), uploads: this.uploads, chapters: this.all.size + this.bare, read: this.done.size + this.bareDone, marked: this.marked, begun: this.begun, lastAt: this.lastAt, ...(this.first ? { first: this.first } : {}) }; }
 }
 function past(m: Msg, first: number): { url: string; at: number; ms: number } { const h = { url: '', at: 0, ms: 0 }; while (m.next()) if (m.field === first) h.url = m.str(2000); else if (m.field === first + 1) h.at = m.int(); else if (m.field === first + 2) h.ms = m.int(); else m.skip(); return h; }
 function track(s: Msg): RawTrack | null {
@@ -95,14 +95,14 @@ function track(s: Msg): RawTrack | null {
   while (s.next()) switch (s.field) { case 1: t.service = s.int(); break; case 3: old = s.int(); break; case 6: t.progress = num(s.float()); break; case 7: t.total = num(s.int()); break; case 8: t.score = num(s.float()); break; case 9: t.status = num(s.int()); break; case 10: t.started = s.int(); break; case 11: t.finished = s.int(); break; case 100: t.id = s.id(); break; default: s.skip(); }
   if (!t.id || t.id === '0') t.id = old > 0 ? String(old) : ''; return t.service > 0 && t.id ? t : null;
 }
-const blank = (): RawManga => ({ source: '', url: '', title: '', alt: [], artist: '', author: '', about: '', genres: [], status: 0, cover: '', added: 0, chapters: [], sum: { uploads: 0, chapters: 0, read: 0, marked: 0, lastAt: 0 }, cats: [], tracks: [], favourite: true, history: [], groupsOut: [], note: '', mode: 0, origin: '', rating: -1, ids: [] });
+const blank = (): RawManga => ({ source: '', url: '', title: '', alt: [], artist: '', author: '', about: '', genres: [], status: 0, cover: '', added: 0, chapters: [], sum: { uploads: 0, chapters: 0, read: 0, marked: 0, begun: 0, lastAt: 0 }, cats: [], tracks: [], favourite: true, history: [], groupsOut: [], note: '', mode: 0, origin: '', rating: -1, ids: [] });
 function manga(m: Msg, lim: Limits, whole: boolean): RawManga {
   const w = blank();
   const n = new Counter(), list: Placed[] = []; let since = 0, flags = -1; const story = (s: Msg | null, first: number): void => { if (!s || w.history.length >= lim.perWork) return; const h = past(s, first); if (h.at > n.lastAt) n.lastAt = h.at; if (whole) w.history.push(h); };
   while (m.next()) switch (m.field) {
     case 1: w.source = m.id(); break; case 2: w.url = m.str(2000); break; case 3: w.title = m.str(500); break; case 4: w.artist = m.str(300); break; case 5: w.author = m.str(300); break; case 6: w.about = m.str(4000); break; case 7: few(w.genres, m.str(60), 60); break; case 8: w.status = m.int(); break; case 9: w.cover = m.str(2000); break; case 13: w.added = m.int(); break;
     case 14: if (flags < 0) flags = m.int(); else m.skip(); break; case 103: flags = m.int(); break; case 107: since = m.int(); break;
-    case 16: { const s = m.sub(); if (!s || n.uploads >= lim.perWork) break; if (!whole) { n.add(s); break; } const c = chapter(s); n.count(c.number, c.read); if (c.marked) n.marked++; if (c.url) list.push(c); break; }
+    case 16: { const s = m.sub(); if (!s || n.uploads >= lim.perWork) break; if (!whole) { n.add(s); break; } const c = chapter(s); n.count(c.number, c.read); if (c.marked) n.marked++; if (!c.read && c.page > 0) n.begun++; if (c.url) list.push(c); break; }
     case 17: m.ints(w.cats, 100); break; case 18: { const s = m.sub(), t = s && track(s); if (t && w.tracks.length < 20) w.tracks.push(t); break; }
     case 100: w.favourite = m.yes(true); break; case 102: story(m.sub(), 0); break; case 104: story(m.sub(), 1); break;
     case 108: few(w.groupsOut, m.str(200), 100); break; case 110: w.note = m.str(10_000); break; case 114: few(w.alt, m.str(500), 40); break; case 117: w.rating = m.int(); break; case 121: w.origin = m.str(20); break;

@@ -204,7 +204,7 @@ class Reader {
   private whyOf(c: RunChapter): HTMLElement {
     const e = c.why ?? new PageError('gone'), run = this.run!; const again = (): void => { if (run.unread === c) void this.open(c.row, c.ways, this.wanted); else run.again(run.wait(-1) === c ? -1 : 1); };
     if (e.why === 'needs-page' && e.detail.sourceId) { const n = this.others(c, e.detail.sourceId); return siteBlock(this.siteOf(e), () => void this.pass(c, e, again), n ? { n, take: () => this.releases(c) } : undefined); }
-    const w = this.words(e); return block(e.why === 'offline' ? 'cloudOff' : 'info', w.title, w.note, e.why === 'offline' ? null : action(t('tryAgain'), again, 'primary', 'refresh'), action(t('mrChoose'), () => this.releases(c)));
+    const w = this.words(e); return block(e.why === 'offline' ? 'cloudOff' : 'info', w.title, w.note, action(t('tryAgain'), again, e.why === 'offline' ? 'tonal' : 'primary', 'refresh'), action(t('mrChoose'), () => this.releases(c)));
   }
   private siteOf(e: PageError): string { try { return new URL(e.detail.url ?? '').hostname.replace(/^www\./, ''); } catch { return this.table.faces.get(e.detail.sourceId ?? '')?.name ?? ''; } }
   /** The site's own page is shown and the reader passes its check; then what was asked is asked again, once. */
@@ -219,12 +219,12 @@ class Reader {
   private lostPage(page: number, retry: () => void, why: unknown): HTMLElement {
     const run = this.run!, c = run.chapterAt(page), e = why instanceof PageError ? why : errorOf(why); const all = (): void => { const l = run.retryLost(); if (!l.length) retry(); for (const p of l) this.viewer?.retry(p.index); };
     if (e.why === 'needs-page' && c && e.detail.sourceId) { const n = this.others(c, e.detail.sourceId); return h('div', { class: 'mr-lost cm-lost-card' }, siteBlock(this.siteOf(e), () => void this.pass(c, e, all), n ? { n, take: () => this.releases(c) } : undefined)); }
-    const w = this.words(e), at = run.source.pages[page]?.at ?? page; return h('div', { class: 'mr-lost cm-lost-card' }, h('p', { dir: 'auto' }, t('mrLostPage', { n: num(at + 1) })), h('small', { dir: 'auto' }, w.note ?? w.title), e.why === 'offline' ? null : h('div', { class: 'mr-acts' }, action(t('tryAgain'), all, 'primary', 'refresh'), c && !c.file ? action(t('mrChoose'), () => this.releases(c)) : null));
+    const w = this.words(e), at = run.source.pages[page]?.at ?? page; return h('div', { class: 'mr-lost cm-lost-card' }, h('p', { dir: 'auto' }, t('mrLostPage', { n: num(at + 1) })), h('small', { dir: 'auto' }, w.note ?? w.title), h('div', { class: 'mr-acts' }, action(t('tryAgain'), all, e.why === 'offline' ? 'tonal' : 'primary', 'refresh'), c && !c.file ? action(t('mrChoose'), () => this.releases(c)) : null));
   }
   private wait(row: ChapterRow | null): void { this.say(h('div', { class: 'mr-say', role: 'status' }, h('i', { class: 'mr-spin' }), row ? h('p', { class: 'mr-say-main', dir: 'auto' }, chapterName(row)) : null, h('p', { class: 'mr-say-note' }, t(row ? 'mrGetting' : 'mrFinding')))); if (row && !this.run?.cur) this.titleEl.textContent = chapterName(row); }
   private lost(c: RunChapter): void { const el = this.whyOf(c); el.prepend(h('p', { class: 'mr-label', dir: 'auto' }, chapterName(c.row))); const cur = this.run!.cur; if (cur && this.viewer) el.append(action(t('mrBackTo', { ch: iso(chapterHead(cur.row)) }), () => this.unlay())); this.say(el); this.draw(); }
   private say(el: HTMLElement): void { this.lay.replaceChildren(el); this.lay.hidden = false; this.showBars(true); }
-  private unlay(): void { this.lay.hidden = true; this.lay.replaceChildren(); }
+  private unlay(): void { this.lay.hidden = true; this.lay.replaceChildren(); if (this.run) this.run.unread = null; }
 
   /* ---------- what is remembered ---------- */
   private noteTimer = 0; private noted = 0; private histAt = 0;
@@ -253,7 +253,7 @@ class Reader {
     const n = (): HTMLElement => { const x = h('span', { class: 'mr-n' }); this.nums.push(x); return x; };
     const tool = (k: string, ic: string, label: Key, run: () => void): HTMLElement => say(k, h('button', { type: 'button', 'data-g': ic, onclick: run }, glyph(ic), h('span', null, t(label))) as HTMLButtonElement);
     this.foot = h('footer', { class: 'mr-foot' }, h('div', { class: 'mr-seek' }, say('left', btn('skipL', '', () => this.sibling(this.mode === 2 ? 1 : -1))), h('div', { class: 'mr-pill' }, n(), slider(), n()), say('right', btn('skipR', '', () => this.sibling(this.mode === 2 ? -1 : 1)))),
-      pc ? null : h('div', { class: 'mr-tools' }, tool('list', 'list', 'mrChapters', () => this.show('list')), tool('mode', 'm2', 'mrMode', () => this.modes()), tool('crop', 'crop', 'mrTrimShort', () => this.crop()), ...((nativePlatform() === 'android') || !pc ? [tool('turn', 'turn', 'mrTurnShort', () => this.turns2())] : []), tool('set', 'tune', 'settings', () => this.show('set'))));
+      pc ? null : h('div', { class: 'mr-tools' }, tool('list', 'list', 'mrChapters', () => this.show('list')), tool('mode', 'm2', 'mrModeShort', () => this.modes()), tool('crop', 'crop', 'mrTrimShort', () => this.crop()), ...((nativePlatform() === 'android') || !pc ? [tool('turn', 'turn', 'mrTurnShort', () => this.turns2())] : []), tool('set', 'tune', 'settings', () => this.show('set'))));
     this.rail.append(n(), slider(true), n()); this.stage.append(this.tint, this.dim); this.root.append(this.stage, this.flashEl, this.lay, this.pnum, this.tip, this.rail, this.top, this.foot, this.side);
   }
   private showBars(on: boolean): void {
@@ -282,7 +282,7 @@ class Reader {
     if (b.mode) { setGlyph(b.mode, `m${this.mode}`); } const p = readerPrefs(), strip = isStrip(this.mode); b.crop?.setAttribute('aria-pressed', String(p[cropKey(this.mode)])); if (b.pairs) { b.pairs.hidden = strip; b.pairs.setAttribute('aria-pressed', String(p.dual !== 'never')); } this.root.classList.toggle('no-cut', this.phone && !p.cutout);
     const down = this.mode >= 3 && p.rail !== 'foot'; this.rail.hidden = !down || !c?.pages; this.rail.dataset.side = p.rail; this.rail.style.setProperty('--rail', String(p.railHeight)); if (!c?.pages) { this.foot.hidden = !this.viewer; return; } this.foot.hidden = false;
     const name = chapterName(c.row); if (this.titleEl.textContent !== name) this.titleEl.textContent = name; const own = c.file ? t('mrOnDevice') : this.from(c), sub = [own, langName(c.way.lang), c.way.groups.map(iso).join(' + '), isPrivate(this.work!) ? '~' : ''].join('|');
-    if (this.subEl.dataset.k !== sub) { this.subEl.dataset.k = sub; const f = this.table.faces.get(run!.sourceOf(c) ?? ''); this.subEl.replaceChildren(...(isPrivate(this.work!) ? [glyph('mask')] : []), c.file ? glyph('download') : face(f ?? { name: own || '?' }), h('span', { dir: 'auto' }, [own, langName(c.way.lang), c.way.groups.map(iso).join(' + ')].filter(Boolean).join(' · '))); this.subEl.parentElement!.setAttribute('aria-label', `${name}, ${own}, ${langName(c.way.lang)}. ${t('mrWays')}`); }
+    if (this.subEl.dataset.k !== sub) { this.subEl.dataset.k = sub; const f = this.table.faces.get(run!.sourceOf(c) ?? ''); this.subEl.replaceChildren(...(isPrivate(this.work!) ? [glyph('mask')] : []), c.file ? glyph('download') : face(f ?? { name: own || '?' }), h('span', null, [iso(own), iso(langName(c.way.lang)), c.way.groups.map(iso).join(' + ')].filter(Boolean).join(' · '))); this.subEl.parentElement!.setAttribute('aria-label', `${name}, ${own}, ${langName(c.way.lang)}. ${t('mrWays')}`); }
     setGlyph(b.mark, this.isMarked(c.row) ? 'markOn' : 'mark'); b.mark.setAttribute('aria-pressed', String(this.isMarked(c.row)));
     const all = c.pages.pages.length, shown = (this.viewer?.pagesShown ?? []).map((i) => run!.source.pages[i]).filter((x) => x?.chapter === c.no).map((x) => x.at + 1), at = shown.length ? Math.max(...shown) : run!.page + 1, label = shown.length > 1 ? `${num(Math.min(...shown))}–${num(at)}` : num(at), rtl = this.mode === 2;
     this.sliders.forEach((s) => { s.max = String(all); s.disabled = all < 2; if (!s.classList.contains('up')) s.dir = rtl ? 'rtl' : 'ltr'; if (document.activeElement !== s || !this.slideTimer) { s.value = String(at); this.fill(s, at, all); } s.setAttribute('aria-valuetext', t('mrPageOf', { n: label, all: num(all) })); });
@@ -342,7 +342,7 @@ class Reader {
   /** The panel at the side on a computer, a sheet on a phone. */
   private put(kind: Panel, title: string, body: HTMLElement, draw: () => void, ...tools: HTMLElement[]): void {
     if (isPc()) {
-      this.panel?.close(); const off = pushLayer({ kind: 'subpage', back: () => { close(); return true; }, on: () => !this.side.hidden, name: 'manga-reader-panel' }); const close = (): void => { off(); if (this.panel !== me) return; this.panel = null; const had = this.side.contains(document.activeElement); this.side.hidden = true; this.side.replaceChildren(); this.root.classList.remove('sided'); if (had) this.root.focus({ preventScroll: true }); this.press(); };
+      this.panel?.close(); const off = pushLayer({ kind: 'overlay', back: () => { close(); return true; }, on: () => !this.side.hidden, name: 'manga-reader-panel' }); const close = (): void => { off(); if (this.panel !== me) return; this.panel = null; const had = this.side.contains(document.activeElement); this.side.hidden = true; this.side.replaceChildren(); this.root.classList.remove('sided'); if (had) this.root.focus({ preventScroll: true }); this.press(); };
       const me = { kind, close, draw }; this.panel = me; this.side.replaceChildren(h('div', { class: 'mr-side-head' }, h('h3', null, title), ...tools, btn('close', t('close'), close)), h('div', { class: 'mr-side-body' }, body)); this.side.setAttribute('aria-label', title); this.side.hidden = false; this.root.classList.add('sided'); this.press(); return;
     }
     const sh = openSheet(title, t('close'), { stack: this.panel?.kind === 'list', onClose: () => { if (this.panel === me) this.panel = null; } }); sh.el.classList.add('mr-dark', 'mr-sheet'); if (tools.length) sh.el.querySelector('.sheet-head h3')?.after(...tools); sh.body.append(body); const me = { kind, close: () => sh.close(), draw }; this.panel = me;

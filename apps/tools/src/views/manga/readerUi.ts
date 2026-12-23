@@ -29,6 +29,11 @@ export function langName(tag: Lang): string {
   }
   names.set(l, s); return s;
 }
+/** … and inside a sentence in the words of the interface: «in Spanish», «باللغة الإسبانية». */
+export function langIn(tag: Lang): string {
+  const l = langTag(tag); if (l === UNKNOWN) return langName(tag);
+  try { const of = new Intl.DisplayNames([getLang()], { type: 'language', languageDisplay: 'standard', fallback: 'none' } as Intl.DisplayNamesOptions); return (/^zh-|^pt-BR$|^es-419$/.test(l) ? of.of(l) : '') || of.of(l.split('-')[0]) || langName(tag); } catch { return langName(tag); }
+}
 export const bdiLang = (l: Lang): HTMLElement => h('bdi', { lang: langTag(l) }, langName(l));
 export const uiLang = (): string => getLang();
 

@@ -4,6 +4,8 @@
 // query, an extension chosen only when it alone has the site.
 import { listRepos, installedItems, type Repo } from './repos';
 import { sourceIdOf } from './ext/source';
+/** (A link with a bare «%» in it is still a link.) */
+const decoded = (s: string): string => { try { return decodeURIComponent(s); } catch { return s; } };
 
 export type LinkTarget = { route: string } | { browser: string };
 
@@ -28,7 +30,7 @@ export async function targetOf(link: string, repos?: Repo[]): Promise<LinkTarget
   }
   if (host === 'archive.org') {
     const m = /^\/(?:details|download|stream)\/([^/?#]+)/.exec(u.pathname);
-    if (m) return { route: bookRoute('archive', decodeURIComponent(m[1])) };
+    if (m) return { route: bookRoute('archive', decoded(m[1])) };
   }
   const bare = trim(u.origin + u.pathname);
   const all = repos ?? await listRepos().catch(() => [] as Repo[]);

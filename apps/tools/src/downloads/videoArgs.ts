@@ -3,6 +3,8 @@
 // computer's main process and the phone's Java get the finished list and only vet it (see ALLOWED_FLAGS) and put the
 // folder (-P), the ffmpeg location, the progress template and the sign-in beside it. No DOM and no i18n in here: the
 // unit test (tests/videoargs.cjs) bundles this file alone.
+import { formatOf, videoPlan, type DeviceVideo } from './formatPick';
+import { budgets, cutBytes, fitTemplate } from './videoNames';
 
 export type VideoMode = 'video' | 'audio';
 export type VideoContainer = 'mp4' | 'mkv' | 'webm';
@@ -10,7 +12,7 @@ export type AudioFormat = 'mp3' | 'm4a' | 'opus' | 'flac' | 'wav';
 export type NameStyle = 'title' | 'uploader' | 'playlist' | 'custom';
 export interface VideoOptions {
   mode: VideoMode;
-  /** Video: the tallest picture wanted (0: the best the page has). */
+  /** Video: the tallest picture wanted (0: the best the page has that this device plays). */
   height: number;
   container: VideoContainer;
   /** Prefer 60 fps when the page has it (off: 30 is enough, smaller files). */
@@ -50,11 +52,13 @@ export function safeTemplate(s: unknown): string | null {
   const rest = v.replace(/%%/g, '').replace(/%\([A-Za-z_][\w.]*(?:[>|][^()]*)?\)[-#+ 0]*\d*(?:\.\d+)?[sdiBlqSUDhj]/g, '');
   return rest.includes('%') || /[:*?"<>|]/.test(rest) ? null : v;
 }
-/** Literal text put inside a template (a playlist's title): file-name safe, «%» doubled. */
-const literal = (s: string): string => s.replace(/[\\/:*?"<>|$~\x00-\x1f]+/g, ' ').replace(/\.\.+/g, '.').replace(/\s+/g, ' ').replace(/^[\s.-]+/, '').replace(/%/g, '%%').trim().slice(0, 100);
+/** Literal text put inside a template (a playlist's title): file-name safe, cut to `max` bytes, «%» doubled. */
+const literal = (s: string, max: number): string => cutBytes(s.replace(/[\\/:*?"<>|$~\x00-\x1f]+/g, ' ').replace(/\.\.+/g, '.').replace(/\s+/g, ' ').replace(/^[\s.-]+/, '').trim(), max).replace(/%/g, '%%');
 export const safeLangs = (xs: unknown): string[] => (Array.isArray(xs) ? xs : []).map((x) => String(x).trim()).filter((x) => LANG.test(x)).slice(0, 12);
 export const safeRange = (s: unknown): string | null => { const v = typeof s === 'string' ? s.replace(/\s+/g, '') : ''; return RANGE.test(v) && v.length <= 60 && !/(^|[,-])0+(?=[,-]|$)/.test(v) ? v : null; };
 const oneOf = <T extends string | number>(v: unknown, xs: readonly T[], d: T): T => (xs as readonly unknown[]).includes(v) ? (v as T) : d;
+/** Any height a page may have (a film's 804 lines too: it fell back to «Best» and fetched the largest). */
+const heightOf = (v: unknown, d: number): number => (typeof v === 'number' && Number.isInteger(v) && (v === 0 || (v >= 100 && v <= 8640)) ? v : d);
 const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
 
 /** Whatever was saved or passed in, made into options the builder can trust (unknown values fall back to the defaults). */
@@ -62,7 +66,7 @@ export function normaliseOptions(x: unknown, base: VideoOptions = DEFAULT_OPTION
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>; const s = (o.subs && typeof o.subs === 'object' ? o.subs : {}) as Record<string, unknown>;
   const cats = (Array.isArray(o.sponsorCats) ? o.sponsorCats : base.sponsorCats).filter((c): c is typeof SPONSOR_CATS[number] => (SPONSOR_CATS as readonly unknown[]).includes(c));
   return {
-    mode: oneOf(o.mode, ['video', 'audio'] as const, base.mode), height: oneOf(o.height, [0, ...HEIGHTS] as const, base.height), container: oneOf(o.container, ['mp4', 'mkv', 'webm'] as const, base.container),
+    mode: oneOf(o.mode, ['video', 'audio'] as const, base.mode), height: heightOf(o.height, base.height), container: oneOf(o.container, ['mp4', 'mkv', 'webm'] as const, base.container),
     fps60: bool(o.fps60, base.fps60), codec: oneOf(o.codec, ['compat', 'small'] as const, base.codec), audio: oneOf(o.audio, ['mp3', 'm4a', 'opus', 'flac', 'wav'] as const, base.audio),
     mp3Rate: oneOf(o.mp3Rate, ['vbr', '128', '192', '256', '320'] as const, base.mp3Rate), embedThumb: bool(o.embedThumb, base.embedThumb), embedMeta: bool(o.embedMeta, base.embedMeta), trackNo: bool(o.trackNo, base.trackNo),
     subs: { on: bool(s.on, base.subs.on), langs: 'langs' in s ? safeLangs(s.langs) : base.subs.langs, auto: bool(s.auto, base.subs.auto), how: oneOf(s.how, ['embed', 'file'] as const, base.subs.how), fmt: oneOf(s.fmt, ['srt', 'vtt', 'ass'] as const, base.subs.fmt) },
@@ -77,10 +81,16 @@ export interface ArgsContext {
   fragments?: number;
   /** One video of a playlist, added by itself: its place in the list (named «NN - …», and the track number) and the list's title. */
   playlistIndex?: number; playlistTitle?: string;
+  /** Several videos stand on the one page given: which of them to take (from 1). */
+  item?: number;
+  /** What a path has left for the name after the download folder, where whole paths have a limit (Windows). */
+  room?: number;
   /** Sidecars and parts the settings or the sheet ask for. */
   extras?: { infoJson?: boolean; comments?: boolean; liveChat?: boolean; cover?: boolean; section?: string; chapterMatch?: string; headers?: Record<string, string>; bilingual?: boolean; outName?: string };
   /** Whether ffmpeg is here: without it, what only ffmpeg can do beside an «as is» audio file is left out (and said). */
   ffmpeg?: boolean;
+  /** What this device's hardware plays (src/video/device.ts); none: everything (a computer). «Best» stays within it. */
+  device?: DeviceVideo | null;
 }
 export interface BuiltArgs {
   /** Everything but the folder (-P), the program's own location and progress options: the native side adds those. */
@@ -94,15 +104,6 @@ export interface BuiltArgs {
 export const TEMPLATES: Record<Exclude<NameStyle, 'custom'>, string> = { title: '%(title)s [%(id)s]', uploader: '%(uploader)s - %(title)s [%(id)s]', playlist: '%(playlist_title)s/%(playlist_index)02d - %(title)s' };
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
-/** Stream choice and sorting for the video: `-f` takes streams, `-S` ranks them (the tallest within the cap, 60 fps or not,
- *  the codecs the container plays), so nothing is converted afterwards that choosing right avoids. */
-function videoFormat(o: VideoOptions): { f: string; S: string } {
-  const sort: string[] = []; if (o.height) sort.push(`res:${o.height}`); sort.push(o.fps60 ? 'fps' : 'fps:30');
-  if (o.container === 'webm') sort.push(o.codec === 'small' ? 'vcodec:av01' : 'vcodec:vp9', 'acodec:opus');
-  else sort.push(o.codec === 'small' ? 'vcodec:av01' : 'vcodec:h264', o.codec === 'small' ? 'acodec:opus' : 'acodec:m4a');
-  return { f: 'bv*+ba/b', S: sort.join(',') };
-}
-
 export function buildVideoArgs(opts: VideoOptions, ctx: ArgsContext = {}): BuiltArgs {
   const o = normaliseOptions(opts); const ex = ctx.extras ?? {}; const args: string[] = []; const needs = new Set<string>(); const dropped: string[] = []; const rejected: string[] = [];
   const ff = ctx.ffmpeg !== false; const audio = o.mode === 'audio';
@@ -115,10 +116,11 @@ export function buildVideoArgs(opts: VideoOptions, ctx: ArgsContext = {}): Built
   // The streams.
   let asIs = false;
   if (!audio) {
-    const v = videoFormat(o); args.push('-f', v.f, '-S', v.S, '--merge-output-format', o.container); need('merge');
+    // (`-f` takes streams, `-S` ranks them: chosen right, nothing is converted afterwards. src/downloads/formatPick.ts.)
+    const v = videoPlan(o, ctx.device); args.push('-f', formatOf(v), '-S', v.sort.join(','), '--merge-output-format', o.container); need('merge');
     if (o.container !== 'webm') { args.push('--remux-video', o.container); }
   } else if (o.audio === 'm4a' || o.audio === 'opus') {
-    asIs = true; args.push('-f', o.audio === 'm4a' ? 'ba[ext=m4a]/ba' : 'ba[acodec=opus]/ba');
+    asIs = true; args.push('-f', `${o.audio === 'm4a' ? 'ba[ext=m4a]/ba' : 'ba[acodec=opus]/ba'}${ff ? '/b' : ''}`);   // (a page whose sound comes only with the picture: taken out of it, when ffmpeg is here to do it)
     // (With ffmpeg the file is pinned to the format — yt-dlp copies the stream when it already is that one; without, it stays as the page has it.)
     if (ff) args.push('-x', '--audio-format', o.audio);
   } else {
@@ -138,7 +140,9 @@ export function buildVideoArgs(opts: VideoOptions, ctx: ArgsContext = {}): Built
   const langs = o.subs.on ? safeLangs(o.subs.langs) : []; const subLangs = [...langs, ...(ex.liveChat ? ['live_chat'] : [])];
   if (o.subs.on && !langs.length) rejected.push('subs');
   if (subLangs.length) {
-    args.push('--write-subs'); if (langs.length && o.subs.auto) args.push('--write-auto-subs'); args.push('--sub-langs', subLangs.join(','));
+    // (--ignore-errors: a subtitle the site refuses — «Too Many Requests» is common for them — is left out and said; without it
+    // yt-dlp gives the whole video up for it. A video that fails still ends as failed.)
+    args.push('--ignore-errors', '--write-subs'); if (langs.length && o.subs.auto) args.push('--write-auto-subs'); args.push('--sub-langs', subLangs.join(','));
     if (langs.length) { if (!audio && o.subs.how === 'embed') { args.push('--embed-subs'); need('embed'); if (ex.bilingual) args.push('--sub-format', 'srt/best', '--convert-subs', 'srt', '-k'); } else { args.push('--convert-subs', o.subs.fmt); need('convert-subs'); } }
   }
   if (o.thumbFile || ex.cover) { args.push('--write-thumbnail', '--convert-thumbnails', 'jpg'); need('convert-thumbnails'); }
@@ -154,34 +158,39 @@ export function buildVideoArgs(opts: VideoOptions, ctx: ArgsContext = {}): Built
 
   // Playlists: this video only, the whole list, or a range of it (the sheet adds a list's videos one by one — each its own task —
   // with `playlistIndex`; a whole list in one job is for a caller that wants it so).
-  if (!native) args.push('--no-playlist');
+  if (!native && ctx.item) args.push('--yes-playlist', '--playlist-items', String(Math.max(1, Math.floor(ctx.item))));
+  else if (!native) args.push('--no-playlist');
   else if (mode === 'all') args.push('--yes-playlist');
   else args.push('--yes-playlist', '--playlist-items', range!);
 
   // The name: a preset or the reader's own pattern, in the download folder (the native side gives -P; no folder or path can come from here).
+  const fit = budgets(ctx.room, o.name === 'playlist' && inList); const fitted = (x: string) => fitTemplate(x, fit.name, fit.folder);
   let tpl: string;
   if (o.name === 'custom') { const c = safeTemplate(o.custom); if (c) tpl = c; else { if (o.custom.trim()) rejected.push('template'); tpl = TEMPLATES.title; } } else tpl = TEMPLATES[o.name];
   if (tpl === TEMPLATES.playlist || /%\(playlist_(index|title)\)/.test(tpl)) {
     // (Said by the page when one video of a list is added alone: its list's title and its place are literal then.)
-    if (ctx.playlistIndex !== undefined) tpl = tpl.replace(/%\(playlist_title\)s/g, literal(ctx.playlistTitle ?? '') || 'playlist').replace(/%\(playlist_index\)0?2d/g, pad2(ctx.playlistIndex)).replace(/%\(playlist_index\)s/g, String(ctx.playlistIndex));
+    if (ctx.playlistIndex !== undefined) tpl = tpl.replace(/%\(playlist_title\)s/g, literal(ctx.playlistTitle ?? '', fit.folder) || 'playlist').replace(/%\(playlist_index\)0?2d/g, pad2(ctx.playlistIndex)).replace(/%\(playlist_index\)s/g, String(ctx.playlistIndex));
     else if (!native) tpl = tpl.replace(/%\(playlist_title\)s\/?/g, '').replace(/%\(playlist_index\)(0?2d|s)( - )?/g, '');
   } else if (o.number && inList) tpl = (ctx.playlistIndex !== undefined ? `${pad2(ctx.playlistIndex)} - ` : '%(playlist_index)02d - ') + tpl;
-  const base = (ex.outName ? literal(ex.outName) : '') || tpl;   // (a name given by the caller wins; the folder of a playlist preset stays on the pieces)
+  // (Every name is fitted: 200 bytes at most, whatever the title's letters are — src/downloads/videoNames.ts.)
+  const whole = (ex.outName ? literal(ex.outName, fit.name) : '') || tpl; const base = fitted(whole);   // (a name given by the caller wins; the folder of a playlist preset stays on the pieces)
   args.push('-o', `${base}.%(ext)s`);
-  if (o.chapters === 'split') args.push('-o', `chapter:${base} - %(section_number)02d %(section_title)s.%(ext)s`);
+  if (o.chapters === 'split') args.push('-o', `chapter:${fitted(`${whole} - %(section_number)02d %(section_title)s`)}.%(ext)s`);
   if (o.thumbFile || ex.cover) args.push('-o', `thumbnail:${base}.%(ext)s`);
 
-  // Speed: pieces of a stream fetched at once, chunked requests (help against throttled hosts), patience on a flaky link, and a fresh start when the host slows the download to a crawl.
+  // Speed: pieces of a stream fetched at once, chunked requests (help against throttled hosts), and patience on a flaky link. (Not --throttled-rate: under
+  // 100 KB/s for three seconds it made yt-dlp ask the site for the video all over again, without end — on a slow connection nothing was ever finished.)
   const n = Math.max(0, Math.min(16, Math.floor(ctx.fragments ?? 0)));
-  args.push(...(n > 1 ? ['-N', String(n)] : []), '--http-chunk-size', '10M', '--retries', '10', '--fragment-retries', '10', '--throttled-rate', '100K', '--buffer-size', '64K');
+  args.push(...(n > 1 ? ['-N', String(n)] : []), '--http-chunk-size', '10M', '--retries', '10', '--fragment-retries', '10', '--buffer-size', '64K');
   return { args, needs: [...needs], dropped, rejected };
 }
 
 /** Pieces fetched at once from the setting (0: Auto) and the Downloads «connections» setting (0: the app decides). */
 export const resolveFragments = (setting: number | undefined, connections: number | undefined): number => (setting && setting > 0 ? Math.min(16, setting) : connections && connections > 0 ? Math.min(16, connections) : 4);
 
-/** Every flag the builder can write: the native sides refuse a list with any other (--exec, --config-location, --load-info-json, -P, --cookies… never pass). */
-export const ALLOWED_FLAGS: readonly string[] = ['-f', '-S', '--merge-output-format', '--remux-video', '-x', '--audio-format', '--audio-quality', '--embed-thumbnail', '--convert-thumbnails', '--embed-metadata', '--parse-metadata', '--embed-chapters', '--split-chapters', '--write-subs', '--write-auto-subs', '--sub-langs', '--embed-subs', '--convert-subs', '--sub-format', '-k', '--write-thumbnail', '--write-info-json', '--no-clean-info-json', '--write-comments', '--sponsorblock-remove', '--sponsorblock-mark', '--download-sections', '--add-header', '--no-playlist', '--yes-playlist', '--playlist-items', '-o', '-N', '--http-chunk-size', '--retries', '--fragment-retries', '--throttled-rate', '--buffer-size'];
+/** Every flag the builder can write (and --throttled-rate, which it wrote once: a download begun before the update still has it, and
+ *  the native sides leave it out when they run one): they refuse a list with any other (--exec, --config-location, --load-info-json, -P, --cookies… never pass). */
+export const ALLOWED_FLAGS: readonly string[] = ['-f', '-S', '--merge-output-format', '--remux-video', '-x', '--audio-format', '--audio-quality', '--embed-thumbnail', '--convert-thumbnails', '--embed-metadata', '--parse-metadata', '--embed-chapters', '--split-chapters', '--write-subs', '--write-auto-subs', '--sub-langs', '--embed-subs', '--convert-subs', '--sub-format', '-k', '--write-thumbnail', '--write-info-json', '--no-clean-info-json', '--write-comments', '--sponsorblock-remove', '--sponsorblock-mark', '--download-sections', '--add-header', '--no-playlist', '--yes-playlist', '--playlist-items', '-o', '-N', '--http-chunk-size', '--retries', '--fragment-retries', '--buffer-size', '--ignore-errors', '--throttled-rate'];
 /** A list of arguments checked the way the native sides do: only known flags, values that are not flags, «-o» inside the download folder. Null when it fails. */
 export function vetArgs(args: unknown): string[] | null {
   if (!Array.isArray(args) || args.length > 200 || !args.every((a) => typeof a === 'string' && a.length <= 4000 && !a.includes('\0'))) return null;
@@ -190,7 +199,7 @@ export function vetArgs(args: unknown): string[] | null {
     const a = xs[i];
     if (!a.startsWith('-')) return null;                              // (a value is always taken with its flag below)
     if (!ALLOWED_FLAGS.includes(a)) return null; out.push(a);
-    const alone = a === '-x' || a === '-k' || a === '--embed-thumbnail' || a === '--embed-metadata' || a === '--embed-chapters' || a === '--split-chapters' || a === '--write-subs' || a === '--write-auto-subs' || a === '--embed-subs' || a === '--write-thumbnail' || a === '--write-info-json' || a === '--no-clean-info-json' || a === '--write-comments' || a === '--no-playlist' || a === '--yes-playlist';
+    const alone = a === '-x' || a === '-k' || a === '--embed-thumbnail' || a === '--embed-metadata' || a === '--embed-chapters' || a === '--split-chapters' || a === '--write-subs' || a === '--write-auto-subs' || a === '--embed-subs' || a === '--write-thumbnail' || a === '--write-info-json' || a === '--no-clean-info-json' || a === '--write-comments' || a === '--ignore-errors' || a === '--no-playlist' || a === '--yes-playlist';
     if (alone) continue;
     const v = xs[++i]; if (v === undefined || v.startsWith('-')) return null;
     if (a === '-o') { const t = v.replace(/^(?:chapter|thumbnail|subtitle|infojson|description|pl_thumbnail|pl_infojson|pl_description|default):/, ''); if (/^[\\/~]|^[A-Za-z]:|\.\.|[$\x00]/.test(t) || t.split('/').some((p) => p === '..')) return null; }

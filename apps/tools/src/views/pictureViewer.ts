@@ -11,7 +11,7 @@ import { reducedMotion, Track, commits } from '../ui/drag';
 import { zoomOf } from '../ui/zoomOf';
 import { t, localDigits } from '../i18n';
 
-export interface Picture { /** The same as long as it is the same picture. */ id: string; title?: string; sub?: string; /** Its size in pixels, when known before it is loaded. */ w?: number; h?: number; /** A video's still: a Play button on it. */ play?: boolean }
+export interface Picture { /** The same as long as it is the same picture. */ id: string; /** Shown blurred. */ veil?: boolean; title?: string; sub?: string; /** Its size in pixels, when known before it is loaded. */ w?: number; h?: number; /** A video's still: a Play button on it. */ play?: boolean }
 /** `small` for the strip and the first moment, `big` for the screen, `full` once it is zoomed in. */
 export type PictureSize = 'small' | 'big' | 'full';
 export interface PictureAction { id: string; icon: string; label: string; run(p: Picture, i: number): unknown; /** The wide button; the others are round. */ main?: boolean; /** Not offered for this picture when false. */ when?(p: Picture): boolean; /** How it looks when it is already so for this picture. */ done?(p: Picture): { icon: string; label: string } | null; /** Its key on a computer ('Delete', 'ctrl+c'). */ key?: string }
@@ -91,7 +91,7 @@ export function openPictures(o: PictureViewerOpts): PictureViewer {
   const make = (i: number): Slide => {
     const p = items[i]; const small = h('img', { class: 'pv-small', alt: '', draggable: 'false', 'aria-hidden': 'true' }) as HTMLImageElement; const img = h('img', { class: 'pv-img', alt: [p.title, p.sub].filter(Boolean).join(' · '), draggable: 'false' }) as HTMLImageElement;
     const fail = h('div', { class: 'pv-fail', hidden: true }, icon('images'), h('span', null, t('pvFailed')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { o.retry?.(items[s.i]); fail.hidden = true; void fill(s, true); } }, t('tryAgain')));
-    const pic = h('div', { class: 'pv-pic' }, small, img); const el = h('div', { class: 'pv-slide loading', 'data-i': String(i) }, pic, fail);
+    const pic = h('div', { class: 'pv-pic' }, small, img); const el = h('div', { class: `pv-slide loading${p.veil ? ' veil' : ''}`, 'data-i': String(i) }, pic, fail);
     const s: Slide = { i, id: p.id, el, pic, small, img, fail, ratio: p.w && p.h ? p.w / p.h : usual, w: 0, h: 0 };
     if (p.play) el.append(h('button', { type: 'button', class: c('play'), 'aria-label': t('play'), onclick: () => o.onPlay?.(items[s.i]) }, icon('play')));
     const learn = (e: HTMLImageElement) => () => { if (!(p.w && p.h) && e.naturalWidth && Math.abs(e.naturalWidth / e.naturalHeight - s.ratio) > 0.004) { s.ratio = e.naturalWidth / e.naturalHeight; size(s); place(); } el.classList.add(e === img ? 'ready' : 'near'); if (e === img) { el.classList.remove('loading'); fail.hidden = true; if (s.i === at) say(); } };
@@ -239,7 +239,7 @@ export function openPictures(o: PictureViewerOpts): PictureViewer {
     for (const [i, el] of cells) if (i < a || i > b || el.dataset.id !== items[i]?.id) { el.remove(); cells.delete(i); }
     for (let i = a; i <= b; i++) {
       let el = cells.get(i);
-      if (!el) { const p = items[i]; const im = h('img', { alt: '', draggable: 'false' }) as HTMLImageElement; im.onload = () => im.classList.add('in'); el = h('button', { type: 'button', role: 'option', class: 'pv-cell', tabindex: '-1', 'data-id': p.id, 'data-i': String(i), 'aria-label': [p.title, p.sub].filter(Boolean).join(' · ') || String(i + 1), style: { insetInlineStart: `${i * STEP}px`, width: `${cellW}px`, height: `${CELL_H}px` }, onclick: () => go(i) }, im); belt.append(el); cells.set(i, el); void got(p, 'small').then((u) => { if (u && im.isConnected) im.src = u; }); }
+      if (!el) { const p = items[i]; const im = h('img', { alt: '', draggable: 'false' }) as HTMLImageElement; im.onload = () => im.classList.add('in'); el = h('button', { type: 'button', role: 'option', class: `pv-cell${p.veil ? ' veil' : ''}`, tabindex: '-1', 'data-id': p.id, 'data-i': String(i), 'aria-label': [p.title, p.sub].filter(Boolean).join(' · ') || String(i + 1), style: { insetInlineStart: `${i * STEP}px`, width: `${cellW}px`, height: `${CELL_H}px` }, onclick: () => go(i) }, im); belt.append(el); cells.set(i, el); void got(p, 'small').then((u) => { if (u && im.isConnected) im.src = u; }); }
       el.classList.toggle('on', i === at); el.setAttribute('aria-selected', String(i === at));
     }
   }

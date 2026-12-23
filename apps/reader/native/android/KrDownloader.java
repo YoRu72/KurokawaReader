@@ -35,13 +35,13 @@ final class KrDownloader {
     }
     static final class Result { volatile File out; volatile String fileName, mime; volatile long total = -1; volatile boolean ranged, refused; volatile int connections = 1; volatile URL finalUrl; final java.util.List<Seg> segs = java.util.Collections.synchronizedList(new java.util.ArrayList<>()); }
     /** One range a connection is fetching (or fetched): what the details page draws as the file map and the lanes. */
-    static final class Seg { final long start, end; volatile long pos; /** where this part stops now: brought nearer when an idle connection takes its second half */ volatile long stopAt; int chunk = -1; volatile double speed; volatile boolean active; volatile int worker; long lastT, lastPos; Seg(long s, long e, int w) { start = s; end = e; stopAt = e; pos = s; worker = w; active = true; lastT = System.currentTimeMillis(); lastPos = s; }
+    static final class Seg { final long start, end; volatile long pos; /** where this part stops now: brought nearer when an idle connection takes its second half */ volatile long stopAt; int chunk = -1; volatile double speed; volatile boolean active; volatile int worker; /** The answer being read now, and whether it was let go for its silence (see join). */ volatile HttpURLConnection live; volatile boolean silent; long lastT, lastPos; Seg(long s, long e, int w) { start = s; end = e; stopAt = e; pos = s; worker = w; active = true; lastT = System.currentTimeMillis(); lastPos = s; }
         void advance(long p) { pos = p; long now = System.currentTimeMillis(); if (now - lastT >= 500) { double inst = (p - lastPos) / ((now - lastT) / 1000.0); speed = speed == 0 ? inst : speed * 0.6 + inst * 0.4; lastT = now; lastPos = p; } } }
 
     private KrDownloader() {}
 
     /** What the engine sets: how many times a chunk is tried again, and where the progress is kept between runs. */
-    static final class Opts { int retries = 5; File state; /** The cookies a site sets (DDoS-Guard, Cloudflare…), kept for its next requests. */ java.util.function.BiConsumer<URL, java.util.List<String>> cookies; /** The name the file is expected to have (to tell a web page sent in its place). */ String expectName;
+    static final class Opts { int retries = 5; /** A connection that brings next to nothing in this long is dropped and asked again. */ long stallMs = 15000; File state; /** The cookies a site sets (DDoS-Guard, Cloudflare…), kept for its next requests. */ java.util.function.BiConsumer<URL, java.util.List<String>> cookies; /** The name the file is expected to have (to tell a web page sent in its place). */ String expectName;
         /** Told the server's name and type as soon as it answers; the .part file to use from then on (null: as it is). */ java.util.function.BiFunction<String, String, File> named;
         /** Connections added while they help (Ookla's «connection scaling»): a few first, more while the speed still
          *  rises, none once it holds — a server that limits each connection is filled, one that does not is not
@@ -213,7 +213,7 @@ final class KrDownloader {
         URL[] at = { url };
         // (No If-Range: a server whose validator changes from one answer to the next — CDNs, signed links — would
         // send the whole file again, and what was downloaded was thrown away. What is here is checked instead.)
-        HttpURLConnection probe = follow(url, opener, "bytes=0-0", at, null);
+        HttpURLConnection probe = probe(url, opener, at, opt, cancelled); if (probe == null) return res;
         int code = probe.getResponseCode();
         res.finalUrl = at[0];
         res.fileName = dispositionName(probe.getHeaderField("Content-Disposition")); res.mime = probe.getContentType();
@@ -309,6 +309,7 @@ final class KrDownloader {
             final int wid = i;
             workers[i] = new Thread(() -> {
                 final boolean[] gone = { false };
+                final boolean[] servedOnce = { false }; final int[] blanks = { 0 };
                 try (RandomAccessFile raf = new RandomAccessFile(out, "rw")) {
                     while (fail.get() == null && !cancelled.get()) {
                         long[] given = back.poll(); int idx; long from, toIncl;
@@ -342,21 +343,26 @@ final class KrDownloader {
                                 c = follow(u, opener, "bytes=" + pos + "-" + (seg.stopAt - 1));
                                 int rc = c.getResponseCode();
                                 if (rc != 206) throw new Status(rc);
+                                seg.silent = false; seg.live = c;
                                 try (InputStream in = c.getInputStream()) {
                                     final long base = pos; final long[] w = wrote;
-                                    copySeg(in, raf, seg, base, cancelled, got, () -> { seg.advance(base + w[0]); if (fromStart) st.setPartial(seg.chunk, base + w[0] - chunkStart); long now = System.currentTimeMillis(); if (now - lastSave[0] > 3000) { lastSave[0] = now; st.write(opt.state); } tick.run(); }, wrote);
+                                    copySeg(in, raf, seg, base, cancelled, got, new Stall(opt.stallMs), () -> { seg.advance(base + w[0]); if (fromStart) st.setPartial(seg.chunk, base + w[0] - chunkStart); long now = System.currentTimeMillis(); if (now - lastSave[0] > 3000) { lastSave[0] = now; st.write(opt.state); } tick.run(); }, wrote);
                                 }
-                                pos += wrote[0]; wrote[0] = 0;
+                                pos += wrote[0]; wrote[0] = 0; if (pos > tryFrom) { servedOnce[0] = true; blanks[0] = 0; }
                                 // (An answer that ended early without an error is a failed attempt too.)
                                 if (pos < seg.stopAt && !cancelled.get()) throw new IOException("Connection closed early");
                             } catch (Exception e) {
+                                if (seg.silent) e = new IOException("stalled");
                                 // (What came before the break is in the file already: the next attempt goes on from there. An
                                 // attempt that brought bytes is no failure to count — a weak phone link drops a connection every
                                 // few hundred kilobytes and still gets there —; only attempts that brought nothing use the retries.)
-                                pos += wrote[0]; final boolean moved = pos > tryFrom; if (moved) attempt = -1;
+                                pos += wrote[0]; final boolean moved = pos > tryFrom; if (moved) { attempt = -1; servedOnce[0] = true; blanks[0] = 0; }
                                 if (c != null) c.disconnect();
                                 int sc = e instanceof Status ? ((Status) e).code : 0;
-                                if (sc == 0 && cut(e) && alive.get() > 1) sc = 429;
+                                // (A connection cut is the server refusing one more only when this one never got a byte through and
+                                // was cut twice running while others go on. A cut after bytes came is the network: taken as a
+                                // refusal, every drop of a weak phone link retired a connection for the rest of the file.)
+                                if (sc == 0 && !servedOnce[0] && cut(e) && ++blanks[0] >= 2 && alive.get() > 1) sc = 429;
                                 // (Some storage answers 403 to one connection too many while the others go on: taken as a refusal.)
                                 if ((sc == 403 || sc == 401) && alive.get() > 1 && got.get() > 0) sc = 429;
                                 // A server refusing one connection too many: this one stops, its part to the others.
@@ -364,7 +370,7 @@ final class KrDownloader {
                                 if (attempt >= opt.retries) throw e;
                                 if (moved) { try { Thread.sleep(250); } catch (InterruptedException ie) { throw e; } continue; }
                                 try { Thread.sleep(Math.min(8000L, 400L * (attempt + 1) * (sc == 429 || sc == 503 ? 3 : 1))); } catch (InterruptedException ie) { throw e; }
-                            } finally { if (c != null) c.disconnect(); }
+                            } finally { seg.live = null; if (c != null) c.disconnect(); }
                         }
                         synchronized (seg) { seg.pos = Math.min(pos, seg.stopAt); seg.active = false; seg.speed = 0; }
                         if (leave) return;
@@ -393,7 +399,7 @@ final class KrDownloader {
             }
         }
         res.connections = Math.min(res.connections, started);
-        for (int i = 0; i < started; i++) workers[i].join();
+        join(workers, started, res, opt, cancelled);
         st.write(opt.state);
         if (fail.get() != null && !cancelled.get()) throw fail.get();
         // (A chunk given back after the others had finished: a second round, over the connections still accepted.)
@@ -403,6 +409,59 @@ final class KrDownloader {
         if (!cancelled.get() && got.get() < total) throw new IOException("incomplete (" + got.get() + " of " + total + ")");
         if (!cancelled.get() && opt.state != null) opt.state.delete();
         return res;
+    }
+
+    /** The first request (a one-byte range): asked again when the connection fails on the way — a moment without a network,
+     *  a dropped connection —, or when a busy server says when to come back (Retry-After, up to half a minute), with a
+     *  growing wait. A page in the answer (a site's check) is not waited for. Null: cancelled while waiting. */
+    private static HttpURLConnection probe(URL url, Opener opener, URL[] at, Opts opt, AtomicBoolean cancelled) throws IOException {
+        for (int attempt = 0; ; attempt++) {
+            HttpURLConnection c = null; long wait;
+            try {
+                c = follow(url, opener, "bytes=0-0", at, null); int code = c.getResponseCode(); String ra = c.getHeaderField("Retry-After"), ct = String.valueOf(c.getContentType());
+                if ((code != 429 && code != 503) || ra == null || !ra.trim().matches("\\d{1,2}") || ct.contains("html") || attempt >= Math.min(3, opt.retries)) return c;
+                wait = Math.min(30, Integer.parseInt(ra.trim())) * 1000L; drain(c); c.disconnect();
+            } catch (IOException e) {
+                if (c != null) c.disconnect();
+                boolean passing = e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException || e instanceof java.net.SocketTimeoutException || e instanceof java.net.NoRouteToHostException || (cut(e) && !(e instanceof javax.net.ssl.SSLHandshakeException) && !(e instanceof javax.net.ssl.SSLPeerUnverifiedException));
+                if (!passing || attempt >= opt.retries) throw e; wait = Math.min(8000L, 500L << attempt);
+            }
+            for (long until = System.currentTimeMillis() + wait; !cancelled.get() && System.currentTimeMillis() < until; ) try { Thread.sleep(200); } catch (InterruptedException ie) { throw new IOException("cancelled"); }
+            if (cancelled.get()) return null;
+        }
+    }
+    /** Requests made to wait while the phone has no network at all (a lift, Wi-Fi changing to mobile data), up to
+     *  `longest` ms: before, the tries ran out within seconds and the file was begun again from nothing. */
+    static Opener patient(Opener op, java.util.function.BooleanSupplier online, AtomicBoolean cancelled, long longest) {
+        return u -> {
+            for (long until = System.currentTimeMillis() + longest; !cancelled.get() && !online.getAsBoolean() && System.currentTimeMillis() < until; ) try { Thread.sleep(300); } catch (InterruptedException e) { throw new IOException("cancelled"); }
+            if (cancelled.get()) throw new IOException("cancelled");
+            return op.open(u);
+        };
+    }
+    /** The stall rule: a connection that brings fewer than BYTES in Opts.stallMs — a server trickling a byte a second keeps
+     *  a socket alive past any read limit — is given up and asked again from where it was. */
+    private static final class Stall {
+        static final int BYTES = 1024; private final long ms; private long from, bytes; Stall(long ms) { this.ms = ms; }
+        void saw(int n) throws IOException { if (ms <= 0) return; long now = System.currentTimeMillis(); if (from == 0) from = now; bytes += n; if (bytes >= BYTES) { from = now; bytes = 0; } else if (now - from >= ms) throw new IOException("stalled"); }
+    }
+    /** Waits for the connections, and lets go one that has gone silent: a connection that brings nothing at all sits in its
+     *  read until the time limit (a minute) — at the end of a file everything waited for that one. Dropped after
+     *  Opts.stallMs without a byte, its range is asked again; cancelling no longer waits for such a read either. (On its
+     *  own thread: Android closes the socket under the read, other Javas wait for it.) */
+    private static void join(Thread[] ws, int n, Result res, Opts opt, AtomicBoolean cancelled) throws InterruptedException {
+        final java.util.Map<Seg, Object[]> seen = new java.util.IdentityHashMap<>();
+        for (int i = 0; i < n; i++) while (ws[i].isAlive()) {
+            ws[i].join(1000); if (!ws[i].isAlive()) break;
+            final boolean stop = cancelled.get(); final long now = System.currentTimeMillis(); final java.util.List<HttpURLConnection> drop = new java.util.ArrayList<>();
+            synchronized (res.segs) { for (Seg s : res.segs) {
+                final HttpURLConnection c = s.live; if (c == null) { seen.remove(s); continue; }
+                final Object[] was = seen.get(s);
+                if (!stop && (was == null || was[0] != c || (Long) was[1] != s.pos)) { seen.put(s, new Object[] { c, s.pos, now }); continue; }
+                if (stop || (opt.stallMs > 0 && now - (Long) was[2] >= opt.stallMs)) { s.silent = true; s.live = null; seen.remove(s); drop.add(c); }
+            } }
+            for (final HttpURLConnection c : drop) { Thread t = new Thread(c::disconnect, "kr-drop"); t.setDaemon(true); t.start(); }
+        }
     }
 
     /** Done chunks whose last bytes are all zero in the file were never really written (the app was stopped before
@@ -461,20 +520,44 @@ final class KrDownloader {
 
     /** Copies a part's bytes until its end — which may be brought nearer while it runs (its second half taken by
      *  another connection): only what is still this part's is written and counted. */
-    private static void copySeg(InputStream in, RandomAccessFile raf, Seg seg, long base, AtomicBoolean cancelled, AtomicLong got, Runnable tick, long[] wrote) throws IOException {
-        byte[] buf = new byte[1 << 17]; int r;
+    private static void copySeg(InputStream in, RandomAccessFile raf, Seg seg, long base, AtomicBoolean cancelled, AtomicLong got, Stall stall, Runnable tick, long[] wrote) throws IOException {
+        final Gather g = new Gather();
         while (!cancelled.get()) {
             long left; synchronized (seg) { left = seg.stopAt - (base + wrote[0]); } if (left <= 0) break;
-            r = in.read(buf, 0, (int) Math.min(buf.length, left)); if (r <= 0) break;
-            synchronized (seg) { long allow = seg.stopAt - (base + wrote[0]); int n = (int) Math.min(r, Math.max(0, allow)); if (n > 0) { raf.seek(base + wrote[0]); raf.write(buf, 0, n); wrote[0] += n; got.addAndGet(n); seg.pos = base + wrote[0]; } if (n < r) break; }
-            tick.run();
+            int r = g.read(in, left, stall, cancelled);
+            if (r > 0) {
+                synchronized (seg) { long allow = seg.stopAt - (base + wrote[0]); int n = (int) Math.min(r, Math.max(0, allow)); if (n > 0) { raf.seek(base + wrote[0]); raf.write(g.buf, 0, n); wrote[0] += n; got.addAndGet(n); seg.pos = base + wrote[0]; } if (n < r) break; }
+                tick.run();
+            }
+            if (g.broke != null) throw g.broke; if (g.end) break;
         }
     }
     /** Copies up to `max` bytes, counting them in `wrote[0]` as they are written. */
     private static void copy(InputStream in, RandomAccessFile raf, long max, AtomicBoolean cancelled, AtomicLong got, Runnable tick, long[] wrote) throws IOException {
-        byte[] buf = new byte[1 << 17]; int r;
-        while (wrote[0] < max && !cancelled.get() && (r = in.read(buf, 0, (int) Math.min(buf.length, max - wrote[0]))) > 0) {
-            raf.write(buf, 0, r); wrote[0] += r; got.addAndGet(r); tick.run();
+        final Gather g = new Gather();
+        while (wrote[0] < max && !cancelled.get()) {
+            int r = g.read(in, max - wrote[0], null, cancelled);
+            if (r > 0) { raf.write(g.buf, 0, r); wrote[0] += r; got.addAndGet(r); tick.run(); }
+            if (g.broke != null) throw g.broke; if (g.end) break;
+        }
+    }
+    /** What a connection brings, gathered before it is written: Android's HttpURLConnection hands over at most 8 KB a read
+     *  (a segment of its okio), whatever is asked, and each piece written on its own is a seek and a write more. Up to
+     *  WHOLE bytes, or what came in WAIT_MS, whichever is first. A connection that fails keeps what it brought: `broke`,
+     *  to be thrown once that is written. */
+    private static final class Gather {
+        static final int WHOLE = 1 << 16; static final long WAIT_MS = 250;
+        final byte[] buf = new byte[1 << 17]; IOException broke; boolean end;
+        int read(InputStream in, long left, Stall stall, AtomicBoolean cancelled) {
+            int n = 0; long from = 0; broke = null; end = false;
+            try {
+                do {
+                    int r = in.read(buf, n, (int) Math.min(buf.length - n, left - n)); if (r <= 0) { end = true; break; }
+                    n += r; if (stall != null) stall.saw(r);
+                    long now = System.currentTimeMillis(); if (from == 0) from = now; if (now - from >= WAIT_MS) break;
+                } while (n < WHOLE && n < left && !cancelled.get());
+            } catch (IOException e) { broke = e; }
+            return n;
         }
     }
 

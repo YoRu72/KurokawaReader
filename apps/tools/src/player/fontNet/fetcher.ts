@@ -7,6 +7,7 @@
 // must say the family asked for. A zip is opened in place (src/ipa/zip.ts: stored and deflated entries through the
 // browser's DecompressionStream): only font files inside are read; a path that climbs out (`..`, absolute) rejects
 // the whole archive; archives inside are never opened.
+import { safeDecode } from '../../safeDecode';
 import type { CatalogueSourceDef, IndexSourceDef, IndexStep, PageSourceDef, SourceDef } from './source';
 import { isBlocked, normFamily, weightOf } from './normalise';
 import { aliasesOf, namesOf } from './aliases';
@@ -123,7 +124,7 @@ async function verifyRaw(bytes: Uint8Array, fileUrl: string, family: string, o: 
   const readable = async (b: Uint8Array): Promise<Uint8Array> => (b.length < OLD_MAX ? (await import('./oldArabic')).withArabicMap(b) ?? b : b);
   if (kind === 'ttf' || kind === 'otf' || kind === 'ttc') {
     bytes = await readable(bytes); if (!gradeOf(bytes, family, o)) return { result: 'wrongFont' };
-    const base = decodeURIComponent(fileUrl.split(/[?#]/)[0].split('/').pop() ?? '').replace(/[^\w.-]+/g, '_') || 'font';
+    const base = safeDecode(fileUrl.split(/[?#]/)[0].split('/').pop() ?? '').replace(/[^\w.-]+/g, '_') || 'font';
     return { result: 'saved', files: [{ name: /\.(ttf|otf|ttc|otc)$/i.test(base) ? base : `${base}.${kind}`, bytes }] };
   }
   if (kind !== 'zip') return { result: isChallenge(200, new TextDecoder().decode(bytes.subarray(0, 4096))) ? 'challenge' : 'wrongFont', why: 'notFont' };

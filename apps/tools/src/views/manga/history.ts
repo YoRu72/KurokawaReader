@@ -25,7 +25,7 @@ const does = (x: HistLine): string => (!ended(x) ? 'play' : oneShot(x) ? 'refres
 const ended = (x: HistLine): boolean => 'after' in resumeAt(x.last);
 
 export function render(host: HTMLElement): () => void {
-  const pc = isPc(); let all = new Map<string, HistRecord>(), days: HistDay[] = [], q = '', gone = false, busy = '', months: { at: number; n: number; day: number }[] = [];
+  const pc = isPc(); let all = new Map<string, HistRecord>(), days: HistDay[] = [], q = '', gone = false, busy = '', asking: { key: string; stop: () => void } | null = null, months: { at: number; n: number; day: number }[] = [];
   const more = iconButton('more', t('more'), (e) => pageMenu(e)); more.setAttribute('aria-haspopup', 'menu');
   const p = page(host, t('mgdHistory'), { cls: 'mgd-history', find: { label: t('mgdFindHist'), on: (words) => { q = words; draw(); p.body.scrollTop = 0; } }, actions: [more] });
   const note = h('div', { class: 'mgd-note', hidden: true }), side = h('nav', { class: 'mgd-months', 'aria-label': t('mgdMonths'), hidden: true }), main = h('div', { class: 'mgd-main' }), said = h('p', { class: 'mgd-said', role: 'status' }), box = h('div', { class: 'mgd-box' });
@@ -55,12 +55,14 @@ export function render(host: HTMLElement): () => void {
 
   /* ---- going on ---- */
   async function goOn(x: HistLine): Promise<void> {
-    if (busy) return; const r = resumeAt(x.last), open = (chapter: string, o: { release?: string; page?: number } = {}): void => openReader({ work: x.key, chapter, ...o });
+    // (Tapped twice it opens once; another manga tapped meanwhile is what he wants now.)
+    if (asking?.key === x.key) return; asking?.stop(); const r = resumeAt(x.last), open = (chapter: string, o: { release?: string; page?: number } = {}): void => openReader({ work: x.key, chapter, ...o });
     if ('open' in r) { open(r.open, { release: r.releaseId, page: r.page }); return; } if (oneShot(x)) { open(r.after, { release: r.releaseId }); return; }
     // (Known chapters answer at once; the extension is asked only when they do not.)
-    const timer = setTimeout(() => { busy = x.key; list.paint(); }, 150); let next: string | null | undefined; const ctl = new AbortController(), late = setTimeout(() => ctl.abort(), 15_000);
-    try { next = await Promise.race([chapterAfter(x, { engine: mangaEngine(), signal: ctl.signal }), new Promise<undefined>((ok) => ctl.signal.addEventListener('abort', () => ok(undefined)))]); } finally { clearTimeout(timer); clearTimeout(late); if (busy) { busy = ''; list.paint(); } }
-    if (gone || !p.el.isConnected) return; if (next) { open(next); return; }
+    let next: string | null | undefined, on = true; const ctl = new AbortController(), timer = setTimeout(() => { busy = x.key; list.paint(); }, 150), late = setTimeout(() => ctl.abort(), 15_000);
+    const mine = (asking = { key: x.key, stop: () => { on = false; if (asking === mine) asking = null; clearTimeout(timer); clearTimeout(late); ctl.abort(); if (busy === x.key) { busy = ''; if (!gone) list.paint(); } } });
+    next = await Promise.race([chapterAfter(x, { engine: mangaEngine(), signal: ctl.signal }).catch(() => undefined), new Promise<undefined>((ok) => ctl.signal.addEventListener('abort', () => ok(undefined)))]);
+    if (!on) return; mine.stop(); if (gone || !p.el.isConnected) return; if (next) { open(next); return; }
     // (Not known: the reader is opened at the end of the chapter that was finished, where it finds what follows itself.)
     if (next === undefined) { open(r.after, { release: r.releaseId, page: x.last.p }); return; }
     toast(t('mgdLatest', { c: chapterName(x.last, x.work) }), 'info', 5000, { label: t('mgdOpen'), run: () => openWork(x.key, x.work) });
@@ -111,5 +113,5 @@ export function render(host: HTMLElement): () => void {
     if (gone) return; all = got; draw(move); if (await learnSources([...all.values()].map((r) => r.c[0].r)) && !gone) draw();
   }
   drawNote(); void load(); const off = whenBack(p.el, HISTORY, () => { drawNote(); void load(); });
-  return () => { gone = true; off(); list.dispose(); p.drop(); };
+  return () => { gone = true; asking?.stop(); off(); list.dispose(); p.drop(); };
 }

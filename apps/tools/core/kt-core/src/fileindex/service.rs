@@ -35,6 +35,8 @@ pub struct Status {
     pub progress: Progress,
     /// A walk is running or queued.
     pub busy: bool,
+    /// Changes told of are not all in the index yet.
+    pub pending: bool,
     pub queued: usize,
     pub stats: IndexStats,
     pub roots: Vec<RootStatus>,
@@ -55,6 +57,8 @@ struct State {
     jobs: VecDeque<PathBuf>,
     current: Option<PathBuf>,
     changes: Vec<Change>,
+    /// Changes taken from `changes` and not all in the index yet (nor their folders among the jobs).
+    applying: bool,
     note: Option<String>,
     watch_cmds: Vec<WatchCmd>,
     save_now: bool,
@@ -77,6 +81,14 @@ struct Shared {
     /// Held for the whole of a save, and by `discard` while it removes the file: a save already under way when the
     /// user removes the index finishes first and its file is removed with the rest — it can never land afterwards.
     saving: Mutex<()>,
+}
+
+impl Shared {
+    /// The worker woken for a flag it reads: under its lock, so it cannot go to sleep between reading and waiting.
+    fn wake(&self) {
+        let _st = self.st.lock().unwrap_or_else(|e| e.into_inner());
+        self.cv.notify_all();
+    }
 }
 
 pub struct Service {
@@ -136,6 +148,12 @@ impl Index {
 
 impl Service {
     pub fn start(o: ServiceOptions) -> Service {
+        Service::start_with(o, -1)
+    }
+
+    /// `start`, but a root whose walk in the saved file is younger than `fresh_ms` is not walked again now (a phone:
+    /// the program is started many times a day).
+    pub fn start_with(o: ServiceOptions, fresh_ms: i64) -> Service {
         let (mut ix, note) = match &o.file {
             Some(f) => {
                 let (ix, _stale, err) = Index::load_or_new(f);
@@ -146,14 +164,15 @@ impl Service {
         ix.reconcile_roots(&o.roots);
         // Every root is walked again: what changed while the program was closed is unknown. The loaded entries answer
         // queries meanwhile.
-        let jobs: VecDeque<PathBuf> = ix.root_specs().into_iter().map(|s| s.path).collect();
+        let now = super::walk::now_ms();
+        let jobs: VecDeque<PathBuf> = ix.roots.iter().filter(|r| !r.walked || now - r.last_walk_ms > fresh_ms).map(|r| r.spec.path.clone()).collect();
         let watch_cmds = ix.root_specs().into_iter().map(WatchCmd::Add).collect();
         let sh = Arc::new(Shared {
             index: RwLock::new(ix),
             writers: Mutex::new(()),
             ctrl: WalkCtrl::new(),
             stop: AtomicBool::new(false),
-            st: Mutex::new(State { jobs, current: None, changes: Vec::new(), note, watch_cmds, save_now: false, applied: 0 }),
+            st: Mutex::new(State { jobs, current: None, changes: Vec::new(), applying: false, note, watch_cmds, save_now: false, applied: 0 }),
             cv: Condvar::new(),
             searcher: Searcher::new(),
             file: o.file.clone(),
@@ -232,10 +251,46 @@ impl Service {
         self.sh.cv.notify_all();
     }
 
+    /// Walks again the roots last walked longer ago than `ms` (and not on their way already); how many.
+    pub fn refresh(&self, ms: i64) -> usize {
+        let now = super::walk::now_ms();
+        let old: Vec<PathBuf> = {
+            let ix = self.sh.index.read().unwrap_or_else(|e| e.into_inner());
+            ix.roots.iter().filter(|r| !r.walked || now - r.last_walk_ms > ms).map(|r| r.spec.path.clone()).collect()
+        };
+        let mut st = self.sh.st.lock().unwrap_or_else(|e| e.into_inner());
+        let mut n = 0;
+        for p in old {
+            if st.current.as_ref() != Some(&p) && !st.jobs.contains(&p) {
+                st.jobs.retain(|j| under(j, &p).is_none());
+                st.jobs.push_back(p);
+                n += 1;
+            }
+        }
+        self.sh.cv.notify_all();
+        n
+    }
+
+    /// Whether what the index says of `path` can still change by itself: it was never walked, or a walk that holds it —
+    /// or lies in it — is under way or waiting.
+    pub fn provisional(&self, path: &Path) -> bool {
+        let walked = {
+            let ix = self.sh.index.read().unwrap_or_else(|e| e.into_inner());
+            ix.root_index_of(path).is_some_and(|(i, _)| ix.roots[i].walked)
+        };
+        let st = self.sh.st.lock().unwrap_or_else(|e| e.into_inner());
+        !walked || st.applying || !st.changes.is_empty() || st.current.iter().chain(st.jobs.iter()).any(|j| under(path, j).is_some() || under(j, path).is_some())
+    }
+
+    /// Something asked of the index under its shared lock (sizes.rs).
+    pub fn with<T>(&self, f: impl FnOnce(&Index) -> T) -> T {
+        f(&self.sh.index.read().unwrap_or_else(|e| e.into_inner()))
+    }
+
     /// Pauses or resumes the walking (the shell sets it on battery). Watching goes on.
     pub fn set_paused(&self, paused: bool) {
         self.sh.ctrl.pause.store(paused, Ordering::SeqCst);
-        self.sh.cv.notify_all();
+        self.sh.wake();
     }
 
     /// The index is being removed: it is never saved again, and the walk stops (the shell then stops the service
@@ -244,7 +299,7 @@ impl Service {
         self.sh.discarded.store(true, Ordering::SeqCst);
         self.sh.ctrl.cancel.store(true, Ordering::SeqCst);
         self.sh.searcher.cancel_all();
-        self.sh.cv.notify_all();
+        self.sh.wake();
         let _g = self.sh.saving.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(f) = &self.sh.file {
             let mut tmp = f.as_os_str().to_os_string();
@@ -269,6 +324,7 @@ impl Service {
         Status {
             progress: self.sh.ctrl.progress(),
             busy: st.current.is_some() || !st.jobs.is_empty(),
+            pending: st.applying || !st.changes.is_empty(),
             queued: st.jobs.len(),
             stats,
             roots,
@@ -289,7 +345,7 @@ impl Service {
     pub fn stop(&mut self) {
         self.sh.stop.store(true, Ordering::SeqCst);
         self.sh.ctrl.cancel.store(true, Ordering::SeqCst);
-        self.sh.cv.notify_all();
+        self.sh.wake();
         for t in self.threads.drain(..) {
             t.thread().unpark();
             let _ = t.join();
@@ -384,6 +440,7 @@ fn worker(sh: Arc<Shared>, source: Arc<dyn Source>, save_every: Duration, low: b
         // Changes first (cheap), then one walk, then a save when due.
         let (changes, job, save_req) = {
             let mut st = sh.st.lock().unwrap_or_else(|e| e.into_inner());
+            let mut idle = false;
             loop {
                 if sh.stop.load(Ordering::SeqCst) {
                     break;
@@ -392,14 +449,19 @@ fn worker(sh: Arc<Shared>, source: Arc<dyn Source>, save_every: Duration, low: b
                 if !st.changes.is_empty() || (!st.jobs.is_empty() && !paused) || st.save_now {
                     break;
                 }
-                let (g, _) = sh.cv.wait_timeout(st, Duration::from_millis(500)).unwrap_or_else(|e| e.into_inner());
+                // (With nothing to save there is nothing to look at until someone wakes it: every change of the index comes
+                // through here or with a wake. A phone is not woken twice a second for that.)
+                let nap = if idle { Duration::from_secs(60) } else { Duration::from_millis(500) };
+                let (g, _) = sh.cv.wait_timeout(st, nap).unwrap_or_else(|e| e.into_inner());
                 st = g;
                 let gen = sh.index.read().unwrap_or_else(|e| e.into_inner()).generation();
-                if gen != saved_gen && last_save.elapsed() >= save_every {
+                idle = gen == saved_gen;
+                if !idle && last_save.elapsed() >= save_every {
                     break;
                 }
             }
             let changes = std::mem::take(&mut st.changes);
+            st.applying = !changes.is_empty();
             let job = if sh.ctrl.pause.load(Ordering::SeqCst) { None } else { st.jobs.pop_front() };
             if let Some(j) = &job {
                 st.current = Some(j.clone());
@@ -423,6 +485,7 @@ fn worker(sh: Arc<Shared>, source: Arc<dyn Source>, save_every: Duration, low: b
             }
             let mut st = sh.st.lock().unwrap_or_else(|e| e.into_inner());
             st.applied += n;
+            st.applying = false;
             for r in rescans {
                 // Skip a folder already queued or under one that is.
                 if !st.jobs.iter().any(|j| under(&r, j).is_some()) {

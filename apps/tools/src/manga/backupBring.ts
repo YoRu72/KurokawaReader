@@ -50,7 +50,7 @@ const print = (x: unknown): string => { const s = JSON.stringify(x) ?? ''; let h
 const pause = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 /* ---------- entries of the file as one work of ours ---------- */
-interface Made { work: Work; at: number; read: ChapterKey[]; marks: ChapterKey[]; known: KnownChapter[]; hist: HistWork | null; last?: LibraryEntry['last']; lang?: Lang; from: NonNullable<WorkInfo['from']>; addr: Addresses; out: string[]; note: string; mode: number; tracks: Tracked[]; cats: string[]; own?: Own }
+interface Made { work: Work; at: number; read: ChapterKey[]; marks: ChapterKey[]; known: KnownChapter[]; hist: HistWork | null; last?: LibraryEntry['last']; /** The file gives no date for `last`: it is never newer than a place already here. */ undated?: true; lang?: Lang; from: NonNullable<WorkInfo['from']>; addr: Addresses; out: string[]; note: string; mode: number; tracks: Tracked[]; cats: string[]; own?: Own }
 const STATE: Record<number, string> = { 1: 'CURRENT', 2: 'COMPLETED', 3: 'PAUSED', 4: 'DROPPED', 5: 'PLANNING', 6: 'REPEATING' };
 /** A file made here says each work as it was; the other entries of the group, if any, are read as they are. */
 async function make(raws: readonly RawManga[], g: Go, j: Pick<BringJob, 'langs' | 'from'>, cats: ReadonlyMap<number, string>, now: number): Promise<Made> {
@@ -59,11 +59,12 @@ async function make(raws: readonly RawManga[], g: Go, j: Pick<BringJob, 'langs' 
 }
 function ofOwn(own: Own, g: Go, now: number): Made { return { work: g.alone ? { ...own.w, ids: {} } : own.w, at: own.at > 0 && own.at <= now + 864e5 ? own.at : now, read: new ReadMarks(own.m).keys(), marks: own.info?.marks ?? [], known: own.known ?? [], hist: own.hist ?? null, ...(own.last ? { last: own.last } : {}), ...(own.lang ? { lang: own.lang } : {}), from: own.info?.from ?? {}, addr: own.addr ?? {}, out: own.info?.groupsOut ?? [], note: own.info?.note ?? '', mode: 0, tracks: own.info?.tracks ?? [], cats: own.cat ?? [], own }; }
 const both = (a: Made, b: Made): Made => ({
-  work: { ...joined(a.work, b.work), key: a.work.key }, at: Math.min(a.at, b.at), read: union(a.read, b.read), marks: union(a.marks, b.marks), known: [...addKnown(a.known, b.known)], hist: a.hist && b.hist ? joinHist(a.hist, b.hist) : a.hist ?? b.hist, ...((x) => (x ? { last: x } : {}))(a.last && b.last ? (a.last.at >= b.last.at ? a.last : b.last) : a.last ?? b.last), ...(a.lang ?? b.lang ? { lang: a.lang ?? b.lang } : {}),
+  work: { ...joined(a.work, b.work), key: a.work.key }, at: Math.min(a.at, b.at), read: union(a.read, b.read), marks: union(a.marks, b.marks), known: [...addKnown(a.known, b.known)], hist: a.hist && b.hist ? joinHist(a.hist, b.hist) : a.hist ?? b.hist, ...((x) => (x?.last ? { last: x.last, ...(x.undated ? { undated: true as const } : {}) } : {}))(a.last && b.last ? (!!a.undated === !!b.undated ? a.last.at >= b.last.at : !a.undated) ? a : b : a.last ? a : b), ...(a.lang ?? b.lang ? { lang: a.lang ?? b.lang } : {}),
   from: { ...b.from, ...a.from }, addr: joinAddresses(a.addr, b.addr), out: union(a.out, b.out), note: notes(a.note, b.note) ?? '', mode: a.mode || b.mode, tracks: tracks([...a.tracks, ...b.tracks]), cats: union(a.cats, b.cats), ...(a.own ?? b.own ? { own: { ...(a.own ?? b.own)!, info: undefined } } : {}),
 });
 async function ofEntries(raws: readonly RawManga[], g: Go, j: Pick<BringJob, 'langs' | 'from'>, cats: ReadonlyMap<number, string>, now: number): Promise<Made> {
-  const when = (t: number): number => (t > 0 && t <= now + 864e5 ? Math.min(t, now) : 0); const src = (id: string): From => j.from[id] ?? { id, name: '', lang: 'all', home: '', warning: 'safe' };
+  // (A clock a little ahead: its date as it stands, so that the same file says the same another time.)
+  const when = (t: number): number => (t > 0 && t <= now + 864e5 ? t : 0); const src = (id: string): From => j.from[id] ?? { id, name: '', lang: 'all', home: '', warning: 'safe' };
   const work = cardOf(raws.map((m) => entryFacts(m, src(m.source))), g.alone); const best = [...raws].sort((a, b) => Number(b.favourite) - Number(a.favourite) || b.sum.read - a.sum.read);
   // (The entries' chapters laid beside each other: one numbered through and one volume by volume then agree.)
   interface At { c: RawChapter; source: string; place: string } const all = new Map<string, At>(); const lists: ChaptersIn['lists'][number][] = [];
@@ -76,13 +77,19 @@ async function ofEntries(raws: readonly RawManga[], g: Go, j: Pick<BringJob, 'la
   const out = [...new Set(raws.flatMap((m) => m.groupsOut.flatMap((x) => splitGroups(line(x, 200)))))]; const added = Math.min(...raws.filter((m) => m.favourite || !g.kept).map((m) => when(m.added) || now)); const known = g.kept || g.here ? toKnown(t.rows, t.volumes, now, out).map((k) => ({ ...k, f: found.get(k.k) ?? k.at ?? added })) : [];
 
   // ---- what was read when (one date a chapter is all the file knows: its whole time goes to that day)
-  const c = new Map<ChapterKey, HistChapter>(), days = new Map<number, [number, Lang, number, number]>(); let last: LibraryEntry['last'];
+  const c = new Map<ChapterKey, HistChapter>(), days = new Map<number, [number, Lang, number, number]>(); let last: LibraryEntry['last'], undated = false;
+  const rowIn = (r: NonNullable<ReturnType<typeof rowOf.get>>, id: string): Pick<HistChapter, 'k' | 'n' | 't' | 'l' | 'r'> => ({ k: r.key, ...(r.n !== undefined ? { n: r.n } : {}), ...(r.title ? { t: r.title.slice(0, 120) } : {}), ...(r.lang !== UNKNOWN ? { l: r.lang } : {}), r: id });
   for (const m of best) for (const h of m.history) {
     const id = `${m.source}|${h.url}`, r = rowOf.get(id), raw = all.get(id)?.c, at = when(h.at); if (!r || !raw || !at) continue; const s = Math.min(86_400, Math.max(0, Math.round(h.ms / 1000) || 0)), page = Math.min(9999, Math.max(0, raw.page)), o = c.get(r.key);
-    if (o) o.s += s; if (!o || o.at < at) c.set(r.key, { k: r.key, ...(r.n !== undefined ? { n: r.n } : {}), ...(r.title ? { t: r.title.slice(0, 120) } : {}), ...(r.lang !== UNKNOWN ? { l: r.lang } : {}), r: id, p: page, of: 0, at, s: o?.s ?? s, ...(raw.read || o?.d ? { d: 1 as const } : {}) }); else if (raw.read) o.d = 1;
+    // (One chapter begun in two uploads: the one he got further in.)
+    const far = o && !o.d && !raw.read && o.p > page ? o : { r: id, p: page }; if (o) o.s += s; if (!o || o.at < at) c.set(r.key, { ...rowIn(r, far.r), p: far.p, of: 0, at, s: o?.s ?? s, ...(raw.read || o?.d ? { d: 1 as const } : {}) }); else if (raw.read) o.d = 1; else if (!o.d && page > o.p) { o.p = page; o.r = id; }
     const day = dayOf(at), y = days.get(day); if (y) { y[2] += s; if (raw.read && !o) y[3]++; } else days.set(day, [day, r.lang === UNKNOWN ? '' : r.lang, s, raw.read && !o ? 1 : 0]); if (!last || last.at < at) last = { key: r.key, releaseId: id, page: raw.read ? 0 : page, pages: 0, at };
   }
-  if (!last) for (const [id, x] of all) if (!x.c.read && x.c.page > 0) { last = { key: rowOf.get(id)!.key, releaseId: id, page: Math.min(9999, x.c.page), pages: 0, at: added }; break; }
+  const at0 = last && c.get(last.key); if (last && at0 && !at0.d) last = { ...last, releaseId: at0.r, page: at0.p };
+  // (Left in the middle, and no day known for it: its page is kept, before all that has one. A work that has no day at all is
+  // not put into the history for it, as it was not in the other app's.)
+  if (c.size) { const first = Math.min(...[...c.values()].map((x) => x.at)), done = new Set(read); for (const [id, x] of all) { const r = rowOf.get(id)!; if (!x.c.read && x.c.page > 0 && !c.has(r.key) && !done.has(r.key)) c.set(r.key, { ...rowIn(r, id), p: Math.min(9999, x.c.page), of: 0, at: Math.min(first, when(x.c.found) || first), s: 0 }); } }
+  if (!last) for (const [id, x] of all) if (!x.c.read && x.c.page > 0) { last = { key: rowOf.get(id)!.key, releaseId: id, page: Math.min(9999, x.c.page), pages: 0, at: added }; undated = true; break; }
   const hist: HistWork | null = c.size ? { w: histCard(work), c: [...c.values()].sort((a, b) => b.at - a.at), d: [...days.values()].sort((a, b) => a[0] - b[0]) } : null;
 
   // ---- the addresses: of a work that is kept all of them, else of what was done with
@@ -90,7 +97,7 @@ async function ofEntries(raws: readonly RawManga[], g: Go, j: Pick<BringJob, 'la
   // (In his languages it needs no word; else the language most of it was read in.)
   const langs = best.map((m) => src(m.source).lang).filter((l) => l && l !== 'all').map(langTag); const foreign = langs.length && !langs.some((l) => j.langs.some((y) => langMatch(l, y) > 0)) && langs.length === best.length ? langs[0] : undefined;
   const from: Made['from'] = {}; for (const m of best) { const top = Math.max(-1, ...m.chapters.map((x) => x.number ?? -1)), had = from[m.source]; from[m.source] = { n: Math.max(had?.n ?? 0, m.chapters.length), ...(Math.max(top, had?.top ?? -1) >= 0 ? { top: Math.max(top, had?.top ?? -1) } : {}), at: Math.max(had?.at ?? 0, ...m.chapters.map((x) => when(x.found))) }; }
-  return { work, at: added, read: [...new Set(read)], marks: [...new Set(marks)], known, hist, ...(last ? { last } : {}), ...(foreign ? { lang: foreign } : {}), from, addr: Object.fromEntries([...places].map(([p, l]) => [p, packAddresses(l)])), out, note: [...new Set(raws.map((m) => cleanNote(m.note)).filter(Boolean))].join('\n\n'), mode: best.find((m) => m.mode)?.mode ?? 0, tracks: tracks(raws.flatMap((m) => m.tracks.map((x): Tracked => ({ s: x.service, id: x.id, ...(x.progress ? { p: x.progress } : {}), ...(x.total ? { t: x.total } : {}), ...(x.score ? { v: x.score } : {}), ...(x.status ? { st: x.status } : {}) })))), cats: [...new Set(raws.flatMap((m) => m.cats.map((o) => cats.get(o)).filter((x): x is string => !!x)))] };
+  return { work, at: added, read: [...new Set(read)], marks: [...new Set(marks)], known, hist, ...(last ? { last } : {}), ...(undated ? { undated } : {}), ...(foreign ? { lang: foreign } : {}), from, addr: Object.fromEntries([...places].map(([p, l]) => [p, packAddresses(l)])), out, note: [...new Set(raws.map((m) => cleanNote(m.note)).filter(Boolean))].join('\n\n'), mode: best.find((m) => m.mode)?.mode ?? 0, tracks: tracks(raws.flatMap((m) => m.tracks.map((x): Tracked => ({ s: x.service, id: x.id, ...(x.progress ? { p: x.progress } : {}), ...(x.total ? { t: x.total } : {}), ...(x.score ? { v: x.score } : {}), ...(x.status ? { st: x.status } : {}) })))), cats: [...new Set(raws.flatMap((m) => m.cats.map((o) => cats.get(o)).filter((x): x is string => !!x)))] };
 }
 
 /* ---------- joined with what is here: the very same object given back when nothing is new ---------- */
@@ -124,7 +131,7 @@ function step(g: Go, m: Made, h: Has, j: Pick<BringJob, 'parts' | 'cats'>): Step
   if (hist) put('hist', rec('hist'), addHist(rec('hist'), { ...hist, w: { ...hist.w, key } }));
   if (!g.kept && !g.here) {
     // ---- beside the library: it waits until the work is opened or added (seen.ts)
-    const there = rec<Seen | SeenAt>('seen'), old = there && isSeen(there) ? there : undefined, marks = new ReadMarks(old?.m), size = marks.size; marks.join(marksIn(m.read)); const fresh = marks.size - size, mk = union(old?.marks, m.marks), last = m.last && (!old?.last || m.last.at > old.last.at) ? m.last : old?.last, out = p.settings ? union(old?.out, m.out) : old?.out ?? [];
+    const there = rec<Seen | SeenAt>('seen'), old = there && isSeen(there) ? there : undefined, marks = new ReadMarks(old?.m), size = marks.size; marks.join(marksIn(m.read)); const fresh = marks.size - size, mk = union(old?.marks, m.marks), last = m.last && (!old?.last || (!m.undated && m.last.at > old.last.at)) ? m.last : old?.last, out = p.settings ? union(old?.out, m.out) : old?.out ?? [];
     if (!old || fresh || !sameSet(old.marks, mk) || !sameSet(old.out, out) || last !== old.last) { const rest: Seen = { ...(old ?? { w: histCard(m.work), at: m.at, m: {} }) }; if (fresh) delete rest.woke; put('seen', there, { ...rest, w: { ...rest.w, key }, at: Math.max(rest.at, m.last?.at ?? 0), m: marks.data(), ...(mk.length ? { marks: mk } : {}), ...(last ? { last } : {}), ...(out.length ? { out } : {}) }); }
     if (!old) for (const y of keysOf(m.work)) if (y !== key && h.free(y)) { const at = seenKey(y); was[at] = undefined; ops.push([at, { to: key } satisfies SeenAt]); }
     if (Object.keys(m.addr).length) put('addr', rec('addr'), joinAddresses(rec('addr'), m.addr)); return { key, change: null, ops, was, had: null, read: fresh, marks: mk.length - (old?.marks?.length ?? 0) };
@@ -134,7 +141,7 @@ function step(g: Go, m: Made, h: Has, j: Pick<BringJob, 'parts' | 'cats'>): Step
   const refs = new Set(e?.work.sourceRefs.map((r) => `${r.sourceId}|${r.url}`)), ids = e?.work.ids; const grows = !e || m.work.sourceRefs.some((r) => !refs.has(`${r.sourceId}|${r.url}`)) || (Object.keys(m.work.ids) as (keyof Work['ids'])[]).some((k) => ids![k] === undefined); if (grows) change.work = e ? { ...joined(h.full ?? e.work, m.work), key: e.work.key } : g.key === m.work.key ? m.work : { ...m.work, key: g.key };
   if (!e || m.at < e.addedAt) change.addedAt = m.at; if (more.length) change.read = more;
   if (p.categories) { const cat = m.cats.map((n) => j.cats.find((x) => x.name === n)?.id).filter((x): x is string => !!x), all = union(e?.category, cat); if (!sameSet(e?.category, all)) change.category = all; }
-  const last = [m.last, ...waits.map((x) => x.seen.last)].reduce((a, b) => (b && (!a || b.at > a.at) ? b : a), undefined); if (p.progress && last && (!e?.last || last.at > e.last.at)) change.last = last;
+  const last = [m.undated && e?.last ? undefined : m.last, ...waits.map((x) => x.seen.last)].reduce((a, b) => (b && (!a || b.at > a.at) ? b : a), undefined); if (p.progress && last && (!e?.last || last.at > e.last.at)) change.last = last;
   if (p.settings) { if (m.lang && !e?.lang) change.lang = m.lang; const mode = own?.prefs ?? (m.mode ? { mode: m.mode } : undefined); if (mode && !e?.readerPrefs?.mode) change.readerPrefs = { ...mode, ...e?.readerPrefs }; if (own?.groups?.length && !e?.preferredGroups.length) change.preferredGroups = own.groups; if (own?.syn && !e?.synopsisLang) change.synopsisLang = own.syn; }
   const t = m.tracks.find((x) => x.s === 2), al = own?.al ?? (t ? { ...(STATE[t.st ?? 0] ? { status: STATE[t.st!] } : {}), progress: Math.floor(t.p ?? 0) } : undefined); if (p.progress && al && !e?.al) change.al = al;
   // ---- the records beside it

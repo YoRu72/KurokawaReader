@@ -17,6 +17,9 @@ export const PROFILE_GLYPHS = ['user', 'star', 'film', 'tv', 'playCircle', 'hear
 export interface PinHash { salt: string; hash: string; iter: number }
 export interface Profile { id: string; name: string; color: number; glyph: number; pin?: PinHash; created: number; /** Deleted in this run of the app (its session id): gone for good when the app closes. */ gone?: { at: number; session: string } }
 export interface Registry { v: 1; active: string; ask: boolean; list: Profile[]; /** The next profile's number (never one used before). */ next?: number }
+/** All a profile keeps: those, and the stores kept through `keyFor` by their own modules (the Videos page's playlists, links and
+ *  plays, «Surprise me», the new episodes put away) — they go out, come in and are emptied with the rest. */
+const STORES = [...PROFILE_KEYS, 'kt.playlists', 'kt.videos.links', 'kt.videos.autoPl', 'kt.surprise.recent', 'kt.newEps.dismissed'] as const;
 const REG = 'kt.profiles'; const LOCK = 'kt.profiles.lock'; const SESSION = 'kt.session';
 
 let cache: Registry | null = null; let cacheRaw: string | null | undefined;
@@ -101,7 +104,7 @@ function clearData(id: string): void {
   const pre = `kt.p.${id}.`; const sync = new RegExp(`^kt\\.sync\\.[a-z]+\\.${id}\\.`); const ks: string[] = [];
   for (let i = 0; i < ls().length; i++) { const k = ls().key(i); if (k && ((id !== 'p1' && k.startsWith(pre)) || sync.test(k))) ks.push(k); }
   ks.forEach((k) => ls().removeItem(k));
-  if (id === 'p1') for (const k of PROFILE_KEYS) ls().removeItem(k);
+  if (id === 'p1') for (const k of STORES) ls().removeItem(k);
 }
 
 /** A new profile (null when six are there). */
@@ -171,10 +174,11 @@ export async function checkPin(id: string, pin: string, now = Date.now()): Promi
 /** One profile's stores as a file (no PIN in it): its way back is «Import profile». */
 export function exportProfile(id: string): string {
   const p = profileOf(id) ?? activeProfile(); const data: Record<string, string> = {};
-  for (const k of PROFILE_KEYS) { const v = ls().getItem(keyFor(k, p.id)); if (v !== null) data[k] = v; }
+  for (const k of STORES) { const v = ls().getItem(keyFor(k, p.id)); if (v !== null) data[k] = v; }
   return JSON.stringify({ app: 'kurokawa-tools', kind: 'profile', v: 1, profile: { name: p.name, color: p.color, glyph: p.glyph }, data });
 }
-export const PROFILE_FILE_MAX = 4 * 1024 * 1024;
+// (Playlists can hold thousands of channels: room for all a browser's store holds.)
+export const PROFILE_FILE_MAX = 12 * 1024 * 1024;
 /** A profile file read into a new profile: only the known stores, each as JSON text; nothing else of the file kept. */
 export function importProfile(text: string, fallbackName = ''): { ok: true; profile: Profile } | { ok: false; why: 'size' | 'format' | 'full' } {
   if (text.length > PROFILE_FILE_MAX) return { ok: false, why: 'size' };
@@ -182,7 +186,7 @@ export function importProfile(text: string, fallbackName = ''): { ok: true; prof
   try { j = JSON.parse(text); } catch { return { ok: false, why: 'format' }; }
   if (!j || j.app !== 'kurokawa-tools' || j.kind !== 'profile' || j.v !== 1 || !j.data || typeof j.data !== 'object') return { ok: false, why: 'format' };
   const data: [string, string][] = [];
-  for (const k of PROFILE_KEYS) { const v = j.data[k]; if (typeof v !== 'string') continue; try { JSON.parse(v); data.push([k, v]); } catch { /* not kept */ } }
+  for (const k of STORES) { const v = j.data[k]; if (typeof v !== 'string') continue; try { JSON.parse(v); data.push([k, v]); } catch { /* not kept */ } }
   if (profiles().length >= MAX_PROFILES) return { ok: false, why: 'full' };
   const p = addProfile(cleanName(j.profile?.name) || fallbackName, typeof j.profile?.color === 'number' ? j.profile.color : undefined, typeof j.profile?.glyph === 'number' ? j.profile.glyph : undefined)!;
   for (const [k, v] of data) { try { ls().setItem(keyFor(k, p.id), v); } catch { /* full */ } }

@@ -44,17 +44,33 @@ export function dropThumbs(box: Element): void {
 }
 /** `el`'s picture: at once from memory, else `load`ed when it comes near the screen; `put` places it. */
 export function lazyThumb(el: HTMLElement, key: string, load: () => Promise<string | null>, put: (url: string) => void): void {
-  const have = cache.get(key); if (have) { put(have); return; }
+  const have = cache.get(key); if (have) { cache.delete(key); cache.set(key, have); put(have); return; } // (used again: the last to go)
   const j: Job = { el, key, load, put }; jobOf.set(el, j);
   // (Watched from the next frame: the row is in the page by then.)
   requestAnimationFrame(() => { if (jobOf.get(el) === j) observer().observe(el); });
 }
-/** An <img> of the picture in `box`, the icon taken out only once it has loaded (a broken one leaves the icon). */
-export function placeImg(box: HTMLElement, url: string): void {
+/** An <img> of the picture in `box`, the icon taken out only once it has loaded (a broken one leaves the icon — or, with
+ *  `again`, is asked for once more another way). */
+export function placeImg(box: HTMLElement, url: string, again?: (ok: boolean) => Promise<string | null>): void {
   const img = document.createElement('img'); img.alt = ''; img.decoding = 'async'; img.draggable = false;
-  img.onload = () => { box.querySelector(':scope > svg')?.remove(); box.classList.add('has-img'); };
-  img.onerror = () => img.remove();
+  img.onload = () => { box.querySelector(':scope > svg')?.remove(); box.classList.add('has-img'); void again?.(true); };
+  img.onerror = () => { img.remove(); void again?.(false).then((u) => { if (u && !box.querySelector(':scope > img')) placeImg(box, u); }); };
   img.src = url; box.prepend(img);
+}
+
+/* ---------- the phone's pictures: files of the app's cache, shown by their address ---------- */
+type Ask = (o: { path: string; px: number; file?: boolean }) => Promise<{ url?: string | null; path?: string | null }>;
+// (A picture's file can be gone — the system emptied the cache —, or a web view may not show such an address: then the
+// picture itself is asked for, as data; when none was ever shown by its address, the rest of this run asks so at once.)
+let shownByFile = 0, notByFile = 0;
+/** The phone's small picture of `path` in `el`, when its row comes near the screen. */
+export function phoneThumb(el: HTMLElement, key: string, path: string, px: number, ask: Ask): void {
+  const conv = window.Capacitor?.convertFileSrc; const byFile = !!conv && (shownByFile > 0 || notByFile < 3);
+  lazyThumb(el, key, async () => { const r = await ask(byFile ? { path, px, file: true } : { path, px }); return r?.path && conv ? conv.call(window.Capacitor, r.path) : r?.url ?? null; },
+    (u) => placeImg(el, u, u.startsWith('data:') ? undefined : async (ok) => {
+      if (ok) { shownByFile++; return null; }
+      notByFile++; const d = (await ask({ path, px }).catch(() => null))?.url ?? null; if (d) remember(key, d); return d;
+    }));
 }
 
 /* ---------- a computer's pictures, drawn here ---------- */

@@ -77,7 +77,7 @@ function editorFor(kind: Kind, redraw: () => void): HTMLElement[] {
     preview.dataset.at = at === 'auto' ? (kind === 'pdf' ? 'end' : document.documentElement.classList.contains('pc') ? 'inline' : 'bottom') : at;
     preview.dataset.look = look;
     preview.replaceChildren(
-      h('div', { class: 'pv-top' }, h('span', { class: 'pv-ic fixed' }, icon('back')), ...idsAt(cur, 'topStart').map(ic), h('span', { class: 'pv-title' }), ...idsAt(cur, 'topEnd').map(ic), moreOnBar ? null : h('span', { class: 'pv-ic fixed' }, icon('more'))),
+      h('div', { class: 'pv-top' }, h('span', { class: 'pv-ic fixed', 'data-icon': 'back' }, icon('back')), ...idsAt(cur, 'topStart').map(ic), h('span', { class: 'pv-title' }), ...idsAt(cur, 'topEnd').map(ic), moreOnBar ? null : h('span', { class: 'pv-ic fixed' }, icon('more'))),
       h('div', { class: 'pv-lines' }, ...Array.from({ length: 7 }, () => h('i'))),
       ...(barIds.length || moreOnBar ? [h('div', { class: 'pv-bar' }, ...barIds.map((id) => (id === 'pageNav' ? h('span', { class: 'pv-slider' }) : ic(id))), moreOnBar ? h('span', { class: 'pv-ic fixed' }, icon('more')) : null)] : []));
   };

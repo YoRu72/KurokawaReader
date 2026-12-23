@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Map, Value};
 use tauri::{AppHandle, Emitter};
 
+use kt_core::videofiles as vf;
 use kt_core::videotools as vt;
 
 use crate::vtools::{self, now_ms};
@@ -57,12 +58,57 @@ pub fn init(app: &AppHandle) {
                     if s == "downloading" || s == "queued" {
                         m.insert("state".into(), json!("paused"));
                     }
+                    if let Some(Value::Object(meta)) = m.get_mut("meta") {
+                        meta.remove("subsTrying");
+                    }
                 }
                 st.tasks.push(x);
             }
         }
     }
     let _ = JOBS.set(Arc::new(Jobs { app: app.clone(), path, st: Mutex::new(st) }));
+    // (Off the start: a folder on a drive that sleeps would hold it up.)
+    std::thread::spawn(find_moved);
+}
+/// The videos an earlier version saved in their list's folder and named without it: found again (kt-core moved_to).
+fn find_moved() {
+    let j = match get() {
+        Some(j) => j,
+        None => return,
+    };
+    let mut any = false;
+    for t in list() {
+        let (dir, name) = (s_of(&t, "dir").unwrap_or_default(), first_file(&t));
+        if dir.is_empty() || name.is_empty() || s_of(&t, "state").as_deref() != Some("done") {
+            continue;
+        }
+        let args = job_meta(t.get("meta").unwrap_or(&Value::Null)).args.unwrap_or_default();
+        let base = PathBuf::from(&dir);
+        let dirs = || std::fs::read_dir(&base).map(|rd| rd.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
+        if let Some(p) = vf::moved_to(&name, &args, &|x| base.join(x).is_file(), &dirs) {
+            any |= j.edit(id_of(&t), |m| set_path(m, &p));
+        }
+    }
+    if any {
+        j.save();
+        push(&j.app);
+    }
+}
+/// A task's file, relative to its folder («» when not known yet).
+fn first_file(t: &Value) -> String {
+    t.get("files").and_then(|f| f.get(0)).and_then(|f| f.get("path").or_else(|| f.get("name"))).and_then(|p| p.as_str()).unwrap_or("").to_string()
+}
+fn set_path(m: &mut Map<String, Value>, p: &str) {
+    if let Some(Value::Object(f)) = m.get_mut("files").and_then(|f| f.get_mut(0)) {
+        f.insert("path".into(), json!(p));
+    }
+}
+/// A list of names in a task's meta.
+fn names_in(meta: Option<&Value>, k: &str) -> Vec<String> {
+    meta.and_then(|m| m.get(k)).and_then(|v| v.as_array()).map(|xs| xs.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default()
+}
+fn folder_names(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir).map(|rd| rd.flatten().filter(|e| !e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default()
 }
 
 fn get() -> Option<Arc<Jobs>> {
@@ -428,7 +474,10 @@ impl Jobs {
         let args = vt::with_shell_inputs(&args, cookie_file.as_ref().map(|p| p.to_string_lossy().into_owned()).as_deref(), info_file.as_ref().map(|p| p.to_string_lossy().into_owned()).as_deref());
         let phase = meta.get("phase").and_then(|p| p.as_str()).map(|s| s.to_string());
         let audio_fmt = s_of(&meta, "audioFmt").unwrap_or_default();
-        let mut rd = vt::LineReader::new(jm.audio_only, &audio_fmt, num(meta.get("expect")).max(0.0) as u64, phase);
+        let mut rd = vt::LineReader::new(jm.audio_only, &audio_fmt, num(meta.get("expect")).max(0.0) as u64, phase, &dir, cfg!(windows));
+        // (Parts and files a run before this one finished — paused and taken up again — stay known.)
+        rd.p.parts = names_in(Some(&meta), "parts");
+        rd.p.made = names_in(Some(&meta), "made");
         let me = self.clone();
         let idl = id.to_string();
         let mut last = Instant::now() - Duration::from_secs(1);
@@ -530,8 +579,25 @@ impl Jobs {
             if s == "paused" || s == "removed" {
                 return;
             }
-            if code == Some(0) {
+            let f = first_file(&Value::Object(m.clone()));
+            if code == Some(0) && f.is_empty() {
+                m.insert("state".into(), json!("failed"));
+                m.insert("error".into(), json!("yt-dlp made no file"));
+                m.insert("downSpeed".into(), json!(0));
+            } else if code == Some(0) {
                 m.insert("state".into(), json!("done"));
+                // (What is on the disk: sizes told before are the streams', often a guess.)
+                let whole = names_in(m.get("meta"), "made").len() > 1;
+                let size = std::fs::metadata(Path::new(&dir).join(&f)).map(|x| x.len()).unwrap_or(0);
+                if size > 0 {
+                    if let Some(Value::Object(o)) = m.get_mut("files").and_then(|x| x.get_mut(0)) {
+                        o.insert("size".into(), json!(size));
+                        o.insert("done".into(), json!(size));
+                    }
+                    if !whole {
+                        m.insert("total".into(), json!(size));
+                    }
+                }
                 let total = num(m.get("total"));
                 if total > 0.0 {
                     m.insert("done".into(), json!(total as u64));
@@ -543,10 +609,7 @@ impl Jobs {
                         Value::String(s) => s.clone(),
                         other => other.to_string(),
                     };
-                    let f = m.get("files").and_then(|f| f.get(0)).and_then(|f| f.get("path").or_else(|| f.get("name"))).and_then(|p| p.as_str()).unwrap_or("").to_string();
-                    if !f.is_empty() {
-                        bilingual = Some((Path::new(&dir).join(f), pair));
-                    }
+                    bilingual = Some((Path::new(&dir).join(&f), pair));
                 }
             } else {
                 m.insert("state".into(), json!("failed"));
@@ -561,11 +624,71 @@ impl Jobs {
         self.pump();
     }
 
+    /// The subtitles a site refused a finished video, asked for once more — they alone, beside it; the video is not
+    /// touched and stays «done» whatever comes of it (kt-core subs_job). `meta.subsTrying` while it runs.
+    async fn subs_again(self: &Arc<Self>, id: &str) {
+        let t = match self.task(id) {
+            Some(t) => t,
+            None => return,
+        };
+        let meta = t.get("meta").cloned().unwrap_or(json!({}));
+        let (langs, main, dir) = (names_in(Some(&meta), "subsMissed"), first_file(&t), s_of(&t, "dir").unwrap_or_default());
+        {
+            let mut g = self.lock();
+            if langs.is_empty() || main.is_empty() || dir.is_empty() || g.procs.contains_key(id) {
+                return;
+            }
+            g.procs.insert(id.to_string(), 0);
+        }
+        self.edit(id, |m| set_meta(m, "subsTrying", Some(json!(true))));
+        push(&self.app);
+        let url = t.get("source").and_then(|s| s.get("url")).and_then(|u| u.as_str()).unwrap_or("").to_string();
+        let mut left = langs.clone();
+        if vtools::ensure(None).await.is_ok() {
+            let (me, id2) = (self.clone(), id.to_string());
+            left = vtools::blocking(move || {
+                vtools::check_js();
+                let base = vt::subs_job(&job_meta(&meta), &dir, &url, &vtools::common_args(), &langs, &main);
+                let ck = vtools::cookie_file_for(&url).map(|p| p.to_string_lossy().into_owned());
+                let args = vt::with_shell_inputs(&base, ck.as_deref(), None);
+                if let Ok(run) = vtproc::spawn_lines(&vtools::bin_path(), &args, 20_000, |_| {}) {
+                    me.lock().procs.insert(id2.clone(), run.pid);
+                    if me.task(&id2).is_none() {
+                        vtproc::kill_tree(run.pid);
+                    }
+                    let _ = run.wait();
+                }
+                let out = Path::new(&dir).join(&main);
+                let left = vf::subs_absent(vf::stem(vf::split_rel(&main).1), &langs, &folder_names(out.parent().unwrap_or(Path::new(&dir))));
+                if let Some(pair) = s_of(&meta, "bilingual").filter(|p| left.is_empty() && p.contains(',')) {
+                    let _ = merge_bilingual(&out, &pair);
+                }
+                left
+            })
+            .await
+            .unwrap_or(left);
+        }
+        self.lock().procs.remove(id);
+        self.edit(id, |m| {
+            set_meta(m, "subsTrying", None);
+            set_meta(m, "subsMissed", if left.is_empty() { None } else { Some(json!(left)) });
+        });
+        self.save();
+        push(&self.app);
+        self.pump();
+    }
+
     fn stop_proc(&self, id: &str) {
         let pid = self.lock().procs.get(id).copied().unwrap_or(0);
         if pid > 0 {
             vtproc::kill_tree(pid);
         }
+    }
+}
+
+fn set_meta(m: &mut Map<String, Value>, k: &str, v: Option<Value>) {
+    if let Some(Value::Object(meta)) = m.get_mut("meta") {
+        set(meta, k, v);
     }
 }
 
@@ -588,6 +711,13 @@ fn apply(m: &mut Map<String, Value>, p: &vt::Progress, seen_bytes: bool) {
                 meta.remove("frag");
                 meta.remove("frags");
             }
+        }
+        // (What it left on the disk, for the day it is deleted: the parts it was split into, a whole list's files.)
+        set(meta, "parts", if p.parts.is_empty() { None } else { Some(json!(p.parts)) });
+        set(meta, "made", if p.made.len() < 2 { None } else { Some(json!(p.made)) });
+        // (One video's: a whole list's last line would speak for its last video alone.)
+        if let Some(l) = &p.subs_missed {
+            set(meta, "subsMissed", if l.is_empty() || p.made.len() > 1 { None } else { Some(json!(l)) });
         }
     }
     if let Some(f) = &p.file {
@@ -642,17 +772,22 @@ pub fn pause(id: &str) {
     }
 }
 
-/// ytdlp.cjs resume(id).
+/// ytdlp.cjs resume(id). A finished one that missed subtitles: they alone, again.
 pub fn resume(id: &str) {
     if let Some(j) = get() {
-        if j.task(id).is_some() {
+        if let Some(t) = j.task(id) {
             let id2 = id.to_string();
-            tauri::async_runtime::spawn(async move { j.start(&id2).await });
+            if s_of(&t, "state").as_deref() == Some("done") && !names_in(t.get("meta"), "subsMissed").is_empty() {
+                tauri::async_runtime::spawn(async move { j.subs_again(&id2).await });
+            } else {
+                tauri::async_runtime::spawn(async move { j.start(&id2).await });
+            }
         }
     }
 }
 
-/// ytdlp.cjs remove(id, deleteFiles): the files beside it that start with its name removed too when asked.
+/// ytdlp.cjs remove(id, deleteFiles): its own files removed too when asked — the video, what it left beside it, the parts
+/// it was split into — and its list's folder once that is empty (kt-core plan_delete); never another's that is named alike.
 pub fn remove(id: &str, delete_files: bool) {
     let j = match get() {
         Some(j) => j,
@@ -668,25 +803,44 @@ pub fn remove(id: &str, delete_files: bool) {
     j.stop_proc(id);
     j.lock().tasks.retain(|x| id_of(x) != id);
     let dir = s_of(&t, "dir").unwrap_or_default();
-    let first = t.get("files").and_then(|f| f.get(0)).and_then(|f| f.get("path")).and_then(|p| p.as_str()).map(|s| s.to_string());
-    if delete_files && !dir.is_empty() {
-        if let Some(f) = first {
-            let stem = match f.rfind('.') {
-                Some(i) => f[..i].to_string(),
-                None => f.clone(),
-            };
-            if let Ok(rd) = std::fs::read_dir(&dir) {
-                for e in rd.flatten() {
-                    if e.file_name().to_string_lossy().starts_with(&stem) {
-                        let _ = std::fs::remove_file(e.path());
-                    }
-                }
-            }
-        }
+    let first = first_file(&t);
+    if delete_files && !dir.is_empty() && !first.is_empty() {
+        delete_own(&t, &dir, first, &j.lock().tasks.clone());
     }
     j.save();
     push(&j.app);
     j.pump();
+}
+
+fn delete_own(t: &Value, dir: &str, first: String, rest: &[Value]) {
+    let whole = s_of(t, "state").as_deref() == Some("done");
+    let mut mains = names_in(t.get("meta"), "made");
+    if !mains.contains(&first) {
+        mains.push(first);
+    }
+    // (Every other download's files that lie in this folder, wherever its own begins. One that failed has none to lose.)
+    let mut others: Vec<String> = Vec::new();
+    for o in rest.iter().filter(|o| s_of(o, "state").as_deref() != Some("failed")) {
+        let d = s_of(o, "dir").unwrap_or_default();
+        let mut fs = names_in(o.get("meta"), "made");
+        fs.extend(names_in(o.get("meta"), "parts"));
+        fs.push(first_file(o));
+        others.extend(fs.iter().filter(|f| !f.is_empty()).filter_map(|f| vf::inside(dir, &Path::new(&d).join(f).to_string_lossy(), cfg!(windows))));
+    }
+    let base = Path::new(dir);
+    let gone = vf::plan_delete(&mains, whole, &names_in(t.get("meta"), "parts"), &others, &|d| folder_names(&base.join(d)));
+    let mut folders: Vec<&str> = Vec::new();
+    for f in &gone {
+        let _ = std::fs::remove_file(base.join(f));
+        let d = vf::split_rel(f).0;
+        if !d.is_empty() && !folders.contains(&d) {
+            folders.push(d);
+        }
+    }
+    for d in folders {
+        // (Refused by the system while anything is left in it.)
+        let _ = std::fs::remove_dir(base.join(d));
+    }
 }
 
 /// ytdlp.cjs fileOf(id): the file, else the folder.
@@ -696,9 +850,10 @@ pub fn file_of(id: &str) -> String {
         None => return String::new(),
     };
     let dir = s_of(&t, "dir").unwrap_or_default();
-    match t.get("files").and_then(|f| f.get(0)).and_then(|f| f.get("path")).and_then(|p| p.as_str()) {
-        Some(p) => Path::new(&dir).join(p).to_string_lossy().into_owned(),
-        None => dir,
+    match first_file(&t) {
+        // (In the system's own separators: Explorer does not select «D:\\Videos\\List/T.mp4».)
+        f if !f.is_empty() => Path::new(&dir).join(f).components().collect::<PathBuf>().to_string_lossy().into_owned(),
+        _ => dir,
     }
 }
 

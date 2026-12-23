@@ -236,21 +236,22 @@ type FCache = Record<number, { at: number; eps: number[] }>;
 const strict = (s: string) => s.replace(/×/g, 'x').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 const loose = (s: string) => strict(s.replace(/\[[^\]]*\]|\([^)]*\)/g, ''));
 let index: Promise<{ title: string; path: string }[]> | null = null;
+const FILLER_MS = 10000;
 /** The filler episodes of a show (none for a sequel season: the list counts from the show's first episode). */
 export async function fillersOf(a: al.Anime): Promise<Set<number>> {
   let cache: FCache = {}; try { cache = JSON.parse(localStorage.getItem(FKEY) ?? '{}') as FCache; } catch { /* none */ }
   const had = cache[a.id]; if (had && Date.now() - had.at < 7 * 86400000) return new Set(had.eps);
   // The torrent-streaming app's list first (by AniList id, one small file for every show), then a filler-list site by title.
-  try { const r = await request('https://raw.githubusercontent.com/ThaUnknown/filler-scrape/master/filler.json'); if (r.status === 200) { const j = JSON.parse(r.body) as Record<string, number[]>; const eps = j[String(a.id)]; if (eps?.length) { cache[a.id] = { at: Date.now(), eps }; try { localStorage.setItem(FKEY, JSON.stringify(cache)); } catch { /* full */ } return new Set(eps); } } } catch { /* the other list */ }
+  try { const r = await request('https://raw.githubusercontent.com/ThaUnknown/filler-scrape/master/filler.json', { timeoutMs: FILLER_MS }); if (r.status === 200) { const j = JSON.parse(r.body) as Record<string, number[]>; const eps = j[String(a.id)]; if (eps?.length) { cache[a.id] = { at: Date.now(), eps }; try { localStorage.setItem(FKEY, JSON.stringify(cache)); } catch { /* full */ } return new Set(eps); } } } catch { /* the other list */ }
   const titles = al.titlesOf(a); if (titles.some((x) => (parseFilename(x).season ?? 1) > 1)) return new Set();
-  index ??= (async () => { const r = await request('https://www.animefillerlist.com/shows'); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); const doc = new DOMParser().parseFromString(r.body, 'text/html'); return Array.from(doc.querySelectorAll('#ShowList li a[href]')).map((x) => ({ title: (x.textContent ?? '').trim(), path: x.getAttribute('href') ?? '' })).filter((x) => x.title && x.path); })();
+  index ??= (async () => { const r = await request('https://www.animefillerlist.com/shows', { timeoutMs: FILLER_MS }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); const doc = new DOMParser().parseFromString(r.body, 'text/html'); return Array.from(doc.querySelectorAll('#ShowList li a[href]')).map((x) => ({ title: (x.textContent ?? '').trim(), path: x.getAttribute('href') ?? '' })).filter((x) => x.title && x.path); })();
   const shows = await index.catch((e) => { index = null; throw e; });
   const keys = new Set(titles.map(loose)); const strictKeys = new Set(titles.map(strict));
   const cands = shows.filter((s) => keys.has(loose(s.title))).sort((x, y) => (strictKeys.has(strict(y.title)) ? 1 : 0) - (strictKeys.has(strict(x.title)) ? 1 : 0));
   const best = cands[0] ?? shows.map((s) => ({ s, sc: Math.max(...titles.map((x) => similar(x, s.title))) })).filter((x) => x.sc >= 0.9).sort((p, q) => q.sc - p.sc)[0]?.s;
   let eps: number[] = [];
   if (best) {
-    const r = await request(new URL(best.path, 'https://www.animefillerlist.com/').href);
+    const r = await request(new URL(best.path, 'https://www.animefillerlist.com/').href, { timeoutMs: FILLER_MS }); if (r.status !== 200 && r.status !== 404) throw new Error(`HTTP ${r.status}`);
     if (r.status === 200) { const doc = new DOMParser().parseFromString(r.body, 'text/html'); eps = Array.from(doc.querySelectorAll('table.EpisodeList tr.filler td.Number')).map((x) => Number((x.textContent ?? '').trim())).filter((n) => n > 0); }
     if (a.episodes && eps.length && Math.max(...eps) > a.episodes) eps = [];
   }

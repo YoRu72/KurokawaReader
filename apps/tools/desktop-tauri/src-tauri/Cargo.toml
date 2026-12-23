@@ -46,6 +46,10 @@ flate2 = "1"
 # to another host, no cookie jar — so it names reqwest itself: the shared crate's "0.12", no feature of its own, no new
 # crate.)
 reqwest = { version = "0.12", default-features = false }
+# (Casting to a Chromecast, castlink.rs: TLS with a certificate the television signed itself, and a socket told which
+# network to ask. Both already in the build through reqwest and tokio: no new crate.)
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+socket2 = "0.6"
 
 # (Stage P3: the free space of a disk — statvfs; already in the build through Tauri.)
 [target.'cfg(unix)'.dependencies]

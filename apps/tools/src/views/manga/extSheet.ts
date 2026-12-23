@@ -8,18 +8,19 @@ import { extensionsOf, hostOf, insteadOf, isOn, isPinned, orderPins, setOn, setP
 import { langTag, UNKNOWN } from '../../manga/lang';
 import { mangaPrefs, readingLangs, setMangaPrefs } from '../../manga/prefs';
 import { passedAt } from '../../manga/siteCheck';
-import { face, fact, faultBlock, iso, langName, langsText, some, styles, switchRow, tellRepos, waitBlock, whyText } from './extUi';
+import { cap, face, fact, faultBlock, iso, langName, langsText, some, styles, switchRow, tellRepos, waitBlock, whyText } from './extUi';
 import { forgetSite, openSite } from './sitePage';
 
 const sourceLang = (s: EngineSource): string => { const l = langTag(s.lang); return l === UNKNOWN ? t('mangaExtMany') : langName(l, true); };
-const useful = (s: string): boolean => /^https?:/i.test(s);
+/** (A server of one's own is reached by its settings; the address it comes with is only an example.) */
+const useful = (s: EngineSource): boolean => /^https?:/i.test(s.home) && !s.ownServer;
 
 export function extensionSheet(e: Extension, all: readonly Extension[], repos: readonly EngineRepo[]): void {
   styles(); const sh = openSheet(e.name, t('close')); sh.el.classList.add('mx-sheet', 'mx-ext');
   const body: HTMLElement[] = []; const repo = repos.find((r) => r.id === e.repo || r.url === e.repo);
   const facts = h('div', { class: 'mx-facts' },
     e.warning === 'safe' ? null : fact('alert', t(e.warning === 'adult' ? 'mangaExtAdults' : 'mangaExtMixed')),
-    fact('globe', langsText(e.langs, { own: true, most: 6 })),
+    e.ownServer ? null : fact('globe', cap(langsText(e.langs, { own: true, most: 6 }))),
     fact('storage', repo ? h('bdi', null, repo.name) : t('mangaRepoOne'), t('version', { v: localDigits(e.version) })));
   if (!e.supported) {
     const other = insteadOf(e, all); body.push(h('div', { class: 'mx-note' }, icon('alert'), h('span', { class: 'mx-t', dir: 'auto' }, whyText(e.why))), facts);
@@ -27,7 +28,7 @@ export function extensionSheet(e: Extension, all: readonly Extension[], repos: r
     sh.body.append(...body); return;
   }
   const settings = e.prefs ? settingsBlock(e) : null; const more = e.sources.length > 1 ? sourcesBlock(e) : null;
-  const sites = [...new Map(e.sources.filter((s) => useful(s.home)).map((s) => [hostOf(s.home), s])).values()];
+  const sites = [...new Map(e.sources.filter(useful).map((s) => [hostOf(s.home), s])).values()];
   const act = (ic: string, label: string, run: (ev: Event) => void, sub?: string): HTMLElement => h('button', { type: 'button', class: 'mx-line mx-act', onclick: run }, icon(ic), h('span', { class: 'mx-t' }, h('b', null, label), sub ? h('small', { dir: 'auto' }, sub) : null));
   const which = (title: string, then: (s: EngineSource) => void) => (ev: Event): void => { if (sites.length === 1) then(sites[0]); else pickSheet(title, sites.map((s) => [s.id, hostOf(s.home)] as [string, string]), '', (id) => then(sites.find((s) => s.id === id)!), t('close'), ev); };
   const site = sites.length === 1 ? hostOf(sites[0].home) : ''; const kept = h('small', { class: 'mx-passed' }); const passed = (): void => { const at = site ? passedAt(site) : undefined; kept.hidden = !at; if (at) kept.replaceChildren(icon('check'), `${t('mangaSitePassed')} · ${formatRowDate(at)}`); }; passed();
@@ -85,7 +86,7 @@ function prefRow(id: string, p: EnginePref, server: boolean): HTMLElement {
 export function orderSheet(pinned: readonly Extension[]): void {
   styles(); const sh = openSheet(t('mangaExtPinned'), t('close')); sh.el.classList.add('mx-sheet', 'mx-order'); let list = [...pinned];
   const ro = reorderList({ listClass: 'mx-ro', rowClass: 'mx-ro-row', moveLabel: (n) => t('homeRowMove', { name: iso(n) }), move: (key, to) => { const from = list.findIndex((e) => e.pkg === key); const [x] = list.splice(from, 1); list.splice(to, 0, x); setMangaPrefs({ sources: orderPins(mangaPrefs().sources, list) }); draw(); } });
-  const draw = (): void => { ro.set(list.map((e) => ({ key: e.pkg, label: e.name, body: [face(e.name, e.icon), h('span', { class: 'mx-main' }, h('b', { dir: 'auto' }, e.name), h('small', { dir: 'auto' }, langsText(e.langs)))], tail: [iconButton('close', t('remove'), () => { setMangaPrefs({ sources: setPinned(mangaPrefs().sources, e, false) }); list = list.filter((x) => x !== e); if (list.length) draw(); else sh.close(); })] }))); };
+  const draw = (): void => { ro.set(list.map((e) => ({ key: e.pkg, label: e.name, body: [face(e.name, e.icon), h('span', { class: 'mx-main' }, h('b', { dir: 'auto' }, e.name), h('small', null, langsText(e.langs)))], tail: [iconButton('close', t('remove'), () => { setMangaPrefs({ sources: setPinned(mangaPrefs().sources, e, false) }); list = list.filter((x) => x !== e); if (list.length) draw(); else sh.close(); })] }))); };
   draw(); sh.body.append(h('p', { class: 'mx-hint' }, t('mangaExtPinHint')), ro.el);
 }
 /** The extension with this package, as it is now. */

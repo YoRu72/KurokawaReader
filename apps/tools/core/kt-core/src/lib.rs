@@ -17,7 +17,10 @@
 //!   arguments (P4)
 //! - videotools: yt-dlp / gallery-dl / ffmpeg rules — release files, versions, a replaced program checked and rolled
 //!   back, the argument lists, progress lines, the transcode stream's arguments, the bilingual subtitle (P5)
-//! - vidjson: a small JSON reader/writer and yt-dlp's `-J` / gallery-dl's `-j` answers shaped for the page (P5)
+//! - videofiles: what a video download leaves on the disk — names within the download folder, which files are its own,
+//!   the subtitles a site refused
+//! - vidjson: a small JSON reader/writer and gallery-dl's `-j` answers shaped for the page (P5); vidslim: yt-dlp's `-J`
+//!   made small for it
 pub mod engine_core;
 pub mod filejobs;
 pub mod fontnames;
@@ -29,8 +32,10 @@ pub mod dohproxy;
 // (Stage P4: torrent streaming and the local stream server.)
 pub mod streamlogic;
 // (Stage P5: the video tools.)
+pub mod videofiles;
 pub mod videotools;
 pub mod vidjson;
+pub mod vidslim;
 // (The screen translator on a computer: shortcuts, monitors and regions, the caption's and the popup's places, the
 // OCR answers read, pixels and a PNG, the screenshot portal — desktop/screentr.cjs's rules for the Tauri shell.)
 pub mod screenlogic;
@@ -87,3 +92,8 @@ pub mod savebytes;
 pub mod tempsweep;
 // (The computer's crash report for the next start: the panic hook, the running marker — the shell's main.rs.)
 pub mod crashlog;
+// (Tools 0.28: a file job's speed and time left — KtPace.java's twin; filejobs puts them in its progress events.)
+pub mod transferpace;
+// (Casting to a television: DLNA and Chromecast found, started and followed, and the home-network address they fetch
+// from — the PC's shell (castlink.rs) and kt-android's `cast.*` methods; stdroots/cast.rs is its test root.)
+pub mod cast;

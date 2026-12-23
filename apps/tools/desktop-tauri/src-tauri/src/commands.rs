@@ -303,7 +303,7 @@ pub async fn kt_write_bytes(o: Value) -> Result<Value, String> {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
     }
-    std::fs::write(&p, &bytes).map_err(|e| e.to_string())?;
+    files::write_over(std::path::Path::new(&p), &bytes).map_err(|e| e.to_string())?;
     Ok(json!({ "ok": true }))
 }
 
@@ -319,7 +319,7 @@ pub async fn kt_save_bytes(app: AppHandle, o: Value) -> Result<Value, String> {
     if let Some(d) = f.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    std::fs::write(&f, &bytes).map_err(|e| e.to_string())?;
+    files::write_over(&f, &bytes).map_err(|e| e.to_string())?;
     Ok(json!({ "path": lossy(&f) }))
 }
 

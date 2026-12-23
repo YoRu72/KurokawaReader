@@ -16,6 +16,8 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
   ok('a pattern valid only the old way («\\-», «a{») still works', run('x\\-y', 'a x-y b') === 'a  b' && run('a{', 'a{b') === 'b', [run('x\\-y', 'a x-y b'), run('a{', 'a{b')]);
   ok('a repeat inside a repeat refused («(a+)+$», «(\\w+\\s?)*x», «(.*)*»)', ['(a+)+$', '(\\w+\\s?)*x', '(.*)*', '(?:a|b+){2,}'].every((f) => R.patternOf({ id: 'x', find: f, replace: '', regex: true }) === null));
   ok('… while ordinary repeats are kept («(foo|bar)+», «\\d+(?:\\.\\d+)?», «[(+]+»)', ['(foo|bar)+', '\\d+(?:\\.\\d+)?', '[(+]+', '\\((ab)\\)+', '(a{2})+'].every((f) => R.patternOf({ id: 'x', find: f, replace: '', regex: true }) !== null));
+  R.saveTextRules([{ id: 'x', find: 'two', replace: '$& US$$' }]); const put = R.applyRulesTo('one two', R.rulesFor('b')); R.saveTextRules([]);
+  ok('words put in place of words go in as written («$&», «$$» are not signs)', put === 'one $& US$$', put);
   const t0 = Date.now(); run('(a+)+$', 'a'.repeat(40) + '!'); ok('… so a long line does not freeze the reader', Date.now() - t0 < 1000);
 }
 (async () => {

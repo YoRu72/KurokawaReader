@@ -21,6 +21,7 @@ import { newEpisodesRow } from './newEpisodes';
 import { offerUndo as undoOffer } from '../ui/undo';
 import { layout, isRanked, heroRowsOf, arrange, isHidden } from '../library/homeLayout';
 import { dedupeRows } from '../ui/rowDedupe';
+import { leftOut, enough, noteSeries, placesOf } from '../library/hideSeen';
 import { withoutAnime, detect as detectAnime } from '../tv/animeHide';
 import { genreLog } from '../tv/alerts';
 import { pickedForYou, hasTrackers } from '../tv/extras';
@@ -60,6 +61,13 @@ function heroItem(m: TvMeta): HeroItem {
 
 /** The Discover page drawn into `body`; what it answers lets go of what it watches (the genre tiles' observer). */
 export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: (p: { type: TvKind; cat: cm.Catalog; genre: string }) => void }): () => void {
+  // («Hide what I have watched»: what this drawing of the page leaves out — library/hideSeen.ts. A catalogue left short
+  // by it gives its next pages too.)
+  const done = leftOut('tv'); const left = (ms: TvMeta[]) => visible(ms).filter((m) => !done(m));
+  const titlesOf = async (type: TvKind, cat: cm.Catalog, genre?: string): Promise<{ metas: TvMeta[] }> => {
+    let r = await cm.catalog(type, cat, genre); let skip = r.metas.length;
+    return { metas: await enough(r.metas, left, async () => { if (!r.more) return []; r = await cm.catalog(type, cat, genre, skip); skip += r.metas.length; return r.metas; }) };
+  };
   const heroBox = h('div', { class: 'dc-hero-box' }, hero([]));
   const top = heroBox;
   const cont = rail(t('continueWatching'), 'history', { kind: 'cont', count: 3 }); cont.el.hidden = true; let drawCont = (): void => undefined;
@@ -101,12 +109,12 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   let heroPick: TvMeta[] = []; let heroSpot = layout().spotlight; const heroKnown = new Map<string, TvMeta>();
   // (The rows of titles: each asks its catalogue; the profile can give each the Top-10 numerals and choose which feed the hero.)
   type TitleRow = { key: string; r: ReturnType<typeof rail>; ask: () => Promise<{ metas: TvMeta[] }>; ranked: boolean };
-  const titleRows: TitleRow[] = [...rows.map((x) => ({ key: x.key, r: x.r, ask: () => cm.catalog(x.type, x.cat, x.genre), ranked: !!x.rank })), { key: 'anim', r: anim, ask: () => cm.catalog('movie', 'top', 'Animation'), ranked: false }];
+  const titleRows: TitleRow[] = [...rows.map((x) => ({ key: x.key, r: x.r, ask: () => titlesOf(x.type, x.cat, x.genre), ranked: !!x.rank })), { key: 'anim', r: anim, ask: () => titlesOf('movie', 'top', 'Animation'), ranked: false }];
   const rankedOf = (x: TitleRow) => isRanked('tv', x.key, x.ranked);
   const chosen = heroRowsOf('tv', titleRows.map((x) => x.key)); const heroKeys = chosen.length ? chosen : [rows[0].key, rows[1].key];
   let heroCats: { key: string; items: TvMeta[] }[] = []; let heroIds = new Set<string>();
   const pickHero = () => {
-    heroPick = pickHeroItems(heroCats.map((c) => ({ key: c.key, items: withoutAnime(c.items) })), { id: (x) => x.id, art: (x) => !!x.background, unreleased, ...(chosen.length ? { source: chosen } : {}) });
+    heroPick = pickHeroItems(heroCats.map((c) => ({ key: c.key, items: withoutAnime(c.items).filter((m) => !done(m)) })), { id: (x) => x.id, art: (x) => !!x.background, unreleased, ...(chosen.length ? { source: chosen } : {}) });
     heroIds = new Set(layout().hero ? (layout().spotlight ? heroPick : heroPick.slice(0, 1)).map((x) => x.id) : []);
   };
   // (The spotlight on: the hero turns through the titles and follows the rows; off: the first title alone.)
@@ -123,11 +131,11 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
     if (!o.live()) return;
     const order = arrange('tv', homeRows.map((r) => r.key), 'cont');
     const list = titleRows.filter((x) => got.has(x.key)).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
-    const ded = dedupeRows(list.filter((x) => !(isPc() && isHidden('tv', x.key))).map((x) => ({ key: x.key, items: visible(got.get(x.key)!), keep: rankedOf(x) })), (m) => m.id, heroIds);
+    const ded = dedupeRows(list.filter((x) => !(isPc() && isHidden('tv', x.key))).map((x) => ({ key: x.key, items: left(got.get(x.key)!), keep: rankedOf(x) })), (m) => m.id, heroIds);
     let face = false;
     for (const x of list) {
-      const ms = (ded.get(x.key) ?? visible(got.get(x.key)!)).slice(0, 24); const rk = rankedOf(x); x.r.el.classList.toggle('dc-ranked', rk); face ||= rk;
-      x.r.fill(ms.map((m, i) => card(m, rk ? `#${localDigits(i + 1)}` : undefined, rk && i < 3)));
+      const ms = (ded.get(x.key) ?? left(got.get(x.key)!)).slice(0, 24); const rk = rankedOf(x); const at = placesOf(visible(got.get(x.key)!)); x.r.el.classList.toggle('dc-ranked', rk); face ||= rk;
+      x.r.fill(ms.map((m) => { const i = at.get(m.id) ?? 0; return card(m, rk ? `#${localDigits(i + 1)}` : undefined, rk && i < 3); }));
     }
     // (Harbor's movie and series Top 10: the rank numbers in its rank face, --font-rank — fetched once, the app's font meanwhile.)
     if (face) void import('../theme/displayFaces').then((m) => m.ensureFace('rank'));
@@ -175,7 +183,7 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   const surprise = h('div', { class: 'dc-surprise-box' }); void import('./surprise').then((m) => { if (o.live()) surprise.replaceChildren(m.tvSurprise({ hide: (ms) => visible(ms) })); });
   rows[1].r.el.after(surprise); homeRows.splice(homeRows.findIndex((r) => r.key === rows[1].key) + 1, 0, { key: 'surprise', el: surprise, label: t('hlSurprise') }); layoutNow();
   // ---- with the reader's own database key: the discovery queue, trending, the day's moods, their genres and languages (views/tvFeed.ts)
-  if (getSettings().pluginTmdbKey) void import('./tvFeed').then((F) => { if (!o.live()) return; const el = F.feedRows(o.live); rows[0].r.el.after(el); homeRows.splice(homeRows.findIndex((r) => r.key === rows[0].key) + 1, 0, { key: 'tmdb', el, label: t('tmForYou') }); layoutNow(); }).catch(() => undefined);
+  if (getSettings().pluginTmdbKey) void import('./tvFeed').then((F) => { if (!o.live()) return; const el = F.feedRows(o.live, done); rows[0].r.el.after(el); homeRows.splice(homeRows.findIndex((r) => r.key === rows[0].key) + 1, 0, { key: 'tmdb', el, label: t('tmForYou') }); layoutNow(); }).catch(() => undefined);
 
   // ---- continue watching (the profile's choices: on or off, the share watched, «Next episode up», what was taken off):
   // what the player left part-watched, the next episode after one finished, then the next episode of the series being
@@ -186,9 +194,10 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
     const hist = history(); const last = new Map<string, number>(); const bump = (id: string, at: number) => last.set(id, Math.max(last.get(id) ?? 0, at));
     for (const [k, at] of Object.entries(seen())) if (k.includes(':')) bump(k.split(':')[0], at);
     for (const m of hist) if (m.imdbId && m.season !== undefined) bump(m.imdbId, m.at);
+    const page = (id: string) => cm.meta('series', id).then((m) => noteSeries(m)); // (its episodes all seen: noted — library/hideSeen.ts)
     // ---- «New episodes»: what came out since each series being watched was last watched (cwMore.ts)
     const series = [...new Set([...watchingIds().slice(0, 20), ...hist.filter((m) => m.imdbId && m.season !== undefined).map((m) => m.imdbId!)])].slice(0, 24);
-    void Promise.all(series.map((id) => newEpisodesFor(id, last.get(id) ?? Date.now(), (x) => cm.meta('series', x), isSeen).catch(() => [] as NewEp[]))).then((lists) => { if (o.live()) newEps.show(lists.flat()); });
+    void Promise.all(series.map((id) => newEpisodesFor(id, last.get(id) ?? Date.now(), page, isSeen).catch(() => [] as NewEp[]))).then((lists) => { if (o.live()) newEps.show(lists.flat()); });
     if (!cwPrefs().on) return;
     type Slot = { at: number; show: string; make: () => Promise<HTMLElement | null> };
     const slots: Slot[] = []; const had = new Set<string>();
@@ -203,12 +212,12 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
     for (const e of entries) {
       const m = e.m; const id = m.imdbId!; had.add(id); const type: TvKind = m.season !== undefined ? 'series' : 'movie'; const off = removedNow[e.show]; const isOff = !!off && off >= m.at;
       if (e.kind === 'part') { if (!isOff) slots.push({ at: m.at, show: e.show, make: async () => withMenu(continueCard({ image: frames.get(m.key) ?? m.cover, title: m.show ?? '', line: m.season !== undefined && m.episode !== undefined ? `S${localDigits(m.season)} E${localDigits(m.episode)}` : undefined, chip: t('timeLeft', { t: countMinutes(Math.max(1, Math.round((m.duration - m.pos) / 60))) }), progress: m.pos / m.duration, onClick: () => navigate(`/tv/${type}/${id}`) }), { kind: 'tv', id, type, name: m.show ?? id }, () => [...streamLinkRow(m.key), ...menu(e.show, { id, type, name: m.show ?? id })]) }); }
-      else slots.push({ at: m.at, show: e.show, make: async () => { const x = await cm.meta('series', id); const nx = nextOf(x, m.season ?? 0, m.episode ?? 0); if (!nx) return null; if (isOff) { if (!resurfaces(nx, off)) return null; putBack(e.show); } return nextCard(x, id, e.show, nx); } });
+      else slots.push({ at: m.at, show: e.show, make: async () => { const x = await page(id); const nx = nextOf(x, m.season ?? 0, m.episode ?? 0); if (!nx) return null; if (isOff) { if (!resurfaces(nx, off)) return null; putBack(e.show); } return nextCard(x, id, e.show, nx); } });
     }
     if (cwPrefs().nextUp) {
       for (const id of watchingIds().slice(0, 12)) {
         if (had.has(id)) continue; const at = last.get(id) ?? 0; const show = `tv:${id}`; const off = removedNow[show]; const isOff = !!off && off >= at;
-        slots.push({ at, show, make: async () => { const m = await cm.meta('series', id); const ls = lastSeen(m); const nx = ls ? nextOf(m, ls.season, ls.episode) : nextOf(m, 0, 0); if (!nx) return null; if (isOff) { if (!resurfaces(nx, off)) return null; putBack(show); } return nextCard(m, id, show, nx); } });
+        slots.push({ at, show, make: async () => { const m = await page(id); const ls = lastSeen(m); const nx = ls ? nextOf(m, ls.season, ls.episode) : nextOf(m, 0, 0); if (!nx) return null; if (isOff) { if (!resurfaces(nx, off)) return null; putBack(show); } return nextCard(m, id, show, nx); } });
       }
     }
     slots.sort((a, b) => b.at - a.at);
@@ -251,7 +260,7 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
       const load = async () => {
         more.disabled = true;
         try {
-          if (shown >= cards.length) { const got = await pg.next(); if (!o.live()) return; cards.push(...visible(got).map((m) => card(m))); }
+          if (shown >= cards.length) { const got = await enough(await pg.next(), left, () => pg.next()); if (!o.live()) return; cards.push(...left(got).map((m) => card(m))); }
           if (!cards.length) { r.el.hidden = true; return; }
           shown = Math.min(cards.length, shown + 18); r.fill(pg.done && shown >= cards.length ? cards : [...cards.slice(0, shown), more]);
         }

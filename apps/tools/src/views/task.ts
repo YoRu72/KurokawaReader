@@ -3,6 +3,7 @@
 // the connections at work beside the speed chart (Now · Average · Peak · Time left); its files (each to download,
 // skip or put first), Info, the log; and what can be done with it.
 import { swarmCard } from './swarm';
+import { missedNote } from '../downloads/subsMissed';
 import { filesCard, type FilesCard } from './taskFiles';
 import { canArchive, isArchiveName } from '../archives';
 import { h, icon, iconButton, toast, openSheet } from '../ui/dom';
@@ -86,9 +87,9 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     // (Renamed — the extension too — once it is here: the file on disk follows.)
     if (x.state === 'done' && eng.rename) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('./folder').then((m) => m.renameSheet(x)) }, icon('pen'), t('rename')));
     if (x.state === 'done' && x.dir && !x.dir.startsWith('content:') && x.kind !== 'torrent') {
-      const fp = `${x.dir.replace(/[\\/]$/, '')}/${name}`;
+      const fp = x.kind === 'video' && mainPath ? mainPath : `${x.dir.replace(/[\\/]$/, '')}/${name}`;
       acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../downloads/prism').then((m) => m.verifySheet(fp)) }, icon('check'), t('verifyTitle')));
-      void import('./convert').then((m) => { if (m.canConvert() && m.kindOf(name)) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.convertSheet(fp, 'convert') }, icon('convert'), t('convertTitle')), h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.convertSheet(fp, 'shrink') }, icon('archive'), t('shrinkTitle'))); });
+      void import('./convert').then((m) => { if (m.canConvert() && m.kindOf(fp)) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.convertSheet(fp, 'convert') }, icon('convert'), t('convertTitle')), h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.convertSheet(fp, 'shrink') }, icon('archive'), t('shrinkTitle'))); });
     }
     if (x.state === 'done' && x.kind !== 'torrent' && x.dir && !x.dir.startsWith('content:') && isArchiveName(name) && canArchive()) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('./archiveBrowse').then((m) => m.browseArchive(`${x.dir.replace(/[\\/]$/, '')}/${name}`)) }, icon('folder'), t('archiveBrowse')));
     // (Shared to another app — Android's share sheet —, the page it came from opened again, a note of one's own.)
@@ -103,7 +104,7 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     const panel = h('section', { class: 'card kt-panel' },
       x.kind !== 'torrent' ? h('div', { class: 'kt-conn' }, h('div', { class: 'kt-ph' }, t('connectionsTitle')), lanes(x)) : null,
       speedChart(hst, x));
-    body.replaceChildren(readyEl(x), hero, h('section', { class: 'card' }, meter(x), fileMap(x), tidyLine(x, draw), x.state === 'failed' && x.error ? h('div', { class: 'plan-note bad task-error' }, h('p', { class: 'err-line', dir: 'auto' }, x.kind === 'video' ? failureOf(x.error, 'video')?.text ?? errorText(x.error) : errorText(x.error)), (x.kind === 'video' || plainEngineError(x.error)) && !hideRaw(x.error) ? h('p', { class: 'err-raw src', dir: 'ltr' }, x.error) : null, /^HTTP (401|403|410)$/.test(x.error) && x.kind === 'http' ? h('span', { class: 'err-actions expired-acts' },
+    body.replaceChildren(readyEl(x), hero, h('section', { class: 'card' }, meter(x), fileMap(x), tidyLine(x, draw), missedNote(x), x.state === 'failed' && x.error ? h('div', { class: 'plan-note bad task-error' }, h('p', { class: 'err-line', dir: 'auto' }, x.kind === 'video' ? failureOf(x.error, 'video')?.text ?? errorText(x.error) : errorText(x.error)), (x.kind === 'video' || plainEngineError(x.error)) && !hideRaw(x.error) ? h('p', { class: 'err-raw src', dir: 'ltr' }, x.error) : null, /^HTTP (401|403|410)$/.test(x.error) && x.kind === 'http' ? h('span', { class: 'err-actions expired-acts' },
         h('small', { class: 'src' }, t('errExpiredHint')),
         h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'relink', onclick: () => void import('../browser').then((m) => m.relinkFromBrowser(x)) }, icon('globe'), t('relinkBrowser')),
         h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'paste', onclick: () => void import('./downloadsMenu').then((m) => m.newUrlSheet(x)) }, icon('link'), t('newUrl'))) : x.error === 'noFolderAccess' ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./folderAccess').then(async (m) => { if (await m.ensureFolderAccess(x.dir)) await getEngine().resume(x.id).catch(() => undefined); }) }, icon('key'), t('folderFix')) : (x.error === 'page' || (isCut(x.error) && !CERT.test(x.error))) && x.source.url ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../browser').then((m) => m.openBrowser(x.source.url!)) }, icon('globe'), t('openInBrowser')) : remedies(x)) : null, hlsLine, limitRow, acts),

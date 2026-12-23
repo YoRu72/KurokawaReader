@@ -33,6 +33,8 @@ export interface StageSource {
   move?(ids: string[], before: string | null): Promise<unknown>;
   /** To the front of the line, or to its end. */
   edge?(ids: string[], front: boolean): Promise<unknown>;
+  /** All that waits put in order: by number or by date, last first when `down`. */
+  sort?(by: 'number' | 'date', down: boolean): Promise<unknown>;
   page?(g: Group): string | null;
   /** Shows the page of the site these wait for. */
   openSite?(site: string): Promise<unknown>;
@@ -95,6 +97,11 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     if (w.some((x) => !held(x))) row('pause', t('pause'), () => act(src!.pause(ids(w.filter((x) => !held(x))))));
     if (w.some((x) => held(x) && x.why !== 'site')) row('play', t('resume'), () => act(src!.resume(ids(w.filter((x) => held(x) && x.why !== 'site')))));
     row('trash', t('delete'), () => take(xs, `${g.title} · ${countOf(section, xs.length)}`), 'danger');
+  };
+
+  const sortMenu = (e: Event): void => {
+    const sh = openSheet(t('sortBy'), t('close'), { at: e, menu: true } as Parameters<typeof openSheet>[2]); sh.el.classList.add('stg-menu');
+    for (const [label, by, down] of [[t('stgSortUp'), 'number', false], [t('stgSortDown'), 'number', true], [t('stgSortNew'), 'date', true], [t('stgSortOld'), 'date', false]] as const) sh.body.append(h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); act(src?.sort?.(by, down)); } }, h('span', { class: 'grow' }, label)));
   };
 
   /* ---------- what each line says ---------- */
@@ -225,6 +232,7 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     if (shown.length) { if (s === 'ready') add(t('stgUsed', { size: formatBytes(bytes) })); else if (s === 'downloading') { if (speed) add(t('perSecond', { n: formatBytes(speed) })); } else add(size(bytes, true)); if (free >= 0) add(t('stgFree', { size: formatBytes(free) }), s === 'waiting' && free < bytes ? 'why' : ''); }
     const btns: Node[] = []; const word = (id: string, ic: string, label: string, run: () => void) => btns.push(h('button', { type: 'button', class: 'btn text small', 'data-act': id, onclick: run }, icon(ic), h('span', null, label)));
     if (s !== 'ready' && shown.length > 1) { const on = shown.filter((x) => !held(x)), offX = shown.filter((x) => held(x) && x.why !== 'site'); if (on.length) word('all', 'pause', t('pauseAll'), () => act(src!.pause(ids(shown.filter((x) => !held(x)))))); else if (offX.length) word('all', 'play', t('resumeAll'), () => act(src!.resume(ids(offX)))); }
+    if (s === 'waiting' && src?.sort && shown.length > 1) { const b = iconButton('sort', t('sortBy'), sortMenu); b.dataset.act = 'sort'; btns.push(b); }
     if (s === 'ready') { const seen = shown.filter((x) => x.seen); if (seen.length > 1) word('sweep', 'trash', words.sweep(localDigits(seen.length)), () => take(seen, countOf(section, seen.length))); }
     if (src?.options) { const b = iconButton('settings', t('stgOptions'), (e) => src!.options!(e)); b.dataset.act = 'options'; btns.push(b); }
     const key = JSON.stringify([s, say.map((x) => x.textContent), btns.map((b) => (b as HTMLElement).dataset.act! + b.textContent)]); if (bar.dataset.key === key) return; bar.dataset.key = key;

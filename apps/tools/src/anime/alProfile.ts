@@ -312,7 +312,7 @@ export async function change(o: Op): Promise<{ sent: boolean; v?: unknown }> {
   }
 }
 let opsTm = 0; let flushing = false;
-function opsLater(): void { if (navigator.onLine === false) return; window.clearTimeout(opsTm); opsTm = window.setTimeout(() => void flushOps(), Math.max(2000, al.alQueue.paused() + 500)); }
+function opsLater(): void { if (navigator.onLine === false) return; window.clearTimeout(opsTm); opsTm = window.setTimeout(() => void flushOps(), Math.max(2000, Math.max(al.alQueue.paused(), al.alQueue.heldFor(0)) + 500)); }
 /** The kept changes sent, in the order made. */
 export async function flushOps(): Promise<void> {
   if (flushing || !al.linked()) return; const v = pendingOps(); if (!v.length) return;

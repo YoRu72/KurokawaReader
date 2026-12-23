@@ -4,7 +4,7 @@
 import { h, icon, iconButton, openSheet, patchKids, toast } from '../../ui/dom';
 import { vgrid, type VGridEl } from '../../ui/vgrid';
 import { offerUndo } from '../../ui/undo';
-import { navigate } from '../../router';
+import { back, navigate } from '../../router';
 import { t, formatRowDate } from '../../i18n';
 import { mangaEngine, MANGA_WAITING, type EngineRepo, type EngineSource, type MangaEngine } from '../../manga/engine';
 import { extensionsOf, findExtensions, groupExtensions, isOn, setOn, type Extension, type ExtGroup } from '../../manga/extList';
@@ -12,9 +12,9 @@ import { mangaPrefs, readingLangs, setMangaPrefs } from '../../manga/prefs';
 import { adultOn, onPolicyChange, sourcesAllowed } from '../../manga/policy';
 import { keyText, repoCounts, repoFault, repoPlace } from '../../manga/repos';
 import { addRepoSheet } from './addRepo';
-import { countExt, face, fact, faultBlock, iso, isPc, langName, langsText, langWords, num, readyEngine, repoLine, REPOS_CHANGED, some, styles, tellRepos, toggle, waitBlock, whyText, type Key } from './extUi';
+import { cap, countExt, face, fact, faultBlock, iso, isPc, langName, langsText, langWords, num, readyEngine, repoLine, REPOS_CHANGED, some, styles, tellRepos, toggle, waitBlock, whyText, type Key } from './extUi';
 import { extensionOf, extensionSheet, orderSheet } from './extSheet';
-import { waitingSheet, waitsOf } from './sitePage';
+import { sitesWaiting, waitingSheet } from './waitingSheet';
 
 /** What was open and looked for stays while the app runs. */
 const kept = { q: '', open: new Set<string>() };
@@ -34,14 +34,14 @@ export function render(host: HTMLElement, at?: string): () => void {
   const toRepos = h('button', { type: 'button', class: 'mx-card mx-torepos', onclick: () => navigate(REPOS) });
   const repoBox = h('div', { class: 'mx-repos' });
   const find = h('input', { type: 'search', class: 'mx-q', placeholder: t('mangaExtFind'), 'aria-label': t('mangaExtFind'), value: kept.q, autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search' }) as HTMLInputElement;
-  const clear = iconButton('close', t('close'), () => { find.value = ''; search(); find.focus(); }); clear.classList.add('mx-clear');
+  const clear = iconButton('close', t('clearField'), () => { find.value = ''; search(); find.focus(); }); clear.classList.add('mx-clear');
   const list = h('div', { class: 'mx-list' });
 
   /* ----- extensions ----- */
   const row = (inLang: boolean) => (e: Extension): HTMLElement => {
     const own = s.repos?.find((r) => !r.builtIn && (r.id === e.repo || r.url === e.repo)); const bits = [e.host || (e.ownServer ? t('mangaExtOwnFor') : ''), inLang && e.langs.length === 1 ? '' : e.ownServer ? '' : langsText(e.langs), own ? own.name : ''].filter(Boolean);
     return h('div', { class: `mx-row mx-extension${e.supported ? '' : ' no'}`, 'data-key': `${e.pkg}|${inLang}`, 'data-pkg': e.pkg },
-      h('button', { type: 'button', class: 'mx-open', onclick: () => extensionSheet(extensionOf(s.sources, e.pkg) ?? e, s.exts, s.repos ?? []) }, face(e.name, e.icon), h('span', { class: 'mx-main' }, h('b', null, h('bdi', null, e.name), e.warning === 'adult' ? h('span', { class: 'mx-badge' }, '18+') : null), h('small', { dir: 'auto' }, e.supported ? bits.map(iso).join(' · ') : whyText(e.why)))),
+      h('button', { type: 'button', class: 'mx-open', onclick: () => extensionSheet(extensionOf(s.sources, e.pkg) ?? e, s.exts, s.repos ?? []) }, face(e.name, e.icon), h('span', { class: 'mx-main' }, h('b', null, h('bdi', null, e.name), e.warning === 'adult' ? h('span', { class: 'mx-badge' }, '18+') : null), h('small', null, e.supported ? bits.map(iso).join(' · ') : whyText(e.why)))),
       e.supported ? toggle(e.name, isOn(e, mangaPrefs().off), (on) => { setMangaPrefs({ off: setOn(mangaPrefs().off, e, on) }); }) : null);
   };
   const grids = new Map<string, VGridEl<Extension>>();
@@ -83,7 +83,7 @@ export function render(host: HTMLElement, at?: string): () => void {
     sh.body.append(...some(r.error ? h('div', { class: 'mx-note bad' }, icon('alert'), h('span', { class: 'mx-t', dir: 'auto' }, faultText(r))) : null,
       h('div', { class: 'mx-facts' },
         c.all ? fact('puzzle', h('span', null, countExt(c.all), adult && r.adult ? h('span', { class: 'mx-badge' }, `18+ · ${num(r.adult)}`) : null), c.only ? t('mangaExtOnly', { n: num(c.only) }) : null) : null,
-        r.langs.length ? fact('globe', langsText(r.langs, { own: true, most: 4 }), r.ownServer ? t('mangaExtOwnFor') : null) : null,
+        r.langs.length ? fact('globe', cap(langsText(r.langs, { own: true, most: 4 })), r.ownServer ? t('mangaExtOwnFor') : null) : null,
         fact('link', h('bdi', { dir: 'ltr', class: 'mx-url' }, r.url.replace(/^https:\/\//, ''))),
         fact('key', h('bdi', { dir: 'ltr', class: 'mx-key' }, keyText(r.key, true)), t('mangaSignedNote')),
         r.at ? fact('refresh', t('mangaRepoChecked', { when: formatRowDate(r.at) })) : null),
@@ -97,14 +97,14 @@ export function render(host: HTMLElement, at?: string): () => void {
   const repoRow = (r: EngineRepo, most: boolean): HTMLElement => {
     const key = r.error?.kind === 'key-changed'; const bad = !!r.error && r.on;
     return h('div', { class: `mx-row mx-reporow${bad ? ' bad' : ''}`, 'data-key': r.id, 'data-repo': r.id },
-      h('button', { type: 'button', class: 'mx-open', onclick: () => repoSheet(r) }, face(r.name), h('span', { class: 'mx-main' }, h('b', { dir: 'auto' }, r.name), h('small', { dir: 'auto' }, bad ? faultText(r) : repoLine(r, most)))),
+      h('button', { type: 'button', class: 'mx-open', onclick: () => repoSheet(r) }, face(r.name), h('span', { class: 'mx-main' }, h('b', { dir: 'auto' }, r.name), h('small', null, bad ? faultText(r) : repoLine(r, most)))),
       r.builtIn ? null : iconButton('more', `${t('mangaRepoOne')} ${r.name}`, (e) => repoMenu(e, r)),
       toggle(r.name, r.on, (on) => setRepo(r, on)),
-      key && r.on ? h('button', { type: 'button', class: 'btn tonal small mx-lookagain', onclick: () => addRepoSheet(r.url) }, t('mangaRepoLook')) : null);
+      key && r.on ? h('div', { class: 'mx-under' }, h('button', { type: 'button', class: 'btn tonal small mx-lookagain', onclick: () => addRepoSheet(r.url) }, t('mangaRepoLook'))) : null);
   };
   function drawRepos(): void {
     if (!onRepos && !pc) {
-      const n = s.repos?.filter((r) => r.on).length ?? 0; toRepos.replaceChildren(icon('storage'), h('span', { class: 'mx-t' }, h('b', null, t('mangaRepos')), h('small', { dir: 'auto' }, s.repos?.filter((r) => r.on && shown(r)).map((r) => iso(r.name)).join(' · ') || t('mangaExtNone'))), n ? h('span', { class: 'mx-n' }, num(n)) : '', icon('chevronRight')); toRepos.hidden = !s.repos; return;
+      const n = s.repos?.filter((r) => r.on).length ?? 0; toRepos.replaceChildren(icon('storage'), h('span', { class: 'mx-t' }, h('b', null, t('mangaRepos')), h('small', null, s.repos?.filter((r) => r.on && shown(r)).map((r) => iso(r.name)).join(' · ') || t('mangaExtNone'))), n ? h('span', { class: 'mx-n' }, num(n)) : '', icon('chevronRight')); toRepos.hidden = !s.repos; return;
     }
     if (!s.repos) { repoBox.replaceChildren(s.fault ? faultBlock(t('mangaExtFailed'), () => void load()) : waitBlock(t('mangaExtStarting'))); return; }
     const mine = s.repos.filter((r) => !r.builtIn), built = s.repos.filter((r) => r.builtIn && shown(r)); const most = built.reduce<EngineRepo | null>((a, r) => (!a || r.extensions > a.extensions ? r : a), null);
@@ -124,21 +124,24 @@ export function render(host: HTMLElement, at?: string): () => void {
       const [repos, sources] = await Promise.all([engine.repos(), engine.sources()]); if (gone || mine !== turn) return; s.repos = repos; s.sources = sources; s.busy = false; settle(); void waits();
     } catch { if (gone || mine !== turn) return; s.busy = false; s.fault = true; drawList(); drawRepos(); }
   }
-  async function waits(): Promise<void> { const w = await mangaEngine()?.waiting().catch(() => []) ?? []; if (gone) return; s.waits = waitsOf(w, s.sources).length; drawWait(); }
+  async function waits(): Promise<void> { const w = await mangaEngine()?.waiting().catch(() => []) ?? []; if (gone) return; s.waits = sitesWaiting(w, s.sources).filter((x) => !x.rest).length; drawWait(); }
   const onWait = (): void => void waits(); const onRepo = (): void => void load();
   const off = onPolicyChange(() => {
     if (gone || !s.repos) return; if (look() !== last) { settle(); void waits(); return; }
     // (Only something switched on or off: the rows here follow, nothing moves.)
-    const p = mangaPrefs(); const by = new Map(s.exts.map((e) => [e.pkg, e])); list.querySelectorAll<HTMLElement>('.mx-extension').forEach((el) => { const e = by.get(el.dataset.pkg!); const i = el.querySelector<HTMLInputElement>('.mx-switch'); if (e && i) { i.checked = isOn(e, p.off); i.toggleAttribute('checked', i.checked); } });
+    const p = mangaPrefs(); const by = new Map(s.exts.map((e) => [e.pkg, e])); list.querySelectorAll<HTMLElement>('.mx-extension').forEach((el) => { const e = by.get(el.dataset.pkg!); const i = el.querySelector<HTMLInputElement>('.mx-switch'); if (e && i) { i.checked = isOn(e, p.off); i.toggleAttribute('checked', i.checked); } }); void waits();
   });
   window.addEventListener(MANGA_WAITING, onWait); window.addEventListener(REPOS_CHANGED, onRepo);
+  // (Ctrl+F on a computer: this list's own search, wherever in the section one is.)
+  const view = host.closest<HTMLElement>('.view') ?? host; const onKey = (e: KeyboardEvent): void => { if (e.key.toLowerCase() === 'f' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && find.isConnected) { e.preventDefault(); find.focus(); find.select(); } };
+  if (pc) view.addEventListener('keydown', onKey);
 
   /* ----- the page ----- */
   const bar = h('div', { class: 'mx-bar' }, h('label', { class: 'mx-find' }, icon('search'), find, clear));
-  if (onRepos) root.append(h('header', { class: 'topbar mx-top' }, iconButton('back', t('back'), () => navigate(HOME)), h('h2', { class: 'title' }, t('mangaRepos')), iconButton('search', t('mangaExtFind'), () => { try { sessionStorage.setItem('kt.mx.find', '1'); } catch { /* not kept */ } navigate(HOME); })), h('div', { class: 'mx-in' }, note, wait, repoBox));
+  if (onRepos) root.append(h('header', { class: 'topbar mx-top' }, iconButton('back', t('back'), () => back(HOME)), h('h2', { class: 'title' }, t('mangaRepos')), iconButton('search', t('mangaExtFind'), () => { try { sessionStorage.setItem('kt.mx.find', '1'); } catch { /* not kept */ } navigate(HOME); })), h('div', { class: 'mx-in' }, note, wait, repoBox));
   else if (pc) root.append(h('div', { class: 'mx-main-col' }, bar, list), h('aside', { class: 'mx-side' }, note, wait, repoBox));
   else root.append(h('div', { class: 'mx-in' }, note, wait, toRepos, bar, list));
   toRepos.hidden = true; host.append(root); drawList(); drawRepos(); void load();
   if (wantFind && !onRepos) requestAnimationFrame(() => { bar.scrollIntoView({ block: 'start' }); find.focus({ preventScroll: true }); });
-  return () => { gone = true; clearTimeout(typing); off(); window.removeEventListener(MANGA_WAITING, onWait); window.removeEventListener(REPOS_CHANGED, onRepo); root.remove(); };
+  return () => { gone = true; clearTimeout(typing); off(); window.removeEventListener(MANGA_WAITING, onWait); view.removeEventListener('keydown', onKey); window.removeEventListener(REPOS_CHANGED, onRepo); root.remove(); };
 }

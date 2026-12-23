@@ -8,17 +8,21 @@ const STORE = 'entries';
 export type IdbCacheEntry = { at: number; data: unknown };
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
+// (An opening refused — another window held it, the device was short of room — is not the last word: tried again by the
+// next call after a few seconds.)
+const AGAIN_MS = 5000; let refusedAt = -1e12;
 
 function openDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve) => {
-    let request: IDBOpenDBRequest;
-    try { request = indexedDB.open(DB_NAME, DB_VERSION); } catch { resolve(null); return; }
+  if (Date.now() - refusedAt < AGAIN_MS) return Promise.resolve(null);
+  const mine: Promise<IDBDatabase | null> = dbPromise = new Promise((resolve) => {
+    let request: IDBOpenDBRequest; const no = () => { refusedAt = Date.now(); if (dbPromise === mine) dbPromise = null; resolve(null); };
+    try { request = indexedDB.open(DB_NAME, DB_VERSION); } catch { queueMicrotask(no); return; }
     request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE); };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => resolve(null);
-    request.onblocked = () => resolve(null);
+    request.onsuccess = () => { const db = request.result; const gone = () => { dbPromise = null; }; db.onclose = gone; db.onversionchange = () => { gone(); db.close(); }; dbPromise = Promise.resolve(db); resolve(db); };
+    request.onerror = no;
+    request.onblocked = no;
   });
   return dbPromise;
 }
@@ -27,7 +31,8 @@ function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRe
   return openDb().then((db) => new Promise<T | null>((resolve) => {
     if (!db) { resolve(null); return; }
     let request: IDBRequest;
-    try { request = work(db.transaction(STORE, mode).objectStore(STORE)); } catch { resolve(null); return; }
+    // (A store out of room ends the whole transaction, not only the request.)
+    try { const tx = db.transaction(STORE, mode); tx.onabort = () => resolve(null); request = work(tx.objectStore(STORE)); } catch { resolve(null); return; }
     request.onsuccess = () => resolve(request.result as T);
     request.onerror = () => resolve(null);
   }));
@@ -38,7 +43,7 @@ export function idbCacheAll(): Promise<Map<string, IdbCacheEntry> | null> {
   return openDb().then((db) => new Promise((resolve) => {
     if (!db) { resolve(null); return; }
     try {
-      const out = new Map<string, IdbCacheEntry>(); const req = db.transaction(STORE, 'readonly').objectStore(STORE).openCursor();
+      const out = new Map<string, IdbCacheEntry>(); const tx = db.transaction(STORE, 'readonly'); tx.onabort = () => resolve(null); const req = tx.objectStore(STORE).openCursor();
       req.onsuccess = () => { const cursor = req.result; if (!cursor) { resolve(out); return; } out.set(String(cursor.key), cursor.value as IdbCacheEntry); cursor.continue(); };
       req.onerror = () => resolve(null);
     } catch { resolve(null); }
