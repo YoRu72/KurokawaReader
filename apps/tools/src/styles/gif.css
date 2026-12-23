@@ -1,6 +1,8 @@
 /* GIF — the add-on's section (src/gif): loaded with it. The app's own tokens only. */
 .gif-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; padding: 0 16px 16px; }
 .gif-lead[hidden] { display: none; }
+/* (The editor's bar on a phone stays one line whatever the file is called: × first, the name cut short, undo and redo last.) */
+:root:root .gif-section.editing > .topbar.stacked { flex-wrap: nowrap; padding-bottom: 0; } :root:root .gif-section.editing > .topbar > .gif-lead { order: 0; margin-inline-start: 0; flex: none; } :root:root .gif-section.editing > .topbar > .title.tb-stacked { order: 0; flex: 1 1 0; min-width: 0; } .gif-section.editing > .topbar > .title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gif-empty { width: 100%; }
 .gif-empty p { overflow-wrap: anywhere; }
 .gif-empty .actions { width: min(100%, 340px); flex-direction: column; margin-top: 14px; }
