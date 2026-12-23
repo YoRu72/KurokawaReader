@@ -1274,7 +1274,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; t?: st
       ...(canShareFolder() && !isVirtual(at) ? [act('wifi', t('fshareTitle'), () => void folderShareSheet(at, baseOf(at) || at))] : []),
       ...(plug() && !isVirtual(at) ? [act('pin', t('filesPinHome'), () => void pinHome(at, baseOf(at) || at))] : []),
       ...(plug() ? [act('key', t('archiveForgetPw'), () => void import('../archives').then((a) => { a.forgetPasswords(); a.setRememberPasswords(false); toast(t('done')); }))] : []),
-      ...(!isVirtual(at) && !isArc(at) && !isApps(at) && !collection && fileHost() ? [act('copy', t('filesDups'), () => findDups())] : []),
+      ...(!isVirtual(at) && !isArc(at) && !isApps(at) && !collection && fileHost() ? [act('copy', t('filesDups'), () => (plug() ? openCollection('dups', at) : findDups()))] : []),
       ...(canCompareHere() ? [act('columns', po.peer?.() ? t('fpCmpPanes') : t('fpCmpWith'), compareWith)] : []), ...(quiet ? [] : [act('tabPlus', t('fpNewTab'), () => openTab(homeFirst() ? 'page://home' : at, true))]),
       act('info', t('properties'), () => void propertiesSheet({ name: placeName(at), path: at, dir: true, size: 0, mtime: 0 })),
       ...(plug() ? [act('upload', t('filesSavedShared'), () => void saveSharedSheet())] : []),

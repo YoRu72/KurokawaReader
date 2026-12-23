@@ -4,7 +4,7 @@ import { applyTheme, themeById, THEMES, readEnv, resolveBlur, migrateLook, upser
 import { migrateMain } from './theme/app';
 import type { MyTheme } from './theme/custom';
 import { myStore } from './myStore';
-import { nativePlatform } from './native';
+import { ktPlugin, nativePlatform } from './native';
 
 export type UiMode = 'system' | 'light' | 'dark';
 export type DarkTone = 'default' | 'grey' | 'black';
@@ -414,6 +414,7 @@ const isPcNow = () => typeof document !== 'undefined' && document.documentElemen
 // (Handed in by main.ts, so this module — read by nearly every other — never reaches the font files itself.)
 let uiFontModule: (() => Promise<typeof import('./theme/uiFont')>) | null = null;
 export function setUiFontModule(load: typeof uiFontModule): void { uiFontModule = load; }
+let barsAre = '';
 export function applyChrome(s: Settings = current): void {
   const wantLight = s.uiMode === 'light' ? true : s.uiMode === 'dark' ? false : !!mql?.matches;
   const html = document.documentElement;
@@ -454,7 +455,10 @@ export function applyChrome(s: Settings = current): void {
   if (per) for (const [k, v] of Object.entries(per)) html.style.setProperty(`--md-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`, v);
   const meta = document.querySelector('meta[name="theme-color"]');
   // (The theme's ground: glass themes their own, Expressive 3 the dark tone's or its soft light one.)
-  if (meta) meta.setAttribute('content', s.amoled && !light ? '#000000' : got.ground);
+  const ground = s.amoled && !light ? '#000000' : got.ground;
+  if (meta) meta.setAttribute('content', ground);
+  // (A phone's own bars take the page's ground.)
+  if (ground !== barsAre && nativePlatform() === 'android') { barsAre = ground; const own = (ktPlugin() as unknown as { barColors?(o: { color: string }): Promise<unknown> } | null)?.barColors; try { void own?.({ color: ground })?.catch?.(() => undefined); } catch { /* an older shell */ } }
 }
 // (The system's wishes and the battery change while the app is open: the blur follows.)
 if (typeof matchMedia === 'function') for (const q of ['(prefers-reduced-transparency: reduce)', '(prefers-reduced-motion: reduce)']) matchMedia(q).addEventListener?.('change', () => applyChrome());

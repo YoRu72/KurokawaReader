@@ -192,6 +192,31 @@ class IndexTest {
         assertEquals("a.b.old", Catalogue(listOf(listOf(late), listOf(left))).of(7)?.pkg)
     }
 
+    @Test fun `a source in two packages is the one's that the reader added`(@TempDir dir: File) {
+        fun one(r: Repo, pkg: String, vararg ids: Long, late: Boolean = false) = ExtensionEntry(r, pkg, pkg, "https://x/$pkg.jar", null, "1.6", 5, "1.6.5", Warning.SAFE, ids.map { SourceEntry(it, "S$it", "en", "https://x.example") }, late = late)
+        val mine = repo.copy(id = "own1", builtIn = false); val lists = listOf(listOf(one(repo, "a.b.first", 7, 8)), listOf(one(mine, "c.d.mine", 7)))
+        val c = Catalogue(lists)
+        assertEquals("c.d.mine", c.of(7)?.pkg); assertEquals("a.b.first", c.of(8)?.pkg)
+        // The list stays in the order of the repositories, and nothing is in it twice.
+        assertEquals(listOf("a.b.first" to listOf(8L), "c.d.mine" to listOf(7L)), c.extensions.map { e -> e.pkg to e.sources.map { it.id } })
+        // Not when it cannot be used here, when its file is not what its repository vouches for, when it came later, or when the reader wants the other.
+        assertEquals("a.b.first", Catalogue(lists) { it.pkg == "a.b.first" }.of(7)?.pkg)
+        assertEquals("a.b.first", Catalogue(lists, bad = { it.pkg == "c.d.mine" }) { true }.of(7)?.pkg)
+        assertEquals("a.b.first", Catalogue(listOf(lists[0], listOf(one(mine, "c.d.mine", 7, late = true)))).of(7)?.pkg)
+        assertEquals("a.b.first", Catalogue(lists, mapOf("a.b.first" to "one")).of(7)?.pkg)
+
+        // Said before it is added, and left alone when the reader says so.
+        val threads = Executors.newCachedThreadPool()
+        try {
+            val url = "https://mine.example/index.pb"
+            val s = IndexStore(dir, listOf(repo), IndexReader { u -> if (u == url) index(other) { extension("c.d.mine", 5, sources = listOf(Src(1))); extension("c.d.more", 5, sources = listOf(Src(2))) } else index(key) { extension("a.b.one", 5) } }, threads)
+            s.refresh(); assertEquals("a.b.one", s.catalogue().of(1)?.pkg)
+            assertEquals(listOf("c.d.mine"), s.replaced(s.look(url)).map { it.pkg })
+            s.add(url, other, replace = false); assertEquals("a.b.one", s.catalogue().of(1)?.pkg); assertEquals("c.d.more", s.catalogue().of(2)?.pkg)
+            s.add(url, other); assertEquals("c.d.mine", s.catalogue().of(1)?.pkg); assertEquals(1, s.replaced(s.look(url)).size)
+        } finally { threads.shutdownNow() }
+    }
+
     @Test fun `what is no name of a package is not in the list`() {
         val l = IndexReader { index(key) { extension("../../etc", 5); extension("one", 5, sources = listOf(Src(2))); extension("a.b.one", 5, sources = listOf(Src(3))) } }.read(repo)
         assertEquals(listOf("a.b.one"), l.map { it.pkg })

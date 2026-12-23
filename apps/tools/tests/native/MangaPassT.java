@@ -17,6 +17,13 @@ public class MangaPassT {
         p = of(true, true, null); p.begins(U); p.refused(503); p.loaded(null); p.begins("https://elsewhere.example/ad"); ok("another site's page is not this one's", p.loaded(null) == NO && p.passed(null) == NO);
         p.begins(U); p.failed(); ok("nor one that did not come", p.loaded(null) == NO && p.passed(null) == NO);
 
+        // (A phone's browser says «refused» first and «begins» after it.)
+        p = of(true, true, null); p.refused(403); p.begins(U); ok("told of before the page begins: the check stays open", p.loaded(null) == NO && p.passed(null) == NO);
+        p.refused(403); p.begins(U); ok("the same check once more stays too", p.loaded(null) == NO);
+        p.begins("https://site.example/list"); ok("and the site's page after it ends it", p.loaded(null) == YES && p.passed(null) == YES);
+        p = of(true, true, null); p.failed(); p.begins(U); ok("one that did not come, told of first", p.loaded(null) == NO && p.passed(null) == NO);
+        p = of(true, false, null); p.begins(U); p.loaded(null); p.refused(429); p.begins(U); ok("nor is the site asked while a refusal told of first stands there", p.loaded(null) == NO && p.passed(null) == NO);
+
         p = of(true, false, "cf_clearance=old"); p.begins(U);
         ok("a check that looks like a page proves nothing", p.loaded("cf_clearance=old") == NO);
         ok("closed there, the site is asked", p.passed("cf_clearance=old") == ASK);

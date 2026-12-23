@@ -2,7 +2,7 @@
 # preflight.yml «Android drive (manga in the real app)», run inside the emulator (reactivecircus/android-emulator-runner):
 # the test APK installed with its permissions, logcat kept, then the driver (mangaandroid.mjs).
 #   mangadrive-run.sh <temp: manga/ made by mangadrive-prep.sh> <the APK> [old]
-# Writes <temp>/mangadrive/ (or mangadrive/old): the pictures, results.json, summary.md, drive.log, logcat.txt, and code (0: every required row is ok). A driver
+# Writes <temp>/mangadrive/ (or mangadrive/old): the pictures, results.json, summary.md, drive.log, logcat.txt, logcat-app.txt, and code (0: every required row is ok). A driver
 # that does not come to its end leaves what it had found: each row is written when it is known.
 set -uo pipefail
 T="$1"; APK="$2"; OLD="${3:-}"; OUT="$T/mangadrive${OLD:+/old}"; mkdir -p "$OUT"
@@ -13,7 +13,8 @@ adb wait-for-device
   adb shell wm size; adb shell wm density; adb shell df -h /data; adb shell dumpsys webviewupdate | grep -i "current webview" || true
 } | tee "$OUT/device.txt"
 adb logcat -G 16M 2>/dev/null || true; adb logcat -c || true
-adb logcat -v time > "$OUT/logcat.txt" 2>&1 &
+# (The whole phone's in logcat.txt; in logcat-app.txt what the app's own two processes said, and what the phone said of them.)
+adb logcat -v time > >(tee "$OUT/logcat.txt" | awk '/Start proc [0-9]+:app\.kurokawa\.tools/ { p = $0; sub(/.*Start proc /, "", p); sub(/:.*/, "", p); own[p] = 1 } { q = $0; sub(/^[^(]*\( */, "", q); sub(/\).*/, "", q); if (q in own || /app\.kurokawa\.tools/) { print; fflush() } }' > "$OUT/logcat-app.txt") 2>&1 &
 LP=$!
 adb install -r -g "$APK" 2>&1 | tail -n 3 | tee -a "$OUT/device.txt"
 adb shell pm list packages | grep -q "$PKG" || { printf '| | Step | Result | Note | Picture |\n|---|---|---|---|---|\n| | the APK did not install | **not ok** | %s | |\n' "$(tail -n1 "$OUT/device.txt")" > "$OUT/summary.md"; echo 1 > "$OUT/code"; kill $LP; exit 1; }

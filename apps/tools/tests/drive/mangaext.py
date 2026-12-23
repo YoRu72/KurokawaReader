@@ -10,15 +10,17 @@ import glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile, zipfile
 
 PKG = "one.example.shelf."
 # name, what it is made of, the class the phone makes, its sources (id, name, home), and what is done to its file.
+# (The ids are Drive.kt's, and in no real repository: a list of the reader's own is asked instead of a built-in one that has
+# the same source, and what the drive saw would be mixed up with a real site.)
 # «homeUrl» is no local address: the app calls a repository of those a server of the reader's own.
 SHELVES = [
-    ("Paper Shelf", "paper", ["Shelves", "Named", "Shelf"], "Shelves", [(11, "Paper Shelf", "https://paper.example")], ""),
-    ("Guarded Shelf", "guarded", ["Guarded", "Named", "Shelf"], "Guarded", [(21, "Guarded Shelf", "https://guarded.example")], ""),
-    ("Stranger Shelf", "stranger", ["Stranger", "Shelf"], "Stranger", [(31, "Stranger Shelf", "https://stranger.example")], "other key"),
-    ("Bent Shelf", "bent", ["Shelves", "Named", "Shelf"], "Shelves", [(32, "Bent Shelf", "https://bent.example")], "changed after signing"),
-    ("Solving Shelf", "solving", ["Solving", "Shelf"], "Solving", [(41, "Solving Shelf", "https://solving.example")], ""),
-    ("Paging Shelf", "paging", ["Paging", "Shelf"], "Paging", [(42, "Paging Shelf", "https://paging.example")], ""),
-    ("Falling Shelf", "falling", ["Falling"], "Falling", [(51, "Falling Shelf", "https://falling.example")], ""),
+    ("Paper Shelf", "paper", ["Shelves", "Named", "Shelf"], "Shelves", [(4808000000011, "Paper Shelf", "https://paper.example")], ""),
+    ("Guarded Shelf", "guarded", ["Guarded", "Named", "Shelf"], "Guarded", [(4808000000021, "Guarded Shelf", "https://guarded.example")], ""),
+    ("Stranger Shelf", "stranger", ["Stranger", "Shelf"], "Stranger", [(4808000000031, "Stranger Shelf", "https://stranger.example")], "other key"),
+    ("Bent Shelf", "bent", ["Shelves", "Named", "Shelf"], "Shelves", [(4808000000032, "Bent Shelf", "https://bent.example")], "changed after signing"),
+    ("Solving Shelf", "solving", ["Solving", "Shelf"], "Solving", [(4808000000041, "Solving Shelf", "https://solving.example")], ""),
+    ("Paging Shelf", "paging", ["Paging", "Shelf"], "Paging", [(4808000000042, "Paging Shelf", "https://paging.example")], ""),
+    ("Falling Shelf", "falling", ["Falling"], "Falling", [(4808000000051, "Falling Shelf", "https://falling.example")], ""),
 ]
 WITH = ["ShelfKt", "Work", "Works", "Chap"]
 MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{pkg}" android:versionCode="1" android:versionName="1.6.1">

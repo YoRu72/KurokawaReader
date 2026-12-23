@@ -24,6 +24,13 @@ export function kill(pid, signal = 9) { const a = sh(`run-as ${PKG} kill -${sign
 /** Its memory in MB (PSS), or 0. */
 export function memory(name) { const m = /TOTAL(?: PSS)?:?\s+(\d+)/.exec(sh(`dumpsys meminfo ${name}`, 30000)); return m ? Math.round(+m[1] / 1024) : 0; }
 
+/** What the app's processes, those that have ended too, have said since then, warnings and worse: the last `most` lines. */
+export function said(since, most = 30) {
+  const d = new Date(since - 2000), two = (n) => String(n).padStart(2, '0'), l = adb('logcat', '-d', '-v', 'threadtime', '-T', `${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.000`).split('\n'); for (const x of l) { const m = /Start proc (\d+):app\.kurokawa\.tools\b/.exec(x); if (m) OURS.add(m[1]); } for (const n of [PKG, `${PKG}:manga`]) { const p = pidOf(n); if (p) OURS.add(p); }
+  return l.filter((x) => { const m = /^\S+ \S+\s+(\d+)\s+\d+ ([VDIWEF]) /.exec(x); return m && OURS.has(m[1]) && 'WEF'.includes(m[2]); }).slice(-most).map((x) => x.trim().slice(0, 300));
+}
+const OURS = new Set();
+
 /* ---------- the screen: adb's raw picture of it (RGBA), kept as PNG ---------- */
 export function grab() {
   const b = adbRaw(['exec-out', 'screencap'], { bin: true, timeout: 30000 }).stdout;
@@ -55,9 +62,10 @@ export class Report {
   }
   /** One thing to prove. What it returns is its row: { ok, note, shot }; what it throws is a «not ok», with a picture of the screen as it was. */
   async step(group, name, fn, required = true) {
-    this.log(`-- ${name}`);
+    this.log(`-- ${name}`); const t0 = Date.now();
     try { const r = (await fn()) || {}; this.row(group, name, r.ok === undefined ? true : r.ok, r.note, r.shot, required); return r.ok !== false; }
     catch (e) { let s = ''; try { s = this.shot('not-ok-' + name.replace(/[^a-z0-9]+/gi, '-').slice(0, 44).toLowerCase()); } catch { /* no picture */ } this.row(group, name, false, String(e?.message ?? e).split('\n')[0], s, required); return false; }
+    finally { if (this.rows.at(-1)?.ok === false) try { for (const l of (await this.clue?.(t0)) ?? []) this.log(`   | ${l}`); } catch (x) { this.log(`   | ${x.message}`); } }
   }
   get failed() { return this.rows.filter((r) => r.ok === false && r.required).length; }
 }

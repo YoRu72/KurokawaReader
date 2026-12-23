@@ -253,7 +253,7 @@ function chosen(i: Item, facts: readonly WorkFacts[]): WorkFacts[] {
 /* A work no catalogue has cleared: its own sources' pages say for whom it is too (hearSource), so they are read, one after
  * the other. Else it would stand under its veil until the reader opens it, and look like a cover that did not load. */
 /** Of one source, and of all, so many pages in one run. */
-const OF_ONE = 40, PAGE_WAIT = 25_000; let shop: { e: MangaEngine; by: Map<string, EngineSource> } | null = null, lookedAt = 0, pagesRead = 0; const read = new Map<string, number>(), leafed = new Set<string>();
+const OF_ONE = 40, PAGE_WAIT = 25_000; let shop: { e: MangaEngine; by: Map<string, EngineSource> } | null = null, lookedAt = 0, pagesRead = 0; /** The list of extensions is on its way. */ let shops: Promise<void> | null = null; const read = new Map<string, number>(), leafed = new Set<string>();
 const pageKey = (r: SourceRef): string => `src:${r.sourceId}|${r.url}`;
 /** Which extensions there are: none where the engine is not on the device yet (it is not fetched for this). */
 async function sourcesNow(): Promise<void> { if (Date.now() - lookedAt < 60_000) return; lookedAt = Date.now(); try { const e = (await import('./engine')).mangaEngine(), l = e ? await e.sources() : []; shop = e && l.length ? { e, by: new Map(l.filter((s) => s.supported).map((s) => [s.id, s])) } : null; } catch { shop = null; } }
@@ -283,7 +283,7 @@ async function question(kind: Kind, list: readonly Item[], signal: AbortSignal |
       if (facts.length) { const y = Math.max(0, ...facts.map((f) => YOUNG.indexOf(f.young))); news = put([...i.keys, ...facts.map((f) => f.at)], { [site]: Math.max(...facts.map(factLevel)), ...(y ? { young: y } : {}), asked: 0, day: 0 }) || news; }
       else if (kind.endsWith('?') || kinds(i).every((k) => k.endsWith('?') || t.has(k))) { const say = sayOf(i.keys); news = put(i.keys, { asked: (today() - say.day < 30 ? say.asked : 0) | BIT[kind], day: today() }) || news; }
     });
-    for (const i of list) if (!pagesOf(i).length) front.delete(idOf(i));
+    for (const i of list) if (!pagesOf(i).length && (!shops || forWhom(i.w) !== 'unsure')) front.delete(idOf(i));
     // (That one more catalogue does not know a work is nothing to draw a page anew for.)
     const turned = news ? list.filter((i, n) => forWhom(i.w) !== was[n]) : []; if (turned.length) tell(false, list.some((i, n) => (was[n] === 'adult') !== (forWhom(i.w) === 'adult'))); return true;
   } catch (e) { if (signal?.aborted) return false; const had = resting.get(site), n = Math.min(5, (had?.n ?? 0) + 1); if (!had || had.until < Date.now()) resting.set(site, { until: Date.now() + 60_000 * 2 ** (n - 1), n }); console.warn('manga ratings', site, String((e as Error)?.message ?? e)); return false; }
@@ -304,11 +304,13 @@ const nap = (ms: number): Promise<void> => new Promise((r) => { idle(setTimeout(
 async function pump(): Promise<void> {
   if (running || !on) return; running = true; line = null; clearTimeout(wake); wake = undefined; const signal = off?.signal; let n = 0, leaves: Item[] | null = null;
   try {
-    if ([...front.values(), ...items].some((i) => i.w.sourceRefs?.length && forWhom(i.w) === 'unsure')) await sourcesNow();
+    // (No catalogue's question about what is on the screen waits for the list of extensions: it is long, and only their pages need it.)
+    if ([...front.values(), ...items].some((i) => i.w.sourceRefs?.length && forWhom(i.w) === 'unsure')) { const p = (shops = sourcesNow().finally(() => { if (shops === p) shops = null; })); }
     for (;;) {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) break; const some = front.size > 0; const q = await next([...[...front.values()].reverse(), ...(line ??= items.filter(toAsk))]); if (signal?.aborted) break;
       // (Those on the screen first, here too; the others once no catalogue has anything more to be asked.)
-      const list = q && 'list' in q ? q.list : null, open = list && front.has(idOf(list[0])) ? undefined : [...front.values()].reverse().find((i) => pagesOf(i).length) ?? (list ? undefined : (leaves ??= shop ? items.filter((i) => pagesOf(i).length) : []).find((i) => pagesOf(i).length));
+      const list = q && 'list' in q ? q.list : null; if (shops && !(list && front.has(idOf(list[0])))) { await shops; if (signal?.aborted) break; for (const [id, i] of front) if (tried.has(id) && !pagesOf(i).length) front.delete(id); continue; }
+      const open = list && front.has(idOf(list[0])) ? undefined : [...front.values()].reverse().find((i) => pagesOf(i).length) ?? (list ? undefined : (leaves ??= shop ? items.filter((i) => pagesOf(i).length) : []).find((i) => pagesOf(i).length));
       if (open) { await readPage(open, pagesOf(open)[0], signal); n++; if (signal?.aborted) break; await nap(pace); if (signal?.aborted) break; continue; }
       if (!q) break;
       if ('wait' in q) { wake = idle(setTimeout(() => void pump(), Math.min(30 * 60_000, Math.max(1000, q.wait) + 500))); break; }
@@ -319,7 +321,7 @@ async function pump(): Promise<void> {
 /** A work on the screen whose cover is held back: asked about before the others, its own page too. */
 export function askFirst(w: About): void {
   if (!on) return; const i = item(w); if (!i.keys.length || front.has(idOf(i)) || (!pagesOf(i).length && (!toAsk(i) || kinds(i).every((k) => tried.get(idOf(i))?.has(k))))) return; front.set(idOf(i), i); if (front.size > 60) front.delete(front.keys().next().value!);
-  if (!running) { clearTimeout(wake); wake = idle(setTimeout(() => void pump(), pace / 4)); }
+  if (!running) { clearTimeout(wake); wake = idle(setTimeout(() => void pump(), pace / 20)); }
 }
 /** A work in a list of results, with the switch for adults off: whether somebody is still to say who it is for. It is asked
  *  about at once. «first»: nobody rated it, and a catalogue that can be reached is to answer; «later»: only ones that rest.
@@ -346,4 +348,4 @@ export function startRatings(o: { catalogues?: Catalogues; pace?: number } = {})
 let going: Promise<void> = Promise.resolve();
 /** (Tests:) once there is nothing more to ask for now. */
 export const ratingsDone = (): Promise<void> => going;
-export function stopRatings(): void { on = false; off?.abort(); clearTimeout(wake); front.clear(); tried.clear(); resting.clear(); alone.clear(); leafed.clear(); read.clear(); pagesRead = lookedAt = 0; shop = null; save(); }
+export function stopRatings(): void { on = false; off?.abort(); clearTimeout(wake); front.clear(); tried.clear(); resting.clear(); alone.clear(); leafed.clear(); read.clear(); pagesRead = lookedAt = 0; shop = shops = null; save(); }

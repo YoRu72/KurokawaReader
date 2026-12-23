@@ -81,7 +81,8 @@ public class KtMangaService extends Service {
             // (Android 14 loads no code from a file that can still be written to.)
             if (jar.canWrite()) jar.setReadOnly();
             String[] abis = Process.is64Bit() ? Build.SUPPORTED_64_BIT_ABIS : Build.SUPPORTED_32_BIT_ABIS; File libs = new File(dir, "lib/" + (abis.length > 0 ? abis[0] : "none"));
-            ClassLoader l = new dalvik.system.DexClassLoader(jar.getAbsolutePath(), null, libs.getAbsolutePath(), Context.class.getClassLoader());
+            // (Not DexClassLoader: on Android 8 that one falls over without a folder for the compiled code, which later ones ignore.)
+            ClassLoader l = new dalvik.system.PathClassLoader(jar.getAbsolutePath(), libs.getAbsolutePath(), Context.class.getClassLoader());
             engine = Class.forName("app.kurokawa.manga.phone.Phone", true, l);
             call("guard", new Class<?>[] { Thread.class }, Looper.getMainLooper().getThread());
         }

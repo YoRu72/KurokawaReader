@@ -14,8 +14,9 @@ final class KtMangaPass {
     static final int NO = 0, YES = 1, ASK = 2;
     /** So often the engine asks a site again for one window. */
     private static final int ASKS = 3;
+    private static final int NONE = -1;
     private final String host, had; private final boolean waits, sure; private final String[] passes;
-    private int status = 0, pages = 0, asked = 0; private boolean whole = false; private String at = "";
+    private int status = 0, next = NONE, pages = 0, asked = 0; private boolean whole = false; private String at = "";
 
     /** `cookies`: what the site has been given here before («a=1; b=2»), or null. */
     KtMangaPass(String url, boolean waits, boolean sure, String[] passes, String cookies) { host = hostOf(url); this.waits = waits; this.sure = sure; this.passes = passes; had = pass(cookies); }
@@ -29,16 +30,18 @@ final class KtMangaPass {
     }
     static boolean letIn(int status) { return status >= 200 && status < 300 || status == 404; }
 
-    /** A page of the window begins to load. (The browser tells of refusals only: until it does, it is an answer like any.) */
-    void begins(String url) { at = hostOf(url); status = 200; whole = false; pages++; }
-    /** It was answered with a refusal. */
-    void refused(int code) { status = code; }
+    /** A page of the window begins to load. The browser tells of refusals only, and tells of one BEFORE it says that the page
+     *  begins (a page begins when its first bytes are shown; older ones say it the other way round): what was said since the
+     *  last page is about this one. Where nothing was said, it is an answer like any. */
+    void begins(String url) { at = hostOf(url); status = next == NONE ? 200 : next; next = NONE; whole = false; pages++; }
+    /** The page that comes, or that has just begun, was answered with a refusal. */
+    void refused(int code) { status = next = code; }
     /** It did not come at all. */
-    void failed() { status = 0; }
+    void failed() { status = next = 0; }
     /** The page is there: YES, the window has done what it was opened for; ASK, only the site itself can tell (which the
      *  engine asks at most three times, and never after the first page: that is the check itself). */
     int loaded(String cookies) {
-        whole = true; if (!waits || !through()) return NO;
+        whole = true; next = NONE; if (!waits || !through()) return NO;
         if (sure || fresh(cookies)) return YES;
         return pages > 1 && asked++ < ASKS ? ASK : NO;
     }

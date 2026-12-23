@@ -401,7 +401,9 @@ async function compare(browser, port, z, lang) {
 async function duplicates(browser, port, z, lang) {
   const L = (s) => `[${lang}-dups] ${s}`; const ar = lang === 'ar';
   const { p, errors } = await page(browser, port, z, lang, { at: K + '/Dups', seed: SEED_CMP });
-  const open = async () => { await p.click('.topbar-actions .icon-btn[data-icon="more"]'); await p.waitForSelector('.sheet .dest-row'); await p.locator('.sheet .dest-row', { hasText: /Find duplicate files|البحث عن الملفات المكررة/ }).click(); await p.waitForSelector('.files-dups-sub'); };
+  // (A phone has a page for this, tests/filesrework.cjs; the sheet is a computer's: its folders are read the computer's way while it opens.)
+  const asDesk = (on) => p.evaluate((on) => { const pl = Object.values(window.Capacitor.Plugins)[0]; if (on) { const list = window.__fl = pl.filesList; window.kurokawaTools = { listDir: (d) => list({ path: d, hidden: true }), hashFile: (f) => pl.hashFile({ path: f }) }; pl.filesList = undefined; } else { pl.filesList = window.__fl; delete window.kurokawaTools; } }, on);
+  const open = async () => { await asDesk(true); await p.click('.topbar-actions .icon-btn[data-icon="more"]'); await p.waitForSelector('.sheet .dest-row'); await p.locator('.sheet .dest-row', { hasText: /Find duplicate files|البحث عن الملفات المكررة/ }).click(); await p.waitForSelector('.files-dups-sub'); await asDesk(false); };
   const search = async () => { await p.evaluate(() => { window.__hashed.length = 0; }); await p.click('.sheet .actions .btn.primary, .sheet .sheet-actions .btn.primary'); await p.waitForSelector('.files-dup-group', { timeout: 8000 }); await p.waitForTimeout(300); };
   await open(); ok(L('the folder menu offers it; sub-folders off by default'), !(await p.locator('.files-dups-sub input').isChecked()));
   await search();
