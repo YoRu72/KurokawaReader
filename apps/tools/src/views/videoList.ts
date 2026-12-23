@@ -8,7 +8,7 @@ import { offerUndo } from '../ui/undo';
 import { vgrid, whenNearEnd, type VGridEl } from '../ui/vgrid';
 import { archiveMap, forget, remark, type Got } from '../video/archive';
 import { videoKey, youtubeId } from '../video/archiveKey';
-import { chosen, freshState, needsRest, nextPiece, setAll, setRange, setTicked, shown, ticked, type PickState, type Row } from '../video/listPick';
+import { chosen, free, freshState, needsRest, nextPiece, setAll, setRange, setTicked, shown, ticked, type PickState, type Row } from '../video/listPick';
 import { FIRST_ITEMS, pageInfo, type ListEntry, type PlaylistInfo } from '../video/ytdlp';
 import { clock } from '../downloads/videoCut';
 import { dayWords, tick, videosPlus } from './videoBits';
@@ -51,12 +51,12 @@ export function videoList(info: PlaylistInfo, src: { url: string; jar: string },
   const card = (r: Row): HTMLElement => {
     const on = ticked(r, tab.state, keys); const had = got.get(r.key); const day = dayWords(r.date);
     return h('div', { class: `vp-item${on ? ' on' : ''}${had && !on ? ' had' : ''}${r.gone ? ' gone' : ''}`, 'data-key': `${r.row}` },
-      h('button', { type: 'button', class: 'vp-item-main', role: 'checkbox', 'aria-checked': String(on), disabled: !!r.gone, 'data-k': `row:${r.row}`, onclick: (e: MouseEvent) => {
+      h('button', { type: 'button', class: 'vp-item-main', role: 'checkbox', 'aria-checked': String(on), disabled: !!r.gone || !!r.soon, 'data-k': `row:${r.row}`, onclick: (e: MouseEvent) => {
         const at = view.indexOf(r); const want = !ticked(r, tab.state, keys);
         // (Shift on a computer: everything from the last one tapped to this one, the same way.)
-        setTicked(e.shiftKey && last !== null ? view.slice(Math.min(last, at), Math.max(last, at) + 1).filter((x) => !x.gone) : [r], want, tab.state, keys); last = at; paint(); onChange();
+        setTicked(e.shiftKey && last !== null ? view.slice(Math.min(last, at), Math.max(last, at) + 1).filter((x) => x === r || free(x, tab.state, keys)) : [r], want, tab.state, keys); last = at; paint(); onChange();
       } }, tick(), h('span', { class: 'vp-item-no' }, localDigits(r.no)),
-      h('span', { class: 'vp-item-pic' }, r.thumb ? h('img', { src: r.thumb, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onerror: (e: Event) => { (e.target as HTMLElement).remove(); } }) : null, icon('film'), r.duration ? h('small', { dir: 'ltr' }, localDigits(clock(Math.round(r.duration)))) : null),
+      h('span', { class: 'vp-item-pic' }, r.thumb ? h('img', { src: r.thumb, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onerror: (e: Event) => { (e.target as HTMLElement).remove(); } }) : null, icon('film'), r.live ? h('small', { class: 'live' }, t('videoLive')) : r.soon ? h('small', null, t('vsSoon')) : r.duration ? h('small', { dir: 'ltr' }, localDigits(clock(Math.round(r.duration)))) : null),
       h('span', { class: 'vp-item-text' }, h('b', { dir: 'auto' }, r.title || r.url), r.gone ? h('small', null, t('vpGone')) : day && !had ? h('small', null, day) : null)),
       had ? h('button', { type: 'button', class: 'vp-had', title: had.at ? t('vpGotOn', { d: dayWords(had.at) }) : t('vpUnmark'), 'aria-label': `${t('vpHad')}. ${t('vpUnmark')}`, onclick: () => void unmark(r, had) }, icon('check'), h('span', null, t('vpHad'))) : null);
   };
@@ -71,7 +71,7 @@ export function videoList(info: PlaylistInfo, src: { url: string; jar: string },
   /* ---- the bar above them ---- */
   const field = h('input', { type: 'search', class: 'field', dir: 'auto', placeholder: t('vpSearchIn'), 'aria-label': t('vpSearchIn'), 'data-k': 'listsearch', oninput: () => { tab.state.q = field.value; last = null; paint(); } }) as HTMLInputElement;
   const order = iconButton('sort', t('vpLastFirst'), () => { tab.state.newest = !tab.state.newest; last = null; paint(); }) as HTMLButtonElement;
-  const allBtn = h('button', { type: 'button', class: 'vp-all', role: 'checkbox', 'data-k': 'all', onclick: () => { const sel = shown(tab.rows, tab.state).filter((r) => !r.gone && !(tab.state.onlyNew && keys.has(r.key))); setAll(!sel.length || !sel.every((r) => ticked(r, tab.state, keys)), tab.rows, tab.state, keys); paint(); onChange(); } }, tick(), h('span', { class: 'vp-count' })) as HTMLButtonElement;
+  const allBtn = h('button', { type: 'button', class: 'vp-all', role: 'checkbox', 'data-k': 'all', onclick: () => { const sel = shown(tab.rows, tab.state).filter((r) => free(r, tab.state, keys)); setAll(!sel.length || !sel.every((r) => ticked(r, tab.state, keys)), tab.rows, tab.state, keys); paint(); onChange(); } }, tick(), h('span', { class: 'vp-count' })) as HTMLButtonElement;
   const rangeBtn = h('button', { type: 'button', class: 'vp-chip', 'data-k': 'range', onclick: () => rangeSheet() }, h('span', null, t('vpFromTo'))) as HTMLButtonElement;
   const newBtn = h('button', { type: 'button', class: 'vp-chip', 'data-k': 'onlynew', onclick: () => { tab.state.onlyNew = !tab.state.onlyNew; paint(); onChange(); } }, icon('star'), h('span', null, t('vpOnlyNew'))) as HTMLButtonElement;
   const menuBtn = iconButton('more', t('more'), () => { const m = openSheet(t('vpDownloads'), t('close'), { stack: true }); m.body.append(h('p', { class: 'vp-note' }, t('vpForgetAllHint'))); m.actions.append(h('button', { type: 'button', class: 'btn tonal danger', onclick: () => { m.close(); const all = [...got.values()]; void forget(); recount(new Map()); paint(); onChange(); offerUndo(t('vpForgotAll'), () => { void remark(all); recount(new Map(all.map((g) => [g.key, g]))); paint(); onChange(); }); } }, icon('trash'), t('vpForgetAll'))); });
@@ -94,7 +94,7 @@ export function videoList(info: PlaylistInfo, src: { url: string; jar: string },
     const s = tab.state; view = shown(tab.rows, s); grid.vg!.set(view, card);
     none.hidden = view.length > 0; none.textContent = s.q.trim() ? t('vpNoHit') : t('vpEmpty');
     const n = chosen(tab.rows, s, keys).length; const open = needsRest(s, tab.rows.length) && tab.more; const total = tab.total ?? tab.rows.length;
-    const avail = view.filter((r) => !r.gone && !(s.onlyNew && keys.has(r.key))); const on = avail.filter((r) => ticked(r, s, keys)).length; allBtn.setAttribute('aria-checked', on === 0 ? 'false' : on === avail.length ? 'true' : 'mixed'); allBtn.classList.toggle('on', on > 0); allBtn.classList.toggle('some', on > 0 && on < avail.length);
+    const avail = view.filter((r) => free(r, s, keys)); const on = avail.filter((r) => ticked(r, s, keys)).length; allBtn.setAttribute('aria-checked', on === 0 ? 'false' : on === avail.length ? 'true' : 'mixed'); allBtn.classList.toggle('on', on > 0); allBtn.classList.toggle('some', on > 0 && on < avail.length);
     allBtn.querySelector('.vp-count')!.textContent = t('vpTicked', { n: `${localDigits(n)}${open ? '+' : ''}`, all: `${localDigits(total)}${tab.more && !tab.total ? '+' : ''}` }); allBtn.title = t(on === avail.length && on ? 'vpNone' : 'vpAll');
     const r = s.rule.base === 'range'; rangeBtn.classList.toggle('on', r); rangeBtn.setAttribute('aria-pressed', String(r)); rangeBtn.lastChild!.textContent = r ? `${localDigits(s.rule.from)} – ${localDigits(s.rule.to)}` : t('vpFromTo');
     const any = tab.rows.some((x) => keys.has(x.key)); newBtn.hidden = !any; newBtn.classList.toggle('on', s.onlyNew); newBtn.setAttribute('aria-pressed', String(s.onlyNew)); menuBtn.hidden = !got.size;

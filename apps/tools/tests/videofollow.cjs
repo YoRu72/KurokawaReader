@@ -10,7 +10,7 @@ G.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { if (fu
 G.kt = { added: [], refuse: null, ask: null, asked: [], forgot: 0 };
 const STUBS = {
   '../settings': 'export const getSettings=()=>({downloadDir:"/d"});export const updateSettings=()=>{}',
-  '../engine': 'export const getEngine=()=>({add:async(o)=>{ if(globalThis.kt.refuse&&globalThis.kt.refuse(o.source.url)) throw new Error("refused"); globalThis.kt.added.push(o.source.url);globalThis.kt.last=o }})',
+  '../engine': 'export const getEngine=()=>({list:async()=>[],add:async(o)=>{ if(globalThis.kt.refuse&&globalThis.kt.refuse(o.source.url)) throw new Error("refused"); globalThis.kt.added.push(o.source.url);globalThis.kt.last=o }})',
   '../i18n': 'export const t=(x)=>x', '../ui/dom': 'export const toast=()=>{}', '../views/addVideo': 'export const preferredFormat=()=>({})', './followOpts': 'export const videoFor=async(f,w)=>({q:f.q,of:w.id})',
   './ytdlp': 'export const pageInfo=async(u,p,o)=>{globalThis.kt.asked.push([u,o]);return globalThis.kt.ask(u,o)};export const forgetPageInfo=()=>{globalThis.kt.forgot++};export const videoEnabled=()=>true',
 };
@@ -79,5 +79,9 @@ const load = (entry) => { const out = esbuild.buildSync({ entryPoints: [path.joi
   // When a follow is looked at next.
   { const H = 3600e3; const now = 1e12; ok('looked at every so many hours', m.dueAt({ every: 6, lastAt: now }, now) === now + 6 * H); ok('one that failed: in half an hour, not at once and for ever', m.dueAt({ every: 6, lastAt: now - 9 * H, triedAt: now }, now) === now + H / 2 && m.dueAt({ every: 6, triedAt: now }, now) === now + H / 2); }
   { clean(); const f = add({ auto: true, max: 5 }); await look(f, list(4)); const at = m.follows().findIndex((x) => x.id === f.id); const was = m.follows()[at]; m.unfollow(f.id); add({ url: 'https://x.test/new' }); m.refollow(was, at); ok('undo of «unfollow» puts it back with what it knew, and keeps what was added since', m.follows().map((x) => x.url).join() === 'https://x.test/list,https://x.test/new' && m.follows()[0].seen.length === 4, m.follows()); }
+  // Asked for from two places at once (the clock, a tap, what the phone found): added once each. One downloaded by hand meanwhile is not fetched again.
+  { clean(); const f = add({ auto: true, max: 5 }); await look(f, list(4)); const it = (n) => ({ url: `https://x.test/${n}`, id: `v${n}`, title: `T${n}` }); m.takeOver(f.id, [it(7), it(6), it(5)], 5); kt.added.length = 0; const ns = await Promise.all([m.takeNext(f.id), m.takeNext(f.id)]); ok('taken from two places at once: each video once', [...kt.added].map((u) => u.slice(-1)).sort().join() === '5,6,7' && ns[0] + ns[1] === 3 && !m.follows()[0].wait.length, [kt.added, ns]);
+    m.takeOver(f.id, [it(9), it(8)], 6); store['kt.videoArchive.done'] = JSON.stringify([['https://x.test/9', 5, 'T9']]); G.window = {}; kt.added.length = 0; await m.takeNext(f.id); ok('one downloaded by hand while it waited leaves the queue', kt.added.join() === 'https://x.test/8' && !m.follows()[0].wait.length, [kt.added, m.follows()[0].wait]); }
+  { const seen = [...Array.from({ length: 200 }, (_, i) => `v${i}`), ...Array.from({ length: 200 }, (_, i) => `l${i}`)]; ok('the phone is told what is known of every part, not of the first alone', m.knownOf({ seen, tabs: ['videos', 'live'] }).includes('l0') && m.knownOf({ seen, tabs: ['videos'] }).length === 150); }
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

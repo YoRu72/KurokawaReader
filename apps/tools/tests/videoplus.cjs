@@ -36,7 +36,8 @@ const fake = (n) => JSON.parse(fs.readFileSync(path.join(ROOT, 'core/kt-core/src
   await L.beginDue([T({ state: 'failed', error: LATE })], go, at + 10 * MIN); ok('… and again', went.length === 2 && L.soonAt(T({ state: 'failed', error: LATE })) === at + 20 * MIN);
   ok('failed for another reason: not asked again by itself', L.soonAt(T({ state: 'failed', error: 'ERROR: [youtube] a: Private video' })) === null); ok('on its way or done: nothing to wait for', L.soonAt(T({ state: 'downloading' })) === null && L.soonAt(T({ state: 'done' })) === null);
   for (let i = 0; i < 60; i++) { const w = L.soonAt(T({ state: 'failed', error: LATE })); if (w === null) break; await L.beginDue([T({ state: 'failed', error: LATE })], go, w); } ok('a stream that never comes is given up', went.length === 36, went.length);
-  await L.beginDue([T({ id: 'b' }), T({ id: 'c' })], async (id) => { if (id === 'b') throw new Error('refused'); went.push(id); }, at + 1); ok('one that cannot be started does not hold up the next', went[went.length - 1] === 'c');
+  await L.beginDue([T({ id: 'b' }), T({ id: 'c' })], async (id) => { if (id === 'b') throw new Error('refused'); went.push(id); }, at + 1); ok('one that cannot be started does not hold up the next', went[went.length - 1] === 'c'); ok('… and is tried again ten minutes after, not at every look', L.soonAt(T({ id: 'b' })) === at + 1 + 10 * MIN, L.soonAt(T({ id: 'b' })));
+  await L.beginDue([T({ id: 'b' })], go, at + 1 + 10 * MIN); ok('… started then, it is left alone', went[went.length - 1] === 'b' && L.soonAt(T({ id: 'b' })) === null);
   await L.sayAt({ id: 'a' }, 'Film', at, 'https://p.test/x.jpg'); ok('its notice waits for the hour and leads to the download', G.told[0].when === at && G.told[0].key === 'begin:a' && G.told[0].kind === 'videos', G.told[0]);
 
   // Stopped, cut off.

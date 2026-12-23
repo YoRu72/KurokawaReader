@@ -34,7 +34,7 @@ function rules() {
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webm': 'video/webm' };
 const CLIPS = [ // name, width, height, seconds, colours, a frame's words
-  ['Lanterns on the river.webm', 540, 720, 6, ['0x1b1f5e', '0xc2477a', '0xf2a7b8']],
+  ['Lanterns on the river.webm', 540, 780, 6, ['0x1b1f5e', '0xc2477a', '0xf2a7b8']],
   ['A quiet morning at the harbour.webm', 640, 360, 6, ['0x0b3a53', '0x2f8f9d', '0xd6f0f0']],
   ['Rain on the window.webm', 360, 640, 6, ['0x10261f', '0x2f7d5b', '0xa9e5c5']],
   ['Old camera clip.mkv', 1080, 1440, 5, null],

@@ -63,7 +63,7 @@ let others = false;
 export function rows(s: VideoState): Node[] {
   const p = s.big ?? listPicks(); const now = s.pick; const o = s.o;
   const row = (b: Big): HTMLElement => { const on = b === now; const small = print(b, o, s); return h('button', { type: 'button', class: `vp-row${on ? ' on' : ''}${b.plays ? '' : ' heavy'}`, role: 'radio', 'aria-checked': String(on), 'data-k': `q:${b.key}${b.std}`, onclick: () => { take(o, b); s.change(); s.redraw(); } },
-    h('span', { class: 'vp-dot', 'aria-hidden': 'true' }), h('span', { class: 'vp-row-text' }, h('b', null, bigName(b)), small ? h('small', null, small) : null), b.size ? h('span', { class: 'vp-size', dir: 'auto' }, sizeWords(b.size)) : null); };
+    h('span', { class: 'vp-dot', 'aria-hidden': 'true' }), h('span', { class: 'vp-row-text' }, h('b', null, bigName(b)), small ? h('small', null, small) : null), b.size && !videoOf(s)?.live ? h('span', { class: 'vp-size', dir: 'auto' }, sizeWords(b.size)) : null); };
   const showMore = p.more.length && (others || p.more.includes(now!));
   return kids([h('div', { class: 'vp-rows', role: 'radiogroup', 'aria-label': t('videoQuality') }, ...p.front.filter((b) => b.key !== 'audio').map(row), ...(showMore ? p.more.map(row) : []),
     ...p.front.filter((b) => b.key === 'audio').map(row)), o.mode === 'audio' ? soundRow(s) : null,

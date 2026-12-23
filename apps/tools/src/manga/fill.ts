@@ -153,6 +153,13 @@ export class Filler {
       if (whole || got.mine.length > before) await this.put(w, got, whole ? { h: d.now() + (hit() ? 7 : some ? 30 : 1) * DAY } : {}, o.prio);
     }
   }
+  /** Found by its name in the list of an extension, which says no more than a name and a cover: its page there is read once,
+   *  for the story, who made it and its tags. */
+  private async page(card: Work, o: Want): Promise<void> {
+    if (known(card) || (!this.made.get(card.key)?.facts.length && !(await this.rec(card.key)).h)) return; const w = await this.whole(card), m = this.heap(w.key), { work } = this.join(w, m.facts); if (known(work) || work.synopses.length) return;
+    const may = new Set((this.d.engine() ? await this.d.sources() : []).map((s) => s.id)), at = work.sourceRefs.find((r) => may.has(r.sourceId)); if (!at) return;
+    const n = m.facts.length, had = m.did.size; await this.proof(`src:${at.sourceId}|${at.url}`, this.asker(m, o).ask, o); if (m.did.size > had || m.facts.length > n) await this.put(w, this.join(w, m.facts), {}, o.prio);
+  }
   /** What a source said of works nobody asked about, by their names. */
   private learn(l: readonly WorkFacts[]): void { for (const f of l) for (const k of keysIn(f.titles.slice(0, 1))) { const a = this.names.get(k); if (a) { if (a.length < 6 && !a.some((x) => x.at === f.at)) a.push(f); } else { this.names.set(k, [f]); if (this.names.size > 4000) this.names.delete(this.names.keys().next().value!); } } }
 
@@ -199,6 +206,7 @@ export class Filler {
       const each = async (f: (key: string) => Promise<void>): Promise<void> => { const line = [...part]; await Promise.all([0, 1, 2].map(async () => { for (let key = line.shift(); key && d.free(); key = line.shift()) await f(key); })); };
       await each(async (key) => { const w = d.get(key); if (w && cardless(key) && await d.cover(key, w).catch(() => false)) { const r = { ...(await this.rec(key)), p: 1 as const }; this.recs.set(key, r); this.ops.set(key, r); } });
       await each(async (key) => { await told.get(key); const x = this.out.get(key) ?? d.get(key); if (x && homeless(key, x)) { asked++; await this.hunt(x, { ...o, one: true }).catch(() => false); } });
+      await each(async (key) => { const x = this.out.get(key) ?? d.get(key); if (x) await this.page(x, o).catch(() => undefined); });
       await Promise.all(told.values());
       // (Nobody at all has said anything: it is the connection, or a day on which nothing answers.)
       await this.flush(); if (asked > 4 && this.said === said) return; await new Promise((r) => setTimeout(r, this.pace));

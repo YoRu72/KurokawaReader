@@ -79,7 +79,7 @@ export function videoPanel(onChange: () => void): VideoPanel {
   };
   let jar = ''; let shut: string | null = null;
   const check = (u: string | null) => {
-    if (u === url) return; url = u; if (!u) { look?.abort(); look = null; } info = null; sheet?.stop(); sheet = null; const my = ++token; const dev = videoDevice();
+    if (u === url) return; url = u; if (!u || !pageLike(u)) { look?.abort(); look = null; } info = null; shut = null; sheet?.stop(); sheet = null; const my = ++token; const dev = videoDevice();
     if (!u || !pageLike(u)) { el.hidden = true; el.replaceChildren(); onChange(); return; }
     // (A service whose videos are copy-protected: said at once, nothing is asked for it.)
     shut = protectedSite(u); if (shut) { running = Promise.resolve(); void import('./videoSheet').then((m) => m.styles()); failed(u, { kind: 'drm', key: 'vwShut', action: null, raw: '' }); onChange(); return; }

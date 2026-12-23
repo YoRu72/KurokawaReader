@@ -9,7 +9,10 @@ export interface Rule { base: 'all' | 'none' | 'range'; from: number; to: number
 export interface PickState { rule: Rule; onlyNew: boolean; q: string; newest: boolean }
 export const freshState = (got: boolean): PickState => ({ rule: { base: 'all', from: 1, to: 0, except: new Set() }, onlyNew: got, q: '', newest: false });
 
-const byRule = (r: Row, s: PickState, got: ReadonlySet<string>): boolean => !r.gone && (s.rule.base === 'all' || (s.rule.base === 'range' && r.no >= s.rule.from && r.no <= s.rule.to)) && !(s.onlyNew && got.has(r.key));
+/** Whether the rule may tick it. One not begun has nothing to download, and one live now runs without an end: those are
+ *  for a tap of their own. */
+export const free = (r: Row, s: PickState, got: ReadonlySet<string>): boolean => !r.gone && !r.soon && !r.live && !(s.onlyNew && got.has(r.key));
+const byRule = (r: Row, s: PickState, got: ReadonlySet<string>): boolean => free(r, s, got) && (s.rule.base === 'all' || (s.rule.base === 'range' && r.no >= s.rule.from && r.no <= s.rule.to));
 export const ticked = (r: Row, s: PickState, got: ReadonlySet<string>): boolean => byRule(r, s, got) !== s.rule.except.has(r.row);
 export function setTicked(rows: Row[], on: boolean, s: PickState, got: ReadonlySet<string>): void { for (const r of rows) if (byRule(r, s, got) === on) s.rule.except.delete(r.row); else s.rule.except.add(r.row); }
 
@@ -21,7 +24,7 @@ export function shown(rows: Row[], s: PickState): Row[] {
 }
 /** «All» and «None»: with a search, only what it shows. */
 export function setAll(on: boolean, rows: Row[], s: PickState, got: ReadonlySet<string>): void {
-  if (s.q.trim()) { setTicked(shown(rows, s).filter((r) => !r.gone && !(on && s.onlyNew && got.has(r.key))), on, s, got); return; }
+  if (s.q.trim()) { setTicked(shown(rows, s).filter((r) => (on ? free(r, s, got) : !r.gone)), on, s, got); return; }
   s.rule = { base: on ? 'all' : 'none', from: 1, to: 0, except: new Set() };
 }
 export function setRange(from: number, to: number, s: PickState): void { const a = Math.max(1, Math.floor(from) || 1); const b = Math.max(1, Math.floor(to) || a); s.rule = { base: 'range', from: Math.min(a, b), to: Math.max(a, b), except: new Set() }; }

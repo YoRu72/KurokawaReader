@@ -92,7 +92,7 @@ export function videoSheet(host: SheetHost): VideoSheet {
   /** What a stream on the air, or one that has not begun, is added with. */
   const metaOf = (i: VideoInfo): NonNullable<Task['meta']> | undefined => (i.live ? { live: from } : i.soon?.at && byItself ? { soon: beginOf(i.soon.at, i.duration) } : undefined);
   const picks = (): Picked[] => {
-    if (s.list) return s.list.picked().map((r) => ({ url: r.url, video: pickOf(null, r, null) }));
+    if (s.list) return s.list.picked().map((r) => ({ url: r.url, video: pickOf(null, r, null), ...(r.live ? { meta: { live: 'now' as const } } : {}) }));
     const i = s.info as VideoInfo; const url = i.url || host.url; const ps = splitAll(s) ? [] : partsOf(s); return ps.length ? ps.map((p) => ({ url, video: pickOf(i, null, p) })) : [{ url, video: pickOf(i, null, null), ...(metaOf(i) ? { meta: metaOf(i) } : {}), ...(i.soon ? { paused: true } : {}) }];
   };
   /** What it all comes to in bytes: exact for a whole video, by its share for a part, by its length for a list. */

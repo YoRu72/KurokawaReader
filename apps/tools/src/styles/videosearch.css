@@ -8,7 +8,7 @@
 .vs-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; min-height: 84px; padding: 8px 10px; border-radius: var(--sh-md); background: var(--md-surface-container); cursor: pointer; min-width: 0; }
 .vs-row:first-child { border-start-start-radius: 18px; border-start-end-radius: 18px; } .vs-row:last-child { border-end-start-radius: 18px; border-end-end-radius: 18px; }
 .vs-row:hover { background: var(--md-surface-container-high); } .vs-row:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; } .vs-row.bone { cursor: default; }
-.vs-row .vp-item-pic { width: 120px; } .vs-row .vp-item-pic > small.live { background: var(--md-error-container); color: var(--md-on-error-container); }
+.vs-row .vp-item-pic { width: 120px; }
 .vs-row .vp-item-text b { font-size: 14.5px; } .vs-row .vp-item-text > .vp-bone { height: 12px; border-radius: 6px; } .vs-row .vs-had { display: flex; align-items: center; gap: 4px; color: var(--md-primary); font-weight: 600; } .vs-had svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; }
 .vs-more { justify-self: center; min-height: 48px; }
 .vs-none { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0; padding: 36px 16px; text-align: center; color: var(--md-on-surface-variant); font: 400 14px/1.45 var(--font-ui); } .vs-none svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.8; } .vs-none b { color: var(--md-on-surface); font-size: 16px; } .vs-none small { font-size: 14px; }

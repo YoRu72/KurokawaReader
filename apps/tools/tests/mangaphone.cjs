@@ -26,7 +26,7 @@ const agent = (v) => Object.defineProperty(globalThis, 'navigator', { configurab
   agent('7.1.2'); const All = await build({ stdin: { contents: "export * as H from './src/manga/engineHere'; export * as P from './src/packs'; export * as E from './src/manga/engine'; export * as J from './src/manga/jobsNative'; export { phoneTooOld } from './src/manga/phoneAge';", resolveDir: ROOT, loader: 'ts' } }); const { H, P, J, phoneTooOld } = All;
   H.putEngine(); ok('Android 7: no engine, and said so', phoneTooOld() === 7 && globalThis.__ktMangaEngine === undefined && !P.packNames().includes('manga'));
   agent('8.0.0'); ok('Android 8: its pack is one of the phone’s', phoneTooOld() === 0 && P.packNames().includes('manga'), P.packNames());
-  const real = globalThis.setInterval; let minute = null; globalThis.setInterval = (f, ms) => { if (ms === 60_000) minute = f; return real(f, ms).unref(); }; globalThis.location = { hash: '#/manga' }; H.putEngine(); globalThis.setInterval = real; const E = globalThis.__ktMangaEngine; ok('put in its place, and nothing asked yet', !!E && did.length === 0);
+  /* (its one timer, let run by the test's own time) */ let due = null; win.setTimeout = (f, ms) => { due = { at: Date.now() + ms, f }; return 0; }; globalThis.location = { hash: '#/manga' }; H.putEngine(); const E = globalThis.__ktMangaEngine; ok('put in its place, and nothing asked yet', !!E && did.length === 0);
   ok('it answers', (await E.sources())[0].id === '1' && did.map((x) => x[0]).join() === 'start' && did[0][1].ua === navigator.userAgent && did[0][1].version === '0.28.3' && did[0][1].code === 2803 && !('again' in did[0][1]), did);
   delete win.Capacitor.Plugins.KurokawaTools; ok('a browser is no old phone', phoneTooOld() === 0 && !P.packNames().includes('manga')); win.Capacitor.Plugins.KurokawaTools = plugin;
 
@@ -42,7 +42,7 @@ const agent = (v) => Object.defineProperty(globalThis, 'navigator', { configurab
   flip(true); await new Promise((d) => setTimeout(d, 20)); ok('told without being started', did.length === 1 && did[0][0] === 'start' && did[0][1].told === true && did[0][1].adult === true && !asked.length, did);
   flip(false); await E.sources(); ok('and started as it is now', !('told' in did.at(-1)[1]) && did.at(-1)[1].adult === false, did);
   // The same before the page has asked anything at all in this run of the app.
-  delete globalThis.__ktMangaEngine; const Two = await build({ stdin: { contents: "export * as H from './src/manga/engineHere';", resolveDir: ROOT, loader: 'ts' } }); Two.H.putEngine(); did.length = 0;
+  delete globalThis.__ktMangaEngine; const Two = await build({ stdin: { contents: "export * as H from './src/manga/engineHere';", resolveDir: ROOT, loader: 'ts' } }); const mine = win.setTimeout; win.setTimeout = () => 0; Two.H.putEngine(); win.setTimeout = mine; did.length = 0;
   flip(true); await new Promise((d) => setTimeout(d, 100)); ok('also when nothing was asked yet', did.filter((x) => x[1].told && x[1].adult === true).length >= 1 && did.every((x) => x[1].told || x[1].adult === true), did); flip(false); await new Promise((d) => setTimeout(d, 20)); globalThis.__ktMangaEngine = E; await E.sources();
 
   // A site's page: a screen of the app over this one.
@@ -61,9 +61,11 @@ const agent = (v) => Object.defineProperty(globalThis, 'navigator', { configurab
   did.length = 0; await E.wipe(); ok('all of it wiped', JSON.stringify(did) === JSON.stringify([['stop', { wipe: true }]]), did);
 
   // Nobody needs it: let go, for the phone's memory.
-  const clock = Date.now; let later = 0; Date.now = () => clock() + later; const after = async (min) => { did.length = 0; for (let i = 0; i < min; i++) { later += 60_000; minute(); } await new Promise((d) => setTimeout(d, 20)); return did.map((x) => x[0]).join(); };
-  await E.sources(); ok('while the section is on the screen it stays', (await after(30)) === ''); location.hash = '#/'; ok('and for five minutes after', (await after(4)) === '');
-  ok('then it is let go', (await after(2)) === 'stop', did); did.length = 0; ok('and started again by the next question', (await E.sources())[0].id === '1' && did.map((x) => x[0]).join() === 'start', did); Date.now = clock;
+  const clock = Date.now; let later = 0; Date.now = () => clock() + later; const after = async (min) => { did.length = 0; for (let i = 0; i < min; i++) { later += 60_000; if (due && due.at <= Date.now()) { const { f } = due; due = null; f(); } } await new Promise((d) => setTimeout(d, 20)); return did.map((x) => x[0]).join(); };
+  await E.sources(); ok('while the section is on the screen it stays', (await after(30)) === ''); const leave = (to) => { const e = new Event('hashchange'); e.oldURL = `http://localhost/${location.hash}`; location.hash = to; win.dispatchEvent(e); }; leave('#/'); ok('and for five minutes after', (await after(4)) === '');
+  ok('then it is let go', (await after(2)) === 'stop', did); did.length = 0; ok('and started again by the next question', (await E.sources())[0].id === '1' && did.map((x) => x[0]).join() === 'start', did);
+  // The app out of sight: no timer at all (the phone frees what it wants by itself); in sight again, what is due is done.
+  const sight = (on) => { document.hidden = !on; document.dispatchEvent(new Event('visibilitychange')); }; due = null; sight(false); ok('out of sight nothing of it ticks', due === null && (await after(30)) === ''); sight(true); await new Promise((d) => setTimeout(d, 20)); ok('in sight again it is let go at once', did.length > 0 && did.every((x) => x[0] === 'stop') && due !== null, did); Date.now = clock;
 
   // Gone in the middle of a question, and again: a fault of the engine, by its name.
   answers.popular = 'gone'; let n = 0; start = () => ({ port: server.address().port, key: `k${++n}` }); ok('it ends over a question, twice', (await kind(E.popular('1', 1))) === 'crashed'); delete answers.popular;

@@ -5,7 +5,7 @@ import { getSettings } from '../settings';
 import { conn } from '../manga/conn';
 import { poke, register, type Check } from '../check/clock';
 import type { Note } from '../notify/rules';
-import { dueAt, follows, onFollowsChange, takeNext, takeOver, lookAll, type Found, type Waiting } from './follow';
+import { dueAt, follows, keyOf, onFollowsChange, takeNext, takeOver, lookAll, type Found, type Waiting } from './follow';
 
 const HOUR = 3600e3;
 export const PAGE = '/videos?tab=followed'; export const KEY = 'new';
@@ -19,7 +19,7 @@ export const videoCheck: Check = {
   soonest: () => { const l = able(); return l.length ? Math.min(...l.map((f) => dueAt(f))) : null; },
   async run({ by, signal, conn: c }) { const r = await lookAll({ force: by === 'tap', wifi: c.wifi, signal }); await say(r.found, r.added); return r.cut ? { ended: 'cut' } : r.asked && r.failed === r.asked ? { ended: 'failed', why: 'network' } : { ended: 'ok', found: r.found.reduce((n, f) => n + f.items.length, 0) }; },
 };
-const itemsOf = (from: string, xs: readonly Waiting[]): NonNullable<Note['items']> => xs.map((w) => ({ k: w.id || w.url, t: w.title || w.url, d: { ch: from } }));
+const itemsOf = (from: string, xs: readonly Waiting[]): NonNullable<Note['items']> => xs.map((w) => ({ k: keyOf(w), t: w.title || w.url, d: { ch: from } }));
 /** The one notice of all that is new; those fetched by themselves only say so in the app. */
 export async function say(found: readonly Found[], added = 0): Promise<void> {
   const mine = found.filter((f) => !f.auto); if (added && !document.hidden) void Promise.all([import('../ui/dom'), import('../i18n')]).then(([d, i]) => d.toast(i.t('fvAdded', { n: i.localDigits(added) })));

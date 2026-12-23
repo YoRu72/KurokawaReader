@@ -22,7 +22,7 @@ interface Found { id: string; kind: 'episodes' | 'chapters' | 'videos'; /** The 
 interface Phone { lookPlan(o: { watch?: Watch }): Promise<void>; lookTake(): Promise<{ found?: Found[] } & LookState>; lookState(): Promise<LookState> }
 const phone = (): Phone | null => ktPlugin() as unknown as Phone | null;
 
-const HOURS4 = 240, SHOWS = 150, MANGA = 400, PAGES = 60, KNOWN = 150;
+const HOURS4 = 240, SHOWS = 150, MANGA = 400, PAGES = 60;
 /** The newest of the episodes known, from their «season:episode». */
 export function newest(known: readonly string[]): [number, number] { let s = 0, e = 0; for (const k of known) { const [a, b] = k.split(':').map(Number); if (a > s || (a === s && b > e)) { s = a; e = b; } } return [s, e]; }
 
@@ -43,7 +43,7 @@ export async function watchOf(): Promise<Watch | null> {
 /** The followed channels and lists that were looked at once. (Only what is on top of them is asked for, so a list that grows at its end is for the app.) */
 async function videosOf(me: string): Promise<Watch['videos']> {
   const [F, C, { t }] = await Promise.all([import('../video/follow'), import('../video/followCheck'), import('../i18n')]); const list = F.follows().filter((f) => f.lastAt && f.seen.length).map((f): Page => {
-    const at = F.pageOf(f); return { id: f.id, url: at.url, title: f.title, known: f.seen.slice(0, KNOWN), ...(at.tab ? { tab: at.tab } : {}), ...(f.tabs ? { tabs: f.tabs } : {}), every: Math.max(HOURS4, f.every * 60), ...(f.wifi ? { wifi: true as const } : {}), asked: Math.max(f.lastAt ?? 0, f.triedAt ?? 0) };
+    const at = F.pageOf(f); return { id: f.id, url: at.url, title: f.title, known: F.knownOf(f), ...(at.tab ? { tab: at.tab } : {}), ...(f.tabs ? { tabs: f.tabs } : {}), every: Math.max(HOURS4, f.every * 60), ...(f.wifi ? { wifi: true as const } : {}), asked: Math.max(f.lastAt ?? 0, f.triedAt ?? 0) };
   }).slice(0, PAGES); if (!list.length) return undefined;
   return { id: idOf('videos', me, C.KEY), key: C.KEY, title: t('ntVideos'), open: C.PAGE, every: Math.min(...list.map((x) => x.every)), net: list.every((x) => x.wifi) ? 'wifi' : 'any', list };
 }

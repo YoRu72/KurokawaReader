@@ -74,7 +74,7 @@ export const refollow = (f: Follow, at: number): void => { const a = stored(); i
 /** When a follow is looked at next: never looked, in a minute; a look that failed is tried again in half an hour, not at once and for ever. */
 export const dueAt = (f: Follow, now = Date.now()): number => Math.max(f.lastAt ? f.lastAt + f.every * 3600e3 : now, f.triedAt && f.triedAt > (f.lastAt ?? 0) ? f.triedAt + Math.min(f.every * 3600e3, 30 * 60000) : 0);
 
-const keyOf = (e: { id?: string; url: string; item?: number }): string => (e.id || e.url) + (e.id || !e.item ? '' : `#${e.item}`);
+export const keyOf = (e: { id?: string; url: string; item?: number }): string => (e.id || e.url) + (e.id || !e.item ? '' : `#${e.item}`);
 /** A channel's page: its lists have the newest first. (A playlist may have them last: read whole.) */
 const channel = (url: string): boolean => /^https?:\/\/(www\.|m\.)?youtube\.com\/(@|channel\/|c\/|user\/)/i.test(url);
 /** A YouTube channel's own address, and the part of it a link names. */
@@ -146,18 +146,26 @@ export async function check(f: Follow, force = false, found?: Found[]): Promise<
   } finally { busy.delete(f.id); told(); }
 }
 /** The next ones waiting added, at most as many as the follow says; one that could not be stays, behind the others. Returns how many were added. */
-export const takeNext = (id: string): Promise<number> => { const f = stored().find((x) => x.id === id); return take(id, (f?.wait ?? []).slice(0, Math.max(1, f?.max ?? 1))); };
+export async function takeNext(id: string): Promise<number> {
+  // (Those downloaded by hand since they were found — or that the phone, which has no archive, found — leave the queue.)
+  const had = await import('./archive').then((m) => m.archiveMap()).catch(() => new Map<string, unknown>()); const f = stored().find((x) => x.id === id); if (!f) return 0;
+  const wait = (f.wait ?? []).filter((w) => !had.has(videoKey(w.url, w.id, w.site, w.item))); if (wait.length !== (f.wait?.length ?? 0)) write(id, { wait, newCount: wait.length });
+  return take(id, wait.slice(0, Math.max(1, f.max)));
+}
+/** Those being added this moment: a look, a tap and what the phone found may ask for the same one. */
+const adding = new Set<string>();
 async function take(id: string, batch: readonly Waiting[]): Promise<number> {
   const s = getSettings(); const eng = getEngine(); let n = 0;
   for (const e of batch) {
     const me = stored().find((x) => x.id === id); if (!me) break;   // (unfollowed meanwhile)
+    const one = `${id} ${keyOf(e)}`; if (adding.has(one) || !me.wait?.some((w) => keyOf(w) === keyOf(e))) continue; adding.add(one);
     let error: string | undefined;
     try {
       const dir = me.dir || s.downloadDir || undefined; const base = { title: e.title, vkey: videoKey(e.url, e.id, e.site, e.item), ...(e.thumb ? { thumbnail: e.thumb } : {}), ...(e.item ? { item: e.item } : {}) };
       const video = me.q ? { ...(await (await import('./followOpts')).videoFor(me, e, dir)), ...base } : await (async () => { const pf = (await import('../views/addVideo')).preferredFormat(); return { ...pf, container: pf.audioOnly ? undefined : s.videoContainer, embedThumb: s.videoEmbedThumb, sponsorblock: s.videoSponsor, ...base }; })();
       await eng.add({ source: { url: e.url }, dir, ...(me.wifi ? { meta: { wifiOnly: true } } : {}), video }); remember([archiveKey(undefined, e.id, e.url)]); n++;
     } catch (x) { error = String((x as Error)?.message ?? x).slice(0, 200); }
-    const now = stored().find((x) => x.id === id); if (!now) break; const rest = (now.wait ?? []).filter((w) => keyOf(w) !== keyOf(e)); const wait = error ? [...rest, e] : rest;
+    adding.delete(one); const now = stored().find((x) => x.id === id); if (!now) break; const rest = (now.wait ?? []).filter((w) => keyOf(w) !== keyOf(e)); const wait = error ? [...rest, e] : rest;
     write(id, { wait, newCount: wait.length, ...(error ? { error } : {}) });
   }
   return n;
@@ -175,6 +183,9 @@ export function dismiss(xs: readonly New[]): () => void {
   for (const id of new Set(xs.map((x) => x.f))) { const f = stored().find((y) => y.id === id); if (!f) continue; const no = new Set(xs.filter((x) => x.f === id).map((x) => x.k)); const wait = (f.wait ?? []).filter((w) => !no.has(keyOf(w))); write(id, { wait, newCount: wait.length }); }
   return () => { for (const id of new Set(xs.map((x) => x.f))) { const f = stored().find((y) => y.id === id); if (!f) continue; const have = new Set((f.wait ?? []).map(keyOf)); const wait = [...xs.filter((x) => x.f === id && !have.has(x.k)).map((x) => x.w), ...(f.wait ?? [])]; write(id, { wait, newCount: wait.length }); } };
 }
+/** The videos known, for the phone's own look: `seen` holds the parts of a look one after another, up to WINDOW of each, and a
+ *  part of which nothing is known counts as seen for the first time there (KtFollowRules). */
+export const knownOf = (f: Pick<Follow, 'seen' | 'tabs'>): string[] => f.seen.slice(0, f.tabs?.length === 1 ? 150 : 3 * WINDOW + 20);
 /** What the phone found by itself while the app was closed: joins what waits, and is known from now on. Returns what of it was new here. */
 export function takeOver(id: string, items: readonly Waiting[], at: number): Waiting[] {
   const f = stored().find((x) => x.id === id); if (!f) return []; const known = new Set([...f.seen, ...(f.wait ?? []).map(keyOf)]); const more = items.filter((w) => !!w?.url && /^https?:/i.test(w.url) && !known.has(keyOf(w))); if (!more.length) return [];
