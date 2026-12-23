@@ -149,7 +149,7 @@ const ids = (xs) => xs.map((x) => x.id).join(',');
     ok('…an anime the same', !a2(e) && H.leftOut('anime')(e));
     // a home put away under a page opened from it, and come back to
     {
-      const was = globalThis.window; const bus = new EventTarget(); globalThis.window = bus; const body = { isConnected: true }; const back = () => bus.dispatchEvent(new Event('kt:back')); let again = 0;
+      const was = globalThis.window; const bus = new EventTarget(); globalThis.window = bus; const body = { isConnected: true }; const back = () => bus.dispatchEvent(new Event('kt:kept')); let again = 0;
       put('kt.tv.seen', { tt1: now }); let d = H.leftOut('tv'); d({ id: 'tt1' }); d({ id: 'tt2' }); const stop = H.whenBack('tv', body, () => { again++; d = H.leftOut('tv'); d({ id: 'tt1' }); d({ id: 'tt2' }); });
       back(); ok('come back to with nothing finished meanwhile: the home stays as it was', again === 0, again);
       put('kt.tv.seen', { tt1: now, tt2: now }); body.isConnected = false; back(); ok('…another place come back to: nothing done', again === 0, again);

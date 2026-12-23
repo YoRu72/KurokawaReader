@@ -273,7 +273,7 @@ function mountInner(route: Route): void {
   const back = how === 'replace' && prevRoute?.name === route.name ? undefined : [kept, under].find((m) => m.get(dest)?.path === path)?.get(dest);
   if (back) {
     for (const m of [kept, under]) if (m.get(dest) === back) m.delete(dest);
-    drop(kept, dest); current = back.el; app.appendChild(current); window.dispatchEvent(new Event('kt:back'));
+    drop(kept, dest); current = back.el; app.appendChild(current); window.dispatchEvent(new Event('kt:kept'));
     if (current.querySelector('.files-selbar.phone-sel:not([hidden])')) document.documentElement.classList.add('files-selecting');
     requestAnimationFrame(() => { window.scrollTo(0, back.scroll); for (const [x, y, z] of back.spots) { x.scrollTop = y; x.scrollLeft = z; } });
     markNav(route); return;
