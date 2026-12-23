@@ -9,8 +9,9 @@ import type { GifProject } from './project';
 export interface StripOptions { /** The range as it is moved (`end`: which end the hand holds), and once it is let go. */ onRange(a: number, b: number, end: 'a' | 'b' | 'both', done: boolean): void; onSeek(t: number): void }
 const pct = (v: number): string => `${Math.round(v * 1e5) / 1e3}%`;
 const two = (n: number): string => String(n).padStart(2, '0');
-/** «1:02.4», «1:00:02.4»: a moment, to the tenth. */
-export function momentLabel(s: number): string { const d = Math.max(0, Math.floor(s * 10 + 1e-6)); const x = Math.floor(d / 10); const hh = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60); return `${hh ? `${hh}:${two(m)}` : m}:${two(x % 60)}.${d % 10}`; }
+/** «1:02.4», «1:00:02.4»: a moment, to the tenth; `fine`: to the hundredth, where one is stepped by a picture (twelve
+ *  or more a second: by tenths a step could leave the number as it was). */
+export function momentLabel(s: number, fine = false): string { const k = fine ? 100 : 10; const d = Math.max(0, fine ? Math.round(s * k) : Math.floor(s * k + 1e-6)); const x = Math.floor(d / k); const hh = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60); return `${hh ? `${hh}:${two(m)}` : m}:${two(x % 60)}.${fine ? two(d % k) : d % k}`; }
 
 export class RangeStrip {
   readonly el: HTMLElement; private pics: HTMLCanvasElement; private sel: HTMLElement; private ha: HTMLElement; private hb: HTMLElement; private la: HTMLElement; private lb: HTMLElement; private head: HTMLElement;
