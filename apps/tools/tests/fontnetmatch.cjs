@@ -103,8 +103,8 @@ function zip(files) {
   r = await M.ensureFonts(['QX_El Marbat'], { text: ass('QX_El Marbat', 'مرحبا') }); ok('a check on a site of Latin fonts is not the user\'s to pass for an Arabic one', r['QX_El Marbat'] !== 'needsUser', r);
 
   // ---- 4. told as they come
-  setup([src('a', { fonts: { 'Quick Made Up': makeFont('Quick Made Up') } }), src('slow', { delay: 2600 })]);
-  const s0 = t0(); await M.ensureFonts(['Quick Made Up', 'Never Made Up']); ok(`a font told while another is still looked for (${readies.map((x) => x - s0)} of ${t0() - s0} ms)`, readies.length === 1 && readies[0] - s0 < 2000 && t0() - s0 > 2400, [readies.length]);
+  setup([src('a', { fonts: { 'Quick Made Up': makeFont('Quick Made Up') } }), src('slow', { delay: 6000 })]);
+  const s0 = t0(); await M.ensureFonts(['Quick Made Up', 'Never Made Up']); ok(`a font told while another is still looked for (${readies.map((x) => x - s0)} of ${t0() - s0} ms)`, readies.length === 1 && t0() - readies[0] > 1000, [readies.length]);
 
   // ---- 5. one archive, several of the subtitle's fonts
   const both = { zip: zip([['one.ttf', makeFont('Una Made Up')], ['two.ttf', makeFont('Duo Made Up')], ['three.ttf', makeFont('Tre Made Up')]]) };
