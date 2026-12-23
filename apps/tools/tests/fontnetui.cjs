@@ -254,7 +254,8 @@ async function settingsGroup(br, port, lang, kind) {
   ok(`${L} the search: a source found by part of its name, its section opened (${found.join(' ')}); nothing for a made-up word`, found.includes('m86') && found.length < 10 && nothing, { found, nothing });
   // Clear: asked, then empty.
   await p.evaluate(() => document.querySelector('[data-act="fn-clear"]').click()); await p.waitForSelector('.confirm-sheet .btn.primary', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.confirm-sheet .btn.primary').click());
-  await p.waitForFunction(async () => (await window.__ktFontNet.fetchedFonts()).length === 0 && document.querySelector('[data-act="fn-clear"]').disabled, null, { timeout: 5000 }).catch(() => undefined);
+  // (Asked again and again from here: a promise is no answer to waitForFunction, which took it for a yes.)
+  for (let i = 0; i < 25 && !(await p.evaluate(async () => (await window.__ktFontNet.fetchedFonts()).length === 0 && document.querySelector('[data-act="fn-clear"]').disabled)); i++) await p.waitForTimeout(200);
   const after = await p.evaluate(async () => ({ kept: (await window.__ktFontNet.fetchedFonts()).length, off: document.querySelector('[data-act="fn-clear"]').disabled, cache: document.querySelector('.kt-fn-cache-text')?.textContent }));
   ok(`${L} «Clear» empties the cache (${after.cache})`, after.kept === 0 && after.off, after);
   await p.waitForFunction(() => !document.querySelector('.fonts-page .fp-row[data-key]'), null, { timeout: 5000 }).catch(() => undefined); ok(`${L} …and the page behind has none of them`, !(await p.$('.fonts-page .fp-row[data-key*="made up"]')));
