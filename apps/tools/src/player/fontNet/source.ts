@@ -29,6 +29,10 @@ interface SourceBase {
   /** The catalogue it is one way into (several sources may be): once two of them have said it lacks a font, the others
    *  are not asked for it. */
   copyOf?: string;
+  /** The address of the list of everything it has (JSON entries with the families' names), small enough to keep on the
+   *  device (lists.ts): a name not on it is not asked of it, a search reads it without asking. `allOf`: that list also
+   *  holds the whole catalogue of this name (copyOf). */
+  all?: string; allOf?: string;
   /** A family it has, asked by the settings' «Test» (only that name is sent). */
   sample?: string;
 }

@@ -49,7 +49,7 @@ function makeFont(family, o = {}) {
   const mem = { files: new Map(), meta: [] }; let nid = 0;
   const backend = { add: async (f) => { const id = `f${++nid}`; mem.files.set(id, { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); return id; }, remove: async (id) => { mem.files.delete(id); }, ids: async () => new Set(mem.files.keys()), names: async () => [...mem.files.values()].flatMap((x) => M.familyNames(x.bytes)), read: async () => JSON.parse(JSON.stringify(mem.meta)), write: async (v) => { mem.meta = JSON.parse(JSON.stringify(v)); } };
   let prefs = { enabled: true, sources: [], wifiOnly: false, twins: true };
-  const setup = (srcs, o = {}) => { if (!o.keepLs) ls.clear(); mem.files.clear(); mem.meta = []; asked.length = 0; maxInFlight = 0; M._configure({ net: async () => net, clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: srcs, prefs: () => prefs, onReady: () => undefined, online: () => true, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => 500 << 20, origins: {}, standIn: null, scriptFace: async () => null, arabicBytes: async () => null, concurrency: o.concurrency ?? 4, hedgeMs: o.hedgeMs ?? 2500, budgetMs: o.budgetMs ?? 90_000 }); };
+  const setup = (srcs, o = {}) => { if (!o.keepLs) ls.clear(); mem.files.clear(); mem.meta = []; asked.length = 0; maxInFlight = 0; M._configure({ net: async () => net, clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: srcs, prefs: () => prefs, onReady: () => undefined, online: () => true, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => 500 << 20, origins: {}, standIn: null, scriptFace: async () => null, arabicBytes: async () => null, concurrency: o.concurrency ?? 4, hedgeMs: o.hedgeMs ?? 2500, budgetMs: o.budgetMs ?? 90_000, width: o.width ?? 3 }); };
   const none = { resting: () => false, lacks: () => false, score: (_id, prior) => prior };
 
   // ---- 1. the order by script
@@ -76,8 +76,11 @@ function makeFont(family, o = {}) {
   ok('…the slow ones\' late answers let go (no second font kept)', mem.files.size === 1);
   // (fast sources: one after another, as before — nothing asked past the one that had it)
   for (const id of ['s1', 's2', 's3', 's4', 's5']) sites[`${id}.made-up.invalid`].delay = 0;
-  setup(s, { concurrency: 4, hedgeMs: 2500 }); r = await M.ensureFonts(['Zeta Made Up']);
-  ok('quick answers: in order, one at a time; none asked after the one that had it', asked.map((a) => a.slice(0, 2)).join() === 's1,s2,s3,s3' && maxInFlight === 1, asked);
+  setup(s, { concurrency: 4, hedgeMs: 2500, width: 1 }); r = await M.ensureFonts(['Zeta Made Up']);
+  ok('quick answers, one asked at a time: in order, none asked after the one that had it', asked.map((a) => a.slice(0, 2)).join() === 's1,s2,s3,s3' && maxInFlight === 1, asked);
+  for (const id of ['s1', 's2', 's3', 's4', 's5']) sites[`${id}.made-up.invalid`].delay = 40;
+  setup(s, { concurrency: 4, hedgeMs: 2500 }); r = await M.ensureFonts(['Zeta Made Up']); for (const id of ['s1', 's2', 's3', 's4', 's5']) sites[`${id}.made-up.invalid`].delay = 0;
+  ok('…three at once where nothing says who has it', maxInFlight === 3 && r['Zeta Made Up'] === 'saved', [maxInFlight, asked]);
 
   // ---- 4. a name a source lacked: not asked of it again for 12 hours; «search again» asks all
   const N1 = site('n1'), N2 = site('n2');

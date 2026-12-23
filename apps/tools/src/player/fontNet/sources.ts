@@ -26,7 +26,7 @@ export const SOURCE_1_SHAPES = { page: PAGE_1, file: /\/wp-content\/fonts\/.+\.(
 /** An open catalogue (JSON): the list `/v1/fonts?family=<Family>`, one entry `/v1/fonts/<id>` with its files by weight →
  *  style → subset → format; the files on its second host. Its files are split per script (an Arabic file and a Latin file under one name): asked last. */
 export const CATALOGUE_1: CatalogueSourceDef = {
-  kind: 'catalogue', id: 'c1', label: 'fontsource.org', origin: 'https://api.fontsource.org', hosts: ['api.fontsource.org', 'cdn.jsdelivr.net'], scripts: ['all'], group: 'open', sample: 'Cairo', split: true,
+  kind: 'catalogue', id: 'c1', label: 'fontsource.org', origin: 'https://api.fontsource.org', hosts: ['api.fontsource.org', 'cdn.jsdelivr.net'], scripts: ['all'], group: 'open', sample: 'Cairo', split: true, all: '/v1/fonts', allOf: 'gf',
   list: (family) => `/v1/fonts?family=${encodeURIComponent(family)}`,
   one: (id) => `/v1/fonts/${encodeURIComponent(id)}`,
 };
@@ -66,7 +66,7 @@ const fqSlug = (family: string): string => family.toLowerCase().replace(/[^a-z0-
 /** `/api/familyinfo/<name>` (the family's own address name: lower case, words joined by «-»): its faces; the family's
  *  whole archive `/fonts/download/<name>`. */
 export const INDEX_FQ: IndexSourceDef = {
-  kind: 'index', id: 'fq', label: 'fontsquirrel.com', origin: 'https://www.fontsquirrel.com', hosts: ['www.fontsquirrel.com', 'fontsquirrel.com'], scripts: ['latin'], sample: 'Lato',
+  kind: 'index', id: 'fq', label: 'fontsquirrel.com', origin: 'https://www.fontsquirrel.com', hosts: ['www.fontsquirrel.com', 'fontsquirrel.com'], scripts: ['latin'], sample: 'Lato', all: '/api/fontlist/all',
   first: (family) => (fqSlug(family) ? `/api/familyinfo/${fqSlug(family)}` : null), steps: 1,
   step: (a, family) => {
     const j = json(a.body); if (!Array.isArray(j)) return null;
@@ -78,7 +78,7 @@ export const INDEX_FQ: IndexSourceDef = {
 /* ---------- Fontshare: a type foundry's free fonts, a JSON index ---------- */
 /** `/v2/fonts?q=<name>`: the families matching; the exact one's whole archive `/v2/fonts/download/<slug>`. */
 export const INDEX_FS: IndexSourceDef = {
-  kind: 'index', id: 'fs', label: 'fontshare.com', origin: 'https://api.fontshare.com', hosts: ['api.fontshare.com'], scripts: ['latin'], sample: 'Satoshi',
+  kind: 'index', id: 'fs', label: 'fontshare.com', origin: 'https://api.fontshare.com', hosts: ['api.fontshare.com'], scripts: ['latin'], sample: 'Satoshi', all: '/v2/fonts',
   first: (family) => `/v2/fonts?q=${encodeURIComponent(family)}`, steps: 1,
   step: (a, family) => {
     const j = json(a.body); const list = isObj(j) && Array.isArray(j.fonts) ? j.fonts : [];

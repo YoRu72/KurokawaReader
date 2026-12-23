@@ -87,8 +87,14 @@ function bones(s: string): string {
 /** Longest name old Windows programs could write (LF_FACESIZE less its end): a name of exactly this length may be cut. */
 const FACE_MAX = 31;
 
+/** While a list is only being read (tapNames): told every name compared, as it is written there. */
+let tap: ((names: string[]) => void) | null = null;
+/** `fn` — a source's own way of finding one font in its answer — run so that nothing is found: `on` gets instead every
+ *  name it looked at. That is how one definition serves both the player (one font) and the search (all it lists). */
+export function tapNames<T>(on: (names: string[]) => void, fn: () => T): T { const was = tap; tap = on; try { return fn(); } finally { tap = was; } }
 /** How far `offered` is the font `asked` names: 1 the same, 0 another. */
 export function matchScore(asked: string, offered: string): number {
+  if (tap) { tap([offered]); return 0; }
   const na = normFamily(asked), nb = normFamily(offered); if (!na || !nb) return 0; if (na === nb) return 1;
   const a = partsOf(asked), b = partsOf(offered); const ca = a.core.join(''), cb = b.core.join(''); if (!ca || !cb) return 0;
   if (a.foundry && b.foundry && a.foundry !== b.foundry) return 0;
@@ -112,6 +118,7 @@ export function matchScore(asked: string, offered: string): number {
 export const isMatch = (asked: string, offered: string, weak = false): boolean => matchScore(asked, offered) >= (weak ? WEAK : STRONG);
 /** The best-named of a list, or null when none is the font asked. */
 export function bestMatch<T>(asked: string, list: T[], nameOf: (x: T) => string | string[], min = WEAK): T | null {
+  if (tap) { for (const x of list) { const ns = nameOf(x); tap(Array.isArray(ns) ? ns : [ns]); } return null; }
   let best: T | null = null, top = 0;
   for (const x of list) { const ns = nameOf(x); for (const n of Array.isArray(ns) ? ns : [ns]) { const s = matchScore(asked, n); if (s >= min && s > top) { top = s; best = x; if (s === 1) return x; } } }
   return best;
