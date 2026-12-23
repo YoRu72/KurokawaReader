@@ -22,6 +22,8 @@ export function sayOf(s: CheckState, now = Date.now()): string {
 /** (A kind that has nothing to look for — no show followed, nothing unsent — is not there; one switched off says so.) */
 export const shown = (l: readonly CheckState[]): CheckState[] => l.filter((s) => NAME[s.id] && (s.every > 0 || s.running || s.id === 'app' || s.id === 'live'));
 
+/** Only the settings page has these rows: a page opened anew lets the clock of the one before go, also when that one was left before it was ever drawn. */
+let before: (() => void) | null = null;
 /** When anything is looked for at all: a page only while it is open, a computer's app from the tray too, a phone by itself
  *  now and then — and then whether it has, and what it cannot look for there. */
 export async function whenSaid(): Promise<string> {
@@ -39,8 +41,9 @@ export function checkRows(closed = true): HTMLElement {
       h('button', { type: 'button', class: `icon-btn ck-go${s.running ? ' on' : ''}`, 'aria-label': `${t(s.running ? 'mgdStop' : 'ckNow')}: ${name}`, title: t(s.running ? 'mgdStop' : 'ckNow'), onclick: () => { if (s.running) stop(s.id); else void checkNow(s.id); } }, s.running ? h('span', { class: 'spinner', 'aria-hidden': 'true' }) : null, icon(s.running ? 'close' : 'refresh'))));
   };
   let was = '', seen = false; const draw = (): void => {
-    if (box.isConnected) seen = true; else if (seen) { off(); clearInterval(beat); return; }
+    if (box.isConnected) seen = true; else if (seen) { quit(); return; }
     const l = shown(states()), now = JSON.stringify([l, Math.floor(Date.now() / 6e4)]); if (now === was) return; was = now; const el = document.activeElement as HTMLElement | null, on = el?.closest<HTMLElement>('.ck-row')?.dataset.id, which = el?.classList.contains('ck-go') ? '.ck-go' : '.icon-btn'; list.replaceChildren(...l.map(row)); if (on) list.querySelector<HTMLElement>(`[data-id="${on}"] ${which}`)?.focus({ preventScroll: true });
   };
-  const off = onChecks(draw), beat = window.setInterval(draw, 30_000); draw(); return box;
+  const off = onChecks(draw), beat = window.setInterval(() => { if (box.isConnected) draw(); else quit(); }, 30_000), quit = (): void => { off(); clearInterval(beat); };
+  before?.(); before = quit; draw(); return box;
 }

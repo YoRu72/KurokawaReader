@@ -19,6 +19,8 @@ const btn = (label: string, ic: string, run: () => void, cls = ''): HTMLElement 
 const hhmm = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const time = (label: string, id: string, at: number, set: (m: number) => void): HTMLElement => h('label', { class: 'nt-time' }, h('span', null, label), h('input', { type: 'time', dir: 'ltr', 'data-id': id, value: hhmm(at), onchange: (e: Event) => { const m = /^(\d\d):(\d\d)/.exec((e.target as HTMLInputElement).value); if (m) set(Number(m[1]) * 60 + Number(m[2])); } }));
 
+// (Opened anew, the page lets go what the one before listened to.)
+let last: (() => void) | null = null;
 export async function notifyRows(): Promise<HTMLElement> {
   noticeStyle(); const box = h('div', { class: 'nt-rows' }), has = (x: string): boolean => getSettings().addons.includes(x), phone = out().name === 'android';
   // (New chapters have their switch in the manga section's own settings too: it is the same one.)
@@ -49,8 +51,8 @@ export async function notifyRows(): Promise<HTMLElement> {
     ].filter((x): x is HTMLElement => !!x));
     if (focus) box.querySelector<HTMLElement>(`[data-id="${focus}"] input, input[data-id="${focus}"]`)?.focus();
   };
-  const back = (): void => { if (!box.isConnected && seen) { document.removeEventListener('visibilitychange', back); off(); return; } seen ||= box.isConnected; if (!document.hidden) void fresh(); }; let seen = false; const offs = [onNotePrefs(() => { if (seen && !box.isConnected) off(); }), onTold(counts)], off = (): void => { for (const f of offs) f(); };
-  document.addEventListener('visibilitychange', back); draw(); setTimeout(() => { seen = box.isConnected; }, 1000);
+  const back = (): void => { if (!box.isConnected && seen) { off(); return; } seen ||= box.isConnected; if (!document.hidden) void fresh(); }; let seen = false; const offs = [onNotePrefs(() => { if (seen && !box.isConnected) off(); }), onTold(counts)], off = (): void => { document.removeEventListener('visibilitychange', back); for (const f of offs) f(); };
+  last?.(); last = off; document.addEventListener('visibilitychange', back); draw(); setTimeout(() => { seen = box.isConnected; }, 1000);
   if (phone) void import('../notify/look').then(async (L) => { look = await L.lookState(); if (box.isConnected || !seen) draw(); }).catch(() => undefined);
   return box;
 }

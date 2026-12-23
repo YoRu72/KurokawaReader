@@ -147,6 +147,5 @@ export function debounce<T extends (...a: never[]) => void>(fn: T, ms: number): 
   let t: number | undefined;
   return ((...args: never[]) => { window.clearTimeout(t); t = window.setTimeout(() => fn(...args), ms); }) as T;
 }
-
 /** An event's own button is the event's only while it is handled: kept, for a menu that opens once its code is there. */
 export const keepEvent = (e?: Event): void => { if (e) Object.defineProperty(e, 'currentTarget', { value: e.currentTarget }); };

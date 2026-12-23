@@ -47,11 +47,11 @@ export interface Group { key: string; title: string; cover?: string; items: Stag
 /** Waiting keeps the order things run in, so a work is a run of its items and may come twice; elsewhere a work is one
  *  group, the one last finished first, its items in the work's own order. */
 export function groupItems(items: readonly StageItem[], stage: DownloadStage): Group[] {
-  const out: Group[] = []; const by = new Map<string, Group>();
+  const out: Group[] = []; const by = new Map<string, Group>(), runs = new Map<string, number>(); let before: string | undefined;
   for (const x of items) {
-    const last = stage === 'waiting' ? out[out.length - 1] : by.get(x.group);
-    if (last && last.key.replace(/~\d+$/, '') === x.group) { last.items.push(x); last.cover ??= x.cover; continue; }
-    const again = stage === 'waiting' ? out.filter((g) => g.key.replace(/~\d+$/, '') === x.group).length : 0;
+    const last = stage !== 'waiting' || before === x.group ? by.get(x.group) : undefined; before = x.group;
+    if (last) { last.items.push(x); last.cover ??= x.cover; continue; }
+    const again = runs.get(x.group) ?? 0; runs.set(x.group, again + 1);
     const g: Group = { key: again ? `${x.group}~${again}` : x.group, title: x.title, ...(x.cover ? { cover: x.cover } : {}), items: [x] }; out.push(g); by.set(x.group, g);
   }
   if (stage === 'waiting') return out;

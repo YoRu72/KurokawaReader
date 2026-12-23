@@ -1154,7 +1154,7 @@ html.pc .nav-rail {
 
 html.pc:not(.rail-off) #app { padding-inline-start: var(--rail-w); }
 /* The sidebar: the app's name, «New download», the places in rows (icon and name), Settings at its foot. */
-.rail-brand { display: flex; align-items: center; gap: 10px; padding: 2px 4px 2px 6px; min-height: 44px; }
+.rail-brand { display: flex; flex: none; align-items: center; gap: 10px; padding: 2px 4px 2px 6px; min-height: 44px; }
 .rail-brand img { width: 32px; height: 32px; border-radius: 10px; display: block; flex: none; }
 .rail-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rail-fold { flex: none; width: 36px; height: 36px; color: var(--md-on-surface-variant); }

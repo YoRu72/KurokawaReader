@@ -262,7 +262,7 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     list.dataset.order = order; if (grid?.isConnected) grid.vg!.set(lines); else { grid = vgrid(lines, { cls: 'stg-rows', card: node, overscan: 6, estimate: 76 }); list.replaceChildren(grid); }
   };
   // (At most four paints a second, none while the page is out of sight.)
-  let timer = 0; let lastAt = 0; const paint = (): void => { timer = 0; lastAt = Date.now(); if (document.hidden) return; all = src?.items() ?? []; draw(); };
+  let timer = 0; let lastAt = 0; let heavy = false; const paint = (): void => { timer = 0; lastAt = Date.now(); if (document.hidden) return; const t0 = performance.now(); all = src?.items() ?? []; heavy = performance.now() - t0 > 12; draw(); };
   const soon = (): void => { if (!timer) timer = window.setTimeout(paint, Math.max(0, 250 - (Date.now() - lastAt))); }; const now = (): void => { window.clearTimeout(timer); paint(); };
   const vis = (): void => { if (!document.hidden) now(); }; document.addEventListener('visibilitychange', vis); offs.push(() => document.removeEventListener('visibilitychange', vis));
   const readFree = (): void => { void src?.free().then((n) => { if (!gone && n !== free) { free = n; draw(); } }).catch(() => undefined); };
@@ -272,7 +272,8 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     try {
       src = section === 'manga' ? (await import('./stagesManga')).mangaSource() : (await import('./stagesTasks')).taskSource(section); if (gone) { src.stop?.(); return; }
       able = await src.start(); if (gone) return; known = true; all = src.items(); let was = '';
-      offs.push(src.on(() => { const k = src!.items().map((x) => x.id + x.stage + (x.why ?? '')).join(); if (k !== was) { was = k; now(); } else soon(); })); draw(); readFree(); const iv = window.setInterval(readFree, 30000); offs.push(() => window.clearInterval(iv));
+      // (Thousands of them on a slow phone: only the paint looks at them, not every word from the queue as well.)
+      offs.push(src.on(() => { if (document.hidden) return; if (heavy) { soon(); return; } const k = src!.items().map((x) => x.id + x.stage + (x.why ?? '')).join(); if (k !== was) { was = k; now(); } else soon(); })); draw(); readFree(); const iv = window.setInterval(readFree, 30000); offs.push(() => window.clearInterval(iv));
     } catch (e) { if (!gone) list.replaceChildren(h('div', { class: 'empty small' }, h('p', null, String((e as Error)?.message ?? e)), h('button', { type: 'button', class: 'btn tonal', onclick: () => void load() }, t('tryAgain')))); }
   };
   draw(); void load();
