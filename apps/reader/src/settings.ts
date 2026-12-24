@@ -304,6 +304,9 @@ export interface VisualSettings {
    *  page per screen and in the strip, and their inversion. */
   comicZonesPaged: 0 | 1 | 2 | 3 | 4 | 5;
   comicZonesStrip: 0 | 1 | 2 | 3 | 4 | 5;
+  /** The zones used before tapping was switched off (5): had again when it is switched on. */
+  comicZonesPagedWas: 0 | 1 | 2 | 3 | 4 | 5;
+  comicZonesStripWas: 0 | 1 | 2 | 3 | 4 | 5;
   comicInvertPaged: 'none' | 'h' | 'v' | 'both';
   comicInvertStrip: 'none' | 'h' | 'v' | 'both';
   /** The page number («3 / 40») over the page. */
@@ -509,7 +512,7 @@ export const DEFAULTS: VisualSettings = {
   swipeTurn: true,
   swipeSensitivity: 'normal',
   comicMode: 2, comicTransitions: true, comicScale: 'fit', comicZoomStart: 'auto', comicNavPan: true, comicLandscapeZoom: true, comicStripZoom: true,
-  comicZonesPaged: 0, comicZonesStrip: 0, comicInvertPaged: 'none', comicInvertStrip: 'none', comicPageNumber: true, comicBetween: true, comicBackground: 'black', comicOldWay: false,
+  comicZonesPaged: 0, comicZonesStrip: 0, comicZonesPagedWas: 0, comicZonesStripWas: 0, comicInvertPaged: 'none', comicInvertStrip: 'none', comicPageNumber: true, comicBetween: true, comicBackground: 'black', comicOldWay: false,
   comicSplit: false, comicSplitInvert: false, comicRotate: false, comicRotateInvert: false, comicSplitStrip: false, comicSplitInvertStrip: false, comicRotateStrip: false, comicRotateInvertStrip: false,
   comicDual: 'never', comicCrop: false, comicCropStrip: false, comicLongPress: true, comicStripPadding: 0, comicStripNoZoomOut: false,
   comicBrightOn: false, comicBrightness: 0, comicTintOn: false, comicTintR: 0, comicTintG: 0, comicTintB: 0, comicTintA: 0, comicTintBlend: 'normal', comicGrey: false, comicInvertColours: false,

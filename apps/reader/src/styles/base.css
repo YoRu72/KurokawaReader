@@ -68,9 +68,11 @@
   --radius-sm: var(--sh-md);
   --shadow: var(--el-3);
   --topbar-h: 64px;
-  /* (--kr-sys-*: the system bars over the page, told by the Android shell — src/native.ts watchSafeInsets.) */
-  --safe-top: max(env(safe-area-inset-top, 0px), var(--kr-sys-top, 0px));
-  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--kr-sys-bottom, 0px));
+  /* (--sys-*: an Android phone's bars while a reader has the window under them — shared/comic-ts/readBars.ts.) */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--sys-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--sys-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--sys-left, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--sys-right, 0px));
   color-scheme: dark;
 }
 
@@ -377,6 +379,9 @@ html[style*='--lib-cols'] .book-grid { grid-template-columns: repeat(var(--lib-c
   background: var(--md-surface-container-high); box-shadow: var(--el-2);
   transition: transform var(--dur-med) var(--ease-spring), border-radius var(--dur-med) var(--ease-spring), box-shadow var(--dur-med);
 }
+/* (Its width said: an Android web view of 2023 does not stretch it over a card that is a button, and a cover without a
+   picture of its own — one drawn from the title — had none at all.) */
+.book-card > .cover { width: 100%; }
 .book-card:hover .cover { transform: translateY(-4px) scale(1.015); box-shadow: var(--el-3); }
 .book-card:active .cover { transform: scale(.97); border-radius: var(--sh-xl); }
 .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -634,7 +639,7 @@ html[dir='rtl'] .options-grid h4 { text-transform: none; letter-spacing: 0; font
 
 /* Bottom sheet (define / translate / details) */
 .sheet {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; max-height: 72vh; display: flex; flex-direction: column;
+  position: fixed; left: var(--sys-left, 0px); right: var(--sys-right, 0px); bottom: 0; z-index: 70; max-height: 72vh; display: flex; flex-direction: column;
   background: var(--md-surface-container-low); border-radius: var(--sh-xl) var(--sh-xl) 0 0; box-shadow: var(--el-3);
   padding-bottom: var(--safe-bottom); animation: rise var(--dur-long) var(--ease-emph-decel); margin: 0 auto; max-width: 760px;
 }

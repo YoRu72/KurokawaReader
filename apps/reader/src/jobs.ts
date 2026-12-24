@@ -3,6 +3,7 @@
 // app alive; the taskbar on the PC), a chip in the app to follow it; when it ends: a notification, and the result
 // kept here to save, share or add to the library.
 import { h, icon, openSheet, toast } from './ui/dom';
+import { whileOn } from './ui/liveon';
 import { t, formatBytes, formatPercent, localDigits } from './i18n';
 import { getSettings, updateSettings } from './settings';
 
@@ -149,7 +150,7 @@ export function jobsSheet(): void {
     const r = await f.resultFile(o); downloadBlob(r.blob, r.name);
   };
   const draw = () => {
-    if (!s.el.isConnected) { off(); return; }
+    if (!s.el.isConnected) return;
     list.replaceChildren(...(jobs.length ? jobs.map((j) => h('div', { class: 'job-row' },
       h('div', { class: 'job-head' }, h('b', { dir: 'auto' }, j.title), h('span', { class: 'src' }, j.state === 'running' ? (j.text || formatPercent(Math.round(j.pct))) : j.state === 'done' ? h('span', null, h('bdi', null, shownName(j.out!)), ' · ', h('bdi', null, formatBytes(j.out!.blob.size + (j.out!.fonts ?? []).reduce((a, f) => a + f.data.length, 0))), j.out!.fonts?.length ? h('span', null, ' · ', h('bdi', null, t('docxWithFonts', { n: j.out!.fonts.length }))) : null) : t('convertFailed'))),
       j.state === 'running' ? h('div', { class: 'progress-bar' }, h('span', { style: { width: `${j.pct}%` } })) : null,
@@ -160,8 +161,7 @@ export function jobsSheet(): void {
         h('button', { class: 'btn small tonal', type: 'button', onclick: async (e: Event) => { (e.currentTarget as HTMLButtonElement).disabled = true; const { importFiles } = await import('./library'); await importFiles([new File([j.out!.blob], j.out!.name, { type: j.out!.blob.type })]); toast(t('addedToLibrary')); } }, icon('import'), t('addToLibrary'))) : null,
       j.state === 'failed' && j.error ? h('p', { class: 'hint' }, j.error) : null)) : [h('p', { class: 'src' }, t('jobsNone'))]));
   };
-  const off = onJobs(draw);
-  draw();
+  draw(); whileOn(s.el, onJobs, draw);
   const toggle = h('input', { type: 'checkbox', onchange: async () => { updateSettings({ jobNotify: toggle.checked }); if (toggle.checked && !(await notificationsAllowed(true))) toast(t('notifyDenied'), 'info', 5000); } }) as HTMLInputElement;
   toggle.checked = getSettings().jobNotify;
   s.body.append(list, h('label', { class: 'row', style: { marginTop: '14px' } }, h('span', { class: 'label' }, t('notifyJobs')), h('span', { class: 'switch' }, toggle, h('i'))), h('p', { class: 'hint' }, t('notifyJobsHint')));

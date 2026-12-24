@@ -139,6 +139,25 @@ export function offerOptionsUndo(label: string, after: () => void, before = -1):
   toast(label, 'info', { action: { label: t('undo'), run: () => { if (lastStep() === s) void undoOptions().then(after); } } });
 }
 
+type Head = { paint(): void; after(): void };
+const heads = new WeakMap<HTMLElement, Head>();
+const shown = new Set<{ ref: WeakRef<HTMLElement>; drop(): void }>();
+/** What a head does as the history moves and as its keys are pressed. (Gone from the page: let go — seen when either
+ *  happens, and as the next head is made. Until then nothing here holds it, nor the options it stands over: a function
+ *  of its own, with only the weak hold in its closures.) */
+function watchHead(box: HTMLElement, head: Head): void {
+  const ref = new WeakRef(box); heads.set(box, head);
+  const here = (): Head | undefined => { const b = ref.deref(); if (b?.isConnected) return heads.get(b); drop(); return undefined; };
+  const off = onHistory(() => here()?.paint());
+  const release = pushUndoScope({
+    undo: () => { const b = here(); if (!b || !optionsOpen()) return false; void undoOptions().then((ok) => { if (ok) b.after(); }); return true; },
+    redo: () => { const b = here(); if (!b || !optionsOpen()) return false; void redoOptions().then((ok) => { if (ok) b.after(); }); return true; },
+  });
+  const drop = (): void => { off(); release(); shown.delete(mine); }; const mine = { ref, drop };
+  for (const x of [...shown]) if (!x.ref.deref()) x.drop();
+  shown.add(mine);
+}
+
 /** Undo and Redo buttons for a head (the options' panel, the button bars' sheet); `after` redraws what shows them.
  *  While they are on the page Ctrl+Z / Ctrl+Y (a computer) are theirs. */
 export function historyButtons(after: () => void): HTMLElement {
@@ -148,11 +167,6 @@ export function historyButtons(after: () => void): HTMLElement {
   const box = h('div', { class: 'opt-history', role: 'group', 'aria-label': t('optionsHistory') }, u, r);
   const paint = () => { u.disabled = !canUndo(); r.disabled = !canRedo(); };
   paint();
-  const off = onHistory(() => { if (!box.isConnected) { off(); release(); return; } paint(); });
-  const release = pushUndoScope({
-    undo: () => { if (!box.isConnected) { off(); release(); return false; } if (!optionsOpen()) return false; void undoOptions().then((ok) => { if (ok) after(); }); return true; },
-    redo: () => { if (!box.isConnected) { off(); release(); return false; } if (!optionsOpen()) return false; void redoOptions().then((ok) => { if (ok) after(); }); return true; },
-  });
-  // (Gone from the page: its keys let go — checked when the history moves, and when the keys are pressed.)
+  watchHead(box, { paint, after });
   return box;
 }

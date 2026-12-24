@@ -8,7 +8,8 @@ import { navigate, leaveView, onRoute } from './router';
 import { toast, closeSheets, h } from './ui/dom';
 import { t, onLangChange, localDigits, openFailed } from './i18n';
 import { brandIcon, setBrandIcon } from './ui/brandIcon';
-import { getSettings } from './settings';
+import { getSettings, onSettingsChange } from './settings';
+import { ReadBars, type BarsPlug } from '../../../shared/comic-ts/readBars';
 import { actionFor } from './shortcuts';
 import { diagBack, diagBackHeld, diagEvent, diagLeaveIntent, diagAppState } from './diag';
 
@@ -325,9 +326,7 @@ export const menuWords = (): Record<string, string> => ({
   window: t('menuWindow'), minimize: t('menuMinimize'), zoom: t('menuZoom'), help: t('menuHelp'), update: t('checkUpdates'), releases: t('menuReleases'),
 });
 
-interface ImmersivePlugin { setImmersive(o: { on: boolean }): Promise<void> }
 interface StatusBarPlugin { hide(): Promise<void>; show(): Promise<void> }
-/** Hide / show the system bars while reading (Android via our plugin, iOS via StatusBar). */
 interface BrightnessPlugin { setBrightness(o: { value: number }): Promise<void>; getBrightness(): Promise<{ value: number }> }
 function brightnessPlugin(): BrightnessPlugin | null {
   const k = (window.Capacitor as (CapGlobal & { Plugins?: { Kurokawa?: Partial<BrightnessPlugin> } }) | undefined)?.Plugins?.Kurokawa;
@@ -364,31 +363,32 @@ export async function setAppIcon(png: string | null, label: string): Promise<boo
 export async function setDeviceBrightness(value: number): Promise<void> { try { await brightnessPlugin()?.setBrightness({ value }); } catch { /* ignore */ } }
 export async function getDeviceBrightness(): Promise<number> { try { return (await brightnessPlugin()?.getBrightness())?.value ?? 0.5; } catch { return 0.5; } }
 
+/** Hide / show the system bars while reading (Android as the reader stands — readingBars below —, iOS via StatusBar). */
 export async function setImmersive(on: boolean): Promise<void> {
   const desk = window.kurokawaDesktop as (DesktopBridge & { setImmersive?(on: boolean): Promise<boolean> }) | undefined;
   if (desk?.setImmersive) { try { await desk.setImmersive(on); } catch { /* ignore */ } return; }
-  const plugins = (window.Capacitor as (CapGlobal & { Plugins?: { Kurokawa?: ImmersivePlugin; StatusBar?: StatusBarPlugin } }) | undefined)?.Plugins;
-  try {
-    if (nativePlatform() === 'android' && plugins?.Kurokawa?.setImmersive) { watchSafeInsets(); await plugins.Kurokawa.setImmersive({ on }); return; }
-    if (plugins?.StatusBar) { if (on) await plugins.StatusBar.hide(); else await plugins.StatusBar.show(); }
-  } catch { /* ignore */ }
+  if (nativePlatform() === 'android') { syncBars(); return; }
+  const bar = (window.Capacitor as (CapGlobal & { Plugins?: { StatusBar?: StatusBarPlugin } }) | undefined)?.Plugins?.StatusBar;
+  try { if (bar) { if (on) await bar.hide(); else await bar.show(); } } catch { /* ignore */ }
 }
 
-/** The system bars over the page, told by the Android shell (KurokawaPlugin checkSafeInsets) as --kr-sys-* on the root:
- *  immersive, the window lies under the bars, and when the system shows them again the WebView's own
- *  env(safe-area-inset-*) knows only the camera cutout (base.css takes the larger of the two). */
-let safeWatched = false;
-function watchSafeInsets(): void {
-  if (safeWatched) return;
-  safeWatched = true;
-  type SafePlug = { addListener?(ev: 'safeInsets', fn: (d: Record<string, unknown>) => void): Promise<unknown> };
-  const plug = (window.Capacitor as (CapGlobal & { Plugins?: { Kurokawa?: SafePlug } }) | undefined)?.Plugins?.Kurokawa;
-  try {
-    void plug?.addListener?.('safeInsets', (d) => {
-      const st = document.documentElement.style;
-      for (const k of ['top', 'bottom', 'left', 'right']) { const n = Math.max(0, Number(d?.[k]) || 0); if (n) st.setProperty(`--kr-sys-${k}`, `${n}px`); else st.removeProperty(`--kr-sys-${k}`); }
-    })?.catch?.(() => undefined);
-  } catch { /* none */ }
+/** Android: from a reader's opening to its closing the window lies under the system's bars, so that they come and go
+ *  without the page moving (shared/comic-ts/readBars.ts: how high they are, as --sys-* on the root). */
+const sysBars = new ReadBars(() => (window.Capacitor as (CapGlobal & { Plugins?: { Kurokawa?: BarsPlug } }) | undefined)?.Plugins?.Kurokawa);
+let readIn: HTMLElement | null = null;
+function syncBars(): void {
+  if (!readIn) return; const never = getSettings().hideSystemBars, show = !never && !readIn.classList.contains('immersive');
+  // (The clock stands on the reader's top bar, which has the page's colours: dark where that bar's words are. Said when it hides too, or it would turn white as it leaves.)
+  const c = never ? '' : getComputedStyle(readIn.querySelector('.topbar') ?? readIn).color, [r = 1, g = 1, b = 1] = (c.match(/[\d.]+/g) ?? []).map((x) => Number(x) / (c.startsWith('rgb') ? 255 : 1));
+  sysBars.hold(show, { never, ink: 0.3 * r + 0.59 * g + 0.11 * b < 0.5 });
+}
+/** A reader opened in `view`; `away`: without the system's bars from the start. What it gives closes it. */
+export function readingBars(view: HTMLElement, away: boolean): () => void {
+  if (nativePlatform() !== 'android') { if (away) void setImmersive(true); return () => { void setImmersive(false); }; }
+  // (Again once the page has its colours, and when the settings change: the theme, «hide status and navigation bars».)
+  const again = (): void => { requestAnimationFrame(() => requestAnimationFrame(syncBars)); };
+  readIn = view; syncBars(); again(); const off = onSettingsChange(again);
+  return () => { off(); if (readIn === view) { readIn = null; sysBars.end(); } };
 }
 
 // Screen wake lock while reading (Web API; works in Android WebView, desktop Chromium, Safari 16.4+).

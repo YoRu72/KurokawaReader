@@ -197,6 +197,8 @@ await fs.copyFile(path.join(root, 'native/android/KrJobService.java'), path.join
 await fs.copyFile(path.join(root, 'native/android/KrTtsService.java'), path.join(pkgDir, 'KrTtsService.java'));
 await fs.copyFile(path.join(root, 'native/android/KrBrowser.java'), path.join(pkgDir, 'KrBrowser.java'));
 await fs.copyFile(path.join(root, 'native/android/KrPrint.java'), path.join(pkgDir, 'KrPrint.java'));
+// (The window under the system's bars while a book is read: the Tools app's own class, package renamed, as its archive engine below.)
+await fs.writeFile(path.join(pkgDir, 'KtReadBars.java'), (await fs.readFile(path.join(root, '..', 'tools', 'native', 'android', 'KtReadBars.java'), 'utf8')).replace(/^package app\.kurokawa\.tools;/m, 'package app.kurokawa.reader;'));
 await fs.copyFile(path.join(root, 'native/android/KrDownloader.java'), path.join(pkgDir, 'KrDownloader.java'));
 // The archive engine is the Tools app's (one engine, both apps — HatchZip's ways in one place): its source taken
 // from there and renamed into this package at build time; native/android/KrArchive.java is the fallback when the

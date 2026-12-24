@@ -56,9 +56,19 @@ export function comicModeFields(body: HTMLElement, o: ModeHost = {}): void {
     body.append(pick(t('comicModeBook'), 'comicBookMode', [['0', t('comicModeDefault', { mode: modeName(s.comicMode) })], ...MODES.map((m) => [String(m), modeName(m)] as ['1', string])], cur, (v) => { o.setBookMode!(Number(v)); redraw(); }));
   }
   body.append(pick(t('comicModeDefaultLabel'), 'comicMode', MODES.map((m) => [String(m), modeName(m)] as ['1', string]), String(s.comicMode) as '1', (v) => { updateSettings({ comicMode: Number(v) as Mode }); redraw(); }));
-  // (The zones are a phone's: a computer's click goes to the default ones. A choice that only bends another — the zones turned
+  // (What most look for first: whether taps turn pages, and whether the pages slide. The zones are a phone's: a computer's click goes to the default ones. A choice that only bends another — the zones turned
   // round, the halves reversed, the other way round — is there while that other one is on.)
-  if (fits('phone')) {
+  const taps = s.comicZonesPaged !== 5 || s.comicZonesStrip !== 5;
+  if (fits('phone')) body.append(...toggle(t('comicTapTurn'), 'comicZonesPagedWas', taps, (on) => {
+    // (Off is the zones' own «Disabled», in both; on, those used before.)
+    // One of the two that was «Disabled» before is so again; were both, both turn.
+    const none = s.comicZonesPagedWas === 5 && s.comicZonesStripWas === 5;
+    if (on) updateSettings({ comicZonesPaged: none ? 0 : s.comicZonesPagedWas, comicZonesStrip: none ? 0 : s.comicZonesStripWas });
+    else updateSettings({ comicZonesPaged: 5, comicZonesStrip: 5, comicZonesPagedWas: s.comicZonesPaged, comicZonesStripWas: s.comicZonesStrip });
+    redraw();
+  }));
+  body.append(...toggle(t('comicTransitions'), 'comicTransitions', s.comicTransitions, (v) => updateSettings({ comicTransitions: v })));
+  if (fits('phone') && taps) {
     body.append(
       pick(t('comicTapZonesPaged'), 'comicZonesPaged', zoneItems(), String(s.comicZonesPaged) as '0', (v) => { updateSettings({ comicZonesPaged: Number(v) as VisualSettings['comicZonesPaged'] }); redraw(); }),
       ...(s.comicZonesPaged === 5 ? [] : [pick(t('comicInvertPaged'), 'comicInvertPaged', invertItems(), s.comicInvertPaged, (v) => updateSettings({ comicInvertPaged: v }))]),
@@ -67,7 +77,6 @@ export function comicModeFields(body: HTMLElement, o: ModeHost = {}): void {
     if (o.showZones) body.append(h('div', { class: 'actions-row' }, h('button', { type: 'button', class: 'btn tonal small cm-show-zones', onclick: () => o.showZones!() }, icon('grid'), t('comicShowZones'))));
   }
   body.append(
-    ...toggle(t('comicTransitions'), 'comicTransitions', s.comicTransitions, (v) => updateSettings({ comicTransitions: v })),
     ...toggle(t('comicNavPan'), 'comicNavPan', s.comicNavPan, (v) => updateSettings({ comicNavPan: v }), t('comicNavPanHint')),
     ...toggle(t('comicLandscapeZoom'), 'comicLandscapeZoom', s.comicLandscapeZoom, (v) => updateSettings({ comicLandscapeZoom: v }), t('comicLandscapeZoomHint')),
     ...toggle(t('comicStripZoom'), 'comicStripZoom', s.comicStripZoom, (v) => updateSettings({ comicStripZoom: v })));

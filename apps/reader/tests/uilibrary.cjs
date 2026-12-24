@@ -53,6 +53,18 @@ const yellowish = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number); con
   /** What the element's words take on the screen, not its box. */
   const INK = 'window.ink = (el) => { const g = document.createRange(); g.selectNodeContents(el); return g.getBoundingClientRect(); }';
 
+  // The filter: a switch for every choice of which several can be on; it is seen to move, and «Clear filters» is there only while it has work.
+  {
+    const p = await open(PHONE, 'en'); await p.click('.filter-btn'); const sheet = p.locator('.lib-sheet-panel').last(); await sheet.waitFor();
+    const clear = sheet.locator('.btn.tonal'), look = () => p.evaluate(() => ({ status: JSON.parse(localStorage.getItem('kr.visual')).statusFilter, cards: document.querySelectorAll('.library-view .book-card').length, h: Math.min(...[...document.querySelectorAll('.lib-sheet-panel .switch-row')].map((x) => x.offsetHeight)) }));
+    ok('a filter of several choices is switches, no tick boxes', await sheet.locator('.switch-row input[role=switch]').count() >= 3 && !await sheet.locator('.lib-box:not(.one)').count());
+    ok('nothing chosen: no «Clear filters»', !await clear.isVisible());
+    const row = sheet.locator('.switch-row').filter({ hasText: /^In progress$/ }), box = row.locator('input'); await box.evaluate((x) => { x.mark = 1; }); await row.click(); let v = await look();
+    ok('the switch stays the same one, on, and the library is filtered', await box.evaluate((x) => x.checked && x.mark === 1) && v.status.join() === 'reading' && v.cards === 2 && v.h >= 48, v);
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
+    await clear.click(); v = await look(); ok('«Clear filters» puts every switch off', !v.status.length && v.cards === 4 && !await sheet.locator('input:checked').count() && !await clear.isVisible(), v);
+    await p.context().close();
+  }
   // A phone, in Arabic.
   {
     const p = await open(PHONE, 'ar'); await p.evaluate(INK);

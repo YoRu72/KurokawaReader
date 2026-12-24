@@ -65,7 +65,7 @@ import { mountBars, moreList, type ActionRun } from '../ui/buttonbars';
 import { buttonSheet } from '../ui/buttonsheet';
 import { shareFile, saveImage, copyImage } from '../ui/share';
 import { applyOrientation } from '../settings';
-import { setImmersive, keepAwake, toggleFullscreen, leaveFullscreen, isFullscreen, nativePlatform } from '../native';
+import { setImmersive, readingBars, keepAwake, toggleFullscreen, leaveFullscreen, isFullscreen, nativePlatform } from '../native';
 import { onPhone, fits } from '../platform';
 import type { HighlightColor } from '../ui/selection';
 import { openSheet, askText } from '../ui/dom';
@@ -798,9 +798,9 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   flow.querySelectorAll('img').forEach((img) => { if (img.complete && img.naturalWidth) return; img.decoding = 'async'; img.classList.add('kr-img-pending'); const done = () => img.classList.remove('kr-img-pending'); img.addEventListener('load', done, { once: true }); img.addEventListener('error', () => { if (img.getAttribute('src')) { img.classList.remove('kr-img-pending'); img.classList.add('kr-img-failed'); } }); });
   books.forEach((b) => void touchBook(b.id));
   void applyOrientation();
-  if (getSettings().hideSystemBars) void setImmersive(true);
+  onDispose(readingBars(root, getSettings().hideSystemBars));
   keepAwake(getSettings().keepAwake);
-  onDispose(() => { void setImmersive(false); keepAwake(false); });
+  onDispose(() => keepAwake(false));
   // Reading statistics: words per block, tracked as the reader scrolls past them.
   const wordsOf = new WeakMap<HTMLElement, number>();
   const wordCount = (b: HTMLElement): number => { let w = wordsOf.get(b); if (w === undefined) { w = b.tagName === 'IMG' ? 0 : countWords(b.textContent ?? ''); wordsOf.set(b, w); } return w; };
@@ -2808,9 +2808,9 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     textImage: (text, range) => void import('../ui/pdfsnap').then((m) => m.pdfSnapshot(viewer, range ?? document.createRange(), book, snapName(book.title), getSettings().snapWatermark ? t('appName') : '', text)).catch((err) => toast(String((err as Error).message ?? err), 'error')),
   }));
   void applyOrientation();
-  if (getSettings().hideSystemBars) void setImmersive(true);
+  onDispose(readingBars(root, getSettings().hideSystemBars));
   keepAwake(getSettings().keepAwake);
-  onDispose(() => { void setImmersive(false); keepAwake(false); });
+  onDispose(() => keepAwake(false));
   onDispose(attachEdgeBrightness(viewer.scroll));
   viewer.scroll.addEventListener('wheel', (e) => { if (!e.ctrlKey) return; e.preventDefault(); viewer.zoom(e.deltaY < 0 ? 0.1 : -0.1); }, { passive: false });
   // The phone's volume keys (Android, as set — src/readkeys.ts): the next or previous page, as PageDown and PageUp
