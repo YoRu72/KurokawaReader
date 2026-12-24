@@ -39,7 +39,7 @@ export function playerClosed(o: { watched: boolean; meta?: { anilistId?: number;
 /** The history put back as it was (the router's — the app's own), so Back goes where it went before. */
 function seedHistory(paths: string[]): void {
   history.replaceState(history.state, '', `#${paths[paths.length - 1]}`);
-  const { stack, listeners, setMove } = routerInternals; stack.length = 0; stack.push(...paths); setMove('replace');
+  const { stack, listeners, setMove, settle } = routerInternals; stack.length = 0; stack.push(...paths); setMove('replace'); settle();
   listeners.forEach((fn) => fn(parseRoute())); setMove('push');
 }
 /** On starting (main.ts, only when a record is there): the page a video was open over a moment ago, with its history

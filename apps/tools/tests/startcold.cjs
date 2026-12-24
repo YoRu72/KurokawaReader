@@ -57,6 +57,12 @@ function shell({ pc, store, revived }) {
     ok(`${n}: Back is wired`, await until(p, () => !!window.__back)); await p.evaluate(() => window.__back({ canGoBack: true })); ok(`${n}: and Back goes to the downloads`, await until(p, () => /^#?\/?$/.test(location.hash) && !!document.querySelector('.downloads-view .task-card')), await p.evaluate(() => location.hash));
     const took = await p.evaluate(() => window.__KT_GO__('/find')); ok(`${n}: asked for by the shell while the app runs`, took && await until(p, () => location.hash === '#/find' && !!document.querySelector('.find-view')), [took, ...await where(p)]); await p.done(n);
   });
+  // (Put back on starting — Android's return, or a video that was open —: the place is what is on the screen, so the page
+  // put back is not shown again under the downloads' own address.)
+  for (const [name, o] of [['a place Android brings back', { revived: { revived: true, go: null }, store: { 'kt.tmp.place': { at: Date.now(), paths: ['/', '/space'], tabs: [], y: 0, body: 0 } } }], ['the page a video was open over, brought back', { store: { 'kt.tmp.playerFrom': { hash: '#/space', at: Date.now(), scroll: 0, paths: ['/', '/space'], tabs: [] } } }]]) await part(name, async (n) => {
+    const p = await open(o); ok(`${n}: on the screen`, await until(p, () => location.hash === '#/space' && !!document.querySelector('.space-view')), await where(p)); await p.evaluate(() => { location.hash = '#/settings'; }); await until(p, () => !!document.querySelector('.settings-view'), null, 20000);
+    await p.evaluate(() => { location.hash = '#/'; }); ok(`${n}: left for another tab, then the downloads: the downloads`, await until(p, () => !!document.querySelector('.downloads-view .task-card') && !document.querySelector('.space-view')), await where(p)); await p.done(n);
+  });
   await part('a page opened by its address', async (n) => {
     const p = await open({}, '#/settings'); ok(`${n}: Settings drawn`, await until(p, () => !!document.querySelector('.settings-view') && !document.querySelector('.view.frame'), null, 20000), await where(p));
     await until(p, () => !!window.__back); await p.evaluate(() => window.__back({ canGoBack: false })); ok(`${n}: Back goes to the downloads`, await until(p, () => /^#?\/?$/.test(location.hash) && !!document.querySelector('.downloads-view .task-card')), await p.evaluate(() => location.hash)); await p.done(n);

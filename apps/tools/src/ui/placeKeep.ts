@@ -25,8 +25,8 @@ export function takePlace(): { path: string; scroll: [number, number] } | null {
   let v: Held | null = null; try { v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Held | null; } catch { v = null; }
   if (!v || typeof v.at !== 'number' || Date.now() - v.at > DAYS * 864e5 || !Array.isArray(v.paths)) return null;
   const paths = v.paths.filter(path); if (!paths.length || (location.hash && !/^#\/?$/.test(location.hash))) return null;
-  const { stack, runs, setMove } = routerInternals;
+  const { stack, runs, setMove, settle } = routerInternals;
   for (const [k, r] of Array.isArray(v.tabs) ? v.tabs : []) if (typeof k === 'string' && Array.isArray(r) && r.some(path)) runs.set(k, r.filter(path));
-  history.replaceState(history.state, '', `#${paths[paths.length - 1]}`); stack.splice(0, stack.length, ...paths); setMove('pop');
+  history.replaceState(history.state, '', `#${paths[paths.length - 1]}`); stack.splice(0, stack.length, ...paths); setMove('pop'); settle();
   return { path: paths[paths.length - 1], scroll: [Number(v.y) || 0, Number(v.body) || 0] };
 }

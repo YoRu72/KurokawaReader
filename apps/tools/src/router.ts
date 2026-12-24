@@ -204,4 +204,7 @@ window.addEventListener('hashchange', (e) => {
 });
 export function onRoute(fn: (r: Route) => void): () => void { listeners.add(fn); return () => listeners.delete(fn); }
 /** The router's own history and listeners (player/returnTo.ts puts them back after the app started again). */
-export const routerInternals = { stack, runs, keepRuns, listeners, setMove: (m: Move) => { move = m; } };
+export const routerInternals = { stack, runs, keepRuns, listeners, setMove: (m: Move) => { move = m; },
+  /** The place put on the screen by them: without it the page put back is taken, when left, for the start it replaced,
+   *  and shown in its stead (the Downloads tapped, «Free up space» there). */
+  settle: () => { const p = current(); if (p !== shown) { left = shown; shown = p; } } };
