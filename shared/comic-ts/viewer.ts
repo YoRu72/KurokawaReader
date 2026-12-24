@@ -152,8 +152,19 @@ export class ComicViewer {
     this.el = document.createElement('div');
     this.el.className = 'cm-view';
     host.container.append(this.el);
+    this.pressed();
     const ro = new ResizeObserver(() => this.relayout()); ro.observe(this.el); this.cleanups.push(() => ro.disconnect());
     this.build(0);
+  }
+
+  /** A finger lifted far from where it was put down has pressed nothing. (With no move between the two, as a busy phone tells of a quick
+   *  swipe, the browser takes them for a tap, and clicks the button that lay under the finger on a card between chapters.) */
+  private pressed(): void {
+    let from: { id: number; x: number; y: number } | null = null, far = false;
+    this.el.addEventListener('pointerdown', (e) => { far = false; from = e.pointerType === 'mouse' ? null : { id: e.pointerId, x: e.clientX, y: e.clientY }; }, true);
+    this.el.addEventListener('pointerup', (e) => { if (from?.id === e.pointerId) far = Math.hypot(e.clientX - from.x, e.clientY - from.y) > FLING_PX; }, true);
+    // (A key's or a program's click is no finger's: it has no count.)
+    this.el.addEventListener('click', (e) => { if (far && e.detail) { e.preventDefault(); e.stopPropagation(); } far = false; }, true);
   }
 
   get rtl(): boolean { return this.mode === 2; }
