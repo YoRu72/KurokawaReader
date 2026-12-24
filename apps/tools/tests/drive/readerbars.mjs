@@ -14,6 +14,9 @@ async function books() {
   const text = Array.from({ length: 200 }, (_, i) => `[P${i + 1}] ` + `Words of paragraph ${i + 1}, a line to read on and on. `.repeat(2 + (i * 7) % 6)).join('\n\n');
   return { text: ['River Notes.txt', Buffer.from(text)], pdf: ['Long History.pdf', Buffer.from(await doc.save())], comic: ['Lantern Comic.cbz', Buffer.from(await makeCbz({ pages: 6, width: 400, height: 600 }))] };
 }
+/** Is anything drawn in the clock's strip? Asked of the picture: Android's own report names the bar of more than one
+ *  display and window, and the first one named was «visible» in a run whose pictures show no clock. */
+const drawn = (g, to) => { let lo = 255, hi = 0; for (let y = 0; y < to - 4; y++) for (let x = 0; x < g.w; x += 2) { const v = g.px[(y * g.w + x) * 4 + 1]; if (v < lo) lo = v; if (v > hi) hi = v; } return hi - lo > 40; };
 const frame = (said, t) => said.match(new RegExp(`type=${t}[^\\n]*?frame=\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\][^\\n]*?visible=(\\w+)`))?.slice(1).map((x) => (/^\d+$/.test(x) ? +x : x === 'true'));
 
 let page, hand; const ids = {};
@@ -35,7 +38,7 @@ async function still(kind, { system }) {
   await read(kind); const wrong = []; let note = '', pic = '';
   for (let i = 0; i < 4; i++) {
     const r = await touch(kind), word = r.up ? 'coming' : 'going'; if (r.h.length > 1) wrong.push(`${word}: the window ${r.h.join(' → ')}`); if (r.y.length > 1) wrong.push(`${word}: what is read ${r.y.slice(0, 5).join(' → ')}`);
-    const said = sh('dumpsys window', 30000), clock = frame(said, 'statusBars'), nav = frame(said, 'navigationBars'), px = (y) => Math.round(hand.cal.y + y * hand.cal.dpr); if (clock && clock[4] !== (system && r.up)) wrong.push(`${word}: the clock is ${clock[4] ? 'seen' : 'away'}`);
+    const said = sh('dumpsys window', 30000), clock = frame(said, 'statusBars'), nav = frame(said, 'navigationBars'), px = (y) => Math.round(hand.cal.y + y * hand.cal.dpr); seen = drawn(grab(), clock?.[3] ?? 128); if (seen !== (system && r.up)) wrong.push(`${word}: the clock is ${seen ? 'seen' : 'away'}`);
     if (!r.up) { if (!i || i === 1) shot(`${kind}-${system ? 'with' : 'without'}-system-bars-reading`); continue; } pic = shot(`${kind}-${system ? 'with' : 'without'}-system-bars`);
     if (system && clock && px(r.top) < clock[3] - 1) wrong.push(`the top bar's buttons begin at ${px(r.top)}, under the clock to ${clock[3]}`); if (system && nav && nav[1] > 0 && px(r.foot) > nav[1] + 1) wrong.push(`the foot ends at ${px(r.foot)}, under the phone's buttons at ${nav[1]}`);
     note = `${r.frames} frames, window ${r.h[0]}, buttons ${px(r.top)}–${px(r.foot)}, the clock to ${clock?.[3] ?? '?'}, the phone's buttons from ${nav?.[1] ?? '?'}`;
