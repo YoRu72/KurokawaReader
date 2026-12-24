@@ -8,6 +8,7 @@ import { getSettings } from '../settings';
 import { h, icon, iconButton, toast, pickButton, pickSheet } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
+import { whileAlive } from '../ui/liveEvents';
 import { getPrefs, updatePrefs, remember, memoryOf, timingTrackOf, sameSubTrack, type PlayerPrefs, type VideoMemory } from './prefs';
 import { parseCues, cuesAt, sniffFormat, decodeSubtitleDetailed, createAssRenderer, langOfTrack, cuesToSrt, type Cue, type AssRenderer } from './subs';
 import { request } from '../http';
@@ -439,6 +440,8 @@ export function subtitlesPart(c: SubsCtx) {
   // (A plain track mpv draws whose lines mix Arabic and Latin: drawn per run instead — mpvRuns.ts.)
   if (mpv) { let runs: (() => void) | null = null; mpv.onTracks(() => { if (runs) { runs(); return; } void import('./mpvRuns').then((R) => { runs ??= R.watchRuns(mpv, async () => (await fontCtx(null)).videoPath); runs(); }); }); }
   mpv?.onTracks(() => { offAtStart(); for (const x of mpv.tracks()) if (x.type === 'sub') noteArrival({ k: 'mpv', id: x.id }); scheduleRepick(false); queueSecond(); });
+  // (The sheet's list of tracks, the one opened last: what mpv is given here it keeps for the whole playing.)
+  let listShown: (() => void) | null = null; mpv?.onTracks(() => listShown?.());
   /** mpv picks a track by itself at the open (slang): taken away again when this video, or the show, starts off. */
   function offAtStart(): void { if (mpv && !chosenByHand && (offAtOpen() || toggle.stash) && mpv.sid() > 0 && !current) mpv.setTrack('sub', 'no'); }
   /** A track loaded: T brings it on when it is one it waits for (subToggle.ts), or one that fits what was on before. */
@@ -844,7 +847,7 @@ export function subtitlesPart(c: SubsCtx) {
         box.append(h('small', { class: 'hint' }, t('fontsFindHint')), ...(hasFolder ? [] : [h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'add-font-folder', onclick: () => { void import('./fontDir').then(async (D) => { const r2 = await D.chooseFolder().catch(() => null); if (r2) { closeSheet(); void useTrack(current); } }); } }, icon('folder'), t('fontsAddFolder'))]));
       }
     };
-    draw(); const on = () => { if (!box.isConnected) { window.removeEventListener('kt-fontreport', on); return; } draw(); }; window.addEventListener('kt-fontreport', on);
+    draw(); whileAlive(box, ['kt-fontreport'], draw);
     return box;
   }
   /** (PLY2) The subtitles on now, as the engine has them: the first slot (the page's track, else mpv's sid) and the
@@ -1183,8 +1186,9 @@ export function subtitlesPart(c: SubsCtx) {
       ...((await showKey()) ? [addBtn('library', t('subsAddPack'), 'pack', () => pickSheet(t('packPlayerFiles'), [['folder', t('packFolder')], ['archive', t('packArchive')]], 'folder' as 'folder' | 'archive', (v: 'folder' | 'archive') => void packAdd(v), t('close')))] : []));
     const info = iconButton('info', t('subsAddAbout'), () => { hintOpen = !hintOpen; hint.hidden = !hintOpen; info.setAttribute('aria-expanded', String(hintOpen)); }); info.classList.add('kt-subadd-info');
     const addHead = h('div', { class: 'kt-subadd-head' }, h('h4', { class: 'kt-subhead' }, t('subsAddTitle')), info);
-    drawList(); mpv?.onTracks(() => { if (list.isConnected) drawList(); });
-    window.addEventListener('kt-subslots', function on() { if (!list.isConnected) { window.removeEventListener('kt-subslots', on); return; } drawList(); });
+    // (It is made before it stands on the page: what the player tells meanwhile belongs in it too.)
+    let stood = false; drawList(); listShown = () => { if (list.isConnected) stood = true; else if (stood) { listShown = null; return; } drawList(); };
+    whileAlive(list, ['kt-subslots'], () => drawList());
     const packBox = await packRows(() => sh.close()); const autoBox = autoRows(() => sh.close()); const autoGetBox = h('div', { class: 'dest-list' });
     if (ownLangs().count && autoState?.state !== 'looking') autoGetBox.append(h('button', { type: 'button', class: 'dest-row kt-auto-get', onclick: () => { sh.close(); void runAuto(false).then(() => { if (!c.gone()) void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })); }); } }, icon('search'), h('span', { class: 'name' }, t('subGetOther'))));
     // («Find subtitles automatically» here, under the ways to add one — where it is looked for —, as well as in Settings.)
@@ -1209,7 +1213,7 @@ export function subtitlesPart(c: SubsCtx) {
       const { found, used } = R.foundOf(r); diag.hidden = false;
       diag.replaceChildren(h('span', { class: 'kt-fontdiag-text' }, t('fontsForSub', { n: localDigits(found), m: localDigits(used) })), h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'font-details', onclick: () => fontDetailsSheet(r) }, icon('list'), t('fontsDetails')));
     };
-    refreshWhy(); void drawDiag(); const onRep = () => { if (!diag.isConnected) { window.removeEventListener('kt-fontreport', onRep); return; } refreshWhy(); void drawDiag(); }; window.addEventListener('kt-fontreport', onRep);
+    refreshWhy(); void drawDiag(); whileAlive(diag, ['kt-fontreport'], () => { refreshWhy(); void drawDiag(); });
     const p = getPrefs();
     const delay = h('input', { type: 'number', class: 'kt-delay-box', step: '0.05', min: '-60', max: '60', dir: 'ltr', value: subDelay.toFixed(2), style: { width: '6em' }, onchange: () => { subDelay = clampDelay(Number(delay.value) || 0); delay.value = subDelay.toFixed(2); applyTiming(); remember(key, { subDelay, subTimingTrack: timingKey() }); } }) as HTMLInputElement;
     const nudge = (d: number) => { nudgeSub(d); delay.value = subDelay.toFixed(2); };
@@ -1601,6 +1605,6 @@ export function subtitlesPart(c: SubsCtx) {
     subOn: (): boolean => !!(current ?? secondary)?.cues.length || (mpv?.sid() ?? 0) > 0,
     drawSubs, applySubStyle, nudgeSub, subLine, plain, cycleSub, prevSub, liveKey, toggleSubs, subsSheet, autoSubs, dropFontUrls, pickLike,
     /** Everything the subtitles hold let go (the player's close). */
-    free() { ass?.free(); dropFontUrls(); if (packInfo || packTracks.size) void import('./subPacks').then((m) => m.forgetZips()).catch(() => undefined); for (const u of packFonts) URL.revokeObjectURL(u); packFonts = []; for (const x of torrentFonts ?? []) URL.revokeObjectURL(x.ref.slice(4)); torrentFonts = null; if (src.localPath) void import('./embedded').then((E) => E.dropAttached(src.localPath!)); },
+    free() { ass?.free(); dropFontUrls(); if (packInfo || packTracks.size) void import('./subPacks').then((m) => m.forgetZips()).catch(() => undefined); for (const u of packFonts) URL.revokeObjectURL(u); packFonts = []; for (const x of torrentFonts ?? []) URL.revokeObjectURL(x.ref.slice(4)); torrentFonts = null; void import('./embedded').then((E) => E.dropAttached(src.localPath ?? src.url)); },
   };
 }

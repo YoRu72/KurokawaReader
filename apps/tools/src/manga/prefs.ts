@@ -23,12 +23,14 @@ export interface MangaPrefs {
   off: string[];
   /** Databases that are not to be asked (moreVoices.ts). */
   dataOff: string[];
+  /** Before a chapter opens he is asked where it comes from, or in which language it is read (askFirst.ts). */
+  askSource: boolean; askLang: boolean;
 }
-const DEFAULTS: MangaPrefs = { adult: false, ratings: [], doujinshi: false, languages: [], titles: 'preferred', autoProgress: true, sources: [], off: [], dataOff: [] };
+const DEFAULTS: MangaPrefs = { adult: false, ratings: [], doujinshi: false, languages: [], titles: 'preferred', autoProgress: true, sources: [], off: [], dataOff: [], askSource: false, askLang: false };
 const list = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && !!x))] : []);
 export function mangaPrefs(): MangaPrefs {
   let v: Partial<MangaPrefs> = {}; try { const j = JSON.parse(localStorage.getItem(pk('kt.manga.prefs')) ?? '{}') as Partial<MangaPrefs>; if (j && typeof j === 'object') v = j; } catch { /* the defaults */ }
-  return { adult: v.adult === true, ratings: (['safe', 'suggestive', 'erotica', 'explicit'] as const).filter((r) => list(v.ratings).includes(r)), doujinshi: v.doujinshi === true, languages: list(v.languages).map(langTag), titles: (['preferred', 'english', 'romaji', 'native'] as const).find((x) => x === v.titles) ?? DEFAULTS.titles, autoProgress: v.autoProgress !== false, sources: list(v.sources), off: list(v.off), dataOff: list(v.dataOff) };
+  return { adult: v.adult === true, ratings: (['safe', 'suggestive', 'erotica', 'explicit'] as const).filter((r) => list(v.ratings).includes(r)), doujinshi: v.doujinshi === true, languages: list(v.languages).map(langTag), titles: (['preferred', 'english', 'romaji', 'native'] as const).find((x) => x === v.titles) ?? DEFAULTS.titles, autoProgress: v.autoProgress !== false, sources: list(v.sources), off: list(v.off), dataOff: list(v.dataOff), askSource: v.askSource === true, askLang: v.askLang === true };
 }
 export function setMangaPrefs(patch: Partial<MangaPrefs>): MangaPrefs {
   setItemWithRecovery(pk('kt.manga.prefs'), JSON.stringify({ ...mangaPrefs(), ...patch })); try { window.dispatchEvent(new Event('kt-manga-prefs')); } catch { /* no page */ } return mangaPrefs();

@@ -14,7 +14,7 @@ import { mangaPrefs, setMangaPrefs } from './prefs';
 import { HOMES, typeOfLang } from './kinds';
 import { TYPES, RATINGS, clean, emptyQuery, forgetSearch, leftOut, listedTags, mild, needsAdult, onLeftOutChange, recentSearches, rememberSearch, removeSaved, saveSearch, savedSearches, setLeftOut, toLink, usualTags, withLeftOut, LEFT_OUT_TYPES, type Held, type LeftOut, type LeftOutType, type MangaQuery, type SavedSearch, type TypeId } from './query';
 import { bar, barred, forAdults, isAdult as saysAdult, never, olderOf, ratingOf, ratingOfWords, readAgain, sourceRating, tagIds, youngIn, type Rated } from './rated';
-import { allWords, askFirst, forWhom, markOf, ready as copiesReady, type About } from './rating';
+import { allWords, askFirst, forWhom, handHeld, markOf, ready as copiesReady, type About } from './rating';
 import { isChildWord, loadAliases, wordsOf } from './tagFind';
 import { NAMES, mayName, saysChild, tagById, wordKey, type Tag } from './tags';
 import type { DownloadJob, Rating, SourceRef, Stamp, Work, WorkRelation } from './types';
@@ -35,8 +35,11 @@ export type Asked = About & { mine?: boolean };
 /* ---------- how it stands now ---------- */
 interface Now { sig: string; adult: boolean; locked: boolean; out: LeftOut; held: Held }
 const raw = (k: string): string => localStorage.getItem(k) ?? '';
-let at: Now | null = null; let from = '';
+let at: Now | null = null; let from = ''; let held: Now | null = null;
+/** A list of thousands of works looked at in one go: how things stand is read from the storage once for all of them. */
+export function inOneGo<T>(f: () => T): T { if (held) return f(); held = now(); try { return handHeld(f); } finally { held = null; } }
 function now(): Now {
+  if (held) return held;
   let id = 'p1', text = ''; try { id = activeId(); text = [id, raw(PARENTAL_KEY), raw(keyFor('kt.manga.prefs', id)), raw(keyFor('kt.manga.leftOut', id))].join('\n'); } catch { /* no storage: as it is by default */ }
   if (at && text === from) return at;
   // (The rule itself, not whether the parent's PIN was typed in this run: a place opened for a child opens nothing else.)

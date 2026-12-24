@@ -55,7 +55,9 @@ html.pc .dc-dot::after { inset: -16px -8px; }
 .cap-steprow { margin-block: var(--tap-gap); }
 :root:root .cap-step .icon-btn { width: var(--tap); height: var(--tap); }
 .pick-btn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-details > summary + * { margin-top: var(--tap-gap); }
+/* (`a + *` with nothing but a tag before it and no name after it makes the engine style a whole list anew whenever anything
+   is put into it, wherever that list is: here, and in every sheet, the place is said by its number instead.) */
+html details > :where(:nth-child(2)) { margin-top: var(--tap-gap); }
 html:not(.pc) .screen-range input, .screen-range input { min-height: var(--tap); }
 :root:root .screen-colour { width: var(--tap); height: var(--tap); flex: none; }
 .courses-body .row-actions { width: 100%; } /* (UIHUNT2: the two-column button grid primitive, base.css) */

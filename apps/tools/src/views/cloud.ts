@@ -10,8 +10,9 @@ import { getEngine } from '../engine';
 import { getSettings } from '../settings';
 
 export async function cloudSheet(): Promise<void> {
-  const sh = openSheet(t('cloud'), t('close'));
-  const svcs = await debridServices();
+  // (Closed, it asks the services no more: a transfer that moved asked for the account and its list each time.)
+  let closed = false, off: (() => void) | null = null; const sh = openSheet(t('cloud'), t('close'), { onClose: () => { closed = true; off?.(); } });
+  const svcs = await debridServices(); if (closed) return;
   // (No key yet: where each service hands one out.)
   if (!svcs.length) { sh.body.append(h('p', { class: 'hint' }, t('debridNoService')), ...(Object.keys(DEBRID_KEY_PAGES) as DebridId[]).map((id) => h('button', { type: 'button', class: 'dest-row', onclick: () => void openExternal(DEBRID_KEY_PAGES[id]) }, icon('external'), h('span', { class: 'grow' }, t('debridGetKey', { service: DEBRID_NAMES[id] })), h('small', { class: 'src', dir: 'ltr' }, DEBRID_KEY_PAGES[id].replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''))))); return; }
   const box = h('div', { class: 'cloud-box' }); sh.body.append(box);
@@ -32,7 +33,7 @@ export async function cloudSheet(): Promise<void> {
     }
     box.replaceChildren(...parts);
   };
-  const off = onTransfersChange(() => void draw()); sh.el.addEventListener('remove', off);
+  off = onTransfersChange(() => void draw());
   void draw(); void poll();
 }
 /** The account's state as a tag (Harbor's debrid tab): active, expiring in N days, expired (or not premium). */

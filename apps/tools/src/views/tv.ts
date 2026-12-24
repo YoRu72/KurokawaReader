@@ -86,7 +86,7 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue' | 'by', q?: 
   let stopSched: (() => void) | null = null;
   const draw = () => {
     stopSched?.(); stopSched = null; if (current !== 'search') lastTab = current;
-    drawChips(); if (bar) { bar.hooks.submit = undefined; bar.hooks.input = undefined; bar.hooks.change = undefined; bar.hooks.esc = undefined; if (current !== 'search') bar.input.value = ''; } const my = ++token; body.replaceChildren(); body.classList.remove('dc-page'); root.classList.toggle('dc-on', current === 'discover');
+    drawChips(); if (bar) { bar.hooks.submit = undefined; bar.hooks.input = undefined; bar.hooks.change = undefined; bar.hooks.esc = undefined; if (current !== 'search') bar.input.value = ''; } const my = ++token; body.replaceChildren(); body.classList.remove('dc-page'); root.classList.remove('dc-home'); root.classList.toggle('dc-on', current === 'discover');
     if (current === 'discover') {
       part(import('./tvDiscover'), my, (m) => { stopSched = m.tvDiscover(body, { live: () => my === token, browse: (p) => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* full */ } current = 'browse'; try { localStorage.setItem(TAB_KEY, 'browse'); } catch { /* none */ } navigate('/tv?tab=browse', true); draw(); body.scrollTop = 0; } }); });
     } else if (current === 'disk') {

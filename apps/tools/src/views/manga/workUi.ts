@@ -60,7 +60,7 @@ export function art(url: string | undefined, cls: string, of?: Work): HTMLElemen
 }
 
 /** The cover of a work itself, whoever has it. */
-export const workArt = (w: Work, cls: string): HTMLElement => { const el = h('span', { class: `mw-art ${cls}` }); return showCover(el, w, { none: () => el.classList.add('none') }); };
+export const workArt = (w: Work, cls: string, full = false): HTMLElement => { const el = h('span', { class: `mw-art ${cls}` }); return showCover(el, w, { none: () => el.classList.add('none'), ...(full ? { full } : {}) }); };
 
 export const when = (at: number | undefined): string => (at ? formatDate(at) : '');
 /** A row of a menu or a sheet: picture, words, a quieter line, something at its end. */

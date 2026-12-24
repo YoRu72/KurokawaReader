@@ -4,11 +4,13 @@ import android.content.Context
 import app.kurokawa.manga.net.Bounds
 import app.kurokawa.manga.net.Manners
 import app.kurokawa.manga.net.Places
+import app.kurokawa.manga.net.Pool
 import app.kurokawa.manga.net.Refusals
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import okhttp3.Cache
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
@@ -32,6 +34,8 @@ class NetworkHelper(
 
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // (Kurokawa: the same as OkHttp's own, but its threads end sooner and are not for ever as unimportant as the first question of one was.)
+            .dispatcher(Dispatcher(Pool("OkHttp Dispatcher")))
             .cookieJar(cookieJar)
             .connectTimeout(30.seconds)
             .readTimeout(30.seconds)

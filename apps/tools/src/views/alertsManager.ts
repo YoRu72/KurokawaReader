@@ -6,6 +6,7 @@
 import { h, icon, iconButton, openSheet, toast } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { navigate } from '../router';
+import { whileOn } from '../ui/liveEvents';
 import { alerts, alertOf, removeAlert, setAlertKinds, seenAlerts, unseenAlerts, onAlerts, type AlertRec } from '../tv/alerts';
 
 const summary = (a: AlertRec): string => [a.episodes !== false ? t('alertKindEpisodes') : '', a.seasons !== false ? t('alertKindSeasons') : '', a.ready ? t('rdyShort') : ''].filter(Boolean).join(' · ');
@@ -35,7 +36,7 @@ export function alertsBell(): HTMLButtonElement {
     b.replaceChildren(icon('bell'), h('span', null, n ? `${t('alertsTitle')} · ${localDigits(n)}` : t('alertsTitle')), ...(u ? [h('span', { class: 'alerts-badge', 'aria-hidden': 'true' }, localDigits(u))] : []));
     b.setAttribute('aria-label', (n ? `${t('alertsTitle')} · ${localDigits(n)}` : t('alertsTitle')) + (u ? `, ${t('alertsUnseen', { n: localDigits(u) })}` : ''));
   };
-  draw(); const again = (): void => { if (!b.isConnected) { off(); return; } draw(); }; const off = onAlerts(again);
+  draw(); whileOn(b, onAlerts, draw);
   return b;
 }
 

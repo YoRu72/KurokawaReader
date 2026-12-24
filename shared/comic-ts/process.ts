@@ -15,8 +15,6 @@ export interface ViewerState {
   rtl: boolean;
   /** A long strip (or continuous vertical) rather than one page per screen. */
   strip: boolean;
-  /** The screen's size (CSS px). */
-  width: number; height: number;
   split?: boolean; splitInvert?: boolean; rotate?: boolean; rotateInvert?: boolean;
   /** The page's picture inside its borders (fractions of the page), when they are trimmed and found. */
   trim?: Box | null;

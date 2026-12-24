@@ -5,6 +5,7 @@
 import { h, icon, iconButton, toast } from '../ui/dom';
 import { t, localDigits, dateLocale } from '../i18n';
 import { openExternal } from '../native';
+import { whileOn } from '../ui/liveEvents';
 import { SERVICES, type SvcId } from '../sync/types';
 import * as store from '../sync/store';
 import type { SignIn } from '../sync/device';
@@ -139,10 +140,8 @@ export function syncCard(card: (id: string, title: string, ...kids: (Node | null
   void import('./stremioBlock').then((m) => { stremio = m.stremioBlock; if (el.isConnected) now(); else draw(); });
   const el = card('sync', t('syncTitle'), inner);
   // (Redrawn on a change, unless a field of it is being typed in: then when it is left.)
-  let seen = false; let off: (() => void) | null = null;
-  const later = () => setTimeout(now, 0);
-  const now = () => { if (!el.isConnected) { if (seen) { off?.(); off = null; } return; } seen = true; if (el.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement && document.activeElement.type !== 'checkbox') { document.activeElement.addEventListener('blur', () => queueMicrotask(draw), { once: true }); return; } draw(); };
-  off = store.onSync(later);
+  const now = () => { if (!el.isConnected) return; if (el.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement && document.activeElement.type !== 'checkbox') { document.activeElement.addEventListener('blur', () => queueMicrotask(draw), { once: true }); return; } draw(); };
+  whileOn(el, store.onSync, () => setTimeout(now, 0));
   draw();
   return el;
 }

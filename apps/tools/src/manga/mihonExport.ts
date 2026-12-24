@@ -7,6 +7,7 @@
 // Field numbers from Mihon's data/backup/models (commit e432937015fd6a8ba91f9cfec4e1692e6a265c3c), Copyright © 2015
 // Javier Tomás, © 2024 Mihon Open Source Project, Apache License 2.0 (NOTICE.md); the writer itself is our own.
 import { activeId } from '../library/profiles';
+import { chapterAt } from './chapterAddress';
 import type { EngineSource } from './engine';
 import { fullOf } from './backupBring';
 import { mayList, openCover, SORT } from './backupPlan';
@@ -61,7 +62,7 @@ function entriesOf(r: Rec): { place: ReturnType<typeof placesOf>[number]; lines:
   const places = placesOf(r.work); if (!places.length) return []; const known = new Map(r.known.map((k) => [k.k, k])), hist = new Map((r.hist?.c ?? []).map((c) => [c.k, c])), marks = new Set(r.info.marks);
   const urls = new Map<string, Map<string, ChapterKey>>(places.map((p) => [p.at, new Map(r.addr[p.at] ? addressesOf(r.addr[p.at]).map((x): [string, ChapterKey] => [x.url, x.key]) : [])]));
   // (An address noted while reading says its source, and the work's place there only when there is one.)
-  const placeOf = (id: string): { at: string; url: string } | null => { const i = id.indexOf('|'); if (i < 0) return null; const s = id.slice(0, i), url = id.slice(i + 1), l = places.filter((p) => p.source === s); const p = l.find((x) => urls.get(x.at)!.has(url)) ?? l[0]; return p && url ? { at: p.at, url } : null; };
+  const placeOf = (id: string): { at: string; url: string } | null => { const i = id.indexOf('|'); if (i < 0) return null; const s = id.slice(0, i), { url, of } = chapterAt(id.slice(i + 1)), l = places.filter((p) => p.source === s); const p = (of !== undefined && l.find((x) => x.url === of)) || (l.find((x) => urls.get(x.at)!.has(url)) ?? l[0]); return p && url ? { at: p.at, url } : null; };
   for (const [k, id] of [...(r.hist?.c ?? []).map((c): [string, string] => [c.k, c.r]), ...(r.last ? [[r.last.key, r.last.releaseId] as [string, string]] : [])]) { const p = placeOf(id); if (p && !urls.get(p.at)!.has(p.url)) urls.get(p.at)!.set(p.url, k); }
   const row = (k: ChapterKey): boolean => { const o = known.get(k), s = said(k); return r.marks.isRead({ key: k, number: o?.n ?? s.n ?? null, volume: o?.v ?? s.v, parts: o?.p?.map((x) => ({ key: x })) } as unknown as ChapterRow); }; const reads = new Map([...urls].map(([at, u]) => [at, [...u.values()].filter(row).length]));
   places.sort((a, b) => Number(b.own) - Number(a.own) || reads.get(b.at)! - reads.get(a.at)! || urls.get(b.at)!.size - urls.get(a.at)!.size || (r.info.from?.[b.source]?.n ?? 0) - (r.info.from?.[a.source]?.n ?? 0));

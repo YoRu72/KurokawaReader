@@ -9,18 +9,20 @@ import { skeletonGrid } from '../../ui/cards';
 import { offerUndo } from '../../ui/undo';
 import { vgrid, whenNearEnd, type VGridEl } from '../../ui/vgrid';
 import { askAll, countAll, type AskHandle, type Asking } from '../../manga/askAll';
+import { leaveOn, takeUp } from '../../manga/askOn';
 import { mangaEngine, type EngineSource, type MangaEngine } from '../../manga/engine';
-import { isAdult, onPolicyChange, ratingsChosen, recentForget, recentNow, savedDrop, savedNow, searchRun, sourcesAllowed } from '../../manga/policy';
+import { adultOn, isAdult, onPolicyChange, ratingsChosen, recentForget, recentNow, savedDrop, savedNow, searchRun, sourcesAllowed } from '../../manga/policy';
 import { startRatings } from '../../manga/rating';
 import { loadLearned } from '../../manga/tagLearn';
 import { changeSaved, chosenCount, emptyQuery, forgetSearch, fromLink, isEmpty, parseTyped, toLink, type MangaQuery, type SavedSearch } from '../../manga/query';
 import type { Work } from '../../manga/types';
+import { askSign } from './askSign';
 import { chosenOf, chosenRow, withoutAdult } from './chosen';
 import { closeFilters, filtersOpen, openFilters, syncFilters } from './filterPanel';
 import { saveSheet } from './saveSearch';
 import { siteKeys } from '../../manga/siteCheck';
 import { waitingSheet } from './waitingSheet';
-import { actMenu, isPc, iso, linesApart, markCards, num, workCard } from './ui';
+import { actMenu, isPc, iso, linesApart, markCards, num, onLibrary, workCard } from './ui';
 
 /** The field the section's frame draws: in the bar of a phone's page, in the row of tabs on a computer. */
 export interface Field { input: HTMLInputElement; /** Its «Filters» button on a phone (a computer has it over the results). */ filter?: HTMLElement; onInput?: () => void; onSubmit?: () => void }
@@ -72,14 +74,14 @@ export function render(body: HTMLElement, at: string, f: SearchFrame): () => voi
   const waits = (a: typeof state): number => { if (!a?.waiting.length) return 0; const key = siteKeys(); return new Set(a.waiting.map((w) => (w.source.home ? key(w.source.home) : w.source.id))).size; };
   const toWaiting = (n: number, cls: string): HTMLElement => button(t('mgsWaiting', { n: num(n) }), 'hand', () => waitingSheet(() => sources), cls);
   /** Nothing found and nobody left to ask: the page says so in the place of the results. */
-  const bare = (a: NonNullable<typeof state>): boolean => !a.works.length && !a.busy && (a.done || a.asked >= a.of);
-  function drawSaid(): void {
+  const bare = (a: NonNullable<typeof state>): boolean => !a.works.length && !a.busy && (a.done || a.over || a.asked >= a.of);
+  const sign = askSign(); function drawSaid(): void {
     const a = state, q = now(), n = chosenCount(q); badge.hidden = !n; badge.textContent = num(n); filterB.setAttribute('aria-label', n ? `${t('animeFilters')}, ${t('mfChosenN', { n: num(n) })}` : t('animeFilters')); if (pc) filterB.setAttribute('aria-pressed', String(filtersOpen()));
     odd.hidden = !unknown.length; odd.textContent = unknown.length ? t('mgsNotRead', { what: unknown.map(iso).join(' · ') }) : ''; const empty = isEmpty(q);
     const left = a && !a.done && !a.busy && a.asked < a.of, wait = waits(a);
     const count = a?.total && !empty ? `${num(a.total.n)}${a.total.more ? '+' : ''}` : '';
     said.replaceChildren(...[
-      pc ? filterB : null, h('span', { class: 'mgs-count' }, a?.busy || !a ? h('span', { class: 'spinner tiny' }) : null, h('span', null, count ? t('mgsResults', { n: `\u2066${count}\u2069` }) : empty ? t('mgsTrending') : t('loading'))),
+      pc ? filterB : null, h('span', { class: 'mgs-count' }, a?.busy || !a ? (sign.set(a?.asked ?? 0, a?.of ?? 0), sign.el) : null, h('span', null, count ? t('mgsResults', { n: `\u2066${count}\u2069` }) : empty ? t('mgsTrending') : t('loading'))),
       a && a.of > 0 && !empty ? h('span', { class: 'mgs-asked' }, t('mgsAsked', { n: num(a.asked), all: num(a.of) })) : null, left ? button(t('mgsAskRest'), null, () => handle?.askTheRest()) : null,
       a && a.otherLangs > 0 && !empty && q.text.trim() ? button(t('mgsOtherLangs'), 'globe', () => handle?.askTheRest(true)) : null,
       wait && a && !bare(a) ? toWaiting(wait, 'btn text small mgs-wait-b') : null, empty ? null : keepB,
@@ -97,20 +99,25 @@ export function render(body: HTMLElement, at: string, f: SearchFrame): () => voi
       if (!bare(a)) { if (!box.querySelector('.kc-grid-skel')) box.replaceChildren(skeletonGrid(pc ? 18 : 9)); return; }
       // (Sites that want to see the reader first have not been searched: that is the way on, not another spelling.)
       const wait = waits(a), head = wait && !a.asked ? t('mangaWait') : t('mgsNone');
-      box.replaceChildren(h('div', { class: 'empty mgs-none' }, h('div', { class: 'glyph' }, icon(wait ? 'hand' : a.missing.length && a.noEngine ? 'wifi' : 'search')), h('h2', null, head), h('p', null, t(wait ? 'mangaPassNote' : 'mgsNoneHint')), h('div', { class: 'mgs-none-acts' }, wait ? toWaiting(wait, 'btn primary mgs-wait-b') : null,
+      box.replaceChildren(h('div', { class: 'empty mgs-none' }, h('div', { class: 'glyph' }, icon(wait ? 'hand' : a.missing.length && a.noEngine ? 'wifi' : 'search')), h('h2', null, head), h('p', null, t(wait ? 'mangaPassNote' : 'mgsNoneHint')), h('div', { class: 'mgs-none-acts' }, wait ? toWaiting(wait, 'btn primary mgs-wait-b') : null, a.over ? button(t('mgsAskRest'), null, () => handle?.askTheRest(), 'btn tonal') : null,
         chosenCount(q) ? button(t('mgsClearFilters'), null, () => { base = emptyQuery(); input.value = parseTyped(input.value).query.text; syncFilters(base); go(); }, 'btn tonal') : null, a.otherLangs && q.text.trim() ? button(t('mgsOtherLangs'), 'globe', () => handle?.askTheRest(true), 'btn tonal') : null, a.missing.length ? button(t('retry'), 'refresh', () => go(true), 'btn tonal') : null)));
       live.textContent = head; return;
     }
     apart = linesApart(a.works);
     if (sure.length) { box.querySelector('.kc-grid-skel')?.remove(); box.querySelector('.mgs-none')?.remove(); put(box, sure); } else box.replaceChildren();
     open.hidden = !rest.length; if (rest.length) { if (!open.firstChild) open.append(h('h3', { class: 'mgs-open-h' }, t('mgsUnknown'))); put(open, rest); } else open.replaceChildren();
-    foot.hidden = a.done; near.again();
+    foot.hidden = a.done || a.over; near.again();
   }
   function go(force = false): void {
     const q = now(), link = toLink(q); chips.update({ ...q, text: '' }); syncFilters(q); drawStart(q); replaceAddress(`${PATH}${link ? `?${link}` : ''}`);
-    if (link === asked && handle && !force) { drawSaid(); return; } asked = link; handle?.stop(); state = null; box.replaceChildren(skeletonGrid(pc ? 18 : 9)); open.replaceChildren(); open.hidden = true; foot.hidden = true; body.scrollTop = 0; drawSaid();
-    handle = askAll(q, (a) => { if (signal.aborted) return; state = a; draw(); }, { signal, engine: () => f.engine() });
+    if (link === asked && handle && !force) { drawSaid(); return; } asked = link; handle?.stop(); state = null; box.replaceChildren(skeletonGrid(pc ? 18 : 9)); open.replaceChildren(); open.hidden = true; foot.hidden = true; body.scrollTop = 0; if (!force && back(link)) return; drawSaid();
+    const r: Round = { state: null, on: heard, handle: null! }; round = r; handle = r.handle = askAll(q, (a) => { r.state = a; r.on?.(a); }, { engine: () => f.engine(), need: () => (r.on ? 1 : 2), there: () => body.isConnected, renews: true });
   }
+  /** (What is asked goes on when a work is opened from it: coming back shows all that has come in since.) */
+  interface Round { state: Asking | null; on: ((a: Asking) => void) | null; handle: ReturnType<typeof askAll> }
+  let round: Round | null = null; const heard = (a: Asking): void => { state = a; draw(); }, keyOf = (link: string): string => `${link}|${adultOn() ? 1 : 0}`;
+  const back = (link: string): boolean => { const r = takeUp<Round>('search', [keyOf(link)]); if (!r) return false; r.on = heard; round = r; handle = r.handle; handle.back(() => body.isConnected); state = r.state; draw(); return true; };
+  const leave = (): void => { const r = round; if (!r) return; r.on = null; if (r.state?.works.length && asked !== undefined) leaveOn('search', keyOf(asked), r, () => r.handle.stop()); else r.handle.stop(); };
   /** Kept among the last searches once it was meant: sent off, or a work of it opened. */
   function note(): void { const q = now(); if (!isEmpty(q)) searchRun(q, !!state?.works.some(isAdult)); }
   function use(q: MangaQuery): void { base = { ...q, text: '' }; input.value = q.text; go(); }
@@ -125,12 +132,12 @@ export function render(body: HTMLElement, at: string, f: SearchFrame): () => voi
   }
 
   const typed = debounce(() => go(), 400); field.onInput = typed; field.onSubmit = () => { go(); note(); if (!pc) input.blur(); };
-  const offs = [onPolicyChange(() => { base = { ...fromLink(toLink(base)), text: '' }; go(true); })]; window.addEventListener('kt-manga-lib', () => markCards(body), { signal });
+  const offs = [onPolicyChange(() => { base = { ...fromLink(toLink(base)), text: '' }; go(true); })]; onLibrary(body, () => markCards(body), signal);
   // (Tags the extensions taught are read from the device first when the address names one.)
   const named = /~|%7e/i.test(at), taught = loadLearned().catch(() => undefined).then(() => { if (signal.aborted) return; if (!named) { drawStart(now()); return; } base = { ...fromLink(at), text: '' }; go(true); });
   // (The section starts this once it has settled; with 18+ off no result may be shown before somebody can say who it is for.)
   startRatings(); if (!named) go(); else void taught;
   if (mangaEngine()) void allSources().then(() => { if (!signal.aborted) chips.update({ ...now(), text: '' }); }); let wasOpen = false; try { wasOpen = pc && localStorage.getItem(SIDE) === '1'; } catch { /* none */ } if (wasOpen) requestAnimationFrame(() => { if (!signal.aborted && !filtersOpen()) void filters(); });
   if (!pc && !at) requestAnimationFrame(() => input.focus({ preventScroll: true }));
-  return () => { const panel = filtersOpen(); stop.abort(); handle?.stop(); if (panel) closeFilters(); side.remove(); f.root.classList.remove('mgs-sided'); for (const x of offs) x(); field.onInput = field.onSubmit = undefined; if (!field.filter) filterB.remove(); };
+  return () => { const panel = filtersOpen(); stop.abort(); leave(); if (panel) closeFilters(); side.remove(); f.root.classList.remove('mgs-sided'); for (const x of offs) x(); field.onInput = field.onSubmit = undefined; if (!field.filter) filterB.remove(); };
 }

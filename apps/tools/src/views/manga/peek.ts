@@ -12,12 +12,14 @@ import { EngineError } from '../../manga/engine';
 import { addJobs, jobFor, jobsOf, onJobs, planOf, resumeJobs, type MangaJob } from '../../manga/jobs';
 import { keptChapter } from '../../manga/keptChapter';
 import { langTag } from '../../manga/lang';
+import { rowKept } from '../../manga/listStore';
 import { PeekRun, shelf, type PeekPlace } from '../../manga/peekPages';
 import { chapterShown, coverOf, mayShow, onPolicyChange } from '../../manga/policy';
 import { errorOf } from '../../manga/readRun';
 import { modeFor } from '../../manga/readerPrefs';
 import type { ChapterRow, Release, Work } from '../../manga/types';
 import { uploadsOf, type Spot, type Upload } from '../../manga/workRows';
+import { keysOf } from '../../manga/works';
 import { pageThumb } from './pageThumb';
 import { pageWhy, siteOf } from './pageWhy';
 import { bdiLang, face, glyph, iso, langName, nPages, num, styles } from './readerUi';
@@ -85,7 +87,7 @@ export function openPeek(o: PeekAt): { close: () => void } {
   function refused(x: Way): 'external' | 'locked' | 'gone' | null { if (x.job || triesOf(x.u, x.s).length) return null; const l = x.s.choice.releases.map((r) => r.places.find((p) => p.sourceId === x.s.sourceId)?.access ?? r.access); return l.includes('locked') ? 'locked' : l.includes('external') ? 'external' : 'gone'; }
   function begin(x: Way): PeekRun {
     return new PeekRun({ tries: triesOf(x.u, x.s), ...(x.job ? { file: async () => { const r = x.job!.release, f = await keptChapter(w, row, r.lang, r); return f?.releaseId === r.id ? f : null; } } : {}) }, {
-      addresses: async (id, url, signal) => { const e = engineNow(); if (!e) throw new PageError(offline() ? 'offline' : 'source'); return (await e.pages(id, url, signal)).map((p) => p.src); },
+      addresses: async (id, url, signal) => { const e = engineNow(); if (!e) throw new PageError(offline() ? 'offline' : 'source'); return (await e.pages(id, url, signal, await rowKept(keysOf(w), id, url))).map((p) => p.src); },
       told: () => { if (x === cur && !gone) draw(); }, page: (p, b) => { if (gone) return; void put(x, p.at, b); },
     });
   }
@@ -145,7 +147,7 @@ export function openPeek(o: PeekAt): { close: () => void } {
   async function pass(x: Way, e: PageError, id: string): Promise<void> {
     const engine = engineNow(), f = o.face(id), at = triesOf(x.u, x.s).find((l) => l[0].sourceId === id)?.[0]; if (!engine || !at) return; const y = other(x);
     try {
-      const l = await readThroughSite({ source: { id, name: f.name, home: f.home ?? '' }, error: new EngineError('needs-page', e.message, { ...(e.detail.url ? { url: e.detail.url } : {}) }), call: () => engine.pages(id, at.url), ...(y ? { others: { n: ways.filter((v) => v !== x && !refused(v)).length, take: () => show(y) } } : {}), engine });
+      const l = await readThroughSite({ source: { id, name: f.name, home: f.home ?? '' }, error: new EngineError('needs-page', e.message, { ...(e.detail.url ? { url: e.detail.url } : {}) }), call: async () => engine.pages(id, at.url, undefined, await rowKept(keysOf(w), id, at.url)), ...(y ? { others: { n: ways.filter((v) => v !== x && !refused(v)).length, take: () => show(y) } } : {}), engine });
       if (gone || !l) return; shelf.keepList(id, at.url, l.map((p) => p.src)); x.run?.again(id);
     } catch (z) { if (!gone) toast(pageWhy(errorOf(z, id), f.name).title, 'error', 5000); } finally { if (o.dark) document.querySelectorAll('.sheet').forEach((s) => s.classList.add('mr-dark')); }
   }

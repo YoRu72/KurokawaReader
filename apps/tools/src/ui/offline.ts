@@ -34,17 +34,18 @@ export function failCard(message: string, retry?: () => void): HTMLElement {
  *  page that is gone lets it go; a page only kept aside is brought up to date too, so it is right when it returns).
  *  Returns the stop. (One window listener per event for the life of the app, added on first use: a row drawn on every
  *  visit of a page must not add listeners of its own that only an event that may never come would take away.) */
+// (What is run is held by its owner alone — a weak map under it —: `f` nearly always draws in the owner, so a list that
+// held it kept every row of every page ever opened. tests/leaks.cjs.)
 type NetEvent = 'online' | 'offline';
-const netWaiters: Record<NetEvent, { ref: WeakRef<Element>; f: () => void }[]> = { online: [], offline: [] };
+const netWaiters: Record<NetEvent, WeakRef<Element>[]> = { online: [], offline: [] };
+const netRuns: Record<NetEvent, WeakMap<Element, Set<() => void>>> = { online: new WeakMap(), offline: new WeakMap() };
 const netWired: Record<NetEvent, boolean> = { online: false, offline: false };
-const pruneNet = (event: NetEvent) => { const ws = netWaiters[event]; for (let i = ws.length - 1; i >= 0; i--) if (!ws[i].ref.deref()) ws.splice(i, 1); };
+const pruneNet = (event: NetEvent) => { const ws = netWaiters[event]; for (let i = ws.length - 1; i >= 0; i--) if (!ws[i].deref()) ws.splice(i, 1); };
 export function onNet(event: NetEvent, owner: Element, f: () => void): () => void {
-  const w = { ref: new WeakRef(owner), f };
-  // (The owner itself keeps `f` alive; the list holds the owner only weakly, and is pruned as pages come and go.)
-  const held = ((owner as Element & { __net?: (() => void)[] }).__net ??= []); held.push(f);
-  pruneNet(event); netWaiters[event].push(w);
-  if (!netWired[event]) { netWired[event] = true; window.addEventListener(event, () => { pruneNet(event); for (const x of [...netWaiters[event]]) if (x.ref.deref()) x.f(); }); }
-  return () => { const ws = netWaiters[event]; const i = ws.indexOf(w); if (i >= 0) ws.splice(i, 1); };
+  pruneNet(event); const runs = netRuns[event]; let fs = runs.get(owner); if (!fs) { runs.set(owner, fs = new Set()); netWaiters[event].push(new WeakRef(owner)); }
+  fs.add(f); const mine = fs;
+  if (!netWired[event]) { netWired[event] = true; window.addEventListener(event, () => { pruneNet(event); for (const r of [...netWaiters[event]]) { const o = r.deref(); if (o) for (const g of [...(runs.get(o) ?? [])]) g(); } }); }
+  return () => { mine.delete(f); };
 }
 /** The connection coming back: ask again (a forced refresh). */
 export const onBackOnline = (owner: Element, again: () => void): (() => void) => onNet('online', owner, again);

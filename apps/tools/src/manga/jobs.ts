@@ -16,7 +16,7 @@ import { langMatch, langTag } from './lang';
 import { onPassed } from './passes';
 import { adultOn, chapterShown, isAdult, isNever, mayShow, onPolicyChange } from './policy';
 import { mangaPrefs, readingLangs } from './prefs';
-import type { Taste } from './releaseOrder';
+import { ledTo, provenOf, provenWays, type Taste } from './releaseOrder';
 import { choicesOf, compareReleases, groupKey, pick, type Choice, type ReleasePrefs } from './releases';
 import { keysOf } from './works';
 import { prefersUncensored, setsOf } from './workStore';
@@ -164,13 +164,15 @@ const same = (a: Release, b: Release): boolean => a.id === b.id || a.places.some
 export function plannerOf(w: Work, t: Pick<ChapterTable, 'rows'>, o: PlanOpts = {}): Planner {
   const prefs: Taste = { rows: t.rows, ...(o.prefs ?? habitOf(w)) }; const mine = jobsOf(w); const size = sizer(w, t); const one = (key: ChapterKey, r: Pick<Release, 'edition' | 'lang'>): string => `${key}|${r.edition}|${langTag(r.lang)}`; const here = new Set(mine.map((j) => one(j.chapterKey, j.release)));
   const bytesOf = (x: Want): number => size(x.r.pages, x.row.key.startsWith('vol:'));
+  // (By itself nothing is fetched from an extension that may have another work of the same name.)
+  const ok = ledTo(prefs, prefs.home?.source), rest = (rs: Release[]): Release[] => rs.flatMap((r) => provenOf(r, ok) ?? []);
   /** What is to be fetched of a chapter; null: it cannot be had in that language. None: it is here, or asked for. */
   const look = (row: ChapterRow, choice?: Choice): Want[] | null => {
-    const c = choice ?? pick(row, prefs); if (!c || c.access !== 'open') return null; const lang = langTag(c.lang);
+    const c0 = choice ?? pick(row, prefs), c = c0 && (provenWays([c0], ok)[0] ?? (choice ? c0 : null)); if (!c || c.access !== 'open') return null; const lang = langTag(c.lang);
     const like = (r: Release): boolean => r.access === 'open' && r.edition === c.edition && langTag(r.lang) === lang; if (here.has(one(row.key, c))) return [];
     // (The whole of it, or its parts: whichever way it is here, it is here.)
-    if (c.covers === 'whole') return row.parts?.length && row.parts.every((p) => here.has(one(p.key, c))) ? [] : [{ row, r: c.releases[0], next: choicesOf(row, prefs).filter((x) => x.covers === 'whole' && !same(x.releases[0], c.releases[0]) && like(x.releases[0])).map((x) => x.releases[0]) }];
-    return c.releases.flatMap((r) => { const part = row.parts?.find((p) => p.releases.some((x) => same(x, r))); return !part || here.has(one(part.key, r)) ? [] : [{ row: part, r, next: part.releases.filter((x) => !same(x, r) && like(x)).sort((a, b) => compareReleases(a, b, prefs)) }]; });
+    if (c.covers === 'whole') return row.parts?.length && row.parts.every((p) => here.has(one(p.key, c))) ? [] : [{ row, r: c.releases[0], next: rest(choicesOf(row, prefs).filter((x) => x.covers === 'whole' && !same(x.releases[0], c.releases[0]) && like(x.releases[0])).map((x) => x.releases[0])) }];
+    return c.releases.flatMap((r) => { const part = row.parts?.find((p) => p.releases.some((x) => same(x, r))); return !part || here.has(one(part.key, r)) ? [] : [{ row: part, r, next: rest(part.releases.filter((x) => !same(x, r) && like(x)).sort((a, b) => compareReleases(a, b, prefs))) }]; });
   };
   const looked = new Map<ChapterRow, { want: Want[] | null; bytes: number }>(); const at = (row: ChapterRow): { want: Want[] | null; bytes: number } => { let v = looked.get(row); if (!v) { const want = look(row, o.choice); looked.set(row, v = { want, bytes: (want ?? []).reduce((n, x) => n + bytesOf(x), 0) }); } return v; };
   const measure = (rows: readonly ChapterRow[]): Omit<Plan, 'jobs'> => { const m = { chapters: 0, have: 0, missing: 0, bytes: 0 }; for (const row of rows) { const v = at(row); if (!v.want) m.missing++; else if (v.want.length) { m.chapters++; m.bytes += v.bytes; } else m.have++; } return m; };

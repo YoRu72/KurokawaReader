@@ -386,11 +386,11 @@ html[dir='rtl'] .pdf-bar input[type='range'] { direction: rtl; }
 .pdf-bar[data-layout='rows'] .pdf-bar-tools { justify-content: center; }
 .pdf-bar[data-layout='rows'] { border-radius: 28px; }
 .pdf-bar[data-layout='side'] {
-  left: auto; right: max(14px, env(safe-area-inset-right, 0px) + 10px); top: calc(50% + 18px); bottom: auto; transform: translateY(-50%);
+  left: auto; right: max(14px, var(--safe-right) + 10px); top: calc(50% + 18px); bottom: auto; transform: translateY(-50%);
   width: 56px; height: min(62vh, 540px); max-height: calc(100vh - var(--topbar-h) - 140px); min-height: min-content;
   flex-direction: column; flex-wrap: nowrap; justify-content: space-between; padding: 8px 6px; border-radius: 28px; overflow: visible;
 }
-.pdf-bar[data-layout='side'][data-side='left'] { right: auto; left: max(14px, env(safe-area-inset-left, 0px) + 10px); }
+.pdf-bar[data-layout='side'][data-side='left'] { right: auto; left: max(14px, var(--safe-left) + 10px); }
 .pdf-bar[data-layout='side'] .pdf-bar-nav, .pdf-bar[data-layout='side'] .pdf-bar-tools { flex-direction: column; flex: 0 0 auto; width: 100%; gap: 2px; }
 .pdf-bar[data-layout='side'] .pdf-bar-tools { padding-top: 4px; }
 .pdf-bar[data-layout='side'] .icon-btn { width: 40px; height: 38px; }
@@ -488,7 +488,7 @@ html[dir='rtl'] .chapter-nav .cn-btn svg { transform: scaleX(-1); }
 .pdf-view.inking .pdf-page { touch-action: none; cursor: crosshair; }
 .pdf-view.inking .textLayer, .pdf-view.inking .pdf-pin, .pdf-view.inking .pdf-hl { pointer-events: none; }
 .pdf-view[data-ink="erase"] .pdf-page { cursor: cell; }
-.ink-bar { position: absolute; top: calc(var(--topbar-h, 56px) + 8px); left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 24px; background: var(--md-surface-container-high); box-shadow: 0 4px 18px rgb(0 0 0 / .3); max-width: calc(100% - 24px); flex-wrap: nowrap; justify-content: center; }
+.ink-bar { position: absolute; top: calc(var(--topbar-h, 56px) + var(--safe-top) + 8px); left: 50%; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 24px; background: var(--md-surface-container-high); box-shadow: 0 4px 18px rgb(0 0 0 / .3); max-width: calc(100% - 24px); flex-wrap: nowrap; justify-content: center; }
 .ink-palette { display: flex; align-items: center; gap: 6px; }
 .ink-swatch { display: none; }
 .ink-swatch-dot { display: block; border-radius: 50%; box-shadow: 0 0 0 2px var(--md-surface-container-high), 0 0 0 3.5px var(--md-outline); }
@@ -512,6 +512,8 @@ html[dir='rtl'] .chapter-nav .cn-btn svg { transform: scaleX(-1); }
 .ink-width[aria-checked="true"] i { opacity: 1; }
 /* ---- the page strip ---- */
 .pdf-strip { position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; gap: 8px; overflow-x: auto; padding: 8px 10px; background: color-mix(in srgb, var(--md-surface) 88%, transparent); backdrop-filter: blur(10px); scrollbar-width: thin; }
+/* (At the screen's own edge its cells stand above the phone's buttons, and stay there when those hide.) */
+.pdf-strip.at-edge { padding-bottom: calc(8px + var(--safe-bottom)); }
 .strip-cell { flex: none; width: 56px; border: 2px solid transparent; border-radius: 8px; padding: 2px; background: none; display: grid; gap: 2px; justify-items: center; cursor: pointer; color: var(--text-dim); font-size: 10px; }
 .strip-cell img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 4px; background: var(--md-surface-container-highest); }
 .strip-cell.current { border-color: var(--md-primary); color: var(--text); }
@@ -657,12 +659,25 @@ html.pc .reader-view .panel.docked .panel-head h2 { font-size: 17px; }
    foot — the bar, the floating toolbar, the system's gesture area — and the place read does not move on the screen
    when they show or hide: with the chrome hidden the text's top padding takes the top bar's room, so the scroller
    grows upward over text that was already above (no jump), and its foot is set by what stays. */
-.reader-view { --rb-size: 22px; --rb-imm-bottom: var(--safe-bottom); }
-.reader-view.rb-on.rb-imm { --rb-imm-bottom: calc(var(--rb-size) + var(--safe-bottom)); }
+/* (--foot-hid: what is left at the foot while the chrome is hidden — an Android phone's bars are gone with it, unless the
+   system brought them back.) */
+.reader-view { --rb-size: 22px; --foot-hid: var(--sys-hid, var(--safe-bottom)); --rb-imm-bottom: var(--foot-hid); }
+.reader-view.rb-on.rb-imm { --rb-imm-bottom: calc(var(--rb-size) + var(--foot-hid)); }
+.reader-view.immersive .cm-pnum { --safe-bottom: var(--foot-hid); }
+/* (On its side, the phone's buttons stand beside the page: the text keeps clear of them, shown or not, so that its lines
+   do not flow again; the camera's cutout stays the page's margin. A comic's pages go under them, its bars do not.) */
+.reader-view { --side-l: max(0px, calc(var(--sys-left, 0px) - var(--sys-cut-left, 0px))); --side-r: max(0px, calc(var(--sys-right, 0px) - var(--sys-cut-right, 0px))); }
+html:not(.pc) .reader-view:not(.comic-reader) { margin-left: var(--side-l); margin-right: var(--side-r); }
+html:not(.pc) .reader-view.comic-reader .topbar { border-left: var(--side-l) solid transparent; border-right: var(--side-r) solid transparent; }
+html:not(.pc) .reader-view .panel { padding-left: var(--side-l); padding-right: var(--side-r); }
+/* (Behind the phone's own buttons, where a page or the black round it lies: the top bar's colour, as their ink goes by it.) */
+html:not(.pc) .reader-view:is(.comic-reader, .pdf-reader)::after { content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none; border: 0 solid var(--chrome-bg, var(--md-surface)); border-bottom-width: var(--sys-bottom, 0px); transition: opacity var(--dur-med); }
+html:not(.pc) .reader-view.comic-reader::after { border-left-width: min(var(--sys-left, 0px), 999 * var(--side-l)); border-right-width: min(var(--sys-right, 0px), 999 * var(--side-r)); }
+html:not(.pc) .reader-view.immersive::after { opacity: 0; }
 .read-status {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 18; box-sizing: border-box; height: calc(var(--rb-size) + var(--safe-bottom));
   display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 12px;
-  padding: 0 max(14px, env(safe-area-inset-right, 0px)) var(--safe-bottom) max(14px, env(safe-area-inset-left, 0px));
+  padding: 0 max(14px, var(--safe-right)) var(--safe-bottom) max(14px, var(--safe-left));
   font-family: var(--font-ui); font-size: 11.5px; line-height: 1; letter-spacing: .01em; font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--chrome-fg, var(--md-on-surface)) 62%, transparent);
   background: color-mix(in srgb, var(--chrome-bg, var(--md-surface)) 94%, transparent);
@@ -690,18 +705,23 @@ html.pc .reader-view .panel.docked .panel-head h2 { font-size: 17px; }
 .read-status .rb-battery::before { content: ''; width: 14px; height: 7px; border: 1.2px solid currentColor; border-radius: 2px; box-sizing: border-box; box-shadow: 1.5px 0 0 -0.3px currentColor; opacity: .85; }
 html[dir='rtl'] .read-status .rb-battery::before { box-shadow: -1.5px 0 0 -0.3px currentColor; }
 .reader-view.immersive:not(.rb-imm) .read-status { opacity: 0; transform: translateY(100%); }
+.reader-view.immersive.rb-imm .read-status { transform: translateY(calc(var(--safe-bottom) - var(--foot-hid))); }
 /* One page: the text's frame with the chrome hidden (the bar's pages are counted in it). */
 .read-frame { position: absolute; left: 0; right: 0; top: 0; bottom: var(--rb-imm-bottom); visibility: hidden; pointer-events: none; }
 /* The foot of the text: above the bar (when it shows), the system's gesture area, and — on a phone, with the chrome
-   shown — the floating toolbar (its height measured: --tb-h). */
-.reader-view.flow-reader .reader { padding-bottom: var(--safe-bottom); }
-.reader-view.flow-reader.rb-on .reader { padding-bottom: calc(var(--rb-size) + var(--safe-bottom)); }
-.reader-view.flow-reader.immersive .reader { padding-bottom: var(--rb-imm-bottom); }
+   shown — the floating toolbar (its height measured: --tb-h). --foot-show: with the chrome shown, --foot-now: at this
+   moment. What the scroller gains at its foot when the chrome hides is kept free after the last line, so that the end of
+   a book does not move either. */
+.reader-view.flow-reader { --foot-show: var(--safe-bottom); --foot-now: var(--foot-show); }
+.reader-view.flow-reader.rb-on { --foot-show: calc(var(--rb-size) + var(--safe-bottom)); }
+.reader-view.flow-reader.immersive { --foot-now: var(--rb-imm-bottom); }
+.reader-view:is(.flow-reader, .pdf-reader) .reader { padding-bottom: var(--foot-now); }
+.reader-view.flow-reader .reader-flow { padding-bottom: calc(96px + var(--safe-bottom) + max(0px, var(--foot-show) - var(--foot-now))); }
 /* (The toolbar at the foot — a phone's standard place —: the text ends above it. At the top: the text begins below it,
    and with the chrome hidden the text's top padding takes its room too, so nothing moves. At a side: the text keeps
    clear of it always — shown or hidden — so the lines do not flow again when the chrome hides.) */
-.reader-view.flow-reader[data-tb='bottom']:not(.immersive) .reader { padding-bottom: calc(34px + var(--tb-h, 60px) + 8px + var(--safe-bottom)); }
-.reader-view.flow-reader[data-tb='bottom'][data-tblook='docked']:not(.immersive) .reader { padding-bottom: calc(var(--dock-bottom) + var(--tb-h, 60px)); }
+.reader-view.flow-reader[data-tb='bottom'] { --foot-show: calc(34px + var(--tb-h, 60px) + 8px + var(--safe-bottom)); }
+.reader-view.flow-reader[data-tb='bottom'][data-tblook='docked'] { --foot-show: calc(var(--dock-bottom) + var(--tb-h, 60px)); }
 .reader-view.flow-reader[data-tb='top']:not(.immersive) .reader { padding-top: calc(var(--topbar-h) + 24px + var(--safe-top) + var(--tb-h, 60px) + 14px); }
 .reader-view.flow-reader[data-tb='top'][data-tblook='docked']:not(.immersive) .reader { padding-top: calc(var(--topbar-h) + 24px + var(--safe-top) + var(--tb-h, 60px) + 4px); }
 .reader-view.flow-reader.immersive[data-tb='top'] .reader-flow { padding-top: calc(28px + var(--topbar-h) + 24px + var(--safe-top) + var(--tb-h, 60px) + 14px); }
@@ -711,18 +731,23 @@ html[dir='rtl'] .read-status .rb-battery::before { box-shadow: -1.5px 0 0 -0.3px
 .reader-view.flow-reader[data-tb='start'][data-tblook='docked'] .reader { padding-inline-start: var(--tb-w, 60px); }
 .reader-view.flow-reader[data-tb='end'][data-tblook='docked'] .reader { padding-inline-end: var(--tb-w, 60px); }
 .reader-view.flow-reader.immersive .reader-flow { padding-top: calc(28px + var(--topbar-h) + 24px + var(--safe-top)); }
-.reader-view.pdf-reader.rb-on:not(.immersive) .reader, .reader-view.pdf-reader.rb-on.rb-imm .reader { padding-bottom: calc(var(--rb-size) + var(--safe-bottom)); }
 /* A PDF's pages as the text: they end above the page bar lying at the foot and begin below one at the top (its room
    measured — views/reader.ts mountPdf: data-pb, --pb-room); a docked bar down a side keeps them clear of it always. And
    the chrome hiding moves no page: with it hidden the scroller's top padding takes the room the top bar (and a bar at
-   the top) had, so the scroller grows upward over pages already above; at the foot only the scroller's end moves. */
-.reader-view.pdf-reader { --pdf-top: calc(var(--topbar-h) + 24px + var(--safe-top)); }
+   the top) had, so the scroller grows upward over pages already above; at the foot what it gains is kept free after the last page. */
+.reader-view.pdf-reader { --pdf-top: calc(var(--topbar-h) + 24px + var(--safe-top)); --foot-show: 0px; --foot-now: var(--foot-show); }
 .reader-view.pdf-reader[data-pb='top'] { --pdf-top: max(calc(var(--topbar-h) + 24px + var(--safe-top)), var(--pb-room, 0px)); }
 .reader-view.pdf-reader .reader { padding-top: var(--pdf-top); }
 .reader-view.pdf-reader.immersive .reader { padding-top: 0; }
 .reader-view.pdf-reader.immersive .pdf-scroll { padding-top: calc(12px + var(--pdf-top)); }
-.reader-view.pdf-reader[data-pb='bottom']:not(.immersive) .reader { padding-bottom: max(var(--pb-room, 0px), var(--safe-bottom)); }
-.reader-view.pdf-reader.rb-on[data-pb='bottom']:not(.immersive) .reader { padding-bottom: max(var(--pb-room, 0px), calc(var(--rb-size) + var(--safe-bottom))); }
+.reader-view.pdf-reader .pdf-scroll { padding-bottom: calc(120px + max(0px, var(--foot-show) - var(--foot-now))); }
+/* (The strip of pages is taller by the phone's buttons where it stands at the edge: so much more is free after the last page.) */
+.reader-view.pdf-reader .has-strip .pdf-scroll { padding-bottom: calc(120px + var(--safe-bottom) + max(0px, var(--foot-show) - var(--foot-now))); }
+.reader-view.pdf-reader.rb-on { --foot-show: calc(var(--rb-size) + var(--safe-bottom)); }
+.reader-view.pdf-reader.immersive { --foot-now: 0px; }
+.reader-view.pdf-reader.immersive.rb-on.rb-imm { --foot-now: var(--rb-imm-bottom); }
+.reader-view.pdf-reader[data-pb='bottom'] { --foot-show: max(var(--pb-room, 0px), var(--safe-bottom)); }
+.reader-view.pdf-reader.rb-on[data-pb='bottom'] { --foot-show: max(var(--pb-room, 0px), calc(var(--rb-size) + var(--safe-bottom))); }
 .reader-view.pdf-reader[data-pb='side'][data-pbside='right'] .reader { padding-right: var(--pb-room, 56px); }
 .reader-view.pdf-reader[data-pb='side'][data-pbside='left'] .reader { padding-left: var(--pb-room, 56px); }
 .reader-view.pdf-reader[data-pb='side'][data-pbside='start'] .reader { padding-inline-start: var(--pb-room, 56px); }
@@ -776,10 +801,10 @@ html[dir='rtl'] .read-status .rb-battery::before { box-shadow: -1.5px 0 0 -0.3px
   max-width: none; max-height: calc(100% - var(--topbar-h) - var(--safe-top) - 24px - 24px - var(--safe-bottom) - var(--rb-size));
 }
 .reader-view.rb-on { --rb-room: var(--rb-size); }
-.reader-view[data-tb='start'] .float-toolbar { inset-inline-start: max(10px, env(safe-area-inset-left, 0px)); }
-.reader-view[data-tb='end'] .float-toolbar { inset-inline-end: max(10px, env(safe-area-inset-right, 0px)); }
-html[dir='rtl'] .reader-view[data-tb='start'] .float-toolbar { inset-inline-start: max(10px, env(safe-area-inset-right, 0px)); }
-html[dir='rtl'] .reader-view[data-tb='end'] .float-toolbar { inset-inline-end: max(10px, env(safe-area-inset-left, 0px)); }
+.reader-view[data-tb='start'] .float-toolbar { inset-inline-start: max(10px, var(--safe-left)); }
+.reader-view[data-tb='end'] .float-toolbar { inset-inline-end: max(10px, var(--safe-right)); }
+html[dir='rtl'] .reader-view[data-tb='start'] .float-toolbar { inset-inline-start: max(10px, var(--safe-right)); }
+html[dir='rtl'] .reader-view[data-tb='end'] .float-toolbar { inset-inline-end: max(10px, var(--safe-left)); }
 .reader-view:is([data-tb='start'], [data-tb='end']) .float-toolbar .sep { width: 24px; height: 1px; margin: 4px 0; }
 .reader-view:is([data-tb='start'], [data-tb='end']) .float-toolbar .fab-in { margin-inline-start: 0; margin-top: 4px; }
 .reader-view.immersive[data-tb='start'] .float-toolbar { transform: translateY(-50%) translateX(-160%); }
@@ -788,7 +813,7 @@ html[dir='rtl'] .reader-view.immersive[data-tb='start'] .float-toolbar { transfo
 html[dir='rtl'] .reader-view.immersive[data-tb='end'] .float-toolbar { transform: translateY(-50%) translateX(-160%); }
 /* Docked. */
 .reader-view[data-tblook='docked'] .float-toolbar { border-radius: 0; box-shadow: none; max-width: none; justify-content: center; background: color-mix(in srgb, var(--chrome-bg, var(--md-surface-container-high)) 94%, var(--md-on-surface) 6%); }
-.reader-view[data-tblook='docked'][data-tb='bottom'] .float-toolbar { left: 0; right: 0; transform: none; bottom: var(--dock-bottom); padding: 4px max(8px, env(safe-area-inset-right, 0px)) calc(4px + var(--dock-pad)) max(8px, env(safe-area-inset-left, 0px)); box-shadow: 0 -1px 0 color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
+.reader-view[data-tblook='docked'][data-tb='bottom'] .float-toolbar { left: 0; right: 0; transform: none; bottom: var(--dock-bottom); padding: 4px max(8px, var(--safe-right)) calc(4px + var(--dock-pad)) max(8px, var(--safe-left)); box-shadow: 0 -1px 0 color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
 .reader-view.immersive[data-tblook='docked'][data-tb='bottom'] .float-toolbar { transform: translateY(calc(100% + var(--dock-bottom))); }
 .reader-view[data-tblook='docked'][data-tb='top'] .float-toolbar { left: 0; right: 0; transform: none; top: calc(var(--topbar-h) + var(--safe-top) + 24px); padding: 4px 8px; box-shadow: 0 1px 0 color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
 .reader-view.immersive[data-tblook='docked'][data-tb='top'] .float-toolbar { transform: translateY(calc(-100% - var(--topbar-h) - var(--safe-top) - 24px)); }
@@ -802,8 +827,8 @@ html[dir='rtl'] .reader-view.immersive[data-tblook='docked'][data-tb='end'] .flo
 /* The PDF's page bar: its side as start or end (mirrored), and docked. */
 .pdf-bar[hidden], .pdf-bar-nav[hidden], .pdf-bar-tools[hidden] { display: none !important; }
 .pdf-bar-tools > * { flex: none; }
-.pdf-bar[data-layout='side'][data-side='start'] { left: auto; right: auto; inset-inline-start: max(14px, env(safe-area-inset-left, 0px) + 10px); }
-.pdf-bar[data-layout='side'][data-side='end'] { left: auto; right: auto; inset-inline-end: max(14px, env(safe-area-inset-right, 0px) + 10px); }
+.pdf-bar[data-layout='side'][data-side='start'] { left: auto; right: auto; inset-inline-start: max(14px, var(--safe-left) + 10px); }
+.pdf-bar[data-layout='side'][data-side='end'] { left: auto; right: auto; inset-inline-end: max(14px, var(--safe-right) + 10px); }
 .reader-view.immersive .pdf-bar[data-layout='side'][data-side='start'] { transform: translateY(-50%) translateX(-140%); }
 html[dir='rtl'] .reader-view.immersive .pdf-bar[data-layout='side'][data-side='start'] { transform: translateY(-50%) translateX(140%); }
 html[dir='rtl'] .reader-view.immersive .pdf-bar[data-layout='side'][data-side='end'] { transform: translateY(-50%) translateX(-140%); }

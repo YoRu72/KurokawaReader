@@ -24,8 +24,8 @@
 .prof-manage { border-radius: var(--sh-full); padding: 10px 24px; min-height: 48px; }
 .prof-chooser .prof-x { position: absolute; top: 16px; inset-inline-end: 16px; }
 /* (Sheets opened from the chooser — manage, edit — come over it; the PIN pad over them.) */
-body:has(.prof-chooser) .sheet { z-index: 230 !important; }
-body:has(.prof-chooser) .sheet-scrim { z-index: 229 !important; }
+body.has-chooser .sheet { z-index: 230 !important; }
+body.has-chooser .sheet-scrim { z-index: 229 !important; }
 html:not(.pc) .prof-card { width: 132px; } html:not(.pc) .prof-card .prof-av { --sz: 88px; }
 
 /* ---- the PIN pad (its own keys, never the system's) */
@@ -146,7 +146,7 @@ html:not(.pc) .lib-sf, html:not(.pc) .lib-active-chip { min-height: 48px; height
 .lib-group h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--md-on-surface-variant); }
 .lib-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
 .lib-group .chip-row { gap: 8px; }
-.lib-group > * + * { margin-top: var(--tap-gap, 8px); } /* (UIHUNT2: the chips and «Manage collections» never touch, wrapped on a narrow phone) */
+.lib-group > :where(:not(:first-child)) { margin-top: var(--tap-gap, 8px); } /* (UIHUNT2: the chips and «Manage collections» never touch, wrapped on a narrow phone) */
 .lib-sheet .chip { height: 40px; }
 html:not(.pc) .lib-sheet .chip, html:not(.pc) .lib-sheet .lib-col-edit { min-height: 48px; height: 48px; }
 .lib-sheet .sheet-actions > .btn { flex: 1 1 0; justify-content: center; min-height: 40px; }

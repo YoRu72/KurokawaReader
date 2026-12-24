@@ -22,7 +22,7 @@ import { scheduleSync, markDeleted } from '../sync';
 import { offerPutBack } from '../undoitems';
 import { readingKeys } from '../readkeys';
 import { onBack, arrowBack } from '../ui/backstack';
-import { setImmersive, keepAwake, toggleFullscreen, leaveFullscreen, isFullscreen, nativePlatform, canDeviceBrightness, getDeviceBrightness, setDeviceBrightness } from '../native';
+import { setImmersive, readingBars, keepAwake, toggleFullscreen, leaveFullscreen, isFullscreen, nativePlatform, canDeviceBrightness, getDeviceBrightness, setDeviceBrightness } from '../native';
 import { onPhone } from '../platform';
 import { touchBook, shareBooks } from '../library';
 import { navigate } from '../router';
@@ -272,7 +272,7 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   viewer = new ComicViewer({ container: reader, source, before, after, onChange, onMenu: () => { if (hideZones()) return; toggleBars(); }, failed, onEdge: (dir) => { const b = dir > 0 ? nextBook : prevBook; if (b && getSettings().comicBetween) openVolume(b, dir > 0); }, onBackground: (e) => { edge = e; applyBackground(); }, onLongPress: (hit) => openPageMenu(hit) }, mode, optionsOf(mode, getSettings(), book));
   (window as unknown as { __krComic?: unknown }).__krComic = { viewer, source, mode: () => mode, openMs: 0 };
   // (The place first: a viewer put away has none to give.)
-  onDispose(() => { savePlace(); viewer.dispose(); delete (window as unknown as { __krComic?: unknown }).__krComic; });
+  onDispose(() => { viewer.flush(); savePlace(); viewer.dispose(); delete (window as unknown as { __krComic?: unknown }).__krComic; });
   setSliderDir();
   // The slider: the page's number shown as it is dragged, the page turned to when it is let go.
   slider.addEventListener('input', () => { seek.hidden = false; seek.textContent = `${localDigits(slider.value)} / ${localDigits(slider.max)}`; });
@@ -294,14 +294,14 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   else viewer.goTo(Math.max(0, Math.min(total - 1, startPage)), at?.offset ?? 0);
   placed = true;
   // (First page visible: its picture decoded.)
-  const firstShown = () => { if (gone()) return; const img = reader.querySelector<HTMLImageElement>('.cm-current img.cm-img, .cm-block img.cm-img'); if (img?.complete && img.naturalWidth) { (window as unknown as { __krComic: { openMs: number } }).__krComic.openMs = Math.round(performance.now() - t0); op?.shown(); return; } requestAnimationFrame(firstShown); };
+  const firstShown = () => { if (gone()) return; const img = reader.querySelector<HTMLImageElement>('.cm-current img.cm-img, .cm-block img.cm-img'); if ((img?.complete && img.naturalWidth) || reader.querySelector('.cm-current .cm-piece.ready')) { (window as unknown as { __krComic: { openMs: number } }).__krComic.openMs = Math.round(performance.now() - t0); op?.shown(); return; } requestAnimationFrame(firstShown); };
   requestAnimationFrame(firstShown);
   op?.size('bytes', file.size); op?.size('pages', total); op?.placed();
   void touchBook(book.id);
   void findVolumes();
   tracker.start();
   onDispose(() => { void tracker.stop(); });
-  const flush = () => { void tracker.save(); savePlace(false); };
+  const flush = () => { viewer.flush(); void tracker.save(); savePlace(false); };
   const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
   window.addEventListener('pagehide', flush); document.addEventListener('visibilitychange', onHide);
   onDispose(() => { window.removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', onHide); });
@@ -390,9 +390,9 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   void applyOrientation();
   // (The pages full screen as the reader is entered: the bars come with a tap.)
   root.classList.add('immersive');
-  if (getSettings().hideSystemBars || nativePlatform() === 'android' || nativePlatform() === 'ios') void setImmersive(true);
+  onDispose(readingBars(root, getSettings().hideSystemBars || nativePlatform() === 'android' || nativePlatform() === 'ios'));
   keepAwake(getSettings().keepAwake);
-  onDispose(() => { void setImmersive(false); keepAwake(false); });
+  onDispose(() => keepAwake(false));
 
   // The quick buttons' state: borders trimmed (pressed), the pairing shifted, shown only when they matter; the rotation lock.
   function syncQuick(): void {

@@ -81,8 +81,8 @@ public class KtPlugin extends Plugin {
     static boolean forStream(JSONObject t) { JSONObject m = t.optJSONObject("meta"); return m != null && (m.optBoolean("streamMade") || m.optBoolean("prefetched")); }
     private volatile boolean visible = true, behind = false;
     @Override protected void handleOnPause() { super.handleOnPause(); visible = KtFileService.appShown = false; }
-    @Override protected void handleOnDestroy() { visible = false; if (self == this) self = null; stopTurnWatch(); try { KtMediaSession.get().release(); } catch (Throwable ignored) {} super.handleOnDestroy(); }
-    @Override protected void handleOnResume() { super.handleOnResume(); visible = KtFileService.appShown = true; KtMangaJobs.watch(getContext()); if (behind) { behind = false; JSObject ev = new JSObject(); try { ev.put("tasks", new JSArray(lastTasks.toString())); } catch (Exception ignored) {} notifyListeners("tasksChanged", ev); }
+    @Override protected void handleOnDestroy() { visible = false; if (self == this) self = null; stopTurnWatch(); try { KtMediaSession.get().release(); } catch (Throwable ignored) {} try { KtMpv.get().left(getBridge().getWebView()); } catch (Throwable ignored) {} if (KtBattery.sink == battery) { KtBattery.sink = null; try { KtBattery.reset(getContext()); } catch (Throwable ignored) {} } super.handleOnDestroy(); }
+    @Override protected void handleOnResume() { super.handleOnResume(); visible = KtFileService.appShown = true; if (reading != null) reading.again(); KtMangaJobs.watch(getContext()); if (behind) { behind = false; JSObject ev = new JSObject(); try { ev.put("tasks", new JSArray(lastTasks.toString())); } catch (Exception ignored) {} notifyListeners("tasksChanged", ev); }
         // (0.21 P2: back from the «Nearby devices» dialog — the device battery page told the answer.)
         if (KtBattery.askPending) { KtBattery.askPending = false; final android.app.Activity a = getActivity(); bg.execute(() -> batteryEvent(KtBattery.state(getContext(), a))); } }
     private static volatile KtPlugin self;
@@ -107,7 +107,7 @@ public class KtPlugin extends Plugin {
     }
     /** What the app's browser keeps — the choices for sites, the ad list's switch, bookmarks, history —, read or changed (KtBrowserStore.op). */
     @PluginMethod public void browserData(PluginCall call) { try { call.resolve(JSObject.fromJSONObject(KtBrowserStore.op(getContext(), call.getData()))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }
-    @Override public void load() { wireDoh(); self = this; KtMangaJobs.appHere(getContext()); applyPickerDefault(); KtBattery.sink = this::batteryEvent; try { KtBattery.reset(getContext()); } catch (Throwable ignored) {} dohChosen(getContext()); java.util.List<JSONObject> early; synchronized (EARLY) { early = new java.util.ArrayList<>(EARLY); EARLY.clear(); } for (JSONObject o : early) browserEvent(o);
+    @Override public void load() { wireDoh(); self = this; KtMangaJobs.appHere(getContext()); applyPickerDefault(); KtBattery.sink = battery; try { KtBattery.reset(getContext()); } catch (Throwable ignored) {} dohChosen(getContext()); java.util.List<JSONObject> early; synchronized (EARLY) { early = new java.util.ArrayList<>(EARLY); EARLY.clear(); } for (JSONObject o : early) browserEvent(o);
         // (0.21 P9: no automatic DoH probe on a metered connection.)
         try { final android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE); if (cm != null) KrDoh.metered = cm::isActiveNetworkMetered; } catch (Throwable ignored) {} bg.execute(KtPlugin::applyDohProxy); bg.execute(this::engine); rustCore(); }
     /** The Rust core (stage M0–M1, KtCore): its state in the log, «Rust core: 0.1.0» or «Rust core: absent»; on a
@@ -347,6 +347,9 @@ public class KtPlugin extends Plugin {
     /** What to look after while the app is closed (`watch`), or nothing any more. */
     @PluginMethod public void lookPlan(PluginCall call) { run(call, () -> { KtUpdateJob.watch(getContext(), call.getObject("watch", null)); call.resolve(); }); }
     @PluginMethod public void lookTake(PluginCall call) { run(call, () -> call.resolve(obj(KtUpdateJob.take(getContext())))); }
+    /** The works whose new chapters are looked for while the app is closed, or none; and what was heard of them, for the page. */
+    @PluginMethod public void lookChapters(PluginCall call) { run(call, () -> { KtChapterLook.plan(getContext(), call.getObject("plan", null)); call.resolve(); }); }
+    @PluginMethod public void lookRound(PluginCall call) { run(call, () -> call.resolve(obj(KtChapterLook.lines(getContext(), call.getData().optLong("from"), call.getData().optLong("drop"))))); }
     @PluginMethod public void lookState(PluginCall call) { run(call, () -> call.resolve(obj(KtUpdateJob.state(getContext())))); }
     @PluginMethod public void notifyAccess(PluginCall call) {
         android.content.Context c = getContext(); boolean on = androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled();
@@ -359,6 +362,7 @@ public class KtPlugin extends Plugin {
         JSObject r = new JSObject(); r.put("granted", on); call.resolve(r);
     }
     /* ---------- device battery on the phone (0.21 P2, KtBattery): the paired Bluetooth devices, read only ---------- */
+    private final KtBattery.Sink battery = this::batteryEvent;
     private void batteryEvent(JSONObject st) { try { notifyListeners("btBattery", JSObject.fromJSONObject(st)); } catch (Exception ignored) {} }
     /** Bluetooth here and on, «Nearby devices» allowed, the paired devices with what Android knows of their batteries. */
     @PluginMethod public void batteryPhoneState(PluginCall call) { final android.app.Activity a = getActivity(); run(call, () -> call.resolve(obj(KtBattery.state(getContext(), a)))); }
@@ -1396,12 +1400,23 @@ public class KtPlugin extends Plugin {
     /** The system bars hidden while the player is up (both, the status bar only, or none), and shown again when it closes. */
     @PluginMethod public void systemBars(PluginCall call) {
         final String mode = call.getString("mode", "show");
-        getActivity().runOnUiThread(() -> { try { android.view.Window w = getActivity().getWindow(); androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, "show".equals(mode)); androidx.core.view.WindowInsetsControllerCompat c = androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView()); if ("show".equals(mode)) c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()); else { c.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); c.hide("status".equals(mode) ? androidx.core.view.WindowInsetsCompat.Type.statusBars() : androidx.core.view.WindowInsetsCompat.Type.systemBars()); } } catch (Throwable e) { android.util.Log.w("KtPlugin", "bars: " + e); } call.resolve(); });
+        getActivity().runOnUiThread(() -> { try { android.view.Window w = getActivity().getWindow(); androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, "show".equals(mode)); androidx.core.view.WindowInsetsControllerCompat c = androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView()); if ("show".equals(mode)) c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()); else { c.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); c.hide("status".equals(mode) ? androidx.core.view.WindowInsetsCompat.Type.statusBars() : androidx.core.view.WindowInsetsCompat.Type.systemBars()); } reading().player(!"show".equals(mode)); } catch (Throwable e) { android.util.Log.w("KtPlugin", "bars: " + e); } call.resolve(); });
+    }
+    /** The window under the bars while the manga reader is open (KtReadBars); a page loaded anew never closed its reader. */
+    private KtReadBars reading;
+    private KtReadBars reading() {
+        if (reading == null) { reading = new KtReadBars(getActivity(), getBridge().getWebView(), (r) -> notifyListeners("readBars", r)); getBridge().addWebViewListener(new com.getcapacitor.WebViewListener() { @Override public void onPageStarted(android.webkit.WebView v) { reading.end(); } }); }
+        return reading;
+    }
+    /** {on, show}: from the reader's opening to its closing; answers with the bars' heights, told again as the event «readBars». */
+    @PluginMethod public void readBars(PluginCall call) {
+        final boolean on = Boolean.TRUE.equals(call.getBoolean("on", false)), show = !Boolean.FALSE.equals(call.getBoolean("show", true));
+        getActivity().runOnUiThread(() -> { JSObject r = null; try { if (on) { reading().hold(show, false); r = reading.sizes(); } else if (reading != null) reading.end(); } catch (Throwable e) { android.util.Log.w("KtPlugin", "reading bars: " + e); } call.resolve(r == null ? new JSObject() : r); });
     }
     /** The system's bars in the page's own ground, their icons dark on a light one (else the theme's grey and black stay over every page). */
     @PluginMethod public void barColors(PluginCall call) {
         final String to = call.getString("color", "");
-        getActivity().runOnUiThread(() -> { try { int c = android.graphics.Color.parseColor(to) | 0xFF000000; android.view.Window w = getActivity().getWindow(); w.setStatusBarColor(c); w.setNavigationBarColor(c); boolean light = androidx.core.graphics.ColorUtils.calculateLuminance(c) > 0.4; androidx.core.view.WindowInsetsControllerCompat k = androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView()); k.setAppearanceLightStatusBars(light); k.setAppearanceLightNavigationBars(light); w.getDecorView().setBackgroundColor(c); } catch (Throwable e) { android.util.Log.w("KtPlugin", "bar colours: " + e); } call.resolve(); });
+        getActivity().runOnUiThread(() -> { try { int c = android.graphics.Color.parseColor(to) | 0xFF000000; android.view.Window w = getActivity().getWindow(); boolean light = androidx.core.graphics.ColorUtils.calculateLuminance(c) > 0.4; if (reading != null && reading.on()) { reading.later(c, light); w.getDecorView().setBackgroundColor(c); call.resolve(); return; } w.setStatusBarColor(c); w.setNavigationBarColor(c); androidx.core.view.WindowInsetsControllerCompat k = androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView()); k.setAppearanceLightStatusBars(light); k.setAppearanceLightNavigationBars(light); w.getDecorView().setBackgroundColor(c); } catch (Throwable e) { android.util.Log.w("KtPlugin", "bar colours: " + e); } call.resolve(); });
     }
     @PluginMethod public void dedupeStats(PluginCall call) { run(call, () -> call.resolve(JSObject.fromJSONObject(KtDedupe.stats(getContext())))); }
     @PluginMethod public void appsList(PluginCall call) { final boolean system = Boolean.TRUE.equals(call.getBoolean("system", false)); bg.execute(() -> { try { JSObject r = new JSObject(); r.put("apps", new JSArray(KtApps.list(getContext(), system).toString())); /* (JSArray.from takes a Java array only: given a JSONArray it gave null, and the list came empty) */ call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
@@ -2170,6 +2185,9 @@ public class KtPlugin extends Plugin {
         });
     }
     /* ---------- the Manga section's engine and its downloads (KtManga, KtMangaJobs; src/manga/shellAndroid.ts) ---------- */
+    /** How warm the phone is and whether it saves its battery (KtStrain; event «strain» when that changes). */
+    @PluginMethod public void strain(PluginCall call) { KtStrain.watch(getContext()); call.resolve(KtStrain.now(getContext())); }
+    static boolean strainNow(JSObject now) { KtPlugin p = self; if (p == null) return false; try { p.notifyListeners("strain", now); } catch (Exception ignored) {} return true; }
     @PluginMethod public void mangaStart(PluginCall call) { manga.execute(() -> KtManga.start(getContext(), call)); }
     @PluginMethod public void mangaStop(PluginCall call) { manga.execute(() -> KtManga.stop(getContext(), call)); }
     @PluginMethod public void mangaPage(PluginCall call) { if (!KtManga.here()) { call.reject("tooOld"); return; } startActivityForResult(call, KtManga.page(getContext(), call), "mangaPageDone"); }

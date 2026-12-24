@@ -52,7 +52,7 @@ class JobsTest {
     private fun open(steps: Steps = Steps(page = listOf(1, 1, 1), limit = listOf(20, 20, 20), rest = listOf(60_000), look = 30, event = 1, say = 1, reader = 2)) = Jobs(File(dir, "queue"), object : Chapters {
         override fun site(source: Long) = "abcdef"[(source / 10 - 1).toInt()].toString()
         override fun name(source: Long) = "Source $source"
-        override fun pages(source: Long, url: String, note: String?, asked: Asked): List<Picture> {
+        override fun pages(source: Long, url: String, note: String?, of: String?, row: WireChapter, asked: Asked): List<Picture> {
             this@JobsTest.asked += "$source|$url"
             bad["$source|$url"]?.invoke()
             return (0 until url.substringAfter(':').toInt()).map { Picture("", "https://${site(source)}.example/$keys$url/$it.png?t=${System.nanoTime()}", it) }

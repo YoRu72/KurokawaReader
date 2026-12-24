@@ -6,7 +6,9 @@
 html .view > .body.ml-host.ml-host { padding: 0 !important; gap: 0; max-width: none; margin: 0; overflow: hidden; } /* (desk.css gives the tabs' pages room at the top, and wins by weight) */
 /* (The sheet's own hairline and corner show beside the bar, which would cover them.) */
 .ml.wide { box-sizing: border-box; border: 1px solid transparent; border-inline-end: 0; border-block-end: 0; border-start-start-radius: var(--desk-r, 0); overflow: hidden; }
-html.pc .ml { --ml-page: var(--desk-sheet, var(--md-surface)); } html[data-glass] .ml.moved :is(.ml-bar, .ml-tabbar) { -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+html.pc .ml { --ml-page: var(--desk-sheet, var(--md-surface)); }
+/* (Where something can be seen through them: a phone's stand on the page's own solid ground, but for the bar while works are picked.) */
+html.pc[data-glass] .ml.moved :is(.ml-bar, .ml-tabbar), html[data-glass] .ml.moved.picking .ml-bar { -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter); }
 .ml { --ml-page: var(--md-surface); --ml-gap: 10px; --ml-r: 14px; --ml-pad: 14px; --ml-line: color-mix(in srgb, var(--md-on-surface) 9%, transparent); --ml-fill: color-mix(in srgb, var(--md-on-surface) 7%, transparent); position: relative; flex: 1 1 auto; min-height: 0; height: 100%; display: flex; font: 400 14px/1.4 var(--font-ui); color: var(--md-on-surface); }
 .ml-sub, .ml-sheet, .ml-menu { --ml-r: 14px; --ml-pad: 16px; --ml-line: color-mix(in srgb, var(--md-on-surface) 9%, transparent); --ml-fill: color-mix(in srgb, var(--md-on-surface) 7%, transparent); }
 .ml [hidden], .ml-sub [hidden], .ml-sheet [hidden] { display: none !important; }
@@ -92,7 +94,7 @@ html.pc .ml-pic::after { content: ''; position: absolute; inset: 0; border-radiu
 /* picked */
 .ml-tick { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(16, 16, 22, .5); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .85); color: transparent; } .ml-tick svg { width: 16px; height: 16px; stroke-width: 3; }
 .ml-card.on .ml-tick { background: var(--md-primary); color: var(--md-on-primary); box-shadow: none; } .ml-card.on .ml-pic { outline: 3px solid var(--md-primary); outline-offset: -3px; } .ml-card.on .ml-cover { opacity: .72; } .list .ml-card.on { background: color-mix(in srgb, var(--md-primary) 14%, transparent); border-radius: 14px; } .list .ml-tick { inset: 0; margin: auto; }
-.picking:not(.wide) .ml-bar { position: sticky; top: 0; z-index: 6; padding-inline: 6px; background: var(--md-surface-container); } .picking:not(.wide) .ml-tabbar { top: 56px; }
+.picking:not(.wide) .ml-bar { position: sticky; top: 0; z-index: 6; padding-inline: 6px; background: var(--md-surface-container); } .picking:not(.wide) .ml-tabbar { top: 56px; } html[data-glass='off'] .picking:not(.wide) .ml-bar { background: var(--th-solid-mid); }
 .ml-count { flex: 1; min-width: 0; font-size: 17px; font-weight: 650; padding-inline: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ml-acts { position: fixed; z-index: 45; inset: auto 0 0; display: flex; padding: 6px 6px calc(8px + var(--safe-bottom, 0px)); background: var(--md-surface-container); box-shadow: 0 -1px 0 var(--ml-line); }
 .ml-act { flex: 1 1 0; min-width: 0; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 4px 2px; border: 0; border-radius: 14px; background: none; color: inherit; font: 550 12px/1.2 var(--font-ui); cursor: pointer; } .ml-act span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ml-act svg { width: 23px !important; height: 23px !important; } .ml-act:active { background: var(--ml-fill); } .ml-act.danger { color: var(--md-error); } .ml-act:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }

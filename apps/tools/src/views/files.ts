@@ -334,7 +334,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; t?: st
   const setTitle = (text: string, isDir = true) => { const np = nameParts(text, isDir); titleEl.setAttribute('dir', np.dir); titleEl.title = text; titleEl.replaceChildren(h('span', { class: 'mid-head' }, np.head), h('span', { class: 'mid-tail' }, np.tail)); };
   // (A phone's search: «N of M», a clear button, and the switch that takes the search into the sub-folders — streamed under the list.)
   const countEl = h('span', { class: 'files-search-count', 'aria-live': 'polite' }); let stopSub: (() => void) | null = null; const subHost = h('div', { class: 'files-subres', hidden: true });
-  const runSub = () => { stopSub?.(); stopSub = null; if (!subSw.checked || !query) { subHost.hidden = true; subHost.replaceChildren(); return; } subHost.hidden = false; void import('./filesMenu').then((m) => { if (gone || !subSw.checked) return; stopSub?.(); stopSub = m.subSearch(subHost, { at, q: search.value.trim(), hidden: !!prefs.hidden, find: (o) => plug()!.filesSearch(o), open: (e) => void open(e), goTo: (d) => { search.value = ''; query = ''; search.hidden = true; subSw.checked = false; go(d); } }); }); };
+  const runSub = () => { root.classList.toggle('sub-too', subSw.checked); stopSub?.(); stopSub = null; if (!subSw.checked || !query) { subHost.hidden = true; subHost.replaceChildren(); return; } subHost.hidden = false; void import('./filesMenu').then((m) => { if (gone || !subSw.checked) return; stopSub?.(); stopSub = m.subSearch(subHost, { at, q: search.value.trim(), hidden: !!prefs.hidden, find: (o) => plug()!.filesSearch(o), open: (e) => void open(e), goTo: (d) => { search.value = ''; query = ''; search.hidden = true; subSw.checked = false; go(d); } }); }); };
   const subSw = h('input', { type: 'checkbox', onchange: runSub }) as HTMLInputElement; const runSubSoon = debounce(() => { if (subSw.checked) runSub(); }, 250); search.addEventListener('input', runSubSoon);
   const clearBtn = iconButton('close', t('fmClear'), () => { search.value = ''; query = ''; search.focus(); draw(); runSub(); });
   const searchMeta = h('div', { class: 'files-search-meta', hidden: true }, h('div', { class: 'files-search-line' }, countEl, clearBtn), h('label', { class: 'switch-row files-sub-row' }, h('span', { class: 'grow' }, t('fmSubToo')), subSw));
@@ -719,7 +719,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; t?: st
     // (In a grid a block holds whole lines: a multiple of the columns.))
     const byDay = !page && (!!collection || prefs.sort === 'date'); let drawn = 0;
     const cols = prefs.view !== 'list' && listEl.isConnected ? Math.max(1, getComputedStyle(listEl).gridTemplateColumns.split(' ').filter((x) => x && x !== 'none').length) : 1;
-    const CHUNK = cols * Math.ceil(120 / cols);
+    const CHUNK = cols * Math.ceil((phoneNow() ? 60 : 120) / cols);
     const rowFor = (e: Entry): HTMLElement => { const o = had?.get(e.path); if (!o || o.e !== e) return safeRow(e); had!.delete(e.path); rowEls.set(e.path, o); cntWant(o.el, e); return o.el; };
     const rowsOf = (from: number, to: number): DocumentFragment => {
       const frag = document.createDocumentFragment(); let lastDay = '';
@@ -1855,7 +1855,8 @@ export function filesPane(route: { p?: string; save?: string; c?: string; t?: st
     else if ((ev.altKey && ev.key === 'ArrowUp') || (ev.key === 'Backspace' && !mod)) { const up = collection ? null : upOf(at); if (up) { ev.preventDefault(); goUp(up); } }
   };
   window.addEventListener('keydown', onKeys);
-  const onScrollKeep = () => { if (!quiet && !collection && root.isConnected && shownAt === at) keepResume({ at, y: scrollNow() }); };
+  // (Noted a few times a second: where the page stands is not asked for at every step of a scroll.)
+  let restT = 0; const onScrollKeep = () => { if (quiet || collection || restT || !plug()) return; restT = window.setTimeout(() => { restT = 0; if (!gone && !quiet && !collection && root.isConnected && shownAt === at) keepResume({ at, y: scrollNow() }); }, 200); };
   window.addEventListener('scroll', onScrollKeep, { passive: true }); body.addEventListener('scroll', onScrollKeep, { passive: true });
   const unSwipe = swipeToOpen(root, () => drawer());
   // (Pulled down at the top: the folder read again — what another app changed shows.)

@@ -12,7 +12,7 @@ import { isPrivate } from './private';
 import { ReadMarks, type MarksData } from './readMarks';
 import { readElsewhere } from './bookTies';
 import { partsKept } from './partPlace';
-import { adultOn, barsKnown, carried, chapterShown, isNever as never, mayShow, own, trimmed } from './policy';
+import { adultOn, barsKnown, carried, chapterShown, inOneGo, isNever as never, mayShow, own, trimmed } from './policy';
 import { held, ratedVersion } from './rating';
 import { keysOf, type HandLinks } from './works';
 import type { ChapterKey, ChapterRow, Lang, LibraryEntry, SourceRef, Work } from './types';
@@ -21,7 +21,7 @@ export interface MangaCategory { id: string; name: string }
 type Choices = Partial<Pick<LibraryEntry, 'lang' | 'synopsisLang' | 'preferredGroups' | 'readerPrefs'>>;
 /** `applied`: how much of the list's progress has been marked read here already. */
 export type AlSnapshot = NonNullable<LibraryEntry['al']> & { applied?: number; appliedVolumes?: number };
-interface Kept { w: Work; cat?: string[]; at: number; al?: AlSnapshot }
+interface Kept { w: Work; cat?: string[]; at: number; al?: AlSnapshot; /** When its catalogues said all they know of it (in hours since 1970: a thousand of these are written each time). */ f?: number }
 interface Lib { v: 1; cats: MangaCategory[]; e: Record<string, Kept> }
 interface Read { m?: MarksData; c?: Choices; at: number; /** Chapters marked because he read them in another work (bookTies.ts): each once, so that he can take it back. */ t?: ChapterKey[]; /** The work itself, when it is not in the library. */ w?: Work }
 export interface Place { key: ChapterKey; releaseId: string; page: number; pages: number; at: number; title?: string }
@@ -35,14 +35,24 @@ const OTHERS = 400; // (works read without being in the library: the ones not op
 /** The stores as they were read last, for as long as the same text stands there: a page turned asks for them several times.
  *  Whoever changes one writes it (`save`), and one that could not be written is read anew. */
 const parsed = new Map<string, { raw: string; v: object }>();
+// (A library of thousands is megabytes of text, and one page's drawing asks for it dozens of times: text that long is taken
+// out of the storage once in a run of the code, not at each question. Only `save` and `changeLibrary` write it. And the text
+// just read is the one kept to compare with, in place of an equal one that was written: the same text is known at once, two
+// alike are read through to the end, megabytes at every question.)
+const LONG = 100_000; const turn = new Map<string, string>();
+function text(k: string): string | null {
+  const had = turn.get(k); if (had !== undefined) return had; const raw = localStorage.getItem(k);
+  if (raw && raw.length > LONG) { if (!turn.size) queueMicrotask(() => turn.clear()); turn.set(k, raw); } return raw;
+}
 function load<T extends object>(key: ProfileKey, empty: T): T {
-  const k = pk(key); let raw: string | null = null; try { raw = localStorage.getItem(k); if (!raw) return empty; const had = parsed.get(k); if (had?.raw === raw) return had.v as T; const v = JSON.parse(raw) as T; if (v && typeof v === 'object' && !Array.isArray(v)) { parsed.set(k, { raw, v }); return v; } } catch { /* below */ }
+  const k = pk(key); let raw: string | null = null; try { raw = text(k); if (!raw) return empty; const had = parsed.get(k); if (had?.raw === raw) { had.raw = raw; return had.v as T; } const v = JSON.parse(raw) as T; if (v && typeof v === 'object' && !Array.isArray(v)) { parsed.set(k, { raw, v }); return v; } } catch { /* below */ }
   // (Not readable: put aside before anything is written over it.)
   if (raw) try { if (!localStorage.getItem(`${k}.broken`)) localStorage.setItem(`${k}.broken`, raw); } catch { /* full */ }
   return empty;
 }
-const save = (key: ProfileKey, v: object): boolean => { const k = pk(key), raw = JSON.stringify(v), ok = setItemWithRecovery(k, raw); if (ok) parsed.set(k, { raw, v }); else parsed.delete(k); try { window.dispatchEvent(new CustomEvent('kt-manga-lib', { detail: { store: key, ok } })); } catch { /* no page */ } return ok; };
-const lib = (): Lib => { const l = load<Partial<Lib>>('kt.manga.lib', {}); const e = l.e && typeof l.e === 'object' ? l.e : {}; for (const k of Object.keys(e)) if (!e[k]?.w?.key || !Array.isArray(e[k].w.titles)) delete e[k]; return { v: 1, cats: Array.isArray(l.cats) ? l.cats.filter((c) => c?.id && typeof c.name === 'string') : [], e }; };
+const save = (key: ProfileKey, v: object): boolean => { const k = pk(key), raw = JSON.stringify(v), ok = setItemWithRecovery(k, raw); turn.delete(k); if (ok) parsed.set(k, { raw, v }); else parsed.delete(k); try { window.dispatchEvent(new CustomEvent('kt-manga-lib', { detail: { store: key, ok } })); } catch { /* no page */ } return ok; };
+const sound = new WeakSet<object>(); // (lists looked through already: what is put in after that is the app's own)
+const lib = (): Lib => { const l = load<Partial<Lib>>('kt.manga.lib', {}); const e = l.e && typeof l.e === 'object' ? l.e : {}; if (!sound.has(e)) { for (const k of Object.keys(e)) if (!e[k]?.w?.key || !Array.isArray(e[k].w.titles)) delete e[k]; sound.add(e); } return { v: 1, cats: Array.isArray(l.cats) ? l.cats.filter((c) => c?.id && typeof c.name === 'string') : [], e }; };
 const reads = (): Record<string, Read> => load<Record<string, Read>>('kt.manga.read', {});
 const places = (): Record<string, Spot> => load<Record<string, Spot>>('kt.manga.place', {});
 const saveReads = (r: Record<string, Read>): boolean => { const e = lib().e, loose = Object.keys(r).filter((k) => !e[k]); if (loose.length > OTHERS) for (const k of loose.sort((a, b) => r[a].at - r[b].at).slice(0, loose.length - OTHERS)) delete r[k]; return save('kt.manga.read', r); };
@@ -59,15 +69,30 @@ const keepFull = (w: Work): void => { void db.setMeta(FULL + w.key, w).catch(() 
  *  shown now (`all`: that one too, as for mangaLibrary). */
 export async function fullWork(key: string, o: { all?: boolean } = {}): Promise<Work | null> { const had = await db.getMeta<Work>(FULL + key).catch(() => undefined), was = lib().e[key]?.w, w = had?.key ? carried(had, was) : was; return !w ? null : o.all ? w : here(w) ? trimmed(w) : null; }
 
+/** The same by any key it has, but null when only its card is here: its page has to ask first. */
+export async function wholeWork(any: string): Promise<Work | null> { const L = lib().e, key = L[any] ? any : own.keys().has(any) ? Object.keys(L).find((k) => keysKept(L[k].w).includes(any)) : undefined, e = key && L[key]; if (!e) return null; const had = await db.getMeta<Work>(FULL + key).catch(() => undefined), w = had?.key ? carried(had, e.w) : null; return w && here(w) ? trimmed(w) : null; }
+/** When its catalogues were last asked for everything (0: never, or it is not in the library), and that they were just now. */
+export const askedAt = (key: string): number => (lib().e[key]?.f ?? 0) * 36e5;
+export function askedNow(key: string, at = Date.now()): void { const L = lib(), e = L.e[key]; if (!e) return; const f = at > 0 ? Math.floor(at / 36e5) : undefined; if (e.f === f) return; if (f) e.f = f; else delete e.f; save('kt.manga.lib', L); }
+/** Taken out a moment ago, and it may come back: nothing of these is swept away yet (tidy.ts). */
+export const leaving = new Set<string>();
+
 /* ---------- one work, whatever key it had ---------- */
 /** Two works AniList itself tells apart are never taken for one, whatever else they share. */
 const mayBe = (a: Work | undefined, w: Work): boolean => !a?.ids?.al || !w.ids.al || a.ids.al === w.ids.al;
 /** (A work kept is put in whole, never changed in place.) */
 const kept = new WeakMap<Work, string[]>(); const keysKept = (w: Work): string[] => { let l = kept.get(w); if (!l) kept.set(w, (l = keysOf(w))); return l; };
+/** Which of the works kept go by a key, in the order they are kept: made anew when one of the two stores was written. */
+let index: { of: readonly unknown[]; by: Map<string, [at: number, key: string, work: Work][]> } | null = null;
+function byKey(l: Lib['e'], r: Record<string, Read>): NonNullable<typeof index>['by'] {
+  const of = [l, r, parsed.get(pk('kt.manga.lib')), parsed.get(pk('kt.manga.read'))]; if (index?.of.every((x, i) => x === of[i])) return index.by;
+  const by: NonNullable<typeof index>['by'] = new Map(); let at = 0; const put = (k: string, o: Work | undefined): void => { at++; if (o?.key) for (const y of keysKept(o)) { const had = by.get(y); if (had) had.push([at, k, o]); else by.set(y, [[at, k, o]]); } };
+  for (const k in l) put(k, l[k].w); for (const k in r) put(k, r[k].w); index = { of, by }; return by;
+}
 function keysHeld(w: Work): string[] {
   const l = lib().e, r = reads(), p = places(), mine = new Set(keysOf(w)); const out = new Set<string>();
   for (const k of mine) if ((l[k] || r[k] || p[k]) && mayBe(l[k]?.w ?? r[k]?.w, w)) out.add(k);
-  for (const [k, x] of [...Object.entries(l), ...Object.entries(r)]) { const o = x.w; if (o?.key && !out.has(k) && mayBe(o, w) && keysKept(o).some((y) => mine.has(y))) out.add(k); }
+  const by = byKey(l, r), found = [...mine].flatMap((y) => by.get(y) ?? []); if (found.length > 1) found.sort((a, b) => a[0] - b[0]); for (const [, k, o] of found) if (!out.has(k) && mayBe(o, w)) out.add(k);
   return [...out];
 }
 const order = (k: string): number => ['al:', 'md:', 'mb:'].findIndex((x) => k.startsWith(x)) >>> 0;
@@ -100,14 +125,27 @@ export type LibrarySort = 'read' | 'added' | 'title';
 const here = (w: Work, s?: Spot): boolean => mayShow({ ...w, mine: true }, 'library') && chapterShown(w, s?.t);
 // (Asked for every list and every answer of a search: read anew only when the store has changed.)
 let ownAt: { raw: string | null; keys: ReadonlySet<string> } | null = null;
-own.keys = () => { let raw: string | null = null; try { raw = localStorage.getItem(pk('kt.manga.lib')); } catch { /* none */ } if (!ownAt || ownAt.raw !== raw) ownAt = { raw, keys: new Set(Object.entries(lib().e).flatMap(([k, e]) => [k, ...keysOf(e.w)])) }; return ownAt.keys; };
+own.keys = () => { let raw: string | null = null; try { raw = text(pk('kt.manga.lib')); } catch { /* none */ } if (!ownAt || ownAt.raw !== raw) ownAt = { raw, keys: new Set(Object.entries(lib().e).flatMap(([k, e]) => [k, ...keysOf(e.w)])) }; return ownAt.keys; };
 held.works = () => [...everything().all.map((e) => ({ work: e.work, at: Math.max(e.last?.at ?? 0, e.addedAt) })), ...libraryOf().beside().map((r) => ({ work: r.work, at: r.at }))];
 /** The works kept: of one category (`''`: in none), sorted. `all`: also those that may not be shown now (policy.ts) — for
  *  what is done to every work (progress, a backup, moving a store), never for a list, a count or a message. */
 export function mangaLibrary(o: { category?: string; sort?: LibrarySort; all?: boolean } = {}): LibraryEntry[] {
-  const L = lib(), R = reads(), P = places(), ids = new Set(L.cats.map((c) => c.id));
-  const all = Object.entries(L.e).filter(([k, e]) => o.all || here(e.w, P[k])).map(([k, e]) => entry(k, o.all ? e : { ...e, w: trimmed(e.w) }, R[k], P[k])).filter((e) => { const c = e.category.filter((x) => ids.has(x)); e.category = c; return o.category === undefined || (o.category ? c.includes(o.category) : !c.length); }); const name = (e: LibraryEntry): string => e.work.titles[0]?.text ?? '';
-  return all.sort((a, b) => (o.sort === 'title' ? name(a).localeCompare(name(b)) : o.sort === 'added' ? b.addedAt - a.addedAt : Math.max(b.last?.at ?? 0, b.addedAt) - Math.max(a.last?.at ?? 0, a.addedAt)) || b.addedAt - a.addedAt);
+  // (The entries are those in hand, the same for whoever asks: a list of them is one's own, what is in them is not to be changed.)
+  const all = (o.all ? everything() : whole()).all.filter((e) => o.category === undefined || (o.category ? e.category.includes(o.category) : !e.category.length)); if (o.sort === 'added') return all; const name = (e: LibraryEntry): string => e.work.titles[0]?.text ?? '';
+  return all.sort((a, b) => (o.sort === 'title' ? name(a).localeCompare(name(b)) : Math.max(b.last?.at ?? 0, b.addedAt) - Math.max(a.last?.at ?? 0, a.addedAt)) || b.addedAt - a.addedAt);
+}
+/** Read from the stores, the last added first. A page turned, a chapter marked write a store: only the works whose own
+ *  part of it changed are made anew (what is kept of a work is put in whole, never changed in place). */
+const made = new Map<boolean, { sig: string; m: Map<string, { of: readonly unknown[]; x: LibraryEntry | null }> }>();
+function readAll(all: boolean): LibraryEntry[] {
+  const L = lib(), R = reads(), P = places(), ids = new Set(L.cats.map((c) => c.id)); const out: LibraryEntry[] = []; const sig = [inside ?? activeId(), ...(all ? [] : [adultOn(), ratedVersion(), barsKnown()]), ...ids].join('\n');
+  const was = made.get(all), old = was?.sig === sig ? was.m : null, m: NonNullable<typeof was>['m'] = new Map();
+  inOneGo(() => { for (const [k, e] of Object.entries(L.e)) {
+    const r = R[k], s = P[k], of = [e.w, e.cat, e.at, e.al, r?.m, r?.c, s]; let had = old?.get(k);
+    if (!had?.of.every((y, i) => y === of[i])) { const x = all || here(e.w, s) ? entry(k, all ? e : { ...e, w: trimmed(e.w) }, r, s) : null; if (x) x.category = x.category.filter((c) => ids.has(c)); had = { of, x }; }
+    m.set(k, had!); if (had!.x) out.push(had!.x);
+  } });
+  made.set(all, { sig, m }); return out.sort((a, b) => b.addedAt - a.addedAt);
 }
 export function libraryEntry(w: Work | string): LibraryEntry | null { const k = typeof w === 'string' ? w : settle(w); const e = lib().e[k]; return e ? entry(k, { ...e, w: trimmed(e.w) }, reads()[k], places()[k]) : null; }
 export function addToLibrary(w: Work, category: string[] = []): LibraryEntry {
@@ -118,12 +156,19 @@ export function addToLibrary(w: Work, category: string[] = []): LibraryEntry {
   const id = inside ?? activeId(); void import('./seen').then((m) => m.wake(w, id)).catch(() => undefined);
   return entry(k, L.e[k], R[k], places()[k]);
 }
+/** A minute after they left this library — until then it can be taken back —, their covers and facts go, unless another
+ *  profile's library has the work: those are kept once for all of them. Answers how to stop that. */
+function leave(keys: readonly string[]): () => void {
+  const back = (): void => { for (const k of keys) leaving.delete(k); }; for (const k of keys) leaving.add(k);
+  const t = setTimeout(() => { back(); void Promise.all([import('./tidy'), import('./covers')]).then(([T, C]) => { T.mineAgain(); const ours = T.oursNow(); for (const k of keys) if (!ours(`mgc:${k}`)) { void C.dropCover(k); void db.deleteMeta(FULL + k).catch(() => undefined); } }).catch(() => undefined); }, 60_000); (t as unknown as { unref?: () => void }).unref?.();
+  return () => { clearTimeout(t); back(); };
+}
 /** Taken out of the library; what was read stays. Answers how to put it back as it was. */
 export function removeFromLibrary(w: Work | string): () => void {
   const k = typeof w === 'string' ? w : settle(w), L = lib(), e = L.e[k]; if (!e) return () => undefined; delete L.e[k]; save('kt.manga.lib', L);
   const R = reads(); if (R[k] || places()[k]) { R[k] = { ...(R[k] ?? { at: Date.now() }), w: slim(e.w, 3) }; saveReads(R); }
-  const gone = setTimeout(() => { if (!lib().e[k]) { void import('./covers').then((m) => m.dropCover(k)).catch(() => undefined); void db.deleteMeta(FULL + k).catch(() => undefined); } }, 60_000); (gone as unknown as { unref?: () => void }).unref?.();
-  return () => { clearTimeout(gone); const N = lib(); N.e[k] = e; save('kt.manga.lib', N); const r = reads(); if (r[k]?.w) { delete r[k].w; saveReads(r); } };
+  const stay = leave([k]);
+  return () => { stay(); const N = lib(); N.e[k] = e; save('kt.manga.lib', N); const r = reads(); if (r[k]?.w) { delete r[k].w; saveReads(r); } };
 }
 /** Newer facts of a work he keeps or reads: its card here follows, under its best key. */
 export function refreshWork(w: Work): void {
@@ -154,18 +199,20 @@ export function fillWorks(list: readonly { key: string; work: Work }[]): boolean
 export async function addEntries(key: string, refs: readonly SourceRef[], not: readonly string[] = []): Promise<void> {
   const more = (w: Work): Work | null => {
     const had = w.sourceRefs.filter((r) => !not.includes(`${r.sourceId}|${r.url}`)), is = (a: SourceRef) => (b: SourceRef): boolean => a.sourceId === b.sourceId && a.url === b.url;
-    const next = [...had.map((r) => { const part = refs.find(is(r))?.part; return part && !r.part ? { ...r, part } : r; }), ...refs.filter((r, i) => !had.some(is(r)) && refs.findIndex(is(r)) === i)];
+    const next = [...had.map((r) => { const now = refs.find(is(r)), part = !r.part && now?.part, sure = now?.sure; return part || (sure !== undefined && sure !== r.sure) ? { ...r, ...(part ? { part } : {}), ...(sure !== undefined ? { sure } : {}) } : r; }), ...refs.filter((r, i) => !had.some(is(r)) && refs.findIndex(is(r)) === i)];
     return next.length === w.sourceRefs.length && next.every((r, i) => r === w.sourceRefs[i]) ? null : { ...w, sourceRefs: next };
   };
   const L = lib(), R = reads(), was = L.e[key]?.w ?? R[key]?.w; if (!was) return; const w = more(was);
   if (w) { const parts = partsKept(w), next = parts?.length && !w.parts ? { ...w, parts } : w; if (L.e[key]) { L.e[key].w = next; save('kt.manga.lib', L); } else { R[key].w = next; saveReads(R); } }
   const full = await db.getMeta<Work>(FULL + key).catch(() => undefined), all = full?.key ? more(full) : null; if (all) keepFull(all);
 }
-export function setAlSnapshot(w: Work | string, al: AlSnapshot | null): void { const k = typeof w === 'string' ? w : settle(w), L = lib(), e = L.e[k]; if (!e) return; if (al) e.al = al; else delete e.al; save('kt.manga.lib', L); }
+/** They say the same: nothing has to be written. */
+export const sameSnapshot = (a: AlSnapshot | null | undefined, b: AlSnapshot | null | undefined): boolean => (!a && !b) || (!!a && !!b && (['status', 'progress', 'progressVolumes', 'applied', 'appliedVolumes'] as const).every((k) => a[k] === b[k]));
+export function setAlSnapshot(w: Work | string, al: AlSnapshot | null): void { const k = typeof w === 'string' ? w : settle(w), L = lib(), e = L.e[k]; if (!e || sameSnapshot(e.al, al)) return; if (al) e.al = al; else delete e.al; save('kt.manga.lib', L); }
 
 /* ---------- categories ---------- */
 /** Without one whose every work may not be shown now: its name would tell of them. (`all`: that one too.) */
-export function categories(o: { all?: boolean } = {}): MangaCategory[] { const L = lib(); return L.cats.filter((c) => o.all || !hiddenCat(L, c.id)).map((c) => ({ ...c })); }
+export function categories(o: { all?: boolean } = {}): MangaCategory[] { const L = lib(), seen = o.all ? null : whole().cats; return L.cats.filter((c) => !seen || seen.has(c.id) || !hiddenCat(L, c.id)).map((c) => ({ ...c })); }
 const hiddenCat = (L: Lib, id: string): boolean => { let n = 0; for (const e of Object.values(L.e)) if (e.cat?.includes(id)) { if (here(e.w)) return false; n++; } return n > 0; };
 export function addCategory(name: string): MangaCategory | null { const n = name.replace(/\s+/g, ' ').trim().slice(0, 60); if (!n) return null; const L = lib(); const had = L.cats.find((c) => c.name.toLowerCase() === n.toLowerCase() && !hiddenCat(L, c.id)); if (had) return had; const c = { id: uid(), name: n }; L.cats.push(c); save('kt.manga.lib', L); return c; }
 export function renameCategory(id: string, name: string): boolean { const n = name.replace(/\s+/g, ' ').trim().slice(0, 60), L = lib(), c = L.cats.find((x) => x.id === id); if (!c || !n || L.cats.some((x) => x.id !== id && x.name.toLowerCase() === n.toLowerCase() && !hiddenCat(L, x.id))) return false; c.name = n; return save('kt.manga.lib', L); }
@@ -259,20 +306,20 @@ export function changeLibrary(list: readonly LibraryChange[]): (() => void) | nu
     if (c.last === null) delete P[k]; else if (c.last) { const { key, releaseId, page, pages, at } = c.last; P[k] = { k: key, r: releaseId, p: Math.max(0, page), n: Math.max(0, pages), at, ...(m.keys().includes(key) ? { d: 1 as const } : {}) }; }
   }
   if (!was.size) return () => undefined;
-  if (![save('kt.manga.lib', L), saveReads(R), save('kt.manga.place', P)].every(Boolean)) { HELD.forEach((k, i) => { try { if (raw[i] === null) localStorage.removeItem(pk(k)); else setItemWithRecovery(pk(k), raw[i]!); } catch { /* private mode */ } }); return null; }
+  if (![save('kt.manga.lib', L), saveReads(R), save('kt.manga.place', P)].every(Boolean)) { HELD.forEach((k, i) => { turn.delete(pk(k)); try { if (raw[i] === null) localStorage.removeItem(pk(k)); else setItemWithRecovery(pk(k), raw[i]!); } catch { /* private mode */ } }); return null; }
   // (Their full cards one after another in the background; covers are fetched when they are first shown.)
   const place = async (x: 0 | 1): Promise<void> => { for (const [k, r] of placed) { const w = await db.getMeta<Work>(FULL + k); if (w?.key) await db.setMeta(FULL + k, { ...w, sourceRefs: r[x] }); } };
   const written = (async () => { for (const w of full) await db.setMeta(FULL + w.key, w); await place(0); })().catch(() => undefined);
   // (Works read outside the library that had to make room for these: back too when this is undone.)
   const letGo = Object.keys(before).filter((k) => !R[k] && !was.has(k)).map((k) => [k, before[k]] as const);
-  if (gone.length) { const t = setTimeout(() => { const e = lib().e; for (const k of gone) if (!e[k]) { void import('./covers').then((m) => m.dropCover(k)).catch(() => undefined); void db.deleteMeta(FULL + k).catch(() => undefined); } }, 60_000); (t as unknown as { unref?: () => void }).unref?.(); }
+  if (gone.length) leave(gone);
   return () => { const L2 = lib(), R2 = reads(), P2 = places(); for (const [k, [e, r, p]] of was) { if (e) L2.e[k] = e; else delete L2.e[k]; if (r) R2[k] = r; else delete R2[k]; if (p) P2[k] = p; else delete P2[k]; } for (const [k, r] of letGo) R2[k] ??= r; save('kt.manga.lib', L2); saveReads(R2); save('kt.manga.place', P2); if (placed.size) void written.then(() => place(1)).catch(() => undefined); };
 }
 /** The library as shelf.ts, updates.ts, migrate.ts and mihonBackup.ts take it. What was read stays in hand until something
  *  in it changes: a check of thousands of works asks for each of them. */
-let inHand: { of: (string | null)[]; all: LibraryEntry[]; by: Map<string, LibraryEntry> } | null = null;
+let inHand: { of: (string | null)[]; all: LibraryEntry[]; by: Map<string, LibraryEntry>; /** The categories with something in them. */ cats: Set<string> } | null = null;
 // (Also anew when what may be shown changed: the 18+ switch, the lock, what is known of a work's rating.)
-function whole(): NonNullable<typeof inHand> { const of = [...HELD.map((k) => localStorage.getItem(pk(k))), adultOn() ? '18' : '', String(ratedVersion()), String(barsKnown())]; if (!inHand || inHand.of.some((x, i) => x !== of[i])) { const all = mangaLibrary({ sort: 'added' }); inHand = { of, all, by: new Map(all.map((e) => [e.workKey, e])) }; } return inHand; }
+function whole(): NonNullable<typeof inHand> { const of = [...HELD.map((k) => text(pk(k))), adultOn() ? '18' : '', String(ratedVersion()), String(barsKnown())]; if (!inHand || inHand.of.some((x, i) => x !== of[i])) { const all = readAll(false); inHand = { of, all, by: new Map(all.map((e) => [e.workKey, e])), cats: new Set(all.flatMap((e) => e.category)) }; } return inHand; }
 export const libraryPort: LibraryPort = { all: () => whole().all, get: (key) => whole().by.get(key) ?? null, on: (f) => { const h = (): void => f(); window.addEventListener('kt-manga-lib', h); return () => window.removeEventListener('kt-manga-lib', h); }, change: changeLibrary };
 
 /* ---------- tidied from the section's settings (views/manga/settings.ts); what may not be shown now is not counted there and not touched ---------- */
@@ -288,7 +335,7 @@ const readerSet = (): string[] => { const L = lib(); return Object.entries(reads
 /** Works whose reader is set apart from the others'. */
 export const ownReaders = (): number => readerSet().length;
 export function resetReaders(): () => void {
-  const R = reads(), was = readerSet().map((k) => [k, R[k].c!.readerPrefs] as const); for (const [k] of was) delete R[k].c!.readerPrefs; if (was.length) saveReads(R);
+  const R = reads(), was = readerSet().map((k) => [k, R[k].c!.readerPrefs] as const); for (const [k] of was) { const { readerPrefs: _p, ...c } = R[k].c!; R[k].c = c; } if (was.length) saveReads(R);
   return () => { const R2 = reads(); for (const [k, p] of was) if (R2[k]) R2[k].c = { ...R2[k].c, readerPrefs: p }; saveReads(R2); };
 }
 /** What was read of a work before it was known here (a backup's): joined with what is marked now. */
@@ -298,7 +345,7 @@ export function takeMarks(w: Work, d: MarksData, last?: Omit<Place, 'title'>): v
 }
 /** All of it, those too that may not be shown just now: a backup would bring them in twice. */
 const ALL = { all: true }; interface Held { of: (string | null)[]; all: LibraryEntry[]; by: Map<string, LibraryEntry> } let every: Held | null = null;
-function everything(): Held { const of = HELD.map((k) => localStorage.getItem(pk(k))); if (!every || every.of.some((x, i) => x !== of[i])) { const all = mangaLibrary({ sort: 'added', ...ALL }); every = { of, all, by: new Map(all.map((e) => [e.workKey, e])) }; } return every; }
+function everything(): Held { const of = HELD.map((k) => text(pk(k))); if (!every || every.of.some((x, i) => x !== of[i])) { const all = readAll(true); every = { of, all, by: new Map(all.map((e) => [e.workKey, e])) }; } return every; }
 /** A profile's library, which need not be the active one's: a backup may be brought into any. */
 export interface AnyLibrary extends LibraryPort { categories(): MangaCategory[]; addCategory(name: string): MangaCategory | null; removeCategory(id: string): void; links(): HandLinks; /** Joined or split by hand; null: neither. */ link(a: string, b: string, how: 'same' | 'apart' | null): void; takeMarks(w: Work, d: MarksData, last?: Omit<Place, 'title'>): void; /** How many chapters of it are marked. */ marks(w: Work): number; /** Works read without being in it. */ beside(): { key: string; work: Work; marks: MarksData; at: number; last?: Place }[] }
 export function libraryOf(id: string = activeId()): AnyLibrary {

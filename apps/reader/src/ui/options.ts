@@ -1,5 +1,6 @@
 // Visual Options panel: theme & custom colours, background systems (texture,
 // picture), comfort filters (warmth, dimming), type and layout.
+import { whileOn } from './liveon';
 import { ttsAvailable } from '../tts';
 import { kittenSupported } from '../kittentts';
 import { slimNow } from '../slim';
@@ -112,7 +113,7 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
       opts.pdf ? null : h('button', { type: 'button', class: 'btn', 'data-act': 'find-font', onclick: () => openFonts('find') }, icon('search'), t('ffFindFont')),
       opts.pdf || lack ? h('button', { type: 'button', class: 'btn', 'data-act': 'book-fonts', onclick: () => openFonts('book') }, icon('type'), lack ? t('ffMissingLine', { n: localDigits(lack) }) : t('ffFindMissing')) : null)); };
     // (The book's fonts are counted a moment after it opens: said here then, the options being open already.)
-    const off = onOpenBook(() => { if (el.isConnected) draw(); else off(); }); draw(); return el;
+    whileOn(el, onOpenBook, draw); draw(); return el;
   };
 
   if (opts.pdf) {
@@ -417,10 +418,11 @@ function labelEl(label: Label, cls = 'label'): HTMLElement {
   const span = h('span', { class: cls, 'data-key': key }, text);
   // (The arrow: the value before this session's change, then the default, then the reader's own value again — src/ui/optionsundo.ts;
   // drawn again whenever the history moves, so it is there as soon as the option is changed.)
-  paintArrow(span, key); arrows.add(span);
+  paintArrow(span, key); if (arrows.size > 400) for (const r of [...arrows]) if (!r.deref()) arrows.delete(r); arrows.add(new WeakRef(span));
   return span;
 }
-const arrows = new Set<HTMLElement>();
+/** The labels with an arrow (held weakly: options that were closed are not kept until the history moves again). */
+const arrows = new Set<WeakRef<HTMLElement>>();
 function paintArrow(span: HTMLElement, key: keyof VisualSettings): void {
   const act = arrowFor(key); const old = span.querySelector(':scope > .reset-one') as HTMLElement | null;
   if (old?.dataset.act === (act ?? '')) return;
@@ -428,7 +430,7 @@ function paintArrow(span: HTMLElement, key: keyof VisualSettings): void {
   const tip = act === 'undo' ? t('undoThisChange') : act === 'mine' ? t('restoreMine') : t('resetThis');
   span.append(h('button', { type: 'button', class: 'reset-one', 'data-act': act, 'data-key': key, title: tip, 'aria-label': tip, onclick: (e: Event) => { e.preventDefault(); e.stopPropagation(); arrowAct(key); span.closest('.options-grid')?.dispatchEvent(new CustomEvent('kr-options-rerender', { bubbles: true })); } }, icon('undo')));
 }
-onHistory(() => { for (const sp of arrows) { if (!sp.isConnected) { arrows.delete(sp); continue; } const k = sp.dataset.key as keyof VisualSettings; if (k) paintArrow(sp, k); } });
+onHistory(() => { for (const r of [...arrows]) { const sp = r.deref(); if (!sp?.isConnected) { arrows.delete(r); continue; } const k = sp.dataset.key as keyof VisualSettings; if (k) paintArrow(sp, k); } });
 function section(label: Label, control: HTMLElement): HTMLElement { return h('div', { class: 'field' }, labelEl(label), control); }
 function pct(v: number): string { return formatPercent(Math.round(v * 100)); }
 function toHex(c: string): string {

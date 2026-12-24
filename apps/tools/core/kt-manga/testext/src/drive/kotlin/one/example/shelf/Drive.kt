@@ -15,6 +15,8 @@ import uy.kohesive.injekt.api.get
 
 class Shelves : SourceFactory { override fun createSources(): List<Source> = listOf(Named(4808000000011, "Paper Shelf")) }
 open class Named(id: Long, override val name: String) : Shelf(id, "en") {
+    // (Many sources read one made-up site: which of them asks is said to it, for the drive's count of languages.)
+    override fun headersBuilder() = super.headersBuilder().set("X-Shelf", "$id")
     // (The app joins what has one number at AniList, and asks for it there: each work has its own, and AniList has none of them.)
     override suspend fun getMangaUpdate(manga: SManga, chapters: List<SChapter>, fetchDetails: Boolean, fetchChapters: Boolean): SMangaUpdate {
         val told = super.getMangaUpdate(manga, chapters, fetchDetails, fetchChapters)

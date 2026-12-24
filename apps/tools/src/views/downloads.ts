@@ -17,6 +17,7 @@ import { navigate } from '../router';
 import { getSettings, onSettingsChange } from '../settings';
 import { nativePlatform, ktPlugin } from '../native';
 import { allCategories, categoryOf, categoryName } from '../downloads/categories';
+import { zoomOf } from '../ui/zoomOf';
 import { dlPrefs, applyFilters, sortTasks, groupOf, activeFilters, downloadsOptionsSheet, showRoute } from './downloadsOptions';
 import { historyOf, sparkline } from './taskspark';
 import { torEngineBadge } from './engineInfo';
@@ -129,7 +130,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const body = h('div', { class: 'body' }, note, recovery, ...(phone ? [] : [searchRow, chips]), statusBar, empty, list);
   // (The button shrinks to its plus while the list is read down, and is whole again with the first scroll up.)
   if (phone) { let was = 0; body.addEventListener('scroll', () => { const y = body.scrollTop; if (Math.abs(y - was) < 12 && y > 8) return; fab.classList.toggle('mini', y > was && y > 8); was = y; }, { passive: true }); }
-  const root = h('div', { class: 'view downloads-view' }, h('header', { class: 'topbar' }, title, actions), ...(phone ? [searchRow, tabLine(chips, body)] : []), body, selectBar, fab) as HTMLElement & { dispose?: () => void };
+  const root = h('div', { class: 'view downloads-view' }, h('header', { class: 'topbar' }, title, actions), ...(phone ? [searchRow, tabLine(chips, body)] : []), body, selectBar, fab) as HTMLElement & { dispose?: () => void; spot?: () => () => void };
   // (Short of space, and watched episodes could give some back: one quiet line, once the page is up — local/lowSpace.ts.
   // The page is kept while another is in front: asked again whenever it is come back to, space may have been made since.)
   let low: HTMLElement | null = null; let lowSoon = 0;
@@ -185,25 +186,38 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     return sortTasks(applyFilters(list, query));
   };
   const cards = new Map<string, HTMLElement>(); const heads = new Map<string, HTMLElement>();
-  // (The window over a long list: the rows from `start` to `end`, a few screens around what is seen.)
-  const WINDOW_MIN = 300; let rowH = 76; let win: { start: number; end: number } | null = null;
+  // (The list as one line: the rows and, when grouped, the groups' headings among them. A row's `in` is its group.)
+  interface Group { label: string; items: Task[]; m: Task['meta']; go: string | null }
+  type Item = { id: string; in: string; x: Task; g?: undefined } | { id: string; in: string; g: Group };
+  let strip: Item[] = [];
+  // (The window over a long list: what of the line stands from `start` to `end`, a few screens around what is seen; the
+  // rest is stood for by its height as last measured, or by a row's usual one.)
+  const WINDOW_MIN = 200; let rowH = 76; let win: { start: number; end: number } | null = null;
+  const tall = new Map<string, number>(); let tallFor = ''; let tops: number[] | null = null;
   const topPad = h('div', { class: 'task-pad', 'aria-hidden': 'true' }); const bottomPad = h('div', { class: 'task-pad', 'aria-hidden': 'true' });
-  const windowOf = (n: number): { start: number; end: number } => {
-    const top = list.getBoundingClientRect().top; const view = window.innerHeight || 800; const per = Math.ceil(view / rowH);
-    const first = Math.max(0, Math.floor(-top / rowH)); const start = Math.max(0, Math.min(n - 1, first - per)); return { start, end: Math.min(n, first + per * 2 + 2) };
+  const topsOf = (): number[] => { if (!tops) { tops = [0]; for (const it of strip) tops.push(tops[tops.length - 1] + (tall.get(it.id) ?? (it.g ? 44 : rowH))); } return tops; };
+  const windowOf = (): { start: number; end: number } => {
+    const z = zoomOf(list), n = strip.length, at = topsOf(), y = -list.getBoundingClientRect().top / z; const per = Math.ceil((window.innerHeight || 800) / z / rowH);
+    let first = 0; while (first < n && at[first + 1] <= y) first++;
+    return { start: Math.max(0, Math.min(n - 1, first - per)), end: Math.min(n, first + per * 2 + 2) };
   };
   // (Read before anything is moved, at the start of a scroll's frame: read after, the page was laid out once more for it.)
-  const measureRows = () => { const cs = [...list.querySelectorAll<HTMLElement>(':scope > .task-card')]; if (cs.length < 2) return; const a = cs[0].getBoundingClientRect().top, b = cs[cs.length - 1].getBoundingClientRect().top; const hgt = (b - a) / (cs.length - 1); if (hgt > 20 && Math.abs(hgt - rowH) > 1) rowH = hgt; };
+  const measureRows = () => {
+    const now = `${list.className} ${list.offsetWidth}`; if (now !== tallFor) { tallFor = now; tall.clear(); tops = null; }
+    const cs = [...list.children] as HTMLElement[]; const ys = cs.map((c) => c.offsetTop); let sum = 0, n = 0;
+    cs.forEach((c, i) => { const id = c.dataset.id ?? c.dataset.group; const hgt = ys[i + 1] - ys[i]; if (!id || !(hgt > 0)) return; if (Math.abs(hgt - (tall.get(id) ?? 0)) > 1) { tall.set(id, hgt); tops = null; } if (c.dataset.id) { sum += hgt; n++; } });
+    if (n && sum / n > 20 && Math.abs(sum / n - rowH) > 1) { rowH = sum / n; tops = null; }
+  };
   let scrollFrame = 0;
   // (Scrolled: only the window moved over the list as last drawn — not the whole draw, which filters, sorts and counts
   // every task: a frame of a fling over 2,000 rows cost that much each time.)
-  let lastVis: Task[] = [];
-  const onScroll = () => { if (!win || scrollFrame || !root.isConnected) return; scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; if (!win) return; measureRows(); const r = windowOf(lastVis.length); if (Math.abs(r.start - win.start) >= 4 || Math.abs(r.end - win.end) >= 4) placeRows(windowRows(lastVis, r)); }); };
-  // (By a scroll, the rows already there are as the last drawing left them: only those that come in are made.)
-  const windowRows = (vis: Task[], at?: { start: number; end: number }): HTMLElement[] => {
-    const r = at ?? windowOf(vis.length); win = r;
-    topPad.style.height = `${Math.max(0, r.start * rowH - 10)}px`; bottomPad.style.height = `${Math.max(0, (vis.length - r.end) * rowH - 10)}px`;
-    return [...(r.start > 0 ? [topPad] : []), ...vis.slice(r.start, r.end).map((x) => (at && cards.get(x.id)) || cardFor(x)), ...(r.end < vis.length ? [bottomPad] : [])];
+  const onScroll = () => { if (!win || scrollFrame || !root.isConnected) return; scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; if (!win) return; measureRows(); const r = windowOf(); if (Math.abs(r.start - win.start) >= 4 || Math.abs(r.end - win.end) >= 4) placeRows(windowRows(r)); }); };
+  const nodeOf = (it: Item): HTMLElement => (it.g ? headFor(it.id, it.g) : cardFor(it.x));
+  // (By a scroll, what is already there is as the last drawing left it: only what comes in is made.)
+  const windowRows = (at?: { start: number; end: number }): HTMLElement[] => {
+    const r = at ?? windowOf(); win = r; const y = topsOf();
+    topPad.style.height = `${Math.max(0, y[r.start] - 10)}px`; bottomPad.style.height = `${Math.max(0, y[strip.length] - y[r.end] - 10)}px`;
+    return [...(r.start > 0 ? [topPad] : []), ...strip.slice(r.start, r.end).map((it) => (at && (it.g ? heads : cards).get(it.id)) || nodeOf(it)), ...(r.end < strip.length ? [bottomPad] : [])];
   };
   const placeRows = (nodes: HTMLElement[]) => {
     const keep = new Set(nodes);
@@ -230,36 +244,38 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     places = queuePlaces(tasks);
     if (!videoWordsReady() && tasks.some((x) => x.kind === 'video' && x.state === 'failed')) void videoWords().then(draw, () => undefined);
     drawChips(); drawRecovery();
-    const P = dlPrefs(); const vis = shown(); lastVis = vis;
+    const P = dlPrefs(); const vis = shown();
     optBtn.dataset.n = String(activeFilters(P));
     list.className = `task-list look-${P.look}`;
     (title.querySelector('.count') as HTMLElement).textContent = tasks.length ? (vis.length !== tasks.length ? t('dlCountOf', { n: localDigits(vis.length), all: countNum(tasks.length) }) : countLabel(tasks.length)) : '';
-    empty.hidden = tasks.length > 0;
+    empty.hidden = tasks.length > 0; body.classList.toggle('dl-none', !empty.hidden); body.classList.toggle('dl-grouped', P.group !== 'none' && vis.length > 0);
     for (const id of [...picked]) if (!tasks.some((x) => x.id === id)) picked.delete(id);
     // The order of the list: under each group's heading when grouped (groups in the order they first come).
-    const nodes: HTMLElement[] = [];
-    // (A long list — more than WINDOW_MIN, not grouped — keeps in the page only the rows near the screen, with spacers
-    // standing for the rest: 2,000 finished downloads are a screenful of rows, not 56,000 nodes. Selection, search,
-    // filters, sort and Undo work on the data, so they see every row; the rows come back as they are scrolled to.)
-    if (P.group === 'none' && vis.length > WINDOW_MIN) {
-      nodes.push(...windowRows(vis));
-    } else if (P.group === 'none') { win = null; nodes.push(...vis.map((x) => cardFor(x))); }
+    strip = []; tops = null;
+    if (P.group === 'none') strip = vis.map((x) => ({ id: x.id, in: '', x }));
     else {
-      const groups = new Map<string, { label: string; items: Task[] }>();
-      for (const x of vis) { const g = groupOf(x, P.group)!; const e = groups.get(g.key) ?? groups.set(g.key, { label: g.label, items: [] }).get(g.key)!; e.items.push(x); }
+      const groups = new Map<string, Group>();
+      for (const x of vis) { const g = groupOf(x, P.group)!; const e = groups.get(g.key) ?? groups.set(g.key, { label: g.label, items: [], m: x.meta, go: P.group === 'show' ? showRoute(x.meta) : null }).get(g.key)!; e.items.push(x); }
       for (const [key, g] of groups) {
-        let hd = heads.get(key); if (!hd) { hd = h('h3', { class: 'task-group' }); heads.set(key, hd); }
-        // (By show, as Harbor has it: the cover, the title — a way to the show's page —, its episodes in order, their size.)
-        const m = g.items[0].meta; const go = P.group === 'show' ? showRoute(m) : null;
-        if (go) { g.items.sort((a, b) => (a.meta?.season ?? 0) - (b.meta?.season ?? 0) || (a.meta?.episode ?? 0) - (b.meta?.episode ?? 0)); hd.className = 'task-group show-group'; hd.replaceChildren(m?.cover ? h('img', { src: m.cover, alt: '', loading: 'lazy' }) : h('span', { class: 'sg-noimg' }, icon('film')), h('button', { type: 'button', class: 'grow sg-go', title: t('dlGoToShow'), onclick: () => navigate(go) }, h('span', { class: 'sg-title', dir: 'auto' }, g.label), h('small', null, [m?.anilistId || m?.season !== undefined ? t('dlShowEps', { n: localDigits(g.items.length) }) : '', formatBytes(g.items.reduce((a, x) => a + (x.done || 0), 0))].filter(Boolean).join(' · ')))); }
-        else { hd.className = 'task-group'; hd.replaceChildren(h('span', null, g.label), h('small', null, localDigits(g.items.length))); }
-        nodes.push(hd, ...g.items.map((x) => cardFor(x)));
+        if (g.go) g.items.sort((a, b) => (a.meta?.season ?? 0) - (b.meta?.season ?? 0) || (a.meta?.episode ?? 0) - (b.meta?.episode ?? 0));
+        strip.push({ id: `group:${key}`, in: key, g }, ...g.items.map((x) => ({ id: x.id, in: key, x })));
       }
     }
+    // (A long list — more than WINDOW_MIN — keeps in the page only the rows and headings near the screen, with spacers
+    // standing for the rest: 2,000 finished downloads are a screenful of rows, not 56,000 nodes. Selection, search,
+    // filters, sort and Undo work on the data, so they see every row; the rows come back as they are scrolled to.)
+    let nodes: HTMLElement[]; if (vis.length > WINDOW_MIN) nodes = windowRows(); else { win = null; nodes = strip.map(nodeOf); }
     placed(nodes);
     if (!vis.length && tasks.length) list.append(h('p', { class: 'empty small' }, t('noResults'), query ? wholeApp(() => query) : null));
     else list.querySelector(':scope > p.empty')?.remove();
     drawSelectBar(); drawStatus(); tickIfWaiting();
+  };
+  // (By show, as Harbor has it: the cover, the title — a way to the show's page —, its episodes in order, their size.)
+  const headFor = (id: string, { label, items, m, go }: Group): HTMLElement => {
+    let hd = heads.get(id); if (!hd) { hd = h('h3', { class: 'task-group', 'data-group': id }); heads.set(id, hd); }
+    if (go) { hd.className = 'task-group show-group'; hd.replaceChildren(m?.cover ? h('img', { src: m.cover, alt: '', loading: 'lazy' }) : h('span', { class: 'sg-noimg' }, icon('film')), h('button', { type: 'button', class: 'grow sg-go', title: t('dlGoToShow'), onclick: () => navigate(go) }, h('span', { class: 'sg-title', dir: 'auto' }, label), h('small', null, [m?.anilistId || m?.season !== undefined ? t('dlShowEps', { n: localDigits(items.length) }) : '', formatBytes(items.reduce((a, x) => a + (x.done || 0), 0))].filter(Boolean).join(' · ')))); }
+    else { hd.className = 'task-group'; hd.replaceChildren(h('span', null, label), h('small', null, localDigits(items.length))); }
+    return hd;
   };
   const cardFor = (x: Task): HTMLElement => { let el = cards.get(x.id); if (!el) { el = card(x); cards.set(x.id, el); } else update(el, x); return el; };
   /* ---------- several at once ---------- */
@@ -386,9 +402,13 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   // drawn when it is shown again. The first list, and a change of what is shown (a task added, gone, its state), at once.)
   let paintAt = 0; let paintFrame = 0; let paintTimer = 0; let lastShape = '';
   const shape = () => tasks.map((x) => `${x.id}:${x.state}`).join(',');
-  const paintNow = () => { paintFrame = 0; window.clearTimeout(paintTimer); paintTimer = 0; paintAt = performance.now(); lastShape = shape(); draw(); };
+  const paintNow = () => { if (putAway()) { missed = true; paintFrame = 0; return; } missed = false; paintFrame = 0; window.clearTimeout(paintTimer); paintTimer = 0; paintAt = performance.now(); lastShape = shape(); draw(); };
+  // (Kept while another page is in front: nothing of it is seen, so it is drawn when it is given back.)
+  let shownOnce = false; let missed = false; const putAway = () => { if (root.isConnected) shownOnce = true; return shownOnce && !root.isConnected; };
+  // (No sliding into place then: what came meanwhile stands there at once, and the place is measured on rows that stand still.)
+  const onReturn = () => { if (missed && root.isConnected) { order = ''; paintNow(); } }; window.addEventListener('kt:returned', onReturn);
   const paintSoon = () => {
-    if (document.visibilityState === 'hidden') return;
+    if (document.visibilityState === 'hidden') return; if (putAway()) { missed = true; return; }
     if (!paintAt || shape() !== lastShape) { cancelAnimationFrame(paintFrame); paintNow(); return; }
     if (paintFrame || paintTimer) return; const wait = Math.max(0, 250 - (performance.now() - paintAt));
     paintTimer = window.setTimeout(() => { paintTimer = 0; paintFrame = requestAnimationFrame(paintNow); }, wait);
@@ -416,7 +436,26 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   window.addEventListener('keydown', onKey);
   // (Back: out of the selection first, then the search closed — before the app is left.)
   const unBack = onBack(() => { if (!root.isConnected) return false; if (selecting) setSelecting(false); else if (!searchRow.hidden) setSearch(false); else return false; return true; }, 'selection');
-  root.dispose = () => { unBack(); window.removeEventListener('hashchange', lowSpace); clearTimeout(lowSoon); find?.dispose(); closePane(false); window.removeEventListener('resize', onPaneResize); document.removeEventListener('scroll', onScroll, { capture: true }); window.removeEventListener('resize', onScroll); cancelAnimationFrame(scrollFrame); document.removeEventListener('visibilitychange', onVis); cancelAnimationFrame(paintFrame); window.clearTimeout(paintTimer); heldWatch.delete(reheld); off(); offEngine(); offScreen(); window.removeEventListener('keydown', onKey); window.removeEventListener('kt:limits', onLimits); window.clearInterval(tickTimer); tickTimer = 0; };
+  // (Put away and given back: what stood on the screen stands there again, whatever came or went above it meanwhile — a
+  // long list has only the rows near the screen, the rest stood for by guess. Held by a row that kept its group and both
+  // its neighbours, the one that moved least: one that finished meanwhile may stand far off, and is not followed. With
+  // none left the list stays scrolled as it was. At its start it stays there.)
+  const beside = (i: number) => JSON.stringify([strip[i].in, strip[i - 1]?.id, strip[i + 1]?.id]);
+  const placesInLine = () => new Map(strip.map((it, i) => [it.id, i]));
+  root.spot = () => {
+    const box = body.scrollTop > 0 ? body : document.scrollingElement!; if (!(box.scrollTop > 0)) return () => undefined;
+    if (win) measureRows(); const edge = Math.max(0, body.getBoundingClientRect().top); const was = placesInLine();
+    const inSight = [...cards].flatMap(([id, el]) => { const b = el.getBoundingClientRect(), i = was.get(id); return i !== undefined && b.bottom > edge && b.top < window.innerHeight ? [{ id, i, y: b.top, beside: beside(i) }] : []; });
+    return () => {
+      const now = placesInLine(); const far = (r: { id: string; i: number }) => Math.abs(now.get(r.id)! - r.i);
+      const row = inSight.filter((r) => now.has(r.id) && beside(now.get(r.id)!) === r.beside).sort((a, b) => far(a) - far(b) || a.y - b.y)[0];
+      if (!row) { if (win) placeRows(windowRows(windowOf())); return; }
+      const i = now.get(row.id)!;
+      if (win && (i < win.start || i >= win.end)) { const per = Math.ceil((window.innerHeight || 800) / rowH); placeRows(windowRows({ start: Math.max(0, i - per), end: Math.min(strip.length, i + per * 2 + 2) })); }
+      const el = cards.get(row.id); if (el?.isConnected) box.scrollTop += (el.getBoundingClientRect().top - row.y) / zoomOf(box);
+    };
+  };
+  root.dispose = () => { unBack(); window.removeEventListener('hashchange', lowSpace); clearTimeout(lowSoon); find?.dispose(); closePane(false); window.removeEventListener('resize', onPaneResize); document.removeEventListener('scroll', onScroll, { capture: true }); window.removeEventListener('resize', onScroll); cancelAnimationFrame(scrollFrame); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('kt:returned', onReturn); cancelAnimationFrame(paintFrame); window.clearTimeout(paintTimer); heldWatch.delete(reheld); off(); offEngine(); offScreen(); window.removeEventListener('keydown', onKey); window.removeEventListener('kt:limits', onLimits); window.clearInterval(tickTimer); tickTimer = 0; };
   return root;
 }
 /** The next time the scheduler starts, as «HH:MM» (with the weekday when it is not today). */

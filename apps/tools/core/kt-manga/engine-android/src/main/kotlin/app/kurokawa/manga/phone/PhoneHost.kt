@@ -47,6 +47,8 @@ internal class PhoneHost(
         a.isLowRamDevice || a.memoryClass < 192 || ActivityManager.MemoryInfo().also(a::getMemoryInfo).totalMem < 3L shl 30
     }
     override val room = if (small) 5L * 1024 * 1024 else 9L * 1024 * 1024
+    // (About thirty extensions, on a weak phone twenty.)
+    override val roomAtRest = if (small) 2L * 1024 * 1024 else 3L * 1024 * 1024
 
     override fun load(file: File, parent: ClassLoader): ClassLoader {
         if (file.canWrite()) file.setReadOnly()

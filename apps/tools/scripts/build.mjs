@@ -171,6 +171,8 @@ await copyJassub();
 await esbuild.build({ entryPoints: [path.join(root, 'src/capture/scanWorker.ts')], bundle: true, format: 'iife', platform: 'browser', target: options.target, outfile: path.join(dist, 'assets', 'capscan.js'), minify: options.minify, charset: 'utf8', logLevel: 'warning' });
 // (The same for thousands of manga joined into works at once, a backup's: src/manga/worksLater.ts.)
 await esbuild.build({ entryPoints: [path.join(root, 'src/manga/worksWorker.ts')], bundle: true, format: 'iife', platform: 'browser', target: options.target, outfile: path.join(dist, 'assets', 'mangaworks.js'), minify: options.minify, charset: 'utf8', logLevel: 'warning' });
+// (And for one work's entries and chapter lists while every extension answers: src/manga/feedLater.ts.)
+await esbuild.build({ entryPoints: [path.join(root, 'src/manga/feedWorker.ts')], bundle: true, format: 'iife', platform: 'browser', target: options.target, outfile: path.join(dist, 'assets', 'mangafeed.js'), minify: options.minify, charset: 'utf8', logLevel: 'warning' });
 if (watch || serve) {
   const ctx = await esbuild.context(options);
   if (watch) await ctx.watch(); else await ctx.rebuild();

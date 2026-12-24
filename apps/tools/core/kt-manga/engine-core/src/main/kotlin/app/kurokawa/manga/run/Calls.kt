@@ -22,6 +22,9 @@ class Asked {
     @Volatile var givenUp = false
         private set
 
+    /** Nobody waits for it, or the app is not in sight: its code gives way to everything else on the device. */
+    @Volatile var calm = false
+
     /** Milliseconds until the source's own code began: what came before (its file, a place in the line) is none of its doing. */
     @Volatile var began: Long? = null
         private set
@@ -99,7 +102,11 @@ class Calls(private val most: Int = 8) {
                 if (!state.compareAndSet(0, 1)) hanging.decrementAndGet()
                 try { done() } finally { asked.end() }
             }
-        }, "source $who").apply { isDaemon = true }
+        }, "source $who").apply {
+            isDaemon = true
+            // (On Android the background group: what is left over by the screen, and by what somebody does wait for.)
+            if (asked.calm) priority = CALM
+        }
         val begun = try { asked.begin(thread) } catch (e: OutOfMemoryError) { slot.release(); done(); throw e }
         if (!begun) { slot.release(); done(); throw Asked.gone() }
         val inTime = asked.await(maxOf(1, ms))
@@ -110,5 +117,5 @@ class Calls(private val most: Int = 8) {
 
     private fun late(ms: Long) = Fault(FaultKind.NETWORK, "no answer in ${ms / 1000} s")
 
-    private companion object { const val HANGING = 3 }
+    internal companion object { private const val HANGING = 3; const val CALM = Thread.NORM_PRIORITY - 1 }
 }

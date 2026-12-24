@@ -35,6 +35,8 @@ class IndexStore(
     /** The entry as it goes on from the file that is here, when there is one that was found good. */
     private val kept: (ExtensionEntry) -> ExtensionEntry? = { null },
     private val fits: (ExtensionEntry) -> Boolean = { Libs.runs(it.lib) },
+    /** What [kept] and [fits] go by, in one word: as long as it is the same, their answers are. */
+    private val stand: () -> Any = { Any() },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /** [left]: extensions that were in it once and are in use here. [held]: since when it answers with a list too short to be believed. */
@@ -54,7 +56,11 @@ class IndexStore(
     /** Files that were not signed with their repository's key: another repository that has the extension is used. */
     private val distrusted = HashSet<Triple<String, String, Long>>()
     private var tried = 0L
-    @Volatile private var catalogue: Catalogue
+    @Volatile private var built: Built
+    private class Built(val catalogue: Catalogue, val stand: Any)
+    /** How often everything was weighed: some thousand extensions each time. */
+    @Volatile internal var builds = 0
+        private set
     private val refreshing = Any()
 
     init {
@@ -63,7 +69,7 @@ class IndexStore(
         for (r in repos()) read(r)?.let { known[r.id] = it }
         // Added by an earlier version, which did not write down what was in it.
         if (choice.own.any { it.had == null && it.id in known }) choice = choice.copy(own = choice.own.map { o -> if (o.had == null) o.copy(had = known[o.id]?.list?.packages()) else o })
-        catalogue = build()
+        built = build()
     }
 
     private fun repos(): List<Repo> = builtIn + choice.own.map { Repo(it.id, it.url, it.key, name = it.name, builtIn = false) }
@@ -79,17 +85,23 @@ class IndexStore(
         return listed + (if (stopped(r)) k.list + k.left else k.left).mapNotNull(kept)
     }
 
-    private fun build(without: String? = null) = Catalogue(on().filter { it.id != without }.map(::of), choice.pins, { Triple(it.repo.id, it.pkg, it.code) in distrusted }, fits)
-    private fun choose(c: Choice) { choice = c; choiceFile.replaceWith(json.encodeToString(c)); catalogue = build() }
+    private fun build(without: String? = null): Built {
+        // (Before the weighing: what is found out meanwhile counts for the next one.)
+        val at = stand()
+        builds++
+        return Built(Catalogue(on().filter { it.id != without }.map(::of), choice.pins, { Triple(it.repo.id, it.pkg, it.code) in distrusted }, fits), at)
+    }
+    private fun choose(c: Choice) { choice = c; choiceFile.replaceWith(json.encodeToString(c)); built = build() }
 
-    fun catalogue(): Catalogue = catalogue
+    fun catalogue(): Catalogue = built.catalogue
 
-    /** Weighed again: what was found out about a file since may have changed which one is the best. */
-    @Synchronized fun again(): Catalogue = build().also { catalogue = it }
+    /** As things stand now: weighed again when something was found out about a file since, which may have changed which one is the best. */
+    fun again(): Catalogue = built.let { if (it.stand == stand()) it.catalogue else weigh() }
+    @Synchronized private fun weigh(): Catalogue { if (built.stand != stand()) built = build(); return built.catalogue }
 
     /** The copy of [pkg] out of [repo] is used from now on, whatever the others have; without one the best is again. */
     @Synchronized fun pin(pkg: String, repo: String?) {
-        if (repo != null && catalogue.copies(pkg).none { it.repo.id == repo }) throw Fault(FaultKind.GONE, "that repository does not have it")
+        if (repo != null && catalogue().copies(pkg).none { it.repo.id == repo }) throw Fault(FaultKind.GONE, "that repository does not have it")
         choose(choice.copy(pins = if (repo == null) choice.pins - pkg else choice.pins + (pkg to repo)))
     }
 
@@ -135,7 +147,7 @@ class IndexStore(
             faults[repo.id] = f
             if (RepoFault.of(f) == RepoFault.KEY_CHANGED) return choose(choice.copy(stopped = stopped + (repo.id to repo.key)))
         }
-        catalogue = build()
+        built = build()
     }
 
     private fun next(had: Known?, list: List<ExtensionEntry>): Known {
@@ -165,12 +177,12 @@ class IndexStore(
     /** Those of [l] that would be used in place of one that is here, were it added now. */
     @Synchronized fun replaced(l: Listing): List<ExtensionEntry> {
         val id = idOf(l.url)
-        val others by lazy { build(without = id) }
+        val others by lazy { build(without = id).catalogue }
         return l.list.filter { e ->
-            val had = catalogue.copies(e.pkg).filter { it.repo.id != id }
+            val had = catalogue().copies(e.pkg).filter { it.repo.id != id }
             // (No other repository has the package: it may still bring a source that another package has here.)
             if (had.isEmpty()) return@filter e.sources.any { s -> others.of(s.id)?.let { others.claim(e) < others.claim(it) } == true }
-            choice.pins[e.pkg]?.let { p -> had.any { it.repo.id == p } } != true && had.all { catalogue.better(e, it) }
+            choice.pins[e.pkg]?.let { p -> had.any { it.repo.id == p } } != true && had.all { catalogue().better(e, it) }
         }
     }
 
@@ -234,8 +246,8 @@ class IndexStore(
         val what = Triple(e.repo.id, e.pkg, e.code)
         if (!distrusted.add(what)) return false
         val without = build()
-        if (without.of(id) == null) { distrusted.remove(what); return false }
-        catalogue = without
+        if (without.catalogue.of(id) == null) { distrusted.remove(what); return false }
+        built = without
         return true
     }
 

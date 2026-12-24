@@ -8,15 +8,18 @@ import { openExternal } from '../../native';
 import { back, lastMove, navigate } from '../../router';
 import { clampable, fadeEdges, h, icon, iconButton, onLongPress, patchKids, toast } from '../../ui/dom';
 import { pushLayer } from '../../ui/backstack';
+import { ownTaps } from '../../ui/secondTap';
 import { swipeable } from '../../ui/swipe';
 import { offerUndo } from '../../ui/undo';
 import { copyText } from '../cardActions';
-import type { AlMangaEntry } from '../../manga/alManga';
+import { entryNow, entrySeen, pendingManga, type AlMangaEntry } from '../../manga/alManga';
 import { phoneTooOld } from '../../manga/phoneAge';
-import { ChapterFeed, engineNow, type Feed, type FeedSource } from '../../manga/chapterFeed';
+import { engineNow, feedFor, type ChapterFeed, type Feed, type FeedSource } from '../../manga/chapterFeed';
 import type { ChapterTable } from '../../manga/chapters';
 import { coverFor, coversOf, volumesIn, type Cover } from '../../manga/covers';
+import { wasAt } from '../../manga/chapterAddress';
 import { allSaid, KeptIn } from '../../manga/lastPlaces';
+import { moving, whenStill } from '../../manga/hands';
 import { markedRead } from '../../manga/jobHabits';
 import { addJobs, habitOf, jobFor, jobsOf, onJobs, planOf, startJobs, type MangaJob } from '../../manga/jobs';
 import { editInfo, infoOf, toggleMark, type WorkInfo } from '../../manga/known';
@@ -36,14 +39,15 @@ import { loadAliases, wordOf } from '../../manga/tagFind';
 import { tagById, tagName } from '../../manga/tags';
 import { typeOfLang } from '../../manga/kinds';
 import { shownTitle } from '../../manga/titles';
-import type { ChapterKey, ChapterRow, EditionId, Lang, Work, WorkFacts } from '../../manga/types';
+import type { ChapterKey, ChapterRow, EditionId, Lang, SourceRef, Work, WorkFacts } from '../../manga/types';
 import { unwish, watched, wishFor } from '../../manga/updates';
 import { handOver, loadWork } from '../../manga/workLoad';
 import { kindOf, moreLike, relatedOf, tiesKnown, type Related, type Tie } from '../../manga/workMore';
 import { between, findNumber, groupsOf, isSingle, langSpans, listItems, mirrorsOf, onward, ranked, smartPick, strays, uploadsIn, uploadsOf, withoutGroups, type Item, type LangSpan, type Mirrors, type Onward, type Spot, type Taste, type Upload } from '../../manga/workRows';
 import { editSets, plainView, preferSource, sawRead, setDefaultView, setsOf, useSource, viewOf, type ListView } from '../../manga/workStore';
+import { askSign } from './askSign';
 import { openCovers } from './covers';
-import { coverAgain, coverMissing } from './coverView';
+import { coverAgain, coverMissing, coverRenew } from './coverView';
 import { nameAddress, personLink } from './person';
 import { openReader } from './reader';
 import { openReleases, ReleasePanel, sidePanel, type PanelDo, type PanelNow } from './releaseSheet';
@@ -85,20 +89,20 @@ class WorkPage {
   private head = h('header', { class: 'mw-head' }); private under = h('div', { class: 'mw-under' }); private main = h('div', { class: 'mw-main-list' }); private rel = h('section', { class: 'mw-rel' }); private split = h('div', { class: 'mw-split' });
   private list: RowList<Item>; private one: ReleasePanel;
   private stopper = new AbortController(); private offs: (() => void)[] = []; private feedOf: ChapterFeed | null = null;
-  private work: Work | null = null; private facts: WorkFacts[] = []; private entry: AlMangaEntry | null | undefined; private info: WorkInfo = {}; private feed: Feed | null = null; private engineError = false; private gone = false;
+  private work: Work | null = null; private facts: WorkFacts[] = []; /** His entry on AniList; null: none; undefined: not known, which is never taken for none. */ private entry: AlMangaEntry | null | undefined; private info: WorkInfo = {}; private feed: Feed | null = null; private engineError = false; private gone = false;
   /** The chapters as the page shows them: without the groups left out. */
   private table: ChapterTable = EMPTY; private spans: LangSpan[] = []; private mirrors: Mirrors = new Map(); private off: ReadonlySet<ChapterKey> = new Set(); private from: ChapterTable | null = null;
   private marks: ReadMarks | null = null; private marked: ReadonlySet<ChapterKey> = new Set(); private place: ReturnType<typeof placeOf> = null; private view: ListView = plainView(); private items: Item[] = []; private onward: Onward | null = null; private single = false;
   private tab: 'list' | 'rel' = 'list'; private picked = new Set<ChapterKey>(); private anchor: ChapterKey | null = null; private unPick: (() => void) | null = null;
   private sheet: { panel: ReleasePanel; close: () => void } | null = null; private side: ReturnType<typeof sidePanel> | null = null; private exts: ReturnType<typeof extensionSheet> | null = null;
-  private coverList: Cover[] | null = null; private told = false; private related: Related[] | null = null; private more: Work[] | null = null; private relAsked: string | null = null; private restored = false;
+  /** It is shown as it is kept: nobody was asked. */ private still = false; private coverList: Cover[] | null = null; private told = false; private related: Related[] | null = null; private more: Work[] | null = null; private relAsked: string | null = null; private restored = false;
   private touch = 0; private held: Feed | null = null; private jobsBy = new Map<ChapterKey, MangaJob>(); private jobRaf = 0; private spansBy = new Map<string, LangSpan[]>();
 
   constructor(private host: HTMLElement, private key: string) {
     host.classList.add('view', 'mw-view'); const find = h('form', { class: 'mw-find', role: 'search', onsubmit: (e: Event) => { e.preventDefault(); const q = (find.firstElementChild!.nextElementSibling as HTMLInputElement).value.trim(); navigate(`/manga/search${q ? `?q=${encodeURIComponent(q)}` : ''}`); } }, icon('search'), h('input', { type: 'search', placeholder: t('mwSearch'), 'aria-label': t('mwSearch'), enterkeyhint: 'search' }));
     this.bar = h('header', { class: 'topbar mw-bar' }); this.plainBar = [iconButton('back', t('back'), () => back('/manga')), h('div', { class: 'title' }, this.barTitle), ...(isPc() ? [find] : []), ...(isPc() ? [] : [h('div', { class: 'topbar-actions' }, iconButton('search', t('mwSearch'), () => navigate('/manga/search')))])]; this.bar.append(...this.plainBar);
     this.page.append(h('div', { class: 'mw-left' }, this.cover, this.go, this.acts, this.coverRow), h('div', { class: 'mw-right' }, this.id, this.text, this.tie, this.langRow, h('div', { class: 'mw-chapters' }, this.head, this.under, this.split))); this.split.append(this.main, this.rel);
-    this.body.append(this.backdrop, this.page); host.append(this.bar, this.body); this.body.tabIndex = -1;
+    this.body.append(this.backdrop, this.page); host.append(this.bar, this.body); this.body.tabIndex = -1; ownTaps(this.body);
     this.list = new RowList<Item>({ scroller: this.body, label: t('mwListTitle'), key: (x) => x.key, height: (x) => (x.kind === 'row' ? (x.row.piece ? this.tall.of(x.row, isPc() ? 58 : 66) : isPc() ? 58 : 66) : x.kind === 'volume' ? 44 : 46), sig: (x) => this.sig(x), draw: (x) => this.draw(x), stop: (x) => x.kind === 'row' }); this.list.inset = () => this.bar.offsetHeight + this.head.offsetHeight;
     this.one = new ReleasePanel(this.panelDo(), true); this.cover.addEventListener('click', () => this.work && openCovers(this.work, { title: this.title(), feed: () => this.feedOf?.now() ?? null }));
     // (What answers while a finger is down waits until it is let go.)
@@ -108,13 +112,14 @@ class WorkPage {
     this.body.addEventListener('scroll', () => { if (this.touch !== Infinity && this.touch > performance.now()) hold(250); }, { passive: true });
     const solid = (): void => { const on = this.body.scrollTop > (isPc() ? 90 : 150); this.bar.classList.toggle('solid', on); this.head.classList.toggle('stuck', on && this.head.getBoundingClientRect().top <= this.bar.getBoundingClientRect().bottom + 1); }; this.body.addEventListener('scroll', solid, { passive: true });
     window.addEventListener('keydown', (e) => this.keys(e), { signal: this.stopper.signal }); window.addEventListener('kt-manga-lib', () => this.library(), { signal: this.stopper.signal });
+    window.addEventListener('kt-al-account', () => { this.entry = undefined; void this.askEntry(); }, { signal: this.stopper.signal }); window.addEventListener('kt-manga-al', (e) => { const id = this.work?.ids.al, d = (e as CustomEvent<{ sent?: number; refused?: number } | undefined>).detail; if (!id || (d?.sent !== id && d?.refused !== id)) return; if (d.refused === id) toast(t('mwEntryFail'), 'error', 5000); void this.askEntry(d.refused === id ? 0 : undefined); }, { signal: this.stopper.signal });
     const may = (): void => { if (this.work && !this.gone && !this.allowed(this.work)) this.nothing(); }; this.offs.push(onPolicyChange(() => { if (this.gone) { this.gone = false; this.host.classList.remove('mw-nothing', 'mw-known'); this.waiting(); void this.load(); return; } if (!this.work) return; if (!this.allowed(this.work)) { this.nothing(); return; } if (this.relAsked !== null) { this.relAsked = null; this.related = this.more = null; this.tie.replaceChildren(); this.ties(); } this.text.dataset.sig = ''; this.list.steady(() => { this.drawId(); this.drawText(); }); this.feedOf?.use(); this.chapters(); }), onRated(() => { may(); if (this.work && !this.gone) this.drawId(); }), onJobs(() => { if (!this.jobRaf) this.jobRaf = requestAnimationFrame(() => { this.jobRaf = 0; this.readJobs(); if (this.work && this.from && this.listNow() !== this.from) this.chapters(); else this.list.paint(); }); }));
     // (Left column of a wide window: stays in sight as long as it fits, else scrolls until its end is.)
     const stick = this.page.querySelector<HTMLElement>('.mw-left')!; if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(() => { const room = this.body.clientHeight - stick.offsetHeight - 24; stick.style.setProperty('--stick', `${Math.min(this.bar.offsetHeight + 8, room)}px`); }); ro.observe(stick); ro.observe(this.body); this.offs.push(() => ro.disconnect()); }
     void startJobs().catch(() => undefined); this.waiting(); void this.load();
   }
   private plainBar: HTMLElement[];
-  dispose(): void { left.set(this.work?.key ?? this.key, { y: this.body.scrollTop, tab: this.tab }); this.stopper.abort(); this.feedOf?.stop(); this.unPick?.(); this.sheet?.close(); this.exts?.close(); for (const f of this.offs) f(); this.list.dispose(); this.host.replaceChildren(); this.host.classList.remove('mw-view'); }
+  dispose(): void { left.set(this.work?.key ?? this.key, { y: this.body.scrollTop, tab: this.tab }); this.stopper.abort(); if (this.gone) this.feedOf?.stop(); else this.feedOf?.leaveOn(); this.unPick?.(); this.sheet?.close(); this.exts?.close(); for (const f of this.offs) f(); this.list.dispose(); this.host.replaceChildren(); this.host.classList.remove('mw-view'); }
 
   /* ---------- what it is ---------- */
   private title(): string { const w = this.work; return w ? shownTitle(w, { lang: getLang(), prefer: PREFER[mangaPrefs().titles], origin: w.origin }) : ''; }
@@ -122,8 +127,14 @@ class WorkPage {
   private allowed(w: Work): boolean { return mayShow({ ...w, mine: true }, 'library'); }
   private async load(fresh = false): Promise<void> {
     await loadAliases().catch(() => undefined); const signal = this.stopper.signal; if (signal.aborted) return; if (!mayShow({ key: this.key }, 'library')) { this.nothing(); return; }
-    try { await loadWork(this.key, (l) => { if (!this.gone) this.know(l.work, l.facts, l.entry); }, { signal, fresh, more: true }); } catch { if (!signal.aborted && !this.work) { this.state(stateBlock('alert', t('mwFail'), t('mwFailNote'), h('button', { type: 'button', class: 'btn primary', onclick: () => { this.host.classList.remove('mw-nothing'); this.waiting(); void this.load(); } }, icon('refresh'), t('retry')))); } return; }
-    if (!signal.aborted && this.work && !this.gone) { this.host.classList.add('mw-known'); if (libraryEntry(this.work)) refreshWork(this.work); this.drawText(); void this.covers(); void this.outline(); window.setTimeout(() => this.ties(), 600); }
+    try { await loadWork(this.key, (l) => { this.still = !!l.still; if (!this.gone) this.know(l.work, l.facts, l.entry); }, { signal, fresh, more: true }); } catch { if (!signal.aborted && !this.work) { this.state(stateBlock('alert', t('mwFail'), t('mwFailNote'), h('button', { type: 'button', class: 'btn primary', onclick: () => { this.host.classList.remove('mw-nothing'); this.waiting(); void this.load(); } }, icon('refresh'), t('retry')))); } return; }
+    if (!signal.aborted && this.work && !this.gone) { this.host.classList.add('mw-known'); if (!this.still && libraryEntry(this.work)) refreshWork(this.work); if (fresh && !this.still) void coverRenew(this.work, signal); this.drawText(); this.coversShut(); void this.outline(); void this.askEntry(); window.setTimeout(() => (this.still && this.tab !== 'rel' && !this.single ? void this.tieCard() : this.ties()), 600); }
+  }
+  /** His entry is AniList's, and never kept with the work: the page stands already, and it is asked for behind it. (What was
+   *  read of it less than `within` ms ago, by whichever screen, is taken as it is.) */
+  private async askEntry(within = 6e5): Promise<void> {
+    const id = this.work?.ids.al, signal = this.stopper.signal; if (!id || !linked() || this.gone) { if (this.work) this.drawActs(); return; }
+    const e = entrySeen(id, within) ?? (entrySeen(id, 6e4) === null ? null : await entryNow(id, { signal }).catch(() => undefined)); if (signal.aborted || this.gone || this.work?.ids.al !== id) return; if (e !== undefined) this.entry = e; this.drawActs();
   }
   private know(w: Work, facts: WorkFacts[], entry?: AlMangaEntry | null): void {
     if (!this.allowed(w)) { this.nothing(); return; } const first = !this.work; this.work = w; this.facts = facts; if (entry !== undefined) this.entry = entry;
@@ -144,7 +155,7 @@ class WorkPage {
   private drawId(): void {
     const w = this.work!, title = this.title(); this.barTitle.replaceChildren(h('bdi', null, title)); this.cover.setAttribute('aria-label', `${t('mwCovers')}: ${title}`); for (const x of [this.backdrop, this.coverRow]) veil(x, w);
     const pic = `${w.key} ${w.cover ?? ''}`, back = (): HTMLElement => (w.banner ? art(w.banner, 'fill') : workArt(w, 'fill soft'));
-    if (this.cover.dataset.src !== pic) { this.cover.dataset.src = pic; this.cover.replaceChildren(workArt(w, 'fill')); this.backdrop.replaceChildren(back()); this.backdrop.dataset.b = w.banner ?? ''; } else if ((w.banner ?? '') !== this.backdrop.dataset.b) { this.backdrop.dataset.b = w.banner ?? ''; this.backdrop.replaceChildren(back()); }
+    if (this.cover.dataset.src !== pic) { this.cover.dataset.src = pic; this.cover.replaceChildren(workArt(w, 'fill', true)); this.backdrop.replaceChildren(back()); this.backdrop.dataset.b = w.banner ?? ''; } else if ((w.banner ?? '') !== this.backdrop.dataset.b) { this.backdrop.dataset.b = w.banner ?? ''; this.backdrop.replaceChildren(back()); }
     const lang = getLang(), from = typeOfLang(w.origin), kinds = mangaWords({ ...w, genres: [], tags: [] }); if (!from && !kinds.length) kinds.unshift({ s: 'manga', name: tagName('type:manga', lang), id: 'type:manga' });
     const facts: (string | HTMLElement)[] = [...kinds.map((x) => tagChip(x, 'mw-tag')), this.years() || (w.year ? num(w.year) : ''), w.status ? tagName(`status:${w.status}`, lang) : '', this.table.parts ? nParts(this.table.parts) : w.chapters && w.format !== 'oneshot' ? nChapters(w.chapters) : ''].filter(Boolean); this.idParts = this.table.parts;
     const h1 = h('h1', null, h('bdi', null, title)); onLongPress(h1, () => void this.copyTitle()); const makers = w.authors.slice(0, 4);
@@ -180,13 +191,13 @@ class WorkPage {
 
   /* ---------- the buttons ---------- */
   private drawActs(): void {
-    const w = this.work; if (!w) return; const mine = libraryEntry(w), follows = mine ? bellOn(this.info) : this.told, state = statusName(this.entry?.status);
+    const w = this.work; if (!w) return; const mine = libraryEntry(w), follows = mine ? bellOn(this.info) : this.told, id = w.ids.al, state = linked() && id ? statusName(pendingManga()[id]?.change.status ?? (this.entry === undefined ? mine?.al?.status : this.entry?.status)) : '';
     const act = (ic: string, label: string, run: (e: MouseEvent) => void, o: { on?: boolean; long?: string; id: string }): HTMLElement => h('button', { type: 'button', class: `mw-act ${o.on ? 'on' : ''}`, 'data-act': o.id, 'data-key': o.id, 'aria-label': o.long ?? label, title: o.long ?? label, ...(o.on !== undefined ? { 'aria-pressed': String(o.on) } : {}), onclick: run }, icon(ic), h('span', null, label));
     patchKids(this.acts, [act(mine ? 'bookmark' : 'bookmarkAdd', mine ? state || t('mwIn') : t('mwAdd'), () => this.toLibrary(), { id: 'lib', on: !!mine, long: mine ? `${t('mwIn')}${state ? `: ${state}` : ''}` : t('mwAddLong') }), act('download', t('download'), () => { if (this.table.rows.length || this.table.volumes.length) openAdd({ work: w, table: this.table }); else toast(t(this.feed?.done === false || !this.feed ? 'mwLooking' : 'mangaNoChapters')); }, { id: 'dl' }),
       mine ? act(follows ? 'bell' : 'bellOff', bellName(this.info), (e) => bellSheet(w, this.title(), this.info, (i) => { this.info = i; this.drawActs(); }, e), { id: 'follow', on: follows, long: `${t('mbTitle')}: ${bellSaid(w, this.info)}` }) : act('bell', t(follows ? 'mwFollowing' : 'mwFollow'), () => void this.follow(!follows), { id: 'follow', on: follows }), act('share', t('share'), () => void this.share(), { id: 'share' }), act('more', t('more'), (e) => this.moreMenu(e), { id: 'more' })]);
   }
   private toLibrary(): void {
-    const w = this.work!; if (libraryEntry(w)) { librarySheet({ work: w, title: this.title(), entry: () => this.entry, table: () => this.from ?? undefined, onEntry: (e) => { this.entry = e; this.drawActs(); }, changed: () => this.library() }); return; }
+    const w = this.work!; if (libraryEntry(w)) { librarySheet({ work: w, title: this.title(), entry: () => this.entry, ask: () => this.askEntry(6e4), table: () => this.from ?? undefined, onEntry: (e) => { this.entry = e; this.drawActs(); }, changed: () => this.library() }); return; }
     addToLibrary(w); this.library(); const ask = categories().length || (linked() && w.ids.al); toast(t('mwAdded'), 'info', ask ? 5000 : 2200, ask ? { label: t(linked() && w.ids.al ? 'mwRate' : 'mwCats'), run: () => this.toLibrary() } : { label: t('undo'), run: () => { removeFromLibrary(w); this.library(); } }); void import('./doubles').then((m) => m.askTwin(w)).catch(() => undefined);
   }
   private async follow(on: boolean): Promise<void> {
@@ -202,34 +213,40 @@ class WorkPage {
   }
 
   /* ---------- volume covers ---------- */
+  /** (Its own cover stands above; the volumes' are fetched when somebody wants to see them.) */
+  private coversShut(): void {
+    const w = this.work!; if (this.coverRow.childElementCount || (!w.ids.al && !w.ids.md?.length && !w.ids.mb) || (w.format === 'oneshot' && !((w.volumes ?? 1) > 1))) return;
+    this.list.steady(() => this.coverRow.replaceChildren(h('button', { type: 'button', class: 'mw-covopen', 'aria-expanded': 'false', onclick: () => void this.covers() }, icon('images'), h('span', { class: 'grow' }, t('mwCovers')), icon('chevronDown'))));
+  }
   private async covers(): Promise<void> {
-    const w = this.work!; if (!w.ids.al && !w.ids.md?.length && !w.ids.mb) return; if (w.format !== 'oneshot' && !this.coverList) this.list.steady(() => this.coverRow.replaceChildren(h('h2', null, t('mwCovers')), h('div', { class: 'mw-vols' }, ...Array.from({ length: isPc() ? 4 : 5 }, () => h('span', { class: 'mw-vol' }, h('i', { class: 'mw-bone' }))))));
+    const w = this.work!; if (!this.coverList) this.list.steady(() => this.coverRow.replaceChildren(h('h2', null, t('mwCovers')), h('div', { class: 'mw-vols' }, ...Array.from({ length: isPc() ? 4 : 5 }, () => h('span', { class: 'mw-vol' }, h('i', { class: 'mw-bone' }))))));
     let got = 0, drawn = ''; const put = (list: Cover[], done: number): void => {
-      if (this.stopper.signal.aborted || !this.work) return; this.coverList = list; const vols = volumesIn(list); /* (A one-shot's only volume has the cover shown above already.) */ if (!vols.length || (vols.length === 1 && w.format === 'oneshot')) { if (done === 3) this.list.steady(() => this.coverRow.replaceChildren()); return; } if (done <= got) return; got = done; const sig = list.map((c) => c.full).join('\n'); if (sig === drawn) return; drawn = sig;
+      if (this.stopper.signal.aborted || !this.work) return; this.coverList = list; const vols = volumesIn(list); /* (A one-shot's only volume has the cover shown above already.) */ if (!vols.length || (vols.length === 1 && w.format === 'oneshot')) { if (done === 3) { this.list.steady(() => this.coverRow.replaceChildren()); openCovers(this.work, { title: this.title(), feed: () => this.feedOf?.now() ?? null }); } return; } if (done <= got) return; got = done; const sig = list.map((c) => c.full).join('\n'); if (sig === drawn) return; drawn = sig;
       const pc = isPc(), show = pc ? vols.slice(0, 12) : vols, langs = readingLangs(), title = this.title(); const open = (at?: string) => (): void => openCovers(this.work!, { ...(at ? { at } : {}), title, feed: () => this.feedOf?.now() ?? null }); const row = h('div', { class: 'mw-vols' }, ...show.map((v) => { const c = coverFor(list, v, { langs, origin: w.origin }); return h('button', { type: 'button', class: 'mw-vol', 'aria-label': t('mwVol', { n: v }), onclick: open(v) }, art(c?.small, 'fill'), h('small', null, t('mwVol', { n: num(v) }))); }));
       this.list.steady(() => this.coverRow.replaceChildren(h('header', null, h('h2', null, t('mwCovers')), h('button', { type: 'button', class: 'mw-all', onclick: open() }, t('mwAllN', { n: num(vols.length) }), icon('chevronRight'))), row)); if (!pc) fadeEdges(row);
     };
     try { const r = await coversOf(this.work!, { net: { signal: this.stopper.signal }, onPart: (c, both) => put(c, both ? 2 : 1) }); put(r.covers, 3); } catch { put(this.coverList ?? [], 3); }
   }
-  private async outline(): Promise<void> { const w = this.work!; if (!w.ids.md?.length || w.format === 'oneshot') return; const o = await mdOutline(w).catch(() => []); if (o.length) this.feedOf?.setOutline(o); }
+  private async outline(): Promise<void> { const w = this.work!; if (!w.ids.md?.length || w.format === 'oneshot') return; const f = this.feedOf; await f?.loaded; if (!f || !f.outlineDue || this.stopper.signal.aborted) return; const o = await mdOutline(w).catch(() => null); if (o) this.feedOf?.setOutline(o); }
 
   /* ---------- the chapters ---------- */
   private ask(): void {
     const engine = engineNow(); if (!engine) { this.chapters(); return; } this.engineError = false; this.feedOf?.stop();
-    const f = (this.feedOf = new ChapterFeed({ engine, work: this.work!, facts: this.facts, wide: isPc(), on: (x) => this.heard(x) })); this.chapters();
+    const f = (this.feedOf = feedFor({ engine, work: this.work!, facts: this.facts, wide: isPc(), there: () => this.host.isConnected, on: (x) => this.heard(x) })); this.chapters();
     void f.start().catch(() => { if (this.feedOf !== f || this.stopper.signal.aborted) return; this.engineError = true; this.chapters(); });
   }
   private heard(f: Feed): void {
     if (this.work && !this.allowed(this.work)) { if (!this.gone) this.nothing(); return; } if (this.touch > performance.now() && this.feed && f.table !== this.feed.table) { this.held = f; return; }
     // (Hundreds of extensions say «asked» and «answered»: only their number changed, and that can wait for the next ones.)
-    const same = !!this.feed && f.table === this.feed.table && !f.done; this.held = null; this.feed = f; if (same) { this.later ||= window.setTimeout(() => this.came(), 200); return; } this.came();
+    const same = !!this.feed && f.table === this.feed.table && !f.done; this.held = null; this.feed = f; if (same) { this.later ||= window.setTimeout(() => (moving() ? whenStill(() => this.came()) : this.came()), 900); return; } this.came();
   }
-  private later = 0;
+  private later = 0; private sign = askSign(); private wide = askSign(); private askText: HTMLElement | null = null;
   private came(): void { clearTimeout(this.later); this.later = 0; if (this.stopper.signal.aborted) return; this.chapters(); this.exts?.refresh(); this.keepFound(); }
+  private foundAt(): SourceRef[] { const f = this.feedOf, l = f?.found() ?? []; return [...l, ...(f?.unproven() ?? []).filter((r) => !l.some((x) => x.sourceId === r.sourceId && x.url === r.url))]; }
   /** The work with where it was found, the best first: the check for new chapters asks there. */
-  private placed(): Work { const w = this.work!, l = this.feedOf?.found() ?? []; return { ...w, sourceRefs: [...l, ...w.sourceRefs.filter((r) => !l.some((x) => x.sourceId === r.sourceId && x.url === r.url))] }; }
+  private placed(): Work { const w = this.work!, l = this.foundAt(); return { ...w, sourceRefs: [...l, ...w.sourceRefs.filter((r) => !l.some((x) => x.sourceId === r.sourceId && x.url === r.url))] }; }
   /** The same kept with a work of the library. (What is kept calls `library()` again, at once; where there is no room for it, for ever.) */
-  private keepFound(): void { const w = this.work; if (!w || !this.feed?.done || this.gone || this.keeping || !libraryEntry(w)) return; this.keeping = true; try { void addEntries(w.key, this.feedOf?.found() ?? []); } finally { this.keeping = false; } }
+  private keepFound(): void { const w = this.work; if (!w || !this.feed?.done || this.gone || this.keeping || !libraryEntry(w)) return; this.keeping = true; try { void addEntries(w.key, this.foundAt()); } finally { this.keeping = false; } }
   private keeping = false;
   private release(): void { if (this.touch > performance.now()) return; const f = this.held; this.held = null; if (f && !this.stopper.signal.aborted) this.heard(f); }
   /** What the storage says of the work, read once for all the rows of one drawing: each reading takes the whole library apart. */
@@ -267,20 +284,24 @@ class WorkPage {
   private drawGo(any: boolean): void {
     const f = this.feed, o = this.onward, busy = !any && !this.engineError && !!engineNow() && !f?.done; let label = '', sub = '';
     if (o) { const n = o.row.number; label = this.single ? (o.how === 'again' ? t('mwReadAgain') : o.how === 'continue' ? t('mwContinueName', { name: t('mwPageOf', { n: num((o.page ?? 0) + 1), all: num(o.pages ?? 0) }) }) : t('mwRead')) : o.how === 'again' ? t('mwReadAgain') : o.how === 'start' ? t('mwRead') : o.row.piece ? t('mwContinueName', { name: partHead(o.row) ?? '' }) : n !== null && !o.row.key.startsWith('vol:') ? t('mwContinue', { n: num(n) }) : t('mwContinueName', { name: iso(this.name(o.row)) }); if (!this.single && o.how === 'continue' && o.page && o.pages) sub = t('mwPageOf', { n: num(o.page + 1), all: num(o.pages) }); }
-    const b = h('button', { type: 'button', class: 'btn primary mw-go', disabled: !o, onclick: () => this.goOn() }, busy ? h('span', { class: 'spinner tiny' }) : openBook(), h('span', null, busy ? t('mwLooking') : label || t('mwRead')), sub ? h('small', null, sub) : null); b.hidden = !o && !busy; const sig = `${label}|${sub}|${busy}|${b.hidden}`; if (this.go.dataset.sig === sig && this.go.firstElementChild) return; this.go.dataset.sig = sig; this.go.replaceChildren(b);
+    const b = h('button', { type: 'button', class: 'btn primary mw-go', disabled: !o, onclick: () => this.goOn() }, openBook(), h('span', null, busy ? t('mwLooking') : label || t('mwRead')), sub ? h('small', null, sub) : null); b.hidden = !o && !busy; const sig = `${label}|${sub}|${busy}|${b.hidden}`; if (this.go.dataset.sig === sig && this.go.firstElementChild) return; this.go.dataset.sig = sig; this.go.replaceChildren(b);
   }
   private goOn(): void {
     const o = this.onward; if (!o) return; if (this.single) { const c = this.one.chosen(); if (c && o.how !== 'continue') { this.read(o.row, c.spot, c.upload); return; } }
     if (o.how === 'continue' && o.page && o.releaseId) { const u = this.uploadWith(o.row, o.releaseId); if (u) { this.read(o.row, u.spot, u.upload, o.page); return; } } this.open(o.row, true);
   }
   private drawLangs(any: boolean): void {
-    const f = this.feed; if (!any && !f?.sources.length) { this.langRow.replaceChildren(); return; } const now = this.lang(), kids: HTMLElement[] = []; const pick = (l: Lang | undefined) => (): void => { choose(this.work!, { lang: l }); editSets(this.work!, { lang: l ?? ALL }); this.chapters(); };
-    const w = this.work!, eds = [...new Set(this.table.rows.flatMap((r) => uploadsIn(r).map((x) => x.edition)))]; if (eds.length > 1) { const cur = this.edition(); kids.push(h('div', { class: 'mw-chips mw-eds', role: 'group', 'aria-label': t('mwEditions') }, ...eds.map((e) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(e === cur), onclick: () => { editSets(w, { edition: e === 'main' ? undefined : e }); this.chapters(); } }, t(EDITION[e]))))); }
+    const f = this.feed; if (!any && !f?.sources.length) { this.langRow.replaceChildren(); delete this.langRow.dataset.sig; return; } const now = this.lang(), kids: HTMLElement[] = []; const pick = (l: Lang | undefined) => (): void => { choose(this.work!, { lang: l }); editSets(this.work!, { lang: l ?? ALL }); this.chapters(); };
+    const w = this.work!, eds = [...new Set(this.table.rows.flatMap((r) => uploadsIn(r).map((x) => x.edition)))], has = f?.sources.filter((s) => s.state === 'ok' && s.count) ?? [], waits = !!f?.sources.some((s) => s.state === 'check' || s.state === 'maybe' || !!s.maybe?.length);
+    // (One more asked is a number and a line that grows, not a row made anew with its pictures.)
+    const sig = JSON.stringify([any, now, this.spans, eds, this.edition(), this.single, !!f?.sources.length, f?.done, waits, has.map((s) => [s.source.id, s.off])]), asking = f && !f.done ? t('mwAsking', { a: num(f.asked), n: num(f.of) }) : ''; if (f && !f.done) this.sign.set(f.asked, f.of);
+    if (sig === this.langRow.dataset.sig) { if (asking && this.askText) this.askText.textContent = asking; return; }
+    if (eds.length > 1) { const cur = this.edition(); kids.push(h('div', { class: 'mw-chips mw-eds', role: 'group', 'aria-label': t('mwEditions') }, ...eds.map((e) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(e === cur), onclick: () => { editSets(w, { edition: e === 'main' ? undefined : e }); this.chapters(); } }, t(EDITION[e]))))); }
     if (any && !this.single) { const card = (l: Lang | undefined, name: Node | string, line: string, miss?: number): HTMLElement => h('button', { type: 'button', class: 'mw-lang', 'data-lang': l ?? ALL, 'aria-pressed': String(l === undefined ? !now : !!now && langMatch(l, now) === 2), onclick: pick(l) }, h('b', null, name), h('small', null, line), miss ? h('small', { class: 'mw-miss' }, t('mwMissingN', { n: num(miss) })) : null);
       const row = h('div', { class: 'mw-lang-row', role: 'group' }, ...(this.spans.length > 1 ? [card(undefined, t('mwAllLangs'), this.table.parts ? nParts(partsHere(this.table.rows)) : nChapters(this.whole()))] : []), ...this.spans.map((s) => card(s.lang, bdiLang(s.lang), spanText(s, false, !!this.table.parts), s.missing))); fadeEdges(row); const old = this.langRow.querySelector('.mw-lang-row'), x = old?.scrollLeft ?? 0; if (this.spans.length) kids.push(row); if (x) requestAnimationFrame(() => { row.scrollLeft = x; }); }
-    if (f?.sources.length && any) { const has = f.sources.filter((s) => s.state === 'ok' && s.count), waits = f.sources.some((s) => s.state === 'check' || s.state === 'maybe' || !!s.maybe?.length);
-      kids.push(h('button', { type: 'button', class: 'mw-extcard', onclick: () => this.openExts() }, faces(has.filter((s) => !s.off).map((s) => s.source), 6), h('span', { class: 'grow mw-two' }, h('b', null, nExts(has.filter((s) => !s.off).length)), h('small', null, !f.done ? t('mwAsking', { a: num(f.asked), n: num(f.of) }) : waits ? t('mwExtWaits') : t('mwExtPick'))), !f.done ? h('span', { class: 'spinner tiny' }) : waits ? h('i', { class: 'mw-dot' }) : null, icon('chevronRight'))); }
-    const sig = JSON.stringify([now, this.spans, eds, this.edition(), this.single, f?.asked, f?.of, f?.done, f?.sources.map((s) => [s.source.id, s.state, s.off, s.count])]); if (sig === this.langRow.dataset.sig) return; this.langRow.dataset.sig = sig; const had = this.langRow.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.lang : undefined; this.langRow.replaceChildren(...kids); if (had) this.langRow.querySelector<HTMLElement>(`[data-lang="${had}"]`)?.focus({ preventScroll: true });
+    if (f?.sources.length && any) {
+      kids.push(h('button', { type: 'button', class: 'mw-extcard', onclick: () => this.openExts() }, faces(has.filter((s) => !s.off).map((s) => s.source), 6), h('span', { class: 'grow mw-two' }, h('b', null, nExts(has.filter((s) => !s.off).length)), (this.askText = h('small', null, asking || (waits ? t('mwExtWaits') : t('mwExtPick'))))), !f.done ? this.sign.el : waits ? h('i', { class: 'mw-dot' }) : null, icon('chevronRight'))); }
+    this.langRow.dataset.sig = sig; const had = this.langRow.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.lang : undefined; this.langRow.replaceChildren(...kids); if (had) this.langRow.querySelector<HTMLElement>(`[data-lang="${had}"]`)?.focus({ preventScroll: true });
   }
 
   private drawHead(any: boolean): void {
@@ -311,11 +332,11 @@ class WorkPage {
   private empty(): { id: string; kids: () => HTMLElement[] } {
     const f = this.feed; if (!engineNow()) return { id: 'noengine', kids: () => [stateBlock('puzzle', t('mangaNoChapters'), phoneTooOld() ? t('mgsOldPhone', { v: num(phoneTooOld()) }) : t('mwNoEngine'))] }; const again = (run: () => void): HTMLElement => h('button', { type: 'button', class: 'btn primary', onclick: run }, icon('refresh'), t('retry'));
     if (this.engineError) return { id: 'engine', kids: () => [stateBlock('alert', t('mwEngineFail'), null, again(() => { this.main.dataset.is = ''; this.ask(); }))] };
-    if (!f?.done) return { id: `wait${f?.asked}/${f?.of}`, kids: () => [h('div', { class: 'mw-asking', role: 'status' }, h('span', { class: 'spinner' }), h('b', null, t('mwLooking')), f?.of ? h('small', null, t('mwAsking', { a: num(f.asked), n: num(f.of) })) : null)] };
+    if (!f?.done) return { id: `wait${f?.asked}/${f?.of}`, kids: () => [h('div', { class: 'mw-asking', role: 'status' }, h('b', null, t('mwLooking')), (this.wide.set(f?.asked ?? 0, f?.of ?? 0), this.wide.el), f?.of ? h('small', null, t('mwAsking', { a: num(f.asked), n: num(f.of) })) : null)] };
     const waits = f.sources.filter((s) => s.state === 'check'), maybe = f.sources.filter((s) => s.state === 'maybe'), bad = f.sources.filter((s) => s.state === 'failed' || s.state === 'resting');
     if (waits.length || maybe.length) return { id: `you${this.told}${waits.map((s) => s.source.id)}${maybe.map((s) => s.source.id)}`, kids: () => [...waits.map((s) => h('div', { class: 'mw-check' }, faces([s.source]), h('p', { class: 'grow', dir: 'auto' }, t('mwCheck', { site: iso(s.source.name) })), h('button', { type: 'button', class: 'btn primary small', onclick: () => void this.feedOf?.letIn(s.source.id, (url) => passSite(s.source, url)).catch(() => undefined) }, t('mwOpenSite')))), maybe.length ? h('button', { type: 'button', class: 'mw-extcard', onclick: () => this.openExts() }, faces(maybe.map((s) => s.source)), h('span', { class: 'grow mw-two' }, h('b', null, t('mwStMaybe')), h('small', { dir: 'auto' }, maybe[0].maybe?.[0]?.title ?? '')), icon('chevronRight')) : h('span'), ...(waits.length ? [] : [stateBlock('chapters', t('mangaNoChapters'), t('mangaNoChaptersNote'), this.tellMe())])] };
     if (f.of && bad.length === f.of) return { id: 'failed', kids: () => [stateBlock('alert', t('mwAllFailed'), t('mwFailNote'), again(() => this.feedOf?.again()))] };
-    return { id: `none${this.told}`, kids: () => [stateBlock('chapters', t('mangaNoChapters'), t('mangaNoChaptersNote'), h('button', { type: 'button', class: 'btn primary', onclick: () => navigate('/manga/extensions/repos') }, icon('plus'), t('mangaAddRepo')), this.tellMe()), ...(bad.length ? [h('p', { class: 'mw-dim mw-center' }, h('button', { type: 'button', class: 'btn text small', onclick: () => this.openExts() }, `${t('mwStFailed')}: ${num(bad.length)}`))] : [])] };
+    const more = f.rest || f.others; return { id: `none${this.told}${f.rest ? 'r' : f.others ? 'o' : ''}`, kids: () => [stateBlock('chapters', t('mangaNoChapters'), t('mangaNoChaptersNote'), more ? h('button', { type: 'button', class: 'btn primary mw-rest', onclick: () => this.feedOf?.askTheRest() }, t(f.rest ? 'mgsAskRest' : 'mgsOtherLangs')) : null, h('button', { type: 'button', class: `btn ${more ? 'tonal' : 'primary'}`, onclick: () => navigate('/manga/extensions/repos') }, icon('plus'), t('mangaAddRepo')), this.tellMe()), ...(bad.length ? [h('p', { class: 'mw-dim mw-center' }, h('button', { type: 'button', class: 'btn text small', onclick: () => this.openExts() }, `${t('mwStFailed')}: ${num(bad.length)}`))] : [])] };
   }
   private tellMe(): HTMLElement { return h('button', { type: 'button', class: 'btn tonal', 'aria-pressed': String(this.told), onclick: () => void this.tell() }, icon(this.told ? 'check' : 'bell'), t(this.told ? 'mwTelling' : 'mangaTellMe')); }
   private async tell(): Promise<void> { const w = this.work!; this.told = !this.told; if (this.told) await wishFor(this.placed(), {}); else await unwish(w.key); this.main.dataset.is = ''; this.drawActs(); this.chapters(); }
@@ -367,7 +388,7 @@ class WorkPage {
 
   /* ---------- reading ---------- */
   private click(r: ChapterRow, e?: MouseEvent): void { if (this.picked.size || e?.ctrlKey || e?.metaKey || e?.shiftKey) { this.pick(r, e?.shiftKey); return; } this.tap(r); }
-  private uploadWith(r: ChapterRow, releaseId: string): { upload: Upload; spot: Spot } | null { for (const upload of uploadsOf(ranked(r, this.taste()), this.mirrors)) { const spot = upload.spots.find((s) => s.releaseId === releaseId || s.choice.releases.some((x) => x.id === releaseId)); if (spot) return { upload, spot }; } return null; }
+  private uploadWith(r: ChapterRow, releaseId: string): { upload: Upload; spot: Spot } | null { for (const upload of uploadsOf(ranked(r, this.taste()), this.mirrors)) { const spot = upload.spots.find((s) => wasAt(s.releaseId, releaseId) || s.choice.releases.some((x) => wasAt(x.id, releaseId))); if (spot) return { upload, spot }; } return null; }
   /** Opens at once when it is clear what to open: by habit, or there is only one; else the releases are shown. */
   private tap(r: ChapterRow): void {
     if (this.side) { this.side.set(r); this.list.paint(); return; } this.open(r);
@@ -375,7 +396,8 @@ class WorkPage {
   /** `find`: asked for from above the list, so its row has to come into sight with the releases beside it. */
   private open(r: ChapterRow, find = false): void {
     const all = uploadsOf(ranked(r, this.taste()), this.mirrors); if (all.length === 1 && all[0].spots.length === 1) { this.read(r, all[0].spots[0], all[0]); return; }
-    if (this.auto()) { const c = smartPick(r, this.taste()), u = c && this.uploadWith(r, c.releases[0].id); if (u) { this.read(r, u.spot, u.upload); return; } } if (find && this.tab !== 'list') this.showTab('list'); this.choose(r); if (find && this.side) { this.list.cur = r.key; if (!this.list.show(r.key)) this.split.scrollIntoView({ block: 'center' }); }
+    // (Asked for the extension each time, the reader's question is the one sheet he meets.)
+    if (this.auto() || mangaPrefs().askSource) { const c = smartPick(r, this.taste()), u = c && this.uploadWith(r, c.releases[0].id); if (u) { this.read(r, u.spot, u.upload); return; } } if (find && this.tab !== 'list') this.showTab('list'); this.choose(r); if (find && this.side) { this.list.cur = r.key; if (!this.list.show(r.key)) this.split.scrollIntoView({ block: 'center' }); }
   }
   /** Its pages as small pictures, before it is opened: of the release given, else of the one a tap would open. */
   private peek(r: ChapterRow, chosen?: { upload: Upload; spot: Spot }, list: readonly Upload[] = this.uploads(r)): void {
@@ -385,10 +407,10 @@ class WorkPage {
   }
   /** `byHand`: chosen among several. `exact`: these very pages were looked at, not another release kept on the device. */
   private read(r: ChapterRow, spot: Spot, u: Upload, page?: number, byHand = false, exact = false): void {
-    const w = this.work!; if (u.access === 'open') sawRead(w, { lang: u.lang, groups: u.groups, source: spot.sourceId }, { byHand }); const place = spot.choice.releases[0].places.find((p) => p.sourceId === spot.sourceId);
+    const w = this.work!, asks = mangaPrefs(); if (u.access === 'open' && (byHand || !(asks.askSource || asks.askLang))) sawRead(w, { lang: u.lang, groups: u.groups, source: spot.sourceId }, { byHand }); const place = spot.choice.releases[0].places.find((p) => p.sourceId === spot.sourceId);
     if (u.access === 'external' || u.access === 'locked') { const s = this.src(spot.sourceId)?.source; const url = s ? webAddress(place?.url, s.home) : ''; if (s && url) { if (u.access === 'locked') void openSite(s as never, url).catch(() => undefined); else void openExternal(url); } return; }
     // (What is known goes with him, so that the reader does not ask every extension again.)
-    give({ work: w, facts: this.facts, table: this.from ?? this.table, sources: (this.feed?.sources ?? []).map((s) => s.source), done: !!this.feed?.done }); openReader({ work: w.key, chapter: r.key, release: spot.releaseId, ...(page !== undefined ? { page } : {}), ...(exact ? { exact } : {}) });
+    give({ work: w, facts: this.facts, table: this.from ?? this.table, sources: (this.feed?.sources ?? []).map((s) => s.source), done: !!this.feed?.done, rest: this.feed?.rest, others: this.feed?.others }); openReader({ work: w.key, chapter: r.key, release: spot.releaseId, ...(page !== undefined ? { page } : {}), ...(exact ? { exact } : {}), ...(byHand ? { chosen: true } : {}) });
   }
   private panelNow = (): PanelNow => { const lang = this.lang(); return { work: this.work!, title: this.title(), table: this.table, mirrors: this.mirrors, sources: new Map((this.feed?.sources ?? []).map((s) => [s.source.id, s])), taste: this.taste(), auto: this.auto(), order: this.spans.map((s) => s.lang), groupsIn: (l) => groupsOf(this.table).filter((g) => g.langs.some((x) => langMatch(x, l) === 2)).length, span: (id, l) => this.spansOf(id).find((s) => langMatch(s.lang, l) === 2), ...(lang ? { lang } : {}) }; };
   private spansOf(id: string): LangSpan[] { let s = this.spansBy.get(id); if (!s) { const only = (r: ChapterRow): ChapterRow => ({ ...r, releases: r.releases.filter((x) => x.places.some((p) => p.sourceId === id)), ...(r.parts ? { parts: r.parts.map((p) => only(p)) } : {}) }); s = langSpans({ ...this.table, rows: this.table.rows.map(only).filter((r) => uploadsIn(r).length), volumes: this.table.volumes.map(only).filter((r) => uploadsIn(r).length) }, readingLangs(), this.off); this.spansBy.set(id, s); } return s; }
@@ -429,16 +451,19 @@ class WorkPage {
   }
   private openExts(): void {
     const w = this.work!, f = this.feedOf; if (!f || !this.feed) return; const page = (s: FeedSource): void => { if (s.state === 'check') void f.letIn(s.source.id, (url) => passSite(s.source, url)).catch(() => undefined); else { const url = this.pageOf(s); if (url) void openExternal(url); } };
-    this.exts = extensionSheet(w, this.title(), { feed: () => this.feed!, spans: (id) => this.spansOf(id), use: (id, on) => { useSource(w, id, on); f.use(); this.feed = f.now(); }, prefer: (id, on) => { preferSource(w, id, on); f.use(); this.feed = f.now(); this.once = null; this.list.paint(); }, open: page, again: (id) => f.again(id), is: (s, url, yes) => { const at = `src:${s.source.id}|${url}`, name = s.maybe?.find((m) => m.url === url)?.title ?? s.source.name; if (yes) linkWorks(w.key, at); else splitWorks(w.key, at); f.joined(); toast(t(yes ? 'mwJoined' : 'mwSplit', { name: iso(name) }), 'info', 6000, { label: t('undo'), run: () => { unlinkWorks(w.key, at); f.undone(s.source.id, url); void addEntries(w.key, [], [`${s.source.id}|${url}`]); } }); }, drop: (s) => { const urls = s.urls ?? (s.url ? [s.url] : []); for (const u of urls) splitWorks(w.key, `src:${s.source.id}|${u}`); f.drop(s.source.id); void addEntries(w.key, [], urls.map((u) => `${s.source.id}|${u}`)); toast(t('mwSplit', { name: iso(s.source.name) }), 'info', 6000, { label: t('undo'), run: () => { for (const u of urls) unlinkWorks(w.key, `src:${s.source.id}|${u}`); f.undone(s.source.id); } }); }, done: () => { this.exts = null; } });
+    this.exts = extensionSheet(w, this.title(), { feed: () => this.feed!, spans: (id) => this.spansOf(id), use: (id, on) => { useSource(w, id, on); f.use(); this.feed = f.now(); }, prefer: (id, on) => { preferSource(w, id, on); f.use(); this.feed = f.now(); this.once = null; this.list.paint(); }, open: page, again: (id) => f.again(id), rest: () => f.askTheRest(), is: (s, url, yes) => { const at = `src:${s.source.id}|${url}`, name = s.maybe?.find((m) => m.url === url)?.title ?? s.source.name; if (yes) linkWorks(w.key, at); else splitWorks(w.key, at); f.joined(); toast(t(yes ? 'mwJoined' : 'mwSplit', { name: iso(name) }), 'info', 6000, { label: t('undo'), run: () => { unlinkWorks(w.key, at); f.undone(s.source.id, url); void addEntries(w.key, [], [`${s.source.id}|${url}`]); } }); }, drop: (s) => { const urls = s.urls ?? (s.url ? [s.url] : []); for (const u of urls) splitWorks(w.key, `src:${s.source.id}|${u}`); f.drop(s.source.id); void addEntries(w.key, [], urls.map((u) => `${s.source.id}|${u}`)); toast(t('mwSplit', { name: iso(s.source.name) }), 'info', 6000, { label: t('undo'), run: () => { for (const u of urls) unlinkWorks(w.key, `src:${s.source.id}|${u}`); f.undone(s.source.id); } }); }, done: () => { this.exts = null; } });
   }
 
   /* ---------- what it is tied to ---------- */
   private ties(): void {
     // (Asked again when more is known of it than at the first time: the tab may be opened before the page has all.)
     const w = this.work, all = w ? tiesKnown(w) : '', once = this.relAsked === null; if (!w || this.relAsked === all || this.gone) return; this.relAsked = all;
-    void relatedOf(w).catch(() => []).then((l) => { if (this.stopper.signal.aborted || this.relAsked !== all || !this.work) return; this.related = l; const tie = l.find((r) => ['pilot', 'series'].includes(kindOf(w, r))); if (tie) this.list.steady(() => this.tie.replaceChildren(h('button', { type: 'button', class: 'mw-extcard', onclick: () => openWork(tie.work.key, tie.work) }, workArt(tie.work, 'tiny'), h('span', { class: 'grow mw-two' }, h('small', null, t(TIE[kindOf(w, tie)])), h('b', { dir: 'auto' }, this.titleOf(tie.work))), icon('chevronRight')))); this.drawRel(); });
+    void relatedOf(w).catch(() => []).then((l) => { if (this.stopper.signal.aborted || this.relAsked !== all || !this.work) return; this.related = l; this.drawTie(w, l); this.drawRel(); });
     if (once) void moreLike(w).catch(() => []).then((l) => { if (this.stopper.signal.aborted || !this.work) return; this.more = l; this.drawRel(); });
   }
+  /** The one-shot it grew out of, or the series that grew out of it: as the work itself tells it, without asking. */
+  private async tieCard(): Promise<void> { const w = this.work; if (!w || this.gone || this.related) return; const l = await relatedOf(w, undefined, true).catch(() => []); if (!this.stopper.signal.aborted && this.work && !this.related) this.drawTie(w, l); }
+  private drawTie(w: Work, l: readonly Related[]): void { const tie = l.find((r) => ['pilot', 'series'].includes(kindOf(w, r))); if (tie) this.list.steady(() => this.tie.replaceChildren(h('button', { type: 'button', class: 'mw-extcard', onclick: () => openWork(tie.work.key, tie.work) }, workArt(tie.work, 'tiny'), h('span', { class: 'grow mw-two' }, h('small', null, t(TIE[kindOf(w, tie)])), h('b', { dir: 'auto' }, this.titleOf(tie.work))), icon('chevronRight')))); }
   private titleOf(w: Work): string { return shownTitle(w, { lang: getLang(), prefer: PREFER[mangaPrefs().titles], origin: w.origin }); }
   private showTab(id: 'list' | 'rel'): void { this.tab = id; if (id === 'rel') { this.ties(); this.closeSide(); this.drawRel(); } this.head.dataset.sig = ''; this.chapters(); }
   private drawRel(): void {

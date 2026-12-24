@@ -148,7 +148,8 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
       return { cls: 'stg-group', pic: g.cover, name: g.title, parts: [...why, ...base, ...(sum(xs) ? [{ s: sum(xs) }] : [])], acts: [more], unfolded, grip, main: toggle };
     }
     const x = l.x!; const solo = l.kind === 'solo'; const title = solo ? { name: x.title, tag: x.name, pic: x.cover } : { name: x.name };
-    if (x.stage === 'ready') return { cls: `stg-${l.kind}${x.seen ? ' seen' : ''}`, ...(solo ? { pic: x.cover } : { glyph: x.seen ? 'check' : words.icon }), ...title, parts: kept(x), acts: itemActs(x, solo), main: () => src!.open(cur.get(l.k)?.x ?? x) };
+    // (A manga with one chapter here, as every one-shot: the row is the work and opens its page, «Read» beside it reads.)
+    if (x.stage === 'ready') return { cls: `stg-${l.kind}${x.seen ? ' seen' : ''}`, ...(solo ? { pic: x.cover } : { glyph: x.seen ? 'check' : words.icon }), ...title, parts: kept(x), acts: itemActs(x, solo), main: () => { const at = solo && section === 'manga' && l.g ? src!.page?.(l.g) : undefined; if (at) navigate(at); else src!.open(cur.get(l.k)?.x ?? x); } };
     if (x.stage === 'downloading') return { cls: 'stg-solo stg-live', ...title, parts: live(x), bar: ratio(x), acts: itemActs(x, solo) };
     return { cls: `stg-${l.kind}${x.why === 'failed' || x.why === 'space' ? ' bad' : ''}`, ...title, parts: [whyOf(x), ...(x.bytes ? [{ s: size(x.bytes, x.about) }] : [])], ...(x.done ? { bar: ratio(x) } : {}), acts: itemActs(x, solo), grip };
   };

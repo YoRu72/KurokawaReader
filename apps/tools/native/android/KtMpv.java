@@ -254,14 +254,15 @@ final class KtMpv {
         });
     }
     /** Playing stopped: the file let go, the surface taken away, the page opaque again. */
-    void close() {
-        ui.post(() -> {
-            try { if (created) { MPVLib.command(new String[] { "stop" }); } } catch (Throwable ignored) {}
-            if (view != null) { ViewGroup p = (ViewGroup) view.getParent(); if (p != null) p.removeView(view); }
-            if (web != null && bgSaved) { web.setBackground(webBg); bgSaved = false; }
-            pendingUrl = null; events = null;
-            quietNoisy(); dropFocus();
-        });
+    void close() { ui.post(this::shut); }
+    /** That page is gone with its activity: nobody could stop what it plays, and neither is held until the next video. */
+    void left(WebView w) { ui.post(() -> { if (w == null || web != w) return; shut(); view = null; web = null; webBg = null; }); }
+    private void shut() {
+        try { if (created) { MPVLib.command(new String[] { "stop" }); } } catch (Throwable ignored) {}
+        if (view != null) { ViewGroup p = (ViewGroup) view.getParent(); if (p != null) p.removeView(view); }
+        if (web != null && bgSaved) { web.setBackground(webBg); bgSaved = false; }
+        pendingUrl = null; events = null;
+        quietNoisy(); dropFocus();
     }
     /** The application's context (receivers and audio focus outlive an activity made again). */
     private android.content.Context app;

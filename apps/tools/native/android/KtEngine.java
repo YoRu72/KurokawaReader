@@ -418,8 +418,9 @@ final class KtEngine {
         if (loaded) { infoOf(x); TorrentHandle h = x.th; x.th = null; if (deleteFiles) session.remove(h, SessionHandle.DELETE_FILES); else session.remove(h); }
         if (kept != null) { java.util.Set<File> dirs = new java.util.HashSet<>(); for (int i = 0; i < kept.numFiles(); i++) { String rel = pathOf(x, kept.files(), i); if (!KtDlRules.deleteOnRemove(!rel.equals(kept.files().filePath(i)), x.priorities, i)) continue; File f = new File(x.dir, rel); f.delete(); new File(f.getPath() + ".part").delete(); File d = f.getParentFile(); while (d != null && !d.getAbsolutePath().equals(new File(x.dir).getAbsolutePath())) { dirs.add(d); d = d.getParentFile(); } } List<File> ds = new ArrayList<>(dirs); ds.sort((a, b) -> b.getAbsolutePath().length() - a.getAbsolutePath().length()); for (File d : ds) { String[] k = d.list(); if (k != null && k.length == 0) d.delete(); } }
         if (x.infoHash != null) byHash.remove(x.infoHash, x);
+        if (stream != null) stream.forget(x.id, x.infoHash);
         if (x.cancel != null) x.cancel.set(true);
-        if ("video".equals(x.kind)) { KtVideo.cancel(x.id); gate.ended(x.id); bg.execute(this::pumpVideo); if (deleteFiles && x.httpOut != null) KtVideoFiles.delete(new File(x.dir), ownFiles(x)); }
+        if ("video".equals(x.kind)) { KtVideo.cancel(x.id); KtVideo.forget(x.id); gate.ended(x.id); bg.execute(this::pumpVideo); if (deleteFiles && x.httpOut != null) KtVideoFiles.delete(new File(x.dir), ownFiles(x)); }
         if (deleteFiles && x.httpOut != null && !"video".equals(x.kind)) { x.httpOut.delete(); new File(x.httpOut.getPath() + ".part").delete(); }
         new File(stateDir, id + ".http").delete(); new File(stateDir, id + ".fastresume").delete(); new File(stateDir, id + ".torrent").delete();
         // (D4: a file download still stopping writes its record — and, removed before its first byte, makes its .part — after

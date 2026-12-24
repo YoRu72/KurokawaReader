@@ -2,6 +2,7 @@
 // draws with; sheets and the rest are ui/domMore.ts. Everybody imports both from ui/dom.ts.
 import { PATHS } from './icons';
 import { iconsDone, loadIcons } from './iconLoad';
+import { standing } from './over';
 
 type Child = Node | string | number | null | undefined | false | Child[];
 
@@ -141,7 +142,7 @@ export function placeToast(el: HTMLElement): void {
 /** Every open sheet closed the proper way (its listeners let go), not merely pulled out of the page. */
 export function closeSheets(): void {
   document.querySelectorAll<HTMLElement & { __close?: () => void }>('.sheet').forEach((s) => { if (s.__close) s.__close(); else s.remove(); });
-  document.querySelectorAll('.sheet-scrim').forEach((s) => s.remove());
+  document.querySelectorAll('.sheet-scrim').forEach((s) => s.remove()); standing();
 }
 export function debounce<T extends (...a: never[]) => void>(fn: T, ms: number): T {
   let t: number | undefined;

@@ -11,6 +11,7 @@ import { placesIn, placeLabel } from './placeEnv';
 import { openBrowser } from '../browser';
 import { themeById } from '../theme/themes';
 import { pushLayer } from './backstack';
+import { standing } from './over';
 import { lockedPlaces } from '../library/parentalGate';
 import { activeProfile } from '../library/profiles';
 import { fold } from '../util/arNorm';
@@ -117,7 +118,7 @@ export function commandBox(): void {
   let live = true; const known: Record<'base' | 'title' | 'dl' | 'set', CmdItem[]> = { base: [...places(), ...actions(null)], title: [], dl: [], set: [] };
   let rows: { item: CmdItem; el: HTMLElement }[] = []; let at = 0;
   const unLayer = pushLayer({ kind: 'dialog', back: () => { close(); return true; }, on: () => el.isConnected, name: 'commands' });
-  function close(): void { if (!live) return; live = false; shut = null; unLayer(); el.remove(); scrim.remove(); if (opener?.isConnected) opener.focus({ preventScroll: true }); }
+  function close(): void { if (!live) return; live = false; shut = null; unLayer(); el.remove(); scrim.remove(); standing(); if (opener?.isConnected) opener.focus({ preventScroll: true }); }
   shut = close; (el as HTMLElement & { __close?: () => void }).__close = close;
   const choose = (x: CmdItem): void => { keep(x.id); close(); x.run(); };
   const mark = (i: number, seen = true): void => {
@@ -163,7 +164,7 @@ export function commandBox(): void {
     else if (keyOfEvent(e)) { e.preventDefault(); close(); }
     e.stopPropagation();
   });
-  document.body.append(scrim, el); input.focus(); draw();
+  document.body.append(scrim, el); standing(); input.focus(); draw();
   if (settingsKept?.for === settingsFor()) { known.set = settingsKept.items; asked = true; }
   void keptTitles().then((xs) => { known.title = xs; if (live) draw(true); return makeReady(xs, () => live); }).catch(() => undefined);
   void downloads().then((d) => { known.dl = d.items; known.base = [...places(), ...actions(d)]; if (live) draw(true); return makeReady(d.items, () => live); }).catch(() => undefined);

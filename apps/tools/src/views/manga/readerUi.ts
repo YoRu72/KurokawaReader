@@ -73,6 +73,8 @@ export function glyph(name: string): SVGElement | HTMLElement {
   const d = OWN[name]; if (!d) return icon(name) as unknown as HTMLElement; const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'icon' })) s.setAttribute(k, v); s.innerHTML = d; return s;
 }
+/** (Written again, the same words would be laid out again.) */
+export const setText = (e: HTMLElement, s: string): void => { if (e.textContent !== s) e.textContent = s; };
 export function setGlyph(b: HTMLElement, name: string): void { if (b.dataset.g === name) return; b.dataset.g = name; b.querySelector('svg')?.replaceWith(glyph(name)); }
 export function btn(name: string, label: string, run: (e: MouseEvent) => void, cls = ''): HTMLButtonElement { return h('button', { type: 'button', class: `icon-btn ${cls}`, 'aria-label': label, title: label, 'data-g': name, onclick: run }, glyph(name)) as HTMLButtonElement; }
 
@@ -82,7 +84,7 @@ export function switchRow(label: string, note: string | null, on: boolean, set: 
 }
 export function pickRow<T extends string>(label: string, options: [T, string][], value: T, set: (v: T) => void): HTMLElement {
   const now = h('span', { class: 'mr-now' }, options.find((o) => o[0] === value)?.[1] ?? '');
-  return h('button', { type: 'button', class: 'mr-row', onclick: (e: Event) => { pickSheet(label, options, value, (v) => { value = v; now.textContent = options.find((o) => o[0] === v)?.[1] ?? ''; set(v); }, t('close'), isPc() ? e : undefined); darkSheets(); } }, h('span', { class: 'mr-two' }, label), now, icon('chevronRight'));
+  return h('button', { type: 'button', class: 'mr-row', 'data-icon': 'chevronRight', onclick: (e: Event) => { pickSheet(label, options, value, (v) => { value = v; now.textContent = options.find((o) => o[0] === v)?.[1] ?? ''; set(v); }, t('close'), isPc() ? e : undefined); darkSheets(); } }, h('span', { class: 'mr-two' }, label), now, icon('chevronRight'));
 }
 /** (The reader is dark in the light theme too, its sheets with it.) */
 export function darkSheets(): void { document.querySelectorAll('.sheet').forEach((s) => s.classList.add('mr-dark')); }

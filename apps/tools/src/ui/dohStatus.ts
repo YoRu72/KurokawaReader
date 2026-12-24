@@ -23,8 +23,8 @@ const kindLabel = (k: string): string => ({ resolve: t('dohEvResolve'), hit: t('
 /** An event's note in the page's words (a resolver's name, or a failure's reason) — never the raw text. */
 const evMsg = (e: DohEvent): string => { const m = e.msg ?? ''; if (!m || m === 'ok' || m === 'start') return ''; if (['resolve', 'none', 'blocked'].includes(e.kind)) return dohLabel(m.split(' ')[0]); if (['retry', 'fail', 'stale', 'nosystem', 'system'].includes(e.kind)) return reasonText(m); return ''; };
 
-/** The card; it keeps itself fresh while it is on the page. */
-export function dohStatusCard(): HTMLElement {
+/** The card; it keeps itself fresh while it is on the page, until `signal` (the page drawn anew, or left). */
+export function dohStatusCard(signal: AbortSignal): HTMLElement {
   const light = h('span', { class: 'doh-light' }); const title = h('b', null, '…'); const line = h('small', { class: 'src' }); const counts = h('div', { class: 'doh-counts' }); const feed = h('div', { class: 'doh-feed' });
   const table = h('div', { class: 'doh-resolvers' });
   const el = h('div', { class: 'doh-card' }, h('div', { class: 'doh-head' }, light, h('div', { class: 'grow' }, title, h('br'), line)), counts, table, feed);
@@ -49,12 +49,12 @@ export function dohStatusCard(): HTMLElement {
   };
   const refresh = async () => { const p = plug(); if (p) { try { paint(await p.dohStatus({})); } catch { /* left */ } } else paint({ provider: getSettings().doh, state: getSettings().doh === 'off' ? 'off' : 'idle', queries: 0, hits: 0, fails: 0, unblocked: 0, lastResolver: '', lastMs: -1, lastAt: 0, lastError: '', cached: 0, log: [] }); };
   void refresh();
-  const p = plug(); if (p) void listen<DohEvent>(p as never, 'doh', () => { void refresh(); }).then((s) => { sub = s as { remove(): void }; });
+  const p = plug(); if (p) void listen<DohEvent>(p as never, 'doh', () => { void refresh(); }).then((s) => { sub = s as { remove(): void }; if (signal.aborted) sub.remove(); });
   // (The phone's status read every 15 s while the card is on screen and the app in front — no timer otherwise.)
   let timer = 0;
   const arm = () => { const want = el.isConnected && nativePlatform() === 'android' && document.visibilityState === 'visible'; if (want && !timer) timer = window.setInterval(() => { if (!el.isConnected) { stop(); return; } void refresh(); }, 15000); else if (!want && timer) { window.clearInterval(timer); timer = 0; } };
   const stop = () => { window.clearInterval(timer); timer = 0; sub?.remove(); document.removeEventListener('visibilitychange', onVis); };
   const onVis = () => { if (!el.isConnected) { stop(); return; } arm(); if (document.visibilityState === 'visible' && nativePlatform() === 'android') void refresh(); };
-  document.addEventListener('visibilitychange', onVis); setTimeout(arm, 0);
+  document.addEventListener('visibilitychange', onVis); signal.addEventListener('abort', stop); setTimeout(arm, 0);
   return el;
 }

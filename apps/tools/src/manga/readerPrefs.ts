@@ -12,7 +12,7 @@ export const MODES: readonly Mode[] = [2, 1, 3, 4, 5];
 export const BLENDS = ['normal', 'multiply', 'screen', 'overlay', 'lighten', 'darken'] as const;
 
 /** `number`s keep to [least, most]; a list's first value is the usual one. */
-const NUMBERS = { padding: [0, 25, 0], stripMax: [0, 2400, 900], gap: [4, 64, 16], railHeight: [40, 100, 65], brightness: [-75, 100, 0], tintR: [0, 255, 0], tintG: [0, 255, 0], tintB: [0, 255, 0], tintA: [0, 255, 0], autoSpeed: [1, 30, 8], flashMs: [100, 1500, 100], flashEvery: [1, 10, 1], zoomMs: [0, 1000, 500], zones: [0, 5, 0], zonesStrip: [0, 5, 0], mode: [0, 5, 0] } as const;
+const NUMBERS = { padding: [0, 25, 0], stripMax: [0, 2400, 900], gap: [4, 64, 16], railHeight: [40, 100, 65], brightness: [-75, 100, 0], tintR: [0, 255, 0], tintG: [0, 255, 0], tintB: [0, 255, 0], tintA: [0, 255, 0], autoSpeed: [1, 30, 8], flashMs: [100, 1500, 100], flashEvery: [1, 10, 1], zoomMs: [0, 1000, 500], zones: [0, 5, 0], zonesStrip: [0, 5, 0], zonesWas: [0, 5, 0], zonesStripWas: [0, 5, 0], mode: [0, 5, 0] } as const;
 const SWITCHES = {
   // what is common
   crop: false, cropStrip: false, volume: false, volumeSwap: false, awake: false, transitions: true, number: true, longPress: true,
@@ -52,6 +52,15 @@ export function setReaderPrefs(patch: Partial<ReaderPrefs>): ReaderPrefs {
   now = cleanReader({ ...readerPrefs(), ...patch }); const usual = cleanReader(null) as Record<string, unknown>; setItemWithRecovery(pk(KEY), JSON.stringify(Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== usual[k])))); for (const f of [...subs]) f(now, patch); return now;
 }
 export function onReaderPrefs(f: (p: ReaderPrefs, patch: Partial<ReaderPrefs>) => void): () => void { subs.add(f); return () => { subs.delete(f); }; }
+/** Whether a tap on a part of the screen turns the page (zones «off» is number 5), one page per screen or in a strip. Turned off and on
+ *  again, the zones are those used before. */
+export const tapping = (strip = false, p = readerPrefs()): boolean => (strip ? p.zonesStrip : p.zones) !== 5;
+export function setTapping(on: boolean, ...of: boolean[]): void {
+  const p = readerPrefs(), to: Partial<ReaderPrefs> = {};
+  // (Both at once: one that was off before the switch stays off when it is turned on again — but the one looked at turns.)
+  for (const strip of of) { const z = strip ? 'zonesStrip' as const : 'zones' as const, was = `${z}Was` as const; if (!on) { to[was] = p[z]; to[z] = 5; } else if (!tapping(strip, p)) to[z] = p[was] === 5 && strip === of[0] ? 0 : p[was]; }
+  if (Object.keys(to).length) setReaderPrefs(to);
+}
 export const usualReader = (): ReaderPrefs => cleanReader(null);
 /** (Another profile, a backup brought in: read again.) */
 export const forgetReaderPrefs = (): void => { now = null; };

@@ -33,14 +33,18 @@ export function meets(now: readonly string[], old: readonly string[], whole: boo
   return whole ? now.length : -1;
 }
 /** Reads the list page by page until it meets how it stood. The first look only learns: one page. */
-export async function readList(was: Sig | undefined, page: (n: number) => Promise<EngineList>, most: number): Promise<Look> {
+export async function readList(was: Sig | undefined, page: (n: number) => Promise<Pick<EngineList, 'more'> & { items: readonly { url: string }[] }>, most: number): Promise<Look> {
   const urls: string[] = [], had = new Set<string>(); let pages = 0, end = -1, more = true;
   while (more && pages < (was ? most : 1)) {
     const l = await page(++pages); let grew = false; for (const m of l.items) if (!had.has(m.url)) { had.add(m.url); urls.push(m.url); grew = true; } more = l.more && grew;
     if (was) { end = meets(urls.map(short), was.top, !more); if (end >= 0) break; }
   }
+  return { ...stood(was, urls, end), pages };
+}
+/** What a list says against how it stood. `end`: where that begins in it (`meets`). */
+export function stood(was: Sig | undefined, urls: readonly string[], end: number): Look {
   // (Not met: what was not among the first there last time has moved for certain; of the rest nobody knows.)
-  const old = new Set(was?.top); return { moved: end >= 0 ? urls.slice(0, end) : was ? urls.filter((u) => !old.has(short(u))) : [], first: urls.slice(0, HOW.first), gap: end < 0, top: urls.slice(0, HOW.kept).map(short), pages };
+  const old = new Set(was?.top); return { moved: end >= 0 ? urls.slice(0, end) : was ? urls.filter((u) => !old.has(short(u))) : [], first: urls.slice(0, HOW.first), gap: end < 0, top: urls.slice(0, HOW.kept).map(short), pages: 1 };
 }
 /** What is written down after a look. `left`: of what moved, and what was owed before, the addresses the library has. */
 export function looked(was: Sig | undefined, l: Look, o: { v: number; now: number; left: readonly string[] }): Sig {

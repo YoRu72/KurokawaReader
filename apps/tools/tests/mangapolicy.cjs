@@ -222,7 +222,9 @@ const RAW = {
   'mangabaka.mbSearch': FACTS_, 'mangabaka.mbById': FACTS_, 'mangabaka.mbOf': FACTS_, 'mangadex.mdSearch': FACTS_, 'mangadex.mdById': FACTS_, 'mangadex.mdByIds': FACTS_, 'mangadex.mdOf': FACTS_,
   'mangabaka.mbImages': 'covers for covers.ts coversOf', 'mangadex.mdCovers': 'covers for covers.ts coversOf', 'covers.fromMd': 'part of coversOf', 'covers.fromMb': 'part of coversOf', 'covers.mergeCovers': 'part of coversOf', 'covers.coverFor': 'picks from what coversOf gave',
   'works.buildWorks': 'the cards of a pool: shown() is asked for what is drawn', 'works.WorkPool.out': 'as buildWorks', 'works.WorkPool.works': 'as buildWorks (without what is never shown)', 'works.WorkPool.get': 'as buildWorks', 'works.WorkPool.whole': 'as buildWorks: workLoad.ts asks it only to tell an open page that its work is gone', 'works.WorkPool.factsOf': FACTS_, 'works.WorkPool.add': 'the pool itself', 'works.WorkPool.link': 'the pool itself',
-  'library.fullWork': 'one work by its key: its page asks mayShow', 'library.libraryEntry': 'the entry of a work somebody already holds', 'library.addToLibrary': 'the entry of the work it was given', 'library.addCategory': 'the one just made', 'query.savedSearches': 'policy.ts savedNow asks it',
+  'feedLater.FeedPool.out': 'as WorkPool.out, for one work\'s own page: chapterFeed.ts asks for each', 'feedLater.FeedPool.get': 'as out', 'feedLater.FeedPool.factsOf': FACTS_, 'feedLater.FeedPool.said': FACTS_, 'works.WorkPool.said': FACTS_,
+  'answerStore.answerKept': 'an extension\'s own answer as it gave it: askAll.ts takes it as one that came just now, and asks for what it draws',
+  'library.fullWork': 'one work by its key: its page asks mayShow', 'library.libraryEntry': 'the entry of a work somebody already holds', 'library.mangaLibrary': 'a copy of the list readAll made: that one asks here() for every work', 'library.addToLibrary': 'the entry of the work it was given', 'library.addCategory': 'the one just made', 'query.savedSearches': 'policy.ts savedNow asks it',
   'askName.fill': 'filters on their way to a source: they are not drawn', 'askName.askName': 'one source\'s rows: whoever asks draws them through itemsShown, or as works through shown',
   'chapterFeed.factsOfWork': FACTS_, 'chapterFeed.sourcesNow': 'only which extensions are here, for listsNow to know whose kept lists count; nothing of it is shown', 'coverSet.byVolume': 'puts the covers it was given in order', 'doubles.suspects': 'picks from the entries it was given; the page of doubles asks for each pair', 'follow.newWorks': 'asks through its own `show` (gate.ts mayKeep)', 'shelf.Picked.of': 'picks from the entries it was given', 'renewFacts.renewed': 'an entry he has, with newer facts: it is written down, and the shelf asks before it shows one',
   'passes.waitsToo': 'says yes or no of a source it is handed',
@@ -239,7 +241,7 @@ const RULES = [
 ];
 const NEVER_OUTSIDE = [[/\bmangaPrefs\(\)\.adult\b|setMangaPrefs\(\{[^}]*\badult\b/, 'adultOn, setAdult'], [/\b(?:recentSearches|savedSearches|rememberSearch|saveSearch|usualTags|listedTags|leftOut|setLeftOut|withLeftOut)\(/, 'recentNow, savedNow, searchRun, searchSave, choicesNow, alwaysOut, setAlwaysOut, queryNow']];
 /** Of RAW: what is given back is what the caller handed in, or no work at all. */
-const MINE = new Set(['library.libraryEntry', 'library.addToLibrary', 'library.addCategory', 'coverSet.byVolume', 'covers.coverFor', 'backupPlan.homeless', 'proofs.idsInCover']);
+const MINE = new Set(['library.libraryEntry', 'library.mangaLibrary', 'library.addToLibrary', 'library.addCategory', 'coverSet.byVolume', 'covers.coverFor', 'backupPlan.homeless', 'proofs.idsInCover']);
 /** (A file that is right as it is, and why.) */
 const EXCUSED = {
   'views/manga/waitingSheet.ts uses .popular(': 'asked only whether the site lets the reader through: nothing of the answer is drawn',
@@ -256,7 +258,7 @@ const CHAPTERS = [
 ];
 const TOLD = {
   'manga/lastPlaces.ts': 'only asks whether a chapter he has is still listed: nothing of the lists is drawn or kept',
-  'manga/chapters.ts': 'makes the lists it is given', 'manga/jobsNative.ts': 'hands the call on: jobs.ts looks at every one', 'manga/backupBring.ts': 'planBackup has read their names, and left such works out',
+  'manga/chapters.ts': 'makes the lists it is given', 'manga/httpEngine.ts': 'the engine\'s door itself: hands both questions on, and whoever asked them looks at the answer', 'manga/rightWork.ts': 'part of the engine\'s door (httpEngine.ts): hands both questions on, and whoever asked them looks at the answer', 'manga/feedLater.ts': 'the same in a worker: chapterFeed.ts hands it what listsShown left', 'manga/feedWorker.ts': 'the worker of feedLater.ts', 'manga/jobsNative.ts': 'hands the call on: jobs.ts looks at every one', 'manga/updateRun.ts': 'the same: learn() of updates.ts asks listsShown of every list', 'manga/backupBring.ts': 'planBackup has read their names, and left such works out',
 };
 const chapterFaults = (file, text) => { const s = bare(text); return TOLD[file] ? [] : CHAPTERS.filter(([re, gates]) => re.test(s) && !gates.some((g) => new RegExp(`\\b${g}\\b`).test(s))).map(([re, gates]) => `${file} uses ${s.match(re)[0]} and does not ask ${gates.join(' or ')}`); };
 /** `never` is what a card says by itself. Whoever decides over a work asks isNever or barred, which know what anybody said of it. */

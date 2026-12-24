@@ -3,9 +3,9 @@
 // elsewhere with a placeholder, and the catalogues should not learn what is looked at from a page's address.
 import type { Net } from '../anilist';
 import { makeQueue, requeue, type Queue } from '../anime/rateQueue';
-import { db } from '../db';
+import { db, openMeta } from '../db';
 import { header, request } from '../http';
-import { lookAt } from './coverLook';
+import { lowOf } from './coverLook';
 import { mdCover } from './facts';
 import { langMatch, langTag, UNKNOWN } from './lang';
 import { mbImages, type MbImage } from './mangabaka';
@@ -125,9 +125,21 @@ export async function picture(url: string, net?: Net): Promise<Blob> {
   const had = await db.getMeta<Blob>(PRE + url).catch(() => undefined); if (had instanceof Blob && had.size) { void note(url, had.size); return had; }
   const b = await fetchPicture(url, net); void db.setMeta(PRE + url, b).then(() => note(url, b.size)).catch(() => undefined); return b;
 }
+/** … when it is here already; and one that came another way (through its extension), put to them. */
+export async function pictureHere(url: string): Promise<Blob | undefined> { const had = await db.getMeta<Blob>(PRE + url).catch(() => undefined); if (!(had instanceof Blob) || !had.size) return undefined; void note(url, had.size); return had; }
+export async function putPicture(url: string, b: Blob): Promise<void> { await db.setMeta(PRE + url, b).then(() => note(url, b.size)).catch(() => undefined); }
 export async function picturesSize(): Promise<{ n: number; bytes: number }> { const x = Object.values(await indexNow()); return { n: x.length, bytes: x.reduce((s, e) => s + e[1], 0) }; }
 export async function clearPictures(): Promise<void> { const x = await indexNow(); await Promise.all(Object.keys(x).map((k) => db.deleteMeta(PRE + k).catch(() => undefined))); index = Promise.resolve({}); await db.setMeta(INDEX, {}).catch(() => undefined); }
 
+/** At a quiet moment: the account made to agree with the pictures that are really here, and those nobody looked at for a
+ *  season let go. How many went. */
+export async function settlePictures(days = 90): Promise<number> {
+  const x = await indexNow(), d = await openMeta(); const keys = await new Promise<string[]>((res, rej) => { const q = d.transaction('meta', 'readonly').objectStore('meta').getAllKeys(IDBKeyRange.bound(PRE, `${PRE}\uffff`)); q.onsuccess = () => res(q.result.map(String).filter((k) => k !== INDEX)); q.onerror = () => rej(q.error); });
+  const here = new Set(keys.map((k) => k.slice(PRE.length))), now = Date.now(); let n = 0; for (const k in x) if (!here.has(k)) delete x[k];
+  for (const k of here) if (!x[k]) { const b = await db.getMeta<Blob>(PRE + k).catch(() => undefined); if (b instanceof Blob) x[k] = [now - 30 * 864e5, b.size]; else { n++; await db.deleteMeta(PRE + k).catch(() => undefined); } }
+  for (const [k, [at]] of Object.entries(x)) if (at > now + 864e5) x[k][0] = now; else if (now - at > days * 864e5) { delete x[k]; n++; await db.deleteMeta(PRE + k).catch(() => undefined); }
+  const was = Object.keys(x).length; trim(x); saveIndex(); return n + was - Object.keys(x).length;
+}
 /** The small cover of a work that was only read or looked at: in that same account, let go with the oldest. */
 const LOOSE = 's:';
 export async function looseCover(key: string): Promise<Blob | undefined> { const b = await db.getMeta<Blob>(PRE + LOOSE + key).catch(() => undefined); if (!(b instanceof Blob) || !b.size) return undefined; void note(LOOSE + key, b.size); return b; }
@@ -138,15 +150,23 @@ export async function dropLoose(key: string): Promise<void> { const x = await in
  *  and never a sheet that only says there is none. */
 export async function keepCover(key: string, url: string, net?: Net): Promise<void> {
   const b = await (/^https?:\/\/127\.0\.0\.1[:/]/.test(url) ? fetchPicture(url, net) : picture(url, net));
-  if (typeof createImageBitmap === 'undefined') { await db.setMeta(LIB + key, b); return; } const { look, small } = await lookAt(b); if (look.fault) throw new Error('no cover'); await db.setMeta(LIB + key, small);
+  if (typeof createImageBitmap === 'undefined') { await db.setMeta(LIB + key, b); return; } const { look, small } = await lowOf(b); if (look.fault) throw new Error('no cover'); await db.setMeta(LIB + key, small);
 }
 export async function keptCover(key: string): Promise<Blob | undefined> { const b = await db.getMeta<Blob>(LIB + key).catch(() => undefined); return b instanceof Blob ? b : undefined; }
-export async function moveCover(from: string, to: string): Promise<void> { const b = await keptCover(from); if (!b) return; await db.setMeta(LIB + to, b); await db.deleteMeta(LIB + from); const n = await db.getMeta<unknown>(`${LIB}note:${from}`).catch(() => undefined); if (n) { await db.setMeta(`${LIB}note:${to}`, n); await db.deleteMeta(`${LIB}note:${from}`); } }
+/** (Another profile's library may still have the work under its old key: then it stays there as well.) */
+export async function moveCover(from: string, to: string): Promise<void> { const b = await keptCover(from); if (!b) return; const stays = (await import('./tidy')).oursNow()(`mgc:${from}`); await db.setMeta(LIB + to, b); if (!stays) await db.deleteMeta(LIB + from); const n = await db.getMeta<unknown>(`${LIB}note:${from}`).catch(() => undefined); if (n) { await db.setMeta(`${LIB}note:${to}`, n); if (!stays) await db.deleteMeta(`${LIB}note:${from}`); } }
+/** The small copy of the cover the reader chose himself, beside the one the work would have: drawn at once, offline too, and
+ *  made anew when he chooses another (`from`: which one it is of). */
+const OWN = 'own:'; interface OwnCopy { from: string; b: Blob }
+export async function ownCopy(key: string, from: string): Promise<Blob | undefined> { const x = await db.getMeta<OwnCopy>(LIB + OWN + key).catch(() => undefined); return x?.from === from && x.b instanceof Blob ? x.b : undefined; }
+export async function keepOwn(key: string, from: string, b: Blob): Promise<Blob> { const small = typeof createImageBitmap === 'undefined' ? b : await lowOf(b).then((x) => x.small, () => b); await db.setMeta(LIB + OWN + key, { from, b: small } satisfies OwnCopy).catch(() => undefined); return small; }
 /** A page the reader chose for a work's cover: kept with the library's covers; the answer is its address (known.ts
  *  setCover, pictureSrc). */
 const PAGE = 'page:';
 export async function keepPage(work: string, b: Blob, now = Date.now()): Promise<string> { const key = `${PAGE}${work}:${now}`; await db.setMeta(LIB + key, b); return key; }
-export const dropCover = (key: string): Promise<void> => Promise.all([db.deleteMeta(LIB + key), db.deleteMeta(`${LIB}note:${key}`)]).then(() => undefined, () => undefined);
+/** Only the copies: which picture it was stays written down. */
+export const dropCopy = (keys: readonly string[]): Promise<void> => Promise.all(keys.flatMap((k) => [db.deleteMeta(LIB + k), db.deleteMeta(LIB + OWN + k), dropLoose(k)])).then(() => undefined, () => undefined);
+export const dropCover = (key: string): Promise<void> => Promise.all([db.deleteMeta(LIB + key), db.deleteMeta(`${LIB}note:${key}`), db.deleteMeta(LIB + OWN + key)]).then(() => undefined, () => undefined);
 
 /** An address the page can show, shared by all who ask for the same picture and given back by `release`. */
 const shown = new Map<string, { src: string; users: number; timer: number }>();

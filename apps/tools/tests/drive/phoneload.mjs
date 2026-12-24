@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PKG, adb, adbRaw, sh, sleep } from './droid.mjs';
+import { KINDS } from './mangasite.mjs';
+import { silenceWords } from './silence.mjs';
 
 /** Whose time it is. (`page`: the web view's own process, where the app's page runs.) */
 export const ROLES = { app: 'the app', page: 'its page', engine: 'the engine', system: 'system_server', screen: 'surfaceflinger' };
@@ -110,12 +112,16 @@ export class PhoneLoad {
   ticks() { return seconds(fs.readFileSync(this.file, 'utf8')); }
   /** The memory of each of them now. */
   memory(last) { const out = {}; for (const p of last?.procs ?? []) if (['app', 'page', 'engine'].includes(p.role)) out[p.role] = (out[p.role] ?? 0) + (pss(su() ? sh(`su 0 cat /proc/${p.pid}/smaps_rollup 2>/dev/null`) : '') || pss(sh(`dumpsys meminfo ${p.pid}`, 30000))); return out; }
+  /** So long nothing is touched: how many frames the app draws all the same. (A page that stands still needs none.) */
+  async idle(secs = 20) { const n = () => frames(sh(`dumpsys gfxinfo ${PKG}`, 30000))?.n ?? 0, t0 = uptime(), a = n(); await sleep(secs * 1000); const b = n(), t = uptime() - t0; this.calm = { secs: r1(t), n: Math.max(0, b - a), fps: r1(Math.max(0, b - a) / t) }; }
+  /** From here on nothing should happen any more: rest() counts from it. */
+  leave() { this.gone = { up: uptime(), at: Date.now() }; }
   /** One phase: what `fn` does (it may answer with words), measured. What goes wrong in it is thrown once the figures are kept. */
   async phase(key, name, fn, { asked = () => null } = {}) {
     const before = this.memory(this.ticks().at(-1)), began = Date.now(), stamp = sh("date +'%m-%d %H:%M:%S.000'"); sh(`dumpsys gfxinfo ${PKG} reset`, 30000);
-    const from = uptime(); let wrong = null, words = ''; try { words = (await fn()) || ''; } catch (e) { wrong = e; } await sleep(1100); const to = uptime();
+    this.calm = this.gone = this.silence = null; const from = uptime(); let wrong = null, words = ''; try { words = (await fn()) || ''; } catch (e) { wrong = e; } await sleep(1100); const to = uptime();
     const frame = frames(sh(`dumpsys gfxinfo ${PKG}`, 30000)), ticks = this.ticks(), who = new Map(ticks.filter((t) => t.at >= from - 5).flatMap((t) => t.procs.map((p) => [p.pid, p.role]))), says = log(adb('logcat', '-d', '-v', 'threadtime', '-T', stamp), who);
-    const after = this.memory(ticks.at(-1)), p = { key, name, ...used(ticks, from, to, this), pss: Object.fromEntries([...new Set([...Object.keys(before), ...Object.keys(after)])].map((r) => [r, [before[r] ?? 0, after[r] ?? 0]])), frames: frame, ...says, asked: asked(began), words, ...(wrong ? { wrong: String(wrong.message ?? wrong).split('\n')[0] } : {}) };
+    const after = this.memory(ticks.at(-1)), p = { key, name, ...used(ticks, from, to, this), pss: Object.fromEntries([...new Set([...Object.keys(before), ...Object.keys(after)])].map((r) => [r, [before[r] ?? 0, after[r] ?? 0]])), frames: frame, ...says, asked: asked(began), idle: this.calm, ...(this.gone ? { gone: r1(this.gone.up - from) } : {}), ...(this.silence ? { silence: this.silence } : {}), words, ...(wrong ? { wrong: String(wrong.message ?? wrong).split('\n')[0] } : {}) };
     this.phases.push(p); if (wrong) throw wrong; return p;
   }
 }
@@ -123,12 +129,21 @@ export class PhoneLoad {
 /* ---------- in words ---------- */
 /** How much of a processor the engine used in a phase, its first seconds left out: what was under way may come to its end. */
 export function still(p, role = 'engine', after = 10) { const l = p.every[role].filter((_, i) => p.every.t[i] > after); return l.length ? r1(sum(l) / l.length) : 0; }
+/** Whether all was at rest from `after` seconds on, once Manga had been left in this phase. `apks`: files of extensions that were fetched after that. */
+export function rest(p, apks, most = 3, after = 10) { const from = (p.gone ?? 0) + after, engine = still(p, 'engine', from), page = still(p, 'page', from); return { engine, page, apks, after, most, ok: p.every.t.some((t) => t > from) && engine <= most && page <= most && !apks }; }
+export const restWords = (r) => `from ${r.after} s after Manga was left the engine used ${r.engine}% of a processor and the page ${r.page}% (at most ${r.most}% each), and ${r.apks || 'no'} APK${r.apks === 1 ? ' was' : 's were'} fetched`;
 const cell = (s) => String(s).replace(/\|/g, '/').replace(/\s+/g, ' ');
 const cpu = (p, r) => `${p.cpu[r].part}% (${p.cpu[r].most})`, two = (l) => (l ? `${l[0]}→${l[1]}` : '–');
 export function table(run) {
   const rows = run.phases.map((p) => [`${p.name}${p.wrong ? ' — **broke off**' : ''}`, p.secs, `**${p.machine.part}%** (${p.machine.most})`, ...Object.keys(ROLES).map((r) => cpu(p, r)), ['app', 'page', 'engine'].map((r) => p.threads[r]?.most ?? '–').join(' / '), ['app', 'page', 'engine'].map((r) => two(p.pss[r])).join(' / '), p.free.least,
-    p.frames?.n ? `${p.frames.n}, ${Math.round((100 * p.frames.late) / p.frames.n)}% late, 9 of 10 in ${p.frames.p90} ms` : '–', ['app', 'engine'].map((r) => (p.gc[r] ? `${p.gc[r].n} (${Math.round(p.gc[r].ms)} ms)` : 0)).join(' / '), `${p.classes.n}${p.classes.ms ? ` (${Math.round(p.classes.ms)} ms)` : ''}`, p.killed.length, p.asked ? `${p.asked.site} / ${p.asked.repo}` : '–']);
-  const head = ['Phase', 's', `Whole phone (${run.cores} processors)`, ...Object.values(ROLES), 'Threads, most: app / page / engine', 'Memory MB: app / page / engine', 'Least free MB', 'Frames', 'Slow collections: app / engine', 'Classes looked at', 'Ended for memory', 'Asked: site / repository'];
+    p.frames?.n ? `${p.frames.n}, ${Math.round((100 * p.frames.late) / p.frames.n)}% late, 9 of 10 in ${p.frames.p90} ms` : '–', p.idle?.secs ? p.idle.fps : '–', ['app', 'engine'].map((r) => (p.gc[r] ? `${p.gc[r].n} (${Math.round(p.gc[r].ms)} ms)` : 0)).join(' / '), `${p.classes.n}${p.classes.ms ? ` (${Math.round(p.classes.ms)} ms)` : ''}`, p.killed.length, p.asked ? `${p.asked.site} / ${p.asked.repo}` : '–']);
+  const head = ['Phase', 's', `Whole phone (${run.cores} processors)`, ...Object.values(ROLES), 'Threads, most: app / page / engine', 'Memory MB: app / page / engine', 'Least free MB', 'Frames', 'Frames a second while nothing is touched', 'Slow collections: app / engine', 'Classes looked at', 'Ended for memory', 'Asked: site / repository'];
+  // (A run of before that was not counted by kind has no second table.)
+  const kinds = Object.keys(KINDS).filter((k) => k !== 'foreign'), told = run.phases.filter((p) => p.asked?.langs), foreign = told.reduce((n, p) => n + p.asked.foreign, 0), asks = ['Phase', 'APKs fetched', 'in languages', 'Questions to a site: in languages', ...kinds.slice(1).map((k) => KINDS[k])];
+  const what = told.length ? ['#### What was asked', '', `The extensions’ files come from the repository, all else from their sites. A person reads English here; ${run.listed} of the extensions are of other languages.${foreign ? ` **${foreign} of the files were refused:** this repository was made without files for those that are only listed, each names one that is another’s; fetched and looked at it is all the same, which costs too.` : ''}`, '', `| ${asks.join(' | ')} |`, `|${asks.map(() => '---').join('|')}|`,
+    ...told.map((p) => `| ${[p.name, `${p.asked.apk}${p.asked.foreign ? ` (${p.asked.foreign} refused)` : ''}`, p.asked.langs.apk, p.asked.langs.site ?? '–', ...kinds.slice(1).map((k) => p.asked[k])].map(cell).join(' | ')} |`), ''] : [];
+  const calm = run.rest ? [`**When nothing should happen: ${run.rest.ok ? 'at rest' : 'not at rest'}.** ${cell(restWords(run.rest))[0].toUpperCase()}${cell(restWords(run.rest)).slice(1)}.`, ''] : [];
+  const deaf = run.phases.filter((p) => p.silence).flatMap((p) => [`**How long the app does not answer: ${(p.silence.longest / 1000).toFixed(1)} s.** ${cell(p.name)}: ${cell(silenceWords(p.silence))}.`, '']);
   return [`#### What the phone bears${run.released ? ' — the released build' : ''}`, '', `Percent of one processor, on average (in the busiest second); the whole phone's of all ${run.cores} together. ${run.sources} test sources, ${run.works} works in the library, the network ${run.net === 'refused' ? 'refused to the app but for the test’s own site' : 'off'}.`, '',
-    `| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`), '', '| Phase | The engine’s busiest threads (seconds of processor time) |', '|---|---|', ...run.phases.map((p) => `| ${cell(p.name)} | ${cell(p.top.filter((t) => t.s >= 0.05).map((t) => `${t.name} ${t.s}`).join(', ') || '–')} |`), ''].join('\n');
+    `| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`), '', ...deaf, ...calm, ...what, '| Phase | The engine’s busiest threads (seconds of processor time) |', '|---|---|', ...run.phases.map((p) => `| ${cell(p.name)} | ${cell(p.top.filter((t) => t.s >= 0.05).map((t) => `${t.name} ${t.s}`).join(', ') || '–')} |`), ''].join('\n');
 }

@@ -36,12 +36,14 @@ export function pageStrip(viewer: PdfViewer, host: HTMLElement): PageStrip {
   const place = () => {
     const bar = host.parentElement?.querySelector<HTMLElement>('.pdf-bar');
     const hh = bar && bar.dataset.layout !== 'side' && bar.dataset.row !== 'top' ? bar.offsetHeight + (parseFloat(getComputedStyle(bar).bottom) || 0) + (bar.dataset.look === 'docked' ? 0 : 6) : 0;
-    el.style.bottom = `${hh}px`;
+    el.style.bottom = `${hh}px`; el.classList.toggle('at-edge', !hh);
   };
   const ro = new ResizeObserver(() => place());
+  // (The phone's own bars, told as --sys-* on the root, move the page bar without changing its size.)
+  const sys = new MutationObserver(() => place());
   const show = (v: boolean) => {
     on = v; el.hidden = !v; host.classList.toggle('has-strip', v);
-    if (v) { place(); const bar = host.parentElement?.querySelector<HTMLElement>('.pdf-bar'); if (bar) ro.observe(bar); } else ro.disconnect();
+    if (v) { place(); const bar = host.parentElement?.querySelector<HTMLElement>('.pdf-bar'); if (bar) ro.observe(bar); sys.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] }); } else { ro.disconnect(); sys.disconnect(); }
     try { localStorage.setItem(KEY, v ? '1' : '0'); } catch { /* private mode */ }
     if (v) { build(); marked = null; sync(); }
   };
@@ -51,5 +53,5 @@ export function pageStrip(viewer: PdfViewer, host: HTMLElement): PageStrip {
   viewer.scroll.addEventListener('scroll', onScroll, { passive: true });
   let wanted = false; try { wanted = localStorage.getItem(KEY) === '1'; } catch { /* fine */ }
   if (wanted) show(true);
-  return { toggle: () => show(!on), sync, dispose: () => { io.disconnect(); ro.disconnect(); viewer.scroll.removeEventListener('scroll', onScroll); el.remove(); } };
+  return { toggle: () => show(!on), sync, dispose: () => { io.disconnect(); ro.disconnect(); sys.disconnect(); viewer.scroll.removeEventListener('scroll', onScroll); el.remove(); } };
 }

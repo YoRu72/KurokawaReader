@@ -147,7 +147,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
       const r = await p.evaluate(([css, row]) => {
         for (const c of css) document.head.append(Object.assign(document.createElement('style'), { textContent: c }));
         return ['menu-sheet', 'ap-panel', 'ap-ended', 'lib-sheet'].map((cls) => {
-          const m = document.createElement('div'); m.className = `sheet as-menu ${cls}`; m.style.cssText = 'left:8px;top:8px';
+          const m = document.createElement('div'); m.className = `sheet as-menu on-player on-full ${cls}`; m.style.cssText = 'left:8px;top:8px';
           m.innerHTML = `<div class="sheet-body"><button type="button" class="dest-row"><span class="grow">${row}</span></button></div>`; document.body.append(m);
           const b = m.getBoundingClientRect(), q = m.querySelector('.grow').getBoundingClientRect(); const out = { cls, w: b.width, h: q.height, z: parseFloat(getComputedStyle(document.documentElement).zoom) || 1 }; m.remove(); return out; });
       }, [css, ROW]);

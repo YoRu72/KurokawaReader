@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['work-*']
-    paths: ['apps/reader/native/android/**', 'apps/reader/capacitor.config.*', 'apps/reader/package.json', '.github/workflows/android-check-reader.yml']
+    paths: ['apps/reader/native/android/**', 'apps/tools/native/android/KtReadBars.java', 'apps/reader/capacitor.config.*', 'apps/reader/package.json', '.github/workflows/android-check-reader.yml']
 
 jobs:
   compile:

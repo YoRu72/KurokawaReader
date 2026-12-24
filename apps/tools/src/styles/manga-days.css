@@ -49,7 +49,8 @@ html.pc .mgd-x { width: 36px; height: 36px; }
 .mgd-days.moves .mgd-cell { transition: transform .26s var(--ease-emph, ease); }
 .mgd-days.moves .mgd-day { transition: top .26s var(--ease-emph, ease); }
 .mgd-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; margin-inline: -16px; padding-inline: 16px; box-sizing: border-box; background: var(--mgd-ground); }
-html[data-glass] .mgd-head { background: color-mix(in srgb, var(--md-surface) 78%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+html[data-glass] .mgd-head { background: color-mix(in srgb, var(--md-surface) 78%, transparent); -webkit-backdrop-filter: var(--g-filter); backdrop-filter: var(--g-filter); }
+html[data-glass='off'] .mgd-head { background: var(--mgd-ground); } /* (nothing blurred: nothing seen through either) */
 h2.mgd-head, .mgd-head h2 { margin: 0; font: 700 15.5px/1.3 var(--font-ui); letter-spacing: 0; color: var(--md-on-surface); }
 h2.mgd-head { margin-inline: -16px; }
 .mgd-head small { font: 500 13.5px/1.3 var(--font-ui); color: var(--md-on-surface-variant); }
@@ -162,12 +163,12 @@ html.pc .mgd-menu .dest-row:hover { background: color-mix(in srgb, var(--md-on-s
 .mgd-check[hidden] { display: none; } .mgd-check:has(.mgd-warn) { padding-bottom: 2px; }
 .mgd-check.quiet { background: none; padding: 2px 0 0; margin: 0; color: var(--md-on-surface-variant); font-size: 13.5px; }
 .mgd-crow { display: flex; align-items: center; gap: 12px; } .mgd-crow b { display: block; font-weight: 600; } .mgd-crow small { font: 500 13.5px/1.45 var(--font-ui); color: var(--md-on-surface-variant); } .mgd-crow b + small { display: block; }
-.mgd-crow span + small::before { content: ' · '; }
+.mgd-crow span + small::before, .mgd-crow span + small + small::before { content: ' · '; }
 .mgd-check .btn { min-height: 48px; flex: none; }
 .mgd-check > .mgd-bar { margin: 8px 8px 0 0; height: 4px; } [dir='rtl'] .mgd-check > .mgd-bar { margin: 8px 0 0 8px; } .mgd-check > .mgd-bar i { transition: width .3s ease; }
 /* (While a check runs. Nothing counted yet: a piece of the bar goes along it.) */
 .mgd-crow.mgd-run .btn { margin-block: -4px; } .mgd-crow b, .mgd-crow small { font-variant-numeric: tabular-nums; }
-.mgd-check > .mgd-bar.whole i { width: 32%; animation: mgd-along 1.4s ease-in-out infinite alternate; } @keyframes mgd-along { to { margin-inline-start: 68%; } } @media (prefers-reduced-motion: reduce) { .mgd-check > .mgd-bar.whole i { width: 100%; opacity: .5; animation: none; } }
+.mgd-check > .mgd-bar.whole i { width: 32%; --along: 212.5%; animation: kr-along 1.4s ease-in-out infinite alternate; } [dir='rtl'] .mgd-check > .mgd-bar.whole i { --along: -212.5%; } @media (prefers-reduced-motion: reduce) { .mgd-check > .mgd-bar.whole i { width: 100%; opacity: .5; animation: none; } }
 .mgd-warn { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; cursor: pointer; font: 500 14px/1.4 var(--font-ui); color: var(--md-on-surface); border-radius: 12px; }
 .mgd-warn small { display: block; margin-top: 2px; font-weight: 400; color: var(--md-on-surface-variant); }
 .mgd-warn svg { width: 19px; height: 19px; flex: none; color: var(--md-error); } .mgd-warn svg:last-child { color: var(--md-on-surface-variant); } [dir='rtl'] .mgd-warn svg:last-child { transform: scaleX(-1); }

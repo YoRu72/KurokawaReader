@@ -57,6 +57,11 @@ class WireChapter(
 @Serializable
 class WirePage(val index: Int, val src: String)
 
+/** Whether something changed: [hash] is the mark of what there is now. [same]: it is the one that was asked with, and there is
+ *  nothing more to say; else the chapters, or of a list the addresses. */
+@Serializable
+class WireMoved(val hash: String, val same: Boolean? = null, val items: List<WireChapter>? = null, val urls: List<String>? = null, val more: Boolean? = null)
+
 @Serializable
 class WirePref(
     val key: String, val kind: String, val title: String, val summary: String? = null, val values: List<Choice>? = null, val value: JsonElement,
@@ -111,6 +116,9 @@ class WireSite(val url: String, val ua: String, val waits: Boolean = false, val 
 class WireAgain(val open: Boolean)
 
 /** How far «fetch these ahead» is: extensions that are here and checked, on their way, and those that cannot be had now. */
+@Serializable
+class WireKept(val covers: Long, val pages: Long, val web: Long)
+
 @Serializable
 class WireAhead(val ready: Int, val left: Int, val failed: Int)
 

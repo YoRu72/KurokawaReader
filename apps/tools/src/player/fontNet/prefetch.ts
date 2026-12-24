@@ -33,7 +33,7 @@ const defaults = (): PrefetchDeps => ({
   read: async (p) => (await import('../files')).readLocal(p),
   missing: async (text) => (await import('./missing')).missingFor(text),
   fontsUsed: () => [], familyNames: () => [],
-  attached: async (p) => { try { const E = await import('../embedded'); if (!E.canReadEmbedded()) return []; return (await E.attachedFontFiles(p)).flatMap((a) => a.names); } catch { return []; } },
+  attached: async (p) => { try { const E = await import('../embedded'); return E.canReadEmbedded() ? await E.attachedNames(p) : []; } catch { return []; } },
   ensure: async (f, o) => (await import('./index')).ensureFonts(f, o),
   enabled: async () => (await (await import('./index')).onlinePrefs()).enabled,
   metered: () => {

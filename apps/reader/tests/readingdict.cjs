@@ -163,17 +163,17 @@ const closeOptions = async (p) => { await p.keyboard.press('Escape'); if (!(awai
       const base = RD.dictListenerCount();
       const panels = []; for (let i = 0; i < 30; i++) { const el = RD.dictPanel(); document.body.append(el); panels.push(el); }
       const during = RD.dictListenerCount() - base; panels.forEach((x) => x.remove());
-      await new Promise((r) => setTimeout(r, 3300)); // (a panel not on the page within a few seconds is let go of)
-      RD.markDictFailed('zh', 'network'); // any change tells the listeners; the gone ones let go
+      RD.markDictFailed('zh', 'network');
       const live = RD.dictPanel(); document.body.append(live); RD.markDictFailed('zh', 'offline');
-      const after = RD.dictListenerCount() - base; live.remove();
+      const after = RD.dictListenerCount() - base, told = live.querySelector('[data-kind=zh] .kr-dict-fail')?.textContent ?? ''; live.remove();
       let attached = 0, disposed = 0;
       const aid = RD.readingAid('zh', () => { attached++; return Object.assign(() => { disposed++; }, { refresh() {} }); });
       const b2 = RD.dictListenerCount(); aid.start(); await new Promise((r) => setTimeout(r, 300));
       const shown = document.querySelectorAll('.kr-notice').length; aid.dispose();
-      return { during, after, shown, attached, disposed, leftAfterAid: RD.dictListenerCount() - base, noticeLeft: document.querySelectorAll('.kr-notice').length, b2: b2 - base };
+      return { during, after, told, shown, attached, disposed, leftAfterAid: RD.dictListenerCount() - base, noticeLeft: document.querySelectorAll('.kr-notice').length, b2: b2 - base };
     });
-    ok('panels drawn and dropped 30 times: the listeners of the dropped ones are let go', lk.during === 60 && lk.after <= 4, lk);
+    // (One listener for them all, the panels held weakly: src/ui/liveon.ts.)
+    ok('30 panels drawn and dropped: one listener in all, and the one on the page hears a change', lk.during <= 1 && lk.after <= 1 && lk.told !== '', lk);
     ok('a notice and its watcher end with the book: no notice and no listener left, readings not attached without a dictionary', lk.shown === 1 && lk.noticeLeft === 0 && lk.attached === 0 && lk.leftAfterAid <= lk.after, lk);
     await ctx.close();
   }

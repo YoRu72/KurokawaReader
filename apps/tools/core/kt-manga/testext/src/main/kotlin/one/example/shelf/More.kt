@@ -66,3 +66,14 @@ class Noted : SourceFactory {
 
 /** Hands out as a work's page whatever it was called. */
 class Sly : Shelf(6, "en") { override fun getMangaUrl(manga: SManga) = manga.url }
+
+/** Writes itself a new word with every answer, and needs the last one for the next. */
+class Turning : Shelf(7, "en") {
+    override suspend fun getMangaUpdate(manga: SManga, chapters: List<SChapter>, fetchDetails: Boolean, fetchChapters: Boolean): SMangaUpdate {
+        val turn = manga.memo["turn"]?.jsonPrimitive?.content?.toInt() ?: 0
+        return SMangaUpdate(
+            manga = suspend { manga.copy().apply { memo = JsonObject(mapOf("turn" to JsonPrimitive("${turn + 1}"))) } },
+            chapters = suspend { listOf(SChapter.create().apply { url = "${manga.url}/1"; name = "${manga.title} after $turn" }) },
+        )
+    }
+}

@@ -23,17 +23,19 @@ export function oneLine<T extends HTMLElement>(bar: T): T {
   return bar;
 }
 
+// (How often a page was given back: the first scroll after it is the app's, back to where the page stood, not the reader's.)
+let returns = 0; const back = (): void => { returns++; };
 /** The section's tabs: one line of names under its bar, away while `sc` (the page under it) is read down. */
 export function tabLine<T extends HTMLElement>(bar: T, sc: HTMLElement): T {
   if (pcNow()) return bar;
   oneLine(bar).classList.add('tabline');
-  let last = 0; let run = 0; let rest = 0;
+  let last = 0; let run = 0; let rest = 0; let seen = returns; window.addEventListener('kt:returned', back);
   const show = (on: boolean) => { if (bar.classList.contains('away') !== on) return; bar.classList.toggle('away', !on); bar.parentElement?.querySelector(':scope > .topbar')?.classList.toggle('lined', !on); run = 0; rest = performance.now() + 280; };
   sc.addEventListener('scroll', () => {
     const y = sc.scrollTop; const d = y - last; last = y;
     if (y <= 8) { show(true); return; }
     // (While it slides the page under it grows or shrinks, which can move the scroll by itself: not the reader's.)
-    if (performance.now() < rest) { run = 0; return; }
+    if (performance.now() < rest || seen !== returns) { seen = returns; run = 0; return; }
     run = d * run < 0 ? d : run + d;
     if (run > 32 && y > 96 && sc.scrollHeight - sc.clientHeight - y > 96) show(false); else if (run < -20) show(true);
   }, { passive: true });

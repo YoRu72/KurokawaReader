@@ -101,8 +101,15 @@ open class Shelf(override val id: Long, override val lang: String) : HttpSource(
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {
         val note = chapter.memo["note"]?.jsonPrimitive?.content ?: "none"
-        return read<List<String>>("/api${chapter.url}/pages?note=$note").mapIndexed { i, p -> if (p.startsWith("later:")) Page(i, "$baseUrl${p.drop(6)}") else Page(i, "", baseUrl + p) }
+        // (What some read of a chapter although they have its address.)
+        val said = java.net.URLEncoder.encode(listOf(chapter.name, chapter.number, chapter.volume, chapter.scanlators.joinToString("+"), chapter.date_upload, chapter.language).joinToString("|"), "UTF-8")
+        return read<List<String>>("/api${chapter.url}/pages?note=$note&said=$said").mapIndexed { i, p ->
+            when { p.startsWith("later:") -> Page(i, "$baseUrl${p.drop(6)}"); p.startsWith("now:") -> Page(i, "$baseUrl,${System.nanoTime()}", p.drop(4)); else -> Page(i, "", baseUrl + p) }
+        }
     }
+
+    /** One whose server is only known today, as MangaDex writes them. */
+    override fun imageRequest(page: Page): Request = if (page.imageUrl!!.startsWith("/")) GET(page.url.substringBefore(',') + page.imageUrl, headers) else super.imageRequest(page)
 
     override suspend fun getImageUrl(page: Page): String = baseUrl + client.newCall(GET(page.url, headers)).awaitSuccess().use { it.body.string() }
     override fun getMangaUrl(manga: SManga) = "$baseUrl/read${manga.url}"

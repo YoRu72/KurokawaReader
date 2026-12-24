@@ -91,6 +91,6 @@ export function render(host: HTMLElement, at = ''): () => void {
   let soon = 0; const changed = (byHand = false): void => { if (byHand) { show(); return; } if (soon) return; soon = window.setTimeout(() => { soon = 0; if (q || p.body.scrollTop < 240) show(); else { late = true; drawTabs(); } }, 700); };
   p.body.addEventListener('scroll', () => { if (late && p.body.scrollTop < 240) show(); }, { passive: true }); const offs = [onBook(changed), onPolicyChange(() => { letter = ''; more = []; fresh(); })];
   void openBook().then(() => { ready = true; if (q) look(); show(); });
-  return () => { stop.abort(); ask?.abort(); clearTimeout(timer); clearTimeout(soon); for (const f of offs) f(); list.dispose(); };
+  return () => { stop.abort(); ask?.abort(); clearTimeout(timer); clearTimeout(soon); for (const f of offs) f(); list.dispose(); p.drop(); };
 }
 const hitIds = (key?: string): Partial<AskedPerson> => { const m = /^(al|md):(.+)$/.exec(key ?? ''); return !m ? {} : m[1] === 'al' ? { key: key!, al: Number(m[2]) } : { key: key!, md: [m[2]] }; };

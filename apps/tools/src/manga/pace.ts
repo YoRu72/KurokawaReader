@@ -35,6 +35,22 @@ export function places({ phone, short, ports = 0 }: Device): Places {
     : { all: 16, kept: 4, wires, most: { open: 16, seen: 12, next: 6, later: 5 }, alone: { open: 16, seen: 16, next: 6, later: 6 }, covers, reading };
 }
 
+/** How it goes with the device just now, as its shell and the page tell (conn.ts). */
+export interface Strain {
+  /** The system calls it hot: 1 it holds back a little already, 2 it is slowed, 3 it may close things. */ heat?: 0 | 1 | 2 | 3;
+  /** The battery saver is on. */ saving?: boolean;
+  /** The app is not what is seen: another is, or the screen is off. */ away?: boolean;
+  /** Processors, as many as it says (a phone that says little, or nothing, is taken for a common one). */ cores?: number;
+  /** The way to the network is a narrow one. */ slow?: boolean;
+}
+/** Extensions asked at once by everybody together (asks.ts): `seen` while a screen waits for them, `later` of these at most
+ *  for what nobody waits for. A weak phone, a hot one, one that saves its battery or hangs on a thin line gets fewer. */
+export function bears(d: Device, { heat = 0, saving, away, cores, slow }: Strain = {}, line: Line = {}): { seen: number; later: number } {
+  if (!d.phone) return { seen: 16, later: 6 }; let seen = d.short || (cores ?? 8) <= 4 ? 4 : (cores ?? 8) < 8 ? 6 : 8, later = 3;
+  if (heat >= 1) later = 1; if (heat >= 2) seen = Math.ceil(seen / 2); if (heat >= 3) { seen = 2; later = 0; } if (saving) { seen = Math.min(seen, 4); later = Math.min(later, 1); } if (slow || line.saver) seen = Math.min(seen, 4);
+  if (away) seen = later = Math.min(later, 2); return { seen, later: Math.min(later, seen) };
+}
+
 /** How long, from the moment the engine begins with a question. */
 export const CLOCK = {
   /** Then its place goes to the next one; the answer is still welcome until `welcome`, on a connection nobody needs. */

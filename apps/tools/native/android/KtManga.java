@@ -1,6 +1,8 @@
 package app.kurokawa.tools;
 
+import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.Application;
 import android.app.ApplicationExitInfo;
 import android.content.ComponentName;
 import android.content.Context;
@@ -14,6 +16,7 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Message;
 import android.os.Messenger;
+import android.os.SystemClock;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PluginCall;
@@ -89,7 +92,7 @@ final class KtManga {
                 try {
                     if (app.bindService(new Intent(app, KtMangaService.class), l, Context.BIND_AUTO_CREATE) && l.there.await(30, TimeUnit.SECONDS)) { Bundle b = new Bundle(start); way(b); b.putBoolean("fell", unsaid(app)); said = l.ask(KtMangaService.OPEN, b, 90_000); }
                 } catch (SecurityException e) { said = null; }
-                if (said != null && said.getInt("port") > 0) { l.door = said; link = l; if (l.to != null) { KtMangaJobs.engineHere(app); return said; } l.door = null; link = null; }
+                if (said != null && said.getInt("port") > 0) { l.door = said; link = l; if (l.to != null) { look(app); KtMangaJobs.engineHere(app); return said; } l.door = null; link = null; }
                 l.ended = true; l.unbind(); String wrong = said == null ? null : said.getString("wrong"); if (wrong != null) throw new IllegalStateException(wrong);
                 if (turn > 0) throw new IllegalStateException("the engine did not answer");
             }
@@ -101,6 +104,30 @@ final class KtManga {
     /** How the reader's DNS choice has it, told each time: the other process does not see this one's changes. */
     private static void way(Bundle b) { b.putString("doh", KrDoh.provider); b.putString("dohSplit", KrDoh.split); b.putBoolean("dohSystem", KrDoh.allowSystem); }
     static void reachChanged() { Link l = link; if (l != null) { Bundle b = new Bundle(); way(b); l.tell(KtMangaService.REACH, b); } }
+
+    /* ---------- whether the app is seen, for the engine that is let go when it is not (KtMangaService.Rest) ---------- */
+    /** The screens of the app that are in sight; `before`: one that was already there when we began to look. */
+    private static final java.util.Set<Activity> screens = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()); private static boolean before = false, looking = false;
+    private static synchronized boolean seen() { return before || !screens.isEmpty(); }
+    private static synchronized void look(Context app) {
+        if (!looking && app instanceof Application) {
+            looking = true; ActivityManager.RunningAppProcessInfo i = new ActivityManager.RunningAppProcessInfo(); ActivityManager.getMyMemoryState(i); before = KtPlugin.pageSeen() || i.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+            ((Application) app).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+                @Override public void onActivityStarted(Activity a) { see(() -> screens.add(a)); }
+                @Override public void onActivityStopped(Activity a) { see(() -> { if (!screens.remove(a)) before = false; }); }
+                @Override public void onActivityCreated(Activity a, Bundle b) {} @Override public void onActivityResumed(Activity a) {} @Override public void onActivityPaused(Activity a) {} @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {} @Override public void onActivityDestroyed(Activity a) {}
+            });
+        }
+        tellSeen();
+    }
+    private static synchronized void see(Runnable what) { boolean was = seen(); what.run(); if (was != seen()) tellSeen(); }
+    private static void tellSeen() {
+        final Link l = link; Messenger m = l == null ? null : l.to; if (m == null) return; Message q = Message.obtain(null, seen() ? KtMangaService.SEEN : KtMangaService.UNSEEN);
+        q.replyTo = new Messenger(new Handler(ear(), r -> { if (r.what == KtMangaService.LET_GO) { final long at = r.getData().getLong("at"); new Thread(() -> letGo(l, at), "manga rest").start(); } return true; })); try { m.send(q); } catch (Exception ignored) { /* it is gone */ }
+    }
+    /** It has had nothing to do for a while. (An old word is from before this process was stopped by the phone: somebody may be back.)
+     *  Never on the thread of the door: whoever holds LINE (open, end) waits for an answer that only that thread can bring. */
+    private static void letGo(Link l, long at) { synchronized (LINE) { if (link == l && !seen() && !KtChapterLook.busy() && Math.abs(SystemClock.elapsedRealtime() - at) < 3000) leave(l.app); } }
 
     /** Nobody asks any more: it ends, unless chapters are being downloaded. */
     static void leave(Context c) { if (KtMangaJobs.unfinished(c.getApplicationContext())) return; synchronized (LINE) { Link l = link; link = null; if (l != null) { l.ended = true; l.door = null; l.unbind(); } } }

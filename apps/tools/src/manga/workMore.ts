@@ -23,10 +23,11 @@ function told(r: WorkRelation): WorkFacts | null {
 /** What is known of its ties, as one word: another one, and relatedOf has more to say. */
 export const tiesKnown = (w: Pick<Work, 'relations'>): string => (w.relations ?? []).map((r) => r.key).sort().join();
 /** The works it is tied to: the story itself first, then what grew beside it. (Novels and films are not manga: left out.) */
-export async function relatedOf(w: Work, net?: Net): Promise<Related[]> {
+/** `still`: only what the work itself says of them; nobody is asked. */
+export async function relatedOf(w: Work, net?: Net, still = false): Promise<Related[]> {
   const all = w.relations ?? []; if (!all.length) return []; const ids = (from: 'al' | 'md'): string[] => all.filter((r) => r.key.startsWith(`${from}:`)).map((r) => r.key.slice(3)); const al = ids('al').map(Number), md = ids('md');
   // (Each catalogue for itself: one that is away takes nothing from the other, and is asked again next time.)
-  const facts = (await Promise.all([al.length ? kept(`rel:al:${w.key}:${al.length}`, 7, async () => (await mangaByIds(al, net)).map((x) => x.facts)).catch(() => []) : [], md.length ? kept(`rel:md:${w.key}:${md.length}`, 7, () => mdByIds(md, net)).catch(() => []) : []])).flat();
+  const facts = still ? [] : (await Promise.all([al.length ? kept(`rel:al:${w.key}:${al.length}`, 7, async () => (await mangaByIds(al, net)).map((x) => x.facts)).catch(() => []) : [], md.length ? kept(`rel:md:${w.key}:${md.length}`, 7, () => mdByIds(md, net)).catch(() => []) : []])).flat();
   const known = new Set(facts.map((f) => f.at)); for (const r of all) if (!known.has(r.key)) { const f = told(r); if (f) facts.push(f); }
   const of = new Map<string, string>(); for (const r of all) if (!of.has(r.key)) of.set(r.key, r.relation);
   const out: Related[] = []; const seen = new Set<string>([w.key]);

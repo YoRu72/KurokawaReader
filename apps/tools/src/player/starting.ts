@@ -5,6 +5,7 @@
 // takes the screen (`handover`); its own guard (streamGuard.ts) goes on from there. A start that cannot be made shows
 // the same sheet the guard shows — Try again, Back and, when there is another stream to choose, «Another stream».
 import { h, icon, iconButton } from '../ui/dom';
+import { standing } from '../ui/over';
 import { t } from '../i18n';
 import { pushLayer } from '../ui/backstack';
 import { notePlayerOpen, playerClosed } from './returnTo';
@@ -34,8 +35,8 @@ export function openStart(o: { title: string; meta?: { anilistId?: number; episo
     h('div', { class: 'kt-centre busy' }, line, bar),
     h('div', { class: 'kt-start-actions' }, h('button', { type: 'button', class: 'btn tonal', onclick: () => cancel() }, t('cancel'))));
   const unBack = pushLayer({ kind: 'player', name: 'player start', on: () => root.isConnected, back: () => { cancel(); return true; } });
-  document.body.append(root);
-  function end() { if (gone) return; gone = true; sheetClose?.(); sheetClose = null; unBack(); root.remove(); }
+  document.body.append(root); standing();
+  function end() { if (gone) return; gone = true; sheetClose?.(); sheetClose = null; unBack(); root.remove(); standing(); }
   function cancel() { if (gone) return; cancelled = true; end(); o.onCancel(); playerClosed({ watched: false, meta: o.meta, at: location.hash }); o.after?.(); }
   return {
     get cancelled() { return cancelled || (gone && !handed); },

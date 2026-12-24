@@ -55,7 +55,10 @@ const app = document.getElementById('app')!;
 // (A resize observer that had more to tell in one frame is the browser's own notice, not a fault: never shown.)
 window.addEventListener('error', (e) => { if (/^ResizeObserver loop/.test(String(e.message))) return; console.error(e.error ?? e.message); toast(String(e.error?.message ?? e.message), 'error', 6000); });
 window.addEventListener('unhandledrejection', (e) => { const r = (e as PromiseRejectionEvent).reason; console.error(r); toast(String(r?.message ?? r), 'error', 6000); });
-let current: (HTMLElement & { dispose?: () => void }) | null = null; let currentKey = ''; let shownPath = ''; const scrolls = new Map<string, [number, number]>(); let noted = '';
+/** A page. `unready`: it is still being fetched, there is nothing in it yet; left then, it is let go, not kept — what it was
+ *  about to draw would only be in the way of the place he went to. */
+type Page = HTMLElement & { dispose?: () => void; unready?: () => boolean };
+let current: Page | null = null; let currentKey = ''; let shownPath = ''; const scrolls = new Map<string, [number, number]>(); let noted = '';
 
 /** A failed page's «Report this»: the bug report filled with the failure (views/bugReport.ts, loaded then). */
 const reportBtn = (e: unknown): HTMLElement => h('button', { type: 'button', class: 'btn text kt-report-this', onclick: () => void import('./views/bugReport').then((m) => m.reportError(e)) }, t('bugRepThis'));
@@ -68,10 +71,10 @@ function frame(): HTMLElement[] {
   return [h('div', { class: 'view frame' }, h('header', { class: 'topbar' }, top ? null : h('button', { type: 'button', class: 'icon-btn', 'data-icon': 'back', 'aria-label': t('back'), onclick: () => void backNav().then((m) => m.leavePlace()) }, icon('back')), h('div', { class: 'title' }, h('span', null, top ? t(d[2] as 'navDownloads') : ''))),
     tabs ? h('div', { class: 'frame-tabs', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')) : null, h('div', { class: 'body' }, spin))];
 }
-function lazyView(make: () => Promise<HTMLElement & { dispose?: () => void }>): HTMLElement & { dispose?: () => void } {
-  const shell = h('div', { class: 'view' }, ...frame()) as HTMLElement & { dispose?: () => void };
-  let inner: (HTMLElement & { dispose?: () => void }) | null = null; let gone = false;
-  shell.dispose = () => { gone = true; inner?.dispose?.(); };
+function lazyView(make: () => Promise<Page>): Page {
+  const shell = h('div', { class: 'view' }, ...frame()) as Page;
+  let inner: Page | null = null; let gone = false;
+  shell.dispose = () => { gone = true; inner?.dispose?.(); }; shell.unready = () => !inner || !!inner.unready?.();
   void make().then((el) => { if (gone) { el.dispose?.(); return; } inner = el; shell.replaceChildren(el); }).catch((e) => { console.error(e); shell.replaceChildren(h('div', { class: 'center' }, h('p', null, String((e as Error)?.message ?? e)), reportBtn(e))); });
   return shell;
 }
@@ -211,7 +214,7 @@ const destOf = sectionOfRoute;
    chip, a row's «See all» —, and a link that names a file to bring into view («Show in folder»). A link into another
    section is a visit: the page that section's own tab was left on stays put away meanwhile, whatever tabs are chosen
    during the visit (SIDE; elsewhere it is made anew at its place). */
-interface Kept { path: string; el: HTMLElement & { dispose?: () => void }; scroll: number; spots: [Element, number, number][] }
+interface Kept { path: string; el: HTMLElement & { dispose?: () => void; /** Where it stands, told in its own way: how to stand there again. */ spot?: () => () => void }; scroll: number; spots: [Element, number, number][]; again?: () => void }
 const kept = new Map<string, Kept>();
 /** The page a link was tapped on in the same tab (a list, under the show or the download opened from it), kept the same
  *  way — one for each tab —, so Back is instant, in place, its rows as far along as they were. */
@@ -220,10 +223,13 @@ const UNDER: Route['name'][] = ['anime', 'tv', 'downloads', 'manga', 'mangaPage'
 /** The sections whose pages may stand side by side (a list under its show, and one put away). */
 const SIDE = ['anime', 'tv', 'downloads', 'manga'];
 const drop = (m: Map<string, Kept>, k: string, but?: HTMLElement): void => { const x = m.get(k); if (!x) return; m.delete(k); if (x.el !== but) { x.el.dispose?.(); x.el.remove(); } };
+/** What was scrolled since the last page came: only these are asked where they stand when it is put away (every element of
+ *  a page of thousands was). */
+const moved = new Set<Element>(); document.addEventListener('scroll', (e) => { if (e.target instanceof Element) moved.add(e.target); }, { capture: true, passive: true });
 /** The page in front put away as it is, for `m` to give back. */
 function keep(m: Map<string, Kept>, k: string, path: string, el: Kept['el']): void {
-  const spots: Kept['spots'] = []; for (const x of el.querySelectorAll('*')) { const y = x.scrollTop, z = x.scrollLeft; if (y || z) spots.push([x, y, z]); }
-  drop(m, k, el); m.set(k, { path, el, scroll: window.scrollY, spots }); el.remove();
+  const spots: Kept['spots'] = []; for (const x of moved) { if (!el.contains(x)) continue; const y = x.scrollTop, z = x.scrollLeft; if (y || z) spots.push([x, y, z]); }
+  drop(m, k, el); m.set(k, { path, el, scroll: window.scrollY, spots, again: el.spot?.() }); el.remove();
 }
 /** Anime's screen code and Discover's rows fetched ahead (views/animeDiscover prefetchDiscover): once a start-up, and
  *  not while Anime is open (its screens ask for what they show themselves). */
@@ -231,7 +237,7 @@ let animeWarm = false;
 const warmAnime = (): void => { if (animeWarm || destOf(parseRoute()) === 'anime' || !getSettings().addons.includes('anime') || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return; animeWarm = true; void import('./views/anime').then(() => import('./views/animeDiscover')).then((m) => m.prefetchDiscover()).catch(() => { animeWarm = false; }); };
 function goTab(dest: string, root: string): void {
   // (The open place tapped again on a phone: to its top, its tab, its start — ui/placeAgain.ts; not when a link has left it while that was being fetched.)
-  if (!isPc() && current && destOf(parseRoute()) === dest) void import('./ui/placeAgain').then((m) => { if (destOf(parseRoute()) === dest) m.again(dest, root, current); }); else openTab(dest, root);
+  if (!isPc() && current && destOf(parseRoute()) === dest) void import('./ui/placeAgain').then((m) => { if (destOf(parseRoute()) === dest) m.again(dest, root, current); }); else { openTab(dest, root); /* (Seen as taken at once, before the page it leaves is put away.) */ markNav(parseRoute()); }
 }
 function markNav(r: Route): void {
   const dest = destOf(r);
@@ -268,14 +274,14 @@ function mountInner(route: Route): void {
   const was = prevRoute ? leftPath() : shownPath; if (current && noted !== was) scrolls.set(was, [window.scrollY, current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0]); noted = '';
   const path = (shownPath = location.hash.replace(/^#/, '') || '/'); const dest = destOf(route); const how = lastMove();
   if (current && prevRoute && path !== was) {
-    const pd = destOf(prevRoute); const asked = prevRoute.name === 'pick' || prevRoute.name === 'openWith';
+    const pd = destOf(prevRoute); const asked = prevRoute.name === 'pick' || prevRoute.name === 'openWith', bare = !!current.unready?.();
     // Leaving a tab: its screen kept (not torn down) to come back to — not one only visited, while the tab's own is kept —;
-    // a list under what was opened from it kept as well; otherwise replaced.
-    if (pd !== dest && !asked && !(how === 'pop' && kept.has(pd))) keep(kept, pd, was, current);
-    else if (pd === dest && how === 'push' && UNDER.includes(prevRoute.name)) keep(under, pd, was, current);
+    // a list under what was opened from it kept as well; otherwise replaced, and so is a page that never came.
+    if (pd !== dest && !asked && !bare && !(how === 'pop' && kept.has(pd))) keep(kept, pd, was, current);
+    else if (pd === dest && how === 'push' && !bare && UNDER.includes(prevRoute.name)) keep(under, pd, was, current);
     else { current.dispose?.(); current.remove(); }
   } else { current?.dispose?.(); current?.remove(); }
-  closeSheets();
+  moved.clear(); closeSheets();
   // (Files kept while it was choosing: the bottom bar it hides belongs to the place in front now, and hides again with it.)
   document.documentElement.classList.remove('files-selecting');
   // (Come to by a link or by Back, or a tab chosen on a visit: what the section's own tab was left on stays put away. Both
@@ -287,7 +293,7 @@ function mountInner(route: Route): void {
     for (const m of [kept, under]) if (m.get(dest) === back) m.delete(dest);
     if (!aside) drop(kept, dest); current = back.el; app.appendChild(current); window.dispatchEvent(new Event('kt:returned'));
     if (current.querySelector('.files-selbar.phone-sel:not([hidden])')) document.documentElement.classList.add('files-selecting');
-    requestAnimationFrame(() => { window.scrollTo(0, back.scroll); for (const [x, y, z] of back.spots) { x.scrollTop = y; x.scrollLeft = z; } });
+    requestAnimationFrame(() => { window.scrollTo(0, back.scroll); for (const [x, y, z] of back.spots) { x.scrollTop = y; x.scrollLeft = z; } back.again?.(); });
     markNav(route); return;
   }
   if (!aside) drop(kept, dest);

@@ -33,7 +33,7 @@ const drawn = (): void => shown?.renderGrid();
 const reread = (): void => void shown?.refresh();
 
 export function libraryView(): HTMLElement {
-  let offPending: (() => void) | undefined;
+  let offPending: (() => void) | undefined, offDownloads: (() => void) | undefined, gone = false;
   let books: Book[] = [];
   let query = '';
   // (The words asked for, in their search form — harakat, hamza and letter variants, accents and case aside;
@@ -114,7 +114,7 @@ export function libraryView(): HTMLElement {
   const downloadsBtn = iconButton('download', t('downloads'), () => void import('../ui/downloadsheet').then((m) => m.downloadsSheet())); downloadsBtn.classList.add('tool-btn', 'downloads-btn');
   { const count = h('span', { class: 'count', hidden: true }); downloadsBtn.append(count);
     // (At the start nothing runs yet — main.ts takes the kept ones up again a moment later —, so its 13 KB wait too.)
-    setTimeout(() => void import('../downloads').then(({ downloadsNow, onDownloads }) => { const refresh = () => { const n = downloadsNow().filter((d) => d.state === 'running').length; count.hidden = !n; count.textContent = localDigits(n); downloadsBtn.classList.toggle('busy', n > 0); }; refresh(); const off = onDownloads(() => { if (!downloadsBtn.isConnected) { off(); return; } refresh(); }); }), performance.now() < 4000 ? 2600 : 0); }
+    setTimeout(() => void import('../downloads').then(({ downloadsNow, onDownloads }) => { if (gone) return; const refresh = () => { const n = downloadsNow().filter((d) => d.state === 'running').length; count.hidden = !n; count.textContent = localDigits(n); downloadsBtn.classList.toggle('busy', n > 0); }; refresh(); offDownloads = onDownloads(refresh); }), performance.now() < 4000 ? 2600 : 0); }
   let markIncognito = (): void => undefined;
   const browseBtn = iconButton('globe', t('sources'), () => navigate('/sources')); browseBtn.classList.add('tool-btn', 'browse-btn');
   // (A red mark on the Browse button while something new waits at the sources — new chapters or volumes.)
@@ -1351,7 +1351,7 @@ export function libraryView(): HTMLElement {
   const me = { renderGrid: () => renderGrid(), refresh: () => refresh() }; shown = me;
   (root as HTMLElement & { dispose?: () => void }).dispose = () => {
     if (shown === me) shown = null;
-    offPending?.(); document.removeEventListener('keydown', onKeys); offSettings(); offBack(); clearTimeout(searchTimer); offBusy(); window.removeEventListener('kr:books', booksChanged); clearTimeout(booksTimer);
+    gone = true; offPending?.(); offDownloads?.(); document.removeEventListener('keydown', onKeys); offSettings(); offBack(); clearTimeout(searchTimer); offBusy(); window.removeEventListener('kr:books', booksChanged); clearTimeout(booksTimer);
     document.removeEventListener('kr:command', onCommand); window.removeEventListener('kr:library', onAsk);
     for (const ev of ['dragend', 'drop', 'pointerup', 'touchend', 'touchcancel'] as const) document.removeEventListener(ev, endDrag);
   };

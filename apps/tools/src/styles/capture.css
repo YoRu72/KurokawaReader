@@ -205,7 +205,7 @@ html.pc .cap-fg-preview { max-height: 46vh; }
 .cap-settings > summary::-webkit-details-marker { display: none; }
 .cap-settings > summary svg { width: 18px; height: 18px; }
 .cap-settings[open] > summary { margin-bottom: 6px; }
-.cap-settings > *:not(summary) + *:not(summary) { margin-top: 8px; }
+html .cap-settings > :not(summary):where(:nth-child(n + 3)) { margin-top: 8px; }
 /* (Every target at least 40 px, the small buttons too.) */
 .cap-view .btn.small, .cap-settings-sheet .btn.small, .cap-gridtool .btn.small, .cap-res-sheet .btn.small, .cap-viewer .btn.small, .cap-map-tip .btn.small { min-height: 40px; height: auto; }
 

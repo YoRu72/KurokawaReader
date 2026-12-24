@@ -1,6 +1,6 @@
 // Settings of the Manga section: what one reads in and how works are named, what is shown and what is always left out, the
 // extensions, and the room it takes. The rare ones stand under «More». Each has its own words and says how it stands; the
-// reader's own settings are in the reader. (What holds for the whole app — the lock, DNS over HTTPS — is only led to.)
+// reader's own settings are in the reader, the two most looked for here too: whether taps turn pages, whether pages slide. (What holds for the whole app — the lock, DNS over HTTPS — is only led to.)
 import { formatBytes, getLang, t } from '../../i18n';
 import { nativePlatform } from '../../native';
 import { linked } from '../../anilist';
@@ -10,6 +10,7 @@ import { offerUndo } from '../../ui/undo';
 import { confirmSheet } from '../../ui/askFirst';
 import { clearPictures, PICTURE_CAPS, picturesMax, picturesSize, setPicturesMax } from '../../manga/covers';
 import { overMobile, setOverMobile } from '../../manga/fill';
+import { clearQuick, mangaSizes, quickSize, worksKept, type Kinds } from '../../manga/tidy';
 import { mangaEngine } from '../../manga/engine';
 import { hostOf } from '../../manga/extList';
 import { jobsNative } from '../../manga/jobsNative';
@@ -20,6 +21,7 @@ import { adultOn, alwaysOut, hasSwitch, onPolicyChange, setAdult, setAlwaysOut, 
 import { DATABASES } from '../../manga/moreVoices';
 import { dataOn, mangaPrefs, readingLangs, setMangaPrefs } from '../../manga/prefs';
 import { LEFT_OUT_TYPES, type LeftOutType } from '../../manga/query';
+import { readerPrefs, setReaderPrefs, setTapping, tapping } from '../../manga/readerPrefs';
 import { forgetKnown } from '../../manga/siteCheck';
 import { findTags } from '../../manga/tagFind';
 import { tagName } from '../../manga/tags';
@@ -77,9 +79,13 @@ function dataSheet(done: () => void): void {
 
 /** Fills the card of the settings page; answers how to let it go. */
 export function mangaSettings(box: HTMLElement): () => void {
-  styles(); let more = false, room: { n: number; bytes: number } | null = null, gone = false; const host = h('div', { class: 'mgs-set' }); box.replaceChildren(host);
+  styles(); let more = false, room: { n: number; bytes: number } | null = null, kinds: Kinds | null = null, quick: number | null = null, works = 0, renewing = '', gone = false; const host = h('div', { class: 'mgs-set' }); box.replaceChildren(host);
   const outLine = (): string => { const o = alwaysOut(), may = new Set(tagsNow().map((x) => x.id)); const l = [...o.types.map(typeName), ...o.tags.filter((id) => may.has(id)).map((id) => tagName(id, getLang())), ...(o.people ?? [])]; return l.length ? l.slice(0, 4).map(iso).join(' · ') + (l.length > 4 ? ` +${num(l.length - 4)}` : '') : t('mgsOutNone'); };
-  const measure = (): void => { void picturesSize().then((x) => { if (gone) return; room = x; draw(); }).catch(() => undefined); };
+  const measure = (): void => { works = worksKept(); void picturesSize().then((x) => { if (gone) return; room = x; draw(); }).catch(() => undefined); void quickSize().then((x) => { if (gone) return; quick = x; draw(); return mangaSizes().then((y) => { if (gone) return; kinds = y; draw(); }); }).catch(() => undefined); };
+  const renew = async (): Promise<void> => {
+    if (renewing) return; const say = (p: number): void => { renewing = t('mgsRenewNow', { p: num(Math.floor(p * 100)) }); draw(); }; say(0);
+    const n = await import('../../manga/renewFacts').then((m) => m.renewFacts(undefined, { all: say })).catch(() => null); renewing = ''; if (n !== null) toast(t('mgsRenewed', { n: num(n) })); draw();
+  };
   const forget = async (): Promise<void> => {
     if (!(await confirmSheet(t('mgsOutside'), [t('mgsOutsideAsk')], t('mgsForgetThem')))) return; const { keys, undo } = forgetOutside(); const back = await forgetWorks(keys).catch(() => null); draw(); offerUndo(t('mgsCleared'), () => { undo(); void (async () => { await back?.(); })(); draw(); });
   };
@@ -105,14 +111,20 @@ export function mangaSettings(box: HTMLElement): () => void {
       goRow('lock', t('mgsPrivacy'), t('mgsPrivacyHint'), () => navigate('/settings/privacy'), 'privacy'));
     host.replaceChildren(...[
       goRow('globe', t('mgsLangs'), readingLangs(p).map((l) => iso(langName(l))).join(' · '), () => langSheet(draw), 'langs'),
+      // (Each asked before a chapter opens: views/manga/readerAsk.ts.)
+      switchRow(t('mgsAskSource'), t('mgsAskHint'), p.askSource, (on) => setMangaPrefs({ askSource: on }), 'asksource'), switchRow(t('mgsAskLang'), t('mgsAskLangHint'), p.askLang, (on) => setMangaPrefs({ askLang: on }), 'asklang'),
       h('div', { class: 'row', 'data-set': 'titles' }, text(t('animeTitleLang')), pickButton(t('animeTitleLang'), [['preferred', t('mgsTitlesApp')], ['english', t('titleEnglish')], ['romaji', t('titleRomaji')], ['native', t('titleNative')]], p.titles, (v) => setMangaPrefs({ titles: v }), t('close'))),
       linked() ? switchRow(t('mgsAl'), t('mgsAlHint'), p.autoProgress, (on) => setMangaPrefs({ autoProgress: on }), 'al') : null,
       hasSwitch() ? switchRow(t('mgsAdult'), t('mgsAdultHint'), adultOn(), (on) => { setAdult(on); draw(); }, 'adult') : null,
       goRow('eyeOff', t('mgsOut'), outLine(), () => outSheet(draw), 'out'), goRow('puzzle', t('mgsExts'), null, () => navigate('/manga/extensions'), 'exts'), goRow('layers', t('mgsData'), DATABASES.filter((d) => dataOn(d.id)).map((d) => iso(d.name)).join(' · ') || t('mgsOutNone'), () => dataSheet(draw), 'data'), jobsNative() ? goRow('download', t('stgOptions'), downloadsLine(), () => openDownloadOptions(undefined, draw), 'dl') : null, goRow('import', t('mbkTitle'), t('mbkSetHint'), () => navigate('/manga/backup'), 'backup'),
-      actRow(t('mgsCovers'), (getLang() === 'ar' ? '\u200f' : '') + [room ? iso(formatBytes(room.bytes)) : '…', t('mgsCoversHint', { size: iso(formatBytes(picturesMax())) })].join(' · '), t('mgsClear'), () => void clearPictures().then(() => { toast(t('mgsCleared')); measure(); }).catch(() => undefined), 'covers', !room?.bytes), rest,
+      switchRow(t('mrTapTurn'), null, tapping(), (on) => setTapping(on, false, true), 'taps'), switchRow(t('mrSlide'), null, readerPrefs().transitions, (on) => { setReaderPrefs({ transitions: on }); }, 'slide'),
+      actRow(t('mgsCovers'), (getLang() === 'ar' ? '\u200f' : '') + [room ? iso(formatBytes(room.bytes)) : '…', t('mgsCoversHint', { size: iso(formatBytes(picturesMax())) })].join(' · '), t('mgsClear'), () => void clearPictures().then(() => { toast(t('mgsCleared')); measure(); }).catch(() => undefined), 'covers', !room?.bytes),
+      actRow(t('mgsQuick'), (getLang() === 'ar' ? '\u200f' : '') + [quick !== null ? iso(formatBytes(quick)) : '…', t('mgsQuickHint')].join(' · '), t('mgsClear'), () => void clearQuick().then(() => { toast(t('mgsCleared')); measure(); }).catch(() => undefined), 'quick', !quick),
+      works ? h('div', { class: 'row', 'data-set': 'kept' }, text(t('mgsLibRoom'), t('mgsLibRoomHint', { c: kinds ? iso(formatBytes(kinds.covers)) : '…', d: kinds ? iso(formatBytes(kinds.library)) : '…' }))) : null,
+      works ? actRow(t('mgsRenew'), renewing || t('mgsRenewHint'), t('mgsRenewGo'), () => void renew(), 'renew', !!renewing || navigator.onLine === false) : null, rest,
     ].filter((x): x is HTMLElement => !!x));
     if (at) host.querySelector<HTMLElement>(`[data-set="${at}"]`)?.focus({ preventScroll: true });
   }
-  draw(); measure(); const off = onPolicyChange(draw), told = new AbortController(); for (const e of ['kt-manga-lib', 'kt-manga-prefs']) window.addEventListener(e, () => { if (!document.querySelector('.sheet')) draw(); }, { signal: told.signal });
+  measure(); draw(); const off = onPolicyChange(draw), told = new AbortController(); for (const e of ['kt-manga-lib', 'kt-manga-prefs']) window.addEventListener(e, () => { if (!document.querySelector('.sheet')) draw(); }, { signal: told.signal });
   return () => { gone = true; off(); told.abort(); };
 }

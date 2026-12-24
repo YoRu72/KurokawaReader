@@ -82,7 +82,7 @@ export async function summary(path: string, o: { rows?: number; folders?: number
 }
 /** The phone's own walk (minutes on a full one), kept for the lists opened after it; each walk made anew takes its place. */
 const walks = new Map<string, { at: number; r: Report }>(); const KEPT = 10 * 60_000;
-export const keepWalk = (path: string, r: Report): void => { walks.set(path, { at: Date.now(), r }); };
+export const keepWalk = (path: string, r: Report): void => { for (const [k, w] of walks) if (Date.now() - w.at >= KEPT) walks.delete(k); walks.set(path, { at: Date.now(), r }); };
 export const lastWalk = (path: string): Report | null => { const w = walks.get(path); return w && Date.now() - w.at < KEPT ? w.r : null; };
 export const about = (sure: boolean, text: string): string => (sure ? text : `≈ ${text}`);
 /** Where a file is, as a person says it: its storage's name at its top, else the folders under it. */

@@ -30,6 +30,8 @@ export function settingsView(): HTMLElement {
     h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/')), h('div', { class: 'title' }, t('settings'))),
     body);
   const s = getSettings();
+  // (What the page listens to, let go as it is left: waiting for the next event instead kept the whole page until one came.)
+  let left = false; const offs: (() => void)[] = []; const whileHere = (off: () => void): void => { if (left) off(); else offs.push(off); };
 
   // Language & direction
   const langs: [LangPref, string][] = [['system', `${t('langSystem')} · ${LANGS.find(([c]) => c === systemLang())?.[1] ?? 'English'}`], ...LANGS];
@@ -101,7 +103,7 @@ export function settingsView(): HTMLElement {
   body.append(appearance);
   // (An Undo or Redo of the options' history — the bar atop the reader options below, Ctrl+Z — may take back a style or
   // a book page chosen here: drawn again as they now are.)
-  const offApplied = onApplied(() => { if (!appearance.isConnected) { offApplied(); return; } renderAppearance(); });
+  whileHere(onApplied(() => { if (appearance.isConnected) renderAppearance(); }));
 
   // Fonts: samples + custom fonts
   const fontsCard = h('section', { class: 'card' });
@@ -223,7 +225,7 @@ export function settingsView(): HTMLElement {
       const paint = (u: typeof import('../sources/updates')) => { last.textContent = u.checkedLine(Number(localStorage.getItem('kr.sources.checkedAt') ?? 0)); btn.disabled = u.isChecking(); };
       void import('../sources/updates').then((u) => {
         paint(u);
-        const off = u.onUpdatesChanged(() => { if (!card.isConnected) { off(); return; } paint(u); });
+        whileHere(u.onUpdatesChanged(() => paint(u)));
         btn.addEventListener('click', async () => {
           btn.disabled = true; track.hidden = false; bar.style.width = '0%'; status.textContent = t('srcChecking');
           try {
@@ -417,7 +419,7 @@ export function settingsView(): HTMLElement {
     body.append(h('section', { class: 'card' }, h('h3', null, t('vocabulary')), h('p', null, t('vocabularyBody')),
       h('label', { class: 'row' }, h('span', { class: 'label' }, t('vocabSave')), h('span', { class: 'switch' }, cb, h('i'))),
       h('div', { class: 'row', style: { gap: '10px', alignItems: 'center' } }, h('button', { class: 'btn small primary', type: 'button', onclick: vocabSheet }, icon('books'), t('openVocabulary')), count)));
-    draw(); onVocabChange(draw);
+    draw(); whileHere(onVocabChange(draw));
   }
 
   // Updates
@@ -497,7 +499,7 @@ export function settingsView(): HTMLElement {
     nav.append(h('button', { type: 'button', class: 'chip small', 'data-sec': card.id, onclick: () => { if (pc()) { showSec(card.id); return; } card.classList.remove('collapsed'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, h('span', null, title.textContent ?? '')));
   });
   // (Back with a search typed: the search emptied first, every section shown again — then Back leaves Settings.)
-  const offBack = onBack(() => { if (!root.isConnected) { offBack(); return false; } if (!search.value) return false; search.value = ''; search.blur(); applySearch(); return true; });
+  whileHere(onBack(() => { if (!root.isConnected || !search.value) return false; search.value = ''; search.blur(); applySearch(); return true; }));
   const titled = cards.filter((c) => c.querySelector(':scope > h3'));
   const updOn = () => followedNow || extNow;
   const shown = () => titled.filter((c) => c !== updCard || updOn());
@@ -553,12 +555,15 @@ export function settingsView(): HTMLElement {
   if (typed?.lang === getLang()) { search.value = typed.q; openBefore = typed.open; }
   typed = null;
   applySearch();
-  (root as HTMLElement & { dispose?: () => void }).dispose = () => { if (search.value.trim() && location.hash.startsWith('#/settings')) typed = { q: search.value, lang: getLang(), open: openBefore }; };
+  (root as HTMLElement & { dispose?: () => void }).dispose = () => {
+    if (search.value.trim() && location.hash.startsWith('#/settings')) typed = { q: search.value, lang: getLang(), open: openBefore };
+    left = true; for (const f of offs.splice(0)) f();
+  };
   void import('../sources/updates').then((u) => {
     extNow = u.installedExtCount() > 0; applySearch();
     const set = (n: number) => { const on = n > 0; if (on === followedNow) return; followedNow = on; applySearch(); };
     void u.followedCount().then((n) => { followedNow = false; set(n); }).catch(() => undefined);
-    const off = u.onFollowedChanged((n) => { if (!root.isConnected) { off(); return; } set(n); });
+    whileHere(u.onFollowedChanged(set));
   }).catch(() => undefined);
   return root;
 }

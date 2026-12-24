@@ -15,7 +15,7 @@ import type { Sounds } from './sound';
 import { soundsOf } from './sound';
 import { wordOf } from './tagFind';
 import { tagName } from './tags';
-import { wordsShown } from './policy';
+import { inOneGo, wordsShown } from './policy';
 import { shownTitle } from './titles';
 import type { Lang, LibraryEntry, Work } from './types';
 
@@ -110,11 +110,14 @@ export interface ShelfIn {
 }
 /** The reader's own score, when the tracker's entry carries one. */
 const own = (e: LibraryEntry): number | undefined => (e.al as { score?: number } | undefined)?.score || undefined;
+/** (Which of its names is shown is weighed among all of them: once for a work, as long as it is asked for the same way.) */
+const titled = new WeakMap<Work, { of: Work['titles']; how: string; title: string }>();
 export function shelfRows(o: ShelfIn): ShelfRow[] {
+  const how = JSON.stringify(o.title ?? null), named = (w: Work): string => { let x = titled.get(w); if (!x || x.how !== how || x.of !== w.titles) titled.set(w, (x = { of: w.titles, how, title: shownTitle(w, { origin: w.origin, ...o.title }) })); return x.title; };
   const names = new Map(o.cats.map((c) => [c.id, c.name]));
   const rows = o.entries.map((entry): ShelfRow => {
     const w = entry.work, info = o.infos.get(entry.workKey) ?? {}; const total = info.total ?? w.chapters ?? 0, unread = Math.min(total, info.unread ?? Math.max(0, total - entry.readKeys.length));
-    const sources = [...new Set(w.sourceRefs.map((r) => r.sourceId))]; const src = sources.map((id) => o.source?.(id)); const title = shownTitle(w, { origin: w.origin, ...o.title }); let words: string | undefined, syn: string | undefined, heard: Sounds | undefined;
+    const sources = [...new Set(w.sourceRefs.map((r) => r.sourceId))]; const src = sources.map((id) => o.source?.(id)); const title = named(w); let words: string | undefined, syn: string | undefined, heard: Sounds | undefined;
     const kinds = kindsOf(w), sourceNames = src.map((s) => s?.name ?? '').filter(Boolean);
     // (His own word for it, else the one its chapters were counted in.)
     const lang = entry.lang ?? (info.total ? info.lang : undefined);
@@ -167,7 +170,7 @@ export interface Shelf { tabs: Tab[]; /** Works shown, each counted once; and in
 /** The works as they stand on the shelf. Those that may not be shown (18+ switched off) are not in any number either.
  *  `''` is a tab only when a work is in no category, or when there are no categories. */
 export function shelve(rows: readonly ShelfRow[], p: ShelfPrefs, cats: readonly Category[], o: { q?: string; show?: (w: Work) => boolean } = {}): Shelf {
-  const show = o.show ?? ((w: Work): boolean => mayKeep(w)); const here = rows.filter((r) => show(r.entry.work)); const q = o.q ? shelfQuery(o.q) : null, ear = o.q ? shelfSound(o.q) : null; const near = new Set<ShelfRow>();
+  const show = o.show ?? ((w: Work): boolean => mayKeep(w)); const here = inOneGo(() => rows.filter((r) => show(r.entry.work))); const q = o.q ? shelfQuery(o.q) : null, ear = o.q ? shelfSound(o.q) : null; const near = new Set<ShelfRow>();
   const hit = here.filter((r) => passes(r, p) && (!q || q(r) || (!!ear?.(r) && !!near.add(r)))); const known = new Set(cats.map((c) => c.id)); const by = new Map<string, ShelfRow[]>(cats.map((c) => [c.id, []])); const loose: ShelfRow[] = [];
   for (const r of hit) { let n = 0; for (const c of r.entry.category) { const l = by.get(c); if (l) { l.push(r); n++; } } if (!n) loose.push(r); }
   // (Found by its letters first, by its sound after.)

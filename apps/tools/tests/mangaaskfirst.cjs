@@ -1,0 +1,64 @@
+// node tests/mangaaskfirst.cjs: «Always ask for the source» and «… for the language» (src/manga/askFirst.ts), pure: when
+// there is something to ask, the rows and their order, that nothing moves while more comes, what the next chapter is when
+// one extension is kept to, and reading on that way (readRun.ts) over a made-up net: a picture that dies is not taken from
+// another extension, and a file of another one is not opened. The sheet itself: tests/mangaasksource.cjs.
+const path = require('node:path'); const esb = require('esbuild'); const SRC = path.join(__dirname, '..', 'src', 'manga');
+const store = new Map(); globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }; globalThis.window ??= new EventTarget();
+let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
+const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringify(want), { got, want });
+(async () => {
+  const out = await esb.build({ stdin: { contents: `export * from './chapters'; export * from './askFirst'; export * from './nextUp'; export * from './readRun'; export { PageError } from './chapterPages'; export { uploadsOf } from './workRows'; export { mangaPrefs, setMangaPrefs } from './prefs';`, resolveDir: SRC, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'error' });
+  const C = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+  const nums = (rs) => rs.flatMap((r) => (Array.isArray(r) ? Array.from({ length: r[1] - r[0] + 1 }, (_, i) => r[0] + i) : [r]));
+  const L = (id, lang, numbers, o = {}) => ({ sourceId: id, lang, title: 'Foo', edition: 'main', chapters: nums(numbers).map((n) => ({ name: `Chapter ${n}`, number: n, url: `/${id}/${lang}/${n}`, ...(o.group ? { scanlator: o.group } : {}), ...(o.pages ? { pages: o.pages } : {}), ...(o.locked ? { access: 'locked' } : {}) })) });
+  const T = (...lists) => C.buildChapters({ lists }); const row = (t, n) => t.rows.find((r) => r.number === n);
+  const now = (key, o = {}) => ({ key, lang: 'en', groups: [], edition: 'main', ...o }); const at = (w) => w.releases[0].places.map((p) => p.sourceId).join('+');
+  const by = (t, n, l = 'en') => C.uploadsOf(C.waysToRead(row(t, n), t.rows, now(`n:${n}`, { lang: l }))); const all = (t, n, ...langs) => langs.map((lang) => ({ lang, ways: by(t, n, lang) }));
+
+  /* ---- the two switches ---- */
+  same('both are off to begin with', [C.mangaPrefs().askSource, C.mangaPrefs().askLang], [false, false]); C.setMangaPrefs({ askSource: true }); same('one on, the other as it was', C.asksOf(C.mangaPrefs()), { source: true, lang: false }); C.setMangaPrefs({ titles: 'english' }); same('… and it stays with another setting changed', C.mangaPrefs().askSource, true); C.setMangaPrefs({ askSource: false });
+
+  /* ---- is there anything to ask ---- */
+  const S = { source: true, lang: false }, G = { source: false, lang: true }, B = { source: true, lang: true };
+  const two = T(L('A', 'en', [[1, 5]], { group: 'Dock' }), L('B', 'en', [[1, 5]], { group: 'Quay' }), L('E', 'es', [[1, 5]])), lone = T(L('A', 'en', [[1, 5]])), pair = T(L('A', 'en', [[1, 5]]), L('E', 'es', [[1, 5]]));
+  same('two extensions in his language', C.toAsk(S, all(two, 2, 'en', 'es'), 'en', true), 'yes'); same('… nothing to wait for either', C.toAsk(S, all(two, 2, 'en', 'es'), 'en', false), 'yes');
+  same('one extension, others still answer: not known yet', C.toAsk(S, all(lone, 2, 'en'), 'en', false), 'wait'); same('… everybody has answered: nothing to ask', C.toAsk(B, all(lone, 2, 'en'), 'en', true), 'no');
+  same('one in his language, one in another: the source alone is not asked', C.toAsk(S, all(pair, 2, 'en', 'es'), 'en', true), 'no'); same('… the language is', C.toAsk(G, all(pair, 2, 'en', 'es'), 'en', true), 'yes'); same('… and both are', C.toAsk(B, all(pair, 2, 'en', 'es'), 'en', true), 'yes');
+  same('two extensions, one language: the language alone is not asked', C.toAsk(G, all(two, 2, 'en'), 'en', true), 'no'); same('one upload in two extensions is still a choice', C.toAsk(S, all(T(L('A', 'en', [1], { group: 'Dock', pages: 9 }), L('B', 'en', [1], { group: 'Dock', pages: 9 })), 1, 'en'), 'en', true), 'yes');
+
+  const kinds = T(L('A', 'es', [[1, 5]]), L('B', 'es-419', [[1, 5]]), L('C', 'es-419', [[1, 5]])), some = T(L('A', 'en', [[1, 5]]), L('Z', 'all', [[1, 5]]), L('E', 'fr', [[1, 5]])), ids = (l) => l.flatMap((x) => x.ways.flatMap((u) => u.spots.map((s) => s.sourceId))).sort().join('');
+  const shares = (l, lang, mine) => { const s = C.sharesOf(l, lang, mine); return [ids(s.his), ids(s.rest)]; }; const own = (t, ...langs) => all(t, 2, ...langs).map((x) => ({ ...x, ways: x.ways.filter((u) => u.lang === x.lang) })); let l = own(kinds, 'es', 'es-419');
+  same('his language as it is spoken elsewhere: counted, and in the list', [C.toAsk(S, l, 'es', true), shares(l, 'es', ['es'])], ['yes', ['ABC', '']]); l = own(some, 'en', 'und', 'fr'); same('… one for all languages: the same', [C.toAsk(S, l, 'en', true), shares(l, 'en', ['en'])], ['yes', ['AZ', '']]);
+  l = own(two, 'en', 'es'); same('his first language came after another was shown: each has its own place', shares(l, 'es', ['en', 'es']), ['AB', 'E']); same('… it is not there yet', shares(l.slice(1), 'es', ['en', 'es']), ['', 'E']); same('… his second came after the third', shares(l, 'es', ['ar', 'en', 'es']), ['', 'ABE']);
+
+  /* ---- the rows ---- */
+  const many = T(L('A', 'en', [[1, 9]], { group: 'Dock', pages: 20 }), L('B', 'en', [[1, 9]], { group: 'Dock', pages: 20 }), L('C', 'en', [[1, 9]], { group: 'Quay', pages: 21 })), ups = by(many, 5), said = (rows) => rows.map((r) => `${r.spot.sourceId}${r.kept ? '*' : ''}${r.before ? '!' : ''}`);
+  same('each extension of each upload is a row, the best first', said(C.rowsOf(ups)), ['A', 'B', 'C']); same('what is on the device first, the one of the last time marked', said(C.rowsOf(ups, { kept: (s) => s.sourceId === 'C', last: { lang: 'en', groups: ['Dock'], source: 'B' } })), ['C*', 'A', 'B!']);
+  same('the last time in another language: no mark', said(C.rowsOf(ups, { last: { lang: 'es', groups: ['Dock'], source: 'B' } })), ['A', 'B', 'C']); const rows = C.rowsOf(ups), id = (l) => l.map((r) => r.id[0]).join('');
+  same('more came: what stands stays, the new one goes under it', id(C.standing(rows, [rows[2].id, rows[0].id])), 'CAB'); same('one that is gone leaves no hole', id(C.standing(rows.slice(1), rows.map((r) => r.id))), 'BC');
+  same('his first language', C.tongueOf(['es', 'en'], [undefined, 'en', 'ar']), { lang: 'en', at: 0 }); same('… his second', C.tongueOf(['es', 'ar'], ['en', 'ar']), { lang: 'ar', at: 1 }); same('… none of his', C.tongueOf(['es'], ['en']), { lang: 'es', at: -1 }); same('… a kind of his', C.tongueOf(['es', 'pt-BR'], ['pt']), { lang: 'pt-BR', at: 0 });
+  same('one row is that extension and no other', C.waysAt(C.waysToRead(row(many, 5), many.rows, now('n:5')), 'B').map((w) => [at(w), w.releases[0].id]), [['B', 'B|/B/en/5']]);
+
+  /* ---- reading on from one extension ---- */
+  const say = (o) => (o.kind === 'chapter' ? `${o.row.number}@${at(o.ways[0])}${o.change.without ? ` ~${o.change.without.rows.map((r) => r.number)}` : ''}` : o.kind === 'source' ? `${o.row.number}? ${[...new Set(o.ways.map(at))].sort()}${o.later ? ` later ${o.later.row.number}@${at(o.later.ways[0])}` : ''}` : o.kind);
+  const gaps = T(L('A', 'en', [1, 2, 3, 6, 7]), L('B', 'en', [[1, 7]], { group: 'Quay' }), L('E', 'es', [[1, 9]])), on = (n, id, dir) => say(C.onwardAt(gaps, now(`n:${n}`, { sourceId: id }), id, {}, dir));
+  same('while it has the next one that is it', on(1, 'A'), '2@A'); same('it lacks 4: asked, with who has it and where it goes on', on(3, 'A'), '4? B later 6@A'); same('the other one goes on', on(3, 'B'), '4@B'); same('backwards too', on(6, 'A', -1), '5? B later 3@A'); same('nobody has it in his language: as ever', on(7, 'B'), 'language'); same('nothing before the first one', on(1, 'A', -1), 'end');
+  const last = C.onwardAt(T(L('A', 'en', [1, 2]), L('B', 'en', [1, 2, 3])), now('n:2'), 'A'); same('it stops here for good: asked, nothing later', say(last), '3? B');
+  const extra = T(L('A', 'en', [1, 2, 3]), L('B', 'en', [1, 2, 2.5, 3], { group: 'Quay' })); same('an extra it does not have is passed over and named', say(C.onwardAt(extra, now('n:2'), 'A')), '3@A ~2.5'); same('… after the last chapter it is asked for', say(C.onwardAt(T(L('A', 'en', [1, 2]), L('B', 'en', [1, 2, 2.5], { group: 'Quay' })), now('n:2'), 'A')), '2.5? B');
+  same('a site for all languages goes on too', say(C.onwardAt(T(L('Z', 'all', [1, 2, 4]), L('B', 'en', [[1, 4]], { group: 'Quay' })), now('n:2'), 'Z')), '3? B later 4@Z');
+  same('a locked one is not one it has', say(C.onwardAt(T(L('A', 'en', [1]), L('A', 'en', [2], { locked: true }), L('B', 'en', [1, 2])), now('n:1'), 'A')), '2? B');
+
+  /* ---- the run that keeps to it ---- */
+  const until = async (f, ms = 4000) => { const t = Date.now(); while (!f() && Date.now() - t < ms) await new Promise((r) => setTimeout(r, 5)); return f(); }; const settle = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+  const dead = new Set(), files = {}; let hold = true, swaps = 0; const table = T(L('A', 'en', [1, 2, 3, 5], { group: 'Dock', pages: 8 }), L('B', 'en', [[1, 5]], { group: 'Dock', pages: 8 }), L('C', 'en', [[1, 5]], { group: 'Quay', pages: 9 }));
+  const make = () => new C.ReadRun({ table: () => table, around: () => ({}), hold: () => hold, addresses: async (id, url) => Array.from({ length: id === 'C' ? 9 : 8 }, (_, i) => `${id}${url}/${i}`), picture: async (src) => { if (dead.has(src[0])) throw new C.PageError('gone'); return new Blob([src]); }, file: async (r, _l, ways) => { const f = files[r.number]; return f && ways.some((w) => w.releases.some((x) => x.places.some((p) => `${p.sourceId}|${p.url}` === f))) ? { count: 8, releaseId: f, read: async () => new Blob(['file']) } : null; }, ahead: () => 'few', run() {}, told() {}, swapped: () => { swaps++; }, read() {} }, 'en');
+  const open = (run, n, id) => run.open(row(table, n), id ? C.waysAt(C.waysToRead(row(table, n), table.rows, now(`n:${n}`)), id) : C.waysToRead(row(table, n), table.rows, now(`n:${n}`))); const show = (run, c, k) => run.seen([run.indexOf(c, k)], 'page');
+  let run = make(); await open(run, 2, 'B'); same('opened from the one he picked', run.sourceOf(run.cur), 'B'); show(run, run.cur, 7); await until(() => run.chapters.length === 2); same('the next one comes from it too', [run.last.row.number, run.sourceOf(run.last), run.last.change], [3, 'B', {}]); run.dispose();
+  run = make(); await open(run, 3, 'A'); show(run, run.cur, 7); await settle(); same('it lacks the next one: nothing is fetched elsewhere', [run.chapters.length, run.wait(1) ?? null, say(run.onward(run.cur, 1))], [1, null, '4? B,C later 5@A']);
+  await run.other(row(table, 4), C.waysAt(run.onward(run.cur, 1).ways, 'C'), 1); same('he picks: read from there, and told', [run.last.row.number, run.sourceOf(run.last), run.last.change.source, run.last.change.lang ?? null], [4, 'C', { from: 'A', to: 'C', lacks: true }, null]); same('… and that one is kept to from there on', say(run.onward(run.last, 1)), '5@C'); run.dispose();
+  dead.add('B'); run = make(); await open(run, 2); same('(its first place: the fuller one)', run.sourceOf(run.cur), 'B'); show(run, run.cur, 0); await until(() => run.cur.pages.pages.filter((p) => p.state === 'error').length > 2); show(run, run.cur, 1); await settle(); /* (looked at, it is asked for once more) */ await until(() => run.cur.pages.pages[1].state === 'error'); await settle(); same('a dead picture is not taken from another extension', [run.cur.pages.pages[1].state, run.sourceOf(run.cur), swaps], ['error', 'B', 0]); run.dispose();
+  hold = false; run = make(); await open(run, 2); show(run, run.cur, 0); await until(() => run.cur.pages.pages[0].state === 'ready'); same('… with the switch off it is, as ever', [run.cur.pages.pages[0].state, run.sourceOf(run.cur)], ['ready', 'A']); run.dispose(); hold = true; dead.clear();
+  files[3] = 'C|/C/en/3'; run = make(); await open(run, 2, 'A'); show(run, run.cur, 7); await until(() => run.chapters.length === 2); same('the file of another extension is not opened by itself', [!!run.last.file, run.sourceOf(run.last)], [false, 'A']); run.dispose(); files[3] = 'A|/A/en/3'; run = make(); await open(run, 2, 'A'); show(run, run.cur, 7); await until(() => run.chapters.length === 2); same('… its own is', !!run.last.file, true); run.dispose();
+
+  console.log(fails ? `${fails} FAILED` : 'ALL OK'); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

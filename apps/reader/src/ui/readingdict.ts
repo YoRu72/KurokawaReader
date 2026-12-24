@@ -5,6 +5,7 @@
 //    else a notice that offers the download (with progress, the result, a way to try again), and the readings in the
 //    open book as soon as it is there;
 //  - dictNeeded(): the same offer inside a sheet (the selection's readings).
+import { whileOn } from './liveon';
 import { h, icon, toast } from './dom';
 import { keepNoticePlaced } from './pill';
 import { t, formatBytes } from '../i18n';
@@ -23,22 +24,6 @@ const stateText = (s: DictState, kind: DictKind): string => {
   if (s.phase === 'ready') return t('dictReady', { size: sz(s.bytes || dictSize(kind)) });
   return t('dictNone', { size: sz(dictSize(kind)) });
 };
-
-/** Listens to the dictionaries for as long as `el` is on the page: let go once it has been, and is not any more
- *  (a panel drawn again leaves its old one behind — it must not go on listening). Those left behind are let go of
- *  when the next one is made, too, and one that never reached the page within a few seconds of being made. */
-const GRACE = 3000; // ms a new one has to reach the page
-const live = new Set<{ el: HTMLElement; off: () => void; seen: boolean; at: number }>();
-function liveSubscribe(el: HTMLElement, fn: (kind: DictKind, s: DictState) => void): void {
-  const now = Date.now();
-  for (const l of [...live]) { if (l.el.isConnected) l.seen = true; else if (l.seen || now - l.at > GRACE) { l.off(); live.delete(l); } }
-  const rec = { el, seen: false, at: now, off: () => {} };
-  rec.off = onDictChange((k, s) => {
-    if (el.isConnected) rec.seen = true; else if (rec.seen || Date.now() - rec.at > GRACE) { rec.off(); live.delete(rec); return; }
-    fn(k, s);
-  });
-  live.add(rec);
-}
 
 /** The buttons for a state: Download / Try again, Cancel, Remove. */
 function actionsFor(kind: DictKind, s: DictState, after?: () => void): HTMLElement[] {
@@ -68,7 +53,8 @@ function dictRow(kind: DictKind, after?: () => void): HTMLElement {
       h('div', { class: 'kr-dict-actions' }, ...actionsFor(kind, s, after)));
   };
   draw(getDictState(kind));
-  liveSubscribe(row, (k, s) => { if (k === kind) draw(s); });
+  // (A panel drawn again leaves its old rows behind: they are held weakly.)
+  whileOn(row, onDictChange, (k, s) => { if (k === kind) draw(s); });
   void refreshDictState(kind).then((s) => { if (row.isConnected && s.phase !== getDictState(kind).phase) draw(s); else draw(getDictState(kind)); });
   return row;
 }

@@ -15,8 +15,12 @@ export function wireScrollEdges(): void {
     const sc = e.target; if (!(sc instanceof HTMLElement)) return;
     due.add(sc); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const all = [...due]; due.clear(); for (const s of all) if (s.isConnected) look(s); });
   }, { capture: true, passive: true });
+  // (Off its top or at it as at the last look, a moment ago: nothing to say, and the boxes above it are not measured
+  // again at every frame of a scroll.)
+  const last = new WeakMap<HTMLElement, { on: boolean; at: number }>();
   const look = (sc: HTMLElement) => {
     if (sc.closest('.sheet')) edgeBelow(sc);
+    const now = performance.now(), off = sc.scrollTop > 0, had = last.get(sc); if (had && had.on === off && now - had.at < 200) return; last.set(sc, { on: off, at: now });
     // (a header right above the scroller; or, for columns scrolling side by side in one box, the header above that box)
     let hd = sc.previousElementSibling; let on = sc.scrollTop > 0; while (hd && away(hd)) hd = hd.previousElementSibling;
     if ((!hd || !hd.matches(HEADS)) && sc.parentElement && Math.abs(sc.parentElement.getBoundingClientRect().top - sc.getBoundingClientRect().top) < 2) { hd = sc.parentElement.previousElementSibling; on = [...sc.parentElement.children].some((c) => c.scrollTop > 0); }

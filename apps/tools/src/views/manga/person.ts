@@ -25,7 +25,7 @@ import { chosenRow } from './chosen';
 import { closeFilters, filtersOpen, openFilters, syncFilters } from './filterPanel';
 import { initials, otherNames, personHead } from './personHead';
 import { waitingSheet } from './waitingSheet';
-import { facts, isPc, iso, kindOf, markCards, num, styles, titleOf, workCard } from './ui';
+import { facts, isPc, iso, kindOf, markCards, num, onLibrary, styles, titleOf, workCard } from './ui';
 
 export type Role = 'any' | 'author' | 'artist';
 type Key = Parameters<typeof t>[0];
@@ -156,11 +156,11 @@ export function render(host: HTMLElement, at = ''): () => void {
   function drawSaid(): void {
     const a = state, busy = !a || a.busy, on = busy && !!a?.total; const lost = !busy && !a!.found && down(a!); /* (How many there are stands on the chip.) */ label.hidden = !busy; label.textContent = !busy ? '' : on ? t('mprLooking') : t('loading'); said.classList.toggle('busy', busy); part.textContent = on ? `${num(a!.asked)} / ${num(a!.total)}` : ''; part.hidden = line.hidden = !busy; part.hidden ||= !on;
     line.classList.toggle('any', !on); const share = on ? Math.round((a!.asked / a!.total) * 100) : 0; fill.style.inlineSize = on ? `${Math.max(4, share)}%` : ''; if (on) line.setAttribute('aria-valuenow', String(share)); else line.removeAttribute('aria-valuenow');
-    const none = a && a.settled && !lost ? silent(a) : [], waits = a ? new Set(a.waiting.map((w) => { try { return new URL(w.url ?? '').host; } catch { return w.id; } })).size : 0; const key = JSON.stringify([none, waits, busy ? 0 : a?.otherLangs]); if (more.dataset.key === key) { said.hidden = label.hidden && more.hidden && !busy; return; } more.dataset.key = key;
+    const none = a && a.settled && !lost ? silent(a) : [], waits = a ? new Set(a.waiting.map((w) => { try { return new URL(w.url ?? '').host; } catch { return w.id; } })).size : 0; const key = JSON.stringify([none, waits, busy ? 0 : a?.otherLangs, busy ? 0 : a?.rest]); if (more.dataset.key === key) { said.hidden = label.hidden && more.hidden && !busy; return; } more.dataset.key = key;
     more.replaceChildren(...[
       waits ? button(t('mgsWaiting', { n: num(waits) }), 'hand', () => waitingSheet(() => sources), 'btn text small mgs-wait-b') : null,
       none.length && !busy ? again(t('mprSilent', { names: none.slice(0, 2).map(iso).join(getLang() === 'ar' ? '، ' : ', ') + (none.length > 2 ? ` +${num(none.length - 2)}` : '') })) : null,
-      a?.otherLangs && !busy ? button(t('mgsOtherLangs'), 'globe', () => handle.askTheRest()) : null,
+      a?.rest && !busy ? button(t('mgsAskRest'), null, () => handle.askTheRest()) : a?.otherLangs && !busy ? button(t('mgsOtherLangs'), 'globe', () => handle.askTheRest()) : null,
     ].filter((x): x is HTMLElement => !!x)); more.hidden = !more.childElementCount; said.hidden = label.hidden && more.hidden && !busy;
   }
   function drawOthers(a: PersonAsking): void {
@@ -206,9 +206,9 @@ export function render(host: HTMLElement, at = ''): () => void {
     if (signal.aborted) return; const was = person.key; state = a; person = a.person; if (was !== person.key) { void drawFollow(); moved(); } draw();
     if (a.settled && !told && a.cards.length) { told = true; head.works(a.cards.slice(0, 60).map((c) => c.work)); void drawFollow(); moved(); }
     if (!about && !a.busy && a.cards.length && saw !== person.key) { saw = person.key; void sawPerson(person, a.cards.every((c) => isAdult(c.work))); }
-  }, { signal, engine: () => engineReady().catch(() => null), query: asked() });
+  }, { signal, engine: () => engineReady().catch(() => null), query: asked(), there: () => view.isConnected });
   draw(); void drawFollow(); void allSources().then(() => { if (!signal.aborted && chosenCount(q)) chosen.update({ ...q, text: '' }); });
-  window.addEventListener('kt-manga-lib', () => { markCards(body); handle.filter(asked()); }, { signal });
+  onLibrary(body, () => { markCards(body); handle.filter(asked()); }, signal);
   if (pc) view.addEventListener('keydown', (e) => { if ((e.key === '/' && !(e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) || (e.key === 'f' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); input.focus(); input.select(); } }, { signal });
   return () => { const panel = filtersOpen(); stop.abort(); handle.stop(); head.stop(); if (panel) closeFilters(); };
 }

@@ -22,7 +22,7 @@ import { onRated } from '../../manga/rating';
 import type { Work, WorkFacts } from '../../manga/types';
 import { buildWorks } from '../../manga/works';
 import { mangaHero } from './hero';
-import { continueCard, isPc, markCards, workCard } from './ui';
+import { continueCard, isPc, markCards, onLibrary, workCard } from './ui';
 
 /** AniList says nothing for so long: the others are asked meanwhile. */
 const PATIENCE = 8000;
@@ -36,7 +36,7 @@ const COUNTRIES: [TypeId, string][] = [['manga', 'ja'], ['manhwa', 'ko'], ['manh
 const GENRES = ['action', 'romance', 'comedy', 'fantasy', 'drama', 'isekai', 'slice-of-life', 'horror', 'mystery', 'psychological', 'sci-fi', 'supernatural', 'sports', 'thriller', 'adventure', 'martial-arts', 'historical', 'school-life', 'music', 'mecha'];
 
 export function render(body: HTMLElement): () => void {
-  const stop = new AbortController(), { signal } = stop; body.classList.add('dc-page', 'mgs-discover');
+  const stop = new AbortController(), { signal } = stop; body.classList.add('dc-page', 'mgs-discover'); const page = body.closest('.view'); page?.classList.add('dc-home');
   const hero = mangaHero(), all = (q: Partial<MangaQuery>) => () => goSearch(query(q));
   const reading = rail(t('mgsContinue'), undefined, { kind: 'cont', count: 3 }), trending = rail(t('mgsTrending'), undefined, { seeAll: all({ sort: 'views7' }) }), popular = rail(t('mgsPopular'), undefined, { seeAll: all({ sort: 'follows', status: ['ongoing'] }) }), fresh = rail(t('mgsNew'), undefined, { seeAll: all({ sort: 'year', status: ['ongoing'] }) }), top = rail(t('tvSortRating'), undefined, { seeAll: all({ sort: 'score' }) });
   const saved = h('div', { class: 'mgs-saved', hidden: true }), country = h('div', { class: 'mgs-country', hidden: true }), genres = rail(t('dcGenres'), undefined, { kind: 'square' }); reading.el.hidden = true; reading.el.classList.add('mgs-reading'); trending.el.classList.add('mgs-ranked'); popular.el.classList.add('mgs-popular'); fresh.el.classList.add('mgs-new'); top.el.classList.add('mgs-top'); genres.el.classList.add('mgs-genres');
@@ -113,9 +113,8 @@ export function render(body: HTMLElement): () => void {
   };
 
   const whole = (): void => { row = ''; if (rows || spare.length) { hero.set([]); for (const [r] of LIST) { r.el.hidden = false; r.loading(); } } rows = null; letGo(); drawReading(); drawSaved(); country.replaceChildren(); drawCountry(); drawGenres(); void load(); };
-  const again = (): void => { drawReading(); hero.marks(); markCards(body); };
   void Promise.all([ready().catch(() => undefined), kept()]).then(() => { if (!signal.aborted) whole(); }); drawReading();
-  window.addEventListener('kt-manga-lib', again, { signal }); window.addEventListener('kt-manga-prefs', () => { if (!signal.aborted) { draw(); row = ''; drawReading(); } }, { signal });
+  onLibrary(body, () => { drawReading(); hero.marks(); markCards(body); }, signal); window.addEventListener('kt-manga-prefs', () => { if (!signal.aborted) { draw(); row = ''; drawReading(); } }, { signal });
   const offs = [onPolicyChange(whole), onRated((lists) => { if (lists && !signal.aborted) { draw(); row = ''; drawReading(); } }), ...(isPc() ? [] : [pullToRefresh(body, () => load(true))])];
-  return () => { stop.abort(); hero.stop(); for (const f of offs) f(); body.classList.remove('dc-page', 'mgs-discover'); };
+  return () => { stop.abort(); hero.stop(); for (const f of offs) f(); body.classList.remove('dc-page', 'mgs-discover'); page?.classList.remove('dc-home'); };
 }

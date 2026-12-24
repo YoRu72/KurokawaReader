@@ -1,0 +1,19 @@
+// The page after the last chapter when only an extension goes on that may have another work of the same name: he is told,
+// nothing is opened by itself, and it is his to read it from there, or to say that it is not this manga (nextUp.ts, readerBetween.ts).
+// Made-up works and extensions in the built app's shell.   usage: node tests/mangaunsure.cjs [en|ar]      needs: npm run build
+const { serve, open, WORK, fits } = require('./helpers/readerPage.cjs'); const lang = process.argv[2] === 'ar' ? 'ar' : 'en';
+let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '').slice(0, 1200)); if (!c) fails++; }; const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringify(want), { got, want });
+const src = (id, name, runs, author) => ({ id, name, lang: 'en', works: [{ url: `/${id}/lamp`, title: 'Lamp Quest', ...(author ? { author } : {}), lists: { en: runs }, groups: { en: `${name} Scans` }, pages: { en: {} }, each: 3 }] });
+(async () => {
+  const { chromium } = require(process.env.PW || 'playwright'); const S = await serve(); const br = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+  try {
+    const work = () => WORK({ titles: [{ text: 'Lamp Quest', lang: 'en', kind: 'main' }], authors: ['Mori Tan'], origin: 'ko', sourceRefs: [{ sourceId: 'zeta', url: '/zeta/lamp', title: 'Lamp Quest', edition: 'main', linkedBy: 'title' }] });
+    const p = await open(br, S, { lang, sources: [src('alpha', 'Paper Harbor', [[1, 4]], 'Mori Tan'), src('zeta', 'Slow Tide', [[1, 9]])] }); await p.read(work(), 'n:4', { page: 0 }); await p.shown(); const held = () => p.evaluate(() => window.__ktReader.run.chapters.map((c) => [c.row.number, window.__ktReader.run.sourceOf(c)]));
+    await p.until(() => window.__ktReader.run.onward(window.__ktReader.run.last, 1).kind === 'unsure'); await p.go(3); await p.waitForSelector('.mr-card'); await p.waitForTimeout(700); if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/unsure-${lang}.png` });
+    const say = () => p.locator('.mr-card').last().innerText(), card = await say(); ok('after the last chapter he is told, by name', card.includes('5') && card.includes('Slow Tide'), card); same('nothing of it was opened by itself', await held(), [[4, 'alpha']]); same('nothing is cut or too small', await fits(p, '.mr-card'), []);
+    await p.locator('.mr-card button', { hasText: await p.t('mwNotThis') }).last().click(); await p.until(() => window.__ktReader.run.onward(window.__ktReader.run.last, 1).kind === 'end'); await p.waitForTimeout(500); ok('«Not this manga»: that extension is gone from here', !(await say()).includes('Slow Tide'), await say()); if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/unsure-not-${lang}.png` });
+    await p.locator('button', { hasText: await p.t('undo') }).first().click(); await p.until(() => window.__ktReader.run.onward(window.__ktReader.run.last, 1).kind === 'unsure', null, 20000); await p.waitForTimeout(400); ok('taken back: it is there again', (await say()).includes('Slow Tide'), await say()); if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/unsure-back-${lang}.png` });
+    await p.locator('.mr-card button.primary').last().click(); await p.until(() => window.__ktReader.run.cur.row.number === 5, null, 20000); same('«Read it from …»: chapter 5 from there', (await held())[0], [5, 'zeta']); await p.shown(); await p.go(3); await p.until(() => window.__ktReader.run.chapters.some((c) => c.row.number === 6), null, 20000); ok('… and on from there without a question', true); same('no errors', p.errs, []);
+  } catch (e) { ok('ran to its end', false, String(e.stack ?? e).slice(0, 1200)); } await br.close(); S.close?.();
+  console.log(fails ? `mangaunsure ${lang}: ${fails} FAILED` : `mangaunsure ${lang}: passed`); process.exit(fails ? 1 : 0);
+})();

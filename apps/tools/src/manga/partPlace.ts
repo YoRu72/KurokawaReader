@@ -3,6 +3,7 @@
 // that what is read in the one counts in the other (readMarks.ts knows such files). Pure; chapters.ts calls it before it
 // makes its rows, everybody who asks for a work's chapters gives it `partsKnown`.
 import { inSeries, oneChapter, partKey, partNamed, partsOf, type Part } from './parts';
+import type { EngineWork } from './engine';
 import { langMatch } from './lang';
 import { scriptOf, type Script } from './titles';
 import type { Lang, SourceRef, Work } from './types';
@@ -29,6 +30,8 @@ export function partYears(w: Pick<Work, 'synopses'>): [number, number] | null {
 export const partsKept = (w: Pick<Work, 'titles' | 'synopses' | 'parts' | 'sourceRefs'> & Partial<Pick<Work, 'authors'>>): Pick<Part, 'n' | 'names'>[] | undefined => (inParts(w) || (w.authors?.length && (partsKnown(w)?.parts.length ?? 0) > 1) ? partsKnown(w)?.parts.slice(0, 60).map((p) => ({ n: p.n, names: p.names.slice(0, 4).map((x) => x.slice(0, 200)) })) : undefined);
 /** The list as a chapters' list is asked for: which part an entry is goes with it. */
 export const partOfRef = (r: Pick<SourceRef, 'part'>): { part?: number } => (r.part ? { part: r.part } : {});
+/** What goes with a question about it: some extensions look a work up by its name, and an engine started since knows none. */
+export const workOfRef = (r: Pick<SourceRef, 'title'>): EngineWork | undefined => (r.title ? { title: r.title } : undefined);
 
 const WRITTEN: [Lang, Script][] = [['ja', 'cjk'], ['zh', 'cjk'], ['ko', 'hangul'], ['ar', 'arabic'], ['ru', 'cyrillic'], ['uk', 'cyrillic']];
 /** A Japanese name in Latin letters, by its syllables: «Haru no Ichiba» is, «Two Roofs Under One Snow» is not.

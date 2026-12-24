@@ -8,7 +8,8 @@ import { activeId } from '../library/profiles';
 export type CheckId = 'manga' | 'episodes' | 'lists' | 'hooks' | 'live' | 'app' | 'video' | 'repos';
 /** What a check waits for besides a network: one that is not counted (`free`), Wi-Fi or a cable, the charger, a battery that is not nearly empty. */
 export interface Needs { free?: boolean; wifi?: boolean; charging?: boolean; battery?: boolean }
-export type Waits = 'offline' | 'free' | 'wifi' | 'charging' | 'battery';
+/** `away`: it is time, but the phone does it by itself once the app is left. */
+export type Waits = 'offline' | 'free' | 'wifi' | 'charging' | 'battery' | 'away';
 /** `cut`: interrupted, and to be gone on with; `stopped`: by the person, so not gone on with by itself. */
 export type Ended = 'ok' | 'cut' | 'failed' | 'stopped';
 export type By = 'clock' | 'tap' | 'wake';
@@ -20,6 +21,7 @@ export interface Check {
   /** The first thing known to come after `since` (the last round), when it comes before the next one: an air time. It may have passed. */ soonest?(since: number): number | null;
   /** Also when the app opens or comes back to the front, if the last round is at least this old. */ onOpen?: number;
   /** When it was last asked by another door (its own «Check now»). */ last?(): number;
+  /** So long it is left to somebody else, who does the same while the app is closed: only when he has not is it done here. */ grace?(): number;
   /** Each profile has its own. */ own?: boolean;
   run(c: { by: By; signal: AbortSignal; conn: Conn }): Promise<Ran>;
 }
@@ -62,9 +64,11 @@ export function dueAt(c: Pick<Check, 'every' | 'soonest' | 'onOpen' | 'last'>, k
 
 const stateOf = (c: Check, now: number): Kept => mend(book()[nameOf(c)], running.has(c.id), now);
 const needsOf = (c: Check): Needs => c.needs?.() ?? {};
+/** When it is this page's to do. (One that never was is not waited for.) */
+const oursAt = (c: Check, k: Kept, now: number): number | null => { const d = dueAt(c, k, now, opened); return d && d + (c.grace?.() ?? 0); };
 function arm(): void {
   T.untimer(timer); timer = undefined; if (!going || line || T.away()) return; const now = T.now(), net = T.conn(); let at = Infinity;
-  for (const c of list.values()) { if (running.has(c.id)) continue; const d = dueAt(c, stateOf(c, now), now, opened); if (d !== null && !waitsFor(needsOf(c), net)) at = Math.min(at, d); }
+  for (const c of list.values()) { if (running.has(c.id)) continue; const d = oursAt(c, stateOf(c, now), now); if (d !== null && !waitsFor(needsOf(c), net)) at = Math.min(at, d); }
   if (at < Infinity) timer = T.timer(() => { timer = undefined; look(); }, Math.max(0, Math.min(CLOCK.nap, Math.max(at, calm) - now)));
 }
 /** The checks that are due, one after another. */
@@ -73,7 +77,7 @@ function look(by: By = 'clock'): void {
   line = (async () => {
     const had = new Set<CheckId>();
     for (;;) {
-      const now = T.now(), net = T.conn(); const c = ORDER.map((id) => list.get(id)).find((x) => { if (!x || had.has(x.id) || running.has(x.id) || waitsFor(needsOf(x), net)) return false; const d = dueAt(x, stateOf(x, now), now, opened); return d !== null && d <= now; });
+      const now = T.now(), net = T.conn(); const c = ORDER.map((id) => list.get(id)).find((x) => { if (!x || had.has(x.id) || running.has(x.id) || waitsFor(needsOf(x), net)) return false; const d = oursAt(x, stateOf(x, now), now); return d !== null && d <= now; });
       if (!c || !going || (by !== 'wake' && T.away())) break; had.add(c.id); await start(c, by);
     }
   })().finally(() => { line = null; if (again) { again = false; look(by); } else arm(); });
@@ -106,7 +110,7 @@ export function poke(): void { if (line) again = true; else arm(); say(); }
 export function wake(): void { look('wake'); }
 export function states(): CheckState[] {
   const now = T.now(), net = T.conn();
-  return ORDER.flatMap((id) => { const c = list.get(id); if (!c) return []; const k = stateOf(c, now), on = running.has(id), d = on ? null : dueAt(c, k, now, opened), w = d === null ? undefined : waitsFor(needsOf(c), net), last = Math.min(now, c.last?.() ?? 0); return [{ ...k, id, running: on, every: c.every(), ...(last ? { last } : {}), ...(d !== null ? { next: Math.max(d, now) } : {}), ...(w ? { waits: w } : {}) }]; });
+  return ORDER.flatMap((id) => { const c = list.get(id); if (!c) return []; const k = stateOf(c, now), on = running.has(id), d = on ? null : dueAt(c, k, now, opened), w = d === null ? undefined : waitsFor(needsOf(c), net) ?? (d && d <= now && d + (c.grace?.() ?? 0) > now ? 'away' : undefined), last = Math.min(now, c.last?.() ?? 0); return [{ ...k, id, running: on, every: c.every(), ...(last ? { last } : {}), ...(d !== null ? { next: Math.max(d, now) } : {}), ...(w ? { waits: w } : {}) }]; });
 }
 export function onChecks(f: () => void): () => void { heard.add(f); return () => { heard.delete(f); }; }
 

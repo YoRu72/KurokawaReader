@@ -4,7 +4,8 @@
 // (mangasite.mjs, mangaext.py); a few real sources are asked a question or two each at the end (--real), for figures only.
 // The touches are the phone's own, the pictures are of the whole screen, and what the section made of it is read in its
 // page over DevTools. What the whole phone bears meanwhile is measured by a part of its own, only when it is named: --only load
-// (mangaload.mjs; its figures in load.json, two runs side by side by loadcompare.mjs).
+// (mangaload.mjs; its figures in load.json, two runs side by side by loadcompare.mjs). An hour of page after page is
+// another such part: --only hour, or hour:20 for twenty minutes (mangahour.mjs; a line a minute in hour.jsonl).
 //
 //   node tests/drive/mangaandroid.mjs --out <dir> --repo <mangaext.py's folder> --packs <the pack's folder>
 //        --cert <pem> --key <pem> [--real] [--old] [--only start,repos,…]
@@ -17,11 +18,12 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { BACK, HOME, Hand, PKG, Report, SLEEP, WAKE, adb, adbRaw, attach, find, key, kill, locks, memory, must, notes, onTop, patch, pidOf, said, sh, sleep, tap, until } from './droid.mjs';
 import { PORTS, draw, serve, works } from './mangasite.mjs';
-import { load } from './mangaload.mjs';
+import { hour, minutesOf } from './mangahour.mjs';
+import { laidBare, load } from './mangaload.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, all) => (v.startsWith('--') ? [...a, [v.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : '1']] : a), []));
 const R = new Report(args.out || 'mangadrive-out'); const MANGA = `${PKG}:manga`; const REPO = `https://127.0.0.1:${PORTS.repo}/index.pb`; const NOTE = 8331;
-const only = args.only ? new Set(args.only.split(',')) : null; const want = (part) => !only || only.has(part);
+const only = args.only ? new Set(args.only.split(',').map((x) => x.split(':')[0])) : null; const minutes = only?.has('hour') ? minutesOf(args.only) : 0; const want = (part) => !only || only.has(part);
 const keys = JSON.parse(fs.readFileSync(path.join(args.repo, 'keys.json'), 'utf8'));
 /** Our own extensions' sources, by the extension's short name: numbers that no repository of the world has (mangaext.py). */
 const ID = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(args.repo, 'index.pb'), 'utf8')).extensionList.extensions.map((x) => [x.packageName.split('.').pop(), String(x.sources[0].id)]));
@@ -71,7 +73,7 @@ async function open(why, { reload = false } = {}) {
 async function again() { await page.send('Page.reload', {}).catch(() => undefined); await sleep(1500); await inPage(); await sleep(1200); hand.cal = null; }
 const reader = () => ev(() => { const r = window.__ktReader; if (!r?.run?.cur) return null; const p = r.run.cur.pages; return { chapter: r.run.cur.row?.number ?? null, page: r.run.page, of: p?.pages?.length ?? 0, kind: r.viewer?.itemKind ?? '', lay: !!document.querySelector('.mr-lay:not([hidden])'), mode: r.mode?.(), over: !!r.zonesOff || !!r.bars }; });
 /** The page alone: the picture of where to tap goes at the first tap or by itself, and a tap in the middle brings the bars or takes them away. */
-const bare = async () => { for (let i = 0; i < 5; i++) { if (!(await reader())?.over) return; await hand.at(0.5, 0.5); await sleep(900); } };
+const bare = () => laidBare({ over: async () => !!(await reader())?.over, sheet: () => page.has('.sheet'), back: () => key(BACK), middle: () => hand.at(0.5, 0.5) });
 const reading = (ch, ms = 60000) => until(async () => { const r = await reader(); return r && r.kind === 'page' && !r.lay && (ch === undefined || r.chapter === ch) ? r : null; }, ms, 400);
 /** A search in one source by the page's own clock: when the engine had answered, when the first real card stood there, when the first cover was drawn. */
 async function clock(source, q) {
@@ -144,6 +146,24 @@ async function read() {
     await openWork('Qoppa Lantern', ID.paper); const work = R.shot('work'); await hand.tap('.mw-go'); let r = await reading(undefined, 60000);
     must(r, 'no page of it was shown'); await sleep(1200); r = await reader();
     return { ok: r.of === 6 && r.chapter === 1, note: `chapter ${r.chapter}, page ${r.page + 1} of ${r.of}, ${r.mode ?? ''}; the work’s page: ${work}`, shot: R.shot('reader') };
+  });
+  await R.step('4', 'the bars come and go over pages that stand still', async () => {
+    must(await reader(), 'the reader is not open'); await bare(); await hand.ready(); const wrong = []; let shot, heights = '';
+    for (const on of [true, false, true, false]) {
+      // (Every frame from before the tap to a second and more after it: the window's height, the page's place, the bars' room.)
+      must(await ev(() => {
+        const mid = innerHeight / 2, el = [...document.querySelectorAll('.comic-stage :is(img, canvas)')].find((x) => { const r = x.getBoundingClientRect(); return r.height > 8 && r.top <= mid && r.bottom >= mid; }); if (!el) return false;
+        const o = window.__still = { go: true, h: [], y: [], pad: [], frames: 0 }, add = (l, v) => { if (l.at(-1) !== v) l.push(v); }, pad = (s, k) => getComputedStyle(document.querySelector(s))[k];
+        const at = () => { o.frames++; add(o.h, `${innerWidth}x${innerHeight}`); const r = el.getBoundingClientRect(); add(o.y, `${r.left.toFixed(1)},${r.top.toFixed(1)}`); if (!document.querySelector('.mr-root.immersive')) add(o.pad, `${pad('.mr-top', 'paddingTop')} ${pad('.mr-foot', 'paddingBottom')}`); if (o.go) requestAnimationFrame(at); }; at(); return true;
+      }), 'no page in the middle of the screen');
+      await hand.at(0.5, 0.5); await sleep(1700); const r = await ev(() => { const o = window.__still, f = [...document.querySelectorAll('.mr-foot button')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect().bottom), t = [...document.querySelectorAll('.mr-top button')].map((x) => x.getBoundingClientRect().top); o.go = false; return { ...o, up: !document.querySelector('.mr-root.immersive'), foot: Math.max(...f), top: Math.min(...t) }; });
+      const word = on ? 'coming' : 'going'; if (r.up !== on) wrong.push(`a tap did not have them ${word}`); if (r.h.length > 1) wrong.push(`${word}: the window ${r.h.join(' → ')}`); if (r.y.length > 1) wrong.push(`${word}: the page ${r.y.slice(0, 6).join(' → ')}`); if (r.pad.length > 1) wrong.push(`${word}: the bars' room ${r.pad.join(' → ')}`);
+      if (!on) continue; shot = R.shot('reader-bars');
+      // (The system's own word for where its bars are, against where our buttons are on the screen.)
+      const said = sh('dumpsys window'), frame = (t) => said.match(new RegExp(`(?:${t})[^\\n]*?frame=\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]`))?.slice(1).map(Number), nav = frame('type=navigationBars|ITYPE_NAVIGATION_BAR'), clock = frame('type=statusBars|ITYPE_STATUS_BAR'); const px = (y) => Math.round(hand.cal.y + y * hand.cal.dpr);
+      heights = `${r.frames} frames, room ${r.pad[0]}, buttons ${px(r.top)}–${px(r.foot)}, the clock to ${clock?.[3] ?? '?'}, the phone's buttons from ${nav?.[1] ?? '?'}`; if (nav && nav[1] > 0 && px(r.foot) > nav[1] + 1) wrong.push(`the foot ends at ${px(r.foot)}, under the phone's buttons at ${nav[1]}`); if (clock && px(r.top) < clock[3] - 1) wrong.push(`the top bar begins at ${px(r.top)}, under the clock to ${clock[3]}`);
+    }
+    return { ok: !wrong.length, note: wrong.length ? wrong.join('; ') : heights, shot };
   });
   await R.step('4', 'pages turn, and the next chapter follows', async () => {
     must(await reader(), 'the reader is not open'); await bare();
@@ -365,7 +385,7 @@ async function old() {
 }
 
 /* ---------- the run ---------- */
-let done = false; const timer = setTimeout(() => { R.row('–', 'the drive’s time is up', false, 'what is missing above was not tried'); void finish(); }, Number(process.env.KT_DRIVE_TIMEOUT_MS || 45 * 60000));
+let done = false; const timer = setTimeout(() => { R.row('–', 'the drive’s time is up', false, 'what is missing above was not tried'); void finish(); }, Number(process.env.KT_DRIVE_TIMEOUT_MS || (45 + minutes) * 60000));
 async function finish() { if (done) return; done = true; clearTimeout(timer); fs.writeFileSync(path.join(R.out, 'page-errors.txt'), (page?.errors ?? []).join('\n') + '\n'); fs.writeFileSync(path.join(R.out, 'requests.txt'), site.log.map((x) => `${new Date(x.at).toISOString().slice(11, 23)} ${x.method} ${x.path}${x.refused ? ' (refused)' : ''}`).join('\n') + '\n'); console.log(fs.existsSync(path.join(R.out, 'summary.md')) ? fs.readFileSync(path.join(R.out, 'summary.md'), 'utf8') : 'nothing was proven'); site.close(); process.exit(R.failed || !R.rows.length ? 1 : 0); }
 /** One part after another, each from a page that answers: what went wrong in one is not the next one's. */
 async function part(name, fn) { if (!want(name) || done) return; try { if (/MangaPage/.test(onTop())) { key(BACK); await sleep(1500); } if (page?.closed || !pidOf(PKG) || !onTop().startsWith(PKG)) await open(`before «${name}»`); await fn(); } catch (e) { R.row('–', `«${name}» broke off`, false, String(e?.message ?? e).split('\n')[0]); try { await open(`after «${name}»`); } catch (x) { R.log(`   ${x.message}`); } } }
@@ -377,7 +397,9 @@ try {
       if (!engine && !['start', 'limits', 'end'].includes(name)) { if (want(name)) R.row('–', `«${name}» was not tried`, false, 'the engine never answered'); continue; }
       await part(name, fn); if (name === 'start') engine = !want(name) || (await until(async () => lives(await ask('sources')), 30000, 3000).catch(() => false));
     }
-    if (only?.has('load')) await part('load', () => load({ R, site, ID, REPO, secret: keys.ours, ask, plugin, go, open, ev, reader, reading, cards, shows, only, get page() { return page; }, get hand() { return hand; } }));
+    const hold = { R, site, ID, REPO, secret: keys.ours, ask, plugin, go, open, ev, reader, reading, cards, shows, only, get page() { return page; }, get hand() { return hand; } };
+    if (only?.has('load')) await part('load', () => load(hold));
+    if (minutes) await part('hour', () => hour(Object.assign(hold, { openLong: async (name) => { await go(`#/manga/search?q=${encodeURIComponent(name)}&on=${ID.paper}`); await cardsCome(ID.paper, 60000, { name }); await hand.tap(cards, { says: name }); await page.seen('.mw-go', 60000); } }), minutes));
   }
 } catch (e) { let s = ''; try { s = R.shot('broke-off'); } catch { /* no picture */ } R.row('–', 'the drive broke off', false, String(e?.stack ?? e).split('\n').slice(0, 3).join(' '), s); }
 await finish();

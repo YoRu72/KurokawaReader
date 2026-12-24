@@ -4,6 +4,22 @@
 /** What was seen of a picture. `fault`: why it is no cover. */
 export interface Look { w: number; h: number; fault?: 'small' | 'blank' | 'notice' }
 export const KEEP_WIDE = 512; const LEAST = 80;
+/** How wide a card of the library is on this screen, when he set how many stand beside each other (shelf.ts; the wider one of
+ *  a phone's two ways to hold it); 0: as many as fit, or a list. (Read as it is kept: the shelf is not loaded for it.) */
+export function cardWide(): number {
+  let p: { layout?: unknown; upright?: unknown; sideways?: unknown }; try { p = (JSON.parse(localStorage.getItem('kt.manga.shelf') ?? '{}') ?? {}) as typeof p; } catch { return 0; } if (p.layout === 'list' || typeof innerWidth !== 'number') return 0;
+  const each = (width: number, n: unknown, side: number, gap: number): number => (typeof n === 'number' && n > 0 ? (width - side * 2 - gap * (n - 1)) / n : 0); if (document.documentElement.classList.contains('pc')) return each(innerWidth, p.sideways, 20, 16);
+  const a = Math.min(innerWidth, innerHeight), b = Math.max(innerWidth, innerHeight); return Math.max(each(a, p.upright, 14, 10), each(b, p.sideways, 14, 10));
+}
+/** … with as many as fit: three on a phone. */
+const usual = (dpr: number): number => Math.min(400, Math.max(256, Math.ceil(126 * dpr)));
+/** How wide the copy is that is kept for a card: what a card of the library needs on this screen, and never more than
+ *  KEEP_WIDE, however few stand beside each other. */
+export const lowWide = (dpr = globalThis.devicePixelRatio || 1, card = cardWide()): number => Math.max(usual(dpr), Math.min(KEEP_WIDE, Math.ceil(card * dpr)));
+/** … and about how many bytes it may take: a few dozen thousand, so that a thousand of them are a small album. */
+export const lowBytes = (wide = lowWide()): number => Math.max(45_000, Math.round(wide * wide * 0.34));
+/** How wide the copy is of which this is written down. (`c` is written since a copy's width follows the shelf.) */
+export const copyWide = (n: { w?: number; c?: number }, dpr = globalThis.devicePixelRatio || 1): number => n.c ?? Math.min(n.w ?? 0, usual(dpr));
 /** Its pixels on a small sheet (RGBA, whatever its size). One colour nearly everywhere is an empty sheet; little else than
  *  one colour, and only greys beside it in a few steps, is a notice («no image»). A drawing on white paper has many. */
 export function judge(w: number, h: number, rgba: ArrayLike<number>): Look {
@@ -35,14 +51,19 @@ async function blobOf(c: Sheet, type: string, quality: number): Promise<Blob | n
   const off = c as unknown as { convertToBlob?: (o: object) => Promise<Blob> }; if (off.convertToBlob) return off.convertToBlob({ type, quality });
   return new Promise((res) => { (c as unknown as HTMLCanvasElement).toBlob(res, type, quality); });
 }
-/** Looked at, and made small: at most `KEEP_WIDE` wide, as WebP (JPEG where there is none). Not a picture: it throws. */
-export async function lookAt(b: Blob, wide = KEEP_WIDE): Promise<{ look: Look; small: Blob }> {
+/** `wide`: of the small one. */
+export interface Looked { look: Look; small: Blob; wide?: number }
+/** Looked at, and made small enough for a card, to be kept with the library. */
+export const lowOf = (b: Blob): Promise<Looked> => lookAt(b, lowWide(), lowBytes());
+/** Looked at, and made small: at most `wide`, about `most` bytes, as WebP (JPEG where there is none). Not a picture: it throws. */
+export async function lookAt(b: Blob, wide = KEEP_WIDE, most = 120_000): Promise<Looked> {
   const m = await createImageBitmap(b);
   try {
     const w = m.width, h = m.height; const s = sheet(32, 48), g = s.getContext('2d', { willReadFrequently: true })!; g.drawImage(m, 0, 0, 32, 48); const look = judge(w, h, g.getImageData(0, 0, 32, 48).data);
-    if (look.fault || (w <= wide && b.size < 120_000)) return { look, small: b };
+    if (look.fault || (w <= wide && b.size < most)) return { look, small: b, wide: w };
     const k = Math.min(1, wide / w), c = sheet(Math.round(w * k), Math.max(1, Math.round(h * k))); const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(m, 0, 0, c.width, c.height);
-    let small = await blobOf(c, 'image/webp', 0.84); if (!small || small.type !== 'image/webp') small = await blobOf(c, 'image/jpeg', 0.86);
-    return { look, small: small && small.size < b.size ? small : b };
+    const as = async (q: number): Promise<Blob | null> => { const x = await blobOf(c, 'image/webp', q); return x?.type === 'image/webp' ? x : blobOf(c, 'image/jpeg', q); };
+    let small = await as(0.84); for (const q of [0.68, 0.5]) if (small && small.size > most) small = (await as(q)) ?? small;
+    return small && small.size < b.size ? { look, small, wide: c.width } : { look, small: b, wide: w };
   } finally { m.close(); }
 }

@@ -127,6 +127,8 @@ export function mayAsk(s: Src, ask: Ask, by: 'work' | 'tap', now = Date.now()): 
 /** Two weeks and five looks without an answer: it is not in the waves nor in the count, and looked at once a week. */
 export const dead = (s: Src): boolean => !!book().site[where(s).site]?.d;
 export const didWell = (s: Src, now = Date.now()): boolean => { const o = had(s), b = book(), { site, code } = where(s); return !!o?.ok && !o.f && !b.site[site]?.f && !b.code[code]?.f && age(o.ok, now) < LATELY; };
+/** It has answered as it is now: its file is on the device, and it need not be fetched to be asked. */
+export const wasHere = (s: Src): boolean => !!had(s)?.ok;
 const PACE = 2500;
 /** How likely it has something, from 0 to 1; one that was never asked: 0.3. */
 export const chance = (s: Src): number => { const o = book().src[s.id]; return ((o?.h ?? 0) + 4 * 0.3) / ((o?.n ?? 0) + 4); };

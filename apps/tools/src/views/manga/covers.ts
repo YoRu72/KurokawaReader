@@ -258,7 +258,7 @@ export function openCovers(w: Work, o: { at?: string; title?: string; feed?: () 
 
   /* ---------- open, load, close ---------- */
   /** How far the search among the extensions is. */
-  const drawMore = (m: CoverAsk['more']): void => { moreLine.hidden = !m || (m.asked >= m.of && !m.rest); if (!m) return; askedText.textContent = t('mgsAsked', { n: localDigits(m.asked), all: localDigits(m.of + m.rest) }); askRest.hidden = !m.rest || m.asked < m.of; };
+  const drawMore = (m: CoverAsk['more']): void => { moreLine.hidden = !m || (m.asked >= m.of && !m.rest); askedText.hidden = !m?.of; if (!m) return; askedText.textContent = t('mgsAsked', { n: localDigits(m.asked), all: localDigits(m.of) }); askRest.textContent = t(m.foreign ? 'mgsOtherLangs' : 'mgsAskRest'); askRest.hidden = !m.rest || m.asked < m.of; };
   function start(tap = false): void {
     stop.abort(); stop = new AbortController(); busy = true; failed = []; probed.clear();
     let drawn = '';
@@ -269,9 +269,9 @@ export function openCovers(w: Work, o: { at?: string; title?: string; feed?: () 
   const size = new ResizeObserver(() => { const n = pc ? Math.max(3, Math.min(9, Math.round((grid.clientWidth + GAP) / (104 + GAP)))) : Math.max(3, Math.round(grid.clientWidth / 128)); if (n !== cols) { cols = n; view.style.setProperty('--mc-cols', String(cols)); } });
   const unLayer = pushLayer({ kind: 'subpage', back: () => { close(); return true; }, on: () => view.isConnected, name: 'manga covers' }); const unPolicy = onPolicyChange(() => { if (mayShow(w, 'library')) start(); else close(); }), unRated = onRated(() => { if (!mayShow(w, 'library')) close(); else if (coverOf(w, 'library') !== seen) { seen = coverOf(w, 'library'); had = ''; draw(); } }); let seen = coverOf(w, 'library'); const onHash = (): void => close(true);
   function close(left = false): void {
-    if (gone) return; viewer?.close(); gone = true; stop.abort(); near.disconnect(); size.disconnect(); window.removeEventListener('keydown', onKey, true); window.removeEventListener('hashchange', onHash); unLayer(); unPolicy(); unRated(); for (const k of cards.values()) hide(k); for (const v of hold.values()) v.release(); hold.clear(); view.remove(); shown = null;
+    if (gone) return; viewer?.close(); gone = true; stop.abort(); near.disconnect(); size.disconnect(); window.removeEventListener('keydown', onKey, true); window.removeEventListener('hashchange', onHash); unLayer(); unPolicy(); unRated(); for (const k of cards.values()) hide(k); for (const v of hold.values()) v.release(); hold.clear(); view.remove(); document.body.classList.remove('mc-on'); shown = null;
     for (const b of was) { b.x.style.display = b.d; const bd = b.x.querySelector<HTMLElement>('.body'); if (bd && !left) bd.scrollTop = b.top; } if (!left && opener?.isConnected) opener.focus({ preventScroll: true });
   }
-  for (const b of beside) b.style.display = 'none'; app.append(view); size.observe(grid); window.addEventListener('keydown', onKey, true); window.addEventListener('hashchange', onHash); shown = { close: () => close() };
+  for (const b of beside) b.style.display = 'none'; app.append(view); document.body.classList.add('mc-on'); size.observe(grid); window.addEventListener('keydown', onKey, true); window.addEventListener('hashchange', onHash); shown = { close: () => close() };
   cols = pc ? Math.max(3, Math.min(9, Math.round((grid.clientWidth + GAP) / (104 + GAP)))) : Math.max(3, Math.round(grid.clientWidth / 128)); view.style.setProperty('--mc-cols', String(cols)); start(); draw();
 }

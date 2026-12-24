@@ -4,7 +4,7 @@
 .view .body { flex: 1; min-height: 0; overflow: auto; padding: 8px 16px calc(96px + var(--safe-bottom, 0px)); }
 /* A computer: one column for every page — its title bar, its tabs and its body start at the same edge. */
 html.pc .view { --col: 1180px; --gut: 36px; }
-html.pc .view:has(> .body.dc-page) { --col: 1600px; }
+html.pc .view.dc-home.dc-home { --col: 1600px; }
 html.pc .view.settings-view { --col: 960px; }
 html.pc .view .body { padding: 18px var(--gut) 48px; max-width: var(--col); width: 100%; margin: 0 auto; box-sizing: border-box; }
 html.pc .view > :is(.topbar, .filter-chips) { padding-inline: max(var(--gut), calc((100% - var(--col)) / 2 + var(--gut))); box-sizing: border-box; }
@@ -601,7 +601,7 @@ html:not(.pc) .downloads-view .body > .empty h2 { font-size: 21px; }
 @media (max-width: 600px) and (orientation: portrait) { .kt-player > .kt-loaded { top: calc(var(--safe-top, 0px) + 152px); } }
 @keyframes kt-loaded-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .kt-loaded { animation: none; transition: none; } }
-.done-card .get-head small + small { margin-top: 1px; }
+.done-card .get-head small:nth-child(n + 3) { margin-top: 1px; }
 .done-more { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .done-more:empty { display: none; }
 .get-actions.wrap { flex-wrap: wrap; align-items: center; }
@@ -791,7 +791,7 @@ html[dir='rtl'] .task-bar.indet i { animation-direction: reverse; }
 .vl-new { font: 700 11px/1 var(--font-ui); letter-spacing: .04em; padding: 3px 6px; border-radius: 6px; background: var(--md-primary); color: var(--md-on-primary); font-style: normal; }
 .vl-pin svg { width: 16px; height: 16px; color: var(--md-primary); }
 .video-folder .vl-pin { display: grid; }
-.video-row .src > span:not(:empty) ~ span:not(:empty)::before { content: ' · '; }
+.video-row .src > .vf:not(:empty) ~ .vf:not(:empty)::before { content: ' · '; }
 .vl-selecting .vl-fab { display: none; }
 .vl-subs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .vl-subs:empty { display: none; }
@@ -1162,7 +1162,9 @@ html.pc .files-view.has-clip .files-body { padding-bottom: 96px; }
 .files-list > .empty { grid-column: 1 / -1; max-width: none; width: 100%; box-sizing: border-box; text-align: center; justify-content: center; padding: 48px 16px; }
 .files-list.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
 /* (A block of a big folder's rows — views/files.ts draw —: in a list, one column; in a grid, whole lines of the list's own columns.) */
-.files-chunk { display: flex; flex-direction: column; }
+.files-chunk { display: flex; flex-direction: column; contain: layout style; }
+/* (Rows of a slice: the slices far away hold none, so a row need not be watched for being in sight as well.) */
+.files-chunk > .files-row { content-visibility: visible; }
 /* (A folder being read again behind the rows it showed last time, when that takes a while: a thin line runs along its top.) */
 .files-list.reading { position: relative; }
 .files-index-row { display: contents; }
@@ -1384,6 +1386,8 @@ html.kb-open .view .body { padding-bottom: 12px; }
 .bottom-nav[data-count="6"] .nav-item, .bottom-nav[data-count="7"] .nav-item, .bottom-nav[data-count="8"] .nav-item, .bottom-nav[data-count="9"] .nav-item { min-height: 52px; justify-content: center; }
 /* A download swiped aside: the action it will do shown under it. */
 .task-card { touch-action: pan-y; position: relative; overflow: hidden; }
+/* (No `content-visibility` on the rows: put away with the page they forget their heights, and the list given back stood
+   at other downloads. A long list, grouped or not, has only the rows near the screen — views/downloads.ts, WINDOW_MIN.) */
 .task-card > .swipe-under { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding: 0 24px; font: 600 13.5px var(--font-ui); z-index: 0; }
 /* (The colour says what it does, whichever side it is on; the words stand on the side the row leaves.) */
 .task-card > .swipe-under { background: color-mix(in srgb, var(--md-primary) 22%, var(--md-surface-container)); color: var(--md-primary); }
@@ -2145,7 +2149,7 @@ html:not(.pc) .files-list.dense .files-row.picked .files-ic::after { content: ''
 .files-menu .segmented button[aria-pressed='true'] { border-radius: 24px; }
 .files-drawer-row .files-main { min-width: 0; overflow: hidden; }
 .files-drawer-row .files-main small { display: block; overflow-wrap: anywhere; }
-.files-view:has(.files-sub-row input:checked) .files-list > .empty { display: none; }
+div.files-view.sub-too.sub-too .files-list > .empty { display: none; }
 .files-menu .files-menu-label { margin-top: 12px; padding-top: 2px; }
 .files-menu .files-menu-label:first-child { margin-top: 0; }
 .files-menu .files-menu-sub { margin-top: 12px; }

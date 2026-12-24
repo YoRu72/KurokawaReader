@@ -61,12 +61,13 @@ export const putPlate = (box: HTMLElement, seed: string): void => { box.style.ba
 // the page and the document is visible, and is cleared at once when the page changes (hashchange), the tab is hidden, or
 // no hero is left in the page. A view kept aside for a tab (out of the page, not torn down) starts again on its return.
 // The two listeners are added once, for the life of this (lazily loaded) module; heroes are held weakly.
-const turners: { ref: WeakRef<HTMLElement>; turn: () => void }[] = [];
+// (How each turns is kept under the hero itself, so the list keeps none.)
+const turners: WeakRef<HTMLElement>[] = []; const turnOf = new WeakMap<HTMLElement, () => void>();
 let clock = 0; let wired = false;
 function syncTurners(): void {
-  for (let i = turners.length - 1; i >= 0; i--) if (!turners[i].ref.deref()) turners.splice(i, 1);
-  const live = !document.hidden && turners.some((x) => x.ref.deref()?.isConnected);
-  if (live && !clock) clock = window.setInterval(() => { syncTurners(); if (!clock) return; for (const x of turners) if (x.ref.deref()?.isConnected) x.turn(); }, 7000);
+  for (let i = turners.length - 1; i >= 0; i--) if (!turners[i].deref()) turners.splice(i, 1);
+  const live = !document.hidden && turners.some((x) => x.deref()?.isConnected);
+  if (live && !clock) clock = window.setInterval(() => { syncTurners(); if (!clock) return; for (const x of turners) { const el = x.deref(); if (!el?.isConnected) continue; const r = el.getBoundingClientRect(); if (r.bottom > 0 && r.top < window.innerHeight) turnOf.get(el)?.(); } }, 7000); // (one scrolled out of sight stands still)
   else if (!live && clock) { window.clearInterval(clock); clock = 0; }
   if (!wired) { wired = true; window.addEventListener('hashchange', () => { window.setTimeout(syncTurners, 0); }); document.addEventListener('visibilitychange', syncTurners); }
 }
@@ -95,7 +96,7 @@ function classicHero(items: ClassicHeroItem[]): HTMLElement {
   track.addEventListener('scroll', () => { const w = track.clientWidth || 1; const i = Math.round(Math.abs(track.scrollLeft) / w); if (i !== at) { at = i; mark(); } }, { passive: true });
   track.addEventListener('pointerdown', () => { touched = Date.now(); }, { passive: true });
   // (Turning by itself — not while a finger was on it a moment ago, nor when motion is to be reduced, nor while the page is hidden.)
-  turners.push({ ref: new WeakRef(el), turn: () => { if (reduced() || Date.now() - touched < 12000) return; go(at + 1); } });
+  turners.push(new WeakRef(el)); turnOf.set(el, () => { if (reduced() || Date.now() - touched < 12000) return; go(at + 1); });
   window.setTimeout(syncTurners, 0); // (it is put into the page just after this returns)
   return el;
 }

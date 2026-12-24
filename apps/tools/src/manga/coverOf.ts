@@ -7,8 +7,9 @@
 // gives no cover.
 // What worked is written down with the way it came; what did not is left alone for a growing while. A site that wants to
 // see its reader is not asked again by itself. No screen here: views/manga/coverView.ts draws.
-import { upright, worth, type Look } from './coverLook';
+import { copyWide, lowWide, upright, worth, type Look, type Looked } from './coverLook';
 import { MANGA_WAITING, type EngineErrorKind, type EngineManga, type EngineSource, type MangaEngine } from './engine';
+import { moving, whenStill } from './hands';
 import { isNever as never } from './policy';
 import { adultGenres, isAdult, unsure, type Rated } from './rated';
 import { normTitle, readTitle } from './titles';
@@ -20,7 +21,7 @@ export type CoverWork = Pick<Work, 'key' | 'ids' | 'sourceRefs' | 'titles' | 'au
 export interface Subject { key: string; work: CoverWork; /** In the library: its copy is kept for good. */ lib?: boolean; /** Other keys its copy may lie under. */ keys?: readonly string[] }
 export interface Got { blob: Blob; by: By | 'kept'; /** From a source that has works for adults among others: while nobody has rated the work, it is as unsure as those are (policy.ts coverOf). */ mixed?: boolean }
 /** What is remembered of a work's cover: the address that worked, from whom and how large; or how often it failed. */
-export interface Note { u?: string; by?: By; s?: string; w?: number; h?: number; at: number; f?: number; /** Not looked for again before this. */ next?: number; /** Its extensions were asked for its page. */ asked?: number; /** An address that gave nothing. */ no?: string; /** See `Got.mixed`. */ mx?: 1; /** Learnt of the work while looking: 1 it is for adults, 2 it is never shown. */ x?: 1 | 2; /** How often in a row somebody could not be asked (busy, resting). */ r?: number; /** What was known of it then: more is known, it is tried again. */ sig?: string }
+export interface Note { u?: string; by?: By; s?: string; w?: number; h?: number; /** How wide the copy kept of it is. */ c?: number; at: number; f?: number; /** Not looked for again before this. */ next?: number; /** Its extensions were asked for its page. */ asked?: number; /** An address that gave nothing. */ no?: string; /** See `Got.mixed`. */ mx?: 1; /** Learnt of the work while looking: 1 it is for adults, 2 it is never shown. */ x?: 1 | 2; /** How often in a row somebody could not be asked (busy, resting). */ r?: number; /** What was known of it then: more is known, it is tried again. */ sig?: string }
 
 /* ---------- addresses ---------- */
 const HOUR = 36e5, DAY = 864e5, BUSY = 2 * 60_000; const PAUSES = [HOUR, 6 * HOUR, DAY, 7 * DAY, 30 * DAY]; const pause = (n: number): number => PAUSES[Math.min(PAUSES.length, Math.max(1, n)) - 1];
@@ -80,11 +81,13 @@ export class Gate {
     await new Promise<void>((res, rej) => { const x = { host, prio, go: () => { signal.removeEventListener('abort', off); res(); } }; const off = (): void => { this.line = this.line.filter((y) => y !== x); rej(gone()); }; signal.addEventListener('abort', off, { once: true }); this.line.push(x); this.pump(); });
     try { return await f(); } finally { this.busy--; if (prio > 1) this.back--; const n = this.by.get(host)! - 1; if (n) this.by.set(host, n); else this.by.delete(host); this.pump(); }
   }
+  /** (The background's begin nothing under the reader's hand: hands.ts.) */
+  private calm = (): void => this.pump();
   private pump(): void {
     while (this.busy < this.all && this.line.length) {
       const free = (x: { host: string; prio: number }): boolean => (this.by.get(x.host) ?? 0) < (x.prio > 1 ? 2 : this.per); let at = -1;
       this.line.forEach((x, i) => { if (x.prio < 2 && free(x) && (at < 0 || x.prio <= this.line[at].prio)) at = i; });
-      if (at < 0) { if (this.back >= 3 || this.line.some((x) => x.prio < 2)) return; at = this.line.findIndex(free); if (at < 0) return; }
+      if (at < 0) { if (this.back >= 3 || this.line.some((x) => x.prio < 2)) return; if (moving()) { whenStill(this.calm); return; } at = this.line.findIndex(free); if (at < 0) return; }
       const [x] = this.line.splice(at, 1); this.busy++; this.most = Math.max(this.most, this.busy); if (x.prio > 1) this.back++; this.by.set(x.host, (this.by.get(x.host) ?? 0) + 1); x.go();
     }
   }
@@ -103,7 +106,7 @@ export interface CoverDeps {
   now(): number; online(): boolean; store: CoverStore; hosts: Hosts;
   /** A picture at an open address; `self`: a catalogue, which wants the app's own name, not the web view's. Fails with `status` when it was answered. */
   load(url: string, o: { signal: AbortSignal; prio: number; self: boolean }): Promise<Blob>;
-  look(b: Blob): Promise<{ look: Look; small: Blob }>;
+  look(b: Blob): Promise<Looked>;
   engine(): MangaEngine | null;
   /** A picture at the engine's own address. Fails with the engine's `kind`. */
   local(url: string, signal: AbortSignal): Promise<Blob>;
@@ -128,7 +131,7 @@ export interface CoverDeps {
 }
 /** Wide enough for a card on any screen. */
 const GOOD = 320;
-interface Found { blob: Blob; small: Blob; look: Look; by: By; url?: string; s?: string; mixed?: boolean }
+interface Found { blob: Blob; small: Blob; wide?: number; look: Look; by: By; url?: string; s?: string; mixed?: boolean }
 interface Run { s: Subject; signal: AbortSignal; prio: number; note: Note; /** No answer, and no proof that there is a connection. */ cut: boolean; /** Somebody could not be asked now: it is no «nobody has it». */ later: number; /** It turned out that it may not be shown. */ no?: boolean; /** … that it is for adults. */ x?: boolean; /** Its note is written. */ put?: boolean; /** Somebody vouches that it is not for adults. */ sure?: boolean }
 const rated = (w: CoverWork): boolean => !unsure({ ...w, sourceRefs: undefined, mixed: true });
 const sum = async (b: Blob): Promise<string> => { const u = new Uint8Array(await b.arrayBuffer()); let x = 0x811c9dc5; for (let i = 0; i < u.length; i++) x = Math.imul(x ^ u[i], 0x01000193); return `${u.length}:${(x >>> 0).toString(36)}`; };
@@ -139,7 +142,7 @@ const wait = (ms: number, signal: AbortSignal): Promise<void> => new Promise((re
 const whoIs = (w: CoverWork): Set<string> => new Set([...w.titles.flatMap((t) => [normTitle(t.text), normTitle(readTitle(t.text).base)]).filter((x) => x.length > 1), ...(w.ids.al ? [`al:${w.ids.al}`] : []), ...(w.ids.mb ? [`mb:${w.ids.mb}`] : []), ...(w.ids.md ?? []).map((x) => `md:${x}`), ...w.sourceRefs.map((x) => `src:${x.sourceId}|${x.url}`)]);
 interface Job { subs: Set<(g: Got) => void>; stop: AbortController; last?: Got; prio: number; done: Promise<void>; /** Begun anew, faster. */ next?: Job }
 export class Covers {
-  private jobs = new Map<string, Job>(); private lost = new Set<string>(); private soon = new Map<string, number>(); private same = new Map<string, { names: Set<string>; keys: Set<string> }[]>(); private forced = new Set<string>();
+  private jobs = new Map<string, Job>(); private lost = new Set<string>(); private soon = new Map<string, number>(); private same = new Map<string, { names: Set<string>; keys: Set<string> }[]>(); private forced = new Set<string>(); private tried = new Set<string>();
   constructor(private d: CoverDeps, readonly gate = new Gate()) {}
 
   /** Wanted by a row on the screen (or, `prio` 2, by the background). What is found is told, twice when a better one comes
@@ -156,6 +159,13 @@ export class Covers {
     const last = (): Job => { let x = mine; while (x.next) x = x.next; return x; }, done = async (): Promise<void> => { for (let x: Job | undefined = mine; x; x = x.next) await x.done; };
     return { done: done(), stop: () => { const x = last(); if (!x.subs.delete(on) || x.subs.size) return; x.stop.abort(); if (this.jobs.get(s.key) === x) this.jobs.delete(s.key); } };
   }
+  /** The picture its small copy was made of, as large as whoever gave it has it: for its own page. Null: the copy is as good,
+   *  it cannot be had now, or it may not be. `here`: kept for a while, with all the other pictures. */
+  async full(s: Subject, signal: AbortSignal, here?: { get(url: string): Promise<Blob | undefined>; put(url: string, b: Blob): Promise<unknown> }): Promise<Blob | null> {
+    const d = this.d, note = await d.store.note(s.key), kept = await d.store.kept(s); if (!note?.u || !kept || signal.aborted || note.x === 2 || !d.may({ ...s.work, ...(note.x ? { adult: true } : {}) })) return null; if ((note.w ?? 0) <= copyWide(note) * 1.1) return null;
+    const had = await here?.get(note.u); if (had || signal.aborted) return had ?? null; const p = placeOf(note.u); if (!p || !d.online()) return null;
+    const r: Run = { s, signal, prio: 1, note: { ...note }, cut: false, later: 0, sure: true }; const f = note.by === 'src' || p.by === 'at' || p.by === 'src' ? await this.atHand(r, { ...p, ...(note.s ? { source: note.s } : {}) }) : await this.open(r, p); if (!f || signal.aborted) return null; await here?.put(note.u, f.blob); return f.blob;
+  }
   /** Nobody had one when it was last looked for: only its letter is shown. */
   missing = (key: string): boolean => this.lost.has(key);
   /** … only because somebody was busy: when it is worth asking again. (A screen that is still there does so by itself.) */
@@ -163,13 +173,31 @@ export class Covers {
   /** To be looked for again now, whatever was written down. */
   async again(key: string): Promise<void> { this.lost.delete(key); this.soon.delete(key); this.forced.add(key); await this.d.forget?.(key); const n = await this.d.store.note(key); if (n) await this.d.store.setNote(key, { ...n, f: undefined, next: undefined, asked: undefined, no: undefined }); }
 
+  /** By hand («Refresh», «Renew all works»): the picture the work's card names now, when the copy here was made of another
+   *  one. The copy stays until the new one is there, and when that is not to be had. */
+  async renew(s: Subject, signal: AbortSignal, prio = 2): Promise<boolean> {
+    const d = this.d, note: Note = (await d.store.note(s.key)) ?? { at: 0 }, had = await d.store.kept(s), p = placeOf(s.work.cover), was = placeOf(note.u); if (!p || !had || was?.url === p.url || note.x === 2 || !d.online() || !d.may({ ...s.work, ...(note.x ? { adult: true } : {}) })) return false;
+    const r: Run = { s, signal, prio, note: { ...note, no: undefined }, cut: false, later: 0, sure: rated(s.work) }, f = await this.marked(r, await this.at(r, { by: p.by, url: s.work.cover! }, p), { by: p.by, url: p.url }, s.work.sourceRefs); if (!f || signal.aborted) return false;
+    // (Of somebody else than the one here is from: only one that is about as good.)
+    if (note.w && note.h && !(was && site(was.host) === site(p.host)) && worth(f.look) + 100 < worth({ w: note.w, h: note.h })) return false; await this.settle(r, f); return true;
+  }
+  /** Whoever has this address is asked for the picture, and nobody else. */
+  private at(r: Run, c: Named, p: Place): Promise<Found | null> { return c.by === 'src' || p.by === 'at' || p.by === 'src' ? this.atHand(r, { ...p, ...(c.s ? { source: c.s } : {}) }) : this.open(r, p); }
+  /** The copy is much narrower than a card of the library is now (he set fewer beside each other), and the picture it was made
+   *  of is wider than that. */
+  private dull(key: string, n: Note): boolean { const c = copyWide(n) * 1.15; return !!n.u && c > 0 && lowWide() > c && (n.w ?? 0) > c && !this.tried.has(key) && this.d.online(); }
+  /** … then it is made anew out of that picture; tried once as long as the app is open. */
+  private async sharper(s: Subject, n: Note, signal: AbortSignal, prio: number): Promise<Blob | null> {
+    const p = placeOf(n.u); if (!p) return null; const r: Run = { s, signal, prio, note: { ...n }, cut: false, later: 0, sure: true }, f = await this.at(r, { by: n.by ?? p.by, url: p.url, ...(n.s ? { s: n.s } : {}) }, p); if (signal.aborted) throw gone(); this.tried.add(s.key); if (!f?.wide || f.wide <= copyWide(n)) return null;
+    n.c = f.wide; n.w = f.look.w; n.h = f.look.h; await this.d.store.keep(s, f.small).catch(() => undefined); await this.d.store.setNote(s.key, n); return f.small;
+  }
   private async find(s: Subject, tell: (g: Got) => void, signal: AbortSignal, prio: number): Promise<void> {
     const d = this.d, note: Note = (await d.store.note(s.key)) ?? { at: 0 }, had = await d.store.kept(s); if (signal.aborted) return; const forced = this.forced.delete(s.key);
     const more = note.sig !== undefined && note.sig !== sigOf(s.work); const waits = !forced && !more && (note.next ?? 0) > d.now();
     // (What it is was learnt before, and it may not be seen now: its copy is not shown either.)
     if (note.x === 2 || (note.x && !d.may({ ...s.work, adult: true }))) { this.lost.add(s.key); d.barred?.(s.key); return; }
     const mx = !!note.mx && !(await this.kinds(s.work.sourceRefs.map((x) => x.sourceId))).includes('safe');
-    if (had) { this.lost.delete(s.key); tell({ blob: had, by: note.by ?? 'kept', ...(mx ? { mixed: true } : {}) }); if (!forced && ((note.by !== 'at' && !mx) || waits)) return; } /* (It was there, and only its copy was let go: `next` is then when a better one is looked for, not this one.) */ else if (waits && (note.f || note.r || !note.by)) { this.lost.add(s.key); if (note.r) this.soon.set(s.key, note.next!); return; }
+    if (had) { this.lost.delete(s.key); tell({ blob: had, by: note.by ?? 'kept', ...(mx ? { mixed: true } : {}) }); if (!forced && s.lib && this.dull(s.key, note)) { if (prio < 2) await wait(d.still ?? 150, signal); const b = await this.sharper(s, note, signal, prio); if (b) tell({ blob: b, by: note.by ?? 'kept', ...(mx ? { mixed: true } : {}) }); } if (!forced && ((note.by !== 'at' && !mx) || waits)) return; } /* (It was there, and only its copy was let go: `next` is then when a better one is looked for, not this one.) */ else if (waits && (note.f || note.r || !note.by)) { this.lost.add(s.key); if (note.r) this.soon.set(s.key, note.next!); return; }
     this.soon.delete(s.key); if (!d.may(s.work)) return; if (prio < 2) await wait(d.still ?? 150, signal); if (!d.online()) return;
     const r: Run = { s, signal, prio, note, cut: false, later: 0, sure: rated(s.work) }, side = new AbortController(), /* (What stands on the screen comes first here; at a catalogue it is asked for like any screen's, and waits when that one asks for a pause.) */ ask = Math.max(1, prio), off = (): void => side.abort(); signal.addEventListener('abort', off, { once: true }); const tried = new Set<string>();
     let best: Found | null = null, over = false, end!: () => void; const enough = new Promise<void>((res) => { end = res; }); const free = d.may({ ...s.work, adult: true }), good = (): boolean => !!best && upright(best.look.w, best.look.h) && best.look.w >= GOOD && (!best.mixed || free);
@@ -185,6 +213,8 @@ export class Covers {
     const opening: Promise<unknown>[] = [], found = (c: Named, known?: CoverWork): void => { if (known && !d.may(known)) { opening.push(forbid(known)); return; } if (known && rated(known)) vouch(); opening.push(one(c).catch(() => undefined)); }, drain = async (): Promise<void> => { for (let i = 0; i < opening.length; i++) await opening[i]; };
     const later = (e: unknown): null => { if (signal.aborted) throw gone(); if (!aborted(e)) r.later ||= HOUR; return null; };
     try {
+      // (Which one it was is known, and only its copy is not here — a backup brings the address, never the picture —: that one, and nobody else is asked.)
+      if (s.lib && !had && !forced && note.u && note.by) { await one({ by: note.by, url: note.u, ...(note.s ? { s: note.s } : {}) }, s.work.sourceRefs); const b = best as Found | null; if (b && !r.no) { over = true; await this.settle(r, b); return; } }
       const before = s.lib ? await d.recall(s.key) : [], hand = s.work.cover; const mine = async (): Promise<void> => { for (const c of [...before, ...(hand ? [{ by: 'at', url: hand } as Named] : [])]) { await one(c, s.work.sourceRefs); if (good()) return; } };
       const learn = async (): Promise<void> => { const k = await d.know(s.work, { signal, get prio() { return over || good() ? 2 : ask; }, found }).catch(later); if (!k) return; if (k.later) r.later ||= k.later; else d.hosts.hear(d.now()); if (d.may(k.work)) { await grown(k.work); if (rated(k.work)) vouch(); k.covers.forEach((c) => found(c)); return; } await forbid(k.work); };
       const wide = async (): Promise<void> => { if (good() || over) return; const [, all] = await Promise.all([this.others(r, s.work, found), d.hunt(s.work, { signal: side.signal, prio: ask, found }).catch(later)]); if (all === false) r.later ||= 6 * HOUR; };
@@ -192,8 +222,8 @@ export class Covers {
         // (In the background one after the other: a question to a catalogue is good for many works, one to a site is not.)
         if (prio > 1) { if (before.length) await mine(); if (!good()) { await learn(); await drain(); } if (!good() && !over) await mine(); if (!good() && !over) { await wide(); await drain(); } return; }
         const first = mine(); if (!s.lib) { await first; if (best) return; }
-        const sure = before.length > 0 || hand || s.work.ids.al || s.work.ids.md?.length ? wait(d.ahead ?? 400, side.signal).catch(() => undefined) : undefined;
-        await Promise.all([first, learn(), Promise.race([sure, Promise.all([first, s.work.ids.al || s.work.ids.md?.length ? sure : undefined])]).then(wide)]); await drain();
+        // (The extensions only when what is known already, and the catalogues, gave none: each of them may have to be fetched first.)
+        const known = Promise.all([first, learn().then(drain)]); await Promise.all([known, Promise.race([known, wait(d.ahead ?? 4000, side.signal).catch(() => undefined)]).then(wide)]); await drain();
       };
       const whole = all(); whole.catch(() => undefined); await Promise.race([enough, whole]); if (signal.aborted) throw gone();
     } finally { signal.removeEventListener('abort', off); side.abort(); }
@@ -213,7 +243,7 @@ export class Covers {
     const id = await sum(blob), names = whoIs(r.s.work); if (BAD.has(id)) return null; const of = this.same.get(id) ?? this.same.set(id, []).get(id)!, mine = of.filter((x) => x.keys.has(r.s.key) || [...names].some((n) => x.names.has(n)));
     if (names.size || mine.length) { const one = { names: new Set([...names, ...mine.flatMap((x) => [...x.names])]), keys: new Set([r.s.key, ...mine.flatMap((x) => [...x.keys])]) }; of.splice(0, of.length, ...of.filter((x) => !mine.includes(x)), one); if (this.same.size > 3000) this.same.delete(this.same.keys().next().value!); }
     if (of.length > 2) { BAD.add(id); this.same.delete(id); for (const k of of.flatMap((x) => [...x.keys])) if (k !== r.s.key) { const was = await this.d.store.note(k); await this.d.store.drop(k); await this.d.store.setNote(k, { at: 0, ...(was?.x ? { x: was.x } : {}) }); this.d.barred?.(k); } return null; }
-    return { blob, small: l.small, look: l.look, by, ...(url ? { url } : {}), ...(s ? { s } : {}) };
+    return { blob, small: l.small, ...(l.wide ? { wide: l.wide } : {}), look: l.look, by, ...(url ? { url } : {}), ...(s ? { s } : {}) };
   }
   /** At an open address. */
   private async open(r: Run, p: Place): Promise<Found | null> {
@@ -262,16 +292,16 @@ export class Covers {
   }
   /** What its own extensions say of it now — the address may have changed —: three at most, once a week for a work. */
   private async others(r: Run, w: CoverWork, found: (c: Named, known?: CoverWork) => void): Promise<void> {
-    const d = this.d, e = d.engine(); if (!e || !w.sourceRefs.length || (r.note.asked && d.now() - r.note.asked < 7 * DAY)) return; const own: [EngineSource, string][] = [];
-    for (const x of w.sourceRefs) { if (own.length >= 3) break; const s = await d.source(x.sourceId); if (s) own.push([s, x.url]); } if (own.length) r.note.asked = d.now();
-    await Promise.all(own.map(async ([s, url]) => { try { const ask = (): Promise<EngineManga> => e.details(s.id, url, r.signal), m = await (d.turn ? d.turn(s, r, ask) : ask()); d.hosts.hear(d.now()); d.went(s, 'ok'); if (m.cover) found({ by: 'src', url: m.cover, s: s.id }, adultGenres(m.genres) ? { ...w, adult: true } : undefined); } catch (x) { this.fell(r, s, x); } }));
+    const d = this.d, e = d.engine(); if (!e || !w.sourceRefs.length || (r.note.asked && d.now() - r.note.asked < 7 * DAY)) return; const own: [EngineSource, SourceRef][] = [];
+    const W = await import('./whom'); for (const x of w.sourceRefs) { const s = await d.source(x.sourceId); if (s && (r.prio < 2 || W.mayTake(s))) own.push([s, x]); } /* (Those on the device first: the others have to be fetched.) */ own.sort(([a], [b]) => Number(W.here(b)) - Number(W.here(a))).splice(3); if (r.prio > 1) for (const [s] of own) W.taken(s); if (own.length) r.note.asked = d.now();
+    await Promise.all(own.map(async ([s, x]) => { try { const ask = (): Promise<EngineManga> => e.details(s.id, x.url, r.signal, x.title ? { title: x.title } : undefined), m = await (d.turn ? d.turn(s, r, ask) : ask()); d.hosts.hear(d.now()); d.went(s, 'ok'); if (m.cover) found({ by: 'src', url: m.cover, s: s.id }, adultGenres(m.genres) ? { ...w, adult: true } : undefined); } catch (e) { this.fell(r, s, e); } }));
   }
   /** (`tell`: a better one than the kept copy; without that each was told as it came.) */
   private async known(key: string): Promise<void> { const n = await this.d.store.note(key); if (n && !n.x) await this.d.store.setNote(key, { ...n, x: 1 }); }
   private async settle(r: Run, f: Found, tell?: (g: Got) => void): Promise<void> {
     const d = this.d, { s, note } = r; this.lost.delete(s.key); tell?.(got(f));
     await d.store.keep(s, f.small).catch(() => undefined); if (r.no) { await d.store.drop(s.key); return; } const x = r.x || !!note.x;
-    await d.store.setNote(s.key, { ...(f.url ? { u: f.url } : {}), by: f.by, ...(f.s ? { s: f.s } : {}), ...(f.mixed ? { mx: 1 as const } : {}), ...(x ? { x: 1 as const } : {}), w: f.look.w, h: f.look.h, at: d.now(), sig: sigOf(s.work), ...(note.asked ? { asked: note.asked } : {}), ...(f.by === 'at' || f.mixed ? { next: d.now() + (r.later || 30 * DAY) } : {}) }); r.put = true; if (r.x && !x) await this.known(s.key);
+    await d.store.setNote(s.key, { ...(f.url ? { u: f.url } : {}), by: f.by, ...(f.s ? { s: f.s } : {}), ...(f.mixed ? { mx: 1 as const } : {}), ...(x ? { x: 1 as const } : {}), w: f.look.w, h: f.look.h, ...(f.wide ? { c: f.wide } : {}), at: d.now(), sig: sigOf(s.work), ...(note.asked ? { asked: note.asked } : {}), ...(f.by === 'at' || f.mixed ? { next: d.now() + (r.later || 30 * DAY) } : {}) }); r.put = true; if (r.x && !x) await this.known(s.key);
     if (f.url && f.url !== lasting(s.work.cover)) d.told?.(s, f.url, f.by);
   }
 }
@@ -291,7 +321,7 @@ export async function coverDeps(): Promise<CoverDeps> {
   const may = (w: CoverWork): boolean => P.mayShow({ ...w, mine: true }, 'library');
   const every = async (): Promise<Map<string, EngineSource> | undefined> => { const e = E.mangaEngine(); if (!e) return undefined; if (!bySource || Date.now() - bySource.at > 60_000) bySource = { at: Date.now(), m: e.sources().then((l) => new Map(l.map((s) => [s.id, s])), () => new Map()) }; return bySource.m; };
   return {
-    now: Date.now, online: () => navigator.onLine !== false, look: L.lookAt, engine: E.mangaEngine, local: fromEngine, may, hosts: new Hosts(json(HOSTS), (x) => { try { localStorage.setItem(HOSTS, JSON.stringify(x)); } catch { /* known until the app closes */ } }),
+    now: Date.now, online: () => navigator.onLine !== false, look: L.lowOf, engine: E.mangaEngine, local: fromEngine, may, hosts: new Hosts(json(HOSTS), (x) => { try { localStorage.setItem(HOSTS, JSON.stringify(x)); } catch { /* known until the app closes */ } }),
     store: {
       async kept(s) { for (const k of s.keys?.length ? new Set([s.key, ...s.keys]) : [s.key]) { const b = await C.keptCover(k); if (b?.size) return b; }
         // (Seen in a list before it came into the library: from now on it is kept for good.)
@@ -316,6 +346,11 @@ export async function coverDeps(): Promise<CoverDeps> {
 export async function covers(): Promise<Covers> { return one ?? (await coverDeps().then((d) => (one ??= new Covers(d)))); }
 /** (Tests bring their own.) */
 export function useCovers(d: CoverDeps | null): void { one = d ? new Covers(d) : null; }
+/** The covers these works have now, by hand, where those kept are of other pictures (`Covers.renew`); whoever shows one draws the
+ *  new one. How many came. */
+export async function renewCovers(list: readonly Subject[], signal: AbortSignal, prio = 2): Promise<number> {
+  const C = await covers(); let n = 0; await Promise.all(list.map(async (s) => { if (await C.renew(s, signal, prio).catch(() => false)) { n++; try { window.dispatchEvent(new CustomEvent('kt-manga-cover', { detail: s.key })); } catch { /* no page */ } } })); return n;
+}
 /** What was found, for a place outside the app's own pages (a notice, a widget): only the copy kept here, and only where
  *  the policy lets it be seen (`coverOf` says «show»). */
 export async function coverBlob(s: Subject, place: 'notify' | 'widget'): Promise<Blob | undefined> { const [P, d] = await Promise.all([import('./policy'), coverDeps()]), n = await d.store.note(s.key); return n?.x !== 2 && P.coverOf({ ...s.work, ...(n?.mx ? { mixed: true } : {}), ...(n?.x ? { adult: true } : {}), mine: true }, place) === 'show' ? d.store.kept(s) : undefined; }

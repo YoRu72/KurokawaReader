@@ -44,15 +44,21 @@ export function together(g: readonly LibraryEntry[]): LibraryChange[] {
     // (Nothing read is left behind under the old card, or it would be «continue reading» twice.)
     ...rest.flatMap((e): LibraryChange[] => [{ key: e.workKey, unread: 'all', last: null }, { key: e.workKey, gone: true }])];
 }
-let count = 0;
-/** These cards joined, all at once. Null: there was no room, nothing changed. */
-export async function joinWorks(groups: readonly (readonly LibraryEntry[])[], by: Joining['by'], d: DoublesDeps = {}): Promise<{ n: number; undo: () => Promise<void> } | null> {
-  const lib = d.library ?? libraryPort, k = d.keep ?? keep(), links = d.links ?? LINKS, now = d.now?.() ?? Date.now(); const todo = groups.filter((g) => g.length > 1); if (!todo.length) return { n: 0, undo: async () => undefined };
+let count = 0; let turn: Promise<unknown> = Promise.resolve();
+/** One after the other: two looks at once (the library's page, a work's, the reader) each joined the same cards, and it
+ *  was written down and told twice. */
+const inTurn = <T>(f: () => Promise<T>): Promise<T> => { const mine = turn.then(f); turn = mine.catch(() => undefined); return mine; };
+/** These cards joined, all at once. Null: there was no room, nothing changed. (n 0: they had been joined meanwhile.) */
+export const joinWorks = (groups: readonly (readonly LibraryEntry[])[], by: Joining['by'], d: DoublesDeps = {}): ReturnType<typeof join> => inTurn(() => join(groups, by, d));
+async function join(groups: readonly (readonly LibraryEntry[])[], by: Joining['by'], d: DoublesDeps): Promise<{ n: number; undo: () => Promise<void> } | null> {
+  const lib = d.library ?? libraryPort, k = d.keep ?? keep(), links = d.links ?? LINKS, now = d.now?.() ?? Date.now(); const here = (g: readonly LibraryEntry[]): LibraryEntry[] => g.flatMap((e) => lib.get(e.workKey) ?? []); let todo = groups.map(here).filter((g) => g.length > 1); if (!todo.length) return { n: 0, undo: async () => undefined };
   const made: string[] = []; const names = todo.flatMap((g) => g.flatMap((e) => KINDS.map((x) => x + e.workKey))); const was: Op[] = await Promise.all(names.map(async (x): Promise<Op> => [x, await k.get(x)])); const info = (key: string): WorkInfo | undefined => was.find(([x]) => x === infoKey(key))?.[1] as WorkInfo | undefined;
   const half = (e: LibraryEntry): Half => ({ entry: e, ...(info(e.workKey) ? { info: info(e.workKey) } : {}) }); const records = todo.map((g): Op => { const id = `${now.toString(36)}-${(count++).toString(36)}`; made.push(RECORD + id); return [RECORD + id, { id, key: g[0].workKey, at: now, by, main: half(g[0]), parts: g.slice(1).map(half) } satisfies Joining]; }); const forget = made.map((x): Op => [x, undefined]);
   // (Written down first, all in one go: no card is ever joined without the way to take it apart. A note of a joining that
   // was cut short before the cards were touched is dropped here.)
   try { const cards = new Map(todo.flat().map((e) => [e.workKey, e.addedAt])); const short = [...(await k.many<Joining>(RECORD)).values()].filter((j) => j.parts.some((p) => cards.get(p.entry.workKey) === p.entry.addedAt)); await k.write([...short.map((j): Op => [RECORD + j.id, undefined]), ...records]); } catch { return null; }
+  // (As they are now: a chapter may have been read, or a card taken out, while that was written.)
+  const latest = todo.map(here); if (latest.some((g, i) => g.length < todo[i].length)) { await k.write(forget).catch(() => undefined); return { n: 0, undo: async () => undefined }; } todo = latest;
   const back = lib.change(todo.flatMap(together)); if (!back) { await k.write(forget).catch(() => undefined); return null; }
   const undo = async (): Promise<void> => { back(); if (by === 'user') for (const g of todo) for (const e of g.slice(1)) links.off(g[0].workKey, e.workKey); await k.write([...was, ...forget]); };
   try {
@@ -101,8 +107,9 @@ export async function suspects(all: readonly LibraryEntry[], pause: () => Promis
 }
 let looked = ''; let likely: Doubles['maybe'] = [];
 /** The library gone through once for what is in it now: what is proven is joined, what is likely is kept to be asked. */
-export async function tidyDoubles(d: DoublesDeps = {}): Promise<{ joined: number; maybe: Doubles['maybe'] }> {
+export const tidyDoubles = (d: DoublesDeps = {}): ReturnType<typeof tidy> => inTurn(() => tidy(d));
+async function tidy(d: DoublesDeps): Promise<{ joined: number; maybe: Doubles['maybe'] }> {
   const lib = d.library ?? libraryPort, links = d.links ?? LINKS; const sign = (): string => JSON.stringify([links.get(), lib.all().map((e) => [e.workKey, e.work.sourceRefs.length, e.work.titles.length])]); const stamp = sign(); if (stamp === looked) return { joined: 0, maybe: likely };
-  const some = await suspects(lib.all()); if (stamp !== sign()) return tidyDoubles(d); const f = findDoubles(some, links.get()); const r = f.sure.length ? await joinWorks(f.sure, 'self', d) : null;
+  const some = await suspects(lib.all()); if (stamp !== sign()) return tidy(d); const f = findDoubles(some, links.get()); const r = f.sure.length ? await join(f.sure, 'self', d) : null;
   const here = new Map(lib.all().map((e) => [e.workKey, e])); likely = f.maybe.filter(([a, b]) => here.has(a.workKey) && here.has(b.workKey)).map(([a, b]) => [here.get(a.workKey)!, here.get(b.workKey)!]); looked = r?.n ? '' : stamp; return { joined: r?.n ?? 0, maybe: likely };
 }

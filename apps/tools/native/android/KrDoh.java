@@ -910,16 +910,23 @@ final class KrDoh {
     }
     private static byte[] record(byte[] rec, int off, int from, int to) { byte[] b = new byte[5 + to - from]; b[0] = rec[off]; b[1] = rec[off + 1]; b[2] = rec[off + 2]; b[3] = (byte) ((to - from) >> 8); b[4] = (byte) (to - from); System.arraycopy(rec, off + 5 + from, b, 5, to - from); return b; }
     private static void breath(int ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) {} }
+    /** (From Android 10 on the descriptor asked for is a copy, closed after use: two were left open for every connection
+     *  made this way. Before, it is the socket's own, and would close it when collected: kept as long as the socket.) */
+    private static final Map<Socket, Object> own = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     /** The socket's packets' TTL (IPv4) or hop limit (IPv6) set; false when the system will not let us. */
     static boolean ttl(Socket s, int ttl) {
+        Class<?> pfdC = null; Object pfd = null; boolean copy = false;
         try {
             // (android.os / android.system by name, so this class also builds and runs off Android.)
-            Class<?> pfdC = Class.forName("android.os.ParcelFileDescriptor"); Object pfd = pfdC.getMethod("fromSocket", Socket.class).invoke(null, s); Object fd = pfdC.getMethod("getFileDescriptor").invoke(pfd);
+            pfdC = Class.forName("android.os.ParcelFileDescriptor"); copy = Class.forName("android.os.Build$VERSION").getField("SDK_INT").getInt(null) >= 29;
+            pfd = copy ? null : own.get(s); if (pfd == null) pfd = pfdC.getMethod("fromSocket", Socket.class).invoke(null, s); if (!copy) own.put(s, pfd);
+            Object fd = pfdC.getMethod("getFileDescriptor").invoke(pfd);
             Class<?> cons = Class.forName("android.system.OsConstants"); boolean v6 = s.getInetAddress() instanceof java.net.Inet6Address;
             int level = cons.getField(v6 ? "IPPROTO_IPV6" : "IPPROTO_IP").getInt(null), opt = cons.getField(v6 ? "IPV6_UNICAST_HOPS" : "IP_TTL").getInt(null);
             Class.forName("android.system.Os").getMethod("setsockoptInt", java.io.FileDescriptor.class, int.class, int.class, int.class).invoke(null, fd, level, opt, ttl);
             return true;
         } catch (Throwable e) { return false; }
+        finally { if (copy && pfd != null) try { pfdC.getMethod("close").invoke(pfd); } catch (Throwable ignored) {} }
     }
     /** `rec` (the page's first record) sent to `up` the `way` asked; a way that cannot be done here falls back to split. */
     static void sendHello(Socket s, OutputStream up, byte[] rec, String host, int way) throws IOException {

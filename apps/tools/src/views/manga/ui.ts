@@ -83,6 +83,15 @@ export function toggleLibrary(w: Work): void {
 /** Marks of the cards already drawn follow the library. */
 export function markCards(root: HTMLElement): void { for (const c of root.querySelectorAll<HTMLElement & { __w?: Work }>('.mgs-card')) if (c.__w) c.classList.toggle('mine', inLibrary(c.__w)); }
 
+/** `draw` when the library changed: once for all that was written in one go (a change of many works is three stores), in a
+ *  turn of its own; and never for a page that is put away — it is drawn when it comes back, after it was shown: going back
+ *  does not wait for it. */
+export function onLibrary(root: HTMLElement, draw: () => void, signal: AbortSignal): void {
+  let due = false, late = false, wait = 0; const now = (): void => { if (!due) return; due = false; if (signal.aborted) return; late = !root.isConnected; if (!late) draw(); };
+  window.addEventListener('kt-manga-lib', () => { if (due) return; due = true; wait = window.setTimeout(now, 16); }, { signal });
+  window.addEventListener('kt:returned', () => { if ((!late && !due) || !root.isConnected) return; clearTimeout(wait); due = true; requestAnimationFrame(() => { wait = window.setTimeout(now, 0); }); }, { signal });
+}
+
 /* ---------- to read ---------- */
 /** On from where it was left; after a finished chapter the next one the library knows, else the manga's page, which asks. */
 export async function goOn(r: Pick<Reading, 'work' | 'workKey' | 'place' | 'done'>): Promise<void> {
@@ -136,10 +145,11 @@ export function workCard(w: Work, o: { rank?: number; sub?: string } = {}): HTML
     h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, title), h('span', { class: 'dc-poster-sub kc-sub' }, sub || '\u00a0')) as HTMLElement & { __w?: Work };
   el.__w = w; onLongPress(el, (e) => workMenu(w, e)); return el;
 }
-/** What is being read: its banner behind, the cover, the chapter and the page, how far. */
+/** What is being read: its banner behind, the cover, the chapter and the page, how far. It goes on reading; its cover, like
+ *  every cover, opens the work's page. */
 export function continueCard(r: Reading): HTMLElement {
   const w = r.work, p = r.place, title = titleOf(w), line = facts(chapterName(p.key, p.title, w), !r.done && p.pages > 1 && t('mwPageOf', { n: num(p.page + 1), all: num(p.pages) }));
-  const el = h('button', { type: 'button', class: 'kc mgs-cont', 'data-key': r.workKey, 'aria-label': `${title}, ${line}`, onclick: () => void goOn(r) },
+  const el = h('button', { type: 'button', class: 'kc mgs-cont', 'data-key': r.workKey, 'aria-label': `${title}, ${line}`, onclick: (e: Event) => { if ((e.target as Element).closest('.mgs-cont-cover')) openWork(r.workKey, w); else void goOn(r); } },
     backArt(w, 'mgs-cont-back', true), coverArt(w, 'mgs-cont-cover', true),
     h('span', { class: 'mgs-cont-text' }, h('small', null, r.done ? icon('check') : null, h('span', null, line)), h('b', { dir: 'auto' }, title)), progressBar(r.done ? 1 : p.pages > 0 ? (p.page + 1) / p.pages : 0));
   onLongPress(el, (e) => workMenu(w, e, [

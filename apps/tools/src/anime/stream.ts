@@ -55,7 +55,7 @@ export async function matchShow(p: ProviderEntry, a: Anime, dub: boolean): Promi
 const epCache = new Map<string, Promise<StreamEpisode[]>>();
 export function episodes(p: ProviderEntry, id: string): Promise<StreamEpisode[]> {
   const k = `${p.id}|${id}`; let e = epCache.get(k);
-  if (!e) { e = (async () => { const i = await inst(p); if (!i.findEpisodes) throw new Error(`${p.name}: no episodes`); const r = (await timeout(i.findEpisodes(id), 25000, p.name)) as StreamEpisode[]; return r.filter((x) => x && x.id).map((x) => ({ id: String(x.id), number: Number(x.number) || 0, url: String(x.url ?? ''), title: x.title })).sort((x, y) => x.number - y.number); })(); epCache.set(k, e); e.catch(() => epCache.delete(k)); }
+  if (!e) { e = (async () => { const i = await inst(p); if (!i.findEpisodes) throw new Error(`${p.name}: no episodes`); const r = (await timeout(i.findEpisodes(id), 25000, p.name)) as StreamEpisode[]; return r.filter((x) => x && x.id).map((x) => ({ id: String(x.id), number: Number(x.number) || 0, url: String(x.url ?? ''), title: x.title })).sort((x, y) => x.number - y.number); })(); epCache.set(k, e); if (epCache.size > 60) epCache.delete(epCache.keys().next().value!); e.catch(() => epCache.delete(k)); }
   return e;
 }
 export async function server(p: ProviderEntry, ep: StreamEpisode, name: string): Promise<StreamServer> {

@@ -13,7 +13,7 @@ html[data-ui='light'] .mr-dark {
 /* A name in another script keeps its own direction, but stands on the side everything else stands on. */
 html[dir='rtl'] :is(.mr-root, .mr-sheet) [dir='auto']:not(.mr-say *, .mr-lost *, .mx-say *) { text-align: right; } html[dir='ltr'] :is(.mr-root, .mr-sheet) [dir='auto']:not(.mr-say *, .mr-lost *, .mx-say *) { text-align: left; }
 html[dir='ltr'] .mr-root { --mr-side-r: var(--mr-side); } html[dir='rtl'] .mr-root { --mr-side-l: var(--mr-side); }
-.mr-root.reader-view.comic-reader.no-cut .reader.comic-stage { inset-block-start: max(var(--mr-top), var(--safe-top)); }
+.mr-root.reader-view.comic-reader.no-cut .reader.comic-stage { top: max(var(--mr-top), var(--sys-cut-top, var(--safe-top))); left: max(var(--mr-side-l, 0px), var(--sys-cut-left, 0px)); right: max(var(--mr-side-r, 0px), var(--sys-cut-right, 0px)); }
 .mr-bidi { unicode-bidi: isolate; }
 .mr-two { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; text-align: start; }
 .mr-two small { color: var(--md-on-surface-dim); font-size: 13px; line-height: 1.35; font-weight: 400; }
@@ -27,7 +27,7 @@ html[dir='ltr'] .mr-root { --mr-side-r: var(--mr-side); } html[dir='rtl'] .mr-ro
 
 /* ---------- the bars ---------- */
 .mr-top, .mr-foot { position: absolute; z-index: 20; inset-inline: 0; background: var(--mr-bar); transition: transform var(--dur-med, .25s) var(--ease-emph, ease), opacity var(--dur-med, .25s), visibility 0s; }
-.mr-top { top: 0; display: flex; align-items: center; gap: 2px; min-height: 64px; padding: var(--safe-top) 6px 0; }
+.mr-top { top: 0; display: flex; align-items: center; gap: 2px; min-height: 64px; padding: var(--safe-top) max(6px, var(--sys-right, 0px)) 0 max(6px, var(--sys-left, 0px)); }
 .mr-top .icon-btn, .mr-foot .icon-btn { width: 48px; height: 48px; color: var(--md-on-surface); }
 .mr-title { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; flex: 1 1 auto; min-height: 48px; padding: 4px 6px; border-radius: 12px; text-align: start; color: var(--md-on-surface); }
 .mr-title b { font-size: 17px; line-height: 1.3; font-weight: 600; } .mr-title b, .mr-title small > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -35,7 +35,10 @@ html[dir='ltr'] .mr-root { --mr-side-r: var(--mr-side); } html[dir='rtl'] .mr-ro
 .mr-title small > svg { flex: none; width: 15px; height: 15px; }
 .mr-root.immersive .mr-top { transform: translateY(-100%); opacity: 0; visibility: hidden; transition: transform var(--dur-med, .25s) var(--ease-emph, ease), opacity var(--dur-med, .25s), visibility 0s var(--dur-med, .25s); }
 .mr-root.immersive .mr-foot { transform: translateY(100%); opacity: 0; visibility: hidden; transition: transform var(--dur-med, .25s) var(--ease-emph, ease), opacity var(--dur-med, .25s), visibility 0s var(--dur-med, .25s); }
-.mr-foot { bottom: 0; padding: 8px 8px calc(4px + var(--safe-bottom)); }
+.mr-foot { bottom: 0; padding: 8px max(8px, var(--sys-right, 0px)) calc(4px + var(--safe-bottom)) max(8px, var(--sys-left, 0px)); }
+/* (The phone on its side: its own buttons stand on the bars' colour too, not on a white page. A camera's side has none.) */
+.mr-root::after { content: ''; position: absolute; inset: 0; z-index: 19; pointer-events: none; border: 0 solid var(--mr-bar); border-left-width: min(var(--sys-left, 0px), 999 * (var(--sys-left, 0px) - var(--sys-cut-left, 0px))); border-right-width: min(var(--sys-right, 0px), 999 * (var(--sys-right, 0px) - var(--sys-cut-right, 0px))); transition: opacity var(--dur-med, .25s); }
+.mr-root.immersive::after { opacity: 0; }
 /* (Laid out as the pages lie, whatever the interface's direction.) */
 .mr-seek { direction: ltr; display: flex; align-items: center; gap: 8px; }
 .mr-seek .icon-btn { background: var(--md-surface-container-highest); } .mr-seek .icon-btn svg { width: 20px; height: 20px; }
@@ -54,7 +57,7 @@ input[type='range'].mr-slider:focus-visible { outline: 0; } input[type='range'].
 .mr-tools button[aria-pressed='true'] { color: var(--md-primary); } .mr-tools button:active { background: color-mix(in srgb, currentColor 12%, transparent); }
 /* The slider at the side, for pages that run downwards. */
 .mr-rail { position: absolute; z-index: 19; top: 50%; transform: translateY(-50%); height: calc(var(--rail, 65) * .7%); width: 48px; padding: 10px 0; display: flex; flex-direction: column; align-items: center; gap: 6px; border-radius: 24px; background: var(--mr-bar); transition: opacity var(--dur-med, .25s), visibility 0s; }
-.mr-rail[data-side='left'] { left: 8px; } .mr-rail[data-side='right'] { right: calc(8px + var(--mr-side-r, 0px)); }
+.mr-rail[data-side='left'] { left: calc(8px + var(--sys-left, 0px)); } .mr-rail[data-side='right'] { right: calc(8px + var(--mr-side-r, 0px) + var(--sys-right, 0px)); }
 .mr-root.immersive .mr-rail { opacity: 0; visibility: hidden; transition: opacity var(--dur-med, .25s), visibility 0s var(--dur-med, .25s); }
 input[type='range'].mr-slider.up { writing-mode: vertical-lr; direction: ltr; width: 48px; height: auto; flex: 1 1 0; min-height: 0; }
 input[type='range'].mr-slider.up::-webkit-slider-runnable-track { width: 6px; height: auto; background: linear-gradient(to bottom, var(--md-primary) 0 var(--p), color-mix(in srgb, var(--md-on-surface) 26%, transparent) var(--p)); }
@@ -73,11 +76,11 @@ html.pc .mr-root.immersive .mr-foot { transform: translate(-50%, 40px); }
 html.pc .mr-foot .icon-btn { width: 44px; height: 44px; background: none; } html.pc .mr-pill { background: none; padding: 0 6px; height: 44px; } html.pc input[type='range'].mr-slider { height: 44px; }
 
 /* The number while the bars are away, the way of reading as a chapter opens. */
-.mr-root .cm-pnum { position: absolute; left: calc((100% - var(--mr-side-r, 0px) + var(--mr-side-l, 0px)) / 2); }
+.mr-root .cm-pnum { position: absolute; left: calc((100% - var(--mr-side-r, 0px) + var(--mr-side-l, 0px)) / 2); bottom: calc(10px + var(--sys-hid, var(--safe-bottom))); }
 .mr-tip { position: absolute; z-index: 18; left: 50%; bottom: calc(110px + var(--safe-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 999px; background: rgb(20 22 27 / .88); color: #f2f2f5; font: 600 14px/1.3 var(--font-ui); pointer-events: none; opacity: 0; transition: opacity .25s; }
 .mr-tip.in { opacity: 1; } .mr-tip svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
 .mr-flash { position: absolute; inset: 0; z-index: 15; pointer-events: none; }
-.mr-root .cm-zones { inset: 0; z-index: 25; } .mr-root .cm-zones-hint { left: 50%; right: auto; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 999px; background: rgb(0 0 0 / .6); text-shadow: none; }
+.mr-root .cm-zones { inset: 0; z-index: 25; } .mr-root .cm-zones-hint { left: 50%; right: auto; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 999px; background: rgb(0 0 0 / .8); text-shadow: none; }
 
 /* ---------- a state in the middle ---------- */
 .mr-lay { position: absolute; z-index: 10; inset: var(--mr-top) var(--mr-side-r, 0px) 0 var(--mr-side-l, 0px); display: grid; place-items: center; padding: calc(72px + var(--safe-top)) 24px calc(72px + var(--safe-bottom)); background: color-mix(in srgb, var(--cm-bg, #000) 92%, transparent); color: var(--cm-ink, #e8e8e8); overflow: auto; }
@@ -92,6 +95,8 @@ html.pc .mr-lay { padding: 24px; }
 
 /* ---------- between two chapters ---------- */
 .mr-root .cm-between-card.mr-card { width: 100%; max-width: 440px; max-height: 100%; box-sizing: border-box; overflow: hidden auto; scrollbar-width: none; touch-action: pan-y; gap: 10px; padding: 20px 24px; align-items: stretch; text-align: start; }
+/* (One page per screen: a card with nothing more to scroll leaves the finger to the viewer, or a swipe up on it would turn nothing.) */
+.mr-root .cm-slot .cm-between-card.mr-card:not(.over) { touch-action: none; }
 .mr-card > * { flex: none; }
 .mr-card h2, .mr-card p { margin: 0; }
 .mr-was { display: flex; align-items: center; gap: 10px; max-width: 100%; color: color-mix(in srgb, var(--cm-ink) 72%, transparent); font-size: 15px; line-height: 1.4; } .mr-was > span:last-child { overflow-wrap: anywhere; } .mr-was svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -129,6 +134,8 @@ html.winbar.wb-clear:not(.wb-hide) .mr-root.sided .mr-top { border-inline-end-wi
 .mr-langs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 4px 4px 12px; position: sticky; top: 0; z-index: 2; background: var(--md-surface-container-low); } .mr-langs .chip small { color: inherit; opacity: .7; }
 html:not(.pc) .mr-langs .chip { height: 48px; }
 .mr-dark .chip[aria-pressed='true'] { background: var(--md-on-surface); color: var(--md-surface); }
+.mr-ch { display: flex; align-items: center; gap: 2px; min-height: 60px; border-radius: 16px; content-visibility: auto; contain-intrinsic-size: auto 64px; } .mr-ch.on { background: var(--md-secondary-container); }
+.mr-ask:not(.mr-dark) .chip[aria-pressed='true'] { background: var(--md-primary); color: var(--md-on-primary); border-color: transparent; } .mr-dark .chip[aria-pressed='true'] { background: var(--md-on-surface); color: var(--md-surface); }
 .mr-ch { display: flex; align-items: center; gap: 2px; border-radius: 16px; content-visibility: auto; contain-intrinsic-size: auto 64px; } .mr-ch.on { background: var(--md-secondary-container); }
 .mr-ch-open { flex: 1 1 auto; min-width: 0; min-height: 60px; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 9px 12px; border-radius: 16px; text-align: start; color: var(--md-on-surface); }
 html.pc .mr-ch:not(.on):hover, html.pc .mr-exts:hover, html.pc .mr-dark .mr-row:is(button, label):hover { background: color-mix(in srgb, var(--md-on-surface) 7%, transparent); }
@@ -145,6 +152,15 @@ html.pc .mr-ch:not(.on):hover, html.pc .mr-exts:hover, html.pc .mr-dark .mr-row:
 .mr-way-top { display: flex; align-items: center; } .mr-way-top > .mr-way-main { flex: 1 1 0; width: auto; min-width: 0; } .mr-way-top > .icon-btn { flex: none; width: 48px; height: 48px; margin-inline-end: 6px; color: var(--md-on-surface-variant); }
 .mr-way-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; } .mr-way-name .rel-tags { margin: 0; } .mr-way-name > small { flex: none; } .mr-way-main[aria-expanded] > svg { transition: transform .15s; } .mr-way-main[aria-expanded='true'] > svg { transform: rotate(180deg); }
 .mr-way-at { display: flex; flex-direction: column; padding: 0 14px 8px; } .mr-way-one { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 4px; border-top: 1px solid color-mix(in srgb, var(--md-on-surface) 14%, transparent); color: var(--md-on-surface); font-size: 15.5px; text-align: start; } html.pc .mr-way-one { min-height: 44px; } .mr-way-one > .mr-face { width: 32px; height: 32px; border-radius: 9px; font-size: 15px; } .mr-way-one > span:nth-child(2) { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; } .mr-way-one:disabled { opacity: .5; } .mr-way-one > svg { flex: none; width: 20px; height: 20px; margin-inline-end: 6px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } html.pc .mr-way-one:not(:disabled):hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); }
+.mr-root.mr-held { display: none; }
+/* (He is asked where a chapter is read from: the sheet keeps its height while extensions still answer.) */
+.mr-ask .sheet-head h3 { display: flex; flex-direction: column; gap: 1px; min-width: 0; } .mr-ask .sheet-head h3 small { font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--md-on-surface-dim); } .mr-ask .sheet-head h3 > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } html[dir='rtl'] .mr-ask .sheet-head h3 > * { text-align: right; }
+.mr-ask.sheet.live { height: min(64vh, 620px); } html.pc .mr-ask.sheet { width: min(560px, calc(100vw - 64px)); } .mr-ask .sheet-body { flex: 1 1 auto; } .mr-askl .mr-langs { min-height: 48px; padding-inline: 0; } .mr-askl :is(.mr-langs, .mr-note)[hidden] { display: none; }
+.mr-askl .mr-way-main:not(:disabled):active { background: color-mix(in srgb, var(--md-on-surface) 9%, transparent); } html.pc .mr-askl .mr-way-main:not(:disabled):hover { background: color-mix(in srgb, var(--md-on-surface) 7%, transparent); }
+/* (The place kept for his first language, above one that was there sooner; and what the extension he reads from lacks.) */
+.mr-askt[hidden] { display: none; } .mr-askh { margin: 0; padding: 2px 8px 8px; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--md-on-surface); } .mr-lacks { padding: 2px 8px 14px; } .mr-lacks b { display: block; font-size: 17px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; } .mr-lacks.off b { visibility: hidden; } html.pc :is(.mr-askh, .mr-lacks) { padding-inline: 0; } .mr-lacks p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--md-on-surface-dim); }
+.mr-askl .mr-way-main > * { pointer-events: none; } .mr-askl .mr-faces { flex: none; } .mr-have { display: inline-flex; align-items: center; gap: 4px; } .mr-have svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; } .mr-card .mr-askl { width: 100%; } .mr-card .mr-langs { background: none; } .mr-card .mr-askl .mr-note { padding-bottom: 0; }
+.mr-askm { width: 100%; min-height: 48px; margin-top: 8px; } .mr-askm[hidden] { display: none; }
 .mr-note { margin: 0; padding: 6px 8px 12px; font-size: 14px; line-height: 1.5; color: var(--md-on-surface-dim); } .mr-note.mr-asks { display: flex; }
 
 /* ---------- the settings ---------- */

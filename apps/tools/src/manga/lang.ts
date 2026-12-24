@@ -10,8 +10,10 @@ const NAMED: Record<string, Lang> = {
   '': UNKNOWN, all: UNKNOWN, multi: UNKNOWN, other: UNKNOWN, unknown: UNKNOWN,
 };
 /** A catalogue's or a source's language code as one tag. */
-export function langTag(raw: string | null | undefined): Lang {
-  const k = (raw ?? '').trim().replace(/_/g, '-').toLowerCase(); if (k in NAMED) return NAMED[k];
+export function langTag(raw: string | null | undefined): Lang { const r = raw ?? ''; let t = tags.get(r); if (t === undefined) { if (tags.size > 2000) tags.clear(); tags.set(r, (t = tagOf(r))); } return t; }
+const tags = new Map<string, Lang>(); // (asked for every name of every work of a list, of a few codes that come again and again)
+function tagOf(raw: string): Lang {
+  const k = raw.trim().replace(/_/g, '-').toLowerCase(); if (k in NAMED) return NAMED[k];
   const [base, ...rest] = k.split('-'); if (!/^[a-z]{2,3}$/.test(base)) return UNKNOWN;
   return [base, ...rest.map((p) => (p.length === 4 ? p[0].toUpperCase() + p.slice(1) : p.length === 2 ? p.toUpperCase() : p))].join('-');
 }

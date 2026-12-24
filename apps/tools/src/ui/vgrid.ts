@@ -33,15 +33,20 @@ export function vgrid<T>(items: T[], o: { cls: string; card: (x: T) => HTMLEleme
     el.append(probe); const cs = getComputedStyle(probe);
     const tracks = cs.gridTemplateColumns && cs.gridTemplateColumns !== 'none' ? cs.gridTemplateColumns.split(' ').filter(Boolean).length : 1;
     gap = parseFloat(cs.rowGap) || 0; probe.remove();
-    if (tracks !== cols) { cols = Math.max(1, tracks); sizes = []; for (const r of rows.values()) r.remove(); rows.clear(); }
+    if (tracks !== cols) { cols = Math.max(1, tracks); sizes = []; begins = null; for (const r of rows.values()) r.remove(); rows.clear(); }
     width = w; return true;
   };
+  // (Which box scrolls it is found out once, and anew when the grid's size changes or it stands elsewhere: asking every
+  // box above it for its style at each frame of a scroll was a good part of that frame.)
+  let home: Element | null = null;
   const bind = (): void => {
+    if (scroller?.isConnected && home === el.parentElement && scroller.contains(el)) return; home = el.parentElement;
     const s = scrollerOf(el); const target: EventTarget = s ?? window;
     if (target === bound) return;
     bound?.removeEventListener('scroll', schedule); target.addEventListener('scroll', schedule, { passive: true }); bound = target; scroller = s;
   };
-  const starts = (): number[] => { const out: number[] = []; let y = 0; for (let i = 0; i < count(); i++) { out.push(y); y += (sizes[i] ?? est) + gap; } return out; };
+  let begins: number[] | null = null; let beginsOf = ''; // (kept until a height, the columns or the list changes)
+  const starts = (): number[] => { const of = `${count()} ${est} ${gap}`; if (begins && beginsOf === of) return begins; beginsOf = of; const out: number[] = []; let y = 0; for (let i = 0; i < count(); i++) { out.push(y); y += (sizes[i] ?? est) + gap; } return (begins = out); };
   /** Where the view begins, counted from the top of the grid. */
   const viewTop = (): number => (scroller ? scroller.getBoundingClientRect().top : 0) - el.getBoundingClientRect().top;
   /** The rows in the page measured: their heights kept, and one that grew above the view moves the scroll by as much. */
@@ -50,7 +55,7 @@ export function vgrid<T>(items: T[], o: { cls: string; card: (x: T) => HTMLEleme
     for (const [i, r] of rows) {
       const hh = r.offsetHeight; if (!hh) continue; sum += hh; seen++;
       const was = sizes[i] ?? est; if (sizes[i] !== undefined && Math.abs(was - hh) < 0.5) continue;
-      sizes[i] = hh; if (Math.abs(was - hh) < 0.5) continue;
+      sizes[i] = hh; begins = null; if (Math.abs(was - hh) < 0.5) continue;
       if (st[i] + was <= from) shift += hh - was; moved = true;
     }
     if (seen) est = sum / seen;
@@ -66,7 +71,7 @@ export function vgrid<T>(items: T[], o: { cls: string; card: (x: T) => HTMLEleme
     let from = viewTop(); if (rows.size && learn(from)) from = viewTop();
     const to = from + (scroller ? scroller.clientHeight : window.innerHeight);
     const n = count(); const st = starts(); const total = n ? st[n - 1] + (sizes[n - 1] ?? est) : 0;
-    el.style.height = `${total}px`; el.dataset.count = String(list.length);
+    el.style.height = `${total}px`; if (el.dataset.count !== String(list.length)) el.dataset.count = String(list.length);
     let a = 0; while (a < n - 1 && st[a] + (sizes[a] ?? est) < from) a++;
     let b = a; while (b < n - 1 && st[b + 1] <= to) b++;
     const seenA = a; const seenB = b;
@@ -86,7 +91,7 @@ export function vgrid<T>(items: T[], o: { cls: string; card: (x: T) => HTMLEleme
   }
   function schedule(): void { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); }); }
   // (Drawn when it is first laid out — before that frame is painted —, and again when its width changes.)
-  const ro = new ResizeObserver(() => { const w = el.clientWidth; if (w <= 0) return; if (w !== width) measureCols(); render(); });
+  const ro = new ResizeObserver(() => { const w = el.clientWidth; if (w <= 0) return; if (w !== width) { measureCols(); home = null; } render(); });
   ro.observe(el);
   queueMicrotask(() => render());
   el.addEventListener('focusin', (e) => { const r = (e.target as Element).closest?.('[data-vrow]'); const i = r ? Number(r.getAttribute('data-vrow')) : NaN; focused = Number.isFinite(i) ? i : null; });
@@ -94,7 +99,7 @@ export function vgrid<T>(items: T[], o: { cls: string; card: (x: T) => HTMLEleme
   el.vg = {
     // (A new answer: the rows on screen drawn again in place — a card that did not change kept, its picture too.)
     set: (next, c) => {
-      list = next; if (c) card = c; sizes.length = Math.min(sizes.length, count());
+      list = next; if (c) card = c; sizes.length = Math.min(sizes.length, count()); begins = null;
       const draw = () => { for (const [i, r] of rows) { if (i >= count()) { r.remove(); rows.delete(i); } else patchKids(r, cardsOf(i)); } render(); };
       // (Cards added or gone: the rest slide to their new places. The same ones in the same order are only drawn again.)
       const keys = () => [...rows.keys()].sort((a, b) => a - b).flatMap((i) => [...rows.get(i)!.children].map((x) => (x as HTMLElement).dataset.key)).join('\n');

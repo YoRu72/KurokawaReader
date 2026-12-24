@@ -31,9 +31,9 @@ export { isChallenge };
 // (A fetch the app was closed in the middle of is not «fetching» any more.)
 let state: PhState = (() => { try { const s: PhState = JSON.parse(localStorage.getItem(STATE) ?? 'null') ?? { status: 'none' }; return s.status === 'fetching' ? { status: 'none' } : s; } catch { return { status: 'none' }; } })();
 /** The status lines on screen (weakly: a closed sheet's line is let go), redrawn when the state changes. */
-const watchers = new Set<{ el: WeakRef<HTMLElement>; draw: (el: HTMLElement) => void }>();
-export function watchStatus(el: HTMLElement, draw: (el: HTMLElement) => void): void { watchers.add({ el: new WeakRef(el), draw }); draw(el); }
-const tellWatchers = (): void => { for (const w of [...watchers]) { const el = w.el.deref(); if (!el || !el.isConnected) { watchers.delete(w); continue; } w.draw(el); } };
+const watchers = new Set<WeakRef<HTMLElement>>(); const drawOf = new WeakMap<HTMLElement, (el: HTMLElement) => void>();
+export function watchStatus(el: HTMLElement, draw: (el: HTMLElement) => void): void { for (const w of [...watchers]) { const x = w.deref(); if (!x || x === el) watchers.delete(w); } watchers.add(new WeakRef(el)); drawOf.set(el, draw); draw(el); }
+const tellWatchers = (): void => { for (const w of [...watchers]) { const el = w.deref(); if (!el || !el.isConnected) { watchers.delete(w); continue; } drawOf.get(el)?.(el); } };
 const keepState = (s: PhState): void => { state = s; try { localStorage.setItem(STATE, JSON.stringify(s)); } catch { /* full */ } tellWatchers(); };
 export const placeholderState = (): PhState => state;
 /** The user removed it by hand (fonts.ts): kept so, Uthman then, until he asks for it again. */

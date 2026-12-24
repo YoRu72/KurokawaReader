@@ -17,6 +17,10 @@ const meta = () => import('../storage/metaTrim');
 const LIST_KEYS = (k: string) => k.startsWith('kt.cache.anime') && k !== 'kt.cache.animeCovers';
 const ART_KEYS = new Set(['kt.anime.art', 'kt.anime.epart', 'kt.anime.fillers', 'kt.tv.art', 'kt.cache.malToAl']);
 
+/** The pages of chapters read online: the engine keeps them, beside the browser's own storage. (Nothing without the
+ *  section or its engine; one that has not started in five seconds is not waited for.) */
+const readOnline = async (clear = false): Promise<number> => { const [{ mangaEngine }, { getSettings }] = await Promise.all([import('../manga/engine'), import('../settings')]), e = getSettings().addons.includes('manga') ? mangaEngine() : null; return !e?.read ? 0 : Promise.race([e.read(clear).catch(() => 0), new Promise<number>((r) => setTimeout(() => r(0), 5000))]); };
+
 export const CACHES: Cache[] = [
   { id: 'lists', label: () => t('stCacheLists'), glyph: 'list',
     size: async () => { const { idbCacheAll } = await import('../anime/idbCache'); const all = await idbCacheAll(); const { sizeOf } = await meta(); let s: Size = { bytes: 0, n: 0 }; for (const e of all?.values() ?? []) s = add(s, { bytes: sizeOf(e.data), n: 1 }); return add(s, { bytes: lsSize(lsKeys(LIST_KEYS)).bytes, n: 0 }); },
@@ -24,6 +28,10 @@ export const CACHES: Cache[] = [
   { id: 'art', label: () => t('stCacheArt'), glyph: 'images',
     size: async () => { const m = await meta(); const u = (await m.metaUsage(['alm:', 'tvm:'])); const i = await (await import('../anime/info/store')).usage().catch(() => ({ bytes: 0, n: 0 })); return add(add(lsSize(lsKeys((k) => ART_KEYS.has(k))), add(u['alm:'], u['tvm:'])), i); },
     clear: async () => { lsDrop(lsKeys((k) => ART_KEYS.has(k))); await (await meta()).clearMeta(['alm:', 'tvm:']); await (await import('../anime/info/store')).forgetAll(); } },
+  // (The library's own covers, details and chapter lists are not among them: Settings › Manga tells their size.)
+  { id: 'manga', label: () => t('stCacheManga'), glyph: 'book',
+    size: async () => { const [c, m] = await Promise.all([import('../manga/covers'), import('../manga/tidy')]); return add(add(await c.picturesSize(), { bytes: await m.quickSize(), n: 0 }), { bytes: await readOnline(), n: 0 }); },
+    clear: async () => { await (await import('../manga/covers')).clearPictures(); await (await import('../manga/tidy')).clearQuick(); await readOnline(true); } },
   { id: 'thumbs', label: () => t('stCacheThumbs'), glyph: 'film',
     size: async () => { const u = await (await meta()).metaUsage(['capture:thumb2:', 'capture:scan:']); return add(u['capture:thumb2:'], u['capture:scan:']); },
     clear: async () => { await (await meta()).clearMeta(['capture:thumb2:', 'capture:scan:'], ['capture:scans']); } },
@@ -85,25 +93,23 @@ function tempRow(): HTMLElement | null {
       armedButton(t('stClear'), async () => { const r = await api.tempClear!(); toast(r.left > 0 ? t('stTempKept', { size: formatBytes(r.freed) }) : t('stCleared', { size: formatBytes(r.freed) })); refresh(); })));
 }
 
-/** The whole section, drawn into the Storage card. */
+/** The whole section, drawn into the Storage card: its rows at once, each size as soon as it is known. */
 export function cacheSection(): HTMLElement {
-  const box = h('div', { class: 'st-caches' });
-  const draw = async (): Promise<void> => {
-    const sizes = await Promise.all(CACHES.map((c) => c.size().catch(() => ({ bytes: 0, n: 0 }))));
-    const rows = CACHES.map((c, i) => {
-      const s = sizes[i];
-      // (Seek-bar previews only where they are made: shown once something is kept.)
-      if (c.id === 'previews' && s.bytes === 0) return null;
-      const btn = armedButton(t('stClear'), async () => { await c.clear(); toast(t('stCleared', { size: formatBytes(s.bytes) })); await draw(); });
-      btn.disabled = s.bytes === 0;
-      return h('div', { class: 'st-cache-row', dataset: { cache: c.id } }, icon(c.glyph), h('span', { class: 'grow' }, c.label(), h('small', { class: 'src' }, sizeText(s))), btn);
-    });
-    const total = sizes.reduce((a, s) => a + s.bytes, 0);
-    const all = armedButton(t('stClearAll'), async () => { for (const c of CACHES) await c.clear().catch(() => undefined); const { freeStorageSpace } = await import('../storage/recovery'); freeStorageSpace(); toast(t('stCleared', { size: formatBytes(total) })); await draw(); }, 'st-clear-all');
-    all.disabled = total === 0;
-    box.replaceChildren(...[await appData(), h('h4', null, t('stCaches')), h('p', { class: 'hint' }, t('stCachesHint')), ...rows, h('div', { class: 'row-actions' }, all), await keyBreakdown(), tempRow()].filter(Boolean) as HTMLElement[]);
+  const box = h('div', { class: 'st-caches' }), sizes = new Map<string, Size>(), rows = new Map<string, HTMLElement>(), whole = h('div', { class: 'st-appdata' }, h('div', { class: 'usage-row' }, h('span', { class: 'grow' }, t('stAppData')), h('b', null, '…')), h('div', { class: 'usage-bar' })), keys = h('div');
+  const total = (): number => [...sizes.values()].reduce((a, s) => a + s.bytes, 0);
+  const say = (c: Cache, s: Size | null): void => {
+    const row = rows.get(c.id)!; if (s) sizes.set(c.id, s); else sizes.delete(c.id); row.querySelector('small')!.textContent = s ? sizeText(s) : '…'; row.querySelector('button')!.disabled = !s?.bytes; all.disabled = !total();
+    // (Seek-bar previews only where they are made: shown once something is kept.)
+    if (c.id === 'previews') { if (s?.bytes) all.parentElement!.before(row); else row.remove(); }
   };
-  box.append(h('div', { class: 'spinner small' }));
-  void draw();
+  const measure = (c: Cache): Promise<void> => c.size().catch(() => ({ bytes: 0, n: 0 })).then((s) => say(c, s));
+  const about = async (): Promise<void> => { const [data, large] = await Promise.all([appData(), keyBreakdown()]); if (data) whole.replaceChildren(...data.childNodes); else whole.remove(); const open = !!keys.querySelector('details')?.open; keys.replaceChildren(large); if (open) (large as HTMLDetailsElement).open = true; };
+  const all = armedButton(t('stClearAll'), async () => { const had = total(); for (const c of CACHES) await c.clear().catch(() => undefined); const { freeStorageSpace } = await import('../storage/recovery'); freeStorageSpace(); toast(t('stCleared', { size: formatBytes(had) })); await Promise.all([...CACHES.map(measure), about()]); all.disabled = !total(); }, 'st-clear-all');
+  for (const c of CACHES) {
+    const btn = armedButton(t('stClear'), async () => { const had = sizes.get(c.id)?.bytes ?? 0; await c.clear(); toast(t('stCleared', { size: formatBytes(had) })); await Promise.all([measure(c), about()]); btn.disabled = !sizes.get(c.id)?.bytes; });
+    rows.set(c.id, h('div', { class: 'st-cache-row', dataset: { cache: c.id } }, icon(c.glyph), h('span', { class: 'grow' }, c.label(), h('small', { class: 'src' })), btn));
+  }
+  box.append(...[whole, h('h4', null, t('stCaches')), h('p', { class: 'hint' }, t('stCachesHint')), ...rows.values(), h('div', { class: 'row-actions' }, all), keys, tempRow()].filter((x): x is HTMLElement => !!x));
+  for (const c of CACHES) { say(c, null); void measure(c); } void about();
   return box;
 }

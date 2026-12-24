@@ -11,24 +11,26 @@ import type { PlItem, Playlist } from './playlists';
 export const BIG = 300;
 const key = (id: string): string => `m3u.items:${id}`;
 const mem = new Map<string, PlItem[]>();
+/** One long list at a time in memory (tens of thousands of channels each). */
+const hold = (id: string, all: PlItem[]): void => { mem.clear(); mem.set(id, all); };
 export const countOf = (p: Playlist): number => p.big ?? p.items.length;
 
 /** A list made of what was read. */
 export async function createList(name: string, items: PlItem[], src: string): Promise<Playlist> {
   const all = P.dedupe(items); if (all.length <= BIG) return P.createPlaylist(name, all, 'm3u', src);
-  const id = P.newId(); await db.setMeta(key(id), all); mem.set(id, all); return P.createPlaylist(name, all.slice(0, 1), 'm3u', src, { id, big: all.length });
+  const id = P.newId(); await db.setMeta(key(id), all); hold(id, all); return P.createPlaylist(name, all.slice(0, 1), 'm3u', src, { id, big: all.length });
 }
 /** Its items read again (from its address): kept the same way; the favourites follow a channel whose address changed. */
 export async function replaceItems(p: Playlist, items: PlItem[]): Promise<number> {
   const all = P.dedupe(items); const was = await itemsOf(p).catch(() => []); keepFavs(followFavs(favourites(), was, all));
-  if (all.length > BIG) { await db.setMeta(key(p.id), all); mem.set(p.id, all); P.setItems(p.id, all.slice(0, 1), all.length); } else { P.setItems(p.id, all, undefined); await dropItems(p.id); }
+  if (all.length > BIG) { await db.setMeta(key(p.id), all); hold(p.id, all); P.setItems(p.id, all.slice(0, 1), all.length); } else { P.setItems(p.id, all, undefined); await dropItems(p.id); }
   return all.length;
 }
 /** A list's items, wherever they are; null: a long list whose items are not on this device (a backup put back). */
 export async function itemsOf(p: Playlist): Promise<PlItem[]> { const x = await itemsHere(p); return x ?? []; }
 export async function itemsHere(p: Playlist): Promise<PlItem[] | null> {
   if (!p.big) return p.items; const had = mem.get(p.id); if (had) return had;
-  const got = await db.getMeta<PlItem[]>(key(p.id)); if (!Array.isArray(got) || !got.length) return null; mem.clear(); mem.set(p.id, got); return got;
+  const got = await db.getMeta<PlItem[]>(key(p.id)); if (!Array.isArray(got) || !got.length) return null; hold(p.id, got); return got;
 }
 export async function dropItems(id: string): Promise<void> { mem.delete(id); await db.setMeta(key(id), null).catch(() => undefined); }
 

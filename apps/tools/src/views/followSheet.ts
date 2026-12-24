@@ -2,6 +2,7 @@
 // ask or download, Wi-Fi, how often, how many).
 import { h, icon, openSheet, pickButton, toast } from '../ui/dom';
 import { offerUndo } from '../ui/undo';
+import { whileOn } from '../ui/liveEvents';
 import { t, localDigits } from '../i18n';
 import { ktPlugin } from '../native';
 import { addFollow, channelOf, check, follows, followed, followFrom, newFollow, onFollowsChange, refollow, setFollow, unfollow, type Follow } from '../video/follow';
@@ -52,5 +53,5 @@ export function followButton(page: PageInfo, url: string): HTMLElement | null {
   const at = page.kind === 'video' ? page.channelUrl : page.url || url; if (!at || /^ytsearch/i.test(at)) return null; styles(); const b = h('button', { type: 'button', class: 'btn tonal vp-follow', 'data-k': 'follow' });
   const draw = (): void => { const is = followed(at); b.classList.toggle('on', !!is); b.replaceChildren(icon(is ? 'check' : 'bell'), t(is ? 'fvFollowing' : page.kind === 'video' || channelOf(at) ? 'fvFollowChannel' : 'fvFollowList')); };
   b.onclick = () => { const is = followed(at); if (is) { followSheet(is); return; } const f = followFrom(page, url); addFollow(f); draw(); toast(t('fvOn', { name: f.title }), 'info', 5000, { label: t('fvSettings'), run: () => { const now = followed(at); if (now) followSheet(now); } }); if (!f.lastAt) void check(f); };
-  draw(); const off = onFollowsChange(() => { if (b.isConnected) draw(); else if (gone++ > 4) off(); }); let gone = 0; return b;
+  draw(); whileOn(b, onFollowsChange, draw); return b;
 }

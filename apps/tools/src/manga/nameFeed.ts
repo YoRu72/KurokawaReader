@@ -3,13 +3,15 @@
 // a source has ready for its own search page: the lists in its filters, read when it is first used, after an update, and
 // once more when it has had time to fetch them. Sources that go take their names with them.
 import type { EngineAnswer, EngineChapter, EngineField, EngineList, EngineManga, EngineSource } from './engine';
-import { mangaEngine } from './engine';
+import { mangaEngine, sameSources } from './engine';
+import { behind, inBites } from './hands';
 import { noNotes } from './library';
-import { forgetSources, knownSources, learn, noteSource, openBook, restSources, tellSources, type CataloguePerson, type Lesson, type SourceNote } from './nameBook';
+import { forgetSources, knownSources, learn, noteOfSource, noteSource, openBook, restSources, tellSources, type CataloguePerson, type Lesson, type SourceNote } from './nameBook';
 import { mangaPrefs } from './prefs';
 import { adultGenres, never } from './rated';
 import { splitGroups } from './releases';
 import { keepTagSources, learnTags } from './tagLearn';
+import { mayTake, taken } from './whom';
 
 const MONTH = 30 * 86400_000;
 let table = new Map<string, EngineSource>(), asking: Promise<unknown> | null = null;
@@ -18,15 +20,20 @@ const met = new Map<string, { title: string; adult: boolean }>(); const place = 
 function meet(m: EngineManga, adult: boolean): void { const k = place(m.sourceId, m.url); met.delete(k); met.set(k, { title: m.title, adult: adult || adultGenres(Array.isArray(m.genres) ? m.genres.filter((g) => typeof g === 'string') : []) }); if (met.size > 3000) met.delete(met.keys().next().value!); }
 
 /* ---------- which sources there are ---------- */
-const noteOf = (id: string): SourceNote => knownSources().find((s) => s.id === id)?.note ?? {};
+const noteOf = (id: string): SourceNote => noteOfSource(id) ?? {};
 /** (No source at all is an engine that is not ready — unless it says that every repository it has is switched off.) */
 const allOff = async (): Promise<boolean> => { const l = await mangaEngine()?.repos?.().catch(() => null); return !!l?.length && l.every((r) => !r.on); };
-/** `left`: the repository that was taken away just now. One that is only switched off keeps its names for when it is on again. */
-async function came(list: EngineSource[], left?: string): Promise<void> {
-  if (!list.length && left === undefined && !(await allOff())) return; table = new Map(list.map((s) => [s.id, s])); await openBook(); tellSources(list.filter((s) => s.supported)); const now = Date.now(), gone: string[] = [];
-  for (const { id, note } of knownSources()) if (!table.has(id)) { if ((left !== undefined && note?.repo === left) || (note?.gone && now - note.gone > MONTH)) gone.push(id); else if (!note?.gone) noteSource(id, { ...note, gone: now }); } else if (note?.gone) { const { gone: _, ...back } = note; noteSource(id, back); }
-  for (const s of list) { const n = noteOf(s.id); if (s.repo && s.supported && n.repo !== s.repo) noteSource(s.id, { ...n, repo: s.repo }); } if (gone.length) forgetSources(gone); resting();
+/** The list as it was gone through last, and when the first of those that are gone has been so for a month. */
+let last: readonly EngineSource[] = [], until = Infinity;
+/** `left`: the repository that was taken away just now. One that is only switched off keeps its names for when it is on again.
+ *  (Thousands of them, a few milliseconds at a time; the same list again says nothing that is not known.) */
+async function came(list: readonly EngineSource[], left?: string): Promise<void> {
+  if (left === undefined && list.length && sameSources(list, last) && Date.now() < until) return; if (!list.length && left === undefined && !(await allOff())) return; last = list; until = Infinity; table = new Map(list.map((s) => [s.id, s])); await openBook();
+  const there = list.filter((s) => s.supported), now = Date.now(), gone: string[] = []; for (let i = 0; i < there.length; i += 500) { if (i) await rest(); tellSources(there.slice(i, i + 500)); }
+  await inBites(knownSources(), ({ id, note }) => { if (!table.has(id)) { if ((left !== undefined && note?.repo === left) || (note?.gone && now - note.gone > MONTH)) gone.push(id); else { if (!note?.gone) noteSource(id, { ...note, gone: now }); until = Math.min(until, (note?.gone ?? now) + MONTH); } } else if (note?.gone) { const { gone: _, ...back } = note; noteSource(id, back); } });
+  await inBites(there, (s) => { const n = noteOf(s.id); if (s.repo && n.repo !== s.repo) noteSource(s.id, { ...n, repo: s.repo }); }); if (gone.length) forgetSources(gone); resting();
 }
+const rest = (): Promise<void> => new Promise((ok) => { setTimeout(ok, 0); });
 /** (The tags learned (tagLearn.ts) come from the same answers, and go with their sources.) */
 const resting = (): void => { const no = new Set(mangaPrefs().off); keepTagSources([...table.keys()].filter((id) => !no.has(id))); restSources(knownSources().filter((s) => s.note?.gone || no.has(s.id)).map((s) => s.id)); };
 /** What a source is; the engine is asked once for them all when that is not known yet. */
@@ -44,7 +51,7 @@ function look(): void {
   // One at a time, and only once a search has come to rest: the reader's own questions go first.
   setTimeout(() => { void (async () => {
     try {
-      if (Date.now() - lastHeard < QUIET * pace()) return; due.delete(id); const s = table.get(id), e = mangaEngine(); if (!s || !e || noNotes() || mangaPrefs().off.includes(id)) return; const again = noteOf(id).v === s.version; await e.filters(id);
+      if (Date.now() - lastHeard < QUIET * pace()) return; due.delete(id); const s = table.get(id), e = mangaEngine(); if (!s || !e || noNotes() || mangaPrefs().off.includes(id)) return; /* (Manga was left: put on the list again by its next answer.) */ if (!mayTake(s)) return; const again = noteOf(id).v === s.version; taken(s); await e.filters(id);
       if (again) read.add(id); else due.set(id, Date.now() + LATE * pace());
     } catch { /* it has none to give now */ } finally { reading = false; look(); }
   })(); }, Math.max(0, when - Date.now(), QUIET * pace() - (Date.now() - lastHeard)));
@@ -62,8 +69,8 @@ function filtersOf(s: EngineSource, fields: EngineField[]): void {
 /* ---------- what passes ---------- */
 const lesson = (s: EngineSource): Lesson => ({ sourceId: s.id, adult: s.warning === 'adult', ...(s.warning === 'mixed' ? { mixed: true } : {}) });
 let line: Promise<unknown> = Promise.resolve();
-/** An answer of the engine (engine.ts tells every one). */
-export function hearEngine(a: EngineAnswer): void { if (a.ask !== 'sources' && a.ask !== 'filters') lastHeard = Date.now(); line = line.then(() => take(a)).catch((e) => { console.warn('names', e); }); }
+/** An answer of the engine (engine.ts tells every one). It is learned from once the page has nothing better to do. */
+export function hearEngine(a: EngineAnswer): void { if (a.ask !== 'sources' && a.ask !== 'filters') lastHeard = Date.now(); line = line.then(() => new Promise<void>((ok) => { behind(ok); })).then(() => take(a)).catch((e) => { console.warn('names', e); }); }
 /** (Tests:) everything told so far has been handed to the book. */
 export const fed = (): Promise<unknown> => line;
 async function take(a: EngineAnswer): Promise<void> {

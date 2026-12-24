@@ -1,4 +1,4 @@
-// KtLookRules outside Android: the page's own tables (tests/data/notify/*.tsv), what is new and what is not, whom to ask,
+// KtLookRules outside Android: the page's own tables (tests/data/notify/*.tsv), what is new and what is not,
 // and a kind's notices made of what stands there and what came. Made-up works; run by look.sh.
 import java.nio.file.*; import java.util.*; import org.json.*;
 public class LookT {
@@ -23,7 +23,6 @@ public class LookT {
         List<KtLookRules.Ch> cs = new ArrayList<>(); cs.add(new KtLookRules.Ch("/a/14", "Ch 14", 14, now - H, "g", "en")); cs.add(new KtLookRules.Ch("/a/13", "Ch 13", 13, 0, "g", "en")); cs.add(new KtLookRules.Ch("/a/13b", "Ch 13", 13, 0, "h", "en")); cs.add(new KtLookRules.Ch("/a/12", "Ch 12", 12, 0, "g", "en")); cs.add(new KtLookRules.Ch("/a/x", "Extra", -1, 0, "g", "en")); cs.add(new KtLookRules.Ch("/a/15", "Ch 15", 15, now - 40 * KtLookRules.DAY, "g", "en"));
         List<KtLookRules.Ch> nw = KtLookRules.newer(12, cs, now); ok("chapters: above the highest known, each number once, no extra, none with an old date", nw.size() == 2 && nw.get(0).n == 13 && nw.get(0).url.equals("/a/13") && nw.get(1).n == 14, nw.size());
         for (int i = 20; i < 60; i++) cs.add(new KtLookRules.Ch("/a/" + i, "", i, 0, "", "")); ok("… forty at once are another count, not news", KtLookRules.newer(12, cs, now).isEmpty(), "");
-        List<Integer> who = KtLookRules.ask(Arrays.asList("/m/1", "https://s.invalid/m/2/", "/m/3", "/m/4", "/m/5"), Arrays.asList(now - 7 * H, now - 30 * H, now - H, 0L, 0L), new HashSet<>(Arrays.asList("/m/1", "/m/2", "/m/3", "/m/4")), now, 2); ok("only works that stand in the site's list, not again within six hours, the longest waiting first", who.equals(Arrays.asList(3, 1)), who);
 
         List<JSONObject> l = new ArrayList<>(); for (int i = 0; i < 7; i++) l.add(note("chapters.aaaaaaaaaa" + i, "Work " + i, i + 1)); JSONObject x = KtLookRules.batch("chapters", l, W, "New chapters", true, false, false, false, false, 9), s = x.getJSONObject("sum");
         ok("seven works: five of their own, one over them with a line each and the rest counted", x.getJSONArray("notes").length() == 5 && s.getInt("count") == 7 && s.getInt("works") == 7 && s.getJSONArray("lines").length() == 7 && plain(s.getJSONArray("lines").getString(0)).equals("Work 0 · Chapter 1") && s.getJSONArray("lines").getString(6).equals("and 1 more") && s.getString("text").equals("New chapters: 7 · Manga: 7") && s.getJSONArray("acts").length() == 2, x);

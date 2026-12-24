@@ -5,9 +5,9 @@ import type { MpvControl, MpvTrack } from './mpv';
 import type { Cue } from './subs';
 
 const PLAIN = /^(subrip|srt|webvtt|vtt|mov_text|text|tx3g)$/i;
-const inFile = new Map<string, Promise<import('./embedded').EmbeddedSub[]>>();
+type InFile = Map<string, Promise<import('./embedded').EmbeddedSub[]>>;
 
-async function cuesOf(tr: MpvTrack, videoPath: string | undefined): Promise<Cue[] | null> {
+async function cuesOf(tr: MpvTrack, videoPath: string | undefined, inFile: InFile): Promise<Cue[] | null> {
   const S = await import('./subs'); let bytes: Uint8Array | null = null; let name = 'x.srt';
   if (tr.external) {
     if (!tr.file || /^[a-z]+:\/\//i.test(tr.file)) return null;
@@ -24,11 +24,11 @@ async function cuesOf(tr: MpvTrack, videoPath: string | undefined): Promise<Cue[
 
 /** The plain track now on, drawn per run when its lines mix the scripts (once per track). */
 export function watchRuns(mpv: MpvControl, videoPath: () => Promise<string | undefined>): () => void {
-  const tried = new Set<number>();
+  const tried = new Set<number>(); const inFile: InFile = new Map();   // (every text track's bytes: let go with the player)
   return () => void (async () => {
     const raw = mpv.rawSid(); const tr = mpv.tracks().find((x) => x.type === 'sub' && x.id === raw);
     if (!tr || tried.has(tr.id) || !PLAIN.test(tr.codec ?? '')) return; tried.add(tr.id);
-    const cues = await cuesOf(tr, await videoPath()).catch(() => null); if (!cues?.length) return;
+    const cues = await cuesOf(tr, await videoPath(), inFile).catch(() => null); if (!cues?.length) return;
     const R = await import('./runAss'); if (!R.mixesScripts(cues) || mpv.rawSid() !== tr.id) return;
     mpv.addRunsFor(R.cuesToRunAss(cues), tr);
   })();
