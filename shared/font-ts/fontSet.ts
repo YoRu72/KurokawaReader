@@ -38,14 +38,19 @@ export function lineBox(font: Uint8Array): [number, number] | null {
  *  proportions as that face's `box` (so both sit on one baseline and the line is no taller). */
 export interface SetFit { scale: number; box: [number, number] }
 
+/** The weight of a set's member. libass (0.17.2 on) scores a face by 73 × the distance in weight / 256, cut to a whole
+ *  number: steps under 4 all score alike, and the folder's order chose the face. Downwards, so that the first member is
+ *  the nearest for a bold line (700) as well. */
+export const setWeight = (rank: number): number => Math.max(100, 400 - 4 * rank);
+
 /** A TrueType / OpenType font (not a collection, not WOFF) renamed into the set as its `rank`-th member: its family
- *  `family`, its weight 400 + rank (so with equal styles the first member is the face a line starts in). null when
+ *  `family`, its weight 400 − 4 × rank (so with equal styles the first member is the face a line starts in). null when
  *  the bytes are not a single sfnt font. With `fit`, its line box (Windows, typographic and hhea ascent / descent —
  *  libass sizes a font by it) enlarged by 1 / scale and shared out as the first face's: its letters drawn smaller. */
 export function intoSet(font: Uint8Array, rank: number, family: string, fit?: SetFit, keep?: { weight: number; italic: boolean }): Uint8Array | null {
   // (`keep`: the face's own weight and slant kept, its style named from them — asFamily.)
   const style = keep ? (keep.weight >= 600 ? (keep.italic ? 'Bold Italic' : 'Bold') : keep.italic ? 'Italic' : 'Regular') : 'Regular';
-  const tagOf = keep ? `${style.replace(/\s+/g, '')}${keep.weight}` : String(rank + 1);
+  const tagOf = keep ? `${style.replace(/\s+/g, '')}${keep.weight}` : `Set ${rank + 1}`; // (A name of another length than the sets before 0.28 had: the file grows, so a phone, which keeps one of the same name and size, takes the new one.)
   const own = fit ? lineBox(font) : null; let asc = 0, desc = 0;
   if (fit && own && fit.scale > 0 && fit.box[0] + fit.box[1] > 0) { const total = Math.round((own[0] + own[1]) / fit.scale); asc = Math.round(total * fit.box[0] / (fit.box[0] + fit.box[1])); desc = total - asc; }
   if (font.length < 12) return null; const ver = u32(font, 0);
@@ -57,7 +62,7 @@ export function intoSet(font: Uint8Array, rank: number, family: string, fit?: Se
     if (off + len > font.length) return null;
     let data: Uint8Array = font.slice(off, off + len);
     if (tag === 'name') data = nameTable(family, tagOf, style);
-    else if (tag === 'OS/2' && data.length >= 6) { w16(data, 4, keep ? keep.weight : 400 + rank); if (asc && data.length >= 78) { w16(data, 68, asc); w16(data, 70, -desc); w16(data, 72, 0); w16(data, 74, asc); w16(data, 76, desc); } }
+    else if (tag === 'OS/2' && data.length >= 6) { w16(data, 4, keep ? keep.weight : setWeight(rank)); if (asc && data.length >= 78) { w16(data, 68, asc); w16(data, 70, -desc); w16(data, 72, 0); w16(data, 74, asc); w16(data, 76, desc); } }
     else if (tag === 'hhea' && asc && data.length >= 10) { w16(data, 4, asc); w16(data, 6, -desc); w16(data, 8, 0); }
     else if (tag === 'head' && data.length >= 12) w32(data, 8, 0);
     tables.push({ tag, data });

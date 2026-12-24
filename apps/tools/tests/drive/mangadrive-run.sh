@@ -8,6 +8,13 @@ set -uo pipefail
 T="$1"; APK="$2"; OLD="${3:-}"; OUT="$T/mangadrive${OLD:+/old}"; mkdir -p "$OUT"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; PKG=app.kurokawa.tools; M="$T/manga"
 adb wait-for-device
+# (An emulator that dies says nothing by itself: its memory kept when it does, and where it stood told in emulator-core.txt.)
+CORES="$T/cores"; mkdir -p "$CORES"; if [ -n "${CI:-}" ]; then
+  sudo sysctl -q -w kernel.core_pattern="$CORES/core.%e.%p.%s" || true
+  for p in $(pgrep -f qemu-system); do sudo prlimit --pid "$p" --core=unlimited:unlimited || true; done
+fi
+# (The page drawn without the emulator's GPU. The system's web view reads this file on a phone made for testing alone.)
+[ -z "${KT_WEBVIEW_SOFT:-}" ] || adb shell "echo '_ --disable-gpu-rasterization --disable-accelerated-2d-canvas --disable-accelerated-video-decode' > /data/local/tmp/webview-command-line; chmod 644 /data/local/tmp/webview-command-line"
 {
   echo "sdk $(adb shell getprop ro.build.version.sdk | tr -d '\r'), abis $(adb shell getprop ro.product.cpu.abilist | tr -d '\r'), $(adb shell getprop ro.product.model | tr -d '\r')"
   adb shell wm size; adb shell wm density; adb shell df -h /data; adb shell dumpsys webviewupdate | grep -i "current webview" || true
@@ -56,5 +63,9 @@ adb shell dumpsys activity exit-info "$PKG" > "$OUT/processes-ended.txt" 2>&1 ||
 # (The app's own notes of a crash, if any — MainActivity.catchCrashes.)
 # (One string: adb joins its words, and what is after the pipe would run outside the app.)
 adb shell "run-as $PKG sh -c 'ls -R files/packs no_backup 2>/dev/null | head -n 80; cat files/kt/*crash* 2>/dev/null | tail -n 80'" > "$OUT/app-files.txt" 2>&1 || true
+for c in "$CORES"/core.*; do [ -f "$c" ] || continue
+  command -v gdb >/dev/null || sudo apt-get install -y -qq gdb >/dev/null 2>&1; sudo chmod a+r "$c"
+  { echo "== ${c##*/}, $(du -h "$c" | cut -f1)"; X=$(ls "$ANDROID_HOME"/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless); LD_LIBRARY_PATH="$ANDROID_HOME/emulator/lib64:$ANDROID_HOME/emulator/lib64/qt/lib" timeout 300 gdb "$X" "$c" -batch -ex 'set pagination off' -ex 'info signal' -ex bt -ex 'info sharedlibrary' 2>&1 | tail -n 120; } >> "$OUT/emulator-core.txt"; rm -f "$c"
+done
 kill $LP $SP 2>/dev/null || true
 exit $code

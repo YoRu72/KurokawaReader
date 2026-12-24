@@ -70,7 +70,7 @@ on:
         type: string
         default: ''
       mangadrive_emulator:
-        description: 'With mangadrive: the emulator, as <build number>/<gpu mode> (either may be left out)'
+        description: 'With mangadrive: the emulator, as <build number>/<gpu mode>/<novk: no Vulkan, soft: the page drawn without the GPU> (each may be left out)'
         type: string
         default: '13025442/swiftshader_indirect'
   # (Every branch but main: on work-* every push runs (quick, or full as below); on any other branch — ccr-*, claude/* — only
@@ -708,12 +708,14 @@ jobs:
         id: emu
         shell: bash
         env: { WANT: '${{ inputs.mangadrive_emulator }}' }
-        run: b="${WANT%%/*}"; g="${WANT#*/}"; [ "$g" = "$WANT" ] && g=''; printf 'build=%s\ngpu=%s\n' "$(tr -dc 0-9 <<<"$b")" "$(tr -dc a-z_ <<<"${g:-swiftshader_indirect}")" | tee -a "$GITHUB_OUTPUT"
+        run: |
+          IFS=/ read -r b g x <<<"$WANT"; x=",$(tr -dc a-z, <<<"$x"),"
+          printf 'build=%s\ngpu=%s\nmore=%s\nsoft=%s\n' "$(tr -dc 0-9 <<<"$b")" "$(tr -dc a-z_ <<<"${g:-swiftshader_indirect}")" "$([[ $x == *,novk,* ]] && echo '-feature -Vulkan')" "$([[ $x == *,soft,* ]] && echo 1)" | tee -a "$GITHUB_OUTPUT"
       - name: Drive (emulator, Android 14)
         id: drive
         continue-on-error: true
         timeout-minutes: 60
-        env: { KT_DRIVE_ARGS: "--real ${{ inputs.app == 'none' && inputs.only && format('--only {0}', inputs.only) || '' }}" }
+        env: { KT_WEBVIEW_SOFT: '${{ steps.emu.outputs.soft }}', KT_DRIVE_ARGS: "--real ${{ inputs.app == 'none' && inputs.only && format('--only {0}', inputs.only) || '' }}" }
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -723,7 +725,7 @@ jobs:
           profile: pixel_6
           ram-size: 4096M
           disk-size: 6000M
-          emulator-options: -no-window -gpu ${{ steps.emu.outputs.gpu }} -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
+          emulator-options: -no-window -gpu ${{ steps.emu.outputs.gpu }} ${{ steps.emu.outputs.more }} -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
           disable-animations: true
           script: bash apps/tools/tests/drive/mangadrive-run.sh "$RUNNER_TEMP" "$RUNNER_TEMP/manga/KurokawaTools-manga-test-debug.apk"
       - name: The engine alone (emulator, Android 8)
@@ -739,7 +741,7 @@ jobs:
           emulator-build: ${{ steps.emu.outputs.build }}
           ram-size: 3072M
           disk-size: 4000M
-          emulator-options: -no-window -gpu ${{ steps.emu.outputs.gpu }} -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
+          emulator-options: -no-window -gpu ${{ steps.emu.outputs.gpu }} ${{ steps.emu.outputs.more }} -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
           disable-animations: true
           script: bash apps/tools/tests/drive/mangadrive-run.sh "$RUNNER_TEMP" "$RUNNER_TEMP/manga/KurokawaTools-manga-test-debug.apk" old
       # (Judged by what the driver itself said at its end: an emulator that will not shut down is no fault of the app.)

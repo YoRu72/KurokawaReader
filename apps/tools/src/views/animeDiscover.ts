@@ -2,6 +2,7 @@
 // the next one when it is out, when it airs if it is not); what is trending today, ranked; what is airing — new
 // episodes, new series, new seasons marked —; this season; the studios (each a page of its works); the genres, the
 // seasons and the decades as picture tiles that open the search on them; the best rated; the popular films.
+import { handsOn, slipIn } from '../ui/slipIn';
 import { markDub } from './dubMark';
 import { SOURCES as AWARD_SOURCES, type AwardSource } from '../anime/awardSources';
 import { h } from '../ui/dom';
@@ -216,7 +217,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     : al.myList(undefined, { signal: o.signal }).then((xs) => { keep(contKey, xs); return xs; })).catch((e) => { listP = null; throw e; }));
   if (al.linked()) void import('./animeForYou').then((m) => m.forYouRow(body, o.signal, myShows, (r) => { homeRows.splice(1, 0, r); cont.el.after(r.el); layoutNow(); })).catch(() => undefined);
   // («How long do you have?», views/tonight.ts: once the page has settled.)
-  setTimeout(() => { if (o.live()) void import('./tonight').then((m) => m.tonightRow('anime', o)).then((r) => { if (!r || !o.live()) return; homeRows.splice(1, 0, r); cont.el.after(r.el); layoutNow(); }).catch(() => undefined); }, 1500);
+  const hands = handsOn(); setTimeout(() => { if (o.live()) void import('./tonight').then((m) => m.tonightRow('anime', o)).then((r) => { const used = hands(); if (!r || !o.live()) return; slipIn(cont.el, r.el, used, o.live, () => { homeRows.splice(1, 0, r); layoutNow(); }); }).catch(() => undefined); }, 1500);
   if (isPc()) body.append(customizeButton(() => homeLayoutSheet('anime', homeRows.map((r) => { const x = titleRows.find((y) => y.key === r.key); return { key: r.key, label: r.label, ...(x ? { titles: { ranked: x.ranked } } : {}) }; }), 'cont', layoutNow)));
   // (The page's own request: the last good page painted at once with the quiet «refreshing» mark; AniList asked without
   // waiting on a pause, the mirror beside it only when AniList is held, failed or slow (anilist.ts hybrid). A rate

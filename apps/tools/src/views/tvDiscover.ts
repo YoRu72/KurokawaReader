@@ -1,6 +1,7 @@
 // The TV & Movies tab's «Discover» page: a hero of what is popular (each title's own wide picture and logo), continue
 // watching (how much of an episode or a film is left, the next episode once it is out), the popular series and films
 // ranked, the best rated, what came out this year, and the genres as picture tiles that open «Browse» on them.
+import { handsOn, slipIn } from '../ui/slipIn';
 import { h, icon, iconButton } from '../ui/dom';
 import { getSettings, updateSettings } from '../settings';
 import { offerUndo } from '../ui/undo';
@@ -205,7 +206,7 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   const surprise = h('div', { class: 'dc-surprise-box' }); void import('./surprise').then((m) => { if (o.live()) surprise.replaceChildren(m.tvSurprise({ hide: (ms) => visible(ms) })); });
   rows[1].r.el.after(surprise); homeRows.splice(homeRows.findIndex((r) => r.key === rows[1].key) + 1, 0, { key: 'surprise', el: surprise, label: t('hlSurprise') }); layoutNow();
   // («How long do you have?», views/tonight.ts: once the page has settled.)
-  setTimeout(() => { if (o.live()) void import('./tonight').then((m) => m.tonightRow('tv', o)).then((r) => { if (!r || !o.live()) return; homeRows.splice(homeRows.findIndex((x) => x.key === 'cont') + 1, 0, r); cont.el.after(r.el); layoutNow(); }).catch(() => undefined); }, 1500);
+  const hands = handsOn(); setTimeout(() => { if (o.live()) void import('./tonight').then((m) => m.tonightRow('tv', o)).then((r) => { const used = hands(); if (!r || !o.live()) return; slipIn(cont.el, r.el, used, o.live, () => { homeRows.splice(homeRows.findIndex((x) => x.key === 'cont') + 1, 0, r); layoutNow(); }); }).catch(() => undefined); }, 1500);
   // ---- with the reader's own database key: the discovery queue, trending, the day's moods, their genres and languages (views/tvFeed.ts)
   if (getSettings().pluginTmdbKey) void import('./tvBrowseBy').then((B) => { if (!o.live()) return; const el = B.servicesRow(o.live); genres.el.before(el); homeRows.splice(homeRows.findIndex((r) => r.key === 'genres'), 0, { key: 'services', el, label: t('byServices') }); layoutNow(); }).catch(() => undefined);
   if (getSettings().pluginTmdbKey) void import('./tvFeed').then((F) => { if (!o.live()) return; const el = F.feedRows(o.live, (m) => done(m)); rows[0].r.el.after(el); homeRows.splice(homeRows.findIndex((r) => r.key === rows[0].key) + 1, 0, { key: 'tmdb', el, label: t('tmForYou') }); layoutNow(); }).catch(() => undefined);
