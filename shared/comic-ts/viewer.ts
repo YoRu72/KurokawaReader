@@ -896,7 +896,9 @@ export class ComicViewer {
         // (A swipe toward the next page's side is a drag against the axis: −. A page taken in the middle of its slide goes on to
         // its place, unless the finger took it well past that.)
         const size = this.span1, v = speed(now), dirOf = (d: number) => (d * this.sign < 0 ? 1 : -1) as 1 | -1;
-        const by = drag - grab; const far = Math.abs(by) > size * FAR && drag * by > 0 && Math.abs(drag) > size * 0.1, flick = Math.abs(v) >= FLING && Math.abs(by) + slop > FLING_PX;
+        // (But a swipe of its own, far and quick from end to end, is one wherever that page was: the last of its way alone says too little
+        // when a phone short of time tells late of where the finger was lifted.)
+        const by = drag - grab, quick = Math.abs(by) / Math.max(1, now - start.at) >= FLING; const far = Math.abs(by) > size * FAR && (quick || (drag * by > 0 && Math.abs(drag) > size * 0.1)), flick = Math.abs(v) >= FLING && Math.abs(by) + slop > FLING_PX;
         // (Dragged one way and flicked back: it stays.)
         const dir = flick ? (grab || dirOf(v) === dirOf(drag) ? dirOf(v) : 0) : far ? dirOf(by) : 0;
         dragging = false; grab = 0;
