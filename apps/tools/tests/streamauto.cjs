@@ -76,7 +76,7 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   console.log('early:', JSON.stringify(early));
   const g = (re) => early.find((x) => re.test(x.head)) ?? {};
   ok('the slow source still asking: its group grey (skeleton rows)', /s-loading/.test(g(/Slow source/).cls) && g(/Slow source/).skel === 2, g(/Slow source/));
-  ok('the failing source: its group with the reason', /s-failed/.test(g(/Failing source/).cls) && /HTTP 500/.test(g(/Failing source/).head), g(/Failing source/));
+  ok('the failing source: its group with the reason', /s-failed/.test(g(/Failing source/).cls) && /problem on its side/.test(g(/Failing source/).head), g(/Failing source/));
   ok('the good source: its three rows already', g(/Good source/).rows === 3, g(/Good source/));
   ok('«Recommended» first, then the groups in the sources\' order (the built-in torrents first)', /stream-rec/.test(early[0]?.cls ?? '') && early.filter((x) => !/stream-rec/.test(x.cls)).map((x) => x.head.split(' ')[0]).join(',').replace(/^Built-in,/, '') === 'Slow,Failing,Good', early.map((x) => x.head));
   const badges = await p.$$eval('.stream-group[data-source="stremio:test.good"] .result-row', (es) => es.map((e) => [...e.querySelectorAll('.rel-tag')].map((x) => x.textContent).filter(Boolean).join(',')));

@@ -1815,7 +1815,7 @@ html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
 .kt-sleep-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .kt-sleep-left { font-variant-numeric: tabular-nums; color: var(--md-primary); }
 .kt-sleep-cancel[hidden] { display: none; }
-.kt-sleep-track { display: flex; align-items: center; gap: 4px; } .kt-sleep-track > input { flex: 1 1 0; min-width: 0; } .kt-sleep-track > .icon-btn { flex: none; width: 48px; height: 48px; }
+.kt-sleep-track { display: flex; align-items: center; gap: 8px; } .kt-sleep-track > input { flex: 1 1 0; min-width: 0; } .kt-sleep-track > .icon-btn { flex: none; width: 48px; height: 48px; }
 .kt-vs-sleep .kt-vs-val { min-width: 5.6em; }
 .kt-audio-search, .kt-pl-search { width: 100%; box-sizing: border-box; margin: 0 0 8px; }
 .kt-audiolist { display: grid; gap: 6px; margin-bottom: 8px; }

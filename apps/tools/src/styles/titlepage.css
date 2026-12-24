@@ -6,7 +6,7 @@
 /* ---- the facts, the rating and the genres: words, not buttons */
 .th-line { --dots-y: -30px; font-size: 13.5px; line-height: 1.5; color: var(--md-on-surface-variant); text-wrap: pretty; }
 /* (A word that leads somewhere is as easy to hit as a button: its reach goes up from the first line and down from the second.) */
-:is(.th-genre, .studio-link) { position: relative; } :is(.th-genre, .studio-link)::after { content: ''; position: absolute; inset: -2px min(-4px, (100% - 48px) / 2) -30px; } .studio-link::after { inset-block: -30px -2px; } .th-genres { line-height: 26px; margin-top: 2px; }
+:is(.th-genre, .studio-link) { position: relative; } :is(.th-genre, .studio-link)::after { content: ''; position: absolute; inset: -2px min(-4px, (100% - 48px) / 2) -30px; } .studio-link::after { inset-block: -30px -2px; } .th-genres { line-height: 26px; } .anime-head-text .th-genres { margin-top: 5px; }
 .th-genre { color: inherit; text-decoration: none; padding: 0; border: 0; background: none; font: inherit; } .th-genre:focus-visible, .studio-link:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; border-radius: 4px; }
 .anime-facts .studio-link { color: inherit; font-weight: 600; text-decoration: none; }
 @media (hover: hover) { :is(.th-genre, .anime-facts .studio-link):hover { text-decoration: underline; text-underline-offset: 3px; } }

@@ -195,7 +195,10 @@ jobs:
           # package's ffmpeg stays first on PATH.)
           command -v ffprobe >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
           ffprobe -hide_banner -version | head -n 1
-          echo "$B" >> "$GITHUB_PATH"; "$B/ffmpeg" -hide_banner -version | head -n 1
+          # (This Linux build is static: opening an MPEG-TS file, it loads the runner's gconv modules and crashes. Without
+          # them it reads the names itself. The packs for Windows are other builds, with no gconv.)
+          mkdir -p "$D/bin"; printf '#!/bin/sh\nGCONV_PATH=/nonexistent exec "%s" "$@"\n' "$B/ffmpeg" > "$D/bin/ffmpeg"; chmod +x "$D/bin/ffmpeg"
+          echo "$D/bin" >> "$GITHUB_PATH"; "$D/bin/ffmpeg" -hide_banner -version | head -n 1
       # (Real mpv for tests/mpvreal.cjs — libmpv's options and libass's fonts checked against the real thing; the
       # test skips by itself when mpv is missing, so a failed install here only skips it.)
       - name: mpv for tests/mpvreal.cjs

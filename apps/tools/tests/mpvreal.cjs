@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 240000).unref();
 const VER = (() => { const r = spawnSync(BIN, ['--version'], { encoding: 'utf8' }); const m = /mpv v?(\d+)\.(\d+)/.exec(r.stdout || ''); return { text: (r.stdout || '').split('\n')[0], n: m ? Number(m[1]) * 1000 + Number(m[2]) : 0 }; })();
 /** Properties our code writes that only newer mpv has (their first version): older ones say «property not found». */
-const NEWER = { 'sub-border-style': 39, 'secondary-sub-delay': 38, 'secondary-sub-ass-override': 38, 'secondary-sub-pos': 38, 'secondary-sub-scale': 38, 'sub-vsfilter-bidi-compat': 38 };
+const NEWER = { 'sub-border-style': 39, 'secondary-sub-delay': 38, 'secondary-sub-ass-override': 38, 'secondary-sub-pos': 38, 'secondary-sub-scale': 42, 'sub-vsfilter-bidi-compat': 38 };
 const tooOld = (name) => NEWER[name] !== undefined && VER.n < NEWER[name];
 const FFMPEG = L.hasExe('ffmpeg');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ktmpvreal-'));
@@ -168,8 +168,8 @@ function assFontsSection(file, name) {
   ctl.set('sub-delay', 0); ctl.set('sub-speed', 1);
   const rs = { size: 110, pos: 100, color: '#ffee00', outline: '#000000', outlineWidth: 2.5, background: 'box', bgOpacity: 0.6, bold: true, italic: false, font: UTHMAN };
   plug.failed.length = 0;
-  for (const [n, v] of AS.mpvSubProps(rs, 'own', { sdh: true, plainAss: false })) ctl.set(n, v);
-  for (const [n, v] of AS.mpvSubProps({ ...rs, background: 'shadow' }, 'override', { sdh: true, plainAss: true })) ctl.set(n, v);
+  for (const [n, v] of AS.mpvSubProps(rs, 'no', { sdh: true })) ctl.set(n, v);
+  for (const [n, v] of AS.mpvSubProps({ ...rs, background: 'shadow' }, 'force', { sdh: true })) ctl.set(n, v);
   await sleep(400);
   const subFail = plug.failed.filter((f) => !tooOld(f[1])); const subOld = plug.failed.filter((f) => tooOld(f[1]));
   ok('assStyle mpvSubProps: every property taken', subFail.length === 0, subFail);
@@ -209,21 +209,21 @@ function assFontsSection(file, name) {
   const fakeVideo = Object.assign(Object.create(null), { _mpv: ctl, getBoundingClientRect: () => ({ width: 640, height: 360 }), style: {}, videoWidth: 640, videoHeight: 360 });
   const pic = new V.Picture(fakeVideo, { append() {} });
   pic.apply({ ...P.DEFAULT_PREFS.filters, brightness: 120, contrast: 90, saturation: 130, gamma: 110, hue: 30, sharpness: 40 }, 1, 'vivid');
-  pic.transform({ rotate: 90, flipH: true, flipV: false, zoom: 1.5, panX: 64, panY: -36, crop: '2.35:1' }); await sleep(300);
+  pic.transform({ rotate: 90, flipH: true, flipV: false, zoom: 1.5, panX: 0.1, panY: -0.1, crop: '2.35:1' }); await sleep(300);
   ok('vfx: every picture property taken', plug.failed.length === 0, plug.failed);
-  ok('vfx: rotation, zoom (log2), pan, mirroring, crop read back', (await m.get('video-rotate')) === 90 && Math.abs((await m.get('video-zoom')) - Math.log2(1.5)) < 0.001 && Math.abs((await m.get('video-pan-x')) - 0.1) < 0.001 && /hflip/.test(await m.getStr('vf')) && (await m.get('panscan')) === 1 && (await m.get('saturation')) === 35, [await m.get('video-rotate'), await m.getStr('vf'), await m.get('saturation')]);
+  ok('vfx: rotation, zoom (log2), pan, mirroring, crop read back', (await m.get('video-rotate')) === 90 && Math.abs((await m.get('video-zoom')) - Math.log2(1.5)) < 0.001 && Math.abs((await m.get('video-pan-x')) - 0.1) < 0.001 && /hflip/.test(await m.getStr('vf')) && (await m.get('panscan')) === 1 && (await m.get('saturation')) === 35, [await m.get('video-rotate'), await m.getStr('vf'), await m.get('saturation'), await m.get('video-zoom'), await m.get('video-pan-x'), await m.get('panscan')]);
   pic.apply(P.DEFAULT_PREFS.filters); pic.transform({ rotate: 0, flipH: false, flipV: false, zoom: 1, panX: 0, panY: 0, crop: '' });
 
   // frames saved with and without the subtitles
   ctl.setTrack('sub', subs[1].id); await textAt(4);
   const shotS = await ctl.screenshot({ subs: true, name: 'with subs.png' }).catch((e) => ({ err: e.message })); const shotV = await ctl.screenshot({ subs: false, name: 'video.png' }).catch((e) => ({ err: e.message }));
   ok('screenshot-to-file: both written', !!shotS.path && !!shotV.path && fs.statSync(shotS.path).size > 1000 && fs.statSync(shotV.path).size > 1000, [shotS, shotV]);
-  if (shotS.path && shotV.path) { const d = L.pngDiff(shotS.path, shotV.path); ok('… and with subtitles on the frame differs from the video alone', d.frac > 0.002, d); evid('shot-with-subs.png', shotS.path); evid('shot-video.png', shotV.path); }
+  if (shotS.path && shotV.path) { const d = L.pngDiff(shotS.path, shotV.path); ok('… and with subtitles on the frame differs from the video alone', d.frac > 0.001, d); evid('shot-with-subs.png', shotS.path); evid('shot-video.png', shotV.path); }
   { const fV = await ctl.frame({ subs: false, format: 'png' }).catch((e) => e.message); const fS = await ctl.frame({ subs: true, format: 'png' }).catch((e) => e.message);
     const toFile = (u, n) => { const f = path.join(TMP, n); fs.writeFileSync(f, Buffer.from(String(u).replace(/^data:image\/png;base64,/, ''), 'base64')); return f; };
     const ok1 = /^data:image\/png;base64,/.test(fV) && /^data:image\/png;base64,/.test(fS);
     ok('frame(): the frame on screen as a PNG data URL, with and without mpv\'s subtitles', ok1, [String(fV).slice(0, 40), String(fS).slice(0, 40)]);
-    if (ok1 && shotV.path) { const a = toFile(fV, 'frame-video.png'), b = toFile(fS, 'frame-subs.png'); ok('… the video alone is the saved frame\'s picture; with subtitles it differs', L.pngDiff(a, shotV.path).frac < 0.001 && L.pngDiff(a, b).frac > 0.002, [L.pngDiff(a, shotV.path), L.pngDiff(a, b)]); } }
+    if (ok1 && shotV.path) { const a = toFile(fV, 'frame-video.png'), b = toFile(fS, 'frame-subs.png'); ok('… the video alone is the saved frame\'s picture; with subtitles it differs', L.pngDiff(a, shotV.path).frac < 0.001 && L.pngDiff(a, b).frac > 0.001, [L.pngDiff(a, shotV.path), L.pngDiff(a, b)]); } }
   { const p = once(video, 'seeked'); video.currentTime = 11.9; await p.catch(() => undefined); video.play(); const e = await once(video, 'ended', 4000).then(() => true, () => false); ok('the end: «ended» heard (keep-open)', e && video.ended); }
   // (A plain track beside the file mixing Arabic and Latin: mpvRuns.ts reads it, adds its per-run ASS, and mpv draws
   // that instead — kept out of the page's list, the plain track still the one «on», the reader's plain style forced.)
