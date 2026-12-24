@@ -38,7 +38,7 @@ async function still(kind, { system }) {
   await read(kind); const wrong = []; let note = '', pic = '';
   for (let i = 0; i < 4; i++) {
     const r = await touch(kind), word = r.up ? 'coming' : 'going'; if (r.h.length > 1) wrong.push(`${word}: the window ${r.h.join(' → ')}`); if (r.y.length > 1) wrong.push(`${word}: what is read ${r.y.slice(0, 5).join(' → ')}`);
-    const said = sh('dumpsys window', 30000), clock = frame(said, 'statusBars'), nav = frame(said, 'navigationBars'), px = (y) => Math.round(hand.cal.y + y * hand.cal.dpr); seen = drawn(grab(), clock?.[3] ?? 128); if (seen !== (system && r.up)) wrong.push(`${word}: the clock is ${seen ? 'seen' : 'away'}`);
+    const said = sh('dumpsys window', 30000), clock = frame(said, 'statusBars'), nav = frame(said, 'navigationBars'), px = (y) => Math.round(hand.cal.y + y * hand.cal.dpr), seen = drawn(grab(), clock?.[3] ?? 128); if (seen !== (system && r.up)) wrong.push(`${word}: the clock is ${seen ? 'seen' : 'away'}`);
     if (!r.up) { if (!i || i === 1) shot(`${kind}-${system ? 'with' : 'without'}-system-bars-reading`); continue; } pic = shot(`${kind}-${system ? 'with' : 'without'}-system-bars`);
     if (system && clock && px(r.top) < clock[3] - 1) wrong.push(`the top bar's buttons begin at ${px(r.top)}, under the clock to ${clock[3]}`); if (system && nav && nav[1] > 0 && px(r.foot) > nav[1] + 1) wrong.push(`the foot ends at ${px(r.foot)}, under the phone's buttons at ${nav[1]}`);
     note = `${r.frames} frames, window ${r.h[0]}, buttons ${px(r.top)}–${px(r.foot)}, the clock to ${clock?.[3] ?? '?'}, the phone's buttons from ${nav?.[1] ?? '?'}`;
