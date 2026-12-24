@@ -3,7 +3,7 @@
 // A work of the library that is known whole is shown as it is kept, and nobody is asked until that is old (ages.ts) or the
 // reader wants it renewed.
 import type { Net } from '../anilist';
-import { entrySeen, mangaById, type AlMangaEntry, type AlMangaItem } from './alManga';
+import { mangaById } from './alManga';
 import { kept } from './catalogue';
 import { factsOfWork, engineNow } from './chapterFeed';
 import type { MangaEngine } from './engine';
@@ -22,11 +22,11 @@ const handed = new Map<string, Work>();
 /** The work a card stands for, so that its page is there at once. */
 export function handOver(w: Work): void { for (const k of keysOf(w)) handed.set(k, w); if (handed.size > 400) for (const k of [...handed.keys()].slice(0, 200)) handed.delete(k); }
 
-export interface Loaded { work: Work; facts: WorkFacts[]; /** Its entry on his AniList list; null: none; unset: nobody signed in, or not known yet. */ entry?: AlMangaEntry | null; /** As it is kept: nobody was asked. */ still?: true }
+export interface Loaded { work: Work; facts: WorkFacts[]; /** As it is kept: nobody was asked. */ still?: true }
 /** `on` is told every time more is known. Fails only when nothing is known at all. `more`: also ask the databases that fill
  *  what is missing (moreVoices.ts); that goes on after it has settled, and `on` is told of it the same way. */
 export async function loadWork(key: string, on: (l: Loaded) => void, o: { signal: AbortSignal; engine?: MangaEngine | null; net?: Net; fresh?: boolean; more?: boolean }): Promise<void> {
-  if (isNever({ key })) throw new Error('not here'); const pool = new WorkPool(handLinks()); /** Its AniList number, once that has told of his entry. */ let entryAt = 0; let shown = ''; /** An answer told that it is never shown: whoever has it on the screen is told, nothing more is asked. */ let gone = false; let error: unknown; const seen = new Set<string>();
+  if (isNever({ key })) throw new Error('not here'); const pool = new WorkPool(handLinks()); let shown = ''; /** An answer told that it is never shown: whoever has it on the screen is told, nothing more is asked. */ let gone = false; let error: unknown; const seen = new Set<string>();
   // (What a list hands over is only its card: the whole of it stands in the database.)
   const whole = await wholeWork(key).catch(() => null), first = whole ?? handed.get(key) ?? (await fullWork(key)) ?? undefined; if (o.signal.aborted) return;
   if (whole && !o.fresh && Date.now() - askedAt(whole.key) < factsAge(whole.status)) { handOver(whole); on({ work: whole, facts: [factsOfWork(whole)], still: true }); return; }
@@ -34,14 +34,14 @@ export async function loadWork(key: string, on: (l: Loaded) => void, o: { signal
   /** (The extensions it was read from stay with it: what is said of a work does not name them. Unless one was split off by hand.) */
   const placed = (w: Work): Work => { const parted = handLinks().apart, mine = new Set(keysOf(w)), more = (first?.sourceRefs ?? []).filter((r) => { const at = `src:${r.sourceId}|${r.url}`; return !w.sourceRefs.some((x) => x.sourceId === r.sourceId && x.url === r.url) && !parted.some(([a, b]) => (a === at && mine.has(b)) || (b === at && mine.has(a))); }); return more.length ? { ...w, sourceRefs: [...w.sourceRefs, ...more] } : w; };
   const now = (): Work | undefined => { const w = pool.get(key) ?? (first ? pool.get(first.key) : undefined); return w && placed(w); };
-  const tell = (): void => { if (o.signal.aborted) return; const bare = now(); if (!bare) { const w = pool.whole(key) ?? (first && pool.whole(first.key)); if (w && !gone && isNever(w)) { gone = true; on({ work: w, facts: [] }); } return; } const work = had ? filled(bare, had) : bare; /* (As it is known now: the others answer later than AniList, and he may have changed it since.) */ const entry = entryAt ? entrySeen(entryAt, Infinity) : undefined; const sig = JSON.stringify([work, entry]); if (sig === shown) return; shown = sig; handOver(work); on({ work, facts: pool.factsOf(work.key), ...(entry !== undefined ? { entry } : {}) }); };
+  const tell = (): void => { if (o.signal.aborted) return; const bare = now(); if (!bare) { const w = pool.whole(key) ?? (first && pool.whole(first.key)); if (w && !gone && isNever(w)) { gone = true; on({ work: w, facts: [] }); } return; } const work = had ? filled(bare, had) : bare; const sig = JSON.stringify(work); if (sig === shown) return; shown = sig; handOver(work); on({ work, facts: pool.factsOf(work.key) }); };
   /** (MangaDex answers a name with fans' works beside the one that is meant: each is heard for its own work, or one of theirs
    *  for adults would hide the original.) */
   const heard = (w: Work, l: readonly WorkFacts[]): void => { const by = new Map<string, { w: Work; l: WorkFacts[] }>(); for (const f of l) { const o = pool.whole(f.at); if (!o) continue; const had = by.get(o.key); if (had) had.l.push(f); else by.set(o.key, { w: o.key === w.key ? w : o, l: [f] }); } for (const x of by.values()) hearFacts(x.w, x.l); };
   const add = (...f: (WorkFacts | null | undefined)[]): void => { const l = f.filter((x): x is WorkFacts => !!x); if (l.length) { pool.add(...l); const w = now() ?? pool.whole(key) ?? (first && pool.whole(first.key)); if (w) heard(w, l); tell(); } };
   const once = async (id: string, ask: () => Promise<void>): Promise<void> => { if (seen.has(id) || o.signal.aborted) return; seen.add(id); try { await ask(); } catch (e) { error ??= e; } };
   const al = (id: number): Promise<void> => once(`al:${id}`, async () => {
-    let live: AlMangaItem | null = null; const facts = await kept(`al:full:${id}`, 1, async () => { live = await mangaById(id, o.net); return (live as AlMangaItem | null)?.facts ?? null; }, { fresh: o.fresh }); const x = live as AlMangaItem | null; if (x?.entry !== undefined) entryAt = id; add(facts);
+    add(await kept(`al:full:${id}`, 1, async () => (await mangaById(id, o.net))?.facts ?? null, { fresh: o.fresh }));
   });
   const md = (id: string): Promise<void> => once(`md:${id}`, async () => add(await mdById(id, o.net)));
   const mb = (id: number): Promise<void> => once(`mb:${id}`, async () => add(await mbById(id, o.net)));

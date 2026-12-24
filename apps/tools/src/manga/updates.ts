@@ -590,7 +590,7 @@ export function unchecked(s: RunState, here: (work: string) => boolean): { n: nu
 }
 
 /** How many works were left out on purpose, by what he chose or because nothing can come, and by which rule how many: the most first. */
-export function leftOut(s: RunState, here: (work: string) => boolean): { n: number; why: [Skip, number][] } {
+export function leftAlone(s: RunState, here: (work: string) => boolean): { n: number; why: [Skip, number][] } {
   const by = new Map<Skip, number>(); let n = 0; for (const x of s.skipped) if ((x.why === 'unread' || x.why === 'unstarted' || OURS.has(x.why)) && here(x.key)) { n++; by.set(x.why, (by.get(x.why) ?? 0) + 1); }
   return { n, why: [...by].sort((a, b) => b[1] - a[1]) };
 }

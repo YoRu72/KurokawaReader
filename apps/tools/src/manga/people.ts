@@ -31,6 +31,7 @@ import { onPassed } from './passes';
 import { adultOn, alwaysOut, isAdult, mayShow, onPolicyChange, own, queryNow, ready } from './policy';
 import { numbers } from './pace';
 import { mangaPrefs } from './prefs';
+import { isPrivate } from './private';
 import { chosenCount, emptyQuery, type MangaQuery } from './query';
 import { barred } from './rated';
 import { onRated } from './rating';
@@ -122,12 +123,12 @@ const known = (s: Staff): Known => { const { sure, other } = readAliases(s.name 
 const bearers = (list: readonly Known[], names: readonly string[]): Known[] => list.filter((k) => sameName(k.names, names)).sort((a, b) => b.n - a.n);
 async function alNamed(names: readonly string[], net: Net): Promise<Known[]> {
   const ask = names.slice(0, 3); if (!ask.length) return [];
-  const d = await gql<Record<string, { staff?: (Staff | null)[] | null } | null>>(`query (${ask.map((_, i) => `$s${i}: String`).join(', ')}) { ${ask.map((_, i) => `p${i}: Page(perPage: 15) { staff(search: $s${i}, sort: [SEARCH_MATCH, FAVOURITES_DESC]) { ${WHO} staffMedia(type: MANGA, perPage: 1) { edges { staffRole } } } }`).join(' ')} }`, Object.fromEntries(ask.map((s, i) => [`s${i}`, s])), true, false, net);
+  const d = await gql<Record<string, { staff?: (Staff | null)[] | null } | null>>(`query (${ask.map((_, i) => `$s${i}: String`).join(', ')}) { ${ask.map((_, i) => `p${i}: Page(perPage: 15) { staff(search: $s${i}, sort: [SEARCH_MATCH, FAVOURITES_DESC]) { ${WHO} staffMedia(type: MANGA, perPage: 1) { edges { staffRole } } } }`).join(' ')} }`, Object.fromEntries(ask.map((s, i) => [`s${i}`, s])), false, false, net);
   const seen = new Set<number>(); return ask.flatMap((_, i) => d[`p${i}`]?.staff ?? []).filter((s): s is Staff => !!s?.id && !!s.staffMedia?.edges?.length && !seen.has(s.id) && !!seen.add(s.id)).map(known);
 }
 /** The people of one work, as its page there lists them. */
 async function alOfWork(id: number, net: Net): Promise<Known[]> {
-  const d = await gql<{ Media?: { staff?: { edges?: ({ role?: string | null; node?: Staff | null } | null)[] | null } | null } | null }>(`query ($id: Int) { Media(id: $id, type: MANGA) { staff(perPage: 25) { edges { role node { ${WHO} } } } } }`, { id }, true, false, net);
+  const d = await gql<{ Media?: { staff?: { edges?: ({ role?: string | null; node?: Staff | null } | null)[] | null } | null } | null }>(`query ($id: Int) { Media(id: $id, type: MANGA) { staff(perPage: 25) { edges { role node { ${WHO} } } } } }`, { id }, false, false, net);
   return (d.Media?.staff?.edges ?? []).flatMap((e) => (e?.node && didAs(e.role) ? [known(e.node)] : []));
 }
 type MdNamed = { id: string; type?: string; attributes?: { name?: string } | null; relationships?: { type: string }[] };
@@ -184,7 +185,7 @@ async function inCatalogues(asked: Person & AskedPerson, f: Finding): Promise<Pe
   const ids = new Set<number>(); if (!asked.al || who.names.length > 1) f.named?.();
   const inAl = async (): Promise<void> => { if (who.al) await attempt('al', async () => {
     for (let page = 1; page <= PAGES; page++) {
-      const d = await gql<{ Staff?: Staff | null }>(`query ($id: Int, $page: Int) { Staff(id: $id) { ${WHO} staffMedia(type: MANGA, page: $page, perPage: 25, sort: [POPULARITY_DESC]) { pageInfo { hasNextPage } edges { staffRole node { ...C } } } } } ${CARD}`, { id: who.al, page }, true, false, net); const s = d.Staff; if (!s) break;
+      const d = await gql<{ Staff?: Staff | null }>(`query ($id: Int, $page: Int) { Staff(id: $id) { ${WHO} staffMedia(type: MANGA, page: $page, perPage: 25, sort: [POPULARITY_DESC]) { pageInfo { hasNextPage } edges { staffRole node { ...C } } } } } ${CARD}`, { id: who.al, page }, false, false, net); const s = d.Staff; if (!s) break;
       if (page === 1) { tell({ names: known(s).names }); f.named?.(); } const voices: Voice[] = [], did = new Map<string, number>();
       (s.staffMedia?.edges ?? []).forEach((e, i) => { const n = e?.node, as = didAs(e?.staffRole); if (!n?.id || !n.title || !as) return; ids.add(n.id); const v = alVoice(n, (page - 1) * 25 + i); voices.push(v); did.set(v.facts.at, (did.get(v.facts.at) ?? 0) | as); });
       f.add(voices, did, true); if (!s.staffMedia?.pageInfo?.hasNextPage) break;
@@ -233,7 +234,7 @@ export interface PersonAsking {
   person: Person; /** Others of exactly this name. */ others: Person[]; /** Those who list this name as another one of theirs. */ also: Person[];
   cards: PersonCard[]; /** How many there are of each kind, with the filters. */ counts: Record<Chip, number>; /** Anything was found at all, whatever the filters leave of it. */ found: boolean;
   catalogues: Record<CatalogueId, How>;
-  /** Extensions: how many are to be asked, how many have answered. */ total: number; asked: number; waiting: WaitingSource[]; /** Names of those that gave no answer. */ failed: string[]; resting: number; /** In his languages, and asked only when he says so. */ rest: number; otherLangs: number; noEngine: boolean;
+  /** Extensions: how many are to be asked, how many have answered. */ total: number; asked: number; waiting: WaitingSource[]; /** Names of those that gave no answer. */ failed: string[]; /** Those that gave their first pages and stopped at a later one: retry() asks for that very page. (They are not among `waiting` and `failed`.) */ stuck: { source: EngineSource; why: EngineErrorKind; url?: string }[]; resting: number; /** In his languages, and asked only when he says so. */ rest: number; otherLangs: number; noEngine: boolean;
   /** Something is still being asked. */ busy: boolean; /** The three catalogues are through. */ settled: boolean;
   years?: [number, number]; banner?: string;
 }
@@ -289,7 +290,7 @@ export function askPerson(p0: AskedPerson, on: (a: PersonAsking) => void, o: Per
     const settled = !Object.values(cats).includes('busy'), over = stops(), open = jobs.filter((j) => (j.state === 'new' && !over) || j.state === 'busy').length, all = jobs.filter((j) => j.state !== 'resting' && j.state !== 'waiting').length, told = jobs.filter((j) => j.state === 'ok' || j.state === 'failed' || j.page > 0).length;
     on({
       person, others, also, cards: list, counts, found: list.length > 0 || voices.size > 0, catalogues: { ...cats }, total: over ? told : Math.min(all, Math.max(told + hosts.size, round.limit(sofar()))), asked: told,
-      waiting: jobs.filter((j) => j.state === 'waiting').map((j) => ({ id: j.src.id, name: j.src.name, why: j.why ?? 'needs-page', ...(j.url ? { url: j.url } : {}) })), failed: jobs.filter((j) => j.state === 'failed').map((j) => j.src.name), resting: jobs.filter((j) => j.state === 'resting').length, rest: over ? jobs.filter((j) => j.state === 'new').length : 0, otherLangs: everyLang ? 0 : rest.length,
+      waiting: jobs.filter((j) => j.state === 'waiting' && !j.page).map((j) => ({ id: j.src.id, name: j.src.name, why: j.why ?? 'needs-page', ...(j.url ? { url: j.url } : {}) })), failed: jobs.filter((j) => j.state === 'failed' && !j.page).map((j) => j.src.name), stuck: jobs.filter((j) => j.page > 0 && (j.state === 'failed' || j.state === 'waiting')).map((j) => ({ source: j.src, why: j.why!, ...(j.url ? { url: j.url } : {}) })), resting: jobs.filter((j) => j.state === 'resting').length, rest: over ? jobs.filter((j) => j.state === 'new').length : 0, otherLangs: everyLang ? 0 : rest.length,
       noEngine, busy: !begun || !settled || open > 0, settled, ...(years.length ? { years: [Math.min(...years), Math.max(...years)] as [number, number] } : {}), ...(((b) => (b ? { banner: b } : {}))([...list].sort((a, b) => (b.work.popularity ?? 0) - (a.work.popularity ?? 0)).find((c) => c.work.banner)?.work.banner)),
     });
   };
@@ -385,8 +386,8 @@ export const followOf = async (p: Person): Promise<Followed | undefined> => { co
 export interface PersonHit { person: Person; /** Another spelling: the one that was typed, else their own script's. */ other?: string; mine?: boolean }
 const hitOf = (x: NameHit): PersonHit => { const id = /^(al|md):(.+)$/.exec(x.key ?? ''), names = uniqueNames([x.name, x.other]); const p: Person = { key: x.key ?? nameKey(x.name), names: names.length ? names : [x.name], ...(id?.[1] === 'al' ? { al: Number(id[2]) } : id ? { md: [id[2]] } : {}) }; return { person: p, ...(x.other ? { other: x.other } : {}), ...(x.mine ? { mine: true } : {}) }; };
 const SEEN = 'people.seen'; interface Seen { p: Person; at: number; /** Everything of theirs is for adults. */ a?: 1 }
-/** Their page was looked at: the first ones offered next time. */
-export const sawPerson = (p: Person, adult = false): Promise<unknown> => keep().change<Seen[]>(SEEN, (l) => [{ p: { ...p, names: p.names.slice(0, 6) }, at: Date.now(), ...(adult ? { a: 1 as const } : {}) }, ...(l ?? []).filter((x) => x.p.key !== p.key && !samePerson(x.p, p))].slice(0, 24));
+/** Their page was looked at: the first ones offered next time (in private reading it leaves nothing). */
+export const sawPerson = async (p: Person, adult = false): Promise<unknown> => !isPrivate() && keep().change<Seen[]>(SEEN, (l) => [{ p: { ...p, names: p.names.slice(0, 6) }, at: Date.now(), ...(adult ? { a: 1 as const } : {}) }, ...(l ?? []).filter((x) => x.p.key !== p.key && !samePerson(x.p, p))].slice(0, 24));
 export const seenPeople = async (): Promise<Person[]> => ((await keep().get<Seen[]>(SEEN)) ?? []).filter((x) => adultOn() || !x.a).map((x) => x.p);
 /** People for what was typed, in any script: those looked at lately and the library's at once, then AniList's and
  *  MangaDex's, and MangaBaka's when those two have nobody of the whole name. False: none could be asked. */

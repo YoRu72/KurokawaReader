@@ -4,6 +4,7 @@
 // milliseconds at most with every tag there is.
 import { NAMES, TAGS, mayName, ownFind, ownIds, plain, saysChild, tagById, tagName, wordKey } from './tags';
 import { fuzzyScore } from '../util/fuzzy';
+import { inBites } from './hands';
 
 /** A tag's id, or 'type:manhwa', 'status:finished', 'rating:erotica' (tagNames.ts, at its end). */
 export type WordId = string;
@@ -80,21 +81,23 @@ export interface Found {
 interface Row { id: WordId; adult: boolean; outOnly: boolean; words: Word[]; hay: string }
 let index: Row[] | null = null;
 const HIDDEN = new Set(['rating:erotica', 'rating:explicit']);
-function rows(): Row[] {
-  if (index) return index;
+function rows(): Row[] { return (index ??= toLay().map((lay) => lay())); }
+/** Put up a little at a time, before the first word is typed (typeAhead.ts). */
+export async function tagsReady(): Promise<void> { const of = aliasWords; if (index) return; const l = await inBites(toLay(), (lay) => lay()); if (of === aliasWords) index ??= l; }
+function toLay(): (() => Row)[] {
   const make = (id: WordId, adult: boolean, outOnly: boolean): Row => {
     const words = [...(NAMES.get(id) ?? []).map(asWord), ...(aliasWords.get(id) ?? [])];
     return { id, adult, outOnly, words, hay: `\n${words.map((w) => (w.key === w.plain ? w.key : `${w.plain}\n${w.key}`)).join('\n')}\n` };
   };
   const other = [...NAMES.keys()].filter((id) => id.includes(':'));
-  return (index = [...TAGS.map((x) => make(x.id, !mayName(x, false), x.young === 'never')), ...other.map((id) => make(id, HIDDEN.has(id), false))]);
+  return [...TAGS.map((x) => () => make(x.id, !mayName(x, false), x.young === 'never')), ...other.map((id) => () => make(id, HIDDEN.has(id), false))];
 }
 const LANGS = ['en', 'ar', 'ja', 'ko', 'zh'];
 const WELL_KNOWN = new Set(['genre', 'theme', 'format', 'audience']);
 /** Tags (and types, states, ratings) by any part of any of their names, the best first: the start of the name in the
  *  reader's language, then a word's start, then anywhere, then the other languages, then other sources' words; near
- *  misses only when nothing else is there; then the learned ones (tagLearn.ts). Tags for adults are found only with `adult`. */
-export function findTags(text: string, o: { lang: string; adult: boolean; limit?: number }): Found[] {
+ *  misses only when nothing else is there (`near: false`: none); then the learned ones (tagLearn.ts). Tags for adults are found only with `adult`. */
+export function findTags(text: string, o: { lang: string; adult: boolean; limit?: number; near?: false }): Found[] {
   const q = plain(text); const k = wordKey(text); if (!k) return [];
   const mine = Math.max(0, LANGS.indexOf(o.lang.slice(0, 2)));
   const hits: { f: Found; score: number }[] = [];
@@ -116,7 +119,7 @@ export function findTags(text: string, o: { lang: string; adult: boolean; limit?
   // (Scoring a near miss is slow: only words that share two letter pairs in five with what was typed are scored. And a
   // word that names a hidden tag finds nothing, not something that looks like it.)
   const learnedOf = (adult: boolean, near: boolean): Found[] => ownFind(text, { adult, near }); let learned = learnedOf(o.adult, false); if (!learned.length && !o.adult && learnedOf(true, false).length) hidden = true;
-  if (!hits.length && !learned.length && !hidden && k.length > 2) {
+  if (o.near !== false && !hits.length && !learned.length && !hidden && k.length > 2) {
     const pairs = [...new Set(Array.from({ length: k.length - 1 }, (_, i) => k.slice(i, i + 2)))];
     const near = (w: Word) => { if (w.key.length < k.length - 3) return false; let n = 0; for (const p of pairs) if (w.key.includes(p)) n++; return n >= pairs.length * 0.4; };
     scan((w) => { const s = near(w) ? fuzzyScore(q, w.plain) : -1; return s > 0 ? (1000 - s) / 5 : -1; }, false);

@@ -45,7 +45,7 @@ export function mangaSource(): StageSource {
     },
     hidden: () => hidden,
     on(f) { extra.add(f); off = onJobs(f); const un = onRated(f); window.addEventListener('kt-manga-lib', f); return () => { extra.delete(f); off?.(); un(); window.removeEventListener('kt-manga-lib', f); }; },
-    pause: pauseJobs, resume: resumeJobs, move: moveJobs, sort: sortJobs, remove: (xs) => takeOut(xs.map((x) => x.id)),
+    pause: pauseJobs, resume: resumeJobs, move: moveJobs, sort: sortJobs, remove: (xs) => takeOut(xs.map((x) => x.id), true),
     async edge(ids, front) { const w = mangaJobs().filter((j) => j.stage === 'waiting' && !ids.includes(j.id)); await moveJobs(ids, front ? w[0]?.id ?? null : null); },
     open(x) { const j = mangaJobs().find((y) => y.id === x.id); if (j) void import('./manga/reader').then((m) => m.openReader({ work: j.workKey, chapter: j.chapterKey, release: placesOf(j)[j.place]?.release.id ?? j.release.id })); },
     picture: (key) => { const j = mangaJobs().find((x) => x.workKey === key), w = libraryEntry(key)?.work; const box = h('span', { class: 'stg-cov', 'aria-hidden': 'true' }, icon('books')); return j ? showCover(box, w ?? bareWork(key, j.workTitle, { ...j.work, ...(j.cover ? { cover: j.cover } : {}), mixed: !clean.has(sourceOf(j)) })) : box; },

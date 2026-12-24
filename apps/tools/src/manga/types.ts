@@ -178,6 +178,7 @@ export interface ChapterRow {
   spans?: [number, number];
 }
 
+export interface EntryWork { title?: string; status?: Work['status']; chapters?: number; volumes?: number }
 export interface LibraryEntry {
   workKey: string;
   work: Work;
@@ -190,7 +191,8 @@ export interface LibraryEntry {
   /** How it is read (readerPrefs.ts Own): its mode, the pairing of two pages, how the screen is held, the language reading
    *  goes on in when his is missing. */
   readerPrefs?: { mode?: number; shift?: boolean; turn?: string; goOn?: Lang };
-  al?: { status?: string; progress?: number; progressVolumes?: number };
+  /** (library.ts AlSnapshot; `id`: he tracks it with that entry of AniList.) */
+  al?: { id?: number; status?: string; progress?: number; progressVolumes?: number; /** The work that entry is of, as AniList tells it: he may have picked another one than this. */ of?: EntryWork };
   addedAt: number;
 }
 

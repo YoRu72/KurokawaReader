@@ -14,18 +14,20 @@ import { readElsewhere } from './bookTies';
 import { partsKept } from './partPlace';
 import { adultOn, barsKnown, carried, chapterShown, inOneGo, isNever as never, mayShow, own, trimmed } from './policy';
 import { held, ratedVersion } from './rating';
+import { offKept } from './samePage';
 import { keysOf, type HandLinks } from './works';
 import type { ChapterKey, ChapterRow, Lang, LibraryEntry, SourceRef, Work } from './types';
 
 export interface MangaCategory { id: string; name: string }
 type Choices = Partial<Pick<LibraryEntry, 'lang' | 'synopsisLang' | 'preferredGroups' | 'readerPrefs'>>;
-/** `applied`: how much of the list's progress has been marked read here already. */
-export type AlSnapshot = NonNullable<LibraryEntry['al']> & { applied?: number; appliedVolumes?: number };
+/** What AniList's entry said when it was last seen. `id`: the entry he tracks it with; without one it only stands from before
+ *  (up to 0.28.0, a backup, his list brought in) and does nothing. */
+export type AlSnapshot = NonNullable<LibraryEntry['al']>;
 interface Kept { w: Work; cat?: string[]; at: number; al?: AlSnapshot; /** When its catalogues said all they know of it (in hours since 1970: a thousand of these are written each time). */ f?: number }
 interface Lib { v: 1; cats: MangaCategory[]; e: Record<string, Kept> }
 interface Read { m?: MarksData; c?: Choices; at: number; /** Chapters marked because he read them in another work (bookTies.ts): each once, so that he can take it back. */ t?: ChapterKey[]; /** The work itself, when it is not in the library. */ w?: Work }
-export interface Place { key: ChapterKey; releaseId: string; page: number; pages: number; at: number; title?: string }
-interface Spot { k: ChapterKey; r: string; p: number; n: number; at: number; t?: string; /** Finished. */ d?: 1; /** Finished, and nothing comes after it. */ e?: 1; /** Taken off «continue reading». */ h?: 1 }
+export interface Place { key: ChapterKey; releaseId: string; page: number; pages: number; at: number; title?: string; off?: number }
+interface Spot { k: ChapterKey; r: string; p: number; n: number; /** The place within that page (samePage.ts). */ o?: number; at: number; t?: string; /** Finished. */ d?: 1; /** Finished, and nothing comes after it. */ e?: 1; /** Taken off «continue reading». */ h?: 1 }
 
 /* ---------- the stores ---------- */
 let inside: string | null = null;
@@ -105,7 +107,7 @@ function settle(w: Work): string {
   if (to !== w.key) w = under(w, to, lib().e[to]?.w ?? reads()[to]?.w);
   const L = lib(), R = reads(), P = places(); let inL = false, inR = false, inP = false;
   for (const k of held) {
-    const e = L.e[k], had = L.e[w.key]; if (e) { inL = true; delete L.e[k]; L.e[w.key] = had ? { ...e, ...had, cat: [...new Set([...(had.cat ?? []), ...(e.cat ?? [])])], at: Math.min(had.at, e.at), al: had.al ?? e.al } : e; w = carried(carried(w, had?.w), e.w); L.e[w.key].w = slim(w); void import('./covers').then((m) => m.moveCover(k, w.key)).catch(() => undefined); }
+    const e = L.e[k], had = L.e[w.key]; if (e) { inL = true; delete L.e[k]; L.e[w.key] = had ? { ...e, ...had, cat: [...new Set([...(had.cat ?? []), ...(e.cat ?? [])])], at: Math.min(had.at, e.at), al: !had.al?.id && e.al?.id ? e.al : had.al ?? e.al } : e; w = carried(carried(w, had?.w), e.w); L.e[w.key].w = slim(w); void import('./covers').then((m) => m.moveCover(k, w.key)).catch(() => undefined); }
     const r = R[k], old = R[w.key]; if (r) { inR = true; delete R[k]; if (!old) R[w.key] = r; else { const m = new ReadMarks(old.m); m.join(new ReadMarks(r.m)); const t = [...new Set([...(old.t ?? []), ...(r.t ?? [])])]; R[w.key] = { ...r, ...old, m: m.data(), ...(t.length ? { t } : {}), c: { ...r.c, ...old.c }, at: Math.max(r.at, old.at) }; } }
     const s = P[k], now = P[w.key]; if (s) { inP = true; delete P[k]; if (!now || now.at < s.at) P[w.key] = s; }
   }
@@ -114,7 +116,7 @@ function settle(w: Work): string {
 }
 /** The work as it is kept at `k` (settle): what a page knows of it under a lesser key is not written over the better card. */
 const under = (w: Work, k: string, was: Work | undefined): Work => (k === w.key ? w : { ...(was ?? w), key: k, sourceRefs: !was ? w.sourceRefs : [...was.sourceRefs, ...w.sourceRefs.filter((r) => !was.sourceRefs.some((x) => x.sourceId === r.sourceId && x.url === r.url))] });
-const place = (s: Spot | undefined): Place | undefined => (s?.k ? { key: s.k, releaseId: s.r, page: s.p, pages: s.n, at: s.at, ...(s.t ? { title: s.t } : {}) } : undefined);
+const place = (s: Spot | undefined): Place | undefined => (s?.k ? { key: s.k, releaseId: s.r, page: s.p, pages: s.n, at: s.at, ...(s.o ? { off: s.o } : {}), ...(s.t ? { title: s.t } : {}) } : undefined);
 function entry(k: string, e: Kept, r: Read | undefined, s: Spot | undefined): LibraryEntry {
   const last = place(s); return { workKey: k, work: e.w, category: [...(e.cat ?? [])], preferredGroups: [...(r?.c?.preferredGroups ?? [])], ...(r?.c?.lang ? { lang: r.c.lang } : {}), ...(r?.c?.synopsisLang ? { synopsisLang: r.c.synopsisLang } : {}), ...(r?.c?.readerPrefs ? { readerPrefs: { ...r.c.readerPrefs } } : {}), readKeys: new ReadMarks(r?.m).keys(), ...(last ? { last } : {}), ...(e.al ? { al: e.al } : {}), addedAt: e.at };
 }
@@ -207,7 +209,7 @@ export async function addEntries(key: string, refs: readonly SourceRef[], not: r
   const full = await db.getMeta<Work>(FULL + key).catch(() => undefined), all = full?.key ? more(full) : null; if (all) keepFull(all);
 }
 /** They say the same: nothing has to be written. */
-export const sameSnapshot = (a: AlSnapshot | null | undefined, b: AlSnapshot | null | undefined): boolean => (!a && !b) || (!!a && !!b && (['status', 'progress', 'progressVolumes', 'applied', 'appliedVolumes'] as const).every((k) => a[k] === b[k]));
+export const sameSnapshot = (a: AlSnapshot | null | undefined, b: AlSnapshot | null | undefined): boolean => (!a && !b) || (!!a && !!b && (['id', 'status', 'progress', 'progressVolumes'] as const).every((k) => a[k] === b[k]) && (['title', 'status', 'chapters', 'volumes'] as const).every((k) => a.of?.[k] === b.of?.[k]));
 export function setAlSnapshot(w: Work | string, al: AlSnapshot | null): void { const k = typeof w === 'string' ? w : settle(w), L = lib(), e = L.e[k]; if (!e || sameSnapshot(e.al, al)) return; if (al) e.al = al; else delete e.al; save('kt.manga.lib', L); }
 
 /* ---------- categories ---------- */
@@ -255,8 +257,8 @@ export const markNumbers = (w: Work, from: number, to: number, volumes?: [number
 export function placeOf(w: Work): (Place & { done: boolean }) | null { const s = places()[settle(w)], p = place(s); return p ? { ...p, done: s.d === 1 } : null; }
 function putSpot(w: Work, s: Spot): void { if (never(w)) return; const k = settle(w), P = places(); P[k] = s; const R = reads(), e = lib().e; if (!e[k] && !R[k]?.w) { record(R, k, w).w = slim(under(w, k, undefined), 3); R[k].at = Date.now(); saveReads(R); } for (const x of Object.keys(P)) if (!e[x] && !R[x] && x !== k) delete P[x]; save('kt.manga.place', P); }
 /** Where he is in a chapter (pages from 0). Nothing is noted in private reading. */
-export function savePlace(w: Work, row: Pick<ChapterRow, 'key' | 'title'>, o: { releaseId: string; page: number; pages: number }): void {
-  if (noNotes(w, o.releaseId) || !(o.pages > 0)) return; putSpot(w, { k: row.key, r: o.releaseId, p: Math.max(0, Math.min(o.pages - 1, Math.floor(o.page))), n: o.pages, at: Date.now(), ...(row.title ? { t: row.title.slice(0, 80) } : {}) });
+export function savePlace(w: Work, row: Pick<ChapterRow, 'key' | 'title'>, o: { releaseId: string; page: number; pages: number; off?: number }): void {
+  if (noNotes(w, o.releaseId) || !(o.pages > 0)) return; putSpot(w, { k: row.key, r: o.releaseId, p: Math.max(0, Math.min(o.pages - 1, Math.floor(o.page))), n: o.pages, ...offKept(o.off), at: Date.now(), ...(row.title ? { t: row.title.slice(0, 80) } : {}) });
 }
 /** A chapter read to its end: marked, and the next one is where reading goes on. `last`: nothing comes after it. */
 export function finishChapter(w: Work, row: ChapterRow, t: ChapterTable, o: { releaseId: string; pages: number; last?: boolean }): ReadMarks | null {

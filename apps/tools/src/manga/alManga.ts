@@ -1,4 +1,6 @@
-// AniList for manga: search and browsing, a work's details, the user's manga list, and an entry's progress written back.
+// AniList for manga: search and browsing, a work's details — asked without the account, like by anybody —, and, for the
+// manga he tracks by hand, his entry of it read and written. That is off until he turns it on in Manga's settings: until
+// then nothing here reads or writes his list, also while he is signed in for Anime.
 // The account, the requests and their one queue are the anime side's (anilist.ts); everything kept is this file's own. A
 // manga change never enters the anime queue of unsent changes — it asks for shows, finds none and would drop the change —
 // and a manga's ids never reach what learns the shows' ids.
@@ -6,13 +8,14 @@ import { AL_STATUSES, alQueue, faultKind, gql, isAuth, isLater, linked, user, ty
 import { alFacts, type AlMedia } from './facts';
 import { inBites } from './hands';
 import { adultOn } from './policy';
-import type { Work, WorkFacts } from './types';
+import { mangaPrefs } from './prefs';
+import type { EntryWork, Work, WorkFacts } from './types';
 
 /** The user's entry of a manga on his list. */
 export interface AlMangaEntry { id?: number; status: AlStatus; /** Chapters read, whole ones. */ progress: number; volumes: number; score: number; repeat: number; startedAt?: AlDate; completedAt?: AlDate; notes?: string; private?: boolean; /** Seconds. */ updatedAt?: number }
 /** What is changed of an entry; only what is given is written. */
 export type EntryChange = Partial<Omit<AlMangaEntry, 'id' | 'updatedAt'>>;
-export interface AlMangaItem { id: number; facts: WorkFacts; /** Null: known not to be on his list. Unset: not known (nobody signed in, or it was not told). */ entry?: AlMangaEntry | null; url: string }
+export interface AlMangaItem { id: number; facts: WorkFacts; /** Only of his list (myManga): whatever else is asked, his entry is not. */ entry?: AlMangaEntry | null; url: string }
 
 /* ---------- reading ---------- */
 const DATE = '{ year month day }';
@@ -21,7 +24,7 @@ const CARD = `id idMal title { romaji english native userPreferred } synonyms co
 const FULL = `${CARD} description(asHtml: false) relations { edges { relationType(version: 2) node { id type format isAdult genres title { userPreferred romaji } coverImage { large } } } }`;
 
 type RawEntry = { id: number; status: AlStatus; progress?: number | null; progressVolumes?: number | null; score?: number | null; repeat?: number | null; notes?: string | null; private?: boolean | null; startedAt?: AlDate | null; completedAt?: AlDate | null; updatedAt?: number | null };
-type Raw = AlMedia & { siteUrl?: string | null; mediaListEntry?: RawEntry | null };
+type Raw = AlMedia & { siteUrl?: string | null };
 const dateOf = (d: AlDate | null | undefined): AlDate | undefined => (d && (d.year || d.month || d.day) ? { year: d.year ?? null, month: d.month ?? null, day: d.day ?? null } : undefined);
 /** Null: AniList said that there is none. Undefined: not told, or not to be read — never the same thing: what is written over
  *  an entry that nobody has seen takes its state, its score and its dates away. */
@@ -33,8 +36,11 @@ function entryOf(e: RawEntry | null | undefined): AlMangaEntry | null | undefine
   return out;
 }
 const me = (): string => String(user()?.id ?? 0); export const accountNow = me;
+/** Does this section use the account at all? That somebody is signed in is not enough. */
+export const trackingOn = (): boolean => linked() && mangaPrefs().tracking;
 /** Whose list an answer tells of: asked before the question goes out, and compared when the answer is here. */
-const account = (): string => (linked() ? me() : '');
+const account = (): string => (trackingOn() ? me() : '');
+const refuse = (): never => { throw Object.assign(new Error('AniList: tracking is off'), { kind: 'off' }); };
 /** His entries as they were last read, until the app closes: a page has one at once that another screen just asked for. */
 const seen = new Map<number, { e: AlMangaEntry | null; at: number; who: string; n: number }>();
 /** Whose list is asked about, and which question in turn it is. */
@@ -49,12 +55,10 @@ const heard = (id: number, e: AlMangaEntry | null | undefined, q: Asking): AlMan
 };
 /** His entry as it was read less than `within` ms ago; null: he has none; undefined: not known. */
 export function entrySeen(mediaId: number, within = 6e5): AlMangaEntry | null | undefined { const x = seen.get(mediaId); return x && x.who === account() && Date.now() - x.at < within ? x.e : undefined; }
-const item = (m: Raw, q: Asking | null, e: RawEntry | null | undefined = m.mediaListEntry, facts = alFacts(m)): AlMangaItem => { const entry = q?.who && q.who === account() ? heard(m.id, entryOf(e), q) : undefined; return { id: m.id, facts, url: m.siteUrl ?? `https://anilist.co/manga/${m.id}`, ...(entry !== undefined ? { entry } : {}) }; };
+const item = (m: Raw, facts = alFacts(m)): AlMangaItem => ({ id: m.id, facts, url: m.siteUrl ?? `https://anilist.co/manga/${m.id}` });
 /** Its people, by their numbers and other names, for the book of names. */
 const told = (list: (Raw | null)[]): void => { if (list.some((m) => m?.staff?.edges?.length)) void import('./nameFeed').then((m) => { m.heardAniList(list); }).catch(() => undefined); };
-const items = (list: (Raw | null)[] | null | undefined, q: Asking | null = null): AlMangaItem[] => (told(list ?? []), list ?? []).filter((m): m is Raw => !!m?.id && !!m.title).map((m) => item(m, q));
-// (His entry is asked for only when somebody is signed in.)
-const mine = (): string => (linked() ? ` mediaListEntry { ${ENTRY} }` : '');
+const items = (list: (Raw | null)[] | null | undefined): AlMangaItem[] => (told(list ?? []), list ?? []).filter((m): m is Raw => !!m?.id && !!m.title).map((m) => item(m));
 
 export type MangaSort = 'match' | 'trending' | 'popular' | 'score' | 'newest' | 'updated' | 'title';
 const SORT: Record<MangaSort, string[]> = { match: ['SEARCH_MATCH'], trending: ['TRENDING_DESC', 'POPULARITY_DESC'], popular: ['POPULARITY_DESC'], score: ['SCORE_DESC', 'POPULARITY_DESC'], newest: ['START_DATE_DESC', 'POPULARITY_DESC'], updated: ['UPDATED_AT_DESC'], title: ['TITLE_ROMAJI'] };
@@ -85,22 +89,22 @@ export async function searchManga(o: MangaBrowse, net?: Net): Promise<MangaPage>
     ['tag_in', '[String]', 'tags', some(o.tags)], ['tag_not_in', '[String]', 'noTags', some(o.notTags)], ['startDate_greater', 'FuzzyDateInt', 'from', o.from ? o.from * 10000 - 1 : undefined], ['startDate_lesser', 'FuzzyDateInt', 'to', o.to ? (o.to + 1) * 10000 : undefined],
     ['sort', '[MediaSort]', 'sort', SORT[o.sort && (o.sort !== 'match' || q) ? o.sort : q ? 'match' : 'trending']],
   ];
-  const used = v.filter((x) => x[3] !== undefined), mark = asks();
-  const d = await gql<{ Page: { pageInfo?: { hasNextPage?: boolean } | null; media?: (Raw | null)[] | null } | null }>(`query ($page: Int, $perPage: Int, ${used.map(([, t, n]) => `$${n}: ${t}`).join(', ')}) { Page(page: $page, perPage: $perPage) { pageInfo { hasNextPage } media(type: MANGA, ${used.map(([a, , n]) => `${a}: $${n}`).join(', ')}) { ${CARD} description(asHtml: false)${mine()} } } }`,
-    { page: o.page ?? 1, perPage: Math.min(50, o.perPage ?? 20), ...Object.fromEntries(used.map(([, , n, x]) => [n, x])) }, true, false, net);
-  return { items: items(d.Page?.media, mark), more: !!d.Page?.pageInfo?.hasNextPage };
+  const used = v.filter((x) => x[3] !== undefined);
+  const d = await gql<{ Page: { pageInfo?: { hasNextPage?: boolean } | null; media?: (Raw | null)[] | null } | null }>(`query ($page: Int, $perPage: Int, ${used.map(([, t, n]) => `$${n}: ${t}`).join(', ')}) { Page(page: $page, perPage: $perPage) { pageInfo { hasNextPage } media(type: MANGA, ${used.map(([a, , n]) => `${a}: $${n}`).join(', ')}) { ${CARD} description(asHtml: false) } } }`,
+    { page: o.page ?? 1, perPage: Math.min(50, o.perPage ?? 20), ...Object.fromEntries(used.map(([, , n, x]) => [n, x])) }, false, false, net);
+  return { items: items(d.Page?.media), more: !!d.Page?.pageInfo?.hasNextPage };
 }
 /** One work in full, with what it is tied to. Null: AniList has no manga of that id. */
 export async function mangaById(id: number, net?: Net): Promise<AlMangaItem | null> {
-  const mark = asks(), d = await gql<{ Page: { media?: (Raw | null)[] | null } | null }>(`query ($id: Int) { Page(perPage: 1) { media(id: $id, type: MANGA) { ${FULL}${mine()} } } }`, { id }, true, false, net);
-  return items(d.Page?.media, mark)[0] ?? null;
+  const d = await gql<{ Page: { media?: (Raw | null)[] | null } | null }>(`query ($id: Int) { Page(perPage: 1) { media(id: $id, type: MANGA) { ${FULL} } } }`, { id }, false, false, net);
+  return items(d.Page?.media)[0] ?? null;
 }
 /** Several works at once, by AniList's id or by MyAnimeList's, fifty in a request. */
 export async function mangaByIds(ids: readonly number[], net?: Net, by: 'al' | 'mal' = 'al'): Promise<AlMangaItem[]> {
   const want = [...new Set(ids)], out: AlMangaItem[] = [];
   for (let i = 0; i < want.length; i += 50) {
-    const mark = asks(), d = await gql<{ Page: { media?: (Raw | null)[] | null } | null }>(`query ($ids: [Int]) { Page(perPage: 50) { media(${by === 'al' ? 'id_in' : 'idMal_in'}: $ids, type: MANGA) { ${CARD}${mine()} } } }`, { ids: want.slice(i, i + 50) }, true, false, net);
-    out.push(...items(d.Page?.media, mark));
+    const d = await gql<{ Page: { media?: (Raw | null)[] | null } | null }>(`query ($ids: [Int]) { Page(perPage: 50) { media(${by === 'al' ? 'id_in' : 'idMal_in'}: $ids, type: MANGA) { ${CARD} } } }`, { ids: want.slice(i, i + 50) }, false, false, net);
+    out.push(...items(d.Page?.media));
   }
   return out;
 }
@@ -113,12 +117,12 @@ export async function mangaByNames(names: readonly string[], net?: Net): Promise
 }
 /** The front page's rows in one request. */
 export async function mangaRows(o: { adult?: boolean; origin?: string } = {}, net?: Net): Promise<{ trending: AlMangaItem[]; popular: AlMangaItem[]; top: AlMangaItem[]; fresh: AlMangaItem[] }> {
-  const args = `type: MANGA, format_not_in: [NOVEL]${o.adult && adultOn() ? '' : ', isAdult: false'}${o.origin && COUNTRY[o.origin] ? `, countryOfOrigin: "${COUNTRY[o.origin]}"` : ''}`; const small = CARD.replace(/ staff\(.*$/, ''), mark = asks();
-  const row = (name: string, more: string): string => `${name}: Page(perPage: 20) { media(${args}, ${more}) { ${small}${name === 'trending' ? ' description(asHtml: false)' : ''}${mine()} } }`; // (The first ones are shown large, with their synopsis.)
-  const d = await gql<Record<string, { media?: (Raw | null)[] | null } | null>>(`{ ${row('trending', 'sort: [TRENDING_DESC]')} ${row('popular', 'status: RELEASING, sort: [POPULARITY_DESC]')} ${row('top', 'sort: [SCORE_DESC]')} ${row('fresh', 'status: RELEASING, sort: [START_DATE_DESC], popularity_greater: 500')} }`, {}, true, false, net);
-  return { trending: items(d.trending?.media, mark), popular: items(d.popular?.media, mark), top: items(d.top?.media, mark), fresh: items(d.fresh?.media, mark) };
+  const args = `type: MANGA, format_not_in: [NOVEL]${o.adult && adultOn() ? '' : ', isAdult: false'}${o.origin && COUNTRY[o.origin] ? `, countryOfOrigin: "${COUNTRY[o.origin]}"` : ''}`; const small = CARD.replace(/ staff\(.*$/, '');
+  const row = (name: string, more: string): string => `${name}: Page(perPage: 20) { media(${args}, ${more}) { ${small}${name === 'trending' ? ' description(asHtml: false)' : ''} } }`; // (The first ones are shown large, with their synopsis.)
+  const d = await gql<Record<string, { media?: (Raw | null)[] | null } | null>>(`{ ${row('trending', 'sort: [TRENDING_DESC]')} ${row('popular', 'status: RELEASING, sort: [POPULARITY_DESC]')} ${row('top', 'sort: [SCORE_DESC]')} ${row('fresh', 'status: RELEASING, sort: [START_DATE_DESC], popularity_greater: 500')} }`, {}, false, false, net);
+  return { trending: items(d.trending?.media), popular: items(d.popular?.media), top: items(d.top?.media), fresh: items(d.fresh?.media) };
 }
-/** His manga list — all of it, or some states of it —, the latest changed first. */
+/** His manga list — all of it, or some states of it —, the latest changed first. (Read when he asks for it, and by nothing else.) */
 export async function myManga(statuses?: AlStatus[], net?: Net): Promise<AlMangaItem[]> {
   const u = user(), mark = asks(); if (!u || !mark.who) return [];
   const d = await gql<{ MediaListCollection: { lists?: ({ entries?: (RawEntry & { media?: Raw | null } | null)[] | null } | null)[] | null } | null }>(`query ($user: Int${statuses?.length ? ', $status: [MediaListStatus]' : ''}) { MediaListCollection(userId: $user, type: MANGA${statuses?.length ? ', status_in: $status' : ''}, sort: [UPDATED_TIME_DESC]) { lists { entries { ${ENTRY} media { ${CARD} } } } } }`, { user: u.id, ...(statuses?.length ? { status: statuses } : {}) }, true, false, net);
@@ -126,16 +130,20 @@ export async function myManga(statuses?: AlStatus[], net?: Net): Promise<AlManga
   if (!d.MediaListCollection?.lists || mark.who !== account()) throw Object.assign(new Error('AniList: no list'), { kind: 'bad' });
   const by = new Map<number, RawEntry & { media: Raw }>(); // (A work in a list of his own making comes a second time.)
   for (const l of d.MediaListCollection.lists) for (const e of l?.entries ?? []) if (e?.media?.id && !by.has(e.media.id)) by.set(e.media.id, e as RawEntry & { media: Raw });
-  // (Well over a thousand works read in one go held a slow phone for seconds. What he changed meanwhile is the newer word: item().)
+  // (Well over a thousand works read in one go held a slow phone for seconds. What he changed meanwhile is the newer word: heard().)
   const list = [...by.values()], facts = await inBites(list, (e) => alFacts(e.media)); if (mark.who !== account()) throw Object.assign(new Error('AniList: no list'), { kind: 'bad' });
   // (Taken off while the list was on its way.)
-  return list.map((e, i) => item(e.media, mark, e, facts[i])).filter((x) => x.entry !== null).sort((a, b) => (b.entry?.updatedAt ?? 0) - (a.entry?.updatedAt ?? 0));
+  return list.map((e, i): AlMangaItem => { const entry = heard(e.media.id, entryOf(e), mark); return { ...item(e.media, facts[i]), ...(entry !== undefined ? { entry } : {}) }; }).filter((x) => x.entry !== null).sort((a, b) => (b.entry?.updatedAt ?? 0) - (a.entry?.updatedAt ?? 0));
 }
+/** The works of the entries asked about, as they are now (entryNow): how long an entry can get is its own work's to say. */
+const about = new Map<number, EntryWork>(); export const entryAbout = (mediaId: number): EntryWork | undefined => about.get(mediaId);
+export const aboutOf = (f: Pick<WorkFacts, 'status' | 'chapters' | 'volumes'>, title?: string): EntryWork => ({ ...(title ? { title } : {}), ...(f.status ? { status: f.status } : {}), ...(f.chapters ? { chapters: f.chapters } : {}), ...(f.volumes ? { volumes: f.volumes } : {}) });
 /** His entry as AniList has it now; null when the work is not on his list. Fails when that was not told. */
 export async function entryNow(mediaId: number, net?: Net): Promise<AlMangaEntry | null> {
-  const mark = asks(); if (!mark.who) throw Object.assign(new Error('AniList: signed out'), { kind: 'auth' });
-  const d = await gql<{ Page: { media?: ({ id: number; mediaListEntry?: RawEntry | null } | null)[] | null } | null }>(`query ($id: Int) { Page(perPage: 1) { media(id: $id, type: MANGA) { id mediaListEntry { ${ENTRY} } } } }`, { id: mediaId }, true, false, net);
+  const mark = asks(); if (!mark.who) { if (linked()) refuse(); throw Object.assign(new Error('AniList: signed out'), { kind: 'auth' }); }
+  const d = await gql<{ Page: { media?: (Raw & { mediaListEntry?: RawEntry | null } | null)[] | null } | null }>(`query ($id: Int) { Page(perPage: 1) { media(id: $id, type: MANGA) { id title { romaji english userPreferred } status(version: 2) chapters volumes mediaListEntry { ${ENTRY} } } } }`, { id: mediaId }, true, false, net);
   const m = d.Page?.media?.[0]; if (!m) throw Object.assign(new Error('AniList: not a manga'), { kind: 'bad', gone: true });
+  if (m.title) about.set(mediaId, aboutOf(alFacts(m), (m.title as { userPreferred?: string | null }).userPreferred ?? m.title.english ?? m.title.romaji ?? undefined));
   // (Signed out, or somebody else, while it was asked: that says nothing of his list.)
   if (m.mediaListEntry === undefined || mark.who !== account()) throw Object.assign(new Error('AniList: the entry was not told'), { later: true, kind: 'bad' });
   const e = entryOf(m.mediaListEntry); if (e === undefined) throw Object.assign(new Error('AniList: an entry not to be read'), { kind: 'bad' });
@@ -151,7 +159,7 @@ const ARG: { [K in keyof Required<EntryChange>]: [name: string, type: string, va
 };
 /** The change written now: only the fields given, whatever else the entry holds is left as it is. */
 export async function saveManga(mediaId: number, change: EntryChange): Promise<AlMangaEntry> {
-  const used = (Object.keys(ARG) as (keyof EntryChange)[]).filter((k) => change[k] !== undefined), who = account();
+  const used = (Object.keys(ARG) as (keyof EntryChange)[]).filter((k) => change[k] !== undefined), who = account() || refuse();
   const d = await gql<{ SaveMediaListEntry: RawEntry | null }>(`mutation ($mediaId: Int, ${used.map((k) => `$${ARG[k][0]}: ${ARG[k][1]}`).join(', ')}) { SaveMediaListEntry(mediaId: $mediaId, ${used.map((k) => `${ARG[k][0]}: $${ARG[k][0]}`).join(', ')}) { ${ENTRY} } }`,
     { mediaId, ...Object.fromEntries(used.map((k) => [ARG[k][0], (ARG[k][2] as (v: unknown) => unknown)(change[k])])) }, true, false, { prio: 0, tries: 1 });
   const e = entryOf(d.SaveMediaListEntry); if (!e) throw Object.assign(new Error('AniList: no entry'), { kind: 'bad' });
@@ -159,7 +167,7 @@ export async function saveManga(mediaId: number, change: EntryChange): Promise<A
 }
 /** Taken off his list. */
 export async function removeManga(mediaId: number, entryId: number): Promise<void> {
-  const who = account(); await gql('mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }', { id: entryId }); heard(mediaId, null, { who, n: ++turn }); forget(mediaId);
+  const who = account() || refuse(); await gql('mutation ($id: Int) { DeleteMediaListEntry(id: $id) { deleted } }', { id: entryId }); heard(mediaId, null, { who, n: ++turn }); forget(mediaId);
 }
 
 /* ---------- changes that could not be sent: kept, and sent when AniList answers ---------- */
@@ -168,13 +176,15 @@ export async function removeManga(mediaId: number, entryId: number): Promise<voi
 export interface PendingChange { change: EntryChange; was: EntryChange | null; own?: (keyof EntryChange)[]; at: number; tries: number }
 type Store = Record<string, Record<string, PendingChange>>;
 // (Of this device, like the other trackers' unsent changes: never in a backup.)
-const PENDING = 'kt.tmp.mangaAlPending'; const TRIES = 40;
+const PENDING = 'kt.tmp.mangaAlWaits'; const TRIES = 40;
 const read = (): Store => { try { const v = JSON.parse(localStorage.getItem(PENDING) ?? '{}') as Store; return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } };
 function write(s: Store): void { for (const u of Object.keys(s)) if (!Object.keys(s[u] ?? {}).length) delete s[u]; try { if (Object.keys(s).length) localStorage.setItem(PENDING, JSON.stringify(s)); else localStorage.removeItem(PENDING); } catch { /* full: it is worked out again from what is marked read */ } tell(); }
 const tell = (detail?: { sent?: number; refused?: number }): void => { try { window.dispatchEvent(new CustomEvent('kt-manga-al', { detail })); } catch { /* no page */ } };
 /** The changes of the account signed in that AniList has not had yet, by its id of the work. */
 export const pendingManga = (): Record<string, PendingChange> => read()[me()] ?? {};
 function forget(mediaId: number): void { const s = read(); if (s[me()]?.[mediaId]) { delete s[me()][mediaId]; write(s); } }
+/** What waits for an entry he tracks no longer is not sent any more. Answers how to have it wait again. */
+export function letGo(mediaId: number): () => void { const who = me(), had = read()[who]?.[mediaId]; forget(mediaId); return () => { if (!had) return; const s = read(); (s[who] ??= {})[mediaId] ??= had; write(s); flushSoon(); }; }
 function keep(mediaId: number, change: EntryChange, was: EntryChange | null, o: { own?: boolean; /** Whose: a sign-in that ended while it was sent is no longer there to ask. */ who?: string } = {}): void {
   const s = read(), mine = (s[o.who ?? me()] ??= {}), had = mine[mediaId], own = [...(had?.own ?? []).filter((k) => !(k in change)), ...(o.own ? Object.keys(change) as (keyof EntryChange)[] : [])];
   // (Changed twice before it could be sent: the last word, over what stood before the first.)
@@ -232,15 +242,15 @@ let flushing: Promise<void> | null = null; let timer = 0;
 function flushSoon(): void { if (typeof navigator !== 'undefined' && navigator.onLine === false) return; window.clearTimeout(timer); timer = window.setTimeout(() => void flushManga(), Math.max(3000, alQueue.paused() + 1000)); }
 /** Sends what waits: each entry is read anew and only what is still true of the change is written. */
 export function flushManga(): Promise<void> {
-  if (flushing) return flushing; if (!linked() || !Object.keys(pendingManga()).length) return Promise.resolve();
+  if (flushing) return flushing; if (!trackingOn() || !Object.keys(pendingManga()).length) return Promise.resolve();
   const who = me(); let again = false;
   flushing = (async () => {
     for (const id of Object.keys(pendingManga())) {
-      const p = read()[who]?.[id]; if (!p) continue; if (me() !== who || !linked()) return;
+      const p = read()[who]?.[id]; if (!p) continue; if (me() !== who || !trackingOn()) return;
       const done = (o?: { sent?: number; refused?: number }): void => { const s = read(), n = s[who]?.[id]; if (n && n.at === p.at) { delete s[who][id]; write(s); } else if (n) again = true; if (o) tell(o); };
       try { const rest = mergeChange(await entryNow(Number(id), { prio: 2 }), p); if (rest) await saveManga(Number(id), rest); done({ sent: Number(id) }); }
       catch (e) {
-        if (isAuth(e) || !linked()) return;
+        if (isAuth(e) || !trackingOn()) return;
         // (Refused for good — the work is gone there, the change makes no sense to it —: let go, and said.)
         if (!isLater(e)) { done({ refused: Number(id) }); continue; }
         const k = faultKind(e); if (k === 'offline' || k === 'busy' || k === 'cut' || k === 'timeout') { again = k === 'busy'; return; }

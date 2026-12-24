@@ -3,10 +3,11 @@
 // profile's. (The queue itself is jobs.ts; how many at once and over which network is this device's.)
 //  - Only works of the library: one that was only looked into takes no room by itself.
 //  - A chapter with a bookmark stays whatever was read, and so does one of a category left out.
+//  - A chapter whose file he deleted himself is not fetched again by itself.
 //  - Marked read by hand, its file waits until the marking can no longer be undone.
 import { getLang } from '../i18n';
 import type { ChapterTable } from './chapters';
-import { addJobs, habitOf, jobsOf, planOf, startJobs, takeOut, type MangaJob } from './jobs';
+import { addJobs, habitOf, jobsOf, notDeleted, planOf, startJobs, takeOut, type MangaJob } from './jobs';
 import { choice, obj, oneOf, strings } from './keep';
 import { langMatch, langTag } from './lang';
 import { categories, libraryEntry, marksOf } from './library';
@@ -46,7 +47,7 @@ export async function foundNew(found: readonly Found[]): Promise<number> {
   for (const f of found) {
     const e = libraryEntry(f.key); if (!e || leftOut(e.category, h.freshOut)) continue; const m = marksOf(e.work); const rows = f.rows.map(chapterOf).filter((r) => !m.isRead(r));
     // (Each in the language it was found in: that is the one he reads the work in.)
-    for (const [i, row] of rows.entries()) { const p = planOf(e.work, { rows }, [rows[i]], { title: title(e.work), prefs: { ...habitOf(e.work), lang: row.releases[0].lang } }); jobs.push(...p.jobs); n += p.chapters; }
+    for (const [i, row] of rows.entries()) { const p = planOf(e.work, { rows }, [rows[i]], { title: title(e.work), prefs: { ...habitOf(e.work), lang: row.releases[0].lang } }); const go = notDeleted(e.work, p.jobs); jobs.push(...go); if (go.length) n += p.chapters; }
   }
   if (jobs.length) await addJobs(jobs); return n;
 }
@@ -54,7 +55,7 @@ export async function foundNew(found: readonly Found[]): Promise<number> {
 export async function readOn(w: Work, t: Pick<ChapterTable, 'rows'>, key: ChapterKey, lang: Lang): Promise<number> {
   const n = habits.get().ahead; if (!n || !libraryEntry(w) || !(await startJobs())) return 0; const rows = [...t.rows].sort((a, b) => a.order - b.order), at = rows.findIndex((r) => r.key === whole(key)); if (at < 0) return 0;
   const m = marksOf(w), has = (r: ChapterRow): boolean => [...r.releases, ...(r.parts ?? []).flatMap((p) => p.releases)].some((x) => x.access === 'open' && langMatch(x.lang, lang) > 0);
-  const p = planOf(w, t, rows.slice(at + 1).filter((r) => !m.isRead(r) && has(r)).slice(0, n), { title: title(w), prefs: { ...habitOf(w), lang } }); if (p.jobs.length) await addJobs(p.jobs); return p.chapters;
+  const p = planOf(w, t, rows.slice(at + 1).filter((r) => !m.isRead(r) && has(r)).slice(0, n), { title: title(w), prefs: { ...habitOf(w), lang } }); const go = notDeleted(w, p.jobs); if (go.length) await addJobs(go); return new Set(go.map((j) => whole(j.chapterKey))).size;
 }
 
 /* ---------- deleted by itself ---------- */

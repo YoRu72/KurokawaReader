@@ -8,11 +8,11 @@ import type { Choice } from '../../manga/releases';
 import type { ChapterRow, Lang } from '../../manga/types';
 import type { Spot, Upload } from '../../manga/workRows';
 import { bdiLang, btn, chapterHead, chapterName, face, glyph, groupsLine, iso, langName, lines, nPages, num } from './readerUi';
-import { tagRow, tagsOf } from './verTagRow';
+import { rawTag, tagRow, tagsOf } from './verTagRow';
 
 export interface ListHost {
   rows(): readonly ChapterRow[]; volumes(): readonly ChapterRow[]; faces: ReadonlyMap<string, Face>;
-  now(): { key: string; lang: Lang; page: number; pages: number } | null; langs(): Lang[];
+  now(): { key: string; lang: Lang; page: number; pages: number } | null; langs(): Lang[]; /** The work's first language: said once above the list, not on every row of it. */ raw(l: Lang): boolean;
   /** Before every drawing: what the rows are asked about is looked up. */ look(): void;
   read(r: ChapterRow): boolean; marked(r: ChapterRow): boolean;
   /** On the device, on its way (0–1), or not. */ kept(r: ChapterRow, lang: Lang): 'ready' | number | null; canKeep(): boolean; keep(r: ChapterRow, lang: Lang): void;
@@ -48,7 +48,7 @@ export class ChapterList {
     if (whole) {
       const y = this.scroller()?.scrollTop ?? 0;
       this.el.replaceChildren(
-        langs.length > 1 ? h('div', { class: 'mr-langs', role: 'group', 'aria-label': t('mrLangs') }, ...langs.map((l) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(l === lang), onclick: () => { this.lang = l; this.draw(); } }, bdiLang(l)))) : '',
+        langs.length > 1 ? h('div', { class: 'mr-langs', role: 'group', 'aria-label': t('mrLangs') }, ...langs.map((l) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(l === lang), onclick: () => { this.lang = l; this.draw(); } }, bdiLang(l), this.o.raw(l) ? rawTag(l) : null))) : '',
         h('div', { class: 'mr-chs', role: 'list' }, ...list.map((r) => next.get(r.key)!.el)),
         faces.size ? h('button', { type: 'button', class: 'mr-exts', 'data-icon': 'chevronRight', onclick: () => this.o.releases() }, facesOf([...faces.keys()], faces), h('span', { class: 'mr-two' }, faces.size === 1 ? t('mrExt1') : t('mrExts', { n: num(faces.size) })), icon('chevronRight')) : '');
       const s = this.scroller(); if (s) s.scrollTop = y;
@@ -99,7 +99,7 @@ export interface WaysHost { faces: ReadonlyMap<string, Face>; /** Every upload o
 export const sameWay = (a: Choice, b: Choice): boolean => a.releases.some((r) => r.places.some((p) => b.releases.some((x) => x.places.some((q) => q.sourceId === p.sourceId && q.url === p.url))));
 /** What a release's row says: who, its version and small tags, and the facts under them. (The question before a chapter opens has the same rows: readerAsk.ts.) */
 export const wayWords = (who: string | Node, u: Upload, list: readonly Upload[], sub: string, ...more: (Node | null)[]): HTMLElement =>
-  h('span', { class: 'mr-two' }, h('span', { class: 'mr-way-name' }, h('b', { dir: 'auto' }, who), u.version && u.version > 1 ? h('small', null, `v${num(u.version)}`) : null, ...more, tagRow(tagsOf(u, list))), h('small', null, sub || langName(u.lang)));
+  h('span', { class: 'mr-two' }, h('span', { class: 'mr-way-name' }, h('b', { dir: 'auto' }, who), u.version && u.version > 1 ? h('small', null, `v${num(u.version)}`) : null, ...more, tagRow(tagsOf(u, list), u.lang)), h('small', null, sub || langName(u.lang)));
 export class WaysList {
   readonly el = h('div', { class: 'mr-ways' }); private lang: Lang | null = null; private sig = ''; private opened = new Map<string, boolean>();
   constructor(private o: WaysHost) {}

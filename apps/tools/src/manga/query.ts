@@ -377,6 +377,11 @@ export function rememberSearch(q0: MangaQuery, adult = false): void {
   store('recent', [adult ? link + MARK : link, ...strings(load('recent')).filter((x) => !sameLink(x, link))].slice(0, RECENT));
   useTags([...Object.keys(q.tags), ...Object.keys(q.audience)]); useNames(q);
 }
+/** What a search that is kept has brought, where that was not known yet when it was run. (It stays in its place, and one
+ *  that was taken away meanwhile is not put back.) */
+export function markSearch(q: MangaQuery, adult: boolean): void {
+  const link = toLink(clean(q)), had = strings(load('recent')), to = had.map((x) => (sameLink(x, link) ? (adult ? link + MARK : link) : x)); if (to.some((x, i) => x !== had[i])) store('recent', to);
+}
 export function forgetSearch(q?: MangaQuery): void { store('recent', q ? strings(load('recent')).filter((x) => !sameLink(x, toLink(q))) : []); }
 
 export interface SavedSearch { id: string; name: string; query: MangaQuery; /** Shown as a row in Discover too. */ row: boolean; /** It brought works for adults when it was saved. */ adult?: true }

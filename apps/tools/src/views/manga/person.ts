@@ -24,6 +24,7 @@ import { tellApart } from '../../manga/works';
 import { chosenRow } from './chosen';
 import { closeFilters, filtersOpen, openFilters, syncFilters } from './filterPanel';
 import { initials, otherNames, personHead } from './personHead';
+import { stuckLine } from './stuckLine';
 import { waitingSheet } from './waitingSheet';
 import { facts, isPc, iso, kindOf, markCards, num, onLibrary, styles, titleOf, workCard } from './ui';
 
@@ -138,8 +139,9 @@ export function render(host: HTMLElement, at = ''): () => void {
   const strip = h('div', { class: 'mpr-chips', role: 'group', 'aria-label': t('mprWorks', { n: '' }).replace(/[\s:：]+$/, '') }, ...[...chips.values()].map((x) => x.el)), chosen = chosenRow({ ...q, text: '' }, (to) => apply({ ...to, text: q.text }), { wrap: pc, sourceName: (id) => sources.find((s) => s.id === id)?.name });
   const label = h('span', { class: 'mpr-label' }), part = h('span', { class: 'mpr-part', dir: 'ltr' }), fill = h('i'), line = h('span', { class: 'mpr-line', role: 'progressbar', 'aria-label': t('mprLooking') }, fill), more = h('span', { class: 'mpr-more' }), said = h('div', { class: 'mpr-said' }, label, part, line, more), others = h('div', { class: 'mpr-others', hidden: true });
   const box = h('div', { class: 'mgs-results mpr-works' }), open = h('div', { class: 'mgs-open mpr-works', hidden: true }), live = h('p', { class: 'mgs-live', role: 'status' }), side = h('aside', { class: 'mgs-side mpr-side', hidden: true });
+  const end = stuckLine({ retry: (ids) => handle.retry(ids), sources: () => sources });
   const row = h('div', { class: 'mpr-row' }, strip, pc ? h('div', { class: 'mpr-tools' }, filterB, sortB) : null);
-  const body = h('div', { class: 'body mpr-body', tabindex: '-1' }, head.el, row, chosen, said, others, box, open, live); host.replaceChildren(bar, body, side); if (!pc) requestAnimationFrame(() => fadeEdges(strip));
+  const body = h('div', { class: 'body mpr-body', tabindex: '-1' }, head.el, row, chosen, said, others, box, open, end.el, live); host.replaceChildren(bar, body, side); if (!pc) requestAnimationFrame(() => fadeEdges(strip));
   if (!pc) { const heading = head.el.querySelector('.mph-name')!; const solid = (): void => { bar.classList.toggle('solid', heading.getBoundingClientRect().bottom < bar.getBoundingClientRect().bottom); }; body.addEventListener('scroll', solid, { passive: true }); }
 
   /* ---- drawing ---- */
@@ -154,7 +156,7 @@ export function render(host: HTMLElement, at = ''): () => void {
   const down = (a: PersonAsking): boolean => Object.values(a.catalogues).every((c) => c === 'failed');
   const again = (said1: string): HTMLElement => { const b = button(said1, 'refresh', () => handle.retry()); b.classList.add('mpr-silent'); b.setAttribute('aria-label', `${said1}. ${t('retry')}`); if (pc) b.title = t('retry'); return b; };
   function drawSaid(): void {
-    const a = state, busy = !a || a.busy, on = busy && !!a?.total; const lost = !busy && !a!.found && down(a!); /* (How many there are stands on the chip.) */ label.hidden = !busy; label.textContent = !busy ? '' : on ? t('mprLooking') : t('loading'); said.classList.toggle('busy', busy); part.textContent = on ? `${num(a!.asked)} / ${num(a!.total)}` : ''; part.hidden = line.hidden = !busy; part.hidden ||= !on;
+    const a = state, busy = !a || a.busy, on = busy && !!a?.total; end.set(a?.stuck ?? [], !busy, busy); const lost = !busy && !a!.found && down(a!); /* (How many there are stands on the chip.) */ label.hidden = !busy; label.textContent = !busy ? '' : on ? t('mprLooking') : t('loading'); said.classList.toggle('busy', busy); part.textContent = on ? `${num(a!.asked)} / ${num(a!.total)}` : ''; part.hidden = line.hidden = !busy; part.hidden ||= !on;
     line.classList.toggle('any', !on); const share = on ? Math.round((a!.asked / a!.total) * 100) : 0; fill.style.inlineSize = on ? `${Math.max(4, share)}%` : ''; if (on) line.setAttribute('aria-valuenow', String(share)); else line.removeAttribute('aria-valuenow');
     const none = a && a.settled && !lost ? silent(a) : [], waits = a ? new Set(a.waiting.map((w) => { try { return new URL(w.url ?? '').host; } catch { return w.id; } })).size : 0; const key = JSON.stringify([none, waits, busy ? 0 : a?.otherLangs, busy ? 0 : a?.rest]); if (more.dataset.key === key) { said.hidden = label.hidden && more.hidden && !busy; return; } more.dataset.key = key;
     more.replaceChildren(...[

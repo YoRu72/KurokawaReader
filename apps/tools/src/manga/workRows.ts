@@ -179,7 +179,7 @@ export interface Onward { how: 'start' | 'continue' | 'again'; row: ChapterRow; 
 /** What the main button opens: the chapter he is in, else the first one not read after the last he finished, else the
  *  work's first chapter — whatever languages that one has. `again`: everything there is was read. */
 export function onward(t: ChapterTable, m: ReadMarks, at: { key: ChapterKey; page: number; pages: number; releaseId: string; done: boolean } | null): Onward | null {
-  const rows = (t.rows.length ? t.rows : t.volumes).filter((r) => uploadsIn(r).some(there)); if (!rows.length) return null; const main = rows.filter((r) => !r.extra);
+  const all = t.rows.length ? t.rows : t.volumes, rows = t.guess ? all : all.filter((r) => uploadsIn(r).some(there)); if (!rows.length) return null; const main = rows.filter((r) => !r.extra);
   const i = at ? rows.findIndex((r) => r.key === at.key || r.parts?.some((p) => p.key === at.key)) : -1;
   if (at && i >= 0 && !at.done) return { how: 'continue', row: rows[i], page: at.page, pages: at.pages, releaseId: at.releaseId };
   const list = main.length ? main : rows; const top = i >= 0 ? rows[i].order : Math.max(-Infinity, ...list.filter((r) => m.isRead(r)).map((r) => r.order));

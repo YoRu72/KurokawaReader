@@ -30,7 +30,7 @@ async function main() {
 
   // ---- filters and orders
   const few = [
-    entry(1, { title: 'Berserk', authors: ['Miura Kentarou'], status: 'hiatus', genres: ['Action', 'Horror'], score: 93, year: 1989 }, { readKeys: ['n:1', 'n:2'], last: { key: 'n:2', releaseId: 's1|/2', page: 0, pages: 20, at: T0 - 5 }, category: ['c1'], al: { status: 'CURRENT', progress: 2, score: 100 } }),
+    entry(1, { title: 'Berserk', authors: ['Miura Kentarou'], status: 'hiatus', genres: ['Action', 'Horror'], score: 93, year: 1989 }, { readKeys: ['n:1', 'n:2'], last: { key: 'n:2', releaseId: 's1|/2', page: 0, pages: 20, at: T0 - 5 }, category: ['c1'], al: { id: 1, status: 'CURRENT', progress: 2, score: 100 } }),
     entry(2, { title: 'Solo Leveling', origin: 'ko', longStrip: true, status: 'finished', genres: ['Action', 'Fantasy'], score: 84, year: 2018, sourceRefs: [{ sourceId: 's2', url: '/2', edition: 'main', linkedBy: 'id' }] }, { lang: 'ar', category: ['c1', 'c2'] }),
     entry(3, { title: 'Look Back', format: 'oneshot', status: 'finished', genres: ['Drama'], year: 2021 }, { readKeys: ['x:one'], category: ['c2'] }),
     entry(4, { title: 'Älice', status: undefined, genres: ['Romance'], year: 2015, synopses: [{ lang: 'en', text: 'She wakes up in another world.', from: 'al' }] }, { lang: 'pt-BR' }),

@@ -28,6 +28,7 @@ import { numbers } from './pace';
 import { onPassed } from './passes';
 import { asAsked, entrySays, isNever, listsShown, mayShow, sourcesFor, type Asked } from './policy';
 import { mangaPrefs, readingLangs } from './prefs';
+import { isRaw, langsFor, rawLang } from './raw';
 import { sourceMarks } from './releaseMarks';
 import { isAnother, notItsOwn, numberOf, sameList, tieOf, type Tie } from './samePlace';
 import { resting, wake, wantsReader, went } from './sourceHealth';
@@ -255,18 +256,18 @@ export class ChapterFeed {
     if (kept) {
       // (Its own list of extensions stands in until the engine has started, so a work opened before is there at once.)
       this.not = new Set((kept.not ?? []).filter((k) => !this.joinedByHand(`src:${k}`))); this.work = this.without(this.work); const split = this.split(); this.looked = kept.looked ?? {}; for (const l of sourcesOf(this.work, kept.lists)) { if (split.has(listKey(l))) continue; this.lists.set(listKey(l), l); this.all.set(l.s.id, l.s); this.state.set(l.s.id, 'ok'); } this.none = kept.none; this.at = kept.at; this.so = kept.so; if (!this.outline && (kept.o?.length || kept.oa)) { this.outline = kept.o; this.outlineAt = kept.oa ?? kept.at; } this.read();
-      if (this.lists.size) { await this.build(); if (signal.aborted) return; }
+      if (this.lists.size) { await this.build(true); if (signal.aborted) return; }
     }
     this.read(); let list: EngineSource[];
     try { await this.o.engine.start(); const able = (await this.o.engine.sources()).filter((s) => s.supported); list = sourcesFor(this.work, able); const ok = new Set(list.map((s) => s.id)); this.barred = able.filter((s) => !ok.has(s.id)).map((s) => s.id); } catch (e) { if (signal.aborted) return; this.done = true; this.tell(); if (!this.lists.size) throw e; return; }
     if (signal.aborted) return; const off = new Set([...(setsOf(this.work).off ?? []), ...mangaPrefs().off]); const known = new Set(this.work.sourceRefs.map((r) => r.sourceId));
     // (An extension that is not there now: its list goes out of sight with it, and comes back with it — listStore.ts writeLists keeps it.)
     const here = new Set(list.map((s) => s.id)), back = o.fresh ? [] : await listsBack(keysOf(this.work), here).catch(() => []); if (signal.aborted) return; let gone = false; for (const l of back) if (!this.lists.has(listKey(l)) && !this.split().has(listKey(l))) { this.lists.set(listKey(l), l); gone = true; } for (const id of [...this.all.keys()]) if (!here.has(id)) { this.all.delete(id); for (const l of this.of(id)) gone = this.lists.delete(listKey(l)) || gone; }
-    const sets = setsOf(this.work), langs = readingLangs(), now = Date.now(), has = (s: EngineSource): boolean => this.has(s.id) || known.has(s.id), his = (s: EngineSource): boolean => has(s) || !!sets.first?.includes(s.id) || langAt(s, langs) < Infinity;
+    const sets = setsOf(this.work), langs = langsFor(this.work), now = Date.now(), has = (s: EngineSource): boolean => this.has(s.id) || known.has(s.id), his = (s: EngineSource): boolean => has(s) || !!sets.first?.includes(s.id) || langAt(s, langs) < Infinity;
     this.firsts = new Set(list.filter((s) => langAt(s, langs) === 1).map((s) => s.id)); this.foreign = this.every ? [] : list.filter((s) => !his(s)).map(brief); const sorted = inOrder(this.every ? list : list.filter(his), { langs, first: sets.first, has }).map(brief);
     const mine = this.mine; /* (The check for new chapters looked, and saw as many as are kept: that is as good as having asked here.) */ const heard = mine ? (await infoOf(this.work.key).catch(() => undefined))?.from : undefined; if (signal.aborted) return; const stale = listAge(this.work.status, mine), without = noneAge(this.work.status, mine, this.lists.size > 0); this.all = new Map(sorted.map((s) => [s.id, s]));
     // (Found once, the chapters are there: an extension that did not have it, did not answer or was never reached is not asked at each visit.)
-    this.by = `${langs.join()}|${list.filter((s) => langAt(s, langs) < Infinity).length}`; const due = this.so?.by !== this.by || now - this.so.at >= DAY; this.seeking = due && (this.o.search?.() ?? true); this.own = new Set(this.places().filter((id) => here.has(id)).slice(0, OWN)); this.held = [];
+    this.by = `${readingLangs().join()}|${list.filter((s) => langAt(s) < Infinity).length}${this.raw ? '|raw' : ''}`; const due = this.so?.by !== this.by || now - this.so.at >= DAY; this.seeking = due && (this.o.search?.() ?? true); this.own = new Set(this.places().filter((id) => here.has(id)).slice(0, OWN)); this.held = [];
     for (const s of sorted) {
       const ls = this.of(s.id), l = ls.length > 0, own = this.own.has(s.id); for (const x of ls) { gone ||= face(x.s) !== face(s); x.s = s; } const had = heard?.[s.id], at = Math.max(Math.min(...ls.map((x) => x.at)), had && !had.fails && had.n === ls.reduce((n, x) => n + x.c.length, 0) ? had.at : 0);
       // (Lists kept from before the parts were known have one of them.)
@@ -292,8 +293,22 @@ export class ChapterFeed {
   seek(anew = false): void {
     if (!this.held.length || (!anew && this.so?.by === this.by && Date.now() - this.so.at < DAY)) return; this.queue.push(...this.held); this.held = []; this.inLine(); this.seeking = true; this.done = false; this.tell(); this.pump();
   }
+  /** Of the language the work first came out in, when that is not one he reads anyway (raw.ts). */ private ofRaw = (s: Slim): boolean => isRaw(langTag(s.lang), this.work) && !(langAt(s) < Infinity);
+  /** … while he wants it in that one. */ private get raw(): ((s: Slim) => boolean) | null { return langsFor(this.work).length > readingLangs().length ? this.ofRaw : null; }
+  /** Somebody could still be asked for it in that language. */ get rawLeft(): boolean { return [...this.foreign, ...this.held, ...this.queue].some(this.ofRaw); }
+  /** He wants it raw too, or no longer: only those of that language are asked now, and nobody else because of it. */
+  rawToo(): void {
+    // (What was looked through today stays so: only those are new to it.)
+    const was = this.by; this.by = was.replace('|raw', '') + (this.raw ? '|raw' : ''); if (this.so?.by === was) this.so = { ...this.so, by: this.by };
+    if (!this.raw) { this.queue = this.queue.filter((s) => !this.ofRaw(s)); this.tell(); return; } const more = [...this.foreign, ...this.held].filter(this.ofRaw); this.foreign = this.foreign.filter((s) => !more.includes(s)); this.held = this.held.filter((s) => !more.includes(s));
+    for (const s of more) { this.all.set(s.id, s); this.state.set(s.id, 'waiting'); } this.queue.push(...more); if (!this.queue.some(this.ofRaw)) { this.tell(); return; } this.done = false; this.tell(); this.pump();
+  }
+  /** They wait for him: opening the page does not look through them, and nobody has today. */
+  get unsought(): boolean { return this.held.length > 0 && !(this.so?.by === this.by && Date.now() - this.so.at < DAY); }
+  /** Nothing is kept of it from any extension. (To be believed once `loaded`.) */ get bare(): boolean { return !this.lists.size; }
+  /** The volumes as a catalogue knows them. */ get volumesKnown(): Outline | undefined { return this.outline; }
   /** The rest too, by his tap: those in his languages, and when there are none left the others. */
-  askTheRest(): void { const first = this.held.length > 0 && !this.seeking && !(this.so?.by === this.by && Date.now() - this.so.at < DAY); this.seek(true); if (first) return; if (!this.queue.length && !this.half.size) { this.every = true; for (const s of this.foreign) { this.all.set(s.id, s); this.state.set(s.id, 'waiting'); } this.queue.push(...this.foreign); this.foreign = []; } this.round.all = true; this.done = false; this.tell(); this.pump(); }
+  askTheRest(): void { const first = !this.seeking && this.unsought; this.seek(true); if (first) return; if (!this.queue.length && !this.half.size) { this.every = true; for (const s of this.foreign) { this.all.set(s.id, s); this.state.set(s.id, 'waiting'); } this.queue.push(...this.foreign); this.foreign = []; } this.round.all = true; this.done = false; this.tell(); this.pump(); }
   /** Whether there is enough to read from: so many whole lists, one of them in the first of his languages or nobody left who
    *  could have one. (Lists that end well before the work does count only when many agree.) */
   private get got(): Got {
@@ -319,7 +334,7 @@ export class ChapterFeed {
   /** His choices for this work changed: the table made anew; one just switched on is asked. */
   use(): void { const off = new Set(setsOf(this.work).off ?? []); for (const s of this.all.values()) if (!off.has(s.id) && !this.has(s.id) && this.state.get(s.id) === 'none' && !this.none[s.id] && !this.fresh.has(s.id)) { this.asked.delete(s.id); this.tapped.add(s.id); this.queue.push(s); this.done = false; } this.later(); this.pump(); }
   /** One extension, or every one of them, asked once more. */
-  again(id?: string): void { for (const s of this.all.values()) { if (id ? s.id !== id : this.queue.includes(s) || this.state.get(s.id) === 'asking') continue; this.anew(s.id); delete this.looked[s.id]; this.extra.delete(s.id); this.state.set(s.id, this.has(s.id) ? 'ok' : 'waiting'); if (id) { this.tapped.add(id); this.queue = this.queue.filter((x) => x !== s); this.queue.unshift(s); } else this.queue.push(s); } if (id) this.held = this.held.filter((x) => x.id !== id); else { this.held = []; this.seeking = true; } if (!id) { this.inLine(); this.round.all = false; this.round.further(this.asked.size); } this.done = false; this.tell(); this.pump(); }
+  again(id?: string): void { /* (Where he alone begins to look through them, only those that have it are asked anew.) */ const few = !id && !this.seeking && this.unsought && this.o.search?.() === false; for (const s of this.all.values()) { if (id ? s.id !== id : this.queue.includes(s) || this.state.get(s.id) === 'asking' || (few && !this.has(s.id) && !this.own.has(s.id))) continue; this.anew(s.id); delete this.looked[s.id]; this.extra.delete(s.id); this.state.set(s.id, this.has(s.id) ? 'ok' : 'waiting'); if (id) { this.tapped.add(id); this.queue = this.queue.filter((x) => x !== s); this.queue.unshift(s); } else this.queue.push(s); } if (id) this.held = this.held.filter((x) => x.id !== id); else if (!few) { this.held = []; this.seeking = true; } if (!id) { this.inLine(); this.round.all = false; this.round.further(this.asked.size); } this.done = false; this.tell(); this.pump(); }
   /** The site's page shown to the reader (`show`: views/manga/sitePage.ts); afterwards the extension is asked again, once. */
   async letIn(id: string, show: (url: string) => Promise<unknown>): Promise<void> { const s = this.all.get(id); if (!s) return; if ((await show(this.extra.get(id)?.page ?? s.home)) !== false && !this.stopper.signal.aborted && this.state.get(id) === 'check') { wake([id]); this.again(id); } }
   /** «Yes, it is this one» (or not): remembered, and its chapters come in. */
@@ -341,7 +356,8 @@ export class ChapterFeed {
     if (this.stopper.signal.aborted) return; const most = this.o.wide ? 16 : 8;
     for (;;) {
       // (Whole lists there are, none of them in his first language: only those of it are asked on.)
-      const got = this.got, own = this.lacks ? this.queue.filter((s) => this.firsts.has(s.id) || this.own.has(s.id)) : this.queue; const x = this.round.next(own, { out: this.busy, most, asked: this.met + this.busy, got, need: this.need, tapped: this.own.size ? new Set([...this.tapped, ...this.own]) : this.tapped, sure: this.sure }); if (x === 'wait') return; if (x === 'over') break;
+      // (And those of its first language, when he wants it in that one: enough in his own says nothing of it.)
+      const got = this.got, own = this.lacks ? this.queue.filter((s) => this.firsts.has(s.id) || this.own.has(s.id)) : this.queue; const next = (line: readonly Slim[], got: Got) => this.round.next(line, { out: this.busy, most, asked: this.met + this.busy, got, need: this.need, tapped: this.own.size ? new Set([...this.tapped, ...this.own]) : this.tapped, sure: this.sure }); let x = next(own, got); if (x === 'over' && got && this.raw) x = next(this.queue.filter(this.raw), 0); if (x === 'wait') return; if (x === 'over') break;
       if (!mayAskNow(x.need, this.pump)) return; const { s, need } = x, give = takes(need); this.queue.splice(this.queue.indexOf(s), 1); this.half.delete(s.id); this.round.begins(s, need); this.busy++; void this.ask(s).finally(() => { give(); this.busy--; if (!this.stopper.signal.aborted) this.pump(); });
     }
     if (this.busy) return; if (this.second.length) {
@@ -362,7 +378,7 @@ export class ChapterFeed {
     const c = new AbortController(), out = this.halt.signal; const stop = (): void => c.abort(); out.addEventListener('abort', stop); let late = false; const timer = setTimeout(() => { late = true; c.abort(); }, ms);
     try { return await quietly(this.need > 1, () => run(c.signal)); } catch (e) { if (late) throw new EngineError('network', 'no answer in time'); throw e; } finally { clearTimeout(timer); out.removeEventListener('abort', stop); }
   }
-  private reads(s: Slim): boolean { return langAt(s) < Infinity || langMatch(langTag(s.lang), 'en') > 0; }
+  private reads(s: Slim): boolean { return langAt(s, langsFor(this.work)) < Infinity || langMatch(langTag(s.lang), 'en') > 0; }
   /** What an extension finds by a name. `mine`: entries of this work; those of which nothing says whose they are go to
    *  `maybe`, after their own page was asked: it often says who made it. */
   private async look(s: Slim, name: string, maybe: { url: string; title: string }[]): Promise<EngineManga[]> {
@@ -449,11 +465,11 @@ export class ChapterFeed {
   private used(): SourceList[] { let sure: List[] | undefined; const sets = setsOf(this.work), off = new Set([...(sets.off ?? []), ...mangaPrefs().off]); const may = this.allowed(); return [...this.lists.values()].filter((l) => may.has(l.s.id) && !off.has(l.s.id)).sort((a, b) => b.c.length - a.c.length).map((l, _i, all) => { const doubt = this.doubt(l, (sure ??= this.measure(all))); const part = this.partAt(l.s.id, l.u) ?? l.p; return { sourceId: l.s.id, lang: l.s.lang, edition: l.e, ...(part ? { part } : {}), ...(l.t ? { title: l.t } : {}), marks: [...sourceMarks(l.s), ...entryMarks(l.t)], ...(doubt ? { doubt } : {}), chapters: l.c }; }); }
   /** (One at a time: what comes in meanwhile is in the next. That all have answered is told with the last.) */
   private making = false; private more = false;
-  private async build(): Promise<void> {
+  private async build(opens = false): Promise<void> {
     if (this.making) { this.more = true; return; } const c = (this.building = new AbortController()); const used = this.used(), lists = listsShown(this.work, used); if (used.length && !lists.length) { this.leave(); return; }
-    const input: ChaptersIn = { lists, outline: this.outline, resets: this.work.resetsPerVolume, oneshot: oneshot(this.work), languages: readingLangs(), parts: this.parts };
-    this.making = true; const from = performance.now(), t = input.lists.length ? await this.pool.tableOf(input, c.signal) : buildChapters(input); this.making = false; if (!t || c.signal.aborted) return;
-    this.took = performance.now() - from; if (this.more) { this.more = false; if (this.done) { await this.build(); return; } this.later(); } this.table = t; this.tell();
+    const input: ChaptersIn = { lists, outline: this.outline, resets: this.work.resetsPerVolume, oneshot: oneshot(this.work), languages: readingLangs(), origin: rawLang(this.work), parts: this.parts };
+    this.making = true; const from = performance.now(), t = input.lists.length ? await this.pool.tableOf(input, c.signal, opens) : buildChapters(input); this.making = false; if (!t || c.signal.aborted) return;
+    this.took = performance.now() - from; if (this.more) { this.more = false; if (this.done) { await this.build(); return; } this.later(); } this.table = t; this.opening = opens; this.tell(); this.opening = false;
   }
   /** Something told that this work is never shown, a chapter's name for one: nothing more is asked, and what was kept of its chapters goes. (Whoever
    *  listens asks policy.ts of the work, and is told that it is not there.) */
@@ -468,8 +484,10 @@ export class ChapterFeed {
     this.saying ??= setTimeout(() => { this.saying = undefined; this.say(); }, Math.max(0, this.heard.at + SAY - performance.now()));
   }
   private heard: { at: number; table?: ChapterTable; done?: boolean } = { at: -Infinity }; private saying: ReturnType<typeof setTimeout> | undefined;
+  /** What is kept is told at once: the hand that is still felt is the tap that opened the page, and nothing stands there yet that could move. */
+  private opening = false;
   private say = (): void => {
-    if (this.stopper.signal.aborted || (this.done && this.making)) return; if (moving()) { whenStill(this.say); return; } const at = performance.now(), fresh = this.table !== this.heard.table; this.heard = { at, table: this.table, done: this.done }; const now = this.now(); for (const o of [this.o, ...this.above]) o.on(now); if (fresh) this.drew = performance.now() - at;
+    if (this.stopper.signal.aborted || (this.done && this.making)) return; if (moving() && !this.opening) { whenStill(this.say); return; } const at = performance.now(), fresh = this.table !== this.heard.table; this.heard = { at, table: this.table, done: this.done }; const now = this.now(); for (const o of [this.o, ...this.above]) o.on(now); if (fresh) this.drew = performance.now() - at;
   };
 
   private async load(): Promise<Kept | null> {

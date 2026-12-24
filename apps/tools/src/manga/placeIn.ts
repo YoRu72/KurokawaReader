@@ -8,5 +8,5 @@ import { keysOf } from './works';
 
 /** Of every chapter that was begun and not finished. */
 export async function placesIn(w: Work, k: Keep = keep()): Promise<Map<ChapterKey, Reached>> {
-  const out = new Map<ChapterKey, Reached & { at: number }>(); for (const key of keysOf(w)) { const h = await k.get<HistWork>(histKey(key)).catch(() => undefined); for (const c of h?.c ?? []) if (!(c.d && c.p >= c.of - 1) && c.of > 1 && (out.get(c.k)?.at ?? 0) < c.at) out.set(c.k, { page: c.p, pages: c.of, releaseId: c.r, at: c.at }); } return out;
+  const out = new Map<ChapterKey, Reached & { at: number }>(); for (const key of keysOf(w)) { const h = await k.get<HistWork>(histKey(key)).catch(() => undefined); for (const c of h?.c ?? []) if (!(c.d && c.p >= c.of - 1) && c.of > 1 && (out.get(c.k)?.at ?? 0) < c.at) out.set(c.k, { page: c.p, pages: c.of, releaseId: c.r, at: c.at, ...(c.o ? { off: c.o } : {}) }); } return out;
 }

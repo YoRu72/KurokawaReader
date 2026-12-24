@@ -17,6 +17,7 @@ html:not(.pc) .mpr-menu .sheet-head h3 { display: flex; align-items: center; gap
 /* ---------- the page ---------- */
 .mgs-person { position: relative; overflow: hidden; } .mgs-person [hidden] { display: none !important; }
 .view.mgs-person > .mpr-body { padding: 0 0 calc(24px + var(--safe-bottom, 0px)); position: relative; overflow: hidden auto; outline: none; display: block; }
+html:not(.pc) .view.mgs-person > .mpr-body { padding-bottom: calc(var(--nav-h, 64px) + 24px + var(--safe-bottom, 0px)); } /* (clear of the phone's bottom bar: the end of the list, and the line there, can be scrolled into reach) */
 .mpr-bar .title[hidden] { display: none; }
 .mpr-find { flex: 1; min-width: 0; box-sizing: border-box; display: flex; align-items: center; height: 48px; border-radius: 24px; padding-inline-start: 14px; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
 .mpr-find:focus-within { box-shadow: inset 0 0 0 2px var(--md-primary); }
@@ -70,6 +71,7 @@ html:not(.pc) .mpr-more .btn { min-height: 48px; } .mpr-more .btn { flex: none; 
 /* the works */
 .mpr-works { padding-inline: 16px; } html.pc .mpr-works { padding-inline: 32px; } .mpr-works .kc-grid { width: 100%; }
 html:not(.pc) .mpr-works .kc-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 12px; }
+.mpr-body > .mgs-stuck { margin: 16px 16px 0; } html.pc .mpr-body > .mgs-stuck { margin-inline: 32px; }
 .mpr-body.body > .mgs-results .empty { padding-block: 28px; }
 
 /* a computer: the filters beside the works */

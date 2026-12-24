@@ -15,6 +15,7 @@ import type { Lang, Release } from '../../manga/types';
 import type { Spot, Upload } from '../../manga/workRows';
 import { bdiLang, face, groupsLine, iso, langName, lines, nPages, nReleases, num } from './readerUi';
 import { facesOf, wayWords } from './readerList';
+import { rawTag } from './verTagRow';
 
 /** What he chose. With a language only the best release in it is read. */
 export interface Picked { lang: Lang; choice?: Choice; sourceId?: string; /** The file of it on this device. */ kept?: Release }
@@ -33,6 +34,8 @@ export interface AskOf {
 const ROOM = 2;
 /** Rows may still find their place for a moment after the first; his first language is waited for so long. (ms) */
 const SETTLES = 400, HIS = 2500;
+/** What there is in the language is in the one the work first came out in. */
+const allRaw = (x: InTongue): boolean => x.ways.length > 0 && x.ways.every((u) => u.marks?.includes('raw'));
 const locked = (u: Upload): string | null => (u.access === 'locked' ? t('mrLocked') : u.access === 'external' ? t('mrOutside') : null);
 
 export class AskList {
@@ -59,7 +62,7 @@ export class AskList {
     if (asks.source && !asks.lang) this.sources(all, asking);
     else if (asks.source) {
       if (tongues.length > 1 || asking) this.chips.hidden = false;
-      this.put(this.chips, tongues.map((x) => this.keep(`l${x.lang}`, x.lang === this.lang, () => { this.lang = x.lang; this.sure = true; this.draw(); }, (tap) => h('button', { type: 'button', class: 'chip', 'data-at': `l${x.lang}`, 'aria-pressed': String(x.lang === this.lang), onclick: tap }, bdiLang(x.lang)))));
+      this.put(this.chips, tongues.map((x) => this.keep(`l${x.lang}`, [x.lang === this.lang, allRaw(x)], () => { this.lang = x.lang; this.sure = true; this.draw(); }, (tap) => h('button', { type: 'button', class: 'chip', 'data-at': `l${x.lang}`, 'aria-pressed': String(x.lang === this.lang), onclick: tap }, bdiLang(x.lang), allRaw(x) ? rawTag(x.lang) : null))));
       const list = all.find((x) => x.lang === this.lang)?.ways ?? [], rows = this.stand(`r${this.lang}`, rowsOf(list, { kept: (s) => !!this.lang && !!this.o.kept(s, this.lang), last: this.o.last })); this.count = rows.length; this.from = new Set(rows.map((r) => r.spot.sourceId));
       this.put(this.rows, this.some(rows, list, this.o.most ?? rows.length, 'all', () => this.o.all?.()));
     } else { this.count = tongues.length; this.put(this.rows, tongues.map((x) => this.tongue(x))); }
@@ -104,9 +107,9 @@ export class AskList {
   }
   /** Only the language is asked for: how many releases there are in it, and whose. */
   private tongue(x: InTongue & { id: string }): HTMLElement {
-    const spots = x.ways.flatMap((u) => (u.access === 'open' ? u.spots : [])), ids = [...new Set(spots.map((s) => s.sourceId))], kept = spots.some((s) => this.o.kept(s, x.lang)), before = this.o.last?.lang === x.lang;
-    return this.keep(`t${x.lang}`, [spots.length, ids.map((id) => this.o.faces.get(id)?.name), kept, before], () => this.o.pick({ lang: x.lang }), (tap) => h('div', { class: 'mr-way', role: 'listitem' }, h('button', { type: 'button', class: 'mr-way-main', 'data-at': `t${x.lang}`, disabled: !spots.length, onclick: tap },
-      h('span', { class: 'mr-two' }, h('span', { class: 'mr-way-name' }, h('b', null, bdiLang(x.lang)), before ? h('span', { class: 'rel-tag t-last' }, t('mwLastUsed')) : null), h('small', null, lines(nReleases(spots.length), kept ? t('mrOnDevice') : null))), facesOf(ids, this.o.faces, 4))));
+    const spots = x.ways.flatMap((u) => (u.access === 'open' ? u.spots : [])), ids = [...new Set(spots.map((s) => s.sourceId))], kept = spots.some((s) => this.o.kept(s, x.lang)), before = this.o.last?.lang === x.lang, raw = allRaw(x);
+    return this.keep(`t${x.lang}`, [spots.length, ids.map((id) => this.o.faces.get(id)?.name), kept, before, raw], () => this.o.pick({ lang: x.lang }), (tap) => h('div', { class: 'mr-way', role: 'listitem' }, h('button', { type: 'button', class: 'mr-way-main', 'data-at': `t${x.lang}`, disabled: !spots.length, onclick: tap },
+      h('span', { class: 'mr-two' }, h('span', { class: 'mr-way-name' }, h('b', null, bdiLang(x.lang)), raw ? rawTag(x.lang) : null, before ? h('span', { class: 'rel-tag t-last' }, t('mwLastUsed')) : null), h('small', null, lines(nReleases(spots.length), kept ? t('mrOnDevice') : null))), facesOf(ids, this.o.faces, 4))));
   }
   private take(r: AskRow): void {
     const { choice, sourceId } = r.spot, lang = r.upload.lang; if (r.upload.access !== 'open') { this.o.outside(choice, sourceId); return; }

@@ -139,7 +139,7 @@ html.pc .mgs-lands .chip.small { height: 32px; padding-inline: 14px; font-size: 
 /* ---------- a work ---------- */
 .mgs-card { position: relative; text-align: start; }
 .mgs-card .kc-pic { isolation: isolate; }
-.mgs-score { position: absolute; z-index: 2; inset-block-start: 6px; inset-inline-end: 6px; display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; background: rgb(16 16 18 / .8); color: #fff; font: 650 12px/1 var(--font-ui); direction: ltr; }
+.mgs-score { position: absolute; z-index: 2; inset-block-start: 6px; inset-inline-end: 6px; display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; background: rgb(16 16 18 / .8); color: #fff; font: 650 12px/1 var(--font-ui); direction: ltr; } html[dir='rtl'] .mgs-score { right: auto; left: 6px; } /* (Its own direction would put it on the side of .mgs-mine.) */
 .mgs-18 { position: absolute; z-index: 2; inset-block-end: 6px; inset-inline-end: 6px; height: 20px; padding: 0 7px; border-radius: 10px; display: grid; place-items: center; background: rgb(16 16 18 / .8); color: #fff; font: 700 11px/1 var(--font-ui); direction: ltr; }
 .mgs-mine { position: absolute; z-index: 2; inset-block-start: 6px; inset-inline-start: 6px; width: 26px; height: 26px; border-radius: 13px; display: none; place-items: center; background: var(--md-primary); color: var(--md-on-primary); box-shadow: 0 1px 4px rgb(0 0 0 / .4); }
 .mgs-mine svg { width: 15px; height: 15px; fill: currentColor; }
@@ -191,13 +191,30 @@ html.pc .mgs-row .chip.small { height: 32px; padding-inline: 12px; font-size: 13
 /* (How far the extensions have been asked: views/manga/askSign.ts.) */
 .ask-sign { flex: none; display: block; width: 44px; height: 4px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--md-primary) 24%, transparent); contain: strict; }
 .ask-sign > i { display: block; height: 100%; border-radius: inherit; background: var(--md-primary); transform: scaleX(.06); transform-origin: 0 50%; /* (A small layer of its own, and one step at a time: gliding would have the whole screen drawn with every frame of it.) */ will-change: transform; }
-[dir='rtl'] .ask-sign > i { transform-origin: 100% 50%; } .mw-asking .ask-sign { width: 120px; }
+[dir='rtl'] .ask-sign > i { transform-origin: 100% 50%; }
 .mgs-results .kc-skel > .kc-pic::after { content: none; } /* (Where nothing is found they stand as long as the extensions are asked: minutes. They stand still, as .mw-bone.) */
 .mgs-said .btn.text { padding-inline: 10px; }
 .mgs-said .mgs-keep { margin-inline-start: auto; }
 html:not(.pc) .mgs-said .btn { min-height: 48px; }
 .mgs-results .kc-grid, .mgs-open .kc-grid { width: 100%; }
 .mgs-open-h { margin: 12px 0; font: 700 16px/1.4 var(--font-ui); }
+/* (While he types: views/manga/aheadList.ts, in the place of the results.) */
+.mgs-typing > :is(.mgs-results, .mgs-open, .mgs-stuck, .mgs-foot), .mgs-typing > .mgs-over > :is(.mgs-start, .mgs-said, .mgs-odd) { display: none !important; }
+.mgs-ahead:not([hidden]) { display: grid; align-content: start; margin-inline: -16px; } html.pc .mgs-ahead { width: 100%; max-width: 720px; margin-inline: 0; gap: 2px; }
+.mgs-ah { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 56px; padding: 4px 16px; cursor: pointer; color: var(--md-on-surface); -webkit-tap-highlight-color: transparent; }
+html.pc .mgs-ah { min-height: 48px; border-radius: 14px; padding-inline: 12px; } html.pc .mgs-ah:hover { background: var(--md-surface-container); } .mgs-ah:active { background: var(--md-surface-container-high); }
+.mgs-ah:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; border-radius: 14px; }
+.mgs-ah-face { position: relative; display: grid; place-items: center; height: 40px; color: var(--md-on-surface-variant); } .mgs-ah-face > svg { width: 22px; height: 22px; }
+.mgs-ah[data-kind='work'] .mgs-ah-face { height: 56px; } .mgs-ah-art { border-radius: 8px; }
+.mgs-ah[data-kind='run'] :is(.mgs-ah-face, b) { color: var(--md-primary); }
+.mgs-ah-text { display: grid; gap: 2px; min-width: 0; } .mgs-ah-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; } .mgs-ah b { font: 500 15px/1.5 var(--font-ui); } .mgs-ah small { font: 400 13px/1.45 var(--font-ui); color: var(--md-on-surface-variant); }
+html[dir='rtl'] .mgs-ah-text > * { text-align: right; } /* (A Latin name keeps its direction, but stands by its cover.) */
+.mgs-ah-end { font: 400 13px/1.4 var(--font-ui); color: var(--md-on-surface-variant); } .mgs-ah-end > svg { display: block; width: 18px; height: 18px; }
+/* (The end of a list whose next page did not come: views/manga/stuckLine.ts.) */
+.mgs-stuck:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 48px; padding: 8px; padding-inline-start: 16px; border-radius: 16px; background: var(--md-surface-container-low); color: var(--md-on-surface-variant); font: 500 14px/1.45 var(--font-ui); }
+.mgs-stuck-text { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.mgs-stuck-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-start: auto; } .mgs-stuck-acts > .spinner { margin-inline: 14px; }
+html:not(.pc) .mgs-stuck .btn { min-height: 48px; }
 .mgs-foot { align-self: center; min-width: 120px; min-height: 48px; }
 .mgs-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
 .mgs-none-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
@@ -248,3 +265,8 @@ html:not(.pc) .mgs-set .mgs-chips .chip { min-height: 48px; padding-inline: 16px
 
 @media (prefers-reduced-motion: reduce) { .mgs-hero-slide.come { animation: none; } .mgs-art > img, .mgs-dot::before, .mgs-line-bar > i, html.pc .mgs-card .mgs-art > img { transition: none; } html.pc .mgs-card:hover .mgs-art > img, html.pc .mgs-cont:hover .mgs-cont-back > img { transform: none; } }
 html.reduce-motion .mgs-hero-slide.come { animation: none; }
+/* (Somebody is asked for more: over the page, under its bar, in nobody's way.) */
+.quiet-sign { position: absolute; z-index: 19; inset-block-start: calc(var(--topbar-h) + var(--safe-top, 0px) + 8px); inset-inline: 0; margin-inline: auto; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--md-surface-container-high); box-shadow: 0 2px 10px rgba(0, 0, 0, .28); pointer-events: none; contain: strict; } .quiet-sign[hidden] { display: none; }
+/* (Where the bar has nothing in its middle yet it stands there, not over the title under it. A computer's bar is not seen through: it stands on it.) */
+.topbar:not(.solid, .picking) ~ .quiet-sign { z-index: 21; inset-block-start: calc(var(--safe-top, 0px) + (var(--topbar-h) - 40px) / 2); }
+.quiet-sign > i { position: relative; width: 4px; height: 4px; } .quiet-sign b { position: absolute; inset: 0; border-radius: 50%; background: var(--md-primary); }

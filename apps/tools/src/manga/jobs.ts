@@ -26,7 +26,7 @@ export type { MangaJob, JobError } from './jobsNative';
 
 /* ---------- how they run ---------- */
 export interface JobPrefs { /** Chapters at once. */ atOnce: number; wifiOnly: boolean }
-const PREFS = 'kt.manga.jobs'; const FOLDERS = 'kt.manga.folders';
+const PREFS = 'kt.manga.jobs'; const FOLDERS = 'kt.manga.folders'; const LET = 'kt.manga.deleted';
 export const AT_ONCE = [1, 2, 3, 5] as const;
 const json = <T extends object>(k: string, empty: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? 'null') as T | null; return v && typeof v === 'object' && !Array.isArray(v) ? v : empty; } catch { return empty; } };
 /** This device's, not a profile's. «Wi-Fi only» is the app's own switch until it is set here. */
@@ -196,10 +196,23 @@ export function plannerOf(w: Work, t: Pick<ChapterTable, 'rows'>, o: PlanOpts = 
 /** What downloading these chapters means. */
 export const planOf = (w: Work, t: Pick<ChapterTable, 'rows'>, rows: readonly ChapterRow[], o: PlanOpts = {}): Plan => plannerOf(w, t, o).plan(rows);
 
+/* ---------- deleted by hand ---------- */
+// (A file he deleted himself is not fetched again by itself: jobHabits.ts leaves these chapters out, until he asks for one
+//  again. This device's, as the files are; the newest few thousand.)
+const LET_MOST = 3000;
+const letId = (j: Pick<MangaJob, 'chapterKey' | 'release'>, work: string): string => `${work}|${j.chapterKey.split('#', 1)[0]}|${langTag(j.release.lang)}|${j.release.edition}`;
+const letNow = (): string[] => { const v = json<{ ids?: unknown }>(LET, {}).ids; return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; };
+function keepLet(jobs: readonly MangaJob[], on: boolean): void {
+  const had = letNow(), mine = new Set(jobs.map((j) => letId(j, j.workKey))); if (!on && !had.some((x) => mine.has(x))) return; const next = [...had.filter((x) => !mine.has(x)), ...(on ? mine : [])].slice(-LET_MOST);
+  try { localStorage.setItem(LET, JSON.stringify({ ids: next })); } catch { /* full: fetched again at worst */ }
+}
+/** Of these, what may be fetched without being asked for: not what he deleted himself, under any key the work ever had. */
+export function notDeleted(w: Known, jobs: readonly MangaJob[]): MangaJob[] { const gone = new Set(letNow()); if (!gone.size) return [...jobs]; const keys = keysOf(w); return jobs.filter((j) => ![j.workKey, ...keys].some((k) => gone.has(letId(j, k)))); }
+
 /* ---------- the queue ---------- */
 const need = async (): Promise<NonNullable<ReturnType<typeof jobsNative>>> => { const n = jobsNative(); if (!n || !(await startJobs())) throw new Error('no-engine'); return n; };
 export async function addJobs(jobs: readonly MangaJob[]): Promise<void> {
-  const n = await need(), no = lostOf(jobs); const fresh = jobs.filter((j) => !no.has(j) && (all.get(j.id)?.stage !== 'ready' || out.has(j.id))); if (!fresh.length) return;
+  const n = await need(), no = lostOf(jobs); const fresh = jobs.filter((j) => !no.has(j) && (all.get(j.id)?.stage !== 'ready' || out.has(j.id))); if (!fresh.length) return; keepLet(fresh, false);
   // (Deleted a moment ago and wanted again: it is there still.)
   const back = fresh.filter((j) => out.has(j.id) && all.get(j.id)?.stage === 'ready'); for (const j of back) out.delete(j.id); const send = fresh.filter((j) => !back.includes(j)); keepFolders(send);
   for (const j of send) { if (!all.has(j.id)) line.push(j.id); out.delete(j.id); all.set(j.id, j); } changed(); if (!send.length) return;
@@ -227,12 +240,12 @@ async function inOrder(next: string[]): Promise<void> {
   let i = 0; line = line.map((id) => (all.get(id)?.stage === 'waiting' ? next[i++] : id)); changed(); await (await need()).mangaJobAdd({ order: next });
 }
 /** Takes jobs away, their files with them, once `commit` is called; `back` brings them back as they were. What was running
- *  stops meanwhile. */
-export function takeOut(ids: readonly string[]): { back(): void; commit(): Promise<void> } {
-  const mine = ids.filter((id) => all.has(id)); const ran = mine.filter((id) => { const j = all.get(id)!; return j.stage !== 'ready' && j.pause !== 'user' && !j.error; }); const n = jobsNative();
-  for (const id of mine) out.add(id); changed(); if (ran.length) void n?.mangaJobPause({ ids: ran }).catch(() => undefined);
+ *  stops meanwhile. `byHand`: he deleted them himself, so what is done by itself does not fetch them again. */
+export function takeOut(ids: readonly string[], byHand = false): { back(): void; commit(): Promise<void> } {
+  const mine = ids.filter((id) => all.has(id)); const ran = mine.filter((id) => { const j = all.get(id)!; return j.stage !== 'ready' && j.pause !== 'user' && !j.error; }); const n = jobsNative(); const own = byHand ? mine.map((id) => all.get(id)!).filter((j) => j.stage === 'ready') : [];
+  for (const id of mine) out.add(id); if (own.length) keepLet(own, true); changed(); if (ran.length) void n?.mangaJobPause({ ids: ran }).catch(() => undefined);
   return {
-    back: () => { for (const id of mine) out.delete(id); changed(); if (ran.length) void n?.mangaJobResume({ ids: ran }).catch(() => undefined); },
+    back: () => { for (const id of mine) out.delete(id); if (own.length) keepLet(own, false); changed(); if (ran.length) void n?.mangaJobResume({ ids: ran }).catch(() => undefined); },
     commit: async () => { const gone = mine.filter((id) => out.has(id)); if (!gone.length) return; try { await n?.mangaJobRemove({ ids: gone }); for (const id of gone) { all.delete(id); out.delete(id); } line = line.filter((id) => all.has(id)); } catch (e) { for (const id of gone) out.delete(id); throw e; } finally { changed(); } },
   };
 }

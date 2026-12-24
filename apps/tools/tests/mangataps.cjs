@@ -1,7 +1,7 @@
 // Entering Manga never holds the app: a tap on any main place, and the phone's Back, are answered at once — with a large
-// library and somebody signed in to AniList (his list used to be written to the library once for every work on it: minutes
-// in which nothing answered), when that list says nothing new, and while the section's own code is still on its way. Nor is
-// it held by a change of the library while he stays there, or by what changed meanwhile when he comes Back to it. The
+// library and somebody signed in to AniList (his list used to be read on opening it, and written to the library once for every
+// work on it: minutes in which nothing answered; now nobody asks for it), and while the section's own code is still on its way.
+// Nor is it held by a change of the library while he stays there, or by what changed meanwhile when he comes Back to it. The
 // built app on a slowed phone page, everything made up (helpers/browsePage.cjs). How long an answer may take is measured
 // against the same taps with nobody signed in, so a busy machine changes nothing.
 // usage: node tests/mangataps.cjs      needs: npm run build      (WORKS=400 a smaller library, LISTED=39 of them on his list, KT_DIST=… another build)
@@ -33,8 +33,8 @@ const WATCH = `{ window.__ktAlScale = 1; window.__w = { 'kt.manga.lib': 0 }; con
 (async () => {
   const server = await P.serve(), base = `http://127.0.0.1:${server.address().port}/`, br = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}); const shelf = library();
   async function start(o = {}) {
-    const net = { asked: 0, at: 0 }; const p = await P.open(br, base, { at: '/', init: WATCH, cover: () => null, engine: { started: true }, seed: { ...shelf, ...(o.signedIn ? { 'kt.anilist.token': 'made-up', 'kt.anilist.user': JSON.stringify({ id: 1, name: 'made' }) } : {}), ...o.seed },
-      answer: (q, v) => { if (/MediaListCollection/.test(q)) { net.asked++; net.at = Date.now(); return { MediaListCollection: { lists: [{ entries }] } }; } return P.answer(q, v); } });
+    const net = { asked: 0 }; const p = await P.open(br, base, { at: '/', init: WATCH, cover: () => null, engine: { started: true }, seed: { ...shelf, ...(o.signedIn ? { 'kt.anilist.token': 'made-up', 'kt.anilist.user': JSON.stringify({ id: 1, name: 'made' }) } : {}), ...o.seed },
+      answer: (q, v) => { if (/MediaListCollection/.test(q)) { net.asked++; return { MediaListCollection: { lists: [{ entries }] } }; } return P.answer(q, v); } });
     p.list = net; p.cdp = await p.context().newCDPSession(p); await p.waitForSelector('.bottom-nav [data-dest="manga"]'); await p.waitForTimeout(2500); p.bar = await p.$$eval('.bottom-nav [data-dest]', (l) => Object.fromEntries(l.map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.dest, { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }]; }))); await p.cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWER }); return p;
   }
   /** A finger on a place of the bar: how long until it is shown as taken, and until its page stands. */
@@ -48,12 +48,12 @@ const WATCH = `{ window.__ktAlScale = 1; window.__w = { 'kt.manga.lib': 0 }; con
   }
   const back = async (p) => { const t = Date.now(); void p.cdp.send('Runtime.evaluate', { expression: "window.dispatchEvent(new Event('kt:back'))" }).catch(() => 0); return answered(p, 'downloads', t); };
   /** Into Manga, and from there to every other place again and again until what the section does on entering is over; the slowest answers. */
-  async function walk(p, o = {}) {
-    const others = Object.keys(p.bar).filter((d) => d !== 'manga'), worst = { shown: 0, stands: 0, at: '' }, asked = p.list.asked, t0 = Date.now(); let rounds = 0;
+  async function walk(p) {
+    const others = Object.keys(p.bar).filter((d) => d !== 'manga'), worst = { shown: 0, stands: 0, at: '' }, t0 = Date.now(); let rounds = 0;
     const note = (what, r) => { if (r.shown > worst.shown) worst.shown = r.shown; if (r.stands > worst.stands) { worst.stands = r.stands; worst.at = what; } };
     for (;;) {
       for (const d of [...others, 'back']) { note('manga', await tap(p, 'manga')); await sleep(d === 'back' ? 400 : 150); note(d, d === 'back' ? await back(p) : await tap(p, d)); if (worst.stands >= MOST) return worst; }
-      rounds++; if (rounds >= 2 && (o.list ? p.list.asked > asked && Date.now() - p.list.at > 4000 : Date.now() - t0 > 6000)) return worst; if (Date.now() - t0 > MOST) return worst;
+      rounds++; if (rounds >= 2 && Date.now() - t0 > 6000) return worst; if (Date.now() - t0 > MOST) return worst;
     }
   }
   const written = (p) => p.evaluate(() => __w['kt.manga.lib']);
@@ -61,16 +61,11 @@ const WATCH = `{ window.__ktAlScale = 1; window.__w = { 'kt.manga.lib': 0 }; con
     /* ---- nobody signed in: what a tap takes here and now ---- */
     let p = await start(); const plain = await walk(p); await p.shut(); const may = 1500 + 3 * plain.stands; console.log(`     nobody signed in: taken after ${plain.shown} ms, there after ${plain.stands} ms (${plain.at}); allowed ${may} ms`); ok('the places of the bar answer', plain.stands < 20_000, plain);
 
-    /* ---- his list, with news of six works in ten ---- */
-    p = await start({ signedIn: true }); const w0 = await written(p), first = await walk(p, { list: true }), w1 = await written(p); console.log(`     his list with news: taken after ${first.shown} ms, there after ${first.stands} ms (${first.at})`);
-    ok(`a list of ${LISTED} works taken over: every main place and Back answer all the while`, p.list.asked === 1 && first.shown <= may && first.stands <= may, { first, may, asked: p.list.asked });
-    ok('… it is written to the library once', w1 - w0 === 1, w1 - w0); const held = await p.evaluate(([a, b]) => { const e = JSON.parse(localStorage.getItem('kt.manga.lib')).e, r = JSON.parse(localStorage.getItem('kt.manga.read')); return { al: Object.values(e).filter((x) => x.al).length, one: e[a].al, n: r[a].m.n, other: e[b].al ?? null, on: r[b]?.m?.n ?? null }; }, [`al:${id(7)}`, `al:${id(WORKS - 1)}`]);
-    ok('… and every work has what the list says of it, the others nothing', held.al === LISTED && held.one.progress === 47 && held.one.applied === 47 && held.n === '1-47' && held.other === null, held);
-
-    /* ---- the same list again after a new start: nothing to write ---- */
-    const kept = await p.evaluate(() => Object.fromEntries(['kt.manga.lib', 'kt.manga.read', 'kt.manga.place'].map((k) => [k, localStorage.getItem(k)]))); ok('no error in the page', !p.errs.length, p.errs); await p.shut(); p = await start({ signedIn: true, seed: kept });
-    const w2 = await written(p), again = await walk(p, { list: true }), w3 = await written(p); console.log(`     the same list once more: taken after ${again.shown} ms, there after ${again.stands} ms (${again.at})`);
-    ok('a list that says nothing new writes nothing, and everything answers', w3 === w2 && p.list.asked === 1 && again.stands <= may, { writes: w3 - w2, again, may });
+    /* ---- signed in, with six works in ten on his list there: at first, and with tracking switched on ---- */
+    for (const [what, seed] of [['signed in', {}], ['signed in, tracking on', { 'kt.manga.prefs': JSON.stringify({ tracking: true, trackReading: true }) }]]) {
+      if (what !== 'signed in') await p.shut(); p = await start({ signedIn: true, seed }); const w0 = await written(p), r = await walk(p), w1 = await written(p); console.log(`     ${what}: taken after ${r.shown} ms, there after ${r.stands} ms (${r.at})`);
+      ok(`${what}: every main place and Back answer all the while`, r.shown <= may && r.stands <= may, { r, may }); ok('… his list is not asked for, and the library is not written', p.list.asked === 0 && w1 === w0, [p.list.asked, w1 - w0]); ok('no error in the page', !p.errs.length, p.errs);
+    }
 
     /* ---- the cards' marks: once for everything written in one go, never for a page that is away ---- */
     await tap(p, 'manga'); await p.waitForSelector('.mgs-card', { timeout: 60_000 }); await p.waitForTimeout(500); const burst = () => p.evaluate(async () => { const a = __marks; for (let i = 0; i < 30; i++) window.dispatchEvent(new CustomEvent('kt-manga-lib', { detail: { store: 'kt.manga.lib', ok: true } })); await new Promise((r) => setTimeout(r, 400)); return __marks - a; });

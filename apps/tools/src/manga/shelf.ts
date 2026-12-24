@@ -124,7 +124,7 @@ export function shelfRows(o: ShelfIn): ShelfRow[] {
     return {
       key: entry.workKey, entry, info, title, kinds, sources, sourceNames, catNames: entry.category.map((c) => names.get(c) ?? '').filter(Boolean), local: src.some((s) => s?.local), rank: 0,
       ...(lang ? { lang } : {}), ...(w.status ? { status: w.status } : {}), ...(w.score !== undefined ? { score: w.score } : {}), ...(own(entry) ? { mine: own(entry) } : {}),
-      total, unread, read: total - unread, downloaded: o.downloaded?.(entry.workKey) ?? 0, started: entry.readKeys.length > 0 || (entry.last?.page ?? 0) > 0, marks: info.marks?.length ?? 0, tracked: !!(entry.al && (entry.al.status || entry.al.progress)),
+      total, unread, read: total - unread, downloaded: o.downloaded?.(entry.workKey) ?? 0, started: entry.readKeys.length > 0 || (entry.last?.page ?? 0) > 0, marks: info.marks?.length ?? 0, tracked: !!entry.al?.id,
       words: () => (words ??= hanForms(fold([title, ...w.titles.map((t) => t.text), ...w.authors, ...(w.genres ?? []), ...kinds, ...sourceNames, info.note ?? ''].join('\n'))).join('\n')), synopsis: () => (syn ??= hanForms(fold(w.synopses.map((s) => s.text).join('\n'))).join('\n')),
       sounds: () => (heard ??= soundsOf([title, ...w.titles.map((t) => t.text)])),
     };

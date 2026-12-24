@@ -70,6 +70,9 @@ export class Report {
   get failed() { return this.rows.filter((r) => r.ok === false && r.required).length; }
 }
 
+/** A value as DevTools tells of it: an object by what stands in it, not as «Object». */
+export const inWords = (a) => String(a.value ?? (a.preview?.properties?.length && !/^\w*Error\b/.test(a.description ?? '') ? `{${a.preview.properties.map((p) => `${p.name}: ${p.value ?? p.type}`).join(', ')}}` : a.description ?? ''));
+
 /* ---------- the page over DevTools (raw: a web view refuses a driver that takes the whole browser) ---------- */
 export class Page {
   static async open(port) {
@@ -88,9 +91,14 @@ export class Page {
         const j = JSON.parse(String(m.data));
         if (j.id && this.wait.has(j.id)) { const w = this.wait.get(j.id); this.wait.delete(j.id); if (j.error) w.rej(new Error(`${w.method}: ${j.error.message}`)); else w.res(j.result); return; }
         if (j.method === 'Runtime.exceptionThrown') this.errors.push('pageerror: ' + String(j.params.exceptionDetails.exception?.description || j.params.exceptionDetails.text).slice(0, 400));
-        else if (j.method === 'Runtime.consoleAPICalled' && j.params.type === 'error') this.errors.push('error: ' + j.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 400));
+        else if (j.method === 'Runtime.consoleAPICalled') this.wrote(j.params);
       };
     });
+  }
+  /** What the page writes to its console. (Capacitor's bridge writes each answer under a heading, «%cresult %cPlugin.method (#7)», and of one that was refused only the bare object.) */
+  wrote({ type, args = [] }) {
+    if (type === 'startGroup' || type === 'startGroupCollapsed') this.under = `${String(args[0]?.value ?? '').replace(/%c/g, '').replace(/^(?:result|native) /, '')}: `; else if (type === 'endGroup') this.under = '';
+    else if (type === 'error') this.errors.push(`error: ${this.under ?? ''}${args.map(inWords).join(' ')}`.slice(0, 400));
   }
   close() { try { this.ws.close(); } catch { /* closed */ } }
   send(method, params = {}, ms = 60000) {

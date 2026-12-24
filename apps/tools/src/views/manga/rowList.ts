@@ -31,12 +31,15 @@ export class RowList<T> {
   indexOf(key: string): number { return this.at.get(key) ?? -1; }
   node(key: string): HTMLElement | undefined { return this.live.get(key)?.el; }
 
-  /** Runs what changes the page or the list and puts the row that was at the top of the screen back where it was. */
-  steady(change: () => void): void {
-    const s = this.o.scroller, y = s.scrollTop, inset = this.inset(), into = this.items.length ? y + inset - this.offset() : -1; let key = '', rest = 0;
-    if (into > 0 && this.el.isConnected) { let i = this.find(into); if (this.tops[i] + this.o.height(this.items[i]) <= into && i + 1 < this.items.length) i++; key = this.o.key(this.items[i]); rest = into - this.tops[i]; }
+  /** How far the list has gone under the bar above it; below nothing: all of it is still to come. */
+  get into(): number { return this.items.length && this.el.isConnected ? this.o.scroller.scrollTop + this.inset() - this.offset() : -1; }
+  /** Runs what changes the page or the list and puts the row in the middle of the screen back where it was: what comes in above or below
+   *  it moves the others least there. (Is that one gone, the row at the top.) `all`: also while the list only begins further down. */
+  steady(change: () => void, all = false): void {
+    const s = this.o.scroller, y = s.scrollTop, inset = this.inset(), into = this.into, held: [string, number][] = [];
+    if ((into > 0 || all) && this.items.length && this.el.isConnected) for (const at of [into + (s.clientHeight - inset) / 2, into]) { let i = this.find(at); if (this.tops[i] + this.o.height(this.items[i]) <= at && i + 1 < this.items.length) i++; held.push([this.o.key(this.items[i]), into - this.tops[i]]); }
     change();
-    if (key && this.el.isConnected) { const i = this.at.get(key); const want = i !== undefined ? this.offset() + this.tops[i] + rest - inset : Math.min(y, this.offset() + this.tops[this.items.length] - inset); if (Math.abs(want - s.scrollTop) >= 1) s.scrollTop = want; }
+    if (held.length && this.el.isConnected) { const row = held.find(([k]) => this.at.has(k)); const want = row ? this.offset() + this.tops[this.at.get(row[0])!] + row[1] - inset : Math.min(y, this.offset() + this.tops[this.items.length] - inset); if (Math.abs(want - s.scrollTop) >= 1) s.scrollTop = want; }
     this.paint();
   }
   /** What of the scroller is under the bar above it. */

@@ -10,6 +10,7 @@ import { relationsShown, type Asked, type Place } from '../../manga/policy';
 import type { ReadRun, RunChapter } from '../../manga/readRun';
 import type { ReadTable } from '../../manga/readTable';
 import { pictureSrc } from '../../manga/covers';
+import { marked } from '../../manga/releaseMarks';
 import { groupKey, type Choice } from '../../manga/releases';
 import type { ChapterRow, Lang, WorkRelation, Work } from '../../manga/types';
 import { bareWork, type CoverWork } from '../../manga/coverOf';
@@ -19,9 +20,13 @@ import { packOf } from './partUi';
 import type { AskList } from './readerAsk';
 import { action, bdiLang, chapterHead, chapterName, face, glyph, groupsLine, iso, langFact, langIn, langName, lines, nPages, nReleases, num, switchRow } from './readerUi';
 import { veil } from './veil';
+import { rawTag } from './verTagRow';
 
 /** Its own name beneath «Chapter 12» or «Part 2», and a part's original one small. */
 const under = (r: ChapterRow): (HTMLElement | null)[] => [r.title && (r.number !== null || packOf(r.key)) ? h('p', { class: 'mr-under', dir: 'auto' }, r.title) : null, r.sub ? h('p', { class: 'mr-orig', dir: 'auto' }, r.sub) : null];
+
+/** The extension, and that it is the original it has. */
+const nameRaw = (name: string, way: Choice): HTMLElement => h('span', { class: 'mr-way-name' }, h('b', { dir: 'auto' }, name), way.releases.some((r) => marked(r, 'raw')) ? rawTag(way.lang) : null);
 
 export interface BetweenHost {
   run(): ReadRun; table: ReadTable; title(): string; strip(): boolean; rtl(): boolean; /** «Always go on in …»; null: he is asked for the language each time. */ goOn(): Lang | undefined | null; setGoOn(l: Lang | undefined): void;
@@ -81,7 +86,7 @@ export class Card {
       const why = failed ? [next!.why?.why, next!.why?.detail.sourceId] : 0;
       this.put(['on', from.row.key, from.done, row.key, state, src?.name, count, notes, shots.map((p) => p.id), why, strip, this.o.table.faces.size], strip ? (failed ? 480 : 340 + notes.length * 48) : 0, () => [
         this.head(from), h('i', { class: 'mr-line' }), h('h2', { class: 'mr-big', dir: 'auto' }, chapterHead(row)), ...under(row),
-        failed ? this.o.why(next!) : src ? h('button', { type: 'button', class: 'mr-from', onclick: () => this.o.choose(next!) }, src.el, h('span', { class: 'mr-two' }, h('b', { dir: 'auto' }, src.name), h('small', null, lines(langFact(way.lang), groupsLine(way.groups, src.name), count ? nPages(count) : null))), icon('check')) : h('div', { class: 'mr-from wait', role: 'status' }, h('i', { class: 'mr-spin' }), h('span', { class: 'mr-two' }, t('mrGetting'))),
+        failed ? this.o.why(next!) : src ? h('button', { type: 'button', class: 'mr-from', onclick: () => this.o.choose(next!) }, src.el, h('span', { class: 'mr-two' }, nameRaw(src.name, way), h('small', null, lines(langFact(way.lang), groupsLine(way.groups, src.name), count ? nPages(count) : null))), icon('check')) : h('div', { class: 'mr-from wait', role: 'status' }, h('i', { class: 'mr-spin' }), h('span', { class: 'mr-two' }, t('mrGetting'))),
         ...(failed ? [] : notes.map((n) => h('p', { class: 'mr-why', dir: 'auto' }, n))),
         shots.length ? h('div', { class: 'mr-shots', dir: this.o.rtl() ? 'rtl' : 'ltr', 'aria-hidden': 'true' }, ...shots.map((p) => { const el = h('span', { class: 'mr-shot' }); this.shots.push({ p, el }); return el; })) : null,
       ]);
@@ -153,7 +158,7 @@ export class Card {
     const src = prev && state === 'ready' ? this.face(prev) : null;
     this.put(['back', to.row.key, row.key, state, src?.name, prev?.why?.why, prev?.why?.detail.sourceId, strip, this.o.table.faces.size], strip ? 340 : 0, () => [
       h('p', { class: 'mr-label' }, t('mrPrevious')), h('h2', { class: 'mr-big', dir: 'auto' }, chapterHead(row)), ...under(row),
-      state === 'failed' ? this.o.why(prev!) : src ? h('button', { type: 'button', class: 'mr-from', onclick: () => this.o.choose(prev!) }, src.el, h('span', { class: 'mr-two' }, h('b', { dir: 'auto' }, src.name), h('small', null, lines(langFact(prev!.way.lang), prev!.pages ? nPages(prev!.pages.pages.length) : null)))) : h('div', { class: 'mr-from wait', role: 'status' }, h('i', { class: 'mr-spin' }), h('span', { class: 'mr-two' }, t('mrGetting'))),
+      state === 'failed' ? this.o.why(prev!) : src ? h('button', { type: 'button', class: 'mr-from', onclick: () => this.o.choose(prev!) }, src.el, h('span', { class: 'mr-two' }, nameRaw(src.name, prev!.way), h('small', null, lines(langFact(prev!.way.lang), prev!.pages ? nPages(prev!.pages.pages.length) : null)))) : h('div', { class: 'mr-from wait', role: 'status' }, h('i', { class: 'mr-spin' }), h('span', { class: 'mr-two' }, t('mrGetting'))),
       h('div', { class: 'mr-was here' }, glyph('down'), h('span', { dir: 'auto' }, chapterName(to.row))),
     ]);
   }

@@ -52,7 +52,7 @@ export async function spaceManga(): Promise<SpaceManga | null> {
   // (Which chapters stay is known at once as a rule; an engine that only starts now does not hold up the page.)
   await Promise.race([look(), new Promise((r) => setTimeout(r, 1500))]);
   return {
-    works, look, sweep, takeOut: (xs) => takeOut(xs.map((x) => x.id)), inLibrary: (x) => !!libraryEntry(x.group),
+    works, look, sweep, takeOut: (xs) => takeOut(xs.map((x) => x.id), true), inLibrary: (x) => !!libraryEntry(x.group),
     on(f) {
       let was = sign(), had = ready(); const full = (): void => { had = ready(); const now = sign(); if (now !== was) { was = now; f(); void look(); } }; subs.add(f);
       const offs = [onJobs(() => { if (ready() !== had) full(); }), onRated(full), onPolicyChange(full)]; window.addEventListener('kt-manga-lib', full); return () => { subs.delete(f); for (const x of offs) x(); window.removeEventListener('kt-manga-lib', full); };

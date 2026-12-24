@@ -7,7 +7,7 @@ import { barred } from './rated';
 import type { ChapterRow, Work, WorkFacts } from './types';
 import { WorkPool, type HandLinks, type Maybe } from './works';
 
-const REST = 20_000; let worker: Worker | null = null, broken = false, ids = 0, letGo: ReturnType<typeof setTimeout> | undefined; const users = new Map<number, (m: FromFeed | null) => void>();
+const REST = 20_000, SHORT = 1500; let worker: Worker | null = null, broken = false, ids = 0, letGo: ReturnType<typeof setTimeout> | undefined; const users = new Map<number, (m: FromFeed | null) => void>();
 function reach(): Worker | null {
   clearTimeout(letGo); if (worker || broken || typeof Worker === 'undefined' || typeof document === 'undefined') return worker;
   try {
@@ -23,7 +23,7 @@ function leave(id: number): void { if (!users.delete(id)) return; worker?.postMe
 export class FeedPool {
   private id = ++ids; private w: Worker | null; private facts: WorkFacts[] = []; private here: WorkPool | null = null;
   private news: WorkFacts[] = []; private handNew = true; private going = false; private n = 0; private told = 0; private wait: { n: number; ok: () => void }[] = []; private of = new Map<string, string>(); private maybe: Maybe[] = []; private work: Work | null = null;
-  private lists = new Map<SourceList['chapters'], number>(); private listed = 0; private asked: Asked | null = null; private was: { sig: string; table: ChapterTable } | null = null;
+  private lists = new Map<SourceList['chapters'], number>(); private listed = 0; /** The lists the worker has. */ private given = new Set<number>(); private asked: Asked | null = null; private was: { sig: string; table: ChapterTable } | null = null;
   /** `keys`: what the work is known by, as it is asked. */
   constructor(private hand: HandLinks, private keys: () => string[]) { this.w = reach(); if (this.w) users.set(this.id, (m) => this.hear(m)); else this.here = new WorkPool(hand); }
 
@@ -58,12 +58,14 @@ export class FeedPool {
   }
 
   /** The lists as one table (chapters.ts); the very same one when nothing in them is new. Null when `signal` was aborted, or
-   *  another was asked for since. */
-  async tableOf(input: ChaptersIn, signal: AbortSignal): Promise<ChapterTable | null> {
+   *  another was asked for since. `opens`: the first one, of what is kept,
+   *  while the page opens: made here unless it is a long one, for a worker takes longer to begin than that takes. */
+  async tableOf(input: ChaptersIn, signal: AbortSignal, opens = false): Promise<ChapterTable | null> {
     const { lists, ...rest } = input, had = this.lists, now = new Map<SourceList['chapters'], number>();
-    const sent = lists.map(({ chapters: c, ...l }): Sent => { const at = had.get(c) ?? now.get(c); if (at !== undefined) { now.set(c, at); return { ...l, n: at }; } const k = ++this.listed; now.set(c, k); return { ...l, n: k, c }; });
+    const sent = lists.map(({ chapters: c, ...l }): Sent => { const at = had.get(c) ?? now.get(c); if (at !== undefined) { now.set(c, at); return { ...l, n: at, ...(this.given.has(at) ? {} : { c }) }; } const k = ++this.listed; now.set(c, k); return { ...l, n: k, c }; });
     const sig = JSON.stringify([sent.map(({ c: _, ...l }) => l), rest]); if (this.was?.sig === sig) return this.was.table; this.asked?.ok(null); this.asked = null; let table: ChapterTable | null;
-    if (this.w) { this.lists = now; const n = ++this.listed; table = await new Promise<ChapterTable | null>((ok) => { this.asked = { n, ok, rows: [], volumes: [], input, signal }; signal.addEventListener('abort', () => { if (this.asked?.n === n) this.asked = null; ok(null); }, { once: true }); this.post({ id: this.id, do: 'table', n, lists: sent, rest }); }); }
+    const soon = opens && lists.reduce((n, l) => n + l.chapters.length, 0) <= SHORT;
+    if (this.w && !soon) { this.lists = now; this.given = new Set(now.values()); const n = ++this.listed; table = await new Promise<ChapterTable | null>((ok) => { this.asked = { n, ok, rows: [], volumes: [], input, signal }; signal.addEventListener('abort', () => { if (this.asked?.n === n) this.asked = null; ok(null); }, { once: true }); this.post({ id: this.id, do: 'table', n, lists: sent, rest }); }); }
     else { this.lists = now; table = await buildChaptersLater(input, signal); }
     if (signal.aborted) return null; if (table) this.was = { sig, table }; return table;
   }

@@ -11,8 +11,9 @@ import { PARENTAL_KEY, ruleOf } from '../library/parentalGate';
 import type { EngineField, EngineManga, EngineSource } from './engine';
 import { langTag, UNKNOWN } from './lang';
 import { mangaPrefs, setMangaPrefs } from './prefs';
+import { isPrivate } from './private';
 import { HOMES, typeOfLang } from './kinds';
-import { TYPES, RATINGS, clean, emptyQuery, forgetSearch, leftOut, listedTags, mild, needsAdult, onLeftOutChange, recentSearches, rememberSearch, removeSaved, saveSearch, savedSearches, setLeftOut, toLink, usualTags, withLeftOut, LEFT_OUT_TYPES, type Held, type LeftOut, type LeftOutType, type MangaQuery, type SavedSearch, type TypeId } from './query';
+import { TYPES, RATINGS, clean, emptyQuery, forgetSearch, leftOut, listedTags, mild, needsAdult, onLeftOutChange, recentSearches, markSearch, rememberSearch, removeSaved, saveSearch, savedSearches, setLeftOut, toLink, usualTags, withLeftOut, LEFT_OUT_TYPES, type Held, type LeftOut, type LeftOutType, type MangaQuery, type SavedSearch, type TypeId } from './query';
 import { bar, barred, forAdults, isAdult as saysAdult, never, olderOf, ratingOf, ratingOfWords, readAgain, sourceRating, tagIds, youngIn, type Rated } from './rated';
 import { allWords, askFirst, forWhom, handHeld, markOf, ready as copiesReady, type About } from './rating';
 import { isChildWord, loadAliases, wordsOf } from './tagFind';
@@ -230,8 +231,11 @@ export const groupOut = (groups: readonly string[], w: { mine?: boolean }): bool
 export const recentNow = (): MangaQuery[] => recentSearches(adultOn());
 export const savedNow = (): SavedSearch[] => savedSearches(adultOn());
 /** A search that was run. `adult`: whether it brought works for adults, so that its words are not there either while they
- *  are switched off; not said: it is taken to have, if it could. */
-export const searchRun = (q: MangaQuery, adult = adultOn()): void => rememberSearch(q, adult && adultOn());
+ *  are switched off; not said: it is taken to have, if it could. Nothing of it is kept while he reads in private: neither
+ *  the search nor the tags and names in it. (One he saves by hand is.) */
+export const searchRun = (q: MangaQuery, adult = adultOn()): void => { if (!isPrivate()) rememberSearch(q, adult && adultOn()); };
+/** What that search brought, once it is known. (Only while works for adults are shown: else nobody can tell.) */
+export const searchBrought = (q: MangaQuery, adult: boolean): void => { if (adultOn()) markSearch(q, adult); };
 export const searchSave = (name: string, q: MangaQuery, row = false, adult = adultOn()): string => saveSearch(name, q, row, adult && adultOn());
 /** Taken away; what is given back puts it there again as it was kept (for adults or not). */
 export function savedDrop(id: string): () => void { const was = savedSearches(true).find((x) => x.id === id), adult = !savedSearches(false).some((x) => x.id === id); removeSaved(id); return () => { if (was) saveSearch(was.name, was.query, was.row, adult); }; }

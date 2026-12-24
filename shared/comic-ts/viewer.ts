@@ -66,6 +66,12 @@ const SPARE = 1.25;
 /** The gap between pages in the continuous vertical mode (CSS px). */
 const GAP = 16;
 
+/** Whether a finger was lifted elsewhere than where its last move left it: the way there counts as a move of its own. (A phone short of
+ *  time tells of it only with the lift: what came before in one move or none is a swipe all the same, no tap and no finger at rest.
+ *  With no move heard at all it has to be as far as a fling: a tap that slips a little is still a tap.) */
+const lifted = (p: { x: number; y: number }, from: { x: number; y: number }, e: PointerEvent): boolean =>
+  Math.hypot(e.clientX - p.x, e.clientY - p.y) > (p.x === from.x && p.y === from.y ? FLING_PX : 1);
+
 /** The picture an object URL stands for (a page asked of its book again would be unpacked a second time). */
 const pictureAt = async (u: string): Promise<Blob> => (await fetch(u)).blob();
 
@@ -801,9 +807,10 @@ export class ComicViewer {
      *  page gives a little, no more.) */
     const setDrag = (d: number) => { drag = d; this.held = true; this.setPull(this.items[this.cur + (d * this.sign < 0 ? 1 : -1)] ? d : d * 0.3); };
     const back = () => { dragging = false; grab = 0; if (this.held) this.settle(this.pull); };
-    /** How fast the finger went at the end (px a ms), over the last tenth of a second; none when it had come to a stop. */
+    /** How fast the finger went at the end (px a ms), over the last tenth of a second; none when it had come to a stop. (Always between
+     *  two places at least: a phone short of time tells of a whole swipe in one move, longer than that after the touch.) */
     const speed = (t: number): number => {
-      const last = way[way.length - 1]; if (!last || t - last.t > 60) return 0; const w = way.filter((x) => last.t - x.t <= 100), first = w[0]; return last.t - first.t < 1 ? 0 : (last.at - first.at) / (last.t - first.t);
+      const last = way[way.length - 1]; if (!last || t - last.t > 60) return 0; const near = way.findIndex((x) => last.t - x.t <= 100), first = way[Math.max(0, Math.min(near, way.length - 2))]; return last.t - first.t < 1 ? 0 : (last.at - first.at) / (last.t - first.t);
     };
     /** How far the current page was from its place when it was touched: a page touched while it still slides is taken from where it is. */
     let grab = 0;
@@ -863,7 +870,8 @@ export class ComicViewer {
       if (Math.abs(main) >= Math.abs(cross)) { dragging = true; this.stopGlide(); slop = grab ? 0 : Math.min(SLOP, Math.abs(main)); setDrag(grab + main - Math.sign(main) * slop); }
     };
     const up = (e: PointerEvent) => {
-      if (!pts.has(e.pointerId)) return;
+      const p = pts.get(e.pointerId); if (!p) return;
+      if (e.type === 'pointerup' && pts.size === 1 && lifted(p, start, e)) move(e);
       pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
       if (pts.size) return;
       press.off(); const now = e.timeStamp || performance.now(); upAt = now;
@@ -1225,7 +1233,7 @@ export class ComicViewer {
       if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) > SLOP) { moved = true; press.off(); if (second) tapNow(); }
     };
     const up = (e: PointerEvent) => {
-      if (!pts.has(e.pointerId)) return;
+      const p = pts.get(e.pointerId); if (!p) return; if (e.type === 'pointerup' && lifted(p, start, e)) move(e);
       pts.delete(e.pointerId); if (pts.size) return; press.off();
       const now = e.timeStamp || performance.now(); if (e.type === 'pointercancel' || moved || pressed || now - start.at > 500) { if (second) tapNow(); return; }
       const cx = e.clientX, cy = e.clientY;

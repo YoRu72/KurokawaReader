@@ -48,7 +48,7 @@ export function kindOf(w: Pick<Work, 'format'>, r: Related): Tie {
 export async function moreLike(w: Work, net?: Net): Promise<Work[]> {
   if (!w.ids.al) return []; const id = w.ids.al;
   const raw = await kept(`al:rec:${id}`, 7, async () => {
-    const d = await gql<{ Media: { recommendations?: { nodes?: ({ rating?: number | null; mediaRecommendation?: (AlMedia & { type?: string }) | null } | null)[] | null } | null } | null }>(`query ($id: Int) { Media(id: $id, type: MANGA) { recommendations(perPage: 24, sort: [RATING_DESC]) { nodes { rating mediaRecommendation { type ${CARD} } } } } }`, { id }, true, false, net);
+    const d = await gql<{ Media: { recommendations?: { nodes?: ({ rating?: number | null; mediaRecommendation?: (AlMedia & { type?: string }) | null } | null)[] | null } | null } | null }>(`query ($id: Int) { Media(id: $id, type: MANGA) { recommendations(perPage: 24, sort: [RATING_DESC]) { nodes { rating mediaRecommendation { type ${CARD} } } } } }`, { id }, false, false, net);
     return (d.Media?.recommendations?.nodes ?? []).filter((n) => n?.mediaRecommendation && n.mediaRecommendation.type !== 'ANIME' && (n.rating ?? 1) > 0).map((n) => alFacts(n!.mediaRecommendation!));
   });
   const tied = new Set((w.relations ?? []).map((r) => r.key)); return raw.map(card).filter((c) => c.format !== 'novel' && !tied.has(c.key) && c.key !== w.key && mayShow(c, 'browse'));

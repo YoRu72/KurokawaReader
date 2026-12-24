@@ -19,11 +19,11 @@ import { mangaPrefs, readingLangs } from './prefs';
 import { chance, didWell, wasHere } from './sourceHealth';
 import type { Lang, LibraryEntry } from './types';
 
-type Src = Pick<EngineSource, 'id' | 'lang' | 'version'> & Partial<Pick<EngineSource, 'pkg' | 'home' | 'ownServer' | 'here' | 'known'>>;
+type Src = Pick<EngineSource, 'id' | 'lang' | 'version'> & Partial<Pick<EngineSource, 'pkg' | 'home' | 'ownServer' | 'known'>> & { here?: boolean };
 /** The how-manieth of his languages it is in. One that does not say, or has them all, comes after the first; Infinity: none
  *  of them. */
 export function langAt(s: Pick<EngineSource, 'lang'>, langs: readonly Lang[] = readingLangs()): number { const l = langTag(s.lang); if (l === UNKNOWN || s.lang === 'all') return 1.5; const i = langs.findIndex((x) => langMatch(l, x) > 0); return i < 0 ? Infinity : i + 1; }
-/** Its file is on the device. (The engine says `known` of one that was asked before; `here`, once it does, of every one.) */
+/** Its file is on the device. (The engine says `known` of one that was asked before; no engine says `here` yet, so it is no field of engine.ts.) */
 export const here = (s: Src): boolean => s.here ?? (!!s.known || wasHere(s));
 
 /** How many works of the library stand at each: those he uses. */

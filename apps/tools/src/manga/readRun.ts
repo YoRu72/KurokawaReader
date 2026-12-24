@@ -15,7 +15,7 @@ import { provenWays } from './releaseOrder';
 import { firstAhead, langsOf, lookAhead, onward, placesInOrder, waysToRead, type Around, type Change, type Hole, type Now, type Onward } from './nextUp';
 import { langMatch } from './lang';
 import type { Choice } from './releases';
-import { pageThere, type Reached } from './samePage';
+import { offThere, pageThere, type Reached } from './samePage';
 import type { ChapterKey, ChapterRow, Lang, Release } from './types';
 
 /** One upload of a chapter: its places, and the addresses of its pages at the one used. */
@@ -112,9 +112,14 @@ export class ReadRun {
   /** Opens a chapter, and nothing else is on the screen any more once it is there. False: it could not be had (`cur.why`). */
   async open(row: ChapterRow, ways: Choice[], page: number | 'end' | Reached = 0): Promise<boolean> {
     for (const d of [1, -1] as const) this.drop(d); this.want = 0; this.unread = null; const c = this.make(row, ways); const old = this.chapters; this.opening?.stop.abort(); this.opening = c;
-    await this.load(c); if (this.closed || this.opening !== c) return false; this.opening = null; if (c.state !== 'ready') { this.unread = c; return false; } this.unread = null;
-    this.chapters = [c]; this.source.set([c.pages!]); for (const x of old) this.shut(x); this.cur = c; const n = c.pages!.pages.length; this.page = page === 'end' ? n - 1 : typeof page === 'object' ? pageThere(page, n, c.file?.releaseId ?? c.way.releases[0]?.id) : Math.max(0, Math.min(n - 1, page)); c.pages!.look(this.page); this.host.run(); return true;
+    await this.load(c); if (this.closed || this.opening !== c) return false; if (c.state !== 'ready') { this.opening = null; this.unread = c; return false; } this.unread = null;
+    const n = c.pages!.pages.length, id = c.file?.releaseId ?? c.way.releases[0]?.id, at = page === 'end' ? n - 1 : typeof page === 'object' ? pageThere(page, n, id) : Math.max(0, Math.min(n - 1, page)), off = typeof page === 'object' ? offThere(page, n, id) : 0; c.pages!.look(at);
+    // (A place within a tall picture is found once its height is known: with one guessed, another page would lie there.)
+    if (off) { const p = c.pages!.pages[at]; if (!(p.width && p.height)) await Promise.race([p.blob().then(() => undefined, () => undefined), new Promise<void>((r) => { setTimeout(r, 4000); })]); if (this.closed || this.opening !== c) return false; this.off = p.width && p.height ? off : 0; } else this.off = 0;
+    this.opening = null; this.chapters = [c]; this.source.set([c.pages!]); for (const x of old) this.shut(x); this.cur = c; this.page = at; this.host.run(); return true;
   }
+  /** Where in that page (a strip) the chapter just opened begins. */
+  off = 0;
   opening: RunChapter | null = null;
   /** The chapter that could not be opened, and why. */
   unread: RunChapter | null = null;

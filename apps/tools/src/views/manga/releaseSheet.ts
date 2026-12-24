@@ -7,13 +7,14 @@ import type { FeedSource } from '../../manga/chapterFeed';
 import type { ChapterTable } from '../../manga/chapters';
 import { addJobs, planOf } from '../../manga/jobs';
 import { langMatch, langTag } from '../../manga/lang';
+import { isRaw } from '../../manga/raw';
 import { groupKey, type Choice } from '../../manga/releases';
 import type { ChapterRow, Lang, Work } from '../../manga/types';
 import { preferUncensored, prefersUncensored } from '../../manga/workStore';
 import { ranked, uploadsOf, type LangSpan, type Mirrors, type Spot, type Taste, type Upload } from '../../manga/workRows';
 import { partHead } from './partUi';
 import { bdiLang, face, iso, nPages, num, openBook, spanText, switchRow, type Key } from './workUi';
-import { tagRow, tagsOf } from './verTagRow';
+import { rawTag, tagRow, tagsOf } from './verTagRow';
 
 export interface PanelNow {
   work: Work; title: string; table: ChapterTable; mirrors: Mirrors; sources: ReadonlyMap<string, FeedSource>; taste: Taste;
@@ -57,7 +58,7 @@ export class ReleasePanel {
     const y = this.el.scrollTop, had = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-at]')?.dataset.at;
     const chosen = this.chosen(), several = chosen ? chosen.upload.groups.length > 0 && now.groupsIn(chosen.upload.lang) > 1 : false; const always = !!chosen && !!now.taste.groups?.some((g) => chosen.upload.groups.some((x) => groupKey([x]) === groupKey([g])));
     this.el.replaceChildren(
-      langs.length > 1 || (langs.length === 1 && !this.inline) ? h('div', { class: 'mw-lchips', role: 'group' }, ...langs.map((l) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(l.lang === this.lang), 'data-at': `l${l.lang}`, onclick: again(() => { this.lang = l.lang; this.up = this.from = ''; }) }, bdiLang(l.lang), h('small', null, num(l.n))))) : '',
+      langs.length > 1 || (langs.length === 1 && !this.inline) ? h('div', { class: 'mw-lchips', role: 'group' }, ...langs.map((l) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(l.lang === this.lang), 'data-at': `l${l.lang}`, onclick: again(() => { this.lang = l.lang; this.up = this.from = ''; }) }, bdiLang(l.lang), isRaw(l.lang, now.work) ? rawTag(l.lang) : null, h('small', null, num(l.n))))) : '',
       h('div', { class: 'mw-ups' }, ...this.uploads.map((u) => this.card(u, now, names, again))),
       h('div', { class: 'mw-sws' },
         this.inline ? '' : switchRow(t('mwBest'), t('mwBestNote'), now.auto, (on) => { this.o.setAuto(on); this.draw(); }),
@@ -78,7 +79,7 @@ export class ReleasePanel {
     const badge = (s: string, cls = ''): HTMLElement => h('span', { class: `mw-badge ${cls}` }, s); const pick = (id: string) => again(() => { this.up = u.key; this.from = id; });
     const dot = (is: boolean): HTMLElement => h('i', { class: 'mw-radio', 'aria-hidden': 'true' }, is ? icon('check') : '');
     const head = h('button', { type: 'button', class: 'mw-up-head', 'data-at': `u${u.key}`, ...(one ? { role: 'radio', 'aria-checked': String(on) } : { 'aria-expanded': String(on) }), onclick: pick(u.spots[0].sourceId) },
-      one ? face(first) : null, h('span', { class: 'grow mw-two' }, h('span', { class: 'mw-up-name' }, h('b', { dir: 'auto' }, lead), wasLast && this.uploads.length > 1 ? badge(t('mwLastUsed')) : null, u.version && u.version > 1 ? badge(`v${num(u.version)}`) : null, tagRow(tags)), sub ? h('small', null, sub) : null), one ? dot(on) : on ? null : icon('chevronDown'));
+      one ? face(first) : null, h('span', { class: 'grow mw-two' }, h('span', { class: 'mw-up-name' }, h('b', { dir: 'auto' }, lead), wasLast && this.uploads.length > 1 ? badge(t('mwLastUsed')) : null, u.version && u.version > 1 ? badge(`v${num(u.version)}`) : null, tagRow(tags, u.lang)), sub ? h('small', null, sub) : null), one ? dot(on) : on ? null : icon('chevronDown'));
     const look = u.access === 'open' ? iconButton('images', t('pkOpenOf', { x: iso(lead) }), () => this.o.peek(this.row!, (on && u.spots.find((s) => s.sourceId === this.from)) || u.spots[0], u, this.uploads)) : null; if (look) look.dataset.at = `p${u.key}`;
     const card = h('div', { class: `mw-up ${on ? 'on' : ''}` }, h('div', { class: 'mw-up-top' }, head, look)); if (one || !on) return card;
     card.append(h('div', { class: 'mw-spots', role: 'radiogroup', 'aria-label': lead }, ...u.spots.map((s) => { const n = names(s.sourceId), sp = this.inline ? undefined : now.span(s.sourceId, u.lang), is = this.from ? s.sourceId === this.from : s === u.spots[0];

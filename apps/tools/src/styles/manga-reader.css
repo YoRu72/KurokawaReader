@@ -62,6 +62,13 @@ input[type='range'].mr-slider:focus-visible { outline: 0; } input[type='range'].
 input[type='range'].mr-slider.up { writing-mode: vertical-lr; direction: ltr; width: 48px; height: auto; flex: 1 1 0; min-height: 0; }
 input[type='range'].mr-slider.up::-webkit-slider-runnable-track { width: 6px; height: auto; background: linear-gradient(to bottom, var(--md-primary) 0 var(--p), color-mix(in srgb, var(--md-on-surface) 26%, transparent) var(--p)); }
 input[type='range'].mr-slider.up::-webkit-slider-thumb { margin: 0 0 0 -7px; }
+/* A web view older than Chrome 119 (told by :user-invalid, new in the same version) lays a slider upright only by its old
+   appearance, whose start is at the foot: turned round, it starts at the top as the pages do. It paints that itself, in the
+   accent's colour, with a knob 16 px wide that heeds no margin: a track as wide has it in the middle. */
+@supports not selector(:user-invalid) {
+  input[type='range'].mr-slider.up { -webkit-appearance: slider-vertical; writing-mode: horizontal-tb; transform: rotate(180deg); accent-color: var(--md-primary); }
+  input[type='range'].mr-slider.up::-webkit-slider-runnable-track { width: 16px; background: none; }
+}
 .mr-root [hidden] { display: none; }
 
 html.pc .mr-top { min-height: 56px; padding-inline: 8px; box-shadow: 0 1px 0 var(--md-outline-variant); background: var(--md-surface-container-low); }

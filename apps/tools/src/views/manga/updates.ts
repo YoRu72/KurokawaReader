@@ -21,7 +21,8 @@ import { onChecks, states } from '../../check/clock';
 import { sayOf } from '../checksCard';
 import { bellItem } from './bellSheet';
 import { DayList } from './dayList';
-import { actMenu, ago, button, chapterName, count, cover, dayTitle, flips, from, iso, isPc, langName, nChapters, num, page, state, titleOpts, waiting, whenBack } from './daysUi';
+import { deleteFiles, sizeOf } from './downloadsGone';
+import { actMenu, ago, type Act, button, chapterName, count, cover, dayTitle, flips, from, iso, isPc, langName, nChapters, num, page, state, titleOpts, waiting, whenBack } from './daysUi';
 import { nParts, partNth } from './partUi';
 import { newWorksRow } from './person';
 import { leftWords } from './leftWords';
@@ -70,10 +71,12 @@ export function render(host: HTMLElement): () => void {
   /** Downloads a chapter, or says how far it is; what is there already is only told. */
   function dl(x: UpdateLine, items: UpdateItem[], label: string): HTMLElement {
     const left = items.filter((i) => !jobFor(x.work, i.row.k, i.row.l)); if (left.length) return h('button', { type: 'button', class: 'icon-btn mgd-dl', 'aria-label': `${t('mgdDownload')}: ${label}`, title: t('mgdDownload'), onclick: () => void download(x, left) }, icon('download'));
-    const jobs = items.map((i) => jobFor(x.work, i.row.k, i.row.l)!); if (jobs.every((j) => j.stage === 'ready')) return h('span', { class: 'mgd-dl done', role: 'img', 'aria-label': t('mgdDownloaded'), title: t('mgdDownloaded') }, icon('check'));
+    const jobs = items.map((i) => jobFor(x.work, i.row.k, i.row.l)!); if (jobs.every((j) => j.stage === 'ready')) return h('button', { type: 'button', class: 'icon-btn mgd-dl done', 'aria-label': `${t('mgdDownloaded')}: ${label}`, title: t('mgdDownloaded'), 'aria-haspopup': 'menu', onclick: (e: Event) => actMenu(label, [dropAct(jobs)], pc ? e : undefined) }, icon('check'));
     const part = jobs.reduce((s, j) => s + (j.stage === 'ready' ? 1 : j.total ? j.done / j.total : 0), 0) / jobs.length;
     return h('button', { type: 'button', class: 'icon-btn mgd-dl busy', style: { '--part': `${Math.round(part * 100)}%` }, 'aria-label': t('mgdInDownloads'), title: t('mgdInDownloads'), onclick: () => navigate('/manga/downloads') }, icon('arrowDown'));
   }
+  /** Their files deleted, after this one more tap. */
+  const dropAct = (jobs: MangaJob[]): Act => ({ icon: 'trash', label: t(jobs.length > 1 ? 'mwDlDeleteAll' : 'mwDlDelete'), end: sizeOf(jobs), danger: true, run: () => deleteFiles(jobs, UPDATES) });
   function row(x: UpdateLine): HTMLElement {
     const i = next(x), many = x.items.length > 1, open = opened.has(x.key), done = !x.unread.length, words = chaptersOf(x); const group = i.row.g?.[0];
     const pic = h('button', { type: 'button', class: 'mgd-pic', 'aria-label': t('mgdOpenNamed', { name: iso(x.title) }), title: pc ? t('mgdOpen') : null, onclick: () => openWork(x.work.key, x.work) }, cover(x.work, x.title));
@@ -92,11 +95,11 @@ export function render(host: HTMLElement): () => void {
     return h('div', { class: `mgd-l${i.read ? ' ended' : ''}` }, h('button', { type: 'button', class: 'mgd-lgo', onclick: () => read(x, i) }, h('span', { class: 'mgd-cut' }, name, title ? [' · ', h('bdi', null, title)] : null), under.length ? h('small', { class: 'mgd-cut' }, ...under.flatMap((s, k) => [k ? ' · ' : null, h('bdi', null, s)])) : null), dl(x, [i], name));
   };
   function menu(x: UpdateLine, e: Event): void {
-    const i = next(x), left = (x.unread.length ? x.unread : x.items).filter((c) => !jobFor(x.work, c.row.k, c.row.l)), done = !x.unread.length; const top = h('div', { class: 'mgd-row still' }, h('span', { class: 'mgd-pic' }, cover(x.work, x.title)), h('span', { class: 'mgd-text' }, h('b', { class: 'mgd-title', dir: 'auto' }, x.title), h('span', { class: 'mgd-line' }, chaptersOf(x)), from(i.row.s, i.row.l)));
+    const i = next(x), left = (x.unread.length ? x.unread : x.items).filter((c) => !jobFor(x.work, c.row.k, c.row.l)), done = !x.unread.length, kept = x.items.map((c) => jobFor(x.work, c.row.k, c.row.l)).filter((j): j is MangaJob => j?.stage === 'ready'); const top = h('div', { class: 'mgd-row still' }, h('span', { class: 'mgd-pic' }, cover(x.work, x.title)), h('span', { class: 'mgd-text' }, h('b', { class: 'mgd-title', dir: 'auto' }, x.title), h('span', { class: 'mgd-line' }, chaptersOf(x)), from(i.row.s, i.row.l)));
     actMenu(x.title, [
       { icon: 'play', label: t('mgdReadNamed', { c: chapterName(i.row, x.work) }), run: () => read(x, i) }, { icon: 'library', label: t('mgdOpen'), run: () => openWork(x.work.key, x.work) },
       left.length > 0 && { icon: 'download', label: t('mgdDownload'), end: left.length > 1 ? num(left.length) : undefined, run: () => void download(x, left) },
-      !!libraryEntry(x.work.key) && { icon: done ? 'undo' : 'check', label: t(done ? 'mgdMarkUnread' : 'mgdMarkRead'), end: (done ? x.items : x.unread).length > 1 ? num((done ? x.items : x.unread).length) : undefined, run: () => mark(x, done ? x.items : x.unread, !done) }, !!libraryEntry(x.work.key) && bellItem(x.work, x.title, infos.get(x.work.key) ?? {}, (i) => { infos = new Map(infos).set(x.work.key, i); }), ...ageActs(x.work),
+      !!libraryEntry(x.work.key) && { icon: done ? 'undo' : 'check', label: t(done ? 'mgdMarkUnread' : 'mgdMarkRead'), end: (done ? x.items : x.unread).length > 1 ? num((done ? x.items : x.unread).length) : undefined, run: () => mark(x, done ? x.items : x.unread, !done) }, !!libraryEntry(x.work.key) && bellItem(x.work, x.title, infos.get(x.work.key) ?? {}, (i) => { infos = new Map(infos).set(x.work.key, i); }), ...ageActs(x.work), kept.length > 0 && dropAct(kept),
     ], pc ? e : undefined, top);
   }
 

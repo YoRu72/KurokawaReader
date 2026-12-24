@@ -4,7 +4,6 @@
 // time the section is opened, while one looks around: a line says how far it is. The pages are modules of their own,
 // loaded when they are opened.
 import { t } from '../i18n';
-import { linked } from '../anilist';
 import { back, navigate } from '../router';
 import { fadeEdges, h, icon, iconButton } from '../ui/dom';
 import { mangaEngine, type MangaEngine } from '../manga/engine';
@@ -62,9 +61,6 @@ function reposCard(): HTMLElement | null {
     h('button', { type: 'button', class: 'btn tonal', onclick: () => { done(); navigate(isPc() ? '/manga/extensions' : '/manga/extensions/repos'); } }, t('mangaSeeRepos')), h('button', { type: 'button', class: 'btn text', onclick: done }, t('mgsGotIt')))); return el;
 }
 
-/** His AniList list looked at now and then: what was read elsewhere is marked here. */
-let pulled = 0; const pull = (): void => { if (!linked() || Date.now() - pulled < 300_000) return; pulled = Date.now(); void import('../manga/sync').then((m) => m.pullList()).catch(() => { pulled = 0; }); };
-
 /* ---------- the search field ---------- */
 function searchField(pc: boolean): { el: HTMLElement; field: Field } {
   const input = h('input', { type: 'search', class: pc ? 'dc-search-input' : 'mgs-q', placeholder: t('mgsField'), 'aria-label': t('mgsField'), dir: 'auto', enterkeyhint: 'search', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }) as HTMLInputElement; const field: Field = { input };
@@ -83,7 +79,7 @@ const placesMenu = (e: Event, skip: string[] = []): void => actMenu(t('navManga'
 /** A tab of the section, its search, or one of its pages. */
 export function mangaView(page = 'discover', at = ''): MangaView {
   styles(); if (PAGES[page] || (page === 'library' && at)) return mangaFull(page, at);
-  const pc = isPc(), search = page === 'search', tab = TABS.find(([k]) => k === page) ?? (search ? undefined : TABS[0]); const { el: line, off: offLine } = engineLine(); void engineReady(); rate(); fill(); pull();
+  const pc = isPc(), search = page === 'search', tab = TABS.find(([k]) => k === page) ?? (search ? undefined : TABS[0]); const { el: line, off: offLine } = engineLine(); void engineReady(); rate(); fill();
   const body = h('div', { class: 'body anime-body', tabindex: '-1' }), find = pc || search ? searchField(pc) : null; let leave: (() => void) | null = null, gone = false;
   const tabs = h('div', { class: `chips filter-chips${pc ? '' : ' one-line tabline mgs-tabs'}`, role: 'group', 'aria-label': t('navManga') }, ...TABS.map(([k, label]) => h('button', { type: 'button', class: `chip${tab?.[0] === k ? ' on' : ''}`, 'data-tab': k, 'aria-pressed': String(tab?.[0] === k), onclick: () => { if (tab?.[0] === k && !at) body.scrollTo({ top: 0, behavior: 'smooth' }); else navigate(`/manga/${k}`, true); } }, t(label))), pc ? find!.el : null);
   const more = iconButton('more', t('more'), (e) => placesMenu(e, pc ? ['history', 'upcoming'] : [])); more.setAttribute('aria-haspopup', 'menu');

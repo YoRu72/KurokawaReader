@@ -38,6 +38,7 @@ import { choicesOf, type Choice } from '../../manga/releases';
 import { chapterFinished } from '../../manga/sync';
 import { shownTitle } from '../../manga/titles';
 import type { ChapterTable } from '../../manga/chapters';
+import { isRaw } from '../../manga/raw';
 import type { ChapterKey, ChapterRow, Lang, Release, Work } from '../../manga/types';
 import { unwish, watched, wishFor, type Wish } from '../../manga/updates';
 import { mirrorsOf, uploadsIn, uploadsOf, withoutGroups, type Mirrors, type Spot, type Upload } from '../../manga/workRows';
@@ -62,6 +63,8 @@ export const readAddress = (o: ReadAt): string => { const q = new URLSearchParam
 let now: Reader | null = null;
 /** Opens a chapter over the page one is on: going back leads there again. */
 export function openReader(o: ReadAt): void { now?.close(); now = new Reader(o); }
+/** Whether the reader has this chapter open now (or one next to it already): its file is not deleted under him. */
+export const isOpen = (work: string, chapter: ChapterKey): boolean => !!now?.holds(work, chapter);
 /** The reader at an address of its own (#/manga/read/<work>/<chapter>?release=…&page=…). */
 export function render(host: HTMLElement, at = ''): () => void {
   const [path, query = ''] = (at || location.hash.replace(/^#\/?(?:manga\/)?/, '')).split('?'), [work = '', chapter = ''] = path.replace(/^\/?(?:read\/)?/, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } }); const q = new URLSearchParams(query), page = q.get('page');
@@ -239,7 +242,7 @@ class Reader {
   /** The chapters on the screen are others now. */
   private changed(): void {
     const run = this.run!, jump = this.jump, c = run.cur, page = run.page; this.jump = false; if (!c) return; if (!this.viewer) { void this.first(); return; }
-    this.quiet++; try { this.viewer.refresh(); if (jump) this.viewer.goTo(run.indexOf(c, page)); } finally { this.quiet--; }
+    this.quiet++; try { this.viewer.refresh(); if (jump) this.viewer.goTo(run.indexOf(c, page), run.off); } finally { this.quiet--; }
     if (jump) { this.unlay(); this.seen(true); } this.draw();
   }
   private starting = false;
@@ -258,7 +261,7 @@ class Reader {
         get room() { return self.room; }, onChange: ({ passed }) => { if (this.quiet) return; /* (Told when the slide has ended: every page turned past meanwhile counts as read, in its order.) */ for (const x of passed) this.run!.seen(x.pages, x.kind); this.seen(); }, failed: (page, retry, why) => this.lostPage(page, retry, why), onBackground: (edge) => { this.edge = edge === 'white' ? 'white' : edge === 'black' ? 'black' : this.edge; this.colour(); },
         onEdge: (dir) => run.step(dir), onMenu: () => { if (this.zonesOff) this.zonesOff(); else this.showBars(!this.bars); }, onLongPress: (x) => this.menu(x),
       }, this.mode, optionsOf(this.mode, p, this.own));
-      this.viewer.goTo(run.indexOf(run.cur, run.page));
+      this.viewer.goTo(run.indexOf(run.cur, run.page), run.off);
     } finally { this.quiet--; }
     (window as unknown as { __ktReader?: unknown }).__ktReader = { viewer: this.viewer, run, reader: this, prefs: readerPrefs, mode: () => this.mode };
     this.unlay(); if (this.phone) this.showBars(false); this.fit(); this.clock.turn(); this.awake(); this.seen(true); this.last(run.cur);
@@ -347,9 +350,9 @@ class Reader {
    *  the history is written every few seconds and when a chapter, or the reader, is left. */
   private note(how: 'turn' | 'now' | 'leave' = 'turn'): void {
     clearTimeout(this.noteTimer); const at = Date.now(); if (how === 'turn' && at - this.noted < 400) { this.noteTimer = window.setTimeout(() => this.note('now'), 400 - (at - this.noted)); return; }
-    const c = this.run?.cur, w = this.work; if (!c?.pages || !w || c.back || !this.viewer) return; const releaseId = c.way.releases[0].id; if (this.hidden(c)) return; const page = this.run!.page, pages = c.pages.pages.length; this.noted = at;
-    if (!c.done) savePlace(w, c.row, { releaseId, page, pages }); if ((page + 1) / pages > 0.25) this.fetchNext(c); if (how !== 'leave' && at - this.histAt < 5000) return; this.histAt = at;
-    quietly(noteReading(w, { key: c.row.key, number: c.row.number, title: c.row.title, lang: c.way.lang, releaseId, page, pages, seconds: this.clock.take(), ...(c.done ? { done: true } : {}) }));
+    const c = this.run?.cur, w = this.work; if (!c?.pages || !w || c.back || !this.viewer) return; const releaseId = c.way.releases[0].id; if (this.hidden(c)) return; const page = this.run!.page, pages = c.pages.pages.length, off = this.viewer.offset(); this.noted = at;
+    if (!c.done) savePlace(w, c.row, { releaseId, page, pages, off }); if ((page + 1) / pages > 0.25) this.fetchNext(c); if (how !== 'leave' && at - this.histAt < 5000) return; this.histAt = at;
+    quietly(noteReading(w, { key: c.row.key, number: c.row.number, title: c.row.title, lang: c.way.lang, releaseId, page, pages, off, seconds: this.clock.take(), ...(c.done ? { done: true } : {}) }));
   }
   /** The chapters after this one put in the downloads, when he wants that: once for a chapter, and again when all are listed. */
   private nextOf = '';
@@ -367,7 +370,7 @@ class Reader {
     const b = this.b, say = (k: string, el: HTMLButtonElement): HTMLButtonElement => (b[k] = el); const pc = isPc();
     const title = h('button', { type: 'button', class: 'mr-title', onclick: () => this.releases() }, this.titleEl, this.subEl);
     this.top = h('header', { class: 'mr-top' }, btn('back', t('back'), () => this.close(), 'mr-back'), title, ...(pc ? [h('span', { class: 'mr-gap' }), say('pairs', btn('pairs', t('mrTwo'), () => this.pairs())), say('crop', btn('crop', t('mrTrim'), () => this.crop()))] : []), say('mark', btn('mark', t('mrMark'), () => this.mark())), ...(pc ? [say('set', btn('tune', t('settings'), () => this.show('set'))), say('list', btn('list', t('mrChapters'), () => this.show('list')))] : []), say('more', btn('more', t('more'), (e) => this.more(e))));
-    const slider = (up = false): HTMLInputElement => { const s = h('input', { type: 'range', class: `mr-slider ${up ? 'up' : ''}`, min: '1', max: '1', step: '1', value: '1', 'aria-label': t('mrPageOfChapter') }) as HTMLInputElement; s.addEventListener('input', () => this.slide(s)); this.sliders.push(s); return s; };
+    const slider = (up = false): HTMLInputElement => { const s = h('input', { type: 'range', class: `mr-slider ${up ? 'up' : ''}`, min: '1', max: '1', step: '1', value: '1', 'aria-label': t('mrPageOfChapter') }) as HTMLInputElement; s.addEventListener('input', () => this.slide(s)); s.addEventListener('change', () => this.slid()); this.sliders.push(s); return s; };
     const n = (): HTMLElement => { const x = h('span', { class: 'mr-n' }); this.nums.push(x); return x; };
     const tool = (k: string, ic: string, label: Key, run: () => void): HTMLElement => say(k, h('button', { type: 'button', 'data-g': ic, onclick: run }, glyph(ic), h('span', null, t(label))) as HTMLButtonElement);
     this.foot = h('footer', { class: 'mr-foot' }, h('div', { class: 'mr-seek' }, say('left', btn('skipL', '', () => this.sibling(this.mode === 2 ? 1 : -1))), h('div', { class: 'mr-pill' }, n(), slider(), n()), say('right', btn('skipR', '', () => this.sibling(this.mode === 2 ? -1 : 1)))),
@@ -382,8 +385,19 @@ class Reader {
   private volKeys = false;
   /** The page's number, there while the bars are away. */
   private number(): void { this.pnum.hidden = this.bars || !readerPrefs().number || !!this.zonesOff || this.viewer?.itemKind !== 'page' || !this.lay.hidden || !this.run?.cur?.pages; }
-  private slideTimer = 0;
-  private slide(s: HTMLInputElement): void { const c = this.run?.cur, page = Number(s.value) - 1; if (!c?.pages || !this.viewer) return; this.fill(s, page + 1, c.pages.pages.length); if (this.slideTimer) return; this.slideTimer = window.setTimeout(() => { this.slideTimer = 0; const x = this.run?.cur; if (x) this.viewer?.goTo(this.run!.indexOf(x, Number(s.value) - 1)); }, 60); }
+  private slideTimer = 0; private sliding: HTMLInputElement | null = null;
+  /** The slider under a finger: the number goes along, and the page is gone to where it is let go, or rests a moment. (Every page
+   *  passed on the way was asked for before, and given up again.) */
+  private slide(s: HTMLInputElement): void {
+    const all = this.run?.cur?.pages?.pages.length; if (!all || !this.viewer) return; this.sliding = s; this.seek(Number(s.value), num(Number(s.value)), all);
+    clearTimeout(this.slideTimer); this.slideTimer = window.setTimeout(() => this.slid(), 200);
+  }
+  private slid(): void { clearTimeout(this.slideTimer); this.slideTimer = 0; const s = this.sliding, c = this.run?.cur; this.sliding = null; if (!s || this.closed || !c?.pages || !this.viewer) return; this.viewer.goTo(this.run!.indexOf(c, Number(s.value) - 1)); this.where(); }
+  /** The sliders and the numbers beside them. */
+  private seek(at: number, label: string, all: number): void {
+    const rtl = this.mode === 2; this.sliders.forEach((s) => { s.max = String(all); s.disabled = all < 2; if (!s.classList.contains('up')) s.dir = rtl ? 'rtl' : 'ltr'; if (s !== this.sliding) s.value = String(at); this.fill(s, at, all); s.setAttribute('aria-valuetext', t('mrPageOf', { n: label, all: num(all) })); });
+    const [a, z, up, dn] = this.nums; setText(a, rtl ? num(all) : label); setText(z, rtl ? label : num(all)); setText(up, label); setText(dn, num(all));
+  }
   private fill(s: HTMLInputElement, v: number, max: number): void { s.style.setProperty('--p', `${max > 1 ? ((v - 1) / (max - 1)) * 100 : 100}%`); }
   /** The chapter beside this one, at its first page. */
   private sibling(dir: 1 | -1): void {
@@ -406,9 +420,8 @@ class Reader {
     const name = chapterName(c.row); if (this.titleEl.textContent !== name) this.titleEl.textContent = name; const own = c.file ? t('mrOnDevice') : this.from(c), sub = [own, langName(c.way.lang), groupsLine(c.way.groups, own), this.hidden(c) ? '~' : ''].join('|');
     if (this.subEl.dataset.k !== sub) { this.subEl.dataset.k = sub; const f = this.table.faces.get(run!.sourceOf(c) ?? ''); this.subEl.replaceChildren(...(this.hidden(c) ? [glyph('mask')] : []), c.file ? glyph('download') : face(f ?? { name: own || '?' }), h('span', null, lines(own && iso(own), langFact(c.way.lang), groupsLine(c.way.groups, own)))); this.subEl.parentElement!.setAttribute('aria-label', `${name}, ${own}, ${langName(c.way.lang)}. ${t('mrWays')}`); }
     setGlyph(b.mark, this.isMarked(c.row) ? 'markOn' : 'mark'); b.mark.setAttribute('aria-pressed', String(this.isMarked(c.row)));
-    const all = c.pages.pages.length, shown = (this.viewer?.pagesShown ?? []).map((i) => run!.source.pages[i]).filter((x) => x?.chapter === c.no).map((x) => x.at + 1), at = shown.length ? Math.max(...shown) : run!.page + 1, label = shown.length > 1 ? `${num(Math.min(...shown))}–${num(at)}` : num(at), rtl = this.mode === 2;
-    this.sliders.forEach((s) => { s.max = String(all); s.disabled = all < 2; if (!s.classList.contains('up')) s.dir = rtl ? 'rtl' : 'ltr'; if (document.activeElement !== s || !this.slideTimer) { s.value = String(at); this.fill(s, at, all); } s.setAttribute('aria-valuetext', t('mrPageOf', { n: label, all: num(all) })); });
-    const [a, z, up, dn] = this.nums; setText(a, rtl ? num(all) : label); setText(z, rtl ? label : num(all)); setText(up, label); setText(dn, num(all));
+    const all = c.pages.pages.length, shown = (this.viewer?.pagesShown ?? []).map((i) => run!.source.pages[i]).filter((x) => x?.chapter === c.no).map((x) => x.at + 1), at = shown.length ? Math.max(...shown) : run!.page + 1, label = shown.length > 1 ? `${num(Math.min(...shown))}–${num(at)}` : num(at);
+    if (!this.sliding) this.seek(at, label, all);
     this.number(); setText(this.pnum, `${label} / ${num(all)}`);
   }
   private tipTimer = 0;
@@ -479,7 +492,7 @@ class Reader {
     // (Asked for every row of a list of a thousand: the marks and the files are looked up once for all of them.)
     const w = this.work, run = this.run; let marks = marksFor(w, this.rows), files = new Map<string, MangaJob[]>(); const look = (): void => { marks = marksFor(w, this.rows); files = new Map(); for (const j of jobsOf(w)) { const l = files.get(j.chapterKey); if (l) l.push(j); else files.set(j.chapterKey, [j]); } };
     const list = new ChapterList({
-      rows: () => this.rows.rows, volumes: () => this.rows.volumes, faces: this.table.faces, now: () => (run.cur ? { key: run.cur.row.key, lang: run.cur.way.lang, page: run.page, pages: run.cur.pages?.pages.length ?? 0 } : null), langs: () => this.langs(),
+      rows: () => this.rows.rows, volumes: () => this.rows.volumes, faces: this.table.faces, now: () => (run.cur ? { key: run.cur.row.key, lang: run.cur.way.lang, page: run.page, pages: run.cur.pages?.pages.length ?? 0 } : null), langs: () => this.langs(), raw: (l) => isRaw(l, w),
       look, read: (r) => marks.isRead(r), marked: (r) => this.isMarked(r), canKeep: () => this.keeps, kept: (r, l) => { const mine = files.get(r.key)?.filter((x) => langMatch(x.release.lang, l) > 0), j = mine?.find((x) => x.stage === 'ready') ?? mine?.[0]; return !j ? null : j.stage === 'ready' ? 'ready' : j.total ? j.done / j.total : 0; },
       keep: (r, l) => { const plan = planOf(w, this.rows, [r], { title: shownTitle(w), prefs: { ...habitOf(w), lang: l } }); if (!plan.jobs.length) { toast(t('mrNoWays'), 'error'); return; } void addJobs(plan.jobs).then(() => this.soon()).catch(() => toast(t('mrPageFailed'), 'error')); },
       open: (r, l) => this.pickRow(r, l), releases: () => this.releases(), peek: (r, l) => this.peek(r, l),
@@ -574,6 +587,8 @@ class Reader {
     if (did) { e.preventDefault(); e.stopImmediatePropagation(); }
   };
 
+  /** (The chapters it has at hand, the next one among them.) */
+  holds(work: string, chapter: ChapterKey): boolean { const k = chapter.split('#', 1)[0]; return !this.closed && !!this.work && (this.work.key === work || keysOf(this.work).includes(work)) && !!this.run?.chapters.some((c) => c.row.key.split('#', 1)[0] === k); }
   close(stay = false): void {
     if (this.closed) return; if (this.phone) this.panel?.close(); this.leave(); this.closed = true; this.stopAuto(); for (const x of [this.noteTimer, this.drawTimer, this.sizeTimer, this.tidyTimer, this.tipTimer, this.waitTimer, this.slideTimer, this.askTimer]) clearTimeout(x); this.ask?.close(); const w = this.work; if (w) { for (const c of this.finished) if (!c.back) void finishedReading(w, c.row.key, c.way.lang).catch(() => undefined); }
     this.zonesOff?.(); this.panel?.close(); for (const f of this.offs.splice(0)) f(); this.tipOff?.(); this.viewer?.dispose(); this.run?.dispose(); this.table.dispose(); this.levels?.restore(); if (this.turned) { const p = plug(); if (p?.orientation) quietly(p.orientation({ to: 'auto', release: true })); else (screen.orientation as unknown as { unlock?(): void })?.unlock?.(); }

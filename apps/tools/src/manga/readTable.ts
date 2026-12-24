@@ -35,7 +35,8 @@ export class ReadTable {
     this.work = work; void this.kept(); const engine = engineNow(); if (!engine) { this.done = true; this.tell(); return; }
     // (With a chapter to read already, nobody waits for the rest: but he does who is to choose between them.)
     this.mine = { engine, work, ...(facts?.length ? { facts } : {}), wide: this.o.wide, there: this.o.there, on: (f) => this.take(f), need: () => (this.table.rows.length && !this.o.asks?.() ? 2 : 1) }; this.feed = feedFor(this.mine);
-    this.feed.start().catch((e: unknown) => { this.error = e; this.done = true; this.tell(); }); this.tell();
+    // (A chapter is opened: the extensions are looked through, also where the page of the work does not do that by itself.)
+    const f = this.feed; f.start().then(() => { if (!this.stop.signal.aborted) f.seek(); }, (e: unknown) => { this.error = e; this.done = true; this.tell(); }); this.tell();
   }
   private take(f: Feed): void {
     for (const s of f.sources) this.faces.set(s.source.id, { id: s.source.id, name: s.source.name, lang: s.source.lang, home: s.source.home, ...(s.source.icon ? { icon: s.source.icon } : {}) });

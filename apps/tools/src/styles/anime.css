@@ -383,6 +383,12 @@ html.pc .genre-start { flex-wrap: wrap; overflow-x: visible; }
 .kt-eq { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; height: 170px; margin: 8px 0 14px; direction: ltr; }
 .kt-eq-band { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
 .kt-eq-band input[type=range] { writing-mode: vertical-lr; direction: rtl; width: 28px; flex: 1; min-height: 0; }
+/* (A web view older than Chrome 119, told by :user-invalid, new in the same version: upright only by the old appearance, low at the foot as here, painted by the web view.) */
+@supports not selector(:user-invalid) {
+  .kt-eq-band input[type=range] { -webkit-appearance: slider-vertical; writing-mode: horizontal-tb; }
+  .kt-eq-band input[type=range]::-webkit-slider-runnable-track { width: 16px; height: auto; background: none; }
+  .kt-eq-band input[type=range]::-webkit-slider-thumb { box-shadow: none; }
+}
 .kt-eq-band small { font-size: 12px; opacity: .8; }
 .kt-eq-band .kt-eq-val { font-size: 11px; font-variant-numeric: tabular-nums; opacity: 1; white-space: nowrap; }
 .pp-panel { display: flex; flex-direction: column; gap: 8px; }
