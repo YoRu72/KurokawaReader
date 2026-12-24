@@ -16,6 +16,26 @@ adb logcat -G 16M 2>/dev/null || true; adb logcat -c || true
 # (The whole phone's in logcat.txt; in logcat-app.txt what the app's own two processes said, and what the phone said of them.)
 adb logcat -v time > >(tee "$OUT/logcat.txt" | awk '/Start proc [0-9]+:app\.kurokawa\.tools/ { p = $0; sub(/.*Start proc /, "", p); sub(/:.*/, "", p); own[p] = 1 } { q = $0; sub(/^[^(]*\( */, "", q); sub(/\).*/, "", q); if (q in own || /app\.kurokawa\.tools/) { print; fflush() } }' > "$OUT/logcat-app.txt") 2>&1 &
 LP=$!
+# (A phone that stops answering — its log ends in the middle, adb waits for ever —: what the emulator's own process is doing
+# then, once. An app cannot stop a whole phone; without this the rows only say «the app is not running».)
+stuck() {
+  local n=0 P
+  while sleep 12; do
+    if timeout 25 adb shell true >/dev/null 2>&1; then n=0; continue; fi
+    n=$((n + 1)); [ "$n" = 2 ] || continue
+    P=$(pgrep -f 'qemu-system' | head -n 1); {
+      date -u; echo "--- adb"; timeout 5 adb devices; echo "--- memory"; free -m; df -h / | tail -n 1; echo "--- the emulator: ${P:-no process}"
+      if [ -n "$P" ]; then
+        grep -E 'State|VmRSS|Threads' "/proc/$P/status"; top -H -b -n 1 -p "$P" | head -n 40
+        command -v gdb >/dev/null || sudo apt-get install -y -qq gdb >/dev/null 2>&1
+        sudo timeout 150 gdb -p "$P" -batch -ex 'set pagination off' -ex 'thread apply all bt 14' 2>/dev/null
+      fi
+      echo "--- the machine"; sudo dmesg | tail -n 25
+    } > "$OUT/emulator-stuck.txt" 2>&1
+    return
+  done
+}
+stuck & SP=$!
 adb install -r -g "$APK" 2>&1 | tail -n 3 | tee -a "$OUT/device.txt"
 adb shell pm list packages | grep -q "$PKG" || { printf '| | Step | Result | Note | Picture |\n|---|---|---|---|---|\n| | the APK did not install | **not ok** | %s | |\n' "$(tail -n1 "$OUT/device.txt")" > "$OUT/summary.md"; echo 1 > "$OUT/code"; kill $LP; exit 1; }
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
@@ -35,5 +55,5 @@ adb shell dumpsys activity exit-info "$PKG" > "$OUT/processes-ended.txt" 2>&1 ||
 # (The app's own notes of a crash, if any — MainActivity.catchCrashes.)
 # (One string: adb joins its words, and what is after the pipe would run outside the app.)
 adb shell "run-as $PKG sh -c 'ls -R files/packs no_backup 2>/dev/null | head -n 80; cat files/kt/*crash* 2>/dev/null | tail -n 80'" > "$OUT/app-files.txt" 2>&1 || true
-kill $LP 2>/dev/null || true
+kill $LP $SP 2>/dev/null || true
 exit $code
