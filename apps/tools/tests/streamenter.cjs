@@ -106,7 +106,9 @@ const COMBOS = (process.env.ENTER_SIZES || '360,412,1280').split(',').map(Number
     const shot = async (n) => { try { await p.screenshot({ path: path.join(SHOTS, n) }); } catch { /* gone */ } };
     const open = async (fresh) => { if (fresh) { await p.goto('about:blank'); } await p.goto(`${base}#/anime/${ID}`); await p.waitForSelector('.ep-row[data-ep="2"]', { timeout: 15000 }); await p.waitForTimeout(300); };
     const resetEngine = () => p.evaluate(() => { const E = window.__eng; for (const x of E.timers) { clearTimeout(x); clearInterval(x); } E.timers.clear(); E.tasks = []; E.bytes = {}; E.removed = []; E.adds = 0; E.metaMs = 1200; E.failAdd = false; E.failStream = false; try { localStorage.removeItem('kt.stream.made'); } catch { /* none */ } });
-    const watchNow = async () => { await p.click('.ep-row[data-ep="2"] .ep-title'); await p.waitForSelector('.ep-sheet .dest-row.primary'); await p.click('.ep-sheet .dest-row.primary'); };
+    // (Where a row stands on the screen, read before the player hides the page: hidden, it stands nowhere.)
+    const rowAt = () => p.$eval('.ep-row[data-ep="8"]', (e) => Math.round(e.getBoundingClientRect().top)); let rowTop = 0;
+    const watchNow = async () => { await p.click('.ep-row[data-ep="2"] .ep-title'); await p.waitForSelector('.ep-sheet .dest-row.primary'); rowTop = await rowAt(); await p.click('.ep-sheet .dest-row.primary'); };
     const leaveBtn = '.kt-top button[data-icon="back"]';
     const scrolled = async () => { await p.evaluate((sel) => { document.querySelector('.ep-row[data-ep="12"]')?.scrollIntoView({ block: 'end' }); void sel; }, scroller); await p.waitForTimeout(150); return p.$eval(scroller, (e) => e.scrollTop).catch(() => -1); };
     const sheetState = () => p.evaluate(() => { const sh = [...document.querySelectorAll('.sheet')]; const vis = (e) => e.getBoundingClientRect().width > 0; return sh.filter(vis).map((s) => ({ cls: s.className, title: (s.querySelector('.sheet-head, h2, h3') || {}).textContent || '', buttons: [...s.querySelectorAll('.btn')].filter(vis).map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height) }; }) })); });
@@ -119,7 +121,7 @@ const COMBOS = (process.env.ENTER_SIZES || '360,412,1280').split(',').map(Number
       T('the start screen is there at once (the click to the screen)', await until(() => !!document.querySelector('.kt-start'), null, 4000));
       // (Where a row stands on the screen, not the page's scrollTop: the line «1 downloading» comes above the list meanwhile,
       // and the page goes along with it so that nothing moves for the reader. The tap itself may have scrolled the row into view.)
-      const rowAt = () => p.$eval('.ep-row[data-ep="8"]', (e) => Math.round(e.getBoundingClientRect().top)); const top0 = await rowAt();
+      const top0 = rowTop;
       const lat = await p.evaluate(() => window.__t.start - window.__t.click); T(`…within ${Math.round(lat)} ms of the tap (under 700)`, lat > 0 && lat < 700, lat);
       const st = await p.evaluate(() => ({ line: document.querySelector('.kt-start .kt-wait')?.textContent ?? '', title: document.querySelector('.kt-start .kt-title')?.textContent ?? '', back: !!document.querySelector('.kt-start .kt-top button[data-icon="back"]'), cancel: [...document.querySelectorAll('.kt-start-actions .btn')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }), hash: location.hash }));
       T(`the start screen says what it does («${st.line}») and has Back and Cancel at least 40 px high`, st.line.length > 3 && st.back && st.cancel.length === 1 && st.cancel[0][1] >= 40, st);

@@ -15,10 +15,10 @@ const web = http.createServer((req, res) => {
   const f = p.startsWith('/media/') ? path.join(MEDIA, p.slice(7)) : path.join(DIST, p);
   if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
   const size = fs.statSync(f).size; const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || ''); const type = MIME[path.extname(f)] || 'application/octet-stream';
-  // (The look at a link before it plays by itself — streams/preflight.ts — asks for two bytes: no whole size told, else this small clip is a stub.)
-  if (range?.[0] === 'bytes=0-1') { res.writeHead(206, { 'content-type': type, 'content-range': 'bytes 0-1/*', 'content-length': 2 }); fs.createReadStream(f, { start: 0, end: 1 }).pipe(res); return; }
-  if (range) { const a = Number(range[1]), b = range[2] ? Number(range[2]) : size - 1; res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${a}-${b}/${size}`, 'accept-ranges': 'bytes', 'content-length': b - a + 1 }); fs.createReadStream(f, { start: a, end: b }).pipe(res); return; }
-  res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': size }); fs.createReadStream(f).pipe(res);
+  // (The look at a link before it plays by itself — streams/preflight.ts — asks for two bytes: no whole size told, else this small clip is a stub; nor kept by the browser, which would tell it.)
+  if (range?.[0] === 'bytes=0-1') { res.writeHead(206, { 'content-type': type, 'content-range': 'bytes 0-1/*', 'cache-control': 'no-store', 'content-length': 2 }); fs.createReadStream(f, { start: 0, end: 1 }).pipe(res); return; }
+  if (range) { const a = Number(range[1]), b = range[2] ? Number(range[2]) : size - 1; res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${a}-${b}/${size}`, 'accept-ranges': 'bytes', 'cache-control': 'no-store', 'content-length': b - a + 1 }); fs.createReadStream(f, { start: a, end: b }).pipe(res); return; }
+  res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-store', 'content-length': size }); fs.createReadStream(f).pipe(res);
 });
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
@@ -36,7 +36,7 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
     if (u.host === 'good.example.test') {
       if (path_.endsWith('/manifest.json')) return r.fulfill({ headers: cors, json: { id: 'test.good', name: 'Good source', version: '1.0.0', resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [] } });
       const m = /\/stream\/series\/tt0000888:(\d+):(\d+)\.json$/.exec(path_);
-      if (m) { asked.push(Number(m[2])); return r.fulfill({ headers: cors, json: { streams: [{ name: 'Good 1080p', title: `Show S01E0${m[2]} 1080p WEB`, behaviorHints: { videoSize: 700000 }, url: `${BASE}/media/ep.webm?e=${m[2]}` }] } }); }
+      if (m) { asked.push(Number(m[2])); return r.fulfill({ headers: cors, json: { streams: [{ name: 'Good 1080p', title: `Show S01E0${m[2]} 1080p WEB`, url: `${BASE}/media/ep.webm?e=${m[2]}` }] } }); }
       return r.fulfill({ headers: cors, json: { streams: [] } });
     }
     if (/\/meta\/series\/tt0000888\.json$/.test(u.pathname)) return r.fulfill({ headers: cors, json: { meta: { id: 'tt0000888', imdb_id: 'tt0000888', type: 'series', name: 'Test Show', genres: ['Drama'], year: '2020–', videos: [1, 2, 3].map((e) => ({ id: `tt0000888:1:${e}`, season: 1, episode: e, name: `Part ${e}`, released: `2020-01-0${e}T00:00:00.000Z` })) } } });
@@ -114,7 +114,7 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   ok('a tap on the card (off its buttons) stops the countdown; the card stays', !!tapped && tapped.stopped && tapped.count === true, tapped);
   await p.keyboard.press('Escape'); await sleep(400);
   ok('Esc puts the card away; the player stays', !(await p.$('.kt-next')) && !!(await p.$('.kt-player')), { asked });
-  const nextBtn = (act) => p.evaluate((a) => { const b = [...document.querySelectorAll('.kt-bottom button')].find((x) => x.getAttribute('aria-label') === 'Next episode'); if (b && a) b.click(); return b ? !b.hidden : null; }, act);
+  const nextBtn = (act) => p.evaluate((a) => { const b = [...document.querySelectorAll('.kt-ctr button, .kt-bottom button')].find((x) => x.getAttribute('aria-label') === 'Next episode'); if (b && a) b.click(); return b ? !b.hidden : null; }, act);
   await nextBtn(true);
   ok('the card closed, the controls\' «Next episode» still plays the next one', await playing(2), { asked });
   await leave();

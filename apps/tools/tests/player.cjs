@@ -141,7 +141,8 @@ const serve = () => http.createServer((req, res) => {
     const dur = out ? Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(MEDIA, out)]).toString()) : 0;
     check('saved in the clips folder, named by its range', !!out && (await p.evaluate(() => window.__scanned)) === `/sdcard/Movies/KUROKAWACLIPS/${out}`);
     console.log('clip length', dur, 'want', 11 - kf); check('it begins on the keyframe before A: as long as B − that keyframe (not seconds short)', Math.abs(dur - (11 - kf)) < 0.6);
-    check('a pop-up says so, with the clip to open; the notifications too', /Clip saved/.test(toastTxt) && /Open/.test(toastTxt) && (await p.evaluate(() => window.__notes.some((n) => n.done))));
+    // (In front of the app the pop-up tells it: the notice of how far it was goes, no second one comes — notify/notify.ts.)
+    check('a pop-up says so, with the clip to open; the progress notice gone', /Clip saved/.test(toastTxt) && /Open/.test(toastTxt) && (await p.evaluate(() => window.__notes.some((n) => n.gone))));
     if (kf < 6.95) check('…and says where it starts', /starts at 0:0\d/.test(card));
     await p.evaluate(() => { window.__ffOn = false; document.querySelectorAll('.clip-tray').forEach((e) => e.remove()); });
   }
@@ -176,7 +177,7 @@ const serve = () => http.createServer((req, res) => {
   await p.click('.kt-top button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Player settings' }).click(); await p.waitForSelector('.sheet .pp-group');
   const groups = await p.$$eval('.sheet .pp-group > summary', (e) => e.map((x) => x.textContent)); console.log('groups:', groups.join(' | '));
   // (The full-screen clock's own group since the player look options; the decoder's only on a phone.)
-  const wantGroups = ['Appearance', 'Full-screen clock', 'Layout', 'Seek bar', 'Gestures', 'Controls', 'Playback', 'Chapters', 'Subtitles', 'Sound', 'Picture', 'Recovery & stats'];
+  const wantGroups = ['Appearance', 'Full-screen clock', 'Layout', 'Seek bar', 'Gestures', 'Controls', 'Skip silences', 'Playback', 'Chapters', 'Subtitles', 'Sound', 'Picture', 'Recovery & stats'];
   check('the groups of preferences (the decoder\'s too, on a phone)', groups.filter((g) => g !== 'Decoder').join('|') === wantGroups.join('|') && groups.length <= wantGroups.length + 1);
   // A subtitle from a file: a site's .zip (a season — the playing episode's taken), a .gz, and one dropped on the
   // player from the computer.

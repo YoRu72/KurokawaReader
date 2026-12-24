@@ -21,6 +21,7 @@ function wav() {
 }
 const cues = bursts.map((b, i) => ({ start: b.start - 0.25 - SHIFT, end: b.end + 0.3 - SHIFT, text: `Line ${i + 1}` }));
 
+let slowSent = 0;
 (async () => {
   const L = await load(`export * from './player/streamSound'; export * as S from './player/subsync';`); const S = L.S;
   // ---- the arguments
@@ -53,8 +54,9 @@ const cues = bursts.map((b, i) => ({ start: b.start - 0.25 - SHIFT, end: b.end +
     const m0 = /bytes=(\d+)-(\d*)/.exec(req.headers.range || ''); const from = m0 ? +m0[1] : 0; const to = m0 && m0[2] ? +m0[2] : file.length - 1;
     res.writeHead(m0 ? 206 : 200, { 'content-type': 'audio/wav', 'accept-ranges': 'bytes', 'content-length': to - from + 1, ...(m0 ? { 'content-range': `bytes ${from}-${to}/${file.length}` } : {}) });
     let p = from; let open = true; res.on('close', () => { open = false; });
-    // (slow: 40 s of sound at once, then a trickle — the line of a server that holds a second reader back.)
-    const push = () => { if (!open) return; const n = Math.min(to + 1 - p, 32768); if (n <= 0) { res.end(); return; } const more = res.write(file.subarray(p, p + n)); p += n; if (mode === 'slow' && p - from > 40 * RATE * 2) setTimeout(push, 400); else if (mode === 'crawl') setTimeout(push, 300); else if (more) setImmediate(push); else res.once('drain', push); };
+    // (slow: 40 s of sound at once, then a trickle — the line of a server that holds a second reader back; counted over
+    // every request, for a newer ffmpeg asks more than once.)
+    const push = () => { if (!open) return; const n = Math.min(to + 1 - p, 32768); if (n <= 0) { res.end(); return; } const more = res.write(file.subarray(p, p + n)); p += n; if (mode === 'slow') slowSent += n; if (mode === 'slow' && slowSent > 40 * RATE * 2) setTimeout(push, 400); else if (mode === 'crawl') setTimeout(push, 300); else if (more) setImmediate(push); else res.once('drain', push); };
     push();
   }).listen(0); await sleep(50); const url = `http://127.0.0.1:${web.address().port}/v.wav`;
   const jobs = new Map(); let runs = 0, cancels = 0;
@@ -70,7 +72,7 @@ const cues = bursts.map((b, i) => ({ start: b.start - 0.25 - SHIFT, end: b.end +
   mode = '403'; r = await read(); ok('403: ended as a refusal after one request, nothing more asked', r.end === 'refused' && !r.ws.length && runs === 1 && reqs.length === 1, { end: r.end, runs, n: reqs.length });
   mode = 'later'; r = await read(); ok('403 from the second stretch on: ended there, the first one kept', r.end === 'refused' && r.ws.length === 1 && runs === 2, { end: r.end, n: r.ws.length, runs });
   mode = 'ok'; r = await read({ audio: 3, windows: windows.slice(0, 1) }); ok('a sound track the link does not have → the one it has, in the same ask', r.end === 'done' && r.ws.length === 1 && runs === 1, { end: r.end, runs, n: r.ws.length });
-  mode = 'slow'; r = await read({ limitMs: 5000, windows: windows.slice(1, 2) }); ok(`a slow server: stopped at the limit, the sound read by then used (${r.ws[0] ? (r.ws[0].on.length / 100).toFixed(0) : 0} s)`, r.end === 'done' && r.ws.length === 1 && r.ws[0].on.length >= 2000 && r.ws[0].on.length < 9000 && cancels === 1, { end: r.end, n: r.ws.length, cancels });
+  mode = 'slow'; slowSent = 0; r = await read({ limitMs: 5000, windows: windows.slice(1, 2) }); ok(`a slow server: stopped at the limit, the sound read by then used (${r.ws[0] ? (r.ws[0].on.length / 100).toFixed(0) : 0} s)`, r.end === 'done' && r.ws.length === 1 && r.ws[0].on.length >= 2000 && r.ws[0].on.length < 9000 && cancels === 1, { end: r.end, n: r.ws.length, cancels });
   mode = 'crawl'; r = await read({ limitMs: 500 }); ok('a crawling server: two stretches given up → too slow, no third', r.end === 'slow' && !r.ws.length && runs === 2, { end: r.end, runs });
   { let polls = 0; r = await read({ limitMs: 60000, room: async () => R(polls++ < 3 ? 30 : polls < 8 ? 3 : 30), windows: windows.slice(0, 1), waitMs: 900 });
     ok('the picture\'s room falls under 5 s: ffmpeg stopped, a wait for room said, begun again', cancels >= 1 && steps.includes('0/1w') && runs === 2, { end: r.end, steps, cancels, runs }); }

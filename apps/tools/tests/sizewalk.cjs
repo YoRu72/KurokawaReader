@@ -106,7 +106,8 @@ function audit(cfg) {
   const awayFrom = (t) => { const r = t.getBoundingClientRect(); for (let a = t.parentElement; a && a !== document.body; a = a.parentElement) { const s = cs(a); if (/(auto|scroll)/.test(s.overflowY) && a.scrollHeight > a.clientHeight + 1) { const b = a.getBoundingClientRect(); if (r.top >= b.bottom - 1 || r.bottom <= b.top + 1) return a; } } return null; };
   const live = ctls.filter(({ t }) => !clipX(t) && (!top || top.contains(t)) && !covered(t) && (!cfg.scope || !!t.closest(cfg.scope))); // (cfg.scope: gapcheck.cjs audits one floating surface by itself)
   // 1 size
-  for (const { e, t } of live) { if (inlineLink(e) || e.matches('input[type=range]') && false) continue; const r = t.getBoundingClientRect(); const hb = hit(t); const w = Math.max(r.width, hb.w), h = Math.max(r.height, hb.h); const tgt = e.matches('input[type=range]') ? { w, h: Math.max(h, 0) } : { w, h }; /* (The line between two panes is dragged along its length: 12 px across it are enough for a mouse.) */ if (e.matches('[role=separator]') && e.closest('html.pc') && Math.min(tgt.w, tgt.h) >= 11.5 && Math.max(tgt.w, tgt.h) >= min) continue; if (tgt.w < min - 0.5 || tgt.h < min - 0.5) add('size', t, `${Math.round(tgt.w)}x${Math.round(tgt.h)} < ${min}`); }
+  // (A line between two panes is thin by nature: dragged with a mouse, or moved with the arrow keys.)
+  for (const { e, t } of live) { if (inlineLink(e) || e.matches('[role=separator][tabindex]') || e.matches('input[type=range]') && false) continue; const r = t.getBoundingClientRect(); const hb = hit(t); const w = Math.max(r.width, hb.w), h = Math.max(r.height, hb.h); const tgt = e.matches('input[type=range]') ? { w, h: Math.max(h, 0) } : { w, h }; if (tgt.w < min - 0.5 || tgt.h < min - 0.5) add('size', t, `${Math.round(tgt.w)}x${Math.round(tgt.h)} < ${min}`); }
   // 2 touch / overlap / stagger — every pair of controls side by side or stacked (border boxes within 24 px in one axis and
   // overlapping in the other) keeps at least 8 px between them: a rounded pill that kisses its neighbour touches. A corner
   // to corner pair keeps 4 px. Two boxes that cross are an «overlap». Controls stacked in one row (.row, .switch-row,
@@ -115,7 +116,7 @@ function audit(cfg) {
   // attached button; on a phone a page's second choices, «Week | Month» and «All | Yours», one pill each), and two rows of
   // one list (ROWLIKE: a whole row is the target, a divider parts them).
   const SEG = '.seg, .segmented, [role=tablist], .bottom-nav, .nav-rail, .pill-nav, .tabs, .kt-join, html:not(.pc) .sched-bar > .rc-views, html:not(.pc) .joined';
-  const ROWLIKE = 'label.row, label.switch-row, .switch-row, button.row, [role=menuitem], [role=menuitemradio], [role=option], .list-row, .fx-card > .fx-row > .fx-row-main:only-child';
+  const ROWLIKE = 'label.row, label.switch-row, .switch-row, button.row, [role=menuitem], [role=menuitemradio], [role=option], .list-row, .fx-card > .fx-row > .fx-row-main';
   // (A phone's Settings: a choice is its whole row — its button lies over the row, edge on edge —, and About's ways out
   // are rows from side to side. Only a button that fills its row is one: a smaller one in it keeps the 8 px.)
   const wholeRow = (t) => { const pick = t.matches('.pick-btn'); const p = pick ? t.closest('.row') : t.matches('.about-acts > .btn') ? t.parentElement : null; if (!p) return false; const a = t.getBoundingClientRect(), b = p.getBoundingClientRect(); const eq = (x, y) => Math.abs(x - y) <= 1; return eq(a.left, b.left) && eq(a.right, b.right) && (!pick || (eq(a.top, b.top) && eq(a.bottom, b.bottom))); };

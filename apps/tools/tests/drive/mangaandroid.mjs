@@ -55,6 +55,7 @@ const coversSeen = (sel) => ev((s) => [...document.querySelectorAll(s)].filter((
 async function settings(lang) {
   await ev((l) => {
     const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); s.addons = [...new Set([...(s.addons || []), 'manga'])]; localStorage.setItem('kt.settings', JSON.stringify(s));
+    localStorage.setItem('kt.onboard', 'done'); // (the first start's welcome: begun before this was said, it would open again over the page)
     localStorage.setItem('kr.lang', l); for (const k of ['kt.update.lastCheck', 'kt.firstrun.done', 'kt.welcome.done']) localStorage.setItem(k, String(Date.now()));
   }, lang);
 }

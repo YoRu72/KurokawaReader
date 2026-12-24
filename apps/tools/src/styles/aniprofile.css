@@ -54,7 +54,7 @@ html[dir='rtl'] .ap-round.back svg, html[dir='rtl'] .ap-mini .back svg, html[dir
 .ap-bio { padding: 12px var(--ap-pad) 0; color: var(--md-on-surface-variant); line-height: 1.5; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
 .ap-bio .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp, 3); line-clamp: var(--clamp, 3); overflow: hidden; }
 .ap-bio .clamp.open { display: block; }
-.ap-bio .clamp-more { color: var(--md-on-surface); font-weight: 600; padding: 4px 0; min-height: 32px; }
+.ap-bio .clamp-more { color: var(--md-on-surface); font-weight: 600; padding: 4px 0; min-height: 32px; } html:not(.pc) .ap-bio .clamp-more { min-height: 48px; }
 .ap-bio .clamp-more[hidden] { display: none; }
 .ap-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px var(--ap-pad) 4px; }
 .ap-acts .btn { width: 100%; min-width: 0; }

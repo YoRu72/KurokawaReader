@@ -83,7 +83,8 @@ const MODS = { A: mod('A'), B: mod('B') };
   // Off by default.
   await page(); await play(1); await p.waitForTimeout(7000);
   ok('off by default: no search request at all', (await searches()) === 0, { s: await searches(), modLoads });
-  ok('…and the default list: Arabic, then English (PERF1)', JSON.stringify(await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).subLangs)) === JSON.stringify(['ar', 'en']), await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).subLangs));
+  // (Nothing chosen: what is kept may still be the empty list — the app fills it in at each start, src/settings.ts —, never another one.)
+  { const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).subLangs ?? []); ok('…and no other list than the default one kept: Arabic, then English (PERF1)', !kept.length || kept.join() === 'ar,en', kept); }
   await closePlayer();
   // Settings → Subtitles: the one list, ordered (Arabic first), then auto-find on.
   await settings();

@@ -38,7 +38,7 @@ on:
         type: boolean
         default: false
       only:
-        description: 'Only these tests (names with commas, no .cjs): a check of a few; never counts as a full run'
+        description: 'Only these tests (names with commas, no .cjs): a check of a few; never counts as a full run. With app «none» and mangadrive: only these parts of the drive'
         type: string
         default: ''
       compile:
@@ -307,7 +307,10 @@ jobs:
           # package's ffmpeg stays first on PATH.)
           command -v ffprobe >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
           ffprobe -hide_banner -version | head -n 1
-          echo "$B" >> "$GITHUB_PATH"; "$B/ffmpeg" -hide_banner -version | head -n 1
+          # (This Linux build is static: opening an MPEG-TS file, it loads the runner's gconv modules and crashes. Without
+          # them it reads the names itself. The packs for Windows are other builds, with no gconv.)
+          mkdir -p "$D/bin"; printf '#!/bin/sh\nGCONV_PATH=/nonexistent exec "%s" "$@"\n' "$B/ffmpeg" > "$D/bin/ffmpeg"; chmod +x "$D/bin/ffmpeg"
+          echo "$D/bin" >> "$GITHUB_PATH"; "$D/bin/ffmpeg" -hide_banner -version | head -n 1
       - name: mpv for tests/mpvreal.cjs
         if: matrix.app == 'tools' && needs.plan.outputs.quick != 'true'
         shell: bash
@@ -700,7 +703,7 @@ jobs:
         id: drive
         continue-on-error: true
         timeout-minutes: 60
-        env: { KT_DRIVE_ARGS: '--real' }
+        env: { KT_DRIVE_ARGS: "--real ${{ inputs.app == 'none' && inputs.only && format('--only {0}', inputs.only) || '' }}" }
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -714,7 +717,7 @@ jobs:
           script: bash apps/tools/tests/drive/mangadrive-run.sh "$RUNNER_TEMP" "$RUNNER_TEMP/manga/KurokawaTools-manga-test-debug.apk"
       - name: The engine alone (emulator, Android 8)
         id: old
-        if: always() && steps.drive.outcome != 'skipped'
+        if: always() && steps.drive.outcome != 'skipped' && !(inputs.app == 'none' && inputs.only != '')
         continue-on-error: true
         timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2
