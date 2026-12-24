@@ -6,7 +6,7 @@ run, and the list that names them.
   python3 tests/drive/mangaext.py <testext-drive.jar> <class path, ':' between> <out> [<address the phone finds it at>]
 
 Needs ANDROID_HOME (a build-tools with aapt2, d8 and apksigner, and one platform) and a JDK (keytool)."""
-import glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile, zipfile
+import concurrent.futures, glob, hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile, zipfile
 
 PKG = "one.example.shelf."
 # name, what it is made of, the class the phone makes, its sources (id, name, home), and what is done to its file.
@@ -22,6 +22,11 @@ SHELVES = [
     ("Paging Shelf", "paging", ["Paging", "Shelf"], "Paging", [(4808000000042, "Paging Shelf", "https://paging.example")], ""),
     ("Falling Shelf", "falling", ["Falling"], "Falling", [(4808000000051, "Falling Shelf", "https://falling.example")], ""),
 ]
+# As many as a reader has, for the drive's «load» part alone (mangasite.mjs lists them only when it is told to): Paper Shelf
+# over and over, each a file, a package and a source of its own. Its number and its name are constants of the class, and are
+# others in each: as long as the ones they stand in place of.
+CROWD = 30
+SHELVES += [(f"Crowd no {i:02d}", f"crowd{i:02d}", ["Shelves", "Named", "Shelf"], "Shelves", [(4808000001000 + i, f"Crowd no {i:02d}", f"https://crowd{i:02d}.example")], "") for i in range(1, CROWD + 1)]
 WITH = ["ShelfKt", "Work", "Works", "Chap"]
 MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{pkg}" android:versionCode="1" android:versionName="1.6.1">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
@@ -58,14 +63,15 @@ def main(jar, classpath, out, base):
             run("keytool", "-genkeypair", "-keystore", store, "-storetype", "PKCS12", "-storepass", "drive-only", "-alias", "k", "-keyalg", "RSA", "-keysize", "2048", "-validity", "30", "-dname", f"CN=Test drive {who}")
             cert = subprocess.run(["keytool", "-exportcert", "-keystore", store, "-storepass", "drive-only", "-alias", "k"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True).stdout
             keys[who] = (store, hashlib.sha256(cert).hexdigest())
-        extensions = []
-        for name, short, parts, cls, sources, done in SHELVES:
+
+        def make(shelf):
+            name, short, parts, cls, sources, done = shelf
             work, pkg = f"{tmp}/{short}", PKG + short
             os.makedirs(f"{work}/dex")
             with zipfile.ZipFile(jar) as z, zipfile.ZipFile(f"{work}/in.jar", "w") as part:
                 for n in z.namelist():
                     if n.endswith(".class") and os.path.basename(n)[:-6].split("$")[0] in parts + WITH:
-                        part.writestr(n, z.read(n))
+                        part.writestr(n, renamed(z.read(n), sources[0]) if short.startswith("crowd") else z.read(n))
             libs = [x for c in classpath.split(":") if c for x in ("--classpath", c)]
             run(f"{tools}/d8", "--release", "--min-api", "26", "--lib", android, *libs, "--output", f"{work}/dex", f"{work}/in.jar")
             with open(f"{work}/AndroidManifest.xml", "w") as f:
@@ -78,16 +84,25 @@ def main(jar, classpath, out, base):
             run(f"{tools}/apksigner", "sign", "--ks", store, "--ks-pass", "pass:drive-only", "--v1-signing-enabled", "false", "--v2-signing-enabled", "true", "--v3-signing-enabled", "true", "--v4-signing-enabled", "false", "--out", file, f"{work}/even.apk")
             if done == "changed after signing":
                 bend(file)
-            extensions.append({
+            return {
                 "name": name, "packageName": pkg, "extensionLib": "1.6", "versionCode": 1, "versionName": "1.6.1", "contentWarning": "CONTENT_WARNING_SAFE",
                 "resources": {"apkUrl": f"{base}/apk/{short}.apk", "iconUrl": f"{base}/icon/{short}.png"},
                 "sources": [{"id": i, "name": n, "language": "en", "homeUrl": h} for i, n, h in sources],
-            })
+            }
+
+        with concurrent.futures.ThreadPoolExecutor(4) as hands:
+            extensions = list(hands.map(make, SHELVES))
         with open(f"{out}/index.pb", "w") as f:
             json.dump({"name": "Test drive shelf", "signingKey": keys["ours"][1], "extensionList": {"extensions": extensions}}, f)
         with open(f"{out}/keys.json", "w") as f:
             json.dump({who: k[1] for who, k in keys.items()}, f)
     print(json.dumps({"key": keys["ours"][1], "extensions": {e["packageName"]: os.path.getsize(f"{out}/apk/{e['packageName'].rsplit('.', 1)[1]}.apk") for e in extensions}}, indent=1))
+
+
+def renamed(data, source):
+    """Paper Shelf's class as that of another source: the number and the name are in it as they are in every class file."""
+    paper = next(s[4][0] for s in SHELVES if s[1] == "paper")
+    return data.replace(struct.pack(">q", paper[0]), struct.pack(">q", source[0])).replace(paper[1].encode(), source[1].encode())
 
 
 def bend(file):

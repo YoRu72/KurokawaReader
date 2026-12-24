@@ -50,7 +50,7 @@ export function writePng(g, file) {
 
 /* ---------- the results: a row and a picture for each ---------- */
 export class Report {
-  constructor(out) { this.out = path.resolve(out); this.rows = []; this.n = 0; fs.mkdirSync(this.out, { recursive: true }); }
+  constructor(out) { this.out = path.resolve(out); this.rows = []; this.n = 0; /** Markdown under the table of the summary. */ this.after = ''; fs.mkdirSync(this.out, { recursive: true }); }
   log(s) { console.log(s); fs.appendFileSync(path.join(this.out, 'drive.log'), `${new Date().toISOString().slice(11, 19)} ${s}\n`); }
   shot(name) { const file = `${String(++this.n).padStart(2, '0')}-${name}.png`; writePng(grab(), path.join(this.out, file)); return file; }
   /** `ok` null: a figure, not a check. (Written each time: what was found is kept, whatever happens after it.) */
@@ -58,7 +58,7 @@ export class Report {
     this.rows.push({ group, step, ok, note: String(note).slice(0, 700), shot, required }); this.log(`${ok ? 'ok    ' : ok === null ? 'info  ' : 'NOT OK'} ${group}  ${step}${note ? ` — ${note}` : ''}${shot ? ` [${shot}]` : ''}`);
     const cell = (s) => String(s).replace(/\|/g, '/').replace(/\s+/g, ' ').slice(0, 320);
     fs.writeFileSync(path.join(this.out, 'results.json'), JSON.stringify(this.rows, null, 1));
-    fs.writeFileSync(path.join(this.out, 'summary.md'), ['| | Step | Result | Note | Picture |', '|---|---|---|---|---|', ...this.rows.map((r) => `| ${r.group} | ${cell(r.step)} | ${r.ok ? 'ok' : r.ok === null ? 'figure' : r.required ? '**not ok**' : 'not ok (not required)'} | ${cell(r.note)} | ${r.shot} |`)].join('\n') + '\n');
+    fs.writeFileSync(path.join(this.out, 'summary.md'), ['| | Step | Result | Note | Picture |', '|---|---|---|---|---|', ...this.rows.map((r) => `| ${r.group} | ${cell(r.step)} | ${r.ok ? 'ok' : r.ok === null ? 'figure' : r.required ? '**not ok**' : 'not ok (not required)'} | ${cell(r.note)} | ${r.shot} |`), ...(this.after ? ['', this.after] : [])].join('\n') + '\n');
   }
   /** One thing to prove. What it returns is its row: { ok, note, shot }; what it throws is a «not ok», with a picture of the screen as it was. */
   async step(group, name, fn, required = true) {

@@ -7,7 +7,9 @@
 // `site.bend` sends the pack with one bit changed, `site.down` answers nothing,
 // `site.log` holds every request (the drive counts with it), `site.slow`: one page's picture every so many ms, however many are asked for at once,
 // and `site.gate` keeps pictures back until it is let go. `site.falls` lists the extension that ends the engine: a work that is
-// opened asks every extension there is, so it is not in the repository before its own turn.
+// opened asks every extension there is, so it is not in the repository before its own turn. For the same reason `site.crowd`
+// lists the thirty that are there for the load part alone; `site.listed`: so many more, in a language nobody here reads and
+// with no file behind them, as the lists of the world's repositories are long.
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -42,11 +44,14 @@ const WORKS = [
   { slug: 'orchard', title: 'Qoppa Orchard', chapters: 2, pages: 5, ink: 0x1f5b3c },
 ];
 export const works = WORKS;
+/** The plain works of a full library («Plain Story 017»): as many as are asked for, each found by its name and nothing else. */
+export const plain = (n) => { const no = String(n).padStart(3, '0'); return { slug: `story${no}`, title: `Plain Story ${no}`, chapters: 5, pages: 6, ink: 0x3a4a5a }; };
+const work = (slug) => { const n = /^story(\d{3})$/.exec(slug); return n ? plain(+n[1]) : WORKS.find((x) => x.slug === slug); };
 const DAY = 86400000;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function serve({ repo, tls, packs, host = '127.0.0.1' }) {
-  const site = { log: [], slow: 0, gate: null, down: false, bend: false, falls: false, hits: (re, since = 0) => site.log.filter((x) => x.at >= since && re.test(x.path)) };
+  const site = { log: [], slow: 0, gate: null, down: false, bend: false, falls: false, crowd: false, listed: 0, hits: (re, since = 0) => site.log.filter((x) => x.at >= since && re.test(x.path)) };
   let turn = 0;
   const note = (q, where) => { const at = { at: Date.now(), path: where + q.url, method: q.method, cookie: q.headers.cookie ?? '', agent: q.headers['user-agent'] ?? '' }; site.log.push(at); return at; };
   const send = (r, code, type, body, more = {}) => { const b = Buffer.isBuffer(body) ? body : Buffer.from(body); r.writeHead(code, { 'content-type': type, 'content-length': b.length, ...more }); r.end(b); };
@@ -66,16 +71,16 @@ export async function serve({ repo, tls, packs, host = '127.0.0.1' }) {
     if (guarded && !/\bshelf_reader=yes\b/.test(said.cookie)) { said.refused = true; send(r, 403, 'text/html; charset=utf-8', doorPage(q.url), { server: 'cloudflare', 'cf-mitigated': 'challenge' }); return; }
     const own = (w) => ({ slug: w.slug, title: guarded ? w.title.replace('Qoppa', 'Guarded Qoppa') : w.title, cover: `/cover/${w.slug}.png` });
     if (p === '/api/popular' || p === '/api/latest') return json(r, { list: WORKS.map(own), more: false });
-    if (p === '/api/search') { const want = (u.searchParams.get('q') ?? '').toLowerCase(); return json(r, { list: WORKS.filter((w) => own(w).title.toLowerCase().includes(want) || want.split(' ').some((x) => x.length > 3 && w.title.toLowerCase().includes(x))).map(own), more: false }); }
-    let m = /^\/api\/w\/(\w+)$/.exec(p); let w = m && WORKS.find((x) => x.slug === m[1]); if (w) return json(r, own(w));
-    m = /^\/api\/w\/(\w+)\/chapters$/.exec(p); w = m && WORKS.find((x) => x.slug === m[1]);
+    if (p === '/api/search') { const want = (u.searchParams.get('q') ?? '').toLowerCase(), no = /\bplain story (\d{3})\b/.exec(want); if (no) return json(r, { list: [own(plain(+no[1]))], more: false }); return json(r, { list: WORKS.filter((w) => own(w).title.toLowerCase().includes(want) || want.split(' ').some((x) => x.length > 3 && w.title.toLowerCase().includes(x))).map(own), more: false }); }
+    let m = /^\/api\/w\/(\w+)$/.exec(p); let w = m && work(m[1]); if (w) return json(r, own(w));
+    m = /^\/api\/w\/(\w+)\/chapters$/.exec(p); w = m && work(m[1]);
     if (w) return json(r, Array.from({ length: w.chapters }, (_, i) => w.chapters - i).map((n) => ({ slug: `${w.slug}-${n}`, name: `Chapter ${n}`, at: Date.UTC(2026, 0, 1) + n * 7 * DAY })));
-    m = /^\/api\/c\/(\w+)-(\d+)\/pages$/.exec(p); w = m && WORKS.find((x) => x.slug === m[1]);
+    m = /^\/api\/c\/(\w+)-(\d+)\/pages$/.exec(p); w = m && work(m[1]);
     // (The last page's address is asked for on its own, as some sources do.)
     if (w) return json(r, Array.from({ length: w.pages }, (_, i) => (i === w.pages - 1 ? `later:/ask/${m[1]}-${m[2]}-${i + 1}` : `/page/${m[1]}-${m[2]}-${i + 1}.png`)));
     m = /^\/ask\/(\w+-\d+-\d+)$/.exec(p); if (m) return send(r, 200, 'text/plain', `/page/${m[1]}.png`);
-    m = /^\/cover\/(\w+)\.png$/.exec(p); w = m && WORKS.find((x) => x.slug === m[1]); if (w) return send(r, 200, 'image/png', draw(460, 654, String(WORKS.indexOf(w) + 1), [w.ink, 0xf4efe4, 0xc9d6df]), { 'cache-control': 'max-age=60' });
-    m = /^\/page\/(\w+)-(\d+)-(\d+)\.png$/.exec(p); w = m && WORKS.find((x) => x.slug === m[1]);
+    m = /^\/cover\/(\w+)\.png$/.exec(p); w = m && work(m[1]); if (w) return send(r, 200, 'image/png', draw(460, 654, String(WORKS.indexOf(w) + 1 || +w.slug.slice(5)), [w.ink, 0xf4efe4, 0xc9d6df]), { 'cache-control': 'max-age=60' });
+    m = /^\/page\/(\w+)-(\d+)-(\d+)\.png$/.exec(p); w = m && work(m[1]);
     if (w) { if (site.gate) await site.gate; if (site.slow) { turn = Math.max(turn, Date.now()) + site.slow; await wait(turn - Date.now()); } return send(r, 200, 'image/png', draw(1080, 1536, `${m[2]}-${m[3]}`, [0xffffff, 0x101418, 0x8a949e], 3)); }
     if (p.startsWith('/read/')) return send(r, 200, 'text/html; charset=utf-8', '<!doctype html><title>Paper Shelf</title><h1>Paper Shelf</h1>');
     if (p === '/favicon.ico') return send(r, 204, 'image/x-icon', '');
@@ -85,7 +90,10 @@ export async function serve({ repo, tls, packs, host = '127.0.0.1' }) {
     note(q, where); const p = decodeURIComponent(new URL(q.url, 'http://x').pathname); const icon = /^\/icon\/(\w+)\.png$/.exec(p);
     if (icon && where === 'repo:') return send(r, 200, 'image/png', draw(192, 192, String(icon[1].length), [0x274b63, 0xffffff, 0x9fb8c6]));
     const f = path.join(root, path.normalize(p)); if (!f.startsWith(root + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return send(r, 404, 'text/plain', 'nothing here');
-    if (!site.falls && where === 'repo:' && p === '/index.pb') { const d = JSON.parse(fs.readFileSync(f, 'utf8')); d.extensionList.extensions = d.extensionList.extensions.filter((x) => !x.packageName.endsWith('.falling')); return send(r, 200, 'application/octet-stream', JSON.stringify(d)); }
+    if (where === 'repo:' && p === '/index.pb') {
+      const d = JSON.parse(fs.readFileSync(f, 'utf8')), l = d.extensionList.extensions, one = l[0]; d.extensionList.extensions = l.filter((x) => (site.falls || !x.packageName.endsWith('.falling')) && (site.crowd || !/\.crowd\d+$/.test(x.packageName)));
+      for (let i = 1; i <= site.listed; i++) d.extensionList.extensions.push({ ...one, name: `Listed no ${i}`, packageName: `one.example.shelf.listed${i}`, sources: [{ id: 4808000100000 + i, name: `Listed no ${i}`, language: 'fi', homeUrl: `https://listed${i}.example` }] }); return send(r, 200, 'application/octet-stream', JSON.stringify(d));
+    }
     if (site.bend && where === 'packs:' && f.endsWith('.zip')) { const b = fs.readFileSync(f); b[b.length >> 1] ^= 1; return send(r, 200, 'application/zip', b); }
     r.writeHead(200, { 'content-type': f.endsWith('.json') ? 'application/json' : 'application/octet-stream', 'content-length': fs.statSync(f).size, 'access-control-allow-origin': '*' }); fs.createReadStream(f).pipe(r);
   };
