@@ -661,32 +661,33 @@ export function libraryView(): HTMLElement {
     const draw = (which: typeof tab) => {
       tabs.replaceChildren(...(['filter', 'sort', 'display'] as const).map((id) => h('button', { type: 'button', 'aria-pressed': String(id === which), onclick: () => draw(id) }, t(id === 'filter' ? 'filters' : id === 'sort' ? 'sortBy' : 'displayMode'))));
       panel.replaceChildren();
-      const row = (label: string, on: boolean, click: () => void, ic?: IconName, one = false) => h('button', { type: 'button', class: 'lib-opt' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { click(); draw(which); renderGrid(); } }, ic ? icon(ic) : h('span', { class: 'lib-box' + (one ? ' one' : '') }, on && !one ? icon('check') : null), h('span', { class: 'grow', dir: 'auto' }, label));
+      const row = (label: string, on: boolean, click: () => void, ic?: IconName) => h('button', { type: 'button', class: 'lib-opt' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { click(); draw(which); renderGrid(); } }, ic ? icon(ic) : h('span', { class: 'lib-box one' }), h('span', { class: 'grow', dir: 'auto' }, label));
+      // (Several can be on at once: a switch for each. The sheet is not drawn anew, so the switch is seen to move.)
+      const toggle = (label: string, on: boolean, set: (v: boolean) => void) => h('label', { class: 'switch-row' }, h('span', { dir: 'auto' }, label), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => { set((e.target as HTMLInputElement).checked); renderGrid(); } }));
       if (which === 'filter') {
-        const st = new Set(getSettings().statusFilter); const fm = new Set(getSettings().formatFilter);
-        panel.append(h('h4', null, t('readingStatus')));
-        for (const [id, label] of [['unread', t('statusUnread')], ['reading', t('statusReading')], ['finished', t('statusFinished')]] as [string, string][]) panel.append(row(label, st.has(id), () => { const n = new Set(st); if (n.has(id)) n.delete(id); else n.add(id); updateSettings({ statusFilter: [...n] }); }));
+        const clearBtn = h('button', { type: 'button', class: 'btn tonal small', onclick: () => { updateSettings({ formatFilter: [], statusFilter: [], languageFilter: [] }); setTagFilter(null); draw(which); renderGrid(); } }, icon('close'), t('clearFilters'));
+        const any = () => { const c = getSettings(); clearBtn.hidden = !(c.statusFilter.length || c.formatFilter.length || langFilter().size || tagFilter); };
+        const several = (title: string, all: [string, string][], now: () => Iterable<string>, save: (v: string[]) => void) => { const on = new Set(now()); panel.append(h('h4', null, title), ...all.map(([id, label]) => toggle(label, on.has(id), (v) => { const n = new Set(now()); if (v) n.add(id); else n.delete(id); save([...n]); any(); }))); };
+        several(t('readingStatus'), [['unread', t('statusUnread')], ['reading', t('statusReading')], ['finished', t('statusFinished')]], () => getSettings().statusFilter, (statusFilter) => updateSettings({ statusFilter }));
         const present = new Set(books.map((b) => groupOf(b.format)));
-        const groups = FORMAT_GROUPS.filter((g) => present.has(g.id));
-        const lgs = languagesNow(); const lf = langFilter();
-        if (lgs.length) { panel.append(h('h4', null, t('language'))); for (const k of lgs) panel.append(row(langName(k), lf.has(k), () => { const n = new Set(lf); if (n.has(k)) n.delete(k); else n.add(k); updateSettings({ languageFilter: [...n] }); })); }
-        if (groups.length > 1) { panel.append(h('h4', null, t('format'))); for (const g of groups) panel.append(row(g.label, fm.has(g.id), () => { const n = new Set(fm); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); updateSettings({ formatFilter: [...n] }); })); }
+        const groups = FORMAT_GROUPS.filter((g) => present.has(g.id)); const lgs = languagesNow();
+        if (lgs.length) several(t('language'), lgs.map((k) => [k, langName(k)]), langFilter, (languageFilter) => updateSettings({ languageFilter }));
+        if (groups.length > 1) several(t('format'), groups.map((g) => [g.id, g.label]), () => getSettings().formatFilter, (formatFilter) => updateSettings({ formatFilter }));
         const tags = allTags();
-        if (tags.length) { panel.append(h('h4', null, t('tags'))); for (const tg of tags) panel.append(row(tagLabel(tg.name), tagFilter === tg.name, () => setTagFilter(tagFilter === tg.name ? null : tg.name), undefined, true)); }
-        if (st.size || fm.size || lf.size || tagFilter) panel.append(h('button', { type: 'button', class: 'btn tonal small', onclick: () => { updateSettings({ formatFilter: [], statusFilter: [], languageFilter: [] }); setTagFilter(null); draw(which); renderGrid(); } }, icon('close'), t('clearFilters')));
+        if (tags.length) { panel.append(h('h4', null, t('tags'))); for (const tg of tags) panel.append(row(tagLabel(tg.name), tagFilter === tg.name, () => setTagFilter(tagFilter === tg.name ? null : tg.name))); }
+        any(); panel.append(clearBtn);
       } else if (which === 'sort') {
         for (const [id, label, ic] of SORTS) panel.append(row(label, sort === id, () => { if (sort === id) sortDesc = !sortDesc; else { sort = id; sortDesc = false; } localStorage.setItem('kr.sort', sort); localStorage.setItem('kr.sortDesc', sortDesc ? '1' : '0'); sortLabel.textContent = label; }, sort === id ? (sortDesc ? 'chevronUp' : 'chevronDown') : ic));
         panel.append(h('p', { class: 'hint' }, t('sortDirHint')));
       } else {
         const cur = getSettings();
         panel.append(h('h4', null, t('displayMode')));
-        for (const [id, label] of [['compact', t('lookCompact')], ['comfortable', t('lookComfortable')], ['cover', t('lookCover')], ['list', t('lookList')]] as [typeof cur.cardLook, string][]) panel.append(row(label, cur.cardLook === id, () => updateSettings({ cardLook: id }), undefined, true));
+        for (const [id, label] of [['compact', t('lookCompact')], ['comfortable', t('lookComfortable')], ['cover', t('lookCover')], ['list', t('lookList')]] as [typeof cur.cardLook, string][]) panel.append(row(label, cur.cardLook === id, () => updateSettings({ cardLook: id })));
         panel.append(h('h4', null, t('itemsPerRow')));
         const val = h('b', null, cur.gridColumns ? localDigits(cur.gridColumns) : t('autoFit'));
         const slider = h('input', { type: 'range', min: '0', max: '7', step: '1', value: String(cur.gridColumns), oninput: () => { const n = +slider.value; updateSettings({ gridColumns: n }); val.textContent = n ? localDigits(n) : t('autoFit'); } }) as HTMLInputElement;
         panel.append(h('div', { class: 'lib-slider' }, slider, val));
         panel.append(h('h4', null, t('badges')));
-        const toggle = (label: string, on: boolean, set: (v: boolean) => void) => h('label', { class: 'switch-row' }, h('span', null, label), h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => { set((e.target as HTMLInputElement).checked); renderGrid(); } }));
         panel.append(toggle(t('showProgressOnCovers'), cur.showProgress, (v) => updateSettings({ showProgress: v })),
           toggle(t('showDoneOnCovers'), cur.showDone, (v) => updateSettings({ showDone: v })),
           toggle(t('groupSeries'), cur.groupSeries, (v) => updateSettings({ groupSeries: v })));
