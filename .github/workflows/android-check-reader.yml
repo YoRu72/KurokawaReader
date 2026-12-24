@@ -7,12 +7,18 @@ on:
   # (Also called by preflight.yml, which runs it on a work branch before the final push.)
   workflow_call:
   workflow_dispatch:
+    inputs:
+      drive:
+        description: 'Instead of the compile check: a debug APK in an emulator, and the phone''s bars over a book, a PDF and a comic looked at (apps/tools/tests/drive/readerbars.mjs)'
+        type: boolean
+        default: false
   push:
     branches: ['work-*']
     paths: ['apps/reader/native/android/**', 'apps/tools/native/android/KtReadBars.java', 'apps/reader/capacitor.config.*', 'apps/reader/package.json', '.github/workflows/android-check-reader.yml']
 
 jobs:
   compile:
+    if: ${{ !inputs.drive }}
     runs-on: ubuntu-latest
     # (A newer push of the branch cancels this check of the older one; a Preflight run calling it is its own group.)
     concurrency: { group: 'android-reader-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}', cancel-in-progress: true }
@@ -50,3 +56,51 @@ jobs:
         run: |
           { echo "### Android compile check (Reader) failed"; echo '```'; tail -n 150 $RUNNER_TEMP/build.log | tail -c 50000; echo '```'; } > body.md
           gh api repos/${{ github.repository }}/commits/${{ github.sha }}/comments -F body=@body.md > /dev/null || true
+
+  # (By hand only. Nothing is released from it: the APK is a debug build.)
+  drive:
+    name: Android drive (the phone's bars in the real Reader)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.drive }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17, cache: gradle, cache-dependency-path: "apps/reader/package.json\napps/reader/native/android/overlay.mjs" }
+      - name: Build the test APK (debug)
+        working-directory: apps/reader
+        shell: bash
+        env: { KR_SLIM: '1' }
+        run: |
+          set -o pipefail
+          npm install --no-audit --no-fund && npm run build
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          { npx cap add android && node native/android/overlay.mjs && npx cap sync android; } 2>&1 | tail -n 30
+          cd android && sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties && chmod +x gradlew
+          (./gradlew --version >/dev/null 2>&1 || ./gradlew --version >/dev/null 2>&1 || true)
+          bash "$GITHUB_WORKSPACE/scripts/gradle-build.sh" "$RUNNER_TEMP/build.log" assembleDebug --no-daemon | grep -vE "^\s*$" | tail -n 60
+          cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" "$RUNNER_TEMP/reader-debug.apk"
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup || true
+      - name: Drive (emulator, Android 14)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
+          disable-animations: false
+          script: bash apps/tools/tests/drive/readerbars-run.sh "$RUNNER_TEMP"
+      - if: always()
+        run: cat "$RUNNER_TEMP/bars/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: readerdrive-shots, path: '${{ runner.temp }}/bars', retention-days: 7 }

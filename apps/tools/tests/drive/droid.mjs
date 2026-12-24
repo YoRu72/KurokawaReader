@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-export const PKG = 'app.kurokawa.tools';
+export const PKG = process.env.KT_PKG || 'app.kurokawa.tools';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const must = (c, what) => { if (!c) throw new Error(what); return c; };
 export async function until(fn, ms, every = 400) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = null; } if (v || Date.now() - t0 > ms) return v; await sleep(every); } }
