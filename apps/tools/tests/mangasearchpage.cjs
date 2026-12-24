@@ -3,7 +3,10 @@
 //            people, extensions by name, nothing that is hidden, eleven rows at most (node)
 //   private  while he reads in private no search is kept, nor the tags and names in it, nor whose page he looked at (node)
 //   typing   that list on the page: at once and with nobody asked, the search only on Enter, on a tapped line or after a
-//            second and a half; two letters ask nobody by themselves; back to the words that stand there: the same results
+//            second and a half; two letters ask nobody by themselves; back to the words that stand there: the same results.
+//            Every question is counted, so the app's own upkeep of the library (ratings, gaps), which goes on whatever he
+//            types while there is a network, is kept still by a page that says «not connected»; with one that says
+//            «connected» the letters must be in nobody's question
 //   panel    the filters opened while he types: nothing begins behind them and takes back what he chose; closed without a
 //            choice the rest goes on; beside the results (computer) a choice does not take back what he typed since
 //   adult    with 18+ on, a search sent off before anybody has answered: its words are gone with the switch if it brought
@@ -79,7 +82,7 @@ async function stuckOn(at, root, W) {
 Object.assign(PARTS, {
   async typing() {
     for (const pc of [false, true]) {
-      const W = pc ? 'computer:' : 'phone:', lib = kept(fill({ now: Date.now() })), F = field(pc), last = ['q=one+evening'], p = await B.open(br, base, { lang, pc, at: '/manga/search', seed: { ...lib.local, 'kt.manga.search.recent': JSON.stringify(last) }, records: lib.records }); await p.waitForSelector('.mgs-results .mgs-card'); await settled(p); await sleep(900);
+      const W = pc ? 'computer:' : 'phone:', lib = kept(fill({ now: Date.now() })), F = field(pc), last = ['q=one+evening'], p = await B.open(br, base, { lang, pc, online: false, at: '/manga/search', seed: { ...lib.local, 'kt.manga.search.recent': JSON.stringify(last) }, records: lib.records }); await p.waitForSelector('.mgs-results .mgs-card'); await settled(p); await sleep(900);
       const type = async (s) => { await p.fill(F, ''); await p.locator(F).pressSequentially(s, { delay: 40 }); await listed(p); await p.waitForFunction((x) => document.querySelector('.mgs-ah[data-kind="run"] b')?.textContent.includes(x), s.trim()); };
       let n = await asked(p); await type('one'); const first = await rows(p); await sleep(700); ok(`${W} while he types a list stands there at once, and nobody is asked`, (await asked(p)) === n && first[0].startsWith('run: ') && first.some((x) => /work: .*(One|ون)/i.test(x)), [first, (await asked(p)) - n]); ok(`${W} … in the place of the results`, !(await p.isVisible('.mgs-results')) && !(await p.isVisible('.mgs-said'))); ok(`${W} it fits`, !(await B.fits(p)).length, await B.fits(p));
       await p.waitForFunction(() => /q=one/.test(location.hash)); await settled(p); ok(`${W} … after a rest it is searched for, and the list is gone`, (await asked(p)) > n && !(await p.isVisible('.mgs-ahead')) && await p.isVisible('.mgs-said')); await type('lantern'); await p.press(F, 'Enter'); ok(`${W} Enter searches at once`, await p.waitForFunction(() => /q=lantern/.test(location.hash), null, { timeout: 900 }).then(() => true, () => false)); await settled(p); const were = await cards(p);
@@ -92,6 +95,11 @@ Object.assign(PARTS, {
       await tap('paper har', 'source'); await settled(p); ok(`${W} an extension: what it has`, /on=101/.test(await hash()) && !/q=/.test(await hash()), await hash()); await p.evaluate(() => { location.hash = '#/manga/search'; }); await sleep(300); await settled(p);
       await tap('lanter', 'search'); await settled(p); ok(`${W} one of the last searches`, /q=lantern$/.test(await hash()), await hash()); await tap('one piece', 'work'); await p.waitForSelector('.mw-view'); ok(`${W} a manga: its own page`, /manga\/work\/al:30013/.test(await hash()), await hash()); /* (By the words as he typed them: the work's page goes on asking for «One Piece» by itself.) */ const typedOnes = () => p.engine('(e) => e.calls.filter((c) => c.what === "search" && c.arg === "one piece").length'); await p.goBack(); await listed(p); await sleep(1900); ok(`${W} … and back: the list as it was, nothing asked`, (await p.inputValue(F)) === 'one piece' && (await typedOnes()) === 0, await typedOnes());
       await p.press(F, 'Enter'); await p.waitForFunction(() => /q=one\+piece/.test(location.hash)); await settled(p); ok(`${W} … and sent off from there it is asked for`, (await typedOnes()) > 0); ok(`${W} nothing broke`, !p.errs.length, p.errs); await p.shut();
+      // (Connected: whatever the upkeep asks meanwhile, no question has his letters, and the search before asks no more either.)
+      { const g = await B.open(br, base, { lang, pc, online: true, at: '/manga/search', seed: lib.local, records: lib.records }); await g.waitForSelector('.mgs-results .mgs-card'); await settled(g);
+        const words = async (from = [0, 0]) => [(await g.engine('(e) => e.calls.filter((c) => ["search", "popular", "latest"].includes(c.what)).map((c) => (c.what === "search" ? c.arg : `(${c.what})`))')).slice(from[0]), g.asked.slice(from[1]).flatMap((a) => (a.md ?? a.mb ? [...new URL(a.md ?? a.mb, 'https://x').searchParams].filter(([k]) => k === 'q' || k === 'title').map(([, v]) => v) : Object.values(a.v).filter((v) => typeof v === 'string')))].map((l) => l.map((x) => String(x).trim()));
+        await g.fill(F, ''); await g.locator(F).pressSequentially('lantern', { delay: 40 }); await g.press(F, 'Enter'); await g.waitForFunction(() => /q=lantern/.test(location.hash)); await settled(g); const sent = (await words()).flat().filter((x) => x === 'lantern').length; await sleep(1500); const from = [(await words())[0].length, g.asked.length];
+        await g.fill(F, ''); await g.locator(F).pressSequentially('la', { delay: 40 }); await listed(g); await sleep(2100); await g.locator(F).pressSequentially('nterns', { delay: 40 }); await sleep(900); const since = (await words(from)).flat(), his = since.filter((x) => /^(?:la(?:n|nt|nte|nter|ntern|nterns)?|\(.*\))$/i.test(x)); ok(`${W} connected, while the library is seen to: nobody's question has the letters he types`, sent > 0 && !his.length && await g.isVisible('.mgs-ahead'), [sent, his, since]); await g.shut(); }
     }
   },
   async panel() {

@@ -51,6 +51,8 @@ html.pc .body.dc-page .dc-hero-dots { inset-inline-start: calc(var(--dc-pad) + v
 /* (The floating rail: the home's view takes the whole window, the backdrop goes under the pill; its bars and rows keep
    the pill's width as their inset.) */
 html.pc[data-menu='rail'] #app > .view.dc-home.dc-home { padding-inline-start: 0; }
+/* (A home that stands inside the page it is fetched into: that page keeps the pill's width, the home goes back over it.) */
+html.pc[data-menu='rail'] #app > .view .view.dc-home { margin-inline-start: calc(-1 * var(--rail-w)); }
 html.pc[data-menu='rail'] .view.dc-home.dc-home { --dc-rail: var(--rail-w); }
 html.pc[data-menu='rail'] .view.dc-home.dc-home > :is(.topbar, .filter-chips) { padding-inline-start: calc(var(--rail-w) + max(var(--gut), calc((100% - var(--rail-w) - var(--col)) / 2 + var(--gut)))); }
 html.pc[data-menu='rail'] .view .body.dc-page { padding-inline-start: calc(var(--dc-pad) + var(--rail-w)); }

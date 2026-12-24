@@ -20,7 +20,7 @@ const STUBS = {
 const ONLY = { './native': 'backup.ts', './dom': 'searchHistory.ts', '../i18n': 'searchHistory.ts' };
 const load = async (f) => {
   const out = await esb.build({ entryPoints: [path.join(SRC, f)], bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent',
-    plugins: [{ name: 'stub', setup(b) { b.onResolve({ filter: /^\.\.?\/(db|anilist|dom|i18n|native)$/ }, (a) => (STUBS[a.path] !== undefined && (!ONLY[a.path] || a.importer.endsWith(ONLY[a.path])) ? { path: a.path, namespace: 'stub' } : undefined)); b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path] })); } }] });
+    plugins: [{ name: 'stub', setup(b) { /* (The library's part of a backup has a test of its own: mangastore.cjs.) */ b.onResolve({ filter: /^\.\/(?:backupStream|saveFile)$/ }, (x) => ({ path: x.path, external: true })); b.onResolve({ filter: /^\.\.?\/(db|anilist|dom|i18n|native)$/ }, (a) => (STUBS[a.path] !== undefined && (!ONLY[a.path] || a.importer.endsWith(ONLY[a.path])) ? { path: a.path, namespace: 'stub' } : undefined)); b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path] })); } }] });
   const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports;
 };
 const fresh = () => { globalThis.localStorage = new Mem(); globalThis.sessionStorage = new Mem(); globalThis.__meta = new Map(); };

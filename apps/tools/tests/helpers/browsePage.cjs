@@ -1,6 +1,9 @@
 // The Manga section in the built app (dist/), for tests/mangabrowse.cjs: a made-up AniList of invented works, the made-up
 // engine (mangaFake.cjs), the two other catalogues empty, covers drawn here. Nothing leaves the machine. `answer`, `cover`:
 // other answers and pictures (screenshots of a picture run use them). `away`: the catalogues do not answer (p.away.off).
+// `online`: what the page is told of the network. Left out, it is what the machine has: a container with nothing but its own
+// address says «not connected», and then the app's own upkeep (ratings, gaps in the library) asks nobody; GitHub's machine
+// says «connected», and it does. A test that counts questions or redrawings says which it means.
 const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const zlib = require('node:zlib'); const { mangaFake } = require('./mangaFake.cjs');
 const DIST = process.env.KT_DIST || path.join(__dirname, '..', '..', 'dist');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
@@ -49,6 +52,7 @@ async function open(br, base, o = {}) {
   });
   const p = await ctx.newPage(); p.setDefaultTimeout(20000); p.errs = []; p.asked = asked; p.net = net; p.away = away; p.on('pageerror', (e) => p.errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) p.errs.push(m.text()); });
   await p.addInitScript(([l, s]) => { if (localStorage.getItem('made')) return; localStorage.setItem('made', '1'); window.__ktAlScale = 0.05; for (const [k, v] of Object.entries({ 'kr.lang': l, 'kt.settings': JSON.stringify({ addons: ['manga'] }), 'kt.update.lastCheck': String(Date.now()), 'kt.pc.starter': '1', 'kt.onboarded': '1', ...s })) localStorage.setItem(k, v); }, [lang, seed]);
+  if (o.online !== undefined) await p.addInitScript((on) => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => on }), o.online);
   await p.addInitScript(`window.__ktAlScale = 0.05; window.__ktMangaEngine = (${mangaFake.toString()})(${JSON.stringify(engine)});${init}`);
   // (`records`: what the app's own store holds before it starts; put there from a page of the same address that is not the app.)
   if (records.length) { await ctx.route(`${base}made.html`, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' })); await p.goto(`${base}made.html`); await p.evaluate((l) => new Promise((res, rej) => { const q = indexedDB.open('kurokawa-tools', 1); q.onupgradeneeded = () => { q.result.createObjectStore('meta'); q.result.createObjectStore('files'); q.result.createObjectStore('history', { keyPath: 'id' }); }; q.onerror = () => rej(q.error); q.onsuccess = () => { const t = q.result.transaction('meta', 'readwrite'); for (const [k, v] of l) t.objectStore('meta').put(v, k); t.oncomplete = () => { q.result.close(); res(); }; t.onerror = () => rej(t.error); }; }), records); }

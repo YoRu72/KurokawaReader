@@ -1,4 +1,6 @@
-// node tests/mangastore.cjs [en|ar] [--only=<word>]: the manga library as it stands on the device
+// node tests/mangastore.cjs [en|ar] [library|halfyear] [--only=<word>]: the manga library as it stands on the device
+// (Two entries of the release's chain: «halfyear», which is as long as all the others together for the 14 000 pictures it
+// writes, and «library», everything else. Without a word: all of it.)
 // (manga/tidy.ts, listStore.ts, storage/bounds.ts) and in the app's own backup (backupStream.ts, manga/backupWorks.ts), in
 // the built app with a made-up engine and made-up catalogues. A work of the library opened again asks nobody anything, nor
 // after a new start, nor without a connection. His entry on AniList is asked for only when he opens it, of a work he tracks there (mangatrack.cjs has the rest of that), and nothing is ever written over one nobody has read.
@@ -8,7 +10,7 @@
 // use: what is not the library's never grows beyond its size. Nothing leaves the machine. SHOTS=<folder> keeps
 // pictures (WIDE=1: of a computer's window); WORKS=<n> sets how large the library is for the sizes and the half year, RATE=<n> slows the processor down.
 const { chromium } = require('playwright'); const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), zlib = require('node:zlib'), esbuild = require('esbuild'); const { inject } = require('./helpers/workFake.cjs');
-const ROOT = path.join(__dirname, '..'), DIST = process.env.DIST || path.join(ROOT, 'dist'), F = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'manga', 'work.json'), 'utf8')); const lang = process.argv[2] === 'ar' ? 'ar' : 'en', only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
+const ROOT = path.join(__dirname, '..'), DIST = process.env.DIST || path.join(ROOT, 'dist'), F = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'manga', 'work.json'), 'utf8')); const lang = process.argv[2] === 'ar' ? 'ar' : 'en', only = process.argv.find((a) => a.startsWith('--only='))?.slice(7), half = process.argv.slice(2).find((a) => !/^(?:en|ar|--.*)$/.test(a)); if (half && !['library', 'halfyear'].includes(half)) { console.error(`no such part: ${half}`); process.exit(1); }
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.wasm': 'application/wasm' }; const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 let fails = 0; const ok = (what, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + what + (c || x === undefined ? '' : `  ${JSON.stringify(x).slice(0, 700)}`)); if (!c) fails++; };
 (async () => {
@@ -32,7 +34,7 @@ let fails = 0; const ok = (what, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') 
   const seed = async (d, n, o = {}) => { const p = await d.page(); await p.evaluate(async ([F, n, o]) => { const covers = []; for (let i = 0; i < 6; i++) { const c = new OffscreenCanvas(330, 470), x = c.getContext('2d'); for (let k = 0; k < 300; k++) { x.fillStyle = `hsl(${(i * 50 + k) % 360} 60% ${20 + (k * 7) % 60}%)`; x.fillRect((k * 97) % 330, (k * 173) % 470, 50, 40); } covers.push(await c.convertToBlob({ type: 'image/webp', quality: 0.8 })); } await S.fill(F, n, { covers, asked: true, ...o }); }, [F, n, o]); return p; };
   const workAt = (k) => `/manga/work/${encodeURIComponent(`al:${500000 + k}`)}`, rows = () => document.querySelectorAll('.mw-row').length > 0 && !!document.querySelector('.mw-id .mw-title, .mw-id h1')?.textContent; const cards = (n) => [...document.querySelectorAll('.ml-card[data-key] img')].filter((i) => i.complete && i.naturalWidth).length >= n;
   const cardsHere = (p, n = 6) => p.waitForFunction(cards, n, { timeout: 30000 }).then(() => true, () => false), rowsHere = (p) => p.waitForFunction(rows, null, { timeout: 30000 }).then(() => true, () => false);
-  const part = async (name, f) => { if (only && !only.split(',').some((x) => name.includes(x))) return; try { await f(); } catch (e) { ok(`${name}: nothing fails on the way`, false, String(e?.stack ?? e).slice(0, 600)); } };
+  const part = async (name, f) => { if (half && (half === 'halfyear') !== (name === 'halfyear')) return; if (only && !only.split(',').some((x) => name.includes(x))) return; try { await f(); } catch (e) { ok(`${name}: nothing fails on the way`, false, String(e?.stack ?? e).slice(0, 600)); } };
 
   /** (SHOTS=<directory>: pictures of the screens looked at.) */
   const shot = async (p, name) => { if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, `${name}-${lang}${process.env.WIDE ? '-wide' : ''}.png`) }); };

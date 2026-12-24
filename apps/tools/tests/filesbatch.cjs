@@ -158,6 +158,18 @@ async function runs(browser, port, z, lang) {
   await shot(p, lang === 'en' ? 'batch-undo-snackbar.png' : 'batch-undo-snackbar-ar.png');
   await snack(p).locator('.toast-act').click(); await p.waitForTimeout(600);
   ok(L('Undo of the chain: 1, 2, 3 back'), await p.evaluate((k) => window.__tree.get(k + '/1.txt')?.size === 111 && window.__tree.get(k + '/3.txt')?.size === 333 && !window.__tree.has(k + '/4.txt'), K));
+  // «Undone · Redo» still up while the next run goes (the three are still picked): never over the run's Cancel
+  await p.evaluate(() => { window.__renameDelay = 900; }); await openBatch(p); await radio(p, 'name', 4); await nameInputs(p).nth(0).fill('{n}'); await sw(p, 2); await p.locator('.batch-sheet .batch-numbox input[type=number]').nth(0).fill('2'); await p.waitForTimeout(250);
+  await goBtn(p).click(); await p.waitForSelector('.files-job');
+  const over = () => p.evaluate(() => { const s = document.querySelector('.undo-snack[data-mode="redo"]:not(.behind-sheet)')?.getBoundingClientRect(), c = document.querySelector('.files-job .icon-btn')?.getBoundingClientRect(); return s && c ? { gap: Math.round(c.top - s.bottom), under: document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)?.closest('button')?.className } : { snack: !!s, cancel: !!c }; });
+  await p.waitForTimeout(600); const lies = await over(); ok(L('a snackbar left from before stands above the running job, its Cancel in reach'), lies.gap >= 0 && lies.under === 'icon-btn', lies);
+  // (four at once: their box reaches past the middle of a phone's screen)
+  await p.evaluate(() => { const j = document.querySelector('.files-job'); for (let i = 0; i < 3; i++) { const c = j.cloneNode(true); c.classList.add('more'); j.parentElement.prepend(c); } });
+  await p.waitForTimeout(500); const many = await p.evaluate(() => { const s = document.querySelector('.undo-snack[data-mode="redo"]:not(.behind-sheet)')?.getBoundingClientRect(), b = document.querySelector('.files-jobs').getBoundingClientRect(), all = [...document.querySelectorAll('.files-job .icon-btn')].map((x) => x.getBoundingClientRect()).filter((c) => c.bottom <= b.bottom && c.top >= b.top); return { snack: !!s, jobs: Math.round(b.top), at: s && Math.round(s.bottom), half: innerHeight / 2, free: all.every((c) => !document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)?.closest('.undo-snack')) }; });
+  ok(L('… above four running jobs too'), many.snack && many.at <= many.jobs && many.free, many); await p.evaluate(() => { for (const x of document.querySelectorAll('.files-job.more')) x.remove(); });
+  await p.click('.files-job .icon-btn', { timeout: 5000 }); await p.waitForSelector('.files-job', { state: 'detached' }); await p.waitForTimeout(500); await p.evaluate(() => { window.__renameDelay = 0; });
+  await snack(p).locator('.toast-act').click(); await p.waitForTimeout(600);
+  ok(L('… cancelled and undone: 1, 2, 3 back'), await p.evaluate((k) => window.__tree.get(k + '/1.txt')?.size === 111 && window.__tree.get(k + '/2.txt')?.size === 222 && window.__tree.get(k + '/3.txt')?.size === 333 && !window.__tree.has(k + '/4.txt'), K));
   // a failing step in the middle: that one listed, the others done, Undo restores the done
   await p.locator('.files-selhead button[data-icon="close"]:visible, .files-selbar button[data-icon="close"]').first().click().catch(() => {}); await p.waitForTimeout(200);
   await tap(p, 'Many'); await p.waitForSelector('.files-row:has(.files-name[title="file 010.txt"])'); await p.waitForTimeout(300);

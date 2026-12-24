@@ -228,7 +228,8 @@ const drop = (m: Map<string, Kept>, k: string, but?: HTMLElement): void => { con
 const moved = new Set<Element>(); document.addEventListener('scroll', (e) => { if (e.target instanceof Element) moved.add(e.target); }, { capture: true, passive: true });
 /** The page in front put away as it is, for `m` to give back. */
 function keep(m: Map<string, Kept>, k: string, path: string, el: Kept['el']): void {
-  const spots: Kept['spots'] = []; for (const x of moved) { if (!el.contains(x)) continue; const y = x.scrollTop, z = x.scrollLeft; if (y || z) spots.push([x, y, z]); }
+  const spots: Kept['spots'] = []; const main = el.querySelector('.body'); if (main) moved.add(main); // (its body asked always: the browser tells of a scroll only with the next frame, and the tap may come before it)
+  for (const x of moved) { if (!el.contains(x)) continue; const y = x.scrollTop, z = x.scrollLeft; if (y || z) spots.push([x, y, z]); }
   drop(m, k, el); m.set(k, { path, el, scroll: window.scrollY, spots, again: el.spot?.() }); el.remove();
 }
 /** Anime's screen code and Discover's rows fetched ahead (views/animeDiscover prefetchDiscover): once a start-up, and

@@ -13,7 +13,7 @@ import { cached, keep, ready as kept } from '../../anime/listCache';
 import { reasonOf, refreshedOk, restFor } from '../animeNet';
 import { mangaRows, searchManga } from '../../manga/alManga';
 import { continueReading, handLinks } from '../../manga/library';
-import { adultOn, alwaysOut, choicesNow, onPolicyChange, queryNow, ratingsNow, ready, savedNow, shown, tagsNow } from '../../manga/policy';
+import { adultOn, alwaysOut, choicesNow, coverOf, isAdult, onPolicyChange, queryNow, ratingsNow, ready, savedNow, shown, tagsNow } from '../../manga/policy';
 import { emptyQuery, setTri, toLink, type MangaQuery, type SavedSearch, type TypeId } from '../../manga/query';
 import { askAniList, planAniList } from '../../manga/askAniList';
 import { engineReady } from '../../manga/updateRun';
@@ -43,7 +43,7 @@ export function render(body: HTMLElement): () => void {
   body.replaceChildren(hero.el, reading.el, saved, trending.el, popular.el, country, fresh.el, top.el, genres.el); rowKeys(body);
 
   /* ---- what he reads ---- */
-  let row = ''; const drawReading = (): void => { const l = continueReading({ limit: 20 }), sig = JSON.stringify(l.map((r) => [r.workKey, r.place, r.done, r.work.cover])); if (sig === row) return; row = sig; reading.fill(l.map(continueCard)); };
+  let row = ''; const drawReading = (): void => { const l = continueReading({ limit: 20 }), sig = JSON.stringify(l.map((r) => [r.workKey, r.place, r.done, r.work.cover, coverOf(r.work, 'library')])); if (sig === row) return; row = sig; reading.fill(l.map(continueCard)); };
 
   /* ---- without AniList ---- */
   // (`show` once there is a row's worth, and again when all have answered: no reshuffling at every answer.)
@@ -61,14 +61,18 @@ export function render(body: HTMLElement): () => void {
   /* ---- the four rows of one answer ---- */
   let rows: Rows | null = null, asking = false; const LIST: [Rail, keyof Rows][] = [[trending, 'trending'], [popular, 'popular'], [fresh, 'fresh'], [top, 'top']]; let spare: Work[] = [], instead: AbortController | null = null; const keyNow = (): string => `discover:manga|${adultOn() ? 1 : 0}`;
   // (What the others have in demand is one row, and the top; there is no telling which of it is new or best.)
-  const drawSpare = (): void => { if (!spare.length) return; const w = shown(spare, 'browse'); trending.fill(w.map((x) => workCard(x))); hero.set(w.filter((x) => x.cover)); for (const [r] of LIST) if (r !== trending) r.el.hidden = true; };
+  // (Word of who some work is for comes again and again while the library is asked about, and with every work he opens. The
+  //  cards that stand here are drawn anew only when it changes one of them: also under a work's page, for what turns out to
+  //  be for adults must be gone before he is back.)
+  let drawn = ''; const same = (lists: readonly (readonly Work[])[], news: boolean): boolean => { const was = drawn; drawn = JSON.stringify(lists.map((l) => l.map((w) => [w.key, coverOf(w, 'browse'), isAdult(w)]))); return news && drawn === was; };
+  const drawSpare = (news = false): void => { if (!spare.length) return; const w = shown(spare, 'browse'); if (same([w], news)) return; trending.fill(w.map((x) => workCard(x))); hero.set(w.filter((x) => x.cover)); for (const [r] of LIST) if (r !== trending) r.el.hidden = true; };
   let why: unknown; const askOthers = (): void => {
     if (instead) return; const mine = instead = new AbortController(); signal.addEventListener('abort', () => mine.abort(), { once: true });
     elsewhere(query({ sort: 'views7' }), (w) => { if (!rows) { spare = w; drawSpare(); } }, () => { if (!rows && !asking) fail(); else instead = null; }, mine.signal);
   };
   const fail = (): void => { hero.el.hidden = true; for (const [r] of LIST) { r.el.hidden = r !== trending; if (r === trending) r.fail(reasonOf(why), why); } };
   const letGo = (): void => { instead?.abort(); instead = null; spare = []; };
-  const draw = (): void => { if (!rows) { drawSpare(); return; } for (const [r, k] of LIST) { const w = worksOf(rows[k]); r.fill(w.map((x, i) => workCard(x, k === 'trending' ? { rank: i + 1 } : {}))); if (k === 'trending') hero.set(w.filter((x) => x.cover)); } };
+  const draw = (news = false): void => { if (!rows) { drawSpare(news); return; } const lists = LIST.map(([, k]) => worksOf(rows![k])); if (same(lists, news)) return; for (const [i, [r, k]] of LIST.entries()) { const w = lists[i]; r.fill(w.map((x, n) => workCard(x, k === 'trending' ? { rank: n + 1 } : {}))); if (k === 'trending') hero.set(w.filter((x) => x.cover)); } };
   async function load(force = false): Promise<void> {
     const key = keyNow(), had = cached<Rows>(key); if (had && !rows) { rows = had.v; draw(); } if (asking || (!force && had && restFor(key))) return; asking = true; const late = had ? 0 : window.setTimeout(() => { if (asking && !rows && !signal.aborted) askOthers(); }, PATIENCE);
     try { const v = await mangaRows({ adult: adultOn() }, { signal }); if (signal.aborted || key !== keyNow()) return; if (v.trending.length || v.popular.length) { keep(key, v); refreshedOk(key); } letGo(); rows = v; draw(); }
@@ -115,6 +119,6 @@ export function render(body: HTMLElement): () => void {
   const whole = (): void => { row = ''; if (rows || spare.length) { hero.set([]); for (const [r] of LIST) { r.el.hidden = false; r.loading(); } } rows = null; letGo(); drawReading(); drawSaved(); country.replaceChildren(); drawCountry(); drawGenres(); void load(); };
   void Promise.all([ready().catch(() => undefined), kept()]).then(() => { if (!signal.aborted) whole(); }); drawReading();
   onLibrary(body, () => { drawReading(); hero.marks(); markCards(body); }, signal); window.addEventListener('kt-manga-prefs', () => { if (!signal.aborted) { draw(); row = ''; drawReading(); } }, { signal });
-  const offs = [onPolicyChange(whole), onRated((lists) => { if (lists && !signal.aborted) { draw(); row = ''; drawReading(); } }), ...(isPc() ? [] : [pullToRefresh(body, () => load(true))])];
+  const offs = [onPolicyChange(whole), onRated((lists) => { if (lists && !signal.aborted) { draw(true); drawReading(); } }), ...(isPc() ? [] : [pullToRefresh(body, () => load(true))])];
   return () => { stop.abort(); hero.stop(); for (const f of offs) f(); body.classList.remove('dc-page', 'mgs-discover'); page?.classList.remove('dc-home'); };
 }
