@@ -147,7 +147,9 @@ public class KtMangaService extends Service {
             else startForeground(NOTE, n);
         } catch (RuntimeException e) { stopSelf(); return START_NOT_STICKY; }
         up = this;
-        if (last != null && last.getInt("active") == 0) stand(this); else hold(this);
+        Bundle b = last;
+        // (All of it only waits, for Wi-Fi or for room: the phone may sleep.)
+        if (b != null && b.getInt("active") == 0) stand(this); else if (b != null && b.getBoolean("idle")) let(); else hold(this);
         return START_NOT_STICKY;
     }
     public void onTimeout(int id, int type) { stand(this); }

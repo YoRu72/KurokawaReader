@@ -266,7 +266,7 @@ async function guarded() {
 async function refused() {
   const no = (name, pkg, source, kinds, words) => R.step('7', name, async () => {
     const t0 = Date.now(); let r = await ask('popular', source, 1); if (!r.ok) r = await ask('popular', source, 1); const asked = site.hits(new RegExp(`^repo:/apk/${pkg}`), t0).length; await go('#/manga/extensions'); await page.seen('.mx-q', 30000); await ev((q) => { const i = document.querySelector('.mx-q'); i.value = q; i.dispatchEvent(new Event('input', { bubbles: true })); }, `${pkg[0].toUpperCase()}${pkg.slice(1)} Shelf`);
-    let said = ''; const row = `.mx-extension[data-pkg="one.example.shelf.${pkg}"] .mx-open`; if (await until(() => page.has(row), 10000)) { await hand.tap(row); await page.seen('.mx-ext', 8000).catch(() => undefined); await sleep(700); said = (await page.text('.mx-ext .mx-note, .mx-ext .mx-fault p')) ?? ''; }
+    let said = ''; const row = `.mx-extension[data-pkg="one.example.shelf.${pkg}"] .mx-open`; if (await until(() => page.has(row), 10000)) { await hand.tap(row); await page.seen('.mx-ext', 8000).catch(() => undefined); said = (await until(() => page.text('.mx-ext .mx-note, .mx-ext .mx-fault p'), 10000, 400)) || ''; await sleep(500); }
     const s = R.shot(`refused-${pkg}`); key(BACK); await sleep(600); return { ok: !r.ok && kinds.includes(r.kind) && asked <= 1 && words.test(said), note: `${r.kind ?? 'IT ANSWERED'}: ${r.message ?? ''}; asked twice, the file fetched ${asked} time(s); its sheet says «${said}»`, shot: s };
   });
   await no('an extension signed with another key is not loaded', 'stranger', ID.stranger, ['untrusted'], /signature/);

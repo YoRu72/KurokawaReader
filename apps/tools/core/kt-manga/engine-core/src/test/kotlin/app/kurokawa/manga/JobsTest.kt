@@ -116,6 +116,13 @@ class JobsTest {
         jobs!!.remove(listOf("j1")); assertFalse(f.exists()); assertFalse(f.parentFile.exists()); assertTrue(jobs!!.list().isEmpty())
     }
 
+    @Test fun `taken away while it only waited, its end is said as well`() {
+        val q = open(); room = 1000; q.add(listOf(job("j1", release("r1", "10|/a:3")), job("j2", release("r2", "20|/b:3"))), null, options())
+        until("both wait") { said.lastOrNull()?.active == 2 && File(dir, "queue/unfinished").exists() }
+        q.remove(listOf("j1")); until("one is left") { said.last().active == 1 }
+        q.remove(listOf("j2")); until("nothing goes on") { said.last().active == 0 && !File(dir, "queue/unfinished").exists() }
+    }
+
     @Test fun `one chapter of a site at a time and three of its pictures, in the order asked`() {
         val q = open(); q.pause(emptyList())
         q.add((1..4).map { job("j$it", release("r$it", "1$it|/c$it:9")) } + job("b1", release("rb", "20|/b:9")), listOf("j3", "j1", "j4", "j2"), options())

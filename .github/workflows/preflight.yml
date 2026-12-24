@@ -72,7 +72,7 @@ on:
       mangadrive_emulator:
         description: 'With mangadrive: the emulator, as <build number>/<gpu mode>/<novk: no Vulkan, soft: the page drawn without the GPU> (each may be left out)'
         type: string
-        default: '13025442/swiftshader_indirect'
+        default: '13025442/swiftshader_indirect/soft'
   # (Every branch but main: on work-* every push runs (quick, or full as below); on any other branch — ccr-*, claude/* — only
   # a push whose head commit message contains «[full]» does anything, the full run; any other push there stays silent: the
   # plan job is skipped, and so is every job after it.)
@@ -703,7 +703,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           # (Two system images and two disks of a phone: what no step here uses makes room for them.)
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup || true; df -h / | tail -n 1
-      # (A build named, not the newest: with version 37.3.10 the emulator's own process was gone soon after the reader opened, in each of three rounds.)
+      # (The page drawn without the GPU: with it the emulator's own process was gone soon after the reader opened, in each of five rounds and with three versions of it; without it the whole drive went through.)
       - name: Which emulator
         id: emu
         shell: bash

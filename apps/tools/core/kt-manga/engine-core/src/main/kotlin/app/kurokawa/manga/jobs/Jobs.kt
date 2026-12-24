@@ -276,6 +276,8 @@ class Jobs(private val dir: File, private val chapters: Chapters, private val gr
             }
             if (j.pause != why) { j.pause = why; touch(j) }
         }
+        // (One that only waited and was taken away touches no other: without a word the phone would keep its service for an empty queue.)
+        if (active() != saidActive) say()
         wake?.cancel(false)
         if (jobs.values.any(::goes)) wake = timer.schedule({ lock.withLock { turn() } }, (due - now()).coerceIn(1, steps.look), TimeUnit.MILLISECONDS)
     }
