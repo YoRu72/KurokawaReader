@@ -23,6 +23,8 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // (Windows deletes no file that is still open: the engine's cache and its notes stay open as long as the program runs.)
+    if (org.gradle.internal.os.OperatingSystem.current().isWindows) systemProperty("junit.jupiter.tempdir.cleanup.mode.default", "NEVER")
     val classes: FileCollection = testExtension
     inputs.files(classes)
     doFirst { systemProperty("kt.testext", classes.singleFile.absolutePath) }

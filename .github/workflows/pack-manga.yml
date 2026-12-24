@@ -30,14 +30,14 @@ jobs:
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
-        with: { sparse-checkout: "apps/tools/core/kt-manga\napps/tools/scripts/mangapack.py", sparse-checkout-cone-mode: false }
+        with: { sparse-checkout: "apps/tools/core/kt-manga\napps/tools/tests/data/site-answers.json\napps/tools/scripts/mangapack.py", sparse-checkout-cone-mode: false }
       - uses: actions/setup-java@v4
         id: java
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
       - name: The engine and its tests
-        run: gradle -p apps/tools/core/kt-manga :engine-core:test :engine-desktop:test :engine-desktop:installDist --console=plain --no-daemon
+        run: gradle -p apps/tools/core/kt-manga :engine-core:test :engine-desktop:test :engine-desktop:installDist --console=plain --no-daemon --continue
       - name: What failed
         if: failure()
         run: grep -l "<failure" -r apps/tools/core/kt-manga/*/build/test-results/test --include=*.xml | head -5 | while read -r f; do grep -A12 "<failure" "$f" | cut -c1-400 | head -80; done || true

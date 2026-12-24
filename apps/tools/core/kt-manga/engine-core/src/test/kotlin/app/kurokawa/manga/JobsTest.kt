@@ -84,7 +84,7 @@ class JobsTest {
     private fun release(id: String, vararg places: String) = """{"id":"$id","chapterKey":"12","edition":"tl","lang":"en","at":1700000000000,"groups":["A & B"],"official":false,"places":[${places.joinToString(",") { """{"sourceId":"${it.substringBefore('|')}","url":"${it.substringAfter('|')}"}""" }}]}"""
     private fun job(id: String, first: String, vararg next: String, name: String = "Ch. $id [en] (1).cbz") = Json.parseToJsonElement("""{"id":"$id","workKey":"w1","workTitle":"A <Work>","chapterKey":"12","release":$first,"next":[${next.joinToString(",")}],
         "stage":"waiting","done":0,"total":0,"bytes":0,"addedAt":1,"folder":"A Work","name":"$name","place":0,"estimate":1,"info":{"number":12,"part":2,"volume":"3","title":"T","rtl":true},"work":{"adult":false},"cover":"c"}""").jsonObject
-    private fun options(more: String = "") = Json.parseToJsonElement("""{"atOnce":3,"wifiOnly":false,"quiet":false,"root":"${root.path}"$more}""").jsonObject
+    private fun options(more: String = "") = Json.parseToJsonElement("""{"atOnce":3,"wifiOnly":false,"quiet":false,"root":${kotlinx.serialization.json.JsonPrimitive(root.path)}$more}""").jsonObject
 
     private fun of(id: String) = jobs!!.list().first { it.text("id") == id }
     private fun JsonObject.text(k: String) = this[k]?.jsonPrimitive?.content

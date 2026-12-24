@@ -27,6 +27,8 @@ application { mainClass = "app.kurokawa.manga.desk.MainKt" }
 
 tasks.test {
     useJUnitPlatform()
+    // (Windows deletes no file that is still open: the engine's cache and its notes stay open as long as the program runs.)
+    if (org.gradle.internal.os.OperatingSystem.current().isWindows) systemProperty("junit.jupiter.tempdir.cleanup.mode.default", "NEVER")
     listOf("KT_MANGA_SAMPLES").forEach { name -> System.getenv(name)?.let { environment(name, it) } }
     maxHeapSize = "512m"
     testLogging { events("failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
