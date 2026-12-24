@@ -20,7 +20,10 @@ const vars = (p) => p.evaluate(() => Object.fromEntries(['top', 'bottom', 'right
 const tap = (p) => p.touchscreen.tap(p.viewportSize().width / 2, p.viewportSize().height / 2); const quiet = (r) => ({ resizes: r.resizes, roots: r.roots, moved: r.moved, aside: r.aside, first: r.first, last: r.last });
 /** At the very end of what is read (`sel`: its scroller) the bars go and come twice. */
 const atEnd = async (p, kind, sel, name) => {
-  await p.evaluate((q) => { document.querySelector(q).scrollTop = 1e7; }, sel); await p.waitForTimeout(900); const far = () => p.evaluate((q) => { const s = document.querySelector(q); return Math.round(s.scrollHeight - s.clientHeight - s.scrollTop); }, sel); const got = []; for (let i = 0; i < 2; i++) { got.push(await during(p, SEL[kind], () => tap(p))); got[i].far = await far(); }
+  const far = () => p.evaluate((q) => { const s = document.querySelector(q); return Math.round(s.scrollHeight - s.clientHeight - s.scrollTop); }, sel); const got = [];
+  // (Paragraphs far away have a guessed height until they are drawn: the end moves on as it is reached.)
+  for (let i = 0; i < 8; i++) { await p.evaluate((q) => { document.querySelector(q).scrollTop = 1e7; }, sel); await p.waitForTimeout(900); if (await far() <= 1) break; }
+  for (let i = 0; i < 2; i++) { got.push(await during(p, SEL[kind], () => tap(p))); got[i].far = await far(); }
   ok(`${name}: at the very end the bars go and come, and the last lines stand still`, got.every((r) => still(r) && r.far <= 1), got.map((r) => ({ ...quiet(r), far: r.far })));
 };
 const still = (r) => r.turned && !r.resizes && !r.moved && !r.aside && !r.high;
