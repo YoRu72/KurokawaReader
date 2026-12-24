@@ -5,7 +5,7 @@
 // The touches are the phone's own, the pictures are of the whole screen, and what the section made of it is read in its
 // page over DevTools. What the whole phone bears meanwhile is measured by a part of its own, only when it is named: --only load
 // (mangaload.mjs; its figures in load.json, two runs side by side by loadcompare.mjs). An hour of page after page is
-// another such part: --only hour, or hour:20 for twenty minutes (mangahour.mjs; a line a minute in hour.jsonl).
+// another such part: --only hour, or hour:20 for twenty minutes, or hour:20:three of quick swipes alone (mangahour.mjs; a line a minute in hour.jsonl).
 //
 //   node tests/drive/mangaandroid.mjs --out <dir> --repo <mangaext.py's folder> --packs <the pack's folder>
 //        --cert <pem> --key <pem> [--real] [--old] [--only start,repos,…]
@@ -18,7 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { BACK, HOME, Hand, PKG, Report, SLEEP, WAKE, adb, adbRaw, attach, find, key, kill, locks, memory, must, notes, onTop, patch, pidOf, said, sh, sleep, tap, until } from './droid.mjs';
 import { PORTS, draw, serve, works } from './mangasite.mjs';
-import { hour, minutesOf } from './mangahour.mjs';
+import { hour, kindOf, minutesOf } from './mangahour.mjs';
 import { laidBare, load } from './mangaload.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, all) => (v.startsWith('--') ? [...a, [v.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : '1']] : a), []));
@@ -399,7 +399,7 @@ try {
     }
     const hold = { R, site, ID, REPO, secret: keys.ours, ask, plugin, go, open, ev, reader, reading, cards, shows, only, get page() { return page; }, get hand() { return hand; } };
     if (only?.has('load')) await part('load', () => load(hold));
-    if (minutes) await part('hour', () => hour(Object.assign(hold, { openLong: async (name) => { await go(`#/manga/search?q=${encodeURIComponent(name)}&on=${ID.paper}`); await cardsCome(ID.paper, 60000, { name }); await hand.tap(cards, { says: name }); await page.seen('.mw-go', 60000); } }), minutes));
+    if (minutes) await part('hour', () => hour(Object.assign(hold, { openLong: async (name) => { await go(`#/manga/search?q=${encodeURIComponent(name)}&on=${ID.paper}`); await cardsCome(ID.paper, 60000, { name }); await hand.tap(cards, { says: name }); await page.seen('.mw-go', 60000); } }), minutes, kindOf(args.only)));
   }
 } catch (e) { let s = ''; try { s = R.shot('broke-off'); } catch { /* no picture */ } R.row('–', 'the drive broke off', false, String(e?.stack ?? e).split('\n').slice(0, 3).join(' '), s); }
 await finish();

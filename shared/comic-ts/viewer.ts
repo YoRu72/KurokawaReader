@@ -61,15 +61,19 @@ const PAGED_MAX = 5, STRIP_MAX = 3, STRIP_WIDE = 900, DOUBLE_TAP_MS = 300, ZOOM_
 /** A turn's slide: a tap's, the shortest and the longest after a finger; it runs out as 1 − (1 − t)³, which begins at three times
  *  its mean speed. A fling: px a ms, over at least so many px; else the page is turned once so much of the screen went by. */
 const TURN_MS = 220, TURN_LEAST = 120, TURN_MOST = 320, EASE = 'cubic-bezier(.3333, 1, .6667, 1)', FLING = 0.4, FLING_PX = 24, FAR = 0.22, SLOP = 8, MIDWAY_MS = 300;
+/** A touch the system took away that began this near the screen's edge (CSS px) was the system's (back, home, the shade): it turns nothing. */
+const RIM = 40;
 /** A picture larger than shown by this much is drawn from a copy at the size shown. */
 const SPARE = 1.25;
 /** The gap between pages in the continuous vertical mode (CSS px). */
 const GAP = 16;
 
+/** What is heard of a finger: a pointer's event, or a touch's put in its words. */
+type Finger = Pick<PointerEvent, 'type' | 'pointerId' | 'clientX' | 'clientY' | 'timeStamp'> & { getCoalescedEvents?: () => PointerEvent[] };
 /** Whether a finger was lifted elsewhere than where its last move left it: the way there counts as a move of its own. (A phone short of
  *  time tells of it only with the lift: what came before in one move or none is a swipe all the same, no tap and no finger at rest.
  *  With no move heard at all it has to be as far as a fling: a tap that slips a little is still a tap.) */
-const lifted = (p: { x: number; y: number }, from: { x: number; y: number }, e: PointerEvent): boolean =>
+const lifted = (p: { x: number; y: number }, from: { x: number; y: number }, e: Finger): boolean =>
   Math.hypot(e.clientX - p.x, e.clientY - p.y) > (p.x === from.x && p.y === from.y ? FLING_PX : 1);
 
 /** The picture an object URL stands for (a page asked of its book again would be unpacked a second time). */
@@ -822,10 +826,16 @@ export class ComicViewer {
     let tapped: { x: number; y: number; t: number } | null = null; let second = false;
     const tapNow = () => { wait.off(); const f = tapped; tapped = null; second = false; if (f) this.tap(f.x, f.y, rect); };
     const overtaken = () => { this.atOnce = true; tapNow(); this.atOnce = false; };
-    let button = false; const hold = (e: PointerEvent) => { try { el.setPointerCapture(e.pointerId); } catch { /* gone */ } };
+    /** The touch under way, what it was put on, and whether something there scrolls by itself (a card between chapters with more on it
+     *  than fits): then the finger is the browser's to take. */
+    let touch: { id: number; on: HTMLElement; scrolls: boolean } | null = null;
+    /** A finger whose pointer the browser has taken away while its touch goes on: it is heard through the touch from there. */
+    let astray: number | null = null;
+    let button = false; const hold = (e: Finger) => { try { el.setPointerCapture(e.pointerId); } catch { /* gone */ } };
     const down = (e: PointerEvent) => {
       this.ptr = e.pointerType; const on = (e.target as HTMLElement).closest('button, a, input');
       if (e.pointerType === 'mouse' && (e.button !== 0 || on)) return;
+      if (astray !== null) lose();
       // (On a button of a card between chapters, or of a lost page: a tap is the button's own, a swipe turns as anywhere else.)
       if (!on) hold(e); if (!pts.size) button = !!on;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -843,7 +853,7 @@ export class ComicViewer {
       }
       if (pts.size === 2) { pinch = { d: dist() || 1, z: this.z }; at = mid(); held = true; moved = true; press.off(); if (second) overtaken(); back(); }
     };
-    const move = (e: PointerEvent) => {
+    const move = (e: Finger) => {
       const p = pts.get(e.pointerId); if (!p) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
       if (pts.size >= 2 && pinch) { const m = mid(); this.x += m.x - at.x; this.y += m.y - at.y; at = m; this.zoomTo(pinch.z * (dist() / pinch.d), m.x, m.y, false); return; }
@@ -869,13 +879,19 @@ export class ComicViewer {
       // (The page starts to move where the finger is seen to swipe, and not with a jump of that much.)
       if (Math.abs(main) >= Math.abs(cross)) { dragging = true; this.stopGlide(); slop = grab ? 0 : Math.min(SLOP, Math.abs(main)); setDrag(grab + main - Math.sign(main) * slop); }
     };
-    const up = (e: PointerEvent) => {
-      const p = pts.get(e.pointerId); if (!p) return;
-      if (e.type === 'pointerup' && pts.size === 1 && lifted(p, start, e)) move(e);
+    const up = (e: Finger) => {
+      const p = pts.get(e.pointerId); if (!p) return; const cut = e.type !== 'pointerup';
+      // (Taken away, but by whom? The system ends the touch with it, in the same breath. The browser, for a scroll of its own, does not: the
+      // finger is still there, and the swipe goes on with the touch. No tap comes of it any more.)
+      if (cut && astray === null && touch && !touch.scrolls && pts.size === 1 && !held) { press.off(); if (!moved) pressed = true; astray = e.pointerId; return; }
+      astray = null;
+      if (!cut && pts.size === 1 && lifted(p, start, e)) move(e);
       pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
       if (pts.size) return;
       press.off(); const now = e.timeStamp || performance.now(); upAt = now;
-      if (e.type === 'pointercancel') { back(); if (second) overtaken(); return; }
+      // (Nothing more will be heard of it: what was heard decides, as if it had been lifted there. Not when a card was scrolled, nor when it
+      // began at the screen's edge, as the system's own gestures do, or went across.)
+      if (cut && (!dragging || touch?.scrolls || atRim() || across(p))) { back(); if (second) overtaken(); return; }
       if (dragging) {
         // (A swipe toward the next page's side is a drag against the axis: −. A page taken in the middle of its slide goes on to
         // its place, unless the finger took it well past that.)
@@ -885,7 +901,7 @@ export class ComicViewer {
         const dir = flick ? (grab || dirOf(v) === dirOf(drag) ? dirOf(v) : 0) : far ? dirOf(by) : 0;
         dragging = false; grab = 0;
         if (dir && this.items[this.cur + dir]) this.turn(dir, true, flick ? v : 0);
-        else { this.settle(this.pull, flick && !dir ? v : 0); if (dir) this.edge(dir); }
+        else { this.settle(this.pull, flick && !dir ? v : 0); if (dir && !cut) this.edge(dir); }
         return;
       }
       if (grab) back();
@@ -901,6 +917,32 @@ export class ComicViewer {
       const twice = this.o.tapZoom !== false && this.items[this.cur]?.kind === 'page' && (this.byHand || !this.zoneAt(e.clientX, e.clientY, rect));
       tapped = { x: e.clientX, y: e.clientY, t: start.at };
       if (twice) wait.on(Math.max(40, DOUBLE_TAP_MS - (now - start.at)), tapNow); else tapNow();
+    };
+    const atRim = (): boolean => Math.min(start.x, start.y, innerWidth - start.x, innerHeight - start.y) < RIM;
+    const across = (p: { x: number; y: number }): boolean => { const x = Math.abs(p.x - start.x), y = Math.abs(p.y - start.y); return this.mode === 3 ? x * 1.5 > y : y * 1.5 > x; };
+    /** The finger that went on without its pointer is given up: the page goes back. */
+    const lose = () => { const id = astray; astray = null; if (id !== null) pts.delete(id); press.off(); back(); if (second) overtaken(); };
+    // The touches beside the pointers. `touch-action: none` alone does not keep the browser from taking a finger. When one is put down while
+    // the page is still busy with the lift of the one before, the browser may get the two answers in the wrong order: «none» for the new
+    // finger first, then the end of the old one, with which it forgets what may be done with a finger (Chromium 113, seen in its trace:
+    // SetTouchActionFromMain, TouchEnd handled, ResetTouchAction). It then scrolls, though nothing here does, and cancels the pointer. A
+    // move that the page takes for itself never becomes a scroll.
+    const ours = (): boolean => (touch?.scrolls ? dragging && this.mode !== 3 : !button || moved);
+    const touched = (e: TouchEvent) => {
+      const on = e.type === 'touchmove'; if (on && e.cancelable && ours()) e.preventDefault();
+      const id = touch?.id, t = [...e.changedTouches].find((x) => x.identifier === id);
+      if (t && astray !== null) { const at = { type: on ? 'pointermove' : e.type === 'touchend' ? 'pointerup' : 'pointercancel', pointerId: astray, clientX: t.clientX, clientY: t.clientY, timeStamp: e.timeStamp }; if (on) move(at); else up(at); }
+      if (!on && (t || !e.touches.length)) leave();
+    };
+    // (The page it was put on is let go of meanwhile: the touch is told to that all the same, and to nothing else.)
+    const apart = (e: TouchEvent) => { if (!el.contains(e.target as Node)) touched(e); };
+    const HEARD = ['touchmove', 'touchend', 'touchcancel'] as const;
+    const leave = () => { for (const k of HEARD) touch?.on.removeEventListener(k, apart); touch = null; };
+    const touching = (e: TouchEvent) => {
+      if (e.touches.length > 1) { if (astray !== null) lose(); return; }
+      leave(); const on = e.target as HTMLElement; let scrolls = false;
+      if (on.closest('.cm-between')) for (let x: HTMLElement | null = on; x && x !== el && !scrolls; x = x.parentElement) scrolls = x.scrollHeight > x.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(x).overflowY);
+      touch = { id: e.changedTouches[0].identifier, on, scrolls }; for (const k of HEARD) on.addEventListener(k, apart, { passive: false });
     };
     // The wheel: zoomed in, it moves the page; with Ctrl, zooms; else a page for each group of notches.
     let wheelAt = -1000;
@@ -921,10 +963,11 @@ export class ComicViewer {
       const was = this.cur; this.step(dir, { pan: false }); if (dir < 0 && this.cur !== was) this.foot();
     };
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    el.addEventListener('touchstart', touching, { passive: true }); for (const k of HEARD) el.addEventListener(k, touched, { passive: false });
     el.addEventListener('wheel', wheel, { passive: false });
     // (A mouse's right click is the page's menu on a computer; a finger's long press is told by the timer above.)
     const noMenu = (e: MouseEvent) => { e.preventDefault(); if (this.ptr === 'mouse') this.press(e.clientX, e.clientY); }; el.addEventListener('contextmenu', noMenu);
-    return () => { wait.off(); press.off(); el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.removeEventListener('wheel', wheel); el.removeEventListener('contextmenu', noMenu); };
+    return () => { wait.off(); press.off(); el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); leave(); el.removeEventListener('touchstart', touching); for (const k of HEARD) el.removeEventListener(k, touched); el.removeEventListener('wheel', wheel); el.removeEventListener('contextmenu', noMenu); };
   }
   private ptr = 'touch';
   /** A wait that ends only when the page has heard what the finger did meanwhile: in a page with much to do a timer's end comes
