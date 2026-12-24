@@ -110,6 +110,25 @@ const ENC_KO = '제1장 다리의 약속\n\n거리에는 사람들이 오가고,
   const sb = await p.evaluate(() => { const e = [...document.querySelectorAll('.reader-flow .kr-rule')][0]; if (!e) return false; const r = e.getBoundingClientRect(); return r.width <= e.parentElement.getBoundingClientRect().width + 1; });
   ok('a ruler line is no wider than its paragraph', sb);
 
+  // 7: a web view older than Chrome 146 (no text-indent each-line): the word taken out of the styles sent, the question
+  // about it answered no. Every line still takes the indent of book formatting, and the text keeps its characters.
+  {
+    const old = await br.newContext({ viewport: { width: 360, height: 804 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block', locale: LANG }); old.setDefaultTimeout(20000);
+    await old.addInitScript((l) => { localStorage.setItem('kr.lang', l); localStorage.setItem('kr.update.lastCheck', String(Date.now())); const was = CSS.supports.bind(CSS); CSS.supports = (...a) => (/each-line/.test(a.join(' ')) ? false : was(...a)); }, LANG);
+    let taken = 0; await old.route(/\.(js|css)(\?|$)/, async (r) => { const a = await r.fetch(); const t = await a.text(); const body = t.replace(/(text-indent: ?[^;{}"]{0,40}?)each-line/g, (_, x) => { taken++; return `${x}each-line-unknown`; }); await r.fulfill({ response: a, body }); });
+    const q = await old.newPage(); q.on('pageerror', (e) => errors.push(e.message)); await q.goto(base); await q.waitForSelector('.library-view');
+    const text = ['One line of the first block.', 'Another line right under it.', 'And a third.'].join('\n') + '\n\nThe second block, a single line.\n\n' + 'The third block. '.repeat(20);
+    await q.locator('input[type=file]').first().setInputFiles(write('oldview.txt', text)); await q.waitForFunction(() => document.querySelector('.book-card:not(.device-card)') || document.querySelector('.reader-flow p')); await q.waitForTimeout(600);
+    if (!(await q.$('.reader-flow p'))) await q.locator('.book-card:not(.device-card)').first().click(); await q.waitForSelector('.reader-flow p.kr-txt'); await q.waitForTimeout(600);
+    const o = await q.evaluate(() => { const ps = [...document.querySelectorAll('.reader-flow p.kr-txt')], left = ps[0].getBoundingClientRect().left; const out = [];
+      for (const p of ps) { const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { let i = 0; for (const line of n.data.split('\n')) { if (line.trim()) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); out.push(Math.round(r.getBoundingClientRect().left - left)); } i += line.length + 1; } } }
+      return { out, em: parseFloat(getComputedStyle(ps[0]).fontSize), lines: Math.round(ps[0].getBoundingClientRect().height / parseFloat(getComputedStyle(ps[0]).lineHeight)), text: ps[0].textContent }; });
+    ok('an older web view: every line of a plain text is put in by the indent of book formatting', taken >= 1 && o.out.length === 5 && new Set(o.out).size === 1 && o.out[0] >= o.em * 1.9, { taken, ...o });
+    const chars = (s) => s.replace(/\u00ad/g, '').replace(/\u00a0/g, ' ');   // (the reader's own, on every web view: soft hyphens, a last word kept with the one before it)
+    ok('… no empty line comes between them, and the text keeps its characters', chars(o.text) === text.split('\n\n')[0] && o.lines === 3, { ...o, codes: [...o.text].filter((c) => c > '~').map((c) => c.codePointAt(0)) });
+    await old.close();
+  }
+
   // 6: a place kept before lines of full-width spaces parted paragraphs: its old block 4 is the second chapter's text
   // (now the paragraph after that chapter's title, 2 + 41 + 1 = 44), not today's paragraph 4.
   await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.library-view'); await p.waitForTimeout(1000);

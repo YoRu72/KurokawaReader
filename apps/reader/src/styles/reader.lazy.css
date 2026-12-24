@@ -231,8 +231,10 @@
 /* A plain text (formats/text.ts): each of its lines is a line of its own, and every one is set alike — the reader's
    indent on each (text-indent each-line; the same indent other books get, book formatting's included: the owner
    wants the indent kept), not only on a block's first line, which put the first line of a block
-   in and left the lines under it out. Its blank lines part the blocks by a paragraph's space. */
-.reader .kr-content.kr-text p.kr-txt { text-indent: var(--r-indent, 0) each-line; }
+   in and left the lines under it out. Its blank lines part the blocks by a paragraph's space.
+   A web view older than Chrome 146 does not know each-line, and, as the value holds a var(), it would set no indent at
+   all rather than keep the rule before: there each line is a span.kr-lines of its own (formats/shared.ts fillLines). */
+@supports (text-indent: 1em each-line) { .reader .kr-content.kr-text p.kr-txt { text-indent: var(--r-indent, 0) each-line; } }
 .reader.book-format .kr-content.kr-text p.kr-txt { margin-block: 0 var(--r-para, .9em); }
 /* Its ruler lines («=====…», «#####…», formats/shared.ts fillLines) drawn as one rule across the line, never wrapped:
    the characters stay (search, positions), unseen. Double for «=», single for the rest. */
@@ -401,6 +403,12 @@ html[dir='rtl'] .pdf-bar input[type='range'] { direction: rtl; }
 .pdf-bar[data-layout='side'] input[type='range']::-webkit-slider-thumb { width: 20px; height: 20px; margin-left: -4px; margin-top: 0; border-radius: 50%; }
 .pdf-bar[data-layout='side'] input[type='range']:active::-webkit-slider-thumb { transform: scale(1.15); }
 html[dir='rtl'] .pdf-bar[data-layout='side'] input[type='range'] { direction: ltr; }
+/* A web view older than Chrome 119 (told by :user-invalid, new in the same version) lays a slider upright only by its old
+   appearance, whose start is at the foot: turned round, it starts at the top as the pages do. */
+@supports not selector(:user-invalid) {
+  .pdf-bar[data-layout='side'] input[type='range'] { -webkit-appearance: slider-vertical; writing-mode: horizontal-tb; transform: rotate(180deg); }
+  .pdf-bar[data-layout='side'] input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(to top, var(--md-primary) 0 var(--p), var(--md-secondary-container) var(--p)); }
+}
 .pdf-bar[data-layout='side'] .pcount { display: none; }
 .pdf-bar[data-layout='side'] form { flex-direction: column; }
 .pdf-bar[data-layout='side'] form button { width: 44px; padding: 0; justify-content: center; font-size: 12px; }

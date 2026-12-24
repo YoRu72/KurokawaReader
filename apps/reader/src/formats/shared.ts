@@ -410,14 +410,16 @@ export function textToParagraphs(text: string, container: HTMLElement): void {
 /** A paragraph's text, its ruler lines («=====…», «#####…») each in a span.kr-rule drawn as one rule across the line
  *  (reader.css) — they wrapped onto two ragged lines —, the lines between them in a span.kr-lines (a block of its own,
  *  so its first line takes the indent as every other line does). The text itself stays as it is (search, positions,
- *  highlights). */
+ *  highlights). A web view that cannot indent each line of a block by itself (before Chrome 146) gets every line in a
+ *  span.kr-lines. */
 function fillLines(pe: HTMLElement, t: string): void {
-  if (!t.includes('\n') ? !RULE_LINE.test(t) : !t.split('\n').some((l) => RULE_LINE.test(l))) { pe.textContent = t; return; }
+  const apart = t.includes('\n') && !eachLine();
+  if (!apart && (!t.includes('\n') ? !RULE_LINE.test(t) : !t.split('\n').some((l) => RULE_LINE.test(l)))) { pe.textContent = t; return; }
   const lines = t.split('\n');
   let plain = '';
   lines.forEach((l, i) => {
     const text = i < lines.length - 1 ? l + '\n' : l;
-    if (!RULE_LINE.test(l)) { plain += text; return; }
+    if (!RULE_LINE.test(l)) { if (apart) pe.append(el('span', 'kr-lines', text)); else plain += text; return; }
     if (plain) { pe.append(el('span', 'kr-lines', plain)); plain = ''; }
     const r = el('span', 'kr-rule', text);
     if (/[=＝═]/.test(l)) r.dataset.double = '';
@@ -425,5 +427,6 @@ function fillLines(pe: HTMLElement, t: string): void {
   });
   if (plain) pe.append(el('span', 'kr-lines', plain));
 }
+const eachLine = (): boolean => typeof CSS !== 'undefined' && CSS.supports('text-indent', '1em each-line');
 /** About how much text a run of a long plain text holds (characters). */
 const RUN_TEXT = 12_000;

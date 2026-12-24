@@ -49,6 +49,12 @@ await step('the app opens and takes three books', async () => {
   const had = await until(async () => { const all = await page.evaluate(() => new Promise((res) => { const r = indexedDB.open('kurokawa-reader'); r.onsuccess = () => { const q = r.result.transaction('books').objectStore('books').getAll(); q.onsuccess = () => res(q.result.map((b) => [b.id, b.fileName || b.title])); }; })); for (const [k, [n]] of Object.entries(made)) { const b = all.find((x) => path.parse(n).name === path.parse(x[1]).name); if (b) ids[k] = b[0]; } return Object.keys(ids).length === 3; }, 60000, 500);
   return { ok: !!had, note: Object.keys(ids).join(', '), shot: shot('library') };
 });
+await step('what an older web view must not lose: covers, the first line\'s indent, an upright slider', async () => {
+  const card = await page.evaluate(() => [...document.querySelectorAll('.book-card')].map((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.querySelector('.cover').getBoundingClientRect().width)]));
+  await read('text'); const p = await page.evaluate(() => { const e = document.querySelector('.reader-flow p'), c = getComputedStyle(e); return [parseFloat(c.textIndent), parseFloat(c.fontSize), CSS.supports('text-indent', '1em each-line'), navigator.userAgent.match(/Chrome\/(\d+)/)[1]]; }); const pic = shot('indent'); await leave();
+  await read('pdf'); if (await page.evaluate(() => !!document.querySelector('.reader-view.immersive'))) { await hand.at(0.5, 0.5); await sleep(1200); } const s = await page.evaluate(() => { const r = document.querySelector('.pdf-bar input[type=range]').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), document.querySelector('.pdf-bar').dataset.layout]; }); shot('slider'); await leave();
+  return { ok: card.length > 1 && card.every(([a, b]) => Math.abs(a - b) <= 1) && p[0] >= p[1] * 1.9 && (s[2] !== 'side' || s[1] > s[0]), note: `web view ${p[3]}${p[2] ? '' : ' (no each-line)'}; cards and their covers ${JSON.stringify(card)}; the indent ${p[0]} px at ${p[1]} px; the slider ${s.join(' × ')}`, shot: pic };
+});
 for (const system of [true, false]) {
   await step(system ? 'the phone\'s bars asked for with the reader\'s' : 'the phone\'s bars kept away', async () => { await visual({ hideSystemBars: !system }); return { ok: true }; });
   for (const kind of ['text', 'pdf', 'comic']) await step(`${kind}, ${system ? 'the phone’s bars with the reader’s' : 'the phone’s bars away'}: come and go over what stands still`, () => still(kind, { system }));

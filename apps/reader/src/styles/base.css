@@ -379,6 +379,9 @@ html[style*='--lib-cols'] .book-grid { grid-template-columns: repeat(var(--lib-c
   background: var(--md-surface-container-high); box-shadow: var(--el-2);
   transition: transform var(--dur-med) var(--ease-spring), border-radius var(--dur-med) var(--ease-spring), box-shadow var(--dur-med);
 }
+/* (Its width said: an Android web view of 2023 does not stretch it over a card that is a button, and a cover without a
+   picture of its own — one drawn from the title — had none at all.) */
+.book-card > .cover { width: 100%; }
 .book-card:hover .cover { transform: translateY(-4px) scale(1.015); box-shadow: var(--el-3); }
 .book-card:active .cover { transform: scale(.97); border-radius: var(--sh-xl); }
 .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
