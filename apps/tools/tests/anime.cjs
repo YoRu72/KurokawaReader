@@ -139,6 +139,8 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
   await p.click('.studio-picker .btn.primary'); await p.waitForTimeout(150);
   await p.click('.anime-filters ~ * .btn.primary, .sheet .btn.primary'); await p.waitForTimeout(900);
+  // (A studio's works are asked for first, and the questions go one after another: the search itself comes when those have answered.)
+  for (let i = 0; i < 60 && !(globalThis.__al || []).some((b) => /tag_in/.test(b.query) && b.variables.tags); i++) await p.waitForTimeout(200);
   const asked = (globalThis.__al || []).filter((b) => /tag_in/.test(b.query)).pop();
   const activeChips = await p.$$eval('.anime-active .chip', (r) => r.map((x) => x.innerText.trim()));
   console.log('search vars:', JSON.stringify(asked && asked.variables), 'active:', activeChips.join(' | '), 'cards:', await p.$$eval('.anime-grid .anime-card, .anime-grid > *', (r) => r.length));

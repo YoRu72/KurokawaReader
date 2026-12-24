@@ -69,6 +69,10 @@ on:
         description: 'With mangadrive: the APK and the pack of this earlier run (its artifact KurokawaTools-android-manga-test) instead of building them'
         type: string
         default: ''
+      mangadrive_emulator:
+        description: 'With mangadrive: the emulator, as <build number>/<gpu mode> (either may be left out)'
+        type: string
+        default: '13025442/swiftshader_indirect'
   # (Every branch but main: on work-* every push runs (quick, or full as below); on any other branch — ccr-*, claude/* — only
   # a push whose head commit message contains «[full]» does anything, the full run; any other push there stays silent: the
   # plan job is skipped, and so is every job after it.)
@@ -90,7 +94,7 @@ permissions:
 # (A manga drive by itself has a group too: a newer one of the same branch takes its place, and nothing else does.)
 # (A silent push — not work-*, no «[full]» — gets a group of its own, so it never cancels a full run of its branch in progress.)
 concurrency:
-  group: preflight-${{ github.ref }}-${{ inputs.only && format('only-{0}', github.run_id) || inputs.mangadrive && inputs.app == 'none' && 'mangadrive' || inputs.app || (github.event_name == 'push' && !startsWith(github.ref_name, 'work-') && !contains(github.event.head_commit.message, '[full]') && format('silent-{0}', github.run_id)) || 'push' }}
+  group: preflight-${{ github.ref }}-${{ inputs.only && format('only-{0}', github.run_id) || inputs.mangadrive && inputs.app == 'none' && format('mangadrive-{0}', inputs.mangadrive_emulator) || inputs.app || (github.event_name == 'push' && !startsWith(github.ref_name, 'work-') && !contains(github.event.head_commit.message, '[full]') && format('silent-{0}', github.run_id)) || 'push' }}
   cancel-in-progress: true
 
 jobs:
@@ -699,6 +703,12 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           # (Two system images and two disks of a phone: what no step here uses makes room for them.)
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup || true; df -h / | tail -n 1
+      # (A build named, not the newest: with version 37.3.10 the emulator's own process was gone soon after the reader opened, in each of three rounds.)
+      - name: Which emulator
+        id: emu
+        shell: bash
+        env: { WANT: '${{ inputs.mangadrive_emulator }}' }
+        run: b="${WANT%%/*}"; g="${WANT#*/}"; [ "$g" = "$WANT" ] && g=''; printf 'build=%s\ngpu=%s\n' "$(tr -dc 0-9 <<<"$b")" "$(tr -dc a-z_ <<<"${g:-swiftshader_indirect}")" | tee -a "$GITHUB_OUTPUT"
       - name: Drive (emulator, Android 14)
         id: drive
         continue-on-error: true
@@ -709,10 +719,11 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
+          emulator-build: ${{ steps.emu.outputs.build }}
           profile: pixel_6
           ram-size: 4096M
           disk-size: 6000M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
+          emulator-options: -no-window -gpu ${{ steps.emu.outputs.gpu }} -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
           disable-animations: true
           script: bash apps/tools/tests/drive/mangadrive-run.sh "$RUNNER_TEMP" "$RUNNER_TEMP/manga/KurokawaTools-manga-test-debug.apk"
       - name: The engine alone (emulator, Android 8)
@@ -725,9 +736,10 @@ jobs:
           api-level: 26
           target: google_apis
           arch: x86_64
+          emulator-build: ${{ steps.emu.outputs.build }}
           ram-size: 3072M
           disk-size: 4000M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
+          emulator-options: -no-window -gpu ${{ steps.emu.outputs.gpu }} -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
           disable-animations: true
           script: bash apps/tools/tests/drive/mangadrive-run.sh "$RUNNER_TEMP" "$RUNNER_TEMP/manga/KurokawaTools-manga-test-debug.apk" old
       # (Judged by what the driver itself said at its end: an emulator that will not shut down is no fault of the app.)

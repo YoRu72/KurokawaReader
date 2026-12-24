@@ -163,8 +163,8 @@ const MEDIA_AL = () => ({ id: ID, idMal: IDMAL, title: { romaji: 'Hoshizora Kiss
   await settle(() => Object.keys(JSON.parse(localStorage.getItem('kt.tmp.animeWatchPending') || '{}')).length === 1);
   await p.goto(`${BASE}/#/settings/anime`); await p.waitForSelector('#anime .notes-settings .switch-row input', { state: 'attached', timeout: 10000 });
   // (The row is found by its words, and the words can arrive a moment after the first switch: wait for THAT row — the release job once clicked before it was there.)
-  await p.waitForFunction(() => [...document.querySelectorAll('#anime .notes-settings .switch-row')].some((r) => /Update my list|تحديث قائمتي/.test(r.textContent || '') && r.querySelector('input')), null, { timeout: 10000 });
-  await p.evaluate(() => { const row = [...document.querySelectorAll('#anime .notes-settings .switch-row')].find((r) => /Update my list|تحديث قائمتي/.test(r.textContent)); row.querySelector('input').click(); });
+  // (Found and clicked in one step: the rows are drawn anew once the account has answered, and a look first and a click after fell between the two.)
+  await p.waitForFunction(() => { const i = [...document.querySelectorAll('#anime .notes-settings .switch-row')].find((r) => /Update my list|تحديث قائمتي/.test(r.textContent || ''))?.querySelector('input'); if (!i) return false; if (i.checked) i.click(); return true; }, null, { timeout: 10000 });
   await settle(() => JSON.parse(localStorage.getItem('kt.settings')).animeTrackAfterWatch === false);
   ok('«Update my list after watching» off: the queue emptied', await settle(() => !Object.keys(JSON.parse(localStorage.getItem('kt.tmp.animeWatchPending') || '{}')).length));
   state.failAll = false; await p.evaluate(() => window.dispatchEvent(new Event('online')));

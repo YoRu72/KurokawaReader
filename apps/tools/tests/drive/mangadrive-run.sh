@@ -31,6 +31,7 @@ stuck() {
         sudo timeout 150 gdb -p "$P" -batch -ex 'set pagination off' -ex 'thread apply all bt 14' 2>/dev/null
       fi
       echo "--- the machine"; sudo dmesg | tail -n 25
+      echo "--- its own reports of a crash"; find /tmp "$HOME" -maxdepth 6 \( -name '*.dmp' -o -name 'emu-crash*' \) -mmin -30 2>/dev/null | head; mkdir -p "$OUT/crash"; find /tmp "$HOME" -maxdepth 6 -name '*.dmp' -size -40M -mmin -30 -exec cp {} "$OUT/crash/" \; 2>/dev/null
     } > "$OUT/emulator-stuck.txt" 2>&1
     return
   done

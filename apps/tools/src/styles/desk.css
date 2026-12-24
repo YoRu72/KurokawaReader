@@ -233,7 +233,7 @@ html.pc .body .empty:has(> .glyph) > .glyph svg { width: 32px; height: 32px; }
 html.pc .body .empty:has(> .glyph) > h2 { font: 650 22px/28px var(--font-ui); letter-spacing: -.01em; margin: 4px 0 0; text-wrap: balance; }
 html.pc .body .empty:has(> .glyph) > p { font: var(--t-body); color: var(--md-on-surface-variant); margin: 0; max-width: 46ch; text-wrap: pretty; }
 html.pc .body .empty { max-width: 560px; }
-html.pc .body .empty > .actions .btn { white-space: nowrap; }
+html.pc .body .empty > .actions .btn { white-space: nowrap; } html.pc .videos-view .empty > .actions .btn { min-width: 264px; justify-content: center; }
 html.pc .body .empty > .actions:has(> :nth-child(2)):not(:has(> :nth-child(3))) { display: grid; grid-template-columns: 1fr 1fr; }
 html.pc .downloads-view .body > .empty .empty-go { margin-top: 12px; }
 html.pc .downloads-view .body:has(> .empty:not([hidden])) > .dl-status { margin-top: 0; }

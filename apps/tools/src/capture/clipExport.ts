@@ -176,12 +176,14 @@ async function clipTask(job: CaptureJob, c: Ctl, epId: string, segs: Segment[], 
         else if (spec.fast && canCopy(req)) req.copy = true;
         if (d?.burn) {
           const r = await d.burn({ id: runId, ...req, segments: g.map((s) => ({ a: s.a, b: s.b })), join: g.length > 1, assText: burnText || undefined, fonts: fontPaths, fallbackFont: fallback || undefined, fallbackFamily: fallbackFamily || undefined });
+          // (Cancelled while the shell was putting the finished clip in its place: a run called off leaves nothing. The name was free before it.)
+          if (c.isCancelled() && !r.cancelled && r.code === 0) await io.remove(r.out || out).catch(() => undefined);
           if (r.cancelled || c.isCancelled()) throw new Error('cancelled');
           if (r.code !== 0) throw new Error(r.log || `ffmpeg ${r.code}`);
           files.push(r.out || out); encoders.push(r.encoder ?? '');
         } else {
           if (plan) { req.ass = plan.assPath; req.fontsDir = plan.fontsDir; }
-          const enc = await runPlanned(io, req, g, part, phone, runId, c, made, parts); encoders.push(enc);
+          const enc = await runPlanned(io, req, g, part, phone, runId, c, made, parts); if (c.isCancelled()) throw new Error('cancelled'); encoders.push(enc);
           files.push(await io.rename(part, name));
         }
       }
