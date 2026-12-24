@@ -39,8 +39,8 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
   await p.click('.sheet .row-actions .btn.primary'); await p.waitForTimeout(300);
   ok('kept as the downloads\' number', await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).connections === 4));
   // A download added: given 4 connections.
-  await p.goto(`http://127.0.0.1:${port}/#/add?u=${encodeURIComponent('https://example.com/file.zip')}`); await p.waitForTimeout(800);
-  const addBtn = await p.$('.sheet .btn.primary, .add-go, button.primary'); if (addBtn) await addBtn.click(); await p.waitForTimeout(800);
+  await p.goto(`http://127.0.0.1:${port}/#/add?u=${encodeURIComponent('https://example.com/file.zip')}`); await p.waitForSelector('.sheet .sheet-actions .btn.primary');   // (the sheet stands over the settings, which have hidden buttons of their own)
+  await p.click('.sheet .sheet-actions .btn.primary'); await p.waitForTimeout(800);
   const adds = await p.evaluate(() => window.__calls.filter((c) => c[0] === 'add').map((c) => c[1]));
   ok('a download added is given 4 connections', adds.length > 0 && adds.every((x) => x === 4), adds);
   // An add-on whose pack fails with «Canceled» from the network: the card says so and offers Retry.

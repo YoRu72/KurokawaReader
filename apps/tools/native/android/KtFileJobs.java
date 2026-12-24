@@ -94,7 +94,7 @@ final class KtFileJobs {
             boolean all = true;
             for (File c : k) { if (j.cancel.get()) { r.leave(c); all = false; continue; } if (!transfer(c, new File(into, c.getName()), r)) all = false; }
             // (A folder replacing a file: built under another name, put in the file's place only once complete.)
-            if (swap && all) { if (!to.delete() || !into.renameTo(to)) { r.fail(from, "cannot replace " + to.getName()); return false; } }
+            if (swap && all) { if (!putInPlace(into, to)) { r.fail(from, "cannot replace " + to.getName()); return false; } }
             if (all) r.arrived = to;
             if (!all || !r.move) return all;
             String[] rest = from.list(); if (rest != null && rest.length == 0 && from.delete()) { r.arrived = to; return true; }
@@ -120,13 +120,31 @@ final class KtFileJobs {
         if (r.move && !from.delete()) { r.fail(from, "copied, but cannot remove the original"); r.leave(from); return false; }
         r.arrived = to; return true;
     }
-    /** The finished `part` named `to`; a file already there is set aside first and put back if the rename fails. */
-    private static boolean putInPlace(File part, File to) {
-        if (!to.exists()) return part.renameTo(to);
+    /** The finished `part` named `to`, over what is there. A rename over a file is one step for the storage: the old file
+     *  or the new one is there at every moment, even when the phone goes off in between. Only where a storage refuses that
+     *  is the old one set aside first and put back if the rename fails; it is never deleted before the new one stands. */
+    static boolean putInPlace(File part, File to) {
+        if (part.renameTo(to)) return true;
+        if (!to.exists()) return false;
         File old = keepBoth(new File(to.getParentFile(), to.getName() + ".ktold"), false);
         if (!to.renameTo(old)) return false;
         if (!part.renameTo(to)) { old.renameTo(to); return false; }
         old.delete(); return true;
+    }
+    /** `bytes` as the whole of `f` (the editor's save, a text the app writes): written beside it and flushed to the
+     *  storage, then put over it. A save cut short — no room, the app stopped, a card pulled out — leaves the old text or
+     *  the new one, never neither; and when neither rename can be undone, the new text stays under its passing name. */
+    static void write(File f, byte[] bytes) throws IOException {
+        if (link(f)) f = f.getCanonicalFile();
+        if (f.isDirectory()) throw new IOException("a folder has this name");
+        // (A name takes 255 bytes at most — an Arabic letter is two —: the passing name of a long one is a short one.)
+        boolean longName = f.getName().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 240;
+        File part = new File(f.getParentFile(), longName ? "kt-" + Integer.toHexString(f.getName().hashCode()) + ".ktpart" : f.getName() + ".ktpart");
+        try {
+            try (FileOutputStream o = new FileOutputStream(part)) { o.write(bytes); o.flush(); try { o.getFD().sync(); } catch (java.io.SyncFailedException e) { /* (a storage that has no such call) */ } }
+            if (part.length() != bytes.length) throw new IOException("cannot write " + f.getName());
+        } catch (IOException e) { part.delete(); throw e; }
+        if (!putInPlace(part, f)) { if (f.exists()) part.delete(); throw new IOException("cannot write " + f.getName()); }
     }
     /** `dest` is `f` or lies below it (the canonical paths compared by whole parts, and each folder above `dest` asked
      *  whether it is `f` — the same folder by another spelling: another letter case, a link). */

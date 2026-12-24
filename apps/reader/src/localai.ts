@@ -136,7 +136,9 @@ export async function downloadModel(id: string, onProgress: Progress): Promise<v
 /** Bring in a GGUF file the reader has (kept in the app's private storage). */
 export async function importModel(file: File, onProgress?: Progress): Promise<string> {
   if (!/\.gguf$/i.test(file.name)) throw new Error('gguf');
-  const id = `file-${file.name.replace(/[^\w.-]+/g, '_')}`;
+  // (A name in other letters is marked by a sum of it: two Arabic or Japanese names would both be «file-_.gguf», the later file over the earlier.)
+  let sum = 0; for (const c of file.name) sum = (Math.imul(sum, 31) + c.codePointAt(0)!) >>> 0;
+  const id = `file-${/^[\x20-\x7e]*$/.test(file.name) ? '' : `${sum.toString(16)}-`}${file.name.replace(/[^\w.-]+/g, '_')}`;
   const dir = await modelsDir();
   const fh = await dir.getFileHandle(id, { create: true });
   const ws = await (fh as FileSystemFileHandle & { createWritable(): Promise<FileSystemWritableFileStream> }).createWritable();

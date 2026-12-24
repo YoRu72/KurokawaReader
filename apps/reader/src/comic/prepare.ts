@@ -11,7 +11,8 @@ import { comicStem, type ArchiveKind } from './archives';
 import { canArchive } from '../archives';
 
 export interface Prepared { file: File; madeFrom: string; pages: number; peakMB: number }
-const handled = (msg: string): Error => Object.assign(new Error(msg), { handled: true });
+/** `said`: the words for the closing list of an import of several files (none for a cancel: the reader did that). */
+const handled = (msg: string, said?: string): Error => Object.assign(new Error(msg), { handled: true, said });
 export const isHandled = (e: unknown): boolean => !!(e as { handled?: boolean } | null)?.handled;
 
 let turn: Promise<unknown> = Promise.resolve();
@@ -44,10 +45,11 @@ async function work(file: File & { krSource?: { path?: string } }, kind: Archive
     if (err.code === 'nopictures') {
       const path = file.krSource?.path;
       toast(t('archNoPictures'), 'info', canArchive() ? { ms: 9000, action: { label: t('archOpenInArchives'), run: () => void import('../ui/archives').then((m) => (path ? m.extractSheet(path) : m.openArchivePicker())) } } : 6000);
-      throw handled('nopictures');
+      throw handled('nopictures', t('importFailed', { name: `\u2068${file.name}\u2069`, error: t('archNoPictures') }));
     }
-    toast(t(err.code === 'memory' ? 'archTooBig' : 'archFailed', { name: file.name }), 'error', 7000);
-    throw handled(err.code);
+    const said = t(err.code === 'memory' ? 'archTooBig' : 'archFailed', { name: file.name });
+    toast(said, 'error', 7000);
+    throw handled(err.code, said);
   }
   if (!got) throw handled('cancelled');
   // (For the tests: what the last one cost.)

@@ -151,7 +151,9 @@ const warm = (c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.ex
   for (const mode of ['pack', 'packfail']) {
     const { ctx, p } = await ctxOf('en', mode, { pcEngine: 'web' });
     await p.evaluate((u) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: u, name: 'Harbour Lights S01E01' } })), `${base}/clip`);
-    await p.waitForSelector('.get-card', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(1500);
+    await p.waitForSelector('.get-card', { timeout: 15000 }).catch(() => undefined);
+    // (Read as soon as it says how far it is: the failing fetch breaks off 1.6 s in.)
+    await p.waitForFunction(() => /46 MB/.test(document.querySelector('.get-card.running')?.textContent ?? ''), null, { timeout: 5000 }).catch(() => undefined);
     const card = await p.evaluate(() => ({ text: document.querySelector('.get-card')?.textContent ?? null, running: !!document.querySelector('.get-card.running'), installs: window.__packInstalls.length }));
     ok(`files missing (${mode}): the card says mpv's files are missing and fetches them at once, its size shown`, !!card.text && /mpv's files are missing or damaged/.test(card.text) && /46 MB/.test(card.text) && card.running && card.installs === 1, card);
     if (mode === 'pack') {

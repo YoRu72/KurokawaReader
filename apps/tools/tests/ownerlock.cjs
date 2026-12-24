@@ -113,11 +113,11 @@ ok('the constants are ownerlogic.rs\'s', (() => { const rs = fs.readFileSync(pat
     await p.goto(base);
     await p.waitForSelector('.toast.with-action');
     const words = await p.textContent('.toast');
-    ok(`${lang}: held at the start: told, with «Take them back»`, lang === 'en' ? /other Kurokawa Tools is running/.test(words) && /Take them back/.test(words) : /Kurokawa Tools الآخر/.test(words) && /استرجِعها/.test(words), words);
+    ok(`${lang}: held at the start: told, with «Take them back»`, lang === 'en' ? /other Kurokawa Tools is running/.test(words) && /Take them back/.test(words) : /النسخة الأخرى من أدوات كروكاوا/.test(words) && /استرجاع التنزيلات/.test(words), words);
     await p.click('.toast-act');
     await p.waitForSelector('.sheet[data-owner="held"]');
     const sheet = await p.textContent('.sheet[data-owner="held"]');
-    ok(`${lang}: the sheet says who runs them and how many`, lang === 'en' ? /The previous Kurokawa Tools is running/.test(sheet) && /\(3\)/.test(sheet) : /Kurokawa Tools السابق/.test(sheet) && /العدد: [3٣]/.test(sheet), sheet);
+    ok(`${lang}: the sheet says who runs them and how many`, lang === 'en' ? /The previous Kurokawa Tools is running/.test(sheet) && /\(3\)/.test(sheet) : /الإصدار السابق من أدوات كروكاوا/.test(sheet) && /العدد: [3٣]/.test(sheet), sheet);
     await p.click('[data-act="owner-take"]');
     await p.waitForSelector('.sheet[data-owner="ask"]');
     ok(`${lang}: taking asks first (nothing taken yet)`, !(await p.evaluate(() => window.__calls.includes('kt_downloads_take'))));

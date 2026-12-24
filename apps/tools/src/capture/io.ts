@@ -7,7 +7,7 @@
 import { ktPlugin } from '../native';
 import type { Chapter } from './types';
 
-export interface ProbeInfo { duration: number; width: number; height: number; fps: number; codec: string; chapters: Chapter[]; subs: { index: number; codec: string; title?: string; lang?: string }[]; fonts: { index: number; filename: string }[] }
+export interface ProbeInfo { duration: number; width: number; height: number; fps: number; codec: string; chapters: Chapter[]; subs: { index: number; codec: string; title?: string; lang?: string }[]; fonts: { index: number; filename: string }[]; /** Pixels that are not square: their width over their height. */ sar?: number; /** Filmed on its side: shown a quarter turn round, its sides swapped. */ turned?: boolean }
 export interface Gray { gray: Uint8Array; rgb: Uint8Array; count: number; w: number; h: number; cw: number; ch: number }
 /** What libass needs for one batch: the subtitle file and the fonts folder. */
 export interface SubPlan { assPath: string; fontsDir: string }
@@ -37,6 +37,8 @@ export interface CaptureIO {
   temp(name: string, text: string): Promise<string>;
   tempBytes(name: string, bytes: Uint8Array, sub: string): Promise<string>;
   read(path: string): Promise<Uint8Array | null>;
+  /** A work folder made by `tempBytes(…, sub)` removed with all it holds, once done with (never through the bin). */
+  dropTemp(dir: string): Promise<void>;
   /** The video's attachments written into `dir`. */
   dumpFonts(src: string, fonts: ProbeInfo['fonts'], dir: string, id: string): Promise<string[]>;
   /** ffmpeg run as asked (its exit code and log); PC and Android only. */
@@ -58,14 +60,16 @@ export const GW = 160, GH = 90, CW = 16, CH = 9;
 
 /** ffprobe's JSON read into what Capture needs. */
 export function readProbe(j: unknown): ProbeInfo {
-  const o = (j ?? {}) as { streams?: { index: number; codec_type?: string; codec_name?: string; width?: number; height?: number; avg_frame_rate?: string; r_frame_rate?: string; tags?: Record<string, string> }[]; format?: { duration?: string }; chapters?: { start_time?: string; end_time?: string; tags?: { title?: string } }[] };
+  const o = (j ?? {}) as { streams?: { index: number; codec_type?: string; codec_name?: string; width?: number; height?: number; avg_frame_rate?: string; r_frame_rate?: string; sample_aspect_ratio?: string; side_data_list?: { rotation?: number }[]; tags?: Record<string, string> }[]; format?: { duration?: string }; chapters?: { start_time?: string; end_time?: string; tags?: { title?: string } }[] };
   const st = o.streams ?? []; const v = st.find((s) => s.codec_type === 'video' && !/png|mjpeg|bmp/i.test(s.codec_name ?? '')) ?? st.find((s) => s.codec_type === 'video');
   const rate = (r?: string) => { const [a, b] = (r ?? '').split('/').map(Number); return a && b ? a / b : 0; };
+  const [sw, sh] = (v?.sample_aspect_ratio ?? '').split(':').map(Number); const sar = sw && sh ? sw / sh : 1; const turn = Math.abs(Number(v?.side_data_list?.find((x) => x.rotation !== undefined)?.rotation ?? v?.tags?.rotate) || 0) % 180;
   return {
     duration: Number(o.format?.duration) || 0, width: v?.width ?? 0, height: v?.height ?? 0, fps: rate(v?.avg_frame_rate) || rate(v?.r_frame_rate) || 24, codec: v?.codec_name ?? '',
     chapters: (o.chapters ?? []).map((c) => ({ start: Number(c.start_time) || 0, end: Number(c.end_time) || 0, title: c.tags?.title ?? '' })),
     subs: st.filter((s) => s.codec_type === 'subtitle').map((s) => ({ index: s.index, codec: s.codec_name ?? '', title: s.tags?.title, lang: s.tags?.language })),
     fonts: st.filter((s) => s.codec_type === 'attachment' && (/font|truetype|opentype/i.test(s.tags?.mimetype ?? '') || /\.(ttf|otf|ttc|woff2?)$/i.test(s.tags?.filename ?? ''))).map((s) => ({ index: s.index, filename: (s.tags?.filename ?? `font${s.index}.ttf`).replace(/[\\/]/g, '_') })),
+    ...(Math.abs(sar - 1) > 0.01 ? { sar } : {}), ...(turn === 90 ? { turned: true } : {}),
   };
 }
 /** The scan's ffmpeg arguments (decoding only the frames others refer to: about twice as fast, close enough to sample). */
@@ -183,7 +187,8 @@ function pcIO(d: Desk): CaptureIO {
     // ffmpeg copies it into place — the same program that writes the stills.)
     async write(path, bytes) { if (d.writeBytes) { await d.writeBytes({ path, b64: b64of(bytes) }); return; } const ext = (/\.([a-z0-9]+)$/i.exec(path) ?? ['', 'png'])[1]; const tmp = await tempBytes(`cap-${Date.now()}.${ext}`, bytes, 'capture'); try { ffFail(await d.ffmpeg({ id: `cap-w-${Date.now()}`, args: ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-i', tmp, '-c', 'copy', '-f', 'image2', '-update', '1', path] })); } finally { await d.removeFile(tmp).catch(() => undefined); } },
     async rename(path, name) { const r = await d.filesRename({ path, name }); if (r && r.ok === false) throw new Error('rename'); return r?.path ?? path; },
-    remove, async open(p) { await d.openPath(p); },
+    remove, async dropTemp(dir) { const x = d as unknown as { tempDrop?(p: string): Promise<unknown> }; if (x.tempDrop) await x.tempDrop.call(d, dir).catch(() => undefined); },
+    async open(p) { await d.openPath(p); },
     async defaultDir() { const r = await d.defaultDir() as string | { dir?: string }; return typeof r === 'string' ? r : r?.dir ?? ''; },
     async pickDir() { const r = await d.pickDir().catch(() => null) as string | { dir?: string; path?: string } | null; return typeof r === 'string' ? r : r?.dir ?? r?.path ?? null; },
     temp, tempBytes, read,
@@ -212,8 +217,8 @@ function androidIO(p: Plug): CaptureIO {
     async names(dir) { try { const r = await p.filesList({ path: dir }) as { items?: { name: string }[]; entries?: { name: string }[] }; return (r.items ?? r.entries ?? []).map((e) => e.name); } catch { return []; } },
     async mkdir(dir) { await p.filesMkdir({ path: dir }); },
     async write(path, bytes) { await p.uriWrite({ path, b64: b64of(bytes) }); },
-    async rename(path, name) { const r = await p.filesRename({ path, name }); return r?.path ?? path.replace(/[^/]+$/, name); },
-    remove, async open(path) { await p.openWith?.({ path, mime: /\.(png|jpe?g|webp|gif)$/i.test(path) ? 'image/*' : 'resource/folder', title: path.split('/').pop() ?? '' }); },
+    async rename(path, name) { const r = await p.filesRename({ path, name }); return r?.path ?? path.replace(/[^/]+$/, () => name); },
+    remove, async dropTemp(dir) { await remove(dir).catch(() => undefined); }, async open(path) { await p.openWith?.({ path, mime: /\.(png|jpe?g|webp|gif)$/i.test(path) ? 'image/*' : 'resource/folder', title: path.split('/').pop() ?? '' }); },
     async defaultDir() { return (await p.clipsDir()).dir.replace(/\/Movies\/KUROKAWACLIPS$/, '/Pictures'); },
     async pickDir() { try { const r = await p.pickDir(); return r.dir.startsWith('content:') ? null : r.dir; } catch { return null; } },
     temp, tempBytes, read,
@@ -257,7 +262,7 @@ function webIO(): CaptureIO {
       return { bytes: new Uint8Array(await blob.arrayBuffer()), tile };
     },
     async cancel(id) { stop.add(id); },
-    join: (dir, name) => (dir ? `${dir}/${name}` : name), names: async () => [], mkdir: async () => undefined, write: no, rename: no, remove: async () => undefined, open: async () => undefined,
+    join: (dir, name) => (dir ? `${dir}/${name}` : name), names: async () => [], mkdir: async () => undefined, write: no, rename: no, remove: async () => undefined, dropTemp: async () => undefined, open: async () => undefined,
     defaultDir: async () => '', pickDir: async () => null, temp: no, tempBytes: no, read: async () => null, dumpFonts: async () => [], ff: no,
   };
 }

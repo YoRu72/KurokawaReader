@@ -8,7 +8,7 @@
 const esbuild = require('esbuild'); const path = require('node:path');
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); };
 const src = process.env.KT_SRC || path.join(__dirname, '..', 'src');
-const entry = `export * from ${JSON.stringify(path.join(src, 'player/gestureMath'))};\nexport { deviceLevels } from ${JSON.stringify(path.join(src, 'player/deviceLevels'))};`;
+const entry = `export * from ${JSON.stringify(path.join(src, 'player/gestureMath'))};\nexport { deviceLevels, playerBrightness } from ${JSON.stringify(path.join(src, 'player/deviceLevels'))};`;
 const out = esbuild.buildSync({ stdin: { contents: entry, resolveDir: src, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
 global.window = global; global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 let plugin = null; window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { get KurokawaTools() { return plugin; } } };
@@ -50,6 +50,22 @@ const m = {}; new Function('module', 'exports', 'require', out.outputFiles[0].te
   ok(`a fast drag: the volume calls never pile up (${calls.filter((x) => x[0] === 'vol').map((x) => x[1]).join(',')})`, calls.filter((x) => x[0] === 'vol').map((x) => x[1]).join(',') === '5,8', calls);
   D.setBrightness(0.4); D.restore(); await new Promise((r) => setTimeout(r, 10));
   ok('leaving the player: the brightness given back to the system (-1)', calls.filter((x) => x[0] === 'br').pop()[1] === -1, calls);
+  ok('a drag pulled past the bottom means «Auto»', G.brightnessStep(0.1, 100, 130) === G.brightnessDrag(0.1, 100, 130) && G.brightnessStep(0.1, 100, 160) === 0 && G.brightnessStep(0.1, 100, 300) === null);
+  // The player's brightness: the phone's (its automatic mode too) until a finger sets one.
+  {
+    const wait = () => new Promise((r) => setTimeout(r, 5)); let sys = { window: -1, system: 0.6, auto: true }; const sent = []; const shown = [];
+    const make = (o = {}) => { sent.length = shown.length = 0; const kept = { v: o.kept ?? null }; const b = G.playerBrightness({ brightness: async () => sys, setBrightness: (v) => sent.push(+v.toFixed(3)), restore: () => sent.push('auto') }, { carried: o.carried, startAt: o.startAt ?? -1, kept: () => kept.v, keep: (v) => { kept.v = v; }, gone: () => false, ready: () => {}, show: (v) => shown.push(v) }); return { b, kept }; };
+    let { b } = make(); await wait(); ok('opened: the window is not touched', b.here && b.fixed === null && sent.length === 0, sent);
+    b.away(true); b.away(false); ok('floated and back without a swipe: still the phone\'s (it was fixed at the level read on opening)', sent.length === 0 && b.fixed === null, sent);
+    sys = { ...sys, system: 0.2 }; b.begin(400); b.move(380); b.move(300); await wait(); ok('a swipe starts from what the screen shows now, not when the player opened', sent.length === 1 && sent[0] === 0.42, sent);
+    b.away(true); b.away(false); ok('a level the finger set: the phone\'s while floating, back on return', JSON.stringify(sent.slice(1)) === '["auto",0.42]', sent);
+    b.begin(300); b.move(340); ok('the next swipe goes on from that level', sent.at(-1) === 0.332, sent); b.move(600); ok('pulled past the bottom: «Auto», the phone\'s again', sent.at(-1) === 'auto' && b.fixed === null && shown.at(-1) === null, sent);
+    b.begin(300); await wait(); b.move(200); b.auto(); ok('the «Auto» button: the phone\'s again', sent.at(-1) === 'auto' && b.fixed === null); b.leave(); ok('left: the phone\'s', sent.at(-1) === 'auto');
+    ({ b } = make({ kept: 0.3 })); await wait(); ok('a remembered level is not put back while the phone\'s automatic brightness is on', sent.length === 0, sent);
+    sys = { ...sys, auto: false }; ({ b } = make({ kept: 0.3 })); await wait(); ok('…with it off, it is', sent[0] === 0.3, sent);
+    sys = { ...sys, auto: true }; ({ b } = make({ carried: 0.7 })); await wait(); ok('the next episode keeps the level the finger set', sent[0] === 0.7, sent);
+    sys = { ...sys, window: 0.4 }; ({ b } = make()); await wait(); ok('a level left on the window by a player cut short is cleared', sent[0] === 'auto' && b.fixed === null, sent);
+  }
   // (A2) long press, its ramp, the presets swipe, the pinch, the subtitle zone
   ok('long press after 500 ms, the finger within 10 px', G.LONG_PRESS_MS === 500 && G.LONG_PRESS_STILL_PX === 10);
   { const r = G.rampSteps(1, 2); ok('ramp: 5 steps 16 ms apart, the last exactly the target', r.length === 5 && G.RAMP_STEP_MS === 16 && Math.abs(r[0] - 1.2) < 1e-9 && r[4] === 2, r); }

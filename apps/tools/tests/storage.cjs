@@ -98,7 +98,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
   ok('which keys are caches', quota.prunable);
   // The settings' own write when full: a switch still saved.
   await p.evaluate(() => { const big = 'y'.repeat(400000); try { for (let i = 0; i < 200; i++) localStorage.setItem(`kt.cache.more${i}`, big); } catch { /* full */ } });
-  await p.goto(base + '#/settings'); const sw = p.locator('label.switch-row', { hasText: 'Swipe between places' }).locator('input');
+  await p.goto(base + '#/settings'); const sw = p.locator('label.switch-row', { hasText: 'Swipe between tabs' }).locator('input');
   await sw.waitFor({ state: 'attached', timeout: 15000 }).catch(() => undefined);
   if (await sw.count()) {
     const was = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings') ?? '{}').swipeTabs);

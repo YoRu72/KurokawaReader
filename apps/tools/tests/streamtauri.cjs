@@ -165,7 +165,7 @@ async function pagePart() {
     }, { lang, port });
     await p.addInitScript(BRIDGE);
     await p.goto(`http://127.0.0.1:${port}/#/task/g7`);
-    const label = lang === 'en' ? 'Play while downloading' : 'تشغيل في أثناء التنزيل';
+    const label = lang === 'en' ? 'Play while downloading' : 'تشغيل أثناء التنزيل';
     await p.waitForSelector('.task-detail-actions button', { timeout: 15000 });
     const btns = await p.$$eval('.task-detail-actions button', (bs) => bs.map((b) => b.textContent.trim()));
     const streamBtn = await p.evaluateHandle((label) => [...document.querySelectorAll('.task-detail-actions button')].find((b) => b.textContent.includes(label)), label);

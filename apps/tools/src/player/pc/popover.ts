@@ -5,6 +5,7 @@
 // focus back on its button. The bars stay shown while it is open; the tooltips stay hidden. Its words read right to
 // left in Arabic; where it sits does not change. Pressing its button again closes it.
 import { h } from '../../ui/dom';
+import { pushLayer } from '../../ui/backstack';
 import type { PlayerApi } from '../core';
 import { zoomOf } from '../../ui/zoomOf';
 
@@ -30,6 +31,7 @@ export function openPop(api: PlayerApi, spec: PopSpec): Pop | null {
   const anchor = spec.anchor && spec.anchor.isConnected ? spec.anchor : null;
   const el = h('div', { class: `pcx-pop ${spec.cls ?? ''}`, role: 'dialog', 'aria-label': spec.label, dir: document.documentElement.dir || 'ltr', 'data-pop': spec.id });
   const offs: (() => void)[] = []; let gone = false;
+  offs.push(pushLayer({ kind: 'menu', name: `player ${spec.id}`, back: () => { close(true); return true; }, on: () => el.isConnected }));
   const place = () => {
     // (In the menu's own CSS px: the window's measures divided by its zoom — the interface size, pcwide.css.)
     const z = zoomOf(el); const vw = window.innerWidth / z, vh = window.innerHeight / z; const q = anchor?.getBoundingClientRect();

@@ -60,13 +60,13 @@ const ROWS = ['dl', 'tor', 'screen', 'file'];
     check(`${tag}: torrent choices ${wantOpts.join(' / ')}`, JSON.stringify(opts) === JSON.stringify(wantOpts), opts);
     await ctx.close();
   }
-  // The release's configuration in Arabic: the four rows in Fusha, the torrent choices الكلاسيكيّ / الموجِّه.
+  // The release's configuration in Arabic: the four rows in Fusha, the torrent choices الكلاسيكي / الموجّه.
   const { p, ctx } = await open({ kind: 'phone', size: 'phone', core: '0.3.0', tor: null, lang: 'ar' });
   const ar = await p.$eval('#advanced', (e) => e.textContent);
-  check('Arabic: the four rows named in Arabic, one word for «Classic»', /محرّك التنزيل/.test(ar) && /محرّك التورنت/.test(ar) && /محرّك مترجم الشاشة/.test(ar) && /محرّك مهامّ الملفّات/.test(ar) && !/التقليديّ/.test(ar) && (ar.match(/ما أُعيد إلى الكلاسيكيّ، العدد/g) || []).length === 4, ar.slice(0, 500));
+  check('Arabic: the four rows named in Arabic, one word for «Classic»', /محرك التنزيل/.test(ar) && /محرك التورنت/.test(ar) && /محرك مترجم الشاشة/.test(ar) && /محرك عمليات الملفات/.test(ar) && !/التقليدي/.test(ar) && (ar.match(/المُعاد إلى الكلاسيكي: /g) || []).length === 4, ar.slice(0, 500));
   await p.click('#advanced .tor-engine-row button'); await p.waitForTimeout(300);
   const aro = await p.$$eval('label.dest-row', (e) => e.map((x) => x.textContent.trim()));
-  check('Arabic: torrent choices الكلاسيكيّ / الموجِّه', JSON.stringify(aro) === JSON.stringify(['الكلاسيكيّ', 'الموجِّه']), aro);
+  check('Arabic: torrent choices الكلاسيكي / الموجّه', JSON.stringify(aro) === JSON.stringify(['الكلاسيكي', 'الموجّه']), aro);
   await ctx.close();
   // No two controls touch (8 px apart at least), every button of a kind one height, the warning colour only on counts
   // that are not zero; the status block's actions in one row with a gap; the end of the card above the bottom bar.
@@ -81,7 +81,9 @@ const ROWS = ['dl', 'tor', 'screen', 'file'];
     }
     check(`${lang}: no two controls in the Advanced card or the status block closer than 8 px (${boxes.length} controls)`, !close.length, close);
     const hs = (sel) => [...new Set(boxes.filter((b) => b.k.split(' ').includes(sel)).map((b) => b.h))];
-    check(`${lang}: every button one height, every picker one height`, hs('btn').length === 1 && hs('pick-btn').length === 1, { btn: hs('btn'), pick: hs('pick-btn') });
+    // (On a phone a choice is its whole row, as tall as the row's text: every picker lies over all of its row.)
+    const picks = await p.$$eval('#advanced .pick-btn', (e) => e.map((x) => { const b = x.getBoundingClientRect(), r = x.closest('.row').getBoundingClientRect(); return { t: x.textContent.trim().slice(0, 20), h: Math.round(b.height), off: Math.round(Math.max(Math.abs(b.left - r.left), Math.abs(b.right - r.right), Math.abs(b.top - r.top), Math.abs(b.bottom - r.bottom))) }; }));
+    check(`${lang}: every button one height, every picker over the whole of its row`, hs('btn').length === 1 && picks.length >= ROWS.length && picks.every((x) => x.off <= 1 && x.h >= 48), { btn: hs('btn'), picks });
     const gap = await p.$eval('#rust-status .rust-actions', (e) => { const [a, b] = [...e.children].map((x) => x.getBoundingClientRect()); const prev = e.previousElementSibling.getBoundingClientRect(); return { between: Math.round(Math.max(a.left, b.left) - Math.min(a.right, b.right)), above: Math.round(e.getBoundingClientRect().top - prev.bottom) }; });
     check(`${lang}: the actions 12 px apart, 16 px under the text`, gap.between === 12 && gap.above === 16, gap);
     const warn = await p.$$eval('#rust-status .warn', (e) => e.map((x) => x.textContent));

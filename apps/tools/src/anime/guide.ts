@@ -8,6 +8,7 @@ import { tastePicks, anilistGenre } from '../tv/tastePicks';
 
 type ListRaw = { status: al.AlStatus; score: number; progress: number; updatedAt?: number; media: { id: number; genres?: string[]; tags?: { name: string; rank: number }[]; averageScore?: number; episodes?: number | null; duration?: number | null; studios?: { nodes: { name: string }[] }; title: { userPreferred?: string; romaji?: string }; coverImage?: { large?: string }; nextAiringEpisode?: { episode: number } | null; status?: string } };
 let tasteCache: { at: number; w: Map<string, number> } | null = null;
+if (typeof window !== 'undefined') window.addEventListener('kt-al-account', () => { tasteCache = null; });   // (another account's taste)
 
 /** The user's taste: each genre and tag, weighed by their scores (or by status when they do not score). */
 export async function taste(net?: al.Net): Promise<Map<string, number>> {
@@ -33,13 +34,15 @@ export function fit(a: al.Anime & { tags?: { name: string; rank: number }[] }, w
 /* ---------- the diary ---------- */
 export interface DiaryDay { date: string; items: { id: number; title: string; cover?: string; episodes: number[]; status: string }[] }
 type Act = { createdAt: number; progress: string | null; status: string; media: { id: number; title: { userPreferred?: string }; coverImage?: { medium?: string }; duration?: number | null; genres?: string[]; studios?: { nodes: { name: string }[] } } };
-/** Every list activity of the user (AniList keeps them), up to a few thousand, newest first. */
-export async function activities(maxPages = 12, net?: al.Net): Promise<Act[]> {
+/** The day it is where the user is (YYYY-MM-DD): an evening's episode counted by the world's clock fell on the next day. */
+const localDay = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** Every list activity of the user (AniList keeps them), up to a few thousand, newest first; `part`: as its pages come. */
+export async function activities(maxPages = 12, net?: al.Net, part?: (v: Act[]) => void): Promise<Act[]> {
   const u = al.user(); if (!u) return []; const out: Act[] = [];
   for (let page = 1; page <= maxPages; page++) {
     const d = await al.gql<{ Page: { pageInfo: { hasNextPage: boolean }; activities: (Act | Record<string, never>)[] } }>('query ($user: Int, $page: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } activities(userId: $user, type: ANIME_LIST, sort: ID_DESC) { ... on ListActivity { createdAt progress status media { id title { userPreferred } coverImage { medium } duration genres studios(isMain: true) { nodes { name } } } } } } }', { user: u.id, page }, true, false, net);
     for (const a of d.Page?.activities ?? []) if ((a as Act)?.media) out.push(a as Act);
-    if (!d.Page?.pageInfo?.hasNextPage) break;
+    if (!d.Page?.pageInfo?.hasNextPage) break; part?.(out.slice());
   }
   return out;
 }
@@ -48,7 +51,7 @@ const epsOf = (p: string | null): number[] => { if (!p) return []; const m = /(\
 export function diaryDays(acts: Act[]): Map<string, DiaryDay> {
   const days = new Map<string, DiaryDay>();
   for (const a of acts) {
-    const d = new Date(a.createdAt * 1000); const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const key = localDay(new Date(a.createdAt * 1000));
     const day = days.get(key) ?? days.set(key, { date: key, items: [] }).get(key)!;
     const eps = /watched episode|rewatched episode/.test(a.status) ? epsOf(a.progress) : [];
     let it = day.items.find((x) => x.id === a.media.id); if (!it) { it = { id: a.media.id, title: a.media.title.userPreferred ?? '', cover: coverFor(a.media.id, a.media.coverImage?.medium), episodes: [], status: a.status }; day.items.push(it); }
@@ -65,7 +68,7 @@ export function yearReview(acts: Act[], year: number): YearReview {
     const eps = /watched episode|rewatched episode/.test(a.status) ? epsOf(a.progress).length : 0; if (/completed/.test(a.status)) r.completed++;
     if (!eps) continue;
     r.episodes += eps; r.minutes += eps * (a.media.duration ?? 24); r.months[d.getMonth()] += eps; r.weekdays[d.getDay()] += eps;
-    const key = d.toISOString().slice(0, 10); perDay.set(key, (perDay.get(key) ?? 0) + eps);
+    const key = localDay(d); perDay.set(key, (perDay.get(key) ?? 0) + eps);
     const s = shows.get(a.media.id) ?? { title: a.media.title.userPreferred ?? '', eps: 0 }; s.eps += eps; shows.set(a.media.id, s);
     for (const g of a.media.genres ?? []) genres.set(g, (genres.get(g) ?? 0) + eps); for (const st of a.media.studios?.nodes ?? []) studios.set(st.name, (studios.get(st.name) ?? 0) + eps);
   }

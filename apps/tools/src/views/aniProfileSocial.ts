@@ -68,7 +68,7 @@ export function activitySection(c: Ctx, host: HTMLElement): void {
   const load = () => {
     page = 1; const key = P.actKey(u.id, scope); const sc = scope;
     netLoad<{ items: P.PActivity[]; hasNext: boolean }>({ host: feed, signal: c.signal, key, live: () => scope === sc, ask: (net) => P.activity(u.id, sc, 1, net), show: (v, box) => {
-      const more = h('button', { type: 'button', class: 'btn apa-more', hidden: !v.hasNext, onclick: () => { more.setAttribute('disabled', ''); void P.activity(u.id, sc, ++page, { prio: 1 }).then((n) => { more.before(...n.items.map((a) => activityCard(a))); more.hidden = !n.hasNext; more.removeAttribute('disabled'); }, (e) => { more.removeAttribute('disabled'); toast(errText(e), 'error'); }); } }, t('apLoadMore'));
+      const more = h('button', { type: 'button', class: 'btn apa-more', hidden: !v.hasNext, onclick: () => { more.setAttribute('disabled', ''); void P.activity(u.id, sc, page + 1, { prio: 1 }).then((n) => { page++; more.before(...n.items.map((a) => activityCard(a))); more.hidden = !n.hasNext; more.removeAttribute('disabled'); }, (e) => { more.removeAttribute('disabled'); toast(errText(e), 'error'); }); } }, t('apLoadMore'));
       box.replaceChildren(...(v.items.length ? v.items.map((a) => activityCard(a)) : [h('p', { class: 'ap-empty' }, t('apNoActivity'))]), more);
     } });
   };

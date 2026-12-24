@@ -2,7 +2,7 @@
 // panel only — the stream set with no system panel (KtLevels.setVolume's flags 0; no FLAG_SHOW_UI anywhere in the
 // Java), and a change the player did not make (the hardware keys: Android's own panel) followed but not drawn —; the
 // card on the side opposite the finger (REX Player's place; a physical side, Arabic too), vertically centred, clear of the centre buttons (prev · play · next) at 360 and 412 px,
-// upright and sideways, English and Arabic; it never takes a tap, and gone after it fades nothing is in the way.
+// upright and sideways, English and Arabic; it never takes a tap — but for the brightness's «Auto», over no other button —, and gone after it fades nothing is in the way.
 // KT_SHOTS=<dir>: pictures of the card during a swipe (412 upright, 915×412 sideways; en, ar).
 // Run: node tests/playervolcard.cjs
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
@@ -55,9 +55,9 @@ async function run(br, port, lang, W, H) {
     for (let i = 1; i <= 10; i++) { clock += 0.016; await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(y0 + ((y1 - y0) * i) / 10), timestamp: clock }); await sleep(16); }
     const card = await p.evaluate(() => {
       const l = document.querySelector('.kt-level'); if (!l || l.hidden) return null; const r = l.getBoundingClientRect(); const root = document.querySelector('.kt-player').getBoundingClientRect();
-      const others = [...document.querySelectorAll('.kt-player button')].filter((b) => b.offsetWidth && !b.closest('.kt-ctr') && getComputedStyle(b).visibility !== 'hidden').map((b) => { const q = b.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom, c: b.className || b.getAttribute('aria-label') }; });
+      const others = [...document.querySelectorAll('.kt-player button')].filter((b) => b.offsetWidth && !b.closest('.kt-ctr, .kt-level') && getComputedStyle(b).visibility !== 'hidden').map((b) => { const q = b.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom, c: b.className || b.getAttribute('aria-label') }; });
       const btns = [...document.querySelectorAll('.kt-ctr button')].filter((b) => b.offsetWidth).map((b) => { const q = b.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom, c: b.className }; });
-      return { l: r.left, r: r.right, t: r.top, b: r.bottom, cy: (r.top + r.bottom) / 2, rootCy: (root.top + root.bottom) / 2, W: root.width, txt: l.textContent, pe: getComputedStyle(l).pointerEvents, others, bright: !!l.querySelector('.kt-level-icon circle'), btns, vol: window.__vol.slice() };
+      return { l: r.left, r: r.right, t: r.top, b: r.bottom, cy: (r.top + r.bottom) / 2, rootCy: (root.top + root.bottom) / 2, W: root.width, txt: l.textContent, pe: getComputedStyle(l).pointerEvents, others, bright: !!l.querySelector('.kt-level-icon circle'), btns, auto: (() => { const b = l.querySelector('.kt-level-auto'); if (!b.offsetWidth) return null; const q = b.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom, in: q.left >= root.left && q.right <= root.right }; })(), vol: window.__vol.slice() };
     });
     if (SHOTS) await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));   // (the made-up file's «could not read» note, out of the picture)
     if (SHOTS && ((W === 412 && H > W) || (W === 915 && H === 412))) await p.screenshot({ path: path.join(SHOTS, `${kind}-card-${W}x${H}-${lang}.png`) });
@@ -73,9 +73,12 @@ async function run(br, port, lang, W, H) {
       ok(`[${k}] clear of the centre buttons (${card.btns.length})`, card.btns.length >= 3 && hit.length === 0, { card: [card.l, card.r], hit });
       const hit2 = card.others.filter((b) => b.l < card.r && b.r > card.l && b.t < card.b && b.b > card.t);
       ok(`[${k}] over no other button of the player (the bars, the chips)`, hit2.length === 0, hit2);
+      // (The one thing of it that takes a tap: «Auto», there once a finger set the brightness.)
+      const au = card.auto; const hit3 = au ? [...card.btns, ...card.others].filter((b) => b.l < au.r && b.r > au.l && b.t < au.b && b.b > au.t) : [];
+      ok(`[${k}] ${kind === 'volume' ? 'no «Auto»' : '«Auto»: 48 px, over no other button either'}`, kind === 'volume' ? !au : !!au && au.in && au.r - au.l >= 47.5 && au.b - au.t >= 47.5 && !hit3.length, { au, hit3 });
       ok(`[${k}] a number on it, the card never takes a tap`, /\d|[٠-٩]/.test(card.txt) && card.pe === 'none', [card.txt, card.pe]);
     }
-    await sleep(1300);
+    await sleep(kind === 'volume' ? 1300 : 2800);   // (a second; two and a half while «Auto» can be tapped: player.ts showLevel)
     const after = await p.evaluate(([cx, cy]) => { const l = document.querySelector('.kt-level'); const at = document.elementFromPoint(cx, cy); return { hidden: !l || l.hidden, onCard: !!at?.closest('.kt-level') }; }, card ? [(card.l + card.r) / 2, card.cy] : [30, H / 2]);
     ok(`[${k}] faded: gone, nothing of it under a tap`, after.hidden && !after.onCard, after);
   }

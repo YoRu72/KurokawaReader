@@ -9,7 +9,7 @@
 //             checked against the need first, and the run refused with a clear reason when it does not fit;
 //   stage 2 — GIF: the add-on's program run on those files (burnplan::pack_args — the one flag table), in the work
 //             folder, writing the GIF straight to `out`.
-// kt:gifAddon({ id, kind: "video" | "stills", …kt:gif's or kt:gifStills's fields, estimate? }) →
+// kt:gifAddon({ id, kind: "video" | "stills" | "frames", …kt:gif's or kt:gifStills's fields, estimate? }) →
 //   { code, log, out, encoder: "addon", frames, bytes, cancelled } (estimate: { code, bytes });
 //   «pack:gif» (code 127) when the add-on is not here; «space:<need>:<free>» and «frames:<n>:<max>» when refused;
 // - progress as kt:ffmpegProgress { id, time, stage } — seconds of the GIF made: stage 1 from ffmpeg's progress lines
@@ -166,8 +166,9 @@ fn run_in(app: &AppHandle, id: &str, o: &Value, work: &Path) -> Value {
         return json!({ "code": 127, "log": "pack:gif" });
     }
     let estimate = flag(o, "estimate");
+    let ready = text(o, "kind") == "frames";
     let stills = text(o, "kind") == "stills";
-    let plan = if stills { vtgif::frames_of_stills(o, work) } else { vtgif::frames_of_video(app, id, o, work, estimate) };
+    let plan = if ready { vtgif::frames_ready(o) } else if stills { vtgif::frames_of_stills(o, work) } else { vtgif::frames_of_video(app, id, o, work, estimate) };
     let (fr, out) = match plan {
         Ok(x) => x,
         Err(v) => return v,
@@ -185,7 +186,7 @@ fn run_in(app: &AppHandle, id: &str, o: &Value, work: &Path) -> Value {
     if !bp::pack_fits(free, need) {
         return json!({ "code": 1, "log": format!("space:{}:{}", need, free) });
     }
-    let full = if stills { fr.len } else { (num(o, "b", 0.0) - num(o, "a", 0.0)).max(0.04) };
+    let full = if stills || ready { fr.len } else { (num(o, "b", 0.0) - num(o, "a", 0.0)).max(0.04) };
     let len = fr.len.max(0.04);
     // Stage 1: the frames as numbered PNG files.
     let args = bp::pack_png_args(&fr.args, &lossy(work));

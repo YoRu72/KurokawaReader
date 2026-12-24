@@ -53,6 +53,12 @@ export function progressMap(mems: Iterable<Mem>, keyOf: (m: Mem) => string | nul
   }
   return out;
 }
+/** The episode stopped in the middle, when it is the last thing watched of its show and not marked as seen: what «Continue»
+ *  goes on with, before the one after the last seen. */
+export function stoppedAt(prog: Map<string, EpProgress>, seen: (key: string) => boolean): string | null {
+  let last: [string, EpProgress] | null = null; for (const e of prog) if (!last || e[1].at > last[1].at) last = e;
+  return last && !last[1].watched && last[1].ratio > 0.01 && !seen(last[0]) ? last[0] : null;
+}
 /** Past this share an episode counts as watched (as the player's own «watched» mark does near the credits). */
 export const WATCHED_AT = 0.9;
 /** How long ago, in the largest whole unit: minutes (at least one), hours, days. */

@@ -141,6 +141,7 @@ pub fn place_under(_app: &AppHandle, _hwnd: isize, _css: Option<MpvGeometry>, _s
 pub fn place_box(_app: &AppHandle, _b: Option<super::BoxPlace>) -> Result<(), String> {
     Ok(())
 }
+pub fn clear_box(_app: &AppHandle) {}
 pub fn wid_of(_app: &AppHandle, _label: &str) -> Option<isize> {
     None
 }

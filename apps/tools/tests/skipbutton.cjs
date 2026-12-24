@@ -29,7 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const modes = (o = {}) => { const m = { ...M.SKIP_DEFAULTS.mode, ...(o.mode || {}) }; for (const k of ['intro', 'recap', 'outro', 'preview']) m[k] = o.auto?.[k] ? 'auto' : o.buttons === false ? 'off' : m[k]; return { mode: m }; };
   const P = (o = {}) => ({ controls: false, playing: true, scrubbing: false, prefs: modes(o) });
   ok('numbers: «Undo skip» 4 s (Harbor\'s)', M.UNDO_MS === 4000);
-  ok('numbers: shown 10 s; a button for every kind, no auto-skip, silences left alone by default', M.SKIP_SHOW_MS === 10000 && ['intro', 'recap', 'outro', 'preview', 'sponsor'].every((k) => M.SKIP_DEFAULTS.mode[k] === 'button') && M.SKIP_DEFAULTS.mode.silence === 'off');
+  ok('numbers: shown 10 s; a button for every kind, no auto-skip by default', M.SKIP_SHOW_MS === 10000 && ['intro', 'recap', 'outro', 'preview', 'sponsor'].every((k) => M.SKIP_DEFAULTS.mode[k] === 'button'));
   { const { S, go } = mk(); const v0 = S.tick(5, P()); const v1 = S.tick(10, P());
     ok('before the part: nothing; entering it: the button floats', v0.mode === 'none' && v1.mode === 'float' && v1.seg.kind === 'intro');
     let v; for (let i = 0; i < 9; i++) { go(1000); v = S.tick(11 + i, P()); } ok('9 s on: still floating, 90 % used', v.mode === 'float' && Math.abs(v.progress - 0.9) < 0.01, v);
@@ -55,17 +55,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   { const { S } = mk(); const p = P({ auto: { intro: false, recap: false, outro: true, preview: false } }); const v = S.tick(1301, p);
     ok('auto-skip of the credits with nothing after them: the next episode offered', v.auto && v.auto.offerNext === true && v.auto.to === 1390, v); }
   { const { S } = mk(); const v = S.tick(12, { ...P(), prefs: modes({ buttons: false }) }); ok('the buttons off: none', v.mode === 'none'); }
-  { // Sponsor stretches (chapters a video add-on marks) and silences, kinds of their own with their own choices.
+  { // Sponsor stretches (chapters a video add-on marks), a kind of their own with its own choice; a silence is no part to skip (silence.cjs).
     let n = 1000; const S = new M.SkipState(() => n);
     const sp = { kind: 'sponsor', start: 30, end: 60, source: 'chapters', confidence: 0.9, label: 'Sponsor' }; const si = { kind: 'silence', start: 80, end: 84, source: 'silence', confidence: 1 };
     S.setSegments([sp, si], 120);
     const b = S.tick(31, P()); ok('a sponsor stretch: a button by default, carrying its words', b.mode === 'float' && b.seg.kind === 'sponsor' && b.seg.label === 'Sponsor');
     ok('…«off»: nothing', S.tick(32, P({ mode: { sponsor: 'off' } })).mode === 'none');
     const S2 = new M.SkipState(() => n); S2.setSegments([sp, si], 120); const a = S2.tick(31, P({ mode: { sponsor: 'auto' } }));
-    ok('…«auto»: skipped to its end, with a toast (not quiet)', a.auto && a.auto.kind === 'sponsor' && a.auto.to === 60 && a.auto.quiet === false, a);
-    ok('a silence: nothing by default (no button ever)', S2.tick(81, P()).mode === 'none' && !S2.tick(81, P()).auto);
-    const S3 = new M.SkipState(() => n); S3.setSegments([si], 120); S3.userSeek(81); const q = S3.tick(81, P({ mode: { silence: 'auto' } }));
-    ok('…«Skip silences» on: jumped over quietly to 0.2 s before its end, once (even after a seek into it)', q.auto && q.auto.quiet && Math.abs(q.auto.to - 83.8) < 1e-9 && !S3.tick(81.5, P({ mode: { silence: 'auto' } })).auto, q); }
+    ok('…«auto»: skipped to its end', a.auto && a.auto.kind === 'sponsor' && a.auto.to === 60, a);
+    ok('a silence: never a button, never skipped here', S2.tick(81, P()).mode === 'none' && !S2.tick(81.5, P()).auto); }
   { const { S } = mk(); ok('pressed: where it lands', S.press(segs[0]).to === 100); }
 
   // ---- in a browser
@@ -127,7 +125,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(`${tag}: the file's chapters became 4 parts (intro, a sponsor stretch, credits, preview)`, (await p.evaluate(() => document.querySelector('.kt-player')?.dataset.segments)) === '4');
     await seek(p, 6); await p.evaluate(() => document.querySelector('.kt-video').play()); await sleep(1200);
     const label = await p.$eval('.kt-skipseg', (b) => b.textContent).catch(() => null);
-    ok(`${tag}: entering the intro → the button «${ar ? 'تخطّي المقدمة' : 'Skip intro'}»`, (await visible(p)) && label === (ar ? 'تخطّي المقدمة' : 'Skip intro'), label);
+    ok(`${tag}: entering the intro → the button «${ar ? 'تخطي المقدمة' : 'Skip intro'}»`, (await visible(p)) && label === (ar ? 'تخطي المقدمة' : 'Skip intro'), label);
     // (With the controls showing, and then hidden: never over them; hidden, never over the subtitle, which never moves.)
     // (The controls shown by a key — the volume up and back down; «T», used here before, is the subtitles' own key now and
     // would take the line away.)
@@ -147,18 +145,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(`${tag}: ${kind === 'pc' ? 'Enter' : 'a tap'} → the intro's end (35 s)`, at >= 34.5 && at < 40, at);
     // (A chapter marked with the sponsor-segment convention: its own button, with its words.)
     await seek(p, 61); await sleep(1200); const sl = await p.$eval('.kt-skipseg', (b) => (b.hidden ? null : b.textContent)).catch(() => null);
-    ok(`${tag}: a sponsor chapter → «${ar ? 'تخطّي الرعاية' : 'Skip sponsor'} · Sponsor»`, sl === `${ar ? 'تخطّي الرعاية' : 'Skip sponsor'} · Sponsor`, sl);
+    ok(`${tag}: a sponsor chapter → «${ar ? 'تخطي الإعلان' : 'Skip sponsor'} · Sponsor»`, sl === `${ar ? 'تخطي الإعلان' : 'Skip sponsor'} · Sponsor`, sl);
     // (A gamepad's A, in the credits.)
     await seek(p, 122); await sleep(1200);
     const cl = await p.$eval('.kt-skipseg', (b) => (b.hidden ? null : b.textContent)).catch(() => null);
-    ok(`${tag}: the credits → «${ar ? 'تخطّي شارة النهاية' : 'Skip credits'}»`, cl === (ar ? 'تخطّي شارة النهاية' : 'Skip credits'), cl);
+    ok(`${tag}: the credits → «${ar ? 'تخطي شارة النهاية' : 'Skip credits'}»`, cl === (ar ? 'تخطي شارة النهاية' : 'Skip credits'), cl);
     await p.evaluate(() => { window.__padA = true; }); await sleep(400); await p.evaluate(() => { window.__padA = false; }); await sleep(400);
     const at2 = await now(p); ok(`${tag}: a gamepad's A → the credits' end (145 s)`, at2 >= 144.5 && at2 < 149, at2);
     // («Undo skip» after a pressed skip: back to where it was pressed; not skipped by itself after.)
     await seek(p, 8); await sleep(1200); const pressAt = await now(p);
     if (kind === 'pc') { await p.evaluate(() => document.activeElement?.blur?.()); await p.keyboard.press('Enter'); } else await p.$eval('.kt-skipseg', (b) => b.click());
     await sleep(500); const undoShown = await p.evaluate(() => { const u = document.querySelector('.kt-skipundo'); const r = u && !u.hidden ? u.getBoundingClientRect() : null; return r ? { text: u.textContent, h: r.height, l: r.left, r: innerWidth - r.right } : null; });
-    ok(`${tag}: a pressed skip → «${ar ? 'تراجع عن التخطّي' : 'Undo skip'}» at the end side, ≥ ${kind === 'pc' ? 40 : 48} px`, !!undoShown && undoShown.text === (ar ? 'تراجع عن التخطّي' : 'Undo skip') && undoShown.h >= (kind === 'pc' ? 40 : 48) && (ar ? undoShown.l < undoShown.r : undoShown.r < undoShown.l), undoShown);
+    ok(`${tag}: a pressed skip → «${ar ? 'التراجع عن التخطي' : 'Undo skip'}» at the end side, ≥ ${kind === 'pc' ? 40 : 48} px`, !!undoShown && undoShown.text === (ar ? 'التراجع عن التخطي' : 'Undo skip') && undoShown.h >= (kind === 'pc' ? 40 : 48) && (ar ? undoShown.l < undoShown.r : undoShown.r < undoShown.l), undoShown);
     await shot(p, `P07-undo-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`);
     if (kind === 'pc') await p.keyboard.press('Shift+K'); else await p.$eval('.kt-skipundo', (b) => b.click());
     await sleep(700); const ub = await now(p);
@@ -184,7 +182,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const t1 = await p.$eval('.kt-skipundo', (u) => (u.hidden ? null : u.textContent)).catch(() => null);
     const at = await now(p);
     ok(`${tag}: auto-skip on for intros → played into the intro, skipped to 35 s`, at >= 34.5, at);
-    ok(`${tag}: «${ar ? 'تراجع عن التخطّي' : 'Undo skip'}» instead of a toast`, t1 === (ar ? 'تراجع عن التخطّي' : 'Undo skip') && !(await p.$('.toast')), t1);
+    ok(`${tag}: «${ar ? 'التراجع عن التخطي' : 'Undo skip'}» instead of a toast`, t1 === (ar ? 'التراجع عن التخطي' : 'Undo skip') && !(await p.$('.toast')), t1);
     await shot(p, `P07-autoskip-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`);
     await p.$eval('.kt-skipundo', (b) => b.click()); await sleep(1500); const back = await now(p);
     ok(`${tag}: Undo → back where it was (the intro's start), and not skipped again`, back >= 5 && back < 9, back);

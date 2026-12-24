@@ -4,7 +4,7 @@
 // in a usable form waits for the next check, the others are fetched all the same. Harbor's runner (MIT): two episodes
 // at a time, a run given 8 minutes, an episode claimed while it is added, each series' status kept (fetched, the
 // last one, no sources found, when checked, when the next airs) and its stop rule kept (src/downloads/autoState.ts).
-// Checked shortly after the app opens and every hour.
+// When they are looked at is check/episodes.ts's.
 import { toast } from '../ui/dom';
 import { t } from '../i18n';
 import { getEngine } from '../engine';
@@ -16,12 +16,12 @@ import { tvPrefs, type TvRelease } from './torrentio';
 
 let busy = false; const claimed = new Set<string>();
 /** The follows checked (or one of them): every aired episode past the cursor not fetched yet looked for and added. */
-export async function checkFollows(quiet = true, only?: string): Promise<number> {
+export async function checkFollows(quiet = true, only?: string | ReadonlySet<string>): Promise<number> {
   if (busy) return 0; busy = true; AS.setRunning('tv', true); let n = 0;
   try {
     await AS.budgeted(async (signal) => {
       const limit = AS.createLimiter(AS.MAX_CONCURRENT);
-      for (const f of follows().filter((x) => x.enabled && (!only || x.id === only))) {
+      for (const f of follows().filter((x) => x.enabled && (!only || (typeof only === 'string' ? x.id === only : only.has(x.id))))) {
         if (signal.aborted) break;
         AS.setChecking(`tv:${f.id}`, true);
         try { n += await checkOne(f, limit, signal); } finally { AS.setChecking(`tv:${f.id}`, false); }
@@ -32,6 +32,8 @@ export async function checkFollows(quiet = true, only?: string): Promise<number>
   return n;
 }
 const patch = (id: string, p: Partial<Follow>) => { const cur = followOf(id); if (cur) saveFollow({ ...cur, ...p }); };
+/** Looked at, with nothing to fetch: when, and when the next one airs (the manager shows it). */
+export const noteFollow = (id: string, nextAir: number | null): void => patch(id, { lastCheckedAt: Date.now(), at: Date.now(), nextAir });
 async function checkOne(f: Follow, limit: ReturnType<typeof AS.createLimiter>, signal: AbortSignal): Promise<number> {
   let m; try { m = await meta('series', f.id); } catch { patch(f.id, { lastCheckedAt: Date.now(), lastError: 'meta', at: Date.now() }); return 0; }
   const vs = (m.videos ?? []).filter((x) => x.season > 0);
@@ -69,10 +71,5 @@ async function checkOne(f: Follow, limit: ReturnType<typeof AS.createLimiter>, s
   patch(f.id, { ...cursor, ...(attempted > 0 && found === 0 ? { lastError: 'none' as const } : found ? { lastError: null } : {}) });
   return n;
 }
-let timer = 0;
-export function startTvAuto(): void {
-  window.clearInterval(timer); if (!follows().some((f) => f.enabled)) { AS.setNextRun('tv', null); return; }
-  const every = 60 * 60000; AS.setNextRun('tv', Date.now() + 40000);
-  setTimeout(() => { AS.setNextRun('tv', Date.now() + every); void checkFollows(); }, 40000);
-  timer = window.setInterval(() => { AS.setNextRun('tv', Date.now() + every); void checkFollows(); }, every);
-}
+/** A follow was made or changed: the clock looks at the list again. */
+export function startTvAuto(): void { void import('../check/clock').then((m) => m.poke()).catch(() => undefined); }

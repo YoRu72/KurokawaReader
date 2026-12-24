@@ -9,6 +9,7 @@ import { h } from '../../ui/dom';
 import { t } from '../../i18n';
 import * as KT from '../keyTable';
 import { pcIcon } from './icons';
+import { pushLayer } from '../../ui/backstack';
 import { closePop } from './popover';
 import type { PlayerApi } from '../core';
 
@@ -84,12 +85,13 @@ export function openEpisodes(api: PlayerApi, host: EpisodesHost): void {
   };
   window.addEventListener('keydown', onKey, true);
   function close(refocus = true) {
-    if (gone) return; gone = true; if (cur?.root === api.root) cur = null; window.removeEventListener('keydown', onKey, true);
+    if (gone) return; gone = true; if (cur?.root === api.root) cur = null; unLayer(); window.removeEventListener('keydown', onKey, true);
     api.holdChrome(false, 'panel'); wrap.classList.remove('open'); wrap.setAttribute('aria-hidden', 'true');
     const fast = matchMedia('(prefers-reduced-motion: reduce)').matches || api.root.classList.contains('reduce-motion');
     window.setTimeout(() => wrap.remove(), fast ? 0 : SLIDE_MS);
     if (refocus && was?.isConnected) was.focus();
   }
+  const unLayer = pushLayer({ kind: 'menu', name: 'player episodes', back: () => { close(); return true; }, on: () => !gone && wrap.isConnected });
   cur = { close: () => close(), root: api.root };
   api.root.append(wrap); api.holdChrome(true, 'panel');
   requestAnimationFrame(() => { if (!gone) wrap.classList.add('open'); });

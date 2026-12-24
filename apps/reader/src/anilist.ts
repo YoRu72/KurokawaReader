@@ -43,14 +43,14 @@ async function gql<T>(query: string, variables: Record<string, unknown> = {}, au
   catch (e) { throw later(String((e as Error)?.message ?? e)); }
   const busy = r.status === 429 || r.status >= 500 || r.status === 0;
   let json: { data?: T; errors?: { message: string; status?: number; validation?: Record<string, string[]> }[] } = {};
-  try { json = JSON.parse(r.body); } catch { throw Object.assign(busy ? later(`AniList: HTTP ${r.status}`) : new Error(`AniList: HTTP ${r.status}`), { status: r.status, rate: r.status === 429 }); }
+  try { json = JSON.parse(r.body); } catch { throw Object.assign(busy ? later(`HTTP ${r.status}`) : new Error(`HTTP ${r.status}`), { status: r.status, rate: r.status === 429 }); }
   if (json.errors?.length) {
     const e = json.errors[0]; if (e.status === 400 && /invalid token|unauthorized/i.test(e.message) || r.status === 401) unlink();
     // (`status` and AniList's own `validation` lines ride on the error: the review sheet shows the site's words.)
     const extra = { status: e.status ?? r.status, validation: e.validation, rate: r.status === 429 || e.status === 429 };
     throw Object.assign(busy || (e.status ?? 0) >= 500 || e.status === 429 ? later(e.message) : new Error(e.message), extra);
   }
-  if (r.status >= 400) throw busy ? later(`AniList: HTTP ${r.status}`) : new Error(`AniList: HTTP ${r.status}`);
+  if (r.status >= 400) throw busy ? later(`HTTP ${r.status}`) : new Error(`HTTP ${r.status}`);
   return json.data as T;
 }
 

@@ -38,7 +38,7 @@ const rate = (bps: number) => t('perSecond', { n: formatBytes(bps) });
 
 export function openSpeedTest(onPicked?: (n: number) => void): void {
   const sh = openSheet(t('speedTest'), t('close')); let stopped = false; const prevClose = sh.close; sh.close = () => { stopped = true; prevClose(); };
-  const rows = STEPS.map((n) => { const v = h('b', { class: 'speed-v', dir: 'ltr' }, '—'); const bar = h('div', { class: 'task-bar thin' }, h('i', { style: { width: '0%' } })); return { n, v, bar, el: h('div', { class: 'speed-row' }, h('span', null, n === 1 ? t('speedOneConn') : t('speedConns', { n: localDigits(n) })), v, bar) }; });
+  const rows = STEPS.map((n) => { const v = h('b', { class: 'speed-v' }, '—'); const bar = h('div', { class: 'task-bar thin' }, h('i', { style: { width: '0%' } })); return { n, v, bar, el: h('div', { class: 'speed-row' }, h('span', null, n === 1 ? t('speedOneConn') : t('speedConns', { n: localDigits(n) })), v, bar) }; });
   const verdict = h('p', { class: 'hint', dir: 'auto' }, t('speedRunning'));
   const acts = h('div', { class: 'row-actions' });
   sh.body.append(h('p', { class: 'hint' }, t('speedTestHint')), ...rows.map((r) => r.el), verdict, acts);

@@ -1,7 +1,6 @@
 // When downloads finish, as Prism does it: a sound (eleven to choose from, Prism's own), another when one fails and
 // another when everything has finished, at the volume set; and the «Download complete» card — the file, how long
-// it took and its average speed, and what to do with it.
-// On a computer, a system notification too when the app is not in front.
+// it took and its average speed, and what to do with it. The notices are notify/notify.ts's.
 import { h, icon, toast } from '../ui/dom';
 import { t, formatBytes } from '../i18n';
 import { getEngine, displayName, onEngineChange, mainFilePath } from '../engine';
@@ -9,6 +8,7 @@ import { canShareFiles, shareFiles } from '../ui/shareMany';
 import type { Task } from '../engine/types';
 import { getSettings, updateSettings } from '../settings';
 import { fmtSecs } from '../views/taskspark';
+import { isMade } from '../player/streamMade';
 
 export const COMPLETE_SOUNDS: [string, string][] = [['classic', 'soundClassic'], ['prism', 'Prism'], ['pop', 'soundPop'], ['kalimba', 'soundKalimba'], ['snap', 'soundSnap'], ['cascade', 'soundCascade'], ['glide', 'soundGlide'], ['harp', 'soundHarp'], ['droplet', 'soundDroplet'], ['music-box', 'soundMusicBox'], ['sparkle', 'soundSparkle']];
 export interface SoundPrefs { on: boolean; complete: string; failed: boolean; allDone: boolean; volume: number; card: boolean }
@@ -23,6 +23,10 @@ export function playSound(kind: 'complete' | 'failed' | 'queue', which?: string)
   try { const a = new Audio(new URL(`sounds/${file}.ogg`, base()).href); a.volume = Math.max(0, Math.min(1, p.volume)); void a.play().catch(() => undefined); } catch { /* no audio here */ }
 }
 
+/** What a stream made, or fetched ahead of the next episode: no download of the user's — its end is a small line for four
+ *  seconds (player/loadedPill.ts), never a card, a sound or a notice. (The Android service and the computer's program tell
+ *  it by the same marks: KtPlugin noteFinished, desklogic.rs.) */
+const quiet = (x: Task): boolean => x.meta?.prefetched === true || isMade(x.id, x);
 let watching = false;
 export function startDoneWatch(): void {
   if (watching) return; watching = true;
@@ -32,22 +36,25 @@ export function startDoneWatch(): void {
     const ts = all.filter((x) => x.meta?.kind !== 'trailer'); const p = soundPrefs();
     if (!first) for (const x of ts) {
       const was = seen.get(x.id);
-      if (was && was !== x.state) {
+      if (was && was !== x.state && quiet(x)) {
+        if (x.state === 'done' || (x.state === 'seeding' && was !== 'done' && was !== 'paused')) { void import('../player/loadedPill').then((m) => m.loadedPill(x.meta?.prefetched === true)); void prefetchFonts(x); }
+      } else if (was && was !== x.state) {
         if (x.state === 'done' || (x.state === 'seeding' && was !== 'done' && was !== 'paused')) { if (p.on) playSound('complete'); if (p.card) doneCard(x); notify(x); void scanDone(x); void checkSha(x); void prefetchFonts(x); }
-        else if (x.state === 'failed') { if (p.on && p.failed) playSound('failed'); }
+        else if (x.state === 'failed') { if (p.on && p.failed) playSound('failed'); notify(x); }
+        // (Taken up again, or done after all: the notice of its failure is old.)
+        if (was === 'failed') void import('../notify/notify').then((m) => m.gone('failed', x.id)).catch(() => undefined);
       }
     }
     for (const x of ts) seen.set(x.id, x.state);
-    const nowBusy = ts.some((x) => x.state === 'downloading' || x.state === 'queued' || x.state === 'metadata' || x.state === 'checking');
-    if (!first && busy && !nowBusy && ts.length > 1 && p.on && p.allDone) setTimeout(() => playSound('queue'), 900);
+    const own = ts.filter((x) => !quiet(x)); const nowBusy = own.some((x) => x.state === 'downloading' || x.state === 'queued' || x.state === 'metadata' || x.state === 'checking');
+    if (!first && busy && !nowBusy && own.length > 1 && p.on && p.allDone) setTimeout(() => playSound('queue'), 900);
     busy = nowBusy; first = false;
   };
   let off = getEngine().onChange(look);
   onEngineChange((e) => { off(); first = true; off = e.onChange(look); });
 }
 function notify(x: Task): void {
-  if (!getSettings().notifyDone || !document.hidden || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-  try { new Notification(t('doneTitle'), { body: displayName(x), silent: true }); } catch { /* not here */ }
+  void import('../notify/notify').then((m) => m.download({ id: x.id, name: displayName(x), ok: x.state !== 'failed', ...(x.state === 'failed' && x.error ? { why: x.error.split('\n')[0].slice(0, 120) } : {}) })).catch(() => undefined);
 }
 
 /** The card: the file, its time and average speed, and what to do with it. */
@@ -67,7 +74,7 @@ export function doneCard(x: Task): void {
     h('div', { class: 'get-actions wrap' },
       h('button', { type: 'button', class: 'btn small text', onclick: () => { updateSettings({ sounds: { ...soundPrefs(), card: false } }); toast(t('doneNoMore')); close(); } }, t('doneDontShow')),
       h('span', { class: 'grow' }),
-      eng.open ? btn('folder', t('openFolder'), () => void eng.open!(x.id, -1)) : null,
+      eng.open ? btn('folder', t('openFolder'), () => void import('../views/folder').then((m) => m.showInFolder(x))) : null,
       canShareFiles() && mainFilePath(x) ? btn('share', t('share'), () => void shareFiles([mainFilePath(x)]).catch(() => undefined)) : null,
       eng.open ? btn('external', t('open'), () => void eng.open!(x.id), 'btn small primary') : null));
   if (path) {

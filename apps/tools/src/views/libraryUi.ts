@@ -9,33 +9,44 @@ import { offerUndo } from '../ui/undo';
 import { navigate } from '../router';
 import * as C from '../library/collections';
 import * as L from '../library/homeLayout';
+import { setHideSeen } from '../library/hideSeen';
 import type { ColItem } from '../library/collections';
 import * as Q from '../library/queue';
 import { itemFor, toggleQueued } from '../library/queuePlay';
+import { menuCards } from './menuCards';
 
-const isPc = (): boolean => document.documentElement.classList.contains('pc');
+export const isPc = (): boolean => document.documentElement.classList.contains('pc');
 const sw = (label: string, on: boolean, set: (v: boolean) => void, hint?: string, cls = ''): HTMLElement =>
   h('label', { class: 'row switch-row ' + cls }, h('span', { dir: 'auto' }, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 const named = (key: 'colAdded', name: string): string => t(key, { name: `⁨${name}⁩` });
 export const titleHrefOf = (x: Pick<ColItem, 'kind' | 'id' | 'type'>): string => (x.kind === 'anime' ? `/anime/${x.id}` : `/tv/${x.type ?? 'series'}/${encodeURIComponent(x.id)}`);
 
-export interface MenuRow { icon: string; label: string; run: () => void; danger?: boolean }
-/** A card's menu: a menu beside the pointer on a computer, a sheet on a phone. */
+/** `group`: the card of the menu it goes to — opening it («go»: its page, its next episode), keeping it («keep»: library,
+ *  status, collection, queue), what was watched («seen»: watched, auto-download), its address («web»: the browser, «Share»);
+ *  none: a card of the row's own, after them. */
+export interface MenuRow { icon: string; label: string; run: () => void; danger?: boolean; group?: 'go' | 'keep' | 'seen' | 'web' }
+/** A card's menu, in cards (views/menuCards.ts): beside the pointer on a computer, a sheet on a phone. */
 export function cardMenu(item: Omit<ColItem, 'added'>, at: Event, extra: MenuRow[] = []): void {
-  const sh = openSheet(item.name, t('close'), { at }); sh.el.classList.add('lib-menu', 'p12-solid');
-  const row = (r: MenuRow) => h('button', { type: 'button', class: 'dest-row' + (r.danger ? ' danger' : ''), onclick: () => { sh.close(); r.run(); } }, icon(r.icon), h('span', { class: 'grow' }, r.label));
-  const open = row({ icon: 'arrowRight', label: t('libOpen'), run: () => navigate(titleHrefOf(item)) });
-  // (The title's own rows — watched, the watchlist, auto-download, the web page, «Share as link»: views/cardActions.ts —
-  // come in after «Add to collection» once read; an anime's AniList entry is looked up first.)
-  const wait = h('div', { class: 'lib-menu-wait', 'aria-busy': 'true' }, h('span', { class: 'spinner small' }));
-  sh.body.append(h('div', { class: 'dest-list' }, open, row({ icon: 'bookmarkAdd', label: t('colAddTo'), run: () => addToCollectionSheet(item) }), row(queueRow(item)), wait, ...extra.map(row)));
-  void import('./cardActions').then((m) => m.titleRows(item)).then((rs) => wait.replaceWith(...rs.map(row)), () => wait.remove());
+  const sh = openSheet(item.name, t('close'), { at }); sh.el.classList.add('lib-menu', 'p12-solid'); const m = menuCards(sh);
+  // (Its genres first: views/tagTap.ts, a tap opens what has them.)
+  const tags = h('div', { class: 'tag-row' }); sh.body.prepend(tags); void import('./tagTap').then((x) => tags.replaceWith(x.tagRow(x.wordsOfTitle(item))), () => tags.remove());
+  const cards = { go: m.card(undefined, 'go'), keep: m.card(undefined, 'keep'), seen: m.card(undefined, 'seen'), web: m.card(undefined, 'web') }; const own = m.card(), last = m.card();
+  const add = (r: MenuRow) => (r.danger ? last : r.group ? cards[r.group] : own).row(r.icon, r.label, r.run, { danger: r.danger });
+  // (The first rows at once; the title's own — the next episode, in the library or not, its status, watched, auto-download,
+  // the web page, «Share as link»: views/libActions.ts and cardActions.ts — in their places once read; an anime's AniList
+  // entry is looked up first.)
+  const wait = () => h('div', { class: 'lib-menu-wait', 'aria-busy': 'true' }, h('span', { class: 'spinner small' }));
+  add({ icon: 'info', label: t('details'), group: 'go', run: () => navigate(titleHrefOf(item)) });
+  const collect = add({ icon: 'bookmarkAdd', label: t('colAddTo'), group: 'keep', run: () => addToCollectionSheet(item) }); add(queueRow(item));
+  const lib = wait(), more = wait(); cards.go.put(lib); cards.seen.put(more); extra.forEach(add);
+  void import('./libActions').then((x) => x.libraryRows(item)).then((r) => { add(r.watch); collect.before(...r.rows.map(add)); }).catch(() => undefined).finally(() => lib.remove());
+  void import('./cardActions').then((c) => c.titleRows(item)).catch(() => [] as MenuRow[]).then((rs) => { more.remove(); cards.seen.el.hidden = true; rs.forEach(add); });
 }
 
 /** «Add to queue» (or «Remove from queue»): a film as itself, a series or an anime as its next episode to watch. */
 export function queueRow(item: Pick<ColItem, 'kind' | 'id' | 'type' | 'name' | 'poster'>): MenuRow {
   const x = itemFor({ ...item, type: item.kind === 'tv' ? item.type ?? 'series' : undefined });
-  return { icon: 'list', label: Q.isQueued(x) ? t('queueRemove') : t('queueAdd'), run: () => { toggleQueued(x); } };
+  return { icon: 'list', label: Q.isQueued(x) ? t('queueRemove') : t('queueAdd'), group: 'keep', run: () => { toggleQueued(x); } };
 }
 
 /** «Add to collection»: each list with a switch (in it or not), and a new one made here. */
@@ -116,7 +127,7 @@ export interface SheetRow { key: string; label: string; titles?: { ranked: boole
 export function homeLayoutSheet(page: L.HomePage, rows: SheetRow[], locked: string, redraw: () => void): void {
   // (Titles not out yet, anime kept out, the numerals and the hero's rows are read when the rows are filled: a change
   // there draws the page again once the sheet closes.)
-  const sig = () => { const l = L.layout(); return JSON.stringify([l.hideUnreleased, !!l.hideAnime, l.ranked?.[page] ?? {}, l.heroRows?.[page] ?? []]); }; const was = sig();
+  const sig = () => { const l = L.layout(); return JSON.stringify([l.hideUnreleased, !!l.hideSeen, !!l.hideAnime, l.ranked?.[page] ?? {}, l.heroRows?.[page] ?? []]); }; const was = sig();
   const sh = openSheet(t('homeCustomize'), t('close'), { onClose: () => { if (sig() !== was) window.dispatchEvent(new Event('kt:remount')); } }); sh.el.classList.add('hl-sheet', 'p12-solid');
   const titleRows = rows.filter((r) => r.titles).map((r) => r.key);
   const keys = rows.map((r) => r.key); const name = new Map(rows.map((r) => [r.key, r.label]));
@@ -163,6 +174,7 @@ export function homeLayoutSheet(page: L.HomePage, rows: SheetRow[], locked: stri
     sw(t('spotlight'), l.spotlight, (v) => { L.setLayout({ spotlight: v }); redraw(); }, t('spotlightHint'), 'hl-spotlight'),
     h('div', { class: 'row hl-density' }, h('span', null, t('homeDensity')), h('div', { class: 'segmented' }, ...(['comfortable', 'compact'] as const).map((d) => h('button', { type: 'button', 'aria-pressed': String(l.density === d), onclick: () => { L.setLayout({ density: d }); drawOpts(); redraw(); } }, t(d === 'compact' ? 'homeDensityCompact' : 'homeDensityComfortable'))))),
     sw(t('hideUnreleased'), l.hideUnreleased, (v) => { L.setLayout({ hideUnreleased: v }); }, t('hideUnreleasedHint'), 'hl-unreleased'),
+    sw(t('hideSeen'), !!l.hideSeen, setHideSeen, t('hideSeenHint'), 'hl-hideseen'),
     page === 'tv' ? sw(t('hlHideAnime'), !!l.hideAnime, (v) => { L.setLayout({ hideAnime: v }); }, t('hlHideAnimeHint'), 'hl-hideanime') : null,
     titleRows.length ? h('p', { class: 'hint hl-hero-note' }, t('hlHeroHint', { n: localDigits(L.HERO_ROWS_MAX) })) : null].filter((x): x is HTMLElement => !!x)); };
   sh.body.append(h('p', { class: 'hint' }, t('homeCustomizeHint')), list, box);
@@ -173,10 +185,10 @@ export function homeLayoutSheet(page: L.HomePage, rows: SheetRow[], locked: stri
 /** The collections shown on a computer's home: a row each (its titles as the home's cards), keyed «col:<id>». */
 export async function collectionRows(): Promise<HomeRow[]> {
   if (!isPc()) return [];
-  const { rail, poster } = await import('../ui/discover');
+  const [{ rail, poster }, { customCover, coversReady }] = await Promise.all([import('../ui/discover'), import('../anime/covers')]); await coversReady();
   return C.collections().filter((c) => c.home && c.items.length).map((c) => {
     const r = rail(c.name, 'bookmark', { kind: 'land', count: Math.min(4, c.items.length) }); r.el.classList.add('dc-col-rail');
-    r.fill(c.items.map((x) => withMenu(poster({ key: `${x.kind}:${x.id}`, shape: 'landscape', image: x.poster, title: x.name, sub: [x.year, x.rating ? `★ ${localDigits(x.rating)}` : ''].filter(Boolean).join(' • '), onClick: () => navigate(titleHrefOf(x)) }), x, [{ icon: 'eyeOff', label: t('colRemoveFrom', { name: `⁨${c.name}⁩` }), run: () => { const snap = C.snapshot(); C.removeFromCollection(c.id, x); window.dispatchEvent(new Event('kt:remount')); offerUndo(t('colRemoved', { name: `⁨${c.name}⁩` }), () => { C.restore(snap); window.dispatchEvent(new Event('kt:remount')); }); } }])));
+    r.fill(c.items.map((x) => withMenu(poster({ key: `${x.kind}:${x.id}`, shape: 'landscape', image: customCover(x.kind === 'anime' ? Number(x.id) : x.id) ?? x.poster, title: x.name, sub: [x.year, x.rating ? `★ ${localDigits(x.rating)}` : ''].filter(Boolean).join(' • '), onClick: () => navigate(titleHrefOf(x)) }), x, [{ icon: 'eyeOff', label: t('colRemoveFrom', { name: `⁨${c.name}⁩` }), run: () => { const snap = C.snapshot(); C.removeFromCollection(c.id, x); window.dispatchEvent(new Event('kt:remount')); offerUndo(t('colRemoved', { name: `⁨${c.name}⁩` }), () => { C.restore(snap); window.dispatchEvent(new Event('kt:remount')); }); } }])));
     return { key: `col:${c.id}`, el: r.el, label: c.name };
   });
 }

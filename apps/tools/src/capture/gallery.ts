@@ -3,6 +3,7 @@
 // (asked first) and its folder. It reads the save folders of the batches it remembers: a picture moved or deleted
 // outside the app is quietly left off.
 import { h, icon, pickButton } from '../ui/dom';
+import { gifHere, openGif } from '../gif/open';
 import { t, countLabel, countNum, getLang } from '../i18n';
 import { captureIO } from './io';
 import { getLib, onLib, setLib, stillThere } from './live';
@@ -37,7 +38,7 @@ export function galleryPane(): HTMLElement & { dispose(): void } {
       actions: [
         { key: 'save', icon: 'download', label: web ? t('capSaveZip') : t('capSaveTo'), disabled: !sel.length || saving, run: () => void (async () => { saving = true; drawSel(); try { await saveSelection(sel.map((x) => x.path), (x) => { count.textContent = x || countLabel(galleryList(getLib(), q).length); }); } finally { saving = false; drawSel(); } })() },
         { key: 'make-grid', icon: 'grid', label: t('capMakeGrid'), disabled: !pics.length, run: () => void import('./gridtool').then((m) => m.openGridTool({ items: pics.map((x) => ({ path: x.path, name: x.name, t: x.t })), name: pics[0]?.epName.replace(/\.[^.]+$/, ''), dir: pics[0] && !isWeb(pics[0].path) ? dirOf(pics[0].path) : undefined })) },
-        ...(web ? [] : [{ key: 'make-gif', icon: 'images', label: t('framesGifMake'), disabled: stills.length < 2, run: () => void import('./framesGif').then((m) => m.openFramesGif({ items: stills.map((x) => ({ path: x.path, name: x.name, t: x.t })), epId: stills.every((x) => x.ep === stills[0].ep) ? stills[0].ep : undefined, name: stills[0]?.epName.replace(/\.[^.]+$/, ''), dir: stills[0] && !isWeb(stills[0].path) ? dirOf(stills[0].path) : undefined })) }])],
+        ...(web ? [] : [{ key: 'make-gif', icon: 'images', label: t('framesGifMake'), disabled: stills.length < 2, run: () => { if (gifHere()) { void openGif({ files: stills.map((x) => x.path), name: stills[0].epName.replace(/\.[^.]+$/, '') }, t('gifMakeWhy')); return; } void import('./framesGif').then((m) => m.openFramesGif({ items: stills.map((x) => ({ path: x.path, name: x.name, t: x.t })), epId: stills.every((x) => x.ep === stills[0].ep) ? stills[0].ep : undefined, name: stills[0]?.epName.replace(/\.[^.]+$/, ''), dir: stills[0] && !isWeb(stills[0].path) ? dirOf(stills[0].path) : undefined })); } }])],
       del: { disabled: !sel.length || saving, run: () => void (async () => { const ps = sel.map((x) => x.path); if (await confirmDelete(ps.length)) { const { deleteItems } = await import('./ops'); await deleteItems(ps); picked.length = 0; drawSel(); drawGrid(); } })() } });
     selbar.replaceChildren(bar);
   };

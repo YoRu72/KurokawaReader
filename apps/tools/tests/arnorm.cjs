@@ -22,6 +22,7 @@ globalThis.localStorage = new Mem(); globalThis.sessionStorage = new Mem();
   ok('the alef forms (أ إ آ ٱ) fold to ا', same('أمل إيمان آفاق ٱلنور', 'امل ايمان افاق النور'));
   ok('ة → ه, ى → ي', same('مدرسة', 'مدرسه') && same('مستشفى', 'مستشفي'));
   ok('ؤ → و, ئ → ي (the hamza seats)', same('مؤتمر', 'موتمر') && same('رئيس', 'رييس'));
+  ok('the Persian yeh and kaf fold to ي and ك', same('کتاب علی', 'كتاب علي'));
   ok('Arabic-Indic and Persian digits fold to 0-9', A.fold('الحلقة ١٢') === A.fold('الحلقه 12') && A.fold('۳') === '3' && A.fold('٠١٢٣٤٥٦٧٨٩') === '0123456789');
   ok('invisible direction and zero-width marks aside', same('‏سلام‍⁧ عليكم⁩﻿', 'سلام عليكم'));
   ok('case, Latin accents, wide letters and runs of spaces aside', A.fold('  Café   DÉJÀ  ') === 'cafe deja' && A.fold('ＡＢＣ１') === 'abc1');

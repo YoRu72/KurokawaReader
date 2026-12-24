@@ -247,7 +247,7 @@ const MODS = { A: mod('A'), B: mod('B') };
     await p.click(`${S} .pcx-sp-stepnum.ep .pcx-sp-step:last-of-type`);
     await p.waitForSelector(`${S} .pcx-sp-toonew`, { timeout: 10000 }).catch(() => undefined);
     const tn = await p.evaluate((s) => document.querySelector(`${s} .pcx-sp-none`)?.textContent ?? '', S);
-    ok(`${T} nothing found for episode 3, out three days ago: «Too new» said`, LANG === 'ar' ? /جديد جدًّا/.test(tn) : /Too new/.test(tn), tn);
+    ok(`${T} nothing found for episode 3, out three days ago: «Too new» said`, LANG === 'ar' ? /جديد جدًا/.test(tn) : /Too new/.test(tn), tn);
     await shot('toonew');
     await p.evaluate(() => localStorage.setItem('test.mode', 'good'));
     if (LANG === 'ar') { const d = await p.evaluate((s) => getComputedStyle(document.querySelector(`${s} .pcx-sp-search`)).direction, S); ok(`${T} Arabic: the search reads right to left`, d === 'rtl', d); }

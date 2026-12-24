@@ -4,6 +4,7 @@
 // Pure where it can be: the taste (affinity) is built from remembered events, weighed by kind and by age.
 
 import { pk } from '../library/profiles';
+import { tvKept } from '../library/tagsOut';
 
 export const MOVIE_GENRES: Record<string, number> = { Action: 28, Adventure: 12, Animation: 16, Comedy: 35, Crime: 80, Documentary: 99, Drama: 18, Family: 10751, Fantasy: 14, History: 36, Horror: 27, Mystery: 9648, Romance: 10749, 'Sci-Fi': 878, Thriller: 53, War: 10752, Western: 37 };
 // (A series' genres are fewer: TMDB folds some film genres into one.)
@@ -11,6 +12,8 @@ const MOVIE_TO_TV: Record<number, number> = { 28: 10759, 12: 10759, 878: 10765, 
 export const tvGenreOf = (g: number): number => MOVIE_TO_TV[g] ?? g;
 /** A genre id's English name (both kinds), for the taste and the «Because you like» rows. */
 export const GENRE_NAME: Record<number, string> = { ...Object.fromEntries(Object.entries(MOVIE_GENRES).map(([k, v]) => [v, k])), 10759: 'Action', 10765: 'Sci-Fi', 10768: 'War', 10762: 'Family', 10764: 'Reality', 10767: 'Talk' };
+/** Those without a genre always left out (library/tagsOut.ts). */
+export const genresKept = <C extends { genres: number[] }>(cs: C[]): C[] => { const ok = new Set(tvKept(cs.map((c) => ({ c, genres: c.genres.map((g) => GENRE_NAME[g]).filter(Boolean) }))).map((x) => x.c)); return ok.size === cs.length ? cs : cs.filter((c) => ok.has(c)); };
 
 export interface Mood { id: string; genres: number[]; min: number; votes: number; sort: 'popularity.desc' | 'vote_average.desc' }
 const G = MOVIE_GENRES;

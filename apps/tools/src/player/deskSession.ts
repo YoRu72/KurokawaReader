@@ -7,6 +7,7 @@ import { t, localDigits } from '../i18n';
 import { getSettings } from '../settings';
 import { sessionMeta, type SessionControls } from './mediaSession';
 import type { PlayerSource } from './source';
+import { shownRate } from './shownRate';
 import type { DiscordPrefs } from '../views/deskWindow';
 
 interface Bridge {
@@ -47,8 +48,10 @@ export function deskSessionOn(src: PlayerSource, video: HTMLVideoElement, c: Ses
   const m = sessionMeta(src); const raw = src.task?.meta ?? src.meta;
   const meta = { show: raw?.title ?? '', episode: raw?.episode ? t('episodeN', { n: localDigits(raw.episode) }) : '', name: src.name, cover: raw?.cover ?? '' };
   const words = { play: t('play'), pause: t('pause'), previous: t('pbPrev'), next: t('pbNext'), back: t('pbBack'), forward: t('pbForward'), mute: t('pbMute'), unmute: t('pbUnmute') };
-  const mpv = () => document.documentElement.classList.contains('kt-mpv-on');
-  let gone = false; let last = '';
+  // (In the corner while the app is browsed: mpv's still, the page no longer see-through.)
+  const mpv = () => document.documentElement.classList.contains('kt-mpv-on') || !!document.querySelector('.kt-mini.kt-corner .kt-mpv-video');
+  // (A silence played faster — silence.ts — is not a change of speed: the viewer's own is what is told.)
+  let gone = false; let last = ''; let rate = shownRate(video);
   const send = (force = false) => {
     if (gone) return;
     const o = { active: true, playing: !video.paused, muted: video.muted, hasPrev: keys && !!c.previous, hasNext: keys && !!c.next, pos: video.currentTime || 0, dur: Number.isFinite(video.duration) ? video.duration : 0, mpv: keys && mpv(), title: m.title, subtitle: m.album || m.artist, art: m.artwork[0]?.src ?? '', words };
@@ -67,7 +70,7 @@ export function deskSessionOn(src: PlayerSource, video: HTMLVideoElement, c: Ses
     if (k === dLast) return; dLast = k;
     void d.discord({ appId: p.on ? (p.appId ?? '').trim() : '', presence: pr }).catch(() => undefined);
   };
-  const evs: [string, () => void][] = [['play', () => send()], ['pause', () => send()], ['volumechange', () => send()], ['durationchange', () => send()], ['seeked', () => send(true)], ['ratechange', () => send(true)]];
+  const evs: [string, () => void][] = [['play', () => send()], ['pause', () => send()], ['volumechange', () => send()], ['durationchange', () => send()], ['seeked', () => send(true)], ['ratechange', () => { const r = shownRate(video); if (r !== rate) { rate = r; send(true); } }]];
   for (const [e, f] of evs) video.addEventListener(e, f);
   const tick = window.setInterval(() => { if (!video.paused) send(true); }, 5000);
   send(true);

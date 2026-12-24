@@ -2,8 +2,8 @@
 // protection removed, pages saved as pictures. Every tool makes a new file; the ones it starts from are
 // left as they are. The work itself is in ../pdftools.ts (pdf-lib) and ../pdfcrypt.ts.
 import { runJob } from '../jobs';
-import { h, icon, openSheet, toast, pickButton, askPassword, askText } from './dom';
-import { t, formatBytes, localDigits } from '../i18n';
+import { h, icon, openSheet, toast, pickButton, askPassword, askText, type IconName } from './dom';
+import { t, formatBytes, isRtlText, localDigits } from '../i18n';
 import { db, type Book } from '../db';
 import { importFiles } from '../library';
 import { shareFile, downloadBlob, fileNameField } from './share';
@@ -11,7 +11,7 @@ import { sortable, placeNumber } from './sortable';
 import type { Source, PageSize } from '../pdftools';
 
 type Tool = 'docs' | 'images' | 'scan' | 'merge' | 'extract' | 'organize' | 'unlock' | 'protect' | 'toImages';
-const TOOLS: [Tool, string, string, string][] = [
+const TOOLS: [Tool, string, IconName, string][] = [
   ['docs', 'toolDocsToPdf', 'note', 'toolDocsToPdfSub'],
   ['scan', 'toolScan', 'camera', 'toolScanSub'],
   ['images', 'toolImagesToPdf', 'images', 'toolImagesToPdfSub'],
@@ -52,6 +52,18 @@ export async function extractFromBook(book: Book): Promise<void> {
 }
 
 /* ---------- shared pieces ---------- */
+
+/** Books of the library to put in, several at once: «Add» is there to press once one is chosen, and says how many. */
+function pickBooks(books: Book[], none: string, ic: IconName, kinds: boolean, add: (chosen: Book[]) => void): void {
+  const pick = openSheet(t('fromLibrary'), t('close'), { stack: true }); pick.body.style.fontFamily = 'var(--font-ui)';
+  if (!books.length) { pick.body.append(h('p', { class: 'hint' }, none)); return; }
+  const chosen = new Set<Book>();
+  const label = h('span', null, t('add'));
+  const go = h('button', { class: 'btn small primary', type: 'button', disabled: true, onclick: () => { pick.close(); add(books.filter((b) => chosen.has(b))); } }, icon('check'), label) as HTMLButtonElement;
+  const flip = (b: Book, on: boolean) => { if (on) chosen.add(b); else chosen.delete(b); go.disabled = !chosen.size; label.textContent = t('add') + (chosen.size ? ` (${localDigits(chosen.size)})` : ''); };
+  pick.body.append(h('div', { class: 'dest-list' }, ...books.map((b) => h('label', { class: 'dest-row' }, h('input', { type: 'checkbox', onchange: (e: Event) => flip(b, (e.target as HTMLInputElement).checked) }), icon(ic), h('span', { class: 'name' }, h('bdi', null, b.title), kinds ? h('small', null, ` · ${b.format.toUpperCase()}`) : null)))));
+  pick.actions.append(go);
+}
 
 /** A library PDF's bytes as a source. */
 async function bookSource(b: Book): Promise<Source | null> {
@@ -119,6 +131,7 @@ export function runner(body: HTMLElement, onDone?: () => void) {
   const panel = h('div', { class: 'runner-panel' }, nameField, status, track, result);
   const sheet = body.parentElement; const actions = sheet?.querySelector(':scope > .sheet-actions');
   if (sheet && actions) sheet.insertBefore(panel, actions); else body.append(panel);
+  sheet?.classList.add('tool-sheet');   // (room for its list, the file's name and the finished file at once)
   // (Anything changed in the sheet — a field, a choice, the list — and the file made before is not this one.)
   const changed = (e: Event) => { if (!(e.target as HTMLElement).closest?.('.organize-jump, .organize-slider, .page-pos-input')) api.stale(); };
   for (const ev of ['input', 'change', 'kr-changed']) body.addEventListener(ev, changed);
@@ -128,6 +141,8 @@ export function runner(body: HTMLElement, onDone?: () => void) {
     /** What it was made from has changed: the file made before is no longer this one, so its buttons go. */
     stale() { if (running || result.hidden) return; result.hidden = true; status.hidden = true; track.hidden = true; result.replaceChildren(); },
     get running() { return running; },
+    /** Whether there is anything to make yet: the file's name is asked for only then. */
+    ready(on: boolean) { nameField.hidden = !on; },
     progress(pct: number) { track.hidden = false; bar.style.width = `${Math.round(pct)}%`; report?.(pct); },
     async run(buttons: HTMLButtonElement[], work: () => Promise<{ blob: Blob; name: string } | null>) {
       buttons.forEach((b) => { b.disabled = true; });
@@ -137,11 +152,12 @@ export function runner(body: HTMLElement, onDone?: () => void) {
         // A job: it goes on (with a notification) when this sheet is closed or the app is left.
         const title = body.closest('.sheet')?.querySelector('.sheet-head h3')?.textContent ?? t('convertFile');
         const out = await runJob(title, (r) => { report = r; return work(); }, () => body.isConnected).finally(() => { report = null; });
-        if (!out) { status.textContent = t('cancelled'); return; }
+        // (Nothing made — a password not given, a field to correct first: said where it happened, not as «Cancelled» here.)
+        if (!out) { status.hidden = track.hidden = true; return; }
         const { blob } = out;
         autoName = out.name; nf.suggest(autoName);
         bar.style.width = '100%';
-        const tell = () => { status.textContent = t('convertDone', { name: `\u2068${finalName()}\u2069`, size: `\u2068${formatBytes(blob.size)}\u2069` }); };
+        const tell = () => { status.textContent = t('convertDone', { name: `\u2068${finalName()}\u2069`, size: `\u2068${formatBytes(blob.size).replace(' ', '\u00a0')}\u2069` }); };
         tell(); nameInput.oninput = () => { if (!result.hidden) tell(); };
         const isPdf = /\.pdf$/i.test(autoName);
         result.replaceChildren(
@@ -163,10 +179,16 @@ export function runner(body: HTMLElement, onDone?: () => void) {
 /** Tell a sheet's runner that what it makes from has changed. */
 export const changedIn = (el: HTMLElement) => el.dispatchEvent(new Event('kr-changed', { bubbles: true }));
 
+/** While the file is being read: said so, not a sheet with nothing in it. */
+const waiting = (): HTMLElement => h('div', { class: 'center' }, h('div', { class: 'spinner' }), t('loading'));
+
 export const pdfBlob = (bytes: Uint8Array) => new Blob([bytes as BlobPart], { type: 'application/pdf' });
 
 /** A labelled input (the label in the interface's language, the input left to right for page numbers). */
 const field = (label: string, input: HTMLInputElement) => h('label', { class: 'tool-field' }, h('span', null, label), input);
+
+/** A file's name, cut at its own end in both kinds of script, and under it what is known of it. */
+const rowName = (name: string, note: string) => h('span', { class: 'name' }, h('span', { class: 'nm', dir: isRtlText(name) ? 'rtl' : 'ltr' }, name), note ? h('small', null, note) : null);
 
 /** Up / down / remove buttons for one row of an ordered list. */
 function rowControls(i: number, n: number, move: (from: number, to: number) => void, remove: () => void): HTMLElement {
@@ -203,7 +225,7 @@ function imagesSheet(onDone?: () => void): void {
         rowControls(i, files.length, move, () => { URL.revokeObjectURL(f.url); files.splice(i, 1); render(); }));
       row.dataset.k = String(i); list.append(row);
     });
-    go.disabled = !files.length;
+    go.disabled = !files.length; r.ready(!!files.length);
     changedIn(list);
   };
   const move = (a: number, b: number) => { const [x] = files.splice(a, 1); files.splice(b, 0, x); render(); };
@@ -211,7 +233,7 @@ function imagesSheet(onDone?: () => void): void {
   const opts = h('div', { class: 'tool-opts' },
     h('label', null, h('span', null, t('pageSize')), pickButton(t('pageSize'), [['fit', t('sizeFit')], ['a4', t('sizeA4')], ['letter', t('sizeLetter')]], size, (v) => { size = v; }, t('close'))),
     h('label', null, h('span', null, t('pageMargin')), pickButton(t('pageMargin'), [['0', t('marginNone')], ['18', t('marginSmall')], ['36', t('marginNormal')]], '0', (v) => { margin = +v; }, t('close'))));
-  sh.body.append(h('div', { class: 'tool-bar' }, add), list, opts);
+  sh.body.append(h('div', { class: 'tool-bar even' }, add), list, opts);
   const r = runner(sh.body, onDone);
   const go = h('button', { class: 'btn small primary', type: 'button', onclick: () => void r.run([go], async () => {
     const { imagesToPdf } = await tools();
@@ -239,11 +261,11 @@ function docsSheet(books: Book[], onDone?: () => void): void {
     if (!parts.length) list.append(h('p', { class: 'hint' }, t('nothingAdded')));
     parts.forEach((p, i) => {
       const row = h('div', { class: 'tool-row' }, icon(p.format === 'image' ? 'images' : p.format === 'pdf' ? 'file' : 'note'),
-        h('span', { class: 'name' }, h('bdi', null, p.name), p.format ? h('small', null, ` · ${p.format.toUpperCase()}`) : null),
+        rowName(p.name, p.format?.toUpperCase() ?? ''),
         rowControls(i, parts.length, move, () => { parts.splice(i, 1); render(); }));
       row.dataset.k = String(i); list.append(row);
     });
-    go.disabled = !parts.length;
+    go.disabled = !parts.length; r.ready(!!parts.length);
     changedIn(list);
   };
   const move = (a: number, b: number) => { const [x] = parts.splice(a, 1); parts.splice(b, 0, x); render(); };
@@ -254,13 +276,9 @@ function docsSheet(books: Book[], onDone?: () => void): void {
   };
   const fromDev = h('button', { class: 'btn small tonal', type: 'button', onclick: async () => addFiles(await pickFiles('', true)) }, icon('folder'), t('fromDevice'));
   const fromLib = h('button', { class: 'btn small tonal', type: 'button', onclick: () => {
-    const usable = books.filter((b) => !['audio', 'anki', 'unknown'].includes(b.format));
-    const pick = openSheet(t('fromLibrary'), t('close'), { stack: true }); pick.body.style.fontFamily = 'var(--font-ui)';
-    const chosen = new Set<Book>();
-    pick.body.append(usable.length ? h('div', { class: 'dest-list' }, ...usable.map((b) => h('label', { class: 'dest-row' }, h('input', { type: 'checkbox', onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) chosen.add(b); else chosen.delete(b); } }), icon('books'), h('span', { class: 'name' }, h('bdi', null, b.title), h('small', null, ` · ${b.format.toUpperCase()}`))))) : h('p', { class: 'hint' }, t('nothingAdded')));
-    pick.actions.append(h('button', { class: 'btn small primary', type: 'button', onclick: async () => { pick.close(); for (const b of usable.filter((x) => chosen.has(x))) { const f = await db.getFile(b.id); if (f) parts.push({ name: b.title, file: f, format: b.format }); } render(); } }, icon('check'), t('addPdfs')));
+    pickBooks(books.filter((b) => !['audio', 'anki', 'unknown'].includes(b.format)), t('nothingAdded'), 'books', true, async (chosen) => { for (const b of chosen) { const f = await db.getFile(b.id); if (f) parts.push({ name: b.title, file: f, format: b.format }); } render(); });
   } }, icon('books'), t('fromLibrary'));
-  sh.body.append(h('p', { class: 'src' }, t('toolDocsBody')), h('div', { class: 'tool-bar' }, fromDev, fromLib), list,
+  sh.body.append(h('p', { class: 'src' }, t('toolDocsBody')), h('div', { class: 'tool-bar even' }, fromDev, fromLib), list,
     h('div', { class: 'tool-opts' }, h('label', null, h('span', null, t('pageSize')), pickButton(t('pageSize'), [['a4', t('sizeA4')], ['letter', t('sizeLetter')]], paper, (v) => { paper = v; }, t('close')))));
   const r = runner(sh.body, onDone);
   const go = h('button', { class: 'btn small primary', type: 'button', onclick: () => void r.run([go], async () => {
@@ -308,10 +326,10 @@ function mergeSheet(pdfs: Book[], preset: Book | undefined, onDone?: () => void)
     if (!parts.length) list.append(h('p', { class: 'hint' }, t('nothingAdded')));
     parts.forEach((p, i) => {
       const range = field(t('pagesOptional'), h('input', { type: 'text', dir: 'ltr', class: 'tool-range', placeholder: '1-3, 7', value: p.range, oninput: (e: Event) => { p.range = (e.target as HTMLInputElement).value; } }) as HTMLInputElement);
-      const row = h('div', { class: 'tool-row' }, icon('file'), h('span', { class: 'name' }, h('bdi', null, p.name), p.count ? h('small', null, ' · ', t('pageCount', { n: p.count })) : null), rowControls(i, parts.length, move, () => { parts.splice(i, 1); render(); }), range);
+      const row = h('div', { class: 'tool-row' }, icon('file'), rowName(p.name, p.count ? t('pageCount', { n: p.count }) : ''), rowControls(i, parts.length, move, () => { parts.splice(i, 1); render(); }), range);
       row.dataset.k = String(i); list.append(row);
     });
-    go.disabled = parts.length < 2;
+    go.disabled = parts.length < 2; r.ready(parts.length > 1);
     changedIn(list);
   };
   const move = (a: number, b: number) => { const [x] = parts.splice(a, 1); parts.splice(b, 0, x); render(); };
@@ -321,14 +339,10 @@ function mergeSheet(pdfs: Book[], preset: Book | undefined, onDone?: () => void)
     try { const { pageCount } = await tools(); const n = await withPassword(part, pageCount); if (n) { part.count = n; render(); } } catch { /* counted when merged */ }
   };
   const fromLib = h('button', { class: 'btn small tonal', type: 'button', onclick: () => {
-    const pick = openSheet(t('fromLibrary'), t('close'), { stack: true }); pick.body.style.fontFamily = 'var(--font-ui)';
-    const chosen = new Set<Book>();
-    const rows = h('div', { class: 'dest-list' }, ...pdfs.map((b) => h('label', { class: 'dest-row' }, h('input', { type: 'checkbox', onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) chosen.add(b); else chosen.delete(b); } }), icon('file'), h('span', { class: 'name', dir: 'auto' }, b.title))));
-    pick.body.append(pdfs.length ? rows : h('p', { class: 'hint' }, t('noPdfs')));
-    pick.actions.append(h('button', { class: 'btn small primary', type: 'button', onclick: async () => { pick.close(); for (const b of pdfs.filter((x) => chosen.has(x))) { const s = await bookSource(b); if (s) await push(s); } } }, icon('check'), t('addPdfs')));
+    pickBooks(pdfs, t('noPdfs'), 'file', false, async (chosen) => { for (const b of chosen) { const s = await bookSource(b); if (s) await push(s); } });
   } }, icon('books'), t('fromLibrary'));
   const fromDev = h('button', { class: 'btn small tonal', type: 'button', onclick: async () => { for (const f of await pickFiles('application/pdf,.pdf', true)) await push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); } }, icon('folder'), t('fromDevice'));
-  sh.body.append(h('div', { class: 'tool-bar' }, fromLib, fromDev), list);
+  sh.body.append(h('div', { class: 'tool-bar even' }, fromLib, fromDev), list);
   const r = runner(sh.body, onDone);
   const go = h('button', { class: 'btn small primary', type: 'button', onclick: () => void r.run([go], async () => {
     const { mergePdfs, parseRanges, rangeProblems, pageCount } = await tools();
@@ -359,8 +373,10 @@ async function organizeSheet(src: Source, onDone?: () => void, extractOnly = fal
   const sh = openSheet(t(extractOnly ? 'toolExtract' : 'toolOrganize'), t('close'), { stack: true });
   sh.body.style.fontFamily = 'var(--font-ui)';
   sh.el.classList.add('organize-sheet');
+  const wait = waiting(); sh.body.append(wait);
   const { pageCount, readRanges, formatRanges } = await tools();
   const n = await withPassword(src, pageCount).catch((e) => { toast(String((e as Error).message ?? e), 'error'); return null; });
+  wait.remove();
   if (!n) { sh.close(); return; }
   // The pages in their new order, each with its turn and whether it is chosen.
   type P = { i: number; rot: number; sel: boolean };
@@ -391,7 +407,8 @@ async function organizeSheet(src: Source, onDone?: () => void, extractOnly = fal
     drawing = false;
   };
   const seen = new IntersectionObserver((es) => {
-    for (const e of es) {
+    // (Turned round: what came into sight together is drawn from the top, not from its last page.)
+    for (const e of [...es].reverse()) {
       const i = +(e.target as HTMLElement).dataset.i!;
       if (e.isIntersecting && !thumbs.has(i) && !asked.has(i)) { asked.add(i); want.push(i); }
       else if (!e.isIntersecting && asked.has(i) && !thumbs.has(i)) { asked.delete(i); const at = want.indexOf(i); if (at >= 0) want.splice(at, 1); }
@@ -477,7 +494,8 @@ async function organizeSheet(src: Source, onDone?: () => void, extractOnly = fal
 
   /* One page at a time, large. */
   let view: 'grid' | 'pages' = 'grid'; let cur = 0; let viewSeq = 0;
-  const vCanvas = h('canvas', { class: 'organize-page' }) as HTMLCanvasElement;
+  // (Until its first page is drawn, a wait — not an empty white one.)
+  const vCanvas = h('canvas', { class: 'organize-page', hidden: true }) as HTMLCanvasElement; const vWait = h('div', { class: 'spinner', hidden: !doc });
   const vPos = h('input', { type: 'text', inputmode: 'numeric', dir: 'ltr', class: 'tool-range organize-pos', 'aria-label': t('goToPage') }) as HTMLInputElement;
   const vTotal = h('span', { class: 'src' });
   const vSlider = h('input', { type: 'range', min: '1', max: String(n), value: '1', class: 'organize-slider', 'aria-label': t('goToPage') }) as HTMLInputElement;
@@ -499,10 +517,10 @@ async function organizeSheet(src: Source, onDone?: () => void, extractOnly = fal
     const fit = Math.min((box.width || 360) / size.w, ((box.height || 520) - 8) / size.h);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     let blob: Blob;
-    try { blob = await doc.render(p.i + 1, { width: Math.ceil(size.w * fit * dpr), quality: 0.9 }); } catch { return; }
+    try { blob = await doc.render(p.i + 1, { width: Math.ceil(size.w * fit * dpr), quality: 0.9 }); } catch { vWait.hidden = true; return; }
     if (pages[cur] !== p || my !== viewSeq) return;
     const bmp = await createImageBitmap(blob);
-    vCanvas.width = bmp.width; vCanvas.height = bmp.height; vCanvas.getContext('2d')!.drawImage(bmp, 0, 0); bmp.close();
+    vCanvas.width = bmp.width; vCanvas.height = bmp.height; vCanvas.getContext('2d')!.drawImage(bmp, 0, 0); bmp.close(); vCanvas.hidden = false; vWait.hidden = true;
     vCanvas.style.width = `${vCanvas.width / dpr}px`; vCanvas.style.height = `${vCanvas.height / dpr}px`;
   };
   vSel.addEventListener('click', () => { const p = pages[cur]; p.sel = !p.sel; paint(p); sync(); });
@@ -510,7 +528,7 @@ async function organizeSheet(src: Source, onDone?: () => void, extractOnly = fal
   vSlider.addEventListener('input', () => { cur = +vSlider.value - 1; paintViewer(); });
   vSlider.addEventListener('change', () => void showPage());
   const rtlUi = document.documentElement.dir === 'rtl';
-  const viewer = h('div', { class: 'organize-viewer', hidden: true }, vCanvas);
+  const viewer = h('div', { class: 'organize-viewer', hidden: true }, vCanvas, vWait);
   // Swipes leaf through the pages (toward the next page as a book in the interface's direction turns).
   { let x0 = 0, y0 = 0; viewer.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; }); viewer.addEventListener('pointerup', (e) => { const dx = e.clientX - x0, dy = e.clientY - y0; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) step((dx < 0) !== rtlUi ? 1 : -1); }); }
   const vBar = h('div', { class: 'organize-vbar', hidden: true },
@@ -524,10 +542,10 @@ async function organizeSheet(src: Source, onDone?: () => void, extractOnly = fal
   const seg = h('div', { class: 'segmented organize-views', role: 'tablist' });
   const setView = (v: typeof view) => {
     view = v;
-    seg.replaceChildren(...([['grid', t('viewPagesGrid'), 'grid'], ['pages', t('viewOnePage'), 'file']] as [typeof view, string, string][]).map(([id, label, ic]) => h('button', { type: 'button', role: 'tab', 'aria-pressed': String(view === id), 'aria-selected': String(view === id), onclick: () => setView(id) }, icon(ic), h('span', null, label))));
+    seg.replaceChildren(...([['grid', t('viewPagesGrid'), 'grid'], ['pages', t('viewOnePage'), 'file']] as [typeof view, string, IconName][]).map(([id, label, ic]) => h('button', { type: 'button', role: 'tab', 'aria-pressed': String(view === id), 'aria-selected': String(view === id), onclick: () => setView(id) }, icon(ic), h('span', null, label))));
     gridEl.hidden = v !== 'grid'; hint.hidden = v !== 'grid';
     viewer.hidden = vBar.hidden = vFoot.hidden = v !== 'pages';
-    if (v === 'pages') { requestAnimationFrame(() => void showPage()); }
+    if (v === 'pages') requestAnimationFrame(() => { viewer.scrollIntoView({ block: 'nearest' }); void showPage(); }); // (A small phone: the page itself, not only what stands above it.)
   };
   const hint = h('p', { class: 'hint' }, t('organizeHint'));
   sh.body.append(
@@ -553,7 +571,7 @@ async function organizeSheet(src: Source, onDone?: () => void, extractOnly = fal
   const extract = h('button', { class: 'btn small primary', type: 'button', onclick: () => void save('selected') }, icon('file'), t('saveSelected')) as HTMLButtonElement;
   const del = h('button', { class: 'btn small tonal', type: 'button', onclick: () => void save('rest') }, icon('trash'), t('deleteSelected')) as HTMLButtonElement;
   const all = h('button', { class: 'btn small tonal', type: 'button', onclick: () => void save('all') }, icon('check'), t('saveChanges')) as HTMLButtonElement;
-  if (extractOnly) sh.actions.append(extract); else sh.actions.append(all, del, extract);
+  if (extractOnly) sh.actions.append(extract); else { sh.actions.classList.add('three'); sh.actions.append(all, del, extract); }
   setView('grid');
   order();
   const obs = new MutationObserver(() => { if (!sh.el.isConnected) { seen.disconnect(); queue.drop(); thumbs.forEach((u) => URL.revokeObjectURL(u)); doc?.close(); obs.disconnect(); } });
@@ -586,12 +604,12 @@ async function protectSheet(src: Source, onDone?: () => void): Promise<void> {
   const sh = openSheet(t('toolProtect'), t('close'), { stack: true });
   sh.body.style.fontFamily = 'var(--font-ui)';
   const user = h('input', { type: 'password', autocomplete: 'new-password', dir: 'ltr', class: 'tool-range' }) as HTMLInputElement;
-  const owner = h('input', { type: 'password', autocomplete: 'new-password', dir: 'ltr', class: 'tool-range', placeholder: t('protectOwnerSame') }) as HTMLInputElement;
+  const owner = h('input', { type: 'password', autocomplete: 'new-password', dir: 'ltr', class: 'tool-range says', placeholder: t('protectOwnerSame') }) as HTMLInputElement;
   const perms = { print: true, copy: true, modify: false, annotate: true };
   const sw = (k: keyof typeof perms, label: string) => h('label', { class: 'switch-row' }, h('span', null, label), h('input', { type: 'checkbox', checked: perms[k], onchange: (e: Event) => { perms[k] = (e.target as HTMLInputElement).checked; } }));
   sh.body.append(h('p', { class: 'src', dir: 'auto' }, src.name), h('p', { class: 'hint' }, t('protectBody')),
     field(t('protectUser'), user), field(t('protectOwner'), owner),
-    h('p', { class: 'label' }, t('protectAllow')), sw('print', t('permPrint')), sw('copy', t('permCopy')), sw('annotate', t('permAnnotate')), sw('modify', t('permModify')));
+    h('div', { class: 'field perm-list' }, h('span', { class: 'label' }, t('protectAllow')), sw('print', t('permPrint')), sw('copy', t('permCopy')), sw('annotate', t('permAnnotate')), sw('modify', t('permModify'))));
   const r = runner(sh.body, onDone);
   const go = h('button', { class: 'btn small primary', type: 'button', onclick: () => void r.run([go], async () => {
     if (!user.value && !owner.value) { toast(t('protectNeedPassword'), 'error'); user.focus(); return null; }
@@ -608,12 +626,14 @@ async function protectSheet(src: Source, onDone?: () => void): Promise<void> {
 async function toImagesSheet(src: Source): Promise<void> {
   const sh = openSheet(t('toolToImages'), t('close'), { stack: true });
   sh.body.style.fontFamily = 'var(--font-ui)';
+  const wait = waiting(); sh.body.append(wait);
   // (The password asked for first, when the file has one: the platform's renderer cannot open those; pdf.js can.)
   const { pageCount } = await tools();
   const n = await withPassword(src, pageCount).catch((e) => { toast(String((e as Error).message ?? e), 'error'); return null; });
   if (!n) { sh.close(); return; }
   const { openRaster, rasterQueue } = await import('../pdfraster');
   const doc = await openRaster(src.bytes, { password: src.password }).catch((e) => { toast(String((e as Error).message ?? e), 'error'); return null; });
+  wait.remove();
   if (!doc) { sh.close(); return; }
   onSheetClosed(sh.el, () => doc.close());
   let fmt: 'png' | 'jpeg' = 'png'; let dpi = '150';

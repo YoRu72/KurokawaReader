@@ -4,9 +4,10 @@
 // (from the client's page opened in the app's window) or pasted — its number or its link, either is read. On the
 // web, where no window can be watched, the token AniList shows is pasted.
 import { h, icon, toast, openSheet } from './dom';
-import { t } from '../i18n';
+import { t, localDigits } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import * as al from '../anilist';
+import { copyText } from './share';
 
 /** The app's own AniList API client (implicit grant: public by design, no secret), redirecting to AniList's pin
  *  page. Empty until one is registered for the app; the user's own client is used meanwhile. */
@@ -49,8 +50,8 @@ export function anilistLinkSheet(linked: () => void, paste = false): void {
   const idIn = h('input', { type: 'text', dir: 'ltr', inputmode: 'url', value: getSettings().anilistClientId, placeholder: t('anilistIdOrLink'), class: 'al-id' }) as HTMLInputElement;
   const setId = (v: string) => { const id = idFrom(v); if (id) { idIn.value = id; updateSettings({ anilistClientId: id }); } return id; };
   idIn.addEventListener('change', () => { if (!setId(idIn.value) && idIn.value.trim()) toast(t('anilistIdBad'), 'error'); });
-  const copy = (text: string) => h('button', { type: 'button', class: 'btn text small', onclick: () => void navigator.clipboard?.writeText(text).then(() => toast(t('copied'))) }, icon('copy'), t('copy'));
-  const step = (n: number, title: string, ...kids: (Node | null)[]) => h('li', { class: 'al-step' }, h('span', { class: 'al-n' }, String(n)), h('div', { class: 'grow' }, h('b', null, title), ...kids.filter((k): k is Node => !!k)));
+  const copy = (text: string) => h('button', { type: 'button', class: 'btn text small', onclick: () => void copyText(text) }, icon('copy'), t('copy'));
+  const step = (n: number, title: string, ...kids: (Node | null)[]) => h('li', { class: 'al-step' }, h('span', { class: 'al-n' }, localDigits(n)), h('div', { class: 'grow' }, h('b', null, title), ...kids.filter((k): k is Node => !!k)));
   const guide = h('ol', { class: 'al-steps' },
     step(1, t('anilistStep1'), h('p', { class: 'hint' }, t('anilistStep1Hint')), h('button', { type: 'button', class: 'btn tonal small', onclick: async () => {
       // (The client's page opened in the app's window gives its ID by itself.)
@@ -63,7 +64,7 @@ export function anilistLinkSheet(linked: () => void, paste = false): void {
     step(4, t('anilistStep4'), big()));
   if (BUILTIN_ANILIST_CLIENT && !getSettings().anilistClientId) {
     // (The app's own client: one tap, as in Mihon; a client of one's own still possible below.)
-    sh.body.append(h('p', { class: 'hint' }, t('anilistOneTap')), big(), h('details', { class: 'al-own' }, h('summary', null, t('anilistOwnClient')), guide));
+    sh.body.append(h('p', { class: 'hint' }, t('anilistOneTap')), big(), h('details', { class: 'fold al-own' }, h('summary', null, t('anilistOwnClient')), guide));
   } else sh.body.append(h('p', { class: 'hint' }, t('anilistGuideIntro')), guide);
   if (paste) { window.open(al.authUrl(), '_blank', 'noopener'); pasteRow.hidden = false; }
   sh.body.append(pasteRow, h('button', { type: 'button', class: 'btn text small al-show-paste', onclick: () => { pasteRow.hidden = !pasteRow.hidden; } }, t('anilistHaveToken')));

@@ -19,7 +19,7 @@ function load(): Promise<Ts> {
   compiler ??= (async () => {
     let code = await (await db.getFile(KEY).catch(() => null))?.text();
     if (!code) {
-      const r = await request(TS_URL); if (r.status !== 200) throw new Error(`TypeScript: HTTP ${r.status}`);
+      const r = await request(TS_URL, { timeoutMs: 20000 }); if (r.status !== 200) throw new Error(`TypeScript: HTTP ${r.status}`);
       if ((await sha256(r.body)) !== TS_SHA256) throw new Error('TypeScript: checksum');
       code = r.body; await db.putFile(KEY, new Blob([code], { type: 'text/javascript' })).catch(() => undefined);
     }

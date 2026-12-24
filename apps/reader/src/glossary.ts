@@ -424,10 +424,10 @@ export const kindOrder = (ks: Iterable<TermKind>): TermKind[] => { const all = [
 // (Each file's name, in every language the app speaks, for importing such files back: the name → the kind.)
 const FILE_NAMES: Record<BuiltinKind, string[]> = {
   person: ['Characters', 'الشخصيات', '登場人物', '인물', '人物'], place: ['Places', 'الأماكن', '場所', '장소', '地点'],
-  group: ['Groups', 'الجماعات', '集団', '집단', '团体'], skill: ['Skills', 'المهارات', 'スキル', '기술', '技能'],
-  item: ['Items', 'الأدوات', 'アイテム', '아이템', '物品'], title: ['Titles and ranks', 'الألقاب والمراتب', '称号と位階', '칭호와 계급', '称号与等级'],
-  creature: ['Creatures', 'المخلوقات', '生き物', '생물', '生物'], event: ['Events', 'الوقائع', '出来事', '사건', '事件'],
-  quote: ['Citations', 'المقتبسات', '引用', '인용', '引文'], term: ['Terms', 'المصطلحات', '用語', '용어', '术语'],
+  group: ['Groups', 'الجماعات', 'المجموعات', '集団', '집단', '团体'], skill: ['Skills', 'المهارات', 'スキル', '기술', '技能'],
+  item: ['Items', 'الأدوات', 'アイテム', '아이템', '物品'], title: ['Titles and ranks', 'الألقاب والرتب', 'الألقاب والمراتب', '称号と位階', '칭호와 계급', '称号与等级'],
+  creature: ['Creatures', 'المخلوقات', '生き物', '생물', '生物'], event: ['Events', 'الأحداث', 'الوقائع', '出来事', '사건', '事件'],
+  quote: ['Citations', 'الاقتباسات', 'المقتبسات', '引用', '인용', '引文'], term: ['Terms', 'المصطلحات', 'مصطلحات أخرى', '用語', '용어', '术语'],
 };
 /** A file name made safe for every system. */
 export const safeName = (s: string): string => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'glossary';

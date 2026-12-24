@@ -29,7 +29,7 @@ function makeFont(family, o = {}) {
 (async () => {
   global.window = global; const ls = new Map(); global.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) };
   global.CustomEvent = class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } }; global.dispatchEvent = () => true;
-  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Nm from './normalise'; export * as St from './store'; export * as Sx from './stats'; export { familyNames } from '../fonts'; export { libassNames } from '../fontSet';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
+  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Nm from '../../../../../shared/font-ts/normalise'; export * as St from './store'; export * as Sx from '../../../../../shared/font-ts/stats'; export { familyNames } from '../fonts'; export { libassNames } from '../../../../../shared/font-ts/fontSet';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
   const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); const M = mod.exports;
 
   // ---- made-up sources: `/find?q=<name>` → {name, files}; a host's answers, delays and failures set per case
@@ -49,7 +49,7 @@ function makeFont(family, o = {}) {
   const mem = { files: new Map(), meta: [] }; let nid = 0;
   const backend = { add: async (f) => { const id = `f${++nid}`; mem.files.set(id, { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); return id; }, remove: async (id) => { mem.files.delete(id); }, ids: async () => new Set(mem.files.keys()), names: async () => [...mem.files.values()].flatMap((x) => M.familyNames(x.bytes)), read: async () => JSON.parse(JSON.stringify(mem.meta)), write: async (v) => { mem.meta = JSON.parse(JSON.stringify(v)); } };
   let prefs = { enabled: true, sources: [], wifiOnly: false, twins: true };
-  const setup = (srcs, o = {}) => { if (!o.keepLs) ls.clear(); mem.files.clear(); mem.meta = []; asked.length = 0; maxInFlight = 0; M._configure({ net: async () => net, clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: srcs, prefs: () => prefs, onReady: () => undefined, online: () => true, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => 500 << 20, origins: {}, standIn: null, scriptFace: async () => null, arabicBytes: async () => null, concurrency: o.concurrency ?? 4, hedgeMs: o.hedgeMs ?? 2500, budgetMs: o.budgetMs ?? 90_000 }); };
+  const setup = (srcs, o = {}) => { if (!o.keepLs) ls.clear(); mem.files.clear(); mem.meta = []; asked.length = 0; maxInFlight = 0; M._configure({ net: async () => net, clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: srcs, prefs: () => prefs, onReady: () => undefined, online: () => true, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => 500 << 20, origins: {}, standIn: null, scriptFace: async () => null, arabicBytes: async () => null, concurrency: o.concurrency ?? 4, hedgeMs: o.hedgeMs ?? 2500, budgetMs: o.budgetMs ?? 90_000, width: o.width ?? 3 }); };
   const none = { resting: () => false, lacks: () => false, score: (_id, prior) => prior };
 
   // ---- 1. the order by script
@@ -75,9 +75,15 @@ function makeFont(family, o = {}) {
   ok(`…in less time than one after another (${Date.now() - t0} ms)`, Date.now() - t0 < 600);
   ok('…the slow ones\' late answers let go (no second font kept)', mem.files.size === 1);
   // (fast sources: one after another, as before — nothing asked past the one that had it)
+  // (The slow ones asked before were not waited for: let them end first.)
+  while (inFlight > 0) await new Promise((r) => setTimeout(r, 20));
   for (const id of ['s1', 's2', 's3', 's4', 's5']) sites[`${id}.made-up.invalid`].delay = 0;
-  setup(s, { concurrency: 4, hedgeMs: 2500 }); r = await M.ensureFonts(['Zeta Made Up']);
-  ok('quick answers: in order, one at a time; none asked after the one that had it', asked.map((a) => a.slice(0, 2)).join() === 's1,s2,s3,s3' && maxInFlight === 1, asked);
+  await new Promise((x) => setTimeout(x, 700)); // (the slow ones of before: nobody waited for them)
+  setup(s, { concurrency: 4, hedgeMs: 2500, width: 1 }); r = await M.ensureFonts(['Zeta Made Up']);
+  ok('quick answers, one asked at a time: in order, none asked after the one that had it', asked.map((a) => a.slice(0, 2)).join() === 's1,s2,s3,s3' && maxInFlight === 1, asked);
+  for (const id of ['s1', 's2', 's3', 's4', 's5']) sites[`${id}.made-up.invalid`].delay = 40;
+  setup(s, { concurrency: 4, hedgeMs: 2500 }); r = await M.ensureFonts(['Zeta Made Up']); for (const id of ['s1', 's2', 's3', 's4', 's5']) sites[`${id}.made-up.invalid`].delay = 0;
+  ok('…three at once where nothing says who has it', maxInFlight >= 3 && r['Zeta Made Up'] === 'saved', [maxInFlight, asked]);
 
   // ---- 4. a name a source lacked: not asked of it again for 12 hours; «search again» asks all
   const N1 = site('n1'), N2 = site('n2');

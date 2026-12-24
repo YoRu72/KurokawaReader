@@ -10,6 +10,7 @@
 // (SRT) · name», chosen with no delay. A section fixed needs the track: Done then saves it too. A styled subtitle is
 // fixed whole (its sections would need its renderer to preview); it is saved as a styled file, re-timed.
 import { h } from '../../ui/dom';
+import { pushLayer } from '../../ui/backstack';
 import { t, localDigits } from '../../i18n';
 import { addPoint, evaluatePoints, timingOf, lineAt, deltaFn, putSection, shownCues, findLines, plainLine, type SyncPoint, type Section } from '../textSync';
 import { pcIcon } from './icons';
@@ -107,10 +108,11 @@ export function openLiveSync(api: PlayerApi, host: LiveSyncHost): void {
   window.addEventListener('keydown', onKey, true);
   /** keep: the timing stays (this video remembers it); saved: a new track took it (its own timing set by the host). */
   function close(keep: boolean, saved = false) {
-    if (!cur) return; cur = null; window.clearInterval(tick); window.removeEventListener('keydown', onKey, true); card.remove(); api.holdChrome(false, 'panel');
+    if (!cur) return; cur = null; unLayer(); window.clearInterval(tick); window.removeEventListener('keydown', onKey, true); card.remove(); api.holdChrome(false, 'panel');
     if (saved) return; host.preview?.(null);
     const tm = host.timing(); if (keep && !secs.length) host.setTiming(tm.delay, tm.rate, true); else host.setTiming(was.delay, was.rate, false);
   }
+  const unLayer = pushLayer({ kind: 'menu', name: 'player live sync', back: () => { close(false); return true; }, on: () => card.isConnected });
   cur = { root: api.root, close, heard: () => { if (!cues?.length) return; const i = lineAt(shown(), api.video.currentTime); if (i >= 0) heardLine(i); } };
   api.root.append(card); api.holdChrome(true, 'panel'); paint();
 }

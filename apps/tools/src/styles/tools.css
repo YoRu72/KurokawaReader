@@ -28,15 +28,7 @@ html.pc .view:not(.downloads-view) > .body > :is(.filter-chips, .cap-tabs):first
 .nav-item:active .nav-pill { transform: scale(.94); }
 html.pc .bottom-nav { display: none; }
 /* A phone's «≡» menu: the places not on the bar, as large rows (icon, name, a pin), the open one marked. */
-.nav-menu-list { display: flex; flex-direction: column; gap: 6px; }
-.nav-menu-row { display: flex; align-items: center; gap: 8px; border-radius: 16px; padding-inline-end: 4px; background: var(--md-surface-container-high, var(--md-surface-container)); }
-.nav-menu-row.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
-.nav-menu-go { all: unset; cursor: pointer; flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 56px; padding-inline: 16px; font: 500 16px/1.2 var(--font-ui); border-radius: 16px; -webkit-touch-callout: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-.nav-menu-go:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
-.nav-menu-go svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .nav-menu-sheet .sheet-body { padding-bottom: calc(16px + var(--safe-bottom, 0px)); }
-.nav-menu-sheet .hint { margin: 12px 4px 10px; }
-.nav-menu-edit { width: 100%; justify-content: center; }
 .nav-split-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 14px 4px 6px; font: 600 13px/1.2 var(--font-ui); color: var(--md-on-surface-variant); }
 .nav-split-head:first-child { margin-top: 0; }
 .nav-custom .dest-row[data-in] { grid-template-columns: auto auto minmax(0, 1fr) repeat(3, auto); gap: 6px; }
@@ -64,6 +56,8 @@ html:not([dir='rtl']) .task-name > .nm { justify-content: flex-end; } /* (an Ara
 /* (D4/D4b: the line wraps between its parts instead of ending in «…» — the state, the sizes and the speed are never cut;
    on a narrow phone it may take a third line. A failure's reason, its first part, may wrap inside itself.) */
 .task-line { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+/* (A video whose subtitle the site refused: which one is said to the end, beside the button that asks again.) */
+.task-card:has(.icon-btn[data-act='subs']) .task-line { -webkit-line-clamp: 5; line-clamp: 5; }
 .task-line > .lp { white-space: nowrap; }
 .task-line > .lp:not(.why) { display: inline-block; max-width: 100%; white-space: normal; vertical-align: top; } /* (UIHUNT2: a piece kept on one line when it fits, wrapped inside the line when longer — never past the row) */
 .task-line > .lp.why { white-space: normal; }
@@ -96,6 +90,10 @@ html:not([dir='rtl']) .task-name > .nm { justify-content: flex-end; } /* (an Ara
 .add-input { width: 100%; box-sizing: border-box; font: 14px/1.5 ui-monospace, Menlo, monospace; border: 0; border-radius: 14px; padding: 12px; background: var(--md-surface-container-highest); color: var(--md-on-surface); resize: vertical; }
 .add-field { position: relative; }
 .add-field .add-input { padding-inline-end: 44px; }
+/* (A link is written left to right in every language, so in Arabic the clear button sits over its first letters: the room is
+   kept on the button's side, and as wide as the button is on a phone.) */
+html:not(.pc):not([dir='rtl']) .add-field .add-input { padding-right: 58px; }
+html[dir='rtl'] .add-field .add-input { padding-left: 54px; padding-right: 12px; } html[dir='rtl']:not(.pc) .add-field .add-input { padding-left: 58px; }
 .add-clear { position: absolute; top: 6px; inset-inline-end: 6px; width: 32px; height: 32px; min-width: 0; border-radius: 50%; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
 .add-clear[hidden] { display: none; }
 .add-sheet.as-video .save-as > .field, .add-sheet.as-video .add-size { display: none; }
@@ -187,7 +185,7 @@ html:not(.pc) .addon-row .clamp-more { min-height: 48px; }
 .player-view { position: fixed; inset: 0; z-index: 90; background: #000; display: flex; flex-direction: column; }
 .player-bar { display: flex; align-items: center; gap: 8px; padding: calc(6px + var(--safe-top, 0px)) 8px 6px; color: #fff; background: linear-gradient(rgb(0 0 0 / .6), transparent); position: absolute; inset-inline: 0; top: 0; z-index: 1; }
 .player-bar .icon-btn { color: #fff; }
-.kt-video { flex: 1; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.kt-video { flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; background: #000; }
 
 /* Selection: the app's words are not text to pick. */
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -221,6 +219,8 @@ input, textarea, pre, code, .release-notes, .kv dd { -webkit-user-select: text; 
 .video-card.offer { grid-template-columns: 40px 1fr auto; }
 .video-thumb { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: var(--md-surface-container-highest); display: grid; place-items: center; }
 .video-card.offer .video-thumb { width: 40px; }
+/* (Its second button has a line of its own under the words: in the picture's narrow column it ran off the sheet.) */
+.video-card.offer > .btn.text { grid-column: 2 / -1; justify-self: start; }
 .video-thumb.none svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; color: var(--md-on-surface-variant); }
 .video-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .video-text b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
@@ -427,7 +427,12 @@ html:not(.pc) .lib-opt.lib-chip { min-height: 48px; }
 .dl-search input { flex: 1; min-width: 0; }
 .opt-badge { position: relative; }
 .opt-badge[data-n]:not([data-n="0"])::after { content: attr(data-n); position: absolute; top: 4px; inset-inline-end: 4px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--md-primary); color: var(--md-on-primary); font-size: 12px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; box-sizing: border-box; }
-.task-card .task-pick { display: none; width: 22px; height: 22px; margin-inline-start: 8px; accent-color: var(--md-primary); flex: none; }
+/* (The mark of a download being chosen: the app's own round mark, its target 48 px; 33 px wide with its margins, which
+   desk.css's column names count on.) */
+.task-card .task-pick { display: none; position: relative; box-sizing: border-box; appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin: 3px; margin-inline-start: 6px; border: 2px solid var(--md-outline); border-radius: 50%; background: none; flex: none; cursor: pointer; }
+.task-card .task-pick::before { content: ''; position: absolute; inset: -14px; }
+.task-card .task-pick:checked { border-color: var(--md-primary); background: var(--md-primary); }
+.task-card .task-pick:checked::after { content: ''; position: absolute; left: 7px; top: 3px; width: 4px; height: 9px; border: solid var(--md-on-primary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .selecting .task-card .task-pick { display: block; }
 .selecting .task-card .task-actions { display: none; }
 .task-card.picked { outline: 2px solid var(--md-primary); outline-offset: -2px; }
@@ -511,8 +516,10 @@ html.pc .get-card { animation-name: get-in-up; }
 .kt-seg.active b { box-shadow: 1px 0 0 #fff; }
 .kt-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kt-panel { display: grid; gap: 18px; }
-@media (min-width: 900px) { .kt-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.kt-said { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; } .kt-said > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+@media (min-width: 900px) { .kt-panel:has(> .kt-conn) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .kt-panel:not(:has(> .kt-conn)) .kt-chart { height: 190px; } } /* (a torrent has no connections beside its chart: the chart takes the width) */
 .kt-ph { font-size: 13px; font-weight: 600; margin-bottom: 8px; display: flex; gap: 8px; align-items: baseline; }
+.kt-speed > .kt-ph { margin-bottom: 14px; } /* (the chart's top label stands on its line) */
 .kt-ph small { font-weight: 400; color: var(--md-on-surface-variant); }
 .kt-lanes { display: grid; gap: 6px; }
 .kt-lane { display: grid; grid-template-columns: 22px minmax(60px, 1fr) auto; grid-template-areas: 'id track speed' 'id range range'; align-items: center; column-gap: 10px; row-gap: 1px; }
@@ -585,6 +592,15 @@ html:not(.pc) .downloads-view .body > .empty h2 { font-size: 21px; }
 .kt-hero > .grow { min-width: 0; flex: 1; }
 .kt-name { overflow-wrap: anywhere; }
 .get-ic.ok { background: color-mix(in srgb, #34c759 22%, transparent); color: #2fb350; }
+/* A stream come in full (player/loadedPill.ts): a line for four seconds, nothing to press. */
+.kt-loaded { position: fixed; top: calc(var(--safe-top, 0px) + 76px); left: 50%; transform: translateX(-50%); z-index: 9000; display: inline-flex; align-items: center; gap: 8px; max-width: min(92vw, 420px); box-sizing: border-box; padding: 6px 14px 6px 10px; border: 1px solid rgb(255 255 255 / .16); border-radius: 999px; background: rgb(0 0 0 / .72); white-space: nowrap; color: #fff; font: 600 13px/1.35 var(--font-ui); pointer-events: none; animation: kt-loaded-in 180ms ease-out; transition: opacity 180ms; }
+.kt-loaded:dir(rtl) { padding: 6px 10px 6px 14px; }
+.kt-loaded svg, .kt-loaded .icon { width: 16px; height: 16px; flex: none; }
+.kt-loaded.leaving { opacity: 0; }
+/* (An upright phone's player: under its two rows of buttons and the progress line.) */
+@media (max-width: 600px) and (orientation: portrait) { .kt-player > .kt-loaded { top: calc(var(--safe-top, 0px) + 152px); } }
+@keyframes kt-loaded-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .kt-loaded { animation: none; transition: none; } }
 .done-card .get-head small + small { margin-top: 1px; }
 .done-more { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .done-more:empty { display: none; }
@@ -592,10 +608,6 @@ html:not(.pc) .downloads-view .body > .empty h2 { font-size: 21px; }
 .get-actions .grow { flex: 1; }
 .done-card .icon-btn { margin: -6px -6px 0 0; }
 /* Prism's drop zone */
-.drop-veil { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; background: color-mix(in srgb, var(--md-scrim, #000) 40%, transparent); pointer-events: none; animation: fade-in .15s ease-out; }
-.drop-box { display: grid; justify-items: center; gap: 8px; padding: 40px 56px; border-radius: 28px; border: 2px dashed var(--md-primary); background: var(--md-surface-container-high); color: var(--md-on-surface); text-align: center; }
-.drop-box svg { width: 40px; height: 40px; color: var(--md-primary); fill: none; stroke: currentColor; stroke-width: 2; }
-.drop-box b { font-size: 18px; } .drop-box small { color: var(--md-on-surface-variant); }
 .video-part { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .video-part-range { display: inline-flex; align-items: center; gap: 6px; }
 .video-part-range input { width: 5.5em; text-align: center; font-variant-numeric: tabular-nums; }
@@ -766,7 +778,7 @@ html[dir='rtl'] .task-bar.indet i { animation-direction: reverse; }
 .video-thumb svg { width: 26px; height: 26px; opacity: .6; }
 .video-dur { position: absolute; inset-inline-end: 4px; bottom: 4px; font: 600 12px var(--font-ui); background: rgb(0 0 0 / .7); color: #fff; padding: 1px 5px; border-radius: 6px; direction: ltr; }
 .video-prog { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; background: var(--md-primary); }
-.video-row > svg, .video-folder > svg { width: 20px; height: 20px; flex: none; opacity: .7; }
+.video-row > svg, .video-folder > svg { width: 20px; height: 20px; flex: none; opacity: .7; } [dir='rtl'] :is(.video-folder, .kt-codecs-open, .stream-filter-row) > svg:last-child { transform: scaleX(-1); }
 /* (REX library port) The Videos library: grid and columns, chosen facts, NEW and pins, the last played lit, the selection
    and its bar, Play, the fast scroller, the tree's steps, the options' chips, Shorts, the player's queue. */
 .vl-tools-row .videos-tools { flex: 1; margin-bottom: 6px; }
@@ -886,11 +898,12 @@ html.pc .vl-fast { display: none; }
 .pl-link-tools { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin: 4px 0 8px; }
 .sheet-body > .row.pl-link-tools { margin-block: 8px; } /* (Paste never sits closer than 8 px under the link field: a sheet's own row margins win over the line above) */
 .pl-link-tools .pl-link-note { color: var(--md-error); }
+.pl-link-tools .pl-link-note.page { color: var(--md-on-surface-variant); }
 .pl-link-tools .pl-paste { min-height: 48px; margin-inline-start: auto; }
 .pl-recent-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .pl-recent-head .btn { min-height: 48px; }
 /* («Add to playlist»: a list's name takes the row, its count at the end.) */
-.dest-row.pl-add-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.dest-row.pl-add-row { grid-template-columns: auto minmax(0, 1fr) auto; } .pl-add-row > .grow { text-align: left; } [dir=rtl] .pl-add-row > .grow { text-align: right; } .sheet-body .pl-add-row > .src { margin: 0; }
 .pl-recent-row { display: flex; align-items: center; gap: 10px; }
 /* (Above anime.css's «.dest-row .plain», a row: the link's name over its address.) */
 .dest-row.pl-recent-row .plain { all: unset; display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; min-height: 48px; justify-content: center; cursor: pointer; text-align: left; }
@@ -1003,8 +1016,10 @@ html.pc .view > .filter-chips { padding-inline: max(40px, calc((100% - 1100px) /
 .bottom-nav { gap: 0; padding-inline: 0; } /* (UIHUNT2: the whole width for the names — a 320 px phone's «Downloads» fits its slot) */
 .bottom-nav .nav-item { flex: 1 1 0; min-width: 0; max-width: 96px; }
 .bottom-nav .nav-pill { width: min(64px, 100%); }
-.bottom-nav .nav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.bottom-nav .nav-label { max-width: 100%; padding-block: 3px; margin-block: -3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
 .bottom-nav[data-count="6"] .nav-label, .bottom-nav[data-count="7"] .nav-label { font-size: 12px; }
+/* (A left-to-right field, for an address or a number, shows its Arabic hint the right way round.) */
+html[dir='rtl'] :is(input, textarea)[dir='ltr']::placeholder { unicode-bidi: plaintext; text-align: start; word-spacing: .16em; font-family: var(--font-ui); }
 
 /* ---- Translate on screen (the add-on's page) ---- */
 .screen-body { display: flex; flex-direction: column; gap: 14px; padding-bottom: 96px; }
@@ -1028,6 +1043,7 @@ html.pc .view > .filter-chips { padding-inline: max(40px, calc((100% - 1100px) /
 .screen-range input { flex: 1; min-width: 90px; accent-color: var(--md-primary); }
 .screen-range output { font-variant-numeric: tabular-nums; min-width: 3.5em; text-align: end; font-size: 13px; color: var(--md-on-surface-variant); }
 .screen-colours { display: inline-flex; gap: 8px; align-items: center; }
+.settings-view .card .row > .screen-colours { flex: 0 1 auto; margin-inline-start: auto; } .screen-view input.screen-key { width: 168px; max-width: 46vw; text-align: center; }
 .screen-colour { width: 44px; height: 32px; padding: 0; border: 1px solid var(--md-outline-variant); border-radius: var(--sh-sm); background: none; }
 .screen-prompt { display: flex; flex-direction: column; gap: 6px; }
 .screen-prompt textarea { width: 100%; resize: vertical; min-height: 72px; }
@@ -1093,7 +1109,10 @@ html.kt-overlay-doc #app { padding: 0 !important; }
 .files-row { display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-radius: 14px; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 60px; }
 .files-row:active, .files-row.picked { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .files-row.hidden-file { opacity: .6; }
+.files-row.files-found { animation: files-found 2.6s ease-out; }
+@keyframes files-found { 0%, 55% { background: var(--md-secondary-container); } 100% { background: transparent; } }
 .files-ic { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--md-surface-container-high); color: var(--md-primary); overflow: hidden; }
+.files-ic svg { width: 24px; height: 24px; }
 .files-ic.has-img img { width: 100%; height: 100%; object-fit: cover; }
 .files-main { display: flex; flex-direction: column; min-width: 0; }
 /* (A folder's count still being asked: its second line keeps its height, so the number fills in without moving the rows.) */
@@ -1118,6 +1137,7 @@ html.kt-overlay-doc #app { padding: 0 !important; }
 .files-clip-ic { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .files-clip-ic svg { width: 18px; height: 18px; }
 .files-clip-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+button.files-clip-text { min-height: 48px; justify-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .files-clip-name { font-weight: 600; font-size: 14px; }
 .files-clip-why { color: var(--md-on-surface-variant); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-clip-why.blocked { color: var(--md-error); }
@@ -1143,6 +1163,12 @@ html.pc .files-view.has-clip .files-body { padding-bottom: 96px; }
 .files-list.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
 /* (A block of a big folder's rows — views/files.ts draw —: in a list, one column; in a grid, whole lines of the list's own columns.) */
 .files-chunk { display: flex; flex-direction: column; }
+/* (A folder being read again behind the rows it showed last time, when that takes a while: a thin line runs along its top.) */
+.files-list.reading { position: relative; }
+.files-index-row { display: contents; }
+.files-list.reading::before { content: ""; position: absolute; inset: -4px 0 auto; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--md-primary), transparent) 0 0 / 40% 100% no-repeat, color-mix(in srgb, var(--md-primary) 16%, transparent); animation: files-reading 1.2s linear infinite; pointer-events: none; }
+@keyframes files-reading { from { background-position: -60% 0, 0 0; } to { background-position: 160% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .files-list.reading::before { animation: none; background: var(--md-primary); opacity: .5; } }
 .files-list.grid > .files-chunk, .files-list.grid > .files-more-sentinel { grid-column: 1 / -1; display: grid; grid-template-columns: inherit; gap: inherit; }
 .files-list.grid .files-row { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; contain-intrinsic-size: auto 150px; }
 .files-list.grid .files-ic { width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; }
@@ -1161,9 +1187,20 @@ html.pc .files-view.has-clip .files-body { padding-bottom: 96px; }
 .files-selbar > .icon-btn { width: 40px; height: 40px; }
 .files-selcount { font-weight: 600; padding: 0 10px; white-space: nowrap; }
 .files-jobs { display: flex; flex-direction: column; gap: 6px; padding: 6px 4px; }
+/* (In sight while it runs, however long the folder: over the list's lower edge; the round button stands above it.) */
+.files-jobs:not(:empty) { position: sticky; bottom: calc(var(--nav-h, 64px) + var(--safe-bottom, 0px) + 4px); z-index: 27; max-height: 44vh; overflow-y: auto; }
+.files-jobs > .files-job { flex: none; box-shadow: 0 2px 10px rgb(0 0 0 / .16); }
+.files-view.has-clip .files-jobs:not(:empty) { bottom: calc(var(--nav-h, 64px) + var(--safe-bottom, 0px) + 74px); }
+html.pc .files-jobs:not(:empty) { bottom: 0; }
+html:not(.pc) .files-view:not(.has-clip) .files-fab { bottom: calc(var(--nav-h, 64px) + 18px + var(--jobs-h, 0px) + var(--safe-bottom, 0px)); }
 .files-job { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 16px; background: var(--md-surface-container); }
 .files-job-bar { height: 4px; border-radius: 2px; background: var(--md-surface-container-highest); overflow: hidden; margin: 6px 0 4px; }
 .files-job-bar i { display: block; height: 100%; width: 0; background: var(--md-primary); transition: width .3s; }
+.files-job-meta { display: block; font-variant-numeric: tabular-nums; }
+.files-job-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.files-job-name:empty { display: none; }
+[dir='rtl'] :is(.files-job-name, .files-qwhat) { text-align: right; }
+.files-job > .grow, .files-qmain { min-width: 0; }
 .files-props { display: flex; flex-direction: column; gap: 10px; }
 .files-prop { display: flex; flex-direction: column; }
 .files-prop span { overflow-wrap: anywhere; }
@@ -1220,9 +1257,6 @@ html.pc .files-view.has-clip .files-body { padding-bottom: 96px; }
 .files-viewer-play .icon, .files-viewer-play svg { width: 36px; height: 36px; }
 .files-viewer-bar { align-items: center; justify-content: center; gap: 12px; padding: 8px; }
 .files-trash-row .files-main { min-width: 0; }
-.files-kind-row { padding: 6px 0; }
-.files-an-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; padding: 6px 0; }
-.files-an-tabs .chip { flex: none; }
 .files-dup-group { margin: 8px 0; padding: 6px 8px; border-radius: 12px; background: var(--md-surface-container-low); }
 
 .grab-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:2px 0 6px}.grab-bar .grab-count{margin-inline-start:auto;font-size:12px;color:var(--on-surface-variant)}
@@ -1249,6 +1283,8 @@ html.pc .files-view.has-clip .files-body { padding-bottom: 96px; }
 .files-view.eink .files-row, .files-view.eink .chip, .files-view.eink .files-ic { border-radius: 4px; border: 1px solid var(--md-outline); }
 .files-view.eink .files-row.picked { background: var(--md-on-surface); color: var(--md-surface); }
 .recovery-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 16px 8px; padding: 10px 12px; border-radius: 14px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.recovery-note > svg { width: 20px; height: 20px; flex: none; } .recovery-note > .grow { flex: 1 1 0; min-width: 60%; }
+.recovery-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; flex-basis: 100%; } .recovery-more > .grow { flex: 1 1 200px; }
 .cmd-text { max-height: 140px; overflow: auto; font-size: 12px; }
 .recorder-log { max-height: 50vh; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; background: var(--md-surface-container); border-radius: 12px; padding: 10px; }
 .courses-outline { margin-top: 10px; } .courses-head { margin: 10px 0 4px; display: flex; flex-direction: column; } .courses-section { margin-top: 10px; } .courses-lecture { padding-inline-start: 18px; }
@@ -1277,8 +1313,9 @@ html[dir='rtl'] .topbar .title > span:first-child { letter-spacing: 0; }
 .ic-row { display: flex; align-items: center; gap: 8px; }
 .ic-row > svg { width: 20px; height: 20px; flex: none; color: var(--md-on-surface-variant); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ic-row input[type=range] { flex: 1; }
-.ic-fill { display: flex; align-items: center; gap: 10px; }
-.ic-fill input[type=color] { width: 40px; height: 28px; border: 0; padding: 0; background: none; }
+.ic-fill { display: flex; align-items: center; gap: 10px; min-height: 48px; box-sizing: border-box; }
+.ic-fill > span { flex: 1; min-width: 0; }
+.ic-fill input[type=color] { width: 48px; height: 32px; border: 0; padding: 0; background: none; }
 .app-icon-row { display: flex; align-items: center; gap: 12px; }
 .app-icon-now { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; flex: none; }
 .app-icon-row .grow { display: flex; flex-direction: column; gap: 2px; }
@@ -1296,6 +1333,7 @@ html[dir='rtl'] .topbar .title > span:first-child { letter-spacing: 0; }
 /* The filters stay in sight above the list as it scrolls, instead of being cut in half under the bar. */
 .downloads-view .body > .chips { position: sticky; top: -8px; z-index: 6; margin-top: -8px; padding-top: 8px; padding-bottom: 8px; background: var(--md-surface); }
 html.pc .downloads-view .body > .chips { top: -18px; margin-top: -18px; padding-top: 18px; }
+html.pc .downloads-view .body > :is(.recovery-note, .engine-note) { margin-bottom: 28px; }   /* (clear of the strip, which starts 18 px higher than its place) */
 /* (The pull-up only covers the body's top padding when the chips come first: with the search field open it covered the field.) */
 .downloads-view .body > .dl-search:not([hidden]) + .chips { margin-top: 0; } /* (the field stands right before the chips: a sibling rule, because :has() on the body made every row update re-check the list) */
 .downloads-view .body > .dl-search:not([hidden]) { margin-bottom: 0; }
@@ -1347,12 +1385,14 @@ html.kb-open .view .body { padding-bottom: 12px; }
 /* A download swiped aside: the action it will do shown under it. */
 .task-card { touch-action: pan-y; position: relative; overflow: hidden; }
 .task-card > .swipe-under { position: absolute; inset: 0; display: flex; align-items: center; gap: 8px; padding: 0 24px; font: 600 13.5px var(--font-ui); z-index: 0; }
-.task-card.swipe-r > .swipe-under { justify-content: flex-start; background: color-mix(in srgb, var(--md-primary) 22%, var(--md-surface-container)); color: var(--md-primary); }
-.task-card.swipe-l > .swipe-under { justify-content: flex-end; background: color-mix(in srgb, var(--md-error) 22%, var(--md-surface-container)); color: var(--md-error); }
+/* (The colour says what it does, whichever side it is on; the words stand on the side the row leaves.) */
+.task-card > .swipe-under { background: color-mix(in srgb, var(--md-primary) 22%, var(--md-surface-container)); color: var(--md-primary); }
+.task-card > .swipe-under.bad { background: color-mix(in srgb, var(--md-error) 22%, var(--md-surface-container)); color: var(--md-error); }
+.task-card.swipe-l > .swipe-under, [dir='rtl'] .task-card.swipe-r > .swipe-under { justify-content: flex-end; } [dir='rtl'] .task-card.swipe-l > .swipe-under { justify-content: flex-start; }
 .task-card.swiping > .swipe-under { opacity: .55; } .task-card.swiping.armed > .swipe-under { opacity: 1; }
 .task-card > .swipe-under svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .task-card > :not(.swipe-under) { position: relative; z-index: 1; transition: transform .22s cubic-bezier(.2,.9,.3,1.2); }
-.task-card.swiping > :not(.swipe-under) { transition: none; background: inherit; }
+.task-card.swiping > :not(.swipe-under) { transition: none; }
 .mega-box { margin: 6px 0 4px; } .mega-files { max-height: 260px; overflow-y: auto; border-radius: 14px; background: var(--md-surface-container-low, var(--md-surface-container)); }
 .mega-file { padding: 8px 12px; } .mega-file small { flex: none; }
 .mega-tools { display: flex; gap: 8px; align-items: center; margin: 0 0 6px; } .mega-tools .mega-filter { flex: 1; min-width: 0; }
@@ -1427,9 +1467,12 @@ html[dir='rtl'] .fr-start svg { transform: scaleX(-1); }
 .post-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; } .post-foot .grow { flex: 1; }
 .post-chooser svg { width: 18px; height: 18px; }
 .kept-sites-box .addon-row svg { width: 20px; height: 20px; }
-/* A quality chip: the label and its size on one baseline, the size smaller and muted. */
-.video-chooser .chip.small, .video-choices .chip.small { align-items: baseline; }
+/* A quality chip: the label and its size on one line in the chip's middle (a phone's chips are 48 px tall), the size smaller and
+   muted, and in the chip's own colour where it is chosen. */
+.video-chooser .chip.small, .video-choices .chip.small { align-items: center; }
 .video-chooser .chip.small > small.src, .video-choices .chip.small > small.src { display: inline; font-size: max(12px, .82em); line-height: 1; margin: 0; margin-inline-start: 6px; padding: 0; color: var(--md-on-surface-variant); opacity: 1; font-weight: 400; vertical-align: baseline; }
+.video-chooser .chip.small.on > small.src, .video-choices .chip.small.on > small.src { color: inherit; }
+.video-tabs .chip > .src { margin: 0; font-size: 12px; color: inherit; } /* (how many each of a channel's parts holds, level with its name) */
 /* an open dislikes API: the app's own line icons, in the muted text colour. */
 .video-ryd { display: flex; align-items: center; gap: 6px; color: var(--md-on-surface-variant); }
 .video-ryd svg { width: 16px; height: 16px; flex: none; }
@@ -1992,10 +2035,18 @@ html[data-corners='pill'] { --sh-xs: 14px !important; --sh-sm: 20px !important; 
 .files-state > small { max-width: 36ch; line-height: 1.45; }
 .files-state-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: min(100%, 360px); margin-top: 8px; }
 .files-state-acts .btn { min-height: 48px; min-width: 0; justify-content: center; }
+/* (Over the rows shown last time: one line, not a page of its own.) */
+.files-list > .files-state[data-state='failed']:not(:last-child) { grid-template-columns: auto minmax(0, 1fr) auto; justify-items: start; align-items: center; gap: 0 12px; padding: 8px 8px 8px 14px; margin: 2px 2px 8px; border-radius: 16px; background: var(--md-surface-container); text-align: start; }
+[dir='rtl'] .files-list > .files-state[data-state='failed']:not(:last-child) { padding: 8px 14px 8px 8px; }
+.files-list > .files-state[data-state='failed']:not(:last-child) > svg { width: 24px; height: 24px; grid-row: 1 / 3; }
+.files-list > .files-state[data-state='failed']:not(:last-child) > :is(b, small) { grid-column: 2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.files-list > .files-state[data-state='failed']:not(:last-child) > small { white-space: nowrap; }
+.files-list > .files-state[data-state='failed']:not(:last-child) > .files-state-acts { grid-column: 3; grid-row: 1 / 3; width: auto; margin: 0; }
+.files-list > .files-state[data-state='failed']:not(:last-child) :is(.files-state-root, .files-state-report) { display: none; }
 .files-state-acts .btn > span, .files-state-acts .btn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- Files, a phone's list (F2a): one compact header, one strip, dense rows with the date at the end, a «..» row ---- */
-.files-view > :is(.files-strip, .files-strip > *) { flex-shrink: 0; }
+.files-view > :is(.files-strip, .files-strip > *), .files-strip > .chip-row { flex-shrink: 0; } /* (the strip is display: contents on a wide screen, where its rows are the view's own children: a low window crushed the kinds) */
 .files-strip { display: contents; }
 .topbar .files-head .files-path { display: none; }
 .files-uprow { display: none; }
@@ -2016,7 +2067,7 @@ html[data-corners='pill'] { --sh-xs: 14px !important; --sh-sm: 20px !important; 
   html:not(.pc) .topbar .files-head .files-path > bdi { direction: ltr; unicode-bidi: isolate; }
   html:not(.pc) .files-head2 .files-sub { display: none; }
   html:not(.pc) .files-view .topbar .files-title { font-size: 18px; line-height: 1.3; }
-  html:not(.pc) .files-strip { display: flex; align-items: center; gap: 6px; flex: none; height: 36px; padding: 0 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin-block: 2px; }
+  html:not(.pc) .files-strip { display: flex; align-items: center; gap: var(--tap-gap, 8px); flex: none; height: auto; min-height: 36px; padding: 0 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin-block: 2px; }
   html:not(.pc) .files-strip::-webkit-scrollbar { display: none; }
   html:not(.pc) .files-strip > .chip-row { display: contents; }
   html:not(.pc) .files-strip .chip { flex: none; height: 32px; padding: 0 12px; }
@@ -2031,6 +2082,7 @@ html[data-corners='pill'] { --sh-xs: 14px !important; --sh-sm: 20px !important; 
   html:not(.pc) .files-uprow:active { background: var(--md-secondary-container); }
   html:not(.pc) .files-uprow .files-ic { width: 36px; height: 36px; border-radius: 10px; }
   html:not(.pc) .files-uprow .files-name { font-weight: 600; letter-spacing: .08em; }
+  [dir='rtl']:not(.pc) .files-uprow .files-name { text-align: right; }
   html:not(.pc) .files-list.dense .files-row { gap: 12px; padding-block: 0; height: 56px; min-height: 56px; box-sizing: border-box; contain-intrinsic-size: auto 56px; }
   html:not(.pc) .files-list.dense .files-ic { width: 36px; height: 36px; border-radius: 10px; }
   html:not(.pc) .files-list.dense .files-ic svg { width: 22px; height: 22px; }
@@ -2043,7 +2095,8 @@ html[data-corners='pill'] { --sh-xs: 14px !important; --sh-sm: 20px !important; 
 .files-selhead { display: none; }
 html:not(.pc) .files-view.selecting:not(.picker) .topbar > :not(.files-selhead) { display: none !important; }
 html:not(.pc) .files-view.selecting:not(.picker) .files-selhead { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; }
-.files-selhead .files-selcount { flex: 1 1 auto; font-size: 1.05rem; padding-inline: 8px; }
+.files-selhead .files-selcount { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; font-size: 1.05rem; line-height: 1.25; padding-inline: 8px; overflow: hidden; }
+.files-selcount .sel-size { font-size: 13px; font-weight: 500; opacity: .8; font-variant-numeric: tabular-nums; } .files-selbar .files-selcount .sel-size { margin-inline-start: 8px; }
 html.files-selecting .bottom-nav { display: none !important; }
 html:not(.pc) .files-selbar.phone-sel { left: 0; right: 0; bottom: 0; border-radius: 0; gap: 0; padding: 6px 4px calc(6px + var(--safe-bottom, 0px)); overflow: visible; z-index: 31; justify-content: stretch; border-top: 1px solid var(--md-outline-variant); box-shadow: none; }
 .files-selbar.phone-sel > .sel-slot { flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px; border: 0; border-radius: 16px; background: none; color: var(--md-on-surface); font: inherit; font-size: 12px; cursor: pointer; }
@@ -2091,7 +2144,7 @@ html:not(.pc) .files-list.dense .files-row.picked .files-ic::after { content: ''
 .files-menu .segmented button, .files-menu .segmented button:first-child, .files-menu .segmented button:last-child { border-radius: 14px; }
 .files-menu .segmented button[aria-pressed='true'] { border-radius: 24px; }
 .files-drawer-row .files-main { min-width: 0; overflow: hidden; }
-.files-drawer-row .files-main small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-drawer-row .files-main small { display: block; overflow-wrap: anywhere; }
 .files-view:has(.files-sub-row input:checked) .files-list > .empty { display: none; }
 .files-menu .files-menu-label { margin-top: 12px; padding-top: 2px; }
 .files-menu .files-menu-label:first-child { margin-top: 0; }
@@ -2111,9 +2164,11 @@ html.pc .files-view.pcx.pcx-nav-off > .pcx-nav, html.pc .files-view.pcx.pcx-nav-
 html.pc .files-view.pcx.fs-on { display: flex; flex-direction: column; min-height: 0; } /* (the Everywhere panel is the page's own flex column) */
 .pcx-nav { position: sticky; top: 0; height: 100vh; overflow: auto; box-sizing: border-box; padding: 8px 6px 16px; background: var(--md-surface-container-low, var(--md-surface)); border-inline-end: 1px solid var(--md-outline-variant); scrollbar-width: thin; }
 .pcx-sep { position: sticky; top: 0; height: 100vh; cursor: col-resize; background: transparent; margin-inline-start: -2px; width: 4px; z-index: 2; }
+/* (Taken hold of from a little beside the line too, on the list's side: the other side is the pane's scroll bar.) */
+.pcx-sep::after { content: ''; position: absolute; inset-block: 0; inset-inline: 0 -8px; }
 .pcx-sep:hover, .pcx-sep:focus-visible { background: var(--md-primary); outline: none; opacity: .5; }
 .nv-h { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--md-on-surface-variant); padding: 12px 10px 4px; }
-.nv-item { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 8px; padding-inline-start: calc(8px + var(--lv, 0) * 14px); border-radius: 16px; cursor: pointer; font-size: 14px; color: var(--md-on-surface); user-select: none; }
+.nv-item { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 2px 8px; padding-inline-start: calc(8px + var(--lv, 0) * 14px); border-radius: 16px; cursor: pointer; font-size: 14px; color: var(--md-on-surface); user-select: none; }
 .nv-item:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
 .nv-item.cur { background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 600; }
 .nv-item > svg { width: 18px; height: 18px; flex: none; }
@@ -2127,15 +2182,17 @@ html.pc .files-view.pcx.fs-on { display: flex; flex-direction: column; min-heigh
 .nv-disk { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
 .nv-bar { display: block; height: 4px; border-radius: 2px; background: var(--md-surface-container-highest); overflow: hidden; }
 .nv-bar i { display: block; height: 100%; background: var(--md-primary); border-radius: 2px; }
-.pcx-bar { display: flex; align-items: center; gap: 4px; padding: 4px 12px; z-index: 4; background: var(--md-surface); }
+.pcx-bar { display: flex; align-items: center; gap: 8px; padding: 4px 12px; z-index: 4; background: var(--md-surface); }
+/* (As high as every page's bar on a computer: the page's sheet begins under it, its edge ran across the kinds' chips.) */
+html.pc:not([data-menu='rail']) .pcx-bar { box-sizing: border-box; min-height: var(--desk-top); }
 .pcx-bar .icon-btn { width: 40px; height: 40px; flex: none; }
-.pcx-bar .topbar-actions { display: flex; align-items: center; gap: 0; flex: none; }
+.pcx-bar .topbar-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .pcx-bar > .icon-btn:disabled { opacity: .38; }
 .pcx-addr { flex: 1; min-width: 0; display: flex; align-items: center; height: 36px; padding: 0 6px; border-radius: 18px; background: var(--md-surface-container-high); overflow: hidden; cursor: text; }
 .pcx-addr.editing { padding: 0; box-shadow: inset 0 0 0 2px var(--md-primary); background: var(--md-surface); }
 .pcx-input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--md-on-surface); font: inherit; font-size: 14px; padding: 0 14px; outline: none; }
 .pcx-input[aria-invalid="true"] { color: var(--md-error); }
-.pcx-crumb { border: 0; background: transparent; color: var(--md-on-surface-variant); font: inherit; font-size: 14px; height: 28px; padding: 0 8px; border-radius: 14px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; flex: none; cursor: pointer; }
+.pcx-crumb { border: 0; background: transparent; color: var(--md-on-surface-variant); font: inherit; font-size: 14px; height: 28px; line-height: 28px; padding: 0 8px; border-radius: 14px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; flex: none; cursor: pointer; }
 .pcx-crumb:hover, .pcx-chev:hover { background: color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
 .pcx-crumb.last { color: var(--md-on-surface); font-weight: 600; }
 .pcx-chev { border: 0; background: transparent; color: var(--md-outline); width: 20px; height: 28px; padding: 0; border-radius: 10px; flex: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -2423,7 +2480,7 @@ html[dir='rtl'] .ob-next svg { transform: scaleX(-1); }
   .ob-sum-v { grid-column: 2; text-align: start; white-space: normal; margin-top: -10px; }
 }
 /* (The home chosen as «Simple» on a phone: compact cards, as the computer has them — library.css.) */
-html:not(.pc) .body.dc-page.dc-compact { --card-base: clamp(100px, 27vw, 128px); --card-gap: 10px; }
+html:not(.pc) .body.dc-page.dc-compact { --card-base: calc(clamp(100px, 27vw, 128px) * var(--card-scale, 1)); --card-gap: 10px; }
 /* (The card widths are worked out from --card-base where it is set — :root, cards.css —: worked out again here, or the
    compact base would change nothing, on a computer as on a phone.) */
 .body.dc-page.dc-compact { --card-poster-w: var(--card-base); --card-square-w: var(--card-base); --card-landscape-w: calc(var(--card-base) * 1.9); --card-wide-w: calc(var(--card-base) * 2.2); --card-grid-min: calc(var(--card-base) * 1.05); }

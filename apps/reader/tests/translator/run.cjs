@@ -105,8 +105,8 @@ let fails = 0; const ok = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); 
   ok('the bar within the screen', await p.$eval('.tr-pill', (e) => e.getBoundingClientRect().right <= innerWidth + 1 && e.getBoundingClientRect().left >= -1));
   daily = false; slow = true;
   // (Clearing asks first, with how many: accepted; then it is offered for Undo — src/ui/translator.ts clearCache.)
-  let clearAsk = ''; p.once('dialog', (d) => { clearAsk = d.message(); void d.accept(); });
   await p.click('.tr-pill button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Clear' }).click();
+  await p.waitForSelector('.confirm-sheet .confirm-ok'); const clearAsk = await p.$eval('.confirm-sheet .confirm-line', (e) => e.textContent); await p.click('.confirm-sheet .confirm-ok');
   await p.waitForFunction(() => /cleared/.test(document.querySelector('.toast')?.textContent ?? ''), null, { timeout: 6000 }).catch(() => undefined);
   ok('clearing the saved translations asks first, saying how many', /Clear \d+ saved translations\?/.test(clearAsk), clearAsk);
   await p.click('.tr-pill .tr-toggle'); await p.waitForTimeout(300);
@@ -120,8 +120,8 @@ let fails = 0; const ok = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); 
   await p.waitForSelector('.job-chip', { state: 'detached', timeout: 20000 }); ok('the job ends by itself', true);
   // This chapter and the whole book side by side: each its own job in the background, its own line and progress.
   // (Clearing asks first, with how many: accepted; then it is offered for Undo — src/ui/translator.ts clearCache.)
-  let clearAsk2 = ''; p.once('dialog', (d) => { clearAsk2 = d.message(); void d.accept(); });
   await p.click('.tr-pill button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Clear' }).click();
+  await p.waitForSelector('.confirm-sheet .confirm-ok'); const clearAsk2 = await p.$eval('.confirm-sheet .confirm-line', (e) => e.textContent); await p.click('.confirm-sheet .confirm-ok');
   await p.waitForFunction(() => /cleared/.test(document.querySelector('.toast')?.textContent ?? ''), null, { timeout: 6000 }).catch(() => undefined);
   ok('clearing the saved translations asks first, saying how many', /Clear \d+ saved translations\?/.test(clearAsk2), clearAsk2);
   await p.click('.tr-pill button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Translate ahead' }).click();

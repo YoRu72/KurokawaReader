@@ -15,7 +15,8 @@ let fails = 0; const errors = []; const check = (what, ok, x) => { console.log(o
 
 // ---- the stubs (also used by the screenshots: module.exports)
 const hue = (s) => { let n = 0; for (const c of s) n = (n * 31 + c.charCodeAt(0)) >>> 0; let x = n % 360; if (x >= 20 && x <= 70) x += 90; return x; };
-const pic = (seed, w = 780, hgt = 439) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${hgt}" viewBox="0 0 ${w} ${hgt}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue(seed)} 55% 38%)"/><stop offset="1" stop-color="hsl(${(hue(seed) + 140) % 360} 45% 18%)"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="${w * 0.72}" cy="${hgt * 0.38}" r="${hgt * 0.22}" fill="rgb(255 255 255 / .16)"/><path d="M0 ${hgt * 0.78} Q ${w * 0.4} ${hgt * 0.55} ${w} ${hgt * 0.8} V ${hgt} H 0 Z" fill="rgb(0 0 0 / .28)"/></svg>`;
+// (Each drawn its own way, not only in its own colour: the app leaves out a picture that looks like one before it.)
+const pic = (seed, w = 780, hgt = 439, k = [...seed].reduce((n, c) => (n * 33 + c.charCodeAt(0)) % 9973, 7)) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${hgt}" viewBox="0 0 ${w} ${hgt}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue(seed)} 55% 38%)"/><stop offset="1" stop-color="hsl(${(hue(seed) + 140) % 360} 45% 18%)"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><rect x="${w * (k % 7) / 8}" y="${hgt * (k % 5) / 7}" width="${w * 0.3}" height="${hgt * 0.4}" fill="rgb(255 255 255 / .5)"/><circle cx="${w * (0.2 + (k % 11) / 18)}" cy="${hgt * (0.3 + (k % 3) / 6)}" r="${hgt * 0.22}" fill="rgb(255 255 255 / .16)"/><path d="M0 ${hgt * 0.78} Q ${w * 0.4} ${hgt * 0.55} ${w} ${hgt * 0.8} V ${hgt} H 0 Z" fill="rgb(0 0 0 / .28)"/></svg>`;
 const ar = (u) => /language=ar/.test(u);
 const SERIES = { id: 501, name: 'Lantern Bay', imdb: 'tt1000100' }; const FILM = { id: 601, name: 'Glass Harbor', imdb: 'tt1000200' };
 const CARDS = [
@@ -73,7 +74,7 @@ async function stubs(p, log) {
     const m = /\/meta\/(movie|series)\/(tt\d+)\.json/.exec(u); if (m) return r.fulfill({ headers: cors, json: { meta: { id: m[2], imdb_id: m[2], type: m[1], name: 'Another Title', genres: [] } } });
     r.fulfill({ headers: cors, json: { metas: [] } });
   });
-  await p.route('https://api.themoviedb.org/**', (r) => { const u = r.request().url(); log.tmdb.push(u); const j = tmdb(u); r.fulfill(j ? { headers: cors, json: j } : { status: 404, headers: cors, body: '{}' }); });
+  await p.route('https://api.themoviedb.org/**', (r) => { const u = r.request().url(); log.tmdb.push(u); if (log.down) return r.fulfill({ status: 503, headers: cors, body: '' }); const j = tmdb(u); r.fulfill(j ? { headers: cors, json: j } : { status: 404, headers: cors, body: '{}' }); });
   await p.route('https://image.tmdb.org/**', (r) => { const u = r.request().url(); const face = /face|logo/.test(u); r.fulfill({ headers: { ...cors, 'content-type': 'image/svg+xml' }, body: face ? pic(u, 185, 185) : /poster/.test(u) ? pic(u, 342, 513) : pic(u) }); });
   await p.route('https://www.omdbapi.com/**', (r) => { log.omdb.push(r.request().url()); r.fulfill({ headers: cors, json: { Response: 'True', imdbVotes: '120,000', Ratings: [{ Source: 'Internet Movie Database', Value: '8.2/10' }, { Source: 'Rotten Tomatoes', Value: '91%' }, { Source: 'Metacritic', Value: '78/100' }] } }); });
   await p.route('https://api.mdblist.com/**', (r) => { log.mdb.push(r.request().url()); r.fulfill({ headers: cors, json: { ratings: [{ source: 'letterboxd', value: 3.9 }, { source: 'tomatoesaudience', value: 88 }, { source: 'metacritic', value: 78 }] } }); });
@@ -84,14 +85,14 @@ const desktop = () => {
   const tasks = [];
   window.kurokawaTools = { platform: 'desktop', available: true, os: 'linux', ready: async () => ({}), list: async () => tasks, add: async () => ({ id: 't1' }), pause: async () => {}, resume: async () => {}, remove: async () => {}, setFiles: async () => {}, setLimits: async () => {}, configure: async () => {}, open: async () => {}, defaultDir: async () => '/d', pickDir: async () => '/x', onTasks: (cb) => { cb(tasks); return () => {}; } };
 };
-module.exports = { stubs, serve, DIST, desktop, SERIES, FILM };
+module.exports = { stubs, tmdb, serve, DIST, desktop, SERIES, FILM };
 
 // ---- the pure parts
 async function pure() {
   const STUBS = {
     http: `export const request = (u) => globalThis.__net(u);`,
     settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
-    i18n: `export const getLang = () => globalThis.__lang || 'en';`,
+    i18n: `export const getLang = () => globalThis.__lang || 'en'; export const t = (k) => k;`,
     'library/profiles': `export const pk = (k) => k;`,
   };
   const plugin = { name: 'stubs', setup(b) {
@@ -154,8 +155,10 @@ async function app() {
   // (No key yet: the page as it was, nothing asked.)
   await p.goto(`${base}/tv/series/${SERIES.imdb}`); await p.waitForSelector('.ep-row'); await p.waitForTimeout(600);
   check('no key: nothing asked of the database or the score services', log.tmdb.length === 0 && log.omdb.length === 0 && log.mdb.length === 0, log);
-  check('no key: the cast as a line of text', await p.$('.tv-cast') !== null && await p.$('.tm-cast') === null);
-  check('the cast line joined in the language\'s own way', !(await p.textContent('.tv-cast')).includes('،'), await p.textContent('.tv-cast'));
+  // (The cast is a line under the summary, in the language's own way of joining names.)
+  const castLine = () => p.$$eval('.th-details div', (e) => e.map((x) => [x.querySelector('dt').textContent, x.querySelector('dd').textContent]).find(([k]) => k === 'Cast')?.[1] ?? null);
+  check('no key: the cast as a line of text', !!(await castLine()) && await p.$('.tm-cast') === null, await castLine());
+  check('the cast line joined in the language\'s own way', !(await castLine() ?? '،').includes('،'), await castLine());
   // ---- the keys, in Settings
   await p.goto(`${base}/settings/tv`); await p.waitForSelector('.tm-key-tmdb input');
   for (const [sel, v] of [['.tm-key-tmdb input', 'made-up-key'], ['.tm-key-omdb input', 'o-key'], ['.tm-key-mdb input', 'm-key']]) { await p.fill(sel, v); await p.dispatchEvent(sel, 'change'); }
@@ -168,31 +171,29 @@ async function app() {
   await p.goto(`${base}/tv/series/${SERIES.imdb}`); await p.waitForSelector('.tm-cast .tm-person', { timeout: 8000 }).catch(() => undefined);
   check('a page kept from before the key: made anew with it', await p.$('.tm-cast .tm-person') !== null);
   check('the cast with photos', (await p.$$('.tm-cast .tm-person')).length === 6 && (await p.$$('.tm-cast .tm-face img')).length === 5 && /Captain Elin/.test(await p.textContent('.tm-cast')));
-  check('the text cast line gone once there are cards', await p.$('.tv-cast') === null);
+  check('the text cast line gone once there are cards', await castLine() === null);
   await p.waitForSelector('.tm-score');
   const scores = await p.$$eval('.tm-score', (e) => e.map((x) => x.textContent));
   check('critics\' scores: Rotten Tomatoes (certified), audience, Metacritic, Letterboxd', scores.some((s) => /Certified Fresh91%/.test(s)) && scores.some((s) => /88%/.test(s)) && scores.some((s) => /MC78/.test(s)) && scores.some((s) => /LB3\.9/.test(s)), scores);
   check('scores: green for good, never a warm colour', await p.$eval('.tm-score.rt', (e) => e.classList.contains('t-good')));
   check('where to watch: StreamCo to stream, RentHub to rent, once', JSON.stringify(await p.$$eval('.tm-prov b', (e) => e.map((x) => x.textContent))) === '["StreamCo","RentHub"]');
-  check('the gallery', (await p.$$('.tm-gal-pic')).length === 4);
-  await p.click('.tm-gal-pic >> nth=1'); await p.waitForSelector('.tm-lightbox');
-  check('full size: the second of four', (await p.textContent('.tm-lb-count')) === '2 / 4');
-  await p.keyboard.press('ArrowRight'); check('the arrow key: the next', (await p.textContent('.tm-lb-count')) === '3 / 4');
-  await p.click('.tm-lb-next'); await p.click('.tm-lb-next'); check('round from the last to the first', (await p.textContent('.tm-lb-count')) === '1 / 4');
-  await p.keyboard.press('Escape'); check('Escape closes it', await p.$('.tm-lightbox') === null);
+  const pics = await p.$$eval('.sp-rail .sp-pic img', (e) => e.map((x) => x.getAttribute('src'))); check('its pictures in a row: the poster, the wide one, the database\'s four', pics.filter((x) => /still-bay/.test(x)).length === 4 && pics.length <= 6, pics);
+  const N = pics.length, on = (n) => p.waitForFunction((n) => document.querySelector('.pv-slide.on')?.dataset.i === String(n), n, { timeout: 4000 }).then(() => true, () => false);
+  await p.click('.sp-pic >> nth=1'); await p.waitForSelector('.pv'); check('large: the second of them', await on(1));
+  await p.keyboard.press('ArrowRight'); check('the arrow key: the next', await on(2)); await p.keyboard.press('End'); check('the last', await on(N - 1)); check('no way past it', await p.evaluate(() => { const b = document.querySelector('.pv-next'); return !b || b.disabled; }));
+  await p.keyboard.press('Escape'); check('Escape closes it', await p.waitForFunction(() => !document.querySelector('.pv'), null, { timeout: 3000 }).then(() => true, () => false));
   // (Episode groups: the arcs in place of the seasons.)
-  check('the order chips: seasons, then the story arcs', JSON.stringify(await p.$$eval('.tm-order .chip', (e) => e.map((x) => x.textContent))) === '["Seasons","Story arcs"]');
-  await p.click('.tm-order .chip:text-is("Story arcs")'); await p.waitForSelector('.tm-arcs .chip');
-  check('the arcs as tabs', JSON.stringify(await p.$$eval('.tm-arcs .chip', (e) => e.map((x) => x.textContent))) === '["The harbor arc","The storm arc"]');
+  const names = (sel) => p.$$eval(sel, (e) => JSON.stringify(e.map((x) => x.textContent))); const order = async (name) => { await p.click('.ep-filter-btn'); await p.click('.tm-order-pick .pick-btn'); const all = await names('.sheet .dest-list .name'); await p.click(`.sheet .dest-list .dest-row:has(.name:text-is("${name}"))`); return all; };
+  check('the orders to pick from: seasons, then the story arcs', (await order('Story arcs')) === '["Seasons","Story arcs"]'); await p.waitForSelector('.ep-arc-pick');
   check('an arc\'s episodes, across seasons, in its order', JSON.stringify(await p.$$eval('.ep-row', (e) => e.map((x) => x.dataset.se))) === '["1:3","2:1"]', await p.$$eval('.ep-row', (e) => e.map((x) => x.dataset.se)));
-  await p.click('.tm-arcs .chip:text-is("The storm arc")'); check('another arc', JSON.stringify(await p.$$eval('.ep-row', (e) => e.map((x) => x.dataset.se))) === '["1:1"]');
-  await p.click('.tm-order .chip:text-is("Seasons")'); check('back to the seasons', (await p.$$('.ep-row')).length === 3);
+  await p.click('.ep-arc-pick'); check('the arcs to pick from', (await names('.sheet .dest-list .name')) === '["The harbor arc","The storm arc"]'); await p.click('.sheet .dest-list .dest-row:has(.name:text-is("The storm arc"))'); await p.waitForTimeout(200); check('another arc', JSON.stringify(await p.$$eval('.ep-row', (e) => e.map((x) => x.dataset.se))) === '["1:1"]');
+  await order('Seasons'); await p.waitForTimeout(200); check('back to the seasons', (await p.$$('.ep-row')).length === 3);
   // ---- an episode's page
   await p.click('.ep-row[data-se="1:2"] .ep-title'); await p.waitForSelector('.ep-sheet');
   await p.click('.ep-sheet .dest-row:has-text("Episode page")'); await p.waitForSelector('.tm-ep-head h2');
   check('the episode page: its name and facts', (await p.textContent('.tm-ep-head h2')) === 'High Tide 1.2' && /48 min/.test(await p.textContent('.tm-ep-head .anime-facts')), await p.textContent('.tm-ep-head'));
   check('its guest stars and crew', (await p.$$('.tm-guests .tm-person')).length === 2 && /Ana Mirel/.test(await p.textContent('.tm-crew')));
-  check('its stills', (await p.$$('.tm-gallery .tm-gal-pic')).length === 2);
+  check('its stills', (await p.$$('.sp-rail .sp-pic')).length === 2);
   await p.click('.tm-ep-next'); await p.waitForFunction(() => document.querySelector('.tm-ep-head h2')?.textContent === 'High Tide 1.3');
   check('the next episode', decodeURIComponent(await p.evaluate(() => location.hash)).includes(':1:3'));
   // ---- a person's page
@@ -246,10 +247,13 @@ async function app() {
   check('Arabic: asked in Arabic', log.tmdb.some((u) => /language=ar-SA/.test(u)));
   check('Arabic: the summary in Arabic', /حارسة المنارة/.test(await p.textContent('.anime-synopsis')));
   check('Arabic: the episode names in Arabic', /الضوء الأول/.test(await p.textContent('.ep-row[data-se="1:1"]')));
-  check('Arabic: a season with no names of its own keeps the catalogue\'s', /Chapter 2\.1/.test(await (async () => { await p.click('.ep-ranges .chip >> nth=1'); await p.waitForTimeout(300); return p.textContent('.ep-row[data-se="2:1"]'); })()));
+  check('Arabic: a season with no names of its own keeps the catalogue\'s', /Chapter 2\.1/.test(await (async () => { await p.click('.ep-season-pick'); await p.click('.sheet .dest-list .dest-row >> nth=1'); await p.waitForTimeout(300); return p.textContent('.ep-row[data-se="2:1"]'); })()));
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); s.tmdbLocalize = false; localStorage.setItem('kt.settings', JSON.stringify(s)); });
   await p.reload(); await p.waitForSelector('.tm-cast .tm-person'); await p.waitForTimeout(400);
   check('the switch off: the catalogue\'s text', /lighthouse keeper/.test(await p.textContent('.anime-synopsis')) && /Chapter 1\.1/.test(await p.textContent('.ep-row[data-se="1:1"]')));
+  // (The database away when the page opens: the page as it is without it, and its cast and pictures by themselves after.)
+  await p.addInitScript(() => { window.__ktAlScale = .05; }); log.down = true; await p.reload(); await p.waitForSelector('.ep-row'); await p.waitForTimeout(300); const without = await p.$('.tm-cast') === null; log.down = false;
+  check('the database away for a moment: its part of the page comes by itself', without && await p.waitForSelector('.tm-cast .tm-person', { timeout: 8000 }).then(() => true, () => false));
   check('no page errors', errors.length === 0 || (console.log(errors), false));
   await br.close(); web.close();
 }

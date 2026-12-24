@@ -4,7 +4,8 @@
    their own base (the computer's html.pc one), each following the width of the window between a floor and a ceiling.
    Colours are the app's own tokens (--md-*); nothing here is yellow, amber or orange. */
 :root {
-  --card-base: clamp(120px, 32vw, 152px);
+  /* (Times the reader's own card size — Appearance, settings.ts applyChrome —, wherever the base is set.) */
+  --card-base: calc(clamp(120px, 32vw, 152px) * var(--card-scale, 1));
   --card-gap: 12px;
   --card-radius: var(--sh-lg);
   --card-poster-w: var(--card-base);
@@ -16,7 +17,7 @@
   --card-title-h: 20px; --card-sub-h: 16px; --card-text-gap: 6px;
   --card-target: 48px;
 }
-html.pc { --card-base: clamp(160px, 13.5vw, 208px); --card-gap: 16px; --card-target: 40px; }
+html.pc { --card-base: calc(clamp(160px, 13.5vw, 208px) * var(--card-scale, 1)); --card-gap: 16px; --card-target: 40px; }
 
 /* The card itself: a button (or a box, for a skeleton) of one of the four shapes. */
 .kc { flex: none; box-sizing: border-box; min-width: 0; width: var(--kc-w, var(--card-poster-w)); }
@@ -34,11 +35,18 @@ html.pc { --card-base: clamp(160px, 13.5vw, 208px); --card-gap: 16px; --card-tar
 .kc-title { display: block; height: var(--card-title-h); line-height: var(--card-title-h); font-size: 14px; font-weight: 600; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kc-sub { display: block; height: var(--card-sub-h); line-height: var(--card-sub-h); margin-top: -2px; font-size: 12.5px; color: var(--md-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* «Titles under cards» off (Appearance): the picture alone, the name kept for a screen reader; a card with no picture
+   keeps its name. */
+html[data-card-names='off'] :is(.kc-text:has(> .kc-pic img), .kc-skel) > :is(.kc-title, .kc-sub),
+html[data-card-names='off'] .anime-card:has(> .anime-cover > img) > .anime-text > :is(.anime-title, .anime-title + .anime-facts) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html[data-card-names='off'] .anime-card:has(> .anime-cover > img) { position: relative; }
+
 /* A row (scrolls sideways) and a grid (fills the width): both take their gaps and columns from the same tokens. */
 .kc-row { display: flex; align-items: flex-start; gap: var(--card-gap); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin-inline: -16px; padding: 2px 16px 6px; scroll-padding-inline: 16px; overscroll-behavior-x: contain; }
 html.pc .kc-row { margin-inline: -40px; padding-inline: 40px; scroll-padding-inline: 40px; }
 .kc-row > * { flex: none; scroll-snap-align: start; }
-.kc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-grid-min), 1fr)); gap: var(--card-gap); }
+/* (Two columns at the least, however large the cards.) */
+.kc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--card-grid-min), calc(50% - var(--card-gap) / 2)), 1fr)); gap: var(--card-gap); }
 .kc-grid > .kc { width: auto; }
 
 /* Watched: a round mark at the top corner (the end side: right in English, left in Arabic) — a dark disc with a light
@@ -64,10 +72,14 @@ html.pc .kc-row { margin-inline: -40px; padding-inline: 40px; scroll-padding-inl
 .kc-skel { pointer-events: none; }
 .kc-skel > .kc-pic, .kc-skel.kc-pic, .kc-skel-bar { background: var(--md-surface-container-high); position: relative; overflow: hidden; }
 .kc-skel.kc-pic, .kc-skel > .kc-pic { border-radius: var(--card-radius); }
-.kc-skel.kc-pic::after, .kc-skel > .kc-pic::after, .kc-skel-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--md-on-surface) 9%, transparent) 50%, transparent 70%); background-size: 250% 100%; animation: kr-shimmer 1.4s linear infinite; }
+/* (The sweep is moved, not painted: as a moving background-position it was styled and painted anew for every picture and
+   line, each frame, just when the page is busiest. Only over the pictures, and in a row only over those in sight.) */
+.kc-skel.kc-pic::after, .kc-skel > .kc-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--md-on-surface) 9%, transparent) 50%, transparent 80%); transform: translateX(-100%); animation: kc-shimmer 1.4s linear infinite; }
+html:not(.pc) .kc-row > .kc-skel:nth-child(n + 5).kc-pic::after, html:not(.pc) .kc-row > .kc-skel:nth-child(n + 5) > .kc-pic::after { content: none; }
+@keyframes kc-shimmer { to { transform: translateX(100%); } }
 .kc-skel-bar { display: block; border-radius: 6px; height: 12px; margin-top: 4px; }
 .kc-skel > .kc-sub .kc-skel-bar { height: 10px; margin-top: 3px; }
-@media (prefers-reduced-motion: reduce) { .kc-skel.kc-pic::after, .kc-skel > .kc-pic::after, .kc-skel-bar::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .kc-skel.kc-pic::after, .kc-skel > .kc-pic::after { animation: none; } }
 
 /* Offline: a card in the place of the row or page, with a plain line and «Retry». */
 .kc-offline { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; box-sizing: border-box; padding: 16px 18px; border-radius: var(--sh-xl); background: var(--md-surface-container-high); color: var(--md-on-surface); }
@@ -79,13 +91,16 @@ html.pc .kc-row { margin-inline: -40px; padding-inline: 40px; scroll-padding-inl
 .kc-offline > .btn { flex: none; min-height: var(--card-target); min-width: var(--card-target); }
 .kc-row > .kc-offline > .btn { margin-inline-start: auto; }
 .kc-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 0; color: var(--md-on-surface-variant); }
+.kc-row > .kc-fail { flex: 0 1 auto; max-width: 100%; box-sizing: border-box; scroll-snap-align: none; }
 .kc-fail > .btn { min-height: var(--card-target); }
+/* (In a row that scrolls sideways: as wide as the screen, the words in as many lines as they need, never off its edge.) */
+.kc-row > .kc-fail { flex: 1 0 100%; box-sizing: border-box; width: 100%; scroll-snap-align: none; } .kc-row > .kc-fail > span { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 
 /* ---------- a list of placeholders for rows (results, schedule) ---------- */
 .kc-rows { display: grid; gap: 8px; }
 .kc-skel-row { display: flex; align-items: center; gap: 12px; padding: 8px 4px; min-height: 64px; box-sizing: border-box; }
 .kc-skel-pic { flex: none; width: 48px; height: 48px; border-radius: var(--sh-md); background: var(--md-surface-container-high); position: relative; overflow: hidden; }
-.kc-skel-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--md-on-surface) 8%, transparent) 50%, transparent 70%); background-size: 250% 100%; animation: kr-shimmer 1.4s linear infinite; }
+.kc-skel-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--md-on-surface) 8%, transparent) 50%, transparent 70%); transform: translateX(-100%); animation: kc-shimmer 1.4s linear infinite; }
 .kc-skel-lines { flex: 1; min-width: 0; display: grid; gap: 6px; }
 @media (prefers-reduced-motion: reduce) { .kc-skel-pic::after { animation: none; } }
 /* (AN3-E) Settings → Downloads: the folder layout — one grid: label and path on the left (the path wrapping anywhere),

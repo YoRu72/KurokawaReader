@@ -1,0 +1,11 @@
+/* The areas a drag can be let go on (ui/dropAreas.ts): cards side by side over the dimmed page. */
+.drop-veil { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--md-scrim, #000) 55%, transparent); animation: fade var(--dur-short, .15s) ease-out; }
+.drop-areas { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 260px)); gap: 20px; }
+.drop-area { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-block-size: 230px; padding: 24px 20px; border-radius: 28px; border: 2px dashed color-mix(in srgb, var(--md-on-surface) 26%, transparent); background: var(--th-solid-high, var(--md-surface-container-high)); color: var(--md-on-surface); text-align: center; pointer-events: none; transition: border-color .15s, transform .15s; }
+.drop-ic { display: grid; place-items: center; inline-size: 64px; block-size: 64px; margin-block-end: 8px; border-radius: 20px; background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+.drop-ic > svg { inline-size: 30px; block-size: 30px; }
+.drop-area > b { font-size: 17px; line-height: 1.35; font-weight: 600; } .drop-area > small { font-size: 13px; line-height: 1.45; color: var(--md-on-surface-variant); }
+.drop-area.on { border-color: var(--md-primary); border-style: solid; transform: scale(1.03); }
+.drop-area.on > .drop-ic { background: var(--md-primary); color: var(--md-on-primary); }
+@media (max-width: 640px) { .drop-areas { grid-template-columns: minmax(0, 300px); gap: 12px; } .drop-area { min-block-size: 128px; } }
+@media (prefers-reduced-motion: reduce) { .drop-veil { animation: none; } .drop-area { transition: none; } .drop-area.on { transform: none; } }

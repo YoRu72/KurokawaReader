@@ -4,7 +4,7 @@
 // bridge build, the sheet shown while the library is made ready before the update is installed. Only on a computer's
 // app: the rows and screens appear where the shell gives window.kurokawaHandover — never on a phone or the web.
 import { h, icon, openSheet, toast } from './dom';
-import { t, formatBytes } from '../i18n';
+import { t, formatBytes, formatDateTime } from '../i18n';
 import type { Found, MakeResult } from '../handover';
 
 const api = () => (window as unknown as { kurokawaHandover?: import('../handover').HandoverApi }).kurokawaHandover;
@@ -47,7 +47,7 @@ export function handoverOffer(f: Found & { found: true; marker: NonNullable<Foun
     h('p', null, t('handoverFound')),
     h('p', { class: 'handover-count' }, h('b', null, t('handoverCount', { n: books })), ' · ', t('handoverSize', { size: formatBytes(m.bytes) })),
     h('p', { class: 'hint' }, t('handoverUntouched')), pathLine(dir));
-  if (f.state?.id === m.id && f.state.state === 'restored') host.body.append(h('p', { class: 'hint' }, t('handoverAlreadyDone', { date: new Date(f.state.at).toLocaleString() })));
+  if (f.state?.id === m.id && f.state.state === 'restored') host.body.append(h('p', { class: 'hint' }, t('handoverAlreadyDone', { date: formatDateTime(f.state.at) })));
   const bar = h('progress', { max: 1, value: 0, style: { width: '100%' }, hidden: true }) as HTMLProgressElement;
   const status = h('p', { class: 'src', role: 'status' });
   host.body.append(bar, status);
@@ -99,7 +99,7 @@ function freeSheet(dir: string, bytes: number): void {
   sh.body.style.fontFamily = 'var(--font-ui)';
   sh.body.append(h('p', null, t('handoverFreeAsk', { size: formatBytes(bytes) })), pathLine(dir), h('p', { class: 'hint' }, t('handoverFreeKeeps')));
   sh.actions.append(
-    h('button', { type: 'button', class: 'btn text', onclick: () => sh.close() }, t('cancel')),
+    h('button', { type: 'button', class: 'btn', onclick: () => sh.close() }, t('cancel')),
     h('button', { type: 'button', class: 'btn primary', 'data-handover-free-yes': '1', onclick: async () => {
       try { const r = await api()!.free!(dir); sh.close(); toast(t('handoverFreed', { size: formatBytes(r?.freed ?? bytes) })); }
       catch (e) { sh.close(); toast(String((e as Error)?.message ?? e), 'error', 5000); }

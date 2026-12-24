@@ -51,11 +51,19 @@ public class MainActivity extends BridgeActivity {
         } catch (Throwable ignored) {}
         try { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('ktpip',{detail:" + on + "}))", null); } catch (Throwable ignored) {}
     }
+    /** Whether this start is Android opening again what it had ended (KtPlugin.revived; told once). */
+    static volatile boolean revived;
+    /** A place asked for from the app's held icon, until the page takes it. */
+    static volatile String go;
     @Override public void onCreate(Bundle savedInstanceState) {
         catchCrashes(getApplicationContext());
         noteLastExit(getApplicationContext());
         registerPlugin(KtPlugin.class);
+        // (Android ended the app in the background and opens it again as it was: the page asks, and goes back to where it was.)
+        // (Not after the page's own crash: src/ui/restore.ts decides then, so that a page that crashes is not opened over and over.)
+        revived = savedInstanceState != null && !(renderGoneAt > 0 && renderGoneCrash);
         super.onCreate(savedInstanceState);
+        if (android.os.Build.VERSION.SDK_INT >= 34) try { backs = new KtBack(this, getBridge().getWebView()); } catch (Throwable ignored) {}
         // The page's renderer ending (a crash or Android reclaiming its memory) would take the whole app with it:
         // written down, and the page loaded again instead.
         try {
@@ -77,8 +85,10 @@ public class MainActivity extends BridgeActivity {
     }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handOver(intent); }
     // (Whether the app's window is in front: an install's confirm screen can only be opened then — KtApk.front.)
-    @Override public void onResume() { super.onResume(); KtApk.front(this, true); }
-    @Override public void onPause() { KtApk.front(this, false); super.onPause(); }
+    @Override public void onResume() { super.onResume(); KtApk.front(this, true); KtNotify.front = true; if (backs != null) ((KtBack) backs).front(); }
+    /** The Back gesture followed (KtBack; Android 14 and later, held as a plain object so that older ones never look the class up). */
+    private Object backs;
+    @Override public void onPause() { KtApk.front(this, false); KtNotify.front = false; super.onPause(); }
 
     /** A magnet or a .torrent opened with the app, or a link shared to it: handed to the page as #/open?u=… */
     private void handOver(Intent intent) {
@@ -87,6 +97,8 @@ public class MainActivity extends BridgeActivity {
         if ("android.intent.action.INSTALL_PACKAGE".equals(action) && intent.getData() != null) { handApp(intent.getData()); return; }
         if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
             Uri d = intent.getData();
+            // (One of the app's own notices, or a button of it: the page takes it — KtNotify.)
+            if (KtNotify.pressed(this, d, null)) return;
             // (An app to install, opened with «Kurokawa Installer» from a file manager or a browser: copied here and
             // shown in the app's installer — what it is, its parts, then installed.)
             if (isAppFile(intent, d)) { handApp(d); return; }
@@ -94,6 +106,14 @@ public class MainActivity extends BridgeActivity {
             // (A folder pinned to the home screen: the Files page at it. The query is passed on still encoded: the page
             // reads it with URLSearchParams, so a decoded «&» or «+» in a folder's name would cut or change the path.)
             if ("kurokawatools".equals(d.getScheme()) && "files".equals(d.getHost())) { final String q = d.getEncodedQuery() == null ? "" : d.getEncodedQuery(); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash=" + org.json.JSONObject.quote("#/files?" + q), null), 400); return; }
+            // (The app's icon held — res/xml/shortcuts.xml —: add a download, continue watching, search, the files. Kept until the
+            // page takes it: a page still starting asks for it — KtPlugin.revived —, one already open is told.)
+            // (A title's own — go/play/… of the widget and the icon's newest — goes on below, to the page: src/home/go.ts.)
+            if ("kurokawatools".equals(d.getScheme()) && "go".equals(d.getHost()) && String.valueOf(d.getPath()).matches("/(add|continue|find|files)")) {
+                final String p = d.getPath(); go = p;
+                if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> { if (go != null) getBridge().getWebView().evaluateJavascript("window.__KT_GO__&&window.__KT_GO__('" + p + "')", (r) -> { if ("true".equals(r)) go = null; }); }, 300);
+                return;
+            }
             // (Another app asked for a file and chose this app — KtPickActivity —: the Files page as a picker.)
             if ("kurokawatools".equals(d.getScheme()) && "pick".equals(d.getHost())) { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash='#/pick?t=" + System.currentTimeMillis() + "'", null), 400); return; }
             // (A file, files or a folder handed in by another app through one of the «Open with» entries — KtOpenActivity —:
@@ -105,8 +125,9 @@ public class MainActivity extends BridgeActivity {
             // (Announced at once — the page's own opening screen of the player, nothing else first —, kept until the page
             // takes it: KtHanded.)
             if (isMedia(intent, d)) { KtHanded.soon(intent.hasExtra("title") ? intent.getStringExtra("title") : nameOf(d)); tellHanded(); handMedia(intent, d); return; }
-            // (A link that adds a manifest add-on: handed to the page, which asks before installing anything.)
-            if ("magnet".equals(d.getScheme()) || "http".equals(d.getScheme()) || "https".equals(d.getScheme()) || ("kurokawatools".equals(d.getScheme()) && ("addon".equals(d.getHost()) || "title".equals(d.getHost())))) u = d.toString();
+            // (A link that adds a manifest add-on, or a repository of extensions: handed to the page, which asks before
+            // installing anything.)
+            if ("magnet".equals(d.getScheme()) || "http".equals(d.getScheme()) || "https".equals(d.getScheme()) || ("kurokawatools".equals(d.getScheme()) && ("addon".equals(d.getHost()) || "title".equals(d.getHost()) || "repo".equals(d.getHost()) || "go".equals(d.getHost()))) || (d.isHierarchical() && "add-repo".equals(d.getHost()))) u = d.toString();
             else if ("content".equals(d.getScheme()) || "file".equals(d.getScheme())) {
                 u = readTorrent(d);
                 // (Not a torrent after all — a file manager calls many files «octet-stream», a subtitle among them —:
@@ -120,6 +141,8 @@ public class MainActivity extends BridgeActivity {
             java.util.List<Uri> us = new java.util.ArrayList<>();
             if (Intent.ACTION_SEND_MULTIPLE.equals(action)) { java.util.ArrayList<Uri> l = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM); if (l != null) us.addAll(l); }
             else { Uri s = intent.getParcelableExtra(Intent.EXTRA_STREAM); if (s != null) us.add(s); }
+            // (To «Share over Wi-Fi» — the alias .KtSend: the Files page opens its sheet with them.)
+            if (intent.getComponent() != null && intent.getComponent().getClassName().endsWith("KtSend")) { KtPlugin.sharedIn(us); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash='#/files?save=wifi&t=" + System.currentTimeMillis() + "'", null), 400); return; }
             if (toSave || us.size() > 1 || (us.size() == 1 && !isTorrentLike(intent, us.get(0)))) {
                 if (us.isEmpty()) { String text = intent.getStringExtra(Intent.EXTRA_TEXT); if (text != null) u = text.trim(); }
                 else { KtPlugin.sharedIn(us); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash='#/files?save=1'", null), 400); return; }
@@ -127,6 +150,8 @@ public class MainActivity extends BridgeActivity {
             else { String text = intent.getStringExtra(Intent.EXTRA_TEXT); if (text != null) u = text.trim(); }
         }
         if (u == null) return;
+        // (A link shared to «Open in the browser», the alias .KtBrowserShare: main.ts ask() opens it there, with the browser's words and colours.)
+        if (intent.getComponent() != null && intent.getComponent().getClassName().endsWith("KtBrowserShare")) u = "browse:" + u;
         final String link = u;
         if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash='#/open?u='+encodeURIComponent(" + org.json.JSONObject.quote(link) + ")", null), 400);
     }

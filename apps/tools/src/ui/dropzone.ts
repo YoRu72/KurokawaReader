@@ -1,8 +1,9 @@
-// Prism's drop zone and keyboard, for the whole app: links, magnets or a .torrent dragged onto the window go to the
-// Add sheet (an outline says where to drop); and on a keyboard — Ctrl/⌘ N adds, Ctrl/⌘ V outside a field adds what
+// Prism's drop zone and keyboard, for the whole app: what is dragged onto the window is downloaded, played or
+// captured, by the area it is let go on (ui/dropAreas.ts); and on a keyboard — Ctrl/⌘ N adds, Ctrl/⌘ V outside a field adds what
 // was copied, Ctrl/⌘ , opens Settings, Ctrl/⌘ L turns the speed limiter on or off (the Downloads page adds its own:
 // F for search, A to select all, Delete, Space, Escape).
-import { h, icon, toast } from './dom';
+import { toast } from './dom';
+import type { Veil } from './dropAreas';
 import { t, formatBytes } from '../i18n';
 import { navigate } from '../router';
 import { getEngine, parseSources } from '../engine';
@@ -10,25 +11,38 @@ import { getSettings, updateSettings } from '../settings';
 import { clipboardText } from '../native';
 
 const typing = (e: Event) => { const el = e.target as HTMLElement | null; return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)); };
-// (The Capture section takes dropped episodes itself.)
-const sheetOpen = () => !!document.querySelector('.sheet, .kt-player:not(.kt-mini), .cap-view');
+// (Capture, the Fonts page and the GIF section take what is dropped on them themselves.)
+const sheetOpen = () => !!document.querySelector('.sheet, .kt-player:not(.kt-mini), .cap-view, .fonts-page, .gif-section');
+
+/** Whether what is dragged started in this page (a file between two Files panes, a cover, a selected word): not brought
+ *  over from outside, so nothing to download. (The browser says «Files» and «text» of these too.) */
+let own = false;
+export const ownDrag = (): boolean => own;
 
 export function startDropAndKeys(): void {
-  let depth = 0; let veil: HTMLElement | null = null;
-  const show = () => { if (veil) return; veil = h('div', { class: 'drop-veil' }, h('div', { class: 'drop-box' }, icon('download'), h('b', null, t('dropHere')), h('small', null, t('dropHint')))); document.body.append(veil); };
-  const hide = () => { veil?.remove(); veil = null; depth = 0; };
-  const carries = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).some((x) => x === 'Files' || x === 'text/uri-list' || x === 'text/plain');
-  window.addEventListener('dragenter', (e) => { if (!carries(e) || sheetOpen()) return; depth++; show(); });
-  window.addEventListener('dragleave', () => { if (--depth <= 0) hide(); });
-  window.addEventListener('dragover', (e) => { if (veil) e.preventDefault(); });
+  // (A drag begun inside the page — a poster, a link, selected text, a row of Files — is the page's own business.)
+  const over = () => { own = false; };
+  window.addEventListener('dragstart', () => { own = true; }, true); for (const ev of ['dragend', 'pointerdown']) window.addEventListener(ev, over, true);
+  // (What was dragged taken off the page meanwhile — a list redrawn — ends with no word of it: the next move of the pointer, which a drag never sends, tells.)
+  window.addEventListener('pointermove', over, { capture: true, passive: true }); window.addEventListener('drop', () => setTimeout(over, 0), true);
+  let veil: Veil | null = null; let wanted = false; let areas: typeof import('./dropAreas') | null = null;
+  const show = async (items: { kind: string; type: string }[]) => { if (veil || wanted) return; wanted = true; areas ??= await import('./dropAreas'); if (wanted && !veil) veil = areas.dropVeil(items); };
+  const hide = () => { wanted = false; veil?.remove(); veil = null; };
+  const carries = (e: DragEvent) => !own && !!e.dataTransfer && Array.from(e.dataTransfer.types).some((x) => x === 'Files' || x === 'text/uri-list' || x === 'text/plain');
+  window.addEventListener('dragenter', (e) => { if (!carries(e) || sheetOpen()) return; e.preventDefault(); void show(Array.from(e.dataTransfer!.items).map((x) => ({ kind: x.kind, type: x.type }))); });
+  // (Left the window: the pointer went to nothing of the page's.)
+  window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) hide(); });
+  // (A file or a link nobody here takes — a sheet in front, a video over the player — is refused: left to itself the
+  // window would open it in the app's place. A field still takes text, a file field its file.)
+  const stray = (e: DragEvent): boolean => {
+    if (own || e.defaultPrevented || !e.dataTransfer) return false; const ty = Array.from(e.dataTransfer.types); const el = e.target as Element | null; const field = el?.closest?.('input, textarea, [contenteditable]') as HTMLInputElement | null;
+    return ty.includes('Files') ? field?.type !== 'file' : ty.includes('text/uri-list') && !field;
+  };
+  window.addEventListener('dragover', (e) => { if (!wanted) { if (stray(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'none'; } return; } e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; veil?.at(e.clientX, e.clientY); });
   window.addEventListener('drop', (e) => {
-    if (!veil) return; e.preventDefault(); hide();
-    const dt = e.dataTransfer; if (!dt) return;
-    const file = Array.from(dt.files).find((f) => /\.torrent$/i.test(f.name));
-    if (file) { void import('../views/add').then((m) => m.addSheet('', { torrent: file })); return; }
-    const text = dt.getData('text/uri-list') || dt.getData('text/plain');
-    if (text && parseSources(text).length) { void import('../views/add').then((m) => m.addSheet(text.split(/\r?\n/).filter((l) => l && !l.startsWith('#')).join('\n'))); return; }
-    toast(t('dropNothing'), 'error');
+    if (!wanted) { if (stray(e)) e.preventDefault(); return; } e.preventDefault(); const area = veil?.at(e.clientX, e.clientY) ?? 'download'; hide();
+    const dt = e.dataTransfer; if (!dt) return; const files = Array.from(dt.files); const text = dt.getData('text/uri-list') || dt.getData('text/plain');
+    void import('./dropAreas').then((m) => m.dropOn(area, files, text)).catch((x) => toast(String((x as Error)?.message ?? x), 'error'));
   });
   window.addEventListener('keydown', (e) => {
     const mod = e.ctrlKey || e.metaKey; if (!mod || e.altKey) return;

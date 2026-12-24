@@ -14,10 +14,11 @@
 // What is kept: the waiting jobs that can be run again (copies, moves, extractions — a delete is never kept) are in
 // localStorage while they wait. At the next start they are offered, not run: «Unfinished jobs: n» with Resume / Discard.
 import { h, icon, iconButton, openSheet, toast } from '../ui/dom';
-import { t, formatBytes, localDigits } from '../i18n';
+import { t, localDigits } from '../i18n';
 import { listen } from '../native';
 import { readablePath } from './filesNames';
 import { placePill, swipeAway } from '../ui/pill';
+import { jobMeta, jobPct, type PaceEvent } from './filesPace';
 
 export type QKind = 'copy' | 'move' | 'delete' | 'extract' | 'remote';
 /** What is needed to ask for a job again after a restart. */
@@ -33,9 +34,9 @@ export interface QJob {
   save?: Saved;
 }
 export interface QHost { mode(): 'one' | 'together'; events(): { addListener(ev: string, fn: (d: never) => void): unknown } | null }
-type Ev = { id: string; status: string; done?: number; total?: number; files?: number; ofFiles?: number; name?: string };
+type Ev = PaceEvent & { id: string; status: string; placed?: Record<string, string>; remaining?: string[] };
 /** `started`: its start() has returned; `cancelAsked`: Cancel was pressed (also before start returned); `timer`: the one wait for the engine to confirm a stop. */
-type Run = { job: QJob; pct: number; meta: string; started: boolean; cancelAsked: boolean; timer: ReturnType<typeof setTimeout> | null };
+type Run = { job: QJob; pct: number; meta: string; /** The file under way. */ name?: string; started: boolean; cancelAsked: boolean; timer: ReturnType<typeof setTimeout> | null };
 /** How long a cancelled job may stay running without the engine saying so before the queue lets it go. */
 const CANCEL_GRACE_MS = 5000;
 
@@ -80,8 +81,8 @@ export const snapshot = () => ({ running: [...running.values()], waiting: [...wa
 
 const onEv = (ev: Ev) => {
   const id = alias.get(ev.id) ?? ev.id; const r = running.get(id); if (!r) return;
-  if (ev.status === 'progress') { r.pct = ev.total ? Math.round(((ev.done ?? 0) / ev.total) * 100) : 0; r.meta = `${ev.name ?? ''} · ${formatBytes(ev.done ?? 0)}${ev.total ? ` / ${formatBytes(ev.total)}` : ''}${ev.ofFiles ? ` · ${localDigits(ev.files ?? 0)}/${localDigits(ev.ofFiles)}` : ''}`; heartbeat(); notify('progress', id); }
-  else if (ev.status === 'done' || ev.status === 'cancelled' || ev.status === 'failed') finish(id);
+  if (ev.status === 'progress') { r.pct = jobPct(ev); r.meta = jobMeta(ev); r.name = ev.name; heartbeat(); notify('progress', id); }
+  else if (ev.status === 'done' || ev.status === 'cancelled' || ev.status === 'failed') finish(ev.id, ev);
 };
 /** The engine listener is held while there is a job, and let go when there is none. */
 const sync = () => {
@@ -113,9 +114,11 @@ export const enqueue = (job: QJob, h0: QHost): 'running' | 'waiting' | 'duplicat
 export const adopt = (job: QJob, h0: QHost) => { if (running.has(job.id)) return; host = h0; running.set(job.id, { job, pct: 0, meta: '', started: true, cancelAsked: false, timer: null }); notify('list'); sync(); };
 /** `id` is a part of a running job (an extraction's move into place): its events and its end are the job's. */
 export const link = (partId: string, jobId: string) => { alias.set(partId, jobId); };
-export const progress = (id: string, pct: number, meta: string) => { const r = running.get(alias.get(id) ?? id); if (r) { r.pct = pct; r.meta = meta; notify('progress', r.job.id); } };
-export const finish = (id0: string) => {
+export const progress = (id: string, pct: number, meta: string, name?: string) => { const r = running.get(alias.get(id) ?? id); if (r) { r.pct = pct; r.meta = meta; r.name = name; notify('progress', r.job.id); } };
+/** `ev`: how it ended, when an event told it — a move's files take their places in the player's memory with them. */
+export const finish = (id0: string, ev?: Ev) => {
   const id = alias.get(id0) ?? id0; const r = running.get(id); if (!r) return; if (r.timer) { clearTimeout(r.timer); r.timer = null; } running.delete(id);
+  if (ev && r.job.kind === 'move' && id === id0) void import('../player/followFile').then((f) => f.moveEnded(ev, r.job.save?.paths ?? [], r.job.to ?? '')).catch(() => undefined);
   for (const [k, v] of [...alias]) if (v === id) alias.delete(k);
   notify('list'); pump(); sync();
 };
@@ -192,7 +195,7 @@ export function jobsSheet(mode: () => 'one' | 'together'): void {
       const j = r.job;
       out.push(h('div', { class: 'files-qrow running', 'data-id': j.id },
         h('div', { class: 'files-qmain' }, h('div', { class: 'files-qhead' }, icon(KIND_ICON[j.kind]), h('b', { class: 'files-qlabel', dir: 'auto' }, j.label.replace(/\s*(…|\.\.\.)$/, ''))), ...(j.what ? [h('span', { class: 'files-qwhat', dir: 'auto' }, j.what)] : []), line(t('filesJobFrom'), j.from), ...(j.to ? [line(t('filesJobTo'), j.to)] : []),
-          h('div', { class: 'files-job-bar' }, h('i', { style: { width: `${r.pct}%` } })), h('small', { class: 'src files-job-meta', dir: 'auto' }, r.meta),
+          h('div', { class: 'files-job-bar' }, h('i', { style: { width: `${r.pct}%` } })), h('small', { class: 'src files-job-meta' }, r.meta), h('small', { class: 'src files-job-name', dir: 'auto' }, r.name ?? ''),
         h('div', { class: 'files-qacts' }, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'btn tonal small files-qcancel', onclick: () => cancelRunning(j.id) }, icon('close'), t('cancel'))))));
     }
     if (rs.length) out.push(h('p', { class: 'hint files-qnote' }, icon('info'), h('span', null, t('filesJobsNoPause'))));
@@ -211,7 +214,7 @@ export function jobsSheet(mode: () => 'one' | 'together'): void {
   const off = subscribe((k, id) => {
     if (k === 'list') { draw(); return; }
     const r = running.get(id ?? ''); const el = id ? bars(id) : null; if (!r || !el) return;
-    (el.querySelector('.files-job-bar i') as HTMLElement).style.width = `${r.pct}%`; (el.querySelector('.files-job-meta') as HTMLElement).textContent = r.meta;
+    (el.querySelector('.files-job-bar i') as HTMLElement).style.width = `${r.pct}%`; (el.querySelector('.files-job-meta') as HTMLElement).textContent = r.meta; (el.querySelector('.files-job-name') as HTMLElement).textContent = r.name ?? '';
   });
   draw(); sh.body.append(list);
 }

@@ -52,7 +52,7 @@ const PC = { viewport: { width: 1280, height: 800 } };
 const PHONE = { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true };
 const T = {
   en: { scene: 'Scene', row: 'Animated background', motes: 'Motes', snow: 'Night snowfall', aurora: 'Aurora over a lake', off: 'Off', fallback: /could not be loaded here/, where: 'Where the background shows', tint: "Match the app's colours to the background", react: 'Reacts to the mouse' },
-  ar: { scene: 'مشهد', row: 'خلفيّةٌ متحرّكة', motes: 'الذرّاتُ السابحة', snow: 'ثلجُ الليل', aurora: 'شفقٌ فوقَ بحيرة', off: 'معطَّلة', fallback: /تعذّر تحميلُ محرّكِ المشاهد/, where: 'موضعُ ظهورِ الخلفيّة', tint: 'مواءمةُ ألوانِ التطبيقِ للخلفيّة', react: 'التفاعلُ مع الفأرة' },
+  ar: { scene: 'مشهد', row: 'الخلفية المتحركة', motes: 'ذرات متطايرة', snow: 'ثلج الليل', aurora: 'شفق فوق بحيرة', off: 'معطّلة', fallback: /تعذر تحميل محرك المشاهد/, where: 'مكان ظهور الخلفية', tint: 'مطابقة ألوان التطبيق للخلفية', react: 'التفاعل مع الفأرة' },
 }[LANG];
 
 /** In the page before anything runs: settings, the desktop bridge (or the phone's plugin), the counters (as animbg.cjs). */

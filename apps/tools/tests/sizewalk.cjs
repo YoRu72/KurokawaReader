@@ -54,12 +54,16 @@ const EXEMPT = [
 const PLAYER_SUBS = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while'];
 // (Every card of Settings, as the page lists them — GAP1 found ten never walked: AniList, Sync, Streaming, Library,
 // Appearance, Notifications, Battery, aria2, Anime, TV.)
-const SETTINGS = ['general', 'anilist', 'sync', 'episodes', 'streaming', 'library', 'appearance', 'notifications', 'downloads', 'connection', 'sounds', 'player', 'battery', 'sublangs', 'video', 'models', 'antivirus', 'privacy', 'aria2', 'addons', 'anime', 'tv', 'storage', 'backup', 'apps', 'updates', 'about'];
+const SETTINGS = ['general', 'anilist', 'sync', 'episodes', 'streaming', 'library', 'appearance', 'notifications', 'downloads', 'connection', 'sounds', 'player', 'battery', 'sublangs', 'video', 'models', 'antivirus', 'privacy', 'aria2', 'addons', 'anime', 'animeinfo', 'tv', 'storage', 'backup', 'apps', 'updates', 'about'];
 const VIEWS = [
-  ['downloads', '#/'], ['downloads-task', '#/task/a'], ['downloads-add', '#/add'], ['search', '#/search?q=glass'], ['addons', '#/addons'],
+  // (The Add sheet is asked for over the page in front: walked right after the downloads, so it stands over them.)
+  ['downloads', '#/'], ['downloads-add', '#/add'], ['downloads-task', '#/task/a'], ['search', '#/search?q=glass'], ['addons', '#/addons'],
   ['anime-discover', '#/anime?tab=discover'], ['anime-search', '#/anime?tab=search'], ['anime-schedule', '#/anime?tab=schedule'], ['anime-season', '#/anime?tab=season'], ['anime-entry', '#/anime/101'], ['anime-studio', '#/anime/studio/7?name=Studio%20Seven'],
   ['subs', '#/subs'], ['subs-q', '#/subs?q=glass'],
   ['tv-discover', '#/tv?tab=discover'], ['tv-browse', '#/tv?tab=browse'], ['tv-schedule', '#/tv?tab=schedule'], ['tv-search', '#/tv?tab=search&q=glass'], ['tv-watchlist', '#/tv?tab=watchlist'], ['tv-title', '#/tv/series/tt3000001'], ['tv-movie', '#/tv/movie/tt3100007'],
+  // (The phone's ways between places: the search of the whole app, a place held in the bar, the bar's arrangement.)
+  ['find', '#/find'], ['find-words', '#/find?q=an'], ['nav>held', '#/', `document.querySelector('.bottom-nav [data-dest="anime"]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`],
+  ['nav>bar', '#/', `(async () => { document.querySelector('.nav-more')?.click(); await new Promise((r) => setTimeout(r, 600)); document.querySelector('.nav-menu-edit')?.click(); })()`],
   ['videos', '#/videos'], ['files', '#/files'], ['screen', '#/screen'], ['capture', '#/capture'], ['capture-link', '#/capture?link=' + encodeURIComponent('https://sky.walk.test/profile/mira.walk.test/post/p1')], ['battery', '#/battery'], ['courses', '#/courses'],
   // (Every section of Settings, one page at a time on a phone too, and the Player section's sub-groups each a page of
   // its own: #/settings/player/<sub>.)
@@ -80,7 +84,8 @@ function audit(cfg) {
   const add = (rule, e, info) => out.push({ rule, ctl: sig(e), info: (info || '') + (cfg.dom ? ' DOM ' + (e.parentElement || e).outerHTML.replace(/\s+/g, ' ').slice(0, 260) : '') });
   const sig = (e) => { let s = e.tagName.toLowerCase(); const c = [...e.classList].slice(0, 3).join('.'); if (c) s += '.' + c; if (e.id) s += '#' + e.id; const tx = ((e.getAttribute && (e.getAttribute('aria-label') || e.getAttribute('title'))) || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40); return s + (tx ? ` «${tx}»` : ''); };
   const cs = (e, p) => getComputedStyle(e, p);
-  const shown = (e) => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; for (let a = e; a && a !== document.documentElement; a = a.parentElement) { const s = cs(a); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0 || a.hidden || a.inert) return false; if (a.parentElement && a.parentElement.tagName === 'DETAILS' && !a.parentElement.open && a.tagName !== 'SUMMARY') return false; } return true; };
+  // (Clipped away whole — the arrows a list shows only to the keyboard and a screen reader —: nothing to see or to touch.)
+  const shown = (e) => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; for (let a = e; a && a !== document.documentElement; a = a.parentElement) { const s = cs(a); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0 || s.clipPath === 'inset(50%)' || a.hidden || a.inert) return false; if (a.parentElement && a.parentElement.tagName === 'DETAILS' && !a.parentElement.open && a.tagName !== 'SUMMARY') return false; } return true; };
   const all = [...document.body.querySelectorAll('*')].filter((e) => !e.closest('svg') || e.tagName === 'svg').filter(shown);
   // ---- controls
   const SEL = 'button, a[href], select, textarea, input, summary, [role=button], [role=tab], [role=switch], [role=slider], [role=menuitem], [role=option], [role=link], [role=checkbox], [role=radio], [tabindex]:not([tabindex="-1"])';
@@ -101,21 +106,29 @@ function audit(cfg) {
   const awayFrom = (t) => { const r = t.getBoundingClientRect(); for (let a = t.parentElement; a && a !== document.body; a = a.parentElement) { const s = cs(a); if (/(auto|scroll)/.test(s.overflowY) && a.scrollHeight > a.clientHeight + 1) { const b = a.getBoundingClientRect(); if (r.top >= b.bottom - 1 || r.bottom <= b.top + 1) return a; } } return null; };
   const live = ctls.filter(({ t }) => !clipX(t) && (!top || top.contains(t)) && !covered(t) && (!cfg.scope || !!t.closest(cfg.scope))); // (cfg.scope: gapcheck.cjs audits one floating surface by itself)
   // 1 size
-  for (const { e, t } of live) { if (inlineLink(e) || e.matches('input[type=range]') && false) continue; const r = t.getBoundingClientRect(); const hb = hit(t); const w = Math.max(r.width, hb.w), h = Math.max(r.height, hb.h); const tgt = e.matches('input[type=range]') ? { w, h: Math.max(h, 0) } : { w, h }; if (tgt.w < min - 0.5 || tgt.h < min - 0.5) add('size', t, `${Math.round(tgt.w)}x${Math.round(tgt.h)} < ${min}`); }
+  // (A line between two panes is thin by nature: dragged with a mouse, or moved with the arrow keys.)
+  for (const { e, t } of live) { if (inlineLink(e) || e.matches('[role=separator][tabindex]') || e.matches('input[type=range]') && false) continue; const r = t.getBoundingClientRect(); const hb = hit(t); const w = Math.max(r.width, hb.w), h = Math.max(r.height, hb.h); const tgt = e.matches('input[type=range]') ? { w, h: Math.max(h, 0) } : { w, h }; if (tgt.w < min - 0.5 || tgt.h < min - 0.5) add('size', t, `${Math.round(tgt.w)}x${Math.round(tgt.h)} < ${min}`); }
   // 2 touch / overlap / stagger — every pair of controls side by side or stacked (border boxes within 24 px in one axis and
   // overlapping in the other) keeps at least 8 px between them: a rounded pill that kisses its neighbour touches. A corner
   // to corner pair keeps 4 px. Two boxes that cross are an «overlap». Controls stacked in one row (.row, .switch-row,
   // .field) share their start or their end edge: more than 2 px off is a «stagger». Made to join, so skipped: the controls
   // of one declared group (SEG — a segmented control, tabs, the menu — or an explicit .kt-join, e.g. an input with its
-  // attached button), and two rows of one list (ROWLIKE: a whole row is the target, a divider parts them).
-  const SEG = '.seg, .segmented, [role=tablist], .bottom-nav, .nav-rail, .pill-nav, .tabs, .kt-join';
-  const ROWLIKE = 'label.row, label.switch-row, .switch-row, [role=menuitem], [role=menuitemradio], [role=option], .list-row';
+  // attached button; on a phone a page's second choices, «Week | Month» and «All | Yours», one pill each), and two rows of
+  // one list (ROWLIKE: a whole row is the target, a divider parts them).
+  const SEG = '.seg, .segmented, [role=tablist], .bottom-nav, .nav-rail, .pill-nav, .tabs, .kt-join, html:not(.pc) .sched-bar > .rc-views, html:not(.pc) .joined';
+  const ROWLIKE = 'label.row, label.switch-row, .switch-row, button.row, [role=menuitem], [role=menuitemradio], [role=option], .list-row, .fx-card > .fx-row > .fx-row-main';
+  // (A phone's Settings: a choice is its whole row — its button lies over the row, edge on edge —, and About's ways out
+  // are rows from side to side. Only a button that fills its row is one: a smaller one in it keeps the 8 px.)
+  const wholeRow = (t) => { const pick = t.matches('.pick-btn'); const p = pick ? t.closest('.row') : t.matches('.about-acts > .btn') ? t.parentElement : null; if (!p) return false; const a = t.getBoundingClientRect(), b = p.getBoundingClientRect(); const eq = (x, y) => Math.abs(x - y) <= 1; return eq(a.left, b.left) && eq(a.right, b.right) && (!pick || (eq(a.top, b.top) && eq(a.bottom, b.bottom))); };
   // (A card that is one big button may carry its own corner actions laid on top of it — a theme card's «Customise» and
   // «Download pictures» —: declared here, such a button inside the box it is laid on is not an overlap.)
-  const OVERLAY = '.tg-edit, .tg-act';
+  const OVERLAY = '.tg-edit, .tg-act, .cover-edit';
+  // (An entry's banner is the backdrop of its head: the row with the cover and the title is laid over its faded lower
+  // part (.anime-head-row's negative margin), above it for a touch. Nothing else may cross the banner.)
+  const backdrop = (P, Q) => P.matches('.anime-head > img.anime-banner') && !!Q.closest('.anime-head-row') && Q.closest('.anime-head') === P.parentElement;
   const inside = (P, Q) => Q.left >= P.left - 0.5 && Q.right <= P.right + 0.5 && Q.top >= P.top - 0.5 && Q.bottom <= P.bottom + 0.5;
   const GAP = 8, NEAR = 24; const r1 = (x) => Math.round(x * 10) / 10;
-  const meta = live.map(({ t }) => ({ t, R: t.getBoundingClientRect(), clipped: edgeClipped(t), away: awayFrom(t), fixed: fixedOf(t), seg: t.closest(SEG), row: t.matches(ROWLIKE), line: t.parentElement && t.parentElement.closest('.row, .switch-row, .field') }));
+  const meta = live.map(({ t }) => ({ t, R: t.getBoundingClientRect(), clipped: edgeClipped(t), away: awayFrom(t), fixed: fixedOf(t), seg: t.closest(SEG), row: t.matches(ROWLIKE) || wholeRow(t), line: t.parentElement && t.parentElement.closest('.row, .switch-row, .field') }));
   // (A stack is one control per line: a control with a neighbour beside it in the same box is part of a flow — a wrapped
   // row of buttons — and its edges are the flow's business, not a stagger.)
   const alone = (m) => !meta.some((o) => o !== m && o.t.parentElement === m.t.parentElement && Math.max(o.R.top - m.R.bottom, m.R.top - o.R.bottom) < 0);
@@ -123,7 +136,7 @@ function audit(cfg) {
   for (let i = 0; i < meta.length; i++) for (let j = i + 1; j < meta.length; j++) {
     const ma = meta[i], mb = meta[j]; const a = ma.t, b = mb.t; if (a.contains(b) || b.contains(a)) continue; if (ma.clipped || mb.clipped) continue; const aw = ma.away, bw = mb.away; if ((aw && !aw.contains(b)) || (bw && !bw.contains(a))) continue; const fa = ma.fixed, fb = mb.fixed; if (fa !== fb && (stuck(fa) || stuck(fb))) continue; if (fa !== fb && (!fa || !fb || !(fa.contains(fb) || fb.contains(fa)))) { if (!!fa !== !!fb) continue; }
     if (ma.seg && ma.seg === mb.seg) continue; if (ma.row && mb.row) continue;
-    const A = ma.R, B = mb.R; if ((b.matches(OVERLAY) && inside(A, B)) || (a.matches(OVERLAY) && inside(B, A))) continue; const gx = Math.max(B.left - A.right, A.left - B.right), gy = Math.max(B.top - A.bottom, A.top - B.bottom);
+    const A = ma.R, B = mb.R; if (backdrop(a, b) || backdrop(b, a)) continue; if ((b.matches(OVERLAY) && inside(A, B)) || (a.matches(OVERLAY) && inside(B, A))) continue; const gx = Math.max(B.left - A.right, A.left - B.right), gy = Math.max(B.top - A.bottom, A.top - B.bottom);
     if (gx < -0.5 && gy < -0.5) { add('overlap', b, `overlaps ${sig(a)} (in ${nca(a, b)})`); continue; }
     if (gy < 0 && gx < NEAR) { if (gx < GAP - 0.01) add('touch', b, `gap ${r1(Math.max(gx, 0))} px beside ${sig(a)} (in ${nca(a, b)})`); }
     else if (gx < 0 && gy < NEAR) { if (gy < GAP - 0.01) add('touch', b, `gap ${r1(Math.max(gy, 0))} px over/under ${sig(a)} (in ${nca(a, b)})`);
@@ -173,7 +186,7 @@ function audit(cfg) {
     const K = (k) => !cfg.kinds || cfg.kinds.includes(k); const pcMode = min <= 40; const vh = innerHeight; const R0 = (x) => Math.round(x);
     const inScope = (e) => (!cfg.scope || !!e.closest(cfg.scope)) && (!top || top.contains(e));
     const txt1 = (e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
-    const colorOf = (c) => { let m = /^rgba?\(([^)]+)\)/.exec(c || ''); if (m) { const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; } m = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)/.exec(c || ''); if (m) return [+m[1] * 255, +m[2] * 255, +m[3] * 255, m[4] !== undefined ? +m[4] : 1]; return null; };
+    const colorOf = (c) => { let m = /^rgba?\(([^)]+)\)/.exec(c || ''); if (m) { const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; } m = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)/.exec(c || ''); if (m) return [+m[1] * 255, +m[2] * 255, +m[3] * 255, m[4] !== undefined ? +m[4] : 1]; m = /^oklab\(([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)/.exec(c || ''); /* (What the browser says while a colour goes over into one of color-mix: read as nothing, a filled button had no ground.) */ if (m) { const [L, a, b] = [+m[1], +m[2], +m[3]], l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, k = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, q = (L - 0.0894841775 * a - 1.291485548 * b) ** 3; return [...[4.0767416621 * l - 3.3077115913 * k + 0.2309699292 * q, -1.2684380046 * l + 2.6097574011 * k - 0.3413193965 * q, -0.0041960863 * l - 0.7034186147 * k + 1.707614701 * q].map((v) => { const x = Math.min(1, Math.max(0, v)); return 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055); }), m[4] !== undefined ? +m[4] : 1]; } return null; };
     const alphaOf = (c) => (colorOf(c) || [0, 0, 0, 0])[3];
     const ownText = (e) => [...e.childNodes].some((n) => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.textContent));
     // (clipped away: a folded group's content, a slide scrolled out of its box — nothing of it on the screen)
@@ -246,7 +259,9 @@ function audit(cfg) {
       if (!inScope(row) || !row.matches('.sheet-body .row, .settings-view .card .row, .kt-set-rows > .row') || row.matches('.switch-row')) continue; const lab = row.firstElementChild; const ctl = row.lastElementChild; if (!lab || !ctl || lab === ctl || !shown(lab) || !shown(ctl) || !(lab.textContent || '').trim()) continue;
       const a3 = lab.getBoundingClientRect(), c3 = ctl.getBoundingClientRect(); const sameLine = Math.min(a3.bottom, c3.bottom) - Math.max(a3.top, c3.top) > 0; if (!sameLine) continue;
       const d = Math.abs((a3.top + a3.bottom) / 2 - (c3.top + c3.bottom) / 2); if (d > 4) add('row-misaligned', ctl, `not centred with «${(lab.textContent || '').trim().slice(0, 24)}»: ${r1(d)} px off`);
-      const e3 = rtl ? c3.left : c3.right; const p3 = row.parentElement; (ends.get(p3) || ends.set(p3, []).get(p3)).push({ ctl, e3, lab: (lab.textContent || '').trim().slice(0, 20) }); }
+      // (A button laid over its whole row ends where its content does: inside its own padding.)
+      const r3 = row.getBoundingClientRect(), over = Math.abs(c3.left - r3.left) <= 1 && Math.abs(c3.right - r3.right) <= 1, pad = over ? parseFloat(cs(ctl).paddingInlineEnd) || 0 : 0;
+      const e3 = rtl ? c3.left + pad : c3.right - pad; const p3 = row.parentElement; (ends.get(p3) || ends.set(p3, []).get(p3)).push({ ctl, e3, lab: (lab.textContent || '').trim().slice(0, 20) }); }
       for (const [, xs] of ends) { if (xs.length < 2) continue; const cnt = new Map(); for (const x of xs) { const k = Math.round(x.e3); cnt.set(k, (cnt.get(k) || 0) + 1); } const mode = [...cnt].sort((u, v) => v[1] - u[1])[0][0]; for (const x of xs) if (Math.abs(x.e3 - mode) > 2) add('row-misaligned', x.ctl, `row «${x.lab}»: its control ends ${r1(Math.abs(x.e3 - mode))} px from the other rows' end edge`); } }
     // contrast: text 4.5:1 (3:1 large or bold-large), icons of controls 3:1, over the colours really under them, dark and light
     if (K('contrast')) {
@@ -308,17 +323,24 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const DEAD_VIEWS = ['downloads', 'downloads-add', 'search', 'addons', 'tv-discover', 'tv-browse', 'anime-discover', 'anime-search', 'subs', 'capture', 'videos', 'settings-general', 'settings'];
 const DEAD_SKIP = /delete|remove|clear|reset|forget|erase|wipe|restore|uninstall|quit|exit|sign out|log out|حذف|إزالة|مسح|نسيان|إعادة ضبط|استعادة/i;
 const STATE = () => { const q = (s) => document.querySelectorAll(s).length; return [location.hash, document.body.innerHTML.length, q('[aria-pressed="true"]'), q('[aria-expanded="true"]'), q('.on'), q('.sheet, [role=dialog], .menu, .popover'), q('.toast, .snackbar, [role=status]:not(.kc-grid-skel):not(.kc-rows)'), document.activeElement && document.activeElement.tagName, document.querySelectorAll('input:checked').length].join('|'); };
+// (A page left is kept as it was — main.ts —, with the marks of an earlier pass on its buttons: each pass marks its own.)
+let passes = 0;
 async function deadPass(p, name, hash, record) {
-  const labels = await p.evaluate((skipSrc) => { const skip = new RegExp(skipSrc, 'i'); const out = []; const shownEl = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }; document.querySelectorAll('button:not([disabled]):not([aria-disabled=true])').forEach((e, i) => { if (!shownEl(e) || e.closest('.nav-rail, .bottom-nav, .rail, .scrim, .sheet') || e.type === 'file') return; const l = (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40); if (skip.test(l) || /^(download|add|save|ok)/i.test(l) && false) return; e.dataset.swIdx = String(i); out.push({ i, l }); }); return out.slice(0, 14); }, DEAD_SKIP.source);
+  const pass = `${++passes}:`;
+  const labels = await p.evaluate(([skipSrc, pass]) => { const skip = new RegExp(skipSrc, 'i'); const out = []; const shownEl = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }; document.querySelectorAll('button:not([disabled]):not([aria-disabled=true])').forEach((e, i) => { if (!shownEl(e) || e.closest('.nav-rail, .bottom-nav, .rail, .scrim, .sheet') || e.type === 'file') return; if (e.parentElement?.matches('.chips, .tabline, .segmented, [role=tablist]') && e.matches('[aria-pressed=true], [aria-selected=true]')) return; /* (the one already chosen of several: pressed again it stays chosen) */ const l = (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40); if (skip.test(l) || /^(download|add|save|ok)/i.test(l) && false) return; e.dataset.swIdx = pass + i; out.push({ i, l }); }); return out.slice(0, 14); }, [DEAD_SKIP.source, pass]);
   for (const { i, l } of labels) {
     // (A click that opens the system's file chooser changes nothing in the page: the chooser itself is the change.)
     let chose = false; const onChooser = (fc) => { chose = true; void fc.setFiles([]).catch(() => undefined); }; p.on('filechooser', onChooser);
-    const before = await p.evaluate(STATE); const ok = await p.evaluate((i) => { const e = document.querySelector(`[data-sw-idx="${i}"]`); if (!e) return false; e.scrollIntoView({ block: 'center' }); e.click(); return true; }, i); if (!ok) continue; await wait(450);
+    const before = await p.evaluate(STATE); const ok = await p.evaluate((i) => { const e = document.querySelector(`[data-sw-idx="${i}"]`); if (!e) return false; e.scrollIntoView({ block: 'center' }); e.click(); return true; }, pass + i); if (!ok) continue; await wait(450);
     const after = await p.evaluate(STATE); const same = before === after && !chose; p.off('filechooser', onChooser);
     if (same) record({ rule: 'dead', ctl: `button «${l}»`, info: 'a click changed nothing (no state, route, sheet or toast)' });
+    // (A sheet takes the first Escape for itself: what was begun on the page under it — a selection — is let go by a second.)
+    const over = await p.evaluate(() => !!document.querySelector('.sheet'));
     await p.keyboard.press('Escape'); await wait(150); await p.evaluate(() => document.querySelectorAll('.scrim, .sheet-scrim').forEach((x) => x.click())); await wait(150);
+    if (over) { await p.keyboard.press('Escape'); await wait(150); }
     if ((await p.evaluate(() => location.hash)) !== hash) { await p.evaluate((h) => { location.hash = h; }, hash); await wait(1200); }
   }
+  await p.evaluate(() => window.__swTasksBack?.());
 }
 async function open(br, pl, lang, theme) {
   const P = PLATS[pl]; const ctx = await br.newContext(P.pc ? { viewport: { width: P.w, height: P.h } } : { viewport: { width: P.w, height: P.h }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
@@ -334,11 +356,16 @@ async function open(br, pl, lang, theme) {
   const tasks = (() => { const now = Date.now(); const mk = (id, name, state, extra = {}) => ({ id, kind: 'http', name, source: { url: `https://files.example/${id}` }, dir: '/downloads', state, done: 0, total: 0, downSpeed: 0, upSpeed: 0, files: [], addedAt: now - 60e3, engine: 'native', ...extra }); return [mk('a', 'glass-harbour-s01e01.mkv', 'downloading', { done: 4e8, total: 1e9, downSpeed: 2.5e6 }), mk('b', 'orbit.mp4', 'paused', { done: 1e8, total: 5e8, paused: true }), mk('c', 'a-very-long-file-name-that-keeps-going-and-going-for-a-while-longer-than-a-line.mkv', 'done', { done: 7e8, total: 7e8, doneAt: now }), mk('d', 'broken.zip', 'error', { error: 'connection reset' })]; })();
   await ctx.addInitScript(({ lang, theme, pc, tasks, menu }) => {
     if (!sessionStorage.getItem('sw-init')) { sessionStorage.setItem('sw-init', '1'); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv', 'player', 'files', 'video', 'subtitles'], lang, uiMode: theme, navOrder: ['downloads'], menuStyle: menu === 'rail' ? 'rail' : undefined })); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.tv.tab', 'discover'); localStorage.setItem('kt.anime.tab', 'discover'); localStorage.setItem('kt.firstrun', '1'); }
-    const subs = new Set(); const api = { list: async () => (pc ? tasks.map((x) => ({ ...x })) : { tasks: tasks.map((x) => ({ ...x })) }), defaultDir: async () => (pc ? '/home/walk/Downloads' : { dir: '/storage/emulated/0/Download/Kurokawa' }), pickDir: async () => (pc ? '/home/walk/Other' : { dir: '/x' }), freeSpace: async () => 5e11 };
+    // (Pause and resume do as a shell does — the download's state changes and the page is told —, so a button that asks for
+    // it is seen to work, and one that does not is a finding; the downloads as they began are put back after the clicks.)
+    const subs = new Set(); const first = tasks.map((x) => ({ ...x })); const copy = () => tasks.map((x) => ({ ...x })); const tell = () => { for (const cb of subs) cb(pc ? copy() : { tasks: copy() }); };
+    const turn = (paused) => async (a) => { const x = tasks.find((y) => y.id === (typeof a === 'string' ? a : a.id)); if (x) Object.assign(x, { state: paused ? 'paused' : 'downloading', paused, downSpeed: 0 }); tell(); return {}; };
+    window.__swTasksBack = () => { tasks.splice(0, tasks.length, ...first.map((x) => ({ ...x }))); tell(); };
+    const api = { list: async () => (pc ? copy() : { tasks: copy() }), pause: turn(true), resume: turn(false), defaultDir: async () => (pc ? '/home/walk/Downloads' : { dir: '/storage/emulated/0/Download/Kurokawa' }), pickDir: async () => (pc ? '/home/walk/Other' : { dir: '/x' }), freeSpace: async () => 5e11 };
     // (A listener of the stub shell — onBattery, onX… — hands back its «stop» at once, as the real shell does: an async stub
     // made the Battery view's dispose throw, and every Settings view walked after it was the crash screen, audited empty.)
     if (pc) { const bridge = { platform: 'desktop', available: true, os: 'linux', ...api, onTasks: (cb) => { subs.add(cb); cb(tasks.map((x) => ({ ...x }))); return () => subs.delete(cb); }, on: () => () => {} }; window.kurokawaTools = new Proxy(bridge, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : /^on[A-Z]/.test(String(k)) ? () => () => {} : async () => undefined) }); }
-    else { api.addListener = async () => ({ remove() {} }); const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'httpRequest' ? undefined : async () => ({})) }); window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] }; }
+    else { api.addListener = async (ev, cb) => { if (ev === 'tasksChanged') subs.add(cb); return { remove() { subs.delete(cb); } }; }; const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'httpRequest' ? undefined : async () => ({})) }); window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] }; }
   }, { lang, theme, pc: P.pc, tasks, menu: MENU });
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message + ' @ ' + String(e.stack).split('\n').slice(1,3).join(' ').replace(/https?:[^ ]*\//g,'')));
   return { ctx, p };

@@ -1,13 +1,13 @@
 // Parental controls of a profile (local only): a parent PIN (salted and hashed as the profile PIN is, its own five tries
-// then a wait), the places of the bar hidden until it is entered, and a daily watch-time limit — the seconds a video
-// plays are counted per profile per day; once the limit is reached the player closes and stays locked until the parent
+// then a wait), the places of the bar hidden until it is entered, and a daily limit — the seconds a video plays or manga
+// is read are counted per profile per day; once the limit is reached both close and stay locked until the parent
 // PIN is entered (for the rest of that day) or the day changes.
 import { hashPin, validPin, PIN_TRIES, PIN_WAIT_MS, type PinAnswer } from './profiles';
 import { PARENTAL_KEY, PARENTAL_OPEN, ruleOf, type ParentalRule } from './parentalGate';
 export { ruleOf, lockedPlaces, isOpen } from './parentalGate';
 
 const all = (): Record<string, ParentalRule> => { try { return (JSON.parse(localStorage.getItem(PARENTAL_KEY) ?? '{}') as Record<string, ParentalRule>) ?? {}; } catch { return {}; } };
-const putAll = (m: Record<string, ParentalRule>) => { try { if (Object.keys(m).length) localStorage.setItem(PARENTAL_KEY, JSON.stringify(m)); else localStorage.removeItem(PARENTAL_KEY); } catch { /* full */ } };
+const putAll = (m: Record<string, ParentalRule>) => { try { if (Object.keys(m).length) localStorage.setItem(PARENTAL_KEY, JSON.stringify(m)); else localStorage.removeItem(PARENTAL_KEY); } catch { /* full */ } try { window.dispatchEvent(new Event('kt-parental')); } catch { /* no page */ } };
 /** The choices a rule can hold: the daily limits offered (minutes; 0 none). */
 export const LIMITS = [0, 30, 60, 90, 120, 180, 240] as const;
 const cleanTabs = (l: unknown): string[] => (Array.isArray(l) ? [...new Set(l.filter((x): x is string => typeof x === 'string' && /^[a-z]{2,12}$/.test(x) && x !== 'settings'))] : []);
@@ -58,6 +58,11 @@ export function timeUp(id: string, now = new Date()): boolean { const r = ruleOf
 export function addPlay(id: string, seconds: number, now = new Date()): boolean {
   const r = ruleOf(id); if (!r?.limit) return false; const c = curfewOf(id, now); if (c.unlocked) return false;
   c.seconds += seconds; saveCurfew(id, c); return c.seconds >= r.limit * 60;
+}
+/** The day's time runs while `runs` says so, a second at a time; `up` when it is used up, or was already. Answers how to stop counting. */
+export function countTime(id: string, runs: () => boolean, up: () => void): () => void {
+  if (!ruleOf(id)?.limit) return () => undefined; if (timeUp(id)) { const now = setTimeout(up, 0); return () => clearTimeout(now); }
+  const timer = setInterval(() => { if (runs() && addPlay(id, 1)) { clearInterval(timer); up(); } }, 1000); return () => clearInterval(timer);
 }
 /** The rest of today unlocked (the parent PIN entered at the lock). */
 export function unlockToday(id: string, now = new Date()): void { const c = curfewOf(id, now); saveCurfew(id, { ...c, unlocked: true }); }

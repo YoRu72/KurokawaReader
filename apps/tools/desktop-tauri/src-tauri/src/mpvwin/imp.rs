@@ -1076,6 +1076,17 @@ pub fn mpv_box(app: &AppHandle, o: &Value) -> Result<(), String> {
     if let Ok(mut b) = BOX.lock() {
         *b = Some(place);
     }
+    // (The player's own picture taken to the window's corner while the app is browsed, and back under the page.)
+    if let Some(corner) = o.get("corner").and_then(|v| v.as_bool()) {
+        let changed = STATE.lock().ok().and_then(|mut g| g.session.as_mut().filter(|s| !s.separate).map(|s| std::mem::replace(&mut s.boxed, corner) != corner)).unwrap_or(false);
+        if changed {
+            see_through(app);
+            if !corner {
+                wnd::clear_box(app);
+                return position_embedded_mpv_child(app, LAST_GEOM.lock().ok().and_then(|g| *g));
+            }
+        }
+    }
     if !session_boxed() {
         return Ok(());
     }

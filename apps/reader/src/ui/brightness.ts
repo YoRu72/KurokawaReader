@@ -3,7 +3,7 @@
 import { getSettings, updateSettings } from '../settings';
 import { canDeviceBrightness, getDeviceBrightness, setDeviceBrightness } from '../native';
 import { h } from './dom';
-import { t, localDigits } from '../i18n';
+import { t, formatPercent } from '../i18n';
 import { onPhone } from '../platform';
 
 export function attachEdgeBrightness(area: HTMLElement): () => void {
@@ -13,7 +13,7 @@ export function attachEdgeBrightness(area: HTMLElement): () => void {
   let hud: HTMLElement | null = null; let hideT = 0;
   const show = (v: number) => {
     if (!hud) { hud = h('div', { class: 'brightness-hud' }); document.body.appendChild(hud); }
-    hud.textContent = `${t('brightness')} ${localDigits(Math.round(device ? v * 100 : (1 - v / 0.7) * 100))}%`;
+    hud.textContent = `${t('brightness')} ${formatPercent(Math.round(device ? v * 100 : (1 - v / 0.7) * 100))}`;
     hud.classList.add('on');
     window.clearTimeout(hideT); hideT = window.setTimeout(() => hud?.classList.remove('on'), 900);
   };

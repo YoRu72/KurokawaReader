@@ -33,8 +33,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       ok('like: sent, pressed', muts(/ToggleLikeV2/) === 1 && (await lk.getAttribute('aria-pressed')) === 'true');
       await p.click('.apa-card .apa-bar > button:last-child'); await p.fill('.apa-write input', 'A made-up reply'); await p.press('.apa-write input', 'Enter'); await sleep(900);
       ok('reply: sent, shown', mock.state.replies.length === 1 && /A made-up reply/.test(await p.$eval('.apa-feed', (e) => e.innerText)));
-      await p.click('.apa-scopes .chip >> nth=2'); await p.waitForFunction(() => /tama_river|hoshi_note|orbit_cat/.test(document.querySelector('.apa-feed')?.innerText || ''));
+      mock.state.actPages = 3; await p.click('.apa-scopes .chip >> nth=2'); await p.waitForFunction(() => /tama_river|hoshi_note|orbit_cat/.test(document.querySelector('.apa-feed')?.innerText || ''));
       ok('Global: others\' activity', true);
+      // (Load more, AniList away for a moment: the next try asks for the same page, none left out.)
+      await p.waitForSelector('.apa-more:not([hidden])', { timeout: 60000 });
+      mock.state.mode = 'down'; await p.click('.apa-more'); await p.waitForFunction(() => document.querySelector('.apa-more')?.hasAttribute('disabled') === false, null, { timeout: 60000 }); mock.state.mode = 'ok';
+      for (const n of [2, 3]) { await p.click('.apa-more'); await p.waitForFunction((k) => new RegExp(`A post of page ${k}`).test(document.querySelector('.apa-feed').innerText), n, { timeout: 20000 }).catch(() => undefined); }
+      const got = await p.$eval('.apa-feed', (e) => [2, 3].filter((k) => e.innerText.includes(`A post of page ${k}`))); ok('Load more after a failure: the page that failed is asked again', got.join() === '2,3', got); mock.state.actPages = 1;
       // ---- social
       await p.click('.ap-tab[data-sec=social]'); await p.waitForSelector('.ap-user-row');
       const tabs = await p.$$eval('.aps-tabs .chip', (x) => x.map((b) => b.innerText.replace(/\s+/g, ' ')));

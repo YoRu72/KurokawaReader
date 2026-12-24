@@ -85,6 +85,13 @@ export interface OtherHandler {
 
 export type Handler = FlowHandler | PdfHandler | OtherHandler;
 
+/** Percent-decode a link's path or fragment without ever throwing: each run of valid escapes is decoded, and a
+ *  bare "%" (a file named "50%.xhtml", written unescaped as books often do) is kept as it is. */
+export function safeDecode(s: string): string {
+  if (!s.includes('%')) return s;
+  return s.replace(/(?:%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return m; } });
+}
+
 export function titleFromFileName(name: string): string {
   return name.replace(/\.[a-z0-9]+$/i, '').replace(/[_]+/g, ' ').trim() || name;
 }
@@ -137,6 +144,16 @@ function normTable(): string[] {
 }
 const isLetter = (c: string) => /\p{L}/u.test(c);
 const isSpace = (code: number) => code === 32 || (code >= 9 && code <= 13) || code === 0xa0 || code === 0x1680 || (code >= 0x2000 && code <= 0x200a) || code === 0x2028 || code === 0x2029 || code === 0x202f || code === 0x205f || code === 0x3000 || code === 0xfeff;
+
+/** The words on both sides of what a search found, about `reach` letters each way: cut between two words, with «…» only
+ *  where something was left out. */
+export function wordsAround(before: string, after: string, reach = 60): { before: string; after: string } {
+  const flat = (x: string) => x.replace(/\s+/g, ' ');
+  let b = before.slice(-reach); if (before.length > reach) b = `… ${b.slice(b.indexOf(' ') + 1).trimStart()}`;
+  const end = after.lastIndexOf(' ', reach);
+  const a = after.length > reach ? `${after.slice(0, end > 0 ? end : reach).trimEnd()} …` : after.trimEnd();
+  return { before: flat(b).trimStart(), after: flat(a) };
+}
 
 /** Normalise text for search: case-fold, strip Arabic diacritics and tatweel,
  *  unify alef/yaa/taa-marbuta variants. Returns the string and a map from

@@ -136,9 +136,11 @@ const prev = G.shiftMonth(Y, M, -1); const next = G.shiftMonth(Y, M, 1);
     const { ctx, p, errs } = await open('en', { width: 390, height: 844 });
     await p.goto(base + '#/tv?tab=schedule'); await p.waitForSelector('.rc-views .chip', { timeout: 20000 });
     ok('en: the week list by default, with Week and Month', await p.$('.tv-sched') && (await p.$$eval('.rc-views .chip', (x) => x.map((y) => y.textContent))).join() === 'Week,Month');
-    mazeAsked = 0; await chipBy(p, '.rc-views', 'Month'); const up = await settle(p);
+    await chipBy(p, '.rc-views', 'Month'); const up = await settle(p);
     ok('en: «Month» shows the month calendar', up && (await p.evaluate(() => localStorage.getItem('kt.cal.view'))) === 'month');
-    ok('en: the schedule service asked for each day of the month, two lists a day', mazeAsked === 2 * new Date(Y, M + 1, 0).getDate(), mazeAsked);
+    // (Counted from the week's own seven days on, some of which may still be on their way: a day the week asks for is not asked for again.)
+    const had = Array.from({ length: 7 }, (_, i) => new Date(Date.now() + i * 86400_000).toISOString().slice(0, 7)).filter((d) => d === `${Y}-${String(M + 1).padStart(2, '0')}`).length;
+    ok('en: the schedule service asked once for each day of the week and the month, two lists a day', mazeAsked === 2 * (7 + new Date(Y, M + 1, 0).getDate() - had), [mazeAsked, had]);
     const g = await p.evaluate(() => { const days = [...document.querySelectorAll('.rc-day[data-day]')]; const r = days.map((d) => d.getBoundingClientRect()); const t = document.querySelector('.rc-day.today'); return { cols: new Set(r.map((x) => Math.round(x.left))).size, minW: Math.min(...r.map((x) => x.width)), minH: Math.min(...r.map((x) => x.height)), today: t?.dataset.day, cur: t?.getAttribute('aria-current'), wd: document.querySelector('.rc-wd').textContent, wide: document.querySelector('.rc').classList.contains('wide'), title: document.querySelector('.rc-head h2').textContent, todayOff: document.querySelector('.rc-today').disabled, overflow: document.documentElement.scrollWidth > innerWidth }; });
     ok('en: seven columns, cells at least 44 wide and 48 tall, no sideways scroll', g.cols === 7 && g.minW >= 44 && g.minH >= 48 && !g.overflow, g);
     ok('en: today marked, «Today» off in this month, the week from Sunday, posters in cells', g.today === key(now.getDate()) && g.cur === 'date' && g.todayOff && /^Sun/.test(g.wd) && !g.wide, g);

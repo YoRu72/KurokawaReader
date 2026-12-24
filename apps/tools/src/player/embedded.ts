@@ -86,3 +86,26 @@ export async function assHead(path: string, n: number): Promise<string> {
     if (r.code !== 0) return ''; const b = await readLocal(tmp); return b ? new TextDecoder().decode(b) : '';
   } catch { return ''; }
 }
+
+/** What a video says of its subtitles' fonts, for a whole season read at once (fontNet/season.ts): its attached fonts'
+ *  names and the head of each styled subtitle (its styles and first lines). Null when nothing here can read it. The files
+ *  written out for it are one set, written over by the next video's and emptied at the end — never a season's fonts on
+ *  the disk. */
+export async function fontsInside(path: string): Promise<{ names: string[]; heads: string[] } | null> {
+  const d = desk(); const p = plug(); if (!d && !p) return null;
+  const temp = async (n: string): Promise<string> => (d ? d.writeTemp(n, '') : (await p!.writeTemp({ name: n, text: '' })).path);
+  const run = (args: string[]): Promise<unknown> => { const o = { id: `inside-${Date.now()}`, args: ['-y', '-hide_banner', '-nostdin', '-v', 'error', ...args] }; return (d ? d.ffmpeg(o) : p!.ffmpeg(o)).catch(() => undefined); };
+  let streams: Stream[]; try { const probe = d ? await d.ffprobe(path) : JSON.parse((await p!.ffprobe({ path })).json) as { streams?: Stream[] }; if (!probe?.streams) return null; streams = probe.streams; } catch { return null; }
+  const { familyNames } = await import('./fonts'); const names = new Set<string>(); const heads: string[] = []; const used: string[] = [];
+  const atts = streams.filter((s) => s.codec_type === 'attachment' && (FONT_MIME.test(s.tags?.mimetype ?? '') || FONT_NAME.test(s.tags?.filename ?? ''))).slice(0, 60);
+  if (atts.length) {
+    const args: string[] = []; const at: string[] = []; for (const [i, a] of atts.entries()) { const n = `inside-font-${i}`; const f = await temp(n); used.push(n); at.push(f); args.push(`-dump_attachment:${a.index}`, f); }
+    await run([...args, '-i', path]); for (const f of at) { const b = await readLocal(f).catch(() => null); if (b && b.length > 1000) for (const n of familyNames(b)) names.add(n); }
+  }
+  const subs = streams.filter((s) => s.codec_type === 'subtitle' && /^(ass|ssa)$/.test(s.codec_name ?? '')).slice(0, 12);
+  if (subs.length) {
+    const out: string[] = []; const args: string[] = []; for (const [i, s] of subs.entries()) { const n = `inside-head-${i}.ass`; const f = await temp(n); used.push(n); out.push(f); args.push('-map', `0:${s.index}`, '-t', '2', '-c:s', 'ass', '-f', 'ass', f); }
+    await run(['-i', path, ...args]); for (const f of out) { const b = await readLocal(f).catch(() => null); if (b && b.length > 8) heads.push(new TextDecoder().decode(b)); }
+  }
+  for (const n of used) await temp(n).catch(() => ''); return { names: [...names], heads };
+}

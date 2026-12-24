@@ -1,0 +1,72 @@
+/* The large view of a list of pictures (views/pictureViewer.ts): near black whatever the theme, so the picture is what is seen. */
+.pv { --pv-fade: 1; --pv-bg: #08090a; --pv-ink: #f2f3f5; --pv-dim: #a9adb6; --pv-btn: #26282c; position: fixed; inset: 0; z-index: 68; display: flex; flex-direction: column; overflow: hidden; color: var(--pv-ink); outline: 0; animation: pv-in .18s ease-out; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.pv[hidden] { display: none; }
+@keyframes pv-in { from { opacity: 0; } }
+.pv.closing { opacity: 0; transition: opacity .15s ease-in; pointer-events: none; }
+/* (Opened from the player or from a sheet: above them; a question asked in it: above it.) */
+.kt-player ~ .pv, .sheet ~ .pv { z-index: 95; } .pv ~ .sheet-scrim { z-index: 97 !important; } .pv ~ .sheet { z-index: 98 !important; }
+.pv-dark { position: absolute; inset: 0; background: var(--pv-bg); opacity: var(--pv-fade); }
+.pv-head { position: relative; z-index: 4; order: 0; display: flex; align-items: center; gap: 8px; min-height: 64px; padding: calc(6px + var(--safe-top, 0px)) 20px 6px 8px; opacity: var(--pv-fade); transition: opacity .18s; }
+html[dir='rtl'] .pv-head { padding: calc(6px + var(--safe-top, 0px)) 8px 6px 20px; }
+.pv-stage { position: relative; z-index: 2; order: 1; flex: 1 1 0; min-height: 0; touch-action: none; cursor: default; }
+.pv-foot { position: relative; z-index: 4; order: 2; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 6px 16px calc(18px + var(--safe-bottom, 0px)); opacity: var(--pv-fade); transition: opacity .18s; }
+.pv .icon-btn { width: 48px; height: 48px; flex: none; color: var(--pv-ink); }
+.pv .icon-btn:hover { background: rgb(255 255 255 / .1); } .pv .icon-btn:disabled { opacity: .35; }
+.pv :focus-visible { outline-color: var(--pv-ink); }
+.pv-names { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.pv-name { font-size: 17px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.pv-sub { font-size: 13px; color: var(--pv-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+/* (A title keeps its own direction, but stands at the start of the page's.) */
+html[dir='rtl'] :is(.pv-name, .pv-sub) { text-align: right; } html:not([dir='rtl']) :is(.pv-name, .pv-sub) { text-align: left; }
+.pv-count { flex: none; padding-inline-start: 8px; font-size: 14px; font-weight: 600; color: #cfd2d8; font-variant-numeric: tabular-nums; }
+
+/* the pictures: each stands in the middle and is moved from there */
+.pv-slide { position: absolute; left: 50%; right: 50%; top: 50%; will-change: transform; border-radius: 16px; }
+html[dir='rtl'] .pv-slide { left: auto; }
+html:not([dir='rtl']) .pv-slide { right: auto; }
+.pv-pic { position: absolute; inset: 0; will-change: transform; border-radius: inherit; overflow: hidden; background: #17181b; }
+.pv-pic.ease { transition: transform .22s cubic-bezier(.2, 0, 0, 1); }
+.pv.zoomed .pv-pic { border-radius: 0; background: none; }
+.pv.settling .pv-slide { transition: transform .24s cubic-bezier(.2, 0, 0, 1); }
+.pv-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; -webkit-user-drag: none; pointer-events: none; }
+.pv-slide.near .pv-small { opacity: 1; }
+.pv-slide.veil img { filter: blur(28px); transform: scale(1.1); } .pv-cell.veil img { filter: blur(7px); }
+.pv-slide.ready .pv-img { opacity: 1; transition: opacity .16s; }
+.pv-slide.loading:not(.near) .pv-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .08) 50%, transparent 70%); background-size: 250% 100%; animation: kr-shimmer 1.4s linear infinite; }
+.pv-slide.has-own .pv-pic { display: none; } .pv-slide.has-own { z-index: 3 !important; }
+.pv-slide > video { width: 100%; height: 100%; border-radius: inherit; background: #000; }
+.pv-fail { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; text-align: center; font-size: 14px; color: var(--pv-dim); }
+.pv-fail[hidden] { display: none; } .pv-fail > svg { width: 36px; height: 36px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.pv-slide:not(.on) .pv-fail .btn { visibility: hidden; }
+.pv-play { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .55); color: #fff; cursor: pointer; }
+.pv-play svg { width: 36px; height: 36px; fill: currentColor; }
+.pv-slide:not(.on) .pv-play { visibility: hidden; }
+
+/* a computer's arrows, on the picture */
+.pv-arrow { position: absolute; z-index: 3; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(8 9 10 / .68); color: #fff; cursor: pointer; transition: background .16s, opacity .16s; }
+.pv-arrow:hover { background: rgb(8 9 10 / .9); } .pv-arrow:disabled { opacity: 0; pointer-events: none; } .pv-arrow[hidden] { display: none; }
+.pv-arrow svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pv.zoomed .pv-stage { cursor: grab; } .pv.zoomed .pv-stage:active { cursor: grabbing; }
+/* (Zoomed in on a phone the picture has the whole screen; a second double tap, or Back, brings the rest again.) */
+html:not(.pc) .pv.zoomed :is(.pv-head, .pv-foot) { opacity: 0; pointer-events: none; }
+html.pc .pv.zoomed :is(.pv-head, .pv-foot) { background: linear-gradient(rgb(8 9 10 / .8), rgb(8 9 10 / .8)); }
+html.pc .pv.zoomed .pv-arrow { opacity: 0; pointer-events: none; }
+
+.pv-hint { margin: 0; font-size: 13px; color: var(--pv-dim); transition: opacity .3s; } .pv-hint[hidden] { display: none; } .pv-hint.gone { opacity: 0; }
+.pv-details { margin: 0; max-width: 100%; font-size: 13px; color: var(--pv-dim); text-align: center; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } .pv-details[hidden], .pv-details:empty { display: none; }
+.pv-strip { align-self: stretch; margin-inline: -16px; padding: 5px 16px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; } .pv-strip[hidden] { display: none; }
+.pv-strip::-webkit-scrollbar { display: none; }
+.pv-belt { position: relative; height: 74px; } .pv-strip.fits .pv-belt { margin-inline: auto; }
+.pv-cell { position: absolute; top: 0; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: #1b1d20; opacity: .55; cursor: pointer; transition: opacity .16s, box-shadow .16s; }
+.pv-cell img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .16s; } .pv-cell img.in { opacity: 1; }
+.pv-cell:hover { opacity: .85; } .pv-cell.on { opacity: 1; box-shadow: 0 0 0 2px var(--pv-bg), 0 0 0 4px var(--pv-ink); }
+
+.pv-bar { align-self: stretch; display: flex; justify-content: center; align-items: center; gap: 10px; } .pv-bar[hidden] { display: none; }
+.pv-main { flex: 1 1 auto; max-width: 420px; height: 54px; border-radius: 27px; font-size: 16px; font-weight: 650; gap: 10px; } .pv-main svg { width: 20px; height: 20px; } .pv-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-round { flex: none; width: 54px; height: 54px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--pv-btn); color: var(--pv-ink); cursor: pointer; transition: background .16s; }
+.pv-round:hover { background: #35383d; } .pv-round:active { transform: scale(.94); }
+.pv-round svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+html.pc .pv-main { flex: 0 1 280px; height: 48px; } html.pc .pv-round { width: 48px; height: 48px; }
+/* (A phone on its side, a low window: the picture keeps the room.) */
+@media (max-height: 480px) { .pv-foot { gap: 8px; padding-bottom: calc(8px + var(--safe-bottom, 0px)); } .pv-hint, .pv-strip { display: none; } .pv-head { min-height: 52px; } }
+@media (prefers-reduced-motion: reduce) { .pv, .pv.closing, .pv-pic.ease, .pv.settling .pv-slide { animation: none; transition: none; } }

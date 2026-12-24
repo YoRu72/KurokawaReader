@@ -5,6 +5,7 @@
 // and Now · Average · Peak · Time left beneath), a sparkline for the list, an Info list whose values copy with a
 // tap, and a log of what happened.
 import { h, icon, toast } from '../ui/dom';
+import { rollNodes } from '../ui/motion';
 import { countSegments, t, formatBytes, localDigits, formatDate } from '../i18n';
 import type { Task } from '../engine/types';
 import { plainEngineError, wasRetried } from '../downloads/errors';
@@ -14,6 +15,8 @@ export { historyOf, average, smoothPath, niceMax, fmtSecs, sparkline, type TaskH
 const SPECTRUM = ['#5ac8fa', '#64d2a0', '#ffb340', '#bf8cff', '#ff6b6b', '#40c8c0', '#ffd60a', '#9aa7b8'];
 const colourOf = (i: number) => (i < 0 ? 'var(--md-outline)' : SPECTRUM[i % SPECTRUM.length]); // (-1: done before a resume)
 const perSec = (n: number) => t('perSecond', { n: formatBytes(n) });
+// (Arabic words run right to left whatever comes first: «2.4 MB/ث» begins with a Latin unit, which `auto` would follow.)
+const value = (...v: (Node | string)[]) => h('bdi', v.some((x) => /[\u0621-\u064a]/.test(typeof x === 'string' ? x : x.textContent ?? '')) ? { dir: 'rtl' } : null, ...v);
 
 /** A smooth path (Catmull-Rom as cubic Béziers) through the samples, scaled into w×h. */
 /** The speed chart (the last two minutes) with its scale, and Now · Average · Peak · Time left. */
@@ -22,32 +25,33 @@ export function speedChart(hst: TaskHistory, x: Task): HTMLElement {
   const { line, area } = smoothPath(samples, W, H, max / 1.1, 3);
   const ticks = [0.25, 0.5, 0.75, 1]; const last = samples[samples.length - 1] ?? 0; const lastY = H - 3 - (last / max) * (H - 6);
   const chart = svgEl(`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".38"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>${ticks.map((k) => `<path d="M0 ${H - k * H}H${W}" class="grid" vector-effect="non-scaling-stroke"/>`).join('')}<path d="${area}" fill="url(#${id})"/><path d="${line}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`, 'kt-chart');
-  for (const k of ticks) chart.append(h('span', { class: 'kt-chart-y', style: { top: `${(1 - k) * 100}%` } }, `${formatBytes(max * k)}/s`));
+  for (const k of ticks) chart.append(h('span', { class: 'kt-chart-y', style: { top: `${(1 - k) * 100}%` } }, perSec(max * k)));
   if (hst.speeds.length > 1) chart.append(h('span', { class: 'kt-chart-dot', style: { top: `${(lastY / H) * 100}%` } }));
   const live = x.state === 'downloading' || x.state === 'metadata';
   return h('div', { class: 'kt-speed' }, h('div', { class: 'kt-ph' }, t('speedTitle'), h('small', null, t('speedWindow'))), chart,
     h('div', { class: 'kt-stats' }, stat(t('statNow'), live ? perSec(x.downSpeed) : '—'), stat(t('statAverage'), perSec(average(hst.speeds))), stat(t('statPeak'), perSec(Math.max(0, ...hst.speeds))), stat(t('statLeft'), live && x.eta ? fmtSecs(x.eta) : '—')));
 }
-const stat = (k: string, v: string) => h('div', { class: 'kt-stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v', dir: 'ltr' }, v));
+const stat = (k: string, v: string) => h('div', { class: 'kt-stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, value(v)));
 
 /** A small speed line for a task's card in the list. */
 
 /** The meter: the percentage large, done of the whole, speed, time left, connections. */
-export function meter(x: Task): HTMLElement {
+/** `was`: the meter on the screen, whose percentage and speed roll to the new ones. */
+export function meter(x: Task, was?: Element | null): HTMLElement {
   const pct = x.total > 0 ? (x.done / x.total) * 100 : x.state === 'done' ? 100 : null; const live = x.state === 'downloading' || x.state === 'metadata';
   const act = (x.segments ?? []).filter((s) => s.active && s.pos < s.end).length;
   return h('div', { class: 'kt-meter' },
     h('div', { class: 'kt-meter-row' },
       // (No percentage where there is nothing to say: the size unknown, or a failed one with nothing received.)
-      pct == null || (x.state === 'failed' && !(x.done > 0)) ? null : h('div', { class: 'kt-pct', dir: 'ltr' }, localDigits(pct >= 99.95 || pct === 0 ? Math.round(pct) : pct.toFixed(1)), h('small', null, '%')),
+      pct == null || (x.state === 'failed' && !(x.done > 0)) ? null : h('div', { class: 'kt-pct', dir: 'ltr' }, ...rollNodes(localDigits(pct >= 99.95 || pct === 0 ? Math.round(pct) : pct.toFixed(1)), was?.querySelector('.kt-pct')?.textContent?.replace('%', '')), h('small', null, '%')),
       // (Each amount is one left-to-right run inside the sentence; an unknown total is not printed — only what is here, and nothing for a failed one with nothing.)
       x.total > 0 ? h('div', { class: 'kt-of' }, t('bytesOf', { done: formatBytes(x.done), total: formatBytes(x.total) })) : x.done > 0 || (x.state !== 'failed' && x.state !== 'paused') ? h('div', { class: 'kt-of', dir: 'ltr' }, formatBytes(x.done)) : null,
       h('div', { class: 'kt-kpis' },
-        kpi(t('statSpeed'), live ? perSec(x.downSpeed) : '—'), kpi(t('statLeft'), live && x.eta ? fmtSecs(x.eta) : '—'),
+        kpi(t('statSpeed'), ...(live ? rollNodes(perSec(x.downSpeed), was?.querySelector('.kt-kpi .v')?.textContent) : ['—'])), kpi(t('statLeft'), live && x.eta ? fmtSecs(x.eta) : '—'),
         ...(x.kind === 'torrent' ? [kpi(t('statPeers'), `${localDigits(x.peers ?? 0)} · ${localDigits(x.seeds ?? 0)}`)] : x.connections || act ? [kpi(t('connectionsTitle'), `${localDigits(act || x.connections || 0)}${x.connections ? ` / ${localDigits(x.connections)}` : ''}`)] : []))),
     h('div', { class: 'task-bar big' + (x.total > 0 || x.state === 'done' || !live ? '' : ' busy-any') + ` state-${x.state}` }, h('i', { style: { width: `${pct ?? 0}%` } })));
 }
-const kpi = (k: string, v: string) => h('div', { class: 'kt-kpi' }, h('div', { class: 'k' }, k), h('div', { class: 'v', dir: 'ltr' }, v));
+const kpi = (k: string, ...v: (Node | string)[]) => h('div', { class: 'kt-kpi' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, value(...v)));
 
 /** The whole file: every connection's range in its colour, filled as far as it got; the live ones with a head. */
 export function fileMap(x: Task): HTMLElement | null {
@@ -74,7 +78,7 @@ export function lanes(x: Task, max = 12): HTMLElement {
   return h('div', { class: 'kt-lanes' }, ...act.slice(0, max).map((s, i) => { const f = Math.min(1, (s.pos - s.start) / Math.max(1, s.end - s.start));
     return h('div', { class: 'kt-lane', style: { '--c': colourOf(s.worker ?? i) } }, h('span', { class: 'kt-lane-id', dir: 'ltr' }, String((s.worker ?? i) + 1).padStart(2, '0')),
       h('span', { class: 'kt-lane-track' }, h('span', { class: 'kt-lane-fill', style: { transform: `scaleX(${f})` } }), h('span', { class: 'kt-lane-head', style: { left: `calc(${f * 100}% - 1px)` } })),
-      h('span', { class: 'kt-lane-range', dir: 'ltr' }, `${formatBytes(s.start)}–${formatBytes(s.end)}`), h('span', { class: 'kt-lane-speed', dir: 'ltr' }, s.speed ? perSec(s.speed) : '')); }),
+      h('span', { class: 'kt-lane-range', dir: 'ltr' }, `${formatBytes(s.start)}–${formatBytes(s.end)}`), h('span', { class: 'kt-lane-speed' }, s.speed ? perSec(s.speed) : '')); }),
     act.length > max ? h('p', { class: 'kt-empty' }, t('lanesMore', { n: localDigits(act.length - max) })) : null);
 }
 

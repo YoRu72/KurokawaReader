@@ -6,18 +6,15 @@ const ALNUM = /[\p{L}\p{N}]/u;
 const isAlnum = (c: string | undefined): boolean => !!c && ALNUM.test(c);
 
 /** `s` with every run of other characters made one space. */
-function phrase(s: string): string {
-  let out = ''; let space = false;
-  for (const c of s) {
-    if (!isAlnum(c)) { if (!space && out) { out += ' '; space = true; } } else { out += c; space = false; }
-  }
-  return out.trimEnd();
-}
+const phrase = (s: string): string => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+// (Its two rows, kept: made anew for every word of every name they were most of its time.)
+const rowA: number[] = []; const rowB: number[] = [];
 /** Edit distance up to `max`, or -1 when it is more (stops a row early once every cell is past it). */
 function levenshtein(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return -1;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i); let cur = new Array<number>(b.length + 1).fill(0);
+  while (rowA.length <= b.length) { rowA.push(0); rowB.push(0); }
+  let prev = rowA, cur = rowB; for (let i = 0; i <= b.length; i++) prev[i] = i;
   for (let i = 1; i <= a.length; i++) {
     cur[0] = i; let low = i;
     for (let j = 1; j <= b.length; j++) {
@@ -49,7 +46,8 @@ function wordScore(token: string, word: string): number {
 
 /** The query's letters found in order through the target, counted only when most fall on word starts or run on. */
 function subsequence(q: string, t: string): number {
-  if (q.length < 2 || t.length < q.length) return -1;
+  // (An abbreviation is short: a long query spelled through a long name would take seconds to rule out.)
+  if (q.length < 2 || q.length > 12 || t.length < q.length) return -1;
   const need = Math.max(2, Math.floor((q.length + 1) / 2));
   // (Memoised: a long row and a long query would otherwise branch too often.)
   const memo = new Map<string, number>();
@@ -69,15 +67,19 @@ function subsequence(q: string, t: string): number {
   return go(0, 0, 0, 0, 0);
 }
 
-/** How well `query` matches `target`: higher is better, -1 for no match. */
-export function fuzzyScore(query: string, target: string): number {
-  const q = query.trim().toLowerCase(); const t = target.trim().toLowerCase();
+/** A name made ready to be scored, kept by who scores it more than once. */
+export interface Ready { t: string; tn: string; words: string[] }
+export const ready = (target: string): Ready => { const t = target.trim().toLowerCase(); const tn = phrase(t); return { t, tn, words: tn.split(' ') }; };
+
+/** How well `query` matches `target`: higher is better, -1 for no match. `abbr` off: no abbreviation looked for (its
+ *  cost grows with the name: thousands of them are scored on each letter in the command box). */
+export function fuzzyScore(query: string, target: string | Ready, abbr = true): number {
+  const q = query.trim().toLowerCase(); const { t, tn, words } = typeof target === 'string' ? ready(target) : target;
   if (!q || !t) return -1;
   if (q === t) return 1000;
-  const qn = phrase(q); const tn = phrase(t); if (!qn || !tn) return -1;
+  const qn = phrase(q); if (!qn || !tn) return -1;
   if (qn === tn) return 980;
   if (t.startsWith(q) || tn.startsWith(qn)) return 850 + (100 - Math.min(100, Math.min(t.length, tn.length)));
-  const words = tn.split(' ');
   if (words.some((w) => w === qn || w === q)) return 750;
   const pw = words.find((w) => w.startsWith(qn) || w.startsWith(q));
   if (pw) return 650 + (50 - Math.min(50, pw.length));
@@ -94,7 +96,7 @@ export function fuzzyScore(query: string, target: string): number {
     }
     if (all) return 400 + Math.floor(sum / tokens.length);
   }
-  const sub = subsequence(qn, t); if (sub > 0) return sub;
+  const sub = abbr ? subsequence(qn, t) : -1; if (sub > 0) return sub;
   const typoBest = Math.max(-1, ...words.map((w) => typoScore(qn, w))); if (typoBest > 0) return typoBest;
   if (Math.abs(qn.length - tn.length) <= 3) { const whole = typoScore(qn, tn); if (whole > 0) return whole; }
   return -1;

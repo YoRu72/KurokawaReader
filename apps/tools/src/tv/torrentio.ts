@@ -55,7 +55,7 @@ export async function streams(type: TvKind, id: string): Promise<TvRelease[]> {
 /** The same, each release beside the entry it was read from (the stream list reads every field of it). */
 export async function streamEntries(type: TvKind, id: string): Promise<{ raw: Stream; rel: TvRelease }[]> {
   const cfg = await configString();
-  const r = await request(`https://torrentio.strem.fun/${cfg}/stream/${type}/${id}.json`);
+  const r = await request(`https://torrentio.strem.fun/${cfg}/stream/${type}/${id}.json`, { timeoutMs: 35000 });
   if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
   return ((JSON.parse(r.body) as { streams?: Stream[] }).streams ?? []).flatMap((raw) => { const rel = parseStream(raw); return rel ? [{ raw, rel }] : []; });
 }

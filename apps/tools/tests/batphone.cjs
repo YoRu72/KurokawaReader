@@ -80,7 +80,7 @@ function fake({ lang, mode }) {
   const noPcBits = async (p, what) => {
     const pc = await p.evaluate(() => ['.bat-bg', '.bat-tb', '.bat-nt', '.bat-pads', '.bat-fams', '.bt-panel', '[data-plat]', '.sys-card', '[data-row="background"]', '[data-row="startup"]', '[data-row="strip"]'].filter((s) => document.querySelector(s)));
     const txt = await p.textContent('.bp-view');
-    check(`${what}: none of the computer's options (tray, taskbar, start with the system, families, Linux/macOS)`, !pc.length && !/Taskbar|taskbar|tray|Start with|شريط المهام|علبة النظام|Linux|macOS|لينكس|ماك/.test(txt), { pc, txt: txt.slice(0, 200) });
+    check(`${what}: none of the computer's options (tray, taskbar, start with the system, families, Linux/macOS)`, !pc.length && !/Taskbar|taskbar|tray|Start with|شريط المهام|منطقة الإشعارات|علبة النظام|Linux|macOS|لينكس|ماك/.test(txt), { pc, txt: txt.slice(0, 200) });
   };
 
   // ---- «Nearby devices»: explained, asked on «Allow», refused, asked again, allowed.
@@ -96,11 +96,11 @@ function fake({ lang, mode }) {
     await noOverflow(p, 'permission'); await noPcBits(p, 'permission');
     await shot(p, 'permission');
     await p.click('[data-act="allow"]'); await p.waitForSelector('[data-act="allow"][disabled]');
-    c = await calls(p); check('«Allow» asks Android; the button waits for the answer', c.some((x) => x[0] === 'ask') && (await p.textContent('[data-act="allow"]')).trim() === (AR ? 'في انتظار جوابك…' : 'Waiting for your answer…'));
+    c = await calls(p); check('«Allow» asks Android; the button waits for the answer', c.some((x) => x[0] === 'ask') && (await p.textContent('[data-act="allow"]')).trim() === (AR ? 'في انتظار ردك…' : 'Waiting for your answer…'));
     // (Android's answer: refused — the event sent when the app comes back.)
     await p.evaluate(() => { window.__bp.access = 'refused'; window.__bpFire(); });
     await p.waitForSelector('.bp-state[data-state="refused"]');
-    check('refused: a calm card with «Ask again»', (await p.textContent('.bp-state[data-state="refused"] [data-act="allow"]')).trim() === (AR ? 'اطلب الإذن ثانيةً' : 'Ask again'));
+    check('refused: a calm card with «Ask again»', (await p.textContent('.bp-state[data-state="refused"] [data-act="allow"]')).trim() === (AR ? 'طلب الإذن مرة أخرى' : 'Ask again'));
     await noOverflow(p, 'refused');
     await shot(p, 'refused');
     await p.click('[data-act="allow"]'); await p.waitForSelector('[data-act="allow"][disabled]');
@@ -128,10 +128,10 @@ function fake({ lang, mode }) {
     check('our drawing per kind (a pad for a controller, a watch of its own)', by['Field Headset'].pic === 'headset' && by['Lake Buds'].pic === 'earbuds' && by['Pad One'].pic === 'pad' && by['Runner Watch'].pic === 'watch' && by['Desk Keys'].pic === 'keyboard' && by['Garden Box'].pic === 'speaker', cards.map((x) => x.pic));
     check('an exact level, «connected»', by['Field Headset'].lvl === (AR ? '82٪' : '82%') && by['Field Headset'].sub.includes(AR ? 'متصل' : 'Connected'), by['Field Headset']);
     check('12% under the 15% mark: low', by['Lake Buds'].low && !by['Field Headset'].low);
-    check('connected without a level: «unknown», and why', by['Pad One'].lvl === (AR ? 'المستوى مجهول' : 'Level unknown') && by['Pad One'].foot === (AR ? 'لا يُخبر هذا الجهازُ أندرويدَ بمستوى بطاريته.' : 'This device does not tell Android its level.'), by['Pad One']);
+    check('connected without a level: «unknown», and why', by['Pad One'].lvl === (AR ? 'المستوى غير معروف' : 'Level unknown') && by['Pad One'].foot === (AR ? 'لا يبلّغ هذا الجهاز أندرويد بمستوى بطاريته.' : 'This device does not tell Android its level.'), by['Pad One']);
     check('away: dimmed, its last known level and when it was last connected', by['Runner Watch'].away && by['Runner Watch'].lvl.includes(AR ? '40٪' : '40%') && by['Runner Watch'].foot === (AR ? 'آخر اتصال: قبل 3 دقائق' : 'Last connected 3 min ago') && by['Runner Watch'].sub.includes(AR ? 'ساعة' : 'Watch'), by['Runner Watch']);
-    check('never seen connected: said', by['Desk Keys'].foot === (AR ? 'لم يُرَ متصلًا بعد' : 'Not seen connected yet'), by['Desk Keys']);
-    check('the count', (await p.textContent('.bp-count')) === (AR ? 'الأجهزة المقترنة — العدد: 6' : 'Paired devices: 6'));
+    check('never seen connected: said', by['Desk Keys'].foot === (AR ? 'لم يتصل بعد' : 'Not seen connected yet'), by['Desk Keys']);
+    check('the count', (await p.textContent('.bp-count')) === (AR ? 'الأجهزة المقترنة: 6' : 'Paired devices: 6'));
     check('Arabic digits are 0-9', !/[٠-٩]/.test(await p.textContent('.bp-view')));
     await noOverflow(p, 'list'); await noPcBits(p, 'list');
     // (Buttons never touch: the count's row and the card's own.)
@@ -152,7 +152,7 @@ function fake({ lang, mode }) {
     const val = (id) => p.textContent(`.bp-details dd[data-row="${id}"]`);
     check('details: the rows Android gave, in order', rows.join() === 'alias,name,type,class,bond,links,services,codec,source,read,last,first', rows);
     check('details: words for type, class, links, services', (await val('type')) === (AR ? 'تقليدي ومنخفض الطاقة معًا' : 'Classic and Low Energy') && (await val('class')) === (AR ? 'صوت وصورة · سماعات رأس' : 'Audio and video · Headphones') && (await val('services')).includes(AR ? 'خدمة البطارية' : 'Battery service') && (await val('codec')) === 'AAC', [await val('type'), await val('class'), await val('services')]);
-    check('details: nothing said «unknown»', !/unknown|مجهول/i.test(await p.textContent('.bp-details')));
+    check('details: nothing said «unknown»', !/unknown|غير معروف/i.test(await p.textContent('.bp-details')));
     await noOverflow(p, 'details');
     await shot(p, 'details');
     await p.click('.bp-details .sheet-head [data-icon="close"]'); await p.waitForSelector('.sheet.bp-details', { state: 'detached' });
@@ -207,7 +207,7 @@ function fake({ lang, mode }) {
     // Settings on Android: the card in the phone's words.
     await p.waitForSelector('#battery', { state: 'attached' });
     const hint = await p.textContent('#battery .hint');
-    check('Settings on Android: «Device battery» listed in the phone\'s words', hint === (AR ? 'ما بقي من شحنٍ في سماعاتك ومكبِّرات الصوت وأيدي التحكم والساعات المقترنة بهاتفك عبر البلوتوث، كما يُخبر به أندرويد.' : 'How full your Bluetooth headphones, earbuds, speakers, controllers and watches are, as Android reports them.'), hint);
+    check('Settings on Android: «Device battery» listed in the phone\'s words', hint === (AR ? 'مستوى الشحن في سماعات البلوتوث ومكبرات الصوت وأيدي التحكم والساعات.' : 'The battery of your Bluetooth headphones, speakers, controllers and watches.'), hint);
     await ctx.close();
   }
   // ---- Bluetooth off, none on the device, nothing paired.

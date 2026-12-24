@@ -4,6 +4,7 @@
 // user's own pictures and videos (Settings → Appearance → Your pictures), with the time and the date. After six minutes
 // more it keeps only the clock, dimmed. Any touch, key or movement ends it. Reduced motion: no drift, slower turns.
 import { h } from './dom';
+import { pushLayer } from './backstack';
 import { getSettings, onSettingsChange } from '../settings';
 import { dateLocale } from '../i18n';
 import { nativePlatform } from '../native';
@@ -78,8 +79,9 @@ export async function show(preview = false): Promise<void> {
   // (Deep idle: the pictures go, the clock dims — less light, less work.)
   const deep = window.setTimeout(() => { window.clearInterval(rot); el.classList.add('deep'); stage.replaceChildren(); }, DEEP_MS);
   const armed = performance.now() + (preview ? 700 : 0);
+  const unLayer = pushLayer({ kind: 'overlay', name: 'screensaver', back: () => { stop(); return true; }, on: () => el.isConnected });
   const stop = () => {
-    if (!showing) return; showing = null; window.clearInterval(rot); window.clearInterval(tick); window.clearTimeout(deep);
+    if (!showing) return; showing = null; unLayer(); window.clearInterval(rot); window.clearInterval(tick); window.clearTimeout(deep);
     for (const ev of ['pointerdown', 'keydown', 'wheel', 'pointermove', 'touchstart']) window.removeEventListener(ev, end, true);
     el.classList.remove('on'); setTimeout(() => { el.remove(); for (const s of list) if (s.src.startsWith('blob:')) URL.revokeObjectURL(s.src); }, 450); last = performance.now();
   };

@@ -24,7 +24,7 @@ export const expired = (x: Task): boolean => x.kind === 'http' && x.state === 'f
 export function replayTrail(x: Task): boolean {
   const trail = trailOf(x); const p = ktPlugin() as unknown as { browse?(o: { url: string; replay?: { id: string; trail: Step[] } }): Promise<void> } | null;
   if (!trail?.length || !p?.browse || nativePlatform() !== 'android') return false;
-  void p.browse({ url: trail[0].url, replay: { id: x.id, trail } }); return true;
+  void import('../browserData').then((m) => m.browserDress()).catch(() => ({})).then((dress) => p.browse!({ url: trail[0].url, replay: { id: x.id, trail }, ...dress })); return true;
 }
 /** A replay's end (the browser's «relink»): the new link given to the download, its way kept under it. */
 export async function relinked(o: { id: string; ok: boolean; url?: string; referer?: string; ua?: string }): Promise<boolean> {

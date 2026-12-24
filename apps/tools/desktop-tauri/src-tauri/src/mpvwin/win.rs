@@ -518,6 +518,17 @@ pub fn place_box(app: &AppHandle, b: Option<super::BoxPlace>) -> Result<(), Stri
     Ok(())
 }
 
+/// The box's cut taken off mpv's child: whole again, as it goes back under the page.
+pub fn clear_box(app: &AppHandle) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Gdi::SetWindowRgn;
+    let Some(first) = main_wid(app).and_then(|p| find_mpv_children(p).0.first().copied()) else { return };
+    reset_position();
+    unsafe {
+        let _ = SetWindowRgn(HWND(first as *mut c_void), None, true);
+    }
+}
+
 /// mpv's child under the page, on the page's rectangle (None: the whole client area), see-through to input.
 pub fn position_embedded_mpv_child(app: &AppHandle, css: Option<MpvGeometry>) -> Result<(), String> {
     use windows::Win32::Foundation::{HWND, RECT};

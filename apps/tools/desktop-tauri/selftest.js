@@ -491,7 +491,7 @@
       must(sameBytes(b64bytes(r.body), bytes.slice(1000, 2000)), 'bytes differ');
       var w = await kt.http({ url: base + sh.key + '/d/0/x', binary: true }); must(w.status === 200 && sameBytes(b64bytes(w.body), bytes), 'whole: ' + w.status);
       var e = await kt.http({ url: base + sh.key + '/d/0/x', headers: { Range: 'bytes=5000-' } }); must(e.status === 416, 'past the end: ' + e.status);
-      var st = await kt.shareWifiStatus(); must(st.running && st.sent >= 4000 && st.hits >= 3, short(st));
+      var st = await kt.shareWifiStatus(); must(st.running && st.sent >= 4000 && st.hits === 1 /* devices, not requests */, short(st));
       return 'sent ' + st.sent + ', hits ' + st.hits;
     });
     await check('wifi share: an upload refused, then stopped', true, async function () {
@@ -529,7 +529,8 @@
   }
 
   /* stage P7 (browser.rs): the browser opened on the test site; Grab, a magnet and a download handed to the app
-     (kt:browser) with the site's cookies; the app's requests then carry them; a link aimed at a new window kept; closed.
+     (kt:browser) the app's requests then carry them; a window no click asked for
+     held, a jump to another site asked about, tabs; closed.
      Required on Windows (and the download where build.rs found on_download); elsewhere reported with the reason. */
   async function runBrowser(kt, cfg, env, check, must, waitFor) {
     if (typeof kt.browse !== 'function') return;
@@ -537,7 +538,7 @@
     var b = function (o) { return env.invoke('kt_selftest_browse', { o: o }); };
     var waitA = async function (fn, ms, what) { var until = env.now() + ms; for (;;) { var v = await fn(); if (v) return v; if (env.now() > until) throw new Error('timeout: ' + what); await env.sleep(250); } };
     var seen = []; var off = kt.onBrowser(function (o) { seen.push(o); });
-    var browseWin = async function () { return ((await b({ act: 'list' })) || []).filter(function (w) { return w.label.indexOf('ktb-browse') === 0; })[0] || null; };
+    var browseWin = async function () { return ((await b({ act: 'list' })) || []).filter(function (w) { return w.label.indexOf('ktb-browse') === 0 && w.active; })[0] || null; };
     var opened = await check('browser: opened on the test site', win, async function () {
       must(await kt.browse({ url: cfg.base + '/site/' }) === true, 'browse did not answer true');
       var w = await waitA(async function () { var x = await browseWin(); return x && x.url.indexOf('/site/') > 0 ? x : null; }, 20000, 'the browser window on /site/');
@@ -573,12 +574,56 @@
       must(r.status === 200 && /^signed-in/.test(r.body), r.status + ' ' + short(r.body));
       return r.body.slice(0, 40);
     });
-    await check('browser: a link aimed at a new window opens in the same window', false, async function () {
+    await check('browser: a new window no click asked for is held, no window opens', win, async function () {
+      var s0 = await b({ act: 'state' }), was = s0.dropped;
       await b({ act: 'eval', js: 'document.getElementById("pop").click();' });
-      await waitA(async function () { var x = await browseWin(); return x && /\/site\/popup/.test(x.url) ? x : null; }, 15000, 'the popup in the same window');
-      var n = ((await b({ act: 'list' })) || []).filter(function (x) { return x.label.indexOf('ktb-browse') === 0; }).length; must(n === 1, n + ' browser windows');
-      return 'kept';
+      await waitA(async function () { return (await b({ act: 'state' })).dropped > was; }, 10000, 'the window counted as held');
+      var w = await browseWin(); must(w && /\/site\/$/.test(w.url), 'the page left: ' + short(w)); must((await b({ act: 'state' })).tabs.length === s0.tabs.length, 'a tab opened');
+      return 'held';
+    }, 20000);
+    // (The address is a made-up site: held, so never asked for. On Windows the web view itself is asked too: browser.rs gate.)
+    await check('browser: a jump to another site is asked about, the page stays; «Don\'t open»', win, async function () {
+      var to = 'https://jump.kt-elsewhere.invalid/x?y=1';
+      await b({ act: 'eval', js: 'location.href = ' + JSON.stringify(to) + ';' });
+      await waitA(async function () { return (await b({ act: 'state' })).ask === to; }, 10000, 'the box');
+      var w = await browseWin(); must(w && /\/site\/$/.test(w.url), 'the page left: ' + short(w));
+      await b({ act: 'cmd', cmd: { act: 'answer', how: '' } });
+      await waitA(async function () { return !(await b({ act: 'state' })).ask; }, 5000, 'the box closed');
+      return 'asked';
     }, 25000);
+    await check('browser: a second tab, and back to the first', win, async function () {
+      var n0 = (await b({ act: 'state' })).tabs.length;
+      await b({ act: 'cmd', cmd: { act: 'tab', url: cfg.base + '/site/popup' } });
+      await waitA(async function () { var x = await browseWin(); return x && /\/site\/popup/.test(x.url) ? x : null; }, 15000, 'the new tab shown');
+      var n = (await b({ act: 'state' })).tabs.length; must(n === n0 + 1, n + ' tabs after ' + n0);
+      await b({ act: 'cmd', cmd: { act: 'close', id: '' } });
+      await waitA(async function () { var x = await browseWin(); return x && /\/site\/$/.test(x.url) ? x : null; }, 10000, 'the first tab shown again');
+      return n + ' tabs';
+    }, 30000);
+    var at = function (re, what) { return waitA(async function () { var x = await browseWin(); return x && re.test(x.url) ? x : null; }, 15000, what); };
+    var stateIs = async function (fn, what) {
+      var s = {}; try { return await waitA(async function () { s = (await b({ act: 'state' })) || {}; return fn(s) ? s : null; }, 10000, what); }
+      catch (e) { throw new Error(((e && e.message) || e) + ' — ' + (s.tabs || []).length + ' tabs, start ' + s.start + ', back ' + s.back + ', forward ' + s.fwd); }
+    };
+    await check('browser: Back to the page before, Forward to it again', win, async function () {
+      await b({ act: 'cmd', cmd: { act: 'go', url: cfg.base + '/site/popup' } }); await at(/\/site\/popup/, 'the second page');
+      await stateIs(function (s) { return s.back; }, 'a way back'); await env.sleep(600);
+      await b({ act: 'cmd', cmd: { act: 'back' } }); await at(/\/site\/$/, 'the page before');
+      await stateIs(function (s) { return s.fwd; }, 'a way on'); await env.sleep(600);
+      await b({ act: 'cmd', cmd: { act: 'forward' } }); await at(/\/site\/popup/, 'the second page again'); await env.sleep(600);
+      await b({ act: 'cmd', cmd: { act: 'back' } }); await at(/\/site\/$/, 'the page before again');
+      return 'back, forward, back';
+    }, 60000);
+    await check('browser: a new tab on the start page; closed, it comes back', win, async function () {
+      // (One more than there were: the browser puts back the tabs of its last time, and this test's other part leaves one.)
+      var n0 = (await b({ act: 'state' })).tabs.length;
+      await b({ act: 'cmd', cmd: { act: 'new' } }); var s = await stateIs(function (x) { return x.tabs.length === n0 + 1 && x.start; }, 'the start page'); must(!s.back, 'a way back from a new tab');
+      await env.sleep(600); await b({ act: 'cmd', cmd: { act: 'go', url: cfg.base + '/site/popup' } }); await at(/\/site\/popup/, 'a page from the start page');
+      await b({ act: 'cmd', cmd: { act: 'close', id: '' } }); await at(/\/site\/$/, 'the first tab');
+      await b({ act: 'cmd', cmd: { act: 'reopen' } }); await at(/\/site\/popup/, 'the closed tab again');
+      await b({ act: 'cmd', cmd: { act: 'close', id: '' } }); await at(/\/site\/$/, 'the first tab again');
+      return 'start page, closed, back';
+    }, 60000);
     await check('browser: closed', win, async function () {
       await b({ act: 'close' });
       await waitA(async function () { return !(await browseWin()); }, 10000, 'the window closed');
@@ -1216,15 +1261,16 @@
         must((await kt.isVideoHost('https://m.youtube.com/watch?v=x')) === true, 'youtube'); must((await kt.isVideoHost('https://example.org/a.mp4')) === false, 'example.org');
         return 'youtube yes, example.org no';
       });
-      await check('yt-dlp: -J read and shaped (video, playlist, error)', true, async function () {
+      await check('yt-dlp: -J read and handed over small (video, playlist, error)', true, async function () {
+        // (Shaped by the page, src/video/ytdlp.ts normalise: here only what it reads, the addresses left out.)
         var i = await kt.videoInfo({ url: 'https://fake.test/watch?v=abc' });
-        must(i && i.kind === 'video' && i.title === 'Fake video' && i.id === 'abc', short(i));
-        must(i.choices.length === 2 && i.choices[0].id === '137+140' && i.choices[0].label === '1080p' && i.choices[1].id === '18', 'choices ' + short(i.choices));
-        must(i.audio.length === 1 && i.audio[0].id === '140' && i.subtitles.join() === 'en,ar' && i.chapters === 1, 'audio/subs ' + short(i));
-        var p = await kt.videoInfo({ url: 'https://fake.test/playlist?list=p', playlist: true });
-        must(p.kind === 'playlist' && p.count === 2 && p.entries[1].id === 'b', short(p));
+        must(i && i.title === 'Fake video' && i.id === 'abc' && /^[0-9a-f]{16}$/.test(i.infoId || ''), short(i));
+        must(i.formats.length === 3 && i.formats[2].format_id === '137' && i.formats[2].height === 1080 && i.formats[2].url === '-', 'formats ' + short(i.formats));
+        must(Object.keys(i.subtitles).join() === 'en,ar' && i.chapters.length === 1, 'subs ' + short(i));
+        var p = await kt.videoInfo({ url: 'https://fake.test/playlist?list=p', playlist: true, items: '1:100' });
+        must(p._type === 'playlist' && p.entries.length === 2 && p.entries[1].id === 'b' && !p.infoId, short(p));
         var e = await rejects(kt.videoInfo({ url: 'https://fake.test/fail' })); must(e && /Unsupported URL/.test(e.message), 'error ' + short(e && e.message));
-        return i.choices.map(function (c) { return c.label; }).join(', ') + '; playlist of ' + p.count + '; ' + e.message.slice(0, 50);
+        return i.formats.length + ' streams; playlist of ' + p.entries.length + '; ' + e.message.slice(0, 50);
       }, 30000);
       await check('yt-dlp: a video job — progress, phases, fragments, its file', true, async function () {
         var t = await kt.add({ source: { url: 'https://fake.test/watch?v=abc' }, dir: dir, video: { title: 'Fake video', args: ['-f', '137+140', '--merge-output-format', 'mp4', '-o', '%(title)s [%(id)s].%(ext)s'], expect: 120000, label: '1080p' } });
@@ -1240,6 +1286,22 @@
         await kt.remove(t.id, true);
         var e = await kt.exists([join(dir, 'Fake video [abc].mp4', os)]); must(e[0] === false, 'its file stayed');
         return phases.filter(function (x, k) { return phases.indexOf(x) === k; }).join(' → ') + '; ' + (snaps[t.id] || []).length + ' pushes';
+      }, 45000);
+      await check('yt-dlp: a list\'s folder, a subtitle refused and asked for again, only its own files deleted', true, async function () {
+        var at = function (n) { return join(join(dir, 'KT list', os), n, os); };
+        var t = await kt.add({ source: { url: 'https://fake.test/subs' }, dir: dir, video: { title: 'Fake video', args: ['-f', 'b', '--ignore-errors', '--write-subs', '--sub-langs', 'en,ar', '-o', 'KT list/%(title)s [%(id)s].%(ext)s'] } });
+        var d = await waitFor(function () { var x = cur(t.id); return x && (x.state === 'done' || x.state === 'failed') ? x : null; }, 30000, 'done');
+        must(d.state === 'done' && d.files[0].path === 'KT list/Fake video [abc].mp4' && d.files[0].size === 120000, d.state + ' ' + short(d.files) + ' ' + (d.error || ''));
+        must((d.meta.subsMissed || []).join() === 'ar', 'missed ' + short(d.meta.subsMissed));
+        await kt.resume(t.id);
+        await waitFor(function () { var x = cur(t.id); return x && !x.meta.subsMissed && !x.meta.subsTrying ? x : null; }, 15000, 'the subtitle');
+        must(cur(t.id).state === 'done' && (await kt.exists([at('Fake video [abc].ar.vtt')]))[0], 'not fetched');
+        await kt.writeText({ path: at('Fake video [abc]d.mp4'), text: 'another' });
+        await kt.remove(t.id, true);
+        var e = await kt.exists([at('Fake video [abc].mp4'), at('Fake video [abc].en.vtt'), at('Fake video [abc].ar.vtt'), at('Fake video [abc]d.mp4')]);
+        must(!e[0] && !e[1] && !e[2] && e[3], 'left ' + short(e));
+        await kt.removeFile(at('Fake video [abc]d.mp4')).catch(function () {});
+        return 'its three files gone, the one named alike kept';
       }, 45000);
       await check('yt-dlp: removing a running job ends its whole tree', true, async function () {
         var d2 = join(dir, 'slow', os);
@@ -1287,6 +1349,60 @@
         var b = await kt.videoBinary({}); must(b.olds.indexOf(vt.version) < 0, 'still kept ' + short(b.olds));
         return 'back to ' + v.version;
       }, 30000);
+      var ended = function (id, ms) { return waitFor(function () { var x = cur(id); return x && (x.state === 'done' || x.state === 'failed') ? x : null; }, ms || 60000, 'the end of ' + id + ' (' + short(cur(id)) + ')'); };
+      var job = function (word) { return kt.add({ source: { url: 'https://' + word + '.test/watch?v=' + word }, dir: join(dir, word, os), video: { title: word, args: ['-f', 'b'] } }); };
+      await check('yt-dlp: a release marked bad is not taken again, one without a checksum refused', true, async function () {
+        await op({ op: 'serve', version: '2025.12.01' });
+        var u = await kt.videoUpdate(); must(u.updated === false && u.version === vt.version, 'the bad one again ' + short(u));
+        await op({ op: 'serve', version: '2026.01.05', noSum: true });
+        var e = await rejects(kt.videoUpdate()); must(e && /no checksum/.test(e.message), 'no line ' + short(e && e.message));
+        return u.version + ' kept; ' + e.message;
+      }, 60000);
+      await check('yt-dlp: a newer one that reads no site gives way to the last good by itself', true, async function () {
+        await op({ op: 'serve', version: '2026.01.10', mode: 'stale' });
+        var u = await kt.videoUpdate(); must(u.version === '2026.01.10', short(u));
+        var t = await job('plain'); var d = await ended(t.id);
+        must(d.state === 'done' && d.meta.wentBack === vt.version, d.state + ' ' + short(d.meta) + ' ' + (d.error || ''));
+        var v = await kt.videoVersion(); must(v.version === vt.version, 'running ' + short(v));
+        var u2 = await kt.videoUpdate(); must(u2.version === vt.version, 'taken again ' + short(u2));
+        await kt.remove(t.id, true);
+        return '2026.01.10 → ' + v.version;
+      }, 90000);
+      await check('yt-dlp: a nightly only for a fault of the site\'s, stable again as soon as it is newer', true, async function () {
+        await op({ op: 'serve', version: vt.version }); await op({ op: 'serve', version: '2026.01.12.101010', nightly: true });
+        var u = await kt.videoUpdate(); must(u.version === vt.version, 'unasked ' + short(u));
+        var n = await kt.videoUpdate({ changed: true }); must(n.version === '2026.01.12.101010', short(n));
+        var v = await kt.videoVersion(); must(v.nightly === true && v.date === '2026-01-12' && v.back === vt.version, short(v));
+        await op({ op: 'serve', version: '2026.01.20' });
+        var w = await kt.videoUpdate(); must(w.version === '2026.01.20', 'stable ' + short(w));
+        return n.version + ' → ' + w.version;
+      }, 120000);
+      await check('video queue: an expired address read again, a cut connection waited for', true, async function () {
+        var a = await job('expired'); var b = await job('cutoff');
+        await waitFor(function () { var x = cur(b.id); return x && x.state === 'downloading' && x.retryWhy === 'net' && x.retryAt > 0 ? x : null; }, 30000, 'the wait');
+        var x = await ended(a.id); var y = await ended(b.id);
+        must(x.state === 'done' && y.state === 'done' && !y.retryAt && !y.meta.tried, x.state + ' ' + (x.error || '') + ' ' + y.state + ' ' + (y.error || '') + short(y.meta));
+        await kt.remove(a.id, true); await kt.remove(b.id, true); return 'both done';
+      }, 90000);
+      await check('video queue: a site that asks to slow down is paused, others go on, one tried alone', true, async function () {
+        var a = await job('limit');
+        var q = await waitFor(function () { var x = cur(a.id); return x && x.state === 'queued' && x.retryWhy === 'limited' ? x : null; }, 30000, 'the pause');
+        must(q.retryAt > env.now() + 30000, 'until ' + q.retryAt);
+        var b = await kt.add({ source: { url: 'https://limit.test/other' }, dir: join(dir, 'limit', os), video: { title: 'other', args: ['-f', 'b'] } }); var c = await job('plain');
+        var z = await ended(c.id); must(z.state === 'done', 'another site ' + z.state + ' ' + (z.error || ''));
+        must(cur(b.id).state === 'queued' && cur(b.id).retryWhy === 'limited', 'the same site ' + short(cur(b.id)));
+        await kt.resume(a.id); var x = await ended(a.id); var y = await ended(b.id);
+        must(x.state === 'done' && y.state === 'done', x.state + ' ' + y.state);
+        await kt.remove(a.id, true); await kt.remove(b.id, true); await kt.remove(c.id, true); return 'paused, then both done';
+      }, 120000);
+      await check('video queue: what ran when the app was ended goes on by itself, when the setting says so', true, async function () {
+        var a = await job('killed'); var ps = await pids(join(join(dir, 'killed', os), 'kt-fake-pids.txt', os));
+        await op({ op: 'reopen' }); await gone(ps, 10000);
+        var p = await waitFor(function () { var x = cur(a.id); return x && x.state === 'paused' && x.meta.interrupted ? x : null; }, 10000, 'offered');
+        must(p, 'not marked'); await kt.configure({ continueAfterKill: true });
+        var d = await ended(a.id); must(d.state === 'done' && !d.meta.interrupted, d.state + ' ' + short(d.meta) + ' ' + (d.error || ''));
+        await kt.remove(a.id, true); return 'ended, gone on with, done';
+      }, 90000);
       await check('gallery-dl: fetched, checked, a gallery listed', vt.gallery, async function () {
         var g0 = await kt.galleryReady(); must(g0 && g0.ready === false, 'already there ' + short(g0));
         if (!vt.gallery) { var n = await rejects(kt.galleryList({ url: 'https://fake.test/g' })); must(n && /no binary/.test(n.message), short(n && n.message)); return 'no standalone gallery-dl for ' + os + ': ' + n.message; }
@@ -1528,16 +1644,18 @@
     var fp = null; var fdata = []; for (var k = 0, x = 12345; k < 70000; k++) { x = (x * 1103515245 + 12345) % 2147483648; fdata.push(x >> 16 & 255); }
     fdata = u8(fdata);
     await check('fileUrl: ranges, types, refusals', true, async function () {
+      // (Windows now and then cuts a new loopback connection before the first byte: such a question is put once more, and said.)
+      var cut = []; var ask = async function (what, u, range, method) { try { return await req(u, range, method); } catch (e) { cut.push(what + ': ' + ((e && e.message) || e)); await env.sleep(300); try { return await req(u, range, method); } catch (e2) { throw new Error(what + ' twice: ' + ((e2 && e2.message) || e2)); } } };
       fp = await kt.writeTempBytes({ name: 'kt stream ✓.srt', b64: toB64(fdata), sub: 'kt-selftest-stream' });
       var u = await kt.fileUrl(fp); must(typeof u === 'string' && /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}\/f\?p=/.test(u), 'url ' + u);
-      var r = await req(u); must(r.status === 200 && same(await body(r), fdata), 'whole ' + r.status);
-      r = await req(u, 'bytes=100-199'); must(r.status === 206 && same(await body(r), part(fdata, 100, 199)), 'part ' + r.status);
-      r = await req(u, 'bytes=-10'); must(r.status === 206 && same(await body(r), part(fdata, 69990, 69999)), 'suffix ' + r.status);
-      r = await req(u, null, 'HEAD'); must(hd(r, 'content-type') === 'text/plain; charset=utf-8' && hd(r, 'content-length') === '70000', 'head ' + hd(r, 'content-type') + ' ' + hd(r, 'content-length'));
-      r = await req(u, 'bytes=70000-'); must(r.status === 416, '416? ' + r.status);
-      r = await req(badToken(u)); must(r.status === 403, 'wrong token ' + r.status);
-      r = await req(await kt.fileUrl(fp + '.none')); must(r.status === 404, 'missing ' + r.status);
-      return u.replace(/\/[0-9a-f]{32}\//, '/…/');
+      var r = await ask('whole', u); must(r.status === 200 && same(await body(r), fdata), 'whole ' + r.status);
+      r = await ask('part', u, 'bytes=100-199'); must(r.status === 206 && same(await body(r), part(fdata, 100, 199)), 'part ' + r.status);
+      r = await ask('suffix', u, 'bytes=-10'); must(r.status === 206 && same(await body(r), part(fdata, 69990, 69999)), 'suffix ' + r.status);
+      r = await ask('head', u, null, 'HEAD'); must(hd(r, 'content-type') === 'text/plain; charset=utf-8' && hd(r, 'content-length') === '70000', 'head ' + hd(r, 'content-type') + ' ' + hd(r, 'content-length'));
+      r = await ask('past the end', u, 'bytes=70000-'); must(r.status === 416, '416? ' + r.status);
+      r = await ask('wrong token', badToken(u)); must(r.status === 403, 'wrong token ' + r.status);
+      r = await ask('missing', await kt.fileUrl(fp + '.none')); must(r.status === 404, 'missing ' + r.status);
+      return u.replace(/\/[0-9a-f]{32}\//, '/…/') + (cut.length ? '; asked again after ' + cut.join(', ') : '');
     });
     var au = null, vu = null;
     await check('audioUrl / videoUrl', true, async function () {

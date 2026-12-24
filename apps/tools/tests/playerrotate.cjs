@@ -77,10 +77,10 @@ async function phone(br, port, lang) {
   }
   // Settings on the phone: the switch in the player's section, on by default.
   await p.evaluate(() => { location.hash = '#/settings/player'; }); await p.waitForSelector('.pp-panel', { state: 'attached', timeout: 10000 }); await p.waitForTimeout(500);
-  const sw = await p.evaluate(() => { const g = [...document.querySelectorAll('.pp-panel details.pp-group')].find((d) => d.querySelector('input') && [...d.querySelectorAll('.switch-row')].some((r) => r.dataset)); void g; const rows = [...document.querySelectorAll('.pp-panel .switch-row')]; const r = rows.find((x) => /Rotate for full screen|ملء الشاشة بالتدوير/.test(x.textContent)); return r ? { on: r.querySelector('input').checked, text: r.querySelector('span').childNodes[0].textContent } : null; });
+  const sw = await p.evaluate(() => { const g = [...document.querySelectorAll('.pp-panel details.pp-group')].find((d) => d.querySelector('input') && [...d.querySelectorAll('.switch-row')].some((r) => r.dataset)); void g; const rows = [...document.querySelectorAll('.pp-panel .switch-row')]; const r = rows.find((x) => /Rotate for full screen|ملء الشاشة عند تدوير الهاتف/.test(x.textContent)); return r ? { on: r.querySelector('input').checked, text: r.querySelector('span').childNodes[0].textContent } : null; });
   ok(`[${lang}] Settings on a phone: «Rotate for full screen» in the player section, on`, !!sw && sw.on, sw);
   if (SHOTS) {
-    await p.evaluate(() => { const rows = [...document.querySelectorAll('.pp-panel .switch-row')]; const r = rows.find((x) => /Rotate for full screen|ملء الشاشة بالتدوير/.test(x.textContent)); const d = r.closest('details'); d.open = true; r.scrollIntoView({ block: 'center' }); r.style.outline = '2px solid var(--md-primary)'; r.style.outlineOffset = '4px'; r.style.borderRadius = '12px'; });
+    await p.evaluate(() => { const rows = [...document.querySelectorAll('.pp-panel .switch-row')]; const r = rows.find((x) => /Rotate for full screen|ملء الشاشة عند تدوير الهاتف/.test(x.textContent)); const d = r.closest('details'); d.open = true; r.scrollIntoView({ block: 'center' }); r.style.outline = '2px solid var(--md-primary)'; r.style.outlineOffset = '4px'; r.style.borderRadius = '12px'; });
     await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `player-setting-phone-${lang}.png`) });
   }
   ok(`[${lang}] phone: no page errors`, !errors.length, errors);

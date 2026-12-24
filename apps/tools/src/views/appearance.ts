@@ -88,7 +88,7 @@ export function editorDeps(rerender: () => void): EditorDeps {
     },
   };
 }
-const RESET_KEYS = ['uiCorners', 'uiDensity', 'wallLight', 'wallTall', 'theme', 'themeChosen', 'glassBlur', 'amoled', 'accent', 'accentCustom', 'accentPrev', 'darkTone', 'uiMode', 'uiScale', 'uiScaleFixed', 'glassRail', 'menuStyle', 'glassBattery', 'themeKeepColours', 'animBg', 'animBgLevel', 'animBgWhere', 'animBgTint', 'animBgReact', 'uiFontPair', 'uiFontOwn', 'animBgLib'] as const;
+const RESET_KEYS = ['cardSize', 'cardNames', 'uiCorners', 'uiDensity', 'wallLight', 'wallTall', 'theme', 'themeChosen', 'glassBlur', 'amoled', 'accent', 'accentCustom', 'accentPrev', 'darkTone', 'uiMode', 'uiScale', 'uiScaleFixed', 'glassRail', 'menuStyle', 'glassBattery', 'themeKeepColours', 'animBg', 'animBgLevel', 'animBgWhere', 'animBgTint', 'animBgReact', 'uiFontPair', 'uiFontOwn', 'animBgLib'] as const;
 /** The wallpapers with their effects (theme/wallFx.ts) back to the theme's own — their pictures and layout kept. */
 const noFx = (v: unknown): unknown => (Array.isArray(v) ? v.map((x) => { if (!x || typeof x !== 'object') return x; const o = { ...(x as Record<string, unknown>) }; delete o.fx; if (o.lt && typeof o.lt === 'object') { const lt = { ...(o.lt as Record<string, unknown>) }; delete lt.fx; o.lt = lt; } return o; }) : v);
 type AnimPref = NonNullable<Settings['animBg']>; type AnimLevel = NonNullable<Settings['animBgLevel']>;
@@ -167,10 +167,17 @@ function lookRows(rerender: () => void, pc: boolean): HTMLElement[] {
   type Corners = 'theme' | NonNullable<Settings['uiCorners']>; type Density = 'theme' | NonNullable<Settings['uiDensity']>;
   const corners = row(t('uiCornersRow'), pickButton<Corners>(t('uiCornersRow'), [['theme', t('uiTheme')], ['square', t('uiCornersSquare')], ['subtle', t('uiCornersSubtle')], ['round', t('uiCornersRound')], ['pill', t('uiCornersPill')]], s.uiCorners ?? 'theme', (v) => { updateSettings({ uiCorners: v === 'theme' ? undefined : v }); rerender(); }, t('close')), t('uiCornersHint'));
   corners.dataset.row = 'corners';
-  if (!pc) return [corners];
+  const cards = cardRows();
+  if (!pc) return [corners, ...cards];
   const density = row(t('uiDensityRow'), pickButton<Density>(t('uiDensityRow'), [['theme', t('uiTheme')], ['comfortable', t('editorComfortable')], ['compact', t('editorCompact')]], s.uiDensity ?? 'theme', (v) => { updateSettings({ uiDensity: v === 'theme' ? undefined : v }); rerender(); }, t('close')), t('uiDensityHint'));
   density.dataset.row = 'density';
-  return [corners, density];
+  return [corners, density, ...cards];
+}
+/** The posters' size and whether their names are written under them, with a few cards that follow at once. */
+function cardRows(): HTMLElement[] {
+  const s = getSettings(); const box = h('div', { class: 'card-look', 'data-row': 'cards' }); const demo = h('div', { class: 'kc-row card-demo', 'aria-hidden': 'true' }, ...Array.from({ length: 10 }, () => h('span', { class: 'kc kc-poster kc-text kc-skel' }, h('span', { class: 'kc-pic' }), h('span', { class: 'kc-title' }, h('span', { class: 'kc-skel-bar' })))));
+  void import('../ui/valueSlider').then((V) => box.prepend(V.valueSlider({ label: t('cardSize'), min: 70, max: 140, step: 5, value: s.cardSize ?? 100, def: 100, format: V.fmt.pct, onInput: (v) => document.documentElement.style.setProperty('--card-scale', String(v / 100)), onChange: (v) => { updateSettings({ cardSize: v === 100 ? undefined : v }); window.dispatchEvent(new Event('resize')); } }).el));
+  box.append(demo); return [box, toggle(t('cardNames'), s.cardNames !== false, (v) => updateSettings({ cardNames: v ? undefined : false }))];
 }
 
 /** The scenes as a grid of pictures, grouped; each drawn once by the engine (theme/sceneThumbs.ts) and kept. A radio
@@ -355,7 +362,7 @@ export function appearanceCard(rerender: () => void): HTMLElement {
     themePreviewRow(),
     h('div', { class: 'row' }, h('span', null, t('appearanceReset'), h('small', { class: 'src' }, t('appearanceResetHint'))), h('button', { type: 'button', class: 'btn text small', onclick: () => {
       const cur = getSettings(); const before = Object.fromEntries(RESET_KEYS.map((k) => [k, cur[k]])) as Partial<Settings>;
-      updateSettings({ theme: DEFAULT_THEME, themeChosen: undefined, glassBlur: 'auto', amoled: undefined, accent: 'graphite', accentCustom: '#7fb8ff', accentPrev: undefined, darkTone: 'default', uiMode: 'system', uiScale: 100, uiScaleFixed: undefined, glassRail: undefined, menuStyle: undefined, glassBattery: undefined, themeKeepColours: undefined, animBg: undefined, animBgLevel: undefined, animBgWhere: undefined, animBgTint: undefined, animBgReact: undefined, uiFontPair: undefined, uiFontOwn: undefined, uiCorners: undefined, uiDensity: undefined, wallLight: undefined, wallTall: undefined, animBgLib: noFx(cur.animBgLib) as unknown[] | undefined }); reloadThemePictures(); rerender();
+      updateSettings({ theme: DEFAULT_THEME, themeChosen: undefined, glassBlur: 'auto', amoled: undefined, accent: 'graphite', accentCustom: '#7fb8ff', accentPrev: undefined, darkTone: 'default', uiMode: 'system', uiScale: 100, uiScaleFixed: undefined, glassRail: undefined, menuStyle: undefined, glassBattery: undefined, themeKeepColours: undefined, animBg: undefined, animBgLevel: undefined, animBgWhere: undefined, animBgTint: undefined, animBgReact: undefined, uiFontPair: undefined, uiFontOwn: undefined, uiCorners: undefined, uiDensity: undefined, cardSize: undefined, cardNames: undefined, wallLight: undefined, wallTall: undefined, animBgLib: noFx(cur.animBgLib) as unknown[] | undefined }); reloadThemePictures(); rerender();
       toast(t('appearanceResetDone'), 'info', 6000, { label: t('undo'), run: () => { updateSettings(before); reloadThemePictures(); rerender(); } });
     } }, icon('refresh'), t('appearanceReset'))),
     def.by ? h('div', { class: 'row theme-credit' }, h('span', null, t('themeBy', { who: def.by }), h('small', { class: 'src' }, t('themeLicence'))), h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./licences').then((m) => m.licencesSheet()) }, icon('info'), t('licenses'))) : null);

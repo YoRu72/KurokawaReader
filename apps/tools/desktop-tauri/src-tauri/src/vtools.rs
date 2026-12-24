@@ -2,10 +2,9 @@
 // channel (kt:videoInfo, kt:videoReady, kt:videoVersion, kt:videoUpdate, kt:videoRollback, kt:videoBinary,
 // kt:isVideoHost, kt:galleryList, kt:galleryReady), with kt-core's videotools.rs / vidjson.rs deciding.
 // - The programs: fetched from their GitHub releases into <app data>/bin (yt-dlp checked against SHA2-256SUMS,
-//   gallery-dl against the release's digest), resumed when a connection drops (vtfetch.rs); the yt-dlp in use kept as
-//   yt-dlp.<version>.old (the newest three) before a new one replaces it; a new one that does not answer `--version` is
-//   taken away and the one before put back at once (kt-core's Swap — Electron left that to Settings → Roll back, which
-//   stays). A program of the user's own choosing (Settings → Video → path) runs instead when it exists.
+//   gallery-dl against the release's digest), resumed when a connection drops (vtfetch.rs); yt-dlp's versions lie side
+//   by side, a new one started once before it is used (vtkeep.rs), stable or nightly by the setting. A program of the
+//   user's own choosing (Settings → Video → path) runs instead when it exists.
 // - Running: an argument list, never a shell; stdin closed; no window; the whole tree ended on cancel (vtproc.rs).
 // - yt-dlp's JavaScript runtime: Electron gave its own Node; this shell has none, so the first of deno / node / bun on
 //   the PATH is named (--js-runtimes), only to a yt-dlp that knows the option.
@@ -18,11 +17,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
+use kt_core::videokeep as vk;
 use kt_core::videotools as vt;
 use kt_core::vidjson;
+use kt_core::vidslim;
 use kurokawa_shell::util;
 
-use crate::{vtfetch, vtproc};
+use crate::{vtfetch, vtkeep, vtproc};
 
 /// Where the programs and the jobs' list live: <app data>/bin and <app data> — in a self-test run a folder of its own
 /// in the temp folder, so a developer's own yt-dlp is never touched.
@@ -40,6 +41,9 @@ pub struct Urls {
     pub yt_dl: String,
     /// yt-dlp's newest release (its tag).
     pub yt_api: String,
+    /// The same two of its nightly builds.
+    pub nightly_dl: String,
+    pub nightly_api: String,
     /// gallery-dl's newest release (its assets).
     pub gdl_api: String,
 }
@@ -49,6 +53,8 @@ fn real_urls() -> Urls {
     Urls {
         yt_dl: "https://github.com/yt-dlp/yt-dlp/releases/latest/download".to_string(),
         yt_api: "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest".to_string(),
+        nightly_dl: "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download".to_string(),
+        nightly_api: "https://api.github.com/repos/yt-dlp/yt-dlp-nightly-builds/releases/latest".to_string(),
         gdl_api: "https://api.github.com/repos/mikf/gallery-dl/releases/latest".to_string(),
     }
 }
@@ -56,7 +62,10 @@ pub fn urls() -> Urls {
     match URLS.lock().ok().and_then(|g| g.clone()) {
         Some(u) => u,
         // (A self-test run never reaches GitHub, even before its own server is set up.)
-        None if selftest_run() => Urls { yt_dl: "http://127.0.0.1:9/none".into(), yt_api: "http://127.0.0.1:9/none".into(), gdl_api: "http://127.0.0.1:9/none".into() },
+        None if selftest_run() => {
+            let none = || "http://127.0.0.1:9/none".to_string();
+            Urls { yt_dl: none(), yt_api: none(), nightly_dl: none(), nightly_api: none(), gdl_api: none() }
+        }
         None => real_urls(),
     }
 }
@@ -111,8 +120,9 @@ pub async fn blocking<T: Send + 'static, F: FnOnce() -> T + Send + 'static>(f: F
 static CUSTOM: Mutex<String> = Mutex::new(String::new());
 static VER_CACHE: Mutex<Option<(String, Option<String>)>> = Mutex::new(None);
 
+/// The app's own yt-dlp: the version in use, else where an earlier version of the app kept its one.
 pub fn managed_path() -> PathBuf {
-    dirs().bin.join(vt::ytdlp_file(os()))
+    vtkeep::current_path().unwrap_or_else(|| dirs().bin.join(vt::ytdlp_file(os())))
 }
 pub fn bin_path() -> PathBuf {
     let c = CUSTOM.lock().map(|g| g.clone()).unwrap_or_default();
@@ -155,6 +165,9 @@ pub fn version_of(bin: &Path, limit: Duration) -> Option<String> {
 /// The version, asked once per file (keyed by its path, size and time).
 pub fn version() -> Option<String> {
     let bin = bin_path();
+    if let Some(v) = vtkeep::version_at(&bin) {
+        return Some(v);
+    }
     let st = std::fs::metadata(&bin).ok()?;
     let mt = st.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
     let key = format!("{}|{}|{}", lossy(&bin), st.len(), mt);
@@ -172,43 +185,6 @@ pub fn version() -> Option<String> {
     v
 }
 
-/// The older copies kept beside the program, newest first: (file name, version).
-pub fn olds() -> Vec<(String, String)> {
-    let mut v: Vec<(String, String, u128)> = Vec::new();
-    if let Ok(rd) = std::fs::read_dir(&dirs().bin) {
-        for e in rd.flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            if let Some(ver) = vt::old_version(&name) {
-                let at = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
-                v.push((name, ver, at));
-            }
-        }
-    }
-    vt::sort_olds(&mut v);
-    v.into_iter().map(|(n, ver, _)| (n, ver)).collect()
-}
-
-/// The program in use copied aside (ytdlp.cjs keepOld) → its version, or None when there was none.
-fn keep_old() -> Option<String> {
-    let cur = managed_path();
-    if !cur.exists() {
-        return None;
-    }
-    let v = version_of(&cur, Duration::from_secs(10)).unwrap_or_else(|| now_ms().to_string());
-    let file = cur.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let to = dirs().bin.join(vt::old_name(&file, &v));
-    if std::fs::copy(&cur, &to).is_ok() {
-        // (Its time is the time it was put aside: the newest first, whatever the copy keeps.)
-        if let Ok(f) = std::fs::File::options().write(true).open(&to) {
-            let _ = f.set_modified(SystemTime::now());
-        }
-    }
-    for (name, _) in olds().into_iter().skip(vt::KEEP_OLDS) {
-        let _ = std::fs::remove_file(dirs().bin.join(name));
-    }
-    Some(v)
-}
-
 fn stamp_path() -> PathBuf {
     dirs().bin.join("yt-dlp.stamp.json")
 }
@@ -221,22 +197,6 @@ fn read_stamp() -> Option<serde_json::Map<String, Value>> {
 }
 fn write_stamp(m: serde_json::Map<String, Value>) {
     let _ = std::fs::write(stamp_path(), Value::Object(m).to_string());
-}
-
-/// ytdlp.cjs rollback: the newest older copy put back, pinned (an update then waits until it is forced).
-pub fn rollback() -> Result<String, String> {
-    let (name, version) = olds().into_iter().next().ok_or_else(|| "nothing to roll back to".to_string())?;
-    let from = dirs().bin.join(&name);
-    std::fs::copy(&from, managed_path()).map_err(|e| e.to_string())?;
-    let _ = vtproc::make_executable(&managed_path());
-    let _ = std::fs::remove_file(&from);
-    forget_version();
-    if let Some(mut cur) = read_stamp() {
-        cur.insert("checked".into(), json!(now_ms()));
-        cur.insert("pinned".into(), json!(version));
-        write_stamp(cur);
-    }
-    Ok(version)
 }
 
 /* ---------- fetching a program ---------- */
@@ -266,16 +226,15 @@ static FETCH_GDL: AtomicBool = AtomicBool::new(false);
 /// What a fetch tells as it goes: (got, total).
 pub type Progress = Box<dyn FnMut(u64, u64) + Send>;
 
-/// The fetched `part` put in place as `target` through kt-core's Swap: checksum, the one in use kept aside (`keep`),
-/// renamed in place, asked its version; one that does not answer taken away and the kept copy put back.
-fn swap_in(tool: &str, part: &Path, target: &Path, want: Option<&str>, got_sha: &str, keep: bool) -> Result<String, String> {
+/// The fetched `part` put in place as `target` through kt-core's Swap: checksum, renamed in place, asked its version;
+/// one that does not answer taken away (gallery-dl; yt-dlp's versions are vtkeep.rs's).
+fn swap_in(tool: &str, part: &Path, target: &Path, want: Option<&str>, got_sha: &str) -> Result<String, String> {
     let s = vt::Swap::Fetched.verified(want, got_sha);
     if let vt::Swap::Refused(_) = s {
         let _ = std::fs::remove_file(part);
         return Err(s.error(tool).unwrap_or_default());
     }
-    let old = if keep { keep_old() } else { None };
-    let s = s.old_kept(old.clone());
+    let s = s.old_kept(None);
     let _ = vtproc::make_executable(part);
     std::fs::rename(part, target).map_err(|e| {
         let _ = std::fs::remove_file(part);
@@ -293,37 +252,47 @@ fn swap_in(tool: &str, part: &Path, target: &Path, want: Option<&str>, got_sha: 
     let s = s.checked(code, &out);
     match &s {
         vt::Swap::Done { version } => Ok(version.clone()),
-        vt::Swap::RolledBack { old } => {
+        vt::Swap::RolledBack { .. } => {
             let _ = std::fs::remove_file(target);
-            if let Some(v) = old {
-                let file = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let kept = dirs().bin.join(vt::old_name(&file, v));
-                if std::fs::copy(&kept, target).is_ok() {
-                    let _ = vtproc::make_executable(target);
-                    let _ = std::fs::remove_file(&kept);
-                }
-            }
             Err(s.error(tool).unwrap_or_default())
         }
         _ => Err(s.error(tool).unwrap_or_default()),
     }
 }
 
-/// ytdlp.cjs fetchBinary: the newest release's program for this system, checked, put in place.
-pub async fn fetch_ytdlp(mut progress: Option<Progress>) -> Result<PathBuf, String> {
+/// «auto», «stable» or «nightly» (Settings → Video, kt:configure ytChannel).
+static CHANNEL: Mutex<&'static str> = Mutex::new("auto");
+pub fn set_channel(c: &str) {
+    if let Ok(mut g) = CHANNEL.lock() {
+        *g = match c {
+            "stable" => "stable",
+            "nightly" => "nightly",
+            _ => "auto",
+        };
+    }
+}
+fn channel() -> &'static str {
+    CHANNEL.lock().map(|g| *g).unwrap_or("auto")
+}
+/// A release whose version could not be asked (GitHub's API refused), but whose file is another than the one here:
+/// newer than any, and its version read once it is fetched.
+const UNNAMED: &str = "9999.12.31";
+
+/// A release's program for this system fetched, checked and put in place beside the others (vtkeep.rs) → its version.
+/// `tag`: the release's version when known.
+pub async fn fetch_ytdlp(dl: &str, tag: &str, mut progress: Option<Progress>) -> Result<String, String> {
     let _flight = match Flight::take(&FETCH_YT).await {
         Some(f) => f,
         None => {
-            return if managed_path().exists() { Ok(bin_path()) } else { Err("yt-dlp: not installed".to_string()) };
+            return blocking(version).await?.ok_or_else(|| "yt-dlp: not installed".to_string());
         }
     };
-    let u = urls();
     let asset = vt::ytdlp_asset(os(), util::node_arch());
     std::fs::create_dir_all(&dirs().bin).map_err(|e| e.to_string())?;
-    let sums = vtfetch::text(&format!("{}/SHA2-256SUMS", u.yt_dl), None).await.map_err(|e| format!("yt-dlp: {}", e))?;
-    let want = vt::sum_for(&sums, asset);
-    let url = format!("{}/{}", u.yt_dl, asset);
-    let part = PathBuf::from(format!("{}.part", lossy(&managed_path())));
+    let sums = vtfetch::text(&format!("{}/SHA2-256SUMS", dl), None).await.map_err(|e| format!("yt-dlp: {}", e))?;
+    let want = vt::sum_for(&sums, asset).ok_or_else(|| "yt-dlp: no checksum in the release".to_string())?;
+    let url = format!("{}/{}", dl, asset);
+    let part = dirs().bin.join(format!("{}.part", vt::ytdlp_file(os())));
     let never = AtomicBool::new(false);
     let got = vtfetch::fetch(&url, &part, &never, |g, t| {
         if let Some(p) = progress.as_mut() {
@@ -332,68 +301,95 @@ pub async fn fetch_ytdlp(mut progress: Option<Progress>) -> Result<PathBuf, Stri
     })
     .await
     .map_err(|e| format!("yt-dlp: {}", e))?;
-    let target = managed_path();
-    let part2 = got.path.clone();
-    let sha = got.sha256.clone();
-    let swapped = blocking(move || swap_in("yt-dlp", &part2, &target, want.as_deref(), &sha, true)).await?;
+    let (part2, sha, tag2) = (got.path.clone(), got.sha256.clone(), tag.to_string());
+    let placed = blocking(move || vtkeep::place(&part2, &want, &sha, &tag2)).await?;
     forget_version();
-    swapped?;
+    let v = placed?;
     let mut st = serde_json::Map::new();
     st.insert("at".into(), json!(now_ms()));
     st.insert("url".into(), json!(url));
+    st.insert("checked".into(), json!(now_ms()));
     write_stamp(st);
-    Ok(bin_path())
+    Ok(v)
+}
+async fn fetch_first(progress: Option<Progress>) -> Result<String, String> {
+    let u = urls();
+    fetch_ytdlp(if channel() == "nightly" { &u.nightly_dl } else { &u.yt_dl }, "", progress).await
 }
 
 /// ytdlp.cjs ensure: fetched when missing; a managed one older than the oldest allowed replaced (offline: it runs).
 pub async fn ensure(progress: Option<Progress>) -> Result<PathBuf, String> {
+    if is_managed() {
+        blocking(vtkeep::adopt).await?;
+    }
     if !have_binary() {
-        fetch_ytdlp(progress).await?;
+        fetch_first(progress).await?;
     } else if is_managed() {
         let v = blocking(version).await?;
-        if let Some(v) = v {
-            if vt::older_than(&v, vt::MIN_VERSION) {
-                let _ = fetch_ytdlp(progress).await;
-            }
+        if v.map(|v| vt::older_than(&v, vt::MIN_VERSION)).unwrap_or(true) {
+            let _ = fetch_first(progress).await;
         }
     }
     Ok(bin_path())
 }
 
 /// The newest release's tag (yt-dlp prints the same string for --version).
-async fn latest_tag() -> Result<String, String> {
-    let t = vtfetch::text(&urls().yt_api, Some("application/vnd.github+json")).await?;
+async fn latest_tag(api: &str) -> Result<String, String> {
+    let t = vtfetch::text(api, Some("application/vnd.github+json")).await?;
     let v: Value = serde_json::from_str(&t).map_err(|e| e.to_string())?;
-    Ok(v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string())
+    let tag = v.get("tag_name").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+    if vk::is_version(&tag) {
+        Ok(tag)
+    } else {
+        Err("yt-dlp: the release has no version".to_string())
+    }
+}
+/// The newest version of a release: its tag, or — GitHub's API answers 60 questions an hour for everyone behind one
+/// address, the release's files have no such limit — told by its file's checksum: the one here, one marked bad («»), or
+/// another (UNNAMED).
+async fn newest(api: &str, dl: &str, have: &str) -> Result<String, String> {
+    let e = match latest_tag(api).await {
+        Ok(t) => return Ok(t),
+        Err(e) => e,
+    };
+    let sums = vtfetch::text(&format!("{}/SHA2-256SUMS", dl), None).await.map_err(|_| e)?;
+    let want = vt::sum_for(&sums, vt::ytdlp_asset(os(), util::node_arch())).ok_or("yt-dlp: no checksum in the release")?;
+    if vtkeep::is_bad_sum(&want) {
+        return Ok(String::new());
+    }
+    let sha = blocking(|| vtfetch::sha256_file(&managed_path())).await?.unwrap_or_default();
+    Ok(if want.eq_ignore_ascii_case(&sha) { have.to_string() } else { UNNAMED.to_string() })
 }
 
-/// ytdlp.cjs update(force).
-pub async fn update(force: bool) -> Result<Value, String> {
-    if !have_binary() {
-        fetch_ytdlp(None).await?;
-        let v = blocking(version).await?;
-        return Ok(json!({ "version": v, "updated": true }));
+/// The release to run looked for and put in place → { version, latest, updated }. `force`: asked by the person or by a
+/// failed download, not only once a day; `changed`: that download failed the way it does when a site has changed (a
+/// nightly may be taken). A version marked bad is never taken, whoever asks (kt-core videokeep choose).
+pub async fn update(force: bool, changed: bool) -> Result<Value, String> {
+    if is_managed() {
+        blocking(vtkeep::adopt).await?;
     }
-    let st = read_stamp().unwrap_or_default();
-    let checked = st.get("checked").and_then(|x| x.as_u64());
-    if !vt::update_check_due(checked, now_ms(), force) {
-        let v = blocking(version).await?;
-        return Ok(json!({ "version": v, "updated": false }));
+    if !have_binary() {
+        let v = fetch_first(None).await?;
+        return Ok(json!({ "version": v, "latest": v, "updated": true }));
     }
     let have = blocking(version).await?;
-    let tag = latest_tag().await?;
-    let pinned = st.get("pinned").and_then(|x| x.as_str()).map(|s| s.to_string());
-    let mut updated = false;
-    if vt::update_due(have.as_deref(), &tag, pinned.as_deref(), force) {
-        fetch_ytdlp(None).await?;
-        updated = true;
+    let checked = read_stamp().and_then(|s| s.get("checked").and_then(|x| x.as_u64()));
+    if !is_managed() || !vt::update_check_due(checked, now_ms(), force) {
+        return Ok(json!({ "version": have, "updated": false }));
     }
-    if let Some(mut cur) = read_stamp() {
-        cur.insert("checked".into(), json!(now_ms()));
-        write_stamp(cur);
+    let (u, ch, h, bad) = (urls(), channel(), have.clone().unwrap_or_default(), vtkeep::state().bad);
+    let stable = newest(&u.yt_api, &u.yt_dl, &h).await?;
+    let nightly = if vk::asks_nightly(ch, &h, &stable, changed, &bad) { newest(&u.nightly_api, &u.nightly_dl, &h).await.unwrap_or_default() } else { String::new() };
+    let pick = vk::choose(ch, &h, &stable, &nightly, changed, &bad).map(|p| p.to_string());
+    if let Some(p) = &pick {
+        fetch_ytdlp(if *p == nightly && nightly != stable { &u.nightly_dl } else { &u.yt_dl }, if p == UNNAMED { "" } else { p }, None).await?;
     }
+    let mut st = read_stamp().unwrap_or_default();
+    st.insert("checked".into(), json!(now_ms()));
+    write_stamp(st);
     let v = blocking(version).await?;
-    Ok(json!({ "version": v, "latest": tag, "updated": updated }))
+    let latest = pick.filter(|p| p != UNNAMED).or_else(|| v.clone());
+    Ok(json!({ "version": v, "latest": latest, "updated": v != have }))
 }
 
 /// ytdlp.cjs maybeUpdate: quietly, 15 s after start and every 6 h (offline: next time).
@@ -405,7 +401,7 @@ pub fn schedule_updates() {
         std::thread::sleep(Duration::from_secs(15));
         loop {
             if have_binary() {
-                let _ = tauri::async_runtime::block_on(update(false));
+                let _ = tauri::async_runtime::block_on(update(false, false));
             }
             std::thread::sleep(Duration::from_secs(6 * 3600));
         }
@@ -425,7 +421,7 @@ pub fn check_js() {
     JS_OK.store(vt::js_ok(v.as_deref()), Ordering::SeqCst);
 }
 /// The JavaScript runtime yt-dlp is told of: the «deno» pack's when it is there (its folder also put first on the
-/// programs' PATH), else the first of deno / node / bun on the PATH (looked for once) — in a self-test run only the
+/// programs' PATH), else the first of deno / node / bun on the PATH that yt-dlp takes (looked for once) — in a self-test run only the
 /// pack's, never the runner's own node.
 fn js_runtime() -> Option<(String, String)> {
     let deno = crate::vtffmpeg::pack_deno();
@@ -445,7 +441,10 @@ fn js_runtime() -> Option<(String, String)> {
         .get_or_init(|| {
             for n in vt::JS_RUNTIMES.iter() {
                 if let Some(p) = vtproc::find_on_path(n) {
-                    return Some((n.to_string(), lossy(&p)));
+                    let out = vtproc::run(&p, &["--version".to_string()], Duration::from_secs(10), 1 << 14).ok().filter(|r| !r.timed_out && r.code == Some(0));
+                    if out.map(|r| vt::js_runtime_ok(n, &String::from_utf8_lossy(&r.out))).unwrap_or(false) {
+                        return Some((n.to_string(), lossy(&p)));
+                    }
                 }
             }
             None
@@ -600,21 +599,29 @@ fn tidy_info() {
     }
 }
 
-/// kt:videoInfo(o) → ytdlp.cjs info: `-J` (90 s at most), shaped by normalise; one video's answer kept a few minutes
-/// (its id handed back as `infoId`) so the download that follows reads it instead of asking the site again.
-pub async fn info(o: Value) -> Result<Value, String> {
+/// kt:videoInfo(o) → ytdlp.cjs info: `-J` (90 s at most), made small (vidslim.rs) and shaped by the page, as on the
+/// phone; one video's answer kept a few minutes (its id handed back as `infoId`) so the download that follows reads it
+/// instead of asking the site again. `items`: so much of a list («1:100»). Answered as JSON text, read by bridge.js: an
+/// object of serde_json's sorts its names, and the languages are shown in the order yt-dlp gives them. `upcoming`: when
+/// it begins is all that is asked (not kept: a download needs the page as it is then).
+pub async fn info(o: Value) -> Result<String, String> {
     ensure(None).await?;
     blocking(check_js).await?;
     let url = text_of(&o, "url");
     let cookies = text_of(&o, "cookiesFromBrowser");
     let playlist = truthy(o.get("playlist"));
     let url2 = url.clone();
+    let items = text_of(&o, "items");
+    let upcoming = truthy(o.get("upcoming"));
+    if url.starts_with('-') {
+        return Err("ERROR: not a link".into());
+    }
     let kept = cookie_file_for(&url);
     let kept2 = kept.clone();
     let cookies2 = cookies.clone();
     let (ran, have_rt) = blocking(move || {
         let js = js_args();
-        let base = vt::info_args(&url2, playlist, Some(cookies2.as_str()).filter(|c| !c.is_empty()), &js);
+        let base = vt::info_args(&url2, playlist, Some(cookies2.as_str()).filter(|c| !c.is_empty()), &js, Some(items.as_str()), upcoming);
         let ck = kept2.as_ref().map(|p| lossy(p));
         let args = vt::with_shell_inputs(&base, ck.as_deref(), None);
         vtproc::run(&bin_path(), &args, Duration::from_secs(90), 64 << 20).map(|r| (r, !js.is_empty()))
@@ -631,21 +638,21 @@ pub async fn info(o: Value) -> Result<Value, String> {
     }
     let text = String::from_utf8_lossy(&ran.out).into_owned();
     let j = vidjson::parse(&text).map_err(|e| format!("yt-dlp: unreadable answer ({})", e))?;
-    let mut v: Value = serde_json::from_str(&vidjson::normalise(&j).to_json()).map_err(|e| e.to_string())?;
-    let is_video = v.get("kind").and_then(|k| k.as_str()) == Some("video");
-    if let Some(o) = v.as_object_mut() {
+    let mut v = vidslim::slim(&j);
+    let is_video = v.get("_type").and_then(|k| k.as_str()) != Some("playlist");
+    if let vidjson::J::Obj(o) = &mut v {
         if js_missing {
-            o.insert("jsRuntime".into(), json!("missing"));
+            o.push(("jsRuntime".into(), vidjson::J::s("missing")));
         }
-        if is_video {
+        if is_video && !upcoming {
             let id = vt::info_id(&url, false, if kept.is_some() { "kept" } else { cookies.as_str() });
             if write_private(&info_dir().join(format!("{}.json", id)), text.as_bytes()).is_ok() {
-                o.insert("infoId".into(), json!(id));
+                o.push(("infoId".into(), vidjson::J::s(&id)));
             }
             tidy_info();
         }
     }
-    Ok(v)
+    Ok(v.to_json())
 }
 
 /* ---------- gallery-dl ---------- */
@@ -679,7 +686,7 @@ async fn fetch_gallery() -> Result<PathBuf, String> {
     let target = gallery_path();
     let p2 = got.path.clone();
     let sha = got.sha256.clone();
-    blocking(move || swap_in("gallery-dl", &p2, &target, want.as_deref(), &sha, false)).await??;
+    blocking(move || swap_in("gallery-dl", &p2, &target, want.as_deref(), &sha)).await??;
     Ok(gallery_path())
 }
 
@@ -719,7 +726,7 @@ pub async fn gallery_list(o: Value) -> Result<Value, String> {
 
 /// kt:videoInfo(o).
 #[tauri::command]
-pub async fn kt_video_info(o: Value) -> Result<Value, String> {
+pub async fn kt_video_info(o: Value) -> Result<String, String> {
     info(o).await
 }
 
@@ -776,24 +783,31 @@ pub async fn kt_video_ready(app: AppHandle) -> Result<Value, String> {
     }
 }
 
-/// kt:videoVersion → { version, ready }.
+/// kt:videoVersion → { version, ready, date, nightly, channel, checked, back }: «back» the version «Go back» goes to
+/// (null: none), «date» the day it was made — for the app's own yt-dlp.
 #[tauri::command]
 pub async fn kt_video_version() -> Result<Value, String> {
     let ready = have_binary();
     let v = if ready { blocking(version).await? } else { None };
-    Ok(json!({ "version": v, "ready": ready }))
+    let mut o = json!({ "version": v, "ready": ready, "channel": channel(), "date": v.as_deref().and_then(vk::date_of), "nightly": v.as_deref().map(vk::is_nightly) });
+    if ready && is_managed() {
+        o["checked"] = json!(read_stamp().and_then(|s| s.get("checked").and_then(|x| x.as_u64())));
+        o["back"] = json!(blocking(vtkeep::olds).await?.first());
+    }
+    Ok(o)
 }
 
-/// kt:videoUpdate → { version, latest, updated } (forced).
+/// kt:videoUpdate({ changed }) → { version, latest, updated } (looked for now).
 #[tauri::command]
-pub async fn kt_video_update() -> Result<Value, String> {
-    update(true).await
+pub async fn kt_video_update(o: Option<Value>) -> Result<Value, String> {
+    update(true, truthy(o.as_ref().and_then(|o| o.get("changed")))).await
 }
 
 /// kt:videoRollback → { version }.
 #[tauri::command]
 pub async fn kt_video_rollback() -> Result<Value, String> {
-    let v = blocking(rollback).await??;
+    let v = blocking(vtkeep::go_back).await??;
+    forget_version();
     Ok(json!({ "version": v }))
 }
 
@@ -803,7 +817,7 @@ pub async fn kt_video_binary(o: Value) -> Result<Value, String> {
     if let Some(Value::String(p)) = o.get("path") {
         set_custom_path(p);
     }
-    let olds: Vec<String> = blocking(olds).await?.into_iter().map(|(_, v)| v).collect();
+    let olds = blocking(vtkeep::olds).await?;
     Ok(json!({ "path": lossy(&bin_path()), "managed": is_managed(), "olds": olds, "min": vt::MIN_VERSION }))
 }
 

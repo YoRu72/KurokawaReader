@@ -1,7 +1,7 @@
 // node tests/browsewalk.cjs : the app's browser walked against made-up pages on 127.0.0.1 (nothing reaches a real site:
 // every other address is answered here with a made-up page). Two parts:
-//  1. the computer's browser window — what browser.rs puts in every page (SENDER_JS, INIT_JS: the bar, the keys, new
-//     windows kept, the title sent; the grab) — run in Chromium at 1280x800 by mouse and keys, en and ar: a page of 500
+//  1. the computer's browser window — what browser.rs puts in every page (browsesend.js, browsebar.js: the bar, the keys, new
+//     windows held, the title sent; the grab) — run in Chromium at 1280x800 by mouse and keys, en and ar: a page of 500
 //     links, one that opens pop-ups by itself and by a click, a redirect loop, one that never finishes loading, a 404
 //     and a 500, a download link with a right-to-left name, a media page (several qualities, a list that grows after
 //     load), a form with a file input, one asking a permission, a 300-character title, a page in Arabic; the address
@@ -25,7 +25,9 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/jav
 const RTL = 'حلقة 07 — النهاية.mkv'; const LONG = 'A very long page title '.repeat(13).trim();
 
 // ---- the made-up site
-const site = http.createServer((q, r) => {
+let slow = 0; // ms before it answers
+const site = http.createServer((q, r) => { if (slow) setTimeout(serveSite, slow, q, r); else serveSite(q, r); });
+function serveSite(q, r) {
   const u = new URL(q.url, 'http://x'); const page = (title, body, attrs = '') => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(`<!doctype html><html${attrs}><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`); };
   switch (u.pathname) {
     case '/': return page('Start', '<h1>Start</h1><a href="/links">links</a> <a href="/media">media</a>');
@@ -47,7 +49,7 @@ const site = http.createServer((q, r) => {
       if (u.pathname.startsWith('/get/')) { r.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(RTL)}` }); r.end('x'); return; }
       r.writeHead(404); r.end();
   }
-});
+}
 
 // ---- part 0: one address rule, three copies (the page's, the phone's Java, the computer's bar), on one table
 const TABLE = [['', ''], ['https://a.example/x', 'https://a.example/x'], ['HTTP://A.EXAMPLE', 'HTTP://A.EXAMPLE'], ['magnet:?xt=urn:btih:abc', 'magnet:?xt=urn:btih:abc'],
@@ -59,7 +61,7 @@ async function rulePart() {
   const out = esbuild.buildSync({ entryPoints: [path.join(ROOT, 'src', 'browser.ts')], bundle: true, format: 'cjs', platform: 'node', write: false, external: ['./native', './downloads/*', './ui/*', './i18n'] });
   const m = { exports: {} }; try { new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, () => ({})); } catch (e) { ok('[rule] the page\'s rule loads', false, String(e)); return; }
   const ts = (x) => m.exports.addressOf ? m.exports.addressOf(x, 'S:').url : `(no addressOf)`;
-  const src = raw('INIT_JS'); const a = src.indexOf('function addr(v){'); const b = src.indexOf('\nvar FX='); const js = a >= 0 && b > a ? new Function(`${src.slice(a, b)}; return addr;`)() : null;
+  const src = raw('INIT_JS'); const a = src.indexOf('function addr(v,e){'); const b = src.indexOf('\nvar FX='); const js = a >= 0 && b > a ? new Function(`const A = Reflect.apply, trm = String.prototype.trim, rex = RegExp.prototype.exec, enc = encodeURIComponent, is = (r, s) => r.exec(s) !== null; ${src.slice(a, b)}; return addr;`)() : null;
   const bar = (x) => (js ? (js(x) ?? '').replace(/^https:\/\/duckduckgo\.com\/\?q=/, 'S:') : '(no addr)');
   let java = null; try { const { execFileSync } = require('node:child_process'); const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-webrules-'));
     execFileSync('javac', ['-nowarn', '-encoding', 'UTF-8', '-d', d, path.join(ROOT, 'native', 'android', 'KtWebRules.java'), path.join(__dirname, 'native', 'WebT.java')], { stdio: 'pipe' });
@@ -73,42 +75,44 @@ async function rulePart() {
 }
 
 // ---- part 1: the computer's browser page scripts
-const RS = fs.readFileSync(path.join(SRC, 'browser.rs'), 'utf8');
-const raw = (name) => { const m = new RegExp(`const ${name}: &str = r#"([\\s\\S]*?)"#;`).exec(RS); assert.ok(m, name); return m[1]; };
+const barLib = require('./browsebar-lib.cjs'); const raw = barLib.raw;
 const GRAB = fs.readFileSync(path.join(SRC, 'grab.js'), 'utf8').trim();
 const N = 'n0nce'; const CMD = 'cmdtok'; const K = '__kt' + N;
-const WORDS = { en: { back: 'Back', forward: 'Forward', reload: 'Reload', address: 'Address or search', grab: 'Grab links', copy: 'Copy address', external: 'Open in the system\'s browser', rtl: false }, ar: { back: 'رجوع', forward: 'تقدّم', reload: 'إعادة التحميل', address: 'عنوان أو بحث', grab: 'التقاط الروابط', copy: 'نسخ العنوان', external: 'فتح في متصفّح النظام', rtl: true } };
+const WORDS = { en: { words: { back: 'Back', forward: 'Forward', reload: 'Reload', address: 'Address or search', grab: 'Grab links', grabHint: 'Grab links; media: {n}', copy: 'Copy address', external: 'Open in the system\'s browser' }, rtl: false }, ar: { words: { back: 'رجوع', forward: 'إلى الأمام', reload: 'إعادة التحميل', address: 'عنوان أو بحث', grab: 'التقاط الروابط', grabHint: 'التقاط الروابط؛ الوسائط: {n}', copy: 'نسخ العنوان', external: 'فتح في متصفح النظام' }, rtl: true } };
 // (The bar's shadow root opened for the test alone, to reach its buttons; tauribrowsertools.cjs checks it is closed.)
-const initFor = (lang) => raw('INIT_JS').replace('__S__', `${raw('SENDER_JS')}(${JSON.stringify(K)},${JSON.stringify(N)},1500)`).replace('__CMD__', JSON.stringify(CMD)).replace('__C__', JSON.stringify(WORDS[lang])).replace("attachShadow({mode:'closed'})", "attachShadow({mode:'open'})");
+const initFor = (lang) => barLib.initScript(K, N, 1500, CMD, WORDS[lang]).replace("[{mode:'closed'}]", "[{mode:'open'}]");
 
 async function pcPart(br, base, lang) {
   const L0 = `[pc ${lang}]`;
   const ctx = await br.newContext({ viewport: { width: 1280, height: 800 } }); const p = await ctx.newPage(); p.setDefaultTimeout(8000);
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
-  const cdp = await ctx.newCDPSession(p); const ackCdp = (js) => cdp.send('Runtime.evaluate', { expression: js, userGesture: false }).catch(() => undefined);
-  const got = []; const parts = {};
+  const cdp = await ctx.newCDPSession(p); const cdps = new Map([[p, cdp]]); const ackCdp = (c, js) => c.send('Runtime.evaluate', { expression: js, userGesture: false }).catch(() => undefined);
+  const got = []; const parts = {}; const shells = new Map();
   await ctx.route('https://kr-lane.invalid/**', async (route) => {
     const u = new URL(route.request().url()); const seg = u.pathname.slice(1).split('/'); await route.fulfill({ status: 204, body: '' });
     if (seg.length !== 4 || seg[0] !== N) return; const [rid, part, total] = [seg[1], +seg[2], +seg[3]];
+    // (Answered on the page that sent it: a second tab's messages wait for their own.)
+    // (A new window's first message comes before the test's browser knows the window: asked again until it does.)
+    let from = null; for (let i = 0; i < 40 && !from; i++) { try { from = route.request().frame().page(); } catch { await sleep(50); } } if (!from) return; if (!cdps.has(from)) cdps.set(from, await ctx.newCDPSession(from));
     const a = (parts[rid] = parts[rid] || { n: total, got: {} }); a.got[part] = Buffer.from(u.search.slice(1).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
-    if (Object.keys(a.got).length === a.n) { delete parts[rid]; got.push({ rid, head: JSON.parse(a.got[0].toString('utf8')), body: Buffer.concat(Array.from({ length: a.n - 1 }, (_, i) => a.got[i + 1])) }); }
+    if (Object.keys(a.got).length === a.n) { delete parts[rid]; got.push({ rid, head: JSON.parse(a.got[0].toString('utf8')), body: Buffer.concat(Array.from({ length: a.n - 1 }, (_, i) => a.got[i + 1])) }); const m = got[got.length - 1]; if (rid[0] === 'c' && m.head.k === CMD) { if (!shells.has(from)) shells.set(from, barLib.shell((o) => ackCdp(cdps.get(from), `window[${JSON.stringify(K)}].run(${JSON.stringify(CMD)},${JSON.stringify(o)})`), () => from.url())); void shells.get(from).cmd(m.head); } }
     // (Acknowledged as browser.rs does — an eval that is no gesture: Playwright's evaluate would count as one, and let a page's own pop-up through.)
-    await ackCdp(`(function(){var a=window[${JSON.stringify(K)}];if(a)a.ack(${JSON.stringify(`${rid}/${part}`)});})()`);
+    await ackCdp(cdps.get(from), `(function(){var a=window[${JSON.stringify(K)}];if(a)a.ack(${JSON.stringify(`${rid}/${part}`)});})()`);
   });
   // (Nothing leaves this machine: any other address is a made-up page.)
   const outside = [];
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1[:/]|kr-lane\.invalid\/)/, (route) => { outside.push(route.request().url()); return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Elsewhere</title><p>made-up</p>' }); });
   await ctx.addInitScript(initFor(lang));
-  const bar = () => p.evaluate(() => { const host = document.getElementById('kt-browser-bar'); if (!host || !host.shadowRoot) return null; const r = host.getBoundingClientRect(); return { r: [r.x, r.y, r.width, r.height], btns: [...host.shadowRoot.querySelectorAll('button')].map((b) => { const x = b.getBoundingClientRect(); return { t: b.title, txt: b.textContent, x: x.x + x.width / 2, y: x.y + x.height / 2, w: x.width, h: x.height, dis: b.disabled }; }), input: (() => { const i = host.shadowRoot.querySelector('input'); const x = i.getBoundingClientRect(); return { x: x.x + x.width / 2, y: x.y + x.height / 2, v: i.value, h: x.height }; })() }; });
+  const bar = () => p.evaluate(() => { const host = document.getElementById('kt-browser-bar'); if (!host || !host.shadowRoot) return null; const r = host.getBoundingClientRect(); return { r: [r.x, r.y, r.width, r.height], btns: [...host.shadowRoot.querySelectorAll('form:not(.find) button')].map((b) => { const x = b.getBoundingClientRect(); return { t: b.title, txt: b.textContent, x: x.x + x.width / 2, y: x.y + x.height / 2, w: x.width, h: x.height, dis: b.disabled }; }), input: (() => { const i = host.shadowRoot.querySelector('input'); const x = i.getBoundingClientRect(); return { x: x.x + x.width / 2, y: x.y + x.height / 2, v: i.value, h: x.height }; })() }; });
   const clickBtn = async (title) => { const b = (await bar()).btns.find((x) => x.t === title); await p.mouse.click(b.x, b.y); };
   const waitUrl = async (re, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (re.test(p.url())) return true; await sleep(50); } return false; };
-  const W = WORDS[lang];
+  const W = WORDS[lang].words;
   const go = async (pg) => { await p.goto(base + pg, { waitUntil: 'commit' }); await p.waitForFunction(() => document.readyState === 'complete' && !!document.getElementById('kt-browser-bar'), null, { timeout: 8000 }).catch(() => undefined); };
   // every page shows the bar, of 40 px targets
   for (const pg of ['/', '/links', '/404', '/500', '/form', '/perm', '/long', '/ar', '/dl', '/media']) {
     await p.goto(base + pg, { waitUntil: 'commit' }); await p.waitForFunction(() => !!document.getElementById('kt-browser-bar'), null, { timeout: 5000 }).catch(() => undefined);
     const b = await bar(); ok(`${L0} ${pg}: the bar is there`, !!b);
-    if (b && pg === '/') { const small = b.btns.filter((x) => x.w < 40 || x.h < 40).map((x) => [x.t, Math.round(x.w), Math.round(x.h)]); ok(`${L0} the bar's buttons are 40 px at least`, !small.length, small); ok(`${L0} the bar inside the window`, b.r[0] >= 0 && b.r[0] + b.r[2] <= 1280 && b.r[1] + b.r[3] <= 800, b.r); }
+    if (b && pg === '/') { const small = b.btns.filter((x) => x.w && (x.w < 40 || x.h < 40)).map((x) => [x.t, Math.round(x.w), Math.round(x.h)]); ok(`${L0} the bar's buttons are 40 px at least`, !small.length, small); ok(`${L0} the bar inside the window`, b.r[0] >= 0 && b.r[0] + b.r[2] <= 1280 && b.r[1] + b.r[3] <= 800, b.r); }
     if (pg === '/media' && lang === 'en') { await sleep(800); await p.screenshot({ path: path.join(SHOTS, 'D5-browser-pc-en.png') }); }
   }
   // the page that never finishes loading: the bar all the same (without it the window has no way back)
@@ -126,8 +130,8 @@ async function pcPart(br, base, lang) {
   // (and nothing evaluated in it before the pop-ups fire: Playwright's evaluate counts as a gesture)
   { const q = await ctx.newPage(); await q.goto(base + '/popups', { waitUntil: 'commit' }); await sleep(1500);
     ok(`${L0} pop-ups a page opens by itself do not take the window away`, /\/popups$/.test(q.url()), q.url());
-    await q.mouse.click(140, 70); const t = Date.now(); while (Date.now() - t < 6000 && !/\/opened$/.test(q.url())) await sleep(50);
-    ok(`${L0} a pop-up opened by a click: in this window`, /\/opened$/.test(q.url()), q.url());
+    await q.mouse.click(140, 70); const t = Date.now(); while (Date.now() - t < 6000 && !(shells.get(q) && shells.get(q).st.tabs.some((u) => /\/opened$/.test(u)))) await sleep(50);
+    ok(`${L0} a pop-up of the same site opened by a click: a tab asked of the shell, this one stays`, !!shells.get(q) && shells.get(q).st.tabs.some((u) => /\/opened$/.test(u)) && /\/popups$/.test(q.url()), q.url());
     ok(`${L0} still one window each`, ctx.pages().length === 2, ctx.pages().length); await q.close(); }
   // the address typed: a local address with a port, words, a name
   const type = async (text) => { const b = await bar(); await p.mouse.click(b.input.x, b.input.y); await sleep(80); await p.keyboard.press('Control+a'); await p.keyboard.type(text); await p.keyboard.press('Enter'); };
@@ -137,15 +141,20 @@ async function pcPart(br, base, lang) {
   await go('/');
   await type('localhost:9/x'); ok(`${L0} «localhost:9/x» typed: plain http`, await waitUrl(/^http:\/\/localhost:9\/x/), p.url());
   // back / forward / reload, each twice quickly, by the bar and by the keys
-  await go('/'); await go('/links'); await go('/media'); await p.waitForFunction(() => !!document.getElementById('kt-browser-bar'));
-  await clickBtn(W.back); await sleep(60); await clickBtn(W.back).catch(() => undefined); await sleep(1200);
+  // (The site answers a little late here, as sites do: the second press is then made on the page the first one leaves.
+  // With no delay it falls between two documents, where the engine drops it — a bare page's too.)
+  slow = 300;
+  const twice = async (press) => { await p.waitForFunction(() => !!document.getElementById('kt-browser-bar')); await press(); await sleep(40); await press().catch(() => undefined); await sleep(1800); };
+  await go('/'); await go('/links'); await go('/media');
+  const at = Object.fromEntries((await bar()).btns.filter((x) => x.t === W.back || x.t === W.forward).map((x) => [x.t === W.back ? 'back' : 'forward', x]));
+  await twice(() => p.mouse.click(at.back.x, at.back.y));
   ok(`${L0} Back twice quickly: two pages back`, /\/$/.test(p.url()), p.url());
-  await p.waitForFunction(() => !!document.getElementById('kt-browser-bar')); await clickBtn(W.forward); await sleep(60); await clickBtn(W.forward).catch(() => undefined); await sleep(1200);
+  await twice(() => p.mouse.click(at.forward.x, at.forward.y));
   ok(`${L0} Forward twice quickly: two pages on`, /\/media$/.test(p.url()), p.url());
   await p.waitForFunction(() => !!document.getElementById('kt-browser-bar')); await clickBtn(W.reload); await sleep(60); await clickBtn(W.reload).catch(() => undefined); await sleep(1000);
   ok(`${L0} Reload twice quickly: still the page, no errors`, /\/media$/.test(p.url()) && !errors.length, [p.url(), errors]);
-  await p.waitForFunction(() => !!document.getElementById('kt-browser-bar')); await p.keyboard.press('Alt+ArrowLeft'); await sleep(40); await p.keyboard.press('Alt+ArrowLeft'); await sleep(1200);
-  ok(`${L0} Alt+← twice: two pages back`, /\/$/.test(p.url()), p.url());
+  await twice(() => p.keyboard.press('Alt+ArrowLeft'));
+  ok(`${L0} Alt+← twice: two pages back`, /\/$/.test(p.url()), p.url()); slow = 0;
   // the grab: 500 links; the media page's qualities, the one added after load; the right-to-left name
   const grab = async () => { const before = got.length; await p.evaluate(`(function(){var S=window[${JSON.stringify(K)}];var r=${GRAB};S.send('g'+Date.now(),{kind:'grab'},new TextEncoder().encode(JSON.stringify(r)));})()`); const t = Date.now(); while (Date.now() - t < 8000) { const m = got.slice(before).find((x) => x.rid[0] === 'g'); if (m) return JSON.parse(m.body.toString('utf8')); await sleep(50); } return null; };
   await go('/links'); const g1 = await grab();

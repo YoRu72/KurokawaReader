@@ -22,7 +22,7 @@ const SHOTS = flag('--shots'); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true 
 const REAL = process.env.KR_REAL_VIDEO || '';
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const load = async (f, plugins = []) => { const out = await esb.build({ entryPoints: [path.join(SRC, f)], bundle: true, write: false, format: 'cjs', platform: 'node', plugins }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
+const load = async (f, plugins = []) => { const out = await esb.build({ entryPoints: [path.join(SRC, f)], bundle: true, write: false, format: 'cjs', platform: 'node', plugins, loader: { '.ttf': 'empty', '.woff2': 'empty', '.wasm': 'empty' } }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
 
 (async () => {
   // ---- the rules alone
@@ -54,10 +54,10 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   // ---- the preload: asked once per episode (the stream search and the catalogue stubbed)
   const gathered = [];
   const stub = { name: 'stubs', setup(b) {
-    b.onResolve({ filter: /^\.\/gather$|^\.\/pick$|^\.\/resolve$|^\.\.\/tv\/cinemeta$|^\.\.\/settings$/ }, (a) => ({ path: a.path, namespace: 'stub' }));
+    b.onResolve({ filter: /^\.\/gather$|^\.\/pick$|^\.\/resolve$|^\.\/ahead$|^\.\.\/tv\/cinemeta$|^\.\.\/settings$/ }, (a) => ({ path: a.path, namespace: 'stub' }));
     b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ loader: 'js', contents: a.path === './gather' ? 'exports.gather = async (t) => { globalThis.__gathered.push(t); return {}; };'
       : a.path === './pick' ? 'exports.pickPrefs = () => ({ preloadNextEpisodeSources: true, streamAutoPlayTimeoutSeconds: 3, streamDebridCached: true });'
-      : a.path === './resolve' ? 'exports.warmSession = async () => {};' : a.path === '../settings' ? 'exports.getSettings = () => ({ addons: globalThis.__addons || [] });'
+      : a.path === './resolve' ? 'exports.warmSession = async () => {};' : a.path === './ahead' ? 'exports.warm = async (id, s, e) => { (globalThis.__warmed ||= []).push([id, s, e]); return globalThis.__inBatch === true; };' : a.path === '../settings' ? 'exports.getSettings = () => ({ addons: globalThis.__addons || [] });'
       : 'exports.meta = async () => { if (globalThis.__metaFail) { globalThis.__metaFail = false; throw new Error("blip"); } return ({ id: "tt9", videos: [1, 2, 3].map((e) => ({ id: "tt9:1:" + e, season: 1, episode: e })) }); }; exports.aired = () => true;' })); } };
   globalThis.__gathered = gathered;
   const PL = await load('streams/preload.ts', [stub]);
@@ -69,6 +69,8 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   globalThis.__metaFail = true; await PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 2 }).catch(() => undefined); const nFail = gathered.length;
   await PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 2 });
   ok('…the title\'s request failing once: tried again the next time (S01E03 asked then)', nFail === 1 && gathered.length === 2 && gathered[1].episode === 3, gathered);
+  globalThis.__inBatch = true; const PB = await load('streams/preload.ts', [stub]); globalThis.__warmed = []; await PB.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 1 });
+  ok('preload: the batch in use holds the next episode → its link made ready, no other source asked', gathered.length === 2 && JSON.stringify(globalThis.__warmed) === JSON.stringify([['tt9', 1, 2]]), [gathered.length, globalThis.__warmed]);
 
   // ---- in a browser
   let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('skip the browser part (no playwright)'); end(); return; }
@@ -185,8 +187,8 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     const { p, ctx } = await page(kind, lang); await play(p, 'ep.webm', { imdbId: 'tt0000999', title: 'A Film' }, 2);
     await seek(p, 118); await sleep(1200); ok(`${kind} ${lang}: a film, before its credits: nothing`, !(await card(p)));
     await sleep(2500); const pp = await p.evaluate(() => { const c = document.querySelector('.kt-postplay'); return c ? { text: c.innerText.replace(/\s+/g, ' '), buttons: [...c.querySelectorAll('.kt-next-actions button')].map((b) => b.textContent), x: !!c.querySelector('.kt-next-close') } : null; });
-    const want = lang === 'ar' ? ['مشاهدة الشارة', 'إعادة المشاهدة', 'إغلاق المشغّل'] : ['Watch the credits', 'Watch again', 'Close the player'];
-    ok(`${kind} ${lang}: …at the credits the post-play card, with its X (no next-episode card)`, pp && pp.x && JSON.stringify(pp.buttons) === JSON.stringify(want) && (lang === 'ar' ? /النهاية: A Film/.test(pp.text) : /The end: A Film/.test(pp.text)) && !(await p.$('.kt-next:not(.kt-postplay)')), pp);
+    const want = lang === 'ar' ? ['مشاهدة شارة النهاية', 'إعادة المشاهدة', 'إغلاق المشغّل'] : ['Watch the credits', 'Watch again', 'Close the player'];
+    ok(`${kind} ${lang}: …at the credits the post-play card, with its X (no next-episode card)`, pp && pp.x && JSON.stringify(pp.buttons) === JSON.stringify(want) && (lang === 'ar' ? /انتهى: A Film/.test(pp.text) : /The end: A Film/.test(pp.text)) && !(await p.$('.kt-next:not(.kt-postplay)')), pp);
     const sizes = await p.$$eval('.kt-postplay button', (bs) => bs.map((b) => b.getBoundingClientRect().height)); ok(`${kind} ${lang}: its buttons ≥ ${kind === 'pc' ? 40 : 48} px`, sizes.every((x) => x >= (kind === 'pc' ? 40 : 48)), sizes);
     const pw = await p.$$eval('.kt-postplay .kt-next-actions button', (bs) => bs.map((b) => Math.round(b.getBoundingClientRect().width))); const cw = await p.$eval('.kt-postplay', (c) => c.getBoundingClientRect().width); ok(`${kind} ${lang}: its pills fit a card ≤ 360 px`, pw.length === 3 && cw <= 361, { pw, cw });
     await clean(p); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `P07-postplay-${kind === 'pc' ? 'pc1280' : 'phone412'}-${lang}.png`) });
@@ -243,10 +245,10 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     const tag = `${kind} ${lang}`; const ar = lang === 'ar';
     const { p, ctx } = await page(kind, lang); await p.goto(`${BASE}/#/settings/player`); await p.waitForSelector('.kt-skip-rows', { state: 'attached', timeout: 15000 }).catch(() => undefined); await showGroup(p, 'skip');
     const g = await p.evaluate(() => { const s = document.querySelector('.kt-skip-rows'); const n = document.querySelector('.kt-next-rows'); return s && n ? { s: s.innerText, n: n.innerText, autos: [...s.querySelectorAll('[data-skip] input')].map((i) => [i.closest('[data-skip]').dataset.skip, i.checked]), addr: s.querySelector('.kt-seg-addr').value, key: s.querySelector('.kt-seg-key-in')?.value, keyType: s.querySelector('.kt-seg-key-in')?.type, ph: s.querySelector('.kt-seg-addr').placeholder } : null; });
-    ok(`${tag}: both groups there`, !!g && (ar ? /التخطّي/.test(g.s) && /الحلقة التالية/.test(g.n) : /Skipping/.test(g.s) && /Next episode/.test(g.n)), g);
+    ok(`${tag}: both groups there`, !!g && (ar ? /التخطي/.test(g.s) && /الحلقة التالية/.test(g.n) : /Skipping/.test(g.s) && /Next episode/.test(g.n)), g);
     if (!g) { await ctx.close(); continue; }
     ok(`${tag}: defaults — the buttons on, every auto-skip off, the shared skip-times source on, its address field empty (placeholder «Built-in address»; no address shown), the TV and film services on with no key`, JSON.stringify(g.autos.filter((x) => x[0] !== 'sound')) === JSON.stringify([['buttons', true], ['intro', false], ['recap', false], ['outro', false], ['preview', false], ['shared', true], ['services', true]]) && g.addr === '' && g.key === '' && g.keyType === 'password' && g.ph === (ar ? 'العنوان المدمج' : 'Built-in address') && !/https?:|\{episode\}/.test(g.s), g);
-    ok(`${tag}: the key hint is the ${kind === 'pc' ? 'computer\'s (Enter)' : 'phone\'s (a gamepad only)'}`, kind === 'pc' ? /Enter/.test(g.s) : !/Enter/.test(g.s) && (ar ? /ذراع التحكّم/.test(g.s) : /gamepad/.test(g.s)), g.s);
+    ok(`${tag}: the key hint is the ${kind === 'pc' ? 'computer\'s (Enter)' : 'phone\'s (a gamepad only)'}`, kind === 'pc' ? /Enter/.test(g.s) : !/Enter/.test(g.s) && (ar ? /يد التحكم/.test(g.s) : /gamepad/.test(g.s)), g.s);
     ok(`${tag}: «Next episode»: the share 99 %, «Still watching?» off`, /99/.test(await p.$eval('.kt-next-rows .kt-buf-num', (i) => i.value)) && !(await p.$eval('.kt-next-rows [data-skip="still"] input', (i) => i.checked)));
     // (Skipping and Up next are two pages: each read while it is shown.)
     const sizes = async (sel, boxSel) => { const hs = await p.$$eval(sel, (es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));

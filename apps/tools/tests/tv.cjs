@@ -60,7 +60,7 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   // The pack's files chosen by hand: this episode ticked, the sample not.
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
   await p.click('.ep-row >> nth=1'); await p.waitForSelector('.ep-sheet .dest-row'); await p.locator('.ep-sheet .dest-row', { hasText: 'Choose a release' }).click();
-  await p.waitForSelector('.torrent-list .result-files'); await p.click('.torrent-list .result-files >> nth=0'); await p.waitForSelector('.pick-files .pick-row');
+  await p.waitForSelector('.torrent-list .result-row'); await p.click('.torrent-list .result-row >> nth=0'); await p.waitForSelector('.pick-files .pick-row');
   const ticked = await p.$$eval('.pick-files .pick-row', (r) => r.filter((x) => x.querySelector('input').checked).map((x) => x.querySelector('.pick-name').textContent));
   console.log('ticked:', ticked.join(' | ')); check('this episode ticked in the picker', ticked.length === 1 && /S01E02/.test(ticked[0]));
   await p.locator('.pick-files .pick-tools .chip', { hasText: 'Episodes only' }).click(); await p.click('.pick-files .btn.primary'); await p.waitForFunction(() => window.__added.length === 2);
@@ -74,12 +74,12 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   await p.locator('.ep-menu .dest-row', { hasText: 'Mark watched up to' }).click(); await p.waitForTimeout(300);
   check('marked watched up to it', (await p.$$('.ep-row.seen')).length === 3);
   // (A search lists every season: «up to» on another season's episode marks that season's, not the one picked.)
-  await p.fill('.ep-search-in', '2'); await p.waitForSelector('.ep-row[data-se="2:2"]');
+  await p.click('.ep-search-btn'); await p.fill('.ep-search-in', '2'); await p.waitForSelector('.ep-row[data-se="2:2"]');
   await p.dispatchEvent('.ep-row[data-se="2:2"]', 'contextmenu'); await p.waitForSelector('.ep-menu .dest-row');
   await p.locator('.ep-menu .dest-row', { hasText: 'Mark watched up to' }).click(); await p.waitForTimeout(300);
-  await p.fill('.ep-search-in', ''); await p.waitForSelector('.ep-ranges .chip'); await p.click('.ep-ranges .chip >> nth=1'); await p.waitForSelector('.ep-row[data-se="2:1"]');
+  await p.fill('.ep-search-in', ''); await p.click('.ep-season-pick'); await p.click('.sheet .dest-list .dest-row >> nth=1'); await p.waitForSelector('.ep-row[data-se="2:1"]');
   check('searched: «up to» marks the held episode\'s own season', (await p.$$('.ep-row.seen')).length === 2);
-  await p.click('.ep-ranges .chip >> nth=0'); await p.waitForSelector('.ep-row[data-se="1:1"]');
+  await p.click('.ep-season-pick'); await p.click('.sheet .dest-list .dest-row >> nth=0'); await p.waitForSelector('.ep-row[data-se="1:1"]');
   // The download ring: a running download's percentage, a failed one so badged, and a tap on the ring opens the delete sheet.
   await p.evaluate(() => { const tk = (id, state, episode) => ({ id, kind: 'torrent', name: `Night.Shift.S01E0${episode}.mkv`, source: { magnet: 'magnet:?xt=urn:btih:' + 'c'.repeat(40) }, dir: '/d', state, done: 42, total: 100, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: `Night.Shift.S01E0${episode}.mkv`, size: 100, done: 42, priority: 1 }], meta: { imdbId: 'tt1234567', season: 1, episode } });
     window.__tasks.push(tk('r1', 'downloading', 1), tk('f3', 'failed', 3)); window.__push(); });
@@ -106,7 +106,9 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
     await p.evaluate(() => { location.hash = '#/tv'; }); await p.waitForSelector('.chip:has-text("Schedule")'); await p.click('.chip:has-text("Schedule")');
     await p.waitForSelector('.tv-sched .sched-row', { timeout: 8000 });
     const names = await p.$$eval('.tv-sched .sched-row .anime-title', (e) => e.map((x) => x.textContent));
-    check('schedule: TVmaze asked, at most four at a time, a week of days', asked === 14);
+    // (Shown as its days come, so the last may still be on their way.)
+    for (let i = 0; i < 60 && asked < 14; i++) await p.waitForTimeout(100);
+    check('schedule: TVmaze asked, a week of days', asked === 14);
     check('schedule: shows with an IMDb id only, yours first', names.length === 2 && /Night Shift/.test(names[0]), names);
     await p.click('.tv-sched-head .chip:nth-child(2)'); await p.waitForTimeout(200);
     check('schedule: «Yours» keeps only yours', (await p.$$('.tv-sched .sched-row')).length === 1);

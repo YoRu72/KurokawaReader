@@ -32,8 +32,8 @@ export const modeOf = (s: StreamItem): Mode => (s.url ? 'direct' : 'p2p');
 
 export interface Opt<K extends string = string> { id: K; count: number }
 export interface Shown { list: StreamItem[]; quality: Opt<QualityKey>[]; format: Opt<Format>[]; source: Opt[]; uncached: number; filters: Filters; active: number }
-/** The list as filtered, the choices with their counts (over every stream), and how many filters are on. */
-export function applyFilters(all: StreamItem[], f0: Filters, cached: (s: StreamItem) => boolean, hasDebrid: boolean): Shown {
+/** The list as filtered (an episode's batches, told by `pack`, first), the choices with their counts (over every stream), and how many filters are on. */
+export function applyFilters(all: StreamItem[], f0: Filters, cached: (s: StreamItem) => boolean, hasDebrid: boolean, pack?: (s: StreamItem) => boolean): Shown {
   const count = <K extends string>(key: (s: StreamItem) => K | null, order?: readonly K[]): Opt<K>[] => {
     const n = new Map<K, number>(); for (const s of all) { const k = key(s); if (k !== null) n.set(k, (n.get(k) ?? 0) + 1); }
     return (order ? order.filter((k) => n.has(k)) : [...n.keys()]).map((id) => ({ id, count: n.get(id)! }));
@@ -52,6 +52,7 @@ export function applyFilters(all: StreamItem[], f0: Filters, cached: (s: StreamI
   if (f.quality !== 'all') list = list.filter((s) => qualityKey(s) === f.quality);
   if (f.format !== 'all') list = list.filter((s) => formatOf(s) === f.format);
   const active = Number(f.mode !== 'both') + Number(f.quality !== 'all') + Number(f.format !== 'all') + Number(f.source !== 'all') + Number(f.cachedOnly);
+  if (pack) list = [...list.filter(pack), ...list.filter((s) => !pack(s))];
   return { list, quality, format, source, uncached, filters: f, active };
 }
 /** Whether a stream is the one playing: the same torrent and file, or the same address. */

@@ -35,6 +35,7 @@ const MANIFESTS = {
   'https://none.example.test/manifest.json': { id: 'none', name: 'None', version: '1.0.0', resources: ['addon_catalog'] },
 };
 const asked = []; const ever = [];
+let gate = '';
 globalThis.__net = async (u, init) => {
   asked.push({ u, headers: Object.keys(init.headers || {}) }); ever.push(u);
   if (MANIFESTS[u]) return { status: 200, url: u, headers: {}, body: JSON.stringify(MANIFESTS[u]) };
@@ -43,6 +44,7 @@ globalThis.__net = async (u, init) => {
     { id: '103', url: 'https://cdn.example.test/x.vtt', lang: 'Japanese' }, { id: '104', url: 'https://subs.example.test/dl/104', lang: 'pt-BR' },
     { id: '105', url: 'javascript:alert(1)', lang: 'en' }, { id: '106', lang: 'en' }, null, 'junk'] }) };
   if (u.startsWith('https://both.example.test/subtitles/')) return { status: 200, url: u, headers: {}, body: JSON.stringify({ subtitles: [{ id: 'k1', url: 'https://both.example.test/k1.srt', lang: 'en' }] }) };
+  if (gate && u.startsWith(gate)) return { status: 403, url: u, headers: { 'content-type': 'text/html' }, body: '<!DOCTYPE html><html><head><title>Checking your browser</title><script>window._cf_chl_opt={cType:1};</script></head><body></body></html>' };
   if (u.startsWith('https://broken.example.test/')) return { status: 500, url: u, headers: {}, body: 'oops' };
   if (u.startsWith('https://badjson.example.test/')) return { status: 200, url: u, headers: {}, body: '<html>not json</html>' };
   if (/\/stream\//.test(u)) return { status: 200, url: u, headers: {}, body: JSON.stringify({ streams: [] }) };
@@ -93,6 +95,9 @@ const ls = new Map(); globalThis.localStorage = { getItem: (k) => (ls.has(k) ? l
   ok('the site is the add-on\'s name; a file name as the title when the link has one', mine.every((r) => r.site === 'Subs Only') && mine[1].title === 'One Piece 05.ar.srt' && mine[0].title === 'One Piece - 05 · 101', mine.map((r) => r.title));
   ok('the link needs no second step', (await S.resolveLink(mine[0], q)).url === 'https://subs.example.test/dl/101');
   ok('ranked with the others by language', (await S.rankForEpisode(all, { langs: ['ar', 'en'], episode: 5 }))[0].r.language === 'ar');
+
+  gate = 'https://broken.example.test/subtitles/'; let told = null; await S.searchSubtitles(q, (a, res) => { if (a.id === 'manifest:stremio:broken') told = res; }); gate = '';
+  ok('a site that shows a check: said so, with the address to open once', told?.code === 'check' && told.site === 'https://broken.example.test', told);
 
   // ---------- a movie, the per-source switch, an add-on turned off ----------
   const mq = S.queryFor({ kind: 'movie', title: 'A Film', titles: ['A Film'], ids: { imdb: 'tt0111161' } }, undefined, undefined, ['en']);

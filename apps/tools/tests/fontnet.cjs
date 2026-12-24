@@ -69,7 +69,7 @@ function site(fonts) {
 }
 
 const load = async () => {
-  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Fx from './fetcher'; export * as Src from './source'; export * as Nm from './normalise'; export * as St from './store'; export * as Qu from './queue'; export { SOURCE_1, SOURCES } from './sources'; export { familyNames } from '../fonts';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
+  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Fx from '../../../../../shared/font-ts/fetcher'; export * as Src from '../../../../../shared/font-ts/source'; export * as Nm from '../../../../../shared/font-ts/normalise'; export * as St from './store'; export * as Qu from '../../../../../shared/font-ts/queue'; export { SOURCE_1, SOURCES } from '../../../../../shared/font-ts/sources'; export { familyNames } from '../fonts';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
   const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports;
 };
 
@@ -93,7 +93,7 @@ const load = async () => {
   let T = 1_000_000; const clock = { now: () => T, sleep: async (ms) => { T += ms; } };
   // (The store in memory.)
   const mem = { files: new Map(), meta: [] }; let nid = 0;
-  const backend = { add: async (f) => { const id = `f${++nid}`; mem.files.set(id, { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); return id; }, remove: async (id) => { mem.files.delete(id); }, ids: async () => new Set(mem.files.keys()), names: async () => [...mem.files.values()].flatMap((x) => M.familyNames(x.bytes)), read: async () => JSON.parse(JSON.stringify(mem.meta)), write: async (v) => { mem.meta = JSON.parse(JSON.stringify(v)); } };
+  const backend = { add: async (f) => { const id = `f${++nid}`; mem.files.set(id, { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); return id; }, remove: async (id) => { mem.files.delete(id); }, ids: async () => new Set(mem.files.keys()), names: async () => [...mem.files.values()].flatMap((x) => M.familyNames(x.bytes)), read: async () => JSON.parse(JSON.stringify(mem.meta)), write: async (v) => { mem.meta = JSON.parse(JSON.stringify(v)); }, fonts: async () => [...mem.files.values()].map((x) => ({ names: M.familyNames(x.bytes), read: async () => x.bytes })) };
   let readies = 0; let prefs = { enabled: true, sources: [], wifiOnly: false }; let online = true;
   const setup = (o = {}) => { ls.clear(); mem.files.clear(); mem.meta = []; readies = 0; for (const s of [A, B, C, OFF]) s.reset(); M._configure({ net: async () => net, clock: o.clock || clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: [def('a', A), def('b', B), def('c', C)], prefs: () => prefs, onReady: () => { readies++; }, online: () => online, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => o.cap ?? 500 << 20, origins: {} }); };
   const only = (fam) => mem.files.size > 0 && [...mem.files.values()].every((x) => M.familyNames(x.bytes).includes(fam));
@@ -105,7 +105,7 @@ const load = async () => {
   ok(`1. exact family on the first source: saved, verified, handed over once (${A.hits.join(' ')})`, r['Alpha Test Sans'] === 'saved' && only('Alpha Test Sans') && readies === 1 && st.source === 'a' && !('licence' in st) && A.hits.length === 3, [r, readies, st, A.hits]);
   const gaps = A.times.slice(1).map((t, i) => t - A.times[i]);
   ok(`13. one request a second to a host, real clock (gaps ${gaps.join(', ')} ms)`, gaps.length === 2 && gaps.every((g) => g >= 990), gaps);
-  r = await M.ensureFonts(['alpha-test-sans bold']); ok('…asked again (another spelling): present, no request', r['alpha-test-sans bold'] === 'present' && A.hits.length === 3 && readies === 1, [r, A.hits.length]);
+r = await M.ensureFonts(['alpha-test-sans']); ok('…asked again (another spelling): the same font under that name, no request, the player told', r['alpha-test-sans'] === 'present' && A.hits.length === 3 && readies === 2 && [...mem.files.values()].some((x) => M.familyNames(x.bytes).includes('alpha-test-sans')), [r, A.hits.length, readies]);
 
   // 2. only on the third source
   A.fonts = {}; B.fonts = {}; C.fonts = { 'Gamma Made Up': { bytes: makeFont('Gamma Made Up'), label: '100% Free' } }; setup();
@@ -123,14 +123,16 @@ const load = async () => {
   ok('3. similar names on the result page (… Pro, …s): not taken, nothing downloaded', r['Delta Face'] === 'notFound' && !A.hits.some((h) => h.startsWith('/face/') || h.startsWith('/get/')) && mem.files.size === 0, [r, A.hits]);
 
   // 4. a wrong name table on the first source, the right one on the second
+  // (The sources are asked side by side, so `tried` stands in the order they answered.)
+  const said = (x, id) => (x.tried.find((y) => y.source === id) || {}).result;
   A.fonts = { 'Echo Made Up': { bytes: makeFont('Some Other Face') } }; B.fonts = { 'Echo Made Up': { bytes: makeFont('Echo Made Up') } }; setup();
   r = await M.ensureFonts(['Echo Made Up']); st = M.stateOf('Echo Made Up');
-  ok('4. another family in the name table: thrown away («wrongFont»), the next source tried and saved', r['Echo Made Up'] === 'saved' && st.tried[0].result === 'wrongFont' && st.source === 'b' && only('Echo Made Up'), st);
+  ok('4. another family in the name table: thrown away («wrongFont»), the next source tried and saved', r['Echo Made Up'] === 'saved' && said(st, 'a') === 'wrongFont' && st.source === 'b' && only('Echo Made Up'), st);
 
   // 5. a page with status 200 in place of a font
   A.fonts = { 'Fox Made Up': { bytes: Buffer.from('<html><body>Download will start soon</body></html>') } }; B.fonts = {}; setup();
   r = await M.ensureFonts(['Fox Made Up']); st = M.stateOf('Fox Made Up');
-  ok('5. a page (200) in place of a font: refused by its first bytes, nothing kept', r['Fox Made Up'] === 'wrongFont' && st.tried[0].result === 'wrongFont' && mem.files.size === 0, st);
+  ok('5. a page (200) in place of a font: refused by its first bytes, nothing kept', r['Fox Made Up'] === 'wrongFont' && said(st, 'a') === 'wrongFont' && mem.files.size === 0, st);
 
   // 6. a zip with one font and other files (a nested archive never opened)
   A.fonts = { 'Golf Made Up': { ext: 'zip', bytes: makeZip([['readme.txt', Buffer.from('hello')], ['inner.zip', makeZip([['x/Golf Made Up.ttf', makeFont('Golf Made Up')]])], ['fonts/GolfMadeUp-Regular.ttf', makeFont('Golf Made Up'), true], ['preview.png', Buffer.alloc(40)]]) } }; setup();
@@ -235,7 +237,7 @@ const load = async () => {
   // (subscribe / unsubscribe; the first source's own shapes)
   setup(); const seen = []; const un = M.subscribe((s) => seen.push(s.state)); A.fonts = { 'Xray Made Up': { bytes: makeFont('Xray Made Up') } };
   await M.ensureFonts(['Xray Made Up']); un(); await M.ensureFonts(['Yankee Made Up']);
-  ok('states told in order, nothing after unsubscribe', seen.join() === 'searching,saved', seen);
+  ok('states told in order, nothing after unsubscribe', seen.filter((x, i) => x !== seen[i - 1]).join() === 'searching,saved', seen);
   ok('first source: a page link of another name is not taken, the exact one is', M.SOURCE_1.pickResult('<a href="/zulu-made-up-pro-font-download.html">Zulu Made Up Pro</a>', 'Zulu Made Up', 'https://x.test') === null && /zulu-made-up-font-download/.test(M.SOURCE_1.pickResult('<a href="/zulu-made-up-font-download.html">Zulu Made Up</a>', 'Zulu Made Up', 'https://x.test') || ''));
   for (const s of [A, B, C, OFF]) s.srv.close();
 

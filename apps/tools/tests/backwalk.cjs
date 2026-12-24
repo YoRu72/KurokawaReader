@@ -27,7 +27,7 @@ const fakeAndroid = () => {
       const where = () => p.evaluate(() => ({ h: location.hash || '#/', sheets: document.querySelectorAll('.sheet').length, band: !!document.querySelector('.kset-rail-me:not([hidden])') && getComputedStyle(document.querySelector('.kset-rail')).display !== 'none', title: (document.querySelector('.view .topbar h1, .view .topbar .title') || {}).innerText || '' }));
       const press = async () => { await p.evaluate(() => (window.__back ? window.__back() : history.back())); await sleep(700); return where(); };
       const seen = [];
-      await p.goto(web.base + '#/'); await sleep(1200);
+      await p.goto(web.base + '#/'); await sleep(1200); if (how === 'key') await p.waitForFunction(() => typeof window.__back === 'function', null, { timeout: 15000 }).catch(() => {});
       ok(L('the page takes the key only when asked to'), (await p.evaluate(() => typeof window.__back === 'function')) === (how === 'key'));
       // Anime, Season among its tabs, the list scrolled, then one's own profile from the avatar.
       await p.click('[data-dest="anime"]'); await p.waitForSelector('.al-ava-btn .ap-ava'); await sleep(800);
@@ -68,7 +68,7 @@ const fakeAndroid = () => {
       await p.keyboard.press('Backspace'); await sleep(500); ok('PC Backspace: up to Anime', (await h()) === '#/anime', await h());
       await p.keyboard.press('Backspace'); await sleep(500); ok('PC Backspace on Anime: the downloads', (await h()) === '#/', await h());
       await p.keyboard.press('Backspace'); await sleep(400); ok('PC Backspace on the downloads: stays', (await h()) === '#/', await h());
-      await p.evaluate(() => { location.hash = '#/anime?tab=user'; }); await p.waitForSelector('.ap-hero h1'); await sleep(300);
+      await p.evaluate(() => { location.hash = '#/anime'; }); await sleep(500); await p.evaluate(() => { location.hash = '#/anime?tab=user'; }); await p.waitForSelector('.ap-hero h1'); await sleep(300);
       await p.evaluate(() => { window.dispatchEvent(new MouseEvent('mousedown', { button: 3, bubbles: true })); window.dispatchEvent(new MouseEvent('mouseup', { button: 3, bubbles: true })); }); await sleep(500);
       ok('PC mouse back button: up to Anime', (await h()) === '#/anime', await h());
       await p.evaluate(() => history.back()); await sleep(600); ok('PC the shell\'s / browser\'s own Back: the same Back (Anime → downloads)', (await h()) === '#/', await h());

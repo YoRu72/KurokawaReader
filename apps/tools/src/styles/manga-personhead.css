@@ -1,0 +1,75 @@
+/* The top of a person's page (views/manga/personHead.ts): one column on a phone, the picture beside everything where
+   there is room (its own width decides, so a window made small is a phone's). */
+.mph { position: relative; container-type: inline-size; isolation: isolate; }
+.mph [hidden] { display: none; }
+.mph-in { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; padding: 12px 16px 0; }
+.mph-pic { position: relative; width: 88px; height: 88px; border-radius: 24px; overflow: hidden; display: grid; place-items: center; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 30px; font-weight: 700; letter-spacing: .02em; user-select: none; align-self: center; }
+.mph-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; opacity: 0; transition: opacity .2s; background: var(--md-surface-container-high); }
+.mph-pic img.whole { object-fit: contain; background: #fff; }
+.mph-pic.in img { opacity: 1; }
+.mph-pic.in::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-on-surface) 12%, transparent); }
+.mph-id { min-width: 0; align-self: center; }
+.mph-name { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -.015em; overflow-wrap: anywhere; text-align: start; }
+.mph-line { margin: 5px 0 0; font-size: 14px; line-height: 1.45; color: var(--md-on-surface-variant); overflow-wrap: anywhere; }
+.mph-line span { display: block; }
+.mph-acts { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+.mph-acts:empty { display: none; }
+
+/* a part nobody knows folds away */
+.mph-about { grid-column: 1 / -1; display: grid; grid-template-rows: 1fr; transition: grid-template-rows .22s cubic-bezier(.2, 0, 0, 1), opacity .16s; }
+.mph-fold { min-height: 0; min-width: 0; overflow: clip; overflow-clip-margin: 4px; }
+.mph.bare .mph-about { grid-template-rows: 0fr; opacity: 0; } .mph.bare .mph-fold { overflow: hidden; }
+
+.mph-words { padding-top: 14px; }
+.mph-text { font-size: 15px; line-height: 1.55; color: var(--md-on-surface); overflow-wrap: anywhere; text-align: start; }
+.mph-text.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp, 3); line-clamp: var(--clamp, 3); overflow: hidden; }
+.mph-text p { margin: 0; display: inline; }
+.mph-text.open { display: block; } .mph-text.open p { display: block; } .mph-text.open p + p { margin-top: 10px; } .mph-text.open p.li + p.li { margin-top: 4px; }
+.mph-foot { display: flex; flex-wrap: wrap; align-items: center; column-gap: 20px; min-height: 40px; }
+.mph-foot button { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0; border: 0; background: none; font: 600 14px/1 var(--font-ui); color: var(--md-on-surface); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mph-foot button::before { content: ''; position: absolute; inset: -8px -10px 0; border-radius: 12px; }
+.mph-foot button[hidden] { display: none; }
+.mph-foot .mph-lang, .mph-foot .mph-src { font-weight: 500; color: var(--md-on-surface-variant); }
+.mph svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.mph-src svg { width: 13px; height: 13px; }
+
+.mph-links { display: flex; gap: 8px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; margin: 0 -16px; padding: 4px 16px; } .mph-links::-webkit-scrollbar { display: none; }
+.mph-links:empty { display: none; }
+.mph-link { position: relative; flex: none; display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px; border: 1px solid var(--md-outline-variant); border-radius: var(--sh-full, 999px); background: none; color: var(--md-on-surface); font: 500 14px/1 var(--font-ui); white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mph-link::before { content: ''; position: absolute; inset: -5px -1px; }
+.mph-link bdi { max-width: 60cqw; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+/* (The places' names are in Latin letters: in Arabic too they stand on the middle of the line.) */
+html[dir='rtl'] .mph-link bdi { font-family: 'Inter', var(--font-ui); }
+.mph-link svg { width: 13px; height: 13px; opacity: .6; }
+.mph-link:active { background: var(--md-surface-container-highest); }
+.mph button:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+
+/* waiting */
+.mph-skel { display: flex; flex-direction: column; gap: 11px; padding: 6px 0 45px; }
+.mph-bar { position: relative; display: block; height: 12px; border-radius: 6px; overflow: hidden; background: var(--md-surface-container-high); } .mph-bar.chip-like { flex: none; width: 104px; height: 40px; border-radius: 20px; }
+.mph-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--md-on-surface) 8%, transparent) 50%, transparent 70%); background-size: 250% 100%; animation: kr-shimmer 1.4s linear infinite; }
+
+/* a work of theirs behind the name */
+.mph-banner { position: absolute; z-index: -1; inset: 0 0 auto; height: min(100%, 230px); opacity: 0; transition: opacity .25s; pointer-events: none; overflow: hidden; }
+.mph-banner.in { opacity: .36; }
+.mph-banner img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; -webkit-mask-image: linear-gradient(transparent, #000 25%, #000 40%, transparent); mask-image: linear-gradient(transparent, #000 25%, #000 40%, transparent); }
+
+@container (min-width: 640px) {
+  .mph-banner { -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+  .mph-in { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 28px; padding: 24px 32px 0; }
+  .mph-pic { width: 136px; height: 136px; border-radius: 32px; font-size: 46px; grid-row: 1 / span 2; align-self: start; }
+  .mph-id { padding-top: 4px; }
+  .mph-name { font-size: 40px; line-height: 1.15; }
+  .mph-line { margin-top: 8px; font-size: 15.5px; } .mph-line span { display: inline; } .mph-line span:not([hidden]) + span:not([hidden])::before { content: ' · '; }
+  .mph-acts { grid-column: 3; grid-row: 1; margin-top: 0; align-self: center; }
+  .mph-about { grid-column: 2 / -1; }
+  .mph-words { padding-top: 12px; } .mph-text { max-width: 86ch; } .mph-skel { max-width: 720px; }
+  .mph-links { flex-wrap: wrap; overflow: visible; margin: 0; padding: 4px 0; }
+  .mph.bare .mph-in { align-items: center; } .mph.bare .mph-id, .mph.bare .mph-acts { grid-row: 1 / span 2; } .mph.bare .mph-pic { align-self: center; }
+}
+/* (A mouse cannot push a row aside: beside an open panel and in a narrow window, where the page is a phone's, they wrap.) */
+html.pc .mph-links { flex-wrap: wrap; overflow: visible; margin: 0; padding: 4px 0; }
+@media (hover: hover) and (pointer: fine) { .mph-links { flex-wrap: wrap; overflow: visible; margin: 0; padding: 4px 0; } }
+html.pc .mph-link { height: 34px; padding: 0 13px; } html.pc .mph-bar.chip-like { height: 34px; } html.pc .mph-foot { min-height: 34px; } html.pc .mph-skel { padding-bottom: 40px; } html.pc .mph-foot button { min-height: 34px; }
+html.pc .mph-link:hover { background: var(--md-surface-container-high); } html.pc .mph-foot button:hover { color: var(--md-on-surface); text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .mph-about, .mph-pic img, .mph-banner { transition: none; } .mph-bar::after { animation: none; } }

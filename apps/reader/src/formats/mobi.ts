@@ -75,7 +75,7 @@ export const mobiHandler: FlowHandler = {
       section.id = ctx.id(`c${i}`);
       const body = doc.body;
       // Inline styles from the book (KF8 ships CSS) only when publisher styles are on.
-      if (ctx.publisherStyles) for (const st of Array.from(doc.querySelectorAll('style'))) { const s = document.createElement('style'); s.textContent = scope(st.textContent ?? '', `#${section.id}`); section.appendChild(s); }
+      if (ctx.publisherStyles) for (const st of Array.from(doc.querySelectorAll('style'))) { const s = document.createElement('style'); s.textContent = scope(st.textContent ?? '', `#${CSS.escape(section.id)}`); section.appendChild(s); }
       body.querySelectorAll('a[href]').forEach((a) => { const href = a.getAttribute('href') ?? ''; if (/^https?:/i.test(href)) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); } else a.removeAttribute('href'); });
       sanitize(body, ctx.publisherStyles);
       while (body.firstChild) section.appendChild(body.firstChild);

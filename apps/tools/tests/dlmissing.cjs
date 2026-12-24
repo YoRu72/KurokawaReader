@@ -18,6 +18,7 @@ ok('a plain batch: its files in its own folder', JSON.stringify(M.presencePaths(
 const moved = { ...plain, id: 't3' };
 ok('a file moved into the layout later: where it is now', M.presencePaths(moved, moved.name)[0] === '/lib/Show/a.mkv', M.presencePaths(moved, moved.name));
 const http = { id: 'h', kind: 'http', name: 'x.zip', dir: '/dl/', state: 'done', source: {}, files: [] };
+ok('a video goes by its title: its file, in its list\'s folder', JSON.stringify(M.presencePaths({ kind: 'video', dir: '/dl', name: 'T', files: [{ index: 0, path: 'List/T.mp4', priority: 1 }] }, 'T')) === JSON.stringify(['/dl/List/T.mp4']));
 ok('a file download: its folder and name', JSON.stringify(M.presencePaths(http, 'x.zip')) === JSON.stringify(['/dl/x.zip']));
 const noFiles = { ...plain, files: [] };
 ok('a torrent whose files are not listed: its folder, as before', JSON.stringify(M.presencePaths(noFiles, 'Pack')) === JSON.stringify(['/dl/Pack']));

@@ -63,6 +63,11 @@ export async function removeFontWithUndo(x: FontEntry, redraw: () => void): Prom
   const hide = () => { heldFonts.add(x.id); redraw(); }; hide();
   offerUndo(t('fontRemoved', { name: x.families[0] ?? x.file }), () => { heldFonts.delete(x.id); redraw(); }, hide, { commit: async () => { await removeFont(x.id); heldFonts.delete(x.id); await afterRemoval(x); } });
 }
+/** Several at once (the Fonts page), one Undo for all of them. */
+export async function removeFontsWithUndo(l: FontEntry[], said: string, redraw: () => void): Promise<void> {
+  const { offerUndo } = await import('../ui/undo'); const show = () => { for (const x of l) heldFonts.delete(x.id); }; const hide = () => { for (const x of l) heldFonts.add(x.id); redraw(); }; hide();
+  offerUndo(said, () => { show(); redraw(); }, hide, { commit: async () => { for (const x of l) { await removeFont(x.id); await afterRemoval(x); } show(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); } });
+}
 /** The subtitle font chosen was this one, and no other file has its family now: the choice goes back to the default
  *  (the picker is never left on a font that is gone). */
 export async function afterRemoval(x: FontEntry): Promise<boolean> {
@@ -76,8 +81,17 @@ export async function afterRemoval(x: FontEntry): Promise<boolean> {
 /** Font files added to the app (fontAdd.ts: a file that is not a font, too big, or past the batch's room refused; one
  *  already here reported as there; a name taken given a free one); how many were added. */
 export async function addFonts(files: File[]): Promise<number> { return (await addFontsReport(files)).added.length; }
+/** A web font (WOFF, WOFF2) kept as the plain file it was made from, with its own names and drawn by every player
+ *  (fontNet/webfont.ts); an Arabic font of the nineties with a map of its letters (fontNet/oldArabic.ts); any other
+ *  file, or one that cannot be opened, as it is. */
+async function plainFile(f: File): Promise<File> {
+  const web = /\.woff2?$/i.test(f.name); if (f.size > (web ? FONT_FILE_MAX : 4 << 20)) return f; const b = new Uint8Array(await f.arrayBuffer());
+  const p = web ? await (await import('../../../../shared/font-ts/webfont')).toSfnt(b, FONT_FILE_MAX).catch(() => null) : b; if (!p) return f;
+  const o = (await import('../../../../shared/font-ts/oldArabic')).withArabicMap(p) ?? p; if (o === b) return f;
+  return new File([o as Uint8Array<ArrayBuffer>], f.name.replace(/\.woff2?$/i, o[0] === 0x4f ? '.otf' : '.ttf'), { type: 'font/ttf' });
+}
 export async function addFontsReport(files: File[]): Promise<AddReport> {
-  const lib = await stored();
+  const lib = await stored(); files = await Promise.all(files.map(plainFile));
   const r = await addFontFiles(files, lib, {
     bytesOf: async (id) => { const b = await db.getFile(`font:${id}`); return b ? new Uint8Array(await b.arrayBuffer()) : null; },
     save: (id, b) => db.putFile(`font:${id}`, new Blob([b as Uint8Array<ArrayBuffer>], { type: 'font/ttf' })), newId: uid,
@@ -90,12 +104,10 @@ export async function addFontsReport(files: File[]): Promise<AddReport> {
 export async function toastAddReport(r: AddReport, notFont: 'subFontNotFont' | 'uifNotFont' = 'subFontNotFont'): Promise<void> {
   const [{ toast }, { t, localDigits }] = await Promise.all([import('../ui/dom'), import('../i18n')]);
   const names = (l: string[]) => l.slice(0, 3).join(', ') + (l.length > 3 ? ', …' : ''); const mb = (n: number) => localDigits(n >> 20);
-  if (r.notFont.length) toast(`${t(notFont)}: ${names(r.notFont)}`, 'error', 5000);
-  if (r.tooBig.length) toast(t('fontTooBig', { names: names(r.tooBig), max: mb(FONT_FILE_MAX) }), 'error', 5000);
-  if (r.batchFull.length) toast(t('fontBatchFull', { names: names(r.batchFull), max: mb(FONT_BATCH_MAX) }), 'error', 5000);
-  if (r.present.length) toast(t('fontAlready', { names: names(r.present) }), 'info', 4000);
-  for (const x of r.renamed.slice(0, 2)) toast(t('fontRenamed', { name: x.from, as: x.to }), 'info', 4000);
-  if (r.added.length) toast(t('fontsAdded', { n: localDigits(r.added.length) }));
+  // (All of it in one message: a second one would take the first one's place before it is read.)
+  const bad = [r.notFont.length ? `${t(notFont)}: ${names(r.notFont)}` : '', r.tooBig.length ? t('fontTooBig', { names: names(r.tooBig), max: mb(FONT_FILE_MAX) }) : '', r.batchFull.length ? t('fontBatchFull', { names: names(r.batchFull), max: mb(FONT_BATCH_MAX) }) : ''];
+  const good = [r.added.length ? t('fontsAdded', { n: localDigits(r.added.length) }) : '', ...r.renamed.slice(0, 2).map((x) => t('fontRenamed', { name: x.from, as: x.to })), r.present.length ? t('fontAlready', { names: names(r.present) }) : ''];
+  const l = [...good, ...bad].filter(Boolean); if (l.length) toast(l.join(' · '), bad.some(Boolean) && !r.added.length ? 'error' : 'info', l.length > 1 || !r.added.length ? 5000 : 2200);
 }
 /** A font taken out of the app: its file, its row, and its copies in mpv's fonts folder (subFont.ts mpvFontRemove) —
  *  only this font's: not when another font of the app's has a copy of the same name (two added before names were kept
@@ -136,7 +148,7 @@ export async function folderFonts(dir = getSettings().playerFontsDir ?? '', onEa
     if (signal?.aborted) throw new DOMException('cancelled', 'AbortError');
     const h = had.get(f.path);
     if (h && h.size === f.size && h.mtime === f.mtime) out.push(h);
-    else { const name = f.path.split(/[\\/]/).pop() ?? f.path; let fam: string[] = known?.get(f.path) ?? []; if (!known?.has(f.path) && !/\.woff2?$/i.test(name) && f.size < 60 << 20) { const b = await readLocal(f.path); if (b) fam = familyNames(b); } out.push({ ...f, families: fam.length ? fam : byFileName(name) }); }
+    else { const name = f.path.split(/[\\/]/).pop() ?? f.path; let fam: string[] = known?.get(f.path) ?? []; if (!known?.has(f.path) && f.size < 60 << 20) { let b = await readLocal(f.path); if (b && /\.woff2?$/i.test(name)) b = await (await import('../../../../shared/font-ts/webfont')).toSfnt(b); if (b) fam = familyNames(b); } out.push({ ...f, families: fam.length ? fam : byFileName(name) }); }
     onEach?.(++i, files.length);
     if (i % 16 === 0) await new Promise((r) => setTimeout(r, 0));
   }
@@ -191,8 +203,9 @@ export async function fontFiles(families: string[]): Promise<Record<string, Uint
   // (PL1: the one resolver's order — the reader's folder and the app's fonts, then the computer's; a video's own and a
   // pack's are handed in by the caller first. Each name's regular face; the default font is the caller's to add.)
   const FS = await import('./fontSources'); const { resolveFonts } = await import('./fontResolve');
-  const r = resolveFonts(families, (await FS.gatherFonts({})).filter((x) => x.kind !== 'bundled')); const out: Record<string, Uint8Array> = {};
-  for (const [k, pick] of Object.entries(r.found)) { const b = await FS.fontBytes(pick.refs[0]); if (b) out[k] = b; }
+  const files = await FS.gatherFonts({}); const own = files.filter((x) => x.kind !== 'bundled'); const r = await FS.withChoices(resolveFonts(families, own), files); const out: Record<string, Uint8Array> = {};
+  // (A font chosen for the name, or a look-alike: its copy under the name asked, as every drawer has it.)
+  for (const p of FS.picksOf(r)) { const b = p.other ? (await FS.drawnBytes(p.refs[0], p.asked).catch(() => null))?.bytes : await FS.fontBytes(p.refs[0]); if (b) out[p.asked.toLowerCase()] = b; }
   return out;
 }
 export async function availableFor(ass: string): Promise<Record<string, string>> {

@@ -1,7 +1,7 @@
 // Made-up comic books for the comic reader's tests (tests/comicreader.cjs, tests/uihunt.cjs): CBZ files built in
 // memory — numbered pages of made-up art (a big digit in a coloured frame), PNGs encoded here with zlib. No real comic
 // pages anywhere. Options: pages, size, folders (page counts per folder: chapters), wide / tall / bordered page
-// numbers (1-based), noise (bytes of random rows per page, to make a big archive), store (no deflate).
+// / broken (not a picture) page numbers (1-based), noise (bytes of random rows per page, to make a big archive), store (no deflate).
 const zlib = require('zlib'); const path = require('path');
 const JSZip = require(path.resolve(__dirname, '../../node_modules/jszip'));
 
@@ -53,6 +53,7 @@ async function makeCbz(o = {}) {
   for (let i = 1; i <= n; i++) {
     const wide = o.wide?.includes(i), tall = o.tall?.includes(i), border = o.bordered?.includes(i) ? 'white' : o.blackBordered?.includes(i) ? 'black' : false;
     const pw = wide ? Math.round(h * 1.5) : w, ph = tall ? h * 5 : h;
+    if (o.broken?.includes(i)) { z.file(`${at(i - 1)}page-${i}.png`, Buffer.from('not a picture')); continue; }
     if (o.gif?.includes(i)) { z.file(`${at(i - 1)}page-${i}.gif`, animatedGif(w, h)); continue; }
     if (o.strip?.includes(i)) { z.file(`${at(i - 1)}page-${i}.png`, tallPng(w, o.stripHeight ?? 40000)); continue; }
     z.file(`${at(i - 1)}page-${i}.png`, page(i, pw, ph, { border, noise: o.noise, faint: o.faint?.includes(i) }));

@@ -22,6 +22,8 @@ pub struct TaskLite {
     pub done: f64,
     pub total: f64,
     pub down: f64,
+    /// Made by a stream or fetched ahead of the next episode: its end is the app's small line, no notice.
+    pub quiet: bool,
 }
 
 /// The choices of kt:desktopPrefs (main.cjs's deskPrefs; the hotkeys are desktop.rs's).
@@ -109,7 +111,7 @@ impl Watch {
                     continue;
                 }
                 self.done_seen.insert(x.id.clone());
-                if !self.was_active_ids.contains(&x.id) {
+                if x.quiet || !self.was_active_ids.contains(&x.id) {
                     continue;
                 }
                 let title = if x.name.trim().is_empty() { "Download finished".to_string() } else { x.name.clone() };
@@ -554,7 +556,7 @@ mod tests {
     use super::*;
 
     fn t(id: &str, state: &str, done: f64, total: f64) -> TaskLite {
-        TaskLite { id: id.into(), name: format!("{}.bin", id), state: state.into(), done, total, down: 100.0 }
+        TaskLite { id: id.into(), name: format!("{}.bin", id), state: state.into(), done, total, down: 100.0, quiet: false }
     }
 
     #[test]
@@ -584,6 +586,11 @@ mod tests {
         assert_eq!(s.notify.len(), 1);
         let s = w.step(&[t("d", "done", 5.0, 5.0)], &p);
         assert_eq!(s.when_done, None);
+        // (A stream's own download: no notice when it is all here, then or later.)
+        let stream = |state: &str| TaskLite { quiet: true, ..t("s", state, 5.0, 5.0) };
+        w.step(&[stream("downloading")], &p);
+        assert!(w.step(&[stream("done")], &p).notify.is_empty());
+        assert!(w.step(&[stream("done")], &p).notify.is_empty());
     }
 
     #[test]

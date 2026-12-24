@@ -4,13 +4,20 @@
 // the computer's window of its own, the phone's web view of its own), asked only to show an address and to say when
 // the user has closed it. Its marker never matches, so only the user closes it. Nothing is evaluated in the page,
 // no header or identity is changed; the page is the site's own and the user passes it himself.
-import type { Net } from './fetcher';
+import type { Net } from '../../../../../shared/font-ts/fetcher';
 
 export async function appNet(): Promise<Net> {
   const { request, header } = await import('../../http');
   return {
-    text: async (url) => { const x = await request(url, { timeoutMs: 20000, maxBytes: 1 << 20, noRedirect: true }); return { status: x.status, body: x.body, url: x.url, location: header(x, 'location') }; },
-    bytes: async (url, max) => { const x = await request(url, { binary: true, timeoutMs: 60000, maxBytes: max ?? (40 << 20) + 1, noRedirect: true }); return { status: x.status, bytes: Uint8Array.from(atob(x.body), (c) => c.charCodeAt(0)), url: x.url, location: header(x, 'location') }; },
+    text: async (url) => { const x = await request(url, { timeoutMs: 20000, maxBytes: 1 << 20, noRedirect: true }); return { status: x.status, body: x.body, url: x.url, location: header(x, 'location'), headers: x.headers }; },
+    bytes: async (url, max, part) => {
+      const x = await request(url, { binary: true, timeoutMs: 60000, maxBytes: max ?? (40 << 20) + 1, noRedirect: true, ...(part ? { headers: { Range: `bytes=${part.from}-${part.to}` } } : {}) });
+      const bytes = Uint8Array.from(atob(x.body), (c) => c.charCodeAt(0));
+      // (An answer shorter than it says it is: broken off, never taken for the file.)
+      const said = Number(header(x, 'content-length') ?? 0); if (said > bytes.length && !x.truncated && !header(x, 'content-encoding') && (x.status === 200 || x.status === 206) && bytes.length < (max ?? Infinity)) throw new Error('broken off');
+      const total = Number(/\/(\d+)\s*$/.exec(header(x, 'content-range') ?? '')?.[1] ?? 0);
+      return { status: x.status, bytes, url: x.url, location: header(x, 'location'), headers: x.headers, ...(total ? { total } : {}) };
+    },
   };
 }
 

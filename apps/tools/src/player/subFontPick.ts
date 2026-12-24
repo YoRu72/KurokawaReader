@@ -46,17 +46,18 @@ export function previewBox(): { el: HTMLElement; update(family: string): void } 
 export function presetLook(row: HTMLElement, fam: string): void { presetFaces(fam); const s = row.querySelector<HTMLElement>('.sub-font-sample'); if (s) s.style.fontFamily = cssFamily(fam); }
 /** A row whose font did not load: marked in red, its title saying so (its remove stays). */
 export function markBroken(row: HTMLElement): void { style(); row.classList.add('broken'); row.title = t('fontBrokenHint'); const s = row.querySelector<HTMLElement>('small.src'); if (s) s.textContent = t('fontBrokenHint'); }
-/** A row of a WOFF font: shown, not usable for subtitles. */
+/** A row of a web font (WOFF) that cannot be opened: shown, not usable for subtitles. */
 export function markWoff(row: HTMLElement): void { style(); row.classList.add('woff'); const s = row.querySelector<HTMLElement>('small.src'); if (s) s.textContent = t('subFontWoffRow'); }
 
 const isWoffBytes = (b: Uint8Array): boolean => b.length >= 4 && b[0] === 0x77 && b[1] === 0x4f && b[2] === 0x46 && (b[3] === 0x46 || b[3] === 0x32);
-/** A file (an upload) is WOFF / WOFF2, by its first bytes. */
-export async function woffFile(f: Blob): Promise<boolean> { try { return isWoffBytes(new Uint8Array(await f.slice(0, 4).arrayBuffer())); } catch { return false; } }
-/** A family of the app's fonts or of the reader's folder that is WOFF / WOFF2. */
+/** A file (an upload) is WOFF / WOFF2, by its first bytes, and cannot be turned into a plain font (a good one is:
+ *  fontNet/webfont.ts). */
+export async function woffFile(f: Blob): Promise<boolean> { try { return isWoffBytes(new Uint8Array(await f.slice(0, 4).arrayBuffer())) && !(await (await import('../../../../shared/font-ts/webfont')).toSfnt(new Uint8Array(await f.arrayBuffer()))); } catch { return false; } }
+/** A family of the app's fonts or of the reader's folder that is such a file. */
 export async function woffFamily(fam: string): Promise<boolean> {
   const k = fam.toLowerCase(); const F = await import('./fonts');
   const f = (await F.library()).find((x) => x.families.some((n) => n.toLowerCase() === k));
   if (f) { const b = await db.getFile(`font:${f.id}`).catch(() => null); return b ? woffFile(b) : /\.woff2?$/i.test(f.file); }
   const g = ((await F.folderIndex().catch(() => null)) ?? []).find((x) => x.families.some((n) => n.toLowerCase() === k));
-  return !!g && /\.woff2?$/i.test(g.path);
+  if (!g || !/\.woff2?$/i.test(g.path)) return false; const b = await (await import('./files')).readLocal(g.path).catch(() => null); return !b || woffFile(new Blob([b as Uint8Array<ArrayBuffer>]));
 }

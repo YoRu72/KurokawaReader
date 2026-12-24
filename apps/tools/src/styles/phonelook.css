@@ -1,0 +1,253 @@
+/* The phone's look, «one line, then content»: a section's tabs and its second choices one line each, scrolled sideways
+   (ui/phoneHeader.ts); the menu's tiles, a phone on its side, two panes on a tablet, the settings pages. A computer
+   (html.pc) keeps its frame: every rule here is for the rest. Last of the styles, over the older phone rules. */
+
+/* ---- a row of choices on one line */
+html:not(.pc) .one-line.one-line { display: flex; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+html:not(.pc) .one-line::-webkit-scrollbar { display: none; }
+html:not(.pc) .one-line > * { flex: none; }
+/* (Inside a padded page it runs to the screen's edges, so what is cut is cut there.) */
+html:not(.pc) .body > .one-line:not(.tabline) { margin-inline: -16px; padding-inline: 16px; scroll-padding-inline: 16px; }
+
+/* ---- the tabs: names on one line, the chosen one underlined; away while the page is read down */
+html:not(.pc) .view > .tabline.tabline { position: relative; z-index: 1; box-sizing: border-box; block-size: 49px; margin: 0; padding: 0 8px 1px; gap: var(--tap-gap); align-items: stretch; background: transparent; border: 0; border-radius: 0; transition: margin-block-start .22s var(--ease-emph, ease-out), opacity .16s ease-out, visibility 0s; }
+html:not(.pc) .view > .tabline.away { margin-block-start: -49px; opacity: 0; visibility: hidden; transition: margin-block-start .22s var(--ease-emph, ease-out), opacity .16s ease-out, visibility 0s .22s; }
+html:not(.pc) .view > .topbar.lined { box-shadow: 0 1px 0 var(--md-outline-variant); }
+:root:root:not(.pc) .tabline > button { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0; min-block-size: 48px; min-inline-size: 48px; padding: 0 8px; border: 0; border-radius: 14px 14px 0 0; background: none; box-shadow: none; color: var(--md-on-surface-variant); font-size: 15px; font-weight: 500; line-height: 1.3; white-space: nowrap; transform: none; transition: color .15s, background-color .15s; }
+:root:root:not(.pc) .tabline > button > svg { display: none; }
+:root:root:not(.pc) .tabline > button:active { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+:root:root:not(.pc) .tabline > button:is(.on, [aria-selected='true']) { color: var(--md-on-surface); font-weight: 650; }
+:root:root:not(.pc) .tabline > button:is(.on, [aria-selected='true'])::after { content: ''; position: absolute; inset-inline: 8px; inset-block-end: 0; block-size: 3px; border-radius: 3px 3px 0 0; background: var(--md-primary); }
+:root:root:not(.pc) .tabline > button:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) { html:not(.pc) .view > .tabline.tabline { transition: none; } }
+
+/* ---- a page's second choices («Week | Month», «All | Yours»): small joined groups on one line */
+html:not(.pc) .sched-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-inline-size: 0; }
+html.pc .sched-bar { display: contents; }
+html:not(.pc) .sched-bar > .chip-row { flex-wrap: nowrap; }
+html:not(.pc) .sched-bar > .rc-views, html:not(.pc) .joined.joined { flex: none; gap: 0; padding: 0; border-radius: 24px; background: var(--md-surface-container); }
+:root:root:not(.pc) :is(.sched-bar > .rc-views, .joined) > .chip { min-inline-size: 56px; border-radius: 24px; background: none; box-shadow: none; }
+:root:root:not(.pc) :is(.sched-bar > .rc-views, .joined) > .chip.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+/* (The buttons of the open tab in the bar, beside its menu.) */
+.hd-own { display: contents; }
+/* (The library's panes and what stands by them on one line; Capture's ways to add: equal tiles side by side, all in sight.) */
+html:not(.pc) .lib-panes.one-line { gap: var(--tap-gap); }
+html:not(.pc) .lib-panes > .lib-feat { margin-inline-start: 0; }
+html:not(.pc) .cap-adds { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--tap-gap); }
+html:not(.pc) .cap-adds > .btn { flex-direction: column; gap: 4px; min-block-size: 68px; padding: 8px 4px; border-radius: 18px; font-size: 13px; line-height: 16px; overflow-wrap: anywhere; }
+
+/* ---- cards of rows, and tiles: the add sheet, the menu's places, the Downloads line's sheet */
+.lk-card { display: flex; flex-direction: column; padding: 6px; border-radius: 22px; background: var(--md-surface-container-high); }
+.lk-card + .lk-card { margin-block-start: 10px; }
+:root:root .lk-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; inline-size: 100%; min-block-size: 56px; margin: 0; padding: 6px 12px; border: 0; border-radius: 16px; background: none; color: var(--md-on-surface); font: inherit; font-size: 15px; line-height: 1.35; text-align: start; box-sizing: border-box; }
+:root:root button.lk-row { cursor: pointer; }
+:root:root button.lk-row:active { background: color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
+.lk-row > .grow { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
+.lk-row > .grow > small { display: block; margin-block-start: 1px; font-size: 13px; color: var(--md-on-surface-variant); }
+:root:root .lk-row svg { flex: none; inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--md-on-surface-variant); }
+.lk-go:dir(rtl) > svg { transform: scaleX(-1); }
+.lk-row > .lk-go { display: grid; flex: none; } :root:root .lk-go > svg { inline-size: 18px; block-size: 18px; }
+:root:root .lk-row > input[type=number] { flex: none; inline-size: 6.5em; block-size: 44px; margin: 0; padding: 0 10px; border: 0; border-radius: 12px; background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: 15px; text-align: center; box-sizing: border-box; }
+/* (A field in a row keeps its 8 px from the row above and under it.) */
+:root:root .lk-row:has(> input[type=number]) { padding-block: 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(30%, 108px), 1fr)); gap: 8px; }
+:root:root .tile { all: unset; position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-block-size: 88px; box-sizing: border-box; padding: 10px 4px; border-radius: 18px; background: var(--md-surface-container-high); color: var(--md-on-surface); text-align: center; cursor: pointer; animation: none; -webkit-tap-highlight-color: transparent; }
+:root:root .tile:active { background: var(--md-surface-container-highest); }
+:root:root .tile:focus-visible, :root:root .lk-row:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.tile-ic { display: grid; place-items: center; inline-size: 40px; block-size: 36px; flex: none; }
+:root:root .tile-ic > svg { inline-size: 24px; block-size: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tile-name { max-inline-size: 100%; font-size: 13px; line-height: 17px; font-weight: 500; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* ---- Downloads: its line, its button, the ways to add */
+html:not(.pc) .downloads-view > .dl-search:not([hidden]) { flex: none; margin: 0; padding: 8px 16px 4px; }
+html:not(.pc) .downloads-view > .tabline:not(:has(> button + button)) { display: none; }
+html:not(.pc) .downloads-view .dl-status { padding: 0; margin-block-end: 8px; }
+:root:root .dl-line { all: unset; display: flex; align-items: center; gap: 12px; inline-size: 100%; min-block-size: 48px; padding-inline: 14px 12px; box-sizing: border-box; border-radius: 14px; font-size: 13px; cursor: pointer; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+:root:root .dl-line:active { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+:root:root .dl-line:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.dl-line svg { inline-size: 15px; block-size: 15px; flex: none; }
+.dl-line > .sb { flex: none; } .dl-line > .sb b { font-weight: 600; } .dl-line > .sb.on { color: var(--md-primary); }
+.dl-line > .dl-counts { flex: 0 1 auto; min-inline-size: 0; display: flex; flex-wrap: wrap; gap: 0 .3em; block-size: 18px; line-height: 18px; overflow: hidden; white-space: nowrap; }
+@media (max-width: 399px) { .dl-line > .dl-counts ~ .dl-free { display: none; } } .dl-split .dl-line > .dl-counts ~ .dl-free { display: none; }
+.dl-line > .dl-folder { flex: 0 1 auto; min-inline-size: 0; } .dl-line > .grow { flex: 1 1 0; min-inline-size: 0; }
+html:not(.pc) .downloads-view > .fab { overflow: hidden; white-space: nowrap; transition: transform var(--dur-med) var(--ease-spring), padding var(--dur-med, .25s) var(--ease-emph, ease-out), gap var(--dur-med, .25s) var(--ease-emph, ease-out); }
+html:not(.pc) .downloads-view > .fab > span { max-inline-size: 16em; transition: max-inline-size var(--dur-med, .25s) var(--ease-emph, ease-out), opacity .15s; }
+html:not(.pc) .downloads-view > .fab.mini.mini { gap: 0; padding-inline: 18px; } html:not(.pc) .downloads-view > .fab.mini > span { max-inline-size: 0; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { html:not(.pc) .downloads-view > .fab, html:not(.pc) .downloads-view > .fab > span { transition: none; } }
+.dl-speed .figs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; } .fig[hidden] { display: none; }
+.fig { display: grid; gap: 4px; padding: 12px; border-radius: 18px; background: var(--md-surface-container-high); }
+.fig > small { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--md-on-surface-variant); } .fig svg { flex: none; inline-size: 14px; block-size: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
+.fig > b { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: start; } [dir='rtl'] .fig > b:dir(ltr) { text-align: right; }
+.dl-speed .fig-line { margin: 10px 4px 12px; }
+.fab-menu.as-sheet { position: static; max-height: none; overflow: visible; padding: 0; align-items: stretch; gap: 12px; }
+.as-sheet .add-line { display: flex; gap: 8px; }
+:root:root .as-sheet .fab-item { animation: none; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+:root:root .as-sheet .fab-item-label, :root:root .as-sheet .fab-item-ic { box-shadow: none; background: none; }
+:root:root .as-sheet .add-line > .fab-item { flex-direction: row-reverse; justify-content: flex-end; gap: 10px; min-block-size: 56px; padding-inline: 16px; border-radius: 28px; background: var(--md-surface-container-highest); }
+:root:root .as-sheet .add-line > [data-act='link'] { flex: 1 1 auto; min-inline-size: 0; }
+:root:root .as-sheet .add-line .fab-item-ic { inline-size: 24px; block-size: 24px; color: var(--md-on-surface-variant); }
+:root:root .as-sheet .add-line .fab-item-label { padding: 0; font-size: 15px; color: var(--md-on-surface-variant); }
+:root:root .as-sheet .add-line > [data-act='copy'] { flex: none; inline-size: 56px; padding: 0; justify-content: center; background: var(--md-secondary-container); }
+:root:root .as-sheet .add-line > [data-act='copy'] .fab-item-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+:root:root .as-sheet .add-line > [data-act='copy'] :is(.fab-item-ic, .fab-item-label) { color: var(--md-on-secondary-container); }
+:root:root .as-sheet .tiles > .fab-item { flex-direction: column-reverse; justify-content: flex-end; gap: 6px; min-block-size: 92px; padding: 10px 6px; border-radius: 18px; background: var(--md-surface-container-high); }
+:root:root .as-sheet .tiles > .fab-item:active { background: var(--md-surface-container-highest); }
+:root:root .as-sheet .tiles .fab-item-label { padding: 0; max-inline-size: 100%; text-align: center; } :root:root .as-sheet .tiles .fab-item-label > b { font-weight: 500; font-size: 13px; line-height: 17px; } 
+/* (A tile's second line is for a screen reader; what cannot be used as it is says so to everyone.) */
+:root:root .as-sheet .tiles .fab-item-label > small:not(.off) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); } :root:root .as-sheet .tiles .fab-item-label > small.off { font-size: 12px; line-height: 15px; }
+:root:root .as-sheet .tiles .fab-item-ic { inline-size: 40px; block-size: 36px; color: var(--md-on-surface); }
+:root:root .as-sheet .tiles .fab-item-ic > svg { inline-size: 24px; block-size: 24px; stroke-width: 1.8; }
+:root:root .as-sheet > .fab-edit { align-self: center; flex-direction: row-reverse; gap: 8px; padding-inline: 16px; border-radius: 24px; }
+:root:root .as-sheet > .fab-edit .fab-item-ic { inline-size: 20px; block-size: 20px; color: var(--md-primary); } :root:root .as-sheet > .fab-edit .fab-item-label { padding: 0; color: var(--md-primary); }
+
+/* ---- the menu: who, the places as tiles, Settings and the bar's arrangement */
+.nav-menu-sheet .sheet-body { display: flex; flex-direction: column; gap: 10px; }
+.nav-menu-sheet .lk-card { margin: 0; }
+.nav-me > .nav-me-av { --sz: 44px; } .nav-me > .grow > b { display: block; font-size: 16px; font-weight: 600; }
+.nav-places .tile-ic { position: relative; inline-size: 56px; block-size: 34px; border-radius: 17px; } .nav-places .dl-n { inset-block-start: -3px; inset-inline-end: 4px; }
+/* (Notices not looked at yet: a dot on «≡», their number at their row in there.) */
+.nav-more .nav-pill { position: relative; } .nl-dot { position: absolute; inset-block-start: 3px; inset-inline-end: 14px; inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--md-primary); box-shadow: 0 0 0 2px var(--md-surface-container); }
+.nav-n { flex: none; min-inline-size: 22px; block-size: 22px; padding-inline: 7px; box-sizing: border-box; border-radius: 11px; background: var(--md-primary); color: var(--md-on-primary); font: 700 12px/22px var(--font-ui); text-align: center; }
+:root:root .nav-menu-sheet .nav-menu-go { -webkit-touch-callout: none; user-select: none; }
+:root:root .nav-places > .tile { padding-block: 12px 10px; }
+:root:root .nav-places > .tile.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); } .nav-places > .tile.on > .tile-name { font-weight: 650; }
+:root:root .nav-menu-sheet .lk-row.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+
+/* ---- a phone on its side: the bar stands at the start edge, slim, and the page has the whole height (not in the player,
+   which covers it) */
+@media (orientation: landscape) and (max-height: 480px) {
+  html:not(.pc) { --nav-h: 0px; --side-safe: max(var(--safe-left, 0px), env(safe-area-inset-left, 0px)); --side-w: calc(80px + var(--side-safe)); --topbar-h: 56px; }
+  html:not(.pc)[dir='rtl'] { --side-safe: max(var(--safe-right, 0px), env(safe-area-inset-right, 0px)); }
+  html:not(.pc, .picking, .mini) #app { padding-inline-start: var(--side-w); }
+  :root:root:not(.pc, .picking, .mini) .bottom-nav.bottom-nav { display: flex !important; flex-direction: column; justify-content: center; align-items: stretch; gap: 0; inset-block: 0; inset-inline: 0 auto; inline-size: var(--side-w); box-sizing: border-box; padding: calc(4px + var(--safe-top, 0px)) 0 calc(4px + var(--safe-bottom, 0px)); padding-inline-start: var(--side-safe); border-block-start: 0; border-inline-end: 1px solid color-mix(in srgb, var(--md-outline-variant) 40%, transparent); }
+  :root:root:not(.pc) .bottom-nav > .nav-item { flex: 1 1 0; min-block-size: 48px; max-block-size: 76px; max-inline-size: none; justify-content: center; gap: 2px; padding-inline: 4px; }
+  :root:root:not(.pc) .bottom-nav .nav-pill { inline-size: 52px; block-size: 28px; }
+  :root:root:not(.pc) .bottom-nav .nav-label.nav-label { display: block; max-inline-size: 100%; font-size: 12px; line-height: 14px; overflow-wrap: normal; word-break: normal; }
+  html:not(.pc) .downloads-view > .fab.fab { gap: 0; padding-inline: 18px; } html:not(.pc) .downloads-view > .fab > span { max-inline-size: 0; opacity: 0; }
+  :root:root:not(.pc) :is(.select-bar, .files-selbar, .files-clipbar, .kt-minibar, .dl-float, .files-strip > .files-crumbs) { inset-inline: calc(var(--side-w) + 8px) 8px; }
+  html:not(.pc) .select-bar { bottom: calc(12px + var(--safe-bottom, 0px)); }
+}
+
+/* ---- a tablet, a phone unfolded: the list and what was opened from it side by side */
+@media (min-width: 700px) and (min-height: 480px) {
+  html:not(.pc) .downloads-view { --pane-w: min(52vw, 520px); }
+  html:not(.pc) .downloads-view.dl-split { padding-inline-end: var(--pane-w); }
+  html:not(.pc) .downloads-view.dl-split > .fab { inset-inline-end: calc(var(--pane-w) + 16px); }
+  html:not(.pc) .dl-pane:not([hidden]) { position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: var(--pane-w); z-index: 21; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: var(--md-surface-container-low); border-inline-start: 1px solid var(--md-outline-variant); }
+  html:not(.pc) .dl-pane > .task-view { flex: 1; min-block-size: 0; }
+  html:not(.pc) .downloads-view.dl-split .task-card.in-pane { box-shadow: inset 0 0 0 2px var(--md-primary); }
+
+  html:not(.pc) .settings-view.kset-two { --kset-sidebar-bg: var(--md-surface-container-low); display: grid; grid-template-columns: clamp(248px, 36%, 320px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  html:not(.pc) .settings-view.kset-two > .topbar { grid-column: 2; grid-row: 1; padding-inline-start: 20px; }
+  html:not(.pc) .settings-view.kset-two > .settings-body { grid-column: 2; grid-row: 2; }
+  html:not(.pc) .settings-view.kset-two > .kset-rail { display: flex; grid-column: 1; grid-row: 1 / 3; background: var(--kset-sidebar-bg); }
+  html:not(.pc) .settings-view.kset-two .kset-rail-tools { min-block-size: 0; padding: calc(10px + var(--safe-top, 0px)) 12px 8px; }
+  html:not(.pc) .settings-view.kset-two :is(.kset-rail-category, .kset-rail-row) { min-block-size: 48px; }
+}
+
+/* ---- Settings: the pages' rows as cards like its first page's — a run of rows one card in slices —; a choice is its whole
+   row with the value under the words and an arrow; what is short (a switch, a number, one word) at the row's end */
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *, [hidden]) { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-block-size: 60px; margin: 0; padding: 11px 16px; box-sizing: border-box; border-radius: 6px; background: var(--md-surface-container); }
+/* (A slider between the rows is a row of the same card.) */
+:root:root:not(.pc) .kset-view .card .kt-vs:not(.row *) { margin: 0; padding: 6px 16px 12px; border-radius: 6px; background: var(--md-surface-container); font-size: 16px; }
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *)::before { display: none; }
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row, .kt-vs) + :is(.row, .switch-row, .kt-vs):not(.row *) { margin-block-start: 3px; }
+:root:root:not(.pc) .kset-view .card :is(.kt-set-rows, .kt-buffer-rows) { gap: 0; }
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row, .kt-vs):not(.row *, .row + *, .switch-row + *, .kt-vs + *, :first-child, h3 + *, h4 + *) { margin-block-start: 12px; }
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row, .kt-vs):not(.row *, .row + *, .switch-row + *, .kt-vs + *) { border-start-start-radius: 20px; border-start-end-radius: 20px; }
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row, .kt-vs):not(.row *, :has(+ :is(.row, .switch-row, .kt-vs):not([hidden]))) { border-end-start-radius: 20px; border-end-end-radius: 20px; }
+:root:root:not(.pc) .kset-view .card .switch-row:not(.row *) { flex-wrap: nowrap; }
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *) > :is(span, .grow):first-child { flex: 1 1 9em; min-inline-size: 0; font-size: 16px; line-height: 22px; }
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *) > :is(span, .grow):first-child > small { margin-block-start: 2px; font-size: 14px; line-height: 20px; }
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > :not(span, .grow):last-child { flex: 0 1 auto; max-inline-size: 100%; margin-inline-start: auto; }
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > :is(.segmented, input[type=range], input[type=text], input[type=url], input[type=password], .row, .row-actions, .kt-slider):last-child { flex: 1 1 100%; margin-inline-start: 0; }
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > input[type=checkbox]:last-child { flex: none; }
+/* (A choice: its button lies over the row.) */
+:root:root:not(.pc) .kset-view .card .row:not(.row *):has(> :first-child + .pick-btn:last-child) { padding-block-end: 35px; padding-inline-end: 48px; }
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > :first-child + .pick-btn:last-child { position: absolute; inset: 0; display: flex; align-items: flex-end; inline-size: auto; min-inline-size: 0; max-inline-size: none; block-size: auto; margin: 0; padding: 0 48px 12px 16px; border: 0; border-radius: inherit; background: none; color: var(--md-primary); font-size: 14.5px; line-height: 20px; }
+:root:root[dir='rtl']:not(.pc) .kset-view .card .row:not(.row *) > :first-child + .pick-btn:last-child { padding: 0 16px 12px 48px; }
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > :first-child + .pick-btn:last-child:active { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > :first-child + .pick-btn:last-child > svg { position: absolute; inset-block-start: calc(50% - 9px); inset-inline-end: 16px; }
+:root:root:not(.pc) .kset-view .card p.hint { margin-inline: 4px; font-size: 14.5px; line-height: 21px; color: var(--md-on-surface-variant); }
+:root:root:not(.pc) .settings-view > .settings-body.kset-one > .card > h3 + p.hint { margin: 4px 4px 12px; }
+:root:root:not(.pc) .kset-view .card h4:not(.sync-head > *):not(:first-child) { margin-block-start: 22px; }
+:root:root:not(.pc) .kset-view .card h4:not(.sync-head > *) { margin: 0 4px 10px; font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0; color: var(--md-primary); }
+
+/* ---- the lists in Settings: a page's name a row, an add-on a row */
+:root:root:not(.pc) .kset-rail-phone .kset-rail-row { background: var(--md-surface-container); border-radius: 6px; margin-block-start: 3px; }
+:root:root:not(.pc) .kset-rail-phone .kset-rail-row:not(.kset-rail-row + *) { border-start-start-radius: 20px; border-start-end-radius: 20px; }
+:root:root:not(.pc) .kset-rail-phone .kset-rail-row:not(:has(+ .kset-rail-row)) { border-end-start-radius: 20px; border-end-end-radius: 20px; }
+:root:root:not(.pc) .kset-view .addon-row { position: relative; margin: 0; padding: 11px 16px; border: 0; border-radius: 6px; background: var(--md-surface-container); }
+:root:root:not(.pc) .kset-view .addon-row + .addon-row { margin-block-start: 3px; } :root:root:not(.pc) .kset-view p + .addon-row { margin-block-start: 12px; }
+:root:root:not(.pc) .kset-view .pack-row { align-items: center; } :root:root:not(.pc) .kset-view .pack-row > .grow { flex: 1 1 9em; } :root:root:not(.pc) .kset-view .pack-row > .row-btns { display: flex; flex: 0 1 auto; margin: 0 0 0 auto; } :root:root[dir='rtl']:not(.pc) .kset-view .pack-row > .row-btns { margin: 0 auto 0 0; }
+:root:root:not(.pc) .kset-view .addon-row:not(.addon-row + *) { border-start-start-radius: 20px; border-start-end-radius: 20px; }
+:root:root:not(.pc) .kset-view .addon-row:not(:has(+ .addon-row)) { border-end-start-radius: 20px; border-end-end-radius: 20px; }
+:root:root:not(.pc) .kset-view .addon-row.one { flex-wrap: nowrap; align-items: center; gap: 14px; min-block-size: 68px; box-sizing: border-box; }
+.addon-row.one > .grow > b { font-size: 16px; line-height: 22px; font-weight: 500; } .addon-row.one > .grow > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; line-height: 19px; }
+:root:root:not(.pc) .addon-row.one > .grow { flex: 1 1 0; } :root:root:not(.pc) .addon-row.one > svg { margin: 0; }
+.addon-row.one > .addon-open { position: absolute; inset: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; } .addon-row.one > .addon-open:active { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+.addon-row.one > .addon-open:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+:root:root:not(.pc) .addon-row.one > .row-btns { position: relative; display: block; flex: none; margin: 0; } .addon-row.one > .lk-go { flex: none; display: grid; }
+:root:root .addon-row.one > .lk-go > svg { fill: none; stroke: var(--md-on-surface-variant); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.addon-about { display: flex; flex-direction: column; gap: 4px; margin-block-end: 14px; } .addon-about > .hint { margin: 0 0 4px; font-size: 14.5px; line-height: 21px; } .addon-about > small { color: var(--md-on-surface-variant); }
+:root:root .lk-row.danger, :root:root .lk-row.danger > svg { color: var(--md-error); } .sheet-body > .lk-card:has(> .addon-act) { margin-block-start: 14px; }
+
+/* (About's ways out: rows, not five centred words.) */
+:root:root:not(.pc) .kset-view .about-acts.about-acts { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 3px; margin-block-start: 14px; }
+:root:root:not(.pc) .kset-view .about-acts > .btn { flex: none; inline-size: 100%; min-block-size: 56px; justify-content: flex-start; gap: 16px; padding-inline: 16px; border-radius: 6px; background: var(--md-surface-container); color: var(--md-on-surface); font-size: 16px; font-weight: 500; }
+:root:root:not(.pc) .kset-view .about-acts > .btn:first-child { border-start-start-radius: 20px; border-start-end-radius: 20px; } :root:root:not(.pc) .kset-view .about-acts > .btn:last-child { border-end-start-radius: 20px; border-end-end-radius: 20px; }
+html:not(.pc) .kset-view > .topbar { flex: none; }
+
+/* ---- one way to write small headings, chips in rows, fields: the same on every page */
+:root:root:not(.pc) :is(.label, .sheet-body .pos, .card h3, .sched-day h3, .tm-label, .tm-rel-title, .tse-title, .hist-h, .hp-link, .sp-label, .files-drawer-label, .files-sec, .files-menu-label, .fr-label, .batch-sec > h4, .batch-side > h4, .ob-kicker, .ob-label, .stream-confirm, .kset-rail-band-title) { text-transform: none; letter-spacing: 0; }
+:root:root:not(.pc) :is(.card h3:not(.ep-heading h3), .sched-day h3) { font-size: 15px; } :root:root:not(.pc) :is(.label, .tm-label, .sp-label, .files-sec, .files-drawer-label, .files-menu-label, .fr-label):not(.field *) { font-size: 13px; }
+html:not(.pc) .chip-row > .chip-sep { align-self: center; block-size: 24px; margin: 0 4px; } html:not(.pc) .chip-row.wrap:not(.one-line) > .chip-sep { display: none; }
+html:not(.pc) :is(:is(.tv-filters, .by-bar, .tse-genres) > .one-line, .body > div > .by-doors, .genre-start.one-line) { margin-inline: -16px; padding-inline: 16px; scroll-padding-inline: 16px; } html:not(.pc) .by-bar > .one-line { flex: 1 1 100%; }
+html:not(.pc) .tv-filters .tv-genres.one-line { max-block-size: none; }
+html:not(.pc) .sched-bar > * { margin-block: 0; }
+html:not(.pc) .studio-body:has(.net-fail) > .studio-head:empty { display: none; }
+html:not(.pc) :is(input, textarea):placeholder-shown { text-overflow: ellipsis; }
+html:not(.pc) .sheet-body > .field + :is(.field, .switch-row), html:not(.pc) .sheet-body > .switch-row + .field, html:not(.pc) .courses-body > * + .field { margin-block-start: 16px; }
+html:not(.pc) .field > select { appearance: none; padding-inline-end: 46px; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8e98' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-size: 20px; background-position: right 16px center; }
+html[dir='rtl']:not(.pc) .field > select { background-position: left 16px center; }
+html:not(.pc) .files-fab { border-radius: var(--sh-lg); }
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row) > :is(span, .grow):first-child { text-wrap: pretty; }
+/* (A row whose one button would say the row's own words: the row is the button, its sign at the end.) */
+:root:root:not(.pc) .kset-view .card .row:not(.row *):has(> .row-go) { padding-inline-end: 56px; }
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > .row-go:last-child { position: absolute; inset: 0; display: flex; justify-content: flex-end; inline-size: auto; block-size: auto; min-block-size: 0; max-inline-size: none; margin: 0; padding: 0 16px; border: 0; border-radius: inherit; background: none; font-size: 0; }
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > .row-go:last-child:active { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+:root:root:not(.pc) .kset-view .card .row > .row-go > svg { inline-size: 22px; block-size: 22px; color: var(--md-on-surface-variant); }
+/* (A choice with a button beside it on one line; a slider as wide as its row.) */
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > .row-actions:has(> .pick-btn):last-child { display: flex; flex: 1 1 100%; flex-wrap: nowrap; gap: 8px; margin: 0; } :root:root:not(.pc) .kset-view .card .row-actions > .pick-btn { flex: 1 1 auto; min-inline-size: 0; }
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > .kset-slider-box:last-child { flex: 1 1 100%; inline-size: auto; margin-inline-start: 0; }
+:root:root:not(.pc) .kset-view .kt-fontdir-group small.hint { display: block; margin-block-start: 4px; font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant); } :root:root:not(.pc) .kset-view .kt-fontdir-title { padding-inline: 4px; font-size: 14px; line-height: 20px; color: var(--md-primary); }
+/* (A download's three figures: a row of their own, in equal columns.) */
+html:not(.pc) .kt-meter-row > .kt-kpis { flex: 1 1 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; margin: 4px 0 0; }
+/* (The strip that plays what is whole is its own card: no card round a card.) */
+:root:root:not(.pc) .task-detail > .dl-ready:not([hidden]) { padding: 0; gap: 4px; background: none; border: 0; box-shadow: none; } :root:not(.pc) .dl-ready-main { border-radius: 20px; }
+
+/* ---- small things of the header: the count under the name in line with it; a download's own page keeps its name for the
+   bar until the card that says it whole has gone up */
+html:not(.pc) .downloads-view > .topbar .title > small.count { margin-inline-start: 0; }
+/* (A download's page: its main button over a row of the others, an icon over its word.) */
+:root:not(.pc) .task-detail-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: var(--tap-gap); }
+:root:not(.pc) .task-detail-actions > :is(.btn.primary, .btn.text) { grid-column: 1 / -1; min-block-size: 48px; }
+/* (What cannot be undone comes last, whatever arrives after it.) */
+:root:root:not(.pc) .task-detail-actions > .btn.danger { order: 1; }
+:root:root:not(.pc) .task-detail-actions > .btn.tonal { flex-direction: column; justify-content: flex-start; gap: 6px; block-size: auto; min-block-size: 72px; padding: 11px 4px 8px; border-radius: 18px; font-size: 12.5px; line-height: 16px; white-space: normal; text-align: center; }
+html:not(.pc) .task-view > .topbar .title > span:first-child { transition: opacity .15s; } html:not(.pc) .task-view > .topbar:not(.scrolled) .title > span:first-child { opacity: 0; }
+/* (Anime's search: the field a line of its own, its two buttons under it; the start page close below.) */
+html:not(.pc) .anime-view .search-form.row { gap: 8px; } html:not(.pc) .anime-view .search-form.row > .search-input { flex: 1 1 100%; } html:not(.pc) .anime-view .search-form.row > .btn { flex: 1 1 0; justify-content: center; }
+:root:root:not(.pc) .kset-view .hook-head { padding: 0; border: 0; }
+/* (Settings: one gap under a heading and over it, none for what is not here, and no line round a card.) */
+:root:root:not(.pc) .kset-view .card > h4 + :not(.row, .switch-row) { margin-block-start: 0; } :root:root:not(.pc) .kset-view .packs > .hint { margin-block: 0 12px; } :root:root:not(.pc) .kset-view .card > div:empty { display: none; }
+:root:root:not(.pc) .kset-view .card .sub-picker-prefs > h4:first-child { margin-block-start: 22px; }
+:root:root:not(.pc) .kset-view .sync-svc { border: 0; border-radius: 20px; background: var(--md-surface-container); }
+/* («Ask AI»: what it runs on goes under the button and its gear, a line of its own.) */
+html:not(.pc) .tv-ai-row { flex-wrap: wrap; } html:not(.pc) .tv-ai-btn { flex: 1 1 0; justify-content: center; } html:not(.pc) .tv-ai-gear { order: 1; } html:not(.pc) .tv-ai-state { order: 2; flex: 1 0 100%; }
+html:not(.pc) :is(.kset-rail-where, .empty > p, .mgs-hero-facts) { text-wrap: balance; }
+/* (Arabic: a Latin name, a version keeps its own direction and stands at the row's start as the words above it do.) */
+[dir='rtl']:not(.pc) :is(.addon-row.one > .grow > small, .lk-row > .grow > small, .nav-me .grow > b, .video-folder > .grow > b):dir(ltr) { text-align: right; }
+[dir='rtl'] :is(.topbar .title > :is(span, bdi):first-child, .kc-title, .anime-title, .dc-cont-text > *, .dc-hero-title, .mgs-hero-text h2 > *):dir(ltr) { text-align: right; }
+/* (An empty field of `dir=auto` counts as left-to-right: its hint would stand at the far end.) */
+[dir='rtl'] .search-form > .search-input:placeholder-shown { direction: rtl; }

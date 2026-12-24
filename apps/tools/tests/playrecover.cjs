@@ -91,7 +91,8 @@ const run = (part) => !ONLY.length || ONLY.includes(part);
   const CLIP = fs.readFileSync(path.join(MEDIA, 'clip.webm'));
   const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webm': 'video/webm' };
   const hits = []; const held = new Set(); let stallOnce = true;
-  const sendFile = (req, res, buf, type) => { const size = buf.length; const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || ''); if (range) { const a = Number(range[1]); const b = range[2] ? Number(range[2]) : size - 1; res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${a}-${b}/${size}`, 'accept-ranges': 'bytes', 'content-length': b - a + 1, 'access-control-allow-origin': '*' }); res.end(buf.subarray(a, b + 1)); return; } res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': size, 'access-control-allow-origin': '*' }); res.end(buf); };
+  // (The two bytes asked before a link plays by itself — streams/preflight.ts —: no whole size told, else this small clip is a stub.)
+  const sendFile = (req, res, buf, type) => { const size = buf.length; const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || ''); if (range) { const a = Number(range[1]); const b = range[2] ? Number(range[2]) : size - 1; res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${a}-${b}/${req.headers.range === 'bytes=0-1' ? '*' : size}`, 'accept-ranges': 'bytes', 'content-length': b - a + 1, 'access-control-allow-origin': '*' }); res.end(buf.subarray(a, b + 1)); return; } res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': size, 'access-control-allow-origin': '*' }); res.end(buf); };
   const web = http.createServer((req, res) => {
     let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
     if (p.startsWith('/media/')) {
@@ -183,9 +184,9 @@ const run = (part) => !ONLY.length || ONLY.includes(part);
       ok(`${tag}: a source that answers 404 → the failure screen`, !!s, s);
       if (!s) { await c2.close(); continue; }
       const ar = lang === 'ar';
-      ok(`${tag}: in the UI language`, ar ? /[؀-ۿ]/.test(s.text) && /تعذّر التشغيل/.test(s.text) : /Couldn't play this/.test(s.text), s.text);
+      ok(`${tag}: in the UI language`, ar ? /[؀-ۿ]/.test(s.text) && /تعذر التشغيل/.test(s.text) : /Couldn't play this/.test(s.text), s.text);
       ok(`${tag}: what was tried, listed (with the count)`, s.tried >= 1 && (ar ? /العدد: \d/.test(s.text) : /What was tried \(\d\)/.test(s.text)), s);
-      ok(`${tag}: Retry, the outside player, Copy details`, s.buttons.length === 3 && (ar ? s.buttons.join('|') === 'إعادة المحاولة|الفتح في مشغّل خارجي|نسخ التفاصيل' : s.buttons.join('|') === 'Try again|Open in external player|Copy details'), s.buttons);
+      ok(`${tag}: Retry, the outside player, Copy details`, s.buttons.length === 3 && (ar ? s.buttons.join('|') === 'إعادة المحاولة|فتح في مشغّل خارجي|نسخ التفاصيل' : s.buttons.join('|') === 'Try again|Open in external player|Copy details'), s.buttons);
       const bad = await q.$$eval('.sheet .ext-error-actions button', (bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { h: r.height, w: r.width, l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
       const minH = kind === 'pc' ? 40 : 48; const touching = bad.some((a, i) => bad.some((b, j) => j > i && !(a.r + 4 <= b.l || b.r + 4 <= a.l || a.b + 4 <= b.t || b.b + 4 <= a.t)));
       ok(`${tag}: buttons ≥ ${minH} px, none touching`, bad.every((x) => x.h >= minH) && !touching, bad);
@@ -227,7 +228,7 @@ async function fallback(br, BASE, hits, errors) {
     const u = new URL(r.request().url());
     const repo = /\/main\/repo\/(.*)$/.exec(u.pathname); if (repo) { const f = path.join(REPO, repo[1]); return fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: 'text/plain', headers: cors }) : r.fulfill({ status: 404, body: '', headers: cors }); }
     if (u.host === 'good.example.test') { if (u.pathname.endsWith('/manifest.json')) return r.fulfill({ headers: cors, json: { id: 'test.good', name: 'Good source', version: '1.0.0', resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [] } }); return r.fulfill({ headers: cors, json: { streams: STREAMS } }); }
-    if (/\/meta\/movie\/tt0000777\.json$/.test(u.pathname)) return r.fulfill({ headers: cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001' } } });
+    if (/\/meta\/movie\/tt0000777\.json$/.test(u.pathname)) return r.fulfill({ headers: cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001', runtime: '1 min' /* (as short as the clip here: a longer film's would be a stub — streams/dead.ts) */ } } });
     if (/\/stream\/movie\//.test(u.pathname)) return r.fulfill({ headers: cors, json: { streams: [] } });
     return r.fulfill({ status: 404, headers: cors, body: '' });
   });

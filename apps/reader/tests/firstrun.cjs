@@ -112,7 +112,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
       await p.waitForFunction(() => window.__calls.some((c) => c.cmd === 'kr_boot_mark' && c.args.what === 'theme' && c.args.bg === '#f7f8fa'), null, { timeout: 5000 });
       await shot(p, 'firstrun-en-light-none-found');
       // Arabic: right to left, in Arabic
-      await p.click('.fr-seg >> nth=0 >> button >> nth=1'); await p.waitForFunction(() => document.documentElement.dir === 'rtl' && /أهلًا/.test(document.querySelector('.fr-hero h1').textContent));
+      await p.click('.fr-seg >> nth=0 >> button >> nth=1'); await p.waitForFunction(() => document.documentElement.dir === 'rtl' && /مرحبًا/.test(document.querySelector('.fr-hero h1').textContent));
       await shot(p, 'firstrun-ar-light');
       await p.click('.fr-seg >> nth=1 >> button >> nth=2'); await p.waitForFunction(() => document.documentElement.dataset.ui === 'dark');
       await shot(p, 'firstrun-ar-dark');
@@ -137,7 +137,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     }
     {
       const { ctx, p, errors } = await page(br, base, { lang: 'ar', os: 'win32', left: { library: true, program: false } });
-      await p.waitForFunction(() => /لم تُنقَلْ بعدُ/.test(document.querySelector('.firstrun .fr-tile p')?.textContent || ''));
+      await p.waitForFunction(() => /لم تُنقل بعد/.test(document.querySelector('.firstrun .fr-tile p')?.textContent || ''));
       assert.equal(await p.$('.firstrun .fr-open-old'), null, 'no program: no button to open it');
       assert.deepEqual(errors, []);
       await ctx.close();
@@ -227,7 +227,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
       const f = await p.evaluate(() => document.querySelector('.upd-file-name').textContent);
       assert.equal(f, 'KurokawaReader-0.72.0-windows-x64-setup.exe', 'the Tauri build\'s installer chosen');
       await p.click('.update-sheet .upd-go');
-      await p.waitForFunction(() => /63%/.test(document.querySelector('.upd-status').textContent));
+      await p.waitForFunction(() => /63\D?[%٪]/.test(document.querySelector('.upd-status').textContent));
       const call = await p.evaluate(() => window.__calls.find((c) => c.cmd === 'kr_install_update'));
       assert.equal(call.args.url, RELEASES_URL());
       assert.equal(call.args.o.size, 9858211); assert.equal(call.args.o.digest, 'sha256:' + 'ab'.repeat(32)); assert.equal(call.args.o.name, 'KurokawaReader-0.72.0-windows-x64-setup.exe');

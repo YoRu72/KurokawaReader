@@ -60,10 +60,11 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 640', 'PlayResY: 
   if (!ff) { console.log('(ffmpeg with libass not here: the pixel check skipped)'); }
   else {
     const D = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-uthfb-')); const fd = path.join(D, 'fonts'); fs.mkdirSync(fd); fs.copyFileSync(path.join(FONTS, 'UthmanTN1.ttf'), path.join(fd, 'KT-Uthman.ttf')); fs.copyFileSync(path.join(FONTS, 'Inter-Regular.ttf'), path.join(fd, 'KT-Latin.ttf'));
-    const only = path.join(D, 'only'); fs.mkdirSync(only); fs.copyFileSync(path.join(FONTS, 'UthmanTN1.ttf'), path.join(only, 'KT-Uthman.ttf'));
     const none = path.join(D, 'none'); fs.mkdirSync(none);
     const burn = (ass, t, out, dir = fd) => { fs.writeFileSync(path.join(D, 'a.ass'), ass); execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=640x360:d=3', '-vf', `ass=${path.join(D, 'a.ass')}:fontsdir=${dir}:shaping=complex`, '-ss', String(t), '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', path.join(D, out)]); return fs.readFileSync(path.join(D, out)); };
     const named = ASS.replace('Nowhere Made Up Face', R.DEFAULT_SUB_FONT);
+    // (As a clip is made — capture/job.ts, player/cut.ts —: each line of a missing font first given the face of its script.)
+    const SB = await load('player/subFallback.ts', STUB); const lined = C.assDefaultFont(SB.lineFaces(ASS, rep.missing, (ar) => (ar ? R.DEFAULT_SUB_FONT : FS.LATIN_FAMILY)), [R.DEFAULT_SUB_FONT, FS.LATIN_FAMILY]).ass;
     for (const [line, t] of [['Arabic', 0.5], ['Latin', 1.5]]) {
       const a = burn(fixed.ass, t, `fix-${t}.gray`), b = burn(named, t, `named-${t}.gray`), c = burn(ASS, t, `raw-${t}.gray`, none);
       const diff = (x, y) => { let n = 0; for (let i = 0; i < x.length; i++) if (Math.abs(x[i] - y[i]) > 40) n++; return n; }; const ink = (x) => x.reduce((s, v) => s + (v > 128 ? 1 : 0), 0);
@@ -71,10 +72,10 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 640', 'PlayResY: 
       // the same as when Uthman is named; so for it only «the same as Uthman named» is asked.)
       if (line === 'Arabic') ok(`pixels, ${line} line: drawn in Uthman (same as Uthman named), not libass's own fallback`, ink(a) > 200 && diff(a, b) === 0 && diff(a, c) > 50, { ink: ink(a), same: diff(a, b), vsRaw: diff(a, c) });
       else {
-        // (Uthman has no Latin letters: they come from the Latin companion in the same folder — the same as Inter named —, and
-        // not from the system: without the companion the picture differs.)
-        const latinNamed = burn(ASS.replace('Nowhere Made Up Face', 'Inter'), t, `inter-${t}.gray`); const noCompanion = burn(fixed.ass, t, `only-${t}.gray`, only);
-        ok(`pixels, ${line} line: its letters drawn by the Latin companion (same as Inter named; differs without it)`, ink(a) > 200 && diff(a, b) === 0 && diff(a, latinNamed) === 0 && diff(a, noCompanion) > 50, { ink: ink(a), named: diff(a, latinNamed), without: diff(a, noCompanion) });
+        // (The Latin line in the Latin companion: the same as Inter named. Without the companion's file the machine's own
+        // font stands in, which may be Inter too: only the name is asked there.)
+        const latinNamed = burn(ASS.replace('Nowhere Made Up Face', 'Inter'), t, `inter-${t}.gray`); const own = burn(lined, t, `lined-${t}.gray`);
+        ok(`pixels, ${line} line: its letters drawn by the Latin companion (same as Inter named)`, ink(own) > 200 && diff(own, latinNamed) === 0 && /\\fnInter|,Inter,/.test(lined), { ink: ink(own), named: diff(own, latinNamed) });
       }
     }
     fs.rmSync(D, { recursive: true, force: true });

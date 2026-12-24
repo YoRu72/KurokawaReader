@@ -1,10 +1,10 @@
 // The app's settings: kept in localStorage under one key, applied to the document (theme, accent) on change.
 import type { Limits } from './engine/types';
-import { applyTheme, themeById, THEMES, readEnv, resolveBlur, migrateLook, upsertTheme, removeTheme, DEFAULT_THEME, type BlurPref, type Blur, type ThemeDef, type Mode } from './theme/themes';
+import { applyTheme, themeById, THEMES, readEnv, resolveBlur, migrateLook, upsertTheme, removeTheme, DEFAULT_THEME, type BlurPref, type Blur, type ThemeDef, type Mode } from './theme/themesCore';
 import { migrateMain } from './theme/app';
 import type { MyTheme } from './theme/custom';
 import { myStore } from './myStore';
-import { nativePlatform } from './native';
+import { ktPlugin, nativePlatform } from './native';
 
 export type UiMode = 'system' | 'light' | 'dark';
 export type DarkTone = 'default' | 'grey' | 'black';
@@ -57,6 +57,10 @@ export interface Settings {
    *  each used instead of the chosen one when set and still in the library (theme/animbg.ts variantOf). */
   wallLight?: string; wallTall?: string;
   /** Corners and spacing over any theme's: «theme» (unset) keeps the theme's own (styles/tools.css). */
+  /** The posters' size, a percentage of the app's own (70–140), and their names under them (off: pictures alone). */
+  cardSize?: number; cardNames?: boolean;
+  /** The mark on anime being dubbed in English (on unless turned off); subtitles chosen before a video starts (off unless turned on). */
+  animeDub?: boolean; subsBefore?: boolean;
   uiCorners?: 'square' | 'subtle' | 'round' | 'pill'; uiDensity?: 'comfortable' | 'compact'; animBgReact?: 'off' | 'subtle' | 'lively';
   /** A computer's own background mixes (theme/sceneMix.ts): stored as made, never trusted — cleaned (cleanMixes) on every
    *  read; chosen as animBg «scene:mix:<id>». They travel in the settings backup with the rest. */
@@ -77,12 +81,21 @@ export interface Settings {
   maxActive: number;
   /** Video downloads at once (unset: 2 on a phone, 3 on a computer). */
   maxVideo?: number;
+  /** The speed of one video download, in bytes a second (0 or unset: none of its own). */
+  videoLimit?: number;
+  /** Which yt-dlp releases are followed: the newest stable and a nightly when a site changed («auto»), or one kind only. */
+  ytChannel?: 'auto' | 'stable' | 'nightly';
+  /** Downloads the app's end cut go on by themselves at the next start (on by default). */
+  continueAfterKill?: boolean;
   /** The bottom bar's places in the reader's order, and those left off it (Settings always stays). */
   navOrder?: string[]; navHidden?: string[];
   /** A phone's bar when not every place fits: its main places, in order (unset: the first four); the rest in its «≡» menu. */
   navMain?: string[];
-  /** A page swiped sideways goes to the bottom bar's next or previous place (on by default). */
+  /** A page swiped sideways goes to its next or previous tab, or — where it has none — to the bar's next or previous
+   *  place (on by default). */
   swipeTabs?: boolean;
+  /** A phone: the bottom bar steps aside while a list is read down (off by default: a place is then a scroll and a tap away). */
+  navAway?: boolean;
   /** The screensaver after a while with no touch, key or pointer (ui/screensaver.ts): on, after how many minutes, of what. */
   screensaver?: boolean; screensaverMin?: number; screensaverShow?: 'backdrops' | 'mine';
   /** The + menu's entries in the reader's order, and those left off. */
@@ -170,6 +183,8 @@ export interface Settings {
   animeTitleLang: 'preferred' | 'romaji' | 'english' | 'native';
   /** Where the Anime catalogue is read from: AniList with the mirror (MyAnimeList through a public mirror API) beside it, AniList only, the mirror only. */
   animeSource?: 'auto' | 'anilist' | 'mirror';
+  /** The kinds of extra information switched off (anime/info/kinds.ts); unset: all on. */
+  animeInfoOff?: ('themes' | 'best' | 'local' | 'score')[];
   /** Subtitles: the languages wanted, in order (the one list the pack matcher, the search, the auto-find and the player's
    *  choice of the video's own tracks read). */
   subLangs: string[];
@@ -194,6 +209,8 @@ export interface Settings {
   dl?: import('./views/downloadsOptions').DlPrefs;
   /** The clipboard watched for links (asked before adding), and the schedule downloads run in. */
   clipboardWatch: boolean;
+  /** «Continue» outside the app: the phone's icon menu and widget, the computer's taskbar menu (home/push.ts; on by default). A phone: a small bar offers a link copied elsewhere (ui/pasteBar.ts; on by default). A download row's swipe: pause to one side and remove to the other (default), the other way round, or none. */
+  homeTile?: boolean; pasteBar?: boolean; dlSwipe?: 'pause' | 'remove' | 'off';
   /** A post's link (X, Instagram, Bluesky, Reddit, Telegram…) opens its photos and videos at once (off: «Show them» first). */
   socialAuto?: boolean;
   /** Torrent options (another app's): peer discovery, encryption, when seeding stops (0 = never). */
@@ -222,7 +239,7 @@ export interface Settings {
   spoilerParts?: { thumb?: boolean; title?: boolean; desc?: boolean; skipNext?: boolean };
   /** Episode lists oldest or newest first (anime and series pages). */
   epSort?: 'oldest' | 'newest';
-  /** An episode list opened at the next episode to watch (on unless turned off). */
+  /** An episode list opened at the next episode to watch (off unless turned on). */
   epAutoScroll?: boolean;
   /** Where an episode's note goes when Send is pressed on AniList: an activity, the list entry's notes, or nowhere. */
   animeNotesMode?: 'local' | 'activity' | 'notes';
@@ -248,6 +265,8 @@ export interface Settings {
   bluRayFirst?: boolean;
   /** Download season: the groups taken a season or episodes from (or picked by hand) there, and when (a small bonus next time; at most 20). */
   seasonLearned?: Record<string, number>;
+  /** Films and series on the disk (tv/disk.ts): the folders read, and the downloads folder with them unless turned off. */
+  tvDiskDirs?: string[]; tvDiskDownloads?: boolean;
   /** The TV & Movies add-on: the stream service's options, and the series followed. */
   tv?: Partial<import('./tv/torrentio').TvPrefs>;
   tvFollows?: import('./tv/library').Follow[];
@@ -308,12 +327,16 @@ let current: Settings = load();
 //  some are kept, so a start without any does not carry it: the page stays hidden that moment, as for the palettes.)
 const raw0 = myStore.load(); const hasMine0 = Array.isArray(raw0) && raw0.length > 0;
 migrateTheme(hasMine0);
-// (The palette themes — theme/palettes.ts — are fetched with Appearance; at the start only when the theme in use, or the
-//  base of one of the reader's, is not yet known: the page stays hidden that moment rather than flash another theme.)
+// (Of the themes only the main one comes with the start. The glass ones — theme/themes.ts — and the palette ones —
+//  theme/palettes.ts — are fetched with Appearance; at the start only when the theme in use, or the base of one of the
+//  reader's, is not yet known: the page stays hidden that moment rather than flash another theme.)
 const known = (id?: string) => THEMES.some((x) => x.id === id);
+let asked: string | undefined;   // (the theme they were last fetched for: once, were it none of them)
 if (hasMine0 || !known(current.theme)) {
   const html = document.documentElement; html.dataset.themeWait = '';
+  asked = current.theme;
   void (async () => {
+    await import('./theme/themes');
     let mine0: MyTheme[] = []; let toDef: ((m: MyTheme) => ThemeDef) | null = null;
     if (hasMine0) { const c = await import('./theme/custom'); toDef = c.toDef; mine0 = c.loadMine(myStore); for (const m of mine0) upsertTheme(toDef(m)); }
     if (!known(current.theme) || mine0.some((m) => !known(m.base))) {
@@ -391,10 +414,13 @@ const isPcNow = () => typeof document !== 'undefined' && document.documentElemen
 // (Handed in by main.ts, so this module — read by nearly every other — never reaches the font files itself.)
 let uiFontModule: (() => Promise<typeof import('./theme/uiFont')>) | null = null;
 export function setUiFontModule(load: typeof uiFontModule): void { uiFontModule = load; }
+let barsAre = '';
 export function applyChrome(s: Settings = current): void {
   const wantLight = s.uiMode === 'light' ? true : s.uiMode === 'dark' ? false : !!mql?.matches;
   const html = document.documentElement;
   const def = previewing ? previewing.def : themeById(s.theme);
+  // (Chosen where nothing had brought the themes yet — the main theme's note, a setting put back —: fetched, then laid on.)
+  if (!previewing && def.id !== s.theme && asked !== s.theme) { asked = s.theme; void import('./theme/themes').then(() => (known(asked) ? null : import('./theme/palettes'))).then(() => { if (known(current.theme)) applyChrome(); }).catch(() => { asked = undefined; }); }
   const plat = nativePlatform(); const env = readEnv(plat === 'android' ? 'android' : plat === 'desktop' ? 'desktop' : 'web', lowBattery && s.glassBattery !== false && !isPcNow());
   glassNow = resolveBlur(s.glassBlur ?? 'auto', env);
   const useThemeColours = (previewing ? previewing.useThemeColours : s.accent === 'theme') && !def.classic && !!(def.dark?.roles || def.light?.roles);
@@ -415,6 +441,9 @@ export function applyChrome(s: Settings = current): void {
   // (The menu's style: read by the CSS only on a computer — html.pc[data-menu='rail'], styles/pclayout.css.)
   html.dataset.menu = s.menuStyle === 'rail' ? 'rail' : 'panel';
   // (Corners and spacing chosen over the theme's — Appearance; the CSS reads them.)
+  // (The cards' own size and the names under them: styles/cards.css.)
+  if (s.cardSize && s.cardSize !== 100) html.style.setProperty('--card-scale', String(s.cardSize / 100)); else html.style.removeProperty('--card-scale');
+  if (s.cardNames === false) html.dataset.cardNames = 'off'; else delete html.dataset.cardNames;
   if (s.uiDensity) html.dataset.density = s.uiDensity;
   if (s.uiCorners) html.dataset.corners = s.uiCorners; else delete html.dataset.corners;
   // (The interface's font: its module only when one is chosen, or to give the app's own back.)
@@ -426,7 +455,10 @@ export function applyChrome(s: Settings = current): void {
   if (per) for (const [k, v] of Object.entries(per)) html.style.setProperty(`--md-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`, v);
   const meta = document.querySelector('meta[name="theme-color"]');
   // (The theme's ground: glass themes their own, Expressive 3 the dark tone's or its soft light one.)
-  if (meta) meta.setAttribute('content', s.amoled && !light ? '#000000' : got.ground);
+  const ground = s.amoled && !light ? '#000000' : got.ground;
+  if (meta) meta.setAttribute('content', ground);
+  // (A phone's own bars take the page's ground.)
+  if (ground !== barsAre && nativePlatform() === 'android') { barsAre = ground; const own = (ktPlugin() as unknown as { barColors?(o: { color: string }): Promise<unknown> } | null)?.barColors; try { void own?.({ color: ground })?.catch?.(() => undefined); } catch { /* an older shell */ } }
 }
 // (The system's wishes and the battery change while the app is open: the blur follows.)
 if (typeof matchMedia === 'function') for (const q of ['(prefers-reduced-transparency: reduce)', '(prefers-reduced-motion: reduce)']) matchMedia(q).addEventListener?.('change', () => applyChrome());

@@ -1,7 +1,7 @@
 // «Names found»: the names and terms the model proposes for the open book's glossary, grouped by the file each goes
 // to (Characters, Places, Skills…); each accepted (its rendering changed first, if wished), or rejected. Nothing enters
 // the glossary without being accepted — unless «Add names on their own» is on (then they are put in, marked auto).
-import { h, icon, iconButton, pickButton, toast } from './dom';
+import { h, icon, iconButton, pickButton, toast, type IconName } from './dom';
 import { t, localDigits } from '../i18n';
 import { getSettings } from '../settings';
 import { addTerms, newNames, termKey, folders, linkedFolders, setLinked, namesTarget, kindOf, kindOrder, KINDS, type TermKind } from '../glossary';
@@ -63,8 +63,7 @@ export function namesPanel(book: { id: string; title: string } | undefined, chan
         h('h4', { class: 'names-head' }, icon(kindIcon(k)), h('span', null, kindLabel(k)), h('small', null, t('glossCount', { n: localDigits(by.get(k)!.length) }))),
         ...by.get(k)!.map((f) => {
           const to = h('input', { type: 'text', dir: 'auto', class: 'tr-term-to', value: f.to, onchange: () => { f.to = to.value.trim() || f.to; } }) as HTMLInputElement;
-          const kind = h('select', { class: 'gloss-kind', 'aria-label': t('glossKind') }, ...KINDS.map((x) => h('option', { value: x, selected: kindOf(f.kind) === x }, kindLabel(x)))) as HTMLSelectElement;
-          kind.addEventListener('change', () => { f.kind = kind.value; draw(); });
+          const kind = pickButton<string>(t('glossKind'), KINDS.map((x): [string, string, IconName] => [x, kindLabel(x), kindIcon(x)]), kindOf(f.kind), (v) => { f.kind = v; draw(); }, t('close')); kind.classList.add('gloss-kind');
           return h('div', { class: 'tr-term names-row' }, h('span', { class: 'tr-term-from', dir: 'auto' }, f.from), h('span', { class: 'upd-arrow' }, icon('arrowRight')), to,
             h('div', { class: 'names-row-acts' }, kind, iconButton('check', t('namesAccept'), () => { f.to = to.value.trim() || f.to; accept([f]); }), iconButton('close', t('namesReject'), () => reject([f]))));
         }))));

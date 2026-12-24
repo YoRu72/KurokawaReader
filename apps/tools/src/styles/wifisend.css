@@ -1,0 +1,11 @@
+/* The sheet of «Share over Wi-Fi» (src/downloads/wifiSheet.ts), put in the page when it first opens. */
+.ws-url { display: flex; align-items: center; justify-content: center; gap: 10px; width: fit-content; max-width: 100%; min-height: 48px; margin: 4px auto 8px; padding: 6px 16px; border: 0; border-radius: 24px; background: var(--md-surface-container-highest); color: var(--md-on-surface); font: inherit; cursor: pointer; }
+.ws-url code { min-width: 0; font: 500 14px/1.35 ui-monospace, 'JetBrains Mono', monospace; font-variant-ligatures: none; overflow-wrap: anywhere; unicode-bidi: isolate; text-align: start; }
+.ws-url svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ws-url:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.ws-line { margin: 2px 0; text-align: center; font-variant-numeric: tabular-nums; }
+.ws-dim { color: var(--md-on-surface-variant); font-size: 14px; }
+.ws-up { min-height: 48px; margin-top: 12px; padding: 12px 0; border-top: 1px solid var(--md-outline-variant); }
+.ws-up > span { min-width: 0; } .ws-up small bdi { overflow-wrap: anywhere; }
+.ws-other { margin: 0 0 14px; padding: 14px 16px; border-radius: 16px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.ws-other p { margin: 0 0 10px; } .ws-acts { display: flex; flex-wrap: wrap; gap: 8px; } .ws-acts .btn { min-height: 48px; }

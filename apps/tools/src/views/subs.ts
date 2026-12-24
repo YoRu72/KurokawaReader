@@ -6,10 +6,13 @@ import { t, localDigits, formatBytes, countResults } from '../i18n';
 import { navigate } from '../router';
 import { poster } from '../ui/discover';
 import { skeletonCards } from '../ui/cards';
+import { emptyPlace } from '../ui/emptyPlace';
 import { getSettings, updateSettings } from '../settings';
 import { lookup, enrich, parseRef, type TitleCard } from '../subs/lookup';
 import { searchSubtitles, subtitleSources, queryFor, rankForEpisode, type SubResult, type SubQuery } from '../subs/search';
 import { LANG_NAMES, langSheet, problemChip, saveSubtitle } from '../subs/common';
+import { historyChips, remember } from '../ui/searchHistory';
+import { oneLine } from '../ui/phoneHeader';
 
 const kindName = (k: TitleCard['kind']) => t(k === 'anime' ? 'kindAnime' : k === 'movie' ? 'formatMovie' : 'kindSeries');
 
@@ -20,16 +23,21 @@ export function subsView(q?: string): HTMLElement & { dispose?: () => void } {
   const cards = h('div', { class: 'title-cards kc-row' }); const picked = h('div'); const results = h('div', { class: 'subs-results' });
   body.append(h('form', { class: 'search-form', onsubmit: (e: Event) => { e.preventDefault(); void find(); } }, input), cards, picked, results);
   let token = 0; let current: TitleCard | null = null; let season: number | undefined; let episode: number | undefined;
+  // (Nothing looked for yet: what the page does, with the names looked for before; or that it has no site to ask, and the way to one.)
+  const start = (): void => { const my = token; const hc = historyChips('subs', (w) => { input.value = w; void find(); });
+    results.replaceChildren(emptyPlace('subtitles', t('subsStartTitle'), t('subsStart')), ...(hc ? [hc] : []));
+    void subtitleSources().then((xs) => { if (xs.length || my !== token || input.value.trim() || current) return;
+      results.replaceChildren(emptyPlace('subtitles', t('subsFind'), t('subsNoSources'), ['puzzle', t('subsGetAddon'), () => navigate('/addons')])); }).catch(() => undefined); };
   const find = async () => {
     const s = input.value.trim(); const my = ++token; picked.replaceChildren(); results.replaceChildren(); current = null;
-    if (!s) { cards.replaceChildren(); return; }
+    if (!s) { cards.replaceChildren(); start(); return; }
     navigate(`/subs?q=${encodeURIComponent(s)}`, true);
     cards.replaceChildren(...skeletonCards('poster', 4));
     try {
       const found = await lookup(s, getSettings().animeAdult); if (my !== token) return;
       if (!found.length) { cards.replaceChildren(h('p', { class: 'empty small' }, t('noResults'))); return; }
-      cards.replaceChildren(...found.map((c) => poster({ image: c.cover, title: c.title, sub: [kindName(c.kind), c.year ? localDigits(c.year) : '', c.episodes ? t('episodesN', { n: c.episodes }) : '', c.ids.imdb ?? ''].filter(Boolean).join(' · '), onClick: () => void pick(c) })));
-      if (parseRef(s) && found.length === 1) void pick(found[0]);
+      cards.replaceChildren(...found.map((c) => poster({ image: c.cover, title: c.title, sub: [kindName(c.kind), c.year ? localDigits(c.year) : ''].filter(Boolean).join(' · '), onClick: () => void pick(c) })));
+      if (parseRef(s)) { if (found.length === 1) void pick(found[0]); } else remember('subs', s);
     } catch (e) { cards.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); }
   };
   const pick = async (c: TitleCard) => {
@@ -52,7 +60,7 @@ export function subsView(q?: string): HTMLElement & { dispose?: () => void } {
     results.replaceChildren();
     if (!srcs.length) { results.append(h('div', { class: 'empty small' }, h('p', null, t('subsNoSources')), h('button', { type: 'button', class: 'btn primary small', onclick: () => navigate('/settings/addons') }, icon('puzzle'), t('addons')))); return; }
     const langs = getSettings().subLangs; if (!langs.length) { results.append(h('p', { class: 'empty small' }, t('subsPickLang'))); return; }
-    const status = h('div', { class: 'chips provider-chips' }, ...srcs.map((a) => h('span', { class: 'chip small busy', dataset: { id: a.id } }, h('span', { class: 'spinner tiny' }), a.name)));
+    const status = oneLine(h('div', { class: 'chips provider-chips' }, ...srcs.map((a) => h('span', { class: 'chip small busy', dataset: { id: a.id } }, h('span', { class: 'spinner tiny' }), a.name))));
     const list = h('div', { class: 'sub-list' }); results.append(status, list);
     const query = queryFor(c, season, episode, langs); let all: SubResult[] = [];
     // (S4: ranked as the player's search ranks them — the episode, the languages in order, the format, popularity.)
@@ -73,7 +81,7 @@ export function subsView(q?: string): HTMLElement & { dispose?: () => void } {
   };
   // A pasted link is looked up at once; a name once typing pauses.
   input.addEventListener('input', debounce(() => { const v = input.value.trim(); if (parseRef(v) || v.length >= 3) void find(); }, 700));
-  if (q) void find();
+  if (q) void find(); else start();
   root.dispose = () => { token++; };
   return root;
 }

@@ -69,10 +69,10 @@ const SHOW = 'tt0000777', FILM = 'tt0000778';
   ok('episodes queued from their rows, in the order chosen', JSON.stringify(await queue()) === JSON.stringify([`${SHOW}:1`, `${SHOW}:3`, `${SHOW}:2`]), await queue());
   await menuPick('.ep-row[data-se="1:3"]', 'Remove from queue'); await menuPick('.ep-row[data-se="1:3"]', 'Add to queue');
   ok('«Remove from queue» on a queued row; added again it goes to the end', JSON.stringify(await queue()) === JSON.stringify([`${SHOW}:1`, `${SHOW}:2`, `${SHOW}:3`]), await queue());
-  await p.evaluate((id) => { location.hash = `#/tv/movie/${id}`; }, FILM); await p.waitForSelector('.queue-btn', { timeout: 15000 }); await clean();
+  await p.evaluate((id) => { location.hash = `#/tv/movie/${id}`; }, FILM); await p.waitForSelector('.tv-more-btn', { timeout: 15000 }); await clean();
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'title-phone.png') });
-  await p.click('.queue-btn'); await sleep(300);
-  const btn = await p.$eval('.queue-btn', (b) => ({ on: b.classList.contains('on'), text: b.textContent })).catch(() => null);
+  await p.click('.tv-more-btn'); await p.click('.queue-btn'); await sleep(300); await p.click('.tv-more-btn');
+  const btn = await p.$eval('.queue-btn', (b) => ({ on: b.classList.contains('is-on'), text: b.textContent })).catch(() => null);
   ok('a film\'s page: «Add to queue» puts it in, the button then says «In queue»', (await queue()).includes(FILM) && btn?.on && /In queue/.test(btn.text), btn);
   await p.evaluate(() => { const s = { id: 'tt0000779', type: 'series', name: 'Quiet Meridian', poster: undefined, added: Date.now() }; localStorage.setItem('kt.tv.watchlist', JSON.stringify([s])); });
   await p.evaluate(() => { location.hash = '#/tv?tab=watchlist'; }); await p.waitForSelector('.lib-grid .tv-card', { timeout: 15000 }); await clean();
@@ -112,10 +112,10 @@ const SHOW = 'tt0000777', FILM = 'tt0000778';
   ok('«Next episode» shows', nextShown === true, nextShown);
   await p.evaluate(() => { const v = document.querySelector('.kt-player video.kt-video'); v.currentTime = v.duration - 1.5; void v.play(); });
   // (Started as the next-episode rules start one: played by itself, or — nothing picked — its list, the picked one played.)
-  const viaList = async (e) => { await p.waitForFunction((n) => { const v = document.querySelector('.kt-player video.kt-video'); return (!!v && (v.currentSrc || v.src).includes(`e=${n}`)) || document.querySelector('.stream-sheet-list')?.innerText.includes(`S01E0${n}`); }, e, { timeout: 25000 }).catch(() => undefined);
+  const viaList = async (e) => { await p.waitForFunction((n) => { const v = document.querySelector('.kt-player video.kt-video'); return (!!v && (v.currentSrc || v.src).includes(`e=${n}`)) || document.querySelector('.stream-sheet-list')?.innerText.includes(`S1 E${n}`); }, e, { timeout: 25000 }).catch(() => undefined);
     const list = await p.$eval('.stream-sheet-list', (x) => x.innerText.split('\n')[0]).catch(() => ''); if (list) { await p.click('.stream-group[data-source="stremio:test.good"] .result-play'); } return { list, playing: await playing(e) }; };
   const third = await viaList(3);
-  ok('at its natural end the queue\'s next item starts (episode 3, not the show\'s episode 2)', third.playing && asked.includes(3) && !asked.includes(2) && (!third.list || /S01E03/.test(third.list)), { asked, third });
+  ok('at its natural end the queue\'s next item starts (episode 3, not the show\'s episode 2)', third.playing && asked.includes(3) && !asked.includes(2) && (!third.list || /S1 E3/.test(third.list)), { asked, third });
   ok('no next-episode card came for episode 2', !asked.includes(2));
   await sleep(300);
   ok('the one watched left the queue; the one playing stays', JSON.stringify(await queue()) === JSON.stringify([`${SHOW}:3`, `${SHOW}:2`, FILM, 'tt0000779']), await queue());
@@ -124,7 +124,7 @@ const SHOW = 'tt0000777', FILM = 'tt0000778';
   // (Its button pressed directly: headless Chromium may lay the player's «picture can't be shown» sheet over the tiny video.)
   await p.evaluate(() => { const b = [...document.querySelectorAll('.kt-ctr button, .kt-bottom button')].find((x) => x.getAttribute('aria-label') === 'Next episode'); b?.click(); });
   const second = await viaList(2);
-  ok('«Next» plays the queue\'s next item (episode 2)', second.playing && (!second.list || /S01E02/.test(second.list)), { asked, second });
+  ok('«Next» plays the queue\'s next item (episode 2)', second.playing && (!second.list || /S1 E2/.test(second.list)), { asked, second });
   const prevQ = await p.evaluate(() => { const b = [...document.querySelectorAll('.kt-ctr button, .kt-bottom button')].find((x) => x.getAttribute('aria-label') === 'Previous in queue'); return b ? !b.hidden : null; });
   ok('«Previous in queue» shows (episode 3 is before it, unfinished)', prevQ === true, prevQ);
   // («Stop when the queue ends»: episode 2 made the last item; at its end the player closes, nothing else starts.)

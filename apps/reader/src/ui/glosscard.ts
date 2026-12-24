@@ -4,7 +4,7 @@
 // Copy and — for a Japanese or Chinese original, when the offline dictionary is there — Dictionary.
 // One card at a time. It closes on a tap outside, Esc, a scroll (a page turn) and a resize.
 import { h, icon, iconButton, toast } from './dom';
-import { t } from '../i18n';
+import { t, iso } from '../i18n';
 import { getSettings } from '../settings';
 import { folders, termLang, type Term } from '../glossary';
 import type { NameEntry } from '../glossmatch';
@@ -19,7 +19,6 @@ export interface CardOpts {
   /** Called once the card is gone, however it went. */
   onClose?: () => void;
 }
-const iso = (x: string): string => `⁨${x}⁩`;
 let open: { el: HTMLElement; close: () => void } | null = null;
 export const glossCardOpen = (): boolean => !!open?.el.isConnected;
 export function closeGlossCard(): void { open?.close(); }

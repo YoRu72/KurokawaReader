@@ -70,17 +70,18 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 
   // The list: a group per source as each answers.
   await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie', { timeout: 15000 });
-  await p.locator('.tv-movie .btn.text').first().click();
+  await p.click('.tv-more-btn'); await p.click('.th-choose');
   await p.waitForSelector('.stream-group[data-source="stremio:test.good"] .result-row', { timeout: 15000 });
   const early = await p.$$eval('.stream-group', (es) => es.map((e) => ({ cls: e.className, head: e.querySelector('.stream-group-head').innerText.replace(/\s+/g, ' '), skel: e.querySelectorAll('.stream-skel').length, rows: e.querySelectorAll('.result-row').length })));
   console.log('early:', JSON.stringify(early));
   const g = (re) => early.find((x) => re.test(x.head)) ?? {};
   ok('the slow source still asking: its group grey (skeleton rows)', /s-loading/.test(g(/Slow source/).cls) && g(/Slow source/).skel === 2, g(/Slow source/));
-  ok('the failing source: its group with the reason', /s-failed/.test(g(/Failing source/).cls) && /HTTP 500/.test(g(/Failing source/).head), g(/Failing source/));
+  ok('the failing source: its group with the reason', /s-failed/.test(g(/Failing source/).cls) && /problem on its side/.test(g(/Failing source/).head), g(/Failing source/));
   ok('the good source: its three rows already', g(/Good source/).rows === 3, g(/Good source/));
   ok('«Recommended» first, then the groups in the sources\' order (the built-in torrents first)', /stream-rec/.test(early[0]?.cls ?? '') && early.filter((x) => !/stream-rec/.test(x.cls)).map((x) => x.head.split(' ')[0]).join(',').replace(/^Built-in,/, '') === 'Slow,Failing,Good', early.map((x) => x.head));
   const badges = await p.$$eval('.stream-group[data-source="stremio:test.good"] .result-row', (es) => es.map((e) => [...e.querySelectorAll('.rel-tag')].map((x) => x.textContent).filter(Boolean).join(',')));
   ok('badges: quality, release, size, codec', badges[0] === '720p,700 MB,H.264' && /^1080p,WEB-DL,1\.5 GB,HEVC$/.test(badges[1]) && /^1080p,WEB-DL,1\.4 GB$/.test(badges[2]), badges);
+  await p.click('.src-filter-btn');
   ok('chips: every source and each quality', (await p.$$eval('.stream-src-chips .chip', (es) => es.map((e) => e.textContent))).join('|').includes('Good source') && (await p.$$('.stream-qual-chips .chip')).length === 5);
   await p.click('.stream-qual-chips .chip:has-text("720p")');
   ok('the quality chip shows only that quality', (await p.$$eval('.stream-list .result-row', (es) => es.length)) === 1);
@@ -112,12 +113,12 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   await p.click('.kt-top button[data-icon="back"]').catch(() => undefined); await p.waitForSelector('.kt-player', { state: 'detached', timeout: 8000 }).catch(() => undefined);
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
   // The list marks it as the last used.
-  await p.locator('.tv-movie .btn.text').first().click(); await p.waitForSelector('.stream-list .result-row');
+  await p.click('.tv-more-btn'); await p.click('.th-choose'); await p.waitForSelector('.stream-list .result-row');
   const marked = await p.$$eval('.result-row.last-used', (es) => es.map((e) => e.innerText.replace(/\s+/g, ' ')));
   ok('the last used stream is marked in the list', marked.length === 1 && /1080p B|Test Film 1080p WEB/.test(marked[0]) && /Last used/.test(marked[0]), marked);
   // Right-to-left: the sheet mirrors.
   await p.evaluate(() => { localStorage.setItem('kr.lang', 'ar'); }); await p.reload(); await p.waitForSelector('.tv-movie', { timeout: 15000 });
-  await p.locator('.tv-movie .btn.text').first().click(); await p.waitForSelector('.stream-list .result-row');
+  await p.click('.tv-more-btn'); await p.click('.th-choose'); await p.waitForSelector('.stream-list .result-row');
   const dir = await p.evaluate(() => getComputedStyle(document.querySelector('.stream-group-head')).direction);
   ok('Arabic: the list runs right to left', dir === 'rtl', dir);
   await p.screenshot({ path: path.join(__dirname, 'shot-streamlist-ar.png') });

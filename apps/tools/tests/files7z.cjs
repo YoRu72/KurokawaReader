@@ -21,7 +21,7 @@ async function sevenz(browser, port, z, lang) {
   const shown = (sel) => p.evaluate((q) => [...document.querySelectorAll(q)].some((e) => e.offsetParent !== null), '.sheet ' + sel);
   const sheet1 = await txt();
   ok(L('the sheet offers ZIP and 7Z only (no tar, no volumes, no comment, no delete-after)'), /ZIP/.test(sheet1) && !/TAR/.test(sheet1) && !(await shown('.check-row')), sheet1.slice(0, 200));
-  ok(L('ZIP: no password field and a line saying a computer\'s ZIP has no password'), !(await shown('input[type=password]')) && (await p.locator('.sheet .hint').filter({ hasText: ar ? 'على الحاسوب بكلمة' : 'has no password' }).count()) === 1, sheet1.slice(0, 300));
+  ok(L('ZIP: no password field and a line saying a computer\'s ZIP has no password'), !(await shown('input[type=password]')) && (await p.locator('.sheet .hint').filter({ hasText: ar ? 'على الحاسوب كلمة' : 'has no password' }).count()) === 1, sheet1.slice(0, 300));
   await shot(p, 'extras-7z-zip-pc' + sfx + '.png');
   // choose 7Z
   await p.locator('.sheet .pick-btn').first().click(); await p.waitForTimeout(250);

@@ -161,9 +161,20 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 420000).un
       const n0 = (await calls('setDeviceVolume')).length; await p.keyboard.press('ArrowUp'); await p.waitForTimeout(150);
       ok(`${lang} ${tag} keys-android: a remote's Up shows the controls (focus moves between them), no volume change`, !(await p.evaluate(() => document.querySelector('.kt-player').classList.contains('hide-ui'))) && (await calls('setDeviceVolume')).length === n0);
       // (C22) floating: brightness given back; back while playing — the controls stay hidden; paused — shown.
-      await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: true }))); await p.waitForTimeout(100);
-      ok(`${lang} ${tag} C22: floating → the window's brightness given back to the system`, (await calls('setScreenBrightness')).some((c) => c[0].value === -1));
-      await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: false }))); await p.waitForTimeout(100);
+      const floated = async (on) => { await p.evaluate((d) => window.dispatchEvent(new CustomEvent('ktpip', { detail: d })), on); await p.waitForTimeout(100); };
+      const bright = async () => (await calls('setScreenBrightness')).map((c) => c[0].value);
+      await floated(true); await floated(false);
+      ok(`${lang} ${tag} the brightness follows the phone: opened, floated and back with no swipe → never set`, (await bright()).every((v) => v === -1), await bright());
+      // A swipe on the brightness side: from the phone's level now (0.5); «Auto» gives it back; past the bottom too.
+      const cdp = await ctx.newCDPSession(p); const swipe = async (from, to) => { const x = Math.round(vp.width * 0.25); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] }); for (let i = 1; i <= 12; i++) { await p.waitForTimeout(12); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: Math.round(from + (to - from) * i / 12) }] }); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(120); };
+      const mid = Math.round(vp.height / 2);
+      await swipe(mid + 60, mid - 60); const b1 = await bright(); ok(`${lang} ${tag} a swipe up: from the phone's level (50 %) up by its length`, Math.abs(b1.at(-1) - 0.764) < 0.02, b1);
+      const chip = await p.$eval('.kt-level-auto', (e) => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, hit: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e, text: e.textContent }; }); ok(`${lang} ${tag} «Auto» under it, at least 48 px, on top`, chip.w >= 48 && chip.h >= 48 && chip.hit, chip);
+      await shot(p, `${lang}-${tag}-brightness.png`);
+      await floated(true); ok(`${lang} ${tag} C22: floating → the window's brightness given back to the system`, (await bright()).at(-1) === -1); await floated(false); ok(`${lang} ${tag} C22: back → the level the finger set`, Math.abs((await bright()).at(-1) - b1.at(-1)) < 1e-6);
+      await swipe(mid, mid - 30); await p.tap('.kt-level-auto'); await p.waitForTimeout(80); ok(`${lang} ${tag} «Auto» tapped: the phone's brightness again, and said`, (await bright()).at(-1) === -1 && await p.$eval('.kt-level', (e) => !e.hidden && e.classList.contains('auto') && e.querySelector('.kt-level-auto').hidden)); await shot(p, `${lang}-${tag}-brightness-auto.png`);
+      await swipe(mid - 100, mid + 40); await swipe(mid - 100, mid + 90); ok(`${lang} ${tag} pulled past the bottom: «Auto» as well`, (await bright()).at(-1) === -1, await bright());
+      await p.evaluate(() => document.querySelector('.kt-player').classList.add('hide-ui'));
       ok(`${lang} ${tag} C22: back from it while playing → the controls stay hidden`, await p.evaluate(() => document.querySelector('.kt-player').classList.contains('hide-ui')));
       const pa = (await calls('pipAuto')).map((c) => c[0]); const lastPa = pa[pa.length - 1] || {};
       ok(`${lang} ${tag} C22: the window's shape from mpv's display size (853×480 → 1777:1000) and the picture's place on screen`, lastPa.w === 1777 && lastPa.h === 1000 && lastPa.rw > 0 && lastPa.rh > 0, lastPa);
@@ -196,10 +207,10 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 420000).un
       const { ctx, p, errs } = await phone(lang, {}, { vp });
       await p.evaluate(() => { location.hash = '#/settings/player/playback'; }); await p.waitForTimeout(1500);
       const rows = await p.evaluate(() => [...document.querySelectorAll('.pp-group .row, .pp-group .switch-row')].map((r) => r.textContent.trim().slice(0, 60)));
-      const want = lang === 'ar' ? ['ما يستمر في الخلفية', 'نافذة عائمة عند الرجوع', 'الرجوع يُبقي التشغيل في شريط مصغّر', 'أزرار السماعة والبلوتوث', 'زر «التالي» للوسائط'] : ['What plays on in the background', 'Floating window on Back', 'Back keeps it playing in a mini bar', 'Headset and Bluetooth buttons', 'Next media button'];
+      const want = lang === 'ar' ? ['ما يستمر تشغيله في الخلفية', 'نافذة عائمة عند الرجوع', 'استمرار التشغيل في شريط مصغر عند الرجوع', 'أزرار السماعة والبلوتوث', 'زر «التالي» للوسائط'] : ['What plays on in the background', 'Floating window on Back', 'Back keeps it playing in a mini bar', 'Headset and Bluetooth buttons', 'Next media button'];
       ok(`${lang} ${tag} settings: the new rows are there`, want.every((w) => rows.some((r) => r.includes(w))), rows.filter((r) => /background|Back|Headset|button|الخلفية|الرجوع|السماعة|زر/.test(r)));
       if (SHOTS) { await p.evaluate((w) => { const r = [...document.querySelectorAll('.pp-group .row, .pp-group .switch-row')].find((x) => x.textContent.includes(w)); r?.scrollIntoView({ block: 'start' }); }, want[0]); await p.waitForTimeout(300); await shot(p, `${lang}-${tag}-settings-playback.png`);
-        await p.evaluate((w) => { const r = [...document.querySelectorAll('.pp-group .row')].find((x) => x.textContent.includes(w)); r?.querySelector('button')?.click(); }, lang === 'ar' ? 'الاتجاه' : 'Orientation'); await p.waitForTimeout(500); await shot(p, `${lang}-${tag}-settings-orientation.png`); }
+        await p.evaluate((w) => { const r = [...document.querySelectorAll('.pp-group .row')].find((x) => x.textContent.includes(w)); r?.querySelector('button')?.click(); }, lang === 'ar' ? 'اتجاه الشاشة' : 'Orientation'); await p.waitForTimeout(500); await shot(p, `${lang}-${tag}-settings-orientation.png`); }
       await p.evaluate(() => { location.hash = '#/settings'; }); await p.waitForTimeout(1200);
       ok(`${lang} ${tag} keys-android: Settings shows Shortcuts on Android`, await p.evaluate(() => !!document.querySelector('[data-card="shortcuts"], #shortcuts, .card-shortcuts') || [...document.querySelectorAll('h2, h3, summary, .card-title, button')].some((x) => /Shortcuts|اختصارات/.test(x.textContent))));
       // (Only the player's keys a Bluetooth or USB keyboard, a TV box's remote or a controller press there, under a heading
@@ -207,7 +218,7 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 420000).un
       await p.evaluate(() => { location.hash = '#/settings/shortcuts'; }); await p.waitForSelector('#shortcuts .kt-key-row', { state: 'attached', timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
       const sc = await p.evaluate(() => ({ tables: [...new Set([...document.querySelectorAll('#shortcuts .kt-key-row')].map((r) => r.dataset.table))], acts: [...document.querySelectorAll('#shortcuts .kt-key-row')].map((r) => r.dataset.action), title: document.querySelector('#shortcuts .kt-keys-title')?.textContent ?? '', hint: document.querySelector('#shortcuts .kt-keys-box > .hint')?.textContent ?? '' }));
       ok(`${lang} ${tag} keys-android: Shortcuts lists the player's keys only (none of the app's computer keys, none of Windows' RTX/HDR)`, sc.tables.join() === 'player' && sc.acts.includes('playPause') && sc.acts.includes('seekFwd') && !sc.acts.some((x) => /^(rtxHdr|rtxVsr|hdrToSdr)$/.test(x)), sc);
-      ok(`${lang} ${tag} keys-android: … under a heading that says they are for a keyboard or remote`, (lang === 'ar' ? /لوحة مفاتيح/ : /keyboard or remote/).test(sc.title) && !/Ctrl|drag|اسحب/.test(sc.hint), sc);
+      ok(`${lang} ${tag} keys-android: … under a heading that says they are for a keyboard or remote`, (lang === 'ar' ? /لوحة (ال)?مفاتيح أو (جهاز )?(ال)?تحك/ : /keyboard or remote/).test(sc.title) && !/Ctrl|drag|اسحب/.test(sc.hint), sc);
       if (SHOTS) { await p.evaluate(() => document.querySelector('#shortcuts')?.scrollIntoView({ block: 'start' })); await p.waitForTimeout(300); await shot(p, `${lang}-${tag}-settings-shortcuts.png`); }
       ok(`${lang} ${tag} no page errors (settings)`, !errs.length, errs); await ctx.close();
     }

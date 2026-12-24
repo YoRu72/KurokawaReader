@@ -413,7 +413,7 @@ pub fn clip_attempts(q: &Request, available: Option<&[String]>, phone: bool) -> 
     }
     encoder_order(available, phone).into_iter().map(|e| { let a = clip_args_for(q, &e); (e, a) }).collect()
 }
-/// The app's own GIF encoder (gifenc.rs, fed by vtgif.rs): the frames' size — the shape's width held to the GIF's
+/// The app's own GIF encoder (kt-core's gifenc.rs, fed by vtgif.rs): the frames' size — the shape's width held to the GIF's
 /// width (never up), even numbers — or (0, 0) when the source's size is not known (vtgif.rs asks ffprobe then).
 pub fn gif_frame_size(q: &Request) -> (u32, u32) {
     let (w, h) = shaped_size(&q.shape, q.crop_pos, q.src_w, q.src_h);

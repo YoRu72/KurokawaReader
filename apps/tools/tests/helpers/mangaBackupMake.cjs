@@ -1,0 +1,25 @@
+// A backup file of another manga app, made field by field, of well-known manga by name (mangaKnown.cjs): for
+// tests/mangabackupview.cjs and its pictures. The extensions are those of the made-up engine (mangaFake.cjs):
+//   101, 102, 103 are here · 555, 556 are gone · 0 is files of the other device · 107 is for adults (an invented name).
+// Six works stand in it twice or more and are proven one (their number at AniList); four pairs only have the name in
+// common; two were read and not kept; one is never kept in the app (an invented name too); one entry is damaged. `many`: so many more works, for an import that takes time.
+const zlib = require('node:zlib'); const KNOWN = require('./mangaKnown.cjs'); const DAY = 864e5;
+const vi = (n) => { let x = BigInt.asUintN(64, BigInt(n)); const o = []; do { const b = Number(x & 127n); x >>= 7n; o.push(x ? b | 128 : b); } while (x); return Buffer.from(o); };
+const int = (f, n) => Buffer.concat([vi(f * 8), vi(n)]), raw = (f, b) => Buffer.concat([vi(f * 8 + 2), vi(b.length), b]), str = (f, s) => raw(f, Buffer.from(s)), flt = (f, x) => { const b = Buffer.alloc(4); b.writeFloatLE(x); return Buffer.concat([vi(f * 8 + 5), b]); }, msg = (...p) => Buffer.concat(p.flat(Infinity).filter(Boolean));
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-'); const at = (name) => KNOWN.find((r) => r[2] === name);
+const TWICE = [["Frieren: Beyond Journey's End", '103', 60], ['Witch Hat Atelier', '555', 31], ['Demon Slayer: Kimetsu no Yaiba', '102', 207], ['Land of the Lustrous', '102', 12], ['My Hero Academia', '103', 118]], THRICE = 'Attack on Titan';
+const LIKE = [['Monster', '102', 40], ['Kingdom', '555', 12], ['Blue Lock', '102', 0], ['Blue Period', '102', 5]];
+const NAMES = { 101: ['Paper Harbor', 'en'], 102: ['Marsa', 'ar'], 103: ['Slow Tide', 'en'], 555: ['Far Quay', 'en'], 556: ['Old Pier', 'fr'], 107: ['Night Shelf', 'en'] };
+/** `o`: `cover(row)` the address of a cover, `names` other names of the extensions, `cats`, `many`, `now`. */
+function backup(o = {}) {
+  const now = o.now ?? Date.now(), cover = o.cover ?? ((r) => `https://covers.example/${r[0]}.svg`), names = { ...NAMES, ...o.names }, cats = o.cats ?? ['Weekends', 'Classics', 'Later'], stores = o.stores ?? [['https://repo.example/index.min.json', 'Harbor Lists'], ['https://manga.example.org/index.min.json', 'My repository']];
+  const ch = (u, n, read, last) => raw(16, msg(str(1, `${u}/${n}`), str(2, `Chapter ${n}`), read && int(4, 1), last && int(6, 5), int(7, now - 60 * DAY), int(8, now - (400 - n) * DAY), flt(9, n)));
+  const man = (r, src, read, x = {}) => { const u = x.url ?? `/m/${r[0]}`, n = x.chapters ?? Math.min(r[8], 220); return raw(1, msg(int(1, src), str(2, u), str(3, x.title ?? r[2]), x.by !== false && str(4, r[5].join(', ')), int(8, r[7] === 'finished' ? 2 : 1), str(9, cover(r)), int(13, now - (30 + r[0] % 700) * DAY), Array.from({ length: n }, (_, i) => ch(u, i + 1, i < read, i === read && read > 0)), (x.cats ?? []).map((c) => int(17, c)), x.kept === false && int(100, 0), x.al && raw(18, msg(int(1, 2), int(2, 5), flt(6, read), int(100, r[0]))), x.seen && raw(104, msg(str(1, `${u}/${Math.max(1, read)}`), int(2, now - x.seen * DAY), int(3, 3e5))))); };
+  const main = KNOWN.slice(0, 40).map((r, i) => { const n = Math.min(r[8], 220); return man(r, i % 7 === 3 ? '555' : i % 13 === 9 ? '556' : r[2] === 'Vagabond' ? '0' : i % 5 === 4 ? '103' : '101', Math.floor(n * [0.98, 1, 0.61, 0.4, 0, 0.93, 0.2, 0.75][i % 8]), { al: i % 4 !== 2 || TWICE.some((t) => t[0] === r[2]) || r[2] === THRICE, cats: i % 3 ? [i % 3 - 1] : i % 6 ? [2] : [], seen: i < 12 ? i + 1 : 0 }); });
+  const twins = [...TWICE.map(([t, s, n]) => man(at(t), s, n, { al: true, title: at(t)[3], url: `/x/${slug(t)}` })), man(at(THRICE), '102', 90, { al: true, title: 'هجوم العمالقة', url: '/x/aot' }), man(at(THRICE), '555', 12, { al: true, title: 'Shingeki no Kyojin', url: '/y/aot' })];
+  const like = LIKE.map(([t, s, n]) => man(at(t), s, n, { by: false, url: `/z/${slug(t)}`, chapters: 60 })); const read = KNOWN.slice(45, 47).map((r) => man(r, '101', 4, { kept: false, seen: 9, chapters: 12 }));
+  const more = Array.from({ length: o.many ?? 0 }, (_, i) => { const r = KNOWN[i % KNOWN.length].slice(); r[0] = 800000 + i; r[2] = `${r[2]} ${i + 2}`; r[5] = [`${r[5][0]} ${i + 2}`]; return man(r, '101', 9, { chapters: 30 }); });
+  const night = raw(1, msg(int(1, 107), str(2, '/n/closing'), str(3, 'After Closing'), ch('/n', 1, true))); const never = raw(1, msg(int(1, 107), str(2, '/n/kettle'), str(3, 'Tin Kettle'), str(7, 'Adult'), str(7, 'Lolicon'), ch('/k', 1, true))); const bad = raw(1, Buffer.from([0x1a, 0xff, 0xff, 0xff, 0x7f, 1, 2]));
+  return zlib.gzipSync(msg(main, twins, like, read, more, night, never, bad, cats.map((c, i) => raw(2, msg(str(1, c), int(2, i)))), Object.entries(names).map(([id, [n]]) => raw(101, msg(str(1, n), int(2, id)))), raw(104, str(1, 'theme')), stores.map(([u, n]) => raw(106, msg(str(1, u), str(2, n), str(5, 'ab'.repeat(32)))))));
+}
+module.exports = { backup, TWICE, THRICE, LIKE, NAMES };

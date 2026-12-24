@@ -28,6 +28,8 @@ const MOD = `export default { async test() { return true; }, async single() { re
   await p.exposeFunction('__al', () => JSON.stringify({ data: { Media: MEDIA_AL, Page: { pageInfo: { hasNextPage: false }, media: [MEDIA_AL] } } }));
   await p.addInitScript(([lang, ID, FILES, HASH]) => {
     if (location.protocol !== 'http:') return;
+    // (A pretend internet: on a machine with no network of its own the app would open offline, on the downloads.)
+    Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => true });
     if (!localStorage.getItem('kt.settings')) { localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], uiMode: 'dark', downloadDir: 'C:\\Users\\u\\Downloads' })); localStorage.setItem('kt.update.lastCheck', String(Date.now())); }
     // (A fake disk: the old download folder with two finished downloads; drives D: and E: there, F: unplugged.)
     const disk = JSON.parse(sessionStorage.getItem('fakeDisk') || 'null') || { 'C:\\Users\\u\\Downloads\\Lantern Keeper 01.mkv': 900, 'C:\\Users\\u\\Downloads\\manual.pdf': 30, 'C:\\Users\\u\\Downloads\\seed\\x.mkv': 9 };
@@ -70,7 +72,7 @@ const MOD = `export default { async test() { return true; }, async single() { re
   await p.goto(`${BASE}/#/settings/addons`); await p.waitForSelector('.addon-row[data-id="anime"] .btn', { timeout: 15000 }); await p.click('.addon-row[data-id="anime"] .btn');
   await settle(() => JSON.parse(localStorage.getItem('kt.settings')).addons.includes('anime-standin'), 20000);
   await toSettings();
-  ok('no layout yet: the root row says so, no section rows', !(await p.$('.dl-sec')) && /—/.test(await p.$eval('.dl-layout-text.dl-root small', (e) => e.textContent)));
+  ok('no layout yet: the root row says so, no section rows', !(await p.$('.dl-sec')) && /^(Not set|غير محدد)/.test(await p.$eval('.dl-layout-text.dl-root small', (e) => e.textContent)));
   await p.evaluate(() => window.__picks.push('D:\\Media')); await p.click('.dl-root .dl-change');
   await p.waitForSelector('.dl-sec-anime');
   const rows = await p.$$eval('.dl-sec .dl-path', (e) => e.map((x) => x.textContent));
@@ -118,7 +120,8 @@ const MOD = `export default { async test() { return true; }, async single() { re
   await p.click('.tidy-line .btn');
   ok('«Stop seeding and tidy now»: paused, then moved', await settle((SD) => window.__paused.includes('t6') && `${SD}\\[Made Up] Lantern Keeper - 02 [720p].mkv` in window.__disk, 8000, SD), await p.evaluate(() => [window.__paused, Object.keys(window.__disk)]));
   // A show's batch saved into its own folder; then the root unplugged.
-  const batch = async () => { await p.goto(`${BASE}/#/anime/${ID}`); await p.waitForSelector('.ep-row[data-ep="2"]', { timeout: 20000 }); await p.click('.anime-episodes .card-head .btn.tonal'); await p.waitForSelector('.sheet .result-row', { timeout: 20000 }); await p.click('.sheet .result-row'); await p.waitForSelector('.pick-files .pick-row', { timeout: 10000 }); if (await p.$eval('.pick-files .btn.primary', (b) => b.disabled)) await p.click('.pick-files .pick-master'); await p.click('.pick-files .btn.primary'); };
+  // (A whole release, picked by hand, is in the title's «Download» menu.)
+  const batch = async () => { await p.goto(`${BASE}/#/anime/${ID}`); await p.waitForSelector('.ep-row[data-ep="2"]', { timeout: 20000 }); await p.click('.tv-actions .ep-dl-menu'); await p.click('.ep-menu-dl .ep-menu-release'); await p.waitForSelector('.sheet .result-row', { timeout: 20000 }); await p.click('.sheet .result-row'); await p.waitForSelector('.pick-files .pick-row', { timeout: 10000 }); if (await p.$eval('.pick-files .btn.primary', (b) => b.disabled)) await p.click('.pick-files .pick-master'); await p.click('.pick-files .btn.primary'); };
   await batch(); await settle(() => window.__added.length > 0);
   ok('a batch saved into the show\'s own folder', await p.evaluate(() => window.__added[0]?.dir) === 'D:\\Media\\KurokawaTools\\Anime\\Lantern Keeper', await p.evaluate(() => window.__added[0]?.dir));
   await toSettings(); await p.evaluate(() => window.__picks.push('F:\\Gone')); await p.click('.dl-root .dl-change'); await settle(() => /F:/.test(document.querySelector('.dl-root .dl-path')?.textContent ?? ''));
@@ -136,8 +139,8 @@ const MOD = `export default { async test() { return true; }, async single() { re
   const ph = await (await br.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true })).newPage();
   await ph.addInitScript((lang) => { localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.update.lastCheck', String(Date.now())); }, LANG);
   await ph.goto(`${BASE}/#/settings/downloads`); await ph.waitForSelector('.dl-layout', { timeout: 15000 });
-  await ph.waitForSelector('.dl-layout-note', { timeout: 8000 }).catch(() => {});   // (drawn a moment after the card on a slow machine)
-  ok('phone: the layout note, no PC rows', !!(await ph.$('.dl-layout-note')) && !(await ph.$('.dl-root')));
+  // (Both asked in one look: drawn a moment after the card on a slow machine, and the cards are drawn anew as their parts load.)
+  ok('phone: the layout note, no PC rows', await ph.waitForFunction(() => !!document.querySelector('.dl-layout-note') && !document.querySelector('.dl-root'), null, { timeout: 8000 }).then(() => true, () => false));
   await br.close(); web.close();
   console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -36,7 +36,9 @@ export function nfoOf(info: Info, x: Task): string {
   const genres = [...(info.categories ?? []), ...(info.tags ?? []).slice(0, 10)].map((g) => tag('genre', g)).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<${root}>\n${tag('title', info.title ?? info.fulltitle ?? x.name)}${isEp ? tag('showtitle', series) + tag('season', season ?? 1) + tag('episode', episode) : ''}${tag('plot', info.description)}${tag('premiered', date(info.upload_date))}${tag('aired', isEp ? date(info.upload_date) : undefined)}${tag('studio', info.uploader ?? info.channel)}${tag('runtime', info.duration ? Math.round(info.duration / 60) : undefined)}${genres}${info.id ? `  <uniqueid type="${esc((info.extractor_key ?? 'web').toLowerCase())}" default="true">${esc(info.id)}</uniqueid>\n` : ''}${m.anilistId ? `  <uniqueid type="anilist">${esc(m.anilistId)}</uniqueid>\n` : ''}${m.imdbId ? `  <uniqueid type="imdb">${esc(m.imdbId)}</uniqueid>\n` : ''}${tag('thumb', info.thumbnail ?? m.cover)}${tag('source', info.webpage_url ?? x.source.url)}</${root}>\n`;
 }
-const stemOf = (x: Task): { dir: string; stem: string } | null => { const f = x.files?.[0]?.path || x.name; if (!f || !x.dir) return null; const base = f.split('/').pop() ?? f; return { dir: x.dir.replace(/\/$/, ''), stem: base.replace(/\.[^.]+$/, '') }; };
+const stemOf = (x: Task): { dir: string; stem: string } | null => { const f = x.files?.[0]?.path || x.name; if (!f || !x.dir) return null; const base = f.split('/').pop() ?? f;
+  // (A video in its list's own folder: its facts are there, beside it.)
+  const sub = x.kind === 'video' && f.includes('/') ? `/${f.slice(0, f.lastIndexOf('/'))}` : ''; return { dir: x.dir.replace(/\/$/, '') + sub, stem: base.replace(/\.[^.]+$/, '') }; };
 const seen = new Set<string>();
 /** A finished video given its sidecars, once. */
 async function afterDone(x: Task): Promise<void> {

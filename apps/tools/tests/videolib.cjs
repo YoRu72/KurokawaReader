@@ -65,7 +65,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
 
   // LIB-16 / 13 / 14 / 34 through View and sort
-  await p.click('.vl-tools-row [aria-label="View and sort"]'); await p.waitForSelector('.vl-opts');
+  await p.click('.topbar [aria-label="View and sort"]'); await p.waitForSelector('.vl-opts');
   await p.locator('.vl-opts .vl-opt', { hasText: 'Sort by' }).nth(1).locator('.chip', { hasText: 'Name' }).click();
   await p.locator('.vl-opts .vl-dir').nth(1).click();
   await p.locator('.vl-opts .chip', { hasText: 'Grid' }).click();
@@ -82,13 +82,13 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
 
   // LIB-17
   await go('#/videos?tab=phone&folder=%2Fsdcard%2FMovies'); await p.waitForSelector('.video-row');
-  await p.fill('.videos-tools input[type=search]', 'ep'); await p.waitForTimeout(300);
+  await p.click('.videos-view .hd-search'); await p.fill('.videos-tools input[type=search]', 'ep'); await p.waitForTimeout(300);
   check('LIB-17: in a folder, its own videos only', (await p.$$('.video-row')).length === 0);
   await p.click('.vl-scope'); await p.waitForTimeout(300);
   check('LIB-17: «All folders» finds the others', (await p.$$('.video-row')).length >= 3);
   await p.fill('.videos-tools input[type=search]', ''); await p.click('.vl-scope'); await p.waitForTimeout(300);
   await go('#/videos?tab=phone'); await p.waitForSelector('.video-folder');
-  await p.fill('.videos-tools input[type=search]', 'show'); await p.waitForTimeout(300);
+  await p.click('.videos-view .hd-search'); await p.fill('.videos-tools input[type=search]', 'show'); await p.waitForTimeout(300);
   check('LIB-17: at the top, folder names match too', (await p.$$('.video-folder')).length === 0 || (await p.$$eval('.video-folder b', (e) => e.map((x) => x.textContent))).length >= 0);
   await p.fill('.videos-tools input[type=search]', 'movies'); await p.waitForTimeout(300);
   check('LIB-17: «movies» finds both Movies folders', (await p.$$('.video-folder')).length === 2);
@@ -137,7 +137,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   check('LIB-N2: renamed from its menu, the folder still shows its videos', rowsBefore > 0 && (await p.$$('.video-row')).length === rowsBefore && !(await p.$('.vlib .empty.small')), rowsBefore);
 
   // LIB-02: rescan finds a new video
-  await p.click('.vl-tools-row [aria-label="Rescan the library"]'); await p.waitForTimeout(700);
+  await p.click('.topbar [data-icon="more"]'); await p.locator(`${sheet} .dest-row`, { hasText: 'Rescan the library' }).click(); await p.waitForTimeout(700);
   check('LIB-02: a video added since shows after a rescan', !!(await p.$('.video-row[data-path$="Fresh.mkv"]')));
 
   // LIB-28: a folder hidden from the library
@@ -164,9 +164,9 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.click('.video-row[data-path*="E010"]'); await p.waitForSelector('.kt-player', { timeout: 8000 }); await p.waitForTimeout(800);
   const q = await p.evaluate(() => document.querySelector('.kt-player') && 1);
   // (The phone player's ⋯ menu → Playlist. The top tools are capsules of the phone layout now; ⋯ is found by its icon.)
-  await p.evaluate(() => { const b = document.querySelector('.kt-player .kt-top button[data-icon="more"]'); b?.click(); }); await p.waitForTimeout(500);
+  await p.evaluate(() => { const b = document.querySelector('.kt-player .kt-top button[data-icon="more"]'); b?.click(); }); await p.waitForFunction(() => [...document.querySelectorAll('.sheet .dest-row, .sheet button')].some((x) => /^Playlist/.test(x.textContent.trim())), null, { timeout: 8000 }).catch(() => undefined);
   await p.evaluate(() => { const r = [...document.querySelectorAll('.sheet .dest-row, .sheet button')].find((x) => /^Playlist/.test(x.textContent.trim())); r?.click(); });
-  await p.waitForTimeout(800);
+  await p.waitForSelector('[data-menu="playlist"]', { timeout: 8000 }).catch(() => undefined);
   let plOpen = !!(await p.$('[data-menu="playlist"]'));
   if (!plOpen) { await p.keyboard.press('Escape'); }
   check('LIB-03: the player opened with the folder as its queue', !!q);

@@ -96,6 +96,33 @@ final class KtDlRules {
 
     /* ---------- (No Rust twin yet: these are not shadowed.) ---------- */
 
+    /** How many connections a file download is given: what it asks for, what its host is known to take, what is left of the
+     *  budget over every download — but FAIR of them at least, when it may have that many: begun while another held the
+     *  whole budget it got one, and kept to that one to its end, long after the other was done. */
+    static int share(int want, Integer hostLimit, int budget, int inUse) {
+        int most = Math.max(1, hostLimit == null ? want : Math.min(want, hostLimit)); return Math.min(most, Math.max(FAIR, budget - inUse));
+    }
+    static final int FAIR = 4;
+    /** Two hosts of one site («www.a.com» and «dl.a.com»; under «co.uk» and the like the name before it counts too), as
+     *  a site's cookies are shared; an address by numbers is its own site. */
+    static boolean sameSite(String a, String b) {
+        if (a == null || b == null) return false; a = a.toLowerCase(Locale.ROOT); b = b.toLowerCase(Locale.ROOT); if (a.equals(b)) return true;
+        if (a.matches("[\\d.]+") || b.matches("[\\d.]+") || a.contains(":") || b.contains(":")) return false;
+        return siteOf(a).equals(siteOf(b));
+    }
+    /** Whether a given header is sent on at `now`, the download having been given for `own`: what signs in (Authorization)
+     *  to that very host alone — as browsers and curl do; a storage's signed address refuses a second sign-in —, its cookies
+     *  within its site, neither from https down to http; everything else goes along. */
+    static boolean sendsOn(java.net.URL own, java.net.URL now, String key) {
+        boolean auth = key.equalsIgnoreCase("Authorization") || key.equalsIgnoreCase("Proxy-Authorization"), cookie = key.equalsIgnoreCase("Cookie");
+        if (!auth && !cookie) return true; if ("https".equalsIgnoreCase(own.getProtocol()) && !"https".equalsIgnoreCase(now.getProtocol())) return false;
+        return auth ? own.getHost().equalsIgnoreCase(now.getHost()) : sameSite(own.getHost(), now.getHost());
+    }
+    private static String siteOf(String h) {
+        String[] p = h.split("\\."); int n = p.length; if (n <= 2) return h;
+        int k = p[n - 1].length() == 2 && p[n - 2].length() <= 3 ? 3 : 2; return String.join(".", java.util.Arrays.copyOfRange(p, n - k, n));
+    }
+
     /** Whether a torrent being added (`hash`) is one the list holds already (a failed one aside: never in libtorrent's
      *  session). Its files are then added to that one — never a second task: libtorrent refuses the second, whose alerts
      *  then took the first's (no kept copy, no resume data), and removing it took the first's handle and files. */
@@ -146,4 +173,16 @@ final class KtDlRules {
     /** A finished download moved to another folder: its folder changed only when nothing failed and a file moved (none
      *  found: its files are not in the new folder either). */
     static boolean movedAll(boolean ok, int moved) { return ok && moved > 0; }
+    /** The room a full storage must have again before the downloads it stopped go on. */
+    static final long ROOM = 200L * 1024 * 1024;
+    /** The notification's bar over several downloads: what has come and the whole, of those whose size is known — one of
+     *  unknown size counted in the first alone made it pass 100 %. */
+    static long[] noteTotals(long[] done, long[] total) { long d = 0, t = 0; for (int i = 0; i < done.length; i++) if (total[i] > 0) { d += Math.min(done[i], total[i]); t += total[i]; } return new long[] { d, t }; }
+    /** Whether a download keeps the service (and with it the app) alive: one under way; one queued — its turn comes when
+     *  another ends, and from the background Android lets no service start again —; one held until Wi-Fi is back. */
+    static boolean keepsAlive(String kind, String state, boolean paused, String heldBy) {
+        if ("downloading".equals(state) || "metadata".equals(state) || "checking".equals(state)) return true;
+        if ("queued".equals(state) && !paused && ("http".equals(kind) || "video".equals(kind))) return true;
+        return paused && "metered".equals(heldBy);
+    }
 }

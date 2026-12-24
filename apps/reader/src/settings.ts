@@ -1,4 +1,4 @@
-import { familyFor } from './fonts';
+import { familyFor, onFontsChange } from './fonts';
 import { ensureFont } from './slim';
 import { onPhone } from './platform';
 import type { PlacedItem } from './ui/placeditems';
@@ -642,6 +642,25 @@ export function setBookScoped(on: boolean): void {
   if (was) afterChange(was);
   listeners.forEach((fn) => fn(current));
 }
+/** Settings written for the open book alone, whatever its switch says (it has settings of its own from then on), and for
+ *  every book — the open one's own value of them let go. (Each one step for Undo: src/fontfind's «This book / All books».) */
+export function updateForBook(patch: Partial<VisualSettings>): VisualSettings {
+  if (!activeBook) return updateSettings(patch);
+  const was = undoWatcher ? beforeChange(activeBook, []) : null;
+  overrides()[activeBook] = { ...(overrides()[activeBook] ?? {}), ...bookPart(patch) }; saveOverrides(); current = merged();
+  if (was) afterChange(was);
+  listeners.forEach((fn) => fn(current));
+  return current;
+}
+export function updateForAll(patch: Partial<VisualSettings>): VisualSettings {
+  const own = activeBook && overrides()[activeBook] ? activeBook : null; if (!own) return updateSettings(patch);
+  const was = undoWatcher ? beforeChange(own, Object.keys(patch)) : null;
+  const o = { ...overrides()[own] } as Record<string, unknown>; for (const k of Object.keys(patch)) delete o[k]; overrides()[own] = o as Partial<VisualSettings>; saveOverrides();
+  globals = { ...globals, ...patch }; localStorage.setItem(KEY, JSON.stringify(globals)); current = merged();
+  if (was) afterChange(was);
+  listeners.forEach((fn) => fn(current));
+  return current;
+}
 /** The library's own settings (not a book's on top of them): what a backup keeps. */
 export const globalSettings = (): VisualSettings => globals;
 /** Every book's own settings (a copy), and one book's set (a backup's, restored). */
@@ -892,6 +911,16 @@ export async function applyOrientation(s: VisualSettings = current): Promise<voi
   } catch { /* not permitted outside fullscreen / unsupported — silently ignore */ }
 }
 
+/** A font tried on the open page before it is kept (src/fontfind/trial.ts), by the script it is tried for: drawn in place of
+ *  the chosen one, never stored. */
+export type FontTrial = { latin?: string; arabic?: string; cjk?: string };
+let trial: FontTrial = {};
+export const fontTrial = (): FontTrial => trial;
+export function tryFonts(f: FontTrial): void { trial = f; listeners.forEach((fn) => fn(current)); }
+// (A font of the reader's own that came into the page after the text was laid out: laid out again — only when the text is
+// set in it: a folder of fonts taken over lays the open book out not once per font.)
+onFontsChange((ids) => { if (ids.some((id) => [current.latinFont, current.arabicFont, current.cjkFont].includes(`custom:${id}`))) listeners.forEach((fn) => fn(current)); });
+
 /** Write the settings onto a reader root element as CSS variables. */
 /** A reading font the slim package left out: fetched and registered the first time it is chosen (said when it
  *  cannot be, offline). */
@@ -940,14 +969,14 @@ export function applySettings(root: HTMLElement, s: VisualSettings = current): v
   if (s.bgImage) void loadBgImage().then((u) => root.style.setProperty('--r-bg-image', u ? `url("${u}")` : 'none'));
   else root.style.setProperty('--r-bg-image', 'none');
   applyChrome(s);
-  const latin = familyFor(s.latinFont, LATIN);
-  const arabic = familyFor(s.arabicFont === 'mohanad' ? 'uthman' : s.arabicFont, ARABIC);   // ('mohanad', once offered, drew no Arabic letters: a kept choice of it reads in the default font)
+  const latin = trial.latin ? `'${trial.latin}'` : familyFor(s.latinFont, LATIN);
+  const arabic = trial.arabic ? `'${trial.arabic}'` : familyFor(s.arabicFont === 'mohanad' ? 'uthman' : s.arabicFont, ARABIC);   // ('mohanad', once offered, drew no Arabic letters: a kept choice of it reads in the default font)
   warmFonts(s);
   const fallback = "'Noto Naskh Arabic', Georgia, serif";
-  root.style.setProperty('--r-font', s.latinFont === 'publisher' ? 'inherit' : `${latin}, ${arabic}, ${fallback}`);
-  root.style.setProperty('--r-font-rtl', s.arabicFont === 'publisher' ? 'inherit' : `${arabic}, ${latin}, ${fallback}`);
-  const cjk = familyFor(s.cjkFont, CJK);
-  root.style.setProperty('--r-font-cjk', s.cjkFont === 'system' || s.cjkFont === 'publisher' ? 'inherit' : `${cjk}, ${latin}, ${fallback}`);
+  root.style.setProperty('--r-font', s.latinFont === 'publisher' && !trial.latin ? 'inherit' : `${latin}, ${arabic}, ${fallback}`);
+  root.style.setProperty('--r-font-rtl', s.arabicFont === 'publisher' && !trial.arabic ? 'inherit' : `${arabic}, ${latin}, ${fallback}`);
+  const cjk = trial.cjk ? `'${trial.cjk}'` : familyFor(s.cjkFont, CJK);
+  root.style.setProperty('--r-font-cjk', !trial.cjk && (s.cjkFont === 'system' || s.cjkFont === 'publisher') ? 'inherit' : `${cjk}, ${latin}, ${fallback}`);
   // Headings keep the default faces unless asked to follow the text's.
   root.style.setProperty('--r-font-head', s.headingsFont ? 'var(--r-font)' : (s.latinFont === 'publisher' ? 'inherit' : `${LATIN.merriweather}, ${ARABIC.uthman}, ${fallback}`));
   root.style.setProperty('--r-font-head-rtl', s.headingsFont ? 'var(--r-font-rtl)' : (s.arabicFont === 'publisher' ? 'inherit' : `${ARABIC.uthman}, ${LATIN.lora}, ${fallback}`));

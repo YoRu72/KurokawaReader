@@ -62,16 +62,16 @@ const MEDIA = { id: 4242, idMal: 4242, title: { romaji: WIN[1], english: WIN[1],
     check(`${tag}: a tap at three quarters of the stars is 8`, await p.$eval('.rate-stars', (e) => e.getAttribute('aria-valuenow')) === '8');
     if (tag === 'phone') check(`${tag}: each star is a 48 px tall target`, box.h >= 48);
     await p.fill('.rate-review', 'The letters scene at the end.'); await shotSheet(p, `rate-sheet-${tag}`);
-    await p.click('.rate-save'); await p.waitForSelector('.my-rate-chip');
-    check(`${tag}: rated: the chip and the button say 8`, /[8٨]/.test(await p.textContent('.my-rate-chip')) && await p.$eval('.rate-btn', (e) => e.classList.contains('on')));
+    await p.click('.rate-save'); await p.waitForSelector('.rate-btn.on');
+    check(`${tag}: rated: the button says 8`, /[8٨]/.test(await p.textContent('.rate-btn.on')));
     check(`${tag}: kept in the profile's ratings`, await p.evaluate(() => JSON.parse(localStorage.getItem('kt.ratings')).tt0900002.score === 8));
     await p.evaluate(() => window.scrollTo(0, 0)); await shot(p, `title-rated-${tag}`);
     // ---------- arrange the page: the synopsis hidden, then back
-    await p.click('.dl-open'); await p.waitForSelector('.detail-layout-sheet .dl-row');
+    await p.click('.tv-more-btn'); await p.click('.dl-open'); await p.waitForSelector('.detail-layout-sheet .dl-row');
     await p.click('.dl-row[data-key="syn"] .switch'); await shotSheet(p, `layout-sheet-${tag}`);
     await p.click('.detail-layout-sheet .btn.primary'); await p.waitForTimeout(200);
     check(`${tag}: a hidden section is gone from the page`, !(await p.$('.tv-entry .anime-synopsis')));
-    await p.click('.dl-open'); await p.click('.dl-row[data-key="syn"] .switch'); await p.click('.detail-layout-sheet .btn.primary'); await p.waitForTimeout(200);
+    await p.click('.tv-more-btn'); await p.click('.dl-open'); await p.click('.dl-row[data-key="syn"] .switch'); await p.click('.detail-layout-sheet .btn.primary'); await p.waitForTimeout(200);
     check(`${tag}: shown again`, !!(await p.$('.tv-entry .anime-synopsis')));
     // ---------- the library: ratings and the import; the year in review
     await p.goto(`http://127.0.0.1:${port}/#/tv?tab=watchlist`); await p.waitForSelector('.lib-ratings-btn');
@@ -104,7 +104,7 @@ const MEDIA = { id: 4242, idMal: 4242, title: { romaji: WIN[1], english: WIN[1],
     // ---------- an anime show's awards, and an award's winners
     await p.goto(`http://127.0.0.1:${port}/#/anime/4242`); await p.waitForSelector('.anime-awards', { timeout: 8000 });
     check(`${tag}: the show's awards card (its «of the year» marked)`, !!(await p.$('.anime-awards .award-chip.top')));
-    await p.locator('.anime-awards').scrollIntoViewIfNeeded(); await shot(p, `awards-card-${tag}`);
+    await p.evaluate(() => document.querySelector('.anime-awards').scrollIntoView({ block: 'center' })); /* (in one step: the card is made anew when a late part comes) */ await shot(p, `awards-card-${tag}`);
     await p.click('.anime-awards .award-chip.top'); await p.waitForSelector('.award-sheet .award-row');
     check(`${tag}: the award's winners that year, the show among them`, (await p.textContent('.award-sheet .award-list')).includes(WIN[1]));
     await shotSheet(p, `award-sheet-${tag}`);
@@ -113,9 +113,9 @@ const MEDIA = { id: 4242, idMal: 4242, title: { romaji: WIN[1], english: WIN[1],
     // discussions, …) keep their place before the links instead of going last, and the sheet lists them by name.
     await p.evaluate(() => localStorage.setItem('kt.detail.layout', JSON.stringify({ anime: { order: ['eps', 'track', 'syn', 'awards', 'notes', 'rel', 'links'], hidden: [] } })));
     await p.reload(); await p.waitForSelector('.anime-threads', { timeout: 8000 });
-    const order = await p.evaluate(() => { const secs = [...document.querySelector('.anime-threads').parentElement.children]; const links = secs.findIndex((e) => e.querySelector('a.chip[href*="anilist.co/anime"]')); return { threads: secs.indexOf(document.querySelector('.anime-threads')), links, eps: secs.indexOf(document.querySelector('.anime-episodes')), n: secs.length }; });
+    const order = await p.evaluate(() => { const at = document.querySelector('.anime-threads').parentElement; /* (a wide window has two columns under the head) */ const secs = [...(at.closest('.th-cols')?.parentElement ?? at).children].flatMap((e) => (e.matches('.th-cols') ? [...e.children].flatMap((c) => [...c.children]) : [e])).filter((e) => !e.matches('.entry-net') && !e.hidden); /* (the line that says the network is slow stands over everything, empty, and so does the hidden place of «where you left off») */ const links = secs.findIndex((e) => e.querySelector('a.chip[href*="anilist.co/anime"]')); return { threads: secs.indexOf(document.querySelector('.anime-threads')), links, eps: secs.indexOf(document.querySelector('.anime-episodes')), n: secs.length }; });
     check(`${tag}: a late section keeps its place before the links after a reorder (not last)`, order.links > order.threads && order.eps === 1, order);
-    await p.click('.dl-open'); await p.waitForSelector('.detail-layout-sheet .dl-row');
+    await p.click('.tv-more-btn'); await p.click('.dl-open'); await p.waitForSelector('.detail-layout-sheet .dl-row');
     const rows = await p.$$eval('.detail-layout-sheet .dl-row', (e) => e.map((x) => [x.dataset.key, x.querySelector('.grow').textContent]));
     check(`${tag}: the sheet lists the further parts by name, no section by its index`, rows.some(([k, l]) => k === 'threads' && l && l !== k) && rows.every(([k]) => /^[a-z]{2,16}$/.test(k)) && rows[0][0] === 'eps', rows);
     const tap = await p.$eval('.detail-layout-sheet .dl-row[data-key="threads"]', (row) => { const sw = row.querySelector('.switch'); const r = sw.getBoundingClientRect(); const at = (y) => sw.contains(document.elementFromPoint(r.left + r.width / 2, y)); const btn = row.querySelector('.icon-btn').getBoundingClientRect(); return { top: at(r.top + r.height / 2 - 23.5), bottom: at(r.top + r.height / 2 + 23.5), btn: [btn.width, btn.height] }; });

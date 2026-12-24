@@ -76,7 +76,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     const { p, ctx } = await page(kind, lang, { settings: { playerPauseOverlay: null } }); await playM(p);
     await p.evaluate(() => { const v = document.querySelector('.kt-video'); v.currentTime = 20; v.pause(); }); await sleep(3000);
     ok(`${tag}: not before 5 s paused`, !(await ov(p)));
-    await sleep(2800); const o = await ov(p); const left = ar ? /بقي 0:40/ : /0:40 left/; const ends = ar ? /ينتهي في \u2066?\d\d:\d\d/ : /Ends at \u2066?\d\d:\d\d/;
+    await sleep(2800); const o = await ov(p); const left = ar ? /الوقت المتبقي: 0:40/ : /0:40 left/; const ends = ar ? /ينتهي الساعة \u2066?\d\d:\d\d/ : /Ends at \u2066?\d\d:\d\d/;
     ok(`${tag}: after 5 s: the title, ${ar ? 'الحلقة 1' : 'Episode 1'}, 0:40 left, «ends at HH:MM»`, !!o && /Test Show/.test(o.text) && (ar ? /الحلقة 1/ : /Episode 1/).test(o.text) && left.test(o.text) && ends.test(o.text), o);
     ok(`${tag}: digits 0-9 only`, !!o && !/[\u0660-\u0669\u06f0-\u06f9]/.test(o.text), o && o.text);
     ok(`${tag}: ${phone ? 'compact, no synopsis' : 'the synopsis line'}; the controls make way`, !!o && o.compact === phone && o.syn === !phone && (phone || o.text.includes(SYN)) && o.hidden, o);
@@ -97,7 +97,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   { // With a sheet open: not over it.
     const { p, ctx } = await page('pc', 'en', { settings: { playerPauseOverlay: null } }); await playM(p);
     await p.evaluate(() => { document.querySelector('.kt-video').pause(); document.querySelector('.kt-top [data-icon="music"]')?.click(); }); await sleep(6500);
-    ok('a sheet open: no overlay over it', !!(await p.$('.sheet')) && !(await ov(p)));
+    ok('a sheet or a computer'+"'s panel open: no overlay over it", !!(await p.$('.sheet, .pcx-pop')) && !(await ov(p)));
     await ctx.close();
   }
   { // Settings → Player → «Details while paused» off: never.

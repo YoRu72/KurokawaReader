@@ -7,7 +7,7 @@ const LANG = process.argv.includes('ar') ? 'ar' : 'en';
 const DIST = path.resolve(__dirname, '../dist'); const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const server = http.createServer((req, res) => { let f = path.join(DIST, decodeURIComponent(req.url.split('?')[0])); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html'); res.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(res); });
 let fails = 0; const ok = (n, c, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c ? '' : ' ' + JSON.stringify(extra ?? ''))); if (!c) fails++; };
-const S = LANG === 'ar' ? { entry: 'مراجعة', action: 'مراجعة في AniList', edit: 'تحرير مراجعتك', publish: 'نشر', pubd: 'المنشورة', draft: 'مسودتك', open: 'فتح في AniList' } : { entry: 'Review', action: 'Review on AniList', edit: 'Edit your review', publish: 'Publish', pubd: 'The published one', draft: 'Your draft', open: 'Open on AniList' };
+const S = LANG === 'ar' ? { entry: 'المراجعة', action: 'كتابة مراجعة على AniList', edit: 'تعديل مراجعتك', publish: 'نشر', pubd: 'المراجعة المنشورة', draft: 'مسودتك', open: 'فتح في AniList' } : { entry: 'Review', action: 'Review on AniList', edit: 'Edit your review', publish: 'Publish', pubd: 'The published one', draft: 'Your draft', open: 'Open on AniList' };
 const JSON_H = { 'content-type': 'application/json', 'access-control-allow-origin': '*' };
 const BODY = (n, w = 'word ') => w.repeat(Math.ceil(n / w.length)).slice(0, n - 1) + 'x';
 (async () => {
@@ -95,12 +95,12 @@ const BODY = (n, w = 'word ') => w.repeat(Math.ceil(n / w.length)).slice(0, n - 
     const bk = await book(p); ok('2: the draft is cleared after publishing and the review id is remembered', !bk.alDraft && bk.track.reviewId === 55, bk.alDraft);
     // 3. Delete: confirmed, sent with the id.
     let native = false; p.on('dialog', (dlg) => { native = true; dlg.accept(); });
-    await p.locator('.alr-delete').click(); await p.waitForSelector('.alr-confirm .alr-confirm-yes');
-    const ct = await p.locator('.alr-confirm-text').innerText();
+    await p.locator('.alr-delete').click(); await p.waitForSelector('.confirm-sheet .confirm-ok');
+    const ct = await p.locator('.confirm-sheet .confirm-line').innerText();
     ok('3: the app\'s own confirm sheet says it cannot be undone on the site', LANG === 'ar' ? /التراجع/.test(ct) : /cannot be undone/.test(ct), ct);
-    await p.locator('.alr-confirm-no').click(); await p.waitForTimeout(300);
+    await p.locator('.confirm-sheet .confirm-cancel').click(); await p.waitForTimeout(300);
     ok('3: Cancel sends nothing', srv.deletes.length === 0 && (await p.locator('.alr-sheet').count()) === 1);
-    await p.locator('.alr-delete').click(); await p.locator('.alr-confirm-yes').click(); ok('3: no native dialog was used', !native);
+    await p.locator('.alr-delete').click(); await p.locator('.confirm-sheet .confirm-ok').click(); ok('3: no native dialog was used', !native);
     await p.waitForSelector('.alr-sheet', { state: 'detached', timeout: 5000 });
     ok('3: Delete sent the review id and the sheet closed', srv.deletes.length === 1 && srv.deletes[0].id === 55, srv.deletes);
     ok('3: the review id is forgotten', !(await book(p)).track.reviewId);
@@ -117,7 +117,7 @@ const BODY = (n, w = 'word ') => w.repeat(Math.ceil(n / w.length)).slice(0, n - 
     ok('4: reopened: the draft is back as typed', (await p.inputValue('.alr-body')).length === 2300 && (await p.inputValue('.alr-summary')) === 'A calm and careful novel');
     srv.refuse = null; srv.rate = true; await p.locator('.alr-publish').click(); await p.waitForSelector('.alr-status:not([hidden])');
     const rl = await p.locator('.alr-status').innerText();
-    ok('5: rate limit (429): one clear message, the draft kept', (LANG === 'ar' ? /يحدّ/ : /limiting/).test(rl) && !!(await book(p)).alDraft, rl);
+    ok('5: rate limit (429): one clear message, the draft kept', (LANG === 'ar' ? /يحد/ : /limiting/).test(rl) && !!(await book(p)).alDraft, rl);
     await ctx.close(); }
 
   // 6. Online review, no draft: the sheet shows it, titled «Edit your review»; the label follows on the page.
@@ -152,7 +152,7 @@ const BODY = (n, w = 'word ') => w.repeat(Math.ceil(n / w.length)).slice(0, n - 
       const txt = await p.locator('.alr-sheet').innerText();
       ok('ar: the page is right-to-left', (await p.evaluate(() => document.documentElement.dir)) === 'rtl');
       ok('ar: no Eastern digits in the sheet', !/[٠-٩]/.test(txt), txt.slice(0, 200));
-      ok('ar: counts read «العدد: n»', /العدد: \d+/.test(txt));
+      ok('ar: counts read «عدد الحروف: n»', /عدد الحروف: \d+/.test(txt));
       await p.fill('.alr-summary', 'A made-up summary line');
       const xs = await p.evaluate(() => { const el = document.querySelector('.alr-sheet .alr-count'); const tn = el.firstChild; const s = tn.textContent; const at = (i, n) => { const r = document.createRange(); r.setStart(tn, i); r.setEnd(tn, i + n); return r.getBoundingClientRect().left; }; const a = s.indexOf('22'), b = s.indexOf('120'); return { s, a: at(a, 2), b: at(b, 3) }; });
       ok('ar: the summary count reads 22 before 120 (left to right)', xs.a < xs.b, xs);
@@ -164,7 +164,7 @@ const BODY = (n, w = 'word ') => w.repeat(Math.ceil(n / w.length)).slice(0, n - 
     await ctx.close(); }
   { const { p, ctx } = await open({}); await goBook(p);
     await p.locator('.book-tile').filter({ has: p.locator('svg') }).nth(0).waitFor();
-    await p.evaluate(() => [...document.querySelectorAll('.book-tile')].find((x) => /Tracked|Tracking|مُتابَع|المتابعة/.test(x.textContent))?.click()); await p.waitForSelector('.track-review', { timeout: 5000 }).catch(() => {});
+    await p.evaluate(() => [...document.querySelectorAll('.book-tile')].find((x) => /Tracked|Tracking|قيد التتبع|التتبع/.test(x.textContent))?.click()); await p.waitForSelector('.track-review', { timeout: 5000 }).catch(() => {});
     ok('9: the tracking sheet has the review entry (a media is matched)', (await p.locator('.track-review').count()) === 1);
     await ctx.close(); }
 
@@ -180,7 +180,7 @@ const BODY = (n, w = 'word ') => w.repeat(Math.ceil(n / w.length)).slice(0, n - 
   { const { p, ctx, srv } = await open({ review: ONLINE }); await goBook(p);
     ok('10: an existing review: the label becomes «' + S.edit + '» without opening the sheet', await until(async () => (await label(p)) === S.edit));
     ok('10: still one lookup request, id stored', srv.reviewQueries === 1 && (await book(p)).track.reviewId === 31, srv.reviewQueries);
-    await sheet(p); await p.locator('.alr-delete').click(); await p.locator('.alr-confirm-yes').click(); await p.waitForSelector('.alr-sheet', { state: 'detached', timeout: 5000 });
+    await sheet(p); await p.locator('.alr-delete').click(); await p.locator('.confirm-sheet .confirm-ok').click(); await p.waitForSelector('.alr-sheet', { state: 'detached', timeout: 5000 });
     ok('10: after Delete the label is back to «' + S.entry + '»', await until(async () => (await label(p)) === S.entry));
     const bk = await book(p); ok('10: … and stored as none, checked', !bk.track.reviewId && bk.track.reviewCheckedAt > 0);
     await ctx.close(); }

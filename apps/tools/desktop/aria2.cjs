@@ -159,13 +159,36 @@ class Aria2Engine {
     }
     // (Stopped with an error: added again over the same file, which aria2 continues.)
     const f = st.files?.[0]?.path || ''; const k = this.keep[id] || {};
-    const opts = { dir: this.np(st.dir), continue: 'true' }; if (f) opts.out = path.basename(f); if (k.source?.headers) opts.header = Object.entries(k.source.headers).map(([a, b]) => `${a}: ${b}`);
+    const opts = { dir: this.np(st.dir), continue: 'true' }; if (f) opts.out = this.outOf(st); if (k.source?.headers) opts.header = Object.entries(k.source.headers).map(([a, b]) => `${a}: ${b}`);
     const gid = await this.rpc.call('addUri', [url], opts);
     await this.rpc.call('removeDownloadResult', id).catch(() => {});
     this.keep[gid] = { ...k, source: { ...(k.source || {}), url } }; delete this.keep[id]; this.saveKeep(); this.tick(); return gid;
   }
   async pause(id) { await this.rpc.call('pause', id); this.tick(); }
-  async resume(id) { if (this.handedOver?.(id)) return; await this.rpc.call('unpause', id); this.tick(); }
+  async resume(id) {
+    if (this.handedOver?.(id)) return;
+    // (One that stopped with an error cannot be unpaused: added again as it was, under its own id, over its file —
+    // engine_core.rs again_options is the twin.)
+    const st = await this.rpc.call('tellStatus', id).catch(() => null);
+    if (st && ['error', 'removed'].includes(st.status)) await this.again(id, st); else await this.rpc.call('unpause', id);
+    this.tick();
+  }
+  /** The download's file under its folder (engine_core.rs out_under). */
+  outOf(st) { const f = st.files[0].path; const r = this.rel(f, this.np(st.dir || '').replace(/[\\/]+$/, '')); return !r || /^[\\/]|:/.test(r) || r.split(/[\\/]/).includes('..') ? path.basename(f) : r; }
+  async again(id, st) {
+    const k = this.keep[id] || {}; const src = k.source || {}; const had = await this.rpc.call('getOption', id); const f = st.files?.[0];
+    const opts = { gid: id, continue: 'true' }; if (st.dir) opts.dir = this.np(st.dir);
+    if (f?.path && !st.bittorrent && !f.path.startsWith('[METADATA]')) opts.out = this.outOf(st);
+    for (const n of ['split', 'max-connection-per-server', 'select-file', 'bt-prioritize-piece', 'stream-piece-selector']) if (had?.[n]) opts[n] = had[n];
+    for (const n of ['header', 'index-out']) { const v = String(had?.[n] || '').split('\n').filter((l) => l.trim()); if (v.length) opts[n] = v; }
+    if (k.meta?.noRetry) opts['max-tries'] = '1';
+    const magnet = src.magnet && this.dohMagnet ? await this.dohMagnet(src.magnet).catch(() => src.magnet) : src.magnet;
+    const link = magnet || src.url || f?.uris?.[0]?.uri || (st.infoHash ? `magnet:?xt=urn:btih:${st.infoHash}` : ''); if (!src.torrent && !link) throw new Error('no source');
+    await this.rpc.call('removeDownloadResult', id);
+    const add = (o) => src.torrent ? this.rpc.call('addTorrent', src.torrent, [], o) : this.rpc.call('addUri', [link], o);
+    // (Refused with what it had: added with its place alone — it is off aria2's list by now, and would be gone.)
+    await add(opts).catch((e) => add(Object.fromEntries(Object.entries(opts).filter(([n]) => ['gid', 'dir', 'out', 'continue', 'header'].includes(n)))).catch(() => { throw e; }));
+  }
   async remove(id, deleteFiles) {
     const st = await this.rpc.call('tellStatus', id).catch(() => null);
     if (st && ['active', 'waiting', 'paused'].includes(st.status)) await this.rpc.call('forceRemove', id).catch(() => {});

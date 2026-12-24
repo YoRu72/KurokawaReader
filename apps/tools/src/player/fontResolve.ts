@@ -5,12 +5,13 @@
 // the app), the computer's installed fonts, the fonts the app ships — else the DEFAULT font, and the name reported as
 // missing. Matching is exact on a font's family, full or PostScript name (any case): never «the closest» font a
 // browser or a system would guess. Pure: the places are read elsewhere (fontSources.ts) and handed in. Tested alone.
+import { normName, UTHMAN_LABEL } from '../../../../shared/font-ts/normalise';
 
 /** The app's own Arabic subtitle font, Uthman Taha Naskh (src/assets/fonts/UthmanTN1.woff2): only the stopgap while
  *  the main one (PLACEHOLDER_AR) is not on the device — offline, its fetch failed, removed by hand or its switch off. */
 export const UTHMAN_SUB_FONT = 'KFGQPC Uthman Taha Naskh';
 /** Its name as the user reads it (the family name's «KFGQPC» prefix left out). */
-export const UTHMAN_LABEL = 'Uthman Taha Naskh';
+export { UTHMAN_LABEL };
 /** A family as the user reads it. */
 export const fontLabel = (fam: string): string => (fam.trim().toLowerCase() === UTHMAN_SUB_FONT.toLowerCase() ? UTHMAN_LABEL : fam);
 /** The MAIN Arabic subtitle font: Bahij Nassim — never shipped with the app (its licence does not allow it), fetched
@@ -31,7 +32,9 @@ export type FontKind = 'file' | 'beside' | 'folder' | 'computer' | 'bundled';
 export const FONT_ORDER: FontKind[] = ['file', 'beside', 'folder', 'computer', 'bundled'];
 /** One font file of a place: its names (family, full, PostScript…), where to read it (a path or an address) and its size. */
 export interface FontFile { names: string[]; ref: string; kind: FontKind; size?: number }
-export interface FontPick { kind: FontKind; refs: string[] }
+/** `chosen`: the font the user chose for this name (another family's); `like`: a look-alike the app draws while the font
+ *  itself is nowhere (fontNet/choices.ts, like.ts). Both are drawn from copies under the name asked. */
+export interface FontPick { kind: FontKind; refs: string[]; chosen?: string; like?: string }
 export interface FontReport {
   /** Each asked name (lower case) → the place it was found and its files (the regular face first). */
   found: Record<string, FontPick>;
@@ -43,8 +46,7 @@ export interface FontReport {
   asked?: string[];
 }
 
-/** A font name as a subtitle writes it, made comparable: a vertical «@» dropped, spaces trimmed, any case. */
-export const normName = (n: string): string => n.trim().replace(/^@/, '').trim().toLowerCase();
+export { normName };
 /** A face's weight/slant guessed from its names (for the regular face first within a family). */
 const styleRank = (names: string[]): number => { const s = names.join(' ').toLowerCase(); return (/\b(bold|black|heavy|semibold|demibold)\b/.test(s) ? 1 : 0) + (/\b(italic|oblique)\b/.test(s) ? 2 : 0); };
 
@@ -65,22 +67,24 @@ export function resolveFonts(wanted: string[], files: FontFile[]): FontReport {
   return { found, missing, counts, asked };
 }
 
+/** The names drawn in a look-alike, as the subtitle writes them. */
+export const likesOf = (r: FontReport): string[] => Object.entries(r.found).filter(([, p]) => p.like).map(([k]) => (r.asked ?? []).find((x) => normName(x) === k) ?? k);
 /** The fonts line of the subtitle sheet, from its parts (the words come from the caller's strings). */
 export function reportParts(r: FontReport): { kind: FontKind | 'missing'; n: number; names?: string[] }[] {
   const out: { kind: FontKind | 'missing'; n: number; names?: string[] }[] = [];
   for (const k of FONT_ORDER) if (r.counts[k]) out.push({ kind: k, n: r.counts[k] });
-  if (r.missing.length) out.push({ kind: 'missing', n: r.missing.length, names: r.missing });
+  const lost = [...r.missing, ...likesOf(r)]; if (lost.length) out.push({ kind: 'missing', n: lost.length, names: lost });
   return out;
 }
 
 /** (0.26.7) The «Fonts for this subtitle» rows: each asked name, where it was found (a fonts-folder hit split into the
- *  fonts added to the app and the folder), or missing (the default drawn instead). */
+ *  fonts added to the app and the folder), or missing (the default drawn instead, or `like` a look-alike). `chosen`: the font the user chose for the name. */
 export type FontPlace = 'file' | 'beside' | 'app' | 'folder' | 'computer' | 'bundled' | 'missing';
-export function fontRowsOf(r: FontReport): { name: string; place: FontPlace }[] {
+export function fontRowsOf(r: FontReport): { name: string; place: FontPlace; chosen?: string; like?: string }[] {
   return (r.asked ?? [...Object.keys(r.found), ...r.missing]).map((name) => {
-    const p = r.found[normName(name)]; if (!p) return { name, place: 'missing' as FontPlace };
+    const p = r.found[normName(name)]; if (!p) return { name, place: 'missing' as FontPlace }; if (p.like) return { name, place: 'missing' as FontPlace, like: p.like };
     const place: FontPlace = p.kind === 'folder' && p.refs.every((x) => x.startsWith('db:')) ? 'app' : p.kind;
-    return { name, place };
+    return { name, place, ...(p.chosen ? { chosen: p.chosen } : {}) };
   });
 }
 /** «N found of M used». */

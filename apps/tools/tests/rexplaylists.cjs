@@ -1,7 +1,8 @@
 // The Videos page's REX ports in the browser (the Android plugin faked, made-up videos, lists and servers only):
 //   · Playlists tab: Recently added and Most played; a playlist made, a video added from its menu, the list opened,
 //     dragged into order (its ↓ button), Resume shown; an M3U list read from an address with its groups as chips;
-//   · «Play a link»: the address checked as typed, the recent links (removed, cleared), a link played;
+//   · several videos chosen by two holds (a computer: Shift+click, Ctrl+click) and added to a playlist in one go, Recent too;
+//   · «Play a link»: a video site's page sent to the download card, not the player; the address checked as typed, the recent links (removed, cleared), a link played;
 //   · Servers: the Files connections listed (connected / offline), one browsed (sorted, folders first), a video played
 //     from its local stream (remoteStreamUrl — not fetched first); a WebDAV server edited in place (anonymous, HTTPS);
 //     the Jellyfin cast switch;
@@ -59,7 +60,7 @@ function phoneInit(o) {
     await p.waitForSelector('.pl-row', { timeout: 15000 });
     const rows = await p.$$eval('.pl-row b', (e) => e.map((x) => x.textContent));
     check('playlists: Recently added and Most played kept for you', rows.includes('Recently added') && rows.includes('Most played'), rows);
-    check('playlists: a Playlists chip among the tabs, on', (await p.textContent('.videos-body .filter-chips .chip.on')).includes('Playlists'));
+    check('playlists: a Playlists chip among the tabs, on', (await p.textContent('.videos-view .filter-chips .chip.on')).includes('Playlists'));
     await p.click('.pl-row[data-pl="auto:most"] .plain'); await p.waitForSelector('.video-row');
     const most = await p.$$eval('.video-row b', (e) => e.map((x) => x.textContent));
     check('Most played: most first, with its count', most[0] === 'Film A.mkv' && /Played 4×/.test(await p.textContent('.video-row')), most);
@@ -92,19 +93,56 @@ function phoneInit(o) {
     await p.waitForSelector('.pl-groups .chip', { timeout: 8000 });
     const chips = await p.$$eval('.pl-groups .chip', (e) => e.map((x) => x.textContent));
     check('M3U: read from its address, its groups as chips', chips.join() === 'All,News,Films', chips);
-    await p.click('.pl-groups .chip:has-text("News")'); const news = await p.$$eval('.videos-list .video-row b', (e) => e.map((x) => x.textContent));
+    await p.click('.pl-groups .chip:has-text("News")'); const news = await p.$$eval('.m3u-list .video-row b', (e) => e.map((x) => x.textContent));
     check('M3U: a group picked shows its channels', news.join() === 'News One,News Two', news);
     await shot(p, 'playlist-m3u-en-390x844');
     await p.click('.videos-crumb .icon-btn'); await p.waitForSelector('.pl-row'); await shot(p, 'playlists-en-390x844');
     await p.setViewportSize({ width: 844, height: 390 }); await shot(p, 'playlists-en-844x390'); await p.setViewportSize({ width: 390, height: 844 });
     /* «Play a link» */
-    await p.click('.topbar .icon-btn[aria-label="Play a link"]'); await p.waitForSelector('.pl-link-in');
+    await p.click('.topbar [data-icon="more"]'); await p.click('.sheet .dest-row[data-act="link"]'); await p.waitForSelector('.pl-link-in');
     await p.fill('.pl-link-in', 'not a link'); check('link: a wrong one marked, Play off', await p.isVisible('.pl-link-mark.bad') && await p.isDisabled('.sheet .btn.primary:has-text("Play")'));
     await p.fill('.pl-link-in', 'rtsp://cam.local:554/stream1'); check('link: an rtsp one accepted', await p.isVisible('.pl-link-mark.ok') && !(await p.isDisabled('.sheet .btn.primary:has-text("Play")')));
     await shot(p, 'play-link-en-390x844');
-    await p.click('.sheet .btn.primary:has-text("Play")'); await p.waitForTimeout(600);
+    await p.fill('.pl-link-in', 'https://www.youtube.com/watch?v=AAAAAAAAAAA');
+    check('link: a YouTube page has no tick and is offered as a download', !(await p.$('.pl-link-mark.ok, .pl-link-mark.bad')) && !(await p.$('.sheet .btn.primary:has-text("Play")')) && await p.isEnabled('.sheet .btn.primary:has-text("Download")') && /video page/.test(await p.textContent('.pl-link-note')));
+    await shot(p, 'play-link-page-en-390x844');
+    await p.click('.sheet .btn.primary:has-text("Download")'); await p.waitForSelector('.add-sheet .add-input');
+    check('link: it goes to the download card, not to the player or the links played', (await p.inputValue('.add-sheet .add-input')) === 'https://www.youtube.com/watch?v=AAAAAAAAAAA' && !(await p.$('.kt-player')) && !(await p.evaluate(() => localStorage.getItem('kt.videos.links') || '')).includes('youtube'));
+    await p.keyboard.press('Escape'); await p.waitForSelector('.add-sheet', { state: 'detached' });
+    // (The box opened again: from the bar's own button, or from its ⋯ where the button is kept in there.)
+    if (await p.$('.topbar .icon-btn[aria-label="Play a link"]')) await p.click('.topbar .icon-btn[aria-label="Play a link"]'); else { await p.click('.topbar [data-icon="more"]'); await p.click('.sheet .dest-row[data-act="link"]'); }
+    await p.fill('.pl-link-in', 'rtsp://cam.local:554/stream1');
+    await p.click('.sheet .btn.primary:has-text("Play")'); await p.waitForSelector('.kt-player', { timeout: 10000 }).catch(() => undefined);
     check('link: played (the player open) and kept as the first recent link', !!(await p.$('.kt-player')) && (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.videos.links'))[0])) === 'rtsp://cam.local:554/stream1');
     await ctx.close();
+  }
+  /* ---------- several chosen, and added to a playlist ---------- */
+  {
+    const { ctx, p } = await phone({ lang: 'en', tab: 'phone', route: '/' });
+    await p.evaluate(() => { const n = Date.now(); localStorage.setItem('kt.videos.lib', JSON.stringify({ view: 'all' })); localStorage.setItem('kt.playlists', JSON.stringify([{ id: 'w', name: 'Weekend', kind: 'user', created: n, updated: n, items: [{ path: '/sdcard/Movies/Film A.mkv', name: 'Film A.mkv', added: n }] }])); location.hash = '#/videos?tab=phone'; });
+    await p.waitForSelector('.video-row >> nth=2', { timeout: 15000 });
+    const hold = async (i) => { const b = await p.locator('.video-row b').nth(i).boundingBox(); await p.mouse.move(b.x + 20, b.y + 8); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up(); await p.waitForTimeout(100); };
+    const count = () => p.$eval('.vl-selbar', (e) => (e.hidden ? '' : e.querySelector('.vl-selcount').textContent)); const says = async (re) => { await p.waitForFunction((r) => [...document.querySelectorAll('.toast')].some((x) => new RegExp(r).test(x.textContent)), re, { timeout: 5000 }).catch(() => undefined); return p.$$eval('.toast', (e) => e.map((x) => x.textContent).join(' | ')); };
+    await hold(0); const c1 = await count(); await hold(2); const c3 = await count();
+    check('two holds choose everything between', c1 === '1 of 3' && c3 === '3 of 3', [c1, c3]);
+    await p.locator('.video-row b').nth(1).click(); const c2 = await count(); await hold(2); check('a tap takes one off, and the next run starts there', c2 === '2 of 3' && (await count()) === '3 of 3', [c2, await count()]);
+    check('«Add to playlist» stands beside Play', (await p.$$eval('.vl-selbtn', (e) => e.slice(0, 2).map((x) => x.textContent))).join() === 'Play,Add to playlist'); await shot(p, 'choose-many-en-390x844');
+    await p.click('.vl-selbtn[aria-label="Add to playlist"]'); await p.waitForSelector('.pl-add-row'); await p.keyboard.press('Escape'); await p.waitForSelector('.pl-add-row', { state: 'detached' }); check('its sheet closed: the choice stays', (await count()) === '3 of 3');
+    await p.click('.vl-selbtn[aria-label="Add to playlist"]'); await p.click('.pl-add-row:has-text("Weekend")');
+    const said = await says('2 added to Weekend, 1 already there'); check('all of them added, and what was there already said', /2 added to Weekend, 1 already there/.test(said), said);
+    check('the choice closed; the playlist in the order shown', (await count()) === '' && (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.playlists'))[0].items.map((x) => x.name).join())) === 'Film A.mkv,clip.mp4,Film B.mp4');
+    await p.evaluate(() => { location.hash = '#/videos?tab=recent'; }); await p.waitForSelector('.vl-recent-folders'); await hold(0); await hold(1); check('Recent: two holds as well', (await count()) === '2 of 2', await count());
+    await p.click('.vl-selbtn[aria-label="Add to playlist"]'); await p.click('.pl-add-row:has-text("Weekend")'); const said2 = await says('All 2 are already'); check('Recent: added from there too', /All 2 are already in Weekend/.test(said2) && (await count()) === '', said2);
+    await ctx.close();
+    // (A computer: the same list with a mouse.)
+    const pc = await br.newContext({ viewport: { width: 1440, height: 900 } }); const q = await pc.newPage(); q.on('pageerror', (e) => errors.push(e.message));
+    await pc.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' })); await q.addInitScript(phoneInit, { lang: 'en', tab: 'phone' }); await q.addInitScript(() => localStorage.setItem('kt.videos.lib', JSON.stringify({ view: 'all' })));
+    await q.goto(base + '#/videos?tab=phone'); await q.waitForSelector('.video-row >> nth=2', { timeout: 15000 });
+    const on = () => q.$$eval('.video-row', (e) => e.map((x) => (x.classList.contains('sel') ? 1 : 0)).join('')); const row = (i) => q.locator('.video-row b').nth(i);
+    await row(1).click({ modifiers: ['Control'] }); const a = await on(); await row(2).click({ modifiers: ['Shift'] }); const b = await on(); await row(0).click({ modifiers: ['Shift'] }); const d = await on();
+    check('computer: Ctrl+click one, Shift+click the run from it', a === '010' && b === '011' && d === '110' && !(await q.$('.kt-player')), [a, b, d]);
+    await q.keyboard.press('Escape'); await q.waitForTimeout(200); await row(1).click({ button: 'right' }); check('computer: the right-click menu as before', (await on()) === '000' && await q.isVisible('.dest-row:has-text("Add to playlist")'), await on());
+    await pc.close();
   }
   /* ---------- «Play a link» recent list; Arabic ---------- */
   for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
@@ -113,7 +151,7 @@ function phoneInit(o) {
     await p.waitForSelector('.pl-row', { timeout: 15000 });
     check(`ar ${vp.width}: right to left`, (await p.getAttribute('html', 'dir')) === 'rtl');
     await shot(p, `playlists-ar-${vp.width}x${vp.height}`);
-    await p.click('.topbar .icon-btn >> nth=0'); await p.waitForSelector('.pl-recent-row');
+    await p.click('.topbar [data-icon="more"]'); await p.click('.sheet .dest-row[data-act="link"]'); await p.waitForSelector('.pl-recent-row');
     await shot(p, `play-link-ar-${vp.width}x${vp.height}`);
     if (vp.width === 390) {
       check('links: the recent ones listed', (await p.$$('.pl-recent-row')).length === 2);
@@ -152,7 +190,7 @@ function phoneInit(o) {
       const calls = await p.evaluate(() => window.__calls.filter((c) => Array.isArray(c) && c[0] === 'stream').map((c) => c[2]));
       check('network video: streamed from the local stream (not fetched first)', calls.includes('/Media/a film.mp4') && !(await p.evaluate(() => window.__calls.includes('fetch'))), calls);
       // (A WebDAV server edited in place: anonymous, no HTTPS.)
-      await p.evaluate(() => document.querySelector('.kt-player')?.dispatchEvent(new Event('kt-close'))); await p.waitForSelector('.kt-player', { state: 'detached', timeout: 5000 }).catch(() => undefined);
+      await p.waitForFunction(() => { const k = document.querySelector('.kt-player'); k?.dispatchEvent(new Event('kt-close')); return !k; }, null, { polling: 300, timeout: 10000 }).catch(() => undefined);
       await p.evaluate(() => { location.hash = '#/videos?tab=servers'; }); await p.waitForSelector('.video-folder .icon-btn[aria-label="More"]');
       await p.click('.video-folder:has-text("Home NAS") .icon-btn'); await p.click('.sheet .dest-row:has-text("Edit")');
       await p.waitForSelector('[data-sw="srv-anon"]'); await shot(p, 'server-edit-en-390x844');

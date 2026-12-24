@@ -67,7 +67,7 @@ function fake({ lang, mode }) {
     check('its title', (await p.textContent('.bat-sys h3')) === (AR ? 'النظام على شريط المهام' : 'System on the taskbar'));
     let r = await rows(p);
     check('seven values, each a switch, all off by default and waiting for the background', r.length === 7 && r.every((x) => !x.on && x.dis && x.role === 'switch'), r);
-    check('… the reason said', (await p.textContent('.bat-sys > .hint')) === (AR ? 'يقتضي تشغيلَ «مواصلة العمل في الخلفية».' : 'Needs «Keep running in the background».'));
+    check('… the reason said', (await p.textContent('.bat-sys > .hint')) === (AR ? 'يحتاج إلى تفعيل «مواصلة العمل في الخلفية».' : 'Needs «Keep running in the background».'));
     check('… its pickers wait too', await p.$$eval('.bat-sys .pick-btn', (b) => b.length === 10 && b.every((x) => x.disabled)));
     await p.click('.bat-bg [data-row="background"]'); await p.waitForTimeout(250);
     await p.waitForFunction(() => !/…/.test(document.querySelector('.bat-sys [data-metric="cpu"] small')?.textContent || '…'));
@@ -92,12 +92,12 @@ function fake({ lang, mode }) {
     await p.click('.bat-sys [data-row="sys-drive"]'); await p.waitForTimeout(200);
     check('a value turned on later joins in its row\'s place', JSON.stringify((await last(p)).sysOn) === JSON.stringify(['ram', 'cpu', 'drive']));
     // The pickers.
-    check('every 2 s by default', (await p.textContent('[data-name="sysEvery"]')) === (AR ? 'كلَّ ثانيتين' : 'Every 2 seconds'));
+    check('every 2 s by default', (await p.textContent('[data-name="sysEvery"]')) === (AR ? 'كل ثانيتين' : 'Every 2 seconds'));
     await p.click('[data-name="sysEvery"]'); await p.waitForSelector('.sheet .dest-row');
     check('1, 2 or 5 seconds', (await p.$$('.sheet .dest-row')).length === 3);
     await p.click('.sheet .dest-row:nth-child(3)'); await p.waitForTimeout(250);
     check('5 s kept', (await last(p)).sysEvery === 5);
-    check('a click opens Task Manager by default', (await p.textContent('[data-name="sysClick"]')) === (AR ? 'يفتح مدير المهام' : 'Opens Task Manager'));
+    check('a click opens Task Manager by default', (await p.textContent('[data-name="sysClick"]')) === (AR ? 'فتح مدير المهام' : 'Opens Task Manager'));
     await p.click('[data-name="sysClick"]'); await p.waitForSelector('.sheet .dest-row');
     check('Task Manager, Tools or nothing', (await p.$$('.sheet .dest-row')).length === 3);
     await p.click('.sheet .dest-row:nth-child(3)'); await p.waitForTimeout(250);
@@ -140,16 +140,16 @@ function fake({ lang, mode }) {
     await p.waitForSelector('.bat-sys');
     await p.waitForFunction(() => !/…/.test(document.querySelector('.bat-sys [data-metric="cpu"] small')?.textContent || '…'));
     const r = await rows(p); const hint = (id) => r.find((x) => x.id === id).hint;
-    check('the CPU temperature: Windows gives none without a driver, Tools installs none', hint('cpuTemp') === (AR ? 'لا يُعطيه ويندوز هنا إلا بتعريفٍ، والأدوات لا تُثبِّت تعريفًا؛ فلا يظهر له شيء.' : 'Windows does not give it here without a driver, and Tools installs none; nothing is shown for it.'), hint('cpuTemp'));
-    check('no graphics card: said for its three values', ['gpu', 'gpuTemp', 'vram'].every((id) => hint(id) === (AR ? 'لم تُوجَد بطاقةُ رسوميات، فلا يظهر لها شيء.' : 'No graphics card found; nothing is shown for it.')) && !(await p.$('.bat-sys-gpu')), r.map((x) => x.hint));
-    check('the drive: said', hint('drive') === (AR ? 'لا يُبلِغ قرصُ النظام برنامجًا عاديًّا بحرارته، فلا يظهر له شيء.' : 'The system drive does not report its temperature to an ordinary program; nothing is shown for it.'));
+    check('the CPU temperature: Windows gives none without a driver, Tools installs none', hint('cpuTemp') === (AR ? 'لا يوفر ويندوز هذه القيمة هنا إلا بتثبيت برنامج تشغيل (driver)، والتطبيق لا يثبّت أي برنامج تشغيل، لذلك لن تظهر.' : 'Windows does not give it here without a driver, and Tools installs none; nothing is shown for it.'), hint('cpuTemp'));
+    check('no graphics card: said for its three values', ['gpu', 'gpuTemp', 'vram'].every((id) => hint(id) === (AR ? 'لم يتم العثور على بطاقة رسومات، لذلك لن تظهر.' : 'No graphics card found; nothing is shown for it.')) && !(await p.$('.bat-sys-gpu')), r.map((x) => x.hint));
+    check('the drive: said', hint('drive') === (AR ? 'قرص النظام لا يتيح حرارته للبرامج العادية، لذلك لن تظهر.' : 'The system drive does not report its temperature to an ordinary program; nothing is shown for it.'));
     check('memory still read', hint('ram') === (AR ? 'الآن: 48٪' : 'Now: 48%'));
     await ctx.close();
   }
   {
     const { ctx, p } = await open('linux');
     await p.waitForSelector('.bat-sys');
-    check('Linux: «Windows only for now», nothing else', (await p.textContent('.bat-sys [data-state="notWindows"]')) === (AR ? 'على ويندوز وحده في الوقت الحاضر.' : 'Windows only for now.') && !(await p.$('.bat-sys input, .bat-sys button')));
+    check('Linux: «Windows only for now», nothing else', (await p.textContent('.bat-sys [data-state="notWindows"]')) === (AR ? 'على ويندوز فقط حاليًا.' : 'Windows only for now.') && !(await p.$('.bat-sys input, .bat-sys button')));
     check('… and no look asked', !(await calls(p)).some((c) => c[0] === 'probe'));
     await ctx.close();
   }
@@ -157,7 +157,7 @@ function fake({ lang, mode }) {
     // (An OS the shell did not name: not taken for Windows — the same calm line, nothing to switch.)
     const { ctx, p } = await open('unknown');
     await p.waitForSelector('.bat-sys');
-    check('unknown OS: «Windows only for now», nothing else', (await p.textContent('.bat-sys [data-state="notWindows"]')) === (AR ? 'على ويندوز وحده في الوقت الحاضر.' : 'Windows only for now.') && !(await p.$('.bat-sys input, .bat-sys button')));
+    check('unknown OS: «Windows only for now», nothing else', (await p.textContent('.bat-sys [data-state="notWindows"]')) === (AR ? 'على ويندوز فقط حاليًا.' : 'Windows only for now.') && !(await p.$('.bat-sys input, .bat-sys button')));
     check('… and no look asked (unknown OS)', !(await calls(p)).some((c) => c[0] === 'probe'));
     await ctx.close();
   }

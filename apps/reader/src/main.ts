@@ -74,7 +74,7 @@ function restore(view: HTMLElement, s: ViewState): void {
   requestAnimationFrame(step);
 }
 
-function mount(route: Route, keepSheets = false): void {
+function mount(route: Route, keepSheets = false, inPlace = false): void {
   const key = JSON.stringify(route);
   if (key === currentKey && current) return;
   // (The reader left — for another screen, or another book: why, for the Performance page.)
@@ -99,7 +99,7 @@ function mount(route: Route, keepSheets = false): void {
   app.appendChild(current);
   window.scrollTo(0, 0);
   currentPath = location.hash.replace(/^#/, '') || '/';
-  const kept = lastMove() === 'pop' && route.name !== 'read' ? states.get(currentPath) : undefined;
+  const kept = (inPlace || lastMove() === 'pop') && route.name !== 'read' ? states.get(currentPath) : undefined;
   if (kept) { const view = current; const ready = (view as HTMLElement & { ready?: Promise<void> }).ready; if (ready) void ready.then(() => { if (view.isConnected) restore(view, kept); }); else restore(view, kept); }
 }
 
@@ -164,7 +164,8 @@ if ((window as unknown as { kurokawaHandover?: { find?: unknown } }).kurokawaHan
     snapshot: () => ho().then((m) => m.profileSnapshot()), atStart: () => hs().then((m) => m.handoverAtStart()) }) });
 }
 onSettingsChange((s) => applyChrome(s));
-onLangChange(() => { currentKey = ''; mount(parseRoute()); });
+// (The same view in the new language, digits or direction: where it was scrolled, its open sections still open.)
+onLangChange(() => { currentKey = ''; mount(parseRoute(), false, true); });
 onRoute(mount);
 const route0 = parseRoute();
 const handed = isHandedFile(launch);

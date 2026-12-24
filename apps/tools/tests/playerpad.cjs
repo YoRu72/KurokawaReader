@@ -59,10 +59,10 @@ const serve = () => http.createServer((req, res) => {
   await p.mouse.click(10, 10); await p.waitForTimeout(300);
   check('a tap outside a sheet closes it, over the player too', !(await p.$('.sheet')));
   // (A phone: the floating window is in the tools grid — the button row became the other player's.)
-  const pipBtn = await p.evaluate(async () => { document.querySelector('.kt-player [data-icon="grid"]').click(); await new Promise((r) => setTimeout(r, 400)); return !!document.querySelector('.sheet [data-tool="pip"]'); });
+  const pipBtn = await p.evaluate(() => { document.querySelector('.kt-player [data-icon="grid"]').click(); }).then(() => p.waitForSelector('.sheet [data-tool="pip"]', { timeout: 5000 })).then(() => true, () => false);
   await p.evaluate(() => document.querySelector('.sheet [data-tool="pip"]')?.click()); await p.waitForTimeout(200);
-  const pip = await p.evaluate(() => window.__pip);
-  check('the floating window button is there on Android, asking with the video\'s shape', pipBtn && !!pip && pip.w === 320 && pip.h === 180);
+  const pip = await p.waitForFunction(() => window.__pip, null, { timeout: 5000 }).then((x) => x.jsonValue(), () => null);
+  check('the floating window button is there on Android, asking with the video\'s shape and its place on the screen', pipBtn && !!pip && Math.abs(pip.w / pip.h - 320 / 180) < 0.01 && pip.rw > 0 && Math.abs(pip.rw / pip.rh - 320 / 180) < 0.02, pip);
   check('…with its buttons (back, play or pause, on) and the playing state', !!pip && pip.actions === true && typeof pip.playing === 'boolean', pip);
   { // (A11) the window's buttons, while it floats: on 10 s, back 10 s, play or pause
     const tt = () => p.evaluate(() => document.querySelector('.kt-video').currentTime);

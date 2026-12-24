@@ -12,6 +12,8 @@ import { fmtTime } from './source';
 import * as KT from './keyTable';
 import { nextRepeat, repeatKey, type PlayerApi } from './core';
 import { openMenu } from './menu/host';
+import { menuCards } from '../views/menuCards';
+import { groupTools } from './toolGroups';
 import { skipPrefs } from './skipPrefs';
 import { customIcon, iconImg } from './iconStore';
 import { barIds, nextCycleSpeed } from './layout';
@@ -75,15 +77,17 @@ export function toolControls(api: PlayerApi): Control[] {
         run: () => { api.abPress(); const m = api.abMarks(); if (m.a === null && m.b === null) { if (!api.markerOn()) api.toggleAbStrip(false); } else if (!api.abStripOn()) api.toggleAbStrip(true); } } },
     // (Intros, recaps, credits, previews skipped by themselves — a switch each —; lit while any is.)
     { id: 'autoskip', icon: 'fastForward', label: t('toolAutoSkip'), run: () => void import('./quick').then((q) => q.autoSkipMenu(api, anchor('autoskip'), () => api.redraw())), on: () => SKIP_KINDS.some((k) => skipPrefs().mode[k] === 'auto') },
+    // («Skip silences» — silence.ts —: a tap turns it on or off, a hold opens its choices.)
+    { id: 'silence', icon: 'audioWave', label: t('skipSilence'), run: () => api.silence(), on: () => getPrefs().skipSilence, hold: () => api.sheet('audio') },
     // (Windows, a computer's mpv: HDR to SDR, RTX Video HDR, RTX Super Resolution.)
     { id: 'rtx', icon: 'brightness', label: t('toolRtx'), run: () => void import('./quick').then((q) => q.rtxMenu(api, anchor('rtx'), () => api.reload())), show: () => { const os = (window.kurokawaTools as unknown as { os?: string } | undefined)?.os ?? ''; return !!api.mpv && nativePlatformIs('desktop') && (os === 'windows' || os === 'win32'); } },
     { id: 'skip', icon: 'skipFwd', label: t('toolCustomSkip'), run: () => api.seekBy(getPrefs().skipAmount), barHold: () => api.sheet('skipLen'), hold: () => api.sheet('skipLen'), chip: { text: () => `+${localDigits(getPrefs().skipAmount)}`, title: t('skipAhead') } },
     { id: 'background', icon: 'headphones', label: t('backgroundPlay'), run: () => { pref('backgroundPlay'); api.flash(getPrefs().backgroundPlay ? t('backgroundOn') : t('backgroundOff')); api.redraw(); }, on: () => getPrefs().backgroundPlay, hold: () => api.backgroundNow(),
       // (C26, REX Player's: held, on in the mini bar.)
       barHold: () => api.mini() },
-    // (C26) The video on in a mini bar while the app is browsed (a phone).
-    { id: 'mini', icon: 'mini', label: t('mpMini'), run: () => api.mini(), show: () => !document.documentElement.classList.contains('pc') },
-    { id: 'ambient', icon: 'ambience', label: t('ambientMode'), run: () => { pref('ambient'); api.ambientTick(); api.redraw(); }, on: () => getPrefs().ambient },
+    // (C26) The video on in a mini bar while the app is browsed — on a computer the picture itself, in the corner.
+    { id: 'mini', icon: 'miniPlayer', label: t('mpMini'), run: () => api.mini(), show: () => api.canMini() },
+    { id: 'ambient', icon: 'ambience', label: t('ambientMode'), run: () => { pref('ambient'); api.ambientTick(); api.redraw(); }, on: () => getPrefs().ambient, show: () => !api.mpv },   // (Drawn from the page's own video: mpv's picture is not in the page.)
     { id: 'sleep', icon: 'timer', label: t('sleepTimer'), run: () => api.sheet('sleep'), on: () => api.sleepOn() },
     { id: 'quality', icon: 'hq', label: t('toolQuality'), run: () => api.sheet('quality') },
     { id: 'cut', icon: 'scissors', label: t('toolCut'), run: () => api.sheet('cut'), keyId: 'clipMark' },
@@ -147,7 +151,7 @@ export interface Controls {
   button(x: Control, withLabel?: boolean, iconOnly?: boolean): HTMLElement;
   /** A chip's text and state drawn again. */
   paint(id: string): void;
-  toolsSheet(): void; layoutSheet(): void;
+  toolsSheet(at?: Event): void; layoutSheet(): void;
 }
 
 export function makeControls(api: PlayerApi): Controls {
@@ -183,11 +187,13 @@ export function makeControls(api: PlayerApi): Controls {
     if (iconOnly && x.chip && !withLabel) { iconChips.set(x.id, b); paint(x.id); }
     return b;
   };
-  /** The grid of every tool, as another player's legend shows them; and the bar's layout, chosen there. */
-  function toolsSheet() {
-    const sh = openMenu(t('playerTools'));
-    sh.body.append(h('div', { class: 'kt-tool-grid' }, ...here().map((x) => { const b = button(x, true); b.addEventListener('click', () => sh.close()); return b; })),
-      h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); if (document.documentElement.classList.contains('pc')) layoutSheet(); else api.editLayout(); } }, icon('layout'), t('playerLayout'))));
+  /** Every tool, as tiles under the heading each belongs to (toolGroups.ts), those that are on lit; and the bar's layout,
+   *  chosen there. At its button on a computer. */
+  function toolsSheet(at?: Event) {
+    const sh = openMenu(t('playerTools'), { id: 'tools', size: 'tall', at }); sh.el.classList.add('kt-tools-menu'); const M = menuCards(sh);
+    const names = { playback: t('mgPlayback'), picture: t('videoSection'), sound: t('mgSound'), marks: t('mgMarks'), file: t('mgFile') };
+    for (const [g, xs] of groupTools(here())) M.card(names[g], g).put(h('div', { class: 'kt-tool-grid' }, ...xs.map((x) => { const b = button(x, true); b.addEventListener('click', () => sh.close()); return b; })));
+    M.card().row('layout', t('playerLayout'), () => { if (isPc()) layoutSheet(); else api.editLayout(); }, { cls: 'kt-tools-layout' });
   }
   /** The player's buttons where the reader wants them: each tool on the bottom bar, the top bar or neither, in the
    *  order chosen (the grid of every tool stays a tap away). */

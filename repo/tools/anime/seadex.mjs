@@ -1,5 +1,5 @@
-// SeaDex (releases.moe): the community's best releases of a show, as batches — the Hayase source interface.
-const API = 'https://releases.moe/api/collections/entries/records';
+// SeaDex (seadex.moe): the community's best releases of a show, as batches — the Hayase source interface.
+const API = 'https://seadex.moe/api/collections/entries/records';
 async function entries(q) {
   const r = await q.fetch(`${API}?filter=alID%3D%22${q.anilistId}%22&expand=trs`); if (!r.ok) throw new Error(`SeaDex: HTTP ${r.status}`);
   const j = await r.json(); const out = [];

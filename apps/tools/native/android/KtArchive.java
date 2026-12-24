@@ -358,8 +358,7 @@ public final class KtArchive {
         try (OutputStream os = new BufferedOutputStream(new FileOutputStream(part), 1 << 16)) { int r; while ((r = in.read(buf)) > 0) { if (pr.stopped()) throw new IOException("stopped"); os.write(buf, 0, r); crc.update(buf, 0, r); n += r; if (limit >= 0 && n > limit) throw new IOException("sizeExceeded " + out.getName()); if (n >= next) { next += STREAM_CHECK; File dir = part.getAbsoluteFile().getParentFile(); if (dir != null && dir.getUsableSpace() < STREAM_KEEP_FREE) throw new IOException("noSpace"); } } }
         catch (IOException e) { part.delete(); throw e; }
         if (crcWant >= 0 && crc.getValue() != crcWant) { part.delete(); throw new IOException("crcMismatch " + out.getName()); }
-        if (out.exists() && !out.delete()) throw new IOException("cannotReplace " + out);
-        if (!part.renameTo(out)) throw new IOException("cannotRename " + out);
+        if (!KtFileJobs.putInPlace(part, out)) throw new IOException((out.exists() ? "cannotReplace " : "cannotRename ") + out);
         return n;
     }
     static int extractZip(File f, File dest, Options o, Progress pr) throws Exception {
@@ -684,7 +683,7 @@ public final class KtArchive {
                 pr.on(done, total, name);
                 File part = new File(out.getPath() + KtNameSafe.TEMP_SUFFIX);
                 try (OutputStream os = new BufferedOutputStream(new FileOutputStream(part), 1 << 16)) { a.extractFile(h, os); }
-                if (out.exists() && !out.delete()) throw new IOException("cannotReplace"); if (!part.renameTo(out)) throw new IOException("cannotRename");
+                if (!KtFileJobs.putInPlace(part, out)) throw new IOException(out.exists() ? "cannotReplace" : "cannotRename");
                 done += h.getFullUnpackSize(); n++;
             }
         }
@@ -745,7 +744,7 @@ public final class KtArchive {
                 z.closeEntry(); n++;
             }
         }
-        if (out.exists() && !out.delete()) throw new IOException("cannotReplace"); if (!part.renameTo(out)) throw new IOException("cannotRename");
+        if (!KtFileJobs.putInPlace(part, out)) throw new IOException(out.exists() ? "cannotReplace" : "cannotRename");
         pr.on(total, total, ""); return n;
     }
     /** What to make: the format (zip, 7z, tar, tar.gz, tar.xz), how hard to squeeze (0–9), a password (zip: AES-256 through zip4j; the others have none), the sources deleted after. */
@@ -840,7 +839,7 @@ public final class KtArchive {
             if (o.deleteAfter) for (File in : inputs) deleteTree(in);
             pr.on(total, total, ""); return n;
         }
-        if (out.exists() && !out.delete()) throw new IOException("cannotReplace"); if (!part.renameTo(out)) throw new IOException("cannotRename");
+        if (!KtFileJobs.putInPlace(part, out)) throw new IOException(out.exists() ? "cannotReplace" : "cannotRename");
         if (o.deleteAfter) for (File in : inputs) deleteTree(in);
         pr.on(total, total, ""); return n;
     }

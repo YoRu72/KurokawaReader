@@ -46,7 +46,7 @@ export interface Manifest {
 }
 export const BACKUP_VERSION = 2;
 
-const LOCAL_KEYS = ['kr.lang', 'kr.dir', 'kr.sort', 'kr.translateTo'];
+const LOCAL_KEYS = ['kr.lang', 'kr.dir', 'kr.sort', 'kr.translateTo', 'kr.fontFind', 'kr.fontChoices'];
 /** The largest app icon a backup carries (characters of its data URL: about 2.2 MB of PNG; the app's own crop makes
  *  a 512 px PNG of a few hundred kilobytes). */
 export const ICON_CAP = 3 * 1024 * 1024;
@@ -123,14 +123,16 @@ export async function backupNotes(): Promise<void> {
   await shareFile(new Blob([JSON.stringify(m, null, 1)], { type: 'application/json' }), `KurokawaReader-backup-${stamp()}.json`, t('backup'));
 }
 
-export async function backupFull(onProgress?: (done: number, total: number) => void): Promise<void> {
+/** (Resolves with the titles of the linked books whose files are gone from where they were: in the backup without them.) */
+export async function backupFull(onProgress?: (done: number, total: number) => void): Promise<string[]> {
   const m = await manifest(true);
   const zip = new JSZip();
   zip.file('kurokawa-backup.json', JSON.stringify(m, null, 1));
   const books = await db.allBooks();
-  let i = 0;
+  let i = 0; const leftOut: string[] = [];
   for (const b of books) {
     const file = await db.getFile(b.id);
+    if (!file && b.source) leftOut.push(b.title);
     if (file) zip.file(`books/${b.id}/${b.fileName}`, file);
     if (b.cover) zip.file(`books/${b.id}/cover`, b.cover);
     // (Its translations: made chapter by chapter, by a paid service at times — kept with the book.)
@@ -141,6 +143,7 @@ export async function backupFull(onProgress?: (done: number, total: number) => v
   for (const f of m.fonts) { const blob = await db.getFile(`font:${f.id}`); if (blob) zip.file(`fonts/${f.id}`, blob); }
   const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
   await shareFile(blob, `KurokawaReader-full-backup-${stamp()}.zip`, t('backup'));
+  return leftOut;
 }
 
 /* ---------- automatic backups (Mihon's): the notes backup made every few days, the last few kept ---------- */

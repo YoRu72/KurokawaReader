@@ -29,13 +29,17 @@ export interface WatchTarget {
   parentId: string; type: string; videoId: string; season?: number; episode?: number;
   meta: Task['meta'];
   /** A torrent started with the app's own watcher. */
-  torrent: (r: TorrentResult, startup?: Startup) => Promise<void>;
+  torrent: (r: TorrentResult, startup?: Startup, /** The torrent has no file of the episode. */ lacks?: () => void) => Promise<void>;
   /** The list to choose from (nothing picked, or «Another stream»). */
   list: () => void;
   /** Picking by itself is off: the app's own «Watch now». */
   plain: () => Promise<void>;
   /** Played on from the previous episode (the next-episode rules — src/streams/nextUp.ts). */
   next?: boolean;
+  /** The episode's file in a torrent's (−1: not in it), and whether a download holds it whole (./batch.ts). */
+  fileOf?: (x: Task) => number; here?: () => Promise<boolean>;
+  /** Not from the batch in use: it lacks the episode, or another source was asked for. */
+  fresh?: boolean;
   /** Started by the card's countdown: the picked stream announced with 3-2-1 first; any input cancels (the list). */
   countdown?: boolean;
 }
@@ -73,6 +77,8 @@ export async function waitForPick(s: Session, ctx: PickCtx, p: PickPrefs = ctx.p
 
 /** «Watch now» for a target: the last link, the pick, or the list. */
 export async function watchAuto(w: WatchTarget): Promise<void> {
+  // (The batch the show's last episode was streamed from first — ./batch.ts —, whatever the settings pick.)
+  if (!w.fresh && await (await import('./batch')).goOnInBatch(w)) return;
   // (The next episode played on: «I choose» with next-episode playing or the release group becomes «the first stream»,
   // for the pick and for failing over alike.)
   const prefs = w.next ? effectivePrefs(pickPrefs(), true) : pickPrefs(); const key = lastKeyFor(w);
@@ -110,7 +116,7 @@ export async function play(w: WatchTarget, s: StreamItem, prefs: PickPrefs = pic
   // (Kept without the services' cache answers: by the time it is played again they are asked afresh. Kept once the
   // player shows its picture — a stream that never starts is not reused —; at once for the outside player, which
   // says nothing back.)
-  const key = lastKeyFor(w); const keep = () => { saveLastLink(key, { ...s, cached: {} }); if (s.bingeGroup) saveBinge(w.parentId, s); };
+  const key = lastKeyFor(w); const keep = () => { saveLastLink(key, { ...s, cached: {} }); if (s.bingeGroup) saveBinge(w.parentId, s); void import('./batch').then((B) => B.noteStream(w, s)); };
   if (external()) { onStreamStarted(null); keep(); } else onStreamStarted(keep);
   let run = o.run; const active = o.auto && fallbackActive(prefs, external());
   if (active && !run) { run = new FallbackRun(prefs.streamAutoPlayFallbackMaxSources); run.mark(s, false); }
@@ -165,7 +171,7 @@ async function playHash(w: WatchTarget, s: StreamItem, startup?: Startup): Promi
     if (r?.ok) {
       // (The link failing to start is let go, so the next try asks the service again.)
       const up: Startup | undefined = startup && { ms: startup.ms, stub: startup.stub, fail: (why) => { R.dropPrepared(s, r.via, hint); return startup.fail(why); } };
-      await playUrl(w, { ...s, url: r.data.url, headers: undefined, filename: r.data.name, ...(r.data.size ? { videoSize: r.data.size } : {}) }, up, start);
+      await playUrl(w, { ...s, url: r.data.url, headers: undefined, filename: r.data.name, ...(r.data.size ? { videoSize: r.data.size, ...(s.videoSize && s.videoSize !== r.data.size ? { videoHash: undefined } : {}) } : {}) }, up, start);   // (another size: another file than the one the add-on's fingerprint is of)
       return;
     }
     start.close();
@@ -177,7 +183,7 @@ async function playUrl(w: WatchTarget, s: StreamItem, startup?: Startup, opened?
   const { openPlayer } = await import('../views/player'); const { openStart } = await import('../player/starting');
   const headers = s.headers ?? {}; const label = s.filename || s.release.title || w.title;
   const start = opened ?? openStart({ title: w.title, meta: w.meta, onCancel: () => undefined }); start.status(t('streamStarting'));
-  const meta = { ...(w.meta ?? {}), provider: s.sourceName, ...(s.filename ? { filename: s.filename } : {}), ...(s.videoSize ? { videoSize: s.videoSize } : {}) } as Task['meta'];
+  const meta = { ...(w.meta ?? {}), provider: s.sourceName, ...(s.filename ? { filename: s.filename } : {}), ...(s.videoSize ? { videoSize: s.videoSize } : {}), videoHash: s.videoHash } as Task['meta'];
   // (An add-on link that only redirects to the file: followed once here, so the player's seeks skip the add-on.)
   const url = await import('./playRedirect').then((m) => m.resolvePlayRedirect(s.url!, s.headers)).catch(() => s.url!);
   const inAppUrl = async () => { const S = await import('../anime/stream'); return S.playableUrl({ url, type: /\.m3u8(\?|$)/i.test(url) ? 'm3u8' : 'mp4' } as never, headers); };

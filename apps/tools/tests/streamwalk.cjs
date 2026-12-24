@@ -226,6 +226,8 @@ async function hlsPart() {
         if (c === 'background') {
           await open('ok'); await playing(0); const hide = (hd) => p.evaluate((x) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => x }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (x ? 'hidden' : 'visible') }); document.dispatchEvent(new Event('visibilitychange')); }, hd);
           await hide(true); await sleep(3000); await hide(false); const s = await st(); ok('background and back: still there, no error', s.open && !s.sheet && !s.err, s);
+          // (Left, it pauses — playing on in the background is a choice, off at first: tests/playerleave.cjs —, and Play goes on with the same stream.)
+          ok('background and back: paused where it was', s.paused, s); await p.evaluate(() => document.querySelector('.kt-video').play());
           ok('background and back: plays on', await playing(s.t, 10000), await st()); await closePlayer();
         }
         if (c === 'offline') {

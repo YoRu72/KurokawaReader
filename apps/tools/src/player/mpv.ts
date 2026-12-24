@@ -35,7 +35,7 @@ type Plug = {
   /** (Windows) mpv's own window (the separate window) brought to the front. */
   mpvWindowFront?(): Promise<void>;
   /** (Android, Windows) a video in a box of the page: its place, the part shown, whether it shows (mpvBox.ts). */
-  mpvBox?(o: import('./mpvBox').BoxRect): Promise<void>;
+  mpvBox?(o: import('./mpvBox').BoxRect & { /** (Windows) the player's own picture taken into a box, or given back to the page. */ corner?: boolean }): Promise<void>;
   /** (Windows) picture in picture: mpv's window into the shell's floating window, and back. */
   mpvPipEnter?(o: { w: number; h: number }): Promise<void>; mpvPipExit?(o: { show: boolean }): Promise<void>;
   addListener(ev: 'mpv', fn: (e: Ev) => void): Promise<{ remove(): void }>;
@@ -89,6 +89,7 @@ export interface MpvControl {
   timeRate(ms: number): void;
   /** (Windows) whether mpv's picture can go into the floating window; whether it is there now; there or back. */
   canPip(): boolean; inPip(): boolean; pip(on: boolean): Promise<void>;
+  /** (Windows) The picture over the page in the player's small card, the app browsed around it; and back under the page. */ canCorner(): boolean; corner(on: boolean): Promise<void>;
   /** (Windows) mpv plays in a window of its own (the player here is its remote); that window to the front. */
   separate(): boolean; front(): Promise<void>;
 }
@@ -128,6 +129,13 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
   let pipOn = false;
   /** (Windows) mpv in a window of its own: the page stays opaque and sends no rectangle. */
   const sep = !!(opts.pc?.windows && opts.pc.separate);
+  // (Where the picture is: under the page on the player's place, or over it — a box, the player's card in the corner.)
+  let cornerOn = false; let opened = false;
+  const track = async (): Promise<void> => {
+    opened = true; if (closed || rects) return;
+    if (opts.box || cornerOn) { if (!p.mpvBox) return; const card = !opts.box; const B = await import('./mpvBox'); if (closed || rects || (card && !cornerOn)) return; rects = B.trackBox(el, (r) => p.mpvBox!(card ? { ...r, corner: true } : r), () => { if (!card && !paused) set('pause', true); }); }
+    else if (p.mpvRect && !sep) rects = trackRect(el, (r) => p.mpvRect!(r));
+  };
   // (The screen's rate: a mode whose rate is a whole multiple of the video's, asked once the file is loaded; the
   // system's own again when the player closes.)
   let refreshAsked = false; let refreshSet = false;
@@ -247,6 +255,8 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
     onTracks: (fn) => { trackFns.push(fn); },
     timeRate: (ms) => { if (ms === rateNow) return; rateNow = ms; void p.mpvTimeRate?.({ ms }).catch(() => undefined); },
     canPip: () => !!(opts.pc?.windows && !sep && p.mpvPipEnter && p.mpvPipExit), inPip: () => pipOn,
+    canCorner: () => !!(opts.pc?.windows && !sep && !opts.box && p.mpvBox && p.mpvRect),
+    corner: async (on) => { if (on === cornerOn || closed) return; cornerOn = on; rects?.stop(); rects = null; if (!opened) return; if (!on) { const n = { left: 0, top: 0, width: 0, height: 0 }; await p.mpvBox!({ ...n, clipLeft: 0, clipTop: 0, clipWidth: 0, clipHeight: 0, dpr: 1, radius: 0, show: false, corner: false }).catch(() => undefined); } await track(); },
     separate: () => sep, front: () => (p.mpvWindowFront ? p.mpvWindowFront() : Promise.resolve()),
     pip: async (on) => { if (!p.mpvPipEnter || !p.mpvPipExit || on === pipOn) return; if (on) await p.mpvPipEnter({ w: w || 16, h: h || 9 }); else await p.mpvPipExit({ show: false }); },
     close: () => { if (closing) return closing; closed = true; window.clearTimeout(endTimer); if (pipOn) { pipOn = false; document.documentElement.classList.remove('kt-mpv-away'); } sub?.remove(); audioOut?.stop(); audioOut = null; rects?.stop(); rects = null; window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } return (closing = p.mpvClose().catch(() => undefined)); },
@@ -298,8 +308,7 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
     // (The place's rate is mpv's own setting, kept from the last file — the last player hid its controls at 500 ms —: this element's sent.)
     void p.mpvTimeRate?.({ ms: rateNow }).catch(() => undefined);
     // (A box first: a Capacitor plugin answers every name, so «has mpvRect» says nothing on a phone.)
-    if (opts.box) { if (p.mpvBox && !closed && !rects) { const B = await import('./mpvBox'); if (!closed && !rects) rects = B.trackBox(el, (r) => p.mpvBox!(r), () => { if (!paused) set('pause', true); }); } }
-    else if (p.mpvRect && !closed && !rects && !sep) rects = trackRect(el, (r) => p.mpvRect!(r)); }).catch((e) => { error = { code: 4, message: String((e as Error).message ?? e) }; fire('error'); });
+    await track(); }).catch((e) => { error = { code: 4, message: String((e as Error).message ?? e) }; fire('error'); });
   return el as unknown as HTMLVideoElement & { _mpv: MpvControl };
 }
 /** mpv's chapter-list (its JSON text) as the player's chapters, in order: each to the next one's start, the last to

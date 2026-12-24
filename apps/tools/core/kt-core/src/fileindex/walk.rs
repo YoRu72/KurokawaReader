@@ -267,7 +267,21 @@ mod imp {
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+#[cfg(target_os = "android")]
+mod imp {
+    use std::ffi::{c_int, c_uint};
+    extern "C" {
+        fn setpriority(which: c_int, who: c_uint, prio: c_int) -> c_int;
+        fn gettid() -> c_int;
+    }
+    pub fn lower() -> bool {
+        // (Android's THREAD_PRIORITY_BACKGROUND, for this thread alone. Through bionic's own functions only: a raw system
+        // call its filter does not list ends the app, so the disk's priority is left as it is.)
+        unsafe { setpriority(0, gettid() as c_uint, 10) == 0 }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos", target_os = "android")))]
 mod imp {
     pub fn lower() -> bool {
         false

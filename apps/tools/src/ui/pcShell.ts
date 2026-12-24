@@ -56,6 +56,11 @@ export function startPcShell(nav: HTMLElement): void {
     nav.addEventListener('focusout', hideTip);
     nav.addEventListener('click', hideTip);
     nav.addEventListener('scroll', hideTip, { passive: true });
+    // (A right-click on a place: its pages and its own place in the menu — Downloads has its quick list, main.ts.)
+    nav.addEventListener('contextmenu', (e) => {
+      const b = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-dest]'); if (!b || b.dataset.dest === 'downloads') return; e.preventDefault(); hideTip();
+      void import('./railMenu').then((m) => m.railMenu(b.dataset.dest!, [...nav.querySelectorAll<HTMLElement>('[data-dest]')].map((x) => x.dataset.dest!), e));
+    });
   }
   if (!keysOn) { keysOn = true; void import('./pcKeys').then((m) => m.startPcKeys()); window.addEventListener('resize', hideTip, { passive: true }); window.addEventListener('hashchange', hideTip); }
 }

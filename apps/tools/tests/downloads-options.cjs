@@ -38,14 +38,14 @@ const srv = http.createServer((q, r) => { let p = q.url.split('?')[0]; if (p ===
   R.kept = await p.evaluate(() => { const on = (s) => document.querySelector(`.dl-opt-sheet [data-seg="${s}"] [aria-pressed="true"]`)?.dataset.v; return [on('sort'), on('look'), on('group'), document.querySelector('.dl-opt-sheet [data-field="size"]')?.getAttribute('aria-pressed'), document.querySelector('.dl-opt-sheet [data-field="speed"]')?.getAttribute('aria-pressed')].join(); });
   console.log('kept over a reload:', R.kept); await p.click('.sheet-head button');
   // search
-  await p.click('.topbar-actions button[aria-label="' + (lang === 'ar' ? 'ابحث' : 'Search') + '"]').catch(async () => p.click('.topbar-actions button >> nth=0')); await p.fill('.dl-search input', 'song'); await p.waitForTimeout(250); R.search = (await names()).join(' | '); console.log('search song:', R.search);
+  await p.click('.topbar-actions button[aria-label="' + (lang === 'ar' ? 'بحث' : 'Search') + '"]').catch(async () => p.click('.topbar-actions button >> nth=0')); await p.fill('.dl-search input', 'song'); await p.waitForTimeout(250); R.search = (await names()).join(' | '); console.log('search song:', R.search);
   await p.fill('.dl-search input', ''); 
   // select: long-press (contextmenu) then act
   await p.click('.task-card >> nth=0', { button: 'right' }); await p.waitForSelector('.select-bar:not([hidden])'); console.log('select bar:', (await p.$eval('.select-bar', (e) => e.innerText)).replace(/\s+/g, ' '));
   await p.screenshot({ path: path.join(__dirname, `shot-dlopts-${lang}.png`) });
-  await p.click('.select-bar button[aria-label="' + (lang === 'ar' ? 'حدِّد الكل' : 'Select all') + '"]'); R.sel = await p.$eval('.select-bar .grow', (e) => e.textContent); console.log('selected:', R.sel);
+  await p.click('.select-bar button[aria-label="' + (lang === 'ar' ? 'تحديد الكل' : 'Select all') + '"]'); R.sel = await p.$eval('.select-bar .grow', (e) => e.textContent); console.log('selected:', R.sel);
   const checks = { titles: R.titles.length === 4, tiles48: R.tiles.length >= 16 && R.tiles.every((x) => x >= 48), flip: R.flip === R.name && R.dirDown === 'down', sizeHidden: !R.sizeShown, kept: R.kept === 'name,minimal,state,false,true', atFilter: R.atFilter.st > 0 && R.atFilter.top >= 0 && (R.atFilter.top <= 24 || R.atFilter.st >= R.atFilter.max - 1),
-    dirWords: R.dirText === (lang === 'ar' ? 'تنازليًّا' : 'descending') && R.dirUpText === (lang === 'ar' ? 'up تصاعديًّا' : 'up ascending') };
+    dirWords: R.dirText === (lang === 'ar' ? 'تنازلي' : 'descending') && R.dirUpText === (lang === 'ar' ? 'up تصاعدي' : 'up ascending') };
   for (const [k, v] of Object.entries(checks)) console.log((v ? 'ok   ' : 'FAIL ') + k, v ? '' : JSON.stringify(R));
   const pass = Object.values(checks).every(Boolean) && !errs.length && R.direct === 'Song.mp3 | ubuntu-26.04.iso | Big Buck Bunny.mp4' && R.name === 'Big Buck Bunny.mp4 | Song.mp3 | ubuntu-26.04.iso' && R.rev === 'ubuntu-26.04.iso | Song.mp3 | Big Buck Bunny.mp4' && /Song\.mp3$/.test(R.search) && /3/.test(R.sel);
   console.log(errs.length ? 'ERRORS ' + errs.join(' ; ') : pass ? 'all passed' : 'FAILED'); await b.close(); srv.close(); process.exit(pass ? 0 : 1); });

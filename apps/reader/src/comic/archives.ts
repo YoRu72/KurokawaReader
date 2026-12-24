@@ -25,7 +25,7 @@ export async function needsLibarchive(file: Blob, name: string): Promise<Archive
   const k = await sniffArchive(file, name);
   if (!k) return null;
   if (k.kind !== 'zip') return k;
-  const { zipIsProtected } = await import('./pages');
+  const { zipIsProtected } = await import('../../../../shared/comic-ts/pages');
   return (await zipIsProtected(file)) ? k : null;
 }
 

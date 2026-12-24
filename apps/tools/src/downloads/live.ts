@@ -1,5 +1,5 @@
 // The live line of a stream or video download: what it is, where it is, and whether it has stalled.
-import { t, localDigits, formatBytes } from '../i18n';
+import { t, localDigits, formatBytes, dateLocale } from '../i18n';
 import type { Task } from '../engine/types';
 export const phaseLabel = (p: string): string => p.startsWith('variant ') ? t('hlsVariant', { q: p.slice(8) }) : p === 'pieces' ? t('hlsPhasePieces') : p === 'join' ? t('hlsPhaseJoin') : p === 'remux' ? t('hlsPhaseRemux') : p === 'info' ? t('phaseInfo') : p === 'video' ? t('phaseVideo') : p === 'audio' ? t('phaseAudio') : p === 'merge' ? t('phaseMerge') : p === 'finish' ? t('phaseFinish') : p.startsWith('convert') ? t('phaseConvert', { f: p.slice(8) || '…' }) : p === 'embed' ? t('phaseEmbed') : p;
 /** The live line of a stream or video download: what it is (1080p · avc1/mp4a · mp4 · ~512 MB), where it is (piece i/n, the phase), and whether it has stalled. */
@@ -35,8 +35,12 @@ export function steadyEta(x: Task): number | undefined {
   if (!(v > 0) || isStalled(x)) return undefined;
   const eta = (x.total - x.done) / v; return Number.isFinite(eta) && eta >= 0 && eta <= 99 * 3600 ? eta : undefined;
 }
+const clockOf = (at: number): string => new Date(at).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' });
 /** A download waiting to ask again (the engine's retryAt / retryWhy): its words and the seconds left; null when not waiting. */
 export function retryLine(x: Task, fmt: (s: number) => string): string | null {
-  if (x.state !== 'downloading' || !x.retryAt) return null; const left = Math.ceil((x.retryAt - Date.now()) / 1000); if (left <= 0) return null;
+  // (A site that asked to slow down: its videos wait for the hour it goes on, and one is tried alone first.)
+  if ((x.state === 'queued' || x.state === 'downloading') && x.retryWhy === 'limited' && (x.retryAt ?? 0) > Date.now()) return t('vSiteSlow', { t: clockOf(x.retryAt!) });
+  if (x.state !== 'downloading' || !x.retryAt) return null; if (x.retryWhy === 'offline') return t('waitNetwork');
+  const left = Math.ceil((x.retryAt - Date.now()) / 1000); if (left <= 0) return null;
   const tm = fmt(left); return x.retryWhy === 'net' ? t('retryNetIn', { t: tm }) : /^HTTP (429|503|502|504)$/.test(x.retryWhy ?? '') ? t('retryBusyIn', { t: tm }) : t('retryIn', { t: tm });
 }

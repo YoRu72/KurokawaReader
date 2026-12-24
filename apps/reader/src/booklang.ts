@@ -21,3 +21,11 @@ export function langLabel(key: string, ui: string, unknown: string): string {
   try { const n = new Intl.DisplayNames([ui], { type: 'language' }).of(key); if (n && n !== key) return n; } catch { /* no name known */ }
   return key.toUpperCase();
 }
+/** A language as a catalogue or a source writes it — a code («en», «ara»), or its name in English or in itself —
+ *  by its name in `ui`; one not known is left as it came. */
+export function langNameOf(raw: string, ui: string): string {
+  const key = langKeyOf({ language: raw }); if (key !== UNKNOWN_LANG) return langLabel(key, ui, raw);
+  const word = raw.trim().toLowerCase();
+  const code = [...new Set(Object.values(ISO3))].find((c) => langLabel(c, 'en', '').toLowerCase() === word || langLabel(c, c, '').toLowerCase() === word);
+  return code ? langLabel(code, ui, raw) : raw;
+}

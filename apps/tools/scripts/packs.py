@@ -3,7 +3,7 @@
 youtubedl-android puts in an APK (found in Gradle's cache after the build). The ffmpeg pack also gets the few
 libraries ffmpeg needs that youtubedl-android keeps in Python's bundle (libc++, libcrypto, …), so it stands alone.
 Writes out/KurokawaTools-pack-<name>-<ydl>-<abi>.zip and out/KurokawaTools-packs.json (sizes and SHA-256)."""
-import glob, hashlib, json, os, re, subprocess, sys, tempfile, zipfile
+import glob, hashlib, json, os, re, subprocess, sys, tempfile, urllib.request, zipfile
 
 ABIS = ['arm64-v8a', 'armeabi-v7a', 'x86_64']
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'out'
@@ -29,7 +29,21 @@ def sha(path):
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
     return h.hexdigest()
 
+YTDLP = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/'
+def newest_ytdlp():
+    """The newest yt-dlp, checked against its release's checksums; None when it could not be fetched (the library's own
+    copy is a year old by now, and a phone's first look at a video site would fail with it until it was updated)."""
+    try:
+        with urllib.request.urlopen(YTDLP + 'SHA2-256SUMS', timeout=60) as r: sums = r.read().decode()
+        want = next(l.split()[0] for l in sums.splitlines() if l.split()[1:] == ['yt-dlp'])
+        with urllib.request.urlopen(YTDLP + 'yt-dlp', timeout=300) as r: data = r.read()
+        if hashlib.sha256(data).hexdigest() != want.lower(): raise ValueError('checksum')
+        return data
+    except Exception as e:
+        print(f'the newest yt-dlp could not be fetched ({e}): the library\'s own goes into the pack', file=sys.stderr); return None
+
 os.makedirs(OUT, exist_ok=True)
+newest = newest_ytdlp()
 manifest = {'ydl': ydl, 'packs': {'python': {}, 'ffmpeg': {}}}
 for abi in ABIS:
     with tempfile.TemporaryDirectory() as tmp:
@@ -38,13 +52,14 @@ for abi in ABIS:
             for n in ('libffmpeg.zip.so', 'libffmpeg.so', 'libffprobe.so'): z.extract(f'jni/{abi}/{n}', tmp)
         py_zip, ff_zip = f'{tmp}/jni/{abi}/libpython.zip.so', f'{tmp}/jni/{abi}/libffmpeg.zip.so'
         # Python: its bundle as it is, and yt-dlp beside it (the APK carries only a placeholder of yt-dlp: KtVideo puts
-        # this one in place). Taken from the library's own raw resource, so it is the yt-dlp this version was built with.
+        # this one in place). The newest release's; the library's own raw resource when
+        # that could not be fetched.
         py_out = f'{OUT}/KurokawaTools-pack-python-{ydl}-{abi}.zip'
         with open(py_zip, 'rb') as a, open(py_out, 'wb') as b: b.write(a.read())
         with zipfile.ZipFile(lib_aar) as z:
             raw = [n for n in z.namelist() if n == 'res/raw/ytdlp' or n.startswith('res/raw/ytdlp.')]
             if not raw: sys.exit('no res/raw/ytdlp in the youtubedl-android AAR: the Python pack would come without yt-dlp')
-            ytdlp = z.read(raw[0])
+            ytdlp = newest or z.read(raw[0])
         if len(ytdlp) < 100_000 or not ytdlp.startswith(b'#!'): sys.exit(f'res/raw/ytdlp does not look like yt-dlp ({len(ytdlp)} bytes)')
         with zipfile.ZipFile(py_out, 'a', zipfile.ZIP_DEFLATED) as zout: zout.writestr('yt-dlp', ytdlp)
         # ffmpeg: its bundle, and what it needs from Python's (found by following the libraries' NEEDED entries).

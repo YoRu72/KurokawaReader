@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's icon held: up to four places (MainActivity.handOver: kurokawatools://go/…). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="go_add" android:enabled="true" android:icon="@drawable/kt_go_add" android:shortcutShortLabel="@string/kt_go_add" android:shortcutLongLabel="@string/kt_go_add">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.kurokawa.tools" android:targetClass="app.kurokawa.tools.MainActivity" android:data="kurokawatools://go/add" />
+    </shortcut>
+    <shortcut android:shortcutId="go_continue" android:enabled="true" android:icon="@drawable/kt_go_continue" android:shortcutShortLabel="@string/kt_go_continue" android:shortcutLongLabel="@string/kt_go_continue">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.kurokawa.tools" android:targetClass="app.kurokawa.tools.MainActivity" android:data="kurokawatools://go/continue" />
+    </shortcut>
+    <shortcut android:shortcutId="go_find" android:enabled="true" android:icon="@drawable/kt_go_find" android:shortcutShortLabel="@string/kt_go_find" android:shortcutLongLabel="@string/kt_go_find">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.kurokawa.tools" android:targetClass="app.kurokawa.tools.MainActivity" android:data="kurokawatools://go/find" />
+    </shortcut>
+    <shortcut android:shortcutId="go_files" android:enabled="true" android:icon="@drawable/kt_go_files" android:shortcutShortLabel="@string/kt_go_files" android:shortcutLongLabel="@string/kt_go_files">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.kurokawa.tools" android:targetClass="app.kurokawa.tools.MainActivity" android:data="kurokawatools://go/files" />
+    </shortcut>
+</shortcuts>

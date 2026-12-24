@@ -1,11 +1,11 @@
 // node tests/cardmenu.cjs [en|ar] [--shots <dir>] : a title card's menu rows, «Share as link» and the computer's hover
 // preview, in the app (dist/) with made-up titles and fakes only (tests/homefix.cjs; AniList and the catalogue answered
 // here):
-//   menu (PC 1258, right-click): the watchlist (added, then «Remove from the watchlist»), «Mark all watched» (every
+//   menu (PC 1258, right-click): the library (added, then «Remove from library»), «Mark all watched» (every
 //   aired episode and the series marked; Undo puts the marks back), «Mark as unwatched», «Auto-download new episodes»
 //   (a follow made from the episode after the latest out; «Stop auto-downloading»), «Open in the browser», «Share as
 //   link» (kurokawatools://title/series/<id> copied); a «continue watching» card streamed from an address: «Copy stream
-//   link»; an anime: its rows without an account (auto-download, AniList page, share), with one «Add to Planning» sent;
+//   link»; an anime: the same rows and its status without an account, and with one «Add to library» sent as Planning;
 //   title links: kurokawatools://title/<kind>/<id> handed to the app opens the page; a bad one is said so, nothing opened;
 //   hover preview (PC): after the dwell a panel with the title, the facts, the synopsis; the part watched («Resume S1 E2»,
 //   its bar); moving to another card moves it; leaving closes it; its «List» puts the title on the watchlist; off in
@@ -59,8 +59,8 @@ const away = (p) => p.mouse.move(5, 5);
   const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
   for (const lang of LANGS) {
     const AR = lang === 'ar';
-    const L = AR ? { wl: /قائمة المشاهدة/, wlOff: /إزالة من قائمة/, all: /تعليم الكل/, un: /غير مُشاهَد/, auto: /تنزيل الحلقات الجديدة/, stop: /إيقاف التنزيل/, web: /المتصف/, share: /مشاركة كرابط/, stream: /نسخ رابط البث/, plan: /إضافة إلى المخطَّط/, resume: /استئناف م١ ح٢|استئناف م1 ح2/, queue: /إضافة إلى الطابور/, bg: /تعيينها خلفية/ }
-      : { wl: /Add to the watchlist/, wlOff: /Remove from the watchlist/, all: /Mark all watched/, un: /Mark as unwatched/, auto: /Auto-download new episodes/, stop: /Stop auto-downloading/, web: /Open in the browser/, share: /Share as link/, stream: /Copy stream link/, plan: /Add to Planning/, resume: /Resume S1 E2/, queue: /Add to queue/, bg: /Set as background/ };
+    const L = AR ? { watch: /مشاهدة|شاهد/, status: /^الحالة/, wl: /إضافة إلى المكتبة/, wlOff: /إزالة من المكتبة/, all: /تحديد الكل/, un: /كغير مشاهَد/, auto: /تنزيل الحلقات الجديدة/, stop: /إيقاف التنزيل/, web: /المتصف/, share: /مشاركة كرابط/, stream: /نسخ رابط البث/, resume: /استئناف م١ ح٢|استئناف م1 ح2/, queue: /إضافة إلى قائمة الانتظار/, bg: /تعيين كخلفية/ }
+      : { watch: /^Watch/, status: /^Status/, wl: /^Add to library/, wlOff: /^Remove from library/, all: /Mark all watched/, un: /Mark as unwatched/, auto: /Auto-download new episodes/, stop: /Stop auto-downloading/, web: /Open in the browser/, share: /Share as link/, stream: /Copy stream link/, resume: /Resume S1 E2/, queue: /Add to queue/, bg: /Set as background/ };
     // ================= the computer: the menu
     {
       const tag = `${lang} pc1258`;
@@ -70,11 +70,11 @@ const away = (p) => p.mouse.move(5, 5);
       const card = '.dc-k-land >> nth=0 >> .dc-land >> nth=0';
       const id = await p.getAttribute(card, 'data-key');
       let r = await menuOf(p, card);
-      ok(`${tag}: a series card's menu: open, add to collection, add to queue, watchlist, mark all watched, auto-download, browser, share, set as background`, r.length === 9 && L.queue.test(r[2]) && L.wl.test(r[3]) && L.all.test(r[4]) && L.auto.test(r[5]) && L.web.test(r[6]) && L.share.test(r[7]) && L.bg.test(r[8]), r);
+      ok(`${tag}: a series card's menu: details, watch, library, add to collection, add to queue, mark all watched, auto-download, browser, share, set as background`, r.length === 10 && L.watch.test(r[1]) && L.wl.test(r[2]) && L.queue.test(r[4]) && L.all.test(r[5]) && L.auto.test(r[6]) && L.web.test(r[7]) && L.share.test(r[8]) && L.bg.test(r[9]), r);
       await shot(p, `menu-pc1258-${lang}`);
       await pick(p, L.wl);
-      ok(`${tag}: «Add to the watchlist» puts it there`, ((await store(p, 'kt.tv.watchlist')) ?? []).some((x) => x.id === id));
-      r = await menuOf(p, card); ok(`${tag}: then the row is «Remove from the watchlist»`, L.wlOff.test(r[3]), r);
+      ok(`${tag}: «Add to library» puts it there`, ((await store(p, 'kt.tv.watchlist')) ?? []).some((x) => x.id === id));
+      r = await menuOf(p, card); ok(`${tag}: then the row is «Remove from library»`, L.wlOff.test(r[2]), r);
       await pick(p, L.all);
       const seen = (await store(p, 'kt.tv.seen')) ?? {};
       ok(`${tag}: «Mark all watched»: the series and its three aired episodes (not the one to come)`, seen[id] && seen[`${id}:1:1`] && seen[`${id}:1:3`] && !seen[`${id}:1:4`], seen);
@@ -102,20 +102,23 @@ const away = (p) => p.mouse.move(5, 5);
       ok(`${tag}: a series link opens its page`, (await p.evaluate(() => location.hash)) === '#/tv/series/tt300005', await p.evaluate(() => location.hash));
       await p.goto(`${base}#/add?u=${encodeURIComponent('kurokawatools://title/anime/104')}`); await p.waitForFunction(() => location.hash.startsWith('#/anime/'), null, { timeout: 8000 }).catch(() => undefined);
       ok(`${tag}: an anime link opens its page`, (await p.evaluate(() => location.hash)) === '#/anime/104', await p.evaluate(() => location.hash));
+      // (Read over the page that is open: another place first, so that what opens is seen.)
+      await p.goto(`${base}#/downloads`); await p.waitForFunction(() => !document.querySelector('.anime-entry-view')); await p.evaluate(() => { window.__under = document.querySelector('#app > .view'); document.querySelectorAll('.toast').forEach((x) => x.remove()); });
       await p.goto(`${base}#/add?u=${encodeURIComponent('kurokawatools://title/anime/<script>')}`); await p.waitForTimeout(1200);
-      ok(`${tag}: a bad link is said so, nothing opened`, !(await p.evaluate(() => location.hash)).startsWith('#/anime/') && await p.evaluate(() => !!document.querySelector('.toast.error, .toast[data-kind=error], .toast')), await p.evaluate(() => location.hash));
+      const bad = await p.evaluate(() => ({ hash: location.hash, toast: !!document.querySelector('.toast'), same: !!window.__under && window.__under.isConnected, sheet: !!document.querySelector('.sheet') }));
+      ok(`${tag}: a bad link is said so, nothing opened`, bad.hash === '#/downloads' && bad.toast && bad.same && !bad.sheet, bad);
       // anime: without an account, then with one
       await p.goto(`${base}#/anime?tab=discover`); await p.waitForSelector('.dc-k-land .dc-land'); await p.waitForTimeout(500);
       r = await menuOf(p, '.dc-k-land >> nth=0 >> .dc-land >> nth=0');
-      ok(`${tag}: an anime without an account: add to queue, auto-download, AniList's page, share, set as background (nothing for the list)`, r.length === 7 && L.queue.test(r[2]) && L.auto.test(r[3]) && L.web.test(r[4]) && L.share.test(r[5]) && L.bg.test(r[6]), r);
+      ok(`${tag}: an anime without an account: the same rows as a series, and its status`, r.length === 11 && L.watch.test(r[1]) && L.wl.test(r[2]) && L.status.test(r[3]) && L.queue.test(r[5]) && L.auto.test(r[7]) && L.web.test(r[8]) && L.share.test(r[9]) && L.bg.test(r[10]), r);
       await p.keyboard.press('Escape');
       await p.evaluate(() => { localStorage.setItem('kt.anilist.token', 'x'); localStorage.setItem('kt.anilist.user', JSON.stringify({ id: 1, name: 'me', scoreFormat: 'POINT_10' })); });
       await p.reload(); await p.waitForSelector('.dc-k-land .dc-land'); await p.waitForTimeout(500);
       r = await menuOf(p, '.dc-k-land >> nth=0 >> .dc-land >> nth=0');
-      ok(`${tag}: with an account: «Add to Planning» and «Mark as watched» too`, r.some((x) => L.plan.test(x)) && r.length === 9, r);
+      ok(`${tag}: with an account: the same`, L.wl.test(r[2]) && L.status.test(r[3]) && r.length === 11, r);
       if (AR) await shot(p, `menu-anime-pc1258-${lang}`);
-      await pick(p, L.plan); await p.waitForTimeout(400);
-      ok(`${tag}: «Add to Planning» sends PLANNING to AniList`, p.sent.some((v) => v.status === 'PLANNING'), p.sent);
+      await pick(p, L.wl); await p.waitForTimeout(900);
+      ok(`${tag}: «Add to library» sends PLANNING to AniList`, p.sent.some((v) => v.status === 'PLANNING'), p.sent);
       ok(`${tag}: no page errors`, !p.errs.length, p.errs);
       await ctx.close();
     }

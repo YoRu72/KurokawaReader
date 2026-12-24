@@ -7,7 +7,7 @@
 const { chromium } = require('playwright'); const path = require('node:path'); const F = require('./filesphone-fixture.cjs'); const { K } = F;
 let fails = 0; const ok = (what, cond, x) => { console.log((cond ? 'ok   ' : 'FAIL ') + what + (cond || x === undefined ? '' : '  ' + JSON.stringify(x))); if (!cond) fails++; };
 const SHOTS = process.env.F1_SHOTS || '';
-const LINE = { en: 'Android closed the page to free memory; you are back where you were.', ar: 'أغلق أندرويد الصفحة ليحرّر الذاكرة، وها أنت ذا حيث كنت.' };
+const LINE = { en: 'Android closed the page to free memory; you are back where you were.', ar: 'أغلق أندرويد الصفحة لتوفير الذاكرة، وقد عدت إلى حيث كنت.' };
 
 /** The native side's two answers: whether this load follows the renderer's end (once), and the jobs still running. */
 function extra() {
@@ -94,7 +94,7 @@ async function runCut(browser, port, z, lang) {
   await go(`/files?p=${encodeURIComponent(`${K}/Sub`)}`); await p.waitForSelector('.files-row:has(.files-name[title="in.txt"])');
   const n0 = await p.evaluate(() => window.__calls.filter((c) => c.startsWith('copy:')).length);
   await p.click('.files-clip-paste'); await p.waitForFunction(() => document.querySelector('.files-clip-why.blocked'), null, { timeout: 4000 }).catch(() => undefined);
-  ok(L('a Paste whose items are gone: the bar says so'), (await p.$eval('.files-clip-why', (e) => e.textContent).catch(() => '')) === (lang === 'ar' ? 'لم تعد العناصر المنسوخة في مواضعها' : 'The items on the clipboard are no longer where they were'));
+  ok(L('a Paste whose items are gone: the bar says so'), (await p.$eval('.files-clip-why', (e) => e.textContent).catch(() => '')) === (lang === 'ar' ? 'العناصر الموجودة في الحافظة لم تعد في مكانها' : 'The items on the clipboard are no longer where they were'));
   ok(L('…and starts no job'), (await p.evaluate(() => window.__calls.filter((c) => c.startsWith('copy:')).length)) === n0);
   const errs = errors.filter((e) => !/favicon/.test(e)); ok(L('no page errors'), !errs.length, errs);
   await p.close();
@@ -102,7 +102,7 @@ async function runCut(browser, port, z, lang) {
 /** Never a loop: a second renderer loss within a minute opens the app at its start, with one line; so does a second
  *  CRASH on the same page, whenever it comes. */
 async function runTwice(browser, port, z, lang) {
-  const L = (s) => `[${lang}-phone] ${s}`; const TWICE = { en: 'The page was closed twice in a row, so Tools opened at the start.', ar: 'أُغلقت الصفحة مرتين متتاليتين، ففُتحت الأدوات من بدايتها.' };
+  const L = (s) => `[${lang}-phone] ${s}`; const TWICE = { en: 'The page was closed twice in a row, so Tools opened at the start.', ar: 'أُغلقت الصفحة مرتين متتاليتين، لذلك فُتح التطبيق من البداية.' };
   const { page: p, errors } = await F.open(browser, { lang, z, width: 360, height: 800 }); await p.addInitScript(extra);
   const toasts = () => p.$$eval('.toast', (t) => t.map((x) => x.textContent));
   const lose = async (crash) => { await p.evaluate((c) => { sessionStorage.setItem('kt-test-gone', '1'); if (c) sessionStorage.setItem('kt-test-crashed', '1'); }, crash); await p.goto(`http://localhost:${port}/index.html`); await p.waitForSelector('.view'); await p.waitForSelector('.toast', { timeout: 4000 }).catch(() => undefined); };

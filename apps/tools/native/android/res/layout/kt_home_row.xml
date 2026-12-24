@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/kr_row" android:layout_width="match_parent" android:layout_height="62dp" android:background="?android:attr/selectableItemBackground" android:gravity="center_vertical" android:orientation="horizontal">
+    <ImageView android:id="@+id/kr_pic" android:layout_width="92dp" android:layout_height="52dp" android:layout_marginEnd="12dp" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/kr_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textAlignment="viewStart" android:textSize="14sp" android:textStyle="bold" />
+        <TextView android:id="@+id/kr_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textAlignment="viewStart" android:textSize="12sp" />
+        <ProgressBar android:id="@+id/kr_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="3dp" android:layout_marginTop="4dp" android:progressDrawable="@drawable/kt_home_bar" android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

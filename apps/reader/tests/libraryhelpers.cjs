@@ -17,7 +17,7 @@ const DIST = path.resolve(__dirname, '../dist'); const MIME = { '.html': 'text/h
 const server = http.createServer((req, res) => { let f = path.join(DIST, decodeURIComponent(req.url.split('?')[0])); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html'); res.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(res); });
 // The words of each language (the strings of src/i18n).
 const W = LANG === 'ar'
-  ? { details: 'تحرير التفاصيل', selected: /^المحدَّد\. العدد: 3/, changed: /^تم التغيير\. العدد: 3/, more: 'المزيد', undo: 'تراجع', saveShelf: 'احفظ رفًّا', notes: 'التعليقات', bookmarks: 'العلامات', stats: 'إحصاءات القراءة' }
+  ? { details: 'تعديل التفاصيل', selected: /^المحدد: 3/, changed: /^تم التغيير \(العدد: 3\)/, more: 'المزيد', undo: 'تراجع', saveShelf: 'حفظ كرف', notes: 'الملاحظات', bookmarks: 'العلامات', stats: 'إحصاءات القراءة' }
   : { details: 'Edit details', selected: /^Selected\. Count: 3/, changed: /^Changed\. Count: 3/, more: 'More', undo: 'Undo', saveShelf: 'Save as shelf', notes: 'Notes', bookmarks: 'Bookmarks', stats: 'Reading statistics' };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kr-libhelpers-'));
 const NAMES = ['Dragon Tale Vol 2', 'Dragon Tale Vol 3', 'Dragon Tale Vol 1', 'Lone Book', 'Other Book'];
@@ -93,7 +93,7 @@ const bundle = (entry) => { const out = esbuild.buildSync({ entryPoints: [path.r
   await p.waitForTimeout(500); await p.screenshot({ path: path.join(shots, `S4a-bulk-${LANG}.png`) });
   const sheetBox = await p.$eval('.bulk-sheet', (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, w: window.innerWidth }; });
   ok('the sheet fits the phone\'s width', sheetBox.l >= -1 && sheetBox.r <= sheetBox.w + 1, sheetBox);
-  const btns = await p.$$eval('.bulk-actions > button', (bs) => bs.map((x) => { const r = x.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; }));
+  const btns = await p.$$eval('.bulk-sheet .sheet-actions > button', (bs) => bs.map((x) => { const r = x.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; }));
   ok('Apply and Cancel are as wide as each other (or stacked at full width) and ≥ 40 px high', btns.length === 2 && Math.abs(btns[0].w - btns[1].w) <= 1 && btns.every((x) => x.h >= 40), btns);
   await p.evaluate(() => { const i = [...document.querySelectorAll('.bulk-sheet .bulk-switch input')][1]; i.checked = false; i.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(150);
   await p.click('.bulk-apply'); await p.waitForTimeout(900);

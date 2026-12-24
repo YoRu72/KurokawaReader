@@ -3,7 +3,7 @@
 // marks, the tree, search, the subtitle files beside a video, the Shorts pick, the library prefs and the walk of the
 // folders Android's media index leaves out (.nomedia, dot-folders, roots added by hand).
 export type Vid = { id: number; path: string; name: string; folder: string; /** (LIB-01) The folder's full path (newer plugins). */ dir?: string; duration: number; size: number; width: number; height: number; mtime: number; /** Degrees the picture is turned (Android's media index). */ rot?: number; /** Found by the app's own walk, not Android's index. */ walked?: boolean };
-export type Mem = { pos: number; duration: number; watched?: boolean; at: number };
+export type Mem = { pos: number; duration: number; watched?: boolean; at: number; /** The file's size in bytes, and the path a copy of this record was given to (player/contentKey.ts). */ size?: number; given?: string };
 export type VSort = 'date' | 'name' | 'size' | 'length';
 export type FSort = VSort | 'count';
 export type FieldsV = { thumb: boolean; length: boolean; ext: boolean; size: boolean; res: boolean; fps: boolean; subs: boolean; progress: boolean; date: boolean };
@@ -16,7 +16,7 @@ export type LibPrefs = {
   fullNames: boolean; newLabel: boolean; newDays: number; autoScroll: boolean; highlight: boolean; playButton: 'fab' | 'header' | 'off';
   pinsIsolate: boolean; excluded: string[]; roots: string[]; nomedia: boolean; hidden: boolean;
   covers: boolean; thumbPos: number; history: boolean; historyExternal: boolean; historyMax: number; dropDeleted: boolean;
-  shortsMaxMin: number; shortsHorizontal: boolean; shortsFolders: string[]; shortsAuto: boolean;
+  shortsMaxMin: number; shortsHorizontal: boolean; shortsFolders: string[]; shortsAuto: boolean; /** The clips play in the feed itself. */ shortsFeed: boolean;
 };
 export const LIB_DEFAULTS: LibPrefs = {
   layout: 'list', colsPortrait: 2, colsLandscape: 4,
@@ -27,7 +27,7 @@ export const LIB_DEFAULTS: LibPrefs = {
   fullNames: false, newLabel: true, newDays: 7, autoScroll: true, highlight: true, playButton: 'fab',
   pinsIsolate: false, excluded: [], roots: [], nomedia: false, hidden: false,
   covers: true, thumbPos: -1, history: true, historyExternal: true, historyMax: 1000, dropDeleted: false,
-  shortsMaxMin: 2, shortsHorizontal: true, shortsFolders: [], shortsAuto: true,
+  shortsMaxMin: 2, shortsHorizontal: true, shortsFolders: [], shortsAuto: true, shortsFeed: true,
 };
 type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void };
 const KEY = 'kt.videos.lib';
@@ -74,6 +74,27 @@ export function sortFolders(fs: Folder[], key: FSort, asc: boolean): Folder[] {
   return [...fs].sort((a, b) => (asc ? f(a, b) : -f(a, b)) || coll().compare(a.name, b.name));
 }
 
+/* ---------- choosing several (LIB-18) ---------- */
+/** The run from `from` to `to`, both with it, in the order the list shows; `to` alone where `from` is not in that list. */
+export function runOf(shown: readonly string[], from: string, to: string): string[] {
+  const i = shown.indexOf(from), j = shown.indexOf(to); return i < 0 || j < 0 ? [to] : shown.slice(Math.min(i, j), Math.max(i, j) + 1);
+}
+/** What is chosen, and the item the next run starts from. */
+export interface Picks { sel: Set<string>; anchor: string }
+/** One item touched while choosing. «one» (a tap, Ctrl+click): it alone, on or off. «run» (a hold): everything from the
+ *  last one touched, added. «only» (Shift+click): that run instead of what was chosen, its start kept, so that the next
+ *  Shift+click makes it longer or shorter — as in Files; «more» (Ctrl+Shift+click): the same, added. */
+export type PickBy = 'one' | 'run' | 'only' | 'more';
+export function pick(s: Picks, shown: readonly string[], p: string, by: PickBy): void {
+  if (!s.sel.size) s.anchor = '';
+  if (by === 'one') { if (!s.sel.delete(p)) s.sel.add(p); s.anchor = p; return; }
+  const run = runOf(shown, s.anchor, p); if (by === 'only') s.sel.clear();
+  for (const x of run) s.sel.add(x);
+  if (by === 'run' || !shown.includes(s.anchor)) s.anchor = p;
+}
+/** What a mouse's click asks for while its keys are held; null: a plain click. */
+export const clickPick = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): PickBy | null => { const mod = e.ctrlKey || e.metaKey; return e.shiftKey ? (mod ? 'more' : 'only') : mod ? 'one' : null; };
+
 /* ---------- pins (LIB-27): kept at the top whatever the sort; one set, or one per view ---------- */
 const PINS = 'kt.videos.pins';
 export function pins(view: string, isolate: boolean, s: Store | null = store()): string[] { try { const all = JSON.parse(s?.getItem(PINS) ?? '{}') as Record<string, string[]>; return all[isolate ? view : '*'] ?? []; } catch { return []; } }
@@ -110,17 +131,27 @@ export function playTarget(vs: Vid[], mem: Record<string, Mem>): number {
   return mem[l.path]?.watched && i + 1 < vs.length ? i + 1 : i;
 }
 /** (LIB-26) Mark as: New (no memory, the label on), Last played (its time now), Finished (watched), None (no memory, no label). */
-export function markAs(mem: Record<string, Mem>, v: { path: string; duration: number }, how: 'new' | 'last' | 'finished' | 'none', s: Store | null = store(), now = Date.now()): Record<string, Mem> {
+export function markAs(mem: Record<string, Mem>, v: { path: string; duration: number; size?: number }, how: 'new' | 'last' | 'finished' | 'none', s: Store | null = store(), now = Date.now()): Record<string, Mem> {
   const out = { ...mem };
   if (how === 'new' || how === 'none') { delete out[v.path]; setMark(v.path, how === 'new' ? 'new' : 'none', s); }
-  else { setMark(v.path, null, s); const prev = out[v.path] ?? { pos: 0, duration: v.duration / 1000, at: now }; out[v.path] = how === 'finished' ? { ...prev, watched: true, at: now } : { ...prev, at: now }; }
+  else { setMark(v.path, null, s); const prev = out[v.path] ?? { pos: 0, duration: v.duration / 1000, at: now, ...(v.size ? { size: v.size } : {}) }; out[v.path] = how === 'finished' ? { ...prev, watched: true, at: now } : { ...prev, at: now }; }
   return out;
 }
 
 /* ---------- memory following renames and deletions (LIB-20) ---------- */
-export function memMoved(mem: Record<string, Mem>, from: string, to: string): Record<string, Mem> {
-  const out: Record<string, Mem> = {}; for (const [k, m] of Object.entries(mem)) { if (k === from) out[to] = m; else if (under(k, from)) out[to + k.slice(from.length)] = m; else out[k] = m; } return out;
+/** Where each path is after these moves, all at once (two names swapped stay two): the item itself, or the folder above
+ *  it that moved; a path none of them touches is given back as it is. */
+export function movedBy(pairs: [string, string][]): (p: string) => string {
+  const at = new Map(pairs.map(([from, to]) => [slashed(from), to]));
+  return (p) => { const s = slashed(p); for (let i = s.length; i > 0; i = s.lastIndexOf('/', i - 1)) { const to = at.get(s.slice(0, i)); if (to !== undefined) return to + p.slice(i); } return p; };
 }
+/** The memory under its new paths; a record that moved wins over one of the file it replaced. */
+export function memRe(mem: Record<string, Mem>, re: (p: string) => string): Record<string, Mem> {
+  const out: Record<string, Mem> = {}; const went = new Set<string>();
+  for (const [k, m] of Object.entries(mem)) { const to = re(k); if (to !== k) went.add(to); else if (went.has(k)) continue; out[to] = m; }
+  return out;
+}
+export const memMoved = (mem: Record<string, Mem>, from: string, to: string): Record<string, Mem> => memRe(mem, movedBy([[from, to]]));
 /** (LIB-19) The files a move carried, each with the path it arrived as: those the job says it placed; an engine that
  *  does not say, those it did not leave behind (`remaining`), under their plain names. A skipped, failed or cancelled
  *  file is in neither. */

@@ -44,7 +44,7 @@ export async function readMarket(m: Market): Promise<MarketItem[]> {
   const had = cache.get(m.id); if (had && Date.now() - had.at < 600000) return had.items;
   let items: MarketItem[];
   if (m.kind === 'seanime') {
-    const r = await request(m.url); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+    const r = await request(m.url, { timeoutMs: 20000 }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
     const j = JSON.parse(r.body) as SeaRaw[] | { extensions?: SeaRaw[]; urls?: string[] };
     const list: SeaRaw[] = Array.isArray(j) ? j : j.extensions ?? [];
     if (!list.length && !Array.isArray(j) && j.urls) items = (await readRepo(m.url)).map((entry) => ({ entry }));
@@ -54,7 +54,7 @@ export async function readMarket(m: Market): Promise<MarketItem[]> {
       status: x.deprecatedTag ? 'deprecated' : x.brokenTag ? 'broken' : x.workingTag ? 'working' : undefined,
     }));
   } else if (m.kind === 'addon-list') {
-    const r = await request(m.url); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+    const r = await request(m.url, { timeoutMs: 20000 }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
     let j: { addons?: ListedAddon[] }; try { j = JSON.parse(r.body) as { addons?: ListedAddon[] }; } catch { throw new Error('not a list'); }
     items = (j.addons ?? []).map(listedEntry).filter((x): x is MarketItem => !!x);
   } else items = (await readRepo(m.url)).map((entry) => ({ entry }));

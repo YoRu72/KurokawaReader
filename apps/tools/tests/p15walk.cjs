@@ -77,35 +77,27 @@ async function titleWalk(br, base, lang) {
     const tag = `${lang} ${vp.n} title`; const { ctx, p } = await openPage(br, { ...vp, lang }); const min = vp.pc ? 40 : 48;
     await p.addInitScript(() => localStorage.setItem('kt.tv.seen', JSON.stringify({ 'tt3000001:1:1': Date.now() - 9e6, 'tt3000001:1:2': Date.now() - 8e6, 'tt3000001:1:3': Date.now() - 7e6 })));
     await p.goto(`${base}#/tv/series/tt3000001`); await p.waitForSelector('.tv-entry .ep-row'); await p.waitForTimeout(500);
-    const first = await p.$eval('.tv-actions', (e) => ({ first: e.firstElementChild?.className ?? '', txt: e.firstElementChild?.textContent ?? '' })).catch(() => null);
-    ok(`${tag}: «Watch» (the next episode) comes first`, !!first && /tv-watch-main/.test(first.first) && /S1E4|S١E٤/.test(first.txt), first);
-    ok(`${tag}: one primary «Watch» on the page (none left in the episodes card's head)`, (await p.$$('.anime-episodes > .card-head .btn')).length === 0);
-    const g = await boxes(p, '.tv-act-grid > .btn');
-    const cls = g.map((b) => b.c.split(' ').find((c) => /-btn$/.test(c)));
-    ok(`${tag}: the grid: rate, watchlist, queue, collection, follow, subtitles, trailer, More — in this order`, JSON.stringify(cls) === JSON.stringify(['rate-btn', 'wl-btn', 'queue-btn', 'col-add-btn', 'follow-btn', 'subs-btn', 'trailer-btn', 'tv-more-btn']), cls);
-    const ev = evenGrid(g);
-    ok(`${tag}: all grid buttons are tonal and of one width, every row full`, g.every((b) => / tonal /.test(` ${b.c} `)) && ev.ok, ev);
+    const first = await p.$eval('.tv-actions', (e) => ({ first: e.firstElementChild.className, txt: e.firstElementChild.textContent }));
+    ok(`${tag}: the one full button first: the next episode`, /tv-watch-main/.test(first.first) && /S1 E4/.test(first.txt.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))), first);
+    ok(`${tag}: one primary button on the page`, (await p.$$('.tv-entry .btn.primary')).length === 1);
+    const g = await boxes(p, '.th-acts > button'); const cls = g.map((b) => ['wl-btn', 'ep-dl-menu', 'rate-btn', 'tv-more-btn'].find((c) => b.c.includes(c)));
+    ok(`${tag}: four actions: my list, download, rate, more — in this order, one row, one width`, JSON.stringify(cls) === '["wl-btn","ep-dl-menu","rate-btn","tv-more-btn"]' && new Set(g.map((b) => b.t)).size === 1 && Math.max(...g.map((b) => b.w)) - Math.min(...g.map((b) => b.w)) <= 1, g);
     ok(`${tag}: targets ${min}px tall at least, nothing touching`, g.every((b) => b.h >= min) && !touching(g), g.map((b) => b.h));
-    // (Eight here: two columns of four rows on a phone, two rows of four on a computer.)
-    ok(`${tag}: ${vp.pc ? 'four columns on a computer' : 'two columns on a phone'}`, JSON.stringify(ev.perRow) === JSON.stringify(vp.pc ? [4, 4] : [2, 2, 2, 2]), ev);
-    const rtl = lang === 'ar'; const row0 = g.filter((b) => b.t === g[0].t);
-    ok(`${tag}: the reading order runs ${rtl ? 'right to left' : 'left to right'}`, row0.length < 2 || (rtl ? row0[0].l > row0[1].l : row0[0].l < row0[1].l), row0.map((b) => b.l));
-    ok(`${tag}: no «Open on the web» or «Copy the link» among the visible actions`, !(await p.$$eval('.tv-actions .btn', (bs, x) => bs.some((b) => x.some((y) => b.textContent.includes(y))), lang === 'ar' ? ['الويب', 'نسخ الرابط'] : ['on the web', 'Copy the link'])));
+    const rtl = lang === 'ar';
+    ok(`${tag}: the reading order runs ${rtl ? 'right to left' : 'left to right'}`, rtl ? g[0].l > g[1].l : g[0].l < g[1].l, g.map((b) => b.l));
     ok(`${tag}: no horizontal overflow`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await p.evaluate(() => document.querySelector('.tv-head-sec')?.scrollIntoView({ block: 'start' }));
     await shot(p, `title-${vp.n}-${lang}`);
     await p.click('.tv-more-btn'); await p.waitForSelector('.tv-more-menu .dest-row');
-    const rows = await p.$$eval('.tv-more-menu .dest-row', (r) => r.map((x) => x.textContent.trim()));
-    ok(`${tag}: «More» holds the web page and the copied link`, rows.length === 2, rows);
+    const rows = await p.$$eval('.tv-more-menu :is(.dest-row, .p14-alert)', (r) => r.map((x) => ['queue-btn', 'subs-btn', 'trailer-btn', 'col-add-btn', 'p14-alert', 'dl-open'].find((c) => x.classList.contains(c)) ?? x.dataset.act));
+    ok(`${tag}: «More» holds the rest: queue, subtitles, trailer, collection, alerts, cover, web page, link, arrange`, JSON.stringify(rows) === '["queue-btn","subs-btn","trailer-btn","col-add-btn","p14-alert","cover","external","copy","dl-open"]', rows);
     await surface(p, tag, '.tv-more-menu', '«More»'); if (vp.n !== 'phone360') await shot(p, `title-more-${vp.n}-${lang}`);
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-    // a film: no «Follow»; its own Watch card follows the head
+    // a film: the same head, its download ring in the row
     await p.goto(`${base}#/tv/movie/tt3100007`); await p.waitForSelector('.tv-movie'); await p.waitForTimeout(400);
-    const mg = await boxes(p, '.tv-act-grid > .btn');
-    const mev = evenGrid(mg);
+    const mg = await boxes(p, '.th-acts > button');
     if (vp.n !== 'phone412') await shot(p, `film-${vp.n}-${lang}`);
-    // (Seven — an odd count —: «Rate» takes two places, so no row is left part-empty.)
-    ok(`${tag}: a film's grid has no «Follow», seven buttons, «Rate» on two places, every row full`, !mg.some((b) => /follow-btn/.test(b.c)) && mg.length === 7 && /rate-btn/.test(mg[0].c) && mev.ok, { c: mg.map((b) => b.c), ...mev });
+    ok(`${tag}: a film has the same four, no episodes card`, mg.length === 4 && /ep-dl /.test(mg[1].c + ' ') && !(await p.$('.anime-episodes')) && mg.every((b) => b.h >= min), mg);
     ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
     await ctx.close();
   }
@@ -261,16 +253,16 @@ async function streamWalk(br, base, lang) {
     });
     await p.goto(`${base}#/settings/anime`); await p.waitForSelector('.repo-add input'); await p.waitForTimeout(500);
     for (const who of ['good', 'other']) { await p.fill('.repo-add input', `https://${who}.example.test/manifest.json`); await p.click('.repo-add button'); await p.waitForFunction((n) => document.body.innerText.includes(n), `${who[0].toUpperCase()}${who.slice(1)} source`, { timeout: 20000 }); await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove())); await p.waitForTimeout(300); }
-    const open = async () => { await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.locator('.tv-movie .btn.text').first().click(); await p.waitForSelector('.stream-group[data-source="stremio:test.good"]:is(.folded, :has(.result-row))', { timeout: 15000 }); await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(500); };
+    const open = async () => { await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.click('.tv-more-btn'); await p.click('.th-choose'); await p.waitForSelector('.stream-group[data-source="stremio:test.good"]:is(.folded, :has(.result-row))', { timeout: 15000 }); await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(500); };
     await open();
     const res = await p.$eval('.stream-resume', (b) => ({ t: b.textContent, h: Math.round(b.getBoundingClientRect().height), first: b.parentElement.firstElementChild === b })).catch(() => null);
     ok(`${tag}: «Resume from 12:34» on top`, !!res && /12:34/.test(res.t) && res.first && res.h >= min, res);
     const heads = await p.$$eval('.stream-group-head', (hs) => hs.map((x) => ({ tag: x.tagName, h: Math.round(x.getBoundingClientRect().height), src: x.closest('.stream-group').dataset.source })));
     ok(`${tag}: one group per source, each head a button ${min}px tall at least`, heads.length >= 3 && heads.every((x) => x.tag === 'BUTTON' && x.h >= min), heads);
-    // one filter row (counted by the chips' middles: the Blu-ray chip is 48 px, the others 40, all on one line)
+    if (!vp.pc) { ok(`${tag}: the first releases in sight, the filters folded`, await p.evaluate(() => !document.querySelector('.stream-filters').offsetParent && document.querySelector('.stream-list .result-row').getBoundingClientRect().bottom <= innerHeight)); await p.click('.src-filter-btn'); await p.waitForTimeout(200); }
     const fr = await p.evaluate(() => { const f = document.querySelector('.stream-filters'); const cs = [...f.querySelectorAll('.chip')].map((c) => c.getBoundingClientRect()); const sheet = document.querySelector('.stream-sheet-list').getBoundingClientRect(); return { n: cs.length, rows: new Set(cs.map((r) => Math.round(r.top + r.height / 2))).size, scroll: f.scrollWidth > f.clientWidth + 2, inSheet: cs.every((r) => r.right <= sheet.right + 1 && r.left >= sheet.left - 1), h: Math.min(...cs.map((r) => r.height)), sizes: f.querySelectorAll('.stream-size-chips .chip').length, langs: [...f.querySelectorAll('.stream-lang-chips .chip')].map((c) => c.textContent) }; });
     if (vp.pc) ok(`${tag}: the filters inline in the sheet (sources, quality, size, language)`, fr.n >= 10 && fr.inSheet && fr.sizes === 4 && fr.langs.length >= 3, fr);
-    else ok(`${tag}: the filters one row that scrolls sideways, chips ${min - 8}px+ tall`, fr.rows === 1 && fr.scroll && fr.sizes === 4 && fr.langs.length >= 3 && fr.h >= 40, fr);
+    else ok(`${tag}: the filters behind their button, unfolded: every chip in sight, ${min}px tall`, fr.inSheet && !fr.scroll && fr.sizes === 4 && fr.langs.length >= 3 && fr.h >= min, fr);
     ok(`${tag}: no horizontal overflow of the page`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     { const f = await G.check(p, { pc: !!vp.pc, rtl: lang === 'ar' }); for (const x of f) console.log(`GAP ${tag} stream picker | ${x}`); ok(`${tag}: the stream picker (filter row, sort, refresh, rows): no controls touching`, !f.length, f); }
     await surface(p, tag, '.stream-sheet-list', 'the stream picker'); await shot(p, `streams-${vp.n}-${lang}`);
@@ -319,10 +311,10 @@ async function recommendWalk(br, base, lang) {
     await ctx.route(/v3-cinemeta\.strem\.io\/meta\/movie\//, (r) => r.fulfill({ headers: F.cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001', runtime: '101 min' } } }));
     await p.goto(`${base}#/settings/anime`); await p.waitForSelector('.repo-add input'); await p.waitForTimeout(500);
     await p.fill('.repo-add input', 'https://good.example.test/manifest.json'); await p.click('.repo-add button'); await p.waitForFunction(() => document.body.innerText.includes('Good source'), null, { timeout: 20000 }); await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
-    const open = async (src = 'stremio:test.good') => { await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.locator('.tv-movie .btn.text').first().click(); await p.waitForSelector(`.stream-group[data-source="${src}"] .result-row`, { timeout: 15000 }); await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(500); };
+    const open = async (src = 'stremio:test.good') => { await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.click('.tv-more-btn'); await p.click('.th-choose'); await p.waitForSelector(`.stream-group[data-source="${src}"] .result-row`, { timeout: 15000 }); await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(500); };
     await open();
     const rec = await p.evaluate(() => { const g = document.querySelector('.stream-list > .stream-group'); const rows = [...g.querySelectorAll('.result-row')]; return { first: g.classList.contains('stream-rec'), n: rows.length, title: rows[0]?.querySelector('.result-title').textContent, star: !!rows[0]?.querySelector('.t-rec svg'), tiers: rows.map((r) => r.querySelector('.t-tier')?.textContent), confirm: rows[0]?.querySelector('.stream-confirm')?.textContent, recs: g.querySelectorAll('.t-rec').length }; });
-    ok(`${tag}: «Recommended» first — the 4K Dolby Vision web copy, starred, its tier and «2001 · Web release»`, rec.first && /2160p/.test(rec.title) && rec.star && rec.recs === 1 && rec.tiers[0] === '4K · Dolby Vision' && /2001|٢٠٠١/.test(rec.confirm) && rec.confirm.includes(lang === 'ar' ? 'إصدار ويب' : 'Web release'), rec);
+    ok(`${tag}: «Recommended» first — the 4K Dolby Vision web copy, starred, its tier and «2001 · Web release»`, rec.first && /2160p/.test(rec.title) && rec.star && rec.recs === 1 && rec.tiers[0] === '4K · Dolby Vision' && /2001|٢٠٠١/.test(rec.confirm) && rec.confirm.includes(lang === 'ar' ? 'إصدار من الويب' : 'Web release'), rec);
     ok(`${tag}: under it the best of other tiers (1080p, 720p), each with its tier, at most four rows`, rec.n >= 3 && rec.n <= 4 && rec.tiers.includes('1080p') && rec.tiers.includes('720p'), rec.tiers);
     const tags = await p.$$eval('.stream-group[data-source="stremio:test.good"] .result-row', (rs) => rs.map((r) => [...r.querySelectorAll('.rel-tag')].map((x) => x.className.replace('rel-tag ', '') + ':' + x.textContent).join(' ')));
     ok(`${tag}: quality tags from the text — DV, WEB-DL, Atmos; BluRay, DTS; a cam plainly «CAM»`, /t-hdr:DV/.test(tags[0]) && /t-src:WEB-DL/.test(tags[0]) && /t-audio:Atmos/.test(tags[0]) && /t-src:BluRay/.test(tags[1]) && /t-audio:DTS/.test(tags[1]) && /t-rough:CAM/.test(tags[3]), tags);
@@ -333,8 +325,9 @@ async function recommendWalk(br, base, lang) {
     await rshot('recommended');
     if (lang === 'ar') { ok(`${tag}: the page mirrored`, await p.evaluate(() => document.documentElement.dir === 'rtl')); ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs); await ctx.close(); continue; }
     // (A filter of one's own: «+», a name, 4K, saved — the chip on, only 4K rows.)
+    if (await p.$('.src-filter-btn[aria-expanded=false]')) await p.click('.src-filter-btn');
     const add = await p.$eval('.user-filter-add', (b) => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), t: b.textContent }; });
-    ok(`${tag}: «New filter» at the head of the chips (${vp.pc ? 'its words' : '48 px wide at least'})`, add.t === 'New filter' && add.h >= (vp.pc ? 28 : 40), add);
+    ok(`${tag}: «New filter» at the head of the chips (${vp.pc ? 'its words' : '48 px wide at least'})`, add.t === 'New filter' && add.h >= (vp.pc ? 28 : 48), add);
     await p.click('.user-filter-add'); await p.waitForSelector('.stream-filter-sheet'); await p.waitForTimeout(400);
     const sw = await p.$$eval('.stream-filter-sheet input[type=checkbox]', (xs) => xs.map((x) => x.getAttribute('role')));
     ok(`${tag}: the filter sheet's on/off choices are switches`, sw.length === 2 && sw.every((r) => r === 'switch'), sw);
@@ -388,7 +381,7 @@ async function cachedWalk(br, base, lang) {
     await ctx.route(/v3-cinemeta\.strem\.io\/meta\/movie\//, (r) => r.fulfill({ headers: F.cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001' } } }));
     await p.goto(`${base}#/settings/anime`); await p.waitForSelector('.repo-add input'); await p.waitForTimeout(500);
     await p.fill('.repo-add input', 'https://other.example.test/manifest.json'); await p.click('.repo-add button'); await p.waitForFunction(() => document.body.innerText.includes('Other source'), null, { timeout: 20000 }); await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
-    await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.locator('.tv-movie .btn.text').first().click();
+    await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.click('.tv-more-btn'); await p.click('.th-choose');
     const G0 = '.stream-group[data-source="builtin:torrents"]';
     await p.waitForSelector(`${G0} .result-row`, { timeout: 15000 });
     // (Measured against the list, once the sheet's opening animation is over: TorBox answers 1.5 s after it is asked.)
@@ -433,7 +426,7 @@ async function libraryWalk(br, base, lang) {
       if (u.pathname.endsWith('/createtorrent')) { created.push(r.request().postData() ?? ''); return r.fulfill({ headers: F.cors, json: { success: true, data: { torrent_id: 7 } } }); }
       return r.fulfill({ headers: F.cors, json: { success: true, data: [] } }); });
     await ctx.route(/v3-cinemeta\.strem\.io\/meta\/movie\//, (r) => r.fulfill({ headers: F.cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001' } } }));
-    await p.goto(`${base}#/tv/movie/tt0000777`); await p.waitForSelector('.tv-movie'); await p.locator('.tv-movie .btn.text').first().click();
+    await p.goto(`${base}#/tv/movie/tt0000777`); await p.waitForSelector('.tv-movie'); await p.click('.tv-more-btn'); await p.click('.th-choose');
     const LG = '.stream-group[data-source="debrid:library"]';
     await p.waitForSelector(`${LG} .result-row`, { timeout: 15000 });
     const lib = await p.$$eval(`${LG} .result-row`, (rs) => rs.map((r) => ({ title: r.querySelector('.result-title').textContent, badge: r.querySelector('.t-cached')?.textContent ?? '', inLib: !!r.querySelector('.t-cached.in-lib'), label: r.querySelector('.t-cached')?.getAttribute('aria-label') ?? '' })));

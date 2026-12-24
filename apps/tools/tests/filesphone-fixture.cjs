@@ -32,14 +32,14 @@ async function zipListing() {
   const info = await require(path.join(__dirname, '..', 'desktop', 'archive.cjs')).list(f); fs.rmSync(dir, { recursive: true, force: true }); return info;
 }
 
-const DIST = path.join(__dirname, '..', 'dist'); const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const DIST = process.env.KT_DIST || path.join(__dirname, '..', 'dist'); const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 const serve = () => new Promise((res) => { const s = http.createServer((req, r) => { let f = path.join(DIST, decodeURIComponent(req.url.split('?')[0])); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html'); r.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(r); }); s.listen(0, () => res(s)); });
 
 /** The in-page pretend phone (runs in the browser). `z`: the zip's listing; `lang`: the page's language. */
-function phone({ z, lang, K, P, SD, ZIP, many }) {
+function phone({ z, lang, K, P, SD, ZIP, many, rich }) {
   localStorage.setItem('kr.lang', lang);
   localStorage.setItem('kt.settings', JSON.stringify({ addons: ['files', 'archives'] }));
-  localStorage.setItem('kt.files.prefs', JSON.stringify({ view: 'list', sort: 'name', desc: false, hidden: false, kind: 'all', last: K }));
+  localStorage.setItem('kt.files.prefs', JSON.stringify({ view: 'list', sort: 'name', desc: false, hidden: false, kind: 'all', last: K, start: rich ? 'home' : 'last' }));
   const T = 1760000000000; const tree = new Map(); window.__tree = tree; window.__calls = []; window.__slow = 0; window.__failName = 'broken.bin';
   const put = (p, dir, size = 0, mtime = T) => { tree.set(p, { dir, size, mtime }); }; window.__put = put;
   const parent = (p) => p.replace(/\/[^/]*$/, '');
@@ -56,6 +56,32 @@ function phone({ z, lang, K, P, SD, ZIP, many }) {
   const copyTree = (from, to) => { for (const k of subtree(from)) { const n = tree.get(k); tree.set(to + k.slice(from.length), { ...n }); } };
   const removeTree = (p) => { for (const k of subtree(p)) tree.delete(k); };
   const ls = {}; const emit = (ev, o) => (ls[ev] || []).forEach((f) => f(o)); window.__emit = emit;
+  // (`rich`: a phone as people have it — photos, films, music, documents, what apps left —, and a file index that answers from the tree.)
+  const DAY = 86400000; const KX = { image: /\.(jpe?g|png|webp|gif)$/i, video: /\.(mp4|mkv|webm)$/i, audio: /\.(mp3|m4a|flac)$/i, doc: /\.(pdf|epub|docx?|txt|cbz)$/i, archive: /\.(zip|7z|rar)$/i, apk: /\.apk$/i };
+  const kindIs = (p) => { if (tree.get(p).dir) return 'folder'; for (const k of Object.keys(KX)) if (KX[k].test(p)) return k; return 'other'; };
+  if (rich) {
+    tree.clear(); const now = window.__now = Date.now(); const f = (p, mb, days) => { const parts = p.split('/'); for (let i = 2; i < parts.length; i++) { const d = parts.slice(0, i).join('/'); if (!tree.has(d)) put(d, true, 0, now - 3 * DAY); } put(p, false, Math.round(mb * 1048576), now - Math.round(days * DAY) - 3600000); };
+    for (const d of [P, SD, K]) put(d, true, 0, now); for (let i = 0; i < 42; i++) f(`${P}/DCIM/Camera/IMG_2025${String(1201 - i * 7).padStart(4, '0')}_18${String(i).padStart(2, '0')}22.jpg`, 3.1 + (i % 7), i * 2.2);
+    f(`${P}/DCIM/Camera/VID_20251118_201455.mp4`, 1840, 9); f(`${P}/DCIM/Camera/VID_20250704_110020.mp4`, 612, 170); for (let i = 0; i < 18; i++) f(`${P}/Pictures/Screenshots/Screenshot_202511${String(28 - i).padStart(2, '0')}-2210${10 + i}.png`, 1.2, 3 + i);
+    f(`${P}/Movies/Lantern Grove - The Movie (2024) [1080p].mkv`, 4210, 30); f(`${P}/Movies/Harbor Lights S02/Harbor Lights - S02E01 - The Long Way Back.mkv`, 1320, 44); f(`${P}/Movies/Harbor Lights S02/Harbor Lights - S02E02 - Undertow.mkv`, 1290, 43); f(`${P}/Movies/رحلة إلى الشمال (2023).mp4`, 1980, 420);
+    for (let i = 1; i < 15; i++) f(`${P}/Music/Glasshouse/${String(i).padStart(2, '0')} Track.flac`, 31, 300 + i); f(`${P}/Music/أغنية النهاية.mp3`, 8.4, 61);
+    f(`${P}/Documents/Rental agreement 2025 (signed).pdf`, 2.6, 12); f(`${P}/Documents/تقرير المشروع النهائي.docx`, 0.9, 5); f(`${P}/Documents/Books/The Cartographer.epub`, 6.2, 500); f(`${P}/Documents/Books/Field Guide to Birds.pdf`, 88, 700);
+    f(`${P}/Download/backup-2023-11.zip`, 940, 760); f(`${P}/Download/fonts (1).zip`, 24, 33); f(`${P}/Download/fonts.zip`, 24, 34); f(`${P}/Download/Kurokawa.Tools_0.27.5.apk`, 61, 2); f(`${P}/Download/maps-offline.apk`, 118, 190); f(`${P}/Download/video.mp4.part`, 310, 95); f(`${P}/Download/Rental agreement 2025 (signed).pdf`, 2.6, 11.5);
+    f(`${K}/Lantern Grove/Lantern Grove - 03 (1080p).mkv`, 1410, 6); f(`${K}/Lantern Grove/Lantern Grove - 04 (1080p).mkv`, 1385, 1); f(`${K}/Lantern Grove/Lantern Grove - 03 (1080p).ass`, 0.08, 6); f(`${P}/Android/media/chat/Images/IMG-WA0042.jpg`, 0.4, 20); f(`${P}/Telegram/Rental agreement 2025 (signed).pdf`, 2.6, 11); f(`${P}/model.bin`, 720, 210);
+    f(`${SD}/Camera backup/IMG_20250101_000001.jpg`, 4, 340); f(`${SD}/Series/Harbor Lights/Harbor Lights - S01E01.mkv`, 1100, 600);
+    window.__same = [[`${P}/Documents/Rental agreement 2025 (signed).pdf`, `${P}/Download/Rental agreement 2025 (signed).pdf`, `${P}/Telegram/Rental agreement 2025 (signed).pdf`], [`${P}/Download/fonts.zip`, `${P}/Download/fonts (1).zip`]];
+  }
+  const index = (what, a) => {
+    if (window.__noIndex) return { off: window.__noIndex }; const files = (dir) => [...tree.keys()].filter((k) => !tree.get(k).dir && (!dir || k.startsWith(`${dir}/`))); const sum = (l) => l.reduce((x, k) => x + tree.get(k).size, 0); const sure = !window.__unsure; const slim = (p) => ({ ...entry(p), kind: kindIs(p), count: undefined });
+    const inside = (p) => { const fs = files(p); return { ...slim(p), size: sum(fs), files: fs.length }; };
+    if (what === 'open') return { open: true, busy: !sure, ready: true }; if (what === 'status') return { open: true, busy: !sure, paused: false, ready: true, entries: tree.size, roots: [{ path: P }, { path: SD }] }; if (what === 'set' || what === 'changed' || what === 'refresh') return { open: true };
+    if (what === 'sizes') { if (a.paths) return { sizes: Object.fromEntries(a.paths.map((p) => { const fs = files(p); return [p, [sum(fs), fs.length, 0, sure]]; })) }; return { known: true, sure, total: { size: sum(files(a.dir)), files: files(a.dir).length, folders: 0 }, sizes: Object.fromEntries(kids(a.dir).filter((k) => tree.get(k).dir).map((k) => [base(k), [sum(files(k)), files(k).length, 0]])) }; }
+    if (what === 'children') { const l = kids(a.path).map((k) => (tree.get(k).dir ? inside(k) : slim(k))).sort((x, y) => y.size - x.size); return { known: true, sure, total: { size: sum(files(a.path)), files: files(a.path).length, folders: 0 }, entries: l.slice(0, a.limit || 200), more: { size: 0, files: 0, folders: 0 } }; }
+    if (what === 'summary') { const l = files(a.path); const kinds = ['image', 'video', 'audio', 'doc', 'archive', 'apk', 'other'].map((k) => { const x = l.filter((p) => kindIs(p) === k); return { kind: k, size: sum(x), count: x.length }; }).filter((x) => x.count); const big = l.slice().sort((x, y) => tree.get(y).size - tree.get(x).size), old = l.filter((p) => tree.get(p).mtime < a.oldBefore && tree.get(p).size >= a.oldMin), shots = l.filter((p) => /Screenshots\//.test(p)), temp = l.filter((p) => /\.(part|tmp|crdownload)$/.test(p)), apks = l.filter((p) => /\.apk$/.test(p)); const row = (x) => x.slice(0, a.rows).map(slim);
+      return { known: true, sure, total: sum(l), files: l.length, kinds, folders: [], largest: row(big), old: row(old), oldSize: sum(old), oldCount: old.length, screenshots: row(shots), screenshotsSize: sum(shots), screenshotsCount: shots.length, temp: row(temp), tempSize: sum(temp), tempCount: temp.length, apks: row(apks), apksSize: sum(apks), apksCount: apks.length, same: [] }; }
+    if (what === 'search') { (window.__asked = window.__asked || []).push(a); const words = String(a.text || '').toLowerCase().split(/\s+/).filter(Boolean); let l = [...tree.keys()].filter((p) => p !== P && p !== SD && (!a.under || p.startsWith(`${a.under}/`)) && words.every((w) => base(p).toLowerCase().includes(w)) && (!a.kinds || a.kinds.includes(kindIs(p))) && (a.sizeMin === undefined || (!tree.get(p).dir && tree.get(p).size >= a.sizeMin)) && (a.sizeMax === undefined || tree.get(p).size <= a.sizeMax) && (a.after === undefined || tree.get(p).mtime >= a.after) && (a.before === undefined || tree.get(p).mtime <= a.before)); const by = { date: (x, y) => tree.get(x).mtime - tree.get(y).mtime, size: (x, y) => tree.get(x).size - tree.get(y).size, name: (x, y) => base(x).localeCompare(base(y)) }[a.sort] || ((x, y) => base(x).length - base(y).length); l.sort((x, y) => (a.desc ? -1 : 1) * by(x, y)); if (window.__ghost) l.unshift(window.__ghost); return { total: l.length, sure, entries: l.slice(0, a.limit || 200).map((p) => (tree.has(p) ? slim(p) : { name: base(p), path: p, dir: false, size: 5, mtime: 1 })) }; }
+    return null;
+  };
   const jobs = new Map(); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const runJob = async ({ id, op, paths, dest, conflict }) => {
     const j = { cancel: false, standing: conflict && conflict !== 'ask' ? conflict : null, answer: null, wake: null }; jobs.set(id, j);
@@ -76,7 +102,7 @@ function phone({ z, lang, K, P, SD, ZIP, many }) {
       if (to === p) { if (op === 'move') continue; to = keepBoth(to, n.dir); }
       if (tree.has(to)) {
         let a = j.standing;
-        if (!a) { const ex = tree.get(to); emit('files', { id, status: 'conflict', from: p, to, size: n.size, existingSize: ex.size, mtime: n.mtime, existingMtime: ex.mtime, dir: n.dir }); a = await new Promise((r) => { j.wake = r; }); }
+        if (!a) { const ex = tree.get(to); const told = new Promise((r) => { j.wake = r; }); emit('files', { id, status: 'conflict', from: p, to, size: n.size, existingSize: ex.size, mtime: n.mtime, existingMtime: ex.mtime, dir: n.dir }); a = await told; }
         if (j.cancel) { if (op === 'move') { left++; remaining.push(p); } continue; }
         if (a === 'skip') { skipped++; files++; if (op === 'move') { left++; remaining.push(p); } continue; }
         if (a === 'keep') to = keepBoth(to, n.dir); else removeTree(to);
@@ -91,11 +117,16 @@ function phone({ z, lang, K, P, SD, ZIP, many }) {
   const arcJobs = new Map();
   const Kurokawa = new Proxy({
     addListener: async (ev, fn) => { (ls[ev] = ls[ev] || []).push(fn); return { remove() { ls[ev] = (ls[ev] || []).filter((f) => f !== fn); } }; },
-    filesRoots: async () => ({ allFiles: true, roots: [{ kind: 'app', path: K, name: 'Kurokawa', readable: true, free: 12e9, total: 64e9 }, { kind: 'phone', path: P, name: 'Phone', readable: true, free: 12e9, total: 64e9 }, { kind: 'sd', path: SD, name: 'SD card', readable: true, free: 3e10, total: 6.4e10 }] }),
+    filesRoots: async () => ({ allFiles: !window.__noAll, roots: [{ kind: 'app', path: K, name: 'Kurokawa', readable: true, free: 12e9, total: 64e9 }, { kind: 'phone', path: P, name: 'Phone', readable: true, free: 12e9, total: 64e9 }, { kind: 'sd', path: SD, name: 'SD card', readable: true, free: 3e10, total: 6.4e10 }] }),
     filesList: async ({ path: d, hidden }) => { if (!tree.has(d)) return { exists: false, entries: [] }; return { exists: true, entries: kids(d).map(entry).filter((e) => !e.name.startsWith('.') || hidden || JSON.parse(localStorage.getItem('kt.files.prefs') || '{}').hidden) }; },
     filesStat: async ({ path: p, shallow }) => { window.__calls.push('stat:' + (shallow ? 'shallow:' : '') + p); const n = tree.get(p) || { dir: true, size: 0, mtime: T }; return { name: base(p), path: p, exists: tree.has(p), dir: n.dir, size: n.size, mtime: n.mtime, readable: true, writable: !p.startsWith(`${P}/ReadOnly`) }; },
     filesSearch: async ({ path: d, q }) => { window.__calls.push('search:' + q + '@' + d); return { entries: [...tree.keys()].filter((k) => k.startsWith(d + '/') && base(k).toLowerCase().includes(String(q).toLowerCase())).map(entry) }; },
-    filesThumb: async () => ({ url: null }), filesAccess: async () => ({ all: true }), filesCollection: async () => ({ entries: [] }),
+    filesThumb: async ({ path: p }) => { if (!rich || window.__noThumbs) return { url: null }; const n = [...p].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 7) % 360; return { url: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='hsl(${n} 45% 62%)'/><stop offset='1' stop-color='hsl(${(n + 50) % 360} 50% 32%)'/></linearGradient></defs><rect width='160' height='160' fill='url(#g)'/><circle cx='112' cy='46' r='17' fill='#fff8'/><path d='M0 160 60 84l38 44 24-22 38 54z' fill='#0004'/></svg>`)}` }; }, filesAccess: async () => ({ all: true }), filesCollection: async ({ kind, limit }) => ({ entries: !rich ? [] : [...tree.keys()].filter((p) => !tree.get(p).dir && (kind === 'recent' || kindIs(p) === kind)).sort((a, b) => tree.get(b).mtime - tree.get(a).mtime).slice(0, limit || 600).map(entry) }),
+    ...(rich ? { filesIndex: async ({ what, args }) => ({ text: JSON.stringify(index(what, JSON.parse(args || '{}'))) }) } : {}),
+    filesHead: async ({ path: p }) => ({ text: window.__heads?.[p] ?? `First line of ${base(p)}\nالسطر الثاني\n`, size: tree.get(p)?.size ?? 0 }), filesMeta: async ({ path: p }) => (kindIs(p) === 'image' ? { exif: { make: 'Pixel', model: 'Pixel 9', width: 4080, height: 3072, taken: '2025-12-01 18:00' } } : kindIs(p) === 'video' ? { media: { duration: '8042000', width: '1920', height: '1080' } } : {}),
+    filesDuplicates: async ({ path: d }) => { window.__calls.push('dups:' + d); const l = (window.__same || []).map((x) => x.filter((p) => tree.has(p) && p.startsWith(d))).filter((x) => x.length > 1); for (let i = 1; i <= 5; i++) { emit('files', { id: 'analyze', status: 'progress', files: i * 4, ofFiles: 20, name: 'fonts.zip' }); await sleep(window.__dupDelay || 30); if (window.__dupStop) throw new Error('stopped'); } return { duplicates: l.map((x) => ({ size: tree.get(x[0]).size, files: x.map(entry) })) }; },
+    filesAnalyzeStop: async () => { window.__dupStop = true; }, appsFor: async () => ({ apps: [] }),
+    filesTrashList: async () => ({ items: (window.__bin || []).slice() }), filesTrashRestore: async ({ slot }) => { const i = (window.__bin || []).findIndex((x) => x.slot === slot); const x = window.__bin[i]; window.__bin.splice(i, 1); for (const [k, v] of x.kept) tree.set(k, v); return { path: x.from }; },
     filesMkdir: async ({ path: p }) => { put(p, true); return { ok: true, path: p }; },
     // (The phone's rules: a missing source or a taken name (letter case aside) refused. Tests steer it: __renameDelay (ms), __renameFail(from, to) → throws.)
     filesRename: async ({ path: p, name }) => {
@@ -126,22 +157,22 @@ function phone({ z, lang, K, P, SD, ZIP, many }) {
     archiveCancel: async ({ id }) => { const j = arcJobs.get(id); if (j) j.stop = true; },
     pickDir: async () => ({ dir: window.__pickDir || SD }),
     openChooser: async ({ path: p }) => { window.__calls.push('open:' + base(p)); }, openWith: async ({ path: p }) => { window.__calls.push('openWith:' + base(p)); }, shareFile: async ({ path: p }) => { window.__calls.push('share:' + base(p)); },
-    filesTrash: async ({ paths }) => ({ moved: paths, failed: [] }),
+    filesTrash: async ({ paths }) => { if (rich) for (const p of paths) { (window.__bin = window.__bin || []).unshift({ slot: `s${Math.random()}`, name: base(p), from: p, at: Date.now(), dir: !!tree.get(p)?.dir, size: tree.get(p)?.size ?? 0, path: `${P}/.kurokawa-trash/${base(p)}`, exists: true, kept: subtree(p).map((k) => [k, tree.get(k)]) }); removeTree(p); } return { moved: paths, failed: [] }; },
   }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
   const App = { addListener: (ev, fn) => { if (ev === 'backButton') window.__back = fn; return Promise.resolve({ remove() {} }); }, minimizeApp: () => { window.__min = (window.__min || 0) + 1; }, exitApp: async () => { window.__exit = true; } };
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: Kurokawa, Filesystem: {}, App }, PluginHeaders: [] };
 }
 
 /** A browser page on the pretend phone: `phoneLayout` 412×915, else a computer's 1280×800; pictures at twice the pixels. */
-async function open(browser, { lang = 'en', pc = false, z, many = 0, width = 412, height = 915, dense = false }) {
+async function open(browser, { lang = 'en', pc = false, z, many = 0, width = 412, height = 915, dense = false, rich = false }) {
   const page = await browser.newPage({ viewport: pc ? { width: 1280, height: 800 } : { width, height }, deviceScaleFactor: 2, hasTouch: !pc, isMobile: false });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e))); page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|blocked by CORS policy/.test(m.text())) errors.push(m.text()); });
   await page.route(/api\.github\.com/, (r) => r.fulfill({ json: [], headers: { 'access-control-allow-origin': '*' } }));
-  await page.addInitScript(phone, { z, lang, K, P, SD, ZIP, many });
+  await page.addInitScript(phone, { z, lang, K, P, SD, ZIP, many, rich });
   // (The phone's rows are compact by default — no ⋮ on them; these tests drive the comfortable row unless asked.)
   // (The phone's bar keeps filter / view / sort in the ⋮ sheet; tests that drive those buttons see them — the ⋮ route has its own tests: files.cjs, filesrows.cjs.)
   if (!dense && !pc) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = "html:not(.pc) .files-view .topbar .topbar-actions > :is([data-icon='filter'],[data-icon='sort'],[data-icon='list'],[data-icon='grid'],[data-icon='images']){display:inline-flex !important} html:not(.pc) .files-view .topbar > .files-head{min-width:0 !important}"; document.head.append(st); }); });
   if (!dense) await page.addInitScript(() => { try { const v = JSON.parse(localStorage.getItem('kt.files.prefs') || '{}'); v.density = 'comfortable'; localStorage.setItem('kt.files.prefs', JSON.stringify(v)); } catch { /* none */ } });
   return { page, errors };
 }
-module.exports = { K, P, SD, ZIP, LONG, ARABIC, WHEN, zipListing, serve, open, buildZip };
+module.exports = { K, P, SD, ZIP, LONG, ARABIC, WHEN, zipListing, serve, open, buildZip, phone };

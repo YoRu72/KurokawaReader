@@ -6,6 +6,7 @@
 import { h, icon, perFrame } from './dom';
 import { t } from '../i18n';
 import { navigate } from '../router';
+import { isRepoLink } from '../manga/repoLink';
 
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduce-motion'); } catch { return false; } };
 const isRtl = (el: Element) => getComputedStyle(el).direction === 'rtl';
@@ -129,6 +130,7 @@ export function homeGo(section: 'tv' | 'anime', raw: string): void {
 export function linkGo(section: 'tv' | 'anime', raw: string): boolean {
   const s = raw.trim(); if (!s) return false; const q = encodeURIComponent(s);
   if (/^(kurokawatools:\/\/addon\b|stremio:\/\/)/i.test(s) || (/^https:\/\//i.test(s) && /\/manifest\.json(\?|#|$)/i.test(s))) { void import('../views/addonLink').then((m) => m.addonLinkSheet(s)); return true; }
+  if (isRepoLink(s)) { void import('../manga/openLink').then((m) => m.openRepoLink(s)); return true; }
   if (/^magnet:\?/i.test(s) || /^https?:\/\/\S+\.torrent(\?\S*)?$/i.test(s)) { navigate(`/add?u=${q}`); return true; }
   if (/imdb\.com\/title\/tt\d+|^tt\d{5,}$/i.test(s)) { navigate(`/tv?tab=search&q=${q}`); return true; }
   const al = /anilist\.co\/anime\/(\d+)/i.exec(s); if (al) { navigate(`/anime/${al[1]}`); return true; }

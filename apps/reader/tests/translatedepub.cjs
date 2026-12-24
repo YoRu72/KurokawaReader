@@ -83,7 +83,7 @@ const TITLE_AR = 'Mist Gate Vol. 2 (العربية)';
     await p.waitForSelector('.tre-sheet .tre-form:not([hidden])', { timeout: 60000 }); await p.waitForTimeout(300);
     if (opts.shot) await shot(p, opts.shot);
     if (!grab.checked) { grab.checked = true; const [ti, bt] = await p.evaluate(() => [document.querySelector('.tre-sheet .sheet-head h3').textContent, document.querySelector('.tre-save').textContent.trim()]); if (AR) { const ws = await p.evaluate(() => [...document.querySelectorAll('.tre-sheet .sheet-head h3, .tre-save, .tre-cancel, .tre-contents button')].map((e) => { const c = getComputedStyle(e); return Math.round(parseFloat(c.wordSpacing) / parseFloat(getComputedStyle(document.body).fontSize) * 100) / 100; })); ok('Arabic: the export sheet keeps the interface word spacing (.16em) inside the reading view', ws.length > 3 && ws.every((x) => Math.abs(x - 0.16) <= 0.01), ws); }
-    ok('the confirm button says export where the title does (Arabic), save otherwise', AR ? (ti.includes('تصدير') && bt === 'تصدير') : bt === 'Save', [ti, bt]); }
+    ok('the confirm button says save, as the title does', AR ? (ti.includes('حفظ') && bt === 'حفظ') : bt === 'Save', [ti, bt]); }
     if (opts.contents) await p.click(`.tre-contents button[data-v="${opts.contents}"]`);
     if (opts.missing) await p.click(`.tre-missing-seg button[data-v="${opts.missing}"]`);
     if (opts.glossary) await p.click('.tre-gloss .switch');

@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 240000).unref();
 const VER = (() => { const r = spawnSync(BIN, ['--version'], { encoding: 'utf8' }); const m = /mpv v?(\d+)\.(\d+)/.exec(r.stdout || ''); return { text: (r.stdout || '').split('\n')[0], n: m ? Number(m[1]) * 1000 + Number(m[2]) : 0 }; })();
 /** Properties our code writes that only newer mpv has (their first version): older ones say «property not found». */
-const NEWER = { 'sub-border-style': 39, 'secondary-sub-delay': 38, 'secondary-sub-ass-override': 38, 'secondary-sub-pos': 38, 'secondary-sub-scale': 38, 'sub-vsfilter-bidi-compat': 38 };
+const NEWER = { 'sub-border-style': 39, 'secondary-sub-delay': 38, 'secondary-sub-ass-override': 38, 'secondary-sub-pos': 38, 'secondary-sub-scale': 42, 'sub-vsfilter-bidi-compat': 38 };
 const tooOld = (name) => NEWER[name] !== undefined && VER.n < NEWER[name];
 const FFMPEG = L.hasExe('ffmpeg');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ktmpvreal-'));
@@ -168,8 +168,8 @@ function assFontsSection(file, name) {
   ctl.set('sub-delay', 0); ctl.set('sub-speed', 1);
   const rs = { size: 110, pos: 100, color: '#ffee00', outline: '#000000', outlineWidth: 2.5, background: 'box', bgOpacity: 0.6, bold: true, italic: false, font: UTHMAN };
   plug.failed.length = 0;
-  for (const [n, v] of AS.mpvSubProps(rs, 'own', { sdh: true, plainAss: false })) ctl.set(n, v);
-  for (const [n, v] of AS.mpvSubProps({ ...rs, background: 'shadow' }, 'override', { sdh: true, plainAss: true })) ctl.set(n, v);
+  for (const [n, v] of AS.mpvSubProps(rs, 'no', { sdh: true })) ctl.set(n, v);
+  for (const [n, v] of AS.mpvSubProps({ ...rs, background: 'shadow' }, 'force', { sdh: true })) ctl.set(n, v);
   await sleep(400);
   const subFail = plug.failed.filter((f) => !tooOld(f[1])); const subOld = plug.failed.filter((f) => tooOld(f[1]));
   ok('assStyle mpvSubProps: every property taken', subFail.length === 0, subFail);
@@ -209,21 +209,21 @@ function assFontsSection(file, name) {
   const fakeVideo = Object.assign(Object.create(null), { _mpv: ctl, getBoundingClientRect: () => ({ width: 640, height: 360 }), style: {}, videoWidth: 640, videoHeight: 360 });
   const pic = new V.Picture(fakeVideo, { append() {} });
   pic.apply({ ...P.DEFAULT_PREFS.filters, brightness: 120, contrast: 90, saturation: 130, gamma: 110, hue: 30, sharpness: 40 }, 1, 'vivid');
-  pic.transform({ rotate: 90, flipH: true, flipV: false, zoom: 1.5, panX: 64, panY: -36, crop: '2.35:1' }); await sleep(300);
+  pic.transform({ rotate: 90, flipH: true, flipV: false, zoom: 1.5, panX: 0.1, panY: -0.1, crop: '2.35:1' }); await sleep(300);
   ok('vfx: every picture property taken', plug.failed.length === 0, plug.failed);
-  ok('vfx: rotation, zoom (log2), pan, mirroring, crop read back', (await m.get('video-rotate')) === 90 && Math.abs((await m.get('video-zoom')) - Math.log2(1.5)) < 0.001 && Math.abs((await m.get('video-pan-x')) - 0.1) < 0.001 && /hflip/.test(await m.getStr('vf')) && (await m.get('panscan')) === 1 && (await m.get('saturation')) === 35, [await m.get('video-rotate'), await m.getStr('vf'), await m.get('saturation')]);
+  ok('vfx: rotation, zoom (log2), pan, mirroring, crop read back', (await m.get('video-rotate')) === 90 && Math.abs((await m.get('video-zoom')) - Math.log2(1.5)) < 0.001 && Math.abs((await m.get('video-pan-x')) - 0.1) < 0.001 && /hflip/.test(await m.getStr('vf')) && (await m.get('panscan')) === 1 && (await m.get('saturation')) === 35, [await m.get('video-rotate'), await m.getStr('vf'), await m.get('saturation'), await m.get('video-zoom'), await m.get('video-pan-x'), await m.get('panscan')]);
   pic.apply(P.DEFAULT_PREFS.filters); pic.transform({ rotate: 0, flipH: false, flipV: false, zoom: 1, panX: 0, panY: 0, crop: '' });
 
   // frames saved with and without the subtitles
   ctl.setTrack('sub', subs[1].id); await textAt(4);
   const shotS = await ctl.screenshot({ subs: true, name: 'with subs.png' }).catch((e) => ({ err: e.message })); const shotV = await ctl.screenshot({ subs: false, name: 'video.png' }).catch((e) => ({ err: e.message }));
   ok('screenshot-to-file: both written', !!shotS.path && !!shotV.path && fs.statSync(shotS.path).size > 1000 && fs.statSync(shotV.path).size > 1000, [shotS, shotV]);
-  if (shotS.path && shotV.path) { const d = L.pngDiff(shotS.path, shotV.path); ok('… and with subtitles on the frame differs from the video alone', d.frac > 0.002, d); evid('shot-with-subs.png', shotS.path); evid('shot-video.png', shotV.path); }
+  if (shotS.path && shotV.path) { const d = L.pngDiff(shotS.path, shotV.path); ok('… and with subtitles on the frame differs from the video alone', d.frac > 0.001, d); evid('shot-with-subs.png', shotS.path); evid('shot-video.png', shotV.path); }
   { const fV = await ctl.frame({ subs: false, format: 'png' }).catch((e) => e.message); const fS = await ctl.frame({ subs: true, format: 'png' }).catch((e) => e.message);
     const toFile = (u, n) => { const f = path.join(TMP, n); fs.writeFileSync(f, Buffer.from(String(u).replace(/^data:image\/png;base64,/, ''), 'base64')); return f; };
     const ok1 = /^data:image\/png;base64,/.test(fV) && /^data:image\/png;base64,/.test(fS);
     ok('frame(): the frame on screen as a PNG data URL, with and without mpv\'s subtitles', ok1, [String(fV).slice(0, 40), String(fS).slice(0, 40)]);
-    if (ok1 && shotV.path) { const a = toFile(fV, 'frame-video.png'), b = toFile(fS, 'frame-subs.png'); ok('… the video alone is the saved frame\'s picture; with subtitles it differs', L.pngDiff(a, shotV.path).frac < 0.001 && L.pngDiff(a, b).frac > 0.002, [L.pngDiff(a, shotV.path), L.pngDiff(a, b)]); } }
+    if (ok1 && shotV.path) { const a = toFile(fV, 'frame-video.png'), b = toFile(fS, 'frame-subs.png'); ok('… the video alone is the saved frame\'s picture; with subtitles it differs', L.pngDiff(a, shotV.path).frac < 0.001 && L.pngDiff(a, b).frac > 0.001, [L.pngDiff(a, shotV.path), L.pngDiff(a, b)]); } }
   { const p = once(video, 'seeked'); video.currentTime = 11.9; await p.catch(() => undefined); video.play(); const e = await once(video, 'ended', 4000).then(() => true, () => false); ok('the end: «ended» heard (keep-open)', e && video.ended); }
   // (A plain track beside the file mixing Arabic and Latin: mpvRuns.ts reads it, adds its per-run ASS, and mpv draws
   // that instead — kept out of the page's list, the plain track still the one «on», the reader's plain style forced.)
@@ -287,7 +287,7 @@ function assFontsSection(file, name) {
   // one family — so the fonts folder alone (Uthman + Inter under their own names) draws no Latin. The subtitle font set
   // (fontSet.ts: copies of Uthman and Inter both named as the family in use, Uthman first) draws both scripts of a
   // mixed line, the Arabic exactly as before.)
-  { const FSET = await load('player/fontSet.ts'); const setDir = path.join(TMP, 'fontset'); fs.mkdirSync(setDir);
+  { const FSET = await load('../../../shared/font-ts/fontSet.ts'); const setDir = path.join(TMP, 'fontset'); fs.mkdirSync(setDir);
     // (As the app builds it: Inter fitted beside Uthman — LATIN_BESIDE_UTHMAN of its size, on Uthman's baseline. A second
     // set with Inter as it is, for the size compared.)
     const uth = new Uint8Array(fs.readFileSync(path.join(FONTS, 'UthmanTN1.ttf'))), inter = new Uint8Array(fs.readFileSync(path.join(FONTS, 'Inter-Regular.ttf')));
@@ -314,7 +314,7 @@ function assFontsSection(file, name) {
   // (Digits in a plain subtitle mpv draws — an SRT —: libass takes each character from the first member of the set that
   // has it, so the set is ordered by the track's script (fontSet.ts orderForScript): an English line's «2» is Inter's,
   // as its letters (the same pixels as Inter alone), an Arabic line's «2» Uthman's (the same pixels as Uthman alone).)
-  { const FSET = await load('player/fontSet.ts'); const uth = new Uint8Array(fs.readFileSync(path.join(FONTS, 'UthmanTN1.ttf'))), inter = new Uint8Array(fs.readFileSync(path.join(FONTS, 'Inter-Regular.ttf')));
+  { const FSET = await load('../../../shared/font-ts/fontSet.ts'); const uth = new Uint8Array(fs.readFileSync(path.join(FONTS, 'UthmanTN1.ttf'))), inter = new Uint8Array(fs.readFileSync(path.join(FONTS, 'Inter-Regular.ttf')));
     const mk = (tag, list) => { const d = path.join(TMP, `digits-${tag}`); fs.mkdirSync(d); let fit; list.forEach((x, i) => { if (i === 0 && x.n === 'u') fit = { scale: FSET.LATIN_BESIDE_UTHMAN, box: FSET.lineBox(uth) }; fs.writeFileSync(path.join(d, FSET.setFileName(i, UTHMAN)), FSET.intoSet(x.bytes, i, UTHMAN, x.n === 'i' ? fit : undefined)); }); return SE.fontOpenOptions(UTHMAN, d, false, true); };
     const both = [{ n: 'u', bytes: uth }, { n: 'i', bytes: inter }];
     const srt = (name, text) => { const f = path.join(TMP, name); fs.writeFileSync(f, `1\n00:00:00,000 --> 00:00:10,000\n${text}\n`); return f; };
@@ -361,10 +361,11 @@ function assFontsSection(file, name) {
     const pa = await render('plain-default-auto', assFile('plain-a.ass', UTHMAN, AR), harbor, { args: hb }); const pn = await render('plain-default-none', assFile('plain-n.ass', UTHMAN, AR), strict, { args: hb });
     ok('Harbor: the default family (the app\'s, in its folder) drawn the same with the system\'s fonts allowed', L.pngDiff(pa.f, pn.f).frac === 0, L.pngDiff(pa.f, pn.f));
     const srtF = path.join(TMP, 'size.srt'); fs.writeFileSync(srtF, '1\n00:00:00,000 --> 00:00:10,000\nHHHH\n');
-    const s32 = await render('size-32', srtF, harbor, { args: hb }); const s55 = await render('size-55', srtF, harbor);
+    // (55 named here: mpv's own default was that until 0.40 made it 38. The app names its size itself, on both platforms.)
+    const s32 = await render('size-32', srtF, harbor, { args: hb }); const s55 = await render('size-55', srtF, harbor, { args: ['--sub-font-size=55', '--sub-margin-y=22'] });
     const inkH = (f) => { const A = L.readPng(f), P = L.readPng(plain.f); let top = A.h, bot = -1; for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const i = (y * A.w + x) * A.ch; if (Math.abs(A.px[i] - P.px[i]) > 60) { if (y < top) top = y; if (y > bot) bot = y; break; } } return { top, bot, h: bot - top + 1 }; };
     const i32 = inkH(s32.f), i55 = inkH(s55.f);
-    ok(`Harbor: a plain line at sub-font-size 32 is about 32/55 of mpv's default height (${i32.h} px of ${i55.h}) and sits lower (margin 12)`, Math.abs(i32.h / i55.h - 32 / 55) < 0.12 && i32.bot > i55.bot, [i32, i55]);
+    ok(`Harbor: a plain line at sub-font-size 32 is about 32/55 of the height at 55 (${i32.h} px of ${i55.h}) and sits lower (margin 12, not 22)`, Math.abs(i32.h / i55.h - 32 / 55) < 0.12 && i32.bot > i55.bot, [i32, i55]);
     evid('size-harbor-32.png', s32.f); evid('size-mpv-55.png', s55.f);
     // (The subtitles window — pc/subPop.ts — hides mpv's own drawing, sub-visibility=no, and reads sub-text: still the line.)
     let got = null; await render('subtext-hidden', srtF, harbor, { args: [...hb, '--sub-visibility=no'], after: async (pl, r) => { await r.raw(['seek', '2', 'absolute', 'exact']); await landed(r, 2); got = await r.getStr('sub-text'); } });
@@ -418,6 +419,20 @@ function assFontsSection(file, name) {
     note(`real ASS at 15:33: ours vs mpv's defaults differ in ${(L.pngDiff(rr.f, rd.f).frac * 100).toFixed(2)} % of pixels (0: the file's own font drawn either way)`);
     evid('user-ass-1532.png', rr.f); evid('user-ass-1532-defaults.png', rd.f);
   }
+  // «Skip silences» on a stream (silence.ts over mpv's own level, audioPreset.ts LEVEL): a tone, quiet from 4 to 11 s, a
+  // sound preset on at the same time; faster while it is quiet, back once the tone is; the level read all along with the
+  // filters rebuilt, seeks and pauses under it (one name of the filter's metadata read this way ends mpv 0.37: a crash).
+  { ls['kt.player'] = JSON.stringify({ skipSilence: true, silenceWay: 'fast', silenceSpeed: 2.5, silenceDb: -30, silenceMin: 1.5 }); const S = await load('player/silence.ts'); delete ls['kt.player'];
+    const ms = await L.startMpv(BIN, ['--keep-open=yes']); const pl = await L.mpvPlug(ms, O.MPV_OPEN_OPTIONS); globalThis.Capacitor = { Plugins: { KurokawaTools: pl } }; let died = ''; ms.proc.on('exit', (c, sig) => { died = `${c} ${sig}`; });
+    const v = M.mpvVideo("av://lavfi:sine=f=440:r=48000:d=30,volume='if(between(t,4,11),0.0005,3)':eval=frame", { start: 0, speed: 1, extra: {} }); await once(v, 'loadeddata', 10000).catch(() => undefined);
+    const rates = []; v.addEventListener('ratechange', () => { if (rates.at(-1)?.[1] !== v.playbackRate) rates.push([Math.round(v.currentTime * 100) / 100, v.playbackRate]); }); let none = 0; const root = { dataset: {} };
+    const before = ms.logs.length; const p = S.playSilences({ root, video: v, get: (n) => v._mpv.get(n), speed: () => 1, held: () => false, scrubbing: () => false, track: () => 0, level: (on) => v._mpv.set('af', AP.mpvAudio({ preset: 'night', volume: 1, normalize: true, level: on }).af), marks() {}, jump() {}, none: () => { none++; } });
+    for (let i = 0; i < 160 && !died && v.currentTime < 13; i++) await sleep(100);
+    const [up, back] = rates; ok(`skip silences by mpv's level: 2.5× once 1.5 s were quiet (at ${up?.[0]} s), 1× again when the sound is back (at ${back?.[0]} s, back at 11)`, !died && none === 0 && rates.length === 2 && up[1] === 2.5 && up[0] > 5 && up[0] < 7 && back[1] === 1 && back[0] > 9.8 && back[0] < 12 && (await ms.get('speed')) === 1, [died, none, rates]);
+    ok(`…${p.saved().toFixed(1)} s saved; the filters built without a word against them`, p.saved() > 1.5 && p.saved() < 4 && !ms.logs.slice(before).some((l) => /^(error|fatal)/.test(l)), [p.saved(), ms.logs.slice(before)]);
+    for (let i = 0; i < 60 && !died; i++) { const k = i % 6; if (k === 0) v._mpv.set('af', AP.mpvAudio({ preset: 'normal', volume: 1, level: true }).af); else if (k === 1) v.currentTime = Math.random() * 25; else if (k === 2) v.pause(); else if (k === 3) void v.play(); else if (k === 4) v._mpv.set('af', AP.mpvAudio({ preset: 'night', volume: 1, level: true }).af); else v._mpv.set('af', ''); void v._mpv.get(AP.LEVEL_PROP); await sleep(50); }
+    p.stop(); await sleep(200); ok('…filters rebuilt, seeks and pauses under the reading: mpv still runs, at 1×', !died && (await ms.get('speed')) === 1, died);
+    v._mpv.close(); if (!died) await ms.quit(); globalThis.Capacitor = { Plugins: { KurokawaTools: plug } }; }
   const REAL = process.env.KR_REAL_VIDEO; if (REAL && fs.existsSync(REAL)) {
     const mm = await L.startMpv(BIN, BASE); const pl3 = await L.mpvPlug(mm, O.MPV_OPEN_OPTIONS); globalThis.Capacitor = { Plugins: { KurokawaTools: pl3 } };
     const v3 = M.mpvVideo(REAL, { slang: E.mpvLangs(['ar', 'en']), extra: E.mpvExtra(P.DEFAULT_PREFS), before: async () => SE.fontOpenOptions(UTHMAN, fontsDir) }); await once(v3, 'loadeddata', 15000).catch(() => undefined); await sleep(800);

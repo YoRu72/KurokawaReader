@@ -6,7 +6,7 @@ import { goBack, wirePcBack, backSteps } from './ui/backstack';
 import { importFiles } from './library';
 import { navigate, leaveView, onRoute } from './router';
 import { toast, closeSheets, h } from './ui/dom';
-import { t, onLangChange } from './i18n';
+import { t, onLangChange, localDigits, openFailed } from './i18n';
 import { brandIcon, setBrandIcon } from './ui/brandIcon';
 import { getSettings } from './settings';
 import { actionFor } from './shortcuts';
@@ -103,7 +103,7 @@ export async function openIncoming(file: File): Promise<void> {
     const sh = openSheet(t('openAs'), t('close'));
     sh.body.style.fontFamily = 'var(--font-ui)';
     sh.body.append(hh('ul', { class: 'plain-list' },
-      hh('li', null, hh('button', { type: 'button', onclick: () => { sh.close(); void addFonts(fonts); } }, icon('type'), `${t('openAsFontsZip')} (${fonts.length})`)),
+      hh('li', null, hh('button', { type: 'button', onclick: () => { sh.close(); void addFonts(fonts); } }, icon('type'), `${t('openAsFontsZip')} (${localDigits(fonts.length)})`)),
       hh('li', null, hh('button', { type: 'button', onclick: () => { sh.close(); void importBooks([new File([file], file.name.replace(/\.zip$/i, '.cbz'))]); } }, icon('books'), t('openAsBook')))));
     return;
   }
@@ -229,7 +229,7 @@ async function handleUrl(url: string): Promise<boolean> {
     await openIncoming(file);
     repaint();
   } catch (err) {
-    toast(t('openError', { error: String((err as Error)?.message ?? err) }), 'error', 5000);
+    toast(openFailed(err), 'error', 5000);
   } finally {
     // (Not a book after all — fonts, a backup, a question asked —, or it failed: nothing waits for a book.)
     if (booksOpened === before) hideOpening();
@@ -288,7 +288,7 @@ export function initNativeBridges(): void {
   // (A step back the browser did not take, taken by the app itself — src/router.ts —: for the Performance page.)
   window.addEventListener('kr:backfix', (e) => diagEvent('backfix', { why: String((e as CustomEvent<string>).detail) }));
   if (window.kurokawaDesktop) {
-    window.kurokawaDesktop.onOpenFile((p) => void openIncoming(new File([p.data], p.name)));
+    window.kurokawaDesktop.onOpenFile((p) => void openIncoming(new File([p.data], p.name)).catch((err) => toast(openFailed(err), 'error', 5000)));
     (window.kurokawaDesktop as DesktopBridge & { onOpenUrl?(cb: (u: string) => void): void }).onOpenUrl?.((u) => void handleUrl(u));
     // Menu / keyboard commands from the shell: views listen for `kr:command`; a few are global.
     (window.kurokawaDesktop as DesktopBridge & { onCommand?(cb: (c: string | { open: string }) => void): void }).onCommand?.((c) => {
@@ -527,8 +527,8 @@ async function restoreFromFile(file: File): Promise<void> {
   const status = hh('p', { class: 'src' }, file.name);
   sh.body.append(hh('p', null, t('restoreConfirm')), status);
   sh.actions.append(hh('button', { class: 'btn small primary', type: 'button', onclick: async (e: Event) => {
-    (e.currentTarget as HTMLButtonElement).disabled = true;
+    const go = e.currentTarget as HTMLButtonElement; go.disabled = true;
     try { const { restoreBackup } = await import('./backup'); const n = await restoreBackup(file, (m) => { status.textContent = m; }); sh.close(); toast(t('restored', { n })); navigate('/'); }
-    catch (err) { status.textContent = `${t('restoreFailed')} — ${String((err as Error).message ?? err)}`; }
+    catch (err) { status.textContent = `${t('restoreFailed')} — ${String((err as Error).message ?? err)}`; go.disabled = false; }
   } }, icon('import'), t('restore')));
 }

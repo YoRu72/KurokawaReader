@@ -102,37 +102,43 @@ const SERIES = { id: 'tt7700001', imdb_id: 'tt7700001', type: 'series', name: 'G
     const p = await mk(vp, phone, {}, MEM);
     await p.goto(`${BASE}/#/anime/${ID}`); await p.waitForSelector('.ep-row[data-ep="104"]', { timeout: 20000 });
     ok(`${name}: opened on the next episode's page (101–120)`, JSON.stringify((await eps(p)).slice(0, 2)) === '[101,102]', (await eps(p)).slice(0, 3));
-    ok(`${name}: the list scrolled to the next episode (104) once`, await settle(p, () => { const r = document.querySelector('.ep-row[data-ep="104"]')?.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight; }, 5000));
+    await p.waitForTimeout(700); ok(`${name}: no jump by itself: the page at its top, the button names the next episode (104)`, await p.evaluate(() => document.querySelector('.view > .body').scrollTop === 0) && /104/.test(digits(await p.textContent('.tv-watch-main'))), await p.textContent('.tv-watch-main'));
+    ok(`${name}: the season strip: a bar for each episode shown (101–120), 103 seen, 104 next and in part`, await p.$$eval('.ep-strip-bars > i', (e) => e.length === 20 && e.slice(0, 3).every((x) => x.classList.contains('seen')) && e[3].classList.contains('next') && e[3].classList.contains('part')), await p.$$eval('.ep-strip-bars > i', (e) => e.map((x) => x.className).join('|')).catch(() => ''));
+    { const b = await (await p.$('.ep-strip-bars > i:nth-child(18)')).boundingBox(); await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2); ok(`${name}: a tap on its 18th bar brings episode 118`, await settle(p, () => { const r = document.querySelector('.ep-row[data-ep="118"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }, 4000)); }
     ok(`${name}: 104's watched share — a bar on its picture, «42% watched · 2 h ago»`, await settle(p, () => /42/.test(document.querySelector('.ep-row[data-ep="104"] .ep-watch i')?.style.width ?? '')) && /42.*·/.test(digits(await p.$eval('.ep-row[data-ep="104"] .ep-when', (e) => e.textContent))), await p.$eval('.ep-row[data-ep="104"] .ep-when', (e) => e.textContent).catch(() => ''));
     ok(`${name}: 103 «Watched 3 d ago»`, /3/.test(digits(await p.$eval('.ep-row[data-ep="103"] .ep-when', (e) => e.textContent))) && !(await p.$('.ep-row[data-ep="103"] .ep-watch')));
-    ok(`${name}: the other seasons as chips, this one marked, the film left out`, await settle(p, () => document.querySelectorAll('.ep-franchise .ep-season').length === 3, 8000) && await p.$$eval('.ep-franchise .ep-season', (e) => e.map((x) => `${x.dataset.id}${x.classList.contains('on') ? '*' : ''}`).join(' ')) === `${PRE} ${ID}* ${SEQ}`, await p.$$eval('.ep-franchise .ep-season', (e) => e.map((x) => x.dataset.id)).catch(() => []));
+    await settle(p, () => !!document.querySelector('.ep-season-pick'), 8000); await p.click('.ep-season-pick'); await p.waitForSelector('.sheet .dest-list .dest-row');
+    { const seas = await p.$$eval('.sheet .dest-list .dest-row', (e) => e.map((x) => (x.classList.contains('on') ? '*' : ''))); ok(`${name}: the other seasons in the list's heading, this one (the second) marked, the film left out`, seas.join('|') === '|*|', seas); }
+    await p.keyboard.press('Escape'); await settle(p, () => !document.querySelector('.sheet'), 3000);
     await shot(p, `anime-${name}`);
     if (SHOTS) { await p.$eval('.anime-episodes', (e) => e.scrollIntoView({ block: 'start' })); await shot(p, `anime-tools-${name}`); }
-    // (The search: every episode, past the hundred-episode pages; the range chips gone while it is on.)
-    await p.fill('.ep-search-in', 'smoke');
-    ok(`${name}: search by title finds 3 (on page 1), count 1, range chips gone`, await settle(p, () => [...document.querySelectorAll('.ep-row')].map((e) => e.dataset.ep).join() === '3') && digits(await p.$eval('.ep-search-n', (e) => e.textContent)).replace(/\D/g, '') === '1' && !(await p.$('.ep-ranges')));
+    // (The search: every episode, past the hundred-episode pages; the range picker gone while it is on.)
+    await p.click('.ep-search-btn'); await p.fill('.ep-search-in', 'smoke');
+    ok(`${name}: search by title finds 3 (on page 1), count 1, range picker gone`, await settle(p, () => [...document.querySelectorAll('.ep-row')].map((e) => e.dataset.ep).join() === '3') && digits(await p.$eval('.ep-search-n', (e) => e.textContent)).replace(/\D/g, '') === '1' && !(await p.$('.ep-range-pick')));
     ok(`${name}: the search box kept its focus through the redraw`, await p.evaluate(() => document.activeElement?.classList.contains('ep-search-in')));
     await p.fill('.ep-search-in', '11');
     ok(`${name}: search by number crosses the pages (11, 110–119)`, await settle(p, () => document.querySelectorAll('.ep-row').length === 11) && (await eps(p))[0] === 11 && (await eps(p))[10] === 119, await eps(p));
     await shot(p, `anime-search-${name}`);
     await p.click('.ep-search .icon-btn');
-    ok(`${name}: cleared → the page back`, await settle(p, () => document.querySelectorAll('.ep-row').length === 20 && !!document.querySelector('.ep-ranges')));
-    // (Newest first: the rows and the range chips turned round; kept in the settings.)
-    await p.click('.ep-sort');
-    ok(`${name}: newest first — 120 on top, the range chips reversed, kept`, await settle(p, () => document.querySelector('.ep-row')?.dataset.ep === '120') && digits(await p.$eval('.ep-ranges .chip', (e) => e.textContent)).startsWith('101') && await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).epSort === 'newest'));
-    await p.click('.ep-sort');
+    ok(`${name}: cleared → the page back`, await settle(p, () => document.querySelectorAll('.ep-row').length === 20 && !!document.querySelector('.ep-range-pick')));
+    // (Newest first: the rows turned round; kept in the settings.)
+    const choice = async (pg, sel) => { await pg.click('.ep-filter-btn'); await pg.waitForSelector(`.ep-filter-sheet ${sel}`); await pg.click(`.ep-filter-sheet ${sel}`); if (await pg.$('.ep-filter-sheet')) await pg.keyboard.press('Escape'); await settle(pg, () => !document.querySelector('.ep-filter-sheet'), 3000); };
+    const NEW = '[data-act="sort"] [data-v="newest"]', OLD = '[data-act="sort"] [data-v="oldest"]', HID = '.ep-hidden-sw';
+    await choice(p, NEW);
+    ok(`${name}: newest first — 120 on top, kept, the choices' button lit`, await settle(p, () => document.querySelector('.ep-row')?.dataset.ep === '120' && document.querySelector('.ep-filter-btn').classList.contains('on')) && await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).epSort === 'newest'));
+    await choice(p, OLD);
     ok(`${name}: oldest first again`, await settle(p, () => document.querySelector('.ep-row')?.dataset.ep === '101'));
     // (Hidden from its menu; «Hidden (1)» shows it dimmed; shown again.)
     await p.click('.ep-row[data-ep="105"] .ep-actions button[data-icon="more"]:not(.ep-note-btn)'); await p.waitForSelector('.ep-menu [data-act="eyeOff"]'); await p.click('.ep-menu [data-act="eyeOff"]');
-    ok(`${name}: 105 hidden, «Hidden (1)» offered`, await settle(p, () => !document.querySelector('.ep-row[data-ep="105"]') && /1/.test(document.querySelector('.ep-hidden-chip')?.textContent ?? '')));
-    await p.click('.ep-hidden-chip');
+    ok(`${name}: 105 hidden`, await settle(p, () => !document.querySelector('.ep-row[data-ep="105"]')));
+    await choice(p, HID);
     ok(`${name}: the hidden one shown dimmed on request`, await settle(p, () => document.querySelector('.ep-row[data-ep="105"]')?.classList.contains('hidden-ep')));
     await p.click('.ep-row[data-ep="105"] .ep-actions button[data-icon="more"]:not(.ep-note-btn)'); await p.waitForSelector('.ep-menu [data-act="eye"]'); await p.click('.ep-menu [data-act="eye"]');
-    ok(`${name}: shown again — no hidden chip`, await settle(p, () => !document.querySelector('.ep-hidden-chip') && !document.querySelector('.ep-row[data-ep="105"]')?.classList.contains('hidden-ep')));
+    ok(`${name}: shown again`, await settle(p, () => !document.querySelector('.ep-row[data-ep="105"]')?.classList.contains('hidden-ep')));
     // (A random episode: unwatched (past 103), not hidden; its row shown and its sheet opened.)
     await p.evaluate(() => { const l = JSON.parse(localStorage.getItem('kt.hiddenEps.v1') || '[]'); localStorage.setItem('kt.hiddenEps.v1', JSON.stringify([...l, ...Array.from({ length: 16 }, (_, i) => `al:7301|1|${105 + i}`)])); });
-    await p.click('.ep-sort'); await p.click('.ep-sort');   // (a redraw with the new hidden ones)
-    await p.click('.ep-random');
+    await choice(p, NEW); await choice(p, OLD);   // (a redraw with the new hidden ones)
+    await p.click('.ep-filter-btn'); await p.click('.ep-filter-sheet .ep-random');
     ok(`${name}: random → the only unwatched, not hidden one (104), its sheet open`, await settle(p, () => !!document.querySelector('.ep-sheet')) && /104/.test(digits(await p.$eval('.ep-sheet', (e) => e.textContent))));
     ok(`${name}: no page errors (anime)`, !p.errors.length, p.errors);
     await p.context().close();
@@ -151,7 +157,7 @@ const SERIES = { id: 'tt7700001', imdb_id: 'tt7700001', type: 'series', name: 'G
     // ===== the series page =====
     const r = await mk(vp, phone, { animeHideSpoilers: true }, MEM, SEEN);
     await r.goto(`${BASE}/#/tv/series/${SERIES.id}`); await r.waitForSelector('.ep-row[data-se="1:8"]', { timeout: 20000 }).catch(async (e) => { console.log('series page:', (await r.textContent('body')).slice(0, 300), r.errors); throw e; });
-    ok(`${name}: series — opened at the next episode (S1E6)`, await settle(r, () => { const x = document.querySelector('.ep-row[data-se="1:6"]')?.getBoundingClientRect(); return !!x && x.top >= 0 && x.bottom <= innerHeight; }, 5000));
+    ok(`${name}: series — no jump, the button names S1 E6 and its strip has it next`, /S1 E6/.test(digits(await r.textContent('.tv-watch-main'))) && await r.evaluate(() => document.querySelector('.view > .body').scrollTop === 0 && document.querySelectorAll('.ep-strip-bars > i')[5].classList.contains('next')), await r.textContent('.tv-watch-main'));
     ok(`${name}: series — S1E6 «25% watched · 5 min ago», its bar`, /25/.test(digits(await r.$eval('.ep-row[data-se="1:6"] .ep-seen-when', (e) => e.textContent).catch(() => ''))) && !!(await r.$('.ep-row[data-se="1:6"] .ep-watch')), await r.$eval('.ep-row[data-se="1:6"]', (e) => e.textContent));
     ok(`${name}: series — S1E5 «Watched 1 d ago»`, /1/.test(digits(await r.$eval('.ep-row[data-se="1:5"] .ep-seen-when', (e) => e.textContent).catch(() => ''))));
     const sm = await r.$$eval('.ep-row', (els) => Object.fromEntries(els.map((e) => [e.dataset.se, `${e.classList.contains('spoil-thumb') ? 'T' : ''}${e.classList.contains('spoil-title') ? 'N' : ''}`])));
@@ -165,18 +171,18 @@ const SERIES = { id: 'tt7700001', imdb_id: 'tt7700001', type: 'series', name: 'G
     ok(`${name}: series — a tap shows the summary`, await settle(r, () => !document.querySelector('.ep-sheet .ep-overview').classList.contains('spoil-text')));
     await r.keyboard.press('Escape'); await settle(r, () => !document.querySelector('.ep-sheet'), 3000);
     // (The search: every season at once.)
-    await r.fill('.ep-search-in', 'dawn');
+    await r.click('.ep-search-btn'); await r.fill('.ep-search-in', 'dawn');
     ok(`${name}: series — search finds S2E1 from season 1's page, the season told`, await settle(r, () => [...document.querySelectorAll('.ep-row')].map((e) => e.dataset.se).join() === '2:1') && /S2/.test(digits(await r.$eval('.ep-row .ep-title', (e) => e.textContent))));
     await r.fill('.ep-search-in', '');
     ok(`${name}: series — cleared`, await settle(r, () => document.querySelectorAll('.ep-row').length === 8));
-    await r.click('.ep-sort');
+    await choice(r, NEW);
     ok(`${name}: series — newest first`, await settle(r, () => document.querySelector('.ep-row')?.dataset.se === '1:8'));
-    await r.click('.ep-sort');
+    await choice(r, OLD);
     // (Hidden from the held menu; shown on request.)
     await r.click('.ep-row[data-se="1:3"] .ep-title', { button: 'right' }); await r.waitForSelector('.ep-menu .dest-row');
-    await r.locator('.ep-menu .dest-row').filter({ hasText: LANG === 'ar' ? 'أخفِ' : 'Hide episode' }).click();
-    ok(`${name}: series — S1E3 hidden, «Hidden (1)»`, await settle(r, () => !document.querySelector('.ep-row[data-se="1:3"]') && !!document.querySelector('.ep-hidden-chip')));
-    await r.click('.ep-hidden-chip');
+    await r.locator('.ep-menu .dest-row').filter({ hasText: LANG === 'ar' ? 'إخفاء الحلقة' : 'Hide episode' }).click();
+    ok(`${name}: series — S1E3 hidden`, await settle(r, () => !document.querySelector('.ep-row[data-se="1:3"]')));
+    await choice(r, HID);
     ok(`${name}: series — shown dimmed on request`, await settle(r, () => document.querySelector('.ep-row[data-se="1:3"]')?.classList.contains('hidden-ep')));
     ok(`${name}: no page errors (series)`, !r.errors.length, r.errors);
     await r.context().close();
@@ -186,7 +192,7 @@ const SERIES = { id: 'tt7700001', imdb_id: 'tt7700001', type: 'series', name: 'G
     const s = await mk({ width: 390, height: 844 }, true, {});
     await s.goto(`${BASE}/#/settings/anime`); await s.waitForSelector('.spoiler-parts', { state: 'attached', timeout: 15000 });
     ok('settings: the parts hidden while «Hide spoilers» is off', await s.$eval('.spoiler-parts', (e) => e.hidden));
-    ok('settings: «Open lists at the next episode» on by default', await s.$eval('.ep-autoscroll-sw', (e) => e.checked));
+    ok('settings: «Open lists at the next episode» off until it is turned on', !(await s.$eval('.ep-autoscroll-sw', (e) => e.checked)));
     await s.evaluate(() => { const lab = document.querySelector('.spoiler-parts').previousElementSibling; lab.querySelector('input').click(); });
     ok('settings: turned on → the parts shown', await settle(s, () => !document.querySelector('.spoiler-parts').hidden));
     await s.click('.spoiler-parts input[data-part="title"]');

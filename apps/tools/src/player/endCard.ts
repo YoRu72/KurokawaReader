@@ -2,7 +2,7 @@
 // post-play in nextHost.ts): a small dark pill-family card in the one stack at the bottom end corner above the controls
 // (the skip pill and «Undo skip» under it), never over the whole picture; always closable — its X, Esc on a computer and
 // Back on a phone (before the player's own), a swipe down or sideways on a phone. Fades and rises in, 200 ms.
-import { h, icon } from '../ui/dom';
+import { h, icon, placeToast } from '../ui/dom';
 import { t } from '../i18n';
 import { pushLayer } from '../ui/backstack';
 import { zoomOf } from '../ui/zoomOf';
@@ -61,7 +61,7 @@ export function endCard(host: HTMLElement, o: { cls: string; label: string; thum
     };
     el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   });
-  pillStack(host).prepend(el);
+  pillStack(host).prepend(el); document.querySelectorAll<HTMLElement>('body > .toast').forEach(placeToast);   // (a message showing already: over the card, off its buttons)
   window.requestAnimationFrame(() => window.requestAnimationFrame(() => el.classList.remove('enter')));
   return { el, eyebrow, title, sub, acts, bar, remove, live: () => !gone && el.isConnected };
 }

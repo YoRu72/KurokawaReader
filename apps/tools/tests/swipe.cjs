@@ -1,5 +1,5 @@
 // node tests/swipe.cjs: download cards swiped on a phone — to the right a downloading one is paused, a paused one
-// resumed; to the left the removal is asked; a short swipe does nothing; a vertical drag scrolls and does nothing.
+// resumed; to the left it is gone, with Undo (Settings › Downloads turns the sides round); a short swipe does nothing; a vertical drag scrolls and does nothing.
 const { chromium, devices } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
@@ -14,7 +14,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
       { id: 'a', kind: 'http', name: 'one.iso', source: { url: 'https://x/1' }, dir: '/d', state: 'downloading', done: 1e8, total: 1e9, downSpeed: 1e6, upSpeed: 0, files: [], addedAt: now, engine: 'native' },
       { id: 'b', kind: 'http', name: 'two.iso', source: { url: 'https://x/2' }, dir: '/d', state: 'paused', done: 1e8, total: 1e9, downSpeed: 0, upSpeed: 0, files: [], addedAt: now - 1000, engine: 'native' },
     ];
-    const plugin = new Proxy({ addListener: async () => ({ remove() {} }), list: async () => ({ tasks }), pause: async (o) => { window.__calls.push(['pause', o.id]); }, resume: async (o) => { window.__calls.push(['resume', o.id]); }, defaultDir: async () => ({ dir: '/d' }) }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
+    const plugin = new Proxy({ addListener: async () => ({ remove() {} }), list: async () => ({ tasks }), pause: async (o) => { window.__calls.push(['pause', o.id]); }, resume: async (o) => { window.__calls.push(['resume', o.id]); }, remove: async (o) => { window.__calls.push(['remove', o.id]); return {}; }, defaultDir: async () => ({ dir: '/d' }) }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
     window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
   });
   await p.goto(`http://127.0.0.1:${web.address().port}/#/`); await p.waitForSelector('.task-card[data-id="b"]');
@@ -27,7 +27,8 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
   await swipe('b', 260); ok('swiped right: a paused one resumed', JSON.stringify(await p.evaluate(() => window.__calls.slice(1))) === '[["resume","b"]]');
   ok('the card back in place', await p.$eval('.task-card[data-id="b"]', (e) => !e.classList.contains('swiping') && !e.querySelector('.swipe-under')));
   await swipe('b', -260); await p.waitForTimeout(300);
-  ok('swiped left: the removal asked', !!(await p.$('.sheet')) && /Remove|two\.iso/i.test(await p.$eval('.sheet', (e) => e.textContent)));
+  const shown = () => p.$$eval('.task-card', (l) => l.filter((e) => e.offsetParent).map((e) => e.dataset.id).join()); const left = await shown(); await p.click('.undo-snack .toast-act', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
+  ok('swiped left: gone, back with Undo, nothing removed', left === 'a' && (await shown()) === 'a,b' && !(await p.evaluate(() => window.__calls.some((x) => x[0] === 'remove'))), [left, await shown()]);
   ok('no page errors', !errors.length, errors);
   await b.close(); web.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })();

@@ -4,12 +4,12 @@
 // Reader («Comics»). Tap zones and the volume keys are a phone's (not offered on a computer); the keys' list is a
 // computer's (not shown on a phone).
 import { h, icon, pickButton } from '../ui/dom';
-import { t } from '../i18n';
+import { t, formatPercent, localDigits, signed } from '../i18n';
 import type { Strings } from '../i18n/en';
 import { fits } from '../platform';
 import { keepAwake } from '../native';
 import { getSettings, updateSettings, type VisualSettings } from '../settings';
-import type { Mode } from './viewer';
+import type { Mode } from '../../../../shared/comic-ts/viewer';
 
 export const MODE_LABEL: Record<Mode, keyof Strings> = { 1: 'comicModeLtr', 2: 'comicModeRtl', 3: 'comicModeVertical', 4: 'comicModeStrip', 5: 'comicModeContinuous' };
 const MODES: Mode[] = [1, 2, 3, 4, 5];
@@ -29,10 +29,10 @@ function pick<T extends string>(label: string, key: string, items: [T, string][]
 
 /** A slider with its value shown: the setting `key` set as it is dragged (the fill painted by `--p`). */
 function slide(label: string, key: keyof VisualSettings, min: number, max: number, step: number, fmt: (v: number) => string = String): HTMLElement {
-  const v = Number(getSettings()[key]); const out = h('output', null, fmt(v));
+  const v = Number(getSettings()[key]); const out = h('output', null, localDigits(fmt(v)));
   const range = h('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(v), 'aria-label': label, dataset: { key } }) as HTMLInputElement;
   range.style.setProperty('--p', `${((v - min) / (max - min)) * 100}%`);
-  range.addEventListener('input', () => { const n = Number(range.value); out.textContent = fmt(n); updateSettings({ [key]: n } as Partial<VisualSettings>); });
+  range.addEventListener('input', () => { const n = Number(range.value); out.textContent = localDigits(fmt(n)); updateSettings({ [key]: n } as Partial<VisualSettings>); });
   return h('div', { class: 'cm-slider-row' }, h('div', { class: 'row' }, h('span', { class: 'label' }, label), out), range);
 }
 const sub = (text: string) => h('h5', { class: 'cm-group-sub' }, text);
@@ -56,13 +56,14 @@ export function comicModeFields(body: HTMLElement, o: ModeHost = {}): void {
     body.append(pick(t('comicModeBook'), 'comicBookMode', [['0', t('comicModeDefault', { mode: modeName(s.comicMode) })], ...MODES.map((m) => [String(m), modeName(m)] as ['1', string])], cur, (v) => { o.setBookMode!(Number(v)); redraw(); }));
   }
   body.append(pick(t('comicModeDefaultLabel'), 'comicMode', MODES.map((m) => [String(m), modeName(m)] as ['1', string]), String(s.comicMode) as '1', (v) => { updateSettings({ comicMode: Number(v) as Mode }); redraw(); }));
-  // (The zones are a phone's: a computer's click goes to the default ones.)
+  // (The zones are a phone's: a computer's click goes to the default ones. A choice that only bends another — the zones turned
+  // round, the halves reversed, the other way round — is there while that other one is on.)
   if (fits('phone')) {
     body.append(
-      pick(t('comicTapZonesPaged'), 'comicZonesPaged', zoneItems(), String(s.comicZonesPaged) as '0', (v) => updateSettings({ comicZonesPaged: Number(v) as VisualSettings['comicZonesPaged'] })),
-      pick(t('comicInvertPaged'), 'comicInvertPaged', invertItems(), s.comicInvertPaged, (v) => updateSettings({ comicInvertPaged: v })),
-      pick(t('comicTapZonesStrip'), 'comicZonesStrip', zoneItems(), String(s.comicZonesStrip) as '0', (v) => updateSettings({ comicZonesStrip: Number(v) as VisualSettings['comicZonesStrip'] })),
-      pick(t('comicInvertStrip'), 'comicInvertStrip', invertItems(), s.comicInvertStrip, (v) => updateSettings({ comicInvertStrip: v })));
+      pick(t('comicTapZonesPaged'), 'comicZonesPaged', zoneItems(), String(s.comicZonesPaged) as '0', (v) => { updateSettings({ comicZonesPaged: Number(v) as VisualSettings['comicZonesPaged'] }); redraw(); }),
+      ...(s.comicZonesPaged === 5 ? [] : [pick(t('comicInvertPaged'), 'comicInvertPaged', invertItems(), s.comicInvertPaged, (v) => updateSettings({ comicInvertPaged: v }))]),
+      pick(t('comicTapZonesStrip'), 'comicZonesStrip', zoneItems(), String(s.comicZonesStrip) as '0', (v) => { updateSettings({ comicZonesStrip: Number(v) as VisualSettings['comicZonesStrip'] }); redraw(); }),
+      ...(s.comicZonesStrip === 5 ? [] : [pick(t('comicInvertStrip'), 'comicInvertStrip', invertItems(), s.comicInvertStrip, (v) => updateSettings({ comicInvertStrip: v }))]));
     if (o.showZones) body.append(h('div', { class: 'actions-row' }, h('button', { type: 'button', class: 'btn tonal small cm-show-zones', onclick: () => o.showZones!() }, icon('grid'), t('comicShowZones'))));
   }
   body.append(
@@ -72,17 +73,19 @@ export function comicModeFields(body: HTMLElement, o: ModeHost = {}): void {
     ...toggle(t('comicStripZoom'), 'comicStripZoom', s.comicStripZoom, (v) => updateSettings({ comicStripZoom: v })));
   // Wide pages, as the reference reader has them: split or turned (one page per screen; the strip's own four), and two pages side by side.
   body.append(sub(t('comicWideHead')),
-    ...toggle(t('comicSplit'), 'comicSplit', s.comicSplit, (v) => updateSettings({ comicSplit: v })),
-    ...toggle(t('comicSplitInvert'), 'comicSplitInvert', s.comicSplitInvert, (v) => updateSettings({ comicSplitInvert: v })),
-    ...toggle(t('comicRotate'), 'comicRotate', s.comicRotate, (v) => updateSettings({ comicRotate: v })),
-    ...toggle(t('comicRotateInvert'), 'comicRotateInvert', s.comicRotateInvert, (v) => updateSettings({ comicRotateInvert: v }), t('comicWideHint')),
+    ...toggle(t('comicSplit'), 'comicSplit', s.comicSplit, (v) => { updateSettings({ comicSplit: v }); redraw(); }),
+    ...(s.comicSplit ? toggle(t('comicSplitInvert'), 'comicSplitInvert', s.comicSplitInvert, (v) => updateSettings({ comicSplitInvert: v })) : []),
+    ...toggle(t('comicRotate'), 'comicRotate', s.comicRotate, (v) => { updateSettings({ comicRotate: v }); redraw(); }),
+    ...(s.comicRotate ? toggle(t('comicRotateInvert'), 'comicRotateInvert', s.comicRotateInvert, (v) => updateSettings({ comicRotateInvert: v })) : []),
+    h('p', { class: 'hint' }, t('comicWideHint')),
     pick(t('comicDual'), 'comicDual', [['never', t('comicDualNever')], ['always', t('comicDualAlways')], ['wide', t('comicDualWide')]], s.comicDual, (v) => updateSettings({ comicDual: v })),
     h('p', { class: 'hint' }, t('comicDualHint')),
     sub(t('comicWideStripHead')),
-    ...toggle(t('comicSplit'), 'comicSplitStrip', s.comicSplitStrip, (v) => updateSettings({ comicSplitStrip: v })),
-    ...toggle(t('comicSplitInvert'), 'comicSplitInvertStrip', s.comicSplitInvertStrip, (v) => updateSettings({ comicSplitInvertStrip: v })),
-    ...toggle(t('comicRotate'), 'comicRotateStrip', s.comicRotateStrip, (v) => updateSettings({ comicRotateStrip: v })),
-    ...toggle(t('comicRotateInvert'), 'comicRotateInvertStrip', s.comicRotateInvertStrip, (v) => updateSettings({ comicRotateInvertStrip: v }), t('comicWideStripHint')));
+    ...toggle(t('comicSplit'), 'comicSplitStrip', s.comicSplitStrip, (v) => { updateSettings({ comicSplitStrip: v }); redraw(); }),
+    ...(s.comicSplitStrip ? toggle(t('comicSplitInvert'), 'comicSplitInvertStrip', s.comicSplitInvertStrip, (v) => updateSettings({ comicSplitInvertStrip: v })) : []),
+    ...toggle(t('comicRotate'), 'comicRotateStrip', s.comicRotateStrip, (v) => { updateSettings({ comicRotateStrip: v }); redraw(); }),
+    ...(s.comicRotateStrip ? toggle(t('comicRotateInvert'), 'comicRotateInvertStrip', s.comicRotateInvertStrip, (v) => updateSettings({ comicRotateInvertStrip: v })) : []),
+    h('p', { class: 'hint' }, t('comicWideStripHint')));
 }
 
 /** «General»: fit, where a page starts, the page number, the screen kept on, the volume keys, the page between volumes. */
@@ -99,7 +102,7 @@ export function comicGeneralFields(body: HTMLElement, o: { shared?: boolean } = 
     ...toggle(t('comicCropStrip'), 'comicCropStrip', s.comicCropStrip, (v) => updateSettings({ comicCropStrip: v })),
     ...toggle(t('comicLongPress'), 'comicLongPress', s.comicLongPress, (v) => updateSettings({ comicLongPress: v }), t('comicLongPressHint')),
     sub(t('comicStripHead')),
-    slide(t('comicStripPadding'), 'comicStripPadding', 0, 25, 1, (v) => `${v}%`),
+    slide(t('comicStripPadding'), 'comicStripPadding', 0, 25, 1, formatPercent),
     ...toggle(t('comicStripNoZoomOut'), 'comicStripNoZoomOut', s.comicStripNoZoomOut, (v) => updateSettings({ comicStripNoZoomOut: v })));
   if (shared) body.append(...toggle(t('keepAwake'), 'keepAwake', s.keepAwake, (v) => { updateSettings({ keepAwake: v }); keepAwake(v); }));
   if (shared && fits('android')) {
@@ -114,9 +117,8 @@ export function comicGeneralFields(body: HTMLElement, o: { shared?: boolean } = 
  *  ready-made: the reader mixes his own. */
 export function comicColourFields(body: HTMLElement): void {
   const s = getSettings(); const redraw = () => { body.replaceChildren(); comicColourFields(body); };
-  const sign = (v: number) => (v > 0 ? `+${v}` : String(v));
   body.append(...toggle(t('comicBright'), 'comicBrightOn', s.comicBrightOn, (v) => { updateSettings({ comicBrightOn: v }); redraw(); }, t('comicBrightHint')));
-  if (s.comicBrightOn) body.append(slide(t('comicBrightValue'), 'comicBrightness', -75, 100, 1, sign));
+  if (s.comicBrightOn) body.append(slide(t('comicBrightValue'), 'comicBrightness', -75, 100, 1, signed));
   body.append(...toggle(t('comicTint'), 'comicTintOn', s.comicTintOn, (v) => { updateSettings({ comicTintOn: v }); redraw(); }));
   if (s.comicTintOn) {
     body.append(slide(t('comicTintR'), 'comicTintR', 0, 255, 1), slide(t('comicTintG'), 'comicTintG', 0, 255, 1), slide(t('comicTintB'), 'comicTintB', 0, 255, 1), slide(t('comicTintA'), 'comicTintA', 0, 255, 1),
@@ -128,7 +130,8 @@ const blendItems = (): [VisualSettings['comicTintBlend'], string][] => [['normal
 
 /** Settings → Reader: the comics' defaults, and (for this version) the way back to opening them as before. */
 export function comicSettingsGroup(container: HTMLElement): void {
-  const mode = h('div', { class: 'cm-group' }); const general = h('div', { class: 'cm-group' }); const colour = h('div', { class: 'cm-group' });
+  const group = () => h('div', { class: 'cm-group options-grid' }); const mode = group(), general = group(), colour = group();
+  container.classList.add('options-grid');
   comicModeFields(mode); comicGeneralFields(general, { shared: false }); comicColourFields(colour);
   const s = getSettings();
   container.append(h('h4', { class: 'cm-group-head' }, t('comicsGroup')), mode, general, sub(t('comicTabColour')), colour,

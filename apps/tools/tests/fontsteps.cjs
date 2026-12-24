@@ -4,7 +4,7 @@
 // 3. embedded in the subtitle itself ([Fonts], UU-encoded as libass reads it) → decoded byte for byte, found as the
 //    file's own, never asked online — and not put in mpv's folder again (libass reads them from the file);
 // 4. none of those → reported missing, and only it is asked of the online sources.
-// Both detectors are checked: the player's (fontSources.resolveFor) and the download prefetch's (normalise.missingFor).
+// Both detectors are checked: the player's (fontSources.resolveFor) and the download prefetch's (fontNet/missing.ts).
 // And the user's own subtitle font never replaces a styled file's fonts unless «Use my style» is chosen.
 const esbuild = require('esbuild'); const path = require('node:path');
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); };
@@ -60,7 +60,7 @@ global.window = { addEventListener() {}, dispatchEvent() {} }; global.document =
   ok('3. the embedded font is not put in mpv\'s folder again (its reference is the subtitle\'s own)', report.found[EMBEDDED.toLowerCase()].refs.every((r) => r.startsWith('assfont:')) && files.some((f) => f.ref.startsWith('assfont:')));
 
   // (The download prefetch's detector.)
-  const N = await load('src/player/fontNet/normalise.ts', STUB);
+  const N = await load('src/player/fontNet/missing.ts', STUB);
   const miss = await N.missingFor(ass);
   ok(`download prefetch: only the family found nowhere asked (${miss.join(', ')})`, JSON.stringify(miss) === JSON.stringify([NOWHERE]), miss);
 

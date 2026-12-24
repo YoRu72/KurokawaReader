@@ -4,7 +4,7 @@
 import { Track, commits, settle } from './drag';
 
 /** What may lie along the bottom: the pill rides above whichever of these it would cover. */
-const BOTTOM = '.bottom-nav, .files-selbar, .files-clipbar, .select-bar, .pick-bar, .fab';
+const BOTTOM = '.bottom-nav, .files-selbar, .files-clipbar, .select-bar, .pick-bar, .fab, .mc-save, .pv-bar, .fp-selbar';
 const seen = (b: HTMLElement): boolean => { if (b.hidden || !b.getClientRects().length) return false; const cs = getComputedStyle(b); return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0'; };
 /** The pill placed above the bottom's bars and buttons it would cover (its own CSS place when nothing is in the way). */
 export function placePill(el: HTMLElement): void {

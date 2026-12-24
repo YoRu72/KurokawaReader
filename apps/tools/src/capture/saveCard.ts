@@ -13,7 +13,7 @@ export const allImages = (paths: string[]): boolean => paths.every((p) => !/\.(m
 /** «3 images» each language's way (Arabic by its grammar, after «حفظ»: genitive; CJK with their counters). */
 export function countSaved(n: number, img: boolean): string {
   const lang = getLang();
-  if (lang === 'ar') return arCount(n, img ? { one: 'صورة واحدة', two: 'صورتين', few: 'صور', many: 'صورةً', hundred: 'صورةٍ' } : { one: 'عنصر واحد', two: 'عنصرين', few: 'عناصر', many: 'عنصرًا', hundred: 'عنصرٍ' });
+  if (lang === 'ar') return arCount(n, img ? { one: 'صورة واحدة', two: 'صورتين', few: 'صور', many: 'صورة', hundred: 'صورة' } : { one: 'عنصر واحد', two: 'عنصرين', few: 'عناصر', many: 'عنصرًا', hundred: 'عنصر' });
   if (!img) return countItems(n);
   const cjk = ({ ja: '{n}枚の画像', zh: '{n} 张图片', ko: '이미지 {n}개' } as Record<string, string>)[lang];
   return cjk ? cjk.replace('{n}', String(n)) : `${n} ${n === 1 ? 'image' : 'images'}`;

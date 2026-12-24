@@ -9,7 +9,8 @@ import { parseCues, sniffFormat, decodeSubtitle, cuesToSrt, type Cue } from '../
 import { readLocal } from '../player/files';
 import { pickFiles } from '../archives';
 import { History } from '../theme/history';
-import { undoScope, dirtyGuard, confirmSheet } from '../ui/undo';
+import { undoScope } from '../ui/undo';
+import { dirtyGuard, confirmSheet } from '../ui/askFirst';
 
 type Plug = { filesWrite(o: { path: string; text: string }): Promise<unknown>; dubMake?(o: { id: string; lang: string; video: string; out: string; cues: string }): Promise<{ path: string }>; dubCancel?(o: { id: string }): Promise<void>; addListener?(ev: string, fn: (e: { id: string; done: number; total: number; phase: string }) => void): Promise<{ remove(): void }> };
 type Desk = { writeText?(o: { path: string; text: string }): Promise<unknown> };
@@ -38,7 +39,7 @@ export async function workshopSheet(path?: string, video?: string): Promise<void
   const list = h('div', { class: 'ws-list' }); const info = h('p', { class: 'hint' });
   const draw = () => {
     undoBtn.disabled = !hist.canUndo; redoBtn.disabled = !hist.canRedo;
-    info.textContent = `${countItems(cues.length)} · ${fmtTime(cues[0].start)} → ${fmtTime(cues[cues.length - 1].end)} · ${fmt.toUpperCase()}`;
+    info.textContent = `${countItems(cues.length)} · \u2066${fmtTime(cues[0].start)} → ${fmtTime(cues[cues.length - 1].end)}\u2069 · ${fmt.toUpperCase()}`;
     list.replaceChildren(...cues.slice(0, 400).map((c, i) => h('div', { class: 'ws-cue' }, h('small', { class: 'src', dir: 'ltr' }, `${localDigits(i + 1)} · ${fmtTime(c.start)} → ${fmtTime(c.end)}`), h('div', { class: 'ws-text', contenteditable: 'true', dir: 'auto', onblur: (e: Event) => { const v = (e.target as HTMLElement).innerText.trim(); if (v === c.text) return; const next = copy(cues); next[i].text = v; commit(next); } }, c.text))), cues.length > 400 ? h('p', { class: 'hint' }, t('wsMore', { n: localDigits(cues.length - 400) })) : h('span'));
   };
   // ---- time: shift by seconds, stretch by a factor (a subtitle for another cut of the film)

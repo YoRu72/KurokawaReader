@@ -24,7 +24,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
         localUrl: async () => ({ url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==' }), filesThumb: async () => ({ url: null }),
       }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin, Filesystem: {} }, PluginHeaders: [] };
-      try { if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['files'], navOrder: ['downloads', 'files'] })); localStorage.setItem('kr.lang', lang); } catch { /* about:blank */ }
+      try { if (!localStorage.getItem('kt.files.prefs')) localStorage.setItem('kt.files.prefs', JSON.stringify({ start: 'last' })); if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['files'], navOrder: ['downloads', 'files'] })); localStorage.setItem('kr.lang', lang); } catch { /* about:blank */ }
     }, lang);
     const touch = async (pts, steps = 10, ms = 120) => {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pts[0][0], y: pts[0][1] }] });
@@ -33,12 +33,16 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
     };
     const W = 412; const hash = () => p.evaluate(() => location.hash);
     const base = `http://127.0.0.1:${web.address().port}/`;
-    await p.goto(base + '#/'); await p.waitForSelector('.bottom-nav'); await p.waitForTimeout(400);
+    // (The swipes come with a part of their own, a moment after the first screen.)
+    const wired = () => p.waitForFunction(() => performance.getEntriesByType('resource').some((x) => /phoneNav/.test(x.name)), null, { timeout: 15000 }).then(() => p.waitForTimeout(500));
+    await p.goto(base + '#/'); await p.waitForSelector('.bottom-nav'); await wired();
     const order = await p.$$eval('.bottom-nav [data-dest]', (e) => e.map((x) => x.dataset.dest));
     const rtl = lang === 'ar'; const toNext = rtl ? [[100, 420], [340, 430]] : [[320, 420], [80, 430]]; const toPrev = rtl ? [[320, 420], [80, 430]] : [[100, 420], [340, 430]];
     ok(`${lang}: the page's direction`, (await p.evaluate(() => document.documentElement.dir)) === (rtl ? 'rtl' : 'ltr'));
     await touch(toNext);
     ok(`${lang}: a page swiped toward the start: the next place (${order[1]})`, (await hash()).startsWith(`#/${order[1]}`) || (await hash()).includes(order[1]), [await hash(), order]);
+    // (Its list there first: a finger on something the list replaces is a finger on nothing.)
+    await p.waitForSelector('.files-row', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(300);
     // (Files has its drawer at its start side: swiped back from its end side, to the previous place.)
     await touch(rtl ? [[235, 420], [15, 430]] : [[200, 420], [405, 430]]);
     ok(`${lang}: …not the drawer`, !(await p.$('.files-drawer')));
@@ -53,7 +57,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
       await touch([head, [head[0], head[1] + 420]], 12, 200); ok('a sheet dragged down: closed', !(await p.$('.add-sheet')));
       // The setting off.
       await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); s.swipeTabs = false; localStorage.setItem('kt.settings', JSON.stringify(s)); });
-      await p.goto('about:blank'); await p.goto(base + '#/'); await p.waitForSelector('.bottom-nav'); await p.waitForTimeout(300);
+      await p.goto('about:blank'); await p.goto(base + '#/'); await p.waitForSelector('.bottom-nav'); await wired();
       await touch(toNext); ok('with the setting off, a swipe stays', !(await hash()).includes(order[1]), await hash());
       await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); delete s.swipeTabs; localStorage.setItem('kt.settings', JSON.stringify(s)); });
       // Files: pulled down to refresh, a row swiped back, the viewer swiped down.

@@ -1,0 +1,235 @@
+/* GIF — the add-on's section (src/gif): loaded with it. The app's own tokens only. */
+.gif-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; padding: 0 16px 16px; }
+.gif-lead[hidden] { display: none; }
+/* (The editor's bar on a phone stays one line whatever the file is called: × first, the name cut short, undo and redo last.) */
+:root:root .gif-section.editing > .topbar.stacked { flex-wrap: nowrap; padding-bottom: 0; } :root:root .gif-section.editing > .topbar > .gif-lead { order: 0; margin-inline-start: 0; flex: none; } :root:root .gif-section.editing > .topbar > .title.tb-stacked { order: 0; flex: 1 1 0; min-width: 0; } .gif-section.editing > .topbar > .title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gif-empty { width: 100%; }
+.gif-empty p { overflow-wrap: anywhere; }
+.gif-empty .actions { width: min(100%, 340px); flex-direction: column; margin-top: 14px; }
+.gif-empty .actions .btn { width: 100%; min-height: 52px; justify-content: center; }
+
+.gif-section.editing .gif-body { overflow: hidden; padding: 0; }
+/* (Clear of the phone's bar, which lies over the page: the button that saves is always in sight.) */
+html:not(.pc) .gif-body { padding-bottom: calc(var(--nav-h, 64px) + 24px + var(--safe-bottom, 0px)); }
+html:not(.pc) .gif-section.editing .gif-body { padding-bottom: calc(var(--nav-h, 64px) + var(--safe-bottom, 0px)); }
+.gif-ed { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
+.gif-view { flex: 1 1 48%; min-height: 200px; display: flex; flex-direction: column; gap: 6px; padding: 0 16px; }
+.gif-stage-wrap { position: relative; flex: 1; min-height: 0; border-radius: 20px; overflow: hidden; background: var(--md-surface-container-high); }
+.gif-stage { position: absolute; inset: 0; display: grid; place-items: center; }
+.gif-stage-pic { position: relative; touch-action: none; }
+.gif-canvas { display: block; width: 100%; height: 100%; }
+.gif-note { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; color: var(--md-on-surface-variant); background: var(--md-surface-container-low); }
+.gif-note[hidden] { display: none; }
+.gif-note p { margin: 0; }
+.gif-note small { max-width: 100%; overflow-wrap: anywhere; }
+.gif-note .btn { min-height: 48px; }
+
+.gif-transport { display: flex; align-items: center; justify-content: center; gap: 4px; position: relative; flex: none; }
+.gif-transport .icon-btn { width: 48px; height: 48px; }
+.gif-transport .gif-play { background: var(--md-primary-container); color: var(--md-on-primary-container); border-radius: 16px; width: 64px; }
+.gif-time { position: absolute; right: 4px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); }
+
+/* the strip: 28 px of a handle to be seen as 14, 48 to be touched */
+.gif-strip { position: relative; flex: none; height: 56px; margin: 0 14px; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 10px; background: var(--md-surface-container-high); cursor: pointer; }
+.gif-strip-pics { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 10px; }
+.gif-strip-out { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--md-surface) 72%, transparent); }
+.gif-strip-out.a { left: 0; border-radius: 10px 0 0 10px; }
+.gif-strip-out.b { border-radius: 0 10px 10px 0; }
+.gif-strip-sel { position: absolute; top: 0; bottom: 0; border-block: 3px solid var(--md-primary); cursor: grab; }
+.gif-strip-sel:active { cursor: grabbing; }
+.gif-strip-head { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--md-on-surface); box-shadow: 0 0 0 1px var(--md-surface); pointer-events: none; }
+.gif-strip-h { position: absolute; top: -4px; bottom: -4px; width: 48px; cursor: ew-resize; outline: none; }
+.gif-strip-h.a { margin-left: -34px; }
+.gif-strip-h.b { margin-left: -14px; }
+.gif-strip-h i { position: absolute; top: 4px; bottom: 4px; width: 14px; background: var(--md-primary); display: grid; place-items: center; }
+.gif-strip-h.a i { right: 14px; border-radius: 10px 0 0 10px; }
+.gif-strip-h.b i { left: 14px; border-radius: 0 10px 10px 0; }
+.gif-strip-h i::after { content: ''; width: 3px; height: 20px; border-radius: 2px; background: var(--md-on-primary); }
+.gif-strip-h:focus-visible i { outline: 3px solid var(--md-on-surface); outline-offset: 1px; }
+
+.gif-side { flex: 1 1 52%; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 0; }
+.gif-tools { flex: none; flex-wrap: nowrap; }
+.gif-tools button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; flex: 1 1 0; min-width: 48px; min-height: 56px; padding: 4px 1px; font-size: 12px; line-height: 1.15; overflow-wrap: anywhere; }
+.gif-tools button svg { width: 20px; height: 20px; }
+.gif-panel { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; padding: 4px 2px 14px; }
+.gif-panel .segmented button { height: auto; min-height: 48px; min-width: 48px; }
+/* many short choices: even cells, all of one size, instead of a last line stretched wide */
+.gif-panel :is([data-seg='gifshape'], [data-seg='gifspeed']) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.gif-panel [data-seg='gifspeed'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.gif-panel :is([data-seg='gifshape'], [data-seg='gifspeed']) button { padding-inline: 4px; border-radius: 16px; }
+.gif-panel :is([data-seg='gifshape'], [data-seg='gifspeed']) button[aria-pressed='true'] { border-radius: 24px; }
+.gif-panel .hint { margin: 0; font-size: 13px; color: var(--md-on-surface-variant); }
+.gif-panel .cap-steprow small { display: block; margin-top: 2px; line-height: 1.35; }
+.gif-panel > .cap-steprow { margin-block: 0; }
+.gif-panel .cap-step .icon-btn { width: 48px; height: 48px; }
+.gif-panel .cap-step output { min-width: 4.8em; }
+.gif-panel .cap-step [data-v='here'] { background: none; color: var(--md-primary); }
+.gif-panel .gif-pos { width: 100%; height: 48px; }
+/* (Time runs left to right in Arabic too, so the slider fills from the left.) */
+html[dir='rtl'] .gif-panel input.gif-pos::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--md-primary) 0 var(--fill-at), var(--md-secondary-container) var(--fill-at)); }
+.gif-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.gif-pair .btn { min-height: 48px; justify-content: center; min-width: 0; height: auto; padding-block: 6px; white-space: normal; line-height: 1.2; text-align: center; } html.pc .gif-pair .btn { min-height: 40px; padding-inline: 10px; }
+.gif-pair .btn[aria-pressed='true'] { background: var(--md-primary); color: var(--md-on-primary); }
+.gif-pair.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gif-pair.three .btn { flex-direction: column; gap: 4px; height: auto; min-height: 64px; padding: 8px 4px; font-size: 13px; line-height: 1.2; white-space: normal; text-align: center; }
+.gif-engine { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.gif-engine .btn { min-height: 48px; }
+.gif-panel summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; }
+.gif-panel summary::after { content: ''; width: 8px; height: 8px; margin-inline-start: 10px; border-inline-end: 2px solid; border-block-end: 2px solid; transform: rotate(45deg); }
+.gif-panel details[open] > summary::after { transform: rotate(225deg); }
+.gif-panel details > * + * { margin-block-start: 12px; }
+
+.gif-foot { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 0 12px; border-block-start: 1px solid var(--md-outline-variant); }
+.gif-sum { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.gif-sum b { font-size: 15px; color: var(--md-on-surface); }
+.gif-sum.bad { color: var(--md-error); }
+.gif-foot .btn { min-height: 52px; flex: none; }
+.gif-busy { flex: 1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.gif-busy .cap-bar { flex: 1 1 100px; }
+
+/* the crop's box and its handles (48 px to touch, what is seen smaller) */
+.gif-crop { position: absolute; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0, 0, 0, .45); touch-action: none; }
+.gif-crop[hidden] { display: none; }
+.gif-crop-in { position: absolute; inset: 0; cursor: move; outline: none; background: linear-gradient(to right, transparent calc(33.33% - .5px), rgba(255, 255, 255, .5) 0, rgba(255, 255, 255, .5) calc(33.33% + .5px), transparent 0, transparent calc(66.66% - .5px), rgba(255, 255, 255, .5) 0, rgba(255, 255, 255, .5) calc(66.66% + .5px), transparent 0), linear-gradient(to bottom, transparent calc(33.33% - .5px), rgba(255, 255, 255, .5) 0, rgba(255, 255, 255, .5) calc(33.33% + .5px), transparent 0, transparent calc(66.66% - .5px), rgba(255, 255, 255, .5) 0, rgba(255, 255, 255, .5) calc(66.66% + .5px), transparent 0); }
+.gif-crop-h { position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px; outline: none; }
+.gif-crop-h::after { content: ''; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); }
+.gif-crop-h:is(.n, .s)::after { width: 26px; height: 8px; border-radius: 4px; }
+.gif-crop-h:is(.e, .w)::after { width: 8px; height: 26px; border-radius: 4px; }
+.gif-crop-h.n { left: 50%; top: 0; cursor: ns-resize; } .gif-crop-h.s { left: 50%; top: 100%; cursor: ns-resize; }
+.gif-crop-h.w { left: 0; top: 50%; cursor: ew-resize; } .gif-crop-h.e { left: 100%; top: 50%; cursor: ew-resize; }
+.gif-crop-h.nw { left: 0; top: 0; cursor: nwse-resize; } .gif-crop-h.se { left: 100%; top: 100%; cursor: nwse-resize; }
+.gif-crop-h.ne { left: 100%; top: 0; cursor: nesw-resize; } .gif-crop-h.sw { left: 0; top: 100%; cursor: nesw-resize; }
+.gif-crop:has(:focus-visible) { box-shadow: 0 0 0 2px var(--md-primary), 0 0 0 4px rgba(0, 0, 0, .45); }
+.gif-crop-h:focus-visible::after { background: var(--md-primary); }
+
+/* the layer at hand: its frame, its grips (48 px to touch) and the lines it sticks to */
+.gif-pick { position: absolute; left: 0; top: 0; box-shadow: 0 0 0 1.5px #fff, 0 0 0 3px rgba(0, 0, 0, .5); border-radius: 3px; outline: none; touch-action: none; cursor: move; }
+.gif-pick[hidden], .gif-guide[hidden] { display: none; }
+.gif-pick:focus-visible { box-shadow: 0 0 0 2px var(--md-primary), 0 0 0 4px rgba(0, 0, 0, .45); }
+.gif-pick-h { position: absolute; width: 48px; height: 48px; margin: -24px; display: none; }
+.gif-pick-h::after { content: ''; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); }
+.gif-pick-h.scale { display: block; left: 100%; top: 100%; cursor: nwse-resize; }
+.gif-pick-h.scale::after { border-radius: 5px; }
+.gif-pick-h.turn { display: block; left: 50%; top: -26px; cursor: grab; }
+.gif-pick.low .gif-pick-h.turn { top: calc(100% + 26px); }
+.gif-pick:is([data-kind='shape'], [data-kind='line']) .gif-pick-h.wide { display: block; left: 100%; top: 50%; cursor: ew-resize; }
+.gif-pick[data-kind='shape'] .gif-pick-h.tall { display: block; left: 50%; top: 100%; cursor: ns-resize; }
+.gif-pick-h.wide::after { width: 8px; height: 22px; border-radius: 4px; } .gif-pick-h.tall::after { width: 22px; height: 8px; border-radius: 4px; }
+.gif-guide { position: absolute; pointer-events: none; background: var(--md-primary); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .8); }
+.gif-guide.v { top: 0; bottom: 0; width: 1px; } .gif-guide.h { left: 0; right: 0; height: 1px; }
+
+/* when each layer is on: under the strip, on its scale */
+.gif-times { display: flex; flex-direction: column; gap: 8px; flex: none; min-height: 0; }
+.gif-tracks { position: relative; margin: 0 14px; display: flex; flex-direction: column; gap: 4px; max-height: 132px; overflow-y: auto; scrollbar-width: none; user-select: none; -webkit-user-select: none; }
+.gif-tracks[hidden] { display: none; } .gif-tracks::-webkit-scrollbar { display: none; }
+.gif-track { position: relative; flex: none; height: 28px; border-radius: 8px; background: var(--md-surface-container); cursor: pointer; }
+.gif-track-bar { position: absolute; top: 0; bottom: 0; min-width: 6px; border-radius: 8px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); cursor: grab; touch-action: none; }
+.gif-track.on .gif-track-bar { background: var(--md-primary); color: var(--md-on-primary); } .gif-track.off .gif-track-bar { opacity: .4; }
+.gif-track-bar > span { position: absolute; inset: 0 8px; display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; overflow: hidden; pointer-events: none; }
+.gif-track.on .gif-track-bar > span { inset-inline: 16px; } .gif-track-bar svg { width: 14px; height: 14px; flex: none; }
+.gif-track-h { position: absolute; top: 0; bottom: 0; width: 20px; cursor: ew-resize; outline: none; z-index: 1; }
+.gif-track-h.a { left: -6px; } .gif-track-h.b { right: -6px; }
+.gif-track-h::after { content: ''; position: absolute; inset-block: 7px; width: 3px; border-radius: 2px; background: currentColor; } .gif-track-h.a::after { left: 11px; } .gif-track-h.b::after { right: 11px; }
+.gif-track-h:focus-visible::after { box-shadow: 0 0 0 2px var(--md-on-surface); }
+html:not(.pc) .gif-track { height: 48px; } html:not(.pc) .gif-track-h { width: 48px; } html:not(.pc) .gif-track-h.a { left: -20px; } html:not(.pc) .gif-track-h.b { right: -20px; }
+html:not(.pc) .gif-track-h::after { inset-block: 14px; } html:not(.pc) .gif-track-h.a::after { left: 26px; } html:not(.pc) .gif-track-h.b::after { right: 26px; }
+
+/* the panels' own pieces */
+.gif-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.gif-panel .gif-chips .chip { height: auto; min-height: 48px; padding: 4px 14px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.2; }
+.gif-panel .gif-chips .chip:has(> svg) { flex-direction: row; gap: 6px; } .gif-chips .chip svg { width: 18px; height: 18px; }
+.gif-chips .chip b { font-weight: 600; font-variant-numeric: tabular-nums; } .gif-chips .chip small { font-size: 11.5px; opacity: .8; }
+.gif-find { display: flex; flex-direction: column; gap: 10px; } .gif-find > .btn, .gif-panel > .btn { min-height: 48px; justify-content: center; }
+.gif-swatches { display: flex; flex-wrap: wrap; gap: 0; margin-inline: -4px; }
+.gif-sw { position: relative; width: 48px; height: 48px; padding: 0; border: 0; background: none; color: var(--md-on-surface-variant); display: grid; place-items: center; cursor: pointer; outline: none; }
+.gif-sw::before { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: var(--sw, var(--md-surface-container-highest)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-on-surface) 28%, transparent); }
+.gif-sw svg { position: relative; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.gif-sw:is([aria-pressed='true'], .on)::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; border: 2.5px solid var(--md-primary); }
+.gif-sw:focus-visible::after, .gif-sw:has(:focus-visible)::after { content: ''; position: absolute; inset: 2px; border-radius: 50%; border: 2.5px solid var(--md-on-surface); }
+.gif-sw.own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .gif-sw.own.on svg { color: #fff; filter: drop-shadow(0 0 1.5px #000); }
+.gif-words { width: 100%; box-sizing: border-box; min-height: 64px; max-height: 160px; resize: none; field-sizing: content; padding: 12px 14px; border: 0; border-radius: 16px; background: var(--md-surface-container-highest); color: var(--md-on-surface); font: inherit; font-size: 16px; line-height: 1.4; }
+.gif-words:focus-visible, .gif-ownemoji:focus-visible, .gif-ask:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 0; }
+.gif-ownemoji, .gif-ask { width: 100%; box-sizing: border-box; height: 48px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--md-surface-container-highest); color: var(--md-on-surface); font: inherit; font-size: 16px; }
+.gif-askrow { display: flex; align-items: center; gap: 12px; }
+.gif-panel .gif-fontbtn { width: 100%; min-height: 48px; justify-content: flex-start; text-align: start; gap: 10px; } .gif-fontbtn .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; } .gif-dim { opacity: .72; font-weight: 500; flex: none; }
+.gif-inline { display: flex; gap: 10px; align-items: center; } .gif-inline .segmented { flex: 1; }
+.gif-bold { flex: none; width: 48px; height: 48px; background: var(--md-surface-container-high); } .gif-bold b { font-size: 18px; }
+.gif-panel .segmented svg { width: 22px; height: 22px; }
+.gif-adds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.gif-add { min-height: 68px; padding: 8px 6px; border: 0; border-radius: 18px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+.gif-add:hover { background: color-mix(in srgb, var(--md-secondary-container) 88%, var(--md-on-secondary-container)); } .gif-add:active { transform: scale(.97); } .gif-add:disabled { opacity: .5; }
+.gif-add svg { width: 22px; height: 22px; } .gif-add .spinner { width: 20px; height: 20px; border-width: 2.5px; }
+.gif-layers { display: flex; flex-direction: column; gap: 4px; }
+.gif-layer > button { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 6px 12px; border: 0; border-radius: 16px; background: var(--md-surface-container); color: var(--md-on-surface); font: inherit; text-align: start; cursor: pointer; }
+.gif-layer > button:hover { background: var(--md-surface-container-high); } .gif-layer > button[aria-pressed='true'] { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.gif-layer svg { width: 20px; height: 20px; flex: none; } .gif-layer .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .gif-layer b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gif-layer small { font-size: 12px; opacity: .75; }
+.gif-glyph { width: 22px; font-size: 20px; line-height: 1; text-align: center; flex: none; }
+.gif-lhead { display: flex; align-items: center; gap: 4px; } .gif-lhead b { flex: 1; min-width: 0; padding-inline: 6px; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gif-lhead .icon-btn { width: 48px; height: 48px; flex: none; } .gif-lhead > svg { width: 20px; height: 20px; flex: none; }
+.gif-parth { margin: 6px 0 -4px; font-size: 14px; font-weight: 700; color: var(--md-primary); }
+.gif-placing { display: flex; gap: 14px; align-items: center; } .gif-stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; } .gif-stack .btn { min-height: 48px; height: auto; padding-inline: 10px; justify-content: center; white-space: normal; line-height: 1.2; } .gif-stack .btn > span { min-width: 0; }
+.gif-pad { flex: none; display: grid; grid-template-columns: repeat(3, 48px); grid-auto-rows: 48px; border-radius: 16px; background: var(--md-surface-container-high); overflow: hidden; }
+.gif-pad button { border: 0; background: none; display: grid; place-items: center; cursor: pointer; } .gif-pad i { width: 10px; height: 10px; border-radius: 50%; background: var(--md-outline); } .gif-pad button:hover i { background: var(--md-on-surface); } .gif-pad button[aria-pressed='true'] i { width: 24px; height: 24px; border-radius: 8px; background: var(--md-primary); }
+.gif-emoji { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 2px; } .gif-emoji button { height: 48px; border: 0; border-radius: 14px; background: none; font-size: 25px; line-height: 1; cursor: pointer; } .gif-emoji button:hover { background: var(--md-surface-container-high); } .gif-emoji button[aria-pressed='true'] { background: var(--md-primary-container); }
+.gif-shape-i { display: block; margin: auto; width: 24px; height: 17px; border: 2.5px solid currentColor; box-sizing: border-box; position: relative; } .gif-shape-i.round { border-radius: 6px; } .gif-shape-i.oval { border-radius: 50%; }
+.gif-shape-i:is(.line, .arrow) { height: 0; border-width: 2.5px 0 0; } .gif-shape-i.arrow::after { content: ''; position: absolute; right: 0; top: -6px; width: 8px; height: 8px; border: solid currentColor; border-width: 2.5px 2.5px 0 0; transform: rotate(45deg); }
+html:not(.pc) .gif-panel .kt-vs-reset { min-width: 48px; min-height: 48px; }
+
+/* the sheets: fonts, the pictures' order, the finished one */
+.sheet.gif-fonts .sheet-body { gap: 10px; } .gif-fontbar { display: flex; gap: 8px; position: sticky; top: 0; z-index: 1; background: inherit; padding-block: 2px 8px; } .gif-fontbar .search-input { flex: 1; min-width: 0; min-height: 48px; } .gif-fontbar .btn { flex: none; min-height: 48px; }
+.gif-font .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .gif-font-s { font-size: 20px; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gif-order-row { display: flex; align-items: center; gap: 8px; min-height: 64px; } .gif-order-row img { width: 64px; height: 48px; object-fit: cover; border-radius: 10px; background: var(--md-surface-container-highest); flex: none; } .gif-order-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; } .gif-order-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-on-surface-variant); }
+.gif-result-pic { position: relative; margin: 0 auto; max-width: 100%; max-height: min(46vh, 420px); border-radius: 18px; overflow: hidden; background: var(--md-surface-container-high); display: grid; place-items: center; } .gif-result-pic > :is(img, video) { width: 100%; height: 100%; object-fit: contain; display: block; } .gif-result-pic svg { width: 40px; height: 40px; }
+.gif-result-name { display: flex; flex-direction: column; gap: 3px; margin-block: 14px; text-align: center; } .gif-result-name b { overflow-wrap: anywhere; } .gif-result-name :is(span, small) { color: var(--md-on-surface-variant); } .gif-result-name small { overflow-wrap: anywhere; font-size: 12px; }
+.gif-result-acts { display: flex; flex-wrap: wrap; gap: 10px; } .gif-result-acts .btn { flex: 1 1 30%; min-height: 52px; justify-content: center; }
+.hint.gif-warn { color: var(--md-error); text-align: center; }
+
+/* the start: what one is made from, the projects, the videos at hand */
+.gif-start { width: 100%; max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; padding-block: 8px 12px; }
+.gif-ways { display: grid; gap: 10px; }
+.gif-way { min-height: 84px; display: flex; align-items: center; gap: 16px; padding: 14px 18px; border: 0; border-radius: 24px; background: var(--md-surface-container); color: var(--md-on-surface); font: inherit; text-align: start; cursor: pointer; transition: border-radius .25s, background .2s; }
+.gif-way:hover { background: var(--md-surface-container-high); } .gif-way:active { border-radius: 32px; }
+.gif-way-i { flex: none; width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; background: var(--md-secondary-container); color: var(--md-on-secondary-container); } .gif-way:first-child .gif-way-i { background: var(--md-primary); color: var(--md-on-primary); } .gif-way-i svg { width: 26px; height: 26px; }
+.gif-way-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; } .gif-way-t b { font-size: 17px; } .gif-way-t small { font-size: 13.5px; line-height: 1.35; color: var(--md-on-surface-variant); }
+.gif-sec { display: flex; flex-direction: column; gap: 12px; } .gif-sec[hidden] { display: none; } .gif-sec h2, .gif-over > h2 { margin: 0; font-size: 18px; } .gif-sec-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .gif-sec-h .btn { min-height: 48px; }
+.gif-projects, .gif-films { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 14px 12px; }
+.gif-project { position: relative; min-width: 0; } .gif-project > .icon-btn { position: absolute; top: 4px; inset-inline-end: 4px; width: 48px; height: 48px; color: #fff; } .gif-project > .icon-btn::before { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: rgba(0, 0, 0, .55); } .gif-project > .icon-btn svg { position: relative; width: 18px; height: 18px; }
+.gif-project-go, .gif-film { width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: var(--md-on-surface); font: inherit; font-size: 13.5px; text-align: start; cursor: pointer; border-radius: 18px; }
+.gif-project-go b, .gif-film > span:last-child { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; line-height: 1.35; } .gif-project-go b { -webkit-line-clamp: 1; font-weight: 600; } .gif-project-go small { color: var(--md-on-surface-variant); }
+.gif-project-pic, .gif-film-pic { position: relative; aspect-ratio: 16 / 10; border-radius: 16px; overflow: hidden; background: var(--md-surface-container-high); display: grid; place-items: center; margin-block-end: 2px; } .gif-project-pic img, .gif-film-pic :is(img, video) { width: 100%; height: 100%; object-fit: cover; display: block; } :is(.gif-project-pic, .gif-film-pic) svg { width: 28px; height: 28px; opacity: .6; }
+/* (Until its picture comes, or were there none: the glyph, not an empty frame.) */
+.gif-film-pic > * { grid-area: 1 / 1; } .gif-film-pic img:not([src]) { visibility: hidden; }
+.gif-section.gif-drop::after { content: ''; position: absolute; inset: 8px; border: 3px dashed var(--md-primary); border-radius: 24px; background: color-mix(in srgb, var(--md-primary) 12%, transparent); pointer-events: none; z-index: 5; }
+
+/* a wide window: the picture at one side, the tools beside it; wider still (.wide), what lies over it in a column of its own */
+@media (min-width: 900px) {
+  .gif-ed { flex-direction: row; gap: 20px; padding: 16px 20px 20px; }
+  .gif-view { flex: 1; min-width: 0; padding: 0; gap: 12px; }
+  .gif-strip { height: 64px; }
+  .gif-side { flex: 0 0 380px; min-width: 0; padding: 16px 16px 0; border-radius: 24px; background: var(--md-surface-container-low); }
+  .gif-over[hidden] { display: none; }
+  .gif-ed.wide { gap: 16px; } .gif-ed.wide .gif-side { flex-basis: clamp(296px, 26%, 348px); order: -1; } .gif-ed.wide .gif-over { order: 1; }
+  .gif-empty { max-width: 640px; }
+  .gif-empty .actions { flex-direction: row; flex-wrap: nowrap; width: auto; }
+  .gif-empty .actions .btn { width: auto; white-space: nowrap; }
+  .gif-ways { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } .gif-way { flex-direction: column; align-items: flex-start; padding: 22px; } .gif-start { padding-block: 20px; gap: 34px; }
+  .gif-projects, .gif-films { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+}
+/* a phone on its side: the same two parts, tighter */
+@media (max-height: 520px) and (min-width: 600px) {
+  .gif-ed { flex-direction: row; gap: 12px; padding: 0 12px 8px; }
+  .gif-view { flex: 1; padding: 0; min-height: 0; }
+  .gif-empty { margin-top: 0; padding: 0 16px; max-width: 640px; gap: 8px; }
+  .gif-empty .glyph { width: 64px; height: 64px; } .gif-empty .glyph svg { width: 30px; height: 30px; }
+  .gif-empty .actions { flex-direction: row; flex-wrap: nowrap; width: auto; margin-top: 6px; }
+  .gif-empty .actions .btn { width: auto; white-space: nowrap; }
+  .gif-side { flex: 0 0 min(46%, 380px); padding: 8px 12px 0; }
+  .gif-ways { grid-template-columns: repeat(3, minmax(0, 1fr)); } .gif-way { padding: 12px; gap: 10px; } .gif-way-i { width: 44px; height: 44px; }
+}
+/* the keyboard is up: the picture and what is being written, nothing between them */
+@media (max-height: 600px) and (max-width: 599px) {
+  .gif-ed:has(textarea:focus, input[type='text']:focus) :is(.gif-transport, .gif-times, .gif-tools, .gif-foot) { display: none; } .gif-ed:has(textarea:focus, input[type='text']:focus) .gif-view { min-height: 140px; }
+}
+/* a narrow phone: the time beside the buttons, not over them */
+@media (max-width: 379px) { .gif-transport { justify-content: flex-start; } .gif-tools button { font-size: 11px; } }
+/* a message stands above the line that saves, not over it */
+html:not(.pc) body:has(.gif-section.editing) > .toast { bottom: calc(var(--nav-h, 64px) + 90px + var(--safe-bottom, 0px)); }

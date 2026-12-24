@@ -1,0 +1,85 @@
+# yt-dlp's own lines and what each is; the steps that follow; the site of a link. Read by core/kt-core/src/videonext.rs,
+# tests/native/VideoT.java and tests/videonext.cjs. Fields are parted by « | ».
+person | [youtube] abc: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authentication
+person | [youtube] abc: Sign in to confirm you're not a bot. HTTP Error 429: Too Many Requests
+person | [generic] Got HTTP Error 403 caused by Cloudflare anti-bot challenge; try again with --extractor-args "generic:impersonate"
+person | [youtube] abc: Sign in to confirm your age. This video may be inappropriate for some users.
+person | [youtube] abc: Private video. Sign in if you've been granted access to this video
+person | [youtube] abc: Join this channel to get access to members-only content like this video, and other exclusive perks.
+person | [youtube] abc: The uploader has not made this video available in your country
+person | [BiliBili] 1: This video is not available from your location due to geo restriction
+person | [instagram] x: Requested content is not available, rate-limit reached or login required. Use --cookies, --cookies-from-browser
+person | [vimeo] 1: This video requires login. Use --cookies
+limited | unable to download video data: HTTP Error 429: Too Many Requests
+limited | [youtube] abc: Video unavailable. This content isn’t available, try again later. The current session has been rate-limited by YouTube for up to an hour.
+limited | [reddit] x: Too many requests
+disk | unable to write data: [Errno 28] No space left on device
+disk | Postprocessing: Error writing trailer: No space left on device
+name | unable to open for writing: [Errno 36] File name too long: '/storage/emulated/0/Download/x.mp4'
+name | unable to open for writing: [WinError 206] The filename or extension is too long
+never | [generic] x: This video is DRM protected
+never | [drm] The requested site is known to use DRM protection. It will NOT be supported.
+never | [generic] Unsupported URL: https://a.test/embed/1
+never | [youtube] abc: Video unavailable. This video has been removed by the uploader
+never | [youtube] abc: This live event will begin in 3 hours.
+never | [generic] Unable to download webpage: HTTP Error 404: Not Found
+engine | kt-video:nostart:yt-dlp
+engine | zipimport.ZipImportError: can't find module 'yt_dlp'
+engine | %1 is not a valid Win32 application. (os error 193)
+after | Postprocessing: Conversion failed!
+after | Postprocessing: Error opening output files: Invalid argument
+after | You have requested merging of multiple formats but ffmpeg is not installed. Aborting due to --abort-on-error
+changed | [youtube] abc: Unable to extract nsig function; please report this issue on https://github.com/yt-dlp/yt-dlp/issues
+changed | [youtube] abc: Requested format is not available. Use --list-formats for a list of available formats
+changed | yt-dlp: error: no such option: --js-runtimes
+changed | [youtube] abc: Failed to extract any player response
+expired | unable to download video data: HTTP Error 403: Forbidden
+expired | [youtube] abc: The page needs to be reloaded.
+expired | HTTP Error 410: Gone
+net | [youtube] abc: Unable to download webpage: <urlopen error [Errno 7] No address associated with hostname>
+net | Unable to download webpage: [Errno 101] Network is unreachable
+net | unable to download video data: The read operation timed out
+net | ('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer'))
+busy | unable to download video data: HTTP Error 503: Service Unavailable
+busy | Unable to rename file: [WinError 32] The process cannot access the file because it is being used by another process
+other | something nobody has seen before
+# next | the kind | what was tried and what can be | the step
+next | person | - | stop
+next | person | saved good | stop
+next | never | good | stop
+next | disk | - | disk
+next | name | - | short
+next | name | short | stop
+next | limited | - | pause
+next | limited | limited=4 | pause
+next | limited | limited=5 | stop
+next | net | saved | wait
+next | net | net=6 | stop
+next | after | - | plain
+next | after | plain | stop
+next | engine | good | back
+next | engine | good back | update
+next | engine | - | update
+next | engine | back update good | stop
+next | expired | saved | read
+next | expired | - | read
+next | expired | read | update
+next | expired | read update | stop
+next | expired | read custom | stop
+next | changed | saved | read
+next | changed | - | update
+next | changed | update | stop
+next | changed | update good | back
+next | changed | update good back | stop
+next | changed | custom | stop
+next | busy | - | slower
+next | busy | slower | stop
+next | other | saved | read
+next | other | - | stop
+# site | a link | its site
+site | https://www.youtube.com/watch?v=1 | youtube.com
+site | https://youtu.be/1?t=3 | youtube.com
+site | https://m.youtube.com/shorts/1 | youtube.com
+site | https://player.vimeo.com/video/1 | vimeo.com
+site | https://user:pw@www.bbc.co.uk:8080/iplayer | bbc.co.uk
+site | http://127.0.0.1:9000/x | 127.0.0.1

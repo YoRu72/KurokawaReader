@@ -2,6 +2,7 @@
 // small panel beside the sidebar with the latest eight downloads — each its progress, pause or resume and cancel while
 // under way, Show in folder and Remove once over — and «See all». Phones keep their floating bar (ui/dlFloat.ts).
 import { h, icon, iconButton, toast } from './dom';
+import { pushLayer } from './backstack';
 import { t, localDigits, countNum } from '../i18n';
 import { navigate } from '../router';
 import { getEngine, displayName } from '../engine';
@@ -54,7 +55,8 @@ function show(anchor: HTMLElement, hovered: boolean): void {
   const onDown = (e: PointerEvent) => { if (!el.contains(e.target as Node) && !anchor.contains(e.target as Node)) close(); };
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); anchor.focus(); } };
   const off = eng.onChange((ts) => { draw(ts); place(); });
-  function close(): void { if (open?.el !== el) return; open = null; off(); window.clearTimeout(leaveTm); el.remove(); document.removeEventListener('pointerdown', onDown, true); window.removeEventListener('keydown', onKey, true); window.removeEventListener('hashchange', close); anchor.removeEventListener('pointerleave', away); }
+  function close(): void { if (open?.el !== el) return; open = null; off(); unLayer(); window.clearTimeout(leaveTm); el.remove(); document.removeEventListener('pointerdown', onDown, true); window.removeEventListener('keydown', onKey, true); window.removeEventListener('hashchange', close); anchor.removeEventListener('pointerleave', away); }
+  const unLayer = pushLayer({ kind: 'menu', name: 'downloads popover', back: () => { close(); return true; }, on: () => el.isConnected });
   open = { el, anchor, close };
   document.body.append(el); void eng.list().then((ts) => { if (open?.el === el) { draw(ts); place(); } }).catch(() => undefined); place();
   document.addEventListener('pointerdown', onDown, true); window.addEventListener('keydown', onKey, true); window.addEventListener('hashchange', close);

@@ -1,0 +1,8 @@
+/* «?» on a computer: the keys that work here (ui/keyHints.ts), two columns side by side where there is room. */
+html.pc .sheet.key-hints { inline-size: min(860px, calc(100vw / var(--kz, 1) - 64px)); }
+.kh-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 40px; }
+.kh-col > h4 { margin: 0; padding-block: 8px 6px; font-size: 13px; font-weight: 600; color: var(--md-primary); }
+.kh-row { display: flex; align-items: center; gap: 16px; min-block-size: 38px; font-size: 14px; border-block-end: 1px solid color-mix(in srgb, var(--md-on-surface) 7%, transparent); }
+.kh-row:last-child { border-block-end: 0; }
+.kh-keys { flex: none; display: inline-flex; gap: 8px; }
+:root:root .kh-keys kbd { display: inline-grid; place-items: center; min-inline-size: 28px; margin: 0; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--md-on-surface) 18%, transparent); border-radius: 7px; background: none; font: 500 12.5px/20px var(--font-ui, system-ui); color: var(--md-on-surface); }

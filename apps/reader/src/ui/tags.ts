@@ -1,8 +1,13 @@
 // A book's tags, from anywhere: the tags in the library ticked on or off, a new one typed. (The library view has
 // its own copy of this list; this one stands alone for the book's page.)
-import { h, icon, openSheet } from './dom';
+import { h, icon, openSheet, type IconName } from './dom';
 import { t, localDigits } from '../i18n';
-import { db, FAV_TAG, type Book, type TagDef } from '../db';
+import { db, FAV_TAG, TOREAD_TAG, type Book, type TagDef } from '../db';
+
+/** A tag as it is shown: the two the app keeps for itself (Favourites, To read) are stored as signs, and are named
+ *  in the interface's language wherever a tag is written. */
+export const tagLabel = (name: string): string => (name === FAV_TAG ? t('favorites') : name === TOREAD_TAG ? t('toRead') : name);
+export const tagIcon = (name: string): IconName => (name === FAV_TAG ? 'heartFill' : name === TOREAD_TAG ? 'clock' : 'tag');
 
 export function tagsSheetFor(book: Book, onChange: () => void): void {
   const s = openSheet(t('tags'), t('close'), { stack: true });
@@ -16,7 +21,7 @@ export function tagsSheetFor(book: Book, onChange: () => void): void {
     for (const b of await db.allBooks()) for (const n of b.tags ?? []) counts.set(n, (counts.get(n) ?? 0) + 1);
   };
   const set = async (name: string, on: boolean) => {
-    if (on && name !== FAV_TAG && !defs.some((d) => d.name === name)) { const def = { name, createdAt: Date.now() }; defs = (await db.updateMeta<TagDef[]>('tags', (cur) => (cur ?? []).some((d) => d.name === name) ? cur : [...(cur ?? []), def])) ?? [...defs, def]; }
+    if (on && name !== FAV_TAG && name !== TOREAD_TAG && !defs.some((d) => d.name === name)) { const def = { name, createdAt: Date.now() }; defs = (await db.updateMeta<TagDef[]>('tags', (cur) => (cur ?? []).some((d) => d.name === name) ? cur : [...(cur ?? []), def])) ?? [...defs, def]; }
     const next = new Set(book.tags ?? []); if (on) next.add(name); else next.delete(name);
     const tags = [...next]; const at = Date.now();
     await db.updateBook(book.id, (b) => { if (tags.length) b.tags = tags; else delete b.tags; b.tagsAt = at; });
@@ -25,16 +30,16 @@ export function tagsSheetFor(book: Book, onChange: () => void): void {
     onChange(); await load(); draw();
   };
   const draw = () => {
-    const names = [FAV_TAG, ...[...counts.keys()].filter((n) => n !== FAV_TAG).sort((a, b) => a.localeCompare(b))];
+    const names = [FAV_TAG, ...(counts.has(TOREAD_TAG) ? [TOREAD_TAG] : []), ...[...counts.keys()].filter((n) => n !== FAV_TAG && n !== TOREAD_TAG).sort((a, b) => a.localeCompare(b))];
     list.replaceChildren(...names.map((name) => {
       const on = (book.tags ?? []).includes(name);
-      return h('label', { class: 'dest-row' + (on ? ' on' : '') },
+      return h('label', { class: 'dest-row check-row' + (on ? ' on' : '') },
         h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => void set(name, (e.target as HTMLInputElement).checked) }),
-        icon(name === FAV_TAG ? 'heartFill' : 'tag'),
-        h('span', { class: 'name', dir: 'auto' }, name === FAV_TAG ? t('favorites') : name, h('span', { style: { color: 'var(--md-on-surface-dim)', fontSize: '12px' } }, ` · ${localDigits(String(counts.get(name) ?? 0))}`)));
+        icon(tagIcon(name)),
+        h('span', { class: 'name' }, h('bdi', null, tagLabel(name)), h('span', { style: { color: 'var(--md-on-surface-dim)', fontSize: '12px' } }, ` · ${localDigits(String(counts.get(name) ?? 0))}`)));
     }));
   };
-  s.body.append(h('form', { onsubmit: (e: Event) => { e.preventDefault(); const name = input.value.trim(); if (!name) return; input.value = ''; void set(name, true); }, style: { display: 'flex', gap: '8px', marginBottom: '10px' } }, input, h('button', { class: 'btn primary small', type: 'submit' }, icon('plus'), t('addTag'))), list);
+  s.body.append(h('form', { onsubmit: (e: Event) => { e.preventDefault(); const name = input.value.trim(); if (!name) return; input.value = ''; void set(name, true); }, class: 'field-line' }, input, h('button', { class: 'btn primary small', type: 'submit' }, icon('plus'), t('addTag'))), list);
   s.actions.append(h('button', { class: 'btn primary small', type: 'button', onclick: () => s.close() }, icon('check'), t('done')));
   void load().then(draw);
 }

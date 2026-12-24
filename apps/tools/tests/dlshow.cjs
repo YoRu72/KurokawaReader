@@ -23,7 +23,7 @@ const srv = http.createServer((q, r) => { let p = q.url.split('?')[0]; if (p ===
   await p.goto(`http://127.0.0.1:${srv.address().port}/`); await p.waitForSelector('.task-card');
   const rows = await p.$$eval('.task-list > *', (e) => e.map((x) => x.classList.contains('task-group') ? '# ' + (x.querySelector('.sg-title')?.textContent ?? x.firstChild.textContent) : x.dataset.id));
   console.log('rows:', rows.join(' | '));
-  ok('grouped by show, episodes in order', rows.join(' ') === `# Frieren b a # Severance e d # Dune: Part Two f # ${lang === 'ar' ? 'غير ذلك' : 'Other'} c`, rows);
+  ok('grouped by show, episodes in order', rows.join(' ') === `# Frieren b a # Severance e d # Dune: Part Two f # ${lang === 'ar' ? 'أخرى' : 'Other'} c`, rows);
   const heads = await p.$$eval('.show-group', (e) => e.map((x) => ({ img: !!x.querySelector('img'), line: x.querySelector('small').textContent, h: x.querySelector('.sg-go').getBoundingClientRect().height })));
   ok('show head: cover, episodes · size', heads[0].img && /2/.test(heads[0].line) && /GB|غ/.test(heads[0].line) && /·/.test(heads[0].line), heads[0]);
   ok('film head: size only', !/·/.test(heads[2].line), heads[2]);
@@ -32,9 +32,12 @@ const srv = http.createServer((q, r) => { let p = q.url.split('?')[0]; if (p ===
   console.log('chips:', chips.join(' | '));
   ok('chips carry counts, «Failed» (none) left out', chips.length === 3 && /6$|٦$/.test(chips[0]) && /1$|١$/.test(chips[1]) && /5$|٥$/.test(chips[2]), chips);
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `dlshow${TAG}-${lang}.png`) });
-  const chip = await p.$eval('.dl-status .dl-folder', (e) => ({ name: e.querySelector('b').textContent, label: e.getAttribute('aria-label'), h: e.getBoundingClientRect().height }));
-  ok('folder chip: the folder\'s name, «Saving to» in its label', chip.name === 'Anime' && /Anime/.test(chip.label) && chip.label.length > 'Anime'.length + 20, chip);
-  await p.click('.dl-status .dl-folder'); await p.waitForSelector('.dl-saving-path', { timeout: 5000 }).catch(() => {});
+  // (The slim status line: a tap opens the speeds, the limits and the folder.)
+  await p.click('.dl-status .dl-line'); await p.waitForSelector('.dl-speed .dl-folder');
+  const chip = await p.$eval('.dl-speed .dl-folder', (e) => ({ name: e.querySelector('small').textContent, label: e.getAttribute('aria-label'), h: e.getBoundingClientRect().height }));
+  ok('folder row: the folder\'s name, «Saving to» in its label', /Anime/.test(chip.name) && /Anime/.test(chip.label) && chip.label.length > 'Anime'.length + 20 && chip.h >= 48, chip);
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `dlline${TAG}-${lang}.png`) });
+  await p.click('.dl-speed .dl-folder'); await p.waitForSelector('.dl-saving-path', { timeout: 5000 }).catch(() => {});
   const sheet = await p.evaluate(() => ({ path: document.querySelector('.dl-saving-path')?.textContent ?? '', reset: !!document.querySelector('[data-act="reset"]'), change: !!document.querySelector('[data-act="change"]') }));
   ok('«Saving to» sheet: whole path, Change, Reset', /\/storage\/emulated\/0\/Download\/Anime/.test(sheet.path) && sheet.reset && sheet.change, sheet);
   if (SHOTS) { await p.waitForTimeout(500); await p.screenshot({ path: path.join(SHOTS, `dlfolder${TAG}-${lang}.png`) }); }

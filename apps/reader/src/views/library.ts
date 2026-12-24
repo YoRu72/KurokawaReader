@@ -1,14 +1,15 @@
 import { readPending, writePending, onPendingChanged } from '../sources/pending';
 import { diagMark } from '../diag';
 import { busyNow, onBusy } from '../busy';
-import { h, icon, iconButton, toast, clear, coverColors, openSheet, askText } from '../ui/dom';
+import { h, icon, iconButton, toast, hideToast, clear, coverColors, openSheet, askText, confirmSheet, type IconName } from '../ui/dom';
 import { onBack } from '../ui/backstack';
 import { brandIcon } from '../ui/brandIcon';
 import { onHoldOrContext } from '../ui/hold';
-import { t, formatBytes, formatDate, countBooks, localDigits, formatDuration, getLang, countMinutes, countChapters, countVolumes, formatLabel } from '../i18n';
+import { t, formatBytes, formatDate, countBooks, localDigits, getLang, countChapters, countVolumes, countPages, formatLabel, formatPercent, listSep, signed } from '../i18n';
+import { tagLabel, tagIcon } from '../ui/tags';
 import { partOf } from '../series';
 import { langKeyOf, languagesOf, langLabel } from '../booklang';
-import { searchFormOf } from '../formats/types';
+import { searchFormOf, safeDecode } from '../formats/types';
 import { namesSearchForm, matchedOther } from '../booktitles';
 import { importFiles, listBooks, removeBooks, coverUrl, forgetCover, shareBooks, moveToFolder, deleteFolder, renameFolder } from '../library';
 import { db, uid, stampAfter, FAV_TAG, TOREAD_TAG, type Book, type Folder, type TagDef } from '../db';
@@ -75,7 +76,7 @@ export function libraryView(): HTMLElement {
   const search = h('input', { type: 'search', placeholder: t('searchLibrary'), 'aria-label': t('searchLibrary'), oninput: () => { clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { query = search.value.trim().toLowerCase(); queryWords = query ? searchFormOf(query).split(/\s+/).filter(Boolean) : []; renderGrid(); }, 110); } }) as HTMLInputElement;
   // (The grid redrawn once typing pauses, not at every key: with a thousand books each redraw is tens of ms.)
   let searchTimer = 0;
-  const SORTS: [Sort, string, string][] = [['title', t('sortTitleNum'), 'type'], ['recent', t('sortRecent'), 'clock'], ['added', t('sortAdded'), 'import'], ['author', t('sortAuthor'), 'info'], ['progress', t('sortProgress'), 'play'], ['length', t('sortLength'), 'file'], ['updated', t('sortUpdated'), 'bell'], ['size', t('sortSize'), 'books'], ['rating', t('sortRating'), 'heart']];
+  const SORTS: [Sort, string, IconName][] = [['title', t('sortTitleNum'), 'type'], ['recent', t('sortRecent'), 'clock'], ['added', t('sortAdded'), 'import'], ['author', t('sortAuthor'), 'info'], ['progress', t('sortProgress'), 'play'], ['length', t('sortLength'), 'file'], ['updated', t('sortUpdated'), 'bell'], ['size', t('sortSize'), 'books'], ['rating', t('sortRating'), 'heart']];
   // Books added since the library was last looked at carry a small «new» mark until opened.
   const lastVisit = Number(localStorage.getItem('kr.libraryVisit') ?? 0);
   localStorage.setItem('kr.libraryVisit', String(Date.now()));
@@ -112,7 +113,8 @@ export function libraryView(): HTMLElement {
   // The downloads, a button of their own: a count on it while some run.
   const downloadsBtn = iconButton('download', t('downloads'), () => void import('../ui/downloadsheet').then((m) => m.downloadsSheet())); downloadsBtn.classList.add('tool-btn', 'downloads-btn');
   { const count = h('span', { class: 'count', hidden: true }); downloadsBtn.append(count);
-    void import('../downloads').then(({ downloadsNow, onDownloads }) => { const refresh = () => { const n = downloadsNow().filter((d) => d.state === 'running').length; count.hidden = !n; count.textContent = localDigits(n); downloadsBtn.classList.toggle('busy', n > 0); }; refresh(); const off = onDownloads(() => { if (!downloadsBtn.isConnected) { off(); return; } refresh(); }); }); }
+    // (At the start nothing runs yet — main.ts takes the kept ones up again a moment later —, so its 13 KB wait too.)
+    setTimeout(() => void import('../downloads').then(({ downloadsNow, onDownloads }) => { const refresh = () => { const n = downloadsNow().filter((d) => d.state === 'running').length; count.hidden = !n; count.textContent = localDigits(n); downloadsBtn.classList.toggle('busy', n > 0); }; refresh(); const off = onDownloads(() => { if (!downloadsBtn.isConnected) { off(); return; } refresh(); }); }), performance.now() < 4000 ? 2600 : 0); }
   let markIncognito = (): void => undefined;
   const browseBtn = iconButton('globe', t('sources'), () => navigate('/sources')); browseBtn.classList.add('tool-btn', 'browse-btn');
   // (A red mark on the Browse button while something new waits at the sources — new chapters or volumes.)
@@ -170,20 +172,23 @@ export function libraryView(): HTMLElement {
     try { picked = (await k.pickDocuments()).files; } catch { return; }
     if (!picked.length) return;
     const link = getSettings().importMode === 'link';
-    const files: File[] = [];
-    toast(t('importing', { n: countBooks(picked.length) }), 'info', 60000);
+    const files: File[] = []; const unread: string[] = [];
+    const reading = t('importing', { n: countBooks(picked.length) });
+    toast(reading, 'info', 60000);
     for (const f of picked) {
       try {
         const file = await readContentUri(f.uri, f.name || 'document', f.mime || '') as File & { krSource?: { uri: string } };
         if (link) file.krSource = { uri: f.uri };
         files.push(file);
-      } catch (err) { toast(t('importFailed', { name: f.name, error: String((err as Error).message ?? err) }), 'error', 4000); }
+      } catch (err) { unread.push(t('importFailed', { name: `\u2068${f.name}\u2069`, error: String((err as Error)?.message ?? err) })); }
     }
+    hideToast(reading);
+    if (!files.length) { sayImported(0, unread); return; }
     if (folders.length || books.length) {
       const d = await pickDestination(folders, activeFolder ? { kind: 'folder', id: activeFolder } : { kind: 'library' }, t('importBooks'));
       if (!d) return;
-      await doImport(files, await resolveDestination(d));
-    } else await doImport(files);
+      await doImport(files, await resolveDestination(d), unread);
+    } else await doImport(files, activeFolder, unread);
   }
   function importMenu() {
     import('../ui/dom').then(({ openSheet }) => {
@@ -213,7 +218,7 @@ export function libraryView(): HTMLElement {
       let url = addr.value.trim(); if (!url) { addr.focus(); return; }
       if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
       let u: URL; try { u = new URL(url); } catch { status.textContent = t('badLink'); return; }
-      const name = decodeURIComponent(u.pathname.split('/').pop() || '') || u.host;
+      const name = safeDecode(u.pathname.split('/').pop() || '') || u.host;
       // (A novel's page, a Shamela book, an Archive item — not a file: opened in its source.)
       if (!/\.[a-z0-9]{2,5}$/i.test(u.pathname)) { const { targetOf } = await import('../sources/linkopen'); const to = await targetOf(url); if ('route' in to) { sh.close(); navigate(to.route); return; } }
       go.disabled = true; status.textContent = t('downloadStartedBg');
@@ -231,7 +236,7 @@ export function libraryView(): HTMLElement {
     const gone: Book[] = [];
     for (const b of books) { if (!b.source) continue; try { const f = await db.getFile(b.id); if (!f) gone.push(b); } catch { gone.push(b); } }
     if (!gone.length) { toast(t('noMissing')); return; }
-    if (!confirm(t('removeMissingConfirm', { n: gone.length, list: gone.slice(0, 6).map((b) => b.title).join('، ') }))) return;
+    if (!await confirmSheet({ title: t('removeMissing'), lines: [t('removeMissingConfirm', { n: localDigits(gone.length), list: gone.slice(0, 6).map((b) => b.title).join(listSep()) + (gone.length > 6 ? '…' : '') })], ok: t('delete') })) return;
     await removeBooks(gone.map((b) => b.id)); gone.forEach((b) => forgetCover(b.id));
     await refresh(); toast(t('removedMissing', { n: gone.length }));
   }
@@ -374,14 +379,15 @@ export function libraryView(): HTMLElement {
   /* ---------- (end of pins) ---------- */
 
   function setSelecting(v: boolean) {
+    // (Chosen anew too: a book whose menu was opened — bookMenu — is not already among the chosen.)
+    if (!v || !selecting) selected.clear();
     selecting = v;
-    if (!v) selected.clear();
     selectBtn.setAttribute('aria-pressed', String(v));
     renderGrid();
   }
 
   /** What can be done with the chosen books, in order (the selection bar's, and a computer's right-click menu's). */
-  type Act = [string, string, () => void, string?];
+  type Act = [IconName, string, () => void, string?];
   function bookActions(): Act[] {
     const n = selected.size;
     const one = () => books.find((x) => x.id === [...selected][0]);
@@ -427,7 +433,7 @@ export function libraryView(): HTMLElement {
     selBar.hidden = !selecting;
     if (!selecting) return;
     const n = selected.size;
-    const act = (name: string, label: string, onclick: () => void, cls = '') => h('button', { class: 'sel-act' + (cls ? ' ' + cls : ''), type: 'button', disabled: n === 0, 'aria-label': label, title: label, onclick }, icon(name), h('span', null, label));
+    const act = (name: IconName, label: string, onclick: () => void, cls = '') => h('button', { class: 'sel-act' + (cls ? ' ' + cls : ''), type: 'button', disabled: n === 0, 'aria-label': label, title: label, onclick }, icon(name), h('span', null, label));
     selBar.append(
       h('div', { class: 'sel-head' },
         h('span', { class: 'sel-count' }, t('selectedCount', { n })),
@@ -443,7 +449,7 @@ export function libraryView(): HTMLElement {
       const list = bookActions();
       const wide = window.matchMedia('(min-width: 720px)').matches;
       // (A wide screen shows as many as fit beside the count — the rest behind «More», never off the edge.)
-      const room = wide ? Math.max(4, Math.floor((window.innerWidth - 24 - 330) / 118)) : 4;
+      const room = wide ? Math.max(4, Math.floor(((root.clientWidth || window.innerWidth) - 24 - 330) / 118)) : 4;
       if (wide && list.length <= room) return list.map(([ic, label, fn, cls]) => act(ic, label, fn, cls));
       const shown = list.slice(0, wide ? room - 1 : 4), rest = list.slice(shown.length);
       const more = act('more', t('more'), () => {
@@ -551,20 +557,20 @@ export function libraryView(): HTMLElement {
     const doneAt = getSettings().doneMark;
     // The mark: how far the book is read, and «read» once it is (the one takes the other's place).
     const isNew = book.addedAt > lastVisit && !book.lastOpenedAt;
-    const doneBadge = done && getSettings().showDone ? h('span', { class: `badge done at-${doneAt}` }, icon('check'), t('doneBadge')) : !done && pct > 0 && getSettings().showProgress ? h('span', { class: `badge done pct at-${doneAt}` }, getLang() === 'ar' ? `٪${localDigits(pct)}` : `${pct}%`) : null;
+    const doneBadge = done && getSettings().showDone ? h('span', { class: `badge done at-${doneAt}` }, icon('check'), t('doneBadge')) : !done && pct > 0 && getSettings().showProgress ? h('span', { class: `badge done pct at-${doneAt}` }, formatPercent(pct)) : null;
     const cover = h('div', { class: 'cover' + (!url && doneBadge && doneAt === 'below' ? ' mark-below' : '') },
       url ? h('img', { src: url, alt: '', loading: 'lazy', decoding: 'async' }) : h('div', { class: 'gen', style: { '--c1': c1, '--c2': c2 } as unknown as Record<string, string> }, h('div', { class: 't', dir: 'auto' }, book.title), h('div', { class: 'a', dir: 'auto' }, book.author ?? '')),
       h('span', { class: 'badges' }, pinnedHere(P.pinBook(book.id)) ? pinMark() : null, book.remote?.newChapters ? h('span', { class: 'badge alert', title: countChapters(book.remote.newChapters) }, '!', h('small', null, localDigits(book.remote.newChapters))) : null, h('span', { class: 'badge' }, formatLabel(book.format)), book.remote?.online ? h('span', { class: 'badge online', title: t('onlineBook') }, icon('cloud')) : null, doneBadge && doneAt === 'beside' ? doneBadge : null, isNew ? h('span', { class: 'badge new' }, t('newBadge')) : null),
       (book.tags ?? []).includes(FAV_TAG) ? h('span', { class: 'badge fav', 'aria-label': t('favorites') }, icon('heartFill')) : null,
       doneBadge && doneAt !== 'beside' ? doneBadge : null,
-      !done && pct > 0 && getSettings().showProgress ? h('div', { class: 'progress', 'aria-label': `${pct}%` }, h('i', { style: { width: `${pct}%` } })) : null,
+      !done && pct > 0 && getSettings().showProgress ? h('div', { class: 'progress', 'aria-label': formatPercent(pct) }, h('i', { style: { width: `${pct}%` } })) : null,
       selecting ? h('div', { class: 'check' }, icon('check')) : null,
     );
     (cover.querySelector('.gen') as HTMLElement | null)?.style.setProperty('--c1', c1);
     (cover.querySelector('.gen') as HTMLElement | null)?.style.setProperty('--c2', c2);
     const el = h('button', { class: 'book-card', role: 'listitem', type: 'button', dataset: { book: book.id, ...(pinnedHere(P.pinBook(book.id)) ? { pinned: '1' } : {}) }, 'aria-selected': String(selecting && selected.has(book.id)), title: `${book.title}${book.author ? ' — ' + book.author : ''}` },
       cover,
-      h('div', { class: 'book-meta' }, h('div', { class: 'bt', dir: 'auto' }, book.title), (() => { const o = queryWords.length ? matchedOther(book, queryWords) : null; return o ? h('small', { class: 'lib-also', dir: 'auto' }, t('alsoTitle', { x: `\u2068${o}\u2069` })) : null; })(), h('div', { class: 'ba', dir: 'auto' }, book.author ?? (book.pageCount ? `${book.pageCount} ${t('pages').toLowerCase()}` : formatBytes(book.size))), book.rating ? h('div', { class: 'stars-badge', 'aria-label': `${book.rating}/5` }, '★'.repeat(book.rating) + '☆'.repeat(5 - book.rating)) : null),
+      h('div', { class: 'book-meta' }, h('div', { class: 'bt', dir: 'auto' }, book.title), (() => { const o = queryWords.length ? matchedOther(book, queryWords) : null; return o ? h('small', { class: 'lib-also', dir: 'auto' }, t('alsoTitle', { x: `\u2068${o}\u2069` })) : null; })(), h('div', { class: 'ba', dir: 'auto' }, book.author ?? (book.pageCount ? countPages(book.pageCount) : formatBytes(book.size))), book.rating ? h('div', { class: 'stars-badge', 'aria-label': `${book.rating}/5` }, '★'.repeat(book.rating) + '☆'.repeat(5 - book.rating)) : null),
     );
     // Mouse-only: on touch screens a long press is the folder menu, and a WebView
     // drag that never ends used to leave every chip with a dashed drop outline.
@@ -610,19 +616,22 @@ export function libraryView(): HTMLElement {
         [t('size'), formatBytes(book.size)],
         [t('added'), formatDate(book.addedAt)],
         [t('lastOpened'), formatDate(book.lastOpenedAt)],
-        [t('progress'), isDone(book) ? t('doneBadge') : `${Math.round((book.progress?.pct ?? 0) * 100)}%`],
+        [t('progress'), isDone(book) ? t('doneBadge') : formatPercent(Math.round((book.progress?.pct ?? 0) * 100))],
       ];
       if (book.madeFrom) rows.push([t('archMadeFrom'), book.madeFrom]);
-      if (book.pageCount) rows.push([t('pages'), String(book.pageCount)]);
-      if (book.tags?.length) rows.push([t('tags'), book.tags.join(' · ')]);
-      s.body.append(h('table', { style: { borderCollapse: 'collapse' } }, ...rows.map(([k, v]) => h('tr', null, h('td', { style: { color: 'var(--text-dim)', padding: '4px 12px 4px 0' } }, k), h('td', { dir: 'auto', style: { padding: '4px 0' } }, v)))));
+      if (book.pageCount) rows.push([t('pages'), localDigits(book.pageCount)]);
+      if (book.tags?.length) rows.push([t('tags'), book.tags.map((x) => `\u2068${tagLabel(x)}\u2069`).join(' · ')]);
+      s.el.classList.add('details-sheet');
+      s.body.append(h('table', { class: 'details-table', style: { borderCollapse: 'collapse' } }, ...rows.map(([k, v]) => h('tr', null, h('td', { style: { color: 'var(--text-dim)', padding: '4px 0', paddingInlineEnd: '12px', whiteSpace: 'nowrap', verticalAlign: 'top' } }, k), h('td', { dir: 'auto', style: { padding: '4px 0' } }, v)))));
       // The reader's own stars (tap a star again to take the rating away).
       const stars = h('div', { class: 'stars', role: 'radiogroup', 'aria-label': t('rating') });
       const paint = () => { stars.replaceChildren(...[1, 2, 3, 4, 5].map((n) => h('button', { type: 'button', class: 'star' + ((book.rating ?? 0) >= n ? ' on' : ''), 'aria-label': `${n}`, onclick: async () => { const v = book.rating === n ? undefined : n; const at = Date.now(); await db.updateBook(book.id, (b) => { if (v) b.rating = v; else delete b.rating; b.ratingAt = at; }); if (v) book.rating = v; else delete book.rating; book.ratingAt = at; paint(); renderGrid(); void import('../ui/track').then((m) => m.pushStars(book, v ?? 0)); } }, '★'))); };
       paint();
       s.body.append(h('div', { class: 'row', style: { display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' } }, h('span', { style: { color: 'var(--text-dim)' } }, t('rating')), stars));
       if (book.review) s.body.append(h('p', { class: 'review-quote', dir: 'auto' }, book.review));
-      s.actions.append(
+      // (What can be done with the book follows its facts, two to a row, and scrolls with them; only «Open» stays below.)
+      const acts = h('div', { class: 'details-acts acts-even' });
+      acts.append(
         (() => { const isFav = (book.tags ?? []).includes(FAV_TAG); return h('button', { class: 'btn small' + (isFav ? ' tonal' : ''), onclick: async () => { await setTag([book.id], FAV_TAG, !isFav); s.close(); await refresh(); toast(isFav ? t('removedFromFavorites') : t('addedToFavorites')); } }, icon(isFav ? 'heartFill' : 'heart'), isFav ? t('unfavorite') : t('favorite')); })(),
         (() => { const on = (book.tags ?? []).includes(TOREAD_TAG); return h('button', { class: 'btn small' + (on ? ' tonal' : ''), onclick: async () => { await setTag([book.id], TOREAD_TAG, !on); s.close(); await refresh(); toast(on ? t('removedFromToRead') : t('addedToToRead')); } }, icon('clock'), on ? t('notToRead') : t('toRead')); })(),
         (() => { const d = isDone(book); return h('button', { class: 'btn small' + (d ? ' tonal' : ''), onclick: async () => { await setDone([book.id], !d); s.close(); toast(d ? t('markedNotDone') : t('markedDone')); } }, icon(d ? 'undo' : 'check'), d ? t('markNotDone') : t('markDone')); })(),
@@ -633,10 +642,13 @@ export function libraryView(): HTMLElement {
         ...(!['image', 'cbz', 'anki', 'audio', 'unknown'].includes(book.format) ? [h('button', { class: 'btn small', onclick: () => { s.close(); void import('../ui/convert').then((m) => m.convertSheet(book, () => void refresh())); } }, icon('convert'), t('convertFile'))] : []),
         ...(book.format === 'pdf' ? [h('button', { class: 'btn small', onclick: () => { s.close(); void import('../ui/pdftools').then(async (m) => m.pdfToolsSheet(await db.allBooks(), book, () => void refresh())); } }, icon('file'), t('pdfTools'))] : []),
         h('button', { class: 'btn danger small', onclick: async () => { if (await askDelete([book])) await refresh(); } }, icon('trash'), t('delete')),
-        h('button', { class: 'btn primary small', onclick: () => { s.close(); navigate(`/read/${book.id}`); } }, icon('play'), book.progress ? t('continueReading') : t('open')),
+      );
+      s.body.append(acts);
+      s.actions.append(
+        h('button', { class: 'btn primary', onclick: () => { s.close(); navigate(`/read/${book.id}`); } }, icon('play'), book.progress ? t('continueReading') : t('open')),
       );
       // (A book with translations kept: «Save the translation as EPUB», before «Delete».)
-      void import('../ui/trepubsheet').then(async (m) => { if (!(await m.canSaveTranslation(book.id)) || !s.el.isConnected) return; const del = s.actions.querySelector('.btn.danger'); const b = h('button', { class: 'btn small', onclick: () => { s.close(); m.translatedEpubSheet(book); } }, icon('books'), t('teAction')); if (del) s.actions.insertBefore(b, del); else s.actions.append(b); });
+      void import('../ui/trepubsheet').then(async (m) => { if (!(await m.canSaveTranslation(book.id)) || !s.el.isConnected) return; const del = acts.querySelector('.btn.danger'); const b = h('button', { class: 'btn small', onclick: () => { s.close(); m.translatedEpubSheet(book); } }, icon('books'), t('teAction')); if (del) acts.insertBefore(b, del); else acts.append(b); });
     });
   }
 
@@ -649,7 +661,7 @@ export function libraryView(): HTMLElement {
     const draw = (which: typeof tab) => {
       tabs.replaceChildren(...(['filter', 'sort', 'display'] as const).map((id) => h('button', { type: 'button', 'aria-pressed': String(id === which), onclick: () => draw(id) }, t(id === 'filter' ? 'filters' : id === 'sort' ? 'sortBy' : 'displayMode'))));
       panel.replaceChildren();
-      const row = (label: string, on: boolean, click: () => void, ic?: string) => h('button', { type: 'button', class: 'lib-opt' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { click(); draw(which); renderGrid(); } }, ic ? icon(ic) : h('span', { class: 'lib-box' }, on ? icon('check') : null), h('span', { class: 'grow', dir: 'auto' }, label));
+      const row = (label: string, on: boolean, click: () => void, ic?: IconName, one = false) => h('button', { type: 'button', class: 'lib-opt' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { click(); draw(which); renderGrid(); } }, ic ? icon(ic) : h('span', { class: 'lib-box' + (one ? ' one' : '') }, on && !one ? icon('check') : null), h('span', { class: 'grow', dir: 'auto' }, label));
       if (which === 'filter') {
         const st = new Set(getSettings().statusFilter); const fm = new Set(getSettings().formatFilter);
         panel.append(h('h4', null, t('readingStatus')));
@@ -660,7 +672,7 @@ export function libraryView(): HTMLElement {
         if (lgs.length) { panel.append(h('h4', null, t('language'))); for (const k of lgs) panel.append(row(langName(k), lf.has(k), () => { const n = new Set(lf); if (n.has(k)) n.delete(k); else n.add(k); updateSettings({ languageFilter: [...n] }); })); }
         if (groups.length > 1) { panel.append(h('h4', null, t('format'))); for (const g of groups) panel.append(row(g.label, fm.has(g.id), () => { const n = new Set(fm); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); updateSettings({ formatFilter: [...n] }); })); }
         const tags = allTags();
-        if (tags.length) { panel.append(h('h4', null, t('tags'))); for (const tg of tags) panel.append(row(tg.name === FAV_TAG ? t('favorites') : tg.name === TOREAD_TAG ? t('toRead') : tg.name, tagFilter === tg.name, () => setTagFilter(tagFilter === tg.name ? null : tg.name), tg.name === FAV_TAG ? 'heart' : undefined)); }
+        if (tags.length) { panel.append(h('h4', null, t('tags'))); for (const tg of tags) panel.append(row(tagLabel(tg.name), tagFilter === tg.name, () => setTagFilter(tagFilter === tg.name ? null : tg.name), undefined, true)); }
         if (st.size || fm.size || lf.size || tagFilter) panel.append(h('button', { type: 'button', class: 'btn tonal small', onclick: () => { updateSettings({ formatFilter: [], statusFilter: [], languageFilter: [] }); setTagFilter(null); draw(which); renderGrid(); } }, icon('close'), t('clearFilters')));
       } else if (which === 'sort') {
         for (const [id, label, ic] of SORTS) panel.append(row(label, sort === id, () => { if (sort === id) sortDesc = !sortDesc; else { sort = id; sortDesc = false; } localStorage.setItem('kr.sort', sort); localStorage.setItem('kr.sortDesc', sortDesc ? '1' : '0'); sortLabel.textContent = label; }, sort === id ? (sortDesc ? 'chevronUp' : 'chevronDown') : ic));
@@ -668,15 +680,16 @@ export function libraryView(): HTMLElement {
       } else {
         const cur = getSettings();
         panel.append(h('h4', null, t('displayMode')));
-        for (const [id, label] of [['compact', t('lookCompact')], ['comfortable', t('lookComfortable')], ['cover', t('lookCover')], ['list', t('lookList')]] as [typeof cur.cardLook, string][]) panel.append(row(label, cur.cardLook === id, () => updateSettings({ cardLook: id })));
+        for (const [id, label] of [['compact', t('lookCompact')], ['comfortable', t('lookComfortable')], ['cover', t('lookCover')], ['list', t('lookList')]] as [typeof cur.cardLook, string][]) panel.append(row(label, cur.cardLook === id, () => updateSettings({ cardLook: id }), undefined, true));
         panel.append(h('h4', null, t('itemsPerRow')));
         const val = h('b', null, cur.gridColumns ? localDigits(cur.gridColumns) : t('autoFit'));
         const slider = h('input', { type: 'range', min: '0', max: '7', step: '1', value: String(cur.gridColumns), oninput: () => { const n = +slider.value; updateSettings({ gridColumns: n }); val.textContent = n ? localDigits(n) : t('autoFit'); } }) as HTMLInputElement;
         panel.append(h('div', { class: 'lib-slider' }, slider, val));
         panel.append(h('h4', null, t('badges')));
-        panel.append(row(t('showProgressOnCovers'), cur.showProgress, () => updateSettings({ showProgress: !cur.showProgress })));
-        panel.append(row(t('showDoneOnCovers'), cur.showDone, () => updateSettings({ showDone: !cur.showDone })));
-        panel.append(row(t('groupSeries'), cur.groupSeries, () => updateSettings({ groupSeries: !cur.groupSeries })));
+        const toggle = (label: string, on: boolean, set: (v: boolean) => void) => h('label', { class: 'switch-row' }, h('span', null, label), h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => { set((e.target as HTMLInputElement).checked); renderGrid(); } }));
+        panel.append(toggle(t('showProgressOnCovers'), cur.showProgress, (v) => updateSettings({ showProgress: v })),
+          toggle(t('showDoneOnCovers'), cur.showDone, (v) => updateSettings({ showDone: v })),
+          toggle(t('groupSeries'), cur.groupSeries, (v) => updateSettings({ groupSeries: v })));
       }
     };
     sh.body.append(tabs, panel);
@@ -691,10 +704,10 @@ export function libraryView(): HTMLElement {
     if (fmtChips.hidden) return;
     const active = new Set(getSettings().formatFilter);
     const toggle = (id: string) => { const next = new Set(active); if (next.has(id)) next.delete(id); else next.add(id); updateSettings({ formatFilter: [...next] }); renderGrid(); };
-    for (const g of groups) fmtChips.append(h('button', { type: 'button', class: 'chip small' + (active.has(g.id) ? ' on' : ''), 'aria-pressed': String(active.has(g.id)), onclick: () => toggle(g.id) }, active.has(g.id) ? icon('check') : null, h('span', { lang: g.id === 'image' ? undefined : 'en', dir: 'ltr' }, g.label)));
+    for (const g of groups) fmtChips.append(h('button', { type: 'button', class: 'chip small' + (active.has(g.id) ? ' on' : ''), 'aria-pressed': String(active.has(g.id)), onclick: () => toggle(g.id) }, active.has(g.id) ? icon('check') : null, h('span', { lang: g.id === 'image' ? undefined : 'en', dir: 'auto' }, g.label)));
     // Reading status
     const st = new Set(getSettings().statusFilter);
-    const states: [string, string, string][] = [['unread', t('statusUnread'), 'library'], ['reading', t('statusReading'), 'play'], ['finished', t('statusFinished'), 'check']];
+    const states: [string, string, IconName][] = [['unread', t('statusUnread'), 'library'], ['reading', t('statusReading'), 'play'], ['finished', t('statusFinished'), 'check']];
     fmtChips.append(h('span', { class: 'chip-sep' }));
     for (const [id, label, ic] of states) fmtChips.append(h('button', { type: 'button', class: 'chip small' + (st.has(id) ? ' on' : ''), 'aria-pressed': String(st.has(id)), onclick: () => { const next = new Set(st); if (next.has(id)) next.delete(id); else next.add(id); updateSettings({ statusFilter: [...next] }); renderGrid(); } }, icon(st.has(id) ? 'check' : ic), h('span', null, label)));
     // Language: one chip for each language present (names in the interface's language, «Unknown» for books without one),
@@ -711,10 +724,10 @@ export function libraryView(): HTMLElement {
     const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
     const current = { formats: [...active], statuses: [...st], tag: tagFilter, languages: [...lf] };
     const onShelf = (sh: (typeof shelves)[number]) => same(sh.formats, current.formats) && same(sh.statuses, current.statuses) && same(sh.languages ?? [], current.languages) && sh.tag === current.tag;
-    if (shelves.length || active.size || st.size || lf.size || tagFilter) fmtChips.prepend(h('span', { class: 'chip-sep' }));
+    if (shelves.length) fmtChips.prepend(h('span', { class: 'chip-sep' }));
     for (const sh of [...shelves].reverse()) {
       const chip = h('button', { type: 'button', class: 'chip small shelf' + (onShelf(sh) ? ' on' : ''), 'aria-pressed': String(onShelf(sh)), title: sh.name, onclick: () => { if (onShelf(sh)) { updateSettings({ formatFilter: [], statusFilter: [], languageFilter: [] }); setTagFilter(null); } else { updateSettings({ formatFilter: sh.formats, statusFilter: sh.statuses, languageFilter: sh.languages ?? [] }); setTagFilter(sh.tag); } } }, icon(onShelf(sh) ? 'check' : 'bookmark'), h('span', { dir: 'auto' }, sh.name));
-      onHoldOrContext(chip, () => { if (confirm(t('shelfRemoveConfirm', { name: sh.name }))) { updateSettings({ shelves: getSettings().shelves.filter((x) => x.id !== sh.id) }); void import('../pinedit').then((m) => m.forgetPlace(P.placeShelf(sh.id))); renderGrid(); } });
+      onHoldOrContext(chip, () => void (async () => { if (!await confirmSheet({ title: sh.name, lines: [t('shelfRemoveConfirm', { name: sh.name })], ok: t('delete') })) return; updateSettings({ shelves: getSettings().shelves.filter((x) => x.id !== sh.id) }); void import('../pinedit').then((m) => m.forgetPlace(P.placeShelf(sh.id))); renderGrid(); })());
       fmtChips.prepend(chip);
     }
     if ((active.size || st.size || lf.size || tagFilter) && !shelves.some(onShelf)) fmtChips.append(h('button', { type: 'button', class: 'chip small add', onclick: async () => {
@@ -748,7 +761,7 @@ export function libraryView(): HTMLElement {
     for (const tag of tags) {
       const on = tagFilter === tag.name; const pinned = pinnedHere(P.pinTag(tag.name), P.placeMain);
       const fav = tag.name === FAV_TAG; const toRead = tag.name === TOREAD_TAG;
-      const c = h('button', { type: 'button', class: 'chip small' + (on ? ' on' : '') + (fav ? ' fav' : ''), 'aria-pressed': String(on), title: t('booksInFolder', { n: tag.count }), ...(pinned ? { dataset: { pinned: '1' } } : {}), onclick: () => setTagFilter(on ? null : tag.name) }, on ? icon('check') : icon(fav ? 'heartFill' : toRead ? 'clock' : pinned ? 'pin' : 'tag'), h('span', { dir: 'auto' }, fav ? t('favorites') : toRead ? t('toRead') : tag.name));
+      const c = h('button', { type: 'button', class: 'chip small' + (on ? ' on' : '') + (fav ? ' fav' : ''), 'aria-pressed': String(on), title: t('booksInFolder', { n: tag.count }), ...(pinned ? { dataset: { pinned: '1' } } : {}), onclick: () => setTagFilter(on ? null : tag.name) }, on ? icon('check') : icon(fav ? 'heartFill' : toRead ? 'clock' : pinned ? 'pin' : 'tag'), h('span', { dir: 'auto' }, tagLabel(tag.name)));
       if (fav || toRead) { tagChips.append(c); continue; }
       onHoldOrContext(c, () => tagSheet(tag.name));
       tagChips.append(c);
@@ -811,7 +824,7 @@ export function libraryView(): HTMLElement {
       const done = async () => {
         const n = name.value.trim();
         if (!n) { name.focus(); return; }
-        if (n === FAV_TAG || allTags().some((x) => x.name === n)) { toast(t('tagExists'), 'error'); name.focus(); return; }
+        if (n === FAV_TAG || n === TOREAD_TAG || allTags().some((x) => x.name === n)) { toast(t('tagExists'), 'error'); name.focus(); return; }
         createBtn.disabled = true;
         await declareTag(n);
         const ids = pickCb.checked && picker ? [...picker.selected] : [];
@@ -822,7 +835,7 @@ export function libraryView(): HTMLElement {
       };
       s.body.append(
         h('form', { onsubmit: (e: Event) => { e.preventDefault(); void done(); } }, name),
-        h('label', { class: 'row', hidden: !books.length, style: { display: 'flex', gap: '10px', alignItems: 'center', marginTop: '12px' } }, h('span', { class: 'switch' }, pickCb, h('i')), h('span', null, t('addBooksNow'))),
+        h('label', { class: 'switch-row', hidden: !books.length }, h('span', null, t('addBooksNow')), pickCb),
         holder);
       createBtn.addEventListener('click', () => void done());
       s.actions.append(createBtn);
@@ -833,7 +846,7 @@ export function libraryView(): HTMLElement {
   /** Pick books from the library to put in (or take out of) a tag. */
   function addBooksToTag(tag: string): void {
     import('../ui/dom').then(({ openSheet }) => {
-      const s = openSheet(tag === FAV_TAG ? t('favorites') : tag, t('close'));
+      const s = openSheet(tagLabel(tag), t('close'));
       s.body.style.fontFamily = 'var(--font-ui)';
       const before = new Set(books.filter((b) => (b.tags ?? []).includes(tag)).map((b) => b.id));
       const picker = bookChecklist(before);
@@ -844,7 +857,7 @@ export function libraryView(): HTMLElement {
         s.close();
         if (add.length) await setTag(add, tag, true);
         if (drop.length) await setTag(drop, tag, false);
-        if (add.length) toast(t('addedToTag', { n: localDigits(add.length), name: tag === FAV_TAG ? t('favorites') : tag }));
+        if (add.length) toast(t('addedToTag', { n: localDigits(add.length), name: tagLabel(tag) }));
       } }, icon('check'), t('done')));
     });
   }
@@ -877,15 +890,15 @@ export function libraryView(): HTMLElement {
         if (!tags.length) { list.append(h('p', { style: { color: 'var(--md-on-surface-dim)', margin: '8px 2px' } }, t('noTags'))); return; }
         for (const tag of tags) {
           const on = sel.length > 0 && sel.every((b) => (b.tags ?? []).includes(tag.name));
-          list.append(h('label', { class: 'dest-row' + (on ? ' on' : '') },
+          list.append(h('label', { class: 'dest-row check-row' + (on ? ' on' : '') },
             h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => { void setTag(ids, tag.name, (e.target as HTMLInputElement).checked).then(draw); } }),
-            icon(tag.name === FAV_TAG ? 'heartFill' : 'tag'),
-            h('span', { class: 'name', dir: 'auto' }, tag.name === FAV_TAG ? t('favorites') : tag.name, h('span', { style: { color: 'var(--md-on-surface-dim)', fontSize: '12px' } }, ` · ${localDigits(tag.count)}`))));
+            icon(tagIcon(tag.name)),
+            h('span', { class: 'name' }, h('bdi', null, tagLabel(tag.name)), h('span', { style: { color: 'var(--md-on-surface-dim)', fontSize: '12px' } }, ` · ${localDigits(tag.count)}`))));
         }
       };
       const add = () => { const name = input.value.trim(); if (!name) return; input.value = ''; void setTag(ids, name, true).then(draw); };
       s.body.append(
-        h('form', { onsubmit: (e: Event) => { e.preventDefault(); add(); }, style: { display: 'flex', gap: '8px', marginBottom: '10px' } }, input, h('button', { class: 'btn primary small', type: 'submit' }, icon('plus'), t('addTag'))),
+        h('form', { onsubmit: (e: Event) => { e.preventDefault(); add(); }, class: 'field-line' }, input, h('button', { class: 'btn primary small', type: 'submit' }, icon('plus'), t('addTag'))),
         list);
       draw();
       s.actions.append(h('button', { class: 'btn primary small', type: 'button', onclick: () => s.close() }, icon('check'), t('done')));
@@ -899,7 +912,7 @@ export function libraryView(): HTMLElement {
       s.body.append(h('ul', { class: 'plain-list' },
         ...pinRows(P.pinTag(name), P.placeMain, () => s.close(), drawn, '').slice(0, 1).map((b) => h('li', null, b)), // (Pin / Unpin only: the chips' order is the pins' own)
         h('li', null, h('button', { type: 'button', onclick: async () => { s.close(); const next = await askName(t('renameTag'), name, t('tagName')); if (next && next !== name) await renameTag(name, next); } }, icon('type'), t('renameTag'))),
-        h('li', null, h('button', { type: 'button', onclick: async () => { if (!confirm(t('deleteTagConfirm', { name }))) return; s.close(); await deleteTag(name); } }, icon('trash'), t('deleteTag')))));
+        h('li', null, h('button', { type: 'button', onclick: async () => { if (!await confirmSheet({ title: t('deleteTag'), lines: [t('deleteTagConfirm', { name })], ok: t('deleteTag') })) return; s.close(); await deleteTag(name); } }, icon('trash'), t('deleteTag')))));
     });
   }
 
@@ -957,8 +970,8 @@ export function libraryView(): HTMLElement {
     chips.hidden = false;
     const importChip = getSettings().importButton === 'chips' ? h('button', { type: 'button', class: 'chip add import-chip', 'aria-label': t('importBooks'), title: t('importBooks'), onclick: () => importMenu() }, icon('import'), h('span', null, t('importBooks'))) : null;
     if (!books.length) { if (importChip) chips.append(importChip); else chips.hidden = true; return; }
-    const chip = (label: string, id: string | null, iconName?: string) => {
-      const c = h('button', { type: 'button', class: 'chip' + (activeFolder === id ? ' on' : ''), role: 'tab', 'aria-selected': String(activeFolder === id), dataset: { folder: id ?? '' }, onclick: () => openFolder(id) }, iconName ? icon(iconName) : null, h('span', null, label));
+    const chip = (label: string, id: string | null, iconName?: IconName) => {
+      const c = h('button', { type: 'button', class: 'chip' + (activeFolder === id ? ' on' : ''), role: 'tab', 'aria-selected': String(activeFolder === id), dataset: { folder: id ?? '' }, onclick: () => openFolder(id) }, iconName ? icon(iconName) : null, h('span', { dir: 'auto' }, label));
       // Drop target for dragged books
       c.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('text/kr-book')) { e.preventDefault(); c.classList.add('drop'); } });
       c.addEventListener('dragleave', () => c.classList.remove('drop'));
@@ -1017,7 +1030,7 @@ export function libraryView(): HTMLElement {
     import('../ui/dom').then(({ openSheet }) => {
       const s = openSheet(t('moveToFolder'), t('close'));
       s.body.style.fontFamily = 'var(--font-ui)';
-      const item = (name: string, iconName: string, fn: () => void) => h('li', null, h('button', { type: 'button', onclick: async () => { s.close(); await fn(); } }, icon(iconName), name));
+      const item = (name: string, iconName: IconName, fn: () => void) => h('li', null, h('button', { type: 'button', onclick: async () => { s.close(); await fn(); } }, icon(iconName), name));
       s.body.append(h('ul', { class: 'plain-list' },
         ...folders.map((f) => item(f.name, 'folder', () => moveBooks(ids, f.id))),
         item(t('newFolder'), 'folderPlus', async () => { const id = await newFolder(); if (id) await moveBooks(ids, id); }),
@@ -1034,7 +1047,7 @@ export function libraryView(): HTMLElement {
       s.body.append(h('ul', { class: 'plain-list' },
         ...(getSettings().libraryView === 'cards' ? pinRows(P.pinFolder(id), P.placeMain, () => s.close(), drawn, '').map((b) => h('li', null, b)) : []),
         h('li', null, h('button', { type: 'button', onclick: async () => { s.close(); const name = await askName(t('renameFolder'), f.name); if (name) { folders = await renameFolder(id, name); renderChips(); renderGrid(); } } }, icon('type'), t('renameFolder'))),
-        h('li', null, h('button', { type: 'button', onclick: async () => { if (!confirm(t('deleteFolderConfirm', { name: f.name }))) return; folders = await deleteFolder(id); for (const b of books) if (b.folderId === id) delete b.folderId; if (activeFolder === id) { activeFolder = null; localStorage.removeItem('kr.folder'); } renderChips(); renderGrid(); s.close(); } }, icon('trash'), t('deleteFolder')))));
+        h('li', null, h('button', { type: 'button', onclick: async () => { if (!await confirmSheet({ title: t('deleteFolder'), lines: [t('deleteFolderConfirm', { name: f.name })], ok: t('deleteFolder') })) return; folders = await deleteFolder(id); for (const b of books) if (b.folderId === id) delete b.folderId; if (activeFolder === id) { activeFolder = null; localStorage.removeItem('kr.folder'); } renderChips(); renderGrid(); s.close(); } }, icon('trash'), t('deleteFolder')))));
     });
   }
 
@@ -1055,7 +1068,7 @@ export function libraryView(): HTMLElement {
       h('div', { class: 'resume-meta' },
         h('div', { class: 'eyebrow' }, t('continueReading')),
         h('div', { class: 'bt', dir: 'auto' }, last.title),
-        h('div', { class: 'sub' }, last.author ? h('bdi', null, last.author) : null, last.author ? ' · ' : null, h('bdi', null, `${localDigits(pct)}%`)),
+        h('div', { class: 'sub' }, last.author ? h('span', { class: 'by', dir: 'auto' }, last.author) : null, h('span', null, last.author ? '· ' : null, h('bdi', null, formatPercent(pct)))),
         h('div', { class: 'bar' }, h('span', { style: { width: `${pct}%` } }))),
       h('button', { class: 'btn primary small', type: 'button', onclick: () => navigate(`/read/${last.id}`) }, icon('play'), t('open')));
   }
@@ -1067,7 +1080,7 @@ export function libraryView(): HTMLElement {
     heroGoal.hidden = !goal;
     if (!goal) return;
     heroGoal.append(
-      h('span', null, `${t('today')}: ${formatDuration(today)} · ${countMinutes(goal)}`),
+      h('span', null, `${t('today')}: ${t('goalProgress', { done: Math.round(today / 60000), goal })}`),
       h('div', { class: 'bar' }, h('span', { style: { width: `${Math.min(100, (today / (goal * 60000)) * 100)}%` } })));
   }
 
@@ -1097,7 +1110,7 @@ export function libraryView(): HTMLElement {
       h('div', { class: 'continue-text' },
         h('div', { class: 'continue-kicker' }, icon('play'), t('continueReading')),
         h('div', { class: 'continue-title', dir: 'auto' }, book.title),
-        h('div', { class: 'continue-meta' }, `${localDigits(String(pct))}% · ${formatDate(book.lastOpenedAt ?? book.addedAt)}`),
+        h('div', { class: 'continue-meta' }, `${formatPercent(pct)} · ${formatDate(book.lastOpenedAt ?? book.addedAt)}`),
         h('div', { class: 'bar' }, h('i', { style: { width: `${pct}%` } }))),
       h('button', { type: 'button', class: 'btn small primary', onclick: (e: Event) => { e.stopPropagation(); open(); } }, icon('play'), t('resume')));
     return el;
@@ -1169,7 +1182,7 @@ export function libraryView(): HTMLElement {
       const name = list.length ? partOf(list[0])?.name ?? '' : '';
       if (!list.length) { activeSeries = null; localStorage.removeItem('kr.series'); renderGrid(); return; }
       grid.append(h('div', { class: 'series-bar', style: { gridColumn: '1 / -1' } },
-        h('button', { type: 'button', class: 'chip on', onclick: () => openSeriesHere(null) }, icon('back'), h('span', { dir: 'auto' }, name)),
+        h('button', { type: 'button', class: 'chip on', 'data-icon': 'back', onclick: () => openSeriesHere(null) }, icon('back'), h('span', { dir: 'auto' }, name)),
         h('span', { class: 'src' }, countVolumes(list.length))));
     }
     const BATCH = 60;
@@ -1190,11 +1203,11 @@ export function libraryView(): HTMLElement {
 
   // What is on its way into the library (busy.ts): a file being downloaded as a dimmed card of its own at the
   // head of the shelf, a book being filled (a novel's chapters) dimmed under its progress — clear once done.
-  const veil = (pct: number) => h('div', { class: 'busy-veil' }, h('span', { class: 'busy-pct' }, pct >= 0 ? (getLang() === 'ar' ? `٪${localDigits(pct)}` : `${pct}%`) : ''), h('div', { class: 'busy-bar' + (pct < 0 ? ' busy-any' : '') }, h('i', { style: { width: `${Math.max(0, pct)}%` } })));
+  const veil = (pct: number) => h('div', { class: 'busy-veil' }, h('span', { class: 'busy-pct' }, pct >= 0 ? formatPercent(pct) : ''), h('div', { class: 'busy-bar' + (pct < 0 ? ' busy-any' : '') }, h('i', { style: { width: `${Math.max(0, pct)}%` } })));
   const setVeil = (cover: Element, pct: number) => {
     const v = cover.querySelector(':scope > .busy-veil');
     if (!v) { cover.append(veil(pct)); return; }
-    v.querySelector('.busy-pct')!.textContent = pct >= 0 ? (getLang() === 'ar' ? `٪${localDigits(pct)}` : `${pct}%`) : '';
+    v.querySelector('.busy-pct')!.textContent = pct >= 0 ? formatPercent(pct) : '';
     v.querySelector('.busy-bar')!.classList.toggle('busy-any', pct < 0);
     (v.querySelector('.busy-bar i') as HTMLElement).style.width = `${Math.max(0, pct)}%`;
   };
@@ -1262,25 +1275,39 @@ export function libraryView(): HTMLElement {
     renderGrid();
   }
 
-  async function doImport(files: FileList | File[], folderId: string | null = activeFolder) {
-    const n = files.length;
-    toast(t('importing', { n: countBooks(n) }), 'info', 60000);
+  // (Said once, at the end: a file that could not be added is named beside the ones that were — the «added» that
+  // followed at once took its error off the screen.)
+  function sayImported(ok: number, failed: string[]): void {
+    const added = ok ? t('imported', { n: countBooks(ok) }) : '';
+    if (failed.length) toast([added, ...failed.slice(0, 3), failed.length > 3 ? signed(failed.length - 3) : ''].filter(Boolean).join('\n'), 'error', 5000 + 2000 * Math.min(3, failed.length));
+    else if (ok) toast(added);
+  }
+  async function doImport(files: FileList | File[], folderId: string | null = activeFolder, unread: string[] = []) {
+    const adding = t('importing', { n: countBooks(files.length) });
+    toast(adding, 'info', 60000);
     let ok = 0;
-    const target = folderId;
+    const target = folderId; const filed: Promise<unknown>[] = []; const failed = [...unread];
     await importFiles(files, (book, file, err) => {
-      if (book) { ok++; if (target) void db.updateBook(book.id, (b) => { b.folderId = target; b.folderAt = stampAfter(b.folderAt); }); } else toast(t('importFailed', { name: file.name, error: String((err as Error)?.message ?? err) }), 'error', 5000);
-    });
-    if (ok) toast(t('imported', { n: countBooks(ok) }));
+      if (book) { ok++; if (target) filed.push(db.updateBook(book.id, (b) => { b.folderId = target; b.folderAt = stampAfter(b.folderAt); })); }
+      else failed.push(t('importFailed', { name: `\u2068${file.name}\u2069`, error: String((err as Error)?.message ?? err) }));
+    }, (said) => { if (said && files.length + unread.length > 1) failed.push(said); });
+    await Promise.all(filed);
+    // (Its own word only: an archive without pictures, or one cancelled, has said so itself — src/comic/prepare.ts. Among
+    // several files the closing word takes that off the screen, so it is said again there.)
+    hideToast(adding);
+    sayImported(ok, failed);
     await refresh();
   }
 
   // Drag and drop anywhere on the view.
   let overlay: HTMLElement | null = null;
   let dragDepth = 0;
-  root.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; if (!overlay) { overlay = h('div', { class: 'drop-overlay' }, t('dropHint')); document.body.appendChild(overlay); } });
-  root.addEventListener('dragover', (e) => e.preventDefault());
-  root.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; overlay?.remove(); overlay = null; } });
-  root.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; overlay?.remove(); overlay = null; if (e.dataTransfer?.files.length) void doImport(e.dataTransfer.files); });
+  // (Files brought over the window only: a book of the library dragged to a folder is not an import.)
+  const bringsFiles = (e: DragEvent): boolean => !!e.dataTransfer?.types.includes('Files') && !e.dataTransfer.types.includes('text/kr-book');
+  root.addEventListener('dragenter', (e) => { if (!bringsFiles(e)) return; e.preventDefault(); dragDepth++; if (!overlay) { overlay = h('div', { class: 'drop-overlay' }, t('dropHint')); document.body.appendChild(overlay); } });
+  root.addEventListener('dragover', (e) => { if (bringsFiles(e)) e.preventDefault(); });
+  root.addEventListener('dragleave', () => { if (overlay && --dragDepth <= 0) { dragDepth = 0; overlay?.remove(); overlay = null; } });
+  root.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; overlay?.remove(); overlay = null; if (bringsFiles(e) && e.dataTransfer?.files.length) void doImport(e.dataTransfer.files); });
 
   // Files handed to the installed app (PWA file handling).
   const lq = (window as unknown as { launchQueue?: { setConsumer(fn: (p: { files: FileSystemFileHandle[] }) => void): void } }).launchQueue;

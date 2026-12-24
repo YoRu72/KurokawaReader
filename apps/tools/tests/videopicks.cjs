@@ -1,0 +1,36 @@
+// node tests/videopicks.cjs: the video sheet's big choices (src/video/bigPicks.ts): only what the page has, each with the
+// streams yt-dlp takes for it (tests/data/video-formats.json, asked of yt-dlp itself), its size, whether this device plays
+// it — and those very streams asked for first, by their ids. No yt-dlp and no network here.
+const esbuild = require("esbuild"); const path = require("node:path"); const fs = require("node:fs");
+let fails = 0; const ok = (n, c, x) => { console.log((c ? "ok   " : "FAIL ") + n + (c || x === undefined ? "" : "  " + JSON.stringify(x))); if (!c) fails++; };
+const load = (...f) => { const out = esbuild.buildSync({ stdin: { contents: f.map((x) => `export * from "./${x}";`).join("\n"), resolveDir: path.join(__dirname, ".."), loader: "ts" }, bundle: true, write: false, format: "cjs", platform: "node", logLevel: "error" }); const m = { exports: {} }; new Function("module", "exports", "require", out.outputFiles[0].text)(m, m.exports, require); return m.exports; };
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+const B = load('src/video/bigPicks', 'src/downloads/formatPick', 'src/downloads/videoArgs'); const Y = load('src/video/ytdlp');
+const FX = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'video-formats.json'), 'utf8'));
+const page = (k, more = {}) => Y.normalise({ id: 'x', title: 'T', duration: 600, webpage_url: 'https://x.test/v', formats: FX.pages[k].formats, _format_sort_fields: FX.pages[k].site, ...more });
+const o = (x) => B.normaliseOptions(x ?? {}); const ids = (g) => [g.video?.id, g.audio?.id].filter(Boolean).join('+'); const row = (b) => `${b.key}:${b.label || b.key}`;
+// 1. What stands in the sheet.
+{ const p = B.bigPicks(page('long'), o(), FX.devices.computer); ok('a page to 8K on a computer: Best (4K), 1440p, 1080p, 720p, a small file, sound — 8K and the small sizes under «More»', p.front.map(row).join() === 'best:2160p60,h:1440p60,h:1080p60,h:720p60,least:480p,audio:audio' && p.more.map((b) => b.std).join() === '4320,480,360,144', [p.front.map(row), p.more.map(row)]); }
+{ const p = B.bigPicks(page('long'), o(), FX.devices.oldPhone); ok('a phone whose decoders end at 1080p: Best is 1080p, 4K and 1440p stand there and say they may not play well', p.front[0].label === '1080p60' && p.front[0].plays && p.front.filter((b) => !b.plays).map((b) => b.std).join() === '2160,1440' && !p.front.some((b, i) => i && b.std === 1080), p.front.map((b) => [row(b), b.plays])); }
+{ const p = B.bigPicks(page('film'), o(), FX.devices.computer); ok('a wide film is named by its width (1920 × 804 is 1080p), its lines in small print', p.front.some((b) => /^1080p/.test(b.label) && b.height < 1000 && / × 80\d/.test(b.dims)), p.front.map((b) => [b.label, b.dims])); }
+{ const p = B.bigPicks(page('sound'), o(), null); ok('a page of sound alone: one choice', p.front.length === 1 && p.front[0].key === 'audio', p.front.map(row)); }
+{ const p = B.bigPicks(page('upright'), o(), FX.devices.phone); ok('an upright video is counted by its short side', p.front.some((b) => b.label.startsWith('1080p')) && !p.front.some((b) => b.std === 2160), p.front.map(row)); }
+// 2. HDR only when it is chosen.
+ok('ordinary colours unless HDR is chosen', !B.bigPicks(page('hdr'), o(), FX.devices.computer).front.some((b) => b.hdr) && B.bigPicks(page('hdr'), o({ hdr: true }), FX.devices.computer).front[0].hdr);
+// 3. The streams are yt-dlp's, and asked for by id with the plan behind them.
+{ const bad = []; let n = 0; for (const k of Object.keys(FX.pages)) for (const d of Object.keys(FX.devices)) { const i = page(k); const p = B.bigPicks(i, o(), FX.devices[d]); for (const b of p.front) { const said = b.key === 'best' ? FX.said[`${k} ${d} 0 mp4 compat`] : b.key === 'least' && b.height === 480 ? FX.said[`${k} ${d} 480 mp4 least`] : b.key === 'h' && b.height === b.std ? FX.said[`${k} ${d} ${b.std} mp4 compat`] : undefined; if (said === undefined) continue; n++; if (ids(b.picked) !== said) bad.push([k, d, row(b), ids(b.picked), said]); } }
+  ok(`each choice shows the streams yt-dlp takes (${n} of them)`, n > 60 && !bad.length, bad.slice(0, 4)); }
+{ const b = B.bigPicks(page('long'), o(), FX.devices.phone).front[0]; const a = B.buildVideoArgs(o(), { device: FX.devices.phone, exact: B.exactOf(b.picked) }).args; ok('the exact streams first, today\'s order after them', a[1].startsWith("bv*[format_id='315']+ba[format_id='140']/bv*") && a[1].endsWith('/b') && a[2] === '-S', a.slice(0, 4)); ok('…and it passes the vetting', B.vetArgs(a) !== null);
+  ok('an id that could break the filter is not used', B.exactOf({ video: { id: "a'b" }, height: 1 }) === '' && B.exactOf(null) === ''); }
+// 4. Sizes.
+{ const f = (id) => FX.pages.long.formats.find((x) => x.format_id === id).filesize; const p = B.bigPicks(page('long'), o(), FX.devices.computer); ok('a size is that of the streams, sound included, and exact when the page tells it', p.front[0].size.bytes === f('315') + f('140') && !p.front[0].size.about, p.front[0].size); }
+ok('without a size: bitrate × length, said as «about»', JSON.stringify(B.weigh({ video: { id: '1', tbr: 1000 }, height: 1 }, 80)) === '{"bytes":10000000,"about":true}' && B.weigh({ video: { id: '1' }, height: 1 }, 80) === null);
+{ const s = B.soundPicks(page('long'), o()); const at = (f) => s.find((x) => x.format === f); ok('sound: the original first, as it is; converted ones by their rate', s[0].format === 'original' && s[0].asIs && !s[0].size.about && at('mp3').size.bytes === 320 * 125 * 600 && at('m4a').asIs && at('flac').size.bytes > at('mp3').size.bytes, s); }
+ok('«Original» converts nothing: the stream alone', B.buildVideoArgs(o({ mode: 'audio', audio: 'original', embedThumb: false, embedMeta: false, chapters: 'off' }), {}).args.slice(0, 3).join(' ') === '-f ba/b -x');
+// 5. A kept wish on another page.
+{ const p = B.bigPicks(page('long'), o(), FX.devices.computer); const f = B.bigPicks(page('film'), o(), FX.devices.computer); ok('«1080p» kept is 1080p here, and the film\'s 804 lines there', B.matching(p, o({ height: 1080 })).std === 1080 && /^1080p/.test(B.matching(f, o({ height: 1080 })).label)); ok('…«4K» where Best is 4K is Best; «small» and «sound» are themselves', B.matching(p, o({ height: 2160 })).key === 'best' && B.matching(p, o({ least: true })).key === 'least' && B.matching(p, o({ mode: 'audio' })).key === 'audio'); }
+// 6. What the page tells of chapters, captions and lists.
+{ const i = page('long', { chapters: [{ title: 'Intro', start_time: 0, end_time: 60 }, { start_time: 60, end_time: 600 }], upload_date: '20260412', subtitles: { ar: 3, en: 1 }, automatic_captions: { ja: 1, 'ja-orig': 1, fr: 2 } });
+  ok('chapters with their times, the day, .ass subtitles, the spoken language apart from machine translations', i.marks.length === 2 && i.marks[1].title === '2' && i.date === '20260412' && i.styled.join() === 'ar' && i.autoOrig.join() === 'ja' && i.autoSubs.includes('fr'), i.autoOrig);
+  const raw = page('long', { automatic_captions: { ja: [{ url: 'https://x/t?a=1' }], fr: [{ url: 'https://x/t?a=1&tlang=fr' }] } }); ok('…the same from the phone\'s fuller answer', raw.autoOrig.join() === 'ja', raw.autoOrig); }
+console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

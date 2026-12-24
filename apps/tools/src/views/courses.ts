@@ -4,11 +4,11 @@
 // course (a folder a section inside). Signing in happens once in the app's browser; its cookies become a jar the
 // course uses. Lectures DRM protects fail with a plain word and are counted; nothing goes around protection.
 import { h, icon, iconButton, toast, openSheet, pickButton } from '../ui/dom';
-import { t, localDigits, countFiles } from '../i18n';
+import { t, localDigits, countFiles, getLang, arCount } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { getEngine } from '../engine';
 import { nativePlatform } from '../native';
-import { navigate, type Route } from '../router';
+import { navigate, back, type Route } from '../router';
 import { pageInfo, videoEnabled, type PlaylistInfo } from '../video/ytdlp';
 
 interface Course { url: string; title: string; at: number; jar?: string; dir?: string }
@@ -20,7 +20,7 @@ const dur = (s?: number) => { if (!s) return ''; s = Math.round(s); const m = Ma
 
 export function coursesView(route: Extract<Route, { name: 'courses' }>): HTMLElement & { dispose?: () => void } {
   const body = h('div', { class: 'body courses-body' });
-  const root = h('div', { class: 'view courses-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => navigate('/videos', true)), h('div', { class: 'title' }, h('span', null, t('coursesTitle'))), h('div', { class: 'topbar-actions' })), body) as HTMLElement & { dispose?: () => void };
+  const root = h('div', { class: 'view courses-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/videos')), h('div', { class: 'title' }, h('span', null, t('coursesTitle'))), h('div', { class: 'topbar-actions' })), body) as HTMLElement & { dispose?: () => void };
   const s = getSettings();
   const url = h('input', { type: 'url', dir: 'ltr', value: route.url ?? '', placeholder: 'https://www.udemy.com/course/…', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement;
   let jar = ''; const jarRow = h('div');
@@ -43,7 +43,7 @@ export function coursesView(route: Extract<Route, { name: 'courses' }>): HTMLEle
     if (!info) return; const i = info;
     // Sections: by the entries' chapters when the site tells, else one section.
     const sections = new Map<string, typeof i.entries>(); for (const e of i.entries) { const k = e.chapter ?? ''; if (!sections.has(k)) sections.set(k, []); sections.get(k)!.push(e); }
-    const head = h('div', { class: 'courses-head' }, h('b', { dir: 'auto' }, i.title), h('small', { class: 'src' }, `${countFiles(i.entries.length)} · ${localDigits(sections.size)} ${t('coursesSections')}`));
+    const head = h('div', { class: 'courses-head' }, h('b', { dir: 'auto' }, i.title), h('small', { class: 'src' }, `${countFiles(i.entries.length)} · ${getLang() === 'ar' ? arCount(sections.size, { one: 'قسم واحد', two: 'قسمان', few: 'أقسام', many: 'قسمًا', hundred: 'قسم' }) : `${localDigits(sections.size)} ${t('coursesSections')}`}`));
     const rows: HTMLElement[] = []; let n = 0;
     for (const [sec, es] of sections) {
       const secBox = h('input', { type: 'checkbox', checked: es.every((e) => picked.has(e.url)), onchange: (ev: Event) => { const on = (ev.target as HTMLInputElement).checked; for (const e of es) { if (on) picked.add(e.url); else picked.delete(e.url); } drawOutline(); } });
@@ -72,7 +72,7 @@ export function coursesView(route: Extract<Route, { name: 'courses' }>): HTMLEle
   body.append(h('p', { class: 'hint' }, t('coursesHint')),
     h('label', { class: 'field' }, h('span', null, t('coursesUrl')), url), jarRow,
     h('div', { class: 'row-actions' }, ...(nativePlatform() === 'android' ? [h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../downloads/cookies').then((m) => m.cookiesSheet()) }, icon('key'), t('cookiesTitle'))] : []), h('button', { type: 'button', class: 'btn primary', onclick: () => void read() }, icon('search'), t('coursesRead'))),
-    h('div', { class: 'row' }, h('span', null, t('coursesNumbering')), pickButton(t('coursesNumbering'), [['continuous', t('coursesNumberingContinuous')], ['section', t('coursesNumberingSection')]], s.coursesContinuous === false ? 'section' : 'continuous', (v) => updateSettings({ coursesContinuous: v === 'continuous' }), t('close'))),
+    h('div', { class: 'field' }, h('span', null, t('coursesNumbering')), pickButton(t('coursesNumbering'), [['continuous', t('coursesNumberingContinuous')], ['section', t('coursesNumberingSection')]], s.coursesContinuous === false ? 'section' : 'continuous', (v) => updateSettings({ coursesContinuous: v === 'continuous' }), t('close'))),
     outline, ...(courses().length ? [h('p', { class: 'files-sec' }, t('coursesRecent')), recent] : []));
   url.addEventListener('change', () => void refreshJar());
   if (route.url) { void refreshJar().then(read); } else void refreshJar();

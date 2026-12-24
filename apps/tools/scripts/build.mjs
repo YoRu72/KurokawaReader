@@ -35,10 +35,13 @@ async function preload() {
   const assets = path.join(dist, 'assets'); const seen = new Set(); const order = [];
   const visit = async (file) => { if (seen.has(file)) return; seen.add(file); let src = ''; try { src = await fs.readFile(path.join(assets, file), 'utf8'); } catch { return; } for (const m of src.matchAll(/(?:^|[;}\s])import(?:[^"'()]*?from)?\s*["'](\.\/[^"']+\.js)["']/g)) await visit(m[1].slice(2)); if (file !== 'app.js') order.push(file); };
   await visit('app.js');
+  // (The themes beside the main one are no part of the start; the page's own script asks for them early when one is chosen.)
+  const start = order.length; const themes = (await fs.readdir(assets)).find((f) => /^chunk-themes-\w+\.js$/.test(f)); if (themes) await visit(themes);
+  const early = order.splice(start).map((f) => `'${f}'`).join(', '); if (!themes || !early) throw new Error('the themes file is not where index.html asks for it');
   const fonts = (await fs.readdir(path.join(assets, 'fonts')).catch(() => [])).filter((f) => /^(Inter|Sultan-Medium)-/.test(f) && f.endsWith('.woff2'));
   const tags = [...order.map((f) => `  <link rel="modulepreload" href="assets/${f}" />`), ...fonts.map((f) => `  <link rel="preload" href="assets/fonts/${f}" as="font" type="font/woff2" crossorigin />`)].join('\n');
   const html = path.join(dist, 'index.html');
-  await fs.writeFile(html, (await fs.readFile(html, 'utf8')).replace('  <link rel="stylesheet" href="assets/app.css" />', `  <link rel="stylesheet" href="assets/app.css" />\n${tags}`));
+  await fs.writeFile(html, (await fs.readFile(html, 'utf8')).replace("'%THEMES%'", early).replace('  <link rel="stylesheet" href="assets/app.css" />', `  <link rel="stylesheet" href="assets/app.css" />\n${tags}`));
 }
 async function sw() {
   // (The scene engine's wasm is left out: fetched only when a scene is chosen, on a computer, not cached for offline.
@@ -59,7 +62,7 @@ self.addEventListener('fetch', (e) => {
 });
 `);
 }
-// The strings cut in two (src/i18n/index.ts): a first build finds the modules of the start — app.js and what it imports
+// The strings cut in two (src/i18n/core.ts): a first build finds the modules of the start — app.js and what it imports
 // statically —; the keys named anywhere in them (any word of their source that is a key: a label kept in a table is
 // found too) stay in each language's table, fetched at the start; the rest go to src/i18n/rest/<lang>.ts, filled by
 // English where the language has none. Every way out of the start into another module is a dynamic import(): each is
@@ -117,18 +120,20 @@ async function splitStrings(opts) {
   } } };
 }
 /** The start's import() calls of the other modules (not the string tables) made to wait for the rest of the strings:
- *  `import("./chunk-x.js")` → `__ktLazy("./chunk-x.js")` (i18n/index.ts, in the start, sets it: the rest, then the
+ *  `import("./chunk-x.js")` → `__ktLazy("./chunk-x.js")` (i18n/core.ts, in the start, sets it: the rest, then the
  *  import, from the folder every chunk is in). Every module outside the start is reached through one of these, so it
  *  runs with every string here. (Two bytes a call: the start's budget, tests/perfstart.cjs.) */
+const WORDLESS = new Set(['src/theme/themes.ts', 'src/engine/aria2.ts']);
 async function lazyAfterRest(meta) {
   const outs = meta.outputs; const rel = (o) => path.relative(path.join(dist, 'assets'), path.resolve(o)).split(path.sep).join('/');
   const seen = new Set(); const todo = [Object.keys(outs).find((o) => /assets\/app\.js$/.test(o))];
   while (todo.length) { const o = todo.pop(); if (!o || seen.has(o)) continue; seen.add(o); for (const i of outs[o].imports) if (i.kind === 'import-statement') todo.push(i.path); }
   // (The strings' and the rest of the icons' own chunks: what the rest is made of, not waiting for it.)
-  const strings = (o) => { const ins = Object.keys(outs[o]?.inputs ?? {}); return ins.length > 0 && ins.every((k) => /^src\/i18n\//.test(k) || k === 'src/ui/iconsRest.ts'); };
+  // (And what a start with a glass theme or a remote aria2 waits for: modules that write no string.)
+  const strings = (o) => { const ins = Object.keys(outs[o]?.inputs ?? {}); return ins.length > 0 && ins.every((k) => /^src\/i18n\/(?:(?:rest\/)?(?:en|ar|ja|zh|ko)|core)\.ts$/.test(k) || k === 'src/ui/iconsRest.ts' || WORDLESS.has(k)); };
   let n = 0;
-  for (const o of seen) {
-    if (!o.endsWith('.js')) continue;
+  for (const o of Object.keys(outs)) {
+    if (!o.endsWith('.js') || !(seen.has(o) || Object.keys(outs[o].inputs).some((k) => WORDLESS.has(k)))) continue;
     const targets = [...new Set(outs[o].imports.filter((i) => i.kind === 'dynamic-import' && !seen.has(i.path) && !strings(i.path)).map((i) => rel(i.path)))];
     if (!targets.length) continue;
     const file = path.resolve(o); let code = await fs.readFile(file, 'utf8');
@@ -137,6 +142,18 @@ async function lazyAfterRest(meta) {
   }
   return n;
 }
+// (Two files everybody imports from only pass on two others: what the first screen uses, and the rest — ui/dom.ts,
+// i18n/index.ts. Told that they do nothing themselves, esbuild links each name straight to the file that has it, so a start
+// module taking `h` from ui/dom.ts does not bring the sheets along.)
+const DOORS = new Set(['ui/dom.ts', 'i18n/index.ts'].map((f) => path.join(root, 'src', f)));
+const doors = { name: 'doors', setup(b) {
+  b.onResolve({ filter: /(^|\/)(dom|i18n|index)$/ }, async (a) => {
+    if (a.pluginData === 'doors') return undefined;
+    const r = await b.resolve(a.path, { kind: a.kind, resolveDir: a.resolveDir, importer: a.importer, pluginData: 'doors' });
+    // (An import() needs every name, and would tie the two halves together for all: it gets the door as a file of its own.)
+    return !DOORS.has(r.path) ? undefined : a.kind === 'dynamic-import' ? { path: r.path, suffix: '?all' } : { path: r.path, sideEffects: false };
+  });
+} };
 const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
 const options = {
   entryPoints: { app: path.join(root, 'src/main.ts') },
@@ -144,6 +161,7 @@ const options = {
   outdir: path.join(dist, 'assets'), entryNames: '[name]', splitting: true, chunkNames: 'chunk-[name]-[hash]', assetNames: 'fonts/[name]-[hash]',
   minify: !watch && !process.env.NOMINIFY, charset: 'utf8', sourcemap: watch || !!process.env.KR_MAPS,
   loader: { '.ttf': 'file', '.woff2': 'file', '.svg': 'file' }, logLevel: 'info',
+  plugins: [doors],
   define: { 'process.env.NODE_ENV': watch ? '"development"' : '"production"', __APP_VERSION__: JSON.stringify(pkg.version), __REPO_SLUG__: JSON.stringify(process.env.GITHUB_REPOSITORY || 'YoRu72/KurokawaReader') },
 };
 await fs.rm(dist, { recursive: true, force: true });
@@ -151,6 +169,8 @@ await copyDir(path.join(root, 'public'), dist);
 await copyJassub();
 // (Capture's scan worker: its own small file beside the chunks, never in the start — src/capture/scan.ts.)
 await esbuild.build({ entryPoints: [path.join(root, 'src/capture/scanWorker.ts')], bundle: true, format: 'iife', platform: 'browser', target: options.target, outfile: path.join(dist, 'assets', 'capscan.js'), minify: options.minify, charset: 'utf8', logLevel: 'warning' });
+// (The same for thousands of manga joined into works at once, a backup's: src/manga/worksLater.ts.)
+await esbuild.build({ entryPoints: [path.join(root, 'src/manga/worksWorker.ts')], bundle: true, format: 'iife', platform: 'browser', target: options.target, outfile: path.join(dist, 'assets', 'mangaworks.js'), minify: options.minify, charset: 'utf8', logLevel: 'warning' });
 if (watch || serve) {
   const ctx = await esbuild.context(options);
   if (watch) await ctx.watch(); else await ctx.rebuild();
@@ -160,7 +180,7 @@ if (watch || serve) {
 } else {
   // (KR_META=1: the bundle's map written beside it — what each chunk is made of — for size work.)
   const split = process.env.KR_WHOLE_STRINGS ? null : await splitStrings(options);
-  const built = await esbuild.build({ ...options, metafile: true, plugins: split ? [split.plugin] : [] });
+  const built = await esbuild.build({ ...options, metafile: true, plugins: split ? [split.plugin, doors] : [doors] });
   if (split) {
     // (The cut checked: the start the same as the first build found, no rest of the strings in it.)
     const now = staticClosure(built.metafile); const bad = [...now].filter((k) => !split.start.has(k) || /src\/i18n\/rest\/|src\/ui\/iconsRest\.ts/.test(k));

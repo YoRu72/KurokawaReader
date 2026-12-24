@@ -1,4 +1,4 @@
-// A show's own cover, chosen by the user — a picture from the device or one fetched once from an address — made
+// A show's own cover (an anime's by its AniList number, a film's or a series' by its catalogue id), chosen by the user — a picture from the device or one fetched once from an address — made
 // small (at most 600×900, WebP or JPEG), kept in the app's IndexedDB beside the theme pictures (not in localStorage:
 // only a few bytes a show there, to know which shows have one), and shown wherever that show's cover is drawn.
 // The original stays in the show's data (and in what downloads and history keep): «Back to the original» only forgets
@@ -13,13 +13,14 @@ export class CoverError extends Error { constructor(public fault: CoverFault, pu
 
 // (kt.cache: not in the settings backup — the pictures themselves are not either.)
 const IDX = 'kt.cache.animeCovers';
-const fileKey = (id: number) => `anime-cover:${id}`;
+export type CoverId = number | string;
+const fileKey = (id: CoverId) => `anime-cover:${id}`;
 /** The largest picture taken in (a file or an address's answer), before it is made small. */
 export const MAX_IN = 20 << 20;
 /** The most pixels a picture may have (about 40 megapixels), read from its header before it is decoded. */
 export const MAX_PIXELS = 40e6;
 const BOX_W = 600, BOX_H = 900;
-const urls = new Map<number, string>();
+const urls = new Map<CoverId, string>();
 let readyP: Promise<void> | null = null;
 
 export function coverIndex(): Record<string, CoverInfo> { try { return JSON.parse(localStorage.getItem(IDX) ?? '{}') as Record<string, CoverInfo>; } catch { return {}; } }
@@ -28,15 +29,20 @@ const keepIndex = (x: Record<string, CoverInfo>): boolean => { try { localStorag
 export function coversReady(): Promise<void> {
   // (A stuck IndexedDB waited for 1.5 s at most: the shows are drawn then, with the covers that came.)
   readyP ??= Promise.race([(async () => {
-    await Promise.all(Object.keys(coverIndex()).map(async (k) => { const id = Number(k); try { const b = await db.getFile(fileKey(id)); if (b && !urls.has(id)) urls.set(id, URL.createObjectURL(b)); } catch { /* none */ } }));
+    await Promise.all(Object.keys(coverIndex()).map(async (k) => { const id: CoverId = /^\d+$/.test(k) ? Number(k) : k; try { const b = await db.getFile(fileKey(id)); if (b && !urls.has(id)) urls.set(id, URL.createObjectURL(b)); } catch { /* none */ } }));
   })(), new Promise<void>((r) => setTimeout(r, 1500))]);
   return readyP;
 }
-export const customCover = (id: number | undefined): string | undefined => (id ? urls.get(id) : undefined);
+export const customCover = (id: CoverId | undefined): string | undefined => (id ? urls.get(id) : undefined);
 /** The cover to show: the user's own, else the show's. */
-export const coverOf = (a: { id: number; cover?: string }): string | undefined => urls.get(a.id) ?? a.cover;
+export const coverOf = (a: { id: CoverId; cover?: string }): string | undefined => urls.get(a.id) ?? a.cover;
 /** The same for what only knows the show's id and the cover it kept (history, downloads). */
 export const coverFor = (id: number | undefined, kept?: string): string | undefined => (id ? urls.get(id) : undefined) ?? kept;
+/** A film's or a series' card drawn before the pictures were read: its own put in when it is there. */
+export function ownLater(id: string, box: HTMLElement | null): void {
+  if (!box || urls.has(id) || !coverIndex()[id]) return;
+  void coversReady().then(() => { const src = urls.get(id); if (!src) return; if (box.classList.contains('dc-land-pic')) box.classList.add('cover'); const im = box.querySelector('img'); if (im) im.src = src; else { const n = document.createElement('img'); n.src = src; n.alt = ''; box.querySelector('svg')?.replaceWith(n); } });
+}
 
 /** What a picture's first bytes say it is (the formats a web view draws; no SVG). */
 export function sniffImage(b: Uint8Array): string | null {
@@ -88,7 +94,7 @@ async function shrink(bytes: Uint8Array): Promise<{ blob: Blob; w: number; h: nu
     return { blob, w, h };
   } finally { bmp.close(); }
 }
-async function keep(id: number, bytes: Uint8Array, from: 'file' | 'url', host?: string): Promise<string> {
+async function keep(id: CoverId, bytes: Uint8Array, from: 'file' | 'url', host?: string): Promise<string> {
   if (bytes.length > MAX_IN) throw new CoverError('tooLarge');
   const { blob, w, h } = await shrink(bytes);
   const prev = coverIndex()[id];
@@ -101,12 +107,12 @@ async function keep(id: number, bytes: Uint8Array, from: 'file' | 'url', host?: 
   return now;
 }
 /** A picture chosen on the device (the system's picker on the phone, the file dialog on the computer). */
-export async function setCoverFromFile(id: number, f: Blob): Promise<string> {
+export async function setCoverFromFile(id: CoverId, f: Blob): Promise<string> {
   if (f.size > MAX_IN) throw new CoverError('tooLarge');
   return keep(id, new Uint8Array(await f.arrayBuffer()), 'file');
 }
 /** A picture's address: fetched once, through the app's own way of reaching sites, and kept like a file. */
-export async function setCoverFromUrl(id: number, raw: string): Promise<string> {
+export async function setCoverFromUrl(id: CoverId, raw: string): Promise<string> {
   const url = raw.trim(); let ok = false; try { const u = new URL(url); ok = u.protocol === 'https:' || u.protocol === 'http:'; } catch { ok = false; }
   if (!ok) throw new CoverError('badUrl');
   // (Its size asked first — a larger one is not fetched at all —; then fetched with a range that stops one byte past
@@ -124,7 +130,7 @@ export async function setCoverFromUrl(id: number, raw: string): Promise<string> 
   return keep(id, bytes, 'url', new URL(url).host);
 }
 /** Back to the show's own cover. */
-export async function resetCover(id: number): Promise<void> {
+export async function resetCover(id: CoverId): Promise<void> {
   await db.deleteFile(fileKey(id)).catch(() => undefined);
   const idx = coverIndex(); delete idx[id]; keepIndex(idx);
   const was = urls.get(id); urls.delete(id); if (was) setTimeout(() => URL.revokeObjectURL(was), 4000);

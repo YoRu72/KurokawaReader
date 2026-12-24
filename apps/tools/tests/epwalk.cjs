@@ -4,10 +4,10 @@
 //   each row's state from the index — a single download, a batch with each file's own progress (done, 40 %, waiting,
 //   left out), paused, two versions («2 copies», v2 played), a file deleted outside the app («Download again»), a
 //   file found on the disk only, extras apart —; the header's count and the episode downloads menu (the season's
-//   missing count, «Choose episodes…» → the range sheet); the filters; the row's menu; the batch picker ticking only
+//   missing count, «Choose episodes…» → the adding sheet); the filters; the row's menu; the batch picker ticking only
 //   the missing episodes and saying how many were skipped; the pictures in their order (the episode host's, a
 //   streaming picture only by its own number, a local frame, the number tile), lazy, blurred with «Hide spoilers»;
-//   one line per row (row height ≤ picture + 24 px at 360/412, no stray icon on a line of its own), the docked
+//   a row in one piece (row height ≤ picture + 24 px at 360/412, a long name's second line aside, no stray icon on a line of its own), the docked
 //   download bar above the bottom bar with the page's room for it, «Starting…» before progress; the PC grid view.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const crypto = require('node:crypto');
 const LANG = process.argv[2] === 'ar' ? 'ar' : 'en';
@@ -93,6 +93,8 @@ const MOD = `export default { async test() { return true; }, async single() { re
   const shot = async (p, n) => { if (!SHOTS) return; await p.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove())); await p.waitForTimeout(250); await p.screenshot({ path: path.join(SHOTS, `AN3-${n}-${LANG}.png`) }); };
   const settle = (p, fn, ms = 8000, arg) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
   const rows = (p) => p.$$eval('.ep-row', (els) => els.map((e) => ({ n: Number(e.dataset.ep), st: e.dataset.state, chip: e.querySelector('.ep-chip')?.textContent ?? '', line: e.querySelector('.ep-when')?.textContent ?? '', acts: [...e.querySelectorAll('.ep-actions > :is(.icon-btn, .ep-dl)')].filter((b) => b.offsetParent).map((b) => (b.classList.contains('ep-dl') ? `ring:${b.dataset.st}` : b.dataset.icon)), img: e.querySelector('.ep-pic img')?.getAttribute('src') ?? '', spoil: e.classList.contains('spoil') })));
+  // (How many episodes a choice says, its size after the dot aside; Arabic says one in words.)
+  const count = (s) => { const c = digits(s.split(' · ')[0]); return Number(/\d+/.exec(c)?.[0] ?? (/واحدة/.test(c) ? 1 : 0)); };
   const digits = (s) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
 
   for (const [vp, phone, name] of [[{ width: 360, height: 760 }, true, 'phone360'], [{ width: 412, height: 900 }, true, 'phone412'], [{ width: 1280, height: 860 }, false, 'pc']]) {
@@ -119,7 +121,7 @@ const MOD = `export default { async test() { return true; }, async single() { re
     ok(`${name}: on the disk → Play`, r[10].acts[0] === 'play', r[10]);
     ok(`${name}: extras apart (1)`, /1/.test(digits(await p.$eval('.ep-extras summary', (e) => e.textContent).catch(() => ''))));
     const sum = digits(await p.$eval('.ep-summary', (e) => e.textContent));
-    ok(`${name}: header count 4 of 12 · 3 coming · 5 missing`, /4\D+12/.test(sum) && /\b3\b/.test(sum) && /\b5\b/.test(sum), sum);
+    ok(`${name}: the list's count 4 of 12 · 3 coming`, /4\D+12/.test(sum) && /\b3\b/.test(sum), sum);
     // (Pictures: the host's, the streaming one only by its number, a local frame, the number tile; lazy — scrolled in.)
     for (const n of [1, 4, 5, 10]) { await p.$eval(`.ep-row[data-ep="${n}"]`, (e) => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(200); }
     await settle(p, () => !!document.querySelector('.ep-row[data-ep="10"] .ep-pic img'), 4000);
@@ -127,17 +129,19 @@ const MOD = `export default { async test() { return true; }, async single() { re
     ok(`${name}: picture order — host, streaming by number, local frame, tile`, /art1/.test(r2[1].img) && /stream4/.test(r2[4].img) && !/bonus/.test(r2[5].img) && /frame/.test(r2[10].img) && !r2[11].img, [r2[1].img, r2[4].img, r2[5].img, r2[10].img, r2[11].img]);
     ok(`${name}: the title known → «1. Lantern Lit»`, /Lantern Lit/.test(await p.$eval('.ep-row[data-ep="1"] .ep-name', (e) => e.textContent)) && /1/.test(digits(await p.$eval('.ep-row[data-ep="1"] .ep-name', (e) => e.textContent))));
     // (One line per row: never a line holding a stray icon; the row's height within the picture's + 24 px on a phone.)
-    const geo = await p.$$eval('.ep-row', (els) => els.map((e) => { const pic = e.querySelector('.ep-pic').getBoundingClientRect(); const row = e.getBoundingClientRect(); const bs = [...e.querySelectorAll('.ep-actions > :is(.icon-btn, .ep-dl)')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect()); return { n: e.dataset.ep, h: row.height, pic: pic.height, oneLine: bs.every((b) => b.top < pic.bottom && b.bottom > pic.top), touch: bs.some((a, i) => bs.some((b, j) => j > i && a.left < b.right + 1 && b.left < a.right + 1)), fits: bs.every((b) => b.right <= innerWidth && b.left >= 0), w: Math.min(...bs.map((b) => b.width)) }; }));
-    if (phone) ok(`${name}: every row ≤ picture + 24 px`, geo.every((g) => g.h <= g.pic + 24 + 0.5), geo.filter((g) => g.h > g.pic + 24.5));
+    const geo = await p.$$eval('.ep-row', (els) => els.map((e) => { const pic = e.querySelector('.ep-pic').getBoundingClientRect(); const row = e.getBoundingClientRect(); const bs = [...e.querySelectorAll('.ep-actions > :is(.icon-btn, .ep-dl)')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect()); return { n: e.dataset.ep, h: row.height, pic: pic.height, more: (() => { const x = e.querySelector('.ep-name'); const lh = parseFloat(getComputedStyle(x).lineHeight) || 19; return Math.max(0, Math.round(x.clientHeight / lh) - 1) * lh; })(), oneLine: bs.every((b) => b.top < pic.bottom && b.bottom > pic.top), touch: bs.some((a, i) => bs.some((b, j) => j > i && a.left < b.right + 1 && b.left < a.right + 1)), fits: bs.every((b) => b.right <= innerWidth && b.left >= 0), w: Math.min(...bs.map((b) => b.width)) }; }));
+    // (A long name goes on to a second line, never a third: that line's own height, and no more, on top.)
+    if (phone) ok(`${name}: every row ≤ picture + 24 px, a second line of its name aside`, geo.every((g) => g.h <= g.pic + g.more + 24 + 0.5 && g.more < 20), geo.filter((g) => g.h > g.pic + g.more + 24.5 || g.more >= 20));
     ok(`${name}: the buttons on the row's own line, not touching, on screen, ≥ ${phone ? 48 : 40} px`, geo.every((g) => g.oneLine && !g.touch && g.fits && g.w >= (phone ? 47.5 : 39.5)), geo.filter((g) => !g.oneLine || g.touch || !g.fits || g.w < (phone ? 47.5 : 39.5)));
     ok(`${name}: nothing wider than the screen`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await p.$eval('.anime-episodes', (e) => e.scrollIntoView({ block: 'start' })); await shot(p, `list-${name}`);
     // Filters.
-    await p.click('.ep-filters .chip >> nth=2'); const miss = (await rows(p)).map((x) => x.n);
+    const showOnly = async (v) => { await p.click('.ep-filter-btn'); await p.click(`.ep-filter-sheet [data-act="show"] [data-v="${v}"]`); await p.keyboard.press('Escape'); await settle(p, () => !document.querySelector('.ep-filter-sheet'), 3000); };
+    await showOnly('missing'); const miss = (await rows(p)).map((x) => x.n);
     ok(`${name}: «Missing» → 5, 8, 9, 11, 12`, JSON.stringify(miss) === '[5,8,9,11,12]', miss);
-    await p.click('.ep-filters .chip >> nth=1'); const have = (await rows(p)).map((x) => x.n);
+    await showOnly('have'); const have = (await rows(p)).map((x) => x.n);
     ok(`${name}: «Downloaded» → 1, 2, 7, 10`, JSON.stringify(have) === '[1,2,7,10]', have);
-    await p.click('.ep-filters .chip >> nth=0');
+    await showOnly('all');
     // The row's menu.
     await p.click('.ep-row[data-ep="7"] .ep-actions button[data-icon="more"]:not(.ep-note-btn)'); await p.waitForSelector('.ep-menu .dest-row');
     const acts = await p.$$eval('.ep-menu .dest-row', (e) => e.map((x) => x.dataset.act));
@@ -145,18 +149,20 @@ const MOD = `export default { async test() { return true; }, async single() { re
     await shot(p, `menu-${name}`);
     await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
     // The episode downloads menu (the old loose buttons gone): the season's 5 missing, no «only unwatched» (the same
-    // five), «Choose episodes…» → the range sheet from the next unwatched (3) to the last (12), every switch offered.
-    ok(`${name}: the old loose buttons gone, one «Download» menu button`, !(await p.$('.ep-main-actions, .ep-get-missing, .ep-season-dl')) && (await p.$$('.anime-episodes .ep-dl-menu')).length === 1);
+    // five), «Choose episodes…» → the adding sheet: the next to watch that is not here (5), a range from it to the last (12),
+    // the unwatched, all; what is here or coming never counted.)
+    ok(`${name}: the old loose buttons gone, one «Download» menu button`, !(await p.$('.ep-main-actions, .ep-get-missing, .ep-season-dl')) && (await p.$$('.tv-actions .ep-dl-menu')).length === 1);
     await p.click('.ep-dl-menu'); await p.waitForSelector('.ep-menu-dl .dest-row');
-    const mrows = await p.$$eval('.ep-menu-dl .sheet-body > :is(button, label)', (r) => r.map((x) => x.className + ' ' + x.innerText.replace(/\s+/g, ' ')));
-    ok(`${name}: menu — the season (5), choose; no unwatched row (the same), no switch (finished)`, mrows.length === 2 && /ep-menu-season/.test(mrows[0]) && /5/.test(digits(mrows[0])) && /ep-menu-choose/.test(mrows[1]), mrows);
-    await p.click('.ep-menu-choose'); await p.waitForSelector('.sheet .num-row input');
-    const nums = await p.$$eval('.sheet .num-row input', (e) => e.map((x) => Number(x.value))); const swAll = await p.$$eval('.sheet .switch-row', (e) => e.length);
+    const mrows = await p.$$eval('.ep-menu-dl .menu-card > :is(button, label)', (r) => r.map((x) => x.className + ' ' + x.innerText.replace(/\s+/g, ' ')));
+    ok(`${name}: menu — the season (5), choose, a whole release; no unwatched row (the same), no switch (finished)`, mrows.length === 3 && /ep-menu-release/.test(mrows[2]) && /ep-menu-season/.test(mrows[0]) && /5/.test(digits(mrows[0])) && /ep-menu-choose/.test(mrows[1]), mrows);
+    await p.click('.ep-menu-choose'); await p.waitForSelector('.sheet.stg-add .stg-opt[data-kind=part]'); await p.click('.stg-add .stg-opt[data-kind=part]');
+    const nums = await p.$$eval('.stg-add .stg-nums input', (e) => e.filter((x) => x.offsetParent).map((x) => x.value)).then((x) => x.map((y) => Number(digits(y))));
+    const adds = await p.$$eval('.stg-add .stg-opt', (e) => e.map((x) => [x.dataset.kind, x.querySelector('.c').textContent])).then((x) => x.map(([k, c]) => `${k} ${count(c)}`));
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
-    ok(`${name}: «Choose episodes…» → 3 to 12, with «skip what is here»`, JSON.stringify(nums) === '[3,12]' && swAll >= 4, { nums, swAll });
+    ok(`${name}: «Choose episodes…» → episode 5, or 5 to 12, only what is not here counted (5)`, JSON.stringify(nums) === '[5,12]' && JSON.stringify(adds) === '["one 1","part 5","new 5","all 5"]', { nums, adds });
     if (name === 'phone412' || name === 'pc') {
       // The batch picker: only the missing episodes ticked, the rest said. (The stand-in source installed as a user would.)
-      await p.click('.anime-episodes .card-head .btn.tonal'); await p.waitForSelector('.sheet .result-row', { timeout: 20000 }).catch(async (e) => { throw new Error(e.message + ' ' + await p.evaluate(() => document.querySelector('.sheet')?.textContent?.slice(0, 400))); });
+      await p.click('.ep-dl-menu'); await p.click('.ep-menu-release'); await p.waitForSelector('.sheet .result-row', { timeout: 20000 }).catch(async (e) => { throw new Error(e.message + ' ' + await p.evaluate(() => document.querySelector('.sheet')?.textContent?.slice(0, 400))); });
       await p.click('.sheet .result-row'); await p.waitForSelector('.pick-files .pick-row', { timeout: 10000 });
       const picked = await p.$$eval('.pick-files .pick-row', (e) => e.filter((x) => x.querySelector('input').checked).map((x) => x.querySelector('.pick-name').textContent));
       const said = digits(await p.$eval('.pick-files .pick-skipped', (e) => e.textContent).catch(() => ''));
@@ -180,7 +186,7 @@ const MOD = `export default { async test() { return true; }, async single() { re
       ok(`${name}: then «4 % · 12 MB of 280 MB»`, await settle(p, () => /4/.test(document.querySelector('.dl-float .dlf-pct')?.textContent ?? '') && /280/.test(document.querySelector('.dl-float .dlf-pct')?.textContent ?? '')));
     }
     if (name === 'pc') {
-      await p.click('.ep-filters .icon-btn'); await p.waitForSelector('.ep-list.ep-grid');
+      await p.click('.ep-filter-btn'); await p.click('.ep-filter-sheet .ep-grid-sw'); await p.keyboard.press('Escape'); await p.waitForSelector('.ep-list.ep-grid');
       ok('pc: grid view, remembered', await p.evaluate(() => localStorage.getItem('kt.anime.epGrid') === '1'));
       await p.$eval('.anime-episodes', (e) => e.scrollIntoView({ block: 'start' })); await shot(p, 'grid-pc');
       await settle(p, () => [...document.querySelectorAll('.ep-row[data-ep="5"] .ep-actions > .icon-btn')].filter((b) => b.offsetParent).length >= 3, 5000);
@@ -196,18 +202,20 @@ const MOD = `export default { async test() { return true; }, async single() { re
     await p.goto(`${BASE}/#/anime/${ID}`); await p.waitForSelector('.ep-row[data-ep="12"]', { timeout: 20000 });
     await p.$eval('.ep-row[data-ep="1"]', (e) => e.scrollIntoView({ block: 'center' })); await settle(p, () => !!document.querySelector('.ep-row[data-ep="3"] .ep-pic img, .ep-row[data-ep="2"] .ep-pic img'), 4000);
     await settle(p, () => /blur/.test(getComputedStyle(document.querySelector('.ep-row[data-ep="3"] .ep-name')).filter), 5000);
-    const sp = await p.$$eval('.ep-row', (els) => els.slice(0, 4).map((e) => ({ n: e.dataset.ep, spoil: e.classList.contains('spoil'), blur: getComputedStyle(e.querySelector('.ep-name')).filter })));
+    // (Read in one go: a row drawn anew between finding it and reading it has no style to read.)
+    const sp = await p.evaluate(() => [...document.querySelectorAll('.ep-row')].slice(0, 4).map((e) => ({ n: e.dataset.ep, spoil: e.classList.contains('spoil'), blur: getComputedStyle(e.querySelector('.ep-name')).filter })));
     ok('spoilers: 1–2 clear, 3 on blurred (title too)', !sp[0].spoil && !sp[1].spoil && sp[2].spoil && /blur/.test(sp[2].blur) && !/blur/.test(sp[0].blur), sp);
     ok('spoilers: a watched episode\'s picture dimmed', await p.$eval('.ep-row[data-ep="1"]', (e) => e.classList.contains('seen')));
     await shot(p, 'spoilers-phone412');
     ok('spoilers: no page errors', !p.errors.length, p.errors);
     // The kept art: a second page opens with it without asking the host again.
-    const kept = await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('kt.anime.epart') || '{}'); return k['5151'] && Object.keys(k['5151'].eps).length; });
+    const rec = (age) => p.evaluate((age) => new Promise((ok) => { const q = indexedDB.open('kurokawa-tools'); q.onerror = () => ok(null); q.onsuccess = () => { const d = q.result; const s = d.transaction('meta', 'readwrite').objectStore('meta'); const g = s.get('ainfo:5151'); g.onsuccess = () => { const r = g.result; const v = r?.by ? r : r?.value ?? r?.v; if (age && v?.by) { v.by.anizip.at = Date.now() - age; s.put(r, ...(s.keyPath ? [] : ['ainfo:5151'])).onsuccess = () => { d.close(); ok(true); }; return; } d.close(); ok(v?.by?.anizip?.eps ? Object.keys(v.by.anizip.eps).length : null); }; g.onerror = () => { d.close(); ok(null); }; }; }), age);
+    const kept = await rec(0);
     ok('episode art kept on the device (addresses and words)', kept === 3, kept);
     // (A week: a fresh copy is used without asking again; an older one is asked for again.)
     const before = artAsks; await p.reload(); await p.waitForSelector('.ep-row[data-ep="1"] .ep-name'); await p.waitForTimeout(400);
     ok('art cache: fresh → the host not asked again', artAsks === before && /Lantern Lit/.test(await p.$eval('.ep-row[data-ep="1"] .ep-name', (e) => e.textContent)), { before, artAsks });
-    await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('kt.anime.epart')); k['5151'].at = Date.now() - 8 * 86400000; localStorage.setItem('kt.anime.epart', JSON.stringify(k)); });
+    await rec(8 * 86400000);
     await p.reload(); await p.waitForSelector('.ep-row[data-ep="1"] .ep-name'); ok('art cache: older than a week → asked again', await settle(p, () => true) && await (async () => { for (let i = 0; i < 20 && artAsks === before; i++) await p.waitForTimeout(150); return artAsks > before; })(), { before, artAsks });
     await p.context().close();
   }

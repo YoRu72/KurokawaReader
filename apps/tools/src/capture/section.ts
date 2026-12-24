@@ -5,13 +5,17 @@
 // once whole. An episode's results open under it, or in a side panel when asked. The gallery holds everything saved;
 // the grid tool makes a sheet of any pictures. Settings: the recipe and its presets, the history, the scan cache.
 import { h, icon, iconButton, openSheet, toast, pickButton } from '../ui/dom';
+import { ownDrag } from '../ui/dropzone';
 import { t, countLabel, countNum, getLang, formatBytes } from '../i18n';
 import { onBack } from '../ui/backstack';
+import { tabLine } from '../ui/phoneHeader';
+import { replaceAddress, navigate } from '../router';
 import { captureIO } from './io';
 import { dlProgress, onDlProgress } from './live';
 import { saveStateOf } from './keep';
 import { progressText, throttled } from '../ui/progressText';
 import { progWords } from '../ui/progress';
+import { pathOfDropped, takeHanded, CAP_FILES } from './dropped';
 import { getLib, setLib, onLib, onRuns, prefs, setPrefs, sectionRecipe, addFiles, downloadVideos, runEpisode, jobOf, isBusy, thumbFor, forgetThumb, estimateFor, startLive, peekEditor, settleEnded, onEditorAsk as onEditorAskS } from './live';
 import { counts, findEp, removeEpisode, clearHistory, thumbOf, episodesOnly, type LibEpisode } from './library';
 import { allPresets, cleanRecipe, savePreset, removePreset, renamePreset, type Recipe } from './recipe';
@@ -29,10 +33,10 @@ const VIDEO = /\.(mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mts|wmv|flv|ogv|3gp)$/i;
 const SIDE_W = 'kt.capture.sideW';
 let started = false;
 
-export function captureView(): HTMLElement & { dispose?: () => void } {
+export function captureView(asked?: string): HTMLElement & { dispose?: () => void } {
   if (!started) { started = true; startLive(); }
   const io = captureIO(); const web = io.kind === 'web';
-  let tab: 'episodes' | 'gallery' | 'editor' = 'episodes'; let open: string | null = null;
+  let tab: 'episodes' | 'gallery' | 'editor' = asked === 'gallery' || asked === 'editor' ? asked : 'episodes'; let open: string | null = null;
   const offs: (() => void)[] = [];
   const fileIn = h('input', { type: 'file', accept: 'video/*,.mkv,.ts,.m2ts,.mts', multiple: true, hidden: true, onchange: () => { const fs = Array.from(fileIn.files ?? []); fileIn.value = ''; void addWebFiles(fs); } }) as HTMLInputElement;
   const body = h('div', { class: 'body cap-section' });
@@ -41,6 +45,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   const main = h('div', { class: 'cap-main' }, body);
   const root = h('div', { class: 'view cap-view' },
     h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('capSection'))), h('div', { class: 'topbar-actions' },
+      document.documentElement.classList.contains('pc') ? null : iconButton('search', t('findTitle'), () => navigate('/find')),
       iconButton('grid', t('capGridTool'), () => void import('./gridtool').then((m) => m.openGridTool({}))), iconButton('settings', t('capSectionSettings'), () => settingsSheet()))),
     h('div', { class: 'cap-split' }, main, grip, side), fileIn) as HTMLElement & { dispose?: () => void };
 
@@ -48,7 +53,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   const tabs = h('div', { class: 'segmented cap-tabs', role: 'tablist', 'aria-label': t('capLibrary') });
   const pane = h('div', { class: 'cap-pane' });
   let paneCtl: { dispose(): void } | null = null;
-  const drawTabs = () => tabs.replaceChildren(...([['episodes', t('capEpisodes'), 'film'], ['gallery', t('capGallery'), 'images'], ['editor', t('capEditor'), 'scissors']] as const).map(([k, l, ic]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === k), 'aria-pressed': String(tab === k), 'data-tab': k, onclick: () => { tab = k; drawTabs(); drawPane(); } }, icon(ic), h('span', null, l))));
+  const drawTabs = () => tabs.replaceChildren(...([['episodes', t('capEpisodes'), 'film'], ['gallery', t('capGallery'), 'images'], ['editor', t('capEditor'), 'scissors']] as const).map(([k, l, ic]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === k), 'aria-pressed': String(tab === k), 'data-tab': k, onclick: () => { tab = k; replaceAddress(`/capture?tab=${k}`); drawTabs(); drawPane(); } }, icon(ic), h('span', null, l))));
 
   // ---- the episodes
   const queueLine = h('div', { class: 'cap-queue', role: 'status', 'aria-live': 'polite' });
@@ -175,13 +180,16 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   // (A computer: episodes dropped anywhere on the section. A dropped file carries no path in the app's window, so it is
   // found by its name and size — among the downloads, then the computer's file index; else the picker is offered.)
   let depth = 0;
-  const carriesFiles = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
+  const carriesFiles = (e: DragEvent) => !ownDrag() && !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
   root.addEventListener('dragenter', (e) => { if (!carriesFiles(e)) return; e.preventDefault(); depth++; root.classList.add('cap-drop'); });
   root.addEventListener('dragover', (e) => { if (!carriesFiles(e)) return; e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
   root.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; root.classList.remove('cap-drop'); } });
   root.addEventListener('drop', (e) => {
     if (!carriesFiles(e)) return; e.preventDefault(); e.stopPropagation(); depth = 0; root.classList.remove('cap-drop');
-    const fs = Array.from(e.dataTransfer?.files ?? []).filter((f) => VIDEO.test(f.name) || f.type.startsWith('video/')); if (!fs.length) { toast(t('capNotVideo'), 'error'); return; }
+    takeFiles(Array.from(e.dataTransfer?.files ?? []));
+  });
+  const takeFiles = (all: File[]): void => {
+    const fs = all.filter((f) => VIDEO.test(f.name) || f.type.startsWith('video/')); if (!fs.length) { toast(t('capNotVideo'), 'error'); return; }
     void (async () => {
       if (web) { await addWebFiles(fs); return; }
       const found: { src: string; name: string; size: number; mtime: number }[] = []; const lost: string[] = [];
@@ -189,7 +197,9 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
       if (found.length) added(await addFiles(found));
       if (lost.length) toast(t('capDropLost', { name: lost[0] }), 'error', 7000, { label: t('capAddEpisodes'), run: () => void pickEpisodes() });
     })();
-  });
+  };
+  // (Dropped on another page's «Capture» area: handed over as the section opens.)
+  const handed = () => { const fs = takeHanded(); if (fs.length) takeFiles(fs); }; window.addEventListener(CAP_FILES, handed); offs.push(() => window.removeEventListener(CAP_FILES, handed)); queueMicrotask(handed);
   const removeEp = (id: string) => { if (open === id) toggleResults(id); forgetThumb(id); setLib(removeEpisode(getLib(), id)); };
   const smartPick = async (id: string) => {
     const r = sectionRecipe();
@@ -308,7 +318,8 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   // (The player's «Open in editor»: the editor shown on that episode.)
   offs.push(onEditorAskS(() => { if (tab !== 'editor') { tab = 'editor'; drawTabs(); drawPane(); } }));
   if (peekEditor()) tab = 'editor';
-  body.append(tabs, pane); drawTabs(); drawPane();
+  body.append(pane); if (isPc()) body.prepend(tabs); else root.insertBefore(tabLine(tabs, body), root.children[1]);
+  drawTabs(); drawPane();
   offs.push(onLib(() => { if (tab === 'episodes' && root.isConnected) drawList(); }));
   offs.push(onRuns((_id, j) => { if (!root.isConnected) return; if (j.state === 'done' || j.state === 'failed' || j.state === 'cancelled') { if (tab === 'episodes') queueMicrotask(() => drawList()); else drawQueue(); } else drawQueue(); }));
   // (A window brought back from the background: drawn again from the runs' own state — an end missed meanwhile shown.)
@@ -320,24 +331,13 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
     const z = zoomOf(side); const mv = (m: PointerEvent) => { const w = Math.max(320, Math.min(window.innerWidth * 0.6, w0 + (rtl ? m.clientX - x0 : x0 - m.clientX)) / z); root.style.setProperty('--cap-side-w', `${Math.round(w)}px`); };
     const up = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); try { localStorage.setItem(SIDE_W, String(Math.round(side.getBoundingClientRect().width / z))); } catch { /* private */ } };
     grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); });
-  offs.push(onBack(() => { if (!root.isConnected) return false; if (open) { toggleResults(open); return true; } if (tab !== 'episodes') { tab = 'episodes'; drawTabs(); drawPane(); return true; } return false; }, 'subpage', 'capture results'));
+  offs.push(onBack(() => { if (!root.isConnected) return false; if (open) { toggleResults(open); return true; } if (tab !== 'episodes') { tab = 'episodes'; replaceAddress('/capture?tab=episodes'); drawTabs(); drawPane(); return true; } return false; }, 'subpage', 'capture results'));
   root.dispose = () => { for (const f of offs) f(); paneCtl?.dispose(); for (const r of results.values()) r.dispose(); sheetClose?.(); };
   // (A link handed to the section — «#/capture?link=…», from a share or another view —: the 🔗 sheet with it, read at once.)
   const linkAsked = () => { const q = /[?&]link=([^&]+)/.exec(location.hash); if (!q) return; let l = ''; try { l = decodeURIComponent(q[1]); } catch { /* as is */ }
     // (Taken off the address once read: Back or a redraw does not open it again.)
-    history.replaceState(history.state, '', location.href.replace(/([?&])link=[^&]*&?/, '$1').replace(/[?&]$/, ''));
+    replaceAddress(location.hash.slice(1).replace(/([?&])link=[^&]*&?/, '$1').replace(/[?&]$/, ''));
     void import('../links/sheet').then((m) => m.openLinkSheet({ target: 'capture', text: l })); };
   linkAsked(); window.addEventListener('hashchange', linkAsked); offs.push(() => window.removeEventListener('hashchange', linkAsked));
   return root;
-}
-
-/** Where a dropped file is on this computer: its own path when the window gives one, else the download or the file
- *  index entry of the same name and size. */
-async function pathOfDropped(f: File): Promise<string | null> {
-  const own = (f as File & { path?: string }).path; if (own) return own;
-  const d = window.kurokawaTools as unknown as { pathForFile?(f: File): string | Promise<string>; fileSearch?(o: { text: string; sizeMin?: number; sizeMax?: number; limit?: number }): Promise<{ hits?: { path: string; size: number; name: string }[] }> } | undefined;
-  try { const p = await d?.pathForFile?.(f); if (p) return p; } catch { /* none */ }
-  try { const hit = (await downloadVideos()).find((v) => v.name === f.name); if (hit) return hit.path; } catch { /* none */ }
-  try { const r = await d?.fileSearch?.({ text: f.name, sizeMin: f.size, sizeMax: f.size, limit: 5 }); const hit = r?.hits?.find((x) => x.name === f.name && (!x.size || x.size === f.size)); if (hit) return hit.path; } catch { /* none */ }
-  return null;
 }

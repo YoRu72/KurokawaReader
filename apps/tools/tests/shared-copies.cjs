@@ -1,7 +1,7 @@
 // The files kept the same in both apps (each app builds on its own): a change to one has to go to the other.
 // (Each app's own, never in this list: src/theme/app.ts — what the app says of its themes, which the shared theme files read.)
 const fs = require('node:fs'); const path = require('node:path');
-const A = path.join(__dirname, '..', '..'); const pairs = [['tools/src/ui/iconCrop.ts', 'reader/src/ui/iconCrop.ts'], ['tools/src/ui/brandIcon.ts', 'reader/src/ui/brandIcon.ts'], ['tools/src/ui/titlebar.ts', 'reader/src/ui/titlebar.ts'], ['tools/src/ui/winbar.ts', 'reader/src/ui/winbar.ts'], ['tools/tests/titlebar.cjs', 'reader/tests/titlebar.cjs'], ...['themes.ts', 'packs.ts', 'gallery.ts', 'glass.css', 'gallery.css', 'custom.ts', 'editor.ts', 'editor.css', 'history.ts', 'hues.ts'].map((f) => [`tools/src/theme/${f}`, `reader/src/theme/${f}`])];
+const A = path.join(__dirname, '..', '..'); const pairs = [['tools/src/ui/iconCrop.ts', 'reader/src/ui/iconCrop.ts'], ['tools/src/ui/brandIcon.ts', 'reader/src/ui/brandIcon.ts'], ['tools/src/ui/titlebar.ts', 'reader/src/ui/titlebar.ts'], ['tools/src/ui/winbar.ts', 'reader/src/ui/winbar.ts'], ['tools/tests/titlebar.cjs', 'reader/tests/titlebar.cjs'], ...['themes.ts', 'themesCore.ts', 'packs.ts', 'gallery.ts', 'glass.css', 'gallery.css', 'custom.ts', 'editor.ts', 'editor.css', 'history.ts', 'hues.ts'].map((f) => [`tools/src/theme/${f}`, `reader/src/theme/${f}`])];
 const bad = pairs.filter(([a, b]) => !fs.existsSync(path.join(A, b)) || fs.readFileSync(path.join(A, a), 'utf8') !== fs.readFileSync(path.join(A, b), 'utf8'));
 if (bad.length) { console.error('not the same in both apps:', bad.map((x) => x.join(' / ')).join(', ')); process.exit(1); }
 // Adapted copies (Tools' stage P8): the PC updater's decisions — kt-core's updatelogic.rs is the Reader's with Tools'
@@ -36,7 +36,7 @@ console.log(`hand-over copies the same as the Reader's apart from the names: han
 // data rule: its page's script, styles and frame the same once the names are set aside, its words the same keys in the
 // same five languages, every Rust function the same but main.rs's electron_data (Tools' data rule).)
 {
-  const normS = (x) => normH(x).replace(/APPSetup|APP Setup/g, 'APP_SETUP').replace(/kurokawa(reader|tools)-setup/g, 'APP_SETUP').replace(/K[RT]_SETUP_APP_EXE/g, 'X').replace(/k[rt]-inner-setup\.exe/g, 'INNER').replace(/APP-setup-|APP-\{\}-installer/g, (m) => m.replace('APP', 'A')).replace(/"تثبيت (KurokawaReader|أدوات كروكاوا|APP)"/g, 'T').replace(/apps\/(reader|tools)\/package\.json/g, 'PKG').replace(/^\/\/.*$|^\/\*[\s\S]*?\*\/|^ *#.*$/gm, '');
+  const normS = (x) => normH(x).replace(/APPSetup|APP Setup/g, 'APP_SETUP').replace(/kurokawa(reader|tools)-setup/g, 'APP_SETUP').replace(/K[RT]_SETUP_APP_EXE/g, 'X').replace(/k[rt]-inner-setup\.exe/g, 'INNER').replace(/APP-setup-|APP-\{\}-installer/g, (m) => m.replace('APP', 'A')).replace(/"تثبيت (KurokawaReader|قارئ كروكاوا|أدوات كروكاوا|APP)"/g, 'T').replace(/apps\/(reader|tools)\/package\.json/g, 'PKG').replace(/^\/\/.*$|^\/\*[\s\S]*?\*\/|^ *#.*$/gm, '');
   const S = (app, f) => fs.readFileSync(path.join(A, app, 'desktop-tauri', 'setup', f), 'utf8');
   const bad = [];
   for (const f of ['ui/setup.js', 'ui/setup.css', 'ui/index.html', 'src-tauri/tauri.conf.json']) if (normS(S('tools', f)) !== normS(S('reader', f))) bad.push(f);

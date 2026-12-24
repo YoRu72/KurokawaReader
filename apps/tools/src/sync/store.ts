@@ -35,7 +35,7 @@ export const signedIn = (svc: SvcId): boolean => !!tok(svc);
 
 /* ---------- switches, the last sync, its memory ---------- */
 export interface Prefs { scrobble: boolean; history: boolean; watchlist: boolean; watchlistPush: boolean; resume: boolean }
-export const DEFAULT_PREFS: Prefs = { scrobble: true, history: true, watchlist: false, watchlistPush: false, resume: false };
+export const DEFAULT_PREFS: Prefs = { scrobble: true, history: true, watchlist: true, watchlistPush: true, resume: false };
 export interface Result { brought: number; sent: number; skipped: number }
 export interface State {
   prefs: Prefs;
@@ -44,8 +44,8 @@ export interface State {
   memo: Memo;
   /** The service's last-activity stamps at the last sync (unchanged: nothing to bring). */
   stamps?: Stamps;
-  /** The collection the service's watchlist is brought into. */
-  colId?: string;
+  /** The service's watchlist titles already brought into the library (one taken out here is not brought again). */
+  wlIn?: string[];
   /** Watchlist titles already sent (so each is sent once). */
   wlSent?: string[];
   /** The one error shown in the card (with «Try again»), until a sync goes through. */

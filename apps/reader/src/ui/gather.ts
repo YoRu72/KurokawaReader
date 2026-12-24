@@ -2,8 +2,8 @@
 // characters, places and terms) so that each gets one rendering throughout. This file holds the answer kept for each book
 // (ask / gather by itself / never: kept with the book, so a backup carries it), the choice of starting by itself (per book:
 // follow the setting / always / never), what was asked in this session, and the small sheet that asks.
-import { h, openSheet, stackWhenCramped } from './dom';
-import { t } from '../i18n';
+import { h, openSheet } from './dom';
+import { t, iso } from '../i18n';
 import { db } from '../db';
 import { getSettings } from '../settings';
 
@@ -53,7 +53,6 @@ export interface GatherAsk {
   work: (scope: GatherScope, report: (i: number, n: number) => void, sig: { stop: boolean }) => Promise<boolean>;
 }
 export type GatherAnswer = { answer: 'gather' | 'skip' | 'never' | 'cancel'; scope: GatherScope };
-const iso = (x: string) => `⁨${x}⁩`;
 
 /** The sheet: «Gather the names first?» — the scope and three actions. Closed any other way, the
  *  answer is «cancel» and nothing starts. */
@@ -89,7 +88,6 @@ export function askGather(o: GatherAsk): Promise<GatherAnswer> {
         h('button', { type: 'button', class: 'btn tonal gather-skip', onclick: () => finish('skip') }, t('gatherSkip')));
     sh.actions.append(actsRow,
       h('button', { type: 'button', class: 'btn text gather-never', onclick: () => finish('never') }, t('gatherNever')));
-    stackWhenCramped(actsRow);
   });
 }
 

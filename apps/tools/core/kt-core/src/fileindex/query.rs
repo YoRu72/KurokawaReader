@@ -27,6 +27,10 @@ pub enum SortKey {
 pub struct Query {
     /// What is typed: words, "quoted words", `*`/`?`, path:…, ext:…, kind:…
     pub text: String,
+    /// Only what lies in this folder, however deep (one the index does not know holds nothing).
+    pub under: Option<PathBuf>,
+    /// Leaves out names that begin with a dot and all that lies in such a folder (below `under`).
+    pub visible: bool,
     /// Each must be in the full path (besides any path: in the text).
     pub path_contains: Vec<String>,
     /// Extensions without the dot (any of them).
@@ -255,11 +259,36 @@ fn tier(name: &str, term: &str) -> u8 {
 }
 
 impl Index {
+    /// Whether an entry lies below `within` (None: anywhere) with, when `visible`, no hidden folder or name between.
+    fn lies_in(&self, id: EntryId, within: Option<EntryId>, visible: bool) -> bool {
+        let mut cur = id;
+        loop {
+            if within == Some(cur) {
+                return cur != id;
+            }
+            let i = cur as usize;
+            if self.flags[i] & F_ROOT != 0 || self.parent[i] == NONE {
+                return within.is_none();
+            }
+            if visible && self.name_bytes(cur).first() == Some(&b'.') {
+                return false;
+            }
+            cur = self.parent[i];
+        }
+    }
+
     /// Runs a query. Err(Cancelled) when a newer query began meanwhile (its answer is the one wanted).
     pub fn search(&self, q: &Query, ticket: &Ticket) -> Result<QueryResult, Cancelled> {
         let t0 = Instant::now();
         let pq = parse(q);
         let limit = if q.limit == 0 { 200 } else { q.limit };
+        let within = match &q.under {
+            None => None,
+            Some(p) => match self.lookup(p) {
+                None => return Ok(QueryResult { total: 0, hits: Vec::new(), micros: t0.elapsed().as_micros() as u64 }),
+                id => id,
+            },
+        };
         let primary: Option<&str> = pq.terms.iter().find_map(|t| if let Term::Sub(s) = t { Some(s.as_str()) } else { None });
         let has_globs = pq.terms.iter().any(|t| matches!(t, Term::Glob(..)));
         // The longest plain word first: it rejects most names.
@@ -339,6 +368,9 @@ impl Index {
                 }
             }
             if !pq.paths.is_empty() && !self.path_has(i as u32, name, &pq.paths, &mut parent_memo) {
+                continue;
+            }
+            if (within.is_some() || q.visible) && !self.lies_in(i as u32, within, q.visible) {
                 continue;
             }
             total += 1;

@@ -1,10 +1,12 @@
-// Tools 0.24 (Capture): the PC shell's GIFs made by the app's own encoder (gifenc.rs), in two stages:
+// Tools 0.24 (Capture): the PC shell's GIFs made by the app's own encoder (kt-core's gifenc.rs), in two stages:
 //   stage 1 — FRAMES: ffmpeg (the pack's) turns the source into frames, raw RGBA on its stdout, one frame read at a
 //             time (never the whole clip in memory, nothing written to disk): a video's range (frames_of_video), or
 //             still pictures in order (frames_of_stills);
 //   stage 2 — GIF: those frames converted by gifenc.rs (encode_frames).
 // kt:gif({ id, input, out, a, b, shape, cropPos, srcW, srcH, gifFps, gifWidth, quality, motion?, lossy?, fast?, loop,
 // subs, assText?, assPath?, fonts?, fallbackFont?, estimate? }) → { code, log, out, encoder, frames, bytes, cancelled };
+// kt:gif({ id, kind: "frames", args, w, h, fps, out, quality, motion?, lossy?, fast?, loop }) → the same, from a list of the
+//   page's own planning (the GIF section, src/gif/plan.ts): ffmpeg's arguments ending in raw RGBA on its stdout;
 // kt:gifStills({ id, files, out, fps, maxWidth, quality, motion?, lossy?, fast?, loop }) → the same, from pictures:
 // - ffmpeg (the pack's) decodes the segment — the subtitles drawn in by libass with complex shaping, their fonts
 //   folder made as the clips' is (vtburn.rs: the video's attachments, the fonts handed over, the Arabic fallback, and
@@ -21,11 +23,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use kt_core::gifenc;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
 use crate::burnplan::{self as bp};
-use crate::gifenc;
 use crate::vtburn::{fallback_family, flag, fonts_folder, num, reason, request, safe_name, strings, text};
 use crate::vtools::blocking;
 use crate::{vtffmpeg, vtproc};
@@ -272,7 +274,39 @@ fn encode_frames(app: &AppHandle, id: &str, fr: &Frames, opt: gifenc::Options, o
     }
 }
 
+/// Stage 1 planned by the page (kind «frames»): its list as given — as kt:ffmpeg takes one —, but only one whose
+/// frames come here as raw RGBA, of a size and rate the encoder takes.
+pub(crate) fn frames_ready(o: &Value) -> Result<(Frames, String), Value> {
+    let bad = |m: &str| Err(json!({ "code": 1, "log": m }));
+    let args = strings(o, "args");
+    let (w, h, fps) = (num(o, "w", 0.0), num(o, "h", 0.0), num(o, "fps", 0.0));
+    if args.last().map(|x| x != "pipe:1").unwrap_or(true) || !args.iter().any(|x| x == "rawvideo") || !args.iter().any(|x| x == "rgba") {
+        return bad("args");
+    }
+    if !(1.0..=4096.0).contains(&w) || !(1.0..=4096.0).contains(&h) || !(1.0..=100.0).contains(&fps) {
+        return bad("the picture's size is not known");
+    }
+    let out = text(o, "out");
+    if out.is_empty() {
+        return bad("no file to write");
+    }
+    Ok((Frames { args, w: w as u32, h: h as u32, fps, len: num(o, "len", 0.0).max(0.04) }, out))
+}
+
 fn gif_in(app: &AppHandle, id: &str, o: &Value, work: &Path) -> Value {
+    if text(o, "kind") == "frames" {
+        let (fr, out) = match frames_ready(o) {
+            Ok(x) => x,
+            Err(v) => return v,
+        };
+        return match encode_frames(app, id, &fr, options(o), Path::new(&out), false) {
+            Ok(st) => {
+                let _ = app.emit("kt:ffmpegProgress", json!({ "id": id, "time": fr.len, "done": true }));
+                json!({ "code": 0, "log": "", "out": out, "encoder": "kt-gif", "frames": st.frames_out, "bytes": st.bytes, "cancelled": false })
+            }
+            Err(v) => v,
+        };
+    }
     let estimate = flag(o, "estimate");
     let (fr, out) = match frames_of_video(app, id, o, work, estimate) {
         Ok(x) => x,

@@ -6,6 +6,7 @@
 // the scroll by as much, so what is looked at stays put. The row holding the focus stays in the page while it is
 // scrolled away, so the keyboard's place is never lost.
 import { h, patchKids } from './dom';
+import { slide } from './motion';
 
 export interface VGrid<T> { set: (items: T[], card?: (x: T) => HTMLElement) => void }
 export type VGridEl<T = unknown> = HTMLElement & { vg?: VGrid<T> };
@@ -41,36 +42,47 @@ export function vgrid<T>(items: T[], o: { cls: string; card: (x: T) => HTMLEleme
     bound?.removeEventListener('scroll', schedule); target.addEventListener('scroll', schedule, { passive: true }); bound = target; scroller = s;
   };
   const starts = (): number[] => { const out: number[] = []; let y = 0; for (let i = 0; i < count(); i++) { out.push(y); y += (sizes[i] ?? est) + gap; } return out; };
+  /** Where the view begins, counted from the top of the grid. */
+  const viewTop = (): number => (scroller ? scroller.getBoundingClientRect().top : 0) - el.getBoundingClientRect().top;
+  /** The rows in the page measured: their heights kept, and one that grew above the view moves the scroll by as much. */
+  const learn = (from: number): boolean => {
+    const st = starts(); let shift = 0; let sum = 0; let seen = 0; let moved = false;
+    for (const [i, r] of rows) {
+      const hh = r.offsetHeight; if (!hh) continue; sum += hh; seen++;
+      const was = sizes[i] ?? est; if (sizes[i] !== undefined && Math.abs(was - hh) < 0.5) continue;
+      sizes[i] = hh; if (Math.abs(was - hh) < 0.5) continue;
+      if (st[i] + was <= from) shift += hh - was; moved = true;
+    }
+    if (seen) est = sum / seen;
+    if (shift && scroller) scroller.scrollTop += shift;
+    return moved;
+  };
+  // (Everything read first, then everything written, so that a frame of scrolling lays the page out once, at its end. New
+  // rows come in out of sight, OVERSCAN rows ahead: measured at the next frame. In sight — the first drawing, a jump —,
+  // at once, so that none is painted at a guessed place.)
   function render(depth = 0): void {
     if (!el.isConnected || (!cols && !measureCols())) return;
     bind();
+    let from = viewTop(); if (rows.size && learn(from)) from = viewTop();
+    const to = from + (scroller ? scroller.clientHeight : window.innerHeight);
     const n = count(); const st = starts(); const total = n ? st[n - 1] + (sizes[n - 1] ?? est) : 0;
     el.style.height = `${total}px`; el.dataset.count = String(list.length);
-    // (What is in view, counted from the top of the grid.)
-    const er = el.getBoundingClientRect(); const top = scroller ? scroller.getBoundingClientRect().top : 0;
-    const from = top - er.top; const to = from + (scroller ? scroller.clientHeight : window.innerHeight);
     let a = 0; while (a < n - 1 && st[a] + (sizes[a] ?? est) < from) a++;
     let b = a; while (b < n - 1 && st[b + 1] <= to) b++;
+    const seenA = a; const seenB = b;
     a = Math.max(0, a - overscan); b = Math.min(n - 1, b + overscan);
     const want = (i: number): boolean => (i >= a && i <= b) || i === focused;
     for (const [i, r] of rows) if (!want(i) || i >= n) { r.remove(); rows.delete(i); }
+    let came = false; let inSight = false;
     for (let i = a; i <= b && n; i++) {
       if (rows.has(i)) continue;
       const r = h('div', { class: `${o.cls} vgrid-row`, 'data-vrow': String(i) }, ...cardsOf(i));
       const after = [...rows.keys()].filter((k) => k > i).sort((x, y) => x - y)[0];
       el.insertBefore(r, after !== undefined ? rows.get(after)! : null); rows.set(i, r);
+      came = true; if (i >= seenA && i <= seenB) inSight = true;
     }
     for (const [i, r] of rows) r.style.transform = `translateY(${st[i]}px)`;
-    // (Each drawn row measured: a new height moves the rows under it; one above the view moves the scroll too.)
-    let moved = false; let shift = 0; let sum = 0; let seen = 0;
-    for (const [i, r] of rows) {
-      const hh = r.offsetHeight; if (!hh) continue; sum += hh; seen++;
-      const was = sizes[i]; if (was !== undefined && Math.abs(was - hh) < 0.5) continue;
-      if (st[i] + (was ?? est) <= from) shift += hh - (was ?? est);
-      sizes[i] = hh; moved = true;
-    }
-    if (seen) est = sum / seen;
-    if (moved && depth < 3) { if (shift && scroller) scroller.scrollTop += shift; render(depth + 1); }
+    if (came) { if (inSight && depth < 3) render(depth + 1); else schedule(); }
   }
   function schedule(): void { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); }); }
   // (Drawn when it is first laid out — before that frame is painted —, and again when its width changes.)
@@ -83,8 +95,12 @@ export function vgrid<T>(items: T[], o: { cls: string; card: (x: T) => HTMLEleme
     // (A new answer: the rows on screen drawn again in place — a card that did not change kept, its picture too.)
     set: (next, c) => {
       list = next; if (c) card = c; sizes.length = Math.min(sizes.length, count());
-      for (const [i, r] of rows) { if (i >= count()) { r.remove(); rows.delete(i); } else patchKids(r, cardsOf(i)); }
-      render();
+      const draw = () => { for (const [i, r] of rows) { if (i >= count()) { r.remove(); rows.delete(i); } else patchKids(r, cardsOf(i)); } render(); };
+      // (Cards added or gone: the rest slide to their new places. The same ones in the same order are only drawn again.)
+      const keys = () => [...rows.keys()].sort((a, b) => a - b).flatMap((i) => [...rows.get(i)!.children].map((x) => (x as HTMLElement).dataset.key)).join('\n');
+      const cards = () => [...rows.values()].flatMap((r) => [...r.children]);
+      if (!rows.size || !el.isConnected || !cards().some((x) => (x as HTMLElement).dataset.key)) { draw(); return; }
+      const was = keys(); let now = was; slide(el, () => { draw(); now = keys(); }, { items: cards, key: (x) => (now === was ? undefined : x.dataset.key) });
     },
   };
   return el;
@@ -92,13 +108,14 @@ export function vgrid<T>(items: T[], o: { cls: string; card: (x: T) => HTMLEleme
 
 /** Calls `load` when `el` — the «more» button at a list's foot — comes within 1000 px of the screen: the next page asked
  *  by scrolling, the button left for the keyboard and for a page that failed. `again()` after each page: still near
- *  (a tall screen), the next one is asked too. */
+ *  (a tall screen), the next one is asked too. A list off the page for now — kept aside while a show opened from it is in
+ *  front — is watched again once it is back, else its scrolling would end there for good. */
 export function whenNearEnd(el: HTMLElement, load: () => void): { again: () => void } {
-  let io: IntersectionObserver | null = null;
+  let io: IntersectionObserver | null = null; let ro: ResizeObserver | null = null;
   const again = (): void => {
-    io?.disconnect(); io = null; if (typeof IntersectionObserver !== 'function') return;
+    io?.disconnect(); io = null; ro?.disconnect(); ro = null; if (typeof IntersectionObserver !== 'function') return;
     requestAnimationFrame(() => {
-      if (!el.isConnected) return;
+      if (!el.isConnected) { ro?.disconnect(); ro = new ResizeObserver(() => { if (el.isConnected && el.offsetHeight) again(); }); ro.observe(el); return; }
       io?.disconnect();
       io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting) && !el.hidden && !(el as HTMLButtonElement).disabled && el.isConnected) { io?.disconnect(); io = null; load(); } }, { root: scrollerOf(el), rootMargin: '1000px 0px' });
       io.observe(el);

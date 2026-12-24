@@ -12,6 +12,7 @@ import { normLang, langLabel } from '../langPrefs';
 import { pcIcon } from './icons';
 import { fold } from '../../util/arNorm';
 import { openPop, popHead, type Pop } from './popover';
+import { pcSilenceRows } from '../silenceRows';
 import type { PlayerApi } from '../core';
 
 export interface AudioRow { id: string; title: string; lang: string; codec: string; channels: string; isDefault: boolean; selected: boolean }
@@ -21,6 +22,7 @@ export interface AudioHost {
   delay(): number; setDelay(v: number): void;
   setPreset(p: AudioPreset): void; applySound(): void;
   /** Every sound setting back to its start (an Undo offered). */ resetSound(): void;
+  /** «Skip silences»: a choice changed, and what it saved in this video (silenceRows.ts). */ silence: import('../silenceRows').SilenceRowsHost;
   /** (mpv) the channels, «Add an audio file», the delay as the default, the sync assistant (audioExtras.ts). */ extras?: import('../audioExtras').AudioExtrasHost;
 }
 /** Two or three tracks are read at a glance; a dozen dubs are not. */
@@ -105,7 +107,7 @@ function soundColumn(host: AudioHost): HTMLElement {
       popHead(t('equalizer')), eqRow, h('div', { class: 'pcx-am-row' }, h('span', { class: 'pcx-am-label', dir: 'auto' }, t('eqPreset')), eqSel), pre.el, bands,
       sw(t('normalizeAudio'), () => getPrefs().normalize, (v) => { updatePrefs({ normalize: v }); host.applySound(); }, t('normalizeAudioHint')),
       sw(t('monoAudio'), () => getPrefs().mono, (v) => { updatePrefs({ mono: v }); host.applySound(); }),
-      bal.el,
+      bal.el, pcSilenceRows(host.silence, { sw, slider }),
       h('div', { class: 'pcx-pop-foot' }, h('button', { type: 'button', class: 'pcx-pop-foot-btn', onclick: () => { host.resetSound(); draw(); } }, pcIcon('rotateCcw', 13, 2), h('span', null, t('reset')))));
   };
   draw();

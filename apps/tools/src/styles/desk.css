@@ -70,6 +70,8 @@ html.pc:not([data-menu='rail']) .nav-rail .rail-fab:focus-visible { outline: 2px
 
 /* ---------- the title bar: the frame's tone; the title, its count beside it, the tools in one group ---------- */
 html.pc:not([data-menu='rail']) .view > .topbar { height: var(--desk-top); background: var(--desk-frame); box-shadow: none; }
+/* (A page scrolled under it: the edge every header has, styles/base.css.) */
+html.pc:not([data-menu='rail']) .view > .topbar.scrolled { box-shadow: 0 1px 0 var(--md-outline-variant); }
 html.pc:not([data-glass]):not([data-menu='rail']) .view > .topbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* (Glass: the bar frosted over the theme's own backdrop, as everywhere in glass.) */
 html.pc[data-glass]:not([data-menu='rail']) .view > .topbar { background: transparent; }
@@ -122,8 +124,8 @@ html.pc :is(.downloads-view .body > .chips > .chip, .view > .filter-chips > .chi
 html.pc .downloads-view { --col: 100%; --gut: 32px; }
 html.pc .downloads-view > .body { padding-top: 16px; padding-bottom: 0; }
 html.pc .downloads-view .body > .chips { gap: 0; align-items: center; padding: 18px 0 14px; margin-inline: 0; background: var(--desk-sheet); }
-/* (The strip lies over the sheet's top hairline: it starts on the sheet's top and carries the line across — not under the open search field, which keeps its own place.) */
-html.pc:not([data-menu='rail']):not(.rail-off) .downloads-view .body:not(:has(> .dl-search:not([hidden]))) > .chips { top: -16px; margin-top: -16px; padding-top: 16px; box-shadow: inset 0 1px 0 var(--desk-hair); }
+/* (The strip lies over the sheet's top hairline: it starts on the sheet's top and carries the line across — not under the open search field or a note, which keep their own place.) */
+html.pc:not([data-menu='rail']):not(.rail-off) .downloads-view .body:not(:has(> :is(.dl-search:not([hidden]), .recovery-note:not([hidden]), .engine-note))) > .chips { top: -16px; margin-top: -16px; padding-top: 16px; box-shadow: inset 0 1px 0 var(--desk-hair); }
 html.pc[data-glass] .downloads-view .body > .chips { background: transparent; }
 html.pc .downloads-view .body > .chips .chip .chip-n { min-width: 18px; height: 18px; box-sizing: border-box; display: inline-grid; place-items: center; padding: 0 5px; border-radius: 9px; font: 600 11px/1 var(--font-ui); background: var(--desk-hover); opacity: 1; color: inherit; }
 html.pc .downloads-view .body > .chips .chip.on .chip-n { background: var(--desk-sel); }
@@ -168,6 +170,9 @@ html.pc .downloads-view > .body { container: dl / inline-size; }
   html.pc .downloads-view .task-main .task-line > .sep { display: none; }
   html.pc .downloads-view .task-main .task-line > .lp { font: var(--t-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: none; display: block; min-width: 0; }
   html.pc .downloads-view .task-main .task-line > [data-k='st'] { grid-column: 2; grid-row: 2; color: var(--md-on-surface-dim); }
+  html.pc .downloads-view .task-main .task-line > [data-k='x'] { grid-column: 2; grid-row: 3; white-space: normal; color: var(--md-on-surface-dim); }
+  /* (A failure has no progress: its reason takes that column's room too.) */
+  html.pc .downloads-view .task-card.state-failed .task-line > [data-k='st'] { grid-column: 2 / span 2; }
   html.pc .downloads-view .task-main .task-line > [data-k='x'] { grid-column: 2; grid-row: 3; color: var(--md-on-surface-dim); }
   html.pc .downloads-view .task-main .task-bar { grid-column: 3; grid-row: 1; height: 5px; align-self: end; margin-bottom: 2px; }
   html.pc .downloads-view .task-main .task-line > [data-k='eta'] { grid-column: 3; grid-row: 2; color: var(--md-on-surface-dim); }
@@ -223,10 +228,13 @@ html.pc .downloads-view .dl-status .sb-btn:hover { background: var(--desk-hover)
 
 /* Nothing yet: one card in the middle of the sheet, its words and a way to add a download. */
 html.pc .downloads-view .body > .empty:not([hidden]) { margin: auto; width: min(600px, 100%); max-width: none; box-sizing: border-box; padding: 40px 48px; gap: 12px; border-radius: var(--r-panel); background: var(--desk-raise); box-shadow: inset 0 0 0 1px var(--desk-hair); }
-html.pc .downloads-view .body > .empty .glyph { width: 72px; height: 72px; border-radius: 20px; animation: none; background: var(--desk-sel); color: var(--md-primary); }
-html.pc .downloads-view .body > .empty .glyph svg { width: 32px; height: 32px; }
-html.pc .downloads-view .body > .empty h2 { font: 650 22px/28px var(--font-ui); letter-spacing: -.01em; margin: 4px 0 0; text-wrap: balance; }
-html.pc .downloads-view .body > .empty p { font: var(--t-body); color: var(--md-on-surface-variant); margin: 0; max-width: 46ch; text-wrap: pretty; }
+html.pc .body .empty:has(> .glyph) > .glyph { width: 72px; height: 72px; border-radius: 20px; animation: none; background: var(--desk-sel); color: var(--md-primary); }
+html.pc .body .empty:has(> .glyph) > .glyph svg { width: 32px; height: 32px; }
+html.pc .body .empty:has(> .glyph) > h2 { font: 650 22px/28px var(--font-ui); letter-spacing: -.01em; margin: 4px 0 0; text-wrap: balance; }
+html.pc .body .empty:has(> .glyph) > p { font: var(--t-body); color: var(--md-on-surface-variant); margin: 0; max-width: 46ch; text-wrap: pretty; }
+html.pc .body .empty { max-width: 560px; }
+html.pc .body .empty > .actions .btn { white-space: nowrap; } html.pc .videos-view .empty > .actions .btn { min-width: 264px; justify-content: center; }
+html.pc .body .empty > .actions:has(> :nth-child(2)):not(:has(> :nth-child(3))) { display: grid; grid-template-columns: 1fr 1fr; }
 html.pc .downloads-view .body > .empty .empty-go { margin-top: 12px; }
 html.pc .downloads-view .body:has(> .empty:not([hidden])) > .dl-status { margin-top: 0; }
 
@@ -236,6 +244,15 @@ html.pc[data-glass] .dl-pane { background: var(--g-sheet-s, var(--desk-raise)); 
 /* The add menu and the choosing bar: raised panels with an edge. */
 html.pc .fab-menu { border-radius: var(--r-panel); background: var(--desk-raise); box-shadow: inset 0 0 0 1px var(--desk-hair), var(--el-3); padding: 6px; }
 html.pc .fab-menu .fab-item, html.pc .fab-menu > button { border-radius: var(--r-ctl); }
+/* (The rail's + menu as every other menu here, styles/menucards.css: a plain icon, the name and its line, a hairline before «Edit this menu».) */
+html.pc .fab-menu .fab-item { min-height: 40px; gap: 12px; padding: 4px 12px; box-sizing: border-box; }
+html.pc .fab-menu .fab-item-ic { width: 20px; height: 20px; border-radius: 0; background: none; color: var(--md-on-surface-variant); }
+html.pc .fab-menu .fab-item-ic svg { width: 20px; height: 20px; stroke-width: 1.8; }
+html.pc .fab-menu .fab-item-label b { font-weight: 500; }
+html.pc .fab-menu .fab-item-label { padding: 0; border-radius: 0; background: none; }
+html.pc .fab-menu .fab-item:is(:hover, :focus-visible) .fab-item-ic { background: none; color: var(--md-on-surface); }
+html.pc .fab-menu .fab-edit { margin-top: 13px; position: relative; min-height: 40px; }
+html.pc .fab-menu .fab-edit::before { content: ''; position: absolute; inset-inline: 8px; top: -7px; border-top: 1px solid var(--desk-hair); }
 html.pc .select-bar { border-radius: var(--r-panel); background: var(--desk-raise); box-shadow: inset 0 0 0 1px var(--desk-hair), var(--el-3); }
 
 /* ---------- Settings: the search and the page's name in the title bar, the list and the page's card on the sheet ---------- */
@@ -299,6 +316,15 @@ html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .filter-chips 
 html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .filter-chips > .chip:has(+ .dc-search) { margin-inline-end: 12px; }
 @media (max-width: 1279px) { html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .filter-chips > .chip > svg { display: none; } }
 @media (max-width: 1099px) { html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .filter-chips > .chip { padding-inline: 9px; } html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) { column-gap: 14px; } }
+/* (Anime's six tabs leave no room for the field in a narrow window: it waits as its icon, and takes the tabs' place while
+   it is typed in; the icon coloured while words are in it.) */
+@media (max-width: 1039px) {
+  html.pc:not([data-menu='rail']) .view.anime-view > .filter-chips:has(> .dc-search:focus-within) > .chip { display: none; }
+  html.pc:not([data-menu='rail']) .view.anime-view > .filter-chips > .dc-search:not(:focus-within) { position: relative; flex: none; width: var(--ctl-h); min-width: var(--ctl-h); padding: 0; justify-content: center; }
+  html.pc:not([data-menu='rail']) .view.anime-view > .filter-chips > .dc-search:not(:focus-within) > .dc-search-go { display: none; }
+  html.pc:not([data-menu='rail']) .view.anime-view > .filter-chips > .dc-search:not(:focus-within) > input.dc-search-input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+  html.pc:not([data-menu='rail']) .view.anime-view > .filter-chips > .dc-search:not(:focus-within):has(> input:not(:placeholder-shown)) > .dc-search-ic { color: var(--md-primary); }
+}
 /* (The search: a field at the control height, outlined, on the sheet's tone.) */
 html.pc .view > .filter-chips .dc-search { min-height: var(--ctl-h); height: var(--ctl-h); box-sizing: border-box; border-radius: var(--r-ctl); background: var(--desk-sheet); box-shadow: inset 0 0 0 1px var(--desk-hair); padding-inline: 10px 0; }
 html.pc .view > .filter-chips .dc-search:focus-within { box-shadow: inset 0 0 0 1px var(--md-primary), 0 0 0 3px var(--desk-sel); }
@@ -340,3 +366,12 @@ html.pc .downloads-view.selecting .body > .dl-cols { padding-inline-start: calc(
 html.pc .stream-filters { flex-wrap: wrap; align-items: center; row-gap: var(--tap-gap, 8px); }
 html.pc .stream-filters .chip { height: 32px; min-height: 32px; border-radius: var(--r-ctl); }
 html.pc .stream-tools { align-items: flex-start; }
+
+/* ---------- Translate on screen: a settings page with no rail beside it — one column, its title over the cards, the way back shown ---------- */
+html.pc .view.settings-view.screen-view { grid-template-columns: minmax(0, 1fr); }
+html.pc:not(.rail-off) .view.settings-view.screen-view > .topbar { grid-column: 1; padding-inline: max(var(--gut), calc((100% - var(--col)) / 2 + var(--gut))); }
+html.pc:not(.rail-off) .view.settings-view.screen-view > .topbar > .icon-btn[data-icon='back'] { display: inline-grid; }
+html.pc .view.settings-view.screen-view > .screen-body { grid-column: 1; grid-row: 2; }
+/* The schedule's two choices (week or month, all or yours) on one line: on a computer there is room beside the first. */
+html.pc .rc-views:has(+ .tv-sched-head) { display: inline-flex; margin: 0; margin-inline-end: 24px; vertical-align: top; }
+html.pc .rc-views + .tv-sched-head { display: inline-flex; vertical-align: top; min-height: var(--tap); }

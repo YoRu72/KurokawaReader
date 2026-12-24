@@ -56,7 +56,7 @@ export async function sniffFormat(file: Blob, fileName: string): Promise<Format>
       if (names.some((n) => /\.(jpe?g|png|webp)$/i.test(n))) return 'cbz';
     } catch {
       // (A protected zip of pictures: JSZip stops at the directory — opened through libarchive on import.)
-      if (/\.zip$/i.test(fileName)) { try { const { zipIsProtected } = await import('../comic/pages'); if (await zipIsProtected(file)) return 'cbz'; } catch { /* ignore */ } }
+      if (/\.zip$/i.test(fileName)) { try { const { zipIsProtected } = await import('../../../../shared/comic-ts/pages'); if (await zipIsProtected(file)) return 'cbz'; } catch { /* ignore */ } }
     }
   }
   if (/^\xff\xd8|^\x89PNG|^GIF8|^RIFF/.test(ascii)) return 'image';

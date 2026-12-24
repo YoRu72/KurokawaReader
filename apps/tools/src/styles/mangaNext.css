@@ -1,0 +1,6 @@
+/* «The story goes on in the manga» (src/anime/mangaNext.ts; loaded with it): the end card with a book's cover in place of a still. */
+.kt-next.kt-story { align-items: stretch; }
+.kt-next.kt-story .kt-next-thumb { width: 84px; aspect-ratio: 2 / 3; margin: 0; border-radius: 0; }
+.kt-next.kt-story .kt-next-title { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; text-align: -webkit-match-parent; text-align: match-parent; }
+.kt-next.kt-story .kt-next-eyebrow { text-transform: none; letter-spacing: 0; font-size: 12px; }
+.kt-next.kt-story.nothumb .kt-next-thumb { display: none; }

@@ -5,10 +5,14 @@
 //!   single code point (é, ñ, ş, ā …, Latin-1 and Latin Extended-A) becomes its base letter, so «Café» = «cafe» = «café»;
 //! - Arabic: the harakat, tanwin, shadda, sukun, the dagger alef, the Quranic marks and the tatweel are dropped; the
 //!   alef with hamza or madda (أ إ آ ٱ) is a bare alef, ؤ is و and ئ is ي — the same as their decomposed forms with the
-//!   hamza mark dropped — so «كِتَاب» = «كتاب» and «أحمد» = «احمد»; ة, ه, ى and ي stay distinct;
+//!   hamza mark dropped — so «كِتَاب» = «كتاب» and «أحمد» = «احمد»; ة is ه and ى is ي, as people type them; the Persian
+//!   ی and ک are ي and ك; the Arabic and the Persian digits are 0–9 («الحلقة ٣» = «الحلقه 3»);
 //! - Japanese: a kana followed by the combining (semi-)voiced mark is composed (か + ゙ = が), so a decomposed name
 //!   matches what is typed; the marks are not dropped (が and か stay distinct);
-//! - full-width ASCII (ＡＢＣ１２３) is plain ASCII.
+//! - full-width ASCII (ＡＢＣ１２３) is plain ASCII; the invisible direction and zero-width marks are dropped.
+//!
+//! The same rule as the page's src/util/arNorm.ts and Android's KtFileWalk.fold, so the index finds what the page's own
+//! filter finds. Only the names are saved with the index, never their folded form: a change here needs no new file.
 //!
 //! Pure, std only. Not a normaliser: what is not listed here is compared as it is (documented in the module).
 
@@ -58,20 +62,26 @@ fn push_folded(out: &mut String, c: char) {
         return;
     }
     let mapped = match u {
-        0x0622 | 0x0623 | 0x0625 | 0x0671 => 0x0627, // آ أ إ ٱ → ا
-        0x0624 => 0x0648,                            // ؤ → و
-        0x0626 => 0x064A,                            // ئ → ي
+        0x0622 | 0x0623 | 0x0625 | 0x0671 | 0x0672 | 0x0673 | 0x0675 => 0x0627, // آ أ إ ٱ ٲ ٳ ٵ → ا
+        0x0624 => 0x0648,                                                       // ؤ → و
+        0x0626 | 0x0649 | 0x06CC => 0x064A,                                     // ئ ى ی → ي
+        0x0629 => 0x0647,                                                       // ة → ه
+        0x06A9 => 0x0643,                                                       // ک → ك
+        0x0660..=0x0669 => u - 0x0660 + 0x30,                                   // ٠–٩ → 0–9
+        0x06F0..=0x06F9 => u - 0x06F0 + 0x30,                                   // ۰–۹ → 0–9
         _ => u,
     };
     out.push(char::from_u32(mapped).unwrap_or(c));
 }
 
-/// The marks dropped: combining diacritics (generic blocks) and the Arabic vowel signs, Quranic marks and tatweel.
+/// The marks dropped: combining diacritics (generic blocks), the Arabic vowel signs, Quranic marks and tatweel, and the
+/// invisible characters a pasted name carries (soft hyphen, zero width, direction, byte order).
 fn is_dropped_mark(u: u32) -> bool {
     matches!(u,
         0x0300..=0x036F | 0x0483..=0x0489 | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF | 0xFE20..=0xFE2F
         | 0x0610..=0x061A | 0x0640 | 0x064B..=0x065F | 0x0670 | 0x06D6..=0x06DC | 0x06DF..=0x06E4 | 0x06E7 | 0x06E8
-        | 0x06EA..=0x06ED | 0x08D3..=0x08E1 | 0x08E3..=0x08FF)
+        | 0x06EA..=0x06ED | 0x08D3..=0x08E1 | 0x08E3..=0x08FF
+        | 0x00AD | 0x061C | 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2064 | 0x2066..=0x2069 | 0xFEFF)
 }
 
 /// か + ゙ → が; は + ゚ → ぱ (hiragana and katakana); う/ウ + ゙ → ゔ/ヴ.

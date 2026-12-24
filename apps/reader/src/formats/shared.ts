@@ -2,6 +2,8 @@ import DOMPurify from 'dompurify';
 import type JSZip from 'jszip';
 import type { ImageRef, RenderContext, TocItem } from './types';
 import { isRtlText } from '../i18n';
+import { safeDecode } from './types';
+export { safeDecode };
 
 export const BLOCK_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, dd, dt, figcaption, td, th, pre, div.kr-txt';
 
@@ -11,13 +13,6 @@ export function mimeFor(path: string): string {
     jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', avif: 'image/avif',
     css: 'text/css', ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2', mp3: 'audio/mpeg', mp4: 'video/mp4', xhtml: 'application/xhtml+xml', html: 'text/html',
   } as Record<string, string>)[ext] ?? 'application/octet-stream';
-}
-
-/** Percent-decode a link's path or fragment without ever throwing: each run of valid escapes is decoded, and a
- *  bare "%" (a file named "50%.xhtml", written unescaped as books often do) is kept as it is. */
-export function safeDecode(s: string): string {
-  if (!s.includes('%')) return s;
-  return s.replace(/(?:%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return m; } });
 }
 
 /** Resolve `href` relative to `base` inside a zip (POSIX-style paths). */

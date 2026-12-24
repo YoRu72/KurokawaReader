@@ -25,7 +25,7 @@ const NOW = Math.floor(Date.now() / 1000);
 const S = { al: 'ok', ra: 3, limit30: false, hits: [], refused: 0, alLat: 500, miLat: 250, alLog: [], miLog: [], viewer429: 0 };
 const mk = (i) => ({ id: 1000 + i, idMal: 5000 + i, title: { romaji: `Show ${i}`, english: `Show ${i}`, native: `作品${i}`, userPreferred: `Show ${i}` }, synonyms: [], coverImage: { large: '', extraLarge: '', color: '#2255aa' }, bannerImage: i <= 3 ? '' : null, format: 'TV', status: 'RELEASING', episodes: 12, duration: 24, season: 'FALL', seasonYear: 2026, startDate: { year: 2026, month: 10, day: 1 }, endDate: null, genres: ['Action'], averageScore: i === 1 ? null : 70 + (i % 20), popularity: 10000 - i, isAdult: false, siteUrl: `https://anilist.co/anime/${1000 + i}`, nextAiringEpisode: { airingAt: NOW + 3600 * i, episode: 5 }, mediaListEntry: null, description: 'A made-up show.', studios: { nodes: [{ id: 5, name: 'Test Studio' }] }, trailer: null, airingSchedule: { nodes: [] }, streamingEpisodes: [], externalLinks: [], relations: { edges: [] } });
 const many = (n, from = 1) => Array.from({ length: n }, (_, k) => mk(from + k));
-const kindOf = (q) => /Viewer/.test(q) ? 'viewer' : /trending: Page/.test(q) ? 'discover' : /MediaListCollection/.test(q) ? 'list' : /airingSchedules/.test(q) ? 'schedule' : /media\(type: ANIME, season/.test(q) ? 'season' : /perPage: 30\) \{ pageInfo/.test(q) ? 'search' : /id_in: \$ids, type: ANIME\) \{ id idMal/.test(q) && /Page\(perPage: 5\)/.test(q) ? 'media' : /Media\(id/.test(q) ? 'media1' : /Studio\(search/.test(q) ? 'studios' : /studios\(search/.test(q) ? 'studioSearch' : /perPage: 30\) \{ pageInfo/.test(q) ? 'search' : /Page\(perPage: 1\)/.test(q) ? 'tiles' : /GenreCollection/.test(q) ? 'genres' : 'other';
+const kindOf = (q) => /Viewer/.test(q) ? 'viewer' : /trending: Page/.test(q) ? 'discover' : /MediaListCollection/.test(q) ? 'list' : /airingSchedules/.test(q) ? 'schedule' : /media\(type: ANIME, season/.test(q) ? 'season' : /media\(search: \$q, id_in/.test(q) ? 'search' : /id_in: \$ids, type: ANIME\) \{ id idMal/.test(q) && /Page\(perPage: 5\)/.test(q) ? 'media' : /Media\(id/.test(q) ? 'media1' : /studios\(sort: \[FAVOURITES_DESC\]\) \{[^{}]*media\(/.test(q) ? 'studios' : /studios\(search/.test(q) ? 'studioSearch' : /media\(search: \$q, id_in/.test(q) ? 'search' : /Page\(perPage: 1\)/.test(q) ? 'tiles' : /GenreCollection/.test(q) ? 'genres' : 'other';
 function alAnswer(q, v) {
   const k = kindOf(q);
   if (k === 'viewer') return { Viewer: { id: 9001, name: 'Test Viewer', avatar: null, mediaListOptions: { scoreFormat: 'POINT_10' } } };
@@ -35,7 +35,7 @@ function alAnswer(q, v) {
   if (k === 'season') { const page = v.page || 1; return { Page: { pageInfo: { hasNextPage: false }, media: page === 1 ? many(30) : [] } }; }
   if (k === 'media') return { Page: { media: (v.ids || []).map((id) => mk(id - 1000)) } };
   if (k === 'media1') return { Media: mk((v.id || 1001) - 1000) };
-  if (k === 'studios') { const o = {}; for (let i = 0; i < 20; i++) o['s' + i] = { id: 100 + i, name: `Studio ${i}`, isAnimationStudio: true, favourites: 10, media: { nodes: [{ bannerImage: null, coverImage: { extraLarge: null, color: null } }] } }; return o; }
+  if (k === 'studios') { const studios = []; for (let i = 0; i < 20; i++) studios.push({ id: 100 + i, name: `Studio ${i}`, isAnimationStudio: true, favourites: 10, media: { nodes: [{ bannerImage: null, coverImage: { extraLarge: null, color: null } }] } }); return { Page: { studios } }; }
   if (k === 'tiles') { const o = {}; for (const m of q.matchAll(/(\w+): Page\(perPage: 1\)/g)) o[m[1]] = { media: [{ bannerImage: null, coverImage: { extraLarge: null, color: '#335577' } }] }; return o; }
   if (k === 'search') return { Page: { pageInfo: { hasNextPage: false }, media: many(12) } };
   if (k === 'studioSearch') return { Page: { studios: [] } };
@@ -115,12 +115,18 @@ async function unit() {
   const Q = await import(url.pathToFileURL(path.join(ROOT, 'src/anime/rateQueue.ts')).href); const B = await import(url.pathToFileURL(path.join(ROOT, 'src/anime/batcher.ts')).href);
   { const q = Q.makeQueue({ name: 'T', perMin: 6000, burst: 10, concurrency: 2 }); let n = 0; const f = () => sleep(50).then(() => ++n); const r = await Promise.all([q.run('a', f), q.run('a', f), q.run('a', f), q.run('b', f)]); ok(`queue: the same request three times at once is sent once (${n} sent for 4 asks)`, n === 2 && r[0] === r[1] && r[1] === r[2], [n, r]); }
   { const q = Q.makeQueue({ name: 'T', perMin: 600, burst: 3, concurrency: 5 }); const at = []; const t0 = Date.now(); await Promise.all(Array.from({ length: 6 }, (_, i) => q.run(null, async () => { at.push(Date.now() - t0); }))); ok(`queue: the bucket lets 3 go at once, then one each 100 ms (${at.join(',')})`, at.slice(0, 3).every((x) => x < 40) && at[5] >= 250, at); }
+  { const q = Q.makeQueue({ name: 'T', perMin: 6000, burst: 1, concurrency: 1 }), real = Date.now; try { Date.now = () => real() + 31 * 864e5; await q.run(null, async () => 1); q.pause(40); Date.now = real; const t0 = real(); await Promise.race([Promise.all([1, 2, 3].map(() => q.run(null, async () => 1))), sleep(3000)]); const took = real() - t0; ok(`queue: a clock that is set back by a month holds nothing up (${took} ms)`, took < 1500 && q.paused() < 100, [took, q.paused()]); } finally { Date.now = real; } }
   { const q = Q.makeQueue({ name: 'T', perMin: 6000, burst: 5, concurrency: 1 }); let k = 0; const t0 = Date.now();
     const v = await q.run('x', async () => { if (k++ === 0) { q.pause(400); throw Q.requeue(new Error('429')); } return 'done'; });
     ok(`queue: a 429 pauses the queue and the request goes on by itself after it (${Date.now() - t0} ms, ${q.started} started)`, v === 'done' && Date.now() - t0 >= 380 && q.started === 2, [v, q.started]);
     q.pause(300); let e1 = null; try { await q.run('y', async () => 1, { quick: true }); } catch (e) { e1 = e; } ok('queue: while paused, a `quick` request is told at once (limited), not made to wait', Q.isLimited(e1), String(e1));
     const t1 = Date.now(); const w = await q.run('z', async () => 2); ok(`queue: while paused, a normal request waits quietly and then runs (${Date.now() - t1} ms)`, w === 2 && Date.now() - t1 >= 250, Date.now() - t1);
     const ac = new AbortController(); q.pause(300); const pr = q.run('c', async () => 3, { signal: ac.signal }); ac.abort(); let e2; try { await pr; } catch (e) { e2 = e; } await sleep(350); ok('queue: a waiting request whose screen left is dropped, not sent', e2 && e2.kind === 'cancelled' && q.started === 3, [e2 && e2.kind, q.started]); }
+  { const q = Q.makeQueue({ name: 'T', perMin: 6000, burst: 40, concurrency: 5 }); q.limit(30); await q.run(null, async () => 1, { cost: 30 }); let sent = false; void q.run('next', async () => { sent = true; }); await sleep(30);
+    ok('queue: the service’s minute used up, the next request held and the queue saying so', !sent && q.heldFor() > 50000 && q.paused() === 0, [sent, q.heldFor()]);
+    q.limit(30, 0); q.pause(200); await sleep(300); ok('queue: refused, it goes on when the service said it would be free, not a minute after that', sent && q.heldFor() === 0, [sent, q.heldFor()]); }
+  { const q = Q.makeQueue({ name: 'T', perMin: 60000, burst: 60, concurrency: 1 }); q.limit(30); await q.run(null, async () => 1, { cost: 26 }); await q.run(null, async () => q.limit(30, 29)); let sent = false; void q.run(null, async () => { sent = true; }, { cost: 20 }); await sleep(30);
+    ok('queue: the service’s minute begun anew, its own count followed: nothing held for what no longer counts', sent, [sent, q.heldFor()]); }
   { const runs = []; const b = B.makeBatcher(async (keys) => { runs.push(keys); return new Map(keys.map((k) => [k, k * 10])); }, { wait: 20, max: 5, missing: () => new Error('none'), cancelled: () => new Error('c') });
     const r = await Promise.all([1, 2, 3, 3, 4, 5, 6, 7].map((k) => b(k))); ok(`batcher: 8 lookups (7 shows, one twice) made into ${runs.length} requests (${runs.map((x) => x.length).join('+')})`, runs.length === 2 && runs[0].length === 5 && runs[1].length === 2 && r[2] === 30 && r[3] === 30, runs); }
 }
@@ -226,12 +232,12 @@ async function settings(lang, pc) {
     await p.goto(p.base + '#/settings/anime'); await p.waitForSelector('.anime-source', { timeout: 10000 });
     await p.evaluate(() => document.querySelector('.anime-source').scrollIntoView({ block: 'center' })); await sleep(300);
     const txt = await p.evaluate(() => document.querySelector('.anime-source').innerText);
-    const want = lang === 'ar' ? [/مصدر الفهرس/, /تلقائي/, /AniList/, /للقراءة فحسب/] : [/Catalogue source/, /Automatic/, /read-only/];
+    const want = lang === 'ar' ? [/مصدر الفهرس/, /تلقائي/, /AniList/, /للقراءة فقط/] : [/Catalogue source/, /Automatic/, /read-only/];
     ok(`${lang}${pc ? ' pc' : ''}: Settings → Anime shows the source choice and its hint (${txt.replace(/\s+/g, ' ').slice(0, 90)})`, want.every((r) => r.test(txt)), txt);
     await shot(p, `settings-source-${pc ? 'pc' : 'phone'}-${lang}`);
-    await p.evaluate(() => document.querySelector('.anime-source button').click()); await sleep(400);
+    await p.evaluate(() => document.querySelector('.anime-source .pick-btn').click()); await sleep(400); // (a phone's long hint has a «More» of its own before it)
     const opts = await p.evaluate(() => document.body.innerText);
-    ok(`${lang}${pc ? ' pc' : ''}: the three choices offered`, lang === 'ar' ? /من AniList وحده/.test(opts) && /من الرديف وحده/.test(opts) : /AniList only/.test(opts) && /Mirror only/.test(opts), opts.slice(-300));
+    ok(`${lang}${pc ? ' pc' : ''}: the three choices offered`, lang === 'ar' ? /AniList فقط/.test(opts) && /الخادم البديل فقط/.test(opts) : /AniList only/.test(opts) && /Mirror only/.test(opts), opts.slice(-300));
     await shot(p, `settings-source-open-${pc ? 'pc' : 'phone'}-${lang}`);
     ok(`${lang}${pc ? ' pc' : ''}: settings: no page error`, p.errors.length === 0, p.errors);
   } finally { await ctx.close(); }
@@ -242,7 +248,7 @@ async function settings(lang, pc) {
 //   · a 429 with nothing kept: the mirror's rows; AniList slow: the mirror only after the short budget;
 //   · a filtered search under a pause: its kept answer at once, no message; nothing kept: the spinner only, then the answer;
 //   · the user's own save goes past a pause (the queue on its own); Retry-After read whatever the case of its name.
-const QUIET = /refreshing|Mirror|الرديف|التحديث/;
+const QUIET = /refreshing|Mirror|خادم بديل|الخادم البديل|التحديث/;
 async function never(lang) {
   const AR = lang === 'ar';
   // (a) Discover kept, then AniList limited

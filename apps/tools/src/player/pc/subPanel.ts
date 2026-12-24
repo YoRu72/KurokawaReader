@@ -24,10 +24,11 @@ import type { PlayerApi } from '../core';
 import { secondLangOptions, setSecond } from '../dualRows';
 import { SUBTITLE_FPS_PRESETS, validateSubtitleFps, formatSubtitleFps, subFpsOptions } from '../subFps';
 import { zoomOf } from '../../ui/zoomOf';
+import { holdRepeat } from '../hold';
 
 export interface PanelRow { id: string; slot: Slot; name: string; lang?: string; fmt: string; external: boolean; imported: boolean; forced: boolean; sdh: boolean; isDefault: boolean; machine: boolean; synced: boolean; on: boolean; second: boolean; /** (REX) An added file: taken out of the list by its «×». */ removable?: boolean }
-export type SyncView = { phase: 'idle' } | { phase: 'working'; done: number; of: number } | { phase: SyncPhase; by?: number; scaled?: boolean };
-export interface SearchAsk { title: string; /** The file's year (a film's). */ year?: number; anilistId?: number; imdbId?: string; season?: number; episode?: number; videoName?: string; showKey?: string | null; series: boolean }
+export type SyncView = { phase: 'idle' } | { phase: 'working'; done: number; of: number; /** Not reading yet: more of the stream is to load first. */ wait?: boolean } | { phase: SyncPhase | 'refused' | 'slow'; by?: number; scaled?: boolean };
+export interface SearchAsk { title: string; /** The file's year (a film's). */ year?: number; anilistId?: number; imdbId?: string; season?: number; episode?: number; videoName?: string; /** What plays, for its fingerprint (subs/fileHash.ts). */ file?: import('../../subs/fileHash').HashFile; showKey?: string | null; series: boolean }
 export interface SubPanelHost {
   rows(): PanelRow[]; langName(code?: string): string;
   pick(slot: Slot | null): Promise<void>; second(slot: Slot | null): Promise<void>;
@@ -37,14 +38,14 @@ export interface SubPanelHost {
   /** (subFps.ts) The subtitle file's frame rate for this play (null: the page's own player, which has none), and the video's. */
   subFps(): string | null; setSubFps(v: string): void; videoFps(): number | null;
   /** This video's release tags (its name, season and episode), for the match estimate. */ stream(): ReleaseTags | null;
-  sync(): SyncView; runSync(): void; applyOffer(): void; undoSync(): void; thumb(up: boolean): void; canSync(): Promise<boolean>;
+  sync(): SyncView; runSync(): void; applyOffer(): void; undoSync(): void; thumb(up: boolean): void; /** Why the sound cannot be read here (a stream still downloading, the video's own subtitle…), or null. */ noSync(): Promise<import('../streamSound').WhyNot | null>;
   liveSync(): void; openStyleBar(): void; restyle(): void;
   /** (S19) The offset bar over the picture; (S12) the subtitles the one on can be lined up with, and lining it up. */
   manualOffset(): void; matchCandidates(): { id: string; name: string; lang?: string }[]; matchTrack(id: string): void;
   addFile(): void; voice(): void; addPack(kind: 'folder' | 'archive'): void; hasShow(): Promise<boolean>;
   packRows(close: () => void): Promise<HTMLElement | null>; foundRows(close: () => void): HTMLElement | null; auto(): { state: 'none' | 'looking' | 'done' | 'failed'; n: number }; autoAgain(): void;
   canTranslate(): boolean; translate(target: string, keep: boolean, status: HTMLElement): void; exportSrt(): void;
-  searchAsk(): Promise<SearchAsk>; loadFiles(files: { name: string; bytes: Uint8Array }[], lang?: string): Promise<boolean>;
+  searchAsk(): Promise<SearchAsk>; /** `exact`: made for this very file — its times are not looked at again. */ loadFiles(files: { name: string; bytes: Uint8Array }[], lang?: string, exact?: boolean): Promise<boolean>;
   fontsLine(close: () => void): HTMLElement;
   /** «Pop out subtitles» (pc/subPop.ts): here (the computer's shell), open now, and the switch. */
   canPop(): boolean; popOpen(): boolean; togglePop(): Promise<boolean>;
@@ -55,17 +56,7 @@ const sw = (label: string, on: () => boolean, set: (v: boolean) => void, hint?: 
   const b = h('button', { type: 'button', role: 'switch', class: 'pcx-switch', 'aria-checked': String(on()), 'aria-label': label, onclick: () => { set(!on()); b.setAttribute('aria-checked', String(on())); } }, h('i'));
   return h('div', { class: `pcx-am-row ${cls}` }, h('span', { class: 'pcx-am-label', dir: 'auto' }, label, hint ? h('small', null, hint) : null), b);
 };
-/** A button that repeats while held (after 0.4 s, every 70 ms); a tap is one step. */
-export function holdRepeat(el: HTMLButtonElement, fn: () => void): HTMLButtonElement {
-  // (Stops on a release anywhere, and once the button has left the page — a redraw can replace it while held.)
-  let held = false; let tm = 0; let iv = 0;
-  const stop = () => { window.clearTimeout(tm); window.clearInterval(iv); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop); };
-  const step = () => { if (!el.isConnected) { stop(); return; } fn(); };
-  el.addEventListener('click', () => { if (held) { held = false; return; } fn(); });
-  el.addEventListener('pointerdown', () => { held = false; stop(); window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop); tm = window.setTimeout(() => { if (!el.isConnected) { stop(); return; } held = true; fn(); iv = window.setInterval(step, 70); }, 400); });
-  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
-  return el;
-}
+export { holdRepeat };
 /** A − value + stepper (its order follows the reading direction). */
 function stepper(label: string, value: () => string, dec: () => void, inc: () => void, cls: string, hold = false): { el: HTMLElement; paint: () => void } {
   const v = h('span', { class: 'pcx-sp-v', dir: 'ltr' });
@@ -104,9 +95,9 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
     const menuItem = (ic: 'audioLines' | 'wand' | 'timer' | 'layers' | 'captions', label: string, fn: () => void, end?: string, disabled = false) => h('button', { type: 'button', role: 'menuitem', class: 'pcx-sp-mi', disabled, onclick: () => { syncMenu.hidden = true; syncBtn.setAttribute('aria-expanded', 'false'); fn(); } }, pcIcon(ic, 14, 2.2), h('span', { class: 'grow', dir: 'auto' }, label), end ? h('small', { dir: 'auto' }, end) : null);
     syncBtn.onclick = () => {
       const open = syncMenu.hidden; syncMenu.hidden = !open; syncBtn.setAttribute('aria-expanded', String(open)); if (!open) return;
-      const on = host.rows().some((r) => r.on);
+      const on = host.rows().some((r) => r.on); const auto = menuItem('wand', t('psAutoSync'), () => { host.runSync(); }, undefined, !on);
       syncMenu.replaceChildren(menuItem('audioLines', t('psLiveSync'), () => { pop.close(); host.liveSync(); }, t('psGuided'), !on),
-        menuItem('wand', t('psAutoSync'), () => { host.runSync(); }, undefined, !on),
+        auto,
         menuItem('timer', t('psManualOffset'), () => { pop.close(); host.manualOffset(); }, host.delay() ? fmtDelay(host.delay()) : undefined),
         // (S12: one subtitle to line up with — done at once; several — chosen from the menu, the video's own first.)
         menuItem('layers', t('psMatchTrack'), () => { const c = host.matchCandidates(); if (c.length === 1) { host.matchTrack(c[0].id); return; }
@@ -114,6 +105,8 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
           syncMenu.replaceChildren(...c.map((x) => menuItem('captions', x.name, () => host.matchTrack(x.id), host.langName(x.lang) || undefined))); syncMenu.querySelector<HTMLButtonElement>('button')?.focus(); },
           host.matchCandidates().length ? undefined : t('psMatchNone'), !on || !host.matchCandidates().length));
       syncMenu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+      // (Not possible for what plays now: off, with why.)
+      if (on) void host.noSync().then((w) => { if (!w || !auto.isConnected) return; auto.disabled = true; auto.append(h('small', { dir: 'auto' }, t(w === 'downloading' ? 'subSyncAfterDl' : w === 'own' ? 'subSyncOwnTimed' : 'psSyncUnavailable'))); }).catch(() => undefined);
     };
     syncMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); syncMenu.hidden = true; syncBtn.focus(); } }, true);
     const look = h('button', { type: 'button', class: 'pcx-pop-close', 'aria-label': t('psAppearance'), title: t('psAppearance'), onclick: () => { pop.close(); host.openStyleBar(); } }, pcIcon('palette', 17, 2));
@@ -240,7 +233,7 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
       side.replaceChildren(
         h('div', { class: 'pcx-pop-head' }, h('span', { class: 'pcx-pop-title' }, t('subTiming'))), d.el, vBox,
         // (S8: auto-sync and, while it is on, applying what the audio alone found — autoSyncRows.ts's on the settings page.)
-        sw(t('autoSyncOn'), () => subPrefs().autoSync, (v) => { setSubPrefs({ autoSync: v }); drawSide(); }, t('autoSyncOnHint'), 'pcx-sp-autosync'),
+        sw(t('autoSyncOn'), () => subPrefs().autoSync, (v) => { setSubPrefs({ autoSync: v }); drawSide(); }, `${t('autoSyncOnHint')} ${t('autoSyncStream')}`, 'pcx-sp-autosync'),
         ...(subPrefs().autoSync ? [sw(t('autoSyncApply'), () => subPrefs().autoSyncApply, (v) => setSubPrefs({ autoSyncApply: v }), t('autoSyncApplyHint'), 'pcx-sp-autoapply')] : []),
         h('div', { class: 'pcx-pop-head' }, h('span', { class: 'pcx-pop-title' }, t('subsStyle'))), size.el, pos.el,
         // (S9: the second language, turned on by itself beside the main one, and where its line sits — dualRows.ts.)
@@ -274,13 +267,13 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
       if (s.phase === 'idle') return box;
       const btn = (label: string, fn: () => void, primary = false, ic?: 'wand' | 'rotateCcw') => h('button', { type: 'button', class: 'pcx-sp-use' + (primary ? '' : ' ghost'), onclick: () => { fn(); drawSide(); paintSyncBtn(); } }, ic ? pcIcon(ic, 13, 2.2) : null, label);
       const by = 'by' in s && s.by !== undefined ? `${s.by > 0 ? '+' : '−'}${localDigits(Math.abs(s.by).toFixed(2))} s` : '';
-      if (s.phase === 'working') box.append(h('p', null, h('span', { class: 'pcx-sp-spin' }, pcIcon('loader', 13, 2.4)), t('psChecking')), h('div', { class: 'pcx-sp-bar' }, h('i', { style: { width: `${Math.round(((s.done + 0.15) / s.of) * 100)}%` } })));
+      if (s.phase === 'working') box.append(h('p', null, h('span', { class: 'pcx-sp-spin' }, pcIcon('loader', 13, 2.4)), t(s.wait ? 'subSyncWait' : 'psChecking')), h('div', { class: 'pcx-sp-bar' }, h('i', { style: { width: `${Math.round(((s.done + 0.15) / s.of) * 100)}%` } })));
       else if (s.phase === 'synced') box.append(h('p', { class: 'ok' }, h('span', { class: 'pcx-sp-okdot' }, pcIcon('check', 12, 2.6)), h('b', null, t('psSynced'))), h('div', { class: 'pcx-sp-vrow' }, h('span', { class: 'grow', dir: 'auto' }, by ? `${t('psAdjustedBy')} ` : t('psAligned'), by ? h('b', { dir: 'ltr' }, by) : null),
         h('button', { type: 'button', class: 'pcx-sp-thumb', 'aria-label': t('psLooksRight'), title: t('psLooksRight'), onclick: () => { host.thumb(true); box.replaceChildren(h('p', { class: 'ok' }, t('psThanks'))); } }, pcIcon('thumbsUp', 15, 2.2)),
         h('button', { type: 'button', class: 'pcx-sp-thumb bad', 'aria-label': t('psStillOff'), title: t('psStillOff'), onclick: () => { host.thumb(false); box.replaceChildren(h('p', null, h('b', null, t('psNotRight'))), h('div', { class: 'pcx-sp-adds' }, btn(t('subsTryAgain'), () => host.runSync(), true, 'wand'), btn(t('psSyncManually'), () => { pop.close(); host.liveSync(); }), btn(t('undo'), () => host.undoSync(), false, 'rotateCcw'))); } }, pcIcon('thumbsDown', 15, 2.2))));
       else if (s.phase === 'offer') box.append(h('p', null, h('b', null, t('psMaybeOff'))), h('p', { dir: 'auto' }, by ? `${t('psBestGuess')} ` : '', by ? h('b', { dir: 'ltr' }, by) : null, by ? '. ' : '', t('psApplyNudge')), h('div', { class: 'pcx-sp-adds' }, btn(t('psSync'), () => host.applyOffer(), true, 'wand'), btn(t('psSyncManually'), () => { pop.close(); host.liveSync(); })));
       else if (s.phase === 'wrong') box.append(h('p', null, h('b', null, t('psWrongVersion'))), h('p', { dir: 'auto' }, t('psWrongHint')), h('div', { class: 'pcx-sp-adds' }, btn(t('psFindMore'), () => { mode = 'search'; redraw(); }, true), btn(t('psKeep'), () => host.thumb(true))));
-      else box.append(h('p', null, h('b', null, s.phase === 'picture' ? t('subSyncPicture') : s.phase === 'error' ? t('psSyncUnavailable') : t('psCouldntSync'))), h('div', { class: 'pcx-sp-adds' }, ...(s.phase === 'picture' ? [] : [btn(t('subsTryAgain'), () => host.runSync(), true, 'wand')]), btn(t('psSyncManually'), () => { pop.close(); host.liveSync(); })));
+      else box.append(h('p', null, h('b', null, s.phase === 'picture' ? t('subSyncPicture') : s.phase === 'refused' ? t('subSyncRefused') : s.phase === 'slow' ? t('subSyncSlow') : s.phase === 'error' ? t('psSyncUnavailable') : t('psCouldntSync'))), h('div', { class: 'pcx-sp-adds' }, ...(s.phase === 'picture' || s.phase === 'refused' ? [] : [btn(t('subsTryAgain'), () => host.runSync(), true, 'wand')]), btn(t('psSyncManually'), () => { pop.close(); host.liveSync(); })));
       return box;
     };
     const redraw = () => { drawRail(); drawMid(); drawSide(); paintSyncBtn(); };

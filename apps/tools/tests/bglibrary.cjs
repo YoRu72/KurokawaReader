@@ -36,7 +36,7 @@ const PC = { viewport: { width: 1280, height: 800 } };
 const PHONE = { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true };
 const T = {
   en: { mine: 'Your pictures and videos', add: 'Add a picture or video', we: 'Wallpaper Engine', count: /^Shown: (\d+)$/, later: 'Later update', notMedia: 'This is not a picture or video the app can show', home: ['Downloads', 'You haven’t downloaded anything yet', 'Add a link, a magnet or a .torrent'] },
-  ar: { mine: 'صورُك ومقاطعُك', add: 'أضِفْ صورةً أو مقطعًا', we: 'Wallpaper Engine', count: /^المعروض \(العدد: (\d+)\)$/, later: 'في تحديثٍ لاحق', notMedia: 'ليس هذا صورةً ولا مقطعًا يعرضُه التطبيق', home: ['التنزيلات', 'لم تنزّل شيئًا بعدُ', 'أضف رابطًا أو رابط مغناطيس'] },
+  ar: { mine: 'صورك وفيديوهاتك', add: 'إضافة صورة أو فيديو', we: 'Wallpaper Engine', count: /^المعروض: (\d+)$/, later: 'في تحديث لاحق', notMedia: 'هذه ليست صورة أو فيديو يستطيع التطبيق عرضه', home: ['التنزيلات', 'لا توجد تنزيلات بعد', 'أضف رابطًا أو رابطًا مغناطيسيًا'] },
 }[LANG];
 
 /* ---------- a tiny PNG writer (made-up pictures: plain colour blocks) ---------- */
@@ -239,7 +239,7 @@ const HUE = (s) => { const v = (s.match(/[\d.]+/g) || []).map(Number); const [r,
   for (const mode of ['dark', 'light']) {
     const { p, ctx, errs } = await open(PC, { settings: { theme: 'frost', uiMode: mode, animBgTint: true } }, '#/settings/appearance');
     await p.waitForSelector('#appearance');
-    await p.locator('#appearance .row', { hasText: LANG === 'ar' ? 'خلفيّةٌ متحرّكة' : 'Animated background' }).locator('.pick-btn').first().click();
+    await p.locator('#appearance .row', { hasText: LANG === 'ar' ? 'الخلفية المتحركة' : 'Animated background' }).locator('.pick-btn').first().click();
     await p.locator('.sheet .dest-row', { hasText: T.mine }).click(); await p.waitForTimeout(300);
     ok(`${mode}: «${T.mine}» shows the library with «${T.add}»`, await waitFor(p, () => !!document.querySelector('[data-bg-add]')));
     ok(`${mode}: …and the Wallpaper Engine tile (a computer's shell)`, (await p.locator('[data-bg-we]').count()) === 1);
@@ -358,7 +358,7 @@ const HUE = (s) => { const v = (s.match(/[\d.]+/g) || []).map(Number); const [r,
     const { p, ctx, errs, snap } = await open(PC, { settings: { theme: 'frost', uiMode: 'dark', animBg: 'drift' } }, '#/settings/appearance');
     await p.evaluate(([v, pr]) => { const dec = (b) => { const s = atob(b); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }; window.__weBytes.video = dec(v); window.__weBytes.preview = dec(pr); }, [videoB64, PREVIEW.toString('base64')]);
     await p.waitForSelector('#appearance');
-    await p.locator('#appearance .row', { hasText: LANG === 'ar' ? 'خلفيّةٌ متحرّكة' : 'Animated background' }).locator('.pick-btn').first().click();
+    await p.locator('#appearance .row', { hasText: LANG === 'ar' ? 'الخلفية المتحركة' : 'Animated background' }).locator('.pick-btn').first().click();
     await p.locator('.sheet .dest-row', { hasText: T.mine }).click(); await waitFor(p, () => !!document.querySelector('[data-bg-we]'));
     const b0 = await snap();
     await p.locator('[data-bg-we]').click();
@@ -409,7 +409,7 @@ const HUE = (s) => { const v = (s.match(/[\d.]+/g) || []).map(Number); const [r,
     const { p, ctx, errs } = await open(PC, { settings: { theme: 'frost', uiMode: 'light', animBg: 'drift' } }, '#/settings/appearance');
     await p.evaluate(([v, pr]) => { const dec = (b) => { const s = atob(b); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }; window.__weBytes.video = dec(v); window.__weBytes.preview = dec(pr); }, [videoB64, PREVIEW.toString('base64')]);
     await p.waitForSelector('#appearance');
-    await p.locator('#appearance .row', { hasText: LANG === 'ar' ? 'خلفيّةٌ متحرّكة' : 'Animated background' }).locator('.pick-btn').first().click();
+    await p.locator('#appearance .row', { hasText: LANG === 'ar' ? 'الخلفية المتحركة' : 'Animated background' }).locator('.pick-btn').first().click();
     await p.locator('.sheet .dest-row', { hasText: T.mine }).click(); await waitFor(p, () => !!document.querySelector('[data-bg-we]'));
     await p.locator('[data-bg-we]').click(); await waitFor(p, () => document.querySelectorAll('.we-sheet .we-tile').length > 0, null, 10000);
     await p.locator('.we-sheet .we-tile[data-we-key="workshop:1004"]').click(); await p.waitForSelector('.we-detail');

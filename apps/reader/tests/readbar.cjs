@@ -310,8 +310,8 @@ const chapter = (lang, n) => Array.from({ length: n }, (_, i) => para(i + 1, lan
     ok('Arabic: the page in 0–9 (the default digits)', /^[0-9]+ \/ [0-9]+$/.test(page ?? ''), page);
     ok('Arabic: the percentage in 0–9, no ٠–٩', /^[0-9]+/.test((pct ?? '').replace(/[\u200e\u200f\u061c]/g, '')) && !/[٠-٩]/.test(pct ?? ''), pct);
     ok('Arabic: the clock as the locale writes it (0–9, «ص»/«م» after them)', /^[0-9]{1,2}:[0-9]{2}\s[صم]$/.test((clock ?? '').replace(/[\u200e\u200f\u061c]/g, '')), clock);
-    ok('Arabic: pages left in words, «صفحة» counted', /^بقي .*صفح|^آخر صفحة/.test(await textOf(p, 'chapterLeft') ?? ''), await textOf(p, 'chapterLeft'));
-    const order = await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return { start: r('.read-status .rb-start').right, end: r('.read-status .rb-end').left, chapter: r('.read-status .rb-chapter').right, page: r('.read-status .rb-page').right, w: innerWidth }; });
+    ok('Arabic: pages left in words, «صفحة» counted', /^المتبقي: .*صفح|^آخر صفحة/.test(await textOf(p, 'chapterLeft') ?? ''), await textOf(p, 'chapterLeft'));
+    const order = await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return { start: r('.read-status .rb-start .rb-item:not([hidden])').right, end: Math.min(...[...document.querySelectorAll('.read-status .rb-end .rb-item:not([hidden])')].map((e) => e.getBoundingClientRect().left)), chapter: r('.read-status .rb-chapter').right, page: r('.read-status .rb-page').right, w: innerWidth }; });
     ok('Arabic: right to left — the start (the chapter, then the page) on the right, the end on the left', order.start > order.w - 30 && order.end < 30 && order.chapter > order.page, order);
     // (١٢٣ chosen in Settings: the page in Arabic-Indic digits.)
     await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('kr.visual')); v.arDigits = 'eastern'; localStorage.setItem('kr.visual', JSON.stringify(v)); });

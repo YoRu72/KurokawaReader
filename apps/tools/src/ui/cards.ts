@@ -2,7 +2,7 @@
 // landscape, wide): the four shapes, the skeleton card and row (the very box of the real card, so nothing jumps when
 // the data comes), the «Watched» mark and the progress bar of a part-watched title.
 import { h, icon } from './dom';
-import { t } from '../i18n';
+import { t, localDigits } from '../i18n';
 
 export type CardShape = 'poster' | 'square' | 'landscape' | 'wide';
 /** The rail kinds of the Discover pages, as shapes. */
@@ -45,7 +45,14 @@ export function markWatched(card: HTMLElement, pic?: HTMLElement | null): void {
 
 /** A title's rating as the app shows it: a star and the number, named «Rating: 7.0» for a screen reader — never the name
  *  of the site the number came from. */
+/** A title's years as they are read: «2019–2024», «2023–» while it goes on (the data writes a hyphen). */
+export const yearsOf = (m: { releaseInfo?: string; year?: string } | null | undefined): string => (m?.releaseInfo ?? m?.year ?? '').trim().replace(/(\d)\s*-\s*(?=\d|$)/g, '$1–').replace(/\d+/g, (d) => localDigits(d));
 export function ratingMark(n: string): HTMLElement { return h('span', { class: 'kt-rating', role: 'img', 'aria-label': t('ratingAria', { n }) }, '★\u00a0' + n); }
+/** Short facts with « · » between them, each kept whole: where they take a second line, no dot is left at a line's end or
+ *  start (styles/base.css: .dots). The words read as before. */
+export function dotted(text: string, node: (x: string) => (string | Node)[] = (x) => [x]): HTMLElement[] {
+  return text.split(' · ').flatMap((x, i) => [...(i ? [h('span', { class: 'sep' }, ' · ')] : []), h('span', { class: 'lp' }, ...node(x))]);
+}
 /** A line of facts with «★ 7.0» in it: that part made a rating mark, the rest left as text. */
 export function withRating(text: string): (string | Node)[] {
   const out: (string | Node)[] = []; let last = 0;

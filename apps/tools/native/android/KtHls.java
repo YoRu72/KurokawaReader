@@ -67,7 +67,11 @@ final class KtHls {
      *  reading on any error; otherwise Java's, shadow-checked on debuggable builds. */
     static Result run(android.content.Context ctx, String url, File out, File work, int threads, int wantHeight, KrDownloader.Opener opener, AtomicBoolean cancelled, Progress progress, boolean rust) throws Exception {
         work.mkdirs();
-        String text = textOf(url, opener); URL base = new URL(url);
+        // (Each address asked as long as a server says it is busy or the connection fails on the way; where the redirects
+        // end is what the playlist's own addresses are relative to.)
+        final Asker ask = new Asker(opener, cancelled); final URL[] end = { new URL(url) };
+        String text = ask.text(url, end); URL base = end[0];
+        if (text == null) return stopped();
         if (!text.contains("#EXTM3U")) throw new IOException("not a playlist");
         List<Variant> vs = KtHlsRs.variants(text, base, rust);
         if (!vs.isEmpty()) {
@@ -76,7 +80,7 @@ final class KtHls {
             List<String> groups = audioGroups(text); int at = vs.indexOf(pick);
             if (at >= 0 && groups.size() == vs.size() && separateAudio(text, groups.get(at))) throw new IOException("hls: the sound is a separate audio rendition");
             progress.on(0, 0, 0, "variant " + (pick.height > 0 ? pick.height + "p" : pick.bandwidth / 1000 + " kb/s"));
-            base = new URL(pick.url); text = textOf(pick.url, opener);
+            text = ask.text(pick.url, end); base = end[0]; if (text == null) return stopped();
         }
         Playlist pl = KtHlsRs.media(text, base, rust);
         // (Init sections that change mid-stream would join pieces of one encoding to the head of another: refused.)
@@ -93,24 +97,26 @@ final class KtHls {
         List<Future<?>> fs = new ArrayList<>();
         final boolean fmp4 = pl.map != null;
         try {
-            if (pl.map != null) { File m = new File(work, "init.mp4"); if (!m.exists() || m.length() == 0) { fetchTo(pl.map, pl.mapRange, m, opener, cancelled); } }
+            if (pl.map != null) { File m = new File(work, "init.mp4"); if (!m.exists() || m.length() == 0) { File t = new File(work, "init.tmp"); if (ask.file(pl.map, pl.mapRange, t) && !t.renameTo(m)) throw new IOException("init"); } }
             for (int i = 0; i < n; i++) {
                 final int idx = i; final Piece p = pl.pieces.get(i);
                 if (new File(marks, idx + ".ok").exists()) continue;
                 fs.add(pool.submit(() -> {
                     if (cancelled.get()) return null;
                     File f = piece(marks, idx); File tmp = new File(marks, idx + ".tmp");
+                    // (A piece that came but could not be read — cut short, its key not there — fetched again, a few times.)
                     IOException last = null;
-                    for (int attempt = 0; attempt < 4 && !cancelled.get(); attempt++) {
+                    for (int attempt = 0; attempt < 3 && !cancelled.get(); attempt++) {
+                        if (!ask.file(p.url, p.byteRange, tmp)) return null;
                         try {
-                            fetchTo(p.url, p.byteRange, tmp, opener, cancelled);
                             byte[] data = readAll(tmp);
-                            if (p.keyUrl != null) { byte[] key = keys.computeIfAbsent(p.keyUrl, k -> { try { return bytesOf(k, opener); } catch (IOException e) { return null; } }); if (key == null) throw new IOException("key"); data = decrypt(data, key, p.iv != null ? p.iv : ivOf(p.seq)); }
+                            if (p.keyUrl != null) { byte[] key; try { key = keys.computeIfAbsent(p.keyUrl, k -> { try { return ask.bytes(k, null); } catch (IOException e) { throw new java.io.UncheckedIOException(e); } }); } catch (java.io.UncheckedIOException e) { throw e.getCause(); } if (key == null) return null; data = decrypt(data, key, p.iv != null ? p.iv : ivOf(p.seq)); }
                             if (!fmp4) data = uncover(data);
                             try (FileOutputStream o = new FileOutputStream(f)) { o.write(data); }
                             tmp.delete(); new File(marks, idx + ".ok").createNewFile();
                             bytes.addAndGet(data.length); progress.on(doneN.incrementAndGet(), n, bytes.get(), "pieces"); return null;
-                        } catch (IOException e) { last = e; try { Thread.sleep(600L * (attempt + 1)); } catch (InterruptedException ie) { return null; } }
+                        } catch (KrDownloader.Status e) { throw e; }
+                        catch (IOException e) { last = e; }
                     }
                     if (last != null && !cancelled.get()) throw last; return null;
                 }));
@@ -204,19 +210,57 @@ final class KtHls {
         return d;
     }
     private static File piece(File marks, int i) { return new File(marks, String.format(Locale.US, "%06d.bin", i)); }
-    private static void fetchTo(String url, long[] range, File to, KrDownloader.Opener opener, AtomicBoolean cancelled) throws IOException {
-        HttpURLConnection c = opener.open(new URL(url));
-        if (range != null) c.setRequestProperty("Range", "bytes=" + range[0] + "-" + (range[0] + range[1] - 1));
-        c.setConnectTimeout(20000); c.setReadTimeout(30000);
-        int code = c.getResponseCode(); if (code >= 400) { c.disconnect(); throw new KrDownloader.Status(code); }
-        try (InputStream in = c.getInputStream(); OutputStream o = new java.io.BufferedOutputStream(new FileOutputStream(to), 1 << 16)) { byte[] b = new byte[1 << 15]; int n; while ((n = in.read(b)) > 0) { if (cancelled.get()) throw new IOException("cancelled"); o.write(b, 0, n); } }
-        finally { c.disconnect(); }
-    }
-    private static String textOf(String url, KrDownloader.Opener opener) throws IOException { return new String(bytesOf(url, opener), StandardCharsets.UTF_8); }
-    private static byte[] bytesOf(String url, KrDownloader.Opener opener) throws IOException {
-        HttpURLConnection c = opener.open(new URL(url)); c.setConnectTimeout(20000); c.setReadTimeout(30000);
-        int code = c.getResponseCode(); if (code >= 400) { c.disconnect(); throw new KrDownloader.Status(code); }
-        try (InputStream in = c.getInputStream()) { return readAll(in); } finally { c.disconnect(); }
+    private static Result stopped() { return new Result(); }
+
+    /** The run's requests: redirects followed (the engine's opener leaves them to its caller — a playlist or a piece that
+     *  answered «302» was kept as it was, empty), and tried again: up to TRIES times when the connection fails on the way,
+     *  up to BUSY_TRIES when the server is busy (429, 503, 502, 504) — its Retry-After heeded, at most two minutes, and by
+     *  every piece at once: one answer of «too many requests» is about all of them. */
+    static final class Asker {
+        static final int TRIES = 5, BUSY_TRIES = 8;
+        /** One second; the tests' is shorter. */ static volatile long unitMs = 1000;
+        private final KrDownloader.Opener opener; private final AtomicBoolean cancelled; private final AtomicLong busyUntil = new AtomicLong();
+        Asker(KrDownloader.Opener op, AtomicBoolean c) { opener = u -> { HttpURLConnection h = op.open(u); h.setConnectTimeout(20000); h.setReadTimeout(30000); return h; }; cancelled = c; }
+
+        private interface Take<T> { T from(HttpURLConnection c, int code) throws IOException; }
+        /** Null: cancelled meanwhile. */
+        private <T> T ask(String url, long[] range, URL[] at, Take<T> take) throws IOException {
+            String part = range == null ? null : "bytes=" + range[0] + "-" + (range[0] + range[1] - 1); int failed = 0, busy = 0;
+            for (;;) {
+                if (!waitFor(busyUntil.get())) return null;
+                HttpURLConnection c = null; long wait;
+                try {
+                    c = KrDownloader.follow(new URL(url), opener, part, at, null); int code = c.getResponseCode();
+                    if (code >= 200 && code < 300) return take.from(c, code);
+                    // (A piece refused once is often there the next moment; a playlist refused is refused.)
+                    if (!KrDownloader.transientCode(code)) { if (at != null && code < 500 || ++failed >= TRIES - 1) throw new KrDownloader.Status(code); if (!waitFor(System.currentTimeMillis() + 600 * unitMs / 1000 * failed)) return null; continue; }
+                    if (++busy >= BUSY_TRIES) throw new KrDownloader.Status(code);
+                    wait = Math.min(120 * unitMs, KrDownloader.retryAfterMs(c) * unitMs / 1000); if (wait <= 0) wait = Math.min(30 * unitMs, unitMs << Math.min(busy, 5));
+                    long until = System.currentTimeMillis() + wait; busyUntil.accumulateAndGet(until, Math::max); continue;
+                } catch (KrDownloader.Status e) { throw e; }
+                catch (IOException e) { if (cancelled.get()) return null; if (!KrDownloader.transientError(e) || ++failed >= TRIES) throw e; wait = Math.min(15 * unitMs, unitMs << (failed - 1)); }
+                finally { if (c != null) c.disconnect(); }
+                if (!waitFor(System.currentTimeMillis() + wait)) return null;
+            }
+        }
+        private boolean waitFor(long until) {
+            while (!cancelled.get()) { long left = until - System.currentTimeMillis(); if (left <= 0) return true; try { Thread.sleep(Math.min(200, left)); } catch (InterruptedException e) { return false; } }
+            return false;
+        }
+        byte[] bytes(String url, URL[] at) throws IOException { return ask(url, null, at, (c, code) -> { try (InputStream in = c.getInputStream()) { return readAll(in); } }); }
+        String text(String url, URL[] at) throws IOException { byte[] b = bytes(url, at); return b == null ? null : new String(b, StandardCharsets.UTF_8); }
+        /** The address's bytes — those of `range` alone, also when the server sends the whole file for it — into `to`; false: cancelled. */
+        boolean file(String url, long[] range, File to) throws IOException {
+            Boolean ok = ask(url, range, null, (c, code) -> {
+                long skip = range != null && code != 206 ? range[0] : 0, left = range == null ? Long.MAX_VALUE : range[1];
+                try (InputStream in = c.getInputStream(); OutputStream o = new java.io.BufferedOutputStream(new FileOutputStream(to), 1 << 16)) {
+                    byte[] b = new byte[1 << 15]; int n;
+                    while (left > 0 && (n = in.read(b, 0, (int) Math.min(b.length, skip > 0 ? skip : left))) > 0) { if (cancelled.get()) return false; if (skip > 0) { skip -= n; continue; } o.write(b, 0, n); left -= n; }
+                }
+                return true;
+            });
+            return Boolean.TRUE.equals(ok);
+        }
     }
     private static byte[] readAll(InputStream in) throws IOException { ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[1 << 15]; int n; while ((n = in.read(buf)) > 0) b.write(buf, 0, n); return b.toByteArray(); }
     private static byte[] readAll(File f) throws IOException { try (RandomAccessFile r = new RandomAccessFile(f, "r")) { byte[] b = new byte[(int) r.length()]; r.readFully(b); return b; } }

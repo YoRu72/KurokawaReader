@@ -162,6 +162,7 @@
     writeTempBytes: function (o) { return call('kt_write_temp_bytes', { o: obj(o) }); },
     tempUsage: function () { return call('kt_temp_usage', {}); },
     tempClear: function () { return call('kt_temp_clear', {}); },
+    tempDrop: function (p) { return call('kt_temp_drop', { p: str(p) }); },
     // (A font taken out of the app: its copy in mpv's fonts folder — fontseed.rs remove_copy.)
     mpvFontRemove: function (name) { return call('kt_mpv_font_remove', { name: name }); },
     removeFile: function (p) { return call('kt_remove_file', { p: str(p) }); },
@@ -269,9 +270,11 @@
        { hits, total, micros } | { cancelled } | { idle } —; a folder chosen or forgotten — fileSearchAdd({ path }) →
        { ok } | { ok: false, reason, other }, fileSearchRemove({ path }) —; a folder inside one left out —
        fileSearchExclude({ root, path, remove }) —; fileSearchRebuild(), fileSearchForget() (the index removed),
-       fileSearchPause({ paused, pauseOnBattery }) → the state. Nothing is sent anywhere. */
+       fileSearchPause({ paused, pauseOnBattery }) → the state; folder sizes and what takes the room, as the phone
+       is asked — filesIndex({ what, args }) → { text } —. Nothing is sent anywhere. */
     fileSearchStatus: function () { return call('kt_fsearch_status'); },
     fileSearch: function (o) { return call('kt_fsearch_query', { o: obj(o) }); },
+    filesIndex: function (o) { return call('kt_fsearch_ask', { o: obj(o) }); },
     fileSearchAdd: function (o) { return call('kt_fsearch_add', { o: obj(o) }); },
     fileSearchRemove: function (o) { return call('kt_fsearch_remove', { o: obj(o) }); },
     fileSearchExclude: function (o) { return call('kt_fsearch_exclude', { o: obj(o) }); },
@@ -292,6 +295,8 @@
     /* the last run's panic report, once, and whether it ended without a normal exit: lastCrash() → { text, unclean } */
     lastCrash: function () { return call('kt_last_crash'); },
     clipboardText: function () { return call('kt_clipboard_text'); },
+    /* a file on the clipboard, to be pasted as a file (src-tauri/src/copyfile.rs) */
+    copyFile: function (p) { return call('kt_copy_file', { p: str(p) }); },
 
     /* the window's own title bar (src-tauri/src/titlebar.rs, the Reader's): titleBar(o) — o.own asks for the app's own
        bar (true) or the system's frame (false), o.act works the window (minimize, maximize — or restore —, close,
@@ -365,6 +370,10 @@
     extPlayerStart: function (o) { return call('kt_ext_player_start', { o: obj(o) }); },
     extPlayerStatus: function (o) { return call('kt_ext_player_status', { o: obj(o) }); },
     extPlayerStop: function (o) { return call('kt_ext_player_stop', { o: obj(o) }); },
+    /* casting to a television (src-tauri/src/castlink.rs over kt-core's cast/): cast({ m, o }), m the engine's own
+       method and o its arguments — cast.find({ again, ms }) → { searching, devices }, cast.load({ device, url, … }), cast.play, cast.pause,
+       cast.seek({ to }), cast.volume({ to }), cast.sub({ i }), cast.stop, cast.status → { open, item, state, pos, … }. */
+    cast: function (o) { return call('kt_cast', { o: obj(o) }); },
     /* stage P6 (src-tauri/src/desktop.rs, rules in desklogic.rs): the computer's side of the downloads — desktopPrefs(o)
        → the choices in force (keepAwake, whenDone, notifyDone, tray, hotkeys; this shell also takes o.labels, the
        interface's words for the tray's menu and a Mac's menu bar, and answers hotkeyErrors { mode: why } for a hotkey
@@ -388,17 +397,29 @@
       }
       return off;
     },
+    /* the app's notices (src-tauri/src/notices.rs): show(batch), gone(ids), words(the language's and the choices); what is
+       pressed: take() what came before the page listened, then onAct(cb) ({ id, act, at }) each. */
+    notes: {
+      show: function (b) { return call('kt_note_show', { b: obj(b) }); },
+      gone: function (ids) { return call('kt_note_gone', { ids: Array.isArray(ids) ? ids : [] }); },
+      words: function (o) { return call('kt_note_words', { o: obj(o) }); },
+      take: function () { return call('kt_note_take'); },
+      onAct: function (cb) { return subscribe('kt:note', cb); }
+    },
     /* stage P6 (src-tauri/src/sitewin.rs): captureUrl({ url, marker, title }) → the first address carrying the marker,
        or null when the window is closed first; siteWindow({ url, title }) → false unless https, else true once closed. */
     captureUrl: function (o) { return call('kt_capture_url', { o: obj(o) }); },
     siteWindow: function (o) { return call('kt_site_window', { o: obj(o) }); },
-    /* stage P7 (src-tauri/src/browser.rs): browse({ url }) → true, the in-app browser; onBrowser(cb) — what it hands the
+    /* stage P7 (src-tauri/src/browser.rs): browse({ url, words, look }) → true, the in-app browser (its bar in these
+       words and colours); browserData({ op, … }) → { sites, adblock, bookmarks, history }, what it keeps (browserstore.rs); onBrowser(cb) — what it hands the
        app: { kind: 'download', url, name, referer, ua, cookie } (a file or a magnet), { kind: 'links', url, title, links,
-       ua } (Grab). */
+       ua } (Grab), { kind: 'sites' } (its menu's «Choices for sites»). */
     browse: function (o) { return call('kt_browse', { o: obj(o) }); },
+    browserData: function (o) { return call('kt_browser_data', { o: obj(o) }); },
     onBrowser: function (cb) { return subscribe('kt:browser', cb); },
-    /* stage P8 (src-tauri/src/lanshare.rs, rules in lanlogic.rs): shareWifi({ paths, names }) → { url, files };
-       shareWifiStop(); shareWifiStatus() → { running, url, sent, hits }; localApi({ on, token, port }) → { on, token,
+    /* stage P8 (src-tauri/src/lanshare.rs, rules in lanlogic.rs; the Wi-Fi share: wifisend.rs, sharelogic.rs):
+       shareWifi({ paths, names, page, units, into } | { paths, names, add } | { upload }) → as shareWifiStatus() →
+       { running, url, sent, hits, files, … } (src/downloads/wifishare.ts); shareWifiStop(); localApi({ on, token, port }) → { on, token,
        port }; avScan({ cfg, file }) → { result, detail, scanner }; avAvailable() → { defender, clamav, platform }. */
     shareWifi: function (o) { return call('kt_share_wifi', { o: obj(o) }); },
     shareWifiStop: function () { return call('kt_share_wifi_stop'); },
@@ -424,14 +445,17 @@
        ffprobe's JSON; the ffmpeg pack (kt:packProgress). (videoUrl / audioUrl — the transcode stream and the sound
        track — are stage P4's above: one server, streamproxy.rs, with P5's ffmpeg and encoder rules.) A video
        download is kt_add with o.video, and its task comes in kt:tasks with the others. */
-    videoInfo: function (o) { return call('kt_video_info', { o: obj(o) }); },
+    // (Text, so that the languages keep the order yt-dlp gives them in: vtools.rs info.)
+    videoInfo: function (o) { return call('kt_video_info', { o: obj(o) }).then(function (r) { return typeof r === 'string' ? JSON.parse(r) : r; }); },
     videoCookies: function (o) { return call('kt_video_cookies', { o: obj(o) }); },
     videoReady: function () { return call('kt_video_ready'); },
     isVideoHost: function (u) { return call('kt_is_video_host', { u: str(u) }); },
     videoVersion: function () { return call('kt_video_version'); },
     videoRollback: function () { return call('kt_video_rollback'); },
-    videoUpdate: function () { return call('kt_video_update'); },
+    videoUpdate: function (o) { return call('kt_video_update', { o: obj(o) }); },
     videoBinary: function (o) { return call('kt_video_binary', { o: obj(o) }); },
+    videoArchive: function (o) { return call('kt_video_archive', { o: obj(o) }); },
+    videoSubs: function (o) { return call('kt_video_subs', { o: obj(o) }); },
     galleryList: function (o) { return call('kt_gallery_list', { o: obj(o) }); },
     galleryReady: function () { return call('kt_gallery_ready'); },
     ffmpegAvailable: function () { return call('kt_ffmpeg_available'); },
@@ -451,6 +475,19 @@
     gifAddon: function (o) { return call('kt_gif_addon', { o: obj(o) }); },
     gifAddonCancel: function (id) { return call('kt_gif_addon_cancel', { id: str(id) }); },
     gifAddonStatus: function () { return call('kt_gif_addon_status', {}); },
+    /* The Manga section's engine (src-tauri/src/manga.rs): mangaStart({ ua, version, code, adult, again? }) → { port, key };
+       mangaPage({ url, ua, line, waits, top }) → { passed, on? } once the site's window is closed. */
+    mangaStart: function (o) { return call('kt_manga_start', { o: obj(o) }); },
+    mangaStop: function (o) { return call('kt_manga_stop', { o: obj(o) }); },
+    mangaPage: function (o) { return call('kt_manga_page', { o: obj(o) }); },
+    mangaPageClose: function () { return call('kt_manga_page_close'); },
+    // (Its downloads, src-tauri/src/mangajobs.rs: src/manga/jobsNative.ts says what each means.)
+    mangaJobAdd: function (o) { return call('kt_manga_job_add', { o: obj(o) }); },
+    mangaJobPause: function (o) { return call('kt_manga_job_pause', { o: obj(o) }); },
+    mangaJobResume: function (o) { return call('kt_manga_job_resume', { o: obj(o) }); },
+    mangaJobRemove: function (o) { return call('kt_manga_job_remove', { o: obj(o) }); },
+    mangaJobList: function () { return call('kt_manga_job_list'); },
+    onMangaJob: function (cb) { return subscribe('kt:mangaJob', cb); },
     packStatus: function () { return call('kt_pack_status'); },
     packInstall: function (o) { return call('kt_pack_install', { o: obj(o) }); },
     packCancel: function (n) { return call('kt_pack_cancel', { n: str(n) }); },
@@ -496,6 +533,8 @@
     playbar: function (o) { return call('kt_playbar', { o: obj(o) }); },
     playbarArt: function (o) { return call('kt_playbar_art', { o: obj(o) }); },
     onPlaybar: function (cb) { return subscribe('kt:playbar', cb); },
+    /* The taskbar button's own menu (jumplist.rs, Windows): jumpList({ groups: [{ title, items: [{ title, sub?, link }] }] }) → { on }. */
+    jumpList: function (o) { return call('kt_jump_list', { o: obj(o) }); },
     discord: function (o) { return call('kt_discord', { o: obj(o) }); },
     onSubpopReady: function (cb) { return subscribe('kt:subpopReady', cb); },
     onSubpopClosed: function (cb) { return subscribe('kt:subpopClosed', cb); },

@@ -5,7 +5,7 @@ import { h, icon, toast, openSheet } from '../ui/dom';
 import { t, formatBytes, localDigits } from '../i18n';
 import type { Engine, TorrentDetail } from '../engine/types';
 
-const rate = (b: number) => `${formatBytes(b)}/s`;
+const rate = (b: number) => t('perSecond', { n: formatBytes(b) });
 export function swarmCard(id: string, eng: Engine): { el: HTMLElement; dispose: () => void } | null {
   if (!eng.torrentDetail) return null;
   const head = h('div', { class: 'swarm-head' }); const peers = h('div', { class: 'swarm-list' }); const trackers = h('div', { class: 'swarm-list' });

@@ -10,22 +10,25 @@ import * as F from '../tv/feed';
 import * as cm from '../tv/cinemeta';
 import * as lib from '../tv/library';
 import { openTmdb } from './tvTmdb';
-import { tvGenreName } from './tvDiscover';
+import { tagChip, tvWords } from './tagTap';
 import type { PageArgs } from './tvPerson';
 
 /** The queue's titles: new ones only, the profile's taste first among them, each title once. */
 export function queueOf(pools: T.TmdbCard[][], voted: Record<string, unknown>, a: F.Affinity): T.TmdbCard[] {
   const seen = new Set<string>(); const all: T.TmdbCard[] = [];
   for (const p of pools) for (const c of p) { const k = `${c.kind}:${c.id}`; if (seen.has(k) || voted[k] || !c.backdrop) continue; seen.add(k); all.push(c); }
-  return F.rankByTaste(all, a);
+  return F.rankByTaste(F.genresKept(all), a);
 }
 export async function queuePage(o: PageArgs): Promise<() => void> {
   if (!T.tmdbKey()) { o.body.replaceChildren(h('p', { class: 'empty small' }, t('tmNeedKey'))); return () => undefined; }
   const ups = Object.entries(F.votes()).filter(([, v]) => v === 'up').slice(-3).map(([k]) => { const [kind, id] = k.split(':'); return { kind: kind as T.TmdbKind, id: Number(id) }; });
+  let why: unknown; const none = (e: unknown): T.TmdbCard[] => { why = e; return []; };
   const pools = await Promise.all([
-    ...ups.map((u) => T.recommendations(u.kind, u.id).catch(() => [])),
-    T.trending('all', 'week').catch(() => []), T.discover('movie', { sort_by: 'popularity.desc', 'vote_count.gte': '300' }).catch(() => []), T.discover('tv', { sort_by: 'popularity.desc', 'vote_count.gte': '150' }).catch(() => []),
+    ...ups.map((u) => T.recommendations(u.kind, u.id).catch(none)),
+    T.trending('all', 'week').catch(none), T.discover('movie', { sort_by: 'popularity.desc', 'vote_count.gte': '300' }).catch(none), T.discover('tv', { sort_by: 'popularity.desc', 'vote_count.gte': '150' }).catch(none),
   ]);
+  // (Nothing came at all: why, not «you have seen it all».)
+  if (why && pools.every((x) => !x.length)) throw why;
   if (!o.live()) return () => undefined;
   const list = queueOf(pools, F.votes(), F.buildAffinity(F.events())); let at = 0; let tally = 0;
   const stage = h('div', { class: 'tm-q-stage' }); const left = h('p', { class: 'src tm-q-left' });
@@ -45,7 +48,7 @@ export async function queuePage(o: PageArgs): Promise<() => void> {
     const c = list[at];
     left.textContent = c ? t('tmQueueLeft', { n: localDigits(list.length - at), v: localDigits(tally) }) : '';
     if (!c) { stage.replaceChildren(h('div', { class: 'tm-q-done' }, icon('check'), h('p', null, t('tmQueueDone')))); return; }
-    const genres = c.genres.map((g) => F.GENRE_NAME[g]).filter(Boolean).map((g) => h('span', { class: 'chip small' }, tvGenreName(g)));
+    const genres = tvWords(c.genres.map((g) => F.GENRE_NAME[g]).filter(Boolean), c.kind === 'movie' ? 'movie' : 'series', false).map((w) => tagChip(w));
     const card = h('article', { class: 'tm-q-card', 'data-key': `${c.kind}:${c.id}` },
       h('div', { class: 'tm-q-pic' }, h('img', { src: c.backdrop!, alt: '' }), h('span', { class: 'tm-q-shade' })),
       h('div', { class: 'tm-q-text' },

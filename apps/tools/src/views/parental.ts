@@ -1,6 +1,7 @@
 // Parental controls of a profile (Settings → Library → a profile's Edit → Parental controls): a parent PIN, the places
-// of the bar hidden until it is entered, a daily watch-time limit; the page shown at a locked place; the lock over the
-// player once the day's time is used up (attachCurfew: the player's own hook).
+// of the bar hidden until it is entered, a daily limit of watching and of reading manga; the page shown at a locked
+// place; the lock once the day's time is used up (attachCurfew: the player's own hook, attachTime: any reader's).
+import { pushLayer } from '../ui/backstack';
 import { h, icon, openSheet, toast } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { getSettings } from '../settings';
@@ -8,6 +9,7 @@ import { navPlacesAll } from '../ui/navPlaces';
 import * as P from '../library/profiles';
 import * as Pa from '../library/parental';
 import { back } from '../router';
+import { hasManga } from '../anime/mangaIn';
 
 const nameOf = (p: P.Profile): string => p.name || t('profileN', { n: localDigits(P.profiles().indexOf(p) + 1 || 1) });
 const pad = (p: P.Profile, mode: 'check' | 'set', title?: string) => import('./profilesUi').then((m) => m.pinPad(p, mode, mode === 'check' ? { check: (pin) => Pa.checkParentPin(p.id, pin), wait: () => Pa.waitFor(p.id), title: title ?? t('parentPinEnter') } : { title: title ?? t('parentPinNew') }));
@@ -30,7 +32,7 @@ export async function parentalSheet(id: string, changed?: () => void): Promise<v
     sh.body.replaceChildren(
       h('h4', { class: 'par-h' }, t('parentalPlaces')), h('p', { class: 'hint' }, t('parentalPlacesHint')),
       ...places.map(([pid, , key]) => sw(tabs.has(pid), t(key as 'navTv'), (on) => { if (on) tabs.add(pid); else tabs.delete(pid); Pa.setTabs(id, [...tabs]); changed?.(); }, `par-place-${pid}`)),
-      h('h4', { class: 'par-h' }, t('parentalLimit')), h('p', { class: 'hint' }, t('parentalLimitHint')),
+      h('h4', { class: 'par-h' }, t('parentalLimit')), h('p', { class: 'hint' }, t(hasManga() ? 'parentalLimitRead' : 'parentalLimitHint')),
       h('div', { class: 'chip-row wrap par-limits' }, ...Pa.LIMITS.map((m) => h('button', { type: 'button', class: 'chip' + ((r.limit ?? 0) === m ? ' on' : ''), 'aria-pressed': String((r.limit ?? 0) === m), dataset: { min: String(m) }, onclick: () => { Pa.setLimit(id, m); draw(); changed?.(); } }, m ? t('parentalMinutes', { n: localDigits(m) }) : t('parentalNoLimit')))),
       ...(r.limit ? [h('p', { class: 'src par-today' }, t('parentalToday', { used: localDigits(used), left: left === null ? '–' : localDigits(left) }))] : []),
       h('div', { class: 'row-actions wrap par-actions' },
@@ -57,16 +59,15 @@ export function curfewLock(): void {
   const el = h('div', { class: 'curfew-lock', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': t('curfewTitle') },
     h('div', { class: 'curfew-box' }, h('span', { class: 'curfew-ic' }, icon('timer')), h('h2', null, t('curfewTitle')), h('p', null, t('curfewText', { name: `⁨${nameOf(p)}⁩` })),
       h('div', { class: 'row-actions wrap' },
-        h('button', { type: 'button', class: 'btn primary curfew-pin', onclick: async () => { if (!(await pad(p, 'check'))) return; Pa.unlockToday(p.id); el.remove(); toast(t('curfewUnlocked')); } }, icon('key'), t('parentPinEnterBtn')),
+        h('button', { type: 'button', class: 'btn primary curfew-pin', onclick: async () => { if (!(await pad(p, 'check'))) return; Pa.unlockToday(p.id); close(); toast(t('curfewUnlocked')); } }, icon('key'), t('parentPinEnterBtn')),
         P.profiles().length > 1 ? h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('./profilesUi').then((m) => m.chooser()) }, icon('swap'), t('profileSwitch')) : null,
-        h('button', { type: 'button', class: 'btn text curfew-ok', onclick: () => el.remove() }, t('close')))));
+        h('button', { type: 'button', class: 'btn text curfew-ok', onclick: () => close() }, t('close')))));
+  const unLayer = pushLayer({ kind: 'overlay', name: 'time is up', back: () => { close(); return true; }, on: () => el.isConnected });
+  function close(): void { unLayer(); el.remove(); }
   document.body.append(el); requestAnimationFrame(() => el.querySelector<HTMLElement>('.curfew-pin')?.focus());
 }
 
 /** The player's hook: each second a video plays is counted; once the limit is reached the player closes and the lock shows. */
-export function attachCurfew(video: HTMLVideoElement, close: () => void): { close(): void } {
-  const id = P.activeId(); if (!Pa.ruleOf(id)?.limit) return { close() { /* none */ } };
-  if (Pa.timeUp(id)) { setTimeout(() => { close(); curfewLock(); }, 0); return { close() { /* none */ } }; }
-  const timer = window.setInterval(() => { if (video.paused || video.ended) return; if (Pa.addPlay(id, 1)) { window.clearInterval(timer); close(); curfewLock(); } }, 1000);
-  return { close: () => window.clearInterval(timer) };
-}
+export const attachCurfew = (video: HTMLVideoElement, close: () => void): { close(): void } => attachTime(() => !video.paused && !video.ended, close);
+/** The same for whatever else takes the day's time: `runs` says each second whether it does just now. */
+export const attachTime = (runs: () => boolean, close: () => void): { close(): void } => ({ close: Pa.countTime(P.activeId(), runs, () => { close(); curfewLock(); }) });

@@ -5,7 +5,8 @@
 import { h, icon, iconButton, openSheet, toast } from '../ui/dom';
 import { pushLayer } from '../ui/backstack';
 import { t, localDigits } from '../i18n';
-import { offerUndo, confirmSheet } from '../ui/undo';
+import { offerUndo } from '../ui/undo';
+import { confirmSheet } from '../ui/askFirst';
 import * as P from '../library/profiles';
 import type { Profile } from '../library/profiles';
 
@@ -36,7 +37,7 @@ async function choose(p: Profile, done: () => void): Promise<void> {
 export function chooser(o: { start?: boolean } = {}): void {
   if (o.start) { let m: string | null = null; try { m = sessionStorage.getItem(CHOSEN); sessionStorage.removeItem(CHOSEN); } catch { /* none */ } if (m && m === P.activeId()) return; }
   document.querySelector('.prof-chooser')?.remove();
-  const close = () => { el.remove(); window.removeEventListener('keydown', esc, true); };
+  const close = () => { unLayer(); el.remove(); window.removeEventListener('keydown', esc, true); };
   const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !o.start && !document.querySelector('.prof-pin, .sheet')) { e.preventDefault(); close(); } };
   const cards = h('div', { class: 'prof-cards', role: 'list' });
   const draw = () => cards.replaceChildren(...P.profiles().map((p) => h('button', { type: 'button', class: 'prof-card' + (p.id === P.activeId() ? ' on' : ''), role: 'listitem', 'data-prof': p.id, 'aria-current': p.id === P.activeId() ? 'true' : null, onclick: () => void choose(p, close) },
@@ -46,6 +47,8 @@ export function chooser(o: { start?: boolean } = {}): void {
     h('h2', { class: 'prof-title' }, t('profileWho')), cards,
     h('button', { type: 'button', class: 'btn tonal prof-manage', onclick: () => manageSheet(draw) }, icon('pen'), t('profileManage')));
   if (!o.start) el.querySelector('.icon-btn')?.classList.add('prof-x');
+  // (At the start a profile must be chosen — each may have a PIN —: Back stays on it, and leaves the app on a second press.)
+  const unLayer = pushLayer({ kind: 'overlay', name: 'who is watching', back: () => { if (o.start) return 'end'; close(); return true; }, on: () => el.isConnected });
   document.body.append(el); window.addEventListener('keydown', esc, true); draw();
   requestAnimationFrame(() => el.querySelector<HTMLElement>('.prof-card.on, .prof-card')?.focus());
 }
@@ -116,7 +119,7 @@ export function manageSheet(changed?: () => void): void {
   const file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: async (e: Event) => {
     const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
     const r = P.importProfile(f.size > P.PROFILE_FILE_MAX ? 'x'.repeat(P.PROFILE_FILE_MAX + 1) : await f.text());
-    if (!r.ok) { toast(t(r.why === 'full' ? 'profileMax' : 'profileImportBad', { n: localDigits(P.MAX_PROFILES) }), 'error', 5000); return; }
+    if (!r.ok) { toast(t(r.why === 'full' ? 'profileMax' : r.why === 'room' ? 'bgErrStore' : 'profileImportBad', { n: localDigits(P.MAX_PROFILES) }), 'error', 5000); return; }
     after(); toast(t('profileImported', { name: wrap(nameOf(r.profile)) }));
   } }) as HTMLInputElement;
   const exp = async () => { const { saveText } = await import('../native'); await saveText(`profile-${new Date().toISOString().slice(0, 10)}.json`, P.exportProfile(P.activeId()), 'application/json'); };

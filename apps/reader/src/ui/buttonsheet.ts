@@ -77,7 +77,7 @@ function editorFor(kind: Kind, redraw: () => void): HTMLElement[] {
     preview.dataset.at = at === 'auto' ? (kind === 'pdf' ? 'end' : document.documentElement.classList.contains('pc') ? 'inline' : 'bottom') : at;
     preview.dataset.look = look;
     preview.replaceChildren(
-      h('div', { class: 'pv-top' }, h('span', { class: 'pv-ic fixed' }, icon('back')), ...idsAt(cur, 'topStart').map(ic), h('span', { class: 'pv-title' }), ...idsAt(cur, 'topEnd').map(ic), moreOnBar ? null : h('span', { class: 'pv-ic fixed' }, icon('more'))),
+      h('div', { class: 'pv-top' }, h('span', { class: 'pv-ic fixed', 'data-icon': 'back' }, icon('back')), ...idsAt(cur, 'topStart').map(ic), h('span', { class: 'pv-title' }), ...idsAt(cur, 'topEnd').map(ic), moreOnBar ? null : h('span', { class: 'pv-ic fixed' }, icon('more'))),
       h('div', { class: 'pv-lines' }, ...Array.from({ length: 7 }, () => h('i'))),
       ...(barIds.length || moreOnBar ? [h('div', { class: 'pv-bar' }, ...barIds.map((id) => (id === 'pageNav' ? h('span', { class: 'pv-slider' }) : ic(id))), moreOnBar ? h('span', { class: 'pv-ic fixed' }, icon('more')) : null)] : []));
   };
@@ -85,7 +85,7 @@ function editorFor(kind: Kind, redraw: () => void): HTMLElement[] {
 
   // Where the toolbar stands and how it looks.
   const seg = <T extends string>(items: [T, string][], value: T, pick: (v: T) => void, label: string) => h('div', { class: 'field' }, h('span', { class: 'label' }, label),
-    h('div', { class: 'segmented', role: 'group', 'aria-label': label }, ...items.map(([id, l]) => h('button', { type: 'button', 'aria-pressed': String(value === id), dataset: { v: id }, onclick: () => { pick(id); redraw(); } }, l))));
+    h('div', { class: items.length > 4 ? 'segmented pills' : 'segmented', role: 'group', 'aria-label': label }, ...items.map(([id, l]) => h('button', { type: 'button', 'aria-pressed': String(value === id), dataset: { v: id }, onclick: () => { pick(id); redraw(); } }, l))));
   const ats: [BarAt, string][] = [['auto', t(kind === 'pdf' ? 'barAtOrientation' : 'barAtAuto')], ['bottom', t('posBottom')], ['top', t('posTop')], ['start', t('barAtStart')], ['end', t('barAtEnd')]];
   const where = kind === 'pdf'
     ? seg(ats, pdfBarAt(s), (v) => setPdfBarAt(v), t('pageBarPlace'))
@@ -101,10 +101,10 @@ function editorFor(kind: Kind, redraw: () => void): HTMLElement[] {
     allowed: (id, at) => { const a = actions.find((x) => x.id === id); return !a?.only || a.only.includes(at); },
     removable: (id) => isSep(id),
     fixed: (at) => [
-      ...(at === 'topStart' ? [{ icon: 'back', label: t('back'), note: t('fixedBack') }] : []),
-      ...(kind === 'flow' && at === 'bar' ? [{ icon: 'more', label: t('more'), note: t('fixedMoreToolbar') }] : []),
-      ...(kind === 'pdf' && at === 'topEnd' ? [{ icon: 'more', label: t('more'), note: t('fixedMoreTop') }] : []),
-      ...(at === 'more' ? [{ icon: 'settings', label: t('customiseButtons'), note: t('fixedCustomise') }] : []),
+      ...(at === 'topStart' ? [{ icon: 'back' as const, label: t('back'), note: t('fixedBack') }] : []),
+      ...(kind === 'flow' && at === 'bar' ? [{ icon: 'more' as const, label: t('more'), note: t('fixedMoreToolbar') }] : []),
+      ...(kind === 'pdf' && at === 'topEnd' ? [{ icon: 'more' as const, label: t('more'), note: t('fixedMoreTop') }] : []),
+      ...(at === 'more' ? [{ icon: 'settings' as const, label: t('customiseButtons'), note: t('fixedCustomise') }] : []),
       ...(kind === 'pdf' && at === 'bar' ? [] : []),
     ],
     extra: (at, add) => (kind === 'flow' && at === 'bar' ? h('button', { type: 'button', class: 'btn small outlined add-sep', onclick: () => { const used = new Set(normalizeButtons(getSettings()[key], kind).map((x) => x.id)); let n = ++seps; let id = n === 1 ? 'sep' : `sep${n}`; while (used.has(id)) { n = ++seps; id = `sep${n}`; } add(id); } }, icon('plus'), t('addSeparator')) : null),

@@ -1,0 +1,23 @@
+/* A show's or a film's pictures (views/showPictures.ts): a row of small ones of one height, each as wide as it is. */
+.sp-rail .dc-row { gap: 10px; align-items: stretch; }
+.sp-pic { flex: none; height: 148px; padding: 0; border: 0; border-radius: var(--sh-md, 12px); overflow: hidden; background: var(--md-surface-container-high); cursor: zoom-in; scroll-snap-align: start; }
+.sp-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sp-pic:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+html.pc .sp-pic { height: 176px; }
+html.pc .sp-pic:hover img { filter: brightness(1.08); }
+/* The cover, the banner and a poster open large */
+.sp-open { cursor: zoom-in; }
+button.anime-cover.sp-open { padding: 0; border: 0; font: inherit; }
+button.anime-cover.sp-open:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 3px; }
+.cover-box { position: relative; flex: none; }
+/* (The pen is 30 px to see and 48 to touch.) */
+button.cover-edit { padding: 0; border: 0; cursor: pointer; overflow: visible; }
+button.cover-edit::after { content: ''; position: absolute; inset: -9px; }
+button.cover-edit:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.al-char-sheet button.sp-face { padding: 0; border: 0; background: none; cursor: zoom-in; flex: none; border-radius: var(--sh-lg); line-height: 0; }
+.al-char-sheet button.sp-face:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 3px; }
+/* (The row's pictures and the next card do not touch.) */
+.anime-entry .sp-rail, .anime-entry .al-chars-rail { margin-bottom: 10px; }
+/* Wide pictures among them: the side buttons at the window's edges (the viewer puts them for tall ones) */
+.pv.sp-mixed .pv-arrow { left: auto; right: auto; margin: -28px 0; transform: none !important; }
+.pv.sp-mixed .pv-prev { inset-inline-start: 16px; } .pv.sp-mixed .pv-next { inset-inline-end: 16px; }

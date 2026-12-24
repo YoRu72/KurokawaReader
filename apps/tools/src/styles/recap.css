@@ -1,0 +1,14 @@
+/* «Where was I» (src/views/recap.ts; loaded with it). Theme colours only; logical sides for Arabic. */
+.rcp-card { display: grid; gap: 12px; }
+.rcp-head { display: flex; align-items: flex-start; gap: 8px; }
+.rcp-head .grow { flex: 1; min-width: 0; } .rcp-head h3 { margin: 0; }
+.rcp-head small { color: var(--md-on-surface-variant); font-size: 13px; }
+.rcp-head > button { flex: none; margin-block-start: -8px; margin-inline-end: -8px; }
+/* (The pictures in the order they were seen: from the reading side.) */
+.rcp-pics { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 6px; max-width: 720px; border-radius: 14px; overflow: hidden; }
+.rcp-pics img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--md-surface-container-highest); }
+.rcp-lines { display: grid; gap: 4px; padding-inline-start: 14px; border-inline-start: 3px solid var(--md-outline-variant); max-width: 72ch; }
+.rcp-lines p { margin: 0; line-height: 1.5; color: var(--md-on-surface-variant); text-align: -webkit-match-parent; text-align: match-parent; }
+.rcp-lines p:last-child { color: var(--md-on-surface); font-weight: 550; }
+.rcp-play { justify-self: start; margin-inline-start: -8px; } .rcp-play[hidden] { display: none; }
+html:not(.pc) .rcp-play { min-height: 48px; margin-block: -6px; }

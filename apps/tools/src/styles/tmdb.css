@@ -1,5 +1,5 @@
-/* The film and series database's extras (views/tvTmdb.ts and its pages): cast cards, the gallery and its full-size
-   view, where to watch, scores, the person and episode pages, Discover's rows for you and the discovery queue. */
+/* The film and series database's extras (views/tvTmdb.ts and its pages): cast cards,
+   where to watch, scores, the person and episode pages, Discover's rows for you and the discovery queue. */
 
 /* ---- people: a photo, the name, the part; sideways on a phone, the same row on a computer */
 .tm-people-row { display: flex; gap: 12px; overflow-x: auto; padding-block: 4px 8px; scroll-snap-type: x proximity; }
@@ -12,20 +12,6 @@
 .tm-prole { font-size: 12px; color: var(--md-on-surface-variant); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 html.pc .tm-person { width: 112px; }
 html.pc .tm-face { width: 96px; height: 96px; }
-
-/* ---- the gallery and the full-size view */
-.tm-gal-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
-.tm-gal-pic { flex: none; width: 200px; aspect-ratio: 16 / 9; border: 0; padding: 0; border-radius: var(--sh-md, 12px); overflow: hidden; background: var(--md-surface-container-high); cursor: zoom-in; }
-.tm-gal-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-html.pc .tm-gal-pic { width: 260px; }
-.tm-lightbox { position: fixed; inset: 0; z-index: 1000; background: rgb(0 0 0 / .92); display: grid; place-items: center; touch-action: pan-y; }
-.tm-lb-img { max-width: 100vw; max-height: 100vh; object-fit: contain; user-select: none; -webkit-user-drag: none; }
-.tm-lightbox .icon-btn { position: absolute; width: 48px; height: 48px; color: #fff; background: rgb(0 0 0 / .45); border-radius: 50%; }
-.tm-lb-close { top: max(12px, env(safe-area-inset-top)); inset-inline-end: 12px; }
-.tm-lb-prev { inset-inline-start: 12px; top: 50%; translate: 0 -50%; }
-.tm-lb-next { inset-inline-end: 12px; top: 50%; translate: 0 -50%; }
-[dir="rtl"] .tm-lb-prev svg, [dir="rtl"] .tm-lb-next svg { transform: scaleX(-1); }
-.tm-lb-count { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); inset-inline: 0; text-align: center; color: #fff; font-size: 14px; }
 
 /* ---- where to watch */
 .tm-where .card-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
@@ -43,9 +29,6 @@ html.pc .tm-gal-pic { width: 260px; }
 .tm-score.t-mid { background: color-mix(in srgb, var(--md-on-surface-variant) 22%, transparent); }
 .tm-score.t-poor { background: color-mix(in srgb, #d33b3b 26%, transparent); }
 
-/* ---- the episode order (arcs) */
-.tm-order { align-items: center; gap: 6px; margin-block: 4px; }
-.tm-order .label { margin: 0; margin-inline-end: 4px; }
 
 /* ---- a person's page */
 .tm-page { padding-bottom: 32px; }

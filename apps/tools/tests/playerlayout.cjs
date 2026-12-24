@@ -45,7 +45,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     // (The tools grid, then its «Player layout».)
     await p.evaluate(() => { document.querySelector('.kt-player')?.classList.remove('hide-ui'); document.querySelector('.kt-player.pcx [data-part="tools-grid"]')?.click(); });
     await p.waitForSelector('.sheet .kt-tool-grid', { timeout: 5000 });
-    await p.evaluate(() => [...document.querySelectorAll('.sheet .row-actions .btn')].pop()?.click());
+    await p.evaluate(() => document.querySelector('.sheet .kt-tools-layout')?.click());
     await p.waitForSelector('.kt-lyed', { timeout: 5000 }); await sleep(200);
   };
   const slotIds = (p, sel) => p.$$eval(`${sel} [data-drag-id]`, (els) => els.map((e) => e.dataset.dragId).join());

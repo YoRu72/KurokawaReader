@@ -34,7 +34,7 @@ export const PROGRESSIVE: Record<TrailerQuality, string> = {
   '1080p': '22/best[height<=1080][ext=mp4][vcodec!=none][acodec!=none]/18',
   best: '22/best[ext=mp4][vcodec!=none][acodec!=none]/18',
 };
-const HEIGHT: Record<TrailerQuality, number> = { '360p': 360, '720p': 720, '1080p': 1080, best: 0 };
+const HEIGHT: Record<TrailerQuality, number> = { '360p': 360, '720p': 720, '1080p': 1080, best: 1080 };   // («Best» of a trailer stays 1080p: a 4K one is hundreds of megabytes before it starts)
 
 /** yt-dlp's arguments: with ffmpeg the best picture up to that height joined with its sound (H.264 + AAC, MP4 — plays
  *  everywhere); without ffmpeg, or when joining failed once, one progressive MP4. Never a cover, tags or chapters. */

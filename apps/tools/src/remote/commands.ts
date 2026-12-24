@@ -2,6 +2,7 @@
 // what plays now as the phone sees it, a command from the phone checked and applied to the player, a video sent from
 // another device checked before it is opened, and the arrows of the phone's pad moving the focus on the computer's
 // screen to the nearest control that way. The shell (remote.rs) checks the action's name; every value is checked here.
+import { safeDecode } from '../safeDecode';
 
 /** The player as the remote drives it (host.ts makes one from the player's root). */
 export interface Handle {
@@ -62,7 +63,7 @@ export function cleanOpen(c: Record<string, unknown>): Sent | null {
   const url = typeof c.url === 'string' ? c.url.trim() : '';
   if (url.length > 8192 || !/^https?:\/\/[^\s/]+/i.test(url)) return null;
   try { new URL(url); } catch { return null; }
-  const name = (typeof c.name === 'string' && c.name.trim() ? c.name.trim() : decodeURIComponent(url.split(/[?#]/)[0].split('/').pop() || '') || 'video').slice(0, 300);
+  const name = (typeof c.name === 'string' && c.name.trim() ? c.name.trim() : safeDecode(url.split(/[?#]/)[0].split('/').pop() || '') || 'video').slice(0, 300);
   const at = num(c.at); const headers: Record<string, string> = {};
   if (c.headers && typeof c.headers === 'object') {
     for (const [k, v] of Object.entries(c.headers as Record<string, unknown>).slice(0, 16)) {

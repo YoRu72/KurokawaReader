@@ -12,6 +12,9 @@ export type Route =
 
 const listeners = new Set<(r: Route) => void>();
 
+/** (An address written by hand or cut short may hold a bare «%»: kept as it is, never an error at the start.) */
+const decoded = (s: string): string => { try { return decodeURIComponent(s); } catch { return s; } };
+
 export function parseRoute(hash = location.hash): Route {
   const path = hash.replace(/^#/, '') || '/';
   const m = /^\/read\/([^/?]+)/.exec(path);
@@ -23,7 +26,7 @@ export function parseRoute(hash = location.hash): Route {
   if (path.startsWith('/sources')) {
     const [p0, qs] = path.split('?'); const sp = new URLSearchParams(qs ?? '');
     const m = /^\/sources(?:\/([^/?]+))?(?:\/book\/([^/?]+))?/.exec(p0);
-    return { name: 'sources', src: m?.[1] || undefined, book: m?.[2] ? decodeURIComponent(m[2]) : undefined, q: sp.get('q') ?? undefined, shelf: sp.get('shelf') ?? undefined, tags: sp.get('tags') ? sp.get('tags')!.split('\u0001').filter(Boolean) : undefined, v: sp.get('v') ?? undefined };
+    return { name: 'sources', src: m?.[1] || undefined, book: m?.[2] ? decoded(m[2]) : undefined, q: sp.get('q') ?? undefined, shelf: sp.get('shelf') ?? undefined, tags: sp.get('tags') ? sp.get('tags')!.split('\u0001').filter(Boolean) : undefined, v: sp.get('v') ?? undefined };
   }
   if (path.startsWith('/catalog')) { const sp = new URLSearchParams(path.split('?')[1] ?? ''); return { name: 'catalog', url: sp.get('u') ?? undefined, q: sp.get('q') ?? undefined }; }
   return { name: 'library' };

@@ -176,12 +176,14 @@ async function clipTask(job: CaptureJob, c: Ctl, epId: string, segs: Segment[], 
         else if (spec.fast && canCopy(req)) req.copy = true;
         if (d?.burn) {
           const r = await d.burn({ id: runId, ...req, segments: g.map((s) => ({ a: s.a, b: s.b })), join: g.length > 1, assText: burnText || undefined, fonts: fontPaths, fallbackFont: fallback || undefined, fallbackFamily: fallbackFamily || undefined });
+          // (Cancelled while the shell was putting the finished clip in its place: a run called off leaves nothing. The name was free before it.)
+          if (c.isCancelled() && !r.cancelled && r.code === 0) await io.remove(r.out || out).catch(() => undefined);
           if (r.cancelled || c.isCancelled()) throw new Error('cancelled');
           if (r.code !== 0) throw new Error(r.log || `ffmpeg ${r.code}`);
           files.push(r.out || out); encoders.push(r.encoder ?? '');
         } else {
           if (plan) { req.ass = plan.assPath; req.fontsDir = plan.fontsDir; }
-          const enc = await runPlanned(io, req, g, part, phone, runId, c, made, parts); encoders.push(enc);
+          const enc = await runPlanned(io, req, g, part, phone, runId, c, made, parts); if (c.isCancelled()) throw new Error('cancelled'); encoders.push(enc);
           files.push(await io.rename(part, name));
         }
       }
@@ -232,7 +234,7 @@ async function burnInputs(io: ReturnType<typeof captureIO>, src: string, spec: E
   if (!ass && probe.subs.some((x) => textSub(x.codec))) { const tmp = await io.temp(`cap-${id}-own.ass`, ''); made.push(tmp); ass = (await extractSub(io, src, tmp, id)) ?? ''; }
   if (!ass) return { burnText: '', fontPaths: [], fallback: '', fallbackFamily: '' };
   const fontPaths: string[] = [];
-  try { const F = await import('../player/fonts'); const lib = await F.fontFiles(F.fontsUsed(ass)); for (const [fam, b] of Object.entries(lib)) { const p = await io.tempBytes(`${fam.replace(/[^\w.-]+/g, '_')}.ttf`, b, `clipfonts-${id}`); made.push(p); fontPaths.push(p); } } catch { /* none of the user's */ }
+  try { const F = await import('../player/fonts'); const lib = await F.fontFiles(F.fontsUsed(ass)); const { fontFileName } = await import('../player/fontFileName'); for (const [fam, b] of Object.entries(lib)) { const p = await io.tempBytes(`${fontFileName(fam)}.ttf`, b, `clipfonts-${id}`); made.push(p); fontPaths.push(p); } } catch { /* none of the user's */ }
   // (The face for missing fonts: the user's, the placeholder, the app's own — subFallback.ts; never a system font.)
   let fallback = '', fallbackFamily = ''; try { const SB = await import('../player/subFallback'); const fb = await SB.fallbackFile(SB.dialogueText(ass)); fallback = await io.tempBytes(fb.name, fb.bytes, `clipfonts-${id}`); fallbackFamily = fb.family; made.push(fallback); } catch { /* none */ }
   // (The Latin companion handed over with the fonts: Uthman has no Latin letters.)

@@ -5,11 +5,11 @@
 // by a tap, Back. The place is the page (Locator.page, 1-based, as a PDF's) in the progress store, so «Continue
 // reading», the percentage, the library's status and the statistics' pages follow it; the last page is the end.
 // A book's own mode is kept with it (Book.prefs.comicMode; 0 or none: the default, Settings → comicMode).
-import COMIC_CSS from '../comic/comic.lazy.css' with { type: 'text' };
+import COMIC_CSS from '../../../../shared/comic-ts/comic.lazy.css' with { type: 'text' };
 import { ensureStyle } from '../ui/lazycss';
 ensureStyle('kr-comic-css', COMIC_CSS as string);
-import { h, icon, iconButton, toast, askText } from '../ui/dom';
-import { t } from '../i18n';
+import { h, icon, iconButton, toast, askText, type IconName } from '../ui/dom';
+import { t, localDigits } from '../i18n';
 import { db, uid, stampAfter, type Book, type Bookmark, type Locator, FAV_TAG } from '../db';
 import { getSettings, onSettingsChange, updateSettings, applySettings, applyOrientation, type VisualSettings } from '../settings';
 import { SidePanel } from '../ui/panel';
@@ -23,7 +23,7 @@ import { offerPutBack } from '../undoitems';
 import { readingKeys } from '../readkeys';
 import { onBack, arrowBack } from '../ui/backstack';
 import { setImmersive, keepAwake, toggleFullscreen, leaveFullscreen, isFullscreen, nativePlatform, canDeviceBrightness, getDeviceBrightness, setDeviceBrightness } from '../native';
-import { onPhone, fits } from '../platform';
+import { onPhone } from '../platform';
 import { touchBook, shareBooks } from '../library';
 import { navigate } from '../router';
 import { nextVolume, prevVolume } from '../series';
@@ -32,16 +32,22 @@ import { showBookInfo } from '../ui/bookinfo';
 import { takeJump } from '../jump';
 import { diagLeaveIntent } from '../diag';
 import { leaveBook, goNextVolume, toggleFavorite } from './reader';
-import { openPages, type PageSource } from '../comic/pages';
-import { ComicViewer, isStrip, isHorizontal, type Mode, type ViewerOptions, type Pressed } from '../comic/viewer';
-import type { Edge } from '../comic/crop';
+import { openPages, type PageSource } from '../../../../shared/comic-ts/pages';
+import { ComicViewer, isStrip, isHorizontal, type Mode, type ViewerOptions, type Pressed } from '../../../../shared/comic-ts/viewer';
+import type { Edge } from '../../../../shared/comic-ts/crop';
 import { comicModeFields, comicGeneralFields, comicColourFields, modeName } from '../comic/settingsui';
-import { stepOf } from '../comic/zones';
+import { oddZip } from '../comic/oddzip';
+import { stepOf } from '../../../../shared/comic-ts/zones';
+import { watchNotes } from '../../../../shared/comic-ts/notes';
 
 type OnDispose = (fn: () => void) => void;
 interface Op { placed(): void; shown(): void; failed(why: string): void; size(k: 'pages' | 'paras' | 'bytes', v: number): void }
 const ZONES_SEEN = 'kr.comicZonesSeen';
-const MODE_ICON: Record<Mode, string> = { 1: 'modeLtr', 2: 'modeRtl', 3: 'modeVertical', 4: 'modeStrip', 5: 'modeGap' };
+/** Where the next volume opened is entered (one shot): its end when one goes back into it, its beginning when one goes on. */
+const ENTER = 'kr.comicEnter';
+const enterAt = (id: string, at: 'start' | 'end') => { try { sessionStorage.setItem(ENTER, JSON.stringify({ id, at })); } catch { /* at its own place */ } };
+const enteredAt = (id: string): 'start' | 'end' | null => { try { const v = JSON.parse(sessionStorage.getItem(ENTER) ?? 'null') as { id: string; at: 'start' | 'end' } | null; sessionStorage.removeItem(ENTER); return v?.id === id ? v.at : null; } catch { return null; } };
+const MODE_ICON: Record<Mode, IconName> = { 1: 'modeLtr', 2: 'modeRtl', 3: 'modeVertical', 4: 'modeStrip', 5: 'modeGap' };
 
 /** The mode a book is read in: its own, else the default. */
 export function comicModeOf(book: Book, s: VisualSettings = getSettings()): Mode {
@@ -50,7 +56,7 @@ export function comicModeOf(book: Book, s: VisualSettings = getSettings()): Mode
 }
 /** The arrow of the button to another volume: the way reading goes on (left in a book read right to left, down in the vertical
  *  modes) for the next volume, the opposite way for the one before. */
-export const volumeArrow = (mode: Mode, next: boolean): string => (mode === 3 || mode === 4 || mode === 5 ? (next ? 'arrowDown' : 'arrowUp') : (mode === 2) === next ? 'arrowLeft' : 'arrowRight');
+export const volumeArrow = (mode: Mode, next: boolean): IconName => (mode === 3 || mode === 4 || mode === 5 ? (next ? 'arrowDown' : 'arrowUp') : (mode === 2) === next ? 'arrowLeft' : 'arrowRight');
 const optionsOf = (mode: Mode, s: VisualSettings, book?: Book): ViewerOptions => {
   const strip = isStrip(mode);
   return {
@@ -74,11 +80,13 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   const t0 = performance.now();
   const file = await db.getFile(book.id);
   if (gone()) return;
-  if (!file) { op?.failed('file missing'); diagLeaveIntent('missing'); toast(t(book.source ? 'linkedFileMissing' : 'openError', { title: book.title, error: '' }), 'error', 5000); navigate('/', true); return; }
-  const source: PageSource = await openPages(file, book.format === 'image' ? 'image' : 'cbz', book.fileName, { get: () => db.getMeta(`comic:${book.id}`), set: (v) => db.setMeta(`comic:${book.id}`, v) });
+  if (!file) { op?.failed('file missing'); diagLeaveIntent('missing'); toast(t('linkedFileMissing', { title: book.title }), 'error', 5000); navigate('/', true); return; }
+  let source: PageSource;
+  try { source = await openPages(file, book.format === 'image' ? 'image' : 'cbz', book.fileName, { get: () => db.getMeta(`comic:${book.id}`), set: (v) => db.setMeta(`comic:${book.id}`, v) }, oddZip); }
+  catch (err) { if (gone()) return; console.error(err); op?.failed('file damaged'); diagLeaveIntent('error'); toast(t('fileDamaged'), 'error', 5000); navigate('/', true); return; }
   if (gone()) { source.dispose(); return; }
   onDispose(() => source.dispose());
-  if (!source.pages.length) { toast(t('openError', { title: book.title, error: '' }), 'error', 5000); navigate('/', true); return; }
+  if (!source.pages.length) { toast(t('archNoPictures'), 'error', 5000); navigate('/', true); return; }
   const total = source.pages.length;
   if (book.pageCount !== total) { book.pageCount = total; void db.updateBook(book.id, (b) => { b.pageCount = total; }); }
 
@@ -115,7 +123,8 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   const barTools = h('div', { class: 'pdf-bar-tools' });
   const portrait = matchMedia('(orientation: portrait)');
   const bar = h('div', { class: 'pdf-bar cm-bar' }, barNav, quick, barTools, seek);
-  const relayout = () => { const s = getSettings(); bar.dataset.layout = portrait.matches ? 'rows' : 'row'; bar.dataset.row = 'bottom'; bar.dataset.look = s.pdfBarLook === 'docked' ? 'docked' : 'pill'; };
+  // (Upright, the slider has the width of the screen: the mode and the settings stand with the quick buttons under it.)
+  const relayout = () => { const s = getSettings(); const rows = portrait.matches; if (rows !== quick.contains(modeBtn)) { const to = rows ? quick : barNav; to.prepend(modeBtn); to.append(setBtn); } bar.dataset.layout = rows ? 'rows' : 'row'; bar.dataset.row = 'bottom'; bar.dataset.look = s.pdfBarLook === 'docked' ? 'docked' : 'pill'; };
   relayout(); onDispose(onSettingsChange(relayout)); portrait.addEventListener('change', relayout); onDispose(() => portrait.removeEventListener('change', relayout));
   const backBtn = iconButton('back', t('back'), arrowBack(() => leaveBook(book, false)));
   const moreBtn = iconButton('more', t('more'), () => openMore());
@@ -169,11 +178,19 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   queueMicrotask(syncComfort);
   // (The page number stands above the page bar while it is shown: its room measured.)
   { const ro = new ResizeObserver(() => { const r = bar.getBoundingClientRect(); root.style.setProperty('--cm-bar-room', `${Math.max(0, Math.round(innerHeight - r.top))}px`); }); ro.observe(bar); onDispose(() => ro.disconnect()); }
+  // (No passing note on the bars' buttons. A sheet that is open places the note itself, and a note with a button is ui/pill.ts's.)
+  onDispose(watchNotes('.toast:not(.has-action)', () => (document.querySelector('.sheet') ? null : [topbar, bar, ...root.querySelectorAll<HTMLElement>('.read-status, .tr-pill, .tr-mini')])));
 
   // The pages between volumes: the end («Finished», the next volume) and, when there is one, the volume before.
   let nextBook: Book | null = null, prevBook: Book | null = null, queued = false;
   const betweenCard = (lines: (HTMLElement | null)[]) => h('div', { class: 'cm-between-card' }, ...lines.filter((x): x is HTMLElement => !!x));
-  const openBtn = (b: Book, next: boolean) => h('button', { type: 'button', class: 'btn tonal cm-open-volume', dataset: { book: b.id }, onclick: () => { if (next) goNextVolume(book.id, b.id); else { diagLeaveIntent('prev-volume'); navigate(`/read/${b.id}`, true); } } }, icon(volumeArrow(mode, next)), h('span', null, t('comicOpenVolume')));
+  // (Back into the volume before: at its last page. On into one read to its end already: from its beginning.)
+  const openVolume = (b: Book, next: boolean) => {
+    if (!next) { enterAt(b.id, 'end'); diagLeaveIntent('prev-volume'); navigate(`/read/${b.id}`, true); return; }
+    enterAt(b.id, 'start');
+    goNextVolume(book.id, b.id);
+  };
+  const openBtn = (b: Book, next: boolean) => h('button', { type: 'button', class: 'btn tonal cm-open-volume', dataset: { book: b.id }, onclick: () => openVolume(b, next) }, icon(volumeArrow(mode, next)), h('span', null, t('comicOpenVolume')));
   const before = (): HTMLElement | null => (getSettings().comicBetween && prevBook ? betweenCard([
     h('p', { class: 'cm-b-label', dir: 'auto' }, t('comicPrevious', { title: prevBook.title })), openBtn(prevBook, false),
     h('p', { class: 'cm-b-label cm-b-main', dir: 'auto' }, t('comicStartOf', { title: book.title }))]) : null);
@@ -181,13 +198,15 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
     h('p', { class: 'cm-b-label cm-b-main', dir: 'auto' }, t('comicFinished', { title: book.title })),
     nextBook ? h('p', { class: 'cm-b-label', dir: 'auto' }, t(queued ? 'comicNextQueued' : 'comicNext', { title: nextBook.title })) : h('p', { class: 'cm-b-label hint' }, t('comicNoNext')),
     nextBook ? openBtn(nextBook, true) : null]) : null);
+  // (A page that cannot be read: said in its place, with a way to try it again.)
+  const failed = (_page: number, retry: () => void): HTMLElement => h('div', { class: 'cm-lost-card' }, h('p', { dir: 'auto' }, t('iconCantRead')), h('button', { type: 'button', class: 'btn tonal cm-retry', onclick: retry }, icon('refresh'), h('span', null, t('retry'))));
   const findVolumes = async () => {
     const all = await db.allBooks();
     const q = await nextQueued(book.id).catch(() => null);
     const nb = q ?? nextVolume(book, all); const pb = prevVolume(book, all);
     queued = !!q;
     if (gone()) return;
-    if (nb?.id !== nextBook?.id || pb?.id !== prevBook?.id) { nextBook = nb; prevBook = pb; viewer?.rebuild(); }
+    if (nb?.id !== nextBook?.id || pb?.id !== prevBook?.id) { nextBook = nb; prevBook = pb; viewer?.refresh(); }
   };
 
   // The place: saved a moment after a turn, and as the book is left.
@@ -204,9 +223,9 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   const onChange = (st: { page: number; kind: string; shown: number; shownEnd: number; shownTotal: number }) => {
     const n = st.page + 1;
     // (The count is of the pieces shown: a wide page split in two counts two, two pages side by side count two.)
-    const shown = st.shown === st.shownEnd ? String(st.shown) : `${st.shown}-${st.shownEnd}`;
-    slider.max = String(Math.max(1, st.shownTotal)); slider.value = String(st.shown); count.textContent = `${shown} / ${st.shownTotal}`;
-    pnum.textContent = `${shown} / ${st.shownTotal}`; pnum.hidden = !getSettings().comicPageNumber || st.kind !== 'page';
+    const shown = localDigits(st.shown === st.shownEnd ? st.shown : `${st.shown}-${st.shownEnd}`);
+    slider.max = String(Math.max(1, st.shownTotal)); slider.value = String(st.shown); count.textContent = `${shown} / ${localDigits(st.shownTotal)}`;
+    pnum.textContent = count.textContent; pnum.hidden = !getSettings().comicPageNumber || st.kind !== 'page';
     readBar.set({ title: book.title, bookPage: n, bookPages: total, bookPct: Math.round((n / total) * 100), page: n, pages: total, chapterPct: Math.round((n / total) * 100), chapter: chapterAt(st.page) });
     tracker.advance(0, n / total);
     // (No page between volumes: at the last page the next volume is offered as a PDF offers it.)
@@ -223,6 +242,8 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
     const s = getSettings(); if (s.comicBackground === 'auto') { if (edge === 'white') autoBg = BG.white; else if (edge === 'black') autoBg = BG.black; }
     const col = s.comicBackground === 'auto' ? autoBg : BG[s.comicBackground] ?? BG.black;
     root.style.setProperty('--cm-bg', col); document.body.style.background = col;
+    // (The words that stand where a page would: dark on a white ground.)
+    root.style.setProperty('--cm-ink', col === BG.white ? '#1b1b1f' : '#e8e8e8');
   };
   const tint = h('div', { class: 'cm-colour cm-tint', 'aria-hidden': 'true', hidden: true });
   const dim = h('div', { class: 'cm-colour cm-dim', 'aria-hidden': 'true', hidden: true });
@@ -248,12 +269,13 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   };
   applyBackground(); applyColour();
   onDispose(() => { if (savedBright !== null) void setDeviceBrightness(savedBright); });
-  viewer = new ComicViewer({ container: reader, source, before, after, onChange, onMenu: () => { if (hideZones()) return; toggleBars(); }, onBackground: (e) => { edge = e; applyBackground(); }, onLongPress: (hit) => openPageMenu(hit) }, mode, optionsOf(mode, getSettings(), book));
+  viewer = new ComicViewer({ container: reader, source, before, after, onChange, onMenu: () => { if (hideZones()) return; toggleBars(); }, failed, onEdge: (dir) => { const b = dir > 0 ? nextBook : prevBook; if (b && getSettings().comicBetween) openVolume(b, dir > 0); }, onBackground: (e) => { edge = e; applyBackground(); }, onLongPress: (hit) => openPageMenu(hit) }, mode, optionsOf(mode, getSettings(), book));
   (window as unknown as { __krComic?: unknown }).__krComic = { viewer, source, mode: () => mode, openMs: 0 };
-  onDispose(() => { viewer.dispose(); delete (window as unknown as { __krComic?: unknown }).__krComic; });
+  // (The place first: a viewer put away has none to give.)
+  onDispose(() => { savePlace(); viewer.dispose(); delete (window as unknown as { __krComic?: unknown }).__krComic; });
   setSliderDir();
   // The slider: the page's number shown as it is dragged, the page turned to when it is let go.
-  slider.addEventListener('input', () => { seek.hidden = false; seek.textContent = `${slider.value} / ${slider.max}`; });
+  slider.addEventListener('input', () => { seek.hidden = false; seek.textContent = `${localDigits(slider.value)} / ${localDigits(slider.max)}`; });
   slider.addEventListener('change', () => { seek.hidden = true; viewer.goToDisplay(Number(slider.value)); });
   slider.addEventListener('pointerup', () => { seek.hidden = true; });
 
@@ -262,16 +284,23 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   const bm = jump?.kind === 'bm' ? book.bookmarks.find((x) => x.id === jump.id) : undefined;
   const at = bm?.locator ?? book.progress;
   const startPage = at?.page ? at.page - 1 : at?.pct ? Math.round(at.pct * total) - 1 : 0;
-  viewer.goTo(Math.max(0, Math.min(total - 1, startPage)), at?.offset ?? 0);
+  const entered = enteredAt(book.id);
+  if (entered === 'end') {
+    // (Its end is where its true height puts it: known first.)
+    await Promise.race([source.size(total - 1).catch(() => undefined), new Promise((r) => { window.setTimeout(r, 1500); })]);
+    if (gone()) return;
+    viewer.goEnd();
+  } else if (entered === 'start' && (at?.pct ?? 0) >= 1) viewer.goTo(0);
+  else viewer.goTo(Math.max(0, Math.min(total - 1, startPage)), at?.offset ?? 0);
   placed = true;
   // (First page visible: its picture decoded.)
-  const firstShown = () => { const img = reader.querySelector<HTMLImageElement>('.cm-current img.cm-img, .cm-block img.cm-img'); if (img?.complete && img.naturalWidth) { (window as unknown as { __krComic: { openMs: number } }).__krComic.openMs = Math.round(performance.now() - t0); op?.shown(); return; } if (!gone()) requestAnimationFrame(firstShown); };
+  const firstShown = () => { if (gone()) return; const img = reader.querySelector<HTMLImageElement>('.cm-current img.cm-img, .cm-block img.cm-img'); if (img?.complete && img.naturalWidth) { (window as unknown as { __krComic: { openMs: number } }).__krComic.openMs = Math.round(performance.now() - t0); op?.shown(); return; } requestAnimationFrame(firstShown); };
   requestAnimationFrame(firstShown);
   op?.size('bytes', file.size); op?.size('pages', total); op?.placed();
   void touchBook(book.id);
   void findVolumes();
   tracker.start();
-  onDispose(() => { savePlace(); void tracker.stop(); });
+  onDispose(() => { void tracker.stop(); });
   const flush = () => { void tracker.save(); savePlace(false); };
   const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
   window.addEventListener('pagehide', flush); document.addEventListener('visibilitychange', onHide);
@@ -285,7 +314,7 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
     const now = JSON.stringify(COMIC_KEYS.map((k) => s[k]));
     if (now !== seen) { seen = now; mode = comicModeOf(book, s); applyMode(); }
     pnum.hidden = !s.comicPageNumber || viewer.itemKind !== 'page';
-    if (betweenSeen !== s.comicBetween) { betweenSeen = s.comicBetween; viewer.rebuild(); }
+    if (betweenSeen !== s.comicBetween) { betweenSeen = s.comicBetween; viewer.refresh(); }
   }));
   const applyMode = () => { viewer.set(mode, optionsOf(mode, getSettings(), book)); setSliderDir(); modeBtn.replaceChildren(icon(MODE_ICON[mode])); modeBtn.dataset.mode = String(mode); refreshKeys(); syncQuick(); };
   modeBtn.dataset.mode = String(mode);
@@ -337,9 +366,9 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
     switch (e.key) {
       case 'ArrowRight': viewer.step(isHorizontal(mode) ? stepOf('right', rtl) : 1); break;
       case 'ArrowLeft': viewer.step(isHorizontal(mode) ? stepOf('left', rtl) : -1); break;
-      case 'ArrowDown': case 'PageDown': viewer.step(1); break;
-      case 'ArrowUp': case 'PageUp': viewer.step(-1); break;
-      case ' ': viewer.step(e.shiftKey ? -1 : 1); break;
+      case 'ArrowDown': case 'PageDown': viewer.scroll(1); break;
+      case 'ArrowUp': case 'PageUp': viewer.scroll(-1); break;
+      case ' ': viewer.scroll(e.shiftKey ? -1 : 1); break;
       case 'Home': viewer.goFirst(); break;
       case 'End': viewer.goLast(); break;
       case '+': case '=': viewer.zoomBy(0.5); break;
@@ -356,7 +385,7 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   onDispose(() => window.removeEventListener('keydown', onKey));
   // The phone's volume keys (Android, as set): the next or previous page.
   let offKeys: (() => void) | null = null;
-  const refreshKeys = () => { offKeys?.(); offKeys = readingKeys({ sideways: () => isHorizontal(mode), sounding: () => false, turn: (forward) => viewer.step(forward ? 1 : -1), barsShown: () => !root.classList.contains('immersive'), root }); };
+  const refreshKeys = () => { offKeys?.(); offKeys = readingKeys({ sideways: () => isHorizontal(mode), sounding: () => false, turn: (forward) => viewer.scroll(forward ? 1 : -1), barsShown: () => !root.classList.contains('immersive'), root }); };
   refreshKeys(); onDispose(() => offKeys?.());
   void applyOrientation();
   // (The pages full screen as the reader is entered: the bars come with a tap.)

@@ -3,7 +3,7 @@
 // and the whole of it as a short report in English, for the developer: copied, saved as a file, or cleared. Nothing
 // is sent anywhere; the report holds times, counts and kinds only.
 import { h, icon, openSheet, toast } from './dom';
-import { t, localDigits, dateLocale } from '../i18n';
+import { t, localDigits, formatDateTime } from '../i18n';
 import { diagData, diagClear, diagFlush, type DiagSession, type DiagEvent } from '../diag';
 import { copyText, shareFile } from './share';
 import type { Strings } from '../i18n/en';
@@ -83,7 +83,6 @@ function sessionLine(s: DiagSession, running: boolean): string {
 /* ---------- the page (the interface's language) ---------- */
 const fmtMs = (n?: number) => (n === undefined ? '—' : n < 1000 ? t('perfMs', { n: Math.round(n) }) : t('perfSec', { n: Math.round(n / 100) / 10 }));
 const fmtDur = (n: number) => (n < 60000 ? t('perfSec', { n: Math.round(n / 1000) }) : t('perfMin', { n: Math.round(n / 60000) }));
-const when = (at: number) => localDigits(new Intl.DateTimeFormat(dateLocale(), { dateStyle: 'short', timeStyle: 'short' }).format(new Date(at)));
 const SCREEN: Record<string, keyof Strings> = { library: 'library', read: 'perfScrReader', settings: 'settings' };
 const screenName = (s: string) => t(SCREEN[s] ?? 'perfScrOther');
 const KIND: Record<string, keyof Strings> = { text: 'perfKindText', 'web novel': 'perfKindNovel', other: 'perfKindOther', shamela: 'perfKindOther' };
@@ -111,7 +110,7 @@ export function perfSheet(): void {
     row(t('perfStartup'), started ? t('perfStartupVal', { shown: fmtMs(started.st.shown), usable: fmtMs(started.st.usable) }) : t('perfNotYet'));
     row(t('perfLastOpen'), lastOpen ? t('perfLastOpenVal', { kind: kindName(String(lastOpen.kind)), first: fmtMs(lastOpen.first as number | undefined), placed: fmtMs(lastOpen.placed as number | undefined) }) : t('perfNoOpen'));
     if (now) row(t('perfSlow'), t('perfSlowVal', { t1: fmtMs(100), a: now.lt[1] + now.laf[1], t2: fmtMs(250), b: now.lt[2] + now.laf[2], t3: fmtMs(1000), c: now.lt[3] + now.laf[3] }), now.ltRead ? t('perfSlowReading', { n: now.ltRead }) : null, now.ev.slow || now.ev.maxDelay ? t('perfSlowTaps', { n: now.ev.slow, ms: fmtMs(now.ev.maxDelay) }) : null);
-    row(t('perfSessions'), ...d.sessions.slice(-6).reverse().map((s) => `${when(s.at)} · ${s === now ? t('perfRunning') : t(END[s.end ?? 'unexpected'])}${s !== now && s.why && CAUSE[s.why] ? ` — ${t(CAUSE[s.why])}` : ''}${s.hid && s !== now && s.end !== 'left' ? ` (${t('perfInBg')})` : ''} · ${t('perfSessionVal', { dur: fmtDur(s.ran), screen: screenName(s.scr) })}`));
+    row(t('perfSessions'), ...d.sessions.slice(-6).reverse().map((s) => `${formatDateTime(s.at)} · ${s === now ? t('perfRunning') : t(END[s.end ?? 'unexpected'])}${s !== now && s.why && CAUSE[s.why] ? ` — ${t(CAUSE[s.why])}` : ''}${s.hid && s !== now && s.end !== 'left' ? ` (${t('perfInBg')})` : ''} · ${t('perfSessionVal', { dur: fmtDur(s.ran), screen: screenName(s.scr) })}`));
     const leaves = d.events.filter((e) => e.k === 'leave');
     const by = new Map<string, number>(); for (const e of leaves) by.set(String(e.why), (by.get(String(e.why)) ?? 0) + 1);
     const edged = leaves.filter((e) => e.edge && e.edge !== 'none').length;
@@ -124,6 +123,6 @@ export function perfSheet(): void {
   draw();
   sh.actions.append(
     h('button', { type: 'button', class: 'btn tonal small', onclick: () => void copyText(diagReport()) }, icon('copy'), t('perfCopy')),
-    h('button', { type: 'button', class: 'btn small', onclick: () => void shareFile(new Blob([diagReport()], { type: 'text/plain' }), `kurokawa-performance-${new Date().toISOString().slice(0, 10)}.txt`, t('perfTitle')).catch((e) => toast(String((e as Error)?.message ?? e), 'error')) }, icon('download'), t('perfSave')),
+    h('button', { type: 'button', class: 'btn tonal small', onclick: () => void shareFile(new Blob([diagReport()], { type: 'text/plain' }), `kurokawa-performance-${new Date().toISOString().slice(0, 10)}.txt`, t('perfTitle')).catch((e) => toast(String((e as Error)?.message ?? e), 'error')) }, icon('download'), t('perfSave')),
     h('button', { type: 'button', class: 'btn small danger', onclick: () => { diagClear(); draw(); toast(t('perfCleared')); } }, icon('trash'), t('perfClear')));
 }

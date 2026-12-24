@@ -274,6 +274,7 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
       anilist: `export const idsOf = async () => ({ anidb: 4242 }); export const titlesOf = (m) => [m.titleRomaji]; export const episodeArt = async () => new Map([[5, { absolute: 17 }], [6, { absolute: 6 }]]);`,
       addons: `export const loadIndex = async () => globalThis.__index; export const installed = (id) => globalThis.__installed.includes(id);`,
       i18n: `export const getLang = () => globalThis.__lang; export const t = (k) => k;`,
+      siteFault: `export const siteFault = async (_r, _u, other) => new Error(other);`,
       'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`, 'anime/addonHealth': `export const noteHealth = () => {};`,
     };
     const stubPlugin = { name: 'stubs', setup(b) {

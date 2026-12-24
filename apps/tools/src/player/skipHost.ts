@@ -30,8 +30,6 @@ export interface SkipHostOpts {
   /** What to ask the sources, once the length is known (null: nothing to ask — no title, no chapters). */
   query: (duration: number, chapters: Chapter[]) => Omit<SegQuery, 'chapters' | 'duration'>;
   chapters: () => Promise<Chapter[]>;
-  /** Silences of a local file (when «Skip silences» is on): found once, jumped over quietly. */
-  silences?: () => Promise<{ start: number; end: number }[]>;
   now?: () => number;
 }
 export interface SkipHost {
@@ -39,6 +37,8 @@ export interface SkipHost {
   /** A key from the player's own handler: true when it was the skip's. */ key(e: KeyboardEvent): boolean;
   /** The skip button pressed by its own key (Ctrl+K, Enter): false when none shows. */ skip(): boolean;
   /** «Undo skip» (its key): true when there was a skip to undo. */ undo(): boolean;
+  /** The silences found (silence.ts), drawn beside the parts; never a part to skip. */ setSilences(q: { start: number; end: number }[]): void;
+  /** A jump that is not the viewer's: the part it lands in may still be skipped by itself. */ jump(to: number): void;
   stop(): void; el: HTMLElement;
 }
 
@@ -52,7 +52,8 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
   const box = h('div', { class: 'kt-skipbox' }, btn, xBtn, undoBtn);
   for (const ev of ['pointerdown', 'pointerup', 'dblclick', 'touchstart', 'touchend']) box.addEventListener(ev, (e) => e.stopPropagation());
   pillStack(o.root).append(box);
-  let shown: Segment | null = null; let dismissed: Segment | null = null; let own = false; let started = false; let stopped = false; const subs: ((s: Segment[]) => void)[] = [];
+  let shown: Segment | null = null; let dismissed: Segment | null = null; let own = false; let started = false; let stopped = false; const subs: ((s: Segment[]) => void)[] = []; let quiet: Segment[] = [];
+  const tell = () => { const all = quiet.length ? [...state.segs, ...quiet].sort((a, b) => a.start - b.start) : state.segs; for (const f of subs) f(all); };
   let undoOf: { seg: Segment; from: number } | null = null; let undoT = 0;
   const paintOn = () => o.root.classList.toggle('skip-on', !btn.hidden || !undoBtn.hidden);
   function showUndo(seg: Segment, from: number): void { undoOf = { seg, from }; undoBtn.hidden = false; paintOn(); window.clearTimeout(undoT); undoT = window.setTimeout(hideUndo, UNDO_MS); }
@@ -91,11 +92,7 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
     if (stopped) return;
     if (q.path && !segs.some((x) => x.source === 'fingerprint')) void bySound(q.path, dur, q.film);
     state.setSegments(segs, dur); o.root.dataset.segments = String(segs.length);
-    for (const f of subs) f(segs);
-    if (o.silences && skipPrefs().mode.silence === 'auto') {
-      const quiet = (await o.silences().catch(() => [])).filter((x) => x.end - x.start >= 1.2).map((x) => ({ kind: 'silence' as const, start: x.start, end: x.end, source: 'silence' as const, confidence: 1 }));
-      if (!stopped && quiet.length) { state.setSegments([...state.segs.filter((x) => x.kind !== 'silence'), ...quiet].sort((a, b) => a.start - b.start), dur); o.root.dataset.silences = String(quiet.length); for (const f of subs) f(state.segs); }
-    }
+    tell();
   })();
   /** The intro and credits of a local series worked out by sound (once per file, kept), merged under what the file's
    *  chapters and the shared source say — only what they leave out is filled. */
@@ -107,10 +104,9 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
     const found = await F.findBySound({ path, duration: dur, gone: () => stopped, parse: parseFilename }).catch(() => [] as Segment[]);
     if (stopped || !found.length) return;
     clearSegmentCache();
-    const rest = state.segs.filter((x) => x.kind !== 'silence'); const quiet = state.segs.filter((x) => x.kind === 'silence');
-    const segs = merge([rest, found], dur, film); if (!segs.some((x) => x.source === 'fingerprint')) return;
-    state.setSegments([...segs, ...quiet].sort((a, b) => a.start - b.start), dur); o.root.dataset.segments = String(segs.length);
-    for (const f of subs) f(state.segs);
+    const segs = merge([state.segs, found], dur, film); if (!segs.some((x) => x.source === 'fingerprint')) return;
+    state.setSegments(segs, dur); o.root.dataset.segments = String(segs.length);
+    tell();
   }
   return {
     el: btn,
@@ -118,11 +114,10 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
     tick(tm) {
       if (stopped || !state.segs.length) return;
       if (undoOf && o.locked()) hideUndo();
-      // (The silence a seek of our own just left is not «a part entered»: the quiet jump is ours.)
       const v = state.tick(tm, { controls: o.controls(), playing: !o.video.paused, scrubbing: o.scrubbing(), prefs: skipPrefs() });
       if (v.auto) {
         const a = v.auto; seek(a.to); hide();
-        if (!a.quiet) showUndo(a.seg, tm);
+        showUndo(a.seg, tm);
         if (a.offerNext) o.offerNext();
         return;
       }
@@ -132,7 +127,9 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
       paintOn(); startPad();
     },
     segments: () => state.segs,
-    onSegments(fn) { subs.push(fn); if (state.segs.length) fn(state.segs); },
+    onSegments(fn) { subs.push(fn); if (state.segs.length || quiet.length) tell(); },
+    setSilences(q) { if (stopped || (!q.length && !quiet.length)) return; quiet = q.map((x) => ({ kind: 'silence', start: x.start, end: x.end, source: 'silence', confidence: 1 })); tell(); },
+    jump: seek,
     key(e) {
       if (e.key !== 'Enter' || btn.hidden || !shown || e.ctrlKey || e.metaKey || e.altKey) return false;
       const a = document.activeElement; if (a && a !== document.body && a.closest('button, input, select, textarea, a, [role=button]')) return false;

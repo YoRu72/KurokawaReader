@@ -1,0 +1,27 @@
+/* The command box of a computer (ui/cmdBox.ts): one field near the top of the window, what it finds under it. A .sheet
+   like the others (its surface, its place over the page), wider than tall, its height its own. Loaded with the box. */
+html.pc.pc .sheet.cmd-box { inset: 0; margin: calc(min(13vh, 140px) / var(--kz, 1)) auto auto; inline-size: min(660px, calc(100vw / var(--kz, 1) - 48px)); max-block-size: min(68vh / var(--kz, 1), 600px); border-radius: 20px; padding: 0; display: flex; flex-direction: column; overflow: hidden; animation: cmd-in var(--dur-short, .16s) var(--ease-emph-decel, ease-out); }
+@keyframes cmd-in { from { opacity: 0; transform: translateY(-8px) scale(.985); } }
+.cmd-field { flex: none; display: flex; align-items: center; gap: 14px; block-size: 60px; padding-inline: 22px; border-block-end: 1px solid color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
+.cmd-field > svg { flex: none; inline-size: 22px; block-size: 22px; color: var(--md-on-surface-variant); }
+:root:root .cmd-field > .cmd-in { flex: 1 1 auto; min-inline-size: 0; block-size: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; color: var(--md-on-surface); font-size: 17px; text-align: start; }
+/* (Its own direction is the text's: a Latin word typed in Arabic still begins beside the search icon.) */
+:root:root[dir='rtl'] .cmd-field > .cmd-in { text-align: right; }
+.cmd-in::placeholder { color: var(--md-on-surface-variant); opacity: .85; }
+.cmd-list { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px 10px; scroll-padding-block: 34px 10px; }
+.cmd-head { padding: 10px 14px 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--md-on-surface-variant); }
+.cmd-row { display: flex; align-items: center; gap: 14px; min-block-size: 44px; padding: 4px 14px; border-radius: 12px; cursor: pointer; }
+.cmd-row.on { background: color-mix(in srgb, var(--md-on-surface) 9%, transparent); }
+.cmd-ic { flex: none; display: grid; place-items: center; inline-size: 24px; block-size: 24px; color: var(--md-on-surface-variant); }
+.cmd-ic > svg { inline-size: 20px; block-size: 20px; }
+.cmd-ic.pic { block-size: 36px; border-radius: 5px; overflow: hidden; background: var(--md-surface-container-highest); }
+.cmd-ic > img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.cmd-row.on > .cmd-ic:not(.pic) { color: var(--md-primary); }
+.cmd-text { flex: 1 1 auto; min-inline-size: 0; display: flex; align-items: baseline; gap: 10px; }
+.cmd-name { flex: 0 1 auto; min-inline-size: 0; font-size: 14.5px; line-height: 20px; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmd-text > small { flex: 1 1 0; min-inline-size: 72px; font-size: 12.5px; line-height: 20px; color: var(--md-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmd-end { flex: none; max-inline-size: 40%; font-size: 12.5px; color: var(--md-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmd-foot { flex: none; display: flex; gap: 20px; padding: 9px 22px; border-block-start: 1px solid color-mix(in srgb, var(--md-on-surface) 10%, transparent); font-size: 12px; color: var(--md-on-surface-variant); }
+.cmd-foot > span { display: inline-flex; align-items: center; gap: 8px; }
+:root:root .cmd-foot kbd { display: inline-grid; place-items: center; min-inline-size: 22px; margin: 0; padding: 1px 6px; border: 1px solid color-mix(in srgb, var(--md-on-surface) 16%, transparent); border-radius: 6px; background: none; font: 500 11.5px/18px var(--font-ui, system-ui); color: var(--md-on-surface-variant); }
+@media (prefers-reduced-motion: reduce) { html.pc.pc .sheet.cmd-box { animation: none; } }

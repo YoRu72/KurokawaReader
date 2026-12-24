@@ -50,7 +50,7 @@ function wireRelabel(d: { desktopPrefs?(o: Record<string, unknown>): Promise<unk
  *  when the window is closed with downloads under way and the app not kept in the background. */
 let shellWired = false;
 function wireShell(): void {
-  const d = window.kurokawaTools as unknown as { onShell?(cb: (m: { what?: string }) => void): unknown; desktopPrefs?(o: Record<string, unknown>): Promise<unknown> } | undefined;
+  const d = window.kurokawaTools as unknown as { onShell?(cb: (m: { what?: string; files?: boolean }) => void): unknown; desktopPrefs?(o: Record<string, unknown>): Promise<unknown> } | undefined;
   if (shellWired || !d?.onShell) return; shellWired = true;
   d.onShell((m) => {
     const what = m?.what;
@@ -59,7 +59,7 @@ function wireShell(): void {
     else if (what === 'left') window.dispatchEvent(new Event('ktleft'));
     else if (what === 'closeNoted') updateSettings({ power: { ...powerOf(), closeNoted: true } });
     else if (what === 'closeAsk') void import('../ui/dom').then(({ openSheet, h, icon }) => {
-      const sh = openSheet(t('closeAskTitle'), t('close')); sh.body.append(h('p', null, t('closeAskBody')));
+      const sh = openSheet(t(m.files ? 'closeAskFilesTitle' : 'closeAskTitle'), t('close')); sh.body.append(h('p', null, t(m.files ? 'closeAskFilesBody' : 'closeAskBody')));
       sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => sh.close() }, t('cancel')),
         h('button', { type: 'button', class: 'btn primary danger', 'data-act': 'quit-now', onclick: () => { sh.close(); void d.desktopPrefs?.({ quitNow: true }); } }, icon('close'), t('trayQuit')));
     });
@@ -67,7 +67,7 @@ function wireShell(): void {
 }
 export interface Power { wifiOnly?: boolean; batteryGuard?: boolean; keepAwake?: boolean; whenDone?: 'nothing' | 'quit' | 'sleep' | 'shutdown';
   /** A computer: a notice when a download finishes, the tray icon with the speed, and the clipboard hotkeys by mode (Electron accelerators). */
-  notifyDone?: boolean; tray?: boolean;
+  /** (Until 0.28: now the switch of finished downloads under Notifications.) */ notifyDone?: boolean; tray?: boolean;
   /** (DL1-C) A computer: closing the window hides it to the tray and the downloads go on (on for Windows unless set);
    *  the one-time note about it already shown. */ keepRunning?: boolean; closeNoted?: boolean; hotkeys?: { video?: string; audio?: string; clip?: string; file?: string } }
 export const powerOf = (): Power => getSettings().power ?? {};
@@ -82,7 +82,7 @@ export function seedAtStart(plat: 'android' | 'desktop'): Record<string, unknown
 export async function applyPower(): Promise<void> {
   const p = powerOf();
   try {
-    if (nativePlatform() === 'android') await (ktPlugin() as unknown as { configure(o: Record<string, unknown>): Promise<void> } | null)?.configure({ wifiOnly: !!p.wifiOnly, batteryGuard: !!p.batteryGuard, dedupe: !!getSettings().dedupe, ...seedAtStart('android') });
+    if (nativePlatform() === 'android') await (ktPlugin() as unknown as { configure(o: Record<string, unknown>): Promise<void> } | null)?.configure({ wifiOnly: !!p.wifiOnly, batteryGuard: !!p.batteryGuard, dedupe: !!getSettings().dedupe, continueAfterKill: getSettings().continueAfterKill !== false, ...seedAtStart('android') });
     else {
       // (DL1-B) The seeding choice told to the engine at start too, not only when it is changed in Settings: the engine
       // keeps its own copy (aria2-config.json, the phone's config.json), which a restored backup, another profile or a
@@ -91,7 +91,7 @@ export async function applyPower(): Promise<void> {
       const d = window.kurokawaTools as unknown as { desktopPrefs?(o: Record<string, unknown>): Promise<unknown> } | undefined;
       // (The Tauri shell also takes the interface's words for its tray menu and a Mac's menu bar, and says which hotkeys
       // the system refused — Electron ignores the one and never answers the other.)
-      const r = await d?.desktopPrefs?.({ keepAwake: p.keepAwake !== false, whenDone: p.whenDone ?? 'nothing', notifyDone: p.notifyDone !== false, ...((): { tray: boolean; keepRunning: boolean } => { const k = keepRunningOf(p, String((window.kurokawaTools as unknown as { os?: string } | undefined)?.os ?? '')); return { tray: k, keepRunning: k }; })(), closeNoted: !!p.closeNoted, hotkeys: p.hotkeys ?? {}, labels: deskLabels() }) as { hotkeyErrors?: Record<string, string> } | undefined;
+      const r = await d?.desktopPrefs?.({ keepAwake: p.keepAwake !== false, whenDone: p.whenDone ?? 'nothing', notifyDone: getSettings().notifyDone !== false, ...((): { tray: boolean; keepRunning: boolean } => { const k = keepRunningOf(p, String((window.kurokawaTools as unknown as { os?: string } | undefined)?.os ?? '')); return { tray: k, keepRunning: k }; })(), closeNoted: !!p.closeNoted, hotkeys: p.hotkeys ?? {}, labels: deskLabels() }) as { hotkeyErrors?: Record<string, string> } | undefined;
       wireShell();
       if (d?.desktopPrefs && (window as unknown as { __KT_SHELL__?: string }).__KT_SHELL__ === 'tauri') wireRelabel(d);
       const bad = r && r.hotkeyErrors && typeof r.hotkeyErrors === 'object' ? Object.entries(r.hotkeyErrors) : [];

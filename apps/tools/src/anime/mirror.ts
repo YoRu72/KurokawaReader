@@ -6,6 +6,7 @@
 import { request, header } from '../http';
 import { getSettings } from '../settings';
 import { makeQueue, requeue } from './rateQueue';
+import { alGenres } from './genres';
 import type { Anime, AiringItem, DiscoverData, Season, SearchFilters } from '../anilist';
 
 const API = 'https://api.jikan.moe/v4';
@@ -31,9 +32,10 @@ const later = (m: string, kind: string) => Object.assign(new Error(m), { later: 
 const cache = new Map<string, { at: number; v: unknown }>();
 export async function get<T>(path: string, o: { signal?: AbortSignal; prio?: number; ttl?: number } = {}): Promise<T> {
   const url = API + path; const had = cache.get(url); if (had && Date.now() - had.at < (o.ttl ?? 15 * 60000)) return had.v as T;
-  const v = await mirrorQueue.run(url, async () => {
+  const v = await mirrorQueue.run(url, async (me) => {
     let r: Awaited<ReturnType<typeof request>>;
-    try { r = await request(url, { headers: { Accept: 'application/json' }, timeoutMs: 12000 }); } catch (e) { throw later(String((e as Error)?.message ?? e), navigator.onLine === false ? 'offline' : 'cut'); }
+    try { r = await request(url, { headers: { Accept: 'application/json' }, timeoutMs: 12000 }); }
+    catch (e) { const m = `${(e as Error)?.name ?? ''} ${(e as Error)?.message ?? e}`; const off = navigator.onLine === false; me.lost = off || !/time(d)?[\s_-]?out|abort/i.test(m); throw later(m.trim(), off ? 'offline' : 'cut'); }
     if (r.status === 429) { const ra = Number(header(r, 'retry-after')); mirrorQueue.pause((isFinite(ra) && ra > 0 ? ra : 2) * 1000); throw requeue(later('Mirror: busy', 'busy')); }
     if (r.status >= 500 || r.status === 0) throw later(`Mirror: HTTP ${r.status}`, 'server');
     if (r.status >= 400) throw Object.assign(new Error(`Mirror: HTTP ${r.status}`), { kind: 'bad' });
@@ -67,7 +69,7 @@ export function toAnime(j: JAnime): Anime {
     cover: j.images?.webp?.large_image_url || j.images?.jpg?.large_image_url || j.images?.jpg?.image_url || undefined,
     format: j.type ? FORMAT[j.type] ?? j.type.toUpperCase() : undefined, status: j.status ? STATUS[j.status] : undefined, episodes: j.episodes ?? null,
     duration: Number(/(\d+)\s*min/.exec(j.duration ?? '')?.[1]) || null, season, seasonYear: j.year ?? undefined, startDate: dateOf(j.aired?.from), endDate: dateOf(j.aired?.to),
-    genres: (j.genres ?? []).map((g) => g?.name).filter((x): x is string => !!x), score: typeof j.score === 'number' && j.score > 0 ? Math.round(j.score * 10) : undefined, popularity: j.members,
+    genres: alGenres((j.genres ?? []).map((g) => g?.name).filter((x): x is string => !!x)), score: typeof j.score === 'number' && j.score > 0 ? Math.round(j.score * 10) : undefined, popularity: j.members,
     description: j.synopsis ?? undefined, isAdult: /^Rx/i.test(j.rating ?? ''), url: al ? `https://anilist.co/anime/${al}` : j.url ?? `https://myanimelist.net/anime/${j.mal_id}`,
     studio: j.studios?.[0]?.name, nextAiring: nextBroadcast(j), trailer: j.trailer?.youtube_id ? { id: j.trailer.youtube_id, site: 'youtube' } : undefined, mirror: true,
   } as Anime;
@@ -120,8 +122,8 @@ export async function search(f: SearchFilters, page = 1, signal?: AbortSignal): 
   return { media: many(d.data), hasNext: !!d.pagination?.has_next_page };
 }
 /** MyAnimeList's ids for words (the start of a word is enough), best first. */
-export async function idsFor(q: string, adult: boolean): Promise<number[]> {
-  const d = await get<Paged>(`/anime?q=${encodeURIComponent(q)}&limit=15${sfw(adult)}`, { prio: 2 });
+export async function idsFor(q: string, adult: boolean, signal?: AbortSignal): Promise<number[]> {
+  const d = await get<Paged>(`/anime?q=${encodeURIComponent(q)}&limit=15${sfw(adult)}`, { prio: 1, signal });
   return [...new Set((d.data ?? []).map((x) => x?.mal_id).filter((x): x is number => typeof x === 'number'))];
 }
 /** A show's page from the mirror. */

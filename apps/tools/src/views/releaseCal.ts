@@ -6,16 +6,22 @@
 // «Yours» for TV looks up each of your series' episodes on the catalogue, a few at a time, with a count of
 // how many are checked. Options: start the week on Monday, large posters.
 import { h, icon, iconButton, openSheet } from '../ui/dom';
+import { titleMenu, itemOfHref } from '../ui/titleMenu';
 import { t, localDigits, dateLocale, getLang } from '../i18n';
 import { navigate } from '../router';
 import { getSettings, updateSettings } from '../settings';
 import { netReason } from '../ui/netReason';
+import { askAgainIn, SLOW_FIRST } from '../ui/pagedGrid';
+import { onBackOnline } from '../ui/offline';
+import { scaled } from '../tv/tvCache';
 import { shiftMonth, monthCells, weekdayOrder, dayKey, weekStartPref, mondayFirst, MONDAY_KEY } from '../anime/monthGrid';
 import { applyFilter, byDay, epHint, throttled, type CalItem, type CalFilter, type CalKind } from '../tv/calendarCore';
 
 const get = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k: string, v: string): void => { try { localStorage.setItem(k, v); } catch { /* full */ } };
 const LARGE = 'kt.cal.large';
+/** The title of a release, for its menu; a film from TMDB is known by TMDB's id only until its page is opened. */
+const titleOf = (x: CalItem) => (x.tmdb == null ? itemOfHref(x.href, x.name, x.poster) : null);
 
 export function releaseCal(body: HTMLElement, o: { from: 'tv' | 'anime'; live: () => boolean; week: () => void }): () => void {
   const animeOn = (getSettings().addons ?? []).includes('anime'); const tvOn = o.from === 'tv' || (getSettings().addons ?? []).includes('tv');
@@ -27,7 +33,9 @@ export function releaseCal(body: HTMLElement, o: { from: 'tv' | 'anime'; live: (
   const views = h('div', { class: 'chip-row wrap rc-views' }); const filters = h('div', { class: 'chip-row wrap rc-filters' });
   const head = h('div', { class: 'season-head rc-head' }); const note = h('p', { class: 'src small rc-note', 'aria-live': 'polite' });
   const grid = h('div', { class: 'rc-grid', role: 'group', 'data-no-page-swipe': '' });
-  let items: Record<CalKind, CalItem[]> = { tv: [], movie: [], anime: [], dub: [] }; let run = 0; let loading = 0; let progress = ''; let failed: unknown = null;
+  let items: Record<CalKind, CalItem[]> = { tv: [], movie: [], anime: [], dub: [] }; let run = 0; const wait = new Set<CalKind>(); let progress = ''; const failed = new Map<CalKind, unknown>(); let slow = false; let ctl = new AbortController();
+  // (A month seen before, as it was: there at once when it is come back to, and while it is asked for again.)
+  const had = new Map<string, CalItem[]>(); const nameOf = (k: CalKind) => `${y}-${m}:${mine ? 1 : 0}:${k}`;
   const large = () => get(LARGE) === '1';
   const wide = () => (box.clientWidth || innerWidth) >= 640;
   const kindName = (k: CalKind) => (k === 'tv' ? t('calTv') : k === 'movie' ? t('calMovies') : k === 'anime' ? t('navAnime') : t('calDub'));
@@ -76,13 +84,19 @@ export function releaseCal(body: HTMLElement, o: { from: 'tv' | 'anime'; live: (
       }
       return h('div', { class: cls, 'data-day': key, ...cur },
         h('button', { type: 'button', class: 'rc-n', 'aria-label': label, onclick: () => daySheet(key, xs) }, d, xs.length ? h('small', null, localDigits(xs.length)) : null),
-        ...xs.slice(0, cap).map((x) => h('button', { type: 'button', class: `rc-chip k-${x.kind}` + (x.mine ? ' mine' : ''), title: `${x.name} ${epHint(x)}`, onclick: () => open(x) },
-          poster(x, 'rc-cp'), h('span', { class: 'rc-ct' }, h('b', { dir: 'auto' }, x.name), h('small', { dir: 'ltr' }, epHint(x) || (x.episode != null ? `E${x.episode}` : ''))))),
+        ...xs.slice(0, cap).map((x) => titleMenu(h('button', { type: 'button', class: `rc-chip k-${x.kind}` + (x.mine ? ' mine' : ''), title: `${x.name} ${epHint(x)}`, onclick: () => open(x) },
+          poster(x, 'rc-cp'), h('span', { class: 'rc-ct' }, h('b', { dir: 'auto' }, x.name), h('small', { dir: 'ltr' }, epHint(x) || (x.episode != null ? `E${x.episode}` : '')))), titleOf(x))),
         xs.length > cap ? h('button', { type: 'button', class: 'rc-more', onclick: () => daySheet(key, xs) }, t('calMore', { n: localDigits(xs.length - cap) })) : null);
     });
     grid.replaceChildren(...heads, ...cells);
     const total = [...days.values()].reduce((s, xs) => s + xs.length, 0);
-    note.replaceChildren(...(loading ? [h('span', { class: 'spinner small' }), progress] : failed && !total ? [h('span', { dir: 'auto' }, netReason(failed))] : !total ? [mine && filter !== 'anime' && filter !== 'dub' && !hasMine ? t('calMineEmpty') : mine ? t('calMineNone') : t('calNone')] : []));
+    // (Still waited for: how far it is — or, after eight seconds with nothing, why, with «Try again» —; then what did not
+    // come, by name, beside what did.)
+    const again = (ks: CalKind[]) => h('button', { type: 'button', class: 'btn tonal small', onclick: () => load(ks) }, icon('refresh'), t('animeNetRetry')); const say = (s: string) => h('span', { dir: 'auto' }, s); const lost = [...failed.keys()];
+    note.classList.toggle('bad', !!lost.length || (slow && !total));
+    note.replaceChildren(...(wait.size && slow && !total ? [icon('alert'), say(netReason(new Error('timeout'))), again([...wait])] : wait.size ? [h('span', { class: 'spinner small' }), progress]
+      : lost.length ? [icon('alert'), say(total || lost.length < wanted().length ? `${t('netGap', { what: lost.map(kindName).join(t('listSep')) })} ${netReason(failed.get(lost[0]))}` : netReason(failed.get(lost[0]))), again(lost)]
+      : !total ? [mine && filter !== 'anime' && filter !== 'dub' && !hasMine ? t('calMineEmpty') : mine ? t('calMineNone') : t('calNone')] : []));
     note.hidden = !note.childNodes.length;
   };
   let hasMine = true;
@@ -96,10 +110,10 @@ export function releaseCal(body: HTMLElement, o: { from: 'tv' | 'anime'; live: (
     const s = openSheet(longDate(key), t('close'));
     s.el.classList.add('rc-sheet'); if (large()) s.el.classList.add('large');
     if (!xs.length) { s.body.append(h('p', { class: 'empty small' }, t('calNoDay'))); return; }
-    s.body.append(h('p', { class: 'src small' }, t('calDayCount', { n: localDigits(xs.length) })), ...xs.map((x) => h('button', { type: 'button', class: 'sched-row rc-row' + (x.at <= Date.now() ? ' aired' : '') + (x.mine ? ' mine' : ''), onclick: () => { s.close(); open(x); } },
+    s.body.append(h('p', { class: 'src small' }, t('calDayCount', { n: localDigits(xs.length) })), ...xs.map((x) => titleMenu(h('button', { type: 'button', class: 'sched-row rc-row' + (x.at <= Date.now() ? ' aired' : '') + (x.mine ? ' mine' : ''), onclick: () => { s.close(); open(x); } },
       x.kind === 'movie' ? h('span', { class: 'sched-time' }, t('calFilm')) : h('span', { class: 'sched-time', dir: 'ltr' }, tf.format(new Date(x.at))), poster(x, 'rc-rp'),
       h('span', { class: 'grow' }, h('span', { class: 'anime-title', dir: 'auto' }, x.name, x.mine ? h('span', { class: 'tv-sched-mine', title: t('tvSchedMine') }, icon('bookmark')) : null),
-        h('small', { class: 'src', dir: 'auto' }, filter === 'all' ? h('span', { class: `rc-tag k-${x.kind}` }, kindName(x.kind)) : null, sub(x))))));
+        h('small', { class: 'src', dir: 'auto' }, filter === 'all' ? h('span', { class: `rc-tag k-${x.kind}` }, kindName(x.kind)) : null, sub(x)))), titleOf(x))));
   }
 
   /** The TMDB key (the same setting plugins and the player use), entered here; the month asked again once it is set. */
@@ -118,30 +132,36 @@ export function releaseCal(body: HTMLElement, o: { from: 'tv' | 'anime'; live: (
     s.body.append(sw(t('calMonday'), mondayFirst(), (v) => set(MONDAY_KEY, v ? '1' : '0')), sw(t('calLarge'), large(), (v) => set(LARGE, v ? '1' : '0')));
   }
 
-  /** The month's sources for the filter: each fetched alone, the page repainted as answers come in. */
-  function load(): void {
-    const my = ++run; drawHead(); items = { tv: [], movie: [], anime: [], dub: [] }; failed = null; progress = '';
-    const want: CalKind[] = filter === 'all' ? ['tv', 'movie', 'anime'] : [filter];
-    const live = () => my === run && o.live();
+  const wanted = (): CalKind[] => (filter === 'all' ? ['tv', 'movie', 'anime'] : [filter]);
+  /** The month's sources for the filter (`only`: these of them, asked again): each fetched alone, the page repainted as
+   *  answers come in; one that failed is asked again by itself, 5 and 15 s after it was first asked. */
+  function load(only?: CalKind[]): void {
+    const my = ++run; ctl.abort(); ctl = new AbortController(); const signal = ctl.signal; drawHead(); progress = ''; slow = false;
+    const want = only ?? wanted(); if (!only) { items = { tv: [], movie: [], anime: [], dub: [] }; failed.clear(); for (const k of want) items[k] = had.get(nameOf(k)) ?? []; } wait.clear();
+    const live = () => my === run && o.live(); const t0 = Date.now(); window.clearTimeout(slowTm); slowTm = window.setTimeout(() => { if (live() && wait.size) { slow = true; paint(); } }, scaled(SLOW_FIRST));
     const re = throttled(() => { if (live()) paint(); });
     const count = (d: number, n: number) => { progress = n ? t('calChecking', { n: localDigits(d), total: localDigits(n) }) : ''; };
-    loading = want.length; paint();
+    for (const k of want) wait.add(k); paint();
     void import('../tv/calendarData').then((D) => {
       if (!live()) return;
       if (want.includes('tv')) hasMine = D.mySeries().length > 0;
       // (Films without a key: only your own; the line says where the key goes.)
       const noKey = filter === 'movie' && !mine && !D.tmdbKey(); hint.hidden = !noKey;
       hint.replaceChildren(...(noKey ? [h('span', { class: 'grow' }, t('calMovieKey')), h('button', { type: 'button', class: 'btn tonal small', onclick: keySheet }, t('calMovieKeyEnter'))] : []));
-      const done = () => { loading--; if (!live()) return; if (!loading) { re.cancel(); paint(); } else re.report(); };
-      const one = (k: CalKind, p: Promise<CalItem[]>) => p.then((xs) => { if (live()) items[k] = xs; }, (e) => { if (live()) failed = e; }).finally(done);
-      for (const k of want) {
-        if (k === 'tv') one('tv', (mine ? D.myTvMonth : D.tvMonth)(y, m, (xs) => { if (live()) { items.tv = xs; re.report(); } }, count));
-        else if (k === 'movie') one('movie', (mine ? D.myMovieMonth : D.movieMonth)(y, m));
-        else if (k === 'anime') one('anime', D.animeMonth(y, m));
-        else one('dub', D.dubMonth(y, m));
-      }
-    }, (e) => { if (live()) { loading = 0; failed = e; paint(); } });
+      const one = (k: CalKind, tries: number): void => {
+        const name = nameOf(k); let lack: unknown; const old = items[k]; const opts = { live, signal, count: k === 'tv' ? count : undefined, lacks: (e: unknown) => { lack ??= e; },
+          // (What is there from last time gives way once the new answer has as much.)
+          part: (xs: CalItem[]) => { if (live() && xs.length >= old.length) { items[k] = xs; re.report(); } } };
+        wait.add(k); const ask = k === 'tv' ? (mine ? D.myTvMonth : D.tvMonth) : k === 'movie' ? (mine ? D.myMovieMonth : D.movieMonth) : k === 'anime' ? D.animeMonth : D.dubMonth;
+        ask(y, m, opts).then((xs) => { if (!live()) return; if (lack === undefined || xs.length >= old.length) items[k] = xs; if (lack === undefined) { failed.delete(k); had.set(name, xs); } else throw lack; }).catch((e) => {
+          if (!live()) return; failed.set(k, e);
+          const ms = askAgainIn(e, tries, t0); if (ms !== null) window.setTimeout(() => { if (live()) one(k, tries + 1); }, ms);
+        }).finally(() => { if (!live()) return; wait.delete(k); if (wait.size) re.report(); else { re.cancel(); paint(); } });
+      };
+      for (const k of want) one(k, 0);
+    }, (e) => { if (live()) { wait.clear(); for (const k of want) failed.set(k, e); paint(); } });
   }
+  let slowTm = 0; onBackOnline(box, () => { if (o.live() && failed.size) load([...failed.keys()]); });
 
   // A sideways swipe: toward the reading's end is the next month (leftward in English, rightward in Arabic).
   let sx = 0, sy = 0, on = false;
@@ -155,5 +175,5 @@ export function releaseCal(body: HTMLElement, o: { from: 'tv' | 'anime'; live: (
   let wasWide = wide(); const onResize = () => { if (!o.live()) { removeEventListener('resize', onResize); return; } if (wide() !== wasWide) { wasWide = wide(); paint(); } };
   addEventListener('resize', onResize);
   drawBars(); load();
-  return () => { run++; removeEventListener('resize', onResize); };
+  return () => { run++; ctl.abort(); window.clearTimeout(slowTm); removeEventListener('resize', onResize); };
 }

@@ -68,13 +68,16 @@ let base = 0;
  *  a fifth over it, as a grid page stretches its cards. The hero: the window's width. */
 export function cardWidth(kind: CardKind): number {
   if (kind === 'hero') return window.innerWidth;
-  if (!base) {
-    const probe = document.createElement('div'); probe.style.cssText = 'position:absolute;visibility:hidden;inset-inline-start:-9999px;width:var(--card-base)';
-    document.body.append(probe); base = probe.getBoundingClientRect().width || 150; probe.remove();
-    window.addEventListener('resize', () => { base = 0; }, { once: true });
-  }
-  return Math.ceil(base * MULT[kind] * 1.2);
+  if (!base) measureBase();
+  return Math.ceil((base || 150) * MULT[kind] * 1.2);
 }
+function measureBase(): void {
+  const probe = document.createElement('div'); probe.style.cssText = 'position:absolute;visibility:hidden;inset-inline-start:-9999px;width:var(--card-base)';
+  document.body.append(probe); base = probe.getBoundingClientRect().width; probe.remove();
+  if (base) window.addEventListener('resize', () => { base = 0; }, { once: true });
+}
+// (Asked as this file comes, while the page is still quiet: asked by the first card, the half-built page was laid out for it.)
+if (typeof document !== 'undefined' && document.body?.childElementCount) try { measureBase(); } catch { /* measured by the first card */ }
 
 /** An <img> that walks `list` (see artCandidates): a failure counts against its server and the next is tried; when
  *  none is left the picture leaves the page and `failed` is called (also, a moment later, when every one was skipped,

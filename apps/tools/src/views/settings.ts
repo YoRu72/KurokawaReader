@@ -6,6 +6,8 @@ import { decodingRows } from '../player/decodingRows';
 import { shortcutRows } from '../player/keyRows';
 import { controllerRows } from './controllers';
 import { playerGroups, subOfPanelGroup, foundRows, rowLabel, lightUp, titleOf, PLAYER_SUBS, type PlayerGroups, type PlayerSub } from './settingsGroups';
+import { twoPanes } from '../ui/phoneHeader';
+import { addonRow } from './settingsPhone';
 import { settingsRail, cascade, segThumbs, sliders, railWidthRow, bandOf, bandName, type Rail, type RailPage } from './settingsPc';
 import { fold } from '../util/arNorm';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
@@ -14,23 +16,26 @@ import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, 
 import { BUILT_IN, getSettings, updateSettings } from '../settings';
 import { appearanceCard } from './appearance';
 import { releaseGalleryLive } from '../theme/galleryLive';
-import { navigate, replaceAddress } from '../router';
+import { navigate, replaceAddress, previousPath, lastMove } from '../router';
 import { onBack, pushLayer } from '../ui/backstack';
 import { APP_VERSION, REPO, SITE_URL } from '../repo';
 import { nativePlatform, ktPlugin, openExternal } from '../native';
+import { canBrowse } from '../browser';
 import { Aria2Rpc } from '../engine/aria2';
 import { getEngine } from '../engine';
-import { animeSettingsCard, anilistCard } from './animeSettings';
+import { animeSettingsCard, animeInfoCard, anilistCard } from './animeSettings';
 import { tvSettingsCard } from './tvSettings';
 import { syncCard } from './syncCard';
 import { keptSitesCard } from '../video/signin';
 import { maxVideoOf, applyVideoQueue } from '../video/queue';
+import { engineRows } from '../video/engineRows';
 import { advancedCard } from './engineSettings';
 import { loadIndex, install, uninstall, installed, nameOf, descOf, updatesAvailable, addonSettings, setAddonSettings, addonStatus, installedVersion, needsApp, type AddonEntry, type AddonStatus } from '../addons';
 import { liveRows } from '../liveUpdates';
 import { profileRows } from './profilesUi';
 import { collectionsSheet } from './libraryUi';
 import { cwPrefs, setCw, CW_MIN_CHOICES } from '../library/continueWatching';
+import { homeTileRows } from '../home/rows';
 import { FRAME_DAYS, frameDays, setFrameDays, clearFrames } from '../library/cwFrames';
 import { getPrefs, updatePrefs } from '../player/prefs';
 import { keepRunningOf } from '../downloads/keepRunning';
@@ -70,20 +75,22 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   const body = h('div', { class: 'body settings-body kset-one' });
   const heading = h('span', null, t('settings'));
   // (The arrow goes up a level on a phone — a page to its band, a band to the sections —, else leaves Settings.)
-  const root = h('div', { class: 'view settings-view kset-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => { if (!up()) void import('../ui/backnav').then((m) => m.leaveTab()); }), h('div', { class: 'title' }, heading)), body) as HTMLElement & { dispose?: () => void };
+  const goBack = iconButton('back', t('back'), () => { if (!up()) void import('../ui/backnav').then((m) => m.leavePlace()); });
+  const root = h('div', { class: 'view settings-view kset-view' }, h('header', { class: 'topbar' }, goBack, h('div', { class: 'title' }, heading)), body) as HTMLElement & { dispose?: () => void };
   const search = h('input', { type: 'search', class: 'settings-search', placeholder: t('searchSettings'), 'aria-label': t('searchSettings') }) as HTMLInputElement;
   // (Each installed add-on's sources' options: a page of their own, with the add-ons.)
   let index: Awaited<ReturnType<typeof loadIndex>> | null = null;
   void loadIndex().then((ix) => { index = ix; rerender(); }).catch(() => undefined);
   const withSources = (all: HTMLElement[]): HTMLElement[] => {
     const lang = getLang();
-    return [...all, ...addonTabs(getSettings().addons, index, new Set(all.map((c) => c.id))).filter((m) => m.sources.length).map((m) => { const box = card(`src-${m.id}`, m.entry ? nameOf(m.entry, lang) : localAddonName(m.id), h('p', { class: 'hint' }, t('addonSourcesSettings'))); addonFields(box, m.sources, lang); return box; })];
+    return [...all, ...addonTabs(getSettings().addons, index, new Set(all.map((c) => c.id))).filter((m) => m.sources.length).map((m) => { const box = card(`src-${m.id}`, sourcesName(m.entry ? nameOf(m.entry, lang) : localAddonName(m.id), all), h('p', { class: 'hint' }, t('addonSourcesSettings'))); addonFields(box, m.sources, lang); return box; })];
   };
   // As a computer's own settings app has it: one page at a time — a section, or one of the Player's sub-groups
   // (player/<sub>, #/settings/player/<sub>) — and the rail of bands (settingsPc.ts) to pick it, its search listing its
   // finds. A computer has the rail beside the page; a phone has it as its first page — the bands, a band's pages, then
   // the page —, each a level the arrow and Android's back go up from, where it was scrolled to kept.
-  const pc = () => document.documentElement.classList.contains('pc');
+  // (A tablet or an unfolded phone has room for both: the rail beside the page there as well — `wide`.)
+  const pc = () => document.documentElement.classList.contains('pc'); const wide = () => pc() || twoPanes.matches;
   const subAsked = section === 'player' ? /^#\/settings\/player\/([a-z]+)/.exec(location.hash)?.[1] : undefined;
   let pcSec = subAsked ? `player/${subAsked}` : section ?? '';
   let level: 'home' | 'band' | 'page' = section ? 'page' : 'home'; let band = '';
@@ -94,6 +101,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   const showSec = (id: string) => {
     const again = id === pcSec && !search.value && level === 'page';
     if (level !== 'page' && rail) railTop.set(band, rail.el.scrollTop);
+    if (!again) linked = false;
     pcSec = id; level = 'page'; search.value = ''; applySearch(); body.scrollTop = 0;
     if (!again) cascade(cardOf(id));
     address(id);
@@ -101,11 +109,14 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   // (A phone: the list of the bands (''), or a band's pages; scrolled as it was when coming back up to it.)
   const showList = (b: string, back = false) => {
     if (level !== 'page' && rail) railTop.set(band, rail.el.scrollTop);
-    level = b ? 'band' : 'home'; band = b; applySearch(); address('');
+    linked = false; level = b ? 'band' : 'home'; band = b; applySearch(); address('');
     if (rail) rail.el.scrollTop = back ? railTop.get(b) ?? 0 : 0;
   };
+  // (A page opened by a link from elsewhere — «Turn it on in Settings» —: Back leaves Settings for there, unless the
+  // reader went on inside it. Come back to with Back itself, it goes up as usual.)
+  let linked = !!section && lastMove() === 'push' && previousPath() !== undefined;
   const up = (): boolean => {
-    if (pc() || level === 'home') return false;
+    if (wide() || level === 'home' || linked) return false;
     if (level === 'band') { showList('', true); return true; }
     const b = bandOf(pcSec); showList((rail?.pagesOf(b).length ?? 0) > 1 ? b : '', true);
     return true;
@@ -122,7 +133,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   };
   const decorate = () => {
     const cards = Array.from(body.querySelectorAll<HTMLElement>(':scope > .card'));
-    rail ??= settingsRail(search, showSec, () => !pc(), (b) => showList(b));
+    rail ??= settingsRail(search, showSec, () => !wide(), (b) => showList(b));
     const pages = cards.filter((c) => c.querySelector(':scope > h3')).flatMap((c): RailPage[] => {
       const ti = c.querySelector<HTMLElement>(':scope > h3')!;
       if (c.id === 'player' && pgroups) return pgroups.filled().map((sub) => ({ id: `player/${sub}`, label: titleOf(sub), dot: false }));
@@ -139,7 +150,10 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // (The page stays as it is, its name the title; what a search finds is listed in the rail.)
     const [cid, sub] = pcSec.split('/') as [string, PlayerSub | undefined];
     if (sub) pgroups?.open(sub);
-    const lvl = pc() ? 'page' : level; root.dataset.level = lvl; rail?.band(lvl === 'band' ? band : '');
+    const lvl = wide() ? 'page' : level; root.dataset.level = lvl; root.classList.toggle('kset-two', !pc() && wide());
+    // (Settings is a place of the bar, not a page gone into: no arrow on its first page, nor beside the rail.)
+    goBack.hidden = !pc() && (lvl === 'home' || wide());
+    rail?.band(lvl === 'band' ? band : '');
     heading.textContent = lvl === 'home' ? t('settings') : lvl === 'band' ? bandName(band) : sub ? titleOf(sub) : (cardOf(cid)?.querySelector(':scope > h3')?.textContent ?? t('settings')).trim();
     for (const card of Array.from(body.querySelectorAll<HTMLElement>(':scope > .card'))) card.hidden = card.id !== cid;
     rail?.mark(pcSec);
@@ -180,6 +194,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       row(t('direction'), pickButton(t('direction'), [['auto', t('dirAuto')], ['ltr', t('dirLtr')], ['rtl', t('dirRtl')]], getDirPref(), (v) => { setDirPref(v as DirPref); rerender(); }, t('close'))),
       row(t(pc() ? 'navCustomizePc' : 'navCustomize'), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./navCustomize').then((m) => m.navCustomizeSheet()) }, icon('layout'), t('customizeBtn')), t(pc() ? 'navCustomizeHintPc' : 'navCustomizeHint')),
       toggle(t('swipeTabs'), s.swipeTabs !== false, (v) => updateSettings({ swipeTabs: v }), t(pc() ? 'swipeTabsHintPc' : 'swipeTabsHint')),
+      ...(pc() ? [] : [toggle(t('navAway'), s.navAway === true, (v) => updateSettings({ navAway: v }), t('navAwayHint'))]),
       // (A computer: «Automatic» — 100 % in a small window, larger in a big one, styles/pcwide.css — or a size kept at any window, 100 % too.)
       row(t('uiScale'), pickButton(t('uiScale'), [...(pc() ? [['auto', t('uiScaleAuto')] as [string, string]] : []), ['75', '75%'], ['85', '85%'], ['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%']], pc() && s.uiScale === 100 && !s.uiScaleFixed ? 'auto' : String(s.uiScale), (v) => { updateSettings(v === 'auto' ? { uiScale: 100, uiScaleFixed: undefined } : { uiScale: Number(v), uiScaleFixed: pc() || undefined }); rerender(); }, t('close')), t(pc() ? 'uiScaleHintPc' : 'uiScaleHint')),
       ...titleBarRows(rerender),
@@ -195,7 +210,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       row(t('ssPreview'), h('button', { type: 'button', class: 'btn tonal small ss-preview', onclick: () => void import('../ui/screensaver').then((m) => m.show(true)) }, icon('moon'), t('ssPreviewBtn')))));
     if (pc() && s.menuStyle !== 'rail') appearance.querySelector(':scope > .menu-style-row')?.after(railWidthRow());
     const eng = getEngine();
-    const dirLabel = h('span', { class: 'src', dir: 'ltr' }, s.downloadDir || t('defaultFolder'));
+    const dirLabel = h('span', { class: 'src', dir: 'auto' }, s.downloadDir || t('defaultFolder'));
     const canPick = !!(window.kurokawaTools?.pickDir || ktPlugin());
     // Connection (Prism's): the name given to servers, tries, how long to wait, a proxy, a file already there.
     const NET = { uaMode: 'app' as const, ua: '', retries: 5, timeout: 60, proxy: '', conflict: 'rename' as const, ...(s.net ?? {}) };
@@ -225,16 +240,18 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       !!ktPlugin() && !s.downloadDir ? row(t('moveFinished'), h('button', { type: 'button', class: 'btn tonal small', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { const r = await (ktPlugin() as unknown as { moveFinished(o: { dir?: string }): Promise<{ moved: number; dir: string }> }).moveFinished({}); toast(t('movedFinished', { n: localDigits(r.moved), dir: r.dir }), 'info', 6000); } catch (er) { toast(String((er as Error).message ?? er), 'error'); } b.disabled = false; } }, icon('folder'), t('moveFinishedGo')), t('moveFinishedHint')) : null,
       row(t('maxActive'), numberField(s.maxActive, (v) => { updateSettings({ maxActive: Math.max(1, Math.min(10, v)) }); void (window.kurokawaTools?.configure?.({ maxConnections: v }) ?? ktPlugin()?.configure({ maxActive: v })); }, { min: 1, max: 10 })),
       // (Video downloads have their own limit: each runs yt-dlp — on a phone, Python too —, and their pieces share the line.)
-      ...(getSettings().addons.includes('video') ? [row(t('maxVideo'), numberField(maxVideoOf(), (v) => { updateSettings({ maxVideo: Math.max(1, Math.min(10, v)) }); void applyVideoQueue(); }, { min: 1, max: 10 }), t('maxVideoHint'))] : []),
+      ...(getSettings().addons.includes('video') ? [row(t('maxVideo'), numberField(maxVideoOf(), (v) => { updateSettings({ maxVideo: Math.max(1, Math.min(10, v)) }); void applyVideoQueue(); }, { min: 1, max: 10 }), t('maxVideoHint')),
+        row(t('vSpeedLimit'), numberField(Math.round((s.videoLimit ?? 0) / 1024), (v) => { updateSettings({ videoLimit: Math.max(0, v) * 1024 }); void applyVideoQueue(); }, { step: 100, width: '7em' }), 'KB/s · 0 = ' + t('unlimited'))] : []),
       (() => { const opts: [string, string][] = [['0', t('connAuto')], ...['1', '2', '4', '8', '16', '24'].map((n) => [n, localDigits(n)] as [string, string])]; const pb = pickButton(t('connPerDl'), opts, String(s.connections ?? 0), (v) => updateSettings({ connections: Number(v) })); return row(t('connPerDl'), h('div', { class: 'row' }, pb, h('button', { type: 'button', class: 'btn tonal small speed-btn', onclick: () => void import('../downloads/speedTest').then((m) => m.openSpeedTest((n) => pb.setValue(String(n)))) }, icon('gauge'), t('speedTest'))), t(document.documentElement.classList.contains('pc') ? 'connPerDlHintPc' : 'connPerDlHint')); })(),
       ...(ktPlugin() ? [row(t('connBudget'), numberField(s.connBudget ?? 24, (v) => { updateSettings({ connBudget: Math.max(4, Math.min(128, v)) }); void ktPlugin()?.configure({ connBudget: v }); }, { min: 4, max: 128 }), t('connBudgetHint'))] : []),
       h('div', { class: 'row' }, h('span', null, t('dlAutoClean'), h('small', { class: 'src' }, t('dlAutoCleanHint'))), pickButton(t('dlAutoClean'), [['0', t('never')], ['1', t('days1')], ['7', t('days7')], ['30', t('days30')]], String(s.dlAutoClean ?? 0), (v) => updateSettings({ dlAutoClean: Number(v) }), t('close'))),
+      // (Files on a computer go on by themselves already; its videos follow this.)
+      ...(ktPlugin() || getSettings().addons.includes('video') ? [toggle(t('dlContinue'), s.continueAfterKill !== false, (v) => updateSettings({ continueAfterKill: v }), t('dlContinueHint'))] : []),
       ...(nativePlatform() === 'android' ? [toggle(t('wifiOnly'), !!s.power?.wifiOnly, (v) => void import('../downloads/power').then((m) => m.setPower({ wifiOnly: v })), t('wifiOnlyHint')), toggle(t('batteryGuard'), !!s.power?.batteryGuard, (v) => void import('../downloads/power').then((m) => m.setPower({ batteryGuard: v })), t('batteryGuardHint'))] : []),
       ...(nativePlatform() === 'desktop' ? [
         // (DL1-C) A computer only (never on a phone): closing the window keeps the app — and its downloads — in the tray.
         toggle(t('keepRunning'), keepRunningOf(s.power, String((window.kurokawaTools as unknown as { os?: string } | undefined)?.os ?? '')), (v) => void import('../downloads/power').then((m) => m.setPower({ keepRunning: v })), t('keepRunningHint')),
         toggle(t('keepAwake'), s.power?.keepAwake !== false, (v) => void import('../downloads/power').then((m) => m.setPower({ keepAwake: v })), t('keepAwakeHint')), h('div', { class: 'row' }, h('span', null, t('whenDone')), pickButton(t('whenDone'), [['nothing', t('whenDoneNothing')], ['quit', t('whenDoneQuit')], ['sleep', t('whenDoneSleep')], ['shutdown', t('whenDoneShutdown')]], s.power?.whenDone ?? 'nothing', (v) => void import('../downloads/power').then((m) => m.setPower({ whenDone: v as 'nothing' })), t('close'))),
-        toggle(t('notifyDoneDesk'), s.power?.notifyDone !== false, (v) => void import('../downloads/power').then((m) => m.setPower({ notifyDone: v }))),
         (() => { type LA = { localApi?(o: { on?: boolean; token?: string; port?: number }): Promise<{ on: boolean; token: string; port: number }> }; const d = window.kurokawaTools as unknown as LA | undefined; const la = s.localApi ?? { on: false }; const line = h('small', { class: 'src', dir: 'ltr' }, la.on ? `http://127.0.0.1:${la.port ?? 8977} · token ${la.token ?? ''}` : t('localApiOff')); return h('div', null, toggle(t('localApi'), la.on, async (v) => { const r = await d?.localApi?.(v ? { on: true, token: la.token, port: la.port } : { on: false }); updateSettings({ localApi: { on: v, token: r?.token ?? la.token, port: r?.port ?? la.port } }); rerender(); }, t('localApiHint')), h('div', { class: 'row' }, line, la.on ? h('button', { type: 'button', class: 'btn text small', onclick: () => void navigator.clipboard?.writeText(`curl -H 'Authorization: Bearer ${la.token ?? ''}' -H 'Content-Type: application/json' -d '{"url":"https://example.org/file.zip"}' http://127.0.0.1:${la.port ?? 8977}/add`).then(() => toast(t('copied'))) }, icon('copy'), t('localApiCopyCurl')) : h('span'))); })(),
         h('div', { class: 'row' }, h('span', null, t('hotkeysTitle'), h('small', { class: 'src' }, t('hotkeysHint')))),
         ...(['video', 'audio', 'file', 'clip'] as const).map((k) => h('label', { class: 'field row' }, h('span', { class: 'label' }, t(('hotkey_' + k) as 'hotkey_video')), h('input', { type: 'text', dir: 'ltr', value: s.power?.hotkeys?.[k] ?? '', placeholder: 'CommandOrControl+Shift+' + k[0].toUpperCase(), spellcheck: 'false', onchange: (e: Event) => void import('../downloads/power').then((m) => m.setPower({ hotkeys: { ...(getSettings().power?.hotkeys ?? {}), [k]: (e.target as HTMLInputElement).value.trim() } })) })))] : []),
@@ -255,6 +272,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
           row(t('bindIface'), (() => { const b = pickButton(t('bindIface'), [['', t('bindAny')], ...(tor.bindIface ? [[tor.bindIface, tor.bindIface] as [string, string]] : [])], tor.bindIface ?? '', (v) => set({ bindIface: v }), t('close')); void (ktPlugin() as unknown as { interfaces?(): Promise<{ interfaces: { name: string; vpn: boolean }[] }> } | null)?.interfaces?.().then((r) => { const nb = pickButton(t('bindIface'), [['', t('bindAny')], ...r.interfaces.map((x) => [x.name, x.vpn ? `${x.name} · VPN` : x.name] as [string, string])], getSettings().torrent.bindIface ?? '', (v) => set({ bindIface: v }), t('close')); b.replaceWith(nb); }).catch(() => undefined); return b; })(), t('bindIfaceHint')),
           toggle(t('anonymousMode'), !!tor.anonymous, (v) => set({ anonymous: v }), t('anonymousHint')))]; })() : []),
       toggle(t('clipboardWatch'), s.clipboardWatch, (v) => updateSettings({ clipboardWatch: v }), t('clipboardWatchHint')),
+      ...(nativePlatform() === 'android' ? [toggle(t('pbSetting'), s.pasteBar !== false, (v) => updateSettings({ pasteBar: v }), t('pbSettingHint'))] : []),
+      ...(pc() ? [] : [row(t('dlSwipe'), pickButton(t('dlSwipe'), [['pause', t('dlSwipePause')], ['remove', t('dlSwipeRemove')], ['off', t('dlSwipeOff')]], s.dlSwipe ?? 'pause', (v) => updateSettings({ dlSwipe: v as 'pause' }), t('close')))]),
       toggle(t('socialAuto'), s.socialAuto !== false, (v) => updateSettings({ socialAuto: v }), t('socialAutoHint')),
       h('div', { class: 'row' }, h('span', null, t('rulesTitle'), h('small', { class: 'src' }, t('rulesHint'))), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../downloads/rules').then((m) => m.rulesSheet()) }, icon('filter'), t('rulesEdit'))),
       ...(nativePlatform() === 'android' ? [h('div', { class: 'row' }, h('span', null, t('cookiesTitle'), h('small', { class: 'src' }, t('cookiesHint'))), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../downloads/cookies').then((m) => m.cookiesSheet()) }, icon('key'), t('cookiesManage')))] : []),
@@ -295,7 +314,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
           const bits: string[] = [t('addonVersion', { v })]; if (here && st?.at) bits.push(t('addonUpdatedAt', { d: when(st.at) }));
           const wait = needsApp(a) && (!here || v !== a.version);
           const fail = here && st?.failed && st.failed.version === a.version && v !== a.version ? t('addonUpdateFailed', { v: st.failed.version, why: why[st.failed.kind] }) : '';
-          return h('small', { class: 'src addon-ver', dir: 'auto' }, h('span', { dir: 'auto' }, bits.join(' · ')), wait ? h('span', { class: 'addon-needs-app' }, ` · ${t('addonNeedsApp')}`) : null, fail ? h('span', { class: 'addon-failed' }, ` · ${fail}`) : null);
+          return h('small', { class: 'src addon-ver' }, h('span', { dir: 'auto' }, bits.join(' · ')), wait ? h('span', { class: 'addon-needs-app' }, ` · ${t('addonNeedsApp')}`) : null, fail ? h('span', { class: 'addon-failed' }, ` · ${fail}`) : null);
         };
         if (!parents.length) { addonsBox.replaceChildren(h('p', { class: 'src' }, t('addonsNone'))); return; }
         const rowOf = (a: AddonEntry, child = false): HTMLElement => {
@@ -311,7 +330,14 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
           // (The Subtitles add-on always has its gear: «Find subtitles automatically» is there, keys or none.)
           const subsGroup = a.kind === 'subtitles' && installed(a.id);
           const gear = withSettings.length || subsGroup ? iconButton('settings', t('addonSettings'), () => addonSettingsSheet(withSettings.length ? withSettings : [a], lang), { text: true }) : null;
-          return h('div', { class: 'addon-row' + (child ? ' child' : ''), dataset: { id: a.id } }, icon(a.icon ?? 'puzzle'), h('div', { class: 'grow' }, h('b', { dir: 'auto' }, nameOf(a, lang)), ...clampable(h('small', { class: 'src', dir: 'auto' }, descOf(a, lang)), t('more'), t('showLess')), lineOf(a), kids.length ? h('small', { class: 'src' }, t('addonIncludesN', { n: localDigits(kids.length) })) : null), h('div', { class: 'row-btns' }, gear, btn));
+          // (The Fonts page is part of the app: opened from here whether or not it has its place in the menu. The GIF section: once added.)
+          const page = a.kind === 'fonts' ? ['type', '/fonts'] : a.kind === 'gif' && on ? ['gif', '/gif'] : null;
+          if (!pc()) { const upNow = on && upd.includes(a.id); const list = withSettings.length ? withSettings : [a]; const name = nameOf(a, lang);
+            return addonRow({ id: a.id, icon: a.icon ?? 'puzzle', name, desc: descOf(a, lang), line: () => (builtIn ? h('small', { class: 'src' }, t('addonBuiltIn')) : lineOf(a)), includes: kids.length ? t('addonIncludesN', { n: localDigits(kids.length) }) : '', on, act: builtIn && !upNow ? null : btn, actInRow: !on || upNow,
+              open: page ? { icon: page[0], run: () => navigate(page[1]) } : undefined,
+              options: gear ? (note) => addonSettingsSheet(list, lang, { note, title: name }) : null }); }
+          const open = page ? h('button', { type: 'button', class: 'btn small tonal', 'data-act': 'addon-open', onclick: () => navigate(page[1]) }, icon(page[0]), t('open')) : null;
+          return h('div', { class: 'addon-row' + (child ? ' child' : ''), dataset: { id: a.id } }, icon(a.icon ?? 'puzzle'), h('div', { class: 'grow' }, h('b', { dir: 'auto' }, nameOf(a, lang)), ...clampable(h('small', { class: 'src', ...(a.descriptions?.[lang] ? {} : { dir: 'auto' }) }, descOf(a, lang)), t('more'), t('showLess')), lineOf(a), kids.length ? h('small', { class: 'src' }, t('addonIncludesN', { n: localDigits(kids.length) })) : null), h('div', { class: 'row-btns' }, open, gear, btn));
         };
         addonsBox.replaceChildren(...parents.map((a) => rowOf(a)));
       } catch (e) { addonsBox.replaceChildren(h('p', { class: 'src' }, t('addonsFailed', { error: String((e as Error).message ?? e) }))); }
@@ -335,8 +361,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       h('button', { type: 'button', class: 'btn text small', onclick: () => void import('../downloads/recorder').then((m) => recorderSheet(m)) }, icon('history'), t('recorderTitle')),
       // (The first start's setup again — ui/onboard.ts, loaded only now.)
       h('button', { type: 'button', class: 'btn text small ob-replay', title: t('obReplayHint'), onclick: () => void import('../ui/onboard').then((m) => m.showOnboarding()).catch(() => undefined) }, icon('refresh'), t('obReplay'))));
-    const anime = s.addons.includes('anime') ? animeSettingsCard(rerender) : null;
-    const anilist = s.addons.includes('anime') ? anilistCard(rerender) : null;
+    const anime = s.addons.includes('anime') ? animeSettingsCard(rerender) : null; const animeInfo = anime ? animeInfoCard() : null;
+    const manga = s.addons.includes('manga') ? (() => { const box = h('div'); void import('./manga/settings').then((m) => m.mangaSettings(box)).catch(() => undefined); return card('manga', t('navManga'), box); })() : null;
+    const anilist = s.addons.includes('anime') || s.addons.includes('manga') ? anilistCard(rerender) : null;
     // Sync (Beta): the tracking services the profile signs into, for TV, films and anime by their IMDb ids — views/syncCard.ts.
     const sync = s.addons.includes('tv') || s.addons.includes('anime') ? syncCard(card) : null;
     // Watched episodes (another app's storage choices): kept, let go once watched, or some days after; the room they
@@ -350,7 +377,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       return card('episodes', t('episodesTitle'), h('p', { class: 'hint' }, t('episodesHint')),
         row(t('episodesAfter'), pickButton(t('episodesAfter'), [['keep', t('episodesKeep')], ['watched', t('episodesWhenWatched')], ['days', t('episodesAfterDays')]], ec.mode, (v) => { updateSettings({ episodeCache: { ...ec, mode: v as 'keep' } }); rerender(); }, t('close'))),
         ec.mode === 'days' ? row(t('episodesDays'), numberField(ec.days, (v) => updateSettings({ episodeCache: { ...ec, days: Math.max(1, Math.min(365, v)) } }), { min: 1, max: 365 })) : null,
-        use, h('div', { class: 'row-actions wrap kt-ep-dels' }, del(true), del(false)));
+        use, h('div', { class: 'row-actions wrap kt-ep-dels' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => navigate('/space') }, icon('storage'), t('spcTitle')), del(true), del(false)));
     })() : null;
     // Streaming: what becomes of an episode that was only downloaded to be watched now, once the player is left
     // (asked each time until a choice is remembered in the question itself).
@@ -383,7 +410,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // (H13a: one Backup card — saved and restored by sections, sign-ins only when asked for; views/backupSheet.ts.)
     const backup = card('backup', t('backup'), h('p', { class: 'hint' }, t('backupHint')), h('div', { class: 'row-actions wrap' },
       h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'backup-save', onclick: () => void import('./backupSheet').then((m) => m.saveBackupSheet(APP_VERSION)) }, icon('download'), t('backupSave')),
-      h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'backup-restore', onclick: () => void import('./backupSheet').then((m) => m.restoreBackupPick()) }, icon('upload'), t('backupRestore'))));
+      h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'backup-restore', onclick: () => void import('./backupSheet').then((m) => m.restoreBackupPick()) }, icon('upload'), t('backupRestore')),
+      // (The Manga library has a file of its own, which other manga apps read and write too.)
+      s.addons.includes('manga') ? h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'backup-manga', onclick: () => navigate('/manga/backup') }, icon('book'), t('mbkTitle')) : null));
     // The Archives add-on (HatchZip): unpacking downloads, the space margin, verify first, closing when done.
     let archives: HTMLElement | null = null;
     if (s.addons.includes('archives')) { archives = card('archives', t('archivesSection'), toggle(t('autoUnpackSubs'), s.autoUnpackSubs, (v) => updateSettings({ autoUnpackSubs: v })), toggle(t('autoUnpackAll'), s.autoUnpackAll, (v) => updateSettings({ autoUnpackAll: v }), t('autoUnpackAllHint'))); void import('./extract').then((m) => archives!.append(...m.archiveSettingsRows(row, toggle))); }
@@ -392,14 +421,12 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // (What Settings says here is the default again: a choice kept from the sheet for the same thing gives way to it.)
     const dflt = (keys: string[]): { videoOpts?: Record<string, unknown> } => { const k = getSettings().videoOpts; if (!k) return {}; const o: Record<string, unknown> = { ...k }; for (const x of keys) delete o[x]; return { videoOpts: o }; };
     if (s.addons.includes('video')) {
-      const ver = h('small', { class: 'src', dir: 'ltr' }, '…');
-      void import('../video/ytdlp').then(async (m) => { const v = await m.videoVersion(); ver.textContent = v ?? t('videoGetting'); });
-      const upd = h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { upd.disabled = true; ver.textContent = t('videoGetting'); try { const m = await import('../video/ytdlp'); const v = await m.updateVideo(); ver.textContent = v ?? ''; toast(t('videoUpdated', { v: v ?? '' })); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } upd.disabled = false; } }, icon('refresh'), t('videoUpdate')) as HTMLButtonElement;
       video = card('video', t('videoKind'),
-        h('div', { class: 'row' }, h('span', null, 'yt-dlp', ver), upd),
-        // (A computer: the managed binary's older releases kept for a rollback, and a binary of the reader's own choosing.)
-        ...(nativePlatform() === 'desktop' ? (() => { type DB = { videoRollback?(): Promise<{ version: string }>; videoBinary?(o?: { path?: string }): Promise<{ path: string; managed: boolean; olds: string[]; min: string }> }; const d = window.kurokawaTools as unknown as DB | undefined; const line = h('small', { class: 'src', dir: 'ltr' }); const back = h('button', { type: 'button', class: 'btn tonal small', hidden: true, onclick: async () => { try { const r = await d!.videoRollback!(); toast(t('videoRolledBack', { v: r.version })); rerender(); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } } }, icon('history'), t('videoRollback')); const pathIn = h('input', { type: 'text', dir: 'ltr', value: s.videoBinaryPath ?? '', placeholder: t('videoBinaryHint'), spellcheck: 'false', onchange: async (e: Event) => { const p = (e.target as HTMLInputElement).value.trim(); updateSettings({ videoBinaryPath: p }); const r = await d!.videoBinary!({ path: p }); line.textContent = r.managed ? t('videoManaged', { min: r.min }) : r.path; } }) as HTMLInputElement; void d?.videoBinary?.({ path: s.videoBinaryPath ?? '' }).then((r) => { if (!r) return; line.textContent = r.managed ? t('videoManaged', { min: r.min }) : r.path; if (r.olds.length && r.managed) { back.hidden = false; back.append(` (${r.olds[0]})`); } }); return [h('div', { class: 'row' }, h('span', null, t('videoBinary'), line), back), h('label', { class: 'field' }, h('span', null, t('videoBinaryPath')), pathIn)]; })() : []),
+        ...engineRows(),
+        // (A computer: a yt-dlp of the reader's own choosing instead of the app's.)
+        ...(nativePlatform() === 'desktop' ? [h('label', { class: 'field' }, h('span', null, t('videoBinaryPath')), h('input', { type: 'text', dir: 'ltr', value: s.videoBinaryPath ?? '', placeholder: t('videoBinaryHint'), spellcheck: 'false', onchange: (e: Event) => { const path = (e.target as HTMLInputElement).value.trim(); updateSettings({ videoBinaryPath: path }); void (window.kurokawaTools as unknown as { videoBinary?(o: { path: string }): Promise<unknown> } | undefined)?.videoBinary?.({ path })?.then(rerender, () => undefined); } }))] : []),
         ...(nativePlatform() === 'desktop' ? [toggle(t('convertHw'), s.convertHw !== false, (v) => updateSettings({ convertHw: v }), t('convertHwHint'))] : []),
+        row(t('vwTitle'), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./videoWorks').then((m) => m.worksWith()) }, t('open'))),
         toggle(t('vcAlwaysAsk'), s.videoAsk !== false, (v) => updateSettings({ videoAsk: v }), t('vcAlwaysAskHint')),
         row(t('vcFragments'), pickButton(t('vcFragments'), [['0', t('vcAuto')], ['1', '1'], ['2', '2'], ['4', '4'], ['8', '8'], ['16', '16']], String(s.videoFragments ?? 0), (v) => { updateSettings({ videoFragments: Number(v) }); rerender(); }, t('close')), t('vcFragmentsHint')),
         toggle(t('videoRememberPreset'), s.videoRememberPreset !== false, (v) => updateSettings({ videoRememberPreset: v }), t('videoRememberPresetHint')),
@@ -453,10 +480,10 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const playIt = (k: 'complete' | 'failed' | 'queue', which?: string) => void import('../downloads/done').then((m) => m.playSound(k, which));
     const soundNames: [string, string][] = [['classic', t('soundClassic')], ['prism', 'Prism'], ['pop', t('soundPop')], ['kalimba', t('soundKalimba')], ['snap', t('soundSnap')], ['cascade', t('soundCascade')], ['glide', t('soundGlide')], ['harp', t('soundHarp')], ['droplet', t('soundDroplet')], ['music-box', t('soundMusicBox')], ['sparkle', t('soundSparkle')]];
     const vol = h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(SP.volume), onchange: (e: Event) => { setSp({ volume: Number((e.target as HTMLInputElement).value) }); playIt('complete'); } }) as HTMLInputElement;
-    // (Notifications: the new-episode alerts come through here; the test shows how one looks and asks the system's permission.)
-    const notifications = card('notifications', t('notificationsTitle'),
-      row(t('alertTest'), h('button', { type: 'button', class: 'btn tonal small notify-test', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { const ok = await (await import('../tv/alerts')).sendTest(); if (!ok) toast(t('alertDenied'), 'info', 5000); } finally { b.disabled = false; } } }, icon('bell'), t('alertTest')), t('alertTestHint')),
-      // (The alerts' list and «Send to Discord or Telegram» — views/webhookRows.ts, loaded with the card.)
+    // (Notifications: what is told, when and how, and a test — views/notifyCard.ts, loaded with the card.)
+    const notifications = card('notifications', t('unTitle'),
+      ((slot) => { void import('./notifyCard').then((m) => m.notifyRows()).then((el) => slot.replaceWith(el)); return slot; })(h('div', { class: 'nt-slot' })),
+      // («Send to Discord or Telegram» — views/webhookRows.ts, loaded with the card.)
       ((slot) => { void import('./webhookRows').then((m) => m.notificationRows()).then((el) => slot.replaceWith(el)); return slot; })(h('div', { class: 'hook-slot' })));
     const sounds = card('sounds', t('soundsSection'),
       toggle(t('soundsOn'), SP.on, (v) => { setSp({ on: v }); rerender(); }),
@@ -520,6 +547,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
         toggle(t('cwSetting'), cw.on, (v) => setC({ on: v }), t('cwSettingHint')),
         ...(cw.on ? [row(t('cwMin'), pickButton(t('cwMin'), CW_MIN_CHOICES.map((n) => [String(n), `${localDigits(n)}%`] as [string, string]), String(cw.minPct), (v) => setC({ minPct: Number(v) }), t('close')), t('cwMinHint', { n: localDigits(getPrefs().watchedAt || 90) })),
           toggle(t('cwNextUp'), cw.nextUp, (v) => setC({ nextUp: v }), t('cwNextUpHint')),
+          ...homeTileRows({ toggle, row }, rerender),
           row(t('cwFrames'), h('div', { class: 'cw-frames' }, pickButton(t('cwFrames'), FRAME_DAYS.map((n) => [String(n), n ? countDays(n) : t('cwFramesOff')] as [string, string]), String(frameDays()), (v) => { setFrameDays(Number(v)); rerender(); }, t('close')),
             frameDays() ? h('button', { type: 'button', class: 'btn tonal small cw-frames-clear', onclick: () => void clearFrames().then(() => toast(t('cwFramesCleared'))).catch(() => undefined) }, icon('trash'), t('cwFramesClear')) : null), t('cwFramesHint')),
           ...(Object.keys(cw.removed).length ? [row(t('cwRemovedN', { n: localDigits(Object.keys(cw.removed).length) }), h('button', { type: 'button', class: 'btn tonal small cw-restore', onclick: () => { const was = cwPrefs(); setC({ removed: {} }); offerUndo(t('cwRestored'), () => { setCw(was); rerender(); }); } }, icon('undo'), t('cwRestore')))] : [])] : []),
@@ -530,18 +558,23 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // (The phone remote and the devices paired to send a video to — src/remote/settingsCard.ts, loaded with the card.)
     const lan = (window.kurokawaTools as { lanFind?: unknown } | undefined)?.lanFind || (nativePlatform() === 'android' && !!(ktPlugin() as { lanFind?: unknown } | null)?.lanFind) ? (() => { const slot = h('div', { class: 'lan-slot' }); void import('../remote/settingsCard').then((m) => slot.replaceChildren(m.lanBlock())); return card('lan', t('lanCard'), slot); })() : null;
     // (A game controller and TV mode: views/controllers.ts — every device, a phone with a Bluetooth pad and a television too.)
+    // (The app's own browser: what it may do at each site, its ad list, its history — views/browserCard.ts, loaded with the card;
+    // a shell that keeps none of it has no card, and then no line of it in the list of sections.)
+    const browser = canBrowse() ? (() => { const slot = h('div', { class: 'bw-slot' }); const c = card('browser', t('browserCard'), h('p', { class: 'hint' }, t('browserCardHint')), slot); void import('./browserCard').then((m) => m.browserBlock(slot)).then(() => { if (!c.parentNode && root.isConnected) decorate(); }); return c; })() : null;
     const controllers = card('controllers', t('padTitle'), ...controllerRows(rerender));
-    return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, controllers, screen, battery, lan, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, winCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
+    return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, browser, sounds, player, playerPrefs, controllers, screen, battery, lan, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, animeInfo, manga, tvCard, winCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
   };
   rerender();
   // (Back: a search typed is let go first; on a phone, then up a level — a page to its band, a band to the list.)
   const unBack = onBack(() => { if (!root.isConnected) return false; if (search.value) { search.value = ''; applySearch(); return true; } return false; }, 'search', 'settings');
-  const unUp = pushLayer({ kind: 'subpage', name: 'settings-page', back: up, on: () => root.isConnected && !pc() && level !== 'home' });
+  const unUp = pushLayer({ kind: 'subpage', name: 'settings-page', back: up, on: () => root.isConnected && !wide() && level !== 'home' });
   // (An address set from outside between the Player's pages — #/settings/player/<sub> — is the same route to the app,
   // so the view is not built again: the page it names shown here, as a tap on the rail does.)
   const onHash = () => { const m = /^#\/settings\/player\/([a-z]+)/.exec(location.hash); if (root.isConnected && m && pgroups && (PLAYER_SUBS as readonly string[]).includes(m[1]) && `player/${m[1]}` !== pcSec) showSec(`player/${m[1]}`); };
   window.addEventListener('hashchange', onHash);
-  const was = root.dispose; root.dispose = () => { unBack(); unUp(); releaseGalleryLive(root); window.removeEventListener('hashchange', onHash); was?.(); };
+  // (A phone unfolded or folded again: the rail drawn for the room there is now.)
+  const onRoom = () => { if (root.isConnected) decorate(); }; twoPanes.addEventListener('change', onRoom);
+  const was = root.dispose; root.dispose = () => { twoPanes.removeEventListener('change', onRoom); unBack(); unUp(); releaseGalleryLive(root); window.removeEventListener('hashchange', onHash); was?.(); };
   // (A link to a place inside a page: shown, scrolled to.)
   if (section) setTimeout(() => { const at = body.querySelector<HTMLElement>(`#${CSS.escape(section)}`); const sub = at?.closest<HTMLElement>('.set-sub'); if (sub?.dataset.sub) (sub.closest('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null)?.__open?.(sub.dataset.sub); at?.scrollIntoView({ block: 'start' }); }, 50);
   void s; void navigate; void localDigits; void formatBytes; void openSheet; void countAddons;
@@ -575,13 +608,15 @@ async function drawOtherApp(box: HTMLElement): Promise<void> {
 }
 
 /** The settings of installed add-ons that have any: a field per declared setting, saved as typed. */
-export function addonSettingsSheet(list: AddonEntry[], lang: string, opts: { note?: Node; done?: () => void } = {}): void {
-  const sh = openSheet(t('addonSettings'), t('close'));
+export function addonSettingsSheet(list: AddonEntry[], lang: string, opts: { note?: Node; done?: () => void; title?: string } = {}): ReturnType<typeof openSheet> {
+  const sh = openSheet(opts.title ?? t('addonSettings'), t('close'));
   if (opts.note) sh.body.append(opts.note);
   if (opts.done) sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { sh.close(); opts.done!(); } }, icon('search'), t('searchAgain')));
   // (The subtitle sources' settings: «Find subtitles automatically» first — one of the places it is looked for.)
   if (list.some((a) => a.kind === 'subtitles' || a.kind === 'subtitle-source')) sh.body.append(h('label', { class: 'row switch-row sub-auto-on' }, h('span', { class: 'grow' }, t('subAutoOn'), h('small', { class: 'src' }, t('subAutoMenuHint'))), h('input', { type: 'checkbox', role: 'switch', checked: !!getPrefs().autoSubs, onchange: (e: Event) => updatePrefs({ autoSubs: (e.target as HTMLInputElement).checked }) })));
   addonFields(sh.body, list, lang);
+  const head = opts.title ? sh.body.querySelector('h4') : null; if (head?.textContent === opts.title) head!.remove();   // (its name is the page's title)
+  return sh;
 }
 /** The options of add-ons (each under its name), saved as they change — in a sheet, or on an add-on's tab. */
 export function addonFields(into: HTMLElement, list: AddonEntry[], lang: string): void {
@@ -673,13 +708,13 @@ function fontRows(desktop: boolean): HTMLElement[] {
     h('div', { class: 'kt-fontdir-group', 'data-row': 'fontdir' }, h('span', { class: 'kt-fontdir-title' }, desktop ? t('fontsDirPc') : t('fontsDirPhone2')), folderBox),
     file,
     // (Online fonts: its group drawn by its own module, loaded with this page — never at the start.)
-    (() => { const box = h('div', { class: 'kt-fontdir-group kt-fn-group', 'data-row': 'onlinefonts' }); void import('../player/fontNet/ui').then((m) => m.onlineFontsGroup(box, desktop)); return box; })(),
+    (() => { const box = h('div', { class: 'kt-fontdir-group kt-fn-group', 'data-row': 'onlinefonts' }); void import('../player/fontNet/ui').then((m) => m.onlineFontsGroup(box)); return box; })(),
   ];
 }
 
 
 /** Which settings cards belong to which add-on (a card may belong to two: AniList to Anime and to TV & Movies). */
-const ADDON_CARDS: Record<string, string[]> = { anime: ['anime', 'anilist', 'sync', 'episodes', 'streaming'], tv: ['tv', 'anilist', 'sync', 'episodes', 'streaming'], player: ['playerprefs', 'player', 'sublangs', 'streaming'], subtitles: ['sublangs'], video: ['video'], archives: ['archives'], screen: ['screen'] };
+const ADDON_CARDS: Record<string, string[]> = { anime: ['anime', 'animeinfo', 'anilist', 'sync', 'episodes', 'streaming'], tv: ['tv', 'anilist', 'sync', 'episodes', 'streaming'], manga: ['manga', 'anilist'], player: ['playerprefs', 'player', 'sublangs', 'streaming'], subtitles: ['sublangs'], video: ['video'], archives: ['archives'], screen: ['screen'] };
 /** The installed add-ons that have something to set: their cards here, and their (and their sources') options. */
 export function addonTabs(addons: string[], index: { addons: AddonEntry[] } | null, cardIds: Set<string>): { id: string; entry?: AddonEntry; cards: string[]; sources: AddonEntry[] }[] {
   const out: { id: string; entry?: AddonEntry; cards: string[]; sources: AddonEntry[] }[] = [];
@@ -712,10 +747,12 @@ function recorderSheet(m: typeof import('../downloads/recorder')): void {
     h('button', { type: 'button', class: 'btn primary', onclick: () => void reportWithMpv(m).then((r) => navigator.clipboard?.writeText(r)).then(() => toast(t('copied'))) }, icon('copy'), t('copy')));
 }
 
+/** The name of an add-on's page of sources: the add-on's own, with «Sources» where a page of that name is there already. */
+const sourcesName = (name: string, all: HTMLElement[]): string => (all.some((c) => c.querySelector(':scope > h3')?.textContent === name) ? `${name} · ${t('packSources')}` : name);
 /** An add-on's name in the app's language while the add-on index has not come (offline, or still loading) — never
  *  its id. */
 function localAddonName(id: string): string {
-  const k: Record<string, string> = { anime: 'navAnime', tv: 'navTv', player: 'playerSection', video: 'ruleKindVideo', subtitles: 'navSubs', files: 'filesTitle', 'torrent-search': 'torrentSearch' };
+  const k: Record<string, string> = { anime: 'navAnime', manga: 'navManga', tv: 'navTv', player: 'playerSection', video: 'ruleKindVideo', subtitles: 'navSubs', files: 'filesTitle', fonts: 'navFonts', gif: 'navGif', 'torrent-search': 'torrentSearch' };
   return k[id] ? t(k[id] as 'navAnime') : id;
 }
 

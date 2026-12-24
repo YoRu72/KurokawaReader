@@ -31,7 +31,7 @@ final class KtPickLogic {
     }
     /** The root's title: «Kurokawa Tools» for the first; a card's own name after it. */
     static String title(Root r, int index, boolean ar) {
-        String base = ar ? "أدوات كوروكاوا" : "Kurokawa Tools";
+        String base = ar ? "أدوات كروكاوا" : "Kurokawa Tools";
         if (index == 0) return base;
         String n = r.dir.getName(); return base + " · " + (n.isEmpty() ? r.dir.getPath() : n);
     }

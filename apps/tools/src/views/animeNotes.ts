@@ -21,7 +21,7 @@ const coverFault = (e: unknown): string => {
 };
 /** The cover chooser: a picture from the device (the system's picker on the phone, the file dialog on the computer),
  *  a picture's address, or back to the original. */
-export function coverSheet(a: Anime, changed: () => void): void {
+export function coverSheet(a: Anime | { id: string; cover?: string; name: string; color?: string }, changed: () => void): void {
   const sh = openSheet(t('coverTitle'), t('close')); sh.el.classList.add('cover-sheet');
   const pic = h('span', { class: 'anime-cover cover-preview', style: a.color ? { '--cover-color': a.color } : undefined });
   const msg = h('p', { class: 'cover-msg', role: 'status' });
@@ -30,7 +30,7 @@ export function coverSheet(a: Anime, changed: () => void): void {
   const paint = () => {
     const src = C.coverOf(a); pic.replaceChildren(src ? h('img', { src, alt: '' }) : icon('film'));
     const info = C.coverIndex()[a.id]; reset.hidden = !info;
-    about.textContent = info ? `${info.from === 'url' && info.host ? t('coverFromUrl', { host: info.host }) : t('coverFromFile')} · ${localDigits(info.w)}×${localDigits(info.h)} · ${formatBytes(info.bytes)}` : t('coverIsOriginal');
+    about.textContent = info ? `${info.from === 'url' && info.host ? t('coverFromUrl', { host: info.host }) : t('coverFromFile')} · \u2066${localDigits(info.w)}×${localDigits(info.h)}\u2069 · ${formatBytes(info.bytes)}` : t('coverIsOriginal');
   };
   const say = (text: string, bad = false) => { msg.textContent = text; msg.classList.toggle('bad', bad); };
   const busy = (on: boolean) => sh.el.querySelectorAll<HTMLButtonElement>('.cover-actions button, .cover-url button').forEach((b) => { b.disabled = on; });
@@ -40,7 +40,7 @@ export function coverSheet(a: Anime, changed: () => void): void {
   const useUrl = () => { if (urlIn.value.trim()) void done(C.setCoverFromUrl(a.id, urlIn.value)); };
   urlIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); useUrl(); } });
   sh.body.append(
-    h('div', { class: 'cover-head' }, pic, h('div', { class: 'grow' }, h('b', { dir: 'auto' }, titleOf(a)), h('p', { class: 'hint' }, t('coverHint')), about)),
+    h('div', { class: 'cover-head' }, pic, h('div', { class: 'grow' }, h('b', { dir: 'auto' }, 'name' in a ? a.name : titleOf(a)), h('p', { class: 'hint' }, t('coverHint')), about)),
     h('div', { class: 'row-actions cover-actions' }, h('button', { type: 'button', class: 'btn primary small cover-pick', onclick: () => file.click() }, icon('images'), t('coverChoose')), reset),
     h('label', { class: 'field' }, h('span', { class: 'label' }, t('coverAddress')), h('div', { class: 'cover-url' }, urlIn, h('button', { type: 'button', class: 'btn tonal small cover-use', onclick: useUrl }, icon('link'), t('coverUse')))),
     msg, file);

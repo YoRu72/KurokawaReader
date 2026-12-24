@@ -33,9 +33,11 @@ export function swipeable(el: HTMLElement, sides: () => { right?: SwipeAction | 
     const side = sideOf(mx); if (!side) { dx = 0; for (const k of kids()) k.style.transform = ''; under.remove(); el.classList.remove('swiping', 'armed'); return; }
     dx = mx; const w = el.clientWidth; const armed = Math.abs(dx) > w / 3;
     if (!under.isConnected) el.prepend(under);
-    under.replaceChildren(icon(side.icon), document.createTextNode(side.label));
+    under.replaceChildren(icon(side.icon), document.createTextNode(side.label)); under.classList.toggle('bad', side.icon === 'trash');
     el.classList.add('swiping'); el.classList.toggle('swipe-r', dx > 0); el.classList.toggle('swipe-l', dx < 0); el.classList.toggle('armed', armed);
     const shown = Math.sign(dx) * Math.min(Math.abs(dx), w * 0.6); for (const k of kids()) k.style.transform = `translateX(${shown}px)`;
+    // (Seen only where the row has left: the row itself slides whole, not its pieces over the colour.)
+    const left = `calc(100% - ${Math.abs(shown)}px)`; under.style.clipPath = shown < 0 ? `inset(0 0 0 ${left})` : `inset(0 ${left} 0 0)`;
   });
   const end = (e: PointerEvent) => {
     if (e.pointerId !== id) return; const w = el.clientWidth; const side = sideOf(dx); const go = e.type === 'pointerup' && axis === 'x' && side && commits(Math.abs(dx), w / 3, Math.abs(tr?.velocity('x', e.timeStamp) ?? 0) * (Math.sign(tr?.velocity('x', e.timeStamp) ?? 0) === Math.sign(dx) ? 1 : 0), 0.5, 48);

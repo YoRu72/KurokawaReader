@@ -189,8 +189,8 @@ export const cbzHandler: FlowHandler = {
     // (Its pages as the comic reader reads them — the archive's directory only, the first page alone inflated —, so a
     // big archive is not loaded whole to be added; JSZip as before when that fails.)
     try {
-      const { openPages } = await import('../comic/pages');
-      const src = await openPages(file, 'cbz', fileName);
+      const { oddZip } = await import('../comic/oddzip'); const { openPages } = await import('../../../../shared/comic-ts/pages');
+      const src = await openPages(file, 'cbz', fileName, undefined, oddZip);
       const cover = src.pages[0] ? await src.pages[0].blob() : undefined;
       const pageCount = src.pages.length; src.dispose();
       if (pageCount) return { title: titleFromFileName(fileName), cover, pageCount };

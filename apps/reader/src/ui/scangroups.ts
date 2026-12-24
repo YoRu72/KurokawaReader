@@ -14,7 +14,7 @@ export interface DesktopScan {
 }
 export const desktop = (): DesktopScan | undefined => (window as unknown as { kurokawaDesktop?: DesktopScan }).kurokawaDesktop;
 
-/** Groups shown as filter chips, in display order. */
+/** Groups shown as filter chips, in display order. (Words are asked for when shown: this is read before the language is.) */
 export const FORMAT_GROUPS: { id: string; label: string; formats: Format[]; exts: string[] }[] = [
   { id: 'epub', label: 'EPUB', formats: ['epub'], exts: ['epub'] },
   { id: 'pdf', label: 'PDF', formats: ['pdf'], exts: ['pdf'] },
@@ -27,8 +27,8 @@ export const FORMAT_GROUPS: { id: string; label: string; formats: Format[]; exts
   { id: 'cbz', label: 'CBZ', formats: ['cbz'], exts: ['cbz', 'cbr', 'cb7', 'cbt'] },
   { id: 'mobi', label: 'Kindle', formats: ['mobi'], exts: ['mobi', 'azw', 'azw3', 'kf8', 'prc'] },
   { id: 'anki', label: 'Anki', formats: ['anki'], exts: ['apkg', 'colpkg'] },
-  { id: 'audio', label: t('audiobooks'), formats: ['audio'], exts: ['mp3', 'm4a', 'm4b', 'aac', 'ogg', 'oga', 'opus', 'flac', 'wav'] },
-  { id: 'image', label: t('images'), formats: ['image'], exts: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'bmp'] },
+  { id: 'audio', get label() { return t('audiobooks'); }, formats: ['audio'], exts: ['mp3', 'm4a', 'm4b', 'aac', 'ogg', 'oga', 'opus', 'flac', 'wav'] },
+  { id: 'image', get label() { return t('images'); }, formats: ['image'], exts: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'bmp'] },
 ];
 export const groupOf = (f: Format): string => FORMAT_GROUPS.find((g) => g.formats.includes(f))?.id ?? 'text';
 

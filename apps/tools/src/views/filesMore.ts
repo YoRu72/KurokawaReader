@@ -15,7 +15,8 @@ import { isVideo } from '../engine';
 
 type Plug = {
   filesJob(o: { id?: string; op: 'copy' | 'move' | 'delete'; paths: string[]; dest?: string; conflict?: string }): Promise<{ id: string }>;
-  filesSearch(o: { path: string; q: string; hidden?: boolean }): Promise<{ entries: Entry[] }>;
+  /** With an `id`, a new search stops the one of that id before it (so does filesSearchStop: an old shell has none). */
+  filesSearch(o: { path: string; q: string; hidden?: boolean; id?: string }): Promise<{ entries: Entry[] }>; filesSearchStop?(o: { id: string }): Promise<void>;
   filesTrash(o: { paths: string[] }): Promise<{ moved: string[]; failed: string[] }>; filesTrashList(): Promise<{ items: TrashItem[] }>; filesTrashRestore(o: { slot: string }): Promise<{ path: string }>; filesTrashEmpty(o: { slots?: string[]; olderThanDays?: number }): Promise<{ n: number }>;
   filesRename(o: { path: string; name: string }): Promise<{ ok: boolean; path: string }>;
   filesMeta(o: { path: string }): Promise<{ exif?: Record<string, string | number>; media?: Record<string, string>; apk?: Record<string, string | number> }>;
@@ -45,7 +46,8 @@ const HISTORY = 'kt.files.searches';
 const history = (): string[] => { try { return JSON.parse(localStorage.getItem(HISTORY) ?? '[]') as string[]; } catch { return []; } };
 /** The search sheet: results from the folder (or the whole storage), each opened or shown in its folder. */
 export function searchSheet(here: string, storageRoot: string, hidden: boolean, open: (e: Entry) => void, goTo: (dir: string) => void): void {
-  const sh = openSheet(t('search'), t('close')); sh.el.classList.add('files-search-sheet');
+  let seq = 0; let timer = 0;
+  const sh = openSheet(t('search'), t('close'), { onClose: () => { seq++; clearTimeout(timer); void plug().filesSearchStop?.({ id: 'page' })?.catch(() => undefined); } }); sh.el.classList.add('files-search-sheet');
   const q = h('input', { type: 'search', placeholder: t('filesSearchName'), dir: 'auto', autofocus: true }) as HTMLInputElement;
   let kind = 'any', size = 'any', date = 'any', hereOnly = true;
   const kindBtn = pickButton(t('filesKind'), Object.keys(KIND_RE).map((k): [string, string] => [k, t(({ any: 'filesKindAll', image: 'filesKindImages', audio: 'filesKindMusic', video: 'filesKindVideo', doc: 'filesKindDocs', archive: 'filesKindArchives', apk: 'filesKindApps' } as Record<string, string>)[k] as 'filesKindAll')]), 'any', (v) => { kind = v; void run(); }, t('close'));
@@ -56,12 +58,11 @@ export function searchSheet(here: string, storageRoot: string, hidden: boolean, 
   const drawHist = () => hist.replaceChildren(...history().slice(0, 8).map((x) => h('button', { type: 'button', class: 'chip small', onclick: () => { q.value = x; void run(); } }, x)));
   drawHist();
   sh.body.append(q, h('div', { class: 'chip-row files-filters' }, kindBtn, sizeBtn, dateBtn), h('label', { class: 'check-row' }, hereBox, h('span', null, t('filesSearchHereOnly'))), hist, status, list);
-  let seq = 0;
   const run = async () => {
     const text = q.value.trim(); const my = ++seq; if (!text && kind === 'any' && size === 'any' && date === 'any') { list.replaceChildren(); status.textContent = ''; return; }
     status.textContent = t('loading'); list.replaceChildren();
     try {
-      const r = await plug().filesSearch({ path: hereOnly ? here : storageRoot, q: text, hidden }); if (my !== seq) return;
+      const r = await plug().filesSearch({ path: hereOnly ? here : storageRoot, q: text, hidden, id: 'page' }); if (my !== seq) return;
       const re = KIND_RE[kind]; const [lo, hi] = SIZES.find(([k]) => k === size)!.slice(2) as [number, number]; const [from, to] = dateWindow(date);
       const got = r.entries.filter((e) => (!re || (!e.dir && re.test(e.ext ?? ''))) && (size === 'any' || (!e.dir && e.size >= lo && e.size <= hi)) && (date === 'any' || (e.mtime >= from && e.mtime < to)));
       if (text) { const hs = history().filter((x) => x !== text); hs.unshift(text); try { localStorage.setItem(HISTORY, JSON.stringify(hs.slice(0, 20))); } catch { /* none */ } drawHist(); }
@@ -71,7 +72,7 @@ export function searchSheet(here: string, storageRoot: string, hidden: boolean, 
         iconButton('folder', t('filesShowInFolder'), (ev) => { ev.stopPropagation(); sh.close(); goTo(e.path.slice(0, e.path.length - e.name.length - 1)); }))));
     } catch (err) { status.textContent = String((err as Error).message ?? err); }
   };
-  let timer = 0; q.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(() => void run(), 350); });
+  q.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(() => void run(), 350); });
   setTimeout(() => q.focus(), 60);
 }
 
@@ -154,7 +155,7 @@ export function trashSheet(refresh: () => void): void {
         iconButton('undo', t('filesRestore'), async () => { try { await plug().filesTrashRestore({ slot: it.slot }); toast(t('filesRestored', { name: it.name })); refresh(); void load(); } catch (err) { toast(String((err as Error).message ?? err), 'error'); } }),
         iconButton('trash', t('filesDeleteForever'), async () => { try { await plug().filesTrashEmpty({ slots: [it.slot] }); void load(); } catch (err) { toast(String((err as Error).message ?? err), 'error'); } }))));
       // (undo-redo) Emptying is for good — no Undo can bring it back —: asked first, with how many go.
-      sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', disabled: !r.items.length, onclick: async () => { const { confirmSheet } = await import('../ui/undo'); if (!(await confirmSheet(t('filesEmptyTrash'), [t('emptyBinAsk', { n: localDigits(r.items.length) })], t('emptyBinGo')))) return; try { await plug().filesTrashEmpty({}); toast(t('filesTrashEmptied')); void load(); } catch (err) { toast(String((err as Error).message ?? err), 'error'); } } }, icon('trash'), t('filesEmptyTrash')));
+      sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', disabled: !r.items.length, onclick: async () => { const { confirmSheet } = await import('../ui/askFirst'); if (!(await confirmSheet(t('filesEmptyTrash'), [t('emptyBinAsk', { n: localDigits(r.items.length) })], t('emptyBinGo')))) return; try { await plug().filesTrashEmpty({}); toast(t('filesTrashEmptied')); void load(); } catch (err) { toast(String((err as Error).message ?? err), 'error'); } } }, icon('trash'), t('filesEmptyTrash')));
     } catch (err) { status.textContent = String((err as Error).message ?? err); }
   };
   void load();
@@ -168,8 +169,8 @@ export async function richProperties(rows: HTMLElement, e: Entry, line: (k: stri
   const pl = plug(); if (e.dir) return;
   try {
     const m = await pl.filesMeta({ path: e.path });
-    if (m.exif) { const x = m.exif; const parts = [x.make && x.model ? `${x.make} ${x.model}` : x.model ?? x.make, x.width && x.height ? `${x.width}×${x.height}` : '', x.aperture ? `ƒ/${x.aperture}` : '', x.exposure ? `${Number(x.exposure) < 1 ? `1/${Math.round(1 / Number(x.exposure))}` : x.exposure} s` : '', x.iso ? `ISO ${x.iso}` : '', x.focal ? `${x.focal} mm` : '', x.taken ? String(x.taken) : ''].filter(Boolean).join(' · '); if (parts) rows.append(line(t('filesPhoto'), parts)); if (x.lat !== undefined) rows.append(h('div', { class: 'files-prop' }, h('small', { class: 'src' }, t('filesPlace')), h('a', { href: `https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lon}#map=15/${x.lat}/${x.lon}`, target: '_blank', rel: 'noopener', dir: 'ltr' }, `${Number(x.lat).toFixed(5)}, ${Number(x.lon).toFixed(5)}`))); }
-    if (m.media) { const x = m.media; const dur = x.duration ? `${Math.floor(Number(x.duration) / 60000)}:${pad(Math.floor((Number(x.duration) % 60000) / 1000), 2)}` : ''; const parts = [x.title, x.artist, x.album, x.year, dur, x.width && x.height ? `${x.width}×${x.height}` : '', x.bitrate ? `${Math.round(Number(x.bitrate) / 1000)} kb/s` : ''].filter(Boolean).join(' · '); if (parts) rows.append(line(t('filesMedia'), parts)); }
+    if (m.exif) { const x = m.exif; const parts = [x.make && x.model ? `${x.make} ${x.model}` : x.model ?? x.make, x.width && x.height ? `\u2066${x.width}×${x.height}\u2069` : '', x.aperture ? `ƒ/${x.aperture}` : '', x.exposure ? `${Number(x.exposure) < 1 ? `1/${Math.round(1 / Number(x.exposure))}` : x.exposure} s` : '', x.iso ? `ISO ${x.iso}` : '', x.focal ? `${x.focal} mm` : '', x.taken ? String(x.taken) : ''].filter(Boolean).join(' · '); if (parts) rows.append(line(t('filesPhoto'), parts)); if (x.lat !== undefined) rows.append(h('div', { class: 'files-prop' }, h('small', { class: 'src' }, t('filesPlace')), h('a', { href: `https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lon}#map=15/${x.lat}/${x.lon}`, target: '_blank', rel: 'noopener', dir: 'ltr' }, `${Number(x.lat).toFixed(5)}, ${Number(x.lon).toFixed(5)}`))); }
+    if (m.media) { const x = m.media; const dur = x.duration ? `${Math.floor(Number(x.duration) / 60000)}:${pad(Math.floor((Number(x.duration) % 60000) / 1000), 2)}` : ''; const parts = [x.title, x.artist, x.album, x.year, dur, x.width && x.height ? `\u2066${x.width}×${x.height}\u2069` : '', x.bitrate ? `${Math.round(Number(x.bitrate) / 1000)} kb/s` : ''].filter(Boolean).join(' · '); if (parts) rows.append(line(t('filesMedia'), parts)); }
     if (m.apk) { const x = m.apk; rows.append(line(t('filesApp'), [x.label, x.package, x.version ? `v${x.version}` : '', x.installedVersion ? t('filesInstalledVersion', { v: String(x.installedVersion) }) : t('filesNotInstalled'), `SDK ${x.minSdk}–${x.targetSdk}`].filter(Boolean).join(' · '))); }
   } catch { /* none */ }
   const sums = h('div', { class: 'files-prop' }, h('small', { class: 'src' }, t('filesChecksums')), h('button', { type: 'button', class: 'btn small tonal', onclick: async () => { sums.replaceChildren(h('small', { class: 'src' }, t('filesChecksums')), h('span', null, '…')); try { const r = await pl.hashFile({ path: e.path }); sums.replaceChildren(h('small', { class: 'src' }, t('filesChecksums')), ...(['md5', 'sha1', 'sha256'] as const).map((k) => h('div', { class: 'files-sum' }, h('small', { class: 'src' }, k.toUpperCase()), h('code', { dir: 'ltr' }, r[k]), iconButton('copy', t('copied'), () => { void navigator.clipboard?.writeText(r[k]); toast(t('copied')); })))); } catch (err) { sums.append(h('span', null, String((err as Error).message ?? err))); } } }, icon('shield'), t('filesCompute')));
@@ -260,44 +261,6 @@ export async function imageViewer(items: Entry[], index: number, urlOf: (p: stri
   await show();
 }
 
-/* ---------- the storage analyzer ---------- */
-type Report = { total: number; files: number; largest: Entry[]; old: Entry[]; screenshots: Entry[]; screenshotsSize: number; screenshotsCount: number; temp: Entry[]; tempSize: number; tempCount: number; apks: Entry[]; duplicates: { size: number; files: Entry[] }[]; duplicatesSize: number; kinds: { kind: string; size: number; count: number }[]; folders: { path: string; size: number; count: number }[] };
-type APlug = Plug & { filesAnalyze(o: { path: string }): Promise<Report>; filesAnalyzeStop(): Promise<void>; addListener(ev: string, fn: (d: { id: string; status: string; files?: number; name?: string }) => void): Promise<{ remove(): void }> };
-const KIND_LABEL: Record<string, string> = { image: 'filesKindImages', audio: 'filesKindMusic', video: 'filesKindVideo', doc: 'filesKindDocs', archive: 'filesKindArchives', apk: 'filesKindApps', other: 'filesKindOther' };
-export async function analyzerSheet(root: { name: string; path: string; total?: number; free?: number }, open: (e: Entry) => void, goTo: (dir: string) => void, del: (paths: string[]) => void): Promise<void> {
-  const pl = plug() as APlug; const sh = openSheet(t('filesAnalyzer'), t('close')); sh.el.classList.add('files-analyzer');
-  const status = h('p', { class: 'hint', dir: 'auto' }, t('filesAnalyzing', { name: root.name })); const body = h('div'); sh.body.append(status, body);
-  const sub = await pl.addListener('files', (d) => { if (d.id === 'analyze' && d.status === 'progress') status.textContent = `${t('filesAnalyzing', { name: root.name })} · ${countItems(d.files ?? 0)} · ${d.name ?? ''}`; });
-  sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void pl.filesAnalyzeStop() }, t('cancel')));
-  let rep: Report;
-  try { rep = await pl.filesAnalyze({ path: root.path }); } catch (err) { status.textContent = String((err as Error).message ?? err); sub.remove(); return; }
-  sub.remove(); sh.actions.replaceChildren();
-  const used = root.total && root.free !== undefined ? root.total - root.free : rep.total;
-  status.replaceChildren(h('b', null, `${formatBytes(rep.total)} · ${countItems(rep.files)}`), h('br'), h('small', { class: 'src' }, root.total ? t('filesFreeOf', { free: formatBytes(root.free ?? 0), total: formatBytes(root.total) }) + ` · ${t('filesUsed')} ${formatBytes(used)}` : ''));
-  // the tabs
-  const tabs: [string, string, () => HTMLElement][] = [
-    ['kinds', t('filesByKind'), () => h('div', { class: 'files-kinds-bars' }, ...rep.kinds.sort((a, b) => b.size - a.size).map((k) => h('div', { class: 'files-kind-row' }, h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', null, t((KIND_LABEL[k.kind] ?? 'filesKindOther') as 'filesKindOther')), h('small', { class: 'src' }, `${formatBytes(k.size)} · ${countItems(k.count)}`)), h('div', { class: 'files-usage-bar' }, h('i', { style: { width: `${rep.total ? Math.round((k.size / rep.total) * 100) : 0}%` } })))))],
-    ['folders', t('filesBiggestFolders'), () => h('div', { class: 'dest-list' }, ...rep.folders.map((f) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); goTo(f.path); } }, icon('folder'), h('span', { class: 'grow files-main' }, h('span', { class: 'name', dir: 'auto' }, baseOf(f.path) || f.path), h('small', { class: 'src', dir: 'ltr' }, f.path)), h('small', { class: 'src' }, `${formatBytes(f.size)} · ${countItems(f.count)}`))))],
-    ['largest', t('filesLargestFiles'), () => fileList(rep.largest)],
-    ['dups', `${t('filesDuplicates')} · ${formatBytes(rep.duplicatesSize)}`, () => h('div', null, h('p', { class: 'hint' }, t('filesDuplicatesHint')), ...rep.duplicates.map((g) => h('div', { class: 'files-dup-group' }, h('small', { class: 'src' }, `${formatBytes(g.size)} × ${localDigits(g.files.length)}`), fileList(g.files, g.files.slice(1).map((x) => x.path)))))],
-    ['old', t('filesOldFiles'), () => fileList(rep.old)],
-    ['shots', `${t('filesScreenshots')} · ${formatBytes(rep.screenshotsSize)}`, () => fileList(rep.screenshots)],
-    ['temp', `${t('filesLeftovers')} · ${formatBytes(rep.tempSize)}`, () => fileList(rep.temp)],
-    ['apks', t('filesKindApps'), () => fileList(rep.apks)],
-  ];
-  function fileList(items: Entry[], preselect: string[] = []): HTMLElement {
-    const picked = new Set(preselect); const bar = h('div', { class: 'row', style: { gap: '8px', alignItems: 'center', margin: '6px 0' } });
-    const drawBar = () => bar.replaceChildren(h('button', { type: 'button', class: 'chip small', onclick: () => { for (const e of items) picked.add(e.path); redraw(); } }, t('filesSelectAll')), h('button', { type: 'button', class: 'chip small', onclick: () => { picked.clear(); redraw(); } }, t('filesNone')), h('span', { class: 'grow' }), h('button', { type: 'button', class: 'btn small primary danger', disabled: !picked.size, onclick: () => { sh.close(); del([...picked]); } }, icon('trash'), `${t('delete')} (${localDigits(picked.size)})`));
-    const list = h('div', { class: 'dest-list' });
-    const redraw = () => { drawBar(); list.replaceChildren(...items.map((e) => h('label', { class: 'dest-row' + (picked.has(e.path) ? ' on' : '') }, h('input', { type: 'checkbox', checked: picked.has(e.path), onchange: (ev: Event) => { if ((ev.target as HTMLInputElement).checked) picked.add(e.path); else picked.delete(e.path); redraw(); } }), h('span', { class: 'grow files-main', onclick: (ev: Event) => { ev.preventDefault(); sh.close(); open(e); } }, h('span', { class: 'name', dir: 'auto' }, e.name), h('small', { class: 'src', dir: 'ltr' }, `${formatBytes(e.size)} · ${formatDate(e.mtime)} · ${e.path.slice(0, e.path.length - e.name.length - 1)}`))))); if (!items.length) list.append(h('p', { class: 'hint' }, t('filesNothingHere'))); };
-    redraw(); return h('div', null, bar, list);
-  }
-  const chips = h('div', { class: 'chip-row files-an-tabs' }); const pane = h('div');
-  let cur = 'kinds';
-  const drawTabs = () => { chips.replaceChildren(...tabs.map(([k, label]) => h('button', { type: 'button', class: 'chip small' + (cur === k ? ' on' : ''), onclick: () => { cur = k; drawTabs(); pane.replaceChildren(tabs.find(([x]) => x === k)![2]()); } }, label))); };
-  drawTabs(); pane.replaceChildren(tabs[0][2]()); body.append(chips, pane);
-}
-
 /** An archive's facts for the properties sheet: the format, how many files, the size inside, how far squeezed. */
 export async function archiveProperties(rows: HTMLElement, e: Entry, line: (k: string, v: string) => HTMLElement): Promise<void> {
   if (e.dir || !(canExtractName(e.name) || /\.cbz$/i.test(e.name))) return;
@@ -365,17 +328,24 @@ export async function filesSettingsSheet(at: string, apply: () => void): Promise
   const sizeBtn = pickButton(t('filesTextSize'), [['small', t('filesTextSmall')], ['normal', t('filesTextNormal')], ['large', t('filesTextLarge')], ['larger', t('filesTextLarger')]], prefs.textSize ?? 'normal', (v) => { prefs.textSize = v === 'normal' ? undefined : (v as 'small' | 'large' | 'larger'); savePrefs(); apply(); }, t('close'));
   const s = getSettings();
   const toneBtn = pickButton(t('filesTheme'), [['auto', t('filesThemeAuto')], ['light', t('filesThemeLight')], ['dark', t('filesThemeDark')], ['black', t('filesThemeBlack')]], s.uiMode === 'light' ? 'light' : s.uiMode === 'dark' ? (s.darkTone === 'black' ? 'black' : 'dark') : 'auto', (v) => { updateSettings({ uiMode: v === 'auto' ? 'auto' : v === 'light' ? 'light' : 'dark', darkTone: v === 'black' ? 'black' : s.darkTone === 'black' ? 'default' : s.darkTone } as never); }, t('close'));
-  const home = h('div', { class: 'row' }, h('span', { class: 'grow files-main' }, h('span', null, t('filesHomeFolder')), h('small', { class: 'src', dir: 'ltr' }, prefs.home || t('filesHomeNone'))), h('button', { type: 'button', class: 'btn text small', onclick: () => { prefs.home = at; savePrefs(); (home.querySelector('small') as HTMLElement).textContent = at; toast(t('filesHomeSet')); } }, t('filesUseThis')), h('button', { type: 'button', class: 'btn text small', onclick: () => { prefs.home = undefined; savePrefs(); (home.querySelector('small') as HTMLElement).textContent = t('filesHomeNone'); } }, t('reset')));
+  const home = h('div', { class: 'row' }, h('span', { class: 'grow files-main' }, h('span', null, t('filesHomeFolder')), h('small', { class: 'src', dir: 'auto' }, prefs.home || t('filesHomeNone'))), h('button', { type: 'button', class: 'btn text small', onclick: () => { prefs.home = at; prefs.start = 'last'; savePrefs(); (home.querySelector('small') as HTMLElement).textContent = at; toast(t('filesHomeSet')); } }, t('filesUseThis')), h('button', { type: 'button', class: 'btn text small', onclick: () => { prefs.home = undefined; savePrefs(); (home.querySelector('small') as HTMLElement).textContent = t('filesHomeNone'); } }, t('reset')));
   const { canVerifyFull } = await import('./files'); const canFull = canVerifyFull();
   const verifyBtn = pickButton(t('filesVerify'), [['size', t('filesVerifySize')], ['full', t('filesVerifyFull')]], prefs.verify === 'full' ? 'full' : 'size', (v) => { prefs.verify = v === 'full' ? 'full' : 'size'; savePrefs(); }, t('close'));
   const verifyRow = h('div', { class: 'row files-verify-row' }, h('span', { class: 'grow files-main' }, h('span', null, t('filesVerify')), h('small', { class: 'src' }, t('filesVerifyHint'))), verifyBtn);
   const { canRunJobs } = await import('./files');
   const runBtn = pickButton(t('filesRunJobs'), [['one', t('filesRunOne')], ['together', t('filesRunTogether')]], prefs.jobsMode === 'together' ? 'together' : 'one', (v) => { prefs.jobsMode = v === 'together' ? 'together' : 'one'; savePrefs(); void import('./filesQueue').then((q) => q.modeChanged()); }, t('close'));
   const runRow = h('div', { class: 'row files-verify-row files-runjobs-row' }, h('span', { class: 'grow files-main' }, h('span', null, t('filesRunJobs')), h('small', { class: 'src' }, t('filesRunJobsHint'))), runBtn);
+  // (The phone's file index: a computer's is chosen folder by folder in its own search page. Its row comes with its
+  // answer — none where the app has no index —, the sheet does not wait for it.)
+  const indexRow = h('div', { class: 'files-index-row' });
+  if (ktPlugin()) void import('./filesIndex').then(async (ix) => {
+    const s0 = await ix.openIndex(); if (!s0 || s0.off === 'absent') return;
+    indexRow.append(tog(t('filesIndexOn'), s0.off !== 'switch', (v) => { void ix.switchIndex(v).then(async () => { if (!v) (await import('./filesSize')).dropIndexed(); apply(); }); }, t('filesIndexHint')));
+  });
   sh.body.append(
     sec(t('filesLook')), h('div', { class: 'chip-row files-filters' }, viewBtn, sortBtn, densBtn, sizeBtn, toneBtn),
-    tog(t('filesShowThumbs'), prefs.thumbs !== false, (v) => { prefs.thumbs = v; }), tog(t('filesShowCounts'), prefs.counts !== false, (v) => { prefs.counts = v; }, t('filesShowCountsHint')), tog(t('filesDirSizes'), prefs.dirSizes !== false, (v) => { prefs.dirSizes = v; }, t('filesDirSizesHint')), tog(t('filesShowHiddenSetting'), prefs.hidden, (v) => { prefs.hidden = v; }), tog(t('filesEink'), !!prefs.eink, (v) => { prefs.eink = v; }, t('filesEinkHint')),
-    sec(t('filesBehaviour')), ...(canFull ? [verifyRow] : []), ...(canRunJobs() ? [runRow] : []), home, tog(t('filesRememberLast'), prefs.rememberLast !== false, (v) => { prefs.rememberLast = v; }), tog(t('filesConfirmDelete'), prefs.confirmDelete !== false, (v) => { prefs.confirmDelete = v; }, t('filesConfirmDeleteHint')), tog(t('filesKeepOn'), !!prefs.keepOn, (v) => { prefs.keepOn = v; }, t('filesKeepOnHint')), tog(t('filesTrashSetting'), trashOn(), (v) => setTrashOn(v)),
+    tog(t('filesShowThumbs'), prefs.thumbs !== false, (v) => { prefs.thumbs = v; }), tog(t('filesShowCounts'), prefs.counts !== false, (v) => { prefs.counts = v; }, t('filesShowCountsHint')), tog(t('filesDirSizes'), prefs.dirSizes !== false, (v) => { prefs.dirSizes = v; }, t('filesDirSizesHint')), indexRow, tog(t('filesShowHiddenSetting'), prefs.hidden, (v) => { prefs.hidden = v; }), tog(t('filesEink'), !!prefs.eink, (v) => { prefs.eink = v; }, t('filesEinkHint')),
+    sec(t('filesBehaviour')), ...(canFull ? [verifyRow] : []), ...(canRunJobs() ? [runRow] : []), tog(t('fpStartHome'), prefs.start ? prefs.start === 'home' : !prefs.home, (v) => { prefs.start = v ? 'home' : 'last'; }, t('fpStartHomeHint')), home, tog(t('filesRememberLast'), prefs.rememberLast !== false, (v) => { prefs.rememberLast = v; }), tog(t('filesConfirmDelete'), prefs.confirmDelete !== false, (v) => { prefs.confirmDelete = v; }, t('filesConfirmDeleteHint')), tog(t('filesKeepOn'), !!prefs.keepOn, (v) => { prefs.keepOn = v; }, t('filesKeepOnHint')), tog(t('filesTrashSetting'), trashOn(), (v) => setTrashOn(v)),
     // (Kurokawa in other apps' «Open with» / «Share» lists: phones only — a computer has no such lists; the default
     // apps chosen in Files' own chooser: both.)
     sec(t('owSection')), ...(await import('./openWith').then((ow) => [

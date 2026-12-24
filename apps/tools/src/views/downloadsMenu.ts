@@ -1,6 +1,7 @@
 // A download's own menu and the sheets the downloads page opens (remove, a new link, another folder, the list as a
 // file and back, the numbers): fetched on the first tap that opens one — none is on the first screen (views/downloads.ts).
 import { h, icon, iconButton, toast, openSheet } from '../ui/dom';
+import { menuCards } from './menuCards';
 import { t, formatBytes, localDigits, countNum } from '../i18n';
 import { getEngine, displayName, mainFilePath } from '../engine';
 import { canShareFiles, shareFiles } from '../ui/shareMany';
@@ -9,54 +10,73 @@ import type { Task } from '../engine/types';
 import { navigate } from '../router';
 import { getSettings } from '../settings';
 import { ktPlugin } from '../native';
+import { canGetSubs } from '../downloads/subsMissed';
 import { canArchive, isArchiveName } from '../archiveNames';
 import { updateSettings } from '../settings';
 import { dlPrefs, showRoute } from './downloadsOptions';
 import { offerUndo } from '../ui/undo';
-import { removeWithUndo } from './downloads';
+import { ACTIVE, removeWithUndo } from './downloads';
 
-/** A fresh link for a download whose link ran out: the same file, gone on from where it stopped. */
 /** A download's own menu (its row's ⋮, a computer's right-click, and the ⋮ of its page, DL1-A): `o.details` adds
  *  «Details» (not on the page itself); `o.leave` runs after it is removed (the page closed). */
 export function openTaskMenu(x: Task, at?: Event, o: { details?: () => void; leave?: () => void } = {}): void {
-  const sh = openSheet(displayName(x), t('close'), { at });
-  const eng = getEngine();
-  const row = (ic: string, label: string, fn: () => void) => sh.body.append(h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label)));
-  if (o.details) row('info', t('details'), o.details);
-  { const go = showRoute(x.meta); if (go) row('tv', t('dlGoToShow'), () => navigate(go)); }
-  if (x.state === 'done' && eng.open) { row('external', t('open'), () => void eng.open!(x.id).catch((er) => toast(String(er.message ?? er) === 'notFound' ? t('fileGone') : String(er.message ?? er), 'error'))); row('folder', t('showInFolder'), () => void import('./folder').then((m) => m.showInFolder(x))); if (canShareFiles() && mainFilePath(x)) row('share', t('share'), () => void shareFiles([mainFilePath(x)]).catch((er) => toast(String(er.message ?? er), 'error'))); if (eng.rename) row('pen', t('rename'), () => void import('./folder').then((m) => m.renameSheet(x))); }
-  if (x.state === 'done' && x.kind !== 'torrent' && canArchive() && isArchiveName(displayName(x)) && x.dir && !x.dir.startsWith('content:')) row('archive', t('extract'), async () => { if (!getSettings().addons.includes('archives')) { const { needAddon } = await import('../addons/need'); if (!(await needAddon('archives', t('addonWhyArchives')))) return; } void import('./extract').then((m) => m.extractSheet(`${x.dir.replace(/[\\/]$/, '')}/${x.name}`)); });
-  if (x.state === 'done' && x.kind !== 'torrent' && canArchive() && isArchiveName(displayName(x)) && x.dir && !x.dir.startsWith('content:')) row('folder', t('archiveBrowse'), () => void import('./archiveBrowse').then((m) => m.browseArchive(`${x.dir.replace(/[\\/]$/, '')}/${x.name}`)));
+  const sh = openSheet(displayName(x), t('close'), { at }); const m = menuCards(sh);
+  const eng = getEngine(); const done = x.state === 'done'; const pc = document.documentElement.classList.contains('pc');
+  const err = (er: unknown) => toast(String((er as Error).message ?? er), 'error');
+  // (The file's own path, where it is a plain file on this device; a torrent's folder has none.)
+  const base = x.dir && !x.dir.startsWith('content:') ? x.dir.replace(/[\\/]$/, '') : ''; const single = done && base && x.kind !== 'torrent' ? (x.kind === 'video' ? mainFilePath(x) || '' : `${base}/${displayName(x)}`) : '';
+  // (In the order they show: the commonest as tiles; the page and the show; what can be done with the file; its link; its place in the queue; removing it, alone.)
+  const top = m.card(), file = m.card(t('tmFile'), 'file'), link = m.card(t('tmLink'), 'link'), queue = m.card(), last = m.card();
+  if (done && eng.open) {
+    top.tile('external', t('open'), () => void eng.open!(x.id).catch((er) => toast(String(er.message ?? er) === 'notFound' ? t('fileGone') : String(er.message ?? er), 'error')));
+    top.tile('folder', t('showInFolder'), () => void import('./folder').then((f) => f.showInFolder(x)));
+    if (canShareFiles() && mainFilePath(x)) top.tile('share', t('share'), () => void shareFiles([mainFilePath(x)]).catch(err));
+    if (eng.rename) top.tile('pen', t('rename'), () => void import('./folder').then((f) => f.renameSheet(x)));
+  }
+  // (A right-click has the pause and the way on too: on a phone they are on the card itself.)
+  if (pc && eng.can.pause) { if (ACTIVE.includes(x.state)) top.row('pause', t('pause'), () => void eng.pause(x.id).catch(err)); else if (x.state === 'paused' || x.state === 'failed') top.row('play', t('resume'), () => void eng.resume(x.id).catch(err)); }
+  if (o.details) top.row('info', t('details'), o.details);
+  { const go = showRoute(x.meta); if (go) top.row('tv', t('dlGoToShow'), () => navigate(go)); }
   // (An app among what came — a plain download, or a torrent's files —: installed from here; several, one row each.)
-  if (x.state === 'done' && x.dir && !x.dir.startsWith('content:')) {
-    const base = x.dir.replace(/[\\/]$/, '');
-    const apps = x.kind === 'torrent' ? x.files.filter((f) => /\.(apk|apks|xapk|apkm)$/i.test(f.path)).map((f) => ({ path: `${base}/${f.path}`, name: f.path.split('/').pop() ?? f.path })) : /\.(apk|apks|xapk|apkm)$/i.test(displayName(x)) ? [{ path: `${base}/${displayName(x)}`, name: displayName(x) }] : [];
-    if (apps.length) void import('./apk').then((m) => { if (!m.canInstallApps()) return; const at = sh.body.children[1] ?? null; for (const a of apps.slice(0, 8)) sh.body.insertBefore(h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); void m.installSheet(a.path); } }, icon('apps'), h('span', { class: 'name' }, apps.length > 1 ? `${t('installApp')} · ${a.name}` : t('installApp'))), at); });
+  if (done && base) {
+    const app = /\.(apk|apks|xapk|apkm)$/i;
+    const apps = x.kind === 'torrent' ? x.files.filter((f) => app.test(f.path)).map((f) => ({ path: `${base}/${f.path}`, name: f.path.split('/').pop() ?? f.path })) : app.test(displayName(x)) ? [{ path: single, name: displayName(x) }] : [];
+    if (apps.length) void import('./apk').then((a) => { if (a.canInstallApps()) for (const y of apps.slice(0, 8)) file.row('apps', apps.length > 1 ? `${t('installApp')} · ${y.name}` : t('installApp'), () => void a.installSheet(y.path), { dir: 'auto' }); });
   }
   // (An iOS app among what came: looked into, and handed to the iPhone's installer.)
-  if (x.state === 'done' && (x.kind !== 'torrent' ? /\.ipa$/i.test(displayName(x)) : x.files.some((f) => /\.ipa$/i.test(f.path)))) {
+  if (done && (x.kind !== 'torrent' ? /\.ipa$/i.test(displayName(x)) : x.files.some((f) => /\.ipa$/i.test(f.path)))) {
     const f = x.kind === 'torrent' ? x.files.find((g) => /\.ipa$/i.test(g.path)) : undefined; const rel = f ? f.path : displayName(x);
-    row('apps', t('ipaTitle'), () => void (async () => {
-      let file: Blob | undefined;
-      try { if (x.dir && !x.dir.startsWith('content:')) { const { localFileUrl } = await import('../player/files'); const { localPathOf } = await import('../engine/localPath'); const lp = f ? localPathOf(x, f.index) : `${x.dir.replace(/[\\/]$/, '')}/${rel}`; const u = lp ? await localFileUrl(lp) : null; if (u) file = await (await fetch(u)).blob(); } } catch { /* the link alone */ }
-      const m = await import('./ipa'); await m.ipaSheet({ file, url: x.source.url, name: rel.split('/').pop() });
+    file.row('apps', t('ipaTitle'), () => void (async () => {
+      let blob: Blob | undefined;
+      try { if (base) { const { localFileUrl } = await import('../player/files'); const { localPathOf } = await import('../engine/localPath'); const lp = f ? localPathOf(x, f.index) : `${base}/${rel}`; const u = lp ? await localFileUrl(lp) : null; if (u) blob = await (await fetch(u)).blob(); } } catch { /* the link alone */ }
+      const i = await import('./ipa'); await i.ipaSheet({ file: blob, url: x.source.url, name: rel.split('/').pop() });
     })());
   }
-  if (x.state === 'done' && x.dir && !x.dir.startsWith('content:') && x.kind !== 'torrent') { const fp = `${x.dir.replace(/[\\/]$/, '')}/${displayName(x)}`; void import('./convert').then((m) => { const k = m.kindOf(displayName(x)); const at = sh.body.children[2] ?? null; if (m.canConvert() && k) { sh.body.insertBefore(h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); void m.convertSheet(fp, 'convert'); } }, icon('convert'), h('span', { class: 'name' }, t('convertTitle'))), at); if (k !== 'image' || true) sh.body.insertBefore(h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); void m.convertSheet(fp, 'shrink'); } }, icon('archive'), h('span', { class: 'name' }, t('shrinkTitle'))), at); } }); row('check', t('verifyTitle'), () => void import('../downloads/prism').then((m) => m.verifySheet(fp))); }
-  if (x.source.magnet) row('copy', t('copyMagnet'), () => void navigator.clipboard?.writeText(x.source.magnet!).then(() => toast(t('copied'))));
-  if (x.source.url) row('copy', t('copyLink'), () => void navigator.clipboard?.writeText(x.source.url!).then(() => toast(t('copied'))));
+  if (done && base && x.kind !== 'torrent' && canArchive() && isArchiveName(displayName(x))) {
+    file.row('archive', t('extract'), async () => { if (!getSettings().addons.includes('archives')) { const { needAddon } = await import('../addons/need'); if (!(await needAddon('archives', t('addonWhyArchives')))) return; } void import('./extract').then((e) => e.extractSheet(`${base}/${x.name}`)); });
+    file.row('list', t('archiveBrowse'), () => void import('./archiveBrowse').then((e) => e.browseArchive(`${base}/${x.name}`)));
+  }
+  if (canGetSubs(x)) file.row('subtitles', t('vpGetSubs'), () => void import('./videoSubs').then((m) => m.getSubsSheet(x)));
+  if (single) {
+    void import('./convert').then((c) => { if (!c.canConvert() || !c.kindOf(single)) return; file.row('convert', t('convertTitle'), () => void c.convertSheet(single, 'convert')); file.row('archive', t('shrinkTitle'), () => void c.convertSheet(single, 'shrink')); });
+    file.row('shield', t('verifyTitle'), () => void import('../downloads/prism').then((v) => v.verifySheet(single)));
+  }
+  const copy = (text: string) => () => void import('./cardActions').then((c) => c.copyAndSay(text));
+  if (x.source.magnet) link.row('magnet', t('copyMagnet'), copy(x.source.magnet));
+  if (x.source.url) link.row('copy', t('copyLink'), copy(x.source.url));
+  if (x.kind === 'http' && !done && eng.setUrl) link.row('link', t('newUrl'), () => newUrlSheet(x));
+  if (((x.kind === 'http' && x.source.url) || (x.kind === 'torrent' && x.source.magnet)) && (done || x.state === 'failed' || x.state === 'seeding')) link.row('refresh', t('redownload'), () => { if (!confirm(t('confirmRedownload', { name: displayName(x) }))) return; void (async () => { await eng.remove(x.id, true); await eng.add({ source: x.source, dir: x.dir, name: x.kind === 'http' ? displayName(x) : undefined, meta: x.meta }); toast(t('taskAdded', { name: displayName(x) })); })().catch(err); });
+  if (x.kind === 'http' && x.state === 'failed' && x.source.url) void import('../browser').then((b) => { if (b.canBrowse()) link.row('globe', t('openInBrowser'), () => b.openBrowser(x.source.url!)); });
   if (eng.move && (x.state === 'queued' || x.state === 'paused' || (x.state === 'downloading' && eng.id === 'native'))) {
     // (undo-redo) Moving in the queue shows the list in queue order; that change of sort is said, with an Undo that puts the
     // sort back as it was. (The move itself is not offered back: the engine's queue may hold more than the list shows,
     // so the step back could not be promised exact — the arrows here are its way back.)
-    const mv = (how: -2 | -1 | 1 | 2) => () => { const st = getSettings(); if (st.sort !== 'queue') { const was = { sort: st.sort, dl: { ...dlPrefs() } }; const toQueue = () => updateSettings({ sort: 'queue', dl: { ...was.dl, desc: false } }); toQueue(); offerUndo(t('sortedQueue'), () => updateSettings({ sort: was.sort, dl: { ...was.dl } }), toQueue); } void eng.move!(x.id, how).catch((er) => toast(String(er.message ?? er), 'error')); };
-    sh.body.append(h('div', { class: 'move-row' }, h('span', { class: 'grow' }, t('queuePlace')), iconButton('top', t('moveTop'), mv(-2)), iconButton('up', t('moveUp'), mv(-1)), iconButton('down', t('moveDown'), mv(1)), iconButton('bottom', t('moveBottom'), mv(2))));
+    const mv = (how: -2 | -1 | 1 | 2) => () => { const st = getSettings(); if (st.sort !== 'queue') { const was = { sort: st.sort, dl: { ...dlPrefs() } }; const toQueue = () => updateSettings({ sort: 'queue', dl: { ...was.dl, desc: false } }); toQueue(); offerUndo(t('sortedQueue'), () => updateSettings({ sort: was.sort, dl: { ...was.dl } }), toQueue); } void eng.move!(x.id, how).catch(err); };
+    queue.put(h('div', { class: 'move-row' }, h('span', { class: 'grow' }, t('queuePlace')), iconButton('top', t('moveTop'), mv(-2)), iconButton('up', t('moveUp'), mv(-1)), iconButton('down', t('moveDown'), mv(1)), iconButton('bottom', t('moveBottom'), mv(2))));
   }
-  if (x.kind === 'http' && x.state === 'failed' && x.source.url) void import('../browser').then((m) => { if (m.canBrowse()) row('globe', t('openInBrowser'), () => m.openBrowser(x.source.url!)); });
-  if (x.kind === 'http' && x.state !== 'done' && eng.setUrl) row('link', t('newUrl'), () => newUrlSheet(x));
-  if ((x.kind === 'http' && x.source.url) || (x.kind === 'torrent' && x.source.magnet)) { if (x.state === 'done' || x.state === 'failed' || x.state === 'seeding') row('refresh', t('redownload'), () => { if (!confirm(t('confirmRedownload', { name: displayName(x) }))) return; void (async () => { await eng.remove(x.id, true); await eng.add({ source: x.source, dir: x.dir, name: x.kind === 'http' ? displayName(x) : undefined, meta: x.meta }); toast(t('taskAdded', { name: displayName(x) })); })().catch((er) => toast(String(er.message ?? er), 'error')); }); }
-  sh.actions.append(h('button', { type: 'button', class: 'btn tonal danger', onclick: () => { sh.close(); removeSheet([x], o.leave); } }, icon('trash'), t('removeTask')));
+  last.row('trash', t('removeTask'), () => removeSheet([x], o.leave), { danger: true });
 }
+/** A fresh link for a download whose link ran out: the same file, gone on from where it stopped. */
 export function newUrlSheet(x: Task): void {
   const sh = openSheet(t('newUrl'), t('close'));
   const input = h('input', { type: 'url', dir: 'ltr', class: 'wide-input', value: '', placeholder: x.source.url ?? 'https://', autocomplete: 'off' }) as HTMLInputElement;
@@ -99,12 +119,15 @@ export function removeSheet(tasks: Task[], done?: () => void): void {
   const box = h('input', { type: 'checkbox', checked: false, disabled: !canDelete }) as HTMLInputElement;
   sh.body.append(h('p', { dir: 'auto' }, tasks.length === 1 ? displayName(tasks[0]) : t('removeTasksAsk', { n: localDigits(tasks.length) })),
     h('label', { class: 'row switch-row remove-files' }, h('span', null, t('deleteFromDevice'), h('small', { class: 'src' }, t('deleteFromDeviceHint'))), box));
+  // (With the files deleted: whether their titles stay in the library is a choice of its own.)
+  let lib: import('./libActions').KeepPart | null = null;
+  void import('./libActions').then(async (m) => { lib = await m.keepPart(tasks.flatMap((x) => m.titleOfTask(x.meta, displayName(x)))); if (!lib) return; lib.el.hidden = !box.checked; box.addEventListener('change', () => { lib!.el.hidden = !box.checked; }); sh.body.append(lib.el); }).catch(() => undefined);
   sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => sh.close() }, t('cancel')), h('button', { type: 'button', class: 'btn primary danger', onclick: async () => {
     sh.close(); let n = 0;
     // (undo-redo) From the list only: held with an Undo. With the files deleted: for good — there is no Undo for that.
     if (!box.checked) { removeWithUndo(tasks, t('tasksRemoved', { n: countNum(tasks.length) })); done?.(); return; }
     for (const x of tasks) { try { await eng.remove(x.id, box.checked); n++; } catch (er) { toast(String((er as Error).message ?? er), 'error'); } }
-    toast(box.checked ? t('removedWithFiles', { n: localDigits(n) }) : t('tasksRemoved', { n: countNum(n) })); done?.();
+    toast(box.checked ? t('removedWithFiles', { n: localDigits(n) }) : t('tasksRemoved', { n: countNum(n) })); if (n) lib?.done(); done?.();
   } }, icon('trash'), t('remove')));
 }
 

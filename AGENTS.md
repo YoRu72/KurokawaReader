@@ -20,7 +20,17 @@ A sub-agent starts with nothing but your brief and returns a summary, so it cost
 
 Do the work yourself when it is a few edits, a lookup whose place you know, or anything quicker to do than to brief.
 
-Models the owner wants: Opus 5.5 (`claude-opus-5-5`; no older Opus) for editing code, Haiku 5.5 for searching and for running tests. The session's own model plans, integrates and checks.
+One model, five effort levels: every agent runs on the session's model (Opus 5.6), and the effort fits the job. The roles are in `.claude/agents/`.
+
+| Role | Effort | For |
+|---|---|---|
+| main session | medium | plans, edits, everyday coding, integrating and checking |
+| `explorer` | low | searching files, reading logs, running a named test |
+| `reviewer` | high | debugging, code review, criticising screenshots |
+| `migrator` | xhigh | builds and refactors of 30 minutes or more, in its own worktree |
+| `hard-case` | max | the deepest reasoning; only after `reviewer` or `migrator` failed on the same problem |
+
+In a Workflow script give the same levels with `effort`, and leave `model` out.
 
 A brief gives the goal, why it matters, what done looks like and what is already known or ruled out. Ask for conclusions with `path:line`. A hand-back is evidence, not a result: look at the diff and run its check before you report it. Commit and push a hand-back before heavy verification, because the container is temporary and unpushed work is lost with it.
 
@@ -34,7 +44,7 @@ A brief gives the goal, why it matters, what done looks like and what is already
 - When the checks pass, commit and push to the session's work branch without asking. Merging to `main` and releasing wait for the owner's word.
 
 ## Project: Kurokawa apps
-Code is on this repo's branches: `work-1126` newest work, `main` released (created by the first release merge).
+`main` is what is released; the newest work is on the session's work branch, which starts from `main`. Older `work-*` and `wip-*` branches are history: don't build on them.
 - `apps/reader` (KurokawaReader), `apps/tools` (Kurokawa Tools): TypeScript in `src/`, tests in `tests/*.cjs`, Rust shell in `desktop-tauri/`, Android/iOS overlays in `native/`.
 - `shared/shell-rs` shared Rust; `repo/` add-on/theme/scene catalogue; `scripts/` preflight + release; `.github/workflows/` CI.
 - Per app (`cd apps/<app>`): `npm run typecheck`, `npm run build`, one test: `node tests/<name>.cjs` (reader takes `en`/`ar`).

@@ -18,7 +18,7 @@ const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.joi
 const WINDOW = 7000;   // (ui/undo.ts: how long an Undo is offered)
 const S = {
   en: { undo: 'Undo', redo: 'Redo', remove: 'Remove', keep: 'Keep editing', discard: 'Discard', save: 'Save', apply: 'Apply', replace: 'Replace' },
-  ar: { undo: 'تراجَع', redo: 'أعِد', remove: 'أزِل', keep: 'تابِع التحرير', discard: 'أهمِلها', save: 'احفظ', apply: 'طبِّق', replace: 'استبدِل' },
+  ar: { undo: 'تراجع', redo: 'إعادة', remove: 'إزالة', keep: 'متابعة التعديل', discard: 'تجاهل التغييرات', save: 'حفظ', apply: 'تطبيق', replace: 'استبدال' },
 };
 
 /** Five downloads of every kind (a video's among them); `remove` takes one off for real and is told. */
@@ -45,7 +45,7 @@ async function downloadsPhone(br, base, lang) {
   await p.waitForFunction(() => document.querySelectorAll('.task-card').length === 5);
   const removeAll = async () => {
     await p.click('.task-card >> nth=0', { button: 'right' }); await p.waitForSelector('.select-bar:not([hidden])');
-    await p.click(`.select-bar button[aria-label="${lang === 'ar' ? 'حدِّد الكل' : 'Select all'}"]`);
+    await p.click(`.select-bar button[aria-label="${lang === 'ar' ? 'تحديد الكل' : 'Select all'}"]`);
     await p.click('.select-bar .icon-btn[data-icon="trash"]'); await p.waitForSelector('.sheet .remove-files');
     await p.click('.sheet .btn.primary.danger'); await p.waitForSelector('.toast.undo-snack');
     await p.waitForFunction(() => document.querySelectorAll('.task-card').length === 0);

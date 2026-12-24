@@ -9,7 +9,7 @@ const shot = (p, name) => (process.env.KT_SHOTS ? p.screenshot({ path: path.join
 const langs = process.argv[2] === 'ar' ? ['ar'] : process.argv[2] === 'en' ? ['en'] : ['en', 'ar'];
 const only = process.argv.slice(3);
 const want = (s) => (only.length ? only.includes(s) : ['foldersize', 'scroller', 'gallery'].includes(s));
-const W = { en: { calc: 'Calculate size', again: 'Calculate again', unknown: 'Folders without a known size', all: 'Calculate sizes', props: 'Properties', sortBy: 'Sort by' }, ar: { calc: 'احسب الحجم', again: 'أعد الحساب', unknown: 'مجلدات لم يُعلم حجمها', all: 'احسب الأحجام', props: 'الخصائص', sortBy: '' } };
+const W = { en: { calc: 'Calculate size', again: 'Calculate again', unknown: 'Folders without a known size', all: 'Calculate sizes', props: 'Properties', sortBy: 'Sort by' }, ar: { calc: 'حساب الحجم', again: 'إعادة الحساب', unknown: 'مجلدات غير معروفة الحجم', all: 'حساب الأحجام', props: 'الخصائص', sortBy: '' } };
 
 const { page, rowOf, menu, meta, pasteTo } = require('./filesextras-lib.cjs');
 async function foldersize(browser, port, z, lang) {
@@ -83,7 +83,7 @@ async function scroller(browser, port, z, lang) {
     await p.locator('.sheet .dest-row, .sheet [role="option"], .sheet button', { hasText: new RegExp(`^\\s*${label}\\s*$`) }).last().click(); await p.waitForTimeout(500);
     await p.keyboard.press('Escape'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   };
-  const f0 = await fs(); const LB = lang === 'ar' ? { larger: 'أكبر', normal: 'عادي' } : { larger: 'Larger', normal: 'Normal' };
+  const f0 = await fs(); const LB = lang === 'ar' ? { larger: 'أكبر حجم', normal: 'عادي' } : { larger: 'Larger', normal: 'Normal' };
   await setSize(LB.larger, LB.normal);
   const f1 = await fs(); ok(L(`text size Larger: names ${f0}px -> ${f1}px`), f1 > f0 * 1.2 && /ts-larger/.test(await p.getAttribute('.files-list', 'class')), await p.getAttribute('.files-list', 'class'));
   await shot(p, `extras-text-size${lang === 'ar' ? '-ar' : ''}.png`);
@@ -96,7 +96,7 @@ async function scroller(browser, port, z, lang) {
   ok(L(`the handle is on the ${rtl ? 'left' : 'right'} edge`), rtl ? box.x < 40 : box.x > 360 - 60, box);
   // idle: slim to the eye (a 4 px grip) in a 40-48 px grab at the screen edge (the gestures piece: a thumb's target is 40 px —
   // gesturewalk.cjs); where that grab lies over a row's ⋮, the ⋮ still takes the tap
-  const clear = await p.evaluate(() => { const t = document.querySelector('.files-fast-thumb').getBoundingClientRect(); const g = document.querySelector('.files-fast-grip').getBoundingClientRect(); const dots = [...document.querySelectorAll('.files-row > button.icon-btn[data-icon="more"], .files-row .icon-btn[data-icon="more"]')].map((x) => x.getBoundingClientRect()).filter((r) => r.bottom > 0 && r.top < innerHeight); const gap = Math.min(...dots.map((r) => (document.dir === 'rtl' || document.documentElement.dir === 'rtl' ? t.left - r.right : r.left - 0 > 0 ? Math.min(Math.abs(t.left - r.right), 999) : 999)));
+  const clear = await p.evaluate(() => { const t = document.querySelector('.files-fast-thumb').getBoundingClientRect(); const g = document.querySelector('.files-fast-grip').getBoundingClientRect(); const dots = [...document.querySelectorAll('.files-row > button.icon-btn[data-icon="more"], .files-row .icon-btn[data-icon="more"]')].map((x) => x.getBoundingClientRect()).filter((r) => r.top + r.height / 2 > document.querySelector('.files-view > .topbar').getBoundingClientRect().bottom && r.top < innerHeight); /* (not a row's gone under the header) */ const gap = Math.min(...dots.map((r) => (document.dir === 'rtl' || document.documentElement.dir === 'rtl' ? t.left - r.right : r.left - 0 > 0 ? Math.min(Math.abs(t.left - r.right), 999) : 999)));
     const under = dots.filter((r) => r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top); const near = under[0] ?? dots.find((r) => r.top < t.bottom && r.bottom > t.top) ?? dots[0]; const hits = (under.length ? under : [near]).every((r) => !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.icon-btn[data-icon="more"]')); return { tw: t.width, gw: g.width, overlap: under.length > 0, hitDots: hits, n: dots.length, edge: document.documentElement.dir === 'rtl' ? t.left : innerWidth - t.right }; });
   ok(L(`idle handle: slim (grip ${clear.gw}px, hit area ${clear.tw}px), at the screen edge (${clear.edge}px), every ⋮ under it still tapped`), clear.gw <= 5 && clear.tw >= 40 && clear.tw <= 48 && clear.edge <= 1 && clear.hitDots && clear.n > 3, clear);
   ok(L('the ⋮ beside the handle is hit by a tap point'), clear.hitDots, clear);
@@ -201,7 +201,7 @@ const SEED_TEXT = (k) => {
 const ED = '.files-editor';
 const openText = async (p, name, chooser = false) => {
   if (!chooser) { await rowOf(p, name).locator('.files-main').click(); }
-  else { await menu(p, name); await p.locator('.sheet .dest-row', { hasText: /Open with|افتح بواسطة/ }).click(); await p.waitForTimeout(500); await p.locator('.sheet button, .sheet .dest-row, .sheet [role="button"]', { hasText: /Kurokawa text editor|محرّر النصوص في كوروكاوا/ }).first().click(); await p.waitForTimeout(200); const once = p.locator('.sheet button', { hasText: /Just once|هذه المرّة فقط/ }); if (await once.count()) await once.first().click(); }
+  else { await menu(p, name); await p.locator('.sheet .dest-row', { hasText: /Open with|فتح بواسطة/ }).click(); await p.waitForTimeout(500); await p.locator('.sheet button, .sheet .dest-row, .sheet [role="button"]', { hasText: /Kurokawa text editor|محرر النصوص في كروكاوا/ }).first().click(); await p.waitForTimeout(200); const once = p.locator('.sheet button', { hasText: /Just once|هذه المرة فقط/ }); if (await once.count()) await once.first().click(); }
   await p.waitForSelector(`${ED} .files-ta`); await p.waitForTimeout(500);
 };
 const closeEditor = async (p) => { await p.keyboard.press('Escape'); await p.waitForTimeout(250); const d = p.locator('.unsaved-sheet [data-answer="discard"]'); if (await d.count()) { await d.click(); await p.waitForTimeout(250); } };
@@ -221,15 +221,15 @@ async function editor(browser, port, z, lang) {
   ok(L('opens as text, UTF-8 and LF told'), /UTF-8/.test(await status(p)) && /LF/.test(await status(p)) && !(await p.locator(`${ED} .btn.primary`).isEnabled()), await status(p));
   await tool(p, 'search').click(); await p.fill(`${ED} .files-find-in >> nth=0`, 'alpha'); await p.waitForTimeout(200);
   const cnt = async () => (await p.textContent(`${ED} .files-find-count`)).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-  ok(L('plain, any case: 3 matches counted'), (await cnt()) === (ar ? 'العدد: 3' : 'Matches: 3'), await cnt());
-  await p.click(`${ED} .files-find-opt.case`); await p.waitForTimeout(150); ok(L('match case: 2'), (await cnt()) === (ar ? 'العدد: 2' : 'Matches: 2'), await cnt());
-  await p.click(`${ED} .files-find-opt.case`); await p.fill(`${ED} .files-find-in >> nth=0`, 'alph'); await p.click(`${ED} .files-find-opt.word`); await p.waitForTimeout(150); ok(L('whole word: «alph» is not a word here: 0'), (await cnt()) === (ar ? 'العدد: 0' : 'Matches: 0'), await cnt());
-  await p.click(`${ED} .files-find-opt.word`); await p.click(`${ED} .files-find-opt.rx`); await p.fill(`${ED} .files-find-in >> nth=0`, 'a.pha'); await p.waitForTimeout(150); ok(L('pattern a.pha: 3'), (await cnt()) === (ar ? 'العدد: 3' : 'Matches: 3'), await cnt());
+  ok(L('plain, any case: 3 matches counted'), (await cnt()) === (ar ? 'النتائج: 3' : 'Matches: 3'), await cnt());
+  await p.click(`${ED} .files-find-opt.case`); await p.waitForTimeout(150); ok(L('match case: 2'), (await cnt()) === (ar ? 'النتائج: 2' : 'Matches: 2'), await cnt());
+  await p.click(`${ED} .files-find-opt.case`); await p.fill(`${ED} .files-find-in >> nth=0`, 'alph'); await p.click(`${ED} .files-find-opt.word`); await p.waitForTimeout(150); ok(L('whole word: «alph» is not a word here: 0'), (await cnt()) === (ar ? 'النتائج: 0' : 'Matches: 0'), await cnt());
+  await p.click(`${ED} .files-find-opt.word`); await p.click(`${ED} .files-find-opt.rx`); await p.fill(`${ED} .files-find-in >> nth=0`, 'a.pha'); await p.waitForTimeout(150); ok(L('pattern a.pha: 3'), (await cnt()) === (ar ? 'النتائج: 3' : 'Matches: 3'), await cnt());
   await p.fill(`${ED} .files-find-in >> nth=0`, '('); await p.waitForTimeout(150); ok(L('a broken pattern is said so, nothing replaced'), (await cnt()) === (ar ? 'النمط غير صالح' : 'Not a valid pattern') && (await p.locator(`${ED} .files-find .btn`, { hasText: ar ? 'استبدال الكل' : 'Replace all' }).isDisabled()));
   await p.click(`${ED} .files-find-opt.rx`); await p.fill(`${ED} .files-find-in >> nth=0`, 'alpha'); await p.fill(`${ED} .files-find-in >> nth=1`, 'OMEGA'); await p.waitForTimeout(150);
   const orig = await tav(p);
   await p.click(`${ED} .files-find-row.acts .btn.tonal >> nth=0`); await p.waitForTimeout(200); await p.click(`${ED} .files-find-row.acts .btn.tonal >> nth=0`); await p.waitForTimeout(250);
-  ok(L('Replace: the first select, the second replaces one'), (await tav(p)).split('OMEGA').length === 2 && (await cnt()) === (ar ? 'العدد: 2' : 'Matches: 2'), [await tav(p), await cnt()]);
+  ok(L('Replace: the first select, the second replaces one'), (await tav(p)).split('OMEGA').length === 2 && (await cnt()) === (ar ? 'النتائج: 2' : 'Matches: 2'), [await tav(p), await cnt()]);
   await p.click(`${ED} .files-find-row.acts .btn.text`); await p.waitForTimeout(200); ok(L('Undo: back to the first text'), (await tav(p)) === orig);
   await p.click(`${ED} .files-find-row.acts .btn.tonal >> nth=1`); await p.waitForTimeout(250);
   ok(L('Replace all: three replaced, counted'), (await tav(p)).split('OMEGA').length === 4, await tav(p));
@@ -271,8 +271,8 @@ async function editor(browser, port, z, lang) {
   ok(L('subtitle file: lines follow their own direction, not monospace'), cs.bidi === 'plaintext' && !cs.mono, cs); await closeEditor(p);
   // ---- 5,000 lines: find within a budget
   await openText(p, 'five.txt'); await tool(p, 'search').click(); const t0 = Date.now(); await p.fill(`${ED} .files-find-in >> nth=0`, 'needle'); await p.waitForTimeout(100);
-  ok(L(`5,000 lines: 5,000 matches counted (${Date.now() - t0} ms incl. typing)`), (await cnt()) === (ar ? 'العدد: 5000' : 'Matches: 5000') && Date.now() - t0 < 2500, await cnt());
-  await p.fill(`${ED} .files-find-in >> nth=0`, 'hit'); await p.waitForTimeout(150); ok(L('…and the lines with «hit»: 714'), (await cnt()) === (ar ? 'العدد: 714' : 'Matches: 714'), await cnt()); await closeEditor(p);
+  ok(L(`5,000 lines: 5,000 matches counted (${Date.now() - t0} ms incl. typing)`), (await cnt()) === (ar ? 'النتائج: 5000' : 'Matches: 5000') && Date.now() - t0 < 2500, await cnt());
+  await p.fill(`${ED} .files-find-in >> nth=0`, 'hit'); await p.waitForTimeout(150); ok(L('…and the lines with «hit»: 714'), (await cnt()) === (ar ? 'النتائج: 714' : 'Matches: 714'), await cnt()); await closeEditor(p);
   // ---- a 6 MB file: read-only, a part at a time
   await openText(p, 'big.txt', true); ok(L('big file: read-only with the notice, first part shown'), (await p.evaluate(() => document.querySelector('.files-ta').readOnly)) && (await p.locator(`${ED} .files-ed-notice`).isVisible()) && (await tav(p)).length > 450000, (await tav(p)).length);
   const l1 = await tav(p); await p.click(`${ED} .files-part-next`); await p.waitForTimeout(400); const l2 = await tav(p);
@@ -301,7 +301,7 @@ async function verify(browser, port, z, lang) {
   { const { p } = await page(browser, port, z, lang);
     await pasteTo(p, ['Song.mp3'], 'copy', SD); await p.waitForTimeout(700);
     const c = await calls(p); ok(L(`size check: one plain copy straight to the destination (${c})`), c.length === 1 && /^copy:Song.mp3>/.test(c[0]) && !/kurokawa-extract/.test(c[0]) && (await p.evaluate(() => window.__hashed.length)) === 0, c);
-    ok(L('size check: the message says the sizes were checked'), /sizes? .*checked|size of every file|فُحص حجم كل ملف/.test(await p.evaluate(() => document.querySelector('.toast')?.textContent ?? '')) , await p.evaluate(() => document.querySelector('.toast')?.textContent)); await p.close(); }
+    ok(L('size check: the message says the sizes were checked'), /sizes? .*checked|size of every file|تطابق حجم كل ملف/.test(await p.evaluate(() => document.querySelector('.toast')?.textContent ?? '')) , await p.evaluate(() => document.querySelector('.toast')?.textContent)); await p.close(); }
   // ---- Full check, a copy that matches
   { const { p, errors } = await mk();
     await pasteTo(p, ['Song.mp3'], 'copy', SD); await p.waitForTimeout(1500);
@@ -309,7 +309,7 @@ async function verify(browser, port, z, lang) {
     ok(L(`full: copied into a hidden stage, moved out, the stage removed (${c.join(' | ')})`), c.length === 3 && /^copy:Song.mp3>.*\.kurokawa-extract-v-/.test(c[0]) && /^move:Song.mp3>/.test(c[1]) && /^delete:\.kurokawa-extract-v-/.test(c[2]), c);
     ok(L('full: the copy is at the destination, the original still here, no stage left'), (await treeHas(p, SD + '/Song.mp3')) && (await treeHas(p, K + '/Song.mp3')) && !(await p.evaluate(() => [...window.__tree.keys()].some((k) => k.includes('.kurokawa-extract-v-')))));
     ok(L('full: both files were summed'), (await p.evaluate(() => window.__hashed.length)) === 2, await p.evaluate(() => window.__hashed));
-    ok(L('full: the end message says the files were checked'), /checked|فُحصت/.test(await p.evaluate(() => document.querySelector('.toast')?.textContent ?? '')), await p.evaluate(() => document.querySelector('.toast')?.textContent));
+    ok(L('full: the end message says the files were checked'), /checked|تم فحصها/.test(await p.evaluate(() => document.querySelector('.toast')?.textContent ?? '')), await p.evaluate(() => document.querySelector('.toast')?.textContent));
     ok(L('full: the stage never shows in the list'), !(await p.locator('.files-name[title^=".kurokawa"]').count()));
     ok(L('no page errors (full copy)'), !errors.filter((x) => !/favicon/.test(x)).length, errors); await p.close(); }
   // ---- Full check, a move where one copy differs: the original stays, the bad copy is gone, the failed one listed
@@ -321,7 +321,7 @@ async function verify(browser, port, z, lang) {
     ok(L('mismatch: the good file moved (copy there, original gone)'), (await treeHas(p, SD + '/Song.mp3')) && !(await treeHas(p, K + '/Song.mp3')));
     ok(L('mismatch: the differing copy is not at the destination; its original stays'), !(await treeHas(p, SD + '/photo.jpg')) && (await treeHas(p, K + '/photo.jpg')));
     ok(L('mismatch: no stage left'), !(await p.evaluate(() => [...window.__tree.keys()].some((k) => k.includes('.kurokawa-extract-v-')))));
-    const sheet = await p.textContent('.sheet'); ok(L('mismatch: the result sheet names the failed file'), /photo\.jpg/.test(await p.textContent('.sheet .files-failed')) && /did not match|خالفت/.test(sheet), sheet);
+    const sheet = await p.textContent('.sheet'); ok(L('mismatch: the result sheet names the failed file'), /photo\.jpg/.test(await p.textContent('.sheet .files-failed')) && /did not match|لم تطابق/.test(sheet), sheet);
     ok(L('mismatch: what stays cut is the failed one only'), (await p.evaluate(() => document.querySelector('.files-clip-name')?.textContent ?? '')).includes('photo'));
     await p.waitForTimeout(600); await shot(p, `extras-verify-result${ar ? '-ar' : ''}.png`);
     ok(L('no page errors (mismatch)'), !errors.filter((x) => !/favicon/.test(x)).length, errors); await p.close(); }
@@ -338,7 +338,7 @@ async function verify(browser, port, z, lang) {
   { const { p } = await mk();
     await pasteTo(p, ['Song.mp3'], 'move', P + '/Music'); await p.waitForTimeout(900);
     const c = await calls(p); ok(L(`same storage: a plain move, no stage, nothing summed (${c})`), c.length === 1 && /^move:Song.mp3>/.test(c[0]) && !/kurokawa/.test(c[0]) && (await p.evaluate(() => window.__hashed.length)) === 0, c);
-    ok(L('same storage: the message says nothing was copied'), /nothing was copied|لم يُنسخ شيء/.test(await p.evaluate(() => document.querySelector('.toast')?.textContent ?? '')), await p.evaluate(() => document.querySelector('.toast')?.textContent)); await p.close(); }
+{ const said = await p.evaluate(() => document.querySelector('.toast')?.textContent ?? ''); ok(L('same storage: told as moved, with Undo; no comparing is claimed'), /Moved: 1|تم النقل، العدد: 1/.test(said) && /Undo|تراجع/.test(said) && !/compar|identical|متطابق/i.test(said), said); } await p.close(); }
   // ---- a folder: every file inside summed
   { const { p } = await mk();
     await pasteTo(p, ['Sub'], 'copy', SD); await p.waitForTimeout(1800);
@@ -401,7 +401,9 @@ async function compare(browser, port, z, lang) {
 async function duplicates(browser, port, z, lang) {
   const L = (s) => `[${lang}-dups] ${s}`; const ar = lang === 'ar';
   const { p, errors } = await page(browser, port, z, lang, { at: K + '/Dups', seed: SEED_CMP });
-  const open = async () => { await p.click('.topbar-actions .icon-btn[data-icon="more"]'); await p.waitForSelector('.sheet .dest-row'); await p.locator('.sheet .dest-row', { hasText: /Find duplicate files|البحث عن الملفات المكرّرة/ }).click(); await p.waitForSelector('.files-dups-sub'); };
+  // (A phone has a page for this, tests/filesrework.cjs; the sheet is a computer's: its folders are read the computer's way while it opens.)
+  const asDesk = (on) => p.evaluate((on) => { const pl = Object.values(window.Capacitor.Plugins)[0]; if (on) { const list = window.__fl = pl.filesList; window.kurokawaTools = { listDir: (d) => list({ path: d, hidden: true }), hashFile: (f) => pl.hashFile({ path: f }) }; pl.filesList = undefined; } else { pl.filesList = window.__fl; delete window.kurokawaTools; } }, on);
+  const open = async () => { await asDesk(true); await p.click('.topbar-actions .icon-btn[data-icon="more"]'); await p.waitForSelector('.sheet .dest-row'); await p.locator('.sheet .dest-row', { hasText: /Find duplicate files|البحث عن الملفات المكررة/ }).click(); await p.waitForSelector('.files-dups-sub'); await asDesk(false); };
   const search = async () => { await p.evaluate(() => { window.__hashed.length = 0; }); await p.click('.sheet .actions .btn.primary, .sheet .sheet-actions .btn.primary'); await p.waitForSelector('.files-dup-group', { timeout: 8000 }); await p.waitForTimeout(300); };
   await open(); ok(L('the folder menu offers it; sub-folders off by default'), !(await p.locator('.files-dups-sub input').isChecked()));
   await search();
@@ -449,7 +451,7 @@ async function reader(browser, port, z, lang) {
   for (const n of ['photo.jpg', 'song.mp3', 'pack.zip', 'vol.cbr']) { ok(L(`${n}: not a format the Reader opens: no entry`), (await has(n)) === 0); await close(); }
   await p.evaluate(() => { window.__readerOn = false; }); ok(L('the Reader not installed: no entry'), (await has('novel.epub')) === 0); await close();
   await p.evaluate(() => { window.__readerOn = true; window.Capacitor.Plugins.KurokawaTools.openIn = async () => { throw new Error('notInstalled'); }; }); await has('novel.epub'); await p.click('.sheet .files-open-reader'); await p.waitForTimeout(400);
-  ok(L('a failed hand-over says so'), /could not open|تعذّر/.test(await p.evaluate(() => document.querySelector('.toast')?.textContent ?? '')), await p.evaluate(() => document.querySelector('.toast')?.textContent));
+  ok(L('a failed hand-over says so'), /could not open|تعذر/.test(await p.evaluate(() => document.querySelector('.toast')?.textContent ?? '')), await p.evaluate(() => document.querySelector('.toast')?.textContent));
   ok(L('no page errors'), !errors.filter((x) => !/favicon/.test(x)).length, errors); await p.close();
   // a computer: nothing to ask about the Reader being installed, so no entry (Open uses the system default)
   const pc = await page(browser, port, z, lang, { at: K + '/Books', pc: true, seed: (k) => { window.__put(k + '/Books', true); window.__put(k + '/Books/novel.epub', false, 3e6); } });

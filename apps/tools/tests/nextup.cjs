@@ -15,8 +15,10 @@ const web = http.createServer((req, res) => {
   const f = p.startsWith('/media/') ? path.join(MEDIA, p.slice(7)) : path.join(DIST, p);
   if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
   const size = fs.statSync(f).size; const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || ''); const type = MIME[path.extname(f)] || 'application/octet-stream';
-  if (range) { const a = Number(range[1]), b = range[2] ? Number(range[2]) : size - 1; res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${a}-${b}/${size}`, 'accept-ranges': 'bytes', 'content-length': b - a + 1 }); fs.createReadStream(f, { start: a, end: b }).pipe(res); return; }
-  res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': size }); fs.createReadStream(f).pipe(res);
+  // (The look at a link before it plays by itself — streams/preflight.ts — asks for two bytes: no whole size told, else this small clip is a stub; nor kept by the browser, which would tell it.)
+  if (range?.[0] === 'bytes=0-1') { res.writeHead(206, { 'content-type': type, 'content-range': 'bytes 0-1/*', 'cache-control': 'no-store', 'content-length': 2 }); fs.createReadStream(f, { start: 0, end: 1 }).pipe(res); return; }
+  if (range) { const a = Number(range[1]), b = range[2] ? Number(range[2]) : size - 1; res.writeHead(206, { 'content-type': type, 'content-range': `bytes ${a}-${b}/${size}`, 'accept-ranges': 'bytes', 'cache-control': 'no-store', 'content-length': b - a + 1 }); fs.createReadStream(f, { start: a, end: b }).pipe(res); return; }
+  res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-store', 'content-length': size }); fs.createReadStream(f).pipe(res);
 });
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
@@ -69,7 +71,16 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   await p.$eval('.kt-next-choose', (b) => b.click());
   await p.waitForSelector('.stream-sheet-list', { timeout: 10000 }).catch(() => undefined);
   const sheetTitle = await p.$eval('.stream-sheet-list', (e) => e.innerText.split('\n')[0]).catch(() => '');
-  ok('«Choose a release» leaves the player and opens the next episode\'s list', !(await p.$('.kt-player')) && /S01E02/.test(sheetTitle), sheetTitle);
+  ok('«Choose a release» leaves the player and opens the next episode\'s list', !(await p.$('.kt-player')) && /S1 E2/.test(sheetTitle), sheetTitle);
+  await clean();
+
+  // Left for the next one from its card, before the watched point (90 %): the episode is finished all the same.
+  const seenOne = () => p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('kt.tv.seen') || '{}')).includes('tt0000888:1:1'));
+  await p.evaluate(() => localStorage.removeItem('kt.tv.seen')); await p.reload(); await show(); await epSheet('Choose a release'); await p.waitForSelector('.stream-group[data-source="stremio:test.good"] .result-play', { timeout: 15000 });
+  await p.click('.stream-group[data-source="stremio:test.good"] .result-play'); await playing(1); await nearEnd(); await p.waitForSelector('.kt-next-choose', { timeout: 8000 });
+  const unseen = !(await seenOne()); const at = await p.evaluate(() => { const v = document.querySelector('.kt-player video.kt-video'); return v.currentTime / v.duration; });
+  await p.$eval('.kt-next-choose', (b) => b.click()); await p.waitForSelector('.stream-sheet-list', { timeout: 10000 }).catch(() => undefined);
+  ok('left from the card at about 77 %: the episode is marked watched', unseen && at < 0.9 && (await p.waitForFunction(() => 'tt0000888:1:1' in JSON.parse(localStorage.getItem('kt.tv.seen') || '{}'), null, { timeout: 3000 }).then(() => true, () => false)), { unseen, at });
   await clean();
 
   // «The first stream», «next episode» playing on: the card counts down; its X stops it.
@@ -103,7 +114,7 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   ok('a tap on the card (off its buttons) stops the countdown; the card stays', !!tapped && tapped.stopped && tapped.count === true, tapped);
   await p.keyboard.press('Escape'); await sleep(400);
   ok('Esc puts the card away; the player stays', !(await p.$('.kt-next')) && !!(await p.$('.kt-player')), { asked });
-  const nextBtn = (act) => p.evaluate((a) => { const b = [...document.querySelectorAll('.kt-bottom button')].find((x) => x.getAttribute('aria-label') === 'Next episode'); if (b && a) b.click(); return b ? !b.hidden : null; }, act);
+  const nextBtn = (act) => p.evaluate((a) => { const b = [...document.querySelectorAll('.kt-ctr button, .kt-bottom button')].find((x) => x.getAttribute('aria-label') === 'Next episode'); if (b && a) b.click(); return b ? !b.hidden : null; }, act);
   await nextBtn(true);
   ok('the card closed, the controls\' «Next episode» still plays the next one', await playing(2), { asked });
   await leave();

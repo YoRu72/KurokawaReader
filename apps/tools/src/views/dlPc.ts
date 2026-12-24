@@ -22,7 +22,9 @@ export function dlPc(list: HTMLElement, empty: HTMLElement, draw: () => void): v
   const fill = () => { frame = 0; for (const c of list.querySelectorAll<HTMLElement>('.task-card[data-id]')) { const at = added.get(c.dataset.id!); const m = c.querySelector('.task-main'); if (!at || !m) continue; const txt = when(at); const cell = m.querySelector<HTMLElement>(':scope > .dl-added'); if (!cell) m.append(h('span', { class: 'dl-added' }, txt)); else if (cell.textContent !== txt) cell.textContent = txt; } };
   const soon = () => { if (!frame) frame = requestAnimationFrame(fill); };
   const mo = new MutationObserver(soon); mo.observe(list, { childList: true, subtree: true });
-  const unTasks = getEngine().onChange((ts) => { if (!head.isConnected) { unTasks(); mo.disconnect(); return; } for (const x of ts) if (x.addedAt) added.set(x.id, x.addedAt); soon(); });
+  // (The engine may answer before onChange has returned: the way to stop is not there yet, so the next answer stops it.)
+  let unTasks: (() => void) | undefined;
+  unTasks = getEngine().onChange((ts) => { if (!head.isConnected) { unTasks?.(); mo.disconnect(); return; } for (const x of ts) if (x.addedAt) added.set(x.id, x.addedAt); soon(); });
   // (The same menu as the sidebar's «New download», opened from its button.)
   empty.append(h('button', { type: 'button', class: 'btn primary empty-go', onclick: () => document.querySelector<HTMLElement>('.nav-rail .rail-fab')?.click() }, icon('plus'), t('addDownload')));
 }

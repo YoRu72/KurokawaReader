@@ -40,24 +40,5 @@
 /* (Its failed and paused badges.) */
 .ep-badge.fail { background: var(--md-error-container); color: var(--md-on-error-container); }
 .ep-badge.paused { background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
-/* (A phone's TV & Movies row: its picture, its text, and the ring and play — «seen» moves to the row's held menu, as on
-   an anime row (AN3), so the text keeps its width; a line too long is cut with an ellipsis.) */
-@media (max-width: 480px) {
-  .tv-entry .ep-row:has(.ep-dl) > .icon-btn:last-child { display: none; }
-  .tv-entry .ep-row:has(.ep-dl) { gap: 6px; }
-  .tv-entry .ep-row:has(.ep-dl) .ep-pic { width: 46px; aspect-ratio: 1; border-radius: 10px; }
-  .tv-entry .ep-row > .grow { min-width: 0; }
-  .tv-entry .ep-row > .grow > .ep-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-  .tv-entry .ep-row > .grow > .src { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tv-entry .ep-row > .grow > .ep-prog { max-width: none; }
-  /* (The ring says the state: the badge kept for screen readers only.) */
-  .tv-entry .ep-row:has(.ep-dl) .ep-badge.dl { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
-/* (A phone's anime row, as a TV row: a square picture so the title keeps its room; the state chip cut, never under the
-   ring; the ring's target as wide as the row's other buttons.) */
-@media (max-width: 600px) { .ep-actions > .ep-dl { min-width: 48px; min-height: 48px; justify-content: center; } }
-@media (max-width: 480px) {
-  .anime-entry:not(.tv-entry) .ep-list:has(.ep-dl) .ep-row .ep-pic { width: 46px; aspect-ratio: 1; border-radius: 10px; }
-  .anime-entry:not(.tv-entry) .ep-list:has(.ep-dl) .ep-row { gap: 8px; }
-  .anime-entry:not(.tv-entry) .ep-list:has(.ep-dl) .ep-line2 .ep-chip { max-width: 100%; overflow: hidden; white-space: nowrap; }
-}
+/* (On a phone or a tablet the ring's target is as wide as the row's other buttons; the rows themselves: titlepage.css.) */
+html:not(.pc) .ep-actions > .ep-dl { min-width: 48px; min-height: 48px; justify-content: center; }

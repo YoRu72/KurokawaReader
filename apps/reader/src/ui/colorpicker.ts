@@ -49,11 +49,6 @@ export function openColorSheet(initial: string, onChange: (hex: string) => void,
   };
   function draw() {
     ctx.clearRect(0, 0, size, size);
-    // hue ring
-    for (let d = 0; d < 360; d += 1) {
-      ctx.beginPath(); ctx.strokeStyle = `hsl(${d} 100% 50%)`; ctx.lineWidth = ring;
-      ctx.arc(R, R, R - ring / 2, ((d - 1) * Math.PI) / 180, ((d + 1.5) * Math.PI) / 180); ctx.stroke();
-    }
     // SV triangle: gradient fill via image data
     const { c, w, b } = triPts();
     const img = ctx.createImageData(size, size);
@@ -68,6 +63,11 @@ export function openColorSheet(initial: string, onChange: (hex: string) => void,
       img.data[i] = cr * l1 + 255 * l2; img.data[i + 1] = cg * l1 + 255 * l2; img.data[i + 2] = cb * l1 + 255 * l2; img.data[i + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
+    // hue ring (after the triangle's pixels: they are written over the whole square, not blended)
+    for (let d = 0; d < 360; d += 1) {
+      ctx.beginPath(); ctx.strokeStyle = `hsl(${d} 100% 50%)`; ctx.lineWidth = ring;
+      ctx.arc(R, R, R - ring / 2, ((d - 1) * Math.PI) / 180, ((d + 1.5) * Math.PI) / 180); ctx.stroke();
+    }
     // markers
     const ha = (hue * Math.PI) / 180;
     ctx.beginPath(); ctx.arc(R + (R - ring / 2) * Math.cos(ha), R + (R - ring / 2) * Math.sin(ha), ring / 2 - 2, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.lineWidth = 1; ctx.strokeStyle = '#000'; ctx.stroke();

@@ -299,9 +299,12 @@
       Object.keys(hs).forEach(function (k) { if (String(k).toLowerCase() !== 'accept-encoding') headers[k] = hs[k]; });
       var req = { url: o.url, method: o.method || 'GET', headers: headers, binary: true };
       if (o.body !== undefined && o.body !== null) { req.body = o.body; if (o.bodyBase64) req.bodyBase64 = true; }
+      if (o.noRedirect) req.noRedirect = true; if (o.maxBytes > 0) req.maxBytes = o.maxBytes; if (o.timeoutMs > 0) req.timeoutMs = o.timeoutMs;
       return call('kr_http', { o: req }).then(function (r) {
         r = obj(r); var rh = obj(r.headers);
-        return { status: r.status, headers: rh, body: o.binary ? String(r.body || '') : decodeText(fromBase64(r.body), rh['content-type']), url: r.url };
+        var out = { status: r.status, headers: rh, body: o.binary ? String(r.body || '') : decodeText(fromBase64(r.body), rh['content-type']), url: r.url };
+        if (r.truncated) out.truncated = true;
+        return out;
       });
     },
     // DNS over HTTPS for the app's own requests (the shared net.rs, doh.rs): setDoh(provider) keeps and applies a

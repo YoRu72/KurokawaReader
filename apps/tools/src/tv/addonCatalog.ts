@@ -6,6 +6,7 @@
 // most three catalogue requests run at once.
 import { request } from '../http';
 import { noteHealth } from '../anime/addonHealth';
+import { siteFault } from '../siteFault';
 import type { ProviderEntry, AddonCatalogDef, AddonResource } from '../anime/providers';
 import type { TvMeta, TvKind, TvEpisode } from './cinemeta';
 import { advisoryOf, similarOf } from './extras';
@@ -85,8 +86,8 @@ export function getJson(p: ProviderEntry, url: string, ttl: number, limited: boo
   const fly = flying.get(url); if (fly) return fly;
   const run = async () => {
     const r = await request(url, { timeoutMs: TIMEOUT, headers: { Accept: 'application/json' } });
-    if (r.status !== 200) throw new Error(r.status === 429 ? 'too many requests' : `HTTP ${r.status}`);
-    try { return JSON.parse(r.body) as unknown; } catch { return null; }
+    if (r.status !== 200) throw await siteFault(r, url, r.status === 429 ? 'too many requests' : `HTTP ${r.status}`);
+    try { return JSON.parse(r.body) as unknown; } catch { const e = await siteFault(r, url, ''); if (e.code) throw e; return null; }
   };
   const pr = (limited ? slot(run) : run()).then((v) => { noteHealth(p.id); put(url, v, ttl); return v; }, (e: unknown) => { noteHealth(p.id, e); throw e; }).finally(() => flying.delete(url));
   flying.set(url, pr); return pr;
@@ -197,11 +198,11 @@ export function takesId(p: ProviderEntry, type: string, id: string): boolean {
   return !!r.types?.includes(type) && (!r.idPrefixes?.length || r.idPrefixes.some((x) => id.startsWith(x)));
 }
 /** A title's data from the enabled add-ons that give it for this type and id, asked in their order: the first answer
- *  that reads as a title. Null when none does. */
-export async function addonMeta(type: string, id: string, ps?: ProviderEntry[]): Promise<TvMeta | null> {
+ *  that reads as a title. Null when none does (`failed`: told of each that could not be asked). */
+export async function addonMeta(type: string, id: string, ps?: ProviderEntry[], failed?: (e: unknown) => void): Promise<TvMeta | null> {
   for (const p of (ps ?? (await installed())).filter((x) => x.enabled && takesId(x, type, id))) {
     const u = resourceUrl(p, 'meta', type, id); if (!u) continue;
-    try { const j = await getJson(p, u, META_TTL, false); const m = mapMeta(unwrapMeta(j), p.id); if (m) return m; } catch { /* the next add-on */ }
+    try { const j = await getJson(p, u, META_TTL, false); const m = mapMeta(unwrapMeta(j), p.id); if (m) return m; } catch (e) { failed?.(e); /* the next add-on */ }
   }
   return null;
 }

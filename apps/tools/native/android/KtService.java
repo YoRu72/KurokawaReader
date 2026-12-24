@@ -27,7 +27,6 @@ public class KtService extends Service {
     private static boolean running = false;
     /** startForeground() done in this run; a stop asked before it waits for it (stopping first crashes the app). */
     private static volatile boolean foreground = false, stopWhenStarted = false;
-    private static int doneSeq = 8400;
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
@@ -56,7 +55,9 @@ public class KtService extends Service {
     private static android.os.PowerManager.WakeLock wake; private static android.net.wifi.WifiManager.WifiLock wifi;
     private static synchronized void hold(Context c) {
         try { if (wake == null) { android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE); wake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "kurokawa:downloads"); wake.setReferenceCounted(false); } if (!wake.isHeld()) wake.acquire(6 * 3600 * 1000L); } catch (Throwable ignored) {}
-        try { if (wifi == null) { android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE); @SuppressWarnings("deprecation") int mode = android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF; wifi = wm.createWifiLock(mode, "kurokawa:downloads"); wifi.setReferenceCounted(false); } if (!wifi.isHeld()) wifi.acquire(); } catch (Throwable ignored) {}
+        // (Up to Android 13. From 14 on Android takes this mode for its low-latency one, which holds only while the app is on
+        // the screen — nothing for a download in the background — and there may lower the throughput: WifiManager's own words.)
+        if (Build.VERSION.SDK_INT < 34) try { if (wifi == null) { android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE); @SuppressWarnings("deprecation") int mode = android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF; wifi = wm.createWifiLock(mode, "kurokawa:downloads"); wifi.setReferenceCounted(false); } if (!wifi.isHeld()) wifi.acquire(); } catch (Throwable ignored) {}
     }
     private static synchronized void let() {
         try { if (wake != null && wake.isHeld()) wake.release(); } catch (Throwable ignored) {}
@@ -68,7 +69,7 @@ public class KtService extends Service {
     static void channels(Context c) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class); if (nm == null) return;
-        boolean ar = ar(c);
+        KtNotify.channels(c); boolean ar = ar(c);   // (All kinds, named as the app says; these two are only made here if that failed.)
         if (nm.getNotificationChannel(CH_RUN) == null) { NotificationChannel ch = new NotificationChannel(CH_RUN, ar ? "التنزيلات الجارية" : "Downloads in progress", NotificationManager.IMPORTANCE_LOW); ch.setShowBadge(false); nm.createNotificationChannel(ch); }
         if (nm.getNotificationChannel(CH_DONE) == null) nm.createNotificationChannel(new NotificationChannel(CH_DONE, ar ? "التنزيلات المنتهية" : "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT));
     }
@@ -96,7 +97,7 @@ public class KtService extends Service {
     /** «Downloads paused» with a Resume all button, after Pause all. */
     static void pausedNote(Context c) {
         channels(c); boolean ar = ar(c);
-        Notification n = new NotificationCompat.Builder(c, CH_RUN).setSmallIcon(android.R.drawable.ic_media_pause).setContentTitle(ar ? "التنزيلات متوقّفة مؤقتًا" : "Downloads paused").setContentIntent(openApp(c)).setAutoCancel(true).setOnlyAlertOnce(true)
+        Notification n = new NotificationCompat.Builder(c, CH_RUN).setSmallIcon(android.R.drawable.ic_media_pause).setContentTitle(ar ? "التنزيلات متوقفة مؤقتًا" : "Downloads paused").setContentIntent(openApp(c)).setAutoCancel(true).setOnlyAlertOnce(true)
             .addAction(0, ar ? "استئناف الكل" : "Resume all", action(c, ACT_RESUME_ALL)).build();
         try { NotificationManagerCompat.from(c).notify(NOTE_PAUSED, n); } catch (SecurityException ignored) {}
     }
@@ -108,34 +109,58 @@ public class KtService extends Service {
     }
     /** The notification brought up to date with the tasks (called by the plugin on each change): how far, how
      *  fast and how long is left — for one download its own; for several, a line for each under the total. */
-    private static long lastNote = 0;
+    private static long lastNote = 0; private static int heldShown = 0;
     static void update(Context c, JSONArray tasks) {
-        // (Once a second at most: Android drops faster updates anyway, and each one costs the main thread.)
-        long now = System.currentTimeMillis(); if (now - lastNote < 1000) return; lastNote = now;
-        int active = 0; long done = 0, total = 0, speed = 0; String one = null; java.util.List<String> lines = new java.util.ArrayList<>();
+        int active = 0, offline = 0, held = 0; long done = 0, total = 0, speed = 0; long[] ds = new long[tasks.length()], ts = new long[tasks.length()]; String one = null; java.util.List<String> lines = new java.util.ArrayList<>();
         boolean ar = ar(c);
-        for (int i = 0; i < tasks.length(); i++) { JSONObject t = tasks.optJSONObject(i); if (t == null) continue; String st = t.optString("state"); if ("downloading".equals(st) || "metadata".equals(st) || "checking".equals(st)) {
-            active++; long d = t.optLong("done"), tt = t.optLong("total"), sp = t.optLong("downSpeed"); done += d; total += tt; speed += sp; one = t.optString("name");
+        for (int i = 0; i < tasks.length(); i++) { JSONObject t = tasks.optJSONObject(i); if (t == null) continue; String st = t.optString("state"); if ("metered".equals(t.optString("heldBy")) && "paused".equals(st)) held++; if ("downloading".equals(st) || "metadata".equals(st) || "checking".equals(st)) {
+            active++; long d = t.optLong("done"), tt = t.optLong("total"), sp = t.optLong("downSpeed"); ds[i] = d; ts[i] = tt; speed += sp; if (KrDownloader.OFFLINE.equals(t.optString("retryWhy"))) offline++; one = t.optString("name");
             if (lines.size() < 6) lines.add((tt > 0 ? Math.round(d * 100.0 / tt) + "% · " : "") + one + (sp > 0 && tt > d ? " · " + left(ar, (tt - d) / sp) : "")); } }
-        if (active == 0) return;
+        if (active == 0) {
+            // (Only downloads waiting for Wi-Fi: the service stays, the phone may sleep meanwhile.)
+            if (held > 0 && foreground && held != heldShown) { heldShown = held; let(); NotificationCompat.Builder w = builder(c, waitWords(c, true), ar ? arCount(held) : held + (held == 1 ? " download" : " downloads"), 0, true).setProgress(0, 0, false); w.addAction(0, ar ? "إيقاف الكل مؤقتًا" : "Pause all", action(c, ACT_PAUSE_ALL)); try { NotificationManagerCompat.from(c).notify(NOTE_RUN, w.build()); } catch (SecurityException ignored) {} }
+            return;
+        }
+        // (Once a second at most: Android drops faster updates anyway, and each one costs the main thread.)
+        long now = System.currentTimeMillis(); if (now - lastNote < 1000) return; lastNote = now; heldShown = 0;
+        { long[] k = KtDlRules.noteTotals(ds, ts); done = k[0]; total = k[1]; }
         // (Not started — the app was in the background when the first download began: started now.)
         if (!running) { ensure(c); if (!running) return; }
+        // (The wake lock lapses after six hours: a longer download takes it again. With no network for ten minutes the phone
+        // may sleep; the downloads go on when it is back.)
+        if (offline < active) offlineSince = 0; else if (offlineSince == 0) offlineSince = now;
+        if (foreground) { if (offlineSince > 0 && now - offlineSince > 600_000) let(); else hold(c); }
         String title = active == 1 && one != null ? one : (ar ? arCount(active) : active + " downloads");
-        String text = (total > 0 ? Math.round(done * 100.0 / total) + "% · " : "") + (total > 0 ? human(done) + " / " + human(total) + " · " : "") + human(speed) + "/s" + (speed > 0 && total > done ? " · " + left(ar, (total - done) / speed) : "");
+        String text = (total > 0 ? Math.round(done * 100.0 / total) + "% · " : "") + (total > 0 ? human(done) + " / " + human(total) + " · " : "") + (offline == active ? waitWords(c, false) : human(speed) + "/s") + (speed > 0 && total > done ? " · " + left(ar, (total - done) / speed) : "");
+        if (ar) text = arUnits(text);
         NotificationCompat.Builder b = builder(c, title, text, total > 0 ? (int) (done * 100 / total) : 0, total <= 0);
         // (Pause all / Resume all from the notification itself.)
         b.addAction(0, ar ? "إيقاف الكل مؤقتًا" : "Pause all", action(c, ACT_PAUSE_ALL));
         if (active > 1) { NotificationCompat.InboxStyle st = new NotificationCompat.InboxStyle().setSummaryText(text); for (String l : lines) st.addLine(l); b.setStyle(st); }
         try { NotificationManagerCompat.from(c).notify(NOTE_RUN, b.build()); } catch (SecurityException ignored) {}
     }
+    private static long offlineSince = 0;
+    /** Waiting for Wi-Fi, or for any network. */
+    private static String waitWords(Context c, boolean wifi) {
+        @SuppressWarnings("deprecation") String l = c.getResources().getConfiguration().locale.getLanguage();
+        switch (l) {
+            case "ar": return wifi ? "بانتظار شبكة Wi-Fi" : "بانتظار الاتصال بالشبكة";
+            case "ja": return wifi ? "Wi-Fi 接続を待っています" : "ネットワークの接続を待っています";
+            case "ko": return wifi ? "Wi-Fi 연결을 기다리는 중" : "네트워크 연결을 기다리는 중";
+            case "zh": return wifi ? "正在等待 Wi-Fi" : "正在等待网络连接";
+            default: return wifi ? "Waiting for Wi-Fi" : "Waiting for a network";
+        }
+    }
     /** «4 min left» / «بقي ٤ دقائق» (hours and minutes, or seconds under a minute). */
     static String left(boolean ar, long s) {
         if (s < 0 || s > 86400L * 30) return ar ? "وقت غير معروف" : "time unknown";
         long h = s / 3600, m = (s % 3600) / 60;
-        if (ar) return "بقي " + (h > 0 ? h + " س " + m + " د" : m > 0 ? m + " د" : s + " ث");
+        if (ar) return "المتبقي: " + (h > 0 ? h + " س " + m + " د" : m > 0 ? m + " د" : s + " ث");
         return (h > 0 ? h + " h " + m + " min" : m > 0 ? m + " min" : s + " s") + " left";
     }
-    private static String arCount(int n) { if (n == 2) return "تنزيلان"; if (n >= 3 && n <= 10) return n + " تنزيلات"; return n + " تنزيلًا"; }
+    private static String arCount(int n) { if (n == 1) return "تنزيل واحد"; if (n == 2) return "تنزيلان"; int r = n % 100; return n + (r >= 3 && r <= 10 ? " تنزيلات" : r > 10 ? " تنزيلًا" : " تنزيل"); }
+    /** Sizes and speeds with the units an Arabic line writes: «12 م.ب / 30 م.ب · 3 م.ب/ث». */
+    static String arUnits(String s) { return s.replace("%", "٪").replaceAll(" GB\\b", " غ.ب").replaceAll(" MB\\b", " م.ب").replaceAll(" KB\\b", " ك.ب").replaceAll(" B\\b", " بايت").replace("/s", "/ث"); }
     static String human(long b) { if (b < 1024) return b + " B"; if (b < 1048576) return String.format(java.util.Locale.US, "%.0f KB", b / 1024.0); if (b < 1073741824L) return String.format(java.util.Locale.US, "%.1f MB", b / 1048576.0); return String.format(java.util.Locale.US, "%.2f GB", b / 1073741824.0); }
     /** Stopped once nothing is under way (the notification goes); a finished one said in its own notification. */
     static void maybeStop(Context c, KtEngine e) {
@@ -144,10 +169,8 @@ public class KtService extends Service {
         if (running) { let(); try { c.stopService(new Intent(c, KtService.class)); } catch (Exception ignored) {} running = false; foreground = false; try { NotificationManagerCompat.from(c).cancel(NOTE_RUN); } catch (Exception ignored) {} }
     }
     static void finished(Context c, String name, boolean ok, String error) {
-        channels(c);
-        boolean ar = ar(c);
-        Notification n = new NotificationCompat.Builder(c, CH_DONE).setSmallIcon(ok ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error).setContentTitle(ok ? (ar ? "اكتمل التنزيل" : "Download finished") : (ar ? "تعذّر التنزيل" : "Download failed")).setContentText(ok ? name : name + (error != null ? " — " + error : "")).setAutoCancel(true).setContentIntent(openApp(c)).build();
-        try { NotificationManagerCompat.from(c).notify(doneSeq++, n); } catch (SecurityException ignored) {}
+        // (KtNotify says it, unless the app is in front: a few that end together are one sound.)
+        KtNotify.download(c, KtPlugin.taskNamed(name, ok), name, ok, error);
     }
     /* ---------- Capture: a run kept going while the app is left ---------- */
     /** A foreground service while Capture has a run going or waiting (the page asks with captureKeepAlive): one quiet

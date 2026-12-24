@@ -11,6 +11,8 @@ export interface PlayerSource { url: string; name: string; task?: Task; fileInde
   meta?: Task['meta'];
   /** Subtitles that come with an online source. */
   subtitles?: { url: string; name: string; lang?: string; isDefault?: boolean }[];
+  /** Chosen before the start (views/subsBefore.ts): turned on as if by hand, or subtitles left off. */
+  picked?: import('../subs/before').PickedSubs;
   /** Opened by another app (Android's «Kurokawa Player»): where it asked to start, and whether it wants the position back when the player closes. */
   startAt?: number; forCaller?: boolean;
   /** A stream's fresh address when the one it has expired (an online episode's server asked again). A download's
@@ -42,8 +44,9 @@ export interface PlayerSource { url: string; name: string; task?: Task; fileInde
 /** (PLY2) A download's file is whole on disk — its task done, or this file's every byte here (a torrent stopped or
  *  paused after it finished is not «done» but its file is): played by its path, never through the torrent stream. */
 export function fileComplete(x: Task, index: number): boolean {
-  if (x.state === 'done') return true;
-  const f = x.files.find((g) => g.index === index); return !!f && f.size > 0 && f.done >= f.size;
+  const f = x.files.find((g) => g.index === index); if (f && f.size > 0 && f.done >= f.size) return true;
+  // (A finished torrent is whole for the files it was asked for: one left out of it — a pack's next episode — is not there.)
+  return x.state === 'done' && !(x.files.length > 1 && f?.priority === 0);
 }
 
 export const VIDEO_EXT = /\.(mkv|mp4|m4v|webm|avi|mov|wmv|flv|ts|m2ts|mts|mpg|mpeg|ogv|3gp)$/i;

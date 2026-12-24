@@ -17,30 +17,34 @@ import './styles/pcwide.css';
 import './styles/playerstreams.css';
 import './styles/extras.css';
 import './styles/tvmode.css';
+import './styles/motion.css';
 import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
-import { onRoute, parseRoute, navigate, sectionOfRoute, lastMove, type Route } from './router';
-import { h, icon, closeSheets } from './ui/dom';
+import { onRoute, parseRoute, navigate, openTab, dropPlace, leftPath, sectionOfRoute, lastMove, isVisit, type Route } from './router';
+import { h, icon, closeSheets, toast } from './ui/dom';
 import { wireScrollEdges } from './ui/scrollEdge';
 import { wireRowLabels } from './ui/rowLabels';
-import { noteTab, tabPath } from './ui/backstack';
 const backNav = () => import('./ui/backnav');
 import { applyChrome, onSettingsChange, getSettings, MAIN_NOTE_KEY, setUiFontModule } from './settings';
-import { migrate as migrateProfiles, askAtStart, activeProfile, profiles, PROFILE_COLORS, PROFILE_GLYPHS } from './library/profiles';
+import { profilesUnkept, askAtStart, activeProfile, profiles, PROFILE_COLORS, PROFILE_GLYPHS } from './library/profilesCore';
 import { lockedPlaces } from './library/parentalGate';
 import './styles/library.css';
 import './styles/tmdb.css';
+import './styles/tvmore.css';
 import './styles/sync.css';
-import { navPlacesAll, phoneSplit } from './ui/navPlaces';
+import { navPlacesAll, hiddenPlaces, phoneSplit, SHORT } from './ui/navPlaces';
+import { openBrowser } from './browser';
 import { registerNativePlugins, isNative, nativePlatform, ktPlugin } from './native';
 import { downloadsView } from './views/downloads';
-import { getEngine, onEngineChange } from './engine';
+import { getEngine, onEngineChange, remoteEngineHere } from './engine';
 import type { Task } from './engine/types';
 // (undo-redo) The snackbar's Undo / Redo, a computer's Ctrl+Z, and a settings restore that can still be taken back.
 import './styles/undo.css';
 import './styles/phonesheets.css';
-import { wireUndoKeys } from './ui/undo';
+import './styles/phonelook.css';
+import './styles/nav.css';
 import { streamHooks } from './streams/hooks';
 import { brandIcon, applyBrandIcon } from './ui/brandIcon';
+import { putEngine } from './manga/engineHere';
 // (The icon of the user's choosing on the page's own little icon too, from the start.)
 // (0.26.7: the sliders' fill wired from its own small chunk — no slider is on the first screen; it scans the page when it
 // comes and every slider added after.)
@@ -49,14 +53,23 @@ void import('./ui/fitTopbar').then((m) => setTimeout(m.startFitTopbar, 0));
 
 const app = document.getElementById('app')!;
 // (A resize observer that had more to tell in one frame is the browser's own notice, not a fault: never shown.)
-window.addEventListener('error', (e) => { if (/^ResizeObserver loop/.test(String(e.message))) return; console.error(e.error ?? e.message); void import('./ui/dom').then((m) => m.toast(String(e.error?.message ?? e.message), 'error', 6000)); });
-window.addEventListener('unhandledrejection', (e) => { const r = (e as PromiseRejectionEvent).reason; console.error(r); void import('./ui/dom').then((m) => m.toast(String(r?.message ?? r), 'error', 6000)); });
-let current: (HTMLElement & { dispose?: () => void }) | null = null; let currentKey = ''; let shownPath = ''; const scrolls = new Map<string, [number, number]>();
+window.addEventListener('error', (e) => { if (/^ResizeObserver loop/.test(String(e.message))) return; console.error(e.error ?? e.message); toast(String(e.error?.message ?? e.message), 'error', 6000); });
+window.addEventListener('unhandledrejection', (e) => { const r = (e as PromiseRejectionEvent).reason; console.error(r); toast(String(r?.message ?? r), 'error', 6000); });
+let current: (HTMLElement & { dispose?: () => void }) | null = null; let currentKey = ''; let shownPath = ''; const scrolls = new Map<string, [number, number]>(); let noted = '';
 
 /** A failed page's «Report this»: the bug report filled with the failure (views/bugReport.ts, loaded then). */
 const reportBtn = (e: unknown): HTMLElement => h('button', { type: 'button', class: 'btn text kt-report-this', onclick: () => void import('./views/bugReport').then((m) => m.reportError(e)) }, t('bugRepThis'));
+/** What a page shows while its code comes: on a phone its own frame — its name in the bar, the line its tabs stand on, its
+ *  way back —, so a tap is answered at once and nothing jumps when the page is there. */
+function frame(): HTMLElement[] {
+  const spin = h('div', { class: 'center' }, h('div', { class: 'spinner' })); const r = parseRoute(); const d = ALL_DESTS().find((x) => x[0] === destOf(r));
+  if (isPc() || !d || r.name === 'pick' || r.name === 'openWith') return [spin];
+  const top = r.name === d[0]; const tabs = top && /^(anime|tv|videos|capture)$/.test(d[0]);
+  return [h('div', { class: 'view frame' }, h('header', { class: 'topbar' }, top ? null : h('button', { type: 'button', class: 'icon-btn', 'data-icon': 'back', 'aria-label': t('back'), onclick: () => void backNav().then((m) => m.leavePlace()) }, icon('back')), h('div', { class: 'title' }, h('span', null, top ? t(d[2] as 'navDownloads') : ''))),
+    tabs ? h('div', { class: 'frame-tabs', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')) : null, h('div', { class: 'body' }, spin))];
+}
 function lazyView(make: () => Promise<HTMLElement & { dispose?: () => void }>): HTMLElement & { dispose?: () => void } {
-  const shell = h('div', { class: 'view' }, h('div', { class: 'center' }, h('div', { class: 'spinner' }))) as HTMLElement & { dispose?: () => void };
+  const shell = h('div', { class: 'view' }, ...frame()) as HTMLElement & { dispose?: () => void };
   let inner: (HTMLElement & { dispose?: () => void }) | null = null; let gone = false;
   shell.dispose = () => { gone = true; inner?.dispose?.(); };
   void make().then((el) => { if (gone) { el.dispose?.(); return; } inner = el; shell.replaceChildren(el); }).catch((e) => { console.error(e); shell.replaceChildren(h('div', { class: 'center' }, h('p', null, String((e as Error)?.message ?? e)), reportBtn(e))); });
@@ -64,17 +77,17 @@ function lazyView(make: () => Promise<HTMLElement & { dispose?: () => void }>): 
 }
 
 /* The navigation: a bar at the bottom on phones, a rail at the side on a PC (the reader's look). */
-const ALL_DESTS = (): [string, string, string, () => void][] => navPlacesAll(getSettings()).map(([id, ic, key, path]) => [id, ic, key, () => goTab(id, path)]);
+const ALL_DESTS = (): [string, string, string, () => void][] => navPlacesAll(getSettings()).map(([id, ic, key, path]) => [id, ic, key, () => (id === 'browser' ? openBrowser() : goTab(id, path))]);
 /** The places in the reader's order, those hidden left out (Settings always there, always last). */
 const DESTS = (): [string, string, string, () => void][] => {
   // (A profile's places locked by parental controls hidden as well, until the parent PIN — library/parentalGate.ts.)
-  const s = getSettings(); const all = ALL_DESTS(); const order = s.navOrder ?? []; const hidden = new Set([...(s.navHidden ?? []), ...lockedPlaces(activeProfile().id)]);
+  const s = getSettings(); const all = ALL_DESTS(); const order = s.navOrder ?? []; const hidden = new Set([...hiddenPlaces(s), ...lockedPlaces(activeProfile().id)]);
   const rank = (n: string) => { const i = order.indexOf(n); return i < 0 ? 100 + all.findIndex((d) => d[0] === n) : i; };
   // (A phone's bar too full for them all keeps its main places and puts the rest in its «≡» menu — buildNav.)
   const shown = all.filter((d) => d[0] !== 'settings' && !hidden.has(d[0]));
   return [...shown.sort((a, b) => rank(a[0]) - rank(b[0])), all[all.length - 1]];
 };
-const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? [], s.navMain ?? null, lockedPlaces(activeProfile().id)]);
+const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'manga' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files' || a === 'fonts' || a === 'gif').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], hiddenPlaces(s), s.navMain ?? null, lockedPlaces(activeProfile().id)]);
 const wide = matchMedia('(min-width: 1024px) and (pointer: fine)');
 // (TV mode — Settings → Controllers & TV, ui/padMap.ts: «auto» is on for Android with no touch screen and no mouse.
 // Read here, without that module, so the big layout is there at the first paint; a TV takes the computer's rail.)
@@ -86,21 +99,25 @@ function buildNav(): HTMLElement {
   const pc = isPc(); const dests = DESTS();
   // (Each place named for the screen reader and the tooltip too: the floating rail shows no names — styles/pclayout.css.)
   const items = dests.map(([name, ic, key, go]) => h('button', { type: 'button', class: pc ? 'rail-item' : 'nav-item', 'data-dest': name, onclick: go, ...(name === 'anime' ? { onpointerenter: warmAnime, onfocus: warmAnime } : {}), title: pc ? null : t(key as 'navDownloads'), 'aria-label': pc ? t(key as 'navDownloads') : null, 'data-tip': pc ? t(key as 'navDownloads') : null },
-    h('span', { class: pc ? 'rail-pill' : 'nav-pill' }, icon(ic)), h('span', { class: pc ? 'rail-label' : 'nav-label' }, t(key as 'navDownloads'))));
+    h('span', { class: pc ? 'rail-pill' : 'nav-pill' }, icon(ic)), h('span', { class: pc ? 'rail-label' : 'nav-label' }, t((!pc && key === 'navSearch' ? 'navSearchShort' : key) as 'navDownloads')))); // (a phone's slot is a word wide)
   // (A computer: a sidebar — the app's name, «New download», each place by its icon and its name —, folded down to
   // the icons by its button or when the window is narrow.)
   if (pc) return railKeys(h('nav', { class: 'nav-rail', 'aria-label': t('appName') },
     h('div', { class: 'rail-brand' }, h('img', { src: brandIcon() || 'icons/icon.svg', alt: '', 'data-brand': '' }), h('b', { class: 'rail-name' }, t('appName')),
       h('button', { type: 'button', class: 'icon-btn rail-fold', title: t('railFold'), 'aria-label': t('railFold'), onclick: () => { const mini = !document.documentElement.classList.contains('rail-mini'); try { localStorage.setItem(RAIL_KEY, mini ? '1' : '0'); } catch { /* private */ } fitRail(); } }, icon('sidebar'))),
     h('button', { type: 'button', class: 'rail-fab', 'aria-label': t('addDownload'), 'data-tip': t('addDownload'), 'aria-haspopup': 'menu', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; void import('./views/fabMenu').then((m) => m.fabMenu(b)); } }, icon('plus'), h('span', { class: 'rail-fab-label' }, t('addDownload'))),
-    h('div', { class: 'rail-items' }, ...items.slice(0, -1)), h('div', { class: 'rail-end' }, profileButton(), items[items.length - 1])));
+    h('div', { class: 'rail-items' }, ...items.slice(0, -1)), h('div', { class: 'rail-end' }, noticesButton(), profileButton(), items[items.length - 1])));
   // (A phone with more places than fit: the reader's main ones, then «≡» at the end — the rest, Settings among them.)
   const split = phoneSplit(getSettings(), dests);
-  if (!split) return h('nav', { class: 'bottom-nav', 'aria-label': t('appName') }, ...items);
+  if (!split?.menu.length) return h('nav', { class: 'bottom-nav', 'aria-label': t('appName') }, ...(split ? split.main.map((d) => items[dests.indexOf(d)]) : items));
   const more = h('button', { type: 'button', class: 'nav-item nav-more', 'data-menu': split.menu.map((d) => d[0]).join(), 'aria-haspopup': 'dialog', title: t('navMore'),
-    onclick: () => void import('./views/navMenu').then((m) => m.navMenuSheet(split.menu, split.main.map((d) => d[0]), destOf(parseRoute()))) },
+    onclick: () => void import('./views/navMenu').then((m) => m.navMenuSheet(dests, destOf(parseRoute()), { downloads: dlN })) },
   h('span', { class: 'nav-pill' }, icon('menu')), h('span', { class: 'nav-label' }, t('navMore')));
   return h('nav', { class: 'bottom-nav has-more', 'aria-label': t('appName') }, ...split.main.map((d) => items[dests.indexOf(d)]), more);
+}
+/** The computer's menu: what the app told and was missed, in a list beside it (views/noticesBadge.ts puts the number on it). */
+function noticesButton(): HTMLElement {
+  return h('button', { type: 'button', class: 'rail-item rail-notices', 'aria-label': t('unNotices'), 'data-tip': t('unNotices'), 'aria-haspopup': 'dialog', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement, r = b.getBoundingClientRect(); void import('./views/noticesList').then((m) => m.noticesList({ x: document.documentElement.dir === 'rtl' ? r.left - 8 : r.right + 8, y: r.bottom })); } }, h('span', { class: 'rail-pill' }, icon('bell')), h('span', { class: 'rail-label' }, t('unNotices')));
 }
 /** The computer's menu: the profile in use (its colour and glyph); a click opens «Who is watching?» to switch. */
 function profileButton(): HTMLElement {
@@ -113,25 +130,37 @@ function profileButton(): HTMLElement {
   return b;
 }
 const RAIL_KEY = 'kt.rail.mini';
-/** The phone's bar: a place's name too long for its slot («TV & Movies» at 360 px) made smaller, down to 12 px (UIHUNT2: the
- *  least readable size), then set on as many lines as it takes — never cut by an ellipsis. Measured after the bar is laid out, and again when the width changes. */
+/** The phone's bar: a place's name too wide for its slot made smaller, down to 12 px (UIHUNT2: the least readable size),
+ *  then its short name (ui/navPlaces.ts SHORT); only one still too wide takes two lines — never cut by an ellipsis.
+ *  Measured after the bar is laid out, and again when the width changes or the interface's font has come in (the first
+ *  start draws with the system's, wider or narrower). */
 function fitNavLabels(): void {
   requestAnimationFrame(() => {
     if (!nav || isPc()) return;
-    nav.querySelectorAll<HTMLElement>('.nav-label').forEach((l) => {
-      l.classList.remove('fit2'); l.style.fontSize = ''; if (getComputedStyle(l).display === 'none') return;
-      let px = parseFloat(getComputedStyle(l).fontSize) || 12;
-      while (l.scrollWidth > l.clientWidth + 0.5 && px > 12) { px -= 0.5; l.style.fontSize = `${px}px`; }
-      if (l.scrollWidth > l.clientWidth + 0.5) l.classList.add('fit2');
-    });
+    const all = [...nav.querySelectorAll<HTMLElement>('.nav-label')]; const wide = (l: HTMLElement) => l.scrollWidth > l.clientWidth + 0.5;
+    for (const l of all) { l.classList.remove('fit2'); l.style.fontSize = ''; l.dataset.name ??= l.textContent ?? ''; l.textContent = l.dataset.name; l.closest('button')?.removeAttribute('aria-label'); }
+    const seen = all.filter((l) => getComputedStyle(l).display !== 'none');
+    // (Six share the width by their names: one wider than an even share takes its short name all the same — two long ones would touch.)
+    const share = nav.clientWidth > innerWidth / 2 ? nav.clientWidth / all.length : Infinity; const text = document.createRange();
+    const long = (l: HTMLElement) => { if (wide(l)) return true; text.selectNodeContents(l); return text.getBoundingClientRect().width > share; };
+    for (const l of seen) {
+      const short = SHORT[l.closest<HTMLElement>('[data-dest]')?.dataset.dest ?? ''];
+      const px0 = parseFloat(getComputedStyle(l).fontSize) || 12; let px = px0; const shrink = () => { while (wide(l) && px > 12) { px -= 0.5; l.style.fontSize = `${px}px`; } };
+      shrink(); if (!short || !long(l)) continue;
+      l.closest('button')!.setAttribute('aria-label', l.closest('button')!.title); l.textContent = t(short as 'navSearchShort'); px = px0; l.style.fontSize = ''; shrink();
+    }
+    // (One made shorter leaves the others room, so all are measured again.)
+    for (const l of seen) if (wide(l)) l.classList.add('fit2');
   });
 }
+try { document.fonts?.addEventListener('loadingdone', () => { if (!isPc()) fitNavLabels(); }); } catch { /* no font events */ }
 window.addEventListener('resize', () => { if (!isPc()) fitNavLabels(); }, { passive: true });
 /** (UIHUNT2) The phone's bar as tall as it really is — a name on two lines makes it taller —, the safe area below it left
- *  out: --nav-h, which the button over it (+) and the bars above it keep their distance from. */
+ *  out: --nav-h, which the button over it (+) and the bars above it keep their distance from (0 with the bar at the
+ *  screen's edge, a phone on its side). */
 let navRo: ResizeObserver | null = null;
 function watchNavHeight(n: HTMLElement): void {
-  const put = () => { if (!n.isConnected || isPc()) return; const cs = getComputedStyle(n); const safe = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-bottom')) || 0; const hgt = Math.round(n.getBoundingClientRect().height - safe); if (hgt > 0) document.documentElement.style.setProperty('--nav-real', `${hgt}px`); void cs; };
+  const put = () => { if (!n.isConnected || isPc()) return; const cs = getComputedStyle(n); const safe = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-bottom')) || 0; const r = n.getBoundingClientRect(); const hgt = r.width < innerWidth / 2 && r.height ? 0 : Math.round(r.height - safe); if (hgt > 0 || r.height) document.documentElement.style.setProperty('--nav-real', `${hgt}px`); void cs; };
   navRo?.disconnect(); if (typeof ResizeObserver !== 'undefined') { navRo = new ResizeObserver(put); navRo.observe(n); } put();
 }
 /** The menu's buttons in a row for the keys: Tab reaches each as before; the arrow keys (up and down, and the reading
@@ -157,10 +186,10 @@ function fitRail(): void {
 window.addEventListener('resize', () => { if (isPc()) fitRail(); }, { passive: true });
 window.addEventListener('kt-rail', fitRail);
 function placeNav(): void {
-  nav?.remove(); nav = buildNav(); nav.dataset.addons = navKey(getSettings()); nav.dataset.count = String(nav.querySelectorAll('[data-dest]').length);
+  nav?.remove(); nav = buildNav(); nav.dataset.addons = navKey(getSettings()); nav.dataset.count = String(nav.querySelectorAll('[data-dest], .nav-more').length); // (all its buttons: five places and «More» share the width by six)
   document.documentElement.classList.toggle('pc', isPc()); if (isPc()) { fitRail(); void import('./ui/pcShell').then((m) => m.startPcShell(nav!)); }
   if (isPc()) document.body.prepend(nav); else { document.body.append(nav); fitNavLabels(); watchNavHeight(nav); } void import('./ui/keyboard').then((m) => m.watchKeyboard());
-  markNav(parseRoute()); if (abg) animBg(); markDl();
+  markNav(parseRoute()); if (abg) animBg(); markDl(); window.dispatchEvent(new Event('kt-nav'));
 }
 // (D12, Harbor's nav count: the downloads not over yet — under way, waiting, paused — counted on the Downloads place; on a
 // computer its quick list, ui/dlPopover.ts, on hover or a right-click.)
@@ -176,17 +205,33 @@ function countDownloads(): void {
 }
 const destOf = sectionOfRoute;
 /* Each tab remembers where it was (a show's page in Anime, a section of Settings…): going back to the tab
-   brings that screen back as it was, scrolled where it was; tapping the tab that is open goes to its start. */
-const kept = new Map<string, { key: string; el: HTMLElement & { dispose?: () => void }; scroll: number; inner: number; rows?: number[] }>();
-const ANIME_LIST = 'anime:list';
+   brings that screen back as it was, scrolled where it was; tapping the tab that is open goes to its start.
+   THE RULE (mountInner): a page left for another is put away whole, and given back when its own address is gone to from
+   another page — Back, its tab, a link to it. Drawn as it was just asked for instead: a tab chosen in the page itself — a
+   chip, a row's «See all» —, and a link that names a file to bring into view («Show in folder»). A link into another
+   section is a visit: the page that section's own tab was left on stays put away meanwhile, whatever tabs are chosen
+   during the visit (SIDE; elsewhere it is made anew at its place). */
+interface Kept { path: string; el: HTMLElement & { dispose?: () => void }; scroll: number; spots: [Element, number, number][] }
+const kept = new Map<string, Kept>();
+/** The page a link was tapped on in the same tab (a list, under the show or the download opened from it), kept the same
+ *  way — one for each tab —, so Back is instant, in place, its rows as far along as they were. */
+const under = new Map<string, Kept>();
+const UNDER: Route['name'][] = ['anime', 'tv', 'downloads', 'manga', 'mangaPage'];
+/** The sections whose pages may stand side by side (a list under its show, and one put away). */
+const SIDE = ['anime', 'tv', 'downloads', 'manga'];
+const drop = (m: Map<string, Kept>, k: string, but?: HTMLElement): void => { const x = m.get(k); if (!x) return; m.delete(k); if (x.el !== but) { x.el.dispose?.(); x.el.remove(); } };
+/** The page in front put away as it is, for `m` to give back. */
+function keep(m: Map<string, Kept>, k: string, path: string, el: Kept['el']): void {
+  const spots: Kept['spots'] = []; for (const x of el.querySelectorAll('*')) { const y = x.scrollTop, z = x.scrollLeft; if (y || z) spots.push([x, y, z]); }
+  drop(m, k, el); m.set(k, { path, el, scroll: window.scrollY, spots }); el.remove();
+}
 /** Anime's screen code and Discover's rows fetched ahead (views/animeDiscover prefetchDiscover): once a start-up, and
  *  not while Anime is open (its screens ask for what they show themselves). */
 let animeWarm = false;
 const warmAnime = (): void => { if (animeWarm || destOf(parseRoute()) === 'anime' || !getSettings().addons.includes('anime') || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return; animeWarm = true; void import('./views/anime').then(() => import('./views/animeDiscover')).then((m) => m.prefetchDiscover()).catch(() => { animeWarm = false; }); };
 function goTab(dest: string, root: string): void {
-  const here = destOf(parseRoute());
-  const want = here === dest ? root : tabPath.get(dest) ?? root;
-  navigate(want);
+  // (The open place tapped again on a phone: to its top, its tab, its start — ui/placeAgain.ts; not when a link has left it while that was being fetched.)
+  if (!isPc() && current && destOf(parseRoute()) === dest) void import('./ui/placeAgain').then((m) => { if (destOf(parseRoute()) === dest) m.again(dest, root, current); }); else openTab(dest, root);
 }
 function markNav(r: Route): void {
   const dest = destOf(r);
@@ -201,35 +246,51 @@ window.addEventListener('gamepadconnected', padGo, { once: true }); if (document
 function mount(route: Route): void {
   try { mountInner(route); } catch (e) { console.error(e); currentKey = ''; current?.remove(); current = h('div', { class: 'view' }, h('div', { class: 'body' }, h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('alert')), h('h2', null, t('crashTitle')), h('p', null, t('crashBody')), h('pre', { class: 'crash-detail', dir: 'ltr' }, `${String((e as Error)?.message ?? e)}\n${String((e as Error)?.stack ?? '').slice(0, 1200)}`), h('button', { type: 'button', class: 'btn tonal', onclick: () => { currentKey = ''; mount(parseRoute()); } }, t('retry')), reportBtn(e)))) as HTMLElement & { dispose?: () => void }; app.appendChild(current); }
 }
+/** What is asked for over the page rather than a page: a link, a .torrent or a shared title to add, an app to install —
+ *  from another app, a notification, a search field. The page under it stays as it is, and is what Back leaves. */
+function ask(route: Route): boolean {
+  if ((route.name !== 'add' && route.name !== 'install' && route.name !== 'continue') || (route.name !== 'continue' && lockedPlaces(activeProfile().id).includes('downloads'))) return false;
+  dropPlace(); if (!current) mountInner(parseRoute()); closeSheets();
+  if (route.name === 'continue') { void import('./library/continueLast').then((m) => m.continueLast()); return true; }
+  if (route.name === 'install') { const pth = route.p; setTimeout(() => void import('./views/apk').then((m) => m.installSheet(pth)), 80); return true; }
+  // (What a link is, and what opens for it: links/open.ts, fetched then.)
+  const u = route.u ?? ''; void import('./links/open').then((m) => m.openHanded(u)); return true;
+}
+/** A page of tabs, with nothing searched in it. */
+const tabbed = (r: Route): boolean => (r.name === 'anime' || r.name === 'tv' || r.name === 'videos' || r.name === 'manga') && !!r.tab && r.tab !== 'search' && Object.keys(r).filter((k) => r[k as keyof Route] !== undefined).length === 2;
 function mountInner(route: Route): void {
+  if (ask(route)) return;
   const key = JSON.stringify(route);
   if (key === currentKey && current) return;
   const prevRoute = currentKey ? (JSON.parse(currentKey) as Route) : null;
   currentKey = key;
   // (Where each place was scrolled to, for coming back to it with Back.)
-  if (current) scrolls.set(shownPath, [window.scrollY, current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0]);
-  const path = (shownPath = location.hash.replace(/^#/, '') || '/');
-  const dest = destOf(route); if (route.name !== 'pick' && route.name !== 'openWith') noteTab(dest, location.hash.replace(/^#/, '') || '/');
-  // Leaving a tab: its screen kept (not torn down) to come back to; staying in the tab: replaced as before.
-  if (current && prevRoute && destOf(prevRoute) !== dest && prevRoute.name !== 'add' && prevRoute.name !== 'pick' && prevRoute.name !== 'openWith') {
-    const pd = destOf(prevRoute); const old = kept.get(pd); if (old && old.el !== current) { old.el.dispose?.(); old.el.remove(); }
-    kept.set(pd, { key: JSON.stringify(prevRoute), el: current, scroll: window.scrollY, inner: current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0 });
-    current.remove();
-  } else if (current && prevRoute?.name === 'anime' && (route.name === 'animeEntry' || route.name === 'animeStudio')) {
-    // (Anime's lists kept the same way while a show or a studio opened from them is in front: Back is instant, in place.)
-    const old = kept.get(ANIME_LIST); if (old && old.el !== current) { old.el.dispose?.(); old.el.remove(); }
-    kept.set(ANIME_LIST, { key: JSON.stringify(prevRoute), el: current, scroll: window.scrollY, inner: current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0, rows: [...current.querySelectorAll<HTMLElement>('.kc-row')].map((r) => r.scrollLeft) });
-    current.remove();
+  const was = prevRoute ? leftPath() : shownPath; if (current && noted !== was) scrolls.set(was, [window.scrollY, current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0]); noted = '';
+  const path = (shownPath = location.hash.replace(/^#/, '') || '/'); const dest = destOf(route); const how = lastMove();
+  if (current && prevRoute && path !== was) {
+    const pd = destOf(prevRoute); const asked = prevRoute.name === 'pick' || prevRoute.name === 'openWith';
+    // Leaving a tab: its screen kept (not torn down) to come back to — not one only visited, while the tab's own is kept —;
+    // a list under what was opened from it kept as well; otherwise replaced.
+    if (pd !== dest && !asked && !(how === 'pop' && kept.has(pd))) keep(kept, pd, was, current);
+    else if (pd === dest && how === 'push' && UNDER.includes(prevRoute.name)) keep(under, pd, was, current);
+    else { current.dispose?.(); current.remove(); }
   } else { current?.dispose?.(); current?.remove(); }
   closeSheets();
-  if (route.name === 'anime' && kept.has(ANIME_LIST) && !(kept.get(dest)?.key === key)) { const l = kept.get(ANIME_LIST)!; kept.delete(ANIME_LIST); if (l.key === key) kept.set(dest, l); else { l.el.dispose?.(); l.el.remove(); } }
-  const back = kept.get(dest);
-  if (back && back.key === key) {
-    kept.delete(dest); current = back.el; app.appendChild(current);
-    requestAnimationFrame(() => { window.scrollTo(0, back.scroll); const b = current?.querySelector<HTMLElement>('.body'); if (b) b.scrollTop = back.inner; if (back.rows) current?.querySelectorAll<HTMLElement>('.kc-row').forEach((r, i) => { if (back.rows![i]) r.scrollLeft = back.rows![i]; }); });
+  // (Files kept while it was choosing: the bottom bar it hides belongs to the place in front now, and hides again with it.)
+  document.documentElement.classList.remove('files-selecting');
+  // (Come to by a link or by Back, or a tab chosen on a visit: what the section's own tab was left on stays put away. Both
+  // at one address: the list under what was opened from it, for a step inside the section.)
+  const aside = SIDE.includes(dest) && (how === 'push' || how === 'pop' || (how === 'replace' && isVisit())); const inside = !!prevRoute && destOf(prevRoute) === dest;
+  const back = (how === 'replace' && prevRoute?.name === route.name) || (how === 'push' && route.name === 'files' && !!route.f) ? undefined : (inside ? [under, kept] : [kept, under]).find((m) => m.get(dest)?.path === path)?.get(dest);
+  if (back) {
+    // (`kt:returned`: a page is on the screen again. Never `kt:back`, which asks for a step back — ui/backnav.ts.)
+    for (const m of [kept, under]) if (m.get(dest) === back) m.delete(dest);
+    if (!aside) drop(kept, dest); current = back.el; app.appendChild(current); window.dispatchEvent(new Event('kt:returned'));
+    if (current.querySelector('.files-selbar.phone-sel:not([hidden])')) document.documentElement.classList.add('files-selecting');
+    requestAnimationFrame(() => { window.scrollTo(0, back.scroll); for (const [x, y, z] of back.spots) { x.scrollTop = y; x.scrollLeft = z; } });
     markNav(route); return;
   }
-  if (back) { back.el.dispose?.(); back.el.remove(); kept.delete(dest); }
+  if (!aside) drop(kept, dest);
   // (A place parental controls locked for this profile: the parent PIN asked first — views/parental.ts.)
   if (lockedPlaces(activeProfile().id).includes(dest)) current = lazyView(() => import('./views/parental').then((m) => m.lockedView(dest)));
   else switch (route.name) {
@@ -237,13 +298,16 @@ function mountInner(route: Route): void {
     case 'settings': current = lazyView(() => import('./views/settings').then((m) => m.settingsView(route.section))); break;
     case 'addons': current = lazyView(() => import('./views/settings').then((m) => m.settingsView('addons'))); break;
     case 'subs': current = lazyView(() => import('./views/subs').then((m) => m.subsView(route.q))); break;
-    case 'anime': current = lazyView(() => import('./views/anime').then((m) => m.animeView(route.tab as 'search' | undefined, route.q, route.genre || route.tag ? { q: '', genres: route.genre ? [route.genre] : [], tags: route.tag ? [route.tag] : [], notTags: [], formats: [], status: undefined, season: undefined, year: undefined, minScore: undefined } : undefined))); break;
+    case 'anime': current = lazyView(() => import('./views/anime').then((m) => m.animeView(route.tab as 'search' | undefined, route.q, route.genre || route.tag ? { q: '', genres: route.genre ? [route.genre] : [], tags: route.tag ? [route.tag] : [], notTags: [], formats: [], status: undefined, season: undefined, year: undefined, minScore: undefined, from: undefined, to: undefined, studios: [], ...(route.tag ? { minTagRank: 0 } : {}) } : undefined))); break;
     case 'animeEntry': current = lazyView(() => import('./views/animeEntry').then((m) => m.animeEntryView(route.id))); break;
     case 'animeStudio': current = lazyView(() => import('./views/animeStudio').then((m) => m.animeStudioView(route.id, route.studio))); break;
-    case 'install': { const pth = route.p; current = downloadsView(); setTimeout(() => void import('./views/apk').then((m) => m.installSheet(pth)), 80); break; }
+    case 'animeStaff': current = lazyView(() => import('./views/animeStaff').then((m) => m.animeStaffView(route.id, route.person, route.voice))); break;
     case 'screen': current = lazyView(() => import('./views/screen').then((m) => m.screenView())); break;
-    case 'capture': current = lazyView(() => import('./capture/section').then((m) => m.captureView())); break;
+    case 'gif': current = lazyView(() => import('./gif/section').then((m) => m.gifView())); break;
+    case 'capture': current = lazyView(() => import('./capture/section').then((m) => m.captureView(route.tab))); break;
+    case 'fonts': current = lazyView(() => import('./views/fonts').then((m) => m.fontsView(route))); break;
     // (0.21 P2: Android has its own, smaller page — the paired Bluetooth devices — views/batphone.ts.)
+    case 'extra': current = lazyView(() => import('./views/extraPages').then((m) => m.extraView(route.page, route.q))); break;
     case 'battery': current = lazyView(() => (nativePlatform() === 'android' ? import('./views/batphone').then((m) => m.batPhoneView()) : import('./views/battery').then((m) => m.batteryView()))); break;
     case 'files': current = lazyView(() => import('./views/files').then((m) => m.filesView(route))); break;
     case 'pick': current = lazyView(() => import('./views/pick').then((m) => m.pickView())); break;
@@ -252,54 +316,40 @@ function mountInner(route: Route): void {
     case 'courses': current = lazyView(() => import('./views/courses').then((m) => m.coursesView(route))); break;
     case 'tv': current = lazyView(() => import('./views/tv').then((m) => m.tvView(route.tab as 'discover' | undefined, route.q))); break;
     case 'tvTitle': current = lazyView(() => import('./views/tvTitle').then((m) => m.tvTitleView(route.type, route.id, route.season, { addon: route.addon, addonType: route.addonType }))); break;
+    case 'find': current = lazyView(() => import('./views/findAll').then((m) => m.findView(route.q))); break;
     case 'search': current = lazyView(() => import('./views/search').then((m) => m.searchView(route.q))); break;
-    case 'add': {
-      // An AniList or MyAnimeList page opened with the app goes to the show's page (Open in another app's idea);
-      // anything else into the Add sheet.
-      const u = route.u ?? '';
-      // (A link that adds a manifest add-on: a sheet that shows its host and asks first — never installed by itself.)
-      // (A shared title link, kurokawatools://title/<kind>/<id>: the title's page — library/titleLink.ts.)
-      if (/^kurokawatools:\/\/title\//i.test(u)) { current = downloadsView(); void import('./library/titleLink').then((m) => m.openTitleLink(u)); break; }
-      if (/^(kurokawatools:\/\/addon\b|stremio:\/\/)/i.test(u)) { current = downloadsView(); void import('./views/addonLink').then((m) => m.addonLinkSheet(u)); break; }
-      const al = /anilist\.co\/anime\/(\d+)/i.exec(u); const mal = /myanimelist\.net\/anime\/(\d+)/i.exec(u);
-      if (al || mal) {
-        current = downloadsView();
-        // (An AniList / MyAnimeList show: its page in the Anime tab — the add-on offered first when it is missing.)
-        void (async () => { if (!getSettings().addons.includes('anime')) { const { needAddon } = await import('./addons/need'); const { t } = await import('./i18n'); if (!(await needAddon('anime', t('addonWhyAnime')))) return; } let id = al ? Number(al[1]) : 0; if (!id && mal) { const { gql } = await import('./anilist'); const d = await gql<{ Media: { id: number } | null }>('query ($mal: Int) { Media(idMal: $mal, type: ANIME) { id } }', { mal: Number(mal[1]) }, false).catch(() => null); id = d?.Media?.id ?? 0; } if (id) navigate(`/anime/${id}`, true); else void import('./views/add').then((m) => m.addSheet(u)); })();
-        break;
-      }
-      // (A .torrent handed over as data: shown as the file it is — its name, its files — not as its bytes; and a file
-      // that is not a torrent at all said so.)
-      if (/^data:application\/x-bittorrent;base64,/i.test(u)) {
-        current = downloadsView();
-        void (async () => { const { torrentB64Ok } = await import('./engine'); const { t } = await import('./i18n'); const { toast } = await import('./ui/dom'); const b64 = u.split(',')[1] ?? '';
-          if (!torrentB64Ok(b64)) { toast(t('notATorrent'), 'error', 6000); return; }
-          const bin = atob(b64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          (await import('./views/add')).addSheet('', { torrent: new File([bytes], 'download.torrent', { type: 'application/x-bittorrent' }) }); })();
-        break;
-      }
-      current = downloadsView(); setTimeout(() => void import('./views/add').then((m) => m.addSheet(u)), 50); break;
-    }
-    default: current = downloadsView(route.filter);
+    case 'manga': current = lazyView(() => import('./views/manga').then((m) => m.mangaView(route.tab))); break;
+    case 'mangaPage': current = lazyView(() => import('./views/manga').then((m) => m.mangaView(route.page, route.at))); break;
+    case 'mangaWork': case 'mangaRead': current = lazyView(() => import('./views/manga').then((m) => m.mangaFull(route.name === 'mangaWork' ? 'work' : 'read', route.at))); break;
+    default: current = downloadsView(route.name === 'downloads' ? route.filter : undefined);
   }
   app.appendChild(current);
   window.scrollTo(0, 0);
   markNav(route);
-  // (Back to a place: scrolled as it was, again while what it shows comes in.)
-  const sc = lastMove() === 'pop' && route.name !== 'files' ? scrolls.get(path) : undefined; // (Files keeps each folder's own.)
-  if (sc && (sc[0] || sc[1])) for (const ms of [0, 200, 500, 1000]) setTimeout(() => { if (shownPath !== path) return; if (sc[0]) window.scrollTo(0, sc[0]); const b = current?.querySelector<HTMLElement>('.body'); if (b && b.scrollTop < sc[1]) b.scrollTop = sc[1]; }, ms);
+  // (Back to a place, or its tab taken up again: scrolled as it was, again while what it shows comes in — until the reader takes it from there.)
+  const again = how === 'pop' || (how === 'tab' && !!prevRoute && destOf(prevRoute) !== dest) || (how === 'replace' && tabbed(route) && prevRoute?.name === route.name && !isPc()); // (a tab of the page left and come back to: where it was)
+  const sc = again && route.name !== 'files' ? scrolls.get(path) : undefined; // (Files keeps each folder's own.)
+  if (sc && (sc[0] || sc[1])) {
+    let held = false; const el = current; const hold = () => { held = true; }; const evs = ['touchstart', 'wheel', 'pointerdown', 'keydown']; for (const ev of evs) window.addEventListener(ev, hold, { capture: true, passive: true });
+    for (const ms of [0, 200, 500, 1000, 2000, 3500]) setTimeout(() => { if (!held && current === el) { if (sc[0]) window.scrollTo(0, sc[0]); const b = el.querySelector<HTMLElement>('.body'); if (b && b.scrollTop < sc[1]) b.scrollTop = sc[1]; } if (ms === 3500) for (const ev of evs) window.removeEventListener(ev, hold, { capture: true }); }, ms);
+  }
 }
 
 // (The language and the shell's state asked together: neither waits for the other before the first screen.)
 // (A video another app handed over — native KtHanded, player/handedIn.ts —: asked for with them, so the player's
 // opening screen, not another page, is the first thing drawn; then taken again whenever the phone says so.)
-const handedIn = () => import('./player/handedIn'); const ktp = nativePlatform() === 'android' ? (ktPlugin() as unknown as { takePlay?(): Promise<import('./player/handedIn').Taken> } | null) : null;
+const handedIn = () => import('./player/handedIn'); const ktp = nativePlatform() === 'android' ? (ktPlugin() as unknown as { takePlay?(): Promise<import('./player/handedIn').Taken>; revived?(): Promise<{ revived?: boolean; go?: string | null } | null> } | null) : null;
 if (ktp) addEventListener('kt:handed', () => void handedIn().then((m) => m.handed()));
-const [, , handedFirst] = await Promise.all([loadLang(getLang()), window.kurokawaTools?.ready?.(), ktp?.takePlay?.().catch(() => null)]);
+// (Opened again after Android had ended it in the background: where it was, before anything is drawn — ui/placeKeep.ts —; a
+// place asked for from the app's held icon: opened over the first screen, so Back has somewhere to go.)
+const [, , handedFirst, revived] = await Promise.all([loadLang(getLang()), window.kurokawaTools?.ready?.(), ktp?.takePlay?.().catch(() => null), ktp?.revived?.().catch(() => null), remoteEngineHere()]);
+// (The Manga section's engine, where this shell can run one: put in its place, loaded with the first question.)
+putEngine();
 /** `fn` once, after the next frame is drawn (or 120 ms, when no frame comes — a hidden window). */
 function afterFirstPaint(fn: () => void): void { let done = false; const go = () => { if (done) return; done = true; fn(); }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 120); }
 // (Profiles: the registry made once — the data already here is the first profile —, deleted ones emptied.)
-try { migrateProfiles({ hideUnreleased: getSettings().hideUnreleased }); } catch { /* storage closed: the first profile as ever */ }
+// (Waited for only where an old setting still moves into the first profile's home: until then the registry reads the same.)
+try { if (profilesUnkept()) { const { hideUnreleased } = getSettings(); const job = import('./library/profiles').then((m) => m.migrate({ hideUnreleased })).catch(() => undefined); if (hideUnreleased) await job; } } catch { /* storage closed: the first profile as ever */ }
 registerNativePlugins();
 applyDocumentLang();
 setUiFontModule(() => import('./theme/uiFont'));
@@ -327,7 +377,6 @@ else {
   // download's «done» or a shell's event in the first moments must find someone listening; the network and power
   // choices are in force before any download moves; the hand-over's hooks are there for the shell and the tests.)
   void backNav().then((m) => { m.wireBack(); m.wirePcBack(); });
-  wireUndoKeys();
   streamHooks.recordWhere = (id, names) => { void import('./tv/alerts').then((m) => m.recordWhere(id, names)); };
   onSettingsChange((s) => { applyChrome(s); const want = navKey(s); if ((nav?.dataset.addons ?? '') !== want) placeNav(); animBg(); });
   // (The screensaver, when chosen: its idle watch fetched only then — ui/screensaver.ts.)
@@ -365,20 +414,28 @@ else {
   void import('./ui/dropzone').then((m) => m.startDropAndKeys());
   // (A download finishing in the first moments still unpacked, an episode still marked watched; the video limit in force before a job can start.)
   if (getSettings().addons.includes('anime')) void import('./anime/progress').then((m) => m.watchProgress());
+  if (getSettings().addons.includes('manga')) void import('./manga/start').then((m) => m.startManga());
+  if (Object.keys(localStorage).some((k) => /^kt\.sync\.(trakt|simkl)\..+\.token$/.test(k))) void import('./sync/auto').then((m) => m.startAutoSync());
   if (getSettings().addons.includes('archives')) void import('./archives/auto').then((m) => m.watchArchives());
   if (getSettings().addons.includes('video')) void import('./video/queue').then((m) => m.applyVideoQueue());
-  onLangChange(() => { currentKey = ''; placeNav(); mount(parseRoute()); });
+  onLangChange(() => { window.dispatchEvent(new Event('kt:forget')); currentKey = ''; placeNav(); mount(parseRoute()); });
   // (F5 on a computer — ui/pcKeys.ts —: the page in front made anew, its data asked for again.)
   window.addEventListener('kt:remount', () => { currentKey = ''; mount(parseRoute()); });
+  // (The same page made anew — another language, F5 —: scrolled where it was, not at its top.)
+  const stay = () => { const path = shownPath; const [y, b] = scrolls.get(path) ?? [0, 0]; let there = !y && !b;
+    for (const ms of [0, 150, 500]) setTimeout(() => { if (there || shownPath !== path) return; const el = current?.querySelector<HTMLElement>('.body'); if (y) window.scrollTo(0, y); if (el && b) el.scrollTop = b; there = window.scrollY >= y - 1 && (el?.scrollTop ?? b) >= b - 1; }, ms); };
+  onLangChange(stay); window.addEventListener('kt:remount', stay);
   // (A setting that changes what kept screens show — the TV keys, views/tvKeys.ts —: they are made anew when next opened.)
-  window.addEventListener('kt:forget', () => { for (const k of kept.values()) { k.el.dispose?.(); k.el.remove(); } kept.clear(); });
+  window.addEventListener('kt:forget', () => { for (const m of [kept, under]) for (const k of [...m.keys()]) drop(m, k); });
   // (The phone: where the page is, kept as it moves — read once, before this start could write over it, for the page that
   // comes back after Android ended its renderer; ui/restore.ts decides whether this start is such a return.)
   const ROUTE_KEY = 'kt.resume.route'; let routeWas: string | null = null;
   if (nativePlatform() === 'android') { try { routeWas = localStorage.getItem(ROUTE_KEY); } catch { /* none */ } addEventListener('hashchange', () => { try { localStorage.setItem(ROUTE_KEY, location.hash.slice(0, 2000)); } catch { /* none */ } }); }
   onRoute(mount);
+  if (revived?.revived) { const left = !!localStorage.getItem('kt.tmp.playerFrom'); const at = await import('./ui/placeKeep').then((m) => m.takePlace()).catch(() => null); if (at) scrolls.set(at.path, at.scroll); if (left) window.setTimeout(() => void import('./library/continueLast').then((m) => m.offerLeft()), 900); }
   if (handedFirst?.play || handedFirst?.waiting) await handedIn().then((m) => { void m.handed(handedFirst); });
   mount(parseRoute());
+  if (ktp) { const go = (p: string) => { if (!/^\/(add|continue|find|files)$/.test(p)) return false; navigate(p); return true; }; (window as unknown as { __KT_GO__?: (p: string) => boolean }).__KT_GO__ = go; if (revived?.go) go(revived.go); }
   // («Who is watching?» at the start: several profiles and «Ask at start», or a PIN on the one in use.)
   if (askAtStart()) void import('./views/profilesUi').then((m) => m.chooser({ start: true }));
   if (nativePlatform() === 'android') void import('./ui/restore').then((m) => m.afterRendererLoss(routeWas)).catch(() => undefined);
@@ -387,49 +444,21 @@ else {
   if (nativePlatform() === 'android') window.setTimeout(() => void import('./native').then(async ({ ktPlugin }) => { const p = ktPlugin() as unknown as { pickRequest?(): Promise<{ request: string | null }> } | null; const r = p?.pickRequest ? await p.pickRequest().catch(() => null) : null; if (r?.request && parseRoute().name !== 'pick') navigate(`/pick?t=${Date.now()}`); }), 1200);
   // (The rest — heavy or periodic work nobody waits for — once the first screen is drawn.)
   afterFirstPaint(() => {
-  animBg(); countDownloads(); if (!navigator.onLine) void import('./ui/offline').then((m) => m.offlineStart());
+  // (With no connection the downloads first — not over a place asked for from the app's icon, nor the one Android's return brings back.)
+  animBg(); countDownloads(); if (!navigator.onLine && !revived?.revived && !revived?.go) void import('./ui/offline').then((m) => m.offlineStart());
   // (The rest of the strings — every screen but this one waits for them — fetched once the list is up and the page idle,
   // so the first other screen opened does not wait for them.)
   { const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback; if (idle) idle(() => void loadRest(), { timeout: 1500 }); else setTimeout(() => void loadRest(), 300); }
-  // (Extractions a crash or a stop left half done: the computer tidies finished ones whose Undo offer ended, once, when idle; Files shows the rest.)
-  // (The phone remote, when it was left on: started again a moment after the first screen — src/remote/host.ts.)
-  if (getSettings().remote?.on && (window.kurokawaTools as unknown as { remote?: unknown } | undefined)?.remote) setTimeout(() => void import('./remote/host').then((m) => m.startRemote()).catch(() => {}), 2500);
-  if ((window.kurokawaTools as unknown as { archiveShelf?: unknown } | undefined)?.archiveShelf) { const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback; const run = () => void import('./views/extractShelf').then((m) => m.shelfAtStart()).catch(() => {}); if (idle) idle(run, { timeout: 5000 }); else setTimeout(run, 2000); }
-  void import('./downloads/relink').then((m) => m.startAutoRelink());
-  // (The offer to undo a restore, and the update check's code — it waits 3 s before it asks anyway —: nobody waits for them.)
-  void import('./backup').then((m) => m.offerRestoreUndo());
-  void import('./updates').then((m) => m.scheduleAutoCheck());
-  // (Caches grown too large, or the site's storage near its quota: trimmed once, well after start — storage/recovery.ts.)
-  window.setTimeout(() => void import('./storage/recovery').then((m) => m.proactiveStorageCleanup()).catch(() => undefined), 20000);
-  void import('./ui/gestures').then((g) => g.pageSwipe({
-    enabled: () => getSettings().swipeTabs !== false,
-    view: () => current,
+  // (A computer's Ctrl+Z, and what the first thing removed is offered back with: here before a tap can ask for it.)
+  void import('./ui/undo').then((m) => m.wireUndoKeys());
+  // (The rest of what works in the background: startLater.ts, so the start does not carry the calls themselves.)
+  void import('./startLater').then((m) => m.startLater({
+    view: () => current, pc: isPc(), warmAnime,
+    // (A tab tapped: where the one left was read to, before its page empties itself.)
+    leaving: () => { if (current) { noted = location.hash.replace(/^#/, '') || '/'; scrolls.set(noted, [window.scrollY, current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0]); } },
     // (The bar's places in the bar's order: with the «≡» menu, only the main ones — a menu-only page does not swipe.)
-    step: (dir) => { const all = DESTS(); const ds = isPc() ? all : phoneSplit(getSettings(), all)?.main ?? all; const i = ds.findIndex((d) => d[0] === destOf(parseRoute())); const nx = ds[i + dir]; if (i < 0 || !nx) return false; nx[3](); return true; },
+    step: (dir) => { const all = DESTS(); const ds = (isPc() ? all : phoneSplit(getSettings(), all)?.main ?? all).filter((d) => d[0] !== 'browser'); const i = ds.findIndex((d) => d[0] === destOf(parseRoute())); const nx = ds[i + dir]; if (i < 0 || !nx) return false; nx[3](); return true; },
   }));
-  // (The Player add-on comes with ffmpeg — for the sound a web view cannot play, clips and chapters —: one installed
-  // before it came with it gets it now, offered once, a while after the app opens.)
-  if (getSettings().addons.includes('player')) window.setTimeout(() => void (async () => { const pk = await import('./packs'); if (!pk.packsHere()) return; const want = pk.packNames().filter((n) => n === 'ffmpeg' || n === 'mpv'); const need = await pk.packsToFetch(want).catch(() => []); if (!need.length) return; try { if (localStorage.getItem('kt.playerPacksAsked') === need.map((x) => x.n).join()) return; localStorage.setItem('kt.playerPacksAsked', need.map((x) => x.n).join()); } catch { /* none */ } const { t } = await import('./i18n'); await pk.ensurePacks(need.map((x) => x.n), t('packWhyPlayer'), { start: true }); })().catch(() => undefined), 8000);
-  if (getSettings().addons.includes('debrid')) void import('./debrid/transfers');
-  // (Add-ons, themes and wallpapers from the repository: at idle, back in the foreground, every 6 hours — liveUpdates.ts.)
-  void import('./liveUpdates').then((m) => m.startLiveChecks()).catch(() => undefined);
-  void import('./ui/imgRetry').then((m) => m.startImgRetry());
-  void import('./desktopStarter').then((m) => m.startDesktopStarter());
-  void import('./downloads/background').then((m) => { m.startScheduler(); m.startClipboardWatch((text) => void import('./views/add').then((a) => a.addSheet(text))); });
-  if (getSettings().addons.includes('anime')) void import('./anime/auto').then((m) => m.startAuto());
-  // (Anime opens at once the first time too: its code and Discover's rows fetched a few seconds after the start, when idle.)
-  if (getSettings().addons.includes('anime')) window.setTimeout(() => { const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback; if (idle) idle(warmAnime, { timeout: 2500 }); else warmAnime(); }, 3000);
-  if (getSettings().addons.includes('tv')) void import('./tv/auto').then((m) => m.startTvAuto());
-  void import('./tv/alerts').then((m) => m.startAlerts());
-  void import('./downloads/trash').then((m) => m.startTrash());
-  void import('./ui/crash').then((m) => m.showLastCrash());
-  // (Public trackers for torrents, refreshed daily, handed to the phone's engine.)
-  void import('./downloads/trackers').then((m) => m.startTrackers());
-  // (Watched episodes let go after the days chosen.)
-  if (getSettings().addons.includes('anime') || getSettings().addons.includes('tv')) void import('./downloads/episodeCache').then((m) => m.startEpisodeCache());
-  // (AN3) The folder layout kept by itself: finished downloads tidied into it, its root watched.
-  void import('./downloads/tidy').then((m) => m.startTidy());
-  if (getSettings().addons.includes('video')) void import('./video/ytdlp').then((m) => m.autoUpdateVideo());
   });
   // (Everything that works in the background starts once the first screen is drawn — not before it: the list is
   // usable sooner. A window that opens hidden — no frames — starts it all the same, a moment later.)
@@ -444,6 +473,8 @@ else {
   window.addEventListener('kt:open', (e) => { const u = (e as CustomEvent<string>).detail; if (u) navigate(`/add?u=${encodeURIComponent(u)}`); });
   // (The app started again while a video was open in its player: back to that page, its history — player/returnTo.ts.)
   try { if (localStorage.getItem('kt.tmp.playerFrom')) void import('./player/returnTo').then((m) => m.restoreAtStart()); } catch { /* none */ }
+  // (The page loaded again, or the phone's app opened again, while a television plays: its bar is back — src/cast/run.ts.)
+  try { if (localStorage.getItem('kt.tmp.cast')) void import('./cast/run').then((m) => m.resume()); } catch { /* none */ }
   if (location.hash.startsWith('#/open?')) { const u = new URLSearchParams(location.hash.split('?')[1]).get('u'); if (u) navigate(`/add?u=${encodeURIComponent(u)}`, true); }
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !isNative()) {

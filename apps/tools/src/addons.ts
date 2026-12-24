@@ -5,7 +5,7 @@ import { APP_VERSION } from './repo';
 import { db } from './db';
 import { getSettings, updateSettings } from './settings';
 
-export type AddonKind = 'group' | 'torrent-search' | 'anime' | 'anime-provider' | 'subtitles' | 'subtitle-source' | 'debrid' | 'archives' | 'player' | 'source' | 'video' | 'tv' | 'screen' | 'files' | 'courses';
+export type AddonKind = 'group' | 'torrent-search' | 'anime' | 'anime-provider' | 'subtitles' | 'subtitle-source' | 'debrid' | 'archives' | 'player' | 'source' | 'video' | 'tv' | 'screen' | 'files' | 'courses' | 'manga' | 'fonts' | 'gif';
 export interface AddonEntry {
   id: string;
   name: string;

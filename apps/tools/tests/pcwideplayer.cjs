@@ -140,13 +140,13 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
   }
   // ---------- menus loaded later with widths of their own: at 1.5 their rows wrap as at 1 (their CSS as the modules add it)
   {
-    const css = ['epmenu.css', 'aniprofile.css'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'styles', f), 'utf8'));
+    const css = ['menucards.css', 'aniprofile.css'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'styles', f), 'utf8'));
     const ROW = 'A made-up row with words enough to need a second line in a narrow menu, then a third one';
     const measure = async (settings) => {
       const { ctx, p } = await open({ w: 3840, h: 2160, settings });
       const r = await p.evaluate(([css, row]) => {
         for (const c of css) document.head.append(Object.assign(document.createElement('style'), { textContent: c }));
-        return ['ep-menu-dl', 'ap-panel', 'ap-ended', 'lib-sheet'].map((cls) => {
+        return ['menu-sheet', 'ap-panel', 'ap-ended', 'lib-sheet'].map((cls) => {
           const m = document.createElement('div'); m.className = `sheet as-menu ${cls}`; m.style.cssText = 'left:8px;top:8px';
           m.innerHTML = `<div class="sheet-body"><button type="button" class="dest-row"><span class="grow">${row}</span></button></div>`; document.body.append(m);
           const b = m.getBoundingClientRect(), q = m.querySelector('.grow').getBoundingClientRect(); const out = { cls, w: b.width, h: q.height, z: parseFloat(getComputedStyle(document.documentElement).zoom) || 1 }; m.remove(); return out; });
@@ -201,7 +201,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
         filesRoots: async () => ({ allFiles: true, roots: [{ kind: 'app', path: '/storage/emulated/0/Download/Kurokawa', name: 'Kurokawa', readable: true, free: 12e9, total: 64e9 }] }),
         filesList: async ({ path }) => ({ exists: true, entries: listOf(path) }), filesThumb: async () => ({ url: null }) }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin, Filesystem: {} }, PluginHeaders: [] };
-      try { if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['files'], navOrder: ['downloads', 'files'], uiScale: 125, uiScaleFixed: true })); localStorage.setItem('kr.lang', 'en'); } catch { /* about:blank */ }
+      try { if (!localStorage.getItem('kt.files.prefs')) localStorage.setItem('kt.files.prefs', JSON.stringify({ start: 'last' })); if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['files'], navOrder: ['downloads', 'files'], uiScale: 125, uiScaleFixed: true })); localStorage.setItem('kr.lang', 'en'); } catch { /* about:blank */ }
     });
     const T = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
     await p.goto(base + '/#/'); await p.waitForSelector('.bottom-nav'); await p.waitForTimeout(400);

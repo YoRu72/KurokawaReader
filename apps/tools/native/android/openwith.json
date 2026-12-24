@@ -4,7 +4,7 @@
   "entries": [
     {
       "id": "archive", "alias": "KtArchive", "res": "kt_ow_archive", "on": true, "generated": true, "dest": "archive",
-      "label": { "en": "Kurokawa Files · Open archive", "ar": "ملفات كوروكاوا · فتح الأرشيف" },
+      "label": { "en": "Kurokawa Files · Open archive", "ar": "ملفات كروكاوا · فتح الأرشيف" },
       "filters": [
         { "actions": ["android.intent.action.VIEW"], "schemes": ["content", "file"],
           "mimes": ["application/zip", "application/x-zip-compressed", "application/x-7z-compressed", "application/x-rar-compressed", "application/vnd.rar", "application/x-rar", "application/x-tar", "application/gzip", "application/x-gzip", "application/x-bzip2", "application/x-xz", "application/x-compressed-tar", "application/vnd.comicbook+zip", "application/x-cbz"] },
@@ -14,7 +14,7 @@
     },
     {
       "id": "archiveShare", "alias": "KtArchiveShare", "res": "kt_ow_extract", "on": true, "generated": true, "dest": "extract",
-      "label": { "en": "Extract with Kurokawa", "ar": "استخراج بكوروكاوا" },
+      "label": { "en": "Extract with Kurokawa", "ar": "استخراج باستخدام كروكاوا" },
       "filters": [
         { "actions": ["android.intent.action.SEND", "android.intent.action.SEND_MULTIPLE"],
           "mimes": ["application/zip", "application/x-zip-compressed", "application/x-7z-compressed", "application/x-rar-compressed", "application/vnd.rar", "application/x-rar", "application/x-tar", "application/gzip", "application/x-gzip", "application/x-bzip2", "application/x-xz", "application/x-compressed-tar", "application/vnd.comicbook+zip", "application/x-cbz"] }
@@ -22,7 +22,7 @@
     },
     {
       "id": "folder", "alias": "KtFolder", "res": "kt_ow_folder", "on": true, "generated": true, "dest": "folder",
-      "label": { "en": "Kurokawa Files · Open folder", "ar": "ملفات كوروكاوا · فتح المجلد" },
+      "label": { "en": "Kurokawa Files · Open folder", "ar": "ملفات كروكاوا · فتح المجلد" },
       "filters": [
         { "actions": ["android.intent.action.VIEW"], "schemes": ["content", "file"], "mimes": ["resource/folder", "inode/directory", "vnd.android.document/directory", "x-directory/normal"] },
         { "actions": ["org.openintents.action.VIEW_DIRECTORY"], "schemes": ["file"] }
@@ -30,14 +30,14 @@
     },
     {
       "id": "image", "alias": "KtImage", "res": "kt_ow_image", "on": false, "generated": true, "dest": "viewer",
-      "label": { "en": "View with Kurokawa", "ar": "عرض بكوروكاوا" },
+      "label": { "en": "View with Kurokawa", "ar": "عرض باستخدام كروكاوا" },
       "filters": [
         { "actions": ["android.intent.action.VIEW"], "schemes": ["content", "file"], "mimes": ["image/*"] }
       ]
     },
     {
       "id": "text", "alias": "KtText", "res": "kt_ow_text", "on": false, "generated": true, "dest": "editor",
-      "label": { "en": "Edit with Kurokawa", "ar": "تحرير بكوروكاوا" },
+      "label": { "en": "Edit with Kurokawa", "ar": "تعديل باستخدام كروكاوا" },
       "filters": [
         { "actions": ["android.intent.action.VIEW", "android.intent.action.EDIT"], "schemes": ["content", "file"], "mimes": ["text/*", "application/json", "application/xml", "application/x-subrip", "application/x-yaml"] },
         { "actions": ["android.intent.action.VIEW", "android.intent.action.EDIT"], "schemes": ["content", "file"], "mimes": ["*/*"], "host": "*",
@@ -46,14 +46,14 @@
     },
     {
       "id": "any", "alias": "KtAnyFile", "res": "kt_ow_any", "on": false, "generated": true, "dest": "any",
-      "label": { "en": "Open with Kurokawa Files", "ar": "فتح بملفات كوروكاوا" },
+      "label": { "en": "Open with Kurokawa Files", "ar": "فتح باستخدام ملفات كروكاوا" },
       "filters": [
         { "actions": ["android.intent.action.VIEW"], "schemes": ["content", "file"], "mimes": ["*/*"] }
       ]
     },
     {
       "id": "browse", "alias": "KtBrowse", "res": "kt_ow_browse", "on": true, "generated": true, "dest": "browse",
-      "label": { "en": "Kurokawa Files", "ar": "ملفات كوروكاوا" },
+      "label": { "en": "Kurokawa Files", "ar": "ملفات كروكاوا" },
       "filters": [
         { "actions": ["android.intent.action.VIEW_DOWNLOADS"] },
         { "actions": ["android.intent.action.VIEW"], "schemes": ["content"], "mimes": ["vnd.android.document/root"] }
@@ -68,9 +68,27 @@
           "exts": ["mkv", "mp4", "m4v", "webm", "avi", "mov", "ts", "m2ts", "wmv", "flv", "3gp", "mpg", "mpeg", "ogv", "mp3", "m4a", "flac", "ogg", "opus", "wav", "aac"] }
       ]
     },
-    { "id": "save", "alias": "KtSave", "res": "kt_save", "on": true, "generated": false, "dest": "save", "label": { "en": "Kurokawa Tools · Save to device", "ar": "أدوات كوروكاوا · احفظ في الجهاز" } },
-    { "id": "pick", "alias": "KtPickActivity", "res": "kt_pick", "on": true, "generated": false, "dest": "pick", "label": { "en": "Kurokawa Tools · Files", "ar": "أدوات كوروكاوا · الملفات" } },
-    { "id": "installer", "alias": "KtInstaller", "res": "kt_installer", "on": true, "generated": false, "dest": "install", "label": { "en": "Kurokawa Installer", "ar": "مثبّت كوروكاوا" } },
-    { "id": "player", "alias": "KtPlayer", "res": "kt_player", "on": true, "generated": false, "dest": "player", "label": { "en": "Kurokawa Player", "ar": "مشغّل كوروكاوا" } }
+    {
+      "id": "font", "alias": "KtFont", "res": "kt_ow_font", "on": true, "generated": true, "dest": "fonts",
+      "label": { "en": "Kurokawa Tools · Add font", "ar": "أدوات كروكاوا · إضافة خط" },
+      "filters": [
+        { "actions": ["android.intent.action.VIEW"], "schemes": ["content", "file"], "mimes": ["font/ttf", "font/otf", "font/sfnt", "font/collection", "font/woff", "font/woff2", "application/x-font-ttf", "application/x-font-otf", "application/x-font-opentype", "application/x-font-truetype", "application/font-sfnt", "application/vnd.ms-opentype", "application/font-woff"] },
+        { "actions": ["android.intent.action.VIEW"], "schemes": ["content", "file"], "mimes": ["*/*"], "host": "*",
+          "exts": ["ttf", "otf", "ttc", "otc", "woff", "woff2"] },
+        { "actions": ["android.intent.action.SEND", "android.intent.action.SEND_MULTIPLE"], "mimes": ["font/ttf", "font/otf", "font/sfnt", "font/collection", "font/woff", "font/woff2", "application/x-font-ttf", "application/x-font-otf", "application/x-font-opentype", "application/x-font-truetype", "application/font-sfnt", "application/vnd.ms-opentype", "application/font-woff"] }
+      ]
+    },
+    {
+      "id": "mangaBackup", "alias": "KtMangaBackup", "res": "kt_ow_manga", "on": true, "generated": true, "dest": "manga",
+      "label": { "en": "Kurokawa Tools · Manga backup", "ar": "أدوات كروكاوا · نسخة مانجا احتياطية" },
+      "filters": [
+        { "actions": ["android.intent.action.VIEW"], "schemes": ["content", "file"], "mimes": ["*/*"], "host": "*", "exts": ["tachibk"] },
+        { "actions": ["android.intent.action.SEND"], "mimes": ["application/octet-stream"] }
+      ]
+    },
+    { "id": "save", "alias": "KtSave", "res": "kt_save", "on": true, "generated": false, "dest": "save", "label": { "en": "Kurokawa Tools · Save to device", "ar": "أدوات كروكاوا · حفظ في الجهاز" } },
+    { "id": "pick", "alias": "KtPickActivity", "res": "kt_pick", "on": true, "generated": false, "dest": "pick", "label": { "en": "Kurokawa Tools · Files", "ar": "أدوات كروكاوا · الملفات" } },
+    { "id": "installer", "alias": "KtInstaller", "res": "kt_installer", "on": true, "generated": false, "dest": "install", "label": { "en": "Kurokawa Installer", "ar": "مثبّت كروكاوا" } },
+    { "id": "player", "alias": "KtPlayer", "res": "kt_player", "on": true, "generated": false, "dest": "player", "label": { "en": "Kurokawa Player", "ar": "مشغّل كروكاوا" } }
   ]
 }

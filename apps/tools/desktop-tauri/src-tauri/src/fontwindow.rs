@@ -161,6 +161,10 @@ pub async fn kt_font_window(app: AppHandle, o: Value) -> Result<Value, String> {
             b = b.data_directory(d.join("fontcheck"));
         }
     }
+    #[cfg(windows)]
+    {
+        b = b.zoom_hotkeys_enabled(true);
+    }
     #[cfg(kt_download_api)]
     {
         b = b.on_download(|w, event| on_download(w.label(), event));

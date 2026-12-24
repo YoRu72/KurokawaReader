@@ -64,13 +64,16 @@ export interface Task {
   pieceMap?: string; numPieces?: number; havePieces?: number;
   /** A torrent's video file whose head and tail are here: playable while the rest comes. */
   readyFile?: number;
-  meta?: { kind?: 'subtitle' | 'apk' | 'video' | 'trailer'; lang?: string; archive?: string; debrid?: string; addon?: string; title?: string; episode?: number; batch?: boolean; anilistId?: number; imdbId?: string; /** Played from a media server (Videos → Servers): its id and the item's there — what it is told of progress and the watched mark (src/media/report.ts). */ srv?: string; srvItem?: string; cover?: string; /** A line of the show's synopsis (the pause overlay). */ synopsis?: string; season?: number; quality?: string; provider?: string; hash?: string; fileIdx?: number; /** A stream's own file name and size (its add-on's hints), for subtitle lookups. */ filename?: string; videoSize?: number; /** Was running when the app died (the engine marks it at start; cleared when resumed or dismissed). */ interrupted?: boolean;
+  meta?: { kind?: 'subtitle' | 'apk' | 'video' | 'trailer'; lang?: string; archive?: string; debrid?: string; addon?: string; title?: string; episode?: number; batch?: boolean; anilistId?: number; imdbId?: string; /** Played from a media server (Videos → Servers): its id and the item's there — what it is told of progress and the watched mark (src/media/report.ts). */ srv?: string; srvItem?: string; cover?: string; /** A line of the show's synopsis (the pause overlay). */ synopsis?: string; season?: number; quality?: string; provider?: string; hash?: string; fileIdx?: number; /** Its fingerprint, when the add-on told one (subs/fileHash.ts). */ videoHash?: string; /** The next episode, fetched ahead while one plays (streams/ahead.ts): its end is not said like a download's. */ prefetched?: boolean; /** A stream's own file name and size (its add-on's hints), for subtitle lookups. */ filename?: string; videoSize?: number; /** Was running when the app died (the engine marks it at start; cleared when resumed or dismissed). */ interrupted?: boolean;
     /** A Hugging Face file: its repository, and the SHA-256 it is checked against when done. */
     hf?: string; sha256?: string;
     /** Waits for Wi-Fi (Android); not retried when it fails; a hidden file (a dot name); waits for the schedule's window. */
     /** The extractor failed on a link that is a file: tried once as a plain download (downloads/fallback.ts), and this is that try. */ directTried?: boolean; directRetry?: boolean; wifiOnly?: boolean; noRetry?: boolean; hidden?: boolean; later?: boolean; /** Paused by the «later» scheduler (or added paused to wait for its window): what it resumes when the window opens. */ schedPaused?: boolean; /** Started by hand (or by its own clock) while the window was shut: not paused by the scheduler until the window has opened again. */ schedSkip?: boolean; cookieJar?: string;
     /** A stream fetched piece by piece (HLS): the pieces here of all, and the phase (variant, pieces, join, remux). */
     hls?: boolean; frag?: number; frags?: number; phase?: string;
+    /** A finished video: the languages whose subtitles the site refused; being asked for again now. */
+    subsMissed?: string[]; subsTrying?: boolean;
+    /** The queue's own marks (KtVideoNext.java, vtnext.rs): saved without its cover, tags or chapters; the newer yt-dlp it needed; the one before it went back to. */ extrasMissed?: boolean; /** A stream on the air, taken from now or from its beginning; one stopped by hand, or cut off: what came was kept. */ live?: 'now' | 'start'; livePart?: boolean; liveCut?: boolean; /** Begins by itself then (video/live.ts). */ soon?: number; healed?: string; wentBack?: string;
     /** (AN3) An anime download's files by episode (file index → episodes; [] an extra or another show's file), kept at add. */
     fileEps?: Record<string, number[]>;
     /** (AN3) Each file's path under the folder by the layout (index → relative path), placed by the engine where it can; `placed` once done (the phone's engine). */
@@ -102,7 +105,7 @@ export interface AddOptions {
   /** Start paused (to pick files once the metadata is here). */
   paused?: boolean;
   /** A page for yt-dlp (the Video add-on): the format chosen and what the list shows. */
-  video?: { format?: string; title?: string; site?: string; label?: string; audioOnly?: boolean; container?: string; subs?: string; thumbnail?: string; playlistIndex?: number; embedThumb?: boolean; sponsorblock?: boolean; headers?: Record<string, string>; outName?: string;
+  video?: { format?: string; title?: string; site?: string; label?: string; audioOnly?: boolean; container?: string; subs?: string; thumbnail?: string; playlistIndex?: number; /** Several videos on the one page: which of them (from 1). */ item?: number; embedThumb?: boolean; sponsorblock?: boolean; headers?: Record<string, string>; outName?: string;
     /** Chapters kept in the file; the file name's pattern (yt-dlp's); only a part («1:00-2:30»); a browser's cookies (desktop). */
     chapters?: boolean; template?: string; section?: string; cookies?: string;
     /** Parts by chapter name (a regular expression), the file split by its chapters, the sponsor segments' mode and categories. */
@@ -118,7 +121,10 @@ export interface AddOptions {
     /** The shell's name for the page read moments ago (the chooser's): the download reads it instead of asking the site again, when still fresh. */
     infoId?: string;
     /** The finished file's SHA-256 (when deduplication is on), and whether it became a link to an identical file. */
-    linked?: boolean };
+    linked?: boolean;
+    /** The video's name in the archive of what was downloaded (video/archiveKey.ts), and what it is called when it is only a part.
+     *  Subtitles fetched after the video, one language at a time: which, and the arguments for them. */
+    vkey?: string; subsLater?: string[]; subsArgs?: string[] };
 }
 
 export interface Limits { down: number; up: number; /** bytes/s; 0 = unlimited */ }

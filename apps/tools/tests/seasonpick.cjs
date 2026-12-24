@@ -76,19 +76,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const total = async () => digits(await p.textContent('.sp-sheet .sp-total'));
     const goState = () => p.$eval('.sp-sheet .sp-go', (b) => ({ off: b.disabled, text: b.textContent }));
     const ticks = () => p.$$eval('.sp-sheet .sp-ep', (els) => els.map((e) => ({ ep: e.dataset.ep, file: e.dataset.file, on: e.querySelector('.sp-tick')?.getAttribute('aria-checked') === 'true', off: e.classList.contains('off') })));
-    const openSheet = async () => { await p.click('.anime-episodes .sp-season-btn'); return settle(() => !!document.querySelector('.sp-sheet .sp-ep .sp-tick') && !document.querySelector('.sp-sheet .sp-status .spinner'), 60000); };
+    const openSheet = async () => { await p.click('.tv-actions .ep-dl-menu'); await settle(() => !!document.querySelector('.ep-menu-season:not(:disabled)'), 10000); await p.click('.ep-menu-season'); return settle(() => !!document.querySelector('.sp-sheet .sp-ep .sp-tick') && !document.querySelector('.sp-sheet .sp-status .spinner'), 60000); };
 
     await p.goto(`${BASE}/#/settings/addons`); await p.waitForSelector('.addon-row[data-id="anime"] .btn', { timeout: 15000 }); await p.click('.addon-row[data-id="anime"] .btn');
     ok(`${tag}: the Anime add-on and the stand-in installed`, await settle(() => JSON.parse(localStorage.getItem('kt.settings')).addons.includes('anime-standin'), 20000));
     await p.goto(`${BASE}/#/anime/${ID}`);
-    ok(`${tag}: «Season» on the show's page`, await settle(() => !!document.querySelector('.anime-episodes .sp-season-btn:not(:disabled)'), 20000));
+    ok(`${tag}: «Season» on the show's page`, await settle(() => !!document.querySelector('.tv-actions .ep-dl-menu'), 20000));
     ok(`${tag}: the sheet opens with the episodes found`, await openSheet());
 
     // ---------- episode by episode ----------
     let r = await ticks();
     ok(`${tag}: six episode rows, each with a tick, all on`, r.length === 6 && r.every((x) => x.on && !x.off), r);
     // (Measured once the sheet has finished opening: mid-way its scale makes every size a little small.)
-    await p.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+    await p.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity && a.playState === "running").map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 2000))]));
     const tk = await p.$eval('.sp-sheet .sp-ep .sp-tick', (b) => { const q = b.getBoundingClientRect(); return { role: b.getAttribute('role'), w: q.width, h: q.height, native: !!document.querySelector('.sp-sheet .sp-ep input[type=checkbox]') }; });
     ok(`${tag}: the tick is the app's own (role=checkbox, no native box), ${pc ? '≥ 40' : '≥ 48'} px`, tk.role === 'checkbox' && !tk.native && tk.w >= (pc ? 39.5 : 47.5) && tk.h >= (pc ? 39.5 : 47.5), tk);
     const before = await total();
@@ -98,7 +98,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     r = await ticks();
     ok(`${tag}: a row tapped and a tick tapped turn 2 and 4 off (dimmed)`, r.filter((x) => !x.on).map((x) => x.ep).join() === '2,4' && r.filter((x) => x.off).length === 2, r);
     const after = await total(); const gs = await goState();
-    ok(`${tag}: the count and size follow (4), «Download selected»`, /\b4\b/.test(after) && after !== before && !gs.off && gs.text === (LANG === 'ar' ? 'تنزيل المحدَّد' : 'Download selected'), [after, gs]);
+    ok(`${tag}: the count and size follow (4), «Download selected»`, /\b4\b/.test(after) && after !== before && !gs.off && gs.text === (LANG === 'ar' ? 'تنزيل المحدد' : 'Download selected'), [after, gs]);
     if (LANG === 'ar') { const m = await p.evaluate(() => { const row = document.querySelector('.sp-ep'); const a = row.querySelector('.sp-tick').getBoundingClientRect(); const b = row.querySelector('.sp-ep-main').getBoundingClientRect(); return { tickRight: a.left > b.left, dir: getComputedStyle(row).direction }; }); ok(`${tag}: mirrored — the tick at the right`, m.tickRight && m.dir === 'rtl', m); }
     await p.evaluate(() => document.querySelector('.sp-sheet .sp-eps').scrollIntoView({ block: 'start' })); await shot('episodes');
     await p.click('.sp-sheet .sp-pick-none');
@@ -133,7 +133,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // ---------- the batch: its files not to be had first ----------
     // (A fresh page: the files read above are kept for a while per torrent.)
-    await p.reload(); await settle(() => !!document.querySelector('.anime-episodes .sp-season-btn:not(:disabled)'), 20000);
+    await p.reload(); await settle(() => !!document.querySelector('.tv-actions .ep-dl-menu'), 20000);
     await p.evaluate(() => { window.__added = []; window.__calls = []; window.__info = 'fail'; });
     ok(`${tag}: opens again`, await openSheet());
     await p.click('.sp-sheet .sp-batch .sp-take');

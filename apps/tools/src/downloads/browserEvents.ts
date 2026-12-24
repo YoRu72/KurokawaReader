@@ -10,9 +10,10 @@ import { t, countFiles } from '../i18n';
 import { relinkTarget, clearRelink, type BrowserLink } from '../browser';
 
 export type BrowserEvent =
-  | { kind: 'download'; url: string; name?: string; referer?: string; ua?: string; cookie?: string; trail?: unknown[] }
+  | { kind: 'download'; url: string; name?: string; referer?: string; ua?: string; cookie?: string; /** Its size in bytes, where the site said it. */ size?: number; trail?: unknown[] }
   | { kind: 'relink'; id: string; ok: boolean; url?: string; referer?: string; ua?: string }
   | { kind: 'links'; url: string; title: string; links: BrowserLink[]; ua?: string }
+  | { kind: 'sites' }
   | { kind: 'shared'; n: number };
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 /** A message as the app reads it; null for one it has no use for. */
@@ -21,8 +22,9 @@ export function readBrowserEvent(raw: unknown): BrowserEvent | null {
   const o = raw as Record<string, unknown>; const kind = str(o.kind) ?? (Array.isArray(o.links) ? 'links' : '');
   const ua = str(o.ua);
   switch (kind) {
-    case 'download': { const url = str(o.url); return url ? { kind, url, name: str(o.name), referer: str(o.referer), ua, cookie: str(o.cookie), trail: Array.isArray(o.trail) ? o.trail : undefined } : null; }
+    case 'download': { const url = str(o.url); return url ? { kind, url, name: str(o.name), referer: str(o.referer), ua, cookie: str(o.cookie), size: Number(o.size) > 0 ? Number(o.size) : undefined, trail: Array.isArray(o.trail) ? o.trail : undefined } : null; }
     case 'relink': return { kind, id: str(o.id) ?? '', ok: !!o.ok, url: str(o.url), referer: str(o.referer), ua };
+    case 'sites': return { kind };
     case 'shared': return { kind, n: Math.max(0, Number(o.n) || 0) };
     case 'links': {
       const links = (Array.isArray(o.links) ? o.links : []).filter((l): l is BrowserLink => !!l && typeof l === 'object' && typeof (l as BrowserLink).href === 'string')
@@ -35,13 +37,15 @@ export function readBrowserEvent(raw: unknown): BrowserEvent | null {
 
 async function onEvent(raw: unknown): Promise<void> {
   const o = readBrowserEvent(raw); if (!o || o.kind === 'shared') return;
+  // (The browser's menu, «Choices for sites»: its card in Settings.)
+  if (o.kind === 'sites') { location.hash = '#/settings/browser'; return; }
   if (o.kind === 'relink') { const m = await import('./relink'); try { toast((await m.relinked(o)) ? t('relinkedAuto') : t('relinkFailed'), 'info', 5000); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } return; }
   if (o.kind === 'download') {
     const headers: Record<string, string> = {}; if (o.referer) headers.Referer = o.referer; if (o.ua) headers['User-Agent'] = o.ua; if (o.cookie) headers.Cookie = o.cookie;
     if (o.trail?.length) { const tr = o.trail; void import('./relink').then((m) => m.saveTrail(o.url, tr as never)); }
     // (A download whose link ran out waits for a new one from this browser: the first download caught goes to it.)
     const rl = relinkTarget(); if (rl) { clearRelink(); try { await getEngine().setUrl!(rl.id, o.url, Object.keys(headers).length ? headers : undefined); toast(t('relinked', { name: rl.name })); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } return; }
-    void import('../views/add').then((m) => m.addSheet(o.url, { headers: Object.keys(headers).length ? headers : undefined, name: o.name }));
+    void import('../views/add').then((m) => m.addSheet(o.url, { headers: Object.keys(headers).length ? headers : undefined, name: o.name, size: o.size }));
     return;
   }
   // (Capture rules: what matches one is added on sight, with the rule's folder and the page as referer; the rest goes to the grabber.)

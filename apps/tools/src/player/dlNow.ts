@@ -46,7 +46,7 @@ export function dlNowMenu(src: PlayerSource): void {
   const draw = () => {
     const s = stateOf(o, last, preparing); m.el.dataset.state = s.kind;
     bar.hidden = s.kind !== 'downloading'; if (s.kind === 'downloading') (bar.firstChild as HTMLElement).style.inlineSize = `${s.pct}%`;
-    line.textContent = s.kind === 'idle' ? t('plDownloadHint') : s.kind === 'preparing' ? t('plDownloadPrep') : s.kind === 'downloading' ? [t('plDownloadPct', { p: localDigits(s.pct) }), s.speed ? `\u2066${t('perSecond', { n: formatBytes(s.speed) })}\u2069` : ''].filter(Boolean).join(' · ') : s.kind === 'done' ? t('downloaded') : s.message;
+    line.textContent = s.kind === 'idle' ? t('plDownloadHint') : s.kind === 'preparing' ? t('plDownloadPrep') : s.kind === 'downloading' ? [t('plDownloadPct', { p: localDigits(s.pct) }), s.speed ? `\u2068${t('perSecond', { n: formatBytes(s.speed) })}\u2069` : ''].filter(Boolean).join(' · ') : s.kind === 'done' ? t('downloaded') : s.message;
     const b = (ic: string, label: string, fn: () => void, cls = 'btn primary') => h('button', { type: 'button', class: cls, 'data-act': ic, onclick: fn }, icon(ic), label);
     act.replaceChildren(...(s.kind === 'idle' ? [b('download', t('plDownload'), start)]
       : s.kind === 'preparing' ? [h('span', { class: 'spinner small' })]

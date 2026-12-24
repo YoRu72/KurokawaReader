@@ -151,7 +151,7 @@ public final class KtCore {
         if (m.startsWith("bytes.hls") || m.startsWith("hls.")) return "hls";
         if (m.startsWith("bytes.scr") || m.startsWith("bytes.mo") || m.startsWith("bytes.inpaint") || m.startsWith("scr.") || m.startsWith("lt.")) return "screen";
         if (m.startsWith("tdir.") || m.startsWith("tor.")) return "tor";
-        if (m.startsWith("fj.") || m.startsWith("ar.") || m.startsWith("vt.")) return "file";
+        if (m.startsWith("fj.") || m.startsWith("ar.") || m.startsWith("vt.") || m.startsWith("fx.")) return "file";
         if (m.startsWith("rm.")) return "remote";
         if (m.startsWith("dl.") || m.startsWith("http.")) return "dl";
         if (m.startsWith("tr.")) return "tr";

@@ -76,8 +76,8 @@ async function open(br, port, kind, lang) {
       const r = await p.evaluate(() => ({ title: document.querySelector('.kt-fontdir-title')?.textContent, def: document.querySelector('[data-row="subfont"]')?.textContent, text: document.querySelector('#player').textContent }));
       ok(`${L} «Font folder on this computer»`, r.title === T('Font folder on this computer', 'مجلد الخطوط على هذا الحاسوب'), r.title);
       ok(`${L} the default subtitle font is Bahij Nassim`, /Bahij Nassim/.test(r.def || ''), r.def);
-      await p.waitForFunction((x) => document.querySelector('#player').textContent.includes(x), T('Fonts on this computer: 3', 'خطوط هذا الحاسوب، العدد: 3'), { timeout: 5000 }).catch(() => undefined);
-      ok(`${L} «Fonts on this computer: 3» from both Windows font folders`, (await p.evaluate(() => document.querySelector('#player').textContent)).includes(T('Fonts on this computer: 3', 'خطوط هذا الحاسوب، العدد: 3')));
+      await p.waitForFunction((x) => document.querySelector('#player').textContent.includes(x), T('Fonts on this computer: 3', 'خطوط هذا الحاسوب: 3'), { timeout: 5000 }).catch(() => undefined);
+      ok(`${L} «Fonts on this computer: 3» from both Windows font folders`, (await p.evaluate(() => document.querySelector('#player').textContent)).includes(T('Fonts on this computer: 3', 'خطوط هذا الحاسوب: 3')));
       await shot(p, `fonts-pc-${lang}`, '.set-sub[data-sub="subtitles"]');
       await p.tap('[data-row="subfont"]'); await p.waitForSelector('.sheet .kt-fontlist');
       ok(`${L} the default font's picker: the bundled face first, a search field`, await p.evaluate(() => !!document.querySelector('.sheet input[type=search]') && /Bahij Nassim/.test(document.querySelector('.sheet .kt-fontlist .dest-row')?.textContent || '')));
@@ -134,7 +134,7 @@ async function open(br, port, kind, lang) {
       await p.tap('.kt-fontdir button'); // «Choose a folder»
       await p.waitForFunction(() => /Caladea|1/.test(document.querySelector('.kt-fontdir').textContent) && !!document.querySelector('.kt-fontdir-path'), null, { timeout: 8000 }).catch(() => undefined);
       const st = await p.evaluate(() => ({ text: document.querySelector('.kt-fontdir').textContent, s: JSON.parse(localStorage.getItem('kt.settings')) }));
-      ok(`${L} chosen with the system picker: the tree kept, its copy read («Fonts found: 1»)`, st.s.playerFontsTree === 'content://fake.tree/Fonts' && st.s.playerFontsDir === '/data/app/files/subfonts' && st.text.includes(T('Fonts found: 1', 'الخطوط الموجودة، العدد: 1')), st);
+      ok(`${L} chosen with the system picker: the tree kept, its copy read («Fonts found: 1»)`, st.s.playerFontsTree === 'content://fake.tree/Fonts' && st.s.playerFontsDir === '/data/app/files/subfonts' && st.text.includes(T('Fonts found: 1', 'الخطوط الموجودة: 1')), st);
       ok(`${L} archives said plainly (not read)`, st.text.includes(T('Archives are not read', 'لا تُقرأ الملفات المضغوطة')));
       await p.evaluate(() => document.querySelector('.kt-fontdir-group').scrollIntoView({ block: 'center' })); await shot(p, `fonts-phone-${lang}`);
       // (PERF1: one grid of equal-width tonal buttons in two columns; «Forget» a text button alone at the end.)
@@ -146,12 +146,12 @@ async function open(br, port, kind, lang) {
       await shot(p, `fonts-found-phone-${lang}`); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
       // (After a restart: still there.)
       await go(); await sub('subtitles'); await p.waitForTimeout(300);
-      ok(`${L} remembered after a restart`, await p.evaluate((x) => document.querySelector('.kt-fontdir').textContent.includes(x), T('Fonts found: 1', 'الخطوط الموجودة، العدد: 1')));
+      ok(`${L} remembered after a restart`, await p.evaluate((x) => document.querySelector('.kt-fontdir').textContent.includes(x), T('Fonts found: 1', 'الخطوط الموجودة: 1')));
       // (The grant taken away: Rescan says so, with «Choose again».)
       await p.evaluate(() => localStorage.removeItem('fake.grant'));
       await p.evaluate(() => [...document.querySelectorAll('.kt-fontdir button')].find((b) => /Rescan|Scan again|إعادة الفحص/.test(b.textContent))?.click()); await p.waitForTimeout(600);
       const na = await p.evaluate(() => document.querySelector('.kt-fontdir').textContent);
-      ok(`${L} a revoked grant is said, with «Choose again»`, na.includes(T('The folder could not be read — choose it again', 'تعذّرت قراءة المجلد — اختره مرة أخرى')) && na.includes(T('Choose again', 'إعادة الاختيار')), na);
+      ok(`${L} a revoked grant is said, with «Choose again»`, na.includes(T('The folder could not be read — choose it again', 'تعذرت قراءة المجلد. اختره مرة أخرى')) && na.includes(T('Choose again', 'الاختيار مرة أخرى')), na);
       await p.evaluate(() => [...document.querySelectorAll('.kt-fontdir button')].find((b) => /Forget|نسيان/.test(b.textContent))?.click()); await p.waitForTimeout(400);
       ok(`${L} Forget: no folder any more`, await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); return !s.playerFontsTree && !s.playerFontsDir; }));
       await sub('subtitles'); await p.tap('[data-row="subfont"]'); await pickerCheck(p, L);

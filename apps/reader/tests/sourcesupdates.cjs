@@ -11,7 +11,7 @@ const DIST = path.resolve(__dirname, '../dist');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.ttf': 'font/ttf' };
 const server = http.createServer((req, res) => { let f = path.join(DIST, decodeURIComponent(req.url.split('?')[0])); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html'); res.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(res); });
 const SITE = 'http://localhost:5423'; const APP = 'http://localhost:5424/';
-const T = { en: { never: 'Not checked yet', upToDate: 'Up to date', appUpdates: 'App updates', checkNow: 'Check now' }, ar: { never: 'لم يُجرَ تحقّقٌ بعد', upToDate: 'كل شيء محدَّث', appUpdates: 'تحديثات التطبيق', checkNow: 'تحقق الآن' } }[LANG];
+const T = { en: { never: 'Not checked yet', upToDate: 'Up to date', appUpdates: 'App updates', checkNow: 'Check now' }, ar: { never: 'لم يتم التحقق بعد', upToDate: 'كل شيء محدّث', appUpdates: 'تحديثات التطبيق', checkNow: 'تحقق الآن' } }[LANG];
 (async () => {
   await new Promise((r) => server.listen(5424, r));
   const mock = spawn('node', [path.join(__dirname, 'ext/server.cjs'), '5423'], { stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 600));
@@ -95,7 +95,7 @@ const T = { en: { never: 'Not checked yet', upToDate: 'Up to date', appUpdates: 
     const follow = async (title) => {
       await hub(); await page.click('.repo-section >> nth=0 >> .ext-card >> nth=0'); await page.waitForSelector('.src-grid .src-card', { timeout: 20000 }); await settle(400);
       await page.click(`.src-grid .src-card:has-text("${title}")`); await page.waitForSelector('.src-files', { timeout: 20000 }); await settle(300);
-      await page.click('.src-files .btn.tonal'); await page.waitForFunction(() => /reads offline|offline/i.test(document.querySelector('.src-actions')?.textContent ?? '') || /غير متصل|دون اتصال/.test(document.querySelector('.src-actions')?.textContent ?? ''), null, { timeout: 30000 }).catch(() => undefined); await settle(1200);
+      await page.click('.src-files .btn.tonal'); await page.waitForFunction(() => /reads offline|offline/i.test(document.querySelector('.src-actions')?.textContent ?? '') || /بدون إنترنت/.test(document.querySelector('.src-actions')?.textContent ?? ''), null, { timeout: 30000 }).catch(() => undefined); await settle(1200);
     };
     await follow('Alpha'); await follow('Gamma');
     await settings();
@@ -123,7 +123,7 @@ const T = { en: { never: 'Not checked yet', upToDate: 'Up to date', appUpdates: 
     await settle(400);
     ok('… and the bell\'s badge says 2', /^(2|٢)$/.test(await page.$eval('.bell-btn .count', (e) => e.textContent.trim()).catch(() => '')));
     // Everything seen -> the bell goes.
-    await page.click('.updates-sheet .upd-head .btn.text'); await settle(900);
+    await page.click('.updates-sheet .list-head .btn.text'); await settle(900);
     ok('all seen: the bell goes', !(await visible('.bell-btn')));
     await page.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((e) => e.remove()));
     await page.goto(APP + '#/'); await page.waitForSelector('.library-view'); await settle(4800);

@@ -4,13 +4,13 @@
 // its own tests also install, skip and uninstall in a TEMP folder with its key kept as a file). Then the screens, made-up
 // fonts only, every request answered here:
 //   phone (412, a stubbed plugin whose folder uses the page's own rule): no folder → the chooser offered first (declined:
-//   nothing saved; accepted: saved); «Save all» with one already there and another file under the same name → counts
+//   nothing saved; accepted: saved); in the Sources sheet «Save all» with one already there and another file under the same name → counts
 //   right, the other file untouched (« (2)»); again → all already there; the row menu offers «Save to my fonts folder»;
 //   no PC action anywhere; a «needs you» row keeps «Open the check». The row menu (both): a small menu at its ⋮ button,
 //   never a second sheet over the list.
 //   PC (1280, a stubbed Windows bridge): «Install» → «Installed» with «Uninstall»; «Install all» → counts; again → all
 //   already there; «Uninstall» → back, the cache unchanged; no phone action anywhere; a «needs you» row offers «Open the
-//   check» (the shell's check window, tests/fontnetpcwin.cjs). Both: no stand-in switch in the settings.
+//   check» (the shell's check window, tests/fontnetpcwin.cjs). Both: no stand-in switch.
 //   Both: the Fonts list opened and closed 6× → listeners as before; no small or touching controls; no page errors.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os');
 const { execFileSync } = require('node:child_process'); const esb = require('esbuild');
@@ -21,17 +21,9 @@ const SHOTS = flag('--shots'); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true 
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 600))); };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 420000).unref();
 
-/** A made-up tiny font: an sfnt with only a name table. */
-function makeFont(family, pad = 64) {
-  const names = [[1, family], [4, family], [6, family.replace(/\s+/g, '')]]; const strs = names.map(([, s]) => Buffer.from(s, 'utf16le').swap16());
-  const nameLen = 6 + names.length * 12 + strs.reduce((a, b) => a + b.length, 0); const buf = Buffer.alloc(12 + 16 + nameLen + pad);
-  buf.writeUInt32BE(0x00010000, 0); buf.writeUInt16BE(1, 4); buf.write('name', 12, 'latin1'); buf.writeUInt32BE(28, 20); buf.writeUInt32BE(nameLen, 24);
-  const t = 28; buf.writeUInt16BE(0, t); buf.writeUInt16BE(names.length, t + 2); buf.writeUInt16BE(6 + names.length * 12, t + 4); let off = 0;
-  names.forEach(([id], i) => { const r = t + 6 + i * 12; buf.writeUInt16BE(3, r); buf.writeUInt16BE(1, r + 2); buf.writeUInt16BE(0x409, r + 4); buf.writeUInt16BE(id, r + 6); buf.writeUInt16BE(strs[i].length, r + 8); buf.writeUInt16BE(off, r + 10); off += strs[i].length; });
-  let p = t + 6 + names.length * 12; for (const s of strs) { s.copy(buf, p); p += s.length; } return buf;
-}
+const { makeFont } = require('./fontfake.cjs');
 const FETCHABLE = ['Hazel Made Up', 'Ivy Made Up'];
-const fonts64 = Object.fromEntries(FETCHABLE.map((f) => [f, makeFont(f, 3000).toString('base64')]));
+const fonts64 = Object.fromEntries(FETCHABLE.map((f) => [f, makeFont(f).toString('base64')]));
 const keepSrc = esb.buildSync({ entryPoints: [path.join(ROOT, 'src/player/fontNet/keep.ts')], bundle: true, write: false, format: 'iife', globalName: '__keep', platform: 'browser' }).outputFiles[0].text;
 
 /* ---------- the rule alone, its three copies on one table ---------- */
@@ -122,61 +114,56 @@ async function device(br, port, lang, kind) {
   const L = `${kind} ${lang}:`; const T = (en, ar) => (lang === 'ar' ? ar : en); const phone = kind === 'phone';
   const ctx = await ctxOf(br, kind); await ctx.addInitScript({ content: keepSrc + '\nwindow.__keep = __keep;' }); await ctx.addInitScript(init, [lang, kind, fonts64]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(`http://127.0.0.1:${port}/#/settings/player`); await p.waitForSelector('#player .set-subs', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(400);
-  if (!(await p.evaluate(() => document.querySelector('.set-sub[data-sub="subtitles"]')?.classList.contains('open')))) await p.evaluate(() => document.querySelector('.set-sub-head[data-sub="subtitles"]').click());
-  await p.waitForSelector('.kt-fn-group .kt-fn-sec', { state: 'attached', timeout: 8000 });
+  await p.goto(`http://127.0.0.1:${port}/#/fonts`); await p.waitForSelector('.fonts-page [data-act="fp-sources"]', { timeout: 15000 });
   await p.waitForFunction(() => !!window.__ktFontNet, null, { timeout: 8000 }).catch(() => undefined);
   const got = await p.evaluate(() => window.__ktFontNet.ensureFonts(['Hazel Made Up', 'Ivy Made Up']));
   ok(`${L} two made-up fonts fetched`, got['Hazel Made Up'] === 'saved' && got['Ivy Made Up'] === 'saved', got);
-  // (Turned off and on: the group drawn again with the fonts.)
-  for (let i = 0; i < 2; i++) { await p.evaluate(() => document.querySelector('.kt-fn-group [data-fn="enabled"] input').click()); await p.waitForTimeout(250); }
-  await p.waitForFunction(() => document.querySelectorAll('.kt-fn-group .kt-fn-font').length === 2, null, { timeout: 8000 }).catch(() => undefined);
+  const row = (f) => `.fp-mine .fp-row[data-key="${f.toLowerCase()}"]`; await p.waitForSelector(row('Hazel Made Up'), { timeout: 8000 }); await p.waitForSelector(row('Ivy Made Up'), { timeout: 8000 });
   const click = (sel) => p.evaluate((q) => document.querySelector(q).click(), sel);
-  const acts = () => p.evaluate(() => [...document.querySelectorAll('.kt-fn-group [data-act]')].map((x) => x.dataset.act));
-  const line = () => p.evaluate(() => { const e = document.querySelector('.kt-fn-keepline'); return e && !e.hidden ? e.textContent : ''; });
-  const waitLine = (prev) => p.waitForFunction((v) => { const e = document.querySelector('.kt-fn-keepline'); return e && !e.hidden && e.textContent !== v && !document.querySelector('.kt-fn-busy'); }, prev, { timeout: 8000 }).catch(() => undefined);
-  const fam = (f) => `.kt-fn-group .kt-fn-font[data-family="${f}"]`;
+  // (What was done is said in a toast: the newest one's words.)
+  const line = () => p.evaluate(() => [...document.querySelectorAll('.toast > span')].at(-1)?.textContent ?? '');
+  const fresh = () => p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove())); const waitLine = () => p.waitForFunction(() => !!document.querySelector('.toast') && !document.querySelector('.kt-fn-busy'), null, { timeout: 8000 }).then(() => p.waitForTimeout(250)).catch(() => undefined);
+  const openFont = async (f) => { await p.evaluate(() => document.querySelectorAll('.sheet').forEach((x) => x.__close?.())); await click(row(f)); await p.waitForFunction((n) => document.querySelector('.fp-open h2')?.textContent === n, f, { timeout: 5000 }); await p.waitForTimeout(500); };
+  const sources = async () => { await p.evaluate(() => document.querySelectorAll('.sheet').forEach((x) => x.__close?.())); await p.waitForTimeout(300); await click('[data-act="fp-sources"]'); await p.waitForSelector('.fp-sources .kt-fn-cache .btn', { timeout: 5000 }); await p.waitForTimeout(300); };
   const files = await p.evaluate(async () => Object.fromEntries((await window.__ktFontNet.fetchedFonts()).map((x) => [x.family, x.file])));
-  let a = await acts();
-  const groupText = await p.evaluate(() => document.querySelector('.kt-fn-group').innerText);
+  const FA = '.fp-open .fp-acts'; const paneActs = () => p.evaluate((q) => [...document.querySelectorAll(`${q} [data-act]`)].map((x) => x.dataset.act), FA);
+  await openFont('Hazel Made Up'); let a = await paneActs(); const paneText = await p.evaluate(() => document.querySelector('.fp-open').innerText);
+  let bad = await layoutCheck(p, '.fp-open .fp-acts', phone ? 48 : 38); ok(`${L} the open font: no small or touching controls`, !bad.length, bad);
   if (phone) {
-    ok(`${L} «Save all» and «Save to my fonts folder» per font; no install`, a.includes('fn-save-all') && a.filter((x) => x === 'fn-save').length === 2 && !a.some((x) => /install/.test(x)), a);
-    ok(`${L} nothing PC-worded`, !/Windows|PC\b|الحاسوب/.test(groupText), groupText);
+    ok(`${L} the open font offers «Save to my fonts folder»; no install`, a.includes('fn-save') && !a.some((x) => /install/.test(x)), a);
+    ok(`${L} nothing PC-worded`, !/Windows|PC\b|الحاسوب/.test(paneText), paneText);
     // No folder: the chooser offered first. Declined → nothing saved.
-    await click(`${fam('Hazel Made Up')} [data-act="fn-save"]`); await p.waitForSelector('.confirm-sheet', { timeout: 5000 });
+    await click(`${FA} [data-act="fn-save"]`); await p.waitForSelector('.confirm-sheet', { timeout: 5000 });
     ok(`${L} no folder: asked to choose one (${await p.evaluate(() => document.querySelector('.confirm-sheet .sheet-head')?.textContent)})`, await p.evaluate(() => /fonts folder|مجلد خطوطك/.test(document.querySelector('.confirm-sheet').textContent)));
     await p.evaluate(() => document.querySelector('.confirm-sheet .sheet-head .icon-btn').click()); await p.waitForTimeout(500);
     ok(`${L} declined: no chooser, nothing saved`, (await p.evaluate(() => [window.__picks, window.__folder.length].join())) === '0,0', await p.evaluate(() => [window.__picks, window.__folder.length]));
-    await click(`${fam('Hazel Made Up')} [data-act="fn-save"]`); await p.waitForSelector('.confirm-sheet .btn.primary', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.confirm-sheet .btn.primary').click());
-    await waitLine('');
+    await fresh(); await click(`${FA} [data-act="fn-save"]`); await p.waitForSelector('.confirm-sheet .btn.primary', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.confirm-sheet .btn.primary').click());
+    await waitLine();
     ok(`${L} accepted: the chooser, then saved (${await line()})`, (await p.evaluate(() => window.__picks)) === 1 && (await p.evaluate(() => window.__folder.map((x) => x.name).join())) === files['Hazel Made Up'] && (lang !== 'en' || (await line()) === 'Saved 1 · already there 0'), await p.evaluate(() => window.__folder.map((x) => x.name)));
     // Another file already under Ivy's name: never written over.
     await p.evaluate((n) => window.__folder.push({ name: n, size: 5, sha: 'other', b64: 'b3RoZXI=' }), files['Ivy Made Up']);
-    let prev = await line(); await click('.kt-fn-group [data-act="fn-save-all"]'); await waitLine(prev);
+    await click('.fp-open-back'); await sources(); await fresh(); await click('.fp-sources [data-act="fn-save-all"]'); await waitLine();
     const fold = await p.evaluate(() => window.__folder.map((x) => [x.name, x.b64.length]));
     ok(`${L} «Save all»: 1 saved, 1 already there (${await line()})`, lang !== 'en' ? /1.*1/.test(await line()) : (await line()) === 'Saved 1 · already there 1', await line());
     ok(`${L} the other file kept, the font saved as « (2)»`, fold.length === 3 && fold.some(([n, l]) => n === files['Ivy Made Up'] && l === 8) && fold.some(([n]) => n === files['Ivy Made Up'].replace(/\.ttf$/, ' (2).ttf')), fold);
-    prev = await line(); await p.evaluate(() => { document.querySelector('.kt-fn-keepline').textContent = '-'; }); await click('.kt-fn-group [data-act="fn-save-all"]'); await waitLine('-');
+    await fresh(); await click('.fp-sources [data-act="fn-save-all"]'); await waitLine();
     ok(`${L} «Save all» again: all already there (${await line()})`, (await p.evaluate(() => window.__folder.length)) === 3 && (lang !== 'en' || (await line()) === 'Saved 0 · already there 2'), await line());
   } else {
-    ok(`${L} «Install all» and «Install» per font; no phone action`, a.includes('fn-install-all') && a.filter((x) => x === 'fn-install').length === 2 && !a.some((x) => /save/.test(x)) && !(await p.$('.kt-fn-group [data-fn="wifi"]')), a);
-    ok(`${L} nothing phone-worded`, !/fonts folder|mobile data|مجلد خطوطي|بيانات الجوال/.test(groupText), groupText);
-    await click(`${fam('Hazel Made Up')} [data-act="fn-install"]`); await waitLine('');
-    await p.waitForSelector(`${fam('Hazel Made Up')}[data-installed="1"] [data-act="fn-uninstall"]`, { timeout: 5000 }).catch(() => undefined);
-    ok(`${L} «Install»: marked «Installed» with «Uninstall» (${await line()})`, !!(await p.$(`${fam('Hazel Made Up')}[data-installed="1"] [data-act="fn-uninstall"]`)) && /Installed|مثبَّت/.test(await p.textContent(fam('Hazel Made Up'))) && (lang !== 'en' || (await line()) === 'Installed 1 · already there 0'), await line());
-    let prev = await line(); await click('.kt-fn-group [data-act="fn-install-all"]'); await waitLine(prev);
+    ok(`${L} the open font offers «Install»; no phone action`, a.includes('fn-install') && !a.some((x) => /save/.test(x)), a);
+    ok(`${L} nothing phone-worded`, !/fonts folder|mobile data|مجلد خطوطي|بيانات الهاتف/.test(paneText), paneText);
+    await fresh(); await click(`${FA} [data-act="fn-install"]`); await waitLine(); await p.waitForSelector(`${FA} [data-act="fn-uninstall"]`, { timeout: 5000 }).catch(() => undefined);
+    ok(`${L} «Install»: then «Uninstall» (${await line()})`, !!(await p.$(`${FA} [data-act="fn-uninstall"]`)) && !(await p.$(`${FA} [data-act="fn-install"]`)) && (lang !== 'en' || (await line()) === 'Installed 1 · already there 0'), [await line(), await paneActs()]);
+    await sources(); await fresh(); await click('.fp-sources [data-act="fn-install-all"]'); await waitLine();
     ok(`${L} «Install all»: 1 installed, 1 already there (${await line()})`, lang !== 'en' ? /1.*1/.test(await line()) : (await line()) === 'Installed 1 · already there 1', await line());
-    await p.evaluate(() => { document.querySelector('.kt-fn-keepline').textContent = '-'; }); await click('.kt-fn-group [data-act="fn-install-all"]'); await waitLine('-');
+    await fresh(); await click('.fp-sources [data-act="fn-install-all"]'); await waitLine();
     ok(`${L} «Install all» again: all already there, nothing copied (${await line()})`, (await p.evaluate(() => window.__win.dir.length)) === 2 && (lang !== 'en' || (await line()) === 'Installed 0 · already there 2'), await p.evaluate(() => window.__win));
-    if (SHOTS) await shot(p, kind, lang);
-    prev = await line(); await click(`${fam('Hazel Made Up')} [data-act="fn-uninstall"]`); await waitLine(prev);
-    await p.waitForSelector(`${fam('Hazel Made Up')}:not([data-installed]) [data-act="fn-install"]`, { timeout: 5000 }).catch(() => undefined);
-    const st = await p.evaluate(async () => ({ row: !!document.querySelector('.kt-fn-font[data-family="Hazel Made Up"]:not([data-installed]) [data-act="fn-install"]'), dir: window.__win.dir.length, reg: Object.keys(window.__win.reg).length, cache: (await window.__ktFontNet.fetchedFonts()).length }));
+    await openFont('Ivy Made Up'); await openFont('Hazel Made Up'); await p.waitForSelector(`${FA} [data-act="fn-uninstall"]`, { timeout: 5000 }).catch(() => undefined); await fresh(); await click(`${FA} [data-act="fn-uninstall"]`); await waitLine(); await p.waitForSelector(`${FA} [data-act="fn-install"]`, { timeout: 5000 }).catch(() => undefined);
+    const st = await p.evaluate(async (q) => ({ row: !!document.querySelector(`${q} [data-act="fn-install"]`), dir: window.__win.dir.length, reg: Object.keys(window.__win.reg).length, cache: (await window.__ktFontNet.fetchedFonts()).length }), FA);
     ok(`${L} «Uninstall»: back to «Install», its file and value gone, the cache unchanged`, st.row && st.dir === 1 && st.reg === 1 && st.cache === 2, st);
   }
-  ok(`${L} settings: no stand-in switch (the player cannot draw one per family yet)`, !(await p.$('.kt-fn-group [data-fn="twins"]')) && !/similar open fonts|خطوطًا مفتوحة مشابهة/.test(groupText), groupText);
-  const bad = await layoutCheck(p, '.kt-fn-group', phone ? 48 : 40); ok(`${L} settings: no small or touching controls, equal buttons`, !bad.length, bad);
-  if (SHOTS && phone) await shot(p, kind, lang);
+  await sources(); bad = await layoutCheck(p, '.fp-sources .kt-fn-cache', phone ? 48 : 40); ok(`${L} the sources' sheet: no small or touching controls, equal buttons`, !bad.length, bad);
+  ok(`${L} no stand-in switch (the player cannot draw one per family yet)`, !(await p.$('.fp-sources [data-fn="twins"]'))); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `keep-sources-${kind}-${lang}.png`) });
+  await p.evaluate(() => document.querySelectorAll('.sheet').forEach((x) => x.__close?.())); await p.waitForTimeout(300);
   // The Fonts list: a fetched row's menu; a «needs you» row.
   const rep = { found: { 'hazel made up': { kind: 'folder', refs: ['db:x'] } }, missing: ['Cedar Made Up', 'Birch Made Up', 'Elm Made Up'], counts: {}, asked: ['Hazel Made Up', 'Cedar Made Up', 'Birch Made Up', 'Elm Made Up'] };
   await p.evaluate(() => { const N = window.__ktFontNet; N._tell({ family: 'Cedar Made Up', state: 'needsUser', host: 'source.invalid', tried: [] }); N._tell({ family: 'Birch Made Up', state: 'replaced', twin: 'Oak Open', tried: [] }); N._tell({ family: 'Elm Made Up', state: 'notFound', tried: [] }); });
@@ -185,16 +172,16 @@ async function device(br, port, lang, kind) {
   await openList();
   const R = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.kt-fn-sheet .kt-fontdet-row')].map((r) => [r.dataset.family, { acts: [...r.querySelectorAll('[data-act]')].map((x) => x.dataset.act), line: r.querySelector('.kt-fontdet-net')?.textContent || '', where: r.querySelector('.kt-fontdet-where')?.textContent || '' }])));
   ok(`${L} list: the fetched row has «Remove» and its menu`, R['Hazel Made Up']?.acts.join() === 'fn-remove,fn-more', R['Hazel Made Up']);
-  if (phone) ok(`${L} list: «needs you» keeps «Open the check»`, R['Cedar Made Up']?.acts.join() === 'fn-check', R['Cedar Made Up']);
-  else ok(`${L} list: «needs you» on PC — «Open the check» (the shell's check window), the plain line`, R['Cedar Made Up']?.acts.join() === 'fn-check' && (lang !== 'en' || R['Cedar Made Up'].line === 'Needs you: the source asks for a check') && !/الحاسوب|not available on PC/.test(R['Cedar Made Up'].line), R['Cedar Made Up']);
+  if (phone) ok(`${L} list: «needs you» keeps «Open the check»`, R['Cedar Made Up']?.acts.join() === 'fn-check,fn-more', R['Cedar Made Up']);
+  else ok(`${L} list: «needs you» on PC — «Open the check» (the shell's check window), the plain line`, R['Cedar Made Up']?.acts.join() === 'fn-check,fn-more' && (lang !== 'en' || R['Cedar Made Up'].line === 'Needs you: the source asks for a check') && !/الحاسوب|not available on PC/.test(R['Cedar Made Up'].line), R['Cedar Made Up']);
   // (A stand-in is never silent: the row names it and says why; a face with a stand-in left not found says why too.)
-  const repl = lang === 'en' ? 'Replaced by «\u2068Oak Open\u2069»' : 'حلَّ محلَّه «\u2068Oak Open\u2069»'; const nf = lang === 'en' ? 'freely available' : 'متاح مجانًا';
+  const repl = lang === 'en' ? 'Replaced by «\u2068Oak Open\u2069»' : 'تم استبداله بـ«\u2068Oak Open\u2069»'; const nf = lang === 'en' ? 'freely available' : 'متاح مجانًا';
   ok(`${L} list: a stand-in row says «replaced by», with no licence note`, R['Birch Made Up']?.where === repl && !R['Birch Made Up']?.line.includes(nf), R['Birch Made Up']);
   ok(`${L} list: a face left not found says so, with no licence note`, !!R['Elm Made Up']?.line && !R['Elm Made Up'].line.includes(nf), R['Elm Made Up']);
   const lb = await layoutCheck(p, '.kt-fn-sheet', phone ? 48 : 40); ok(`${L} list: no small or touching controls`, !lb.length, lb);
   await click('.kt-fn-sheet [data-family="Hazel Made Up"] [data-act="fn-more"]'); await p.waitForSelector('.kt-fn-menu .dest-row', { timeout: 5000 }); await p.waitForTimeout(300);
   const menu = await p.evaluate(() => [...document.querySelectorAll('.kt-fn-menu [data-act]')].map((x) => x.dataset.act));
-  ok(`${L} row menu: ${menu.join(', ')}`, phone ? menu.join() === 'fn-save,fn-remove' : menu.join() === 'fn-install,fn-remove', menu);
+  ok(`${L} row menu: ${menu.join(', ')}`, menu.join() === `fp-c-pick,fp-c-like,fp-c-not,${phone ? 'fn-save' : 'fn-install'},fn-remove`, menu);
   // (A small menu beside its ⋮ button, on phone and PC — never a second sheet stacked on the list. Its place is checked on
   // the phone: on PC the settings walk above (scrolled into view) moved the frameless window's body, so the list itself is off
   // the screen here.)
@@ -217,7 +204,7 @@ async function device(br, port, lang, kind) {
     await p.waitForTimeout(300); await click('.kt-fn-sheet [data-family="Cedar Made Up"] [data-act="fn-check"]');
     await p.waitForSelector('.kt-fn-fetch [data-act="fn-fetch-yes"]', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(500);
     const fw = await p.evaluate(() => ({ url: window.__fw?.o.url, hosts: window.__fw?.o.hosts, title: window.__fw?.o.title, ws: [...document.querySelectorAll('.kt-fn-fetch .sheet-actions .btn, .kt-fn-fetch [data-act^="fn-fetch"]')].map((b) => Math.round(b.getBoundingClientRect().width)) }));
-    ok(`${L} PC check: the window opened at the source's page, its hosts given, the sheet offering to fetch (${JSON.stringify(fw)})`, fw.url === `https://${host}/cedar-made-up-font-download.html` && fw.hosts.includes(host) && fw.title === T('Confirm you are a person. Then download the font here — the app picks it up — or close this page.', 'أكِّد أنك إنسان، ثم نزِّل الخطَّ من هذه الصفحة فيلتقطه التطبيق، أو أغلقها.') && !!(await p.$('.kt-fn-fetch')), fw);
+    ok(`${L} PC check: the window opened at the source's page, its hosts given, the sheet offering to fetch (${JSON.stringify(fw)})`, fw.url === `https://${host}/cedar-made-up-font-download.html` && fw.hosts.includes(host) && fw.title === T('Confirm you are a person. Then download the font here — the app picks it up — or close this page.', 'أكد أنك لست روبوتًا، ثم نزّل الخط من هنا وسيلتقطه التطبيق، أو أغلق هذه الصفحة.') && !!(await p.$('.kt-fn-fetch')), fw);
     const fb = await layoutCheck(p, '.kt-fn-fetch', 40); const ws = await p.evaluate(() => [...document.querySelectorAll('.kt-fn-fetch [data-act^="fn-fetch"]')].map((b) => Math.round(b.getBoundingClientRect().width)));
     ok(`${L} PC check sheet: no small or touching controls, equal buttons (${ws})`, !fb.length && ws.length === 2 && ws[0] === ws[1], [fb, ws]);
     // (The stacked sheet sits where the settings walk left the frameless window's body: moved into view for the picture only.)
@@ -237,16 +224,6 @@ async function device(br, port, lang, kind) {
   ok(`${L} list open/close 6×: listeners steady (${JSON.stringify(c0)} → ${JSON.stringify(c1)})`, JSON.stringify(c0) === JSON.stringify(c1), [c0, c1]);
   ok(`${L} no page errors`, !errs.length, errs);
   await ctx.close();
-}
-async function shot(p, kind, lang) {
-  if (kind === 'phone') {
-    await p.evaluate(() => { const g = document.querySelector('.kt-fn-group .kt-fn-cache'); g.scrollIntoView({ block: 'start' }); let sc = g.parentElement; while (sc && !(sc.scrollHeight > sc.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement; (sc || document.scrollingElement).scrollTop -= 330; });
-    await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `keep-settings-p412-${lang}.png`) });
-  } else {
-    await p.waitForTimeout(450); const buf = await p.locator('.set-sub[data-sub="subtitles"]').first().screenshot();
-    const box = await p.evaluate(() => { const a = document.querySelector('.set-sub[data-sub="subtitles"]').getBoundingClientRect(); const b = document.querySelector('.kt-fn-group').getBoundingClientRect(); return { left: Math.max(0, Math.round(b.left - a.left)), top: Math.max(0, Math.round(b.top - a.top) - 8), width: Math.round(b.width), height: Math.round(b.height) + 16 }; });
-    await require('sharp')(buf).extract(box).toFile(path.join(SHOTS, `keep-settings-pc-${lang}.png`));
-  }
 }
 
 (async () => {

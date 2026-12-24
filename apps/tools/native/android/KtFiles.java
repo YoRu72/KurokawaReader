@@ -29,7 +29,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -44,22 +43,30 @@ final class KtFiles {
     private KtFiles() {}
 
     /* ---------- listing ---------- */
-    /** The entries of `dir`: name, path, dir, size, mtime, ext, hidden (and a child count for folders when `counts`). */
-    static JSONObject list(File dir, boolean counts, boolean hidden) throws Exception {
+    /** The entries of `dir`: name, path, dir, size, mtime, ext, hidden (and a child count for folders when `counts`). At most
+     *  LIST of them: `truncated` says there are more, and the page asks for those after the first `skip` — walked past by
+     *  name alone, nothing read of them. (A folder that changes in between may give one twice or leave one out: the page
+     *  keeps each path once, and its next look sets it right.) */
+    static final int LIST = 20000;
+    static JSONObject list(File dir, boolean counts, boolean hidden) throws Exception { return list(dir, counts, hidden, 0); }
+    static JSONObject list(File dir, boolean counts, boolean hidden, int skip) throws Exception {
         JSONObject r = new JSONObject(); JSONArray out = new JSONArray();
         if (!dir.isDirectory()) { r.put("exists", false); r.put("entries", out); return r; }
-        Path p = dir.toPath(); int n = 0;
+        Path p = dir.toPath(); int n = 0, past = 0; boolean more = false;
         try (DirectoryStream<Path> ds = Files.newDirectoryStream(p)) {
             for (Path c : ds) {
                 String name = c.getFileName().toString(); if (!hidden && name.startsWith(".")) continue;
+                if (past < skip) { past++; continue; }
+                if (n >= LIST) { more = true; break; }
+                n++;
                 BasicFileAttributes a; try { a = Files.readAttributes(c, BasicFileAttributes.class); } catch (IOException e) { continue; }
                 JSONObject o = new JSONObject(); o.put("name", name); o.put("path", c.toString()); boolean d = a.isDirectory(); o.put("dir", d);
                 o.put("size", d ? 0 : a.size()); o.put("mtime", a.lastModifiedTime().toMillis()); if (!d) o.put("ext", extOf(name)); if (name.startsWith(".")) o.put("hidden", true);
                 if (d && counts) { String[] k = c.toFile().list(); o.put("count", k == null ? -1 : k.length); }
-                out.put(o); if (++n >= 20000) break;
+                out.put(o);
             }
         }
-        r.put("exists", true); r.put("entries", out); r.put("path", dir.getAbsolutePath()); r.put("truncated", n >= 20000);
+        r.put("exists", true); r.put("entries", out); r.put("path", dir.getAbsolutePath()); r.put("truncated", more); r.put("next", skip + n);
         return r;
     }
     /** How many items each folder of `paths` holds, for the rows on screen (at most 64 a call; each counted up to 10000, which then means
@@ -93,11 +100,13 @@ final class KtFiles {
     }
 
     /* ---------- the storages ---------- */
+    /** Whether the app may read everything on them. */
+    static boolean allFiles(Context ctx) { return Build.VERSION.SDK_INT < 30 ? ctx.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED : Environment.isExternalStorageManager(); }
     /** Every storage the phone has: the app's folder, the phone's own storage, each SD card and USB drive, with free
      *  and total space; and whether the app may read everything (All files access) — else only its own folders. */
     static JSONObject roots(Context ctx, File appDir) throws Exception {
         JSONObject r = new JSONObject(); JSONArray a = new JSONArray();
-        boolean all = Build.VERSION.SDK_INT < 30 ? ctx.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED : Environment.isExternalStorageManager();
+        boolean all = allFiles(ctx);
         r.put("allFiles", all);
         a.put(root("app", appDir, "Kurokawa", true));
         File ext = Environment.getExternalStorageDirectory(); if (ext != null) a.put(root("phone", ext, null, all));
@@ -119,7 +128,19 @@ final class KtFiles {
     }
 
     /* ---------- a small picture of a file (a photo, a video's frame, an app's icon) ---------- */
-    static final Map<String, String> thumbs = new ConcurrentHashMap<>();
+    /** The last ones shown, as data: URLs; the one asked for longest ago goes first. */
+    static final Map<String, String> thumbs = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, String>(64, 0.75f, true) { @Override protected boolean removeEldestEntry(Map.Entry<String, String> e) { return size() > 200; } });
+    /** How a photo was held when it was taken (its EXIF): { degrees, mirrored }, null for none. A HEIC picture says it to its
+     *  decoder, which turns it itself: asked here again it would be turned twice. */
+    private static int[] turnOf(String mime, File f, InputStream in) {
+        if (mime == null || !(mime.equals("image/jpeg") || (Build.VERSION.SDK_INT >= 30 && (mime.equals("image/webp") || mime.equals("image/png"))))) return null;
+        try { android.media.ExifInterface ex = f != null ? new android.media.ExifInterface(f.getAbsolutePath()) : new android.media.ExifInterface(in); int[] t = KtFileWalk.turnOf(ex.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)); return t[0] == 0 && t[1] == 0 ? null : t; } catch (Throwable e) { return null; }
+    }
+    private static Bitmap turned(Bitmap b, int[] t) {
+        if (b == null || t == null) return b;
+        android.graphics.Matrix m = new android.graphics.Matrix(); m.setRotate(t[0]); if (t[1] == 1) m.postScale(-1, 1);
+        Bitmap r = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true); if (r != b) b.recycle(); return r;
+    }
     /** A small picture inside an archive, as a data: URL (pictures only; the entry is decoded from its stream). */
     static String archiveThumb(File f, String password, String entry, int px) {
         if (!entry.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(jpe?g|png|webp|gif|bmp)$")) return null;
@@ -129,7 +150,7 @@ final class KtFiles {
             android.graphics.BitmapFactory.Options bo = new android.graphics.BitmapFactory.Options(); bo.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeByteArray(bytes, 0, at, bo);
             int s = 1; while (bo.outWidth / s > px * 2 && bo.outHeight / s > px * 2) s *= 2;
             android.graphics.BitmapFactory.Options b2 = new android.graphics.BitmapFactory.Options(); b2.inSampleSize = s; android.graphics.Bitmap full = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, at, b2); if (full == null) return null;
-            android.graphics.Bitmap b = android.media.ThumbnailUtils.extractThumbnail(full, px, px, android.media.ThumbnailUtils.OPTIONS_RECYCLE_INPUT);
+            android.graphics.Bitmap b = turned(android.media.ThumbnailUtils.extractThumbnail(full, px, px, android.media.ThumbnailUtils.OPTIONS_RECYCLE_INPUT), turnOf(bo.outMimeType, null, new java.io.ByteArrayInputStream(bytes, 0, at)));
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(); b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out); b.recycle();
             return "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
         } catch (Throwable e) { return null; }
@@ -141,7 +162,7 @@ final class KtFiles {
         File out = new File(dir, Integer.toHexString((f.getAbsolutePath() + "|" + f.lastModified()).hashCode()) + ".jpg"); if (out.length() > 0) return out;
         Bitmap b = null;
         if (Build.VERSION.SDK_INT >= 28) { try { android.graphics.ImageDecoder.Source src = android.graphics.ImageDecoder.createSource(f); b = android.graphics.ImageDecoder.decodeBitmap(src, (dec, info, s) -> { dec.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE); int w = info.getSize().getWidth(), h = info.getSize().getHeight(); int max = 4096; if (w > max || h > max) { float k = Math.min(max / (float) w, max / (float) h); dec.setTargetSize(Math.round(w * k), Math.round(h * k)); } }); } catch (Throwable e) { android.util.Log.w("KtFiles", "decode: " + e); } }
-        if (b == null) b = BitmapFactory.decodeFile(f.getAbsolutePath());
+        if (b == null) { BitmapFactory.Options o = new BitmapFactory.Options(); b = BitmapFactory.decodeFile(f.getAbsolutePath(), o); if (b != null) b = turned(b, turnOf(o.outMimeType, f, null)); }
         if (b == null) throw new java.io.IOException("undecodable");
         try (java.io.FileOutputStream o = new java.io.FileOutputStream(out)) { b.compress(Bitmap.CompressFormat.JPEG, 92, o); } finally { b.recycle(); }
         File[] old = dir.listFiles(); if (old != null && old.length > 40) { java.util.Arrays.sort(old, (x, y) -> Long.compare(x.lastModified(), y.lastModified())); for (int i = 0; i < old.length - 30; i++) old[i].delete(); }
@@ -170,20 +191,24 @@ final class KtFiles {
     private static long thumbsTrimmedAt = 0;
     /** A picture kept; the oldest let go once there are too many. */
     static void keepThumb(Context ctx, String key, byte[] bytes) {
+        // (Whole or not there: the page may be reading the one before.)
+        File f = thumbFile(ctx, key), part = new File(f.getPath() + "." + System.nanoTime());
         try {
-            File f = thumbFile(ctx, key); try (FileOutputStream o = new FileOutputStream(f)) { o.write(bytes); }
+            try (FileOutputStream o = new FileOutputStream(part)) { o.write(bytes); }
+            if (!part.renameTo(f)) { part.delete(); return; }
             long now = System.currentTimeMillis(); if (now - thumbsTrimmedAt < 60000) return; thumbsTrimmedAt = now;
             File[] all = f.getParentFile().listFiles(); if (all == null || all.length <= 3000) return;
             java.util.Arrays.sort(all, (x, y) -> Long.compare(x.lastModified(), y.lastModified()));
             for (int i = 0; i < all.length - 2400; i++) all[i].delete();
-        } catch (Throwable ignored) {}
+        } catch (Throwable e) { part.delete(); }
     }
     /** Android's own small picture of a photo or a video, from its media index (a file the app may not open itself). */
     static Bitmap mediaStoreThumb(Context ctx, File f, int px, boolean video) {
         if (Build.VERSION.SDK_INT < 29) return null;
         android.net.Uri table = video ? android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI : android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-        try (android.database.Cursor c = ctx.getContentResolver().query(table, new String[] { android.provider.MediaStore.MediaColumns._ID }, android.provider.MediaStore.MediaColumns.DATA + "=?", new String[] { f.getAbsolutePath() }, null)) {
-            if (c == null || !c.moveToFirst()) return null;
+        try (android.database.Cursor c = ctx.getContentResolver().query(table, new String[] { android.provider.MediaStore.MediaColumns._ID, android.provider.MediaStore.MediaColumns.SIZE }, android.provider.MediaStore.MediaColumns.DATA + "=?", new String[] { f.getAbsolutePath() }, null)) {
+            // (Its index is of an older file by this name: not this one's picture.)
+            if (c == null || !c.moveToFirst() || (f.length() > 0 && !c.isNull(1) && c.getLong(1) != f.length())) return null;
             return ctx.getContentResolver().loadThumbnail(android.content.ContentUris.withAppendedId(table, c.getLong(0)), new android.util.Size(px, px), null);
         } catch (Throwable e) { return null; }
     }
@@ -248,17 +273,37 @@ final class KtFiles {
         }
         return n > 0 && same >= 0.7f * n;
     }
+    // (|t1: the pictures kept before photos were turned as they were taken are not used again.)
+    private static String thumbKey(File f, int px) { return f.getAbsolutePath() + "|" + f.lastModified() + "|" + f.length() + "|" + px + (f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(jpe?g|png|webp)$") ? "|t1" : ""); }
+    /** The small picture as a data: URL (for whoever cannot open the cache's files); null for none. */
     static String thumb(Context ctx, File f, int px) {
-        String key = f.getAbsolutePath() + "|" + f.lastModified() + "|" + f.length() + "|" + px; String had = thumbs.get(key); if (had != null) return had;
-        String kept = diskThumb(ctx, key); if (kept != null) { if (thumbs.size() > 600) thumbs.clear(); thumbs.put(key, kept); return kept; }
+        String key = thumbKey(f, px), url = thumbs.get(key); if (url != null) return url;
+        url = diskThumb(ctx, key);
+        if (url == null) { byte[] b = drawThumb(ctx, f, px); if (b == null) return null; keepThumb(ctx, key, b); url = "data:image/" + (b.length > 1 && (b[0] & 0xff) == 0x89 ? "png" : "jpeg") + ";base64," + Base64.encodeToString(b, Base64.NO_WRAP); }
+        thumbs.put(key, url); return url;
+    }
+    /** The same picture as a file of the cache: only its path crosses to the page, which shows it as any picture. */
+    static File thumbPicture(Context ctx, File f, int px) {
+        String key = thumbKey(f, px); File kept = thumbFile(ctx, key);
+        if (kept.length() > 0) { kept.setLastModified(System.currentTimeMillis()); return kept; }
+        byte[] b = drawThumb(ctx, f, px); if (b == null) return null;
+        keepThumb(ctx, key, b); return kept.length() > 0 ? kept : null;
+    }
+    private static byte[] drawThumb(Context ctx, File f, int px) {
         Bitmap b = null; String name = f.getName().toLowerCase(Locale.ROOT); boolean isVideo = false, isImage = false;
         try {
             if (name.matches(".*\\.(jpe?g|png|webp|gif|bmp|heic|heif|hif|avif|tiff?|ico|wbmp)$")) { isImage = true;
+                // (A camera's photo, many megapixels: Android has a small one ready, already turned.)
+                if (f.length() > (1L << 20) && name.matches(".*\\.(jpe?g|heic|heif)$")) { b = mediaStoreThumb(ctx, f, px, false); if (b != null) b = ThumbnailUtils.extractThumbnail(b, px, px, ThumbnailUtils.OPTIONS_RECYCLE_INPUT); }
+                if (b == null) {
                 BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true; BitmapFactory.decodeFile(f.getAbsolutePath(), o);
                 int s = 1; while (o.outWidth / s > px * 2 && o.outHeight / s > px * 2) s *= 2;
                 BitmapFactory.Options o2 = new BitmapFactory.Options(); o2.inSampleSize = s; Bitmap full = BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
+                // (BitmapFactory gives the sensor's picture: a photo's own turn is put on after. ImageDecoder turns it itself.)
+                int[] turned = full == null ? null : turnOf(o.outMimeType, f, null);
                 if (full == null && Build.VERSION.SDK_INT >= 28) { try { full = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f), (dec, info, s2) -> { dec.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE); dec.setTargetSampleSize(Math.max(1, Math.min(info.getSize().getWidth(), info.getSize().getHeight()) / Math.max(1, px * 2))); }); } catch (Throwable ignored) {} }
-                if (full != null) { b = ThumbnailUtils.extractThumbnail(full, px, px, ThumbnailUtils.OPTIONS_RECYCLE_INPUT); }
+                if (full != null) { b = ThumbnailUtils.extractThumbnail(full, px, px, ThumbnailUtils.OPTIONS_RECYCLE_INPUT); if (turned != null) b = turned(b, turned); }
+                }
             } else if (name.matches(".*\\.(mp4|mkv|webm|m4v|mov|avi|3gp|ts|m2ts|mts|flv|wmv)$")) { isVideo = true;
                 b = videoFrame(ctx, f, px);
             } else if (name.endsWith(".apk")) {
@@ -270,9 +315,7 @@ final class KtFiles {
         if (b == null && (isImage || isVideo)) b = mediaStoreThumb(ctx, f, px, isVideo);
         if (b == null) return null;
         ByteArrayOutputStream bo = new ByteArrayOutputStream(); b.compress(name.endsWith(".apk") || name.endsWith(".png") ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 80, bo); b.recycle();
-        byte[] bytes = bo.toByteArray(); keepThumb(ctx, key, bytes);
-        String url = "data:image/" + (name.endsWith(".apk") || name.endsWith(".png") ? "png" : "jpeg") + ";base64," + Base64.encodeToString(bytes, Base64.NO_WRAP);
-        if (thumbs.size() > 600) thumbs.clear(); thumbs.put(key, url); return url;
+        return bo.toByteArray();
     }
 
     /* ---------- the jobs: copy, move, delete (in KtFileJobs, plain Java the native tests run) ---------- */
@@ -312,20 +355,26 @@ final class KtFiles {
 
     /* ---------- the recycle bin: a hidden folder on each storage, each item with where it came from ---------- */
     static final String TRASH = ".kurokawa-trash";
+    /** The storages' paths (the app's own folder left out: it lies on one of them), found once for a whole batch. */
+    static List<String> storages(Context ctx) {
+        List<String> out = new ArrayList<>();
+        try { JSONArray rs = roots(ctx, KtEngine.defaultDirOf(ctx)).getJSONArray("roots"); for (int i = 0; i < rs.length(); i++) if (!rs.getJSONObject(i).optString("kind").equals("app")) out.add(rs.getJSONObject(i).optString("path")); } catch (Exception ignored) {}
+        return out;
+    }
     /** The storage root `f` lies on (the phone's, a card's) — where its bin is. */
-    static File trashDirFor(Context ctx, File f) {
+    static File trashDirFor(List<String> storages, File f) {
         String p; try { p = f.getCanonicalPath(); } catch (IOException e) { p = f.getAbsolutePath(); }
-        File best = null; try { JSONArray rs = roots(ctx, KtEngine.defaultDirOf(ctx)).getJSONArray("roots"); for (int i = 0; i < rs.length(); i++) { String rp = rs.getJSONObject(i).optString("path"); String kind = rs.getJSONObject(i).optString("kind"); if (kind.equals("app")) continue; if (p.equals(rp) || p.startsWith(rp + "/")) if (best == null || rp.length() > best.getAbsolutePath().length()) best = new File(rp); } } catch (Exception ignored) {}
+        File best = null; for (String rp : storages) if (p.equals(rp) || p.startsWith(rp + "/")) if (best == null || rp.length() > best.getAbsolutePath().length()) best = new File(rp);
         if (best == null) best = Environment.getExternalStorageDirectory();
         return new File(best, TRASH);
     }
     /** `paths` moved into their storages' bins (a rename; copied and deleted across storages), each with a note of where it was. */
     static JSONObject trash(Context ctx, List<File> paths, AtomicBoolean cancel) throws Exception {
-        JSONArray moved = new JSONArray(), failed = new JSONArray(), failedPaths = new JSONArray();
+        JSONArray moved = new JSONArray(), failed = new JSONArray(), failedPaths = new JSONArray(); List<String> storages = storages(ctx);
         for (File f : paths) {
             if (cancel != null && cancel.get()) break;
             try {
-                File bin = trashDirFor(ctx, f); if (!bin.isDirectory() && !bin.mkdirs()) throw new IOException("cannot make the bin");
+                File bin = trashDirFor(storages, f); if (!bin.isDirectory() && !bin.mkdirs()) throw new IOException("cannot make the bin");
                 try { new File(bin, ".nomedia").createNewFile(); } catch (IOException ignored) {}
                 String id = System.currentTimeMillis() + "-" + Integer.toHexString(f.getAbsolutePath().hashCode()); File slot = new File(bin, id); if (!slot.mkdirs()) throw new IOException("cannot make the slot");
                 File to = new File(slot, f.getName()); long size = f.isFile() ? f.length() : 0;
@@ -392,75 +441,12 @@ final class KtFiles {
         }
         return o;
     }
-    /** Text written to a file (the editor's save), by way of a part file. */
-    static void write(File f, String text) throws IOException {
-        File part = new File(f.getParentFile(), f.getName() + ".ktpart");
-        try (OutputStream o = new FileOutputStream(part)) { o.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
-        if (f.exists() && !f.delete()) { part.delete(); throw new IOException("cannot replace"); } if (!part.renameTo(f)) { part.delete(); throw new IOException("cannot write"); }
-    }
-
-    /* ---------- the storage analyzer: what takes the room, what is doubled, old, screenshots, leftovers ---------- */
-    static final class Seen { final File f; final long size; Seen(File f, long size) { this.f = f; this.size = size; } }
-    static JSONObject analyze(File root, AtomicBoolean cancel, Events progress) throws Exception {
-        List<Seen> all = new ArrayList<>(); Map<String, long[]> byKind = new LinkedHashMap<>(); Map<String, long[]> byFolder = new LinkedHashMap<>();
-        long[] count = { 0 }; long[] lastTold = { 0 };
-        walkAnalyze(root, root, all, byKind, byFolder, count, cancel, progress, lastTold, 0);
-        JSONObject r = new JSONObject(); long total = 0; for (Seen x : all) total += x.size; r.put("total", total); r.put("files", all.size());
-        all.sort((a, b) -> Long.compare(b.size, a.size));
-        r.put("largest", seenList(all.subList(0, Math.min(60, all.size()))));
-        long year = System.currentTimeMillis() - 365L * 86400000; List<Seen> old = new ArrayList<>(); for (Seen x : all) if (x.f.lastModified() < year && x.size > 1 << 20) old.add(x); r.put("old", seenList(old.subList(0, Math.min(60, old.size()))));
-        List<Seen> shots = new ArrayList<>(); for (Seen x : all) { String p = x.f.getAbsolutePath(); if (p.contains("/Screenshots/") || x.f.getName().toLowerCase(Locale.ROOT).startsWith("screenshot")) shots.add(x); } r.put("screenshots", seenList(shots.subList(0, Math.min(200, shots.size())))); long sh = 0; for (Seen x : shots) sh += x.size; r.put("screenshotsSize", sh); r.put("screenshotsCount", shots.size());
-        List<Seen> temp = new ArrayList<>(); for (Seen x : all) { String n = x.f.getName().toLowerCase(Locale.ROOT); String p = x.f.getAbsolutePath(); if (n.endsWith(".part") || n.endsWith(".ktpart") || n.endsWith(".tmp") || n.endsWith(".temp") || n.endsWith(".crdownload") || n.endsWith(".log") || p.contains("/cache/") || p.contains("/.cache/") || p.contains("/.thumbnails/") || p.contains("/.trash") || p.contains("/.kurokawa-trash/")) temp.add(x); } r.put("temp", seenList(temp.subList(0, Math.min(200, temp.size())))); long tp = 0; for (Seen x : temp) tp += x.size; r.put("tempSize", tp); r.put("tempCount", temp.size());
-        List<Seen> apks = new ArrayList<>(); for (Seen x : all) if (x.f.getName().toLowerCase(Locale.ROOT).matches(".*\\.(apk|apks|xapk|apkm)$")) apks.add(x); r.put("apks", seenList(apks.subList(0, Math.min(60, apks.size()))));
-        // (Doubles: the same size, then the same first, middle and last pieces, then the same whole hash — only then are
-        // two the same; the page ticks all but one of each group for deletion. Whole hashes read 4 GB at most.)
-        Map<Long, List<Seen>> bySize = new java.util.HashMap<>(); for (Seen x : all) if (x.size >= 64 << 10) bySize.computeIfAbsent(x.size, k -> new ArrayList<>()).add(x);
-        JSONArray dups = new JSONArray(); long dupSize = 0; int groups = 0; long[] budget = { 4L << 30 };
-        for (List<Seen> l : bySize.values()) { if (l.size() < 2 || (cancel != null && cancel.get()) || groups >= 80) continue; Map<String, List<File>> byHash = new java.util.HashMap<>(); for (Seen x : l) { String hsh = quickHash(x.f); if (hsh != null) byHash.computeIfAbsent(hsh, k -> new ArrayList<>()).add(x.f); } for (List<File> alike : byHash.values()) { if (groups >= 80) break; for (List<File> same : KtFileJobs.sameBytes(alike, cancel, budget)) { if (groups >= 80) break; List<Seen> g = new ArrayList<>(); for (File f : same) g.add(new Seen(f, l.get(0).size)); JSONObject o = new JSONObject(); o.put("size", g.get(0).size); o.put("files", seenList(g)); dups.put(o); dupSize += g.get(0).size * (g.size() - 1); groups++; } } }
-        r.put("duplicates", dups); r.put("duplicatesSize", dupSize);
-        JSONArray kinds = new JSONArray(); for (Map.Entry<String, long[]> e : byKind.entrySet()) { JSONObject o = new JSONObject(); o.put("kind", e.getKey()); o.put("size", e.getValue()[0]); o.put("count", e.getValue()[1]); kinds.put(o); } r.put("kinds", kinds);
-        List<Map.Entry<String, long[]>> folders = new ArrayList<>(byFolder.entrySet()); folders.sort((a, b) -> Long.compare(b.getValue()[0], a.getValue()[0]));
-        JSONArray fa = new JSONArray(); for (Map.Entry<String, long[]> e : folders.subList(0, Math.min(40, folders.size()))) { JSONObject o = new JSONObject(); o.put("path", e.getKey()); o.put("size", e.getValue()[0]); o.put("count", e.getValue()[1]); fa.put(o); } r.put("folders", fa);
-        return r;
-    }
-    private static JSONArray seenList(List<Seen> l) throws Exception { JSONArray a = new JSONArray(); for (Seen x : l) { JSONObject o = new JSONObject(); o.put("name", x.f.getName()); o.put("path", x.f.getAbsolutePath()); o.put("size", x.size); o.put("mtime", x.f.lastModified()); o.put("dir", false); o.put("ext", extOf(x.f.getName())); a.put(o); } return a; }
-    static String kindOf(String name) { String e = extOf(name); if (e.matches("jpe?g|png|gif|webp|bmp|heic|avif|svg")) return "image"; if (e.matches("mp3|m4a|flac|ogg|opus|wav|aac|wma")) return "audio"; if (e.matches("mp4|mkv|webm|m4v|mov|avi|ts|m2ts|flv|wmv|3gp")) return "video"; if (e.matches("pdf|epub|mobi|azw3?|docx?|xlsx?|pptx?|txt|md|rtf|odt|cbz|cbr")) return "doc"; if (e.matches("zip|7z|rar|tar|gz|tgz|xz|bz2|zst|lz4|iso|001")) return "archive"; if (e.matches("apk|apks|xapk|apkm")) return "apk"; return "other"; }
-    private static void walkAnalyze(File root, File d, List<Seen> all, Map<String, long[]> byKind, Map<String, long[]> byFolder, long[] count, AtomicBoolean cancel, Events progress, long[] lastTold, int depth) {
-        if (depth > 24 || (cancel != null && cancel.get())) return; File[] k = d.listFiles(); if (k == null) return;
-        for (File c : k) {
-            if (cancel != null && cancel.get()) return;
-            if (c.isDirectory()) { if (c.getName().equals("Android") && depth == 0) continue; walkAnalyze(root, c, all, byKind, byFolder, count, cancel, progress, lastTold, depth + 1); continue; }
-            long sz = c.length(); all.add(new Seen(c, sz)); count[0]++;
-            String kind = kindOf(c.getName()); long[] kk = byKind.computeIfAbsent(kind, x -> new long[2]); kk[0] += sz; kk[1]++;
-            // (A file counts for its own folder and the ones above it, so a big folder shows whole.)
-            File f = c.getParentFile(); int up = 0; while (f != null && up < 3 && (f.getAbsolutePath().equals(root.getAbsolutePath()) || f.getAbsolutePath().startsWith(root.getAbsolutePath() + "/"))) { long[] ff = byFolder.computeIfAbsent(f.getAbsolutePath(), x -> new long[2]); ff[0] += sz; ff[1]++; if (f.getAbsolutePath().equals(root.getAbsolutePath())) break; f = f.getParentFile(); up++; }
-            long now = System.currentTimeMillis(); if (progress != null && now - lastTold[0] > 300) { lastTold[0] = now; try { JSONObject o = new JSONObject(); o.put("id", "analyze"); o.put("status", "progress"); o.put("files", count[0]); o.put("name", c.getName()); progress.on(o); } catch (Exception ignored) {} }
-        }
-    }
-    private static String quickHash(File f) {
-        try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "r")) {
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1"); byte[] b = new byte[64 << 10]; int n = r.read(b); if (n > 0) md.update(b, 0, n);
-            long len = r.length(); if (len > (128 << 10)) { r.seek(len - (64 << 10)); n = r.read(b); if (n > 0) md.update(b, 0, n); r.seek(len / 2); n = r.read(b); if (n > 0) md.update(b, 0, n); }
-            StringBuilder sb = new StringBuilder(); for (byte x : md.digest()) sb.append(String.format("%02x", x)); return sb.toString();
-        } catch (Exception e) { return null; }
-    }
+    /** Text written to a file: KtFileJobs.write — the old one is there until the new one stands in its place. */
+    static void write(File f, String text) throws IOException { KtFileJobs.write(f, text.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
 
     /* ---------- small things ---------- */
     static JSONObject mkdir(File d) throws Exception { JSONObject o = new JSONObject(); o.put("ok", d.isDirectory() || d.mkdirs()); o.put("path", d.getAbsolutePath()); return o; }
     static JSONObject rename(File f, String name) throws Exception { return KtFileJobs.rename(f, name); }
-    /** A folder's files that match `q` (their names, the folders below walked), up to a few hundred. */
-    static JSONArray search(File dir, String q, boolean hidden, AtomicBoolean cancel) throws Exception {
-        JSONArray out = new JSONArray(); String needle = q.toLowerCase(Locale.ROOT); walkSearch(dir, needle, hidden, out, cancel, 0); return out;
-    }
-    private static void walkSearch(File d, String q, boolean hidden, JSONArray out, AtomicBoolean cancel, int depth) throws Exception {
-        if (depth > 12 || out.length() >= 400 || (cancel != null && cancel.get())) return;
-        File[] k = d.listFiles(); if (k == null) return;
-        for (File c : k) {
-            if (!hidden && c.getName().startsWith(".")) continue;
-            if (c.getName().toLowerCase(Locale.ROOT).contains(q)) { JSONObject o = new JSONObject(); o.put("name", c.getName()); o.put("path", c.getAbsolutePath()); o.put("dir", c.isDirectory()); o.put("size", c.isFile() ? c.length() : 0); o.put("mtime", c.lastModified()); if (c.isFile()) o.put("ext", extOf(c.getName())); out.put(o); if (out.length() >= 400) return; }
-            if (c.isDirectory() && !c.getName().equals("Android")) walkSearch(c, q, hidden, out, cancel, depth + 1);
-        }
-    }
     /** A file read as text (its first part), for a quick look. */
     static String head(File f, int max) throws IOException { try (InputStream in = new FileInputStream(f)) { byte[] b = new byte[Math.min(max, (int) Math.min(Integer.MAX_VALUE, f.length()))]; int got = 0, n; while (got < b.length && (n = in.read(b, got, b.length - got)) > 0) got += n; return new String(b, 0, got, java.nio.charset.StandardCharsets.UTF_8); } }
     /** Shared content (content:// from another app) saved into `dir` under `name`; the file written. */

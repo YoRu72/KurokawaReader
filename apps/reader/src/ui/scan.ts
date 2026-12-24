@@ -127,6 +127,16 @@ async function scanWeb(exts: string[]): Promise<ScanResult | null> {
   return { folderName: root.name, files, truncated };
 }
 
+/** A folder of any files picked by the reader (or, given its key, the one picked before): null when none was. `key` is
+ *  what finds it again — none in a browser, which asks each time. */
+export async function pickFolder(exts: string[], again?: { uri: string; name: string }): Promise<(ScanResult & { key?: string }) | null> {
+  const plugin = cap()?.Plugins?.Kurokawa as KrScan | undefined; const d = desktop();
+  if (plugin?.listTree) { const tree = again ?? await plugin.pickTree().catch(() => null); if (!tree) return null; const r = await plugin.listTree({ uri: tree.uri, exts }); return { key: tree.uri, folderName: tree.name, truncated: r.truncated, files: toEntries(plugin, r.files) }; }
+  if (d?.scanFolder && d.pickFolder && d.readFile) { const root = again?.uri ?? await d.pickFolder(); if (!root) return null; const r = await d.scanFolder(root, exts); return { key: root, folderName: root.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || root, truncated: r.truncated, files: r.files.map((f) => ({ name: f.name, path: f.path, size: f.size, format: detectFormat(f.name), read: async () => new File([await d.readFile!(f.path)], f.name) })) }; }
+  return again ? null : scanWeb(exts);
+}
+export const canPickFolder = canScan;
+
 export interface ScanSheetOptions {
   folders: Folder[];
   activeFolder: string | null;
@@ -154,7 +164,7 @@ export function openScanSheet(o: ScanSheetOptions): void {
   const typeRow = h('div', { class: 'chip-row wrap' });
   const renderTypes = () => {
     clear(typeRow);
-    for (const g of FORMAT_GROUPS) typeRow.append(h('button', { type: 'button', class: 'chip small' + (picked.has(g.id) ? ' on' : ''), 'aria-pressed': String(picked.has(g.id)), onclick: () => { if (picked.has(g.id)) picked.delete(g.id); else picked.add(g.id); renderTypes(); renderList(); } }, picked.has(g.id) ? icon('check') : null, h('span', { lang: g.id === 'image' ? undefined : 'en', dir: 'ltr' }, g.label)));
+    for (const g of FORMAT_GROUPS) typeRow.append(h('button', { type: 'button', class: 'chip small' + (picked.has(g.id) ? ' on' : ''), 'aria-pressed': String(picked.has(g.id)), onclick: () => { if (picked.has(g.id)) picked.delete(g.id); else picked.add(g.id); renderTypes(); renderList(); } }, picked.has(g.id) ? icon('check') : null, h('span', { lang: g.id === 'image' ? undefined : 'en', dir: 'auto' }, g.label)));
   };
   renderTypes();
   const status = h('p', { class: 'src' }, t('scanBody'));
@@ -163,7 +173,7 @@ export function openScanSheet(o: ScanSheetOptions): void {
   const wholeBtn = canScanWhole() ? h('button', { class: 'btn small primary', type: 'button', onclick: () => void scan('whole') }, icon('search'), t('wholeDevice')) : null;
   const isAndroid = cap()?.getPlatform?.() === 'android';
   const dlBtn = isAndroid && canScanWhole() ? h('button', { class: 'btn small tonal', type: 'button', onclick: () => void scan('downloads') }, icon('download'), t('downloadFolder')) : null;
-  sheet.body.append(h('div', { class: 'field' }, h('span', { class: 'label' }, t('filterFormats')), typeRow), status, h('div', { class: 'actions-row' }, wholeBtn, dlBtn, pickBtn),
+  sheet.body.append(h('div', { class: 'field' }, h('span', { class: 'label' }, t('filterFormats')), typeRow), status, h('div', { class: dlBtn ? 'actions-row acts-even' : 'actions-row' }, wholeBtn, dlBtn, pickBtn),
     ...(isAndroid ? [h('p', { class: 'hint' }, t('pickFolderAndroidHint'))] : []), list);
 
   let result: ScanResult | null = null;

@@ -29,7 +29,7 @@ export function subtitleSettings(): HTMLElement[] {
     }).catch(() => srcBox.replaceChildren());
   };
   drawAuto();
-  return [subLangRows(), auto, ...rexRows()];
+  return [subLangRows(), auto, sw(t('subsBeforeOn'), t('subsBeforeHint'), !!getSettings().subsBefore, (v) => { updateSettings({ subsBefore: v || undefined }); if (v) void import('./search').then((S) => S.subtitleSources()).then((xs) => { if (!xs.length) void import('../addons/need').then((N) => N.needAddon('subtitles', t('subAutoHint'), { start: true })); }).catch(() => undefined); }, 'sub-before-on'), ...rexRows()];
 }
 /** (REX) The search's «Hearing-impaired friendly»; on a phone, where the subtitle file picker opens; «Clear downloaded
  *  subtitles» — the files «Save too» downloaded, each a download of its own, taken off the device after one question. */
@@ -54,7 +54,7 @@ async function clearDownloaded(btn: HTMLButtonElement): Promise<void> {
   const subs = (await eng.list().catch(() => [])).filter((x) => x.meta?.kind === 'subtitle');
   const { toast } = await import('../ui/dom');
   if (!subs.length) { toast(t('subClearDlNone')); return; }
-  const { confirmSheet } = await import('../ui/undo');
+  const { confirmSheet } = await import('../ui/askFirst');
   if (!(await confirmSheet(t('subClearDl'), [t('subClearDlAsk', { n: localDigits(subs.length) })], t('delete')))) return;
   btn.disabled = true; let n = 0;
   for (const x of subs) { try { await eng.remove(x.id, true); n++; } catch { /* one left */ } }

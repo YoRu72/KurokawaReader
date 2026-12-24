@@ -9,7 +9,7 @@ const app = path.join(root, 'android', 'app');
 // (The accessibility service that reads the screen's text for the screen translator is declared only in the «-a11y»
 // build (KT_A11Y=1, or `node native/android/a11y.mjs` on a prepared project): Google Play Protect blocks the install of
 // an app from a file that declares one, so the ordinary build reads the screen as a picture instead.)
-import { patchManifest, tvBannerXml } from './manifest.mjs';
+import { noteIconXml, patchManifest, tvBannerXml } from './manifest.mjs';
 const pkgDir = path.join(app, 'src/main/java/app/kurokawa/tools');
 const LIBTORRENT4J = '2.1.0-39';
 
@@ -24,6 +24,7 @@ await fs.writeFile(manifestPath, manifest);
 // (The Android TV launcher's banner the manifest names: a vector, written here.)
 await fs.mkdir(path.join(app, 'src/main/res/drawable'), { recursive: true });
 await fs.writeFile(path.join(app, 'src/main/res/drawable/kt_tv_banner.xml'), tvBannerXml());
+await fs.writeFile(path.join(app, 'src/main/res/drawable/kt_note.xml'), noteIconXml());
 
 // --- names ---
 const stringsPath = path.join(app, 'src/main/res/values/strings.xml');
@@ -47,21 +48,31 @@ try {
 
 // --- code ---
 await fs.mkdir(pkgDir, { recursive: true });
-for (const f of ['KtDownloadsTile.java', 'KtShare.java', 'KtMpv.java', 'KtLevels.java', 'KtTurn.java', 'KtVoPick.java', 'KtPlugin.java', 'KtEngine.java', 'KtService.java', 'KtStream.java', 'KrDownloader.java', 'KrDownloaderRs.java', 'KtDlRules.java', 'MainActivity.java', 'KtAuthActivity.java', 'KtArchive.java', 'KtVideo.java', 'KtApk.java', 'KrDoh.java', 'KrDohProxy.java', 'KtFiles.java', 'KtFileJobs.java', 'KtRemote.java', 'KtFolderShare.java', 'KtVault.java', 'KtVfs.java', 'KtCloud.java', 'KtHls.java', 'KtCookies.java', 'KtApps.java', 'KtDedupe.java', 'KtDub.java', 'KtDocumentsProvider.java', 'KtPickLogic.java', 'KtPacks.java', 'KtDohWeb.java', 'KtBrowserActivity.java', 'KtTombstone.java', 'KtApkPlan.java', 'KtJson.java', 'KtTranslate.java', 'KtLettering.java', 'KtLetterFace.java', 'KtInpaint.java', 'KtScreenService.java', 'KtScreenA11y.java', 'KtScreenCapture.java', 'KtScreenOcr.java', 'KtScreenTile.java', 'KtScreenLaunch.java', 'KtScreenMotion.java', 'KtScreenTrack.java', 'KtCore.java', /* (stage M4) */ 'KtScreenRs.java', 'KtHlsRs.java', /* (0.21 P8: KtStream's signed addresses) */ 'KtSign.java', /* (0.21 P2: device battery on the phone) */ 'KtBattery.java', 'KtBatPure.java', /* (the video library's rules: covers, frames, tracks) */ 'KtLibPlan.java', /* (the phone remote's and the network sharing's rules) */ 'KtLanRules.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
+for (const f of ['KtDownloadsTile.java', 'MainActivity.java', 'KtSign.java', 'KtBattery.java', 'KtBatPure.java', 'KtHome.java', 'KtBack.java', 'KtShare.java', 'KtMpv.java', 'KtLevels.java', 'KtTurn.java', 'KtVoPick.java', 'KtPlugin.java', 'KtEngine.java', 'KtService.java', 'KtStream.java', 'KrDownloader.java', 'KrDownloaderRs.java', 'KtDlRules.java', 'KtAuthActivity.java', 'KtArchive.java', 'KtVideo.java', 'KtVideoFiles.java', 'KtVideoNext.java', 'KtVideoLive.java', 'KtYtdlpKeep.java', 'KtYtdlp.java', 'KtApk.java', 'KrDoh.java', 'KrDohProxy.java', 'KtFiles.java', 'KtFileJobs.java', 'KtRemote.java', 'KtFolderShare.java', 'KtVault.java', 'KtVfs.java', 'KtCloud.java', 'KtHls.java', 'KtCookies.java', 'KtApps.java', 'KtDedupe.java', 'KtDub.java', 'KtDocumentsProvider.java', 'KtPickLogic.java', 'KtPacks.java', 'KtDohWeb.java', 'KtBrowserActivity.java', 'KtTombstone.java', 'KtApkPlan.java', 'KtJson.java', 'KtTranslate.java', 'KtLettering.java', 'KtLetterFace.java', 'KtInpaint.java', 'KtScreenService.java', 'KtScreenA11y.java', 'KtScreenCapture.java', 'KtScreenOcr.java', 'KtScreenTile.java', 'KtScreenLaunch.java', 'KtScreenMotion.java', 'KtScreenTrack.java', 'KtCore.java', 'KtScreenRs.java', 'KtHlsRs.java', 'KtLibPlan.java', 'KtLanRules.java', 'KtCast.java', 'KtCastTls.java', 'KtVideoArchive.java', 'KtCaptions.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
 // (Stage M3, torrents: the streaming director's Java side, the Rust torrent library's door and the Rust torrent engine.)
 for (const f of ['KtTorDirector.java', 'KtTorrentCore.java', 'KtTorrentRs.java', 'KtTorrentRsEngine.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
 // (Stage M5 of the Rust port: the file jobs' planner and executor, the network storages' rules.)
 for (const f of ['KtFilePlan.java', 'KtFileExec.java', 'KtRemoteRules.java', /* (Tools 0.21 P5: the one name table, KtArchive's and the downloader's) */ 'KtNameSafe.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
+// (Files, 0.28: the walk behind the storage analyzer and the search, the gallery's index told after a job.)
+for (const f of ['KtFileWalk.java', 'KtFileScan.java', /* (the phone's file index, the library's fx.*) */ 'KtFileIndex.java', /* (file jobs while the app is left: their speed, what is said of them, their service) */ 'KtPace.java', 'KtFileWork.java', 'KtFileService.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
 // (Other apps' «pick a file»: the invisible activity that carries the answer back; the picker is the Files page.)
 // (Tools 0.24: the High-quality GIF add-on's pure half — KtPacks runs the program, this plans the run.)
 await fs.copyFile(path.join(root, 'native/android', 'KtGifPackPlan.java'), path.join(pkgDir, 'KtGifPackPlan.java'));
+// (0.28: GIFs by the app's own encoder — ffmpeg's frames read from its pipe into the Rust core.)
+await fs.copyFile(path.join(root, 'native/android', 'KtGifRun.java'), path.join(pkgDir, 'KtGifRun.java'));
 // (The phone's mpv: its start, the shaders pack, the codec screen's sorting — pure, tests/native/mpvpure.sh.)
 await fs.copyFile(path.join(root, 'native/android', 'KtMpvPure.java'), path.join(pkgDir, 'KtMpvPure.java'));
 // (0.27.5: the player in the phone's media controls — headset buttons, the lock screen, the background-play notification.)
 for (const f of ['KtMediaSession.java', 'KtMediaPlan.java', /* (the volume keys while the player is up; another app's playlist) */ 'KtPlayerIn.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
+// (The Manga section: its engine's process, a site's own page, the downloads.)
+for (const f of ['KtManga.java', 'KtMangaService.java', 'KtMangaPageActivity.java', 'KtMangaPass.java', 'KtMangaJobs.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
+// («Share over Wi-Fi»: the server and its rules, KtShare's pure half — tests/native/share.sh.)
+await fs.copyFile(path.join(root, 'native/android', 'KtShareServer.java'), path.join(pkgDir, 'KtShareServer.java'));
+// (The app's notices, and what looks for new episodes and chapters while it is closed — tests/native/look.sh, follow.sh.)
+for (const f of ['KtNotify.java', 'KtUpdateJob.java', 'KtLookRules.java', 'KtFollowRules.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
 // (A network storage's video streamed with seeking: KtStream /remote's answer to a Range — tests/native/rangeplan.sh.)
 await fs.copyFile(path.join(root, 'native/android', 'KtRangePlan.java'), path.join(pkgDir, 'KtRangePlan.java'));
-for (const f of ['KtPickActivity.java', /* (others' «Open with» / «Share»: the same, for files handed in) */ 'KtOpenActivity.java', /* (D5: the browser's address rule) */ 'KtWebRules.java', /* (PLY2: the phone's font-folder walk, KtPlugin.fontsSync) */ 'KtFontWalk.java', /* (a video handed in by another app, kept until the page takes it) */ 'KtHanded.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
+for (const f of ['KtPickActivity.java', /* (others' «Open with» / «Share»: the same, for files handed in) */ 'KtOpenActivity.java', /* (D5: the browser's address rule) */ 'KtWebRules.java', /* (its drawing, what it keeps) */ 'KtBrowserUi.java', 'KtBrowserStore.java', /* (getting around in it: its rules, its book, its start page, tabs, lists) */ 'KtBrowserNav.java', 'KtBrowserBook.java', 'KtBrowserKeep.java', 'KtBrowserPage.java', 'KtBrowserDrag.java', 'KtBrowserHome.java', 'KtBrowserTabs.java', 'KtBrowserLists.java', /* (PLY2: the phone's font-folder walk, KtPlugin.fontsSync) */ 'KtFontWalk.java', /* (a video handed in by another app, kept until the page takes it) */ 'KtHanded.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
 
 // mpv's Java side (its native libraries ship in the APK — scripts/mpvpack.py --bundle —, the mpv pack repairs them): the class name its JNI code binds to.
 { const d = path.join(app, 'src/main/java/is/xyz/mpv'); await fs.mkdir(d, { recursive: true }); await fs.copyFile(path.join(root, 'native/android/mpv/MPVLib.java'), path.join(d, 'MPVLib.java')); }

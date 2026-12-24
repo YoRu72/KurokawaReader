@@ -19,8 +19,8 @@ const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 export type PreviewItem = Omit<ColItem, 'added'>;
 export interface Resume { season?: number; episode?: number; fraction: number; leftMin: number }
-/** listed: on the watchlist (TV), on the AniList list (an anime: planning: still in Planning, so it can come off). */
-export interface PreviewData { art?: string; facts: string[]; synopsis: string | null; resume: Resume | null; listed: boolean; planning?: number }
+/** listed: in the library (TV and films, and an anime — the app's own or its AniList list). */
+export interface PreviewData { art?: string; facts: string[]; synopsis: string | null; resume: Resume | null; listed: boolean }
 interface Rect { left: number; top: number; width: number; height: number }
 
 /* ---------- where the panel goes (Harbor's placePanel, «over»: centred on the card, kept in the window) ---------- */
@@ -61,7 +61,7 @@ function assemble(item: PreviewItem): Assembly {
     let art: string | undefined; const facts: (string | undefined)[] = [];
     if (item.kind === 'anime') {
       const al = await import('../anilist'); const a = await al.media(Number(item.id)).catch(() => null);
-      if (a) { d.listed = !!a.entry; if (a.entry?.status === 'PLANNING' && a.entry.id) d.planning = a.entry.id; art = a.banner ?? a.cover; d.synopsis = a.description?.trim() || null; facts.push(a.seasonYear ? localDigits(a.seasonYear) : undefined, a.genres[0], a.episodes ? countEpisodes(a.episodes) : undefined, a.score ? `★ ${localDigits((a.score / 10).toFixed(1))}` : undefined); }
+      if (a) { d.listed = !!a.entry || (await import('../anime/myLibrary')).inLibrary(a.id); art = a.banner ?? a.cover; d.synopsis = a.description?.trim() || null; facts.push(a.seasonYear ? localDigits(a.seasonYear) : undefined, a.genres[0], a.episodes ? countEpisodes(a.episodes) : undefined, a.score ? `★ ${localDigits((a.score / 10).toFixed(1))}` : undefined); }
     } else {
       d.listed = (await import('../tv/library')).inWatchlist(item.id);
       const cm = await import('../tv/cinemeta'); const m = await cm.meta(item.type ?? 'series', item.id).catch(() => null);
@@ -194,9 +194,8 @@ function body(o: NonNullable<typeof open>): HTMLElement {
   const stop = (e: Event) => e.stopPropagation();
   const listBtn = (): HTMLElement | null => {
     if (r) return h('button', { type: 'button', class: 'hp-link hp-details', onpointerdown: stop, onclick: (e: Event) => { e.stopPropagation(); go(false); } }, t('details'));
-    // (Harbor's watchlist toggle: shows whether the title is on the list; an anime past Planning stays as it is.)
-    const on = d.listed; const fixed = on && it.kind === 'anime' && !d.planning;
-    return h('button', { type: 'button', class: 'hp-link hp-list' + (on ? ' on' : ''), 'aria-pressed': String(on), disabled: fixed, onpointerdown: stop, onclick: (e: Event) => { e.stopPropagation(); void toggleList(it, d, e.currentTarget as HTMLElement); } }, icon(on ? 'check' : 'plus'), t('hpList'));
+    const on = d.listed;
+    return h('button', { type: 'button', class: 'hp-link hp-list' + (on ? ' on' : ''), 'aria-pressed': String(on), onpointerdown: stop, onclick: (e: Event) => { e.stopPropagation(); void toggleList(it, d, e.currentTarget as HTMLElement); } }, icon(on ? 'check' : 'plus'), t('hpList'));
   };
   return h('div', { class: 'hp-body' }, crown,
     h('div', { class: 'hp-block' },
@@ -213,20 +212,13 @@ function go(resume: boolean): void {
   if (resume && r && o.item.kind === 'tv' && o.item.type !== 'movie' && r.season !== undefined) { void import('../router').then((m) => m.navigate(`/tv/series/${encodeURIComponent(o.item.id)}?s=${r.season}`)); return; }
   o.el.click();
 }
-/** «+ List»: the watchlist (TV and films), AniList's Planning (an anime, with an account), else «Add to collection». */
+/** «+ List»: in the library, or out of it (an anime on the account's list: asked about, views/libActions.ts). */
 async function toggleList(it: PreviewItem, d: PreviewData, btn: HTMLElement): Promise<void> {
   const { toast } = await import('./dom');
   const show = (on: boolean) => { d.listed = on; btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', String(on)); btn.querySelector('svg')?.replaceWith(icon(on ? 'check' : 'plus')); };
   if (it.kind === 'tv') { const lib = await import('../tv/library'); const on = lib.toggleWatchlist({ id: it.id, type: it.type ?? 'series', name: it.name, poster: it.poster, year: it.year, imdbRating: it.rating, genres: [] }); toast(on ? t('tvAddedWl') : t('tvRemovedWl')); show(on); return; }
-  const al = await import('../anilist');
-  if (al.linked()) {
-    try {
-      if (d.listed) { if (d.planning) { await al.remove(d.planning); d.planning = undefined; toast(t('cmPlanRemoved')); show(false); } return; }
-      const r = await al.saveOrQueue(Number(it.id), { status: 'PLANNING', progress: 0, score: 0 }, null); d.planning = r.entry.id; toast(r.sent ? t('apAddedPlanning') : t('cmQueued')); show(true);
-    } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
-    return;
-  }
-  closePreview('hard'); (await import('../views/libraryUi')).addToCollectionSheet(it);
+  const A = await import('../views/libActions'); if (d.listed) { closePreview('hard'); void A.removeAnime(it); return; }
+  void A.addAnime(it); show(true);
 }
 function draw(fresh: boolean): void {
   const o = open; if (!o) return;

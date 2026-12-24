@@ -89,6 +89,15 @@ pub fn newest(p: &Path) -> Option<SystemTime> {
     best
 }
 
+/// One work folder of the page's own (a sub-folder of «kurokawa-clip», as kt:writeTempBytes makes them) removed at once,
+/// whatever its age: the page says when it has done with it. Anything else — a file, a link, a folder elsewhere or
+/// deeper — is refused, so a wrong path never costs a file of the person's.
+pub fn drop_work(temp: &Path, dir: &Path) -> bool {
+    let named = dir.file_name().map(|n| dir.parent() == Some(temp.join("kurokawa-clip").as_path()) && n != "fonts").unwrap_or(false);
+    let real = std::fs::symlink_metadata(dir).map(|m| m.is_dir()).unwrap_or(false);
+    named && real && std::fs::remove_dir_all(dir).is_ok()
+}
+
 /// The bytes all the entries take.
 pub fn usage(list: &[PathBuf]) -> u64 {
     list.iter().map(|p| size_of(p)).sum()
@@ -118,6 +127,24 @@ pub fn sweep(list: &[PathBuf], now: SystemTime, min_age: Duration) -> (u64, usiz
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_work_folder_dropped_and_nothing_else() {
+        let r = root("drop");
+        let clip = r.join("kurokawa-clip");
+        for d in ["gif-1", "gif-2/deep", "fonts"] {
+            std::fs::create_dir_all(clip.join(d)).unwrap();
+        }
+        std::fs::write(clip.join("gif-1").join("p.jpg"), b"1").unwrap();
+        std::fs::write(clip.join("a.txt"), b"1").unwrap();
+        std::fs::create_dir_all(r.join("mine")).unwrap();
+        assert!(drop_work(&r, &clip.join("gif-1")) && !clip.join("gif-1").exists());
+        for no in [clip.join("gif-2").join("deep"), clip.join("fonts"), clip.join("a.txt"), clip.join(".."), clip.join("..").join("mine"), r.join("mine"), clip.clone(), r.clone(), clip.join("gone")] {
+            assert!(!drop_work(&r, &no), "{}", no.display());
+        }
+        assert!(r.join("mine").exists() && clip.join("gif-2").join("deep").exists() && clip.join("a.txt").exists());
+        let _ = std::fs::remove_dir_all(&r);
+    }
 
     fn root(tag: &str) -> PathBuf {
         let r = std::env::temp_dir().join(format!(

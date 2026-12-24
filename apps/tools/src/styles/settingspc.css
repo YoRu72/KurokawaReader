@@ -112,7 +112,7 @@ html .settings-view > .settings-body.kset-one > .card > h3 + p.hint { max-inline
 /* (Two buttons side by side — the connections' pick and «Speed test», the other app's two — one width.) */
 :is(html.pc .settings-view, .kset-view) .card .row > .row:has(> .speed-btn), :is(html.pc .settings-view, .kset-view) .app-actions { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; max-inline-size: 420px; }
 :is(html.pc .settings-view, .kset-view) .app-actions { flex: none; max-inline-size: none; }
-:is(html.pc .settings-view, .kset-view) .card .row > .row:has(> .speed-btn) > :is(.pick-btn, .btn) { min-width: 0; max-width: none; }
+:is(html.pc .settings-view, .kset-view) .card .row > .row:has(> .speed-btn) > :is(.pick-btn, .btn) { min-width: 0; max-width: none; margin-inline-start: 0; }
 /* (…each as wide as its words at least: the pair keeps its width and the hint beside it wraps — «Automatic» was cut to «Autom…».) */
 :is(html.pc .settings-view, .kset-view) .card .row > .row:has(> .speed-btn) { flex: none; grid-auto-columns: minmax(max-content, 1fr); }
 /* (Downloads → the folder layout among the rows: a hairline above and below as between rows, its heading a row's title,

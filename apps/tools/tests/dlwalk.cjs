@@ -176,6 +176,8 @@ function cardTasks(R, pc) {
     T('retrying', { state: 'downloading', done: 0, total: 0, retryAt: Date.now() + 8000, retryWhy: 'HTTP 503' }),
     T('netwait', { state: 'downloading', done: 1.2 * MB, retryAt: Date.now() + 4000, retryWhy: 'net' }),
     T('paused', { state: 'paused', done: 2.4 * MB }),
+    T('nonet', { state: 'downloading', done: 1.2 * MB, retryAt: Date.now() + 15000, retryWhy: 'offline' }),
+    T('oldtool', { kind: 'video', state: 'failed', done: 0, total: 0, error: 'ERROR: [youtube] abc: Unable to extract initial player response; please report this issue' }),
     T('held', { state: 'paused', heldBy: 'metered', done: 1 * MB }),
     T('done', { state: 'done', done: SIZE, doneAt: now0 }),
     T('expired', { state: 'failed', done: 2.4 * MB, error: pc ? 'The response status is not successful. status=403 (22)' : e('expired', 'HTTP 403').replace(/^.*$/, 'HTTP 403') }),
@@ -218,6 +220,7 @@ const FIXTURE = (o) => {
   }
   api.addListener = async (ev, fn) => { if (ev === 'tasksChanged') { const f = (ts) => fn({ tasks: ts }); subs.add(f); return { remove() { subs.delete(f); } }; } return { remove() {} }; };
   const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
+  plugin.screenStatus = async () => ({ battery: false }); plugin.screenPermission = async (o) => { window.__asked = o.what; };
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
 };
 const CARDS = () => [...document.querySelectorAll('.task-card')].map((c) => {
@@ -253,9 +256,11 @@ async function page(port, R) {
       ok(`[${tag}] ${id}: the reason in words («${reason.slice(0, 70)}»)`, reason.length > 3 && !raw.test(reason) && (lang !== 'ar' || /[\u0600-\u06ff]/.test(reason)), c.line);
       ok(`[${tag}] ${id}: the reason is seen whole (not cut off)`, !c.reasonCut, c.line);
       const labels = c.btns.map((b) => b.label).join(' | ');
-      const need = id === 'expired' ? /new link|رابط/i : id === 'folder' || id === 'full' ? /folder|مجلّد|مجلد/i : id === 'page' ? /browser|المتصفّح|try again|المحاولة/i : /try again|المحاولة/i;
+      const need = id === 'expired' ? /new link|رابط/i : id === 'folder' || id === 'full' ? /folder|مجلد/i : id === 'page' ? /browser|المتصفح|try again|المحاولة/i : /try again|المحاولة/i;
       ok(`[${tag}] ${id}: its next step is on the card («${labels}»)`, need.test(labels), labels);
     }
+    if (by.nonet) ok(`[${tag}] nonet: waiting for a network, no countdown that never ends`, !/\d:\d\d/.test(by.nonet.line) && /network|الشبكة/.test(by.nonet.line), by.nonet.line);
+    if (by.oldtool) ok(`[${tag}] oldtool: the site changed → «Update yt-dlp», said whole on the card`, /yt-dlp/.test(by.oldtool.line) && !by.oldtool.reasonCut && by.oldtool.btns.some((b) => /update yt-dlp|حدّث yt-dlp|تحديث yt-dlp/i.test(b.label)), by.oldtool);
     ok(`[${tag}] retrying: the reason and a countdown`, /\d:\d\d/.test(by.retrying?.line || '') && !/HTTP 503$/.test(by.retrying?.line || ''), by.retrying?.line);
     ok(`[${tag}] retrying/netwait: the countdown is seen whole`, !by.retrying?.reasonCut && !by.netwait?.reasonCut, [by.retrying?.line, by.netwait?.line]);
     ok(`[${tag}] netwait: no connection said, with a countdown`, /\d:\d\d/.test(by.netwait?.line || ''), by.netwait?.line);
@@ -343,6 +348,10 @@ async function page(port, R) {
     const c1 = (await p.evaluate(CARDS)).find((c) => c.id === 'q01');
     ok('[reload] the card back paused with its bytes (2.4 MB of 6 MB)', !!c1 && /Paused/.test(c1.line) && /2\.4 MB/.test(c1.line) && Math.abs(c1.bar - 0.4) < 0.01, c1);
     ok('[reload] the interrupted one offered back (recovery note)', await p.$eval('.recovery-note', (e) => !e.hidden && /Resume/.test(e.textContent)).catch(() => false));
+    ok('[reload] the note\'s icon beside its words, not over the page', await p.$eval('.recovery-note', (e) => { const i = e.querySelector('svg').getBoundingClientRect(), w = e.querySelector('.grow').getBoundingClientRect(); return i.width <= 24 && w.top < i.bottom; }).catch(() => false));
+    const lim = await p.$eval('.recovery-more button', (e) => { const r = e.getBoundingClientRect(); e.click(); return { h: r.height, asked: window.__asked }; }).catch(() => null);
+    ok('[reload] the phone limits the battery: said, its page one tap away (48 px)', lim && lim.asked === 'battery' && lim.h >= 48, lim);
+    await p.setViewportSize({ width: 412, height: 915 }); await sleep(300); await p.screenshot({ path: path.join(SHOTS, 'recovery-battery-en.png') }); await p.setViewportSize(W.phone);
     // (Back online: those that failed for want of a connection go on by themselves.)
     await p.evaluate(() => { for (const x of window.__tasks.slice(3, 6)) { x.state = 'failed'; x.error = 'Unable to resolve host "example.invalid": No address associated with hostname'; } window.__tasks[6].state = 'failed'; window.__tasks[6].error = 'HTTP 404'; window.__push(); });
     await ctx.setOffline(true); await sleep(300); await ctx.setOffline(false); await sleep(1200);

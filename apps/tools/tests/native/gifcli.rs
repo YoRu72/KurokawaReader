@@ -1,8 +1,8 @@
-// The app's GIF encoder (desktop-tauri/src-tauri/src/gifenc.rs) as a small command, for tests/gifenc.cjs only — the
+// The app's GIF encoder (core/kt-core/src/gifenc.rs) as a small command, for tests/gifenc.cjs only — the
 // same code the PC shell runs (vtgif.rs), fed raw RGBA frames on stdin:
 //   gifcli <width> <height> <fps> <smaller|balanced|best> <loops|once> <out.gif> [motion lossy fast]  < frames.rgba
 // It prints one JSON line: frames in and out, palettes, bytes, delays, milliseconds.
-#[path = "../../desktop-tauri/src-tauri/src/gifenc.rs"]
+#[path = "../../core/kt-core/src/gifenc.rs"]
 mod gifenc;
 
 fn main() {

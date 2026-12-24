@@ -2,7 +2,8 @@
 // API for a book's page and files. Free to read, no key; the files come straight from the archive.
 import { fetchJson, fetchBytes } from './http';
 import { SourceError, type Source, type SourceFilter, type SourcePage, type SourceBook, type SourceDetails, type SourceTag, type SourceFile } from './types';
-import { getLang, t } from '../i18n';
+import { dateLocale, getLang, listSep, t } from '../i18n';
+import { langNameOf } from '../booklang';
 
 const API = (typeof localStorage !== 'undefined' && localStorage.getItem('kr.archive.base')) || 'https://archive.org';
 const FIELDS = ['identifier', 'title', 'creator', 'year', 'language', 'subject', 'downloads', 'mediatype', 'collection', 'description', 'publicdate', 'format'];
@@ -10,25 +11,29 @@ const FIELDS = ['identifier', 'title', 'creator', 'year', 'language', 'subject',
 const ar = () => getLang() === 'ar';
 const L = (en: string, arabic: string) => (ar() ? arabic : en);
 const LANGUAGES: [string, string][] = [
-  ['', L('Any', 'أي لغة')], ['Arabic', 'العربية'], ['English', 'English'], ['French', 'Français'], ['Spanish', 'Español'], ['German', 'Deutsch'], ['Italian', 'Italiano'],
+  ['', ''], ['Arabic', 'العربية'], ['English', 'English'], ['French', 'Français'], ['Spanish', 'Español'], ['German', 'Deutsch'], ['Italian', 'Italiano'],
   ['Portuguese', 'Português'], ['Russian', 'Русский'], ['Turkish', 'Türkçe'], ['Persian', 'فارسی'], ['Urdu', 'اردو'], ['Indonesian', 'Bahasa Indonesia'], ['Malay', 'Bahasa Melayu'],
   ['Hindi', 'हिन्दी'], ['Bengali', 'বাংলা'], ['Chinese', '中文'], ['Japanese', '日本語'], ['Korean', '한국어'], ['Latin', 'Latina'], ['Greek', 'Ελληνικά'], ['Dutch', 'Nederlands'], ['Swedish', 'Svenska'], ['Polish', 'Polski'],
 ];
 /** Collections anyone may fetch from (the lending library's books cannot be downloaded). */
-const SHELVES: SourceTag[] = [
-  { id: 'texts', label: 'All texts' },
-  { id: 'opensource', label: 'Community texts' },
-  { id: 'gutenberg', label: 'Project Gutenberg' },
-  { id: 'americana', label: 'American libraries' },
-  { id: 'europeanlibraries', label: 'European libraries' },
-  { id: 'universallibrary', label: 'Universal Library (Million Books)' },
-  { id: 'cdl', label: 'California Digital Library' },
-  { id: 'toronto', label: 'Canadian libraries' },
-  { id: 'biodiversity', label: 'Biodiversity Heritage Library' },
-  { id: 'comics', label: 'Comics' },
-  { id: 'audio_bookspoetry', label: 'Audiobooks & poetry (audio)' },
-  { id: 'librivoxaudio', label: 'LibriVox (audio)' },
+const SHELVES: [id: string, en: string, ar: string][] = [
+  ['texts', 'All texts', 'كل النصوص'],
+  ['opensource', 'Community texts', 'نصوص رفعها المستخدمون'],
+  ['gutenberg', 'Project Gutenberg', 'مشروع غوتنبرغ'],
+  ['americana', 'American libraries', 'المكتبات الأمريكية'],
+  ['europeanlibraries', 'European libraries', 'المكتبات الأوروبية'],
+  ['universallibrary', 'Universal Library (Million Books)', 'المكتبة العالمية (مليون كتاب)'],
+  ['cdl', 'California Digital Library', 'مكتبة كاليفورنيا الرقمية'],
+  ['toronto', 'Canadian libraries', 'المكتبات الكندية'],
+  ['biodiversity', 'Biodiversity Heritage Library', 'مكتبة تراث التنوع الحيوي'],
+  ['comics', 'Comics', 'قصص مصورة'],
+  ['audio_bookspoetry', 'Audiobooks & poetry (audio)', 'كتب مسموعة وشعر (صوت)'],
+  ['librivoxaudio', 'LibriVox (audio)', 'LibriVox (صوت)'],
 ];
+/** A collection's name; one not among the shelves, by the archive's own id for it. */
+const shelfName = (id: string): string => { const s = SHELVES.find(([x]) => x === id); return s ? L(s[1], s[2]) : id; };
+/** A format's name as shown: the few that are words («Text», «audio») in Arabic too. */
+const formatName = (label: string): string => (ar() ? label.replace(/^Text$/, 'نص').replace('(audiobook)', '(كتاب مسموع)').replace('(audio)', '(صوت)') : label);
 // Formats as archive.org names them, with what they are to the reader.
 const FORMATS: [RegExp, string, string, string][] = [
   [/^Text PDF$/, 'PDF', 'pdf', 'application/pdf'], [/^EPUB$/, 'EPUB', 'epub', 'application/epub+zip'], [/^DjVu$/, 'DjVu', 'djvu', 'image/vnd.djvu'],
@@ -73,7 +78,7 @@ const ORDER = ['epub', 'pdf', 'djvu', 'mobi', 'cbz', 'cbr', 'fb2', 'docx', 'rtf'
 function readableFormats(names: string[]): string[] {
   const exts = new Map<string, string>();
   for (const n of names) { const fmt = FORMATS.find(([re]) => re.test(n)); if (fmt && !exts.has(fmt[2])) exts.set(fmt[2], fmt[1]); }
-  return [...exts.entries()].sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0])).map(([, label]) => label);
+  return [...exts.entries()].sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0])).map(([, label]) => formatName(label));
 }
 
 export const archiveSource: Source = {
@@ -81,17 +86,17 @@ export const archiveSource: Source = {
   name: 'Internet Archive',
   lang: 'en',
   site: 'https://archive.org',
-  get description() { return L('Millions of free books, texts and audiobooks: public domain works, community uploads and library scans. Fetch a book as PDF, EPUB, DjVu, Kindle or text.', 'ملايين الكتب والنصوص والكتب المسموعة المجانية: أعمال في الملك العام، ومرفوعات الناس، ومسوحات المكتبات. يُجلب الكتاب بصيغة PDF أو EPUB أو DjVu أو Kindle أو نصًّا.'); },
+  get description() { return L('Millions of free books, texts and audiobooks: public domain works, community uploads and library scans. Fetch a book as PDF, EPUB, DjVu, Kindle or text.', 'ملايين الكتب والنصوص والكتب المسموعة المجانية: أعمال في الملكية العامة، وملفات رفعها المستخدمون، ونسخ ممسوحة من المكتبات. يمكن تنزيل الكتاب بصيغة PDF أو EPUB أو DjVu أو Kindle أو كنص.'); },
   filters: (): SourceFilter[] => [
-    { id: 'sort', label: L('Sort', 'الترتيب'), kind: 'sort', value: 'downloads desc', options: [['downloads desc', L('Most downloaded', 'الأكثر تحميلًا')], ['', L('Relevance', 'الأقرب إلى البحث')], ['publicdate desc', L('Newest added', 'أحدث ما أُضيف')], ['year desc', L('Newest', 'الأحدث')], ['year asc', L('Oldest', 'الأقدم')], ['titleSorter asc', L('Title A–Z', 'العنوان')], ['week desc', L('Popular this week', 'رائج هذا الأسبوع')]].map(([value, label]) => ({ value, label })) },
+    { id: 'sort', label: L('Sort', 'الترتيب'), kind: 'sort', value: 'downloads desc', options: [['downloads desc', L('Most downloaded', 'الأكثر تنزيلًا')], ['', L('Relevance', 'الأقرب إلى البحث')], ['publicdate desc', L('Newest added', 'المضاف حديثًا')], ['year desc', L('Newest', 'الأحدث')], ['year asc', L('Oldest', 'الأقدم')], ['titleSorter asc', L('Title A–Z', 'العنوان')], ['week desc', L('Popular this week', 'الرائج هذا الأسبوع')]].map(([value, label]) => ({ value, label })) },
     { id: 'media', label: L('Kind', 'النوع'), kind: 'select', value: 'texts', options: [['texts', L('Books & texts', 'كتب ونصوص')], ['audio', L('Audiobooks & audio', 'كتب مسموعة وصوتيات')], ['', L('Anything', 'كل شيء')]].map(([value, label]) => ({ value, label })) },
-    { id: 'language', label: L('Language', 'اللغة'), kind: 'select', value: '', options: LANGUAGES.map(([value, label]) => ({ value, label })) },
+    { id: 'language', label: L('Language', 'اللغة'), kind: 'select', value: '', options: LANGUAGES.map(([value, label]) => ({ value, label: value ? label : L('Any', 'أي لغة') })) },
     { id: 'in', label: L('Search in', 'البحث في'), kind: 'select', value: 'any', options: [['any', L('Anywhere', 'كل الحقول')], ['title', L('Title', 'العنوان')], ['creator', L('Author', 'المؤلف')], ['subject', L('Subject', 'الموضوع')], ['text', L('Full text', 'النص الكامل')]].map(([value, label]) => ({ value, label })) },
     { id: 'from', label: L('Year from', 'من سنة'), kind: 'text', value: '', placeholder: '1800' },
     { id: 'to', label: L('Year to', 'إلى سنة'), kind: 'text', value: '', placeholder: '1950' },
-    { id: 'free', label: L('Downloadable only (no lending-library books)', 'ما يمكن تنزيله فقط (دون كتب الإعارة)'), kind: 'toggle', value: true },
+    { id: 'free', label: L('Downloadable only (no lending-library books)', 'القابل للتنزيل فقط (دون كتب الإعارة)'), kind: 'toggle', value: true },
   ],
-  shelves: async () => SHELVES.map((s) => (s.id === 'texts' ? { ...s, label: L('All texts', 'كل النصوص') } : s)),
+  shelves: async (): Promise<SourceTag[]> => SHELVES.map(([id]) => ({ id, label: shelfName(id) })),
   async browse(q, f, page, shelf): Promise<SourcePage> {
     const parts: string[] = [];
     const text = q.trim();
@@ -118,7 +123,7 @@ export const archiveSource: Source = {
     if (!Array.isArray(j?.response?.docs)) throw new SourceError(t('archiveBadAnswer'), 'parse');
     const docs = j.response?.docs ?? [];
     const items: SourceBook[] = docs.map((d) => ({
-      id: d.identifier, title: first(d.title) || d.identifier, author: list(d.creator).slice(0, 2).join(', ') || undefined,
+      id: d.identifier, title: first(d.title) || d.identifier, author: list(d.creator).slice(0, 2).join(listSep()) || undefined,
       cover: `${API}/services/img/${encodeURIComponent(d.identifier)}`, lang: first(d.language) || undefined, year: first(d.year) || undefined,
       badge: d.downloads ? shortCount(d.downloads) : undefined, description: typeof d.description === 'string' ? plain(d.description).slice(0, 300) : undefined,
       // (What it can be fetched in; a lending-library book in nothing.)
@@ -129,7 +134,7 @@ export const archiveSource: Source = {
     for (const d of docs) for (const s of list(d.subject)) { const k = s.trim(); if (k && k.length < 40) counts.set(k, (counts.get(k) ?? 0) + 1); }
     const tags = [...counts].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([label, count]) => ({ id: label, label, count }));
     const total = j.response?.numFound ?? 0;
-    return { items, hasMore: page * 40 < total, tags, title: shelf ? SHELVES.find((s) => s.id === shelf)?.label : undefined };
+    return { items, hasMore: page * 40 < total, tags, title: shelf ? shelfName(shelf) : undefined };
   },
   async details(id): Promise<SourceDetails> {
     const j = await archiveJson<MetaResponse>(`${API}/metadata/${encodeURIComponent(id)}`);
@@ -146,7 +151,7 @@ export const archiveSource: Source = {
       if (!f || typeof f.name !== 'string') continue;
       const fmt = formatOf(f);
       if (!fmt) continue;
-      const file: SourceFile = { id: f.name, label: fmt[1], ext: fmt[2], mime: fmt[3], size: f.size ? Number(f.size) : undefined, url: `${API}/download/${encodeURIComponent(id)}/${encodeURIComponent(f.name).replace(/%2F/g, '/')}` };
+      const file: SourceFile = { id: f.name, label: formatName(fmt[1]), ext: fmt[2], mime: fmt[3], size: f.size ? Number(f.size) : undefined, url: `${API}/download/${encodeURIComponent(id)}/${encodeURIComponent(f.name).replace(/%2F/g, '/')}` };
       const derivative = f.source === 'derivative' || /_text\.pdf$|_bw\.pdf$|_sample\.|_preview\./i.test(f.name);
       const weak = !fmt[0].test(f.format ?? '') || /^(Grayscale|Image Container) PDF$/.test(f.format ?? '');
       let g = byExt.get(fmt[2]); if (!g) { g = { orig: [], deriv: [], weak: [] }; byExt.set(fmt[2], g); }
@@ -166,10 +171,10 @@ export const archiveSource: Source = {
     }
     const subjects = list(m.subject).map((s) => s.trim()).filter(Boolean);
     const meta: { label: string; value: string }[] = [];
-    for (const [k, label] of [['publisher', L('Publisher', 'الناشر')], ['date', L('Date', 'التاريخ')], ['language', L('Language', 'اللغة')], ['contributor', L('Contributor', 'المساهم')], ['isbn', 'ISBN'], ['source', L('Source', 'المصدر')], ['collection', L('Collections', 'المجموعات')]] as const) { const v = list(m[k]).join(', '); if (v) meta.push({ label, value: v }); }
+    for (const [k, label] of [['publisher', L('Publisher', 'الناشر')], ['date', L('Date', 'التاريخ')], ['language', L('Language', 'اللغة')], ['contributor', L('Contributor', 'المساهم')], ['isbn', 'ISBN'], ['source', L('Source', 'المصدر')], ['collection', L('Collections', 'المجموعات')]] as const) { const v = list(m[k]).map((x) => (k === 'language' ? langNameOf(x, getLang()) : k === 'collection' ? shelfName(x) : x)).join(listSep()); if (v) meta.push({ label, value: v }); }
     const restricted = String(first(m['access-restricted-item'])) === 'true' || list(m.collection).includes('inlibrary');
     return {
-      id, title: first(m.title) || id, author: list(m.creator).join(', ') || undefined, cover: `${API}/services/img/${encodeURIComponent(id)}`,
+      id, title: first(m.title) || id, author: list(m.creator).join(listSep()) || undefined, cover: `${API}/services/img/${encodeURIComponent(id)}`,
       lang: first(m.language) || undefined, year: first(m.year) || first(m.date)?.slice(0, 4) || undefined,
       description: typeof m.description === 'string' ? plain(m.description) : list(m.description).map(plain).join('\n'),
       tags: subjects.map((s) => ({ id: s, label: s })), files: restricted ? [] : kept, meta, url: `${API}/details/${encodeURIComponent(id)}`,
@@ -184,4 +189,5 @@ export const archiveSource: Source = {
   },
 };
 
-function shortCount(n: number): string { return n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n); }
+/** 120K, «120 ألف»: a count short enough for a cover's corner, as the interface's language writes it. */
+function shortCount(n: number): string { return new Intl.NumberFormat(dateLocale(), { notation: 'compact', maximumFractionDigits: n >= 1e6 ? 1 : 0 }).format(n); }

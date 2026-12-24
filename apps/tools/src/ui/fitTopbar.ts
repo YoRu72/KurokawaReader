@@ -16,6 +16,8 @@ const wordsWidth = (word: HTMLElement): number => {
 // between layouts, and a frame could show the title after the buttons, on the far side.)
 const fit = (bar: HTMLElement) => {
   const title = bar.querySelector<HTMLElement>(':scope > .title'); if (!title) return;
+  // (A page whose own head says the name whole: the bar repeats it on its one line, cut there — no second line kept free.)
+  if (title.classList.contains('echo')) return;
   const word = title.querySelector<HTMLElement>(':scope > span, :scope > bdi') ?? title;
   const bs = getComputedStyle(bar); const gap = parseFloat(bs.columnGap) || 0;
   let others = 0; let n = 0;

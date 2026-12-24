@@ -1,15 +1,15 @@
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
-import { h, icon, iconButton, toast, clear, openSheet, pickButton } from '../ui/dom';
+import { h, icon, iconButton, toast, clear, openSheet, pickButton, confirmSheet } from '../ui/dom';
 import { isPc, uiSize, setUiSize, UI_SIZES } from '../ui/pcshell';
 import { vocab, vocabSheet, onVocabChange } from '../ui/vocab';
-import { t, formatBytes, getLangPref, setLangPref, getDirPref, setDirPref, type LangPref, type DirPref, LANGS, systemLang, localDigits, getLang, countBooks, countChapters, countNovels, countHours } from '../i18n';
+import { t, formatBytes, getLangPref, setLangPref, getDirPref, setDirPref, type LangPref, type DirPref, LANGS, systemLang, relabel, localDigits, getLang, countBooks, countChapters, countNovels, countHours, formatPercent, listSep } from '../i18n';
 import { navigate, back } from '../router';
 import { onBack } from '../ui/backstack';
 import { db } from '../db';
 import { renderOptions } from '../ui/options';
 import { colorField } from '../ui/colorpicker';
 import { getSettings, updateSettings, applyOrientation, isDefault, resetSetting, type VisualSettings, type UiMode, type Accent, type Orientation } from '../settings';
-import { listFonts, listSystemFonts, canListSystemFonts, addFontFromFile, addFontFromUrl, removeFont, setFontScript, type FontScript } from '../fonts';
+import { fontsSync, listFonts, listSystemFonts, canListSystemFonts, addFontFromFile, addFontFromUrl } from '../fonts';
 import { renderUpdateCard, APP_VERSION } from '../updates';
 import { canSetAppName, setAppName, appIconWay, appIconNow, setAppIcon, appIconHint } from '../native';
 import { decksCard } from '../ui/decks';
@@ -20,6 +20,9 @@ import { offerOptionsUndo, stepCount, onApplied } from '../ui/optionsundo';
 import { pairField, licencesSheet } from '../readertheme/field';
 
 declare global { interface Window { __krInstallPrompt?: { prompt(): Promise<void> } } }
+
+/** A search typed, kept while the page is drawn anew in the same language (digits, units or direction chosen in what it found). */
+let typed: { q: string; lang: string; open: Set<string> | null } | null = null;
 
 export function settingsView(): HTMLElement {
   const body = h('div', { class: 'settings-body' });
@@ -33,12 +36,12 @@ export function settingsView(): HTMLElement {
   const dirs: [DirPref, string][] = [['auto', t('dirAuto')], ['ltr', t('dirLtr')], ['rtl', t('dirRtl')]];
   body.append(h('section', { class: 'card' }, h('h3', null, t('language')),
     // A list rather than a row of buttons: it grows as interface languages are added.
-    pickButton<LangPref>(t('language'), langs.map(([id, label]): [LangPref, string] => [id, label]), getLangPref(), (id) => { setLangPref(id); navigate('/settings', true); }, t('close')),
+    pickButton<LangPref>(t('language'), langs.map(([id, label]): [LangPref, string] => [id, label]), getLangPref(), (id) => { setLangPref(id); }, t('close')),
     ...(canSetAppName() ? [h('div', { class: 'field' }, resettable(t('appNameOnDevice'), 'appName', () => { void setAppName('auto'); renderAppearance(); }), pickButton<VisualSettings['appName']>(t('appNameOnDevice'), [['auto', t('appNameAuto')], ['en', 'KurokawaReader'], ['ar', 'قارئ كروكاوا'], ['ja', '黒川リーダー'], ['zh', '黑川阅读器'], ['ko', '쿠로카와 리더']], getSettings().appName, (v) => { updateSettings({ appName: v }); void setAppName(v); toast(t('appNameChanged')); }, t('close')), h('span', { class: 'hint' }, t('appNameHint')))] : []),
-    h('div', { class: 'field' }, h('span', { class: 'label' }, t('direction')), h('div', { class: 'segmented' }, ...dirs.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getDirPref() === id), onclick: () => { setDirPref(id); navigate('/settings', true); } }, label)))),
+    h('div', { class: 'field' }, h('span', { class: 'label' }, t('direction')), h('div', { class: 'segmented' }, ...dirs.map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getDirPref() === id), onclick: () => { setDirPref(id); } }, label)))),
     ...(getLang() === 'ar' ? [
-      h('div', { class: 'field' }, h('span', { class: 'label' }, t('digitsPref')), h('div', { class: 'segmented' }, ...([['auto', t('digitsAuto')], ['western', '123'], ['eastern', '١٢٣']] as ['auto' | 'western' | 'eastern', string][]).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getSettings().arDigits === id), onclick: () => { updateSettings({ arDigits: id }); navigate('/settings', true); } }, label)))),
-      h('div', { class: 'field' }, h('span', { class: 'label' }, t('sizeUnitsPref')), h('div', { class: 'segmented' }, ...([['latin', 'KB · MB · GB'], ['arabic', 'كيلوبايت · ميغابايت']] as ['latin' | 'arabic', string][]).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getSettings().sizeUnits === id), onclick: () => { updateSettings({ sizeUnits: id }); navigate('/settings', true); } }, label)))),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, t('digitsPref')), h('div', { class: 'segmented' }, ...([['auto', t('digitsAuto')], ['western', '123'], ['eastern', '١٢٣']] as ['auto' | 'western' | 'eastern', string][]).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getSettings().arDigits === id), onclick: () => { updateSettings({ arDigits: id }); relabel(); } }, label)))),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, t('sizeUnitsPref')), h('div', { class: 'segmented' }, ...([['latin', 'KB · MB · GB'], ['arabic', 'كيلوبايت · ميغابايت']] as ['latin' | 'arabic', string][]).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getSettings().sizeUnits === id), onclick: () => { updateSettings({ sizeUnits: id }); relabel(); } }, label)))),
     ] : [])));
 
   // Appearance: interface mode, accent, orientation
@@ -51,13 +54,13 @@ export function settingsView(): HTMLElement {
     const orients: [Orientation, string][] = [['auto', t('orientationAuto')], ['portrait', t('orientationPortrait')], ['landscape', t('orientationLandscape')]];
     // (On a computer: the interface's size — everything but an open book. The desktop app's window zooms; a web page
     // has no way to, so it is not offered there.)
-    const sizeField = isPc() && fits('desktopApp') ? h('div', { class: 'field' }, h('label', null, t('uiSize')), h('div', { class: 'segmented' }, ...UI_SIZES.map((v) => h('button', { type: 'button', 'aria-pressed': String(Math.abs(uiSize() - v) < 0.01), onclick: () => { setUiSize(v); renderAppearance(); } }, `${localDigits(Math.round(v * 100))}%`))), h('p', { class: 'hint' }, t('uiSizeHint'))) : null;
+    const sizeField = isPc() && fits('desktopApp') ? h('div', { class: 'field' }, h('label', null, t('uiSize')), h('div', { class: 'segmented' }, ...UI_SIZES.map((v) => h('button', { type: 'button', 'aria-pressed': String(Math.abs(uiSize() - v) < 0.01), onclick: () => { setUiSize(v); renderAppearance(); } }, formatPercent(Math.round(v * 100))))), h('p', { class: 'hint' }, t('uiSizeHint'))) : null;
     // (The window's title bar: offered where the shell draws it itself — src/platform.ts's `windowBar`, the Tauri
     // shell —; the app's own (default) or the system's frame, made at once on Windows and Linux, on a Mac at the next
     // start; the app's own transparent or not, its name shown or not. ui/winbar.ts.)
     const barSwitch = (label: string, on: boolean, set: (v: boolean) => void, cls: string, hint?: string): HTMLElement => {
       const c = h('input', { type: 'checkbox', class: cls, onchange: () => set(c.checked) }) as HTMLInputElement; c.checked = on;
-      return h('div', { class: 'field' }, h('span', { class: 'label' }, label), h('label', { class: 'switch', title: label }, c, h('i')), hint ? h('p', { class: 'hint' }, hint) : null);
+      return h('label', { class: 'row', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' } }, h('span', null, label, hint ? h('small', { class: 'src', style: { display: 'block' } }, hint) : null), h('span', { class: 'switch' }, c, h('i')));
     };
     const waits = (): boolean => document.documentElement.classList.contains('wb-mac') || /Mac/.test(navigator.platform) || winBarWaits();
     const titleBarFields: HTMLElement[] = only('windowBar',
@@ -90,7 +93,7 @@ export function settingsView(): HTMLElement {
       h('div', { class: 'field' }, resettable(t('calendarKind'), 'calendar', () => { renderAppearance(); }), h('div', { class: 'segmented' }, ...([['gregory', t('calGregory')], ['hijri', t('calHijri')], ['both', t('calBoth')]] as ['gregory' | 'hijri' | 'both', string][]).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(cur.calendar === id), onclick: () => { updateSettings({ calendar: id }); renderAppearance(); } }, label)))),
       h('label', { class: 'row', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' } }, h('span', null, t('openLastOnLaunch')), (() => { const c = h('input', { type: 'checkbox', checked: cur.openLastOnLaunch, onchange: () => updateSettings({ openLastOnLaunch: c.checked }) }) as HTMLInputElement; return c; })()),
       ...only('android', h('label', { class: 'row', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' } }, h('span', null, t('doubleBackExit')), (() => { const c = h('input', { type: 'checkbox', checked: !!cur.doubleBackExit, onchange: () => updateSettings({ doubleBackExit: c.checked }) }) as HTMLInputElement; return c; })())),
-      h('div', { class: 'row', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' } }, h('span', null, t('searchEngine')), pickButton(t('searchEngine'), [['duckduckgo', 'DuckDuckGo'], ['google', 'Google'], ['bing', 'Bing'], ['wikipedia', 'Wikipedia'], ['yandex', 'Yandex'], ['baidu', 'Baidu']], cur.searchEngine ?? 'duckduckgo', (v) => updateSettings({ searchEngine: v as VisualSettings['searchEngine'] }), t('close'))),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, t('searchEngine')), pickButton(t('searchEngine'), [['duckduckgo', 'DuckDuckGo'], ['google', 'Google'], ['bing', 'Bing'], ['wikipedia', 'Wikipedia'], ['yandex', 'Yandex'], ['baidu', 'Baidu']], cur.searchEngine ?? 'duckduckgo', (v) => updateSettings({ searchEngine: v as VisualSettings['searchEngine'] }), t('close'))),
     ];
     appearance.append(...parts.filter((x): x is HTMLElement => x !== null));
   };
@@ -112,23 +115,24 @@ export function settingsView(): HTMLElement {
   });
   const renderFonts = async () => {
     Array.from(fontsCard.children).forEach((c) => { if (!c.matches('h3.card-title')) c.remove(); });
-    const fonts = await listFonts();
-    const url = h('input', { type: 'text', placeholder: t('fontUrlPlaceholder'), style: { flex: '1' }, dir: 'ltr' }) as HTMLInputElement;
+    await listFonts(); const fonts = fontsSync();
+    const url = h('input', { type: 'text', placeholder: t('fontUrlPlaceholder'), style: { flex: '1 1 180px', minWidth: '0' }, dir: 'ltr' }) as HTMLInputElement;
     if (!fontsCard.querySelector('h3.card-title')) fontsCard.prepend(h('h3', null, t('fonts')));
     fontsCard.append(h('p', null, t('fontsBody')),
-      h('p', { class: 'sample' }, 'The quick brown fox jumps over the lazy dog — Merriweather carries the Latin text.'),
+      h('p', { class: 'sample', dir: 'auto', style: { fontFamily: "'Literata', var(--font-read)" } }, 'The quick brown fox jumps over the lazy dog.'),
       h('p', { class: 'sample ar' }, 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ — خطُّ عثمان طه للنصِّ العربيِّ، وسلطانُ للواجهة.'),
       h('h3', null, t('customFonts')), h('p', null, t('customFontsBody')),
-      h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
-        h('button', { class: 'btn small', onclick: () => fileInput.click() }, icon('import'), t('addFontFile')), fileInput,
-        h('button', { class: 'btn small', onclick: () => fontSitesSheet() }, icon('external'), t('browseFonts')),
-        canListSystemFonts() ? h('button', { class: 'btn small', onclick: () => void systemFontsSheet() }, icon('type'), t('systemFontsPick')) : null),
-      h('form', { style: { display: 'flex', gap: '8px' }, onsubmit: async (e: Event) => { e.preventDefault(); if (!url.value.trim()) return; try { const font = await addFontFromUrl(url.value.trim()); toast(t('fontAdded', { name: font.name })); url.value = ''; void renderFonts(); } catch (err) { toast(navigator.onLine ? String((err as Error).message ?? err) : t('offlineService'), 'error', 4000); } } }, url, h('button', { class: 'btn small tonal', type: 'submit' }, icon('download'), t('addFontUrl'))),
-      fonts.length ? h('ul', { class: 'plain-list' }, ...fonts.map((f) => h('li', null,
-        h('span', { style: { flex: '1', fontFamily: `'${f.family}'`, fontSize: '18px', padding: '8px 10px' }, dir: 'auto' }, f.name, h('span', { class: 'meta' }, formatBytes(f.size))),
-        h('div', { class: 'segmented', style: { flex: '0 0 auto' } }, ...(['latin', 'arabic', 'cjk'] as FontScript[]).map((sc) => h('button', { type: 'button', style: { height: '34px', padding: '0 10px' }, 'aria-pressed': String(f.script === sc), onclick: async () => { await setFontScript(f.id, sc); void renderFonts(); } }, sc === 'latin' ? t('fontForLatin') : sc === 'arabic' ? t('fontForArabic') : t('fontForCjk')))),
-        h('button', { type: 'button', class: 'del', 'aria-label': t('delete'), onclick: async () => { await removeFont(f.id); toast(t('fontRemoved')); void renderFonts(); } }, icon('trash'))))) : h('p', { style: { fontSize: '13px' } }, t('noCustomFonts')));
+      fileInput, h('div', { class: 'actions-row font-find' }, h('button', { class: 'btn primary small', 'data-act': 'find-font', onclick: () => openFonts('find') }, icon('search'), t('ffFindFont'))),
+      h('div', { class: 'actions-row eq' },
+        fonts.length ? h('button', { class: 'btn tonal small', 'data-act': 'my-fonts', onclick: () => openFonts('mine') }, icon('type'), `${t('ffMine')} · ${localDigits(fonts.length)}`) : null,
+        h('button', { class: 'btn tonal small', onclick: () => fileInput.click() }, icon('import'), t('addFontFile')),
+        h('button', { class: 'btn tonal small', onclick: () => fontSitesSheet() }, icon('external'), t('ffSites')),
+        canListSystemFonts() ? h('button', { class: 'btn tonal small', onclick: () => void systemFontsSheet() }, icon('type'), t('systemFontsPick')) : null),
+      h('form', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }, onsubmit: async (e: Event) => { e.preventDefault(); if (!url.value.trim()) return; try { const font = await addFontFromUrl(url.value.trim()); toast(t('fontAdded', { name: font.name })); url.value = ''; void renderFonts(); } catch (err) { toast(navigator.onLine ? String((err as Error).message ?? err) : t('offlineService'), 'error', 4000); } } }, url, h('button', { class: 'btn small tonal', type: 'submit' }, icon('download'), t('addFontUrl'))),
+      ...(fonts.length ? [] : [h('p', { style: { fontSize: '13px' } }, t('noCustomFonts'))]));
   };
+  // (Found by name, tried and managed in their own sheet: src/fontfind.)
+  const openFonts = (tab: 'find' | 'mine') => void import('../fontfind/sheet').then((m) => m.fontSheet(tab, { onClose: () => void renderFonts() }));
   void renderFonts();
   body.append(fontsCard);
 
@@ -138,7 +142,7 @@ export function settingsView(): HTMLElement {
     sh.body.append(h('p', { class: 'src' }, t('browseFontsBody')));
     const site = (name: string, url: string) => h('li', null, h('a', { class: 'plain-link', href: url, target: '_blank', rel: 'noopener' }, icon('external'), name));
     sh.body.append(h('ul', { class: 'plain-list' },
-      site('Google Fonts — Arabic', 'https://fonts.google.com/?subset=arabic'),
+      site(`Google Fonts — ${t('fontForArabic')}`, 'https://fonts.google.com/?subset=arabic'),
       site('Google Fonts', 'https://fonts.google.com/'),
       site('Font Squirrel', 'https://www.fontsquirrel.com/'),
       site('Fontsource', 'https://fontsource.org/'),
@@ -150,17 +154,20 @@ export function settingsView(): HTMLElement {
     const sh = openSheet(t('systemFontsPick'), t('close'));
     sh.body.style.fontFamily = 'var(--font-ui)';
     sh.body.append(h('p', { class: 'src' }, t('systemFontsBody')));
-    const list = h('div', { class: 'dest-list', style: { maxHeight: '50vh', overflowY: 'auto' } });
-    const search = h('input', { type: 'search', placeholder: t('searchLibrary'), style: { width: '100%', marginBottom: '8px' } }) as HTMLInputElement;
+    const list = h('div', { class: 'dest-list' });
+    const search = h('input', { type: 'search', placeholder: t('search'), 'aria-label': t('search'), style: { width: '100%', marginBottom: '8px' } }) as HTMLInputElement;
+    list.append(h('p', { class: 'src' }, t('loading')));
     sh.body.append(search, list);
-    const fonts = await listSystemFonts();
-    if (!fonts.length) { list.append(h('p', { class: 'src' }, t('notSupportedHere'))); return; }
+    const fonts = await listSystemFonts().catch(() => []);
+    if (!fonts.length) { search.remove(); list.replaceChildren(h('p', { class: 'src' }, t('notSupportedHere'))); return; }
     const render = () => {
       const q = search.value.trim().toLowerCase();
       const chosen = new Set(getSettings().systemFonts);
-      list.replaceChildren(...fonts.filter((f) => !q || f.family.toLowerCase().includes(q)).slice(0, 400).map((f) => h('label', { class: 'dest-row' + (chosen.has(f.family) ? ' on' : '') },
-        h('input', { type: 'checkbox', checked: chosen.has(f.family), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; const next = new Set(getSettings().systemFonts); if (on) next.add(f.family); else next.delete(f.family); updateSettings({ systemFonts: [...next] }); render(); } }),
-        icon('type'), h('span', { class: 'name', style: { fontFamily: `'${f.family}'`, fontSize: '17px' } }, f.family))));
+      const hits = fonts.filter((f) => !q || f.family.toLowerCase().includes(q)).slice(0, 400);
+      if (!hits.length) { list.replaceChildren(h('p', { class: 'src' }, t('noResults'))); return; }
+      list.replaceChildren(...hits.map((f) => h('label', { class: 'check-row' },
+        h('input', { type: 'checkbox', checked: chosen.has(f.family), onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; const next = new Set(getSettings().systemFonts); if (on) next.add(f.family); else next.delete(f.family); updateSettings({ systemFonts: [...next] }); } }),
+        h('span', { class: 'name', dir: 'auto', style: { fontFamily: `'${f.family}'`, fontSize: '17px' } }, f.family))));
     };
     search.addEventListener('input', render);
     render();
@@ -181,9 +188,9 @@ export function settingsView(): HTMLElement {
   const srcNews = h('p', { class: 'hint', hidden: true });
   body.append(h('section', { class: 'card' }, h('h3', null, t('sources')), h('p', null, t('sourcesHint')), srcNews,
     h('div', { class: 'actions-row eq' },
-      h('button', { class: 'btn tonal small', onclick: () => navigate('/sources') }, icon('globe'), t('sourcesMenu')),
-      h('button', { class: 'btn small', onclick: () => navigate('/sources') }, icon('plus'), t('addRepo')),
-      h('button', { class: 'btn small', onclick: () => navigate('/catalog') }, icon('books'), t('catalogs')))));
+      h('button', { class: 'btn tonal small', onclick: () => navigate('/sources') }, icon('globe'), t('sources')),
+      h('button', { class: 'btn tonal small', onclick: () => navigate('/sources') }, icon('plus'), t('addRepo')),
+      h('button', { class: 'btn tonal small', onclick: () => navigate('/catalog') }, icon('books'), t('catalogs')))));
   // (What waits at the sources: new chapters for the library's novels, newer extensions.)
   void import('../sources/updates').then((u) => u.pendingCounts()).then((c) => {
     if (!c.books && !c.extensions) return;
@@ -244,7 +251,7 @@ export function settingsView(): HTMLElement {
 
   // The downloads: the manager's list, from here as from the library.
   body.append(h('section', { class: 'card' }, h('h3', null, t('downloads')), h('p', null, t('downloadsBody')),
-    h('button', { class: 'btn tonal small', type: 'button', onclick: async () => { const { downloadsSheet } = await import('../ui/downloadsheet'); downloadsSheet(); } }, icon('download'), t('downloads'))));
+    h('div', { class: 'actions-row' }, h('button', { class: 'btn tonal small', type: 'button', onclick: async () => { const { downloadsSheet } = await import('../ui/downloadsheet'); downloadsSheet(); } }, icon('download'), t('downloads')))));
 
   // The app's own browser: any site opened in it (to sign in, pass a check, or just look), its sign-ins forgotten.
   {
@@ -254,8 +261,8 @@ export function settingsView(): HTMLElement {
       // for its own requests; every other shell with DoH has a browser too.)
       if (!hasBrowser()) card.append(h('p', { class: 'hint' }, t('inAppBrowserNone')));
       else card.append(
-        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
-          h('button', { class: 'btn primary', type: 'button', onclick: () => void openBrowser() }, icon('globe'), t('openBrowser')),
+        h('div', { class: 'actions-row eq' },
+          h('button', { class: 'btn tonal small', type: 'button', onclick: () => void openBrowser() }, icon('globe'), t('openBrowser')),
           h('button', { class: 'btn tonal small', type: 'button', onclick: async () => { const n = await forgetSite('https://example.com/', true); toast(t('sitesForgotten', { n: localDigits(n) })); } }, icon('trash'), t('forgetAllSites'))));
       if (!hasDoh()) return;
       // DNS over HTTPS, as 1DM+ offers it: the sites' names asked of a resolver over HTTPS, not of the network.
@@ -325,9 +332,10 @@ export function settingsView(): HTMLElement {
     card.append(sw(t('incognito'), getSettings().incognito, (v) => updateSettings({ incognito: v }), t('incognitoHint')));
     void import('../applock').then(async (L) => {
       if (!L.lockAvailable() || !(await L.canLock())) return;
+      // (How long before it locks: a choice only while the lock is on.)
+      const after = h('div', { class: 'field', hidden: !L.lockOn() }, h('span', { class: 'label' }, t('appLockAfter')), pickButton(t('appLockAfter'), [0, 1, 5, 15, 30].map((n): [string, string] => [String(n), n ? t('appLockMinutes', { n: localDigits(n) }) : t('appLockAlways')]), String(L.lockAfter()), (v) => L.setLockAfter(Number(v)), t('close')));
       card.append(
-        sw(t('appLock'), L.lockOn(), (v, el) => void L.setLock(v).then((ok) => { if (!ok) el.checked = !v; }), t('appLockHint')),
-        h('div', { class: 'field' }, h('span', { class: 'label' }, t('appLockAfter')), pickButton(t('appLockAfter'), [0, 1, 5, 15, 30].map((n): [string, string] => [String(n), n ? t('appLockMinutes', { n: localDigits(n) }) : t('appLockAlways')]), String(L.lockAfter()), (v) => L.setLockAfter(Number(v)), t('close'))),
+        sw(t('appLock'), L.lockOn(), (v, el) => void L.setLock(v).then((ok) => { if (!ok) el.checked = !v; after.hidden = !el.checked; }), t('appLockHint')), after,
         sw(t('secureScreen'), L.secureOn(), (v) => void L.setSecure(v), t('secureScreenHint')));
     });
     body.append(card);
@@ -335,17 +343,21 @@ export function settingsView(): HTMLElement {
 
   // Backup & restore: automatic backups every few days, the last few kept on the device (Mihon's).
   function autoBackupRow(): HTMLElement {
-    const row = h('div', { class: 'field auto-backup' });
+    const slot = h('div', { hidden: true });
     void import('../backup').then((b) => {
-      const every = pickButton(t('autoBackup'), [0, 1, 3, 7].map((n): [string, string] => [String(n), n ? (n === 1 ? t('everyDay') : t('everyDays', { n: localDigits(n) })) : t('autoBackupOff')]), String(b.autoBackupEvery()), (v) => b.setAutoBackupEvery(Number(v)), t('close'));
-      const keep = pickButton(t('autoBackupKeep'), [3, 5, 10].map((n): [string, string] => [String(n), localDigits(n)]), String(b.autoBackupKeep()), (v) => b.setAutoBackupKeep(Number(v)), t('close'));
-      row.append(h('span', { class: 'label' }, t('autoBackup')), every, h('span', { class: 'label' }, t('autoBackupKeep')), keep, h('span', { class: 'hint' }, t('autoBackupHint')),
-        h('button', { type: 'button', class: 'btn small text', onclick: async () => { await b.makeAutoBackup(); toast(t('autoBackupMade')); } }, icon('download'), t('autoBackupNow')));
+      const keep = h('div', { class: 'field', hidden: !b.autoBackupEvery() }, h('span', { class: 'label' }, t('autoBackupKeep')),
+        pickButton(t('autoBackupKeep'), [3, 5, 10].map((n): [string, string] => [String(n), localDigits(n)]), String(b.autoBackupKeep()), (v) => b.setAutoBackupKeep(Number(v)), t('close')));
+      const every = h('div', { class: 'field' }, h('span', { class: 'label' }, t('autoBackup')),
+        pickButton(t('autoBackup'), [0, 1, 3, 7].map((n): [string, string] => [String(n), n ? (n === 1 ? t('everyDay') : t('everyDays', { n: localDigits(n) })) : t('autoBackupOff')]), String(b.autoBackupEvery()), (v) => { b.setAutoBackupEvery(Number(v)); keep.hidden = !Number(v); }, t('close')),
+        h('span', { class: 'hint' }, t('autoBackupHint')));
+      slot.replaceWith(every, keep, h('div', { class: 'actions-row auto-backup' },
+        h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { try { await b.makeAutoBackup(); toast(t('autoBackupMade')); } catch (err) { backupError(err); } } }, icon('download'), t('autoBackupNow'))));
     });
-    return row;
+    return slot;
   }
   const restoreInput = h('input', { type: 'file', accept: '.json,.zip,application/json,application/zip', hidden: true }) as HTMLInputElement;
-  const bkStatus = h('p', { class: 'src' });
+  const bkStatus = h('p', { class: 'src bk-status', role: 'status' });
+  const backupError = (err: unknown): void => toast(t('backupFailed', { why: String((err as Error)?.message ?? err) }), 'error', 6000);
   restoreInput.addEventListener('change', async () => {
     const f = restoreInput.files?.[0]; restoreInput.value = ''; if (!f) return;
     bkStatus.textContent = t('importing', { n: countBooks(1) });
@@ -353,11 +365,11 @@ export function settingsView(): HTMLElement {
     catch (err) { bkStatus.textContent = `${t('restoreFailed')} — ${String((err as Error).message ?? err)}`; }
   });
   body.append(h('section', { class: 'card' }, h('h3', null, t('backup')), h('p', null, t('backupBody')),
-    h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
-      h('button', { class: 'btn tonal small', onclick: async () => { const { backupNotes } = await import('../backup'); await backupNotes(); } }, icon('download'), t('backupNotes')),
-      h('button', { class: 'btn small', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { const { backupFull } = await import('../backup'); await backupFull((d, n) => { bkStatus.textContent = `${d}/${n}`; }); bkStatus.textContent = ''; } finally { b.disabled = false; } } }, icon('books'), t('backupFull')),
-      h('button', { class: 'btn small outlined', onclick: () => void import('../ui/restoresheet').then((m) => m.restoreSheet()) }, icon('import'), t('restore')), restoreInput),
-    bkStatus, autoBackupRow()));
+    h('div', { class: 'actions-row eq' },
+      h('button', { class: 'btn tonal small', onclick: async () => { try { const { backupNotes } = await import('../backup'); await backupNotes(); } catch (err) { backupError(err); } } }, icon('download'), t('backupNotes')),
+      h('button', { class: 'btn tonal small', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { const { backupFull } = await import('../backup'); const left = await backupFull((d, n) => { bkStatus.textContent = `${localDigits(d)}/${localDigits(n)}`; }); bkStatus.textContent = left.length ? t('backupLeftOut', { list: left.slice(0, 5).map((x) => `\u2068${x}\u2069`).join(listSep()) + (left.length > 5 ? ` +${localDigits(left.length - 5)}` : '') }) : ''; } catch (err) { bkStatus.textContent = ''; backupError(err); } finally { b.disabled = false; } } }, icon('books'), t('backupFull')),
+      h('button', { class: 'btn tonal small', onclick: () => void import('../ui/restoresheet').then((m) => m.restoreSheet()) }, icon('import'), t('restore'))),
+    restoreInput, bkStatus, autoBackupRow()));
   // (Stage R6a, the Rust build only — where the shell reads a hand-over: the library from the previous version.)
   if ((window as unknown as { kurokawaHandover?: { find?: unknown } }).kurokawaHandover?.find) {
     const bkCard = body.lastElementChild;
@@ -371,10 +383,14 @@ export function settingsView(): HTMLElement {
     const renderKeys = () => {
       list.replaceChildren(...SHORTCUTS.map((sc) => {
         const combo = bindingFor(sc.id);
-        const keyBtn = h('button', { type: 'button', class: 'key-cap', dir: 'ltr', 'aria-label': t('pressNewShortcut') }, combo || '—');
+        const keyBtn = h('button', { type: 'button', class: 'key-cap', dir: 'ltr', 'aria-label': t('pressNewShortcut') }, combo.replace('ArrowRight', '→').replace('ArrowLeft', '←').replace('ArrowUp', '↑').replace('ArrowDown', '↓') || '—');
         keyBtn.addEventListener('click', () => {
+          list.dispatchEvent(new Event('kr-key-off'));   // (one waits at a time)
           keyBtn.textContent = t('pressKeys'); keyBtn.classList.add('listening');
+          list.addEventListener('kr-key-off', () => { window.removeEventListener('keydown', onKey, true); keyBtn.textContent = combo || '—'; keyBtn.classList.remove('listening'); }, { once: true });
           const onKey = (e: KeyboardEvent) => {
+            // (Settings left with the pointer while a key was waited for: the wait ends, the key goes where it was meant to.)
+            if (!keyBtn.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
             e.preventDefault(); e.stopPropagation();
             if (e.key === 'Escape') { window.removeEventListener('keydown', onKey, true); renderKeys(); return; }
             const c = comboOf(e); if (!c) return;
@@ -383,7 +399,7 @@ export function settingsView(): HTMLElement {
           };
           window.addEventListener('keydown', onKey, true);
         });
-        return h('div', { class: 'dest-row' }, icon(sc.scope === 'reader' ? 'books' : 'library'), h('span', { class: 'name' }, t(sc.label as 'library')), keyBtn);
+        return h('div', { class: 'dest-row' }, icon(sc.scope === 'reader' ? 'books' : 'library'), h('span', { class: 'name' }, t(sc.label as 'library'), sc.id === 'fontUp' ? ' +' : sc.id === 'fontDown' ? ' −' : ''), keyBtn);
       }));
     };
     renderKeys();
@@ -400,7 +416,7 @@ export function settingsView(): HTMLElement {
     const cb = h('input', { type: 'checkbox', onchange: () => updateSettings({ vocabSave: cb.checked }) }) as HTMLInputElement; cb.checked = getSettings().vocabSave;
     body.append(h('section', { class: 'card' }, h('h3', null, t('vocabulary')), h('p', null, t('vocabularyBody')),
       h('label', { class: 'row' }, h('span', { class: 'label' }, t('vocabSave')), h('span', { class: 'switch' }, cb, h('i'))),
-      h('div', { class: 'row', style: { gap: '10px', alignItems: 'center' } }, h('button', { class: 'btn small primary', type: 'button', onclick: vocabSheet }, icon('book'), t('openVocabulary')), count)));
+      h('div', { class: 'row', style: { gap: '10px', alignItems: 'center' } }, h('button', { class: 'btn small primary', type: 'button', onclick: vocabSheet }, icon('books'), t('openVocabulary')), count)));
     draw(); onVocabChange(draw);
   }
 
@@ -408,7 +424,7 @@ export function settingsView(): HTMLElement {
   const upd = h('section', { class: 'card' }, h('h3', null, t('updates')));
   renderUpdateCard(upd);
   const desk = (window as unknown as { kurokawaDesktop?: { platform?: string; openDefaultApps?(): Promise<unknown> } }).kurokawaDesktop;
-  if (desk?.openDefaultApps && desk.platform === 'win32') upd.append(h('p', { style: { marginTop: '12px' } }, t('defaultAppsBody')), h('button', { class: 'btn small', onclick: () => void desk.openDefaultApps!() }, icon('external'), t('defaultApps')));
+  if (desk?.openDefaultApps && desk.platform === 'win32') upd.append(h('p', { style: { marginTop: '12px' } }, t('defaultAppsBody')), h('div', { class: 'actions-row' }, h('button', { class: 'btn tonal small', onclick: () => void desk.openDefaultApps!() }, icon('external'), t('defaultApps'))));
   body.append(upd);
 
   // Storage
@@ -430,9 +446,9 @@ export function settingsView(): HTMLElement {
   }).catch(() => undefined);
   paintStorage();
   if (navigator.storage?.persist) navigator.storage.persisted().then((p) => { if (!p) void navigator.storage.persist(); }).catch(() => undefined);
-  const importModeField = (fits('android') || fits('desktopApp')) ? h('div', { class: 'field' }, resettable(t('importMode'), 'importMode', () => renderAppearance()), h('div', { class: 'segmented' }, ...([['link', t('importLink')], ['copy', t('importCopy')]] as ['link' | 'copy', string][]).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getSettings().importMode === id), onclick: () => { updateSettings({ importMode: id }); navigate('/settings', true); } }, label))), h('span', { class: 'hint' }, t('importModeHint'))) : null;
+  const importModeField = (fits('android') || fits('desktopApp')) ? h('div', { class: 'field' }, resettable(t('importMode'), 'importMode', () => relabel()), h('div', { class: 'segmented' }, ...([['link', t('importLink')], ['copy', t('importCopy')]] as ['link' | 'copy', string][]).map(([id, label]) => h('button', { type: 'button', 'aria-pressed': String(getSettings().importMode === id), onclick: () => { updateSettings({ importMode: id }); relabel(); } }, label))), h('span', { class: 'hint' }, t('importModeHint'))) : null;
   body.append(h('section', { class: 'card' }, h('h3', null, t('storage')), storageP, storageActions, importModeField,
-    h('div', null, h('button', { class: 'btn danger small', onclick: async () => { if (confirm(t('deleteConfirm', { n: (await db.allBooks()).length }))) { await db.clearAll(); toast(t('done')); } } }, icon('trash'), t('clearLibrary')))));
+    h('div', null, h('button', { class: 'btn danger small', onclick: async () => { if (!await confirmSheet({ title: t('clearLibrary'), lines: [t('deleteConfirm', { n: localDigits((await db.allBooks()).length) })], ok: t('clearLibrary') })) return; await db.clearAll(); toast(t('done')); } }, icon('trash'), t('clearLibrary')))));
 
   // About
   const installBtn = h('button', { class: 'btn primary small', onclick: async () => { await window.__krInstallPrompt?.prompt(); } }, icon('download'), t('installApp'));
@@ -486,14 +502,20 @@ export function settingsView(): HTMLElement {
   const updOn = () => followedNow || extNow;
   const shown = () => titled.filter((c) => c !== updCard || updOn());
   if (!shown().some((c) => c.id === pcSec)) pcSec = shown()[0]?.id ?? '';
+  // (A phone: the sections open before a search, folded again as they were once it is emptied.)
+  let openBefore: Set<string> | null = null;
+  // (The section last seen may stand far down the side list: the list scrolled to it, once it is on the screen.)
+  const seeSec = (b: HTMLElement) => requestAnimationFrame(() => { if (b.isConnected && b.classList.contains('on')) b.scrollIntoView({ block: 'nearest' }); });
   const applySearch = () => {
     const q = search.value.trim().toLowerCase();
+    if (q && !openBefore && !pc()) openBefore = new Set(cards.filter((c) => !c.classList.contains('collapsed')).map((c) => c.id));
+    if (!q && openBefore) { const was = openBefore; openBefore = null; if (!pc()) for (const c of cards) if (c.id) c.classList.toggle('collapsed', !was.has(c.id)); }
     // (The section of the followed works: out of the list, its chip and every search while nothing is followed.)
     if (!shown().some((c) => c.id === pcSec)) pcSec = shown()[0]?.id ?? '';
     const one = pc() && !q;
     body.classList.toggle('pc-one', one);
     if (updCard) nav.querySelector<HTMLElement>(`[data-sec="${updCard.id}"]`)?.toggleAttribute('hidden', !updOn());
-    for (const b of Array.from(nav.querySelectorAll<HTMLElement>('[data-sec]'))) { const on = one && b.dataset.sec === pcSec; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); }
+    for (const b of Array.from(nav.querySelectorAll<HTMLElement>('[data-sec]'))) { const on = one && b.dataset.sec === pcSec; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); if (on) seeSec(b); }
     for (const card of cards) {
       if (card === updCard && !updOn()) { card.hidden = true; card.querySelectorAll<HTMLElement>('[data-sq]').forEach((el) => { el.hidden = false; el.removeAttribute('data-sq'); }); continue; }
       if (one) { card.hidden = card.id !== pcSec; card.classList.remove('collapsed'); card.querySelectorAll<HTMLElement>('[data-sq]').forEach((el) => { el.hidden = false; el.removeAttribute('data-sq'); }); continue; }
@@ -522,11 +544,16 @@ export function settingsView(): HTMLElement {
       }
       card.hidden = !any;
     }
+    none.hidden = !q || cards.some((c) => !c.hidden);
     // (Nothing followed: the rows about novels and chapters stay out, whatever the search says.)
     if (updCard) updCard.querySelectorAll<HTMLElement>('.upd-nov').forEach((el) => { if (!followedNow) el.hidden = true; else if (!el.hasAttribute('data-sq')) el.hidden = false; });
   };
+  const none = h('p', { class: 'hint settings-none', role: 'status', hidden: true }, t('noResults')); body.append(none);
   search.addEventListener('input', applySearch);
+  if (typed?.lang === getLang()) { search.value = typed.q; openBefore = typed.open; }
+  typed = null;
   applySearch();
+  (root as HTMLElement & { dispose?: () => void }).dispose = () => { if (search.value.trim() && location.hash.startsWith('#/settings')) typed = { q: search.value, lang: getLang(), open: openBefore }; };
   void import('../sources/updates').then((u) => {
     extNow = u.installedExtCount() > 0; applySearch();
     const set = (n: number) => { const on = n > 0; if (on === followedNow) return; followedNow = on; applySearch(); };

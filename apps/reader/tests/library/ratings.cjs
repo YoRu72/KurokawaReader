@@ -28,7 +28,7 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
   console.log('badge', await page.$eval('.stars-badge', (b) => b.textContent));
   await page.selectOption('select', 'rating').catch(() => {});
   await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/ratings-library.png` });
-  await page.click('[aria-label="افتح كتابًا على غير اختيار"]'); await page.waitForSelector('.reader-view, .reader-scroll', { timeout: 20000 }); console.log('random opened', page.url());
+  await page.click('[aria-label="فتح كتاب عشوائي"]'); await page.waitForSelector('.reader-view, .reader-scroll', { timeout: 20000 }); console.log('random opened', page.url());
   await page.goto('http://localhost:5187/'); await page.waitForSelector('.book-card');
   const statsBtn = await page.$('[aria-label="إحصاءات القراءة"], [aria-label="Reading statistics"]'); if (statsBtn) await statsBtn.click();
   await page.waitForSelector('.stats-cal i', { timeout: 5000 }).then(async () => { await page.waitForTimeout(600); console.log('calendar cells', await page.$$eval('.stats-cal i', (c) => c.length)); await page.screenshot({ path: `${SHOTS}/ratings-stats.png` }); }, () => console.log('stats not opened'));

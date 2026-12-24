@@ -96,7 +96,7 @@ const STUB = () => {
     const list = await p.evaluate(() => [...document.querySelectorAll('.task-card')].map((c) => ({ name: c.querySelector('.task-name')?.textContent, line: c.querySelector('.task-line')?.textContent, bar: c.querySelector('.task-bar i')?.style.width, busy: c.querySelector('.task-bar')?.classList.contains('busy-any'), buttons: [...c.querySelectorAll('button')].map((x) => x.getAttribute('aria-label') || x.title || x.textContent) })));
     const u = list.find((x) => x.name === 'stream.ts'), w = list.find((x) => x.name === 'held.mkv');
     ok('unknown size: no «-1», no bar under 0, shown as under way', !!u && !/-1|−1/.test(u.line) && !/^-/.test(u.bar || '') && u.busy, u);
-    const nowLabel = lang === 'ar' ? 'نزّل الآن' : 'Download now';
+    const nowLabel = lang === 'ar' ? 'تنزيل الآن' : 'Download now';
     ok('held for Wi-Fi: «Download now» offered', !!w && w.buttons.includes(nowLabel), w);
     await p.click(`.task-card:has-text("held.mkv") button[aria-label="${nowLabel}"]`).catch(() => {}); await p.waitForTimeout(400);
     const res = await p.evaluate(() => window.__calls.filter((c) => c[0] === 'resume')); ok('«Download now» asks the engine to start it anyway', JSON.stringify(res) === JSON.stringify([['resume', 'w1', true]]), res);

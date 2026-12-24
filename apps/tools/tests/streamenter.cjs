@@ -106,7 +106,9 @@ const COMBOS = (process.env.ENTER_SIZES || '360,412,1280').split(',').map(Number
     const shot = async (n) => { try { await p.screenshot({ path: path.join(SHOTS, n) }); } catch { /* gone */ } };
     const open = async (fresh) => { if (fresh) { await p.goto('about:blank'); } await p.goto(`${base}#/anime/${ID}`); await p.waitForSelector('.ep-row[data-ep="2"]', { timeout: 15000 }); await p.waitForTimeout(300); };
     const resetEngine = () => p.evaluate(() => { const E = window.__eng; for (const x of E.timers) { clearTimeout(x); clearInterval(x); } E.timers.clear(); E.tasks = []; E.bytes = {}; E.removed = []; E.adds = 0; E.metaMs = 1200; E.failAdd = false; E.failStream = false; try { localStorage.removeItem('kt.stream.made'); } catch { /* none */ } });
-    const watchNow = async () => { await p.click('.ep-row[data-ep="2"] .ep-title'); await p.waitForSelector('.ep-sheet .dest-row.primary'); await p.click('.ep-sheet .dest-row.primary'); };
+    // (Where a row stands on the screen, read before the player hides the page: hidden, it stands nowhere.)
+    const rowAt = () => p.$eval('.ep-row[data-ep="8"]', (e) => Math.round(e.getBoundingClientRect().top)); let rowTop = 0;
+    const watchNow = async () => { await p.click('.ep-row[data-ep="2"] .ep-title'); await p.waitForSelector('.ep-sheet .dest-row.primary'); rowTop = await rowAt(); await p.click('.ep-sheet .dest-row.primary'); };
     const leaveBtn = '.kt-top button[data-icon="back"]';
     const scrolled = async () => { await p.evaluate((sel) => { document.querySelector('.ep-row[data-ep="12"]')?.scrollIntoView({ block: 'end' }); void sel; }, scroller); await p.waitForTimeout(150); return p.$eval(scroller, (e) => e.scrollTop).catch(() => -1); };
     const sheetState = () => p.evaluate(() => { const sh = [...document.querySelectorAll('.sheet')]; const vis = (e) => e.getBoundingClientRect().width > 0; return sh.filter(vis).map((s) => ({ cls: s.className, title: (s.querySelector('.sheet-head, h2, h3') || {}).textContent || '', buttons: [...s.querySelectorAll('.btn')].filter(vis).map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height) }; }) })); });
@@ -117,7 +119,9 @@ const COMBOS = (process.env.ENTER_SIZES || '360,412,1280').split(',').map(Number
       const routes0 = await p.evaluate(() => window.__routes.length);
       await watchNow();
       T('the start screen is there at once (the click to the screen)', await until(() => !!document.querySelector('.kt-start'), null, 4000));
-      const top0 = await p.$eval(scroller, (e) => e.scrollTop);   // (the tap itself may have scrolled the row into view)
+      // (Where a row stands on the screen, not the page's scrollTop: the line «1 downloading» comes above the list meanwhile,
+      // and the page goes along with it so that nothing moves for the reader. The tap itself may have scrolled the row into view.)
+      const top0 = rowTop;
       const lat = await p.evaluate(() => window.__t.start - window.__t.click); T(`…within ${Math.round(lat)} ms of the tap (under 700)`, lat > 0 && lat < 700, lat);
       const st = await p.evaluate(() => ({ line: document.querySelector('.kt-start .kt-wait')?.textContent ?? '', title: document.querySelector('.kt-start .kt-title')?.textContent ?? '', back: !!document.querySelector('.kt-start .kt-top button[data-icon="back"]'), cancel: [...document.querySelectorAll('.kt-start-actions .btn')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }), hash: location.hash }));
       T(`the start screen says what it does («${st.line}») and has Back and Cancel at least 40 px high`, st.line.length > 3 && st.back && st.cancel.length === 1 && st.cancel[0][1] >= 40, st);
@@ -143,7 +147,7 @@ const COMBOS = (process.env.ENTER_SIZES || '360,412,1280').split(',').map(Number
       T('leaving: the player is gone', await until(() => !document.querySelector('.kt-player'), null, 6000));
       T('…the same page (hash)', (await hashNow()) === `#/anime/${ID}`, await p.evaluate(() => window.__routes));
       T('…never the Downloads on the way', !(await p.evaluate(() => window.__routes.includes('#/'))), await p.evaluate(() => window.__routes));
-      const top1 = await p.$eval(scroller, (e) => e.scrollTop); T(`…scrolled where it was (${top0} → ${top1})`, Math.abs(top1 - top0) <= 2, [top0, top1]);
+      const top1 = await rowAt(); T(`…scrolled where it was (${top0} → ${top1})`, Math.abs(top1 - top0) <= 2, [top0, top1]);
       T('«Keep this episode?» is asked', await until(() => !!document.querySelector('.kt-keep'), null, 6000));
       // (Measured once the sheet has finished opening: on the desktop it grows in from 88 %, and a button measured in
       // the middle of that is smaller than it is.)
@@ -156,7 +160,7 @@ const COMBOS = (process.env.ENTER_SIZES || '360,412,1280').split(',').map(Number
       // Delete: the card and the bytes go
       const del = await p.$$('.kt-keep .kt-keep-actions .btn'); await del[1].click();
       T('Delete removes the download and its bytes (the stand-in\'s store is empty)', await until(() => window.__eng.tasks.length === 0 && Object.keys(window.__eng.bytes).length === 0 && window.__eng.removed.length === 1 && window.__eng.removed[0].deleteFiles === true, null, 6000), await p.evaluate(() => ({ t: window.__eng.tasks.length, b: window.__eng.bytes, r: window.__eng.removed })));
-      T('…and a notice says so', await until(() => /Deleted from cache|حُذف من الذاكرة المؤقتة/.test(document.querySelector('.toast')?.textContent ?? ''), null, 4000));
+      T('…and a notice says so', await until(() => /Deleted from cache|تم الحذف من الذاكرة المؤقتة/.test(document.querySelector('.toast')?.textContent ?? ''), null, 4000));
       // ===== 2. Keep =====
       await p.evaluate(() => document.querySelectorAll('.sheet, .scrim, .sheet-scrim, .toast').forEach((e) => e.remove())); await resetEngine(); await open(false);
       await watchNow(); await until(() => !!document.querySelector('.kt-player:not(.kt-start) video'), null, 15000); await until(() => window.__eng.tasks[0] && window.__eng.tasks[0].done > 0, null, 8000);
@@ -179,7 +183,7 @@ const COMBOS = (process.env.ENTER_SIZES || '360,412,1280').split(',').map(Number
       T('next time: no question, the episode is deleted from the cache by itself', !(await p.$('.kt-keep')) && (await p.evaluate(() => window.__eng.tasks.length === 0)), await p.evaluate(() => ({ t: window.__eng.tasks.length })));
       await p.goto('about:blank'); await p.goto(`${base}#/settings/streaming`); await p.waitForSelector("#streaming", { timeout: 10000 });
       const sett = await p.$eval('#streaming', (e) => ({ text: e.textContent, btn: [...e.querySelectorAll('button')].map((b) => b.textContent.trim()) }));
-      T(`Settings → Streaming shows the remembered choice (${sett.btn.join(' / ')})`, LANG === 'ar' ? /الحذف من الذاكرة المؤقتة/.test(sett.text) : /Delete from cache/.test(sett.text), sett);
+      T(`Settings → Streaming shows the remembered choice (${sett.btn.join(' / ')})`, LANG === 'ar' ? /حذف من الذاكرة المؤقتة/.test(sett.text) : /Delete from cache/.test(sett.text), sett);
       await shot(`ST2-settings-${LANG}${pc ? '-pc' : ''}-${W}.png`);
       await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); delete s.streamKeep; localStorage.setItem('kt.settings', JSON.stringify(s)); });
       // ===== 4. Back during the start: everything stops, the page is as it was =====
@@ -235,7 +239,7 @@ const COMBOS = (process.env.ENTER_SIZES || '360,412,1280').split(',').map(Number
         await p.goto('about:blank'); await p.goto(`${base}#/`); await p.waitForSelector('.downloads-view', { timeout: 10000 });
         await p.evaluate(([oo, st]) => { window.__seed(oo); if (st) localStorage.setItem('kt.stream.made', JSON.stringify(['seed'])); window.__eng.metaMs = 5000; location.hash = '#/task/seed'; }, [o, stale]); await p.waitForSelector('.task-detail-actions', { timeout: 10000 });
         const kept = await p.evaluate(() => ({ done: window.__eng.tasks[0].done }));
-        await p.getByRole('button', { name: /Play while downloading|تشغيل في أثناء التنزيل/ }).first().click(); await p.waitForSelector('.kt-start, .kt-player', { timeout: 4000 }); await p.waitForTimeout(400);
+        await p.getByRole('button', { name: /Play while downloading|تشغيل أثناء التنزيل/ }).first().click(); await p.waitForSelector('.kt-start, .kt-player', { timeout: 4000 }); await p.waitForTimeout(400);
         await p.click('.kt-start .kt-start-actions .btn, .kt-player .kt-top button'); await p.waitForTimeout(1000);
         T(`[7] ${label}: streamed, then cancelled: the card is still there, nothing removed, its data kept`, await p.evaluate((d) => window.__eng.tasks.some((x) => x.id === 'seed') && window.__eng.removed.length === 0 && 'seed' in window.__eng.bytes && window.__eng.tasks[0].done === d, kept.done) && !(await p.$('.kt-keep')), await p.evaluate(() => ({ r: window.__eng.removed, t: window.__eng.tasks.length })));
       }

@@ -5,6 +5,7 @@
 import { h, icon, iconButton, toast, openSheet, pickSheet, debounce } from '../ui/dom';
 import { t, formatBytes, localDigits, countFiles } from '../i18n';
 import { ktPlugin } from '../native';
+import { pushLayer } from '../ui/backstack';
 import { extractArchiveJob, entryUrl, entryThumb, nameCharsets, nameCharset, setNameCharset, parentOf, baseName, stem, type ArchiveEntry, type ArchiveInfo, listArchiveAuto, savePassword, rememberPasswords, setRememberPasswords } from '../archives';
 import { kindOfFile } from './taskFiles';
 
@@ -27,7 +28,9 @@ const filesIn = (d: Dir): ArchiveEntry[] => [...d.files, ...[...d.dirs.values()]
 /** The archive at `path`, opened to look through. */
 export async function browseArchive(path: string): Promise<void> {
   let thumbIo: IntersectionObserver | null = null;
-  const sh = openSheet(baseName(path), t('close'), { onClose: () => thumbIo?.disconnect() }); sh.el.classList.add('archive-browse');
+  const sh = openSheet(baseName(path), t('close'), { onClose: () => { thumbIo?.disconnect(); unBack(); } }); sh.el.classList.add('archive-browse');
+  // (Back inside it: the search let go, then up a folder; the sheet closes only from the archive's top.)
+  let stepUp = (): boolean => false; const unBack = pushLayer({ kind: 'sheet', name: 'archive-folder', back: () => stepUp() });
   sh.body.append(h('div', { class: 'center' }, h('div', { class: 'spinner' })));
   let info: ArchiveInfo; let password = '';
   const load = async () => {
@@ -67,6 +70,7 @@ export async function browseArchive(path: string): Promise<void> {
         box(`${d.path}/`, d.name));
     };
     const drawSoon = debounce(() => draw(), 120);
+    stepUp = () => { if (query) { query = search.value = ''; draw(); return true; } if (!at) return false; at = at.includes('/') ? parentOf(at) : ''; draw(); return true; };
     function draw() {
       sortBtn.replaceChildren(icon('sort'), t(sort === 'name' ? 'sortName' : 'sortSize'));
       let here = root; if (at) for (const p of at.split('/')) { const d = here.dirs.get(p); if (!d) { at = ''; here = root; break; } here = d; }

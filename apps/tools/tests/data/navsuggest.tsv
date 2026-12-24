@@ -1,0 +1,32 @@
+# What fits the words typed in the browser's address field: P <kind> <times opened> <address> <title>, then Q <typed> <answers: kind:address, in order>.
+# (One site's pages of the same name are one line, the most used: harbour?zoom=3 is not offered beside its bookmark.)
+# Run on the phone's rules (KtBrowserNav, tests/browsernav.cjs) and the computer's (browsenav.rs, its own test).
+P	tab	0	https://www.film.example/new	New films
+P	tab	0	https://forum.example/t/12	Thread about harbours
+P	tab	0	https://news.example/	News today
+P	mark	0	https://film.example/	Film library
+P	mark	0	https://maps.example/harbour	Harbour map
+P	mark	0	https://docs.example/a	Guide: films and shows
+P	seen	9	https://films.other.example/list	Every film
+P	seen	2	https://film.example/new	New films
+P	seen	3	https://film.example/old	Old films
+P	seen	40	https://shop.example/film-posters	Posters
+P	seen	1	https://ja.example/	映画の港
+P	seen	6	https://maps.example/harbour?zoom=3	Harbour map
+P	seen	5	https://ar.example/x	مكتبة الأفلام
+Q	film	tab:https://www.film.example/new	mark:https://film.example/	mark:https://docs.example/a	seen:https://films.other.example/list	seen:https://film.example/old	seen:https://shop.example/film-posters
+Q	https://www.film	tab:https://www.film.example/new	mark:https://film.example/	mark:https://docs.example/a	seen:https://films.other.example/list	seen:https://film.example/old	seen:https://shop.example/film-posters
+Q	harbour	tab:https://forum.example/t/12	mark:https://maps.example/harbour
+Q	Film old	seen:https://film.example/old
+Q	other	seen:https://films.other.example/list
+Q	港	seen:https://ja.example/
+Q	الأفلام	seen:https://ar.example/x
+Q	nothing here
+Q	 
+# Names: N <title> <address> <name> <under it>
+N	Film library	https://www.film.example/	Film library	film.example
+N		https://www.film.example/	film.example	
+N	https://film.example/a?b=1	https://film.example/a?b=1	film.example	/a?b=1
+N	film.example	https://film.example/	film.example	
+N	Film.Example	http://film.example:8080/x	Film.Example	film.example:8080
+N	映画	https://ja.example/p/2	映画	ja.example

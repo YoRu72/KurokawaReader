@@ -82,7 +82,7 @@ const MODS = { A: mod('A'), B: mod('B') };
   const prefs = () => p.evaluate(() => JSON.parse(localStorage.getItem('kt.player') || '{}'));
   const toastWith = (re, ms = 12000) => p.waitForFunction((s) => [...document.querySelectorAll('.toast')].some((e) => new RegExp(s).test(e.textContent || '')), re.source, { timeout: ms }).then(() => p.evaluate((s) => [...document.querySelectorAll('.toast')].find((e) => new RegExp(s).test(e.textContent || ''))?.textContent || '', re.source), () => '');
   const W = LANG === 'ar'
-    ? { offer: /يبحث التطبيق/, from: /أُضيفت ترجمة تلقائيًّا/, notSure: /لا ترجمة تناسب/, none: /لم يُعثر تلقائيًّا/, failed: /تعذّر البحث|ترجمات/, check: /تحققًا من المتصفح/, open: /افتح الموقع/, down: /لا يعمل الآن/, autoOn: /تلقائيًّا/ }
+    ? { offer: /يبحث التطبيق/, from: /تمت إضافة ترجمة تلقائيًا/, notSure: /لا توجد ترجمة مناسبة/, none: /لم يتم العثور تلقائيًا/, failed: /تعذر البحث|ترجمات/, check: /التحقق من المتصفح/, open: /فتح الموقع/, down: /لا يعمل الآن/, autoOn: /تلقائيًا/ }
     : { offer: /look for subtitles by itself/, from: /Subtitle added automatically/, notSure: /No subtitle surely fits/, none: /No subtitle found for this video/, failed: /look for subtitles/i, check: /asks for a browser check/, open: /Open the site/, down: /not working right now/, autoOn: /Find subtitles automatically/ };
   const menu = async () => { await clear(); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .kt-auto-switch', { timeout: 10000 }); };
 
@@ -153,8 +153,8 @@ const MODS = { A: mod('A'), B: mod('B') };
   // The switch in the menu turns it off and on; and it is in the subtitle sources' settings.
   await play(6); await menu(); await p.click('.sheet .kt-auto-switch input'); ok('the menu\'s switch turns it off', (await prefs()).autoSubs === false);
   await p.click('.sheet .kt-auto-switch input'); ok('…and on', (await prefs()).autoSubs === true); await closePlayer();
-  await p.goto(`${BASE}/#/settings/addons`); await p.waitForSelector('.addon-row[data-id="subtitles"] button.icon-btn[data-icon="settings"]', { timeout: 15000 }).catch(() => undefined);
-  await p.click('.addon-row[data-id="subtitles"] button.icon-btn[data-icon="settings"]').catch(() => undefined);
+  await p.goto(`${BASE}/#/settings/addons`); await p.waitForSelector('.addon-row[data-id="subtitles"] .addon-open', { timeout: 15000 }).catch(() => undefined);
+  await p.click('.addon-row[data-id="subtitles"] .addon-open').catch(() => undefined);
   const inSet = await p.waitForSelector('.sheet .sub-auto-on input[role="switch"]', { timeout: 8000 }).then((e) => e.isChecked(), () => null);
   ok('in the subtitle sources\' settings too (Add-ons → Subtitles), as a switch showing it is on', inSet === true, inSet);
 

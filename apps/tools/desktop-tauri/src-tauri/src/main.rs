@@ -24,6 +24,8 @@ mod batdefs;
 mod batreport;
 mod sevenparse;
 mod commands;
+// (A file on the clipboard, to be pasted as a file.)
+mod copyfile;
 // (The torrent network check's UDP half — std only: a UDP tracker's connect, the DHT routers' find_node.)
 mod netcheck;
 // (0.21 P9: DNS over HTTPS — kt-core's dohchain put to work, the proxy aria2 uses.)
@@ -41,13 +43,25 @@ mod winlogic;
 // discord.rs.)
 mod discord;
 mod playbar;
+// (The menu of the app's button on the taskbar: what to go on watching.)
+mod jumplist;
 // (Stage P6: kt:captureUrl and kt:siteWindow — the sign-in window and the site window.)
 mod sitewin;
 // (Stage P7: the in-app browser, kt:browse — its rules in the shared crate's browserlogic.rs.)
 mod browser;
+// (Its rules for what a page may open — the phone's too — and what it keeps.)
+mod browsenav;
+mod browserstore;
+mod popguard;
 // (Stage P8: the Wi-Fi share, the local API, the antivirus check — lanlogic.rs their rules, std only.)
 mod lanlogic;
 mod lanshare;
+mod manga;
+mod mangajobs;
+mod mangarun;
+// («Share over Wi-Fi»: sharelogic.rs its rules, the twin of the phone's KtShareServer.java.)
+mod sharelogic;
+mod wifisend;
 // (The phone remote and the LAN finder — remotelogic.rs their rules, std only.)
 mod remote;
 mod remotelogic;
@@ -78,6 +92,7 @@ mod stream_hybrid;
 #[cfg(feature = "rqbit")]
 mod stream_rqbit;
 mod streamproxy;
+mod castlink;
 mod extplayer;
 mod relaylogic;
 mod streamserver;
@@ -92,12 +107,15 @@ mod vtffmpeg;
 // (Tools 0.24: the Capture editor's clips — the planner, std only, and its job.)
 mod burnplan;
 mod vtburn;
-// (Tools 0.24: the app's own GIF encoder, std only, and its two-stage job — frames from ffmpeg, then the GIF.)
-mod gifenc;
+// (Tools 0.24: the app's own GIF encoder's two-stage job — frames from ffmpeg, then the GIF by kt-core's gifenc.rs.)
 mod vtgif;
 // (Tools 0.24: the High-quality GIF add-on — a separate program from its own pack, run as a child; never linked in.)
 mod vtgifpack;
+mod vtarchive;
 mod vtjobs;
+mod vtkeep;
+mod vtlive;
+mod vtnext;
 mod vtools;
 mod vtproc;
 mod vtselftest;
@@ -112,6 +130,7 @@ mod svp;
 mod handover;
 // (PC mpv, Windows: mpv inside the main window, under the page — the Android engine's twin; kt-core mpvrules.rs its rules.)
 mod mpvwin;
+mod pagefail;
 // (Stage P9, after the hand-over: one program runs the downloads both sessions name — the owner file, its heartbeat;
 // kt-core's ownerlogic.rs decides.)
 mod ownerlock;
@@ -128,6 +147,8 @@ mod cookiecarry;
 mod gaplogic;
 mod hybridtest;
 mod mediawatch;
+mod noticelogic;
+mod notices;
 mod notifier;
 mod packadopt;
 // (The original system — ../PORTING.md «The original Rust system — piece by piece»: the native pieces that replace the
@@ -251,6 +272,7 @@ fn main() {
             commands::kt_write_temp,
             tempfiles::kt_temp_usage,
             tempfiles::kt_temp_clear,
+            tempfiles::kt_temp_drop,
             commands::kt_write_temp_bytes,
             commands::kt_write_bytes,
             fontseed::kt_mpv_font_remove,
@@ -266,6 +288,7 @@ fn main() {
             commands::kt_save_text,
             commands::kt_last_crash,
             commands::kt_clipboard_text,
+            commands::kt_copy_file,
             commands::kt_http,
             commands::kt_net_check,
             commands::kt_check_update,
@@ -313,6 +336,7 @@ fn main() {
             extractcmds::kt_archive_job,
             filesearch::kt_fsearch_status,
             filesearch::kt_fsearch_query,
+            filesearch::kt_fsearch_ask,
             filesearch::kt_fsearch_add,
             filesearch::kt_fsearch_remove,
             filesearch::kt_fsearch_exclude,
@@ -332,16 +356,18 @@ fn main() {
             winextras::kt_proc_memory,
             playbar::kt_playbar,
             playbar::kt_playbar_art,
+            jumplist::kt_jump_list,
             discord::kt_discord,
             desktop::kt_selftest_desk,
             sitewin::kt_capture_url,
             sitewin::kt_site_window,
             sitewin::kt_selftest_site,
             browser::kt_browse,
+            browser::kt_browser_data,
             browser::kt_selftest_browse,
-            lanshare::kt_share_wifi,
-            lanshare::kt_share_wifi_stop,
-            lanshare::kt_share_wifi_status,
+            wifisend::kt_share_wifi,
+            wifisend::kt_share_wifi_stop,
+            wifisend::kt_share_wifi_status,
             lanshare::kt_local_api,
             lanshare::kt_av_scan,
             lanshare::kt_av_available,
@@ -371,6 +397,7 @@ fn main() {
             extplayer::kt_ext_player_start,
             extplayer::kt_ext_player_status,
             extplayer::kt_ext_player_stop,
+            castlink::kt_cast,
             streamtest::kt_selftest_stream,
             // (Stage P5: the video tools.)
             vtools::kt_video_info,
@@ -381,6 +408,8 @@ fn main() {
             vtools::kt_video_update,
             vtools::kt_video_rollback,
             vtools::kt_video_binary,
+            vtarchive::kt_video_archive,
+            vtarchive::kt_video_subs,
             vtools::kt_is_video_host,
             vtools::kt_gallery_list,
             vtools::kt_gallery_ready,
@@ -401,6 +430,15 @@ fn main() {
             vtgifpack::kt_gif_addon,
             vtgifpack::kt_gif_addon_cancel,
             vtgifpack::kt_gif_addon_status,
+            manga::kt_manga_start,
+            manga::kt_manga_stop,
+            manga::kt_manga_page,
+            manga::kt_manga_page_close,
+            mangajobs::kt_manga_job_add,
+            mangajobs::kt_manga_job_pause,
+            mangajobs::kt_manga_job_resume,
+            mangajobs::kt_manga_job_remove,
+            mangajobs::kt_manga_job_list,
             vtselftest::kt_selftest_vt,
             // (Screen translator.)
             screentr::kt_screen_config,
@@ -442,6 +480,10 @@ fn main() {
             hybridtest::kt_selftest_hybrid,
             // (The original system: a notice's click kept until the page listens — the bridge's onOpenTask.)
             notifier::kt_task_take,
+            notices::kt_note_show,
+            notices::kt_note_gone,
+            notices::kt_note_words,
+            notices::kt_note_take,
             // (0.21, device battery: battery.rs over kt-battery.)
             battery::kt_battery_list,
             battery::kt_battery_refresh,
@@ -579,6 +621,8 @@ fn main() {
                 commands::default_dir(&handle),
                 res_dirs,
             );
+            // (Chapters that were left half downloaded go on a little later.)
+            mangajobs::at_start(&handle);
             // (What Electron's preload knows before the first call: the OS and the CPU, in Node's words.)
             let boot =
                 serde_json::json!({ "os": util::node_platform(), "arch": util::node_arch() });
@@ -655,11 +699,14 @@ fn main() {
             fit_work_area(&b.build()?);
             winextras::after_window(&handle, first);
             mpvwin::at_start(&handle);
+            // (The page's own process gone: the player's picture stopped, the page opened again.)
+            pagefail::watch(&handle);
             // (Stage P6 part: the icon of the user's choosing put on again — window, taskbar, shortcuts, entry.)
             appicon::at_start(&handle);
             // (The original system: a portable copy's AppUserModelID, a Mac's notice delegate — before this launch's
             // own address is read, which may be a notice's click.)
             notifier::at_start(&handle);
+            notices::at_start(&handle);
             // (Stage P6: magnets, links and .torrent files this launch was given, kept for the page.)
             desktop::at_start(&handle);
             // (Screen translator: its settings read, its keys / tray / start-with-the-computer applied; a --hidden
@@ -685,7 +732,10 @@ fn main() {
             if let tauri::RunEvent::Exit = event {
                 // (A normal exit: not reported as a crash at the next start.)
                 kt_core::crashlog::clean_exit();
+                // (Copies and moves under way stopped as Cancel stops them: nothing half-written stays.)
+                kt_core::filejobs::stop_all(std::time::Duration::from_secs(2));
                 // (Stage P4: the stream server stopped — its port and files let go, its ffmpegs ended.)
+                castlink::at_exit();
                 streamserver::stop();
                 if let Some(e) = engine::get() {
                     e.stop();
@@ -694,6 +744,8 @@ fn main() {
                 ownerlock::at_exit();
                 // (Stage P5: running video jobs ended with their trees.)
                 vtjobs::stop_all();
+                // (The manga engine: told to end, and ended a moment later when it has not.)
+                manga::stop(std::time::Duration::from_millis(700));
                 // (Screen translator: «auto» and its OCR helpers ended.)
                 screentr::at_exit();
                 // (Fast file search: its index saved, its threads stopped.)

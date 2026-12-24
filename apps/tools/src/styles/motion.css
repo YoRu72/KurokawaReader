@@ -1,0 +1,51 @@
+/* The phone's small movements (ui/motion.ts, ui/cardGrow.ts): only transform and opacity, all under 300 ms, none with
+   reduced motion. */
+
+/* A digit that changed rolls in from below (from above when the number fell) while the one it takes the place of rolls out. */
+.roll { font-variant-numeric: tabular-nums; }
+.roll > span { display: inline-block; position: relative; overflow: clip; --roll: 1; }
+.roll.down > span { --roll: -1; }
+.roll > span > i { display: inline-block; font-style: normal; }
+.roll > span::after { content: attr(data-was) / ''; position: absolute; inset: 0; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .roll > span > i { animation: roll-in .2s cubic-bezier(.2, .7, .2, 1); }
+  .roll > span::after { animation: roll-out .2s cubic-bezier(.2, .7, .2, 1); }
+}
+@keyframes roll-in { from { transform: translateY(calc(var(--roll) * 100%)); opacity: .2; } }
+@keyframes roll-out { from { transform: none; opacity: 1; } to { transform: translateY(calc(var(--roll) * -100%)); opacity: 0; } }
+
+/* A title's page: its name is in the bar only once the name on the page has gone up under it. The two follow the finger
+   together (a scroll-driven animation, off the main thread). Where the WebView has none, or the page has no name to
+   follow, the bar shows the name always. (By the page's own class, never `.view:has(…)`: with that, every change on any
+   screen of the app had the whole screen styled again — a list of a thousand, scrolled, seven times the work.) */
+@supports (animation-timeline: view()) and (timeline-scope: --x) {
+  .anime-entry-view { timeline-scope: --title-name; }
+  /* (The page's top runs under the bar, clear until then: its picture goes to the edges.) */
+  .anime-entry-view > .body { margin-top: calc(-1 * var(--th-bar)); padding-top: calc(var(--th-bar) + 10px); }
+  .anime-entry-view > .topbar { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; transition: none; }
+  .anime-entry-view > .body > .anime-head:not(.head-stub) h2 { view-timeline: --title-name block; view-timeline-inset: var(--th-bar) 0px; }
+  .anime-entry-view > .topbar { animation: title-bar linear both; animation-timeline: --title-name; animation-range: exit 0% exit 100%; }
+  .anime-entry-view > .topbar > .icon-btn { animation: title-bar-btn linear both; animation-timeline: --title-name; animation-range: exit 0% exit 100%; }
+  .anime-entry-view > .topbar > .title > :first-child { animation: title-in linear both; animation-timeline: --title-name; animation-range: exit 0% exit 100%; }
+  @keyframes title-bar { from { background-color: transparent; } to { background-color: var(--md-surface); } }
+  @keyframes title-bar-btn { from { background-color: color-mix(in srgb, var(--md-surface) 52%, transparent); } to { background-color: transparent; } }
+  @keyframes title-in { from { opacity: 0; transform: translateY(60%); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { @keyframes title-in { from { opacity: 0; } 99% { opacity: 0; } to { opacity: 1; } } }
+}
+
+/* A dragged row's neighbours make room for it (ui/reorder.ts). */
+.ro-list.sorting > .ro-row:not(.dragging) { transition: transform .16s cubic-bezier(.2, .7, .2, 1); }
+@media (prefers-reduced-motion: reduce) { .ro-list.sorting > .ro-row:not(.dragging) { transition: none; } }
+
+/* A card growing into its title's page (ui/cardGrow.ts): its picture in flight, over the page and out of the way of taps. */
+.card-fly { position: fixed; z-index: 34; overflow: hidden; pointer-events: none; transform-origin: 0 0; will-change: transform; box-shadow: 0 6px 20px rgb(0 0 0 / .35); }
+.card-fly > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* (While it flies the cover it lands on, or the card it left, is not seen twice.) */
+.growing .anime-cover.big, .kc-pic.grown-away { opacity: 0; }
+/* (The page's head until its facts come: the card's picture and name; the banner's place a tint of its colour.) */
+.head-stub .anime-banner { background: linear-gradient(color-mix(in srgb, var(--cover-color, var(--md-surface-container-high)) 45%, var(--md-surface-container)), var(--md-surface-container-low)); }
+.head-stub ~ .center, .head-stub ~ .net-box > .kc-grid-skel, .head-stub ~ .entry-wait, .head-stub ~ .entry-net .entry-wait { display: none; }
+.stub-rows { pointer-events: none; } .stub-rows[hidden] { display: none; }
+
+/* (No `content-visibility` on the rows of episodes: a title's page is drawn anew at each late answer, the new rows out of sight
+   then have a guessed height, and the list jumped by several episodes under the reader — tests/motion.cjs reads it.) */

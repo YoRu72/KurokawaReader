@@ -5,6 +5,7 @@
 // AniList. Routes (no new route in the start's router): #/anime?tab=user&q=<name>[~<section>] (no name: one's own),
 // tab=notifs, tab=finduser, tab=compare&q=<name>.
 import { h, icon, openSheet, toast, clampable } from '../ui/dom';
+import { titleMenu, animeItem } from '../ui/titleMenu';
 import { t } from '../i18n';
 import { navigate, back as goBack } from '../router';
 import { openExternal } from '../native';
@@ -265,7 +266,7 @@ export function genreBar(genres: P.Stats['genres'], max = 5): HTMLElement {
 }
 function overview(c: Ctx, host: HTMLElement): void {
   const u = c.user;
-  const favs = u.favs.anime.length ? block(t('apFavourites'), () => c.go('favourites'), h('div', { class: 'ap-strip' }, ...u.favs.anime.slice(0, 12).map((m) => h('button', { type: 'button', class: 'ap-fav', 'aria-label': m.name, onclick: () => navigate(`/anime/${m.id}`) }, cover(m))))) : null;
+  const favs = u.favs.anime.length ? block(t('apFavourites'), () => c.go('favourites'), h('div', { class: 'ap-strip' }, ...u.favs.anime.slice(0, 12).map((m) => titleMenu(h('button', { type: 'button', class: 'ap-fav', 'aria-label': m.name, onclick: () => navigate(`/anime/${m.id}`) }, cover(m)), animeItem({ id: m.id, title: m.name }))))) : null;
   const actHost = h('div'); const watchHost = h('div', { class: 'ap-watchgrid' });
   const acts = block(t('apRecentActivity'), () => c.go('activity'), actHost);
   const genres = u.stats.genres.length ? block(t('apGenres'), null, genreBar(u.stats.genres)) : null;
@@ -275,5 +276,5 @@ function overview(c: Ctx, host: HTMLElement): void {
     show: (v, box) => box.replaceChildren(...(v.items.length ? v.items.slice(0, c.pc ? 4 : 3).map((a) => h('div', { class: 'ap-act-row' }, a.media ? cover(a.media) : ava(a.user), h('div', null, h('p', null, h('b', null, bidi(a.user.name)), ' ', ...(a.kind === 'list' ? actLine(a) : [h('span', { dir: 'auto' }, P.plain(a.text).slice(0, 140))])), h('small', null, ago(a.createdAt))))) : [h('p', { class: 'ap-empty' }, t('apNoActivity'))])) });
   netLoad<P.PLists>({ host: watchHost, signal: c.signal, key: P.listKey(u.id), ask: (net) => P.userList(u.id, net),
     show: (l, box) => { const cur = Object.values(l.entries).filter((e) => e.status === 'CURRENT' || e.status === 'REPEATING').sort((a, b) => b.updatedAt - a.updatedAt).slice(0, c.pc ? 6 : 4);
-      box.replaceChildren(...(cur.length ? cur.map((e) => h('button', { type: 'button', class: 'ap-watch', onclick: () => navigate(`/anime/${e.media.id}`) }, cover(e.media), h('div', null, h('b', null, bidi(e.media.title)), h('small', { class: 'ap-time' }, `${num(e.progress)} / ${e.media.episodes ? num(e.media.episodes) : '?'}`), h('div', { class: 'ap-prog' }, h('i', { style: { width: `${e.media.episodes ? Math.min(100, (e.progress / e.media.episodes) * 100) : 0}%` } }))))) : [h('p', { class: 'ap-empty' }, t('apNothingWatching'))])); } });
+      box.replaceChildren(...(cur.length ? cur.map((e) => titleMenu(h('button', { type: 'button', class: 'ap-watch', onclick: () => navigate(`/anime/${e.media.id}`) }, cover(e.media), h('div', null, h('b', null, bidi(e.media.title)), h('small', { class: 'ap-time' }, `${num(e.progress)} / ${e.media.episodes ? num(e.media.episodes) : '?'}`), h('div', { class: 'ap-prog' }, h('i', { style: { width: `${e.media.episodes ? Math.min(100, (e.progress / e.media.episodes) * 100) : 0}%` } })))), animeItem(e.media))) : [h('p', { class: 'ap-empty' }, t('apNothingWatching'))])); } });
 }

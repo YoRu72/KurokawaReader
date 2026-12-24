@@ -108,7 +108,7 @@ public class KrTtsService extends Service {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null || nm.getNotificationChannel(CH) != null) return;
         @SuppressWarnings("deprecation") boolean ar = "ar".equals(c.getResources().getConfiguration().locale.getLanguage());
-        NotificationChannel ch = new NotificationChannel(CH, ar ? "القراءة الصوتية" : "Read aloud", NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel ch = new NotificationChannel(CH, ar ? "القراءة بصوت عالٍ" : "Read aloud", NotificationManager.IMPORTANCE_LOW);
         ch.setShowBadge(false);
         nm.createNotificationChannel(ch);
     }

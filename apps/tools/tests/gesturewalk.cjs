@@ -50,7 +50,7 @@ const FIXTURE = (lang, port) => {
   };
   const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin, Filesystem: {} }, PluginHeaders: [] };
-  try { localStorage.setItem('kr.lang', lang); if (!sessionStorage.getItem('walk-init')) { sessionStorage.setItem('walk-init', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['files', 'player'], navOrder: ['downloads', 'files'], playerWith: 'app' })); } } catch { /* blank */ }
+  try { localStorage.setItem('kr.lang', lang); if (!localStorage.getItem('kt.files.prefs')) localStorage.setItem('kt.files.prefs', JSON.stringify({ start: 'last' })); if (!sessionStorage.getItem('walk-init')) { sessionStorage.setItem('walk-init', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['files', 'player'], navOrder: ['downloads', 'files'], playerWith: 'app' })); } } catch { /* blank */ }
 };
 
 // ---- the finger
@@ -139,13 +139,22 @@ const PROBE = () => {
       nested: async () => null, offset: async () => 0,
       state: () => p.evaluate(() => !!document.querySelector('.files-drawer')), committedIf: (s) => s === true, edgeX: () => (rtl ? W - 8 : 8),
     };
+    // (A page with a line of tabs of its own: the swipe goes to the next tab, the place stays.)
+    S.tabswipe = {
+      axis: [-fwd, 0], thr: () => Math.min(150, Math.round(W * 0.33)), flick: true, follow: 0.9,
+      async setup() { await fresh('#/'); await p.waitForSelector('.task-card[data-id="a"]'); await p.waitForSelector('.downloads-view .tabline'); await sleep(300); },
+      // (Under the last card: a card's own sideways swipe — Pause, Remove — rightly takes the finger.)
+      async start() { const y = await p.evaluate(() => Math.max(...[...document.querySelectorAll('.task-card')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().bottom))); return [W / 2 + fwd * 80, Math.round(y) + 40]; },
+      async nested() { const r = await p.$eval('.downloads-view .tabline', (e) => { const b = e.getBoundingClientRect(); return { sw: e.scrollWidth, cw: e.clientWidth, cx: b.x + b.width / 2, cy: b.y + b.height / 2 }; }).catch(() => null); return r && r.sw > r.cw + 2 ? [r.cx, r.cy] : null; },
+      async offset() { return p.evaluate(() => { const v = document.querySelector('.downloads-view > .body'); return v ? new DOMMatrix(getComputedStyle(v).transform).m41 : 0; }); },
+      state: () => p.evaluate(() => [...document.querySelectorAll('.downloads-view .tabline > button')].findIndex((e) => e.classList.contains('on') || e.getAttribute('aria-selected') === 'true')), committedIf: (s, s0) => s !== s0, edgeX: () => (rtl ? W - 8 : 8),
+    };
+    // (Files: a place without tabs, where the swipe goes to the bar's next place.)
     S.pageswipe = {
       axis: [-fwd, 0], thr: () => Math.min(120, Math.round(W * 0.28)), flick: true, follow: 0.1,
-      async setup() { await fresh('#/'); },
-      // (On the page's title line: a fixed height on the screen lands on a download card at 360 px now the filter chips
-      // wrap to three lines, and a card's own sideways swipe — Pause, Remove — rightly takes the finger there.)
-      async start() { const r = await rectOf('.downloads-view .title'); return [W / 2 + fwd * 80, Math.round(r.cy)]; },
-      async nested() { const r = await p.$eval('.filter-chips', (e) => { const b = e.getBoundingClientRect(); return { sw: e.scrollWidth, cw: e.clientWidth, cx: b.x + b.width / 2, cy: b.y + b.height / 2 }; }).catch(() => null); return r && r.sw > r.cw + 2 ? [r.cx, r.cy] : null; },
+      async setup() { await fresh('#/files'); await p.waitForSelector('.files-row'); await sleep(300); },
+      async start() { const r = await rectOf('.files-view .title'); return [W / 2 + fwd * 80, Math.round(r.cy)]; },
+      async nested() { const r = await p.evaluate(() => { for (const e of document.querySelectorAll('.files-view *')) { if (!e.getClientRects().length || e.scrollWidth <= e.clientWidth + 2 || !/auto|scroll/.test(getComputedStyle(e).overflowX)) continue; const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; } return null; }); return r; },
       async offset() { return p.evaluate(() => { const v = document.querySelector('#app > *'); return v ? new DOMMatrix(getComputedStyle(v).transform).m41 : 0; }); },
       state: () => p.evaluate(() => location.hash), committedIf: (s, s0) => s !== s0, edgeX: () => (rtl ? W - 8 : 8),
     };
@@ -167,7 +176,7 @@ const PROBE = () => {
     S.pill = {
       axis: [fwd, 0], thr: () => 100, flick: true, follow: 0.8, noMidShot: false,
       async setup() { await fresh('#/'); await p.waitForSelector('.task-card[data-id="a"]'); const r = await rectOf('.task-card[data-id="a"]');
-        await finger(cdp, { pts: lerp([r.cx + fwd * r.w * 0.25, r.cy], [r.cx - fwd * r.w * 0.3, r.cy], 12), ms: 12 }); await p.waitForSelector('.sheet .btn.danger', { timeout: 4000 }); await p.click('.sheet .btn.danger'); await p.waitForSelector('.undo-snack', { timeout: 4000 }); await sleep(500); },
+        await finger(cdp, { pts: lerp([r.cx + fwd * r.w * 0.25, r.cy], [r.cx - fwd * r.w * 0.3, r.cy], 12), ms: 12 }); await p.waitForSelector('.undo-snack', { timeout: 4000 }); await sleep(500); },
       async start() { const r = await rectOf('.undo-snack'); return [r.x + r.w * 0.3, r.cy]; },
       nested: async () => null,
       async offset() { return p.evaluate(() => { const e = document.querySelector('.undo-snack'); return e ? new DOMMatrix(getComputedStyle(e).transform).m41 + e.offsetWidth / 2 : 9999; }); },
@@ -306,7 +315,8 @@ const PROBE = () => {
       await p.evaluate(() => { const v = document.querySelector('.kt-video'); if (v.paused) void v.play(); }); await sleep(200);
       const yl = sg.y + sg.h * 0.3; await finger(cdp, { pts: lerp([sg.cx, yl], [sg.cx, yl - 90], 8), ms: 16, hold: 700, tail: 120 }); await sleep(400);
       ok('player: a swipe up while holding locks the speed — it stays after the release', (await R()) > 1.5 && await p.evaluate(() => !document.querySelector('.kt-player.holding')), await R());
-      await finger(cdp, { pts: lerp([sg.cx, yl - 60], [sg.cx, yl + 30], 8), ms: 16, hold: 700, tail: 120 }); await sleep(500);
+      // (On the picture, below the locked speed's own chip: a finger on the chip is the chip's.)
+      await finger(cdp, { pts: lerp([sg.cx, yl + 40], [sg.cx, yl + 130], 8), ms: 16, hold: 700, tail: 120 }); await sleep(500);
       ok('player: held again and swiped down, the release gives the speed back', (await R()) <= 1.01, await R());
       // (A9) four fingers tapped together: More
       await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));

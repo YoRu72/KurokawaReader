@@ -2,10 +2,10 @@
 // an «All frames» batch folder) made into one GIF. The order: as selected, or by their time in the episode; the frame
 // rate and the size; the quality and the Advanced fold (gifControls.ts); a preview of the first frames played at that
 // rate; then «Save». Made by the High-quality GIF add-on when it is the engine (gifAddon.ts), else by the computer's
-// own encoder (kt:gifStills), else — a phone without the add-on — by ffmpeg's palette path. The GIF is saved beside
+// own encoder (kt:gifStills) or the phone's (gifPhone.ts), else — a build without it — by ffmpeg's palette path. The GIF is saved beside
 // the first picture (or in the default folder) and added to the episode's results and the gallery.
 import { h, icon, openSheet, toast } from '../ui/dom';
-import { t, countLabel, localDigits, formatBytes } from '../i18n';
+import { t, countLabel, localDigits, formatBytes, getLang } from '../i18n';
 import { captureIO, workDir } from './io';
 import { itemUrl, dirOf, isWeb } from './ops';
 import { unique } from './naming';
@@ -43,7 +43,7 @@ export function openFramesGif(o: { items: FrameSrc[]; epId?: string; dir?: strin
   if (io.kind === 'web') { toast(t('framesGifWeb'), 'error'); return; }
   let order: 'selection' | 'time' = o.items.some((x) => x.t !== undefined) ? 'time' : 'selection';
   let look: GifLook = cleanLook(getSettings().capture?.gifLook ?? {});
-  let engine: 'addon' | 'builtin' = 'builtin'; let alive = true; let timer = 0; let busy = false; let runId = '';
+  let engine: 'addon' | 'builtin' | 'basic' = 'builtin'; let alive = true; let timer = 0; let busy = false; let runId = '';
   const items = o.items.slice(0, FRAMES_MAX);
   const sh = openSheet(t('framesGifTitle'), t('close'), { stack: true, onClose: () => { alive = false; window.clearInterval(timer); if (busy && runId) void cancelRun(runId); } });
   sh.el.classList.add('cap-framesgif');
@@ -70,7 +70,7 @@ export function openFramesGif(o: { items: FrameSrc[]; epId?: string; dir?: strin
         h('button', { type: 'button', 'aria-pressed': String(order === 'time'), 'data-v': 'time', disabled: !items.some((x) => x.t !== undefined), onclick: () => { order = 'time'; draw(); drawPreview(); } }, t('framesGifByTime')))),
       ...gifControls(look, setLook, { lift: true }),
       engineLine(engine),
-      h('p', { class: 'src cap-fg-sum', 'data-sum': '' }, t('framesGifSum', { n: countLabel(items.length), len: `${seconds.toFixed(1)}s` })),
+      h('p', { class: 'src cap-fg-sum', 'data-sum': '' }, t('framesGifSum', { n: countLabel(items.length), len: getLang() === 'ar' ? t('secShort', { n: localDigits(seconds.toFixed(1)) }) : `${seconds.toFixed(1)}s` })),
       o.truncated || o.items.length > FRAMES_MAX ? h('small', { class: 'src cap-ed-note' }, t('framesGifCapped', { n: localDigits(FRAMES_MAX) })) : null,
     ].filter((x): x is HTMLElement => !!x));
   }
@@ -91,6 +91,7 @@ export function openFramesGif(o: { items: FrameSrc[]; epId?: string; dir?: strin
         const S = io.kind === 'pc' ? await import('./gifShell') : null;
         // (An older shell that answers with nothing of its kind: ffmpeg's path, as for a phone.)
         let done = false; if (S?.shellStillsAvailable()) { try { bytes = (await S.gifFromStills(ask)).bytes; done = true; } catch (e) { if ((e as Error).message !== 'unavailable') throw e; } }
+        if (!done && io.kind === 'android') { try { bytes = (await (await import('./gifPhone')).phoneFromStills(ask, io)).bytes; done = true; } catch (e) { if ((e as Error).message !== 'unavailable') throw e; } }
         if (!done) await ffmpegStills(ask);
       }
       if (!alive) return;
@@ -104,7 +105,7 @@ export function openFramesGif(o: { items: FrameSrc[]; epId?: string; dir?: strin
       const m = String((e as Error)?.message ?? e); line.textContent = m === 'cancelled' ? t('cancelled') : t('capFailed', { why: m.slice(0, 200) });
     } finally { busy = false; saveBtn.disabled = items.length < 2; }
   }
-  // (A phone without the add-on: ffmpeg's palette path over the pictures in order.)
+  // (A phone's build without the app's own encoder: ffmpeg's palette path over the pictures in order.)
   async function ffmpegStills(a: { id: string; files: string[]; out: string; fps: number; maxWidth: number; loop: number }): Promise<void> {
     const C = await import('./clipPlan'); const list0 = await io.temp(`kt-fg-${a.id}.txt`, C.imagesList(a.files, a.fps));
     const args = ['-y', '-hide_banner', '-nostdin', '-f', 'concat', '-safe', '0', '-i', list0, '-vf', `scale='min(${a.maxWidth},iw)':-2:flags=lanczos,fps=${a.fps},split[x][y];[x]palettegen=stats_mode=diff[p];[y][p]paletteuse=dither=sierra2_4a`, '-loop', String(a.loop), '-frames:v', String(a.files.length), '-progress', 'pipe:1', '-nostats', a.out];

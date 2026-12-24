@@ -75,21 +75,21 @@ ok('«Clear cache» never removes a saved result nor another section\'s cache', 
       ok(`${L} gone by itself after about 3 s`, await p.waitForFunction(() => !document.querySelector('.cap-save-card'), null, { timeout: 4500 }).then(() => true, () => false));
       // Several: progress, then the count; one card throughout, the same one.
       await p.evaluate(() => { window.__sc.C.saving(0, 12); window.__sc.C.saving(2, 12); document.querySelector('.cap-save-card').__mark = 'multi'; }); await p.waitForTimeout(400); c = await card(); await shot('multi-progress');
-      ok(`${L} several — «${ar ? 'جارٍ حفظ 3 من 12…' : 'Saving 3 of 12…'}» with a line a sixth full, from the ${ar ? 'right' : 'left'}`, c && c.msg === (ar ? 'جارٍ حفظ 3 من 12…' : 'Saving 3 of 12…') && c.bar && Math.abs(c.fill - 2 / 12) < 0.03 && c.fillAtEnd, c);
+      ok(`${L} several — «${ar ? 'جارٍ الحفظ: 3 من 12…' : 'Saving 3 of 12…'}» with a line a sixth full, from the ${ar ? 'right' : 'left'}`, c && c.msg === (ar ? 'جارٍ الحفظ: 3 من 12…' : 'Saving 3 of 12…') && c.bar && Math.abs(c.fill - 2 / 12) < 0.03 && c.fillAtEnd, c);
       ok(`${L} …the steps not read out one by one`, c.live === (ar ? 'جارٍ الحفظ…' : 'Saving…'), c.live);
       await p.evaluate(() => { for (let i = 3; i <= 12; i++) window.__sc.C.saving(i, 12); window.__sc.C.finished({ kind: 'saved', saved: 12, failed: [], where: 'Holiday' }, true, (w) => w); }); c = await card(); await shot('multi');
-      ok(`${L} …then «${ar ? 'تم حفظ 12 صورةً' : 'Saved 12 images'}», the line gone, one card, the same one`, c && c.msg === (ar ? 'تم حفظ 12 صورةً' : 'Saved 12 images') && !c.bar && c.n === 1 && c.mark === 'multi' && c.sub.includes('Holiday'), c);
+      ok(`${L} …then «${ar ? 'تم حفظ 12 صورة' : 'Saved 12 images'}», the line gone, one card, the same one`, c && c.msg === (ar ? 'تم حفظ 12 صورة' : 'Saved 12 images') && !c.bar && c.n === 1 && c.mark === 'multi' && c.sub.includes('Holiday'), c);
       // A second save while it shows: the same card, updated.
       await p.evaluate(() => window.__sc.C.saving(0, 3)); c = await card();
-      ok(`${L} a second save updates the same card (never two)`, c && c.n === 1 && c.mark === 'multi' && c.state === 'saving' && c.msg === (ar ? 'جارٍ حفظ 1 من 3…' : 'Saving 1 of 3…'), c);
+      ok(`${L} a second save updates the same card (never two)`, c && c.n === 1 && c.mark === 'multi' && c.state === 'saving' && c.msg === (ar ? 'جارٍ الحفظ: 1 من 3…' : 'Saving 1 of 3…'), c);
       await p.evaluate(() => window.__sc.C.finished({ kind: 'saved', saved: 1, failed: [{ name: 'a.png', why: 'x' }, { name: 'b.png', why: 'x' }], where: 'Holiday' }, true, () => (document.documentElement.lang === 'ar' ? 'نفدت المساحة' : 'the phone is out of space'))); c = await card(); await shot('error');
-      const wantErr = ar ? 'تم حفظ صورة واحدة · تعذّر حفظ صورتين' : "Saved 1 image · Couldn't save 2 images";
+      const wantErr = ar ? 'تم حفظ صورة واحدة · تعذر حفظ صورتين' : "Saved 1 image · Couldn't save 2 images";
       ok(`${L} a failure — «${wantErr}», why, «Details»; the error colours`, c && c.error && c.state === 'error' && c.msg === wantErr && /space|المساحة/.test(c.sub) && c.act && c.act.text === (ar ? 'التفاصيل' : 'Details') && c.n === 1, c);
       ok(`${L} the action ${dev === 'phone' ? '≥ 48 px tall on a phone' : '≥ 40 px tall'}`, c.act && c.act.h >= (dev === 'phone' ? 48 : 40), c.act);
       const hue = (rgb) => { const [r, g, b] = (rgb.match(/[\d.]+/g) || []).slice(0, 3).map((x) => Number(x) / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx - mn < 0.08) return -1; const d = mx - mn; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; };
       ok(`${L} no yellow, amber or orange`, [c.bg, c.color].every((x) => { const h = hue(x); return h < 0 || h < 25 || h > 70; }), [c.bg, c.color]);
       await p.evaluate(() => window.__sc.C.finished({ kind: 'saved', saved: 0, failed: [{ name: 'a.png', why: 'x' }], where: 'Holiday' }, true, () => 'gone'));
-      ok(`${L} nothing saved — «${ar ? 'تعذّر حفظ صورة واحدة' : "Couldn't save 1 image"}»`, (await card()).msg === (ar ? 'تعذّر حفظ صورة واحدة' : "Couldn't save 1 image"));
+      ok(`${L} nothing saved — «${ar ? 'تعذر حفظ صورة واحدة' : "Couldn't save 1 image"}»`, (await card()).msg === (ar ? 'تعذر حفظ صورة واحدة' : "Couldn't save 1 image"));
       if (dev === 'pc') {
         // (The pointer over it keeps it; away, it goes by itself.)
         await p.evaluate(() => window.__sc.C.finished({ kind: 'saved', saved: 2, failed: [], where: 'Holiday' }, true, (w) => w));

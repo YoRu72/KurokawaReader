@@ -207,7 +207,7 @@ const para = (c, i) => `<p>Chapter ${c}, paragraph ${i}. ${'The river ran past t
   for (const lang of ['en', 'ar']) {
     await p.evaluate((l) => { localStorage.setItem('kr.lang', l); }, lang); await setVisual({});
     const msg = await p.evaluate(() => window.__krT?.('pressAgainToExit') ?? null);
-    const exitText = lang === 'ar' ? 'اضغط «رجوع» مرةً أخرى للخروج' : 'Press Back again to leave';
+    const exitText = lang === 'ar' ? 'اضغط «رجوع» مرة أخرى للخروج' : 'Press Back again to leave';
     // A folder with eight of the books.
     await p.evaluate(() => new Promise((res) => { const r = indexedDB.open('kurokawa-reader'); r.onsuccess = () => { const tx = r.result.transaction(['books', 'meta'], 'readwrite'); tx.objectStore('meta').put([{ id: 'f-one', name: 'Folder One', createdAt: Date.now() }], 'folders'); const st = tx.objectStore('books'); const q = st.getAll(); q.onsuccess = () => { for (const b of q.result) if (/Shelf Book 0[1-8]/.test(b.title)) { b.folderId = 'f-one'; st.put(b); } }; tx.oncomplete = res; }; }));
     await p.evaluate(() => { localStorage.removeItem('kr.folder'); localStorage.removeItem('kr.series'); localStorage.removeItem('kr.tag'); location.hash = '#/'; }); await p.reload(); await visible(p, '.library-view .folder-card');

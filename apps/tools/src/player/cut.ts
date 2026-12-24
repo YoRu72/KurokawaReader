@@ -66,7 +66,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
   const nudge = (which: 'a' | 'b', d: number) => { if (which === 'a') a += d; else b += d; clamp(); paint(); show(which === 'a' ? a : b); };
   const endRow = (which: 'a' | 'b', input: HTMLInputElement) => h('div', { class: 'cut-end' }, h('b', { class: `cut-tag ${which}` }, which.toUpperCase()), input,
     h('div', { class: 'cut-nudges', dir: 'ltr' }, ...([[-1, '−1s'], [-frame, '−1f'], [frame, '+1f'], [1, '+1s']] as [number, string][]).map(([d, l]) => h('button', { type: 'button', class: 'chip small', onclick: () => nudge(which, d) }, l)),
-      h('button', { type: 'button', class: 'chip small', title: t('cutSetNow'), onclick: () => { const now = job.video.currentTime; if (which === 'a') a = now; else b = now; clamp(); paint(); } }, which === 'a' ? t('framePointA') : t('framePointB')),
+      h('button', { type: 'button', class: 'chip small', dir: 'auto', title: t('cutSetNow'), onclick: () => { const now = job.video.currentTime; if (which === 'a') a = now; else b = now; clamp(); paint(); } }, which === 'a' ? t('framePointA') : t('framePointB')),
       h('button', { type: 'button', class: 'chip small', title: t('cutShow'), onclick: () => show(which === 'a' ? a : b) }, '▶')));
   const preview = h('button', { type: 'button', class: 'btn tonal small', onclick: () => { job.setRange?.(a, b); show(a); void job.video.play().catch(() => undefined); sh.close(); toast(t('cutPreviewing')); } }, icon('play'), t('cutPreview'));
   // (The file's segments as chips: one tapped is the range trimmed — and kept trimmed in the list.)
@@ -127,7 +127,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
     if (!(await (await import('../packs')).ensurePacks(['ffmpeg'], t('packWhyClip')))) return;
     // (Only now: a declined pack prompt leaves the sheet with the range the user marked.)
     if (cutOut.length) { a = 0; b = D; }
-    go.disabled = true; const bar = h('div', { class: 'task-bar big' }, h('i', { style: { width: '0%' } })); const line = h('p', { class: 'src', dir: 'ltr' }, t('cutPreparing'));
+    go.disabled = true; const bar = h('div', { class: 'task-bar big' }, h('i', { style: { width: '0%' } })); const line = h('p', { class: 'src', dir: 'auto' }, t('cutPreparing'));
     sh.body.replaceChildren(h('div', { class: 'extract-progress' }, h('span', null, t('cutExporting')), bar, line));
     // (Cancel while preparing stops the step in flight — each has its own id — and nothing after it starts.)
     const id = `cut-${Date.now()}`; let cancelled = false; let step = id;
@@ -160,10 +160,10 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
       /** Font files written beside the subtitle (in «fonts»), each with its path and type, for libass or to attach. */
       const writeFonts = async (fams: string[]): Promise<{ path: string; mime: string }[]> => {
         const outF: { path: string; mime: string }[] = []; if (!fams.length) return outF;
-        const F = await import('./fonts'); const files = await F.fontFiles(fams);
+        const F = await import('./fonts'); const files = await F.fontFiles(fams); const { fontFileName } = await import('./fontFileName');
         for (const [fam, bytes] of Object.entries(files)) {
           let b64 = ''; for (let i = 0; i < bytes.length; i += 0x8000) b64 += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); b64 = btoa(b64);
-          const otf = bytes[0] === 0x4f && bytes[1] === 0x54 && bytes[2] === 0x54 && bytes[3] === 0x4f; const name = `${fam.replace(/[^\w.-]+/g, '_')}.${otf ? 'otf' : 'ttf'}`;
+          const otf = bytes[0] === 0x4f && bytes[1] === 0x54 && bytes[2] === 0x54 && bytes[3] === 0x4f; const name = `${fontFileName(fam)}.${otf ? 'otf' : 'ttf'}`;
           const path = d?.writeTempBytes ? await d.writeTempBytes({ name, b64, sub: 'fonts' }) : p?.writeTempBytes ? (await p.writeTempBytes({ name, b64, sub: 'fonts' })).path : '';
           if (path) outF.push({ path, mime: otf ? 'application/vnd.ms-opentype' : 'application/x-truetype-font' });
         }

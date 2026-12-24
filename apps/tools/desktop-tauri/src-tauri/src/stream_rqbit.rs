@@ -6,8 +6,9 @@
 // What it does: stream_hybrid.rs has paused aria2 (and owns the torrent for librqbit — hybridlogic's Owners) before
 // `add`; librqbit takes the same torrent with aria2's files (`overwrite`: the files on the disk are checked and their
 // good pieces kept), only the watched files wanted; each read of the player is a librqbit file stream seeked there,
-// which asks for the pieces under it first — the far seek aria2 cannot do. A read that waits with no peer and no new
-// byte for 90 s gives up (Err → stream_hybrid falls back to aria2). `stop` deletes the torrent from librqbit's session,
+// which asks for the pieces under it first — the far seek aria2 cannot do. A read that waits while nothing comes, or
+// while other pieces come and its own does not, has the transfers begun again (kt-core's torstall.rs: what librqbit
+// 8.1.1 forgets); one with no peer and no new byte for 90 s gives up (Err → stream_hybrid falls back to aria2). `stop` deletes the torrent from librqbit's session,
 // its files kept; stream_hybrid then hands it back to aria2 (check-integrity).
 //
 // ONE Tokio runtime of its own (`rt`, two workers «kt-rqbit»): librqbit spawns tasks from its calls and from its drops
@@ -25,6 +26,8 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::runtime::Runtime;
 
+use kt_core::torstall;
+
 use crate::hybridlogic as hl;
 use crate::stream_engine::{Aria2Stream, FileEntry, Source, StreamEngine};
 
@@ -32,11 +35,15 @@ struct Held {
     handle: Arc<librqbit::ManagedTorrent>,
     rq_id: usize,
     files: HashSet<usize>,
+    /// When its transfers were last begun again (torstall.rs).
+    again: Option<Instant>,
 }
 
 pub struct RqbitStream {
     session: Arc<librqbit::Session>,
     held: Mutex<HashMap<String, Held>>,
+    /// Held while a torrent is paused and taken up again, or let go: one at a time. Taken before `held`'s lock.
+    turn: Mutex<()>,
     aria2: Aria2Stream,
 }
 
@@ -99,7 +106,7 @@ pub fn engine() -> Option<Arc<dyn StreamEngine>> {
             other => other,
         };
         match made {
-            Ok(session) => Some(Arc::new(RqbitStream { session, held: Mutex::new(HashMap::new()), aria2: Aria2Stream::new() })),
+            Ok(session) => Some(Arc::new(RqbitStream { session, held: Mutex::new(HashMap::new()), turn: Mutex::new(()), aria2: Aria2Stream::new() })),
             Err(e) => {
                 let _ = WHY.set(format!("no session: {}", e));
                 eprintln!("rqbit: no session: {}", e);
@@ -133,9 +140,44 @@ fn live(h: &Arc<librqbit::ManagedTorrent>) -> (u64, u64, u64, u64, u64) {
     out
 }
 
+/// (bytes that came since the torrent last went on, peers heard of since then, connected peers). Inside `run` only.
+#[allow(clippy::unnecessary_cast)]
+fn came(h: &Arc<librqbit::ManagedTorrent>) -> (u64, u64, u64) {
+    h.stats().live.as_ref().map(|l| (l.snapshot.fetched_bytes as u64, l.snapshot.peer_stats.seen as u64, l.snapshot.peer_stats.live as u64)).unwrap_or_default()
+}
+
 impl RqbitStream {
     fn handle(&self, id: &str) -> Option<Arc<librqbit::ManagedTorrent>> {
         lock(&self.held).get(id).map(|h| h.handle.clone())
+    }
+
+    /// `files` wanted, the torrent paused for the change and every wanted piece that is not here queued again: librqbit
+    /// 8.1.1 loses count of pieces on their way otherwise (torstall.rs). Inside `run` only, the turn held.
+    fn begin(&self, rt: &Runtime, h: &Arc<librqbit::ManagedTorrent>, files: &HashSet<usize>) -> Result<(), String> {
+        rt.block_on(async {
+            if h.live().is_some() {
+                self.session.pause(h).await?;
+            }
+            let changed = self.session.update_only_files(h, files).await;
+            self.session.unpause(h).await?;
+            changed
+        })
+        .map_err(|e| format!("rqbit: {:#}", e))
+    }
+
+    /// The transfers of a torrent begun again for a reader that waits in vain — unless another reader just did.
+    fn begin_again(&self, rt: &Runtime, id: &str) {
+        let _turn = lock(&self.turn);
+        let (h, files) = match lock(&self.held).get_mut(id) {
+            Some(x) if x.again.is_none_or(|t| t.elapsed() >= Duration::from_millis(torstall::READER_MS)) => {
+                x.again = Some(Instant::now());
+                (x.handle.clone(), x.files.clone())
+            }
+            _ => return,
+        };
+        if let Err(e) = self.begin(rt, &h, &files) {
+            eprintln!("{}", e);
+        }
     }
 
     /// Inside `run` only.
@@ -190,7 +232,7 @@ impl StreamEngine for RqbitStream {
                     return Err("rqbit: not ready in 60 s".into());
                 }
             }
-            lock(&self.held).insert(src.id.clone(), Held { handle, rq_id, files: only.into_iter().collect() });
+            lock(&self.held).insert(src.id.clone(), Held { handle, rq_id, files: only.into_iter().collect(), again: None });
             Ok(())
         })??;
         Ok(files)
@@ -199,13 +241,17 @@ impl StreamEngine for RqbitStream {
     fn select(&self, id: &str, index: usize) -> Result<(), String> {
         run(|rt| -> Result<(), String> {
             // (Another file of the same torrent: the files already watched stay wanted.)
-            let (h, all) = {
+            let _turn = lock(&self.turn);
+            let (h, only) = {
                 let m = lock(&self.held);
                 let held = m.get(id).ok_or("rqbit: not added")?;
-                (held.handle.clone(), hl::wanted(&held.files, index))
+                let only: HashSet<usize> = hl::wanted(&held.files, index).into_iter().collect();
+                if only == held.files {
+                    return Ok(());
+                }
+                (held.handle.clone(), only)
             };
-            let only: HashSet<usize> = all.iter().copied().collect();
-            rt.block_on(self.session.update_only_files(&h, &only)).map_err(|e| format!("rqbit: {:#}", e))?;
+            self.begin(rt, &h, &only)?;
             if let Some(held) = lock(&self.held).get_mut(id) {
                 held.files = only;
             }
@@ -228,30 +274,34 @@ impl StreamEngine for RqbitStream {
             let t0 = Instant::now();
             let (have0, _, _, _, _) = live(&h);
             let mut stall = hl::Stall::new(0, have0, hl::STALL_MS);
+            let (mut still, mut passed) = (torstall::Still::new(0), torstall::Reader::new(0, came(&h).0));
+            let piece = h.with_metadata(|m| m.lengths.default_piece_length() as u64).map_err(|e| format!("rqbit: {:#}", e))?;
             // (The file stream is made, read and dropped inside the runtime.)
-            let r: Result<usize, String> = rt.block_on(async {
-                let mut stream = h.clone().stream(index).map_err(|e| format!("rqbit: {:#}", e))?;
-                stream.seek(SeekFrom::Start(pos)).await.map_err(|e| e.to_string())?;
-                loop {
-                    if gone() {
-                        return Err("gone".to_string());
-                    }
-                    // (A read waits for its pieces; looked at every second: a reader that left, or a swarm that gives
-                    // nothing for 90 s — then aria2 takes over, stream_hybrid.rs.)
-                    match tokio::time::timeout(Duration::from_secs(1), stream.read(&mut buf[..want])).await {
-                        Ok(Ok(n)) => return Ok(n),
-                        Ok(Err(e)) => return Err(format!("rqbit: {}", e)),
-                        Err(_) => {
-                            let (have, peers, _, _, _) = live(&h);
-                            if stall.observe(t0.elapsed().as_millis() as u64, have, peers) {
-                                return Err("rqbit: no peer and no new piece in 90 s".to_string());
-                            }
+            let mut stream = h.clone().stream(index).map_err(|e| format!("rqbit: {:#}", e))?;
+            rt.block_on(stream.seek(SeekFrom::Start(pos))).map_err(|e| e.to_string())?;
+            loop {
+                if gone() {
+                    return Err("gone".to_string());
+                }
+                // (A read waits for its pieces; looked at every second: a reader that left, pieces librqbit lost, or a
+                // swarm that gives nothing for 90 s — then aria2 takes over, stream_hybrid.rs.)
+                match rt.block_on(async { tokio::time::timeout(Duration::from_secs(1), stream.read(&mut buf[..want])).await }) {
+                    Ok(Ok(n)) => return Ok(n),
+                    Ok(Err(e)) => return Err(format!("rqbit: {}", e)),
+                    Err(_) => {
+                        let now = t0.elapsed().as_millis() as u64;
+                        let (have, peers, _, _, _) = live(&h);
+                        if stall.observe(now, have, peers) {
+                            return Err("rqbit: no peer and no new piece in 90 s".to_string());
+                        }
+                        let (fetched, known, connected) = came(&h);
+                        let (a, b) = (still.look(now, fetched, have, known, connected), passed.look(now, fetched, connected, piece));
+                        if a || b {
+                            self.begin_again(rt, id);
                         }
                     }
                 }
-            });
-            drop(h);
-            r
+            }
         })?
     }
 
@@ -267,6 +317,7 @@ impl StreamEngine for RqbitStream {
     }
 
     fn stop(&self, id: &str) {
+        let turn = lock(&self.turn);
         let held = lock(&self.held).remove(id);
         if let Some(h) = held {
             // (Its files kept; stream_hybrid.rs hands the download back to aria2 after this. The handle dropped inside.)
@@ -276,6 +327,7 @@ impl StreamEngine for RqbitStream {
                 self.forget(rt, rq_id);
             });
         }
+        drop(turn);
         self.aria2.stop(id);
     }
 

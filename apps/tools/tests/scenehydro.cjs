@@ -27,7 +27,7 @@ const serve = () => http.createServer((req, res) => {
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 600))); if (!c) fails++; };
 const PC = { viewport: { width: 1280, height: 800 } };
 const PHONE = { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true };
-const T = { en: { row: 'Animated background', scene: 'Scene', hydro: 'Hydro', water: 'Rain and water' }, ar: { row: 'خلفيّةٌ متحرّكة', scene: 'مشهد', hydro: 'صفحةُ الماء', water: 'المطرُ والماء' } }[LANG];
+const T = { en: { row: 'Animated background', scene: 'Scene', hydro: 'Hydro', water: 'Rain and water' }, ar: { row: 'الخلفية المتحركة', scene: 'مشهد', hydro: 'صفحة الماء', water: 'المطر والماء' } }[LANG];
 
 /** In the page before anything runs: settings, the desktop bridge (or the phone's plugin), the counters (as animbg.cjs). */
 function init({ settings, phone, lang, trapAfter }) {

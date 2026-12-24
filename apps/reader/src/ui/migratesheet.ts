@@ -1,7 +1,7 @@
 // The sheet that moves a library novel to another source (see sources/migrate): every other extension the reader
 // has searched for its title at once — a few at a time, each source's answers shown as they come — and the one
 // tapped takes the novel's place, its reading carried over.
-import { h, openSheet, toast, coverColors } from './dom';
+import { h, openSheet, toast, coverColors, confirmSheet } from './dom';
 import { t, localDigits } from '../i18n';
 import type { Book } from '../db';
 import type { SourceBook } from '../sources/types';
@@ -39,7 +39,7 @@ export async function migrateSheet(book: Book, done: (newSrc: string, newPath: s
     if (my === token && !list.children.length) list.append(h('p', { class: 'src' }, t('noResults')));
   };
   const pick = async (s: { id: string; name: string }, b: SourceBook) => {
-    if (!confirm(t('migrateConfirm', { title: b.title, source: s.name }))) return;
+    if (!await confirmSheet({ title: t('migrateTitle'), lines: [t('migrateConfirm', { title: b.title, source: s.name })], ok: t('migrate'), plain: true, icon: 'convert' })) return;
     sh.body.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner' }), t('migrating')));
     try {
       const { migrateNovel } = await import('../sources/migrate');

@@ -229,8 +229,8 @@ async function relay() {
 }
 
 /* ---------- 4. the page ---------- */
-const STREAM = LANG === 'ar' ? 'تشغيل في أثناء التنزيل' : 'Play while downloading';
-const OPENWITH = LANG === 'ar' ? 'افتحه في مشغّل آخر' : 'Open in another player';
+const STREAM = LANG === 'ar' ? 'تشغيل أثناء التنزيل' : 'Play while downloading';
+const OPENWITH = LANG === 'ar' ? 'فتح في مشغّل آخر' : 'Open in another player';
 const streamFrom = async (p, i) => { const cards = typeof i === 'string' ? [await p.$(`.task-card:has-text("${i}")`)] : await p.$$('.task-card'); await cards[typeof i === 'string' ? 0 : i].click(); const b = p.getByRole('button', { name: STREAM }).first(); await b.waitFor({ timeout: 10000 }); await b.click(); };
 async function page() {
   let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('skip page (no playwright)'); return; }
@@ -269,7 +269,7 @@ async function page() {
         extPlayers: async () => { window.__calls.push(['extPlayers']); return { found: [{ id: 'mpv', name: 'mpv' }, { id: 'vlc', name: 'VLC' }].filter((f) => !window.__noPlayers), chosen: window.__chosen ?? null }; },
         extPlayerChoose: async (o) => { window.__calls.push(['extPlayerChoose', o]); if (window.__chooseFails) throw new Error(window.__chooseFails); if (window.__chooseCancel) return null; window.__chosen = { path: '/opt/my player/play', args: '', there: true }; return { path: '/opt/my player/play' }; },
         extPlayerStart: async (o) => { window.__calls.push(['extPlayerStart', o]); if (window.__failStart) throw new Error('spawn ENOENT'); const id = String(window.__calls.length); window.__status[id] = { n: 0, mpv: o.player === 'mpv' }; return { id, reports: o.player === 'mpv' }; },
-        extPlayerStatus: async (o) => { window.__calls.push(['extPlayerStatus', o]); const s = window.__status[o.id]; s.n++; return s.n < 2 ? { running: true, code: null, pos: s.mpv ? 600 : null, dur: s.mpv ? 1440 : null, eof: false } : { running: false, code: 0, pos: s.mpv ? 1350 : null, dur: s.mpv ? 1440 : null, eof: false }; },
+        extPlayerStatus: async (o) => { window.__calls.push(['extPlayerStatus', o]); const s = window.__status[o.id]; s.n++; if (window.__live && s.mpv && s.n > 1 && s.n < 5) return { running: true, code: null, pos: 1305 + 2 * s.n, dur: 1440, eof: false }; if (window.__live && s.n === 5) window.__liveSeen = JSON.parse(localStorage.getItem('kt.player.memory') || '{}')['/videos/Made-up Show - 03.mkv']?.watched === true ? 1 : 0; return s.n < 2 ? { running: true, code: null, pos: s.mpv ? 600 : null, dur: s.mpv ? 1440 : null, eof: false } : { running: false, code: 0, pos: s.mpv ? 1350 : null, dur: s.mpv ? 1440 : null, eof: false }; },
         extPlayerDropSub: rec('extPlayerDropSub'),
         relayOpen: async (o) => { window.__calls.push(['relayOpen', o]); return { token: 'tok', url: 'http://127.0.0.1:3/r/tok/v/x', subs: (o.subs || []).map((x, i) => (x.url ? `http://127.0.0.1:3/r/tok/s/${i}/s` : '')) }; }, relayClose: rec('relayClose'),
         relayStatus: async (o) => { window.__calls.push(['relayStatus', o]); window.__relayReads++; return window.__relayReads <= window.__quietAfter ? { open: true, lastRead: Date.now(), reading: 1 } : { open: true, lastRead: window.__lastRead(), reading: 0 }; },
@@ -287,7 +287,7 @@ async function page() {
       const bad = Object.entries(fakes).filter(([k, n]) => (k in pre && pre[k] !== n) || (k in tau && tau[k] !== n));
       ok('every fake bridge method takes as many arguments as the frozen electron-preload.cjs and desktop-tauri/bridge.js give it', !bad.length && 'writeTemp' in pre && pre.writeTemp === 2, { bad, writeTemp: [pre.writeTemp, tau.writeTemp] });
     }
-    await p.evaluate(() => { window.addEventListener('kt-anime-watched', (e) => { (window.__watched ??= []).push(e.detail); }); });
+    await p.evaluate(() => { window.__live = true; window.addEventListener('kt-anime-watched', (e) => { (window.__watched ??= []).push(e.detail); }); });
     const playBtn = async () => { await p.click(`.task-card:has-text("Show - 03") button[aria-label="${playLabel}"]`); };
     await playBtn(); await p.waitForSelector('.ext-chooser .watch-choice', { timeout: 10000 }); await p.waitForTimeout(300);
     const ways = await p.$$eval('.ext-chooser .watch-choice', (e) => e.map((x) => x.dataset.way));
@@ -296,7 +296,8 @@ async function page() {
     ok('PC chooser: exactly two ways, no player name in its lines (what happens is said instead)', ways.join() === 'app,out' && !/mpv|VLC|MPC|PotPlayer|IINA/.test(chooserText), { ways, chooserText });
     await shot(p, 'chooser-pc');
     await p.click('.ext-chooser .switch-row input'); await p.click('.ext-chooser [data-way="out"]');
-    await p.waitForFunction(() => (window.__watched ?? []).length > 0, null, { timeout: 15000 });
+    await p.waitForFunction(() => (window.__watched ?? []).length > 0, null, { timeout: 25000 }); await p.waitForTimeout(400);
+    ok('mpv past the point and playing on: watched while it still runs, not only once it is closed', (await p.evaluate(() => window.__liveSeen)) === 1);
     const pc1 = await p.evaluate(() => ({ calls: window.__calls, mem: JSON.parse(localStorage.getItem('kt.player.memory') || '{}'), set: JSON.parse(localStorage.getItem('kt.settings')), review: sessionStorage.getItem('kt.anime.reviewAsk'), watched: window.__watched }));
     const start = pc1.calls.find((c) => c[0] === 'extPlayerStart')[1]; const ro = pc1.calls.find((c) => c[0] === 'relayOpen')?.[1];
     ok('a file on this PC: a relay session of its own (the run\'s token never on another program\'s command line); a typed request, no program, no arguments', start.player === 'mpv' && start.target === 'http://127.0.0.1:3/r/tok/v/x' && ro?.file === '/videos/Made-up Show - 03.mkv' && !JSON.stringify(start).includes('RUNTOKEN') && !('exe' in start) && !('args' in start), { start, ro });
@@ -332,12 +333,12 @@ async function page() {
       await p.reload(); await p.waitForSelector('.task-card'); await p.evaluate(() => { window.__calls = []; });
       await streamFrom(p, 'Made-up Clip.mkv'); await p.waitForSelector('.kt-player video.kt-video', { timeout: 15000 });
       await p.waitForFunction(() => document.querySelector('.kt-video').currentTime > 2.2, null, { timeout: 15000 });
-      await p.click('.kt-top button[data-icon="more"]'); await p.getByRole('button', { name: OPENWITH }).click();
+      await p.click('.kt-top button[data-icon="more"]'); await p.getByRole('menuitem', { name: OPENWITH }).click();
       await p.waitForSelector('.ext-chooser [data-way="out"]'); await p.keyboard.press('Escape');
       await p.waitForSelector('.kt-player video.kt-video', { timeout: 10000 });
       await p.waitForFunction(() => document.querySelector('.kt-video').currentTime > 2, null, { timeout: 10000 });
       ok('chooser cancelled from inside the app\'s player: it reopens where it was, the stream not let go', !(await p.evaluate(() => window.__calls.some((c) => c[0] === 'streamDone'))));
-      await p.click('.kt-top button[data-icon="more"]'); await p.getByRole('button', { name: OPENWITH }).click();
+      await p.click('.kt-top button[data-icon="more"]'); await p.getByRole('menuitem', { name: OPENWITH }).click();
       await p.waitForSelector('.ext-chooser [data-way="out"]'); await p.click('.ext-chooser [data-way="out"]');
       await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'extPlayerStart'), null, { timeout: 10000 });
       const atStart = await p.evaluate(() => window.__calls.map((c) => c[0]));
@@ -351,7 +352,7 @@ async function page() {
       await p.waitForSelector('.kt-player', { state: 'detached' }).catch(() => undefined);
       await p.goto(base); await p.waitForSelector('.task-card'); await p.evaluate(() => { window.__calls = []; window.__failStart = true; });
       await streamFrom(p, 'Made-up Clip.mkv'); await p.waitForSelector('.kt-player video.kt-video', { timeout: 15000 });
-      await p.click('.kt-top button[data-icon="more"]'); await p.getByRole('button', { name: OPENWITH }).click();
+      await p.click('.kt-top button[data-icon="more"]'); await p.getByRole('menuitem', { name: OPENWITH }).click();
       await p.waitForSelector('.ext-chooser [data-way="out"]'); await p.click('.ext-chooser [data-way="out"]');
       await p.waitForSelector('.ext-error', { timeout: 10000 }); await p.click('.ext-error .btn.primary');
       await p.waitForSelector('.kt-player video.kt-video', { timeout: 10000 });

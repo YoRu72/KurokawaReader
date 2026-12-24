@@ -27,6 +27,11 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     const r = c.status === 0 ? cp.spawnSync(bin, [], { encoding: 'utf8' }) : c;
     ok('winlogic.rs: gfx, fit, on-screen, scheme, memory, discord, progress, glyphs (rustc --test)', r.status === 0 && /8 passed/.test(r.stdout || ''), (r.stdout || '') + (r.stderr || ''));
     try { fs.unlinkSync(bin); } catch { /* none */ }
+    // (pagefail.rs asks for Tauri: its rule alone, cut out of the file.)
+    const pf = fs.readFileSync(path.join(ROOT, 'desktop-tauri/src-tauri/src/pagefail.rs'), 'utf8').replace(/\r\n/g, '\n'); const cut = path.join(os.tmpdir(), `kt-pagefail-${process.pid}.rs`);
+    fs.writeFileSync(cut, `${pf.match(/pub fn again[\s\S]*?\n\}/)[0]}\n${pf.slice(pf.indexOf('#[cfg(test)]'))}`); const c2 = cp.spawnSync('rustc', ['--edition', '2021', '--test', cut, '-o', bin], { encoding: 'utf8' });
+    const r2 = c2.status === 0 ? cp.spawnSync(bin, [], { encoding: 'utf8' }) : c2; ok('pagefail.rs: a page that ended is opened again, once a minute', r2.status === 0 && /1 passed/.test(r2.stdout || ''), (r2.stdout || '') + (r2.stderr || ''));
+    for (const f of [bin, cut]) fs.rmSync(f, { force: true });
   } else console.log('skip the Rust rules (no rustc here)');
 }
 

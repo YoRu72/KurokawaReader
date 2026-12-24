@@ -57,10 +57,13 @@ export function patternOf(r: TextRule): RegExp | null {
   try { return new RegExp(r.find, flags + 'u'); } catch { /* the older reading */ }
   try { return new RegExp(r.find, flags); } catch { return null; }
 }
+/** What a rule puts in place of what it finds: words go in as written — «US$$» or «$&» in them is not a sign of a
+ *  regular expression, whose own replacement keeps its «$1». */
+const putOf = (r: TextRule): string => r.regex ? r.replace : r.replace.replace(/\$/g, '$$$$');
 /** The rules that apply to a book, as patterns. */
 export function rulesFor(bookId: string): { re: RegExp; to: string }[] {
   const out: { re: RegExp; to: string }[] = [];
-  for (const r of textRules()) { if (r.off || (r.book && r.book !== bookId)) continue; const re = patternOf(r); if (re) out.push({ re, to: r.replace }); }
+  for (const r of textRules()) { if (r.off || (r.book && r.book !== bookId)) continue; const re = patternOf(r); if (re) out.push({ re, to: putOf(r) }); }
   return out;
 }
 /** A text with the rules applied. */
@@ -75,7 +78,7 @@ const done = new WeakSet<Text>();
  *  comes). A paragraph left with nothing is hidden. Readings (furigana) are stepped over. */
 export function applyTextRules(root: HTMLElement, bookId: string, only?: TextRule[]): number {
   // (`only`: rules just made, passed over the whole text — what was seen included.)
-  const rules = only ? only.flatMap((r) => { const re = patternOf(r); return re ? [{ re, to: r.replace }] : []; }) : rulesFor(bookId);
+  const rules = only ? only.flatMap((r) => { const re = patternOf(r); return re ? [{ re, to: putOf(r) }] : []; }) : rulesFor(bookId);
   if (!rules.length) return 0;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => ((!only && done.has(n as Text)) || (n.parentElement?.closest('rt, rp, script, style')) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
   const nodes: Text[] = []; for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);

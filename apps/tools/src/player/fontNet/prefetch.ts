@@ -7,7 +7,7 @@
 // only then.
 import type { Task } from '../../engine/types';
 import type { FontState } from './index';
-import { normFamily } from './normalise';
+import { normFamily } from '../../../../../shared/font-ts/normalise';
 
 const SUB = /\.(ass|ssa)$/i; const FONT = /\.(ttf|otf|ttc|otc)$/i;
 const VIDEO = /\.(mkv|mka|mks)$/i; const PLAYABLE = /\.(mkv|mp4|m4v|webm|avi|mov|ts|ass|ssa|srt|vtt)$/i;
@@ -31,7 +31,7 @@ export interface PrefetchDeps {
 
 const defaults = (): PrefetchDeps => ({
   read: async (p) => (await import('../files')).readLocal(p),
-  missing: async (text) => (await import('./normalise')).missingFor(text),
+  missing: async (text) => (await import('./missing')).missingFor(text),
   fontsUsed: () => [], familyNames: () => [],
   attached: async (p) => { try { const E = await import('../embedded'); if (!E.canReadEmbedded()) return []; return (await E.attachedFontFiles(p)).flatMap((a) => a.names); } catch { return []; } },
   ensure: async (f, o) => (await import('./index')).ensureFonts(f, o),
@@ -51,7 +51,7 @@ export function wholeFiles(x: Task): { path: string; size: number }[] {
   const root = x.dir.replace(/[\\/]$/, ''); const many = x.kind === 'torrent' && x.files.length > 1;
   return x.files.filter((f) => f.priority > 0 || (f.size > 0 && f.done >= f.size)).map((f) => ({ path: `${root}/${many ? `${x.name}/` : ''}${f.path}`.replace(/\/+/g, '/'), size: f.size }));
 }
-const decode = (b: Uint8Array): string => {
+export const decode = (b: Uint8Array): string => {
   if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b.subarray(2));
   if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b.subarray(2));
   return new TextDecoder().decode(b).replace(/^﻿/, '');

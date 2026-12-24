@@ -3,6 +3,7 @@
 // extension is a subtitle one. The page reads the text formats it knows (SRT, ASS/SSA, WebVTT); every other — Blu-ray
 // .sup, DVD .idx (its .sub beside it), TTML, SAMI, LRC… — goes to mpv by its path, which reads them itself. Beside a
 // video played from a direct web address, the usual names are tried at the same address. Pure (tests/rexsubs.cjs).
+import { safeDecode } from '../safeDecode';
 
 /** REX's list of subtitle extensions. */
 export const SIDECAR_EXT = ['srt', 'vtt', 'ass', 'ssa', 'sub', 'idx', 'sup', 'xml', 'ttml', 'dfxp', 'itt', 'ebu', 'imsc', 'usf', 'sbv', 'srv1', 'srv2', 'srv3', 'json', 'sami', 'smi', 'mpl', 'pjs', 'stl', 'rt', 'psb', 'cap', 'scc', 'vttx', 'lrc', 'krc', 'txt', 'pgs'];
@@ -41,14 +42,14 @@ export function skipNetworkSidecars(url: string, name: string): boolean {
   if (/\.m3u8?$/i.test(u.pathname) || /\.m3u8?$/.test(n)) return true;
   if (!n || n === 'network stream') return true;
   if (SITES.test(u.hostname)) return true;
-  return !VIDEO_PATH.test(decodeURIComponent(u.pathname));
+  return !VIDEO_PATH.test(safeDecode(u.pathname));
 }
 /** The addresses tried beside a direct media address: the same folder, the video's name, each usual extension (the
  *  .sub only for mpv). The address's query is not carried: it signs the video, not another file. */
 export function networkSidecars(url: string, name: string, hasMpv: boolean): { url: string; name: string; mpvOnly: boolean }[] {
   if (skipNetworkSidecars(url, name)) return [];
   const u = new URL(url); const path = u.pathname; const cut = path.lastIndexOf('/'); if (cut < 0) return [];
-  const file = decodeURIComponent(path.slice(cut + 1)); const stem = file.replace(/\.[^.]+$/, ''); if (!stem) return [];
+  const file = safeDecode(path.slice(cut + 1)); const stem = file.replace(/\.[^.]+$/, ''); if (!stem) return [];
   const dir = `${u.origin}${path.slice(0, cut + 1)}`;
   return (['srt', 'ass', 'ssa', 'vtt', 'sub'] as const).filter((e) => e !== 'sub' || hasMpv).map((e) => ({ url: `${dir}${encodeURIComponent(`${stem}.${e}`)}`, name: `${stem}.${e}`, mpvOnly: e === 'sub' }));
 }

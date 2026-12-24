@@ -208,18 +208,26 @@ public class KurokawaPlugin: CAPPlugin, UIDocumentPickerDelegate {
         guard let urlStr = call.getString("url"), let url = URL(string: urlStr) else { call.reject("url required"); return }
         var req = URLRequest(url: url)
         req.httpMethod = call.getString("method") ?? "GET"
-        req.timeoutInterval = 60
+        let wait = call.getInt("timeoutMs") ?? 0
+        req.timeoutInterval = wait > 0 ? Double(wait) / 1000 : 60
+        // (`noRedirect`: a 3xx handed back as it is, the page looks at the next host itself; `maxBytes`: no more of the body.)
+        let hold = call.getBool("noRedirect") ?? false, maxBytes = call.getInt("maxBytes") ?? 0
         if let headers = call.getObject("headers") { for (k, v) in headers { if let s = v as? String { req.setValue(s, forHTTPHeaderField: k) } } }
         if let body = call.getString("body") { req.httpBody = (call.getBool("bodyBase64") ?? false) ? Data(base64Encoded: body) : body.data(using: .utf8) }
         let binary = call.getBool("binary") ?? false
-        URLSession.shared.dataTask(with: req) { data, resp, err in
+        let session = hold ? KrNoRedirect.session : URLSession.shared
+        session.dataTask(with: req) { data, resp, err in
             if let err = err { call.reject("Request failed: \(err.localizedDescription)"); return }
             let http = resp as? HTTPURLResponse
             var hs: [String: Any] = [:]
             http?.allHeaderFields.forEach { k, v in hs[String(describing: k).lowercased()] = String(describing: v) }
-            let d = data ?? Data()
+            let all = data ?? Data()
+            let truncated = maxBytes > 0 && all.count > maxBytes
+            let d = truncated ? all.prefix(maxBytes) : all
             let text = binary ? d.base64EncodedString() : KrBrowser.text(d, contentType: hs["content-type"] as? String)
-            call.resolve(["status": http?.statusCode ?? 0, "body": text, "headers": hs, "url": resp?.url?.absoluteString ?? urlStr])
+            var out: [String: Any] = ["status": http?.statusCode ?? 0, "body": text, "headers": hs, "url": resp?.url?.absoluteString ?? urlStr]
+            if truncated { out["truncated"] = true }
+            call.resolve(out)
         }.resume()
     }
 
@@ -237,5 +245,13 @@ public class KurokawaPlugin: CAPPlugin, UIDocumentPickerDelegate {
 
     @objc func deviceInfo(_ call: CAPPluginCall) {
         call.resolve(["platform": "ios", "version": UIDevice.current.systemVersion, "model": UIDevice.current.model])
+    }
+}
+
+/// A session that hands a redirect back instead of following it (httpRequest's `noRedirect`); the cookies are the shared ones.
+private class KrNoRedirect: NSObject, URLSessionTaskDelegate {
+    static let session = URLSession(configuration: .default, delegate: KrNoRedirect(), delegateQueue: nil)
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }

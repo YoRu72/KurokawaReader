@@ -252,6 +252,20 @@ pub fn parse_notify(root: &Path, bytes: &[u8], out: &mut Vec<RawEvent>) {
 }
 
 
+/// No watching at all (a phone): the shell says what its own jobs changed and has the folders walked again when Files
+/// opens. Sleeps the whole time it is asked for and longer — nothing wakes the phone —; stopping the service wakes it.
+pub struct IdleWatcher;
+impl Watcher for IdleWatcher {
+    fn watch(&mut self, _root: &RootSpec) -> io::Result<()> {
+        Ok(())
+    }
+    fn unwatch(&mut self, _root: &Path) {}
+    fn poll(&mut self, timeout: Duration, _out: &mut Vec<RawEvent>) -> io::Result<()> {
+        std::thread::park_timeout(timeout.max(Duration::from_secs(3600)));
+        Ok(())
+    }
+}
+
 /// The system's own watcher where there is one (None: use `MtimePoller`).
 pub fn native_watcher() -> Option<Box<dyn Watcher>> {
     #[cfg(target_os = "linux")]

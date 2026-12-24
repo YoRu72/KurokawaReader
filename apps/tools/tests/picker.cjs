@@ -44,7 +44,7 @@ async function page(browser, port, z, lang, multiple) {
   const head = await p.$eval('.pick-head', (e) => e.innerText.replace(/\s+/g, ' '));
   console.log(L('head:'), head);
   if (lang === 'en') ok(L('who asked and for what'), multiple ? /Choose files/.test(head) && /Aegisub Mobile/.test(head) : /Choose a file/.test(head) && /For Telegram/.test(head) && /Images/.test(head), head);
-  else ok(L('who asked and for what, in Arabic'), multiple ? /اختر ملفات/.test(head) : /اختر ملفًّا/.test(head) && /Telegram/.test(head), head);
+  else ok(L('who asked and for what, in Arabic'), multiple ? /اختيار ملفات/.test(head) : /اختيار ملف/.test(head) && /Telegram/.test(head), head);
   ok(L('the app\'s bottom bar and the + button gone'), !(await p.isVisible('.bottom-nav')) && !(await p.$('.files-view.picker .files-fab')));
   // (0.22.1: as the reference pickers — a list with each folder's count and date, × to close, the path, search, a view switch.)
   // (D5: a request for pictures only opens on the pictures — the gallery —, any other a list, whatever the Files page uses.)

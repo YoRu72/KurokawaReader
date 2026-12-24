@@ -109,7 +109,7 @@ async function flowSection(lang, file, title) {
   await settled(p);
   if (lang === 'en') await p.screenshot({ path: path.join(OUT, 'undo-highlight-phone.png') });
   else await p.screenshot({ path: path.join(OUT, 'undo-highlight-phone-ar.png') });
-  if (lang === 'ar') ok(tag + 'the snackbar in Arabic, «تراجع»', /أُزيل التظليل/.test(s1.text) && s1.action === 'تراجع', s1);
+  if (lang === 'ar') ok(tag + 'the snackbar in Arabic, «تراجع»', /تمت إزالة التظليل/.test(s1.text) && s1.action === 'تراجع', s1);
   await snack(p, true);
   let back;
   ok(tag + 'Undo: the highlight back — its text, note, colour and creation time; a new id', await until(async () => { back = (await bookNow(p, bk.id)).highlights.find((x) => x.text === firstPara); return !!back; }) && back.id !== 'hA' && back.note === 'keep this' && back.color === 'amber' && back.createdAt === now, back);
@@ -198,6 +198,13 @@ async function keysSection() {
   await p.keyboard.press('Control+y');
   ok(tag + 'Ctrl+Y redoes it', await until(async () => (await stored(p)) !== before));
   // Shortcuts reset (Settings, a computer): Undo.
+  await p.evaluate(() => { location.hash = '#/settings'; }); await p.waitForSelector('.key-cap', { state: 'attached' });
+  // (Two buttons pressed one after the other: one waits; Settings left while it does: the next key is not taken for a shortcut.)
+  await p.evaluate(() => { const k = document.querySelectorAll('.key-cap'); k[1].click(); k[2].click(); });
+  ok(tag + 'one shortcut waits for its keys at a time', (await p.$$('.key-cap.listening')).length === 1);
+  await p.evaluate(() => { location.hash = '#/'; }); await p.waitForFunction(() => !document.querySelector('.key-cap')); const binds = await p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('kr.visual') ?? '{}').shortcuts ?? null));
+  await p.keyboard.press('Control+Shift+Y'); await p.waitForTimeout(200);
+  ok(tag + 'Settings left while a key was waited for: no shortcut taken', (await p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('kr.visual') ?? '{}').shortcuts ?? null))) === binds, binds);
   await p.evaluate(() => { location.hash = '#/settings'; }); await p.waitForSelector('.key-cap', { state: 'attached' });
   await p.evaluate(() => document.querySelector('.key-cap').click()); await p.waitForSelector('.key-cap.listening', { state: 'attached' }); await p.keyboard.press('Control+Shift+K');
   const changed = await until(async () => JSON.parse((await p.evaluate(() => localStorage.getItem('kr.visual'))) ?? '{}').shortcuts?.import === 'Ctrl+Shift+K');
@@ -390,6 +397,8 @@ async function walkControls(p, tag, hist, undoBtn, redoBtn) {
     }
     const did = await until(async () => (await stored(p)) !== before, info.tag === 'TEXTAREA' ? 2500 : 1200);
     tried++;
+    // (A button that opens the Fonts window chooses nothing yet: the window, whose own test is fontfind.cjs, is closed again.)
+    if (await p.$('.ff-sheet')) { await p.click('.ff-sheet .sheet-head [aria-label]:last-child'); await p.waitForSelector('.ff-sheet', { state: 'detached' }); }
     if (!did) continue;
     changed++;
     // (Its option's arrow, there at once: the label beside it — the theme's swatches under their heading's.)

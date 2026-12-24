@@ -5,8 +5,11 @@
 //                gallery-dl (the release's JSON with the digest, the program), the ffmpeg pack (gzipped; a slow copy to
 //                cancel, a copy broken off once) — every program the app's own executable with a trailer naming its
 //                version (vtfake.rs) → { base, packSha256, packSize, gallery, os, dir }
-//   serve        yt-dlp's release changed: { version, mode: ok|broken, badSum } (a newer one, a broken newer one, a
-//                checksum that does not match)
+//   serve        yt-dlp's release changed: { version, mode: ok|broken|stale, badSum, noSum, nightly } (a newer one, one
+//                that does not start, one that starts and reads no site, a checksum that does not match or is missing,
+//                a nightly build)
+//   reopen       the app ended and started again, as far as the video jobs go
+//   net          { down } the network of the video jobs
 //   probeBeside  a stand-in ffprobe put beside the pack's ffmpeg (the pack carries ffmpeg alone)
 //   pids         the two pids a stand-in wrote (itself and the grandchild it started) → [a, b]
 //   alive        { pids } → whether each still runs
@@ -20,7 +23,7 @@ use kt_core::videotools as vt;
 use kurokawa_shell::{testserver, util};
 
 use crate::vtfake::{self, Route, Server};
-use crate::{vtffmpeg, vtfetch, vtools, vtproc};
+use crate::{vtffmpeg, vtfetch, vtjobs, vtnext, vtools, vtproc};
 
 struct Lab {
     server: Server,
@@ -43,16 +46,18 @@ fn text(t: String, ctype: &'static str) -> Route {
     Route { body: Arc::new(t.into_bytes()), ctype, slow: false, cut: None }
 }
 
-/// yt-dlp's release on the server: the program with its trailer, its checksum line (or a wrong one), its tag.
-fn serve_ytdlp(lab: &Lab, version: &str, mode: &str, bad_sum: bool, cut: bool) {
+/// yt-dlp's release on the server (`at`: «yt» the stable ones, «ytn» the nightlies): the program with its trailer, its
+/// checksum line (`sum`: "" right, «bad» a wrong one, «none» missing), its tag.
+fn serve_ytdlp(lab: &Lab, at: &str, version: &str, mode: &str, sum: &str, cut: bool) {
     let asset = vt::ytdlp_asset(util::node_platform(), util::node_arch());
     let mut prog = lab.exe.as_ref().clone();
     prog.extend(vtfake::trailer(version, mode));
-    let sha = if bad_sum { "0".repeat(64) } else { sha_hex(&prog) };
+    let sha = if sum == "bad" { "0".repeat(64) } else { sha_hex(&prog) };
+    let line = if sum == "none" { String::new() } else { format!("{}  {}\n", sha, asset) };
     let half = prog.len() / 2;
-    lab.server.set(&format!("/yt/download/{}", asset), bin(prog, false, if cut { Some(half) } else { None }));
-    lab.server.set("/yt/download/SHA2-256SUMS", text(format!("{}  yt-dlp.tar.gz\n{}  {}\n", "1".repeat(64), sha, asset), "text/plain"));
-    lab.server.set("/yt/latest", text(json!({ "tag_name": version, "assets": [] }).to_string(), "application/json"));
+    lab.server.set(&format!("/{}/download/{}", at, asset), bin(prog, false, if cut { Some(half) } else { None }));
+    lab.server.set(&format!("/{}/download/SHA2-256SUMS", at), text(format!("{}  yt-dlp.tar.gz\n{}", "1".repeat(64), line), "text/plain"));
+    lab.server.set(&format!("/{}/latest", at), text(json!({ "tag_name": version, "assets": [] }).to_string(), "application/json"));
 }
 
 fn setup() -> Result<Value, String> {
@@ -84,8 +89,8 @@ fn setup() -> Result<Value, String> {
             server.set("/gdl/latest", text(rel.to_string(), "application/json"));
         }
         let lab = Lab { server, base: base.clone(), exe, pack_sha, pack_size };
-        serve_ytdlp(&lab, vtfake::DEFAULT_VERSION, "ok", false, true);
-        vtools::set_urls(vtools::Urls { yt_dl: format!("{}/yt/download", base), yt_api: format!("{}/yt/latest", base), gdl_api: format!("{}/gdl/latest", base) });
+        serve_ytdlp(&lab, "yt", vtfake::DEFAULT_VERSION, "ok", "", true);
+        vtools::set_urls(vtools::Urls { yt_dl: format!("{}/yt/download", base), yt_api: format!("{}/yt/latest", base), nightly_dl: format!("{}/ytn/download", base), nightly_api: format!("{}/ytn/latest", base), gdl_api: format!("{}/gdl/latest", base) });
         *g = Some(lab);
     }
     let lab = g.as_ref().ok_or_else(|| "no lab".to_string())?;
@@ -119,9 +124,19 @@ pub async fn kt_selftest_vt(o: Value) -> Result<Value, String> {
             "serve" => with_lab(|lab| {
                 let v = s(&o, "version");
                 let m = s(&o, "mode");
-                serve_ytdlp(lab, if v.is_empty() { vtfake::DEFAULT_VERSION } else { &v }, if m.is_empty() { "ok" } else { &m }, o.get("badSum").and_then(|b| b.as_bool()).unwrap_or(false), false);
+                let on = |k: &str| o.get(k).and_then(|b| b.as_bool()).unwrap_or(false);
+                let sum = if on("badSum") { "bad" } else if on("noSum") { "none" } else { "" };
+                serve_ytdlp(lab, if on("nightly") { "ytn" } else { "yt" }, if v.is_empty() { vtfake::DEFAULT_VERSION } else { &v }, if m.is_empty() { "ok" } else { &m }, sum, false);
                 json!(true)
             }),
+            "reopen" => {
+                vtjobs::reopen();
+                Ok(json!(true))
+            }
+            "net" => {
+                vtnext::NET_DOWN.store(o.get("down").and_then(|b| b.as_bool()).unwrap_or(false), std::sync::atomic::Ordering::SeqCst);
+                Ok(json!(true))
+            }
             "probeBeside" => {
                 let exe = std::env::current_exe().map_err(|e| e.to_string())?;
                 let to = vtffmpeg::pack_dir().join(vt::ffprobe_file(util::node_platform()));

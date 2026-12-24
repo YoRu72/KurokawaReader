@@ -5,7 +5,7 @@
 // (Touch events: once the web view takes a finger for scrolling it cancels its pointer events; touch events keep coming.)
 
 import { claimTouch, touchTaken } from './touchOwner';
-import { Track, commits, grab, offsetNow, settle, reducedMotion } from './drag';
+import { Track, commits, grab, landing, leaveMs, offsetNow, rubber, settle, reducedMotion } from './drag';
 import { zoomOf } from './zoomOf';
 const isPc = (): boolean => document.documentElement.classList.contains('pc');
 const rtl = (): boolean => getComputedStyle(document.documentElement).direction === 'rtl';
@@ -22,11 +22,14 @@ function scroller(from: Element | null, stop: Element | null, axis: 'x' | 'y'): 
 }
 
 /** A bottom sheet dragged down by its handle, its head, or its content already scrolled to the top: it follows the
- *  finger 1:1, and goes when pulled a third of its height or flicked (speed over the last ~100 ms); otherwise it springs
- *  back. A second finger or a cancel puts it back; a new touch while it settles takes it up where it stands. */
+ *  finger 1:1, and goes when pulled a third of its height or flicked (speed over the last ~100 ms), leaving at the
+ *  finger's own speed; otherwise it goes back. Pushed up with nothing under the finger to scroll, it gives a little and
+ *  resists. A second finger or a cancel puts it back; a new touch while it settles takes it up where it stands. */
 export function dragToClose(sheet: HTMLElement, scrim: HTMLElement | null, close: () => void): void {
   let tr: Track | null = null, dragging = false, closing = false, base = 0, inner: HTMLElement | null = null;
-  const home = () => { dragging = false; tr = null; settle(sheet, { transform: '' }); if (scrim) settle(scrim, { opacity: '' }); };
+  const home = (v = 0, d = 0) => { dragging = false; tr = null; const ease = landing(v, d, 260); settle(sheet, { transform: '' }, 260, () => { sheet.style.transformOrigin = ''; }, ease); if (scrim) settle(scrim, { opacity: '' }, 260, undefined, ease); };
+  // (Above its place it stretches from its foot, which stays on the screen's edge: moved up, it would show the page under it.)
+  const STRETCH = 20; const put = (d: number) => { if (d < 0) sheet.style.transformOrigin = '50% 100%'; sheet.style.transform = d >= 0 ? `translateY(${d}px)` : `scaleY(${(1 + rubber(-d, STRETCH) / Math.max(1, sheet.offsetHeight)).toFixed(4)})`; };
   sheet.addEventListener('touchstart', (e) => {
     if (e.touches.length > 1) { if (dragging) home(); tr = null; return; }
     tr = null; dragging = false; base = 0;
@@ -46,20 +49,21 @@ export function dragToClose(sheet: HTMLElement, scrim: HTMLElement | null, close
     const p = e.touches[0]; tr.add(p.clientX, p.clientY, e.timeStamp);
     if (!dragging) {
       const ax = tr.read(8, 1.2); if (!ax) return;
-      if (ax === 'x' || tr.dy < 0 || (inner && inner.scrollTop > 0)) { if (base) home(); tr = null; return; }
+      if (ax === 'x' || (tr.dy < 0 && (inner || sheet.scrollHeight > sheet.clientHeight + 2)) || (inner && inner.scrollTop > 0)) { if (base) home(); tr = null; return; }
       dragging = true; sheet.style.transition = 'none'; if (scrim) scrim.style.transition = 'none';
     }
     if (e.cancelable) e.preventDefault();
-    const d = Math.max(0, base + tr.dy / zoomOf(sheet)); sheet.style.transform = `translateY(${d}px)`;
-    if (scrim) scrim.style.opacity = String(Math.max(0, 1 - d / Math.max(1, sheet.offsetHeight)));
+    const d = base + tr.dy / zoomOf(sheet); put(d);
+    if (scrim) scrim.style.opacity = String(Math.min(1, 1 - d / Math.max(1, sheet.offsetHeight)));
   }, { passive: false });
   const end = (e: TouchEvent) => {
     const t = tr; tr = null; if (!t) return; if (!dragging) { if (base) home(); return; } dragging = false;
-    const h = sheet.offsetHeight; const d = Math.max(0, base + t.dy / zoomOf(sheet));
-    if (commits(d, h * 0.3, t.velocity('y', e.timeStamp))) {
-      closing = true; sheet.dataset.leaving = '1'; settle(sheet, { transform: 'translateY(105%)' }, 200); if (scrim) settle(scrim, { opacity: '0' }, 200);
-      setTimeout(close, reduced() ? 0 : 190);
-    } else home();
+    const h = sheet.offsetHeight; const z = zoomOf(sheet); const d = base + t.dy / z; const v = t.velocity('y', e.timeStamp) / z;
+    if (commits(d, h * 0.3, v)) {
+      const left = h * 1.05 - d; const ms = leaveMs(v, left); const ease = landing(v, left, ms, true);
+      closing = true; sheet.dataset.leaving = '1'; settle(sheet, { transform: 'translateY(105%)' }, ms, undefined, ease); if (scrim) settle(scrim, { opacity: '0' }, ms, undefined, ease);
+      setTimeout(close, reduced() ? 0 : ms - 10);
+    } else home(d > 0 ? -v : 0, d);
   };
   sheet.addEventListener('touchend', end); sheet.addEventListener('touchcancel', () => { if (dragging || base) home(); tr = null; });
 }
@@ -100,7 +104,7 @@ export function pullToRefresh(area: HTMLElement, run: () => Promise<unknown> | u
 
 /** The page swiped sideways to the bottom bar's next place (toward the reading's end) or its previous one: the page
  *  follows the finger a little, and the move is made when the finger travelled far enough or was flicked. */
-export function pageSwipe(o: { enabled: () => boolean; step: (dir: 1 | -1) => boolean; view: () => HTMLElement | null }): void {
+export function pageSwipe(o: { enabled: () => boolean; step: (dir: 1 | -1) => boolean; view: () => HTMLElement | null; /** Not from here: a page whose own tabs take the swipe (ui/tabSwipe.ts), the screen's sides. */ skip?: (from: Element, x: number) => boolean }): void {
   let tr: Track | null = null, axis: '' | 'x' | 'y' = '';
   const along = (dx: number): number => dx * (rtl() ? -1 : 1);
   const settleBack = () => { const v = o.view(); if (v) settle(v, { transform: '', opacity: '' }, 220); };
@@ -111,7 +115,7 @@ export function pageSwipe(o: { enabled: () => boolean; step: (dir: 1 | -1) => bo
     if (isPc() || !o.enabled() || document.querySelector('.sheet, body > .kt-player:not(.kt-mini), .side-drawer')) return;
     const t = e.target as Element;
     if (!t.closest('#app, .bottom-nav') || t.closest(`${FIELD}, [data-swipe], [data-no-page-swipe], video, canvas, .kt-player`)) return;
-    if (scroller(t, null, 'x')) return;
+    if (scroller(t, null, 'x') || o.skip?.(t, e.touches[0].clientX)) return;
     // (A page with a drawer at its start side: a swipe from that side opens the drawer, not the previous place.)
     const p = e.touches[0]; const w = window.innerWidth; const fromStart = (rtl() ? w - p.clientX : p.clientX) < w * 0.4;
     if (fromStart && t.closest('[data-edge-drawer]')) return;

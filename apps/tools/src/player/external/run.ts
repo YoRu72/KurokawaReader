@@ -117,6 +117,17 @@ export function shouldAsk(m?: Meta): boolean {
   return !!(m?.anilistId && m.episode) || !!m?.imdbId;
 }
 
+/** The playback counts as watched: once, by whichever comes first — the point reached while the player still runs (a
+ *  computer's mpv tells where it is), or what it told when it ended. */
+const counted = new WeakSet<ExtRequest>();
+function countWatched(req: ExtRequest): void {
+  if (req.alreadyWatched || counted.has(req)) return; counted.add(req);
+  const m = req.task?.meta ?? req.meta; remember(req.key, { watched: true });
+  void import('../../downloads/episodeCache').then((c) => c.noteWatched(req.task)).catch(() => undefined);
+  if (m?.anilistId && m.episode) void import('../../anime/progress').then((pr) => pr.markWatched(m.anilistId!, m.episode!, m.title));
+  if (m?.imdbId) void import('../../tv/library').then((l) => l.markWatched(m.imdbId!, m.season, m.episode));
+}
+
 /** What came back, through the same hook as the in-app player's; watched at most once (and not again when the app's
  *  own player already counted it). */
 export async function applyResult(req: ExtRequest, r: { pos?: number; dur?: number; ended: boolean; told: boolean }, appName: string): Promise<boolean> {
@@ -124,11 +135,7 @@ export async function applyResult(req: ExtRequest, r: { pos?: number; dur?: numb
   if (r.dur && r.dur > 0 && r.pos !== undefined) remember(req.key, { pos: r.ended ? 0 : r.pos, duration: r.dur, ...(m?.anilistId || m?.imdbId ? { anilistId: m.anilistId, imdbId: m.imdbId, season: m.season, episode: m.episode, show: m.title, cover: m.cover } : {}) });
   let watched = P.markWatched !== false && isWatched(r, P.watchedAt);
   if (!r.told && !req.alreadyWatched && shouldAsk(m)) watched = await askWatched(appName, req.src.name);
-  if (watched && !req.alreadyWatched) {
-    remember(req.key, { watched: true });
-    void import('../../downloads/episodeCache').then((c) => c.noteWatched(req.task)).catch(() => undefined);
-    if (m?.anilistId && m.episode) void import('../../anime/progress').then((pr) => pr.markWatched(m.anilistId!, m.episode!, m.title));
-    if (m?.imdbId) void import('../../tv/library').then((l) => l.markWatched(m.imdbId!, m.season, m.episode));
+  if (watched) { countWatched(req);
   } else if (!watched && r.pos && r.dur) toast(t('extStoppedAt', { time: fmtTime(r.pos) }));
   // (A media server's video: the server told where it stopped and whether it was watched — src/media/report.ts.)
   if (m?.srv && !req.alreadyWatched) void import('../../media/report').then((R) => R.reportExternal(m, { pos: r.ended ? undefined : r.pos, dur: r.dur, watched })).catch(() => undefined);
@@ -194,7 +201,11 @@ export async function playExternally(req: ExtRequest, forceAsk = false, wayNow?:
       const caps = pc!.caps!;
       const hd = Object.fromEntries(Object.entries(req.src.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
       const headers = pl.headerArgs ? { ua: hd['user-agent'], referer: hd.referer } : {};
-      const r = await runDesktop({ player: caps.id, target, title: req.src.name, start, subs: readySubs.map((s) => ({ at: s.at, isDefault: !!s.isDefault })), headers, slang: req.src.slang ?? [], alang: req.src.alang ?? [], ...(req.src.fontsDir ? { fontsDir: req.src.fontsDir } : {}), ...(await fontsReq(caps.id)), ...bufferReq(), ...decodingReq(caps.id) }, name);
+      // (Reached and still playing on at the next look — a jump past it does not count —: watched now, not when the
+      // player is closed, which may be the next day.)
+      let past: number | null = null;
+      const live = (pos: number, dur: number) => { const P = getPrefs(); if (P.markWatched === false || !isWatched({ pos, dur }, P.watchedAt)) { past = null; return; } if (past !== null && pos > past && pos - past < 60) countWatched(req); past = pos; };
+      const r = await runDesktop({ player: caps.id, target, title: req.src.name, start, subs: readySubs.map((s) => ({ at: s.at, isDefault: !!s.isDefault })), headers, slang: req.src.slang ?? [], alang: req.src.alang ?? [], ...(req.src.fontsDir ? { fontsDir: req.src.fontsDir } : {}), ...(await fontsReq(caps.id)), ...bufferReq(), ...decodingReq(caps.id) }, name, live);
       if (caps.id === 'mpv' && r.pos !== undefined) clearDecodingChanged();
       if (!r.reports) { keep = true; void afterUntold(req, name, relay, relayer, temps); return true; }
       letGo(true);
@@ -217,7 +228,7 @@ async function autoBefore(req: ExtRequest, p: Platform): Promise<{ subs: { url: 
   let stop = false; const sh = openSheet(t('subAutoLooking'), t('close')); sh.el.classList.add('ext-auto-wait');
   sh.body.append(h('p', { class: 'hint' }, h('span', { class: 'spinner tiny' }), ' ', t('extAutoLooking')), h('button', { type: 'button', class: 'btn tonal ext-auto-skip', onclick: () => { stop = true; sh.close(); } }, t('extAutoSkip')));
   const gone = new Promise<null>((ok) => { const o = new MutationObserver(() => { if (!sh.el.isConnected) { stop = true; o.disconnect(); ok(null); } }); o.observe(document.body, { childList: true, subtree: true }); });
-  const res = await Promise.race([A.autoFind({ title: m?.title ?? parsed.title ?? '', anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: req.src.localPath?.split(/[\\/]/).pop() ?? req.src.name, stop: () => stop }), gone, new Promise<null>((ok) => window.setTimeout(() => ok(null), 30000))]);
+  const res = await Promise.race([A.autoFind({ title: m?.title ?? parsed.title ?? '', anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: req.src.localPath?.split(/[\\/]/).pop() ?? req.src.name, file: { ...req.src, task: req.task, fileIndex: req.fileIndex, meta: m }, stop: () => stop }), gone, new Promise<null>((ok) => window.setTimeout(() => ok(null), 30000))]);
   stop = true; sh.close();
   if (!res || !res.applied) return null; const f = res.applied.file;
   let url = '';
@@ -313,11 +324,16 @@ async function fontsReq(id: string): Promise<{ fontsDirs?: string[] }> {
       const SF = await import('../subFont'); const main = await SF.refreshPlaceholder();
       if (main.toLowerCase() !== UTHMAN_SUB_FONT.toLowerCase()) { const SB = await import('../subFallback'); const ref = await SB.haveFamily(main); const mb = ref ? await FS.fontBytes(ref) : null; if (mb && mb.length > 12 && !SF.isWoff(mb)) { let ms = ''; for (let i = 0; i < mb.length; i += 0x8000) ms += String.fromCharCode(...mb.subarray(i, i + 0x8000)); await d.writeTempBytes({ name: `KT-Main-${main.replace(/[^\w-]+/g, '_')}.ttf`, b64: btoa(ms), sub: 'kt-mpv-default-font' }); } }
       const lb = await FS.latinFileBytes(); let ls = ''; for (let i = 0; i < lb.length; i += 0x8000) ls += String.fromCharCode(...lb.subarray(i, i + 0x8000)); await d.writeTempBytes({ name: FS.LATIN_FILE, b64: btoa(ls), sub: 'kt-mpv-default-font' });
+      // (The fonts the user chose for a name, and the look-alikes, as copies under those names: a folder of their own per
+      // set of them, so one taken back is not there the next time.)
+      const own = await FS.otherCopies().catch(() => []); let last = '';
+      if (own.length) { const { hashBytes } = await import('../../../../../shared/font-ts/sfnt'); const sub = `kt-mpv-fonts-${hashBytes(own.flatMap((x) => [new TextEncoder().encode(x.name), x.bytes.subarray(0, 4096)]))}`; for (const x of own) { let xs = ''; for (let i = 0; i < x.bytes.length; i += 0x8000) xs += String.fromCharCode(...x.bytes.subarray(i, i + 0x8000)); const at = await d.writeTempBytes({ name: x.name, b64: btoa(xs), sub }); if (typeof at === 'string') last = at; } }
+      if (last) dirs.push(last.replace(/[\\/][^\\/]*$/, ''));
     }
   } catch { /* without the default font file: mpv's own then */ }
   return dirs.length ? { fontsDirs: dirs } : {};
 }
-async function runDesktop(o: unknown, name: string): Promise<{ pos?: number; dur?: number; ended: boolean; reports: boolean }> {
+async function runDesktop(o: unknown, name: string, at?: (pos: number, dur: number) => void): Promise<{ pos?: number; dur?: number; ended: boolean; reports: boolean }> {
   const d = desk(); if (!d?.extPlayerStart || !d.extPlayerStatus) throw new Error('extPlayerStart');
   const { id, reports } = await d.extPlayerStart(o);
   toast(t('extPlaying', { app: name }));
@@ -326,6 +342,7 @@ async function runDesktop(o: unknown, name: string): Promise<{ pos?: number; dur
     await new Promise((ok) => window.setTimeout(ok, DESK_POLL_MS));
     const st = await d.extPlayerStatus({ id });
     if (st.pos !== null && st.pos !== undefined) last.pos = st.pos; if (st.dur !== null && st.dur !== undefined) last.dur = st.dur; if (st.eof) last.eof = true;
+    if (st.running && last.pos !== null && last.dur) at?.(last.pos, last.dur);
     if (!st.running) { if (st.error && st.error !== 'unknown') throw new Error(st.error); if (reports && st.code && st.code !== 0 && last.pos === null) throw new Error(`exit ${st.code}`); break; }
   }
   return { pos: last.pos ?? undefined, dur: last.dur ?? undefined, ended: last.eof, reports };

@@ -2,6 +2,7 @@
 // focused tile, or from its menu, and taken out) and its statistics: totals, the score distribution, the formats, the
 // release years and the genres — charts in plain CSS and SVG.
 import { h, icon, openSheet, toast, fadeIn } from '../ui/dom';
+import { titleMenu, animeItem } from '../ui/titleMenu';
 import { t, localDigits } from '../i18n';
 import { navigate } from '../router';
 import { openExternal } from '../native';
@@ -45,7 +46,7 @@ export function favSection(c: Ctx, host: HTMLElement): void {
         // (Alt+↑ / Alt+↓ as every reorderable list of the app — Alt+← is the browser's Back.)
         b.addEventListener('keydown', (e) => { if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return; e.preventDefault(); move(i, i + (e.key === 'ArrowDown' ? 1 : -1)); });
         dragTile(b, grid, i, (to) => move(i, to), (e) => menu(i, e));
-      }
+      } else if (kind === 'anime') titleMenu(b, animeItem({ id: x.id, title: x.name, cover: x.image }));
       return h('div', { role: 'listitem', class: 'apf-item' }, b);
     };
     const fill = () => grid.replaceChildren(...items.map(tile));

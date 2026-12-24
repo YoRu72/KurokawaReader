@@ -79,7 +79,7 @@ const ROOT = path.join(__dirname, '..'); const DIST = path.join(ROOT, 'dist');
     ok(L('no yellow, amber or orange in the marks'), await p.$$eval('.nc-mark', (es) => es.every((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.color].every((v) => { const m = /rgba?\((\d+), (\d+), (\d+)/.exec(v); if (!m) return true; const [r, g, b] = m.slice(1).map(Number); return !(r > 150 && g > 90 && b < 0.6 * g && r > b + 80); }); })));
     if (lang === 'ar') ok(L('mirrored: the mark on the right'), await p.$eval('.nc-row', (e) => { const a = e.querySelector('.nc-mark').getBoundingClientRect(); const t = e.querySelector('.grow').getBoundingClientRect(); return a.left > t.left; }));
     if (shotDir) await p.screenshot({ path: path.join(shotDir, `netcheck-sheet-${phone ? 'phone' : 'pc'}-${lang}-dark.png`) });
-    const again = p.locator('.sheet-actions button', { hasText: lang === 'ar' ? 'افحص مجددًا' : 'Check again' });
+    const again = p.locator('.sheet-actions button', { hasText: lang === 'ar' ? 'إعادة الفحص' : 'Check again' });
     if (phone) { const bx = await again.boundingBox(); ok(L('«Check again» is a 48 px target'), bx && bx.height >= 47.5, bx); }
     const before = await p.evaluate(() => window.__asked); await again.click(); await p.waitForTimeout(1200);
     ok(L('«Check again» asks again'), (await p.evaluate(() => window.__asked)) > before);

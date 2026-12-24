@@ -90,7 +90,15 @@ const dump = () => Object.fromEntries([...localStorage.m.entries()].filter(([k])
   const evil = JSON.parse(file); evil.data['kt.settings'] = '{"addons":["x"]}'; evil.data['kt.cw'] = 'not json'; evil.extra = '<script>';
   const r = Q.importProfile(JSON.stringify(evil), 'Imported');
   ok('import: a new profile with the same stores; other keys and unreadable values dropped', r.ok && localStorage.getItem(Q.keyFor('kt.tv.seen', r.profile.id)) === OLD['kt.tv.seen'] && !localStorage.getItem(Q.keyFor('kt.settings', r.profile.id)) && !localStorage.getItem(Q.keyFor('kt.cw', r.profile.id)) && JSON.parse(localStorage.getItem('kt.settings')).hideUnreleased === true, r);
-  ok('import: not a profile file → nothing made', Q.importProfile('{"app":"x"}').ok === false && Q.importProfile('garbage').ok === false && Q.importProfile('x'.repeat(5 * 1024 * 1024)).why === 'size');
+  ok('import: not a profile file → nothing made', Q.importProfile('{"app":"x"}').ok === false && Q.importProfile('garbage').ok === false && Q.importProfile('x'.repeat(Q.PROFILE_FILE_MAX + 1)).why === 'size');
+  // (The Videos page's playlists are a profile's own like the TV and Anime lists: they left no trace in its file, and stayed behind when the first profile was deleted.)
+  Q.setActive('p1'); const pl = await load('video/playlists.ts'); pl.createPlaylist('Nights', [{ path: '/v/a.mkv', name: 'a', added: 1 }]); for (const x of Q.profiles()) if (x.id !== 'p1') Q.removeProfile(x.id); Q.purgeGone('later');
+  const back = Q.importProfile(Q.exportProfile('p1'), 'Back'); Q.setActive(back.profile?.id ?? 'p1'); const there = pl.playlists().map((x) => `${x.name}:${x.items.length}`).join(); Q.removeProfile('p1'); Q.purgeGone('later still');
+  ok('a profile\'s playlists go out and come in with it, and go when it is deleted', there === 'Nights:1' && localStorage.getItem('kt.playlists') === null && localStorage.getItem('kt.tv.seen') === null && pl.playlists().length === 1, { there, p1: localStorage.getItem('kt.playlists') });
+
+  // (No room for all of it: nothing is left behind, and it is not said to be imported.)
+  { const file2 = Q.exportProfile(Q.activeId()); const n0 = Q.profiles().length, k0 = localStorage.length; const set = localStorage.setItem; localStorage.setItem = function (k, v) { if (/playlists$/.test(k)) throw new Error('QuotaExceededError'); return set.call(this, k, v); };
+    const r2 = Q.importProfile(file2, 'Big'); localStorage.setItem = set; ok('import: a file the storage has no room for → said so, no half profile', r2.ok === false && r2.why === 'room' && Q.profiles().length === n0 && localStorage.length === k0, { r2, n: Q.profiles().length, k0, k: localStorage.length }); }
 
   console.log(`\n${passes} ok, ${fails} failed`); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });

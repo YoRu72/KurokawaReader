@@ -394,6 +394,148 @@ on libmpv, licensed under the Apache License, Version 2.0 (<http://www.apache.or
   buttons grouped in capsules, the bottom-left region from the start, the bottom-right at the end) and the default regions
   in `preferences/AppearancePreferences.kt` (lock, rotation, speed; repeat and A-B; picture-in-picture, aspect ratio).
   Ported as our own TypeScript and CSS, no file copied: `src/player/chrome/phone.ts`, `src/styles/anime.css`.
+- A video's place found again after it is moved or renamed: read at commit `069dac674357ce2e6aaa4dd77969b8e8a51e17e4`,
+  `utils/media/PlaybackStateKeys.kt` (a file known by its exact size and its length, two seconds of tolerance, the closest
+  length of several). Written anew in TypeScript, no file copied, over our own memory, which stays kept by path:
+  `src/player/contentKey.ts`.
+- Choosing a run of videos by holding its first and its last, and all of them into a playlist: read at the same commit,
+  `ui/browser/selection/SelectionManager.kt`, `SelectionState.kt` and `ui/browser/dialogs/AddToPlaylistDialog.kt`.
+  Written anew in TypeScript, no file copied: `runOf` and `pick` in `src/views/vlib.ts`.
+- Files shared over Wi-Fi with Play, «Download all» as one ZIP and sending back: read at the same commit,
+  `feature/webshare/WebShareServer.kt`, `WebShareService.kt` and `WebShareActivity.kt`. Written anew, no file copied:
+  `native/android/KtShareServer.java`, `native/android/KtShare.java`, `desktop-tauri/src-tauri/src/sharelogic.rs`,
+  `desktop-tauri/src-tauri/src/wifisend.rs`, `src/downloads/wifiPage.ts`, `src/downloads/wifiSheet.ts`.
+- Shorts that play in the feed: read at the same commit, `ui/browser/shorts/ShortsScreen.kt` and `ShortsPlayerHost.kt`
+  (one player behind all pages, the hold on either side, the thin bar, an upright clip filling the screen when at most
+  15 % of its width is cut). Written anew in TypeScript, no file copied: `src/views/shortsPlay.ts`, `src/views/shortsRules.ts`.
+
+## Skip silences — after REX Player
+
+«Skip silences» (Tools 0.28) follows **REX Player**, Apache License, Version 2.0 (<http://www.apache.org/licenses/LICENSE-2.0>),
+read at commit `626e6f4f020a815354d0e957e3b0fac50d37dc92` (9 Dec 2026): `ui/player/managers/SkipSilenceManager.kt` and
+`ui/player/managers/PlaybackSpeedController.kt`. Ported as our own TypeScript, no file copied: quiet parts played
+faster by a speed of its own over the viewer's, which it never writes to; the sound's level measured by FFmpeg's
+`astats` inside mpv and read from the filter's metadata; the ranges of the four choices. Changed: a file is read ahead
+by ffmpeg in pieces, so the speed goes back before the voice; a held and a chosen speed win; quiet parts can also be cut
+out; what was read is kept — `src/player/silenceRules.ts`, `src/player/silence.ts`.
+
+## A sleep timer of any length — after REX Player
+
+The phone's sleep timer (Tools 0.28) follows **REX Player**, Apache License, Version 2.0 (<http://www.apache.org/licenses/LICENSE-2.0>),
+read at commit `069dac674357ce2e6aaa4dd77969b8e8a51e17e4` (23 Dec 2026): `ui/player/controls/components/sheets/SleepTimerSheet.kt`.
+Ported as our own TypeScript, no file copied: the slider from 5 to 180 minutes with a step of five either side, which
+changes a running timer at once. Changed: a length can be typed (1 to 600 minutes), the last one used is kept, and one
+of the viewer's own stays beside the ready ones — `src/player/sleepRules.ts`, `src/player/menu/sleep.ts`.
+
+## Subtitles lined up with the speech of a stream — after Harbor
+
+`src/player/streamSound.ts` (Tools 0.28) reads short stretches of a stream's sound with ffmpeg as **Harbor** does —
+Copyright (c) 2026 Harbor, MIT License: <https://github.com/crazyrabbit0/harbor> —, its
+`src-tauri/src/subsync/extract.rs` (the player's name apart from the other headers, the seek before the input, a limit
+in time) and `src/lib/subtitles/autosync/pipeline.ts` (what may be asked of a stream). Written anew for this app's
+ffmpeg route; finding the speech and lining the subtitle up are the app's own.
+
+## The subtitle made for this very file — after Harbor
+
+`src/subs/fileHash.ts` (Tools 0.28) works out a video's fingerprint — its size and its first and last 64 KB — as
+**Harbor**'s `src-tauri/src/subsync/moviehash.rs` does; `src/subs/exactFile.ts` and the sources
+`repo/tools/subs/opensubtitles.mjs` and `podnapisi.mjs` ask by it as its `src/lib/subtitles/autosync/opensubtitles.ts`
+and `sub-source-podnapisi.ts` do. Copyright (c) 2026 Harbor, MIT License:
+<https://github.com/crazyrabbit0/harbor>. Written anew on this app's own range reads and sources.
+
+## Manga: chapter numbers — ported from Mihon
+
+- `src/manga/chapterNumber.ts` is a TypeScript port of **Mihon**'s `domain/src/main/java/tachiyomi/domain/chapter/service/ChapterRecognition.kt`
+  and `MissingChapters.kt`, read at commit `e432937015fd6a8ba91f9cfec4e1692e6a265c3c` (16 Dec 2026). Copyright © 2015
+  Javier Tomás, Copyright © 2024 Mihon Open Source Project, licensed under the Apache License, Version 2.0
+  (<http://www.apache.org/licenses/LICENSE-2.0>).
+- Changed: TypeScript instead of Kotlin; each number also says where it came from (the source, the name, or its
+  neighbours). What the app adds — names in other languages, parts kept under their chapter, numbers that start again in
+  every volume — is our own, in `src/manga/chapters.ts`.
+- `tests/data/manga/chapter-names.json` holds the cases of its `ChapterRecognitionTest.kt`, under the same licence.
+
+## Manga: the reader — adapted from Mihon
+
+- The page viewer in `shared/comic-ts/` (used by both apps), the order in which a chapter's pages are loaded
+  (`src/manga/chapterPages.ts`) and the reader's settings and their defaults (`src/manga/readerPrefs.ts`) follow **Mihon**'s reader,
+  `app/src/main/java/eu/kanade/tachiyomi/ui/reader/` (`viewer/pager`, `viewer/webtoon`, `viewer/navigation`,
+  `loader/HttpPageLoader.kt`, `setting/`), read at commit `e432937015fd6a8ba91f9cfec4e1692e6a265c3c` (16 Dec 2026).
+  Copyright © 2015 Javier Tomás, Copyright © 2024 Mihon Open Source Project, licensed under the Apache License, Version 2.0
+  (<http://www.apache.org/licenses/LICENSE-2.0>).
+- Changed: written anew in TypeScript for a web page; several places for one page, replaced by one another; a limit on what
+  is held in memory. What decides the next chapter across extensions and languages (`src/manga/nextUp.ts`,
+  `src/manga/readRun.ts`) is our own.
+
+## Manga: catalogue data
+
+The Manga section reads titles, synopses, volumes and covers from public services while it is used; none of it is shipped
+with the app, and it is shown as it was written there.
+
+- **MangaBaka** (<https://mangabaka.org>), and the providers it gathers from: its own data is licensed CC BY-NC-SA 4.0 and
+  free for personal, non-commercial use with credit — this is that credit.
+- **MangaDex** (<https://mangadex.org>): titles, synopses, volumes and covers, by its public API and within its limits.
+- **AniList** (<https://anilist.co>): search, details and the user's own list, by its public API.
+- **Bangumi** (<https://bgm.tv>): the volumes of a work with their days, numbers and covers, its magazine, its Chinese
+  name and what readers wrote of it. The texts and data are its readers' work, licensed CC BY-SA; they are shown as written.
+- **Media Arts Database** of Japan's Agency for Cultural Affairs (<https://mediaarts-db.artmuseums.go.jp>): the volumes of
+  older Japanese works, with their days and numbers. Free to reuse when the source is named and changes are stated: only
+  the volume, its day, its book number and its publisher are read.
+- **Wikidata** (<https://www.wikidata.org>): names of works and people in many languages, and the works' numbers elsewhere;
+  CC0, public domain.
+- **MangaUpdates** (<https://www.mangaupdates.com>) and **Kitsu** (<https://kitsu.io>): the magazine and the publisher of a
+  work, by their public APIs.
+- Each of these five is asked about one opened work, only for what is missing there, and can be switched off in the settings.
+- About a person (picture, a few words, their own links): AniList, MangaDex, **MangaUpdates**
+  (<https://www.mangaupdates.com>), MyAnimeList through **Jikan** (<https://jikan.moe>), and **Wikipedia**
+  (<https://www.wikipedia.org>), whose text is CC BY-SA 4.0 by its authors and is always shown with a link to its article.
+- `tests/data/manga/` holds a few of their public answers, cut short, for the tests: facts and addresses only, no
+  pictures and nothing of any account.
+
+## File jobs' speed and time left, the storage page's treemap, the folder comparison — from RustyFiles
+
+The moving average behind a file job's speed and time left (`core/kt-core/src/transferpace.rs` and its Java twin
+`native/android/KtPace.java`, Tools 0.28) is adapted from **RustyFiles** (`crates/rf-core/src/transfer.rs`: `SpeedMeter`,
+`eta_secs`); so are the rectangles of the storage page (`src/views/treemap.ts`, from `crates/rf-core/src/treemap.rs`) and
+the rules by which two folders are compared (`src/views/filesTreeWalk.ts`, from `crates/rf-core/src/treecompare.rs`).
+Licensed under the MIT License:
+
+> Copyright (c) 2026 Özer Güzel (gelenmedya)
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+> documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+> rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+> persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+> Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+> WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+> COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+> OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+## Casting to a television — after Harbor and rust_cast
+
+`core/kt-core/src/cast/` (DLNA, Chromecast, and the address a television fetches from) is written for this app; it follows
+two MIT-licensed projects in what it says to a television and in what order:
+
+- **Harbor** — Copyright (c) 2026 Harbor, MIT License: <https://github.com/crazyrabbit0/harbor>, its `src-tauri/cast` and
+  `src-tauri/src/cast_*.rs`, read at commit `925f602`: the DIDL-Lite of a video, what some televisions want before
+  «Play», how a refused «Play» is read, and what is served to a television and how.
+- **rust_cast** — Copyright (c) 2014 Aleh Zasypkin, MIT License: <https://github.com/azasypkin/rust-cast>: the CASTV2
+  channels and messages. Its code is not linked in: the envelope's six fields are written by hand.
+
+Changed: plain threads and the standard library only, so the same file runs in the Windows program and in the phone's
+shared library; one server per casting, behind a token, open only to the television; subtitles as plain text.
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+> documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+> rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+> persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and
+> this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED
+> "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+> MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+> HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+> ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## libmpv on Windows (shipped with the program, and the mpv pack)
 
@@ -435,6 +577,23 @@ last distribute these libraries (in the APK or the pack), anyone who has them ma
 source code (as GPL-3.0 section 6 defines it) by opening an issue at <https://github.com/YoRu72/KurokawaReader/issues>;
 we will provide it for no more than the cost of making and sending it.
 
+## Manga: the library — ported from Mihon
+
+The rules of the manga library follow **Mihon**, read at commit `e432937015fd6a8ba91f9cfec4e1692e6a265c3c` (16 Dec 2026).
+Copyright © 2015 Javier Tomás, Copyright © 2024 Mihon Open Source Project, licensed under the Apache License, Version 2.0
+(<http://www.apache.org/licenses/LICENSE-2.0>). Rewritten in TypeScript; each file's header says what was changed.
+
+| Original (Kotlin) | Here (`src/manga/`) |
+|---|---|
+| `LibraryViewModel.kt`, `LibrarySort.kt`, `LibraryPreferences.kt` (filters, orders, badges) | `shelf.ts` |
+| `LibrarySearchLexer.kt`, `LibrarySearchParser.kt`, `LibrarySearchAst.kt` (searching in the library) | `shelfSearch.ts` |
+| `FetchInterval.kt`, `ReleaseSchedule.kt`, `ReleasePattern.kt`, `UpcomingViewModel.kt` (the next chapter) | `upcoming.ts` |
+| `LibraryUpdateJob.kt`, `LibraryUpdateNotifier.kt` (which works are checked, and why not) | `updates.ts` |
+| `BaseSmartSearchEngine.kt`, `MigrationListViewModel.kt`, `MigrateMangaUseCase.kt` (moving to another source) | `migrate.ts` |
+| `data/backup/models/*.kt` (the numbers of a backup's fields; the reader and the writer are our own) | `mihonBackup.ts`, `mihonExport.ts` |
+
+`tests/mangaupdates.cjs` holds the cases of its tests for the fetch interval, under the same licence.
+
 ## mpv shaders (the shaders pack)
 
 On a computer the in-app player's mpv can download its GLSL shaders (the «shaders» pack) from this version's release.
@@ -474,6 +633,62 @@ Fetched on the device the first time its place in the app shows (never shipped, 
 
 The SIL Open Font License 1.1 text: <https://openfontlicense.org/open-font-license-official-text/>; each bundled OFL font's own copy, with its copyright line, is in [LICENSES/](LICENSES/).
 
+## Brotli dictionary (opening WOFF2 fonts)
+
+`shared/font-ts/brotliData.ts` holds the 122,784-byte static dictionary and the 121 word transforms that the Brotli format itself defines (RFC 7932, appendices A and B), in the compressed form published with **brotli.js** (<https://github.com/foliojs/brotli.js>, MIT) from **Brotli** (<https://github.com/google/brotli>), Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors, MIT licence:
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The decoder beside it (`brotli.ts`) and the WOFF / WOFF2 reader (`webfont.ts`) are Tools' own, written from the RFC and the W3C's WOFF 2.0 specification.
+
+## Letter tables of early Arabic fonts
+
+The two tables in `shared/font-ts/oldArabic.ts` (which private slot holds which Arabic letter in fonts of the «Simplified Arabic» and «Traditional Arabic» layouts) are those of **HarfBuzz** (`src/hb-ot-shaper-arabic-pua.hh`, <https://github.com/harfbuzz/harfbuzz>), rewritten as text. Copyright © 2022, 2023 Behdad Esfahbod and the other holders named in HarfBuzz's COPYING, «Old MIT» licence:
+
+> Permission is hereby granted, without written agreement and without
+> license or royalty fees, to use, copy, modify, and distribute this
+> software and its documentation for any purpose, provided that the
+> above copyright notice and the following two paragraphs appear in
+> all copies of this software.
+>
+> IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE TO ANY PARTY FOR
+> DIRECT, INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES
+> ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS DOCUMENTATION, EVEN
+> IF THE COPYRIGHT HOLDER HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH
+> DAMAGE.
+>
+> THE COPYRIGHT HOLDER SPECIFICALLY DISCLAIMS ANY WARRANTIES, INCLUDING,
+> BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+> FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
+> ON AN "AS IS" BASIS, AND THE COPYRIGHT HOLDER HAS NO OBLIGATION TO
+> PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
+
 ## Other notices
+
+### Harbor (parts written after it)
+
+The order of a title's versions (`src/tv/diskVersions.ts`), which subtitle files belong to a video beside it (`src/tv/disk.ts`), the studios' and channels' database ids and logo paths (`src/tv/browseBy.ts`) and the step that chooses subtitles before a video starts (`src/subs/before.ts`, `src/views/subsBefore.ts`) follow Harbor (<https://github.com/crazyrabbit0/harbor>), under the MIT License:
+
+> MIT License
+>
+> Copyright (c) 2026 Harbor
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
 
 The themes' notices are shown in the app under Settings › About › Open-source licences.

@@ -71,7 +71,7 @@ export function modelsSheet(initial = ''): void {
           h('button', { type: 'button', class: 'btn text small', onclick: () => void openExternal(`https://huggingface.co/${repo.kind === 'dataset' ? 'datasets/' : ''}${repo.id}`) }, icon('external'), t('hfPage')))),
       ...(repo.suggestion.variants.length ? [h('span', { class: 'label' }, t('hfVersion')), varRow] : []),
       h('p', { class: 'hint' }, t('hfSuggested')), list, total,
-      h('div', { class: 'row models-dest' }, icon('folder'), h('span', { class: 'src grow', dir: 'ltr' }, folder || t('hfNoFolder'))));
+      h('div', { class: 'row models-dest' }, icon('folder'), h('span', { class: 'src grow', dir: 'auto' }, folder || t('hfNoFolder'))));
     sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', onclick: () => { sh.actions.replaceChildren(); void find(); } }, t('back')), dl);
     draw();
   };

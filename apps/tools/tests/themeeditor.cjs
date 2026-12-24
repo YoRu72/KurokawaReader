@@ -214,7 +214,7 @@ const bundle = (name) => { esbuild.buildSync({ entryPoints: [path.join(__dirname
     await slide(0, 0.05); await frame(); await p.waitForSelector('.te-guard:not([hidden])');
     await p.click('.te-foot .btn.filled'); await p.waitForSelector('.te-panel', { state: 'detached' });
     const fixedSave = await p.evaluate(() => { const l = JSON.parse(localStorage.getItem('kt.myThemes')); return l[l.length - 1]; });
-    ok(`saved with text too faint: the contrast is corrected before it is kept, and a note says so ${tag}`, fixedSave.dark.strength > 0.05 && !!(await p.waitForFunction(() => [...document.querySelectorAll('.toast')].some((e) => /contrast|التباين/i.test(e.textContent)), null, { timeout: 5000 }).catch(() => null)), JSON.stringify(fixedSave.dark).slice(0, 120));
+    ok(`saved with text too faint: the contrast is corrected before it is kept, and a note says so ${tag}`, fixedSave.dark.strength > 0.05 && !!(await p.waitForFunction(() => [...document.querySelectorAll('.toast')].some((e) => /contrast|تباينه/i.test(e.textContent)), null, { timeout: 5000 }).catch(() => null)), JSON.stringify(fixedSave.dark).slice(0, 120));
 
     // (G3) A theme file with a font pair: put in use, the pair comes with it (the system's sans: nothing fetched).
     { fs.writeFileSync(path.join(tmp, 'font.ktheme'), Buffer.from(await pack({ ...J(good), id: 'my-font1', name: 'With a font', font: 'system' })));
@@ -228,7 +228,7 @@ const bundle = (name) => { esbuild.buildSync({ entryPoints: [path.join(__dirname
     }
     // Reset appearance, with Undo.
     const inUse = await p.evaluate(() => document.documentElement.dataset.theme);
-    await p.locator('#appearance .row', { hasText: lang === 'ar' ? 'أعِد ضبط المظهر' : 'Reset appearance' }).locator('button').click();
+    await p.locator('#appearance .row', { hasText: lang === 'ar' ? 'إعادة ضبط المظهر' : 'Reset appearance' }).locator('button').click();
     await p.waitForFunction(() => document.documentElement.dataset.theme === 'classic');
     ok(`Reset appearance takes the interface's font back to the app's own too ${tag}`, await p.evaluate(() => !JSON.parse(localStorage.getItem('kt.settings')).uiFontPair && !document.documentElement.dataset.uiFont));
     await p.click('.toast .toast-act'); await p.waitForFunction((id) => document.documentElement.dataset.theme === id, inUse);

@@ -46,16 +46,18 @@ function answer(q, mode) {
   if (/Page\(perPage: 5\) \{ media\(id_in: \$ids, type: ANIME\)/.test(text)) { const one = answer({ query: 'Media(id: $id, type: ANIME)', variables: { id: (v.ids || [])[0] } }, mode).Media; return { Page: { media: one ? [one] : [] } }; }
   if (/Media\(id: \$id, type: ANIME\)/.test(text)) return { Media: mode === 'empty' ? null : mode === 'odd' ? { id: 1001, title: null, siteUrl: null, genres: null, studios: null, relations: { edges: [null, { relationType: 'SEQUEL', node: null }] }, airingSchedule: null, streamingEpisodes: null, externalLinks: null, startDate: null, episodes: 'x' } : mk(1, { description: 'A made-up show.', relations: { edges: [] }, airingSchedule: { nodes: [] }, streamingEpisodes: [], externalLinks: [], trailer: null }) };
   if (/GenreCollection/.test(text)) return { GenreCollection: ['Action'], MediaTagCollection: [] };
-  if (/perPage: 30\) \{ pageInfo/.test(text)) return { Page: { pageInfo: { hasNextPage: false }, media: list(mode, 12) } };
+  if (/media\(search: \$q, id_in/.test(text)) return { Page: { pageInfo: { hasNextPage: false }, media: list(mode, 12) } };
   if (/perPage: 50\) \{ pageInfo \{ hasNextPage \} media\(type: ANIME, season/.test(text)) { const page = v.page || 1; return { Page: { pageInfo: { hasNextPage: page < 2 && mode === 'ok' }, media: mode === 'ok' ? (page === 1 ? many(50) : many(10, 51)) : list(mode) } }; }
   if (/Page\(perPage: 50\) \{ media\(type: ANIME, season/.test(text)) return { Page: { media: list(mode, 20) } };
   return {};
 }
+/** The season chart's own query (the search has a season among its filters too, and its tab asks for what is trending). */
+const SEASON = /media\(type: ANIME, season: \$season/;
 function gql(req, res, body) {
-  S.n++; let q = {}; try { q = JSON.parse(body); } catch { /* none */ } if (/season: \$season/.test(q.query || '')) S.seasonN++;
+  S.n++; let q = {}; try { q = JSON.parse(body); } catch { /* none */ } const chart = SEASON.test(q.query || ''); if (chart) S.seasonN++;
   const key = (q.query || '').slice(0, 60) + JSON.stringify({ ...q.variables, start: undefined, end: undefined }); const nth = (S.seen.set(key, (S.seen.get(key) || 0) + 1), S.seen.get(key));
   const send = (status, obj, extra = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...extra }); res.end(typeof obj === 'string' ? obj : JSON.stringify(obj)); };
-  const m = S.mode;
+  const m = S.seasonOnly && !chart ? 'ok' : S.mode;
   if (m === 'never') { held.add(res); return; }
   if (m === 'slow') { setTimeout(() => { try { send(200, { data: answer(q, 'ok') }); } catch { /* gone */ } }, S.delay); return; }
   if (m === '429') return send(429, { errors: [{ message: 'Too Many Requests.', status: 429 }] }, { 'retry-after': String(S.ra) });
@@ -76,7 +78,7 @@ const web = http.createServer((req, res) => {
 // ---- what is said, in each language
 const SAY = {
   en: { timeout: /in time/, cut: /dropped/, busy: /busy/, server: /problem on its side/, bad: /could not be read/, offline: /offline/i, wait: /asked us to wait — (\d+) s/, cancelled: /Stopped waiting/, retry: /Try again/, refreshing: /last list we have — refreshing/, kept: /last list we have/ },
-  ar: { timeout: /لم يردّ الفهرس/, cut: /انقطع الاتصال/, busy: /مشغول/, server: /مشكلة من جهة الفهرس/, bad: /تعذّرت قراءته/, offline: /غير متصل/, wait: /طلب الفهرس منّا الانتظار — (\d+) ث/, cancelled: /توقّف انتظار/, retry: /إعادة المحاولة/, refreshing: /آخر قائمة لدينا — جارٍ التحديث/, kept: /آخر قائمة لدينا/ },
+  ar: { timeout: /لم يستجب الفهرس/, cut: /انقطع الاتصال/, busy: /مشغول/, server: /مشكلة لدى الفهرس/, bad: /تعذرت قراءة رد الفهرس/, offline: /غير متصل/, wait: /طلب الفهرس منّا الانتظار — (\d+) ث/, cancelled: /تم إيقاف انتظار/, retry: /إعادة المحاولة/, refreshing: /آخر قائمة محفوظة، جارٍ التحديث/, kept: /آخر قائمة محفوظة/ },
 };
 const TABS = {
   season: { hash: '#/anime?tab=season', content: '.anime-card', auto: true }, schedule: { hash: '#/anime?tab=schedule', content: '.sched-row', auto: true },
@@ -257,16 +259,17 @@ async function cap() {
 async function leaving(combo) {
   const name = `leaving ${combo.w}x${combo.h} ${combo.lang}`; const { ctx, p, base } = await newPage(combo);
   try {
-    S.mode = '429'; S.ra = 1; await p.goto(base + '/#/anime?tab=season'); await p.waitForTimeout(800); const s = await see(p, 'season'); ok(`${name}: while held, the spinner only (no message)`, s.spinner && !s.noteText && !s.failText, s);
-    const n0 = S.seasonN; await p.evaluate(() => { [...document.querySelectorAll('.chip')].find((c) => /Search|بحث/.test(c.textContent) && c.closest('.filter-chips')).click(); });
+    // (Only the season's requests are refused or never answered: the Search tab has a list of its own, and its failure is not the season's.)
+    S.seasonOnly = true; S.mode = '429'; S.ra = 1; await p.goto(base + '/#/anime?tab=season'); await p.waitForTimeout(800); const s = await see(p, 'season'); ok(`${name}: while held, the spinner only (no message)`, s.spinner && !s.noteText && !s.failText, s);
+    const n0 = S.seasonN; await p.evaluate(() => { document.querySelector('.topbar .hd-search').click(); });
     await p.waitForTimeout(3500); const s1 = await see(p, 'season');
     ok(`${name}: no season request after leaving (${n0} → ${S.seasonN})`, S.seasonN === n0, [n0, S.seasonN]); ok(`${name}: nothing of the season's wait or list painted over the other tab`, !s1.noteText && !/season-head/.test(await p.evaluate(() => document.querySelector('.anime-body')?.innerHTML.slice(0, 2000) || '')) && !(await p.$('.season-head')), s1);
     // A request that never answers, left before its budget ends: no error painted later over the next tab.
     S.mode = 'never'; await p.evaluate(() => { [...document.querySelectorAll('.chip')].find((c) => /Season|الموسم/.test(c.textContent) && c.closest('.filter-chips')).click(); });
-    await p.waitForTimeout(300); await p.evaluate(() => { [...document.querySelectorAll('.chip')].find((c) => /Search|بحث/.test(c.textContent) && c.closest('.filter-chips')).click(); });
+    await p.waitForTimeout(300); await p.evaluate(() => { document.querySelector('.topbar .hd-search').click(); });
     await p.waitForTimeout(4500); const s2 = await see(p, 'season'); ok(`${name}: no late failure over the Search tab`, !s2.failText && !s2.noteBad && !(await p.$('.season-head')), s2);
     ok(`${name}: no page error`, p.errors.length === 0, p.errors);
-  } catch (e) { ok(`${name}: ran`, false, String(e && e.message || e)); } finally { release(); await ctx.close(); }
+  } catch (e) { ok(`${name}: ran`, false, String(e && e.message || e)); } finally { S.seasonOnly = false; release(); await ctx.close(); }
 }
 
 (async () => {

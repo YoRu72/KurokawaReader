@@ -98,7 +98,7 @@ async function makeEpub(file) {
       const s = getSelection(); s.removeAllRanges(); s.addRange(r); window.__drawn = [];
     }, needle);
     await p.waitForTimeout(400); await p.evaluate(() => document.dispatchEvent(new Event('selectionchange'))); await p.waitForTimeout(500);
-    await p.click(`.sel-toolbar button:has-text("${LANG === 'ar' ? 'صوِّر النص' : 'Text as image'}")`, { timeout: 10000 }).catch(async (e) => { console.log(await p.evaluate(() => document.querySelector('.sel-toolbar')?.outerHTML.slice(0, 1500) ?? 'no toolbar')); throw e; });
+    await p.click(`.sel-toolbar button:has-text("${LANG === 'ar' ? 'النص كصورة' : 'Text as image'}")`, { timeout: 10000 }).catch(async (e) => { console.log(await p.evaluate(() => document.querySelector('.sel-toolbar')?.outerHTML.slice(0, 1500) ?? 'no toolbar')); throw e; });
     await p.waitForSelector('.snap-preview'); await p.waitForTimeout(800);
   };
   const close = async () => { await p.evaluate(() => document.querySelector('.sheet .sheet-head button')?.click()); await p.waitForTimeout(400); await p.evaluate(() => getSelection().removeAllRanges()); await p.waitForTimeout(300); };
@@ -192,7 +192,7 @@ async function makeEpub(file) {
       const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); window.__drawn = []; window.__pics = [];
     }, [a, b]);
     await p.waitForTimeout(400); await p.evaluate(() => document.dispatchEvent(new Event('selectionchange'))); await p.waitForTimeout(500);
-    await p.click(`.sel-toolbar button:has-text("${LANG === 'ar' ? 'صوِّر النص' : 'Text as image'}")`, { timeout: 10000 });
+    await p.click(`.sel-toolbar button:has-text("${LANG === 'ar' ? 'النص كصورة' : 'Text as image'}")`, { timeout: 10000 });
     await p.waitForSelector('.snap-preview'); await p.waitForTimeout(800);
     if (await p.evaluate(() => document.querySelector('.snap-fmt-row input')?.checked)) { await p.evaluate(() => { window.__drawn = []; window.__pics = []; document.querySelector('.snap-fmt-row .switch')?.click(); }); await p.waitForTimeout(900); }
   };

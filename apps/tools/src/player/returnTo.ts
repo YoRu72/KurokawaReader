@@ -6,18 +6,18 @@
 // normal start. After an episode counted as watched, the show's page is told (the review prompt) and the
 // episode's row brought into view.
 import { navigate, parseRoute, routerInternals } from '../router';
-import { tabTrail, tabPath, noteTab } from '../ui/backstack';
 
 export const FROM_KEY = 'kt.tmp.playerFrom';   // (kt.tmp: never in the settings backup)
 /** How fresh the record must be to be put back on starting (the player refreshes it every few seconds). */
 const FRESH_MS = 3 * 60e3;
-interface From { hash: string; at: number; scroll: number; anilistId?: number; episode?: number; paths?: string[]; tabs?: [string, string][] }
+interface From { hash: string; at: number; scroll: number; anilistId?: number; episode?: number; paths?: string[]; tabs?: [string, string[]][] }
 const scroller = (): HTMLElement | null => document.querySelector<HTMLElement>('.view:not([hidden]) > .body') ?? document.querySelector<HTMLElement>('.view:not([hidden])');
 const read = (): From | null => { try { return JSON.parse(localStorage.getItem(FROM_KEY) ?? 'null') as From | null; } catch { return null; } };
 const write = (f: From | null) => { try { if (f) localStorage.setItem(FROM_KEY, JSON.stringify(f)); else localStorage.removeItem(FROM_KEY); } catch { /* full */ } };
 /** Kept when a video is opened in the app's own player (the page under it, its history, how far it was scrolled). */
 export function notePlayerOpen(meta?: { anilistId?: number; episode?: number }): void {
-  write({ hash: location.hash || '#/', at: Date.now(), scroll: scroller()?.scrollTop ?? 0, anilistId: meta?.anilistId, episode: meta?.episode, paths: routerInternals.stack.slice(-12), tabs: tabTrail.map((s) => [s, tabPath.get(s) ?? '']) });
+  routerInternals.keepRuns();
+  write({ hash: location.hash || '#/', at: Date.now(), scroll: scroller()?.scrollTop ?? 0, anilistId: meta?.anilistId, episode: meta?.episode, paths: routerInternals.stack.slice(-12), tabs: [...routerInternals.runs].map(([s, r]) => [s, r.slice(-6)]) });
 }
 /** The record dropped: the video went to another app, or never opened (the app started again must not go back to a page for it). */
 export function forgetPlayerOpen(): void { write(null); }
@@ -39,7 +39,7 @@ export function playerClosed(o: { watched: boolean; meta?: { anilistId?: number;
 /** The history put back as it was (the router's — the app's own), so Back goes where it went before. */
 function seedHistory(paths: string[]): void {
   history.replaceState(history.state, '', `#${paths[paths.length - 1]}`);
-  const { stack, listeners, setMove } = routerInternals; stack.length = 0; stack.push(...paths); setMove('replace');
+  const { stack, listeners, setMove, settle } = routerInternals; stack.length = 0; stack.push(...paths); setMove('replace'); settle();
   listeners.forEach((fn) => fn(parseRoute())); setMove('push');
 }
 /** On starting (main.ts, only when a record is there): the page a video was open over a moment ago, with its history
@@ -47,7 +47,7 @@ function seedHistory(paths: string[]): void {
 export function restoreAtStart(): void {
   const f = read(); write(null);
   if (!f || Date.now() - f.at > FRESH_MS || !f.hash || f.hash === '#/' || (location.hash && location.hash !== '#/' && location.hash !== '#')) return;
-  for (const [s, p] of f.tabs ?? []) if (p) noteTab(s, p);
+  for (const [s, r] of f.tabs ?? []) if (Array.isArray(r) && r.length) routerInternals.runs.set(s, r);
   const paths = f.paths?.length && f.paths[f.paths.length - 1] === f.hash.replace(/^#/, '') ? f.paths : [f.hash.replace(/^#/, '')];
   seedHistory(paths);
   if (f.anilistId && f.episode) try { sessionStorage.setItem('kt.anime.focusEp', JSON.stringify({ id: f.anilistId, ep: f.episode })); } catch { /* none */ }

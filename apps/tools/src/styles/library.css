@@ -64,6 +64,7 @@ html:not(.pc) .prof-card { width: 132px; } html:not(.pc) .prof-card .prof-av { -
 html:not(.pc) .prof-swatch, html:not(.pc) .prof-glyph { width: 48px; height: 48px; }
 .prof-pin-row { flex-wrap: wrap; gap: 8px; }
 .prof-now { flex-wrap: wrap; gap: 10px; }
+:root:root.pc .settings-view .prof-now > .prof-now-who { flex: 1 1 200px; min-width: 200px; } /* (the name beside its buttons on one line, not squeezed by them) */
 .prof-now-who { display: inline-flex; align-items: center; gap: 10px; }
 .prof-now > .row-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 0; } /* (GAP1: the two buttons one width) */
 .prof-now > .row-actions > .btn { justify-content: center; }
@@ -89,7 +90,7 @@ html:not(.pc) .col-item-top .icon-btn, html:not(.pc) .prof-row .icon-btn, html:n
 
 /* ---- the computer's home layout */
 .dc-row-off, .dc-hero-off { display: none !important; }
-html.pc .body.dc-page.dc-compact { --card-base: clamp(136px, 11vw, 172px); --card-gap: 12px; }
+html.pc .body.dc-page.dc-compact { --card-base: calc(clamp(136px, 11vw, 172px) * var(--card-scale, 1)); --card-gap: 12px; }
 html.pc .body.dc-page.dc-compact > .dc-rail { margin-block: 0; }
 html.pc .body.dc-page.dc-nohero { padding-top: 12px; }
 .dc-foot { display: flex; justify-content: center; padding: 24px 0 40px; }
@@ -164,14 +165,6 @@ html.pc .sheet.lib-sheet.as-menu .sheet-body { padding: 8px 14px; }
 .p14-where svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
 .p14-alert { min-height: 48px; padding-block: 6px; }
 html.pc .p14-alert { min-height: 40px; }
-/* The episodes' tools — two or three (grid, random, AI find) — always one row of equal columns: where three would be cramped
-   (a phone), each puts its icon over its name instead of wrapping and leaving one alone on a second line. */
-.p14-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 6px 0; container: p14tools / inline-size; }
-.p14-tools .btn { min-width: 0; min-height: 48px; justify-content: center; }
-html.pc .p14-tools .btn { min-height: 40px; }
-@container p14tools (max-width: 460px) {
-  .p14-tools .btn:first-child:nth-last-child(3), .p14-tools .btn:first-child:nth-last-child(3) ~ .btn { flex-direction: column; gap: 2px; height: auto; min-height: 56px; padding: 6px 4px; font-size: 12.5px; line-height: 1.25; text-align: center; white-space: normal; border-radius: var(--sh-lg); }
-}
 .p14-grid { display: grid; gap: 4px; max-height: 60vh; overflow: auto; padding: 2px; }
 .p14-grid-row { display: grid; grid-template-columns: 40px repeat(var(--cols), minmax(44px, 1fr)); gap: 4px; align-items: center; }
 .p14-grid-col, .p14-grid-ep { font-size: 12px; text-align: center; color: var(--md-on-surface-variant); }
@@ -185,22 +178,7 @@ html.pc .p14-tools .btn { min-height: 40px; }
 /* ---- PC home: genre chips, picked for you */
 .p14-genre-row { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 0 8px; }
 .p14-genre-row .chip { min-height: 40px; padding: 0 16px; font-size: 14px; }
-/* P15: a title's actions — «Watch» first, then one grid of equal tonal buttons (two columns on a phone), «More» last. */
-.tv-actions { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px; }
-html.pc .tv-actions { padding-inline-start: calc(16px + 120px + 16px); }
-.tv-actions .tv-watch-main { min-height: 48px; justify-content: center; }
-.tv-act-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-html.pc .tv-act-grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
-/* A title's actions (views/tvTitle.ts): no row left part-empty — two columns where narrow, where wide as many as split the
-   count evenly (--cols); an odd count gives the first button, «Rate», two places. */
-.tv-actions { container: tvacts / inline-size; }
-html.pc .tv-actions > .tv-act-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container tvacts (min-width: 720px) { html.pc .tv-actions > .tv-act-grid, html .tv-actions > .tv-act-grid { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); } }
-.tv-actions > .tv-act-grid.odd > .btn:first-child { grid-column: span 2; }
-.tv-act-grid .btn { min-height: 48px; min-width: 0; justify-content: center; padding-inline: 12px; }
-.tv-act-grid .btn .tv-act-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html.pc .tv-actions .btn { min-height: 40px; }
-html.pc .tv-actions .tv-watch-main { justify-self: start; align-self: flex-start; min-width: 220px; }
+.stream-batches .stream-more { min-height: 48px; width: 100%; justify-content: center; } html.pc .stream-batches .stream-more { min-height: 36px; }
 /* P15: the one reorder list (ui/reorder.ts) — collections and a computer's home rows. */
 .ro-handle { cursor: grab; touch-action: none; }
 .ro-row.dragging { position: relative; z-index: 2; background: var(--md-surface-container-highest); box-shadow: 0 6px 18px rgb(0 0 0 / .4); transition: none; }
@@ -271,11 +249,14 @@ html.pc .tm-acts .btn { min-height: 40px; }
 .tm-rel-name { font-size: 13px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tm-rel-sub { font-size: 11.5px; color: var(--md-on-surface-variant); }
 /* The empty TV search: «Try a genre», «Surprise me». */
-.tv-search-empty { display: grid; gap: 22px; margin-top: 14px; }
+.tv-search-empty { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; margin-top: 14px; }
 .tse-title { margin: 0 0 12px; font-size: 12px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--md-on-surface-variant); }
 .tse-chips { gap: 8px; }
 .tse-chip { min-height: 48px; padding: 0 16px; }
 html.pc .tse-chip { min-height: 40px; }
+/* (The phone: the genres in one line that is swiped, so what is popular now shows under them at once.) */
+html:not(.pc) .tse-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } html:not(.pc) .tse-chips::-webkit-scrollbar { display: none; }
+.tv-popular { margin-top: 22px; }
 /* The layout editor's row tools: rename in place, «Renamed» (back to its name), the numerals and the hero. */
 .hl-name-input { min-width: 0; height: 40px; padding: 0 10px; border-radius: var(--sh-sm, 10px); border: 1px solid var(--md-outline); background: var(--md-surface-container-high); color: var(--md-on-surface); font: inherit; }
 .hl-renamed { min-height: 28px; padding: 0 10px; font-size: 11.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; background: var(--md-primary-container); color: var(--md-on-primary-container); border: 0; }
@@ -318,9 +299,10 @@ html:not(.pc) .hl-renamed { min-height: 48px; }
 .lib-seg button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
 .lib-pane { flex: 1 1 auto; max-width: 420px; }
 .lib-pane button { flex: 1 1 0; }
-.lib-feat { height: 40px; gap: 6px; margin-inline-start: auto; }
-.lib-feat svg { width: 16px; height: 16px; }
-html:not(.pc) .lib-seg button, html:not(.pc) .lib-feat, html:not(.pc) .hist-type { min-height: 48px; height: 48px; }
+.lib-feat, .lib-ratings-btn, .lib-wrapped-btn { height: 40px; gap: 6px; }
+.lib-panes > .lib-seg + .chip { margin-inline-start: auto; }
+.lib-panes > .chip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+html:not(.pc) .lib-seg button, html:not(.pc) .lib-panes > .chip, html:not(.pc) .hist-type { min-height: 48px; height: 48px; }
 .lib-count { margin-inline-start: 6px; font-size: .86em; font-weight: 600; opacity: .72; font-variant-numeric: tabular-nums; }
 .lib-hero-box { margin-bottom: 16px; }
 .lib-hero .dc-hero { border-radius: var(--sh-xl, 24px); }
@@ -331,6 +313,7 @@ html.pc .lib-hero .dc-hero { --dc-bleed: 0px; height: clamp(300px, 40vh, 400px);
 html.pc .lib-hero .dc-hero-track { inset: 0; }
 html.pc .lib-hero .dc-hero-slide { -webkit-mask-image: none; mask-image: none; }
 html.pc .lib-hero .dc-hero-text { bottom: 48px; inset-inline-start: 40px; }
+html.pc .lib-hero .dc-hero-dots { inset-inline-start: 36px; }   /* (the lit dot's own start on the text's) */
 html.pc .lib-hero .dc-hero-desc { -webkit-line-clamp: 2; }
 html.pc .lib-hero .dc-hero-logo { max-height: 80px; }
 .hist-bar { gap: 10px; }
@@ -351,7 +334,6 @@ html:not(.pc) .hist-eps { grid-template-columns: repeat(auto-fill, minmax(min(10
 .hist-rm { position: absolute; top: 6px; inset-inline-end: 6px; z-index: 2; width: 36px; height: 36px; border-radius: 50%; background: rgb(10 12 16 / .78); color: #fff; opacity: 0; transition: opacity var(--dur-short, .15s); }
 .hist-rm svg { width: 18px; height: 18px; }
 .hist-cell:hover .hist-rm, .hist-cell:focus-within .hist-rm { opacity: 1; }
-.hist-empty h3 { margin: 4px 0; }
 .hist-eps .dc-cont { display: block; }
 /* ---- the play queue (views/queueSheet.ts): a row each — handle, place, picture, name and what it is, ↑/↓, play, remove */
 .q-list.ro-list { display: flex; flex-direction: column; gap: 6px; }
@@ -379,7 +361,7 @@ html:not(.pc) .lib-queue { min-height: 48px; }
 html:not(.pc) .lib-top .lib-sorted { display: none; }
 html:not(.pc) .lib-top > .lib-sf, html:not(.pc) .lib-top > .lib-queue { flex-shrink: 1; min-width: 0; }
 html:not(.pc) .lib-top > .btn > span:not(.lib-badge) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.queue-btn.on, .tv-act-grid .queue-btn.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.queue-btn.on:not(.menu-tile) { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 /* (A phone: the name on two lines rather than cut after a few letters.) */
 html:not(.pc) .q-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.25; }
 
@@ -408,6 +390,7 @@ html.pc .alert-item > .icon-btn { width: 40px; height: 40px; }
 .alerts-empty svg { width: 20px; height: 20px; flex: none; }
 .alert-kinds .switch-row { min-height: 48px; padding-inline-start: 16px; font-size: 0.95em; }
 html.pc .alert-kinds .switch-row { min-height: 40px; }
+.menu-card .alert-kinds .switch-row { padding-inline: 48px 12px; }
 .hook-head { margin: 22px 0 4px; padding-top: 14px; border-top: 1px solid var(--md-outline-variant); font-size: 1rem; }
 .hook-state { font-weight: 600; }
 .hook-state.on { color: var(--md-primary); }
@@ -417,3 +400,19 @@ html.pc .alert-kinds .switch-row { min-height: 40px; }
 html:not(.pc) .hook-actions { justify-content: flex-start; }
 .hook-head + .hint { margin-bottom: 10px; }
 html:not(.pc) .hook-test { min-height: 48px; }
+/* The library's own sheets (views/libActions.ts): a choice with what it does under it; the switch of the delete sheets. */
+.lib-remove .dest-row > .grow { text-align: start; min-width: 0; }
+.lib-remove .dest-row small, .lib-keep small { display: block; margin-top: 2px; }
+.lib-keep { min-height: 48px; box-sizing: border-box; cursor: pointer; }
+.lib-keep > span { flex: 1 1 auto; min-width: 0; text-align: start; }
+/* (A part of the library with nothing in it takes no room.) */
+.lib-part:empty { display: none; }
+/* (A card's «3 / 24» stands above its progress bar, not on it.) */
+.kc-pic:has(> .kc-bar) > .anime-badge { bottom: 18px; }
+/* A title's genres over the rows of its card's menu (views/tagTap.ts): one row to be pushed along on a phone, wrapped beside a mouse. */
+.tag-row { display: flex; flex: none; gap: var(--tap-gap, 8px); min-height: var(--tap, 48px); padding: 0 16px 8px; margin: 0 -16px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.tag-row::-webkit-scrollbar { display: none; }
+.tag-row > .chip { flex: none; }
+html.pc .tag-row { flex-wrap: wrap; overflow: visible; margin: 0; padding: 4px 8px 8px; }
+.tag-menu .dest-row .grow { display: grid; gap: 2px; text-align: start; } .tag-menu .dest-row small { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-also svg { width: 14px; height: 14px; margin-inline-start: 4px; }

@@ -43,6 +43,14 @@ public class RuT {
     eq("4 → 8", KtDlRules.nextHostLimit(4, 24, false, 4), 8);
     eq("16 → 24 (no more than asked)", KtDlRules.nextHostLimit(16, 24, false, 16), 24);
     eq("fewer used than allowed (a small file): kept", KtDlRules.nextHostLimit(4, 24, false, 2), 4);
+    eq("connections: the first takes what it asks", KtDlRules.share(24, null, 24, 0), 24);
+    eq("… the second, the budget spent: four, not one", KtDlRules.share(24, null, 24, 24), 4);
+    eq("… what is left when that is more", KtDlRules.share(24, null, 24, 14), 10);
+    eq("… never more than its host takes, or than it asks", KtDlRules.share(24, 2, 24, 24) * 10 + KtDlRules.share(1, null, 24, 0), 21);
+    java.net.URL own = new java.net.URL("https://www.files.com/a"), dl = new java.net.URL("https://dl.files.com/a"), away = new java.net.URL("https://s3.example/a"), plain = new java.net.URL("http://www.files.com/a");
+    eq("a sign-in goes to its own host alone, cookies within the site, neither over plain http; the rest goes along", KtDlRules.sendsOn(own, own, "authorization") && !KtDlRules.sendsOn(own, dl, "Authorization") && KtDlRules.sendsOn(own, dl, "Cookie") && !KtDlRules.sendsOn(own, away, "cookie") && !KtDlRules.sendsOn(own, plain, "Cookie") && !KtDlRules.sendsOn(own, plain, "Authorization") && KtDlRules.sendsOn(own, away, "Referer"), true);
+    eq("one site: www. and dl. of it", KtDlRules.sameSite("www.files.com", "dl2.files.com") && KtDlRules.sameSite("a.files.co.uk", "files.co.uk") && KtDlRules.sameSite("X.com", "x.com"), true);
+    eq("… not another's storage, another «co.uk», another address", KtDlRules.sameSite("huggingface.co", "cdn.hf.co") || KtDlRules.sameSite("a.co.uk", "b.co.uk") || KtDlRules.sameSite("10.0.0.1", "10.0.1.1") || KtDlRules.sameSite("files.com", null), false);
     int lim = 1, n = 0; while (lim < 24 && n < 50) { lim = KtDlRules.nextHostLimit(lim, 24, false, lim); n++; }
     eq("downloads from 1 back to 24", n, 5);
     // Resumed while it was still stopping.
@@ -96,6 +104,10 @@ public class RuT {
     eq("moved: folder changed", KtDlRules.movedAll(true, 3), true);
     eq("none of its files found: folder kept", KtDlRules.movedAll(true, 0), false);
     eq("one failed: folder kept", KtDlRules.movedAll(false, 2), false);
+    eq("the notification's bar: one of unknown size left out", java.util.Arrays.toString(KtDlRules.noteTotals(new long[] { 50, 900 }, new long[] { 100, 0 })), "[50, 100]");
+    eq("the next one waiting its turn keeps the service", KtDlRules.keepsAlive("video", "queued", false, null) && KtDlRules.keepsAlive("http", "queued", false, null), true);
+    eq("held until Wi-Fi is back: kept", KtDlRules.keepsAlive("http", "paused", true, "metered"), true);
+    eq("paused by hand, done or failed: let go", KtDlRules.keepsAlive("http", "paused", true, null) || KtDlRules.keepsAlive("http", "done", false, null) || KtDlRules.keepsAlive("video", "failed", false, null), false);
     System.out.println(ok ? "dlrules: all passed" : "dlrules: FAILED"); System.exit(ok ? 0 : 1);
   }
 }

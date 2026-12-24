@@ -15,6 +15,8 @@ import { parseRelease, groupKey, matchRelease, type Release } from '../meta/matc
 import { similar } from '../anime/anitomy';
 import { isBluRay, bluRayFirst, bdOnly, setBdOnly } from '../streams/bluray';
 import { bdChip, bdEmpty } from './bdChip';
+import { oneLine } from '../ui/phoneHeader';
+import { historyChips, remember } from '../ui/searchHistory';
 
 const kindName = (k: TitleCard['kind']) => t(k === 'anime' ? 'kindAnime' : k === 'movie' ? 'formatMovie' : 'kindSeries');
 const QUAL = ['2160p', '1080p', '720p', '480p'];
@@ -24,7 +26,7 @@ export function searchView(q?: string): HTMLElement & { dispose?: () => void } {
   const body = h('div', { class: 'body search-body' });
   const root = h('div', { class: 'view search-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('torrentSearch'))), h('div', { class: 'topbar-actions' }, iconButton('puzzle', t('addons'), () => navigate('/settings/addons')))), body) as HTMLElement & { dispose?: () => void };
   let token = 0; let picked: TitleCard | null = null; let season: number | undefined; let episode: number | undefined; let qual = ''; let sort: 'seeds' | 'size' | 'name' = 'seeds'; let bd = bdOnly('search');
-  const cards = h('div', { class: 'title-cards kc-row' }); const pickedBox = h('div'); const status = h('div', { class: 'chips provider-chips' }); const tools = h('div', { class: 'chip-row wrap search-tools' }); const list = h('div', { class: 'release-groups' });
+  const cards = h('div', { class: 'title-cards kc-row' }); const pickedBox = h('div'); const status = oneLine(h('div', { class: 'chips provider-chips' })); const tools = oneLine(h('div', { class: 'chip-row wrap search-tools' })); const list = h('div', { class: 'release-groups' });
   body.append(h('form', { class: 'search-form', onsubmit: (e: Event) => { e.preventDefault(); picked = null; void find(); } }, input), cards, pickedBox, status, tools, list);
   let found: TitleCard[] = []; let results: SearchResult[] = []; const matched = new Map<string, TitleCard | null>();
   // (While typing: the works it may be, as covers, before Enter — the sources are asked on Enter or a cover's tap.)
@@ -39,7 +41,7 @@ export function searchView(q?: string): HTMLElement & { dispose?: () => void } {
   const find = async () => {
     const s = input.value.trim(); const my = ++token; results = []; matched.clear(); list.replaceChildren(); status.replaceChildren(); tools.replaceChildren(); pickedBox.replaceChildren();
     if (!s) { cards.replaceChildren(); return; }
-    navigate(`/search?q=${encodeURIComponent(s)}`, true);
+    navigate(`/search?q=${encodeURIComponent(s)}`, true); remember('torrents', s);
     if (await empty()) return;
     cards.replaceChildren(...skeletonCards('poster', 4));
     void lookup(s, getSettings().animeAdult).then((c) => { if (my !== token) return; found = c; drawCards(); regroup(); }).catch(() => { if (my === token) cards.replaceChildren(); });
@@ -144,7 +146,12 @@ export function searchView(q?: string): HTMLElement & { dispose?: () => void } {
       h('small', { class: 'src' }, [r.quality ?? p.resolution, r.size ? formatBytes(r.size) : '', r.seeds !== undefined ? `↑${localDigits(r.seeds)}` : '', p.season !== undefined && p.episode !== undefined ? `S${String(p.season).padStart(2, '0')}E${String(p.episode).padStart(2, '0')}` : p.episode !== undefined ? t('episodeN', { n: p.episode }) : '', p.batch ? t('animeBatch') : '', r.date ?? '', r.source].filter(Boolean).join(' · '))));
 
   void warmSources();
-  if (q) void find(); else void empty();
+  /** Nothing asked yet: what was looked for before, else what this place does. */
+  const start = async () => {
+    if (await empty() || token || input.value.trim()) return; const hc = historyChips('torrents', (w) => { input.value = w; picked = null; void find(); });
+    list.replaceChildren(hc ?? h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('search')), h('h2', null, t('torrentSearch')), h('p', null, t('torrentSearchStart'))));
+  };
+  if (q) void find(); else void start();
   root.dispose = () => { token++; };
   return root;
 }

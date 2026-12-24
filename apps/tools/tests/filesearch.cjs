@@ -55,6 +55,7 @@ function fakeTauri({ lang }) {
     kt_pick_dir: () => fsx.pick,
     kt_fsearch_status: () => { fsx.polls++; if (fsx.busy && fsx.walkPolls && fsx.polls >= fsx.walkPolls) fsx.busy = false; return status(); },
     kt_fsearch_query: (a) => { fsx.queries.push(a.o); if (!fsx.roots.length) return { idle: true }; const r = query(a.o); const ms = fsx.slow[a.o.text] ?? 5; return new Promise((ok) => setTimeout(() => ok(r), ms)); },
+    kt_fsearch_ask: ({ o }) => { const q = o.args ? JSON.parse(o.args) : {}; if (!fsx.roots.length) return { text: '{"off":"none"}' }; if (o.what === 'open' || o.what === 'status') return { text: JSON.stringify({ open: true, busy: false, roots: fsx.roots.map((r) => ({ path: r.path })) }) }; if (o.what !== 'search') return { text: '{"known":false}' }; const r = query({ text: q.text || '', sort: 'name', limit: q.limit || 300 }); return { text: JSON.stringify({ total: r.total, sure: true, entries: r.hits.map((x) => ({ name: x.name, path: x.path, dir: !!x.folder, size: x.size, mtime: x.mtime })) }) }; },
     kt_fsearch_add: (a) => { const p = a.o.path; for (const r of fsx.roots) { if (r.path === p) return { ok: false, reason: 'same', other: r.path }; if (under(p, r.path)) return { ok: false, reason: 'inside', other: r.path }; if (under(r.path, p)) return { ok: false, reason: 'holds', other: r.path }; } fsx.roots.push({ path: p, exclude: [] }); fsx.busy = true; fsx.polls = 0; return { ok: true }; },
     kt_fsearch_remove: (a) => { const n = fsx.roots.length; fsx.roots = fsx.roots.filter((r) => r.path !== a.o.path); return { ok: fsx.roots.length < n }; },
     kt_fsearch_exclude: (a) => { const r = fsx.roots.find((x) => x.path === a.o.root); if (!r) return { ok: false, reason: 'noRoot' }; if (a.o.remove) { r.exclude = r.exclude.filter((e) => e !== a.o.path); return { ok: true }; } if (!a.o.path.startsWith(a.o.root + '/')) return { ok: false, reason: 'outside' }; r.exclude.push(a.o.path); return { ok: true }; },
@@ -84,13 +85,23 @@ function fakeTauri({ lang }) {
     await page.goto(`${base}#/files?p=${encodeURIComponent('/home/u')}`); await page.waitForSelector('.files-row', { timeout: 15000 });
     const calls = (c) => page.evaluate((c) => window.__fs.calls.filter((x) => x[0] === c).map((x) => x[1]), c);
     const lastQ = () => page.evaluate(() => window.__fs.queries[window.__fs.queries.length - 1]);
-    ok(L('nothing of the file search is asked for before it is used'), (await page.evaluate(() => window.__fs.calls.filter((x) => /^kt_fsearch/.test(x[0])).length)) === 0);
+    // (The folder shown asks once whether there is an index to take its folders' sizes from: the shell says «none», and nothing is started.)
+    await page.waitForFunction(() => window.__fs.calls.some((x) => x[0] === 'kt_fsearch_ask'), null, { timeout: 3000 }).catch(() => undefined); await page.waitForTimeout(300);
+    const early = await page.evaluate(() => window.__fs.calls.filter((x) => /^kt_fsearch/.test(x[0])).map((x) => `${x[0]}:${x[1].o?.what ?? ''}`)); ok(L('nothing of the file search is asked for before it is used'), early.join() === 'kt_fsearch_ask:open', early);
     // The filter button keeps the folder's own filter, as before.
     await page.click('.topbar-actions button[data-icon="filter"]'); await page.waitForTimeout(150);
     ok(L('the filter button still filters this folder'), await page.evaluate(() => !document.querySelector('.files-search').hidden && !document.querySelector('.fs-panel')));
     await page.keyboard.press('Escape'); await page.waitForTimeout(100);
-    // No folder chosen: the search button opens the panel on «Choose folders to search».
-    await page.click('.topbar-actions button[data-icon="search"]'); await page.waitForSelector('.fs-panel', { timeout: 5000 }); await page.waitForTimeout(300);
+    // The search button: the search page, in this folder; everywhere needs folders chosen, one tap from there.
+    await page.click('.topbar-actions button[data-icon="search"]'); await page.waitForSelector('.fx-find', { timeout: 5000 }); await page.fill('.fx-q', 'Group 07'); await page.waitForSelector('.files-row mark');
+    ok(L('the search page looks through this folder without an index'), (await page.locator('.files-row').count()) === 1);
+    await page.click('.fx-find [data-f="where"]'); await page.locator('.sheet .dest-row', { hasText: T.fsEverywhere }).first().click(); await page.waitForSelector('.fx-say');
+    ok(L('everywhere, no folder chosen: it says so, with the way to choose'), (await page.textContent('.fx-say')).includes(T.fsChooseTitle));
+    await page.click('.fx-say .btn'); await page.waitForSelector('.fs-sheet'); await page.evaluate(() => { window.__fs.roots.push({ path: '/home/u/Media', exclude: [] }); }); await page.keyboard.press('Escape'); await page.waitForSelector('.files-row mark');
+    ok(L('chosen: the page asks the index at once, the panel is not in the way'), (await page.locator('.fs-panel').count()) === 0);
+    await page.evaluate(() => { window.__fs.roots = []; window.__fs.calls.length = 0; }); await page.goto(`${base}#/files?p=${encodeURIComponent('/home/u')}&t=2`); await page.waitForTimeout(400);
+    // Ctrl+Shift+F, no folder chosen: the panel on «Choose folders to search».
+    await page.keyboard.press('Control+Shift+F'); await page.waitForSelector('.fs-panel', { timeout: 5000 }); await page.waitForTimeout(300);
     ok(L('the panel takes the folder\'s place'), await page.evaluate(() => document.querySelector('.files-view').classList.contains('fs-on') && getComputedStyle(document.querySelector('.files-body')).display === 'none'));
     ok(L('no folders: «Choose folders to search»'), (await page.textContent('.fs-empty')).includes(T.fsChooseTitle));
     ok(L('the field has focus'), await page.evaluate(() => document.activeElement?.classList.contains('fs-input')));

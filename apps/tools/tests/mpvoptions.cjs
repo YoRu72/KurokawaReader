@@ -180,7 +180,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     const tag = `${kind} ${lang}`; const pc = kind === 'pc'; const ar = lang === 'ar';
     const { p, ctx } = await open(kind, lang); await toSettings(p);
     const d = await decRows(p);
-    ok(`${tag}: the Decoding group, titled`, !!d && (ar ? /فكّ الترميز/ : /Decoding/).test(d.text), d && d.text.slice(0, 80));
+    ok(`${tag}: the Decoding group, titled`, !!d && (ar ? /فك الترميز/ : /Decoding/).test(d.text), d && d.text.slice(0, 80));
     ok(`${tag}: ${pc ? 'the computer\'s rows (no retry in software) and the hint line about the app\'s own player' : 'the phone\'s rows (with the retry in software), no computer hint'}`, !!d && eq(d.keys.filter((k) => !['mpvCacheDir', 'mpvLog', 'mpvConf'].includes(k)), M.DECODING_ROWS[pc ? 'pc' : 'android'].filter((k) => !pc || !M.PC_WINDOWS_ROWS.includes(k) || d.keys.includes(k))) && d.hint === pc, d && d.keys);
     ok(`${tag}: switches, not checkboxes; no controls touching; targets ≥ ${pc ? 40 : 48} px`, !!d && d.roles.every((x) => x === 'switch') && !d.touching.length && d.minRow >= (pc ? 40 : 48) - 0.5 && d.minBtn >= (pc ? 40 : 48) - 0.5, d && { touching: d.touching, minRow: d.minRow, minBtn: d.minBtn });
     ok(`${tag}: digits 0-9 only`, !!d && !/[٠-٩۰-۹]/.test(d.text));
@@ -202,7 +202,8 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     await ctx.close();
   }
   const play = async (p) => { await p.waitForSelector('.task-card', { timeout: 15000 }); await p.click('.task-card button[aria-label="Play"]'); await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary'); await p.waitForTimeout(400); };
-  const opens = (p) => p.evaluate(() => window.__calls.filter((c) => c[0] === 'open').map((c) => c[2]));
+  // (Once the player has asked mpv to open: on a busy machine that comes later than any fixed wait.)
+  const opens = async (p) => { await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'open'), null, { timeout: 15000 }).catch(() => undefined); return p.evaluate(() => window.__calls.filter((c) => c[0] === 'open').map((c) => c[2])); };
   {
     const { p, ctx } = await open('phone', 'en'); await play(p);
     const o = (await opens(p))[0] || {};

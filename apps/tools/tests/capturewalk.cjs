@@ -160,7 +160,7 @@ async function run(br, port, lang, kind) {
   await p.locator('.cap-tile').nth(1).click(); await p.waitForFunction((at) => { const v = document.querySelector('.kt-video'); const [m, x] = at.split(':').map(Number); return v && Math.abs(v.currentTime - (m * 60 + x)) < 1.2; }, tiles[1], { timeout: 5000 }).catch(() => undefined);
   const vt = await p.evaluate(() => document.querySelector('.kt-video').currentTime); const t1 = tiles[1].split(':').map(Number); ok(`${L}: a tap on a pick jumps the player to it`, Math.abs(vt - (t1[0] * 60 + t1[1])) < 1.2, { vt, at: tiles[1] });
   // The menu (right-click / hold): leave one out, re-roll one, nudge one.
-  const menu = async (i, which) => { await p.evaluate(() => document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))); const el = p.locator('.cap-tile').nth(i); if (kind === 'pc') await el.click({ button: 'right' }); else await el.dispatchEvent('contextmenu'); /* (a phone's long press ends in a «contextmenu» too) */ await p.waitForSelector('.cap-menu-row'); await p.evaluate(() => document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))); await p.locator('.cap-menu-row').nth(which).evaluate((e) => e.click()); await p.waitForFunction(() => !document.querySelector('.cap-menu-row'), null, { timeout: 5000 }).catch(() => undefined); };
+  const menu = async (i, which) => { await p.evaluate(() => document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))); const el = p.locator('.cap-tile').nth(i); if (kind === 'pc') await el.click({ button: 'right' }); else await el.dispatchEvent('contextmenu'); /* (a phone's long press ends in a «contextmenu» too) */ await p.waitForSelector('.menu-row'); await p.evaluate(() => document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))); await p.locator('.menu-row').nth(which).evaluate((e) => e.click()); await p.waitForFunction(() => !document.querySelector('.menu-row'), null, { timeout: 5000 }).catch(() => undefined); };
   await menu(3, 0); ok(`${L}: one left out (marked, its mark gone from the bar)`, (await p.$$('.cap-tile.off')).length === 1 && (await p.$$('.kt-seek .kt-capmark')).length === 3);
   const before = await p.$$eval('.cap-tile .cap-time', (e) => e.map((x) => x.textContent));
   await menu(0, 1); const after = await p.$$eval('.cap-tile .cap-time', (e) => e.map((x) => x.textContent));
@@ -199,7 +199,7 @@ async function run(br, port, lang, kind) {
   const beforeCancel = walk(out).length; slow = 700;
   await reopen(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); s.capture.last.folder.custom = 'cancelled'; localStorage.setItem('kt.settings', JSON.stringify(s)); });
   await p.click('.cap-actions .btn.primary'); await p.waitForSelector('.cap-actions .btn:not(.primary):not(.tonal)', { timeout: 10000 }); await p.waitForFunction(() => /\d/.test(document.querySelector('.cap-bar')?.getAttribute('aria-valuenow') || ''), null, { timeout: 10000 }).catch(() => undefined); await p.click('.cap-actions .btn:not(.primary):not(.tonal)');
-  await p.waitForFunction(() => /cancel|أُلغي/i.test(document.querySelector('.cap-status')?.textContent || ''), null, { timeout: 30000 }).catch(() => undefined); slow = 0;
+  await p.waitForFunction(() => /cancel|تم الإلغاء/i.test(document.querySelector('.cap-status')?.textContent || ''), null, { timeout: 30000 }).catch(() => undefined); slow = 0;
   ok(`${L}: a cancelled run leaves nothing behind`, walk(out).length === beforeCancel && !walk(out).some((f) => /cancelled|kt-part/.test(f)), walk(out).slice(-6));
   // The preset saved here is there when the sheet opens again.
   // (The settings are folded under «Settings», below the picks: opened first.)
@@ -243,6 +243,27 @@ async function stream(br, port, lang) {
   await ctx.close();
 }
 
+/** «Make a GIF here» in the player's sheet: the player goes, the GIF editor is there on the same file and moment, with the
+ *  player's own line one tap away. */
+async function gif(br, port, lang, kind) {
+  const L = `gif ${kind} ${lang}`; const out = path.join(OUT, `gif-${kind}-${lang}`); fs.mkdirSync(out, { recursive: true });
+  const ctx = await br.newContext(kind === 'pc' ? { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' } : { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, colorScheme: 'dark' });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' })); const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.setDefaultTimeout(20000);
+  await p.exposeFunction('__node', async (op, o) => node[op](o)); await p.addInitScript(kind === 'pc' ? PC : PHONE, [lang, port, MEDIA, out, RECIPE(out), false]);
+  await p.addInitScript(() => { const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); if (!(s.addons || []).includes('gif')) localStorage.setItem('kt.settings', JSON.stringify({ ...s, addons: [...(s.addons || []), 'gif'] })); if (window.kurokawaTools) { const w = window.kurokawaTools; window.kurokawaTools = new Proxy(w, { get: (t, k) => (k === 'packStatus' ? async () => ({ ffmpeg: { version: '7', size: 1, current: true }, python: { version: null, size: 0 }, gif: { version: null, size: 0 } }) : t[k]) }); } });
+  try {
+    await p.goto(`http://127.0.0.1:${port}/`); await p.waitForSelector('.task-card', { timeout: 30000 }); await playCard(p);
+    await p.waitForFunction(() => document.querySelector('.kt-video')?.readyState >= 2, null, { timeout: 30000 }); await p.evaluate(() => { const v = document.querySelector('.kt-video'); v.pause(); v.currentTime = 7; }); await p.waitForFunction(() => /MADE-UP/.test(document.querySelector('.kt-subs')?.textContent || ''), null, { timeout: 15000 }).catch(() => undefined);
+    await openPad(p); await p.click('.kt-fp-capture'); const b = p.locator('[data-act="gif-edit"]'); await b.waitFor(); const said = await b.textContent(); ok(`${L}: a way to the GIF editor in the player's sheet, with the moment it takes`, /0:0?7/.test(said), said);
+    if (SHOTS) { await p.waitForTimeout(500); await p.screenshot({ path: path.join(SHOTS, `${kind === 'pc' ? 'pc' : 'phone'}-${lang}-player-sheet.png`) }); }
+    await b.click(); await p.waitForSelector('.gif-ed'); await p.waitForFunction(() => document.querySelector('.gif-note')?.hidden === true, null, { timeout: 60000 });
+    ok(`${L}: the player gone, the editor on the same file`, !(await p.$('.kt-video')) && /#\/gif/.test(await p.evaluate(() => location.hash)));
+    const time = await p.textContent('.gif-time').catch(() => ''); if (kind !== 'pc') await p.click('[data-tool="layers"]'); await p.click('[data-act="gif-add-line"]'); await p.waitForSelector('.gif-words'); const words = await p.$eval('.gif-words', (e) => e.value); ok(`${L}: the line said there comes with it`, /MADE-UP LINE/.test(words), { words, time });
+    if (SHOTS) { await p.waitForTimeout(800); await p.screenshot({ path: path.join(SHOTS, `${kind === 'pc' ? 'pc' : 'phone'}-${lang}-from-player.png`) }); }
+  } catch (e) { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `failed-${kind}-${lang}-player.png`) }).catch(() => undefined); ok(`${L}: ran to its end`, false, String(e.message).slice(0, 300)); }
+  ok(`${L}: no page errors`, !errors.length, errors); await ctx.close();
+}
+
 async function real(br, port) {
   if (!REAL) { console.log('skip real-file part (KR_REAL_VIDEO not set)'); return; }
   // The player plays the made-up clip as a stand-in (this browser cannot decode the episode); Capture works on the
@@ -275,8 +296,8 @@ async function real(br, port) {
 web.listen(0, '127.0.0.1', async () => {
   const port = web.address().port; const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   try {
-    const only = process.env.CAP_ONLY || ''; // (phone, pc, stream or real: one part alone, when looking into it)
-    for (const lang of LANGS) { if (!only || only === 'phone') await run(br, port, lang, 'phone'); if (!only || only === 'pc') await run(br, port, lang, 'pc'); if (!only || only === 'stream') await stream(br, port, lang); }
+    const only = process.env.CAP_ONLY || ''; // (phone, pc, stream, gif or real: one part alone, when looking into it)
+    for (const lang of LANGS) { if (!only || only === 'phone') await run(br, port, lang, 'phone'); if (!only || only === 'pc') await run(br, port, lang, 'pc'); if (!only || only === 'stream') await stream(br, port, lang); if (!only || only === 'gif') { await gif(br, port, lang, 'phone'); if (lang === 'en') await gif(br, port, lang, 'pc'); } }
     if (!only || only === 'real') await real(br, port);
   } catch (e) { ok('walk ran to its end', false, String(e && e.stack || e)); }
   await br.close(); web.close(); for (const pr of procs.values()) pr.kill('SIGKILL'); fs.rmSync(ROOT, { recursive: true, force: true });

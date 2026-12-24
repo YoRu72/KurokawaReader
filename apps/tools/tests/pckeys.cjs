@@ -64,6 +64,11 @@ const ctrl = (k) => `Control+${k}`;
     await p.keyboard.press('F5'); await p.waitForSelector('.dc-hero-slide.on'); await wait(900);
     const f5 = await p.evaluate(() => ({ same: window.__same, fresh: [...document.querySelectorAll('#app .view')].pop() !== window.__view, hash: location.hash }));
     ok(`${tag}: F5 makes the page anew and asks for its data again, the app not reloaded`, f5.same === 'kept' && f5.fresh && f5.hash === '#/tv?tab=discover' && ctx.requests > before, { ...f5, before, after: ctx.requests });
+    // (A long page made anew stays where it was scrolled, not at its top; the language changed likewise.)
+    const tall = await p.addStyleTag({ content: '#app .view { min-height: 3000px !important; }' }); await go(p, '#/settings', '.view .card'); await wait(700); await p.evaluate(() => window.scrollTo(0, 700)); await wait(200);
+    const scrolled = () => p.evaluate(() => Math.round(window.scrollY)); const y0 = await scrolled(); await p.evaluate(() => { window.__view = [...document.querySelectorAll('#app .view')].pop(); }); await p.keyboard.press('F5'); await wait(1000); const y1 = await scrolled();
+    ok(`${tag}: F5 keeps the page where it was scrolled`, y0 > 100 && Math.abs(y1 - y0) < 30 && await p.evaluate(() => [...document.querySelectorAll('#app .view')].pop() !== window.__view), { y0, y1 }); await tall.evaluate((e) => e.remove());
+    await go(p, '#/tv?tab=discover', '.dc-hero-slide.on');
     // ---- Enter on a card
     await p.focus('.dc-land'); await p.keyboard.press('Enter'); await wait(900);
     ok(`${tag}: Enter on a home card opens its title`, /^#\/tv\/(series|movie)\//.test(await p.evaluate(() => location.hash)));
@@ -101,7 +106,7 @@ const ctrl = (k) => `Control+${k}`;
     const places = await p.evaluate(() => [...document.querySelectorAll('.nav-rail [data-dest]')].map((b) => b.dataset.dest));
     ok(`${tag}: Ctrl+2 opens the menu's second place`, places[1] === 'search' && /^#\/search/.test(await hashAfter(ctrl('2'))), places);
     ok(`${tag}: Ctrl+Tab the next place, Ctrl+Shift+Tab back`, /^#\/anime/.test(await hashAfter(ctrl('Tab'))) && /^#\/search/.test(await hashAfter('Control+Shift+Tab')));
-    ok(`${tag}: Ctrl+, opens Settings, Ctrl+K Search`, /^#\/settings/.test(await hashAfter(ctrl('Comma'))) && /^#\/search/.test(await hashAfter(ctrl('k'))));
+    ok(`${tag}: Ctrl+, opens Settings, Ctrl+Shift+K Search`, /^#\/settings/.test(await hashAfter(ctrl('Comma'))) && /^#\/search/.test(await hashAfter('Control+Shift+KeyK')));
     await go(p, '#/tv?tab=discover', '.dc-hero-slide.on'); await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press('Slash'); await wait(200);
     ok(`${tag}: / puts the focus in the page's search field, and types there after`, await p.evaluate(() => document.activeElement?.classList.contains('dc-search-input') && document.activeElement.value === ''));
     await p.keyboard.press('Slash'); ok(`${tag}: … a second / is a letter in the field`, await p.evaluate(() => document.activeElement.value === '/')); await p.keyboard.press('Escape'); await p.evaluate(() => document.activeElement?.blur());

@@ -39,7 +39,7 @@ function makeZip(entries) {
 
 (async () => {
   global.window = global; const ls = new Map(); global.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) };
-  const out = await esb.build({ stdin: { contents: "export * as Fx from './fetcher'; export * as Src from './source'; export * as Defs from './sources'; export { familyNames } from '../fonts'; export { libassNames } from '../fontSet';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
+  const out = await esb.build({ stdin: { contents: "export * as Fx from '../../../../../shared/font-ts/fetcher'; export * as Src from '../../../../../shared/font-ts/source'; export * as Defs from '../../../../../shared/font-ts/sources'; export { familyNames } from '../fonts'; export { libassNames } from '../../../../../shared/font-ts/fontSet';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
   const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); const M = mod.exports;
   const D = Object.fromEntries(M.Defs.SOURCES.map((s) => [s.id, s]));
 
@@ -100,12 +100,11 @@ function makeZip(entries) {
     m49: [F, () => page('<a href="/fonts/someone/zeta-made-up">Zeta</a>', '<a href="/fonts/someone/zeta-made-up/download">get</a>')],
     m50: [F, (H) => page(`<a href="/font/123">${F}</a>`, `<a href="${H(2)}/zips/1/2/3/contents/files/Zeta Made Up.ttf">get</a>`, { font: F })],
     m51: [F, (H) => page(`<a href="${H(0)}/zeta-made-up-font-download.html">Zeta</a>`, `<button onclick="openUrl('/wp-content/fonts/x/Zeta.ttf')">get</button>`, { font: F })],
-    m52: [F, (H) => page(`<a href="${H(0)}/zeta-made-up-font.html">Zeta</a>`, `<div data-font-url="${H(0)}/wp-content/uploads/2022/09/zeta.otf"></div>`, { font: F })],
     m53: [F, (H) => page(`<a href="${H(0)}/zeta-made-up-regular/">Zeta</a>`, `<a href="${H(0)}/wp-content/uploads/2024/12/Zeta.zip">get</a>`)],
     m54: [F, (H) => page(`<a href="${H(0)}/zeta-made-up-font-free/">Zeta</a>`, `<a href="${H(1)}/download/Zeta-Font/">get</a>`)],
     m55: [F, () => page('<a href="/zeta-made-up-font/">Zeta</a>', '<a href="/wp-content/uploads/2023/05/Zeta.zip">get</a>')],
     m56: [F, (H) => page('<a href="/zeta-made-up-font/">Zeta</a>', `<a href="${H(1)}/2020/05/Zeta-Regular.zip">get</a>`)],
-    m57: [F, () => page('<a href="/zeta-made-up-font/">Zeta</a>', '<a href="/wp-content/uploads/2018/09/Zeta.zip">get</a>')],
+    m57: [F, () => [{ t: '<a href="/zeta-made-up-font-family/">Zeta</a>' }, { t: '<a href="/download/zeta/">dl</a>' }, { t: '<a href="/download/zeta/?wpdmdl=9&amp;ind=5&amp;refresh=ab1&amp;filename=zeta.zip">get</a>' }, { zip: F }]],
     m58: [F, (H) => [{ t: '<a href="/download/zeta-made-up-font.html">Zeta</a>' }, { t: '<a href="/dl/45-abc123/">get</a>' }, { s: 302, loc: `${H(2)}/24/10.6/zeta.zip` }, { zip: F }]],
     m59: [F, (H) => [{ t: '<a href="/display-fonts/zeta-made-up/">Zeta</a>' }, { t: '<a href="/download/9658/">get</a>' }, { s: 302, loc: `${H(2)}/zeta.zip?Signature=made-up` }, { zip: F }]],
     m60: [F, () => page('<a href="/fonts/zeta-made-up-font/">Zeta</a>', '<a href="/wp-content/uploads/fonts/Zeta.Made.Up.zip">get</a>')],
@@ -156,7 +155,6 @@ function makeZip(entries) {
     m109: [F, () => [{ t: `<base href="/"><a class="font-name" href="font/12/Zeta-Made-Up">${F}</a>` }, { t: '<a href="download/12">get</a>' }, { zip: F }]],
     m110: [F, () => [{ t: '<a href="/download/fonts/ZetaMadeUpANSI.ttf">a</a><a href="/download/fonts/ZetaMadeUp_20-04-07.ttf">b</a>' }, { font: F }]],
     m111: [F, () => [{ t: '<a href="/downloads/fonts/zeta/zetamadeup.zip">a</a>' }, { zip: F }]],
-    m112: [F, () => [{ s: 302, loc: '/' }, { t: '<h1>Home</h1>' }, { t: `<h1>${F} Medium</h1><a href="download.php?id=5">get</a>` }, { font: F }]],
     m113: ['Garuda', () => [{ t: '<a href="ttf-tlwg-0.7.3.zip">a</a><a href="ttf-tlwg-0.7.4.zip">b</a><a href="otf-tlwg-0.7.4.zip">c</a>' }, { zip: 'Garuda' }]],
     m114: ['Zawgyi-One', () => [{ zip: 'Zawgyi-One' }]],
     m115: [F, (H) => page(`<a href="${H(0)}/zeta-made-up-font/">Zeta</a>`, `<a href="${H(1)}/wp-content/uploads/Zeta.zip">get</a>`)],
@@ -166,6 +164,8 @@ function makeZip(entries) {
     m119: ['Unifont Upper', () => [{ t: '<a href="/pub/unifont/unifont-18.0.02/font-builds/unifont-18.0.02.otf">a</a><a href="/pub/unifont/unifont-18.0.02/font-builds/unifont_upper-18.0.02.otf">b</a>' }, { font: 'Unifont Upper' }]],
     m120: ['Everson Mono', () => [{ zip: 'Everson Mono' }]],
   };
+  // (The makers' repositories: fixed tables, all of one shape — a family asked, its faces at once.)
+  const tables = M.Defs.SOURCES.filter((d) => d.table); for (const d of tables) FIX[d.id] = [d.sample, () => Array.from({ length: d.direct(d.sample).files.length }, () => ({ font: d.sample }))];
   const added = M.Defs.SOURCES.filter((d) => /^m\d+$/.test(d.id));
   ok(`${added.length} sources added (${M.Defs.SOURCES.length} in all), each with its own test here`, added.length >= 100 && added.every((d) => FIX[d.id]), added.filter((d) => !FIX[d.id]).map((d) => d.id));
   for (const d of added) {
@@ -195,6 +195,15 @@ function makeZip(entries) {
   const fixed = ['m14', 'm15', 'm33', 'm34', 'm35', 'm39', 'm40', 'm41', 'm42', 'm46', 'm47', 'm76', 'm78', 'm79', 'm80', 'm81', 'm82', 'm89', 'm90', 'm91', 'm92', 'm93', 'm94', 'm95', 'm96', 'm97', 'm98', 'm99', 'm100', 'm101', 'm102', 'm106', 'm113', 'm114', 'm118', 'm119', 'm120'];
   let quiet = []; for (const id of fixed) { answers = []; asked = []; await fx(D[id], 'Quux Made Up'); if (asked.length) quiet.push(id); }
   ok(`${fixed.length} sources of fixed names or prefixes: a made-up name asks none of them`, !quiet.length, quiet);
+  // ---- the makers' repositories: only the families they hold, every address on the one host at one commit, the weight asked
+  quiet = []; for (const d of tables) { answers = []; asked = []; await fx(d, 'Quux Made Up'); if (asked.length) quiet.push(d.id); }
+  ok(`${tables.length} repositories: a made-up name asks none of them`, tables.length === 50 && !quiet.length, quiet);
+  const odd = tables.flatMap((d) => d.direct(d.sample).files).filter((f) => !/^\/[\w.-]+\/[\w.-]+\/[0-9a-f]{40}\/[^?#]+\.(ttf|otf)$/.test(f)); ok('…every address a font file at a fixed commit', !odd.length, odd.slice(0, 4));
+  const plexes = tables.find((d) => d.direct('IBM Plex Sans')); const at = (n) => plexes.direct(n).files.map((f) => f.split('-').pop().replace(/\.\w+$/, '')).join();
+  ok('…a plain name: upright and bold with their slanted faces; a weight named: that one', at('IBM Plex Sans') === 'Regular,Bold,Italic,BoldItalic' && at('IBM Plex Sans SemiBold') === 'SemiBold,SemiBoldItalic', [at('IBM Plex Sans'), at('IBM Plex Sans SemiBold')]);
+  // (A plain name never brings a slanted or a bold face as its first — a table once left out the regular one —, and no two files claim one place.)
+  const first = tables.flatMap((d) => d.direct(d.sample).files.slice(0, 1).map((f) => decodeURIComponent(f.split('/').pop()))).concat(['Red Hat Text', 'Red Hat Display', 'iA Writer Quattro S', 'CPMono_v07', 'OpenDyslexic'].map((n) => tables.map((d) => d.direct(n)).find(Boolean).files[0].split('/').pop()));
+  ok('…the first face of a plain name is an upright, regular one', !first.some((f) => /ital|obliq|bold|black|light|thin/i.test(f)), first.filter((f) => /ital|obliq|bold|black|light|thin/i.test(f)));
   // ---- every source's sample (the settings' test) asks it something — a test that asks nothing would say «answers»
   const mute = M.Defs.SOURCES.filter((d) => d.kind === 'index' && !d.direct?.(d.sample || '') && d.first(d.sample || '') === null).map((d) => d.id);
   ok('every source has a sample family that it is asked for', M.Defs.SOURCES.every((d) => d.sample) && !mute.length, { mute, none: M.Defs.SOURCES.filter((d) => !d.sample).map((d) => d.id) });

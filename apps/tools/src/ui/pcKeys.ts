@@ -3,9 +3,9 @@
 //   F5       the page loaded again (its data asked for anew: «kt:fresh» lets the kept answers go), never the whole app reloaded;
 //   Enter    a focused row or card that is not a button opens as a click would.
 // Esc (sheets, menus, panes, a selection) and Alt+← (back) are ui/backnav.ts's; Delete is each list's own (with its question).
-// And the app's own keys, changeable in Settings → Shortcuts (ui/appKeyTable.ts): / the search field, Ctrl+K the Search
-// page, Ctrl+, Settings, Ctrl+Tab / Ctrl+Shift+Tab the next and previous place, Ctrl+1–9 a place by its number, F11 the
-// window's full screen, Ctrl+= / Ctrl+- / Ctrl+0 the interface's size. None while the player is open.
+// And the app's own keys, changeable in Settings → Shortcuts (ui/appKeyTable.ts): Ctrl+K the command
+// box (ui/cmdBox.ts), ? the keys that work here (ui/keyHints.ts), / the search field, Ctrl+Shift+K the Search page,
+// Ctrl+, Settings, Ctrl+Tab / Ctrl+Shift+Tab the next and previous place, Ctrl+1–9 a place by its number, F11 the window's full screen, Ctrl+= / Ctrl+- / Ctrl+0 the interface's size. None while the player is open.
 import { getEngine } from '../engine';
 import { navigate } from '../router';
 import { toast } from './dom';
@@ -42,6 +42,8 @@ const places = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('
 export function runAppKey(id: string, n?: number): boolean {
   switch (id) {
     case 'focusSearch': return focusSearch();
+    case 'commandBox': void import('./cmdBox').then((m) => m.commandBox()); return true;
+    case 'showKeys': void import('./keyHints').then((m) => m.keyHintsSheet()); return true;
     case 'openSearch': navigate('/search'); return true;
     case 'openSettings': navigate('/settings'); return true;
     case 'nextPlace': case 'prevPlace': case 'goPlace': {
@@ -75,8 +77,9 @@ export function startPcKeys(): void {
   window.addEventListener('keydown', (e) => {
     if (!document.documentElement.classList.contains('pc') || e.defaultPrevented) return;
     // (The player's keys are its own; a key being chosen in Settings → Shortcuts is that key, not its action.)
-    if (document.querySelector('.player-view, .kt-key-chip.capturing')) return;
-    const c = comboOf(e); if (!c) return;
+    if (document.querySelector('.player-view:not(.kt-mini), .kt-key-chip.capturing')) return;
+    // («?» by what it types: its key is another one on many layouts.)
+    const c = /^[?؟]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey ? 'Shift+Slash' : comboOf(e); if (!c) return;
     const hit = appActionFor(c, loadAppKeys()); if (!hit) return;
     // (A plain key — «/» — is a letter typed in a field; a sheet in front keeps every key but full screen.)
     if (typing(e) && !/^(Ctrl|Alt)\+|^F\d/.test(c)) return;

@@ -27,7 +27,9 @@ class KtDohWeb extends WebViewClient {
         if (!KrDoh.browserOn()) return null;   // (the browser's own switch: the app's Settings play no part here)
         try { return KrDoh.browser(() -> intercept(req)); } catch (Exception e) { return null; }
     }
-    private static WebResourceResponse intercept(WebResourceRequest req) {
+    /** The cookies the page goes with (a private tab's are its own). */
+    CookieManager jar() { return CookieManager.getInstance(); }
+    private WebResourceResponse intercept(WebResourceRequest req) {
         String scheme = req.getUrl() != null ? req.getUrl().getScheme() : null;
         if (!"GET".equalsIgnoreCase(req.getMethod()) || scheme == null || !(scheme.equals("http") || scheme.equals("https"))) return null;
         // (Only a site the network's DNS hides: the others go the web view's own way — see KrDoh.needed.)
@@ -36,10 +38,10 @@ class KtDohWeb extends WebViewClient {
         try { return fetch(req); } catch (Exception e) { return null; }
     }
 
-    private static WebResourceResponse fetch(WebResourceRequest req) throws Exception {
+    private WebResourceResponse fetch(WebResourceRequest req) throws Exception {
         URL url = new URL(req.getUrl().toString());
         Map<String, String> asked = req.getRequestHeaders();
-        CookieManager cm = CookieManager.getInstance();
+        CookieManager cm = jar();
         HttpURLConnection c = null; int code = 0;
         for (int hop = 0; hop < 10; hop++) {
             c = KrDoh.open(url);

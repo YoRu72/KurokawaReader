@@ -59,18 +59,18 @@ const CFG = { desk: { start: 400, answer: 300, http: 120, init: 150 }, phone: { 
     const t1 = await p.evaluate(() => performance.now());
     await p.waitForTimeout(400); const n = await p.evaluate(() => window.__n);
     // (Then «Download»: the job's own extractor run, modelled — with the page read moments ago it does not ask the site again.)
-    let jobMs = null; if (ok && want === '.video-choices') { await p.click('.sheet .btn.primary'); await p.waitForFunction(() => !!window.__job, null, { timeout: 5000 }).catch(() => undefined); const j = await p.evaluate(() => window.__job); jobMs = j ? j.ms : null; }
+    let jobMs = null; if (ok && want === '.vp-rows') { await p.click('.sheet .btn.primary'); await p.waitForFunction(() => !!window.__job, null, { timeout: 5000 }).catch(() => undefined); const j = await p.evaluate(() => window.__job); jobMs = j ? j.ms : null; }
     const ms = Math.round(t1 - t0); rows.push({ name, ms: ok ? ms : null, jobMs, ...n, errors: errs.length });
     if (!ok) bad++;
     await ctx.close();
   };
   const YT = 'https://www.youtube.com/watch?v=abc'; const YTL = 'https://www.youtube.com/watch?v=abc&list=PLxyz'; const X = 'https://x.com/sample_user/status/1700000000000000042';
   for (const plat of ['desk', 'phone']) {
-    await one(`${plat}: YouTube video`, plat, YT, '.video-choices');
-    await one(`${plat}: YouTube video in a playlist`, plat, YTL, '.video-choices');
+    await one(`${plat}: YouTube video`, plat, YT, '.vp-rows');
+    await one(`${plat}: YouTube video in a playlist`, plat, YTL, '.vp-rows');
     await one(`${plat}: X post with a video`, plat, X, '.post-tile');
-    await one(`${plat}: X post, reader fails`, plat, X, '.video-choices', { readerFails: true });
-    await one(`${plat}: YouTube, pasted 1.5 s after opening`, plat, YT, '.video-choices', { wait: 1500 });
+    await one(`${plat}: X post, reader fails`, plat, X, '.vp-rows', { readerFails: true });
+    await one(`${plat}: YouTube, pasted 1.5 s after opening`, plat, YT, '.vp-rows', { wait: 1500 });
   }
   if (process.argv.includes('--json')) console.log(JSON.stringify(rows));
   console.log('case'.padEnd(40), 'ms'.padStart(6), '  job', ' yt-dlp  reader  probes  ryd  errors');

@@ -6,6 +6,7 @@ import { h, icon } from '../../ui/dom';
 import { t, localDigits } from '../../i18n';
 import { valueSlider, fmt } from '../../ui/valueSlider';
 import { openMenu } from './host';
+import { silenceRows } from '../silenceRows';
 import { SEARCH_FROM, trackMatches, trackTitle, trackSub, type AudioHost } from '../pc/audioMenu';
 
 /** The delay's ends: mpv's (either way); the page's own sound only later, up to 5 s. */
@@ -35,6 +36,6 @@ export function phoneAudioMenu(host: AudioHost, o: { mpv: boolean; extras: () =>
   if (ex) void import('../audioExtras').then((X) => { if (!m.el.isConnected) return; addAt.append(X.addAudioButton(ex, false, () => { draw(); window.setTimeout(draw, 600); }));
     delayMore.append(X.defaultDelayButton(ex), X.syncAssistant(ex, () => delay.set(host.delay())));
     chanAt.append(h('h4', null, t('audioChannels')), X.channelRow(ex)); });
-  m.body.append(h('h4', null, t('audioTracks')), ...(search ? [search] : []), list, addAt, delay.el, chips, delayMore, chanAt, ...o.extras());
+  m.body.append(h('h4', null, t('audioTracks')), ...(search ? [search] : []), list, addAt, delay.el, chips, delayMore, chanAt, ...o.extras(), silenceRows(host.silence));
   m.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { host.resetSound(); m.close(); } }, t('reset')));
 }

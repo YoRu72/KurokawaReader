@@ -19,6 +19,7 @@ import { idsOf, titlesOf, episodeArt, type Anime } from '../anilist';
 import { CryptoJS } from './cryptojs';
 import { toJs } from './tsjs';
 import { noteHealth } from './addonHealth';
+import { siteFault } from '../siteFault';
 
 export type Accuracy = 'high' | 'medium' | 'low';
 export interface AnimeQuery {
@@ -33,7 +34,7 @@ export interface AnimeQuery {
 }
 export interface TorrentResult {
   title: string; link: string; hash: string; size: number; seeders: number; leechers: number; downloads: number;
-  accuracy: Accuracy; date?: Date; type?: 'batch' | 'best' | 'alt'; provider: string; resolution?: string; episode?: number; group?: string; fileIdx?: number;
+  accuracy: Accuracy; date?: Date; type?: 'batch' | 'best' | 'alt'; /** Recommended for the show, by its hash (anime/info/seadex.ts): a label beside `type`, which says what the release is. */ pick?: 'best' | 'alt'; provider: string; resolution?: string; episode?: number; group?: string; fileIdx?: number;
   /** A direct URL (a debrid-resolved stream) instead of a torrent. */
   url?: string;
   /** Request headers the direct URL needs (a plugin's stream), handed to the player and the downloader. */
@@ -79,14 +80,16 @@ type HayaseManifest = { manifestVersion: number; id: string; name: string; descr
 type SeanimeManifest = { id: string; name: string; description?: string; version: string; type: string; language?: string; author?: string; icon?: string; manifestURI?: string; payload?: string; payloadURI?: string; userConfig?: { fields?: { type: string; name: string; label: string; default?: string; options?: { value: string; label: string }[] }[] } };
 const ghCode = (c: string) => (c.startsWith('gh:') ? `https://esm.sh/gh/${c.slice(3)}/es2022/${c.split('/').slice(3).join('/') || 'index'}.mjs` : c.startsWith('npm:') ? `https://esm.sh/${c.slice(4)}/es2022/index.mjs` : c);
 
+// (A list of add-ons or one add-on's code: given up after this long.)
+const FILE_MS = 20000;
 /** Everything a repository URL offers: the torrent-streaming app array, the media-server app marketplace array, `{urls:[…]}`, or one manifest. */
 export async function readRepo(url: string): Promise<ProviderEntry[]> {
-  const r = await request(url); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
-  let j: unknown; try { j = JSON.parse(r.body); } catch { throw new Error('not JSON'); }
+  const r = await request(url, { timeoutMs: FILE_MS }); if (r.status !== 200) throw await siteFault(r, url, `HTTP ${r.status}`);
+  let j: unknown; try { j = JSON.parse(r.body); } catch { throw await siteFault(r, url, 'not JSON'); }
   const out: ProviderEntry[] = [];
   const takeSea = async (m: SeanimeManifest, from: string) => {
     if (m.type !== 'anime-torrent-provider' && m.type !== 'onlinestream-provider') return;
-    if (!m.payload && !m.payloadURI) { if (m.manifestURI) { const rr = await request(m.manifestURI); if (rr.status === 200) { try { m = { ...m, ...(JSON.parse(rr.body) as SeanimeManifest) }; } catch { return; } } } }
+    if (!m.payload && !m.payloadURI) { if (m.manifestURI) { const rr = await request(m.manifestURI, { timeoutMs: FILE_MS }); if (rr.status === 200) { try { m = { ...m, ...(JSON.parse(rr.body) as SeanimeManifest) }; } catch { return; } } } }
     if (!m.payload && !m.payloadURI) return;
     const options: ProviderEntry['options'] = {};
     for (const f of m.userConfig?.fields ?? []) options[f.name] = { type: f.type === 'switch' ? 'boolean' : f.type === 'select' ? 'select' : 'string', label: f.label, default: f.default, values: f.options?.map((o) => o.value) };
@@ -141,7 +144,7 @@ export function manifestEntry(m: StremioManifest, url: string): ProviderEntry | 
 /** One entry of a marketplace installed by itself (the user picks from the list instead of taking everything). */
 export async function installEntry(p: ProviderEntry): Promise<void> {
   if (p.format !== 'stremio') {
-    const code = p.code.startsWith('inline:') ? p.code.slice(7) : await (async () => { const r = await request(p.code); if (r.status !== 200) throw new Error(`${p.name}: HTTP ${r.status}`); return r.body; })();
+    const code = p.code.startsWith('inline:') ? p.code.slice(7) : await (async () => { const r = await request(p.code, { timeoutMs: FILE_MS }); if (r.status !== 200) throw new Error(`${p.name}: HTTP ${r.status}`); return r.body; })();
     await db.putFile(`provider:${p.id}`, new Blob([p.format === 'seanime' ? await toJs(code) : code], { type: 'text/javascript' }));
   }
   const cur = await providers(); const i = cur.findIndex((x) => x.id === p.id); const merged = { ...p, enabled: i >= 0 ? cur[i].enabled : true };
@@ -153,7 +156,7 @@ export async function installRepo(url: string): Promise<ProviderEntry[]> {
   const cur = await providers();
   for (const p of found) {
     if (p.format !== 'stremio') {
-      const code = p.code.startsWith('inline:') ? p.code.slice(7) : await (async () => { const r = await request(p.code); if (r.status !== 200) throw new Error(`${p.name}: HTTP ${r.status}`); return r.body; })();
+      const code = p.code.startsWith('inline:') ? p.code.slice(7) : await (async () => { const r = await request(p.code, { timeoutMs: FILE_MS }); if (r.status !== 200) throw new Error(`${p.name}: HTTP ${r.status}`); return r.body; })();
       await db.putFile(`provider:${p.id}`, new Blob([p.format === 'seanime' ? await toJs(code) : code], { type: 'text/javascript' }));
     }
     const i = cur.findIndex((x) => x.id === p.id); const merged = { ...p, enabled: i >= 0 ? cur[i].enabled : true }; if (i >= 0) cur[i] = merged; else cur.push(merged);
@@ -203,7 +206,7 @@ export async function load(p: ProviderEntry): Promise<HayaseModule | SeanimeClas
       const u = URL.createObjectURL(b.type === 'text/javascript' ? b : new Blob([b], { type: 'text/javascript' }));
       try { const mod = (await import(/* @vite-ignore */ u)) as { default?: HayaseModule } & HayaseModule; return mod.default ?? mod; } finally { URL.revokeObjectURL(u); }
     })();
-    modules.set(p.id, m);
+    modules.set(p.id, m); m.catch(() => modules.delete(p.id));
   }
   return m;
 }
@@ -312,13 +315,15 @@ export function parseFeed(xml: string): { items: { title: string; link: string; 
 
 /* ---------- the search ---------- */
 const HEX = /^[a-f0-9]{40}$|^[a-f0-9]{64}$/i;
-const hashOf = (link: string): string => { const m = /btih:([a-z0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64})/i.exec(link) ?? (HEX.test(link.trim()) ? [link, link.trim()] : null); if (!m) return ''; const h = m[1]; return h.length === 32 ? base32hex(h) : h.toLowerCase(); };
+const hashOf = (link: string): string => { const m = /btih:([a-f0-9]{64}|[a-f0-9]{40}|[a-z2-7]{32})(?![a-z0-9])/i.exec(link) ?? (HEX.test(link.trim()) ? [link, link.trim()] : null); if (!m) return ''; const h = m[1]; return h.length === 32 ? base32hex(h) : h.toLowerCase(); };
 function base32hex(s: string): string { const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = 0, val = 0, out = ''; for (const ch of s.toUpperCase()) { const v = A.indexOf(ch); if (v < 0) return ''; val = (val << 5) | v; bits += 5; if (bits >= 8) { out += ((val >>> (bits - 8)) & 255).toString(16).padStart(2, '0'); bits -= 8; } } return out; }
 export const magnetOf = (r: TorrentResult): string => (r.link?.startsWith('magnet:') ? r.link : `magnet:?xt=urn:btih:${r.hash}&dn=${encodeURIComponent(r.title)}&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=http%3A%2F%2Fnyaa.tracker.wf%3A7777%2Fannounce&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce`);
 
 /** The query for a show and an episode (0 = the whole thing / a batch / a movie), ids filled in from the mapping services. */
 export async function buildQuery(media: Anime, episode: number): Promise<AnimeQuery> {
-  const s = getSettings(); const ids = await idsOf(media.id).catch(() => ({} as Awaited<ReturnType<typeof idsOf>>));
+  // (The ids and the episode map asked for side by side: neither waits for the other.)
+  const s = getSettings(); const idsP = idsOf(media.id).catch(() => ({} as Awaited<ReturnType<typeof idsOf>>));
+  const artP = episode > 0 ? Promise.race([episodeArt(media.id), new Promise<null>((ok) => setTimeout(() => ok(null), 2500))]).catch(() => null) : null;
   // (HEVC left out only where nothing here plays it: not on a computer (its graphics card, else ffmpeg's conversion),
   // not on a phone with mpv.)
   // (Asked of the web view only where it is the player: the browser build; a phone asks mpv.)
@@ -327,7 +332,8 @@ export async function buildQuery(media: Anime, episode: number): Promise<AnimeQu
   // third season's 11th —, as some groups name it: from the episode map the show's page has usually read already;
   // not waited on long.)
   let abs: number | undefined;
-  if (episode > 0) { const art = await Promise.race([episodeArt(media.id), new Promise<null>((ok) => setTimeout(() => ok(null), 2500))]).catch(() => null); const a = art?.get(episode)?.absolute; if (a && a !== episode) abs = a; }
+  if (artP) { const a = (await artP)?.get(episode)?.absolute; if (a && a !== episode) abs = a; }
+  const ids = await idsP;
   return { media, anilistId: media.id, anidbAid: ids.anidb, kitsuId: ids.kitsu, imdbId: ids.imdb, tmdbId: ids.tmdb, tvdbId: ids.tvdb, titles: titlesOf(media), episode, episodeCount: media.episodes ?? undefined, absoluteEpisodeNumber: abs, resolution: s.animeQuality, exclusions: ex, subLangs: [...(s.subLangs ?? [])] };
 }
 // (Some sources — the anime torrent index, the ElfHosted add-ons — take long to answer on a slow day.)
@@ -365,11 +371,11 @@ async function runStremio(p: ProviderEntry, q: AnimeQuery): Promise<TorrentResul
   if (!id) return [];
   const type = isMovie && !id.startsWith('kitsu:') ? 'movie' : 'series';
   const S = await import('../streams/parse');
-  let r: Awaited<ReturnType<typeof request>>;
-  try { r = await withTimeout(request(S.streamUrl(p, type, id)), TIMEOUT, p.name); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); }
+  let r: Awaited<ReturnType<typeof request>>; const url = S.streamUrl(p, type, id);
+  try { r = await withTimeout(request(url, { timeoutMs: TIMEOUT }), TIMEOUT, p.name); if (r.status !== 200) throw await siteFault(r, url, `HTTP ${r.status}`); }
   catch (e) { noteHealth(p.id, e); throw e; }
   noteHealth(p.id);
-  let raw: unknown[] = []; try { const j = JSON.parse(r.body) as { streams?: unknown }; raw = Array.isArray(j.streams) ? j.streams : []; } catch { throw new Error(`${p.name}: not JSON`); }
+  let raw: unknown[] = []; try { const j = JSON.parse(r.body) as { streams?: unknown }; raw = Array.isArray(j.streams) ? j.streams : []; } catch { throw await siteFault(r, url, `${p.name}: not JSON`); }
   const out: TorrentResult[] = [];
   for (const st of raw) {
     const it = S.parseStreamEntry(st, { id: p.id, name: p.name, kind: 'addon' }); if (!it || (!it.infoHash && !it.url)) continue;
@@ -413,7 +419,7 @@ export async function searchAll(q: AnimeQuery, onEach: (p: ProviderEntry, res: T
       if (over) return;
       for (const g of s.groups) {
         if (g.state === 'loading' || told.has(g.id)) continue; told.add(g.id); const p = ps.find((x) => x.id === g.id); if (!p) continue;
-        if (g.state === 'failed') onEach(p, new Error(g.error)); else took(p, g.items.map((x) => x.release));
+        if (g.state === 'failed') onEach(p, Object.assign(new Error(g.error), g.site ? { code: 'check', site: g.site } : {})); else took(p, g.items.map((x) => x.release));
       }
       if (!s.loading) { end(); return; }
       if (opt.enough && !graceTimer && opt.enough(all)) graceTimer = window.setTimeout(end, opt.grace ?? 2000);
@@ -427,10 +433,10 @@ export async function searchAll(q: AnimeQuery, onEach: (p: ProviderEntry, res: T
 export interface ReleaseTag { id: string; label: string; good?: boolean }
 /** (`best` is the best-release tag's label in the reader's language, passed by the page: this module stays free of the
  *  interface's strings, so it loads outside a browser too.) */
-export function releaseTags(r: TorrentResult, best = 'Best pick'): ReleaseTag[] {
+export function releaseTags(r: TorrentResult, best = 'Best pick', picks = { best: 'Recommended', alt: 'Good alternative' }): ReleaseTag[] {
   const n = ` ${r.title} `; const p = parseFilename(r.title); const out: ReleaseTag[] = [];
   const add = (id: string, label: string, good?: boolean) => { if (!out.some((x) => x.id === id)) out.push({ id, label, good }); };
-  if (r.type === 'best') add('best', best, true);
+  if (r.type === 'best') add('best', best, true); else if (r.pick) add(r.pick === 'best' ? 'pick' : 'pick-alt', picks[r.pick], r.pick === 'best');
   const res = r.resolution ?? p.resolution; if (res) add('res', /^2160|4k/i.test(res) ? '4K' : res);
   if (r.type === 'batch' || p.batch) add('batch', 'Batch');
   if (isBluRay(n)) add('bd', 'BD', true); else if (/\bweb(-?dl|-?rip)?\b/i.test(n)) add('web', 'WEB'); else if (/\b(dvd|dvdrip)\b/i.test(n)) add('dvd', 'DVD');
@@ -452,7 +458,15 @@ export function releaseScore(r: TorrentResult): number {
   const tags = new Set(releaseTags(r).map((x) => x.id)); let s = 0;
   if (tags.has('best')) s += 100; if (tags.has('bd')) s += 6; if (tags.has('remux')) s += 2; if (tags.has('web')) s += 3; if (tags.has('fixed')) s += 1; if (tags.has('10bit')) s += 1; if (tags.has('dual')) s += 1;
   s += Math.log2(1 + Math.max(0, r.seeders)) * 1.5; if (r.seeders === 0) s -= 20;
+  // (Recommended: enough to win between equals, never more — it may be a disc of 200 GB —, and nothing when nobody has it.)
+  if (r.pick && r.seeders > 0) s += r.pick === 'best' ? 2 : 1;
   return s;
+}
+/** The recommended ones among the found releases marked, by the same hash; true when a mark was set. */
+export function markPicks(rs: TorrentResult[], picks: Record<string, 'best' | 'alt'> | null | undefined): boolean {
+  let any = false; if (!picks) return any;
+  for (const r of rs) { const k = r.pick ? undefined : picks[(r.hash || hashOf(r.link ?? '')).toLowerCase()]; if (k) { r.pick = k; any = true; } }
+  return any;
 }
 /** Results ordered the torrent-streaming app way: best releases, then accuracy, then the wanted resolution, then how good each
  *  looks (its tags and seeders); one nobody seeds after all that someone does (it would not stream) — the best-release list's best, which carries no count, still first. */

@@ -34,6 +34,25 @@ public class HlsT {
     ok("bytes equal the plain pieces in order (decrypted, uncovered, byte-ranged)", Arrays.equals(Files.readAllBytes(r.out.toPath()), want.toByteArray()));
     ok("a 503 on a piece retried", hits[0] >= 2);
     ok("the work folder's pieces gone", !new File(work, "pieces").exists());
+    // A site that hands over to its CDN: the playlist's address answers «302» (its variants and pieces relative to where it
+    // ends), a piece answers «302», one «429» with the wait it wants, one is busy five times over, one server ignores the range.
+    KtHls.Asker.unitMs = 40;
+    s.createContext("/watch/ep1.m3u8", ex -> to(ex, "/cdn/a/master.m3u8"));
+    s.createContext("/cdn/a/master.m3u8", ex -> send(ex, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1920x1080\nv/index.m3u8\n".getBytes()));
+    s.createContext("/cdn/a/v/index.m3u8", ex -> to(ex, "../../b/v/index.m3u8"));
+    s.createContext("/cdn/b/v/index.m3u8", ex -> send(ex, ("#EXTM3U\n#EXTINF:4,\ns0.ts\n#EXTINF:4,\ns1.ts\n#EXTINF:4,\ns2.ts\n#EXTINF:4,\n#EXT-X-BYTERANGE:" + plain[4].length + "@0\nwhole.ts\n#EXTINF:4,\n#EXT-X-BYTERANGE:" + plain[5].length + "@" + plain[4].length + "\nwhole.ts\n#EXT-X-ENDLIST\n").getBytes()));
+    s.createContext("/cdn/b/v/s0.ts", ex -> to(ex, "/edge/s0.ts")); s.createContext("/edge/s0.ts", ex -> send(ex, plain[0]));
+    int[] h1 = { 0 }, h2 = { 0 }; long[] first = { 0 }, second = { 0 };
+    s.createContext("/cdn/b/v/s1.ts", ex -> { if (h1[0]++ == 0) { first[0] = System.nanoTime(); ex.getResponseHeaders().set("Retry-After", "10"); ex.sendResponseHeaders(429, -1); ex.close(); return; } if (second[0] == 0) second[0] = System.nanoTime(); send(ex, plain[1]); });
+    s.createContext("/cdn/b/v/s2.ts", ex -> { if (h2[0]++ < 5) { ex.sendResponseHeaders(503, -1); ex.close(); return; } send(ex, plain[2]); });
+    s.createContext("/cdn/b/v/whole.ts", ex -> send(ex, big));
+    KrDownloader.Opener plainOp = u -> { HttpURLConnection c = (HttpURLConnection) u.openConnection(); c.setInstanceFollowRedirects(false); return c; };
+    KtHls.Result r2 = KtHls.run(null, base + "/watch/ep1.m3u8", new File(d.toFile(), "ep1.mp4"), new File(d.toFile(), "work2"), 1, 0, plainOp, new AtomicBoolean(false), (piece, pieces, bytes, phase) -> {});
+    ByteArrayOutputStream w2 = new ByteArrayOutputStream(); for (int i : new int[] { 0, 1, 2, 4, 5 }) w2.write(plain[i]);
+    ok("redirected playlists and pieces, a range the server ignores: the bytes are whole (" + r2.bytes + ")", Arrays.equals(Files.readAllBytes(r2.out.toPath()), w2.toByteArray()));
+    ok("«429» asked again no sooner than its Retry-After (" + (second[0] - first[0]) / 1000000 + " ms)", h1[0] == 2 && (second[0] - first[0]) / 1000000 >= 390);
+    ok("a piece's server busy five times: waited for", h2[0] == 6);
+    try { KtHls.run(null, base + "/nothere.m3u8", new File(d.toFile(), "x.mp4"), new File(d.toFile(), "work3"), 1, 0, plainOp, new AtomicBoolean(false), (piece, pieces, bytes, phase) -> {}); ok("a playlist that is not there fails", false); } catch (KrDownloader.Status e) { ok("a playlist that is not there fails at once, by its number", e.code == 404); }
     // The variant choice on its own.
     List<KtHls.Variant> vs = KtHls.variants("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1280x720\na\n#EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=640x360\nb\n#EXT-X-STREAM-INF:BANDWIDTH=3,RESOLUTION=1920x1080\nc\n", new URL("http://x/")); 
     ok("480p wanted → 360p", KtHls.choose(vs, 480).height == 360); ok("nothing wanted → 1080p", KtHls.choose(vs, 0).height == 1080); ok("240p wanted (none under) → the smallest", KtHls.choose(vs, 240).height == 360);
@@ -43,6 +62,7 @@ public class HlsT {
     ok("a growing short playlist is live", KtHls.media("#EXTM3U\n#EXTINF:4,\np\n", new URL("http://x/")).live && !KtHls.media("#EXTM3U\n#EXTINF:4,\np\n#EXT-X-ENDLIST\n", new URL("http://x/")).live);
     s.stop(0); System.out.println(fails == 0 ? "all passed" : fails + " failed"); System.exit(fails == 0 ? 0 : 1);
   }
+  static void to(HttpExchange ex, String where) throws IOException { ex.getResponseHeaders().set("Location", where); ex.sendResponseHeaders(302, -1); ex.close(); }
   static void send(HttpExchange ex, byte[] d) throws IOException { ex.sendResponseHeaders(200, d.length); ex.getResponseBody().write(d); ex.close(); }
   static byte[] enc(byte[] p, byte[] key, byte[] iv) { try { Cipher c = Cipher.getInstance("AES/CBC/PKCS5Padding"); c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(iv)); return c.doFinal(p); } catch (Exception e) { throw new RuntimeException(e); } }
 }

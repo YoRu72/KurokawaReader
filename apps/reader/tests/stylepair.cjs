@@ -133,7 +133,7 @@ async function makeEpub(file) {
     // 6. The interface matched to the page.
     await settings(); const m0 = (await vis()).uiMode; await flip('pair-follow'); const m1 = (await vis()).uiMode;
     ok(`«Keep the interface matched to the page» is «Follow the page» ${tag}`, m0 !== 'page' && m1 === 'page');
-    ok(`the pair's words are the interface language's ${tag}`, (await p.evaluate(() => document.querySelector('.pair-app h4').textContent)).includes(lang === 'ar' ? 'واجهةُ التطبيق' : 'App interface'));
+    ok(`the pair's words are the interface language's ${tag}`, (await p.evaluate(() => document.querySelector('.pair-app h4').textContent)).includes(lang === 'ar' ? 'واجهة التطبيق' : 'App interface'));
     await ctx.close();
   }
   ok('no page errors', !errors.length, errors);

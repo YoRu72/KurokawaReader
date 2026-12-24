@@ -83,7 +83,8 @@ const MODS = { A: mod('A'), B: mod('B') };
   // Off by default.
   await page(); await play(1); await p.waitForTimeout(7000);
   ok('off by default: no search request at all', (await searches()) === 0, { s: await searches(), modLoads });
-  ok('…and the default list: Arabic, then English (PERF1)', JSON.stringify(await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).subLangs)) === JSON.stringify(['ar', 'en']), await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).subLangs));
+  // (Nothing chosen: what is kept may still be the empty list — the app fills it in at each start, src/settings.ts —, never another one.)
+  { const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).subLangs ?? []); ok('…and no other list than the default one kept: Arabic, then English (PERF1)', !kept.length || kept.join() === 'ar,en', kept); }
   await closePlayer();
   // Settings → Subtitles: the one list, ordered (Arabic first), then auto-find on.
   await settings();
@@ -124,7 +125,7 @@ const MODS = { A: mod('A'), B: mod('B') };
   // Closed before it answered: nothing later.
   await p.evaluate(() => { localStorage.removeItem('kt.subApplied'); globalThis.__subQ = []; }); await play(2); await p.waitForFunction(() => (globalThis.__subQ ?? []).length > 0, null, { timeout: 15000 }).catch(() => undefined); await clear(); await p.evaluate(() => document.querySelector('.kt-top button[data-icon="back"]')?.click()); await p.waitForSelector('.kt-player', { state: 'detached' }); await p.waitForTimeout(8000);
   const late = { toast: await p.$eval('.toast.with-action', (e) => e.textContent).catch(() => ''), applied: await p.evaluate(() => localStorage.getItem('kt.subApplied')), q: await p.evaluate(() => (globalThis.__subQ ?? []).length) };
-  ok('closed before the answer: nothing applied later, nothing remembered', !/AUTO|found|عُثر/.test(late.toast) && late.applied === null && late.q > 0, late);
+  ok('closed before the answer: nothing applied later, nothing remembered', !/AUTO|found|تم العثور/.test(late.toast) && late.applied === null && late.q > 0, late);
   // A source switched off.
   await mode('onlyB'); await settings(); await p.click('.sub-auto-src:has-text("Stand-in B")'); await reload(); await page(); await p.evaluate(() => { globalThis.__subQ = []; });
   await play(3); await p.waitForTimeout(7000);

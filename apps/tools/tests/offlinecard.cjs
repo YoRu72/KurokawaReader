@@ -72,7 +72,8 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
       await p.evaluate(() => document.querySelector('.dc-poster .kc-watched').closest('.dc-rail').scrollIntoView({ block: 'center' })); await sleep(250);
       await p.screenshot({ path: path.join(SHOTS, `${PRE}watched-${name}-${lang}.png`) });
       // ---- 3. offline: the card, «Retry» still offline keeps it, the connection back asks again by itself
-      // (A fresh page, so what the first one fetched is not kept: it loads the TV page with the catalogue failing, goes elsewhere, loses the connection, and comes back to the TV page.)
+      // (A fresh page, and the lists the first one kept on the device taken out — with them the rows would show those, which part 5 checks —: it loads the TV page with the catalogue failing, goes elsewhere, loses the connection, and comes back to the TV page.)
+      await p.waitForTimeout(400); await p.evaluate(() => new Promise((res, rej) => { const r = indexedDB.open('kurokawa-tools'); r.onerror = () => rej(r.error); r.onsuccess = () => { const d = r.result, tx = d.transaction('meta', 'readwrite'), st = tx.objectStore('meta'); st.getAllKeys().onsuccess = (e) => { for (const k of e.target.result) if (String(k).startsWith('tvm:')) st.delete(k); }; tx.oncomplete = () => { d.close(); res(); }; }; }));
       await p.close(); S2.mode = 'fault'; const q = await ctx.newPage(); q.setDefaultTimeout(15000); q.on('pageerror', (e) => errs.push(e.message));
       await q.goto(`${base}#/tv?tab=discover`); await q.waitForSelector('.dc-rail[data-state="failed"]', { timeout: 20000 });
       await q.evaluate(() => { location.hash = '#/downloads'; }); await sleep(400); await ctx.setOffline(true); await sleep(200);
@@ -92,6 +93,11 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
       await q.waitForFunction(() => document.querySelectorAll('.dc-rail[data-state="ready"] .dc-poster').length >= 12, null, { timeout: 20000 }).catch(() => undefined);
       const back = await q.evaluate(() => ({ ready: document.querySelectorAll('.dc-rail[data-state="ready"]').length, offline: document.querySelectorAll('.dc-rail[data-state="offline"]').length, posters: document.querySelectorAll('.dc-poster').length }));
       ok(`${tag}: the connection back refreshes every offline row by itself (${back.posters} cards, ${S2.asked - asked1} requests)`, back.offline === 0 && back.posters >= 12 && S2.asked > asked1, back);
+      // ---- 5. the lists kept on the device: a fresh start with the catalogue failing shows them, not a failure
+      await sleep(600); await q.close(); S2.mode = 'fault'; const z = await ctx.newPage(); z.setDefaultTimeout(15000); z.on('pageerror', (e) => errs.push(e.message)); await z.goto(`${base}#/tv?tab=discover`);
+      await z.waitForFunction(() => document.querySelectorAll('.dc-rail[data-state="ready"] .dc-poster').length >= 12, null, { timeout: 20000 }).catch(() => undefined); await sleep(1500);
+      const kept = await z.evaluate(() => ({ ready: document.querySelectorAll('.dc-rail[data-state="ready"]').length, bad: document.querySelectorAll('.dc-rail[data-state="failed"], .dc-rail[data-state="offline"]').length }));
+      ok(`${tag}: started again with the catalogue failing: the lists it had (${kept.ready} rows), no failure`, kept.ready >= 6 && !kept.bad, kept); await z.close();
       ok(`${tag}: the page raised no error`, errs.length === 0, errs);
       await ctx.close();
     }

@@ -29,7 +29,7 @@ const studio = (i) => ({ id: i + 1, name: ['MAPPA', 'ufotable', 'Kyoto Animation
       const q = JSON.parse(r.request().postData() || '{}').query || '';
       let data;
       if (q.includes('trending:')) data = { trending: { media: Array.from({ length: 12 }, (_, i) => media(i)) }, airing: { media: Array.from({ length: 10 }, (_, i) => media(i + 20)) }, season: { media: Array.from({ length: 10 }, (_, i) => media(i + 40)) }, top: { media: Array.from({ length: 10 }, (_, i) => media(i + 60)) }, movies: { media: Array.from({ length: 8 }, (_, i) => media(i + 80, { format: 'MOVIE' })) } };
-      else if (q.includes('Studio(search:')) { data = {}; for (let i = 0; i < 20; i++) data[`s${i}`] = studio(i); }
+      else if (/studios\(sort: \[FAVOURITES_DESC\]\) \{[^{}]*media\(/.test(q)) data = { Page: { studios: Array.from({ length: 20 }, (_, i) => studio(i)) } };
       else if (q.includes('studios(search:')) data = { Page: { studios: [studio(0), studio(1)] } };
       else if (q.includes('works:')) data = { Studio: { ...studio(0), works: { pageInfo: { hasNextPage: false, total: 42 }, nodes: Array.from({ length: 9 }, (_, i) => media(i + 90)) } } };
       else if (/: Page\(perPage: 1\)/.test(q)) { data = {}; for (const m of q.matchAll(/(a[A-Za-z0-9_]+): Page/g)) data[m[1]] = { media: [{ bannerImage: pic(m[1]), coverImage: { extraLarge: pic(m[1]), color: '#335577' } }] }; }

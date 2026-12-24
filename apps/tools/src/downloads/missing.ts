@@ -11,6 +11,9 @@ export function presencePaths(x: Task, name: string): string[] {
     const ps = (wanted.length ? wanted : x.files).map((f) => localPathOf(x, f.index)).filter((p): p is string => !!p);
     if (ps.length) return ps;
   }
+  // (A video goes by its title: the file itself — its ending, its list's folder — is in its files. Looked for by the title
+  // alone, every finished video counted as gone.)
+  const v = x.kind === 'video' && x.files?.[0]?.path ? localPathOf(x, x.files[0].index) : undefined; if (v) return [v];
   return [`${(x.dir ?? '').replace(/[\\/]$/, '')}/${name}`];
 }
 /** For each list of paths (asked of the disk in one go, `there` in the same order): whether none of them is there. */

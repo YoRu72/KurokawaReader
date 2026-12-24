@@ -185,18 +185,22 @@ pub async fn kt_move(id: Value, how: Value) -> Result<(), String> {
 /// kt:setLimits({ down, up }): bytes per second, 0 none.
 #[tauri::command]
 pub async fn kt_set_limits(l: Value) -> Result<(), String> {
+    crate::vtnext::set_limits(l.get("down").and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0) as u64);
     with_engine(move |e| e.set_limits(&l)).await
 }
 
 /// kt:configure(o): the engine's settings (aria2-config.json), applied to the running aria2c where it can.
 #[tauri::command]
 pub async fn kt_configure(o: Value) -> Result<(), String> {
-    // (The video jobs' own limit — «Simultaneous video downloads» —: theirs, not aria2's.)
+    // (The video jobs' own — how many at once, their speed, yt-dlp's releases, going on after the app was ended —:
+    // theirs, not aria2's.)
     if let Some(n) = o.get("maxVideo").and_then(|v| v.as_f64()) {
         crate::vtjobs::set_max(n.max(1.0) as usize);
-        if o.as_object().map(|m| m.len() == 1).unwrap_or(false) {
-            return Ok(());
-        }
+    }
+    let o2 = o.clone();
+    crate::vtools::blocking(move || crate::vtnext::configure(&o2)).await?;
+    if o.as_object().map(|m| !m.is_empty() && m.keys().all(|k| ["maxVideo", "videoLimit", "ytChannel", "continueAfterKill"].contains(&k.as_str()))).unwrap_or(false) {
+        return Ok(());
     }
     with_engine(move |e| e.configure(&o)).await
 }
@@ -303,7 +307,7 @@ pub async fn kt_write_bytes(o: Value) -> Result<Value, String> {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
     }
-    std::fs::write(&p, &bytes).map_err(|e| e.to_string())?;
+    files::write_over(std::path::Path::new(&p), &bytes).map_err(|e| e.to_string())?;
     Ok(json!({ "ok": true }))
 }
 
@@ -319,7 +323,7 @@ pub async fn kt_save_bytes(app: AppHandle, o: Value) -> Result<Value, String> {
     if let Some(d) = f.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    std::fs::write(&f, &bytes).map_err(|e| e.to_string())?;
+    files::write_over(&f, &bytes).map_err(|e| e.to_string())?;
     Ok(json!({ "path": lossy(&f) }))
 }
 
@@ -404,6 +408,12 @@ pub async fn kt_last_crash() -> Result<Value, String> {
 #[tauri::command]
 pub async fn kt_clipboard_text(app: AppHandle) -> Result<String, String> {
     Ok(shell::clipboard_text(&app))
+}
+
+/// A file put on the clipboard as a file (copyfile.rs): the system's own tool, on a blocking thread.
+#[tauri::command]
+pub async fn kt_copy_file(p: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::copyfile::copy(&p)).await.map_err(|e| e.to_string())?
 }
 
 /* ---------- network ---------- */

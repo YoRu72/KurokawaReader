@@ -1,4 +1,5 @@
 // node tests/novideo.cjs: on Android mpv is the only video player — no <video> element plays or decodes a video there.
+// (One exception since 0.28, by the plan of the leftovers taken from REX Player: Shorts playing in their feed, views/shortsPlay.ts — tests/shortsplay.cjs.)
 // Source: every place that makes a <video> is one of the known ones, each for the browser build, the Linux dev shell or
 // a computer (a new one fails here until it is placed). On a pretend phone (the plugin faked, its mpv too): Capture's
 // results and gallery show a clip as the phone's still (filesThumb), the large view a still with a Play button that
@@ -26,13 +27,15 @@ const KNOWN = {
   'video/jellyfinRemote.ts': "the codec question (HLS), asked only off Android and a computer's shell",
   'views/videos.ts': "the codec question (HLS), asked only off Android and a computer's shell",
   'ui/screensaver.ts': "the screensaver's «Your pictures» videos (left out on Android)",
+  'views/shortsPlay.ts': 'the one exception, on a phone and on Windows too: Shorts in the feed («Play in the feed», on; a clip it cannot play goes to mpv)',
+  'gif/result.ts': "a made MP4 looping in its result (Android: its still, src/gif/result.ts)",
   'player/cutTimeline.ts': "the clip sheet's timeline pictures grabbed from a silent copy (player/cut.ts: never on Android)",
 };
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.ts$/.test(e.name) ? [path.join(d, e.name)] : []));
 const found = {};
 for (const f of walk(SRC)) { const n = (fs.readFileSync(f, 'utf8').match(/h\('video'|createElement\('video'\)/g) || []).length; if (n) found[path.relative(SRC, f).replace(/\\/g, '/')] = n; }
 const strange = Object.keys(found).filter((k) => !KNOWN[k] || found[k] > 1);
-ok('every <video> made in the source is a known one, once each (none for Android)', !strange.length, { strange, found });
+ok('every <video> made in the source is a known one, once each (none for Android but the Shorts feed)', !strange.length, { strange, found });
 ok('every known place still has its one (or the list is cleaned)', Object.keys(KNOWN).every((k) => found[k] === 1), Object.keys(KNOWN).filter((k) => found[k] !== 1));
 
 /* ---- the pretend phone ---- */
@@ -91,6 +94,8 @@ async function run(br, port, lang, W) {
   await p.addInitScript(PHONE, [lang, PICS, EP]);
   const shot = async (name) => { if (!SHOTS) return; await p.waitForTimeout(350); await p.screenshot({ path: path.join(SHOTS, `${name}-${W}-${lang}.png`) }); };
   const sawVideo = []; const watch = async (where) => { if (!(await noVideo(p))) sawVideo.push(where); };
+  // (The tabs slide away while the page is read down — ui/phoneHeader.ts —: read up to its top first, as a reader does.)
+  const tab = async (name) => { await p.evaluate(() => { document.querySelector('.cap-section').scrollTop = 0; }); await p.waitForSelector('.cap-tabs:not(.away)'); await p.click(`.cap-tabs [data-tab="${name}"]`); };
   await p.goto(`http://127.0.0.1:${port}/#/capture`); await p.waitForSelector('.cap-view .cap-ep', { timeout: 40000 });
   // The episode's results: the clip as its still.
   await p.click('.cap-ep [data-act="results"]'); await p.waitForSelector('.cap-rtile[data-kind="clip"]');
@@ -99,7 +104,7 @@ async function run(br, port, lang, W) {
   await watch('results'); await shot('results');
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   // The gallery: the same; the large view a still and a Play button.
-  await p.click('.cap-tabs [data-tab="gallery"]'); await p.waitForSelector('.cap-gallery .cap-rtile[data-kind="clip"] img[data-still]');
+  await tab('gallery'); await p.waitForSelector('.cap-gallery .cap-rtile[data-kind="clip"] img[data-still]');
   await p.waitForFunction(() => /^data:/.test(document.querySelector('.cap-gallery .cap-rtile[data-kind="clip"] img')?.src || ''));
   ok(`${L}: gallery — the clip's still asked of the phone for that file`, await p.evaluate((f) => window.__thumbs.some((x) => x.path === f && x.px === 320), `${PICS}/Made-up Show - 01 - clip 00.07.mp4`));
   await watch('gallery'); await shot('gallery');
@@ -116,7 +121,7 @@ async function run(br, port, lang, W) {
   ok(`${L}: the player left — the large view is back`, await p.evaluate(() => !!document.querySelector('.cap-viewer') && !document.querySelector('.cap-viewer').hidden));
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   // The editor: mpv in the box.
-  await p.click('.cap-tabs [data-tab="editor"]'); await p.waitForSelector('.cap-ed-screen .kt-mpv-video', { timeout: 15000 }).catch(() => undefined);
+  await tab('editor'); await p.waitForSelector('.cap-ed-screen .kt-mpv-video', { timeout: 15000 }).catch(() => undefined);
   await p.waitForFunction(() => window.__box.length > 0, null, { timeout: 8000 }).catch(() => undefined);
   const ed = await p.evaluate(() => { const o = window.__calls.filter((c) => c[0] === 'open').pop(); const s = document.querySelector('.cap-ed-screen').getBoundingClientRect(); const b = window.__box[window.__box.length - 1]; return { open: o && { url: o[1], box: o[2].box, paused: o[2].paused }, el: !!document.querySelector('.cap-ed-screen .kt-mpv-video'), on: document.documentElement.classList.contains('kt-mpv-on'), b, s: { l: s.left, t: s.top, w: s.width, h: s.height } }; });
   ok(`${L}: editor — the episode opened in mpv, in a box, paused`, !!ed.open && ed.open.url === EP && ed.open.box === true && ed.open.paused === true && ed.el, ed.open);
@@ -131,7 +136,7 @@ async function run(br, port, lang, W) {
   await watch('export'); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
   ok(`${L}: editor — the sheet closed: the picture shown again`, await p.evaluate(() => window.__box[window.__box.length - 1]?.show === true));
   // Leaving the editor lets mpv go.
-  await p.click('.cap-tabs [data-tab="gallery"]'); await p.waitForTimeout(300);
+  await tab('gallery'); await p.waitForTimeout(300);
   ok(`${L}: editor left — mpv closed`, await p.evaluate(() => window.__calls[window.__calls.length - 1]?.[0] === 'close' || window.__calls.slice(-4).some((c) => c[0] === 'close')));
   // Files: a video in the viewer is its still.
   await p.goto(`http://127.0.0.1:${port}/#/files?p=${encodeURIComponent('/storage/emulated/0/Movies')}`); await p.waitForSelector('.files-row');

@@ -28,13 +28,13 @@ const LONG = 'Alice was beginning to get very tired of sitting by her sister on 
     ok(tag + 'the instructions have a copy button, a 40px target', (await pbtn.count()) === 1 && (await pbtn.boundingBox()).width >= 40);
     await p.fill('.sheet textarea', 'My own\ninstructions — شرح {lang}'); await pbtn.click(); await p.waitForTimeout(100);
     ok(tag + 'the text as edited is copied (no change event needed)', (await clip()) === 'My own\ninstructions — شرح {lang}', await clip());
-    ok(tag + '"Copied" shown', (await toasted()) === L('Copied', 'نُسخ'), await toasted());
+    ok(tag + '"Copied" shown', (await toasted()) === L('Copied', 'تم النسخ'), await toasted());
     await p.fill('.sheet textarea', '');
     const ph = await p.getAttribute('.sheet textarea', 'placeholder'); await pbtn.click(); await p.waitForTimeout(100);
     ok(tag + 'an empty box copies the built-in instructions', (await clip()) === ph && ph.length > 20, [await clip(), ph]);
     // ---- the glossary (opened from the AI settings; every book)
     await p.evaluate(() => localStorage.setItem('kr.glossary', JSON.stringify([{ id: 'a1', from: 'Lin Feng', to: 'لين فنغ', kind: 'person', lang: 'ar' }, { id: 'a2', from: 'Azure Sect', to: 'الطائفة اللازوردية', kind: 'group', lang: 'ar' }, { id: 'a3', from: 'Qi', to: 'التشي', lang: 'ar' }])));
-    await p.evaluate(() => { [...document.querySelectorAll('.sheet button')].find((x) => x.querySelector('svg') && /Glossary|المسرد|مسرد/i.test(x.textContent)).click(); });
+    await p.evaluate(() => { [...document.querySelectorAll('.sheet button')].find((x) => x.querySelector('svg') && /Glossary|المصطلحات|مصطلحات/i.test(x.textContent)).click(); });
     await p.waitForSelector('.gloss-sheet .gloss-file[data-kind]', { timeout: 8000 });
     ok(tag + 'the glossary sheet renders ' + (en ? 'LTR' : 'RTL'), (await p.evaluate(() => getComputedStyle(document.querySelector('.gloss-sheet')).direction)) === (en ? 'ltr' : 'rtl'));
     // (The glossary is a folder of files by kind now: «copy all» sits in the Files menu, the row buttons inside a file.)
@@ -48,7 +48,7 @@ const LONG = 'Alice was beginning to get very tired of sitting by her sister on 
     await p.evaluate((t) => { window.__clip = t; location.hash = '#/settings'; }, g); await p.waitForTimeout(1200);
     await p.evaluate(() => { const h = [...document.querySelectorAll('h3')].find((x) => /AI|الذكاء/.test(x.textContent)); if (h && h.closest('.card')?.classList.contains('collapsed')) h.click(); }); await p.waitForTimeout(200);
     await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /instructions|التعليمات/.test(x.textContent) && /AI|key|model|المزود|المفتاح/i.test(x.textContent)); b.click(); }); await p.waitForSelector('.sheet textarea');
-    await p.evaluate(() => { [...document.querySelectorAll('.sheet button')].find((x) => x.querySelector('svg') && /Glossary|المسرد|مسرد/i.test(x.textContent)).click(); }); await p.waitForSelector('.gloss-sheet');
+    await p.evaluate(() => { [...document.querySelectorAll('.sheet button')].find((x) => x.querySelector('svg') && /Glossary|المصطلحات|مصطلحات/i.test(x.textContent)).click(); }); await p.waitForSelector('.gloss-sheet');
     ok(tag + 'the glossary is empty after wiping', (await p.$$('.gloss-sheet .gloss-file[data-kind]')).length === 0);
     await filesMenu(); await p.click('.gloss-paste'); await p.waitForSelector('.gloss-sheet .gloss-file[data-kind]', { timeout: 8000 });
     await filesMenu(); await p.click('.gloss-copy-all'); await p.waitForTimeout(100);
@@ -73,7 +73,7 @@ const LONG = 'Alice was beginning to get very tired of sitting by her sister on 
     ok(tag + 'the note copy button: 40px, at the end side of its row', bb.width >= 40 && bb.height >= 40 && (en ? bb.x > lb.x + lb.width / 2 : bb.x + bb.width < lb.x + lb.width / 2), [bb, lb]);
     await nCopy.first().click(); await p.waitForTimeout(100); const n1 = await clip();
     ok(tag + 'a note copies its full quote, its note and the date', n1.startsWith('> ' + LONG) && n1.includes('first note') && /<sub>.+<\/sub>/.test(n1), n1);
-    ok(tag + '"Copied" toast', (await toasted()) === L('Copied', 'نُسخ'), await toasted());
+    ok(tag + '"Copied" toast', (await toasted()) === L('Copied', 'تم النسخ'), await toasted());
     await p.locator('.notes-head-row button[data-icon=copy]').click(); await p.waitForTimeout(100); const na = await clip();
     const order = ['Chapter one', 'first note', 'second note'].map((s) => na.indexOf(s));
     ok(tag + 'copy all: the bookmark, then the notes in the list order; the highlight without a note left out', order.every((x) => x >= 0) && order[0] < order[1] && order[1] < order[2] && !na.includes('No note here') && na.includes(LONG) && na.startsWith('# '), na);

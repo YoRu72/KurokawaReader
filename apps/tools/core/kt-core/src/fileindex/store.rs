@@ -129,6 +129,8 @@ pub struct Index {
     /// Bumped by every change (the query's path order cache and the shell's «needs saving» use it).
     pub(crate) gen: u64,
     pub(crate) path_rank: Mutex<Option<(u64, std::sync::Arc<Vec<u32>>)>>,
+    /// The folders' totals of one state of the index (sizes.rs).
+    pub(crate) totals: Mutex<Option<std::sync::Arc<super::sizes::Totals>>>,
 }
 
 impl Default for Index {
@@ -247,6 +249,7 @@ impl Index {
             roots: Vec::new(),
             gen: 0,
             path_rank: Mutex::new(None),
+            totals: Mutex::new(None),
         }
     }
 

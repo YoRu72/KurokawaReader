@@ -61,13 +61,12 @@ export function signInSheet(repo: Repo): Promise<boolean> {
     const email = h('input', { type: 'email', value: emailOf(repo), dir: 'ltr', autocapitalize: 'off', autocomplete: 'username', inputmode: 'email' }) as HTMLInputElement;
     const pass = h('input', { type: 'password', dir: 'ltr', autocomplete: 'current-password' }) as HTMLInputElement; const status = h('p', { class: 'hint' }, t('ranobeSignInHint'));
     sh.body.append(h('label', { class: 'field' }, h('span', null, t('ranobeEmail')), email), h('label', { class: 'field' }, h('span', null, t('ranobePassword')), pass), status);
-    const go = h('button', { type: 'button', class: 'btn primary', onclick: async () => { if (!email.value.trim() || !pass.value) return; go.disabled = true; status.textContent = t('ranobeSigningIn'); try { await signIn(repo, email.value.trim(), pass.value); done = true; sh.close(); toast(t('ranobeSignedIn')); res(true); } catch (e) { status.textContent = String((e as Error).message ?? e); go.disabled = false; } } }, icon('key'), t('ranobeSignIn'));
+    const go = h('button', { type: 'button', class: 'btn primary', onclick: async () => { if (!email.value.trim() || !pass.value) { (email.value.trim() ? pass : email).focus(); return; } go.disabled = true; status.textContent = t('ranobeSigningIn'); try { await signIn(repo, email.value.trim(), pass.value); done = true; sh.close(); toast(t('ranobeSignedIn')); res(true); } catch (e) { status.textContent = String((e as Error).message ?? e); go.disabled = false; } } }, icon('key'), t('ranobeSignIn'));
     const viaSite = h('button', { type: 'button', class: 'btn tonal', onclick: async () => { const ok = await signInOnSite(repo); if (ok) { done = true; sh.close(); res(true); } } }, icon('globe'), t('ranobeSignInOnSite'));
     // (The site asking a person to prove they are one — the form cannot answer that from the app: its own page can.)
     new MutationObserver(() => { const st = status.textContent ?? ''; if (/verif|captcha|human|robot/i.test(st) && !st.includes(t('ranobeUseSite'))) { status.textContent = `${status.textContent} — ${t('ranobeUseSite')}`; viaSite.classList.add('primary'); viaSite.classList.remove('tonal'); viaSite.focus(); } }).observe(status, { childList: true, characterData: true, subtree: true });
     sh.body.append(h('p', { class: 'hint' }, t('ranobeSiteHint')));
-    sh.actions.append(viaSite);
-    sh.actions.append(go); setTimeout(() => (email.value ? pass : email).focus(), 60);
+    sh.actions.append(viaSite, go); setTimeout(() => (email.value ? pass : email).focus(), 60);
   });
 }
 async function ensureSignedIn(repo: Repo): Promise<void> {

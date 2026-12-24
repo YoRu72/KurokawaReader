@@ -28,8 +28,8 @@ export interface PlayerPrefs {
   sleepTimer: number;
   /** another player's extras: a skip button's amount, skipping openings/endings (the skip-times service, chapters), the picture's filters, the ambient glow, the remaining time, the double-tap zones' width (%), shuffle. */
   skipAmount: number; autoSkip: 'off' | 'button' | 'auto';
-  /** sponsor-segment chapters (yt-dlp's «mark» mode): a button, skipped on their own, or left; silences jumped over (Smart Speed); the replay heatmap drawn. */
-  skipSponsor: 'off' | 'button' | 'auto'; skipSilence: boolean; heatmap: boolean; filters: { brightness: number; contrast: number; saturation: number; hue: number; gamma: number; sharpness: number; temperature: number }; ambient: boolean; showRemaining: boolean; doubleTapArea: number; shuffle: boolean;
+  /** sponsor-segment chapters (yt-dlp's «mark» mode): a button, skipped on their own, or left; «Skip silences» (silence.ts); the replay heatmap drawn. */
+  skipSponsor: 'off' | 'button' | 'auto'; skipSilence: boolean; /** Quiet parts (silenceRules.ts SILENCE): played faster or cut out, how fast, quiet under how many dB, from how many seconds. */ silenceWay: 'fast' | 'cut'; silenceSpeed: number; silenceDb: number; silenceMin: number; heatmap: boolean; filters: { brightness: number; contrast: number; saturation: number; hue: number; gamma: number; sharpness: number; temperature: number }; ambient: boolean; showRemaining: boolean; doubleTapArea: number; shuffle: boolean;
   /** Gestures (another player's): what a double tap does on each side and in the middle, the sides swapped (volume on
    *  the left), how far a swipe seeks, a swipe while holding for speed changing it, the held speed remembered. */
   tapLeft: TapAction; tapCentre: TapAction; tapRight: TapAction; swapSides: boolean; swipeSensitivity: number; holdSwipeSpeed: boolean; rememberHoldSpeed: boolean; /** (A9) «Swipe up to lock» shown this many times (3 at most). */ speedLockHints: number; /** (A9) Four fingers tapped together open More. */ fourFingerMore: boolean;
@@ -120,9 +120,8 @@ export interface PlayerPrefs {
   phoneLayout?: import('./layout').PhoneLayout; /** The late buttons (layout.ts LATE) the saved layout already knew. */ phoneLayoutKnows?: string[]; ctlStyle?: import('./layout').CtlStyle;
   /** (C6) The speeds a tap on the speed button steps through. (C16) Where play, previous and next sit (the centre, the
    *  bottom row, hidden), previous and next shown. (G16) A double tap on the chapter pill goes to the next chapter. */
+  /** (A phone) The sleep timer's length used last and the last one of the viewer's own, in minutes (sleepRules.ts; 0: none yet). */ sleepLast: number; sleepOwn: number;
   speedCycle: number[]; playControls: 'center' | 'bottom' | 'hidden'; showPrevNext: boolean; chapterDoubleTap: boolean;
-  /** (C5) The tools in the More sheet's Controls tab, in order; the tab last open. */
-  moreTools: string[]; moreTab?: 'controls' | 'list';
   /** another player's layout groups: the tools on the top bar's end (besides the bottom bar's `bar`), and the extra ones shown only upright (portrait). */
   topTools: string[]; portraitTools: string[]; seekBelowButtons: boolean;
   /** A computer's bars laid out per slot in the over-video editor (pcSlots.ts; none: from `bar` and `topTools`), the
@@ -186,7 +185,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   subSize: 100, subColor: '#ffffff', subBackground: 'shadow', subPos: 100, subFont: '', subFontAutoGet: true, subNoSystemFonts: false, voice: { provider: 'groq', key: '', base: '', model: '', lang: 'auto' }, voiceTo: '', subBold: false, subCodepage: '', subDelay: 0,
   resume: 'always', watchedAt: 90, markWatched: true, autoplayNext: true, keepScreenOn: true, orientation: 'auto', autoRotateFull: true,
   aspect: 'fit', sleepTimer: 0,
-  skipAmount: 85, autoSkip: 'button', skipSponsor: 'button', skipSilence: false, heatmap: true, filters: { ...DEFAULT_FILTERS }, ambient: false, showRemaining: false, doubleTapArea: 35, shuffle: false,
+  skipAmount: 85, autoSkip: 'button', skipSponsor: 'button', skipSilence: false, silenceWay: 'fast', silenceSpeed: 2.5, silenceDb: -30, silenceMin: 1.5, heatmap: true, filters: { ...DEFAULT_FILTERS }, ambient: false, showRemaining: false, doubleTapArea: 35, shuffle: false,
   tapLeft: 'seek', tapCentre: 'playpause', tapRight: 'seek', reverseDoubleTap: false, swapSides: false, swipeSensitivity: 100, holdSwipeSpeed: true, rememberHoldSpeed: false, speedLockHints: 0, fourFingerMore: true,
   controlsTimeout: 3.5, keyboardPauseShowsControls: true, seekStepBack: 10, seekStepFwd: 10, seekStepShort: 3, seekStepLong: 60, seekPreview: true, seekPreviewBattery: false, showClock: false,
   bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, mpvSeparate: false, mpvMonitor: '', audioDevice: '', mpvCacheDir: '', pcRenderer: 'gpu-next', motionInterp: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, svp: false, svpVpy: '', svpScope: 'all', svpTarget: 'double', anime4k: false, anime4kMode: 'A', anime4kTier: 'hq', anime4kAnimeOnly: true, shaders: {}, audioLangs: [], audioOriginal: false, audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
@@ -196,8 +195,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', audioPreset: 'normal', normalize: false, mono: false, balance: 0, audioDelay: 0,
   rotate: 0, flipH: false, flipV: false, crop: '', filterPreset: '',
   customAspects: [], defaultZoom: 1, defaultPanX: 0, defaultPanY: 0, advancedZoom: false, defaultScaleX: 1, defaultScaleY: 1,
-  customButtons: [], speedCycle: [1, 1.25, 1.5, 1.75, 2], playControls: 'center', showPrevNext: true, chapterDoubleTap: false,
-  moreTools: ['quality', 'rotation', 'decoder', 'audio', 'subs', 'speed', 'repeat', 'shuffle', 'zoom', 'frames', 'aspect', 'pip', 'lock', 'sleep'],
+  customButtons: [], sleepLast: 30, sleepOwn: 0, speedCycle: [1, 1.25, 1.5, 1.75, 2], playControls: 'center', showPrevNext: true, chapterDoubleTap: false,
   fsClock: false, fsClockStyle: 'glass', fsClockSize: 13, fsClockFormat: 'system', fsClockSeconds: false, fsClockEnds: true, fsClockWindowed: false,
   seekHeight: 0, seekDot: 0, seekDotShape: 'circle', seekDotHover: true, seekColor: '', seekBuffered: true, seekBufOpacity: 35,
   titleScale: 1, titleSeriesFirst: true, hdrBadge: true, clipLastSecs: 30, advisoryToast: false,
@@ -220,6 +218,8 @@ function load(): PlayerPrefs {
     // (0.27.3: leaving the app pauses the video — playing on in the background was the default and is now a choice;
     // turned off once, the reader may turn it back on.)
     if (!p.bgOnce) { p.backgroundPlay = false; p.bgOnce = true; }
+    // («Skip silences» on from before its two ways: whoever had it keeps what it did, the silences cut out.)
+    if (p.skipSilence && p.silenceWay === undefined) p.silenceWay = 'cut';
     // (The old «Remember the held speed» switch: on, the speed kept for every video.)
     if (p.holdSpeedMemory === undefined && p.rememberHoldSpeed) p.holdSpeedMemory = 'global';
     // (A1: the subtitle place and outline kept in mpv's ranges, subStyle.ts SUB_RANGES.)
@@ -238,7 +238,8 @@ export interface VideoMemory { pos: number; duration: number; sub?: string; /** 
   /** What the video is an episode of (Continue watching on the Anime and TV pages: how much of it is left). */
   /** (C20) The way the reader turned this video last (Orientation «Smart»). */ turn?: 'landscape' | 'portrait';
   anilistId?: number; imdbId?: string; season?: number; episode?: number; show?: string; cover?: string;
-  /** (REX port) The held speed kept for this video («Per video»). */ holdSpeed?: number; /** How many times it was played. */ plays?: number }
+  /** (REX port) The held speed kept for this video («Per video»). */ holdSpeed?: number; /** How many times it was played. */ plays?: number; /** Seconds «Skip silences» saved in it. */ quietSaved?: number;
+  /** A file on the device: its size in bytes, and the path a copy of this record was given to (contentKey.ts). */ size?: number; given?: string }
 type Memory = Record<string, VideoMemory>;
 const memory = (): Memory => { try { return JSON.parse(localStorage.getItem(MEM()) ?? '{}') as Memory; } catch { return {}; } };
 export const memoryOf = (key: string): VideoMemory | undefined => memory()[key];
@@ -249,13 +250,15 @@ const libHistory = (): { historyExternal: boolean; historyMax: number } => { try
 /** (LIB-21) The video playing came from another app (its «Open with»): kept out of the history when asked. */
 let fromOtherApp = false;
 export const historyFrom = (external: boolean): void => { fromOtherApp = external; };
+/** The sizes of the files on the device seen since the app opened, by path (followFile.ts): kept with their records. */
+export const sizes = new Map<string, number>();
 export function remember(key: string, m: Partial<VideoMemory>): void {
   // (LIB-21) Nothing kept with Incognito on, nor for a video another app handed in when the library says so.
   if (getSettings().incognito) return; const lp = libHistory(); if (fromOtherApp && !lp.historyExternal) return;
   const all = memory(); const prev: VideoMemory = all[key] ?? { pos: 0, duration: 0, at: 0 };
   // (Each time a video is taken up again — nothing remembered of it for half an hour — counts as one more play: the
   // Videos page's «Most played», video/playlists.ts.)
-  const now = Date.now(); all[key] = { ...prev, ...m, at: now, plays: (prev.plays ?? 0) + (now - prev.at > 30 * 60_000 ? 1 : 0) };
+  const now = Date.now(); all[key] = { ...prev, ...m, ...(sizes.has(key) ? { size: sizes.get(key) } : {}), at: now, plays: (prev.plays ?? 0) + (now - prev.at > 30 * 60_000 ? 1 : 0) };
   // The oldest forgotten past the number chosen in the library's settings (none: all kept).
   const cap = lp.historyMax; const keys = Object.keys(all); if (cap > 0 && keys.length > cap) for (const k of keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - cap)) delete all[k];
   try { localStorage.setItem(MEM(), JSON.stringify(all)); } catch { /* full */ }

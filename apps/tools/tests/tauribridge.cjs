@@ -40,8 +40,10 @@ const RENAMED = { titleBar: 'kt_title_bar' };
 // (The Tauri shell's own: no channel in the preload; the page uses them where they are.)
 const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel', ['o']], filesAnswer: ['kt_files_answer', ['o']],
   updateDownload: ['kt_update_download', ['o']], updateInstall: ['kt_update_install', []], homeDir: ['kt_home_dir', []], filesRoots: ['kt_files_roots', []], filesStat: ['kt_files_stat', ['o']], writeBytes: ['kt_write_bytes', ['o']], filesMkdir: ['kt_files_mkdir', ['o']], filesRename: ['kt_files_rename', ['o']], videoJsRuntime: ['kt_video_js_runtime', []],
+  // (What the in-app browser keeps: the choices for sites, bookmarks, history — browserstore.rs.)
+  browserData: ['kt_browser_data', ['o']],
   // (Tools 0.21: fast file search — filesearch.rs.)
-  fileSearchStatus: ['kt_fsearch_status', []], fileSearch: ['kt_fsearch_query', ['o']], fileSearchAdd: ['kt_fsearch_add', ['o']], fileSearchRemove: ['kt_fsearch_remove', ['o']],
+  fileSearchStatus: ['kt_fsearch_status', []], fileSearch: ['kt_fsearch_query', ['o']], filesIndex: ['kt_fsearch_ask', ['o']], fileSearchAdd: ['kt_fsearch_add', ['o']], fileSearchRemove: ['kt_fsearch_remove', ['o']],
   fileSearchExclude: ['kt_fsearch_exclude', ['o']], fileSearchRebuild: ['kt_fsearch_rebuild', []], fileSearchForget: ['kt_fsearch_forget', []], fileSearchPause: ['kt_fsearch_pause', ['o']],
   // (0.21, device battery: battery.rs.)
   batteryList: ['kt_battery_list', []], batteryRefresh: ['kt_battery_refresh', ['o']], batterySettings: ['kt_battery_settings', ['o']],
@@ -61,7 +63,11 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   burn: ['kt_burn', ['o']], burnCancel: ['kt_burn_cancel', ['id']], burnEncoders: ['kt_burn_encoders', []],
   gif: ['kt_gif', ['o']], gifStills: ['kt_gif_stills', ['o']], gifCancel: ['kt_gif_cancel', ['id']],
   gifAddon: ['kt_gif_addon', ['o']], gifAddonCancel: ['kt_gif_addon_cancel', ['id']], gifAddonStatus: ['kt_gif_addon_status', []],
+  // (The Manga section's engine and a site's page: manga.rs.)
+  mangaStart: ['kt_manga_start', ['o']], mangaStop: ['kt_manga_stop', ['o']], mangaPage: ['kt_manga_page', ['o']], mangaPageClose: ['kt_manga_page_close', []],
+  mangaJobAdd: ['kt_manga_job_add', ['o']], mangaJobPause: ['kt_manga_job_pause', ['o']], mangaJobResume: ['kt_manga_job_resume', ['o']], mangaJobRemove: ['kt_manga_job_remove', ['o']], mangaJobList: ['kt_manga_job_list', []],
   // (FONTNET-E: fetched fonts installed for this Windows account — fontinstall.rs.)
+  videoArchive: ['kt_video_archive', ['o']], videoSubs: ['kt_video_subs', ['o']],
   fontInstall: ['kt_font_install', ['o']], fontUninstall: ['kt_font_uninstall', ['o']], fontInstalled: ['kt_font_installed', ['o']],
   // (FONTNET-G: a source's check page in a window of its own whose downloads the app picks up — fontwindow.rs.)
   fontWindow: ['kt_font_window', ['o']], fontWindowFiles: ['kt_font_window_files', ['o']], fontWindowGo: ['kt_font_window_go', ['o']], fontWindowClear: ['kt_font_window_clear', ['o']],
@@ -79,13 +85,15 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   // (The phone remote and the LAN finder: remote.rs.)
   remote: ['kt_remote', ['o']], remotePush: ['kt_remote_push', ['o']], lanIdentity: ['kt_lan_identity', []], lanFind: ['kt_lan_find', ['o']],
   // (Temporary files: tempfiles.rs; the connection check: commands.rs.)
-  tempUsage: ['kt_temp_usage', []], tempClear: ['kt_temp_clear', []], netCheck: ['kt_net_check', []],
+  tempUsage: ['kt_temp_usage', []], tempClear: ['kt_temp_clear', []], tempDrop: ['kt_temp_drop', ['p']], copyFile: ['kt_copy_file', ['p']], netCheck: ['kt_net_check', []],
   // (Settings → Window and the tray, the link scheme, the app's memory: winextras.rs; the player on the taskbar and the
   // system's media controls: playbar.rs; Discord: discord.rs.)
   winPrefs: ['kt_win_prefs', ['o']], scheme: ['kt_scheme', ['o']], procMemory: ['kt_proc_memory', []],
-  playbar: ['kt_playbar', ['o']], playbarArt: ['kt_playbar_art', ['o']], discord: ['kt_discord', ['o']] };
+  playbar: ['kt_playbar', ['o']], playbarArt: ['kt_playbar_art', ['o']], /* (the taskbar menu: jumplist.rs) */ jumpList: ['kt_jump_list', ['o']], discord: ['kt_discord', ['o']],
+  // (Casting to a television: castlink.rs over kt-core's cast/.)
+  cast: ['kt_cast', ['o']] };
 // (The shell's own events: no channel in the preload.)
-const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv', 'onSubpopCue', 'onSubpopReady', 'onSubpopClosed', 'onMusic', 'onRemote', 'onRemotePair', 'onWinPrefs', 'onWindowActivity', 'onPlaybar'];   // (onShell: DL1-C's tray actions, close note and question.)
+const OWN_EVENTS = ['notes', 'onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv', 'onSubpopCue', 'onSubpopReady', 'onSubpopClosed', 'onMusic', 'onRemote', 'onRemotePair', 'onWinPrefs', 'onWindowActivity', 'onPlaybar', 'onMangaJob'];   // (onShell: DL1-C's tray actions, close note and question.)
 // (Preload methods the Tauri bridge has none of. Empty since Tools 0.21 P11 ported the safe-extraction engine —
 // archivePreflight, archiveShelf, archiveJob: extractcmds.rs over kt-core's extractjob.rs —; kept so a new Electron-only
 // call has to be named here.)
@@ -167,7 +175,7 @@ function loadBridge(boot) {
     browse: [{ url: 'https://e.org/' }],
     shareWifi: [{ paths: ['/x/a.mkv'], names: ['a.mkv'] }], shareWifiStop: [], shareWifiStatus: [], localApi: [{ on: true, token: 't', port: 8977 }], avScan: [{ cfg: { kind: 'auto' }, file: '/x/a.exe' }], avAvailable: [],
     // (Stage P5.)
-    videoInfo: [{ url: 'https://www.youtube.com/watch?v=x', playlist: true, cookiesFromBrowser: 'firefox' }], videoCookies: [{ op: 'save', url: 'https://www.youtube.com/watch?v=x' }], videoReady: [], isVideoHost: ['https://youtu.be/x'], videoVersion: [], videoRollback: [], videoUpdate: [],
+    videoInfo: [{ url: 'https://www.youtube.com/watch?v=x', playlist: true, cookiesFromBrowser: 'firefox' }], videoCookies: [{ op: 'save', url: 'https://www.youtube.com/watch?v=x' }], videoReady: [], isVideoHost: ['https://youtu.be/x'], videoVersion: [], videoRollback: [], videoUpdate: [{ changed: true }],
     videoBinary: [{ path: '/opt/yt-dlp' }], galleryList: [{ url: 'https://x.org/g', range: '1-100', cookies: '/c.txt' }], galleryReady: [], ffmpegAvailable: [], ffmpeg: [{ id: 'c1', args: ['-i', '/a.mkv', '/b.mp4'] }],
     ffmpegCancel: ['c1'], ffprobe: ['/a.mkv'], packStatus: [], packInstall: [{ name: 'ffmpeg', url: 'https://x.org/p.gz', sha256: 'ab', version: '7' }], packCancel: ['ffmpeg'], packRemove: ['ffmpeg'],
     // (Screen translator.)
@@ -188,25 +196,29 @@ function loadBridge(boot) {
   }
 
   // The shell's own methods: each one command, its object under «o».
-  const ownSamples = { filesJob: { id: 'fj-1', op: 'move', paths: ['/a/x', '/a/D'], dest: '/b', conflict: 'ask' }, filesCancel: { id: 'fj-1' }, filesAnswer: { id: 'fj-1', answer: 'keepAll' },
+  const ownSamples = { filesJob: { id: 'fj-1', op: 'move', paths: ['/a/x', '/a/D'], dest: '/b', conflict: 'ask' }, filesCancel: { id: 'fj-1' }, filesAnswer: { id: 'fj-1', answer: 'keepAll' }, copyFile: '/a/one b.gif',
     updateDownload: { beta: false }, filesStat: { path: '/a/x' }, writeBytes: { path: '/a/x.png', b64: 'AAEC' }, filesMkdir: { path: '/a/New' }, filesRename: { path: '/a/x', name: 'y' },
     fileSearch: { text: 'report ext:pdf', kinds: ['document'], sizeMin: 1024, sizeMax: 1048576, after: 1700000000000, before: 1800000000000, sort: 'date', desc: true, limit: 500 },
-    fileSearchAdd: { path: '/a/Videos' }, fileSearchRemove: { path: '/a/Videos' }, fileSearchExclude: { root: '/a/Videos', path: '/a/Videos/old', remove: false }, fileSearchPause: { paused: true, pauseOnBattery: false },
+    filesIndex: { what: 'sizes', args: '{"dir":"/a/Videos"}' }, fileSearchAdd: { path: '/a/Videos' }, fileSearchRemove: { path: '/a/Videos' }, fileSearchExclude: { root: '/a/Videos', path: '/a/Videos/old', remove: false }, fileSearchPause: { paused: true, pauseOnBattery: false },
     batteryRefresh: { key: 'hid:046D:C547:s:A1' }, batteryHistory: { key: 'hid:046D:C547:s:A1', range: 'week' }, batteryHistoryClear: { key: 'bt:{A}' }, batterySettings: { set: { names: { 'bt:{A}': 'Desk mouse' }, noQuery: ['hid:1'], background: true, startup: true, thresholds: { 'bt:{A}': 15 } } },
     btScan: { seconds: 20 }, btAct: { op: 'connect', addr: '00:11:22:33:44:55' },
     batteryDefImport: { text: '{"kurokawaDevice":1}', mineFirst: true }, batteryDefExport: { id: 'd1a2b' }, batteryDefRemove: { id: 'd1a2b' }, batteryDefSet: { id: 'd1a2b', on: false, mineFirst: false },
     batteryTeachStart: { id: 'hid:1234:5678:c:x|FF00:0001:1', seconds: 600, o: 'sheet-1a2b' }, batteryTeachClose: { o: 'sheet-1a2b' }, batteryTeachMark: { mark: 'full' }, batteryTeachSave: { level: 0, charging: 1, name: 'Desk pad', kind: 'controller' },
     burn: { id: 'c1-clip', src: '/v/a.mkv', segs: [{ from: 12.5, to: 40 }], out: '/v/a clip.mp4', subs: '/v/a.ass', encoder: 'libx264' }, burnCancel: 'c1-clip',
     gif: { id: 'g1', src: '/v/a.mkv', from: 12.5, to: 16, width: 480, fps: 15, out: '/v/a.gif' }, gifStills: { id: 'g2', frames: ['/t/1.png', '/t/2.png'], delay: 500, out: '/v/s.gif' }, gifCancel: 'g1',
+    mangaStart: { ua: 'W/1', version: '0.28.0', code: 28, adult: false }, mangaPage: { url: 'https://site.example/', ua: 'W/1', line: 'site.example wants to see you', waits: true, top: 96 }, mangaStop: { wipe: true },
+    mangaJobAdd: { jobs: [{ id: 'w|n:1|en|main' }], order: ['w|n:1|en|main'], options: { atOnce: 2, wifiOnly: false, quiet: false } }, mangaJobPause: { ids: ['a'] }, mangaJobResume: { ids: ['a'] }, mangaJobRemove: { ids: ['a'] },
     gifAddon: { id: 'g3', kind: 'video', src: '/v/a.mkv', from: 12.5, to: 16, quality: 'balanced', loop: 0, out: '/v/b.gif' }, gifAddonCancel: 'g3',
+    videoArchive: { op: 'remove', keys: ['youtube:abc'] }, videoSubs: { id: 't1', langs: ['ar'], args: ['--skip-download'] },
     fontInstall: { files: [{ name: 'Alder.ttf', title: 'Alder Made Up', b64: 'AAEC' }] }, fontUninstall: { paths: ['C:\\f\\Alder.ttf'] }, fontInstalled: {},
+    browserData: { op: 'rule', site: 'e.org', rule: 'block' },
     fontWindow: { id: 'fw-1', url: 'https://fonts.example.invalid/face/a.htm', title: 'T', hosts: ['fonts.example.invalid'] }, fontWindowFiles: { id: 'fw-1' }, fontWindowGo: { id: 'fw-1', url: 'https://fonts.example.invalid/get/a.ttf' }, fontWindowClear: { id: 'fw-1' } ,
     mpvOpen: { url: 'C:\\v\\a b.mkv', options: { paused: false, start: '12.5', slang: 'ara,ar', 'http-header-fields': 'Referer: https://h/' } }, mpvCommand: { args: ['seek', '12.500', 'absolute'] }, mpvFontRemove: 'Made Up (1).ttf', mpvSet: { name: 'volume', value: '80' },
     mpvGet: { name: 'time-pos' }, mpvTimeRate: { ms: 1000 }, mpvShot: { name: 'Show 01 12.5s.png', subs: true }, mpvFrame: { subs: false, format: 'png' }, mpvPipEnter: { w: 1920, h: 1080 }, mpvPipExit: { show: true }, mpvBox: { left: 10, top: 60, width: 640, height: 360, clipLeft: 10, clipTop: 60, clipWidth: 640, clipHeight: 300, radius: 18, show: true, cssViewW: 1100, cssViewH: 740 }, mpvStill: { path: 'C:\\v\\a b.mkv', px: 240 }, mpvBg: { op: 'set', name: 'pause', value: 'yes' }, mpvRect: { cssLeft: 0, cssTop: 40, cssWidth: 1100, cssHeight: 619, cssViewW: 1100, cssViewH: 740 },
-    saveBytes: { dir: 'Screenshots/Frieren', name: 'Frieren 01 03.12.500.png', b64: 'AAEC' }, revealPath: '/d/Kurokawa/Screenshots/Frieren/Frieren 01 03.12.500.png',
+    tempDrop: '/tmp/kurokawa-clip/gif-1', saveBytes: { dir: 'Screenshots/Frieren', name: 'Frieren 01 03.12.500.png', b64: 'AAEC' }, revealPath: '/d/Kurokawa/Screenshots/Frieren/Frieren 01 03.12.500.png',
     subpopPush: { text: 'A line', lang: 'en', paused: false }, subpopSize: { big: true }, svpApply: { target: '48' }, musicPlay: { urls: ['C:\\m\\a.flac', 'C:\\m\\b.flac'], index: 1, volume: 80, replayGain: 'track' }, musicCommand: { op: 'seek', pos: 12.5 },
     remote: { on: true, page: '<!doctype html>' }, remotePush: { state: '{"idle":true}' }, lanFind: { ms: 1500 },
-    winPrefs: { onTop: true, pauseMin: false }, scheme: { scheme: 'stremio', on: true }, playbar: { playing: true, title: 'Show 01', pos: 12.5, dur: 1440 }, playbarArt: { rgba: 'AAEC', size: 1 }, discord: { appId: '0', presence: null } };
+    winPrefs: { onTop: true, pauseMin: false }, scheme: { scheme: 'stremio', on: true }, playbar: { playing: true, title: 'Show 01', pos: 12.5, dur: 1440 }, playbarArt: { rgba: 'AAEC', size: 1 }, jumpList: { groups: [{ title: 'Continue watching', items: [{ title: 'Show', sub: 'Episode 3', link: 'kurokawatools://go/play/anime%3A1/_/3' }] }] }, discord: { appId: '0', presence: null }, cast: { m: 'cast.seek', o: { to: 12.5 } } };
   for (const [m, [cmd, ks]] of Object.entries(OWN)) {
     tCalls = []; await kt[m](ownSamples[m]);
     tCalls = tCalls.filter((c) => c.cmd !== 'kt_state');
@@ -308,6 +320,10 @@ function loadBridge(boot) {
     // (The original system: a click kept before the page listened — kt_task_take — handed to the callback first.)
     assert.deepEqual(JSON.parse(JSON.stringify(hk)), [{ mode: 'clip', text: 'magnet:?x' }]); assert.deepEqual(ot, ['cold1', 'g1']);
     assert.equal(p6calls.filter((c) => c.cmd === 'kt_task_take').length, 1, 'kt_task_take asked once per subscription');
+    // (The app's notices — notices.rs: each call by its command, a press to the callback.)
+    const N = pwin.kurokawaTools.notes, acts = []; const offN = N.onAct((x) => acts.push(x)); await N.show({ kind: 'chapters', notes: [] }); await N.gone(['chapters.a']); await N.gone('x'); await N.words({ rtl: true }); await N.take(); await new Promise((ok) => setTimeout(ok, 5));
+    evs['kt:note'][0]({ payload: { id: 'chapters.a', act: 'read', at: 1 } }); offN(); assert.deepEqual(JSON.parse(JSON.stringify(acts)), [{ id: 'chapters.a', act: 'read', at: 1 }]);
+    assert.deepEqual(JSON.parse(JSON.stringify(p6calls.filter((c) => c.cmd.startsWith('kt_note')))), [{ cmd: 'kt_note_show', args: { b: { kind: 'chapters', notes: [] } } }, { cmd: 'kt_note_gone', args: { ids: ['chapters.a'] } }, { cmd: 'kt_note_gone', args: { ids: [] } }, { cmd: 'kt_note_words', args: { o: { rtl: true } } }, { cmd: 'kt_note_take', args: {} }]);
   }
 
   // Device battery: kt:battery to onBattery's callback until it is removed.
@@ -579,9 +595,14 @@ function loadBridge(boot) {
     const D = kt2.__desk;
     const siteAct = (o) => (o.act === 'list' ? (D.capture ? [{ label: 'kt-site-capture-1', url: D.capture.o.url }] : []) : o.act === 'go' ? (D.capture && D.capture.o.marker && o.url.includes(D.capture.o.marker) ? (D.capture.ok(o.url), D.capture = null, true) : true) : o.act === 'close' ? (D.capture && (D.capture.ok(null), D.capture = null), true) : undefined);
     const brTell = (o) => setTimeout(() => (D.brSubs || []).forEach((f) => f(o)), 5);
-    const brAct = (o) => (o.act === 'list' ? (D.br ? [{ label: 'ktb-keep-1', visible: false, url: 'about:blank' }, { label: 'ktb-browse-2', visible: true, url: D.br.url }] : [])
+    // (Two tabs once the test's page is open: a browser that was used before puts back what was left open — browser.rs restore.)
+    const brGuard = { ask: null, dropped: 0, tabs: 2 };
+    const brAct = (o) => (o.act === 'list' ? (D.br ? [{ label: 'ktb-keep-1', visible: false, url: 'about:blank' }, { label: 'ktb-browse-2', active: true, visible: true, url: D.br.url }] : [])
+      : o.act === 'state' ? { tabs: Array(brGuard.tabs).fill({}), ask: brGuard.ask, dropped: brGuard.dropped, back: D.br.url !== 'about:blank' && brGuard.at > 0, fwd: brGuard.at === 0, start: D.br.url === 'about:blank' }
+      : o.act === 'cmd' && /^(go|back|forward|new|reopen)$/.test(o.cmd.act) ? (brGuard.at = o.cmd.act === 'back' ? 0 : 1, brGuard.tabs += o.cmd.act === 'new' || o.cmd.act === 'reopen' ? 1 : 0, D.br.url = o.cmd.act === 'new' ? 'about:blank' : o.cmd.act === 'back' ? cfg.base + '/site/' : cfg.base + '/site/popup', true)
+      : o.act === 'cmd' && o.cmd.act === 'answer' ? (brGuard.ask = null, true) : o.act === 'cmd' && o.cmd.act === 'tab' ? (brGuard.tabs++, D.br.url = o.cmd.url, true) : o.act === 'cmd' && o.cmd.act === 'close' ? (brGuard.tabs--, D.br.url = cfg.base + '/site/', true)
       : o.act === 'cmd' ? (brTell({ kind: 'links', url: D.br.url, title: 'KR site', links: [{ href: cfg.base + '/site/file.epub', text: 'f', kind: 'a' }], ua: 'UA' }), true)
-      : o.act === 'eval' ? (/magnet:/.test(o.js) ? brTell({ kind: 'download', url: JSON.parse(o.js.slice(16, -1)) }) : /"dl"/.test(o.js) ? brTell({ kind: 'download', url: cfg.base + '/site/file.epub', name: 'f.epub', referer: D.br.url, cookie: 'kr_site=1' }) : /"pop"/.test(o.js) ? (D.br.url = cfg.base + '/site/popup') : 0, true)
+      : o.act === 'eval' ? (/magnet:/.test(o.js) ? brTell({ kind: 'download', url: JSON.parse(o.js.slice(16, -1)) }) : /"dl"/.test(o.js) ? brTell({ kind: 'download', url: cfg.base + '/site/file.epub', name: 'f.epub', referer: D.br.url, cookie: 'kr_site=1' }) : /"pop"/.test(o.js) ? brGuard.dropped++ : /location\.href/.test(o.js) ? (brGuard.ask = JSON.parse(o.js.slice(16, -1))) : 0, true)
       : o.act === 'cookies' ? { cookie: 'kr_site=1', api: true, download: true } : o.act === 'close' ? (D.br = null, true) : undefined);
     const trayShown = () => !!(D.prefs.tray || D.prefs.keepRunning);
     const deskAct = (o) => (o.act === 'closeAct' ? (D.prefs.keepRunning && trayShown() ? 'hide' : (o.moving || 0) > 0 ? 'ask' : 'quit') : o.act === 'state' ? { trayPossible: true, tray: trayShown(), keepRunning: D.prefs.keepRunning, shortcuts: true, single: true, progressApi: true, os: 'linux', bound: D.bound } : o.act === 'hotkey' ? (D.hk.forEach((f) => f({ mode: o.mode, text: '' })), true)
@@ -624,7 +645,7 @@ function loadBridge(boot) {
     const p6r = res.filter((r) => /^desktop:/.test(r.name));   // (12 since DL1-C: «closing the window follows «Keep running in the background»»; 13 with FONTNET-G's font window; 14 with PC mpv's.)
     assert.ok(p6r.length === 14 && p6r.some((r) => /font window/.test(r.name)) && p6r.some((r) => /mpvAvailable/.test(r.name)) && p6r.every((r) => r.ok), 'the P6 checks against the pretend shell: ' + JSON.stringify(p6r.filter((r) => !r.ok)));
     const p7b = res.filter((r) => /^browser:/.test(r.name));
-    assert.ok(p7b.length === 7 && p7b.filter((r) => r.name !== 'browser: the app\'s requests carry the browser\'s cookies').every((r) => r.ok), 'the P7 browser checks against the pretend browser: ' + JSON.stringify(p7b.filter((r) => !r.ok)));
+    assert.ok(p7b.length === 11 && p7b.filter((r) => r.name !== 'browser: the app\'s requests carry the browser\'s cookies').every((r) => r.ok), 'the P7 browser checks against the pretend browser: ' + JSON.stringify(p7b.filter((r) => !r.ok)));
     assert.ok(sent2.filter((c) => c.cmd === 'kt_selftest_desk').every((c) => c.args && c.args.o && typeof c.args.o.act === 'string'), 'kt_selftest_desk takes its object under «o»');
     assert.ok(p7.length === 8 && p7.filter((r) => r.required).every((r) => r.ok) && p7.filter((r) => !r.required).length === 3, 'the P7 checks against the pretend disk (the 7-Zip ones not required without wantSeven): ' + JSON.stringify(p7.filter((r) => r.required && !r.ok)));
     const p3 = res.filter((r) => /^(files|deletePath|archiveFree|font|megaDecrypt)/.test(r.name));

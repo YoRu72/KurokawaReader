@@ -1,0 +1,87 @@
+/* A phone's ways between places: the menu of a held place, the tabs under the finger, the bars that step aside, the search
+   of the whole app, the arrangement of the bar, a page's frame while its code comes. (ui/phoneNav.ts, views/findAll.ts,
+   views/navCustomize.ts, main.ts frame) */
+
+/* ---- the bar's names: a letter that reaches over the line (the hamza of «الأنمي») is not cut off with what is too long */
+.bottom-nav .nav-label { padding-block: 5px 3px; margin-block: -5px -3px; }
+
+/* ---- a place held: its inner places over it */
+.bottom-nav .nav-item { -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
+.hold-scrim { position: fixed; inset: 0; z-index: 90; background: rgb(0 0 0 / .32); animation: hold-in .14s ease-out; }
+.hold-menu { position: fixed; z-index: 91; box-sizing: border-box; min-inline-size: 208px; max-inline-size: min(320px, calc(100vw - 16px)); max-block-size: calc(100dvh - 16px); display: flex; flex-direction: column; padding: 6px; border-radius: 22px; background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: 0 10px 34px rgb(0 0 0 / .42); transform-origin: var(--from-x, 50%) 100%; animation: hold-in .16s var(--ease-emph-decel, ease-out); -webkit-touch-callout: none; user-select: none; }
+.hold-menu.waits { visibility: hidden; }
+.hold-name { padding: 8px 12px 6px; font: 600 13px/1.3 var(--font-ui); color: var(--md-on-surface-variant); }
+.hold-list { overflow-y: auto; overscroll-behavior: contain; min-block-size: 0; }
+:root:root .hold-row { display: flex; align-items: center; gap: 14px; inline-size: 100%; min-block-size: 48px; margin: 0; padding: 4px 12px; border: 0; border-radius: 16px; background: none; color: inherit; font: 500 15px/1.3 var(--font-ui); text-align: start; cursor: pointer; }
+.hold-row > span { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.hold-row > small { flex: none; min-inline-size: 22px; padding: 2px 6px; box-sizing: border-box; border-radius: 11px; background: var(--md-primary); color: var(--md-on-primary); font: 600 12px/16px var(--font-ui); text-align: center; }
+.hold-row svg { flex: none; inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--md-on-surface-variant); }
+:root:root .hold-row:is(.over, :active) { background: color-mix(in srgb, var(--md-on-surface) 12%, transparent); }
+:root:root .hold-row[aria-current='page'] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); } .hold-row[aria-current='page'] svg { color: inherit; }
+:root:root .hold-row:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.hold-list:not(:empty) + .hold-foot:not(:empty) { margin-block-start: 5px; padding-block-start: 5px; border-block-start: 1px solid var(--md-outline-variant); }
+.nav-item.held .nav-pill, .nav-item.held .nav-pill:active { background: color-mix(in srgb, var(--md-on-surface) 14%, transparent); }
+.tile.held { background: var(--md-surface-container-highest); }
+@keyframes hold-in { from { opacity: 0; transform: scale(.94); } }
+
+/* ---- five places and «More»: every one named, on one line each at 360 px (the older rule named only the open one) */
+/* (The count is of the places, without «More». A sixth of 360 px is 60: «Downloads» is 62. The slots share the width by their names, none under 48 px.) */
+:root:root:not(.pc) .bottom-nav:is([data-count='5'], [data-count='6']) > .nav-item { padding-inline: 0; min-inline-size: 48px; } @media (orientation: portrait), (min-height: 481px) { :root:root:not(.pc) .bottom-nav:is([data-count='5'], [data-count='6']) > .nav-item { flex-basis: auto; } } .bottom-nav:is([data-count='5'], [data-count='6']) .nav-pill { max-inline-size: 54px; }
+:root:root:not(.pc) .bottom-nav:is([data-count='5'], [data-count='6']) .nav-item .nav-label.nav-label { display: block; box-sizing: border-box; inline-size: 100%; max-inline-size: 100%; font-size: 12px; }
+:root:root:not(.pc):not([dir='rtl']) .bottom-nav:is([data-count='5'], [data-count='6']) .nav-label.nav-label { letter-spacing: -.02em; }
+
+/* ---- the tabs under the finger: the page 1:1, the line under the chosen name along with it */
+html.tab-swiping #app > .view { overflow-x: clip; }
+:root:root:not(.pc) .tabline > button:is(.on, [aria-selected='true'])::after { transform: translateX(var(--tab-dx, 0px)) scaleX(var(--tab-sx, 1)); transition: transform var(--tab-t, 0ms) ease-out; }
+html.tab-from-right .view > .tabline ~ .body { animation: tab-from-right .22s var(--ease-emph-decel, ease-out); }
+html.tab-from-left .view > .tabline ~ .body { animation: tab-from-left .22s var(--ease-emph-decel, ease-out); }
+@keyframes tab-from-right { from { transform: translateX(28%); opacity: .3; } }
+@keyframes tab-from-left { from { transform: translateX(-28%); opacity: .3; } }
+
+/* ---- the bars while a long list is read down (the tabs' own line: phonelook.css .tabline.away) */
+html:not(.pc) .view > .topbar { transition: background var(--dur-med) var(--ease-emph), margin-block-start .22s var(--ease-emph, ease-out), top .22s var(--ease-emph, ease-out); }
+html.bars-away:not(.pc) .view > .topbar.bar-away { margin-block-start: calc(-1 * var(--bar-h, 0px)); top: calc(-1 * var(--bar-h, 0px)); box-shadow: 0 1px 0 var(--md-outline-variant); }
+html:not(.pc) .view > .topbar > * { transition: opacity .16s ease-out; } html.bars-away:not(.pc) .view > .topbar.bar-away > * { opacity: 0; pointer-events: none; }
+@media not ((orientation: landscape) and (max-height: 480px)) {
+  html:not(.pc) .bottom-nav { transition: transform .22s var(--ease-emph, ease-out), visibility 0s; } html:not(.pc) :is(.fab, .files-fab, .files-clipbar) { transition: bottom .22s var(--ease-emph, ease-out); }
+  :root:root.nav-away:not(.pc) { --nav-h: 0px; } html.nav-away:not(.pc) .bottom-nav { transform: translateY(100%); visibility: hidden; transition: transform .22s var(--ease-emph, ease-out), visibility 0s .22s; }
+}
+
+/* ---- the search of the whole app */
+.find-bar { gap: 4px; }
+.find-field { flex: 1 1 auto; min-inline-size: 0; display: flex; align-items: center; gap: 10px; block-size: 48px; padding-inline: 16px 4px; border-radius: 24px; background: var(--md-surface-container-high); }
+.find-field:focus-within { box-shadow: inset 0 0 0 2px var(--md-primary); }
+.find-field > svg { flex: none; inline-size: 20px; block-size: 20px; fill: none; stroke: var(--md-on-surface-variant); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+:root:root .find-field > .find-input { flex: 1 1 auto; min-inline-size: 0; inline-size: 100%; block-size: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; color: var(--md-on-surface); font: 400 16px/1.3 var(--font-ui); text-align: left; }
+:root:root[dir='rtl'] .find-field > .find-input { text-align: right; } /* (beside its glass, whatever is typed) */
+.find-input::-webkit-search-cancel-button { display: none; } .find-clear { flex: none; } .find-clear[hidden] { display: none; }
+.find-list { display: flex; flex-direction: column; } .find-list > .search-history { margin-block-end: 14px; }
+.find-head { margin: 18px 12px 6px; font: 600 13px/1.3 var(--font-ui); color: var(--md-on-surface-variant); } .find-list > .find-head:first-child { margin-block-start: 4px; }
+.find-list .lk-card { margin: 0; }
+.find-row > .grow > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; } .find-row > .grow > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-pic { flex: none; inline-size: 34px; block-size: 48px; border-radius: 6px; object-fit: cover; background: var(--md-surface-container-highest); }
+.find-none { margin: 28px 12px 8px; text-align: center; color: var(--md-on-surface-variant); }
+.find-wait { display: flex; align-items: center; gap: 10px; margin: 18px 12px 0; font-size: 14px; color: var(--md-on-surface-variant); }
+:root:root .nav-find { flex: none; display: flex; align-items: center; gap: 12px; inline-size: 100%; block-size: 52px; margin: 0; padding: 0 18px; border: 0; border-radius: 26px; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); font: 400 15px/1.3 var(--font-ui); text-align: start; cursor: pointer; }
+.nav-find > svg, .find-whole > svg { flex: none; inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+:root:root .nav-find:active { background: color-mix(in srgb, var(--md-on-surface) 14%, var(--md-surface-container-highest)); }
+
+/* ---- the bar's arrangement: one list, cut in two */
+.nav-custom.ro-list { display: flex; flex-direction: column; gap: 6px; }
+.nav-custom .ro-head { display: flex; align-items: baseline; justify-content: space-between; margin: 14px 2px 2px; font: 600 13px/1.3 var(--font-ui); color: var(--md-on-surface-variant); } .nav-custom .ro-head:first-child { margin-block-start: 12px; } .nav-custom .ro-head > b { font-weight: 600; }
+.nav-row { position: relative; display: flex; align-items: center; gap: 8px; min-block-size: 52px; padding: 2px 12px 2px 2px; border-radius: 16px; background: var(--md-surface-container-high); } [dir='rtl'] .nav-row { padding: 2px 2px 2px 12px; }
+.nav-row > .ro-handle { flex: none; inline-size: 48px; block-size: 48px; } .nav-row-ic { flex: none; display: grid; }
+.nav-row-ic > svg { inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nav-row > .grow { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; line-height: 1.25; } .nav-row > .grow.off { color: var(--md-on-surface-variant); }
+/* (The arrows for a screen reader and a keyboard: seen while one of them is on it.) */
+.nav-row > :is(.ro-up, .ro-down):not(:focus-visible) { position: absolute; inset-inline-start: 50%; inline-size: 1px; block-size: 1px; min-inline-size: 0; overflow: hidden; clip-path: inset(50%); }
+.nav-row > .ro-down:not(:focus-visible) { inset-inline-start: calc(50% + 24px); }
+
+/* ---- a page's frame while its code comes: its name, the line its tabs stand on */
+.frame-tabs { flex: none; display: flex; align-items: center; gap: 22px; block-size: 49px; padding-inline: 16px; box-sizing: border-box; }
+.frame-tabs > i { inline-size: 58px; block-size: 12px; border-radius: 6px; background: var(--md-surface-container-high); }
+.view.frame .center { block-size: 60%; }
+@media (prefers-reduced-motion: reduce) { .hold-menu, .hold-scrim, html.tab-from-right .view > .tabline ~ .body, html.tab-from-left .view > .tabline ~ .body { animation: none; } html:not(.pc) :is(.view > .topbar, .bottom-nav, .fab, .files-fab) { transition: none; } }
+
+/* A phone on its side: these two sheets take the whole height, or one row of theirs is all that is seen. */
+@media (max-height: 500px) { html:not(.pc) .sheet:is(.nav-menu-sheet, :has(> .sheet-body .nav-custom)) { max-height: calc(100vh - 8px); max-height: calc(100dvh - 8px); } }

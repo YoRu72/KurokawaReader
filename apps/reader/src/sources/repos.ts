@@ -12,6 +12,7 @@ import { fetchText, request } from './http';
 import { isListing, isH5ai, parseListing, folderName, forgetListings, forgetFolder } from './folder';
 import { SourceError } from './types';
 import { t } from '../i18n';
+import { safeDecode } from '../formats/types';
 
 export type RepoKind = 'lnreader' | 'mangayomi' | 'shosetsu' | 'ireader' | 'mihon' | 'sora' | 'suwatte' | 'aidoku' | 'paperback' | 'kotatsu' | 'folder' | 'site' | 'unknown';
 export const KIND_APP: Record<RepoKind, string> = { lnreader: 'LNReader', mangayomi: 'Mangayomi', shosetsu: 'Shosetsu', ireader: 'IReader', mihon: 'Mihon / Tachiyomi', sora: 'Sora', suwatte: 'Suwatte', aidoku: 'Aidoku', paperback: 'Paperback', kotatsu: 'Kotatsu', folder: 'Web folder', site: 'Site', unknown: '?' };
@@ -128,7 +129,7 @@ export function candidates(given: string): string[] {
       for (const k of ['novel_url', 'url', 'repo_url', 'manga_url', 'anime_url', 'src', 'repo']) for (const v of u.searchParams.getAll(k)) add(v);
     } catch { /* not a link */ }
     // (The install links sometimes carry the index in the path itself.)
-    const direct = /https?:\/\/\S+/.exec(decodeURIComponent(m[2])); if (direct) add(direct[0]);
+    const direct = /https?:\/\/\S+/.exec(safeDecode(m[2])); if (direct) add(direct[0]);
     return out;
   }
   let url = /^https?:\/\//i.test(s) ? s : 'https://' + s;
@@ -444,7 +445,7 @@ export async function uninstallExtension(repo: Repo, item: ExtItem): Promise<voi
  *  `version = "…"`, `lang`; a Mangayomi JS extension: a class extending MProvider), for one added by its link. */
 export function parsePluginCode(url: string, code: string): ExtItem | null {
   const field = (k: string) => { const m = new RegExp(`(?:^|[\\s;{,])(?:this\\.)?${k}\\s*[=:]\\s*(["'\`])((?:\\\\.|(?!\\1).)*)\\1`).exec(code); return m ? m[2] : ''; };
-  const file = decodeURIComponent(url.replace(/[?#].*$/, '').split('/').pop() ?? '').replace(/\.(m?js)$/i, '');
+  const file = safeDecode(url.replace(/[?#].*$/, '').split('/').pop() ?? '').replace(/\.(m?js)$/i, '');
   if (/MProvider|mangayomi/i.test(code) && !/exports\.default|module\.exports/.test(code.slice(0, 2000))) {
     return { id: file || hashKey(url), name: field('name') || file || 'Extension', lang: field('lang') || 'all', site: field('baseUrl') || field('site'), version: field('version') || '1', url, kind: 'mangayomi', runnable: true, itemType: 'novel', source: { name: field('name') || file, baseUrl: field('baseUrl'), lang: field('lang') || 'all', apiUrl: '' } };
   }

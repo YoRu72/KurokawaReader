@@ -5,7 +5,8 @@ import { forgetBookSettings, getSettings } from './settings';
 /** A File that knows where it came from, so it can be linked instead of copied. */
 export type SourcedFile = File & { krSource?: FileSource };
 
-export async function importFiles(files: FileList | File[], onEach?: (book: Book | null, file: File, error?: unknown) => void): Promise<Book[]> {
+/** `onEach`: each file added, or not and why; `onTold`: one not added that has told why itself (its words, none for a cancel). */
+export async function importFiles(files: FileList | File[], onEach?: (book: Book | null, file: File, error?: unknown) => void, onTold?: (said?: string) => void): Promise<Book[]> {
   const out: Book[] = [];
   const queue = Array.from(files);
   const worker = async () => { while (queue.length) await importOne(queue.shift()!); };
@@ -51,17 +52,19 @@ export async function importFiles(files: FileList | File[], onEach?: (book: Book
       onEach?.(book, file);
     } catch (err) {
       // (An archive that could not be made a comic has told why itself — see src/comic/prepare.ts.)
-      if (!(err as { handled?: boolean } | null)?.handled) onEach?.(null, picked, err);
+      const e = err as { handled?: boolean; said?: string } | null;
+      if (e?.handled) onTold?.(e.said); else onEach?.(null, picked, err);
     }
   }
 }
 
 /** Share a book's file (one at a time through the system sheet; the first when several are picked on platforms that take one). */
 export async function shareBooks(ids: string[]): Promise<void> {
-  const { shareFile } = await import('./ui/share');
+  const [{ shareFile }, { toast }, { t }] = await Promise.all([import('./ui/share'), import('./ui/dom'), import('./i18n')]);
   for (const id of ids) {
     const book = await db.getBook(id); if (!book) continue;
-    const file = await db.getFile(id); if (!file) continue;
+    const file = await db.getFile(id);
+    if (!file) { toast(t('linkedFileMissing', { title: book.title }), 'error', 5000); continue; }
     await shareFile(file, book.fileName || `${book.title}.${book.format}`, book.title);
   }
 }

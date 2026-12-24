@@ -1,7 +1,7 @@
 // Image gallery: every picture from the open books, with a lightbox.
 import { zoomable, type Zoomable } from '../ui/zoom';
 import { h, icon, iconButton, clear } from '../ui/dom';
-import { t } from '../i18n';
+import { t, localDigits } from '../i18n';
 import type { ImageRef } from '../formats/types';
 import { shareFile, fetchAsBlob, saveImage, copyImage } from '../ui/share';
 import { toast } from '../ui/dom';
@@ -59,7 +59,7 @@ export function openGallery(images: ImageRef[], onJump: (anchor: string) => void
         stage,
         h('div', { class: 'lb-bar' },
           iconButton('chevronLeft', t('previousPage'), () => { current = (current - 1 + images.length) % images.length; render(); }),
-          h('span', { class: 'cap', dir: 'auto' }, `${current + 1} / ${images.length} · ${im.alt || t('imageFrom', { title: im.bookTitle })}`),
+          h('span', { class: 'cap', dir: 'auto' }, `${localDigits(current + 1)} / ${localDigits(images.length)} · ${im.alt || t('imageFrom', { title: im.bookTitle })}`),
           opts.lightboxOnly ? null : iconButton('target', t('jumpToImage'), () => { lb?.remove(); lb = null; close(); onJump(im.anchor); }),
           iconButton('download', t('saveImage'), async () => { try { const { blob, ext } = await blobOf(await srcOf(im)); await saveImage(blob, `${(im.bookTitle || 'image').slice(0, 30)}-${current + 1}.${ext}`); } catch (err) { toast(String((err as Error).message ?? err), 'error'); } }),
           iconButton('copy', t('copyImage'), async () => { try { const { blob } = await blobOf(await srcOf(im)); if (await copyImage(blob)) toast(t('copied')); } catch (err) { toast(String((err as Error).message ?? err), 'error'); } }),

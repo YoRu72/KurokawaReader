@@ -412,11 +412,11 @@ export const shamelaSource: Source = {
   lang: 'ar',
   site: SHAMELA,
   needsApp: true,
-  description: 'آلاف الكتب العربية في العقيدة والتفسير والحديث والفقه واللغة والتاريخ، تُقرأ من الموقع صفحةً صفحة، وتُجلب كاملةً لتُقرأ دون اتصال. البحث في نصوص الكتب كلها من الموقع نفسه دون حساب، أو عبر «وصلة الشاملة» لمن سجّل الدخول.',
+  description: 'آلاف الكتب العربية في العقيدة والتفسير والحديث والفقه واللغة والتاريخ. اقرأها من الموقع صفحة صفحة، أو نزّلها كاملة لقراءتها دون اتصال. يمكن البحث في نصوص الكتب كلها من الموقع نفسه دون حساب، أو عبر «وصلة الشاملة» بعد تسجيل الدخول.',
   filters: (): SourceFilter[] => [
     { id: 'mode', label: 'البحث في', kind: 'select', value: 'titles', options: [['titles', 'أسماء الكتب والمؤلفين'], ['texts', 'نصوص الكتب'], ['chapters', 'عناوين الأبواب (وصلة الشاملة)']].map(([value, label]) => ({ value, label })) },
     { id: 'engine', label: 'محرك البحث في النصوص', kind: 'select', value: 'site', options: [['site', 'موقع الشاملة (دون حساب)'], ['link', 'وصلة الشاملة (بعد تسجيل الدخول)']].map(([value, label]) => ({ value, label })) },
-    { id: 'match', label: 'المطابقة', kind: 'select', value: 'words', options: [['words', 'كل الكلمات'], ['any', 'أيٌّ من الكلمات'], ['phrase', 'عبارة بنصها'], ['root', 'الجذر وتصريفاته (وصلة الشاملة)'], ['wild', 'بأحرف البدل * و ? (وصلة الشاملة)']].map(([value, label]) => ({ value, label })) },
+    { id: 'match', label: 'المطابقة', kind: 'select', value: 'words', options: [['words', 'كل الكلمات'], ['any', 'أي كلمة منها'], ['phrase', 'العبارة بنصها'], ['root', 'الجذر وتصريفاته (وصلة الشاملة)'], ['wild', 'بأحرف البدل * و ? (وصلة الشاملة)']].map(([value, label]) => ({ value, label })) },
     { id: 'from', label: 'من القرن (هـ)', kind: 'select', value: '', options: CENTURIES.map((c, i) => ({ value: i ? String(i) : '', label: i ? `القرن ${c}` : 'أي قرن' })) },
     { id: 'to', label: 'إلى القرن (هـ)', kind: 'select', value: '', options: CENTURIES.map((c, i) => ({ value: i ? String(i) : '', label: i ? `القرن ${c}` : 'أي قرن' })) },
   ],

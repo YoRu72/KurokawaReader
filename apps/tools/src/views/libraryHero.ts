@@ -4,6 +4,7 @@
 // below two titles, and nothing when the user turned it off.
 import { h } from '../ui/dom';
 import { t, localDigits } from '../i18n';
+import { yearsOf } from '../ui/cards';
 import { navigate } from '../router';
 import * as cm from '../tv/cinemeta';
 import type { TvKind, TvMeta } from '../tv/cinemeta';
@@ -17,7 +18,7 @@ const tvGenreName = (g: string): string => { const k = `tvGenre_${g.replace(/[^a
 
 function itemOf(x: FeatSrc, m: TvMeta | null | undefined): HeroItem {
   const kind = x.kind === 'anime' ? t('navAnime') : x.type === 'movie' ? t('tvFilm') : t('tvSeries');
-  const year = (m?.releaseInfo ?? m?.year ?? x.year ?? '').replace(/\d+/g, (d) => localDigits(d));
+  const year = yearsOf(m) || yearsOf(x);
   const open = () => navigate(x.href);
   return { key: x.id, image: m?.background ?? x.poster, logo: m?.logo, title: m?.name || x.name, onClick: open, play: { label: x.playLabel, run: x.play ?? open },
     facts: [kind, ...(m?.genres ?? []).slice(0, 2).map(tvGenreName), year].filter(Boolean),

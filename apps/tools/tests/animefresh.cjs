@@ -12,7 +12,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const NOW = Math.floor(Date.now() / 1000);
 const mk = (i) => ({ id: 1000 + i, idMal: 5000 + i, title: { romaji: `Show ${i}`, english: `Show ${i}`, native: `作品${i}`, userPreferred: `Show ${i}` }, synonyms: [], coverImage: { large: '', extraLarge: '', color: '#2255aa' }, bannerImage: i <= 3 ? '' : null, format: 'TV', status: 'RELEASING', episodes: 12, duration: 24, season: 'FALL', seasonYear: 2026, startDate: { year: 2026, month: 10, day: 1 }, endDate: null, genres: ['Action'], averageScore: i === 1 ? null : 70 + (i % 20), popularity: 10000 - i, isAdult: false, siteUrl: `https://example.invalid/anime/${1000 + i}`, nextAiringEpisode: { airingAt: NOW + 3600 * i, episode: 5 }, mediaListEntry: null, description: 'A made-up show.', studios: { nodes: [{ id: 5, name: 'Test Studio' }] }, trailer: null, airingSchedule: { nodes: [] }, streamingEpisodes: [], externalLinks: [], relations: { edges: [] } });
 const many = (n, from = 1) => Array.from({ length: n }, (_, k) => mk(from + k));
-const kindOf = (q) => /Viewer/.test(q) ? 'viewer' : /trending: Page/.test(q) ? 'discover' : /MediaListCollection/.test(q) ? 'list' : /airingSchedules/.test(q) ? 'schedule' : /media\(type: ANIME, season/.test(q) ? 'season' : /perPage: 30\) \{ pageInfo/.test(q) ? 'search' : /id_in: \$ids, type: ANIME\) \{ id idMal/.test(q) && /Page\(perPage: 5\)/.test(q) ? 'media' : /Media\(id/.test(q) ? 'media1' : /Studio\(search/.test(q) ? 'studios' : /studios\(search/.test(q) ? 'studioSearch' : /perPage: 30\) \{ pageInfo/.test(q) ? 'search' : /Page\(perPage: 1\)/.test(q) ? 'tiles' : /GenreCollection/.test(q) ? 'genres' : 'other';
+const kindOf = (q) => /Viewer/.test(q) ? 'viewer' : /trending: Page/.test(q) ? 'discover' : /MediaListCollection/.test(q) ? 'list' : /airingSchedules/.test(q) ? 'schedule' : /media\(type: ANIME, season/.test(q) ? 'season' : /media\(search: \$q, id_in/.test(q) ? 'search' : /id_in: \$ids, type: ANIME\) \{ id idMal/.test(q) && /Page\(perPage: 5\)/.test(q) ? 'media' : /Media\(id/.test(q) ? 'media1' : /studios\(sort: \[FAVOURITES_DESC\]\) \{[^{}]*media\(/.test(q) ? 'studios' : /studios\(search/.test(q) ? 'studioSearch' : /media\(search: \$q, id_in/.test(q) ? 'search' : /Page\(perPage: 1\)/.test(q) ? 'tiles' : /GenreCollection/.test(q) ? 'genres' : 'other';
 function alAnswer(q, v) {
   const k = kindOf(q);
   if (k === 'viewer') return { Viewer: { id: 9001, name: 'Test Viewer', avatar: null, mediaListOptions: { scoreFormat: 'POINT_10' } } };
@@ -22,7 +22,7 @@ function alAnswer(q, v) {
   if (k === 'season') { const page = v.page || 1; return { Page: { pageInfo: { hasNextPage: false }, media: page === 1 ? many(30) : [] } }; }
   if (k === 'media') return { Page: { media: (v.ids || []).map((id) => mk(id - 1000)) } };
   if (k === 'media1') return { Media: mk((v.id || 1001) - 1000) };
-  if (k === 'studios') { const o = {}; for (let i = 0; i < 20; i++) o['s' + i] = { id: 100 + i, name: `Studio ${i}`, isAnimationStudio: true, favourites: 10, media: { nodes: [{ bannerImage: null, coverImage: { extraLarge: null, color: null } }] } }; return o; }
+  if (k === 'studios') { const studios = []; for (let i = 0; i < 20; i++) studios.push({ id: 100 + i, name: `Studio ${i}`, isAnimationStudio: true, favourites: 10, media: { nodes: [{ bannerImage: null, coverImage: { extraLarge: null, color: null } }] } }); return { Page: { studios } }; }
   if (k === 'tiles') { const o = {}; for (const m of q.matchAll(/(\w+): Page\(perPage: 1\)/g)) o[m[1]] = { media: [{ bannerImage: null, coverImage: { extraLarge: null, color: '#335577' } }] }; return o; }
   if (k === 'search') return { Page: { pageInfo: { hasNextPage: false }, media: many(12) } };
   if (k === 'studioSearch') return { Page: { studios: [] } };
@@ -33,7 +33,7 @@ const S = { mode: 'ok', lat: 100, log: [] };
 async function route(r) {
   const req = r.request(); let q = null; try { q = req.method() === 'POST' ? JSON.parse(req.postData() || '{}') : null; } catch { q = null; }
   const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
-  if (!q || typeof q.query !== 'string') { S.log.push({ k: 'other', at: Date.now() }); return r.fulfill({ status: 503, headers: cors, body: '{}' }).catch(() => undefined); }
+  if (!q || typeof q.query !== 'string' || !/graphql\.anilist\.co/.test(req.url())) { S.log.push({ k: 'other', at: Date.now() }); return r.fulfill({ status: 503, headers: cors, body: '{}' }).catch(() => undefined); }
   const k = kindOf(q.query); S.log.push({ k, at: Date.now() }); await sleep(S.lat);
   if (S.mode === 'fail' && k !== 'viewer') return r.fulfill({ status: 500, headers: cors, body: JSON.stringify({ errors: [{ message: 'Internal Server Error', status: 500 }] }) }).catch(() => undefined);
   return r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ data: alAnswer(q.query, q.variables || {}) }) }).catch(() => undefined);
@@ -95,10 +95,12 @@ let br;
     // ---- C: the refresh fails — said once
     await p.evaluate(() => { const ix = JSON.parse(localStorage.getItem('kt.cache.animeIdx') || '{}'); for (const k of Object.keys(ix)) { ix[k].at -= 7200000; const e = JSON.parse(localStorage.getItem('kt.cache.animeList.' + k) || 'null'); if (e) { e.at -= 7200000; localStorage.setItem('kt.cache.animeList.' + k, JSON.stringify(e)); } } localStorage.setItem('kt.cache.animeIdx', JSON.stringify(ix)); });
     S.mode = 'fail'; S.lat = 100; await go(p, 'discover'); await sleep(200); await p.reload(); await sleep(1500);
+    // (Discover's request is five of AniList's and the schedule's three, so their tries take a few seconds: each one's word is waited for.)
+    for (let i = 0; i < 80 && !(await look(p)).note.length; i++) await sleep(250);
     await go(p, 'season'); await p.waitForSelector('.view .anime-card', { timeout: 5000 });
     for (let i = 0; i < 40 && !(await look(p)).note.length; i++) await sleep(250);
     const c1 = await look(p); ok('a failed refresh: «could not refresh» said', c1.kept >= 1 && /Couldn.t refresh/.test(c1.note), c1);
-    await go(p, 'schedule'); await sleep(2500); const c15 = await look(p);
+    await go(p, 'schedule'); await sleep(2500); for (let i = 0; i < 80 && !(await look(p)).note.length; i++) await sleep(250); const c15 = await look(p);
     for (const tab of ['season', 'discover', 'season', 'schedule', 'season']) { await go(p, tab); await sleep(2000); }
     const c2 = await look(p); ok(`…once per list (Discover, season, schedule: ${c15.kept}), not again on each return (${c2.kept} after five more)`, c15.kept <= 3 && c2.kept === c15.kept, [c15.kept, c2.kept]);
     ok('no page errors', p.errors.length === 0, p.errors);

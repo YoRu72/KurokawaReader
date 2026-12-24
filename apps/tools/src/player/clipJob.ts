@@ -9,7 +9,7 @@ import { clipVerdict, probeFromFfmpegLog } from './clipArgs';
 
 type Progress = { id: string; time: number; size?: number; speed?: number };
 type Desk = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }>; ffmpegCancel(id: string): Promise<void>; onFfmpegProgress(cb: (p: Progress) => void): () => void; ffprobe?(path: string): Promise<unknown>; deletePath?(p: string): Promise<{ ok: boolean }> };
-type Plug = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }>; ffmpegCancel(o: { id: string }): Promise<void>; addListener(ev: string, cb: (p: Progress) => void): Promise<{ remove(): void }>; progressNote?(o: { id: string; title: string; text: string; percent?: number; done?: boolean; failed?: boolean }): Promise<void>; ffprobe?(o: { path: string }): Promise<{ json: string }>; deletePath?(o: { path: string }): Promise<{ ok: boolean }>; mediaScan?(o: { path: string }): Promise<void>; openWith?(o: { path: string; mime: string; title: string }): Promise<void> };
+type Plug = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }>; ffmpegCancel(o: { id: string }): Promise<void>; addListener(ev: string, cb: (p: Progress) => void): Promise<{ remove(): void }>; progressNote?(o: { id: string; title: string; text: string; percent?: number; gone?: boolean; done?: boolean; failed?: boolean }): Promise<void>; ffprobe?(o: { path: string }): Promise<{ json: string }>; deletePath?(o: { path: string }): Promise<{ ok: boolean }>; mediaScan?(o: { path: string }): Promise<void>; openWith?(o: { path: string; mime: string; title: string }): Promise<void> };
 const desk = (): Desk | null => { const d = window.kurokawaTools as unknown as Desk | undefined; return d?.ffmpeg ? d : null; };
 const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null; return p?.ffmpeg ? p : null; };
 
@@ -84,11 +84,13 @@ export async function runClip(o: ClipRun): Promise<void> {
     }
   } finally { if (off) { if (typeof off === 'function') off(); else off.remove(); } }
   stopBtn.remove(); card.classList.add('done');
+  // (The notice of how far it is goes; how it ended is told by the app's one door, notify/notify.ts.)
+  const ended = () => { void p?.progressNote?.({ id: o.id, title: '', text: '', gone: true }).catch(() => undefined); };
   const leave = () => { card.classList.add('leaving'); setTimeout(() => card.remove(), 200); };
-  if (cancelled) { await removeFile(o.out); line.textContent = t('cancelled'); void p?.progressNote?.({ id: o.id, title: t('cancelled'), text: o.title, done: true }).catch(() => undefined); setTimeout(leave, 2500); return; }
+  if (cancelled) { await removeFile(o.out); line.textContent = t('cancelled'); ended(); setTimeout(leave, 2500); return; }
   if (reason) {
     line.textContent = reason; card.classList.add('failed'); card.append(h('div', { class: 'get-acts' }, h('button', { type: 'button', class: 'btn small text', onclick: leave }, t('close'))));
-    void p?.progressNote?.({ id: o.id, title: t('clipFailed'), text: reason, done: true, failed: true }).catch(() => undefined);
+    ended(); void import('../notify/notify').then((m) => m.fileDone({ path: o.out, title: t('clipFailed'), text: `${o.title} · ${reason}`, ok: false })).catch(() => undefined);
     toast(`${t('clipFailed')}: ${reason}`, 'error', 8000); return;
   }
   // Done: said in a pop-up and the notifications, with the clip to open.
@@ -98,6 +100,6 @@ export async function runClip(o: ClipRun): Promise<void> {
   line.textContent = [o.from !== undefined ? t('clipDoneFrom', { at: fmt(o.from) }) : t('clipSaved'), o.why].filter(Boolean).join(' — ');
   card.append(h('div', { class: 'get-acts' }, h('button', { type: 'button', class: 'btn small text', onclick: leave }, t('close')), h('button', { type: 'button', class: 'btn small primary', onclick: () => { open(); leave(); } }, icon('external'), p?.openWith ? t('open') : t('showInFolder'))));
   setTimeout(leave, 15000);
-  void p?.progressNote?.({ id: o.id, title: t('clipSaved'), text: o.title, done: true }).catch(() => undefined);
+  ended(); void import('../notify/notify').then((m) => m.fileDone({ path: o.out, title: t('clipSaved'), text: o.title, ok: true })).catch(() => undefined);
   toast(t('clipSavedName', { name: o.title }), 'info', 7000, { label: p?.openWith ? t('open') : t('showInFolder'), run: open });
 }

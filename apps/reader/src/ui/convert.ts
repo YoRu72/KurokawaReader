@@ -1,7 +1,7 @@
 // The converter sheet: pick a target, watch the progress, then save / share /
 // add the result to the library or send it to a Kindle.
-import { h, icon, openSheet, toast, pickSheet, askPassword } from './dom';
-import { t, formatBytes } from '../i18n';
+import { h, icon, openSheet, toast, pickSheet, pickButton, askPassword, type IconName } from './dom';
+import { t, formatBytes, listSep, localDigits, intoTitle, iso } from '../i18n';
 import { TARGETS, convertBook, convertible, type Target, type ConvOptions, type PdfPaper } from '../convert';
 import { db, stampAfter, type Book } from '../db';
 import { importFiles } from '../library';
@@ -10,11 +10,14 @@ import { runJob } from '../jobs';
 import { fontCount, resultFile, folderFiles, folderName, zipName } from '../fontfolder';
 import { folderWhere, readPlaces, writePlaces, pickPlace, sendResult, openFolder, canOpenFolder, type Place, type Places, type Sent } from '../savefolder';
 
+/** The picture on a format's tile, the same for one book and for several. */
+const targetIcon = (id: string): IconName => (({ pdf: 'file', kindle: 'books', docx: 'note', odt: 'note', rtf: 'note', epub: 'library', fb2: 'library', cbz: 'images' }) as Record<string, IconName>)[id] ?? 'type';
+
 /** Choose which book to convert (library tools button), then open the sheet for it. */
 export async function convertPicker(books: Book[], pickFile: () => void): Promise<void> {
   const eligible = books.filter((b) => convertible(b.format));
   if (!eligible.length) { pickFile(); return; }
-  pickSheet(t('convertFile'), [...eligible.map((b): [string, string, string?] => [b.id, `${b.title} · ${b.format.toUpperCase()}`, 'books']), ['__file', t('pickAFile'), 'folder']], '', (id) => {
+  pickSheet(t('convertFile'), [...eligible.map((b): [string, string, IconName?] => [b.id, `${b.title} · ${b.format.toUpperCase()}`, 'books']), ['__file', t('pickAFile'), 'folder']], '', (id) => {
     if (id === '__file') { pickFile(); return; }
     const book = eligible.find((b) => b.id === id); if (book) convertSheet(book);
   }, t('close'));
@@ -27,13 +30,11 @@ function optionsRow(withPlaces = false): { el: HTMLElement; get(): ConvOptions; 
   let o: ConvOptions = { paper: 'a4', images: true };
   try { o = { ...o, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as ConvOptions) }; } catch { /* defaults */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* private mode */ } };
-  const paper = h('select', { 'aria-label': t('pageSize') }, ...([['a4', 'A4'], ['a5', 'A5'], ['letter', 'Letter'], ['phone', t('paperPhone')]] as [PdfPaper, string][]).map(([v, l]) => h('option', { value: v, selected: o.paper === v }, l))) as HTMLSelectElement;
-  paper.addEventListener('change', () => { o.paper = paper.value as PdfPaper; save(); });
-  const size = h('select', { 'aria-label': t('fontSize') }, ...[['', t('fontSizeDefault')], ['15', '15'], ['18', '18'], ['21', '21'], ['24', '24']].map(([v, l]) => h('option', { value: v, selected: String(o.fontSize ?? '') === v }, l))) as HTMLSelectElement;
-  size.addEventListener('change', () => { o.fontSize = size.value ? Number(size.value) : undefined; save(); });
+  const paper = pickButton<PdfPaper>(t('pageSize'), [['a4', t('sizeA4')], ['a5', 'A5'], ['letter', t('sizeLetter')], ['phone', t('paperPhone')]], o.paper ?? 'a4', (v) => { o.paper = v; save(); }, t('close'));
+  const size = pickButton(t('fontSize'), [['', t('fontSizeDefault')], ...['15', '18', '21', '24'].map((v): [string, string] => [v, localDigits(v)])], String(o.fontSize ?? ''), (v) => { o.fontSize = v ? Number(v) : undefined; save(); }, t('close'));
   const images = h('input', { type: 'checkbox', role: 'switch', checked: o.images !== false }) as HTMLInputElement;
   images.addEventListener('change', () => { o.images = images.checked; save(); });
-  const pdfOnly = h('span', { class: 'conv-pdf-opts' }, h('label', { class: 'chip small check' }, h('span', null, t('pageSize')), paper), h('label', { class: 'chip small check' }, h('span', null, t('fontSize')), size));
+  const pdfOnly = h('div', { class: 'tool-opts conv-pdf-opts' }, h('label', null, h('span', null, t('pageSize')), paper), h('label', null, h('span', null, t('fontSize')), size));
   // (PDF → Word: «Easy to edit» — real paragraphs, headings, lists, links and notes — or «Exact look», every line
   // where the page has it.)
   const seg = h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': t('docxResult') });
@@ -74,7 +75,7 @@ function optionsRow(withPlaces = false): { el: HTMLElement; get(): ConvOptions; 
   drawFonts();
   const docxOnly = h('div', { class: 'field conv-docx-opts', hidden: true }, h('span', { class: 'label' }, t('docxResult')), seg, h('span', { class: 'label', style: { marginTop: '6px' } }, t('docxFonts')), fontsSeg, fontsHint, placeBox);
   // (Keep pictures: a switch, as the app's on/off settings are.)
-  const el = h('div', { class: 'conv-opts-wrap' }, h('label', { class: 'row conv-images' }, h('span', { class: 'label' }, t('convKeepImages')), h('span', { class: 'switch' }, images, h('i'))), h('div', { class: 'scan-filters conv-opts' }, pdfOnly), docxOnly);
+  const el = h('div', { class: 'conv-opts-wrap' }, h('label', { class: 'row conv-images' }, h('span', { class: 'label' }, t('convKeepImages')), h('span', { class: 'switch' }, images, h('i'))), pdfOnly, docxOnly);
   return { el, get: () => ({ ...o }), places: () => ({ ...places }), showPdf: (v) => { pdfOnly.hidden = !v; }, showDocx: (v) => { docxOnly.hidden = !v; } };
 }
 
@@ -96,19 +97,19 @@ export function convertManySheet(books: Book[], onDone?: () => void): void {
     const outs: { blob: Blob; name: string; book: Book; fonts?: import('../fontfolder').FolderFont[] }[] = []; const failed: string[] = [];
     for (let i = 0; i < list.length; i++) {
       const book = list[i];
-      status.textContent = `${i + 1}/${list.length} · ${book.title}`;
+      status.textContent = `${localDigits(i + 1)}/${localDigits(list.length)} · \u2068${book.title}\u2069`;
       try { const out = await convertBook(book, target, (_m, pct) => { if (pct !== undefined) bar.style.width = `${((i + pct / 100) / list.length) * 100}%`; }, undefined, opts.get()); outs.push({ ...out, book }); }
       catch (e) { failed.push(book.title); console.warn('[kurokawa] convert failed', book.title, e); }
     }
-    status.textContent = t('convertManyDone', { n: outs.length }) + (failed.length ? ` — ${t('convertFailed')}: ${failed.join('، ')}` : '');
+    status.textContent = t('convertManyDone', { n: outs.length }) + (failed.length ? ` — ${t('convertFailed')}: ${failed.map((x) => `\u2068${x}\u2069`).join(listSep())}` : '');
     const tg = TARGETS.find((x) => x.id === target)!;
     result.replaceChildren(
       h('button', { class: 'btn small primary', type: 'button', onclick: async () => { const { default: JSZip } = await import('jszip'); const zip = new JSZip(); for (const o of outs) { zip.file(o.name, o.blob); if (o.fonts?.length) for (const f of folderFiles(o.fonts)) zip.file(`${folderName(o.name)}/${f.name}`, f.data); } downloadBlob(await zip.generateAsync({ type: 'blob', compression: 'STORE' }), `${tg.label}.zip`); } }, icon('download'), t('saveZip')),
       h('button', { class: 'btn small', type: 'button', onclick: async () => { for (const o of outs) { const f = await resultFile(o); downloadBlob(f.blob, f.name); } } }, icon('download'), t('saveEach')),
       h('button', { class: 'btn small tonal', type: 'button', onclick: async (e: Event) => { (e.currentTarget as HTMLButtonElement).disabled = true; await importFiles(outs.map((o) => new File([o.blob], o.name, { type: o.blob.type }))); toast(t('addedToLibrary')); onDone?.(); } }, icon('import'), t('addToLibrary')));
-    result.hidden = false; busy = false; grid.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    result.hidden = !outs.length; busy = false; grid.querySelectorAll('button').forEach((b) => { b.disabled = false; });   // (none made: nothing to save)
   };
-  for (const tg of targets) grid.append(h('button', { class: 'convert-target', type: 'button', onclick: () => { opts.showPdf(tg.id === 'pdf'); void run(tg.id); } }, icon(tg.id === 'pdf' ? 'file' : 'type'), h('b', null, tg.label), h('small', null, `.${tg.ext}`)));
+  for (const tg of targets) grid.append(h('button', { class: 'convert-target', type: 'button', onclick: () => { opts.showPdf(tg.id === 'pdf'); void run(tg.id); } }, icon(targetIcon(tg.id)), h('b', null, tg.label), h('small', { dir: 'ltr' }, `.${tg.ext}`)));
   opts.showDocx(list.every((b) => b.format === 'pdf') && targets.some((x) => x.id === 'docx'));
   sh.body.append(status, track, opts.el, grid, result);
 }
@@ -132,7 +133,7 @@ export function convertSheet(book: Book, onDone?: () => void): void {
     try {
       const label = TARGETS.find((x) => x.id === target)?.label ?? target;
       // A job: it goes on (with a notification) when this sheet is closed or the app is left.
-      const out = await runJob(`${book.title} → ${label}`, (report) => convertBook(book, target, (msg, pct) => { if (sh.el.isConnected) progress(msg, pct); if (pct !== undefined) report(pct); }, password, opts.get()).then((o) => ({ ...o, folder: book.format === 'pdf' && target === 'docx' })), () => sh.el.isConnected);
+      const out = await runJob(intoTitle(book.title, label), (report) => convertBook(book, target, (msg, pct) => { if (sh.el.isConnected) progress(msg, pct); if (pct !== undefined) report(pct); }, password, opts.get()).then((o) => ({ ...o, folder: book.format === 'pdf' && target === 'docx' })), () => sh.el.isConnected);
       if (!out) return;
       const { blob } = out;
       // (Its name can be chosen: the field shows the one made for it.)
@@ -146,7 +147,6 @@ export function convertSheet(book: Book, onDone?: () => void): void {
       // (What is made is told as it is: the .zip where the result is one, the .docx where the document stands alone or goes to a folder.)
       const tell = () => { status.textContent = t('convertDone', { name: `⁨${nFonts && !toFolder() ? zipName(name()) : name()}⁩`, size: `⁨${formatBytes(total)}⁩` }) + (nFonts ? ` · ${t('docxWithFonts', { n: nFonts })}` : ''); };
       tell(); nf.input.oninput = tell;
-      const iso = (x: string) => `⁨${x}⁩`;
       const said = (z: Sent) => (z.nothingNew ? t('convSavedNothing', { where: iso(z.docIn) }) : t('convSaved', { where: iso(z.docIn), name: iso(z.docName), size: iso(formatBytes(z.docSize)) }))
         + (z.fontsCount ? `\n${t('convSavedFonts', { n: z.fontsCount, where: iso(z.fontsIn) })}` : '') + (z.same && !z.nothingNew ? `\n${t('convSavedSame', { n: z.same })}` : '');
       const saveBtn = h('button', { class: 'btn small', type: 'button', onclick: async () => {
@@ -178,9 +178,9 @@ export function convertSheet(book: Book, onDone?: () => void): void {
   };
   for (const tg of targets) {
     grid.append(h('button', { class: 'convert-target', type: 'button', onclick: () => void run(tg.id) },
-      icon(tg.id === 'pdf' ? 'file' : tg.id === 'kindle' ? 'books' : tg.id === 'docx' || tg.id === 'odt' || tg.id === 'rtf' ? 'note' : tg.id === 'epub' || tg.id === 'fb2' ? 'library' : tg.id === 'cbz' ? 'images' : 'type'),
+      icon(targetIcon(tg.id)),
       h('b', null, tg.label),
-      h('small', null, `.${tg.ext}`)));
+      h('small', { dir: 'ltr' }, `.${tg.ext}`)));
   }
   opts.showPdf(targets.some((x) => x.id === 'pdf'));
   opts.showDocx(book.format === 'pdf' && targets.some((x) => x.id === 'docx'));

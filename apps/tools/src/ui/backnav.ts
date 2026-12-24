@@ -1,13 +1,13 @@
-// The dispatcher of Back (ui/backstack.ts holds the stack): one step back, whoever asked — Android's back key or
+// The dispatcher of Back (ui/backstack.ts holds the layers and THE RULE; router.ts the history): one step back, whoever asked — Android's back key or
 // gesture, an arrow in the page, a mouse's back button, Alt+←, the desktop shell's back, Esc on a computer.
-import { layers, tabTrail, type Layer, type LayerKind } from './backstack';
-import { navigate, parseRoute, sectionOfRoute, back, goAhead, routerInternals, type Route } from '../router';
+import { layers, type Layer, type LayerKind } from './backstack';
+import { navigate, parseRoute, sectionOfRoute, goPrev, goAhead, toStart, routerInternals, type Route } from '../router';
 import { t } from '../i18n';
 
 const MODAL: LayerKind[] = ['sheet', 'menu', 'dialog', 'overlay', 'player', 'fullscreen', 'editor'];
 const live = (l: Layer) => { try { return l.on ? l.on() : true; } catch { return false; } };
-const tryLayers = (pick: (l: Layer) => boolean): boolean => {
-  for (let i = layers.length - 1; i >= 0; i--) { const l = layers[i]; if (!l || !pick(l) || !live(l)) continue; if (l.back()) return true; }
+const tryLayers = (pick: (l: Layer) => boolean): boolean | 'end' => {
+  for (let i = layers.length - 1; i >= 0; i--) { const l = layers[i]; if (!l || !pick(l) || !live(l)) continue; const r = l.back(); if (r) return r; }
   return false;
 };
 const visible = (d: Element) => d.getClientRects().length > 0 && getComputedStyle(d).visibility !== 'hidden';
@@ -16,37 +16,54 @@ function domFallback(): boolean {
   const sheets = document.querySelectorAll('.sheet'); const top = sheets[sheets.length - 1] as (HTMLElement & { __close?: () => void }) | undefined;
   if (top) { const b = top.querySelector<HTMLButtonElement>(':scope > .sheet-head > button[data-icon="close"]'); if (b) b.click(); else top.__close?.(); return true; }
   const panelClose = document.querySelector<HTMLButtonElement>('.panel.open .panel-head button'); if (panelClose) { panelClose.click(); return true; }
-  const overlays = Array.from(document.querySelectorAll('[role="dialog"]')).filter((d) => !d.classList.contains('panel') && !d.classList.contains('sheet') && visible(d));
-  const btn = overlays.length ? overlays[overlays.length - 1].querySelector<HTMLButtonElement>('.lb-close, .topbar button, button[aria-label]') : null;
+  // (Only what covers the page: a card floating over it — an add-on offered or downloading — is not in the way of Back.)
+  const overlays = Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]')).filter((d) => !d.classList.contains('panel') && !d.classList.contains('sheet') && visible(d));
+  const btn = overlays.length ? overlays[overlays.length - 1].querySelector<HTMLButtonElement>('.lb-close, .topbar button, button[data-icon="close"]') : null;
   if (btn) { btn.click(); return true; }
   return false;
 }
-const ROOT: Record<string, string> = { downloads: '/', search: '/search', anime: '/anime', tv: '/tv', videos: '/videos', files: '/files', subs: '/subs', settings: '/settings', capture: '/capture' };
+const ROOT: Record<string, string> = { downloads: '/', search: '/search', anime: '/anime', manga: '/manga', tv: '/tv', videos: '/videos', files: '/files', subs: '/subs', settings: '/settings', capture: '/capture', fonts: '/fonts', gif: '/gif' };
 /** A tab's own top (its sub-tabs and its drill-downs, which have Back of their own, included); a profile's pages are
  *  pages of the Anime tab, not its top. */
 const atTop = (r: Route): boolean => r.name in ROOT && !(r.name === 'anime' && /^(user|notifs|finduser|compare)$/.test(r.tab ?? ''));
-/** At a tab's top: the start tab, the downloads' top; false there. (Never the tab before: Back went round between
- *  two tabs.) */
-export function leaveTab(): boolean {
-  const r = parseRoute();
-  if (r.name === 'downloads' && !r.filter) return false;
-  const i = tabTrail.lastIndexOf(sectionOfRoute(r)); if (i >= 0) tabTrail.splice(i, 1);
-  navigate('/');
-  return true;
+/** Away from the page in front, whatever it holds inside: to where it was opened from, else up to what it is a page of,
+ *  else the start tab; false at the start. */
+export function leavePlace(): boolean {
+  if (goPrev()) return true;
+  const r = parseRoute(); if (!atTop(r)) { navigate(ROOT[sectionOfRoute(r)] ?? '/', true); return true; }
+  return toStart();
 }
-/** One step back. `esc`: a computer's Esc — what is open and a selection or a search only; never a page or a tab. */
+/** One step back (the rule: ui/backstack.ts). `esc`: a computer's Esc — what is open, a selection, a search; never a page. */
 export function goBack(mode: 'back' | 'esc' = 'back'): boolean {
-  if (tryLayers((l) => l.kind === 'sheet' || l.kind === 'menu')) return true;
-  if (document.querySelector('.sheet') && domFallback()) return true;
-  if (tryLayers((l) => MODAL.includes(l.kind))) return true;
-  if (domFallback()) return true;
-  if (tryLayers((l) => !MODAL.includes(l.kind) && (mode === 'back' || l.kind === 'selection' || l.kind === 'search'))) return true;
-  if (mode === 'esc') return false;
-  const viewBack = Array.from(document.querySelectorAll<HTMLButtonElement>('.view .topbar button[data-icon="back"]')).find(visible);
-  if (viewBack) { viewBack.click(); return true; }
-  // (A page inside a tab without an arrow of its own: up to where it was opened from in this tab, else the tab's top.)
-  const r = parseRoute(); if (!atTop(r)) { back(ROOT[sectionOfRoute(r)] ?? '/'); return true; }
-  return leaveTab();
+  const steps: (() => boolean | 'end')[] = [
+    () => tryLayers((l) => l.kind === 'sheet' || l.kind === 'menu'),
+    () => !!document.querySelector('.sheet') && domFallback(),
+    () => tryLayers((l) => MODAL.includes(l.kind)),
+    domFallback,
+    () => tryLayers((l) => l.kind === 'selection'),
+    () => tryLayers((l) => l.kind === 'search'),
+    typedSearch,
+    ...(mode === 'esc' ? [] : [() => tryLayers((l) => !MODAL.includes(l.kind) && l.kind !== 'selection' && l.kind !== 'search'), arrow, leavePlace]),
+  ];
+  for (const s of steps) { const r = s(); if (r) return r !== 'end'; }
+  return false;
+}
+/** What the reader typed in the page's search or filter field, let go (Anime, TV, a list's filter…); words a link brought
+ *  are the page itself, not a search over it. Not where the field is the whole page (torrents, subtitles), nor in Files,
+ *  which folds its field away itself. */
+const typedIn = new WeakSet<EventTarget>();
+document.addEventListener('input', (e) => { if (e.isTrusted && e.target) typedIn.add(e.target); }, true);
+function typedSearch(): boolean {
+  const f = Array.from(document.querySelectorAll<HTMLInputElement>('#app > .view input[type="search"]')).find((x) => x.value && typedIn.has(x) && visible(x) && !x.closest('.search-view, .subs-view, .files-view, .find-view'));
+  if (!f) return false; typedIn.delete(f);
+  // (A field with an Esc of its own — the computer's, over Anime's and TV's tabs — goes back to the tab it covered.)
+  if (!f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))) return true;
+  f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); f.blur(); return true;
+}
+/** The page's own arrow pressed: it does what the page needs done first (a level of its own), then `back` or `leavePlace`. */
+function arrow(): boolean {
+  const b = Array.from(document.querySelectorAll<HTMLButtonElement>('.view .topbar button[data-icon="back"]')).find(visible);
+  b?.click(); return !!b;
 }
 const android = () => !!window.Capacitor?.isNativePlatform?.() && window.Capacitor.getPlatform?.() === 'android';
 type AppPlugin = { addListener(ev: 'backButton', fn: () => void): unknown; minimizeApp(): unknown; exitApp(): unknown };
@@ -99,6 +116,8 @@ export function wireBack(): void {
   if (phoneWired) return; phoneWired = true;
   guardHistory();
   window.addEventListener('kt:back', () => { if (!goBack()) (window.Capacitor?.Plugins?.App as { exitApp?(): void } | undefined)?.exitApp?.(); });
+  // (Android 14 and later: the Back gesture followed as it is drawn — native/android/KtBack.java.)
+  window.addEventListener('ktback', (e) => void import('./backPeek').then((m) => m.peek((e as CustomEvent<import('./backPeek').BackMove>).detail)));
   // (The bridge's own App object answers addListener with a plain handle, not a promise — «….catch is not a function» —,
   // so every answer is taken through Promise.resolve. While a listener is there, the WebView no longer steps back
   // through its own history.)
@@ -107,15 +126,17 @@ export function wireBack(): void {
 }
 
 let wired = false;
+/** Something is open over the page (a sheet, a menu, a player): Back is for it, whatever page lies under. */
+export const covered = (): boolean => !!document.querySelector('.sheet') || layers.some((l) => MODAL.includes(l.kind) && live(l));
 /** A computer's ways back: the mouse's back button, Alt+← (not while typing), Esc for what is open. */
 export function wirePcBack(): void {
   if (wired) return; wired = true;
   // (The mouse's back button: its press kept from the page, so no text is selected and the browser does not go
   // back a page on its own. Its forward button, and Alt+→: forward again to where back came from.)
   window.addEventListener('mousedown', (e) => { if (e.button === 3 || e.button === 4) e.preventDefault(); }, true);
-  // (The Files page on a computer keeps a history of its own per pane — Alt+←/→ and the side buttons walk that: views/filesPc.ts.)
-  const filesOwns = (): boolean => { const el = document.querySelector('.files-view.pcx'); return !!el && el.getClientRects().length > 0; };
-  window.addEventListener('mouseup', (e) => { if (filesOwns()) return; if (e.button === 3) { e.preventDefault(); goBack(); } else if (e.button === 4) { e.preventDefault(); goAhead(); } }, true);
+  // (The Files page on a computer takes these itself, for the pane in use — a click there selects, which is no step of Back —: views/filesPc.ts.)
+  const filesOwns = (): boolean => { const el = document.querySelector('.files-view.pcx'); return !!el && el.getClientRects().length > 0 && !covered(); };
+  window.addEventListener('mouseup', (e) => { if (filesOwns() && (e.target as Element | null)?.closest?.('.files-view')) return; if (e.button === 3) { e.preventDefault(); goBack(); } else if (e.button === 4) { e.preventDefault(); goAhead(); } }, true);
   const typing = (e: Event) => !!(e.target as HTMLElement).matches?.('input, textarea, select, [contenteditable], [contenteditable] *');
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { if (!e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey && !typing(e) && goBack('esc')) e.preventDefault(); return; }
@@ -125,10 +146,10 @@ export function wirePcBack(): void {
     }
     // (Backspace, as a browser once had it: one step back — never while typing, where it deletes; a page's own use of it
     // — the player's speed, a selection's removal, Files' folder above — first, so only when none took it.)
-    if (e.key === 'Backspace' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !typing(e) && !filesOwns()) { setTimeout(() => { if (!e.defaultPrevented && !layers.some((l) => l.kind === 'player' && live(l))) goBack(); }, 0); return; }
+    if (e.key === 'Backspace' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !typing(e)) { setTimeout(() => { if (!e.defaultPrevented && !layers.some((l) => l.kind === 'player' && live(l))) goBack(); }, 0); return; }
     if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.ctrlKey || e.metaKey || e.shiftKey || typing(e) || filesOwns()) return;
     e.preventDefault(); if (e.key === 'ArrowLeft') goBack(); else goAhead();
   });
   // (For the tests and the audit: the stack as it stands.)
-  (window as unknown as { __ktBack?: unknown }).__ktBack = { layers, tabTrail, goBack };
+  (window as unknown as { __ktBack?: unknown }).__ktBack = { layers, goBack, stack: routerInternals.stack, runs: routerInternals.runs };
 }

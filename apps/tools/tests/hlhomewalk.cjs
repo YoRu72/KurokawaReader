@@ -40,7 +40,11 @@ async function anilist(ctx) {
     const body = JSON.parse(r.request().postData() || '{}'); const q = body.query || ''; let data;
     if (q.includes('trending:')) data = { trending: { media: Array.from({ length: 12 }, (_, i) => M(100 + i, `Trend Show ${i}`)) }, airing: { media: Array.from({ length: 6 }, (_, i) => M(200 + i, `Airing Show ${i}`, { status: 'RELEASING' })) }, season: { media: Array.from({ length: 6 }, (_, i) => M(300 + i, `Season Show ${i}`)) },
       top: { media: [M(401, 'Cinder Atlas Season 2', { seasonYear: 2022 }), M(402, 'Cinder Atlas', { seasonYear: 2019 }), M(403, 'Velvet Static'), M(404, 'Cinder Atlas: Ember Arc', { format: 'MOVIE', seasonYear: 2023 }), M(405, 'Hollow Meridian'), M(406, 'Iron Orchard')] }, movies: { media: [M(601, 'Blue Hour Club Movie', { format: 'MOVIE' })] } };
-    else if (q.includes('Media(id: $id, type: ANIME) { relations')) { const id = body.variables?.id; data = { Media: { relations: { edges: (REL[id] ?? []).map(([nid, rt, name, year, format = 'TV', status = 'FINISHED']) => ({ relationType: rt, node: { id: nid, type: 'ANIME', format, status, seasonYear: year, startDate: { year }, title: { english: name, romaji: name, userPreferred: name }, coverImage: { large: `https://img.example/poster/${nid % 40}.png` } } })) } } }; }
+    else if (/media\(id_in: \$ids, type: ANIME\) \{ id relations/.test(q)) {
+      // (Each show asked for, its relations and theirs: two steps a request.)
+      const edges = (id, deep) => ({ edges: (REL[id] ?? []).map(([nid, rt, name, year, format = 'TV', status = 'FINISHED']) => ({ relationType: rt, node: { id: nid, type: 'ANIME', format, status, seasonYear: year, startDate: { year }, title: { english: name, romaji: name, userPreferred: name, native: null }, coverImage: { large: `https://img.example/poster/${nid % 40}.png` }, ...(deep ? { relations: edges(nid, false) } : {}) } })) });
+      data = { Page: { media: body.variables.ids.map((id) => ({ id, relations: edges(id, true) })) } };
+    }
     else if (q.includes('Page(')) data = { Page: { pageInfo: { hasNextPage: false }, media: [M(501, 'Northbound Lanterns', { bannerImage: 'https://img.example/bg/7.png' }), M(510, 'Glass Harbour'), M(511, 'Saltwater Kings')] } };
     else data = {};
     r.fulfill({ headers: cors, json: { data } });
@@ -97,7 +101,7 @@ if (require.main === module) (async () => {
       // card menu: set as background
       await p.click('.dc-rail[data-row="series:top"] .dc-land >> nth=0', { button: 'right' }); await p.waitForSelector('.lib-menu');
       // (The menu's rows come in two steps — the title's own, the watchlist's, after —: «Set as background» stays last.)
-      await p.waitForFunction(() => /background|خلفية/.test(document.querySelector('.lib-menu .dest-row:last-child')?.textContent || ''), null, { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
+      await p.waitForFunction(() => /background|خلفية/.test([...document.querySelectorAll('.lib-menu .dest-row')].pop()?.textContent || ''), null, { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
       const menu = await p.evaluate(() => [...document.querySelectorAll('.lib-menu .dest-row')].map((b) => b.textContent.trim()));
       const bgAt = menu.findIndex((x) => /background|خلفية/i.test(x));
       ok(`${tag}: the card's menu offers «Set as background» (its last row)`, bgAt >= 2 && bgAt === menu.length - 1 && menu.filter((x) => /background|خلفية/i.test(x)).length === 1, menu);

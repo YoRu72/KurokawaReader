@@ -4,13 +4,15 @@
 // as it comes: speed, time left, connections; tried again when the connection drops; checked against GitHub's
 // SHA-256) and opens the installer — or, when chosen, fetched by itself in the background and offered ready.
 // After an update, the first start says so, with what changed.
-import { h, icon, openSheet, toast } from './ui/dom';
+import { h, icon, openSheet, toast, placeToast } from './ui/dom';
 import { t, dateLocale, formatBytes, localDigits, countConnections, countVersions } from './i18n';
 import { getSettings, updateSettings } from './settings';
 import { APP_VERSION, TAG_PREFIX, REPO } from './repo';
 import { releasesOf, suitableAsset, fetchAndInstall, keptDownload, downloadRunning, cmpVersion, installVia, setInstallVia, type Release, type Progress } from './installer';
 import { newerThan, whatsNew, versionChange, sha256Of } from './updateCore';
 import { openExternal, nativePlatform, ktPlugin } from './native';
+import { navigate } from './router';
+import { poke, type Check } from './check/clock';
 
 const LAST = 'kt.update.lastCheck';
 export const lastChecked = (): number => Number(localStorage.getItem(LAST) ?? 0);
@@ -25,35 +27,36 @@ export async function checkForUpdate(ignoreSkipped = false): Promise<Release | n
   if (!ignoreSkipped && localStorage.getItem('kt.update.skip') === rel.version) return null;
   return rel;
 }
-const everyMs = (): number => { const e = getSettings().updateEvery ?? 'launch'; return e === 'weekly' ? 7 * 86400000 : e === 'daily' ? 86400000 : 30 * 60000; };
-let timer = 0;
-export function scheduleAutoCheck(): void {
-  window.clearInterval(timer);
-  const run = (delay: number) => {
-    const s = getSettings();
-    if (!s.autoUpdateCheck || !navigator.onLine || Date.now() - lastChecked() < everyMs()) return;
-    setTimeout(() => { checkForUpdate().then((rel) => { if (rel) void arrived(rel); }).catch(() => undefined); }, delay);
-  };
-  run(3000);
-  // (The app left open for days: looked at again every six hours.)
-  timer = window.setInterval(() => run(0), 6 * 3600000);
-  afterUpdate();
-}
-/** A new version found: offered — or, with background fetching on (Android), fetched first and offered ready. */
-async function arrived(rel: Release): Promise<void> {
-  if (getSettings().updateAutoDownload && nativePlatform() === 'android') {
+/** This app's own check, for the clock (check/clock.ts): weekly, daily, or each time the app is opened and every six hours
+ *  while it stays open. */
+const each = (): string => getSettings().updateEvery ?? 'launch';
+export const appCheck: Check = {
+  id: 'app', last: lastChecked, get onOpen() { return each() === 'launch' ? 30 * 60000 : undefined; },
+  every: () => (!getSettings().autoUpdateCheck ? 0 : each() === 'weekly' ? 7 * 86400000 : each() === 'daily' ? 86400000 : 6 * 3600000),
+  async run({ conn }) { const rel = await checkForUpdate(); if (rel) void arrived(rel, !conn.counted && !conn.saver); return { ended: 'ok', found: rel ? 1 : 0 }; },
+};
+/** At the start, and when its switch is moved. */
+export function scheduleAutoCheck(): void { poke(); afterUpdate(); }
+/** A new version found: offered — or, with background fetching on (Android), fetched first and offered ready; on a
+ *  connection where each megabyte costs it is only offered. */
+async function arrived(rel: Release, free: boolean): Promise<void> {
+  if (free && getSettings().updateAutoDownload && nativePlatform() === 'android') {
     const a = await suitableAsset(rel).catch(() => undefined);
     if (a) { try { await fetchAndInstall(a, () => undefined, undefined, { fetchOnly: true }); offerUpdate(rel, true); return; } catch { /* offered as usual */ } }
   }
   offerUpdate(rel, false);
 }
 function offerUpdate(rel: Release, ready: boolean): void {
+  // (Told outside the app once for each version, where nobody looks at it now.)
+  void import('./notify/notify').then((m) => m.appNews(rel.version, ready)).catch(() => undefined);
   document.querySelector('.update-toast')?.remove();
   const el = h('div', { class: 'toast update-toast', role: 'status' }, h('span', null, ready ? t('updateFetchedShort', { v: rel.version }) : t('updateAvailableShort', { v: rel.version })),
     h('button', { type: 'button', class: 'btn small primary', onclick: () => { el.remove(); showUpdateSheet(rel); } }, icon(ready ? 'check' : 'download'), ready ? t('installNow') : t('updateNow')),
     h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('close'), onclick: () => el.remove() }, icon('close')));
-  document.body.appendChild(el); setTimeout(() => el.remove(), ready ? 60000 : 20000);
+  placeToast(el); document.body.appendChild(el); setTimeout(() => el.remove(), ready ? 60000 : 20000);
 }
+/** From its notice: the sheet with what is new and the button that installs it. */
+export async function openOffer(version: string): Promise<void> { try { const rel = await checkForUpdate(true); if (rel) showUpdateSheet(rel); else navigate('/settings/updates'); } catch { toast(t('updateFailed'), 'error'); void version; } }
 /** The first start after an update: said once, with the notes of the versions it brought. */
 function afterUpdate(): void {
   const before = versionChange('kt.update.ran', APP_VERSION); if (!before) return;
@@ -65,7 +68,7 @@ function afterUpdate(): void {
     const el = h('div', { class: 'toast update-toast', role: 'status' }, h('span', null, t('updatedTo', { v: APP_VERSION })),
       h('button', { type: 'button', class: 'btn small tonal', onclick: async () => { el.remove(); try { const all = await releasesOf(TAG_PREFIX, true); const got = all.filter((r) => cmpVersion(r.version, before) > 0 && cmpVersion(r.version, APP_VERSION) <= 0); notesSheet(t('whatsNewIn', { v: APP_VERSION }), got); } catch { toast(t('updateFailed'), 'error'); } } }, icon('info'), t('whatsNew')),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('close'), onclick: () => el.remove() }, icon('close')));
-    document.body.appendChild(el); setTimeout(() => el.remove(), 20000);
+    placeToast(el); document.body.appendChild(el); setTimeout(() => el.remove(), 20000);
   }, 1500);
 }
 /** What a release's notes say, as plain lines (the Markdown's headings and tables left out). */
@@ -128,7 +131,7 @@ export function showUpdateSheet(rel: Release, o: { rollback?: boolean } = {}): v
   if (android) { go.hidden = true; fileLine.hidden = true; }
   else void suitableAsset(rel).then(async (a) => {
     asset = a;
-    fileLine.replaceChildren(icon('file'), h('span', { dir: 'ltr' }, a ? a.name : t('noFileForPlatform')), ...(a?.size ? [h('b', null, ` · ${formatBytes(a.size)}`)] : []), ...(a && sha256Of(a) ? [h('small', { class: 'src' }, ` · ${t('updateChecked')}`)] : []));
+    fileLine.replaceChildren(icon('file'), h('span', { dir: 'auto' }, a ? a.name : t('noFileForPlatform')), ...(a?.size ? [h('b', null, ` · ${formatBytes(a.size)}`)] : []), ...(a && sha256Of(a) ? [h('small', { class: 'src' }, ` · ${t('updateChecked')}`)] : []));
     if (!a) return;
     if (await keptDownload(a)) { status.textContent = t('updateAlreadyDownloaded'); go.replaceChildren(icon('check'), t('installNow')); }
     else if (downloadRunning(a.name)) go.click();
