@@ -216,10 +216,10 @@ const RAW = {
   'parts.tieParts': 'puts the works it was given beside the parts of a book: whoever asks gives it what is shown',
   'backupPlan.homeless': 'asks mayShow through its own `show`', 'proofs.idsInCover': 'numbers in a catalogue, read from a cover\'s address',
   'backupPlan.entryFacts': FACTS_, 'backupPlan.cardOf': FACTS_, 'backupOwn.cleanWork': 'one work read back from a file of our own: planBackup asks for it', 'backupOwn.histCard': 'the work it was given, for its history record',
-  'alManga.searchManga': FACTS_, 'alManga.mangaById': FACTS_, 'alManga.mangaByIds': FACTS_, 'alManga.mangaByNames': FACTS_, 'alManga.mangaRows': FACTS_, 'alManga.myManga': FACTS_, 'facts.alFacts': FACTS_, 'facts.mdFacts': FACTS_, 'facts.mbFacts': FACTS_, 'facts.sourceFacts': FACTS_,
+  'alManga.searchManga': FACTS_, 'alManga.mangaById': FACTS_, 'alManga.mangaByIds': FACTS_, 'alManga.mangaByNames': FACTS_, 'alManga.mangaRows': FACTS_, 'alManga.myManga': FACTS_, 'facts.alFacts': FACTS_, 'facts.mdFacts': FACTS_, 'facts.mbFacts': FACTS_, 'facts.mbShort': FACTS_, 'facts.sourceFacts': FACTS_,
   'facts.marked': FACTS_, 'bangumi.bgFacts': FACTS_, 'mediaarts.maFacts': FACTS_, 'wikidata.wdFacts': FACTS_, 'mangaupdates.muFacts': FACTS_, 'kitsu.ktFacts': FACTS_, 'moreVoices.filled': 'the work of the page that is open, with what its card had: the page asks mayShow',
   'moreVoices.moreCovers': 'covers for coversOf and coverSet.ts; asks mayShow through its own `mayAsk`', 'covers.fromMore': 'part of coversOf',
-  'mangabaka.mbSearch': FACTS_, 'mangabaka.mbById': FACTS_, 'mangabaka.mbOf': FACTS_, 'mangadex.mdSearch': FACTS_, 'mangadex.mdById': FACTS_, 'mangadex.mdByIds': FACTS_, 'mangadex.mdOf': FACTS_,
+  'mangabaka.mbSearch': FACTS_, 'mangabaka.mbMatch': FACTS_, 'mangabaka.mbById': FACTS_, 'mangabaka.mbOf': FACTS_, 'mangadex.mdSearch': FACTS_, 'mangadex.mdById': FACTS_, 'mangadex.mdByIds': FACTS_, 'mangadex.mdOf': FACTS_,
   'coverOf.bareWork': 'only the key and the name it was given, laid out as a work', 'mangabaka.mbImages': 'covers for covers.ts coversOf', 'mangadex.mdCovers': 'covers for covers.ts coversOf', 'covers.fromMd': 'part of coversOf', 'covers.fromMb': 'part of coversOf', 'covers.mergeCovers': 'part of coversOf', 'covers.coverFor': 'picks from what coversOf gave',
   'works.buildWorks': 'the cards of a pool: shown() is asked for what is drawn', 'works.WorkPool.out': 'as buildWorks', 'works.WorkPool.works': 'as buildWorks (without what is never shown)', 'works.WorkPool.get': 'as buildWorks', 'works.WorkPool.whole': 'as buildWorks: workLoad.ts asks it only to tell an open page that its work is gone', 'works.WorkPool.factsOf': FACTS_, 'works.WorkPool.add': 'the pool itself', 'works.WorkPool.link': 'the pool itself',
   'feedLater.FeedPool.out': 'as WorkPool.out, for one work\'s own page: chapterFeed.ts asks for each', 'feedLater.FeedPool.get': 'as out', 'feedLater.FeedPool.factsOf': FACTS_, 'feedLater.FeedPool.said': FACTS_, 'works.WorkPool.said': FACTS_,
@@ -236,7 +236,7 @@ const RAW = {
 };
 /** What a file outside asks of a raw giver, and what it has to ask policy.ts for with it. */
 const RULES = [
-  [/\b(?:searchManga|mangaByIds?|mangaByNames|mangaRows|myManga|alFacts|mdFacts|mbFacts|sourceFacts|mbSearch|mbById|mbOf|mdSearch|mdByIds?|mdOf|bgFacts|maFacts|wdFacts|muFacts|ktFacts|askMore|moreCovers|buildWorks|WorkPool)\b/, ['shown', 'mayShow', 'visible']],
+  [/\b(?:searchManga|mangaByIds?|mangaByNames|mangaRows|myManga|alFacts|mdFacts|mbFacts|mbShort|sourceFacts|mbSearch|mbMatch|mbById|mbOf|mdSearch|mdByIds?|mdOf|bgFacts|maFacts|wdFacts|muFacts|ktFacts|askMore|moreCovers|buildWorks|WorkPool)\b/, ['shown', 'mayShow', 'visible']],
   [/\.(?:popular|latest)\(|\bengine\w*(?:\(\))?\.search\(/, ['itemsShown', 'shown', 'mayShow', 'visible']], [/\bengine\w*(?:\(\))?\.sources\(/, ['sourcesAllowed', 'choicesNow']], [/\bengine\w*(?:\(\))?\.filters\(/, ['fieldsShown']],
   [/\bDownloadJob\b/, ['jobsShown', 'visible', 'mayShow']], [/\.relations\b/, ['relationsShown']], [/(?<!\.)\.maybe\b/, ['pairsShown']], [/\baskName\(/, ['itemsShown', 'shown', 'mayShow', 'visible']], [/\b(?:findTags|learnedTags|findNames|listNames|letters|repoCounts|lookCounts)\(/, ['adultOn']], [/\bout\(\)\.ask\b/, ['asksShown']],
 ];

@@ -27,8 +27,15 @@ Openings and endings: AnimeThemes (https://animethemes.moe). Recommended release
 where the others have none, and a second score: Kitsu (https://kitsu.app). Arabic titles: Wikidata
 (https://www.wikidata.org), CC0. With a TMDB key of your own: this product uses the TMDB API but is not endorsed or certified by TMDB (https://www.themoviedb.org).
 
-Manga catalogue data, of those that ask to be named:
-MangaBaka (https://mangabaka.org).
+Manga catalogue data, read from these while the app is used, shortened, and none of it shipped with the app:
+MangaBaka (https://mangabaka.org): which work a name means, its numbers elsewhere, names, texts, tags and covers. Its own
+data: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). What it gathers from others is theirs:
+AniList, Anime News Network (https://www.animenewsnetwork.com), Anime-Planet (https://www.anime-planet.com), Kitsu,
+MangaUpdates, MyAnimeList (https://myanimelist.net) and Shikimori (https://shikimori.one).
+AniList (https://anilist.co). MangaDex (https://mangadex.org). MangaUpdates (https://www.mangaupdates.com).
+Kitsu (https://kitsu.app). Wikidata (https://www.wikidata.org), CC0.
+About people also: MyAnimeList's public data read through Jikan (https://jikan.moe), and Wikipedia
+(https://www.wikipedia.org), its text by its authors, CC BY-SA 4.0.
 Bangumi (https://bgm.tv): texts and data by its readers, CC BY-SA.
 Media Arts Database of Japan's Agency for Cultural Affairs (https://mediaarts-db.artmuseums.go.jp), shortened to the
 volumes, days and book numbers of one work.`;

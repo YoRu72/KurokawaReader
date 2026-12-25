@@ -102,6 +102,7 @@ export interface MbSeries {
   id: number; state?: string; merged_with?: number | null; title?: string | null; native_title?: string | null; romanized_title?: string | null; titles?: { language: string; title: string }[] | null; authors?: string[] | null; artists?: string[] | null; description?: string | null; year?: number | null;
   status?: string | null; type?: string | null; original_language?: string | null; content_rating?: string | null; total_chapters?: string | number | null; final_volume?: string | number | null; genres?: string[] | null; cover?: { raw?: { url?: string | null } | null; x350?: { x1?: string | null } | null } | null; source?: Record<string, { id?: string | number | null } | null> | null;
   published?: { start_date?: string | null; end_date?: string | null; start_date_is_estimated?: boolean | null; end_date_is_estimated?: boolean | null } | null; publishers?: ({ name?: string | null; type?: string | null } | null)[] | null;
+  tags?: (string | null)[] | null; tags_v2?: ({ name?: string | null } | null)[] | null;
 }
 /** Who publishes it in its own country: those who sell it elsewhere are many, and say little. */
 export const houses = (l: readonly ({ name?: string | null; type?: string | null } | null)[]): string[] => [...new Set(l.filter((p) => p?.type === 'Original').map((p) => p?.name?.trim()).filter((x): x is string => !!x))];
@@ -109,7 +110,7 @@ export function mbFacts(s: MbSeries): WorkFacts {
   // (It has no word for a one-shot: one chapter, or no number, says nothing of which it is.)
   const origin = s.original_language ? langTag(s.original_language).split('-')[0] : undefined; const makers = people([...(s.authors ?? []), ...(s.artists ?? [])]);
   const genres = s.genres?.map((g) => g.replace(/_/g, ' ')), rating = higher(rated(s.content_rating), ratingOfWords(genres));
-  return marked({
+  const f = marked({
     from: 'mb', at: `mb:${s.id}`, full: true, ids: tidy({ mb: s.id, al: id(s.source?.anilist?.id), mal: id(s.source?.my_anime_list?.id), mu: str(s.source?.manga_updates?.id), kt: str(s.source?.kitsu?.id) }),
     titles: titles([tagged(s.title, 'en', 'main', 'mb'), tagged(s.romanized_title, origin ? `${origin}-Latn` : UNKNOWN, 'main', 'mb'), tagged(s.native_title, origin ?? UNKNOWN, 'main', 'mb'), ...(s.titles ?? []).map((t) => tagged(t.title, langTag(t.language), 'alt', 'mb'))]),
     authors: makers.names, authorsAlt: makers.alt, drawn: apartFrom(s.artists, s.authors), year: s.year ?? undefined, format: s.type === 'novel' ? 'novel' : s.type && s.type !== 'other' && ((num(s.total_chapters) ?? 0) > 1 || num(s.final_volume) || STATUS[s.status ?? ''] === 'ongoing') ? 'manga' : undefined, origin, status: STATUS[s.status ?? ''], genres,
@@ -117,7 +118,28 @@ export function mbFacts(s: MbSeries): WorkFacts {
     longStrip: s.type === 'manhwa' || undefined, doujinshi: (s.genres ?? []).includes('doujinshi') || undefined, chapters: num(s.total_chapters), volumes: num(s.final_volume),
     // (A day it only guessed is no day.)
     began: s.published?.start_date_is_estimated ? undefined : dayOf(s.published?.start_date ?? undefined), ended: s.published?.end_date_is_estimated ? undefined : dayOf(s.published?.end_date ?? undefined), publishers: houses(s.publishers ?? []),
-  }, genres ?? []);
+  }, genres ?? []), about = childTags(s, rating); return { ...f, ...(about.young ? { young: olderOf(f.young, about.young) } : {}), ...(about.perhaps ? { perhaps: about.perhaps } : {}) };
+}
+/** What its tags (some eighty for each work, gathered from everywhere) say of characters who are children; they are read for
+ *  that alone, and can only make it stricter. The words of that taste always count. The plainer ones tell as well what befalls
+ *  a child in a story for grown-ups («Child Abuse», «Male Lead with Children»), so where it is not plainly for adults and AniList has
+ *  the work, AniList's own tags, which are asked for before it is settled (fill.ts), are the word on it; what these said is kept (`perhaps`) for
+ *  when AniList does not have it after all. */
+function childTags(s: MbSeries, rating: Rating | undefined): Pick<WorkFacts, 'young' | 'perhaps'> {
+  const y = youngOf([...(s.tags ?? []), ...(s.tags_v2 ?? []).map((t) => t?.name)].filter((t): t is string => typeof t === 'string')); return !y ? {} : y === 'never' || rating === 'explicit' || !id(s.source?.anilist?.id) ? { young: y } : { perhaps: y };
+}
+/** An entry as its newer question answers it (/v2/series/match): its names in one list, the year in a date, and neither a
+ *  genre nor a tag, so whether it may ever be shown is not known by it alone (`brief`). No cover either: that comes with
+ *  the answer that has the tags. Null: this is no such entry. */
+export interface MbMatch { id: number; state?: string; merged_with?: number | null; titles?: ({ language?: string | null; title?: string | null; traits?: (string | null)[] | null; is_primary?: boolean | null } | null)[] | null }
+export function mbShort(x: unknown): WorkFacts | null {
+  const s = x as (MbMatch & Omit<MbSeries, 'titles' | 'title'>) | null; if (!s || typeof s !== 'object' || !id(s.id) || !Array.isArray(s.titles)) return null;
+  const names = s.titles.filter((t): t is { language: string; title: string; traits?: string[]; is_primary?: boolean } => typeof t?.title === 'string' && !!t.title.trim() && typeof t.language === 'string'); if (!names.length) return null;
+  // (Its titles are those of its own country, and the English ones it is sold under: the first is not always what it is known by.)
+  const own = typeof s.original_language === 'string' ? s.original_language.split('-')[0] : '', main = (t: typeof names[number]): boolean => { const official = Array.isArray(t.traits) && t.traits.includes('official'); return t.language === 'en' ? official || !!t.is_primary : !!t.is_primary && (t.language === own || t.language === `${own}-Latn`); }, first = names.filter(main), heads = first.length ? first : names.slice(0, 1);
+  const list = (l: unknown): string[] | null => (Array.isArray(l) ? l.filter((n): n is string => typeof n === 'string') : null), date = s.published?.start_date, year = typeof date === 'string' ? num(date.slice(0, 4)) : undefined;
+  const f = mbFacts({ id: s.id, original_language: own || null, content_rating: s.content_rating, authors: list(s.authors), artists: list(s.artists), description: typeof s.description === 'string' ? s.description : null, year, status: s.status, type: s.type, total_chapters: s.total_chapters, final_volume: s.final_volume, source: s.source, published: s.published, titles: names.filter((t) => !heads.includes(t)) });
+  return { ...f, titles: titles([...heads.sort((a, b) => Number(b.language === 'en') - Number(a.language === 'en')).map((t) => tagged(t.title, langTag(t.language), 'main', 'mb')), ...f.titles]), full: false, brief: true };
 }
 
 /* ---------- a source of the engine ---------- */

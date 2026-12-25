@@ -363,10 +363,11 @@ function take(es: readonly Entry[]): void {
   }
   const owners = new Map<string, Entry[]>(); for (const e of es) if (RANK(e.f) < 3 && !e.f.edition) for (const [k, n] of e.r.names) if (n.main) { const l = owners.get(k); if (l) l.push(e); else owners.set(k, [e]); }
   for (const e of es) {
-    for (const r of e.f.relations ?? []) if (OTHER_WORK.test(r.relation) && r.format !== 'novel' && !r.key.startsWith('anime:')) { const k = normTitle(readTitle(r.title).base); if ((e.r.names.has(k) && !e.r.names.get(k)!.main) || e.r.doubts.has(k)) e.taken.add(k); }
+    for (const r of e.f.relations ?? []) if (OTHER_WORK.test(r.relation) && r.format !== 'novel' && !r.key.startsWith('anime:')) { const k = normTitle(readTitle(r.title).base); if (!e.r.names.get(k)?.main && (e.r.names.has(k) || e.r.doubts.has(k))) e.taken.add(k); }
     const theirs = (o: Entry): boolean => o !== e && ((o.f.from === e.f.from && !e.f.edition) || (!!o.f.ids.al && !!e.f.ids.al && o.f.ids.al !== e.f.ids.al && o.firm && e.firm)) && sameAuthors(o.r.authors, e.r.authors) === 'same';
     for (const [k, n] of e.r.names) if (!n.main && !e.taken.has(k) && owners.get(k)?.some(theirs)) e.taken.add(k);
-    for (const k of e.r.doubts.keys()) if (!e.taken.has(k) && e.r.doubts.get(k)!.weak && owners.get(k)?.some(theirs)) e.taken.add(k);
+    // (Not its own title, though another of its names has that in brackets: «플라잉 위치 (Flying Witch)» is no reason to give «Flying Witch» to its pilot.)
+    for (const k of e.r.doubts.keys()) if (!e.taken.has(k) && !e.r.names.get(k)?.main && e.r.doubts.get(k)!.weak && owners.get(k)?.some(theirs)) e.taken.add(k);
   }
 }
 
@@ -420,11 +421,22 @@ export function buildWorks(all0: readonly WorkFacts[], hand: HandLinks = { same:
   const against = (a: Group, b: Group): boolean => { const s = verdict(a, b), v = s?.v; return v === 'no' || (v === 'maybe' && s!.who === 'other') || (v !== 'yes' && blocked(a, b)); }; // (Nothing blocks a «yes».)
   const clash = (xs: Group[]): boolean => { for (let i = 1; i < xs.length; i++) for (let j = 0; j < i; j++) if (against(xs[j], xs[i])) return true; return false; };
   const short = (g: Group): boolean => ['oneshot', 'single'].includes(shape(g) ?? '');
+  /** Of works of one name by the same people, the one its year names, and not one that ended long before the chapter it has got to. */
+  const meant = (g: Group, hs: { h: Group; s: Said }[]): typeof hs => {
+    const y = one(g, YEAR), years = hs.map((x) => one(x.h, YEAR)), n = Math.max(0, ...g.es.map((e) => Math.max(HELD(e) ?? 0, e.f.reached ?? 0))); let l = hs;
+    if (y && years.every((v) => !!v)) { const its = hs.filter((_, i) => years[i] === y); if (its.length) l = its; }
+    const can = l.filter((x) => { const m = one(x.h, HELD); return !m || n <= m * 1.1 + 2 || !x.h.es.some((e) => RANK(e.f) < 3 && e.f.status === 'finished'); }); return can.length ? can : l;
+  };
   const fits = (g: Group): { with?: Group[]; torn?: Group[] } => {
     const seen = [...near(g)].map((h) => ({ h, s: verdict(g, h) })).filter((x): x is { h: Group; s: Said } => !!x.s && x.s.v !== 'no'); let hs = seen.filter((x) => x.s.v === 'yes' && strength(x.h) >= strength(g)); if (!hs.length) return {}; if (hs.some((x) => !x.s.redrawn)) hs = hs.filter((x) => !x.s.redrawn);
     // (Against itself? Then the story that ran on, not its pilot, unless the entry says it is a one-shot; but not a book that
     // only lists it.)
-    if (hs.length > 1 && !short(g) && clash(hs.map((x) => x.h))) { const best = Math.min(3, Math.max(...hs.map((x) => x.s.level))), long = hs.filter((x) => !short(x.h) && x.s.level >= best); if (long.length) hs = long; }
+    if (hs.length > 1 && clash(hs.map((x) => x.h))) hs = meant(g, hs);
+    if (hs.length > 1 && !short(g) && clash(hs.map((x) => x.h))) {
+      const best = Math.min(3, Math.max(...hs.map((x) => x.s.level))), good = hs.filter((x) => x.s.level >= best), long = good.filter((x) => !short(x.h));
+      // (One chapter, and nobody calls it a one-shot: a pilot, or another work of the same name and hand. Which is meant is not known.)
+      if (long.length && !long.some((x) => x.s.who !== 'same') && good.some((x) => x.s.who === 'same' && shape(x.h) === 'single')) return { torn: good.map((x) => x.h) }; if (long.length) hs = long;
+    }
     // The work it is the title of, before one that lists it among its names; and not the second for want of proof of the first.
     const top = Math.max(...hs.map((x) => x.s.level)), better = top < 3 ? seen.filter((x) => x.s.v === 'maybe' && x.s.who !== 'other' && x.s.level > 2 && strength(x.h) >= strength(g) && hs.some((y) => blocked(x.h, y.h) || verdict(x.h, y.h)?.v !== 'yes')) : [];
     if (better.length) return { torn: [...better, ...hs].map((x) => x.h) };

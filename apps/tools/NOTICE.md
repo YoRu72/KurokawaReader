@@ -471,8 +471,10 @@ and `sub-source-podnapisi.ts` do. Copyright (c) 2026 Harbor, MIT License:
 The Manga section reads titles, synopses, volumes and covers from public services while it is used; none of it is shipped
 with the app, and it is shown as it was written there.
 
-- **MangaBaka** (<https://mangabaka.org>), and the providers it gathers from: its own data is licensed CC BY-NC-SA 4.0 and
-  free for personal, non-commercial use with credit — this is that credit.
+- **MangaBaka** (<https://mangabaka.org>): which work a name means, its numbers elsewhere, names, texts, tags and covers.
+  Its own data is licensed CC BY-NC-SA 4.0 (<https://creativecommons.org/licenses/by-nc-sa/4.0/>) and free for personal,
+  non-commercial use with credit — this is that credit. What it gathers from others is theirs: AniList, Anime News Network,
+  Anime-Planet, Kitsu, MangaUpdates, MyAnimeList and Shikimori.
 - **MangaDex** (<https://mangadex.org>): titles, synopses, volumes and covers, by its public API and within its limits.
 - **AniList** (<https://anilist.co>): search, details and the user's own list, by its public API.
 - **Bangumi** (<https://bgm.tv>): the volumes of a work with their days, numbers and covers, its magazine, its Chinese

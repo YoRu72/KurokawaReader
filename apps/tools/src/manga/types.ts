@@ -96,6 +96,9 @@ export interface WorkFacts {
   contents?: string[];
   /** How far a source has it: the number of its last chapter, where that is known (the library, an opened entry). */
   held?: number;
+  /** The highest chapter of it that was read: it has as many at least. (Only to tell two works of one name
+   *  apart: a site may have a one-shot in five pieces.) */
+  reached?: number;
   cover?: string;
   banner?: string;
   /** Said to be for adults, or said not to be; unset when nothing was said. */
@@ -112,6 +115,11 @@ export interface WorkFacts {
   editionOf?: string[];
   /** Asked for in full (a search answer often lacks the author and the other names). */
   full?: boolean;
+  /** A catalogue's answer without its tags: whether the work may ever be shown is not known by it alone (fill.ts). */
+  brief?: boolean;
+  /** What the plainer words among its tags say of its characters, where the word on that is AniList's: it counts when AniList
+   *  turns out not to have the work, and till AniList has answered nobody knows (fill.ts). */
+  perhaps?: Young;
   doujinshi?: boolean;
   /** How many pages it has, where it is one book uploaded whole. */
   pages?: number;

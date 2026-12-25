@@ -3,27 +3,53 @@
 // else, five at once; kept well under here, since they count for everybody behind one address.
 import type { Net } from '../anilist';
 import { kept, makeCatalogue, queueOf, type Params } from './catalogue';
-import { mbFacts, type MbSeries } from './facts';
+import { mbFacts, mbShort, type MbMatch, type MbSeries } from './facts';
 import { verdictOf } from './keptRule';
 import { isNever } from './policy';
 import { quietFor } from './private';
+import { normTitle, readTitle } from './titles';
 import type { Work, WorkFacts } from './types';
 
-const queue = queueOf('MangaBaka', 120, 5, 2); const searching = queueOf('MangaBaka search', 24, 4, 1);
-const mb = makeCatalogue('MangaBaka', 'https://api.mangabaka.org/v1', queue);
+// (Three at once: one place is always kept from what nobody waits for, and one alone behind it was slower than the minute allows.)
+const queue = queueOf('MangaBaka', 120, 5, 3); const searching = queueOf('MangaBaka search', 24, 4, 1);
+const mb = makeCatalogue('MangaBaka', 'https://api.mangabaka.org/v1', queue), newer = makeCatalogue('MangaBaka match', 'https://api.mangabaka.org/v2', queue);
 /** A search of its own making, in the searches' queue (askMangaBaka.ts). */
 export const mbFind = (params: Params, net?: Net): Promise<{ data?: MbSeries[] | null; pagination?: { count?: number; next?: string | null } | null } | null> => mb.get('/series/search', params, net, searching);
 export const mbClosed = (): number => mb.closed();
-const live = (s: MbSeries | null | undefined): s is MbSeries => !!s?.id && s.state !== 'deleted' && s.state !== 'merged' && !s.merged_with;
+const live = <T extends Pick<MbSeries, 'id' | 'state' | 'merged_with'>>(s: T | null | undefined): s is T => !!s?.id && s.state !== 'deleted' && s.state !== 'merged' && !s.merged_with;
 
 export async function mbSearch(title: string, net?: Net, limit = 10): Promise<WorkFacts[]> {
   const q = title.trim(); if (!q) return [];
   const r = await mb.get<{ data?: MbSeries[] | null }>('/series/search', [['q', q], ['limit', limit]], net, searching); return (r?.data ?? []).filter(live).map(mbFacts);
 }
+/* ---------- «which work is this?» ---------- */
+// (Its newer question, for one name at a time but four times as often as a search. They call it unfinished: an answer that
+// is not what it was in December 2026 is no fault of anybody's, and for a day the others are asked as if there were no such question.
+// One name it will not take says nothing of the others: three in a row do.)
+const ODD = 'kt.tmp.mbMatch', DAY = 864e5; let odd: number | undefined, bad = 0;
+const strange = (): null => { bad = 0; odd = Date.now() + DAY; try { localStorage.setItem(ODD, String(odd)); } catch { /* full: for this run then */ } return null; };
+/** Whether that question may be asked now. */
+export function mbMatches(): boolean { if (odd === undefined) try { odd = Number(localStorage.getItem(ODD)) || 0; } catch { odd = 0; /* no storage */ } const left = odd! - Date.now(); return !(left > 0 && left <= DAY) && !newer.closed(); }
+/** The name as it is asked for: what is written behind it — «[Official]», «(Color)» — is of the entry, not of the work, and with it nothing is found. */
+export const askedAs = (name: string): string => readTitle(name).base.trim() || name.trim();
+/** The entries that may be meant by a name, whoever they are for: names, makers, years and the numbers of others, but neither
+ *  tags nor a cover (`brief`). Null: nobody can say in this way now. `k`: the names of the work, folded; of ten entries that
+ *  come most are only called something like it, and those are not read any further. */
+export async function mbMatch(name: string, net?: Net, k?: ReadonlySet<string>): Promise<WorkFacts[] | null> {
+  const q = askedAs(name); if (!q) return []; if (!mbMatches()) return null; let r: { data?: unknown } | null;
+  try { r = await newer.get<{ data?: unknown }>('/series/match', [['q', q]], net); } catch (e) { if ((e as { kind?: string }).kind === 'bad') return ++bad > 2 ? strange() : null; throw e; }
+  if (!r || !Array.isArray(r.data)) return strange(); bad = 0; const l = r.data as (MbMatch | null)[], dead = (s: MbMatch | null): boolean => typeof s?.id === 'number' && !live(s), names = (s: MbMatch | null): string[] => (typeof s?.id === 'number' && Array.isArray(s.titles) ? s.titles.flatMap((t) => (typeof t?.title === 'string' ? [t.title] : [])) : []);
+  if (l.length && !l.some((s) => dead(s) || names(s).length)) return strange();
+  const mine = (s: MbMatch): boolean => !k || names(s).some((t) => k.has(normTitle(t)) || (/[([（【]/.test(t) && k.has(normTitle(readTitle(t).base)))); return l.filter(live).filter(mine).map(mbShort).filter((f): f is WorkFacts => !!f);
+}
+
 /** Of one that is never shown it is written down that it is one, and nothing else (keptRule.ts). `as`: the number it was asked
  *  for by, which finds it again. */
 interface Held extends MbSeries { verdict?: WorkFacts } const facts = (s: Held): WorkFacts => s.verdict ?? mbFacts(s);
-const mayStay = (s: Held, as: WorkFacts['ids'] = {}): Held => { if (s.verdict) return s; const f = mbFacts(s); return isNever(f) ? { id: s.id, state: s.state, merged_with: s.merged_with, verdict: verdictOf({ ...f, ids: { ...f.ids, ...as } }) } : s; };
+const mayStay = (s: Held, as: WorkFacts['ids'] = {}): Held => { if (s.verdict) return s; const f = mbFacts(s); return isNever(f) ? { id: s.id, state: s.state, merged_with: s.merged_with, verdict: verdictOf({ ...f, ids: { ...f.ids, ...as } }) } : trim(s); };
+/** (What is read of an entry: a tenth of its fifty thousand letters.) */
+const READ = ['id', 'state', 'merged_with', 'title', 'native_title', 'romanized_title', 'titles', 'authors', 'artists', 'description', 'year', 'status', 'type', 'original_language', 'content_rating', 'total_chapters', 'final_volume', 'genres', 'published', 'publishers'] as const satisfies readonly (keyof MbSeries)[];
+const trim = (s: MbSeries): MbSeries => ({ ...(Object.fromEntries(READ.map((k) => [k, s[k]])) as Pick<MbSeries, typeof READ[number]>), cover: s.cover && { raw: { url: s.cover.raw?.url }, x350: { x1: s.cover.x350?.x1 } }, source: s.source && Object.fromEntries(Object.entries(s.source).map(([k, v]) => [k, v && { id: v.id }])), tags: [...new Set([...(s.tags ?? []), ...(s.tags_v2 ?? []).map((t) => t?.name)].filter((t): t is string => !!t))] });
 const KEPT = 7, nameless = (s: Held | null): boolean => live(s) && !facts(s).titles.length && !s.verdict;
 /** `later`: an old answer will do, and what comes behind it is told (catalogue.ts kept). */
 export async function mbById(id: number, net?: Net, later?: (f: WorkFacts) => void, hops = 3): Promise<WorkFacts | null> {
