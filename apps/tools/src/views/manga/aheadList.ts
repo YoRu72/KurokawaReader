@@ -5,13 +5,11 @@
 import { getLang, t } from '../../i18n';
 import { h, icon } from '../../ui/dom';
 import { coverBlob } from '../../manga/coverOf';
-import { chosenCover } from '../../manga/coverSet';
-import { ownCopy } from '../../manga/covers';
-import { infoOf } from '../../manga/known';
 import type { MangaQuery } from '../../manga/query';
 import type { Ahead } from '../../manga/typeAhead';
 import type { Work } from '../../manga/types';
 import { fold } from '../../util/arNorm';
+import { chosenHere } from './coverView';
 import { langName } from './extUi';
 import { openPerson } from './person';
 import { art, facts, iso, kindOf, num, titleOf } from './ui';
@@ -24,7 +22,7 @@ export function aheadList(o: AheadActs): AheadList {
   /** The copy that is here, and only where it may be seen as it is. */
   const pic = (w: Work, lib: boolean): HTMLElement => {
     const box = art(undefined, w.key, 'mgs-ah-art'); void (async () => {
-      const from = (await infoOf(w.key).catch(() => undefined))?.cover ?? chosenCover({ key: w.key, ids: {} })?.url, any = await coverBlob({ key: w.key, work: w, lib }, 'notify'), b = (any && from && (await ownCopy(w.key, from))) || any; if (!b || gone) return;
+      const any = await coverBlob({ key: w.key, work: w, lib }, 'notify'), b = (any && (await chosenHere(w))) || any; if (!b || gone) return;
       const src = URL.createObjectURL(b); urls.push(src); box.append(h('img', { src, alt: '', draggable: 'false', decoding: 'async' })); box.classList.add('in');
     })().catch(() => undefined); return box;
   };

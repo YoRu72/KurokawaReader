@@ -10,6 +10,7 @@ import { buildChapters } from '../../src/manga/chapters';
 import { db, openMeta } from '../../src/db';
 import * as T from '../../src/manga/tidy';
 import * as C from '../../src/manga/covers';
+import * as R from '../../src/manga/room';
 import * as U from '../../src/manga/coverSet';
 import * as P from '../../src/library/profiles';
 import * as B from '../../src/backup';
@@ -20,7 +21,7 @@ import { kept } from '../../src/manga/catalogue';
 import { noteReading } from '../../src/manga/history';
 import { unpack } from '../../src/storage/gz';
 import type { Work } from '../../src/manga/types';
-export { L, keep, db, T, C, U, P, B, St, bounded, readLists, writeLists, infoOf, unpack, unpackKeep };
+export { L, keep, db, T, C, R, U, P, B, St, bounded, readLists, writeLists, infoOf, unpack, unpackKeep, kept };
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const SRC = ['101', '102', '103', '104', '105'].map((id, i) => ({ id, name: `Source ${i + 1}`, lang: i === 3 ? 'ar' : 'en', home: `https://s${id}.example`, repo: 'https://repo.example/index.min.json', pkg: `made.up.${id}`, version: 1, warning: 'safe', ownServer: false, supported: true, filters: 'none', prefs: false, latest: true })) as Any[];
 export const chaptersOf = (i: number): number => (i % 40 === 0 ? 1000 : i % 9 === 0 ? 260 : i % 3 === 0 ? 110 : 20 + (i * 7) % 60);
@@ -49,6 +50,11 @@ export async function sizes(): Promise<Record<string, [number, number]>> {
   for (const store of ['meta', 'files']) await new Promise<void>((res, rej) => { const q = d.transaction(store).objectStore(store).openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return res(); const k = String(c.key), g = store === 'files' ? 'files' : k.startsWith('manga.lib:') ? 'lib' : /^mg[a-z]*:(?:work|note|page|own|index)?:?/.exec(k)?.[0] ?? k.split(':')[0], o = (out[g] ??= [0, 0]); o[0]++; o[1] += sizeOf(c.value); c.continue(); }; q.onerror = () => rej(q.error); });
   let ls = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; ls += k.length + (localStorage.getItem(k) ?? '').length; } out.localStorage = [localStorage.length, ls]; return out;
 }
+/** The bytes of all that is there only to be quicker, looked at one by one and not taken from any account; and of these the small covers and the large pictures. */
+export async function quick(): Promise<{ all: number; small: number; large: number; n: number }> {
+  const mine = new Set(L.libraryPort.all().map((e) => e.workKey)), d = await openMeta(), out = { all: 0, small: 0, large: 0, n: 0 };
+  await new Promise<void>((res, rej) => { const q = d.transaction('meta').objectStore('meta').openCursor(IDBKeyRange.bound('mc', 'mh')); q.onsuccess = () => { const c = q.result; if (!c) return res(); const k = String(c.key); c.continue(); if (!/^(?:mg[acip]|mcv|mg|mgl:note):/.test(k) || k === 'mgp:index' || (/^mgc:/.test(k) && mine.has(k.slice(4))) || (/^mgl:note:/.test(k) && mine.has(k.slice(9)))) return; const b = sizeOf(c.value); out.all += b; out.n++; if (k.startsWith('mgp:s:')) out.small += b; else if (k.startsWith('mgp:')) out.large += b; }; q.onerror = () => rej(q.error); }); return out;
+}
 export const total = (s: Record<string, [number, number]>): number => Object.values(s).reduce((a, x) => a + x[1], 0);
 /** The library as it is, to be laid beside another: cards, marks, categories, notes, counts, everything known, every list. */
 export async function shot(): Promise<Record<string, unknown>> {
@@ -62,7 +68,7 @@ export async function bring(f: Blob): Promise<number> { const b = await St.openB
 /** Half a year of use. Every day: chapters read of works of the library, new ones found by the check, lists of covers of
  *  works that are not in it looked through, some of those opened and looked for; now and then a work put in it or taken
  *  out. The days from `from` to `to`; what stands on the device after them. */
-export async function halfYear(o: { from: number; to: number; quiet: boolean; go: (ms: number) => void }): Promise<Record<string, [number, number]>> {
+export async function halfYear(o: { from: number; to: number; quiet: boolean; go: (ms: number) => void; look?: () => Promise<void> }): Promise<Record<string, [number, number]>> {
   let x = 7 + o.from; const chance = (n: number): number => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x % n; }; const noise = (n: number): Uint8Array<ArrayBuffer> => { const u = new Uint8Array(n); for (let i = 0; i < n; i += 997) u[i] = chance(256); return u; };
   const words = (n: number): string => { let s = ''; while (s.length < n) s += `${chance(1e9).toString(36)} `; return s; }; let id = 700_000 + o.from * 100;
   const table = async (k: string): Promise<Any> => buildChapters({ lists: ((await readLists(k))?.lists ?? []).slice(0, 1).map((l) => ({ sourceId: l.s.id, lang: l.s.lang, title: l.t, chapters: l.c })), languages: ['en'], oneshot: false } as Any);
@@ -82,7 +88,7 @@ export async function halfYear(o: { from: number; to: number; quiet: boolean; go
       await kept(`d:${k}`, 7, async () => ({ words: words(9000) })); await db.setMeta(`mcv:${k}`, { at: now, v: words(5000) }); await db.setMeta(`mgl:note:${k}`, { u: `https://one.example/${id}.jpg`, by: 'al', at: now }); await C.keepLoose(k, new Blob([noise(38_000)], { type: 'image/webp' })); await C.putPicture(`https://one.example/${id}.jpg`, new Blob([noise(180_000 + chance(400_000))], { type: 'image/jpeg' }));
     }
     if (day % 4 === 0) { const all = L.libraryPort.all(), gone = all[all.length - 1]; const w = { ...gone.work, key: `al:${800_000 + day}`, ids: { al: 800_000 + day } }; L.libraryPort.change([{ key: w.key, work: w }, { key: gone.workKey, gone: true }]); await db.setMeta(`mgl:${w.key}`, new Blob([noise(30_000)], { type: 'image/webp' })); await writeLists(w.key, { v: 1, at: Date.now(), none: {}, lists: [] }); }
-    o.go(864e5); if (o.quiet) await T.tidyManga();
+    if (day % 3 === 0) await o.look?.(); o.go(864e5); if (o.quiet) await T.tidyManga();
   }
   await new Promise((r) => setTimeout(r, 2500)); return sizes();
 }

@@ -20,6 +20,7 @@ import { isChildWord, loadAliases, wordsOf } from './tagFind';
 import { NAMES, mayName, saysChild, tagById, wordKey, type Tag } from './tags';
 import type { DownloadJob, Rating, SourceRef, Stamp, Work, WorkRelation } from './types';
 import { sameAuthors } from './titles';
+import { named } from './whose';
 import { keysOf, type Asked as Wanted, type Maybe } from './works';
 
 export type { Rating, Stamp, Held, LeftOut };
@@ -98,9 +99,11 @@ export const isNever = (w: Asked): boolean => barred(allWords(w));
 /** Of anything that names a work (rows of the history, updates, items of a list), those whose work may be there. */
 export const visible = <T>(list: readonly T[], place: Place, work: (x: T) => Asked, asked?: MangaQuery): T[] => list.filter((x) => mayShow(work(x), place, asked));
 /** A work that may be there, without the entries of sources that may not (`no`: also without these). */
-export function trimmed<W extends Pick<Work, 'sourceRefs'> & About>(w: W, no: readonly string[] = []): W {
+export function trimmed<W extends Pick<Work, 'sourceRefs'> & Pick<Partial<Work>, 'cover' | 'ids'> & About>(w: W, no: readonly string[] = []): W {
   // (One the reader himself set to «not for adults» keeps them: it may have no other.)
-  const drop = (r: SourceRef): boolean => (!!r.adult && ((!adultOn() && markOf(w) !== 'plain') || !!youngIn(w))) || no.includes(r.sourceId); return w.sourceRefs.some(drop) ? { ...w, sourceRefs: w.sourceRefs.filter((r) => !drop(r)) } : w;
+  const bare = (r: SourceRef): boolean => !!r.adult && ((!adultOn() && markOf(w) !== 'plain') || !!youngIn(w)), drop = (r: SourceRef): boolean => bare(r) || no.includes(r.sourceId); if (!w.sourceRefs.some(drop)) return w; const next = { ...w, sourceRefs: w.sourceRefs.filter((r) => !drop(r)) };
+  // (The address of its cover may be from one of those: it stays only where it tells itself that it is of a catalogue that knows the work.)
+  if (w.cover && w.sourceRefs.some(bare) && !keysOf({ key: '', ids: w.ids ?? {}, sourceRefs: [] }).includes(named(w.cover) ?? '-')) delete next.cover; return next;
 }
 /** The works of a list, as they may be shown: also without the entries of sources that may not be. (`mine` said, true or
  *  not: the library is not looked at for it.) */

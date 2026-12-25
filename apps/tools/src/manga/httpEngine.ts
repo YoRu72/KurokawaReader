@@ -6,6 +6,7 @@ import { tellPorts } from './conductor';
 import { chapterAt, chapterOf, toldOf } from './chapterAddress';
 import { EngineError, MANGA_WAITING, type EngineChapter, type EngineCheck, type EngineErrorKind, type EngineList, type EngineLook, type EngineManga, type EngineRepo, type EngineSource, type EngineStopped, type EngineWaiting, type EngineWork, type MangaEngine, type PageResult, type PageWords } from './engine';
 import { rightWork } from './rightWork';
+import { setEngineRoom, shares } from './room';
 import { noteCheck } from './siteCheck';
 import { bareHost, siteOf } from './sites';
 import { hushed } from './asks';
@@ -40,7 +41,7 @@ export function tellAgain(): void { const on = adult; if (on !== undefined) runn
 const GOOD = 10 * 60_000, WAIT = 30_000;
 /** What changes nothing of that list; whatever else is asked of the engine does, or may. (`repos` is looked at, below. A new
  *  question that only reads belongs here: else every one of them has the list fetched again.) */
-const HARMLESS = new Set(['sources', 'repos', 'popular', 'latest', 'search', 'filters', 'details', 'chapters', 'look', 'pages', 'cover', 'kept', 'clear', 'prefs', 'site', 'lookRepo', 'waiting', 'stopped', 'forgetSite', 'ahead']);
+const HARMLESS = new Set(['sources', 'repos', 'popular', 'latest', 'search', 'filters', 'details', 'chapters', 'look', 'pages', 'cover', 'kept', 'clear', 'prefs', 'site', 'lookRepo', 'waiting', 'stopped', 'forgetSite', 'ahead', 'options']);
 /** … unless the extension itself turned out to be of no use: it is listed as such from then on. */
 const NO_USE = new Set<EngineErrorKind>(['untrusted', 'unsupported', 'own-solver', 'crashed', 'gone']);
 /** (Off the page's thread. Without it — no secure page — a list is only read again although it is the same.) */
@@ -63,8 +64,10 @@ export function httpEngine(shell: Shell): MangaEngine {
     asks = Array.isArray(h?.ports) ? h.ports.slice(0, 3) : h?.ports?.ask ?? []; tellPorts(asks.length);
   };
   const open = (o: { fetch: boolean; progress?: (part: number) => void }): Promise<Door> => {
-    const d = shell.open({ ...o, adult }).then(async (x) => { const now = `${x.port} ${x.key}`; if (now !== at) { kept = null; version = ''; at = now; } await doors(x); return x; }); door = d; older = false; d.catch(() => { if (door === d) door = null; }); return d;
+    const d = shell.open({ ...o, adult }).then(async (x) => { const now = `${x.port} ${x.key}`; if (now !== at) { kept = null; version = ''; at = now; void send(x, 'options', bounds()).catch(() => undefined); } await doors(x); return x; }); door = d; older = false; d.catch(() => { if (door === d) door = null; }); return d;
   };
+  /** Its share of the room (room.ts), in bytes. An engine that does not know the word passes over it. */
+  const bounds = (): { room: { pages: number; covers: number } } => { const { pages, covers } = shares(); return { room: { pages, covers } }; };
   const send = (d: Door, path: string, body: unknown, signal?: AbortSignal): Promise<Response> => fetch(`http://127.0.0.1:${LINED.has(path) && asks.length ? asks[turn++ % asks.length] : d.port}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-key': d.key }, body: JSON.stringify(body ?? {}), signal, cache: 'no-store' });
   // (Which sources a site keeps waiting, by what they were answered: the pages that show it are told when that changes. A
   // site, not a host: its pictures often come from another one, and one pass opens both.)
@@ -144,7 +147,7 @@ export function httpEngine(shell: Shell): MangaEngine {
   return {
     async start(progress) { await (door ?? open({ fetch: true, progress })); },
     async stop() { door = null; changed(); await shell.close(); changed(); },
-    async wipe() { door = null; changed(); await shell.wipe(); changed(); waits.clear(); works.clear(); rows.clear(); tell(); },
+    async wipe() { door = null; changed(); await shell.wipe(); setEngineRoom(0); changed(); waits.clear(); works.clear(); rows.clear(); tell(); },
     // (The list itself is each caller's own, to sort as it likes.)
     async sources() { await looking; return [...await copy()]; },
     popular: list('popular'),
@@ -176,7 +179,8 @@ export function httpEngine(shell: Shell): MangaEngine {
     waiting: () => ask<EngineWaiting[]>('waiting'),
     stopped: () => ask<EngineStopped[]>('stopped'),
     async forgetSite(host) { await ask('forgetSite', { host }); for (const [id, h] of [...waits]) if (h === siteOf(host)) waits.delete(id); tell(); },
-    read: async (clear) => { if (clear) await ask('clear'); const k = await ask<{ covers: number; pages: number; web: number }>('kept'); return k.covers + k.pages + k.web; },
+    // (Told first how much it may keep: he may have chosen another number since it started.)
+    read: async (clear) => { await ask('options', bounds()); if (clear) await ask('clear'); return Object.values(await ask<Record<string, number>>('kept')).reduce((a, n) => a + n, 0); },
   };
 }
 

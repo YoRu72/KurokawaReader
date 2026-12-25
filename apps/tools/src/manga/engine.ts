@@ -121,7 +121,7 @@ export interface MangaEngine {
   stopped?(): Promise<EngineStopped[]>;
   /** Clears what this site left here (cookies, storage, a sign-in): it asks again next time. */
   forgetSite(host: string): Promise<void>;
-  /** What the engine's own copies take on the disk, in bytes — covers, the chapters read online today, answers of sites; `clear`: they go first. */
+  /** What the engine's own copies take on the disk, in bytes — covers, the chapters read online today, answers of sites and repositories; `clear`: they go first. */
   read?(clear?: boolean): Promise<number>;
 }
 /** One answer of the engine, as it passed: to `ask`, of this source, asked with `args`. */

@@ -10,8 +10,8 @@ import { registry } from '../library/profiles';
 import { cleanWork } from './backupOwn';
 import { openCover } from './backupPlan';
 import { lookAt } from './coverLook';
-import type { Note } from './coverOf';
-import { keepOwn } from './covers';
+import { gaveOf, type Note } from './coverOf';
+import { editNote, keepOwn } from './covers';
 import { keep, line, obj, strings } from './keep';
 import type { WorkInfo } from './known';
 import { libraryOf } from './library';
@@ -21,9 +21,11 @@ import type { Rated } from './rated';
 import { mineAgain } from './tidy';
 import type { EngineChapter } from './engine';
 import type { Work, WorkRelation } from './types';
+import { named } from './whose';
+import { keysOf } from './works';
 
-/** One work's line. `b`: pictures of his own, by where they are kept. */
-export interface WorkLine { k: string; w?: Work; l?: KeptLists; c?: Note; b?: { at: 'file' | 'page'; key: string; type: string; d: string }[] }
+/** One work's line. `b`: pictures of his own, by where they are kept; `a`: which of its entries said that it is for adults (coverOf.ts `Note.a`). */
+export interface WorkLine { k: string; w?: Work; l?: KeptLists; c?: Partial<Note>; a?: Record<string, 1 | 2>; b?: { at: 'file' | 'page'; key: string; type: string; d: string }[] }
 const FULL = 'mgl:work:', NOTE = 'mgl:note:', FILE = 'mcover:'; const EACH = 200_000, ALL = 8 * 1024 * 1024, WIDE = 800;
 /** An address with something in it that lets one in is nobody's business. */
 const SECRET = /[?&;](?:[^=&]*(?:token|secret|passw|api_?key|auth|session|sig(?:nature)?|credential)[^=&]*|key|pass|sid)=/i;
@@ -39,10 +41,11 @@ export async function* worksOut(ids: readonly string[] = registry().list.map((p)
     if (!(b instanceof Blob) || room <= 0) return []; let x = b; if (x.size > EACH) x = await lookAt(x, WIDE, EACH).then((r) => r.small, () => x); if (x.size > EACH || x.size > room) return []; room -= x.size; return [{ at, key, type: x.type || 'image/jpeg', d: await b64(x) }];
   };
   for (const [k, card] of mine) {
-    if (isNever(card as Work & Rated)) continue; const [w, l, n] = await Promise.all([db.getMeta<Work>(FULL + k).catch(() => undefined), readLists(k).catch(() => null), db.getMeta<Note>(NOTE + k).catch(() => undefined)]); const out: WorkLine = { k };
-    if (w?.key) out.w = { ...w, cover: openAddress(w.cover) }; if (l) out.l = l; const u = openAddress(n?.u); if (n && u) out.c = { u, by: n.by, ...(n.s ? { s: n.s } : {}), ...(n.w ? { w: n.w, h: n.h } : {}), ...(n.mx ? { mx: 1 } : {}), ...(n.x ? { x: n.x } : {}), at: n.at };
-    const b = [...(chosen[k]?.kept ? await picture('file', k, await db.getFile(FILE + k).catch(() => undefined)) : []), ...(pages.has(k) ? await picture('page', pages.get(k)!, await db.getMeta<Blob>(`mgl:${pages.get(k)}`).catch(() => undefined)) : [])]; if (b.length) out.b = b; pages.delete(k);
-    if (out.w || out.l || out.c || out.b) yield out;
+    if (isNever(card as Work & Rated)) continue; const [w, l, n] = await Promise.all([db.getMeta<Work>(FULL + k).catch(() => undefined), readLists(k).catch(() => null), db.getMeta<Note>(NOTE + k).catch(() => undefined)]); const out: WorkLine = { k }; for (const x of new Set([k, ...keysOf(card)])) { const a = x === k ? n?.a : (await db.getMeta<Note>(NOTE + x).catch(() => undefined))?.a; if (a) (out.a ??= {})[x] = a; }
+    if (w?.key) out.w = { ...w, cover: openAddress(w.cover) }; if (l) out.l = l; const u = openAddress(n?.u); if (n && (u || n.x)) out.c = { ...(u ? { u, by: n.by, ...gaveOf(n), ...(n.s ? { s: n.s } : {}), ...(n.w ? { w: n.w, h: n.h } : {}), ...(n.mx ? { mx: 1 as const } : {}) } : {}), ...(n.x ? { x: n.x } : {}), at: n.at };
+    // (Chosen maybe while the card had another key, or for an entry that came to it since.)
+    const keys = [k, ...keysOf(card)], file = keys.find((x) => chosen[x]?.kept), page = keys.map((x) => pages.get(x)).find(Boolean); const b = [...(file ? await picture('file', file, await db.getFile(FILE + file).catch(() => undefined)) : []), ...(page ? await picture('page', page, await db.getMeta<Blob>(`mgl:${page}`).catch(() => undefined)) : [])]; if (b.length) out.b = b;
+    if (out.w || out.l || out.c || out.a || out.b) yield out;
   }
 }
 
@@ -75,10 +78,12 @@ export async function workIn(x: unknown, mine: ReadonlySet<string>, now = Date.n
   const o = obj(x), k = typeof o.k === 'string' ? o.k : ''; if (!mine.has(k)) return false; const w = o.w ? wholeOf(o.w) : null; if (w && isNever(w as Work & Rated)) return false;
   if (w && !(await db.getMeta<Work>(FULL + k).catch(() => undefined))?.key) await db.setMeta(FULL + k, { ...w, key: k });
   const l = o.l ? listsOf(o.l, now) : null; if (l) { const here = await readLists(k); if (!here || here.at < l.at) await writeLists(k, l); }
-  const c = obj(o.c), u = openAddress(c.u), by = of(c.by, ['al', 'md', 'mb', 'at', 'src'] as const); if (u && by && !(await db.getMeta<Note>(NOTE + k).catch(() => undefined))?.u) await db.setMeta(NOTE + k, bare<Note>({ u, by, s: /^-?\d{1,20}$/.test(String(c.s)) ? String(c.s) : undefined, w: num(c.w, 1e5), h: num(c.h, 1e5), mx: c.mx === 1 ? 1 : undefined, x: c.x === 1 || c.x === 2 ? c.x : undefined, at: Math.min(now, num(c.at) ?? 0) }));
+  const c = obj(o.c), u = openAddress(c.u), by = of(c.by, ['al', 'md', 'mb', 'at', 'src'] as const), key = (v: unknown): string | undefined => (typeof v === 'string' && KEY.test(v) ? v : undefined), mark = (v: unknown): 1 | 2 | undefined => (v === 1 || v === 2 ? v : undefined), on = (Array.isArray(c.on) ? c.on : []).slice(0, 200).flatMap((v) => key(v) ?? []);
+  if ((u && by) || mark(c.x)) await editNote(k, (n) => (u && by && !(n as Partial<Note>).u ? bare<Note>({ u, by, o: key(c.o), on, s: /^-?\d{1,20}$/.test(String(c.s)) ? String(c.s) : undefined, w: num(c.w, 1e5), h: num(c.h, 1e5), mx: c.mx === 1 ? 1 : undefined, x: mark(c.x), at: Math.min(now, num(c.at) ?? 0) }) : { ...n, ...(mark(c.x) ? { x: mark(c.x) } : {}) }));
+  for (const [x, v] of Object.entries(obj(o.a)).slice(0, 200)) if (key(x) && mark(v)) await editNote(x, (n) => ({ ...n, a: v }));
   for (const b of (Array.isArray(o.b) ? o.b : []).slice(0, 2).map(obj)) {
     if (typeof b.d !== 'string' || b.d.length > EACH * 1.4 || !PICTURE.test(String(b.type))) continue; const p = ((): Blob | null => { try { return blobOf(b.d as string, b.type as string); } catch { return null; } })(); if (!p) continue;
-    if (b.at === 'file') { if (!(await db.getFile(FILE + k).catch(() => undefined))) await db.putFile(FILE + k, p); } else if (b.at === 'page' && typeof b.key === 'string' && b.key.startsWith(`page:${k}:`) && !(await db.getMeta<Blob>(`mgl:${b.key}`).catch(() => undefined))) { await db.setMeta(`mgl:${b.key}`, p); await keepOwn(k, b.key, p); }
+    const at = String(b.key); if (b.at === 'file' && key(at)) { if (!(await db.getFile(FILE + at).catch(() => undefined))) await db.putFile(FILE + at, p); } else if (b.at === 'page' && at.startsWith('page:') && key(named(at)) && !(await db.getMeta<Blob>(`mgl:${at}`).catch(() => undefined))) { await db.setMeta(`mgl:${at}`, p); await keepOwn(k, at, p); }
   }
   return true;
 }

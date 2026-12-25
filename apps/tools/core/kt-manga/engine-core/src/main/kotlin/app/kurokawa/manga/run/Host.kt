@@ -2,6 +2,7 @@ package app.kurokawa.manga.run
 
 import android.content.Context
 import android.webkit.CookieManager
+import app.kurokawa.manga.WireRoom
 import app.kurokawa.manga.jobs.Ground
 import app.kurokawa.manga.store.Format
 import app.kurokawa.manga.verify.Verified
@@ -36,8 +37,8 @@ interface Host {
     /** The same once a round is over: what the next one begins with. */
     val roomAtRest: Long get() = room
 
-    /** How many bytes of covers stay here, the longest unused going first: some 1500 of them on a phone. */
-    val covers: Long get() = 150L * 1024 * 1024
+    /** How many bytes of read pages and of covers stay here until the page says otherwise ([Engine.options]). */
+    val keeps: WireRoom get() = WireRoom(200L * 1024 * 1024, 60L * 1024 * 1024)
 
     /** How many extensions are fetched, checked and made ready at once: 2 on a phone, 4 on a computer. */
     val loads: Int get() = 2

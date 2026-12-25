@@ -117,7 +117,11 @@ class WireAgain(val open: Boolean)
 
 /** How far «fetch these ahead» is: extensions that are here and checked, on their way, and those that cannot be had now. */
 @Serializable
-class WireKept(val covers: Long, val pages: Long, val web: Long)
+class WireKept(val covers: Long, val pages: Long, val web: Long, val repos: Long)
+
+/** How many bytes the pictures of chapters and the covers may take here: the engine's part of the number the reader chose (src/manga/room.ts). */
+@Serializable
+class WireRoom(val pages: Long, val covers: Long)
 
 @Serializable
 class WireAhead(val ready: Int, val left: Int, val failed: Int)

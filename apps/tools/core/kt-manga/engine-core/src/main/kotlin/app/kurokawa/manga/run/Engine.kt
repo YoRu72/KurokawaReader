@@ -19,6 +19,7 @@ import app.kurokawa.manga.WireManga
 import app.kurokawa.manga.WirePage
 import app.kurokawa.manga.WirePref
 import app.kurokawa.manga.WireRepo
+import app.kurokawa.manga.WireRoom
 import app.kurokawa.manga.WireSite
 import app.kurokawa.manga.WireSource
 import app.kurokawa.manga.WireStopped
@@ -40,6 +41,7 @@ import app.kurokawa.manga.store.Downloader
 import app.kurokawa.manga.store.ExtensionStore
 import app.kurokawa.manga.store.IndexStore
 import app.kurokawa.manga.store.TtlDiskCache
+import app.kurokawa.manga.store.replaceWith
 import app.kurokawa.manga.store.secret
 import app.kurokawa.manga.store.sha
 import eu.kanade.tachiyomi.describeApp
@@ -117,10 +119,13 @@ class Engine(
     private val extensions = Extensions(host, store, threads, startMs = callMs, hurry = { ahead.hurry(it) }, roundMs, ::handOver)
     private val ahead = Ahead(store, threads, now)
     private val memory = Memory(File(host.dataDir, "manga/notes"))
+    /** What it was told last of its room: it may be started without the page, for its downloads. */
+    private val roomFile = File(host.dataDir, "manga/room")
+    private var keeps = try { roomFile.readText().split(' ').map { it.toLong() }.let { WireRoom(it[0], it[1]) } } catch (_: Exception) { host.keeps }
     /** The pages read online, for a day. */
-    private val read = ChapterCache(File(host.cacheDir, "chapter_cache"), now)
+    private val read = ChapterCache(File(host.cacheDir, "chapter_cache"), now, keeps.pages)
     /** Covers as their sites sent them, for as long as there is room: a site is not asked for one twice. */
-    private val covers = TtlDiskCache(File(host.cacheDir, "cover_cache"), Long.MAX_VALUE, host.covers, used = true, now = now)
+    private val covers = TtlDiskCache(File(host.cacheDir, "cover_cache"), Long.MAX_VALUE, keeps.covers, used = true, now = now)
     private val calls = Calls()
     private val network = NetworkHelper(host.context, host.userAgent, Refusals(now), manners, Places(Sites::of, paceMs, rests = manners::rests), host::reach)
     private val works = object : LinkedHashMap<String, Mutex>(16, 0.75f, true) {
@@ -567,7 +572,7 @@ class Engine(
         }
     }
 
-    fun options(userAgent: String?, adult: Boolean?) {
+    fun options(userAgent: String?, adult: Boolean?, room: WireRoom? = null) {
         if (!userAgent.isNullOrBlank()) network.userAgent = userAgent
         if (adult != null && adult != this.adult) {
             this.adult = adult
@@ -578,12 +583,16 @@ class Engine(
         }
         // (Said at every start too: they may have been switched off while no engine ran.)
         if (adult == false) covers.clear(ADULT)
+        if (room != null && room.pages > 0 && room.covers > 0) {
+            read.room(room.pages); covers.room(room.covers)
+            if (room.pages != keeps.pages || room.covers != keeps.covers) { keeps = room; roomFile.replaceWith("${room.pages} ${room.covers}") }
+        }
     }
 
     /** What is kept here only so that it need not be fetched again, in bytes. */
-    fun kept(): WireKept = WireKept(covers.total(), read.total(), try { network.client.cache?.size() ?: 0 } catch (_: IOException) { 0 })
+    fun kept(): WireKept = WireKept(covers.total(), read.total(), try { network.client.cache?.size() ?: 0 } catch (_: IOException) { 0 }, downloader.kept())
 
-    fun clearKept() { covers.clear(); read.clear(); try { network.client.cache?.evictAll() } catch (_: IOException) {} }
+    fun clearKept() { covers.clear(); read.clear(); downloader.clearKept(); try { network.client.cache?.evictAll() } catch (_: IOException) {} }
 
     /** The way out is another one now: nothing goes on over the one before. */
     fun reachChanged() { network.client.connectionPool.evictAll(); if (queue.isInitialized()) queue.value.look() }
@@ -652,7 +661,7 @@ class Engine(
         if (!fresh && copy(link, e)?.let { send(it, sink) } == true) return
         // (Too long for its address, and from before this start: it has to be asked for again.)
         if (link.picture.url.isEmpty()) throw Pictures.no()
-        covers.Writer(link.key, mark(e)).use { copy -> load(link, both(sink, copy), asked, fresh); copy.keep() }
+        covers.Writer(link.key, mark(e)).use { copy -> load(link, both(sink, copy), asked); copy.keep() }
         if (!may(e)) covers.remove(link.key, mark(e))
     }
 
@@ -684,10 +693,10 @@ class Engine(
         return true
     }
 
-    private fun load(link: Pictures.Link, sink: PictureSink, asked: Asked, fresh: Boolean = false) = ask(link.source, asked, Kind.PICTURE, setOf(hostOf(link.picture.image ?: link.picture.url))) { s ->
+    private fun load(link: Pictures.Link, sink: PictureSink, asked: Asked) = ask(link.source, asked, Kind.PICTURE, setOf(hostOf(link.picture.image ?: link.picture.url))) { s ->
         val h = s as? HttpSource ?: throw Fault(FaultKind.UNSUPPORTED, "the source gives no pictures")
         network.refusals.justRefused(hostOf(link.picture.image ?: link.picture.url))?.let { throw it.page }
-        fetch(h, link, fresh).use { r ->
+        fetch(h, link).use { r ->
             val from = r.body.byteStream()
             val part = ByteArray(64 * 1024)
             var n = 0
@@ -703,9 +712,9 @@ class Engine(
         }
     }
 
-    private suspend fun fetch(s: HttpSource, link: Pictures.Link, fresh: Boolean): Response {
+    private suspend fun fetch(s: HttpSource, link: Pictures.Link): Response {
         val p = link.picture
-        if (!link.page) return network.places.picture(p.url) { s.client.newCall(GET(p.url, s.headers).let { if (fresh) it.newBuilder().cacheControl(CacheControl.FORCE_NETWORK).build() else it }).awaitSuccess() }
+        if (!link.page) return network.places.picture(p.url) { s.client.newCall(GET(p.url, s.headers).newBuilder().cacheControl(ONCE).build()).awaitSuccess() }
         @Suppress("DEPRECATION")
         val page = Page(p.index, p.url, p.image)
         if (page.imageUrl.isNullOrEmpty()) page.imageUrl = network.places.picture(p.url) { s.getImageUrl(page) }
@@ -785,6 +794,8 @@ class Engine(
         const val MOST = 96L * 1024 * 1024
         /** How the files of covers from extensions for adults begin. */
         const val ADULT = "x-"
+        /** A cover is kept in its own place alone: not among the answers of sites as well, which it would push out. */
+        val ONCE = CacheControl.Builder().noStore().build()
         const val NOTE = 2048L
         val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
         /** As sources are told to write them; «nan» stands for one that is not known. */

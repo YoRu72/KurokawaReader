@@ -23,11 +23,12 @@ import { moving, whenStill } from '../../manga/hands';
 import { jobRead, markedRead } from '../../manga/jobHabits';
 import { addJobs, habitOf, jobFor, jobsOf, onJobs, planOf, startJobs, type MangaJob } from '../../manga/jobs';
 import { editInfo, infoOf, toggleMark, type WorkInfo } from '../../manga/known';
+import { lasting } from '../../manga/coverOf';
 import { langMatch, langTag } from '../../manga/lang';
 import { likeAddress, likeThis } from '../../manga/likeThis';
 import { addEntries, addToLibrary, categories, choicesFor, choose, libraryEntry, linkWorks, mangaLibrary, marksFor, placeOf, preferGroup, refreshWork, removeFromLibrary, setRead as markRows, splitWorks, takeTies, unlinkWorks } from '../../manga/library';
 import { mdOutline } from '../../manga/mangadex';
-import { adultOn, alwaysOut, isAdult, mayShow, onPolicyChange, wordsShown } from '../../manga/policy';
+import { adultOn, alwaysOut, coverOf, isAdult, mayShow, onPolicyChange, wordsShown } from '../../manga/policy';
 import { mangaPrefs, readingLangs } from '../../manga/prefs';
 import { onRated } from '../../manga/rating';
 import type { ReadMarks } from '../../manga/readMarks';
@@ -45,6 +46,7 @@ import { shownTitle } from '../../manga/titles';
 import type { ChapterKey, ChapterRow, EditionId, Lang, SourceRef, Work, WorkFacts } from '../../manga/types';
 import { unwish, watched, wishFor } from '../../manga/updates';
 import { handOver, loadWork } from '../../manga/workLoad';
+import { keysOf } from '../../manga/works';
 import { kindOf, moreLike, relatedOf, tiesKnown, type Related, type Tie } from '../../manga/workMore';
 import { between, findNumber, groupsOf, isSingle, langSpans, listItems, mirrorsOf, onward, ranked, smartPick, strays, uploadsIn, uploadsOf, withoutGroups, type Item, type LangSpan, type Mirrors, type Onward, type Spot, type Taste, type Upload } from '../../manga/workRows';
 import { editSets, plainView, preferSource, sawRead, setDefaultView, setsOf, useSource, viewOf, type ListView } from '../../manga/workStore';
@@ -157,8 +159,10 @@ class WorkPage {
 
   private drawId(): void {
     const w = this.work!, title = this.title(); this.barTitle.replaceChildren(h('bdi', null, title)); this.cover.setAttribute('aria-label', `${t('mwCovers')}: ${title}`); for (const x of [this.backdrop, this.coverRow]) veil(x, w);
-    const pic = `${w.key} ${w.cover ?? ''}`, back = (): HTMLElement => (w.banner ? art(w.banner, 'fill') : workArt(w, 'fill soft'));
-    if (this.cover.dataset.src !== pic) { const same = !!this.cover.dataset.src?.startsWith(`${w.key} `); this.cover.dataset.src = pic; this.over(this.cover, same, () => workArt(w, 'fill', true)); if (!same || !w.banner || w.banner !== this.backdrop.dataset.b) this.over(this.backdrop, same, back); this.backdrop.dataset.b = w.banner ?? ''; } else if ((w.banner ?? '') !== this.backdrop.dataset.b) { this.backdrop.dataset.b = w.banner ?? ''; this.backdrop.replaceChildren(back()); }
+    // (What stands there stays while more is learnt of the work: drawn anew only for another work, when it may be seen otherwise, or when nobody had one and there is more to look for it by.)
+    const keys = keysOf(w), how = coverOf({ ...w, mine: true }, 'library'), pic = `${keys.join()} ${lasting(w.cover) ?? ''}`, was = this.pic, box = this.cover.querySelector(':scope > .mw-art'), same = !!was && !!box && was.how === how && keys.some((k) => was.keys.includes(k)) && (was.pic === pic || box.classList.contains('in')); this.pic = { keys, how, pic: same && box.classList.contains('in') ? was.pic : pic };
+    const back = (): HTMLElement => (w.banner ? art(w.banner, 'fill') : workArt(w, 'fill soft'));
+    if (!same) { this.cover.replaceChildren(workArt(w, 'fill', true)); this.backdrop.replaceChildren(back()); this.backdrop.dataset.b = w.banner ?? ''; } else if ((w.banner ?? '') !== this.backdrop.dataset.b) { this.backdrop.dataset.b = w.banner ?? ''; this.over(this.backdrop, back()); }
     const lang = getLang(), from = typeOfLang(w.origin), kinds = mangaWords({ ...w, genres: [], tags: [] }); if (!from && !kinds.length) kinds.unshift({ s: 'manga', name: tagName('type:manga', lang), id: 'type:manga' });
     const facts: (string | HTMLElement)[] = [...kinds.map((x) => tagChip(x, 'mw-tag')), this.years() || (w.year ? num(w.year) : ''), w.status ? tagName(`status:${w.status}`, lang) : '', this.table.parts ? nParts(this.table.parts) : w.chapters && w.format !== 'oneshot' ? nChapters(w.chapters) : ''].filter(Boolean); this.idParts = this.table.parts;
     const h1 = h('h1', null, h('bdi', null, title)); onLongPress(h1, () => void this.copyTitle()); const makers = w.authors.slice(0, 4);
@@ -166,13 +170,12 @@ class WorkPage {
     this.id.replaceChildren(h1, makers.length ? h('p', { class: 'mw-makers' }, ...makers.flatMap((a, i) => [i ? h('i', null, '·') : '', personLink(a, w)]), w.authors.length > 4 ? h('small', null, `+${num(w.authors.length - 4)}`) : null) : '', line,
       w.score || tags.length ? h('p', { class: 'mw-genres' }, w.score ? h('span', { class: 'mw-stars' }, icon('star'), num((w.score / 10).toFixed(1))) : null, ...tags.slice(0, 3).map((g) => this.tag(g))) : '');
   }
-  /** The same work with another address for its cover: the picture that stands there stays until the new one has come over it.
-   *  (In the library it is the copy kept here, whatever address its card has now; one chosen anew comes by itself, coverView.ts.) */
-  private over(box: HTMLElement, same: boolean, make: () => HTMLElement): void {
-    const old = [...box.children]; if (!same || !box.querySelector('img.in')) { box.replaceChildren(make()); return; } if (libraryEntry(this.work!)) return;
-    const el = make(); el.classList.add('over'); box.append(el); const there = (): boolean => el.classList.contains('in') && (see.disconnect(), window.setTimeout(() => { for (const x of old) x.remove(); }, 400), true); const see = new MutationObserver(there); if (!there()) see.observe(el, { attributes: true, attributeFilter: ['class'] });
+  /** Another picture behind the head: the one that stands there stays until the new one has come over it. */
+  private over(box: HTMLElement, el: HTMLElement): void {
+    const old = [...box.children]; if (!box.querySelector(':scope > .mw-art.in')) { box.replaceChildren(el); return; }
+    el.classList.add('over'); box.append(el); const there = (): boolean => el.classList.contains('in') && (see.disconnect(), window.setTimeout(() => { for (const x of old) x.remove(); }, 400), true); const see = new MutationObserver(there); if (!there()) see.observe(el, { attributes: true, attributeFilter: ['class'] });
   }
-  private tiedAt: ChapterTable | null = null; private idParts: number | undefined; private textParts = 0;
+  private pic: { keys: string[]; how: string; pic: string } | null = null; private tiedAt: ChapterTable | null = null; private idParts: number | undefined; private textParts = 0;
   /** «2022–2024», as the catalogue's list of its parts tells it. */
   private years(): string { const y = this.table.parts ? partYears(this.work!) : null; return y ? (y[0] === y[1] ? num(y[0]) : `${num(y[0])}–${num(y[1])}`) : ''; }
   private tall = new PartHeights(() => this.list.el, (r) => this.draw({ kind: 'row', key: r.key, row: r } as Item), (r) => `${this.sig({ kind: 'row', key: r.key, row: r } as Item)}`);

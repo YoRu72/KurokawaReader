@@ -28,6 +28,8 @@ export const db = {
     const st = STAMPED.test(key);
     return tx('meta', 'readwrite', (s) => s.put(st ? { __ktAt: Date.now(), v: value } : value, key)).then(() => { if (st && stampedWrites++ % 100 === 0) void import('./storage/metaTrim').then((m) => m.trimMeta()).catch(() => undefined); if (COUNTED.test(key)) void bounds().then((m) => m.wrote(key, value)).catch(() => undefined); if (OWN.test(key)) touched.add(key); });
   },
+  /** Many in one go (none of them counted by storage/bounds.ts). */
+  deleteMetas(keys: readonly string[]): Promise<void> { return openMeta().then((d) => new Promise<void>((res, rej) => { const t = d.transaction('meta', 'readwrite'), s = t.objectStore('meta'); for (const k of keys) s.delete(k); t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error); })); },
   deleteMeta(key: string): Promise<void> { return tx('meta', 'readwrite', (s) => s.delete(key)).then(() => { if (COUNTED.test(key)) void bounds().then((m) => m.gone(key)).catch(() => undefined); }); },
   /** The names of all entries that begin so. */
   metaKeys(pre: string): Promise<string[]> { return tx<IDBValidKey[]>('meta', 'readonly', (s) => s.getAllKeys(IDBKeyRange.bound(pre, `${pre}\uffff`))).then((l) => l.map(String)); },

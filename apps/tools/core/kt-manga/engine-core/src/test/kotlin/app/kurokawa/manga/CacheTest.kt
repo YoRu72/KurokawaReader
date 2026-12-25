@@ -42,6 +42,13 @@ class CacheTest {
         c.new("a"); c.new("b", "x-"); assertNull(c.get("b")); assertTrue(c.get("b", "x-") != null); c.clear("x-"); assertNull(c.get("b", "x-")); assertTrue(c.get("a") != null)
     }
 
+    @Test fun `given less room, what is too much goes at once, also before it was looked at`() {
+        var t = 1_000_000_000_000L; fun cache() = TtlDiskCache(File(dir, "r"), Long.MAX_VALUE, 400, free = 0, used = true) { t }
+        val c = cache(); for (k in 1..8) { c.put("$k", ByteArray(40)); t += 7_200_000 }; c.get("1"); t += 7_200_000
+        c.room(100); assertEquals(80, c.total()); assertTrue(c.get("1") != null && c.get("8") != null); c.room(1000); assertEquals(80, c.total())
+        val later = cache(); later.room(50); assertEquals(1, File(dir, "r").list()!!.size); assertEquals(40, later.total())
+    }
+
     @Test fun `half a year of reading stays within a size`() {
         var t = 1_700_000_000_000L; val chance = Random(7); var before = 0L; var top = 0L
         var c = TtlDiskCache(File(dir, "b"), 24 * 3_600_000L, 4_000_000, free = 0) { t }

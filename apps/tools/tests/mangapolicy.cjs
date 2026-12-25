@@ -220,7 +220,7 @@ const RAW = {
   'facts.marked': FACTS_, 'bangumi.bgFacts': FACTS_, 'mediaarts.maFacts': FACTS_, 'wikidata.wdFacts': FACTS_, 'mangaupdates.muFacts': FACTS_, 'kitsu.ktFacts': FACTS_, 'moreVoices.filled': 'the work of the page that is open, with what its card had: the page asks mayShow',
   'moreVoices.moreCovers': 'covers for coversOf and coverSet.ts; asks mayShow through its own `mayAsk`', 'covers.fromMore': 'part of coversOf',
   'mangabaka.mbSearch': FACTS_, 'mangabaka.mbById': FACTS_, 'mangabaka.mbOf': FACTS_, 'mangadex.mdSearch': FACTS_, 'mangadex.mdById': FACTS_, 'mangadex.mdByIds': FACTS_, 'mangadex.mdOf': FACTS_,
-  'mangabaka.mbImages': 'covers for covers.ts coversOf', 'mangadex.mdCovers': 'covers for covers.ts coversOf', 'covers.fromMd': 'part of coversOf', 'covers.fromMb': 'part of coversOf', 'covers.mergeCovers': 'part of coversOf', 'covers.coverFor': 'picks from what coversOf gave',
+  'coverOf.bareWork': 'only the key and the name it was given, laid out as a work', 'mangabaka.mbImages': 'covers for covers.ts coversOf', 'mangadex.mdCovers': 'covers for covers.ts coversOf', 'covers.fromMd': 'part of coversOf', 'covers.fromMb': 'part of coversOf', 'covers.mergeCovers': 'part of coversOf', 'covers.coverFor': 'picks from what coversOf gave',
   'works.buildWorks': 'the cards of a pool: shown() is asked for what is drawn', 'works.WorkPool.out': 'as buildWorks', 'works.WorkPool.works': 'as buildWorks (without what is never shown)', 'works.WorkPool.get': 'as buildWorks', 'works.WorkPool.whole': 'as buildWorks: workLoad.ts asks it only to tell an open page that its work is gone', 'works.WorkPool.factsOf': FACTS_, 'works.WorkPool.add': 'the pool itself', 'works.WorkPool.link': 'the pool itself',
   'feedLater.FeedPool.out': 'as WorkPool.out, for one work\'s own page: chapterFeed.ts asks for each', 'feedLater.FeedPool.get': 'as out', 'feedLater.FeedPool.factsOf': FACTS_, 'feedLater.FeedPool.said': FACTS_, 'works.WorkPool.said': FACTS_,
   'answerStore.answerKept': 'an extension\'s own answer as it gave it: askAll.ts takes it as one that came just now, and asks for what it draws',
@@ -246,6 +246,7 @@ const MINE = new Set(['library.libraryEntry', 'library.mangaLibrary', 'library.a
 /** (A file that is right as it is, and why.) */
 const EXCUSED = {
   'views/manga/waitingSheet.ts uses .popular(': 'asked only whether the site lets the reader through: nothing of the answer is drawn',
+  'views/stagesManga.ts calls coverOf.bareWork': 'the cover of a download that is in its list: jobShown of jobs.ts is asked for each of them',
   'views/manga/doubles.ts uses .maybe': 'each pair is asked of mayShow before it is drawn',
   'views/manga/waitingSheet.ts uses .popular(': 'only to learn whether the site lets one in: its answer is not looked at',
   'views/manga/work.ts uses .maybe': 'an extension\'s own entries of a like name: chapterFeed.ts asks for each', 'views/manga/workSheets.ts uses .maybe': 'the same',

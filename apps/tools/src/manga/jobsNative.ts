@@ -41,9 +41,8 @@ export interface MangaJob extends DownloadJob {
   from?: { sourceId: string; name?: string; site?: string };
   /** Shown, and written into the file's ComicInfo.xml (what only that file needs: `genres`, `web`, `ids`). */
   info: { number: number | null; /** A part of the work with a name of its own (chapters.ts). */ piece?: true; part?: number; volume?: string; title?: string; authors?: string[]; genres?: string[]; web?: string; ids?: Work['ids']; /** Of the whole work: pages go from right to left. */ rtl?: boolean };
-  /** What policy.ts asks of the work. */
+  /** What policy.ts asks of the work. (Not its cover: whose that is would have to be written down too, and it is found by the key.) */
   work: Pick<Work, 'adult' | 'origin' | 'format' | 'longStrip'>;
-  cover?: string;
 }
 export type JobLive = Pick<MangaJob, 'id' | 'stage' | 'pause' | 'error' | 'place' | 'tried' | 'done' | 'total' | 'bytes' | 'speed' | 'file' | 'doneAt' | 'from'>;
 

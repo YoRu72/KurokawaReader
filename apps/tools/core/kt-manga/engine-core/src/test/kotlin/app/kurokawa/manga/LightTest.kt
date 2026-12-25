@@ -88,8 +88,30 @@ class LightTest {
         ask("/clear"); site.other["/img/a.png"] = { mockwebserver3.MockResponse(body = "<html>") }; assertEquals(502, code(first)); site.other.clear(); assertEquals(200, code(first)); assertEquals(5, fetched())
     }
 
+    private fun room(pages: Long, covers: Long) = ask("/options", buildJsonObject { put("room", buildJsonObject { put("pages", pages); put("covers", covers) }) })
+    private fun kept(what: String) = ask("/kept").jsonObject.getValue(what).jsonPrimitive.content.toLong()
+
+    @Test fun `it keeps as much as it is told, from that moment on and when it is started without being told`() {
+        for (i in 1..6) site.other["/img/$i.png"] = { mockwebserver3.MockResponse.Builder().body(okio.Buffer().write(PNG)).build() }; site.other["/api/c/a1/pages"] = { mockwebserver3.MockResponse(body = (1..6).joinToString(",", "[", "]") { "\"now:/img/$it.png\"" }) }
+        val all = (1..6).map { engine.coverBase + engine.pictures.address(1, false, app.kurokawa.manga.run.Picture("${site.base}/img/$it.png")) }; engine.repos(true)
+        all.forEach { code(it); time += 1000 }; engine.pages(1, "/c/a1").forEach { code(it.src); time += 1000 }; assertEquals(6L * PNG.size, kept("covers")); assertTrue(kept("pages") > 6L * PNG.size)
+        // Less: the oldest of each go before anything new comes. More: what is here stays.
+        room(PNG.size * 4L, PNG.size * 3L); assertEquals(3L * PNG.size, kept("covers")); assertTrue(kept("pages") in 4L * PNG.size..4L * PNG.size + 5000); room(1L shl 30, PNG.size * 4L); assertEquals(3L * PNG.size, kept("covers"))
+        all.forEach { code(it); time += 1000 }; assertEquals(4L * PNG.size, kept("covers"))
+        again(); (1..6).forEach { code(engine.coverBase + engine.pictures.address(1, false, app.kurokawa.manga.run.Picture("${site.base}/img/$it.png"))); time += 1000 }; assertEquals(4L * PNG.size, kept("covers"))
+        // A page of before says nothing of it, and nonsense changes nothing.
+        ask("/options", buildJsonObject { put("adult", false) }); room(0, 0); assertEquals(4L * PNG.size, kept("covers"))
+    }
+
+    @Test fun `everything it keeps to be quicker is counted and goes, and a cover is kept in one place`() {
+        engine.repos(true); val c = cover(); val web = kept("web"); assertTrue(web > 0); assertEquals(200, code(c)); assertEquals(web, kept("web")); assertEquals(PNG.size.toLong(), kept("covers"))
+        assertTrue(kept("repos") > 0); val had = list("").getValue("sources"); ask("/clear"); assertEquals(List(4) { 0L }, listOf("covers", "pages", "web", "repos").map(::kept))
+        // … and nothing that was no copy: the same sources, with nothing asked of a repository.
+        assertEquals(had, list("").getValue("sources")); assertEquals(200, code(c))
+    }
+
     @Test fun `covers never take more than their room`() {
-        site.covers = PNG.size * 5L / 2; again(); for (i in 1..4) site.other["/img/$i.png"] = { mockwebserver3.MockResponse.Builder().body(okio.Buffer().write(PNG)).build() }
+        room(1L shl 30, PNG.size * 5L / 2); again(); for (i in 1..4) site.other["/img/$i.png"] = { mockwebserver3.MockResponse.Builder().body(okio.Buffer().write(PNG)).build() }
         val all = (1..4).map { engine.coverBase + engine.pictures.address(1, false, app.kurokawa.manga.run.Picture("${site.base}/img/$it.png")) }
         all.forEach { code(it); time += 7_200_000 }; assertEquals(2L * PNG.size, engine.kept().covers)
         // The two that were used last are here; the first is fetched again.

@@ -28,7 +28,6 @@ class DeskHost(
     override val context: Context = Application().apply { attach(base) }
     override val formats = listOf(Format.JAR)
     override val room = 28L * 1024 * 1024
-    override val covers = 250L * 1024 * 1024
     override val loads = 4
     private val links = LinkCheck(DeskHost::class.java.classLoader)
 

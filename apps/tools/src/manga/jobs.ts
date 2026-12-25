@@ -187,7 +187,7 @@ export function plannerOf(w: Work, t: Pick<ChapterTable, 'rows'>, o: PlanOpts = 
         const estimate = bytesOf({ row, r, next }); m.bytes += estimate; folder ??= folderFor(w, title); const said = name0 ?? r.title;
         jobs.push({ id, workKey: w.key, workTitle: title, chapterKey: row.key, release: r, next, place: 0, stage: 'waiting', done: 0, total: r.pages ?? 0, bytes: 0, estimate, addedAt: now, folder, name, ...(batchId ? { batchId } : {}),
           info: { number: row.number, ...(row.piece ? { piece: true as const } : {}), ...(row.part ? { part: row.part } : {}), ...(volume ? { volume } : {}), ...(said ? { title: said } : {}), ...(w.authors.length ? { authors: w.authors.slice(0, 4) } : {}), ...(w.origin === 'ja' && !w.longStrip ? { rtl: true } : {}) },
-          work: { adult: isAdult(w), format: w.format, ...(w.origin ? { origin: w.origin } : {}), ...(w.longStrip ? { longStrip: true } : {}) }, ...(w.cover ? { cover: w.cover } : {}) });
+          work: { adult: isAdult(w), format: w.format, ...(w.origin ? { origin: w.origin } : {}), ...(w.longStrip ? { longStrip: true } : {}) } });
       }
     }
     return { jobs, ...m };

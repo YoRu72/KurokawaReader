@@ -5,6 +5,7 @@ import app.kurokawa.manga.FaultKind
 import app.kurokawa.manga.WIRE
 import app.kurokawa.manga.WireChapter
 import app.kurokawa.manga.WireError
+import app.kurokawa.manga.WireRoom
 import app.kurokawa.manga.net.Pool
 import app.kurokawa.manga.run.Asked
 import app.kurokawa.manga.run.Engine
@@ -95,7 +96,7 @@ class EngineServer(private val engine: Engine, private val origins: Set<String>)
     @Serializable
     private class Said(
         val sourceId: String = "", val page: Int = 1, val q: String = "", val filters: JsonArray? = null, val url: String = "", val chapterUrl: String = "",
-        val key: String = "", val value: JsonElement? = null, val refresh: Boolean = false, val cookies: List<String> = emptyList(), val ua: String? = null, val adult: Boolean? = null,
+        val key: String = "", val value: JsonElement? = null, val refresh: Boolean = false, val cookies: List<String> = emptyList(), val ua: String? = null, val adult: Boolean? = null, val room: WireRoom? = null,
         val jobs: List<JsonObject> = emptyList(), val order: List<String>? = null, val options: JsonObject? = null, val since: Long = -1,
         val id: String = "", val on: Boolean = true, val host: String = "", val ids: List<String> = emptyList(), val note: String? = null, val title: String? = null, val of: String? = null, val row: WireChapter? = null, val pkg: String = "", val replace: Boolean = true,
         val calm: Boolean = false, val have: String? = null, val known: String? = null,
@@ -141,7 +142,7 @@ class EngineServer(private val engine: Engine, private val origins: Set<String>)
             "/site" -> to(engine.site(s.source, s.url, asked, s.of))
             "/cookies" -> { engine.cookies(s.url, s.cookies); to(Done()) }
             "/again" -> { engine.cookies(s.url, s.cookies, false); to(engine.again(s.url)) }
-            "/options" -> { engine.options(s.ua, s.adult); to(Done()) }
+            "/options" -> { engine.options(s.ua, s.adult, s.room); to(Done()) }
             "/rest" -> { engine.rest(); to(Done()) }
             "GET /kept", "/kept" -> to(engine.kept())
             "/clear" -> { engine.clearKept(); to(Done()) }

@@ -8,9 +8,8 @@ import { navigate } from '../../router';
 import { h, icon, iconButton, openSheet, pickButton, toast } from '../../ui/dom';
 import { offerUndo } from '../../ui/undo';
 import { confirmSheet } from '../../ui/askFirst';
-import { clearPictures, PICTURE_CAPS, picturesMax, picturesSize, setPicturesMax } from '../../manga/covers';
 import { overMobile, setOverMobile } from '../../manga/fill';
-import { clearQuick, mangaSizes, quickSize, worksKept, type Kinds } from '../../manga/tidy';
+import { clearRoom, mangaRoom, mangaSizes, worksKept } from '../../manga/tidy';
 import { mangaEngine } from '../../manga/engine';
 import { hostOf } from '../../manga/extList';
 import { jobsNative } from '../../manga/jobsNative';
@@ -25,7 +24,9 @@ import { readerPrefs, setReaderPrefs, setTapping, tapping } from '../../manga/re
 import { forgetKnown } from '../../manga/siteCheck';
 import { findTags } from '../../manga/tagFind';
 import { tagName } from '../../manga/tags';
+import { libraryText, roomPick, roomText } from '../mangaRoom';
 import { downloadsLine, openDownloadOptions } from '../stagesOptions';
+import { armedButton } from '../storageCaches';
 import { filterCss, langName } from './chosen';
 import { iso, num, styles } from './ui';
 
@@ -36,7 +37,8 @@ const text = (label: string, hint?: string | null): HTMLElement => h('span', { c
 const switchRow = (label: string, hint: string | null, on: boolean, set: (on: boolean) => void, id = ''): HTMLElement => h('label', { class: 'row switch-row' }, text(label, hint), h('input', { type: 'checkbox', role: 'switch', checked: on, ...(id ? { 'data-set': id } : {}), onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 const goRow = (ic: string, label: string, hint: string | null, run: () => void, id: string): HTMLElement => h('button', { type: 'button', class: 'row-btn', 'data-set': id, onclick: run }, icon(ic), text(label, hint), icon('chevronRight'));
 /** (Its hint may begin with a size or a number, by which the browser would take an Arabic line for a Latin one: the page's direction holds.) */
-const actRow = (label: string, hint: string, act: string, run: () => void, id: string, off = false): HTMLElement => h('div', { class: 'row', 'data-set': id }, h('span', { class: 'grow' }, h('span', { dir: 'auto' }, label), h('small', null, hint)), h('button', { type: 'button', class: 'btn tonal small', disabled: off, onclick: run }, act));
+const sizeRow = (label: string, hint: string, id: string, ...tools: HTMLElement[]): HTMLElement => h('div', { class: 'row', 'data-set': id }, h('span', { class: 'grow' }, h('span', { dir: 'auto' }, label), h('small', null, hint)), ...tools);
+const actRow = (label: string, hint: string, act: string, run: () => void, id: string, off = false): HTMLElement => sizeRow(label, hint, id, h('button', { type: 'button', class: 'btn tonal small', disabled: off, onclick: run }, act));
 
 /** The languages, those chosen first and in their order. */
 function langSheet(done: () => void): void {
@@ -79,9 +81,9 @@ function dataSheet(done: () => void): void {
 
 /** Fills the card of the settings page; answers how to let it go. */
 export function mangaSettings(box: HTMLElement): () => void {
-  styles(); let more = false, room: { n: number; bytes: number } | null = null, kinds: Kinds | null = null, quick: number | null = null, works = 0, renewing = '', gone = false; const host = h('div', { class: 'mgs-set' }); box.replaceChildren(host);
+  styles(); let more = false, room: number | null = null, mine: number | null = null, works = 0, renewing = '', gone = false; const host = h('div', { class: 'mgs-set' }); box.replaceChildren(host);
   const outLine = (): string => { const o = alwaysOut(), may = new Set(tagsNow().map((x) => x.id)); const l = [...o.types.map(typeName), ...o.tags.filter((id) => may.has(id)).map((id) => tagName(id, getLang())), ...(o.people ?? [])]; return l.length ? l.slice(0, 4).map(iso).join(' · ') + (l.length > 4 ? ` +${num(l.length - 4)}` : '') : t('mgsOutNone'); };
-  const measure = (): void => { works = worksKept(); void picturesSize().then((x) => { if (gone) return; room = x; draw(); }).catch(() => undefined); void quickSize().then((x) => { if (gone) return; quick = x; draw(); return mangaSizes().then((y) => { if (gone) return; kinds = y; draw(); }); }).catch(() => undefined); };
+  const measure = (): void => { works = worksKept(); void mangaRoom().then((x) => { if (gone) return; room = x; draw(); }).catch(() => undefined); void mangaSizes().then((x) => { if (gone) return; mine = x.library + x.covers; draw(); }).catch(() => undefined); };
   const renew = async (): Promise<void> => {
     if (renewing) return; const say = (p: number): void => { renewing = t('mgsRenewNow', { p: num(Math.floor(p * 100)) }); draw(); }; say(0);
     const n = await import('../../manga/renewFacts').then((m) => m.renewFacts(undefined, { all: say })).catch(() => null); renewing = ''; if (n !== null) toast(t('mgsRenewed', { n: num(n) })); draw();
@@ -100,10 +102,8 @@ export function mangaSettings(box: HTMLElement): () => void {
   };
   function draw(): void {
     if (gone) return; const p = mangaPrefs(), out = outsideLibrary(), own = ownReaders(), at = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-set]')?.dataset.set;
-    const caps = PICTURE_CAPS.map((mb) => [String(mb), formatBytes(mb * 1024 * 1024)] as [string, string]);
     const rest = h('details', { open: more, ontoggle: (e: Event) => { more = (e.target as HTMLDetailsElement).open; } }, h('summary', null, t('more'), icon('chevronDown')),
-      ...[h('div', { class: 'row', 'data-set': 'cap' }, text(t('mgsCoverRoom'), t('mgsCoverRoomHint')), pickButton(t('mgsCoverRoom'), caps, String(picturesMax() / 1024 / 1024), (v) => { void setPicturesMax(Number(v)).then(measure); draw(); }, t('close'))),
-      nativePlatform() === 'desktop' ? null : switchRow(t('mgsFillMobile'), t('mgsFillMobileHint'), overMobile(), setOverMobile, 'fill')].filter((x): x is HTMLElement => !!x),
+      nativePlatform() === 'desktop' ? null : switchRow(t('mgsFillMobile'), t('mgsFillMobileHint'), overMobile(), setOverMobile, 'fill'),
       actRow(t('mgsOutside'), t('mgsOutsideHint', { n: num(out) }), t('mgsForgetThem'), () => void forget(), 'outside', !out),
       actRow(t('mgsOwnReader'), t('mgsOwnReaderHint', { n: num(own) }), t('mgsReset'), () => { const back = resetReaders(); draw(); offerUndo(t('mgsCleared'), () => { back(); draw(); }); }, 'readers', !own),
       mangaEngine() ? actRow(t('mgsSites'), t('mgsSitesHint'), t('mgsClear'), () => void forgetSites(), 'sites') : null,
@@ -121,9 +121,8 @@ export function mangaSettings(box: HTMLElement): () => void {
       hasSwitch() ? switchRow(t('mgsAdult'), t('mgsAdultHint'), adultOn(), (on) => { setAdult(on); draw(); }, 'adult') : null,
       goRow('eyeOff', t('mgsOut'), outLine(), () => outSheet(draw), 'out'), goRow('puzzle', t('mgsExts'), null, () => navigate('/manga/extensions'), 'exts'), goRow('layers', t('mgsData'), DATABASES.filter((d) => dataOn(d.id)).map((d) => iso(d.name)).join(' · ') || t('mgsOutNone'), () => dataSheet(draw), 'data'), jobsNative() ? goRow('download', t('stgOptions'), downloadsLine(), () => openDownloadOptions(undefined, draw), 'dl') : null, goRow('import', t('mbkTitle'), t('mbkSetHint'), () => navigate('/manga/backup'), 'backup'),
       switchRow(t('mrTapTurn'), null, tapping(), (on) => setTapping(on, false, true), 'taps'), switchRow(t('mrSlide'), null, readerPrefs().transitions, (on) => { setReaderPrefs({ transitions: on }); }, 'slide'),
-      actRow(t('mgsCovers'), (getLang() === 'ar' ? '\u200f' : '') + [room ? iso(formatBytes(room.bytes)) : '…', t('mgsCoversHint', { size: iso(formatBytes(picturesMax())) })].join(' · '), t('mgsClear'), () => void clearPictures().then(() => { toast(t('mgsCleared')); measure(); }).catch(() => undefined), 'covers', !room?.bytes),
-      actRow(t('mgsQuick'), (getLang() === 'ar' ? '\u200f' : '') + [quick !== null ? iso(formatBytes(quick)) : '…', t('mgsQuickHint')].join(' · '), t('mgsClear'), () => void clearQuick().then(() => { toast(t('mgsCleared')); measure(); }).catch(() => undefined), 'quick', !quick),
-      works ? h('div', { class: 'row', 'data-set': 'kept' }, text(t('mgsLibRoom'), t('mgsLibRoomHint', { c: kinds ? iso(formatBytes(kinds.covers)) : '…', d: kinds ? iso(formatBytes(kinds.library)) : '…' }))) : null,
+      sizeRow(t('stCacheManga'), room === null ? '…' : roomText(room), 'room', roomPick(() => { draw(); measure(); }), (() => { const b = armedButton(t('stClear'), async () => { const had = room ?? 0; room = null; draw(); await clearRoom().catch(() => undefined); const left = await mangaRoom().catch(() => had); toast(t('stCleared', { size: formatBytes(Math.max(0, had - left)) })); if (!gone) { room = left; draw(); } }); b.disabled = !room; return b; })()),
+      works ? sizeRow(t('mgsLibRoom'), mine === null ? '…' : libraryText(mine), 'kept') : null,
       works ? actRow(t('mgsRenew'), renewing || t('mgsRenewHint'), t('mgsRenewGo'), () => void renew(), 'renew', !!renewing || navigator.onLine === false) : null, rest,
     ].filter((x): x is HTMLElement => !!x));
     if (at) host.querySelector<HTMLElement>(`[data-set="${at}"]`)?.focus({ preventScroll: true });

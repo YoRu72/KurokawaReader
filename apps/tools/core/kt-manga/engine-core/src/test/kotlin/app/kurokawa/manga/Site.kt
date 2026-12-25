@@ -34,7 +34,6 @@ class Site(val dir: File, var code: Long = 106001) : Closeable {
     val putAway = CopyOnWriteArrayList<ClassLoader>()
     var room = 9L * 1024 * 1024
     var rest: Long? = null
-    var covers = 100L * 1024 * 1024
     /** On the thread that makes an extension ready, while it does. */
     var loading: () -> Unit = {}
     private class Also(val pkg: String, val make: String, val sources: List<Src>, val code: Long)
@@ -128,7 +127,6 @@ class Site(val dir: File, var code: Long = 106001) : Closeable {
         override val formats = listOf(Format.JAR)
         override val room get() = this@Site.room
         override val roomAtRest get() = rest ?: this@Site.room
-        override val covers get() = this@Site.covers
         override fun load(checked: Verified, parent: ClassLoader) = super.load(checked, parent).also { loaders += it; loading() }
         override fun load(file: File, parent: ClassLoader): ClassLoader = throw AssertionError("not from the disk again")
         override fun unload(loader: ClassLoader) { super.unload(loader); putAway += loader }

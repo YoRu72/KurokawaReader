@@ -20,7 +20,7 @@ import java.util.UUID
  *
  * Files are read with [Files.newInputStream]: Windows lets nobody delete one that is open in Java's older way.
  */
-class TtlDiskCache(val directory: File, private val ttl: Long, private val max: Long, private val free: Long = 200L * 1024 * 1024, private val used: Boolean = false, private val now: () -> Long = System::currentTimeMillis) {
+class TtlDiskCache(val directory: File, private val ttl: Long, private var max: Long, private val free: Long = 200L * 1024 * 1024, private val used: Boolean = false, private val now: () -> Long = System::currentTimeMillis) {
     private class Entry(val file: File, val size: Long, var at: Long)
 
     /** In the order they were written, or used. */
@@ -45,6 +45,9 @@ class TtlDiskCache(val directory: File, private val ttl: Long, private val max: 
 
     /** Whether there is room on the disk to keep anything. */
     fun open(): Boolean = generateSequence(directory) { it.parentFile }.first { it.exists() }.usableSpace >= free
+
+    /** Its room is another one from now on: what is too much for it goes at once. */
+    @Synchronized fun room(bytes: Long) { if (bytes == max) return; max = bytes; if (loaded) sweep(null) else load() }
 
     @Synchronized fun remove(key: String, mark: String = "") { load(); entries[mark + name(key)]?.let(::drop) }
 
@@ -106,7 +109,7 @@ class TtlDiskCache(val directory: File, private val ttl: Long, private val max: 
  * site is not asked. Many sites sign the addresses in a list, so it is only good for an hour; it is kept as long as the
  * pictures, for whoever needs no more than what is here, or cannot reach the site.
  */
-class ChapterCache(root: File, now: () -> Long = System::currentTimeMillis, most: Long = 240L * 1024 * 1024) {
+class ChapterCache(root: File, now: () -> Long = System::currentTimeMillis, most: Long) {
     private val lists = TtlDiskCache(File(root, "pages"), 24 * HOUR, 4L * 1024 * 1024, now = now)
     private val images = TtlDiskCache(File(root, "images"), 24 * HOUR, most, now = now)
 
@@ -124,6 +127,8 @@ class ChapterCache(root: File, now: () -> Long = System::currentTimeMillis, most
     fun open() = images.open()
 
     fun total() = lists.total() + images.total()
+    /** For the pictures; the lists have their own few megabytes. */
+    fun room(bytes: Long) = images.room(bytes)
     fun clear() { lists.clear(); images.clear() }
 
     private companion object { const val HOUR = 3_600_000L }

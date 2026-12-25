@@ -51,7 +51,9 @@ export const cleanNote = (text: string): string => text.replace(/\r\n?/g, '\n').
 /** The reader's note on a work, on this device only. Lines are kept; empty takes it away. */
 export const setNote = (work: string, text: string, k?: Keep): Promise<WorkInfo> => editInfo(work, { note: cleanNote(text) || undefined }, k);
 /** Its own cover, chosen by the reader: an address, or the key of a kept picture. */
-export const setCover = (work: string, cover: string | null, k?: Keep): Promise<WorkInfo> => editInfo(work, { cover: cover ? line(cover, 2000) : undefined }, k).then((i) => { try { window.dispatchEvent(new CustomEvent('kt-manga-cover', { detail: work })); } catch { /* no page */ } return i; });
+export const setCover = (work: string, cover: string | null, k?: Keep): Promise<WorkInfo> => editInfo(work, { cover: cover ? line(cover, 2000) : undefined }, k).then((i) => { tellCover(work); return i; });
+/** Whoever shows covers is told that this work has another one now: chosen, or brought along by a joining. */
+export function tellCover(work: string): void { try { window.dispatchEvent(new CustomEvent('kt-manga-cover', { detail: work })); } catch { /* no page */ } }
 /** Days between two checks; null: worked out from its chapters. */
 export const setOwnInterval = (work: string, days: number | null, k?: Keep): Promise<WorkInfo> => editInfo(work, { own: days ? Math.min(28, Math.max(1, Math.round(days))) : undefined, next: undefined }, k);
 export const toggleMark = (work: string, key: ChapterKey, on?: boolean, k?: Keep): Promise<WorkInfo> => editInfo(work, (i) => { const has = (i.marks ?? []).includes(key); return { marks: (on ?? !has) ? [...(i.marks ?? []).filter((x) => x !== key), key] : (i.marks ?? []).filter((x) => x !== key) }; }, k);

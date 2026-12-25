@@ -10,11 +10,13 @@ import { registry } from '../library/profiles';
 import { bounded } from '../storage/bounds';
 import { lowBytes, lowOf } from './coverLook';
 import './listStore';
-import { settlePictures } from './covers';
+import { clearPictures, picturesSize, settlePictures } from './covers';
 import type { WorkInfo } from './known';
 import { keep } from './keep';
 import { ownRoom } from './ownRoom';
+import { engineRoom, setEngineRoom, setRoom, shares, type Room } from './room';
 import { leaving, libraryOf } from './library';
+import { keysOf as entriesOf } from './works';
 
 const LIB = 'mgl:', DAY = 864e5, NOTES = 3000, NOTE_DAYS = 30; const AT = 'kt.tmp.mangaTidy';
 const tx = <T>(run: (s: IDBObjectStore) => IDBRequest<T>, store = 'meta'): Promise<T> => openMeta().then((d) => new Promise<T>((res, rej) => { const q = run(d.transaction(store, 'readonly').objectStore(store)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }));
@@ -27,6 +29,8 @@ function shelves(): Map<string, Set<string>> | null {
   const out = new Map<string, Set<string>>(); const ids = registry().list.map((p) => p.id); if (!ids.length) return null;
   try { for (let i = 0; i < localStorage.length; i++) if (/kt\.manga\.lib.*\.broken$/.test(localStorage.key(i) ?? '')) return null; for (const id of ids) out.set(id, new Set(libraryOf(id).all().map((e) => e.workKey))); } catch { return null; } return out;
 }
+/** Every entry of these works, with the cards that have it: what is written down of a cover may stand under any of them. */
+function entries(ids: Iterable<string>): Map<string, string[]> { const out = new Map<string, string[]>(); for (const id of ids) for (const e of libraryOf(id).all()) for (const k of new Set([e.workKey, ...entriesOf(e.work)])) { const l = out.get(k); if (l) l.push(e.workKey); else out.set(k, [e.workKey]); } return out; }
 let had: { at: number; all: Set<string> | null } | null = null;
 /** Whose chapter lists stay: in a library, or taken out of one only a moment ago. */
 export function oursNow(): (key: string) => boolean { if (!had || Date.now() - had.at > 5000) { const s = shelves(); had = { at: Date.now(), all: s && new Set([...s.values()].flatMap((x) => [...x])) }; } const all = had.all; return (k) => !all || all.has(k.slice(4)) || leaving.has(k.slice(4)); }
@@ -40,9 +44,11 @@ export async function tidyManga(now = Date.now()): Promise<Tidied> {
   const by = shelves(), out: Tidied = { gone: 0, small: 0 };
   if (by) {
     const mine = new Set([...leaving, ...[...by.values()].flatMap((x) => [...x])]), chosen = new Set<string>(); const gone: string[] = [], notes: string[] = [], pages: string[] = [], covers: string[] = [];
-    for (const k of await keysOf(LIB)) {
-      const m = /^mgl:(work|note|page|own):(.*)$/s.exec(k); if (!m) { (mine.has(k.slice(LIB.length)) ? covers : gone).push(k); continue; }
-      if (m[1] === 'page') pages.push(k); else if (mine.has(m[2])) continue; else if (m[1] === 'note') notes.push(k); else gone.push(k);
+    const all = await keysOf(LIB), here = new Set(all), at = entries(by.keys());
+    for (const k of all) {
+      // (A copy that came in with a card that was joined to another one is that one's, as long as it has none under its own key.)
+      const m = /^mgl:(work|note|page|own):(.*)$/s.exec(k); if (!m) { (mine.has(k.slice(LIB.length)) || at.get(k.slice(LIB.length))?.some((c) => !here.has(LIB + c)) ? covers : gone).push(k); continue; }
+      if (m[1] === 'page') pages.push(k); else if (mine.has(m[2]) || (m[1] === 'note' && at.has(m[2]))) continue; else if (m[1] === 'note') notes.push(k); else gone.push(k);
     }
     // (A page cut out for a cover is a picture of his own: only one that no work shows any more goes, and not on its first day.)
     if (pages.length) { for (const id of by.keys()) for (const i of (await keep(id).many<WorkInfo>('info:')).values()) if (i?.cover) chosen.add(LIB + i.cover); gone.push(...pages.filter((k) => !chosen.has(k) && now - Number(k.slice(k.lastIndexOf(':') + 1)) > DAY)); }
@@ -84,12 +90,29 @@ const every = (): Set<string> => { const by = shelves(); return new Set(by ? [..
 export const worksKept = (): number => every().size;
 const room = (anew?: (key: string) => boolean, mine = every()): Promise<Map<string, number>> => ownRoom([LIB, LISTS, 'manga.lib:'], (k) => !k.startsWith(LISTS) || mine.has(k.slice(LISTS.length)), anew);
 /** Only what is there to be quicker (the accounts of bounds.ts, and notes on covers of works he passed by). */
-export async function quickSize(mine = every()): Promise<number> { let n = 0; for (const b of bounded()) n += (await b.size()).bytes; for (const [k, x] of await ownRoom([NOTE])) if (!mine.has(k.slice(NOTE.length))) n += x; return n; }
+export async function quickSize(mine: { has(k: string): boolean } = entries(shelves()?.keys() ?? [])): Promise<number> { let n = 0; for (const b of bounded()) n += (await b.size()).bytes; for (const [k, x] of await ownRoom([NOTE])) if (!mine.has(k.slice(NOTE.length))) n += x; return n; }
 export async function mangaSizes(): Promise<Kinds> {
   const mine = every(), out: Kinds = { library: 0, covers: 0 };
   for (const [k, n] of await room(undefined, mine)) if (k.startsWith(NOTE) && !mine.has(k.slice(NOTE.length))) continue; else if (k.startsWith(LIB) && !/^mgl:(?:work|note):/.test(k)) out.covers += n; else out.library += n; return out;
 }
 /** Answers, lists and notes that are only there to be quicker: gone. The library's own stay. */
 export async function clearQuick(): Promise<void> {
-  for (const b of bounded()) await b.clear(); const by = shelves(); if (!by) return; const mine = new Set([...leaving, ...[...by.values()].flatMap((x) => [...x])]); await drop((await keysOf('mgl:note:')).filter((k) => !mine.has(k.slice(9))));
+  for (const b of bounded()) await b.clear(); const by = shelves(); if (!by) return; const mine = entries(by.keys()); await drop((await keysOf(NOTE)).filter((k) => !leaving.has(k.slice(9)) && !mine.has(k.slice(9))));
 }
+
+/* ---------- all of it, in the one number he chose (room.ts) ---------- */
+/** What the engine's copies take, or what they took when it was asked last: it is not always there (the section put away, its
+ *  files not here), nor waited for longer than five seconds. `clear`: they go first; `less`: it is told a smaller number, also when
+ *  the section is put away. */
+async function engineSays(clear = false, less = false): Promise<number> {
+  const [{ mangaEngine }, { getSettings }] = await Promise.all([import('./engine'), import('../settings')]), e = getSettings().addons.includes('manga') || ((clear || less) && engineRoom()) ? mangaEngine() : null;
+  if (e?.read) await Promise.race([e.read(clear).then(setEngineRoom, () => undefined), new Promise((r) => { setTimeout(r, 5000); })]); return engineRoom();
+}
+/** The bytes of everything that is only there to be quicker, the page's and the engine's: never more than that number. */
+export function mangaRoom(): Promise<number> { const p = (counting ??= Promise.all([picturesSize(), quickSize(), engineSays()]).then(([x, q, e]) => x.bytes + q + e)), over = (): void => { if (counting === p) counting = null; }; p.then(over, over); return p; }
+/** (Settings has it in two places, drawn together: counted once for both.) */
+let counting: Promise<number> | null = null;
+/** … gone. (The library's own, marks and downloads are none of it.) */
+export async function clearRoom(): Promise<void> { await Promise.all([clearPictures(), clearQuick(), engineSays(true)]); counting = null; }
+/** Another number: what is too much for it goes at once, the engine's too. */
+export async function chooseRoom(r: Room): Promise<void> { setRoom(r); const { pages, lists, covers, web, repos } = shares(); await Promise.all([settlePictures().catch(() => 0), engineRoom() > pages + lists + covers + web + repos ? engineSays(false, true) : 0]); counting = null; }

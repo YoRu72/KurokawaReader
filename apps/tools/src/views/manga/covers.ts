@@ -9,12 +9,15 @@ import { canShareFiles } from '../../ui/shareMany';
 import { t, getLang, localDigits, arCount } from '../../i18n';
 import { openPictures, type Picture, type PictureAction, type PictureSize, type PictureViewer } from '../pictureViewer';
 import { byVolume, chooseCover, chosenBytes, chosenCover, chosenOf, hashPixels, langsOf, languages, loadCovers, volumeKey, volumeOrder, type ChosenCover, type Cover, type CoverAsk, type CoverKind, type CoverLoad, type CoverSet } from '../../manga/coverSet';
+import { infosFor } from '../../manga/adopt';
 import { picture, pictureSrc } from '../../manga/covers';
 import type { Feed } from '../../manga/chapterFeed';
 import { mangaEngine, type MangaEngine } from '../../manga/engine';
 import { infoOf, setCover } from '../../manga/known';
 import { UNKNOWN } from '../../manga/lang';
-import { coverOf, mayShow, onPolicyChange, sourcesAllowed } from '../../manga/policy';
+import { libraryPort } from '../../manga/library';
+import { forAdults } from '../../manga/rated';
+import { adultOn, coverOf, mayShow, onPolicyChange, sourcesAllowed } from '../../manga/policy';
 import { onRated } from '../../manga/rating';
 import type { Work } from '../../manga/types';
 import { copyCover, saveCovers, saveOne, shareCover } from './coverSave';
@@ -84,8 +87,8 @@ export function openCovers(w: Work, o: { at?: string; title?: string; feed?: () 
   const typed = (): boolean => set.kinds.some((k) => k.kind === 'back' || k.kind === 'chapter');
   const ofKind = (c: Cover): boolean => (typed() ? c.kind === (kind === 'front' ? 'volume' : kind) : true);
   const pool = (): Cover[] => set.covers.filter(ofKind); const list = (): Cover[] => pool().filter((c) => lang === null || langsOf(c).includes(lang));
-  /** A page the reader made its cover (readerPage.ts): it stands before any chosen here, until one is chosen here. */
-  let page: string | null = null; const readPage = infoOf(w.key).then((i) => { page = i.cover ?? null; if (page && !gone) { marks(); if (pc) drawSide(); viewer?.again(); } }, () => undefined);
+  /** A page the reader made its cover (readerPage.ts): it stands before any chosen here, until one is chosen here. (Kept under a key the card had before, it is brought along first: only so it can be taken off.) */
+  let page: string | null = null; const readPage = infosFor(libraryPort.all()).then(() => infoOf(w.key)).then((i) => { page = i.cover ?? null; if (page && !gone) { marks(); if (pc) drawSide(); viewer?.again(); } }, () => undefined);
   /** The one the work is shown with now: the chosen one, else the one its own picture is. */
   const isCurrent = (c: Cover): boolean => { if (page) return false; const x = chosenCover(w); return x ? c.ids.includes(x.id) : c.all.includes('work'); };
   const twin = new Map<string, boolean>(); const short = (tag: string): boolean => { const b = tag.split('-')[0]; if (!twin.has(b)) twin.set(b, new Set(set.covers.filter((c) => c.lang.split('-')[0] === b).map((c) => c.lang)).size > 1); return !twin.get(b); };
@@ -263,7 +266,7 @@ export function openCovers(w: Work, o: { at?: string; title?: string; feed?: () 
     stop.abort(); stop = new AbortController(); busy = true; failed = []; probed.clear();
     let drawn = '';
     // (Most of what is learnt of a picture changes nothing on the page: then nothing is drawn.)
-    load = loadCovers(w, (a) => { set = a.set; busy = a.busy; failed = a.failed; drawMore(a.more); const now = [busy, failed, ...set.covers.map((c) => `${c.kind}|${c.volume}|${langsOf(c)}|${c.parts}|${c.ids}|${c.small}`)].join('\n'); if (now !== drawn) { drawn = now; draw(); } }, { signal: stop.signal, langs: order, allow: (r) => mayShow({ ...w, rating: r }, 'library'), engine: () => engineOf(), sources: (l) => sourcesAllowed(l), atOnce: pc ? 6 : 4, feed: o.feed, tap }); wait.hidden = false; part.hidden = true;
+    load = loadCovers(w, (a) => { set = a.set; busy = a.busy; failed = a.failed; drawMore(a.more); const now = [busy, failed, ...set.covers.map((c) => `${c.kind}|${c.volume}|${langsOf(c)}|${c.parts}|${c.ids}|${c.small}`)].join('\n'); if (now !== drawn) { drawn = now; draw(); } }, { signal: stop.signal, langs: order, allow: (r) => (adultOn() || !forAdults(r)) && mayShow({ ...w, rating: r }, 'library'), engine: () => engineOf(), sources: (l) => sourcesAllowed(l), atOnce: pc ? 6 : 4, feed: o.feed, tap }); wait.hidden = false; part.hidden = true;
   }
   const beside = [...app.children].filter((x): x is HTMLElement => x instanceof HTMLElement && x !== view && getComputedStyle(x).display !== 'none'); const was = beside.map((x) => ({ x, d: x.style.display, top: x.querySelector<HTMLElement>('.body')?.scrollTop ?? 0 })); const opener = document.activeElement as HTMLElement | null;
   const size = new ResizeObserver(() => { const n = pc ? Math.max(3, Math.min(9, Math.round((grid.clientWidth + GAP) / (104 + GAP)))) : Math.max(3, Math.round(grid.clientWidth / 128)); if (n !== cols) { cols = n; view.style.setProperty('--mc-cols', String(cols)); } });

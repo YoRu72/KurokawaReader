@@ -66,6 +66,11 @@ class Downloader(cacheDir: File, private val local: Boolean = false, reach: (OkH
         throw Fault(kind, "the repository answered ${r.code}", retryAfter = wait)
     }
 
+    /** What is kept of their answers, in bytes. */
+    fun kept(): Long = try { client.cache?.size() ?: 0 } catch (_: IOException) { 0 }
+
+    fun clearKept() { try { client.cache?.evictAll() } catch (_: IOException) { /* it stays */ } }
+
     fun close() {
         client.dispatcher.executorService.shutdown()
         client.connectionPool.evictAll()

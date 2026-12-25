@@ -48,7 +48,7 @@ export class ReadTable {
   private async fromDevice(): Promise<Work | null> {
     try {
       const { jobShown, mangaJobs, startJobs } = await import('./jobs'); await startJobs(); const j = mangaJobs().find((x) => x.workKey === this.key && x.stage === 'ready' && jobShown(x)); if (!j) return null;
-      const { bareWork } = await import('./coverOf'); return { synopses: [], editions: [], ...bareWork(j.workKey, j.workTitle, { ...j.work, ...(j.cover ? { cover: j.cover } : {}) }) } as unknown as Work;
+      const { bareWork } = await import('./coverOf'); return bareWork(j.workKey, j.workTitle, j.work) as Work;
     } catch { return null; }
   }
   /** Chapters on the device that no list names (their extension is gone, nobody has answered yet). */
