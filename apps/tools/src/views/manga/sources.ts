@@ -43,7 +43,7 @@ export function render(host: HTMLElement, at?: string): () => void {
   const row = (inLang: boolean) => (e: Extension): HTMLElement => {
     const own = s.repos?.find((r) => !r.builtIn && (r.id === e.repo || r.url === e.repo)); const bits = [e.host || (e.ownServer ? t('mangaExtOwnFor') : ''), inLang && e.langs.length === 1 ? '' : e.ownServer ? '' : langsText(e.langs), own ? own.name : ''].filter(Boolean);
     return h('div', { class: `mx-row mx-extension${e.supported ? '' : ' no'}`, 'data-key': `${e.pkg}|${inLang}`, 'data-pkg': e.pkg },
-      h('button', { type: 'button', class: 'mx-open', onclick: () => extensionSheet(extensionOf(sourcesAllowed(s.sources), e.pkg) ?? e, s.exts, s.repos ?? [], whole(e)) }, face(e.name, e.icon), h('span', { class: 'mx-main' }, h('b', null, h('bdi', null, e.name), e.warning === 'adult' ? h('span', { class: 'mx-badge' }, '18+') : null), h('small', null, e.supported ? bits.map(iso).join(' · ') : whyText(e.why)))),
+      h('button', { type: 'button', class: 'mx-open', onclick: () => extensionSheet(extensionOf(sourcesAllowed(s.sources), e.pkg) ?? e, s.exts, s.repos ?? [], whole(e)) }, face(e.name, e), h('span', { class: 'mx-main' }, h('b', null, h('bdi', null, e.name), e.warning === 'adult' ? h('span', { class: 'mx-badge' }, '18+') : null), h('small', null, e.supported ? bits.map(iso).join(' · ') : whyText(e.why)))),
       e.supported ? toggle(e.name, isOn(e, mangaPrefs().off), (on) => { setMangaPrefs({ off: setOn(mangaPrefs().off, whole(e), on) }); }) : null);
   };
   const grids = new Map<string, VGridEl<Extension>>();

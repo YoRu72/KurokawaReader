@@ -10,6 +10,8 @@ import type { LangSpan } from '../../manga/workRows';
 import { showCover } from './coverView';
 import type { Lang, Work } from '../../manga/types';
 import { veil } from './veil';
+import { withIcon } from './extIcon';
+import type { Iconed } from '../../manga/iconKept';
 
 export type Key = Parameters<typeof t>[0];
 export const isPc = (): boolean => document.documentElement.classList.contains('pc');
@@ -41,12 +43,12 @@ export const spanText = (s: Pick<LangSpan, 'first' | 'last' | 'volumes' | 'count
 
 const HUES = [212, 258, 292, 330, 186, 158, 232, 312];
 /** An extension's picture, or the first letter of its name on a tile of its own colour. */
-export function face(s: { name: string; icon?: string }, cls = ''): HTMLElement {
+export function face(s: { name: string } & Iconed, cls = ''): HTMLElement {
   let n = 0; for (const c of s.name) n = (n * 31 + c.codePointAt(0)!) >>> 0;
   const el = h('span', { class: `mw-face ${cls}`, 'aria-hidden': 'true', style: { '--hue': String(HUES[n % HUES.length]) } }, [...s.name.trim()][0]?.toLocaleUpperCase() ?? '');
-  if (s.icon) el.append(h('img', { src: s.icon, alt: '', decoding: 'async', referrerpolicy: 'no-referrer', onload: () => el.classList.add('in'), onerror: (e: Event) => (e.target as HTMLElement).remove() })); return el;
+  return withIcon(el, s);
 }
-export const faces = (list: readonly { name: string; icon?: string }[], most = 4): HTMLElement => h('span', { class: 'mw-faces', title: list.map((s) => s.name).join(' · ') }, ...list.slice(0, most).map((s) => face(s)), list.length > most ? h('small', null, `+${num(list.length - most)}`) : null);
+export const faces = (list: readonly ({ name: string } & Iconed)[], most = 4): HTMLElement => h('span', { class: 'mw-faces', title: list.map((s) => s.name).join(' · ') }, ...list.slice(0, most).map((s) => face(s)), list.length > most ? h('small', null, `+${num(list.length - most)}`) : null);
 
 /** A cover or a banner: asked for when it nears the screen, faded in, its place kept if it never comes. `of`: another work's,
  *  under a veil of its own. */

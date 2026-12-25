@@ -7,7 +7,8 @@ import { getLang, localDigits, t } from '../../i18n';
 import { h, icon, pickSheet } from '../../ui/dom';
 import { valueSlider } from '../../ui/valueSlider';
 import { langTag, UNKNOWN } from '../../manga/lang';
-import type { Face } from '../../manga/readTable';
+import type { Iconed } from '../../manga/iconKept';
+import { withIcon } from './extIcon';
 import type { ChapterRow, Lang } from '../../manga/types';
 
 export type Key = Parameters<typeof t>[0];
@@ -54,10 +55,10 @@ export function chapterName(r: Pick<ChapterRow, 'key' | 'number' | 'part' | 'vol
 }
 
 const HUES = [212, 258, 292, 330, 186, 158, 232, 312];
-export function face(s: Pick<Face, 'name' | 'icon'> | undefined, cls = ''): HTMLElement {
+export function face(s: ({ name: string } & Iconed) | undefined, cls = ''): HTMLElement {
   const name = s?.name ?? '?'; let n = 0; for (const c of name) n = (n * 31 + c.codePointAt(0)!) >>> 0;
   const el = h('span', { class: `mr-face ${cls}`, 'aria-hidden': 'true', style: { '--hue': String(HUES[n % HUES.length]) } }, [...name.trim()][0]?.toLocaleUpperCase() ?? '');
-  if (s?.icon) el.append(h('img', { src: s.icon, alt: '', decoding: 'async', referrerpolicy: 'no-referrer', onload: () => el.classList.add('in'), onerror: (e: Event) => (e.target as HTMLElement).remove() })); return el;
+  return withIcon(el, s);
 }
 
 /* ---------- icons the app's table does not have ---------- */

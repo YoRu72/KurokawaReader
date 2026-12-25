@@ -9,13 +9,17 @@
 import { openMeta } from '../db';
 import { sizeOf } from './metaTrim';
 
-export interface Bound { name: string; /** How its keys begin. */ pre: string; max: number; /** An entry nobody wrote or used for so long goes (ms). */ ttl: number }
+export interface Bound { name: string; /** How its keys begin. */ pre: string; max: number; /** An entry nobody wrote or used for so long goes (ms). */ ttl: number; /** What is read much and hardly ever written: to have been read counts for a day, and is written down. */ read?: true }
 const MB = 1024 * 1024, DAY = 864e5;
 export const BOUNDS: readonly Bound[] = [
   { name: 'answers', pre: 'mg:', max: 12 * MB, ttl: 60 * DAY },
   { name: 'covers', pre: 'mcv:', max: 4 * MB, ttl: 60 * DAY },
   // (Chapter lists: those of the library's works are not counted, see tidy.ts.)
   { name: 'lists', pre: 'mgc:', max: 6 * MB, ttl: 30 * DAY },
+  // (What the extensions answered to a search: manga/answerStore.ts.)
+  { name: 'searches', pre: 'mga:', max: 5 * MB, ttl: 3 * DAY },
+  // (The pictures of the extensions: manga/iconKept.ts.)
+  { name: 'icons', pre: 'mgi:', max: 8 * MB, ttl: 90 * DAY, read: true },
 ];
 /** Which keys stay whatever happens, told by whoever knows (manga/listStore.ts) and asked anew each time, for a work may have
  *  come into the library since. Where nobody can tell, all of them. */
@@ -35,9 +39,10 @@ export class Bounded {
   private save(): void { if (this.timer) return; this.timer = setTimeout(() => { this.timer = 0; void this.flush(); }, SAVE) as unknown as number; (this.timer as unknown as { unref?: () => void }).unref?.(); }
   async flush(): Promise<void> { if (this.rows) { const x = Object.fromEntries(this.rows); await write((s) => { s.put(x, this.at); }).catch(() => undefined); } }
   private set(key: string, r: Row | null): void { const had = this.rows!.get(key); this.sum += (r?.[1] ?? 0) - (had?.[1] ?? 0); if (r) this.rows!.set(key, r); else this.rows!.delete(key); }
-  /** (Told by db.ts of every write; the reads are not worth a write of the account, so they count only while it is open.) */
+  /** (Told by db.ts of every write; the reads are not worth a write of the account, so they count only while it is open, but
+   *  where the bound says `read`: once a day for each entry.) */
   async wrote(key: string, v: unknown): Promise<void> { const n = sizeOf(v), is = await safe(this.b.name); await this.load(); if (is(key)) this.set(key, null); else this.set(key, [this.now(), n]); this.save(); if (this.sum > this.b.max) await this.trim(key); }
-  used(key: string): void { const r = this.rows?.get(key); if (r) r[0] = this.now(); }
+  used(key: string): void { if (!this.rows && this.b.read) { void this.load().then(() => this.used(key)); return; } const r = this.rows?.get(key), now = this.now(); if (!r) return; if (this.b.read && now - r[0] > DAY) this.save(); r[0] = now; }
   gone(key: string): void { if (this.rows?.has(key)) { this.set(key, null); this.save(); } }
   private async trim(but?: string): Promise<number> {
     await this.load(); const rows = this.rows!, is = await safe(this.b.name), now = this.now(), out: string[] = []; const go = (k: string): void => { this.set(k, null); out.push(k); };

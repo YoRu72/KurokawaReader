@@ -14,6 +14,7 @@ import { EngineError, type EngineErrorKind, type EngineSource, type MangaEngine 
 import { moving, whenStill } from './hands';
 import { CLOCK, LANES, places, SITE, type Device, type Lane, type Places } from './pace';
 import { letIn, mayAsk, note, siteOfSource, type Ask, type Rest } from './sourceHealth';
+import { sourcesTold } from './sourceMarks';
 import { isPhone } from '../player/prefs';
 
 export type { Lane } from './pace';
@@ -140,7 +141,7 @@ export function forgetKept(id?: string): void { for (const k of answers.keys()) 
 
 /* ---------- what the callers get ---------- */
 /** Which sources there are, as the engine said it last: where each stands, and in which version. */
-export function learn(list: readonly EngineSource[]): void { table.clear(); stands.clear(); for (const s of list) table.set(s.id, s); }
+export function learn(list: readonly EngineSource[]): void { table.clear(); stands.clear(); for (const s of list) table.set(s.id, s); sourcesTold(list); }
 let looked = -Infinity;
 function lookUp(e: MangaEngine): void { const now = clock(); if (now - looked < 30_000) return; looked = now; void Promise.resolve().then(() => e.sources()).then(learn, () => undefined); }
 function put(e: MangaEngine, quiet: MangaEngine, lane: Lane, o: LaneOptions, name: Name, given: unknown[]): Promise<unknown> {

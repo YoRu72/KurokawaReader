@@ -32,7 +32,7 @@ export function maPick(l: readonly MaBook[], k: Known): MaBook[] {
 }
 /** Its volumes; kept for two months. (Nobody named as he is written in Japan: nothing would prove whose they are.) */
 export async function maOf(k: Known, names: readonly string[], net?: Net): Promise<MaBook[]> {
-  if (!names.length || !homeMakers(k).length) return []; return kept<MaBook[]>(`ma:${tieOf(k.w)[0]}`, 60, async () => { const r = await madb.get<{ results?: { bindings?: Row[] } }>('/sparql', [['query', maQuery(names.slice(0, 4))]], net); return maPick(maRead(r?.results?.bindings ?? []), k); });
+  if (!names.length || !homeMakers(k).length) return []; return kept<MaBook[]>(`ma:${tieOf(k.w)[0]}`, 60, async () => { const r = await madb.get<{ results?: { bindings?: Row[] } }>('/sparql', [['query', maQuery(names.slice(0, 4))]], net); return maPick(maRead(r?.results?.bindings ?? []), k); }, { quiet: net?.quiet });
 }
 export function maFacts(l: readonly MaBook[], k: Known): WorkFacts | null {
   if (!l.length) return null; const books: VolumeBook[] = l.map((b) => ({ volume: b.v, lang: 'ja', ...(b.day ? { day: b.day } : {}), ...(b.isbn ? { isbn: b.isbn } : {}), from: 'ma' })), house = l.find((b) => b.house)?.house, adult = l.some((b) => b.adult);

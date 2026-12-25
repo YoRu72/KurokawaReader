@@ -31,12 +31,14 @@ import { resting, wake, wantsReader, went } from './sourceHealth';
 import { loadLearned } from './tagLearn';
 import { askable, normTitle } from './titles';
 import type { SourceRef, Work, WorkFacts } from './types';
-import { inOrder, langAt, mayTake, Round, taken, type Got } from './whom';
+import { inOrder, mayTake, Round, taken, turnOf, type Got } from './whom';
 import { isPhone } from '../player/prefs';
 
 export interface Asking {
   /** In order. What fits for certain comes first: `works.slice(0, knownTo)`; the rest go under «Not known». */
   works: Work[]; knownTo: number;
+  /** What was said of one of them, and of the entries alike (askBoard.ts). */
+  behind: (w: Work) => WorkFacts[];
   /** `more`: there are more than `n`. Null: nothing has answered yet. */
   total: { n: number; more: boolean } | null;
   /** Sources dealt with, of how many: «212 of 640». Those of `waiting` and `resting` are of them, but not asked. */
@@ -157,14 +159,14 @@ export const hostOf = (s: EngineSource): string => { try { return new URL(s.home
 /** Every source that may be asked, in the order of the rule (whom.ts): the reader's own first. `rest`: in languages they do
  *  not read. */
 export function whomToAsk(list: readonly EngineSource[], q: MangaQuery): { now: EngineSource[]; rest: EngineSource[] } {
-  const p = mangaPrefs(), chosen = Array.isArray(q.sources) ? q.sources : null, pinned = q.sources === 'pinned'; const mine = chosen ?? p.sources; const nth = new Map(mine.map((id, i) => [id, i])); const langs = q.readIn.length ? q.readIn : readingLangs(p);
+  const p = mangaPrefs(), mine = Array.isArray(q.sources) ? q.sources : p.sources, nth = new Set(mine), langs = q.readIn.length ? q.readIn : readingLangs(p), turn = turnOf(q);
   // (The same source from two repositories, or one site under two numbers: once.)
   const once = new Map<string, EngineSource>(), at = new Map<string, string>();
   for (const s of [...sourcesAllowed(list, 'browse', q)].sort((a, b) => Number(!nth.has(a.id)) - Number(!nth.has(b.id)) || b.version - a.version || (a.repo < b.repo ? -1 : 1))) {
-    if (!s.supported || (chosen || pinned ? !nth.has(s.id) : p.off.includes(s.id) || (s.ownServer && !nth.has(s.id)))) continue;
+    if (turn(s) === null) continue;
     const k = s.home ? `${s.name.toLowerCase()}|${s.lang}|${hostOf(s)}` : s.id; if (once.has(s.id) || at.has(k)) continue; once.set(s.id, s); at.set(k, s.id);
   }
-  const all = inOrder([...once.values()].sort((a, b) => a.name.localeCompare(b.name, 'en') || (a.id < b.id ? -1 : 1)), { langs, pinned: mine }); const here = (s: EngineSource): boolean => nth.has(s.id) || langAt(s, langs) < Infinity; return { now: all.filter(here), rest: all.filter((s) => !here(s)) };
+  const all = inOrder([...once.values()].sort((a, b) => a.name.localeCompare(b.name, 'en') || (a.id < b.id ? -1 : 1)), { langs, pinned: mine }); return { now: all.filter((s) => turn(s)), rest: all.filter((s) => !turn(s)) };
 }
 /** What may be asked now, and what of the age ratings was asked for in this very search. Null: nothing may. */
 function heldNow(q: MangaQuery, mine = false): { h: Held; ratings: Rating[] } | null {
@@ -224,7 +226,7 @@ export function askAll(q: MangaQuery, on: (a: Asking) => void, o: AskOptions = {
     const count = (s: Job['state']): number => jobs.filter((j) => j.state === s).length; const busy = !known || running > 0 || looking || wait.size > 0 || cats.some((c) => c.busy), done = !busy && !left(), stuck = jobs.filter((j) => j.stuck), over = !busy && !done && fitting < goal && stops(); const told = Math.max(0, ...cats.map((c) => c.total ?? 0)); const any = cats.some((c) => c.answered) || jobs.some((j) => j.state === 'ok');
     const alike: Asking['alike'] = {}; for (const c of last) if (c.alike.length) alike[c.work.key] = c.alike;
     on({
-      works: last.map((c) => (c.work.cover && bare.has(c.work) ? uncovered(c.work) : c.work)), knownTo: sure, total: any || done ? { n: done && !stuck.length ? last.length : Math.max(last.length, told), more: !done || stuck.length > 0 } : null, asked: jobs.filter((j) => j.page > 0).length + count('failed') + count('unable'), of: jobs.length,
+      works: last.map((c) => (c.work.cover && bare.has(c.work) ? uncovered(c.work) : c.work)), knownTo: sure, behind: (w) => board?.said(w, alike[w.key]) ?? [], total: any || done ? { n: done && !stuck.length ? last.length : Math.max(last.length, told), more: !done || stuck.length > 0 } : null, asked: jobs.filter((j) => j.page > 0).length + count('failed') + count('unable'), of: jobs.length,
       waiting: jobs.filter((j) => j.state === 'waiting').map((j) => ({ source: j.src, why: j.why!, ...(j.url ? { url: j.url } : {}) })), done, busy, over, unable: count('unable'), failed: count('failed'), resting: count('resting'), otherLangs: everyLang ? 0 : others.length, alike, stuck: stuck.map((j) => ({ source: j.src, why: j.why!, ...(j.url ? { url: j.url } : {}) })), missing: cats.filter((c) => c.off).map((c) => c.id), noEngine,
     });
   };

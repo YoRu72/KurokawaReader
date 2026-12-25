@@ -13,7 +13,7 @@ import { activeId, keyFor } from '../library/profiles';
 import { setItemWithRecovery } from '../storage/recovery';
 import type { EngineAnswer, EngineError, EngineList, EngineManga, EngineSource, MangaEngine } from './engine';
 import type { AlMedia } from './facts';
-import { adultGenres, adultWord, forAdults, isAdult, olderOf, ratingOf, ratingOfWords, ratingSaid, tagIds, youngOf, type Rated } from './rated';
+import { adultGenres, adultWord, forAdults, isAdult, noTrace, olderOf, onNoTrace, ratingOf, ratingOfWords, ratingSaid, tagIds, youngOf, type Rated } from './rated';
 import { isPhone } from '../player/prefs';
 import { fold } from '../util/arNorm';
 import { appAway, onStrain } from './asks';
@@ -28,7 +28,7 @@ export type About = Rated & Partial<Pick<Work, 'key' | 'authors' | 'year' | 'adu
 export type Verdict = 'adult' | 'plain' | 'unsure';
 export type Speaker = 'al' | 'md' | 'mb' | 'source' | 'copy' | 'you';
 const LEVELS: readonly Rating[] = ['safe', 'suggestive', 'erotica', 'explicit']; const YOUNG: readonly (Young | undefined)[] = [undefined, 'cast', 'never'];
-const levelOf = (r: Rating | undefined): number => (r ? LEVELS.indexOf(r) + 1 : 0), ADULT = 3;
+const levelOf = (r: Rating | undefined): number => (r ? LEVELS.indexOf(r) + 1 : 0), ADULT = 3, NEVER = YOUNG.indexOf('never');
 
 /* ---------- a source nobody lists ---------- */
 const SITE_WORDS = /hentai|porn|nsfw|\bxxx|doujin|ecchi|lewd|r-?18|18\s?\+|\+\s?18|19\s?禁|成人|エロ|성인|هنتاي/i;
@@ -60,15 +60,18 @@ function open(): Map<string, string> {
 }
 function save(): void { clearTimeout(timer); timer = undefined; if (!dirty || !book) return; dirty = false; let l = [...book]; if (l.length > MOST) { l = l.slice(-MOST); book = new Map(l); } try { setItemWithRecovery(KEY, l.map(([k, v]) => k + v).join('')); } catch { /* full: for this run */ } }
 const later = (): void => { dirty = true; timer ??= idle(setTimeout(save, 1500)); };
+/** (That a work is never shown is not left waiting: the app may be closed the next moment. All that one answer tells, at once.) */
+let soon = false; const atOnce = (): void => { dirty = true; if (soon) return; soon = true; queueMicrotask(() => { soon = false; save(); }); };
+onNoTrace((w) => { void import('./forgetWork').then((m) => m.forgetWork(w, true)).catch(() => undefined); });
 try { if (typeof window !== 'undefined') { window.addEventListener('pagehide', save); window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) { book = null; shelfOf = ''; version++; tell(); } }); } } catch { /* no page */ }
 function sayOf(keys: readonly string[]): Say { const b = open(); if (!b.size) return SILENT; let out: Say | null = null; for (const k of keys) { const t = b.get(short(k)); if (!t) continue; const s = unpack(t); if (!out) out = s; else for (const f of Object.keys(s) as (keyof Say)[]) out[f] = f === 'asked' ? out[f] | s[f] : Math.max(out[f], s[f]); } return out ?? SILENT; }
 /** The keys whose rating somebody spoke of since the copies were looked for the last time (learn). */
 let stale = new Set<string>();
 /** Written down under each of the keys. True when it was not known. (That one more catalogue does not know a work, or that a
  *  page said nothing, turns no answer: nobody works out his lists anew for it.) */
-function put(keys: readonly string[], say: Partial<Say>): boolean {
+function put(keys: readonly string[], say: Partial<Say>, w?: Rated): boolean {
   const b = open(), level = 'src' in say || 'al' in say || 'md' in say || 'mb' in say; let news = false, turns = false; for (const k of new Set(keys)) { const h = short(k), had = b.get(h), next = pack({ ...(had ? unpack(had) : SILENT), ...say }); if (had === next || (!had && next === pack(SILENT))) continue; b.delete(h); b.set(h, next); news = true; if (level) stale.add(k); turns ||= !k.startsWith('page:') && (Object.keys(say).some((f) => f !== 'asked' && f !== 'day') || EVERYBODY(had ? unpack(had).asked : 0) !== EVERYBODY(say.asked ?? 0)); }
-  if (news) later(); if (turns) version++; return news;
+  if (news) { if (say.young === NEVER) { atOnce(); if (w) noTrace(w); } else later(); } if (turns) version++; return news;
 }
 
 /* ---------- the reader's own word ---------- */
@@ -239,7 +242,7 @@ export async function ready(): Promise<void> { const id = activeId(); if (kinOf 
 const byWords = (genres: readonly string[], title: string): number => { const r = adultGenres(genres) ? ratingOfWords(genres) ?? 'erotica' : ratingOfWords(genres); return forAdults(r) ? levelOf(r) : readTitle(title).adult ? ADULT : r === 'suggestive' ? 2 : 1; };
 function word(m: EngineManga, sourceId: string, url: string, whole: boolean): boolean {
   const key = `src:${sourceId}|${url}`, i = tracked.get(key), genres = (m.genres ?? []).map((g) => g.trim()).filter(Boolean), told = ratingSaid(m, 'mixed'); if ((!genres.length && !told) || (!whole && !i)) return false; const n = Math.max(byWords(genres, m.title), levelOf(told)); if (!whole && n < ADULT) return false; // (A list that says nothing of it has not said that it is clean.)
-  const y = YOUNG.indexOf(youngOf([...genres, m.title])), keys = n >= ADULT ? [key, ...(i?.keys ?? [])] : [key]; return put(keys, { src: n, kids: n < ADULT && (told || forKids(genres)) ? 1 : 0, ...(y > 0 ? { young: y } : {}) }) && n >= ADULT;
+  const y = YOUNG.indexOf(youngOf([...genres, m.title])), keys = n >= ADULT ? [key, ...(i?.keys ?? [])] : [key]; return put(keys, { src: n, kids: n < ADULT && (told || forKids(genres)) ? 1 : 0, ...(y > 0 ? { young: y } : {}) }, { key, title: m.title, sourceRefs: [{ sourceId, url, edition: 'main', linkedBy: 'title' }] }) && n >= ADULT;
 }
 /** An answer of a source (engine.ts tells every one): a work's own page is a word of its own, its lists only where they
  *  say that one of the reader's works is for adults. */
@@ -251,7 +254,7 @@ export function hearSource(a: EngineAnswer): void {
  *  `tie` — is heard when it says that it is for adults; that it says nothing of it means nothing.) */
 export function hearFacts(w: About, facts: readonly WorkFacts[]): void {
   const say: Partial<Say> = {}; let y = 0; for (const f of facts) { const n = factLevel(f), who = f.from === 'al' || f.from === 'md' || f.from === 'mb' ? f.from : f.tie && n >= ADULT ? 'src' : null; if (who && n) say[who] = Math.max(say[who] ?? 0, n); if (who || f.tie) y = Math.max(y, YOUNG.indexOf(f.young)); }
-  if (Object.keys(say).length && put([...keysIn(w), ...facts.flatMap((f) => (f.from in say ? [f.at] : []))], { ...say, ...(y ? { young: y } : {}) })) { tell(); if (Object.values(say).some((n) => n >= ADULT)) void relearn(); }
+  if (Object.keys(say).length && put([...keysIn(w), ...facts.flatMap((f) => (f.from in say ? [f.at] : []))], { ...say, ...(y ? { young: y } : {}) }, w)) { tell(); if (Object.values(say).some((n) => n >= ADULT)) void relearn(); }
 }
 const factLevel = (f: Pick<WorkFacts, 'rating' | 'adult'>): number => (f.adult ? Math.max(ADULT, levelOf(f.rating)) : f.rating ? levelOf(f.rating) : f.adult === false ? 1 : 0);
 
@@ -339,7 +342,7 @@ async function question(kind: Kind, list: readonly Item[], signal: AbortSignal |
     const got = await from.ask(kind, list.map((i) => ({ ids: i.w.ids ?? {}, name: named(i) })), { signal, prio }); if (signal?.aborted) return false; resting.delete(site); if (AT_ONCE[kind] === 1) alone.set(kind, (alone.get(kind) ?? 0) + 1); let news = false; const was = list.map((i) => forWhom(i.w));
     list.forEach((i, n) => {
       const facts = kind.endsWith('?') ? chosen(i, got[n] ?? []) : (got[n] ?? []).filter((f) => factLevel(f)), t = tried.get(idOf(i)) ?? new Set<Kind>(); tried.set(idOf(i), t.add(kind));
-      if (facts.length) { const y = Math.max(0, ...facts.map((f) => YOUNG.indexOf(f.young))); news = put([...i.keys, ...facts.map((f) => f.at)], { [site]: Math.max(...facts.map(factLevel)), ...(y ? { young: y } : {}), asked: 0, day: 0 }) || news; }
+      if (facts.length) { const y = Math.max(0, ...facts.map((f) => YOUNG.indexOf(f.young))); news = put([...i.keys, ...facts.map((f) => f.at)], { [site]: Math.max(...facts.map(factLevel)), ...(y ? { young: y } : {}), asked: 0, day: 0 }, i.w) || news; }
       else if (kind.endsWith('?') || kinds(i).every((k) => k.endsWith('?') || t.has(k))) { const say = sayOf(i.keys); news = put(i.keys, { asked: (today() - say.day < 30 ? say.asked : 0) | BIT[kind], day: today() }) || news; }
     });
     for (const i of list) if (!pagesOf(i).length && (!shops || forWhom(i.w) !== 'unsure')) front.delete(idOf(i));

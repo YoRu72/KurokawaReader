@@ -114,18 +114,24 @@ export const barsKnown = (): number => changes;
 function kept(key: string): string[] { let l: unknown; try { l = JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { /* none */ } return Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string') : []; }
 function list(): Set<string> { if (!known) { told = new Set(kept(TOLD)); known = new Set([...kept(KEY), ...told]); } return known; }
 function write(): void { owed = false; try { localStorage.setItem(TOLD, JSON.stringify([...told].slice(-MOST))); localStorage.setItem(KEY, JSON.stringify([...known!].filter((n) => !told.has(n)).slice(-MOST))); } catch { /* full: for this run then */ } }
-function remember(places: readonly string[], by?: Set<string>): void {
-  const l = list(), all = places.map(numberOf), more = all.filter((n) => !l.has(n)), late = by ? all.filter((n) => !by.has(n)) : []; if (!more.length && !late.length) return;
-  for (const n of more) l.add(n); for (const n of late) by!.add(n); if (more.length) changes++; if (!owed) { owed = true; queueMicrotask(write); }
+/** True: some of them was not known. */
+function remember(places: readonly string[], by?: Set<string>): boolean {
+  const l = list(), all = places.map(numberOf), more = all.filter((n) => !l.has(n)), late = by ? all.filter((n) => !by.has(n)) : []; if (!more.length && !late.length) return false;
+  for (const n of more) l.add(n); for (const n of late) by!.add(n); if (more.length) changes++; if (!owed) { owed = true; queueMicrotask(write); } return more.length > 0;
 }
 /** Something that is no part of the work's card said it (the name of a chapter, chapterRule.ts): everything the work is known
  *  by is remembered, a catalogue's number too, since the card alone will never say so. */
-export const bar = (w: Rated): void => { list(); remember(placesOf(w), told); };
+export const bar = (w: Rated): void => { list(); remember(placesOf(w), told); noTrace(w); };
+/** What the device had kept of it only to be quicker goes; no more stays than that it is one of those. */
+export const noTrace = (w: Rated): void => forget?.(w);
+/** Who lets it go (rating.ts). This file is in the worker of the lists too (feedWorker.ts), which keeps nothing: were it named
+ *  here, the whole store would be in there with it. */
+export const onNoTrace = (f: (w: Rated) => void): void => { forget = f; }; let forget: ((w: Rated) => void) | undefined;
 /** never(), and what is remembered: what every list asks (policy.ts mayShow). One that a catalogue rates as not for adults is
  *  believed over an address. */
 export function barred(w: Rated): boolean {
   const r = readOf(w), sure = never(w); if (r.at === changes) return sure || !!r.out;
   // (By its addresses only: what a catalogue has under that number may be another work, joined with this one by mistake.)
-  if (sure) remember(addressesOf(w)); else r.out = list().size > 0 && (!w.rating || isAdult(w)) && placesOf(w).some((x) => known!.has(numberOf(x)));
+  if (sure) { if (remember(addressesOf(w))) noTrace(w); } else r.out = list().size > 0 && (!w.rating || isAdult(w)) && placesOf(w).some((x) => known!.has(numberOf(x)));
   r.at = changes; return sure || !!r.out;
 }

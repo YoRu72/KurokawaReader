@@ -8,7 +8,9 @@ import type { Strings } from '../../i18n/en';
 import { mangaPrefs } from '../../manga/prefs';
 import { shownTitle } from '../../manga/titles';
 import type { Tri } from '../../manga/shelf';
+import type { Iconed } from '../../manga/iconKept';
 import { showCover, sourceWork } from './coverView';
+import { withIcon } from './extIcon';
 import type { EngineManga } from '../../manga/engine';
 import type { Lang, Work } from '../../manga/types';
 
@@ -52,9 +54,9 @@ export function askText(title: string, label: string, value: string, ok: string,
 }
 const HUES = [212, 258, 292, 330, 186, 158, 232, 312];
 /** An extension's picture, or the first letter of its name. */
-export function face(name: string, pic?: string, cls = ''): HTMLElement {
+export function face(name: string, of?: Iconed, cls = ''): HTMLElement {
   let n = 0; for (const c of name) n = (n * 31 + c.codePointAt(0)!) >>> 0; const el = h('span', { class: `ml-face ${cls}`, 'aria-hidden': 'true', style: { '--hue': String(HUES[n % HUES.length]) } }, [...name.trim()][0]?.toLocaleUpperCase() ?? '?');
-  if (pic) el.append(h('img', { src: pic, alt: '', decoding: 'async', referrerpolicy: 'no-referrer', onerror: (e: Event) => (e.target as HTMLElement).remove() })); return el;
+  return withIcon(el, of);
 }
 export interface MenuItem { id?: string; icon: string; label: string; /** Said smaller, after it. */ note?: string; run: () => void; on?: boolean; danger?: boolean }
 export function menu(title: string, items: (MenuItem | null | false)[], at?: Event | { x: number; y: number }, top?: HTMLElement): void {

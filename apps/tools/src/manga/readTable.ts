@@ -3,13 +3,14 @@
 // reads. Without the engine (no connection, nothing installed) what is kept or on the device is enough.
 import { engineNow, feedFor, type ChapterFeed, type Feed, type FeedOpts } from './chapterFeed';
 import type { ChapterTable } from './chapters';
+import type { Iconed } from './iconKept';
 import { keptRows, withKept } from './lastPlaces';
 import { addEntries, fullWork, splitWorks, unlinkWorks } from './library';
 import { chapterShown } from './policy';
 import type { ChapterRow, Release, Work, WorkFacts } from './types';
 import { keysOf } from './works';
 
-export interface Face { id: string; name: string; icon?: string; lang?: string; home?: string }
+export interface Face extends Iconed { id: string; name: string; lang?: string; home?: string }
 export interface Given { work: Work; facts?: readonly WorkFacts[]; table?: ChapterTable; sources?: readonly Face[]; /** Every extension has been asked, or enough of them: the reader need not ask again. */ done?: boolean; /** Those who were not (chapterFeed.ts Feed). */ rest?: number; others?: number }
 const given = new Map<string, Given>();
 /** What the page of a work knows, handed to the reader it opens. */
@@ -39,7 +40,7 @@ export class ReadTable {
     const f = this.feed; f.start().then(() => { if (!this.stop.signal.aborted) f.seek(); }, (e: unknown) => { this.error = e; this.done = true; this.tell(); }); this.tell();
   }
   private take(f: Feed): void {
-    for (const s of f.sources) this.faces.set(s.source.id, { id: s.source.id, name: s.source.name, lang: s.source.lang, home: s.source.home, ...(s.source.icon ? { icon: s.source.icon } : {}) });
+    for (const s of f.sources) this.faces.set(s.source.id, { id: s.source.id, name: s.source.name, lang: s.source.lang, home: s.source.home, pkg: s.source.pkg, version: s.source.version, ...(s.source.icon ? { icon: s.source.icon } : {}) });
     // (A list that has nothing yet does not take away what was handed over.)
     if (f.table.rows.length || f.table.volumes.length || f.done) if (f.table.rows.length >= this.table.rows.length || f.done) this.table = withKept(f.table, this.extra); const all = f.sources.filter((s) => !s.off); this.unheard = all.length > 0 && all.every((s) => s.state === 'failed' || s.state === 'resting'); this.done = f.done; this.rest = f.rest; this.others = f.others; this.tell();
   }

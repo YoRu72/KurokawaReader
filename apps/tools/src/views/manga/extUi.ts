@@ -4,9 +4,11 @@ import css from '../../styles/manga-sources.css' with { type: 'text' };
 import { h, icon } from '../../ui/dom';
 import { t, getLang, localDigits } from '../../i18n';
 import { EngineError, mangaEngine, type EngineRepo, type MangaEngine } from '../../manga/engine';
+import type { Iconed } from '../../manga/iconKept';
 import { UNKNOWN, langTag } from '../../manga/lang';
 import { adultOn } from '../../manga/policy';
 import { repoCounts, repoPlace } from '../../manga/repos';
+import { withIcon } from './extIcon';
 
 export type Key = Parameters<typeof t>[0];
 export const isPc = (): boolean => document.documentElement.classList.contains('pc');
@@ -55,10 +57,8 @@ export const whyOfFault = (x: unknown): string | undefined => { const f = x as {
 
 /* ---------- parts ---------- */
 /** The first letter on a quiet tile; the picture over it once it is here. It is asked for only when it comes into view. */
-export function face(name: string, src?: string, cls = ''): HTMLElement {
-  const el = h('span', { class: `mx-face ${cls}`, 'aria-hidden': 'true' }, [...name.trim()][0]?.toLocaleUpperCase() ?? '');
-  if (src) el.append(h('img', { src, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', width: 44, height: 44, onload: (e: Event) => { (e.target as HTMLElement).classList.add('in'); }, onerror: (e: Event) => { (e.target as HTMLElement).remove(); } }));
-  return el;
+export function face(name: string, of?: Iconed, cls = ''): HTMLElement {
+  return withIcon(h('span', { class: `mx-face ${cls}`, 'aria-hidden': 'true' }, [...name.trim()][0]?.toLocaleUpperCase() ?? ''), of);
 }
 export function toggle(label: string, on: boolean, set: (on: boolean) => void | Promise<void>): HTMLInputElement {
   // (The attribute follows, so that a row drawn again with the same state is the same row and keeps the focus.)

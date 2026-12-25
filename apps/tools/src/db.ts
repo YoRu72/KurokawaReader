@@ -19,7 +19,7 @@ function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
 export const STAMPED = new RegExp(`^(?:${STAMPS.join('|')})(?!index$)`);
 // (Not appicon:: an icon the user chose for an app — views/filesApps.ts — is theirs, never a cache.)
 const unwrap = (x: unknown): unknown => (x && typeof x === 'object' && (x as { __ktAt?: number }).__ktAt !== undefined ? (x as { v?: unknown }).v : x);
-const COUNTED = /^mg[c:]|^mcv:/; const bounds = (): Promise<typeof import('./storage/bounds')> => import('./storage/bounds');
+const COUNTED = /^mg[aci:]|^mcv:/; const bounds = (): Promise<typeof import('./storage/bounds')> => import('./storage/bounds');
 let stampedWrites = 0;
 export const openMeta = openDb;
 export const db = {
@@ -29,6 +29,8 @@ export const db = {
     return tx('meta', 'readwrite', (s) => s.put(st ? { __ktAt: Date.now(), v: value } : value, key)).then(() => { if (st && stampedWrites++ % 100 === 0) void import('./storage/metaTrim').then((m) => m.trimMeta()).catch(() => undefined); if (COUNTED.test(key)) void bounds().then((m) => m.wrote(key, value)).catch(() => undefined); if (OWN.test(key)) touched.add(key); });
   },
   deleteMeta(key: string): Promise<void> { return tx('meta', 'readwrite', (s) => s.delete(key)).then(() => { if (COUNTED.test(key)) void bounds().then((m) => m.gone(key)).catch(() => undefined); }); },
+  /** The names of all entries that begin so. */
+  metaKeys(pre: string): Promise<string[]> { return tx<IDBValidKey[]>('meta', 'readonly', (s) => s.getAllKeys(IDBKeyRange.bound(pre, `${pre}\uffff`))).then((l) => l.map(String)); },
   getFile(key: string): Promise<Blob | undefined> { return tx<Blob | undefined>('files', 'readonly', (s) => s.get(key)); },
   putFile(key: string, blob: Blob): Promise<void> { return tx('files', 'readwrite', (s) => s.put(blob, key)).then(() => undefined); },
   deleteFile(key: string): Promise<void> { return tx('files', 'readwrite', (s) => s.delete(key)).then(() => undefined); },

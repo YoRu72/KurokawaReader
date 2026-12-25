@@ -93,6 +93,12 @@ export function keep(key: string, v: unknown): void {
   void idbCacheSet(key, { at, data: v });
   saveIndex();
 }
+/** What is kept under this name put right, as old as it is: that is no new answer. */
+export function amend(key: string, v: unknown): void {
+  const i = index()[key]; if (!i) return; let n = 0; try { n = JSON.stringify(v)?.length ?? 0; } catch { return; } mem.set(key, v); index()[key] = { at: i.at, n }; void idbCacheSet(key, { at: i.at, data: v }); saveIndex();
+}
+/** The names of the lists that begin so. */
+export const names = (prefix: string): string[] => Object.keys(index()).filter((k) => k.startsWith(prefix));
 export function forget(): void {
   const ls = store(); idx = {}; mem.clear(); void idbCacheClear();
   try { ls?.removeItem(IDX_KEY); ls?.removeItem(OLD_KEY); } catch { /* none */ } evictLocalPrefix(PREFIX);

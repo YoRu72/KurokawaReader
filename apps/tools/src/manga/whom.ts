@@ -16,6 +16,7 @@ import { langMatch, langTag, UNKNOWN } from './lang';
 import { libraryPort } from './library';
 import { numbers, type Numbers } from './pace';
 import { mangaPrefs, readingLangs } from './prefs';
+import type { MangaQuery } from './query';
 import { chance, didWell, wasHere } from './sourceHealth';
 import type { Lang, LibraryEntry } from './types';
 
@@ -23,6 +24,12 @@ type Src = Pick<EngineSource, 'id' | 'lang' | 'version'> & Partial<Pick<EngineSo
 /** The how-manieth of his languages it is in. One that does not say, or has them all, comes after the first; Infinity: none
  *  of them. */
 export function langAt(s: Pick<EngineSource, 'lang'>, langs: readonly Lang[] = readingLangs()): number { const l = langTag(s.lang); if (l === UNKNOWN || s.lang === 'all') return 1.5; const i = langs.findIndex((x) => langMatch(l, x) > 0); return i < 0 ? Infinity : i + 1; }
+/** Whether one is asked of its own accord for this search: true; false: only by his tap, for it is in a language he does not
+ *  read; null: not at all. */
+export function turnOf(q: Pick<MangaQuery, 'sources' | 'readIn'>): (s: Pick<EngineSource, 'id' | 'lang' | 'supported' | 'ownServer'>) => boolean | null {
+  const p = mangaPrefs(), chosen = Array.isArray(q.sources) ? q.sources : null, mine = new Set(chosen ?? p.sources), only = !!chosen || q.sources === 'pinned', langs = q.readIn.length ? q.readIn : readingLangs(p);
+  return (s) => (!s.supported || (only ? !mine.has(s.id) : p.off.includes(s.id) || (s.ownServer && !mine.has(s.id))) ? null : mine.has(s.id) || langAt(s, langs) < Infinity);
+}
 /** Its file is on the device. (The engine says `known` of one that was asked before; no engine says `here` yet, so it is no field of engine.ts.) */
 export const here = (s: Src): boolean => s.here ?? (!!s.known || wasHere(s));
 
