@@ -2,7 +2,8 @@
 // a work, a search, somebody's page, the covers. The lists hold thousands, and each that is not on the device is fetched,
 // checked and loaded before it says a word, whether anybody still waits for it or not. So:
 //   · What is in a language the reader does not read is asked by his tap alone.
-//   · First come those known to have it, then those he uses, then those on the device that are well, then the likeliest.
+//   · First come those known to have it, then those he pinned, then those seen to carry a group he starred (carriers.ts), then
+//     those he uses, then those on the device that are well, then the likeliest.
 //   · With nothing found a page goes on through all of his languages. With something it goes so far, and then as slowly as
 //     what nobody waits for; with enough it is slow at once and ends there (pace.ts `enough`, `quietly`). The rest waits
 //     for one tap.
@@ -10,6 +11,7 @@
 //   · The section is left: nothing more begins, what runs is called off, and it goes on from there when he is back.
 // Nothing here asks. (How many at once the phone bears is asks.ts's to say, who is ill sourceHealth.ts's.)
 import { appAway, device, onStrain, strained, type Need } from './asks';
+import { carries } from './carriers';
 import { conn } from './conn';
 import type { EngineChapter, EngineSource } from './engine';
 import { langMatch, langTag, UNKNOWN } from './lang';
@@ -40,10 +42,10 @@ function used(): Map<string, number> { const of = libraryPort.all(); if (uses?.o
  *  (Of those nobody knows anything about, two in the first of his languages and then one in each other: a work may have got
  *  further in his second.) */
 export function inOrder<S extends Src & { name?: string }>(list: readonly S[], o: { langs?: readonly Lang[]; first?: readonly string[]; pinned?: readonly string[]; has?: (s: S) => boolean } = {}): S[] {
-  const langs = o.langs ?? readingLangs(), nth = (l: readonly string[] = []): ((s: S) => number) => { const m = new Map(l.map((id, i) => [id, i])); return (s) => m.get(s.id) ?? Infinity; }, first = nth(o.first), pins = nth(o.pinned ?? mangaPrefs().sources), use = used(), now = Date.now();
-  const rank = new Map(list.map((s, i) => [s, [first(s), o.has?.(s) ? 0 : 1, pins(s), -(use.get(s.id) ?? 0), didWell(s, now) ? 0 : 1, here(s) ? 0 : 1, 0, -Math.round(chance(s) * 5), i]]));
+  const langs = o.langs ?? readingLangs(), nth = (l: readonly string[] = []): ((s: S) => number) => { const m = new Map(l.map((id, i) => [id, i])); return (s) => m.get(s.id) ?? Infinity; }, first = nth(o.first), pins = nth(o.pinned ?? mangaPrefs().sources), use = used(), loved = carries(), now = Date.now();
+  const rank = new Map(list.map((s, i) => [s, [first(s), o.has?.(s) ? 0 : 1, pins(s), loved(s.id) ? 0 : 1, -(use.get(s.id) ?? 0), didWell(s, now) ? 0 : 1, here(s) ? 0 : 1, 0, -Math.round(chance(s) * 5), i]]));
   const by = (a: S, b: S): number => { const x = rank.get(a)!, y = rank.get(b)!; for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1; return 0; };
-  const met = new Map<string, number>(); for (const s of [...list].sort(by)) { const r = rank.get(s)!, l = langAt(s, langs), k = `${r.slice(0, 6).join()}|${l}`, n = met.get(k) ?? 0; met.set(k, n + 1); r[6] = l === Infinity ? l : (l === 1 ? Math.floor(n / 2) : n) + l / 100; } return [...list].sort(by);
+  const met = new Map<string, number>(); for (const s of [...list].sort(by)) { const r = rank.get(s)!, l = langAt(s, langs), k = `${r.slice(0, 7).join()}|${l}`, n = met.get(k) ?? 0; met.set(k, n + 1); r[7] = l === Infinity ? l : (l === 1 ? Math.floor(n / 2) : n) + l / 100; } return [...list].sort(by);
 }
 
 /* ---------- what nobody waits for ---------- */

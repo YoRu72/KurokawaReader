@@ -27,6 +27,8 @@ export interface WorkSets {
   auto?: boolean;
   /** What the chapter before was read in; and what he reads this work in, which a stand-in for one chapter does not change. */
   last?: { lang: Lang; groups: string[]; source: string }; home?: { lang: Lang; groups: string[]; source: string };
+  /** … which he took by hand, so that it goes before the groups he starred for every work. */
+  homeByHand?: boolean;
   /** The extension he chose by hand where nobody names a group; a group chosen later takes its place. */
   hand?: string;
   /** The languages the list shows; none: all of them. */
@@ -55,7 +57,7 @@ type Known = Pick<Work, 'key' | 'ids' | 'sourceRefs'>;
 const reading = (x: WorkSets['last']): WorkSets['last'] => (x && typeof x.lang === 'string' && typeof x.source === 'string' ? { lang: x.lang, groups: texts(x.groups) ?? [], source: x.source } : undefined);
 export function setsOf(w: Known): WorkSets {
   const all = read().w ?? {}; const k = keysOf(w).find((x) => all[x]); if (!k) return {}; const v = all[k], l = reading(v.last), home = reading(v.home) ?? l;
-  return { ...(texts(v.off) ? { off: texts(v.off) } : {}), ...(texts(v.first) ? { first: texts(v.first) } : {}), ...(v.view ? { view: cleanView(v.view) } : {}), ...(typeof v.auto === 'boolean' ? { auto: v.auto } : {}), ...(typeof v.raw === 'boolean' ? { raw: v.raw } : {}), ...(typeof v.lang === 'string' && v.lang ? { lang: v.lang } : {}), ...(EDITIONS.includes(v.edition as EditionId) ? { edition: v.edition } : {}), ...(l ? { last: l } : {}), ...(home ? { home } : {}), ...(typeof v.hand === 'string' && v.hand ? { hand: v.hand } : {}) };
+  return { ...(texts(v.off) ? { off: texts(v.off) } : {}), ...(texts(v.first) ? { first: texts(v.first) } : {}), ...(v.view ? { view: cleanView(v.view) } : {}), ...(typeof v.auto === 'boolean' ? { auto: v.auto } : {}), ...(typeof v.raw === 'boolean' ? { raw: v.raw } : {}), ...(typeof v.lang === 'string' && v.lang ? { lang: v.lang } : {}), ...(EDITIONS.includes(v.edition as EditionId) ? { edition: v.edition } : {}), ...(l ? { last: l } : {}), ...(home ? { home } : {}), ...(home && v.homeByHand === true ? { homeByHand: true } : {}), ...(typeof v.hand === 'string' && v.hand ? { hand: v.hand } : {}) };
 }
 export function editSets(w: Known, patch: Partial<WorkSets>): WorkSets {
   const s = read(); const all = (s.w ??= {}); const old = setsOf(w); for (const k of keysOf(w)) delete all[k];
@@ -65,7 +67,7 @@ export function editSets(w: Known, patch: Partial<WorkSets>): WorkSets {
 /** A chapter was read in this: kept as the one before the next, and as what he reads the work in when he chose it himself,
  *  when it is the first, or when the usual had none of the last three chapters (`lately`). */
 export function sawRead(w: Known, r: { lang: Lang; groups: readonly string[]; source: string }, o: { byHand?: boolean; lately?: readonly ChapterRow[] } = {}): WorkSets {
-  const now = { lang: r.lang, groups: [...r.groups], source: r.source }, home: Reading = homeAfter(setsOf(w).home, now, o); return editSets(w, { last: now, home: { lang: home.lang ?? r.lang, groups: [...home.groups], source: home.source ?? '' } });
+  const now = { lang: r.lang, groups: [...r.groups], source: r.source }, was = setsOf(w), home: Reading = homeAfter(was.home, now, o); return editSets(w, { last: now, homeByHand: o.byHand || (was.homeByHand && home === was.home) || undefined, home: { lang: home.lang ?? r.lang, groups: [...home.groups], source: home.source ?? '' } });
 }
 /** How the list is shown: as set for this work, else as set for every work. */
 export const viewOf = (w: Known): ListView => setsOf(w).view ?? cleanView(read().d);

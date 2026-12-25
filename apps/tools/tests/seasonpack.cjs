@@ -214,8 +214,8 @@ const xml = { apo: fs.readFileSync(path.join(FX, 'apothecary.xml'), 'utf8'), kur
   // ---------- groups typed in order of preference ----------
   const pr1 = P.planSeason(APO, apo, { prefer: ['erai', 'VARYG', 'ToonsHub'] });
   ok('prefer: «erai» first → Erai-raws for every episode, told as the 1st choice', pr1.primary.groupKey === 'ERAIRAWS' && pr1.entries.every((e) => e.release.groupKey === 'ERAIRAWS') && pr1.preferred.index === 0 && !pr1.preferred.unknown.length, pr1.preferred);
-  const pr2 = P.planSeason(APO, apo, { prefer: ['Nobody Subs', 'toons'] });
-  ok('prefer: an unknown name skipped and reported, «toons» (part of a name) → ToonsHub as the 2nd choice', pr2.primary.groupKey === 'TOONSHUB' && pr2.preferred.index === 1 && eqSet(pr2.preferred.unknown, ['Nobody Subs']), pr2.preferred);
+  const pr2 = P.planSeason(APO, apo, { prefer: ['Nobody Subs', 'toons hub'] });
+  ok('prefer: an unknown name skipped and reported, «toons hub» → ToonsHub as the 2nd choice', pr2.primary.groupKey === 'TOONSHUB' && pr2.preferred.index === 1 && eqSet(pr2.preferred.unknown, ['Nobody Subs']), pr2.preferred);
   const pr3 = P.planSeason(APO, apo, { prefer: ['AnoZu', 'Judas'] });
   ok('prefer: AnoZu first, its holes (1–3) from the 2nd choice Judas, flagged', pr3.primary.groupKey === 'ANOZU' && [1, 2, 3].every((n) => { const e = pr3.entries.find((x) => x.episode === n); return e.release.groupKey === 'JUDAS' && e.flags.includes('otherGroup'); }) && pr3.entries.filter((e) => e.episode > 3).every((e) => e.release.groupKey === 'ANOZU'), pr3.entries.map((e) => e.release.groupKey));
   const pr4 = P.planSeason(APO, apo, { prefer: ['Nobody Subs'] });

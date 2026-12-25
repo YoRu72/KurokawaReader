@@ -259,7 +259,7 @@ export interface Settings {
   episodeCache?: { mode: 'keep' | 'watched' | 'days'; days: number };
   /** another app's review of the picks before a range is added. */
   animeReview?: boolean;
-  /** Download season: the release groups typed in order of preference (any spelling; the smart pick tries them first). */
+  /** The release groups once typed in «Download a season», in order: what the favourite releases begin with until a profile has its own list (releases/favourites.ts). */
   seasonGroups?: string[];
   /** Blu-ray releases listed first, and picked by themselves when there is one (src/streams/bluray.ts). */
   bluRayFirst?: boolean;

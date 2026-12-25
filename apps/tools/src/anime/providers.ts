@@ -14,6 +14,7 @@ import { db } from '../db';
 import { addonFetch, request } from '../http';
 import { getSettings, updateSettings } from '../settings';
 import { parseFilename } from './anitomy';
+import { favouritesAhead, type AskedFor } from '../releases/ahead';
 import { isBluRay } from '../streams/bluray';
 import { idsOf, titlesOf, episodeArt, type Anime } from '../anilist';
 import { CryptoJS } from './cryptojs';
@@ -469,8 +470,10 @@ export function markPicks(rs: TorrentResult[], picks: Record<string, 'best' | 'a
   return any;
 }
 /** Results ordered the torrent-streaming app way: best releases, then accuracy, then the wanted resolution, then how good each
- *  looks (its tags and seeders); one nobody seeds after all that someone does (it would not stream) — the best-release list's best, which carries no count, still first. */
-export function rank(rs: TorrentResult[], want: string, bd = bluRayFirstOn()): TorrentResult[] {
+ *  looks (its tags and seeders); one nobody seeds after all that someone does (it would not stream) — the best-release list's best, which carries no count, still first. Ahead of them all the favourite groups, where they are as right as the others (releases/ahead.ts). */
+export function rank(rs: TorrentResult[], want: string, bd = bluRayFirstOn(), o?: AskedFor): TorrentResult[] { return favouritesAhead(byWorth(rs, want, bd), want, bd, o); }
+/** … without the favourites. */
+export function byWorth(rs: TorrentResult[], want: string, bd = bluRayFirstOn()): TorrentResult[] {
   const acc = { high: 2, medium: 1, low: 0 }; const res = (r: TorrentResult) => (want && r.resolution?.startsWith(want) ? 1 : 0);
   const sc = new Map(rs.map((r) => [r, releaseScore(r)]));
   const alive = (r: TorrentResult) => (r.seeders > 0 ? 1 : 0); const anyAlive = rs.some((r) => r.seeders > 0);

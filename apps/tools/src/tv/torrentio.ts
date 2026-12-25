@@ -7,6 +7,9 @@ import { getSettings } from '../settings';
 import { parseFilename } from '../anime/anitomy';
 import type { TorrentResult } from '../anime/providers';
 import type { TvKind } from './cinemeta';
+import { placeOf } from '../releases/favourites';
+import { favouritesFirst } from '../releases/groups';
+import { groupsOfRelease } from '../releases/ofTitle';
 import { releaseCached } from '../streams/cached';
 
 /** The sites it can read: their ids as its configuration string spells them (shown as «Torrent site N», never by name). */
@@ -75,5 +78,6 @@ export function bestOf(rs: TvRelease[], p = tvPrefs()): TvRelease | null {
   for (let i = wi + 1; !cands.length && i < order.length; i++) cands = pool.filter((r) => r.resolution === order[i]);
   if (!cands.length) cands = pool;
   const by = p.lookup === 'size' ? (a: TvRelease, b: TvRelease) => a.size - b.size : p.lookup === 'seeders' ? (a: TvRelease, b: TvRelease) => b.seeders - a.seeders : (a: TvRelease, b: TvRelease) => Number(!!b.cached) - Number(!!a.cached) || b.seeders - a.seeders;
-  return [...cands].sort(by)[0];
+  // (Among these a favourite group's first; none that must be fetched while another is ready on a service.)
+  const place = placeOf('anime'), sorted = [...cands].sort(by), ready = !!sorted[0]?.cached; return favouritesFirst(sorted, (r) => place(groupsOfRelease({ filename: r.file, title: r.title, group: r.group })), (r) => !ready || !!r.cached)[0];
 }

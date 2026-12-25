@@ -17,6 +17,7 @@ import type { StreamItem } from './parse';
 import { canPlayExternally } from '../views/player';
 import { markDead, shortIsStub, STUB_TTL_MS, PREFLIGHT_STUB_TTL_MS } from './dead';
 import { runtimeMinutes } from './score';
+import { rightFor } from './favoured';
 import { onStreamStarted } from './hooks';
 import { lastLinkKey, pickPrefs, isEffectivelyEnabled, effectivePrefs, pickStream, lastLink, saveLastLink, dropLastLink, saveBinge, bingeOf, fallbackActive, FallbackRun, nextCandidate, UNLIMITED, HARD_TIMEOUT_MS, type PickCtx, type PickPrefs } from './pick';
 
@@ -109,7 +110,7 @@ const isStub = async (s: StreamItem): Promise<boolean> => { if (!s.url) return f
 const audioLangs = async (): Promise<string[]> => { try { return ((await import('../player/prefs')).getPrefs().audioLangs ?? []).map((x) => x.slice(0, 2).toLowerCase()); } catch { return []; } };
 /** What the best pick knows of the title: its kind, release date and length. */
 const titleFacts = (w: WatchTarget) => { const x = w.target; return x.kind === 'title' ? { kind: x.type, released: x.released, runtime: runtimeMinutes(x.runtime) } : { kind: 'series' as const }; };
-const ctxOf = (w: WatchTarget, prefs: PickPrefs, langs: string[] = []): PickCtx => ({ prefs, torrents: torrentsHere(), binge: bingeOf(w.parentId), season: w.season, episode: w.episode, titles: [w.title], stub: isStub, score: { ...titleFacts(w), langs }, ...(w.next ? { nextEpisode: true } : {}) });
+const ctxOf = (w: WatchTarget, prefs: PickPrefs, langs: string[] = []): PickCtx => ({ prefs, torrents: torrentsHere(), binge: bingeOf(w.parentId), season: w.season, episode: w.episode, titles: [w.title], stub: isStub, score: { ...titleFacts(w), langs, ...rightFor(w.target) }, ...(w.next ? { nextEpisode: true } : {}) });
 
 /** One stream started: kept as the last link and the release group; a picked one with failover when that is on. */
 export async function play(w: WatchTarget, s: StreamItem, prefs: PickPrefs = pickPrefs(), o: { auto: boolean; session: Session | null; run?: FallbackRun }): Promise<void> {

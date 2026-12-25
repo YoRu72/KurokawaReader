@@ -11,6 +11,7 @@ import { t, localDigits } from '../i18n';
 import { updateSettings, getSettings } from '../settings';
 import { PROVIDERS, QUALITY_OUT, tvPrefs, type TvPrefs } from '../tv/torrentio';
 import { follows } from '../tv/library';
+import { favouritesRow } from './favouritesSheet';
 import { tvKeysRows } from './tvKeys';
 
 const LANGS: [string, string][] = [['', '—'], ['english', 'English'], ['arabic', 'العربية'], ['japanese', '日本語'], ['korean', '한국어'], ['chinese', '中文'], ['french', 'Français'], ['german', 'Deutsch'], ['spanish', 'Español'], ['latino', 'Latino'], ['portuguese', 'Português'], ['italian', 'Italiano'], ['russian', 'Русский'], ['turkish', 'Türkçe'], ['hindi', 'हिन्दी']];
@@ -29,6 +30,7 @@ export function tvSettingsCard(rerender: () => void): HTMLElement {
   return h('section', { class: 'card', id: 'tv' }, h('h3', null, t('navTv')), h('p', { class: 'hint' }, t('tvSettingsHint')),
     row(t('animeQuality'), pickButton(t('animeQuality'), [['', t('allQualities')], ['2160', '2160p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p']], p.quality, (v) => set({ quality: v as '' }), t('close'))),
     row(t('animeLookup'), pickButton(t('animeLookup'), [['quality', t('lookupQuality')], ['size', t('lookupSize')], ['seeders', t('lookupSeeders')]], p.lookup, (v) => set({ lookup: v as 'quality' }), t('close'))),
+    favouritesRow(),
     h('span', { class: 'label' }, t('tvProviders')), multi(PROVIDERS.map(([v], i): [string, string] => [v, t('tvSiteN', { n: localDigits(i + 1) })]), p.providers, (v) => set({ providers: v.length ? v : ['yts'] })),
     row(t('tvSort'), pickButton(t('tvSort'), [['qualitysize', t('tvSortQualitySize')], ['quality', t('tvSortQuality')], ['seeders', t('sortSeeds')], ['size', t('sortSize')]], p.sort, (v) => set({ sort: v as 'quality' }), t('close'))),
     h('span', { class: 'label' }, t('tvLeaveOut')), multi(QUALITY_OUT, p.qualityOut, (v) => set({ qualityOut: v })),

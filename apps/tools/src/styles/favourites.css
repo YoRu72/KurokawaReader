@@ -1,0 +1,32 @@
+/* The star of a release group (ui/favStar.ts), and the list of the favourites (views/favouritesSheet.ts). */
+.fav-star { flex: none; color: var(--md-on-surface-variant); }
+/* (The group a row's star is of, its first tag: in the star's colour while it is a favourite.) */
+.rel-tag.fav-tag { max-width: 100%; box-sizing: border-box; color: var(--md-on-surface); overflow-wrap: anywhere; } .rel-tag.fav-tag.on { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+html:not(.pc) .fav-star { width: 48px; height: 48px; }
+.fav-star svg { width: 22px; height: 22px; transition: fill .15s; }
+/* (A phone's release rows: the star over the row's other button, so that the name keeps its width.) */
+.fav-acts { flex: none; display: flex; align-items: center; gap: var(--tap-gap, 8px); } html:not(.pc) .fav-acts { flex-direction: column; gap: 0; } :root:root .fav-acts > .icon-btn + .icon-btn { margin: 0; }
+/* (On: in the app's own colour, filled, so that it is told from the others by its shape too.) */
+.fav-star[aria-pressed='true'] { color: var(--md-primary); } .fav-star[aria-pressed='true'] { background: none; } @media (hover: hover) { .fav-star[aria-pressed='true']:hover { background: color-mix(in srgb, var(--md-primary) 12%, transparent); } } .fav-star[aria-pressed='true'] svg { fill: currentColor; }
+:is(.mw-up-top, .mr-way-top) > .icon-btn.fav-star { margin-inline-end: 0; }
+.fav-line { display: flex; align-items: center; gap: 4px; } .fav-line > :first-child { flex: 1; min-width: 0; }
+
+.fav-sheet .fav-hint { margin: 0 0 12px; color: var(--md-on-surface-variant); font-size: 14px; line-height: 1.5; }
+.fav-list { display: flex; flex-direction: column; gap: 6px; }
+.fav-row { display: flex; align-items: center; gap: 4px; min-height: 60px; border-radius: 16px; background: var(--md-surface-container-high); }
+.fav-row .icon-btn { flex: none; } html:not(.pc) .fav-row .icon-btn { width: 48px; height: 48px; }
+/* (On a phone a row is dragged; the arrows are there for the keyboard, and for whoever hears the screen.) */
+html:not(.pc) .fav-row > :is(.ro-up, .ro-down):not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); }
+.fav-name { flex: 1; min-width: 0; min-height: 56px; padding: 6px 4px; display: grid; align-content: center; justify-items: start; gap: 2px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.fav-name b { max-width: 100%; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; } .fav-name small { display: inline-flex; align-items: center; gap: 4px; color: var(--md-on-surface-variant); font-size: 13px; } .fav-name small svg { width: 16px; height: 16px; }
+.fav-name:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.fav-add { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; } .fav-add input { flex: 1 1 180px; min-width: 0; min-height: 48px; } .fav-add .btn { min-height: 48px; }
+.fav-none { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px 8px 8px; text-align: center; color: var(--md-on-surface-variant); } .fav-none[hidden] { display: none; }
+.fav-none > svg { width: 40px; height: 40px; } .fav-none h4 { margin: 4px 0 0; font-size: 17px; color: var(--md-on-surface); } .fav-none p { margin: 0; max-width: 46ch; line-height: 1.5; }
+/* (What is asked for is in the app's language; what is typed runs as it does.) */
+[dir='rtl'] .fav-add input[dir='auto']:placeholder-shown { direction: rtl; text-align: right; }
+
+/* The row of Settings that leads to it, as Manga's own. */
+button.fav-set { width: 100%; min-height: 56px; border: 0; color: inherit; font: inherit; text-align: start; cursor: pointer; display: flex; align-items: center; justify-content: flex-start; gap: 14px; } :where(button.fav-set) { background: none; }
+.fav-set > svg { flex: none; width: 22px; height: 22px; color: var(--md-on-surface-variant); } .fav-set > svg:last-child { width: 18px; height: 18px; } [dir='rtl'] .fav-set > svg:last-child { transform: scaleX(-1); }
+.fav-set > .grow { flex: 1; min-width: 0; display: grid; gap: 2px; } .fav-set:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }

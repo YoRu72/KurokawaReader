@@ -21,7 +21,7 @@ const STUBS = {
   'anime/library': `export const list = async () => [];`,
   siteFault: `export const siteFault = async (_r, _u, other) => new Error(other);`,
 };
-const REAL = /^(anime\/(info\/.*|providers|anitomy|rateQueue|arTitles\.json)|util\/arNorm|tv\/tmdb|downloads\/(layoutRuntime|layout)|views\/anime|streams\/(bluray|batch))$/;
+const REAL = /^(releases\/(ahead|favourites|groups|ofTitle)|anime\/(info\/.*|providers|anitomy|rateQueue|arTitles\.json)|util\/arNorm|tv\/tmdb|downloads\/(layoutRuntime|layout)|views\/anime|streams\/(bluray|batch))$/;
 const plugin = { name: 'stubs', setup(b) {
   // (A module neither under test nor listed answers every name with a thing that does nothing.)
   b.onResolve({ filter: /^\.\.?\// }, (a) => { const rel = path.relative(SRC, path.resolve(a.resolveDir, a.path)).replace(/\\/g, '/').replace(/\.ts$/, ''); return STUBS[rel] !== undefined ? { path: rel, namespace: 'stub' } : REAL.test(rel) || a.kind === 'entry-point' ? undefined : { path: rel, namespace: 'none' }; });

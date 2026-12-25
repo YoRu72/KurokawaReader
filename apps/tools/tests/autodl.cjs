@@ -20,7 +20,7 @@ const STUBS = {
   i18n: `export const t = (k, v) => k + (v ? JSON.stringify(v) : '');`,
   settings: `export const getSettings = () => ({ addons: ['debrid'] }); export const updateSettings = () => {};`,
   'debrid/transfers': `export const sendToDebrid = async () => ({ kind: 'cloud', name: 'x' });`, 'views/pickFiles': `export const torrentFiles = async () => null;`,
-  'anime/providers': `export const magnetOf = (r) => 'magnet:?xt=urn:btih:' + r.hash; export const buildQuery = async () => ({}); export const searchAll = async () => []; export const rank = (x) => x;`,
+  'anime/providers': `export const magnetOf = (r) => 'magnet:?xt=urn:btih:' + r.hash; export const buildQuery = async () => ({}); export const searchAll = async () => []; export const rank = (x) => x; export const byWorth = (x) => x; export const bluRayFirstOn = () => false;`,
   anilist: `export const titlesOf = () => [];`, http: `export const request = async () => { throw new Error('no network in tests'); };`,
   'downloads/layoutRuntime': `export const dirForMeta = async () => '/dl/Show';`,
   'tv/torrentio': `export const tvPrefs = () => ({ quality: '1080', debrid: true });`,

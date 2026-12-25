@@ -7,6 +7,7 @@
 import { getSettings } from '../settings';
 import { layoutNow } from '../downloads/layoutRuntime';
 import { APP_FOLDER, joinPath, safeName, showFolder, type Taken } from '../downloads/layout';
+import { favouriteNames } from '../releases/favourites';
 import { setItemWithRecovery } from '../storage/recovery';
 import type { ChapterTable } from './chapters';
 import { jobsNative, type JobEvent, type JobOptions, type MangaJob } from './jobsNative';
@@ -123,7 +124,7 @@ export const nameOf = (w: Work): string => (w.titles.find((x) => x.kind === 'mai
  *  reader's languages and sources. */
 export function habitOf(w: Work): Taste {
   const c = choicesFor(w), p = mangaPrefs(), s = setsOf(w);
-  return { ...(c.lang ? { lang: c.lang } : {}), languages: readingLangs(p), ...(s.edition ? { edition: s.edition } : {}), ...(adultOn() && prefersUncensored() ? { uncensored: true } : {}), ...(c.preferredGroups?.length ? { groups: c.preferredGroups } : {}), ...(s.hand ? { chosen: [{ source: s.hand }] } : {}), ...(s.home ? { home: s.home } : {}), ...(s.last ? { before: s.last } : {}), ...(s.first ? { first: s.first } : {}), sources: p.sources };
+  return { ...(c.lang ? { lang: c.lang } : {}), languages: readingLangs(p), ...(s.edition ? { edition: s.edition } : {}), ...(adultOn() && prefersUncensored() ? { uncensored: true } : {}), ...(c.preferredGroups?.length ? { groups: c.preferredGroups } : {}), ...(s.hand ? { chosen: [{ source: s.hand }] } : {}), ...(s.home ? { home: s.home } : {}), ...(s.homeByHand ? { homeByHand: true } : {}), favourites: favouriteNames('manga'), ...(s.last ? { before: s.last } : {}), ...(s.first ? { first: s.first } : {}), sources: p.sources };
 }
 /** (Every way to read a chapter, worked out once: a long series is asked about several times over.) */
 const ways = new WeakMap<ChapterRow, Choice[]>(); const waysOf = (r: ChapterRow): Choice[] => { let v = ways.get(r); if (!v) ways.set(r, v = choicesOf(r)); return v; };

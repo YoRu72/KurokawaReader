@@ -8,6 +8,7 @@ import { getEngine, isVideo, platformEngineProblem, retryPlatformEngine } from '
 import type { Task } from '../engine/types';
 import type { Anime } from '../anilist';
 import { getSettings } from '../settings';
+import { asFavoured } from '../releases/ahead';
 import { buildQuery, searchAll, magnetOf, markPicks, type TorrentResult } from './providers';
 import { pickFor, fitsFor, ruleOf, downloadedEpisodes, numbersOf } from './auto';
 import { parseFilename } from './anitomy';
@@ -22,20 +23,23 @@ import { fileComplete } from '../player/source';
 export async function findBest(a: Anime, ep: number): Promise<TorrentResult | null> {
   // (The releases recommended for the show, if they are known by the time the sources have answered: never waited for.)
   let picks: Record<string, 'best' | 'alt'> | null = null; void import('./info/index').then((I) => I.picksOf(a.id)).then((x) => { picks = x; }).catch(() => undefined);
-  const good = (all: TorrentResult[]) => { markPicks(all, picks); const b = bestRelease(a, ep, all); return !!b && b.seeders >= 5 && (b.accuracy === 'high' || b.type === 'best'); };
+  // (Whether there is enough is asked of the pick as it is without a star: a favourite few people share would have every slow
+  //  source waited for. One that is there by then is still the one taken.)
+  const good = (all: TorrentResult[]) => { markPicks(all, picks); const b = bestRelease(a, ep, all, false); return !!b && b.seeders >= 5 && (b.accuracy === 'high' || b.type === 'best'); };
   const all = await searchAll(await buildQuery(a, ep), () => undefined, { enough: good, grace: 2500 }); markPicks(all, picks); return bestRelease(a, ep, all);
 }
-export function bestRelease(a: Anime, ep: number, rs: TorrentResult[]): TorrentResult | null {
+export function bestRelease(a: Anime, ep: number, rs: TorrentResult[], stars = true): TorrentResult | null {
   const r = ruleOf(a.id); const q = getSettings().animeQuality;
-  const base = { ...(r ? { resolution: r.resolution, group: r.group, dub: r.dub, require: r.require, avoid: r.avoid } : { resolution: q, group: '', dub: 'any' as const, require: '', avoid: '' }), ...numbersOf(a) };
+  const base = { ...(r ? { resolution: r.resolution, group: r.group, dub: r.dub, require: r.require, avoid: r.avoid } : { resolution: q, group: '', dub: 'any' as const, require: '', avoid: '' }), ...numbersOf(a), stars };
   const any = { ...base, group: '', resolution: '' };
-  const pick = pickFor(rs, ep, base) ?? pickFor(rs, ep, { ...base, group: '' }) ?? pickFor(rs, ep, any) ?? pickFor(rs, ep, any, true);
+  const own = pickFor(rs, ep, base), pick = own ?? pickFor(rs, ep, { ...base, group: '' }) ?? pickFor(rs, ep, any) ?? pickFor(rs, ep, any, true);
   if (!pick) return null;
   // (Among the releases as good as the pick, the lookup preference decides: the torrent-streaming app's quality | size | seeders.)
   const pref = getSettings().animeLookup ?? 'quality';
   if (pref === 'quality') return pick;
   // (Only among releases of this very episode: the largest or best seeded one may be another's.)
-  const same = fitsFor(rs, ep, any).filter((x) => (x.resolution ?? parseFilename(x.title).resolution) === (pick.resolution ?? parseFilename(pick.title).resolution));
+  // (… and none of them takes the place of the group this show's own rule names, or of a favourite's.)
+  const like = fitsFor(rs, ep, own ? { ...any, group: base.group } : any), same = (stars ? asFavoured(like, pick) : like).filter((x) => (x.resolution ?? parseFilename(x.title).resolution) === (pick.resolution ?? parseFilename(pick.title).resolution));
   if (!same.length) return pick;
   return [...same].sort((x, y) => (pref === 'size' ? x.size - y.size : y.seeders - x.seeders))[0];
 }

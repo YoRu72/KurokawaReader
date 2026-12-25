@@ -21,6 +21,8 @@ import { episodePic } from '../ui/discover';
 import { gather } from '../ui/gather';
 import type { Anime, AlEntry } from '../anilist';
 import { fmtUntil, titleOf, itemOf, fmtFormat, statusName, tickCountdowns, malOn } from './anime';
+import { groupsOfRelease } from '../releases/ofTitle';
+import { favStar, favTag, withStar } from '../ui/favStar';
 import { buildQuery, searchAll, rank, bluRayFirstOn, releaseTags, markPicks, providers, servesStreams, syncBuiltins, magnetOf, type TorrentResult, type ProviderEntry } from '../anime/providers';
 import { parseFilename, matchesEpisode } from '../anime/anitomy';
 import { ruleOf, saveRule, dropRule, downloadRange, fillersOf, checkRules, startAuto, type AutoRule } from '../anime/auto';
@@ -658,7 +660,7 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   const resetChips = () => { onlySrc = ''; for (const p of ps) states.set(p.id, { state: 'loading', items: [] }); status.replaceChildren(...ps.map((p) => h('span', { class: 'chip small busy', dataset: { id: p.id } }, h('span', { class: 'spinner tiny' }), p.name))); };
   const list = h('div', { class: 'torrent-list stream-list' });
   const [{ streamGroup, batchGroup, sourceLine, releaseLine }, { bdChip, bdEmpty }] = await Promise.all([import('./streamList'), import('./bdChip')]);
-  const [{ isBatch }, { seasonFits }, { showRefOf }] = await Promise.all([import('../streams/batch'), import('../anime/anitomy'), import('../anime/epState')]); const season = showRefOf(a, []).season;
+  const [{ isBatch }, { seasonFits }, { showRefOf }] = await Promise.all([import('../streams/batch'), import('../anime/anitomy'), import('../anime/epState')]); const season = showRefOf(a, []).season, titles = al.titlesOf(a);
   const BD = await import('../streams/bluray'); let bd = BD.bdOnly('anime');
   const want = getSettings().animeQuality;
   const filterOn = h('label', { class: 'switch-row small' }, h('span', { class: 'grow' }, t('animeOnlyMatching')), h('input', { type: 'checkbox', checked: true, onchange: () => redraw() }));
@@ -683,12 +685,12 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   sh.body.append(...line.els, list);
   let all: TorrentResult[] = [];
   const row = (r: TorrentResult) => {
-    const p = parseFilename(r.title); const group = p.group ?? r.group; // (Said below only where the name above does not hold it.)
-    const bits = [r.resolution ?? p.resolution ?? '', r.size ? formatBytes(r.size) : '', `\u2066↑${localDigits(r.seeders)}\u2069`, r.type === 'best' ? t('animeBest') : r.type === 'batch' || p.batch ? t('animeBatch') : '', group && !r.title.includes(group) ? group : '', r.provider].filter(Boolean).join(' · ');
+    const p = parseFilename(r.title); const group = p.group ?? r.group, tag = favTag('anime', groupsOfRelease(r)); // (Said below only where neither the first tag nor the name above has it.)
+    const bits = [r.resolution ?? p.resolution ?? '', r.size ? formatBytes(r.size) : '', `\u2066↑${localDigits(r.seeders)}\u2069`, r.type === 'best' ? t('animeBest') : r.type === 'batch' || p.batch ? t('animeBatch') : '', group && !tag && !r.title.includes(group) ? group : '', r.provider].filter(Boolean).join(' · ');
     const tags = releaseTags(r, t('relBestTag'), { best: t('relPick'), alt: t('relPickAlt') }).filter((x) => x.id !== 'res' && x.id !== 'match');
-    const main = h('button', { type: 'button', class: `result-row acc-${r.accuracy}` + (r.type === 'best' ? ' best' : ''), onclick: () => void add(r) }, icon(mode === 'stream' ? 'play' : r.url ? 'link' : 'magnet'), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, r.title), tags.length ? h('span', { class: 'rel-tags', dir: 'ltr' }, ...tags.map((x) => h('span', { class: 'rel-tag' + (x.good ? ' good' : '') + ` t-${x.id}` }, x.label))) : null, releaseLine(bits)));
-    if (r.url || !canPick()) return main;
-    return h('div', { class: 'result-wrap' }, main, h('button', { type: 'button', class: 'icon-btn result-files', title: t('pickFilesTitle'), 'aria-label': t('pickFilesTitle'), onclick: () => void add(r, true) }, icon('list')));
+    const main = h('button', { type: 'button', class: `result-row acc-${r.accuracy}` + (r.type === 'best' ? ' best' : ''), onclick: () => void add(r) }, icon(mode === 'stream' ? 'play' : r.url ? 'link' : 'magnet'), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, r.title), tag || tags.length ? h('span', { class: 'rel-tags', dir: 'ltr' }, tag, ...tags.map((x) => h('span', { class: 'rel-tag' + (x.good ? ' good' : '') + ` t-${x.id}` }, x.label))) : null, releaseLine(bits)));
+    const star = favStar('anime', groupsOfRelease(r)), files = !r.url && canPick(); if (!files && !star) return main;
+    return h('div', { class: 'result-wrap' }, main, withStar(star, !files ? null : h('button', { type: 'button', class: 'icon-btn result-files', title: t('pickFilesTitle'), 'aria-label': t('pickFilesTitle'), onclick: () => void add(r, true) }, icon('list'))));
   };
   /** The batches holding the episode to watch, first in the list: what the sources gave for the episode, and what they
    *  give when asked for the whole show (`packs` — an episode's search alone brings few). */
@@ -711,13 +713,13 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
     // (`any`: the batches' own group, chosen already: only the quality and Blu-ray choices apply.)
     // (Another season's episode of this number — «2nd Season - 05» for the first season's fifth — after those of this one.)
     const ours = (x: TorrentResult[]) => { const fit = new Set(x.filter((r) => r.accuracy === 'high' || seasonFits(parseFilename(r.title), season))); return fit.size === x.length ? x : [...x.filter((r) => fit.has(r)), ...x.filter((r) => !fit.has(r))]; };
-    const order = (rs: TorrentResult[], any = false) => { const x = ours(rank(rs.filter(any ? (r) => quality(r) && (!bd || BD.isBluRay(r.title)) : keep), want)); return sort === 'seeds' ? bdFirst([...x].sort((p, q) => q.seeders - p.seeders)) : sort === 'size' ? bdFirst([...x].sort((p, q) => q.size - p.size)) : x; };
+    const order = (rs: TorrentResult[], any = false) => { const x = ours(rank(rs.filter(any ? (r) => quality(r) && (!bd || BD.isBluRay(r.title)) : keep), want, undefined, { one: !!episode && !any, titles })); return sort === 'seeds' ? bdFirst([...x].sort((p, q) => q.seeders - p.seeders)) : sort === 'size' ? bdFirst([...x].sort((p, q) => q.size - p.size)) : x; };
     status.querySelectorAll<HTMLElement>('.chip[data-id]').forEach((c) => c.classList.toggle('on', c.dataset.id === onlySrc));
     const shownPs = provs.filter((p) => !onlySrc || p.id === onlySrc);
     // (Counted, and «none» said, over the sources shown: one source picked with no Blu-ray says so too.)
     const pool = shownPs.flatMap((p) => states.get(p.id)?.items ?? []); const bdN = pool.filter((r) => keepBut(r) && BD.isBluRay(r.title)).length;
     bdBox.replaceChildren(...(all.length ? [bdChip(bd, bdN, () => { bd = !bd; BD.setBdOnly('anime', bd); redraw(); })] : []));
-    const best = ours(rank(shownPs.flatMap((p) => states.get(p.id)?.items ?? []).filter(keep), want))[0];
+    const best = ours(rank(shownPs.flatMap((p) => states.get(p.id)?.items ?? []).filter(keep), want, undefined, { one: !!episode, titles }))[0];
     const groups = shownPs.map((p) => { const st = states.get(p.id) ?? { state: 'loading' as const, items: [] }; const rs = order(st.items); return streamGroup({ id: p.id, name: p.name, state: st.state, error: st.error, site: st.site, onSite: () => void run(nameIn.value.trim(), true), count: rs.length, rows: rs.slice(0, 60).map(row) }); });
     const had = new Set<string>(); const top = mode === 'stream' && episode ? order(shownPs.flatMap((p) => [...(states.get(p.id)?.items ?? []), ...(packs.get(p.id) ?? [])]).filter((r) => { const k = r.hash || r.url || r.link; return holdsIt(r) && !had.has(k) && !!had.add(k); }), true) : [];
     list.replaceChildren(...(top.length ? [batchGroup(top.map(row), allPacks, () => { allPacks = true; redraw(); })] : []), ...(best ? [streamGroup({ id: 'best', name: t('animeBest'), state: 'done', count: 1, rows: [row(best)], cls: 'stream-best' })] : []), ...groups);
@@ -914,7 +916,7 @@ async function reviewRange(sh: ReturnType<typeof openSheet>, log: HTMLElement, a
     const el = h('div', { class: 'range-row review s-' + (it.state === 'pick' ? (it.clear ? 'added' : 'unsure') : it.state) },
       h('b', null, localDigits(it.ep)),
       h('span', { class: 'grow' }, h('span', { dir: 'auto' }, it.pick ? it.pick.title : t(it.state === 'have' ? 'downloaded' : it.state === 'filler' ? 'filler' : 'autoNone')), it.pick ? h('small', { class: 'src' }, `${label(it.pick)}${it.clear ? '' : ` · ${t('reviewUnsure')}`}`) : null),
-      it.options.length > 1 ? h('button', { type: 'button', class: 'btn text small', onclick: () => { const s2 = openSheet(`${t('episodeN', { n: it.ep })}`, t('close'), { stack: true }); s2.body.append(...it.options.map((r) => h('button', { type: 'button', class: 'result-row' + (r === it.pick ? ' best' : ''), onclick: () => { it.pick = r; it.clear = true; s2.close(); const nel = draw(it); rowOf.get(it.ep)?.replaceWith(nel); rowOf.set(it.ep, nel); } }, icon('magnet'), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, r.title), h('small', { class: 'src' }, label(r)))))); } }, t('reviewChange')) : null);
+      it.options.length > 1 ? h('button', { type: 'button', class: 'btn text small', onclick: () => { const s2 = openSheet(`${t('episodeN', { n: it.ep })}`, t('close'), { stack: true }); s2.body.append(...it.options.map((r) => h('div', { class: 'result-wrap' }, h('button', { type: 'button', class: 'result-row' + (r === it.pick ? ' best' : ''), onclick: () => { it.pick = r; it.clear = true; s2.close(); const nel = draw(it); rowOf.get(it.ep)?.replaceWith(nel); rowOf.set(it.ep, nel); } }, icon('magnet'), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, r.title), h('small', { class: 'src' }, label(r)))), favStar('anime', groupsOfRelease(r))))); } }, t('reviewChange')) : null);
     return el;
   };
   log.replaceChildren(h('p', { class: 'hint' }, t('reviewFinding')));

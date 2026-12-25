@@ -2,6 +2,7 @@
 // another one is taken in place, the page stays.
 import { formatDateShort, t } from '../../i18n';
 import { h, icon } from '../../ui/dom';
+import { favStar } from '../../ui/favStar';
 import { langMatch, langTag } from '../../manga/lang';
 import type { Face } from '../../manga/readTable';
 import type { Choice } from '../../manga/releases';
@@ -125,7 +126,7 @@ export class WaysList {
     return h('div', { class: `mr-way ${on ? 'on' : ''}` }, h('div', { class: 'mr-way-top' },
       one ? h('button', { type: 'button', class: 'mr-way-main', 'data-at': `u${u.key}`, 'aria-pressed': String(on), disabled: u.access === 'locked', onclick: () => this.o.pick(u.spots[0].choice, u.spots[0].sourceId) }, face(first, 'big'), words, end(u.spots[0]))
         : h('button', { type: 'button', class: 'mr-way-main', 'data-at': `u${u.key}`, 'aria-expanded': String(open), onclick: () => { this.opened.set(u.key, !open); this.draw(); } }, words, icon('chevronDown')),
-      u.access === 'open' ? btn('images', t('pkOpenOf', { x: iso(who) }), () => this.o.peek(here.choice, here.sourceId)) : null),
+      favStar('manga', u.groups), u.access === 'open' ? btn('images', t('pkOpenOf', { x: iso(who) }), () => this.o.peek(here.choice, here.sourceId)) : null),
       open ? h('div', { class: 'mr-way-at', role: 'group', 'aria-label': t('mrFrom') }, ...u.spots.map((s) => { const f = face1(s), is = on && !now!.file && now!.sourceId === s.sourceId; return h('button', { type: 'button', class: 'mr-way-one', 'data-at': `s${u.key}|${s.sourceId}`, 'aria-pressed': String(is), disabled: s.choice.access === 'locked', onclick: () => this.o.pick(s.choice, s.sourceId) }, face(f), h('span', { dir: 'auto' }, f.name), end(s)); })) : null);
   }
 }

@@ -12,8 +12,10 @@
 // day it is looked whether there are more.
 import { factsAge, listAge, noneAge } from './ages';
 import { device, mayAskNow, notWaiting, quietly, takes, type Need } from './asks';
+import { noteCarriers } from './carriers';
 import { buildChapters, oneshot, type ChapterTable, type ChaptersIn, type Outline, type SourceList } from './chapters';
 import { EngineError, mangaEngine, type EngineChapter, type EngineErrorKind, type EngineManga, type EngineSource, type MangaEngine } from './engine';
+import { onFavourites } from '../releases/favourites';
 import { sourceFacts } from './facts';
 import { leaveOn, takeUp } from './askOn';
 import { FeedPool } from './feedLater';
@@ -113,7 +115,7 @@ export class ChapterFeed {
     // (Every extension of a site goes on after one pass, from wherever its page was opened.)
     this.offPassed = onPassed((stands) => { for (const s of [...this.all.values()]) { const x = this.extra.get(s.id); if (x?.why === 'needs-page' && (stands(s.home) || stands(x.page ?? ''))) this.again(s.id); } });
   }
-  private offPassed: () => void;
+  private offPassed: () => void; /** (A group starred now: who has it here is known at once.) */ private offStars = onFavourites(() => noteCarriers(this.table.rows));
   /** Those above the page it was begun for, the last one in front. */ private above: FeedOpts[] = [];
   private there = (): boolean => [this.o, ...this.above].some((o) => o.there?.() ?? true);
   private get need(): Need { return (this.above.at(-1) ?? this.o).need?.() ?? 1; }
@@ -349,7 +351,7 @@ export class ChapterFeed {
   drop(id: string): void { for (const l of this.of(id)) this.lists.delete(listKey(l)); this.proved.delete(id); this.state.set(id, 'none'); this.none[id] = Date.now(); this.relink(); this.later(); void this.save(); }
   /** One entry of an extension is another work (he said so, and it is remembered: library.ts splitWorks). */
   dropEntry(id: string, url: string): void { this.lists.delete(`${id}|${url}`); this.proved.delete(id); if (!this.has(id)) { this.state.set(id, 'none'); this.none[id] = Date.now(); } this.relink(); this.later(0); void this.save(); }
-  stop(): void { if (this.news && !this.stopper.signal.aborted) void this.save(); this.stopper.abort(); this.halt.abort(); this.round.end(); standing.delete(this); notWaiting(this.pump); this.offPassed(); this.building?.abort(); clearTimeout(this.timer); clearTimeout(this.saying); this.pool.end(); }
+  stop(): void { if (this.news && !this.stopper.signal.aborted) void this.save(); this.stopper.abort(); this.halt.abort(); this.round.end(); standing.delete(this); notWaiting(this.pump); this.offPassed(); this.offStars(); this.building?.abort(); clearTimeout(this.timer); clearTimeout(this.saying); this.pool.end(); }
 
   private sure = (id: string): boolean => this.has(id) || this.work.sourceRefs.some((r) => r.sourceId === id);
   private pump = (): void => {
@@ -469,7 +471,7 @@ export class ChapterFeed {
     if (this.making) { this.more = true; return; } const c = (this.building = new AbortController()); const used = this.used(), lists = listsShown(this.work, used); if (used.length && !lists.length) { this.leave(); return; }
     const input: ChaptersIn = { lists, outline: this.outline, resets: this.work.resetsPerVolume, oneshot: oneshot(this.work), languages: readingLangs(), origin: rawLang(this.work), parts: this.parts };
     this.making = true; const from = performance.now(), t = input.lists.length ? await this.pool.tableOf(input, c.signal, opens) : buildChapters(input); this.making = false; if (!t || c.signal.aborted) return;
-    this.took = performance.now() - from; if (this.more) { this.more = false; if (this.done) { await this.build(); return; } this.later(); } this.table = t; this.opening = opens; this.tell(); this.opening = false;
+    this.took = performance.now() - from; if (this.more) { this.more = false; if (this.done) { await this.build(); return; } this.later(); } this.table = t; noteCarriers(t.rows); this.opening = opens; this.tell(); this.opening = false;
   }
   /** Something told that this work is never shown, a chapter's name for one: nothing more is asked, and what was kept of its chapters goes. (Whoever
    *  listens asks policy.ts of the work, and is told that it is not there.) */

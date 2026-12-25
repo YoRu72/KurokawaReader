@@ -9,8 +9,9 @@ import { toast } from '../ui/dom';
 import { t } from '../i18n';
 import * as al from '../anilist';
 import { request } from '../http';
-import { buildQuery, searchAll, rank, magnetOf, type TorrentResult } from './providers';
-import { parseFilename, matchesEpisode, seasonFits, similar, subFit } from './anitomy';
+import { favouritesAhead } from '../releases/ahead';
+import { buildQuery, searchAll, rank, byWorth, bluRayFirstOn, magnetOf, type TorrentResult } from './providers';
+import { parseFilename, matchesEpisode, seasonFits, similar, subFit, readFit } from './anitomy';
 import { showRefOf } from './epState';
 import * as AS from '../downloads/autoState';
 export { subFit };
@@ -27,13 +28,14 @@ export function dropRule(id: number): void { updateSettings({ animeAuto: rules()
 
 /** The season a show's own titles name («… 2nd Season», «… S3»), when they name one. */
 export const seasonOfShow = (a: al.Anime): number | undefined => al.titlesOf(a).map((x) => parseFilename(x).season).find((x) => x !== undefined);
-/** Where a show's numbers start and how many it has, as known so far (epState.ts seasonInfo keeps the walk). */
-export function numbersOf(a: al.Anime): { offset?: number; count?: number } { const r = showRefOf(a, []); return { ...(r.offset ? { offset: r.offset } : {}), ...(a.episodes ? { count: a.episodes } : {}) }; }
+/** Where a show's numbers start and how many it has, as known so far (epState.ts seasonInfo keeps the walk), and its names. */
+export function numbersOf(a: al.Anime): { offset?: number; count?: number; titles: string[] } { const r = showRefOf(a, []); return { titles: al.titlesOf(a), ...(r.offset ? { offset: r.offset } : {}), ...(a.episodes ? { count: a.episodes } : {}) }; }
 /** The release that best fits an episode and the show's choices (null when none does). `season`: the show's season
  *  (a release naming another one is left out); `subLangs`: the reader's subtitle languages (the settings' by default). */
 export function pickFor(rs: TorrentResult[], ep: number, c: Choices, allowBatch = false): TorrentResult | null { return fitsFor(rs, ep, c, allowBatch)[0] ?? null; }
 type Choices = Pick<AutoRule, 'resolution' | 'group' | 'dub' | 'require' | 'avoid'> & Partial<Pick<AutoRule, 'minSeeders' | 'maxSizeMb' | 'providers'>> & { season?: number; subLangs?: string[];
-  /** Where this season's numbers start and how many episodes it has: a release counted from the first season told from another episode's. */ offset?: number; count?: number };
+  /** Where this season's numbers start and how many episodes it has: a release counted from the first season told from another episode's. */ offset?: number; count?: number;
+  /** The show's own names: a favourite group's release goes first only under one of them. */ titles?: string[]; /** False: as if no group were starred. */ stars?: boolean };
 /** Every release that fits, best first (pickFor's order). */
 export function fitsFor(rs: TorrentResult[], ep: number, c: Choices, allowBatch = false): TorrentResult[] {
   const words = (s: string) => s.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
@@ -55,9 +57,11 @@ export function fitsFor(rs: TorrentResult[], ep: number, c: Choices, allowBatch 
   });
   // (Subtitles in the reader's language, multi-subs or English first; a release with only foreign subtitles last.)
   let langs = c.subLangs; if (!langs) try { langs = getSettings().subLangs ?? []; } catch { langs = []; }
-  const L = langs; const ranked = rank(ok, c.resolution); const fit = new Map(ranked.map((r) => [r, subFit(r.title, L)]));
+  const L = langs; const bd = bluRayFirstOn(), ranked = byWorth(ok, c.resolution, bd); const fit = new Map(ranked.map((r) => [r, subFit(r.title, L)]));
   // («Blu-ray first» is in rank's order already: within the same subtitle fit a Blu-ray release comes first.)
-  return ranked.map((r, i) => ({ r, i })).sort((x, y) => fit.get(y.r)! - fit.get(x.r)! || x.i - y.i).map((x) => x.r);
+  const listed = ranked.map((r, i) => ({ r, i })).sort((x, y) => fit.get(y.r)! - fit.get(x.r)! || x.i - y.i).map((x) => x.r);
+  // (A favourite group's own subtitles need not be the best fit, but in a language he reads.)
+  const need = readFit(L); return c.stars === false ? listed : favouritesAhead(listed, c.resolution, bd, { one: !allowBatch && ep > 0, titles: c.titles, also: (r) => fit.get(r)! >= need });
 }
 /** Episodes of a show already among the downloads (by the show and episode they were added with). */
 export async function downloadedEpisodes(anilistId: number): Promise<Map<number, Task>> {
@@ -117,7 +121,7 @@ export async function downloadRange(a: al.Anime, o: RangeOptions, onEach: (ep: n
   let added = 0; const season = seasonOfShow(a); const nums = numbersOf(a);
   if (o.preferBatch && o.to - o.from >= 3) {
     const q = await buildQuery(a, 0); const all = await searchAll(q, () => undefined);
-    const batch = rank(all.filter((r) => batchHolds(r, o.from, o.to)).filter((r) => pickFor([r], 0, { ...o.choices, season })), o.choices.resolution)[0];
+    const batch = rank(all.filter((r) => batchHolds(r, o.from, o.to)).filter((r) => pickFor([r], 0, { ...o.choices, season })), o.choices.resolution, undefined, { titles: nums.titles })[0];
     if (batch) { const eps: number[] = []; for (let ep = o.from; ep <= o.to; ep++) if (!have.has(ep) && !fillers.has(ep)) eps.push(ep); if (!eps.length) { for (let ep = o.from; ep <= o.to; ep++) onEach(ep, have.has(ep) ? 'have' : 'filler'); return 0; } await addFor(a, batch, 0, eps); for (let ep = o.from; ep <= o.to; ep++) onEach(ep, have.has(ep) ? 'have' : fillers.has(ep) ? 'filler' : 'batch', batch.title); return 1; }
   }
   for (let ep = o.from; ep <= o.to; ep++) {
@@ -146,7 +150,7 @@ export async function planRange(a: al.Anime, o: RangeOptions, onEach: (it: PlanI
     else if (fillers.has(ep)) it = { ep, state: 'filler', options: [], clear: true };
     else {
       const rs = await searchAll(await buildQuery(a, ep), () => undefined).catch(() => [] as TorrentResult[]);
-      const fit = rank(rs.filter((r) => pickFor([r], ep, { ...o.choices, group: '', season, ...nums })), o.choices.resolution);
+      const fit = rank(rs.filter((r) => pickFor([r], ep, { ...o.choices, group: '', season, ...nums })), o.choices.resolution, undefined, { one: true, titles: nums.titles });
       const best = pickFor(rs, ep, { ...o.choices, season, ...nums }) ?? fit[0];
       const options = best ? [best, ...fit.filter((x) => x !== best)].slice(0, 8) : [];
       const second = options[1];

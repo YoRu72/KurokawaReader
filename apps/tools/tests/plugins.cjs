@@ -14,6 +14,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const STUBS = {
   db: `const store = globalThis.__store; const files = globalThis.__files; export const db = { getMeta: async (k) => store[k], setMeta: async (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); }, putFile: async (k, b) => { files[k] = await b.text(); }, getFile: async (k) => (k in files ? new Blob([files[k]]) : undefined), deleteFile: async (k) => { delete files[k]; } };`,
   http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const addonFetch = () => async () => { throw new Error('no'); };`,
+  'storage/recovery': `export const setItemWithRecovery = (k, v) => globalThis.localStorage?.setItem(k, v);`,
   settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p); export const onSettingsChange = () => () => {};`,
   native: `export const nativePlatform = () => globalThis.__platform || 'android'; export const ktPlugin = () => null; export const listen = () => {}; export const openExternal = () => {};`,
   anilist: `export const idsOf = () => ({}); export const titlesOf = () => []; export const episodeArt = async () => new Map();`,

@@ -25,6 +25,7 @@ import { forgetKnown } from '../../manga/siteCheck';
 import { findTags } from '../../manga/tagFind';
 import { tagName } from '../../manga/tags';
 import { libraryText, roomPick, roomText } from '../mangaRoom';
+import { favouritesLine, openFavourites } from '../favouritesSheet';
 import { downloadsLine, openDownloadOptions } from '../stagesOptions';
 import { armedButton } from '../storageCaches';
 import { filterCss, langName } from './chosen';
@@ -112,7 +113,9 @@ export function mangaSettings(box: HTMLElement): () => void {
     host.replaceChildren(...[
       goRow('globe', t('mgsLangs'), [...readingLangs(p).map((l) => iso(langName(l))), ...(p.raw ? [t('mwTagRaw')] : [])].join(' · '), () => langSheet(draw), 'langs'),
       // (Each asked before a chapter opens: views/manga/readerAsk.ts.)
-      switchRow(t('mgsAskSource'), t('mgsAskHint'), p.askSource, (on) => setMangaPrefs({ askSource: on }), 'asksource'), switchRow(t('mgsAskLang'), t('mgsAskLangHint'), p.askLang, (on) => setMangaPrefs({ askLang: on }), 'asklang'), switchRow(t('mgsSeek'), t('mgsSeekHint'), p.seekOnOpen, (on) => setMangaPrefs({ seekOnOpen: on }), 'seek'),
+      switchRow(t('mgsAskSource'), t('mgsAskHint'), p.askSource, (on) => setMangaPrefs({ askSource: on }), 'asksource'), switchRow(t('mgsAskLang'), t('mgsAskLangHint'), p.askLang, (on) => setMangaPrefs({ askLang: on }), 'asklang'),
+      goRow('star', t('favTitle'), favouritesLine('manga'), () => openFavourites('manga', () => { const s = document.querySelector('.mgs-set [data-set=favs] small'); if (s) s.textContent = favouritesLine('manga'); }), 'favs'),
+      switchRow(t('mgsSeek'), t('mgsSeekHint'), p.seekOnOpen, (on) => setMangaPrefs({ seekOnOpen: on }), 'seek'),
       h('div', { class: 'row', 'data-set': 'titles' }, text(t('animeTitleLang')), pickButton(t('animeTitleLang'), [['preferred', t('mgsTitlesApp')], ['english', t('titleEnglish')], ['romaji', t('titleRomaji')], ['native', t('titleNative')]], p.titles, (v) => setMangaPrefs({ titles: v }), t('close'))),
       // (Off until he turns it on, whoever is signed in; what more there is to it only stands there then.)
       switchRow(t('mgsAl'), t('mgsAlHint'), p.tracking, (on) => { setMangaPrefs({ tracking: on }); draw(); }, 'al'),

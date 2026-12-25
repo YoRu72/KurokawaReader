@@ -7,6 +7,7 @@ import { openExternal } from '../../native';
 import { back, lastMove, navigate } from '../../router';
 import { clampable, fadeEdges, h, icon, iconButton, onLongPress, patchKids, toast } from '../../ui/dom';
 import { layers, pushLayer } from '../../ui/backstack';
+import { isFavourite, onFavourites } from '../../releases/favourites';
 import { ownTaps } from '../../ui/secondTap';
 import { swipeable } from '../../ui/swipe';
 import { offerUndo } from '../../ui/undo';
@@ -118,6 +119,8 @@ class WorkPage {
     this.body.addEventListener('scroll', () => { if (this.touch !== Infinity && this.touch > performance.now()) hold(250); if (this.bare && !this.table.guess) { this.bare = false; this.chapters(); } }, { passive: true });
     const solid = (): void => { const on = this.body.scrollTop > (isPc() ? 90 : 150); this.bar.classList.toggle('solid', on); this.head.classList.toggle('stuck', on && this.head.getBoundingClientRect().top <= this.bar.getBoundingClientRect().bottom + 1); }; this.body.addEventListener('scroll', solid, { passive: true });
     window.addEventListener('keydown', (e) => this.keys(e), { signal: this.stopper.signal }); window.addEventListener('kt-manga-lib', () => this.library(), { signal: this.stopper.signal });
+    // (A star pressed: the best upload of every chapter may be another one.)
+    this.offs.push(onFavourites(() => { if (!this.work || this.gone) return; this.once = null; this.list.paint(); }));
     for (const x of ['kt-al-account', 'kt-manga-prefs']) window.addEventListener(x, () => { if (this.work && !this.gone) this.drawActs(); }, { signal: this.stopper.signal });
     // (A change of his that had waited was sent, or refused for good: what AniList said with it is what stands there now.)
     window.addEventListener('kt-manga-al', (e) => { const w = this.work, id = w && trackedId(w), d = (e as CustomEvent<{ sent?: number; refused?: number } | undefined>).detail; if (!w || !id || (d?.sent !== id && d?.refused !== id)) return; if (d.refused === id) toast(t('mwEntryFail'), 'error', 5000); const x = entrySeen(id, 6e4); if (x !== undefined) noteEntry(w, id, x); this.drawActs(); }, { signal: this.stopper.signal });
@@ -225,7 +228,7 @@ class WorkPage {
   private async copyTitle(): Promise<void> { if (await copyText(this.title())) toast(t('copied')); }
   private moreMenu(e?: Event): void {
     const w = this.work; if (!w) return; const url = this.link(), many = groupsOf(this.from ?? EMPTY).length > 1;
-    menu(this.title(), [{ icon: 'refresh', label: t('refresh'), run: () => { void this.load(true); this.feedOf?.again(); } }, !!this.feed?.of && { icon: 'puzzle', label: t('mwExtTitle'), run: () => this.openExts() }, { icon: 'clock', label: t('mwEvery'), run: () => void everySheet(w, this.title()) }, many && { icon: 'user', label: t('mwGroups'), run: () => this.openGroups() }, coverMissing(w) && { icon: 'images', label: t('mgCoverAgain'), run: () => void coverAgain(w) }, !!filesOf(w).length && { icon: 'trash', label: t('mwDlDeleteAll'), run: () => this.dropFiles(e) }, { icon: 'copy', label: t('mwCopyTitle'), run: () => void this.copyTitle() }, this.tracks() && { icon: 'share', label: t('share'), run: () => void this.share() }, !!url && { icon: 'external', label: t('openInBrowser'), run: () => void openExternal(url) }, ...ageActs(w)], e);
+    menu(this.title(), [{ icon: 'refresh', label: t('refresh'), run: () => { void this.load(true); this.feedOf?.again(); } }, !!this.feed?.of && { icon: 'puzzle', label: t('mwExtTitle'), run: () => this.openExts() }, { icon: 'clock', label: t('mwEvery'), run: () => void everySheet(w, this.title()) }, many && { icon: 'user', label: t('mnmGroups'), run: () => this.openGroups() }, coverMissing(w) && { icon: 'images', label: t('mgCoverAgain'), run: () => void coverAgain(w) }, !!filesOf(w).length && { icon: 'trash', label: t('mwDlDeleteAll'), run: () => this.dropFiles(e) }, { icon: 'copy', label: t('mwCopyTitle'), run: () => void this.copyTitle() }, this.tracks() && { icon: 'share', label: t('share'), run: () => void this.share() }, !!url && { icon: 'external', label: t('openInBrowser'), run: () => void openExternal(url) }, ...ageActs(w)], e);
   }
   /** All the files of this work, or those of the chapters read (asked only where that is not the same). */
   private dropFiles(e?: Event): void {
@@ -433,14 +436,15 @@ class WorkPage {
     if (r.key.startsWith('vol:')) return t('mwVolumeN', { n: num(r.volume ?? r.key.slice(4)) }); const own = partHead(r); if (own && (r.number === null || !this.view.names || !r.title)) return own; if (r.number === null) return r.title ?? '…'; const n = `${num(r.number)}`; return this.view.names && r.title ? `${n}. ${iso(r.title)}` : t('mwChapterN', { n });
   }
   private ups = new WeakMap<ChapterRow, { lang?: Lang; set: string; list: Upload[] }>();
-  private uploads(r: ChapterRow): Upload[] { const lang = this.lang(), taste = this.taste(), set = this.now().set ??= JSON.stringify([taste.lang, taste.groups, taste.chosen, taste.home, taste.before, taste.first, taste.sources, taste.edition, taste.out, [...(taste.waiting ?? [])]]); const had = this.ups.get(r); if (had && had.lang === lang && had.set === set) return had.list; const all = uploadsOf(ranked(r, taste), this.mirrors), list = lang ? all.filter((u) => langMatch(u.lang, lang) === 2) : all; this.ups.set(r, { lang, set, list }); return list; }
+  private uploads(r: ChapterRow): Upload[] { const lang = this.lang(), taste = this.taste(), set = this.now().set ??= JSON.stringify([taste.lang, taste.groups, taste.chosen, taste.favourites, taste.homeByHand, taste.home, taste.before, taste.first, taste.sources, taste.edition, taste.out, [...(taste.waiting ?? [])]]); const had = this.ups.get(r); if (had && had.lang === lang && had.set === set) return had.list; const all = uploadsOf(ranked(r, taste), this.mirrors), list = lang ? all.filter((u) => langMatch(u.lang, lang) === 2) : all; this.ups.set(r, { lang, set, list }); return list; }
   private src(id: string): FeedSource | undefined { return this.feed?.sources.find((s) => s.source.id === id); }
   private sig(x: Item): string {
     if (x.kind === 'volume') return `v${x.volume}|${x.aside}|${x.n}|${x.read}|${this.dayOf(x)}`; if (x.kind === 'gap') return `g${x.from}|${x.to}|${x.elsewhere}|${this.lang()}`; const r = x.row, j = this.jobsBy.get(r.key), u = this.uploads(r);
-    return JSON.stringify([r.number, r.title, r.sub, r.piece, this.view.names, this.marks!.isRead(r), this.marked.has(r.key), j?.stage, j?.pause, j && j.stage === 'downloading' ? Math.round((j.done / Math.max(1, j.total)) * 20) : 0, this.place?.key === r.key && !this.place.done ? this.place.page : 0, this.picked.size > 0, this.picked.has(r.key), this.side?.panel.chapter?.key === r.key, this.view.by === 'date', this.alone(r), this.awaited(r.key), this.rawHere(u), u.map((y) => [y.lang, y.pages, y.access, y.spots.map((s) => s.sourceId)])]);
+    return JSON.stringify([r.number, r.title, r.sub, r.piece, this.view.names, this.marks!.isRead(r), this.marked.has(r.key), j?.stage, j?.pause, j && j.stage === 'downloading' ? Math.round((j.done / Math.max(1, j.total)) * 20) : 0, this.place?.key === r.key && !this.place.done ? this.place.page : 0, this.picked.size > 0, this.picked.has(r.key), this.side?.panel.chapter?.key === r.key, this.view.by === 'date', this.alone(r), this.awaited(r.key), this.rawHere(u), this.byFav(u), u.map((y) => [y.lang, y.pages, y.access, y.spots.map((s) => s.sourceId)])]);
   }
   /** All there is of the chapter is in the work's first language. (Said on the row only where the list is not of that one alone.) */
   private rawHere(u: readonly Upload[]): boolean { return u.length > 0 && !(this.lang() && isRaw(this.lang()!, this.work!)) && this.spans.some((s) => !isRaw(s.lang, this.work!)) && u.every((x) => x.marks?.includes('raw')); }
+  private byFav(u: readonly Upload[]): boolean { return u.length > 0 && isFavourite('manga', u[0].groups); }
   private awaited(k: ChapterKey): boolean { return this.loads.has(k) || !!this.waits?.keys.includes(k); }
   /** The day a volume came out. */
   private dayOf(x: Item & { kind: 'volume' }): string { return x.aside || x.volume === 'none' ? '' : volumeDay(this.work!, x.volume, this.lang()); }
@@ -454,11 +458,13 @@ class WorkPage {
     else if (this.alone(r)) { facts.unshift(t('mwOnlyHere')); if (ups[0]?.pages && !here) facts.push(nPages(ups[0].pages)); }
     else if (lang || langs < 2) { const f = faces(ids.map((i) => this.src(i)?.source ?? { name: i })); if (ups[0]?.pages && !here) facts.push(nPages(ups[0].pages)); if (ups.length > 1) facts.push(nReleases(ups.length)); if (ups.length === 1 && ups[0].access !== 'open') facts.push(t(ups[0].access === 'locked' ? 'mwLocked' : 'mwOutsideRead')); facts.unshift(f); } else facts.push(nLangs(langs), nReleases(ups.length));
     if (this.rawHere(ups)) facts.unshift(rawTag(ups[0].lang));
+    // (By a group he starred: it opens without asking, so it is said beforehand.)
+    const fav = this.byFav(ups); if (fav) facts.unshift(h('i', { class: 'mw-favmark', 'aria-hidden': 'true' }, icon('star')));
     const at = ups.reduce((m, u) => Math.max(m, u.at ?? 0), 0); if (at && (this.view.by === 'date' && !isPc())) facts.push(formatDateShort(at));
-    const line = h('small', { class: 'mw-line' }, ...facts.flatMap((f, i) => [i && !(facts[i - 1] instanceof HTMLElement && (facts[i - 1] as HTMLElement).matches('.mw-faces, .rel-tag')) ? h('i', null, '·') : '', typeof f === 'string' ? h('span', null, f) : f]));
+    const line = h('small', { class: 'mw-line' }, ...facts.flatMap((f, i) => [i && !(facts[i - 1] instanceof HTMLElement && (facts[i - 1] as HTMLElement).matches('.mw-faces, .rel-tag, .mw-favmark')) ? h('i', null, '·') : '', typeof f === 'string' ? h('span', null, f) : f]));
     // (A part is told by its names; what else there is to know of it only when there is something.)
     const telling = !!here || (!lang && langs > 1) || (ups.length === 1 && ups[0].access !== 'open') || (!r.sub && !packOf(r.key));
-    const main = h('button', { type: 'button', class: 'mw-main', tabindex: -1, 'aria-label': [name, read ? t('mwMarkRead') : '', line.textContent].filter(Boolean).join(', '), onclick: (e: MouseEvent) => this.click(r, e) }, choosing ? h('i', { class: `mw-radio ${sel ? 'on' : ''}`, 'aria-hidden': 'true' }, sel ? icon('check') : '') : null, r.piece ? tile(r) : null, h('span', { class: 'grow mw-two' }, h('span', { class: 'mw-name' }, read ? icon('check') : null, h('span', { dir: 'auto' }, r.piece ? partName(r, this.view.names) : name), mark ? icon('bookmark') : null), ...(r.piece ? [partSub(r, this.view.names), telling ? line : null] : [line])), r.piece && !telling && isPc() ? line : null, isPc() && at ? h('time', null, formatDateShort(at)) : null);
+    const main = h('button', { type: 'button', class: 'mw-main', tabindex: -1, 'aria-label': [name, read ? t('mwMarkRead') : '', fav ? t('favStar', { name: iso(ups[0].groups.join(' + ')) }) : '', line.textContent].filter(Boolean).join(', '), onclick: (e: MouseEvent) => this.click(r, e) }, choosing ? h('i', { class: `mw-radio ${sel ? 'on' : ''}`, 'aria-hidden': 'true' }, sel ? icon('check') : '') : null, r.piece ? tile(r) : null, h('span', { class: 'grow mw-two' }, h('span', { class: 'mw-name' }, read ? icon('check') : null, h('span', { dir: 'auto' }, r.piece ? partName(r, this.view.names) : name), mark ? icon('bookmark') : null), ...(r.piece ? [partSub(r, this.view.names), telling ? line : null] : [line])), r.piece && !telling && isPc() ? line : null, isPc() && at ? h('time', null, formatDateShort(at)) : null);
     const el = h('div', { class: `mw-row ${r.piece ? 'mw-part-row' : ''} ${read ? 'read' : ''} ${mark ? 'marked' : ''} ${sel ? 'sel' : ''} ${this.side?.panel.chapter?.key === r.key ? 'open' : ''}` }, main, ...(choosing ? [] : [this.dlButton(r, j, name), iconButton('more', `${t('more')}: ${name}`, (e) => this.rowMenu(r, e))]));
     onLongPress(main, (e) => { if (isPc() || (e as PointerEvent).pointerType === 'mouse' || e.type === 'contextmenu' && matchMedia('(hover: hover)').matches) { this.rowMenu(r, e); return; } this.pick(r, true); });
     if (!isPc()) swipeable(el, () => (this.picked.size ? {} : { right: { label: t(read ? 'mwMarkUnread' : 'mwMarkRead'), icon: read ? 'eyeOff' : 'check', run: () => void this.setRead([r], !read) }, left: { label: t(mark ? 'mwUnbookmark' : 'mwBookmark'), icon: 'bookmark', run: () => void this.bookmark([r], !mark) } }), icon); return el;
@@ -483,7 +489,7 @@ class WorkPage {
   /* ---------- reading ---------- */
   private click(r: ChapterRow, e?: MouseEvent): void { if (this.picked.size || e?.ctrlKey || e?.metaKey || e?.shiftKey) { this.pick(r, e?.shiftKey); return; } this.tap(r); }
   private uploadWith(r: ChapterRow, releaseId: string): { upload: Upload; spot: Spot } | null { for (const upload of uploadsOf(ranked(r, this.taste()), this.mirrors)) { const spot = upload.spots.find((s) => wasAt(s.releaseId, releaseId) || s.choice.releases.some((x) => wasAt(x.id, releaseId))); if (spot) return { upload, spot }; } return null; }
-  /** Opens at once when it is clear what to open: by habit, or there is only one; else the releases are shown. */
+  /** Opens at once when it is clear what to open: by habit, there is only one, or a favourite group's; else the releases are shown. */
   private tap(r: ChapterRow): void {
     if (this.side && !this.table.guess) { this.side.set(r); this.list.paint(); return; } this.open(r);
   }
@@ -494,7 +500,9 @@ class WorkPage {
     if (this.table.guess) { this.feedOf?.seek(true); give({ work: this.work!, facts: this.facts }); openReader({ work: this.work!.key, chapter: r.key }); return; } this.seek();
     const all = uploadsOf(ranked(r, this.taste()), this.mirrors); if (all.length === 1 && all[0].spots.length === 1) { this.read(r, all[0].spots[0], all[0]); return; }
     // (Asked for the extension each time, the reader's question is the one sheet he meets.)
-    if (this.auto() || mangaPrefs().askSource) { const c = smartPick(r, this.taste()), u = c && this.uploadWith(r, c.releases[0].id); if (u) { this.read(r, u.spot, u.upload); return; } } if (find && this.tab !== 'list') this.showTab('list'); this.choose(r); if (find && this.side) { this.list.cur = r.key; if (!this.list.show(r.key)) this.split.scrollIntoView({ block: 'center' }); }
+    // (Nor does he have to say it of a chapter a favourite group made, unless he wants to be shown them here.)
+    const c = smartPick(r, this.taste()), told = this.auto() || mangaPrefs().askSource || (setsOf(this.work!).auto === undefined && c?.access === 'open' && isFavourite('manga', c.groups));
+    if (told) { const u = c && this.uploadWith(r, c.releases[0].id); if (u) { this.read(r, u.spot, u.upload); return; } } if (find && this.tab !== 'list') this.showTab('list'); this.choose(r); if (find && this.side) { this.list.cur = r.key; if (!this.list.show(r.key)) this.split.scrollIntoView({ block: 'center' }); }
   }
   /** Its pages as small pictures, before it is opened: of the release given, else of the one a tap would open. */
   private peek(r: ChapterRow, chosen?: { upload: Upload; spot: Spot }, list: readonly Upload[] = this.uploads(r)): void {

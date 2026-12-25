@@ -8,9 +8,10 @@
 // source words, REPACK (harbor-core parser.rs); the smallest believable episode size (harbor-core trust.rs); the
 // seeders bonus that stops growing, the size-against-expected ratios (¼, ½, ¾) and the bonus for the group used
 // before, as a list of signals with their points (harbor-core scoring.rs score_stream, size_mislabel_penalty).)
-import { parseFilename, similar, audioOf, subFit } from './anitomy';
+import { parseFilename, similar, audioOf, subFit, readFit } from './anitomy';
 import { codecOf, resolutionOf } from '../streams/parse';
 import { BLURAY_RX, isBluRay, bluRayFirst } from '../streams/bluray';
+import { sameGroup } from '../releases/groups';
 import { fileEpsOf, mapFile, isVideoName, type ShowRef } from './epIndex';
 import type { TorrentResult } from './providers';
 import type { Anime } from '../anilist';
@@ -36,7 +37,7 @@ export interface PackOptions {
   resolution?: number;
   /** Episodes set by hand: the episode → its release's id (`PackRelease.id`). */
   perEpisode?: Record<number, string>;
-  /** Groups typed in order of preference (any spelling, part of a name: «Erai» is Erai-raws): the smart pick takes the
+  /** The favourite groups in their order (any spelling: «Erai» is Erai-raws): the smart pick takes the
    *  first one found, its holes from the next, then from the usual ranking. */
   prefer?: string[];
   /** The reader's subtitle and audio languages (settings `subLangs`, the player's `audioLangs`). */
@@ -257,11 +258,13 @@ export function analyze(show: PackShow, pool: TorrentResult[]): Analysis {
   return { upTo, byEpisode, lines, groups, batches, skipped };
 }
 
-/** The groups of the pool a typed name stands for: its key equal to one of the group's spellings (or to it without
- *  a generic ending), else contained in the group's key or its name's. */
-export function groupsMatching(name: string, groups: { key: string; name: string; keys?: string[] }[]): string[] {
-  const k = groupKeyOf(name.trim()); if (k.length < 2) return [];
-  const exact = groups.filter((g) => g.key === k || g.keys?.includes(k) || groupCore(g.key) === groupCore(k)); if (exact.length) return exact.map((g) => g.key);
+/** The groups of the pool a name stands for: its key equal to one of the group's spellings (or to it without a generic
+ *  ending), else contained in the group's key or its name's — not with `whole`: a favourite «Nano» is not «Nanodesu». */
+export function groupsMatching(name: string, groups: { key: string; name: string; keys?: string[] }[], whole = false): string[] {
+  const k = groupKeyOf(name.trim());
+  const exact = groups.filter((g) => (k.length > 1 && (g.key === k || g.keys?.includes(k) || groupCore(g.key) === groupCore(k))) || sameGroup(g.name, name)); if (exact.length) return exact.map((g) => g.key);
+  // (A part of a name must say enough: three letters stand inside too many others'.)
+  if (whole || k.length < 4) return [];
   return groups.filter((g) => g.key.includes(k) || groupKeyOf(g.name).includes(k)).map((g) => g.key);
 }
 
@@ -394,14 +397,17 @@ export function planSeason(show: PackShow, pool: TorrentResult[] | Analysis, o: 
   let order: LineInfo[] = [];
   const disc = (l: LineInfo) => (o.bluRay && l.picks.filter((x) => isBluRay(x.title)).length * 2 > l.picks.length ? 'BD' : '');
   for (const t of tiers) for (const l of bluRayFirst(rankLines(t, scores), disc)) if (!order.includes(l)) order.push(l);
-  // (Typed groups first, in their order — each group's lines in the order above —, then the rest as ranked.)
-  const typed = (o.prefer ?? []).map((x) => x.trim()).filter(Boolean); const typedKeys = typed.map((x) => groupsMatching(x, an.groups));
-  if (typed.length && !manualKey) { const first: LineInfo[] = []; for (const ks of typedKeys) for (const l of order) if (ks.includes(l.groupKey) && !first.includes(l)) first.push(l); order = [...first, ...order.filter((l) => !first.includes(l))]; }
+  // (The favourite groups first, in their order — each group's lines in the order above —, then the rest as ranked. A
+  //  favourite's line without the quality asked for here, while others have it, that hardly anybody shares, or whose subtitles he cannot read, is no better for it.)
+  const typed = (o.prefer ?? []).map((x) => x.trim()).filter(Boolean); const typedKeys = typed.map((x) => groupsMatching(x, an.groups, true));
+  const best = Math.min(...an.lines.map(wishTier)); const share = [3, 1, 0].find((n) => an.lines.some((l) => l.seeders.median >= n)) ?? 0; const shared = (l: LineInfo) => l.seeders.median >= share; const need = readFit(o.subLangs ?? []); const read = (l: LineInfo) => l.picks.filter((x) => subFit(x.title, o.subLangs ?? []) >= need).length * 2 > l.picks.length; const readable = an.lines.some(read);
+  const right = (l: LineInfo) => wishTier(l) === best && shared(l) && (!readable || read(l));
+  if (typed.length && !manualKey) { const first: LineInfo[] = []; for (const ks of typedKeys) for (const l of order) if (ks.includes(l.groupKey) && right(l) && !first.includes(l)) first.push(l); order = [...first, ...order.filter((l) => !first.includes(l))]; }
   if (manualKey) order = [...order.filter(isManual), ...order.filter((l) => !isManual(l))];
   const primary = (manualKey ? order.find(isManual) : order[0]) ?? null;
   const preferred = typed.length ? { index: primary && !manualKey ? (() => { const i = typedKeys.findIndex((ks) => ks.includes(primary.groupKey)); return i < 0 ? null : i; })() : null, unknown: typed.filter((_, i) => !typedKeys[i].length) } : undefined;
   // (The holes: as few lines as fill them, the closest kind first — a typed group's before any.)
-  const typedAt = (l: LineInfo) => { const i = typed.length && !manualKey ? typedKeys.findIndex((ks) => ks.includes(l.groupKey)) : -1; return i < 0 ? 1e9 : i; };
+  const typedAt = (l: LineInfo) => { const i = typed.length && !manualKey && right(l) ? typedKeys.findIndex((ks) => ks.includes(l.groupKey)) : -1; return i < 0 ? 1e9 : i; };
   const kin = (l: LineInfo) => (!primary ? 0 : l.resolution === primary.resolution && l.codec === primary.codec ? 0 : l.groupKey === primary.groupKey ? 1 : 2);
   const left = new Set(range(an.upTo).filter((n) => an.byEpisode.has(n) && !primary?.covered.includes(n)));
   const fillers: LineInfo[] = [];

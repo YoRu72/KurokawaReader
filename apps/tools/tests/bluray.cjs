@@ -23,9 +23,9 @@ const STUBS = {
   'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = (x) => x;`, 'anime/addonHealth': `export const noteHealth = () => {};`,
   'streams/gather': `export const sourcesFor = () => { throw new Error('no sources'); }; export const SOURCE_TIMEOUT = 1;`,
   engine: `export const getEngine = () => ({});`, 'ui/dom': `export const toast = () => {};`, i18n: `export const t = (k) => k;`,
-  'engine/localPath': `export const localPathOf = () => '';`,
+  'engine/localPath': `export const localPathOf = () => '';`, 'releases/favourites': `export const placeOf = () => () => Infinity;`,
 };
-const REAL = new Set(['streams/bluray', 'streams/pick', 'streams/score', 'streams/regexMatch', 'streams/parse', 'streams/trust', 'streams/langs', 'streams/cached', 'streams/mode', 'streams/dead', 'anime/providers', 'anime/anitomy', 'anime/seasonPack', 'anime/epIndex']);
+const REAL = new Set(['streams/bluray', 'streams/pick', 'streams/score', 'streams/regexMatch', 'streams/parse', 'streams/trust', 'streams/langs', 'streams/cached', 'streams/mode', 'streams/dead', 'anime/providers', 'anime/anitomy', 'anime/seasonPack', 'anime/epIndex', 'releases/ahead', 'releases/groups', 'releases/ofTitle']);
 const stubPlugin = { name: 'stubs', setup(b) {
   // (Only the modules under test are real; any other one is a stub — listed, or empty when only a dynamic import this
   // test does not take reaches it.)

@@ -17,6 +17,9 @@ import type { TorrentResult } from '../anime/providers';
 import { titleOf } from './anime';
 import { getPrefs } from '../player/prefs';
 import * as SP from '../anime/seasonPack';
+import { dropFavourite, favouriteNames, onFavourites } from '../releases/favourites';
+import { favStar, press } from '../ui/favStar';
+import { openFavourites } from './favouritesSheet';
 // (Its styles come with it, as text put in the page once: CSS imported from a lazy module would land in app.css.)
 import css from '../styles/seasonpack.css' with { type: 'text' };
 import type { PackOptions, PackShow, Analysis, SeasonPlan, PackRelease, PackBatch, PlanEntry, Flag, Codec, SeasonDownloadResult, ScoreNote, LineScore, LineInfo, GroupInfo } from '../anime/seasonPack';
@@ -25,6 +28,8 @@ const CODEC: Record<Codec, string> = { hevc: 'HEVC', avc: 'H.264', av1: 'AV1' };
 const FLAG: Record<Flag, Parameters<typeof t>[0]> = { otherGroup: 'sdlFlagOtherGroup', otherLine: 'sdlFlagOtherLine', notHevc: 'sdlFlagNotHevc', otherResolution: 'sdlFlagOtherRes', manual: 'sdlFlagManual', fixed: 'sdlFlagFixed', otherVariant: 'sdlFlagVariant' };
 const PC_GROUPS = 5;
 const LEARN_MAX = 20;
+/** The first favourites are asked for by their names too, when the episodes' own searches did not find them. */
+const ASKED = 4;
 type Key = Parameters<typeof t>[0];
 // (The reason line: the notes a score gives, most telling first, at most four.)
 const WHY: Partial<Record<ScoreNote, Key>> = { steady: 'sdlWhySteady', uneven: 'sdlWhyUneven', seeded: 'sdlWhySeeded', weak: 'sdlWhyWeak', dead: 'sdlWhyDead', small: 'sdlWhySmall', tiny: 'sdlWhyTiny', huge: 'sdlWhyHuge', bd: 'sdlWhyBd',
@@ -47,12 +52,11 @@ export interface SeasonSheetOptions {
 
 export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Promise<void> {
   if (!document.getElementById('sp-css')) document.head.append(h('style', { id: 'sp-css' }, css as string));
-  const sh = openSheet(`${titleOf(a)} · ${t('sdlTitle')}`, t('close'), { onClose: () => { search?.abort(); run?.abort(); } });
+  const sh = openSheet(`${titleOf(a)} · ${t('sdlTitle')}`, t('close'), { onClose: () => { offFavs(); search?.abort(); run?.abort(); } });
   sh.el.classList.add('sp-sheet');
   const named = { ...a, title: titleOf(a) } as Anime;
-  const typedOf = (s: string) => s.split(/[,،、，]/).map((x) => x.trim()).filter(Boolean);
   const learnedKeys = () => Object.keys(getSettings().seasonLearned ?? {});
-  const opts: PackOptions = { group: 'auto', hevc: false, perEpisode: {}, prefer: getSettings().seasonGroups ?? [], subLangs: getSettings().subLangs ?? [], audioLangs: (() => { try { return getPrefs().audioLangs ?? []; } catch { return []; } })(), learned: learnedKeys(), bluRay: !!getSettings().bluRayFirst };
+  const opts: PackOptions = { group: 'auto', hevc: false, perEpisode: {}, prefer: [...favouriteNames('anime')], subLangs: getSettings().subLangs ?? [], audioLangs: (() => { try { return getPrefs().audioLangs ?? []; } catch { return []; } })(), learned: learnedKeys(), bluRay: !!getSettings().bluRayFirst };
   // (A group taken or picked by hand: remembered with when; the oldest dropped past LEARN_MAX.)
   const learn = (keys: string[]) => { const m = { ...(getSettings().seasonLearned ?? {}) }; const now = Date.now(); for (const k of keys) if (k && k !== 'auto') m[k] = now;
     updateSettings({ seasonLearned: Object.fromEntries(Object.entries(m).sort((x, y) => y[1] - x[1]).slice(0, LEARN_MAX)) }); opts.learned = learnedKeys(); };
@@ -70,11 +74,14 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
   const searchFn = SP.sourceSearch(a);
   // (Each source's count joined across searches; a failure kept until a later answer from it.)
   const tallyIn = (xs: SP.SourceTally[]) => { for (const x of xs) { const had = sources.find((y) => y.id === x.id); if (!had) sources.push({ ...x }); else { had.results += x.results; had.capped ||= x.capped; if (x.failed && !had.results) had.failed = x.failed; else if (had.results) delete had.failed; } } };
-  const extras = () => [...(opts.hevc ? ['HEVC'] : []), ...(opts.group && opts.group !== 'auto' ? [opts.group] : []), ...(opts.prefer ?? [])];
+  const extras = () => [...(opts.hevc ? ['HEVC'] : []), ...(opts.group && opts.group !== 'auto' ? [opts.group] : []), ...(opts.prefer ?? []).slice(0, ASKED)];
 
   const todoSize = (p: SeasonPlan) => p.entries.filter((e) => !have.has(e.episode)).reduce((s, e) => s + (e.release.size || 0), 0);
   const replan = () => { if (show && an) { plan = SP.planSeason(show, an, opts); groupSize = new Map(plan.groups.map((g) => [g.key, todoSize(SP.planSeason(show!, an!, { ...opts, group: g.key, perEpisode: {} }))]));
-    smartSize = todoSize(opts.group === 'auto' ? plan : SP.planSeason(show, an, { ...opts, group: 'auto', perEpisode: {} })); } draw(); if (!searching) for (const u of plan?.preferred?.unknown ?? []) void more(u); };
+    smartSize = todoSize(opts.group === 'auto' ? plan : SP.planSeason(show, an, { ...opts, group: 'auto', perEpisode: {} })); } draw(); if (!searching) for (const u of (plan?.preferred?.unknown ?? []).filter((x) => opts.prefer!.indexOf(x) < ASKED)) void more(u); };
+  // (The chips' order, taken anew with every answer and every change in the list, but not under the finger that stars one.)
+  let chipRow: string[] = [], chipsOf: Analysis | null = null, byChip = false;
+  const offFavs = onFavourites(() => { if (!byChip) chipsOf = null; opts.prefer = [...favouriteNames('anime')]; replan(); });
   const find = async () => {
     searching = true; done = 0; total = 0; note = ''; sources = []; const ac = search = new AbortController(); draw();
     try {
@@ -125,12 +132,13 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
       h('span', { class: 'sp-g-cov' }, h('span', { class: 'sp-dot', 'aria-hidden': 'true' }), t('sdlCoverage', { n: n$(cov), m: n$(p.upTo) })),
       ...meta.map((m) => h('span', { class: 'sp-g-meta' }, ...facts(...m))), why ? h('span', { class: 'sp-g-reason' }, why) : null);
     // (The smart card names the line it took and the size of what it will download: «SubsPlease · 1080p H.264 · 13 GB in all».)
-    const cards = [card('auto', opts.group === 'auto', h('span', null, icon('star'), t('sdlSmart')), sp?.covered.length ?? 0, sp ? [[ltr(sp.group)], [ltr(quality(sp.resolution, sp.codec)), smartSize ? t('sdlSeasonSize', { size: formatBytes(smartSize) }) : '']] : [], ' smart')];
+    const cards = [card('auto', opts.group === 'auto', h('span', null, icon('flash'), t('sdlSmart')), sp?.covered.length ?? 0, sp ? [[ltr(sp.group)], [ltr(quality(sp.resolution, sp.codec)), smartSize ? t('sdlSeasonSize', { size: formatBytes(smartSize) }) : '']] : [], ' smart')];
     // (Why: the typed group it came from, or none of them releasing the show.)
-    const why = smart.preferred; if (why && sp) cards[0].append(h('span', { class: 'sp-g-why' }, why.index === null ? t('sdlChoiceNone') : why.index < 3 ? t((['sdlChoice1', 'sdlChoice2', 'sdlChoice3'] as const)[why.index]) : t('sdlChoiceN', { n: n$(why.index + 1) })));
+    const why = smart.preferred, nth = why && why.index !== null ? Math.max(0, favsHere(p).indexOf(opts.prefer![why.index])) : 0;
+    if (why && sp) cards[0].append(h('span', { class: 'sp-g-why' }, why.index === null ? t('sdlChoiceNone') : nth < 3 ? t((['sdlChoice1', 'sdlChoice2', 'sdlChoice3'] as const)[nth]) : t('sdlChoiceN', { n: n$(nth + 1) })));
     const shown = pc() && !allGroups ? p.groups.filter((g, i) => i < PC_GROUPS || g.key === opts.group) : p.groups;
     for (const g of shown) { const { score, line } = SP.groupScore(g, p.scores); const size = groupSize.get(g.key) ?? 0;
-      const c = card(g.key, opts.group === g.key, ltr(g.name), g.covered.length,
+      const c = card(g.key, opts.group === g.key, favOf(g) ? h('span', { class: 'sp-g-fav' }, icon('star'), ltr(g.name)) : ltr(g.name), g.covered.length,
         [[ltr(quality(g.resolutions, g.codecs))], [size ? t('sdlSeasonSize', { size: formatBytes(size) }) : '', seeds(g.seeders.median)]], g.key === best ? ' best' : '', reason(score, line, g.covered.length, p.upTo));
       if (g.key === best) c.prepend(h('span', { class: 'sp-rec' }, icon('thumbUp'), t('sdlRecommended')));
       cards.push(c); }
@@ -138,29 +146,26 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
     return h('div', { class: 'sp-groups' + (allGroups ? ' all' : ''), role: 'radiogroup', 'aria-label': t('sdlGroup') }, ...cards, more);
   };
 
-  // (The preferred groups: typed once, kept for every show; each change re-picks after a pause in the typing.)
-  let typing = 0;
-  const field = h('input', { type: 'text', class: 'sp-prefer-in', dir: 'ltr', spellcheck: false, autocomplete: 'off', value: (opts.prefer ?? []).join(', '), 'aria-describedby': 'sp-prefer-hint',
-    oninput: (e: Event) => { const v = (e.target as HTMLInputElement).value; clearTimeout(typing); typing = window.setTimeout(() => { opts.prefer = typedOf(v); updateSettings({ seasonGroups: opts.prefer }); replan(); }, 450); } }) as HTMLInputElement;
-  const setPrefer = (xs: string[]) => { opts.prefer = xs; field.value = xs.join(', '); updateSettings({ seasonGroups: xs }); replan(); };
-  // (The groups found for this show, best first: a tap adds one to the end of the order, a second tap takes it out.)
+  // (The favourites that release this show, in the list's order: they are numbered among themselves, so that the first here is 1.)
+  const favOf = (g: GroupInfo): string | undefined => (opts.prefer ?? []).find((x) => SP.groupsMatching(x, [g], true).length > 0);
+  const favsHere = (p: SeasonPlan): string[] => (opts.prefer ?? []).filter((x) => SP.groupsMatching(x, p.groups, true).length > 0);
+  // (The groups found for this show, the favourites and then the best first, each with the app's star (ui/favStar.ts) told as a chip, its place in the
+  //  order in front; the list itself, with its order, is one tap away. The plan follows every change of it.)
   const found = (p: SeasonPlan) => {
-    const typed = opts.prefer ?? []; const learned = opts.learned ?? [];
-    const has = (g: GroupInfo) => typed.findIndex((x) => SP.groupsMatching(x, [g]).length > 0);
-    const chips = p.groups.slice(0, 12).map((g) => { const i = has(g); const was = learned.some((k) => g.keys.includes(k) || SP.sameGroupName(k, g.key));
-      return h('button', { type: 'button', class: 'chip small sp-found-g' + (i >= 0 ? ' on' : ''), 'aria-pressed': String(i >= 0), 'data-group': g.key, title: was ? t('sdlWhyLearned') : '',
-        onclick: () => setPrefer(i >= 0 ? typed.filter((_, j) => j !== i) : [...typed, g.name]) }, i >= 0 ? h('b', { class: 'sp-found-n' }, n$(i + 1)) : null, was ? icon('history') : null, ltr(g.name)); });
+    const favs = favsHere(p), learned = opts.learned ?? [], at = (g: GroupInfo) => { const f = favOf(g); return f ? favs.indexOf(f) : favs.length; };
+    if (chipsOf !== an) { chipsOf = an; chipRow = [...p.groups].sort((x, y) => at(x) - at(y)).slice(0, Math.max(12, favs.length)).map((g) => g.key); }
+    const chips = chipRow.flatMap((k) => p.groups.find((g) => g.key === k) ?? []).map((g) => { const f = favOf(g), i = f ? favs.indexOf(f) : -1; const was = learned.some((k) => g.keys.includes(k) || SP.sameGroupName(k, g.key));
+      return h('button', { type: 'button', class: 'chip small sp-found-g' + (i >= 0 ? ' on' : ''), 'aria-pressed': String(i >= 0), 'aria-label': t('favStar', { name: `\u2068${g.name}\u2069` }), 'data-group': g.key, title: was ? t('sdlWhyLearned') : '',
+        onclick: () => { byChip = true; if (!f) press('anime', [g.name]); else if (!dropFavourite('anime', f)) toast(t('errNoSpaceHint'), 'error', 4000); byChip = false; } }, icon('star'), i >= 0 ? h('b', { class: 'sp-found-n' }, n$(i + 1)) : null, was && !f ? icon('history') : null, ltr(g.name)); });
     return chips.length ? h('div', { class: 'sp-found', role: 'group', 'aria-label': t('sdlFoundGroups') }, h('small', { class: 'sp-found-label' }, t('sdlFoundGroups')), h('div', { class: 'chip-row sp-found-row' }, ...chips)) : null;
   };
   const prefer = (p: SeasonPlan) => {
-    const unknown = p.preferred?.unknown ?? []; const learned = opts.learned ?? [];
-    return h('div', { class: 'sp-prefer' }, h('div', { class: 'sp-prefer-head' }, h('label', { class: 'sp-label', for: 'sp-prefer-in' }, t('sdlPrefer')),
-      learned.length ? h('button', { type: 'button', class: 'btn text small sp-forget', title: t('sdlLearnedN', { n: n$(learned.length) }), onclick: () => { updateSettings({ seasonLearned: {} }); opts.learned = []; toast(t('sdlForgot')); replan(); } }, icon('history'), t('sdlForget')) : null), field,
-      h('small', { id: 'sp-prefer-hint', class: 'sp-prefer-hint' }, t('sdlPreferHint')),
+    const learned = opts.learned ?? [];
+    return h('div', { class: 'sp-prefer' }, h('div', { class: 'sp-prefer-head' }, h('span', { class: 'sp-label' }, t('favTitle')),
+      h('button', { type: 'button', class: 'btn text small sp-favs', onclick: () => openFavourites('anime') }, icon('pencil'), t('favEdit'))),
       found(p),
-      unknown.length && !searching ? h('small', { class: 'sp-prefer-unknown' }, t('sdlPreferUnknown'), ' ', h('bdi', { dir: 'ltr' }, unknown.join(', '))) : null);
+      learned.length ? h('button', { type: 'button', class: 'btn text small sp-forget', title: t('sdlLearnedN', { n: n$(learned.length) }), onclick: () => { updateSettings({ seasonLearned: {} }); opts.learned = []; toast(t('sdlForgot')); replan(); } }, icon('history'), t('sdlForget')) : null);
   };
-  field.id = 'sp-prefer-in';
 
   const controls = (p: SeasonPlan) => {
     const sw = h('input', { type: 'checkbox', role: 'switch', checked: !!opts.hevc, onchange: (e: Event) => { opts.hevc = (e.target as HTMLInputElement).checked; replan(); if (opts.hevc) void more('HEVC'); } });
@@ -179,7 +184,7 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
     // (Every release of the episode from every source, group by group — the pick's group first —, each with its source.)
     const byGroup = new Map<string, PackRelease[]>(); for (const c of e.candidates) byGroup.set(c.groupKey, [...(byGroup.get(c.groupKey) ?? []), c]);
     ps.body.append(h('p', { class: 'sp-hint src' }, t('sdlPickCount', { n: n$(e.candidates.length), m: n$(byGroup.size) })));
-    ps.body.append(h('div', { class: 'sp-cands', role: 'radiogroup', 'aria-label': t('sdlPickTitle', { n: n$(e.episode) }) }, ...[...byGroup.values()].flatMap((cs) => [h('h4', { class: 'sp-label sp-c-group' }, ltr(cs[0].group || '—')), ...cs.map((c) => {
+    ps.body.append(h('div', { class: 'sp-cands', role: 'radiogroup', 'aria-label': t('sdlPickTitle', { n: n$(e.episode) }) }, ...[...byGroup.values()].flatMap((cs) => [h('div', { class: 'fav-line' }, h('h4', { class: 'sp-label sp-c-group' }, ltr(cs[0].group || '—')), favStar('anime', cs[0].group ? [cs[0].group] : [])), ...cs.map((c) => {
       const fl: Flag[] = []; if (p.primary && c.groupKey !== p.primary.groupKey) fl.push('otherGroup'); else if (p.primary && c.line !== p.primary.key) fl.push('otherLine');
       if (opts.hevc && c.codec !== 'hevc') fl.push('notHevc'); if (c.version > 1) fl.push('fixed');
       const on = c.id === e.release.id;
@@ -323,9 +328,9 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
       else if (p.batchPlus) { const bp = p.batchPlus; parts.push(h('div', { class: 'sp-batch sp-batch-plus' + (m === 'plus' ? ' on' : '') }, h('span', { class: 'grow' }, t('sdlBatchPlus', { group: bp.batch.group, n: n$(bp.batch.to!), m: n$(bp.singles.length), size: formatBytes(bp.size) })), swap('plus', 'sdlTakeBatchPlus'))); }
       parts.push(episodes(p));
     } else if (!searching) parts.push(empty());
-    const focused = document.activeElement === field; const sel = [field.selectionStart, field.selectionEnd] as const;
+    const at = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.sp-found-g')?.dataset.group;
     sh.body.replaceChildren(...parts.filter((x): x is Node => !!x)); sh.body.scrollTop = top;
-    if (focused && field.isConnected) { field.focus({ preventScroll: true }); try { field.setSelectionRange(sel[0], sel[1]); } catch { /* none */ } }
+    if (at) sh.body.querySelector<HTMLElement>(`.sp-found-g[data-group="${CSS.escape(at)}"]`)?.focus({ preventScroll: true });
     const k = p && p.entries.length ? picked(p) : null; const all = !!k && k.count === k.todo;
     const go = h('button', { type: 'button', class: 'btn primary sp-go', disabled: !run && (searching || !k?.count) }, run ? icon('stop') : icon('download'),
       run ? t('stop') : !k ? t('sdlDownloadAll') : !k.todo ? t('sdlAllHave') : all ? t('sdlDownloadAll') : t('sdlDownloadChosen'));

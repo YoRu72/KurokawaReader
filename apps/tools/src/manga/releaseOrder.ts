@@ -7,6 +7,8 @@
 //   answers    some extension that has it can answer now: none that waits for its site's check, none that failed twice
 //   whole      not half a chapter, not a scrap of it; not a machine's translation, unless that is what he reads
 //   chosen     chosen by hand for this work, the last said first: a group, or an extension where no group is named
+//   favourite  a group he starred (releases/favourites.ts), the first of them first; what he reads this work in goes before
+//              them when he took that by hand
 //   home       what he reads this work in: its group, then its extension
 //   before     what the chapter before was read in
 //   first      extensions put first for this work, then his own order of them
@@ -15,6 +17,7 @@
 //   version    the newest version
 //   quicker    not in parts, not oddly short, the extension that answers best, the newest
 // What is read once because nothing else was there changes no habit (homeAfter). Pure: no storage, no net.
+import { placeIn, type Place as Star } from '../releases/groups';
 import { langMatch, langTag, UNKNOWN } from './lang';
 import { groupKey, marked, sharesGroup } from './releaseMarks';
 import type { ChapterRow, EditionId, Lang, Release } from './types';
@@ -39,7 +42,9 @@ export interface ReleasePrefs {
 export interface Taste extends ReleasePrefs {
   /** Chosen by hand for this work, the last said first; it goes before `groups`, which knows groups only. */
   chosen?: readonly Chosen[];
-  home?: Reading; before?: Reading;
+  home?: Reading; /** … and he took that himself. */ homeByHand?: boolean; before?: Reading;
+  /** The groups he starred, in their order: for every work. */
+  favourites?: readonly string[];
   /** Extensions put first for this work. */
   first?: readonly string[];
   /** Groups and uploaders he left out: never taken. */
@@ -55,7 +60,7 @@ export interface Taste extends ReleasePrefs {
   /** The work's chapters in reading order: who goes on. */
   rows?: readonly ChapterRow[];
 }
-export const STEPS = ['opens', 'language', 'proven', 'edition', 'answers', 'whole', 'chosen', 'home', 'before', 'first', 'official', 'farthest', 'version', 'quicker'] as const;
+export const STEPS = ['opens', 'language', 'proven', 'edition', 'answers', 'whole', 'chosen', 'favourite', 'home', 'before', 'first', 'official', 'farthest', 'version', 'quicker'] as const;
 export type Step = typeof STEPS[number];
 
 const ACCESS: Record<Release['access'], number> = { open: 0, locked: 2, external: 3, gone: 4 }, AHEAD = 20, ODD = 0.6;
@@ -117,15 +122,15 @@ const empty = (r: Reading | undefined): boolean => !r || (!r.groups.length && !r
 const rankIn = (ids: readonly string[], has: readonly string[]): number => { let best = ids.length; for (const s of has) { const i = ids.indexOf(s); if (i >= 0 && i < best) best = i; } return best; };
 
 /** What is the same for every upload of the chapter. */
-interface Ground { t: Taste; row?: ChapterRow; want: readonly Lang[]; chosen: readonly Chosen[]; order: readonly string[]; fresh: boolean; lines: Lines | null; usual: number; ok: (p: Place) => boolean }
+interface Ground { t: Taste; row?: ChapterRow; want: readonly Lang[]; chosen: readonly Chosen[]; order: readonly string[]; fresh: boolean; star: Star; lines: Lines | null; usual: number; ok: (p: Place) => boolean }
 function groundOf(t: Taste, row?: ChapterRow, all: readonly Choice[] = []): Ground {
   const pages = all.filter((c) => c.access === 'open' && c.covers === 'whole' && c.pages).map((c) => c.pages!);
-  return { t, row, want: wanted(t), chosen: [...(t.chosen ?? []), ...(t.groups ?? []).map((group) => ({ group }))], order: [...new Set([...(t.first ?? []), ...(t.sources ?? [])])], fresh: empty(t.home) && empty(t.before), lines: linesIn(t.rows), usual: pages.length > 1 ? middle(pages) : 0, ok: ledTo(t, t.before?.source) };
+  return { t, row, want: wanted(t), chosen: [...(t.chosen ?? []), ...(t.groups ?? []).map((group) => ({ group }))], order: [...new Set([...(t.first ?? []), ...(t.sources ?? [])])], fresh: empty(t.home) && empty(t.before), star: placeIn(t.favourites), lines: linesIn(t.rows), usual: pages.length > 1 ? middle(pages) : 0, ok: ledTo(t, t.before?.source) };
 }
 /** One number (or a few) for each step, less is better. */
 function weigh(c: Choice, g: Ground): number[][] {
   const { t } = g, at = sourcesOf(c); const is = (x: Chosen): boolean => ('group' in x ? sharesGroup(c.groups, [x.group]) : at.includes(x.source));
-  const i = g.chosen.findIndex(is), chosen = i < 0 ? g.chosen.length : i, home = near(c, t.home), before = near(c, t.before), mine = i >= 0 || home < 3;
+  const i = g.chosen.findIndex(is), chosen = i < 0 ? g.chosen.length : i, home = near(c, t.home), before = near(c, t.before), star = t.homeByHand && home < 2 ? -1 : g.star(c.groups), mine = i >= 0 || home < 3 || star < Infinity;
   const ill = (s: string): boolean => (t.waiting?.has(s) ?? false) || (t.trouble?.(s) ?? 0) >= 2, short = g.usual > 0 && !!c.pages && c.pages < g.usual * ODD;
   // (A scrap: far shorter than the others, and than its own group's chapters are.)
   const scrap = short && g.usual > 0 && !!g.lines && c.pages! < g.lines.usual(c) * ODD, machine = !mine && c.releases.some((r) => marked(r, 'machine'));
@@ -137,7 +142,7 @@ function weigh(c: Choice, g: Ground): number[][] {
     [Number(!!t.uncensored && !c.releases.some((r) => marked(r, 'uncensored'))), Number(c.edition !== (t.edition ?? 'main'))],
     [Number(c.releases.some((r) => { const p = r.places.filter(isOpen); return (p.length ? p : r.places).every((x) => ill(x.sourceId)); }))],
     [!c.complete ? 2 : scrap || machine ? 1 : 0],
-    [chosen], [home], [before], [rankIn(g.order, at)],
+    [chosen], [star], [home], [before], [rankIn(g.order, at)],
     [!g.fresh ? 0 : publisher ? 0 : c.releases.some((r) => marked(r, 'official')) ? 1 : 2],
     [g.lines && g.row ? -g.lines.reach(g.row, c) : 0],
     [-Math.max(...c.releases.map((r) => r.version ?? 1))],

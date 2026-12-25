@@ -13,6 +13,7 @@ let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', wha
 const STUBS = {
   db: `const store = globalThis.__store; export const db = { getMeta: async (k) => store[k], setMeta: async (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); }, putFile: async () => {}, deleteFile: async () => {} };`,
   http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const addonFetch = () => async () => ({ ok: false, status: 500, text: async () => '' });`,
+  'storage/recovery': `export const setItemWithRecovery = (k, v) => globalThis.localStorage?.setItem(k, v);`,
   settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p); export const onSettingsChange = () => () => {};`,
   addons: `export const loadIndex = async () => ({ addons: [] }); export const installed = () => false; export const addonSettings = () => ({}); export const moduleUrl = async () => null;`,
   anilist: `export const idsOf = () => ({}); export const titlesOf = () => []; export const episodeArt = async () => new Map();`,

@@ -159,6 +159,8 @@ export function similar(a: string, b: string): number {
   const A = bi(x), B = bi(y); let hit = 0; for (const [k, v] of A) hit += Math.min(v, B.get(k) ?? 0);
   return (2 * hit) / (x.length - 1 + y.length - 1);
 }
+/** More than one episode: said so, or a season's number with none of an episode («S01 1080p BluRay»). */
+export const isPack = (p: Parsed): boolean => p.batch || (p.season !== undefined && p.episode === undefined && !p.extra);
 /** How well a release's subtitles suit the reader: 0 only foreign languages named (VOSTFR, SUBFRENCH…), 1 English or
  *  none named (most English releases name none), 2 the reader's own non-English language or multi-subs. */
 export function subFit(title: string, langs: string[]): number {
@@ -166,3 +168,5 @@ export function subFit(title: string, langs: string[]): number {
   if (named.includes('multi') || named.some((x) => want.includes(x))) return want.length ? 2 : 1;
   return !named.length || named.includes('en') ? 1 : 0;
 }
+/** The least of that a reader of these languages can read: with English among them (or none chosen) 1, else his own. */
+export const readFit = (langs: readonly string[]): number => (!langs.length || langs.some((l) => /^en/i.test(l)) ? 1 : 2);

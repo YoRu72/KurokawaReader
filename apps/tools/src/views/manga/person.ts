@@ -8,6 +8,7 @@ import { getLang, t } from '../../i18n';
 import { nativePlatform } from '../../native';
 import { back, navigate, replaceAddress } from '../../router';
 import { debounce, fadeEdges, h, icon, iconButton, onLongPress, openSheet, pickSheet, toast } from '../../ui/dom';
+import { isFavourite, star } from '../../releases/favourites';
 import { skeletonGrid } from '../../ui/cards';
 import { offerUndo } from '../../ui/undo';
 import { vgrid, type VGridEl } from '../../ui/vgrid';
@@ -71,6 +72,7 @@ export async function personMenu(p0: AskedPerson, at?: Event, o: { role?: Role; 
     sort !== 'person' ? null : row('search', t(as === 'author' ? 'mprOnlyAuthor' : 'mprOnlyArtist'), () => navigate(`/manga/search?${toLink(setPerson(emptyQuery(), { name, ...(p.al || p.md?.length ? { key: p.key } : {}), role: as }, 1))}`)),
     !maker && sort !== 'group' ? null : away.length ? row('undo', t('mprTakeBack'), () => setAlwaysOut({ [list]: (alwaysOut()[list] ?? []).filter((n) => !away.includes(n)) }))
       : row('minus', t('mgsOut'), () => { const was = alwaysOut()[list] ?? []; setAlwaysOut({ [list]: [...was, name] }); offerUndo(t('mprLeft', { name: iso(name) }), () => setAlwaysOut({ [list]: was })); }),
+    sort !== 'group' ? null : row('star', t(isFavourite('manga', [name]) ? 'favUnmark' : 'favMark'), () => star('manga', [name], !isFavourite('manga', [name]))),
     o.here || !maker ? null : row(on ? 'check' : 'bell', t(on ? 'mprFollowing' : 'mwFollow'), () => void setFollow(p, !on)),
     row('type', t('mnmSpellings'), () => void import('./nameSheet').then((m) => m.spellingSheet(known?.sort ?? sort, name, p.key)), known && known.spellings.length > 1 ? num(known.spellings.length) : ''),
     row('link', t('mnmSame'), () => void import('./nameSheet').then((m) => m.sameSheet(known?.sort ?? sort, name, p.key))),

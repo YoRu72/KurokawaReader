@@ -3,6 +3,7 @@
 // one card, with the extensions under it to choose from. Reading and downloading start from what is chosen here.
 import { formatDateShort, t } from '../../i18n';
 import { h, icon, iconButton, openSheet, toast } from '../../ui/dom';
+import { favStar } from '../../ui/favStar';
 import type { FeedSource } from '../../manga/chapterFeed';
 import type { ChapterTable } from '../../manga/chapters';
 import { addJobs, planOf } from '../../manga/jobs';
@@ -34,10 +35,11 @@ export interface PanelDo {
 const lines = (...x: (string | false | null | undefined)[]): string => x.filter(Boolean).map((s) => iso(s as string)).join(' · ');
 export class ReleasePanel {
   readonly el = h('div', { class: 'mw-panel' }); readonly foot = h('div', { class: 'mw-panel-foot' });
-  private row: ChapterRow | null = null; private lang: Lang | null = null; private up = ''; private from = ''; private sig = ''; private uploads: Upload[] = [];
+  private row: ChapterRow | null = null; private lang: Lang | null = null; private up = ''; private from = ''; private sig = ''; private uploads: Upload[] = []; private byHand = false;
+  /** The groups starred when the chapter was opened here: a star pressed since fills, and moves no card under his finger. */ private favs: readonly string[] = [];
   constructor(private o: PanelDo, private inline = false) { if (inline) this.el.classList.add('inline'); }
   get chapter(): ChapterRow | null { return this.row; }
-  set(row: ChapterRow | null): void { if (row?.key !== this.row?.key) { this.lang = null; this.up = this.from = ''; } this.row = row; this.sig = ''; this.draw(); }
+  set(row: ChapterRow | null): void { if (row?.key !== this.row?.key) { this.lang = null; this.up = this.from = ''; this.byHand = false; this.favs = this.o.now().taste.favourites ?? []; } this.row = row; this.sig = ''; this.draw(); }
   /** More came in, or a choice changed: what is chosen stays chosen. */
   refresh(row?: ChapterRow | null): void { if (row !== undefined) this.row = row; this.draw(); }
   /** What «Read» opens now. */
@@ -46,11 +48,12 @@ export class ReleasePanel {
 
   private draw(): void {
     const row = this.row; if (!row) { this.el.replaceChildren(); this.foot.replaceChildren(); this.uploads = []; return; }
-    const now = this.o.now(), all = uploadsOf(ranked(row, now.taste), now.mirrors); const langs: { lang: Lang; n: number }[] = [];
+    const now = this.o.now(), all = uploadsOf(ranked(row, { ...now.taste, favourites: this.favs }), now.mirrors); const langs: { lang: Lang; n: number }[] = [];
     for (const u of all) { const l = langTag(u.lang), had = langs.find((x) => x.lang === l); if (had) had.n += u.spots.length; else langs.push({ lang: l, n: u.spots.length }); } const at = (l: Lang): number => { const i = (now.taste.languages ?? []).findIndex((x) => langMatch(l, x) > 0); return now.lang && langMatch(l, now.lang) === 2 ? -1 : i < 0 ? 99 : i; }; const on = (l: Lang): number => { const i = now.order.findIndex((x) => langTag(x) === l); return i < 0 ? 99 : i; }; langs.sort((a, b) => at(a.lang) - at(b.lang) || on(a.lang) - on(b.lang) || b.n - a.n);
     if (!this.lang || !langs.some((l) => l.lang === this.lang)) this.lang = langs.find((l) => now.lang && langMatch(l.lang, now.lang) === 2)?.lang ?? langs[0]?.lang ?? null;
     this.uploads = all.filter((u) => langTag(u.lang) === this.lang);
-    if (!this.uploads.some((u) => u.key === this.up)) { this.up = this.uploads[0]?.key ?? ''; this.from = this.uploads[0]?.spots[0]?.sourceId ?? ''; }
+    // (Until he picks one himself, the tick is on what «Read» is best to open now: a star pressed here moves it, though not the card.)
+    if (!this.uploads.some((u) => u.key === this.up)) { const best = this.favs === now.taste.favourites ? undefined : uploadsOf(ranked(row, now.taste), now.mirrors).find((u) => langTag(u.lang) === this.lang), up = this.uploads.find((u) => u.key === best?.key) ?? this.uploads[0]; this.up = up?.key ?? ''; this.from = up?.spots[0]?.sourceId ?? ''; }
     const names = (id: string): { name: string; icon?: string } => now.sources.get(id)?.source ?? { name: id };
     const sig = JSON.stringify([row.key, this.lang, langs, this.up, this.from, now.auto, now.taste.groups, prefersUncensored(), this.uploads.map((u) => [u.key, u.pages, u.at, u.spots.map((s) => [s.sourceId, names(s.sourceId).name, now.span(s.sourceId, u.lang)?.last])])]); if (sig === this.sig) return; this.sig = sig;
     const again = (change: () => void) => (): void => { change(); this.draw(); };
@@ -58,7 +61,7 @@ export class ReleasePanel {
     const y = this.el.scrollTop, had = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-at]')?.dataset.at;
     const chosen = this.chosen(), several = chosen ? chosen.upload.groups.length > 0 && now.groupsIn(chosen.upload.lang) > 1 : false; const always = !!chosen && !!now.taste.groups?.some((g) => chosen.upload.groups.some((x) => groupKey([x]) === groupKey([g])));
     this.el.replaceChildren(
-      langs.length > 1 || (langs.length === 1 && !this.inline) ? h('div', { class: 'mw-lchips', role: 'group' }, ...langs.map((l) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(l.lang === this.lang), 'data-at': `l${l.lang}`, onclick: again(() => { this.lang = l.lang; this.up = this.from = ''; }) }, bdiLang(l.lang), isRaw(l.lang, now.work) ? rawTag(l.lang) : null, h('small', null, num(l.n))))) : '',
+      langs.length > 1 || (langs.length === 1 && !this.inline) ? h('div', { class: 'mw-lchips', role: 'group' }, ...langs.map((l) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(l.lang === this.lang), 'data-at': `l${l.lang}`, onclick: again(() => { this.lang = l.lang; this.up = this.from = ''; this.byHand = false; }) }, bdiLang(l.lang), isRaw(l.lang, now.work) ? rawTag(l.lang) : null, h('small', null, num(l.n))))) : '',
       h('div', { class: 'mw-ups' }, ...this.uploads.map((u) => this.card(u, now, names, again))),
       h('div', { class: 'mw-sws' },
         this.inline ? '' : switchRow(t('mwBest'), t('mwBestNote'), now.auto, (on) => { this.o.setAuto(on); this.draw(); }),
@@ -76,12 +79,12 @@ export class ReleasePanel {
     const size = !one && u.pages ? (u.same ? t('mwSame', { n: num(u.pages), m: num(u.spots.length) }) : lines(t('mwSameNo', { m: num(u.spots.length) }), nPages(u.pages))) : !one ? t('mwSameNo', { m: num(u.spots.length) }) : lines(u.groups.length ? first.name : null, u.pages ? nPages(u.pages) : null);
     const sub = lines(size, u.at ? formatDateShort(u.at) : null, u.parts > 1 ? t('mwPartsOf', { n: num(u.parts) }) : null, u.access === 'locked' ? t('mwLocked') : u.access === 'external' ? t('mwOutsideRead') : null);
     const tags = tagsOf(u, this.uploads);
-    const badge = (s: string, cls = ''): HTMLElement => h('span', { class: `mw-badge ${cls}` }, s); const pick = (id: string) => again(() => { this.up = u.key; this.from = id; });
+    const badge = (s: string, cls = ''): HTMLElement => h('span', { class: `mw-badge ${cls}` }, s); const pick = (id: string) => again(() => { this.up = u.key; this.from = id; this.byHand = true; });
     const dot = (is: boolean): HTMLElement => h('i', { class: 'mw-radio', 'aria-hidden': 'true' }, is ? icon('check') : '');
     const head = h('button', { type: 'button', class: 'mw-up-head', 'data-at': `u${u.key}`, ...(one ? { role: 'radio', 'aria-checked': String(on) } : { 'aria-expanded': String(on) }), onclick: pick(u.spots[0].sourceId) },
       one ? face(first) : null, h('span', { class: 'grow mw-two' }, h('span', { class: 'mw-up-name' }, h('b', { dir: 'auto' }, lead), wasLast && this.uploads.length > 1 ? badge(t('mwLastUsed')) : null, u.version && u.version > 1 ? badge(`v${num(u.version)}`) : null, tagRow(tags, u.lang)), sub ? h('small', null, sub) : null), one ? dot(on) : on ? null : icon('chevronDown'));
-    const look = u.access === 'open' ? iconButton('images', t('pkOpenOf', { x: iso(lead) }), () => this.o.peek(this.row!, (on && u.spots.find((s) => s.sourceId === this.from)) || u.spots[0], u, this.uploads)) : null; if (look) look.dataset.at = `p${u.key}`;
-    const card = h('div', { class: `mw-up ${on ? 'on' : ''}` }, h('div', { class: 'mw-up-top' }, head, look)); if (one || !on) return card;
+    const look = u.access === 'open' ? iconButton('images', t('pkOpenOf', { x: iso(lead) }), () => this.o.peek(this.row!, (on && u.spots.find((s) => s.sourceId === this.from)) || u.spots[0], u, this.uploads)) : null; if (look) look.dataset.at = `p${u.key}`; const star = favStar('manga', u.groups); if (star) { star.dataset.at = `f${u.key}`; star.addEventListener('click', () => { if (!this.byHand) again(() => { this.up = this.from = ''; })(); }); }
+    const card = h('div', { class: `mw-up ${on ? 'on' : ''}` }, h('div', { class: 'mw-up-top' }, head, star, look)); if (one || !on) return card;
     card.append(h('div', { class: 'mw-spots', role: 'radiogroup', 'aria-label': lead }, ...u.spots.map((s) => { const n = names(s.sourceId), sp = this.inline ? undefined : now.span(s.sourceId, u.lang), is = this.from ? s.sourceId === this.from : s === u.spots[0];
       return h('button', { type: 'button', class: 'mw-spot', role: 'radio', 'aria-checked': String(is), 'data-at': `s${s.sourceId}`, onclick: pick(s.sourceId) }, face(n), h('span', { class: 'grow mw-line' }, h('b', { dir: 'auto' }, n.name), sp ? h('small', null, spanText(sp, true, !!this.row?.piece)) : null), dot(is)); }))); return card;
   }

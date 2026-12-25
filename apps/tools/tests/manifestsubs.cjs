@@ -13,6 +13,7 @@ const STUBS = {
   db: `const store = globalThis.__store; export const db = { getMeta: async (k) => store[k], setMeta: async (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); }, putFile: async () => {}, deleteFile: async () => {} };`,
   http: `export const request = (u, i) => globalThis.__net(u, i || {});
     export const addonFetch = () => async (u, i) => { const r = await globalThis.__net(u, i || {}); return { ok: r.status < 300, status: r.status, text: async () => r.body, json: async () => JSON.parse(r.body) }; };`,
+  'storage/recovery': `export const setItemWithRecovery = (k, v) => globalThis.localStorage?.setItem(k, v);`,
   settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p); export const onSettingsChange = () => () => {};`,
   addons: `export const loadIndex = async () => ({ addons: [{ id: 'subs-standin', name: 'Stand-in', kind: 'subtitle-source', version: '1', module: 'subs/standin.mjs' }] });
     export const installed = () => true; export const addonSettings = () => ({});

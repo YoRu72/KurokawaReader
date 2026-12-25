@@ -10,6 +10,8 @@
 // the add-ons' trust and order points (scoring-size.ts, -bitrate.ts, -recency.ts, -corpus.ts, -addons.ts).
 import type { StreamItem } from './parse';
 import { cachedBadge } from './cached';
+import { favouritesFirst, rightest, type Place } from '../releases/groups';
+import { groupsOfStream } from '../releases/ofTitle';
 import { releaseGroupOf } from './trust';
 import { audioLangsOf } from './langs';
 import { BLURAY_RX, isBluRay } from './bluray';
@@ -24,7 +26,9 @@ export interface Scored<T> { s: T; score: number; tier: Tier; source: Source; re
 /** What is known beside the stream: the user's audio languages (two-letter codes), the bandwidth (Mbps, 0 none),
  *  the title's kind, release date (ISO) and length (minutes); the stream's source's place in the user's order (0
  *  first). */
-export interface ScoreOpts { langs?: string[]; bandwidth?: number; kind?: 'movie' | 'series'; released?: string; runtime?: number; priority?: number; now?: number }
+export interface ScoreOpts { langs?: string[]; bandwidth?: number; kind?: 'movie' | 'series'; released?: string; runtime?: number; priority?: number; now?: number;
+  /** For the favourite groups only (favouredFirst): the resolution chosen in Settings, and what one of theirs must be to
+   *  go ahead at all — this very episode, say (./favoured.ts). */ want?: number; right?: (s: object) => boolean }
 /** The other streams of the list as Harbor's corpus: how many can really be had, and how many are cinema copies. */
 export interface Corpus { tracked: number; theater: number; webish: number }
 
@@ -171,8 +175,9 @@ function freshAdjust(source: Source, rn: string, days: number, sized: boolean, c
  *  not a cinema copy, else the first that is not, else the first of all — and the best of each tier. `byOrder`
  *  (the user asked for their order of sources, the order the items come in): each source's place scores, and the
  *  sources higher in it come first, the pick moved up to a better-placed one (cached when it was), as Harbor's
- *  priority does — only when the user set one, so an add-on's install order alone never weighs. */
-export function rankBest<T extends Scorable>(items: T[], o: ScoreOpts & { byOrder?: boolean } = {}): { primary: T | null; all: Scored<T>[]; byTier: Partial<Record<Tier, T>> } {
+ *  priority does — only when the user set one, so an add-on's install order alone never weighs. `favourites`: the
+ *  groups he starred, ahead of all where they are as right as the rest (favouredFirst). */
+export function rankBest<T extends Scorable>(items: T[], o: ScoreOpts & { byOrder?: boolean; favourites?: Place } = {}): { primary: T | null; all: Scored<T>[]; byTier: Partial<Record<Tier, T>> } {
   const order = new Map<string, number>(); for (const s of items) { const k = s.sourceId ?? s.sourceName ?? ''; if (!order.has(k)) order.set(k, order.size); }
   const pri = (s: Scorable) => order.get(s.sourceId ?? s.sourceName ?? '') ?? 0;
   const corpus = corpusOf(items); const many = !!o.byOrder && order.size > 1;
@@ -182,10 +187,23 @@ export function rankBest<T extends Scorable>(items: T[], o: ScoreOpts & { byOrde
     all = [...all].sort((a, b) => pri(a.s) - pri(b.s));
     if (primary) { const need = !!cachedBadge(primary.s); primary = all.find((x) => pri(x.s) < pri(primary!.s) && !isTheater(x.source) && (!need || cachedBadge(x.s))) ?? primary; }
   }
+  const ahead = o.favourites && favouredFirst(all, o.favourites, o); if (ahead) { all = ahead; primary = all[0]; }
   const byTier: Partial<Record<Tier, T>> = {};
   for (const x of all) if (!byTier[x.tier] && cachedBadge(x.s)) byTier[x.tier] = x.s;
   for (const x of all) if (!byTier[x.tier]) byTier[x.tier] = x.s;
   return { primary: primary?.s ?? null, all, byTier };
+}
+/** What says against a stream whoever made it: another language, more than the line can carry, a file far too small so soon
+ *  after the release, nobody to have it from. (A small file alone does not: that may be what the group is liked for.) */
+const AGAINST = new Set(['language-mismatch', 'bitrate-exceeds-budget', 'low-bandwidth-4k', 'low-bandwidth-1080p', 'undersized-new-release', 'new-release-tiny', 'zero-seeders-stale-meta', 'zero-seeders-soft']);
+/** Scored streams, best first, with the favourite groups' ahead: never one `right` says no to, a cinema copy, one that must
+ *  be fetched first while others are ready on a service, one that one or two people share while others are safer, one with
+ *  something against it that others do not have, or a lower resolution than the first of what is left has — or than the one
+ *  chosen in Settings (`want`), where that is less. Null when there is no such favourite. */
+export function favouredFirst<T extends Scorable>(all: Scored<T>[], place: Place, o: Pick<ScoreOpts, 'want' | 'right'> = {}): Scored<T>[] | null {
+  const at = new Map<Scored<T>, number>(); for (const x of all) { const n = place(groupsOfStream(x.s)); if (n < Infinity && (o.right?.(x.s) ?? true)) at.set(x, n); } if (!at.size) return null;
+  const left = [...rightest(o.right ? all.filter((x) => o.right!(x.s)) : all, (x) => !isTheater(x.source) && x.source !== 'SCR', (x) => !!cachedBadge(x.s), (x) => !!x.s.url || !!cachedBadge(x.s) || (x.s.seeders ?? 3) >= 3, (x) => !x.reasons.some(([r]) => AGAINST.has(r)))];
+  const least = Math.min(left[0]?.s.resolution ?? 0, o.want || Infinity), right = new Set(left.filter((x) => (x.s.resolution ?? 0) >= least)); return ![...right].some((x) => at.has(x)) ? null : favouritesFirst(all, (x) => at.get(x) ?? Infinity, (x) => right.has(x));
 }
 /** «Blu-ray first» over a ranking: the first Blu-ray release in its order (so cached first, the user's source order
  *  kept) that is not a cinema copy; the ranking's own pick when there is none. */

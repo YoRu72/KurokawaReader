@@ -4,6 +4,7 @@
 // imported from a lazy module would land in app.css).
 import css from '../../styles/manga-filter.css' with { type: 'text' };
 import { h, icon, fadeEdges } from '../../ui/dom';
+import { favStar } from '../../ui/favStar';
 import { getLang, localDigits, t } from '../../i18n';
 import { AUDIENCES, audienceId, mild, setNamed, setPerson, setTri, type Added, type MangaQuery, type PersonRole, type Range, type Tri } from '../../manga/query';
 import { adultOn } from '../../manga/policy';
@@ -64,14 +65,15 @@ export function chosenRow(q0: MangaQuery, change: (q: MangaQuery) => void, o: { 
   filterCss(); let q = q0; const bar = h('div', { class: `mf-chosen${o.wrap ? ' wrap' : ''}`, role: 'group', 'aria-label': t('tagChosen') }) as unknown as ChosenRow;
   const chip = (c: Chosen) => h('button', { type: 'button', class: `mf-chip ${c.state === 1 ? 'yes' : 'no'}`, 'data-id': c.id, 'aria-label': `${t('tagRemove', { name: c.label })} (${t(c.state === 1 ? 'tagRequired' : 'tagLeftOut')})`, title: t('tagRemove', { name: c.label }),
     onclick: (e: Event) => {
-      const el = e.currentTarget as HTMLElement; const keys = el.matches(':focus-visible'); const i = [...bar.children].indexOf(el); change(c.off(q));
+      const el = e.currentTarget as HTMLElement; const keys = el.matches(':focus-visible'); const all = (): Element[] => [...bar.querySelectorAll('.mf-chip')], i = all().indexOf(el); change(c.off(q));
       // (The keyboard's place goes to the next one.)
-      if (keys && !bar.contains(document.activeElement)) (bar.children[Math.min(i, bar.children.length - 1)] as HTMLElement | undefined)?.focus();
+      if (keys && !bar.contains(document.activeElement)) (all()[Math.min(i, all().length - 1)] as HTMLElement | undefined)?.focus();
     } }, icon(c.state === 1 ? 'check' : 'minus'), h('span', { class: 'mf-n', dir: 'auto' }, c.label));
   let was = '';
   bar.update = (next) => {
     q = next; const list = chosenOf(q, o.sourceName); bar.hidden = !list.length; const now = JSON.stringify(list.map((c) => [c.id, c.label, c.state])); if (now === was) return; was = now;
-    bar.replaceChildren(...list.map(chip)); if (!o.wrap) fadeEdges(bar);
+    // (A group asked for: this is as good as its own page, so its star stands here.)
+    bar.replaceChildren(...list.flatMap((c) => { const group = c.state === 1 && c.id.startsWith('groups:') ? favStar('manga', [c.id.slice(7)]) : null; return group ? [chip(c), group] : [chip(c)]; })); if (!o.wrap) fadeEdges(bar);
   };
   bar.update(q0); return bar;
 }

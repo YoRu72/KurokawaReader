@@ -19,7 +19,7 @@ html.pc .sp-group { width: auto; min-width: 0; }
 .sp-group.on { border-color: var(--md-primary); background: var(--md-secondary-container); color: var(--md-on-secondary-container); box-shadow: inset 0 0 0 1px var(--md-primary); }
 .sp-g-name { display: flex; align-items: center; gap: 5px; max-width: 100%; font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp-g-name > bdi, .sp-g-name > span { overflow: hidden; text-overflow: ellipsis; }
-.sp-g-name svg { width: 16px; height: 16px; flex: none; color: var(--md-primary); vertical-align: -3px; margin-inline-end: 4px; }
+.sp-g-name svg { width: 16px; height: 16px; flex: none; color: var(--md-primary); vertical-align: -3px; margin-inline-end: 4px; } .sp-g-fav svg { fill: currentColor; }
 .sp-g-cov { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .sp-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; border: 2px solid var(--md-outline); box-sizing: border-box; }
 .sp-group.full .sp-dot { background: var(--md-primary); border-color: var(--md-primary); }
@@ -111,11 +111,6 @@ html[dir='rtl'] .sp-c-title { text-align: end; }
 .sp-g-why { max-width: 100%; font-size: 12px; font-weight: 600; color: var(--md-primary); white-space: normal; }
 .sp-group.on .sp-g-why { color: inherit; }
 .sp-prefer { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
-.sp-prefer > .sp-label { margin: 8px 0 2px; }
-.sp-prefer-in { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--md-outline-variant); border-radius: 12px; background: var(--md-surface-container); color: var(--md-on-surface); font: 15px/1.3 var(--font-ui); text-align: left; }
-.sp-prefer-in:focus { outline: 2px solid var(--md-primary); outline-offset: -1px; }
-html[dir='rtl'] .sp-prefer-in:placeholder-shown { text-align: right; }
-.sp-prefer-hint, .sp-prefer-unknown { font-size: 12.5px; color: var(--md-on-surface-variant); }
 
 /* The sources asked. */
 .sp-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
@@ -124,6 +119,8 @@ html[dir='rtl'] .sp-prefer-in:placeholder-shown { text-align: right; }
 .sp-src.bad { background: var(--md-error-container); color: var(--md-on-error-container); }
 .sp-c-group { margin: 10px 0 2px; }
 .sp-c-group:first-child { margin-top: 0; }
+/* (Its star under the sheet's own ×.) */
+.sp-cands > .fav-line { margin-inline-end: -10px; }
 .sp-c-src { font-size: 12px; color: var(--md-on-surface-variant); }
 .sp-cand.on .sp-c-src { color: inherit; opacity: .8; }
 
@@ -134,14 +131,15 @@ html[dir='rtl'] .sp-prefer-in:placeholder-shown { text-align: right; }
 .sp-rec svg { width: 12px; height: 12px; }
 .sp-g-meta { white-space: normal; overflow-wrap: anywhere; }
 .sp-group.best:not(.on) { border-color: var(--md-primary); }
-.sp-prefer-head { display: flex; align-items: center; gap: 8px; }
-.sp-prefer-head > .sp-label { flex: 1 1 auto; }
-.sp-forget { flex: none; margin-top: 4px; }
+.sp-prefer-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.sp-prefer-head > .sp-label { flex: 1 1 auto; margin: 0; }
+.sp-forget { flex: none; align-self: flex-start; margin-top: 4px; }
 .sp-found { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .sp-found-label { font-size: 12.5px; color: var(--md-on-surface-variant); }
 .sp-found-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .sp-found-g { display: inline-flex; align-items: center; gap: 4px; }
-.sp-found-g svg { width: 14px; height: 14px; }
+.sp-found-g svg { width: 16px; height: 16px; } .sp-found-g.on svg:first-child { fill: currentColor; }
+html:not(.pc) .sp-found-g { height: 48px; padding-inline: 14px; font-size: 14px; }
 .sp-found-n { min-width: 16px; font-variant-numeric: tabular-nums; }
 .sp-compose { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 10px 14px; border-radius: 14px; background: var(--md-surface-container-high); font-size: 13.5px; }
 .sp-compose > svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--md-primary); }

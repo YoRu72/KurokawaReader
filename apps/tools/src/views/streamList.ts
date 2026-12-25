@@ -23,7 +23,11 @@ import { DEBRID_NAMES, type DebridId } from '../debrid';
 import { getEngine } from '../engine';
 import type { Task } from '../engine/types';
 import { streamDl, completedFor } from '../streams/localFirst';
-import { rankBest, bluRayPick, streamText, traitsOf, isCinemaCopy, runtimeMinutes, type Tier, type Source } from '../streams/score';
+import { favouriteNames, placeOf } from '../releases/favourites';
+import { groupsOfStream } from '../releases/ofTitle';
+import { favStar, favTag, withStar } from '../ui/favStar';
+import { rightFor } from '../streams/favoured';
+import { rankBest, bluRayPick, favouredFirst, scoreStream, streamText, traitsOf, isCinemaCopy, runtimeMinutes, type Tier, type Source } from '../streams/score';
 import { isBluRay, bluRayFirst, bdOnly, setBdOnly } from '../streams/bluray';
 import { bdChip, bdEmpty } from './bdChip';
 import { netFail } from '../ui/pagedGrid';
@@ -174,17 +178,17 @@ export function streamListSheet(o: StreamListOpts): StreamList {
   /** A row; `extra` tags first (the recommended row's tier) and a line under it (the film's confirmation); `named`: the
    *  batch's own name, not the episode's file. */
   const row = (s: StreamItem, extra: HTMLElement[] = [], note = '', named = '') => {
-    const last = !!lastId && playbackId(s) === lastId;
+    const last = !!lastId && playbackId(s) === lastId, groups = groupsOfStream(s);
     const label = named || s.release.title || s.title || s.name || s.sourceName;
     const sub = [s.name && s.name !== label ? s.name.replace(/\s+/g, ' ') : '', name({ kind: s.sourceKind, name: s.sourceName } as Group), (s.release as { languages?: string }).languages ?? ''].filter(Boolean).join(' · ');
     const main = h('button', { type: 'button', class: 'result-row' + (last ? ' last-used' : ''), onclick: () => { if (!playLocal(s)) void add(s, !s.url && o.canPick()); } },
       lead(s), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, label),
-        h('span', { class: 'rel-tags', dir: 'ltr' }, ...extra, ...badges(s, extra.length > 0), ...(last ? [h('span', { class: 'rel-tag t-last' }, o.last?.pct ? t('streamLastPct', { p: localDigits(o.last.pct) }) : t('streamLast'))] : []), dlTag(s)),
+        h('span', { class: 'rel-tags', dir: 'ltr' }, ...extra, favTag('anime', groups), ...badges(s, extra.length > 0), ...(last ? [h('span', { class: 'rel-tag t-last' }, o.last?.pct ? t('streamLastPct', { p: localDigits(o.last.pct) }) : t('streamLast'))] : []), dlTag(s)),
         releaseLine(sub), ...(note ? [h('small', { class: 'stream-confirm', dir: 'auto' }, note)] : [])));
     onLongPress(main, (ev) => menu(s, ev));
     const play = iconButton('play', t('play'), () => { sh.close(); o.onPlay(s); }); play.classList.add('result-play');
     // (No button for its files: a tap on the row shows them already; a row on the disk has them in its menu.)
-    return h('div', { class: 'result-wrap', role: 'listitem' }, main, ...(s.url || s.infoHash ? [play] : []));
+    return h('div', { class: 'result-wrap', role: 'listitem' }, main, withStar(favStar('anime', groups), s.url || s.infoHash ? play : null));
   };
   const add = async (s: StreamItem, choose: boolean) => { try { if (await o.onAdd(s, choose)) sh.close(); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } };
   const menu = (s: StreamItem, at?: Event) => {
@@ -230,7 +234,9 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     // (What hangs on the services' cache answers besides the badges: a «cached only» filter, the Recommended row.)
     cacheView = !!uf?.cachedOnly;
     const bdFirst = bluRayFirstSetting();
-    const order = (items: StreamItem[]) => { const x = sort === 'default' ? items : [...items].sort((a, b) => (sort === 'quality' ? (b.resolution ?? 0) - (a.resolution ?? 0) || (b.size ?? 0) - (a.size ?? 0) : (b.size ?? 0) - (a.size ?? 0))); return bdFirst ? bluRayFirst(x, streamText) : x; };
+    // (In the sources' own order the favourite groups' come first, where they are as right as the rest; not when he sorts them himself.)
+    const favs = placeOf('anime'), favRight = rightFor(o.target), ahead = (items: StreamItem[]) => (favouriteNames('anime').length ? favouredFirst(items.map((s) => scoreStream(s, { langs: recLangs, bandwidth: pickPrefs().streamBandwidthMbps })), favs, favRight)?.map((x) => x.s) ?? items : items);
+    const order = (items: StreamItem[]) => { const x = sort === 'default' ? ahead(items) : [...items].sort((a, b) => (sort === 'quality' ? (b.resolution ?? 0) - (a.resolution ?? 0) || (b.size ?? 0) - (a.size ?? 0) : (b.size ?? 0) - (a.size ?? 0))); return bdFirst ? bluRayFirst(x, streamText) : x; };
     const shown = groups.filter((g) => !only || g.id === only);
     const bdN = shown.reduce((n, g) => n + g.items.filter((x) => fitsBut(x) && isBd(x)).length, 0);
     bdChips.replaceChildren(...(all.length ? [bdChip(bd, bdN, () => { bd = !bd; setBdOnly('streams', bd); draw(); })] : []));
@@ -245,12 +251,12 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     }
     if (o.target.kind === 'title' && pool.length > 1) {
       cacheView = true;
-      const tg = o.target; const r = rankBest(pool, { kind: tg.type, released: tg.released, runtime: runtimeMinutes(tg.runtime), langs: recLangs, byOrder: pickPrefs().streamFollowOrder, bandwidth: pickPrefs().streamBandwidthMbps });
+      const tg = o.target; const r = rankBest(pool, { kind: tg.type, released: tg.released, runtime: runtimeMinutes(tg.runtime), langs: recLangs, byOrder: pickPrefs().streamFollowOrder, bandwidth: pickPrefs().streamBandwidthMbps, favourites: favs, ...favRight });
       const tierOf = new Map(r.all.map((x) => [x.s, x] as const));
       const pick = bdFirst ? bluRayPick(r) : r.primary;
       if (pick) {
         const others = TIERS.map((k) => r.byTier[k]).filter((x): x is StreamItem => !!x && x !== pick && tierOf.get(x)!.tier !== tierOf.get(pick)!.tier).slice(0, 3);
-        const rec = (x: StreamItem, top: boolean) => { const sc = tierOf.get(x)!; return row(x, [...(top ? [h('span', { class: 'rel-tag t-rec' }, icon('star'), t('streamRecommended'))] : []), h('span', { class: `rel-tag t-tier${sc.tier === 'ROUGH' ? ' rough' : ''}` }, tierLabel(sc.tier))], tg.type === 'movie' ? confirmation(tg, sc.source) : ''); };
+        const rec = (x: StreamItem, top: boolean) => { const sc = tierOf.get(x)!; return row(x, [...(top ? [h('span', { class: 'rel-tag t-rec' }, icon('check'), t('streamRecommended'))] : []), h('span', { class: `rel-tag t-tier${sc.tier === 'ROUGH' ? ' rough' : ''}` }, tierLabel(sc.tier))], tg.type === 'movie' ? confirmation(tg, sc.source) : ''); };
         els.push(streamGroup({ id: 'best', name: t('streamRecommended'), state: 'done', count: 1 + others.length, rows: [rec(pick, true), ...others.map((x) => rec(x, false))], cls: 'stream-best stream-rec', folded: fold.has('best'),
           onFold: () => { if (fold.has('best')) fold.delete('best'); else fold.add('best'); setFolded(fold); draw(); } }));
       }

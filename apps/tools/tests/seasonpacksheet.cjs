@@ -8,10 +8,10 @@
 // (AnoZu, 4–10) re-picks, its holes filled from another group and marked; the HEVC switch (a switch) re-picks an HEVC
 // line; one episode changed to another release in its own list; the total; «Download all» hands every episode's
 // release to the download entry; nothing found → «Download episode by episode» opens the per-episode sheet; Arabic
-// mirrored with the release names left to right; no label out of its box; the preferred groups typed (kept, re-picked,
-// «1st/2nd choice», a name not found noted); each episode's list grouped by group with the source named; no source
+// mirrored with the release names left to right; no label out of its box; the favourite releases starred on the chips
+// of the groups found (kept in the one list, re-picked, «1st/2nd choice», a name not found asked for and passed over); each episode's list grouped by group with the source named; no source
 // installed → the add-ons page. Also: «Season» beside «Batch» opens it; no group named in advance, the ones found as
-// chips (tap adds to the order); a reason line on every card and one «Recommended»; the smart card's size equal to the
+// chips (a tap adds to the favourites' order); a reason line on every card and one «Recommended»; the smart card's size equal to the
 // total; every card row whole on a computer; a season from two groups said plainly; groups learned and forgotten;
 // «Season» counting what is still to fetch, and off as «Season downloaded» once every aired episode is here.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
@@ -37,7 +37,7 @@ const SOURCES = ['anime-nyaa', 'anime-standin', 'anime-broken'];
 const ID = 7301;
 const MEDIA = { id: ID, idMal: null, title: { romaji: 'Kusuriya no Hitorigoto 3rd Season', english: 'The Apothecary Diaries Season 3', native: '薬屋のひとりごと 第3期', userPreferred: 'Kusuriya no Hitorigoto 3rd Season' }, synonyms: ['Kusuriya no Hitorigoto', 'The Apothecary Diaries'],
   coverImage: { large: '', extraLarge: '', color: '#3f6b5c' }, format: 'TV', status: 'RELEASING', episodes: 24, season: 'FALL', seasonYear: 2026, startDate: { year: 2026, month: 10, day: 2 }, genres: ['Drama'], averageScore: 85, popularity: 10, isAdult: false,
-  siteUrl: `https://anilist.co/anime/${ID}`, nextAiringEpisode: { episode: 11, airingAt: Math.floor(Date.now() / 1000) + 5 * 86400 }, duration: 24, description: 'A stand-in.', studios: { nodes: [] }, airingSchedule: { nodes: [] }, streamingEpisodes: [], externalLinks: [], relations: { edges: [] } };
+  siteUrl: `https://anilist.co/anime/${ID}`, nextAiringEpisode: { episode: 11, airingAt: Math.floor(Date.now() / 1000) + 5 * 86400 }, duration: 24, description: '', studios: { nodes: [] }, airingSchedule: { nodes: [] }, streamingEpisodes: [], externalLinks: [], relations: { edges: [] } };
 const digits = (s) => String(s).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -66,6 +66,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await ctx.addInitScript(([ID, SOURCES]) => {
       if (!sessionStorage.getItem('sp-seeded')) { sessionStorage.setItem('sp-seeded', '1'); const st = JSON.parse(localStorage.getItem('kt.settings') || '{}'); st.addons = (st.addons || []).filter((x) => x !== 'anime' && !SOURCES.includes(x)); localStorage.setItem('kt.settings', JSON.stringify(st)); }
       localStorage.setItem('kt.anime.epseason', JSON.stringify({ [ID]: { at: Date.now(), off: 48, season: 3, part: 0 } }));
+      // (Online, also on a machine without a network: offline, a start with downloads here opens at the downloads.)
+      Object.defineProperty(Navigator.prototype, 'onLine', { get: () => true });
       window.__added = [];
       const task = (o) => ({ id: `t${window.__added.length}`, kind: 'torrent', name: 'x', source: o.source, dir: '/d', state: 'metadata', done: 0, total: 0, downSpeed: 0, upSpeed: 0, files: [], addedAt: Date.now(), meta: o.meta });
       // (The downloads here: none, unless a check puts some in sessionStorage — «Season downloaded» below.)
@@ -74,7 +76,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const C = window.Capacitor; if (C) { const k = C.Plugins.KurokawaTools; C.Plugins.KurokawaTools = new Proxy(k, { get: (t, x) => (x === 'add' ? async (o) => { window.__added.push(o); return { task: task(o) }; } : x === 'list' ? async () => ({ tasks: had() }) : t[x]) }); }
     }, [ID, SOURCES]);
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    const shot = async (n) => { if (!SHOTS) return; await p.evaluate(() => document.querySelectorAll('.toast').forEach((e) => e.remove())); await sleep(250); await p.screenshot({ path: path.join(SHOTS, `sp-${n}-${kind}-${LANG}.png`) }); };
+    const shot = async (n) => { if (!SHOTS) return; await p.evaluate(() => { document.querySelectorAll('.toast').forEach((e) => e.remove()); /* (The stand-ins are the test's own.) */ if (!document.getElementById('sp-shot')) document.head.append(Object.assign(document.createElement('style'), { id: 'sp-shot', textContent: '.sp-src:not([data-source*=nyaa]) { display: none !important; } .anime-cover.big::after { content: "No cover here"; position: absolute; inset: auto 0 14px; text-align: center; font: 500 12px sans-serif; color: #c8ccd4; }' })); }); await sleep(700); await p.screenshot({ path: path.join(SHOTS, `sp-${n}-${kind}-${LANG}.png`) }); };
     const settle = (fn, ms = 30000, arg) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
     const rows = () => p.$$eval('.sp-ep', (els) => els.map((e) => ({ ep: Number(e.dataset.ep), group: e.querySelector('.sp-ep-rel b')?.textContent ?? '', meta: e.querySelector('.sp-ep-meta')?.textContent ?? '', tags: [...e.querySelectorAll('.sp-tag')].map((x) => x.className.replace('sp-tag f-', '')), missing: e.classList.contains('missing'), filled: e.classList.contains('filled') })));
     const open = async () => { await p.evaluate(() => document.querySelector('.ep-dl-menu')?.click()); await settle(() => !!document.querySelector('.ep-menu-season:not(:disabled)'), 4000); await p.evaluate(() => document.querySelector('.ep-menu-season')?.click()); return settle(() => !!document.querySelector('.sheet.sp-sheet'), 8000); };
@@ -116,9 +118,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(`${tag}: the smart pick first, preselected and naming the recommended group's line`, g[0].key === 'auto' && g[0].on && smartName && g[0].meta.includes(smartName) && g.filter((x) => x.on).length === 1, [g[0], smartName]);
     const why = await p.$$eval('.sp-sheet .sp-group:not(.smart)', (els) => els.map((e) => e.querySelector('.sp-g-reason')?.textContent ?? ''));
     ok(`${tag}: every group card says why («All 10 episodes · …»)`, why.length > 5 && why.every((x) => x.length > 3) && why.filter((x) => /·/.test(x)).length >= 3, why.slice(0, 3));
-    ok(`${tag}: no group named in the field's placeholder or hint`, await p.evaluate(() => !document.querySelector('.sp-prefer-in').placeholder && !/Erai|VARYG|ToonsHub|SubsPlease/.test(document.querySelector('.sp-prefer-hint').textContent)));
+    ok(`${tag}: no group is a favourite in advance`, await p.evaluate(() => !document.querySelector('.sp-found-g[aria-pressed="true"]') && !localStorage.getItem('kt.favGroups')));
     const chipsSeen = await p.$$eval('.sp-sheet .sp-found-g', (els) => els.map((e) => e.dataset.group));
-    ok(`${tag}: the groups found shown as chips under the field, recommended first`, chipsSeen.length > 5 && chipsSeen[0] === rec[0]?.key, chipsSeen);
+    ok(`${tag}: the groups found shown as chips, recommended first`, chipsSeen.length > 5 && chipsSeen[0] === rec[0]?.key, chipsSeen);
     // (The smart card's size is what it will download: the footer's total.)
     const sizes = await p.evaluate(() => { const m = [...document.querySelectorAll('.sp-group.smart .sp-g-meta')].map((x) => x.textContent).join(' '); const f = document.querySelector('.sp-total')?.textContent ?? ''; const num = (s) => (/([\d٠-٩.,٫]+)\s*⁩?\s*(GB|MB|غيغابايت|ميغابايت)/.exec(s.replace(/[⁦⁩⁨]/g, '')) ?? [])[0]; return [num(m), num(f)]; });
     ok(`${tag}: the smart card's size equals what «Download all» takes`, !!sizes[0] && sizes[0] === sizes[1], sizes);
@@ -166,27 +168,31 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(`${tag}: episode 5 now from ${other.group}, marked chosen, the rest unchanged`, e5.group === other.group && e5.tags.includes('manual') && r.filter((x) => x.ep !== 5).every((x) => x.group === hevcGroup) && await p.evaluate(() => document.querySelectorAll('.sheet').length === 1), e5);
     // ---------- the preferred groups ----------
     await p.click('.sp-sheet .sp-hevc input'); await sleep(200);
-    const typeIn = async (v) => { await p.fill('.sp-prefer-in', v); await sleep(700); await settle(() => !document.querySelector('.sp-sheet .sp-status .spinner'), 20000); await sleep(200); };
-    ok(`${tag}: the preferred-groups field, left to right`, await p.evaluate(() => { const f = document.querySelector('.sp-prefer-in'); return !!f && f.dir === 'ltr' && f.value === '' && !!document.querySelector('label[for="sp-prefer-in"]'); }));
+    const still = async () => { await sleep(700); await settle(() => !document.querySelector('.sp-sheet .sp-status .spinner'), 20000); await sleep(200); };
+    const chip = async (key) => { await p.click(`.sp-found-g[data-group="${key}"]`); await still(); };
+    // (The list changed elsewhere — in Settings, by a star on another page.)
+    const put = async (...names) => { await p.evaluate((l) => { localStorage.setItem('kt.favGroups', JSON.stringify(l.map((name) => ({ name, only: 'anime' })))); window.dispatchEvent(new Event('kt-favourites')); }, names); await still(); };
+    const favs = () => p.evaluate(() => JSON.parse(localStorage.getItem('kt.favGroups') ?? '[]').map((x) => `${x.name}:${x.only ?? ''}`).join(', '));
     // (A chip found tapped: added to the end of the order; tapped again: out.)
-    await p.click('.sp-found-g[data-group="JUDAS"]'); await sleep(300);
-    ok(`${tag}: a found group's chip adds it to the order`, await p.evaluate(() => /Judas/.test(document.querySelector('.sp-prefer-in').value) && document.querySelector('.sp-found-g[data-group="JUDAS"]').getAttribute('aria-pressed') === 'true' && /Judas/.test(document.querySelector('.sp-group.smart').textContent)));
-    await p.click('.sp-found-g[data-group="JUDAS"]'); await sleep(300);
-    ok(`${tag}: … and a second tap takes it out`, await p.evaluate(() => document.querySelector('.sp-prefer-in').value === ''));
-    await typeIn('AnoZu');
-    ok(`${tag}: a smart pick composed from two groups (AnoZu typed; 1–3 from another)`, await p.evaluate(() => { const c = document.querySelector('.sp-compose')?.textContent ?? ''; return /AnoZu/.test(c) && document.querySelector('.sp-group.smart').getAttribute('aria-checked') === 'true'; }));
+    await chip('JUDAS');
+    ok(`${tag}: a found group's chip makes it a favourite, for anime only, and the season is taken from it`, await favs() === 'Judas:anime' && await p.evaluate(() => { const c = document.querySelector('.sp-found-g[data-group="JUDAS"]'); return c.getAttribute('aria-pressed') === 'true' && !!c.querySelector('.sp-found-n') && /Judas/.test(document.querySelector('.sp-group.smart').textContent); }), await favs());
+    await chip('JUDAS');
+    ok(`${tag}: … and a second tap takes it out`, await favs() === '' && await p.evaluate(() => document.querySelector('.sp-found-g[data-group="JUDAS"]').getAttribute('aria-pressed') === 'false'));
+    await put('AnoZu');
+    ok(`${tag}: a smart pick composed from two groups (AnoZu the favourite; 1–3 from another)`, await p.evaluate(() => { const c = document.querySelector('.sp-compose')?.textContent ?? ''; return /AnoZu/.test(c) && document.querySelector('.sp-group.smart').getAttribute('aria-checked') === 'true'; }));
     await p.evaluate(() => document.querySelector('.sp-groups').scrollIntoView({ block: 'start' })); await shot('compose');
-    await typeIn('Erai, VARYG, ToonsHub');
+    await put(); await chip('ERAIRAWS'); await chip('VARYG'); await chip('TOONSHUB');
     let card = await p.textContent('.sp-group.smart');
-    ok(`${tag}: «Erai» first → the smart pick takes Erai-raws, «your 1st choice»`, /Erai-raws/.test(card) && /1st choice|الأول/.test(card), card);
+    ok(`${tag}: Erai-raws starred first → the smart pick takes it, «your 1st favourite here»`, /Erai-raws/.test(card) && /1st favourite|الأولى/.test(card), card);
     r = await rows(); ok(`${tag}: … for every episode but the one set by hand`, r.filter((x) => x.ep !== 5).every((x) => x.group === 'Erai-raws'), r.map((x) => x.group));
-    ok(`${tag}: the list kept in the settings`, await p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('kt.settings')).seasonGroups) === JSON.stringify(['Erai', 'VARYG', 'ToonsHub'])));
+    const three = await favs(); ok(`${tag}: the list kept in the order of the taps, the chips numbered by it`, three === 'Erai-raws:anime, VARYG:anime, ToonsHub:anime' && digits(await p.textContent('.sp-found-g[data-group="TOONSHUB"] .sp-found-n')) === '3', three);
     await p.evaluate(() => { const g = document.querySelector('.sp-groups'); g.scrollTop = 0; g.scrollIntoView({ block: 'start' }); }); await shot('prefer');
-    await typeIn('Nobody Subs, toons');
+    await put('Nobody Subs', 'ToonsHub');
     card = await p.textContent('.sp-group.smart');
-    ok(`${tag}: an unknown name skipped → ToonsHub, «your 2nd choice»`, /ToonsHub/.test(card) && /2nd choice|الثاني/.test(card), card);
-    ok(`${tag}: the unknown name searched once and noted`, await settle(() => /Nobody Subs/.test(document.querySelector('.sp-prefer-unknown')?.textContent ?? ''), 20000));
-    await typeIn('Erai, VARYG, ToonsHub');
+    ok(`${tag}: a favourite not found is passed over → ToonsHub, the first of those that are here`, /ToonsHub/.test(card) && /1st favourite|الأولى/.test(card), card);
+    await p.click('.sp-favs'); ok(`${tag}: «Edit the list» opens it over the sheet, both in it`, await settle(() => document.querySelectorAll('.fav-sheet .fav-row').length === 2, 5000)); await shot('list');
+    await p.evaluate(() => document.querySelector('.fav-sheet .sheet-head .icon-btn')?.click()); await settle(() => !document.querySelector('.fav-sheet'), 5000);
+    await put('Erai-raws', 'VARYG', 'ToonsHub');
     // ---------- no label out of its box ----------
     const au = await A.run(p, { pc, rtl: LANG === 'ar', kinds: ['overflow-label', 'stray-text', 'missing-label', 'empty-icon'], scope: '.sp-sheet' });
     ok(`${tag}: no label leaves its box, nothing unlabelled`, !au.length, au);
@@ -200,8 +206,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(`${tag}: the sheet closes when all were added`, await settle(() => !document.querySelector('.sp-sheet'), 5000));
     ok(`${tag}: the groups downloaded from are learned (a small map)`, await p.evaluate(() => { const m = JSON.parse(localStorage.getItem('kt.settings')).seasonLearned ?? {}; return 'ERAIRAWS' in m && Object.keys(m).length <= 20; }));
     // ---------- nothing found ----------
-    ok(`${tag}: opens again, the preferred groups filled in`, await open() && await settle(() => document.querySelector('.sp-prefer-in')?.value === 'Erai, VARYG, ToonsHub' && !document.querySelector('.sp-sheet .sp-status .spinner'), 30000));
-    ok(`${tag}: learned groups shown (marked chips) with «Forget learned groups»`, await p.evaluate(() => !!document.querySelector('.sp-forget') && !!document.querySelector('.sp-found-g[data-group="ERAIRAWS"] svg') && /used before|سبق استخدامها|以前|전에/.test(document.querySelector('.sp-group[data-group="ERAIRAWS"] .sp-g-reason')?.textContent ?? '')));
+    ok(`${tag}: opens again, the favourites on their chips`, await open() && await settle(() => document.querySelectorAll('.sp-found-g[aria-pressed="true"]').length === 3 && !document.querySelector('.sp-sheet .sp-status .spinner'), 30000));
+    ok(`${tag}: the starred chips first in the list's order; a learned group says so on its card, with «Forget learned groups»`, await p.evaluate(() => !!document.querySelector('.sp-forget') && document.querySelectorAll('.sp-found-g[data-group="ERAIRAWS"] svg').length === 1 && [...document.querySelectorAll('.sp-found-g')].slice(0, 3).map((e) => e.dataset.group).join() === 'ERAIRAWS,VARYG,TOONSHUB' && /used before|سبق استخدامها|以前|전에/.test(document.querySelector('.sp-group[data-group="ERAIRAWS"] .sp-g-reason')?.textContent ?? '')));
     await p.evaluate(() => document.querySelector('.sp-prefer').scrollIntoView({ block: 'center' })); await shot('learned');
     await p.click('.sp-forget'); await sleep(300);
     ok(`${tag}: … which forgets them`, await p.evaluate(() => !document.querySelector('.sp-forget') && !Object.keys(JSON.parse(localStorage.getItem('kt.settings')).seasonLearned ?? {}).length));

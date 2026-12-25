@@ -3,7 +3,8 @@
 // to eight cached ones tried through the debrid services (the episode's file as one direct download), then — when
 // torrents are allowed — up to four torrents with seeders. Ported from Harbor's lib/auto-download/resolve.ts (MIT).
 import type { StreamItem } from './parse';
-import { scoreStream } from './score';
+import { placeOf } from '../releases/favourites';
+import { favouredFirst, scoreStream } from './score';
 import { untrusted } from './trust';
 import { markerCached } from './cached';
 import type { Debrid, DebridLink, EpisodeHint } from '../debrid';
@@ -30,11 +31,14 @@ export async function askServices(items: Item[], services: Debrid[], signal: Abo
   }));
 }
 
+/** By the score, his favourite groups' ahead (./score.ts). */
+function byScore<T extends Item>(items: T[]): T[] { const all = items.map((s) => scoreStream(s)).sort((a, b) => b.score - a.score); return (favouredFirst(all, placeOf('anime')) ?? all).map((x) => x.s); }
+
 /** The download for an episode among its streams, or null. */
 export async function resolveBestDownload<T extends Item>(items: T[], o: { allowP2p: boolean; maxHeight?: number | null; hint?: EpisodeHint; services?: Debrid[]; signal?: AbortSignal; /** The items' own order kept (a rule ranked them), not the score's. */ ordered?: boolean; /** A pack with no file named is not fetched whole by torrent (one episode wanted, not its season). */ noWholePacks?: boolean }): Promise<DownloadPick<T> | null> {
   const signal = o.signal ?? new AbortController().signal;
   const kept = items.filter((s) => passesMaxHeight(s, o.maxHeight) && !isStubFile(s) && !untrusted(s));
-  const cands = o.ordered ? kept : kept.map((s) => scoreStream(s)).sort((a, b) => b.score - a.score).map((x) => x.s);
+  const cands = o.ordered ? kept : byScore(kept);
   const services = o.services ?? (await downloadServices());
   if (services.length) await askServices(cands, services, signal).catch(() => undefined);
   // (Cached: held by a service asked here, or a direct link its add-on marks cached — a debrid key in the add-on.)

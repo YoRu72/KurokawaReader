@@ -4,6 +4,7 @@
 import { t } from '../../i18n';
 import * as al from '../../anilist';
 import { h, icon, iconButton, openSheet, toast } from '../../ui/dom';
+import { favStar } from '../../ui/favStar';
 import { offerUndo } from '../../ui/undo';
 import { entryNow, entrySeen, pendingManga, trackingOn, type AlMangaEntry, type EntryChange } from '../../manga/alManga';
 import type { Feed, FeedSource } from '../../manga/chapterFeed';
@@ -134,11 +135,11 @@ export function viewSheet(v0: ListView, o: { set: (v: ListView) => void; asDefau
   const draw = (): void => { const had = (document.activeElement as HTMLElement | null)?.dataset?.v; box.replaceChildren(
     part(t('mwShow'), h('div', { class: 'mw-chips' }, ...FILTERS.map((k) => { const s = v.filter[k]; return h('button', { type: 'button', class: `chip mw-tri ${s === -1 ? 'out' : ''}`, 'aria-pressed': String(s === 1), 'data-v': k, 'aria-label': s === -1 ? t('mwWithout', { x: t(NAME[k]) }) : t(NAME[k]), onclick: () => { const f = { ...v.filter }; if (s === 1) f[k] = -1; else if (s === -1) delete f[k]; else f[k] = 1; put({ filter: f }); } }, s ? icon(s === 1 ? 'check' : 'minus') : null, h('span', null, t(NAME[k]))); })), h('p', { class: 'mw-dim' }, t('mwTwice'))),
     seg(t('mwSortBy'), ORDERS.map((k) => [k, t(BY[k])]), v.by, (by) => put({ by })), h('div', { class: 'segmented mw-gap', role: 'group' }, ...([false, true] as const).map((up) => h('button', { type: 'button', 'aria-pressed': String(v.up === up), 'data-v': up ? 'up' : 'down', onclick: () => put({ up }) }, t(up ? 'epSortOldest' : 'epSortNewest')))),
-    switchRow(t('mwNames'), null, v.names, (names) => put({ names })), o.groups ? rowButton('user', t('mwGroups'), () => { sh.close(); o.groups!(); }, { end: icon('chevronRight') }) : h('span')); if (had) box.querySelector<HTMLElement>(`[data-v="${had}"]`)?.focus({ preventScroll: true }); };
+    switchRow(t('mwNames'), null, v.names, (names) => put({ names })), o.groups ? rowButton('user', t('mnmGroups'), () => { sh.close(); o.groups!(); }, { end: icon('chevronRight') }) : h('span')); if (had) box.querySelector<HTMLElement>(`[data-v="${had}"]`)?.focus({ preventScroll: true }); };
   draw(); sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { v = plainView(); o.set(v); draw(); } }, t('reset')), h('button', { type: 'button', class: 'btn tonal', onclick: () => { o.asDefault(v); toast(t('mwDefaultDone')); } }, t('mwDefault')));
 }
 export function groupsSheet(title: string, all: { name: string; langs: string[]; n: number }[], out: ReadonlySet<string>, keyOf: (name: string) => string, set: (name: string, on: boolean) => void): void {
-  const sh = sheet(t('mwGroups'), title); sh.body.append(h('p', { class: 'mw-dim' }, t('mwGroupsNote')), h('div', { class: 'mw-lib' }, ...all.map((g) => switchRow(g.name, `${g.langs.map(langName).join(' · ')} · ${nChapters(g.n)}`, !out.has(keyOf(g.name)), (on) => set(g.name, on)))));
+  const sh = sheet(t('mnmGroups'), title); sh.body.append(h('p', { class: 'mw-dim' }, t('mwGroupsNote')), h('div', { class: 'mw-lib' }, ...all.map((g) => h('div', { class: 'fav-line' }, switchRow(g.name, `${g.langs.map(langName).join(' · ')} · ${nChapters(g.n)}`, !out.has(keyOf(g.name)), (on) => set(g.name, on)), favStar('manga', [g.name])))));
 }
 export async function everySheet(work: Work, title: string): Promise<void> {
   const own = (await infoOf(work.key)).own ?? 0; const sh = sheet(t('mwEvery'), title); const line = (n: number): string => (n === 0 ? t('mwEveryAuto') : n === 1 ? t('mwEvery1') : t('mwEveryN', { n: num(n) }));
