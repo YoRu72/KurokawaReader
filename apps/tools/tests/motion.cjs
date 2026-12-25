@@ -70,7 +70,7 @@ const line = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0]
       if (/catalog/.test(u)) { const type = u.includes('/movie/') ? 'movie' : 'series'; return r.fulfill({ headers: cors, json: { metas: Array.from({ length: 24 }, (_, i) => ({ ...TV(i, type), videos: undefined })) } }); }
       if (/cinemeta/.test(u)) { await ctx.held; return r.fulfill({ headers: cors, json: { meta: TV(Number(/tt10000(\d+)/.exec(u)?.[1] ?? 1), u.includes('/movie/') ? 'movie' : 'series') } }); }
       return r.fulfill({ status: 404, headers: cors, body: '' }); });
-    ctx.held = hold ? new Promise((r) => { ctx.release = r; }) : null; const p = (last = await ctx.newPage()); p.on('pageerror', (e) => errs.push(`${hash} ${e.message}`)); await p.addInitScript(FAKE, { lang, none, phone: w < 800 }); await p.goto(base + hash); await p.waitForSelector('#app .view', { timeout: 30000 }); return { ctx, p, cdp: await ctx.newCDPSession(p) };
+    ctx.held = hold ? new Promise((r) => { ctx.release = r; }) : null; const p = (last = await ctx.newPage()); p.on('pageerror', (e) => errs.push(`${hash} ${e.message} ${String(e.stack ?? '').split('\n').slice(1, 5).map((x) => x.trim()).join(' < ')}`)); await p.addInitScript(FAKE, { lang, none, phone: w < 800 }); await p.goto(base + hash); await p.waitForSelector('#app .view', { timeout: 30000 }); return { ctx, p, cdp: await ctx.newCDPSession(p) };
   };
   const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
   // (A part that breaks is a failure of its own; the parts after it still run.)
