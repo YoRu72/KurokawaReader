@@ -25,7 +25,7 @@ function workshop() {
   const LEAST = 80;
   /** Its pixels on a small sheet (RGBA, whatever its size). One colour nearly everywhere is an empty sheet; little else than
    *  one colour, and only greys beside it in a few steps, is a notice («no image»). A drawing on white paper has many. */
-  function judge(w: number, h: number, rgba: ArrayLike<number>): { w: number; h: number; fault?: 'small' | 'blank' | 'notice' } {
+  function weigh(w: number, h: number, rgba: ArrayLike<number>): { w: number; h: number; fault?: 'small' | 'blank' | 'notice' } {
     if (Math.min(w, h) < LEAST) return { w, h, fault: 'small' };
     const n = rgba.length >> 2, seen = new Map<number, number>(); let grey = 0, clear = 0; if (!n) return { w, h };
     for (let i = 0; i < n; i++) {
@@ -50,10 +50,10 @@ function workshop() {
   }
   /** Which picture it is, whatever its address. */
   function sum(u: Uint8Array): string { let x = 0x811c9dc5; for (let i = 0; i < u.length; i++) x = Math.imul(x ^ u[i], 0x01000193); return `${u.length}:${(x >>> 0).toString(36)}`; }
-  async function look(b: Blob, wide: number, most: number): Promise<{ look: ReturnType<typeof judge>; small: Blob; wide: number; sum: string }> {
+  async function look(b: Blob, wide: number, most: number): Promise<{ look: ReturnType<typeof weigh>; small: Blob; wide: number; sum: string }> {
     const id = sum(new Uint8Array(await b.arrayBuffer())), m = await createImageBitmap(b);
     try {
-      const w = m.width, h = m.height; const s = sheet(32, 48), g = s.getContext('2d', { willReadFrequently: true })!; g.drawImage(m, 0, 0, 32, 48); const look = judge(w, h, g.getImageData(0, 0, 32, 48).data);
+      const w = m.width, h = m.height; const s = sheet(32, 48), g = s.getContext('2d', { willReadFrequently: true })!; g.drawImage(m, 0, 0, 32, 48); const look = weigh(w, h, g.getImageData(0, 0, 32, 48).data);
       if (look.fault || (w <= wide && b.size < most)) return { look, small: b, wide: w, sum: id };
       const k = Math.min(1, wide / w), c = sheet(Math.round(w * k), Math.max(1, Math.round(h * k))); const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(m, 0, 0, c.width, c.height);
       const as = async (q: number): Promise<Blob | null> => { const x = await blobOf(c, 'image/webp', q); return x?.type === 'image/webp' ? x : blobOf(c, 'image/jpeg', q); };
@@ -61,7 +61,7 @@ function workshop() {
       return small && small.size < b.size ? { look, small, wide: c.width, sum: id } : { look, small: b, wide: w, sum: id };
     } finally { m.close(); }
   }
-  return { judge, sum, look };
+  return { judge: weigh, sum, look };
 }
 const here = workshop(); export const judge = here.judge, sumOf = here.sum;
 /** Upright, the way a book is: a banner or a page of a comic strip is only taken when there is nothing else. */
