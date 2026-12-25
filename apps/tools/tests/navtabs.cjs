@@ -48,7 +48,8 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   await step('files', 'ArrowUp', 2); check('Files over the line: a fifth on the bar', (await cut()) === 'downloads search anime videos files | capture settings', await cut());
   await step('capture', 'ArrowUp'); check('a full bar: a sixth takes the last one\'s place', (await cut()) === 'downloads search anime videos capture | files settings', await cut());
   // (Dragged by its handle: Files to the front of the bar; then Videos and Capture back to the menu.)
-  { const grip = await p.locator('.nav-custom [data-k="files"] .ro-handle').boundingBox(); const to = await p.locator('.nav-custom [data-k="downloads"]').boundingBox();
+  // (Taken hold of once it has come to rest: a row still sliding is not where it was measured.)
+  { await p.waitForFunction(() => !document.querySelector('.nav-custom').getAnimations({ subtree: true }).some((a) => a.playState === 'running')); const grip = await p.locator('.nav-custom [data-k="files"] .ro-handle').boundingBox(); const to = await p.locator('.nav-custom [data-k="downloads"]').boundingBox();
     await p.mouse.move(grip.x + 20, grip.y + 20); await p.mouse.down(); for (let i = 1; i <= 8; i++) await p.mouse.move(grip.x + 20, grip.y + 20 + ((to.y + 4 - grip.y - 20) * i) / 8); await p.mouse.up(); await p.waitForTimeout(150); }
   check('dragged by its handle to the front', (await cut()) === 'files downloads search anime videos | capture settings', await cut());
   await step('videos', 'ArrowDown');
