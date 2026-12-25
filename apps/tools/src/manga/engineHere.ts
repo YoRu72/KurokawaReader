@@ -9,6 +9,8 @@ interface Desk { mangaStart?: unknown; os?: string; packStatus?(): Promise<{ man
 /** A phone wants its memory for other things: the engine is let go when the section has been off the screen, and nobody has
  *  asked anything, for this long. The next question starts it again. (Not while chapters come: KtManga.leave.) */
 const QUIET = 5 * 60_000;
+/** From when on it may have been let go behind the app (a little less than KtMangaService.Rest.OUT). */
+const GONE = 55_000;
 
 export function putEngine(): void {
   const g = globalThis as { __ktMangaEngine?: MangaEngine; kurokawaTools?: Desk }; const desk = g.kurokawaTools;
@@ -19,8 +21,9 @@ export function putEngine(): void {
   const hear = (): void => { if (!real) void load().then(() => again(), () => undefined); };
   const put = (): void => { for (const e of ['kt-manga-prefs', 'kt-parental']) window.addEventListener(e, hear); g.__ktMangaEngine ??= new Proxy({} as MangaEngine, { get: (_, name) => (name === 'then' ? undefined : async (...a: unknown[]) => { asking++; try { return await ((await load()) as unknown as Record<string | symbol, (...a: unknown[]) => unknown>)[name](...a); } finally { asking--; at = Date.now(); } }) }); };
   // (Started by its downloads alone, only the phone's side knows of it: told directly.)
-  // (One timer, to the moment it could be let go; none while the app is out of sight, where the phone frees what it wants
-  // itself: KtMangaService.onTrimMemory. Back again, what is due is done.)
+  // (One timer, to the moment it could be let go; none while the app is out of sight, where a timer of its own service
+  // lets it go after a minute, or later when it is asked something: KtMangaService.Rest. Back again, what is due is done;
+  // and with the section on the screen it is started before the reader turns a page or a cover comes into sight.)
   if (here) {
     let timer = 0; const manga = (url: string): boolean => /#\/manga\b/.test(url);
     const rest = (): void => {
@@ -29,6 +32,7 @@ export function putEngine(): void {
       timer = window.setTimeout(rest, Math.max(1000, at + QUIET - Date.now()));
     };
     window.addEventListener('hashchange', (e) => { if (manga(e.oldURL)) at = Date.now(); }); document.addEventListener('visibilitychange', rest); rest();
+    let left = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) left = Date.now(); else if (real && manga(location.hash) && left && Date.now() - left >= GONE) void real.then((e) => e.waiting()).catch(() => undefined); });
   }
   // (Its pack is published for Windows. Another computer has the engine only where somebody put the pack in place.)
   if (here || desk?.os === 'windows' || desk?.os === 'win32') put(); else void desk?.packStatus?.().then((s) => { if (s?.manga?.version) put(); }, () => undefined);

@@ -4,6 +4,7 @@
 // pack not here offers it (packs.ts, the download card).
 import { h, pickButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
+import { whileOn } from '../ui/liveEvents';
 import { getPrefs } from './prefs';
 import { setDecoding } from './decodingState';
 import { SHADER_CATALOG, ANIME4K_MODES, HDR_TONES, HDR_GAMUTS, blockedBy } from './shaderCatalog';
@@ -38,7 +39,7 @@ export function shaderRows(rerender: () => void, phone = false): HTMLElement {
   const packRow = h('div', { class: 'row kt-shader-pack', 'data-row': 'shadersPack' }, h('span', null, t('packShaders'), state), get);
   void import('../packs').then(async (K) => { const draw = async () => { const now = K.packNow(); if (now?.name === 'shaders') { packRow.dataset.state = 'getting'; state.textContent = `${localDigits(now.total ? Math.floor((now.done * 100) / now.total) : 0)}%`; get.hidden = true; return; }
     const st = await K.status().catch(() => null); const here = !!st?.shaders?.version; packRow.dataset.state = here ? 'ready' : 'none'; state.textContent = here ? t('shPackReady') : t('shPackNot'); get.hidden = here; };
-    const off = K.onPackNow(() => { if (!packRow.isConnected) { off(); return; } void draw(); }); await draw(); });
+    whileOn(packRow, K.onPackNow, () => void draw()); await draw(); });
   const sh = P.shaders ?? {}; const rows: HTMLElement[] = [packRow];
   rows.push(sw('anime4k', t('a4kTitle'), t('a4kHint'), !!P.anime4k, (v) => (v ? void want({ anime4k: true }) : set({ anime4k: false }))));
   if (P.anime4k) {

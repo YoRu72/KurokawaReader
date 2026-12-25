@@ -12,7 +12,7 @@ import { langTag } from './lang';
 import { barred, higher, olderOf, unsure } from './rated';
 import { besideEach, CROWD, earTitle, isHouse, letters, likenesses, makersOf, marksBeyond, marksDiffer, otherPart, ownWords, printOf, sameStory, sameWords, shareNamePart, taleOf, taleWords, telling, volumeOf, withoutVolume, type Likeness, type Print, type Tale } from './proofs';
 import { oneChapter, partKey, partsOf, type Part } from './parts';
-import { nameKeys, normTitle, partOf, readTitle, sameAuthors, scriptOf } from './titles';
+import { nameKeys, normTitle, partOf, readTitle, sameAuthors, sameLetters, scriptOf } from './titles';
 import type { Edition, SourceRef, Synopsis, VolumeBook, Work, WorkFacts, WorkRelation, WorkTitle } from './types';
 
 /** What the user joined or split by hand: pairs of keys (a work's, or a source entry's «src:…»). */
@@ -116,6 +116,7 @@ const novel = (g: Group): boolean | null => once(g, 'novel', () => { const s = n
 const silent = (g: Group): boolean => once(g, 'silent', () => g.es.every((e) => RANK(e.f) === 3 && !e.f.format));
 const shape = (g: Group): Shape | undefined => once(g, 'shape', () => { const s = one(g, SHAPE); return s === 'single' && g.es.some((e) => e.r.shape === 'oneshot') ? 'oneshot' : s; });
 const doujin = (g: Group): boolean => once(g, 'doujin', () => g.es.some((e) => e.f.doujinshi));
+const strip = (g: Group): boolean => once(g, 'strip', () => g.es.some((e) => e.f.longStrip)), paged = (g: Group): boolean => once(g, 'paged', () => !strip(g) && g.es.some((e) => RANK(e.f) < 3 && e.f.origin === 'ja'));
 const listed = (g: Group): boolean => once(g, 'listed', () => g.es.some((e) => RANK(e.f) < 3));
 const strengthOf = (es: readonly Entry[]): number => (es.some((e) => e.f.ids.al) ? 3 : es.some((e) => RANK(e.f) < 3 || e.f.ids.md) ? 2 : 1);
 const strength = (g: Group): number => 3 - Math.floor(g.o / LINE);
@@ -124,6 +125,14 @@ const LINE = 1e7;
 const crowd = (g: Group): boolean => once(g, 'crowd', () => g.es.some((e) => e.r.crowd));
 const HOUSE = (e: Entry): string[] => (e.r.makers.length ? [] : e.f.authors.map(normTitle));
 const authorsOf = (a: Group, b: Group): 'same' | 'other' | 'unknown' => { const who = sameAuthors([...all(a, WHO)], [...all(b, WHO)]); if (who === 'unknown' && meet(all(a, HOUSE), all(b, HOUSE))) return 'same'; return who !== 'unknown' && crowd(a) !== crowd(b) ? 'unknown' : who; };
+/** Who made it, as each entry names them. (`sure`: by a catalogue.) */
+const LINED_UP = (g: Group): { who: string[]; sure: boolean }[] => once(g, 'lines', () => { const m = new Map<string, { who: string[]; sure: boolean }>(); for (const e of g.es) if (e.r.makers.length && !e.r.crowd) { const k = e.r.makers.map(normTitle).sort().join('|'), had = m.get(k); if (had) had.sure ||= RANK(e.f) < 3; else m.set(k, { who: e.r.authors, sure: RANK(e.f) < 3 }); } return [...m.values()].slice(0, 24); });
+/** Two works of one name whose makers a site names together on one page: that page is all that ties them. */
+function bridged(a: Group, b: Group): boolean {
+  const x = LINED_UP(a), y = LINED_UP(b); if (x.length + y.length < 3) return false; const is = (p: { who: string[] }, q: { who: string[] }): string => sameAuthors(p.who, q.who); let met = false;
+  for (const p of x) for (const q of y) if (is(p, q) === 'same') { met = true; const mixed = (m: typeof p, own: typeof x, o: typeof p): boolean => !m.sure && m.who.length > 1 && own.some((r) => r !== m && is(r, m) === 'same' && is(r, o) === 'other'); if (!mixed(p, x, q) && !mixed(q, y, p)) return false; }
+  return met;
+}
 const people = (a: Group, b: Group): ReturnType<typeof makersOf> => makersOf([...all(a, MAKERS)], [...all(b, MAKERS)], nameKeys);
 /** The most that any entry of one and any of the other have in common. */
 const NOTHING: Likeness = { text: 0, ear: false, words: 0, head: false };
@@ -191,7 +200,10 @@ function elsewhere(x: Entry, y: Entry): boolean {
 interface Said { v: 'yes' | 'maybe' | 'no'; /** How the name is shared: 4 the title as it stands, 3 the title, 2 one's title among the other's names, 1 among the other names of both, 0 only if something is read off. */ level: number; who: 'same' | 'other' | 'unknown'; /** A one-shot and the series of its name. */ pilot?: boolean; /** One is a story in the other. */ inside?: boolean; /** Another artist is named on each. */ redrawn?: boolean; /** A doujinshi and the series made after it. */ after?: boolean }
 /** With a name in common: is it the same work? 'no' something speaks against it, 'maybe' nothing proves it. */
 function weigh(a: Group, b: Group): Said | null {
-  const na = all(a, NAMES), nb = all(b, NAMES); let who = authorsOf(a, b); const like = likeness(a, b); let proven = false, beside = false, signed = false, plain = false; const said = (v: Said['v'], x: Partial<Said> = {}): Said => ({ v, level, who, ...x });
+  const na = all(a, NAMES), nb = all(b, NAMES); let who = authorsOf(a, b); const like = likeness(a, b);
+  // (Names a letter or two apart are one person's, or two people's: where the stories are two, so are they.)
+  const two = (): boolean => !sameLetters([...all(a, WHO)], [...all(b, WHO)]) && story(a, b) === 'other'; if (who === 'same' && two()) who = 'unknown';
+  let proven = false, beside = false, signed = false, plain = false; const said = (v: Said['v'], x: Partial<Said> = {}): Said => ({ v, level, who, ...x });
   // (The bare name of a series is not the name of its seventh part.)
   const bare = (k: string): boolean => all(a, SERIES).has(k) || all(b, SERIES).has(k);
   let shared = [...na].filter((k) => nb.has(k) && !bare(k)), level = 0, cap = false;
@@ -221,8 +233,9 @@ function weigh(a: Group, b: Group): Said | null {
   }
   // One person by two customs of writing, on a work that has the name or the story in common; or the very same story under
   // the very same name, whoever is named; or a long name one of them only adds a line to.
-  if (who !== 'same' && crowd(a) === crowd(b) && ((shared.length && level > 0) || like.text >= 0.5) && people(a, b).shared > 0) { who = 'same'; if (!shared.length) { proven = !beside && !people(a, b).split; cap = !proven; } }
+  if (who !== 'same' && crowd(a) === crowd(b) && ((shared.length && level > 0) || like.text >= 0.5) && people(a, b).shared > 0 && !two()) { who = 'same'; if (!shared.length) { proven = !beside && !people(a, b).split; cap = !proven; } }
   else if (who === 'other' && level > 1 && shared.length && like.text >= 0.7 && !apartMarks(a, b)) { who = 'unknown'; proven = !cap; }
+  if (who === 'same' && shared.length && like.text < 0.5 && !namesOf(a, b, shared).some(telling) && bridged(a, b)) who = 'unknown';
   if (cap && who === 'same' && shared.length && level < 2 && !apartMarks(a, b) && !besides(a, b)) { const p = people(a, b); if (p.whole && (like.text >= 0.5 || (p.shared > 1 && shared.some((k) => namesOf(a, b, [k]).some(telling))))) { cap = false; proven = true; } }
   if (insideOf(a, b) || insideOf(b, a)) return said('no', { inside: true });
   if ((level < 1 || !shared.length) && ((like.text < 0.5 && akin(a, b)) || otherPart([...all(a, TITLES)], [...all(b, TITLES)]))) return said('no');
@@ -268,6 +281,8 @@ function weigh(a: Group, b: Group): Said | null {
     // (One name, and two long stories that have nothing in common: two works, or an entry with the names of two.)
     if (tale === 'other' && like.text < 0.3) cap = true;
   }
+  // (One long strip, and a manga its own catalogue calls none: one name that is no proof.)
+  if (who !== 'same' && like.text < 0.5 && ((strip(a) && paged(b)) || (strip(b) && paged(a)))) cap = true;
   const yes = proven || who === 'same' || (ya && yb && Math.abs(ya - yb) <= 1 && oa && oa === ob) || met || twice || sold || new Set(shared.map(scriptOf)).size > 1 || [MU, KT].some((k) => meet(all(a, k), all(b, k)));
   return said(yes && !cap ? 'yes' : 'maybe', others ? { redrawn: true } : {});
 }
@@ -584,6 +599,8 @@ export class WorkPool {
   get(key: string): Work | undefined { const w = this.whole(key); return w && !barred(w) ? w : undefined; }
   /** Also one that is never shown: for whoever has it on the screen and must be told so. */
   whole(key: string): Work | undefined { const { of, works } = this.out(), k = of.get(key); return works.find((w) => w.key === k); }
+  /** What was said of one address, the fullest and newest first. */
+  said(at: string): WorkFacts[] { return this.facts.filter((f) => f.at === at).reverse().sort((a, b) => Number(!!b.full) - Number(!!a.full)); }
   /** The facts behind one work: to keep looking at it alone, and to take another answer into account. */
   factsOf(key: string): WorkFacts[] { const { of } = this.out(); const k = of.get(key); return k ? this.facts.filter((f) => of.get(f.at) === k) : []; }
 }

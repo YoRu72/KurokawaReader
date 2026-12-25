@@ -85,7 +85,7 @@ public class MainActivity extends BridgeActivity {
     }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handOver(intent); }
     // (Whether the app's window is in front: an install's confirm screen can only be opened then — KtApk.front.)
-    @Override public void onResume() { super.onResume(); KtApk.front(this, true); KtNotify.front = true; if (backs != null) ((KtBack) backs).front(); }
+    @Override public void onResume() { super.onResume(); KtApk.front(this, true); KtNotify.front = true; KtChapterLook.front(); if (backs != null) ((KtBack) backs).front(); }
     /** The Back gesture followed (KtBack; Android 14 and later, held as a plain object so that older ones never look the class up). */
     private Object backs;
     @Override public void onPause() { KtApk.front(this, false); KtNotify.front = false; super.onPause(); }

@@ -374,6 +374,11 @@ final class KtStream {
     void hint(String taskId, int index, double seconds, long size) { if (seconds > 1 && size > 0) { byteRate.put(taskId + ":" + index, (long) (size / seconds)); engine.director.hint(taskId + ":" + index, size / seconds); } }
     private final java.util.Map<TorrentHandle, String> ids = new java.util.concurrent.ConcurrentHashMap<>();
     private String task(TorrentHandle th) { String id = ids.get(th); return id == null ? "" : id; }
+    /** A task taken off the list (each stream makes one): what was kept for its files goes with it. */
+    void forget(String taskId, String hash) {
+        ids.values().removeIf(taskId::equals); byteRate.keySet().removeIf(k -> k.startsWith(taskId + ":"));
+        for (String of : new String[] { taskId, hash }) if (of != null && !of.isEmpty()) { owner.keySet().removeIf(k -> k.startsWith(of + ":")); windowAt.keySet().removeIf(k -> k.startsWith(of + ":")); }
+    }
     private void waitForPiece(TorrentHandle th, TorrentInfo ti, int index, long pos, long end, Socket sock, String key, long me) throws InterruptedException {
         FileStorage fs = ti.files();
         PeerRequest pr = fs.mapFile(index, pos, 1); int piece = pr.piece();

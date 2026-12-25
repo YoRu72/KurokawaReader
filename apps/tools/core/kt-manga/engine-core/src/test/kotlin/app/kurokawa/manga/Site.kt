@@ -26,11 +26,16 @@ class Site(val dir: File, var code: Long = 106001) : Closeable {
     val base get() = "http://127.0.0.1:${web.port}"
     /** Answers that differ from the usual, by path. */
     val other = HashMap<String, (RecordedRequest) -> MockResponse>()
+    /** Nobody can be reached. */
+    @Volatile var down = false
     val asked = CopyOnWriteArrayList<RecordedRequest>()
     private val files = HashMap<String, ByteArray>()
     val loaders = CopyOnWriteArrayList<ClassLoader>()
     val putAway = CopyOnWriteArrayList<ClassLoader>()
     var room = 9L * 1024 * 1024
+    var rest: Long? = null
+    /** On the thread that makes an extension ready, while it does. */
+    var loading: () -> Unit = {}
     private class Also(val pkg: String, val make: String, val sources: List<Src>, val code: Long)
     private val also = ArrayList<Also>()
 
@@ -38,6 +43,7 @@ class Site(val dir: File, var code: Long = 106001) : Closeable {
         web.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 asked += request
+                if (down) return MockResponse.Builder().onResponseStart(mockwebserver3.SocketEffect.CloseSocket()).build()
                 return other[request.url.encodedPath]?.invoke(request) ?: usual(request)
             }
         }
@@ -120,7 +126,8 @@ class Site(val dir: File, var code: Long = 106001) : Closeable {
         override val userAgent = "Test/1.0"
         override val formats = listOf(Format.JAR)
         override val room get() = this@Site.room
-        override fun load(checked: Verified, parent: ClassLoader) = super.load(checked, parent).also { loaders += it }
+        override val roomAtRest get() = rest ?: this@Site.room
+        override fun load(checked: Verified, parent: ClassLoader) = super.load(checked, parent).also { loaders += it; loading() }
         override fun load(file: File, parent: ClassLoader): ClassLoader = throw AssertionError("not from the disk again")
         override fun unload(loader: ClassLoader) { super.unload(loader); putAway += loader }
     }
@@ -129,7 +136,7 @@ class Site(val dir: File, var code: Long = 106001) : Closeable {
 
     private val engines = ArrayList<Engine>()
     /** The same machine after the app was started again. [ms]: how long an answer may take; long, for a test machine with a lot to do. */
-    fun engine(ms: Long = 60_000, paceMs: Long = 0, now: () -> Long = System::currentTimeMillis) = Engine(host, listOf(Repo("one", "$base/index.pb", KEY.print, first = true)), local = true, callMs = ms, pictureMs = ms, now = now, paceMs = paceMs).also { engines += it }
+    fun engine(ms: Long = 60_000, paceMs: Long = 0, roundMs: Long = 60_000, now: () -> Long = System::currentTimeMillis) = Engine(host, listOf(Repo("one", "$base/index.pb", KEY.print, first = true)), local = true, callMs = ms, pictureMs = ms, now = now, paceMs = paceMs, roundMs = roundMs).also { engines += it }
 
     override fun close() { engines.forEach { it.close() }; web.close() }
 

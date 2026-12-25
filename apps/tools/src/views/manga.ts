@@ -4,7 +4,6 @@
 // time the section is opened, while one looks around: a line says how far it is. The pages are modules of their own,
 // loaded when they are opened.
 import { t } from '../i18n';
-import { linked } from '../anilist';
 import { back, navigate } from '../router';
 import { fadeEdges, h, icon, iconButton } from '../ui/dom';
 import { mangaEngine, type MangaEngine } from '../manga/engine';
@@ -14,7 +13,7 @@ import { ENGINE_HERE } from '../manga/start';
 import type { Field } from './manga/search';
 import { actMenu, isPc, num, styles } from './manga/ui';
 
-export type MangaView = HTMLElement & { dispose?: () => void };
+export type MangaView = HTMLElement & { dispose?: () => void; /** Nothing is drawn yet (main.ts). */ unready?: () => boolean };
 type Render = (host: HTMLElement, at?: string) => () => void;
 type Key = Parameters<typeof t>[0];
 
@@ -30,6 +29,8 @@ export const PLACES: [string, Key, string][] = [['history', 'mgsHistory', 'histo
 
 /** Works nobody has rated are asked about once the section has settled. */
 let rating = false; const rate = (): void => { if (rating) return; rating = true; window.setTimeout(() => void import('../manga/rating').then((m) => m.startRatings()).catch(() => { rating = false; }), 1500); };
+/** What is still missing of the library's works is gone on with where it stopped, once the section is there. (manga/fill.ts) */
+let filling = false; const fill = (): void => { if (filling) return; filling = true; let left = false; try { left = !!localStorage.getItem('kt.tmp.mangaFill'); } catch { /* no storage */ } if (left) window.setTimeout(() => void import('../manga/fill').then((m) => m.wakeFill()).catch(() => { filling = false; }), 5000); };
 
 /* ---------- what runs the extensions ---------- */
 let starting: Promise<MangaEngine | null> | null = null; let part = -1; let failed = false; let often = false; const watch = new Set<() => void>(); const tell = (): void => { for (const f of [...watch]) f(); };
@@ -60,9 +61,6 @@ function reposCard(): HTMLElement | null {
     h('button', { type: 'button', class: 'btn tonal', onclick: () => { done(); navigate(isPc() ? '/manga/extensions' : '/manga/extensions/repos'); } }, t('mangaSeeRepos')), h('button', { type: 'button', class: 'btn text', onclick: done }, t('mgsGotIt')))); return el;
 }
 
-/** His AniList list looked at now and then: what was read elsewhere is marked here. */
-let pulled = 0; const pull = (): void => { if (!linked() || Date.now() - pulled < 300_000) return; pulled = Date.now(); void import('../manga/sync').then((m) => m.pullList()).catch(() => { pulled = 0; }); };
-
 /* ---------- the search field ---------- */
 function searchField(pc: boolean): { el: HTMLElement; field: Field } {
   const input = h('input', { type: 'search', class: pc ? 'dc-search-input' : 'mgs-q', placeholder: t('mgsField'), 'aria-label': t('mgsField'), dir: 'auto', enterkeyhint: 'search', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }) as HTMLInputElement; const field: Field = { input };
@@ -81,7 +79,7 @@ const placesMenu = (e: Event, skip: string[] = []): void => actMenu(t('navManga'
 /** A tab of the section, its search, or one of its pages. */
 export function mangaView(page = 'discover', at = ''): MangaView {
   styles(); if (PAGES[page] || (page === 'library' && at)) return mangaFull(page, at);
-  const pc = isPc(), search = page === 'search', tab = TABS.find(([k]) => k === page) ?? (search ? undefined : TABS[0]); const { el: line, off: offLine } = engineLine(); void engineReady(); rate(); pull();
+  const pc = isPc(), search = page === 'search', tab = TABS.find(([k]) => k === page) ?? (search ? undefined : TABS[0]); const { el: line, off: offLine } = engineLine(); void engineReady(); rate(); fill();
   const body = h('div', { class: 'body anime-body', tabindex: '-1' }), find = pc || search ? searchField(pc) : null; let leave: (() => void) | null = null, gone = false;
   const tabs = h('div', { class: `chips filter-chips${pc ? '' : ' one-line tabline mgs-tabs'}`, role: 'group', 'aria-label': t('navManga') }, ...TABS.map(([k, label]) => h('button', { type: 'button', class: `chip${tab?.[0] === k ? ' on' : ''}`, 'data-tab': k, 'aria-pressed': String(tab?.[0] === k), onclick: () => { if (tab?.[0] === k && !at) body.scrollTo({ top: 0, behavior: 'smooth' }); else navigate(`/manga/${k}`, true); } }, t(label))), pc ? find!.el : null);
   const more = iconButton('more', t('more'), (e) => placesMenu(e, pc ? ['history', 'upcoming'] : [])); more.setAttribute('aria-haspopup', 'menu');
@@ -91,21 +89,22 @@ export function mangaView(page = 'discover', at = ''): MangaView {
   // (On a phone the page of the repositories has a bar of its own.)
   const own = !pc && page === 'extensions' && at === 'repos'; const root = h('div', { class: `view anime-view manga-view${search ? ' mgs-searching' : ''}${tab?.[0] === 'discover' ? ' dc-on' : ''}` }, own ? null : bar, own || (search && !pc) ? null : tabs, pc ? null : line, body, pc ? line : null) as MangaView;
   if (!pc && !own) requestAnimationFrame(() => fadeEdges(tabs)); body.append(h('div', { class: 'mgs-wait' }, h('span', { class: 'spinner' })));
-  const load: Promise<() => void> = search ? import('./manga/search').then((m) => m.render(body, at, { root, field: find!.field, engine: () => engineReady() })) : tab![2]().then((m) => { body.replaceChildren(); return m.render(body, at || undefined); });
+  // (Left before its code was there: nothing is drawn any more.)
+  const none = (): void => undefined; const load: Promise<() => void> = search ? import('./manga/search').then((m) => (gone ? none : m.render(body, at, { root, field: find!.field, engine: () => engineReady() }))) : tab![2]().then((m) => { if (gone) return none; body.replaceChildren(); return m.render(body, at || undefined); });
   void load.then((off) => {
     if (gone) { off(); return; } leave = off; const told = tab?.[0] === 'discover' ? reposCard() : null; if (told) (body.querySelector('.mgs-hero') ?? body.firstElementChild)?.after(told);
   }, (e: unknown) => { if (gone) return; console.error(e); body.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('alert')), h('h2', null, t('crashTitle')), h('button', { type: 'button', class: 'btn tonal', onclick: () => window.dispatchEvent(new Event('kt:remount')) }, t('retry')))); });
   // («/» or Ctrl+F: the search.)
   if (pc) root.addEventListener('keydown', (e) => { const el = e.target as HTMLElement; if ((e.key === '/' && !el.closest('input, textarea, select, [contenteditable]')) || (e.key === 'f' && (e.ctrlKey || e.metaKey) && !tabKeepsFind(tab?.[0]))) { e.preventDefault(); find!.field.input.focus(); find!.field.input.select(); } });
   let offNew: (() => void) | null = null; const news = tab?.[0] === 'updates' ? null : tabs.querySelector<HTMLElement>('[data-tab="updates"]'); if (news) setTimeout(() => { if (!gone) void import('./manga/updateNotice').then((m) => { if (!gone) offNew = m.freshBadge(news); }, () => undefined); }, 300);
-  root.dispose = () => { gone = true; offLine(); offNew?.(); leave?.(); }; return root;
+  root.dispose = () => { gone = true; offLine(); offNew?.(); leave?.(); }; root.unready = () => !leave; return root;
 }
 /** (These tabs have a search field of their own.) */
 const tabKeepsFind = (k: string | undefined): boolean => k === 'library' || k === 'extensions';
 
 /** The page of one manga, the reader, or a page with a bar of its own. */
 export function mangaFull(kind: string, at = ''): MangaView {
-  styles(); void engineReady(); rate(); const host = h('div', { class: `view manga-host mgs-${kind}` }) as MangaView; let leave: (() => void) | null = null, gone = false;
+  styles(); void engineReady(); rate(); fill(); const host = h('div', { class: `view manga-host mgs-${kind}` }) as MangaView; let leave: (() => void) | null = null, gone = false;
   void (PAGES[kind] ?? TABS.find(([k]) => k === kind)?.[2] ?? PAGES.history)().then((m) => { if (!gone) leave = m.render(host, at || undefined); }, (e: unknown) => { console.error(e); if (!gone) host.replaceChildren(h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/manga')), h('div', { class: 'title' }, h('span', null, t('navManga')))), h('div', { class: 'body' }, h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('alert')), h('h2', null, t('crashTitle')), h('button', { type: 'button', class: 'btn tonal', onclick: () => window.dispatchEvent(new Event('kt:remount')) }, t('retry'))))); });
-  host.dispose = () => { gone = true; leave?.(); }; return host;
+  host.dispose = () => { gone = true; leave?.(); }; host.unready = () => !leave; return host;
 }

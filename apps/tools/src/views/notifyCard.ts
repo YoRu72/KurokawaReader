@@ -4,10 +4,12 @@
 // (webhookRows.ts) follow below it.
 import { t } from '../i18n';
 import type { Strings } from '../i18n/en';
-import { access, notePrefs, onNotePrefs, onTold, openSystem, sendTest, setNotePrefs, wantAccess, type Kind } from '../notify/notify';
+import { access, notePrefs, onTold, openSystem, sendTest, setNotePrefs, wantAccess, type Kind } from '../notify/notify';
+import type { LookState } from '../notify/look';
 import { out } from '../notify/out';
 import { getSettings } from '../settings';
 import { h, icon, toast } from '../ui/dom';
+import { whileAlive, whileOn } from '../ui/liveEvents';
 import { checkRows, near } from './checksCard';
 import { noticeStyle } from './noticeStyle';
 import { freshCount } from './noticesBadge';
@@ -20,11 +22,10 @@ const hhmm = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0
 const time = (label: string, id: string, at: number, set: (m: number) => void): HTMLElement => h('label', { class: 'nt-time' }, h('span', null, label), h('input', { type: 'time', dir: 'ltr', 'data-id': id, value: hhmm(at), onchange: (e: Event) => { const m = /^(\d\d):(\d\d)/.exec((e.target as HTMLInputElement).value); if (m) set(Number(m[1]) * 60 + Number(m[2])); } }));
 
 // (Opened anew, the page lets go what the one before listened to.)
-let last: (() => void) | null = null;
 export async function notifyRows(): Promise<HTMLElement> {
   noticeStyle(); const box = h('div', { class: 'nt-rows' }), has = (x: string): boolean => getSettings().addons.includes(x), phone = out().name === 'android';
   // (New chapters have their switch in the manga section's own settings too: it is the same one.)
-  const manga = has('manga') ? (await import('../manga/updates')).updatePrefs : null; let acc = await access(), look: { last?: number; manga?: boolean } | null = null;
+  const manga = has('manga') ? (await import('../manga/updates')).updatePrefs : null; let acc = await access(), look: LookState | null = null;
   const kinds: [Kind, Key][] = [...(manga ? [['chapters', 'ntChapters'] as [Kind, Key]] : []), ...(has('anime') || has('tv') ? [['episodes', 'ntEpisodes'] as [Kind, Key]] : []), ...(has('video') ? [['videos', 'ntVideos'] as [Kind, Key]] : []), ['done', 'ntDone'], ['failed', 'ntFailed'], ...(manga ? [['site', 'ntSites'] as [Kind, Key]] : []), ['lists', 'ntLists'], ['app', 'ntApp']];
   const isOn = (k: Kind): boolean => (k === 'chapters' ? !!manga?.get().notify : !notePrefs().off.includes(k));
   const turn = (k: Kind, on: boolean): void => {
@@ -44,15 +45,14 @@ export async function notifyRows(): Promise<HTMLElement> {
       h('h4', { class: 'hook-head' }, t('unWhen')), ...(manga || has('anime') || has('tv') ? [sw('digest', t('ntDigest'), p.digest.on, (on) => set({ digest: { ...p.digest, on } }), t('ntDigestHint')), p.digest.on ? h('div', { class: 'nt-times' }, time(t('ntTime'), 'digestAt', p.digest.at, (at) => set({ digest: { on: true, at } }))) : null] : []),
       sw('quiet', t('ntQuiet'), p.quiet.on, (on) => set({ quiet: { ...p.quiet, on } }), t('ntQuietHint')), p.quiet.on ? h('div', { class: 'nt-times' }, time(t('ntFrom'), 'quietFrom', p.quiet.from, (from) => set({ quiet: { ...p.quiet, from } })), time(t('ntTo'), 'quietTo', p.quiet.to, (to) => set({ quiet: { ...p.quiet, to } }))) : null,
       sw('hide', t('ntHide'), p.hide, (on) => set({ hide: on }), t('ntHideHint')), phone && !p.hide ? sw('lock', t('ntLock'), p.lock, (on) => set({ lock: on })) : null,
-      h('h4', { class: 'hook-head' }, t('ckTitle')), checks, phone ? sw('closed', t('ntBackground'), p.closed, (on) => set({ closed: on }), [p.closed ? (look?.last ? t('ntBackLast', { when: near(look.last) }) : t('ntBackNever')) : '', p.closed && manga && look && !look.manga ? t('ntBackNoManga') : ''].filter(Boolean).join(' · ') || t('ntBackgroundHint')) : null,
+      h('h4', { class: 'hook-head' }, t('ckTitle')), checks, phone ? sw('closed', t('ntBackground'), p.closed, (on) => set({ closed: on }), [p.closed ? (look?.last ? t('ntBackLast', { when: near(look.last) }) : t('ntBackNever')) : '', p.closed && manga && look?.manga && look.chapters?.next ? (look.chapters.next > Date.now() + 6e4 ? t('ntBackNext', { when: near(look.chapters.next) }) : t('ckWaitsAway')) : '', p.closed && manga && look && !look.manga ? t('ntBackNoManga') : ''].filter(Boolean).join(' · ') || t('ntBackgroundHint')) : null,
       h('h4', { class: 'hook-head' }, t('more')), alerts ? row(t('unAlerts'), alerts, t('alertsHint')) : null,
       phone ? row(t('ntSystem'), btn(t('ntToSettings'), 'external', () => void openSystem(), 'nt-system')) : null,
       row(t('alertTest'), h('button', { type: 'button', class: 'btn tonal small notify-test', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { if (!(await sendTest()) && acc.granted) toast(t('alertDenied'), 'info', 5000); await fresh(); } finally { b.disabled = false; } } }, icon('bell'), t('sendNow')), t('alertTestHint')),
     ].filter((x): x is HTMLElement => !!x));
     if (focus) box.querySelector<HTMLElement>(`[data-id="${focus}"] input, input[data-id="${focus}"]`)?.focus();
   };
-  const back = (): void => { if (!box.isConnected && seen) { off(); return; } seen ||= box.isConnected; if (!document.hidden) void fresh(); }; let seen = false; const offs = [onNotePrefs(() => { if (seen && !box.isConnected) off(); }), onTold(counts)], off = (): void => { document.removeEventListener('visibilitychange', back); for (const f of offs) f(); };
-  last?.(); last = off; document.addEventListener('visibilitychange', back); draw(); setTimeout(() => { seen = box.isConnected; }, 1000);
-  if (phone) void import('../notify/look').then(async (L) => { look = await L.lookState(); if (box.isConnected || !seen) draw(); }).catch(() => undefined);
+  whileAlive(box, ['visibilitychange'], () => { if (!document.hidden) void fresh(); }); whileOn(box, onTold, counts); draw();
+  if (phone) void import('../notify/look').then(async (L) => { look = await L.lookState(); draw(); }).catch(() => undefined);
   return box;
 }

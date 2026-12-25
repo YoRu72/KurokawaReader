@@ -11,7 +11,7 @@ export type Young = 'never' | 'cast';
 export interface WorkTitle { text: string; lang?: Lang; /** The same words are its name in these languages too. */ also?: Lang[]; kind: 'main' | 'alt'; from: string }
 /** A synopsis as somebody wrote it: the section never translates one by machine. */
 export interface Synopsis { lang: Lang; text: string; from: string }
-export interface SourceRef { sourceId: string; url: string; /** It holds this part of the work only: its «chapter 1» is that number. */ part?: number; title?: string; edition: EditionId; linkedBy: 'id' | 'title' | 'user'; /** From a source meant for adults: not offered while such things are hidden. */ adult?: boolean; /** From a source that has both, and nothing there said which this is. */ mixed?: boolean }
+export interface SourceRef { sourceId: string; url: string; /** It holds this part of the work only: its «chapter 1» is that number. */ part?: number; title?: string; edition: EditionId; linkedBy: 'id' | 'title' | 'user'; /** From a source meant for adults: not offered while such things are hidden. */ adult?: boolean; /** From a source that has both, and nothing there said which this is. */ mixed?: boolean; /** Looked at by itself (samePlace.ts): proven to be this work, or not. */ sure?: boolean }
 export interface Edition { id: EditionId; md?: string; label?: string }
 /** One volume as somebody sells it: when it came out ('2002-01-30', or its month only) and its number in the trade. */
 export interface VolumeBook { volume: string; lang: Lang; day?: string; isbn?: string; from: string }
@@ -154,7 +154,7 @@ export interface Release {
   version?: number;
   access: 'open' | 'locked' | 'external' | 'gone';
   /** The same upload wherever it is offered, the best first: the next one is tried when one fails. */
-  places: { sourceId: string; url: string; access?: Release['access'] }[];
+  places: { sourceId: string; /** (chapterAddress.ts) */ url: string; access?: Release['access']; /** What the extension wrote to itself about the chapter. */ note?: string; /** Nothing proves that this entry of the extension (its address) is this work (samePlace.ts). */ doubt?: string }[];
   covers: 'whole' | 'part';
   /** The chapter's name as this release writes it, in its own language. */
   title?: string;
@@ -178,6 +178,7 @@ export interface ChapterRow {
   spans?: [number, number];
 }
 
+export interface EntryWork { title?: string; status?: Work['status']; chapters?: number; volumes?: number }
 export interface LibraryEntry {
   workKey: string;
   work: Work;
@@ -190,7 +191,8 @@ export interface LibraryEntry {
   /** How it is read (readerPrefs.ts Own): its mode, the pairing of two pages, how the screen is held, the language reading
    *  goes on in when his is missing. */
   readerPrefs?: { mode?: number; shift?: boolean; turn?: string; goOn?: Lang };
-  al?: { status?: string; progress?: number; progressVolumes?: number };
+  /** (library.ts AlSnapshot; `id`: he tracks it with that entry of AniList.) */
+  al?: { id?: number; status?: string; progress?: number; progressVolumes?: number; /** The work that entry is of, as AniList tells it: he may have picked another one than this. */ of?: EntryWork };
   addedAt: number;
 }
 

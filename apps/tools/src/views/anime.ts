@@ -116,7 +116,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   };
   const spinner = () => skeletonGrid();
   const fail = (e: unknown) => h('p', { class: 'empty small' }, reasonOf(e));
-  const sc = scope();
+  const sc = scope(); let topCtl: AbortController | null = null; // (the search's large first card, while it stands)
   /** A tab drawn by a module of its own: one that cannot be loaded says so, with «Try again», instead of an empty page. */
   const part = <M>(m: Promise<M>, my: number, show: (m: M) => void): void => void m.then((x) => { if (my === token) show(x); }).catch((e) => { console.error(e); if (my === token) body.replaceChildren(failBlock(Object.assign(new Error(), { kind: 'cut' }), () => draw())); });
   // (A show's card pointed at warms its page; what the next screens need fetched when idle — anime/idleWarm.ts.)
@@ -126,7 +126,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   const planBtn = (a: Anime): HTMLElement | null => (!al.linked() || a.entry ? null : h('span', { class: 'plan-chip', role: 'button', tabindex: '0', onclick: async (e: Event) => { e.stopPropagation(); const el = e.currentTarget as HTMLElement; el.classList.add('busy'); try { const r = await al.planIfNew(a.id); a.entry = r.entry; el.replaceWith(h('span', { class: 'plan-chip done' }, icon('check'), statusName(r.entry.status))); } catch (er) { toast(String((er as Error).message ?? er), 'error'); el.classList.remove('busy'); } } }, icon('plus'), t('plan')));
   const draw = () => {
     if (current !== 'search') lastTab = current;
-    drawChips(); if (bar) { bar.hooks.submit = undefined; bar.hooks.input = undefined; bar.hooks.change = undefined; bar.hooks.esc = undefined; if (current !== 'search') bar.input.value = ''; } window.clearInterval(timer); sc.stop(); stopStages?.(); stopStages = null; const my = ++token; body.replaceChildren(); body.classList.remove('dc-page');
+    drawChips(); if (bar) { bar.hooks.submit = undefined; bar.hooks.input = undefined; bar.hooks.change = undefined; bar.hooks.esc = undefined; if (current !== 'search') bar.input.value = ''; } window.clearInterval(timer); sc.stop(); topCtl?.abort(); topCtl = null; stopStages?.(); stopStages = null; const my = ++token; body.replaceChildren(); body.classList.remove('dc-page'); root.classList.remove('dc-home');
     root.classList.toggle('dc-on', current === 'discover');
     idleCtl.abort(); idleCtl = new AbortController(); const ahead: (() => unknown)[] = [() => import('./animeEntry')];
     if (current !== 'discover') ahead.push(() => import('./animeDiscover').then((m) => m.prefetchDiscover()));
@@ -149,7 +149,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       let runs = 0; let waits = false; let all: Anime[] = []; let rank = 0; /* how far down the list we are: AniList's pages hold 50 shows, the mirror's 25 */ let lost = false; /* nothing, or an old copy, on screen: asked again once back online */ const studioBox = h('div', { class: 'studio-box' });
       // (A search by words: its first show is the «Top match», large, with its sequels and prequels — views/searchTop.ts —;
       // the grid holds the rest.)
-      const topBox = h('div', { class: 'top-box' }); let topN = 0; let topCtl: AbortController | null = null;
+      const topBox = h('div', { class: 'top-box' }); let topN = 0;
       const drawTop = (words: boolean) => {
         const a = words ? all[0] : undefined; topN = a ? 1 : 0; if (a && topBox.dataset.id === String(a.id)) return;
         topCtl?.abort(); topCtl = null; topBox.replaceChildren(); topBox.dataset.id = a ? String(a.id) : ''; if (!a) return;
@@ -243,7 +243,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       ahead.push(() => {
         if (leftovers) return; const w = al.seasonShift(at, 1); const so = sort === 'FOR_YOU' ? 'POPULARITY_DESC' : sort; const ak = `${w.season}${w.year}:${so}:${adult ? 1 : 0}:1:${al.user()?.id ?? 0}`;
         if (aheadPage(ak)) return;
-        return al.warmAhead((net) => al.seasonChart(w.season, w.year, { adult, sort: so, page: 1, net: { ...net, have: true } }).then((c) => { if (!c.media.some((x) => x.mirror)) aheadPages.set(ak, { at: Date.now(), v: c }); }), idleSig);
+        return al.warmAhead((net) => al.seasonChart(w.season, w.year, { adult, sort: so, page: 1, net: { ...net, have: true } }).then((c) => { if (!c.media.some((x) => x.mirror)) { aheadPages.set(ak, { at: Date.now(), v: c }); if (aheadPages.size > 6) aheadPages.delete(aheadPages.keys().next().value!); } }), idleSig);
       });
       const load = (auto = false) => {
         if (!auto) { partialTries = 0; got = new Map(); } const mine = ++loads; const sig = sc.next(); const lo = leftovers; const by = sort; const when = at;
@@ -387,7 +387,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   if (warmed()) draw(); else { const was = token; drawChips(); body.replaceChildren(spinner()); void ready().then(() => { if (token === was) draw(); }); }
   // (Pulled down at the top: the open tab read again.)
   const unPull = pullToRefresh(root, () => { const y = body.scrollTop; stale(`${current}:`); aheadPages.clear(); if (current === 'discover') stale('list:'); draw(); body.scrollTop = y; }, { scroller: () => body });
-  root.dispose = () => { window.clearInterval(timer); stopStages?.(); token++; sc.stop(); unPull(); offHover(); idleCtl.abort(); find?.dispose(); };
+  root.dispose = () => { window.clearInterval(timer); stopStages?.(); token++; sc.stop(); topCtl?.abort(); unPull(); offHover(); idleCtl.abort(); find?.dispose(); };
   return root;
 }
 /** «٣ حلقات للمشاهدة» — the count with its noun in Arabic and English; CJK strings carry their own counter. */

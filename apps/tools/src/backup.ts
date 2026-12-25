@@ -162,7 +162,7 @@ export function sectionCounts(kr = true): Record<SectionKey, number> {
   n.signins += Object.keys(secretsIn(localStorage.getItem('kt.settings'))).length;
   return n;
 }
-export interface SectionedBackup { kurokawa: 'tools-backup'; version: string; at: string; sections: SectionKey[]; data: Record<string, string>; signins?: { keys: Record<string, string>; settings: Record<string, string> }; /** The Manga library's records, by profile (manga/keep.ts); they go with «lists». */ manga?: Packed; /** From the app's database (backupKept.ts). */ kept?: unknown }
+export interface SectionedBackup { kurokawa: 'tools-backup'; version: string; at: string; sections: SectionKey[]; data: Record<string, string>; signins?: { keys: Record<string, string>; settings: Record<string, string> }; /** The Manga library's records, by profile (manga/keep.ts); they go with «lists». */ manga?: Packed; /** From the app's database (backupKept.ts). */ kept?: unknown; /** One record to a line, the library's works after everything else (backupStream.ts). */ lines?: 1 }
 /** The backup of the chosen sections (the full format, its sections listed). */
 export function sectionedBackupText(version: string, chosen: SectionKey[], manga?: Packed): string {
   const want = new Set(chosen); const data: Record<string, string> = {}; const keys: Record<string, string> = {};
@@ -176,12 +176,14 @@ export function sectionedBackupText(version: string, chosen: SectionKey[], manga
   if (manga && want.has('lists') && Object.keys(manga).length) out.manga = manga;
   return JSON.stringify(out, null, 1);
 }
-export async function saveSectionedBackup(version: string, chosen: SectionKey[]): Promise<string | null> {
+export async function saveSectionedBackup(version: string, chosen: SectionKey[], told?: (n: number) => void): Promise<string | null> {
+  // (With a Manga library it is packed, and carries what is known of each work: nothing of it is asked again on the next phone.)
+  if (chosen.includes('lists')) { const S = await import('./backupStream'); if (await S.hasLibrary()) { const b = await S.packBackup(version, chosen, told); const at = await (await import('./saveFile')).saveFile(b, `kurokawa-tools-${new Date().toISOString().slice(0, 10)}.json.gz`); return at && (at.path ?? 'saved'); } }
   const manga = chosen.includes('lists') ? await (await import('./manga/keep')).packKeep() : undefined; let text = sectionedBackupText(version, chosen, manga); const j = JSON.parse(text) as SectionedBackup; const kept = await (await import('./backupKept')).keptFor(j.data, chosen.includes('lists')); if (kept) text = JSON.stringify({ ...j, kept });
   return saveText(`kurokawa-tools-${new Date().toISOString().slice(0, 10)}.json`, text, 'application/json');
 }
 /** Either kind of file read: its keys, whether kr.* come back, its sign-ins (only a file that lists them), or an error. */
-export interface ReadBackup { data: Record<string, string>; kr: boolean; signins: { keys: Record<string, string>; settings: Record<string, string> } | null; manga?: unknown; kept?: unknown }
+export interface ReadBackup { data: Record<string, string>; kr: boolean; signins: { keys: Record<string, string>; settings: Record<string, string> } | null; manga?: unknown; kept?: unknown; /** The file itself: the library's records and works are read out of it when it is brought in. */ more?: Blob }
 export function readAnyBackup(text: string): ReadBackup {
   const j = JSON.parse(text) as Partial<SectionedBackup> & { app?: string; kind?: string };
   if (j.app === 'kurokawa-tools' && j.kind === 'settings' && isObj(j.data)) return { data: j.data as Record<string, string>, kr: false, signins: null };

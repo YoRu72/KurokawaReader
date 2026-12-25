@@ -232,4 +232,4 @@ html:not(.pc) .gif-panel .kt-vs-reset { min-width: 48px; min-height: 48px; }
 /* a narrow phone: the time beside the buttons, not over them */
 @media (max-width: 379px) { .gif-transport { justify-content: flex-start; } .gif-tools button { font-size: 11px; } }
 /* a message stands above the line that saves, not over it */
-html:not(.pc) body:has(.gif-section.editing) > .toast { bottom: calc(var(--nav-h, 64px) + 90px + var(--safe-bottom, 0px)); }
+html:not(.pc) body.gif-editing.gif-editing > .toast { bottom: calc(var(--nav-h, 64px) + 90px + var(--safe-bottom, 0px)); }

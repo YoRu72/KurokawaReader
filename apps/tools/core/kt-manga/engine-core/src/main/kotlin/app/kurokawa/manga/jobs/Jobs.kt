@@ -2,6 +2,8 @@ package app.kurokawa.manga.jobs
 
 import app.kurokawa.manga.Fault
 import app.kurokawa.manga.FaultKind
+import app.kurokawa.manga.WireChapter
+import app.kurokawa.manga.net.Pool
 import app.kurokawa.manga.run.Asked
 import app.kurokawa.manga.run.Picture
 import app.kurokawa.manga.run.PictureSink
@@ -17,7 +19,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -30,7 +31,8 @@ interface Chapters {
     /** Who is asked when this source is: sources of one site stand in one line. */
     fun site(source: Long): String
     fun name(source: Long): String?
-    fun pages(source: Long, url: String, note: String?, asked: Asked): List<Picture>
+    /** [of]: the address of the chapter's work, where [url] does not say which that is. [row]: what is known of the chapter, for a source that asks for it. */
+    fun pages(source: Long, url: String, note: String?, of: String?, row: WireChapter, asked: Asked): List<Picture>
     fun picture(source: Long, page: Picture, sink: PictureSink, asked: Asked)
     /** What the reader does at this site at the moment: they go first. */
     fun reader(site: String): Reader
@@ -70,8 +72,8 @@ class Standing(val active: Int, val running: Int, val ready: Int, val failed: In
 class Jobs(private val dir: File, private val chapters: Chapters, private val ground: Ground, private val now: () -> Long = System::currentTimeMillis, private val steps: Steps = Steps(), private val told: (Standing) -> Unit = {}) : Closeable {
     private val lock = ReentrantLock()
     private val moved = lock.newCondition()
-    private val threads = Executors.newCachedThreadPool { r -> Thread(r, "manga download").apply { isDaemon = true } }
-    private val timer = ScheduledThreadPoolExecutor(1) { r -> Thread(r, "manga queue").apply { isDaemon = true } }
+    private val threads = Pool("manga download")
+    private val timer = ScheduledThreadPoolExecutor(1) { r -> Thread(r, "manga queue").apply { isDaemon = true } }.apply { setKeepAliveTime(10, TimeUnit.SECONDS); allowCoreThreadTimeOut(true) }
     private val pagesDir = File(dir, "pages")
 
     // ---- all of this under the lock
@@ -387,7 +389,7 @@ class Jobs(private val dir: File, private val chapters: Chapters, private val gr
             var list: List<Picture>
             while (true) {
                 yieldToReader()
-                try { list = ask { chapters.pages(way.source, way.url, way.note, it) }; break }
+                try { list = ask { chapters.pages(way.source, way.url, way.note, way.of, way.row(job.asked["info"] as? JsonObject), it) }; break }
                 catch (f: Fault) { wrong(f, turn, again || Job.final(f.kind) && f.kind != FaultKind.CRASHED)?.let { return it }; sleep(steps.page[turn++]) }
             }
             // (The first question of all: the lists were not here before it, and with them the name.)

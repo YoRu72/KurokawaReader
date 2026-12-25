@@ -26,7 +26,9 @@ export function gifView(): HTMLElement & { dispose?: () => void } {
   const io = captureIO(); const phone = io.kind !== 'pc'; let ed: GifEditor | null = null; let alive = true; let turn = 0;
   const title = h('div', { class: 'title' }); const body = h('div', { class: 'gif-body' }); const lead = h('div', { class: 'topbar-actions gif-lead' }); const acts = h('div', { class: 'topbar-actions gif-acts' });
   const root = h('div', { class: 'view gif-section' }, h('header', { class: 'topbar' }, lead, title, acts), body) as HTMLElement & { dispose?: () => void };
-  const head = (name: string | null) => { root.classList.toggle('editing', !!name); title.replaceChildren(h('span', null, h('bdi', null, name ?? t('navGif')))); lead.replaceChildren(...(name ? [iconButton('close', t('close'), () => { shut(); start(); })] : [])); lead.hidden = !name; acts.replaceChildren(...(name && ed ? ed.actions : [])); };
+  // (The messages stand higher over the editor's own bar: only while this page is the one in front.)
+  const front = (): void => { document.body.classList.toggle('gif-editing', root.isConnected && root.classList.contains('editing')); }; window.addEventListener('hashchange', front); window.addEventListener('kt:returned', front);
+  const head = (name: string | null) => { root.classList.toggle('editing', !!name); front(); title.replaceChildren(h('span', null, h('bdi', null, name ?? t('navGif')))); lead.replaceChildren(...(name ? [iconButton('close', t('close'), () => { shut(); start(); })] : [])); lead.hidden = !name; acts.replaceChildren(...(name && ed ? ed.actions : [])); };
   const shut = () => { ed?.dispose(); ed = null; letGo(); };
   const say = (glyph: string, name: string, line: string, ...kids: (HTMLElement | null)[]) => { shut(); head(null); body.replaceChildren(h('div', { class: 'empty gif-empty' }, h('div', { class: 'glyph' }, icon(glyph)), h('h2', null, name), h('p', { dir: 'auto' }, line), h('div', { class: 'actions' }, ...kids))); };
   const btn = (act: string, ic: string, label: string, main: boolean, fn: () => void) => h('button', { type: 'button', class: `btn ${main ? 'primary' : 'tonal'}`, 'data-act': act, onclick: fn }, icon(ic), h('span', null, label));
@@ -87,6 +89,6 @@ export function gifView(): HTMLElement & { dispose?: () => void } {
   // (Back, on a phone: from the editor, a wait or a message to the start; the project is kept.)
   const unBack = onBack(() => { if (!root.isConnected || body.querySelector('.gif-start') || !installed('gif') || io.kind === 'web') return false; shut(); start(); return true; }, 'subpage', 'gif editor');
   const off = onGifAsk(() => { if (root.isConnected) asked(); });
-  root.dispose = () => { alive = false; off(); unBack(); seen.disconnect(); ed?.dispose(); ed = null; };
+  root.dispose = () => { alive = false; window.removeEventListener('hashchange', front); window.removeEventListener('kt:returned', front); root.classList.remove('editing'); front(); off(); unBack(); seen.disconnect(); ed?.dispose(); ed = null; };
   return root;
 }

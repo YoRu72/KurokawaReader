@@ -383,6 +383,12 @@ html.pc .genre-start { flex-wrap: wrap; overflow-x: visible; }
 .kt-eq { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; height: 170px; margin: 8px 0 14px; direction: ltr; }
 .kt-eq-band { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
 .kt-eq-band input[type=range] { writing-mode: vertical-lr; direction: rtl; width: 28px; flex: 1; min-height: 0; }
+/* (A web view older than Chrome 119, told by :user-invalid, new in the same version: upright only by the old appearance, low at the foot as here, painted by the web view.) */
+@supports not selector(:user-invalid) {
+  .kt-eq-band input[type=range] { -webkit-appearance: slider-vertical; writing-mode: horizontal-tb; }
+  .kt-eq-band input[type=range]::-webkit-slider-runnable-track { width: 16px; height: auto; background: none; }
+  .kt-eq-band input[type=range]::-webkit-slider-thumb { box-shadow: none; }
+}
 .kt-eq-band small { font-size: 12px; opacity: .8; }
 .kt-eq-band .kt-eq-val { font-size: 11px; font-variant-numeric: tabular-nums; opacity: 1; white-space: nowrap; }
 .pp-panel { display: flex; flex-direction: column; gap: 8px; }
@@ -470,7 +476,7 @@ html.pc .genre-start { flex-wrap: wrap; overflow-x: visible; }
 .al-show-paste { align-self: flex-start; }
 /* The watching card: under sheets (never on top of «Watch with»), its title kept to two lines. */
 .get-card.watch-card { z-index: 45; }
-body:has(.sheet) .get-card.watch-card { opacity: 0; pointer-events: none; }
+body.has-sheet .get-card.watch-card { opacity: 0; pointer-events: none; }
 .watch-card .get-head b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* TV & Movies search: tags and filters over the results */
@@ -717,28 +723,28 @@ html[dir='rtl'] .studio-text :is(h2, p) { text-align: right; } /* (A Latin name 
 
 /* The player's sheets (menu/host.ts openMenu): compact — a panel along the end edge when the phone is on its side,
    min(420px, 50vw) wide; a short bottom sheet otherwise (a tall one for tabs); the rows smaller. */
-body:has(> .kt-player:where(:not(.kt-mini))) > .sheet { max-width: 560px; max-height: 62vh; }
-@media (orientation: portrait) { html:not(.pc) body:has(> .kt-player:where(:not(.kt-mini))) > .sheet.kt-menu-tall { max-height: 86vh; } }
-body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .sheet-head { padding-block: 2px; padding-inline: 18px 8px; }
-body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .sheet-head h3 { font-size: 16px; }
-body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .sheet-body { padding: 4px 12px 10px; font-size: 14px; line-height: 1.45; }
-body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .dest-row { padding: 7px 10px; gap: 10px; font-size: 14px; }
-body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .ep-num { width: 30px; height: 30px; border-radius: 8px; font-size: 13px; }
-body:has(> .kt-player) > .sheet { max-width: 560px; max-height: 62vh; }
-@media (orientation: portrait) { html:not(.pc) body:has(> .kt-player) > .sheet.kt-menu-tall { max-height: 86vh; } }
-body:has(> .kt-player) > .sheet .sheet-head { padding-block: 2px; padding-inline: 18px 8px; }
-body:has(> .kt-player) > .sheet .sheet-head h3 { font-size: 16px; }
-body:has(> .kt-player) > .sheet .sheet-body { padding: 4px 12px 10px; font-size: 14px; line-height: 1.45; }
-body:has(> .kt-player) > .sheet .dest-row { padding: 7px 10px; gap: 10px; font-size: 14px; }
-body:has(> .kt-player) > .sheet .ep-num { width: 30px; height: 30px; border-radius: 8px; font-size: 13px; }
+body > .sheet.on-full { max-width: 560px; max-height: 62vh; }
+@media (orientation: portrait) { html:not(.pc) body > .sheet.on-full.kt-menu-tall { max-height: 86vh; } }
+body > .sheet.on-full .sheet-head { padding-block: 2px; padding-inline: 18px 8px; }
+body > .sheet.on-full .sheet-head h3 { font-size: 16px; }
+body > .sheet.on-full .sheet-body { padding: 4px 12px 10px; font-size: 14px; line-height: 1.45; }
+body > .sheet.on-full .dest-row { padding: 7px 10px; gap: 10px; font-size: 14px; }
+body > .sheet.on-full .ep-num { width: 30px; height: 30px; border-radius: 8px; font-size: 13px; }
+body > .sheet.on-player { max-width: 560px; max-height: 62vh; }
+@media (orientation: portrait) { html:not(.pc) body > .sheet.on-player.kt-menu-tall { max-height: 86vh; } }
+body > .sheet.on-player .sheet-head { padding-block: 2px; padding-inline: 18px 8px; }
+body > .sheet.on-player .sheet-head h3 { font-size: 16px; }
+body > .sheet.on-player .sheet-body { padding: 4px 12px 10px; font-size: 14px; line-height: 1.45; }
+body > .sheet.on-player .dest-row { padding: 7px 10px; gap: 10px; font-size: 14px; }
+body > .sheet.on-player .ep-num { width: 30px; height: 30px; border-radius: 8px; font-size: 13px; }
 @media (orientation: landscape) {
-  body:has(> .kt-player:where(:not(.kt-mini))) > .sheet, html.pc body:has(> .kt-player:where(:not(.kt-mini))) > .sheet { inset: 0 0 0 auto; margin: 0; width: min(420px, 50vw); max-width: none; height: 100%; max-height: none; border-radius: var(--sh-xl) 0 0 var(--sh-xl); padding-bottom: 0; animation: side-in-rtl var(--dur-long) var(--ease-emph-decel); }
+  body > .sheet.on-full, html.pc body > .sheet.on-full { inset: 0 0 0 auto; margin: 0; width: min(420px, 50vw); max-width: none; height: 100%; max-height: none; border-radius: var(--sh-xl) 0 0 var(--sh-xl); padding-bottom: 0; animation: side-in-rtl var(--dur-long) var(--ease-emph-decel); }
   /* (PLY2b: the side panel ends above the phone's navigation area — its rows never scroll under it.) */
-  body:has(> .kt-player:where(:not(.kt-mini))) > .sheet:not(.as-menu) { padding-bottom: var(--safe-bottom, 0px); box-sizing: border-box; }
-  [dir='rtl'] body:has(> .kt-player:where(:not(.kt-mini))) > .sheet, html.pc[dir='rtl'] body:has(> .kt-player:where(:not(.kt-mini))) > .sheet { inset: 0 auto 0 0; border-radius: 0 var(--sh-xl) var(--sh-xl) 0; animation-name: side-in; }
-  body:has(> .kt-player:where(:not(.kt-mini))) > .sheet::before { display: none; }
-  body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .sheet-body { flex: 1; }
-  body:has(> .kt-player:where(:not(.kt-mini))) > .sheet-scrim { background: rgb(0 0 0 / .25); }
+  body > .sheet.on-full:not(.as-menu) { padding-bottom: var(--safe-bottom, 0px); box-sizing: border-box; }
+  [dir='rtl'] body > .sheet.on-full, html.pc[dir='rtl'] body > .sheet.on-full { inset: 0 auto 0 0; border-radius: 0 var(--sh-xl) var(--sh-xl) 0; animation-name: side-in; }
+  body > .sheet.on-full::before { display: none; }
+  body > .sheet.on-full .sheet-body { flex: 1; }
+  body > .sheet-scrim.on-full { background: rgb(0 0 0 / .25); }
 }
 .dest-row:has(> .ep-num) { grid-template-columns: auto 1fr auto; }
 .dest-row.kt-mark-row { grid-template-columns: minmax(0, 1fr) auto auto; } .kt-mark-row > .plain { align-self: stretch; }   /* (a bookmark: its name and time take the row, as tall as the row — Arabic glyph boxes are taller than a 30 px line) */
@@ -833,7 +839,7 @@ html[dir="ltr"] :is(.kt-fontdet-name, .kt-fontdet-where) { text-align: left; } h
 .kt-fn-ring { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--md-primary) 25%, transparent); border-top-color: var(--md-primary); animation: net-spin .9s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .kt-fn-ring { animation-duration: 3s; } }
 /* (A computer: a narrower dialog, two-line rows with the action at the row's end.) */
-html.pc .sheet.kt-fn-sheet, html.pc body:has(> .kt-player:where(:not(.kt-mini))) > .sheet.kt-fn-sheet { width: min(520px, calc(100vw - 64px)); }
+html.pc .sheet.kt-fn-sheet, html.pc body > .sheet.on-full.kt-fn-sheet { width: min(520px, calc(100vw - 64px)); }
 html.pc .kt-fontdet-row.has-act { grid-template-columns: 24px 1fr auto; }
 html.pc .kt-fontdet-row.has-act > svg { grid-row: 1 / span 2; align-self: center; }
 html.pc .kt-fn-sheet .kt-fontdet-where, html.pc .kt-fn-sheet .kt-fontdet-net > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -1001,7 +1007,7 @@ html:not(.pc) .dl-float > button:first-child { padding: 6px 8px; min-height: 48p
 body.has-dl-float .view > .body::after { content: ''; display: block; flex: none; height: var(--dlf-h, 72px); }
 body.has-dl-float .view > .body { scroll-padding-bottom: var(--dlf-h, 72px); }
 /* (A short screen with the review bar up: the two stacked at the top, never in one spot.) */
-@media (max-height: 600px) { html:not(.pc) body:has(> .review-bar) .dl-float { bottom: auto; top: calc(var(--safe-top, 0px) + 68px + 68px); } }
+@media (max-height: 600px) { html:not(.pc) body > .dl-float:has(~ .review-bar), html:not(.pc) body > .review-bar ~ .dl-float { bottom: auto; top: calc(var(--safe-top, 0px) + 68px + 68px); } }
 html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin: 0; }
 .dl-float .grow { display: flex; flex-direction: column; min-width: 0; }
 .dlf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 14px; }
@@ -1773,9 +1779,9 @@ html.pc .kt-sublang-sheet .kt-sublang-pick { min-height: 40px; }
 .kt-delay-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tap-gap, 8px); } .kt-delay-ctl > .btn { min-height: 48px; } /* (UIHUNT2: «No delay» beside the stepper, not a second value in it) */
 .cut-opts, .cut-nudges, .kt-shotpad .kt-fp-nav, .kt-fp-seg { gap: var(--tap-gap, 8px); }
 .cut-end { gap: var(--tap-gap, 8px) 10px; }
-body:has(.kt-player) .sheet:not(.as-menu):not(.update-sheet) > .sheet-head { padding-bottom: var(--tap-gap, 8px); }
-body:has(.kt-player) .sheet-body > * + :is(input[type=range], .switch-row, .row, .field, .btn, .pick-btn, .progress-ctl, .kt-eq),
-body:has(.kt-player) .sheet-body > input[type=range] + * { margin-top: var(--tap-gap, 8px); }
+body .sheet.on-player:not(.as-menu):not(.update-sheet) > .sheet-head { padding-bottom: var(--tap-gap, 8px); }
+body .on-player .sheet-body > :is(input[type=range], .switch-row, .row, .field, .btn, .pick-btn, .progress-ctl, .kt-eq):where(:not(:first-child)),
+body .on-player .sheet-body > input[type=range] + * { margin-top: var(--tap-gap, 8px); }
 .kt-fstrip { gap: var(--tap-gap, 8px); padding: var(--tap-gap, 8px); } /* (GAP2: the strips' buttons never touch each other nor the strip's edge) */
 .stream-tools, .stream-filters { gap: var(--tap-gap, 8px); } /* (GAP2: the stream picker's filter chips, sort and refresh: --tap-gap both ways) */
 html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
@@ -1856,16 +1862,16 @@ html:not(.pc) .kt-player .pcx-shot-b { min-height: 40px; padding: 4px 16px; }
 .kt-sub-adds > .kt-subadd > span { max-width: 100%; }
 .kt-sub-adds > .kt-subadd svg { width: 20px; height: 20px; }
 /* (PLY2b) The subtitle settings leave the picture visible — the change is seen live on the playing video. */
-body:has(> .kt-player:where(:not(.kt-mini))) > .sheet-scrim:has(+ .sheet.kt-subprefs) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body > .sheet-scrim.on-full:has(+ .sheet.kt-subprefs) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* (REX port) «Gestures over menus»: the shade lets touches through to the picture (player.ts syncGp). */
-body:has(> .kt-player.kt-gp) > .sheet-scrim { pointer-events: none; }
+body > .sheet-scrim.on-gp.on-gp { pointer-events: none; }
 /* (A tall menu leaves only the top bar's empty band above it: a tap there is the picture's too, and closes the menu.) */
-body:has(> .sheet) > .kt-player.kt-gp .kt-top.kt-phc { pointer-events: none; } body:has(> .sheet) > .kt-player.kt-gp .kt-top.kt-phc > * { pointer-events: auto; }
+body > .kt-player.kt-gp.under-sheet .kt-top.kt-phc { pointer-events: none; } body > .kt-player.kt-gp.under-sheet .kt-top.kt-phc > * { pointer-events: auto; }
 
 /* (PLY2b) While a sheet or menu is open over the player, the floating strip does not peek out from behind it. */
-body:has(> .sheet) .kt-player .kt-fstrip { visibility: hidden; }
+body .kt-player.under-sheet .kt-fstrip { visibility: hidden; }
 /* (PLY2b) The subtitle sheets: taller for whole rows, and a clean fading edge where the list goes on. */
-@media (orientation: portrait) { html:not(.pc) body:has(> .kt-player:where(:not(.kt-mini))) > .sheet.kt-subsheet { max-height: 78vh; } }
+@media (orientation: portrait) { html:not(.pc) body > .sheet.on-full.kt-subsheet { max-height: 78vh; } }
 .kt-subsheet > .sheet-body { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); padding-bottom: 20px; }
 /* (Arabic: no letter spacing anywhere in these sheets — it breaks the joined letters.) */
 html[lang='ar'] .kt-subsheet, html[lang='ar'] .kt-subsheet * { letter-spacing: 0 !important; }

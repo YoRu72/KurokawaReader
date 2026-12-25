@@ -2,6 +2,7 @@ package app.kurokawa.manga.run
 
 import android.content.Context
 import android.webkit.CookieManager
+import app.kurokawa.manga.WireRoom
 import app.kurokawa.manga.jobs.Ground
 import app.kurokawa.manga.store.Format
 import app.kurokawa.manga.verify.Verified
@@ -26,8 +27,18 @@ interface Host {
     /** The files this machine can run, the best first. */
     val formats: List<Format>
 
-    /** How many bytes of classes the extensions in memory may have together: 5 MB on a phone with little memory, 9 on others, 28 on a computer. */
+    /**
+     * How many bytes of classes the extensions in memory may have together while a round over many sources goes on. One has
+     * about 100 KB, seldom 150: 5 MB (a phone with little memory) are fifty of them, 9 (other phones) ninety, 28 (a
+     * computer) all that anybody has. A round of the page asks eight at once, four on a weak phone, and forty in the end.
+     */
     val room: Long get() = 9L * 1024 * 1024
+
+    /** The same once a round is over: what the next one begins with. */
+    val roomAtRest: Long get() = room
+
+    /** How many bytes of read pages and of covers stay here until the page says otherwise ([Engine.options]). */
+    val keeps: WireRoom get() = WireRoom(200L * 1024 * 1024, 60L * 1024 * 1024)
 
     /** How many extensions are fetched, checked and made ready at once: 2 on a phone, 4 on a computer. */
     val loads: Int get() = 2

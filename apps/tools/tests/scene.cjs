@@ -186,7 +186,7 @@ function init({ settings, phone, lang, trapAfter }) {
     const { p, ctx, errs, snap } = await open(PC, { settings: { theme: 'frost', uiMode: 'dark' } }, '#/settings/appearance');
     await p.waitForSelector('#appearance');
     const settle = () => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-    await settle(); const before = await snap(); let clean = true, mounted = true, said = true; let last = null;
+    await settle(); /* (The app's own late parts are in by now: counted before them, they read as a leak.) */ for (let was = -1, same = 0, i = 0; i < 40 && same < 6; i++) { const n = (await snap()).listeners; same = n === was ? same + 1 : 0; was = n; await p.waitForTimeout(250); } const before = await snap(); let clean = true, mounted = true, said = true; let last = null;
     for (let round = 0; round < 5; round++) {
       await choose(p, T.motes);
       if (!(await waitFor(p, (w) => document.getElementById('kt-animbg')?.dataset.engine === w, WANT_ENGINE, 6000)) || !(await waitState(p, 'running'))) mounted = false;

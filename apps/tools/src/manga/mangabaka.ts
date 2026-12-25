@@ -4,6 +4,9 @@
 import type { Net } from '../anilist';
 import { kept, makeCatalogue, queueOf, type Params } from './catalogue';
 import { mbFacts, type MbSeries } from './facts';
+import { verdictOf } from './keptRule';
+import { isNever } from './policy';
+import { quietFor } from './private';
 import type { Work, WorkFacts } from './types';
 
 const queue = queueOf('MangaBaka', 120, 5, 2); const searching = queueOf('MangaBaka search', 24, 4, 1);
@@ -17,20 +20,27 @@ export async function mbSearch(title: string, net?: Net, limit = 10): Promise<Wo
   const q = title.trim(); if (!q) return [];
   const r = await mb.get<{ data?: MbSeries[] | null }>('/series/search', [['q', q], ['limit', limit]], net, searching); return (r?.data ?? []).filter(live).map(mbFacts);
 }
-export async function mbById(id: number, net?: Net, hops = 3): Promise<WorkFacts | null> {
-  const s = await kept(`mb:${id}`, 7, async () => (await mb.get<{ data?: MbSeries }>(`/series/${id}`, [], net))?.data ?? null); if (!s) return null;
+/** Of one that is never shown it is written down that it is one, and nothing else (keptRule.ts). `as`: the number it was asked
+ *  for by, which finds it again. */
+interface Held extends MbSeries { verdict?: WorkFacts } const facts = (s: Held): WorkFacts => s.verdict ?? mbFacts(s);
+const mayStay = (s: Held, as: WorkFacts['ids'] = {}): Held => { if (s.verdict) return s; const f = mbFacts(s); return isNever(f) ? { id: s.id, state: s.state, merged_with: s.merged_with, verdict: verdictOf({ ...f, ids: { ...f.ids, ...as } }) } : s; };
+const KEPT = 7, nameless = (s: Held | null): boolean => live(s) && !facts(s).titles.length && !s.verdict;
+/** `later`: an old answer will do, and what comes behind it is told (catalogue.ts kept). */
+export async function mbById(id: number, net?: Net, later?: (f: WorkFacts) => void, hops = 3): Promise<WorkFacts | null> {
+  const s = await kept<Held | null>(`mb:${id}`, KEPT, async () => (await mb.get<{ data?: MbSeries }>(`/series/${id}`, [], net))?.data ?? null, { keep: (x) => x && mayStay(x), empty: nameless, quiet: net?.quiet, later: later && ((x) => { if (live(x)) later(facts(x)); }) }); if (!s) return null;
   // (Two entries of one work were joined: the one that is left.)
-  if (s.merged_with && hops > 0) return mbById(s.merged_with, net, hops - 1);
-  return live(s) ? mbFacts(s) : null;
+  if (s.merged_with && hops > 0) return mbById(s.merged_with, net, later, hops - 1);
+  return live(s) ? facts(s) : null;
 }
-const SITES = [['al', 'anilist'], ['mal', 'my-anime-list'], ['mu', 'manga-updates'], ['kt', 'kitsu']] as const;
+/** The numbers of others it knows a work by, and what it calls them. */
+export const MB_SITES = [['al', 'anilist'], ['mal', 'my-anime-list'], ['mu', 'manga-updates'], ['kt', 'kitsu']] as const;
 /** What it has of a work, by any id known of it. Null: it does not know them. */
-export async function mbOf(w: Pick<Work, 'ids'>, net?: Net): Promise<WorkFacts | null> {
-  if (w.ids.mb) return mbById(w.ids.mb, net);
-  for (const [k, site] of SITES) {
+export async function mbOf(w: Pick<Work, 'ids'>, net?: Net, later?: (f: WorkFacts) => void): Promise<WorkFacts | null> {
+  if (w.ids.mb) return mbById(w.ids.mb, net, later);
+  for (const [k, site] of MB_SITES) {
     const id = w.ids[k]; if (!id) continue;
-    const list = await kept(`mb:${site}:${id}`, 7, async () => (await mb.get<{ data?: { series?: MbSeries[] | null } }>(`/source/${site}/${encodeURIComponent(id)}`, [], net))?.data?.series ?? []);
-    const s = list.find(live); if (s) return mbFacts(s); const moved = list.find((x) => x.merged_with)?.merged_with; if (moved) return mbById(moved, net);
+    const list = await kept<Held[]>(`mb:${site}:${id}`, KEPT, async () => (await mb.get<{ data?: { series?: MbSeries[] | null } }>(`/source/${site}/${encodeURIComponent(id)}`, [], net))?.data?.series ?? [], { keep: (l) => l.map((x) => mayStay(x, { [k]: id })), empty: (l) => l.every((x) => nameless(x)), holds: (l) => k === 'al' || !l.some((x) => x.verdict), quiet: quietFor(w, net), later: later && ((l) => { const x = l.find(live); if (x) later(facts(x)); }) });
+    const s = list.find(live); if (s) return facts(s); const moved = list.find((x) => x.merged_with)?.merged_with; if (moved) return mbById(moved, net, later);
   }
   return null;
 }
@@ -44,5 +54,5 @@ export async function mbImages(id: number, net?: Net): Promise<MbImage[]> {
     const out: MbImage[] = [];
     for (let page = 1; page <= PAGES; page++) { const r = await mb.get<{ data?: MbImage[] | null; pagination?: { next?: string | null } | null }>(`/series/${id}/images`, [['limit', 50], ['page', page]], net); out.push(...(r?.data ?? [])); if (!r?.data?.length || !r.pagination?.next) break; }
     return out;
-  });
+  }, { quiet: net?.quiet });
 }

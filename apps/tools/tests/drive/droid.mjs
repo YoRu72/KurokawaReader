@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-export const PKG = 'app.kurokawa.tools';
+export const PKG = process.env.KT_PKG || 'app.kurokawa.tools';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const must = (c, what) => { if (!c) throw new Error(what); return c; };
 export async function until(fn, ms, every = 400) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = null; } if (v || Date.now() - t0 > ms) return v; await sleep(every); } }
@@ -50,7 +50,7 @@ export function writePng(g, file) {
 
 /* ---------- the results: a row and a picture for each ---------- */
 export class Report {
-  constructor(out) { this.out = path.resolve(out); this.rows = []; this.n = 0; fs.mkdirSync(this.out, { recursive: true }); }
+  constructor(out) { this.out = path.resolve(out); this.rows = []; this.n = 0; /** Markdown under the table of the summary. */ this.after = ''; fs.mkdirSync(this.out, { recursive: true }); }
   log(s) { console.log(s); fs.appendFileSync(path.join(this.out, 'drive.log'), `${new Date().toISOString().slice(11, 19)} ${s}\n`); }
   shot(name) { const file = `${String(++this.n).padStart(2, '0')}-${name}.png`; writePng(grab(), path.join(this.out, file)); return file; }
   /** `ok` null: a figure, not a check. (Written each time: what was found is kept, whatever happens after it.) */
@@ -58,7 +58,7 @@ export class Report {
     this.rows.push({ group, step, ok, note: String(note).slice(0, 700), shot, required }); this.log(`${ok ? 'ok    ' : ok === null ? 'info  ' : 'NOT OK'} ${group}  ${step}${note ? ` — ${note}` : ''}${shot ? ` [${shot}]` : ''}`);
     const cell = (s) => String(s).replace(/\|/g, '/').replace(/\s+/g, ' ').slice(0, 320);
     fs.writeFileSync(path.join(this.out, 'results.json'), JSON.stringify(this.rows, null, 1));
-    fs.writeFileSync(path.join(this.out, 'summary.md'), ['| | Step | Result | Note | Picture |', '|---|---|---|---|---|', ...this.rows.map((r) => `| ${r.group} | ${cell(r.step)} | ${r.ok ? 'ok' : r.ok === null ? 'figure' : r.required ? '**not ok**' : 'not ok (not required)'} | ${cell(r.note)} | ${r.shot} |`)].join('\n') + '\n');
+    fs.writeFileSync(path.join(this.out, 'summary.md'), ['| | Step | Result | Note | Picture |', '|---|---|---|---|---|', ...this.rows.map((r) => `| ${r.group} | ${cell(r.step)} | ${r.ok ? 'ok' : r.ok === null ? 'figure' : r.required ? '**not ok**' : 'not ok (not required)'} | ${cell(r.note)} | ${r.shot} |`), ...(this.after ? ['', this.after] : [])].join('\n') + '\n');
   }
   /** One thing to prove. What it returns is its row: { ok, note, shot }; what it throws is a «not ok», with a picture of the screen as it was. */
   async step(group, name, fn, required = true) {
@@ -69,6 +69,9 @@ export class Report {
   }
   get failed() { return this.rows.filter((r) => r.ok === false && r.required).length; }
 }
+
+/** A value as DevTools tells of it: an object by what stands in it, not as «Object». */
+export const inWords = (a) => String(a.value ?? (a.preview?.properties?.length && !/^\w*Error\b/.test(a.description ?? '') ? `{${a.preview.properties.map((p) => `${p.name}: ${p.value ?? p.type}`).join(', ')}}` : a.description ?? ''));
 
 /* ---------- the page over DevTools (raw: a web view refuses a driver that takes the whole browser) ---------- */
 export class Page {
@@ -88,9 +91,14 @@ export class Page {
         const j = JSON.parse(String(m.data));
         if (j.id && this.wait.has(j.id)) { const w = this.wait.get(j.id); this.wait.delete(j.id); if (j.error) w.rej(new Error(`${w.method}: ${j.error.message}`)); else w.res(j.result); return; }
         if (j.method === 'Runtime.exceptionThrown') this.errors.push('pageerror: ' + String(j.params.exceptionDetails.exception?.description || j.params.exceptionDetails.text).slice(0, 400));
-        else if (j.method === 'Runtime.consoleAPICalled' && j.params.type === 'error') this.errors.push('error: ' + j.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 400));
+        else if (j.method === 'Runtime.consoleAPICalled') this.wrote(j.params);
       };
     });
+  }
+  /** What the page writes to its console. (Capacitor's bridge writes each answer under a heading, «%cresult %cPlugin.method (#7)», and of one that was refused only the bare object.) */
+  wrote({ type, args = [] }) {
+    if (type === 'startGroup' || type === 'startGroupCollapsed') this.under = `${String(args[0]?.value ?? '').replace(/%c/g, '').replace(/^(?:result|native) /, '')}: `; else if (type === 'endGroup') this.under = '';
+    else if (type === 'error') this.errors.push(`error: ${this.under ?? ''}${args.map(inWords).join(' ')}`.slice(0, 400));
   }
   close() { try { this.ws.close(); } catch { /* closed */ } }
   send(method, params = {}, ms = 60000) {

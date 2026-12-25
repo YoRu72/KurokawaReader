@@ -48,7 +48,7 @@ export function animeTopMatch(a: Anime, o: { name: (a: Anime) => string; format:
     list: { on: !!a.entry || inLibrary(a.id),
       // (Taking out may ask first — from here only, or from the account's list too —: the button follows the library.)
       toggle: () => { const on = !!a.entry || inLibrary(a.id); void import('./libActions').then((m) => { const it = animeItem({ id: a.id, title: name, cover: a.cover, year: a.seasonYear }); void (on ? m.removeAnime(it) : m.addAnime(it)); }); return true; },
-      watch: (set) => { const f = (e: Event) => { if (o.signal?.aborted) { window.removeEventListener('kt-anime-library', f); return; } if ((e as CustomEvent<{ ids: number[] }>).detail?.ids.includes(a.id)) { if (!inLibrary(a.id)) a.entry = undefined; set(inLibrary(a.id)); } }; window.addEventListener('kt-anime-library', f); } } });
+      watch: (set) => { const f = (e: Event) => { if ((e as CustomEvent<{ ids: number[] }>).detail?.ids.includes(a.id)) { if (!inLibrary(a.id)) a.entry = undefined; set(inLibrary(a.id)); } }; window.addEventListener('kt-anime-library', f, { signal: o.signal }); } } });
   const rel = h('div', { class: 'tm-rel', hidden: true });
   // (Asked once the search has stood for a moment: while a word is still being typed every new best match would cost one.)
   void import('../anime/franchise').then((F) => F.animeRelations(a.id, o.signal, () => rel.isConnected)).then((list) => {

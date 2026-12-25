@@ -3,6 +3,7 @@
 import { h, icon } from '../ui/dom';
 import { t, getLang } from '../i18n';
 import { getEngine } from '../engine';
+import { whileOn } from '../ui/liveEvents';
 import { getSettings, updateSettings, onSettingsChange, type Settings } from '../settings';
 
 export function dlPc(list: HTMLElement, empty: HTMLElement, draw: () => void): void {
@@ -13,7 +14,7 @@ export function dlPc(list: HTMLElement, empty: HTMLElement, draw: () => void): v
   const head = h('div', { class: 'dl-cols' }, h('div', { class: 'dl-cols-in' }, ...btns));
   const mark = () => { for (const b of btns) b.setAttribute('aria-pressed', String(getSettings().sort === b.dataset.k)); };
   mark();
-  const off = onSettingsChange(() => { if (!head.isConnected) { off(); return; } mark(); });
+  whileOn(head, onSettingsChange, mark);
   list.before(head);
   // (The «Added» column: each row's date — the time for one added today —, kept in step with the list as it is drawn.)
   const added = new Map<string, number>(); const day = new Intl.DateTimeFormat(getLang(), { day: 'numeric', month: 'short' }); const hour = new Intl.DateTimeFormat(getLang(), { hour: '2-digit', minute: '2-digit' });

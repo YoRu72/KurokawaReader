@@ -123,8 +123,11 @@ function show(how: Move): void {
   history.replaceState(history.state, '', `#${path}`);
   // (Told a moment later, as the browser tells a new address.)
   const ev = new HashChangeEvent('hashchange', { oldURL, newURL: location.href }); (ev as HashChangeEvent & { kt?: 1 }).kt = 1;
-  setTimeout(() => window.dispatchEvent(ev), 0);
+  first(() => window.dispatchEvent(ev));
 }
+/** In the next turn, before everything that already waits for one: the place asked for never stands in line behind what the
+ *  page that is left still has to do. */
+function first(f: () => void): void { const s = (globalThis as { scheduler?: { postTask?(f: () => void, o: { priority: string }): Promise<void> } }).scheduler; if (s?.postTask) void s.postTask(f, { priority: 'user-blocking' }); else setTimeout(f, 0); }
 export function navigate(path: string, replace = false): void {
   const here = stack[stack.length - 1];
   if (replace || path === here || once(here)) stack[stack.length - 1] = path;

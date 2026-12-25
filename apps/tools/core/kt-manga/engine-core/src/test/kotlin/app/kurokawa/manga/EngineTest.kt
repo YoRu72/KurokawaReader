@@ -4,10 +4,13 @@ import android.app.Application
 import android.content.Context
 import app.kurokawa.manga.run.Asked
 import app.kurokawa.manga.run.Engine
+import app.kurokawa.manga.run.Memory
 import eu.kanade.tachiyomi.network.JavaScriptEngine
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.source.model.SChapter
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -58,7 +61,7 @@ class EngineTest {
     @Test fun `lists, details, chapters and pages`() {
         val p = engine.popular(1, 1)
         assertEquals(listOf("Work A en", "Work B"), p.items.map { it.title }); assertTrue(p.more); assertEquals("/w/a", p.items[0].url)
-        assertTrue(p.items[0].cover!!.startsWith("/i/c/1/")); assertNull(p.items[1].cover)
+        assertTrue(p.items[0].cover!!.startsWith("/i/c/")); assertNull(p.items[1].cover)
         assertFalse(engine.popular(2, 2).more); assertEquals("Work A ja", engine.popular(2, 1).items[0].title)
         assertEquals(1, engine.latest(1, 1).items.size)
         val d = engine.details(1, "/w/a")
@@ -76,9 +79,65 @@ class EngineTest {
     @Test fun `what a source wrote to itself comes back, also after the app was started again`() {
         engine.details(1, "/w/a"); engine.chapters(1, "/w/a"); engine.pages(1, "/c/a2")
         assertEquals("key2", site.asked.last().url.queryParameter("note"))
-        val again = site.engine()
-        again.pages(1, "/c/a2"); assertEquals("key2", site.asked.last().url.queryParameter("note"))
+        val again = site.engine(now = { System.currentTimeMillis() + 2 * 3_600_000 }) // (the page list kept for an hour is over)
+        val n = site.asked.size; again.pages(1, "/c/a2"); assertTrue(site.asked.size > n); assertEquals("key2", site.asked.last().url.queryParameter("note"))
         again.pages(1, "/c/a1"); assertEquals("none", site.asked.last().url.queryParameter("note"))
+    }
+
+    /** Two works whose chapters have the same addresses and are told apart by their notes only. */
+    private fun alike(list: MutableList<Int> = mutableListOf(1, 2)) {
+        for (w in listOf("x", "y")) site.other["/api/w/$w/chapters"] = { MockResponse(body = list.joinToString(",", "[", "]") { """{"slug":"chapter-$it","name":"Chapter $it","note":"$w$it"}""" }) }
+        for (n in 1..3) site.other["/api/c/chapter-$n/pages"] = { MockResponse(body = """["/img/1.png"]""") }
+    }
+    private fun askedWith() = site.asked.last { it.url.encodedPath.endsWith("/pages") }.url.queryParameter("note")
+
+    @Test fun `chapters called alike in two works - each opens its own, whichever list was read last`() {
+        val list = mutableListOf(1, 2); alike(list); val x = engine.chapters(1, "/w/x"); engine.chapters(1, "/w/y"); assertEquals("/c/chapter-1", x[0].url)
+        engine.pages(1, "/c/chapter-1", of = "/w/x"); assertEquals("x1", askedWith()); engine.pages(1, "/c/chapter-1", of = "/w/y"); assertEquals("y1", askedWith())
+        val lists = { site.asked.count { it.url.encodedPath.endsWith("/chapters") } }; assertEquals(2, lists())
+        // Started again, both are known as well; a chapter from the time before the page said its work goes by its note.
+        val again = site.engine(); again.pages(1, "/c/chapter-2", of = "/w/x"); assertEquals("x2", askedWith()); again.pages(1, "/c/chapter-2", of = "/w/y"); assertEquals("y2", askedWith())
+        again.pages(1, "/c/chapter-1", note = x[0].note); assertEquals("x1", askedWith()); assertEquals(FaultKind.GONE, fault { again.pages(1, "/c/chapter-1") }.kind); assertEquals(2, lists())
+        // Nothing is kept of the one that is meant: its note is enough, or its list is read. One its work has no more is not the other's.
+        fun bare() = site.engine().also { File(dir, "files/manga/notes").deleteRecursively(); File(dir, "cache/chapter_cache").deleteRecursively(); it.chapters(1, "/w/y") }
+        bare().pages(1, "/c/chapter-1", note = x[0].note, of = "/w/x"); assertEquals("x1", askedWith()); val n = lists(); bare().pages(1, "/c/chapter-1", of = "/w/x"); assertEquals("x1", askedWith()); assertEquals(n + 2, lists())
+        list += 3; val e = bare(); list -= 3; val before = site.asked.count { it.url.encodedPath.endsWith("/pages") }; assertEquals(FaultKind.GONE, fault { e.pages(1, "/c/chapter-3", of = "/w/x") }.kind); assertEquals(before, site.asked.count { it.url.encodedPath.endsWith("/pages") })
+        assertEquals("${site.base}/read/c/chapter-1", engine.site(1, "/c/chapter-1").url)
+    }
+
+    @Test fun `chapters called alike in two works - the download is of the work it was asked for`() {
+        alike(); engine.chapters(1, "/w/x"); engine.chapters(1, "/w/y")
+        fun job(id: String, more: String) = Json.parseToJsonElement("""{"id":"$id","workKey":"$id","workTitle":"$id","chapterKey":"1","folder":"$id","name":"Ch. 1.cbz","place":0,"next":[],"release":{"id":"$id","lang":"en","places":[{"sourceId":"1","url":"/c/chapter-1"$more}]},"work":{}}""").jsonObject
+        // By its work alone (its note was too long for the page), and one queued before the page said the work.
+        for ((id, more) in listOf("x" to ",\"of\":\"/w/x\"", "old" to ",\"note\":\"{\\\"note\\\":\\\"x1\\\"}\"")) {
+            site.asked.clear(); engine.jobs.add(listOf(job(id, more)), null, Json.parseToJsonElement("""{"root":"${File(dir, "books").path.replace('\\', '/')}"}""").jsonObject)
+            fun stage() = engine.jobs.list().first { it["id"]?.jsonPrimitive?.content == id }["stage"]?.jsonPrimitive?.content
+            for (i in 0 until 400) { if (stage() == "ready") break; Thread.sleep(50) }; assertEquals("ready", stage(), id); assertEquals("x1", askedWith(), id)
+        }
+    }
+
+    @Test fun `what a source writes to itself about a work is as new as its last answer, also after a list of chapters`() {
+        site.also("one.example.turning", "one.example.shelf.Turning", listOf(Src(7, "Turning", "en", site.base))); engine.repos(refresh = true)
+        fun Engine.said(title: String? = null) = chapters(7, "/w/t", title = title).single().name
+        // (The page knows what the work is called, an engine that was started since does not.)
+        assertEquals("Work T after 0", engine.said("Work T")); assertEquals("Work T after 1", engine.said()); assertEquals("Work T after 2", site.engine().said())
+    }
+
+    @Test fun `a chapter called alike in two works does not make those of a third a riddle`() {
+        alike(); engine.chapters(1, "/w/x"); engine.chapters(1, "/w/y"); engine.chapters(1, "/w/a")
+        engine.pages(1, "/c/a2"); assertEquals("key2", askedWith()); site.engine().also { File(dir, "cache/chapter_cache").deleteRecursively() }.pages(1, "/c/a2"); assertEquals("key2", askedWith())
+        assertEquals(FaultKind.GONE, fault { site.engine().pages(1, "/c/chapter-1") }.kind)
+    }
+
+    @Test fun `the notes of a whole library stay, and are read one work at a time`() {
+        val at = File(dir, "lib"); fun memo(s: String) = JsonObject(mapOf("k" to JsonPrimitive(s)))
+        fun list(w: Int) = (1..20).map { n -> SChapter.create().apply { url = "/w$w/c$n"; name = "Chapter $n"; number = "$n"; volume = "2"; scanlators = listOf("One", "Two"); date_upload = 5; language = "en"; memo = memo("$w/$n") } }
+        // One round over seven hundred works of one source.
+        Memory(at).let { m -> for (w in 0 until 700) { m.work(9, "/w$w"); m.keep(9, "/w$w", list(w)) } }
+        val m = Memory(at); for (w in listOf(0, 350, 699)) with(m.chapter(9, "/w$w/c3")!!) { assertEquals("Chapter 3|3|2|One, Two|5|en|$w/3", listOf(name, number, volume, scanlators.joinToString(), date_upload, language, memo["k"]!!.jsonPrimitive.content).joinToString("|")) }
+        // Far too many: the ones untouched for longest go, at the next start.
+        val dir = File(at, "9"); for (i in 0 until 1200) File(dir, "old$i.json").apply { writeText("{}"); setLastModified(1000L + i) }
+        Memory(at).let { it.keep(9, "/w1", list(1)); it.keep(9, "/w2", list(2)) }; assertEquals(1000, dir.list()!!.size); assertTrue(Memory(at).chapter(9, "/w0/c1") != null)
     }
 
     @Test fun `the older way of writing a source`() {

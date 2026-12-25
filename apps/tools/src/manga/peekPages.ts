@@ -37,7 +37,7 @@ export function webAt(url: string | undefined, home = ''): string { for (const x
 
 /* ---------- one upload ---------- */
 export interface PeekPlace { sourceId: string; url: string }
-export interface PeekPage { at: number; piece: number; k: number; state: 'queue' | 'load' | 'ready' | 'error'; error?: PageError }
+export interface PeekPage { at: number; piece: number; k: number; state: 'queue' | 'load' | 'ready' | 'error'; error?: PageError; /** (chapterPages.ts NetPage) */ anew?: boolean }
 export interface PeekFrom {
   /** The places of the upload, the one chosen first; each is the chapter whole, or its parts one after another. */
   tries: PeekPlace[][];
@@ -87,11 +87,11 @@ export class PeekRun {
     if (this.state !== 'ready') { this.rest(); void this.open(0); return; } for (const p of this.pages) if (p.state === 'error') { p.state = 'queue'; p.error = undefined; } this.host.told(); this.pump();
   }
   /** One picture asked for again. */
-  retry(at: number): void { const p = this.pages[at]; if (p?.state !== 'error') return; if (this.halt) { this.again(); return; } p.state = 'queue'; p.error = undefined; this.renewed.delete(p.piece); this.pump(); }
+  retry(at: number): void { const p = this.pages[at]; if (p?.state !== 'error') return; p.anew = true; if (this.halt) { this.again(); return; } p.state = 'queue'; p.error = undefined; this.renewed.delete(p.piece); this.pump(); }
   /** Its small picture was let go: it is made again when it is in sight. */
   forget(at: number): void { const p = this.pages[at]; if (p?.state === 'ready') p.state = 'queue'; }
   /** What came is no picture: not kept, so that it is fetched when it is asked for again. */
-  bad(at: number): void { const p = this.pages[at]; if (!p) return; const src = this.srcs[p.piece]?.[p.k]; if (src) this.keep.dropPicture(src); this.lose(p, new PageError('unreadable')); }
+  bad(at: number): void { const p = this.pages[at]; if (!p) return; const src = this.srcs[p.piece]?.[p.k]; if (src) this.keep.dropPicture(src); p.anew = true; this.lose(p, new PageError('unreadable')); }
   /** The pages in sight now. */
   see(at: Iterable<number>): void { this.sight = new Set(at); this.pump(); }
 
@@ -135,7 +135,7 @@ export class PeekRun {
   }
   private async load(p: PeekPage): Promise<void> {
     const ac = new AbortController(); this.busy.set(p, ac); p.state = 'load';
-    try { const b = await this.picture(p, ac.signal); if (this.busy.get(p) !== ac) return; this.busy.delete(p); p.state = 'ready'; this.host.page(p, b); }
+    try { const b = await this.picture(p, ac.signal); if (this.busy.get(p) !== ac) return; this.busy.delete(p); p.state = 'ready'; p.anew = false; this.host.page(p, b); }
     catch (e) {
       if (this.busy.get(p) !== ac) return; this.busy.delete(p); if (this.lose(p, this.file ? new PageError('unreadable') : errorOf(e, this.place?.sourceId))) return;
     }
@@ -150,7 +150,7 @@ export class PeekRun {
     this.host.page(p, null); return false;
   }
   private async picture(p: PeekPage, signal: AbortSignal): Promise<Blob> {
-    if (this.file) return this.file.read(p.at); const get = async (): Promise<Blob> => { const src = this.srcs[p.piece][p.k], b = await (this.host.picture ?? fetchPicture)(src, signal, () => undefined); this.keep.keepPicture(src, b); return b; };
+    if (this.file) return this.file.read(p.at); const get = async (): Promise<Blob> => { const src = this.srcs[p.piece][p.k], b = await (this.host.picture ?? fetchPicture)(src, signal, () => undefined, undefined, p.anew); this.keep.keepPicture(src, b); return b; };
     try { return await get(); }
     catch (e) {
       if (signal.aborted || !STALE.has(errorOf(e).why)) throw e; const at = this.from.tries[this.tryAt][p.piece], n = this.srcs[p.piece].length;

@@ -18,7 +18,7 @@ import { cleanNote, counted, marksIn, tidy, toKnown, type KnownChapter, type Tra
 import { langMatch, langTag, UNKNOWN } from './lang';
 import type { AnyLibrary } from './library';
 import { BackupProblem, printOf, readWorks, type RawChapter, type RawManga } from './mihonBackup';
-import { privatePrefs } from './private';
+import { privateOf } from './private';
 import { readingLangs } from './prefs';
 import { ReadMarks } from './readMarks';
 import { splitGroups } from './releases';
@@ -137,10 +137,10 @@ interface Step { key: string; change: LibraryChange | null; ops: Op[]; was: Reco
 /** Whether the file knows something of who the work is for that its card here has not heard: a word where nobody had one, or
  *  a stricter one of its characters. */
 const tells = (here: Work, file: Work): boolean => (!here.adult && !here.rating && (file.adult || !!file.rating)) || olderOf(here.young, file.young) !== here.young;
-interface Has { entry: LibraryEntry | null; records: Map<string, unknown>; full: Work | null; waiting: { home: string; seen: Seen }[]; secret: { sources: string[]; works: string[] }; /** Whether a record may lead from this key to another. */ free: (key: string) => boolean }
+interface Has { entry: LibraryEntry | null; records: Map<string, unknown>; full: Work | null; waiting: { home: string; seen: Seen }[]; secret: ReturnType<typeof privateOf>; /** Whether a record may lead from this key to another. */ free: (key: string) => boolean }
 function step(g: Go, m: Made, h: Has, j: Pick<BringJob, 'parts' | 'cats' | 'id' | 'at'>): Step {
   const p = j.parts, key = g.key, rec = <T>(kind: string): T | undefined => h.records.get(`${kind}:${key}`) as T | undefined; const ops: Op[] = [], was: Step['was'] = {}; const put = (kind: string, old: unknown, now: unknown): void => { if (now === old) return; was[`${kind}:${key}`] = old; ops.push([`${kind}:${key}`, now]); };
-  const secret = h.secret.works.some((x) => keysOf(m.work).includes(x)); const c = m.hist?.c.filter((x) => !h.secret.sources.includes(x.r.split('|', 1)[0])); const hist = !p.progress || secret || !m.hist || !c?.length ? null : c.length === m.hist.c.length ? m.hist : { ...m.hist, c };
+  const secret = [key, ...keysOf(m.work), ...(h.entry ? keysOf(h.entry.work) : [])].some((x) => h.secret.works.has(x)); const c = m.hist?.c.filter((x) => !h.secret.sources.includes(x.r.split('|', 1)[0])); const hist = !p.progress || secret || !m.hist || !c?.length ? null : c.length === m.hist.c.length ? m.hist : { ...m.hist, c };
   if (hist) put('hist', rec('hist'), addHist(rec('hist'), { ...hist, w: { ...hist.w, key } }));
   if (!g.kept && !g.here) {
     // ---- beside the library: it waits until the work is opened or added (seen.ts)
@@ -156,7 +156,7 @@ function step(g: Go, m: Made, h: Has, j: Pick<BringJob, 'parts' | 'cats' | 'id' 
   if (p.categories) { const cat = m.cats.map((n) => j.cats.find((x) => x.name === n)?.id).filter((x): x is string => !!x), all = union(e?.category, cat); if (!sameSet(e?.category, all)) change.category = all; }
   const last = [m.undated && e?.last ? undefined : m.last, ...waits.map((x) => x.seen.last)].reduce((a, b) => (b && (!a || b.at > a.at) ? b : a), undefined); if (p.progress && last && (!e?.last || last.at > e.last.at)) change.last = last;
   if (p.settings) { if (m.lang && !e?.lang) change.lang = m.lang; const mode = own?.prefs ?? (m.mode ? { mode: m.mode } : undefined); if (mode && !e?.readerPrefs?.mode) change.readerPrefs = { ...mode, ...e?.readerPrefs }; if (own?.groups?.length && !e?.preferredGroups.length) change.preferredGroups = own.groups; if (own?.syn && !e?.synopsisLang) change.synopsisLang = own.syn; }
-  const t = m.tracks.find((x) => x.s === 2), al = own?.al ?? (t ? { ...(STATE[t.st ?? 0] ? { status: STATE[t.st!] } : {}), progress: Math.floor(t.p ?? 0) } : undefined); if (p.progress && al && !e?.al) change.al = al;
+  const t = m.tracks.find((x) => x.s === 2), al = own?.al ?? (t ? { ...(STATE[t.st ?? 0] ? { status: STATE[t.st!] } : {}), progress: Math.floor(t.p ?? 0) } : undefined); if (p.progress && al && (!e?.al || (own?.al?.id && !e.al.id))) change.al = al;
   // ---- the records beside it
   const known = addKnown(rec<KnownChapter[]>('known') ?? [], m.known); put('known', rec('known'), rec('known') || known.length ? known : undefined); if (Object.keys(m.addr).length) put('addr', rec('addr'), joinAddresses(rec('addr'), m.addr));
   const verbatim = !!own?.info && !rec('info') && p.progress && !waits.length, i = rec<WorkInfo>('info') ?? (verbatim ? own.info : undefined) ?? {}, now = marksIn([...(e?.readKeys ?? []), ...more]), lang = e?.lang ?? change.lang; const mk = p.progress ? union(i.marks, [...m.marks, ...waits.flatMap((x) => x.seen.marks ?? [])]) : i.marks ?? [], from = { ...i.from }; for (const [s, f] of Object.entries(m.from)) from[s] ??= f;
@@ -203,7 +203,7 @@ export class Bringing {
   }
   /** Some works at once: first what they were, then the library, then their records with how far this came. */
   private piece(b: readonly { g: Go; m: Made | null }[]): Promise<void> {
-    const j = this.job, k = this.d.keep, lib = this.d.library, secret = privatePrefs.get(k.profile); const seenOf = (m: Made): string[] => keysOf(m.work).map(seenKey); const keys = b.flatMap(({ g, m }) => (m ? [...['info', 'known', 'hist', 'addr', 'seen'].map((x) => `${x}:${g.key}`), ...seenOf(m)] : []));
+    const j = this.job, k = this.d.keep, lib = this.d.library, secret = privateOf(k.profile); const seenOf = (m: Made): string[] => keysOf(m.work).map(seenKey); const keys = b.flatMap(({ g, m }) => (m ? [...['info', 'known', 'hist', 'addr', 'seen'].map((x) => `${x}:${g.key}`), ...seenOf(m)] : []));
     return k.together([...new Set(keys)], async (records) => {
       const homes = [...records].flatMap(([key, x]) => (key.startsWith('seen:') && !isSeen(x as Seen | SeenAt) ? [seenKey((x as SeenAt).to)] : [])); const far = await k.some<Seen>(homes.filter((x) => !records.has(x))); const full = new Map<string, Work | null>(); const by = (): Map<string, LibraryEntry> => new Map(lib.all().map((e) => [e.workKey, e])); let now = by(); for (const { g, m } of b) if (m && now.has(g.key)) full.set(g.key, await this.d.full(g.key).catch(() => null));
       const plan = (): Step[] => { const led = new Set<string>(), free = (y: string): boolean => !this.keys.has(y) && !records.has(seenKey(y)) && !led.has(y) && !!led.add(y); return b.flatMap(({ g, m }) => { if (!m) return []; const wait = new Map<string, Seen>(); if (g.kept || g.here) for (const key of [seenKey(g.key), ...seenOf(m)]) { const x = records.get(key) as Seen | SeenAt | undefined; if (!x) continue; const home = isSeen(x) ? key : seenKey(x.to), s = isSeen(x) ? x : (records.get(home) as Seen | undefined) ?? far.get(home); if (s && isSeen(s)) wait.set(home.slice(5), s); } return [step(g, m, { entry: now.get(g.key) ?? null, records, full: full.get(g.key) ?? null, waiting: [...wait].map(([home, seen]) => ({ home, seen })), secret, free }, j)]; }); };

@@ -11,14 +11,16 @@ import { PARENTAL_KEY, ruleOf } from '../library/parentalGate';
 import type { EngineField, EngineManga, EngineSource } from './engine';
 import { langTag, UNKNOWN } from './lang';
 import { mangaPrefs, setMangaPrefs } from './prefs';
+import { isPrivate } from './private';
 import { HOMES, typeOfLang } from './kinds';
-import { TYPES, RATINGS, clean, emptyQuery, forgetSearch, leftOut, listedTags, mild, needsAdult, onLeftOutChange, recentSearches, rememberSearch, removeSaved, saveSearch, savedSearches, setLeftOut, toLink, usualTags, withLeftOut, LEFT_OUT_TYPES, type Held, type LeftOut, type LeftOutType, type MangaQuery, type SavedSearch, type TypeId } from './query';
+import { TYPES, RATINGS, clean, emptyQuery, forgetSearch, leftOut, listedTags, mild, needsAdult, onLeftOutChange, recentSearches, markSearch, rememberSearch, removeSaved, saveSearch, savedSearches, setLeftOut, toLink, usualTags, withLeftOut, LEFT_OUT_TYPES, type Held, type LeftOut, type LeftOutType, type MangaQuery, type SavedSearch, type TypeId } from './query';
 import { bar, barred, forAdults, isAdult as saysAdult, never, olderOf, ratingOf, ratingOfWords, readAgain, sourceRating, tagIds, youngIn, type Rated } from './rated';
-import { allWords, askFirst, forWhom, markOf, ready as copiesReady, type About } from './rating';
+import { allWords, askFirst, forWhom, handHeld, markOf, ready as copiesReady, type About } from './rating';
 import { isChildWord, loadAliases, wordsOf } from './tagFind';
 import { NAMES, mayName, saysChild, tagById, wordKey, type Tag } from './tags';
 import type { DownloadJob, Rating, SourceRef, Stamp, Work, WorkRelation } from './types';
 import { sameAuthors } from './titles';
+import { named } from './whose';
 import { keysOf, type Asked as Wanted, type Maybe } from './works';
 
 export type { Rating, Stamp, Held, LeftOut };
@@ -35,8 +37,11 @@ export type Asked = About & { mine?: boolean };
 /* ---------- how it stands now ---------- */
 interface Now { sig: string; adult: boolean; locked: boolean; out: LeftOut; held: Held }
 const raw = (k: string): string => localStorage.getItem(k) ?? '';
-let at: Now | null = null; let from = '';
+let at: Now | null = null; let from = ''; let held: Now | null = null;
+/** A list of thousands of works looked at in one go: how things stand is read from the storage once for all of them. */
+export function inOneGo<T>(f: () => T): T { if (held) return f(); held = now(); try { return handHeld(f); } finally { held = null; } }
 function now(): Now {
+  if (held) return held;
   let id = 'p1', text = ''; try { id = activeId(); text = [id, raw(PARENTAL_KEY), raw(keyFor('kt.manga.prefs', id)), raw(keyFor('kt.manga.leftOut', id))].join('\n'); } catch { /* no storage: as it is by default */ }
   if (at && text === from) return at;
   // (The rule itself, not whether the parent's PIN was typed in this run: a place opened for a child opens nothing else.)
@@ -94,9 +99,11 @@ export const isNever = (w: Asked): boolean => barred(allWords(w));
 /** Of anything that names a work (rows of the history, updates, items of a list), those whose work may be there. */
 export const visible = <T>(list: readonly T[], place: Place, work: (x: T) => Asked, asked?: MangaQuery): T[] => list.filter((x) => mayShow(work(x), place, asked));
 /** A work that may be there, without the entries of sources that may not (`no`: also without these). */
-export function trimmed<W extends Pick<Work, 'sourceRefs'> & About>(w: W, no: readonly string[] = []): W {
+export function trimmed<W extends Pick<Work, 'sourceRefs'> & Pick<Partial<Work>, 'cover' | 'ids'> & About>(w: W, no: readonly string[] = []): W {
   // (One the reader himself set to «not for adults» keeps them: it may have no other.)
-  const drop = (r: SourceRef): boolean => (!!r.adult && ((!adultOn() && markOf(w) !== 'plain') || !!youngIn(w))) || no.includes(r.sourceId); return w.sourceRefs.some(drop) ? { ...w, sourceRefs: w.sourceRefs.filter((r) => !drop(r)) } : w;
+  const bare = (r: SourceRef): boolean => !!r.adult && ((!adultOn() && markOf(w) !== 'plain') || !!youngIn(w)), drop = (r: SourceRef): boolean => bare(r) || no.includes(r.sourceId); if (!w.sourceRefs.some(drop)) return w; const next = { ...w, sourceRefs: w.sourceRefs.filter((r) => !drop(r)) };
+  // (The address of its cover may be from one of those: it stays only where it tells itself that it is of a catalogue that knows the work.)
+  if (w.cover && w.sourceRefs.some(bare) && !keysOf({ key: '', ids: w.ids ?? {}, sourceRefs: [] }).includes(named(w.cover) ?? '-')) delete next.cover; return next;
 }
 /** The works of a list, as they may be shown: also without the entries of sources that may not be. (`mine` said, true or
  *  not: the library is not looked at for it.) */
@@ -227,8 +234,11 @@ export const groupOut = (groups: readonly string[], w: { mine?: boolean }): bool
 export const recentNow = (): MangaQuery[] => recentSearches(adultOn());
 export const savedNow = (): SavedSearch[] => savedSearches(adultOn());
 /** A search that was run. `adult`: whether it brought works for adults, so that its words are not there either while they
- *  are switched off; not said: it is taken to have, if it could. */
-export const searchRun = (q: MangaQuery, adult = adultOn()): void => rememberSearch(q, adult && adultOn());
+ *  are switched off; not said: it is taken to have, if it could. Nothing of it is kept while he reads in private: neither
+ *  the search nor the tags and names in it. (One he saves by hand is.) */
+export const searchRun = (q: MangaQuery, adult = adultOn()): void => { if (!isPrivate()) rememberSearch(q, adult && adultOn()); };
+/** What that search brought, once it is known. (Only while works for adults are shown: else nobody can tell.) */
+export const searchBrought = (q: MangaQuery, adult: boolean): void => { if (adultOn()) markSearch(q, adult); };
 export const searchSave = (name: string, q: MangaQuery, row = false, adult = adultOn()): string => saveSearch(name, q, row, adult && adultOn());
 /** Taken away; what is given back puts it there again as it was kept (for adults or not). */
 export function savedDrop(id: string): () => void { const was = savedSearches(true).find((x) => x.id === id), adult = !savedSearches(false).some((x) => x.id === id); removeSaved(id); return () => { if (was) saveSearch(was.name, was.query, was.row, adult); }; }

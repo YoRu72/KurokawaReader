@@ -94,8 +94,13 @@ export async function cjkBytes(dirNow?: string | null): Promise<Uint8Array | nul
 let cjkHere = false;
 /** Whether that face is there (read once it is; asked again while it is not — the folder known only after mpv's first open). */
 export async function cjkSeeded(dirNow?: string | null): Promise<boolean> { if (!cjkHere) cjkHere = ((await cjkBytes(dirNow).catch(() => null))?.length ?? 0) > 1000; return cjkHere; }
-/** Fonts embedded in a subtitle's own [Fonts] part (assFonts.ts), by reference. */
+/** Fonts embedded in a subtitle's own [Fonts] part (assFonts.ts), by reference: those of the last subtitles, 32 MB of them. */
 const inAss = new Map<string, Uint8Array>();
+function holdInAss(fonts: [string, Uint8Array][]): void {
+  for (const [ref, b] of fonts) { inAss.delete(ref); inAss.set(ref, b); }
+  let sum = 0; for (const b of inAss.values()) sum += b.length;
+  for (const [ref, b] of inAss) { if (sum <= 32 << 20 || inAss.size <= fonts.length) break; inAss.delete(ref); sum -= b.length; }
+}
 /** A font's bytes by its reference; a web font (WOFF, WOFF2) as the plain file it was made from, which is what every
  *  drawer can read (fontNet/webfont.ts, loaded only for one), an Arabic font of the nineties with a map of its letters
  *  (fontNet/oldArabic.ts). */
@@ -160,7 +165,8 @@ export async function otherCopies(max = 24): Promise<{ name: string; bytes: Uint
 export async function resolveFor(ass: string, ctx: FontContext): Promise<{ report: FontReport; files: FontFile[] }> {
   const F = await import('./fonts'); const files = await gatherFonts(ctx);
   // (The subtitle's own embedded fonts — its [Fonts] part — are the file's own, as a video's attachments are.)
-  for (const f of (await import('./assFonts')).assSectionFonts(ass)) { const ref = `assfont:${f.name}:${f.bytes.length}`; inAss.set(ref, f.bytes); files.unshift({ kind: 'file', names: F.familyNames(f.bytes), ref, size: f.bytes.length }); }
+  const own = (await import('./assFonts')).assSectionFonts(ass).map((f) => ({ ...f, ref: `assfont:${f.name}:${f.bytes.length}` })); holdInAss(own.map((f) => [f.ref, f.bytes]));
+  for (const f of own) { files.unshift({ kind: 'file', names: F.familyNames(f.bytes), ref: f.ref, size: f.bytes.length }); }
   const report = await withChoices(resolveFonts(F.fontsUsed(ass), files), files);
   // (A system font is taken only when it has the subtitle's letters: one that would leave them to the system's own
   // glyph fallback counts as missing.)

@@ -12,6 +12,7 @@ import { mbImages, mbOf } from './mangabaka';
 import { mdCovers, type MdCover } from './mangadex';
 import type { MoreCover } from './moreTie';
 import { moreCovers } from './moreVoices';
+import { workPrivate } from './private';
 import type { EditionId, Lang, Work } from './types';
 
 export type CoverKind = 'volume' | 'back' | 'chapter' | 'other';
@@ -337,7 +338,7 @@ export function loadCovers(w: Work, on: (a: CoverAsk) => void, o: LoadOpts = {})
     // is signed anew first.)
     if (w.cover && !SIGNED.test(w.cover)) parts.set('work', own(w.cover));
     saved = await readSaved(w); chosen = await chosenRaw(w); if (!live()) return;
-    const net = { signal: o.signal }; const md = [...new Set([...(w.ids.md ?? []), ...w.editions.flatMap((e) => (e.md ? [e.md] : []))])]; const { coverAskers } = await import('./coverCatalogues'); if (!live()) return;
+    const net = { signal: o.signal, quiet: () => workPrivate(w) }; const md = [...new Set([...(w.ids.md ?? []), ...w.editions.flatMap((e) => (e.md ? [e.md] : []))])]; const { coverAskers } = await import('./coverCatalogues'); if (!live()) return;
     const jobs = [
       ...(md.length ? [part('md', async () => fromMangaDex(await mdCovers(md, net), w.editions))] : []),
       ...(w.ids.mb || w.ids.al ? [part('mb', async () => { const id = w.ids.mb ?? (await mbOf(w, net))?.ids.mb; return id ? fromMangaBaka(await mbImages(id, net)) : []; })] : []),

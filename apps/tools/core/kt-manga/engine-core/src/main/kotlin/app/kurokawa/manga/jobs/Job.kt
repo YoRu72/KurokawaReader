@@ -1,6 +1,7 @@
 package app.kurokawa.manga.jobs
 
 import app.kurokawa.manga.FaultKind
+import app.kurokawa.manga.WireChapter
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -14,8 +15,14 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.security.MessageDigest
 
-/** One address a chapter can be had from. [release]: its upload; two of the same upload hold the same pictures. */
-internal class Way(val source: Long, val url: String, val release: JsonObject, val note: String?) {
+/** One address a chapter can be had from. [release]: its upload; two of the same upload hold the same pictures. [of]: the work it stands under, where [url] does not say. */
+internal class Way(val source: Long, val url: String, val release: JsonObject, val note: String?, val of: String?) {
+    /** The chapter for its source, as the page's words about it have it. */
+    fun row(info: JsonObject?): WireChapter {
+        val n = info?.real("number")?.let { a -> info.number("part")?.takeIf { a % 1 == 0.0 }?.let { "${a.toLong()}.$it".toDouble() } ?: a }
+        val name = release.text("title") ?: info?.text("title") ?: n?.let { "Chapter " + it.toBigDecimal().stripTrailingZeros().toPlainString() }.orEmpty()
+        return WireChapter(url, name, n, info?.text("volume"), release.words("groups"), release.number("at")?.takeIf { it > 0 }, release.text("lang")?.takeIf { it != "all" && it != "other" }, note = note)
+    }
     val upload = release.text("id") ?: "$source|$url"
 }
 
@@ -54,7 +61,7 @@ internal class Job(val asked: JsonObject) {
     /** jobsNative.ts, placesOf: every open address, the best upload's first. */
     val ways: List<Way> = releases.flatMap { r ->
         (r["places"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter { (it.text("access") ?: "open") == "open" }
-            .map { Way(it.text("sourceId")?.toLongOrNull() ?: 0, it.text("url").orEmpty(), r, it.text("note")) }
+            .map { Way(it.text("sourceId")?.toLongOrNull() ?: 0, it.text("url").orEmpty(), r, it.text("note"), it.text("of")) }
     }
 
     val ready get() = stage == READY

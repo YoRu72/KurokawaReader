@@ -101,7 +101,7 @@ export async function askAniList(p: AlPlan, page: number, net?: Net): Promise<An
   const n = p.pages.length, per = n === 1 ? 50 : 30; if (page * per > DEEP) return { voices: [], more: false };
   const vars: Record<string, unknown> = { page, per, sort: p.sort }, types: string[] = ['$page: Int', '$per: Int', '$sort: [MediaSort]'];
   const parts = p.pages.map((args, i) => `p${i}: Page(page: $page, perPage: $per) { pageInfo { hasNextPage total } media(type: MANGA, sort: $sort${Object.entries(args).map(([k, [t, v]]) => { const name = `${k}${i}`; vars[name] = v; types.push(`$${name}: ${t}`); return `, ${k}: $${name}`; }).join('')}) { ...C } }`);
-  const d = await gql<Record<string, PageOf | null>>(`query (${types.join(', ')}) { ${parts.join(' ')} } ${CARD}`, vars, true, false, net);
+  const d = await gql<Record<string, PageOf | null>>(`query (${types.join(', ')}) { ${parts.join(' ')} } ${CARD}`, vars, false, false, net);
   const voices: Voice[] = [], seen = new Set<number>(); let more = false; const at = (page - 1) * per;
   for (let i = 0; i < n; i++) { const got = d[`p${i}`]; more ||= !!got?.pageInfo?.hasNextPage; (got?.media ?? []).forEach((m, k) => { if (m?.id && m.title && !seen.has(m.id)) { seen.add(m.id); voices.push(alVoice(m, at + k, p.met)); } }); }
   const total = n === 1 && !more && page === 1 ? d.p0?.pageInfo?.total ?? voices.length : undefined;
@@ -110,12 +110,12 @@ export async function askAniList(p: AlPlan, page: number, net?: Net): Promise<An
 /** Who that is there: by his id, else everybody whose name is that one. */
 async function staffIds(p: QueryPerson, net?: Net): Promise<number[]> {
   const id = /^al:(\d+)$/.exec(p.key ?? '')?.[1]; if (id) return [Number(id)];
-  const d = await gql<{ Page: { staff?: (StaffOf | null)[] | null } | null }>('query ($s: String) { Page(perPage: 10) { staff(search: $s) { id name { full native alternative } staffMedia(type: MANGA, perPage: 1) { edges { staffRole } } } } }', { s: p.name }, true, false, net);
+  const d = await gql<{ Page: { staff?: (StaffOf | null)[] | null } | null }>('query ($s: String) { Page(perPage: 10) { staff(search: $s) { id name { full native alternative } staffMedia(type: MANGA, perPage: 1) { edges { staffRole } } } } }', { s: p.name }, false, false, net);
   return (d.Page?.staff ?? []).filter((s): s is StaffOf => !!s?.id && !!s.staffMedia?.edges?.length && isBy(known([s.name?.full ?? undefined, s.name?.native ?? undefined, ...(s.name?.alternative ?? []).map((x) => x ?? undefined)]), p) === true).slice(0, 3).map((s) => s.id);
 }
 async function byPerson(p: AlPlan, who: QueryPerson, page: number, net?: Net): Promise<Answer> {
   const ids = await staffIds(who, net); if (!ids.length) return { voices: [], more: false }; const met = new Set([personId(who)]);
-  const d = await gql<Record<string, StaffOf | null>>(`query ($page: Int, $sort: [MediaSort], ${ids.map((_, i) => `$i${i}: Int`).join(', ')}) { ${ids.map((_, i) => `p${i}: Staff(id: $i${i}) { id staffMedia(type: MANGA, page: $page, perPage: 25, sort: $sort) { pageInfo { hasNextPage } edges { staffRole node { ...C } } } }`).join(' ')} } ${CARD}`, { page, sort: p.sort[0] === 'SEARCH_MATCH' ? ['POPULARITY_DESC'] : p.sort, ...Object.fromEntries(ids.map((id, i) => [`i${i}`, id])) }, true, false, net);
+  const d = await gql<Record<string, StaffOf | null>>(`query ($page: Int, $sort: [MediaSort], ${ids.map((_, i) => `$i${i}: Int`).join(', ')}) { ${ids.map((_, i) => `p${i}: Staff(id: $i${i}) { id staffMedia(type: MANGA, page: $page, perPage: 25, sort: $sort) { pageInfo { hasNextPage } edges { staffRole node { ...C } } } }`).join(' ')} } ${CARD}`, { page, sort: p.sort[0] === 'SEARCH_MATCH' ? ['POPULARITY_DESC'] : p.sort, ...Object.fromEntries(ids.map((id, i) => [`i${i}`, id])) }, false, false, net);
   const voices: Voice[] = [], seen = new Set<number>(); let more = false;
   ids.forEach((_, i) => {
     const list = d[`p${i}`]?.staffMedia; more ||= !!list?.pageInfo?.hasNextPage;
@@ -132,7 +132,7 @@ async function byPerson(p: AlPlan, who: QueryPerson, page: number, net?: Net): P
 export const TITLES_AT_ONCE = 10;
 export async function alByTitles(titles: readonly string[], net?: Net): Promise<Voice[]> {
   const want = titles.slice(0, TITLES_AT_ONCE); if (!want.length) return [];
-  const d = await gql<Record<string, PageOf | null>>(`query (${want.map((_, i) => `$s${i}: String`).join(', ')}) { ${want.map((_, i) => `p${i}: Page(perPage: 4) { media(type: MANGA, search: $s${i}) { ...C } }`).join(' ')} } ${CARD}`, Object.fromEntries(want.map((t, i) => [`s${i}`, askable(t)])), true, false, net);
+  const d = await gql<Record<string, PageOf | null>>(`query (${want.map((_, i) => `$s${i}: String`).join(', ')}) { ${want.map((_, i) => `p${i}: Page(perPage: 4) { media(type: MANGA, search: $s${i}) { ...C } }`).join(' ')} } ${CARD}`, Object.fromEntries(want.map((t, i) => [`s${i}`, askable(t)])), false, false, net);
   const out = new Map<string, Voice>(); const key = (t: string): string => normTitle(readTitle(t).base);
   want.forEach((t, i) => { for (const m of d[`p${i}`]?.media ?? []) if (m?.id && m.title) { const v = alVoice(m, Infinity); if (v.facts.titles.some((x) => key(x.text) === key(t))) out.set(v.facts.at, v); } });
   return [...out.values()];
@@ -140,5 +140,5 @@ export async function alByTitles(titles: readonly string[], net?: Net): Promise<
 /** The entries with these numbers: what says whether a one-shot with its series' number is that series or not. */
 export async function alByIds(ids: readonly number[], net?: Net): Promise<Voice[]> {
   const want = ids.slice(0, 50); if (!want.length) return [];
-  const d = await gql<{ p0: PageOf | null }>(`query ($i: [Int]) { p0: Page(perPage: 50) { media(type: MANGA, id_in: $i) { ...C } } } ${CARD}`, { i: want }, true, false, net); return (d.p0?.media ?? []).flatMap((m) => (m?.id && m.title ? [alVoice(m, Infinity)] : []));
+  const d = await gql<{ p0: PageOf | null }>(`query ($i: [Int]) { p0: Page(perPage: 50) { media(type: MANGA, id_in: $i) { ...C } } } ${CARD}`, { i: want }, false, false, net); return (d.p0?.media ?? []).flatMap((m) => (m?.id && m.title ? [alVoice(m, Infinity)] : []));
 }

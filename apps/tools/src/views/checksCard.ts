@@ -8,7 +8,7 @@ import { h, icon, iconButton } from '../ui/dom';
 
 type Key = keyof Strings;
 const NAME: Partial<Record<CheckId, [Key]>> = { manga: ['ckManga'], episodes: ['neTitle'], lists: ['ckLists'], live: ['ckLive'], repos: ['ckRepos'], app: ['updates'], video: ['fvCheck'] };
-const WAITS: Record<Waits, Key> = { offline: 'ckWaitsNet', free: 'ckWaitsFree', wifi: 'ckWaitsWifi', charging: 'ckWaitsCharge', battery: 'ckWaitsBattery' };
+const WAITS: Record<Waits, Key> = { offline: 'ckWaitsNet', free: 'ckWaitsFree', wifi: 'ckWaitsWifi', charging: 'ckWaitsCharge', battery: 'ckWaitsBattery', away: 'ckWaitsAway' };
 const HOUR = 36e5, DAY = 864e5;
 /** «in 3 hours», «5 minutes ago». */
 export function near(at: number, now = Date.now()): string {

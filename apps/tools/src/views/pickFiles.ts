@@ -44,7 +44,7 @@ export async function torrentFiles(source: TaskSource): Promise<FileGuess[] | nu
   // (AN3) Asked once per torrent for a while: the picker, the batch's «only these episodes» and the episode map kept
   // with the download (anime/epState.ts) all read the same answer.
   const k = sourceKey(source); const had = k ? asked.get(k) : undefined; if (had) return had;
-  const p = eng.torrentInfo(source).then((i) => { const g = guess(i); if (k) known.set(k, g); return g; }).catch(() => { if (k) asked.delete(k); return null; });
+  const p = eng.torrentInfo(source).then((i) => { const g = guess(i); if (k) { known.set(k, g); if (known.size > 30) known.delete(known.keys().next().value!); } return g; }).catch(() => { if (k) asked.delete(k); return null; });
   if (k) { asked.set(k, p); if (asked.size > 30) asked.delete(asked.keys().next().value!); }
   return p;
 }

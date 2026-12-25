@@ -23,6 +23,7 @@ import * as AB from './abStrip';
 import * as KT from './keyTable';
 import { getSettings } from '../settings';
 import { h, icon, iconButton, toast, pickButton, onLongPress, closeSheets, perFrame } from '../ui/dom';
+import { standing } from '../ui/over';
 import { zoomOf } from '../ui/zoomOf';
 import { t, localDigits, formatBytes } from '../i18n';
 import { offerUndo } from '../ui/undo';
@@ -284,7 +285,7 @@ export function openPlayer(src: PlayerSource): void {
   const levelAuto = h('button', { type: 'button', class: 'kt-level-auto', hidden: true, 'aria-label': t('levelAutoLabel'), onpointerdown: (e: Event) => e.stopPropagation(), onpointerup: (e: Event) => e.stopPropagation(), onclick: (e: Event) => { e.stopPropagation(); devBright?.auto(); } }, t('levelAuto'));
   const level = h('div', { class: 'kt-level', role: 'status', hidden: true }, levelIcon, h('span', { class: 'kt-level-track' }, levelFill), levelPct, levelAuto);
   const bubble = h('b', { class: 'kt-bubble', hidden: true }); const hint = h('div', { class: 'kt-hint', role: 'note', hidden: true });
-  root.append(level, hint); document.body.append(root);
+  root.append(level, hint); document.body.append(root); standing();
   // (The full-screen clock — look.ts —: the time and «Ends at», kept on screen while the bars hide.)
   let fsc: import('./look').FsClock | null = null;
   void import('./look').then((m) => { if (playerGone) return; fsc = m.attachFsClock({ root, top, video, prefs: getPrefs, full: () => isFull(), gone: () => playerGone }); offs.push(() => fsc?.dispose()); }).catch(() => undefined);
@@ -1003,7 +1004,7 @@ export function openPlayer(src: PlayerSource): void {
   let tapDownAt = 0; let tapWait = 0; let tapDone = false; /** A second finger came down during this touch: not a tap. */ let tapMulti = false;
   // (REX port, «Gestures over menus»: the menu's shade lets touches through to the picture — the subtitle dragged, the
   // volume set while its menu is open; a tap on the picture closes the menu. styles/anime.css .kt-gp.)
-  const syncGp = (): void => { root.classList.toggle('kt-gp', !!getPrefs().gesturesInPanels && phoneUi()); }; syncGp();
+  const syncGp = (): void => { root.classList.toggle('kt-gp', !!getPrefs().gesturesInPanels && phoneUi()); standing(); }; syncGp();
   const tapEnv = () => ({ chromeShown: controlsOn, panelOpen: !!document.querySelector('.sheet') });
   const tapEng = new TapEngine({
     show: () => showControls(), hide: () => hideControls(true),
@@ -2265,7 +2266,7 @@ export function openPlayer(src: PlayerSource): void {
     if (isFull()) await exitFull().catch(() => undefined);
     // (mpv draws under a see-through page with the app hidden — anime.css html.kt-mpv-on —: the app shown again, opaque.)
     mpvUnder = document.documentElement.classList.contains('kt-mpv-on'); document.documentElement.classList.remove('kt-mpv-on');
-    root.classList.add('kt-mini');
+    root.classList.add('kt-mini'); standing();
     if (corner) { root.classList.add('kt-corner', 'hide-ui'); document.documentElement.classList.add('kt-corner-on'); void mpv?.corner(true); root.addEventListener('click', cornerTap, true); for (const ev of CORNER_QUIET) root.addEventListener(ev, cornerQuiet, true); }
     else if (video.readyState >= 1) pictureAway(true); else video.addEventListener('playing', () => { if (mini) pictureAway(true); }, { once: true }); if (!corner) keepAwake(false); pipArm(false); playerKeys(false);
     void turnScreen('auto').catch(() => undefined); void barsPlug?.systemBars?.({ mode: 'show' }).catch(() => undefined);
@@ -2285,7 +2286,7 @@ export function openPlayer(src: PlayerSource): void {
   }
   /** Back from the mini bar: the player as it was. */
   function miniOff() {
-    if (!mini) return; mini = false; devBright?.away(false); miniUi?.remove(); miniUi = null; root.classList.remove('kt-mini'); pictureAway(false); cornerOff(); if (mpvUnder) document.documentElement.classList.add('kt-mpv-on');
+    if (!mini) return; mini = false; devBright?.away(false); miniUi?.remove(); miniUi = null; root.classList.remove('kt-mini'); standing(); pictureAway(false); cornerOff(); if (mpvUnder) document.documentElement.classList.add('kt-mpv-on');
     keepAwake(!video.paused); pipArm(!video.paused); playerKeys(true); void turnScreen(prefTurn()).catch(() => undefined);
     if (P.immersive !== 'none') void barsPlug?.systemBars?.({ mode: P.immersive === 'status' ? 'status' : 'both' }).catch(() => undefined);
     showControls();
@@ -2341,7 +2342,7 @@ export function openPlayer(src: PlayerSource): void {
     if (src.forCaller && !replaced) void import('../native').then(({ ktPlugin }) => (ktPlugin() as unknown as { playerDone?(o: { position: number; duration: number; endBy: string }): Promise<void> } | null)?.playerDone?.({ position: Math.round(video.currentTime * 1000), duration: Math.round((video.duration || 0) * 1000), endBy: video.ended ? 'playback_completion' : 'user' })).catch(() => undefined);
     // (A watched episode let go now, when that is the choice — once the player has let go of its file.)
     if (watchedSent && src.task) { const tk = src.task; setTimeout(() => void import('../downloads/episodeCache').then((c) => c.afterPlayback(tk)).then((gone) => { if (gone) toast(t('episodeDeletedWatched')); }), 800); }
-    guard?.stop(); guard = null; watch?.stop(); watch = null; converted?.stop(); converted = null; let streamEnd: (() => void) | null = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; const id = src.task.id; streamEnd = () => void d?.streamDone?.({ id }).catch(() => undefined); } if (!mpv) streamEnd?.(); window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); statsOff?.(); statsOff = null; beside?.stop(); sound?.close(); if (mpv) { void mpv.close().then(() => streamEnd?.()); mpvDone(); } preview?.dispose(); sheets?.stop(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); document.removeEventListener('visibilitychange', onHidden); winActGone = true; winActOff?.(); winActOff = null; deskGone = true; deskOff?.(); deskOff = null; stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
+    guard?.stop(); guard = null; watch?.stop(); watch = null; converted?.stop(); converted = null; let streamEnd: (() => void) | null = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; const id = src.task.id; streamEnd = () => void d?.streamDone?.({ id }).catch(() => undefined); } if (!mpv) streamEnd?.(); window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); statsOff?.(); statsOff = null; beside?.stop(); sound?.close(); if (mpv) { void mpv.close().then(() => streamEnd?.()); mpvDone(); } preview?.dispose(); sheets?.stop(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); standing(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); document.removeEventListener('visibilitychange', onHidden); winActGone = true; winActOff?.(); winActOff = null; deskGone = true; deskOff?.(); deskOff = null; stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
       // (The page and its sheet are put back first; the question about the episode comes over them.)
       if (on) void asked(); else void import('./returnTo').then((r) => { r.playerClosed({ watched: watchedSent, meta: src.task?.meta ?? src.meta, at }); try { after?.(); } catch { /* none */ } }).then(asked); }
     sessionOff?.(); mediaSessionOff();

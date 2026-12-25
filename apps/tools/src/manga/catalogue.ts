@@ -6,6 +6,7 @@ import type { Net } from '../anilist';
 import { makeQueue, requeue, type Queue } from '../anime/rateQueue';
 import { db } from '../db';
 import { header, request } from '../http';
+import { isPrivate } from './private';
 
 export type Params = readonly (readonly [name: string, value: string | number])[];
 export interface Catalogue {
@@ -53,15 +54,48 @@ export function makeCatalogue(name: string, base: string, queue: Queue, accept =
     },
   };
 }
+const asking = new Map<string, { p: Promise<unknown>; stop: AbortController; n: number }>();
+/** Two who want the same at once — a page and what else is made of the work — are one question; it is given up when both
+ *  have gone. */
+export function askedOnce<T>(key: string, signal: AbortSignal | undefined, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  let a = asking.get(key); if (!a) { const stop = new AbortController(), mine = { stop, n: 0, p: run(stop.signal).finally(() => { if (asking.get(key) === mine) asking.delete(key); }) }; asking.set(key, (a = mine)); }
+  const at = a; at.n++; signal?.addEventListener('abort', () => { if (!--at.n) { at.stop.abort(); if (asking.get(key) === at) asking.delete(key); } }, { once: true }); return at.p as Promise<T>;
+}
 export const queueOf = (name: string, perMin: number, burst: number, concurrency: number): Queue => makeQueue({ name, perMin, burst, concurrency, maxTries: 3 });
 
 const DAY = 86_400_000;
-interface Kept<T> { at: number; v: T }
+/** `no`: asked again then, and there was nothing: the answer before it still serves. */
+interface Kept<T> { at: number; v: T; no?: number }
+export interface KeptOpts<T> {
+  fresh?: boolean;
+  /** Whoever says so agrees to an answer past its time: it is given at once and asked for again behind it. Told what came
+   *  instead, when that is another one. (Never where the reader's own entry in his list is part of the answer.) */
+  later?: (v: T) => void;
+  /** What of it is written down; undefined: nothing, and what was goes. */
+  keep?: (v: T) => T | undefined;
+  /** An answer that is one in form only (a page without a title): as good as none. */
+  empty?: (v: T) => boolean;
+  /** The new answer with what it lacks from the one before it. */
+  fill?: (v: T, was: T) => T;
+  /** Whether what is kept is all there is to say. If not it is there at once all the same, asked for again, and what comes
+   *  is told also when no more of it is written down than was. */
+  holds?: (v: T) => boolean;
+  /** Read in private: nothing is written down, and what was goes. */
+  quiet?: () => boolean;
+}
+const nothing = (v: unknown): boolean => v === null || v === undefined || (Array.isArray(v) && !v.length);
 /** An answer kept under `mg:<key>`: given as it is for `days`, then asked for again; the kept one still serves when it
- *  cannot be. «Nothing there» is kept for a day only. */
-export async function kept<T>(key: string, days: number, ask: () => Promise<T>, o: { fresh?: boolean } = {}): Promise<T> {
-  const k = `mg:${key}`; const had = await db.getMeta<Kept<T>>(k).catch(() => undefined); const ok = !!had && typeof had === 'object' && typeof had.at === 'number' && 'v' in had;
-  if (ok && !o.fresh && Date.now() - had.at < (had.v === null ? Math.min(1, days) : days) * DAY) return had.v;
-  try { const v = await ask(); void db.setMeta(k, { at: Date.now(), v } satisfies Kept<T>).catch(() => undefined); return v; }
-  catch (e) { if (ok && had.v !== null) return had.v; throw e; }
+ *  cannot be, and when there is nothing there any more. «Nothing there» is kept for a day only. This is the one place that
+ *  writes an answer down: a poorer one never takes the place of a richer one, and while the app's own switch says that he
+ *  reads in private nothing is written at all. (`ask` is given what is kept: an extension wants to know the title.) */
+export async function kept<T>(key: string, days: number, ask: (was?: T) => Promise<T>, o: KeptOpts<T> = {}): Promise<T> {
+  const poor = (v: T): boolean => !nothing(v) && !!o.empty?.(v), k = `mg:${key}`; const had = await db.getMeta<Kept<T>>(k).catch(() => undefined); const ok = !!had && typeof had === 'object' && typeof had.at === 'number' && 'v' in had, good = ok && !nothing(had.v) && !poor(had.v);
+  if (ok && !o.fresh && !poor(had.v)) { const now = Date.now(); if ((had.no && now - had.no < Math.min(1, days) * DAY) || ((nothing(had.v) || (o.holds?.(had.v) ?? true)) && now - had.at < (had.v === null ? Math.min(1, days) : days) * DAY)) return had.v; }
+  const get = async (): Promise<{ v: T; mine?: T }> => {
+    const said = await ask(good ? had.v : undefined), none = nothing(said) || poor(said), hush = isPrivate(), quiet = !!o.quiet?.(); if (good && none) { if (!hush) void (quiet ? db.deleteMeta(k) : db.setMeta(k, { at: had.at, v: had.v, no: Date.now() } satisfies Kept<T>)).catch(() => undefined); return { v: had.v, mine: had.v }; }
+    const v = good && o.fill ? o.fill(said, had.v) : said, mine = o.keep ? o.keep(v) : v; if (hush || (none && !nothing(said))) return { v, mine };
+    if (mine !== undefined && !quiet) void db.setMeta(k, { at: Date.now(), v: mine } satisfies Kept<T>).catch(() => undefined); else if (ok) void db.deleteMeta(k).catch(() => undefined); return { v, mine };
+  };
+  if (good && !o.fresh && o.later) { const tell = o.later, was = had.v; void get().then(({ v, mine }) => { if (mine !== was && (JSON.stringify(mine) !== JSON.stringify(was) || (v !== mine && o.holds?.(was) === false))) tell(v); }).catch(() => undefined); return was; }
+  try { return (await get()).v; } catch (e) { if (ok && had.v !== null) return had.v; throw e; }
 }

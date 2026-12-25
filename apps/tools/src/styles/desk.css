@@ -125,7 +125,7 @@ html.pc .downloads-view { --col: 100%; --gut: 32px; }
 html.pc .downloads-view > .body { padding-top: 16px; padding-bottom: 0; }
 html.pc .downloads-view .body > .chips { gap: 0; align-items: center; padding: 18px 0 14px; margin-inline: 0; background: var(--desk-sheet); }
 /* (The strip lies over the sheet's top hairline: it starts on the sheet's top and carries the line across — not under the open search field or a note, which keep their own place.) */
-html.pc:not([data-menu='rail']):not(.rail-off) .downloads-view .body:not(:has(> :is(.dl-search:not([hidden]), .recovery-note:not([hidden]), .engine-note))) > .chips { top: -16px; margin-top: -16px; padding-top: 16px; box-shadow: inset 0 1px 0 var(--desk-hair); }
+html.pc:not([data-menu='rail']):not(.rail-off) .downloads-view .body > .chips:not(:is(.dl-search:not([hidden]), .recovery-note:not([hidden]), .engine-note) ~ :where(.chips)) { top: -16px; margin-top: -16px; padding-top: 16px; box-shadow: inset 0 1px 0 var(--desk-hair); }
 html.pc[data-glass] .downloads-view .body > .chips { background: transparent; }
 html.pc .downloads-view .body > .chips .chip .chip-n { min-width: 18px; height: 18px; box-sizing: border-box; display: inline-grid; place-items: center; padding: 0 5px; border-radius: 9px; font: 600 11px/1 var(--font-ui); background: var(--desk-hover); opacity: 1; color: inherit; }
 html.pc .downloads-view .body > .chips .chip.on .chip-n { background: var(--desk-sel); }
@@ -217,8 +217,8 @@ html.pc .dl-col[aria-pressed='true'] { color: var(--md-on-surface); }
 html.pc .dl-col[aria-pressed='true'] > svg { opacity: 1; color: var(--md-primary); }
 html.pc .dl-col:is([data-k='speed'], [data-k='size']) { justify-self: end; flex-direction: row-reverse; }
 html.pc .dl-cols-in > .dl-col[data-k='name'] { grid-column: 2; }
-html.pc .downloads-view .body:has(> .empty:not([hidden])) > :is(.dl-cols, .chips) { display: none !important; }
-html.pc .downloads-view .body:has(> .task-list > .task-group) > .dl-cols { border-bottom-color: transparent; }
+html.pc .downloads-view .body.dl-none.dl-none > :is(.dl-cols, .chips) { display: none !important; }
+html.pc .downloads-view .body.dl-grouped.dl-grouped > .dl-cols { border-bottom-color: transparent; }
 
 /* The status bar: a slim strip at the sheet's foot, on the list's edges. */
 html.pc .downloads-view .dl-status { min-height: 34px; box-sizing: border-box; padding: 5px var(--gut); margin-inline: calc(-1 * var(--gut)); font: var(--t-caption); background: var(--desk-sheet); border-top: 1px solid var(--desk-hair); -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -236,7 +236,7 @@ html.pc .body .empty { max-width: 560px; }
 html.pc .body .empty > .actions .btn { white-space: nowrap; } html.pc .videos-view .empty > .actions .btn { min-width: 264px; justify-content: center; }
 html.pc .body .empty > .actions:has(> :nth-child(2)):not(:has(> :nth-child(3))) { display: grid; grid-template-columns: 1fr 1fr; }
 html.pc .downloads-view .body > .empty .empty-go { margin-top: 12px; }
-html.pc .downloads-view .body:has(> .empty:not([hidden])) > .dl-status { margin-top: 0; }
+html.pc .downloads-view .body.dl-none.dl-none > .dl-status { margin-top: 0; }
 
 /* The details pane: on the sheet under the title bar, an inspector with an edge, no shadow. */
 html.pc:not([data-menu='rail']) .dl-pane { top: var(--desk-top); background: var(--desk-raise); border-inline-start: 1px solid var(--desk-hair); box-shadow: none; }

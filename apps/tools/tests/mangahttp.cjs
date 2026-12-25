@@ -35,7 +35,8 @@ const kind = async (p) => { try { await p; return 'answered'; } catch (e) { retu
   await E.start(); ok('started once', did.length === 3);
   answers.sources = [{ id: '1' }]; ok('its sources', (await E.sources())[0].id === '1');
   await E.search('9007199254740993', 'one', 2, [{ kind: 'text', name: 'a', state: 'b' }]); await E.pages('1', '/c/1'); await E.setPref('1', 'k', ['a']); await E.setRepo('own1', { on: false }); await E.addRepo('https://a.example/index.pb', 'ff');
-  ok('what is asked', JSON.stringify(asked.filter((x) => x[0] !== 'health').slice(1)) === JSON.stringify([['search', { sourceId: '9007199254740993', q: 'one', page: 2, filters: [{ kind: 'text', name: 'a', state: 'b' }] }], ['pages', { sourceId: '1', chapterUrl: '/c/1' }], ['setPref', { sourceId: '1', key: 'k', value: ['a'] }], ['setRepo', { id: 'own1', on: false }], ['addRepo', { url: 'https://a.example/index.pb', key: 'ff' }]]), asked);
+  ok('told once, as soon as its door is open, how much it may keep', JSON.stringify(asked.filter((x) => x[0] === 'options')) === JSON.stringify([['options', { room: { pages: 200 << 20, covers: 60 << 20 } }]]) && asked.findIndex((x) => x[0] === 'options') < 2, asked.slice(0, 3));
+  ok('what is asked', JSON.stringify(asked.filter((x) => !/^(?:health|options)$/.test(x[0])).slice(1)) === JSON.stringify([['search', { sourceId: '9007199254740993', q: 'one', page: 2, filters: [{ kind: 'text', name: 'a', state: 'b' }] }], ['pages', { sourceId: '1', chapterUrl: '/c/1' }], ['setPref', { sourceId: '1', key: 'k', value: ['a'] }], ['setRepo', { id: 'own1', on: false }], ['addRepo', { url: 'https://a.example/index.pb', key: 'ff' }]]), asked);
 
   // What goes wrong.
   answers.lookRepo = { error: { kind: 'untrusted', message: 'signed by another', detail: { repo: 'key-changed' } } };
@@ -54,6 +55,7 @@ const kind = async (p) => { try { await p; return 'answered'; } catch (e) { retu
   page = async () => ({ passed: true, on: ['.site.example'] }); r = await E.openPage('1', ''); ok('let through: said, with how far the pass reaches', r.passed && r.on[0] === '.site.example' && told === 2, [r, told]);
   await kind(E.latest('1', 1)); ok('it asks again: said again', told === 3); answers.latest = { items: [], more: false }; await E.latest('1', 1); ok('it answers again without a page: said too', told === 4, told);
   answers.latest = no; await kind(E.latest('1', 1)); await E.forgetSite('site.example'); ok('forgotten', told === 6 && asked.at(-1)[0] === 'forgetSite' && asked.at(-1)[1].host === 'site.example', told);
+  answers.kept = { covers: 3000, pages: 1000, web: 200, repos: 50 }; answers.clear = {}; const roomAt = asked.length; ok('what the engine keeps takes, and that it goes', (await E.read()) === 4250 && (await E.read(true)) === 4250 && asked.slice(roomAt).map((a) => a[0]).join() === 'options,kept,options,clear,kept' && asked[roomAt][1].room.pages === 200 << 20, asked.slice(roomAt).map((a) => a[0]).join());
   // A check that looks like any other page from outside: the window is told how to know that the reader is through.
   const guard = { kind: 'made-up', who: 'self', asks: 'work' }; answers.site = () => ({ url: 'https://www.site.example/list', ua: 'W/1', waits: true, sure: false, passes: ['made-pass'], check: guard }); page = async () => ({ passed: true, on: ['.site.example'] }); did.length = 0; await E.openPage('1', '');
   ok('the window hears that a page alone says nothing, and which cookie does', did[0][1].sure === false && did[0][1].passes[0] === 'made-pass', did);
@@ -66,14 +68,72 @@ const kind = async (p) => { try { await p; return 'answered'; } catch (e) { retu
 
   // It ended by itself: started again, once, and the question is asked there.
   const old = server.address().port; const dead = await new Promise((d) => { const s = http.createServer().listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => d(n)); }); });
-  let starts = 0; const E2 = M.httpEngine(M.deskShell({ ...desk, mangaStart: async (o) => { starts++; ok(`start ${starts} knows about adults`, o.adult === true); return { port: starts === 1 ? dead : old, key: KEY }; } })); ok('an engine that has ended is started again', (await E2.sources())[0].id === '1' && starts === 2, starts);
+  let starts = 0; const E2 = M.httpEngine(M.deskShell({ ...desk, mangaStart: async (o) => { if (++starts < 3) ok(`start ${starts} knows about adults`, o.adult === true); return { port: starts === 1 ? dead : old, key: KEY }; } })); ok('an engine that has ended is started again', (await E2.sources())[0].id === '1' && starts === 2, starts);
   const E3 = M.httpEngine(M.deskShell({ ...desk, mangaStart: async () => ({ port: dead, key: KEY }) })); ok('one that cannot be reached is said to have crashed', (await kind(E3.sources())) === 'crashed');
   const E4 = M.httpEngine(M.deskShell({ ...desk, mangaStart: async () => { throw new Error('noPack'); } })); globalThis.__packs.want = async () => { throw new Error('HTTP 404'); };
   ok('a question alone fetches nothing', (await kind(E4.sources())) === 'no-engine'); ok('no pack and no way to it', (await kind(E4.start())) === 'network');
   globalThis.__packs.want = async () => { throw new Error('cancelled'); }; ok('the reader stopped the download', (await kind(E4.start())) === 'AbortError');
   globalThis.__packs.want = async () => []; let falls = true; const tries = []; const E5 = M.httpEngine(M.deskShell({ ...desk, mangaStart: async (o) => { tries.push(!!o.again); if (falls && !o.again) throw new Error('tooOften'); return { port: old, key: KEY }; } }));
   ok('ended over and over: left alone', (await kind(E5.sources())) === 'no-engine' && (await kind(E5.sources())) === 'no-engine' && tries.join() === 'false,false', tries); falls = false; await E5.start(); await E5.stop(); await E5.start(); ok('until its reader tries again, once', tries.slice(2).join() === 'true,false', tries);
+  // Chapters that a site calls alike in all its works: this engine is told which is meant, one of before is asked for the list first.
+  { const list = [{ url: 'chapter-1', name: 'Chapter 1', note: '{"of":"x"}' }]; answers.chapters = list; answers.pages = [{ index: 0, src: 'p' }]; const said = () => asked.filter((x) => !/^(?:health|options)$/.test(x[0])).map(([p, b]) => `${p} ${b.url ?? b.chapterUrl} ${b.of ?? '-'}`).join();
+    for (const [what, byWork, want] of [['this one', true, 'pages chapter-1 /w/x,site chapter-1 /w/x'], ['one of before', false, 'chapters /w/x -,pages chapter-1 -,site chapter-1 /w/x']]) { answers.health = { ok: true, ports: [], byWork }; const W = M.httpEngine(M.deskShell({ ...desk, mangaStart: async () => ({ port: old, key: KEY }) })); page = async () => ({ passed: false }); asked.length = 0; await W.pages('1', 'chapter-1#of:/w/x'); await W.openPage('1', 'chapter-1#of:/w/x'); ok(`whose chapter is meant: ${what}`, said() === want, said()); } delete answers.health; }
   await E.stop(); ok('ended', did.at(-1)[0] === 'stop');
+
+  // Which sources there are: one copy for everybody, let go by what changes the list.
+  {
+    const src = (i) => ({ id: String(i), name: `Harbor ${i}`, lang: 'en', home: 'https://a.example', repo: 'r', pkg: `p${i}`, version: 1, warning: 'safe', ownServer: false, supported: true, filters: true, prefs: true, latest: true });
+    const lot = Array.from({ length: 3000 }, (_, i) => src(i)), shelf = [{ id: 'r', name: 'R', on: true, at: 5, key: 'k', extensions: 3000 }]; for (const k of Object.keys(answers)) delete answers[k]; Object.assign(answers, { sources: lot, repos: shelf, addRepo: shelf[0], site: { url: 'https://a.example', ua: 'W/1', waits: true }, popular: { items: [], more: false }, filters: [], prefs: [], waiting: [], stopped: [] }); page = async () => ({ passed: true });
+    const L = M.httpEngine(M.deskShell({ ...desk, mangaStart: async () => door() })); await L.start(); const lists = () => asked.filter((x) => x[0] === 'sources').length; const cost = async (f) => { const b = lists(); await f(); return lists() - b; };
+    const parse = JSON.parse; let read = 0; JSON.parse = (t, f) => { if (t.length > 100_000) read++; return parse(t, f); }; const big = () => { const x = read; read = 0; return x; }; await L.stop(); await L.start(); big();
+    let got; ok('twenty who ask at once and twenty after them: asked once, read once', (await cost(async () => { got = await Promise.all(Array.from({ length: 20 }, () => L.sources())); for (let i = 0; i < 20; i++) await L.sources(); })) === 1 && big() === 1);
+    got[0].sort((a, b) => b.id - a.id); got[1].length = 0; const again = await L.sources(); let thrown = ''; try { (() => { 'use strict'; again[0].name = 'Mine'; })(); } catch (e) { thrown = e.name; } ok('each has a list of his own, and nobody changes what is in it for the others', again.length === 3000 && again[0].id === '0' && again[0].name === 'Harbor 0' && thrown === 'TypeError');
+    // (For every command of the engine: is the list asked for again after it?)
+    await L.repos(); await L.sources(); const drops = {}; for (const [k, f] of Object.entries({ popular: () => L.popular('1', 1), latest: () => L.latest('1', 1), search: () => L.search('1', 'x', 1), filters: () => L.filters('1'), details: () => L.details('1', '/a'), cover: () => L.cover('1', '/a'), chapters: () => L.chapters('1', '/a'), pages: () => L.pages('1', '/a'), prefs: () => L.prefs('1'), openPage: () => L.openPage('1', ''), closePage: () => L.closePage(), repos: () => L.repos(), lookRepo: () => L.lookRepo('https://a.example'), waiting: () => L.waiting(), stopped: () => L.stopped(), forgetSite: () => L.forgetSite('a.example'), start: () => L.start(),
+      setPref: () => L.setPref('1', 'k', 'v'), refresh: () => L.repos(true), addRepo: () => L.addRepo('https://a.example', 'k'), removeRepo: () => L.removeRepo('r'), setRepo: () => L.setRepo('r', { on: false }), adult: async () => { M.tellAdult(false); await new Promise((d) => setTimeout(d, 60)); M.tellAdult(true); await new Promise((d) => setTimeout(d, 60)); }, stop: () => L.stop(), wipe: () => L.wipe() })) { await kind(f()); drops[k] = await cost(() => L.sources()); }
+    ok('kept over every question; let go by a setting, a repository, the switch for adults, an end and a wipe', Object.entries(drops).filter(([, x]) => x).map(([k]) => k).join() === 'setPref,refresh,addRepo,removeRepo,setRepo,adult,stop,wipe' && Object.values(drops).every((x) => x < 2), drops);
+    const same = await L.sources(); ok('… and when it is the same as before it is not read again: everybody keeps the very entries', big() === 0 && same.every((s, i) => s === again[i]));
+    const changing = L.addRepo('https://b.example', 'k'); const early = L.sources(); await changing; await early; ok('asked while a repository is being added: not kept beyond it', (await cost(() => L.sources())) === 1);
+    answers.setRepo = { error: { kind: 'crashed', message: 'half done' } }; await kind(L.setRepo('r', { on: true })); ok('a change that failed may have been made all the same', (await cost(() => L.sources())) === 1); delete answers.setRepo;
+    shelf[0].at = 6; answers.sources = [...lot.slice(1), src(3000)]; const [, both] = await Promise.all([L.repos(), L.sources()]); ok('the engine has looked for newer lists by itself: its repositories say so, and the sources asked for with them are the new ones', both.at(-1).id === '3000' && big() === 1);
+    answers.popular = { error: { kind: 'unsupported', message: 'made for another engine', detail: { about: 'package' } } }; await kind(L.popular('5', 1)); ok('an extension that is of no use after all: listed as such', (await cost(() => L.sources())) === 1); await kind(L.popular('9999', 1)); answers.popular = { error: { kind: 'network', message: 'no answer', detail: { about: 'site' } } }; await kind(L.popular('5', 1)); ok('… what its site does changes nothing', (await cost(() => L.sources())) === 0);
+    const now = Date.now; Date.now = () => now() + 11 * 60_000; ok('after some minutes it is asked for again', (await cost(() => L.sources())) === 1); Date.now = now; await L.setPref('1', 'k', 'v');
+    answers.sources = { error: { kind: 'network', message: 'no list yet' } }; const bad = await Promise.all([kind(L.sources()), kind(L.sources())]); answers.sources = []; const none = await L.sources(); answers.sources = lot; ok('a failure is said to all who wait and not kept, nor is a list that is still empty', bad.join() === 'network,network' && none.length === 0 && (await L.sources()).length === 3000, bad);
+    // (An engine that numbers its list sends it once.)
+    let v = '7'; answers.sources = (b) => (b.have === v ? { version: v } : { version: v, sources: lot }); await L.setPref('1', 'k', 'v'); const a = await L.sources(); big(); await L.setPref('1', 'k', 'v'); const b = await L.sources(); const quiet = big(); v = '8'; await L.setPref('1', 'k', 'v'); const c2 = await L.sources();
+    ok('an engine that numbers its list and says «the same»: nothing is sent or read twice', quiet === 0 && a.length === 3000 && b.every((s, i) => s === a[i]) && big() === 1 && c2[0] !== a[0] && c2.length === 3000); JSON.parse = parse;
+    // (One that has ended and is started anew has been left with other extensions, perhaps.)
+    answers.sources = lot; let key = 0; const F = M.httpEngine(M.deskShell({ ...desk, mangaStart: async () => ({ port: key++ ? server.address().port : gate.address().port, key: KEY }) })); const gate = http.createServer((q, r) => { q.resume(); if (q.url === '/health') { r.writeHead(200); return r.end('{}'); } if (q.url === '/sources') { r.writeHead(200); return r.end(JSON.stringify(lot.slice(0, 5))); } q.socket.destroy(); }); await new Promise((d) => gate.listen(0, '127.0.0.1', d));
+    const five = (await F.sources()).length, ended = await kind(F.popular('1', 1)); await kind(F.waiting()); ok('an engine started anew is asked anew', five === 5 && ended === 'crashed' && (await F.sources()).length === 3000 && (await cost(() => F.sources())) === 0, [five, ended]); gate.closeAllConnections(); gate.close();
+    Object.assign(answers, { sources: [{ id: '1' }], lookRepo: { error: { kind: 'untrusted', message: 'signed by another', detail: { repo: 'key-changed' } } } });
+  }
+
+  // An engine that ended knows nothing of a work or a chapter any more: what it said of them goes with the question.
+  {
+    const E2 = M.httpEngine(M.deskShell(desk)), said = (path) => { const { sourceId, ...b } = asked.filter((x) => x[0] === path).at(-1)[1]; return b; };
+    const c = { url: '/c/1', name: 'Chapter 1', number: 1, scanlator: 'One, Two', lang: 'en', note: '{"k":"1"}' }, alike = { url: '/c/chapter-1', name: 'Chapter 1', note: '{"k":"2"}' };
+    const health = answers.health; answers.health = { ok: true, byWork: true };
+    answers.popular = { items: [{ sourceId: '9', url: '/w/one', title: 'Work One', note: '{"w":1}' }], more: false }; answers.chapters = [c, alike]; answers.pages = []; answers.look = { items: [c] }; answers.details = { sourceId: '9', url: '/w/one', title: 'Work One again', note: '{"w":2}' };
+    await E2.pages('9', '/c/1'); ok('nothing is known: the address alone', JSON.stringify(said('pages')) === '{"chapterUrl":"/c/1"}', said('pages'));
+    await E2.popular('9', 1); await E2.details('9', '/w/one'); ok('a work goes with its name and its note', JSON.stringify(said('details')) === JSON.stringify({ url: '/w/one', title: 'Work One', note: '{"w":1}' }), said('details'));
+    const l = await E2.chapters('9', '/w/one'); ok('and as it was told last', JSON.stringify(said('chapters')) === JSON.stringify({ url: '/w/one', title: 'Work One again', note: '{"w":2}' }), said('chapters'));
+    await E2.moved('9', '/w/one', 'm'); ok('also when it is only looked at', said('look').title === 'Work One again' && said('look').known === 'm', said('look'));
+    await E2.pages('9', l[0].url); ok('a chapter goes with all that was told of it, by the address its site knows', l[0].url !== '/c/1' && JSON.stringify(said('pages').row) === JSON.stringify(c), said('pages'));
+    await E2.pages('9', l[1].url); ok('also the other one of that work', l[1].url !== '/c/chapter-1' && said('pages').chapterUrl === '/c/chapter-1' && said('pages').row.url === '/c/chapter-1' && said('pages').row.note === alike.note, said('pages'));
+    await E2.pages('9', '/c/7', undefined, { ...c, url: '/c/7', name: 'Kept' }); ok('one from a list kept on another day, as its reader says', said('pages').row.name === 'Kept', said('pages'));
+    await E2.pages('9', l[0].url, undefined, { ...c, url: l[0].url, name: 'Kept' }); ok('but what was told in this run stands before what was kept', said('pages').row.name === c.name, said('pages'));
+    await E2.chapters('9', '/w/two', undefined, { title: 'Two' }); ok('and a work', said('chapters').title === 'Two' && !('note' in said('chapters')), said('chapters')); answers.health = health;
+  }
+
+  // The engine's own test writes the same addresses (ServerTest.kt): what the page keeps of a cover is where its site has it.
+  {
+    const { lasting, placeOf } = await load('src/manga/coverOf.ts'), { unsigned } = await load('src/manga/coverSet.ts');
+    const lines = fs.readFileSync(path.join(ROOT, 'core/kt-manga/engine-core/src/test/resources/cover-addresses.txt'), 'utf8').split('\n').filter(Boolean);
+    for (let i = 0; i < lines.length; i += 2) {
+      const [, id, url] = /^(\S+) (.*)$/.exec(lines[i]), at = lines[i + 1], p = placeOf(at), u = unsigned(at), bare = placeOf(url);
+      ok(`a cover's address is read: ${new URL(url).host}`, u?.source === id && u.url === url && p?.source === id && p.signed === at && p.url === bare.url && lasting(at) === bare.url, [u, p, lasting(at)]);
+    }
+  }
 
   // Put in its place only where a shell has it, and never over another one.
   const H = await load('src/manga/engineHere.ts'); H.putEngine(); ok('no shell, no engine', globalThis.__ktMangaEngine === undefined);

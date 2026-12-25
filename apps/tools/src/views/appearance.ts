@@ -4,6 +4,7 @@ import { h, icon, toast, openSheet, pickButton } from '../ui/dom';
 import { t, formatBytes, localDigits, getLang } from '../i18n';
 import { getSettings, updateSettings, glassNow, reloadThemePictures, setThemePreview, type Accent, type UiMode, type DarkTone, type Settings } from '../settings';
 import { onBack } from '../ui/backstack';
+import { whileOn } from '../ui/liveEvents';
 import { undoScope } from '../ui/undo';
 import { saveText, nativePlatform } from '../native';
 import { myStore } from '../myStore';
@@ -147,15 +148,14 @@ function animRows(rerender: () => void, phone = false): (HTMLElement | null)[] {
     if (!box.isConnected) return;
     const html = document.documentElement; const kind = m.kindFor(pref, html.dataset.theme, html.dataset.anim);
     if (!kind) { box.hidden = true; now.textContent = t('animBgNone'); return; }
-    const stop = m.previewAnimBg(box, kind);
+    m.previewAnimBg(box, kind);   // (taken down by itself once its box is off the page)
     const say = (): void => {
-      if (!now.isConnected) { off(); stop(); return; }
       const st = m.animState(); const lv = getSettings().animBgLevel ?? 'full';
       now.textContent = phone || stillPic ? t(st.fallback ? (phone ? 'wallMissingNow' : 'animBgSceneFallback') : 'wallStillNow') : st.fallback ? t('animBgSceneFallback') : st.paused ? t(({ hidden: 'animBgPausedHidden', focus: 'animBgPausedFocus', video: 'animBgPausedVideo', fullscreen: 'animBgPausedFull' } as const)[st.paused])
         : lv === 'still' ? t('animBgStillChosen') : st.still ? t(({ motion: 'animBgStillMotion', battery: 'animBgStillBattery', slow: 'animBgStillSlow' } as const)[st.still])
         : t(lv === 'reduced' ? 'animBgMovingReduced' : 'animBgMoving');
     };
-    const off = m.watchAnim(say); say();
+    whileOn(now, m.watchAnim, say); say();
   });
   return [choice, grid, levelRow, ...sceneRows, h('div', { class: 'row abg-row' }, box, now)];
 }

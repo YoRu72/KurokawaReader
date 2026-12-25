@@ -5,6 +5,7 @@ import { h, icon, pickButton, toast } from '../ui/dom';
 import { getSettings, updateSettings } from '../settings';
 import { t, formatBytes, localDigits } from '../i18n';
 import { offerUndo } from '../ui/undo';
+import { whileOn } from '../ui/liveEvents';
 import { getPrefs } from './prefs';
 import { DECODING_ROWS, PC_WINDOWS_ROWS, TONE_MAPPINGS, validateMpvConf, HWDEC_CHOICES, decodingIsDefault, decodingOf, hwdecFor, type DecodingKey, type Hwdec } from './mpvOptions';
 import { setDecoding, resetDecoding, restoreDecoding } from './decodingState';
@@ -24,7 +25,7 @@ function mpvPackLine(P: typeof import('../packs'), rerender: () => void, why: 'p
     state.textContent = coming ? t('pcEnginePackGetting', { pct: localDigits(now.total ? Math.floor((now.done * 100) / now.total) : 0) }) : probed ? t('pcEnginePackReady') : probed === false ? t('pcEnginePackNot') + (size ? ` · ${formatBytes(size)}` : '') : '';
     get.hidden = coming || probed !== false;
   };
-  const off = P.onPackNow(() => { if (!el.isConnected) { off(); return; } draw(); });
+  whileOn(el, P.onPackNow, draw);
   void import('./mpv').then((m) => m.mpvProbe()).then(async (p) => { probed = p.available; if (!p.available) size = await P.packOfferSize('mpv'); draw(); });
   draw();
   return el;

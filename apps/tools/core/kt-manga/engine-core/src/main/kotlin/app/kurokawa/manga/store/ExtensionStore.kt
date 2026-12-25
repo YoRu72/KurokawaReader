@@ -13,7 +13,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The files an extension comes in: the first a host can run is taken. */
 enum class Format(val ext: String) { JAR("jar"), APK("apk") }
@@ -66,8 +68,23 @@ class ExtensionStore(
     /** Files that were not what their key had signed, and when: every question would fetch them again otherwise. */
     private val unsigned = HashMap<String, Long>()
 
+    /** Counts what may give [whyNot] or [kept] another answer than before; [learned] what else is told about a source. */
+    private val turns = AtomicInteger()
+    private val learns = AtomicInteger()
+    /** Whose [kept] was asked for: a file that comes or goes changes nothing for the others. */
+    private val weighed: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The same as long as [whyNot] and [kept] would say the same of everything. */
+    fun stand(): Int {
+        // (Their time ends by itself.)
+        synchronized(unsigned) { if (unsigned.isNotEmpty() && unsigned.values.removeAll { !isLate(it) }) turns.incrementAndGet() }
+        return turns.get()
+    }
+    fun learned(): Int = learns.get()
+    private fun moved(e: ExtensionEntry) { if (e.of() in weighed) turns.incrementAndGet() }
+
     /** The lists are asked for anew by hand: a file that was not as it should be may have been put right. */
-    fun lookAgain() = synchronized(unsigned) { unsigned.clear() }
+    fun lookAgain() { synchronized(unsigned) { unsigned.clear() }; turns.incrementAndGet() }
 
     init {
         dir.mkdirs()
@@ -103,16 +120,16 @@ class ExtensionStore(
 
     fun filters(e: ExtensionEntry, source: Long, any: Boolean) = synchronized(this) {
         val had = state.facts[e.pkg]?.get(source.toString())
-        if (had != null && had.filters != any) { state.facts.getValue(e.pkg)[source.toString()] = had.copy(filters = any); save() }
+        if (had != null && had.filters != any) { state.facts.getValue(e.pkg)[source.toString()] = had.copy(filters = any); learns.incrementAndGet(); save() }
     }
 
     fun learn(e: ExtensionEntry, facts: Map<Long, Facts>) = synchronized(this) {
         val now = facts.entries.associateTo(HashMap()) { it.key.toString() to it.value }
-        if (state.facts[e.pkg] != now) { state.facts[e.pkg] = now; save() }
+        if (state.facts[e.pkg] != now) { state.facts[e.pkg] = now; learns.incrementAndGet(); save() }
     }
 
     /** [code]: the number of the file that was looked at, which may be an older one than its list offers. */
-    fun refuse(e: ExtensionEntry, why: Why, code: Long = e.code) = synchronized(this) { state.refused[e.of()] = Refused(code, why.wire); save() }
+    fun refuse(e: ExtensionEntry, why: Why, code: Long = e.code) = synchronized(this) { state.refused[e.of()] = Refused(code, why.wire); turns.incrementAndGet(); save() }
 
     private fun save() = stateFile.replaceWith(json.encodeToString(state))
 
@@ -130,6 +147,7 @@ class ExtensionStore(
 
     /** [e] as it goes on when no list has it any more: from the file here that was found good, and never another one. */
     fun kept(e: ExtensionEntry): ExtensionEntry? {
+        weighed += e.of()
         val c = synchronized(this) { state.checked[e.of()] }?.takeIf { it.key == e.repo.key } ?: return null
         return if (have(e)?.code == c.code) e.copy(code = c.code, version = if (c.code == e.code) e.version else c.code.toString(), lib = c.lib, left = true) else null
     }
@@ -148,8 +166,9 @@ class ExtensionStore(
     /** Its update was tried a moment ago and could not be had: until it is tried again the file that is here is the newest there is. */
     fun isBehind(e: ExtensionEntry): Boolean = lately(failed, e)
 
-    private fun lately(what: HashMap<String, Long>, e: ExtensionEntry) = synchronized(what) { what["${e.of()} ${e.code}"]?.let { System.nanoTime() - it < TimeUnit.MINUTES.toNanos(AGAIN) } == true }
-    private fun note(what: HashMap<String, Long>, e: ExtensionEntry) = synchronized(what) { what["${e.of()} ${e.code}"] = System.nanoTime() }
+    private fun lately(what: HashMap<String, Long>, e: ExtensionEntry) = synchronized(what) { what["${e.of()} ${e.code}"]?.let(::isLate) == true }
+    private fun isLate(at: Long) = System.nanoTime() - at < TimeUnit.MINUTES.toNanos(AGAIN)
+    private fun note(what: HashMap<String, Long>, e: ExtensionEntry) { synchronized(what) { what["${e.of()} ${e.code}"] = System.nanoTime() }; if (what === unsigned) turns.incrementAndGet() }
 
     /**
      * A checked file of [e], fetched first when it is not here or an update is out. An older file from the list than the
@@ -159,7 +178,7 @@ class ExtensionStore(
         whyNot(e)?.let { throw refusal(e, it) }
         val here = have(e)
         if (here != null && (here.code >= e.code || isBehind(e))) {
-            try { return@synchronized checked(here.file, e, here.code) } catch (f: Fault) { if (f.kind != FaultKind.UNTRUSTED) throw f; here.file.drop() }
+            try { return@synchronized checked(here.file, e, here.code) } catch (f: Fault) { if (f.kind != FaultKind.UNTRUSTED) throw f; here.file.drop(); moved(e) }
         }
         if (e.left) throw Fault(FaultKind.GONE, "${e.name}: in no list any more, and its file is gone")
         try {
@@ -193,6 +212,7 @@ class ExtensionStore(
         }
         // Another repository's copy stays: it may be in no list any more, and he may go back to it.
         setAside(e, home(e.pkg).listFiles().orEmpty().filter { it != file && it.name.startsWith("${e.repo.id}-") })
+        moved(e)
         // The same as was checked, now in its place.
         return checked(file, e, e.code)
     }
@@ -221,7 +241,10 @@ class ExtensionStore(
         val ok = try { verifier.check(file, e, code, bytes) } catch (f: Fault) { if (f.kind == FaultKind.UNSUPPORTED) refuse(e, Why.LIB, code); throw f } catch (x: IOException) { throw unread(e, x) }
         val look = Contents.look(ok.files)
         val why = look.against?.first ?: hostCheck(file) ?: return synchronized(this) {
+            val had = state.checked[e.of()]
             state.checked[e.of()] = Checked(e.repo.id, e.repo.key, code, file.length(), System.currentTimeMillis(), sha, ok.lib, ok.classes, look.bytes, look.reaches, RULES)
+            if ((had?.reaches == true) != look.reaches) learns.incrementAndGet()
+            moved(e)
             save()
             Verified(file, ok.files, ok.pkg, code, ok.lib, ok.classes, look.bytes)
         }
@@ -237,7 +260,7 @@ class ExtensionStore(
         d.listFiles().orEmpty().filter { f -> isPast(f) || FILE.matchEntire(f.name.removeSuffix(OLD))?.let { it.groupValues[1] !in repos } == true }.forEach { it.drop() }
     }
 
-    fun remove(pkg: String) = synchronized(lock(pkg)) { home(pkg).listFiles().orEmpty().forEach { it.drop() }; home(pkg).delete() }
+    fun remove(pkg: String) = synchronized(lock(pkg)) { home(pkg).listFiles().orEmpty().forEach { it.drop() }; turns.incrementAndGet(); home(pkg).delete() }
 
     companion object {
         /** Raised when the marks in [Contents] or what a host can do change. */

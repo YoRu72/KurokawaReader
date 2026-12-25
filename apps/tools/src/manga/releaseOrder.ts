@@ -2,6 +2,7 @@
 // chapter never opens from one place, is fetched from another and followed by a third. The first difference decides:
 //   opens      it opens here · it may have to be paid for · it is locked or elsewhere (never opened by itself)
 //   language   his language, the same then near; one nobody named comes last of all
+//   proven     some extension that has it is proven to have this work (samePlace.ts), or is the one he reads in or chose
 //   edition    uncensored, when he would rather have that; his edition
 //   answers    some extension that has it can answer now: none that waits for its site's check, none that failed twice
 //   whole      not half a chapter, not a scrap of it; not a machine's translation, unless that is what he reads
@@ -54,7 +55,7 @@ export interface Taste extends ReleasePrefs {
   /** The work's chapters in reading order: who goes on. */
   rows?: readonly ChapterRow[];
 }
-export const STEPS = ['opens', 'language', 'edition', 'answers', 'whole', 'chosen', 'home', 'before', 'first', 'official', 'farthest', 'version', 'quicker'] as const;
+export const STEPS = ['opens', 'language', 'proven', 'edition', 'answers', 'whole', 'chosen', 'home', 'before', 'first', 'official', 'farthest', 'version', 'quicker'] as const;
 export type Step = typeof STEPS[number];
 
 const ACCESS: Record<Release['access'], number> = { open: 0, locked: 2, external: 3, gone: 4 }, AHEAD = 20, ODD = 0.6;
@@ -62,6 +63,14 @@ const ACCESS: Record<Release['access'], number> = { open: 0, locked: 2, external
 export const sameLang = (a: Lang, b: Lang): 0 | 1 | 2 => (langTag(a) === langTag(b) ? 2 : langMatch(a, b));
 export const isWhole = (r: ChapterRow): boolean => r.number !== null && Number.isInteger(r.number) && !r.extra;
 const isOpen = (p: Release['places'][number]): boolean => (p.access ?? 'open') === 'open';
+type Place = Release['places'][number];
+/** Whether he may be led to a place without a word: proven to be this work's, or where he reads already, or his own choice. */
+export const ledTo = (t: Pick<Taste, 'chosen'>, source?: string): ((p: Place) => boolean) => (p) => !p.doubt || p.sourceId === source || !!t.chosen?.some((x) => 'source' in x && x.source === p.sourceId);
+/** An upload without the places he is not led to; null when there is no other. */
+export function provenOf(r: Release, ok: (p: Place) => boolean = (p) => !p.doubt): Release | null {
+  if (r.places.every(ok)) return r; const places = r.places.filter(ok); return !places.length || (r.places.some(isOpen) && !places.some(isOpen)) ? null : { ...r, id: `${places[0].sourceId}|${places[0].url}`, places };
+}
+export const provenWays = (ways: readonly Choice[], ok?: (p: Place) => boolean): Choice[] => ways.flatMap((c) => { const rs = c.releases.map((r) => provenOf(r, ok)); return rs.includes(null) ? [] : rs.every((r, i) => r === c.releases[i]) ? [c] : [{ ...c, releases: rs as Release[] }]; });
 const sourcesOf = (c: Pick<Choice, 'releases'>): string[] => c.releases.flatMap((r) => r.places.map((p) => p.sourceId));
 const middle = (xs: number[]): number => (xs.length ? xs.sort((a, b) => a - b)[xs.length >> 1] : 0);
 const byRank = (a: readonly number[], b: readonly number[]): number => { for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k] - b[k]; return 0; };
@@ -108,10 +117,10 @@ const empty = (r: Reading | undefined): boolean => !r || (!r.groups.length && !r
 const rankIn = (ids: readonly string[], has: readonly string[]): number => { let best = ids.length; for (const s of has) { const i = ids.indexOf(s); if (i >= 0 && i < best) best = i; } return best; };
 
 /** What is the same for every upload of the chapter. */
-interface Ground { t: Taste; row?: ChapterRow; want: readonly Lang[]; chosen: readonly Chosen[]; order: readonly string[]; fresh: boolean; lines: Lines | null; usual: number }
+interface Ground { t: Taste; row?: ChapterRow; want: readonly Lang[]; chosen: readonly Chosen[]; order: readonly string[]; fresh: boolean; lines: Lines | null; usual: number; ok: (p: Place) => boolean }
 function groundOf(t: Taste, row?: ChapterRow, all: readonly Choice[] = []): Ground {
   const pages = all.filter((c) => c.access === 'open' && c.covers === 'whole' && c.pages).map((c) => c.pages!);
-  return { t, row, want: wanted(t), chosen: [...(t.chosen ?? []), ...(t.groups ?? []).map((group) => ({ group }))], order: [...new Set([...(t.first ?? []), ...(t.sources ?? [])])], fresh: empty(t.home) && empty(t.before), lines: linesIn(t.rows), usual: pages.length > 1 ? middle(pages) : 0 };
+  return { t, row, want: wanted(t), chosen: [...(t.chosen ?? []), ...(t.groups ?? []).map((group) => ({ group }))], order: [...new Set([...(t.first ?? []), ...(t.sources ?? [])])], fresh: empty(t.home) && empty(t.before), lines: linesIn(t.rows), usual: pages.length > 1 ? middle(pages) : 0, ok: ledTo(t, t.before?.source) };
 }
 /** One number (or a few) for each step, less is better. */
 function weigh(c: Choice, g: Ground): number[][] {
@@ -124,6 +133,7 @@ function weigh(c: Choice, g: Ground): number[][] {
   return [
     [ACCESS[c.access] || Number(c.releases.some((r) => marked(r, 'paid')))],
     [langRank(c.lang, g.want)],
+    [Number(c.releases.some((r) => !r.places.some(g.ok)))],
     [Number(!!t.uncensored && !c.releases.some((r) => marked(r, 'uncensored'))), Number(c.edition !== (t.edition ?? 'main'))],
     [Number(c.releases.some((r) => { const p = r.places.filter(isOpen); return (p.length ? p : r.places).every((x) => ill(x.sourceId)); }))],
     [!c.complete ? 2 : scrap || machine ? 1 : 0],
@@ -184,7 +194,7 @@ const forHim = (t: Taste): ((c: Choice) => boolean) => { const want = wanted(t);
  *  reads the work from, the one of the chapter before, his order of them, those that answer well. */
 export function orderPlaces(r: Release, t: Taste = {}): Release['places'] {
   const chosen = (t.chosen ?? []).flatMap((x) => ('source' in x ? [x.source] : [])), order = [...(t.first ?? []), ...(t.sources ?? [])]; const rank = (l: readonly string[], s: string): number => { const i = l.indexOf(s); return i < 0 ? l.length : i; };
-  const open = r.places.filter(isOpen); if (open.length < 2) return open;
+  const all = r.places.filter(isOpen), sure = all.filter(ledTo(t, t.before?.source)), open = sure.length ? sure : all; if (open.length < 2) return open;
   const w = (s: string): number[] => { const ill = t.trouble?.(s) ?? 0; return [Number(r.paidAt?.includes(s) ?? false), Number((t.waiting?.has(s) ?? false) || ill >= 2), rank(chosen, s), Number(s !== t.home?.source), Number(s !== t.before?.source), ill, rank(order, s), t.speed?.(s) ?? 0]; };
   return open.map((p, i) => ({ p, w: [...w(p.sourceId), i] })).sort((a, b) => byRank(a.w, b.w)).map((x) => x.p);
 }

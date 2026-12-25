@@ -63,5 +63,5 @@ html.pc .menu-card .menu-row { min-block-size: 44px; border-radius: 12px; }
 @media (prefers-reduced-motion: reduce) { .menu-tile-ic { transition: none; } }
 
 /* ---- over the player on a computer: at its button as everywhere, never the panel at the window's edge (anime.css) */
-:root:root:root body:has(> .kt-player:where(:not(.kt-mini))) > .menu-sheet.as-menu { inset: auto; block-size: auto; inline-size: max-content; max-inline-size: calc(380px * var(--kz, 1)); max-block-size: min(100vh - 24px, 860px * var(--kz, 1)); border-radius: calc(12px * var(--kz, 1)); animation-name: menu-in; }
+:root:root:root body > .menu-sheet.as-menu.on-full { inset: auto; block-size: auto; inline-size: max-content; max-inline-size: calc(380px * var(--kz, 1)); max-block-size: min(100vh - 24px, 860px * var(--kz, 1)); border-radius: calc(12px * var(--kz, 1)); animation-name: menu-in; }
 html.pc .kt-tools-menu.as-menu .kt-tool-grid { grid-template-columns: repeat(4, 84px); }

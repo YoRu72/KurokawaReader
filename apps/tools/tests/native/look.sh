@@ -1,5 +1,5 @@
 #!/bin/sh
-# KtLookRules (what the phone decides about news while the app is closed: where a notice goes, what is new, whom to ask,
+# KtLookRules (what the phone decides about news while the app is closed: where a notice goes, what is new,
 # the words) compiled outside its package and run with LookT.java against the page's own tables in tests/data/notify.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd); J=$(sh "$HERE/jsonjar.sh"); D=$(mktemp -d); trap 'rm -rf "$D"' EXIT

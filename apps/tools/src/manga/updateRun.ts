@@ -4,12 +4,13 @@
 import type { Check, Ran } from '../check/clock';
 import { poke, register } from '../check/clock';
 import { toGet, toTell, type DueRow } from './bell';
-import { EngineError, mangaEngine, type EngineSource, type MangaEngine } from './engine';
+import { EngineError, mangaEngine, type EngineLook, type EngineSource, type EngineWork, type MangaEngine } from './engine';
 import { isRead, knownOf, marksIn } from './known';
 import { keep } from './keep';
-import { addEntries, categories, handLinks, libraryPort } from './library';
+import { addEntries, categories, fullWork, handLinks, libraryPort } from './library';
 import { mdLast } from './mangadex';
 import { numbers } from './pace';
+import { workOfRef } from './partPlace';
 import { mayShow, sourcesAllowed } from './policy';
 import { mangaPrefs, readingLangs } from './prefs';
 import { isPhone } from '../player/prefs';
@@ -29,14 +30,21 @@ export async function sourcesHere(): Promise<EngineSource[]> { return sourcesAll
 /** The questions of a round stand behind everything else in the one line there is; those of a tap are asked even of a site at rest. */
 const asker = async (tap: boolean): Promise<MangaEngine> => { await engineReady(); return mangaEngine('later', tap ? { kind: 'updates', tap: true, fresh: true } : { kind: 'updates' })!; };
 
+const moved = async (e: MangaEngine, id: string, url: string, known: string, signal?: AbortSignal, work?: EngineWork): Promise<EngineLook> => (e.moved ? e.moved(id, url, known, signal, work) : { items: await e.chapters(id, url, signal, work) });
+/** A chapter is open. (That a finger scrolls is the conductor's to mind.) */
+const reading = (): boolean => typeof document !== 'undefined' && !!document.querySelector('.mr-root');
+
+/** The catalogue that answers for many works in one question: its site, and its name for the work at an address there. */
+export const MANY = { site: 'mangadex.org', id: (url: string): string | undefined => /\/(?:manga|title)\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i.exec(url)?.[1]?.toLowerCase() };
 let one: Updates | null = null;
 export function mangaUpdates(): Updates {
   if (one) return one; one = new Updates({
-    engine: { chapters: async (id, url, signal) => (await asker(false)).chapters(id, url, signal), latest: async (id, page, signal) => (await asker(false)).latest(id, page, signal) },
-    tapped: { chapters: async (id, url, signal) => (await asker(true)).chapters(id, url, signal) },
-    many: { site: 'mangadex.org', id: (url) => /\/(?:manga|title)\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i.exec(url)?.[1]?.toLowerCase(), ask: (ids, signal) => mdLast(ids, { signal, prio: 2 }) },
+    engine: { chapters: async (id, url, signal, work) => (await asker(false)).chapters(id, url, signal, work), moved: async (id, url, known, signal, work) => moved(await asker(false), id, url, known, signal, work), newest: async (id, page, signal) => { const e = await asker(false); return (e.newest ?? e.latest)(id, page, signal); } },
+    tapped: { chapters: async (id, url, signal, work) => (await asker(true)).chapters(id, url, signal, work), moved: async (id, url, known, signal, work) => moved(await asker(true), id, url, known, signal, work) }, reading,
+    many: { ...MANY, ask: (ids, signal) => mdLast(ids, { signal, prio: 2 }) },
     site: siteOfSource, resting: (s) => resting(s, Date.now(), 'work'), pace, phone: isPhone, perDay: () => numbers({ phone: isPhone() }).day.checks,
-    library: libraryPort, sources: sourcesHere, keepEntries: (key, refs) => void addEntries(key, refs),
+    library: libraryPort, sources: sourcesHere, keepEntries: (key, refs) => void addEntries(key, refs), keepLists: (key, heard, at) => void Promise.all([import('./listStore'), sourcesHere()]).then(([m, all]) => m.hearLists(key, heard, (id) => { const s = all.find((x) => x.id === id); return s && m.slim(s); }, at)).catch(() => undefined),
+    weigh: async (w, ref, signal) => { const s = (await sourcesHere()).find((x) => x.id === ref.sourceId); return s ? (await import('./chapterFeed')).weighPlace((await fullWork(w.key, { all: true })) ?? w, ref, s, async () => (await asker(false)).details(ref.sourceId, ref.url, signal, workOfRef(ref))) : null; },
     newParts: async (w, id, signal) => { const e = await asker(false), s = (await sourcesHere()).find((x) => x.id === id); return s ? (await import('./partNews')).newParts(w, s, async (name) => (await e.search(id, name, 1, undefined, signal)).items, handLinks()) : []; },
     langs: (e) => (e?.lang ? [e.lang, ...readingLangs().filter((l) => l !== e.lang)] : readingLangs()),
     cats: () => categories({ all: true }).map((c) => c.id), order: () => mangaPrefs().sources, off: () => mangaPrefs().off, show: (w: Work) => mayShow({ ...w, mine: true }, 'library'), online: () => navigator.onLine !== false,
@@ -62,15 +70,17 @@ let telling: Promise<void> | null = null;
 export function tellDue(): Promise<void> { return (telling ??= untold().then(async (u) => { if (u.found.length) { const of = (pick: (rows: readonly DueRow[]) => LogRow[]): Found[] => u.found.map((f) => ({ ...f, rows: pick(f.rows) })).filter((f) => f.rows.length || f.told.length); void import('./jobHabits').then((m) => m.foundNew(of(toGet))).catch(() => undefined); await (await import('../views/manga/updateNotice')).tellNew(of(toTell)); } await u.done(); }).catch((e) => console.warn('manga', e)).finally(() => { telling = null; })); }
 
 /* ---------- by itself ---------- */
-const HOUR = 36e5;
+const HOUR = 36e5, GRACE = 3 * HOUR; let phone = false;
+/** A phone looks for new chapters by itself, in its own time, while the app is closed (phoneRun.ts). */
+export function phoneLooks(on: boolean): void { if (on !== phone) { phone = on; poke(); } }
 const ran = (u: Updates): Ran => { const s = u.state!; return !s.stopped ? { ended: 'ok', found: s.chapters } : s.stopped === 'user' ? { ended: 'stopped' } : { ended: s.stopped === 'store' ? 'failed' : 'cut', why: s.stopped, found: s.chapters }; };
 /** The round of new chapters as the clock knows it: when the reader said, only where he allows it. One cut short goes on
  *  where it was; one he stopped does not by itself. */
 export const mangaCheck = (): Check => ({
-  id: 'manga', own: true, every: () => (mangaEngine() && libraryPort.all().length ? updatePrefs.get().every * HOUR : 0), last: () => mangaUpdates().state?.at ?? 0,
+  id: 'manga', own: true, every: () => (mangaEngine() && libraryPort.all().length ? updatePrefs.get().every * HOUR : 0), last: () => { const s = mangaUpdates().state; return s?.ended ?? s?.at ?? 0; }, grace: () => (phone ? GRACE : 0),
   needs: () => { const p = updatePrefs.get(); return { wifi: p.wifi, free: p.unmetered, charging: p.charging, battery: p.battery }; },
   async run({ by, signal }) {
-    const u = mangaUpdates(); if (u.few) await u.few; if (signal.aborted) return { ended: 'stopped' }; const end = (): void => u.stop(signal.reason === 'stopped' ? 'user' : 'closed'); signal.addEventListener('abort', end);
+    const u = mangaUpdates(); if (u.few) await u.few; if (signal.aborted) return { ended: 'stopped' }; if (by !== 'tap' && reading()) return { ended: 'cut', why: 'reading' }; const end = (): void => u.stop(signal.reason === 'stopped' ? 'user' : 'closed'); signal.addEventListener('abort', end);
     try { const last = await u.last(); await engineReady(); if (u.canResume() && (last?.stopped !== 'user' || by === 'tap')) await u.resume(); else await u.start({ by: by === 'tap' ? 'user' : 'auto' }); return ran(u); } finally { signal.removeEventListener('abort', end); }
   },
 });

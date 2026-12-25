@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
 import android.os.Process;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -29,11 +30,11 @@ import java.util.function.Consumer;
  * own classes under it, so that neither the engine nor an extension meets a class of the app. What goes wrong in there
  * ends this process and not the app (KtManga, on the other side, starts it again).
  *
- * It lives while the app is bound to it. While chapters are being downloaded it is a foreground service as well, and goes
+ * It lives while the app is bound to it, which it is asked to end when nobody has needed the engine for a while (Rest). While chapters are being downloaded it is a foreground service as well, and goes
  * on when the app is left (KtMangaJobs).
  */
 public class KtMangaService extends Service {
-    static final int OPEN = 1, REACH = 2, END = 3, WIPE = 4, CLOSE_PAGE = 5;
+    static final int OPEN = 1, REACH = 2, END = 3, WIPE = 4, CLOSE_PAGE = 5, SEEN = 6, UNSEEN = 7, LET_GO = 8;
     static final String JOBS = "app.kurokawa.tools.MANGA_JOBS";
 
     /** Everything that waits is done here, one after the other. */
@@ -58,6 +59,8 @@ public class KtMangaService extends Service {
     private final Handler asked = new Handler(Looper.getMainLooper()) {
         @Override public void handleMessage(Message m) {
             if (m.what == CLOSE_PAGE) { KtMangaPageActivity.closeOpen(); return; }
+            if (m.what == SEEN) { rest.seen(); clock.removeCallbacks(turn); return; }
+            if (m.what == UNSEEN) { owner = m.replyTo; later(rest.unseen(SystemClock.uptimeMillis())); return; }
             final int what = m.what; final Messenger back = m.replyTo; final Bundle said = m.getData(); final Context app = getApplicationContext();
             work.execute(() -> {
                 Bundle a = new Bundle();
@@ -124,12 +127,62 @@ public class KtMangaService extends Service {
             tell.accept(yes);
         }, "manga again").start();
     }
-    static void pageGone() { page = false; leave(); }
+    static void pageGone() { page = false; over(); leave(); }
 
     private static void wipe(Context app) throws Exception { code(app); call("wipe", new Class<?>[] { Context.class }, app); }
     private static void end(Context app) { KtMangaService s = up; if (s != null) stand(s); if (open) { open = false; try { call("close", new Class<?>[0]); } catch (Throwable e) { said(e); } } }
 
-    @Override public void onTrimMemory(int level) { if (open && level >= TRIM_MEMORY_RUNNING_LOW) work.execute(() -> { try { if (open) call("rest", new Class<?>[0]); } catch (Throwable e) { said(e); } }); }
+    /** Memory is short: what is not in use is put away, and the engine itself when nobody needs it.
+     *  Since Android 14 only two of these are sent. «In the background» is this process waiting for its end behind the app.
+     *  «Out of sight» says here only that a site's page was closed, whose reader goes on reading: nothing is put away for it.
+     *  Those about a phone that runs short while the app is seen came until Android 13, and speak of this process's own limit
+     *  in a later one. */
+    @Override public void onTrimMemory(int level) {
+        if (!open || level < TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_UI_HIDDEN) return;
+        work.execute(() -> { try { if (open && !(level >= TRIM_MEMORY_BACKGROUND && look(true))) call("rest", new Class<?>[0]); } catch (Throwable e) { said(e); } });
+    }
+
+    /* ---------- let go when nobody needs it ---------- */
+    /** When: the app has been out of sight for a minute, and nobody has asked the engine anything for half of one. Times are
+     *  ms of one clock. (Nothing of Android in here: tests/native/mangarest.sh.) */
+    static final class Rest {
+        static final long OUT = 60_000, QUIET = 30_000, LATE = 5_000, BACK = 3_000;
+        /** Since when the app is not seen, and when is looked again; -1: it is seen, nothing is planned. */
+        private long since = -1, due = -1;
+        synchronized void seen() { since = due = -1; }
+        /** How long to wait before looking. */
+        synchronized long unseen(long now) { if (since < 0) since = now; return plan(now, Math.max(1, since + OUT - now)); }
+        /** 0: it can go now. Else how long to wait before looking again; -1: until something changes, which is told.
+         *  `quiet`: for how long nothing was asked. `needed`: chapters come, or a site's page is open. `short_`: the phone wants its memory. */
+        synchronized long look(long now, long quiet, boolean needed, boolean short_) {
+            long planned = due; due = -1; if (since < 0 || needed) return -1;
+            // (Much later than planned: the phone had stopped this process, and it may only go on because its reader is back, who says so in a moment.)
+            if (planned >= 0 && now - planned > LATE) return plan(now, BACK);
+            long left = Math.max(short_ ? 0 : since + OUT - now, QUIET - quiet); return left > 0 ? plan(now, left) : 0;
+        }
+        private long plan(long now, long ms) { due = now + ms; return ms; }
+    }
+    private static final Rest rest = new Rest();
+    private static final Handler clock = new Handler(Looper.getMainLooper());
+    private static final Runnable turn = () -> work.execute(() -> look(false));
+    /** The app's side, which holds on to this service. */
+    private static volatile Messenger owner;
+
+    private static void later(long ms) { clock.removeCallbacks(turn); if (ms >= 0) clock.postDelayed(turn, ms); }
+    /** Something that kept it here is over. */
+    private static void over() { clock.post(() -> later(1000)); }
+    /** On the thread for work. Whether it was asked to be let go; else the clock is set. */
+    private static boolean look(boolean short_) {
+        if (!open) return false; final Bundle b = last; long quiet;
+        // (An engine from before it could tell: it stays, as it did.)
+        try { quiet = (Long) call("quiet", new Class<?>[0]); } catch (Throwable e) { return false; }
+        long ms = rest.look(SystemClock.uptimeMillis(), quiet, page || b != null && b.getInt("active") > 0, short_);
+        if (ms != 0) { later(ms); return false; }
+        Messenger m = owner; if (m == null) return false; Bundle at = new Bundle(); at.putLong("at", SystemClock.elapsedRealtime());
+        try { Message q = Message.obtain(null, LET_GO); q.setData(at); m.send(q); } catch (Exception e) { return false; /* it is gone, and this process with it */ }
+        // (It stays when the app is back, or still has something for it: looked at once more then.)
+        later(Rest.OUT); return true;
+    }
 
     @Override public void onDestroy() { alive = false; let(); final Context app = getApplicationContext(); work.execute(() -> { end(app); leave(); }); super.onDestroy(); }
     /** Nobody needs this process: it goes, and with it whatever an extension left running. */
@@ -162,9 +215,9 @@ public class KtMangaService extends Service {
         if (b.getInt("active") > 0) {
             KtMangaJobs.goes();
             // (Something goes on again that the app's side did not start: a site let its reader through, a pause is over.)
-            if (s == null && android.os.SystemClock.elapsedRealtime() - tried > 30_000) { tried = android.os.SystemClock.elapsedRealtime(); try { androidx.core.content.ContextCompat.startForegroundService(app, new Intent(app, KtMangaService.class).setAction(JOBS)); } catch (RuntimeException e) { /* not while the app is not seen: it goes on for as long as the app lives */ } }
+            if (s == null && SystemClock.elapsedRealtime() - tried > 30_000) { tried = SystemClock.elapsedRealtime(); try { androidx.core.content.ContextCompat.startForegroundService(app, new Intent(app, KtMangaService.class).setAction(JOBS)); } catch (RuntimeException e) { /* not while the app is not seen: it goes on for as long as the app lives */ } }
             if (s != null) { if (b.getBoolean("idle")) let(); else hold(s); KtMangaJobs.tell(s, b); }
-        } else { if (s != null) stand(s); KtMangaJobs.ended(app, b); }
+        } else { if (s != null) stand(s); KtMangaJobs.ended(app, b); over(); }
     }
     private static void stand(KtMangaService s) { up = null; let(); try { s.stopForeground(STOP_FOREGROUND_REMOVE); } catch (Exception ignored) {} s.stopSelf(); }
 

@@ -7,11 +7,10 @@ import css from '../../styles/manga-backup.css' with { type: 'text' };
 import { formatDate, getLang, t } from '../../i18n';
 import type { Strings } from '../../i18n/en';
 import { activeProfile, profiles } from '../../library/profiles';
-import { ktPlugin } from '../../native';
 import { navigate } from '../../router';
+import { saveFile } from '../../saveFile';
 import { onBack } from '../../ui/backstack';
 import { h, icon, openSheet, toast } from '../../ui/dom';
-import { canShareFiles, shareFiles } from '../../ui/shareMany';
 import { confirmSheet } from '../../ui/askFirst';
 import { vgrid, type VGridEl } from '../../ui/vgrid';
 import { ALL_PARTS, atWork, bring, brings, broughtBy, canUndo, running, undoBring, UNDO_FOR, type BringJob, type Bringing, type BringParts } from '../../manga/backupBring';
@@ -208,12 +207,3 @@ export function render(host: HTMLElement): () => void {
 /** The extensions, when they can be had soon: the first time their engine may have to be fetched, or there is none. All of
  *  them: what comes from one for adults is known by it, and stays behind while the switch is off. */
 async function soon(): Promise<EngineSource[] | null> { return Promise.race([engineReady().then((e) => e.sources()).catch(() => null), new Promise<null>((r) => { setTimeout(() => r(null), 20_000); })]); }
-
-type Desk = { saveBytes?(o: { dir: string; name: string; b64: string }): Promise<{ path: string }>; revealPath?(p: string): Promise<unknown> }; type Phone = { saveText?(o: { name: string; text: string; b64: string }): Promise<{ path: string }> };
-const b64Of = (b: Blob): Promise<string> => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] ?? ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
-/** Among the downloads: the app's folder there on a computer and a phone, wherever the browser puts it on the web. */
-async function saveFile(file: Blob, name: string): Promise<{ path?: string; act?: { label: string; icon: string; run: () => void } } | null> {
-  const d = (window as unknown as { kurokawaTools?: Desk }).kurokawaTools; if (d?.saveBytes) { const { path } = await d.saveBytes({ dir: '', name, b64: await b64Of(file) }); return { path, ...(d.revealPath ? { act: { label: t('showInFolder'), icon: 'folder', run: () => void d.revealPath!(path) } } : {}) }; }
-  const p = ktPlugin() as unknown as Phone | null; if (p?.saveText) { const { path } = await p.saveText({ name, text: '', b64: await b64Of(file) }); return { path, ...(canShareFiles() ? { act: { label: t('share'), icon: 'share', run: () => void shareFiles([path]).catch(() => undefined) } } : {}) }; }
-  (await import('../../capture/webkeep')).download(file, name); return {};
-}

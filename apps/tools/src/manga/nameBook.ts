@@ -13,7 +13,7 @@ import type { EngineField, EngineManga } from './engine';
 import { mangaLibrary, noNotes } from './library';
 import { HOUSES_FROM, MAGAZINES } from './magazines';
 import { bareKey, exactly, gluedKeys, nobody, scriptOf, soundsAlike, spelled, together, twoPeople, type Spelled, type Tie as Proven } from './nameAlias';
-import { listsIn, readCredits, readWork, SORTS, workOf, type NameSort } from './nameLearn';
+import { listsIn, readCredits, readWork, SORTS, workOf, type NameSort, type WorkSaid } from './nameLearn';
 import { adultOn, onPolicyChange } from './policy';
 import { mangaPrefs } from './prefs';
 import { saysChild } from './tags';
@@ -222,16 +222,30 @@ function person(p: CataloguePerson, w: number, listed: number): void {
 export function learn(l: Lesson): void { if (noNotes()) return; void openBook(); waiting += l.works?.length ?? 0; if (waiting > 5000) { waiting -= l.works?.length ?? 0; return; } add((function* () { try { yield* teach(l); } finally { waiting -= l.works?.length ?? 0; later(); } })()); }
 
 /* ---------- the reader's own library ---------- */
+/** What each work of it told the last time, and by which of its lists (library.ts puts a work in whole: the same list says
+ *  the same). It is written at every page that is turned, and is thousands long. */
+let told: Map<string, { of: readonly unknown[]; r: WorkSaid | null }> | null = null;
+/** (Tests:) how many of its works were read for their names. */
+export const tally = { own: 0 };
+/** Nothing that was told is missing now: what is new can be put beside it. */
+const only = (r: WorkSaid | null, had: WorkSaid): boolean => !!r && r.work === had.work && r.adult === had.adult && had.names.every((x) => r.names.some((y) => y.sort === x.sort && y.name === x.name));
 function* own(): Job {
-  for (const n of mineNodes) { n.said = n.said.filter((s) => s.s !== LIB || s.l & 4); stale.add(n); } mineNodes = new Set(); yield; const list = mangaLibrary();
-  for (const { work: w } of list) {
-    const m = { title: w.titles[0]?.text ?? '', author: w.authors.join(', '), genres: w.genres, altTitles: w.titles.slice(1).map((t) => t.text) }; const r = readWork(m, { adult: !!w.adult }); yield; if (!r) continue;
-    for (const x of r.names) { const n = say(x.sort, x.name, LIB, r.work * 2 + (r.adult ? 1 : 0)); if (n) mineNodes.add(n); } if (r.makers === 1) { const id = idOf(0, r.story ?? r.art ?? ''); if (id) for (const x of r.telling ? [r.work, ...r.also] : r.also) prove(x, LIB, id, id); } yield;
+  const was = told, now: NonNullable<typeof told> = new Map(), fresh: WorkSaid[] = []; let anew = !was, i = 0;
+  for (const { workKey: k, work: w } of mangaLibrary()) {
+    const of = [w.titles, w.authors, w.genres, !!w.adult], had = was?.get(k); if (had?.of.every((x, n) => x === of[n])) { now.set(k, had); if (++i % 100 === 0) yield; continue; }
+    const m = { title: w.titles[0]?.text ?? '', author: w.authors.join(', '), genres: w.genres, altTitles: w.titles.slice(1).map((t) => t.text) }, r = readWork(m, { adult: !!w.adult }); tally.own++; now.set(k, { of, r }); yield;
+    if (had && JSON.stringify(had.r) === JSON.stringify(r)) continue; if (had?.r && !only(r, had.r)) anew = true; if (r) fresh.push(r);
   }
+  // (One is gone, or tells something else: what they all say is put together once more.)
+  if (was && !anew) for (const [k, x] of was) if (x.r && !now.has(k)) { anew = true; break; } told = now;
+  if (anew) { for (const n of mineNodes) { n.said = n.said.filter((s) => s.s !== LIB || s.l & 4); stale.add(n); } mineNodes = new Set(); yield; }
+  for (const r of anew ? [...now.values()].map((x) => x.r) : fresh) if (r) { for (const x of r.names) { const n = say(x.sort, x.name, LIB, r.work * 2 + (r.adult ? 1 : 0)); if (n) mineNodes.add(n); } yield; }
+  // (Every one of them each time: others may have spoken of the same work since.)
+  for (const { r } of now.values()) if (r?.makers === 1) { const id = idOf(0, r.story ?? r.art ?? ''); if (id) for (const x of r.telling ? [r.work, ...r.also] : r.also) prove(x, LIB, id, id); if (++i % 20 === 0) yield; }
 }
 /** The magazines and houses that come with the app, there from the start and never written down. */
 function* ownList(): Job {
-  for (const [i, names] of MAGAZINES.entries()) { const l = names.map((x, k) => say(i < HOUSES_FROM ? 'magazine' : 'publisher', x, LIB, -1, k ? 5 : 13)); for (const n of l.slice(1)) if (l[0] && n) bind(l[0], n, 'catalogue', [0]); if (i % 10 === 9) yield; }
+  for (const [i, names] of MAGAZINES.entries()) { const l = names.map((x, k) => say(i < HOUSES_FROM ? 'magazine' : 'publisher', x, LIB, -1, k ? 5 : 13)); for (const n of l.slice(1)) if (l[0] && n) bind(l[0], n, 'catalogue', [0]); yield; }
 }
 let ownTimer: ReturnType<typeof setTimeout> | undefined; const ownSoon = (): void => { ownTimer ??= setTimeout(() => { ownTimer = undefined; add(own()); }, 1500); };
 
@@ -388,6 +402,8 @@ export function maybeSame(key: string): BookName[] {
 /** Who the sources are, for what is said of them («Written together at …») and the letters each is asked in. */
 export function tellSources(l: readonly { id: string; name: string; lang?: string }[]): void { for (const x of l) { const s = sources[sourceNo(x.id)]; if (s.name !== x.name || s.lang !== x.lang) { s.name = x.name; s.lang = x.lang; headDirty = true; } } if (headDirty) later(); }
 export const knownSources = (): { id: string; note?: SourceNote }[] => sources.slice(FIRST).filter((s) => s.id);
+/** What nameFeed remembers of this one. (Asked of each of thousands: found by its number, not looked for in the list.) */
+export const noteOfSource = (id: string): SourceNote | undefined => { const i = sourceAt.get(id); return i !== undefined && i >= FIRST ? sources[i].note : undefined; };
 export function noteSource(id: string, note: SourceNote): void { sources[sourceNo(id)].note = note; headDirty = true; later(); }
 /** Switched off, or with a repository that is: what only they say is hidden at once and kept for when they come back. */
 export function restSources(ids: readonly string[]): void { const next = new Set(ids.map((i) => sourceAt.get(i)).filter((x): x is number => x !== undefined && x >= FIRST)); if (next.size === rest.size && [...next].every((x) => rest.has(x))) return; rest = next; epoch++; tell(); add(sweep()); }

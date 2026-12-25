@@ -21,7 +21,7 @@ export const muSmall = (r: Raw): MuSeries => ({
   id: Number(r.series_id), ...(r.title ? { title: r.title } : {}), ...(r.type ? { type: r.type } : {}), ...(Number.parseInt(String(r.year), 10) > 0 ? { year: Number.parseInt(String(r.year), 10) } : {}), genres: words((r.genres ?? []).map((g) => g.genre)), names: words((r.associated ?? []).map((a) => a.title)).slice(0, 40), ...(r.description ? { text: r.description } : {}),
   makers: [...new Map((r.authors ?? []).filter((a) => a.name?.trim()).map((a) => [a.author_id ?? a.name!, { ...(a.author_id ? { id: a.author_id } : {}), name: a.name!.trim() }])).values()], houses: houses((r.publishers ?? []).map((p) => ({ name: p.publisher_name, type: p.type }))), magazines: words((r.publications ?? []).map((p) => p.publication_name)),
 });
-export const muById = (n: number, net?: Net): Promise<MuSeries | null> => kept(`mu:s:${n}`, 30, async () => { const r = await muApi.get<Raw>(`/series/${n}`, [], net); return r?.series_id ? muSmall(r) : null; });
+export const muById = (n: number, net?: Net): Promise<MuSeries | null> => kept(`mu:s:${n}`, 30, async () => { const r = await muApi.get<Raw>(`/series/${n}`, [], net); return r?.series_id ? muSmall(r) : null; }, { quiet: net?.quiet });
 
 /** What it says of the work; null when its entry is another's. (Its names only prove that: MangaBaka has them too. That it
  *  says nothing of its age is not «for everybody».) */

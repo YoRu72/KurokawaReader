@@ -142,7 +142,7 @@ async function run(br, port, form, lang, look) {
   if (SHOTS) { await p.waitForTimeout(450); await p.screenshot({ path: path.join(SHOTS, `cut1-sheet-${form}-${lang}${process.env.KT_W ? '-' + process.env.KT_W : ''}.png`) }); }
   check(`${L} the scissors open the clip sheet with «Burn subtitles» on (the strip's choice)`, burnt === true, burnt);
   await p.click('.sheet .cut-burn input'); await p.waitForTimeout(200);
-  await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .pick-menu').forEach((x) => x.remove()));
+  await p.click('.sheet .sheet-head button'); await p.waitForSelector('.sheet', { state: 'detached' }); // (By its own button: the player shows its strips again when it is told that the sheet has gone — ui/over.ts.)
   check(`${L} the sheet's «Burn subtitles» off turns the strip's clip subtitles off`, (await p.getAttribute('.kt-fstrip[data-strip="ab"] [data-id="subs"]', 'aria-pressed')) === 'false');
   // ---- dragged: stays, inside the screen; per orientation
   const box0 = await p.evaluate(() => { const r = document.querySelector('.kt-fstrip[data-strip="frames"]').getBoundingClientRect(); return { x: r.left + 4, y: r.top + r.height / 2 }; });

@@ -30,18 +30,21 @@ export function saveBackupSheet(version: string): void {
   const sw = switches(counts, () => { go.disabled = !sw.chosen().length; });
   go.onclick = async () => {
     const chosen = sw.chosen(); if (!chosen.length) return;
-    try { if (await B.saveSectionedBackup(version, chosen)) { sh.close(); toast(t('backupMade')); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
+    go.disabled = true; go.setAttribute('aria-busy', 'true');
+    try { if (await B.saveSectionedBackup(version, chosen)) { sh.close(); toast(t('backupMade')); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); } finally { go.disabled = false; go.removeAttribute('aria-busy'); }
   };
   sh.body.append(h('p', { class: 'hint', dir: 'auto' }, t('bkSaveHint')), sw.el);
   sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => sh.close() }, t('cancel')), go);
 }
 
+/** While the library comes in, work after work: what the sheet's place says of it. */
+function busy(): (n: number) => void { const sh = openSheet(t('restoreAskTitle'), '', { stack: true }); const p = h('p', { class: 'hint', role: 'status', dir: 'auto' }, t('bkLibraryIn', { n: localDigits(0) })); sh.body.append(p); return (n) => { if (n < 0) sh.close(); else p.textContent = t('bkLibraryIn', { n: localDigits(n) }); }; }
 /** A file chosen and read; the sheet of its sections; restored and reloaded (or nothing, cancelled). */
 export function restoreBackupPick(): void {
-  const fi = h('input', { type: 'file', accept: '.json,application/json' }) as HTMLInputElement;
+  const fi = h('input', { type: 'file', accept: '.json,.gz,application/json,application/gzip,application/x-gzip,application/octet-stream' }) as HTMLInputElement;
   fi.onchange = async () => {
     const f = fi.files?.[0]; if (!f) return;
-    let b: B.ReadBackup; try { b = B.readAnyBackup(await f.text()); } catch { toast(t('backupNotOurs'), 'error'); return; }
+    let b: B.ReadBackup; try { b = await (await import('../backupStream')).openBackup(f); } catch { toast(t('backupNotOurs'), 'error'); return; }
     restoreSheet(b);
   };
   fi.click();
@@ -62,7 +65,8 @@ export function restoreSheet(b: B.ReadBackup): void {
     let n = B.applyRestore(data, b.kr);
     if (chosen.includes('signins') && b.signins) n += B.applySignIns(b.signins);
     if (b.kept) await Promise.race([import('../backupKept').then((K) => K.putKept(b.kept, data, chosen.includes('lists'))), new Promise((r) => setTimeout(r, 8000))]).catch((e) => toast(String((e as Error).message ?? e), 'error'));
-    await import('../manga/keep').then((m) => m.unpackKeep(chosen.includes('lists') ? b.manga : null)).catch(() => undefined);
+    if (b.more && chosen.includes('lists')) { const say = busy(); await import('../backupStream').then((S) => S.bring(b.more!, (k) => say(k))).catch((e) => toast(String((e as Error).message ?? e), 'error')); say(-1); }
+    else await import('../manga/keep').then((m) => m.unpackKeep(chosen.includes('lists') ? b.manga : null)).catch(() => undefined);
     toast(t('backupRestored', { n: localDigits(n) })); setTimeout(() => location.reload(), 900);
   };
   sh.body.append(said, sw.el, h('p', { class: 'hint', dir: 'auto' }, t('restoreAskUndo')));

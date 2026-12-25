@@ -5,7 +5,8 @@
 // usage: node tests/mangapartspage.cjs [en|ar]      needs: npm run build
 const { serve, open, fits } = require('./helpers/readerPage.cjs'); const { NAMES, made, openWork, listUp, png } = require('./helpers/partsPage.cjs'); const langs = ['en', 'ar'].includes(process.argv[2]) ? [process.argv[2]] : ['en', 'ar'];
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '').slice(0, 1200)); if (!c) fails++; }; const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringify(want), { got, want });
-const STORE = { 'kt.settings': { addons: ['manga'] }, 'kt.onboarded': '1', 'kt.manga.reposTold': '1', 'kt.manga.reader': { hinted: true } };
+// (Marea has its parts in Spanish. He reads that too: an extension in a language he does not read waits for his tap.)
+const STORE = { 'kt.manga.prefs': { languages: ['en', 'es'] }, 'kt.settings': { addons: ['manga'] }, 'kt.onboarded': '1', 'kt.manga.reposTold': '1', 'kt.manga.reader': { hinted: true } };
 /** The rows as they are laid: number, name, name beneath; and what is wrong with where they stand. */
 const rows = (p) => p.evaluate(() => { const l = [...document.querySelectorAll('.mw-list > .mw-row')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top); const bad = [];
   l.forEach((r, i) => { const a = r.getBoundingClientRect(), n = l[i + 1]?.getBoundingClientRect(), two = r.querySelector('.mw-two').getBoundingClientRect(); if (n && n.top < a.bottom - 1) bad.push(`${i} over the next`); if (n && n.top > a.bottom + 1) bad.push(`${i} a hole after it`); if (two.top < a.top + 4 || two.bottom > a.bottom - 4) bad.push(`${i} words out of the row`); const s = r.querySelector('.mw-name > span'); if (s.scrollHeight > s.clientHeight + 2) bad.push(`${i} name cut`); });

@@ -20,8 +20,6 @@ final class KtLookRules {
     static final long MIN = 60000L, HOUR = 60 * MIN, DAY = 24 * HOUR;
     /** An episode is told for so long after it was on; a chapter with a date, so long after that. */
     static final long FRESH = 36 * HOUR, RECENT = 14 * DAY;
-    /** One work is asked for its chapters once in so long, however often it stands in its site's list. */
-    static final long REST = 6 * HOUR;
 
     /* ---------- where a notice goes ---------- */
     static boolean daily(String kind) { return "chapters".equals(kind) || "episodes".equals(kind); }
@@ -60,13 +58,6 @@ final class KtLookRules {
         // (Far more than a gap of a few weeks makes: another count of the same chapters, not news.)
         List<Ch> l = new ArrayList<>(m.values()); return l.size() > 30 ? new ArrayList<>() : l;
     }
-    /** Which works to ask for, of those that stand in their site's list of the newest: the ones asked longest ago first. */
-    static List<Integer> ask(List<String> urls, List<Long> asked, java.util.Set<String> inList, long now, int most) {
-        List<Integer> l = new ArrayList<>(); for (int i = 0; i < urls.size(); i++) if (inList.contains(tail(urls.get(i))) && now - asked.get(i) >= REST) l.add(i);
-        java.util.Collections.sort(l, (a, b) -> Long.compare(asked.get(a), asked.get(b))); return l.size() > most ? new ArrayList<>(l.subList(0, most)) : l;
-    }
-    /** An address without its site and the slash at its end: a source writes it now with, now without. */
-    static String tail(String u) { String x = u.replaceFirst("^https?://[^/]+", ""); return x.length() > 1 && x.endsWith("/") ? x.substring(0, x.length() - 1) : x; }
 
     /* ---------- the words ---------- */
     static String fill(String text, String... kv) { String x = text; for (int i = 0; i + 1 < kv.length; i += 2) x = x.replace("{" + kv[i] + "}", kv[i + 1]); return x; }

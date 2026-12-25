@@ -5,7 +5,7 @@ import type { Bell } from './bell';
 import { keep, line, type Keep, type LibraryChange, type Op } from './keep';
 import { langMatch, langTag, UNKNOWN } from './lang';
 import { ReadMarks } from './readMarks';
-import type { ChapterKey, ChapterRow, Lang, LibraryEntry } from './types';
+import type { ChapterKey, ChapterRow, Lang, LibraryEntry, Release } from './types';
 import { lagsOf } from './watch';
 
 export interface WorkInfo {
@@ -27,7 +27,7 @@ export interface WorkInfo {
   /** When a source was last looked through for more parts of it. */
   looked?: Record<string, number>;
   /** What each source had when it was last asked: tells which to ask first. `lag`: hours it is behind the first (watch.ts). */
-  from?: Record<string, { n: number; top?: number; at: number; fails?: number; lag?: number; /** Its publisher's own site. */ p?: 1 }>;
+  from?: Record<string, { n: number; top?: number; at: number; fails?: number; lag?: number; /** Its publisher's own site. */ p?: 1; /** The mark of its list as it was then, and of what it was read with (updates.ts `lens`). */ h?: string }>;
 }
 export interface Tracked { s: number; id: string; p?: number; t?: number; v?: number; st?: number }
 /** A chapter as it was first found: its number, volume, languages, date there and first seen here; `x` an extra, `p` the
@@ -51,7 +51,9 @@ export const cleanNote = (text: string): string => text.replace(/\r\n?/g, '\n').
 /** The reader's note on a work, on this device only. Lines are kept; empty takes it away. */
 export const setNote = (work: string, text: string, k?: Keep): Promise<WorkInfo> => editInfo(work, { note: cleanNote(text) || undefined }, k);
 /** Its own cover, chosen by the reader: an address, or the key of a kept picture. */
-export const setCover = (work: string, cover: string | null, k?: Keep): Promise<WorkInfo> => editInfo(work, { cover: cover ? line(cover, 2000) : undefined }, k).then((i) => { try { window.dispatchEvent(new CustomEvent('kt-manga-cover', { detail: work })); } catch { /* no page */ } return i; });
+export const setCover = (work: string, cover: string | null, k?: Keep): Promise<WorkInfo> => editInfo(work, { cover: cover ? line(cover, 2000) : undefined }, k).then((i) => { tellCover(work); return i; });
+/** Whoever shows covers is told that this work has another one now: chosen, or brought along by a joining. */
+export function tellCover(work: string): void { try { window.dispatchEvent(new CustomEvent('kt-manga-cover', { detail: work })); } catch { /* no page */ } }
 /** Days between two checks; null: worked out from its chapters. */
 export const setOwnInterval = (work: string, days: number | null, k?: Keep): Promise<WorkInfo> => editInfo(work, { own: days ? Math.min(28, Math.max(1, Math.round(days))) : undefined, next: undefined }, k);
 export const toggleMark = (work: string, key: ChapterKey, on?: boolean, k?: Keep): Promise<WorkInfo> => editInfo(work, (i) => { const has = (i.marks ?? []).includes(key); return { marks: (on ?? !has) ? [...(i.marks ?? []).filter((x) => x !== key), key] : (i.marks ?? []).filter((x) => x !== key) }; }, k);
@@ -63,11 +65,12 @@ export const readsIn = (langs: readonly Lang[], lang: Lang | undefined): boolean
 /** The chapters in this language; where none says it is, those that say nothing: such a work is read as it is. */
 export function chaptersIn(known: readonly KnownChapter[], lang: Lang | undefined): KnownChapter[] { const said = known.filter((c) => readsIn(c.l, lang)); return said.length ? said : known.filter((c) => unsaid(c.l)); }
 const joinLangs = (a: readonly Lang[], b: readonly Lang[]): Lang[] => { const all = [...new Set([...a, ...b])], said = all.filter((l) => langTag(l) !== UNKNOWN); return said.length ? said : all; };
-/** The rows of a work as chapters to remember. Whole volumes count only where there are no chapters at all. */
+/** The rows of a work as chapters to remember. Whole volumes count only where there are no chapters at all; what only an
+ *  extension has that may have another work of the same name is not remembered (samePlace.ts). */
 export function toKnown(rows: readonly ChapterRow[], volumes: readonly ChapterRow[], now: number, groupsOut: readonly string[] = []): KnownChapter[] {
-  const out: KnownChapter[] = []; const left = new Set(groupsOut);
-  for (const r of rows.length ? rows : volumes) {
-    const all = [...r.releases, ...(r.parts ?? []).flatMap((p) => p.releases)].filter((x) => x.access !== 'gone' && !(left.size && x.groups.length && x.groups.every((g) => left.has(g)))); if (!all.length) continue;
+  const out: KnownChapter[] = []; const left = new Set(groupsOut), list = rows.length ? rows : volumes, proven = (x: Release): boolean => x.places.some((p) => !p.doubt), sure = list.some((r) => r.releases.some(proven));
+  for (const r of list) {
+    const all = [...r.releases, ...(r.parts ?? []).flatMap((p) => p.releases)].filter((x) => x.access !== 'gone' && (!sure || proven(x)) && !(left.size && x.groups.length && x.groups.every((g) => left.has(g)))); if (!all.length) continue;
     const dates = all.map((x) => x.at ?? 0).filter((t) => t > 0);
     out.push({ k: r.key, ...(r.number !== null ? { n: r.number } : {}), ...(r.volume ? { v: r.volume } : {}), ...(r.extra ? { x: 1 as const } : {}), ...(r.apart ? { a: 1 as const } : {}), ...(r.parts?.length ? { p: r.parts.map((x) => x.key) } : {}), l: [...new Set(all.map((x) => x.lang))], ...(dates.length ? { at: Math.min(...dates) } : {}), f: now });
   }
@@ -102,6 +105,13 @@ export async function recount(entry: Pick<LibraryEntry, 'workKey' | 'readKeys'>,
     from = { ...i.from }; for (const [id, h] of here) { const lag = lags.get(id) ?? from[id]?.lag; from[id] = { ...h, at: now, ...(lag !== undefined ? { lag } : {}) }; }
   }
   return editInfo(entry.workKey, { ...counted(known, marksIn(entry.readKeys), lang), ...(from ? { from, checkedAt: Date.now() } : {}) }, k);
+}
+
+/** What was learned of the work from a place that has another one: the chapters it lists (`its`, by number) past the last one any
+ *  other place has (`top`) are not known any more, nor told already. What was read or marked stays. */
+export async function unlearn(entry: Pick<LibraryEntry, 'workKey' | 'readKeys'>, lang: Lang | undefined, its: (n: number) => boolean, top: number, k: Keep = keep()): Promise<void> {
+  const key = entry.workKey, out = (n: number | undefined): boolean => n !== undefined && n > top && its(n), read = marksIn(entry.readKeys), marks = new Set((await infoOf(key, k)).marks ?? []), known = await knownOf(key, k), left = known.filter((c) => !out(c.n) || isRead(c, read) || marks.has(c.k));
+  if (left.length === known.length) return; await k.set(knownKey(key), left); await k.change<Record<ChapterKey, unknown>>(`told:${key}`, (t) => t && Object.fromEntries(Object.entries(t).filter(([c]) => !out(Number(/^n:(\d+(?:\.\d+)?)/.exec(c)?.[1] ?? NaN))))); await recount(entry, lang, k);
 }
 
 /** Many chapters marked at once, from the library: all in the language it is read in, those up to a number, or some. */

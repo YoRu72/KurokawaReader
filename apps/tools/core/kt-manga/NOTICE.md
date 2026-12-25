@@ -10,6 +10,8 @@ under the Apache License 2.0 ([LICENSES/Apache-2.0-mihon.txt](LICENSES/Apache-2.
 its first line, and what was changed in it. In those folders these are our own: `NetworkHelper`, `AppInfo`,
 `CloudflareInterceptor` (it only recognises a site's check; it opens and solves nothing) and everything under
 `app/kurokawa/manga`. The published index' field numbers in `IndexReader.kt` follow the project's schema (Apache-2.0).
+`TtlDiskCache.kt` in
+`engine-core/` (the pages read online, for a day) is after its cache of chapters.
 
 `android-shim/` and `androidx-shim/` are written for this app: only the names and shapes are those of Android's public
 interfaces.

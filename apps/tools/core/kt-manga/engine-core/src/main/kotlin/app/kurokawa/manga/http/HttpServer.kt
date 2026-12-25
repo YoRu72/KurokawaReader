@@ -9,9 +9,11 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.security.SecureRandom
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** [cut]: whoever asks did not know the key; the much they sent along was not read, and the connection ends with the answer. */
@@ -33,7 +35,7 @@ internal class Reply(private val out: OutputStream, private val close: Boolean) 
         if (length < 0) endsWithConnection = true
         val head = StringBuilder("HTTP/1.1 ").append(status).append(' ').append(if (status < 400) "OK" else "Error").append("\r\n")
         for ((k, v) in headers) head.append(k).append(": ").append(v.replace(Regex("[\\r\\n]"), " ")).append("\r\n")
-        if (length >= 0 && status != 204) head.append("Content-Length: ").append(length).append("\r\n")
+        if (length >= 0 && status != 204 && status != 304) head.append("Content-Length: ").append(length).append("\r\n")
         head.append("Connection: ").append(if (endsWithConnection) "close" else "keep-alive").append("\r\n\r\n")
         out.write(head.toString().toByteArray(Charsets.ISO_8859_1))
     }
@@ -47,12 +49,13 @@ internal class Reply(private val out: OutputStream, private val close: Boolean) 
  * A server for this machine only, on a port the system picks. Small on purpose: requests of known length, one at a time
  * per connection. While an answer is made it keeps listening on the connection, because a page that is left closes it,
  * and then nobody wants the answer any more. [known]: whether the head says that the body is worth reading; any program
- * on the machine can send one.
+ * on the machine can send one. [wanted]: the port to be on when nobody else is; 0: any.
  */
-internal class HttpServer(private val threads: ExecutorService, private val known: HttpServer.(Request) -> Boolean = { true }, private val answer: HttpServer.(Request, Reply, Asked) -> Unit) : Closeable {
-    private val socket = ServerSocket(0, 64, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
+internal class HttpServer(private val threads: ExecutorService, wanted: Int = 0, private val known: HttpServer.(Request) -> Boolean = { true }, private val answer: HttpServer.(Request, Reply, Asked) -> Unit) : Closeable {
+    private val socket = listen(wanted)
     private val open = Collections.synchronizedSet(HashSet<Socket>())
     private val count = AtomicInteger()
+    private val over = CountDownLatch(1)
     val port: Int get() = socket.localPort
 
     init {
@@ -63,6 +66,7 @@ internal class HttpServer(private val threads: ExecutorService, private val know
                 open += s
                 threads.execute { try { serve(s) } catch (_: IOException) {} catch (_: InterruptedException) {} finally { open -= s; count.decrementAndGet(); s.quietly() } }
             }
+            over.countDown()
         }
     }
 
@@ -103,7 +107,7 @@ internal class HttpServer(private val threads: ExecutorService, private val know
                 if (b >= 0) from.reset()
                 return b >= 0
             } catch (_: SocketTimeoutException) {
-                if (done.count == 0L && ++idle >= 6) return false
+                if (done.count == 0L && ++idle >= 3) return false
             } catch (_: IOException) {
                 return false
             }
@@ -152,17 +156,31 @@ internal class HttpServer(private val threads: ExecutorService, private val know
 
     override fun close() {
         socket.quietly()
-        synchronized(open) { open.toList() }.forEach { it.quietly() }
+        // (Broken off, not said goodbye to: one that waits for the other side's goodbye holds the port, and Windows gives it to nobody meanwhile.)
+        synchronized(open) { open.toList() }.forEach { try { it.setSoLinger(true, 0) } catch (_: IOException) {}; it.quietly() }
+        // (The port is only free when nobody listens any more, and the next one may want it.)
+        over.await(1, TimeUnit.SECONDS)
     }
 
     private fun Closeable.quietly() { try { close() } catch (_: IOException) {} }
 
-    private companion object {
-        const val MOST_CONNECTIONS = 64
-        const val MOST_HEAD = 32 * 1024
-        const val MOST_TIME = 5_000_000_000
+    companion object {
+        /** A port to stay on: one that no program is given for a connection it makes, so that it is free the next time too. */
+        fun lasting(): Int = 20_000 + SecureRandom().nextInt(12_000)
+
+        private fun listen(wanted: Int): ServerSocket {
+            val here = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+            fun at(port: Int) = try { ServerSocket(port, 64, here) } catch (_: IOException) { null }
+            // (The one before may be a moment in letting go of it: another port is another address for every cover.)
+            if (wanted > 0) { for (turn in 0..15) { if (turn > 0) Thread.sleep(100); at(wanted)?.let { return it } }; repeat(2) { at(lasting())?.let { return it } } }
+            return ServerSocket(0, 64, here)
+        }
+
+        private const val MOST_CONNECTIONS = 64
+        private const val MOST_HEAD = 32 * 1024
+        private const val MOST_TIME = 5_000_000_000
         // (A hundred chapters are added at once, each with every place it can be had at.)
-        const val MOST_BODY = 16 * 1024 * 1024
-        const val SMALL = 64 * 1024
+        private const val MOST_BODY = 16 * 1024 * 1024
+        private const val SMALL = 64 * 1024
     }
 }

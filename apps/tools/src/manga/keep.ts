@@ -3,6 +3,7 @@
 // (categories, filters), which so travel in the app's own backup. None of it can be fetched again, so nothing here is
 // ever let go to make room (storage/metaTrim.ts passes these keys by). Without IndexedDB it is kept until the app closes.
 import { openMeta } from '../db';
+import { touched } from '../storage/keys';
 import { activeId, keyFor, registry, type ProfileKey } from '../library/profiles';
 import { setItemWithRecovery } from '../storage/recovery';
 import type { ChapterKey, Lang, LibraryEntry, Work } from './types';
@@ -24,7 +25,7 @@ const idb: Backing = {
   // (All of them or none: a work's counts and its history never tell two stories.)
   write: (ops) => openMeta().then((d) => new Promise<void>((res, rej) => {
     const t = d.transaction('meta', 'readwrite'), s = t.objectStore('meta'); for (const [k, v] of ops) if (v === undefined) s.delete(k); else s.put(v, k);
-    t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+    t.oncomplete = () => { for (const [k] of ops) touched.add(k); res(); }; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
   })),
 };
 export function inMemory(m = new Map<string, unknown>()): Backing & { map: Map<string, unknown> } {
@@ -43,6 +44,8 @@ export class Keep {
   get<T>(key: string): Promise<T | undefined> { return place().get(this.at(key)) as Promise<T | undefined>; }
   /** Every record whose key begins with `prefix`, by what follows it. */
   async many<T>(prefix: string): Promise<Map<string, T>> { const p = this.at(prefix); return new Map((await place().range(p, `${p}\uffff`)).map(([k, v]) => [k.slice(p.length), v as T])); }
+  /** What follows `prefix` in the keys of those that begin with it. */
+  async keys(prefix: string): Promise<string[]> { const p = this.at(prefix); return (await place().keys(p, `${p}\uffff`)).map((k) => k.slice(p.length)); }
   /** Several records, those there are. */
   async some<T>(keys: readonly string[]): Promise<Map<string, T>> { if (!keys.length) return new Map(); const b = place(), ks = keys.map((k) => this.at(k)); const vs = b.some ? await b.some(ks) : await Promise.all(ks.map((k) => b.get(k))); return new Map(keys.map((k, i): [string, T] => [k, vs[i] as T]).filter(([, v]) => v !== undefined)); }
   set(key: string, value: unknown): Promise<void> { return this.write([[key, value]]); }
@@ -93,7 +96,7 @@ export const oneOf = <T extends string | number>(x: unknown, all: readonly T[], 
 /** What is to change of one work: only the fields given. */
 export interface LibraryChange {
   key: string;
-  /** Put in the library, or its card replaced. */ /** What `work` says of its age is taken as it stands, also where it says less than the card kept (two works told apart again). */ outright?: true; work?: Work;
+  /** Put in the library, or its card replaced. */ /** What `work` says of its age and its cover is taken as it stands, also where it says less than the card kept (two works told apart again). */ outright?: true; work?: Work;
   /** Taken out of it. */ gone?: true;
   category?: string[]; addedAt?: number;
   read?: ChapterKey[]; unread?: ChapterKey[] | 'all';
@@ -107,19 +110,33 @@ export interface LibraryPort { all(): LibraryEntry[]; get(key: string): LibraryE
 const rows = (v: unknown, ...text: string[]): boolean => Array.isArray(v) && v.every((x) => text.every((f) => typeof obj(x)[f] === 'string')); const isWork = (w: unknown): boolean => typeof obj(w).key === 'string' && rows(obj(w).titles, 'text') && Array.isArray(obj(w).sourceRefs) && Array.isArray(obj(w).authors) && !!obj(w).ids;
 const FITS: [RegExp, (v: unknown) => boolean][] = [
   [/^info:./, (v) => !Array.isArray(v) && (obj(v).marks === undefined || strings(obj(v).marks, 1e6).length === (obj(v).marks as unknown[]).length) && ['undefined', 'string'].includes(typeof obj(v).note)], [/^told:./, (v) => !Array.isArray(v) && Object.values(obj(v)).every((x) => Array.isArray(x) && typeof x[0] === 'number' && typeof x[1] === 'string')], [/^known:./, (v) => rows(v, 'k') && (v as { l?: unknown }[]).every((x) => Array.isArray(x.l))],
+  // (What was found out of it: whether it was asked about, and when it may be again; the covers it found by their addresses.)
+  [/^fill:./, (v) => !Array.isArray(v) && ['at', 'next', 'h', 'x'].every((f) => ['undefined', 'number'].includes(typeof obj(v)[f])) && (obj(v).c === undefined || rows(obj(v).c, 'by', 'url'))],
   [/^hist:./, (v) => isWork(obj(v).w) && rows(obj(v).c, 'k', 'r') && Array.isArray(obj(v).d) && (obj(v).d as unknown[]).every((x) => Array.isArray(x) && typeof x[0] === 'number')], [/^watch:./, (v) => isWork(obj(v).work) && Array.isArray(obj(v).wishes)], [/^log(new)?$/, (v) => rows(v, 'w', 'k', 's', 'u')], [/^seen:./, (v) => (typeof obj(v).to === 'string' || (isWork(obj(v).w) && !!obj(v).m && typeof obj(v).m === 'object'))], [/^addr:./, (v) => !Array.isArray(v) && Object.values(obj(v)).every((x) => typeof obj(x).p === 'string' && !!obj(x).u && Object.values(obj(obj(x).u)).every((y) => typeof y === 'string'))], [/^names$/, (v) => !Array.isArray(v) && Object.values(obj(v)).every((x) => typeof obj(x).name === 'string')], [/^people$/, (v) => !Array.isArray(v) && Object.values(obj(v)).every((f) => typeof obj(obj(f).person).key === 'string')], [/^works$/, (v) => rows(v, 'p', 'name') && (v as unknown[]).every((x) => isWork(obj(x).work))],
 ];
 export const packed = (key: string, v: unknown): boolean => !!v && typeof v === 'object' && key.length < 3000 && FITS.some(([r, ok]) => r.test(key) && ok(v));
+/** Whether a record of this name goes with a backup. */
+export const carriedKey = (key: string): boolean => FITS.some(([r]) => r.test(key));
 export type Packed = Record<string, Record<string, unknown>>;
 /** Everything the profiles keep here, for the app's backup. */
 export async function packKeep(ids: readonly string[] = registry().list.map((p) => p.id)): Promise<Packed> {
   const out: Packed = {}; for (const id of ids) { const m = [...await keep(id).many<unknown>('')].filter(([k]) => FITS.some(([r]) => r.test(k))); if (m.length) out[id] = Object.fromEntries(m); } return out;
 }
-const TAKEN = 'manga.undo';
+const TAKEN = 'manga.undo'; let part = 0;
+/** (A cover kept on another phone is not kept on this one.) */
+const bringable = (k: string, v: unknown): unknown => { if (!k.startsWith('fill:')) return v; const { p: _p, ...r } = obj(v); return r; };
+/** The same as `unpackKeep`, some records at a time (backupStream.ts): begun, then as often as needed. */
+export async function startKeep(): Promise<void> { part = 0; const old = await place().keys(`${TAKEN}:`, `${TAKEN}:\uffff`); await place().write([[TAKEN, undefined], ...old.map((k): Op => [k, undefined])]); }
+export async function putKeep(id: string, list: readonly [string, unknown][]): Promise<number> {
+  if (!/^p\d{1,6}$/.test(id)) return 0; const good = list.filter(([k, v]) => packed(k, v)); if (!good.length) return 0; const had = await keep(id).some<unknown>(good.map(([k]) => k));
+  await place().write([[`${TAKEN}:${String(part++).padStart(6, '0')}`, good.map(([k]): Op => [`${BASE}${id}:${k}`, had.get(k) ?? null])], ...good.map(([k, v]): Op => [`${BASE}${id}:${k}`, bringable(k, v)])]); return good.length;
+}
 /** Put over what is here; answers how many records. What was there is set aside first, until the restore is agreed with
  *  or taken back (a file that brings none lets go of what an older restore set aside). */
 export async function unpackKeep(data: unknown): Promise<number> {
-  const was: Op[] = [], ops: Op[] = []; for (const [id, m] of Object.entries(obj(data))) { if (!/^p\d{1,6}$/.test(id)) continue; const had = await keep(id).many<unknown>(''); for (const [k, v] of Object.entries(obj(m))) if (packed(k, v)) { const at = `${BASE}${id}:${k}`; ops.push([at, v]); was.push([at, had.get(k) ?? null]); } }
-  await place().write([[TAKEN, was.length ? was : undefined]]); for (let i = 0; i < ops.length; i += 500) await place().write(ops.slice(i, i + 500)); return ops.length;
+  const was: Op[] = [], ops: Op[] = []; for (const [id, m] of Object.entries(obj(data))) { if (!/^p\d{1,6}$/.test(id)) continue; const had = await keep(id).many<unknown>(''); for (const [k, v] of Object.entries(obj(m))) if (packed(k, v)) { const at = `${BASE}${id}:${k}`; ops.push([at, bringable(k, v)]); was.push([at, had.get(k) ?? null]); } }
+  await startKeep(); await place().write([[TAKEN, was.length ? was : undefined]]); for (let i = 0; i < ops.length; i += 500) await place().write(ops.slice(i, i + 500)); return ops.length;
 }
-export async function undoUnpack(back: boolean): Promise<void> { const was = (await place().get(TAKEN)) as Op[] | undefined; if (!was) return; await place().write([...(back ? was.map(([k, v]): Op => [k, v ?? undefined]) : []), [TAKEN, undefined]]); }
+export async function undoUnpack(back: boolean): Promise<void> {
+  for (const at of [TAKEN, ...await place().keys(`${TAKEN}:`, `${TAKEN}:\uffff`)]) { const was = (await place().get(at)) as Op[] | undefined; if (was) await place().write([...(back ? was.map(([k, v]): Op => [k, v ?? undefined]) : []), [at, undefined]]); }
+}

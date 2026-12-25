@@ -6,6 +6,7 @@
 import { h, icon, toast, pickButton } from '../ui/dom';
 import { t, formatBytes, localDigits } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
+import { whileOn } from '../ui/liveEvents';
 
 export interface DiscordPrefs { on?: boolean; appId?: string; hideTitle?: boolean; showPaused?: boolean; poster?: boolean; time?: boolean }
 interface WinPrefs { onTop: boolean; pauseMin: boolean; pauseUnfocus: boolean; gfx: string; gfxNow?: string; gfxCan?: boolean }
@@ -17,6 +18,8 @@ interface Bridge {
   discord?(o: { appId?: string; presence?: unknown }): Promise<{ status: string }>;
 }
 const bridge = (): Bridge | undefined => window.kurokawaTools as unknown as Bridge | undefined;
+let tray: WinPrefs | null = null;
+const fromTray = (run: () => void): unknown => bridge()?.onWinPrefs?.((p) => { if (p && typeof p === 'object') { tray = p; run(); } });
 
 /** Whether this card belongs here: the Tauri shell on a computer, which answers winPrefs. */
 export const hasWindowCard = (): boolean => (window as unknown as { __KT_SHELL__?: string }).__KT_SHELL__ === 'tauri' && typeof bridge()?.winPrefs === 'function';
@@ -80,6 +83,5 @@ export function windowRows(box: HTMLElement): void {
   };
   void d.winPrefs({}).then((p) => { prefs = p; draw(); }).catch(() => undefined);
   // (The tray changed a switch: shown here at once.)
-  // (Settings drawn again makes a new card: this one, gone from the page, stops listening.)
-  const off = d.onWinPrefs?.((p) => { if (!box.isConnected) { if (typeof off === 'function') off(); return; } if (p && typeof p === 'object') { prefs = p; draw(); } });
+  whileOn(box, fromTray, () => { prefs = tray!; draw(); });
 }

@@ -17,13 +17,15 @@ import { keysOf } from '../../manga/works';
 import { navigate } from '../../router';
 import { fadeEdges, h, icon, iconButton, onLongPress, openSheet, toast } from '../../ui/dom';
 import { offerUndo } from '../../ui/undo';
-import { states } from '../../check/clock';
-import { near } from '../checksCard';
+import { onChecks, states } from '../../check/clock';
+import { sayOf } from '../checksCard';
 import { bellItem } from './bellSheet';
 import { DayList } from './dayList';
-import { actMenu, ago, button, chapterName, count, cover, dayTitle, flips, from, iso, isPc, langName, nChapters, num, page, state, titleOpts, waiting, whenBack } from './daysUi';
+import { deleteFiles, sizeOf } from './downloadsGone';
+import { actMenu, ago, type Act, button, chapterName, count, cover, dayTitle, flips, from, iso, isPc, langName, nChapters, num, page, state, titleOpts, waiting, whenBack } from './daysUi';
 import { nParts, partNth } from './partUi';
 import { newWorksRow } from './person';
+import { leftWords } from './leftWords';
 import { openReader } from './reader';
 import { ageActs } from './veil';
 import { passSite } from './sitePage';
@@ -69,10 +71,12 @@ export function render(host: HTMLElement): () => void {
   /** Downloads a chapter, or says how far it is; what is there already is only told. */
   function dl(x: UpdateLine, items: UpdateItem[], label: string): HTMLElement {
     const left = items.filter((i) => !jobFor(x.work, i.row.k, i.row.l)); if (left.length) return h('button', { type: 'button', class: 'icon-btn mgd-dl', 'aria-label': `${t('mgdDownload')}: ${label}`, title: t('mgdDownload'), onclick: () => void download(x, left) }, icon('download'));
-    const jobs = items.map((i) => jobFor(x.work, i.row.k, i.row.l)!); if (jobs.every((j) => j.stage === 'ready')) return h('span', { class: 'mgd-dl done', role: 'img', 'aria-label': t('mgdDownloaded'), title: t('mgdDownloaded') }, icon('check'));
+    const jobs = items.map((i) => jobFor(x.work, i.row.k, i.row.l)!); if (jobs.every((j) => j.stage === 'ready')) return h('button', { type: 'button', class: 'icon-btn mgd-dl done', 'aria-label': `${t('mgdDownloaded')}: ${label}`, title: t('mgdDownloaded'), 'aria-haspopup': 'menu', onclick: (e: Event) => actMenu(label, [dropAct(jobs)], pc ? e : undefined) }, icon('check'));
     const part = jobs.reduce((s, j) => s + (j.stage === 'ready' ? 1 : j.total ? j.done / j.total : 0), 0) / jobs.length;
     return h('button', { type: 'button', class: 'icon-btn mgd-dl busy', style: { '--part': `${Math.round(part * 100)}%` }, 'aria-label': t('mgdInDownloads'), title: t('mgdInDownloads'), onclick: () => navigate('/manga/downloads') }, icon('arrowDown'));
   }
+  /** Their files deleted, after this one more tap. */
+  const dropAct = (jobs: MangaJob[]): Act => ({ icon: 'trash', label: t(jobs.length > 1 ? 'mwDlDeleteAll' : 'mwDlDelete'), end: sizeOf(jobs), danger: true, run: () => deleteFiles(jobs, UPDATES) });
   function row(x: UpdateLine): HTMLElement {
     const i = next(x), many = x.items.length > 1, open = opened.has(x.key), done = !x.unread.length, words = chaptersOf(x); const group = i.row.g?.[0];
     const pic = h('button', { type: 'button', class: 'mgd-pic', 'aria-label': t('mgdOpenNamed', { name: iso(x.title) }), title: pc ? t('mgdOpen') : null, onclick: () => openWork(x.work.key, x.work) }, cover(x.work, x.title));
@@ -91,11 +95,11 @@ export function render(host: HTMLElement): () => void {
     return h('div', { class: `mgd-l${i.read ? ' ended' : ''}` }, h('button', { type: 'button', class: 'mgd-lgo', onclick: () => read(x, i) }, h('span', { class: 'mgd-cut' }, name, title ? [' · ', h('bdi', null, title)] : null), under.length ? h('small', { class: 'mgd-cut' }, ...under.flatMap((s, k) => [k ? ' · ' : null, h('bdi', null, s)])) : null), dl(x, [i], name));
   };
   function menu(x: UpdateLine, e: Event): void {
-    const i = next(x), left = (x.unread.length ? x.unread : x.items).filter((c) => !jobFor(x.work, c.row.k, c.row.l)), done = !x.unread.length; const top = h('div', { class: 'mgd-row still' }, h('span', { class: 'mgd-pic' }, cover(x.work, x.title)), h('span', { class: 'mgd-text' }, h('b', { class: 'mgd-title', dir: 'auto' }, x.title), h('span', { class: 'mgd-line' }, chaptersOf(x)), from(i.row.s, i.row.l)));
+    const i = next(x), left = (x.unread.length ? x.unread : x.items).filter((c) => !jobFor(x.work, c.row.k, c.row.l)), done = !x.unread.length, kept = x.items.map((c) => jobFor(x.work, c.row.k, c.row.l)).filter((j): j is MangaJob => j?.stage === 'ready'); const top = h('div', { class: 'mgd-row still' }, h('span', { class: 'mgd-pic' }, cover(x.work, x.title)), h('span', { class: 'mgd-text' }, h('b', { class: 'mgd-title', dir: 'auto' }, x.title), h('span', { class: 'mgd-line' }, chaptersOf(x)), from(i.row.s, i.row.l)));
     actMenu(x.title, [
       { icon: 'play', label: t('mgdReadNamed', { c: chapterName(i.row, x.work) }), run: () => read(x, i) }, { icon: 'library', label: t('mgdOpen'), run: () => openWork(x.work.key, x.work) },
       left.length > 0 && { icon: 'download', label: t('mgdDownload'), end: left.length > 1 ? num(left.length) : undefined, run: () => void download(x, left) },
-      !!libraryEntry(x.work.key) && { icon: done ? 'undo' : 'check', label: t(done ? 'mgdMarkUnread' : 'mgdMarkRead'), end: (done ? x.items : x.unread).length > 1 ? num((done ? x.items : x.unread).length) : undefined, run: () => mark(x, done ? x.items : x.unread, !done) }, !!libraryEntry(x.work.key) && bellItem(x.work, x.title, infos.get(x.work.key) ?? {}, (i) => { infos = new Map(infos).set(x.work.key, i); }), ...ageActs(x.work),
+      !!libraryEntry(x.work.key) && { icon: done ? 'undo' : 'check', label: t(done ? 'mgdMarkUnread' : 'mgdMarkRead'), end: (done ? x.items : x.unread).length > 1 ? num((done ? x.items : x.unread).length) : undefined, run: () => mark(x, done ? x.items : x.unread, !done) }, !!libraryEntry(x.work.key) && bellItem(x.work, x.title, infos.get(x.work.key) ?? {}, (i) => { infos = new Map(infos).set(x.work.key, i); }), ...ageActs(x.work), kept.length > 0 && dropAct(kept),
     ], pc ? e : undefined, top);
   }
 
@@ -120,11 +124,13 @@ export function render(host: HTMLElement): () => void {
   let ranAt = 0;
   /** What a check brought that may be told: nothing of a manga that is not there any more, or not to be shown now. */
   function told(s: RunState): number { if (!s.chapters) return 0; const here = new Set(mangaLibrary().filter((e) => mayKeep(e.work)).map((e) => e.workKey)); return Math.max(0, s.chapters - log.filter((r) => r.f >= s.at && !here.has(r.w) && !(r.c && mayKeep(r.c))).length); }
+  /** When the next look is, or what it waits for. (Said anew only when it reads otherwise.) */
+  let nextSaid = ''; const nextLook = (): string => { const x = states().find((c) => c.id === 'manga'); return x ? sayOf(x) : ''; };
   function drawCheck(s: RunState | null = run.state): void {
-    if (gone) return; check.setAttribute('aria-label', t(run.running ? 'mgdStop' : 'mgdCheckNow')); check.title = t(run.running ? 'mgdStop' : 'mgdCheckNow'); check.hidden = pc || run.running || !mangaLibrary().length; // (The card says «Stop» while it runs.)
+    if (gone) return; check.setAttribute('aria-label', t(run.running ? 'mgdStop' : 'mgdCheckNow')); check.title = t(run.running ? 'mgdStop' : 'mgdCheckNow'); const all = mangaLibrary({ sort: 'added' }); check.hidden = pc || run.running || !all.length; // (The card says «Stop» while it runs.)
     if (s && !run.running) s = { ...s, chapters: told(s) };
     const act = (key: 'mgdStop' | 'mgdCheckNow' | 'mgdCheckOn', ic: string): HTMLElement => button(t(key), () => { if (run.running) run.stop(); else void begin(); }, { icon: ic, cls: run.running ? 'text' : pc ? 'tonal' : 'text' });
-    status.hidden = false; status.classList.remove('quiet'); const has = new Set(mangaLibrary().map((e) => e.workKey)), left = s && !run.running ? unchecked(s, (k) => has.has(k)) : { n: 0 };
+    status.hidden = false; status.classList.remove('quiet'); const has = new Set(all.map((e) => e.workKey)), left = s && !run.running ? unchecked(s, (k) => has.has(k)) : { n: 0 };
     // (An extension that failed while another had the work is no matter for the reader: the library's last check lists it.)
     const troubles = s && left.n ? h('button', { type: 'button', class: 'mgd-warn', onclick: (e: Event) => troubleSheet(e) }, icon('alert'), h('span', { class: 'grow' }, t('mgdUnchecked', { n: nManga(left.n) }), left.why ? h('small', null, t(WHY[left.why] ?? 'mgdWhyError')) : null), icon('chevronRight')) : null;
     if (run.running && s) {
@@ -136,8 +142,8 @@ export function render(host: HTMLElement): () => void {
     }
     if (!s) { if (!pc) { status.hidden = true; return; } status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, h('b', null, t('mgdNeverChecked')))), act('mgdCheckNow', 'refresh')); return; }
     const cut = !!s.stopped && s.left.length > 0; const why = s.stopped === 'store' ? t('mlFull') : s.stopped === 'offline' ? t('mgdCutOffline') : s.stopped === 'no-engine' ? t('mgdCutEngine') : t('mgdCut', { n: num(s.done), m: num(s.total) });
-    const words = cut ? [h('b', null, why), s.stopped === 'offline' ? h('small', null, t('mgdCutOfflineNote')) : null] : [h(pc ? 'b' : 'span', null, t('mgdChecked', { ago: ago(s.ended ?? s.at) })), h('small', null, s.chapters ? t('mgdFoundNew', { c: nChapters(s.chapters), n: num(s.chapters) }) : t('mgdFoundNone'))];
-    status.classList.toggle('quiet', !cut && !troubles && !pc); const next = states().find((x) => x.id === 'manga')?.next; if (!cut && pc && next !== undefined) words.push(h('small', null, t('ckNext', { when: near(Math.max(next, Date.now() + 6e4)) })));
+    const words = cut ? [h('b', null, why), s.stopped === 'offline' ? h('small', null, t('mgdCutOfflineNote')) : null] : [h(pc ? 'b' : 'span', null, t('mgdChecked', { ago: ago(s.ended ?? s.at) })), h('small', null, s.chapters ? t('mgdFoundNew', { c: nChapters(s.chapters), n: num(s.chapters) }) : t('mgdFoundNone'))]; const without = !cut && !s.chapters ? leftWords(s, (k) => has.has(k)) : ''; if (without) words.push(h('small', null, without));
+    status.classList.toggle('quiet', !cut && !troubles && !pc); const when = (nextSaid = nextLook()); if (when && !cut) words.push(h('small', null, when));
     status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, ...words), cut && !pc ? act('mgdCheckOn', 'play') : null), ...(pc ? [act(cut ? 'mgdCheckOn' : 'mgdCheckNow', cut ? 'play' : 'refresh')] : []), ...(troubles ? [troubles] : []));
   }
   /** (Only extensions that can be named: one for adults is not hinted at while such things are off, one taken off is gone.) */
@@ -179,7 +185,7 @@ export function render(host: HTMLElement): () => void {
   void load(); const offs = [
     // (New chapters come in while the check goes on; written every few seconds, and read again then.)
     run.on((s) => { drawCheck(s); const now = Date.now(); if (!run.running || (s.chapters && now - ranAt > 3500)) { ranAt = now; void load(true); } }),
-    onJobs(jobsMoved), whenBack(p.el, UPDATES, () => void load()),
+    onChecks(() => { if (ready && !gone && !run.running && nextLook() !== nextSaid) drawCheck(); }), onJobs(jobsMoved), whenBack(p.el, UPDATES, () => void load()),
   ];
   return () => { gone = true; for (const f of offs) f(); list.dispose(); p.drop(); };
 }

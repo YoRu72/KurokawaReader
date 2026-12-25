@@ -333,6 +333,11 @@ export function sameAuthors(a: readonly string[], b: readonly string[]): 'same' 
   if (x.some((p) => y.some((q) => half(p, q) || half(q, p)))) return 'unknown';
   return x.some((p) => y.some((q) => p.keys.some((k) => latin(k) && q.keys.some((l) => latin(l) && near(k, l))))) ? 'unknown' : 'other';
 }
+/** Whether they share somebody written with the very same letters, whichever name stands first. The keys above take the
+ *  spellings of one name for one («Ootomo», «Otomo»), and with them, now and then, two people's («Soo-young», «Soo-yong»). */
+export function sameLetters(a: readonly string[], b: readonly string[]): boolean {
+  const turns = (name: string): string[] => { const l = fold(name).replace(/[^\p{L}\p{N}\s]/gu, '').split(/\s+/).filter(Boolean); return l.map((_, i) => [...l.slice(i), ...l.slice(0, i)].join('')); }; const have = new Set(b.flatMap(turns)); return a.some((n) => turns(n).some((k) => have.has(k)));
+}
 /** A title without the author's own name before or behind it, when something is left. */
 function withoutName(title: string, authors: readonly string[]): string | null {
   // (Looked at closely only where the first or last word begins as one of the name's does.)

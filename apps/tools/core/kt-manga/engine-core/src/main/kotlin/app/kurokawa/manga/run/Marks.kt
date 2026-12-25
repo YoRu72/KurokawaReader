@@ -44,7 +44,11 @@ internal class Marks(dir: File, fell: Boolean, private val now: () -> Long) : Cl
         repeat(PLACES) { free += it }
     }
 
-    @Synchronized fun marked(e: ExtensionEntry): Boolean = strikes[e.pkg]?.let { it.times >= 2 && e.code <= it.code && now() - it.at < WEEK } == true
+    @Synchronized fun marked(e: ExtensionEntry): Boolean = strikes[e.pkg]?.let { e.code <= it.code && counts(it) } == true
+    private fun counts(s: Strike) = s.times >= 2 && now() - s.at < WEEK
+
+    /** The same as long as [marked] would say the same of everything. */
+    @Synchronized fun stand(): Set<String> = if (strikes.isEmpty()) emptySet() else strikes.filterValues(::counts).keys.toSet()
 
     /** The place to give to [end] afterwards. */
     @Synchronized fun begin(e: ExtensionEntry): Int = (free.removeFirstOrNull() ?: -1).also { write(it, "${e.pkg} ${e.code}") }

@@ -39,6 +39,9 @@ object Phone {
     /** Memory is short: what is not in use is put away. */
     @JvmStatic fun rest() { now()?.engine?.rest() }
 
+    /** For how many ms nobody has wanted anything. */
+    @JvmStatic fun quiet(): Long = now()?.server?.quiet() ?: 0
+
     @JvmStatic fun close() {
         val r = synchronized(this) { running.also { running = null } } ?: return
         r.server.close()

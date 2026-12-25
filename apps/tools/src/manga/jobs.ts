@@ -16,7 +16,7 @@ import { langMatch, langTag } from './lang';
 import { onPassed } from './passes';
 import { adultOn, chapterShown, isAdult, isNever, mayShow, onPolicyChange } from './policy';
 import { mangaPrefs, readingLangs } from './prefs';
-import type { Taste } from './releaseOrder';
+import { ledTo, provenOf, provenWays, type Taste } from './releaseOrder';
 import { choicesOf, compareReleases, groupKey, pick, type Choice, type ReleasePrefs } from './releases';
 import { keysOf } from './works';
 import { prefersUncensored, setsOf } from './workStore';
@@ -26,7 +26,7 @@ export type { MangaJob, JobError } from './jobsNative';
 
 /* ---------- how they run ---------- */
 export interface JobPrefs { /** Chapters at once. */ atOnce: number; wifiOnly: boolean }
-const PREFS = 'kt.manga.jobs'; const FOLDERS = 'kt.manga.folders';
+const PREFS = 'kt.manga.jobs'; const FOLDERS = 'kt.manga.folders'; const LET = 'kt.manga.deleted';
 export const AT_ONCE = [1, 2, 3, 5] as const;
 const json = <T extends object>(k: string, empty: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? 'null') as T | null; return v && typeof v === 'object' && !Array.isArray(v) ? v : empty; } catch { return empty; } };
 /** This device's, not a profile's. «Wi-Fi only» is the app's own switch until it is set here. */
@@ -164,13 +164,15 @@ const same = (a: Release, b: Release): boolean => a.id === b.id || a.places.some
 export function plannerOf(w: Work, t: Pick<ChapterTable, 'rows'>, o: PlanOpts = {}): Planner {
   const prefs: Taste = { rows: t.rows, ...(o.prefs ?? habitOf(w)) }; const mine = jobsOf(w); const size = sizer(w, t); const one = (key: ChapterKey, r: Pick<Release, 'edition' | 'lang'>): string => `${key}|${r.edition}|${langTag(r.lang)}`; const here = new Set(mine.map((j) => one(j.chapterKey, j.release)));
   const bytesOf = (x: Want): number => size(x.r.pages, x.row.key.startsWith('vol:'));
+  // (By itself nothing is fetched from an extension that may have another work of the same name.)
+  const ok = ledTo(prefs, prefs.home?.source), rest = (rs: Release[]): Release[] => rs.flatMap((r) => provenOf(r, ok) ?? []);
   /** What is to be fetched of a chapter; null: it cannot be had in that language. None: it is here, or asked for. */
   const look = (row: ChapterRow, choice?: Choice): Want[] | null => {
-    const c = choice ?? pick(row, prefs); if (!c || c.access !== 'open') return null; const lang = langTag(c.lang);
+    const c0 = choice ?? pick(row, prefs), c = c0 && (provenWays([c0], ok)[0] ?? (choice ? c0 : null)); if (!c || c.access !== 'open') return null; const lang = langTag(c.lang);
     const like = (r: Release): boolean => r.access === 'open' && r.edition === c.edition && langTag(r.lang) === lang; if (here.has(one(row.key, c))) return [];
     // (The whole of it, or its parts: whichever way it is here, it is here.)
-    if (c.covers === 'whole') return row.parts?.length && row.parts.every((p) => here.has(one(p.key, c))) ? [] : [{ row, r: c.releases[0], next: choicesOf(row, prefs).filter((x) => x.covers === 'whole' && !same(x.releases[0], c.releases[0]) && like(x.releases[0])).map((x) => x.releases[0]) }];
-    return c.releases.flatMap((r) => { const part = row.parts?.find((p) => p.releases.some((x) => same(x, r))); return !part || here.has(one(part.key, r)) ? [] : [{ row: part, r, next: part.releases.filter((x) => !same(x, r) && like(x)).sort((a, b) => compareReleases(a, b, prefs)) }]; });
+    if (c.covers === 'whole') return row.parts?.length && row.parts.every((p) => here.has(one(p.key, c))) ? [] : [{ row, r: c.releases[0], next: rest(choicesOf(row, prefs).filter((x) => x.covers === 'whole' && !same(x.releases[0], c.releases[0]) && like(x.releases[0])).map((x) => x.releases[0])) }];
+    return c.releases.flatMap((r) => { const part = row.parts?.find((p) => p.releases.some((x) => same(x, r))); return !part || here.has(one(part.key, r)) ? [] : [{ row: part, r, next: rest(part.releases.filter((x) => !same(x, r) && like(x)).sort((a, b) => compareReleases(a, b, prefs))) }]; });
   };
   const looked = new Map<ChapterRow, { want: Want[] | null; bytes: number }>(); const at = (row: ChapterRow): { want: Want[] | null; bytes: number } => { let v = looked.get(row); if (!v) { const want = look(row, o.choice); looked.set(row, v = { want, bytes: (want ?? []).reduce((n, x) => n + bytesOf(x), 0) }); } return v; };
   const measure = (rows: readonly ChapterRow[]): Omit<Plan, 'jobs'> => { const m = { chapters: 0, have: 0, missing: 0, bytes: 0 }; for (const row of rows) { const v = at(row); if (!v.want) m.missing++; else if (v.want.length) { m.chapters++; m.bytes += v.bytes; } else m.have++; } return m; };
@@ -185,7 +187,7 @@ export function plannerOf(w: Work, t: Pick<ChapterTable, 'rows'>, o: PlanOpts = 
         const estimate = bytesOf({ row, r, next }); m.bytes += estimate; folder ??= folderFor(w, title); const said = name0 ?? r.title;
         jobs.push({ id, workKey: w.key, workTitle: title, chapterKey: row.key, release: r, next, place: 0, stage: 'waiting', done: 0, total: r.pages ?? 0, bytes: 0, estimate, addedAt: now, folder, name, ...(batchId ? { batchId } : {}),
           info: { number: row.number, ...(row.piece ? { piece: true as const } : {}), ...(row.part ? { part: row.part } : {}), ...(volume ? { volume } : {}), ...(said ? { title: said } : {}), ...(w.authors.length ? { authors: w.authors.slice(0, 4) } : {}), ...(w.origin === 'ja' && !w.longStrip ? { rtl: true } : {}) },
-          work: { adult: isAdult(w), format: w.format, ...(w.origin ? { origin: w.origin } : {}), ...(w.longStrip ? { longStrip: true } : {}) }, ...(w.cover ? { cover: w.cover } : {}) });
+          work: { adult: isAdult(w), format: w.format, ...(w.origin ? { origin: w.origin } : {}), ...(w.longStrip ? { longStrip: true } : {}) } });
       }
     }
     return { jobs, ...m };
@@ -194,10 +196,23 @@ export function plannerOf(w: Work, t: Pick<ChapterTable, 'rows'>, o: PlanOpts = 
 /** What downloading these chapters means. */
 export const planOf = (w: Work, t: Pick<ChapterTable, 'rows'>, rows: readonly ChapterRow[], o: PlanOpts = {}): Plan => plannerOf(w, t, o).plan(rows);
 
+/* ---------- deleted by hand ---------- */
+// (A file he deleted himself is not fetched again by itself: jobHabits.ts leaves these chapters out, until he asks for one
+//  again. This device's, as the files are; the newest few thousand.)
+const LET_MOST = 3000;
+const letId = (j: Pick<MangaJob, 'chapterKey' | 'release'>, work: string): string => `${work}|${j.chapterKey.split('#', 1)[0]}|${langTag(j.release.lang)}|${j.release.edition}`;
+const letNow = (): string[] => { const v = json<{ ids?: unknown }>(LET, {}).ids; return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; };
+function keepLet(jobs: readonly MangaJob[], on: boolean): void {
+  const had = letNow(), mine = new Set(jobs.map((j) => letId(j, j.workKey))); if (!on && !had.some((x) => mine.has(x))) return; const next = [...had.filter((x) => !mine.has(x)), ...(on ? mine : [])].slice(-LET_MOST);
+  try { localStorage.setItem(LET, JSON.stringify({ ids: next })); } catch { /* full: fetched again at worst */ }
+}
+/** Of these, what may be fetched without being asked for: not what he deleted himself, under any key the work ever had. */
+export function notDeleted(w: Known, jobs: readonly MangaJob[]): MangaJob[] { const gone = new Set(letNow()); if (!gone.size) return [...jobs]; const keys = keysOf(w); return jobs.filter((j) => ![j.workKey, ...keys].some((k) => gone.has(letId(j, k)))); }
+
 /* ---------- the queue ---------- */
 const need = async (): Promise<NonNullable<ReturnType<typeof jobsNative>>> => { const n = jobsNative(); if (!n || !(await startJobs())) throw new Error('no-engine'); return n; };
 export async function addJobs(jobs: readonly MangaJob[]): Promise<void> {
-  const n = await need(), no = lostOf(jobs); const fresh = jobs.filter((j) => !no.has(j) && (all.get(j.id)?.stage !== 'ready' || out.has(j.id))); if (!fresh.length) return;
+  const n = await need(), no = lostOf(jobs); const fresh = jobs.filter((j) => !no.has(j) && (all.get(j.id)?.stage !== 'ready' || out.has(j.id))); if (!fresh.length) return; keepLet(fresh, false);
   // (Deleted a moment ago and wanted again: it is there still.)
   const back = fresh.filter((j) => out.has(j.id) && all.get(j.id)?.stage === 'ready'); for (const j of back) out.delete(j.id); const send = fresh.filter((j) => !back.includes(j)); keepFolders(send);
   for (const j of send) { if (!all.has(j.id)) line.push(j.id); out.delete(j.id); all.set(j.id, j); } changed(); if (!send.length) return;
@@ -225,12 +240,12 @@ async function inOrder(next: string[]): Promise<void> {
   let i = 0; line = line.map((id) => (all.get(id)?.stage === 'waiting' ? next[i++] : id)); changed(); await (await need()).mangaJobAdd({ order: next });
 }
 /** Takes jobs away, their files with them, once `commit` is called; `back` brings them back as they were. What was running
- *  stops meanwhile. */
-export function takeOut(ids: readonly string[]): { back(): void; commit(): Promise<void> } {
-  const mine = ids.filter((id) => all.has(id)); const ran = mine.filter((id) => { const j = all.get(id)!; return j.stage !== 'ready' && j.pause !== 'user' && !j.error; }); const n = jobsNative();
-  for (const id of mine) out.add(id); changed(); if (ran.length) void n?.mangaJobPause({ ids: ran }).catch(() => undefined);
+ *  stops meanwhile. `byHand`: he deleted them himself, so what is done by itself does not fetch them again. */
+export function takeOut(ids: readonly string[], byHand = false): { back(): void; commit(): Promise<void> } {
+  const mine = ids.filter((id) => all.has(id)); const ran = mine.filter((id) => { const j = all.get(id)!; return j.stage !== 'ready' && j.pause !== 'user' && !j.error; }); const n = jobsNative(); const own = byHand ? mine.map((id) => all.get(id)!).filter((j) => j.stage === 'ready') : [];
+  for (const id of mine) out.add(id); if (own.length) keepLet(own, true); changed(); if (ran.length) void n?.mangaJobPause({ ids: ran }).catch(() => undefined);
   return {
-    back: () => { for (const id of mine) out.delete(id); changed(); if (ran.length) void n?.mangaJobResume({ ids: ran }).catch(() => undefined); },
+    back: () => { for (const id of mine) out.delete(id); if (own.length) keepLet(own, false); changed(); if (ran.length) void n?.mangaJobResume({ ids: ran }).catch(() => undefined); },
     commit: async () => { const gone = mine.filter((id) => out.has(id)); if (!gone.length) return; try { await n?.mangaJobRemove({ ids: gone }); for (const id of gone) { all.delete(id); out.delete(id); } line = line.filter((id) => all.has(id)); } catch (e) { for (const id of gone) out.delete(id); throw e; } finally { changed(); } },
   };
 }

@@ -7,3 +7,5 @@ export const openReader: typeof real = (o) => {
   const q = new URLSearchParams({ ...(o.release ? { release: o.release } : {}), ...(o.page ? { page: String(o.page) } : {}) }).toString();
   navigate(`/manga/read/${encodeURIComponent(o.work)}/${encodeURIComponent(o.chapter)}${q ? `?${q}` : ''}`);
 };
+/** Nothing is ever open in it here. */
+export const isOpen = (): boolean => false;

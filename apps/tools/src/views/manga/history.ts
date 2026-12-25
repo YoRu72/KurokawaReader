@@ -44,13 +44,14 @@ export function render(host: HTMLElement): () => void {
     const place = end || c.of <= 0 && !c.p ? '' : pc && c.of > 0 ? t('mgdPageOf', { n: localDigits(c.p + 1), m: localDigits(c.of) }) : t('mgdPage', { n: localDigits(c.p + 1) });
     return [end ? t('mgdDone', { c: name }) : name, ...(place ? [' · ', place] : []), ' · ', at];
   }
+  // (A one-shot read to its end has nothing to go on with: its row opens its page, and reading it again is in its menu.)
   function row(x: HistLine): HTMLElement {
-    const c = x.last, end = ended(x), wait = busy === x.key, go = t(end && !oneShot(x) ? 'mgdGoNext' : end ? 'mgdAgain' : 'mgdGoOn');
+    const c = x.last, end = ended(x), wait = busy === x.key, over = end && oneShot(x), go = t(over ? 'mgdOpen' : end ? 'mgdGoNext' : 'mgdGoOn'), sign = over ? 'library' : does(x);
     const pic = h('button', { type: 'button', class: 'mgd-pic', 'aria-label': t('mgdOpenNamed', { name: iso(x.title) }), title: pc ? t('mgdOpen') : null, onclick: () => openWork(x.key, x.work) }, cover(x.work, x.title, x.keys));
     const el = h('article', { class: `mgd-row${end ? ' ended' : ''}`, 'aria-label': x.title }, pic,
-      h('button', { type: 'button', class: 'mgd-go', 'data-main': '', title: pc ? go : null, 'aria-busy': wait ? 'true' : null, onclick: () => void goOn(x) },
+      h('button', { type: 'button', class: 'mgd-go', 'data-main': '', title: pc ? go : null, 'aria-busy': wait ? 'true' : null, onclick: () => (over ? openWork(x.key, x.work) : void goOn(x)) },
         h('span', { class: 'mgd-text' }, h('b', { class: 'mgd-title', dir: 'auto' }, x.title, x.by ? h('small', { dir: 'auto' }, iso(x.by)) : null), h('span', { class: 'mgd-line' }, ...words(x)), from(c.r, c.l), !end && c.of > 0 ? h('span', { class: 'mgd-bar', 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.min(100, Math.max(3, ((c.p + 1) / c.of) * 100))}%` } })) : null),
-        h('span', { class: `mgd-play${wait ? ' wait' : ''}`, 'aria-hidden': 'true' }, wait ? h('span', { class: 'spinner' }) : flips(icon(does(x)), does(x))), h('span', { class: 'mgd-sr' }, go)),
+        h('span', { class: `mgd-play${wait ? ' wait' : ''}`, 'aria-hidden': 'true' }, wait ? h('span', { class: 'spinner' }) : flips(icon(sign), sign)), h('span', { class: 'mgd-sr' }, go)),
       iconButton('more', t('mgdRowMenu', { name: iso(x.title) }), (e) => rowMenu(x, e)));
     onLongPress(el, (e) => rowMenu(x, e)); return el;
   }

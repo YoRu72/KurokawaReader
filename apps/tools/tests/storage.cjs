@@ -32,6 +32,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
     d.close();
   });
   await p.goto(base + '#/settings/storage'); await p.waitForSelector('.st-cache-row[data-cache="art"]', { timeout: 15000 });
+  ok('every row stands there at once; its size follows', (await p.$$eval('.st-cache-row[data-cache]', (es) => es.length)) >= 6); await p.waitForFunction(() => [...document.querySelectorAll('.st-cache-row[data-cache] small, .st-appdata b')].every((e) => e.textContent !== '…'), null, { timeout: 15000 });
   const rows = await p.$$eval('.st-cache-row[data-cache]', (es) => es.map((e) => [e.dataset.cache, e.querySelector('small').textContent, e.querySelector('button').disabled]));
   console.log(JSON.stringify(rows));
   const row = (id) => rows.find((r) => r[0] === id);

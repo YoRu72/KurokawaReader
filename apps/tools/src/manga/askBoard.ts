@@ -68,6 +68,9 @@ export class Board {
     this.conditions = conditionsOf(held, asked, also); this.mine = conditionsOf(withLeftOut(asked, NOTHING), asked, also); this.byHand = new Set([...hand.same, ...hand.apart].flat()); this.text = normTitle(asked.text); this.order = orderOf(asked);
   }
   get size(): number { return this.voices.size; }
+  /** What was said of a card's work, the catalogues first, then its sources in their order; and after them the entries alike,
+   *  which are the card should its own sources be gone. (Of a work that sixty have the first dozen says it all.) */
+  said(w: Work, alike: readonly SourceRef[] = []): WorkFacts[] { const of = (l: readonly string[]): WorkFacts[] => l.flatMap((k) => this.voices.get(k)?.facts ?? []); return [...of(keysOf(w)).sort((a, b) => Number(!!a.ref) - Number(!!b.ref)).slice(0, 12), ...of(alike.map((r) => `src:${r.sourceId}|${r.url}`)).slice(0, 4)]; }
   add(list: readonly Voice[]): void {
     for (const v of list) {
       const at = v.facts.at, had = this.kept.delete(v.facts.at) ? undefined : this.voices.get(at);

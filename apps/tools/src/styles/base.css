@@ -68,8 +68,9 @@
   --radius-sm: var(--sh-md);
   --shadow: var(--el-3);
   --topbar-h: 64px;
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* (--sys-*: the phone's bars while a reader has the window under them — shared/comic-ts/readBars.ts.) */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--sys-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--sys-bottom, 0px));
   color-scheme: dark;
 }
 
@@ -587,7 +588,7 @@ html[dir='rtl'] .panel-head { padding: 12px 22px 8px 10px; }
 
 /* Bottom sheet (define / translate / details) */
 .sheet {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; max-height: 72vh; display: flex; flex-direction: column;
+  position: fixed; left: var(--sys-left, 0px); right: var(--sys-right, 0px); bottom: 0; z-index: 70; max-height: 72vh; display: flex; flex-direction: column;
   background: var(--md-surface-container-low); border-radius: var(--sh-xl) var(--sh-xl) 0 0; box-shadow: var(--el-3);
   padding-bottom: var(--safe-bottom); animation: rise var(--dur-long) var(--ease-emph-decel); margin: 0 auto; max-width: 760px;
 }
@@ -677,21 +678,24 @@ html[dir='rtl'] .card h3 { text-transform: none; letter-spacing: 0; font-size: 1
 
 
 
-/* Expressive loading indicator — morphing shape */
-.spinner { width: 36px; height: 36px; background: var(--md-primary); animation: morph 1.6s var(--ease-emph) infinite; }
-@keyframes morph {
-  0% { border-radius: 50%; transform: rotate(0); }
-  25% { border-radius: 30% 70% 70% 30% / 30% 30% 70% 70%; }
-  50% { border-radius: 20%; transform: rotate(180deg); }
-  75% { border-radius: 70% 30% 30% 70% / 70% 70% 30% 30%; }
-  100% { border-radius: 50%; transform: rotate(360deg); }
-}
+/* Expressive loading indicator — a shape that turns and changes: a circle, a bent leaf, a square with round corners, the
+   leaf the other way round, the circle. What runs for as long as something loads may only be moved, turned or faded: that
+   costs the page nothing while it runs, all else is drawn anew 60 times a second. So the 21 shapes between the circle and
+   the square stand side by side in one picture (border-radius 50%, 30% 70% 70% 30% / 30% 30% 70% 70%, 20%, ten steps to
+   each), which is moved on under a window that turns half round — twice, the second time from the square back.
+   (Both ends of each way are named: one left out is looked up in the page's styles 60 times a second.) */
+.spinner { position: relative; width: 36px; height: 36px; overflow: hidden; animation: spinner-turn .8s var(--ease-emph) infinite; }
+.spinner::before { content: ''; position: absolute; top: 0; left: 0; width: 2600%; height: 100%; background: var(--md-primary); -webkit-mask: var(--spinner-shapes) 0 0 / 100% 100%; mask: var(--spinner-shapes) 0 0 / 100% 100%; animation: spinner-shape 1.6s step-end infinite;
+  --spinner-shapes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2600 100' preserveAspectRatio='none'%3E%3Cpath d='M50 0A50 50 0 0 1 100 50A50 50 0 0 1 50 100A50 50 0 0 1 0 50A50 50 0 0 1 50 0ZM173 0A52 48 0 0 1 225 48A52 52 0 0 1 173 100A48 52 0 0 1 125 48A48 48 0 0 1 173 0ZM296 0A54 46 0 0 1 350 46A54 54 0 0 1 296 100A46 54 0 0 1 250 46A46 46 0 0 1 296 0ZM419 0A56 44 0 0 1 475 44A56 56 0 0 1 419 100A44 56 0 0 1 375 44A44 44 0 0 1 419 0ZM542 0A58 42 0 0 1 600 42A58 58 0 0 1 542 100A42 58 0 0 1 500 42A42 42 0 0 1 542 0ZM665 0A60 40 0 0 1 725 40A60 60 0 0 1 665 100A40 60 0 0 1 625 40A40 40 0 0 1 665 0ZM788 0A62 38 0 0 1 850 38A62 62 0 0 1 788 100A38 62 0 0 1 750 38A38 38 0 0 1 788 0ZM911 0A64 36 0 0 1 975 36A64 64 0 0 1 911 100A36 64 0 0 1 875 36A36 36 0 0 1 911 0ZM1034 0A66 34 0 0 1 1100 34A66 66 0 0 1 1034 100A34 66 0 0 1 1000 34A34 34 0 0 1 1034 0ZM1157 0A68 32 0 0 1 1225 32A68 68 0 0 1 1157 100A32 68 0 0 1 1125 32A32 32 0 0 1 1157 0ZM1280 0A70 30 0 0 1 1350 30A70 70 0 0 1 1280 100A30 70 0 0 1 1250 30A30 30 0 0 1 1280 0ZM1404 0H1410A65 29 0 0 1 1475 29V35A65 65 0 0 1 1410 100H1404A29 65 0 0 1 1375 35V29A29 29 0 0 1 1404 0ZM1528 0H1540A60 28 0 0 1 1600 28V40A60 60 0 0 1 1540 100H1528A28 60 0 0 1 1500 40V28A28 28 0 0 1 1528 0ZM1652 0H1670A55 27 0 0 1 1725 27V45A55 55 0 0 1 1670 100H1652A27 55 0 0 1 1625 45V27A27 27 0 0 1 1652 0ZM1776 0H1800A50 26 0 0 1 1850 26V50A50 50 0 0 1 1800 100H1776A26 50 0 0 1 1750 50V26A26 26 0 0 1 1776 0ZM1900 0H1930A45 25 0 0 1 1975 25V55A45 45 0 0 1 1930 100H1900A25 45 0 0 1 1875 55V25A25 25 0 0 1 1900 0ZM2024 0H2060A40 24 0 0 1 2100 24V60A40 40 0 0 1 2060 100H2024A24 40 0 0 1 2000 60V24A24 24 0 0 1 2024 0ZM2148 0H2190A35 23 0 0 1 2225 23V65A35 35 0 0 1 2190 100H2148A23 35 0 0 1 2125 65V23A23 23 0 0 1 2148 0ZM2272 0H2320A30 22 0 0 1 2350 22V70A30 30 0 0 1 2320 100H2272A22 30 0 0 1 2250 70V22A22 22 0 0 1 2272 0ZM2396 0H2450A25 21 0 0 1 2475 21V75A25 25 0 0 1 2450 100H2396A21 25 0 0 1 2375 75V21A21 21 0 0 1 2396 0ZM2520 0H2580A20 20 0 0 1 2600 20V80A20 20 0 0 1 2580 100H2520A20 20 0 0 1 2500 80V20A20 20 0 0 1 2520 0Z'/%3E%3C/svg%3E"); }
+@keyframes spinner-turn { from { transform: rotate(0deg); } to { transform: rotate(180deg); } }
+@keyframes spinner-shape { 0%,100%{transform:translateX(0%)}1.58%{transform:translateX(-4.808%)}2.46%{transform:translateX(-9.615%)}3.09%{transform:translateX(-14.423%)}3.75%{transform:translateX(-19.231%)}4.53%{transform:translateX(-24.038%)}5.54%{transform:translateX(-28.846%)}6.87%{transform:translateX(-33.654%)}8.72%{transform:translateX(-38.462%)}11.46%{transform:translateX(-43.269%)}16.4%{transform:translateX(-48.077%)}26.58%{transform:translateX(-52.885%)}27.46%{transform:translateX(-57.692%)}28.09%{transform:translateX(-62.5%)}28.75%{transform:translateX(-67.308%)}29.53%{transform:translateX(-72.115%)}30.54%{transform:translateX(-76.923%)}31.87%{transform:translateX(-81.731%)}33.72%{transform:translateX(-86.538%)}36.46%{transform:translateX(-91.346%)}41.4%{transform:translateX(-96.154%)}51.58%{transform:translateX(-91.346%)}52.46%{transform:translateX(-86.538%)}53.09%{transform:translateX(-81.731%)}53.75%{transform:translateX(-76.923%)}54.53%{transform:translateX(-72.115%)}55.54%{transform:translateX(-67.308%)}56.87%{transform:translateX(-62.5%)}58.72%{transform:translateX(-57.692%)}61.46%{transform:translateX(-52.885%)}66.4%{transform:translateX(-48.077%)}76.58%{transform:translateX(-43.269%)}77.46%{transform:translateX(-38.462%)}78.09%{transform:translateX(-33.654%)}78.75%{transform:translateX(-28.846%)}79.53%{transform:translateX(-24.038%)}80.54%{transform:translateX(-19.231%)}81.87%{transform:translateX(-14.423%)}83.72%{transform:translateX(-9.615%)}86.46%{transform:translateX(-4.808%)}91.4%{transform:translateX(0%)} }
 .center { display: grid; place-items: center; gap: 14px; padding: 40px; color: var(--md-on-surface-dim); }
 
 kbd { font-family: var(--font-ui); background: var(--md-surface-container-highest); border-radius: 6px; padding: 1px 7px; font-size: 12px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  .spinner, .spinner::before { animation: none; }
 }
 
 /* PDF pages grid */
@@ -1639,7 +1643,12 @@ html[dir='rtl'] :not(.kr-content, .kr-content *, kbd, .key-cap) { letter-spacing
 .src-card { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: 10px; }
 .src-card:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 .src-cover { aspect-ratio: 2 / 3; width: 100%; border-radius: 8px; overflow: hidden; display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0,0,0,.3); position: relative; }
-.src-cover.loading::after{ content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.18) 50%, transparent 70%); background-size: 250% 100%; animation: kr-shimmer 1.3s linear infinite; pointer-events: none; }
+.src-cover.loading::after{ content: ''; position: absolute; inset-block: 0; left: 0; width: 350%; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.18) 50%, transparent 70%); background-size: 71.4286% 100%; animation: kr-sheen 1.3s linear infinite; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .src-cover.loading::after { animation: none; } }
+/* (A light going over a box that waits: on a layer 3½ times as wide, with a gradient 2½ times as wide on it, over and over. It goes back by one whole gradient, which nobody sees, and so has room for its way. The box hides what is beside it.) */
+@keyframes kr-sheen { from { transform: translateX(-51.4286%); } 47.999% { transform: none; } 48% { transform: translateX(-71.4286%); } to { transform: translateX(-15.7143%); } }
+/* (A piece going along a waiting line, as far as --along says in widths of its own; the other way in a page from right to left.) */
+@keyframes kr-along { from { transform: translateX(0%); } to { transform: translateX(var(--along)); } }
 @keyframes kr-shimmer { from { background-position: 120% 0; } to { background-position: -130% 0; } }
 
 .src-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }

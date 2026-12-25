@@ -3,6 +3,7 @@
 // words it knows. When it is not certain that something is a part, it keeps its own row: two rows for one chapter are a
 // nuisance, one row for two chapters hides one of them.
 import { fold } from '../util/arNorm';
+import { chapterAt } from './chapterAddress';
 import { bonus, BONUS, parseChapterNumbers, parseName, prologue, toDouble, type ChapterNumbering } from './chapterNumber';
 import type { EngineChapter } from './engine';
 import { langMatch, langTag, UNKNOWN } from './lang';
@@ -13,7 +14,7 @@ import { readTitle, saysOneshot } from './titles';
 import type { ChapterKey, ChapterRow, EditionId, Lang, Release, Work } from './types';
 
 /** One source's list for the work (or one edition of it, or one part that is an entry of its own there). */
-export interface SourceList { sourceId: string; lang?: Lang; edition?: EditionId; /** Which part of the work it is. */ part?: number; /** The manga's name there: taken out of the chapters' names. */ title?: string; /** What is known of everything it has (releaseMarks.ts `sourceMarks`). */ marks?: readonly Mark[]; chapters: readonly EngineChapter[] }
+export interface SourceList { sourceId: string; /** Its address of the work. */ url?: string; lang?: Lang; edition?: EditionId; /** Which part of the work it is. */ part?: number; /** The manga's name there: taken out of the chapters' names. */ title?: string; /** What is known of everything it has (releaseMarks.ts `sourceMarks`). */ marks?: readonly Mark[]; /** It may be another work's (samePlace.ts): its address there, and `only` which chapters, when not all. */ doubt?: { of: string; only?: readonly string[] }; chapters: readonly EngineChapter[] }
 /** Which chapters each volume holds, as a catalogue knows it ('none' for those in no volume yet). */
 export type Outline = { volume: string; chapters: string[] }[];
 export interface ChaptersIn {
@@ -26,6 +27,8 @@ export interface ChaptersIn {
   oneshot?: boolean;
   /** Languages in which a chapter's name is preferred. */
   languages?: readonly Lang[];
+  /** The language the work first came out in: what is in it is raw (raw.ts). */
+  origin?: Lang;
   /** Show the outline's chapters nobody offers too. */
   skeleton?: boolean;
   /** The parts it came out in, as a catalogue lists them (partPlace.ts `partsKnown`). */
@@ -34,7 +37,7 @@ export interface ChaptersIn {
 declare module './types' { interface ChapterRow { /** Of a list that counts another way and could not be laid beside the others: it stands after them, on its own. */ apart?: true } }
 /** What a work's card says of that. (A card made of sources alone calls everything a manga: that says nothing.) */
 export const oneshot = (w: Pick<Work, 'format' | 'ids'>): boolean | undefined => (w.format === 'oneshot' ? true : w.ids.al || w.ids.md?.length || w.ids.mb ? false : undefined);
-export interface ChapterTable { /** In reading order. */ rows: ChapterRow[]; /** Extensions known to show a group's uploads without its name (releases.ts Mirrors): their own are one with that group's here already. */ same?: ReadonlyMap<string, string>; /** Whole volumes offered as one, in order. */ volumes: ChapterRow[]; resets: boolean; /** Its rows are parts, each a book of its own: how many there are. */ parts?: number }
+export interface ChapterTable { /** In reading order. */ rows: ChapterRow[]; /** Extensions known to show a group's uploads without its name (releases.ts Mirrors): their own are one with that group's here already. */ same?: ReadonlyMap<string, string>; /** Whole volumes offered as one, in order. */ volumes: ChapterRow[]; resets: boolean; /** Its rows are parts, each a book of its own: how many there are. */ parts?: number; /** What the catalogues count: nobody has given a chapter yet (knownRows.ts). */ guess?: true }
 
 
 /* ---------- the words of other languages ---------- */
@@ -180,7 +183,7 @@ const INTO_TITLE = new RegExp(`(\\d) ?(?=(?:${BONUS})(?![\\p{L}\\p{M}])\\s*[^\\s
 const NUMBER_BEFORE = new RegExp(`(?<!\\d|\\d\\.)(\\d+) ?(?:${BONUS})(?![\\p{L}\\p{M}])`, 'u');
 
 type Steps<T> = Generator<void, T>;
-function* readList(list: SourceList): Steps<Read[]> {
+function* readList(list: SourceList, origin?: Lang): Steps<Read[]> {
   const title = list.title ?? '', folded = fold(readTitle(title).base); const chapters = list.chapters; const facts: NameFacts[] = [];
   for (const c of chapters) { facts.push(factsOf(c, title, folded)); if (!(facts.length & 7)) yield; }
   const makers = chapters.map((c) => makersOf(c.scanlator)), given = chapters.map((c) => (typeof c.number === 'number' && c.number > -1 ? c.number : null));
@@ -228,7 +231,7 @@ function* readList(list: SourceList): Steps<Read[]> {
   const byLang = new Map<string, number[]>(); for (const i of order) { const g = byLang.get(langs[i]); if (g) g.push(i); else byLang.set(langs[i], [i]); }
   for (const idx of byLang.values()) { parseChapterNumbers('', idx.map((i) => ({ name: names[i], number: given[i] ?? undefined, volume: vols[i] }))).forEach((r, k) => { read[idx[k]] = r; }); yield; }
 
-  const ids = new Map<string, number>(); for (const c of chapters) for (const u of c.url.match(UUID)?.slice(-1) ?? []) ids.set(u.toLowerCase(), (ids.get(u.toLowerCase()) ?? 0) + 1);
+  const ids = new Map<string, number>(); for (const c of chapters) for (const u of chapterAt(c.url).url.match(UUID)?.slice(-1) ?? []) ids.set(u.toLowerCase(), (ids.get(u.toLowerCase()) ?? 0) + 1);
   // «Side Story 3» counts its own: not chapter 3 when there is one, when there are more of its kind, nor when it is far
   // from the others.
   const counted = names.map((n) => { const s = n.replace(BOOK, ' ').replace(/ ?(?::| [-–]) .*$/, '').replace(/[\s:.-]+$/, '').trim(); const m = COUNTED.exec(s); return m && !/\d/.test(s.slice(0, m.index)) ? { word: m[1], slug: slugOf(s) } : null; });
@@ -239,14 +242,14 @@ function* readList(list: SourceList): Steps<Read[]> {
   points.forEach((p, i) => { if (p) tens.set(`${langs[i]}|${p[0]}`, (tens.get(`${langs[i]}|${p[0]}`) ?? new Set()).add(p[1])); });
   yield;
 
-  const out: Read[] = [], here = `${list.sourceId}|${list.title ?? ''}|${list.edition ?? ''}|`, words = new Map<string, string>(); const once = (x: string): string => words.get(x) ?? (words.set(x, x), x);
+  const doubt = list.doubt, odd = new Set(doubt?.only); const out: Read[] = [], here = `${list.sourceId}|${list.title ?? ''}|${list.edition ?? ''}|`, words = new Map<string, string>(); const once = (x: string): string => words.get(x) ?? (words.set(x, x), x);
   for (let i = 0; i < chapters.length; i++) {
     if (!(i & 31)) yield;
     const c = chapters[i], r = read[i], name = names[i], lang = langs[i], groups = makers[i].groups, marked = facts[i].edition;
     const edition = list.edition && list.edition !== 'main' ? list.edition : marked === 'colour' || marked === 'fan-colour' ? marked : 'main';
-    const uuid = c.url.match(UUID)?.slice(-1)[0]?.toLowerCase(); const own = facts[i].own?.replace(second[i] ? new RegExp(`^${second[i]}[\\s:.–-]*`) : /^$/, '') || undefined, access = makers[i].gone ? 'gone' : c.access ?? 'open';
-    const marks = [...new Set([...facts[i].marks, ...makers[i].marks, ...(list.marks ?? NONE)])];
-    const release: Release = { id: `${list.sourceId}|${c.url}`, lang, groups, edition, access, places: [{ sourceId: list.sourceId, url: c.url, access }], covers: 'whole',
+    const uuid = chapterAt(c.url).url.match(UUID)?.slice(-1)[0]?.toLowerCase(); const own = facts[i].own?.replace(second[i] ? new RegExp(`^${second[i]}[\\s:.–-]*`) : /^$/, '') || undefined, access = makers[i].gone ? 'gone' : c.access ?? 'open';
+    const marks = [...new Set([...facts[i].marks, ...makers[i].marks, ...(list.marks ?? NONE), ...(origin && langMatch(lang, origin) > 0 ? ['raw' as const] : NONE)])];
+    const release: Release = { id: `${list.sourceId}|${c.url}`, lang, groups, edition, access, places: [{ sourceId: list.sourceId, url: c.url, access, ...(c.note ? { note: c.note } : {}), ...(doubt && (!doubt.only || odd.has(c.url)) ? { doubt: doubt.of } : {}) }], covers: 'whole',
       ...(c.pages ? { pages: c.pages } : {}), ...(c.at ? { at: c.at } : {}), ...(version[i] && version[i]! > 1 ? { version: version[i] } : {}), ...(own ? { title: own } : {}), ...(uuid && ids.get(uuid) === 1 ? { upstream: uuid } : {}),
       ...(marks.length ? { marks } : {}), ...(makers[i].uploader ? { uploader: makers[i].uploader } : {}) };
     const bare = slugOf(name.replace(BOOK, ' ').replace(/\bch\. ?\d+(?:\.\d+)?[a-z]?/g, ' ').replace(ONE_SHOT, 'oneshot'));
@@ -329,7 +332,7 @@ function* build(o: ChaptersIn): Steps<ChapterTable> {
   // (In whatever order the sources answered, the same table.)
   const by = (a: string | undefined, b: string | undefined): number => ((a ?? '') < (b ?? '') ? -1 : (a ?? '') > (b ?? '') ? 1 : 0);
   const given = [...o.lists].sort((a, b) => b.chapters.length - a.chapters.length || by(a.sourceId, b.sourceId) || by(a.edition, b.edition) || by(a.lang, b.lang) || by(a.title, b.title) || by(a.chapters[0]?.url, b.chapters[0]?.url));
-  const reads: Read[] = [], perList: { list: SourceList; reads: Read[] }[] = []; for (const l of given) { const own = yield* readList(l); perList.push({ list: l, reads: own }); for (const r of own) reads.push(r); yield; }
+  const reads: Read[] = [], perList: { list: SourceList; reads: Read[] }[] = []; for (const l of given) { const own = yield* readList(l, o.origin); perList.push({ list: l, reads: own }); for (const r of own) reads.push(r); yield; }
   /* ---- entries that are one part of the work each: at its number, and the whole book beside them ---- */
   const placed = placeParts(perList.map((x) => ({ source: x.list.sourceId, ...(x.list.part ? { part: x.list.part } : {}), ...(x.list.title ? { title: x.list.title } : {}), groups: [...groupBy(x.reads, (r) => r.list).values()] })), o.parts), parted = placed.top > 0 && !placed.seasons;
   let outline = (o.outline ?? []).map((v) => ({ volume: normVol(v.volume), chapters: v.chapters }));

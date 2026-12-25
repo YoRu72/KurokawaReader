@@ -118,7 +118,9 @@ export class MoveList {
 /** `move`: the new source in place of the old ones (`from`: only of these; none given: all of them). `copy`: beside them. */
 export interface MoveHow { how: 'move' | 'copy'; from?: readonly string[]; parts: Omit<MoveParts, 'dropDownloads'> & { dropDownloads?: boolean } }
 /** What changes on the work's own card. Its marks are of chapters, not of sources, so they hold there as they are. */
-export function moved(e: LibraryEntry, to: SourceRef, h: MoveHow): LibraryChange {
+export function moved(e: LibraryEntry, place: SourceRef, h: MoveHow): LibraryChange {
+  // (He has seen it and said so: whatever its page tells, it is his place of the work from now on.)
+  const { sure: _, ...at } = place, to: SourceRef = { ...at, linkedBy: place.linkedBy === 'id' ? 'id' : 'user' };
   const same = (r: SourceRef): boolean => r.sourceId === to.sourceId && r.url === to.url; const rest = e.work.sourceRefs.filter((r) => !same(r) && (h.how === 'copy' || (!!h.from && !h.from.includes(r.sourceId))));
   // (The place he stopped at names a release of the old source: the chapter stays, the release is looked for anew.)
   const last = e.last && h.how === 'move' && !rest.some((r) => r.sourceId === e.last!.releaseId.split('|', 1)[0]) ? { ...e.last, releaseId: '' } : undefined;

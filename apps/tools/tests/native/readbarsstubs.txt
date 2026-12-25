@@ -1,0 +1,66 @@
+// An Android phone small enough to run KtReadBars.java on (tests/native/readbars.sh splits this file at the «//// path»
+// lines): the signatures it uses, and behind them what of the window matters to it (android/Phone.java). Android 8 to 10
+// as AOSP has them: the insets of a window laid out stable keep the bars' full height, shown or hidden (DisplayPolicy,
+// PhoneWindowManager: applyStableConstraints), and what stands on the screen is told to setOnSystemUiVisibilityChange-
+// Listener, which a swipe that brings the bars for a moment does not call. From 11 the insets say it themselves.
+//// android/Phone.java
+package android; import android.view.*; import java.util.*;
+/** The phone's bars and its clock. `asks`: what the window wants hidden (6: both), `stands`: what is hidden on the screen;
+ *  `deaf`: a system that never does as it is asked. */
+public class Phone {
+  public static int asks, stands, hides; public static boolean deaf; public static long now; public static View web; static final TreeMap<Long, List<Runnable>> due = new TreeMap<>();
+  public static void at(long ms, Runnable r) { due.computeIfAbsent(now + ms, (k) -> new ArrayList<>()).add(r); }
+  public static void pass(long ms) { long to = now + ms; while (!due.isEmpty() && due.firstKey() <= to) { now = Math.max(now, due.firstKey()); for (Runnable r : due.pollFirstEntry().getValue()) r.run(); } now = to; }
+  /** A window asks; the screen follows a moment later. */
+  public static void ask(int flags) { if (flags != 0) hides++; asks = flags; at(30, () -> { if (!deaf) system(asks); }); }
+  /** The screen's bars change, whoever wanted it. */
+  public static void system(int hidden) { if (hidden == stands) return; stands = hidden; if (android.os.Build.VERSION.SDK_INT < 30) { if (web.told != null) web.told.onSystemUiVisibilityChange(hidden); } laid(); }
+  public static void laid() { for (ViewTreeObserver.OnGlobalLayoutListener l : web.tree.all) l.onGlobalLayout(); }
+  public static void fresh(int sdk) { android.os.Build.VERSION.SDK_INT = sdk; asks = stands = hides = 0; deaf = false; now = 1000; due.clear(); web = new View(); web.parent = new View(); }
+}
+//// android/os/Build.java
+package android.os; public class Build { public static class VERSION { public static int SDK_INT = 34; } }
+//// android/os/SystemClock.java
+package android.os; public class SystemClock { public static long uptimeMillis() { return android.Phone.now; } }
+//// android/graphics/Color.java
+package android.graphics; public class Color { public static final int TRANSPARENT = 0; }
+//// android/util/DisplayMetrics.java
+package android.util; public class DisplayMetrics { public float density = 2; }
+//// android/content/res/Resources.java
+package android.content.res; public class Resources { public android.util.DisplayMetrics getDisplayMetrics() { return new android.util.DisplayMetrics(); } }
+//// android/view/ViewParent.java
+package android.view; public interface ViewParent {}
+//// android/view/ViewTreeObserver.java
+package android.view; public class ViewTreeObserver { public interface OnGlobalLayoutListener { void onGlobalLayout(); } public java.util.List<OnGlobalLayoutListener> all = new java.util.ArrayList<>(); public void addOnGlobalLayoutListener(OnGlobalLayoutListener l) { all.add(l); } }
+//// android/view/View.java
+package android.view; public class View implements ViewParent { public static final int SYSTEM_UI_FLAG_HIDE_NAVIGATION = 2, SYSTEM_UI_FLAG_FULLSCREEN = 4;
+  public interface OnSystemUiVisibilityChangeListener { void onSystemUiVisibilityChange(int visibility); } public OnSystemUiVisibilityChangeListener told; public View parent; public ViewTreeObserver tree = new ViewTreeObserver();
+  public void setOnSystemUiVisibilityChangeListener(OnSystemUiVisibilityChangeListener l) { told = l; } public int getWindowSystemUiVisibility() { return android.Phone.asks; }
+  public boolean post(Runnable r) { return postDelayed(r, 0); } public boolean postDelayed(Runnable r, long ms) { android.Phone.at(ms, r); return true; } public ViewTreeObserver getViewTreeObserver() { return tree; } public ViewParent getParent() { return parent; }
+  public void setPadding(int l, int t, int r, int b) {} public void getLocationInWindow(int[] at) { at[0] = at[1] = 0; } public android.content.res.Resources getResources() { return new android.content.res.Resources(); } public int getWidth() { return 824; } public int getHeight() { return 1830; } }
+//// android/view/WindowManager.java
+package android.view; public class WindowManager { public static class LayoutParams { public static final int LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES = 1; public int layoutInDisplayCutoutMode; } }
+//// android/view/Window.java
+package android.view; public class Window { final View decor = new View(); final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(); public View getDecorView() { return decor; } public WindowManager.LayoutParams getAttributes() { return lp; } public void setAttributes(WindowManager.LayoutParams p) {}
+  public int getStatusBarColor() { return 1; } public int getNavigationBarColor() { return 1; } public void setStatusBarColor(int c) {} public void setNavigationBarColor(int c) {} public boolean isStatusBarContrastEnforced() { return false; } public boolean isNavigationBarContrastEnforced() { return false; } public void setStatusBarContrastEnforced(boolean b) {} public void setNavigationBarContrastEnforced(boolean b) {} }
+//// android/app/Activity.java
+package android.app; public class Activity { final android.view.Window w = new android.view.Window(); public android.view.Window getWindow() { return w; } }
+//// androidx/core/graphics/Insets.java
+package androidx.core.graphics; public class Insets { public final int left, top, right, bottom; public static final Insets NONE = new Insets(0, 0, 0, 0); Insets(int l, int t, int r, int b) { left = l; top = t; right = r; bottom = b; } public static Insets of(int l, int t, int r, int b) { return new Insets(l, t, r, b); }
+  public static Insets max(Insets a, Insets b) { return of(Math.max(a.left, b.left), Math.max(a.top, b.top), Math.max(a.right, b.right), Math.max(a.bottom, b.bottom)); } @Override public boolean equals(Object o) { Insets i = (Insets) o; return i.left == left && i.top == top && i.right == right && i.bottom == bottom; } @Override public int hashCode() { return top; } }
+//// androidx/core/view/WindowInsetsCompat.java
+package androidx.core.view; import android.Phone; import androidx.core.graphics.Insets; public class WindowInsetsCompat { public static class Type { public static int systemBars() { return 1; } public static int displayCutout() { return 2; } public static int ime() { return 4; } }
+  public Insets getInsetsIgnoringVisibility(int t) { return t == 1 ? Insets.of(0, 72, 0, 96) : t == 2 ? Insets.of(0, 60, 0, 0) : Insets.NONE; }
+  public Insets getInsets(int t) { if (t != 1) return Insets.NONE; boolean all = android.os.Build.VERSION.SDK_INT < 30; return Insets.of(0, all || (Phone.stands & 4) == 0 ? 72 : 0, 0, all || (Phone.stands & 2) == 0 ? 96 : 0); }
+  public static class Builder { public Builder(WindowInsetsCompat i) {} public Builder setInsets(int t, Insets i) { return this; } public WindowInsetsCompat build() { return new WindowInsetsCompat(); } } }
+//// androidx/core/view/OnApplyWindowInsetsListener.java
+package androidx.core.view; public interface OnApplyWindowInsetsListener { WindowInsetsCompat onApplyWindowInsets(android.view.View v, WindowInsetsCompat i); }
+//// androidx/core/view/ViewCompat.java
+package androidx.core.view; public class ViewCompat { public static WindowInsetsCompat getRootWindowInsets(android.view.View v) { return new WindowInsetsCompat(); } public static void setOnApplyWindowInsetsListener(android.view.View v, OnApplyWindowInsetsListener l) {} }
+//// androidx/core/view/WindowCompat.java
+package androidx.core.view; public class WindowCompat { public static void setDecorFitsSystemWindows(android.view.Window w, boolean fits) { android.Phone.at(16, android.Phone::laid); } public static WindowInsetsControllerCompat getInsetsController(android.view.Window w, android.view.View v) { return new WindowInsetsControllerCompat(); } }
+//// androidx/core/view/WindowInsetsControllerCompat.java
+package androidx.core.view; public class WindowInsetsControllerCompat { public static final int BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE = 2; public void show(int t) { android.Phone.ask(0); } public void hide(int t) { android.Phone.ask(6); } public void setSystemBarsBehavior(int b) {}
+  public boolean isAppearanceLightStatusBars() { return false; } public boolean isAppearanceLightNavigationBars() { return false; } public void setAppearanceLightStatusBars(boolean b) {} public void setAppearanceLightNavigationBars(boolean b) {} }
+//// com/getcapacitor/JSObject.java
+package com.getcapacitor; public class JSObject { public final java.util.Map<String, Object> all = new java.util.LinkedHashMap<>(); public JSObject put(String k, Object v) { all.put(k, v); return this; } @Override public String toString() { return all.toString(); } }

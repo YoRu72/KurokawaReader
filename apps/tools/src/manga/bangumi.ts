@@ -3,7 +3,7 @@
 // series and its first volumes; a long series takes a few more, one after the other. (Texts and data there are readers'
 // work, given under CC BY-SA: named in the licences.)
 import type { Net } from '../anilist';
-import { kept, makeCatalogue, queueOf } from './catalogue';
+import { askedOnce, kept, makeCatalogue, queueOf } from './catalogue';
 import { dayOf, marked } from './facts';
 import { guessLang } from './lang';
 import { byName, byNumber, homeMakers, homeTitle, homeTitles, nameKeysOf, sameMaker, tieOf, type Alone, type Known } from './moreTie';
@@ -58,16 +58,10 @@ export function bgPick(l: readonly BgEntry[], k: Known, numbers: readonly number
 const volumesOf = (l: readonly BgEntry[], x: BgEntry): BgFound['books'] => { const out = new Map<string, BgEntry & { v: string }>(), at = l.map((e) => (e.id === x.id || e.series || !e.book ? null : volumeIn(e.name, x.name))), first = at.some((a) => a?.roman && a.v === '1'); for (const [i, e] of l.entries()) { const a = at[i]; if (!a || (a.roman && !first)) continue; const { v } = a; if ((x.volumes && Number(v) > x.volumes + 1) || (e.makers.length && x.makers.length && !e.makers.some((a) => x.makers.some((b) => sameMaker(a, b))))) continue; const had = out.get(v); if (!had || (!had.sold && e.sold) || (had.sold && e.sold && e.sold < had.sold)) out.set(v, { ...e, text: undefined, tags: [], also: [], v }); } return [...out.values()]; };
 
 const search = async (word: string, page: number, net?: Net): Promise<{ l: BgEntry[]; n: number }> => { const r = await bangumi.get<{ data?: Raw[] | null; total?: number }>('/v0/search/subjects', [['limit', PAGE], ['offset', page * PAGE]], net, undefined, { keyword: word, filter: { type: [1] } }); return { l: (r?.data ?? []).map(bgSmall).filter((x): x is BgEntry => !!x), n: r?.data?.length ?? 0 }; };
-/** (Two who want it at once — the page and its row of covers — are one question; it is given up when both have gone.) */
-const asking = new Map<string, { p: Promise<BgFound>; stop: AbortController; n: number }>();
-function joined(key: string, signal: AbortSignal | undefined, run: (signal: AbortSignal) => Promise<BgFound>): Promise<BgFound> {
-  let a = asking.get(key); if (!a) { const stop = new AbortController(), mine = { stop, n: 0, p: run(stop.signal).finally(() => { if (asking.get(key) === mine) asking.delete(key); }) }; asking.set(key, (a = mine)); }
-  const at = a; at.n++; signal?.addEventListener('abort', () => { if (!--at.n) { at.stop.abort(); if (asking.get(key) === at) asking.delete(key); } }, { once: true }); return at.p;
-}
 /** `numbers`: known only sometimes, and only then it is found though its maker's name is not known as it is written there. */
 export function bgOf(k: Known, numbers: readonly number[], net?: Net): Promise<BgFound> {
   const words = homeTitles(k).slice(0, 2), key = `bg:s:${tieOf(k.w)[0]}`, maker = homeMakers(k)[0]?.replace(/\s+/g, ''); if (!words.length) return Promise.resolve({ x: null, books: [] });
-  return joined(key, net?.signal, (signal) => kept<BgFound>(key, k.w.status === 'finished' ? 30 : 10, async () => {
+  return askedOnce(key, net?.signal, (signal) => kept<BgFound>(key, k.w.status === 'finished' ? 30 : 10, async () => {
     // (The maker's name in the question brings the volumes of «MONSTER» before everything else that is called so.)
     const mine: Net = { ...net, signal }, all: BgEntry[] = []; let x: BgEntry | null = null, books: BgFound['books'] = [];
     for (const [at, w] of words.entries()) { const word = maker ? `${w} ${maker}` : w; if (x) break; for (let page = 0; page < PAGES; page++) {
@@ -76,7 +70,7 @@ export function bgOf(k: Known, numbers: readonly number[], net?: Net): Promise<B
       const most = x!.volumes ?? (k.w.status === 'finished' ? k.w.volumes : undefined); books = volumesOf(all, x!); if (n < PAGE || !x!.series || (most && books.length >= most) || (page > 0 && books.length === before)) break;
     } }
     return { x, books };
-  }));
+  }, { quiet: net?.quiet }));
 }
 
 /** Its words in the language they are in: readers there write Chinese, and copy the Japanese or Korean of the book. */

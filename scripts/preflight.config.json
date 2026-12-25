@@ -34,6 +34,7 @@
       "default": 300,
       "filesbatch.cjs": 480,
       "filesqueue.cjs": 480,
+      "mangastore.cjs": 480,
       "hunt.cjs": 480,
       "scene.cjs": 720,
       "gesturewalk.cjs": 1800,

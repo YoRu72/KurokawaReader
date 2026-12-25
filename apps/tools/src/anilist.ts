@@ -84,7 +84,7 @@ export const retryAfterOf = (e: unknown): number | undefined => (e as { retryAft
  *  holding requests (a 429), fail at once (kind «busy», limited) instead of waiting — the screen has something else to
  *  show (a kept list, the mirror); `onWait`: told when the request waits in the queue, whatever for (seconds; 0 once it goes on) — the
  *  screens show a quiet «Updating…», never a countdown; `prio`: 0 the user's own action, 1 a screen, 2 background. */
-export interface Net { signal?: AbortSignal; onWait?: (secs: number) => void; quick?: boolean; prio?: number; /** Tries at most (a list entry's save: one — refused, it is kept and sent later). */ tries?: number }
+export interface Net { signal?: AbortSignal; onWait?: (secs: number) => void; quick?: boolean; prio?: number; /** Tries at most (a list entry's save: one — refused, it is kept and sent later). */ tries?: number; /** Asked for something read in private: nothing of the answer is written down (manga/catalogue.ts kept). */ quiet?: () => boolean }
 /** Why a request failed, in a word the screens say in plain language (none: the catalogue's own message is shown). */
 export type FaultKind = 'offline' | 'timeout' | 'cut' | 'busy' | 'server' | 'bad' | 'cancelled' | 'auth';
 export const faultKind = (e: unknown): FaultKind | undefined => (e as { kind?: FaultKind })?.kind;
@@ -466,7 +466,7 @@ async function pageOf(id: number, net?: HybridNet, fresh = false): Promise<Anime
   const mal = kept?.v.idMal ?? mirror.malIdOf(id);
   try {
     // (A kept copy, even an old one, is better than the mirror's: AniList is asked without waiting, the copy shown when it cannot answer.)
-    const a = kept ? withEntry(await from(id, { ...net, quick: true }), asked) : await hybrid({ al: async (n) => withEntry(await from(id, n), asked), mi: mal ? (sig) => mirror.media(mal, sig).then((m) => ({ ...m, id })) : null, merge: (x, m) => mirror.fill(x, m ?? undefined), net });
+    const a = kept ? withEntry(await from(id, { ...net, quick: true }), asked) : await hybrid({ al: async (n) => withEntry(await from(id, n), asked), /* (The mirror knows nothing of his list: like a copy, what he changes on it is put on the entry AniList has.) */ mi: mal ? (sig) => mirror.media(mal, sig).then((m) => ({ ...m, id, kept: 0 })) : null, merge: (x, m) => mirror.fill(x, m ?? undefined), net });
     if (!a.mirror) keepMedia(a); return withKept(a);
   } catch (e) { if (kept && faultKind(e) !== 'cancelled' && (fallsBack(e) || faultKind(e) === 'offline')) return kept.v; throw e; }
 }

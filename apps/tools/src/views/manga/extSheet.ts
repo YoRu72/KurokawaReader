@@ -94,7 +94,7 @@ function prefRow(id: string, p: EnginePref, server: boolean): HTMLElement {
 export function orderSheet(pinned: readonly Extension[]): void {
   styles(); const sh = openSheet(t('mangaExtPinned'), t('close')); sh.el.classList.add('mx-sheet', 'mx-order'); let list = [...pinned];
   const ro = reorderList({ listClass: 'mx-ro', rowClass: 'mx-ro-row', moveLabel: (n) => t('homeRowMove', { name: iso(n) }), move: (key, to) => { const from = list.findIndex((e) => e.pkg === key); const [x] = list.splice(from, 1); list.splice(to, 0, x); setMangaPrefs({ sources: orderPins(mangaPrefs().sources, list) }); draw(); } });
-  const draw = (): void => { ro.set(list.map((e) => ({ key: e.pkg, label: e.name, body: [face(e.name, e.icon), h('span', { class: 'mx-main' }, h('b', { dir: 'auto' }, e.name), h('small', null, langsText(e.langs)))], tail: [iconButton('close', t('remove'), () => { setMangaPrefs({ sources: setPinned(mangaPrefs().sources, e, false) }); list = list.filter((x) => x !== e); if (list.length) draw(); else sh.close(); })] }))); };
+  const draw = (): void => { ro.set(list.map((e) => ({ key: e.pkg, label: e.name, body: [face(e.name, e), h('span', { class: 'mx-main' }, h('b', { dir: 'auto' }, e.name), h('small', null, langsText(e.langs)))], tail: [iconButton('close', t('remove'), () => { setMangaPrefs({ sources: setPinned(mangaPrefs().sources, e, false) }); list = list.filter((x) => x !== e); if (list.length) draw(); else sh.close(); })] }))); };
   draw(); sh.body.append(h('p', { class: 'mx-hint' }, t('mangaExtPinHint')), ro.el);
 }
 /** The extension with this package, as it is now. */

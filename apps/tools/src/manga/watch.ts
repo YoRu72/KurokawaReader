@@ -7,8 +7,10 @@ import type { EngineSource } from './engine';
 import type { WorkInfo } from './known';
 import { langMatch, langTag, UNKNOWN } from './lang';
 import { inParts } from './partPlace';
+import { oneGiven, placeKey, speaksFor, type Ground } from './samePlace';
 import type { ChapterRow, Lang, LibraryEntry, SourceRef, Work } from './types';
 import type { Wish } from './updates';
+import { setsOf } from './workStore';
 
 export const DAY = 864e5, HOUR = 36e5;
 /** Every number of a round, in one place. (Most are first guesses, to be tuned here and nowhere else.) */
@@ -49,11 +51,20 @@ export function groupOf(c: Candidate, now: number): Group {
   return !c.info.unread && c.entry?.last && now - c.entry.last.at < HOW.hot * DAY ? 'hot' : 'runs';
 }
 
+/** Which of its places stands for a work none of whose places is proven (samePlace.ts): that of the extension he chose for it or
+ *  reads it in, else the one furthest along, else the first. One that cannot be asked (`able`), or has not answered for long, stands
+ *  for nothing while there is another. */
+export function groundOf(c: Pick<Candidate, 'work' | 'entry'> & { info: WorkInfo & { odd?: string[] } }, able: (id: string) => boolean = () => true): Ground {
+  const odd = c.info.odd ?? [], from = c.info.from ?? {}; let by: string | undefined, read = false; return { odd, by: () => {
+    if (read) return by; read = true; const all = c.work.sourceRefs.filter((r) => !odd.includes(placeKey(r))), up = all.filter((r) => able(r.sourceId) && (from[r.sourceId]?.fails ?? 0) < 3), of = up.length ? up : all, s = setsOf(c.work);
+    const his = [s.hand, s.home?.source, c.entry?.last?.releaseId.split('|', 1)[0]].flatMap((id) => of.find((r) => r.sourceId === id) ?? [])[0], top = (r: SourceRef): number => from[r.sourceId]?.top ?? -1; const r = his ?? of.reduce<SourceRef | undefined>((a, b) => (a && top(a) >= top(b) ? a : b), undefined); return (by = r && placeKey(r)); } };
+}
 /** Its places from the best to the last: in its language, the one it is read from, those furthest along, the one that has
- *  it first; one never asked comes after one that did well. Those that rest, are switched off or cannot run are not there. */
+ *  it first; one never asked comes after one that did well. Those that rest, are switched off or cannot run are not there,
+ *  nor one that may have another work of the same name while there is a better one. */
 export function placesOf(c: Pick<Candidate, 'work' | 'entry' | 'info'>, langs: readonly Lang[], o: Asking): { ref: SourceRef; score: number }[] {
   const from = c.info.from ?? {}; const best = Math.max(0, ...Object.values(from).map((f) => f.top ?? 0)), first = Math.min(...Object.values(from).map((f) => f.lag ?? Infinity)); const last = c.entry?.last?.releaseId.split('|', 1)[0]; const rank = new Map((o.order ?? []).map((id, i) => [id, i]));
-  const seen = new Set<string>(); const list = c.work.sourceRefs.filter((r) => { const k = `${r.sourceId}|${r.url}`; const s = o.sources.get(r.sourceId); if (seen.has(k) || !s?.supported || o.off?.includes(r.sourceId) || (o.rests?.[r.sourceId] ?? 0) > o.now) return false; seen.add(k); return true; });
+  const seen = new Set<string>(), g = oneGiven(c.work) ? {} : groundOf(c, (id) => !!o.sources.get(id)?.supported && !o.off?.includes(id)); const list = c.work.sourceRefs.filter((r) => { const k = `${r.sourceId}|${r.url}`; const s = o.sources.get(r.sourceId); if (seen.has(k) || !s?.supported || o.off?.includes(r.sourceId) || (o.rests?.[r.sourceId] ?? 0) > o.now || (r.sure === false && speaksFor(c.work, r, g) === 'no')) return false; seen.add(k); return true; });
   const speaks = (r: SourceRef): boolean => { const l = o.sources.get(r.sourceId)!.lang; return l === 'all' || l === 'multi' || l === '' || langs.some((x) => langMatch(l, x) > 0); };
   const own = list.filter(speaks); const slow = (f: NonNullable<WorkInfo['from']>[string]): boolean => f.lag !== undefined && f.lag - first > HOW.slower;
   const score = (r: SourceRef): number => { const f = from[r.sourceId]; return (r.sourceId === last && !(f && slow(f)) ? 8 : 0) + (f ? (f.n ? 2 : -4) + (best && f.top === best ? 3 : 0) - (slow(f) ? 4 : 0) - Math.min(6, 2 * (f.fails ?? 0)) : 4) + (r.edition === 'main' ? 1 : 0) + (c.info.bell === 'official' && press(o.sources.get(r.sourceId)) ? 9 : 0); };

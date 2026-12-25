@@ -250,8 +250,8 @@ function drawLib(body: HTMLElement, c: Ctx): void {
     const tb = fv.thumb ? thumb(v) : null;
     if (tb) { if (fv.length && v.duration) tb.append(h('i', { class: 'video-dur' }, dur(v.duration))); if (fv.progress && f > 0) tb.append(h('i', { class: 'video-prog', style: { width: `${f * 100}%` } })); }
     const badges = h('span', { class: 'vl-badges' }, ...(pr.newLabel && L.isNew(v, m, mk[v.path], pr.newDays) ? [h('i', { class: 'vl-new' }, t('vlNew'))] : []), ...(pin ? [h('i', { class: 'vl-pin' }, icon('pin'))] : []));
-    const res = h('span', null, fv.res ? resName(v.width, v.height) : ''); const subs = h('span', { class: 'vl-subs' });
-    const facts = h('small', { class: 'src' }, ...[fv.ext ? L.extOf(v.name).toUpperCase() : '', fv.size ? formatBytes(v.size) : '', fv.date ? new Date(v.mtime).toLocaleDateString() : '', !fv.thumb && fv.length && v.duration ? dur(v.duration) : '', m?.watched ? t('videosWatched') : f > 0 ? t('videosLeftAt', { t: dur(m!.pos * 1000) }) : ''].filter(Boolean).map((x) => h('span', null, x)));
+    const res = h('span', { class: 'vf' }, fv.res ? resName(v.width, v.height) : ''); const subs = h('span', { class: 'vl-subs' });
+    const facts = h('small', { class: 'src' }, ...[fv.ext ? L.extOf(v.name).toUpperCase() : '', fv.size ? formatBytes(v.size) : '', fv.date ? new Date(v.mtime).toLocaleDateString() : '', !fv.thumb && fv.length && v.duration ? dur(v.duration) : '', m?.watched ? t('videosWatched') : f > 0 ? t('videosLeftAt', { t: dur(m!.pos * 1000) }) : ''].filter(Boolean).map((x) => h('span', { class: 'vf' }, x)));
     if (fv.res && res.textContent) facts.prepend(res);
     if (fv.subs || fv.fps) {
       if (fv.subs) void dirNames(L.dirKey(v)).then((names) => { const ext = L.subsFor(v.name, L.subsIndex(names)); if (ext.length) subs.prepend(...ext.map((x) => h('i', { class: 'vl-chip ext', title: t('vlSubsBeside') }, x))); });

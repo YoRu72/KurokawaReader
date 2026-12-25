@@ -129,7 +129,7 @@ const STATES = ['off', 'on', 'locked', 'kids\' profile'];
   const before = JSON.stringify([L(), M.continueReading({ all: true, limit: 999 }).map((x) => x.key ?? x.workKey), M.categories()]), stores = () => [...localStorage.m].filter(([k]) => /manga\.(lib|read|place|links)/.test(k)).map(([k, v]) => k + v).sort().join('\n'), kept = stores();
   let told = 0; const stop = M.onPolicyChange(() => told++); M.setAdult(false);
   ok('switched off: gone at once from the library, its count and its shelf\'s; a shelf that held nothing else is not there', !L().includes(hidden.key) && L().length < all.length && !L({ category: open.id }).includes(hidden.key) && L({ category: open.id }).length === 1 && M.categories().map((c) => c.name).join() === 'Harbor shelf,Third shelf', M.categories());
-  ok('… nothing in the stores was touched', stores() === kept); ok('… told once', told === 1, told); M.setMangaPrefs({ autoProgress: true }); M.setAdult(false); ok('… and not for what changes nothing', told === 1, told);
+  ok('… nothing in the stores was touched', stores() === kept); ok('… told once', told === 1, told); M.setMangaPrefs({ trackReading: true }); M.setAdult(false); ok('… and not for what changes nothing', told === 1, told);
   M.orderCategories([third.id, open.id]); M.setAdult(true); ok('… the shelves put in another order meanwhile: the hidden one keeps its place', M.categories().map((c) => c.name).join() === 'Kettle shelf,Third shelf,Harbor shelf', M.categories()); M.orderCategories([secret.id, open.id, third.id]);
   same('switched on again: everything is back as it was', JSON.stringify([L(), M.continueReading({ all: true, limit: 999 }).map((x) => x.key ?? x.workKey), M.categories()]), before); for (let i = 0; i < 6; i++) M.setAdult(i % 2 === 0); ok('… six more times', stores() === kept && (M.setAdult(true), JSON.stringify([L(), M.continueReading({ all: true, limit: 999 }).map((x) => x.key ?? x.workKey), M.categories()]) === before));
   told = 0; await M.Par.setParentPin('p1', '2468'); ok('parental controls set while it is on: told, and all is hidden', told === 1 && !M.adultOn() && !L().includes(hidden.key), told); M.Par.turnOff('p1'); ok('… taken off: the switch stands as he left it', told === 2 && M.adultOn()); M.P.setActive(profiles.kid); window.dispatchEvent(new Event('storage')); ok('another profile: its own choice', told === 3, told); enter('p1'); stop();
@@ -220,12 +220,15 @@ const RAW = {
   'facts.marked': FACTS_, 'bangumi.bgFacts': FACTS_, 'mediaarts.maFacts': FACTS_, 'wikidata.wdFacts': FACTS_, 'mangaupdates.muFacts': FACTS_, 'kitsu.ktFacts': FACTS_, 'moreVoices.filled': 'the work of the page that is open, with what its card had: the page asks mayShow',
   'moreVoices.moreCovers': 'covers for coversOf and coverSet.ts; asks mayShow through its own `mayAsk`', 'covers.fromMore': 'part of coversOf',
   'mangabaka.mbSearch': FACTS_, 'mangabaka.mbById': FACTS_, 'mangabaka.mbOf': FACTS_, 'mangadex.mdSearch': FACTS_, 'mangadex.mdById': FACTS_, 'mangadex.mdByIds': FACTS_, 'mangadex.mdOf': FACTS_,
-  'mangabaka.mbImages': 'covers for covers.ts coversOf', 'mangadex.mdCovers': 'covers for covers.ts coversOf', 'covers.fromMd': 'part of coversOf', 'covers.fromMb': 'part of coversOf', 'covers.mergeCovers': 'part of coversOf', 'covers.coverFor': 'picks from what coversOf gave',
+  'coverOf.bareWork': 'only the key and the name it was given, laid out as a work', 'mangabaka.mbImages': 'covers for covers.ts coversOf', 'mangadex.mdCovers': 'covers for covers.ts coversOf', 'covers.fromMd': 'part of coversOf', 'covers.fromMb': 'part of coversOf', 'covers.mergeCovers': 'part of coversOf', 'covers.coverFor': 'picks from what coversOf gave',
   'works.buildWorks': 'the cards of a pool: shown() is asked for what is drawn', 'works.WorkPool.out': 'as buildWorks', 'works.WorkPool.works': 'as buildWorks (without what is never shown)', 'works.WorkPool.get': 'as buildWorks', 'works.WorkPool.whole': 'as buildWorks: workLoad.ts asks it only to tell an open page that its work is gone', 'works.WorkPool.factsOf': FACTS_, 'works.WorkPool.add': 'the pool itself', 'works.WorkPool.link': 'the pool itself',
-  'library.fullWork': 'one work by its key: its page asks mayShow', 'library.libraryEntry': 'the entry of a work somebody already holds', 'library.addToLibrary': 'the entry of the work it was given', 'library.addCategory': 'the one just made', 'query.savedSearches': 'policy.ts savedNow asks it',
+  'feedLater.FeedPool.out': 'as WorkPool.out, for one work\'s own page: chapterFeed.ts asks for each', 'feedLater.FeedPool.get': 'as out', 'feedLater.FeedPool.factsOf': FACTS_, 'feedLater.FeedPool.said': FACTS_, 'works.WorkPool.said': FACTS_,
+  'answerStore.answerKept': 'an extension\'s own answer as it gave it: askAll.ts takes it as one that came just now, and asks for what it draws',
+  'library.fullWork': 'one work by its key: its page asks mayShow', 'library.libraryEntry': 'the entry of a work somebody already holds', 'library.mangaLibrary': 'a copy of the list readAll made: that one asks here() for every work', 'library.addToLibrary': 'the entry of the work it was given', 'library.addCategory': 'the one just made', 'query.savedSearches': 'policy.ts savedNow asks it',
   'askName.fill': 'filters on their way to a source: they are not drawn', 'askName.askName': 'one source\'s rows: whoever asks draws them through itemsShown, or as works through shown',
   'chapterFeed.factsOfWork': FACTS_, 'chapterFeed.sourcesNow': 'only which extensions are here, for listsNow to know whose kept lists count; nothing of it is shown', 'coverSet.byVolume': 'puts the covers it was given in order', 'doubles.suspects': 'picks from the entries it was given; the page of doubles asks for each pair', 'follow.newWorks': 'asks through its own `show` (gate.ts mayKeep)', 'shelf.Picked.of': 'picks from the entries it was given', 'renewFacts.renewed': 'an entry he has, with newer facts: it is written down, and the shelf asks before it shows one',
-  'passes.waitsToo': 'says yes or no of a source it is handed',
+  'passes.waitsToo': 'says yes or no of a source it is handed', 'whom.turnOf': 'the same',
+  'keptRule.verdictOf': 'that one is never shown, and nothing else of it', 'keptRule.factsKept': 'the facts it was given, or that word alone', 'keptRule.restated': FACTS_, 'askBoard.Board.said': FACTS_,
   'releaseOrder.homeAfter': 'how a work is read (language, group, extension), not which one',
   'twins.agesOf': 'who a work already held is for, not the work', 'twins.joined': 'the work already held, with the other one\'s places', 'twins.TwinFinder.same': 'what the library holds, for the plan of a backup, which asks for each',
   'people.worksOf': 'what somebody made as it is remembered for the next look (nothing that is never shown); follow.ts asks before it tells of one', 'askAll.filtersOf': 'the fields of one source for its own request: nothing of it is drawn',
@@ -239,10 +242,11 @@ const RULES = [
 ];
 const NEVER_OUTSIDE = [[/\bmangaPrefs\(\)\.adult\b|setMangaPrefs\(\{[^}]*\badult\b/, 'adultOn, setAdult'], [/\b(?:recentSearches|savedSearches|rememberSearch|saveSearch|usualTags|listedTags|leftOut|setLeftOut|withLeftOut)\(/, 'recentNow, savedNow, searchRun, searchSave, choicesNow, alwaysOut, setAlwaysOut, queryNow']];
 /** Of RAW: what is given back is what the caller handed in, or no work at all. */
-const MINE = new Set(['library.libraryEntry', 'library.addToLibrary', 'library.addCategory', 'coverSet.byVolume', 'covers.coverFor', 'backupPlan.homeless', 'proofs.idsInCover']);
+const MINE = new Set(['library.libraryEntry', 'library.mangaLibrary', 'library.addToLibrary', 'library.addCategory', 'coverSet.byVolume', 'covers.coverFor', 'backupPlan.homeless', 'proofs.idsInCover']);
 /** (A file that is right as it is, and why.) */
 const EXCUSED = {
   'views/manga/waitingSheet.ts uses .popular(': 'asked only whether the site lets the reader through: nothing of the answer is drawn',
+  'views/stagesManga.ts calls coverOf.bareWork': 'the cover of a download that is in its list: jobShown of jobs.ts is asked for each of them',
   'views/manga/doubles.ts uses .maybe': 'each pair is asked of mayShow before it is drawn',
   'views/manga/waitingSheet.ts uses .popular(': 'only to learn whether the site lets one in: its answer is not looked at',
   'views/manga/work.ts uses .maybe': 'an extension\'s own entries of a like name: chapterFeed.ts asks for each', 'views/manga/workSheets.ts uses .maybe': 'the same',
@@ -256,7 +260,8 @@ const CHAPTERS = [
 ];
 const TOLD = {
   'manga/lastPlaces.ts': 'only asks whether a chapter he has is still listed: nothing of the lists is drawn or kept',
-  'manga/chapters.ts': 'makes the lists it is given', 'manga/jobsNative.ts': 'hands the call on: jobs.ts looks at every one', 'manga/backupBring.ts': 'planBackup has read their names, and left such works out',
+  'manga/knownRows.ts': 'numbers alone, as a catalogue counts them: no list of an extension and no chapter\'s name is in it',
+  'manga/chapters.ts': 'makes the lists it is given', 'manga/httpEngine.ts': 'the engine\'s door itself: hands both questions on, and whoever asked them looks at the answer', 'manga/rightWork.ts': 'part of the engine\'s door (httpEngine.ts): hands both questions on, and whoever asked them looks at the answer', 'manga/feedLater.ts': 'the same in a worker: chapterFeed.ts hands it what listsShown left', 'manga/feedWorker.ts': 'the worker of feedLater.ts', 'manga/jobsNative.ts': 'hands the call on: jobs.ts looks at every one', 'manga/updateRun.ts': 'the same: learn() of updates.ts asks listsShown of every list', 'manga/backupBring.ts': 'planBackup has read their names, and left such works out',
 };
 const chapterFaults = (file, text) => { const s = bare(text); return TOLD[file] ? [] : CHAPTERS.filter(([re, gates]) => re.test(s) && !gates.some((g) => new RegExp(`\\b${g}\\b`).test(s))).map(([re, gates]) => `${file} uses ${s.match(re)[0]} and does not ask ${gates.join(' or ')}`); };
 /** `never` is what a card says by itself. Whoever decides over a work asks isNever or barred, which know what anybody said of it. */

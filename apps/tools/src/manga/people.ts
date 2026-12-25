@@ -8,6 +8,7 @@
 // counts whose author really is this person. All of it goes over one board (askBoard.ts): one card per work, the filters
 // of the Search page on top, and what may not be shown (policy.ts) neither shown nor counted.
 import { gql, type Net } from '../anilist';
+import { device, mayAskNow, notWaiting, quietly, takes, type Need } from './asks';
 import { fold } from '../util/arNorm';
 import { CARD, alVoice } from './askAniList';
 import { filtersOf, hostOf, whomToAsk, within } from './askAll';
@@ -28,13 +29,16 @@ import { nameByKey, nameOf, openBook, spellingsAt, type BookName, type NameSort 
 import { fits, namesFound, namesHere, type NameHit } from './nameFind';
 import { onPassed } from './passes';
 import { adultOn, alwaysOut, isAdult, mayShow, onPolicyChange, own, queryNow, ready } from './policy';
+import { numbers } from './pace';
 import { mangaPrefs } from './prefs';
+import { isPrivate } from './private';
 import { chosenCount, emptyQuery, type MangaQuery } from './query';
 import { barred } from './rated';
 import { onRated } from './rating';
 import { resting, wake, wantsReader, went } from './sourceHealth';
 import { nameKeys, sameAuthors, shownTitle, splitNames } from './titles';
 import type { Work } from './types';
+import { Round, type Got } from './whom';
 import { buildWorks, keysOf } from './works';
 
 /* ---------- who is who ---------- */
@@ -119,12 +123,12 @@ const known = (s: Staff): Known => { const { sure, other } = readAliases(s.name 
 const bearers = (list: readonly Known[], names: readonly string[]): Known[] => list.filter((k) => sameName(k.names, names)).sort((a, b) => b.n - a.n);
 async function alNamed(names: readonly string[], net: Net): Promise<Known[]> {
   const ask = names.slice(0, 3); if (!ask.length) return [];
-  const d = await gql<Record<string, { staff?: (Staff | null)[] | null } | null>>(`query (${ask.map((_, i) => `$s${i}: String`).join(', ')}) { ${ask.map((_, i) => `p${i}: Page(perPage: 15) { staff(search: $s${i}, sort: [SEARCH_MATCH, FAVOURITES_DESC]) { ${WHO} staffMedia(type: MANGA, perPage: 1) { edges { staffRole } } } }`).join(' ')} }`, Object.fromEntries(ask.map((s, i) => [`s${i}`, s])), true, false, net);
+  const d = await gql<Record<string, { staff?: (Staff | null)[] | null } | null>>(`query (${ask.map((_, i) => `$s${i}: String`).join(', ')}) { ${ask.map((_, i) => `p${i}: Page(perPage: 15) { staff(search: $s${i}, sort: [SEARCH_MATCH, FAVOURITES_DESC]) { ${WHO} staffMedia(type: MANGA, perPage: 1) { edges { staffRole } } } }`).join(' ')} }`, Object.fromEntries(ask.map((s, i) => [`s${i}`, s])), false, false, net);
   const seen = new Set<number>(); return ask.flatMap((_, i) => d[`p${i}`]?.staff ?? []).filter((s): s is Staff => !!s?.id && !!s.staffMedia?.edges?.length && !seen.has(s.id) && !!seen.add(s.id)).map(known);
 }
 /** The people of one work, as its page there lists them. */
 async function alOfWork(id: number, net: Net): Promise<Known[]> {
-  const d = await gql<{ Media?: { staff?: { edges?: ({ role?: string | null; node?: Staff | null } | null)[] | null } | null } | null }>(`query ($id: Int) { Media(id: $id, type: MANGA) { staff(perPage: 25) { edges { role node { ${WHO} } } } } }`, { id }, true, false, net);
+  const d = await gql<{ Media?: { staff?: { edges?: ({ role?: string | null; node?: Staff | null } | null)[] | null } | null } | null }>(`query ($id: Int) { Media(id: $id, type: MANGA) { staff(perPage: 25) { edges { role node { ${WHO} } } } } }`, { id }, false, false, net);
   return (d.Media?.staff?.edges ?? []).flatMap((e) => (e?.node && didAs(e.role) ? [known(e.node)] : []));
 }
 type MdNamed = { id: string; type?: string; attributes?: { name?: string } | null; relationships?: { type: string }[] };
@@ -181,7 +185,7 @@ async function inCatalogues(asked: Person & AskedPerson, f: Finding): Promise<Pe
   const ids = new Set<number>(); if (!asked.al || who.names.length > 1) f.named?.();
   const inAl = async (): Promise<void> => { if (who.al) await attempt('al', async () => {
     for (let page = 1; page <= PAGES; page++) {
-      const d = await gql<{ Staff?: Staff | null }>(`query ($id: Int, $page: Int) { Staff(id: $id) { ${WHO} staffMedia(type: MANGA, page: $page, perPage: 25, sort: [POPULARITY_DESC]) { pageInfo { hasNextPage } edges { staffRole node { ...C } } } } } ${CARD}`, { id: who.al, page }, true, false, net); const s = d.Staff; if (!s) break;
+      const d = await gql<{ Staff?: Staff | null }>(`query ($id: Int, $page: Int) { Staff(id: $id) { ${WHO} staffMedia(type: MANGA, page: $page, perPage: 25, sort: [POPULARITY_DESC]) { pageInfo { hasNextPage } edges { staffRole node { ...C } } } } } ${CARD}`, { id: who.al, page }, false, false, net); const s = d.Staff; if (!s) break;
       if (page === 1) { tell({ names: known(s).names }); f.named?.(); } const voices: Voice[] = [], did = new Map<string, number>();
       (s.staffMedia?.edges ?? []).forEach((e, i) => { const n = e?.node, as = didAs(e?.staffRole); if (!n?.id || !n.title || !as) return; ids.add(n.id); const v = alVoice(n, (page - 1) * 25 + i); voices.push(v); did.set(v.facts.at, (did.get(v.facts.at) ?? 0) | as); });
       f.add(voices, did, true); if (!s.staffMedia?.pageInfo?.hasNextPage) break;
@@ -230,13 +234,13 @@ export interface PersonAsking {
   person: Person; /** Others of exactly this name. */ others: Person[]; /** Those who list this name as another one of theirs. */ also: Person[];
   cards: PersonCard[]; /** How many there are of each kind, with the filters. */ counts: Record<Chip, number>; /** Anything was found at all, whatever the filters leave of it. */ found: boolean;
   catalogues: Record<CatalogueId, How>;
-  /** Extensions: how many are to be asked, how many have answered. */ total: number; asked: number; waiting: WaitingSource[]; /** Names of those that gave no answer. */ failed: string[]; resting: number; otherLangs: number; noEngine: boolean;
+  /** Extensions: how many are to be asked, how many have answered. */ total: number; asked: number; waiting: WaitingSource[]; /** Names of those that gave no answer. */ failed: string[]; /** Those that gave their first pages and stopped at a later one: retry() asks for that very page. (They are not among `waiting` and `failed`.) */ stuck: { source: EngineSource; why: EngineErrorKind; url?: string }[]; resting: number; /** In his languages, and asked only when he says so. */ rest: number; otherLangs: number; noEngine: boolean;
   /** Something is still being asked. */ busy: boolean; /** The three catalogues are through. */ settled: boolean;
   years?: [number, number]; banner?: string;
 }
-export interface PersonOptions { signal?: AbortSignal; engine?: MangaEngine | null | (() => Promise<MangaEngine | null>); query?: MangaQuery; atOnce?: number; paintMs?: number; /** Of one call to a source. */ limitMs?: number; /** Pages of one source. */ pages?: number }
-export interface PersonHandle { filter(q: MangaQuery): void; /** How many works these filters would leave. */ count(q: MangaQuery): { n: number; more: boolean }; /** The sources of other languages too. */ askTheRest(): void; retry(ids?: readonly string[]): void; /** Every work found, what is hidden or filtered away too: none of them is ever told as new. */ everything(): Work[]; stop(): void }
-interface Job { src: EngineSource; host: string; state: 'new' | 'busy' | 'ok' | 'failed' | 'waiting' | 'resting'; why?: EngineErrorKind; url?: string; page: number; name?: ReturnType<typeof askName> }
+export interface PersonOptions { signal?: AbortSignal; engine?: MangaEngine | null | (() => Promise<MangaEngine | null>); query?: MangaQuery; atOnce?: number; paintMs?: number; /** Of one call to a source. */ limitMs?: number; /** Pages of one source. */ pages?: number; /** Whether the page is on the screen (whom.ts). */ there?: () => boolean }
+export interface PersonHandle { filter(q: MangaQuery): void; /** How many works these filters would leave. */ count(q: MangaQuery): { n: number; more: boolean }; /** The other sources too, and when none is left those of other languages. */ askTheRest(): void; retry(ids?: readonly string[]): void; /** Every work found, what is hidden or filtered away too: none of them is ever told as new. */ everything(): Work[]; /** A page made anew goes on with it (askAll.ts AskHandle). */ back(there?: () => boolean): void; stop(): void }
+interface Job { src: EngineSource; host: string; state: 'new' | 'busy' | 'ok' | 'failed' | 'waiting' | 'resting'; why?: EngineErrorKind; url?: string; page: number; /** It has something of theirs. */ hit?: boolean; name?: ReturnType<typeof askName> }
 const computer = (): boolean => { try { return matchMedia('(min-width: 900px) and (pointer: fine)').matches; } catch { return true; } };
 const ERR: readonly string[] = ['network', 'needs-page', 'limited', 'locked', 'gone', 'source-error', 'crashed', 'unsupported', 'no-engine'];
 const kindOf = (e: unknown): EngineErrorKind => { const k = (e as EngineError)?.kind; return ERR.includes(k) ? k : 'source-error'; };
@@ -245,7 +249,7 @@ const kindOf = (e: unknown): EngineErrorKind => { const k = (e as EngineError)?.
 export function askPerson(p0: AskedPerson, on: (a: PersonAsking) => void, o: PersonOptions = {}): PersonHandle {
   const first = p0.names?.length ? p0.names : spelled(p0.name ?? ''); const asked: Person & AskedPerson = { ...p0, names: uniqueNames(first).length ? uniqueNames(first) : first, key: '' }; asked.key = p0.key || keyFor(asked);
   let q = o.query ?? emptyQuery(), person: Person = asked, others: Person[] = [], also: Person[] = [], stop = new AbortController(), ended = false, begun = false, noEngine = false, everyLang = false; let engine: MangaEngine | null = null;
-  let voices = new Map<string, Voice>(), did = new Map<string, { n: number; from: number }>(), proved = new Set<string>(), jobs: Job[] = [], rest: EngineSource[] = [], board: Board | null = null, timer: ReturnType<typeof setTimeout> | undefined; const hosts = new Set<string>();
+  let halt = new AbortController(); const tapped = new Set<string>(); let voices = new Map<string, Voice>(), did = new Map<string, { n: number; from: number }>(), proved = new Set<string>(), jobs: Job[] = [], rest: EngineSource[] = [], board: Board | null = null, timer: ReturnType<typeof setTimeout> | undefined; const hosts = new Set<string>();
   const subject = isSubject(p0.sort), sort = subject ? p0.sort! : 'person'; let book: BookName | null = null; const bare = asked.names;
   /** What the book of names knows of them: every way they are written, and what the reader joined by hand. */
   const lookUp = async (): Promise<void> => {
@@ -283,10 +287,10 @@ export function askPerson(p0: AskedPerson, on: (a: PersonAsking) => void, o: Per
   };
   const draw = (): void => {
     clearTimeout(timer); timer = undefined; if (ended) return; const list = cards(), counts = Object.fromEntries(CHIPS.map((c) => [c, list.filter((x) => inChip(x, c)).length])) as Record<Chip, number>; const years = list.filter((c) => c.did && c.work.year).map((c) => c.work.year!);
-    const settled = !Object.values(cats).includes('busy'), open = jobs.filter((j) => j.state === 'new' || j.state === 'busy').length;
+    const settled = !Object.values(cats).includes('busy'), over = stops(), open = jobs.filter((j) => (j.state === 'new' && !over) || j.state === 'busy').length, all = jobs.filter((j) => j.state !== 'resting' && j.state !== 'waiting').length, told = jobs.filter((j) => j.state === 'ok' || j.state === 'failed' || j.page > 0).length;
     on({
-      person, others, also, cards: list, counts, found: list.length > 0 || voices.size > 0, catalogues: { ...cats }, total: jobs.filter((j) => j.state !== 'resting' && j.state !== 'waiting').length, asked: jobs.filter((j) => j.state === 'ok' || j.state === 'failed' || (j.state === 'new' && j.page > 0) || (j.state === 'busy' && j.page > 0)).length,
-      waiting: jobs.filter((j) => j.state === 'waiting').map((j) => ({ id: j.src.id, name: j.src.name, why: j.why ?? 'needs-page', ...(j.url ? { url: j.url } : {}) })), failed: jobs.filter((j) => j.state === 'failed').map((j) => j.src.name), resting: jobs.filter((j) => j.state === 'resting').length, otherLangs: everyLang ? 0 : rest.length,
+      person, others, also, cards: list, counts, found: list.length > 0 || voices.size > 0, catalogues: { ...cats }, total: over ? told : Math.min(all, Math.max(told + hosts.size, round.limit(sofar()))), asked: told,
+      waiting: jobs.filter((j) => j.state === 'waiting' && !j.page).map((j) => ({ id: j.src.id, name: j.src.name, why: j.why ?? 'needs-page', ...(j.url ? { url: j.url } : {}) })), failed: jobs.filter((j) => j.state === 'failed' && !j.page).map((j) => j.src.name), stuck: jobs.filter((j) => j.page > 0 && (j.state === 'failed' || j.state === 'waiting')).map((j) => ({ source: j.src, why: j.why!, ...(j.url ? { url: j.url } : {}) })), resting: jobs.filter((j) => j.state === 'resting').length, rest: over ? jobs.filter((j) => j.state === 'new').length : 0, otherLangs: everyLang ? 0 : rest.length,
       noEngine, busy: !begun || !settled || open > 0, settled, ...(years.length ? { years: [Math.min(...years), Math.max(...years)] as [number, number] } : {}), ...(((b) => (b ? { banner: b } : {}))([...list].sort((a, b) => (b.work.popularity ?? 0) - (a.work.popularity ?? 0)).find((c) => c.work.banner)?.work.banner)),
     });
   };
@@ -297,25 +301,33 @@ export function askPerson(p0: AskedPerson, on: (a: PersonAsking) => void, o: Per
   };
 
   /* ---- the extensions ---- */
-  const limited = (e: MangaEngine, src: EngineSource, signal: AbortSignal): Pick<MangaEngine, 'search' | 'filters' | 'details'> => { const ms = o.limitMs ?? 10_000; return {
-    search: (id, text, page, filters) => within(ms, signal, (s) => e.search(id, text, page, filters, s)), details: (id, url) => within(ms, signal, (s) => e.details(id, url, s)), filters: () => within(ms, signal, (s) => filtersOf(e, src, s)),
+  // (Page after page, and between two of them the section may have been left: by the signal of now, not that of its first.)
+  const limited = (e: MangaEngine, src: EngineSource, need: Need): Pick<MangaEngine, 'search' | 'filters' | 'details'> => { const ms = o.limitMs ?? 10_000; return {
+    search: (id, text, page, filters) => within(ms, halt.signal, (s) => quietly(need > 1, () => e.search(id, text, page, filters, s))), details: (id, url) => within(ms, halt.signal, (s) => quietly(need > 1, () => e.details(id, url, s))), filters: () => within(ms, halt.signal, (s) => filtersOf(e, src, s)),
   }; };
-  const run = async (j: Job): Promise<void> => {
-    const mine = stop; j.state = 'busy'; hosts.add(j.host);
+  const run = async (j: Job, need: Need): Promise<void> => {
+    const mine = stop, signal = halt.signal, give = takes(need); round.begins(j.src, need); j.state = 'busy'; hosts.add(j.host);
     try {
-      j.name ??= askName(limited(engine!, j.src, mine.signal), j.src, { sort, spellings: person.names }, { ...(subject ? {} : { is: (names: readonly string[]) => creditedTo(person, names) }), spellingsAt: (id) => (book ? spellingsAt(book.key, id) : []) });
-      const r = await j.name.next(mine.signal); if (mine !== stop || ended) return; went(j.src, 'ok'); const base = j.page++ * 30;
+      j.name ??= askName(limited(engine!, j.src, need), j.src, { sort, spellings: person.names }, { ...(subject ? {} : { is: (names: readonly string[]) => creditedTo(person, names) }), spellingsAt: (id) => (book ? spellingsAt(book.key, id) : []) });
+      const r = await j.name.next(signal); if (mine !== stop || ended) return; if (signal.aborted) throw signal.reason; j.hit ||= r.items.length > 0; went(j.src, 'ok'); const base = j.page++ * 30;
       const items: EngineManga[] = r.items.map((m) => (subject || m.author || m.artist ? m : { ...m, author: person.names[0] })); const list = items.map((m, i) => sourceVoice(m, j.src, { met: new Set<string>(), vocabulary: new Set<string>() }, base + i));
       add(list, new Map(list.map((v, i) => [v.facts.at, r.items[i].author || r.items[i].artist ? didBy(person, r.items[i].author ? [r.items[i].author!] : [], r.items[i].artist ? [r.items[i].artist!] : []) : 0])), false);
       j.state = r.more && r.items.length && j.page < pages ? 'new' : 'ok';
     } catch (e) {
-      if (mine !== stop || ended) return; const why = kindOf(e), d = (e as Partial<EngineError>).detail ?? {}; went(j.src, why, { retryAfter: d.retryAfter }); j.why = why; if (wantsReader(why)) { j.state = 'waiting'; j.url = d.url ?? j.src.home; } else j.state = j.page ? 'ok' : 'failed';
-    } finally { if (mine === stop) { hosts.delete(j.host); pump(); paint(); } }
+      // (Called off, for the section was left: as if it had not been asked.)
+      if (mine !== stop || ended) return; if (signal.aborted) { j.state = 'new'; if (!j.page) delete j.name; return; } const why = kindOf(e), d = (e as Partial<EngineError>).detail ?? {}; went(j.src, why, { retryAfter: d.retryAfter }); j.why = why; if (wantsReader(why)) { j.state = 'waiting'; j.url = d.url ?? j.src.home; } else j.state = 'failed'; // (At a later page too: what it gave stands there, and «Try again» asks for that one.)
+    } finally { give(); if (mine === stop) { hosts.delete(j.host); pump(); paint(); } }
   };
+  /** Of a name catalogues know there is something from the start; enough is what fills the page, from many. */
+  const sofar = (): Got => { const n = numbers(device()).enough.wide; return !voices.size ? 0 : voices.size >= n.cards || jobs.filter((j) => j.hit).length >= n.answers ? 2 : 1; };
+  const next = (l: readonly Job[], out: number): ReturnType<Round['next']> => round.next(l.map((j) => j.src), { out, most: atOnce, asked: jobs.filter((j) => j.page > 0 || !['new', 'resting', 'waiting'].includes(j.state)).length, got: sofar(), need: 1, tapped, sure: (id) => jobs.some((j) => j.src.id === id && j.page > 0) });
+  /** Some were not asked yet, and nobody of them is by itself. */
+  const stops = (): boolean => { const l = jobs.filter((j) => j.state === 'new'); return !!engine && l.length > 0 && next(l, 0) === 'over'; };
+  const round: Round = new Round({ there: o.there, go: () => { pump(); paint(); }, hold: () => { halt.abort(); halt = new AbortController(); } });
   /** One at a time for each site, everybody's first page before anybody's second. */
   const pump = (): void => {
-    if (ended || !engine) return; let n = jobs.filter((j) => j.state === 'busy').length; const next = jobs.filter((j) => j.state === 'new').sort((a, b) => a.page - b.page);
-    for (const j of next) { if (n >= atOnce) break; if (hosts.has(j.host)) continue; n++; void run(j); }
+    if (ended || !engine) return;
+    for (;;) { const l = jobs.filter((j) => j.state === 'new' && !hosts.has(j.host)).sort((a, b) => a.page - b.page), x = next(l, hosts.size); if (typeof x === 'string' || !mayAskNow(x.need, pump)) return; void run(l.find((j) => j.src.id === x.s.id)!, x.need); }
   };
   const jobOf = (src: EngineSource): Job => { const r = resting(src); return { src, host: hostOf(src), page: 0, ...(!r ? { state: 'new' as const } : wantsReader(r.why) ? { state: 'waiting' as const, why: r.why, url: src.home } : { state: 'resting' as const, why: r.why }) }; };
   const line = (list: readonly EngineSource[]): void => { const w = whomToAsk(list, q), have = new Set(jobs.map((j) => j.src.id)); rest = w.rest.filter((s) => !have.has(s.id)); jobs.push(...(everyLang ? [...w.now, ...w.rest] : w.now).filter((s) => !have.has(s.id)).map(jobOf)); };
@@ -335,22 +347,23 @@ export function askPerson(p0: AskedPerson, on: (a: PersonAsking) => void, o: Per
     named(); await sites; if (mine === stop) draw();
   };
   /** `keep`: the same is asked once more, and what was found stands there meanwhile. */
-  const reset = (keep = false): void => { stop.abort(); stop = new AbortController(); if (!keep) { voices = new Map(); did = new Map(); proved = new Set(); others = []; also = []; } jobs = []; rest = []; hosts.clear(); begun = false; engine = null; cats.al = cats.md = cats.mb = 'busy'; };
+  const reset = (keep = false): void => { stop.abort(); stop = new AbortController(); halt.abort(); halt = new AbortController(); round.further(0); if (!keep) { voices = new Map(); did = new Map(); proved = new Set(); others = []; also = []; } jobs = []; rest = []; hosts.clear(); begun = false; engine = null; cats.al = cats.md = cats.mb = 'busy'; };
   const off = onPolicyChange(() => { if (!ended) { reset(); void begin(); } }), unrated = onRated((lists) => { if (lists && board) paint(); });
   const retry = (ids?: readonly string[]): void => {
     if (ended) return; if (!ids && Object.values(cats).includes('failed')) { reset(true); void begin(); return; }
-    const again = jobs.filter((j) => (j.state === 'failed' || j.state === 'waiting' || j.state === 'resting') && (!ids || ids.includes(j.src.id))); wake(ids ?? again.map((j) => j.src.id)); for (const j of again) { j.state = 'new'; delete j.why; delete j.url; delete j.name; } if (noEngine) { noEngine = false; reset(true); void begin(); return; } pump(); draw();
+    const again = jobs.filter((j) => (j.state === 'failed' || j.state === 'waiting' || j.state === 'resting') && (!ids || ids.includes(j.src.id))); wake(ids ?? again.map((j) => j.src.id)); for (const j of again) { j.state = 'new'; tapped.add(j.src.id); delete j.why; delete j.url; if (!j.page) delete j.name; } if (noEngine) { noEngine = false; reset(true); void begin(); return; } pump(); draw();
   };
   // The reader has been at a site, from wherever its page was opened: its sources are asked now.
   const offPassed = onPassed((stands) => { const ids = jobs.filter((j) => j.state === 'waiting' && j.why === 'needs-page' && (stands(j.src.home) || stands(j.url ?? ''))).map((j) => j.src.id); if (ids.length) retry(ids); });
-  const end = (): void => { if (ended) return; ended = true; off(); unrated(); offPassed(); stop.abort(); clearTimeout(timer); o.signal?.removeEventListener('abort', end); };
+  const end = (): void => { if (ended) return; ended = true; off(); unrated(); offPassed(); round.end(); notWaiting(pump); stop.abort(); halt.abort(); clearTimeout(timer); o.signal?.removeEventListener('abort', end); };
   if (o.signal?.aborted) end(); else { o.signal?.addEventListener('abort', end); void begin(); }
   return {
     count(to) { return { n: cards(boardFor(to), to).length, more: !begun || jobs.some((j) => j.state === 'new' || j.state === 'busy') || Object.values(cats).includes('busy') }; },
     filter(to) { q = to; if (ended) return; fresh(); if (list.length) { line(list); pump(); } draw(); },
-    askTheRest() { if (everyLang || ended) return; everyLang = true; line(list); pump(); draw(); },
+    askTheRest() { if (ended) return; if (round.all || !jobs.some((j) => j.state === 'new')) { if (everyLang) return; everyLang = true; line(list); } round.all = true; pump(); draw(); },
     retry,
     everything: () => buildWorks([...voices.values()].map((v) => v.facts), handLinks()).works.filter((w) => !barred(w)),
+    back: (there) => { round.back(there); if (!ended) { pump(); paint(); } },
     stop: end,
   };
 }
@@ -373,8 +386,8 @@ export const followOf = async (p: Person): Promise<Followed | undefined> => { co
 export interface PersonHit { person: Person; /** Another spelling: the one that was typed, else their own script's. */ other?: string; mine?: boolean }
 const hitOf = (x: NameHit): PersonHit => { const id = /^(al|md):(.+)$/.exec(x.key ?? ''), names = uniqueNames([x.name, x.other]); const p: Person = { key: x.key ?? nameKey(x.name), names: names.length ? names : [x.name], ...(id?.[1] === 'al' ? { al: Number(id[2]) } : id ? { md: [id[2]] } : {}) }; return { person: p, ...(x.other ? { other: x.other } : {}), ...(x.mine ? { mine: true } : {}) }; };
 const SEEN = 'people.seen'; interface Seen { p: Person; at: number; /** Everything of theirs is for adults. */ a?: 1 }
-/** Their page was looked at: the first ones offered next time. */
-export const sawPerson = (p: Person, adult = false): Promise<unknown> => keep().change<Seen[]>(SEEN, (l) => [{ p: { ...p, names: p.names.slice(0, 6) }, at: Date.now(), ...(adult ? { a: 1 as const } : {}) }, ...(l ?? []).filter((x) => x.p.key !== p.key && !samePerson(x.p, p))].slice(0, 24));
+/** Their page was looked at: the first ones offered next time (in private reading it leaves nothing). */
+export const sawPerson = async (p: Person, adult = false): Promise<unknown> => !isPrivate() && keep().change<Seen[]>(SEEN, (l) => [{ p: { ...p, names: p.names.slice(0, 6) }, at: Date.now(), ...(adult ? { a: 1 as const } : {}) }, ...(l ?? []).filter((x) => x.p.key !== p.key && !samePerson(x.p, p))].slice(0, 24));
 export const seenPeople = async (): Promise<Person[]> => ((await keep().get<Seen[]>(SEEN)) ?? []).filter((x) => adultOn() || !x.a).map((x) => x.p);
 /** People for what was typed, in any script: those looked at lately and the library's at once, then AniList's and
  *  MangaDex's, and MangaBaka's when those two have nobody of the whole name. False: none could be asked. */

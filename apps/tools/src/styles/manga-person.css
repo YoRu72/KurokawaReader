@@ -17,6 +17,7 @@ html:not(.pc) .mpr-menu .sheet-head h3 { display: flex; align-items: center; gap
 /* ---------- the page ---------- */
 .mgs-person { position: relative; overflow: hidden; } .mgs-person [hidden] { display: none !important; }
 .view.mgs-person > .mpr-body { padding: 0 0 calc(24px + var(--safe-bottom, 0px)); position: relative; overflow: hidden auto; outline: none; display: block; }
+html:not(.pc) .view.mgs-person > .mpr-body { padding-bottom: calc(var(--nav-h, 64px) + 24px + var(--safe-bottom, 0px)); } /* (clear of the phone's bottom bar: the end of the list, and the line there, can be scrolled into reach) */
 .mpr-bar .title[hidden] { display: none; }
 .mpr-find { flex: 1; min-width: 0; box-sizing: border-box; display: flex; align-items: center; height: 48px; border-radius: 24px; padding-inline-start: 14px; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
 .mpr-find:focus-within { box-shadow: inset 0 0 0 2px var(--md-primary); }
@@ -59,7 +60,7 @@ html.pc .mpr-tool { height: 40px; padding-inline: 14px; border-radius: var(--sh-
 .mpr-said { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 48px; padding: 2px 16px; font: 400 14px/1.4 var(--font-ui); color: var(--md-on-surface-variant); } html.pc .mpr-said { padding-inline: 32px; min-height: 44px; }
 .mpr-part { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mpr-line { position: relative; flex: 1 1 60px; max-width: 420px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--md-surface-container-highest); } .mpr-line > i { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--md-primary); transition: inline-size .3s ease-out; }
-.mpr-line.any > i { inline-size: 34%; animation: mpr-any 1.3s ease-in-out infinite alternate; } @keyframes mpr-any { from { inset-inline-start: 0; } to { inset-inline-start: 66%; } }
+.mpr-line.any > i { inline-size: 100%; opacity: .5; } /* (Still: see .mc-wait.) */
 /* (What is still to be done, side by side in one row: it never pushes the covers down.) */
 .mpr-more { display: flex; align-items: center; gap: 0 4px; min-width: 0; flex: 1 1 100%; margin-inline: -16px; padding-inline: 6px; overflow-x: auto; scrollbar-width: none; } .mpr-more::-webkit-scrollbar { display: none; } html.pc .mpr-more { flex-wrap: wrap; margin-inline: -10px; padding: 0; overflow: visible; }
 html:not(.pc) .mpr-more .btn { min-height: 48px; } .mpr-more .btn { flex: none; margin: 0; padding-inline: 10px; gap: 7px; white-space: nowrap; } .mpr-more .mpr-silent { color: var(--md-on-surface-variant); } .mpr-more .btn svg { width: 17px; height: 17px; }
@@ -70,6 +71,7 @@ html:not(.pc) .mpr-more .btn { min-height: 48px; } .mpr-more .btn { flex: none; 
 /* the works */
 .mpr-works { padding-inline: 16px; } html.pc .mpr-works { padding-inline: 32px; } .mpr-works .kc-grid { width: 100%; }
 html:not(.pc) .mpr-works .kc-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 12px; }
+.mpr-body > .mgs-stuck { margin: 16px 16px 0; } html.pc .mpr-body > .mgs-stuck { margin-inline: 32px; }
 .mpr-body.body > .mgs-results .empty { padding-block: 28px; }
 
 /* a computer: the filters beside the works */
@@ -80,4 +82,4 @@ html.pc .mgs-person.mgs-sided > .mpr-body { width: calc(100% - min(452px, 44%));
 .mpr-news { min-width: 0; padding: 8px 16px 4px; }
 .mpr-news .kc-row > .kc { width: 112px; }
 
-@media (prefers-reduced-motion: reduce) { .mpr-line > i { transition: none; } .mpr-line.any > i { animation: none; inline-size: 100%; opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .mpr-line > i { transition: none; } }

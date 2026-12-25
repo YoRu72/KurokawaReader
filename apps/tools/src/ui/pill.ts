@@ -1,10 +1,10 @@
 // A floating pill (a snackbar with an action: Undo, unfinished jobs): it can always be closed — its own close button
 // (a 48 px target) and, on a touch screen, a swipe aside — and it sits above what lies along the bottom of the screen
-// (the bar of places, a selection's or a clipboard's bar, a floating button), moving with them while it is shown.
+// (the bar of places, a selection's or a clipboard's bar, a floating button, a running job with its Cancel), moving with them while it is shown.
 import { Track, commits, settle } from './drag';
 
 /** What may lie along the bottom: the pill rides above whichever of these it would cover. */
-const BOTTOM = '.bottom-nav, .files-selbar, .files-clipbar, .select-bar, .pick-bar, .fab, .mc-save, .pv-bar, .fp-selbar';
+const BOTTOM = '.bottom-nav, .files-selbar, .files-clipbar, .select-bar, .pick-bar, .fab, .mc-save, .pv-bar, .fp-selbar, .files-jobs:not(:empty)';
 const seen = (b: HTMLElement): boolean => { if (b.hidden || !b.getClientRects().length) return false; const cs = getComputedStyle(b); return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0'; };
 /** The pill placed above the bottom's bars and buttons it would cover (its own CSS place when nothing is in the way). */
 export function placePill(el: HTMLElement): void {
@@ -19,8 +19,8 @@ export function placePill(el: HTMLElement): void {
   const s = el.getBoundingClientRect(); let top = Infinity;
   for (const b of document.querySelectorAll<HTMLElement>(BOTTOM)) {
     if (b === el || el.contains(b) || !seen(b)) continue; const r = b.getBoundingClientRect();
-    // (Only what is along the bottom half and under the pill's width.)
-    if (r.top < innerHeight / 2 || r.right <= s.left || r.left >= s.right) continue; top = Math.min(top, r.top);
+    // (Only what is along the bottom half and under the pill's width. Many running jobs reach past the middle: they count by their lower edge.)
+    if ((b.classList.contains('files-jobs') ? r.bottom : r.top) < innerHeight / 2 || r.right <= s.left || r.left >= s.right) continue; top = Math.min(top, r.top);
   }
   const want = top === Infinity ? '' : `${Math.round(innerHeight - top + 12)}px`;
   if (el.style.bottom !== want) { if (want) el.style.bottom = want; else el.style.removeProperty('bottom'); }

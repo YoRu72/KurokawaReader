@@ -29,7 +29,7 @@
 //  padding, zooming out and its switch, wide pages stacked); the rotation lock (a phone's); the pair at 1280×800 and 1920×1080.
 // Part 3 (0.72.0, the reader read through with real books): a strip opened again to the pixel, its place, zoom and glide kept
 //  while volumes and sizes are found; a page that cannot be read says so, is not asked for without end and is tried again;
-//  the fingers (a page caught in mid-slide, a finger left after a pinch, a tap and at once a swipe, two quick taps, a fling
+//  the fingers (a page caught in mid-slide, a finger the browser or the system takes away in a swipe, one left after a pinch, a tap and at once a swipe, two quick taps, a fling
 //  stopped, a pinch after a scroll, the point under a double tap in Arabic too); the volume before opened at its last page,
 //  one read before at its first, a step past the end; the words between volumes on white; 48 px to touch; a computer: a page
 //  taller than the window gone down before it is turned, the wheel along a wide page, the strip's width, the scroll bar;
@@ -730,6 +730,18 @@ async function importBooks(p, files, want) {
     await openAt(p, ids.v1, 2, 5); await touch('touchStart', [[150, 450], [260, 450]]); for (let i = 1; i <= 8; i++) { await touch('touchMove', [[150 - i * 8, 450], [260 + i * 8, 450]]); await p.waitForTimeout(10); } for (let i = 7; i >= 0; i--) { await touch('touchMove', [[150 - i * 8, 450], [260 + i * 8, 450]]); await p.waitForTimeout(10); }
     await touch('touchEnd', [[150, 450]]); for (let i = 1; i <= 8; i++) { await touch('touchMove', [[150 + i * 22, 450]]); await p.waitForTimeout(10); } await touch('touchEnd', []); await p.waitForTimeout(500); f = await st(p);
     ok('a finger left after a pinch turns no page', f.page === 4, f.page);
+    // The browser or the system takes the finger in the middle of a swipe (nothing under it says «touch-action: none» here, and then
+    // the page's «not yours» is not heard either): one page a swipe, with the page before still sliding; none by the system's own gestures.
+    await p.evaluate(() => { const v = window.__krComic.viewer; v.set(2, { ...v.o, transitions: true }); const e = document.createElement('style'); e.textContent = '.free .cm-view, .free .cm-view * { touch-action: auto !important; }'; document.head.append(e); document.documentElement.classList.add('free'); window.__took = 0; addEventListener('pointercancel', () => { window.__took++; }, true); });
+    const from = async (n, act) => { await p.evaluate((n) => { window.__krComic.viewer.goTo(n); window.__took = 0; }, n); await p.waitForTimeout(400); await act(); await p.waitForTimeout(700); return p.evaluate((n) => [window.__krComic.viewer.page - n, window.__took], n); };
+    const flick = async (a, b, end = 'touchEnd', n = 4) => { await drag(a, b, n, 8); await touch(end, []); }, three = async () => { for (let i = 0; i < 3; i++) await flick([90, 500], [260, 500]); };
+    let t = await from(4, three); ok('three quick swipes where the browser may scroll: three pages, no finger taken', `${t}` === '3,0', t);
+    await p.evaluate(() => { const was = Event.prototype.preventDefault; window.__deaf = true; Event.prototype.preventDefault = function () { if (!window.__deaf || this.type !== 'touchmove') was.call(this); }; });
+    t = await from(4, three); ok('… taken all the same, the touch goes on: three pages', t[0] === 3 && t[1] > 0, t);
+    await p.evaluate(() => { window.__deaf = false; document.documentElement.classList.remove('free'); });
+    t = await from(4, async () => { await flick([90, 500], [260, 500]); await flick([90, 500], [200, 500], 'touchCancel'); }); ok('a touch cancelled in the middle of a flick, while the page before slides: two pages', `${t}` === '2,1', t);
+    const none = {}; for (const [k, a, b, n] of [['left edge', [10, 500], [200, 500]], ['right edge', [404, 500], [210, 500]], ['a slip', [200, 500], [214, 500], 2], ['across', [200, 300], [250, 420]]]) none[k] = await from(4, () => flick(a, b, 'touchCancel', n));
+    ok('… from the edge of the screen, a slip or one across: no page', Object.values(none).every((x) => `${x}` === '0,1'), none);
     const w0 = await p.evaluate(async () => { const v = window.__krComic.viewer; v.set(2, { ...v.o, transitions: true, navPan: false }); v.zoomTo(2, 200, 450, false); const old = document.querySelector('.cm-current .cm-piece'); v.step(1); await new Promise((r) => setTimeout(r, 40)); return old.getBoundingClientRect().width / old.offsetWidth; });
     ok('the page left keeps its zoom while it slides away', w0 > 1.9, w0); await p.waitForTimeout(400);
     const leap = await p.evaluate(() => { window.__krComic.viewer.set(2, { ...window.__krComic.viewer.o, transitions: true }); window.__krComic.viewer.step(1); }).then(async () => { await p.waitForTimeout(60); await touch('touchStart', [[200, 450]]); const x = () => p.evaluate(() => document.querySelector('.cm-current').getBoundingClientRect().left); const a = await x(); await p.waitForTimeout(120); const b = await x(); await touch('touchEnd', []); await p.waitForTimeout(400); return { held: Math.round(b - a), rest: Math.round(await x()) }; });

@@ -93,7 +93,7 @@ html.pc .view:is(.anime-view, .tv-view) { --col: 2000px; }
 /* (The homes — Anime, TV & Movies, the libraries —: their 1680 px column grows to 2000 in a 4K-wide window, the
    hero still edge to edge.) */
 @media (min-width: 2400px) {
-  html.pc .view:has(> .body.dc-page) { --col: 2000px; }
+  html.pc .view.dc-home.dc-home { --col: 2000px; }
   html.pc .view .body.dc-page { --dc-pad: max(var(--gut, 36px), calc((100cqw - var(--dc-rail) - 2000px) / 2 + var(--gut, 36px))); }
 }
 /* (The cards: about 200 px on screen whatever the zoom — larger than a 1258 px window's 170 —, so the grid gains columns.) */

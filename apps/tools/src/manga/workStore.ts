@@ -31,6 +31,8 @@ export interface WorkSets {
   hand?: string;
   /** The languages the list shows; none: all of them. */
   lang?: Lang;
+  /** In the language it first came out in too; unset: as for every work (raw.ts). */
+  raw?: boolean;
   /** Coloured or not, when there is a choice; unset: as it was first published. */
   edition?: EditionId;
 }
@@ -53,7 +55,7 @@ type Known = Pick<Work, 'key' | 'ids' | 'sourceRefs'>;
 const reading = (x: WorkSets['last']): WorkSets['last'] => (x && typeof x.lang === 'string' && typeof x.source === 'string' ? { lang: x.lang, groups: texts(x.groups) ?? [], source: x.source } : undefined);
 export function setsOf(w: Known): WorkSets {
   const all = read().w ?? {}; const k = keysOf(w).find((x) => all[x]); if (!k) return {}; const v = all[k], l = reading(v.last), home = reading(v.home) ?? l;
-  return { ...(texts(v.off) ? { off: texts(v.off) } : {}), ...(texts(v.first) ? { first: texts(v.first) } : {}), ...(v.view ? { view: cleanView(v.view) } : {}), ...(typeof v.auto === 'boolean' ? { auto: v.auto } : {}), ...(typeof v.lang === 'string' && v.lang ? { lang: v.lang } : {}), ...(EDITIONS.includes(v.edition as EditionId) ? { edition: v.edition } : {}), ...(l ? { last: l } : {}), ...(home ? { home } : {}), ...(typeof v.hand === 'string' && v.hand ? { hand: v.hand } : {}) };
+  return { ...(texts(v.off) ? { off: texts(v.off) } : {}), ...(texts(v.first) ? { first: texts(v.first) } : {}), ...(v.view ? { view: cleanView(v.view) } : {}), ...(typeof v.auto === 'boolean' ? { auto: v.auto } : {}), ...(typeof v.raw === 'boolean' ? { raw: v.raw } : {}), ...(typeof v.lang === 'string' && v.lang ? { lang: v.lang } : {}), ...(EDITIONS.includes(v.edition as EditionId) ? { edition: v.edition } : {}), ...(l ? { last: l } : {}), ...(home ? { home } : {}), ...(typeof v.hand === 'string' && v.hand ? { hand: v.hand } : {}) };
 }
 export function editSets(w: Known, patch: Partial<WorkSets>): WorkSets {
   const s = read(); const all = (s.w ??= {}); const old = setsOf(w); for (const k of keysOf(w)) delete all[k];

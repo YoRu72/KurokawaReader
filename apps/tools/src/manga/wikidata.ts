@@ -40,8 +40,10 @@ function together(numbers: string[], net?: Net): Promise<Map<string, WdItem>> {
     line.push({ numbers, done, fail }); if (due) return; due = setTimeout(() => { due = 0; const all = line; line = []; for (let i = 0; i < all.length; i += AT_ONCE) { const part = all.slice(i, i + AT_ONCE); void wikidata.get<{ results?: { bindings?: WdRow[] } }>('/sparql', [['format', 'json'], ['query', wdQuery([...new Set(part.flatMap((p) => p.numbers))])]], { prio: net?.prio }).then((r) => { const m = wdRead(r?.results?.bindings ?? []); for (const p of part) p.done(m); }, (e: unknown) => { for (const p of part) p.fail(e); }); } }, GATHER) as unknown as number;
   });
 }
+/** Under which of its numbers that is kept. */
+export const wdKey = (ids: Ids): string | undefined => numbersOf(ids)[0];
 /** Its item for a work, by any of its numbers; kept for two months, since it hardly changes. */
-export async function wdOf(ids: Ids, net?: Net): Promise<WdItem | null> { const n = numbersOf(ids); if (!n.length) return null; const r = await kept<{ x: WdItem | null }>(`wd:${n[0]}`, 60, async () => { const m = await together(n, net); return { x: n.map((k) => m.get(k)).find((x) => !!x) ?? null }; }); return r.x; }
+export async function wdOf(ids: Ids, net?: Net): Promise<WdItem | null> { const n = numbersOf(ids); if (!n.length) return null; const r = await kept<{ x: WdItem | null }>(`wd:${n[0]}`, 60, async () => { const m = await together(n, net); return { x: n.map((k) => m.get(k)).find((x) => !!x) ?? null }; }, { quiet: net?.quiet }); return r.x; }
 
 /** Languages told apart by a place or a script stay as they are; «simple English», «en-gb» are English. */
 const tag = (l: string): string => (/^(?:zh|pt|es|sr)-/.test(l) ? langTag(l) : l.split('-')[0]);

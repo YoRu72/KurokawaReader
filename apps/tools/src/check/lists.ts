@@ -2,6 +2,7 @@
 // anime and for manga, MyAnimeList, episodes watched, plays for the tracking services. Each part keeps its own queue and
 // its own rules of what is still true when it is sent; here they are only asked to try again, all in one round, and only
 // while something waits. Nothing is given up here.
+import { mangaPrefs } from '../manga/prefs';
 import { getSettings } from '../settings';
 import { queue } from '../sync/store';
 import { SERVICES } from '../sync/types';
@@ -24,7 +25,7 @@ async function late(now = Date.now()): Promise<void> {
 interface Line { name: string; waits: () => number; send: () => Promise<unknown> }
 const lines = (): Line[] => [
   { name: 'anilist', waits: () => size(getSettings().anilistPending), send: async () => (await import('../anilist')).flushPending() },
-  { name: 'manga', waits: () => Object.values(kept('kt.tmp.mangaAlPending')).reduce<number>((n, x) => n + size(x), 0), send: async () => (await import('../manga/alManga')).flushManga() },
+  { name: 'manga', waits: () => (mangaPrefs().tracking ? Object.values(kept('kt.tmp.mangaAlWaits')).reduce<number>((n, x) => n + size(x), 0) : 0), send: async () => (await import('../manga/alManga')).flushManga() },
   { name: 'mal', waits: () => size(kept('kt.tmp.malPending')), send: async () => (await import('../anime/mal')).malFlush() },
   { name: 'watched', waits: () => size(kept('kt.tmp.animeWatchPending')), send: async () => (await import('../anime/progress')).flushWatched() },
   ...SERVICES.map((s): Line => ({ name: s, waits: () => queue(s).length, send: async () => (await import('../sync/scrobble')).flushQueue(s) })),

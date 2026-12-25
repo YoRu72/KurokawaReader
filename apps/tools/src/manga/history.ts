@@ -7,12 +7,13 @@ import { mayKeep } from './gate';
 import { chaptersShown } from './policy';
 import { keep, type Keep, type Op } from './keep';
 import { isPrivate } from './private';
+import { offKept } from './samePage';
 import { shownTitle } from './titles';
 import type { ChapterKey, Lang, Work } from './types';
 import { dayOf, dayStart } from './upcoming';
 import { keysOf } from './works';
 
-export interface HistChapter { k: ChapterKey; n?: number; t?: string; l?: Lang; /** The release read, the page (from 0) and how many it has. */ r: string; p: number; of: number; at: number; /** Seconds. */ s: number; /** Read to its end. */ d?: 1 }
+export interface HistChapter { k: ChapterKey; n?: number; t?: string; l?: Lang; /** The release read, the page (from 0) and how many it has. */ r: string; p: number; of: number; /** The place within that page (samePage.ts). */ o?: number; at: number; /** Seconds. */ s: number; /** Read to its end. */ d?: 1 }
 export interface HistWork { w: Work; /** The last read first. */ c: HistChapter[]; /** Day, language, seconds, chapters finished. */ d: [number, Lang, number, number][] }
 const CHAPTERS_MAX = 5000; export const histKey = (work: string): string => `hist:${work}`;
 const card = (w: Work): Work => { const { relations: _r, banner: _b, books: _v, ...rest } = w; const parts = partsKept(w); return { ...rest, synopses: [], ...(parts?.length ? { parts } : {}), titles: w.titles.slice(0, 6) }; };
@@ -23,7 +24,7 @@ export function joinHist(a: HistWork, b: HistWork): HistWork {
   const d = new Map<string, [number, Lang, number, number]>(); for (const x of [...a.d, ...b.d]) { const k = `${x[0]} ${x[1]}`, o = d.get(k); d.set(k, o ? [x[0], x[1], o[2] + x[2], o[3] + x[3]] : [...x]); }
   return { w: a.w, c: [...c.values()].sort((x, y) => y.at - x.at), d: [...d.values()].sort((x, y) => x[0] - y[0]) };
 }
-export interface Reading { key: ChapterKey; number?: number | null; title?: string; lang?: Lang; releaseId: string; page: number; pages: number; /** Seconds read since the last note (ReadClock). */ seconds?: number; done?: boolean }
+export interface Reading { key: ChapterKey; number?: number | null; title?: string; lang?: Lang; releaseId: string; page: number; pages: number; off?: number; /** Seconds read since the last note (ReadClock). */ seconds?: number; done?: boolean }
 /** Noted when a page has settled, a chapter ends, or the reader is left. False: private, nothing was written. */
 export async function noteReading(w: Work, x: Reading, o: { now?: number; keep?: Keep } = {}): Promise<boolean> {
   if (isPrivate(w, x.releaseId)) return false; const k = o.keep ?? keep(), now = o.now ?? Date.now(), s = Math.min(3600, Math.max(0, Math.round(x.seconds ?? 0))), l = x.lang ?? ''; const to = histKey(w.key), others = keysOf(w).filter((y) => y !== w.key).map(histKey);
@@ -32,7 +33,7 @@ export async function noteReading(w: Work, x: Reading, o: { now?: number; keep?:
     // numbers of AniList are two works, whatever address they share.)
     const ops: Op[] = []; let h = (is.get(to) as HistWork | undefined) ?? { w: card(w), c: [], d: [] }; for (const y of others) { const o = is.get(y) as HistWork | undefined; if (!o || (o.w.ids.al && w.ids.al && o.w.ids.al !== w.ids.al)) continue; h = joinHist(h, o); ops.push([y, undefined]); }
     const was = h.c.find((c) => c.k === x.key); const first = !!x.done && !was?.d;
-    const c: HistChapter = { k: x.key, ...(x.number !== undefined && x.number !== null ? { n: x.number } : {}), ...(x.title ? { t: x.title.slice(0, 120) } : {}), ...(l ? { l } : {}), r: x.releaseId, p: Math.max(0, Math.floor(x.page)), of: Math.max(0, Math.floor(x.pages)), at: now, s: (was?.s ?? 0) + s, ...(x.done || was?.d ? { d: 1 as const } : {}) };
+    const c: HistChapter = { k: x.key, ...(x.number !== undefined && x.number !== null ? { n: x.number } : {}), ...(x.title ? { t: x.title.slice(0, 120) } : {}), ...(l ? { l } : {}), r: x.releaseId, p: Math.max(0, Math.floor(x.page)), of: Math.max(0, Math.floor(x.pages)), ...offKept(x.off), at: now, s: (was?.s ?? 0) + s, ...(x.done || was?.d ? { d: 1 as const } : {}) };
     const day = dayOf(now), d = h.d.map((y): HistWork['d'][number] => [...y]); const today = d.find((y) => y[0] === day && y[1] === l); if (today) { today[2] += s; if (first) today[3]++; } else if (s || first) d.push([day, l, s, first ? 1 : 0]);
     await k.write([...ops, [to, { w: card(w), c: [c, ...h.c.filter((y) => y.k !== x.key)].slice(0, CHAPTERS_MAX), d } satisfies HistWork]]);
   });

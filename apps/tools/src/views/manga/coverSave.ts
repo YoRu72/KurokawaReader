@@ -4,7 +4,7 @@ import { h, icon, toast } from '../../ui/dom';
 import { shareFiles, canShareFiles } from '../../ui/shareMany';
 import { t, localDigits } from '../../i18n';
 import { ktPlugin } from '../../native';
-import { picture } from '../../manga/covers';
+import { pictureOnce } from '../../manga/covers';
 import { UNKNOWN } from '../../manga/lang';
 import type { Cover } from '../../manga/coverSet';
 import type { Work } from '../../manga/types';
@@ -25,7 +25,7 @@ export function coverName(title: string, c: Cover, all: readonly Cover[]): strin
 }
 const EXT: Record<string, string> = { 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif', 'image/bmp': 'bmp' };
 async function bytesOf(c: Cover, signal?: AbortSignal): Promise<Blob> {
-  const get = async (u: string): Promise<Blob> => { if (!/^(?:blob:|data:|https?:\/\/(?:127\.0\.0\.1|localhost)[:/])/.test(u)) return picture(u, { signal, prio: 0 }); const r = await fetch(u, { signal }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); };
+  const get = async (u: string): Promise<Blob> => { if (!/^(?:blob:|data:|https?:\/\/(?:127\.0\.0\.1|localhost)[:/])/.test(u)) return pictureOnce(u, { signal, prio: 0 }); const r = await fetch(u, { signal }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); };
   try { return await get(c.full); } catch (e) { if (signal?.aborted || c.big === c.full) throw e; return get(c.big); }
 }
 const b64Of = (b: Blob): Promise<string> => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] ?? ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); });

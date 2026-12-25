@@ -84,7 +84,7 @@ html .settings-view > .settings-body.kset-one > .card > h3 + p.hint { max-inline
 :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > h4 { margin: 0 0 11px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.35px; color: var(--md-on-surface); }
 [dir='rtl'] :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > h4 { letter-spacing: 0; }
 /* (Rows touch rows; anything else keeps its distance — 36 px before a section title.) */
-:is(html.pc .settings-view, .kset-view) .card > :not(h3) + :not(.row, .switch-row), :is(html.pc .settings-view, .kset-view) .card > :not(h3, .row, .switch-row) + :is(.row, .switch-row) { margin-block-start: 20px; }
+:is(html.pc .settings-view, .kset-view) .card > :not(h3):not(.row, .switch-row):where(:nth-child(n + 3)), :is(html.pc .settings-view, .kset-view) .card:not(:has(> h3)) > :not(.row, .switch-row):where(:nth-child(2)), :is(html.pc .settings-view, .kset-view) .card > :not(h3, .row, .switch-row) + :is(.row, .switch-row) { margin-block-start: 20px; }
 :is(html.pc .settings-view, .kset-view) .card > :not(h3) + h4 { margin-block-start: 36px; }
 
 /* ---------- the rows: text at the start, the control at the end, a hairline between ---------- */
@@ -167,7 +167,7 @@ html .settings-view > .settings-body > .card.kset-cascade > :nth-child(n + 6) { 
 :is(html.pc .settings-view, .kset-view) .set-subs > .set-sub { background: none; border-radius: 0; overflow: visible; }
 :is(html.pc .settings-view, .kset-view) .set-subs > .set-sub > .set-sub-head { display: none; }
 :is(html.pc .settings-view, .kset-view) .set-subs :is(.set-sub-body, .pp-part, .pp-group, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows) { padding: 0; margin-inline: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
-:is(html.pc .settings-view, .kset-view) .set-sub-body > * + *, :is(html.pc .settings-view, .kset-view) :is(.kt-set-rows, .ext-settings, .kt-buffer-rows, .pp-group, .kt-subsec) > :not(.row, .switch-row) + :is(.row, .switch-row) { margin-block-start: 20px; }
+:is(html.pc .settings-view, .kset-view) .set-sub-body > :where(:not(:first-child)), :is(html.pc .settings-view, .kset-view) :is(.kt-set-rows, .ext-settings, .kt-buffer-rows, .pp-group, .kt-subsec) > :not(.row, .switch-row) + :is(.row, .switch-row) { margin-block-start: 20px; }
 :is(html.pc .settings-view, .kset-view) :is(.set-sub-body, .kt-set-rows, .ext-settings, .kt-buffer-rows, .pp-group) > :not(h3) + h4 { margin-block-start: 36px; }
 
 /* ---------- the controls ---------- */

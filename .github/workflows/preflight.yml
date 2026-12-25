@@ -38,7 +38,7 @@ on:
         type: boolean
         default: false
       only:
-        description: 'Only these tests (names with commas, no .cjs): a check of a few; never counts as a full run. With app «none» and mangadrive: only these parts of the drive'
+        description: 'Only these tests (names with commas, no .cjs): a check of a few; never counts as a full run. With app «none» and mangadrive: only these parts of the drive (load: what the phone bears; hour, or hour:20 for twenty minutes: page after page; hour:20:three: quick swipes in threes and fives alone)'
         type: string
         default: ''
       compile:
@@ -657,7 +657,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 110
+    # (An hour of reading is a part of its own, only when it is named: «hour», «hour:<minutes>» or «hour:<minutes>:three».)
+    timeout-minutes: ${{ inputs.app == 'none' && contains(inputs.only, 'hour') && 240 || 110 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -714,7 +715,7 @@ jobs:
       - name: Drive (emulator, Android 14)
         id: drive
         continue-on-error: true
-        timeout-minutes: 60
+        timeout-minutes: ${{ inputs.app == 'none' && contains(inputs.only, 'hour') && 180 || 60 }}
         env: { KT_WEBVIEW_SOFT: '${{ steps.emu.outputs.soft }}', KT_DRIVE_ARGS: "--real ${{ inputs.app == 'none' && inputs.only && format('--only {0}', inputs.only) || '' }}" }
         uses: reactivecircus/android-emulator-runner@v2
         with:

@@ -251,6 +251,8 @@ final class KtVideo {
     /** Runs one download; blocks until it ends; `id` lets it be cancelled with cancel(). Throws on failure. */
     /** The exact arguments of the last attempt, by download id (shown as «the command», taken as the start of «edit and try again»). */
     static final java.util.Map<String, java.util.List<String>> lastCommand = new java.util.concurrent.ConcurrentHashMap<>();
+    /** A download taken off the list: the words kept for it go with it. */
+    static void forget(String id) { lastCommand.remove(id); ranWith.remove(id); audioFmt.remove(id); live.remove(id); }
     /** A failure this run could not mend by itself: what the engine does about it — «wait» for the network, «pause» the
      *  site, «disk» (pause everything), or «stop» (told as it is) — see KtVideoNext. */
     static final class Halt extends Exception { final String step; Halt(String step, Exception e) { super(e.getMessage(), e); this.step = step; } }

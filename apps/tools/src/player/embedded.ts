@@ -51,6 +51,11 @@ export function attachedFontFiles(path: string): Promise<AttachedFont[]> {
   return c;
 }
 export async function attachedFonts(path: string): Promise<string[]> { return (await attachedFontFiles(path)).map((x) => x.url); }
+/** Only their names (a finished download's): nothing of them kept — up to 200 MB a video, which no player would let go. */
+export async function attachedNames(path: string): Promise<string[]> {
+  const had = fontCache.get(path); if (had) return (await had).flatMap((x) => x.names);
+  const l = await readFonts(path).catch(() => []); for (const x of l) URL.revokeObjectURL(x.url); return l.flatMap((x) => x.names);
+}
 /** The fonts kept for a video let go (its cache cleaned). */
 export function dropAttached(path: string): void { const c = fontCache.get(path); fontCache.delete(path); void c?.then((l) => { for (const x of l) URL.revokeObjectURL(x.url); }); }
 async function readFonts(path: string): Promise<AttachedFont[]> {

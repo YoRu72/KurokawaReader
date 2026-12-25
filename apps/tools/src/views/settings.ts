@@ -159,7 +159,10 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     rail?.mark(pcSec);
     rail?.found(q, q ? foundRows(body, q, 24).map((r) => { const c = r.closest<HTMLElement>('.card'); const s = r.closest<HTMLElement>('.set-sub')?.dataset.sub as PlayerSub | undefined;
       const where = [(c?.querySelector(':scope > h3')?.textContent ?? '').trim(), s ? titleOf(s) : ''].filter(Boolean).join(' › ');
-      return { label: rowLabel(r), where, sec: s && pgroups ? `player/${s}` : c?.id ?? '', go: () => jumpTo(r) }; }) : []);
+      const label = rowLabel(r), card = c?.id;
+      // (A page may draw itself anew between the search and the tap: its row is looked for again then.)
+      const now = (): HTMLElement => (r.isConnected ? r : foundRows(body, q, 24).find((x) => rowLabel(x) === label && x.closest('.card')?.id === card) ?? r);
+      return { label, where, sec: s && pgroups ? `player/${s}` : card ?? '', go: () => jumpTo(now()) }; }) : []);
   };
   // (A find tapped: its page shown, the row scrolled to and lit for a moment.)
   const jumpTo = (r: HTMLElement) => {
@@ -178,10 +181,13 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   // (A redraw that takes out a focused field fires its «change» again, inside this one: that one is done after, not
   // nested — the page shown and the groups it opens stay the same ones; where the page was scrolled to stays.)
   let drawing = false; let redo = false;
+  // (What the cards of one drawing listen to is let go when they are drawn anew — every switch does —, and with the page.)
+  // A page that was left is not drawn again (a list or a download that came late would build it whole, for nobody).
+  let drawn = new AbortController(), gone = false;
   const rerender = () => {
-    if (drawing) { redo = true; return; }
+    if (gone) return; if (drawing) { redo = true; return; }
     drawing = true; const top = body.scrollTop;
-    try { do { redo = false; body.replaceChildren(...withSources(sections())); decorate(); } while (redo); } finally { drawing = false; }
+    try { do { redo = false; drawn.abort(); drawn = new AbortController(); body.replaceChildren(...withSources(sections())); decorate(); } while (redo); } finally { drawing = false; }
     if (top) body.scrollTop = top;
   };
 
@@ -362,7 +368,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       // (The first start's setup again — ui/onboard.ts, loaded only now.)
       h('button', { type: 'button', class: 'btn text small ob-replay', title: t('obReplayHint'), onclick: () => void import('../ui/onboard').then((m) => m.showOnboarding()).catch(() => undefined) }, icon('refresh'), t('obReplay'))));
     const anime = s.addons.includes('anime') ? animeSettingsCard(rerender) : null; const animeInfo = anime ? animeInfoCard() : null;
-    const manga = s.addons.includes('manga') ? (() => { const box = h('div'); void import('./manga/settings').then((m) => m.mangaSettings(box)).catch(() => undefined); return card('manga', t('navManga'), box); })() : null;
+    const manga = s.addons.includes('manga') ? (() => { const box = h('div'), { signal } = drawn; void import('./manga/settings').then((m) => { if (!signal.aborted) signal.addEventListener('abort', m.mangaSettings(box)); }).catch(() => undefined); return card('manga', t('navManga'), box); })() : null;
     const anilist = s.addons.includes('anime') || s.addons.includes('manga') ? anilistCard(rerender) : null;
     // Sync (Beta): the tracking services the profile signs into, for TV, films and anime by their IMDb ids — views/syncCard.ts.
     const sync = s.addons.includes('tv') || s.addons.includes('anime') ? syncCard(card) : null;
@@ -399,7 +405,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const dohRows = h('div', { class: 'doh-rows' }); void import('../ui/dohSettings').then((m) => dohRows.append(...m.dohSection({ row, toggle, rerender }))).catch(() => undefined);
     const setSplit = () => void import('../ui/dohSettings').then((m) => m.applyDoh()).catch(() => undefined);
     // (What the phone's resolver is doing, live: the state, the counters, the last events.)
-    const dohBox = h('div'); void import('../ui/dohStatus').then((m) => { if (m.canShowDoh()) dohBox.append(m.dohStatusCard()); });
+    const dohBox = h('div'), live = drawn.signal; void import('../ui/dohStatus').then((m) => { if (m.canShowDoh() && !live.aborted) dohBox.append(m.dohStatusCard(live)); });
     const privacy = card('privacy', t('privacy'),
       dohRows,
       ...(s.doh !== 'off' && ktPlugin() ? [row(t('dohSplit'), pickButton(t('dohSplit'), [['auto', t('dohSplitAuto')], ['always', t('dohSplitAlways')], ['off', t('dohOff')]], s.dohSplit ?? 'auto', (v) => { updateSettings({ dohSplit: v as 'auto' | 'always' | 'off' }); setSplit(); rerender(); }, t('close')), t('dohSplitHint'))] : []),
@@ -574,7 +580,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   window.addEventListener('hashchange', onHash);
   // (A phone unfolded or folded again: the rail drawn for the room there is now.)
   const onRoom = () => { if (root.isConnected) decorate(); }; twoPanes.addEventListener('change', onRoom);
-  const was = root.dispose; root.dispose = () => { twoPanes.removeEventListener('change', onRoom); unBack(); unUp(); releaseGalleryLive(root); window.removeEventListener('hashchange', onHash); was?.(); };
+  const was = root.dispose; root.dispose = () => { gone = true; drawn.abort(); twoPanes.removeEventListener('change', onRoom); unBack(); unUp(); releaseGalleryLive(root); window.removeEventListener('hashchange', onHash); was?.(); };
   // (A link to a place inside a page: shown, scrolled to.)
   if (section) setTimeout(() => { const at = body.querySelector<HTMLElement>(`#${CSS.escape(section)}`); const sub = at?.closest<HTMLElement>('.set-sub'); if (sub?.dataset.sub) (sub.closest('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null)?.__open?.(sub.dataset.sub); at?.scrollIntoView({ block: 'start' }); }, 50);
   void s; void navigate; void localDigits; void formatBytes; void openSheet; void countAddons;

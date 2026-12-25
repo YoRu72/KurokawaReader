@@ -5,12 +5,16 @@
 //   · The clock starts when the engine begins with it, not when it is asked for. After ten seconds its place goes to the
 //     next one; an answer that comes later is still taken.
 //   · The same question, asked by several or again within a minute, is asked once.
+//   · While the reader's hands are at work (hands.ts) only his taps begin.
 //   · One question, one report to the book (sourceHealth.ts). An engine that ended is nobody's fault: what ran is asked
 //     once more when it is back.
 // It does not choose whom to ask and knows no works. The engine itself holds the pace of each site (core/kt-manga, Places).
+import { onStrain, quietly, room as bearable, tellDoors } from './asks';
 import { EngineError, type EngineErrorKind, type EngineSource, type MangaEngine } from './engine';
+import { moving, whenStill } from './hands';
 import { CLOCK, LANES, places, SITE, type Device, type Lane, type Places } from './pace';
 import { letIn, mayAsk, note, siteOfSource, type Ask, type Rest } from './sourceHealth';
+import { sourcesTold } from './sourceMarks';
 import { isPhone } from '../player/prefs';
 
 export type { Lane } from './pace';
@@ -23,19 +27,20 @@ export interface LaneOptions {
 export interface ConductOptions { /** The same engine without its ears, for private lanes. */ quiet?: MangaEngine; }
 
 /* ---------- what is conducted: all that goes to a site ---------- */
-type Name = 'search' | 'popular' | 'latest' | 'filters' | 'details' | 'chapters' | 'pages' | 'cover';
+type Name = 'search' | 'popular' | 'latest' | 'filters' | 'details' | 'chapters' | 'pages' | 'cover' | 'moved' | 'newest';
 /** `at`: how many arguments before the signal; `keep`: for a minute. Not a page list (its addresses run out), not a filter
  *  list (many are half there at first and asked for again). An address of a cover is only signed: no site hears of it. */
 const ASKS: Record<Name, { at: number; ask: Ask | null; ms: number; keep: boolean }> = {
   search: { at: 4, ask: 'list', ms: CLOCK.list, keep: true }, popular: { at: 2, ask: 'list', ms: CLOCK.list, keep: true }, latest: { at: 2, ask: 'list', ms: CLOCK.list, keep: true }, filters: { at: 1, ask: 'list', ms: CLOCK.list, keep: false },
   details: { at: 2, ask: 'work', ms: CLOCK.list, keep: true }, chapters: { at: 2, ask: 'work', ms: CLOCK.chapters, keep: true }, pages: { at: 2, ask: 'pages', ms: CLOCK.pages, keep: false }, cover: { at: 2, ask: null, ms: CLOCK.list, keep: false },
+  moved: { at: 3, ask: 'work', ms: CLOCK.chapters, keep: false }, newest: { at: 2, ask: 'list', ms: CLOCK.list, keep: false },
 };
 const conducted = (k: PropertyKey): k is Name => typeof k === 'string' && Object.hasOwn(ASKS, k);
 const KINDS = { updates: 0, left: 1, fill: 2 } as const;
 
 interface Asker { lane: number; kind: number; tap: boolean; private: boolean; ok(v: unknown): void; no(e: unknown): void; off?: () => void }
 interface Question {
-  key: string; name: Name; id: string; args: unknown[]; engine: MangaEngine; quiet: MangaEngine; private: boolean; n: number; askers: Set<Asker>;
+  key: string; name: Name; id: string; args: unknown[]; /** What is known of the work or the chapter already: goes with the question, and makes it no other one. */ word?: unknown; engine: MangaEngine; quiet: MangaEngine; private: boolean; n: number; askers: Set<Asker>;
   /** Of its askers: the first lane, the first kind, and whether one has tapped. */ lane: number; kind: number; tap: boolean;
   /** While it runs. */ site?: string; from?: number; first?: boolean; over?: boolean; stop?: AbortController; timer?: ReturnType<typeof setTimeout>;
   /** It ran when the engine ended, and is asked a second time. */ again?: boolean;
@@ -68,14 +73,15 @@ function next(): void {
   if (!sorted) { waiting.sort((a, b) => a.lane - b.lane || (a.lane === 3 ? a.kind - b.kind : 0) || a.n - b.n); sorted = true; }
   /** Places in use, by lane; connections in use, a tap's and all others; questions at a site. */
   const n = [0, 0, 0, 0], at = new Map<string, number>(); let taps = 0, wires = ports ? 0 : pictures; for (const q of running) { if (!q.over) n[q.lane]++; if (q.lane) wires++; else taps++; if (ASKS[q.name].ask) at.set(q.site!, (at.get(q.site!) ?? 0) + 1); }
-  const alone = !n[0] && waiting[0].lane > 0 && now - tapped >= CLOCK.after, most = LANES.map((l) => (alone ? P.alone : P.most)[l]), rest = P.all - (alone ? 0 : P.kept); if (busyOpening()) most[3] = 0;
+  const alone = !n[0] && waiting[0].lane > 0 && now - tapped >= CLOCK.after, most = LANES.map((l) => (alone ? P.alone : P.most)[l]), rest = P.all - (alone ? 0 : P.kept); if (busyOpening()) most[3] = 0; else if (P.all > most[3]) most[3] = Math.min(most[3], bearable(device ?? undefined).later);
+  const held = waiting.some((q) => q.lane) && moving(); if (held) whenStill(pump);
   /** (What the reader will want in a moment is not kept waiting by a long search: one place is its own.) */
   const own = !n[2] && waiting.some((q) => q.lane === 2) ? 1 : 0;
   // (Places that were lent to a search are not taken back from it: a tap has as many of its own beside them, until they are free.)
   const full = (l: number): boolean => { const others = n[1] + n[2] + n[3]; return l ? n[l] >= most[l] || others >= rest - (l === 1 ? own : 0) || n[0] + others >= P.all : n[0] >= P.kept && n[0] + others >= P.all; };
   let soon = Infinity;
   for (const q of [...waiting]) {
-    const l = q.lane; if (full(l)) { if (l === 3) break; continue; } const ask = ASKS[q.name].ask, site = siteFor(q.id);
+    const l = q.lane; if (l && held) break; if (full(l)) { if (l === 3) break; continue; } const ask = ASKS[q.name].ask, site = siteFor(q.id);
     if (ask) {
       // (Where there is no place now it is not looked at more closely.)
       const wait = l === 3 ? (lately.get(site) ?? -Infinity) + SITE.gap - now : 0; if (wait > 0) soon = Math.min(soon, wait); if (l && (wait > 0 || (at.get(site) ?? 0) >= (l === 3 ? SITE.later : SITE.lists))) continue;
@@ -101,7 +107,7 @@ function begin(q: Question, site: string, now: number): void {
   q.timer = setTimeout(tick, a.ms);
   // (An engine that can tell says when the extension is loaded and the question begins: the clock starts then.)
   stop.signal.addEventListener('began', () => { if (!run()) return; q.from = clock(); q.first = false; used.add(v); clearTimeout(q.timer); q.timer = setTimeout(tick, a.ms); });
-  const e = q.private ? q.quiet : q.engine; let p: Promise<unknown>; try { p = Promise.resolve((e[q.name] as (...x: unknown[]) => unknown).apply(e, q.name === 'filters' ? q.args : [...q.args, stop.signal])); } catch (x) { p = Promise.reject(x); }
+  const e = q.private ? q.quiet : q.engine; let p: Promise<unknown>; try { p = Promise.resolve(quietly(q.lane === 3, () => (e[q.name] as (...x: unknown[]) => unknown).apply(e, q.name === 'filters' ? q.args : [...q.args, stop.signal, ...(q.word === undefined ? [] : [q.word])]))); } catch (x) { p = Promise.reject(x); }
   p.then((answer) => { if (!run()) return; const ms = clock() - q.from!, l = (answer as { items?: unknown[] } | null)?.items ?? answer; used.add(v); report(q, { how: 'ok', ms, ...(Array.isArray(l) ? { hits: l.length } : {}) }); leave(q); if (a.keep && !q.private) keep(q.key, answer); end(q, null, answer); pump(); }, (x: unknown) => {
     if (!run()) return; const ms = clock() - q.from!, d = (x as Partial<EngineError> | null)?.detail as { about?: 'package' | 'site'; retryAfter?: number; url?: string } | undefined; leave(q);
     if (engineGone(x)) { if (q.again || (x as EngineError).kind === 'no-engine') end(q, x); else { q.again = true; waiting.push(q); sorted = false; revive(q.engine); } pump(); return; }
@@ -113,7 +119,7 @@ function begin(q: Question, site: string, now: number): void {
 function tooLate(q: Question): void { const ms = clock() - q.from!; report(q, { how: 'network', ms }); used.add(versionOf(q.id)); const s = q.stop!; leave(q); end(q, new EngineError('network', 'no answer in time')); s.abort(stopped()); }
 /** (That it has no list of what is new says nothing of its search. A list of filters is the extension's own, no site is asked for it.) */
 function report(q: Question, r: { how: 'ok' | EngineErrorKind; ms: number; hits?: number; about?: 'package' | 'site'; retryAfter?: number; url?: string }): void {
-  const ask = ASKS[q.name].ask, s = table.get(q.id); if (!ask || !s || (q.name === 'filters' && r.how === 'ok') || (q.name === 'latest' && r.how === 'unsupported')) return; note(s, { ...r, ask, first: q.first, private: q.private });
+  const ask = ASKS[q.name].ask, s = table.get(q.id); if (!ask || !s || (q.name === 'filters' && r.how === 'ok') || ((q.name === 'latest' || q.name === 'newest') && r.how === 'unsupported')) return; note(s, { ...r, ask, first: q.first, private: q.private });
 }
 function leave(q: Question): void { running.delete(q); clearTimeout(q.timer); if (!q.lane) tapped = clock(); }
 function end(q: Question, fault: unknown, answer?: unknown): void { if (open.get(q.key) === q) open.delete(q.key); const l = [...q.askers]; q.askers.clear(); for (const a of l) { a.off?.(); if (fault) a.no(fault); else a.ok(answer); } }
@@ -135,7 +141,7 @@ export function forgetKept(id?: string): void { for (const k of answers.keys()) 
 
 /* ---------- what the callers get ---------- */
 /** Which sources there are, as the engine said it last: where each stands, and in which version. */
-export function learn(list: readonly EngineSource[]): void { table.clear(); stands.clear(); for (const s of list) table.set(s.id, s); }
+export function learn(list: readonly EngineSource[]): void { table.clear(); stands.clear(); for (const s of list) table.set(s.id, s); sourcesTold(list); }
 let looked = -Infinity;
 function lookUp(e: MangaEngine): void { const now = clock(); if (now - looked < 30_000) return; looked = now; void Promise.resolve().then(() => e.sources()).then(learn, () => undefined); }
 function put(e: MangaEngine, quiet: MangaEngine, lane: Lane, o: LaneOptions, name: Name, given: unknown[]): Promise<unknown> {
@@ -147,7 +153,7 @@ function put(e: MangaEngine, quiet: MangaEngine, lane: Lane, o: LaneOptions, nam
     const me: Asker = { lane: l, kind: KINDS[o.kind ?? 'fill'], tap: l === 0 || !!o.tap, private: !!o.private, ok, no }; let q = open.get(key); if (q && o.fresh && q.over) q = undefined;
     // (A question that only private readers asked is heard by nobody. One who joins it later has asked it himself.)
     if (q && (q.engine !== e || (q.private && !o.private))) q = undefined;
-    if (!q) { q = { key, name, id, args, engine: e, quiet, private: !!o.private, n: ++count, askers: new Set(), lane: l, kind: 0, tap: false }; open.set(key, q); waiting.push(q); } const mine = q; mine.askers.add(me); rank(mine);
+    if (!q) { q = { key, name, id, args, engine: e, quiet, private: !!o.private, n: ++count, askers: new Set(), lane: l, kind: 0, tap: false }; open.set(key, q); waiting.push(q); } const mine = q; mine.word ??= name === 'filters' ? undefined : given[at + 1]; mine.askers.add(me); rank(mine);
     if (signal) { const gone = (): void => { mine.askers.delete(me); no(signal.reason ?? stopped()); if (mine.askers.size) rank(mine); else callOff(mine); pump(); }; signal.addEventListener('abort', gone, { once: true }); me.off = () => signal.removeEventListener('abort', gone); }
     pump();
   });
@@ -174,8 +180,9 @@ export function after(name: PropertyKey, a: readonly unknown[], v: unknown): voi
 }
 
 /* ---------- told from outside, and looked at ---------- */
+onStrain(() => pump());
 /** How many doors for questions the engine has opened (`GET /health`); 0: it does not say. */
-export function tellPorts(n: number): void { if (ports === n) return; ports = n; pump(); }
+export function tellPorts(n: number): void { if (ports === n) return; ports = n; tellDoors(n); pump(); }
 /** Tests, and a shell that knows the device better. */
 export function tellDevice(d: Device | null): void { device = d; pump(); }
 /** A chapter opens: until its first page is there nothing of the app's own begins, and no cover while there is one door for

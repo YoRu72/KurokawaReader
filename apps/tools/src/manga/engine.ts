@@ -12,12 +12,15 @@ export class EngineError extends Error {
   constructor(public kind: EngineErrorKind, message: string, public detail: { url?: string; ua?: string; retryAfter?: number; /** What is wrong with a repository (`repos` … `setRepo`). */ repo?: RepoFault; /** `needs-page`: which check stands there. */ check?: EngineCheck; /** `source-error`: the site turns this connection, or this country, away. */ why?: 'refused' | 'country'; /** The engine itself ended or did not start. */ ended?: boolean; /** Whose fault: the extension's file could not be had, or its site. */ about?: 'package' | 'site' } = {}) { super(message); this.name = 'EngineError'; }
 }
 
-export interface EngineSource { id: string; name: string; lang: string; home: string; repo: string; pkg: string; version: number; warning: 'safe' | 'mixed' | 'adult'; ownServer: boolean; supported: boolean; why?: string; filters: boolean; prefs: boolean; latest: boolean; icon?: string }
+export interface EngineSource { id: string; name: string; lang: string; home: string; repo: string; pkg: string; version: number; warning: 'safe' | 'mixed' | 'adult'; ownServer: boolean; supported: boolean; why?: string; filters: boolean; prefs: boolean; latest: boolean; icon?: string; /** It was asked before, and said then what it can. */ known?: boolean }
 export interface EngineManga { sourceId: string; url: string; title: string; cover?: string; author?: string; artist?: string; description?: string; genres?: string[]; status?: string; altTitles?: string[];
   /** What few sources say in fields of their own: «everyone», «teen», «mature» or «adults»; the language it was made in; its
    *  numbers in catalogues; and that it is one long strip. */
-  rating?: string; origin?: string; ids?: Partial<Record<'al' | 'mal' | 'mu' | 'mb' | 'kt', string>>; reading?: string }
-export interface EngineChapter { url: string; name: string; number?: number; volume?: string; scanlator?: string; at?: number; lang?: string; access?: 'open' | 'locked' | 'external'; /** Few sources say. */ pages?: number }
+  rating?: string; origin?: string; ids?: Partial<Record<'al' | 'mal' | 'mu' | 'mb' | 'kt', string>>; reading?: string;
+  /** What the extension wrote to itself about it, and needs again. */ note?: string }
+/** What was told of a work, for an engine that has been started since: some extensions go by the name, or by their note. */
+export type EngineWork = Pick<EngineManga, 'title' | 'note'>;
+export interface EngineChapter { url: string; name: string; number?: number; volume?: string; scanlator?: string; at?: number; lang?: string; access?: 'open' | 'locked' | 'external'; /** Few sources say. */ pages?: number; /** What the extension wrote to itself about it: whose chapter it is, at many sites (chapterAddress.ts). */ note?: string }
 /** `src` is shown or downloaded as it is; it is signed, lives for minutes, and is asked for again when it has run out. */
 export interface EnginePage { index: number; src: string }
 /** A source's own filters and settings, drawn by the section. */
@@ -70,6 +73,9 @@ export const MANGA_WAITING = 'mangaWaiting';
 
 export interface EngineList { items: EngineManga[]; more: boolean }
 
+/** What a look for new chapters brings (core/kt-manga, Look.kt). `hash`: the mark of what there is now (an engine of before
+ *  gives none); `same`: it is the one that was asked with, nothing changed and nothing more is said. */
+export interface EngineLook { hash?: string; same?: boolean; items?: EngineChapter[] }
 export interface MangaEngine {
   /** Fetches the engine the first time (`progress`: 0–1), starts it, and answers when it is ready. */
   start(progress?: (part: number) => void): Promise<void>;
@@ -82,11 +88,16 @@ export interface MangaEngine {
   latest(sourceId: string, page: number, signal?: AbortSignal): Promise<EngineList>;
   search(sourceId: string, q: string, page: number, filters?: EngineField[], signal?: AbortSignal): Promise<EngineList>;
   filters(sourceId: string): Promise<EngineField[]>;
-  details(sourceId: string, url: string, signal?: AbortSignal): Promise<EngineManga>;
+  details(sourceId: string, url: string, signal?: AbortSignal, work?: EngineWork): Promise<EngineManga>;
   /** An address of a cover kept from another day, as one that is good now and fetched through the source's own client. */
   cover?(sourceId: string, url: string, signal?: AbortSignal): Promise<string>;
-  chapters(sourceId: string, url: string, signal?: AbortSignal): Promise<EngineChapter[]>;
-  pages(sourceId: string, chapterUrl: string, signal?: AbortSignal): Promise<EnginePage[]>;
+  chapters(sourceId: string, url: string, signal?: AbortSignal, work?: EngineWork): Promise<EngineChapter[]>;
+  /** The chapters, unless they are as they were when they had the mark `known`. */
+  moved?(sourceId: string, url: string, known: string, signal?: AbortSignal, work?: EngineWork): Promise<EngineLook>;
+  /** `latest` by its addresses alone. */
+  newest?(sourceId: string, page: number, signal?: AbortSignal): Promise<{ items: { url: string }[]; more: boolean }>;
+  /** `row`: the chapter as it was told, from a list kept on another day: some extensions read more of it than its address. */
+  pages(sourceId: string, chapterUrl: string, signal?: AbortSignal, row?: EngineChapter): Promise<EnginePage[]>;
   prefs(sourceId: string): Promise<EnginePref[]>;
   setPref(sourceId: string, key: string, value: string | boolean | string[]): Promise<void>;
   /** Shows the site's own page to the reader, who passes its check or signs in there; answers when it closes. The app and
@@ -110,10 +121,12 @@ export interface MangaEngine {
   stopped?(): Promise<EngineStopped[]>;
   /** Clears what this site left here (cookies, storage, a sign-in): it asks again next time. */
   forgetSite(host: string): Promise<void>;
+  /** What the engine's own copies take on the disk, in bytes — covers, the chapters read online today, answers of sites and repositories; `clear`: they go first. */
+  read?(clear?: boolean): Promise<number>;
 }
 /** One answer of the engine, as it passed: to `ask`, of this source, asked with `args`. */
 export interface EngineAnswer { ask: keyof MangaEngine; sourceId: string; args: readonly unknown[]; answer: unknown }
-const TOLD = new Set<PropertyKey>(['sources', 'popular', 'latest', 'search', 'filters', 'details', 'chapters', 'removeRepo']);
+const TOLD = new Set<PropertyKey>(['sources', 'popular', 'latest', 'search', 'filters', 'details', 'chapters', 'moved', 'removeRepo']);
 const ears = new Set<(a: EngineAnswer) => void>(); let early: EngineAnswer[] | null = []; let feed = false;
 /** Hears every answer that passes, whoever asked, after he has it: what the app learns by itself (names, tags) is learned
  *  here, and no screen has to think of it. Not told while reading in private, except of which sources there are. */
@@ -123,14 +136,21 @@ function hear(a: EngineAnswer): void {
   if (!feed) { feed = true; setTimeout(() => { void import('./nameFeed').then((m) => { const l = early ?? []; early = null; ears.add(m.hearEngine); for (const x of l) m.hearEngine(x); }).catch(() => { feed = false; }); }, 1500); }
   for (const f of ears) try { f(a); } catch (e) { console.warn('manga', e); }
 }
+/** Whether it is the very list of before: its entries are shared by everybody (httpEngine.ts), so a list that came anew has others. */
+export const sameSources = (a: readonly EngineSource[], b: readonly EngineSource[]): boolean => a === b || (a.length === b.length && a.every((s, i) => s === b[i]));
 /** The engine with ears: the very promises it gives are handed on, so that nothing waits for what is learned from them. */
 function listening(e: MangaEngine): MangaEngine {
-  const made = new Map<PropertyKey, { from: unknown; f: unknown }>();
+  const made = new Map<PropertyKey, { from: unknown; f: unknown }>(); let known: readonly EngineSource[] = [], knownAt = 0;
+  /** (Which sources there are is asked by nearly every screen, and is thousands long: it is told when it is another list than
+   *  the last one, and once a day, since a source that is gone is forgotten in time.) */
+  const news = (l: readonly EngineSource[] | null): boolean => { if (l?.length && sameSources(l, known) && Math.abs(Date.now() - knownAt) < 864e5) return false; known = [...(l ?? [])]; knownAt = Date.now(); return true; };
   return new Proxy(e, { get(t, k) {
     const from = Reflect.get(t, k, t) as unknown; if (typeof from !== 'function') return from; const had = made.get(k); if (had?.from === from) return had.f; const run = from as (...a: unknown[]) => unknown;
     const f = !TOLD.has(k) && !MINDED.has(k) ? run.bind(t) : (...args: unknown[]): unknown => {
-      const p = run.apply(t, args); if (MINDED.has(k) && p instanceof Promise) p.then((v) => after(k, args, v), () => undefined); if (!TOLD.has(k) || (k !== 'sources' && getSettings().incognito)) return p;
-      if (p instanceof Promise) p.then((answer: unknown) => setTimeout(() => hear({ ask: k as keyof MangaEngine, sourceId: k === 'sources' ? '' : String(args[0]), args, answer })), () => undefined); return p;
+      const p = run.apply(t, args); if (k === 'sources') { if (p instanceof Promise) p.then((l: EngineSource[] | null) => { if (!news(l)) return; const answer = known; after(k, args, answer); setTimeout(() => hear({ ask: k, sourceId: '', args, answer })); }, () => undefined); return p; }
+      if (MINDED.has(k) && p instanceof Promise) p.then((v) => after(k, args, v), () => undefined); if (!TOLD.has(k) || getSettings().incognito) return p;
+      // (Chapters that are as they were have been heard before.)
+      if (p instanceof Promise) p.then((said: unknown) => { const look = k === 'moved' ? (said as EngineLook).items : null; if (look === undefined) return; setTimeout(() => hear({ ask: look ? 'chapters' : k as keyof MangaEngine, sourceId: String(args[0]), args: look ? args.slice(0, 2) : args, answer: look ?? said })); }, () => undefined); return p;
     }; made.set(k, { from, f }); return f;
   } });
 }

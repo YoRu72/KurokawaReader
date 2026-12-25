@@ -10,7 +10,7 @@ class Mem { constructor() { this.m = new Map(); } get length() { return this.m.s
 const saved = [];
 (async () => {
 const out = await esb.build({ entryPoints: [path.join(__dirname, '..', 'src/backup.ts')], bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent',
-  plugins: [{ name: 'stub', setup(b) { b.onResolve({ filter: /^\.\/native$/ }, (a) => ({ path: a.path, namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const saveText = async (name, text) => { globalThis.__saved.push({ name, text }); return "/sdcard/Download/Kurokawa/" + name; };' })); } }] });
+  plugins: [{ name: 'stub', setup(b) { /* (The library's part has a test of its own: mangastore.cjs.) */ b.onResolve({ filter: /^\.\/(?:backupStream|saveFile)$/ }, (x) => ({ path: x.path, external: true })); b.onResolve({ filter: /^\.\/native$/ }, (a) => ({ path: a.path, namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const saveText = async (name, text) => { globalThis.__saved.push({ name, text }); return "/sdcard/Download/Kurokawa/" + name; };' })); } }] });
 globalThis.__saved = saved; globalThis.localStorage = new Mem(); globalThis.window = new EventTarget();
 const m = {}; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports = {}, require); const B = m.exports;
 const SECRETS = ['S3CRETaria', 'T0KENlocal', 'HFt0ken', 'TMDBk3y', 'PASSw0rd', 'JFt0ken', 'DEBRIDk3y'];

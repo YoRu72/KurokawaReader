@@ -15,10 +15,14 @@ export class RowList<T> {
   private live = new Map<string, { el: HTMLElement; sig: string }>(); private raf = 0; private gone = false; private watch: ResizeObserver | null = null;
   /** The row the keys stand on. */ cur: string | null = null;
   constructor(private o: RowListOf<T>) {
-    this.el.className = 'mw-list'; this.el.setAttribute('role', 'list'); this.el.setAttribute('aria-label', o.label); o.scroller.addEventListener('scroll', this.later, { passive: true });
+    this.el.className = 'mw-list'; this.el.setAttribute('role', 'list'); this.el.setAttribute('aria-label', o.label); o.scroller.addEventListener('scroll', this.onward, { passive: true });
     if (typeof ResizeObserver === 'function') { this.watch = new ResizeObserver(this.later); this.watch.observe(o.scroller); this.watch.observe(this.el); }
   }
-  private later = (): void => { if (!this.raf && !this.gone) this.raf = requestAnimationFrame(() => { this.raf = 0; this.paint(); }); };
+  private later = (): void => this.soon(false);
+  /** Scrolled: what changes a row paints it itself, so only the rows that come in are looked at — all of them a few times a second. */
+  private onward = (): void => this.soon(performance.now() - this.all < 300);
+  private all = 0; private quick = true;
+  private soon(quick: boolean): void { this.quick &&= quick; if (!this.raf && !this.gone) this.raf = requestAnimationFrame(() => { this.raf = 0; const q = this.quick; this.quick = true; this.paint(q); }); }
   /** From the top of what scrolls to the top of the list. */
   private offset(): number { return this.el.getBoundingClientRect().top - this.o.scroller.getBoundingClientRect().top + this.o.scroller.scrollTop; }
   private find(y: number): number { let a = 0, b = this.items.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (this.tops[m] <= y) a = m; else b = m - 1; } return Math.max(0, a); }
@@ -27,12 +31,15 @@ export class RowList<T> {
   indexOf(key: string): number { return this.at.get(key) ?? -1; }
   node(key: string): HTMLElement | undefined { return this.live.get(key)?.el; }
 
-  /** Runs what changes the page or the list and puts the row that was at the top of the screen back where it was. */
-  steady(change: () => void): void {
-    const s = this.o.scroller, y = s.scrollTop, inset = this.inset(), into = this.items.length ? y + inset - this.offset() : -1; let key = '', rest = 0;
-    if (into > 0 && this.el.isConnected) { let i = this.find(into); if (this.tops[i] + this.o.height(this.items[i]) <= into && i + 1 < this.items.length) i++; key = this.o.key(this.items[i]); rest = into - this.tops[i]; }
+  /** How far the list has gone under the bar above it; below nothing: all of it is still to come. */
+  get into(): number { return this.items.length && this.el.isConnected ? this.o.scroller.scrollTop + this.inset() - this.offset() : -1; }
+  /** Runs what changes the page or the list and puts the row in the middle of the screen back where it was: what comes in above or below
+   *  it moves the others least there. (Is that one gone, the row at the top.) `all`: also while the list only begins further down. */
+  steady(change: () => void, all = false): void {
+    const s = this.o.scroller, y = s.scrollTop, inset = this.inset(), into = this.into, held: [string, number][] = [];
+    if ((into > 0 || all) && this.items.length && this.el.isConnected) for (const at of [into + (s.clientHeight - inset) / 2, into]) { let i = this.find(at); if (this.tops[i] + this.o.height(this.items[i]) <= at && i + 1 < this.items.length) i++; held.push([this.o.key(this.items[i]), into - this.tops[i]]); }
     change();
-    if (key && this.el.isConnected) { const i = this.at.get(key); const want = i !== undefined ? this.offset() + this.tops[i] + rest - inset : Math.min(y, this.offset() + this.tops[this.items.length] - inset); if (Math.abs(want - s.scrollTop) >= 1) s.scrollTop = want; }
+    if (held.length && this.el.isConnected) { const row = held.find(([k]) => this.at.has(k)); const want = row ? this.offset() + this.tops[this.at.get(row[0])!] + row[1] - inset : Math.min(y, this.offset() + this.tops[this.items.length] - inset); if (Math.abs(want - s.scrollTop) >= 1) s.scrollTop = want; }
     this.paint();
   }
   /** What of the scroller is under the bar above it. */
@@ -43,10 +50,11 @@ export class RowList<T> {
       this.el.style.height = `${y}px`; if (this.cur && !this.at.has(this.cur)) this.cur = null;
     });
   }
-  paint(): void {
-    if (this.gone || !this.el.isConnected) return; const s = this.o.scroller, top = s.scrollTop - this.offset(), high = s.clientHeight; const from = top - 240, to = top + high + 360; const keep = new Set<string>(); let moved = false;
+  /** `quick`: the rows already there are left as they are. */
+  paint(quick = false): void {
+    if (this.gone || !this.el.isConnected) return; if (!quick) this.all = performance.now(); const s = this.o.scroller, top = s.scrollTop - this.offset(), high = s.clientHeight; const from = top - 240, to = top + high + 360; const keep = new Set<string>(); let moved = false;
     if (this.items.length && to > 0 && from < this.tops[this.items.length]) for (let i = this.find(Math.max(0, from)); i < this.items.length && this.tops[i] < to; i++) {
-      const x = this.items[i], k = this.o.key(x), sig = this.o.sig(x); keep.add(k); let n = this.live.get(k);
+      const x = this.items[i], k = this.o.key(x); keep.add(k); let n = this.live.get(k); if (quick && n) continue; const sig = this.o.sig(x);
       if (!n || n.sig !== sig) { const el = this.o.draw(x, i); el.dataset.key = k; el.classList.add('mw-cell'); el.setAttribute('role', 'listitem'); el.setAttribute('aria-posinset', String(i + 1)); el.setAttribute('aria-setsize', String(this.items.length)); if (n) n.el.replaceWith(el); else this.el.append(el); n = { el, sig }; this.live.set(k, n); }
       const h = this.o.height(x); if (Math.abs(this.tops[i + 1] - this.tops[i] - h) > 0.5) moved = true; n.el.style.transform = `translateY(${this.tops[i]}px)`; n.el.style.height = `${h}px`; n.el.classList.toggle('cur', k === this.cur);
     }
@@ -69,5 +77,5 @@ export class RowList<T> {
     const dir = by < 0 ? -1 : 1; let left = Math.abs(by), last = i; for (let j = i + dir; j >= 0 && j < this.items.length && left > 0; j += dir) if (stop(this.items[j])) { last = j; left--; }
     const x = this.items[last]; if (!x || !stop(x)) return undefined; this.cur = this.o.key(x); this.show(this.cur, 'near'); return x;
   }
-  dispose(): void { this.gone = true; cancelAnimationFrame(this.raf); this.o.scroller.removeEventListener('scroll', this.later); this.watch?.disconnect(); this.live.clear(); this.el.remove(); }
+  dispose(): void { this.gone = true; cancelAnimationFrame(this.raf); this.o.scroller.removeEventListener('scroll', this.onward); this.watch?.disconnect(); this.live.clear(); this.el.remove(); }
 }

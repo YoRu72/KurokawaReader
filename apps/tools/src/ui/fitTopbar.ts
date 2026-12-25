@@ -44,5 +44,8 @@ export function startFitTopbar(): void {
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; const bs = [...due]; due.clear(); for (const b of bs) if (b.isConnected) fit(b); });
   });
   const scan = () => { for (const bar of Array.from(document.querySelectorAll<HTMLElement>('.view > .topbar'))) { if (seen.has(bar)) continue; seen.add(bar); ro.observe(bar); const a = bar.querySelector('.topbar-actions'); if (a) ro.observe(a); requestAnimationFrame(() => fit(bar)); } };
-  new MutationObserver(scan).observe(document.getElementById('app') ?? document.body, { childList: true, subtree: true }); scan();
+  // (Looked for only where one can have come: a bar put into a view, or a view put into the page. Rows coming and going in
+  // a scrolled list had the whole page searched at each change.)
+  const has = (n: Node): boolean => n instanceof Element && (n.classList.contains('view') || !!n.getElementsByClassName('view').length);
+  new MutationObserver((ms) => { if (ms.some((m) => m.addedNodes.length && ((m.target as Element).classList.contains('view') || [...m.addedNodes].some(has)))) scan(); }).observe(document.getElementById('app') ?? document.body, { childList: true, subtree: true }); scan();
 }

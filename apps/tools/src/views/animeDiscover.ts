@@ -122,7 +122,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     { label: t('animeSchedule'), icon: 'clock', onClick: () => o.goTab('schedule') }, ...(al.linked() ? [{ label: t('animeMyList'), icon: 'bookmark', onClick: () => o.goTab('list') }] : []),
     ...GENRES.slice(0, 8).map((g) => ({ label: genreName(g), icon: 'grid', sub: t('dcGenres'), onClick: () => { presetSearch({ genres: [g] }); o.goTab('search'); } }))].map(catTile));
   body.append(top, cont.el, newEps.el, trending.el, ...(isPc() ? [cats.el] : []), airing.el, season.el, studios.el, genres.el, seasons.el, decades.el, awards.el, top10.el, movies.el);
-  body.classList.add('dc-page');
+  body.classList.add('dc-page'); body.closest('.view')?.classList.add('dc-home');
   if (isPc()) rowKeys(body); const stopScrub = scrubber(body); o.signal.addEventListener('abort', stopScrub, { once: true });
   // ---- the profile's layout (a computer): order, rows shown, hero, density; its collections as rows
   const homeRows: HomeRow[] = ([['cont', cont], ['newEps', newEps], ['trending', trending], ...(isPc() ? [['cats', cats] as const] : []), ['airing', airing], ['season', season], ['studios', studios], ['genres', genres], ['seasons', seasons], ['decades', decades], ['awards', awards], ['top', top10], ['movies', movies]] as const).map(([key, r]) => ({ key, el: r.el, label: r.el.getAttribute('aria-label') ?? key }));
@@ -217,7 +217,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     : al.myList(undefined, { signal: o.signal }).then((xs) => { keep(contKey, xs); return xs; })).catch((e) => { listP = null; throw e; }));
   if (al.linked()) void import('./animeForYou').then((m) => m.forYouRow(body, o.signal, myShows, (r) => { homeRows.splice(1, 0, r); cont.el.after(r.el); layoutNow(); })).catch(() => undefined);
   // («How long do you have?», views/tonight.ts: once the page has settled.)
-  const hands = handsOn(); setTimeout(() => { if (o.live()) void import('./tonight').then((m) => m.tonightRow('anime', o)).then((r) => { const used = hands(); if (!r || !o.live()) return; slipIn(cont.el, r.el, used, o.live, () => { homeRows.splice(1, 0, r); layoutNow(); }); }).catch(() => undefined); }, 1500);
+  const hands = handsOn(); setTimeout(() => { if (!o.live()) { hands(); return; } void import('./tonight').then((m) => m.tonightRow('anime', o)).then((r) => { const used = hands(); if (!r || !o.live()) return; slipIn(cont.el, r.el, used, o.live, () => { homeRows.splice(1, 0, r); layoutNow(); }); }).catch(() => { hands(); }); }, 1500);
   if (isPc()) body.append(customizeButton(() => homeLayoutSheet('anime', homeRows.map((r) => { const x = titleRows.find((y) => y.key === r.key); return { key: r.key, label: r.label, ...(x ? { titles: { ranked: x.ranked } } : {}) }; }), 'cont', layoutNow)));
   // (The page's own request: the last good page painted at once with the quiet «refreshing» mark; AniList asked without
   // waiting on a pause, the mirror beside it only when AniList is held, failed or slow (anilist.ts hybrid). A rate

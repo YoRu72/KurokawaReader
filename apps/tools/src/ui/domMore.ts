@@ -4,6 +4,7 @@ import { h, icon, iconButton, closeSheets, watchSize, unwatchSize } from './domC
 import { dragToClose } from './gestures';
 import { edgeBelow } from './scrollEdge';
 import { pushLayer } from './backstack';
+import { standing } from './over';
 
 /** Puts `kids` in `parent` keeping what is already painted: a child with the same `data-key` and the same content stays
  *  the very node it was (its picture is not loaded again); one whose content changed is swapped for the new node, which
@@ -50,7 +51,7 @@ export function openSheet(title: string, closeLabel: string, opts: { stack?: boo
   // (FULLFIX1: the scroll-edge watchers let go when the sheet closes — a MutationObserver and the size watch were left
   // behind by every sheet opened since UIHUNT2: tests/animbg, bglibrary, scenemix count them.)
   let edgeMo: MutationObserver | null = null;
-  let closed = false; const shut = () => { el.remove(); scrim.remove(); unLayer(); edgeMo?.disconnect(); edgeMo = null; unwatchSize(body); unwatchSize(el); window.removeEventListener('keydown', onEsc, true); if (!closed) { closed = true; opts.onClose?.(); restore?.(); } };
+  let closed = false; const shut = () => { el.remove(); scrim.remove(); standing(); unLayer(); edgeMo?.disconnect(); edgeMo = null; unwatchSize(body); unwatchSize(el); window.removeEventListener('keydown', onEsc, true); if (!closed) { closed = true; opts.onClose?.(); restore?.(); } };
   // (undo-redo) With `beforeClose`: asked first; kept open, a sheet dragged half away comes back.
   const close = () => { if (!opts.beforeClose || closed) { shut(); return; } void Promise.resolve(opts.beforeClose()).then((go) => { if (go) shut(); else { el.style.transform = ''; scrim.style.opacity = ''; } }); };
   // Escape closes the top-most sheet (capture phase, so the reader's own shortcuts don't fire underneath).
@@ -65,7 +66,7 @@ export function openSheet(title: string, closeLabel: string, opts: { stack?: boo
   (el as HTMLElement & { __close?: () => void }).__close = shut;
   // (On the back stack: Back closes the newest sheet first, through its own close — its question about unsaved work too.)
   const unLayer = pushLayer({ kind: opts.at && (opts.menu || document.documentElement.classList.contains('pc')) ? 'menu' : 'sheet', back: () => { close(); return true; }, on: () => el.isConnected, name: title });
-  document.body.append(scrim, el);
+  document.body.append(scrim, el); standing();
   const pc = document.documentElement.classList.contains('pc');
   if (opts.at && !pc && opts.menu) placeMenu(el, scrim, opts.at);
   else if (opts.at && pc) {

@@ -58,6 +58,8 @@ for (const f of ['KtFileWalk.java', 'KtFileScan.java', /* (the phone's file inde
 // (Other apps' «pick a file»: the invisible activity that carries the answer back; the picker is the Files page.)
 // (Tools 0.24: the High-quality GIF add-on's pure half — KtPacks runs the program, this plans the run.)
 await fs.copyFile(path.join(root, 'native/android', 'KtGifPackPlan.java'), path.join(pkgDir, 'KtGifPackPlan.java'));
+// (The phone's warmth and its battery saver, told to the page: the manga extensions are asked by it.)
+await fs.copyFile(path.join(root, 'native/android', 'KtStrain.java'), path.join(pkgDir, 'KtStrain.java'));
 // (0.28: GIFs by the app's own encoder — ffmpeg's frames read from its pipe into the Rust core.)
 await fs.copyFile(path.join(root, 'native/android', 'KtGifRun.java'), path.join(pkgDir, 'KtGifRun.java'));
 // (The phone's mpv: its start, the shaders pack, the codec screen's sorting — pure, tests/native/mpvpure.sh.)
@@ -65,11 +67,11 @@ await fs.copyFile(path.join(root, 'native/android', 'KtMpvPure.java'), path.join
 // (0.27.5: the player in the phone's media controls — headset buttons, the lock screen, the background-play notification.)
 for (const f of ['KtMediaSession.java', 'KtMediaPlan.java', /* (the volume keys while the player is up; another app's playlist) */ 'KtPlayerIn.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
 // (The Manga section: its engine's process, a site's own page, the downloads.)
-for (const f of ['KtManga.java', 'KtMangaService.java', 'KtMangaPageActivity.java', 'KtMangaPass.java', 'KtMangaJobs.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
+for (const f of ['KtManga.java', 'KtMangaService.java', 'KtMangaPageActivity.java', 'KtMangaPass.java', 'KtMangaJobs.java', /* (the window under the system's bars while the reader is open) */ 'KtReadBars.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
 // («Share over Wi-Fi»: the server and its rules, KtShare's pure half — tests/native/share.sh.)
 await fs.copyFile(path.join(root, 'native/android', 'KtShareServer.java'), path.join(pkgDir, 'KtShareServer.java'));
-// (The app's notices, and what looks for new episodes and chapters while it is closed — tests/native/look.sh, follow.sh.)
-for (const f of ['KtNotify.java', 'KtUpdateJob.java', 'KtLookRules.java', 'KtFollowRules.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
+// (The app's notices, and what looks for new episodes and chapters while it is closed — tests/native/look.sh, follow.sh, round.sh.)
+for (const f of ['KtNotify.java', 'KtUpdateJob.java', 'KtChapterLook.java', 'KtChapterRound.java', 'KtLookRules.java', 'KtFollowRules.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
 // (A network storage's video streamed with seeking: KtStream /remote's answer to a Range — tests/native/rangeplan.sh.)
 await fs.copyFile(path.join(root, 'native/android', 'KtRangePlan.java'), path.join(pkgDir, 'KtRangePlan.java'));
 for (const f of ['KtPickActivity.java', /* (others' «Open with» / «Share»: the same, for files handed in) */ 'KtOpenActivity.java', /* (D5: the browser's address rule) */ 'KtWebRules.java', /* (its drawing, what it keeps) */ 'KtBrowserUi.java', 'KtBrowserStore.java', /* (getting around in it: its rules, its book, its start page, tabs, lists) */ 'KtBrowserNav.java', 'KtBrowserBook.java', 'KtBrowserKeep.java', 'KtBrowserPage.java', 'KtBrowserDrag.java', 'KtBrowserHome.java', 'KtBrowserTabs.java', 'KtBrowserLists.java', /* (PLY2: the phone's font-folder walk, KtPlugin.fontsSync) */ 'KtFontWalk.java', /* (a video handed in by another app, kept until the page takes it) */ 'KtHanded.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));

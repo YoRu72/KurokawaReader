@@ -15,7 +15,9 @@ import type { ChapterKey, Lang, Work } from '../../manga/types';
 import { dayOf, dayStart, type Day } from '../../manga/upcoming';
 import { back } from '../../router';
 import { pushLayer } from '../../ui/backstack';
+import type { Iconed } from '../../manga/iconKept';
 import { showCover } from './coverView';
+import { withIcon } from './extIcon';
 import { debounce, h, icon, iconButton, openSheet } from '../../ui/dom';
 
 export type Key = Parameters<typeof t>[0];
@@ -64,10 +66,10 @@ export function chapterName(c: { k: ChapterKey; n?: number; t?: string; v?: stri
 /* ---------- pictures ---------- */
 const HUES = [212, 258, 292, 330, 186, 158, 232, 312];
 /** An extension's picture, or the first letter of its name on a tile of its own colour. */
-export function face(s: { name: string; icon?: string }): HTMLElement {
+export function face(s: { name: string } & Iconed): HTMLElement {
   let n = 0; for (const c of s.name) n = (n * 31 + c.codePointAt(0)!) >>> 0;
   const el = h('span', { class: 'mgd-face', 'aria-hidden': 'true', style: { '--hue': String(HUES[n % HUES.length]) } }, [...s.name.trim()][0]?.toLocaleUpperCase() ?? '');
-  if (s.icon) el.append(h('img', { src: s.icon, alt: '', decoding: 'async', referrerpolicy: 'no-referrer', onload: () => el.classList.add('in'), onerror: (e: Event) => (e.target as HTMLElement).remove() })); return el;
+  return withIcon(el, s);
 }
 /** Which extension, in which language: its name, and the language in its own words. Null when neither can be said. */
 export function from(id: string, lang?: Lang): HTMLElement | null {

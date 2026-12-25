@@ -3,6 +3,7 @@
 // past it the oldest go until 90% is left, so a full store is not counted again at every write. Add-on manifests,
 // indexes and libraries are never let go. Also what the Storage card shows: each group's count and size, cleared.
 import { openMeta, STAMPED } from '../db';
+import { STAMPS } from './keys';
 
 export const META_MAX = 2000;
 const TARGET = Math.floor(META_MAX * 0.9);
@@ -14,20 +15,25 @@ export function sizeOf(v: unknown): number {
   if (v instanceof ArrayBuffer) return v.byteLength;
   if (ArrayBuffer.isView(v)) return v.byteLength;
   if (v && typeof v === 'object' && (v as { __ktAt?: number }).__ktAt !== undefined) return sizeOf((v as { v?: unknown }).v) + 16;
+  // (Bytes among other things: counted as bytes, not as the long list of numbers they would be as text.)
+  if (v && typeof v === 'object' && !Array.isArray(v)) { const xs = Object.values(v); if (xs.some((x) => x instanceof Blob || x instanceof ArrayBuffer || ArrayBuffer.isView(x))) return xs.reduce<number>((n, x) => n + sizeOf(x), 16); }
   try { return (JSON.stringify(v) ?? '').length; } catch { return 0; }
 }
 
-/** Every stamped entry: its key, when written (0: before stamps), its size. */
-function scan(only: (key: string) => boolean = (k) => STAMPED.test(k)): Promise<Row[]> {
+/** Every entry under these prefixes: its key, when written (0: before stamps), its size. (Only those are read: beside them
+ *  stand a thousand covers of a manga library.) */
+function under(prefix: string, only: (key: string) => boolean = () => true): Promise<Row[]> {
   return openMeta().then((d) => new Promise<Row[]>((res) => {
     const out: Row[] = [];
     try {
-      const q = d.transaction('meta', 'readonly').objectStore('meta').openCursor();
+      const q = d.transaction('meta', 'readonly').objectStore('meta').openCursor(IDBKeyRange.bound(prefix, `${prefix}\uffff`));
       q.onsuccess = () => { const c = q.result; if (!c) { res(out); return; } const key = String(c.key); if (only(key)) { const v = c.value as { __ktAt?: number } | null; out.push({ key, at: Number(v && typeof v === 'object' ? v.__ktAt : 0) || 0, bytes: sizeOf(c.value) }); } c.continue(); };
       q.onerror = () => res(out);
     } catch { res(out); }
   })).catch(() => []);
 }
+
+const scan = async (prefixes: readonly string[], only?: (key: string) => boolean): Promise<Row[]> => (await Promise.all(prefixes.map((p) => under(p, only)))).flat();
 
 /** The keys removed, each only if not written again since it was read. */
 function drop(rows: Row[]): Promise<number> {
@@ -47,7 +53,7 @@ let running: Promise<number> | null = null;
  *  many were removed. */
 export function trimMeta(keep?: number, max = keep ?? META_MAX): Promise<number> {
   running ??= (async () => {
-    const rows = await scan();
+    const rows = await scan(STAMPS, (k) => STAMPED.test(k));
     if (rows.length <= max) return 0;
     rows.sort((a, b) => a.at - b.at);
     return drop(rows.slice(0, rows.length - Math.max(0, keep ?? TARGET)));
@@ -58,13 +64,13 @@ export function trimMeta(keep?: number, max = keep ?? META_MAX): Promise<number>
 /** Each prefix's count and size in bytes. */
 export async function metaUsage(prefixes: string[]): Promise<Record<string, { n: number; bytes: number }>> {
   const out: Record<string, { n: number; bytes: number }> = {}; for (const p of prefixes) out[p] = { n: 0, bytes: 0 };
-  for (const r of await scan((k) => prefixes.some((p) => k.startsWith(p)))) { const p = prefixes.find((x) => r.key.startsWith(x))!; out[p].n++; out[p].bytes += r.bytes; }
+  for (const r of await scan(prefixes)) { const p = prefixes.find((x) => r.key.startsWith(x))!; out[p].n++; out[p].bytes += r.bytes; }
   return out;
 }
 
 /** Every entry under these prefixes removed (their indexes too, when named). */
 export async function clearMeta(prefixes: string[], alsoKeys: string[] = []): Promise<number> {
-  const rows = await scan((k) => prefixes.some((p) => k.startsWith(p)) || alsoKeys.includes(k));
+  const rows: Pick<Row, 'key'>[] = [...await scan(prefixes), ...alsoKeys.map((key) => ({ key }))];
   return openMeta().then((d) => new Promise<number>((res) => {
     try { const t = d.transaction('meta', 'readwrite'); const s = t.objectStore('meta'); for (const r of rows) s.delete(r.key); t.oncomplete = () => res(rows.length); t.onerror = () => res(0); } catch { res(0); }
   })).catch(() => 0);

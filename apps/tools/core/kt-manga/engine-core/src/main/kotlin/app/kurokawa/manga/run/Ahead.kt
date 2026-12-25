@@ -7,10 +7,10 @@ import app.kurokawa.manga.index.ExtensionEntry
 import app.kurokawa.manga.store.ExtensionStore
 import java.util.concurrent.ExecutorService
 
-/** Fetches and checks extensions before anybody asks them something, two at a time. Nothing of them is run. */
+/** Fetches and checks extensions before anybody asks them something, two at a time, giving way to all else. Nothing of them is run. */
 internal class Ahead(private val store: ExtensionStore, private val threads: ExecutorService, private val now: () -> Long) {
     private val next = ArrayDeque<ExtensionEntry>()
-    private val getting = HashSet<String>()
+    private val getting = HashMap<String, Errand>()
     private val failed = HashMap<String, Long>()
     private var workers = 0
 
@@ -31,9 +31,9 @@ internal class Ahead(private val store: ExtensionStore, private val threads: Exe
 
     private fun work() {
         while (true) {
-            val e = synchronized(this) { next.removeFirstOrNull()?.also { getting += it.pkg } ?: run { workers--; return } }
+            val e = synchronized(this) { next.removeFirstOrNull()?.also { getting[it.pkg] = Errand(calm = true) } ?: run { workers--; return } }
             var trouble: Throwable? = null
-            try { store.ready(e) } catch (t: Throwable) { trouble = t }
+            try { synchronized(this) { getting.getValue(e.pkg) }.run { store.ready(e) } } catch (t: Throwable) { trouble = t }
             synchronized(this) {
                 getting -= e.pkg
                 if (trouble != null) failed[e.key()] = now()
@@ -42,6 +42,9 @@ internal class Ahead(private val store: ExtensionStore, private val threads: Exe
             }
         }
     }
+
+    /** A question waits for [pkg] now. */
+    @Synchronized fun hurry(pkg: String) { getting[pkg]?.raise() }
 
     private fun ExtensionEntry.key() = "${repo.id} $pkg $code"
 

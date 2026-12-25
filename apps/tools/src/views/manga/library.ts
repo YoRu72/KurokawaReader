@@ -30,6 +30,7 @@ import { tellApart } from '../../manga/works';
 import { checkByItself, mangaUpdates, sourcesHere } from '../../manga/updateRun';
 import { shelfPanel } from './libraryPanel';
 import { unchecked } from '../../manga/updates';
+import { leftWords } from './leftWords';
 import { categoryMenu, chooseCategories, downloadSheet, editCategories, editNote, intervalSheet, reasonOf, resultsSheet, updateSettings } from './librarySheets';
 import { button, counted, cover, everyDays, isPc, iso, langName, libraryCss, menu, nChapters, num, nWorks, stateBlock, titleHow, titleOf, type MenuItem } from './libraryUi';
 import { nParts, partNth } from './partUi';
@@ -52,6 +53,7 @@ export async function readSources(): Promise<ReadonlyMap<string, EngineSource>> 
 // (What was drawn, and what the last check found, was with works that may be hidden now.)
 onPolicyChange(() => { rows = null; closedAt = Date.now(); });
 const ready = (): Map<string, number> => { const m = new Map<string, number>(); for (const j of mangaJobs()) if (j.stage === 'ready') m.set(j.workKey, (m.get(j.workKey) ?? 0) + 1); return m; };
+let namedBy = ''; const namesNow = (): string => JSON.stringify([...names].map(([id, s]) => [id, s.name]));
 export function rowsOf(entries: readonly LibraryEntry[], infos: ReadonlyMap<string, WorkInfo>): ShelfRow[] {
   const have = ready(); return shelfRows({ entries, infos, cats: categories(), downloaded: (w) => have.get(w) ?? 0, source: (id) => { const s = names.get(id); return s ? { name: s.name } : undefined; }, title: titleHow(), locale: getLang() });
 }
@@ -72,11 +74,14 @@ class LibraryPage {
   constructor(private host: HTMLElement) {
     libraryCss(); filterCss(); host.classList.add('ml-host'); host.replaceChildren(this.root); const pc = isPc(); const signal = this.stopper.signal; this.root.classList.toggle('wide', pc);
     const clear = iconButton('close', t('mlClearFind'), () => { this.field.value = ''; this.find(''); this.field.focus(); }); clear.classList.add('ml-x'); this.field.value = this.q; clear.hidden = !this.q;
-    const box = h('label', { class: 'mf-field ml-find' }, icon('search'), this.field, clear); this.field.addEventListener('input', () => { clear.hidden = !this.field.value; this.find(this.field.value); });
+    const box = h('label', { class: 'mf-field ml-find' }, icon('search'), this.field, clear); // (The letter is drawn first, and letters typed quickly are looked for together: thousands of works sifted at each held the keyboard up.)
+    let typing = 0, sifted = 0; const sift = (): void => { if (this.stopper.signal.aborted || this.field.value === this.q) return; this.find(this.field.value); sifted = performance.now(); };
+    this.field.addEventListener('input', () => { clear.hidden = !this.field.value; clearTimeout(typing); typing = window.setTimeout(sift, performance.now() - sifted > 120 ? 16 : 120); });
     this.filterBtn = iconButton('filter', t('mlView'), () => this.openPanel()); this.filterBtn.classList.add('ml-filter'); this.refreshBtn = iconButton('refresh', t('mlCheck'), () => void this.check()); const more = iconButton('more', t('more'), (e) => this.moreMenu(e));
     this.plain = pc ? [this.tabs, box, iconButton('shuffle', t('mlRandom'), () => this.random()), this.refreshBtn, this.filterBtn, more] : [box, this.refreshBtn, this.filterBtn, more]; this.bar.append(...this.plain);
     this.scroll.append(this.bar, ...(pc ? [] : [h('div', { class: 'ml-tabbar' }, this.tabs)]), this.strip, this.body); this.root.append(this.scroll, ...(pc ? [this.side] : []), this.acts);
     this.scroll.addEventListener('scroll', () => { last.y[this.tab] = this.scroll.scrollTop; this.root.classList.toggle('moved', this.scroll.scrollTop > 4); }, { passive: true });
+    window.addEventListener('kt:returned', () => { if (this.wait && this.root.isConnected) { clearTimeout(this.wait); this.wait = 0; void this.load(); } }, { signal });
     this.onGrid(); if (pc) window.addEventListener('keydown', (e) => this.keys(e), { signal }); this.swipe();
     window.addEventListener('kt-manga-lib', () => this.soon(), { signal }); window.addEventListener('online', () => this.drawStrips(), { signal }); this.offs.push(onBring(() => this.drawStrips()));
     const cols = (): void => { const n = this.columns(); if (this.root.style.getPropertyValue('--ml-cols') !== String(n)) this.draw(); }; const turned = matchMedia('(orientation: landscape)'); turned.addEventListener('change', cols, { signal });
@@ -87,13 +92,15 @@ class LibraryPage {
   dispose(): void { last.tab = this.tab; last.q = this.q; last.y[this.tab] = this.scroll.scrollTop; this.stopper.abort(); clearTimeout(this.wait); this.unPick?.(); this.sheet?.close(); for (const f of this.offs) f(); this.host.classList.remove('ml-host'); this.host.replaceChildren(); }
 
   /* ---------- what is on the shelf ---------- */
-  private soon(tidy = true): void { if (tidy) this.untidy = true; clearTimeout(this.wait); this.wait = window.setTimeout(() => void this.load(), 60); }
+  /** (Put away under a work's page, or with another tab in front: drawn once things are quiet, or when it is given back —
+   *  a work that opens writes to the library again and again, and thousands of rows were made anew each time.) */
+  private soon(tidy = true): void { if (tidy) this.untidy = true; clearTimeout(this.wait); this.wait = window.setTimeout(() => { this.wait = 0; void this.load(); }, this.root.isConnected ? 60 : 1500); }
   private untidy = false;
   private async load(first = false): Promise<void> {
     const mine = ++this.loads; const entries = libraryPort.all(); const infos = await infosFor(entries).catch(() => new Map<string, WorkInfo>()); if (mine !== this.loads || this.stopper.signal.aborted) return;
-    const had = !!rows; rows = rowsOf(entries, infos); this.draw(); if (!had) this.toPlace(); if (!first) { if (this.untidy) { this.untidy = false; void this.tidy(); } return; }
+    const had = !!rows; namedBy = namesNow(); rows = rowsOf(entries, infos); this.draw(); if (!had) this.toPlace(); if (!first) { if (this.untidy) { this.untidy = false; void this.tidy(); } return; }
     void mangaUpdates().last().then(() => this.drawStrips(), () => undefined); checkByItself(); void startJobs().catch(() => undefined);
-    void readSources().then(() => { if (!this.stopper.signal.aborted && rows && names.size) { const by = new Map(rows.map((r) => [r.key, r.info])); rows = rowsOf(libraryPort.all(), by); this.draw(); } }); window.setTimeout(() => void this.tidy(), 700); window.setTimeout(() => { if (!this.stopper.signal.aborted) wakeFill(); }, 2500);
+    void readSources().then(() => { if (!this.stopper.signal.aborted && rows && names.size && namesNow() !== namedBy) { namedBy = namesNow(); const by = new Map(rows.map((r) => [r.key, r.info])); rows = rowsOf(libraryPort.all(), by); this.draw(); } }); window.setTimeout(() => void this.tidy(), 700); window.setTimeout(() => { if (!this.stopper.signal.aborted) wakeFill(); }, 2500);
   }
   /** Doubles proven since the last look are joined, and it is said once. */
   private async tidy(): Promise<void> {
@@ -257,8 +264,8 @@ class LibraryPage {
     const close = (run: () => void): HTMLElement => { const b = iconButton('close', t('close'), run); b.classList.add('ml-x'); return b; };
     if (u.running && s) out.push(h('div', { class: 'ml-strip', 'data-id': 'run' }, h('span', { class: 'grow' }, s.total ? t('mlChecking', { a: num(s.done), b: num(s.total) }) : s.lists?.[1] ? t('mgdLooking', { n: num(s.lists[0]), m: num(s.lists[1]) }) : t('checking'), s.chapters ? h('small', null, newText(s)) : null), button(t('mlStop'), () => u.stop(), { kind: 'text', small: true, id: 'stop' }), h('i', { class: 'ml-prog', role: 'progressbar', 'aria-valuenow': String(s.total ? s.done : s.lists?.[0] ?? 0), 'aria-valuemax': String(s.total || (s.lists?.[1] ?? 0)), style: { '--p': String(s.total ? s.done / s.total : s.lists?.[1] ? s.lists[0] / s.lists[1] : 0) } })));
     else if (s && s.at > closedAt && s.by === 'user' && Date.now() - (s.ended ?? s.at) < 6 * 36e5) {
-      const left = unchecked(s, (k) => !!libraryPort.get(k)), bad = left.n; const text = s.stopped === 'store' ? t('mlFull') : !s.ended ? t(s.stopped === 'offline' ? 'mlHaltOffline' : 'mlHalted', { a: num(s.done), b: num(s.total) }) : s.chapters ? newText(s) : t('mlNothingNew');
-      const hide = (): void => { closedAt = s.at; this.drawStrips(); }; out.push(h('div', { class: 'ml-strip', 'data-id': 'result' }, h('span', { class: 'grow' }, text, bad ? h('small', null, `${t('mgdUnchecked', { n: nWorks(bad) })}${left.why ? ` · ${reasonOf(left.why)}` : ''}`) : null), !s.ended ? button(t('mlGoOnCheck'), () => void this.check(), { kind: 'text', small: true, id: 'resume' }) : s.chapters || bad ? button(t('mlSee'), () => this.results(), { kind: 'text', small: true, id: 'see' }) : null, close(hide)));
+      const left = unchecked(s, (k) => !!libraryPort.get(k)), bad = left.n; const text = s.stopped === 'store' ? t('mlFull') : !s.ended ? t(s.stopped === 'offline' ? 'mlHaltOffline' : 'mlHalted', { a: num(s.done), b: num(s.total) }) : s.chapters ? newText(s) : t('mlNothingNew'), kept = s.ended && !s.chapters ? leftWords(s, (k) => !!libraryPort.get(k)) : '';
+      const hide = (): void => { closedAt = s.at; this.drawStrips(); }; out.push(h('div', { class: 'ml-strip', 'data-id': 'result' }, h('span', { class: 'grow' }, text, bad ? h('small', null, `${t('mgdUnchecked', { n: nWorks(bad) })}${left.why ? ` · ${reasonOf(left.why)}` : ''}`) : null, kept ? h('small', null, kept) : null), !s.ended ? button(t('mlGoOnCheck'), () => void this.check(), { kind: 'text', small: true, id: 'resume' }) : s.chapters || bad || kept ? button(t('mlSee'), () => this.results(), { kind: 'text', small: true, id: 'see' }) : null, close(hide)));
     }
     const b = bringNow(); if (b) { const how = { a: num(b.a), b: num(b.b) }; out.push(h('div', { class: 'ml-strip', 'data-id': 'bring' }, h('span', { class: 'grow' }, t(b.cut ? 'mbkHalted' : 'mbkGoing', how)), b.cut ? button(t('mlGoOnCheck'), () => void import('./bringing').then((m) => m.goOn(b.id)).then((x) => { if (!x) toast(t('mbkCut'), 'error', 5000); this.drawStrips(); }), { kind: 'text', small: true, id: 'resume' }) : button(t('mlSee'), () => navigate('/manga/backup'), { kind: 'text', small: true, id: 'see' }), b.cut ? close(() => { forgetBring(); this.drawStrips(); }) : null, b.cut ? null : h('i', { class: 'ml-prog', role: 'progressbar', 'aria-valuenow': String(b.a), 'aria-valuemax': String(b.b), style: { '--p': String(b.b ? b.a / b.b : 0) } }))); }
     if (this.news && !(b && !b.cut)) out.push(h('div', { class: 'ml-strip', 'data-id': 'doubles' }, icon('layers'), h('span', { class: 'grow' }, counted(this.news, 'mlJoined1', 'mlJoinedN')), button(t('mlSee'), () => { this.seen(); navigate('/manga/library/doubles'); }, { kind: 'text', small: true, id: 'see' }), close(() => { this.seen(); this.drawStrips(); })));

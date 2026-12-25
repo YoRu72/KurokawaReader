@@ -8,12 +8,14 @@
 //   · a chapter is read when its last page was on the screen and could be shown, or was read on over while it was on its way;
 //     once.
 import { ChapterPages, fetchPicture, offline, PageError, RunSource, whyOf, type NetPage } from './chapterPages';
+import { onwardAt, type Lacking } from './askFirst';
 import type { ChapterTable } from './chapters';
 import type { EngineError } from './engine';
+import { provenWays } from './releaseOrder';
 import { firstAhead, langsOf, lookAhead, onward, placesInOrder, waysToRead, type Around, type Change, type Hole, type Now, type Onward } from './nextUp';
 import { langMatch } from './lang';
 import type { Choice } from './releases';
-import { pageThere, type Reached } from './samePage';
+import { offThere, pageThere, type Reached } from './samePage';
 import type { ChapterKey, ChapterRow, Lang, Release } from './types';
 
 /** One upload of a chapter: its places, and the addresses of its pages at the one used. */
@@ -35,13 +37,18 @@ export interface RunHost {
   /** The addresses of a chapter's pages at a place (the engine). */
   addresses(sourceId: string, url: string, signal: AbortSignal): Promise<string[]>;
   picture?: typeof fetchPicture;
-  /** The chapter as a file on the device. */
-  file?(row: ChapterRow, lang: Lang): Promise<FileChapter | null>;
+  /** The chapter as a file on the device; `ways`: how it is to be read. */
+  file?(row: ChapterRow, lang: Lang, ways: readonly Choice[]): Promise<FileChapter | null>;
+  /** He is asked for the extension each time: another one never takes over by itself. */
+  hold?(): boolean;
   ahead(): 'all' | 'few';
   /** The chapters on the screen are others now (`moved`: pages came before the ones shown, or went). */
   run(): void;
   /** Something about a chapter or its state: the words round the pages are drawn again. */
   told(): void;
+  /** Only a page came (its size is known now), or another page of the chapter is on the screen: none of those words is another.
+   *  Not given: `told`. */
+  came?(): void; turned?(): void;
   /** Another release stands in its place: the page (in it) to go to. */
   swapped(c: RunChapter, page: number, by: 'dead' | 'hand'): void;
   /** A page that was lost came after all. */
@@ -65,6 +72,9 @@ export function errorOf(e: unknown, sourceId?: string): PageError {
   const x = e as Partial<EngineError>, why = x?.kind ? whyOf(x.kind) : 'network'; if (offline() && (why === 'network' || why === 'source')) return new PageError('offline'); return new PageError(why, x?.message, { sourceId, url: x?.detail?.url, retryAfter: x?.detail?.retryAfter, why: x?.detail?.why });
 }
 
+/** What is tried when `way` cannot be had: never another work of the same name (`doubt`), unless that is what he opened. */
+const led = (ways: readonly Choice[], way: Choice | undefined): Choice[] => { const from = new Set(way?.releases.every((r) => r.places.every((p) => p.doubt)) ? way.releases.flatMap((r) => r.places.map((p) => p.sourceId)) : []); return provenWays(ways, (p) => !p.doubt || from.has(p.sourceId)); };
+
 export class ReadRun {
   readonly source: RunSource;
   chapters: RunChapter[] = [];
@@ -84,7 +94,7 @@ export class ReadRun {
   /** The extension a chapter's pages come from now. */
   sourceOf(c: RunChapter): string | undefined { const p = c.pieces[0]; return p?.places[p.at]?.sourceId ?? c.way.releases[0]?.places[0]?.sourceId; }
   private nowOf(c: RunChapter): Now { return { key: c.row.key, lang: this.lang, groups: c.way.groups, edition: c.way.edition, sourceId: c.file ? undefined : this.sourceOf(c) }; }
-  onward(c: RunChapter, dir: 1 | -1): Onward { return onward(this.host.table(), this.nowOf(c), this.around(), dir); }
+  onward(c: RunChapter, dir: 1 | -1): Onward | Lacking { const at = this.host.hold?.() ? this.sourceOf(c) : undefined; return at ? onwardAt(this.host.table(), this.nowOf(c), at, this.around(), dir) : onward(this.host.table(), this.nowOf(c), this.around(), dir); }
   /** The languages the chapter after (or before) can be read in. */
   langsAfter(row: ChapterRow, c: RunChapter): ReturnType<typeof langsOf> { return langsOf(row, this.host.table().rows, this.nowOf(c), this.around()); }
   wait(dir: 1 | -1): RunChapter | undefined { return this.pending[dir]; }
@@ -96,14 +106,20 @@ export class ReadRun {
 
   /* ---------- opening ---------- */
   private make(row: ChapterRow, ways: Choice[], o: Partial<Pick<RunChapter, 'hole' | 'passed' | 'change' | 'no'>> = {}): RunChapter {
+    ways = led(ways, ways[0]);
     return { no: o.no ?? ++numbers, row, ways, way: ways[0], wayAt: 0, state: 'list', pieces: [], pages: null, file: null, hole: o.hole ?? null, passed: o.passed ?? [], change: o.change ?? {}, done: false, swapping: false, stop: new AbortController() };
   }
   /** Opens a chapter, and nothing else is on the screen any more once it is there. False: it could not be had (`cur.why`). */
   async open(row: ChapterRow, ways: Choice[], page: number | 'end' | Reached = 0): Promise<boolean> {
     for (const d of [1, -1] as const) this.drop(d); this.want = 0; this.unread = null; const c = this.make(row, ways); const old = this.chapters; this.opening?.stop.abort(); this.opening = c;
-    await this.load(c); if (this.closed || this.opening !== c) return false; this.opening = null; if (c.state !== 'ready') { this.unread = c; return false; } this.unread = null;
-    this.chapters = [c]; this.source.set([c.pages!]); for (const x of old) this.shut(x); this.cur = c; const n = c.pages!.pages.length; this.page = page === 'end' ? n - 1 : typeof page === 'object' ? pageThere(page, n, c.file?.releaseId ?? c.way.releases[0]?.id) : Math.max(0, Math.min(n - 1, page)); c.pages!.look(this.page); this.host.run(); return true;
+    await this.load(c); if (this.closed || this.opening !== c) return false; if (c.state !== 'ready') { this.opening = null; this.unread = c; return false; } this.unread = null;
+    const n = c.pages!.pages.length, id = c.file?.releaseId ?? c.way.releases[0]?.id, at = page === 'end' ? n - 1 : typeof page === 'object' ? pageThere(page, n, id) : Math.max(0, Math.min(n - 1, page)), off = typeof page === 'object' ? offThere(page, n, id) : 0; c.pages!.look(at);
+    // (A place within a tall picture is found once its height is known: with one guessed, another page would lie there.)
+    if (off) { const p = c.pages!.pages[at]; if (!(p.width && p.height)) await Promise.race([p.blob().then(() => undefined, () => undefined), new Promise<void>((r) => { setTimeout(r, 4000); })]); if (this.closed || this.opening !== c) return false; this.off = p.width && p.height ? off : 0; } else this.off = 0;
+    this.opening = null; this.chapters = [c]; this.source.set([c.pages!]); for (const x of old) this.shut(x); this.cur = c; this.page = at; this.host.run(); return true;
   }
+  /** Where in that page (a strip) the chapter just opened begins. */
+  off = 0;
   opening: RunChapter | null = null;
   /** The chapter that could not be opened, and why. */
   unread: RunChapter | null = null;
@@ -112,7 +128,7 @@ export class ReadRun {
 
   /** The list of a chapter's pages, from the first way and place that answers. */
   private async load(c: RunChapter, file = true): Promise<void> {
-    c.state = 'list'; c.why = undefined; const signal = c.stop.signal; const f = file ? await this.host.file?.(c.row, c.way.lang).catch(() => null) : null; if (signal.aborted) return;
+    c.state = 'list'; c.why = undefined; const signal = c.stop.signal; const f = file ? await this.host.file?.(c.row, c.way.lang, c.ways).catch(() => null) : null; if (signal.aborted) return;
     if (f?.count) { c.file = f; const w = c.ways.find((x) => x.releases.some((r) => r.id === f.releaseId || r.places.some((p) => `${p.sourceId}|${p.url}` === f.releaseId))); if (w) c.way = w; this.fill(c, [Array.from({ length: f.count }, (_, i) => ({ name: `${i + 1}` }))]); return; }
     let why: PageError | undefined;
     for (let w = 0; w < c.ways.length; w++) {
@@ -151,10 +167,10 @@ export class ReadRun {
   /* ---------- a page ---------- */
   /** One picture: from the place read from, twice (with a fresh address the second time), then from the same upload elsewhere. */
   private async get(c: RunChapter, p: NetPage, signal: AbortSignal, tell: (part: number) => void): Promise<Blob> {
-    if (c.file) return c.file.read(p.at); const piece = c.pieces[p.piece], tried = new Set<number>(); let why: PageError | undefined, mute = -1;
+    if (c.file) return c.file.read(p.at); const piece = c.pieces[p.piece], tried = new Set<number>(), held = !!this.host.hold?.(); let why: PageError | undefined, mute = -1;
     for (;;) {
       // (One that says nothing costs half a minute: left for the next place at once, and asked again only when none is left.)
-      let i = tried.has(piece.at) ? piece.places.findIndex((_, k) => !tried.has(k)) : piece.at, last = tried.size + 1 >= piece.places.length; if (i < 0) { if (mute < 0) throw why ?? new PageError('gone'); i = mute; mute = -1; last = true; } tried.add(i);
+      let i = tried.has(piece.at) ? (held ? -1 : piece.places.findIndex((_, k) => !tried.has(k))) : piece.at, last = held || tried.size + 1 >= piece.places.length; if (i < 0) { if (mute < 0) throw why ?? new PageError('gone'); i = mute; mute = -1; last = true; } tried.add(i);
       try {
         const b = await this.from(piece, i, p, signal, tell, last);
         if (i !== piece.at) { const l = await piece.lists.get(i); if (l) { piece.at = i; piece.srcs = l; this.host.told(); } } return b;
@@ -166,7 +182,7 @@ export class ReadRun {
     // (Another place that cuts it up otherwise is no replacement for one page.)
     if (list.length !== piece.srcs.length) throw new PageError('gone', 'other pages', { sourceId: piece.places[i].sourceId });
     for (let turn = 0; ; turn++) {
-      try { return await (this.host.picture ?? fetchPicture)(list[p.k], signal, tell); }
+      try { return await (this.host.picture ?? fetchPicture)(list[p.k], signal, tell, undefined, p.anew); }
       catch (e) {
         if (signal.aborted) throw e; const x = errorOf(e, piece.places[i].sourceId); if (turn || (x.why === 'silent' && !last) || x.why === 'offline' || x.why === 'needs-page' || x.why === 'locked' || x.why === 'unreadable') throw x;
         if (x.why === 'limited') await pause(Math.min(10, x.detail.retryAfter ?? 3) * 1000, signal);
@@ -180,14 +196,15 @@ export class ReadRun {
   }
   private lost = new WeakSet<NetPage>();
   private settled(c: RunChapter, p: NetPage): void {
-    if (this.closed) return; if (p.state === 'error') this.lost.add(p); else if (this.lost.has(p)) { this.lost.delete(p); this.host.back?.(p); }
+    if (this.closed) return; const done = c.done; if (p.state === 'error') this.lost.add(p); else if (this.lost.has(p)) { this.lost.delete(p); this.host.back?.(p); }
     if (p.state === 'ready') this.source.trim(this.cur ? this.indexOf(this.cur, this.page) : p.index);
     if (c === this.cur) { if (p.state === 'error') this.rescue(c); if (p.at === this.page) this.finish(c, [p.at]); }
-    this.host.told();
+    // (The first pages of a chapter still ahead are shown small on the page before it.)
+    if (this.host.came && p.state === 'ready' && c.done === done && (c === this.cur || p.at >= SHOWN)) this.host.came(); else this.host.told();
   }
   /** Pages of this upload are lost and one of them is the one read: the next best way to read the chapter takes over. */
   private rescue(c: RunChapter): void {
-    const pages = c.pages?.pages ?? [], lost = pages.filter((p) => p.state === 'error'); if (c.swapping || c.file || !lost.length || lost.some((p) => p.error?.why === 'offline') || lost.length < Math.min(2, pages.length) || !lost.some((p) => Math.abs(p.at - this.page) <= 1)) return;
+    if (this.host.hold?.()) return; const pages = c.pages?.pages ?? [], lost = pages.filter((p) => p.state === 'error'); if (c.swapping || c.file || !lost.length || lost.some((p) => p.error?.why === 'offline') || lost.length < Math.min(2, pages.length) || !lost.some((p) => Math.abs(p.at - this.page) <= 1)) return;
     const next = c.ways.filter((w) => w !== c.way).slice(Math.max(0, c.wayAt)); if (next.length) void this.swap(c, next, 'dead');
   }
   /** Another way to read the chapter, in its place: the page stays the same, or as far in when it is cut up otherwise. */
@@ -208,10 +225,10 @@ export class ReadRun {
   seen(pages: readonly number[], kind: 'page' | 'before' | 'after' | 'between'): void {
     if (this.closed) return; if (kind === 'before') { void this.reach(-1); return; }
     this.past = kind === 'after' || kind === 'between'; if (kind === 'after') { void this.reach(1); return; } if (kind === 'between') { const last = this.chapters[this.chapters.length - 1]; if (last !== this.cur) this.ahead(last); return; } if (!pages.length) return;
-    const list = pages.map((i) => this.source.pages[i]).filter(Boolean); const c = list.length ? this.byNo(list[0].chapter) : undefined; if (!c?.pages) return;
+    const list = pages.map((i) => this.source.pages[i]).filter(Boolean); const c = list.length ? this.byNo(list[0].chapter) : undefined; if (!c?.pages) return; const was = this.cur, done = c.done;
     if (c !== this.cur) { const back = this.cur && this.chapters.indexOf(c) < this.chapters.indexOf(this.cur); if (this.cur && !back) this.finish(this.cur, [this.page], true); this.cur?.pages?.rest(); this.cur = c; if (!back) this.want = 0; }
     this.page = Math.max(...list.map((p) => p.at)); if (c.back && this.page < c.pages.pages.length / 2) c.back = c.done = false; c.pages.look(list[0].at);
-    if (lookAhead(this.page, c.pages.pages.length)) void this.reach(1); this.finish(c, list.map((p) => p.at)); this.rescue(c); this.host.told();
+    if (lookAhead(this.page, c.pages.pages.length)) void this.reach(1); this.finish(c, list.map((p) => p.at)); this.rescue(c); if (c === was && c.done === done && this.host.turned) this.host.turned(); else this.host.told();
   }
   /** `over`: read on over its last page, which may still be on its way. */
   private finish(c: RunChapter, at: number[], over = false): void {
@@ -247,10 +264,10 @@ export class ReadRun {
       const places = (w: readonly Choice[]): string[] => w.flatMap((x) => x.releases.flatMap((r) => r.places.map((p) => `${p.sourceId}|${p.url}`))), had = new Set(places(c.ways)), o = this.onward(edge, d); if (o.kind === 'chapter' && places(o.ways).some((x) => !had.has(x))) this.again(d);
     }
   }
-  /** The chapter in another language, this once. */
+  /** The chapter in another language, this once, or from the extension he has just picked for it. */
   async other(row: ChapterRow, ways: Choice[], dir: 1 | -1): Promise<void> {
-    this.drop(dir); const edge = dir > 0 ? this.last : this.chapters[0]; if (!edge) return; const c = this.make(row, ways, { change: { lang: ways[0].lang } }); this.pending[dir] = c; this.want = dir; this.host.told(); await this.load(c);
-    if (this.closed || this.pending[dir] !== c) return; if (c.state !== 'ready') { this.host.told(); return; } delete this.pending[dir]; c.change = { ...this.changed(edge, c), lang: ways[0].lang };
+    this.drop(dir); const edge = dir > 0 ? this.last : this.chapters[0]; if (!edge) return; const lang = langMatch(ways[0].lang, this.lang) > 0 ? {} : { lang: ways[0].lang }, c = this.make(row, ways, { change: lang }); this.pending[dir] = c; this.want = dir; this.host.told(); await this.load(c);
+    if (this.closed || this.pending[dir] !== c) return; if (c.state !== 'ready') { this.host.told(); return; } delete this.pending[dir]; c.change = { ...this.changed(edge, c), ...lang };
     if (dir > 0) this.chapters.push(c); else this.chapters.unshift(c); this.source.set(this.chapters.map((x) => x.pages!)); c.pages!.start(FIRST_PAGES); this.host.run(); if (this.want === dir) { this.want = 0; this.go?.(dir); }
   }
   /** His language, or what he prefers, is another now: what was looked for and is not on the screen yet is looked for again. */
@@ -265,8 +282,8 @@ export class ReadRun {
   retryLost(): NetPage[] { const out: NetPage[] = []; for (const c of this.chapters) for (const p of c.pages?.pages ?? []) if (p.state === 'error') { c.pages!.again(p); out.push(p); } for (const d of [1, -1] as const) if (this.pending[d]?.state === 'failed') this.again(d); return out; }
   onlineAgain?: () => void;
   private online = (): void => { this.retryLost(); this.onlineAgain?.(); };
-  /** Every way to read the chapter, in his language first; for the list of releases. */
-  waysOf(c: RunChapter, lang = this.lang): Choice[] { return waysToRead(c.row, this.host.table().rows, { ...this.nowOf(c), lang }, this.around()); }
+  /** Every way to read the chapter, in his language first. */
+  waysOf(c: RunChapter, lang = this.lang): Choice[] { return led(waysToRead(c.row, this.host.table().rows, { ...this.nowOf(c), lang }, this.around()), c.way); }
   /** The row as the list has it now: more extensions may have answered since. */
   row(key: ChapterKey): ChapterRow | undefined { const t = this.host.table(); return t.rows.find((r) => r.key === key) ?? t.volumes.find((r) => r.key === key); }
   dispose(): void { this.closed = true; if (typeof window !== 'undefined') window.removeEventListener('online', this.online); for (const d of [1, -1] as const) this.drop(d); this.opening?.stop.abort(); for (const c of this.chapters) this.shut(c); this.source.dispose(); }
