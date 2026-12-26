@@ -3110,12 +3110,13 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   viewer.scroll.addEventListener('contextmenu', (e) => { if (lastPointer !== 'mouse' || document.getSelection()?.isCollapsed === false) return; const p = pointOnPage(e.clientX, e.clientY); if (p) { e.preventDefault(); pinSheet(p); } });
   let placingNote = false;
   const placeNote = () => { placingNote = true; viewer.root.classList.add('placing-note'); toast(t('tapWhereNote'), 'info', 4000); };
+  const stopPlacing = () => { placingNote = false; viewer.root.classList.remove('placing-note'); };
   viewer.scroll.addEventListener('click', (e) => {
     if (document.getSelection()?.isCollapsed === false) return;
     if ((e.target as HTMLElement).closest('.pdf-pin')) return;
     const p = pointOnPage(e.clientX, e.clientY);
     if (!p) return;
-    if (placingNote) { placingNote = false; viewer.root.classList.remove('placing-note'); e.preventDefault(); e.stopPropagation(); pinSheet(p); return; }
+    if (placingNote) { stopPlacing(); e.preventDefault(); e.stopPropagation(); pinSheet(p); return; }
     const hl = (book.pdfHighlights ?? []).find((x) => x.page === p.page && x.rects.some(([rx, ry, rw, rh]) => p.x >= rx && p.x <= rx + rw && p.y >= ry && p.y <= ry + rh));
     if (!hl) return;
     e.preventDefault(); e.stopPropagation(); pdfHighlightSheet(hl);
@@ -3242,8 +3243,16 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     } }]);
   }
 
-  // (Back's step in a PDF before leaving it: the full screen left. Esc is Back: src/ui/backstack.ts.)
-  onDispose(onBack(() => { if (!isFullscreen()) return false; void leaveFullscreen(root); return true; }));
+  // (Back's steps in a PDF before leaving it: the full screen left, the pen put down, the note not placed after all, the
+  // words selected let go. Esc is Back: src/ui/backstack.ts.)
+  onDispose(onBack(() => {
+    if (isFullscreen()) { void leaveFullscreen(root); return true; }
+    if (ink?.on) { ink.setOn(false); return true; }
+    if (placingNote) { stopPlacing(); return true; }
+    const sel = document.getSelection();
+    if (sel && !sel.isCollapsed && sel.anchorNode && root.contains(sel.anchorNode)) { sel.removeAllRanges(); document.querySelectorAll('.sel-toolbar').forEach((x) => x.remove()); return true; }
+    return false;
+  }));
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') return;
     if ((e.target as HTMLElement).matches('input, textarea, select')) return;

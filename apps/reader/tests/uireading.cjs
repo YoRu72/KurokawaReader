@@ -21,6 +21,8 @@
 //     bar's words are seen, and the line of how far the book is.
 // 15. A small phone in Arabic: a file's dot stands before its ending, the page's choices inside the convert sheet; a
 //     picture's buttons on one line.
+// 16. A picture of black lines on nothing is on white paper in the gallery and its full view; speed reading's marked
+//     letter on its guide line. 17. Back in a PDF puts down the pen, the note to place, the words selected, then leaves.
 // The books are made here; nothing is fetched.
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os'); const JSZip = require('jszip'); const { PDFDocument, StandardFonts } = require('pdf-lib');
 const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
@@ -166,7 +168,11 @@ function wav() {
     ok('saving pages: each quick choice once, none of a single page', new Set(chips).size === chips.length && !chips.some((c) => { const m = /^(\d+)–(\d+)$/.exec(c.trim()); return m && m[1] === m[2]; }), chips); await closeAll(p);
     await p.click('.pdf-bar button[data-icon="pen"]'); await p.waitForSelector('.ink-bar:not([hidden]) .ink-color', { state: 'attached' }); const inks = await p.evaluate(() => [...document.querySelectorAll('.ink-color')].map((b) => b.getAttribute('aria-label'))); ok('the pen\'s colours are named', inks.length > 2 && !inks.some((x) => /#/.test(x)), inks);
     ok('the colour taken is the one marked', await p.evaluate(() => { const c = [...document.querySelectorAll('.ink-color')]; c[2].click(); const on = c.map((b, i) => (b.getAttribute('aria-checked') === 'true' ? i : -1)).filter((i) => i >= 0); c[0].click(); return on.length === 1 && on[0] === 2 && c[0].getAttribute('aria-checked') === 'true'; }));
-    await p.locator('.ink-bar button').last().click(); await p.waitForTimeout(400);
+    // 17 (Back in a PDF: the pen put down, the note not placed after all, the words let go — each before the book is left)
+    const still = () => p.evaluate(() => ({ book: /#\/read\//.test(location.hash), pen: !!document.querySelector('.inking'), note: !!document.querySelector('.placing-note'), words: !getSelection().isCollapsed }));
+    const back = async (what) => { const a = await still(); await p.keyboard.press('Escape'); await p.waitForTimeout(700); const b = await still(); ok(`PDF, Back with ${what}: only that ends, the book stays`, (a.pen || a.note || a.words) && b.book && !b.pen && !b.note && !b.words, { a, b }); if (!b.book) await read(p, pid, '.pdf-page canvas'); };
+    await back('the pen on'); await more('noteOnPage'); await p.waitForTimeout(300); await back('a note to place');
+    await p.waitForSelector('.textLayer span'); await p.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.textLayer span')); getSelection().removeAllRanges(); getSelection().addRange(r); }); await p.waitForTimeout(500); await back('words selected');
 
     // 11
     await p.click('.topbar [data-action="search"]'); await p.waitForSelector('.panel.open input[type=search]'); await p.fill('.panel.open input[type=search]', 'report'); await p.waitForSelector('.panel.open li.hit button'); await p.locator('.panel.open li.hit button').first().click(); await p.waitForSelector('.search-nav'); await p.waitForSelector('.textLayer .highlight');
