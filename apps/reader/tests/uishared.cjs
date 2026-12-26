@@ -79,5 +79,9 @@ const missed = (p, root) => p.evaluate((root) => {
     const caps = await p.evaluate(() => [...document.querySelectorAll('.settings-body .row > .label')].filter((e) => e.offsetWidth && getComputedStyle(e).textTransform === 'uppercase').map((e) => e.textContent.slice(0, 40))); ok(`${lang}: a row's name is not in capitals`, !caps.length, caps);
     await p.context().close();
   }
+  // A sheet with no buttons of its own: what it lists runs to the sheet's foot, no blank band cutting it.
+  { const p = await open('en'); await p.click('.sort-btn'); await p.waitForSelector('.sheet .sheet-body'); await p.waitForTimeout(500);
+    const f = await p.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(), b = s.querySelector('.sheet-body'), a = s.querySelector('.sheet-actions'); return { empty: !a || !a.children.length, gap: Math.round(s.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom) }; });
+    ok('a sheet without buttons: no blank band under what it lists', f.empty && f.gap <= 1, f); await p.context().close(); }
   ok('no error', !errors.length, [...new Set(errors)].slice(0, 4)); await br.close(); server.close(); console.log(fails ? `${fails} FAILED` : 'ALL OK'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

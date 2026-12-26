@@ -663,6 +663,9 @@ html[dir='rtl'] .sheet-head { padding: 6px 22px 6px 12px; }
    on a computer); a name too long for its share takes a line of its own instead of being cut or squeezing its neighbour;
    four and more stand two by two on a phone. A question's answer goes above «Cancel» when the two do not fit side by side. */
 .sheet-actions { display: flex; gap: 8px; padding: 10px 22px 14px; flex-wrap: wrap; align-items: stretch; }
+/* (A sheet with no buttons: no empty band under its rows, cutting them short of the sheet's end — its height is the end of the list.) */
+.sheet:not(.as-menu) > .sheet-actions:empty { display: none; }
+.sheet-body:has(+ .sheet-actions:empty) { padding-bottom: 40px; }
 html :is(.sheet-actions, .ai-tab-acts, .gather-acts-row) > .btn.btn { flex: 1 1 0; min-width: fit-content; height: auto; padding: 4px 14px; justify-content: center; text-align: center; white-space: normal; line-height: 1.2; }
 html:not(.pc) :is(.sheet-actions, .ai-tab-acts, .gather-acts-row) > .btn.btn { min-height: 48px; min-width: fit-content; }
 html:not(.pc) .gather-acts-row > .btn.btn { min-width: 0; padding-inline: 8px; } /* (two ways to go on: as wide as each other) */
