@@ -2900,7 +2900,7 @@ html[dir='rtl'] .organize-jump:placeholder-shown { direction: rtl; }
 .names-list { display: flex; flex-direction: column; gap: 6px; }
 .names-group { display: flex; flex-direction: column; gap: 6px; }
 .names-head { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; font: 600 14px var(--font-ui); } .names-head small { color: var(--md-on-surface-variant); font-weight: 400; }
-.names-row { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1.2fr); }
+.tr-term.names-row { grid-template-columns: fit-content(45%) auto minmax(0, 1fr); }
 .names-row-acts { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
 .names-dest { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .names-dest .label { text-transform: none; letter-spacing: normal; }
 /* (Icons inside the AI sheet's panels at the size of the text beside them.) */
