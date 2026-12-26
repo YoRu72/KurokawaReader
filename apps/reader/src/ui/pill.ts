@@ -4,7 +4,7 @@
 // button), moving with them while it is shown; a sheet opened over it hides it (its time standing still).
 
 /** What may lie along the bottom: the pill rides above whichever of these it would cover. */
-const BOTTOM = '.fab, .selection-bar, .float-toolbar, .pdf-bar, .ink-bar, .read-status, .tr-pill, .tr-mini';
+const BOTTOM = '.fab, .selection-bar, .float-toolbar, .pdf-bar, .ink-bar, .read-status, .tr-pill, .tr-mini, .jump-back, .autoscroll-hud, .kr-notice';
 const seen = (b: HTMLElement): boolean => { if (b.hidden || !b.getClientRects().length) return false; const cs = getComputedStyle(b); return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0'; };
 /** The pill placed above the bottom's bars and buttons it would cover (its own CSS place when nothing is in the way). */
 export function placePill(el: HTMLElement): void {
@@ -52,15 +52,17 @@ export function swipeAway(el: HTMLElement, close: () => void): void {
 
 /** What the reader operates by, that a notice must never lie over: the page buttons at a chapter's end, the toolbar, the bars, a
  *  computer's page-turn arrows. */
-const CONTROLS = '.chapter-nav .cn-btn, .page-arrow, .float-toolbar, .selection-bar, .pdf-bar, .ink-bar, .read-status, .fab, .tr-pill, .tr-mini';
+const CONTROLS = '.chapter-nav .cn-btn, .page-arrow, .float-toolbar, .selection-bar, .pdf-bar, .ink-bar, .read-status, .fab, .tr-pill, .tr-mini, .jump-back, .autoscroll-hud';
+/** The reader's bars: what a button floating over the page (the way back after a jump, the next volume) stands above. */
+const BARS = '.float-toolbar, .pdf-bar, .ink-bar, .read-status, .tr-pill, .tr-mini, .autoscroll-hud';
 /** A notice (the reading dictionary's offer…) put above whatever of the reading controls it would cover, from its own CSS place
  *  upward — never over them. Called again as the page scrolls or turns; with nothing in the way it is back at its CSS place. */
-export function placeNotice(el: HTMLElement): void {
+export function placeNotice(el: HTMLElement, over = CONTROLS): void {
   if (!el.isConnected) return;
   el.style.removeProperty('bottom');
   for (let i = 0; i < 5; i++) {
     const s = el.getBoundingClientRect(); let hit = Infinity;
-    for (const b of document.querySelectorAll<HTMLElement>(CONTROLS)) {
+    for (const b of document.querySelectorAll<HTMLElement>(over)) {
       if (el.contains(b) || !seen(b)) continue; const r = b.getBoundingClientRect();
       if (r.right <= s.left + 1 || r.left >= s.right - 1 || r.bottom <= s.top || r.top >= s.bottom) continue; hit = Math.min(hit, r.top);
     }
@@ -68,9 +70,24 @@ export function placeNotice(el: HTMLElement): void {
     el.style.bottom = `${Math.round(innerHeight - hit + 12)}px`;
   }
 }
-/** Keeps a notice placed (placeNotice) while the page scrolls, turns or is resized; the returned function stops it. */
-export function keepNoticePlaced(el: HTMLElement): () => void {
-  let raf = 0; const go = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; placeNotice(el); }); };
-  document.addEventListener('scroll', go, { capture: true, passive: true }); window.addEventListener('resize', go); go(); const t0 = window.setTimeout(go, 400);
-  return () => { document.removeEventListener('scroll', go, { capture: true }); window.removeEventListener('resize', go); cancelAnimationFrame(raf); window.clearTimeout(t0); };
+/** Keeps a notice placed (placeNotice) while the page scrolls, turns or is resized, and as the reader's bars come and go; the
+ *  returned function stops it. */
+export function keepNoticePlaced(el: HTMLElement, over = CONTROLS): () => void {
+  let raf = 0; const go = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; placeNotice(el, over); }); };
+  document.addEventListener('scroll', go, { capture: true, passive: true }); window.addEventListener('resize', go); go(); let t0 = window.setTimeout(go, 400);
+  // (The bars slide in and out — and the translation's is put in — on the reader's root: looked at again once they stand still.)
+  const root = document.querySelector('.reader-view'); const mo = new MutationObserver(() => { go(); window.clearTimeout(t0); t0 = window.setTimeout(go, 400); });
+  if (root) mo.observe(root, { attributes: true, attributeFilter: ['class'], childList: true });
+  return () => { mo.disconnect(); document.removeEventListener('scroll', go, { capture: true }); window.removeEventListener('resize', go); cancelAnimationFrame(raf); window.clearTimeout(t0); };
+}
+/** A button that floats over the page kept above the reader's bars (keepNoticePlaced, the bars alone). */
+export const keepAboveBars = (el: HTMLElement): (() => void) => keepNoticePlaced(el, BARS);
+/** What a passing word («Bookmark added») would hide, or be hidden by. */
+const FLOATS = '.kr-notice, .jump-back, .autoscroll-hud, .tr-pill';
+/** A plain toast put above whatever floats where it would lie. (Its layout, not the rise animation's moving picture.) */
+export function placeToast(el: HTMLElement): void {
+  const high = el.offsetHeight; let top = el.offsetTop; const own = top;
+  const all = [...document.querySelectorAll<HTMLElement>(FLOATS)].filter(seen).map((b) => b.getBoundingClientRect());
+  for (let i = 0; i <= all.length; i++) { const b = all.find((r) => r.bottom > top && r.top < top + high); if (!b) break; top = b.top - 12 - high; }
+  if (top !== own && top > 0) el.style.bottom = `${Math.round(innerHeight - top - high)}px`;
 }

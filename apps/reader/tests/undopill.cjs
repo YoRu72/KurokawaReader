@@ -78,6 +78,15 @@ const wait = async (p, fn, arg, ms = 12000) => p.waitForFunction(fn, arg, { time
     await offer('six', 20000); await p.waitForTimeout(400);
     const geo = await p.evaluate(() => { const a = document.querySelector('.toast').getBoundingClientRect(), b = document.querySelector('.pdf-bar').getBoundingClientRect(); return { toastBottom: Math.round(a.bottom), barTop: Math.round(b.top) }; });
     ok(tag + 'rides above the bar, never over it', geo.toastBottom <= geo.barTop, geo);
+    // 6b. above the notice and «Back to where I was» that float there already, a plain toast as the Undo
+    for (const cls of ['kr-notice', 'jump-back']) {
+      await p.evaluate((c) => { const e = document.createElement('div'); e.className = c; e.id = 'float'; e.style.cssText = 'position:fixed;left:40px;right:40px;bottom:90px;height:60px;transform:none;animation:none'; document.body.append(e); }, cls); await offer('six', 20000); await p.waitForTimeout(600);
+      const over = () => p.evaluate(() => { const a = [...document.querySelectorAll('.toast')].pop().getBoundingClientRect(), b = document.getElementById('float').getBoundingClientRect(); return { toastBottom: Math.round(a.bottom), floatTop: Math.round(b.top) }; });
+      const undo = await over(); ok(tag + `the Undo rides above the ${cls}`, undo.toastBottom <= undo.floatTop, undo);
+      await p.evaluate(() => K.toast('Bookmark added', 'info', 20000)); await p.waitForTimeout(500); const plain = await over(); ok(tag + `…and a plain toast`, plain.toastBottom <= plain.floatTop, plain);
+      await p.evaluate(() => { document.getElementById('float').remove(); document.querySelectorAll('.toast').forEach((x) => x.remove()); });
+    }
+    await offer('six', 20000); await p.waitForTimeout(400);
     // 7. Undo (acted) tells true, runs the action
     await p.tap('.toast .toast-action'); ok(tag + 'Undo: acted, its action run', (await ends()).pop() === 'six:true' && (await p.evaluate(() => window.__ran)) === 1);
     await ctx.close();

@@ -542,7 +542,7 @@ html[dir='rtl'] .chapter-nav .cn-btn svg { transform: scaleX(-1); }
 }
 
 /* The way back after a jump */
-.jump-back { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(96px + var(--safe-bottom)); z-index: 24; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border: 0; border-radius: 999px; background: var(--md-inverse-surface, #2b2b2b); color: var(--md-inverse-on-surface, #fff); font: 600 13.5px var(--font-ui); box-shadow: var(--el-3); cursor: pointer; animation: pop var(--dur-med) var(--ease-spring); white-space: nowrap; }
+.jump-back { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(102px + var(--safe-bottom)); z-index: 24; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border: 0; border-radius: 999px; background: var(--md-inverse-surface, #2b2b2b); color: var(--md-inverse-on-surface, #fff); font: 600 13.5px var(--font-ui); box-shadow: var(--el-3); cursor: pointer; animation: pop var(--dur-med) var(--ease-spring); white-space: nowrap; }
 .jump-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
 
 /* Reading ruler: a clear band; everything else behind a light veil */

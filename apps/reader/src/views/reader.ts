@@ -17,6 +17,7 @@ import { overscrollNext } from '../ui/overscroll';
 import { nextVolume } from '../series';
 import { attachRuler } from '../ui/ruler';
 import { jumpBack } from '../ui/jumpback';
+import { keepAboveBars } from '../ui/pill';
 import { leaveToCaller } from '../native';
 import { applyTypography, revertTypography } from '../ui/typography';
 import { t, getLang, localDigits, countMinutes, formatPercent, openFailed } from '../i18n';
@@ -1256,7 +1257,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     if (!nextVol || nextPill || pct < 0.985) return;
     const next = nextVol;
     nextPill = h('button', { type: 'button', class: 'jump-back next-volume', onclick: () => goNextVolume(books[books.length - 1].id, next.id) }, h('span', { dir: 'auto' }, `${queued ? t('nextInOrder') : t('nextVolume')}: ${next.title}`), icon('arrowRight'));
-    root.appendChild(nextPill);
+    root.appendChild(nextPill); onDispose(keepAboveBars(nextPill));
   };
   // Reading in order: scrolling on past the end goes to the next book.
   const lastUnitShown = () => { const d = docs[docs.length - 1]; return !chapterMode() || d.chapters.length <= 1 || (d.chapter >= d.chapters.length - 1 && !d.wrapper.hidden); };
@@ -2722,7 +2723,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   let nextVolPdf: Book | null = null; let nextPillPdf: HTMLElement | null = null; let queuedPdf = false;
   const findNextPdf = () => nextQueued(book.id).then(async (q) => { if (q) { nextVolPdf = q; queuedPdf = true; return; } queuedPdf = false; nextVolPdf = nextVolume(book, await db.allBooks()); }).catch(() => undefined);
   void findNextPdf();
-  const offerNextPdf = () => { if (!nextVolPdf || nextPillPdf) return; const next = nextVolPdf; nextPillPdf = h('button', { type: 'button', class: 'jump-back next-volume', onclick: () => goNextVolume(book.id, next.id) }, h('span', { dir: 'auto' }, `${queuedPdf ? t('nextInOrder') : t('nextVolume')}: ${next.title}`), icon('arrowRight')); root.appendChild(nextPillPdf); };
+  const offerNextPdf = () => { if (!nextVolPdf || nextPillPdf) return; const next = nextVolPdf; nextPillPdf = h('button', { type: 'button', class: 'jump-back next-volume', onclick: () => goNextVolume(book.id, next.id) }, h('span', { dir: 'auto' }, `${queuedPdf ? t('nextInOrder') : t('nextVolume')}: ${next.title}`), icon('arrowRight')); root.appendChild(nextPillPdf); onDispose(keepAboveBars(nextPillPdf)); };
   onDispose(overscrollNext(viewer.scroll, () => (queuedPdf && nextVolPdf ? nextVolPdf.id : null), (id) => goNextVolume(book.id, id)));
   const back = jumpBack(root, (loc) => { const l = loc as { page: number; offset: number }; viewer.goTo(l.page, l.offset); }, () => ({ page: viewer.current, offset: viewer.currentOffset() }), viewer.scroll);
   onDispose(back.dispose);

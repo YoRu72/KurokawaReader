@@ -772,6 +772,10 @@ async function importBooks(p, files, want) {
     const foot = await p.evaluate(() => { const v = window.__krComic.viewer; const b = document.querySelector('.cm-block[data-page="13"]'); return { page: v.page, foot: Math.round(b.getBoundingClientRect().bottom - innerHeight) }; });
     ok('strip: back into the volume before: the foot of its last page at the foot of the screen', foot.page === 13 && Math.abs(foot.foot) <= 3, foot);
 
+    // The pages between volumes off: a «Next volume» button on the last page, never behind the page bar.
+    await visual(p, { comicBetween: false }); await openAt(p, ids.v1, 2, 0); await p.evaluate(() => { const v = window.__krComic.viewer; v.goTo(v.total - 1); }); await p.waitForSelector('.next-volume'); await p.evaluate(() => document.querySelector('.reader-view').classList.remove('immersive')); await p.waitForTimeout(700);
+    const nv = await p.evaluate(() => { const a = document.querySelector('.next-volume').getBoundingClientRect(), b = document.querySelector('.cm-bar').getBoundingClientRect(); return { bottom: Math.round(a.bottom), bar: Math.round(b.top) }; }); ok('«Next volume» stands above the page bar', nv.bottom <= nv.bar, nv); await visual(p, { comicBetween: true });
+
     // 48 px to touch.
     await openAt(p, ids.v1, 2, 5); await p.evaluate(() => document.querySelector('.reader-view').classList.remove('immersive')); await p.waitForTimeout(400);
     const small = await p.evaluate(() => [...document.querySelectorAll('.comic-reader .topbar button, .cm-bar button, .cm-bar input')].filter((e) => e.offsetWidth).map((e) => { const r = e.getBoundingClientRect(); return [e.getAttribute('aria-label') ?? e.className, Math.round(r.width), Math.round(r.height), Math.round(r.left), Math.round(r.right)]; }).filter((x) => x[1] < 48 || x[2] < 48 || x[3] < 0 || x[4] > innerWidth));

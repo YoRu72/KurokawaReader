@@ -9,6 +9,7 @@ import COMIC_CSS from '../../../../shared/comic-ts/comic.lazy.css' with { type: 
 import { ensureStyle } from '../ui/lazycss';
 ensureStyle('kr-comic-css', COMIC_CSS as string);
 import { h, icon, iconButton, toast, askText, type IconName } from '../ui/dom';
+import { keepAboveBars } from '../ui/pill';
 import { t, localDigits } from '../i18n';
 import { db, uid, stampAfter, type Book, type Bookmark, type Locator, FAV_TAG } from '../db';
 import { getSettings, onSettingsChange, updateSettings, applySettings, applyOrientation, type VisualSettings } from '../settings';
@@ -229,7 +230,7 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
     readBar.set({ title: book.title, bookPage: n, bookPages: total, bookPct: Math.round((n / total) * 100), page: n, pages: total, chapterPct: Math.round((n / total) * 100), chapter: chapterAt(st.page) });
     tracker.advance(0, n / total);
     // (No page between volumes: at the last page the next volume is offered as a PDF offers it.)
-    if (n >= total && !getSettings().comicBetween && nextBook && !nextPill) { const nb = nextBook; nextPill = h('button', { type: 'button', class: 'jump-back next-volume', onclick: () => goNextVolume(book.id, nb.id) }, h('span', { dir: 'auto' }, `${queued ? t('nextInOrder') : t('nextVolume')}: ${nb.title}`), icon('arrowRight')); root.append(nextPill); }
+    if (n >= total && !getSettings().comicBetween && nextBook && !nextPill) { const nb = nextBook; nextPill = h('button', { type: 'button', class: 'jump-back next-volume', onclick: () => goNextVolume(book.id, nb.id) }, h('span', { dir: 'auto' }, `${queued ? t('nextInOrder') : t('nextVolume')}: ${nb.title}`), icon('arrowRight')); root.append(nextPill); onDispose(keepAboveBars(nextPill)); }
     if (placed) { window.clearTimeout(saveTimer); saveTimer = window.setTimeout(() => savePlace(), 600); }
   };
   const chapterAt = (page: number) => { let label = ''; for (const c of source.chapters) if (c.start <= page) label = c.label; return label; };
