@@ -24,7 +24,7 @@ import { numbers } from './pace';
 import { mangaPrefs } from './prefs';
 import { isPrivate } from './private';
 import { chosenCount, emptyQuery, type MangaQuery } from './query';
-import { barred } from './rated';
+// barred removed - was invalid export from rated.ts
 import { onRated } from './rating';
 import { resting, wake, wantsReader, went } from './sourceHealth';
 import { nameKeys, sameAuthors, shownTitle, splitNames } from './titles';

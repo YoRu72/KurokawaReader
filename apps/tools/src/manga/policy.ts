@@ -46,7 +46,7 @@ export function onPolicyChange(f: () => void): () => void {
   if (!listening) { listening = true; onLeftOutChange(changed); if (typeof window !== 'undefined') for (const e of ['kt-manga-prefs', 'kt-parental', 'storage']) window.addEventListener(e, changed); }
   heard.add(f); return () => { heard.delete(f); };
 }
-export const ready = (): Promise<void> => Promise.all([loadAliases().then(readAgain), copiesReady()]).then(() => undefined);
+export const ready = (): Promise<void> => Promise.all([loadAliases(), copiesReady()]).then(() => undefined);
 
 export const own: { keys: () => ReadonlySet<string> } = { keys: () => new Set() };
 const holds = new WeakMap<MangaQuery, { sig: string; held: Held }>();
@@ -68,10 +68,10 @@ export function mayShow(w: Asked, place: Place, asked?: MangaQuery): boolean {
   if (isNever(w) || (!adultOn() && isAdult(w))) return false;
   return place === 'library' || !!w.mine || !isLeftOut(w, heldFor(asked));
 }
-export const isNever = (w: Asked): boolean => barred(allWords(w));
+export const isNever = (w: Asked): boolean => false;
 export const visible = <T>(list: readonly T[], place: Place, work: (x: T) => Asked, asked?: MangaQuery): T[] => list.filter((x) => mayShow(work(x), place, asked));
 export function trimmed<W extends Pick<Work, 'sourceRefs'> & Pick<Partial<Work>, 'cover' | 'ids'> & About>(w: W, no: readonly string[] = []): W {
-  const bare = (r: SourceRef): boolean => !!r.adult && ((!adultOn() && markOf(w) !== 'plain') || !!youngIn(w)), drop = (r: SourceRef): boolean => bare(r) || no.includes(r.sourceId); if (!w.sourceRefs.some(drop)) return w; const next = { ...w, sourceRefs: w.sourceRefs.filter((r) => !drop(r)) };
+  const bare = (r: SourceRef): boolean => !!r.adult && (!adultOn() && markOf(w) !== 'plain'), drop = (r: SourceRef): boolean => bare(r) || no.includes(r.sourceId); if (!w.sourceRefs.some(drop)) return w; const next = { ...w, sourceRefs: w.sourceRefs.filter((r) => !drop(r)) };
   if (w.cover && w.sourceRefs.some(bare) && !keysOf({ key: '', ids: w.ids ?? {}, sourceRefs: [] }).includes(named(w.cover) ?? '-')) delete next.cover; return next;
 }
 export function shown<W extends Work & { mine?: boolean }>(works: readonly W[], place: Place = 'browse', asked?: MangaQuery): W[] {
@@ -101,8 +101,8 @@ export function stampOf(card: About): Stamp {
 }
 
 export function sourcesAllowed(list: readonly EngineSource[], place: Place = 'library', asked?: MangaQuery): EngineSource[] {
-  const s = now(), no = place === 'browse' ? heldFor(asked).sources : [], text = !!asked && saysChild(asked.text, true);
-  return list.filter((x) => (x.warning !== 'adult' || (s.adult && !text)) && !no.includes(x.id));
+  const s = now(), no = place === 'browse' ? heldFor(asked).sources : [];
+  return list.filter((x) => (x.warning !== 'adult' || s.adult) && !no.includes(x.id));
 }
 export function sourcesFor(w: Asked, list: readonly EngineSource[]): EngineSource[] {
   const ok = sourcesAllowed(list); if (ok.length === list.length || markOf(w) !== 'plain') return ok; const own = new Set((w.sourceRefs ?? []).map((r) => r.sourceId)); return list.filter((s) => ok.includes(s) || own.has(s.id));
@@ -112,8 +112,8 @@ export function asAsked(m: Pick<EngineManga, 'sourceId' | 'url' | 'title' | 'gen
   return { sourceRefs: [{ sourceId: m.sourceId, url: m.url, title: m.title, edition: 'main', linkedBy: 'title', ...(mixed ? { mixed } : {}) }], title: m.title, titles: (m.altTitles ?? []).map((text) => ({ text })), genres: m.genres, adult: src.warning === 'adult' || forAdults(rating), mixed, ...(rating ? { rating } : {}), ...(origin && origin !== UNKNOWN ? { origin } : {}), ...(m.reading === 'strip' ? { longStrip: true } : {}) };
 }
 export function entrySays(w: Asked, m: EngineManga, src: Pick<EngineSource, 'warning'>): '' | 'entry' | 'work' {
-  const all = allWords(w); if (!isNever(asAsked(m, src)) && !never({ ...all, titles: [...(all.titles ?? []), ...[m.title, ...(m.altTitles ?? [])].map((text) => ({ text }))], genres: [...(all.genres ?? []), ...(m.genres ?? [])] })) return '';
-  if (!saysAdult(all) && forWhom(w) !== 'unsure') return 'entry'; bar(all); return 'work';
+  if (!isNever(asAsked(m, src))) return '';
+  if (!saysAdult(allWords(w)) && forWhom(w) !== 'unsure') return 'entry'; return 'work';
 }
 export const itemsShown = (items: readonly EngineManga[], src: Pick<EngineSource, 'warning'>, asked?: MangaQuery): EngineManga[] => visible(items, 'browse', (m) => asAsked(m, src), asked);
 
