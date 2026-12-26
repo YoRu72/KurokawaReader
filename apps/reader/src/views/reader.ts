@@ -1816,6 +1816,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     doc.book.highlights = [...(doc.book.highlights ?? []), hl]; scheduleSync();
     await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; });
     if (note) renumberNotes(doc);
+    panel.refresh();
     updateSettings({ highlightColor: color });
     if (!note) toast(t('highlight'));
   }
@@ -1854,11 +1855,11 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const noteTyped = (): boolean => !!ta.value.trim() && ta.value.trim() !== hl.note;
     const noteIn = (): void => { hl.note = ta.value.trim() || undefined; hl.noteAt = stampAfter(hl.noteAt); scheduleSync(); doc.wrapper.querySelectorAll(`mark[data-hl="${id}"]`).forEach((m) => { (m as HTMLElement).title = hl.note ?? ''; m.classList.toggle('has-note', !!hl.note); }); };
     sheet.body.append(h('p', { class: 'src', dir: 'auto' }, hl.text.length > 200 ? hl.text.slice(0, 200) + '…' : hl.text),
-      colorDots(async (cid) => { const typed = noteTyped(); if (typed) noteIn(); hl.color = cid; doc.wrapper.querySelectorAll(`mark[data-hl="${id}"]`).forEach((m) => ((m as HTMLElement).dataset.color = cid)); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); if (typed) renumberNotes(doc); sheet.close(); }, hl.color),
+      colorDots(async (cid) => { const typed = noteTyped(); if (typed) noteIn(); hl.color = cid; doc.wrapper.querySelectorAll(`mark[data-hl="${id}"]`).forEach((m) => ((m as HTMLElement).dataset.color = cid)); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); if (typed) renumberNotes(doc); panel.refresh(); sheet.close(); }, hl.color),
       ta);
     sheet.actions.append(
-      h('button', { class: 'btn danger small', onclick: async () => { await removeHighlight(doc, hl.id); sheet.close(); } }, icon('trash'), t('removeHighlight')),
-      h('button', { class: 'btn primary small', onclick: async () => { const was = hl.note; noteIn(); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); renumberNotes(doc); sheet.close(); if (was && !hl.note) noteUndo(doc, hl.id, was); else toast(t('noteSaved')); } }, icon('check'), t('done')));
+      h('button', { class: 'btn danger small', onclick: async () => { await removeHighlight(doc, hl.id); panel.refresh(); sheet.close(); } }, icon('trash'), t('removeHighlight')),
+      h('button', { class: 'btn primary small', onclick: async () => { const was = hl.note; noteIn(); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); renumberNotes(doc); panel.refresh(); sheet.close(); if (was && !hl.note) noteUndo(doc, hl.id, was); else toast(t('noteSaved')); } }, icon('check'), t('done')));
   }, true);
 
   // Tapping a name of the glossary (phone) or clicking it (computer): its entry opens beside it. The tap is taken whole — the page
@@ -2169,7 +2170,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   let lastFlowQ = '';
   function openSearch(initial = ''): void {
     if (!initial && searchKeep() && lastFlowQ) initial = lastFlowQ;
-    panel.open(t('searchInBook'), [{ id: 'search', label: t('search'), render: (body) => {
+    panel.open(t('searchInBook'), [{ id: 'search', label: t('search'), keep: true, render: (body) => {
       const input = h('input', { type: 'search', placeholder: t('searchPlaceholder'), value: initial, 'aria-label': t('searchInBook'), style: { width: '100%' } }) as HTMLInputElement;
       const count = h('div', { style: { color: 'var(--text-dim)', fontSize: '13px', margin: '10px 0' } });
       const list = h('ul', { class: 'plain-list' });
@@ -3009,7 +3010,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     book.pdfHighlights = [...(book.pdfHighlights ?? []), ...added];
     void persistHighlights(); scheduleSync();
     updateSettings({ highlightColor: color });
-    renderHighlights();
+    renderHighlights(); panel.refresh();
   }
 
   function addPdfHighlight(range: Range, text: string, color: HighlightColor): void {
@@ -3086,13 +3087,13 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     let color: Highlight['color'] = existing?.color ?? getSettings().highlightColor;
     const colors = colorDots((cid) => { color = cid; }, color);
     sheet.body.append(h('p', { class: 'src' }, t('pageOf', { n: pin.page, total: viewer.total })), colors, ta);
-    if (existing) sheet.actions.append(h('button', { class: 'btn danger small', onclick: async () => { void markDeleted(existing.id); book.pins = (book.pins ?? []).filter((x) => x.id !== existing.id); await db.updateBook(book.id, (b) => { b.pins = book.pins; }); renderPins(); sheet.close(); offerPutBack(t('pageNoteDeleted'), book.id, 'pins', existing, pdfNow, pdfAlive); } }, icon('trash'), t('delete')));
+    if (existing) sheet.actions.append(h('button', { class: 'btn danger small', onclick: async () => { void markDeleted(existing.id); book.pins = (book.pins ?? []).filter((x) => x.id !== existing.id); await db.updateBook(book.id, (b) => { b.pins = book.pins; }); renderPins(); panel.refresh(); sheet.close(); offerPutBack(t('pageNoteDeleted'), book.id, 'pins', existing, pdfNow, pdfAlive); } }, icon('trash'), t('delete')));
     sheet.actions.append(h('button', { class: 'btn primary small', onclick: async () => {
       const note = ta.value.trim(); if (!note) { ta.focus(); return; }
       if (existing) { existing.note = note; existing.color = color; }
       else book.pins = [...(book.pins ?? []), { id: uid(), page: pin.page, x: pin.x, y: pin.y, note, color, createdAt: Date.now() }];
       await db.updateBook(book.id, (b) => { b.pins = book.pins; }); scheduleSync();
-      renderPins(); sheet.close(); toast(t('noteSaved'));
+      renderPins(); panel.refresh(); sheet.close(); toast(t('noteSaved'));
     } }, icon('check'), t('done')));
     setTimeout(() => ta.focus(), 80);
   }
@@ -3193,7 +3194,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   function openSearch(initial = '') {
     const keep = searchKeep();
     if (!initial && keep && lastQ) initial = lastQ;
-    panel.open(t('searchInBook'), [{ id: 'search', label: t('search'), render: (body) => {
+    panel.open(t('searchInBook'), [{ id: 'search', label: t('search'), keep: true, render: (body) => {
       const input = h('input', { type: 'search', placeholder: t('searchPlaceholder'), value: initial, style: { width: '100%' }, 'aria-label': t('searchInBook') }) as HTMLInputElement;
       const status = h('div', { style: { color: 'var(--text-dim)', fontSize: '13px', margin: '10px 0' } });
       const list = h('ul', { class: 'plain-list' });
