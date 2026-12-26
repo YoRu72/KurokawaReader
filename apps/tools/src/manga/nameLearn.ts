@@ -1,7 +1,7 @@
 import { fold } from '../util/arNorm';
 import type { EngineField, EngineManga } from './engine';
 import { isHouse, nobody, scriptOf, soundsAlike, soundsMany, spelled, tellsApart } from './nameAlias';
-import { adultGenres, never } from './rated';
+import { adultGenres } from './rated';
 import { normTitle, readTitle, splitNames } from './titles';
 
 export type NameSort = 'person' | 'circle' | 'group' | 'magazine' | 'publisher' | 'parody' | 'character';

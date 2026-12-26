@@ -3,7 +3,7 @@ import { conditionsOf, evidenceOf, judge, type Condition, type Voice } from './f
 import { mangaPrefs } from './prefs';
 import { adultOn, asksShown, isAdult, mayShow, own, shown } from './policy';
 import { needsAdult, withLeftOut, type Held, type MangaQuery, type QueryPerson } from './query';
-import { forAdults, olderOf } from './rated';
+import { forAdults } from './rated';
 import { earTitle, findWords, longWords, volumeOf, withoutVolume } from './proofs';
 import { nameKeys, normTitle, partOf, readTitle, shownTitle } from './titles';
 import type { SourceRef, Work, WorkFacts } from './types';

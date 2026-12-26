@@ -1,5 +1,5 @@
 import { fold } from '../util/arNorm';
-import { higher, olderOf } from './rated';
+import { higher } from './rated';
 import { normTitle, partOf, readTitle, sameAuthors } from './titles';
 import type { LibraryEntry, SourceRef, Work } from './types';
 import { keysOf, type HandLinks } from './works';

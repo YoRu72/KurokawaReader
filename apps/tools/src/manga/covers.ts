@@ -10,7 +10,7 @@ import { mbImages, type MbImage } from './mangabaka';
 import { mdCovers, type MdCover } from './mangadex';
 import type { MoreCover } from './moreTie';
 import { moreCovers } from './moreVoices';
-import { adultOn, isNever, never } from './policy';
+import { adultOn, isNever } from './policy';
 import { quietFor } from './private';
 import type { Rated } from './rated';
 import { shares } from './room';

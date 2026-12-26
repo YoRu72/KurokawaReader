@@ -18,7 +18,6 @@ import { splitGroups } from './releases';
 import { gone, isSeen, joinAddresses, packAddresses, seenKey, type Addresses, type Seen, type SeenAt } from './seen';
 import { shelfPrefs, type Sort } from './shelf';
 import { partOfRef, partsKnown } from './partPlace';
-import { olderOf } from './rated';
 import { joined } from './twins';
 import type { ChapterKey, Lang, LibraryEntry, SourceRef, Work } from './types';
 import { dayOf } from './upcoming';

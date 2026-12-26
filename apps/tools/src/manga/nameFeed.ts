@@ -4,7 +4,7 @@ import { behind, inBites } from './hands';
 import { noNotes } from './library';
 import { forgetSources, knownSources, learn, noteOfSource, noteSource, openBook, restSources, tellSources, type CataloguePerson, type Lesson, type SourceNote } from './nameBook';
 import { mangaPrefs } from './prefs';
-import { adultGenres, never } from './rated';
+import { adultGenres } from './rated';
 import { splitGroups } from './releases';
 import { keepTagSources, learnTags } from './tagLearn';
 import { mayTake, taken } from './whom';

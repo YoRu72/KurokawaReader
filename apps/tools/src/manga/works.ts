@@ -1,6 +1,6 @@
 import { fold } from '../util/arNorm';
 import { langTag } from './lang';
-import { barred, higher, olderOf, unsure } from './rated';
+import { higher, unsure } from './rated';
 import { besideEach, CROWD, earTitle, isHouse, letters, likenesses, makersOf, marksBeyond, marksDiffer, otherPart, ownWords, printOf, sameStory, sameWords, shareNamePart, taleOf, taleWords, telling, volumeOf, withoutVolume, type Likeness, type Print, type Tale } from './proofs';
 import { oneChapter, partKey, partsOf, type Part } from './parts';
 import { nameKeys, normTitle, partOf, readTitle, sameAuthors, sameLetters, scriptOf } from './titles';

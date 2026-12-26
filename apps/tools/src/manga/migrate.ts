@@ -7,7 +7,7 @@ import { counted, editInfo, infoKey, infoOf, knownKey, knownOf, marksIn, tidy, t
 import { isQuotaError } from '../storage/recovery';
 import { langMatch } from './lang';
 import { inParts, partSaid, partsKnown } from './partPlace';
-import { asAsked, mayShow, never, wouldGo } from './policy';
+import { asAsked, mayShow, wouldGo } from './policy';
 import { normTitle, partOf, readTitle, sameAuthors, splitNames } from './titles';
 import type { ChapterKey, Lang, LibraryEntry, SourceRef, Work } from './types';
 import { keysOf } from './works';

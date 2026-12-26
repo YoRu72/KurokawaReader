@@ -1,6 +1,5 @@
 import { buildChaptersLater, type ChaptersIn, type ChapterTable, type SourceList } from './chapters';
 import type { FromFeed, Sent, ToFeed } from './feedWorker';
-import { barred } from './rated';
 import type { ChapterRow, Work, WorkFacts } from './types';
 import { WorkPool, type HandLinks, type Maybe } from './works';
 
