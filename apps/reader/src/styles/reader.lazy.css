@@ -556,11 +556,14 @@ html[dir='rtl'] .chapter-nav .cn-btn svg { transform: scaleX(-1); }
 .rsvp-guide { position: absolute; left: 50%; top: 50%; width: 2px; height: 90px; margin: -45px 0 0 -1px; background: color-mix(in srgb, var(--r-fg, var(--text)) 18%, transparent); }
 .rsvp-word { font-size: clamp(30px, 7vw, 56px); font-weight: 500; white-space: nowrap; display: flex; align-items: baseline; }
 .rsvp-word span:first-child { flex: 1; text-align: end; } .rsvp-word span:last-child { flex: 1; text-align: start; }
+/* (The stage's whole width: the two sides equal, so the marked letter stands on the guide line whatever the word.) */
+.rsvp-word:not(.joined) { width: 100%; }
 .rsvp-word b { color: var(--md-primary); font-weight: 700; padding: 0 .04em; }
 .rsvp-word.joined { display: block; } .rsvp-word.joined b { font-weight: inherit; padding: 0; }
 .rsvp-bar { height: 4px; margin: 0 16px; background: color-mix(in srgb, var(--r-fg, var(--text)) 12%, transparent); border-radius: 2px; overflow: hidden; } .rsvp-bar i { display: block; height: 100%; background: var(--md-primary); width: 0; }
 .rsvp-controls { display: flex; align-items: center; gap: 10px; padding: 12px 16px calc(16px + var(--safe-bottom)); font-family: var(--font-ui); }
 .rsvp-controls input[type='range'] { flex: 1; min-width: 80px; }
+@media (max-width: 359px) { .rsvp-controls { gap: 4px; } .rsvp-controls input[type='range'] { min-width: 64px; } }
 .rsvp-wpm { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--md-on-surface-variant); white-space: nowrap; }
 /* Each page is a window on its sheet: the whole page sits inside, shifted when the margins are cropped. */
 .pdf-page .pdf-sheet { position: absolute; left: 0; top: 0; }

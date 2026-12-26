@@ -125,6 +125,14 @@ function wav() {
   }
   {
     const p = await open('en', [await epub()]); await read(p, p.ids.epub, '.reader-flow p');
+    // 16 (a transparent picture, black lines on nothing, is on white in the gallery and in its full view: on black it was not seen)
+    await cmd(p, 'images', '.gallery-grid img').catch(() => p.keyboard.press('g')); await p.waitForSelector('.gallery-grid img'); await p.locator('.gallery-grid button').first().click(); await p.waitForSelector('.lightbox .lb-img img');
+    const paper = await p.evaluate(() => ['.gallery-grid img', '.lightbox .lb-img img'].map((s) => getComputedStyle(document.querySelector(s)).backgroundColor)); ok('a picture with no ground of its own is on white paper', paper.every((x) => x === 'rgb(255, 255, 255)'), paper);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    // (Speed reading on a small phone: the marked letter on the guide line, the speed's words on the screen.)
+    await p.setViewportSize({ width: 320, height: 640 }); await p.waitForTimeout(500); await p.evaluate(() => { document.querySelector('.reader-view')?.classList.remove('immersive'); [...document.querySelectorAll('.float-toolbar > button')].pop().click(); }); await p.waitForSelector('.panel.open .more-list'); await p.waitForTimeout(300); await p.evaluate(() => document.querySelector('.panel.open [data-action="speedReading"]').click()); await p.waitForSelector('.rsvp-word b');
+    const eye = await p.evaluate(() => { const b = (s) => document.querySelector(s).getBoundingClientRect(), mid = (r) => (r.left + r.right) / 2; return { off: Math.abs(mid(b('.rsvp-word b')) - mid(b('.rsvp-guide'))), wpm: Math.round(b('.rsvp-wpm').right) }; }); ok('speed reading: the marked letter on the guide line, the speed read whole on a small phone', eye.off < 2 && eye.wpm <= 320, eye);
+    await p.keyboard.press('Escape'); await p.setViewportSize({ width: 412, height: 915 }); await p.waitForTimeout(500);
     await cmd(p, 'glossary', '.ai-sheet .ai-tab'); await p.click('.ai-tab[data-tab="translation"]'); await p.waitForSelector('.ai-panel[data-tab="translation"] .tr-options .tr-opt', { state: 'attached' });
     const caps = await p.evaluate(() => [...document.querySelectorAll('.ai-panel[data-tab="translation"] .tr-opt > .label')].filter((e) => getComputedStyle(e).textTransform === 'uppercase').map((e) => e.textContent)); ok('the translator\'s options: no title in capitals', !caps.length, caps);
     // 13
