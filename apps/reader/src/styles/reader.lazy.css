@@ -422,7 +422,7 @@ html[dir='rtl'] .pdf-bar[data-layout='side'] input[type='range'] { direction: lt
 .pdf-scroll { padding-bottom: 120px; }
 
 /* Autoscroll HUD */
-.autoscroll-hud { position: fixed; bottom: calc(98px + var(--safe-bottom)); max-width: calc(100vw - 24px); white-space: nowrap; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 16px; background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); border-radius: var(--sh-full); box-shadow: var(--el-3); font-size: 13px; font-weight: 600; animation: pop var(--dur-med) var(--ease-spring); }
+.autoscroll-hud { position: fixed; bottom: calc(102px + var(--safe-bottom)); max-width: calc(100vw - 24px); white-space: nowrap; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 16px; background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); border-radius: var(--sh-full); box-shadow: var(--el-3); font-size: 13px; font-weight: 600; animation: pop var(--dur-med) var(--ease-spring); }
 .autoscroll-hud input { width: 140px; min-width: 70px; flex: 0 1 140px; height: 36px; }
 .autoscroll-hud .icon-btn { color: inherit; width: 48px; height: 48px; margin-block: -4px; flex: none; }
 .autoscroll-hud svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }

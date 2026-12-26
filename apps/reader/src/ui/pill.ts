@@ -74,7 +74,9 @@ export function placeNotice(el: HTMLElement, over = CONTROLS): void {
  *  returned function stops it. */
 export function keepNoticePlaced(el: HTMLElement, over = CONTROLS): () => void {
   let raf = 0; const go = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; placeNotice(el, over); }); };
-  document.addEventListener('scroll', go, { capture: true, passive: true }); window.addEventListener('resize', go); go(); let t0 = window.setTimeout(go, 400);
+  // (The bars stand still while the page scrolls; what lies in the page, a chapter's «Next», does not.)
+  if (over === CONTROLS) document.addEventListener('scroll', go, { capture: true, passive: true });
+  window.addEventListener('resize', go); go(); let t0 = window.setTimeout(go, 400);
   // (The bars slide in and out — and the translation's is put in — on the reader's root: looked at again once they stand still.)
   const root = document.querySelector('.reader-view'); const mo = new MutationObserver(() => { go(); window.clearTimeout(t0); t0 = window.setTimeout(go, 400); });
   if (root) mo.observe(root, { attributes: true, attributeFilter: ['class'], childList: true });

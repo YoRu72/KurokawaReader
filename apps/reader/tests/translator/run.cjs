@@ -53,6 +53,10 @@ let fails = 0; const ok = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); 
   ok('a reply of the wrong length asked for again in halves', broke && asked.filter((a) => !/glossary/.test(a.system)).length >= 3);
   await p.waitForFunction(() => true); await p.waitForTimeout(1500);
   ok('the next chapter translated ahead', asked.some((a) => /The road went on/.test(a.user)));
+  // Auto-scroll's own bar stands above the translation's, never over its buttons. (A short screen: something to scroll.)
+  const size = p.viewportSize(); await p.setViewportSize({ width: size.width, height: 560 }); await p.waitForTimeout(600); await p.evaluate(() => document.dispatchEvent(new CustomEvent('kr:command', { detail: 'scroll' }))); await p.waitForSelector('.autoscroll-hud'); await p.waitForTimeout(600);
+  const hud = await p.evaluate(() => { const a = document.querySelector('.autoscroll-hud')?.getBoundingClientRect(), b = document.querySelector('.tr-pill').getBoundingClientRect(); return a && { bottom: Math.round(a.bottom), pill: Math.round(b.top) }; }); ok('auto-scroll\'s bar stands above the translation\'s', !!hud && hud.bottom <= hud.pill, hud);
+  if (await p.$('.autoscroll-hud')) await p.evaluate(() => document.dispatchEvent(new CustomEvent('kr:command', { detail: 'scroll' }))); await p.setViewportSize(size); await p.evaluate(() => { document.querySelector('.reader-scroll').scrollTop = 0; }); await p.waitForTimeout(600);
   // Both shown.
   await p.click('.tr-pill .tr-mode'); await p.waitForTimeout(300);
   const both = await p.$eval('.kr-chapter p.kr-translated', (e) => ({ orig: e.querySelector('.kr-tr-orig')?.textContent, line: e.querySelector('.kr-tr-line')?.textContent }));

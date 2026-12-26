@@ -400,7 +400,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   // a long book is still rendering never hit a temporal-dead-zone error.
   let searchHighlight: Highlight | undefined;
   let autoScrollRaf = 0;
-  let autoHud: HTMLElement | null = null;
+  let autoHud: HTMLElement | null = null, unplaceHud: (() => void) | null = null;
   let speaking = false;
   let aiAudio: HTMLAudioElement | null = null;
   const aiQueue = new Map<string, Blob>();
@@ -2317,9 +2317,9 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     autoScrollRaf = requestAnimationFrame(step);
     const range = h('input', { type: 'range', min: '10', max: '200', value: String(speed), 'aria-label': t('autoScrollSpeed'), oninput: () => { speed = Number(range.value); import('../settings').then((m) => m.updateSettings({ autoScrollSpeed: speed })); } }) as HTMLInputElement;
     autoHud = h('div', { class: 'autoscroll-hud' }, icon('scroll'), h('span', null, t('autoScroll')), range, iconButton('stop', t('close'), stopAutoScroll));
-    root.append(autoHud);
+    root.append(autoHud); unplaceHud = keepAboveBars(autoHud);
   }
-  function stopAutoScroll(): void { cancelAnimationFrame(autoScrollRaf); autoScrollRaf = 0; autoHud?.remove(); autoHud = null; }
+  function stopAutoScroll(): void { cancelAnimationFrame(autoScrollRaf); autoScrollRaf = 0; unplaceHud?.(); unplaceHud = null; autoHud?.remove(); autoHud = null; }
   onDispose(stopAutoScroll);
 
   // Read aloud with the Web Speech API (voices are the device's own, so this works offline where the OS provides them).
