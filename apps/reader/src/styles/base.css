@@ -2206,6 +2206,7 @@ html:not(.pc) .settings-view .card.collapsed .card-title::after { inset-block-en
 html:not(.pc) .color-swatch::after { content: ''; position: absolute; inset: -4px; }
 /* (… and a long choice never wider than its row) */
 html:not(.pc) .options-grid .segmented button { max-width: 100%; }
+html:not(.pc) .options-grid .segmented:not(.pills) button { min-width: fit-content; height: auto; padding-block: 6px; white-space: normal; line-height: 1.2; }
 /* … a picture or a name, its note and its button: side by side, the button under them where they do not fit */
 html:not(.pc) .settings-view .field:is(.app-icon-row, .perf-entry, .licences-entry) { flex-flow: row wrap; align-items: center; gap: 8px 12px; }
 html:not(.pc) .settings-view .app-icon-row > .grow { flex: 1 1 200px; min-width: 0; }
