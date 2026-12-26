@@ -1,8 +1,3 @@
-// A manga backup, in and out. In: the file is looked at first — how much is in it, what comes, which works stood there
-// twice, which extensions are not here — and only «Bring in» writes anything; it then goes on whatever page is open
-// (bringing.ts), ends in what came, and can be taken back for a week. Out: the library as one file.
-// What is proven to be one work is joined without a question and can be set apart here, before it comes, or later among
-// the library's doubles; only what is merely likely is asked.
 import css from '../../styles/manga-backup.css' with { type: 'text' };
 import { formatDate, getLang, t } from '../../i18n';
 import type { Strings } from '../../i18n/en';
@@ -28,7 +23,6 @@ import { button, counted, cover, face, isPc, iso, langName, nChapters, num, nWor
 type Key = keyof Strings;
 const BAD: Record<BackupTrouble, Key> = { 'not-a-backup': 'mbkNot', 'old-json': 'mbkOld', 'too-big': 'mbkBig', broken: 'mbkCut', 'no-gzip': 'mbkCut', changed: 'mbkCut' };
 const ASK = 3;
-/** What is looked at: it stays while the reader adds a repository or looks something up. `here`: null, no extensions at all. */
 interface Look { file: File; plan: BackupPlan; parts: BringParts; here: Set<string> | null; answered: Set<PlanPair>; more: number; profile: string }
 let held: Look | null = null, drop = 0;
 const hold = (l: Look | null): void => { held = l; clearTimeout(drop); };
@@ -38,7 +32,6 @@ const here = (x: (HTMLElement | null | false | undefined)[]): HTMLElement[] => x
 export function render(host: HTMLElement): () => void {
   style(); const page = subPage(host, t('mbkTitle'), 'ml-backup', '/manga/library'), { body } = page; const stop = new AbortController(), { signal } = stop; let turn = 0, offs: (() => void)[] = [], step: 'start' | 'reading' | 'look' | 'doubles' | 'each' | 'going' | 'over' = 'start', at = 0;
   const gone = (): boolean => signal.aborted;
-  /** What is on the page now; `top`: where it was left, for the look one comes back to. */
   function show(s: typeof step, title: string, l: (HTMLElement | null | false)[], foot: (HTMLElement | null | false)[] = [], top = 0): number {
     for (const f of offs) f(); offs = []; step = s; page.title.textContent = title; host.querySelector(':scope > .ml-foot')?.remove(); if (foot.some(Boolean)) host.append(h('div', { class: 'ml-foot' }, ...here(foot))); body.replaceChildren(...here(l)); body.scrollTop = top; return ++turn;
   }
@@ -50,8 +43,6 @@ export function render(host: HTMLElement): () => void {
     set(text, part, note); return { el: h('div', { class: 'mbk-wait' }, words, line, under), set };
   }
 
-  /* ---------- a file is chosen; one is written; those brought in before ---------- */
-  // (A phone's picker greys out what it does not know by its ending: there every file can be chosen, and is looked at.)
   const input = h('input', { type: 'file', ...(isPc() ? { accept: '.tachibk,.gz,.proto' } : {}), hidden: true, 'data-id': 'file', onchange: () => { const f = input.files?.[0]; input.value = ''; if (f) void read(f); } }) as HTMLInputElement;
   const pick = (label: Key = 'mbkPick'): HTMLButtonElement => button(t(label), () => input.click(), { kind: 'primary', icon: 'folder', id: 'pick' });
   function start(): void {
@@ -66,7 +57,6 @@ export function render(host: HTMLElement): () => void {
   const again = async (j: BringJob): Promise<void> => { const b = await goOn(j.id); if (gone()) return; if (b) watch(b); else trouble(t('mbkCut')); };
   const trouble = (text: string): void => { show('start', t('mbkTitle'), [h('div', { class: 'mbk-bad', role: 'alert' }, stateBlock('alert', text, null, pick('mbkPickOther')))]); };
 
-  /* ---------- out ---------- */
   function drawOut(el: HTMLElement): void {
     const go = button(t('mbkOutGo'), () => void write(el), { kind: 'tonal', icon: 'download', id: 'save' }); el.replaceChildren(h('span', { class: 'mbk-ic', 'aria-hidden': 'true' }, icon('download')), h('h2', null, t('mbkOutT')), h('p', null, t('mbkOutNote')), h('div', { class: 'mbk-acts' }, go));
   }
@@ -80,7 +70,6 @@ export function render(host: HTMLElement): () => void {
   }
   function unplaced(l: readonly { key: string; title: string }[]): void { const sh = openSheet(t('mlSrcGoneNote'), t('close')); sh.el.classList.add('ml-sheet'); sh.body.append(vgrid([...l], { cls: 'ml-rows', card: (w) => { const e = libraryPort.get(w.key); return h('div', { class: 'ml-mi' }, e ? cover({ key: w.key, work: e.work, title: w.title }) : null, h('span', { class: 'grow', dir: 'auto' }, w.title)); }, estimate: 74 })); }
 
-  /* ---------- the file is read ---------- */
   async function read(file: File): Promise<void> {
     const cut = new AbortController(); signal.addEventListener('abort', () => cut.abort()); const wait = bar(t('mbkReading', { p: num(0) }), 0), mine = show('reading', t('mbkTitle'), [wait.el], [h('span', { class: 'grow' }), button(t('mlStop'), start, { kind: 'text', id: 'stop' })]); offs.push(() => cut.abort());
     try {
@@ -89,10 +78,8 @@ export function render(host: HTMLElement): () => void {
     } catch (e) { if (!gone() && mine === turn) { if (!(e instanceof BackupProblem)) console.warn('manga', e); trouble(t(e instanceof BackupProblem ? BAD[e.kind] : 'mbkCut')); } }
   }
 
-  /* ---------- the look ---------- */
   const kept = (c: PlanCard): PlanEntry[] => c.entries.filter((e) => e.kept), fresh = (c: PlanCard): PlanEntry[] => (c.here ? kept(c).filter((e) => !e.known) : kept(c)), doubled = (c: PlanCard): boolean => c.on && fresh(c).length > (c.here ? 0 : 1);
   const open = (l: Look): PlanPair[] => { const by = new Map(l.plan.cards.map((c) => [c.id, c])); return l.plan.pairs.filter((p) => !l.answered.has(p) && by.get(p.a)?.on && (p.here ? libraryPort.get(p.here) : by.get(p.b!)?.on)); };
-  /** Works no extension here has. */
   const lonely = (l: Look): number => (l.here ? l.plan.cards.filter((c) => c.on && !c.here && !c.entries.some((e) => l.here!.has(e.source) || !e.source)).length : 0);
   function look(top = 0): void {
     const l = held; if (!l) { start(); return; } const { plan, parts } = l, s = planSum(plan); const go = button(t('mbkGo'), () => void begin(), { kind: 'primary', id: 'bring' }), count = h('span', { class: 'grow' }), tiles = h('div', { class: 'mbk-tiles' }), more = h('div', { class: 'ml-rows' }), sw = new Map<keyof BringParts, HTMLElement>();
@@ -108,12 +95,10 @@ export function render(host: HTMLElement): () => void {
     const cats = plan.categories.map((c) => iso(c.name)), stores = h('div', { class: 'ml-rows' }); say();
     show('look', t('mbkTitle'), [plan.again ? said('info', t('mbkAgain', { d: formatDate(plan.again) }), 'again', 'box') : null, tiles, h('div', { class: 'ml-cols mbk-cols' }, h('section', null, h('h3', null, t('mbkWhat')), h('div', { class: 'mbk-parts' }, part('library', 'library', t('mlLibrary'), nWorks(s.added + s.joined)), part('progress', 'checks', t('mbkPRead'), t('mbkPReadNote')), s.others ? part('others', 'history', t('mbkOthers'), nWorks(s.others)) : null,
       plan.categories.length ? part('categories', 'folder', t('mlCats'), cats.slice(0, 4).join(t('mlComma')) + (cats.length > 4 ? ` +${num(cats.length - 4)}` : '')) : null, part('settings', 'settings', t('mbkSettings'), t('mbkSettingsNote')))), h('section', null, h('h3', null, t('mbkLook')), more, stores)),
-      // (What stays out of sight while the switch for adults is off comes in too, and no word or number here says so.)
       plan.damaged ? said('alert', counted(plan.damaged, 'mbkDam1', 'mbkDamN'), 'damaged') : null], [count, go], top);
     void offer(l, stores);
     async function begin(): Promise<void> { go.disabled = true; go.replaceChildren(h('span', { class: 'spinner tiny' }), h('span', null, t('mbkGo'))); const b = await bring(l!.file, plan, parts, undefined, l!.file.name).catch((e) => { console.warn('manga', e); return undefined; }); if (!b) { if (!gone()) { toast(t(b === null ? 'mbkRoom' : 'mbkCut'), 'error', 6000); look(body.scrollTop); } return; } hold(null); follow(b); if (!gone()) watch(b); }
   }
-  /** The repositories the file names that are not here: offered, never added by themselves. */
   async function offer(l: Look, el: HTMLElement): Promise<void> {
     const e = mangaEngine(); if (!l.plan.stores.length || !e || !l.here) return; const mine = turn, repos = await e.repos().catch((): EngineRepo[] | null => null); if (!repos || gone() || mine !== turn) return; const { repoAddresses } = await import('../../manga/repos'), bare = (u: string): string => u.replace(/^https?:\/\//, '').replace(/\/+$/, '').toLowerCase(), have = new Set(repos.flatMap((r) => [bare(r.url), ...repoAddresses(r.url).map(bare)]));
     const l2 = l.plan.stores.filter((s) => /^https:\/\//i.test(s.url) && ![s.url, ...repoAddresses(s.url)].some((u) => have.has(bare(u)))); if (gone() || mine !== turn) return;
@@ -124,9 +109,7 @@ export function render(host: HTMLElement): () => void {
     sh.body.append(h('p', { class: 'ml-dim' }, t('mbkGoneNote')), h('div', { class: 'ml-rows' }, ...list.map((s) => { const name = s.state === 'device' ? t('mbkDevice') : s.name || t('mbkNoName'); return h('div', { class: 'ml-mi' }, s.state === 'device' ? h('span', { class: 'ml-face none', 'aria-hidden': 'true' }, icon('folder')) : face(name), h('span', { class: 'grow ml-two' }, h('span', { dir: 'auto' }, name), s.state !== 'device' && s.lang && s.lang !== 'all' ? h('small', null, langName(s.lang)) : null), h('b', null, num(s.works))); })));
   }
 
-  /* ---------- the doubles in it ---------- */
   const from = (l: Look, e: PlanEntry): string => (e.source === '0' ? t('mbkDevice') : l.plan.from[e.source]?.name ?? '');
-  /** One entry as a work of its own: its own name and picture beside the other's. */
   const single = (c: PlanCard, e: PlanEntry): Work => ({ ...c.work, key: e.at, ids: {}, titles: [{ text: e.title, kind: 'main', from: e.source }], sourceRefs: c.work.sourceRefs.filter((r) => `src:${r.sourceId}|${r.url}` === e.at), cover: e.cover });
   interface Half { key: string; work: Work; title: string; from: string; what: string }
   const ofEntry = (l: Look, c: PlanCard, e: PlanEntry): Half => ({ key: e.at, work: single(c, e), title: e.title, from: from(l, e), what: [e.chapters ? nChapters(e.chapters) : '', t('mlReadN', { n: num(e.read) })].filter(Boolean).join(' · ') });
@@ -143,7 +126,6 @@ export function render(host: HTMLElement): () => void {
     };
     let grid: VGridEl<PlanCard> | null = null; const count = (): void => { head.textContent = counted(planSum(plan).doubles, 'mlJoined1', 'mlJoinedN'); };
     const set = (e: PlanEntry, apart: boolean): void => { if (apart) e.apart = true; else delete e.apart; count(); grid!.vg!.set(sure); };
-    // (Taken out: the ones after the first; the first is what they are joined with.)
     const card = (c: PlanCard): HTMLElement => {
       const l1 = c.here ? [null, ...fresh(c)] : [...kept(c)].sort((a, b) => Number(!!a.apart) - Number(!!b.apart) || b.read - a.read || b.chapters - a.chapters || a.n - b.n); const say = (e: PlanEntry): HTMLElement => button(t(e.apart ? 'mlJoin' : 'mlNotSame'), () => set(e, !e.apart), { kind: e.apart ? 'tonal' : 'text', small: true, id: e.apart ? 'join' : 'apart' });
       const one = (e: PlanEntry | null, ...x: (HTMLElement | null)[]): HTMLElement | null => { const y = e ? ofEntry(l, c, e) : ofMine(c.here!.key), el = y && half(y, ...x); if (e?.apart) el?.classList.add('apart'); return el; };
@@ -153,7 +135,6 @@ export function render(host: HTMLElement): () => void {
     if (sure.length) grid = vgrid(sure, { cls: 'mbk-list', card, estimate: 168 }); drawAsks(); count(); show('doubles', t('mlDoubles'), [asks, sure.length ? h('section', null, head, grid) : null]);
   }
 
-  /* ---------- one by one ---------- */
   function each(): void {
     const l = held; if (!l) { start(); return; } at = step === 'look' ? body.scrollTop : at; const all = [...l.plan.cards].map((c) => ({ c, title: c.here?.title ?? c.title, find: [c.title, ...c.work.titles.map((x) => x.text)].join('\n').toLocaleLowerCase() })).sort((a, b) => a.title.localeCompare(b.title, getLang(), { numeric: true })); type It = (typeof all)[number]; let list = all;
     const field = h('input', { type: 'search', placeholder: t('mlFind', { n: num(all.length) }), 'aria-label': t('mlFind', { n: num(all.length) }), dir: 'auto', enterkeyhint: 'search', autocomplete: 'off' }), count = h('span', { class: 'grow' }), every = button('', () => { const on = list.every((x) => x.c.on); for (const x of list) x.c.on = !on; say(); grid.vg!.set(list); }, { kind: 'text', small: true, id: 'all' });
@@ -164,12 +145,10 @@ export function render(host: HTMLElement): () => void {
     show('each', t('mbkEach'), [h('div', { class: 'mbk-find' }, h('label', { class: 'mf-field' }, icon('search'), field), every), none, grid], [count, button(t('done'), () => look(at), { kind: 'primary', id: 'done' })]); say();
   }
 
-  /* ---------- it comes in ---------- */
   function watch(b: Bringing): void {
     const text = (j: BringJob): string => t('mbkGoing', howFar(j)), part = (j: BringJob): number => (j.total ? j.done / j.total : 0), wait = bar(text(b.job), part(b.job), t('mbkGoNote')), halt = button(t('mlStop'), () => { halt.disabled = true; void b.stop(); }, { kind: 'text', id: 'stop' }); show('going', t('mbkTitle'), [wait.el], [h('span', { class: 'grow' }), halt]); offs.push(b.on((j) => { if (j.state === 'running') wait.set(text(j), part(j), t('mbkGoNote')); }));
     const mine = turn; void b.end.then((j) => { if (!gone() && mine === turn) over(j); });
   }
-  /** What is never kept here: its number, and why only where the switch for adults is on. */
   const barred = (n: number): HTMLElement => { const text = t('mbkBarred', { n: num(n) }); return adultOn() ? h('details', { class: 'mbk-why', 'data-id': 'barred' }, h('summary', { class: 'mbk-said' }, icon('info'), h('span', { class: 'grow' }, text), icon('chevronDown')), h('p', null, t('mbkBarredWhy'))) : said('info', text, 'barred'); };
   function over(j: BringJob): void {
     seen.last = null; const cut = j.state !== 'done', s = j.sum, n = s.added + s.joined; const undo = canUndo(j) && (n || s.others) ? button(t('undo'), () => void back(j), { kind: 'text', icon: 'undo', id: 'undo' }) : null, extra = h('div', { class: 'ml-rows mbk-next' });
@@ -184,26 +163,18 @@ export function render(host: HTMLElement): () => void {
     const r = await undoBring(j.id, undefined, (p) => wait.set(say(p), p)).catch(() => null); toast(!r ? t('mbkBad') : r.back?.kept ? `${t('mbkUndone')} · ${counted(r.back.kept, 'mlStay1', 'mlStayN')}` : t('mbkUndone'), r ? 'info' : 'error', 5000); if (!gone() && mine === turn) start();
   }
 
-  /* ---------- the page ---------- */
   const stepBack = (): boolean => { if (step === 'doubles' || step === 'each') { look(at); return true; } if (step === 'look' || step === 'reading') { start(); return true; } return false; };
   page.bar.querySelector('button')!.addEventListener('click', (e) => { if (stepBack()) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); const unBack = onBack(stepBack, 'drill', 'manga-backup'); host.append(input);
-  // (A page put away and come back to: what is over is told among those brought in, and another file can be chosen.)
   window.addEventListener('kt:returned', () => { if (host.isConnected && (step === 'over' || step === 'start')) start(); }, { signal });
-  // (A file let go anywhere on the page; the app's own field for links stays away from it.)
   let over1 = 0; const files = (e: DragEvent): boolean => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files') && (step === 'start' || step === 'over'); const hover = (on: boolean): void => { over1 = on ? over1 + 1 : Math.max(0, over1 - 1); host.classList.toggle('mbk-over', over1 > 0); };
   host.addEventListener('dragenter', (e) => { if (!files(e)) return; e.preventDefault(); e.stopPropagation(); hover(true); }, { signal }); host.addEventListener('dragover', (e) => { if (files(e)) { e.preventDefault(); e.stopPropagation(); } }, { signal }); host.addEventListener('dragleave', (e) => { if (!files(e)) return; e.stopPropagation(); hover(false); }, { signal });
   host.addEventListener('drop', (e) => { const f = files(e) ? e.dataTransfer!.files[0] : null; over1 = 0; host.classList.remove('mbk-over'); if (!f) return; e.preventDefault(); e.stopPropagation(); void read(f); }, { signal });
-  // (One at a time: a file handed over while another comes in waits for its end, here or until the page is opened again.)
   const given = (): boolean => { const b = atWork(); if (b) { if (step !== 'going') watch(follow(b)); void b.end.then(() => { if (!gone()) given(); }); return true; } const f = takeBackup(); if (f) void read(f); return !!f; }; window.addEventListener('kt-manga-backup', given, { signal });
-  // (A repository was added meanwhile: what has an extension now.)
   const extensions = (): void => { const l = held; if (l) void soon().then((s) => { if (!s || held !== l) return; l.here = new Set(s.map((x) => x.id)); for (const x of l.plan.sources) if (l.here.has(x.id)) x.state = 'here'; if (!gone() && step === 'look') look(body.scrollTop); }); }; window.addEventListener('kt-manga-repos', extensions, { signal });
-  // (What may be seen changed: the file is looked at anew.)
   const off = onPolicyChange(() => { const l = held; if (l && ['look', 'doubles', 'each'].includes(step)) void read(l.file); });
   seen.open = true; if (held && held.profile !== activeProfile().id) hold(null);
-  if (given()) { /* on it */ } else if (held) { hold(held); look(); extensions(); } else if (seen.last) over(seen.last); else start();
+  if (given()) { } else if (held) { hold(held); look(); extensions(); } else if (seen.last) over(seen.last); else start();
   return () => { stop.abort(); for (const x of offs) x(); off(); unBack(); seen.open = false; if (held) drop = window.setTimeout(() => { held = null; }, 15 * 60_000); page.end(); };
 }
 
-/** The extensions, when they can be had soon: the first time their engine may have to be fetched, or there is none. All of
- *  them: what comes from one for adults is known by it, and stays behind while the switch is off. */
 async function soon(): Promise<EngineSource[] | null> { return Promise.race([engineReady().then((e) => e.sources()).catch(() => null), new Promise<null>((r) => { setTimeout(() => r(null), 20_000); })]); }

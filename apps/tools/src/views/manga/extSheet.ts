@@ -1,5 +1,3 @@
-// One extension: on or off, pinned, which of its languages, its own settings, its site, where it comes from. For one that
-// cannot run here: why, and another that reads the same.
 import { h, icon, iconButton, openSheet, pickButton, pickSheet, toast } from '../../ui/dom';
 import { reorderList } from '../../ui/reorder';
 import { t, formatRowDate, localDigits } from '../../i18n';
@@ -14,12 +12,9 @@ import { cap, face, fact, faultBlock, iso, langName, langsText, some, styles, sw
 import { forgetSite, openSite } from './sitePage';
 
 const sourceLang = (s: EngineSource): string => { const l = langTag(s.lang); return l === UNKNOWN ? t('mangaExtMany') : langName(l, true); };
-/** (A server of one's own is reached by its settings; the address it comes with is only an example.) */
 const useful = (s: EngineSource): boolean => /^https?:/i.test(s.home) && !s.ownServer;
 
-/** `whole`: with the sources that are not shown while what is for adults is off; it is switched as one. */
 export function extensionSheet(e: Extension, all: readonly Extension[], repos: readonly EngineRepo[], whole: Extension = e): void {
-  // (Closed with Back while a field is being written in, a browser does not say that the field was left.)
   styles(); const sh = openSheet(e.name, t('close'), { onClose: () => sh.body.querySelectorAll('.mx-input input').forEach((i) => i.dispatchEvent(new Event('change'))) }); sh.el.classList.add('mx-sheet', 'mx-ext');
   const body: HTMLElement[] = []; const repo = repos.find((r) => r.id === e.repo || r.url === e.repo);
   const facts = h('div', { class: 'mx-facts' },
@@ -38,7 +33,6 @@ export function extensionSheet(e: Extension, all: readonly Extension[], repos: r
   const site = sites.length === 1 ? hostOf(sites[0].home) : ''; const kept = h('small', { class: 'mx-passed' }); const passed = (): void => { const at = site ? passedAt(site) : undefined; kept.hidden = !at; if (at) kept.replaceChildren(icon('check'), `${t('mangaSitePassed')} · ${formatRowDate(at)}`); }; passed();
   sh.body.append(...some(
     switchRow(t('mangaExtUse'), null, isOn(e, mangaPrefs().off), (on) => { setMangaPrefs({ off: setOn(mangaPrefs().off, whole, on) }); more?.dispatchEvent(new Event('mx-again')); }, 'mx-use'),
-    // (A server of one's own is nothing without its address: its settings come before all else.)
     e.ownServer ? settings : null,
     switchRow(t('mangaExtPin'), t('mangaExtPinHint'), isPinned(e, mangaPrefs().sources), (on) => { setMangaPrefs({ sources: setPinned(mangaPrefs().sources, e, on) }); }, 'mx-pin'),
     switchRow(t('mlSecret'), t('mangaExtSecretHint'), sourcesPrivate(ids), (on) => { if (!setPrivateSource(ids, on)) toast(t(on ? 'mrPrivateBrief' : 'mlFull'), 'error', 5000); }, 'mx-secret'),
@@ -47,7 +41,6 @@ export function extensionSheet(e: Extension, all: readonly Extension[], repos: r
     more, e.ownServer ? null : settings, facts));
 }
 
-/** Its languages, or its several sites, each with a switch; long lists are folded. */
 function sourcesBlock(e: Extension): HTMLElement {
   const same = new Set(e.sources.map((s) => s.name)).size === 1; const mine = readingLangs().map((l) => l.split('-')[0]); const near = (s: EngineSource): number => { const i = mine.indexOf(langTag(s.lang).split('-')[0]); return i < 0 ? 99 : i; };
   const list = [...e.sources].sort((a, b) => near(a) - near(b) || sourceLang(a).localeCompare(sourceLang(b)) || a.name.localeCompare(b.name));
@@ -56,7 +49,6 @@ function sourcesBlock(e: Extension): HTMLElement {
   el.addEventListener('mx-again', draw); draw(); return el;
 }
 
-/* ---------- its own settings, whatever they are ---------- */
 function settingsBlock(e: Extension): HTMLElement {
   const el = h('section', { class: 'mx-prefs' }); const box = h('div', { class: 'mx-lines' }); const mine = readingLangs().map((l) => l.split('-')[0]); const off = mangaPrefs().off;
   const have = e.sources.filter((s) => s.prefs); let at = have.find((s) => !off.includes(s.id) && mine.includes(langTag(s.lang).split('-')[0])) ?? have.find((s) => !off.includes(s.id)) ?? have[0];
@@ -77,25 +69,21 @@ function prefRow(id: string, p: EnginePref, server: boolean): HTMLElement {
     const chips = h('div', { class: 'mx-chips' }); const draw = (): void => { const on = new Set(Array.isArray(p.value) ? p.value : []); chips.replaceChildren(...(p.values ?? []).map((v) => h('button', { type: 'button', class: 'chip small' + (on.has(v.value) ? ' on' : ''), 'aria-pressed': String(on.has(v.value)), dir: 'auto', onclick: async () => { const next = (p.values ?? []).map((x) => x.value).filter((x) => (x === v.value ? !on.has(x) : on.has(x))); if (await keep(next)) draw(); } }, on.has(v.value) ? icon('check') : null, v.label))); };
     draw(); return h('div', { class: 'mx-line mx-tall' }, head, chips);
   }
-  // (What is typed is kept when the field is left. A secret is never shown again: only that there is one.)
   const done = h('span', { class: 'mx-done', 'aria-hidden': 'true' }, icon('check')); let was = p.secret ? '' : String(p.value ?? '');
   const input = h('input', { type: p.secret ? 'password' : 'text', dir: 'auto', value: was, placeholder: p.secret && p.kept ? '••••••••' : '', 'aria-label': p.secret && p.kept ? `${p.title} ${t('remotePassKept')}` : p.title, autocomplete: p.secret ? 'new-password' : 'off', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement;
   let sent: string | null = null; const kept = (): void => { input.placeholder = p.kept ? '••••••••' : ''; if (drop) drop.hidden = !p.kept; done.classList.add('in'); setTimeout(() => done.classList.remove('in'), 1600); };
   input.addEventListener('change', async () => { const v = input.value.trim(); if (v === was || v === sent) return; sent = v; if (await keep(p.secret ? input.value : v)) { was = p.secret ? '' : v; if (p.secret) input.value = ''; kept(); } else input.value = was; sent = null; });
   input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') input.blur(); });
   const eye: HTMLButtonElement | null = p.secret ? iconButton('eye', t('syncReveal'), () => { const show = input.type === 'password'; input.type = show ? 'text' : 'password'; eye!.replaceChildren(icon(show ? 'eyeOff' : 'eye')); const l = t(show ? 'syncHide' : 'syncReveal'); eye!.setAttribute('aria-label', l); eye!.title = l; }) : null;
-  // (What cannot be seen cannot be emptied by hand either.)
   const drop: HTMLButtonElement | null = p.secret ? iconButton('trash', `${t('remove')} · ${p.title}`, async () => { if (await keep('')) { input.value = ''; kept(); input.focus(); } }) : null; if (drop) drop.hidden = !p.kept;
   eye?.addEventListener('pointerdown', (ev) => ev.preventDefault());
   return h('div', { class: 'mx-line mx-tall' }, head, h('div', { class: 'mx-input' }, input, done, eye, drop));
 }
 
-/* ---------- the order of the pinned ones ---------- */
 export function orderSheet(pinned: readonly Extension[]): void {
   styles(); const sh = openSheet(t('mangaExtPinned'), t('close')); sh.el.classList.add('mx-sheet', 'mx-order'); let list = [...pinned];
   const ro = reorderList({ listClass: 'mx-ro', rowClass: 'mx-ro-row', moveLabel: (n) => t('homeRowMove', { name: iso(n) }), move: (key, to) => { const from = list.findIndex((e) => e.pkg === key); const [x] = list.splice(from, 1); list.splice(to, 0, x); setMangaPrefs({ sources: orderPins(mangaPrefs().sources, list) }); draw(); } });
   const draw = (): void => { ro.set(list.map((e) => ({ key: e.pkg, label: e.name, body: [face(e.name, e), h('span', { class: 'mx-main' }, h('b', { dir: 'auto' }, e.name), h('small', null, langsText(e.langs)))], tail: [iconButton('close', t('remove'), () => { setMangaPrefs({ sources: setPinned(mangaPrefs().sources, e, false) }); list = list.filter((x) => x !== e); if (list.length) draw(); else sh.close(); })] }))); };
   draw(); sh.body.append(h('p', { class: 'mx-hint' }, t('mangaExtPinHint')), ro.el);
 }
-/** The extension with this package, as it is now. */
 export const extensionOf = (sources: readonly EngineSource[], pkg: string): Extension | undefined => extensionsOf(sources.filter((s) => s.pkg === pkg))[0];

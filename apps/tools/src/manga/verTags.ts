@@ -1,8 +1,3 @@
-// What a version of a chapter or of a work is, as small tags in the look of the streams' tags: uncensored, coloured,
-// official, digital, a volume's scan, raw … Read only from what the extension itself writes, in the languages extensions
-// write in; nothing is guessed. What stands beside a chapter is read by releaseMarks.ts and titles.ts; here is what the
-// entry says of all it holds («One-Punch Man (Uncensored)»), and which of it all is shown. A version is never another
-// work: it is one of the ways to read the same one.
 import { fold } from '../util/arNorm';
 import { adultOn } from './policy';
 import type { Mark } from './releaseMarks';
@@ -30,18 +25,13 @@ const said = (phrase: string): VerTag | null => {
   const f = words(phrase); if (!f) return null; const bare = f.split(' ').filter((w) => !FILLER.has(w)).join(' ');
   for (const k of VER_TAGS) if (SAYS[k]?.has(f) || (bare && SAYS[k]?.has(bare))) return k; return null;
 };
-/** The tags a name carries in its brackets; an entry's name after its last dash too («Black Jack - Official»: a chapter
- *  may really be called «Colour», so not there). */
 export function nameTags(name: string | undefined, entry = false): VerTag[] {
   if (!name) return []; const out: VerTag[] = []; const add = (s: string): void => { for (const x of s.split(/[,/|·・+]| - /)) { const k = said(x); if (k && !out.includes(k)) out.push(k); } };
   for (const m of name.matchAll(BRACKETED)) add(m[1]); const tail = entry ? /\s[-–—]\s*([^-–—]+)$/.exec(name.replace(BRACKETED, ' ').trim()) : null; if (tail) add(tail[1]); return out;
 }
-/** What an entry's name says of everything in it, for the uploads' marks (chapterFeed.ts). */
 export const entryMarks = (title: string | undefined): Mark[] => nameTags(title, true).filter((k): k is VerTag & Mark => k === 'uncensored' || k === 'censored' || k === 'official' || k === 'digital' || k === 'volume' || k === 'raw');
 
-export interface Version { edition: EditionId; marks?: readonly Mark[]; /** Somebody is named as having made it. */ groups?: readonly string[]; title?: string; open?: boolean }
-/** The tags of one version, in a fixed order. `beside`: some version next to it is the official one, so a group's own
- *  translation is worth telling from it. What was cut out or left in is only said while 18+ is switched on. */
+export interface Version { edition: EditionId; marks?: readonly Mark[]; groups?: readonly string[]; title?: string; open?: boolean }
 export function versionTags(v: Version, o: { beside?: boolean } = {}): VerTag[] {
   const has = new Set<VerTag>(nameTags(v.title)); for (const m of v.marks ?? []) if (m === 'publisher') has.add('official'); else if (m !== 'paid' || v.open !== false) has.add(m);
   has.delete('colour'); has.delete('fan-colour'); if (v.edition === 'colour' || v.edition === 'fan-colour') has.add(v.edition);

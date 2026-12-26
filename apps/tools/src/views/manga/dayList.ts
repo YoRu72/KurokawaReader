@@ -1,16 +1,11 @@
-// A long list of days, each with its heading and its rows, of which only what is on the screen exists: every height is
-// known before anything is drawn, so 600 days are as long from the start as they will be, a jump to a month lands
-// exactly, and what is taken away or comes in above never moves what is looked at. A day's heading stays at the top
-// while its rows pass under it. Rows may stand side by side (a computer).
-
 export interface DayOf<T> { key: string; items: readonly T[] }
 export interface DayListOf<T> {
-  /** What scrolls. */ scroller: HTMLElement; label: string;
-  head: (d: DayOf<T>, i: number) => HTMLElement; headHeight: number; /** Under a day's rows. */ foot: number; /** Between rows, and between columns. */ gap: [number, number];
+  scroller: HTMLElement; label: string;
+  head: (d: DayOf<T>, i: number) => HTMLElement; headHeight: number; foot: number; gap: [number, number];
   cols: (width: number) => number;
-  /** Not the same twice in the whole list. */ key: (x: T) => string; height: (x: T, cols: number) => number;
-  /** All that the row shows, in one string: it is drawn again only when this changed. */ sig: (x: T) => string; draw: (x: T) => HTMLElement;
-  /** The day at the top of the screen changed. */ at?: (i: number) => void;
+  key: (x: T) => string; height: (x: T, cols: number) => number;
+  sig: (x: T) => string; draw: (x: T) => HTMLElement;
+  at?: (i: number) => void;
 }
 interface Line { y: number; h: number; from: number; to: number }
 interface Cell { el: HTMLElement; sig: string; day: string; place: string }
@@ -24,7 +19,6 @@ export class DayList<T> {
     if (typeof ResizeObserver === 'function') { this.watch = new ResizeObserver(() => { if (this.el.clientWidth && this.el.clientWidth !== this.width) this.steady(() => this.measure()); else this.later(); }); this.watch.observe(o.scroller); this.watch.observe(this.el); }
   }
   private later = (): void => { if (!this.raf && !this.gone) this.raf = requestAnimationFrame(() => { this.raf = 0; this.paint(); }); };
-  /** From the top of what scrolls to the top of the list. */
   private offset(): number { return this.el.getBoundingClientRect().top - this.o.scroller.getBoundingClientRect().top + this.o.scroller.scrollTop; }
   private dayAt(y: number): number { let a = 0, b = this.days.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (this.tops[m] <= y) a = m; else b = m - 1; } return Math.max(0, a); }
   get size(): number { return this.place.size; }
@@ -38,13 +32,11 @@ export class DayList<T> {
       this.lines.push(ls); top += y + this.o.foot;
     }); this.tops[this.days.length] = top; this.el.style.height = `${top}px`;
   }
-  /** Runs what changes the list and puts the row that was at the top of the screen back where it was. */
   private steady(change: () => void): void {
     const s = this.o.scroller, y = s.scrollTop; let key = '', rest = 0;
     if (y > 0 && this.el.isConnected && this.days.length) { const into = y - this.offset(); if (into > 0) { const i = this.dayAt(into), l = this.lines[i].find((x) => this.tops[i] + x.y + x.h > into + this.o.headHeight) ?? this.lines[i][this.lines[i].length - 1]; if (l) { key = this.o.key(this.days[i].items[l.from]); rest = into - this.tops[i] - l.y; } } }
     change(); const p = key ? this.place.get(key) : undefined; if (p) { const l = this.lines[p[0]].find((x) => x.to > p[1])!; const want = this.offset() + this.tops[p[0]] + l.y + rest; if (Math.abs(want - s.scrollTop) >= 1) s.scrollTop = want; } this.paint();
   }
-  /** `move`: what stays glides to its new place (something was taken away or put back). */
   set(days: readonly DayOf<T>[], move = false): void {
     if (move) { this.el.classList.add('moves'); clearTimeout(this.moving); this.moving = setTimeout(() => this.el.classList.remove('moves'), 320) as unknown as number; }
     this.steady(() => { this.days = days.filter((d) => d.items.length); this.now = -1; this.measure(); });
@@ -54,7 +46,7 @@ export class DayList<T> {
     if (this.days.length && to > 0 && from < this.tops[this.days.length]) for (let i = this.dayAt(Math.max(0, from)); i < this.days.length && this.tops[i] < to; i++) {
       const d = this.days[i], t = this.tops[i]; days.add(d.key); let g = this.heads.get(d.key);
       if (!g || g.i !== i) { const head = this.o.head(d, i); head.classList.add('mgd-head'); head.style.height = `${this.o.headHeight}px`; if (g) { g.el.firstElementChild!.replaceWith(head); g.i = i; } else { const el = document.createElement('section'); el.className = 'mgd-day'; el.append(head); g = { el, i }; this.heads.set(d.key, g); } }
-      g.el.style.top = `${t}px`; // (Not a transform: the heading's sticky place is reckoned without those.)
+      g.el.style.top = `${t}px`;
       g.el.style.height = `${this.tops[i + 1] - t - this.o.foot + 1}px`; const put: HTMLElement[] = [];
       for (const l of this.lines[i]) {
         if (t + l.y + l.h < from) continue; if (t + l.y > to) break;
@@ -65,17 +57,13 @@ export class DayList<T> {
           c.day = d.key; put.push(c.el);
         }
       }
-      // (In the page in the order they are read in, for the keyboard and for a screen reader; what is there is not moved.)
       let at: Element | null = g.el.firstElementChild!.nextElementSibling; for (const el of put) { while (at && !keep.has((at as HTMLElement).dataset.key!)) at = at.nextElementSibling; if (at === el) at = at.nextElementSibling; else g.el.insertBefore(el, at); }
     }
-    // (What a finger or the keyboard is on stays until it is let go.)
     for (const [k, c] of this.cells) if (!keep.has(k)) { if (this.place.has(k) && c.el.matches(':active, :focus-within')) { days.add(c.day); continue; } c.el.remove(); this.cells.delete(k); }
     let last: Element | null = null; for (const [k, g] of [...this.heads].sort((a, b) => a[1].i - b[1].i)) { if (!days.has(k)) { g.el.remove(); this.heads.delete(k); continue; } const next: Element | null = last ? last.nextElementSibling : this.el.firstElementChild; if (next !== g.el) this.el.insertBefore(g.el, next); last = g.el; }
     const now = this.days.length ? this.dayAt(Math.max(0, top + 1)) : -1; if (now !== this.now) { this.now = now; this.o.at?.(now); }
   }
-  /** The day brought to the top. */
   show(day: number): void { if (day < 0 || day >= this.days.length) return; this.o.scroller.scrollTop = day === 0 ? 0 : this.offset() + this.tops[day]; this.paint(); }
-  /** The arrows go from row to row, the page following. */
   private keys = (e: KeyboardEvent): void => {
     const step = { ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] }[e.key]; if (!step || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return; const cell = (e.target as HTMLElement).closest<HTMLElement>('.mgd-cell'), p = cell && this.place.get(cell.dataset.key!); if (!p) return;
     let [d, j] = p; const side = step[1] * (getComputedStyle(this.el).direction === 'rtl' ? -1 : 1); if (side && this.n === 1) return;

@@ -1,6 +1,3 @@
-// Works that stood in the library twice: what was joined, with a way to take each apart again, and the few pairs that
-// are only likely to be one work, to be answered or left. Nothing here has to be done. The same question is asked once when
-// a work is added.
 import { t } from '../../i18n';
 import { back } from '../../router';
 import { h, icon, openSheet, toast } from '../../ui/dom';
@@ -20,8 +17,6 @@ const places = (e: LibraryEntry): string => { const names = [...new Set(e.work.s
 const said = (e: LibraryEntry): string => [e.readKeys.length ? t('mlReadN', { n: num(e.readKeys.length) }) : '', places(e)].filter(Boolean).join(' · ');
 const half = (e: LibraryEntry, leave?: () => void): HTMLElement => h('button', { type: 'button', class: 'ml-half', onclick: () => { leave?.(); openWork(e.workKey, e.work); } }, cover({ key: e.workKey, work: e.work, title: titleOf(e.work) }), h('span', { class: 'ml-two' }, h('span', { dir: 'auto' }, titleOf(e.work)), h('small', { dir: 'auto' }, [e.work.authors[0], e.work.year ? num(e.work.year) : ''].filter(Boolean).join(' · ')), h('small', { dir: 'auto' }, said(e))));
 const seen = (e: LibraryEntry): boolean => mayShow({ ...e.work, mine: true }, 'library');
-/** After a work was added: one that the library already had is joined with it, and one that is only likely the same is asked
- *  about, once. (Closed without an answer: it waits on the page of the doubles.) */
 export async function askTwin(w: Work): Promise<void> {
   const key = libraryEntry(w)?.workKey; if (!key) return; const { maybe } = await tidyDoubles(); const mine = libraryEntry(w)?.workKey ?? key;
   const pair = maybe.find((p) => p.some((e) => e.workKey === mine) && p.every((e) => libraryPort.get(e.workKey) && seen(e))); if (!pair || document.querySelector('.sheet')) return;

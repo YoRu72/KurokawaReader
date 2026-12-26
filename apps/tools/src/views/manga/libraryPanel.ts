@@ -1,5 +1,3 @@
-// What of the library is shown, in what order and how: three parts of one panel, a sheet on a phone and the page's side
-// on a computer. Every choice counts at once; the works behind it change with it.
 import { getLang, t } from '../../i18n';
 import type { Strings } from '../../i18n/en';
 import { clear, h, icon, iconButton } from '../../ui/dom';
@@ -12,11 +10,11 @@ import { button, isPc, iso, langName, num, nWorks, segmented, switchRow, triChip
 export type Part = 'filter' | 'sort' | 'show';
 type Key = keyof Strings;
 type Group = 'kinds' | 'status' | 'langs' | 'tags' | 'sources';
-export interface PanelOpts { rows: () => readonly ShelfRow[]; tab: () => string; /** Shown, of all there are. */ shown: () => [number, number]; source: (id: string) => string | undefined; part?: Part }
+export interface PanelOpts { rows: () => readonly ShelfRow[]; tab: () => string; shown: () => [number, number]; source: (id: string) => string | undefined; part?: Part }
 const FEW = 14; const GONE = '\u0000gone'; const FLIPPED: Partial<Record<Sort['by'], boolean>> = { title: false };
 let part: Part = 'filter'; const whole = new Set<Group>();
 
-export function shelfPanel(o: PanelOpts): { el: HTMLElement; /** What is left and the way back to all: on a phone it stands under the sheet's own scroll. */ foot: HTMLElement; refresh: () => void; part: (p: Part) => void } {
+export function shelfPanel(o: PanelOpts): { el: HTMLElement; foot: HTMLElement; refresh: () => void; part: (p: Part) => void } {
   if (o.part) part = o.part; const el = h('div', { class: 'ml-panel mf' }), body = h('div', { class: 'ml-pbody' }), foot = h('div', { class: 'ml-pfoot' }); let sig = '';
   const parts = (): HTMLElement => segmented<Part>(t('mlView'), [{ id: 'filter', label: t('filters') }, { id: 'sort', label: t('mlSort') }, { id: 'show', label: t('mlShow') }], part, (p) => { part = p; draw(true); const box = scroller(); if (box) box.scrollTop = 0; }); const head = h('div', { class: 'ml-phead' }, parts()); el.append(head, body, foot);
   const edit = (f: (p: ShelfPrefs) => ShelfPrefs): void => { shelfPrefs.edit(f); draw(true); };
@@ -26,7 +24,6 @@ export function shelfPanel(o: PanelOpts): { el: HTMLElement; /** What is left an
     const rows = o.rows(), all = choices(rows), f = p.filter; const flag = (r: ShelfRow, k: typeof FLAGS[number]): boolean => (k === 'downloaded' ? r.downloaded > 0 || r.local : k === 'unread' ? r.unread > 0 : k === 'started' ? r.started : k === 'bookmarked' ? r.marks > 0 : k === 'finished' ? r.status === 'finished' : k === 'tracked' ? r.tracked : !!r.info.own);
     const set = (g: keyof ShelfFilter, ids: string[], to?: Tri): void => edit((q) => { let x = { ...q.filter[g] } as Record<string, Tri | undefined>; const next = to !== undefined ? (x[ids[0]] === to ? undefined : to) : turn(x, ids[0])[ids[0]]; x = { ...x }; for (const id of ids) if (next) x[id] = next; else delete x[id]; return { ...q, filter: { ...q.filter, [g]: x } }; });
     const chip = (g: keyof ShelfFilter, id: string, label: string, n: number, ids = [id]): HTMLElement => triChip(`${g}:${id === GONE ? 'gone' : id}`, label, (f[g] as Record<string, Tri | undefined>)[ids[0]], { n, tap: () => set(g, ids), out: () => set(g, ids, -1) });
-    // (What finds nothing is not offered, unless it is chosen: then it can be taken back. «Finished» is one of the states below.)
     const flags = FLAGS.filter((k) => k !== 'finished' || f.flags.finished).map((k) => ({ k, n: rows.filter((r) => flag(r, k)).length })).filter((x) => x.n || f.flags[x.k]); const out: HTMLElement[] = [switchRow(t('mlOnlyDown'), p.onlyDownloaded, (on) => edit((q) => ({ ...q, onlyDownloaded: on })), undefined, 'onlyDownloaded')];
     if (flags.length) out.push(section(t('mlProgress'), h('div', { class: 'mf-row' }, ...flags.map((x) => chip('flags', x.k, t(`mlF_${x.k}` as Key), x.n)))));
     const group = (g: Group, title: string, list: { id: string; n: number; label: string; ids?: string[] }[]): void => {
@@ -35,7 +32,6 @@ export function shelfPanel(o: PanelOpts): { el: HTMLElement; /** What is left an
     };
     group('kinds', t('mfType'), KINDS.map((k) => ({ id: k as string, n: all.kinds.find((x) => x.id === k)?.n ?? 0, label: kindName(k, getLang()) })).filter((x) => x.n)); group('status', t('mlStatus'), all.status.map((x) => ({ ...x, label: t(`mlS_${x.id}` as Key) }))); group('langs', t('mlLang'), all.langs.map((x) => ({ ...x, label: langName(x.id) })));
     const words = new Set(wordsShown(all.tags.map((x) => x.id))); group('tags', t('mlTags'), all.tags.filter((x) => words.has(x.id)).map((x) => ({ ...x, label: tagLabel(x.id) })));
-    // (Extensions no longer here, together: their works are what one looks for to move them.)
     const known = all.sources.filter((x) => o.source(x.id)), lost = all.sources.filter((x) => !o.source(x.id)); const many = known.length ? lost : []; const n = many.length ? rows.filter((r) => r.sources.some((s) => many.some((x) => x.id === s))).length : 0;
     group('sources', t('mlSources'), [...known.map((x) => ({ ...x, label: o.source(x.id)! })), ...(many.length ? [{ id: GONE, n, label: t('mlSrcGone'), ids: many.map((x) => x.id) }] : [])]); return out;
   }
@@ -63,7 +59,5 @@ export function shelfPanel(o: PanelOpts): { el: HTMLElement; /** What is left an
   function said(n: number, all: number, p: ShelfPrefs): void { const on = filtersOn(p); clear(foot); foot.hidden = isPc() && !on; foot.append(h('span', { class: 'grow', 'aria-live': 'polite' }, on ? t('mlShown', { a: num(n), b: num(all) }) : nWorks(all))); if (on) foot.append(button(t('clearFilters'), () => edit((q) => ({ ...q, filter: noFilter(), onlyDownloaded: false })), { kind: 'text', small: true, id: 'clear' })); }
   return { el, foot, refresh: () => draw(), part: (p) => { part = p; draw(true); } };
 }
-/** A tag by its name in the app's language, or as its source writes it. */
 const tagLabel = (word: string): string => { const id = tagKey(word); return tagById(id) ? tagName(id, getLang()) : word; };
-/** Which end comes first, in words that fit what is sorted by. */
 const dirWord = (s: Sort['by'], desc: boolean): Key => (s === 'title' ? (desc ? 'mlZA' : 'mlAZ') : s === 'chapters' || s === 'unread' || s === 'score' || s === 'mine' ? (desc ? 'mlMostFirst' : 'mlLeastFirst') : desc ? 'mlNewFirst' : 'mlOldFirst');

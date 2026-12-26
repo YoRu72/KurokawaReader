@@ -1,6 +1,3 @@
-// The sheets of the manga library: its categories (made, named, put in order, taken away, and where new works go), the
-// categories of one or many works, a note, how often a work is looked at, what a check asks for and when, what the last
-// one found, and what to download of many works.
 import { t } from '../../i18n';
 import type { Strings } from '../../i18n/en';
 import { clear, h, icon, iconButton, openSheet, pickButton, pickSheet, toast } from '../../ui/dom';
@@ -20,15 +17,11 @@ import { passSite } from './sitePage';
 
 type Key = keyof Strings;
 
-/* ---------- categories ---------- */
-/** (The same name twice helps nobody.) */
 const taken = (name: string, but?: string): boolean => categories().some((c) => c.id !== but && c.name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase());
 export function newCategory(done?: (id: string) => void): void { askText(t('mlCatNew'), t('mlCatName'), '', t('mlAdd'), (v) => { if (taken(v)) return t('mlCatTaken'); const c = addCategory(v); if (c) done?.(c.id); return null; }); }
 function rename(id: string, name: string, done?: () => void): void { askText(t('mlCatRename'), t('mlCatName'), name, t('save'), (v) => { if (taken(v, id)) return t('mlCatTaken'); renameCategory(id, v); done?.(); return null; }); }
-/** Its works stay in the library; taken back, they are in it again. */
 function drop(id: string, done?: () => void): void {
   const c = categories().find((x) => x.id === id); if (!c) return; const asked = updatePrefs.get().cats, rid = (l: readonly string[]): string[] => l.filter((x) => x !== id), chosen = asked.in.includes(id) || asked.out.includes(id); const back = removeCategory(id);
-  // (A check asked for this category alone would find nothing to check any more.)
   if (chosen) updatePrefs.edit((p) => ({ ...p, cats: { in: rid(p.cats.in), out: rid(p.cats.out) } })); done?.();
   offerUndo(t('mlCatGone', { c: iso(c.name) }), () => { back(); if (chosen) updatePrefs.edit((p) => ({ ...p, cats: { in: asked.in.includes(id) ? [...rid(p.cats.in), id] : p.cats.in, out: asked.out.includes(id) ? [...rid(p.cats.out), id] : p.cats.out } })); done?.(); });
 }
@@ -45,9 +38,7 @@ export function editCategories(): void {
 export function categoryMenu(o: { id: string; name: string; n: number; at: Event; check: () => void; read: () => void; sort: () => void; pick: () => void }): void {
   const real = !!o.id; menu(o.name, [o.n ? { id: 'check', icon: 'refresh', label: t('mlCheckCat'), run: o.check } : null, o.n ? { id: 'pick', icon: 'checks', label: t('mlPickAll'), run: o.pick } : null, o.n ? { id: 'read', icon: 'check', label: t('mlReadAll'), run: o.read } : null, { id: 'sort', icon: 'sort', label: t('mlSort'), run: o.sort }, real ? { id: 'name', icon: 'pencil', label: t('mlCatRename'), run: () => rename(o.id, o.name) } : null, { id: 'edit', icon: 'folder', label: t('mlCatsEdit'), run: () => editCategories() }, real ? { id: 'drop', icon: 'trash', label: t('mlCatDel'), danger: true, run: () => drop(o.id) } : null], o.at);
 }
-/** What is done, and to what. */
 const ofWorks = (what: string, entries: readonly LibraryEntry[]): string => `${what} · ${entries.length === 1 ? iso(titleOf(entries[0].work)) : nWorks(entries.length)}`;
-/** The categories of one work, or of many: in, out, or as each of them is. */
 export function chooseCategories(entries: readonly LibraryEntry[], done: (change: LibraryChange[]) => void): void {
   if (!categories().length) { newCategory(() => chooseCategories(entries, done)); return; }
   const was = sharedCategories(categories(), entries), want: Three = {}; const sh = openSheet(ofWorks(t('mlCats'), entries), t('close')); sh.el.classList.add('ml-sheet'); const list = h('div', { class: 'ml-rows' });
@@ -55,18 +46,14 @@ export function chooseCategories(entries: readonly LibraryEntry[], done: (change
   const draw = (): void => { list.replaceChildren(...categories().map((c) => { const s = state(c.id); return h('button', { type: 'button', class: `ml-mi ml-pickcat${s === 1 ? ' on' : s === -1 ? ' some' : ''}`, role: 'checkbox', 'data-id': c.id, 'aria-checked': s === 1 ? 'true' : s === -1 ? 'mixed' : 'false', onclick: () => { if (s === 1) want[c.id] = -1; else want[c.id] = 1; draw(); list.querySelector<HTMLElement>(`[data-id="${CSS.escape(c.id)}"]`)?.focus(); } }, h('span', { class: 'grow', dir: 'auto' }, c.name), h('i', { class: 'ml-mark', 'aria-hidden': 'true' }, s ? icon(s === 1 ? 'check' : 'minus') : null)); })); };
   sh.body.append(list, button(t('mlCatNew'), () => newCategory((id) => { want[id] = 1; draw(); }), { kind: 'text', icon: 'plus', id: 'new' })); sh.actions.append(button(t('cancel'), () => sh.close(), { kind: 'text' }), button(t('save'), () => { sh.close(); if (Object.keys(want).length) done(recategorised(entries, want)); }, { kind: 'primary', id: 'ok' })); draw();
 }
-/** For a work just added: asked only when the reader said so. */
 export function askCategories(w: Work, done?: () => void): void { const e = libraryPort.get(w.key); if (e && categories().length) chooseCategories([e], (c) => { setCategories([w], c[0].category ?? []); done?.(); }); }
 
-/* ---------- one work ---------- */
 export function editNote(key: string, title: string, text: string, done: () => void): void {
   const box = h('textarea', { class: 'ml-note', rows: '7', maxlength: String(NOTE_MAX), dir: 'auto', 'aria-label': t('noteText') }, text), sh = openSheet(title, t('close'), { stack: true }); sh.el.classList.add('ml-sheet'); sh.body.append(box);
   const save = (v: string): void => { sh.close(); void setNote(key, v).then(done, () => toast(t('mlFull'), 'error', 5000)); }; sh.actions.append(text ? button(t('remove'), () => save(''), { kind: 'text' }) : button(t('cancel'), () => sh.close(), { kind: 'text' }), button(t('save'), () => save(box.value), { kind: 'primary', id: 'ok' })); requestAnimationFrame(() => box.focus());
 }
 export function intervalSheet(key: string, now: number | undefined, done: () => void): void { const days = [1, 2, 3, 5, 7, 14, 28]; if (now && !days.includes(now)) days.push(now); pickSheet<string>(t('mlEvery'), [['0', t('mlEveryAuto')], ...days.sort((a, b) => a - b).map((d): [string, string] => [String(d), everyDays(d)])], String(now ?? 0), (v) => { void setOwnInterval(key, Number(v) || null).then(done); }, t('close')); }
 
-/* ---------- what is checked, and when ---------- */
-/** (Asked for when he turns it on, never before.) */
 const allowed = async (): Promise<void> => { await (await import('../../notify/notify')).wantAccess().catch(() => false); };
 export function updateSettings(): void {
   const sh = openSheet(t('mlUpdSet'), t('close')); sh.el.classList.add('ml-sheet'); const body = h('div', { class: 'ml-set' }); sh.body.append(body); const edit = (patch: Partial<UpdatePrefs>): void => { updatePrefs.edit((p) => ({ ...p, ...patch })); };
@@ -81,7 +68,6 @@ export function updateSettings(): void {
 }
 const everyWord = (h1: number): string => (!h1 ? t('mlEveryHand') : h1 <= 24 ? everyHours(h1) : h1 === 168 ? t('mlWeek1') : everyDays(h1 / 24));
 
-/* ---------- what the last check found ---------- */
 export const reasonOf = (why: string): string => t((['needs-page', 'untrusted', 'unsupported', 'own-solver', 'network', 'limited', 'locked', 'gone', 'crashed', 'no-engine', 'timeout', 'resting', 'empty'].includes(why) ? `mlW_${why.replace('-', '_')}` : 'mlW_source_error') as Key);
 export interface Results { source: (id: string) => EngineSource | undefined; entry: (key: string) => LibraryEntry | undefined; open: (w: Work) => void; again: (sourceId?: string) => void }
 export function resultsSheet(o: Results): void {
@@ -97,11 +83,9 @@ export function resultsSheet(o: Results): void {
     } else if (at === 'bad') body.replaceChildren(bad.length ? h('div', { class: 'ml-rows' }, ...bad.map((x) => { const src = o.source(x.sourceId), name = src?.name ?? t('mlSrcGone'), page = x.why === 'needs-page' && (x.url ?? src?.home); return h('div', { class: 'ml-bad' }, face(name, src), h('span', { class: 'grow ml-two' }, h('span', { dir: 'auto' }, name), h('small', null, `${reasonOf(x.why as Why)} · ${nWorks(x.works.length)}`)), page ? button(t('mlOpenSite'), () => { void passSite({ id: x.sourceId, name, home: page }).then((shown) => { if (shown) { sh.close(); o.again(x.sourceId); } }); }, { small: true, id: 'site' }) : button(t('retry'), () => { sh.close(); o.again(x.sourceId); }, { small: true, id: 'again' })); })) : stateBlock('check', t('mlNoBad'), null));
     else { const by = new Map<string, string[]>(); for (const x of left) { const l = by.get(x.why); if (l) l.push(x.key); else by.set(x.why, [x.key]); } body.replaceChildren(by.size ? h('div', null, ...[...by].sort((a, b) => b[1].length - a[1].length).map(([why, keys]) => { const box = h('details', { class: 'ml-left' }, h('summary', null, h('span', { class: 'grow' }, t(`mlSkip_${why}` as Key)), h('small', null, num(keys.length)), icon('chevronDown'))); box.addEventListener('toggle', () => { if (box.open && box.childElementCount === 1) box.append(more(keys, (k) => { const w = o.entry(k)!.work; return row(w, titleOf(w), w.authors[0] ?? '', () => o.open(w)); }, 20)); }); return box; })) : stateBlock('check', t('mlNoLeft'), null)); }
   };
-  // (Counted from what may be shown now, not from what the check found then.)
   void found().then((l) => { const n = l.reduce((x, y) => x + y.l.length, 0); if (!n && tab === 'new') tab = bad.length ? 'bad' : left.length ? 'left' : 'new'; sh.body.append(segmented<Tab>(t('mlLastCheck'), [{ id: 'new', label: `${t('mlResNew')} ${num(n)}` }, { id: 'bad', label: `${t('mlResBad')} ${num(bad.length)}` }, { id: 'left', label: `${t('mlResLeft')} ${num(left.length)}` }], tab, (x) => { tab = x; void draw(); }), body); void draw(); });
 }
 
-/* ---------- downloads of many ---------- */
 export function downloadSheet(entries: readonly LibraryEntry[], done: () => void): void {
   menu(ofWorks(t('mlDownloadShort'), entries), ([[1, 'mlNext1'], [5, 'mlNextN'], [10, 'mlNextN'], [0, 'mlNextAll']] as [number, Key][]).map(([n, label]) => ({ id: `n${n}`, icon: 'download', label: t(label, { n: num(n) }), run: () => void go(n) })));
   const go = async (n: number): Promise<void> => {

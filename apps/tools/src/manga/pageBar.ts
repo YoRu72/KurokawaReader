@@ -1,10 +1,8 @@
-// On a computer a site's own page is a window over the app (desktop-tauri manga.rs). Above it, along the app's upper edge,
-// stands what the app has to say: whose page it is, one line, and the ways out of it. Nothing of this is inside the page.
 import css from '../styles/manga-page-bar.css' with { type: 'text' };
 import { h, icon } from '../ui/dom';
 import type { PageResult, PageWords } from './engine';
 
-export interface PageBar { /** Its lower edge, in the page's pixels. */ bottom(): number; chose(): Pick<PageResult, 'other' | 'chose'>; close(): void }
+export interface PageBar { bottom(): number; chose(): Pick<PageResult, 'other' | 'chose'>; close(): void }
 
 export function pageBar(site: string, words: PageWords | undefined, leave: () => void): PageBar {
   if (!document.getElementById('mpb-css')) document.head.append(h('style', { id: 'mpb-css' }, css as string));

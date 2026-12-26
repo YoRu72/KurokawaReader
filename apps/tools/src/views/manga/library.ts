@@ -1,8 +1,3 @@
-// The manga library: its categories, the works as covers or rows, how far each is read, and what can be done with one or
-// with many of them. What is on the shelf and in what order is worked out by manga/shelf.ts; here it is drawn. Only the
-// rows near the screen are in the page, so thousands of works open and scroll as a few dozen do. A phone and a computer
-// each have their own arrangement: the filters are a sheet here and a panel there, many are picked by holding a finger
-// or with Ctrl and Shift.
 import { formatDate, getLang, t } from '../../i18n';
 import { saveText } from '../../native';
 import { navigate } from '../../router';
@@ -45,19 +40,15 @@ import { ageActs } from './veil';
 import { newText } from './updateNotice';
 import { openWork } from './work';
 
-/* ---------- what is known between two visits ---------- */
-let rows: ShelfRow[] | null = null; let told: { of: ShelfRow[] | null; lines: Map<string, string> } = { of: null, lines: new Map() }; let names = new Map<string, EngineSource>(); let last: { tab: string; y: Record<string, number>; q: string; /** The category he searched from, and how far down. */ from?: string; at?: number } = { tab: '', y: {}, q: '' }; let opened: string | undefined; let closedAt = 0; let panelOpen = true; let whose = '';
+let rows: ShelfRow[] | null = null; let told: { of: ShelfRow[] | null; lines: Map<string, string> } = { of: null, lines: new Map() }; let names = new Map<string, EngineSource>(); let last: { tab: string; y: Record<string, number>; q: string; from?: string; at?: number } = { tab: '', y: {}, q: '' }; let opened: string | undefined; let closedAt = 0; let panelOpen = true; let whose = '';
 export const sourceNames = (): ReadonlyMap<string, EngineSource> => names;
-/** The names of the extensions here (a library can be looked at without them). */
-export async function readSources(): Promise<ReadonlyMap<string, EngineSource>> { try { names = new Map((await sourcesHere()).map((s) => [s.id, s])); } catch { /* the engine is not here: no names */ } return names; }
-// (What was drawn, and what the last check found, was with works that may be hidden now.)
+export async function readSources(): Promise<ReadonlyMap<string, EngineSource>> { try { names = new Map((await sourcesHere()).map((s) => [s.id, s])); } catch { } return names; }
 onPolicyChange(() => { rows = null; closedAt = Date.now(); });
 const ready = (): Map<string, number> => { const m = new Map<string, number>(); for (const j of mangaJobs()) if (j.stage === 'ready') m.set(j.workKey, (m.get(j.workKey) ?? 0) + 1); return m; };
 let namedBy = ''; const namesNow = (): string => JSON.stringify([...names].map(([id, s]) => [id, s.name]));
 export function rowsOf(entries: readonly LibraryEntry[], infos: ReadonlyMap<string, WorkInfo>): ShelfRow[] {
   const have = ready(); return shelfRows({ entries, infos, cats: categories(), downloaded: (w) => have.get(w) ?? 0, source: (id) => { const s = names.get(id); return s ? { name: s.name } : undefined; }, title: titleHow(), locale: getLang() });
 }
-/** The key of the page's own part of an address: 'library', 'library/doubles', 'library/move'. */
 export function render(host: HTMLElement, at = ''): () => void {
   if (!/(?:^|\/)doubles$/.test(at)) { const p = new LibraryPage(host); return () => p.dispose(); }
   let off: (() => void) | null = null, gone = false; void import('./doubles').then((m) => { if (!gone) off = m.render(host); }); return () => { gone = true; off?.(); };
@@ -74,7 +65,7 @@ class LibraryPage {
   constructor(private host: HTMLElement) {
     libraryCss(); filterCss(); host.classList.add('ml-host'); host.replaceChildren(this.root); const pc = isPc(); const signal = this.stopper.signal; this.root.classList.toggle('wide', pc);
     const clear = iconButton('close', t('mlClearFind'), () => { this.field.value = ''; this.find(''); this.field.focus(); }); clear.classList.add('ml-x'); this.field.value = this.q; clear.hidden = !this.q;
-    const box = h('label', { class: 'mf-field ml-find' }, icon('search'), this.field, clear); // (The letter is drawn first, and letters typed quickly are looked for together: thousands of works sifted at each held the keyboard up.)
+    const box = h('label', { class: 'mf-field ml-find' }, icon('search'), this.field, clear);
     let typing = 0, sifted = 0; const sift = (): void => { if (this.stopper.signal.aborted || this.field.value === this.q) return; this.find(this.field.value); sifted = performance.now(); };
     this.field.addEventListener('input', () => { clear.hidden = !this.field.value; clearTimeout(typing); typing = window.setTimeout(sift, performance.now() - sifted > 120 ? 16 : 120); });
     this.filterBtn = iconButton('filter', t('mlView'), () => this.openPanel()); this.filterBtn.classList.add('ml-filter'); this.refreshBtn = iconButton('refresh', t('mlCheck'), () => void this.check()); const more = iconButton('more', t('more'), (e) => this.moreMenu(e));
@@ -91,9 +82,6 @@ class LibraryPage {
   }
   dispose(): void { last.tab = this.tab; last.q = this.q; last.y[this.tab] = this.scroll.scrollTop; this.stopper.abort(); clearTimeout(this.wait); this.unPick?.(); this.sheet?.close(); for (const f of this.offs) f(); this.host.classList.remove('ml-host'); this.host.replaceChildren(); }
 
-  /* ---------- what is on the shelf ---------- */
-  /** (Put away under a work's page, or with another tab in front: drawn once things are quiet, or when it is given back —
-   *  a work that opens writes to the library again and again, and thousands of rows were made anew each time.) */
   private soon(tidy = true): void { if (tidy) this.untidy = true; clearTimeout(this.wait); this.wait = window.setTimeout(() => { this.wait = 0; void this.load(); }, this.root.isConnected ? 60 : 1500); }
   private untidy = false;
   private async load(first = false): Promise<void> {
@@ -102,14 +90,12 @@ class LibraryPage {
     void mangaUpdates().last().then(() => this.drawStrips(), () => undefined); checkByItself(); void startJobs().catch(() => undefined);
     void readSources().then(() => { if (!this.stopper.signal.aborted && rows && names.size && namesNow() !== namedBy) { namedBy = namesNow(); const by = new Map(rows.map((r) => [r.key, r.info])); rows = rowsOf(libraryPort.all(), by); this.draw(); } }); window.setTimeout(() => void this.tidy(), 700); window.setTimeout(() => { if (!this.stopper.signal.aborted) wakeFill(); }, 2500);
   }
-  /** Doubles proven since the last look are joined, and it is said once. */
   private async tidy(): Promise<void> {
-    if (this.stopper.signal.aborted || mangaUpdates().running) return; const d = await import('../../manga/doubles'); try { await d.tidyDoubles(); const n = await d.news(); if (n !== this.news) { this.news = n; this.drawStrips(); } } catch { /* the next time */ }
+    if (this.stopper.signal.aborted || mangaUpdates().running) return; const d = await import('../../manga/doubles'); try { await d.tidyDoubles(); const n = await d.news(); if (n !== this.news) { this.news = n; this.drawStrips(); } } catch { }
   }
   private prefs(): ReturnType<typeof shelfPrefs.get> { return filtersNow(shelfPrefs.get()); }
   private columns(): number { const p = this.prefs(); return p.layout === 'list' ? 1 : matchMedia('(orientation: landscape)').matches || isPc() ? p.sideways : p.upright; }
   private here(): ShelfRow[] { const s = this.shelf; return s ? (s.tabs.find((x) => x.id === this.tab) ?? s.tabs[0])?.rows ?? [] : []; }
-  /** (A search is over all categories; when it ends he is in the one he came from again, where he was.) */
   private find(q: string): void {
     const was = this.q.trim(), now = q.trim(); if (now && !was) { last.from = this.tab; last.at = this.scroll.scrollTop; } this.q = q; if (q) this.scroll.scrollTop = 0; const back = !now && was ? last.from : undefined; if (back !== undefined) { this.tab = back; last.y[back] = last.at ?? 0; delete last.from; }
     this.draw(); if (back !== undefined) this.toPlace();
@@ -143,8 +129,6 @@ class LibraryPage {
   private go(id: string): void { if (id === this.tab) { this.scroll.scrollTo({ top: 0, behavior: 'smooth' }); return; } last.y[this.tab] = this.scroll.scrollTop; this.tab = last.tab = id; const y = last.y[id] ?? 0; this.scroll.scrollTop = 0; this.draw(); this.body.classList.remove('ml-in'); void this.body.offsetWidth; this.body.classList.add('ml-in'); this.panel?.refresh(); this.toPlace(y); }
   private toPlace(y = last.y[this.tab] ?? 0): void { if (y > 0) requestAnimationFrame(() => { this.scroll.scrollTop = y; }); }
 
-  /* ---------- a work ---------- */
-  /** What a card says under its name: that it is a fan's work, and, where two works have one name, what tells them apart. */
   private apart(r: ShelfRow): string {
     if (told.of !== rows) told = { of: rows, lines: tellApart((rows ?? []).map((x) => x.entry.work), { name: titleOf, say: { format: (f) => tagName(f === 'manga' ? 'type:manga' : f, getLang()), chapters: nChapters } }) };
     const line = told.lines.get(r.key) ?? ''; return [r.entry.work.doujinshi ? tagName('doujinshi', getLang()) : '', /^\d+$/.test(line) ? num(line) : line].filter(Boolean).join(' · ');
@@ -156,7 +140,6 @@ class LibraryPage {
     const open = h('button', { type: 'button', class: 'ml-open', 'aria-label': say, 'aria-pressed': this.picking() ? String(on) : null, tabindex: r.key === this.cur ? '0' : '-1' }, h('span', { class: 'ml-pic' }, pic, list ? null : badge, tick), p.layout === 'covers' ? null : h('span', { class: 'ml-name' }, h('span', { class: 'ml-title', dir: 'auto' }, r.title), apart ? h('small', { class: 'ml-apart', dir: 'auto' }, apart) : null, list ? this.under(r) : null), list ? badge : null);
     return h('div', { class: `ml-card${on ? ' on' : ''}`, 'data-key': r.key, title: p.layout === 'covers' && isPc() ? [r.title, apart].filter(Boolean).join(' · ') : null }, open, go);
   }
-  /** Where he is, how many there are, who made it: the name alone is cut when the row is short. */
   private under(r: ShelfRow): HTMLElement { const at = r.entry.last ? /^n:(\d+(?:\.\d+)?)/.exec(r.entry.last.key)?.[1] : undefined; const told = [at ? partNth(at, r.entry.work) ?? t('stgChapter', { n: num(at) }) : '', r.total ? (partNth(1, r.entry.work) ? nParts(r.total) : nChapters(r.total)) : ''].filter(Boolean).join(' · '), by = r.entry.work.authors[0] ?? ''; return h('small', { class: 'ml-under' }, told ? h('span', null, told, by ? ' ·' : null) : null, by ? h('bdi', null, by) : null); }
   private rowAt(e: Event): ShelfRow | undefined { const key = (e.target as Element | null)?.closest?.<HTMLElement>('.ml-card')?.dataset.key; return key ? this.here().find((r) => r.key === key) : undefined; }
   private onGrid(): void {
@@ -169,7 +152,6 @@ class LibraryPage {
     else onLongPress(this.body, (e) => { const r = this.rowAt(e); if (!r) return; if (this.picking()) this.picked.through(r.key, this.here()); else this.picked.toggle(r.key); this.drawPicked(true); });
   }
   private open(r: ShelfRow): void { opened = r.key; openWork(r.key, r.entry.work); }
-  /** Where reading stopped; finished there, or never begun: the next chapter not read. */
   private async resume(r: ShelfRow): Promise<void> {
     const l = r.entry.last; if (l && l.pages > 0 && l.page < l.pages - 1) { openReader({ work: r.key, chapter: l.key, ...(l.releaseId ? { release: l.releaseId } : {}), page: l.page }); return; }
     const known = await knownOf(r.key).catch(() => []); const { marksIn, countable, isRead } = await import('../../manga/known'); const marks = marksIn(r.entry.readKeys); const list = countable(known, r.lang ?? r.info.lang).filter((c) => c.n !== undefined).sort((a, b) => a.n! - b.n!); let from = 0; list.forEach((c, i) => { if (isRead(c, marks)) from = i + 1; });
@@ -177,7 +159,6 @@ class LibraryPage {
   }
   private random(): void { const l = this.here().length ? this.here() : this.shelf?.rows ?? []; const r = anyOne(l, opened); if (r) this.open(r); }
 
-  /* ---------- menus ---------- */
   private workMenu(r: ShelfRow, at: Event): void {
     const e = r.entry; menu(r.title, [
       { id: 'open', icon: 'books', label: t('stgOpenWork'), run: () => this.open(r) }, r.unread ? { id: 'go', icon: 'play', label: t('mlResume'), run: () => void this.resume(r) } : null,
@@ -188,7 +169,6 @@ class LibraryPage {
       { id: 'move', icon: 'swap', label: t('mlMove'), run: () => this.move([r.key]) }, { id: 'gone', icon: 'trash', label: t('mlTakeOut'), danger: true, run: () => this.takeOut([e]) },
     ], at, tagsTop(e.work));
   }
-  /** What is set for one work alone. */
   private ownItems(r: ShelfRow): (MenuItem | null)[] {
     const secret = isPrivate(r.entry.work); return [
       { id: 'note', icon: 'note', label: t('noteTitle'), note: r.info.note?.split('\n')[0]?.slice(0, 40), run: () => editNote(r.key, r.title, r.info.note ?? '', () => this.soon()) }, { id: 'bell', ...bellItem(r.entry.work, r.title, r.info, () => this.soon()) }, { id: 'every', icon: 'timer', label: t('mlEvery'), note: r.info.own ? everyDays(r.info.own) : undefined, run: () => intervalSheet(r.key, r.info.own, () => this.soon()) },
@@ -215,13 +195,11 @@ class LibraryPage {
     try { await saveText(`${t('mlLibrary')} ${new Date().toISOString().slice(0, 10)}.csv`, table, 'text/csv'); toast(t('exportedList', { n: num(list.length) })); } catch { toast(t('mlSaveFail'), 'error', 4000); }
   }
 
-  /* ---------- one or many changed ---------- */
   private title(n: number, one: LibraryEntry | undefined): string { return n === 1 && one ? iso(titleOf(one.work)) : nWorks(n); }
   private async mark(entries: LibraryEntry[], read: boolean): Promise<void> {
     if (this.busy) return; this.busy = 'mark'; try {
       const known = await Promise.all(entries.map((e) => knownOf(e.workKey).catch(() => []))); const langs = new Map(rows?.map((r) => [r.key, r.lang])); const list = entries.map((e, i) => marking(e.workKey, known[i], e.lang ?? langs.get(e.workKey), read)), some = entries.filter((_, i) => !read || (list[i].read as string[]).length); if (!some.length) { toast(t('mlNoKnown'), 'info', 5000); return; }
       const undo = libraryPort.change(list); if (!undo) { this.full(); return; } if (read) entries.forEach((e, i) => markedRead(e.work, list[i].read ?? []));
-      // (The counts of thousands of works take a while: what was done is said at once, with its way back.)
       const again = async (): Promise<void> => { for (let i = 0; i < some.length; i += 40) await Promise.all(some.slice(i, i + 40).map((e) => { const now = libraryPort.get(e.workKey); return now && recount(now, now.lang); })); this.soon(); }; this.leave(); offerUndo(t(read ? 'mlWasRead' : 'mlWasUnread', { t: this.title(some.length, some[0]) }), async () => { undo(); await again(); }); await again();
     } finally { this.busy = ''; }
   }
@@ -231,11 +209,9 @@ class LibraryPage {
   private move(keys?: string[]): void { this.leave(); void import('./migrate').then((m) => m.openMove(keys)); }
   private full(): void { toast(t('mlFull'), 'error', 5000); }
 
-  /* ---------- many picked ---------- */
   private picking(): boolean { return this.picked.keys.size > 0; }
   private leave(): void { if (this.picking()) { this.picked.clear(); this.drawPicked(true); } }
   private entries(): LibraryEntry[] { return this.picked.of((this.shelf?.rows ?? []).map((r) => r.entry)); }
-  /** `cards`: what is on the screen is marked in place, so that the keyboard keeps its place. */
   private drawPicked(cards = false): void {
     const n = this.picked.keys.size, was = this.root.classList.contains('picking'); if (!n && !was) return; this.root.classList.toggle('picking', n > 0); if (cards && was !== n > 0) { const f = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.ml-card')?.dataset.key; this.grid?.vg!.set(this.here(), (r) => this.card(r)); if (f) this.focus(f); }
     for (const c of this.body.querySelectorAll<HTMLElement>('.ml-card[data-key]')) { const on = this.picked.keys.has(c.dataset.key!); c.classList.toggle('on', on); const b = c.querySelector('.ml-open'); if (n) b?.setAttribute('aria-pressed', String(on)); }
@@ -252,7 +228,6 @@ class LibraryPage {
     ], at);
   }
 
-  /* ---------- new chapters ---------- */
   private async check(only?: string[]): Promise<void> {
     const u = mangaUpdates(); if (u.running) { if (!only) u.stop(); else toast(t('mlChecking', { a: num(u.state?.done ?? 0), b: num(u.state?.total ?? 0) })); return; } if (navigator.onLine === false) { toast(t('mlOffline'), 'error', 4000); return; } closedAt = 0;
     try { const s = await (only || !u.canResume() ? u.start({ by: 'user', ...(only ? { only } : {}) }) : u.resume()); if (only && s && !this.stopper.signal.aborted) toast(s.chapters ? newText(s) : s.troubles.length ? t('mlCheckFail') : t('mlNothingNew'), s.troubles.length && !s.chapters ? 'error' : 'info', 3500); }
@@ -273,8 +248,6 @@ class LibraryPage {
   }
   private seen(): void { this.news = 0; void import('../../manga/doubles').then((d) => d.newsSeen()); }
 
-  /* ---------- fingers and keys ---------- */
-  /** Swiped sideways over the covers: the next category. */
   private swipe(): void {
     if (isPc()) return; let x = 0, y = 0, at = 0; const signal = this.stopper.signal; this.body.setAttribute('data-no-page-swipe', '');
     this.body.addEventListener('touchstart', (e) => { at = e.touches.length === 1 ? Date.now() : 0; x = e.touches[0].clientX; y = e.touches[0].clientY; }, { passive: true, signal });
@@ -291,7 +264,6 @@ class LibraryPage {
     const i = list.findIndex((r) => r.key === this.cur), r = list[i]; if (e.key === ' ' && r && !ctrl) { e.preventDefault(); if (e.shiftKey && this.picking()) this.picked.through(r.key, list); else this.picked.toggle(r.key); this.drawPicked(true); return; }
     const wide = this.body.querySelector('.vgrid-row')?.childElementCount ?? 1, rtl = document.documentElement.dir === 'rtl'; const step = e.key === 'ArrowDown' ? wide : e.key === 'ArrowUp' ? -wide : e.key === 'ArrowRight' ? (rtl ? -1 : 1) : e.key === 'ArrowLeft' ? (rtl ? 1 : -1) : 0;
     if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); const to = e.key === 'Home' ? 0 : list.length - 1; this.scroll.scrollTop = to ? this.scroll.scrollHeight : 0; requestAnimationFrame(() => requestAnimationFrame(() => this.focus(list[to].key))); return; } if (!step || ctrl || e.altKey) return; e.preventDefault();
-    // (From the search field the arrow goes into the shelf at its first work, not on from the one last clicked.)
     const shown = this.body.querySelector<HTMLElement>('.ml-card[data-key]')?.dataset.key; const to = i < 0 || document.activeElement === this.field || !this.body.querySelector(`.ml-card[data-key="${CSS.escape(this.cur)}"]`) ? list.findIndex((x) => x.key === shown) : Math.max(0, Math.min(list.length - 1, i + step)); if (e.shiftKey && r) { if (!this.picking()) this.picked.toggle(r.key); this.picked.through(list[to].key, list); this.drawPicked(true); } this.focus(list[to].key);
   }
 }

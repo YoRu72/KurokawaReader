@@ -1,6 +1,3 @@
-// The tab «Extensions» of the Manga section: where chapters come from. Repositories (built in, and the reader's own by
-// their link), the sites that wait for the reader, and every extension: found, pinned, switched, opened. A phone shows
-// the repositories on a page of their own (#/manga/extensions/repos); a computer has them beside the list.
 import { h, icon, iconButton, openSheet, patchKids, toast } from '../../ui/dom';
 import { vgrid, type VGridEl } from '../../ui/vgrid';
 import { offerUndo } from '../../ui/undo';
@@ -16,19 +13,15 @@ import { cap, countExt, face, fact, faultBlock, iso, isPc, langName, langsText, 
 import { extensionOf, extensionSheet, orderSheet } from './extSheet';
 import { sitesStopped, sitesWaiting, waitingSheet } from './waitingSheet';
 
-/** What was open and looked for stays while the app runs. */
 const kept = { q: '', open: new Set<string>() };
 const HOME = '/manga/extensions'; const REPOS = '/manga/extensions/repos';
 type State = { engine: MangaEngine | null; sources: EngineSource[]; repos: EngineRepo[] | null; exts: Extension[]; waits: number; stopped: number; fault: boolean; busy: boolean };
 
-/** Draws the page into `host` (a scroller of the section's). `at` «repos»: the repositories — on a phone a page of its own
- *  with its own top bar. Answers what takes it away again. */
 export function render(host: HTMLElement, at?: string): () => void {
-  styles(); const pc = isPc(); const onRepos = at === 'repos' && !pc; let gone = false; let wantFind = false; try { wantFind = sessionStorage.getItem('kt.mx.find') === '1'; sessionStorage.removeItem('kt.mx.find'); } catch { /* not kept */ }
+  styles(); const pc = isPc(); const onRepos = at === 'repos' && !pc; let gone = false; let wantFind = false; try { wantFind = sessionStorage.getItem('kt.mx.find') === '1'; sessionStorage.removeItem('kt.mx.find'); } catch { }
   const s: State = { engine: null, sources: [], repos: null, exts: [], waits: 0, stopped: 0, fault: false, busy: true };
   const root = h('div', { class: `mx${pc ? ' pc' : ''}${onRepos ? ' repos' : ''}` });
 
-  /* ----- the parts ----- */
   const note = h('section', { class: 'mx-card mx-intro' }, h('p', { dir: 'auto' }, t('mangaReposNote')), h('button', { type: 'button', class: 'btn primary mx-addrepo', onclick: () => addRepoSheet() }, icon('plus'), t('mangaAddRepo')));
   const wait = h('button', { type: 'button', class: 'mx-card mx-wait', hidden: true, onclick: () => waitingSheet(() => s.sources) });
   const toRepos = h('button', { type: 'button', class: 'mx-card mx-torepos', onclick: () => navigate(REPOS) });
@@ -37,8 +30,6 @@ export function render(host: HTMLElement, at?: string): () => void {
   const clear = iconButton('close', t('clearField'), () => { find.value = ''; search(); find.focus(); }); clear.classList.add('mx-clear');
   const list = h('div', { class: 'mx-list' });
 
-  /* ----- extensions ----- */
-  /** With those of its sources that are not shown now: switched off, it is off as a whole. */
   const whole = (e: Extension): Extension => extensionOf(s.sources, e.pkg) ?? e;
   const row = (inLang: boolean) => (e: Extension): HTMLElement => {
     const own = s.repos?.find((r) => !r.builtIn && (r.id === e.repo || r.url === e.repo)); const bits = [e.host || (e.ownServer ? t('mangaExtOwnFor') : ''), inLang && e.langs.length === 1 ? '' : e.ownServer ? '' : langsText(e.langs), own ? own.name : ''].filter(Boolean);
@@ -66,13 +57,10 @@ export function render(host: HTMLElement, at?: string): () => void {
     if (focus) list.querySelector<HTMLElement>(`[data-group="${CSS.escape(focus)}"] .mx-head`)?.focus({ preventScroll: true });
   }
   let typing = 0; const search = (): void => { kept.q = find.value; host.scrollTop = Math.min(host.scrollTop, Math.max(0, bar.offsetTop - 8)); drawList(); };
-  // (Kept at once: the page can be left before the list has followed.)
   find.addEventListener('input', () => { kept.q = find.value; clearTimeout(typing); typing = window.setTimeout(search, 90); });
   find.addEventListener('keydown', (e) => { if (e.key === 'Escape' && find.value) { e.preventDefault(); e.stopPropagation(); find.value = ''; search(); } });
 
-  /* ----- repositories ----- */
   const setRepo = async (r: EngineRepo, on: boolean): Promise<void> => { try { await s.engine!.setRepo(r.id, { on }); r.on = on; tellRepos(); if (on && r.ownServer) void askServer(r.id).catch(() => undefined); } catch { toast(t('mangaExtNotKept'), 'error', 4000); void load(); } };
-  /** One for a server of the reader's own does nothing without its address: switched on, it is asked for at once. */
   const askServer = async (id: string): Promise<void> => { const r = (await s.engine!.repos()).find((x) => x.id === id); const own = extensionsOf(sourcesAllowed(await s.engine!.sources())).find((e) => e.ownServer && (e.repo === id || e.repo === r?.url)); if (own && !gone) extensionSheet(own, s.exts, s.repos ?? []); };
   const removeRepo = async (r: EngineRepo): Promise<void> => {
     try { await s.engine!.removeRepo(r.id); } catch { toast(t('mangaExtNotKept'), 'error', 4000); return; } tellRepos();
@@ -113,11 +101,9 @@ export function render(host: HTMLElement, at?: string): () => void {
     const mine = s.repos.filter((r) => !r.builtIn), built = s.repos.filter((r) => r.builtIn && shown(r)); const most = built.reduce<EngineRepo | null>((a, r) => (!a || r.extensions > a.extensions ? r : a), null);
     patchKids(repoBox, [...(mine.length ? [h('h3', { 'data-key': 'mine' }, t('mangaReposMine')), ...mine.map((r) => repoRow(r, false))] : []), ...(built.length ? [h('h3', { 'data-key': 'built' }, t('mangaReposBuilt')), ...built.map((r) => repoRow(r, r === most))] : [])]);
   }
-  // (A built-in one with nothing but what is for adults is not here while that is switched off.)
   const shown = (r: EngineRepo): boolean => repoHere(r, adultOn());
   const drawWait = (): void => { wait.hidden = !s.waits && !s.stopped; wait.replaceChildren(icon(s.waits ? 'hand' : 'globe'), h('span', { class: 'mx-t' }, h('b', null, t(s.waits ? 'mangaWait' : 'mangaStopped')), s.waits ? h('small', null, t('mangaWaitSub')) : null), h('span', { class: 'mx-n' }, num(s.waits || s.stopped)), icon('chevronRight')); };
 
-  /* ----- read, and read again when something changes ----- */
   let turn = 0; const look = (): string => { const p = mangaPrefs(); return JSON.stringify([adultOn(), p.sources, p.languages]); }; let last = look();
   const settle = (): void => { s.exts = extensionsOf(sourcesAllowed(s.sources)); last = look(); drawList(); drawRepos(); };
   async function load(): Promise<void> {
@@ -131,22 +117,17 @@ export function render(host: HTMLElement, at?: string): () => void {
   const onWait = (): void => void waits(); const onRepo = (): void => void load();
   const follow = (): void => {
     if (gone || !s.repos) return; if (look() !== last) { settle(); void waits(); return; }
-    // (Only something switched on or off: the rows here follow, nothing moves.)
     const p = mangaPrefs(); const by = new Map(s.exts.map((e) => [e.pkg, e])); list.querySelectorAll<HTMLElement>('.mx-extension').forEach((el) => { const e = by.get(el.dataset.pkg!); const i = el.querySelector<HTMLInputElement>('.mx-switch'); if (e && i) { i.checked = isOn(e, p.off); i.toggleAttribute('checked', i.checked); } }); void waits();
   };
-  // (The policy tells only what may be seen: what is switched off or pinned, and the languages, are told by themselves.)
   const off = onPolicyChange(follow); window.addEventListener('kt-manga-prefs', follow);
   window.addEventListener(MANGA_WAITING, onWait); window.addEventListener(REPOS_CHANGED, onRepo);
-  // (Ctrl+F on a computer: this list's own search, wherever in the section one is.)
   const view = host.closest<HTMLElement>('.view') ?? host; const onKey = (e: KeyboardEvent): void => { if (e.key.toLowerCase() === 'f' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && find.isConnected) { e.preventDefault(); find.focus(); find.select(); } };
   if (pc) view.addEventListener('keydown', onKey);
 
-  /* ----- the page ----- */
   const bar = h('div', { class: 'mx-bar' }, h('label', { class: 'mx-find' }, icon('search'), find, clear));
-  if (onRepos) root.append(h('header', { class: 'topbar mx-top' }, iconButton('back', t('back'), () => back(HOME)), h('h2', { class: 'title' }, t('mangaRepos')), iconButton('search', t('mangaExtFind'), () => { try { sessionStorage.setItem('kt.mx.find', '1'); } catch { /* not kept */ } navigate(HOME); })), h('div', { class: 'mx-in' }, note, wait, repoBox));
+  if (onRepos) root.append(h('header', { class: 'topbar mx-top' }, iconButton('back', t('back'), () => back(HOME)), h('h2', { class: 'title' }, t('mangaRepos')), iconButton('search', t('mangaExtFind'), () => { try { sessionStorage.setItem('kt.mx.find', '1'); } catch { } navigate(HOME); })), h('div', { class: 'mx-in' }, note, wait, repoBox));
   else if (pc) root.append(h('div', { class: 'mx-main-col' }, bar, list), h('aside', { class: 'mx-side' }, note, wait, repoBox));
   else root.append(h('div', { class: 'mx-in' }, note, wait, toRepos, bar, list));
-  // (Beside the list, the repositories stay in sight and scroll by themselves when they are higher than the window.)
   const size = pc ? new ResizeObserver(() => { const c = getComputedStyle(host); root.style.setProperty('--mx-h', `${host.clientHeight - parseFloat(c.paddingTop) - Math.min(24, parseFloat(c.paddingBottom))}px`); }) : null; size?.observe(host);
   toRepos.hidden = true; host.append(root); drawList(); drawRepos(); void load();
   if (wantFind && !onRepos) requestAnimationFrame(() => { bar.scrollIntoView({ block: 'start' }); find.focus({ preventScroll: true }); });

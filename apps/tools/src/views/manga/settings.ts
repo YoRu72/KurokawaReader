@@ -1,6 +1,3 @@
-// Settings of the Manga section: what one reads in and how works are named, what is shown and what is always left out, the
-// extensions, and the room it takes. The rare ones stand under «More». Each has its own words and says how it stands; the
-// reader's own settings are in the reader, the two most looked for here too: whether taps turn pages, whether pages slide. (What holds for the whole app — the lock, DNS over HTTPS — is only led to.)
 import { formatBytes, getLang, t } from '../../i18n';
 import { nativePlatform } from '../../native';
 import { linked } from '../../anilist';
@@ -36,17 +33,14 @@ const typeName = (x: LeftOutType): string => (x === 'doujinshi' ? t('mgsFanWorks
 const text = (label: string, hint?: string | null): HTMLElement => h('span', { class: 'grow' }, h('span', { dir: 'auto' }, label), hint ? h('small', { dir: 'auto' }, hint) : null);
 const switchRow = (label: string, hint: string | null, on: boolean, set: (on: boolean) => void, id = ''): HTMLElement => h('label', { class: 'row switch-row' }, text(label, hint), h('input', { type: 'checkbox', role: 'switch', checked: on, ...(id ? { 'data-set': id } : {}), onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 const goRow = (ic: string, label: string, hint: string | null, run: () => void, id: string): HTMLElement => h('button', { type: 'button', class: 'row-btn', 'data-set': id, onclick: run }, icon(ic), text(label, hint), icon('chevronRight'));
-/** (Its hint may begin with a size or a number, by which the browser would take an Arabic line for a Latin one: the page's direction holds.) */
 const sizeRow = (label: string, hint: string, id: string, ...tools: HTMLElement[]): HTMLElement => h('div', { class: 'row', 'data-set': id }, h('span', { class: 'grow' }, h('span', { dir: 'auto' }, label), h('small', null, hint)), ...tools);
 const actRow = (label: string, hint: string, act: string, run: () => void, id: string, off = false): HTMLElement => sizeRow(label, hint, id, h('button', { type: 'button', class: 'btn tonal small', disabled: off, onclick: run }, act));
 
-/** The languages, those chosen first and in their order. */
 function langSheet(done: () => void): void {
   const sh = openSheet(t('mgsLangs'), t('close'), { onClose: done }); let mine = [...readingLangs()]; let more: string[] = []; let all = false; const box = h('div', { class: 'mgs-pick-langs mgs-set' }); sh.body.append(h('p', { class: 'hint' }, t('mgsLangsHint')), box);
   const save = (): void => { setMangaPrefs({ languages: mine }); draw(); };
   const line = (l: string): HTMLElement => {
     const at = mine.indexOf(l), own = langName(l, true), name = langName(l); const up = at > 0 ? iconButton('arrowUp', t('mgsLangFirst', { name }), () => { mine = [l, ...mine.filter((x) => x !== l)]; save(); }) : null;
-    // (The last one stays: a reader without a language has nothing to read.)
     return h('div', { class: 'mgs-lang' }, h('label', { class: 'row switch-row grow-row' }, text(name, own !== name ? own : null), h('input', { type: 'checkbox', role: 'switch', checked: at >= 0, disabled: at >= 0 && mine.length === 1, 'data-lang': l, onchange: (e: Event) => { mine = (e.target as HTMLInputElement).checked ? [...mine, l] : mine.filter((x) => x !== l); save(); } })), up);
   };
   const draw = (): void => {
@@ -57,7 +51,6 @@ function langSheet(done: () => void): void {
   draw(); void mangaEngine()?.sources().then((l) => { more = [...new Set(sourcesAllowed(l).map((s) => langTag(s.lang)))].filter((x) => x !== UNKNOWN && x !== 'all'); draw(); }).catch(() => undefined);
 }
 
-/** What is left out of every list. */
 function outSheet(done: () => void): void {
   filterCss(); const sh = openSheet(t('mgsOut'), t('close'), { onClose: done }), box = h('div', { class: 'mgs-set' }), chips = h('div', { class: 'mgs-chips' }), found = h('div', { class: 'mgs-chips', 'aria-live': 'polite' }); const find = h('input', { type: 'search', class: 'mgs-out-find', placeholder: t('mgsOutFind'), 'aria-label': t('mgsOutFind'), dir: 'auto', autocomplete: 'off', enterkeyhint: 'search' }) as HTMLInputElement;
   const people = h('div', { class: 'mgs-out-people', hidden: true });
@@ -73,13 +66,11 @@ function outSheet(done: () => void): void {
   sh.body.append(box); draw();
 }
 
-/** The databases that are asked for what the catalogues left open, each to be switched off. */
 function dataSheet(done: () => void): void {
   const sh = openSheet(t('mgsData'), t('close'), { onClose: done });
   sh.body.append(h('div', { class: 'mgs-set' }, h('p', { class: 'hint' }, t('mgsDataHint')), ...DATABASES.map((d) => switchRow(d.name, t(d.does), dataOn(d.id), (on) => { const l = mangaPrefs().dataOff.filter((x) => x !== d.id); setMangaPrefs({ dataOff: on ? l : [...l, d.id] }); }, `data-${d.id}`))));
 }
 
-/** Fills the card of the settings page; answers how to let it go. */
 export function mangaSettings(box: HTMLElement): () => void {
   styles(); let more = false, room: number | null = null, mine: number | null = null, works = 0, renewing = '', gone = false; const host = h('div', { class: 'mgs-set' }); box.replaceChildren(host);
   const outLine = (): string => { const o = alwaysOut(), may = new Set(tagsNow().map((x) => x.id)); const l = [...o.types.map(typeName), ...o.tags.filter((id) => may.has(id)).map((id) => tagName(id, getLang())), ...(o.people ?? [])]; return l.length ? l.slice(0, 4).map(iso).join(' · ') + (l.length > 4 ? ` +${num(l.length - 4)}` : '') : t('mgsOutNone'); };
@@ -91,7 +82,6 @@ export function mangaSettings(box: HTMLElement): () => void {
   const forget = async (): Promise<void> => {
     if (!(await confirmSheet(t('mgsOutside'), [t('mgsOutsideAsk')], t('mgsForgetThem')))) return; const { keys, undo } = forgetOutside(); const back = await forgetWorks(keys).catch(() => null); draw(); offerUndo(t('mgsCleared'), () => { undo(); void (async () => { await back?.(); })(); draw(); });
   };
-  // (Every site the extensions name, those of extensions that are hidden now too: none is named here.)
   const forgetSites = async (): Promise<void> => {
     const e = mangaEngine(); if (!e || !(await confirmSheet(t('mgsSites'), [t('mgsSitesAsk')], t('mgsClear')))) return;
     try { await e.start(); for (const site of new Set((await e.sources()).map((s) => hostOf(s.home)).filter(Boolean))) { await e.forgetSite(site); forgetKnown(site); } toast(t('mgsCleared')); } catch { toast(t('mangaExtNotKept'), 'error', 5000); }
@@ -111,10 +101,8 @@ export function mangaSettings(box: HTMLElement): () => void {
       goRow('lock', t('mgsPrivacy'), t('mgsPrivacyHint'), () => navigate('/settings/privacy'), 'privacy'));
     host.replaceChildren(...[
       goRow('globe', t('mgsLangs'), [...readingLangs(p).map((l) => iso(langName(l))), ...(p.raw ? [t('mwTagRaw')] : [])].join(' · '), () => langSheet(draw), 'langs'),
-      // (Each asked before a chapter opens: views/manga/readerAsk.ts.)
       switchRow(t('mgsAskSource'), t('mgsAskHint'), p.askSource, (on) => setMangaPrefs({ askSource: on }), 'asksource'), switchRow(t('mgsAskLang'), t('mgsAskLangHint'), p.askLang, (on) => setMangaPrefs({ askLang: on }), 'asklang'), switchRow(t('mgsSeek'), t('mgsSeekHint'), p.seekOnOpen, (on) => setMangaPrefs({ seekOnOpen: on }), 'seek'),
       h('div', { class: 'row', 'data-set': 'titles' }, text(t('animeTitleLang')), pickButton(t('animeTitleLang'), [['preferred', t('mgsTitlesApp')], ['english', t('titleEnglish')], ['romaji', t('titleRomaji')], ['native', t('titleNative')]], p.titles, (v) => setMangaPrefs({ titles: v }), t('close'))),
-      // (Off until he turns it on, whoever is signed in; what more there is to it only stands there then.)
       switchRow(t('mgsAl'), t('mgsAlHint'), p.tracking, (on) => { setMangaPrefs({ tracking: on }); draw(); }, 'al'),
       p.tracking ? switchRow(t('mgsAlRead'), t('mgsAlReadHint'), p.trackReading, (on) => setMangaPrefs({ trackReading: on }), 'alread') : null,
       p.tracking ? linked() ? goRow('import', t('mgsAlBring'), t('mgsAlBringHint'), () => void import('./trackSheets').then((m) => m.listSheet()), 'albring') : goRow('link', t('mwSignIn'), null, () => void import('../anilistLink').then((m) => m.anilistSignIn(draw)), 'alsign') : null,

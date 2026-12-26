@@ -1,5 +1,3 @@
-// A cover out of the app: saved (one, or many into a folder named after the work), shared, copied. A phone's go into its
-// gallery, a computer's under the download folder, the web build hands over a file, or one zip for many.
 import { h, icon, toast } from '../../ui/dom';
 import { shareFiles, canShareFiles } from '../../ui/shareMany';
 import { t, localDigits } from '../../i18n';
@@ -15,10 +13,8 @@ const plug = (): Plug | null => { const p = ktPlugin() as unknown as Plug | null
 const desk = (): Desk | null => { const d = (window as unknown as { kurokawaTools?: Desk }).kurokawaTools; return d?.saveBytes ? d : null; };
 const ALBUM = 'Kurokawa';
 
-/** Fit for a file's or a folder's name on every system. */
 export const safeName = (s: string): string => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '') || 'Manga';
 const pad = (v: string): string => (/^\d+(?:\.\d+)?$/.test(v) ? v.replace(/^\d+/, (n) => n.padStart(2, '0')) : safeName(v));
-/** «Title v01 (ar)», the way scans are named everywhere; two in the same place are told apart by a number. */
 export function coverName(title: string, c: Cover, all: readonly Cover[]): string {
   const spot = (x: Cover): string => [x.volume === undefined ? (x.parts?.length ? `c${pad(String(x.parts[0]))}${x.parts.length > 1 ? `-${pad(String(x.parts[x.parts.length - 1]))}` : ''}` : 'cover') : `${x.kind === 'chapter' ? 'c' : 'v'}${pad(x.volume)}`, x.kind === 'back' ? 'back' : '', x.edition ?? '', x.lang === UNKNOWN ? '' : `(${x.lang})`].filter(Boolean).join(' ');
   const mine = spot(c); const same = all.filter((x) => spot(x) === mine); const i = same.findIndex((x) => x.id === c.id); return `${safeName(title)} ${mine.replace(/[\\/:*?"<>|]+/g, ' ')}${i > 0 ? ` ${i + 1}` : ''}`;
@@ -31,7 +27,6 @@ async function bytesOf(c: Cover, signal?: AbortSignal): Promise<Blob> {
 const b64Of = (b: Blob): Promise<string> => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] ?? ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 const fileOf = async (title: string, c: Cover, all: readonly Cover[], signal?: AbortSignal): Promise<{ name: string; blob: Blob }> => { const blob = await bytesOf(c, signal); return { name: `${coverName(title, c, all)}.${EXT[blob.type] ?? 'jpg'}`, blob }; };
 const tempOf = async (p: Plug, f: { name: string; blob: Blob }): Promise<string> => (await p.writeTempBytes!({ name: f.name, b64: await b64Of(f.blob), sub: 'covers' })).path;
-/** Written where this device keeps such things; the path on a computer. */
 async function put(f: { name: string; blob: Blob }, folder: string | null): Promise<string | undefined> {
   const d = desk(); if (d) return (await d.saveBytes!({ dir: folder ? `Manga covers/${folder}` : 'Manga covers', name: f.name, b64: await b64Of(f.blob) })).path;
   const p = plug(); if (p?.mediaSave) { const path = await tempOf(p, f); try { const r = await p.mediaSave({ id: `cover-${Date.now()}`, paths: [path], album: folder ?? ALBUM }); if (r.failed?.length || !r.saved?.length) throw new Error(r.failed?.[0]?.why ?? 'not saved'); } finally { void p.deletePath?.({ path }).catch(() => undefined); } return undefined; }
@@ -41,7 +36,6 @@ const reveal = (path: string | undefined): { label: string; run: () => void } | 
 
 export async function saveOne(_w: Work, title: string, c: Cover, all: readonly Cover[]): Promise<void> { const path = await put(await fileOf(title, c, all), null); toast(t('mcSavedOne'), 'info', 4000, reveal(path)); }
 
-/** One run at a time; it goes on when the page is left, its bar with it. */
 let going: AbortController | null = null;
 export async function saveCovers(w: Work, title: string, list: readonly Cover[], all: readonly Cover[]): Promise<void> {
   if (!list.length) return; if (list.length === 1) { await saveOne(w, title, list[0], all).catch(() => toast(t('mcSaveFailed'), 'error', 4000)); return; }
@@ -68,9 +62,7 @@ async function pngOf(b: Blob): Promise<Blob> {
   if (b.type === 'image/png') return b; const m = await createImageBitmap(b); const c = document.createElement('canvas'); c.width = m.width; c.height = m.height; c.getContext('2d')!.drawImage(m, 0, 0); m.close();
   return new Promise((res, rej) => { c.toBlob((x) => (x ? res(x) : rej(new Error('no png'))), 'image/png'); });
 }
-/** The picture itself on the clipboard (a chat, an editor takes it as a picture). */
 export async function copyCover(title: string, c: Cover): Promise<void> {
   const p = plug(); if (p?.copyImage) { await p.copyImage({ path: await tempOf(p, await fileOf(title, c, [c])), title }); return; }
-  // (Handed over as a promise: the browser asks for the click that wanted it, which a download would outlast.)
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': bytesOf(c).then(pngOf) })]);
 }

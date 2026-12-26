@@ -1,6 +1,3 @@
-// New chapters of the library, by day: each manga once a day, those with something left to read first. A row reads the
-// first chapter not read yet; its button downloads it, or opens the list when a day brought several. On top (a computer:
-// at the side) how the last check went: how far it is, what did not answer and what can be done about it.
 import { getLang, localDigits, t } from '../../i18n';
 import { recount, infos as allInfos, type WorkInfo } from '../../manga/known';
 import { markedRead } from '../../manga/jobHabits';
@@ -50,32 +47,25 @@ export function render(host: HTMLElement): () => void {
   box.append(list.el, waiting(6)); if (pc) { main.append(box); side.append(status, flags); p.body.append(main, side); } else { p.under.append(flags); main.append(status, box); p.body.append(main); }
   void newWorksRow().then((x) => { if (x && !gone) box.before(x); }, () => undefined);
 
-  /* ---- downloads ---- */
-  /** (Asked for every chapter of the log at each draw: only one that has a download is looked for in the queue.) */
   let queued: Set<string> | null = null, had = '';
   const jobFor = (w: Work, k: ChapterKey, l?: Lang): MangaJob | undefined => { queued ??= new Set(mangaJobs().map((j) => `${j.workKey}\n${j.chapterKey}`)); return queued.size && keysOf(w).some((x) => queued!.has(`${x}\n${k}`)) ? jobOf(w, k, l) : undefined; };
   const there = (): string => mangaJobs().filter((j) => j.stage === 'ready').map((j) => j.id).join('\n');
-  /** The list is made anew only when one more is there and «Downloaded» is asked for; else the rows on the screen follow. */
   function jobsMoved(): void { queued = null; if (gone || !ready) return; const now = view.filter.downloaded ? there() : ''; if (now !== had) { had = now; draw(); } else list.paint(); }
 
-  /* ---- a row ---- */
   const next = (x: UpdateLine): UpdateItem => x.unread[0] ?? x.items[0];
   const read = (x: UpdateLine, i: UpdateItem): void => openReader({ work: x.work.key, chapter: i.row.k, release: releaseOf(i.row) });
-  /** «Chapter 110», «Chapters 110–112», «Chapters 88, 90, 93» or, when they are many, the first and the last. */
   function chaptersOf(x: UpdateLine): string {
     const l = x.unread.length ? x.unread : x.items; if (l.length === 1) return chapterName(l[0].row, x.work); const ns = l.map((i) => i.row.n); if (ns.some((n) => n === undefined)) return partNth(1, x.work) ? nParts(l.length) : nChapters(l.length);
     if (partNth(1, x.work)) { const r = runs(ns as number[]); return r.length === 1 ? t('mwPartsSpan', { a: localDigits(r[0][0]), b: localDigits(r[0][1]) }) : nParts(l.length); }
     const r = runs(ns as number[]), say = ([a, b]: [number, number]): string => iso(a === b ? localDigits(a) : `${localDigits(a)}–${localDigits(b)}`); return t('mgdChapters', { n: r.length <= 3 ? r.map(say).join(getLang() === 'ar' ? '، ' : ', ') : say([r[0][0], r[r.length - 1][1]]) });
   }
   const jobMark = (x: UpdateLine, i: UpdateItem): string => { const j = jobFor(x.work, i.row.k, i.row.l); return j ? `${j.stage}${j.stage === 'downloading' && j.total ? Math.round((j.done / j.total) * 20) : ''}` : ''; };
-  /** Downloads a chapter, or says how far it is; what is there already is only told. */
   function dl(x: UpdateLine, items: UpdateItem[], label: string): HTMLElement {
     const left = items.filter((i) => !jobFor(x.work, i.row.k, i.row.l)); if (left.length) return h('button', { type: 'button', class: 'icon-btn mgd-dl', 'aria-label': `${t('mgdDownload')}: ${label}`, title: t('mgdDownload'), onclick: () => void download(x, left) }, icon('download'));
     const jobs = items.map((i) => jobFor(x.work, i.row.k, i.row.l)!); if (jobs.every((j) => j.stage === 'ready')) return h('button', { type: 'button', class: 'icon-btn mgd-dl done', 'aria-label': `${t('mgdDownloaded')}: ${label}`, title: t('mgdDownloaded'), 'aria-haspopup': 'menu', onclick: (e: Event) => actMenu(label, [dropAct(jobs)], pc ? e : undefined) }, icon('check'));
     const part = jobs.reduce((s, j) => s + (j.stage === 'ready' ? 1 : j.total ? j.done / j.total : 0), 0) / jobs.length;
     return h('button', { type: 'button', class: 'icon-btn mgd-dl busy', style: { '--part': `${Math.round(part * 100)}%` }, 'aria-label': t('mgdInDownloads'), title: t('mgdInDownloads'), onclick: () => navigate('/manga/downloads') }, icon('arrowDown'));
   }
-  /** Their files deleted, after this one more tap. */
   const dropAct = (jobs: MangaJob[]): Act => ({ icon: 'trash', label: t(jobs.length > 1 ? 'mwDlDeleteAll' : 'mwDlDelete'), end: sizeOf(jobs), danger: true, run: () => deleteFiles(jobs, UPDATES) });
   function row(x: UpdateLine): HTMLElement {
     const i = next(x), many = x.items.length > 1, open = opened.has(x.key), done = !x.unread.length, words = chaptersOf(x); const group = i.row.g?.[0];
@@ -89,7 +79,6 @@ export function render(host: HTMLElement): () => void {
   }
   const toggle = (x: UpdateLine, open: boolean): HTMLElement => h('button', { type: 'button', class: `mgd-many${open ? ' open' : ''}`, 'aria-expanded': String(open), 'aria-label': nChapters(x.items.length), title: nChapters(x.items.length), onclick: () => { if (!opened.delete(x.key)) opened.add(x.key); draw(); } }, h('b', null, num(x.items.length)), icon('chevronDown'));
   const line = (x: UpdateLine, i: UpdateItem): HTMLElement => {
-    // (The row above names the extension already: here only another one, or another language, is.)
     const same = i.row.s === next(x).row.s && i.row.l === next(x).row.l, name = chapterName(i.row, x.work), title = i.row.t && i.row.n !== undefined ? i.row.t : '';
     const under = [i.read ? t('mgdRead') : '', ...(same ? [] : [sourceName(i.row.s)?.name ?? '', langName(i.row.l)]), i.row.g?.[0] ?? ''].filter(Boolean);
     return h('div', { class: `mgd-l${i.read ? ' ended' : ''}` }, h('button', { type: 'button', class: 'mgd-lgo', onclick: () => read(x, i) }, h('span', { class: 'mgd-cut' }, name, title ? [' · ', h('bdi', null, title)] : null), under.length ? h('small', { class: 'mgd-cut' }, ...under.flatMap((s, k) => [k ? ' · ' : null, h('bdi', null, s)])) : null), dl(x, [i], name));
@@ -103,10 +92,8 @@ export function render(host: HTMLElement): () => void {
     ], pc ? e : undefined, top);
   }
 
-  /* ---- what a row does ---- */
   async function download(x: UpdateLine, items: UpdateItem[]): Promise<void> {
     try { if (!(await startJobs())) throw new Error('none');
-      // (Each in the language it came in and from the group that made it, whatever he usually reads.)
       const all = items.map((i) => chapterOf(i.row)); let n = 0; const jobs = items.flatMap((i, k) => { const plan = planOf(x.work, { rows: all }, [all[k]], { title: x.title, prefs: { lang: i.row.l, ...(i.row.g?.length ? { groups: i.row.g } : {}) } }); n += plan.chapters; return plan.jobs; });
       if (!n) throw new Error('none'); await addJobs(jobs); if (pc || items.length > 1) toast(t('mgdAdded', { c: nChapters(n), n: num(n) }), 'info', 3000, { label: t('mgdSee'), run: () => navigate('/manga/downloads') }); }
     catch { toast(t('mgdNoDownload'), 'error', 4000); }
@@ -116,27 +103,21 @@ export function render(host: HTMLElement): () => void {
     put(on); offerUndo(t(on ? 'mgdMarkedRead' : 'mgdMarkedUnread', { name: iso(x.title) }), () => put(!on), () => put(on), { scope: UPDATES });
   }
 
-  /* ---- the check ---- */
   async function begin(again?: string): Promise<void> {
     try { await engineReady(); } catch { toast(t('mgdNoEngine'), 'info', 5000, { label: t('mgdAddExt'), run: () => navigate('/manga/extensions') }); return; }
     if (!mangaLibrary().length) { toast(t('mgdUpdNoLib'), 'info', 4000); return; } void (again !== undefined ? run.retry(again || undefined) : run.canResume() ? run.resume() : run.start({ by: 'user' })).catch(() => toast(t('mgdCheckFail'), 'error', 4000));
   }
   let ranAt = 0;
-  /** What a check brought that may be told: nothing of a manga that is not there any more, or not to be shown now. */
   function told(s: RunState): number { if (!s.chapters) return 0; const here = new Set(mangaLibrary().filter((e) => mayKeep(e.work)).map((e) => e.workKey)); return Math.max(0, s.chapters - log.filter((r) => r.f >= s.at && !here.has(r.w) && !(r.c && mayKeep(r.c))).length); }
-  /** When the next look is, or what it waits for. (Said anew only when it reads otherwise.) */
   let nextSaid = ''; const nextLook = (): string => { const x = states().find((c) => c.id === 'manga'); return x ? sayOf(x) : ''; };
   function drawCheck(s: RunState | null = run.state): void {
-    if (gone) return; check.setAttribute('aria-label', t(run.running ? 'mgdStop' : 'mgdCheckNow')); check.title = t(run.running ? 'mgdStop' : 'mgdCheckNow'); const all = mangaLibrary({ sort: 'added' }); check.hidden = pc || run.running || !all.length; // (The card says «Stop» while it runs.)
+    if (gone) return; check.setAttribute('aria-label', t(run.running ? 'mgdStop' : 'mgdCheckNow')); check.title = t(run.running ? 'mgdStop' : 'mgdCheckNow'); const all = mangaLibrary({ sort: 'added' }); check.hidden = pc || run.running || !all.length;
     if (s && !run.running) s = { ...s, chapters: told(s) };
     const act = (key: 'mgdStop' | 'mgdCheckNow' | 'mgdCheckOn', ic: string): HTMLElement => button(t(key), () => { if (run.running) run.stop(); else void begin(); }, { icon: ic, cls: run.running ? 'text' : pc ? 'tonal' : 'text' });
     status.hidden = false; status.classList.remove('quiet'); const has = new Set(all.map((e) => e.workKey)), left = s && !run.running ? unchecked(s, (k) => has.has(k)) : { n: 0 };
-    // (An extension that failed while another had the work is no matter for the reader: the library's last check lists it.)
     const troubles = s && left.n ? h('button', { type: 'button', class: 'mgd-warn', onclick: (e: Event) => troubleSheet(e) }, icon('alert'), h('span', { class: 'grow' }, t('mgdUnchecked', { n: nManga(left.n) }), left.why ? h('small', null, t(WHY[left.why] ?? 'mgdWhyError')) : null), icon('chevronRight')) : null;
     if (run.running && s) {
-      // (First the sites' own lists of what came last, then the works that moved.)
       const lists = !s.total && s.lists ? s.lists : null, part = lists ? lists[0] / Math.max(1, lists[1]) : s.total ? s.done / s.total : 0; const said = !s.total ? lists?.[1] ? t('mgdLooking', { n: num(lists[0]), m: num(lists[1]) }) : t('checking') : t('mgdChecking', { n: num(s.done), m: num(s.total) }), found = t(s.chapters ? 'mgdFoundNew' : 'mgdNoneYet', { c: nChapters(s.chapters), n: num(s.chapters) });
-      // (The same card kept while it goes on: the bar moves on, and the focus stays on «Stop».)
       const old = status.querySelector<HTMLElement>('.mgd-run'); if (old) { old.querySelector('b')!.textContent = said; old.querySelector('small')!.textContent = found; } else status.replaceChildren(h('div', { class: 'mgd-crow mgd-run' }, h('span', { class: 'grow' }, h('b', null, said), h('small', null, found)), act('mgdStop', 'close')), h('div', { class: 'mgd-bar', role: 'progressbar', 'aria-label': t('checking'), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i')));
       const bar = status.querySelector<HTMLElement>('.mgd-bar')!, whole = !lists && !s.total; bar.classList.toggle('whole', whole); if (whole) bar.removeAttribute('aria-valuenow'); else bar.setAttribute('aria-valuenow', String(Math.round(part * 100))); (bar.firstElementChild as HTMLElement).style.width = whole ? '' : `${Math.round(part * 100)}%`; return;
     }
@@ -146,9 +127,7 @@ export function render(host: HTMLElement): () => void {
     status.classList.toggle('quiet', !cut && !troubles && !pc); const when = (nextSaid = nextLook()); if (when && !cut) words.push(h('small', null, when));
     status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, ...words), cut && !pc ? act('mgdCheckOn', 'play') : null), ...(pc ? [act(cut ? 'mgdCheckOn' : 'mgdCheckNow', cut ? 'play' : 'refresh')] : []), ...(troubles ? [troubles] : []));
   }
-  /** (Only extensions that can be named: one for adults is not hinted at while such things are off, one taken off is gone.) */
   const named = (s: RunState | null): Trouble[] => (s?.troubles ?? []).filter((x) => sourceName(x.sourceId));
-  /** What did not answer, why, and what helps: the site's page is the reader's to open. */
   function troubleSheet(e: Event): void {
     const s = run.state; if (!s) return; const sheet = openSheet(t('mgdTroubles'), t('close'), pc ? { at: e } : {}); sheet.body.closest('.sheet')?.classList.add('mgd-menu', 'mgd-troubles');
     const by = new Map<string, Trouble>(); for (const x of named(s)) if (!by.has(x.sourceId)) by.set(x.sourceId, x);
@@ -159,8 +138,6 @@ export function render(host: HTMLElement): () => void {
     }
   }
 
-  /* ---- the page ---- */
-  /** (A category that is gone leaves nothing out.) */
   const catsLeft = (): string[] => { const l = new Set(['', ...categories().map((c) => c.id)]); return categories().length ? (view.catsOut ?? []).filter((id) => l.has(id)) : []; };
   const groupsLeft = (): boolean => [...infos.values()].some((i) => i.groupsOut?.length);
   function change(to: Partial<UpdatesView>): void { view = { ...view, ...to }; void saveUpdatesView(to).catch(() => undefined); drawFlags(); draw(); }
@@ -175,7 +152,7 @@ export function render(host: HTMLElement): () => void {
     if (gone || !ready) return; const entries = mangaLibrary(), left = catsLeft(), o = { log, entries, infos, seenAt: view.seenAt, title: titleOpts(), downloaded: (w: string, k: string): boolean => { const e = by.get(w); return !!e && jobFor(e, k)?.stage === 'ready'; } }; const by = new Map(entries.map((e) => [e.workKey, e.work])); for (const r of log) if (r.c && !by.has(r.w)) by.set(r.w, r.c);
     const days = updateRows(updateDays({ ...o, filter: view.filter, cats: { in: [], out: left }, groupsOut: view.groupsOut })); box.querySelector('.mgd-wait')?.remove(); box.querySelector('.mgd-state')?.remove(); list.set(days.map((d) => ({ key: String(d.day), items: d.rows })), move); const any = days.length > 0, all = any || updateDays({ ...o, groupsOut: true }).length > 0; p.el.classList.toggle('bare', !any); flags.hidden = !all; if (!pc) p.under.hidden = !all;
     if (any) return; const none = !entries.length;
-    box.append(all ? state('filter', t('mgdUpdNoFit'), null, button(t('mgdShowAll'), () => { change({ filter: {}, catsOut: [], groupsOut: !updateDays(o).length || view.groupsOut === true }); })) : none ? state('bell', t('mgdUpdEmpty'), t('mgdUpdNoLib'), button(t('mlDiscover'), () => navigate('/manga'), { icon: 'search', cls: 'primary' })) : state('bell', t('mgdUpdEmpty'), t('mgdUpdEmptyNote'), run.running || pc /* (its card has the button) */ ? null : button(t('mgdCheckNow'), () => void begin(), { icon: 'refresh', cls: 'primary' })));
+    box.append(all ? state('filter', t('mgdUpdNoFit'), null, button(t('mgdShowAll'), () => { change({ filter: {}, catsOut: [], groupsOut: !updateDays(o).length || view.groupsOut === true }); })) : none ? state('bell', t('mgdUpdEmpty'), t('mgdUpdNoLib'), button(t('mlDiscover'), () => navigate('/manga'), { icon: 'search', cls: 'primary' })) : state('bell', t('mgdUpdEmpty'), t('mgdUpdEmptyNote'), run.running || pc ? null : button(t('mgdCheckNow'), () => void begin(), { icon: 'refresh', cls: 'primary' })));
   }
   async function load(move = false): Promise<void> {
     try { const k = keep(); [log, infos] = await Promise.all([updatesLog(k), allInfos(k)]); if (!ready) view = await updatesView(k); await run.last(); void startJobs().catch(() => undefined); }
@@ -183,7 +160,6 @@ export function render(host: HTMLElement): () => void {
     if (gone) return; if (!ready) { ready = true; void saveUpdatesView({ seenAt: Date.now() }).catch(() => undefined); } drawFlags(); drawCheck(); draw(move); const ids = [...new Set([...log.map((r) => r.s), ...(run.state?.troubles ?? []).map((x) => x.sourceId)])]; if (await learnSources(ids) && !gone) { draw(); drawCheck(); }
   }
   void load(); const offs = [
-    // (New chapters come in while the check goes on; written every few seconds, and read again then.)
     run.on((s) => { drawCheck(s); const now = Date.now(); if (!run.running || (s.chapters && now - ranAt > 3500)) { ranAt = now; void load(true); } }),
     onChecks(() => { if (ready && !gone && !run.running && nextLook() !== nextSaid) drawCheck(); }), onJobs(jobsMoved), whenBack(p.el, UPDATES, () => void load()),
   ];

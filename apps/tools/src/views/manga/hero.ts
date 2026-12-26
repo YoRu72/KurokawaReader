@@ -1,6 +1,3 @@
-// The top of Discover: a few of the works in demand, one at a time — the banner behind, the cover beside the title, what it
-// is, its synopsis, «Read» and «+ Library». It turns by itself, never while somebody is at it, and not where movement is
-// switched off; a swipe or a dot turns it too.
 import { getLang, localDigits, t } from '../../i18n';
 import { dotted } from '../../ui/cards';
 import { h, icon, onLongPress } from '../../ui/dom';

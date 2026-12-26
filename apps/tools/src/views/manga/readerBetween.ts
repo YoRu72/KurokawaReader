@@ -1,6 +1,3 @@
-// The page between two chapters: what was read, what comes next and where from. It never asks when there is nothing to
-// decide; it says what changed (another extension, another group, chapters nobody has), and only stops where the next
-// chapter is not in the reader's language, could not be had, does not exist, or may be another work's of the same name.
 import { formatDate, t } from '../../i18n';
 import { h, icon, toast } from '../../ui/dom';
 import type { Lacking } from '../../manga/askFirst';
@@ -22,44 +19,36 @@ import { action, bdiLang, chapterHead, chapterName, face, glyph, groupsLine, iso
 import { veil } from './veil';
 import { rawTag } from './verTagRow';
 
-/** Its own name beneath «Chapter 12» or «Part 2», and a part's original one small. */
 const under = (r: ChapterRow): (HTMLElement | null)[] => [r.title && (r.number !== null || packOf(r.key)) ? h('p', { class: 'mr-under', dir: 'auto' }, r.title) : null, r.sub ? h('p', { class: 'mr-orig', dir: 'auto' }, r.sub) : null];
 
-/** The extension, and that it is the original it has. */
 const nameRaw = (name: string, way: Choice): HTMLElement => h('span', { class: 'mr-way-name' }, h('b', { dir: 'auto' }, name), way.releases.some((r) => marked(r, 'raw')) ? rawTag(way.lang) : null);
 
 export interface BetweenHost {
-  run(): ReadRun; table: ReadTable; title(): string; strip(): boolean; rtl(): boolean; /** «Always go on in …»; null: he is asked for the language each time. */ goOn(): Lang | undefined | null; setGoOn(l: Lang | undefined): void;
-  /** Read it in another language, this once. */ inLang(row: ChapterRow, l: Lang): void;
+  run(): ReadRun; table: ReadTable; title(): string; strip(): boolean; rtl(): boolean; goOn(): Lang | undefined | null; setGoOn(l: Lang | undefined): void;
+  inLang(row: ChapterRow, l: Lang): void;
   open(row: ChapterRow, ways: Choice[]): void; choose(c: RunChapter): void; again(dir: 1 | -1): void;
-  /** What stands where something could not be had. */ why(c: RunChapter): HTMLElement;
+  why(c: RunChapter): HTMLElement;
   wished(row: ChapterRow | null): boolean; wish(row: ChapterRow | null): void; outside(row: ChapterRow, c: Choice): void; work(key: string): void; leave(): void;
-  /** The rows he picks from when his extension does not have the chapter. */ ask(row: ChapterRow, dir: 1 | -1): AskList;
-  /** An extension that names nobody, but shows this group's uploads (its `groupKey`). */ carries(sourceId: string, lang: Lang): string | undefined;
+  ask(row: ChapterRow, dir: 1 | -1): AskList;
+  carries(sourceId: string, lang: Lang): string | undefined;
 }
 const thumbs = new WeakMap<NetPage, HTMLCanvasElement>();
 async function small(p: NetPage, to: HTMLElement): Promise<void> { const had = thumbs.get(p) ?? (p.data && (await pageThumb(p.data))); if (had) { thumbs.set(p, had); to.replaceChildren(had); } }
-/** The work's own cover, wherever it can be had. */
 export const workCover = (w: CoverWork, cls: string): HTMLElement => showCover(h('span', { class: `mr-art ${cls}` }), w);
-/** A picture of a related work, under its veil. */
 export function coverArt(w: Asked & { cover?: string }, cls: string, place: Place = 'library'): HTMLElement {
   const el = h('span', { class: `mr-art ${cls}` }), url = w.cover; if (!url || veil(el, w, place) === 'none') return el; void pictureSrc(url).then((p) => { const i = h('img', { src: p.src, alt: '', onload: () => { el.classList.add('in'); p.release(); } }); el.append(i); }, () => undefined); return el;
 }
 
 export class Card {
   readonly el = h('div', { class: 'cm-between-card mr-card' }); private sig = ''; private all = false; private shots: { p: NetPage; el: HTMLElement }[] = [];
-  /** `from`: the chapter it stands after; else `to`: the one it stands before. */
   constructor(private o: BetweenHost, private from: RunChapter | null, private to: RunChapter | null) {
-    // (Told by the browser when its size changes, so that nothing is measured while pages move.)
     new ResizeObserver(() => this.el.classList.toggle('over', this.el.scrollHeight > this.el.clientHeight + 1)).observe(this.el); this.update();
   }
-  /** The room it needs in a strip. */
   need = 0;
   update(): void {
     const run = this.o.run(), strip = this.o.strip(); const from = this.from && (run.byNo(this.from.no) ?? this.from), to = this.to && (run.byNo(this.to.no) ?? this.to);
     if (!from) { if (to) this.back(to, run.wait(-1), strip); return; }
     const i = run.chapters.indexOf(from), next = i >= 0 ? run.chapters[i + 1] ?? run.wait(1) : undefined;
-    // (Come to from behind, one page per screen: it says what comes that way.)
     if (!strip && next && run.cur === next && run.chapters.includes(next)) { this.back(next, from, strip); return; }
     this.on(from, next, next ? null : run.onward(from, 1), strip);
   }
@@ -68,14 +57,13 @@ export class Card {
   private name(id: string): string { return iso(this.o.table.faces.get(id)?.name ?? id); }
 
   private hole(gap: NonNullable<Lacking['hole']>): string { return gap[0] === gap[1] ? t('mrHole1', { n: num(gap[0]) }) : t('mrHole', { a: num(gap[0]), b: num(gap[1]) }); }
-  /** The words for what is not as before. */
   private notes(row: ChapterRow, c: RunChapter | null, o: Extract<Onward, { kind: 'chapter' }> | null): string[] {
     const gap = c ? c.hole : o!.hole, passed = c ? c.passed : o!.passed, ch = c ? c.change : o!.change, out: string[] = [], lang = langIn(c?.way.lang ?? o!.ways[0].lang);
     if (gap) out.push(this.hole(gap));
     if (passed.length) out.push(t('mrPassed', { lang: iso(langIn(this.o.run().lang)), names: passed.slice(0, 3).map((r) => iso(chapterHead(r))).join(', ') })); if (ch.without) out.push(t('mrPassedAt', { a: this.name(ch.without.source), names: ch.without.rows.slice(0, 3).map((r) => iso(chapterHead(r))).join(', ') }));
     if (ch.lang) out.push(t('mrNowLang', { lang: iso(lang) }));
     else if (ch.source) out.push(t(ch.source.lacks ? 'mrLacks' : 'mrMoved', { a: this.name(ch.source.from), b: this.name(ch.source.to), ch: iso(chapterHead(row)) }));
-    if (ch.groups && !ch.lang) { const g = (c?.way ?? o!.ways[0]).groups, own = c && this.o.table.faces.get(this.o.run().sourceOf(c) ?? '')?.name; /* (an extension that writes itself in as the group says nothing new, nor one that shows the same group's uploads without its name) */ const at = c ? this.o.run().sourceOf(c) : o!.ways[0].releases[0]?.places[0]?.sourceId, same = !g.length && !!at && !!this.from && this.o.carries(at, (c?.way ?? o!.ways[0]).lang) === groupKey(this.from.way.groups); if (!same && (!own || g.join().toLowerCase() !== own.toLowerCase())) out.push(g.length ? t('mrNowGroup', { g: iso(g.join(' + ')) }) : t('mrNowNoGroup')); } if (ch.edition) out.push(t('mrNowEdition')); return out;
+    if (ch.groups && !ch.lang) { const g = (c?.way ?? o!.ways[0]).groups, own = c && this.o.table.faces.get(this.o.run().sourceOf(c) ?? '')?.name; const at = c ? this.o.run().sourceOf(c) : o!.ways[0].releases[0]?.places[0]?.sourceId, same = !g.length && !!at && !!this.from && this.o.carries(at, (c?.way ?? o!.ways[0]).lang) === groupKey(this.from.way.groups); if (!same && (!own || g.join().toLowerCase() !== own.toLowerCase())) out.push(g.length ? t('mrNowGroup', { g: iso(g.join(' + ')) }) : t('mrNowNoGroup')); } if (ch.edition) out.push(t('mrNowEdition')); return out;
   }
   private head(c: RunChapter): HTMLElement { return h('div', { class: `mr-was ${c.done ? 'done' : ''}` }, h('span', { class: 'mr-tick' }, c.done ? icon('check') : null), h('span', { dir: 'auto' }, chapterName(c.row))); }
 
@@ -98,7 +86,6 @@ export class Card {
   }
 
   private list: { key: string; list: AskList } | null = null;
-  /** His extension does not have the chapter: he picks where it is read from. Nothing else takes over by itself. */
   private lacks(o: Lacking, from: RunChapter | null, to: RunChapter | null, strip: boolean): void {
     const key = `${o.row.key} ${o.from}`, dir = from ? 1 : -1; if (this.list?.key !== key) { this.list?.list.stop(); this.list = { key, list: this.o.ask(o.row, dir) }; } const { list } = this.list; list.draw(); const asking = !this.o.table.done, ch = iso(chapterHead(o.row));
     this.put(['at', from?.row.key, from?.done, to?.row.key, key, this.o.table.faces.get(o.from)?.name, o.hole, o.later?.row.key, asking, strip], strip ? 330 + Math.max(1, Math.min(5, list.count)) * 82 + (o.later ? 70 : 0) + (o.hole ? 48 : 0) : 0, () => [
@@ -121,7 +108,6 @@ export class Card {
       action(t(wished ? 'mrTold' : 'mrTell', { lang: iso(langIn(mine)) }), () => this.o.wish(o.row), 'tonal mr-wide mr-bell', wished ? 'check' : 'bell'),
     ]);
   }
-  /** Only an extension that may have another work of the same name goes on: he is told, and it is his to choose. */
   private unsure(o: Extract<Onward, { kind: 'unsure' }>): (HTMLElement | null)[] {
     const b = this.name(o.from), table = this.o.table, no = (): void => { const undo = table.notThis(o.from, o.at); toast(t('mwSplit', { name: b }), 'info', 6000, { label: t('undo'), run: undo }); };
     return [
@@ -146,7 +132,6 @@ export class Card {
     ]);
   }
 
-  /** Before the first page: what lies behind it. */
   private back(to: RunChapter, prev: RunChapter | undefined, strip: boolean): void {
     const run = this.o.run(), o = prev ? null : run.onward(to, -1), row = prev?.row ?? (o?.kind === 'chapter' ? o.row : undefined), state = prev?.state ?? 'list', asking = !this.o.table.done; if (o?.kind === 'source') { this.lacks(o, null, to, strip); return; }
     if (o?.kind === 'unsure') { this.put(['before', to.row.key, ...this.unsureSig(o), strip], strip ? 480 : 0, () => this.unsure(o)); return; }

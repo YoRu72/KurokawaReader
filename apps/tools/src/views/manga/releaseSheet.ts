@@ -1,6 +1,3 @@
-// One chapter's releases: a sheet over the page on a phone, a panel beside the list on a computer, a part of the page
-// itself for a one-shot. First the languages it is in, then who made it: the same upload found in several extensions is
-// one card, with the extensions under it to choose from. Reading and downloading start from what is chosen here.
 import { formatDateShort, t } from '../../i18n';
 import { h, icon, iconButton, openSheet, toast } from '../../ui/dom';
 import type { FeedSource } from '../../manga/chapterFeed';
@@ -18,19 +15,17 @@ import { rawTag, tagRow, tagsOf } from './verTagRow';
 
 export interface PanelNow {
   work: Work; title: string; table: ChapterTable; mirrors: Mirrors; sources: ReadonlyMap<string, FeedSource>; taste: Taste;
-  /** Opens the best one without asking. */ auto: boolean;
-  /** Groups that made chapters of it in a language, and how far an extension goes in it. */
+  auto: boolean;
   groupsIn: (lang: Lang) => number; span: (sourceId: string, lang: Lang) => LangSpan | undefined;
-  /** The language the list shows, when one is chosen. */ lang?: Lang; /** The languages as the page above lists them. */ order: readonly Lang[];
+  lang?: Lang; order: readonly Lang[];
 }
 export interface PanelDo {
   now: () => PanelNow; name: (row: ChapterRow) => string;
-  read: (row: ChapterRow, spot: Spot, upload: Upload) => void; setAuto: (on: boolean) => void; setGroup: (upload: Upload, on: boolean) => void; /** What comes first changed for every chapter. */ sorted: () => void;
-  /** Its pages as small pictures; `list`: the releases it can be compared with. */ peek: (row: ChapterRow, spot: Spot, upload: Upload, list: readonly Upload[]) => void;
-  /** The whole of it: how many and how big is asked first. */ all: (row: ChapterRow) => void;
+  read: (row: ChapterRow, spot: Spot, upload: Upload) => void; setAuto: (on: boolean) => void; setGroup: (upload: Upload, on: boolean) => void; sorted: () => void;
+  peek: (row: ChapterRow, spot: Spot, upload: Upload, list: readonly Upload[]) => void;
+  all: (row: ChapterRow) => void;
 }
 
-/** (Each piece in its own direction: a date after an English name stays whole in Arabic.) */
 const lines = (...x: (string | false | null | undefined)[]): string => x.filter(Boolean).map((s) => iso(s as string)).join(' · ');
 export class ReleasePanel {
   readonly el = h('div', { class: 'mw-panel' }); readonly foot = h('div', { class: 'mw-panel-foot' });
@@ -38,9 +33,7 @@ export class ReleasePanel {
   constructor(private o: PanelDo, private inline = false) { if (inline) this.el.classList.add('inline'); }
   get chapter(): ChapterRow | null { return this.row; }
   set(row: ChapterRow | null): void { if (row?.key !== this.row?.key) { this.lang = null; this.up = this.from = ''; } this.row = row; this.sig = ''; this.draw(); }
-  /** More came in, or a choice changed: what is chosen stays chosen. */
   refresh(row?: ChapterRow | null): void { if (row !== undefined) this.row = row; this.draw(); }
-  /** What «Read» opens now. */
   chosen(): { upload: Upload; spot: Spot } | null { const upload = this.uploads.find((u) => u.key === this.up) ?? this.uploads[0]; if (!upload) return null; return { upload, spot: upload.spots.find((s) => s.sourceId === this.from) ?? upload.spots[0] }; }
   private read(): void { const c = this.chosen(); if (c && this.row) this.o.read(this.row, c.spot, c.upload); }
 
@@ -54,7 +47,6 @@ export class ReleasePanel {
     const names = (id: string): { name: string; icon?: string } => now.sources.get(id)?.source ?? { name: id };
     const sig = JSON.stringify([row.key, this.lang, langs, this.up, this.from, now.auto, now.taste.groups, prefersUncensored(), this.uploads.map((u) => [u.key, u.pages, u.at, u.spots.map((s) => [s.sourceId, names(s.sourceId).name, now.span(s.sourceId, u.lang)?.last])])]); if (sig === this.sig) return; this.sig = sig;
     const again = (change: () => void) => (): void => { change(); this.draw(); };
-    // (Its scroll, and what had the focus, stay where they were.)
     const y = this.el.scrollTop, had = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-at]')?.dataset.at;
     const chosen = this.chosen(), several = chosen ? chosen.upload.groups.length > 0 && now.groupsIn(chosen.upload.lang) > 1 : false; const always = !!chosen && !!now.taste.groups?.some((g) => chosen.upload.groups.some((x) => groupKey([x]) === groupKey([g])));
     this.el.replaceChildren(
@@ -62,7 +54,6 @@ export class ReleasePanel {
       h('div', { class: 'mw-ups' }, ...this.uploads.map((u) => this.card(u, now, names, again))),
       h('div', { class: 'mw-sws' },
         this.inline ? '' : switchRow(t('mwBest'), t('mwBestNote'), now.auto, (on) => { this.o.setAuto(on); this.draw(); }),
-        // (Only while 18+ is on, and only where there is one of each.)
         this.uploads.some((u) => tagsOf(u).includes('uncensored')) && this.uploads.some((u) => !tagsOf(u).includes('uncensored')) ? switchRow(t('mwUncensoredFirst'), t('mwUncensoredNote'), prefersUncensored(), (on) => { preferUncensored(on); this.up = this.from = ''; this.o.sorted(); this.draw(); }) : '',
         several && !this.inline ? switchRow(t('mwGroupAlways'), chosen!.upload.groups.join(' + '), always, (on) => { this.o.setGroup(chosen!.upload, on); this.draw(); }) : ''),
       this.inline ? '' : this.download(row, now, chosen));
@@ -99,13 +90,11 @@ export class ReleasePanel {
   }
 }
 
-/** The phone's sheet. */
 export function openReleases(row: ChapterRow, o: PanelDo, closed: () => void): { panel: ReleasePanel; close: () => void } {
   let sh: ReturnType<typeof openSheet>; const panel = new ReleasePanel({ ...o, read: (r, s, u) => { sh.close(); o.read(r, s, u); }, all: (r) => { sh.close(); o.all(r); } });
   sh = openSheet(o.name(row), t('close'), { onClose: closed }); sh.el.classList.add('mw-sheet', 'mw-rel-sheet'); const head = sh.el.querySelector<HTMLElement>('.sheet-head h3'); if (head) head.replaceChildren(h('span', { dir: 'auto' }, o.name(row))); head?.append(h('small', { dir: 'auto' }, o.now().title));
   panel.set(row); sh.body.append(panel.el); sh.actions.append(panel.foot); return { panel, close: () => sh.close() };
 }
-/** The computer's panel beside the list. */
 export function sidePanel(row: ChapterRow, o: PanelDo, close: () => void): { panel: ReleasePanel; el: HTMLElement; set: (row: ChapterRow) => void } {
   const panel = new ReleasePanel(o), title = h('h3', { dir: 'auto' }), sub = h('small'); const el = h('aside', { class: 'mw-side', 'aria-label': t('mwReleases') }, h('header', null, h('div', { class: 'grow mw-two' }, title, sub), iconButton('close', t('close'), close)), panel.el, panel.foot);
   const set = (r: ChapterRow): void => { title.textContent = o.name(r); sub.textContent = o.now().title; panel.set(r); }; set(row); return { panel, el, set };

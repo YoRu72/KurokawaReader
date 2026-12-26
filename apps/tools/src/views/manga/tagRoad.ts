@@ -1,6 +1,3 @@
-// What a tap or a hold on a word of a manga does (views/tagTap.ts asks): the search over every catalogue and extension
-// opened on it, it added to the search the reader came from, or left out for good. And a work's own words, for its card's
-// menu. A word for adults does nothing while 18+ is off; one that may only be left out is never searched for.
 import { getLang } from '../../i18n';
 import { lastPlace } from '../../router';
 import { adultOn, alwaysOut, setAlwaysOut, wordsShown } from '../../manga/policy';
@@ -13,7 +10,6 @@ import { tagGo, type Road, type TagWord } from '../tagTap';
 import { chosenOf } from './chosen';
 
 const PATH = '/manga/search';
-/** Nothing of it is to be seen while 18+ is off: not even that it could be left out. */
 const shut = (tag: Tag | undefined): boolean => !!tag && !mayName(tag, adultOn());
 const place = (q: MangaQuery): string => `${PATH}?${toLink(q)}`;
 export function mangaRoad(w: TagWord): Road {
@@ -31,7 +27,6 @@ export function mangaRoad(w: TagWord): Road {
     } : null,
   };
 }
-/** Where a work comes from, its form, then its genres and tags: each once, none that gives the story away. */
 export function mangaWords(w: Pick<Work, 'origin' | 'format' | 'longStrip' | 'doujinshi' | 'genres' | 'tags'>): TagWord[] {
   const lang = getLang(), type = w.origin ? typeOfLang(w.origin) : null, out = new Map<string, TagWord>();
   const add = (name: string, id?: string): void => { const n = id ? tagName(id, lang) : name; if (!out.has(n)) out.set(n, { s: 'manga', name: n, ...(id ? { id } : {}) }); };

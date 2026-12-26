@@ -1,4 +1,3 @@
-// Saving a manga search under a name, and the ones saved: a tap runs one again.
 import { chosenOf } from './chosen';
 import { h, icon, iconButton, openSheet, toast } from '../../ui/dom';
 import { t } from '../../i18n';

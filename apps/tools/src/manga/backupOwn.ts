@@ -1,6 +1,3 @@
-// What this app writes beside each work into a file made for Mihon (mihonExport.ts), in a field that app passes by: the
-// work as it is here, so that the same file read back here gives back the very same library, not what the other format has
-// room for. A file comes from outside all the same: everything is taken apart and put together again before it is used.
 import { openCover } from './backupPlan';
 import type { HistWork } from './history';
 import { line, obj, packed, strings } from './keep';
@@ -10,18 +7,15 @@ import { fromRanges, toRanges, type MarksData } from './readMarks';
 import type { Addresses } from './seen';
 import type { Edition, LibraryEntry, SourceRef, Synopsis, Work, WorkTitle } from './types';
 
-/** A work as a reading record keeps it. */
 export const histCard = (w: Work): Work => { const { relations: _r, banner: _b, ...rest } = w; return { ...rest, synopses: [], titles: w.titles.slice(0, 6) }; };
 export interface Own {
-  v: 1; /** Its key. */ k: string; w: Work; /** In the library, not only read. */ kept?: 1; /** Its categories' names. */ cat?: string[]; at: number; m?: MarksData; last?: LibraryEntry['last'];
+  v: 1; k: string; w: Work; kept?: 1; cat?: string[]; at: number; m?: MarksData; last?: LibraryEntry['last'];
   lang?: string; syn?: string; groups?: string[]; prefs?: LibraryEntry['readerPrefs']; al?: LibraryEntry['al'];
   info?: WorkInfo; known?: KnownChapter[]; hist?: HistWork; addr?: Addresses;
 }
 const text = (x: unknown, max: number): string | undefined => line(x, max) || undefined; const num = (x: unknown, max = 1e15): number | undefined => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= max ? x : undefined);
 const one = <T extends string>(x: unknown, all: readonly T[]): T | undefined => (all.includes(x as T) ? x as T : undefined); const list = (x: unknown, max: number): Record<string, unknown>[] => (Array.isArray(x) ? x.slice(0, max).map(obj) : []);
-/** Without what is not there. */
 const set = <T extends object>(o: T): T => { for (const k of Object.keys(o) as (keyof T)[]) if (o[k] === undefined || (Array.isArray(o[k]) && !(o[k] as unknown[]).length && !['titles', 'authors', 'genres', 'synopses', 'editions', 'sourceRefs'].includes(k as string))) delete o[k]; return o; };
-/** What policy.ts goes by beside `adult`, whichever of it the app knows. */
 export const ratedOf = (w: object): object => { const x = w as Record<string, unknown>; return set({ rating: one(x.rating, ['safe', 'suggestive', 'erotica', 'explicit']), tags: strings(x.tags, 200), young: one(x.young, ['never', 'cast']) }); };
 const EDITIONS = ['main', 'colour', 'fan-colour', 'other'] as const;
 const partNo = (x: unknown): number | undefined => { const n = num(x, 999); return n && Number.isInteger(n) ? n : undefined; };
@@ -37,7 +31,6 @@ export function cleanWork(x: unknown): Work | null {
 }
 const cleanMarks = (x: unknown): MarksData => { const m = obj(x); const n = toRanges(fromRanges(m.n)), v = Object.entries(obj(m.v)).slice(0, 2000).map(([k, s]) => [k, toRanges(fromRanges(s))]); return { ...(n ? { n } : {}), ...(v.length ? { v: Object.fromEntries(v) as Record<string, string> } : {}), ...(strings(m.o, 20_000).length ? { o: strings(m.o, 20_000) } : {}), ...(m.r === 1 ? { r: 1 as const } : {}) }; };
 export const oursOf = (m: RawManga): { k: string; also: boolean } | null => { if (!m.ours) return null; try { const x = obj(JSON.parse(m.ours)); return x.v === 1 && typeof x.k === 'string' && x.k.length < 3000 ? { k: x.k, also: x.also === 1 } : null; } catch { return null; } };
-/** Null: none, damaged, or it only says that it belongs to another entry. */
 export function cleanOwn(m: RawManga): Own | null {
   if (!m.ours) return null; let x: Record<string, unknown>; try { x = obj(JSON.parse(m.ours)); } catch { return null; } const w = x.v === 1 && x.also !== 1 ? cleanWork(x.w) : null; if (!w) return null; w.key = typeof x.k === 'string' ? x.k.slice(0, 3000) : w.key;
   const l = obj(x.last), al = obj(x.al), p = obj(x.prefs); const rec = <T>(kind: string, v: unknown): T | undefined => (packed(`${kind}:x`, v) ? v as T : undefined); const hist = x.hist ? rec<HistWork>('hist', { ...obj(x.hist), w: histCard(w) }) : undefined, info = rec<WorkInfo>('info', x.info); if (info?.note) info.note = cleanNote(info.note); if (info?.cover && !openCover(info.cover)) delete info.cover;

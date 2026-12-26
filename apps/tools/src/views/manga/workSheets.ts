@@ -1,6 +1,3 @@
-// The sheets of a manga's page: its place in the library (categories), his entry of it on AniList when he tracks it there
-// (status, score, chapters, dates; which entry it is: trackSheets.ts), the
-// extensions that have the manga, how its chapter list is shown, the groups left out, and the menus.
 import { t } from '../../i18n';
 import * as al from '../../anilist';
 import { h, icon, iconButton, openSheet, toast } from '../../ui/dom';
@@ -22,53 +19,44 @@ import { face, iso, isPc, langName, nChapters, num, rowButton, switchRow, toggle
 
 export const sheet = (title: string, sub: string, o: Parameters<typeof openSheet>[2] = {}): ReturnType<typeof openSheet> => { const sh = openSheet(title, t('close'), o); sh.el.classList.add('mw-sheet'); if (sub) sh.el.querySelector('.sheet-head h3')?.append(h('small', { dir: 'auto' }, sub)); return sh; };
 const part = (title: string, ...kids: (Node | null)[]): HTMLElement => h('section', { class: 'mw-part' }, title ? h('h4', null, title) : null, ...kids);
-export interface MenuItem { icon: string; label: string; run: () => void; on?: boolean; danger?: boolean; /** How many, how large. */ end?: string }
-/** Beside the pointer on a computer, a sheet from the bottom on a phone. */
+export interface MenuItem { icon: string; label: string; run: () => void; on?: boolean; danger?: boolean; end?: string }
 export function menu(title: string, items: (MenuItem | null | false)[], at?: Event): void {
   const sh = openSheet(title, t('close'), { ...(isPc() && at ? { at } : {}), stack: !!document.querySelector('.sheet') }); sh.el.classList.add('mw-menu', 'p12-solid');
   sh.body.append(h('div', { class: 'dest-list' }, ...items.filter((x): x is MenuItem => !!x).map((x) => rowButton(x.icon, x.label, () => { sh.close(); x.run(); }, { danger: x.danger, end: x.on ? icon('check') : x.end ? h('small', { class: 'mw-count' }, x.end) : null }))));
 }
 
-/* ---------- the library ---------- */
 const STATUS: Record<al.AlStatus, Key> = { CURRENT: 'mwStReading', PLANNING: 'mwStPlan', COMPLETED: 'mwStDone', PAUSED: 'mwStPaused', DROPPED: 'mwStDropped', REPEATING: 'mwStAgain' };
 export const statusName = (s: string | undefined): string => (s && s in STATUS ? t(STATUS[s as al.AlStatus]) : '');
 const dateText = (d: al.AlDate | undefined): string => (d?.year ? `${d.year}-${String(d.month ?? 1).padStart(2, '0')}-${String(d.day ?? 1).padStart(2, '0')}` : '');
 const dateFrom = (s: string): al.AlDate => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s); return m ? { year: +m[1], month: +m[2], day: +m[3] } : { year: null, month: null, day: null }; };
 export interface LibraryAsk { work: Work; title: string; table: () => ChapterTable | undefined; changed: () => void }
-/** Its state on AniList as far as it is known here; '' when he does not track it, or nothing is known. */
 export const trackedState = (w: Work): string => { const id = trackedId(w); return id && trackingOn() ? statusName(pendingManga()[id]?.change.status ?? libraryEntry(w)?.al?.status) : ''; };
-/** His entry of a manga he tracks. It is asked for when this is opened, and what he changes is sent then; nothing else is. */
 export function trackSheet(o: LibraryAsk): void {
   const id = trackedId(o.work); if (!id) { void import('./trackSheets').then((m) => m.pickSheet(o)); return; } const stop = new AbortController();
-  let pending: EntryChange = {}, going: EntryChange = {}, timer = 0, sending: Promise<void> = Promise.resolve(), asking = false; /** Has anybody told what stands there? */ let known = entrySeen(id, 6e4) !== undefined; const entryOf = (): AlMangaEntry | null | undefined => (known ? entrySeen(id, Infinity) : undefined);
+  let pending: EntryChange = {}, going: EntryChange = {}, timer = 0, sending: Promise<void> = Promise.resolve(), asking = false; let known = entrySeen(id, 6e4) !== undefined; const entryOf = (): AlMangaEntry | null | undefined => (known ? entrySeen(id, Infinity) : undefined);
   const flush = (): Promise<void> => { clearTimeout(timer); const change = pending; pending = {}; if (!Object.keys(change).length) return sending; going = { ...going, ...change };
     return (sending = sending.then(async () => { try { const r = await editEntry(o.work, change, entryOf(), id); known ||= !!r.entry && r.sent; const n = box.querySelector<HTMLInputElement>('[type=number]'); if (n && r.entry && change.progress !== undefined && n.value === String(change.progress)) n.value = String(r.entry.progress); if (!r.sent) toast(t('mwKept'), 'info', 3500); } catch { toast(t('mwEntryFail'), 'error', 5000); } going = {}; o.changed(); draw(); })); };
-  /** What stood there before «Completed» filled in the rest: he may have tapped the wrong one. */ let before: EntryChange | null = null;
+  let before: EntryChange | null = null;
   const stand = (s: al.AlStatus, e: Partial<AlMangaEntry>): EntryChange => {
     if (s !== 'COMPLETED') { const back = before; before = null; return { ...back, status: s }; } if (e.status === 'COMPLETED') return { status: s };
-    // (Its length counts only once the work itself is over. The day is his to say where nobody knows whether one stands there.)
     const w = entryWork(o.work), over = w.status === 'finished', known = entryOf() !== undefined; const all: EntryChange = { ...(over && w.chapters && w.chapters > (e.progress ?? 0) ? { progress: w.chapters } : {}), ...(over && w.volumes && w.volumes > (e.volumes ?? 0) ? { volumes: w.volumes } : {}), ...(known && !e.completedAt?.year ? { completedAt: al.today() } : {}) };
     before = known ? { ...(all.progress !== undefined ? { progress: e.progress ?? 0 } : {}), ...(all.volumes !== undefined ? { volumes: e.volumes ?? 0 } : {}), ...(all.completedAt ? { completedAt: dateFrom('') } : {}) } : null; return { ...all, status: s };
   };
-  /** A tap on a button while a number or a day is being written: that is done, and the sheet may be drawn anew. */
   const loose = (): void => { const x = document.activeElement; if (x instanceof HTMLInputElement && box.contains(x)) x.blur(); };
   const edit = (c: EntryChange): void => { pending = { ...pending, ...c }; clearTimeout(timer); timer = window.setTimeout(() => void flush(), 700); };
   const sh = sheet('AniList', ' ', { onClose: () => { stop.abort(); void flush(); } }); const box = h('div', { class: 'mw-lib mw-mine' }), name = sh.el.querySelector<HTMLElement>('.sheet-head h3 small'); sh.body.append(box);
-  /** Which entry this is, by its own name: he may have picked a wrong one. */ const called = (): void => { if (name) { name.textContent = entryWork(o.work).title ?? (id === o.work.ids.al ? o.title : ''); name.hidden = !name.textContent; } };
+  const called = (): void => { if (name) { name.textContent = entryWork(o.work).title ?? (id === o.work.ids.al ? o.title : ''); name.hidden = !name.textContent; } };
   const ask = (): void => { if (asking) return; asking = true; draw(); void entryNow(id, { signal: stop.signal }).then((e) => { known = true; noteEntry(o.work, id, e); o.changed(); }).catch(() => undefined).then(() => { asking = false; draw(); }); };
   const held = (): boolean => { const x = document.activeElement; return box.contains(x) && x instanceof HTMLInputElement && x.type !== 'checkbox'; };
   const draw = (): void => { called(); if (sh.el.isConnected && !held()) box.replaceChildren(...drawEntry()); };
-  // (What had waited was sent, or refused, while this is open.)
   window.addEventListener('kt-manga-al', (ev) => { const d = (ev as CustomEvent<{ sent?: number; refused?: number } | undefined>).detail; if (d?.sent === id || d?.refused === id) draw(); }, { signal: stop.signal });
   const stopNow = async (): Promise<void> => { loose(); await flush(); const undo = stopTracking(o.work); sh.close(); o.changed(); offerUndo(t('mwStopped'), () => { undo(); o.changed(); }); };
-  /** Off his AniList list, and only that: the library here keeps the work. */
   const untie = async (): Promise<void> => {
     loose(); await flush(); const e = entryOf(); if (!e?.id) return;
     const x = untrack(o.work, e); sh.close(); o.changed();
     offerUndo(t('mwOffAlDone'), () => { x.undo(); o.changed(); }, undefined, { commit: () => x.commit().catch(() => toast(t('mwEntryFail'), 'error', 5000)).then(() => o.changed()) });
   };
   const markUp = (l: ReturnType<typeof unreadUpTo>): void => { loose(); const undo = markThese(o.work, l); if (!undo) { toast(t('mbkRoom'), 'error'); return; } markedRead(o.work, l); o.changed(); draw(); offerUndo(t('mwDidRead', { n: num(l.length) }), () => { undo(); o.changed(); draw(); }); };
-  /** As long as nobody has told what stands there, nothing is drawn as if it were known: only what was seen of it last. */
   const drawEntry = (): Node[] => {
     const entry = entryOf(), last = libraryEntry(o.work)?.al, blank = entry === undefined, wait = blank && asking, e = { ...(blank ? { status: last?.status, progress: last?.progress, volumes: last?.progressVolumes } : entry), ...pendingManga()[id]?.change, ...going, ...pending } as Partial<AlMangaEntry>, left = wait || !e.progress ? [] : unreadUpTo(o.work, e.progress, o.table());
     const said = (v: number | undefined): string => (v ? num(v) : blank && v === undefined ? '–' : t('mwNoScore')), f = al.user()?.scoreFormat ?? 'POINT_10', its = entryWork(o.work), most = (its.status === 'finished' && its.chapters) || 99_999, max = al.scoreMax(f), step = al.scoreStep(f), out = h('output', null, wait ? '' : said(e.score));
@@ -88,7 +76,6 @@ export function librarySheet(o: LibraryAsk): void {
   const sh = sheet(t('mwLibTitle'), o.title), box = h('div', { class: 'mw-lib' }); sh.body.append(box);
   const draw = (): void => {
     const mine = libraryEntry(o.work), cats = categories(), has = new Set(mine?.category ?? []); const kids: (Node | null)[] = [];
-    // (In its place only when he has switched tracking on: Manga's settings.)
     if (trackingOn()) kids.push(rowButton('list', trackedId(o.work) ? 'AniList' : t('mwTrackAl'), () => { sh.close(); trackSheet(o); }, { sub: trackedId(o.work) ? trackedState(o.work) || t('mwTracked') : null, end: icon('chevronRight'), cls: 'mw-card mw-track-row' })); else if (mangaPrefs().tracking && !al.linked()) kids.push(rowButton('link', t('mwSignIn'), () => { sh.close(); void import('../anilistLink').then((m) => m.anilistSignIn(() => o.changed())); }, { cls: 'mw-card' }));
     const input = h('input', { type: 'text', class: 'input', maxlength: 60, placeholder: t('mwNewCat'), 'aria-label': t('mwNewCat'), enterkeyhint: 'done' }) as HTMLInputElement; const add = (): void => { const c = addCategory(input.value); input.value = ''; input.blur(); if (c) { setCategories([o.work], [...has, c.id]); o.changed(); draw(); } };
     kids.push(part(t('mwCats'), cats.length ? h('div', { class: 'mw-chips' }, ...cats.map((c) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(has.has(c.id)), onclick: () => { if (has.has(c.id)) has.delete(c.id); else has.add(c.id); setCategories([o.work], [...has]); o.changed(); draw(); } }, h('span', { dir: 'auto' }, c.name)))) : null,
@@ -99,8 +86,7 @@ export function librarySheet(o: LibraryAsk): void {
   draw();
 }
 
-/* ---------- the extensions that have it ---------- */
-export interface ExtDo { feed: () => Feed; spans: (sourceId: string) => LangSpan[]; use: (id: string, on: boolean) => void; prefer: (id: string, on: boolean) => void; open: (s: FeedSource) => void; again: (id?: string) => void; /** The others in his languages, then those of the other languages. */ rest: () => void; is: (s: FeedSource, url: string, yes: boolean) => void; drop: (s: FeedSource) => void; done: () => void; /** The language it first came out in, asked for too or not. */ raw?: { lang: Lang; on: () => boolean; set: (on: boolean) => void } }
+export interface ExtDo { feed: () => Feed; spans: (sourceId: string) => LangSpan[]; use: (id: string, on: boolean) => void; prefer: (id: string, on: boolean) => void; open: (s: FeedSource) => void; again: (id?: string) => void; rest: () => void; is: (s: FeedSource, url: string, yes: boolean) => void; drop: (s: FeedSource) => void; done: () => void; raw?: { lang: Lang; on: () => boolean; set: (on: boolean) => void } }
 export function extensionSheet(work: Work, title: string, o: ExtDo): { refresh: () => void; close: () => void } {
   const sh = sheet(t('mwExtTitle'), title, { onClose: () => o.done() }); const box = h('div', { class: 'mw-exts' }), head = h('div', { class: 'mw-ext-bar', role: 'status' }); sh.body.append(head, ...(o.raw ? [switchRow(t('mwTagRaw'), langName(o.raw.lang), o.raw.on(), o.raw.set)] : []), box); let sig = ''; const sign = askSign(), said = h('span');
   const act = (label: string, run: () => void, cls = 'tonal'): HTMLElement => h('button', { type: 'button', class: `btn small ${cls}`, onclick: run }, label);
@@ -126,7 +112,6 @@ export function extensionSheet(work: Work, title: string, o: ExtDo): { refresh: 
   refresh(); return { refresh, close: () => sh.close() };
 }
 
-/* ---------- how the list is shown ---------- */
 const NAME: Record<typeof FILTERS[number], Key> = { unread: 'mwUnread', downloaded: 'mwDownloaded', marked: 'mwMarked' }, BY: Record<typeof ORDERS[number], Key> = { number: 'mwByNumber', source: 'mwBySource', date: 'mwByDate' };
 export function viewSheet(v0: ListView, o: { set: (v: ListView) => void; asDefault: (v: ListView) => void; groups: (() => void) | null }): void {
   let v = v0; const sh = sheet(t('mwListTitle'), ''); const box = h('div', { class: 'mw-lib' }); sh.body.append(box); const put = (p: Partial<ListView>): void => { v = { ...v, ...p }; o.set(v); draw(); };
@@ -144,7 +129,6 @@ export async function everySheet(work: Work, title: string): Promise<void> {
   const own = (await infoOf(work.key)).own ?? 0; const sh = sheet(t('mwEvery'), title); const line = (n: number): string => (n === 0 ? t('mwEveryAuto') : n === 1 ? t('mwEvery1') : t('mwEveryN', { n: num(n) }));
   sh.body.append(h('div', { class: 'dest-list' }, ...[...new Set([0, 1, 2, 3, 7, 14, 28, own])].sort((a, b) => a - b).map((n) => rowButton(n === own ? 'check' : 'clock', line(n), () => { void setOwnInterval(work.key, n || null); sh.close(); }, { cls: n === own ? 'on' : '' }))));
 }
-/** A number asked for: the list goes there. */
 export function goSheet(title: string, last: number, go: (n: number) => boolean, at?: Event): void {
   const sh = openSheet(t('mwGoTo'), t('close'), isPc() && at ? { at } : {}); sh.el.classList.add('mw-sheet', 'mw-goto'); const note = h('p', { class: 'mw-dim', role: 'status' }, title);
   const input = h('input', { type: 'text', inputmode: 'decimal', class: 'input', dir: 'ltr', 'aria-label': t('mwGoTo'), placeholder: `1–${last}`, enterkeyhint: 'go', autocomplete: 'off' }) as HTMLInputElement;

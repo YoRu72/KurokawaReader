@@ -1,8 +1,3 @@
-// The databases that are asked about one opened work, and only for what the catalogues left open: the magazine and the
-// house (MangaUpdates, then Kitsu), names in his languages and the makers' own letters (Wikidata), the volumes with their
-// days and covers and a synopsis in Chinese, Japanese or Korean (Bangumi), the volumes of older Japanese works (the Media
-// Arts Database). Each answers as one more voice of the same work (facts.ts, `tie`), or not at all: the page is drawn
-// without them, any of them may fail or be switched off, and none is asked about a work that may not be shown.
 import type { Net } from '../anilist';
 import { db } from '../db';
 import type { Strings } from '../i18n/en';
@@ -18,17 +13,13 @@ import { dataOn, readingLangs } from './prefs';
 import type { Lang, Work, WorkFacts } from './types';
 import { wdFacts, wdOf, type WdItem } from './wikidata';
 
-/** Those that each stand in a file of their own, asked one after the other, last. To take one out: its line here, its file,
- *  and its line in views/licences.ts (and in NOTICE.md); nothing else names it. */
 const ALONE: readonly Alone[] = [
   BANGUMI,
   MEDIA_ARTS,
 ];
-/** In the order they stand in the settings. */
 export const DATABASES: readonly { id: string; name: string; does: keyof Strings }[] = [{ id: 'mu', name: 'MangaUpdates', does: 'mgsDataMu' }, { id: 'kt', name: 'Kitsu', does: 'mgsDataKt' }, { id: 'wd', name: 'Wikidata', does: 'mgsDataWd' }, ...ALONE];
 const SIDE = new Set<string>(DATABASES.map((d) => d.id));
 
-/** (Fans' own works and what comes from elsewhere is in none of them.) */
 const EAST = /^(?:ja|ko|zh)/; const comic = (w: Work): boolean => w.format !== 'novel' && !!w.origin && EAST.test(w.origin);
 export function lacking(k: Known, langs: readonly Lang[] = readingLangs()): Lack {
   const { w } = k, read = langs.map(langTag).filter((l) => langMatch(l, 'en') === 0);
@@ -39,20 +30,14 @@ export function lacking(k: Known, langs: readonly Lang[] = readingLangs()): Lack
 }
 export const mayAsk = (w: Work): boolean => !w.doujinshi && mayShow({ ...w, mine: true }, 'library');
 
-/* ---------- what was known of a work when it was opened, for its row of covers ---------- */
 const met = new Map<string, Known>(); const meet = (k: Known): void => { for (const t of tieOf(k.w)) { met.delete(t); met.set(t, k); } if (met.size > 300) for (const t of [...met.keys()].slice(0, 100)) met.delete(t); };
-/** (A cover page opened from elsewhere: what AniList said of the work the last time is still there.) */
 async function knownNow(w: Work): Promise<Known> { for (const t of tieOf(w)) { const k = met.get(t); if (k) return k; } const f = w.ids.al ? await db.getMeta<{ v?: WorkFacts | null }>(`mg:al:full:${w.ids.al}`).catch(() => undefined) : undefined; return knownOf(w, f?.v ? [f.v] : []); }
 
-/** (The book of names is there when it is needed: no page waits for it.) */
 const tellNames = (l: Lesson): void => { void import('./nameFeed').then((m) => { m.heardMore(l); }).catch(() => undefined); };
-/** Its people and magazines in several scripts, for the book of names. (The spellings of one item are one name.) */
 function teach(k: Known, x: WdItem): void { const same = [...x.makers.map((m) => ({ sort: 'person' as const, names: Object.values(m) })), ...x.magazines.map((m) => ({ sort: 'magazine' as const, names: Object.values(m) })), ...x.houses.map((m) => ({ sort: 'publisher' as const, names: Object.values(m) }))].map((s) => ({ ...s, names: [...new Set(s.names)] })).filter((s) => s.names.length > 1); if (same.length) tellNames({ sourceId: 'al', adult: !!k.w.adult, same }); }
 
 const SOON = 250; const pause = (ms: number, signal: AbortSignal): Promise<void> => new Promise((ok) => { if (signal.aborted) { ok(); return; } const t = setTimeout(ok, ms); signal.addEventListener('abort', () => { clearTimeout(t); ok(); }, { once: true }); });
-export interface MoreAsk { signal: AbortSignal; net?: Net; langs?: readonly Lang[]; /** Wait before the first question (a page left again at once asks nobody). */ wait?: number }
-/** Asks them in turn, each only while what it may know is still missing. `now`: the work with everything said so far
- *  (undefined: it may no longer be shown); `say`: takes one voice's word. Never fails; `all`: nobody asked has failed. */
+export interface MoreAsk { signal: AbortSignal; net?: Net; langs?: readonly Lang[]; wait?: number }
 export async function askMore(now: () => { work: Work; facts: readonly WorkFacts[] } | undefined, say: (f: WorkFacts) => void, o: MoreAsk): Promise<{ all: boolean }> {
   await pause(o.wait ?? SOON, o.signal); const net: Net = { ...o.net, signal: o.signal }; let all = true;
   const known = (): Known | null => { if (o.signal.aborted) return null; const x = now(); if (!x || !mayAsk(x.work)) return null; const k = knownOf(x.work, x.facts); meet(k); return k; };
@@ -72,8 +57,6 @@ export async function askMore(now: () => { work: Work; facts: readonly WorkFacts
   return { all };
 }
 
-/** What they said on an earlier visit and the work's card still has: it stands in until they have answered again, so that a
- *  page opened a second time does not lose it for a moment. */
 export type Had = Pick<Work, 'titles' | 'synopses' | 'magazines' | 'publishers' | 'began' | 'ended' | 'books'>;
 export function hadBefore(w: Work): Had | null {
   const side = <T extends { from?: string }>(l: readonly T[] | undefined): T[] => (l ?? []).filter((x) => !!x.from && SIDE.has(x.from) && dataOn(x.from)); const h: Had = { titles: side(w.titles), synopses: side(w.synopses), books: side(w.books), magazines: w.magazines, publishers: w.publishers, began: w.began, ended: w.ended };
@@ -84,8 +67,6 @@ export function filled(w: Work, h: Had): Work {
   return { ...w, titles: [...w.titles, ...h.titles.filter((t) => !names.has(t.text))], synopses: [...w.synopses, ...h.synopses.filter((s) => !told.has(`${s.lang}|${s.from}`))], ...Object.fromEntries(rest.map((k) => [k, h[k]])), ...(!w.books?.length && h.books?.length ? { books: h.books } : {}) };
 }
 
-/** The volumes that one of them has a picture of, for the covers (covers.ts, coverSet.ts). `has`: the volumes in the work's
- *  own language that are there already — nobody is asked when they are all there. */
 export async function moreCovers(w: Work, has: ReadonlySet<string>, net?: Net): Promise<MoreCover[]> {
   const on = ALONE.filter((d) => d.covers && dataOn(d.id)); if (!on.length || !comic(w) || w.format === 'oneshot' || !mayAsk(w)) return []; const most = Math.max(w.volumes ?? 0, ...(w.books ?? []).map((b) => Number(b.volume) || 0)); if (most && has.size >= most) return [];
   const k = await knownNow(w); let numbers: number[] = []; if (!homeMakers(k).length && dataOn('wd')) { const x = await wdOf(w.ids, net).catch(() => null), f = x && wdFacts(x, k); if (f) { numbers = x!.bg; k.makers.push(...(f.authorsAlt ?? [])); } }

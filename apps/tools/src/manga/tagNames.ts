@@ -1,6 +1,3 @@
-// What each tag of tags.ts is called in the app's five languages: id | English | Arabic | Japanese | Korean | Chinese.
-// No two tags share a name within one language, however it is typed (tests/mangatags.cjs). The kinds that are not tags —
-// the types, the states of a series, the age ratings — stand at the end, so the finder and the typed field know their words.
 export const TAG_NAMES = `
 action|Action|أكشن|アクション|액션|动作
 adventure|Adventure|مغامرة|アドベンチャー|모험|冒险

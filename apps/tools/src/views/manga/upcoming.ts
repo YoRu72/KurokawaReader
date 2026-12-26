@@ -1,6 +1,3 @@
-// When the next chapters are likely to come, told from how each series has come out until now (manga/upcoming.ts): five
-// weeks from this one on, each day with the covers of what is expected, and the same by day as a list. Nothing is
-// expected further ahead than that, so there is no month to turn. Series on a break are named at the end.
 import { getLang, localDigits, t } from '../../i18n';
 import { weekdayOrder, weekStartPref } from '../../anime/monthGrid';
 import { mayKeep } from '../../manga/gate';

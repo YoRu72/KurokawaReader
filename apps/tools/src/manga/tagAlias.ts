@@ -1,8 +1,3 @@
-// The words other sources use for the tags of tags.ts, in whatever language they are written: «Artes Marciales», «Dövüş
-// Sanatları», «боевые искусства» = Martial Arts. Read from the filter lists of 477 extensions: every word at least three of
-// them use has been decided on — a tag, a type, a state, an age rating, or «-», which is no tag at all («All», «Other»).
-// Accents, case, hyphens, spaces and a plural's s make no difference (tags.ts wordKey), so each word stands here once; a
-// name the tag already has in tagNames.ts does not. a+b: the word means both. Fetched only when the first word is looked up.
 export const TAG_ALIASES = `
 -|all|todos|todas|tous|semua|semua genre|tümü|hepsi|tất cả|any|any type|none|all genres|all types|all themes|tüm türler|todos os gêneros|todos los géneros|ทั้งหมด|الكل|كل التصنيفات|全部|すべて|전체|unknown|misc|miscellaneous|raw|anime|animated|animación|live action|realidad|pulp|personal|user created|exclusive|new|updating|hidden|project|reverse|en|extra|drop|old man|おじさん|大叔|아저씨|纯爱|mother|madre|sister|aunt|cousin|siblings
 action|acción|ação|aksiyon|aksi|azione|боевик|экшен|экшн|бойовик|екшн|hành động|แอ็คชั่น|แอคชั่น|acció|热血|action alt

@@ -1,6 +1,3 @@
-// The reader's settings: three parts (Reading, Page, Colour), the same on a phone (a sheet) and a computer (the panel at
-// the side). What is common stands first; the rest lies folded under its name. Only what works in the mode read now, and
-// on this device, is shown.
 import { t } from '../../i18n';
 import { h, icon } from '../../ui/dom';
 import { fmt } from '../../ui/valueSlider';
@@ -12,8 +9,8 @@ import { glyph, headline, more, num, pickRow, slideRow, switchRow, type Key } fr
 export interface SettingsHost {
   mode(): Mode; setMode(m: Mode): void; own(): Own; setOwn(p: Partial<Own>): void;
   auto(): boolean; setAuto(on: boolean): void;
-  /** The tap zones drawn over the page for a moment. */ showZones(): void;
-  /** A phone (its keys, its rotation). */ phone: boolean;
+  showZones(): void;
+  phone: boolean;
 }
 export const MODE_NAME: Record<Mode, Key> = { 1: 'mrModeLtr', 2: 'mrModeRtl', 3: 'mrModeDown', 4: 'mrModeStrip', 5: 'mrModeGaps' };
 export const TURN_NAME: Record<Turn, Key> = { free: 'mrTurnFree', portrait: 'mrTurnUp', landscape: 'mrTurnSide', 'portrait-lock': 'mrTurnUpLock', 'landscape-lock': 'mrTurnSideLock', 'portrait-reverse': 'mrTurnUpDown', 'landscape-reverse': 'mrTurnSideOver' };

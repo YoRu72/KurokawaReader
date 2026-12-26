@@ -1,5 +1,3 @@
-// The chapters beside the page (a sheet on a phone, the panel at the side on a computer), and the releases of one chapter:
-// another one is taken in place, the page stays.
 import { formatDateShort, t } from '../../i18n';
 import { h, icon } from '../../ui/dom';
 import { langMatch, langTag } from '../../manga/lang';
@@ -12,19 +10,17 @@ import { rawTag, tagRow, tagsOf } from './verTagRow';
 
 export interface ListHost {
   rows(): readonly ChapterRow[]; volumes(): readonly ChapterRow[]; faces: ReadonlyMap<string, Face>;
-  now(): { key: string; lang: Lang; page: number; pages: number } | null; langs(): Lang[]; /** The work's first language: said once above the list, not on every row of it. */ raw(l: Lang): boolean;
-  /** Before every drawing: what the rows are asked about is looked up. */ look(): void;
+  now(): { key: string; lang: Lang; page: number; pages: number } | null; langs(): Lang[]; raw(l: Lang): boolean;
+  look(): void;
   read(r: ChapterRow): boolean; marked(r: ChapterRow): boolean;
-  /** On the device, on its way (0–1), or not. */ kept(r: ChapterRow, lang: Lang): 'ready' | number | null; canKeep(): boolean; keep(r: ChapterRow, lang: Lang): void;
-  open(r: ChapterRow, lang: Lang): void; releases(): void; /** Its pages as small pictures. */ peek(r: ChapterRow, lang: Lang): void;
+  kept(r: ChapterRow, lang: Lang): 'ready' | number | null; canKeep(): boolean; keep(r: ChapterRow, lang: Lang): void;
+  open(r: ChapterRow, lang: Lang): void; releases(): void; peek(r: ChapterRow, lang: Lang): void;
 }
 const inLang = (r: ChapterRow, l: Lang): boolean => [...r.releases, ...(r.parts ?? []).flatMap((p) => p.releases)].some((x) => langMatch(x.lang, l) > 0 && x.access !== 'gone');
 const spots = (r: ChapterRow, l: Lang): string[] => [...new Set([...r.releases, ...(r.parts ?? []).flatMap((p) => p.releases)].filter((x) => langMatch(x.lang, l) > 0).flatMap((x) => x.places.map((p) => p.sourceId)))];
 export const facesOf = (ids: readonly string[], all: ReadonlyMap<string, Face>, most = 6): HTMLElement => h('span', { class: 'mr-faces' }, ...ids.slice(0, most).map((id) => face(all.get(id) ?? { name: id })), ids.length > most ? h('small', null, `+${num(ids.length - most)}`) : null);
 
 let up = true;
-/** Rows written in one go, and after that at a time, once the sheet is up: a list of hundreds is not one long halt as it opens.
- *  (Not a few at a time: with a sheet open every change costs the styles of the whole page once.) */
 const AT_ONCE = 60, STEP = 180, UP = 350;
 interface Row { r: ChapterRow; el: HTMLElement; sig: string }
 export class ChapterList {
@@ -35,9 +31,7 @@ export class ChapterList {
   };
   get order(): boolean { return up; }
   flip(): void { up = !up; this.sig = ''; this.draw(); this.toNow(); }
-  /** The chapter read now in the middle of the list. */
   toNow(): void { const k = this.o.now()?.key; const r = k ? this.rows.get(k)?.el : undefined; r?.scrollIntoView({ block: 'center' }); }
-  /** Only the rows that say something else now are written anew: a list of a thousand stays quick while pages and files come. */
   draw(): void {
     this.o.look(); const now = this.o.now(), langs = this.o.langs(), faces = this.o.faces; if (!this.lang || !langs.some((l) => langMatch(l, this.lang!) === 2)) this.lang = (now && langs.find((l) => langMatch(l, now.lang) > 0)) ?? langs[0] ?? now?.lang ?? null; const lang = this.lang;
     const vols = this.o.rows().length ? [] : this.o.volumes(); const list = [...(vols.length ? vols : this.o.rows())].filter((r) => !lang || inLang(r, lang)); if (!up) list.reverse();
@@ -55,10 +49,7 @@ export class ChapterList {
     }
     this.fill(made, !was.size); if (had && !this.el.contains(document.activeElement)) next.get(had)?.el.querySelector<HTMLElement>('.mr-ch-open')?.focus({ preventScroll: true });
   }
-  /** Rows that do not say yet what they should: empty ones, and those that still say what they said before. */
   private left = new Set<string>(); private timer = 0; private over: HTMLElement | null = null;
-  /** The rows are written: at once those in sight (as the list opens: those round the chapter read), the others after them. However
-   *  often some change meanwhile, the rest goes on. */
   private fill(made: string[], first: boolean): void {
     const at = made.indexOf(this.o.now()?.key ?? ''), order = made.map((k, i) => [k, Math.abs(i - Math.max(0, at))] as const).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
     for (const k of order) this.left.add(k); if (first) this.write(order.slice(0, AT_ONCE)); else this.sight();
@@ -74,13 +65,11 @@ export class ChapterList {
       x.el.className = `mr-ch ${on ? 'on' : ''} ${this.o.read(x.r) && !on ? 'read' : ''}`; x.el.replaceChildren(...this.words(x.r, this.lang ?? '', on)); if (held) x.el.querySelector<HTMLElement>('.mr-ch-open')?.focus({ preventScroll: true });
     }
   }
-  /** What is in sight, and a screen before and after it, written now. */
   private sight = (): void => {
     const s = this.scroller(); if (!s || !this.left.size) return; const box = s.getBoundingClientRect(), all = [...this.rows], of = (i: number): DOMRect => all[i][1].el.getBoundingClientRect();
     let a = 0, b = all.length; while (a < b) { const m = (a + b) >> 1; if (of(m).bottom < box.top - box.height) a = m + 1; else b = m; }
     const seen: string[] = []; for (; a < all.length && of(a).top < box.bottom + box.height; a++) if (this.left.has(all[a][0])) seen.push(all[a][0]); this.write(seen);
   };
-  /** While rows are left, those that are scrolled to come first. */
   private watch(): void { const s = this.left.size ? this.scroller() : null; if (s === this.over) return; this.over?.removeEventListener('scroll', this.sight); s?.addEventListener('scroll', this.sight, { passive: true }); this.over = s; }
   private scroller(): HTMLElement | null { return this.el.closest<HTMLElement>('.sheet-body, .mr-side-body'); }
   private words(r: ChapterRow, lang: Lang, on: boolean): HTMLElement[] {
@@ -93,11 +82,8 @@ export class ChapterList {
   }
 }
 
-/* ---------- the releases of a chapter ---------- */
-export interface WaysHost { faces: ReadonlyMap<string, Face>; /** Every upload of it, by language, each once with all the extensions that have it. */ ways(): { lang: Lang; ways: Upload[] }[]; /** `file`: read from the device. */ now(): { way: Choice; sourceId?: string; lang: Lang; file?: boolean } | null; pick(c: Choice, sourceId: string): void; peek(c: Choice, sourceId: string): void; asking(): boolean }
-/** Of the same upload: they have a place in common. */
+export interface WaysHost { faces: ReadonlyMap<string, Face>; ways(): { lang: Lang; ways: Upload[] }[]; now(): { way: Choice; sourceId?: string; lang: Lang; file?: boolean } | null; pick(c: Choice, sourceId: string): void; peek(c: Choice, sourceId: string): void; asking(): boolean }
 export const sameWay = (a: Choice, b: Choice): boolean => a.releases.some((r) => r.places.some((p) => b.releases.some((x) => x.places.some((q) => q.sourceId === p.sourceId && q.url === p.url))));
-/** What a release's row says: who, its version and small tags, and the facts under them. (The question before a chapter opens has the same rows: readerAsk.ts.) */
 export const wayWords = (who: string | Node, u: Upload, list: readonly Upload[], sub: string, ...more: (Node | null)[]): HTMLElement =>
   h('span', { class: 'mr-two' }, h('span', { class: 'mr-way-name' }, h('b', { dir: 'auto' }, who), u.version && u.version > 1 ? h('small', null, `v${num(u.version)}`) : null, ...more, tagRow(tagsOf(u, list), u.lang)), h('small', null, sub || langName(u.lang)));
 export class WaysList {
@@ -113,8 +99,6 @@ export class WaysList {
       ...list.map((u) => this.card(u, now, list)), !list.length ? h('p', { class: 'mr-note' }, t(this.o.asking() ? 'mrAsking' : 'mrNoWays')) : this.o.asking() ? h('p', { class: 'mr-note mr-asks' }, h('i', { class: 'mr-spin' }), t('mrAsking')) : '');
     if (had) this.el.querySelector<HTMLElement>(`[data-at="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
   }
-  /** One upload. In one extension: a tap reads it from there. In several: the extensions under it, each to be picked; open
-   *  for the one that is read. */
   private card(u: Upload, now: ReturnType<WaysHost['now']>, list: readonly Upload[]): HTMLElement {
     const on = !!now && u.spots.some((s) => sameWay(s.choice, now.way)), one = u.spots.length === 1, face1 = (s: Spot): Face => this.o.faces.get(s.sourceId) ?? { id: s.sourceId, name: s.sourceId }, first = face1(u.spots[0]), open = !one && (this.opened.get(u.key) ?? (on || list.length === 1));
     const who = u.groups.length ? u.groups.map(iso).join(' + ') : one ? first.name : t('mwNoGroup'), m = num(u.spots.length);

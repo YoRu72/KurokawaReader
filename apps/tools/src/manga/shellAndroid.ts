@@ -1,6 +1,3 @@
-// The engine as an Android phone runs it: a process of the app of its own (native/android KtManga, KtMangaService), its
-// code a pack like the computer's. The page asks it over 127.0.0.1 as it does there (httpEngine.ts); what differs is how
-// it is started, and that a site's own page is a screen of the app over this one, with the app's words around it.
 import { ktPlugin } from '../native';
 import { APP_VERSION } from '../repo';
 import { EngineError, type PageResult } from './engine';
@@ -16,7 +13,6 @@ export function androidShell(plug = ktPlugin() as unknown as Plug): Shell {
   return {
     async open({ fetch, progress, adult }) {
       if (fetch) await pack.get(progress);
-      // (It has ended by itself over and over and is left alone: started again only when the reader asks for it.)
       const again = often && fetch;
       try { const d = await plug.mangaStart({ ua: navigator.userAgent, version: APP_VERSION, code: codeOf(APP_VERSION), adult, ...(again ? { again } : {}) }); often = false; return d; }
       catch (e) {

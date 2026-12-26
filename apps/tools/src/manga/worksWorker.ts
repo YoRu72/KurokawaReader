@@ -1,9 +1,6 @@
-// Thousands of entries sorted into works: the work itself, and the worker it runs in (built on its own as
-// assets/mangaworks.js, see scripts/build.mjs; asked by worksLater.ts).
 import type { WorkFacts } from './types';
 import { buildWorks, type HandLinks } from './works';
 
-/** By the entries' addresses (WorkFacts.at): which are one work, and which two may be. */
 export interface Grouped { groups: string[][]; maybe: [string, string][] }
 export function group(facts: readonly WorkFacts[], hand: HandLinks): Grouped {
   const out = buildWorks(facts, hand), by = new Map<string, string[]>(); for (const at of new Set(facts.map((f) => f.at))) { const k = out.of.get(at) ?? at, l = by.get(k); if (l) l.push(at); else by.set(k, [at]); }

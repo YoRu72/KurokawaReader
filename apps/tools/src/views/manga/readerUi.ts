@@ -1,5 +1,3 @@
-// What the parts of the manga reader have in common: names of chapters and languages, an extension's small picture, the
-// reader's own icons, rows of its settings.
 import { partHead } from './partUi';
 import css from '../../styles/manga-reader.css' with { type: 'text' };
 import viewerCss from '../../../../../shared/comic-ts/comic.lazy.css' with { type: 'text' };
@@ -15,16 +13,13 @@ export type Key = Parameters<typeof t>[0];
 export const isPc = (): boolean => document.documentElement.classList.contains('pc');
 export function styles(): void { if (!document.getElementById('mr-css')) document.head.append(h('style', { id: 'mr-css' }, `${viewerCss as string}\n${css as string}`)); }
 export const num = (n: number | string): string => localDigits(String(n));
-/** Kept in one piece inside a line that runs the other way. */
 export const iso = (s: string): string => `\u2068${s}\u2069`;
 export const lines = (...x: (string | false | null | undefined)[]): string => x.filter(Boolean).join(' · ');
-/** The groups of a release in one line; one that is only the extension's own name again says nothing new. */
 export const groupsLine = (groups: readonly string[], source?: string): string => groups.filter((g) => g.toLowerCase() !== source?.toLowerCase()).map(iso).join(' + ');
 export const nPages = (n: number): string => (n === 1 ? t('mrPage1') : t('mrPages', { n: num(n) }));
 export const nReleases = (n: number): string => (n === 1 ? t('mrRel1') : t('mrRels', { n: num(n) }));
 
 const names = new Map<string, string>();
-/** A language in its own words. */
 export function langName(tag: Lang): string {
   const l = langTag(tag), had = names.get(l); if (had) return had; let s = '';
   if (l === UNKNOWN) s = t('mrLangNone'); else {
@@ -33,23 +28,19 @@ export function langName(tag: Lang): string {
   }
   names.set(l, s); return s;
 }
-/** … and inside a sentence in the words of the interface: «in Spanish», «باللغة الإسبانية». */
 export function langIn(tag: Lang): string {
   const l = langTag(tag); if (l === UNKNOWN) return langName(tag);
   try { const of = new Intl.DisplayNames([getLang()], { type: 'language', languageDisplay: 'standard', fallback: 'none' } as Intl.DisplayNamesOptions); return (/^zh-|^pt-BR$|^es-419$/.test(l) ? of.of(l) : '') || of.of(l.split('-')[0]) || langName(tag); } catch { return langName(tag); }
 }
-/** … in a line of facts; one nobody gave is not worth a word there. */
 export const langFact = (l: Lang): string => (langTag(l) === UNKNOWN ? '' : iso(langName(l)));
 export const bdiLang = (l: Lang): HTMLElement => h('bdi', { lang: langTag(l) }, langName(l));
 export const uiLang = (): string => getLang();
 
-/** «Chapter 12», «Volume 3», or its name when it has no number. */
 export function chapterHead(r: Pick<ChapterRow, 'key' | 'number' | 'part' | 'volume' | 'title' | 'piece'>): string {
   const own = partHead(r); if (own) return own;
   if (r.key.startsWith('vol:')) return t('mrVolume', { n: num(r.volume ?? r.key.slice(4)) }); if (r.number === null) return r.title ?? t('mrExtra');
   return t('mrChapter', { n: num(r.number) }) + (r.part ? ` (${num(r.part)})` : '');
 }
-/** «12. Its name». */
 export function chapterName(r: Pick<ChapterRow, 'key' | 'number' | 'part' | 'volume' | 'title'>): string {
   if (!r.title || r.number === null || r.key.startsWith('vol:')) return r.title && r.key.startsWith('vol:') ? `${chapterHead(r)} · ${iso(r.title)}` : chapterHead(r); return `${num(r.number)}${r.part ? ` (${num(r.part)})` : ''}. ${iso(r.title)}`;
 }
@@ -61,7 +52,6 @@ export function face(s: ({ name: string } & Iconed) | undefined, cls = ''): HTML
   return withIcon(el, s);
 }
 
-/* ---------- icons the app's table does not have ---------- */
 const OWN: Record<string, string> = {
   m1: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 12h7M12.8 9.2l2.8 2.8-2.8 2.8"/>', m2: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M15.5 12h-7M11.2 9.2 8.4 12l2.8 2.8"/>',
   m3: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M12 8v8M9.2 13.2 12 16l2.8-2.8"/>', m4: '<path d="M7 2v20M17 2v20M7 8h10M7 15h10"/>', m5: '<path d="M7 2v5.5h10V2M7 22v-5.5h10V22"/><rect x="7" y="10" width="10" height="4" rx=".5"/>',
@@ -74,12 +64,10 @@ export function glyph(name: string): SVGElement | HTMLElement {
   const d = OWN[name]; if (!d) return icon(name) as unknown as HTMLElement; const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'icon' })) s.setAttribute(k, v); s.innerHTML = d; return s;
 }
-/** (Written again, the same words would be laid out again.) */
 export const setText = (e: HTMLElement, s: string): void => { if (e.textContent !== s) e.textContent = s; };
 export function setGlyph(b: HTMLElement, name: string): void { if (b.dataset.g === name) return; b.dataset.g = name; b.querySelector('svg')?.replaceWith(glyph(name)); }
 export function btn(name: string, label: string, run: (e: MouseEvent) => void, cls = ''): HTMLButtonElement { return h('button', { type: 'button', class: `icon-btn ${cls}`, 'aria-label': label, title: label, 'data-g': name, onclick: run }, glyph(name)) as HTMLButtonElement; }
 
-/* ---------- rows ---------- */
 export function switchRow(label: string, note: string | null, on: boolean, set: (on: boolean) => void): HTMLElement {
   return h('label', { class: 'mr-row switch-row' }, h('span', { class: 'mr-two' }, h('span', null, label), note ? h('small', null, note) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 }
@@ -87,14 +75,11 @@ export function pickRow<T extends string>(label: string, options: [T, string][],
   const now = h('span', { class: 'mr-now' }, options.find((o) => o[0] === value)?.[1] ?? '');
   return h('button', { type: 'button', class: 'mr-row', 'data-icon': 'chevronRight', onclick: (e: Event) => { pickSheet(label, options, value, (v) => { value = v; now.textContent = options.find((o) => o[0] === v)?.[1] ?? ''; set(v); }, t('close'), isPc() ? e : undefined); darkSheets(); } }, h('span', { class: 'mr-two' }, label), now, icon('chevronRight'));
 }
-/** (The reader is dark in the light theme too, its sheets with it.) */
 export function darkSheets(): void { document.querySelectorAll('.sheet').forEach((s) => s.classList.add('mr-dark')); }
 export function slideRow(o: Parameters<typeof valueSlider>[0]): HTMLElement { return h('div', { class: 'mr-row mr-slide' }, valueSlider(o).el); }
-/** Every option of a kind, under its name. */
 export const more = (label: string, open: boolean, ...rows: (HTMLElement | null)[]): HTMLElement => h('details', { class: 'mr-more', open }, h('summary', null, h('span', null, label), icon('chevronDown')), h('div', { class: 'mr-more-in' }, ...rows.filter((x): x is HTMLElement => !!x)));
 export const headline = (s: string): HTMLElement => h('h4', { class: 'mr-h' }, s);
 
-/** A state in the middle of the screen: what it is, what can be done. */
 export const block = (ic: string | null, title: string | Node, note: string | Node | null, ...acts: (HTMLElement | null | false)[]): HTMLElement =>
   h('div', { class: 'mr-say' }, ic ? h('span', { class: 'mr-glyph' }, glyph(ic)) : null, h('p', { class: 'mr-say-main', dir: 'auto' }, title), note ? h('p', { class: 'mr-say-note', dir: 'auto' }, note) : null, acts.some(Boolean) ? h('div', { class: 'mr-acts' }, ...acts.filter((x): x is HTMLElement => !!x)) : null);
 export const action = (label: string, run: () => void, cls = 'tonal', ic?: string): HTMLElement => h('button', { type: 'button', class: `btn ${cls}`, onclick: run }, ic ? glyph(ic) : null, h('span', null, label));

@@ -1,7 +1,3 @@
-// What was read, by day, each manga once: its last chapter, the page it stopped on, the time, and the extension it was
-// read from. A row goes on reading exactly there, or with the next chapter once that one was finished; its cover opens
-// the manga. One chapter, a whole manga or everything can be taken away, and brought back. A manga read under two names
-// in two extensions is one row (manga/historyRows.ts). While private reading is on, the page says that nothing is added.
 import { t, localDigits } from '../../i18n';
 import { allHistory, clearHistory, resumeAt } from '../../manga/history';
 import { forgetLast, forgetRow, historyLines, joinRecords, type HistDay, type HistLine, type HistRecord } from '../../manga/historyRows';
@@ -22,7 +18,6 @@ import { openWork } from './work';
 export const HISTORY = '/manga/history';
 const nManga = count('mgdManga1', 'mgdMangaN');
 const oneShot = (x: HistLine): boolean => x.work.format === 'oneshot';
-/** What its button does, as a picture: goes on, goes to the next chapter, starts again. */
 const does = (x: HistLine): string => (!ended(x) ? 'play' : oneShot(x) ? 'refresh' : 'stepFwd');
 const ended = (x: HistLine): boolean => 'after' in resumeAt(x.last);
 
@@ -38,13 +33,11 @@ export function render(host: HTMLElement): () => void {
   });
   box.append(list.el); main.append(note, said, box); p.body.append(main, side); box.prepend(waiting(6));
 
-  /* ---- a row ---- */
   function words(x: HistLine): (string | HTMLElement)[] {
     const c = x.last, name = chapterName(c, x.work), end = ended(x); const at = h('time', { datetime: new Date(x.at).toISOString() }, clock(x.at));
     const place = end || c.of <= 0 && !c.p ? '' : pc && c.of > 0 ? t('mgdPageOf', { n: localDigits(c.p + 1), m: localDigits(c.of) }) : t('mgdPage', { n: localDigits(c.p + 1) });
     return [end ? t('mgdDone', { c: name }) : name, ...(place ? [' · ', place] : []), ' · ', at];
   }
-  // (A one-shot read to its end has nothing to go on with: its row opens its page, and reading it again is in its menu.)
   function row(x: HistLine): HTMLElement {
     const c = x.last, end = ended(x), wait = busy === x.key, over = end && oneShot(x), go = t(over ? 'mgdOpen' : end ? 'mgdGoNext' : 'mgdGoOn'), sign = over ? 'library' : does(x);
     const pic = h('button', { type: 'button', class: 'mgd-pic', 'aria-label': t('mgdOpenNamed', { name: iso(x.title) }), title: pc ? t('mgdOpen') : null, onclick: () => openWork(x.key, x.work) }, cover(x.work, x.title, x.keys));
@@ -56,22 +49,17 @@ export function render(host: HTMLElement): () => void {
     onLongPress(el, (e) => rowMenu(x, e)); return el;
   }
 
-  /* ---- going on ---- */
   async function goOn(x: HistLine): Promise<void> {
-    // (Tapped twice it opens once; another manga tapped meanwhile is what he wants now.)
     if (asking?.key === x.key) return; asking?.stop(); const r = resumeAt(x.last), open = (chapter: string, o: { release?: string; page?: number } = {}): void => openReader({ work: x.key, chapter, ...o });
     if ('open' in r) { open(r.open, { release: r.releaseId, page: r.page }); return; } if (oneShot(x)) { open(r.after, { release: r.releaseId }); return; }
-    // (Known chapters answer at once; the extension is asked only when they do not.)
     let next: string | null | undefined, on = true; const ctl = new AbortController(), timer = setTimeout(() => { busy = x.key; list.paint(); }, 150), late = setTimeout(() => ctl.abort(), 15_000);
     const mine = (asking = { key: x.key, stop: () => { on = false; if (asking === mine) asking = null; clearTimeout(timer); clearTimeout(late); ctl.abort(); if (busy === x.key) { busy = ''; if (!gone) list.paint(); } } });
     next = await Promise.race([chapterAfter(x, { engine: mangaEngine(), signal: ctl.signal }).catch(() => undefined), new Promise<undefined>((ok) => ctl.signal.addEventListener('abort', () => ok(undefined)))]);
     if (!on) return; mine.stop(); if (gone || !p.el.isConnected) return; if (next) { open(next); return; }
-    // (Not known: the reader is opened at the end of the chapter that was finished, where it finds what follows itself.)
     if (next === undefined) { open(r.after, { release: r.releaseId, page: x.last.p }); return; }
     toast(t('mgdLatest', { c: chapterName(x.last, x.work) }), 'info', 5000, { label: t('mgdOpen'), run: () => openWork(x.key, x.work) });
   }
 
-  /* ---- menus ---- */
   function rowMenu(x: HistLine, e: Event): void {
     const others = new Set(x.work.sourceRefs.filter((r) => !r.adult || sourceName(r.sourceId)).map((r) => r.sourceId)); others.delete(x.last.r.split('|', 1)[0]); const end = ended(x);
     const top = h('div', { class: 'mgd-row still' }, h('span', { class: 'mgd-pic' }, cover(x.work, x.title, x.keys)), h('span', { class: 'mgd-text' }, h('b', { class: 'mgd-title', dir: 'auto' }, x.title), h('span', { class: 'mgd-line' }, ...words(x)), from(x.last.r, x.last.l)));
@@ -92,7 +80,6 @@ export function render(host: HTMLElement): () => void {
     ], pc ? e : undefined);
   }
 
-  /* ---- taken away, and back ---- */
   async function away(label: string, take: () => Promise<() => Promise<void>>, ms?: number): Promise<void> {
     let undo: (() => Promise<void>) | null = null; const act = async (): Promise<void> => { undo = await take(); await load(true); };
     try { await act(); } catch { toast(t('mgdNotRemoved'), 'error', 4000); return; } offerUndo(label, async () => { await undo?.(); await load(true); }, act, { scope: HISTORY, ...(ms ? { ms } : {}) });
@@ -100,7 +87,6 @@ export function render(host: HTMLElement): () => void {
   const forget = (x: HistLine, whole: boolean): Promise<void> => away(whole ? t('mgdGone', { name: iso(x.title) }) : t('mgdGoneCh', { name: iso(x.title), c: chapterName(x.last, x.work) }), () => (whole ? forgetRow(x) : forgetLast(x)));
   const clear = (): Promise<void> => away(t('mgdCleared'), () => clearHistory(), 12_000);
 
-  /* ---- the page ---- */
   function drawNote(): void { const on = getSettings().incognito === true; note.hidden = !on; note.replaceChildren(...(on ? [icon('eyeOff'), h('span', { class: 'grow' }, t('mgdPrivateOn')), button(t('mgdTurnOff'), () => { updateSettings({ incognito: false }); drawNote(); }, { cls: 'text' })] : [])); }
   function markMonth(i: number): void { if (!pc || side.hidden) return; const at = months.filter((m) => m.day <= i).length - 1; side.querySelectorAll('button').forEach((b, k) => { if (k === at) { if (b.getAttribute('aria-current') !== 'true') { b.setAttribute('aria-current', 'true'); if (side.scrollHeight > side.clientHeight) b.scrollIntoView({ block: 'nearest' }); } } else b.removeAttribute('aria-current'); }); }
   function drawMonths(): void {

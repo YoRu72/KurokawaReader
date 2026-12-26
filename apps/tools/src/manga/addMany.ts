@@ -1,5 +1,3 @@
-// Chapters of many works put in the downloads at once: the next one of each, the next few, or everything left to read.
-// Each work's few best sources are asked for their lists (the ones a check for new chapters asks), a few works at a time.
 import { infosFor } from './adopt';
 import { buildChapters, oneshot, type SourceList } from './chapters';
 import { few } from './partFind';
@@ -13,14 +11,12 @@ import type { ChapterRow, LibraryEntry } from './types';
 import { engineReady, sourcesHere } from './updateRun';
 import { pickSources } from './updates';
 
-export interface Queued { chapters: number; works: number; /** Works none of whose sources could be asked, or answered. */ failed: LibraryEntry[] }
+export interface Queued { chapters: number; works: number; failed: LibraryEntry[] }
 export interface QueueDeps { engine?: Pick<MangaEngine, 'chapters'>; sources?: readonly EngineSource[]; add?: (jobs: MangaJob[]) => Promise<void>; title?: (e: LibraryEntry) => string; signal?: AbortSignal; on?: (done: number, of: number) => void }
-/** The chapters still to read, from the furthest one read on (none read: from the first), in order. */
 export function toRead(rows: readonly ChapterRow[], e: Pick<LibraryEntry, 'readKeys'>, most: number, langs: readonly string[]): ChapterRow[] {
   const marks = marksIn(e.readKeys); const list = [...rows].filter((r) => r.releases.some((x) => readsIn([x.lang], undefined) && (!langs.length || langs.some((l) => readsIn([x.lang], l)))) || !!r.parts?.length).sort((a, b) => a.order - b.order);
   let from = 0; list.forEach((r, i) => { if (marks.isRead(r)) from = i + 1; }); const next = (most ? list.slice(from) : list).filter((r) => !marks.isRead(r)); return most ? next.slice(0, most) : next;
 }
-/** `most`: how many of each work; 0: everything not read. */
 export async function queueMany(entries: readonly LibraryEntry[], most: number, d: QueueDeps = {}): Promise<Queued> {
   const engine = d.engine ?? await engineReady(), sources = new Map((d.sources ?? await sourcesHere()).map((s) => [s.id, s])), infos = await infosFor(entries); const out: Queued = { chapters: 0, works: 0, failed: [] }; const left = [...entries]; let done = 0; const prefs = mangaPrefs();
   const one = async (e: LibraryEntry): Promise<void> => {

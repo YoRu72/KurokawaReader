@@ -1,6 +1,3 @@
-// All spellings of one name, each with the reason why it is one of them; «Not the same» for one that is somebody else's,
-// and «Same as another name» for one that nobody could know belongs here. What the reader says is above every other proof
-// (nameBook.ts), and can be taken back: at once, and whenever this sheet is opened again.
 import css from '../../styles/manga-names.css' with { type: 'text' };
 import { t } from '../../i18n';
 import { debounce, h, icon, openSheet } from '../../ui/dom';
@@ -17,21 +14,15 @@ export function nameStyles(): void { if (!document.getElementById('mnm-css')) do
 export const nWorks = (n: number): string => (n === 1 ? t('mnmWork1') : t('mlWorkN', { n: num(n) })), nSources = (n: number): string => (n === 1 ? t('mnmSource1') : t('mnmSourceN', { n: num(n) }));
 export const KIND_OF: Record<NameSort, NameKind | null> = { person: 'people', circle: 'people', group: 'groups', magazine: 'magazines', publisher: 'magazines', parody: null, character: null };
 export const face = (name: string): HTMLElement => h('span', { class: 'mnm-face', 'aria-hidden': 'true' }, initials(name));
-/** What stands beside a name: its other spellings, those in another script first — they say the most. */
 export function besides([name, ...rest]: readonly string[]): string[] { const own = scriptOf(name); return [...rest.filter((x) => scriptOf(x) !== own), ...rest.filter((x) => scriptOf(x) === own)]; }
-/** Which way a name is written: one too long for its line is cut at its end, whatever the app's direction. */
 export const dirOf = (s: string): 'rtl' | 'ltr' => (/^\P{L}*[\u0590-\u08ff\ufb1d-\ufefc]/u.test(s) ? 'rtl' : 'ltr');
-/** A name's text finds it, unless two bear it: then its key does. */
 const ref = (n: BookName): string => (nameOf(n.sort, n.name)?.key === n.key ? n.name : n.key);
-/** Who is meant: a catalogue's person by their key, as two may bear one name; else the name itself. */
 const meant = (sort: NameSort, name: string, key?: string): BookName | null => { const n = key && /^(?:al|md):/.test(key) ? nameByKey(key) : null; return n?.sort === sort ? n : nameOf(sort, name); };
 
 const sorted = (s: string): string => s.toLowerCase().split(/[\s,]+/).filter(Boolean).sort().join(' ');
-/** Why it is taken for the same, in a few words. (`by`: what finds the name shown, when that is not its text.) */
 export function reason(sort: NameSort, shown: string, other: string, by = shown): string {
   if (shown === other) return t('mnmShown'); const w = why(by, other, sort); switch (w?.by) {
     case 'spelling': return t(sorted(shown) === sorted(other) ? 'mnmOrder' : 'mnmWriting'); case 'catalogue': return w.detail ? t('mnmOn', { name: w.detail }) : t('mnmAlias'); case 'together': return w.detail ? t('mnmWithAt', { name: iso(w.detail) }) : t('mnmWith');
-    // (How many are not said while some of them may be works that are not shown.)
     case 'works': return w.detail && adultOn() ? t('mnmCommonN', { n: num(Number(w.detail)) }) : t('mnmCommon'); case 'you': return t('mnmYou'); default: return '';
   }
 }
@@ -53,10 +44,8 @@ export function spellingSheet(sort: NameSort, name: string, key?: string): void 
   let open = false; void openBook().then(() => { open = true; draw(); });
 }
 
-/** Says that two are one name, with a way back. */
 function join(sort: NameSort, name: string, other: string, shown: string, label: string): void { sameByHand(name, other, sort); offerUndo(t('mnmJoined', { a: iso(shown), b: iso(label) }), () => undoByHand(name, other, sort)); }
 
-/** «Same as another name»: which one, found in the book as it is typed, then in the catalogues; or as it is typed. */
 export function sameSheet(sort: NameSort, name: string, key?: string): void {
   nameStyles(); let ask: AbortController | null = null, more: NameHit[] = [], had = ''; const off = onBook(() => draw()); const s = openSheet(t('mnmSame'), t('close'), { stack: true, onClose: () => { ask?.abort(); off(); } }); s.el.classList.add('mnm-sheet', 'mnm-pick');
   const x = h('button', { type: 'button', class: 'mnm-x', 'aria-label': t('clearField'), title: t('clearField'), hidden: true, onclick: () => { input.value = ''; typed(); input.focus(); } }, icon('close'));

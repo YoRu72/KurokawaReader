@@ -1,5 +1,3 @@
-// The bell of one manga: what he is told of its new chapters (manga/bell.ts). A few rows, one of them chosen, under the
-// bell of its page and in its menus; the button there says which.
 import { t } from '../../i18n';
 import { bellOf, setBell, type Bell } from '../../manga/bell';
 import type { WorkInfo } from '../../manga/known';
@@ -12,19 +10,14 @@ import { h, icon, openSheet } from '../../ui/dom';
 import { noticeStyle } from '../noticeStyle';
 import { isPc, langHere } from './workUi';
 
-/** The language a manga of the library is told in by itself. */
 const langOf = (w: Work, i: WorkInfo): Lang => libraryEntry(w)?.lang ?? i.lang ?? readingLangs()[0] ?? 'en';
 const many = (): boolean => readingLangs().length > 1;
-/** (With one language to read there is one choice less: «all» and «its own» are the same.) */
 const shown = (i: WorkInfo): Bell => { const b = bellOf(i); return b === 'all' && !many() ? 'lang' : b; };
-/** One word for its button: «On», «All», «Official», «Off» (the name of a language there read as a choice of language). */
 export function bellName(i: WorkInfo): string { const b = shown(i); return t(b === 'none' ? 'mbNone' : b === 'official' ? 'mbOfficial' : b === 'all' ? 'mbAll' : 'mbOn'); }
-/** … and in whole words: «Only in Arabic». */
 export function bellSaid(w: Work, i: WorkInfo): string { const b = shown(i); return b === 'none' ? t('mbNoneLong') : b === 'official' ? t('mbOfficialLong') : b === 'all' ? t('mbAllLong') : many() ? t('mbLangIn', { lang: langHere(langOf(w, i)) }) : t('mbLangOne'); }
 export const bellOn = (i: WorkInfo): boolean => bellOf(i) !== 'none';
 
 export function bellSheet(w: Work, title: string, i: WorkInfo, done: (i: WorkInfo) => void, at?: Event): void {
-  // (On a computer from the button's near edge, over the page, not back over the menu at the side.)
   const b = at && at.type !== 'contextmenu' ? (at.currentTarget as HTMLElement | null)?.getBoundingClientRect() : undefined, spot = b ? { x: document.documentElement.dir === 'rtl' ? b.right : b.left, y: b.bottom + 6 } : at;
   noticeStyle(); const sh = openSheet(t('mbTitle'), t('close'), { ...(isPc() && spot ? { at: spot } : {}), stack: !!document.querySelector('.sheet') }); sh.el.classList.add('mw-sheet', 'mb-sheet', 'p12-solid'); sh.el.querySelector('.sheet-head h3')?.append(h('small', { dir: 'auto' }, title));
   const names = readingLangs().map(langHere), now = shown(i); const rows: [Bell, string, string, string | null][] = [
@@ -38,5 +31,4 @@ export function bellSheet(w: Work, title: string, i: WorkInfo, done: (i: WorkInf
     icon(ic), h('span', { class: 'grow mw-two' }, h('span', null, label), sub ? h('small', null, sub) : null), h('span', { class: 'mb-dot', 'aria-hidden': 'true' })))), off);
 }
 const allOn = (): boolean => updatePrefs.get().notify && !notePrefs().off.includes('chapters');
-/** Its line in a menu: what is chosen stands at its end. */
 export const bellItem = (w: Work, title: string, i: WorkInfo, done: (i: WorkInfo) => void): { icon: string; label: string; note: string; run: () => void } => ({ icon: bellOn(i) ? 'bell' : 'bellOff', label: t('mbItem'), note: bellSaid(w, i), run: () => bellSheet(w, title, i, done) });

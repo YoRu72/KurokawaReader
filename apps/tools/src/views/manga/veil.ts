@@ -1,6 +1,3 @@
-// The veil over a work's pictures while nobody has said that it is not for adults (policy.ts coverOf): they are blurred, and
-// the veil is lifted where they stand as soon as somebody has. Pictures of a work that turns out to be for adults go at
-// once; the list that shows it drops the row when it is drawn again. Also the reader's own word on a work, for its menus.
 import { t } from '../../i18n';
 import { adultOn, coverOf, onPolicyChange, type Asked, type Place } from '../../manga/policy';
 import { forWhom, mark, markOf, onRated } from '../../manga/rating';
@@ -14,13 +11,11 @@ const CSS = `[data-veil='blur'] img { filter: blur(var(--veil, 16px)) !important
 let on = false;
 const set = (el: Veiled): 'show' | 'blur' | 'none' => { const { w, place } = el.__of!, how = coverOf(w, place); el.dataset.veil = how; return how; };
 const again = (): void => { for (const el of document.querySelectorAll<Veiled>('[data-veil]')) if (el.__of) set(el); };
-/** Put over whatever holds a work's pictures; it answers how they stand now («none»: nothing is to be fetched). */
 export function veil(el: HTMLElement, w: Asked, place: Place = 'library'): 'show' | 'blur' | 'none' {
   if (!on) { on = true; document.head.append(h('style', { id: 'veil-css' }, CSS)); onRated(again); onPolicyChange(again); }
   (el as Veiled).__of = { w, place }; return set(el as Veiled);
 }
 
-/** «For adults», «not for adults»: only while works for adults are switched on, so that nothing leaves without a way back. */
 export function ageActs(w: Asked): { id: string; icon: string; label: string; run: () => void }[] {
   if (!adultOn()) return []; const was = markOf(w), now = forWhom(w);
   const to = (how: 'adult' | 'plain') => (): void => { mark(w, how); offerUndo(t(how === 'adult' ? 'mgsIsAdult' : 'mgsIsPlain'), () => mark(w, was), () => mark(w, how)); };

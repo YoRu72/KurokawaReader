@@ -1,6 +1,3 @@
-// The two sheets of tracking by hand beside the entry itself (workSheets.ts trackSheet): which entry of AniList a manga is —
-// the one found for it, or another he looks for —, and his whole list brought into the library, looked at first. AniList
-// is asked for the works without the account; his list is read when the second one is opened, and at no other time.
 import { t } from '../../i18n';
 import { AL_STATUSES, type AlStatus } from '../../anilist';
 import { h, icon, iconButton, toast } from '../../ui/dom';
@@ -19,11 +16,10 @@ interface Found { id: number; w: Work; x: AlMangaItem }
 const found = (l: readonly AlMangaItem[]): Found[] => l.flatMap((x) => { const w = new WorkPool().add(x.facts).get(x.facts.at); return w ? [{ id: x.id, w, x }] : []; });
 const wait = (): HTMLElement => h('div', { class: 'mw-picks-wait', role: 'status', 'aria-label': t('loading') }, h('span', { class: 'spinner' }));
 
-/* ---------- which entry it is ---------- */
 export function pickSheet(o: LibraryAsk): void {
   styles(); const stop = new AbortController(), names = new Set(o.work.titles.map((x) => normTitle(x.text))); const latin = o.work.titles.find((x) => /^[\x20-\x7e\u2018\u2019]+$/.test(x.text))?.text ?? o.title; let chosen = trackedId(o.work) ?? o.work.ids.al, list: Found[] | null = null, failed = false, turn = 0;
   const sh = sheet(t('mwPick'), o.title, { onClose: () => stop.abort() }), rows = h('div', { class: 'mw-picks', role: 'radiogroup', 'aria-label': t('mwPick') });
-  const input = h('input', { type: 'search', class: 'input', dir: 'auto', /* (AniList hardly knows the Arabic names the page may show.) */ value: latin, 'aria-label': t('mwPickFind'), placeholder: t('mwPickFind'), enterkeyhint: 'search', autocomplete: 'off' }) as HTMLInputElement;
+  const input = h('input', { type: 'search', class: 'input', dir: 'auto', value: latin, 'aria-label': t('mwPickFind'), placeholder: t('mwPickFind'), enterkeyhint: 'search', autocomplete: 'off' }) as HTMLInputElement;
   const go = h('button', { type: 'button', class: 'btn primary mw-wide', 'data-act': 'pick', onclick: () => { const x = list?.find((y) => y.id === chosen); if (!x) return; track(o.work, x.id, aboutOf(x.x.facts, titleOf(x.w))); o.changed(); trackSheet(o); } }, icon('check'), t('mwTrack')) as HTMLButtonElement;
   const draw = (): void => {
     go.disabled = !list?.some((x) => x.id === chosen);
@@ -35,7 +31,6 @@ export function pickSheet(o: LibraryAsk): void {
     const n = ++turn, q = input.value.trim(), net = { signal: stop.signal }; list = null; failed = false; draw();
     try {
       const [own, more] = await Promise.all([chosen ? mangaByIds([chosen], net) : [], q ? searchManga({ q, adult: true, perPage: 20 }, net).then((x) => x.items) : []]); if (n !== turn || stop.signal.aborted) return;
-      // (What the page of this very manga is may be named here too; of the others, what may be shown.)
       const l = [...visible(own, 'library', (x) => x.facts), ...visible(more, 'browse', (x) => x.facts)]; list = found(l.filter((x, i) => l.findIndex((y) => y.id === x.id) === i));
       chosen ??= list.find((x) => x.w.titles.some((y) => names.has(normTitle(y.text))))?.id;
     } catch { if (n !== turn || stop.signal.aborted) return; list = []; failed = true; } draw();
@@ -43,7 +38,6 @@ export function pickSheet(o: LibraryAsk): void {
   sh.body.append(h('form', { class: 'mw-newcat mw-pick-find', role: 'search', onsubmit: (e: Event) => { e.preventDefault(); input.blur(); void look(); } }, input, iconButton('search', t('search'), () => { input.blur(); void look(); })), rows); sh.actions.append(go); void look();
 }
 
-/* ---------- his whole list ---------- */
 const SHOWN = 24;
 export function listSheet(): void {
   styles(); const stop = new AbortController(); let got: ListLook | null = null, all: Found[] = [], read = false, failed = false, busy = false; const out = new Set<AlStatus>();
@@ -51,7 +45,6 @@ export function listSheet(): void {
   const taken = (): Found[] => all.filter((x) => x.x.entry && !out.has(x.x.entry.status)), isNew = (x: Found): boolean => !got!.held.has(x.id);
   const bring = (): void => {
     if (busy) return; busy = true; draw();
-    // (One write, but of the whole library: the button has said so before it begins.)
     window.setTimeout(() => {
       const r = bringList(taken().map((x) => x.x), { read, held: got!.held }); busy = false; if (!r) { draw(); toast(t('mbkRoom'), 'error', 5000); return; }
       sh.close(); window.dispatchEvent(new Event('kt-manga-brought')); offerUndo(r.n ? t('mgsAlDone', { n: num(r.n) }) : t('mwDidRead', { n: num(r.read) }), r.undo);

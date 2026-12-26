@@ -1,7 +1,3 @@
-// The short list under the search field (manga/typeAhead.ts says what stands in it): the search itself first, then his
-// works with their covers, his last searches, tags, people and extensions. A finger, the wheel or the arrow keys on it say
-// that he is choosing from it: then it stays until he does, or types on. Its covers are the copies on the device; where
-// there is none the plate of the work's colour stands.
 import { getLang, t } from '../../i18n';
 import { h, icon } from '../../ui/dom';
 import { coverBlob } from '../../manga/coverOf';
@@ -16,10 +12,9 @@ import { art, facts, iso, kindOf, num, titleOf } from './ui';
 import { openWork } from './work';
 
 export interface AheadList { el: HTMLElement; show(text: string, rows: readonly Ahead[]): void; hide(): void; stop(): void }
-export interface AheadActs { input: HTMLInputElement; /** The search as it is typed. */ run(): void; use(q: MangaQuery): void; tag(id: string): void; source(ids: string[]): void; /** He is choosing from it. */ held(): void }
+export interface AheadActs { input: HTMLInputElement; run(): void; use(q: MangaQuery): void; tag(id: string): void; source(ids: string[]): void; held(): void }
 export function aheadList(o: AheadActs): AheadList {
   const el = h('div', { class: 'mgs-ahead', role: 'group', 'aria-label': t('search'), hidden: true }), had = new Map<string, HTMLElement>(), urls: string[] = []; let gone = false;
-  /** The copy that is here, and only where it may be seen as it is. */
   const pic = (w: Work, lib: boolean): HTMLElement => {
     const box = art(undefined, w.key, 'mgs-ah-art'); void (async () => {
       const any = await coverBlob({ key: w.key, work: w, lib }, 'notify'), b = (any && (await chosenHere(w))) || any; if (!b || gone) return;
@@ -36,7 +31,6 @@ export function aheadList(o: AheadActs): AheadList {
   };
   const keyOf = (x: Ahead): string => `${getLang()} ${x.kind} ${x.kind === 'work' ? `${x.work.key} ${x.by} ${Number(x.lib)}` : x.kind === 'tag' ? `${x.id} ${x.by ?? ''}` : x.kind === 'person' ? `${x.key ?? ''} ${x.name} ${x.other ?? ''}` : x.kind === 'source' ? x.ids.join() : x.label}`;
   const rows = (): HTMLElement[] => [...el.querySelectorAll<HTMLElement>('.mgs-ah')], step = (e: KeyboardEvent, i: number): void => { e.preventDefault(); o.held(); const l = rows(); if (i < 0) o.input.focus(); else l[Math.min(i, l.length - 1)]?.focus(); };
-  // (The field keeps the focus, and a phone its keyboard, while he taps here.)
   el.addEventListener('mousedown', (e) => e.preventDefault()); for (const k of ['pointerdown', 'wheel']) el.addEventListener(k, () => o.held(), { passive: true });
   el.addEventListener('keydown', (e) => { const i = rows().indexOf(document.activeElement as HTMLElement); if (e.key === 'ArrowDown') step(e, i + 1); else if (e.key === 'ArrowUp') step(e, i - 1); else if (e.key === 'Escape') { e.stopPropagation(); step(e, -1); } });
   const down = (e: KeyboardEvent): void => { if (e.key === 'ArrowDown' && !el.hidden && !e.isComposing) step(e, 0); }; o.input.addEventListener('keydown', down);
