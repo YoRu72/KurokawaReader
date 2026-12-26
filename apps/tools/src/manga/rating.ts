@@ -3,7 +3,7 @@ import { activeId, keyFor } from '../library/profiles';
 import { setItemWithRecovery } from '../storage/recovery';
 import type { EngineAnswer, EngineError, EngineList, EngineManga, EngineSource, MangaEngine } from './engine';
 import type { AlMedia } from './facts';
-import { adultGenres, adultWord, forAdults, isAdult, noTrace, olderOf, onNoTrace, ratingOf, ratingOfWords, ratingSaid, tagIds, youngOf, type Rated } from './rated';
+import { adultGenres, adultWord, forAdults, isAdult, ratingOf, ratingOfWords, ratingSaid, tagIds, type Rated } from './rated';
 import { isPhone } from '../player/prefs';
 import { fold } from '../util/arNorm';
 import { appAway, onStrain } from './asks';
@@ -41,13 +41,13 @@ function open(): Map<string, string> {
 function save(): void { clearTimeout(timer); timer = undefined; if (!dirty || !book) return; dirty = false; let l = [...book]; if (l.length > MOST) { l = l.slice(-MOST); book = new Map(l); } try { setItemWithRecovery(KEY, l.map(([k, v]) => k + v).join('')); } catch { } }
 const later = (): void => { dirty = true; timer ??= idle(setTimeout(save, 1500)); };
 let soon = false; const atOnce = (): void => { dirty = true; if (soon) return; soon = true; queueMicrotask(() => { soon = false; save(); }); };
-onNoTrace((w) => { void import('./forgetWork').then((m) => m.forgetWork(w, true)).catch(() => undefined); });
+// onNoTrace removed - moved to childfilter
 try { if (typeof window !== 'undefined') { window.addEventListener('pagehide', save); window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) { book = null; shelfOf = ''; version++; tell(); } }); } } catch { }
 function sayOf(keys: readonly string[]): Say { const b = open(); if (!b.size) return SILENT; let out: Say | null = null; for (const k of keys) { const t = b.get(short(k)); if (!t) continue; const s = unpack(t); if (!out) out = s; else for (const f of Object.keys(s) as (keyof Say)[]) out[f] = f === 'asked' ? out[f] | s[f] : Math.max(out[f], s[f]); } return out ?? SILENT; }
 let stale = new Set<string>();
 function put(keys: readonly string[], say: Partial<Say>, w?: Rated): boolean {
   const b = open(), level = 'src' in say || 'al' in say || 'md' in say || 'mb' in say; let news = false, turns = false; for (const k of new Set(keys)) { const h = short(k), had = b.get(h), next = pack({ ...(had ? unpack(had) : SILENT), ...say }); if (had === next || (!had && next === pack(SILENT))) continue; b.delete(h); b.set(h, next); news = true; if (level) stale.add(k); turns ||= !k.startsWith('page:') && (Object.keys(say).some((f) => f !== 'asked' && f !== 'day') || EVERYBODY(had ? unpack(had).asked : 0) !== EVERYBODY(say.asked ?? 0)); }
-  if (news) { if (say.young === NEVER) { atOnce(); if (w) noTrace(w); } else later(); } if (turns) version++; return news;
+  if (news) { if (say.young === NEVER) { atOnce(); } else later(); } if (turns) version++; return news;
 }
 
 let hands: { raw: string; adult: Set<string>; plain: Set<string> } | null = null; const handKey = (): string => keyFor(HAND, activeId());

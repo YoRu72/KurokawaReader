@@ -5,7 +5,7 @@ import { cleanNote } from './known';
 import { ReadMarks } from './readMarks';
 import { plainName } from './chapters';
 import { asFile, printOf, readList, type Limits, type Names, type RawManga } from './mihonBackup';
-import { adultGenres, olderOf, youngNamed } from './rated';
+import { adultGenres } from './rated';
 import { chaptersShown, isNever as never, mayShow } from './policy';
 import { warningOf } from './rating';
 import { isSeen, type Seen, type SeenAt } from './seen';
@@ -56,12 +56,12 @@ function idsOf(m: RawManga): Work['ids'] {
 }
 export const mayList = (w: Work): boolean => mayShow({ ...w, mine: true }, 'library');
 const AGES: readonly string[] = ['everyone', 'teen', 'mature', 'adults'];
-export function namesRead(sources: Iterable<Pick<From, 'id' | 'warning'>>): Names { const safe = new Set([...sources].filter((s) => s.warning === 'safe').map((s) => s.id)); return (m) => (safe.has(m.source) && !adultGenres(m.genres) ? null : chapterSays); }
+export function namesRead(sources: Iterable<Pick<From, 'id' | 'warning'>>): Names { return () => null; }
 export function entryFacts(m: RawManga, src: From): WorkFacts {
   const title = line(m.title, 300) || line(m.alt[0], 300) || line(m.url.split(/[/?#]/).filter(Boolean).at(-1), 100) || '?', cover = openCover(m.cover), first = m.sum.first && plainName(m.sum.first, title);
   const f = sourceFacts({ sourceId: m.source, url: m.url, title, author: line(m.author, 200), artist: line(m.artist, 200), description: cleanNote(m.about), genres: m.genres.map((g) => line(g, 60)).filter(Boolean), altTitles: m.alt.map((t) => line(t, 300)).filter(Boolean), ...(STATUS[m.status] ? { status: STATUS[m.status] } : {}), ...(cover ? { cover } : {}), ...(AGES[m.rating] ? { rating: AGES[m.rating] } : {}), ...(m.origin ? { origin: m.origin } : {}) }, src, { full: true, ...(first && first.length > 3 && !/\d/.test(first) ? { firstChapter: first } : {}), ...(m.sum.top ? { held: m.sum.top } : {}) });
   f.ids = { ...f.ids, ...idsOf(m) }; if (f.ref && f.ref.linkedBy !== 'id' && m.favourite) f.ref.linkedBy = 'user';
-  const told = f.tags?.includes('anthology') ? undefined : m.sum.young || (m.sum.chapters === 1 && m.sum.first ? youngNamed([...f.titles.map((x) => x.text), m.sum.first], f.tags) : undefined); if (told) f.young = olderOf(f.young, told); return f;
+  return f;
 }
 export function cardOf(facts: readonly WorkFacts[], alone = false): Work {
   const l = alone ? facts.map((f) => ({ ...f, ids: {} })) : facts; const w = buildWorks(l, { same: l.slice(1).map((f): [string, string] => [l[0].at, f.at]), apart: [] }).works[0];

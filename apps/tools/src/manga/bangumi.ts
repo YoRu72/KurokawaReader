@@ -3,7 +3,7 @@ import { askedOnce, kept, makeCatalogue, queueOf } from './catalogue';
 import { dayOf, marked } from './facts';
 import { guessLang } from './lang';
 import { byName, byNumber, homeMakers, homeTitle, homeTitles, nameKeysOf, sameMaker, tieOf, type Alone, type Known } from './moreTie';
-import { forAdults, higher, ratingOfWords, youngOf } from './rated';
+import { forAdults, higher, ratingOfWords } from './rated';
 import { cleanSynopsis } from './synopsis';
 import { normTitle, splitNames } from './titles';
 import type { Lang, VolumeBook, WorkFacts } from './types';

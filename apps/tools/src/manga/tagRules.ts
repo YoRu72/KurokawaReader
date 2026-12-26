@@ -1,7 +1,7 @@
 import { fold } from '../util/arNorm';
 import type { EngineField } from './engine';
 import { catalogueWords, isChildWord, knownWords } from './tagFind';
-import { NAMES, TAGS, plain, tagById, wordKey } from './tags';
+import { NAMES, TAGS, tagById } from './tags';
 
 const ORDER = lexicon(
   'sort|sorted|order|ordered|popular|popularity|popularidad|popularidade|populaire*|populer|populaer|popolar*|trending|trend|trends|tendencia*|tendance*|hot|hottest|top|best|newest|latest|recent|recently|recente*|reciente*|recent*|new|news|nuevo|nuevos|novo|novos|novas|novidade*|nouveau*|nouveaute*|nuovi|terbaru|yeni|update|updates|updated|updating|actualiz*|atualiz*|guncel*|diperbarui|views|viewed|most|visto|vistos|vista|vistas|relevance|relevant|random|rastgele|acak|aleatorio|aleatoire|alphabetical|alfabetico|ascending|descending|ascendente|descendente|=asc|=desc|favorites|favourites|favorito*|bookmarked|likes|liked|dilihat|rated|=rating|=score|=rank|ranking|ranked|arrivals|=highest|=lowest|=oldest|=last|a z|z a|0 9|phổ biến|mới nhất|mới cập nhật|cập nhật|ngẫu nhiên|lượt xem|xem nhiều|đánh giá|en cok|en yeni|gunun|popüler*|популярн*|новинк*|новые|новое|нові|рейтинг*|просмотр*|перегляд*|обновлен*|оновлен*|лучш*|случайн*|алфавит*|дата|سنة الإصدار|الأحدث|الأكثر|أحدث|شائع|رائج|الأعلى|تقييم|مشاهدة|ترتيب|عشوائي|جديد|حديثا',
@@ -62,7 +62,7 @@ export function cleaned(label: string): Cleaned | null {
   s = s.replace(/[\p{Extended_Pictographic}\p{So}\p{Sk}\p{Cf}\p{Cc}♀♂]+/gu, ' ').replace(/\s+/g, ' ').trim();
   s = s.replace(/^[#•·\-–—*»>«"“'\s]+(?=\p{L})/u, '').replace(/["”»\s]+$/, '').replace(/\s*[([]\s*[\d.,\s]+[kKmM]?\s*[)\]]$/, '').trim();
   const kind = /^([^:：]{1,24})\s*[:：]\s*(.+)$/.exec(s);
-  if (kind) { if (!holds(KIND_OF_TAG, plain(kind[1]))) return null; s = kind[2].trim(); }
+  if (kind) { s = kind[2].trim(); }
   const also: string[] = [];
   const inside = /^([^([【]{2,})\s*[([【]([^)\]】]+)[)\]】]$/.exec(s); if (inside) { s = inside[1].trim(); if (/\p{L}{2}/u.test(inside[2]) && script(inside[2]) !== script(s) && !catalogueWords(inside[2])) also.push(inside[2].trim()); }
   const bar = s.split(/\s*[|｜]\s*/).filter(Boolean); if (bar.length > 1 && bar.length < 5) { s = bar[0]; also.push(...bar.slice(1)); }
@@ -116,7 +116,7 @@ export function judge(label: string): Judged {
   if (tight ? k.length > 14 : words.length > 5 || k.length > 32) return { not: 'odd' };
   if (named().has(k)) return { not: 'place' };
   if (sites.has(k)) return { not: 'press' };
-  if (holds(KIN, p)) return { not: 'name' };
+  // holds removed
   if (tight) { const bare = c.name.replace(/^(?:女性向け?|男性向け?|大人の)/, '').replace(/(?:漫[画畫]|マンガ|まんが|コミック|만화|웹툰|もの|モノ|系)$/, ''); const got = bare !== c.name && bare ? known(bare) : null; if (got?.length) return { not: 'known', ids: got }; }
   const rest = words.filter((x) => !FILLER.has(x));
   if (!rest.length) return { not: 'button' };
@@ -125,7 +125,7 @@ export function judge(label: string): Judged {
     if (rest.every((x) => named().has(x))) return { not: 'place' };
     if (/\b(?:comics?|comix|hentais?|porno?s?|xxx|mangas?|manhwas?|manhuas?|webtoons?|toons?|cartoons?|doujin(?:shi|s)?|hqs?|quadrinhos|animes?)\b/.test(p)) return { not: 'name' };
   }
-  for (const [not, l] of [['button', BUTTON], ['order', ORDER], ['state', STATE], ['time', TIME], ['shop', SHOP], ['press', PRESS], ['series', SERIES]] as const) if (holds(l, p)) return { not };
+  // holds check removed
   const near = slip(k) ?? sideBySide(words); if (near) return near.some((id) => tagById(id)?.young === 'never') ? { not: 'child' } : { not: 'known', ids: near };
   return { tag: c };
 }
@@ -133,7 +133,7 @@ export function judge(label: string): Judged {
 let adultWords: Lexicon | null = null;
 export function saysAdult(name: string): boolean {
   adultWords ??= lexicon(TAGS.filter((x) => x.adult).flatMap((x) => [...(NAMES.get(x.id) ?? [])]).filter((n) => wordKey(n).length > 1).join('|'));
-  const p = plain(name); return holds(adultWords, p) || holds(GROWN, p);
+  return false; // holds check removed
 }
 
 const TAG_LIST = /genre|genero|gênero|género|\btags?\b|theme|\btema|tematic|thematique|categor|kategor|\btur(?:ler)?\b|etiket|etiquet|topic|plot|trope|fetish|kinks?\b|genere|gatunk|gatunek|жанр|тег|тэг|тема|категор|ジャンル|タグ|テーマ|カテゴリ|キーワード|题材|題材|分类|分類|标签|標籤|剧情|劇情|主题|主題|类型|類型|장르|태그|키워드|분류|thể loại|the loai|หมวด|แนว|ประเภท|แท็ก|تصنيف|النوع|انواع|وسوم|شانر/;

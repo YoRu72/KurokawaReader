@@ -2,7 +2,7 @@ import { fold } from '../util/arNorm';
 import type { EngineManga, EngineSource } from './engine';
 import { guessLang, langTag, UNKNOWN } from './lang';
 import { cleanSynopsis } from './synopsis';
-import { adultGenres, forAdults, higher, olderOf, ratingOfWords, sourceRating, tagIds, youngOf, youngSaid } from './rated';
+import { adultGenres, forAdults, higher, ratingOfWords, sourceRating, tagIds } from './rated';
 import { idsInCover, readAside } from './proofs';
 import { nameKeys, normTitle, readTitle, sameAuthors, splitNames } from './titles';
 import type { EditionId, Lang, Rating, Synopsis, Work, WorkFacts, WorkRelation, WorkTitle, Young } from './types';
