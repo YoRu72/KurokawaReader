@@ -42,6 +42,21 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   check('still open after a jump', await p.$eval('.panel', (e) => e.classList.contains('open')));
   await openBook('Alice'); await p.waitForTimeout(800);
   check('opened again with the next book', await p.$eval('.panel', (e) => e.classList.contains('open') && e.classList.contains('docked')));
+  // Beside the open contents the page is used as ever: words selected get their toolbar, the list of highlights follows
+  // what is done on the page, and a search stays as typed when a bookmark is added.
+  await p.locator('.panel .toc-list button', { hasText: 'Rabbit' }).first().click(); await p.waitForTimeout(900);
+  await p.evaluate(() => { const e = [...document.querySelectorAll('.reader-flow p')].find((x) => x.textContent.length > 60 && x.getClientRects().length); e.scrollIntoView({ block: 'center' }); const w = document.createTreeWalker(e, 4); let n = w.nextNode(); while (n.length < 12) n = w.nextNode(); const r = document.createRange(); r.setStart(n, 0); r.setEnd(n, 12); getSelection().removeAllRanges(); getSelection().addRange(r); });
+  check('contents docked: words selected get their toolbar', await p.waitForSelector('.sel-toolbar .dot', { timeout: 4000 }).then(() => true, () => false));
+  if (await p.$('.sel-toolbar .dot')) {
+    await p.locator('.panel [role=tab]').nth(3).click(); await p.waitForTimeout(300); const rows = () => p.locator('.panel .plain-list li').count(); const r0 = await rows();
+    await p.click('.sel-toolbar .dot'); await p.waitForSelector('.reader-flow mark.kr-hl'); await p.waitForTimeout(400); const r1 = await rows();
+    await p.evaluate(() => { getSelection().removeAllRanges(); document.querySelector('.reader-flow mark.kr-hl').click(); }); await p.waitForSelector('.sheet .btn.danger'); await p.waitForTimeout(400); await p.click('.sheet .btn.danger'); await p.waitForTimeout(700); const r2 = await rows();
+    check('…the open list of highlights follows the page', r1 === r0 + 1 && r2 === r0, { r0, r1, r2 });
+  }
+  await p.evaluate(() => document.dispatchEvent(new CustomEvent('kr:command', { detail: 'search' }))); await p.waitForSelector('.panel.open input[type=search]'); await p.fill('.panel.open input[type=search]', 'Alice'); await p.waitForSelector('.panel .hit'); await p.waitForTimeout(600);
+  const hits = await p.locator('.panel .hit').count(); await p.click('.float-toolbar [aria-label*="ookmark"]'); await p.waitForTimeout(700);
+  check('search docked: a bookmark added leaves the search as it was', hits > 0 && await p.locator('.panel .hit').count() === hits && await p.inputValue('.panel input[type=search]') === 'Alice', hits);
+  await openBook('Alice'); await p.waitForTimeout(800); if (!(await p.$('.panel.open'))) { await p.click('.float-toolbar .icon-btn[aria-label="Contents"]'); await p.waitForSelector('.panel.open'); }
   await p.click('.panel .panel-head .icon-btn'); await p.waitForTimeout(300);
   await openBook('Alice'); await p.waitForTimeout(1000);
   check('closed: not opened again', !(await p.$eval('.panel', (e) => e.classList.contains('open'))));

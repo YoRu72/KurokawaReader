@@ -3,7 +3,7 @@ import { h, iconButton, clear } from './dom';
 import { t } from '../i18n';
 import { pushLayer } from './backstack';
 
-export interface PanelTab { id: string; label: string; render(body: HTMLElement): void }
+export interface PanelTab { id: string; label: string; render(body: HTMLElement): void; /** Holds what the reader typed (a search): a refresh leaves it as it is. */ keep?: boolean }
 
 export class SidePanel {
   readonly el: HTMLElement;
@@ -60,7 +60,8 @@ export class SidePanel {
     this.tabs.find((tb) => tb.id === id)?.render(this.body);
   }
 
-  refresh(): void { if (this.isOpen) this.show(this.active); }
+  /** The tab shown drawn again: a bookmark, a highlight or a note came or went. */
+  refresh(): void { if (this.isOpen && !this.tabs.find((tb) => tb.id === this.active)?.keep) this.show(this.active); }
 
   close(): void {
     if (this.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();

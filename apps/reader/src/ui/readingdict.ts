@@ -73,8 +73,8 @@ export function dictNeeded(kind: DictKind, onReady: () => void): HTMLElement {
 }
 
 /* ---------------------------------------------------------------- the notice over a book */
-/** A sheet, dialog or panel is open (over the page). */
-const sheetOpen = (): boolean => !!document.querySelector('.sheet, .panel.open, .sheet-scrim');
+/** A sheet, dialog or panel is open over the page (one docked beside it is not). */
+const sheetOpen = (): boolean => !!document.querySelector('.sheet, .panel.open:not(.docked), .sheet-scrim');
 export interface ReadingAid { start(): void; refresh(): void; dispose(): void }
 /** Furigana or pinyin in an open book. `attach` puts the readings on the book (once the dictionary is on the device) and
  *  hands back how to take them off; when it fails because the dictionary is missing or bad it calls `onError`.

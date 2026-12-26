@@ -1,7 +1,7 @@
 // Tiny DOM helpers — no framework, so the bundle stays small and offline-friendly.
 import { pushLayer } from './backstack';
 import { t, isRtlText } from '../i18n';
-import { placePill, swipeAway } from './pill';
+import { placePill, placeToast, swipeAway } from './pill';
 
 type Child = Node | string | number | null | undefined | false | Child[];
 
@@ -168,7 +168,8 @@ export interface ToastAction { label: string; run: () => void }
  *  (or, with no room there, where it was). */
 function liftOverSheet(el: HTMLElement): void {
   const sheets = [...document.querySelectorAll<HTMLElement>('.sheet:not(.as-menu)')]; const sh = sheets[sheets.length - 1];
-  if (!sh || getComputedStyle(sh).position !== 'fixed') return;
+  if (!sh) { placeToast(el); return; }
+  if (getComputedStyle(sh).position !== 'fixed') return;
   const top = sh.offsetTop, h = sh.offsetHeight, th = el.offsetHeight;   // (layout, not the rise animation's moving picture)
   if (document.documentElement.classList.contains('pc')) { if (innerHeight - (top + h) >= th + 24) el.style.bottom = '16px'; return; }
   // (No room above it: an error is still said — over the sheet's title, at the top —; a plain word is let go.)

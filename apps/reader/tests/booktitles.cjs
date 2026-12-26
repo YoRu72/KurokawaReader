@@ -63,7 +63,8 @@ let clock = 1000; const BT = load('booktitles.ts', { './db': { stampAfter: (p) =
   await p.click('.names-save'); await p.waitForTimeout(700); r = await rec(alice.id);
   ok('Show this one: TitleZ first, TitleW still among the others', r.title === 'TitleZ' && r.titles[0] === 'TitleZ' && r.titles.includes('TitleW') && r.titles.includes('TitleY'), r);
   // Remove with Undo.
-  await edit(); const n0 = (await p.$$('.names-other')).length; await p.click('.names-row:last-child .names-remove'); await p.waitForTimeout(150);
+  await edit(); ok('Save and Cancel stand in the sheet\'s own row, not among what scrolls', await p.evaluate(() => { const s = document.querySelector('.names-save'); return !!s.closest('.sheet-actions') && !s.closest('.sheet-body') && !!document.querySelector('.names-cancel').closest('.sheet-actions'); }));
+  const n0 = (await p.$$('.names-other')).length; await p.click('.names-row:last-child .names-remove'); await p.waitForTimeout(150);
   ok('remove: the row goes, with an Undo', (await p.$$('.names-other')).length === n0 - 1 && await p.$('.toast button, .toast [role=button]') !== null);
   await p.evaluate(() => (document.querySelector('.toast button') || document.querySelector('.toast [role=button]')).click()); await p.waitForTimeout(150);
   ok('Undo: the row is back', (await p.$$('.names-other')).length === n0);

@@ -366,6 +366,9 @@ html[dir='rtl'] .segmented.pills button { padding-inline: 6px; }   /* (the wider
   html:not(.pc) .library-tools .sort-btn { flex: 1 0 calc(100% - 157px); padding-inline: 12px; }
   html:not(.pc) .library-tools .sort-btn > svg:last-child { display: none; }
 }
+/* (A name longer than its room ends in «…», never under the button beside it; the search's words the same.) */
+.library-tools .sort-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.library-tools input[type='search']:placeholder-shown { text-overflow: ellipsis; }
 .library-tools input[type='search'] { flex: 1; min-width: 200px; padding-inline-start: 46px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2385888d' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-size: 20px; background-position: 16px center; }
 html[dir='rtl'] .library-tools input[type='search'] { background-position: calc(100% - 16px) center; }
 
@@ -660,6 +663,9 @@ html[dir='rtl'] .sheet-head { padding: 6px 22px 6px 12px; }
    on a computer); a name too long for its share takes a line of its own instead of being cut or squeezing its neighbour;
    four and more stand two by two on a phone. A question's answer goes above «Cancel» when the two do not fit side by side. */
 .sheet-actions { display: flex; gap: 8px; padding: 10px 22px 14px; flex-wrap: wrap; align-items: stretch; }
+/* (A sheet with no buttons: no empty band under its rows, cutting them short of the sheet's end — its height is the end of the list.) */
+.sheet:not(.as-menu) > .sheet-actions:empty { display: none; }
+.sheet-body:has(+ .sheet-actions:empty) { padding-bottom: 40px; }
 html :is(.sheet-actions, .ai-tab-acts, .gather-acts-row) > .btn.btn { flex: 1 1 0; min-width: fit-content; height: auto; padding: 4px 14px; justify-content: center; text-align: center; white-space: normal; line-height: 1.2; }
 html:not(.pc) :is(.sheet-actions, .ai-tab-acts, .gather-acts-row) > .btn.btn { min-height: 48px; min-width: fit-content; }
 html:not(.pc) .gather-acts-row > .btn.btn { min-width: 0; padding-inline: 8px; } /* (two ways to go on: as wide as each other) */
@@ -702,7 +708,9 @@ html[dir='rtl'] .card h3 { text-transform: none; letter-spacing: 0; font-size: 1
 .gallery-grid button:hover { transform: scale(1.02); }
 .gallery-grid button:active { transform: scale(.97); border-radius: var(--sh-xl); }
 .gallery-grid img { width: 100%; display: block; }
-.gallery-grid .cap { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11.5px; padding: 8px 10px; background: linear-gradient(transparent, rgba(0,0,0,.75)); color: #fff; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* (A picture with no ground of its own — black lines on nothing — on white paper, as in print: on a dark screen it would not be seen.) */
+.gallery-grid img, .lightbox .lb-img img { background: #fff; }
+.gallery-grid .cap { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11.5px; padding: 8px 10px; background: linear-gradient(transparent, rgba(0,0,0,.6) 40%, rgba(0,0,0,.8)); color: #fff; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lightbox { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.94); display: flex; flex-direction: column; animation: fade var(--dur-med) ease; }
 .lightbox .lb-img { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; touch-action: none; padding: 8px; }
 .lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--sh-sm); }
@@ -2200,6 +2208,7 @@ html:not(.pc) .settings-view .card.collapsed .card-title::after { inset-block-en
 html:not(.pc) .color-swatch::after { content: ''; position: absolute; inset: -4px; }
 /* (… and a long choice never wider than its row) */
 html:not(.pc) .options-grid .segmented button { max-width: 100%; }
+html:not(.pc) .options-grid .segmented:not(.pills) button { min-width: fit-content; height: auto; padding-block: 6px; white-space: normal; line-height: 1.2; }
 /* … a picture or a name, its note and its button: side by side, the button under them where they do not fit */
 html:not(.pc) .settings-view .field:is(.app-icon-row, .perf-entry, .licences-entry) { flex-flow: row wrap; align-items: center; gap: 8px 12px; }
 html:not(.pc) .settings-view .app-icon-row > .grow { flex: 1 1 200px; min-width: 0; }
@@ -2438,16 +2447,16 @@ html[dir='rtl'] .tr-term .upd-arrow svg { transform: scaleX(-1); }
 .tr-mini.on { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .tr-mini svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .reader-view.immersive .tr-mini { opacity: 0; pointer-events: none; transform: translateY(160%); }
-/* Out of the way while the search or another panel or sheet is open (it covered the search box). */
-body:has(.panel.open, .sheet) .tr-pill, body:has(.panel.open, .sheet) .tr-mini { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(200%); transition: opacity .15s, transform .2s; }
-body:has(.panel.open, .sheet) .tr-mini { transform: translateY(200%); }
+/* Out of the way while the search or another panel or sheet is open (it covered the search box); not for a panel docked beside the page. */
+body:has(.panel.open:not(.docked), .sheet) .tr-pill, body:has(.panel.open:not(.docked), .sheet) .tr-mini { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(200%); transition: opacity .15s, transform .2s; }
+body:has(.panel.open:not(.docked), .sheet) .tr-mini { transform: translateY(200%); }
 .search-keep { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 2px; font: 13.5px var(--font-ui); color: var(--md-on-surface-variant); cursor: pointer; }
 .plain-list .hit.current > button { background: var(--md-secondary-container); }
 /* Stepping through a PDF's search hits over the page. */
 .search-nav { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--safe-top) + 70px); z-index: 42; display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-radius: var(--sh-full); background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--el-3); max-width: calc(100vw - 20px); box-sizing: border-box; font: 500 13.5px var(--font-ui); animation: pop2 var(--dur-med) var(--ease-spring); }
 .search-nav-text { padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .search-nav-text b { font-variant-numeric: tabular-nums; }
-body:has(.panel.open) .search-nav { opacity: 0; pointer-events: none; }
+body:has(.panel.open:not(.docked)) .search-nav { opacity: 0; pointer-events: none; }
 /* A job's chip clear of the translation bar and the reader's toolbar: above the bar when it is shown. */
 body:has(.tr-pill:not([hidden])) .job-chip { bottom: calc(34px + var(--safe-bottom) + 72px + 62px); }
 .job-chip b { white-space: nowrap; }
@@ -2893,7 +2902,7 @@ html[dir='rtl'] .organize-jump:placeholder-shown { direction: rtl; }
 .names-list { display: flex; flex-direction: column; gap: 6px; }
 .names-group { display: flex; flex-direction: column; gap: 6px; }
 .names-head { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; font: 600 14px var(--font-ui); } .names-head small { color: var(--md-on-surface-variant); font-weight: 400; }
-.names-row { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1.2fr); }
+.tr-term.names-row { grid-template-columns: fit-content(45%) auto minmax(0, 1fr); }
 .names-row-acts { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
 .names-dest { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .names-dest .label { text-transform: none; letter-spacing: normal; }
 /* (Icons inside the AI sheet's panels at the size of the text beside them.) */

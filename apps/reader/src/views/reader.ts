@@ -17,6 +17,7 @@ import { overscrollNext } from '../ui/overscroll';
 import { nextVolume } from '../series';
 import { attachRuler } from '../ui/ruler';
 import { jumpBack } from '../ui/jumpback';
+import { keepAboveBars } from '../ui/pill';
 import { leaveToCaller } from '../native';
 import { applyTypography, revertTypography } from '../ui/typography';
 import { t, getLang, localDigits, countMinutes, formatPercent, openFailed } from '../i18n';
@@ -399,7 +400,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   // a long book is still rendering never hit a temporal-dead-zone error.
   let searchHighlight: Highlight | undefined;
   let autoScrollRaf = 0;
-  let autoHud: HTMLElement | null = null;
+  let autoHud: HTMLElement | null = null, unplaceHud: (() => void) | null = null;
   let speaking = false;
   let aiAudio: HTMLAudioElement | null = null;
   const aiQueue = new Map<string, Blob>();
@@ -1256,7 +1257,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     if (!nextVol || nextPill || pct < 0.985) return;
     const next = nextVol;
     nextPill = h('button', { type: 'button', class: 'jump-back next-volume', onclick: () => goNextVolume(books[books.length - 1].id, next.id) }, h('span', { dir: 'auto' }, `${queued ? t('nextInOrder') : t('nextVolume')}: ${next.title}`), icon('arrowRight'));
-    root.appendChild(nextPill);
+    root.appendChild(nextPill); onDispose(keepAboveBars(nextPill));
   };
   // Reading in order: scrolling on past the end goes to the next book.
   const lastUnitShown = () => { const d = docs[docs.length - 1]; return !chapterMode() || d.chapters.length <= 1 || (d.chapter >= d.chapters.length - 1 && !d.wrapper.hidden); };
@@ -1815,6 +1816,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     doc.book.highlights = [...(doc.book.highlights ?? []), hl]; scheduleSync();
     await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; });
     if (note) renumberNotes(doc);
+    panel.refresh();
     updateSettings({ highlightColor: color });
     if (!note) toast(t('highlight'));
   }
@@ -1853,11 +1855,11 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const noteTyped = (): boolean => !!ta.value.trim() && ta.value.trim() !== hl.note;
     const noteIn = (): void => { hl.note = ta.value.trim() || undefined; hl.noteAt = stampAfter(hl.noteAt); scheduleSync(); doc.wrapper.querySelectorAll(`mark[data-hl="${id}"]`).forEach((m) => { (m as HTMLElement).title = hl.note ?? ''; m.classList.toggle('has-note', !!hl.note); }); };
     sheet.body.append(h('p', { class: 'src', dir: 'auto' }, hl.text.length > 200 ? hl.text.slice(0, 200) + '…' : hl.text),
-      colorDots(async (cid) => { const typed = noteTyped(); if (typed) noteIn(); hl.color = cid; doc.wrapper.querySelectorAll(`mark[data-hl="${id}"]`).forEach((m) => ((m as HTMLElement).dataset.color = cid)); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); if (typed) renumberNotes(doc); sheet.close(); }, hl.color),
+      colorDots(async (cid) => { const typed = noteTyped(); if (typed) noteIn(); hl.color = cid; doc.wrapper.querySelectorAll(`mark[data-hl="${id}"]`).forEach((m) => ((m as HTMLElement).dataset.color = cid)); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); if (typed) renumberNotes(doc); panel.refresh(); sheet.close(); }, hl.color),
       ta);
     sheet.actions.append(
-      h('button', { class: 'btn danger small', onclick: async () => { await removeHighlight(doc, hl.id); sheet.close(); } }, icon('trash'), t('removeHighlight')),
-      h('button', { class: 'btn primary small', onclick: async () => { const was = hl.note; noteIn(); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); renumberNotes(doc); sheet.close(); if (was && !hl.note) noteUndo(doc, hl.id, was); else toast(t('noteSaved')); } }, icon('check'), t('done')));
+      h('button', { class: 'btn danger small', onclick: async () => { await removeHighlight(doc, hl.id); panel.refresh(); sheet.close(); } }, icon('trash'), t('removeHighlight')),
+      h('button', { class: 'btn primary small', onclick: async () => { const was = hl.note; noteIn(); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); renumberNotes(doc); panel.refresh(); sheet.close(); if (was && !hl.note) noteUndo(doc, hl.id, was); else toast(t('noteSaved')); } }, icon('check'), t('done')));
   }, true);
 
   // Tapping a name of the glossary (phone) or clicking it (computer): its entry opens beside it. The tap is taken whole — the page
@@ -2168,7 +2170,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   let lastFlowQ = '';
   function openSearch(initial = ''): void {
     if (!initial && searchKeep() && lastFlowQ) initial = lastFlowQ;
-    panel.open(t('searchInBook'), [{ id: 'search', label: t('search'), render: (body) => {
+    panel.open(t('searchInBook'), [{ id: 'search', label: t('search'), keep: true, render: (body) => {
       const input = h('input', { type: 'search', placeholder: t('searchPlaceholder'), value: initial, 'aria-label': t('searchInBook'), style: { width: '100%' } }) as HTMLInputElement;
       const count = h('div', { style: { color: 'var(--text-dim)', fontSize: '13px', margin: '10px 0' } });
       const list = h('ul', { class: 'plain-list' });
@@ -2315,9 +2317,9 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     autoScrollRaf = requestAnimationFrame(step);
     const range = h('input', { type: 'range', min: '10', max: '200', value: String(speed), 'aria-label': t('autoScrollSpeed'), oninput: () => { speed = Number(range.value); import('../settings').then((m) => m.updateSettings({ autoScrollSpeed: speed })); } }) as HTMLInputElement;
     autoHud = h('div', { class: 'autoscroll-hud' }, icon('scroll'), h('span', null, t('autoScroll')), range, iconButton('stop', t('close'), stopAutoScroll));
-    root.append(autoHud);
+    root.append(autoHud); unplaceHud = keepAboveBars(autoHud);
   }
-  function stopAutoScroll(): void { cancelAnimationFrame(autoScrollRaf); autoScrollRaf = 0; autoHud?.remove(); autoHud = null; }
+  function stopAutoScroll(): void { cancelAnimationFrame(autoScrollRaf); autoScrollRaf = 0; unplaceHud?.(); unplaceHud = null; autoHud?.remove(); autoHud = null; }
   onDispose(stopAutoScroll);
 
   // Read aloud with the Web Speech API (voices are the device's own, so this works offline where the OS provides them).
@@ -2722,7 +2724,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   let nextVolPdf: Book | null = null; let nextPillPdf: HTMLElement | null = null; let queuedPdf = false;
   const findNextPdf = () => nextQueued(book.id).then(async (q) => { if (q) { nextVolPdf = q; queuedPdf = true; return; } queuedPdf = false; nextVolPdf = nextVolume(book, await db.allBooks()); }).catch(() => undefined);
   void findNextPdf();
-  const offerNextPdf = () => { if (!nextVolPdf || nextPillPdf) return; const next = nextVolPdf; nextPillPdf = h('button', { type: 'button', class: 'jump-back next-volume', onclick: () => goNextVolume(book.id, next.id) }, h('span', { dir: 'auto' }, `${queuedPdf ? t('nextInOrder') : t('nextVolume')}: ${next.title}`), icon('arrowRight')); root.appendChild(nextPillPdf); };
+  const offerNextPdf = () => { if (!nextVolPdf || nextPillPdf) return; const next = nextVolPdf; nextPillPdf = h('button', { type: 'button', class: 'jump-back next-volume', onclick: () => goNextVolume(book.id, next.id) }, h('span', { dir: 'auto' }, `${queuedPdf ? t('nextInOrder') : t('nextVolume')}: ${next.title}`), icon('arrowRight')); root.appendChild(nextPillPdf); onDispose(keepAboveBars(nextPillPdf)); };
   onDispose(overscrollNext(viewer.scroll, () => (queuedPdf && nextVolPdf ? nextVolPdf.id : null), (id) => goNextVolume(book.id, id)));
   const back = jumpBack(root, (loc) => { const l = loc as { page: number; offset: number }; viewer.goTo(l.page, l.offset); }, () => ({ page: viewer.current, offset: viewer.currentOffset() }), viewer.scroll);
   onDispose(back.dispose);
@@ -3008,7 +3010,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     book.pdfHighlights = [...(book.pdfHighlights ?? []), ...added];
     void persistHighlights(); scheduleSync();
     updateSettings({ highlightColor: color });
-    renderHighlights();
+    renderHighlights(); panel.refresh();
   }
 
   function addPdfHighlight(range: Range, text: string, color: HighlightColor): void {
@@ -3085,13 +3087,13 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     let color: Highlight['color'] = existing?.color ?? getSettings().highlightColor;
     const colors = colorDots((cid) => { color = cid; }, color);
     sheet.body.append(h('p', { class: 'src' }, t('pageOf', { n: pin.page, total: viewer.total })), colors, ta);
-    if (existing) sheet.actions.append(h('button', { class: 'btn danger small', onclick: async () => { void markDeleted(existing.id); book.pins = (book.pins ?? []).filter((x) => x.id !== existing.id); await db.updateBook(book.id, (b) => { b.pins = book.pins; }); renderPins(); sheet.close(); offerPutBack(t('pageNoteDeleted'), book.id, 'pins', existing, pdfNow, pdfAlive); } }, icon('trash'), t('delete')));
+    if (existing) sheet.actions.append(h('button', { class: 'btn danger small', onclick: async () => { void markDeleted(existing.id); book.pins = (book.pins ?? []).filter((x) => x.id !== existing.id); await db.updateBook(book.id, (b) => { b.pins = book.pins; }); renderPins(); panel.refresh(); sheet.close(); offerPutBack(t('pageNoteDeleted'), book.id, 'pins', existing, pdfNow, pdfAlive); } }, icon('trash'), t('delete')));
     sheet.actions.append(h('button', { class: 'btn primary small', onclick: async () => {
       const note = ta.value.trim(); if (!note) { ta.focus(); return; }
       if (existing) { existing.note = note; existing.color = color; }
       else book.pins = [...(book.pins ?? []), { id: uid(), page: pin.page, x: pin.x, y: pin.y, note, color, createdAt: Date.now() }];
       await db.updateBook(book.id, (b) => { b.pins = book.pins; }); scheduleSync();
-      renderPins(); sheet.close(); toast(t('noteSaved'));
+      renderPins(); panel.refresh(); sheet.close(); toast(t('noteSaved'));
     } }, icon('check'), t('done')));
     setTimeout(() => ta.focus(), 80);
   }
@@ -3108,12 +3110,13 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   viewer.scroll.addEventListener('contextmenu', (e) => { if (lastPointer !== 'mouse' || document.getSelection()?.isCollapsed === false) return; const p = pointOnPage(e.clientX, e.clientY); if (p) { e.preventDefault(); pinSheet(p); } });
   let placingNote = false;
   const placeNote = () => { placingNote = true; viewer.root.classList.add('placing-note'); toast(t('tapWhereNote'), 'info', 4000); };
+  const stopPlacing = () => { placingNote = false; viewer.root.classList.remove('placing-note'); };
   viewer.scroll.addEventListener('click', (e) => {
     if (document.getSelection()?.isCollapsed === false) return;
     if ((e.target as HTMLElement).closest('.pdf-pin')) return;
     const p = pointOnPage(e.clientX, e.clientY);
     if (!p) return;
-    if (placingNote) { placingNote = false; viewer.root.classList.remove('placing-note'); e.preventDefault(); e.stopPropagation(); pinSheet(p); return; }
+    if (placingNote) { stopPlacing(); e.preventDefault(); e.stopPropagation(); pinSheet(p); return; }
     const hl = (book.pdfHighlights ?? []).find((x) => x.page === p.page && x.rects.some(([rx, ry, rw, rh]) => p.x >= rx && p.x <= rx + rw && p.y >= ry && p.y <= ry + rh));
     if (!hl) return;
     e.preventDefault(); e.stopPropagation(); pdfHighlightSheet(hl);
@@ -3192,7 +3195,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   function openSearch(initial = '') {
     const keep = searchKeep();
     if (!initial && keep && lastQ) initial = lastQ;
-    panel.open(t('searchInBook'), [{ id: 'search', label: t('search'), render: (body) => {
+    panel.open(t('searchInBook'), [{ id: 'search', label: t('search'), keep: true, render: (body) => {
       const input = h('input', { type: 'search', placeholder: t('searchPlaceholder'), value: initial, style: { width: '100%' }, 'aria-label': t('searchInBook') }) as HTMLInputElement;
       const status = h('div', { style: { color: 'var(--text-dim)', fontSize: '13px', margin: '10px 0' } });
       const list = h('ul', { class: 'plain-list' });
@@ -3240,8 +3243,16 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     } }]);
   }
 
-  // (Back's step in a PDF before leaving it: the full screen left. Esc is Back: src/ui/backstack.ts.)
-  onDispose(onBack(() => { if (!isFullscreen()) return false; void leaveFullscreen(root); return true; }));
+  // (Back's steps in a PDF before leaving it: the full screen left, the pen put down, the note not placed after all, the
+  // words selected let go. Esc is Back: src/ui/backstack.ts.)
+  onDispose(onBack(() => {
+    if (isFullscreen()) { void leaveFullscreen(root); return true; }
+    if (ink?.on) { ink.setOn(false); return true; }
+    if (placingNote) { stopPlacing(); return true; }
+    const sel = document.getSelection();
+    if (sel && !sel.isCollapsed && sel.anchorNode && root.contains(sel.anchorNode)) { sel.removeAllRanges(); document.querySelectorAll('.sel-toolbar').forEach((x) => x.remove()); return true; }
+    return false;
+  }));
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') return;
     if ((e.target as HTMLElement).matches('input, textarea, select')) return;

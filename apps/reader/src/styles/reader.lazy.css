@@ -422,7 +422,7 @@ html[dir='rtl'] .pdf-bar[data-layout='side'] input[type='range'] { direction: lt
 .pdf-scroll { padding-bottom: 120px; }
 
 /* Autoscroll HUD */
-.autoscroll-hud { position: fixed; bottom: calc(98px + var(--safe-bottom)); max-width: calc(100vw - 24px); white-space: nowrap; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 16px; background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); border-radius: var(--sh-full); box-shadow: var(--el-3); font-size: 13px; font-weight: 600; animation: pop var(--dur-med) var(--ease-spring); }
+.autoscroll-hud { position: fixed; bottom: calc(102px + var(--safe-bottom)); max-width: calc(100vw - 24px); white-space: nowrap; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 16px; background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); border-radius: var(--sh-full); box-shadow: var(--el-3); font-size: 13px; font-weight: 600; animation: pop var(--dur-med) var(--ease-spring); }
 .autoscroll-hud input { width: 140px; min-width: 70px; flex: 0 1 140px; height: 36px; }
 .autoscroll-hud .icon-btn { color: inherit; width: 48px; height: 48px; margin-block: -4px; flex: none; }
 .autoscroll-hud svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
@@ -542,7 +542,7 @@ html[dir='rtl'] .chapter-nav .cn-btn svg { transform: scaleX(-1); }
 }
 
 /* The way back after a jump */
-.jump-back { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(96px + var(--safe-bottom)); z-index: 24; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border: 0; border-radius: 999px; background: var(--md-inverse-surface, #2b2b2b); color: var(--md-inverse-on-surface, #fff); font: 600 13.5px var(--font-ui); box-shadow: var(--el-3); cursor: pointer; animation: pop var(--dur-med) var(--ease-spring); white-space: nowrap; }
+.jump-back { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(102px + var(--safe-bottom)); z-index: 24; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border: 0; border-radius: 999px; background: var(--md-inverse-surface, #2b2b2b); color: var(--md-inverse-on-surface, #fff); font: 600 13.5px var(--font-ui); box-shadow: var(--el-3); cursor: pointer; animation: pop var(--dur-med) var(--ease-spring); white-space: nowrap; }
 .jump-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
 
 /* Reading ruler: a clear band; everything else behind a light veil */
@@ -556,11 +556,14 @@ html[dir='rtl'] .chapter-nav .cn-btn svg { transform: scaleX(-1); }
 .rsvp-guide { position: absolute; left: 50%; top: 50%; width: 2px; height: 90px; margin: -45px 0 0 -1px; background: color-mix(in srgb, var(--r-fg, var(--text)) 18%, transparent); }
 .rsvp-word { font-size: clamp(30px, 7vw, 56px); font-weight: 500; white-space: nowrap; display: flex; align-items: baseline; }
 .rsvp-word span:first-child { flex: 1; text-align: end; } .rsvp-word span:last-child { flex: 1; text-align: start; }
+/* (The stage's whole width: the two sides equal, so the marked letter stands on the guide line whatever the word.) */
+.rsvp-word:not(.joined) { width: 100%; }
 .rsvp-word b { color: var(--md-primary); font-weight: 700; padding: 0 .04em; }
 .rsvp-word.joined { display: block; } .rsvp-word.joined b { font-weight: inherit; padding: 0; }
 .rsvp-bar { height: 4px; margin: 0 16px; background: color-mix(in srgb, var(--r-fg, var(--text)) 12%, transparent); border-radius: 2px; overflow: hidden; } .rsvp-bar i { display: block; height: 100%; background: var(--md-primary); width: 0; }
 .rsvp-controls { display: flex; align-items: center; gap: 10px; padding: 12px 16px calc(16px + var(--safe-bottom)); font-family: var(--font-ui); }
 .rsvp-controls input[type='range'] { flex: 1; min-width: 80px; }
+@media (max-width: 359px) { .rsvp-controls { gap: 4px; } .rsvp-controls input[type='range'] { min-width: 64px; } }
 .rsvp-wpm { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--md-on-surface-variant); white-space: nowrap; }
 /* Each page is a window on its sheet: the whole page sits inside, shifted when the margins are cropped. */
 .pdf-page .pdf-sheet { position: absolute; left: 0; top: 0; }

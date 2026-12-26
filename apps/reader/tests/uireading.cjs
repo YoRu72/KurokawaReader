@@ -21,6 +21,8 @@
 //     bar's words are seen, and the line of how far the book is.
 // 15. A small phone in Arabic: a file's dot stands before its ending, the page's choices inside the convert sheet; a
 //     picture's buttons on one line.
+// 16. A picture of black lines on nothing is on white paper in the gallery and its full view; speed reading's marked
+//     letter on its guide line. 17. Back in a PDF puts down the pen, the note to place, the words selected, then leaves.
 // The books are made here; nothing is fetched.
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os'); const JSZip = require('jszip'); const { PDFDocument, StandardFonts } = require('pdf-lib');
 const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
@@ -125,6 +127,14 @@ function wav() {
   }
   {
     const p = await open('en', [await epub()]); await read(p, p.ids.epub, '.reader-flow p');
+    // 16 (a transparent picture, black lines on nothing, is on white in the gallery and in its full view: on black it was not seen)
+    await cmd(p, 'images', '.gallery-grid img').catch(() => p.keyboard.press('g')); await p.waitForSelector('.gallery-grid img'); await p.locator('.gallery-grid button').first().click(); await p.waitForSelector('.lightbox .lb-img img');
+    const paper = await p.evaluate(() => ['.gallery-grid img', '.lightbox .lb-img img'].map((s) => getComputedStyle(document.querySelector(s)).backgroundColor)); ok('a picture with no ground of its own is on white paper', paper.every((x) => x === 'rgb(255, 255, 255)'), paper);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    // (Speed reading on a small phone: the marked letter on the guide line, the speed's words on the screen.)
+    await p.setViewportSize({ width: 320, height: 640 }); await p.waitForTimeout(500); await p.evaluate(() => { document.querySelector('.reader-view')?.classList.remove('immersive'); [...document.querySelectorAll('.float-toolbar > button')].pop().click(); }); await p.waitForSelector('.panel.open .more-list'); await p.waitForTimeout(300); await p.evaluate(() => document.querySelector('.panel.open [data-action="speedReading"]').click()); await p.waitForSelector('.rsvp-word b');
+    const eye = await p.evaluate(() => { const b = (s) => document.querySelector(s).getBoundingClientRect(), mid = (r) => (r.left + r.right) / 2; return { off: Math.abs(mid(b('.rsvp-word b')) - mid(b('.rsvp-guide'))), wpm: Math.round(b('.rsvp-wpm').right) }; }); ok('speed reading: the marked letter on the guide line, the speed read whole on a small phone', eye.off < 2 && eye.wpm <= 320, eye);
+    await p.keyboard.press('Escape'); await p.setViewportSize({ width: 412, height: 915 }); await p.waitForTimeout(500);
     await cmd(p, 'glossary', '.ai-sheet .ai-tab'); await p.click('.ai-tab[data-tab="translation"]'); await p.waitForSelector('.ai-panel[data-tab="translation"] .tr-options .tr-opt', { state: 'attached' });
     const caps = await p.evaluate(() => [...document.querySelectorAll('.ai-panel[data-tab="translation"] .tr-opt > .label')].filter((e) => getComputedStyle(e).textTransform === 'uppercase').map((e) => e.textContent)); ok('the translator\'s options: no title in capitals', !caps.length, caps);
     // 13
@@ -158,7 +168,11 @@ function wav() {
     ok('saving pages: each quick choice once, none of a single page', new Set(chips).size === chips.length && !chips.some((c) => { const m = /^(\d+)–(\d+)$/.exec(c.trim()); return m && m[1] === m[2]; }), chips); await closeAll(p);
     await p.click('.pdf-bar button[data-icon="pen"]'); await p.waitForSelector('.ink-bar:not([hidden]) .ink-color', { state: 'attached' }); const inks = await p.evaluate(() => [...document.querySelectorAll('.ink-color')].map((b) => b.getAttribute('aria-label'))); ok('the pen\'s colours are named', inks.length > 2 && !inks.some((x) => /#/.test(x)), inks);
     ok('the colour taken is the one marked', await p.evaluate(() => { const c = [...document.querySelectorAll('.ink-color')]; c[2].click(); const on = c.map((b, i) => (b.getAttribute('aria-checked') === 'true' ? i : -1)).filter((i) => i >= 0); c[0].click(); return on.length === 1 && on[0] === 2 && c[0].getAttribute('aria-checked') === 'true'; }));
-    await p.locator('.ink-bar button').last().click(); await p.waitForTimeout(400);
+    // 17 (Back in a PDF: the pen put down, the note not placed after all, the words let go — each before the book is left)
+    const still = () => p.evaluate(() => ({ book: /#\/read\//.test(location.hash), pen: !!document.querySelector('.inking'), note: !!document.querySelector('.placing-note'), words: !getSelection().isCollapsed }));
+    const back = async (what) => { const a = await still(); await p.keyboard.press('Escape'); await p.waitForTimeout(700); const b = await still(); ok(`PDF, Back with ${what}: only that ends, the book stays`, (a.pen || a.note || a.words) && b.book && !b.pen && !b.note && !b.words, { a, b }); if (!b.book) await read(p, pid, '.pdf-page canvas'); };
+    await back('the pen on'); await more('noteOnPage'); await p.waitForTimeout(300); await back('a note to place');
+    await p.waitForSelector('.textLayer span'); await p.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.textLayer span')); getSelection().removeAllRanges(); getSelection().addRange(r); }); await p.waitForTimeout(500); await back('words selected');
 
     // 11
     await p.click('.topbar [data-action="search"]'); await p.waitForSelector('.panel.open input[type=search]'); await p.fill('.panel.open input[type=search]', 'report'); await p.waitForSelector('.panel.open li.hit button'); await p.locator('.panel.open li.hit button').first().click(); await p.waitForSelector('.search-nav'); await p.waitForSelector('.textLayer .highlight');
@@ -201,6 +215,9 @@ function wav() {
     const p = await open('ar', [await pdf()], true); await read(p, p.ids.pdf, '.pdf-page canvas'); await p.click('.topbar [data-action="toc"]'); await p.waitForSelector('.panel.open'); await p.waitForTimeout(500);
     const box = (s) => p.evaluate((x) => { const r = document.querySelector(x).getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; }, s); const apart = (a, b) => a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t;
     const bar = await box('.pdf-bar'), side = await box('.panel.open'); ok('a computer: the page bar clear of the open side panel', apart(bar, side) && bar.l >= 0 && bar.r <= 1440, { bar, side });
+    // (Its search beside the page: the bar from one hit to the next is seen.)
+    await p.evaluate(() => [...document.querySelectorAll('.panel.open .panel-head .icon-btn')].pop().click()); await p.waitForTimeout(400); await p.click('.topbar [data-action="search"]'); await p.fill('.panel.open input[type=search]', 'report'); await p.waitForSelector('.panel.open li.hit button'); await p.locator('.panel.open li.hit button').first().click(); await p.waitForSelector('.search-nav', { state: 'attached' }); await p.waitForTimeout(600);
+    ok('…the search beside the page: the bar from hit to hit is seen', await p.evaluate(() => { const s = getComputedStyle(document.querySelector('.search-nav')); return s.opacity === '1' && s.visibility === 'visible' && !!document.querySelector('.panel.open.docked'); })); await p.locator('.search-nav button').last().evaluate((b) => b.click());
     await p.evaluate(() => [...document.querySelectorAll('.panel.open .panel-head .icon-btn')].pop().click()); await p.waitForTimeout(400);
     await p.evaluate(() => { [...document.querySelectorAll('.topbar > button')].pop().click(); }); await p.waitForSelector('.panel.open .more-list'); await p.waitForTimeout(300); await p.evaluate(() => (document.querySelector('.panel.open .more-list [data-action="pageStrip"]') ?? document.querySelector('[data-action="pageStrip"]')).click()); await p.waitForSelector('.pdf-strip:not([hidden])'); await p.waitForTimeout(600);
     const strip = await box('.pdf-strip'), at = await box('.pdf-bar'); ok('…and of the strip of pages', apart(strip, at), { strip, at });

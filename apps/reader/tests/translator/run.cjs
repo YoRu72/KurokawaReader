@@ -53,6 +53,10 @@ let fails = 0; const ok = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); 
   ok('a reply of the wrong length asked for again in halves', broke && asked.filter((a) => !/glossary/.test(a.system)).length >= 3);
   await p.waitForFunction(() => true); await p.waitForTimeout(1500);
   ok('the next chapter translated ahead', asked.some((a) => /The road went on/.test(a.user)));
+  // Auto-scroll's own bar stands above the translation's, never over its buttons. (A short screen: something to scroll.)
+  const size = p.viewportSize(); await p.setViewportSize({ width: size.width, height: 560 }); await p.waitForTimeout(600); await p.evaluate(() => document.dispatchEvent(new CustomEvent('kr:command', { detail: 'scroll' }))); await p.waitForSelector('.autoscroll-hud'); await p.waitForTimeout(600);
+  const hud = await p.evaluate(() => { const a = document.querySelector('.autoscroll-hud')?.getBoundingClientRect(), b = document.querySelector('.tr-pill').getBoundingClientRect(); return a && { bottom: Math.round(a.bottom), pill: Math.round(b.top) }; }); ok('auto-scroll\'s bar stands above the translation\'s', !!hud && hud.bottom <= hud.pill, hud);
+  if (await p.$('.autoscroll-hud')) await p.evaluate(() => document.dispatchEvent(new CustomEvent('kr:command', { detail: 'scroll' }))); await p.setViewportSize(size); await p.evaluate(() => { document.querySelector('.reader-scroll').scrollTop = 0; }); await p.waitForTimeout(600);
   // Both shown.
   await p.click('.tr-pill .tr-mode'); await p.waitForTimeout(300);
   const both = await p.$eval('.kr-chapter p.kr-translated', (e) => ({ orig: e.querySelector('.kr-tr-orig')?.textContent, line: e.querySelector('.kr-tr-line')?.textContent }));
@@ -64,7 +68,9 @@ let fails = 0; const ok = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); 
   await p.waitForSelector('.tr-options'); await p.locator('.tr-options button', { hasText: 'Find names' }).click();
   // (The AI sheet's «Names found» tab: the chapter's names, each in its file, accepted into this book's glossary.)
   await p.waitForSelector('.ai-tab[aria-selected="true"][data-tab="names"]'); await p.click('.names-find');
-  await p.waitForSelector('.names-group[data-kind="person"] .names-row'); await p.click('.names-accept-all'); await p.waitForTimeout(300);
+  await p.waitForSelector('.names-group[data-kind="person"] .names-row');
+  const nameLines = await p.evaluate(() => { const e = document.querySelector('.names-group[data-kind="person"] .names-row .tr-term-from'); return e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight); }); ok('a short name found stands on one line', nameLines < 1.6, nameLines);
+  await p.click('.names-accept-all'); await p.waitForTimeout(300);
   const gl = await p.evaluate(() => JSON.parse(localStorage.getItem('kr.glossary') || '[]')); console.log('glossary:', JSON.stringify(gl));
   ok('a proposed name added to this book\'s glossary', gl.some((x) => x.from === 'Lin Feng' && x.to === 'لين فنغ' && x.book));
   ok('the minute\'s limit waited out, no error shown', limited === 1 && !(await p.$('.toast.error')));
