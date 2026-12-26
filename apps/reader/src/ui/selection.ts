@@ -298,8 +298,9 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
     schedule(dragging);
   };
   // (A sheet or a dialog over the page: the selection is cleared — its handles would be drawn over the sheet — and stays
-  // cleared when the sheet closes; the sheet that was opened from the menu holds the text it needs.)
-  const overlayUp = () => !!document.querySelector('.sheet, .panel.open');
+  // cleared when the sheet closes; the sheet that was opened from the menu holds the text it needs. A panel docked
+  // beside the page on a computer covers nothing.)
+  const overlayUp = () => !!document.querySelector('.sheet, .panel.open:not(.docked)');
   const ov = new MutationObserver(() => { if (!overlayUp()) return; const sel = document.getSelection(); if (sel && !sel.isCollapsed && scope.contains(sel.anchorNode)) { window.clearTimeout(timer); hide(); sel.removeAllRanges(); } else if (bar) hide(); });
   ov.observe(document.body, { childList: true });
   const onTouchStart = () => { touching = true; window.clearTimeout(timer); };

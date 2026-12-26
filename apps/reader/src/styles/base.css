@@ -2445,16 +2445,16 @@ html[dir='rtl'] .tr-term .upd-arrow svg { transform: scaleX(-1); }
 .tr-mini.on { background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .tr-mini svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .reader-view.immersive .tr-mini { opacity: 0; pointer-events: none; transform: translateY(160%); }
-/* Out of the way while the search or another panel or sheet is open (it covered the search box). */
-body:has(.panel.open, .sheet) .tr-pill, body:has(.panel.open, .sheet) .tr-mini { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(200%); transition: opacity .15s, transform .2s; }
-body:has(.panel.open, .sheet) .tr-mini { transform: translateY(200%); }
+/* Out of the way while the search or another panel or sheet is open (it covered the search box); not for a panel docked beside the page. */
+body:has(.panel.open:not(.docked), .sheet) .tr-pill, body:has(.panel.open:not(.docked), .sheet) .tr-mini { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(200%); transition: opacity .15s, transform .2s; }
+body:has(.panel.open:not(.docked), .sheet) .tr-mini { transform: translateY(200%); }
 .search-keep { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 2px; font: 13.5px var(--font-ui); color: var(--md-on-surface-variant); cursor: pointer; }
 .plain-list .hit.current > button { background: var(--md-secondary-container); }
 /* Stepping through a PDF's search hits over the page. */
 .search-nav { position: fixed; left: 50%; transform: translateX(-50%); top: calc(var(--safe-top) + 70px); z-index: 42; display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-radius: var(--sh-full); background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--el-3); max-width: calc(100vw - 20px); box-sizing: border-box; font: 500 13.5px var(--font-ui); animation: pop2 var(--dur-med) var(--ease-spring); }
 .search-nav-text { padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .search-nav-text b { font-variant-numeric: tabular-nums; }
-body:has(.panel.open) .search-nav { opacity: 0; pointer-events: none; }
+body:has(.panel.open:not(.docked)) .search-nav { opacity: 0; pointer-events: none; }
 /* A job's chip clear of the translation bar and the reader's toolbar: above the bar when it is shown. */
 body:has(.tr-pill:not([hidden])) .job-chip { bottom: calc(34px + var(--safe-bottom) + 72px + 62px); }
 .job-chip b { white-space: nowrap; }
