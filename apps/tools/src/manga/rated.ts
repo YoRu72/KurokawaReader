@@ -1,5 +1,5 @@
 import { fold } from '../util/arNorm';
-import { CAMPUS, LATER, SCHOOL, STUDENT, UNIFORM, decide, readName, tasteIn } from './childWords';
+import { CAMPUS, LATER, SCHOOL, STUDENT, UNIFORM, decide, readName, tasteIn } from './childfilter';
 import { ownAt, ownIds, tagById } from './tags';
 import { catalogueWords, wordsOf } from './tagFind';
 import type { Rating, SourceRef, Work, Young } from './types';

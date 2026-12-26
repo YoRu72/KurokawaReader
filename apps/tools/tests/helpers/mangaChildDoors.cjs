@@ -1,4 +1,4 @@
-// What a name says of the ages in a work (src/manga/childWords.ts, chapterRule.ts), at every door of the Manga section.
+// What a name says of the ages in a work (src/manga/childfilter.ts, chapterRule.ts), at every door of the Manga section.
 // First the words: each made-up name of mangaChildNames.cjs on a work for adults, on one that is not, and in each place a
 // name can stand. Then the doors, each called as its screen calls it, with a work whose own names are plain and only a
 // chapter's name tells. Part of tests/mangapolicy.cjs. Nothing is fetched, everything is invented.

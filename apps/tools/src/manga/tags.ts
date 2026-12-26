@@ -1,5 +1,5 @@
 import { fold } from '../util/arNorm';
-import { CHILD, TASTE, decide, readName } from './childWords';
+import { CHILD, TASTE, decide, readName } from './childfilter';
 import { TAG_NAMES } from './tagNames';
 
 export type TagGroup = 'genre' | 'theme' | 'format' | 'content' | 'audience' | 'story' | 'world' | 'mood' | 'more';

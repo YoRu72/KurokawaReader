@@ -1,5 +1,5 @@
 import type { SourceList } from './chapters';
-import { decide, readName } from './childWords';
+import { decide, readName } from './childfilter';
 import { partsKnown } from './partPlace';
 import { bar, barred, isAdult, tagIds, unsure, youngNamed, type Rated } from './rated';
 import { allWords, type About } from './rating';

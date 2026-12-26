@@ -1,5 +1,5 @@
 // Names of works, made up of the words that tell of school children (or only seem to) and a neutral thing beside them: a
-// lantern, a kiln, a harbor. For tests/mangapolicy.cjs: what is asked of src/manga/childWords.ts, one name or more for each
+// lantern, a kiln, a harbor. For tests/mangapolicy.cjs: what is asked of src/manga/childfilter.ts, one name or more for each
 // kind of word and each script, and then what every place that names works does with such a name. No title here is of a work.
 /** [which words, what they say on a work for adults: 'never' (whoever it is for), 'cast' (only there), '' (nothing), names] */
 const NAMES = [
