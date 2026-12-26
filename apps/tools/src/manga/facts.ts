@@ -2,7 +2,7 @@ import { fold } from '../util/arNorm';
 import type { EngineManga, EngineSource } from './engine';
 import { guessLang, langTag, UNKNOWN } from './lang';
 import { cleanSynopsis } from './synopsis';
-import { adultGenres, forAdults, higher, olderOf, ratingOfWords, sourceRating, tagIds, youngInText, youngNamed, youngOf } from './rated';
+import { adultGenres, forAdults, higher, olderOf, ratingOfWords, sourceRating, tagIds, youngOf, youngSaid } from './rated';
 import { idsInCover, readAside } from './proofs';
 import { nameKeys, normTitle, readTitle, sameAuthors, splitNames } from './titles';
 import type { EditionId, Lang, Rating, Synopsis, Work, WorkFacts, WorkRelation, WorkTitle, Young } from './types';
@@ -28,7 +28,7 @@ export function dayOf(y: unknown, m?: unknown, d?: unknown): string | undefined 
 
 const rated = (r: unknown): Rating | undefined => (r === 'pornographic' ? 'explicit' : r === 'erotica' || r === 'suggestive' || r === 'safe' ? r : undefined);
 const said = (r: Rating | undefined): boolean | undefined => (r ? forAdults(r) : undefined);
-const young = (f: WorkFacts, words: readonly string[]): Young | undefined => olderOf(youngOf(words), youngNamed([...f.titles.map((t) => t.text), ...(f.ref?.title ? [f.ref.title] : []), ...(f.about ?? [])], words)) ?? (f.synopses.some((s) => youngInText(s.text)) ? 'cast' : undefined);
+const young = (f: WorkFacts, words: readonly string[]): Young | undefined => youngSaid(words, [...f.titles.map((t) => t.text), ...(f.ref?.title ? [f.ref.title] : []), ...(f.about ?? [])], f.synopses.map((s) => s.text));
 export const marked = (f: WorkFacts, words: readonly string[]): WorkFacts => tidy<WorkFacts>({ ...f, tags: tagIds(words), young: young(f, words) });
 
 interface AlName { full?: string | null; native?: string | null; alternative?: (string | null)[] | null }

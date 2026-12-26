@@ -3,7 +3,7 @@ import { pk } from '../library/profiles';
 import { fuzzyScore } from '../util/fuzzy';
 import type { EngineField, EngineManga } from './engine';
 import { loadAliases, type Found } from './tagFind';
-import { type Cleaned, judge, knowSite, listsOf, nearChildren, readList, saysAdult, tagKey, trust } from './tagRules';
+import { type Cleaned, judge, knowSite, listsOf, readList, saysAdult, tagKey, trust } from './tagRules';
 import { type Tag, plain, saysChild, setOwnTags, tagById, wordKey } from './tags';
 
 export interface TagLesson {
@@ -109,10 +109,9 @@ function build(): Index {
   return ix;
 }
 const usual = (u: Union): Spelling[] => [...u.spell.values()].sort((a, b) => b.src.size - a.src.size || Number(/^\p{Lu}/u.test(b.name)) - Number(/^\p{Lu}/u.test(a.name)) || (a.name < b.name ? -1 : 1));
-const youngName = (c: Cleaned): boolean => [c.name, ...c.also].some((n) => saysChild(n, true) || nearChildren(n));
 interface About { adult: boolean; young: boolean; key: string; text: string }
 const spelled = new Map<string, About>();
-const about = (name: string): About => { let a = spelled.get(name); if (!a) { if (spelled.size > 20_000) spelled.clear(); spelled.set(name, (a = { adult: saysAdult(name), young: youngName({ name, key: '', also: [] }), key: tagKey(name), text: shown(name) })); } return a; };
+const about = (name: string): About => { let a = spelled.get(name); if (!a) { if (spelled.size > 20_000) spelled.clear(); spelled.set(name, (a = { adult: saysAdult(name), young: youngName([name]), key: tagKey(name), text: shown(name) })); } return a; };
 const asWord = (() => { const had = new Map<string, View['words'][number]>(); return (text: string) => { let w = had.get(text); if (!w) { if (had.size > 20_000) had.clear(); had.set(text, (w = { text, plain: plain(text), key: wordKey(text) })); } return w; }; })();
 const youngWords = (u: Union): boolean => [...u.spell.keys()].some((name) => about(name).young);
 function view(u: Union, id: string, adult: boolean): View | null {
@@ -184,7 +183,7 @@ function learn(l: TagLesson): void {
   if (l.name && k.n !== l.name) { k.n = l.name; moved = true; sitesAre([l.name]); }
   if (l.fields) {
     const t = new Set<string>(), m = new Set<string>();
-    for (const list of listsOf(l.fields)) { const r = readList({ name: list.name, words: list.words.filter(usable) }); if (r) for (const x of r.tags) if (!r.grown || !youngName(x.c)) (r.tidy ? t : m).add(x.label); }
+    for (const list of listsOf(l.fields)) { const r = readList({ name: list.name, words: list.words.filter(usable) }); if (r) for (const x of r.tags) if (!r.grown || !youngName([x.c.name, ...x.c.also])) (r.tidy ? t : m).add(x.label); }
     for (const x of t) m.delete(x); const nt = [...t].slice(0, MOST), nm = [...m].slice(0, MOST - nt.length);
     if (nt.join('\n') !== k.t.join('\n') || nm.join('\n') !== k.m.join('\n')) { k.t = nt; k.m = nm; moved = anew = true; }
   }

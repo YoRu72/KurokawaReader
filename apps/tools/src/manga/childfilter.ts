@@ -1,5 +1,5 @@
 import { fold } from '../util/arNorm';
-import { oneHan, plain, wordIs } from './tags';
+import type { SourceRef, Work, Young } from './types';
 
 export const TASTE = 1, CHILD = 2, PUPIL = 4, TAUGHT = 8, STUDENT = 16, LATER = 32, GIRL = 64, SCHOOL = 128, TEACHER = 256, UNIFORM = 512, DRESS = 1024, CAMPUS = 2048, COURSE = 4096, GROWN = 8192, HOMEROOM = 16384;
 
@@ -156,3 +156,160 @@ export function decide(b: number): 'never' | 'cast' | '' {
   if (b & STUDENT && b & (SCHOOL | TEACHER | HOMEROOM | GIRL) && !(b & taught)) return 'cast'; if (b & (LATER | GIRL) && b & SCHOOL && !(b & taught)) return 'cast';
   if (b & GIRL && b & HOMEROOM && !(b & (taught | GROWN))) return 'cast'; return '';
 }
+
+const NEVER = new Set(['loli', 'shota']);
+const CAST = new Set(['kids', 'primarily-child-cast', 'primarily-teen-cast', 'age-regression']);
+export const young = (id: string): Young | undefined => (NEVER.has(id) ? 'never' : CAST.has(id) ? 'cast' : undefined);
+
+const HANT = '後異戀愛學園鬥戰爭歷靈驚懸偵職場勵機癒樂偽韓國歡競運動復劇獸龍貓殺漢術夢無雙聖騎護醫療體畫條個級萬與業農鐵車輛飛記憶輪轉換變裝現實虛擬網絡遊戲輕說話熱門長單純惡師處親貴權謀紀書傳統蘿麗貧強壯腦飼養電亞節觸調題類鄉隊蟲風錄賽測專團圍經濟監獄雜誌鳥歐縱滅隱鎮黃創藝樹華關係殘倫亂顏頭銃槍劍練訓紅綠藍絲宮婦媽廢腸觀詛貞賭陰陽頁顛廚將棄償娛妝導尋嶼幣庫憐擇擊擴攝敘曆極構樣櫻殭沖淚溫滿潔潛燈營爺牽瑪盜禮種穩窮簡糧繪織繼罰羅聯聲臉艦蕩薩虜蠱蟻視覺訂詭認誘謎證譯買賣贖趙蹤軍載遠適選釋鋼錢鍊鏡階際隨難靜響項順預頂額願餘餓館驅魚鮮鬆鬍鳳鴨齡險獵嬌間諜俠鑽偉傑傷儀億優兒兩冊凍剛勁勢勝協參嚇嚴執報塊塵壞壽夠夥奪奮嬰孫孿寶審寫寬對屬帥帳帶幾廣廳張彈徑從徹恆懷態慘慶憂憤應懲戶拋揚損搖搶擔據攜敗敵數斷於時暈暢曉會東楊檔檢歸殼毀氣決沒況淨淺湯濃濕灣災為煙煩牆狀獎獨獻環產畢當發盤眾離稱積窩竊筆築範糾紙細終組結絕維綱綺緊緣編縣總績續纏羨義習聞聽肅脅脫膚臥臨舊艱莊葉蒼蓋藥蘇號補製複襲見規計討訪設許評該詳誤課談請論講謝識譜讓豐負財責貨費資賀賊賢質購贈贏趕跡輔輩輸辦過達違遙遞遲遺還邊醜釣銀錯鍵鎖閃閉開閑閣陳隻雖雞霧須頓領頻顯飄飯飲餅馬駕騙騰驗驢魯鳴麥麵齊齒';
+const HANS = '后异恋爱学园斗战争历灵惊悬侦职场励机愈乐伪韩国欢竞运动复剧兽龙猫杀汉术梦无双圣骑护医疗体画条个级万与业农铁车辆飞记忆轮转换变装现实虚拟网络游戏轻说话热门长单纯恶师处亲贵权谋纪书传统萝丽贫强壮脑饲养电亚节触调题类乡队虫风录赛测专团围经济监狱杂志鸟欧纵灭隐镇黄创艺树华关系残伦乱颜头铳枪剑练训红绿蓝丝宫妇妈废肠观诅贞赌阴阳页颠厨将弃偿娱妆导寻屿币库怜择击扩摄叙历极构样樱僵冲泪温满洁潜灯营爷牵玛盗礼种稳穷简粮绘织继罚罗联声脸舰荡萨虏蛊蚁视觉订诡认诱谜证译买卖赎赵踪军载远适选释钢钱炼镜阶际随难静响项顺预顶额愿余饿馆驱鱼鲜松胡凤鸭龄险猎娇间谍侠钻伟杰伤仪亿优儿两册冻刚劲势胜协参吓严执报块尘坏寿够伙夺奋婴孙孪宝审写宽对属帅帐带几广厅张弹径从彻恒怀态惨庆忧愤应惩户抛扬损摇抢担据携败敌数断于时晕畅晓会东杨档检归壳毁气决没况净浅汤浓湿湾灾为烟烦墙状奖独献环产毕当发盘众离称积窝窃笔筑范纠纸细终组结绝维纲绮紧缘编县总绩续缠羡义习闻听肃胁脱肤卧临旧艰庄叶苍盖药苏号补制复袭见规计讨访设许评该详误课谈请论讲谢识谱让丰负财责货费资贺贼贤质购赠赢赶迹辅辈输办过达违遥递迟遗还边丑钓银错键锁闪闭开闲阁陈只虽鸡雾须顿领频显飘饭饮饼马驾骗腾验驴鲁鸣麦面齐齿';
+const hans = new Map([...HANT].map((c, i) => [c, [...HANS][i]]));
+const kata = (s: string): string => s.replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
+export const oneHan = (s: string): string => kata(s).replace(/[㐀-鿿]/g, (c) => hans.get(c) ?? c);
+export function plain(s: string): string {
+  return oneHan(fold(s.replace(/&#0?39;/g, "'").replace(/&amp;/g, '&')))
+    .replace(/['’]/g, '').replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').replace(/(^| )ال(?=[^ ]{2})/g, '$1').trim();
+}
+export const wordKey = (s: string): string => plain(s).replace(/ /g, '');
+
+const ALWAYS = 'loli|lolis|lolicon|lolikon|lolcon|rorikon|lolipai|shota|shotas|shotacon|shotakon|toddler|toddlers|toddlercon|cunny|لولي|لوليكون|شوتا|شوتاكون|лоли|лоликон|шота|шотакон|сетакон|sotakon|roricon|lolicom|lolibaba|kemololi|kemoshota|kemolori|oneshota|oneeshota|oneloli|l0li|l0licon|sh0ta';
+const IN_ADULT = 'child|children|kid|kids|kindergarten|elementary school|middle school|preteen|preteens|tween|teen|teens|teenage|teenager|teenagers|underage|minor|minors|little girl|little girls|little boy|little boys|young girl|young girls|young boy|young boys|schoolgirl|schoolgirls|school girl|school girls|schoolboy|schoolboys|school boy|school boys|lolita|colegiala|colegialas|colegial|menor de edad|menores de edad|menor de idade|niña|niñas|niño|niños|criança|crianças|menina|meninas|enfant|enfants|mineur|mineure|mineures|mineurs|lycéenne|lycéennes|collégienne|collégiennes|écolière|écolières|scolaretta|scolarette|minorenne|bambina|bambini|schulmädchen|minderjährig|kinder|школьница|школьницы|школьник|дети|ребенок|несовершеннолетние|liseli|çocuk|nữ sinh|trẻ em|siswi|anak kecil|طفل|طفلة|أطفال|للأطفال|قاصر|قاصرات|تلميذة|مراهقون|مراهقات|مراهقة|jk|jc|js|infantil|kodomo|barely legal|nieletnia|nieletni|nieletnie|novinha|novinhas|школьники|подростки|підлітки|школярка|школярки|ergen|remaja|طالبة|طالبات|โล|โซ|mesugaki|메스가키|雌小鬼|месугаки';
+const always = new Set(ALWAYS.split('|').map(plain)); const inAdult = new Set(IN_ADULT.split('|').map(plain));
+const ALWAYS_IN = /(?<![ァ-ヶー])(?:ロリ|ショタ)(?:(?![ァ-ヶー])|コン|ババア|ババァ|ビッチ|ショタ|ロリ|ボイン|キャラ|エロ|エルフ|メイド|ママ|ギャル|サキュバス|ハーレム|モノ)|ロリータ|(?<![ぁ-ゖ])(?:ろり|しょた)(?:(?![ぁ-ゖ])|こん|っ[こ子娘]|ばばあ|びっち)|(?<![가-힣])(?:로리|쇼타)(?![가-힣])|(?:로리|쇼타)(?:콘|물|지옥|엘프)|로리타|(?:합법|거유|빈유|금발|폭유|수인|동정)(?:로리|쇼타)(?!스)|[萝蘿]莉|正太(?!郎)|โลลิ|โชตะ|(?<!\p{L})с[её]та(?!\p{L})/u;
+const IN_ADULT_IN = /メスガキ|めすがき|메스가키|雌小鬼|幼女|[小中]学生|[小中]學生|高校生|高中生|女子高生|未成年|児童|儿童|兒童|子ども|子供|여고생|여중생|미성년|초등학생|중학생|고등학생|아동|어린이|เด็ก|นักเรียน|女[學学]生|[幼女男]童(?![貞贞])|[初國国]中[生女男]|高中女|制服少女|[學学]生妹|校服|여학생|교복/;
+const FASHION = /ロリータ(?=\s*(?:ファッション|服|ドレス|衣装|コーデ))|로리타(?=\s*(?:패션|복|드레스|의상))/g;
+export function saysChild(name: string, adult = false): boolean { const v = decide(readName(name)); return v === 'never' || (adult && v === 'cast'); }
+export function wordIs(name: string, p: string): number {
+  const w = p.split(' '), has = (l: ReadonlySet<string>) => { for (let i = 0; i < w.length; i++) if (l.has(w[i]) || (i + 1 < w.length && (l.has(`${w[i]} ${w[i + 1]}`) || (i + 2 < w.length && l.has(`${w[i]} ${w[i + 1]} ${w[i + 2]}`))))) return true; return false; };
+  const low = name.toLowerCase(), bare = low.replace(FASHION, ' ');
+  return (has(always) || ALWAYS_IN.test(bare) ? TASTE : 0) | (bare !== low || has(inAdult) || IN_ADULT_IN.test(low) ? CHILD : 0);
+}
+
+export const SPACELESS = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+export interface Lexicon { whole: Set<string>; words: Set<string>; starts: string[]; inside: string[]; most: number }
+export function lexicon(...lists: string[]): Lexicon {
+  const l: Lexicon = { whole: new Set(), words: new Set(), starts: [], inside: [], most: 1 };
+  for (const raw of lists.join('|').split('|')) {
+    const s = raw.trim(); const p = plain(s.replace(/^=|\*$/g, '')); if (!p) continue;
+    if (s.startsWith('=')) l.whole.add(p.replace(/ /g, '')); else if (SPACELESS.test(p)) l.inside.push(p.replace(/ /g, '')); else if (s.endsWith('*')) l.starts.push(p); else { l.words.add(p); l.most = Math.max(l.most, p.split(' ').length); }
+  }
+  return l;
+}
+export const holds = (l: Lexicon, p: string): boolean => {
+  const k = p.replace(/ /g, ''); if (l.whole.has(k)) return true; if (SPACELESS.test(k) && l.inside.some((x) => k.includes(x))) return true;
+  const w = p.split(' '); for (let i = 0; i < w.length; i++) { for (let n = 1; n <= l.most && i + n <= w.length; n++) if (l.words.has(n === 1 ? w[i] : w.slice(i, i + n).join(' '))) return true; if (l.starts.some((x) => w[i].startsWith(x))) return true; }
+  return false;
+};
+
+
+export const schoolSlang = (label: string): boolean => /^(?:j[ksc]|ｊ[ｋｓｃ])$/i.test(label.trim());
+
+const SCHOOLISH = lexicon('prima|primas|primo|primos|primaria|primario|primaire|primary|irmazinha|filhinh*|garotinha*|menininha*|hermanita|school*|schul*|escol*|colegi*|college girl*|lycee*|ecole*|scol*|okul*|школ*|pupil|student*|estudiante*|estudante*|étudiant*|young*|youth*|joven*|jovem|jovens|jeune*|молод*|smol|petite|small girl*|chibi|baby*|bebe*|طالب|مدرسة|مدرسي', '学校|学园|学園|學園|學校|校园|校園|校服|制服|体操服|ランドセル|同級|学生|學生|少年|少女|학교|학생|교복|소녀|소년|นักเรียน|โรงเรียน|ม.ปลาย');
+export const nearChildren = (name: string): boolean => holds(SCHOOLISH, plain(name));
+
+export const youngName = (names: readonly string[]): boolean => names.some((n) => saysChild(n, true) || nearChildren(n));
+
+export const childWord = (label: string, known: (label: string) => readonly string[] | null, tagYoung: (id: string) => Young | undefined): boolean => saysChild(label) || !!known(label)?.some((id) => tagYoung(id) === 'never');
+
+const IN_BOOK = /lol[iy]|shota|ロリ|ショタ|로리|쇼타|萝莉|蘿莉|лоли|шота|لولي|شوتا/i;
+export const bookChild = (text: string): boolean => IN_BOOK.test(text) && saysChild(text);
+
+export type Judged = Partial<Pick<Work, 'adult' | 'rating' | 'tags' | 'young' | 'origin' | 'format' | 'longStrip' | 'doujinshi' | 'genres' | 'synopses' | 'ids'>> & { titles?: readonly { text: string; from?: string }[]; title?: string; sourceRefs?: readonly SourceRef[]; mixed?: boolean; key?: string };
+
+const memo = new Map<string, Young | ''>();
+export const readAgain = (): void => { memo.clear(); turn++; };
+let turn = 0;
+export const olderOf = (a: Young | undefined, b: Young | undefined): Young | undefined => (a === 'never' || b === 'never' ? 'never' : a ?? b);
+const AGE = /(?<!\d)(?:1[0-7]|[1-9])(?:[\s-]?(?:years?|yrs?)[\s-]old\b|[\s-]?y\/?o\b|\s?歳(?!\s*(?:年上|年下|上|下|差|若|離))|\s?[岁歲](?!\s*(?:以上|差))|\s?살(?!\s*(?:연상|연하|차이|많|어린|위|아래))|\s?세(?!기|대|\s*(?:연상|연하|차이|이상)))|(?:عمره|عمرها|بعمر|تبلغ|يبلغ|سنها|سنه)[^\d]{0,14}(?:1[0-7]|[1-9])(?!\d)\s*(?:عام|سنه|سنوات|اعوام)|\bunder-?age\b|\bpre-?teens?\b|未成年|미성년|小学生|小學生|초등학생/u;
+export const youngInText = (text: string): Young | undefined => (tasteIn(text) || AGE.test(fold(text)) ? 'cast' : undefined);
+interface Read { of: readonly unknown[]; young?: Young | ''; never?: boolean; at?: number; out?: boolean }
+const reads = new WeakMap<object, Read>();
+const KEY = 'kt.manga.never', TOLD = 'kt.manga.never.told', MOST = 4000; let known: Set<string> | null = null, told = new Set<string>(), owed = false;
+const numberOf = (text: string): string => { let a = 0x811c9dc5, b = 0x1b873593; for (const c of text) { const x = c.codePointAt(0)!; a = Math.imul(a ^ x, 0x01000193); b = Math.imul(b ^ x, 0x85ebca6b) ^ (b >>> 13); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+const addressesOf = (w: Judged): string[] => (w.sourceRefs ?? []).map((r) => `${r.sourceId}|${r.url}`);
+const placesOf = (w: Judged): string[] => [...addressesOf(w), ...(w.ids?.al ? [`al:${w.ids.al}`] : []), ...(w.ids?.md ?? []).map((m) => `md:${m}`), ...(w.ids?.mb ? [`mb:${w.ids.mb}`] : []), ...(w.key ? [w.key.replace(/^src:/, '')] : [])];
+let changes = 0;
+export const barsKnown = (): number => changes;
+function kept(key: string): string[] { let l: unknown; try { l = JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { } return Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string') : []; }
+function list(): Set<string> { if (!known) { told = new Set(kept(TOLD)); known = new Set([...kept(KEY), ...told]); } return known; }
+function write(): void { owed = false; try { localStorage.setItem(TOLD, JSON.stringify([...told].slice(-MOST))); localStorage.setItem(KEY, JSON.stringify([...known!].filter((n) => !told.has(n)).slice(-MOST))); } catch { } }
+function remember(places: readonly string[], by?: Set<string>): boolean {
+  const l = list(), all = places.map(numberOf), more = all.filter((n) => !l.has(n)), late = by ? all.filter((n) => !by.has(n)) : []; if (!more.length && !late.length) return false;
+  for (const n of more) l.add(n); for (const n of late) by!.add(n); if (more.length) changes++; if (!owed) { owed = true; queueMicrotask(write); } return more.length > 0;
+}
+export const bar = (w: Judged): void => { list(); remember(placesOf(w), told); noTrace(w); };
+export const noTrace = (w: Judged): void => forget?.(w);
+export const onNoTrace = (f: (w: Judged) => void): void => { forget = f; }; let forget: ((w: Judged) => void) | undefined;
+
+const BARE = /^(?:[\s\d.,:;!?#&+*~()[\]{}'"–—_/|-]|(?:vol(?:ume)?|v|ch(?:ap(?:ter|itre)?)?|c|cap(?:[ií]tulo)?|ep(?:isode|isodio)?|season|s|part|p|extra|end|final|omake|epilogue|prologue|oneshot|bab|chuong)(?![a-z]))*$/i;
+const LOOSE = /(?<!\p{L})(?<!(?:school|small|little|grade|elementary|under)[\s-]?)(?:kids?|child(?:ren)?|menin[ao]s?|niñ[ao]s?|enfants?|bambin[aoie]|kind(?:er)?|anak|çocuk(?:lar)?|дет(?:и|ей|ям)|реб[её]н(?:ок|ка))(?!\p{L})|子供|子ども|こども|孩子|아이|طفل|أطفال/giu;
+const heard = new Map<string, Young | ''>();
+function saidBy(name: string): Young | '' {
+  if (BARE.test(name)) return ''; let v = heard.get(name); if (v !== undefined) return v; v = decide(readName(name)); if (v === 'cast' && name.search(LOOSE) >= 0) v = decide(readName(name.replace(LOOSE, ' ')));
+  if (heard.size > 40_000) heard.clear(); heard.set(name, v); return v;
+}
+export const chapterSays = saidBy;
+
+export interface Deps {
+  isAdult(w: Judged): boolean; unsure(w: Judged): boolean; tagIds(words: readonly string[] | undefined): string[];
+  tagById(id: string): { young?: Young } | undefined; ownIds(label: string): readonly string[] | null; ownAt(): number;
+  catalogue(word: string): readonly string[] | null;
+}
+export interface Gate {
+  youngOf(words: Iterable<string>): Young | undefined; youngNamed(names: Iterable<string>, tags?: readonly string[]): Young | undefined;
+  youngSaid(words: readonly string[], names: readonly string[], texts: readonly string[]): Young | undefined;
+  youngIn(w: Judged): Young | undefined; never(w: Judged): boolean; barred(w: Judged): boolean;
+}
+export function childGate(d: Deps): Gate {
+  const strongest = (ids: readonly string[], v: Young | ''): Young | '' => { for (const id of ids) { const y = d.tagById(id)?.young; if (y === 'never') return y; if (y) v = y; } return v; };
+  function levelOf(word: string): Young | '' {
+    let v = memo.get(word); if (v === undefined) { const says = decide(readName(word)); v = says === 'never' ? says : strongest([word, ...(d.catalogue(word) ?? [])], says); if (memo.size > 20_000) memo.clear(); memo.set(word, v); }
+    return v || strongest(d.ownIds(word) ?? [], '');
+  }
+  function youngOf(words: Iterable<string>): Young | undefined { let out: Young | undefined; for (const w of words) { const y = levelOf(w); if (y === 'never') return y; if (y) out = y; } return out; }
+  function youngNamed(names: Iterable<string>, tags: readonly string[] = []): Young | undefined {
+    let b = 0; for (const n of names) b |= readName(n); if (!b) return undefined; let v = decide(b); if (v === 'never') return v;
+    if (tags.length) { const ids = d.tagIds(tags); if (b & (STUDENT | LATER | UNIFORM) && ids.includes('school-life')) b |= SCHOOL; if (ids.includes('college')) b |= CAMPUS; v = decide(b); } return v || undefined;
+  }
+  const youngSaid = (words: readonly string[], names: readonly string[], texts: readonly string[]): Young | undefined => olderOf(youngOf(words), youngNamed(names, words)) ?? (texts.some((t) => youngInText(t)) ? 'cast' : undefined);
+  function readOf(w: Judged): Read {
+    const of = [w.adult, w.rating, w.tags, w.genres, w.title, w.sourceRefs, w.synopses, w.young, w.mixed, w.ids, w.key, w.titles?.length, w.sourceRefs?.length, w.genres?.length, w.tags?.length, turn, d.ownAt()]; const had = w.titles && reads.get(w.titles);
+    if (had && had.of.every((x, i) => x === of[i])) return had; const r: Read = { of }; if (w.titles) reads.set(w.titles, r); return r;
+  }
+  function youngIn(w: Judged): Young | undefined {
+    if (w.young === 'never') return 'never'; const r = readOf(w); if (r.young !== undefined) return r.young || undefined;
+    const words = [...(w.tags ?? []), ...(w.genres ?? [])], names = [...(w.titles ?? []).map((t) => t.text), ...(w.title ? [w.title] : []), ...(w.sourceRefs ?? []).flatMap((s) => (s.title ? [s.title] : []))];
+    const y = olderOf(w.young, youngSaid(words, names, (w.synopses ?? []).map((s) => s.text))); r.young = y ?? ''; return y;
+  }
+  function never(w: Judged): boolean { const r = readOf(w); return (r.never ??= d.isAdult(w) ? !!youngIn(w) : d.unsure(w) && youngIn(w) === 'never'); }
+  function barred(w: Judged): boolean {
+    const r = readOf(w), sure = never(w); if (r.at === changes) return sure || !!r.out;
+    if (sure) { if (remember(addressesOf(w))) noTrace(w); } else r.out = list().size > 0 && (!w.rating || d.isAdult(w)) && placesOf(w).some((x) => known!.has(numberOf(x)));
+    r.at = changes; return sure || !!r.out;
+  }
+  return { youngOf, youngNamed, youngSaid, youngIn, never, barred };
+}
+
+export const tooYoung = (v: Young | '' | undefined, adult: boolean): boolean => v === 'never' || (adult && v === 'cast');
+export const chapterSayer = (adult: boolean, alone?: (name: string) => Young | undefined): ((name: string | undefined) => boolean) => (n) => !!n && !BARE.test(n) && tooYoung(alone ? alone(n) : chapterSays(n), adult);
+
+export const nameSaysChild = (n: string, adult: boolean): boolean => {
+  const w = plain(n).split(' '); if (w.length > 1 && saysChild(w.filter((x) => /^[a-z]+$/.test(x)).join(''))) return true;
+  const rest = n.trim().split(/\s+/).filter((x) => w.length < 2 || !/^(shota|شوتا|쇼타|正太)$/i.test(x)).join(' ').replace(/(?<=[㐀-鿿])正太$/, '');
+  return saysChild(rest, adult);
+};
+export interface Vocabulary { tag: (word: string) => boolean; adult: (word: string) => boolean }
+function textSaysChild(s: string, adult: boolean, is: Vocabulary): boolean {
+  if (adult || !saysChild(s)) return saysChild(s, adult); const w = s.trim().split(/\s+/); const kanji = /^([㐀-鿿]{1,3})正太$/.exec(s.trim())?.[1];
+  const other = w.filter((x) => !/^(shota|شوتا|쇼타|正太)$/i.test(x)); const plainName = kanji ? !is.tag(kanji) : w.length < 4 && other.length === w.length - 1 && other.length > 0 && other.every((x) => /^\p{L}{2,}$/u.test(x) && !is.tag(x) && !is.adult(x));
+  return !plainName || nameSaysChild(s, false);
+}
+export function textWithoutChild(s: string, adult: boolean, is: Vocabulary): string {
+  if (!textSaysChild(s, adult, is)) return s; const left = s.split(/\s+/).filter((w) => !saysChild(w, adult)).join(' ');
+  return saysChild(left, adult) ? '' : left;
+}
+export const TASTE_TAGS: readonly string[] = ['loli', 'shota'];
+export const TASTE_OUT = { her: '-loli', him: '-shota', any: ['-lolicon', '-shotacon'] } as const;
+export const YOUNG_TAG = /^(loli|shota)/i;
+const READERS = new Set(['shounen', 'shoujo', 'kids']);
+export const forKids = (ids: readonly string[]): boolean => ids.some((id) => READERS.has(id));

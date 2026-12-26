@@ -92,7 +92,7 @@ function copied(w: About, own: boolean): 0 | 1 | 2 {
 const spoke = (w: About): boolean => !!w.rating && !!w.titles?.some((t) => t.from === 'al' || t.from === 'md' || t.from === 'mb');
 const safeSource = (w: About): boolean => !!w.sourceRefs?.some((r) => !r.mixed && !r.adult);
 const bySite = (w: About): boolean => w.adult === true && !!w.adultFrom?.length && !forAdults(ratingOf(w)) && w.adultFrom.every((id) => w.sourceRefs?.some((r) => r.adult && r.sourceId === id));
-const READERS = new Set(['shounen', 'shoujo', 'kids']), forKids = (words: readonly string[]): boolean => tagIds(words).some((g) => READERS.has(g)); const EVERYBODY = (asked: number): boolean => (asked & 1) > 0 && (asked & 6) > 0;
+const EVERYBODY = (asked: number): boolean => (asked & 1) > 0 && (asked & 6) > 0;
 interface Told { v: Verdict; all: Rated; own: boolean; say: Say; refs: unknown; of: readonly unknown[]; n: number; h: unknown }
 const memo = new WeakMap<object, Told>();
 function look(w: About): Told {
@@ -106,7 +106,7 @@ function look(w: About): Told {
 const undecided = (w: About): boolean => w.mixed === true || (!!w.sourceRefs?.some((r) => r.mixed) && !safeSource(w)) || (!w.rating && !safeSource(w) && !!(w.ids?.al || w.ids?.md?.length || w.ids?.mb || w.ids?.mal));
 function cleared(w: About, say: Say): boolean {
   if (say.src !== 1 || !w.sourceRefs) return false; const l = new Set(w.sourceRefs.filter((r) => sayOf([`src:${r.sourceId}|${r.url}`]).src === 1).map((r) => r.sourceId)); if (l.size > 1) return true;
-  return l.size === 1 && (EVERYBODY(say.asked) || say.kids > 0 || forKids([...(w.genres ?? []), ...(w.tags ?? [])]));
+  return l.size === 1 && (EVERYBODY(say.asked) || say.kids > 0 || forKids(tagIds([...(w.genres ?? []), ...(w.tags ?? [])])));
 }
 export const forWhom = (w: About): Verdict => look(w).v;
 export const allWords = (w: About): Rated => look(w).all;
@@ -178,7 +178,7 @@ export async function ready(): Promise<void> { const id = activeId(); if (kinOf 
 const byWords = (genres: readonly string[], title: string): number => { const r = adultGenres(genres) ? ratingOfWords(genres) ?? 'erotica' : ratingOfWords(genres); return forAdults(r) ? levelOf(r) : readTitle(title).adult ? ADULT : r === 'suggestive' ? 2 : 1; };
 function word(m: EngineManga, sourceId: string, url: string, whole: boolean): boolean {
   const key = `src:${sourceId}|${url}`, i = tracked.get(key), genres = (m.genres ?? []).map((g) => g.trim()).filter(Boolean), told = ratingSaid(m, 'mixed'); if ((!genres.length && !told) || (!whole && !i)) return false; const n = Math.max(byWords(genres, m.title), levelOf(told)); if (!whole && n < ADULT) return false;
-  const y = YOUNG.indexOf(youngOf([...genres, m.title])), keys = n >= ADULT ? [key, ...(i?.keys ?? [])] : [key]; return put(keys, { src: n, kids: n < ADULT && (told || forKids(genres)) ? 1 : 0, ...(y > 0 ? { young: y } : {}) }, { key, title: m.title, sourceRefs: [{ sourceId, url, edition: 'main', linkedBy: 'title' }] }) && n >= ADULT;
+  const y = YOUNG.indexOf(youngOf([...genres, m.title])), keys = n >= ADULT ? [key, ...(i?.keys ?? [])] : [key]; return put(keys, { src: n, kids: n < ADULT && (told || forKids(tagIds(genres))) ? 1 : 0, ...(y > 0 ? { young: y } : {}) }, { key, title: m.title, sourceRefs: [{ sourceId, url, edition: 'main', linkedBy: 'title' }] }) && n >= ADULT;
 }
 export function hearSource(a: EngineAnswer): void {
   let adult = false; if (a.ask === 'details') adult = word(a.answer as EngineManga, a.sourceId, String(a.args[1]), true); else if (a.ask === 'search' || a.ask === 'popular' || a.ask === 'latest') for (const m of (a.answer as EngineList | null)?.items ?? []) adult = word(m, a.sourceId, m.url, false) || adult;

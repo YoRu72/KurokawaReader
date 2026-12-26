@@ -151,7 +151,7 @@ export const rememberRatings = (r: readonly Rating[]): void => { if (adultOn()) 
 export function queryNow(q0: MangaQuery): Held | null {
   const s = now(), asked = clean(q0); if (!s.adult && needsAdult(asked)) return null; const q = s.adult ? asked : mild(asked);
   const ratings = q.ratings.length ? q.ratings.filter((r) => s.adult || !forAdults(r)) : ratingsNow().filter((r) => !forAdults(r) || !saysChild(q.text, true));
-  const h = withLeftOut(q, { ...s.out, tags: ratings.some(forAdults) ? [...new Set([...s.out.tags, 'loli', 'shota'])] : s.out.tags });
+  const h = withLeftOut(q, { ...s.out, tags: ratings.some(forAdults) ? [...new Set([...s.out.tags, ...TASTE_TAGS])] : s.out.tags });
   return { ...h, query: { ...h.query, ratings }, tags: h.tags.filter((x) => tagById(x)?.young !== 'never' || s.out.tags.includes(x)) };
 }
 

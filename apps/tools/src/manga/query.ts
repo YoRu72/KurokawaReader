@@ -1,6 +1,6 @@
 import type { Lang, Rating } from './types';
 import { OLD_OTHER, TYPES, typeOfLang, type TypeId } from './kinds';
-import { TAGS, mayName, plain, saysChild, tagById } from './tags';
+import { TAGS, mayName, tagById } from './tags';
 import { wordsOf, type WordId } from './tagFind';
 import { adultGenres, adultWord, forAdults } from './rated';
 import { fold } from '../util/arNorm';
@@ -102,16 +102,7 @@ export function mild(q: MangaQuery): MangaQuery {
   const tags = { ...q.tags }; for (const id of out) delete tags[id]; return { ...q, tags, ratings: q.ratings.filter((r) => !forAdults(r)) };
 }
 const wantsAdult = (q: MangaQuery): boolean => q.ratings.some(forAdults) || Object.entries(q.tags).some(([id, v]) => { const x = tagById(id); return v === 1 && (x?.adult || x?.rating === 'erotica' || x?.rating === 'explicit'); });
-const nameSaysChild = (n: string, adult: boolean): boolean => {
-  const w = plain(n).split(' '); if (w.length > 1 && saysChild(w.filter((x) => /^[a-z]+$/.test(x)).join(''))) return true;
-  const rest = n.trim().split(/\s+/).filter((x) => w.length < 2 || !/^(shota|شوتا|쇼타|正太)$/i.test(x)).join(' ').replace(/(?<=[㐀-鿿])正太$/, '');
-  return saysChild(rest, adult);
-};
-const textSaysChild = (s: string, adult: boolean): boolean => {
-  if (adult || !saysChild(s)) return saysChild(s, adult); const w = s.trim().split(/\s+/); const kanji = /^([㐀-鿿]{1,3})正太$/.exec(s.trim())?.[1];
-  const other = w.filter((x) => !/^(shota|شوتا|쇼타|正太)$/i.test(x)); const plainName = kanji ? !wordsOf(kanji) : w.length < 4 && other.length === w.length - 1 && other.length > 0 && other.every((x) => /^\p{L}{2,}$/u.test(x) && !wordsOf(x) && !adultWord(x));
-  return !plainName || nameSaysChild(s, false);
-};
+const VOCABULARY: Vocabulary = { tag: (w) => !!wordsOf(w), adult: (w) => adultWord(w) };
 export function clean(q: MangaQuery): MangaQuery {
   const adult = wantsAdult(q); const out = { ...q, tags: { ...q.tags }, audience: { ...q.audience } };
   for (const [id, v] of Object.entries(out.tags)) {
@@ -124,10 +115,7 @@ export function clean(q: MangaQuery): MangaQuery {
   if (adult && out.audience.kids === 1) delete out.audience.kids;
   out.people = out.people.filter((p) => p.want === -1 || !nameSaysChild(p.name, adult));
   for (const k of ['magazines', 'groups'] as const) { const bad = Object.entries(out[k]).filter(([n, v]) => v === 1 && saysChild(n, adult)); if (bad.length) { out[k] = { ...out[k] }; for (const [n] of bad) delete out[k][n]; } }
-  if (textSaysChild(out.text, adult)) {
-    const left = out.text.split(/\s+/).filter((w) => !saysChild(w, adult)).join(' ');
-    out.text = saysChild(left, adult) ? '' : left;
-  }
+  out.text = textWithoutChild(out.text, adult, VOCABULARY);
   return out;
 }
 

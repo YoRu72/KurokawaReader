@@ -10,7 +10,6 @@ import { bareKey, exactly, gluedKeys, nobody, scriptOf, soundsAlike, spelled, to
 import { listsIn, readCredits, readWork, SORTS, workOf, type NameSort, type WorkSaid } from './nameLearn';
 import { adultOn, onPolicyChange } from './policy';
 import { mangaPrefs } from './prefs';
-import { saysChild } from './tags';
 
 export type { NameSort } from './nameLearn';
 export interface BookName {
@@ -139,9 +138,8 @@ function entry(c: Name | undefined, adult: boolean): BookName | null {
 const grown = adultOn;
 
 function sourceNo(id: string): number { let n = sourceAt.get(id); if (n === undefined) { n = sources.length; sources.push({ id, name: id }); sourceAt.set(id, n); headDirty = true; } return n; }
-const CHILD = /lol[iy]|shota|ロリ|ショタ|로리|쇼타|萝莉|蘿莉|лоли|шота|لولي|شوتا/i;
 function say(sort: NameSort, text: string, src: number, w: number, listed = 0): Node | null {
-  const no = sortNo(sort), s = read(text), id = idOf(no, text, s); if (!s || !id || (sort !== 'person' && sort !== 'character' && CHILD.test(text) && saysChild(text))) return null; if (nodes.size >= MOST && !nodes.has(id)) return null;
+  const no = sortNo(sort), s = read(text), id = idOf(no, text, s); if (!s || !id || (sort !== 'person' && sort !== 'character' && bookChild(text))) return null; if (nodes.size >= MOST && !nodes.has(id)) return null;
   const n = node(id, s); return put(n, s.text, src, w, listed);
 }
 function put(n: Node, text: string, src: number, w: number, listed: number): Node {

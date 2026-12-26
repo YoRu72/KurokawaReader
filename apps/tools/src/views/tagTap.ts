@@ -94,7 +94,7 @@ export async function wordsOfTitle(x: { kind: 'anime' | 'tv'; id: string; type?:
   const type = x.type ?? 'series'; if (!/^tt\d+$/.test(x.id)) return []; return tvWords((await (await import('../tv/cinemeta')).meta(type, x.id)).genres, type, adult);
 }
 /** AniList's tags that name children: never a chip, as in Manga (a chip starts a search). */
-export const YOUNG = /^(loli|shota)/i;
+export { YOUNG };
 const FOR_ADULTS = /^(hentai|adult|adults only|erotica|erotic|porn.*)$/i;
 export const animeWords = (genres: readonly string[], adult: boolean): TagWord[] => genres.filter((g) => adult || !FOR_ADULTS.test(g)).map((name) => ({ s: 'anime', name }));
 export const tvWords = (genres: readonly string[], type: 'movie' | 'series', adult: boolean): TagWord[] => [...new Map(genres.filter((g) => g.trim() && (adult || !FOR_ADULTS.test(g.trim()))).map((g) => [tvGenre(g), { s: 'tv' as const, name: tvGenre(g), type }])).values()];

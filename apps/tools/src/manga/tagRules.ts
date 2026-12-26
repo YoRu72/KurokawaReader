@@ -3,22 +3,6 @@ import type { EngineField } from './engine';
 import { catalogueWords, isChildWord, knownWords } from './tagFind';
 import { NAMES, TAGS, plain, tagById, wordKey } from './tags';
 
-const TIGHT = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
-interface Lexicon { whole: Set<string>; words: Set<string>; starts: string[]; inside: string[]; most: number }
-function lexicon(...lists: string[]): Lexicon {
-  const l: Lexicon = { whole: new Set(), words: new Set(), starts: [], inside: [], most: 1 };
-  for (const raw of lists.join('|').split('|')) {
-    const s = raw.trim(); const p = plain(s.replace(/^=|\*$/g, '')); if (!p) continue;
-    if (s.startsWith('=')) l.whole.add(p.replace(/ /g, '')); else if (TIGHT.test(p)) l.inside.push(p.replace(/ /g, '')); else if (s.endsWith('*')) l.starts.push(p); else { l.words.add(p); l.most = Math.max(l.most, p.split(' ').length); }
-  }
-  return l;
-}
-const holds = (l: Lexicon, p: string): boolean => {
-  const k = p.replace(/ /g, ''); if (l.whole.has(k)) return true; if (TIGHT.test(k) && l.inside.some((x) => k.includes(x))) return true;
-  const w = p.split(' '); for (let i = 0; i < w.length; i++) { for (let n = 1; n <= l.most && i + n <= w.length; n++) if (l.words.has(n === 1 ? w[i] : w.slice(i, i + n).join(' '))) return true; if (l.starts.some((x) => w[i].startsWith(x))) return true; }
-  return false;
-};
-
 const ORDER = lexicon(
   'sort|sorted|order|ordered|popular|popularity|popularidad|popularidade|populaire*|populer|populaer|popolar*|trending|trend|trends|tendencia*|tendance*|hot|hottest|top|best|newest|latest|recent|recently|recente*|reciente*|recent*|new|news|nuevo|nuevos|novo|novos|novas|novidade*|nouveau*|nouveaute*|nuovi|terbaru|yeni|update|updates|updated|updating|actualiz*|atualiz*|guncel*|diperbarui|views|viewed|most|visto|vistos|vista|vistas|relevance|relevant|random|rastgele|acak|aleatorio|aleatoire|alphabetical|alfabetico|ascending|descending|ascendente|descendente|=asc|=desc|favorites|favourites|favorito*|bookmarked|likes|liked|dilihat|rated|=rating|=score|=rank|ranking|ranked|arrivals|=highest|=lowest|=oldest|=last|a z|z a|0 9|phổ biến|mới nhất|mới cập nhật|cập nhật|ngẫu nhiên|lượt xem|xem nhiều|đánh giá|en cok|en yeni|gunun|popüler*|популярн*|новинк*|новые|новое|нові|рейтинг*|просмотр*|перегляд*|обновлен*|оновлен*|лучш*|случайн*|алфавит*|дата|سنة الإصدار|الأحدث|الأكثر|أحدث|شائع|رائج|الأعلى|تقييم|مشاهدة|ترتيب|عشوائي|جديد|حديثا',
   '排序|更新|最新|最近|热门|热度|人气|人氣|人気|高分|点击|收藏|推荐|推薦|随机|評価|评分|排行|榜|大家都在看|官方都在看|ランキング|新着|新作|急上昇|総合|おすすめ|オススメ|注目|定番|話題|閲覧|精选|=今日|ピックアップ|정렬|인기|최신|신작|랭킹|조회|업데이트|추천|ยอดนิยม|ล่าสุด|เรียง|แนะนำ|อัปเดต|อัพเดท|=ใหม่|มาใหม่',
@@ -97,8 +81,8 @@ const near1 = (a: string, b: string): boolean => {
 };
 let shelf: Map<string, [string, readonly string[]][]> | null = null; let shelfOf = 0;
 function slip(key: string): readonly string[] | null {
-  if (key.length < 5 || TIGHT.test(key)) return null; const all = knownWords();
-  if (!shelf || shelfOf !== all.size) { shelf = new Map(); shelfOf = all.size; for (const [k, ids] of all) if (k.length > 4 && ids.length === 1 && !TIGHT.test(k)) { const l = shelf.get(k[0]); if (l) l.push([k, ids]); else shelf.set(k[0], [[k, ids]]); } }
+  if (key.length < 5 || SPACELESS.test(key)) return null; const all = knownWords();
+  if (!shelf || shelfOf !== all.size) { shelf = new Map(); shelfOf = all.size; for (const [k, ids] of all) if (k.length > 4 && ids.length === 1 && !SPACELESS.test(k)) { const l = shelf.get(k[0]); if (l) l.push([k, ids]); else shelf.set(k[0], [[k, ids]]); } }
   const hit = new Set<string>(); for (const [k, ids] of shelf.get(key[0]) ?? []) if ((key.length > 5 && near1(key, k)) || (k.length === 6 && key.length === 5 && k[0] === key[0] && k.at(-1) === key.at(-1) && near1(key, k)) || (k.startsWith(key) && k.length - key.length === 1)) hit.add(ids[0]);
   return hit.size === 1 && !(key.length < 6 && [...hit].some((id) => tagById(id)?.adult)) ? [...hit] : null;
 }
@@ -114,18 +98,17 @@ export function knowSite(name: string): string[] {
   const fresh = [...new Set([wordKey(name), bare])].filter((k) => k.length > 3 && !sites.has(k) && !catalogueWords(k)?.length); for (const k of fresh) sites.add(k); return fresh;
 }
 
-const SCHOOL_SLANG = /^(?:j[ksc]|ｊ[ｋｓｃ])$/i;
 export type Not = 'child' | 'known' | 'odd' | 'number' | 'letter' | 'order' | 'state' | 'time' | 'place' | 'shop' | 'press' | 'button' | 'series' | 'name';
 export type Judged = { not: Not; ids?: readonly string[] } | { tag: Cleaned };
 const known = (s: string): readonly string[] | null => catalogueWords(s);
 export function judge(label: string): Judged {
-  if (isChildWord(label) || SCHOOL_SLANG.test(label.trim())) return { not: 'child' };
+  if (isChildWord(label) || schoolSlang(label)) return { not: 'child' };
   const w = known(label); if (w) return { not: 'known', ids: w };
   const c = cleaned(label); if (!c) return { not: 'odd' };
   if ([c.name, ...c.also].some(isChildWord)) return { not: 'child' };
   if (/[<>{}$\\=@!?！？。…;]|\.\.|\.(?:com|net|org|xyz)\b|\/.*\/|https?|^[([+]/i.test(c.name) || /[a-z][A-Z]{1,2}[a-z]/.test(c.name.replace(/\b(?:Mc|Mac|De|La)(?=[A-Z])/g, ''))) return { not: 'odd' };
   for (const s of [c.name, ...c.also]) { const again = known(s); if (again?.length) return { not: 'known', ids: again }; }
-  const p = plain(c.name), k = p.replace(/ /g, ''), words = p.split(' '), tight = TIGHT.test(k);
+  const p = plain(c.name), k = p.replace(/ /g, ''), words = p.split(' '), tight = SPACELESS.test(k);
   if (!/\p{L}/u.test(k)) return { not: 'number' };
   if ((k.length < 2 && !/[\u3400-\u9fff]/.test(k)) || /^[ㄱ-ㅎ]$/.test(k)) return { not: 'letter' };
   if (/\d{2}|^\d+ |第\d|\d$|\d+[%+]|\+\d/.test(p) || /[+]\s*\d|\d\s*[+]/.test(c.name)) return { not: 'number' };
@@ -152,9 +135,6 @@ export function saysAdult(name: string): boolean {
   adultWords ??= lexicon(TAGS.filter((x) => x.adult).flatMap((x) => [...(NAMES.get(x.id) ?? [])]).filter((n) => wordKey(n).length > 1).join('|'));
   const p = plain(name); return holds(adultWords, p) || holds(GROWN, p);
 }
-
-const SCHOOLISH = lexicon('prima|primas|primo|primos|primaria|primario|primaire|primary|irmazinha|filhinh*|garotinha*|menininha*|hermanita|school*|schul*|escol*|colegi*|college girl*|lycee*|ecole*|scol*|okul*|школ*|pupil|student*|estudiante*|estudante*|étudiant*|young*|youth*|joven*|jovem|jovens|jeune*|молод*|smol|petite|small girl*|chibi|baby*|bebe*|طالب|مدرسة|مدرسي', '学校|学园|学園|學園|學校|校园|校園|校服|制服|体操服|ランドセル|同級|学生|學生|少年|少女|학교|학생|교복|소녀|소년|นักเรียน|โรงเรียน|ม.ปลาย');
-export const nearChildren = (name: string): boolean => holds(SCHOOLISH, plain(name));
 
 const TAG_LIST = /genre|genero|gênero|género|\btags?\b|theme|\btema|tematic|thematique|categor|kategor|\btur(?:ler)?\b|etiket|etiquet|topic|plot|trope|fetish|kinks?\b|genere|gatunk|gatunek|жанр|тег|тэг|тема|категор|ジャンル|タグ|テーマ|カテゴリ|キーワード|题材|題材|分类|分類|标签|標籤|剧情|劇情|主题|主題|类型|類型|장르|태그|키워드|분류|thể loại|the loai|หมวด|แนว|ประเภท|แท็ก|تصنيف|النوع|انواع|وسوم|شانر/;
 const OTHER_LIST = /\bsort|order|orden|ordem|\btri\b|trier|urut|siral|sắp xếp|sap xep|เรียง|сортир|сортув|ترتيب|排序|並び|並べ|정렬|status|estado|statut|situa[cç]|durum|trạng thái|tình trạng|สถานะ|статус|الحالة|状态|狀態|状態|进度|進度|상태|\byears?\b|\bano\b|\baño|annee|année|\byil|nam phat|năm|год\b|рік|年份|年代|發表|発表年|연도|سنة|letter|letra|lettre|alphabet|alfab|字母|starts with|초성|langu|idioma|langue|\bdil\b|bahasa|ngôn ngữ|язык|мова|语言|語言|言語|언어|اللغة|countr|pais\b|país|pays\b|quốc gia|quoc gia|страна|країна|region|origin|origen|地区|地區|国家|국가|지역|artist|artista|author|autor|auteur|penulis|yazar|tác giả|автор|художник|作者|作家|著者|作画|작가|المؤلف|الرسام|circle|サークル|社團|社团|\bgroup\b|scanlat|translat|fansub|publisher|editora|editorial|editeur|éditeur|出版|magazine|serializ|雑誌|掲載|杂志|parod|\bseries\b|character|personag|personaj|キャラ|platform|플랫폼|studio|\bsite\b|website|\bidols?\b|model|\bday\b|요일|曜日|星期|weekday|chapters?\b|capitulos|chương|章节|话数|話数|화수|length|rating|classifica|rate\b|\bage\b|độ tuổi|возраст|年龄|年齢|연령|mode\b|method|operator|match\b|inclusion|exclusion|condition|search (?:by|in|mode)|검색 대상|period|ranking|ランキング|listing|section|collection|resolution|quality/;

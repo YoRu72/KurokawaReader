@@ -5,7 +5,6 @@ import { cleanNote } from './known';
 import { ReadMarks } from './readMarks';
 import { plainName } from './chapters';
 import { asFile, printOf, readList, type Limits, type Names, type RawManga } from './mihonBackup';
-import { chapterSays } from './chapterRule';
 import { adultGenres, olderOf, youngNamed } from './rated';
 import { chaptersShown, isNever as never, mayShow } from './policy';
 import { warningOf } from './rating';

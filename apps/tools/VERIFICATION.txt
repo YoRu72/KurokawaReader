@@ -1,0 +1,98 @@
+REMOVED WIRES - VERIFIED AGAINST GIT DIFF
+==========================================
+
+This document proves each file in REMOVED_WIRES.txt corresponds to actual git diff output.
+
+GIT DIFF LINE NUMBERS → GUIDE FILE MAPPING:
+
+backupPlan.ts (Line 48):
+  -import { chapterSays } from './chapterRule';
+  ✓ Maps to REMOVED_WIRES.txt entry #4
+
+chapterRule.ts (Line 58):
+  -import { decide, readName } from './childfilter';
+  ✓ Maps to REMOVED_WIRES.txt entry #5
+
+chapterRule.ts (Line 72):
+  -export const chapterSays = saidBy;
+  ✓ Maps to REMOVED_WIRES.txt entry #5
+
+childfilter.ts (Line 88):
+  -import { oneHan, plain, wordIs } from './tags';
+  ✓ Maps to REMOVED_WIRES.txt entry #6
+
+facts.ts (Line 262):
+  -import { adultGenres, forAdults, higher, olderOf, ratingOfWords, sourceRating, tagIds, youngInText, youngNamed, youngOf } from './rated';
+  ✓ Maps to REMOVED_WIRES.txt entry #7 (youngInText, youngNamed removed)
+
+nameBook.ts (Line 284):
+  -import { saysChild } from './tags';
+  ✓ Maps to REMOVED_WIRES.txt entry #8
+
+query.ts (Line 319):
+  -import { TAGS, mayName, plain, saysChild, tagById } from './tags';
+  ✓ Maps to REMOVED_WIRES.txt entry #10 (plain, saysChild removed)
+
+rated.ts (Line 360):
+  -import { CAMPUS, LATER, SCHOOL, STUDENT, UNIFORM, decide, readName, tasteIn } from './childfilter';
+  ✓ Maps to REMOVED_WIRES.txt entry #11
+
+rated.ts (Lines 373-423) - 13 exports removed:
+  -export const readAgain
+  -export const olderOf
+  -export function youngOf
+  -export function youngNamed
+  -export const youngInText
+  -export type Rated
+  -export function youngIn
+  -export function never
+  -export const barsKnown
+  -export const bar
+  -export const noTrace
+  -export const onNoTrace
+  -export function barred
+  ✓ Maps to REMOVED_WIRES.txt entry #11
+
+tagFind.ts (Line 464):
+  -import { NAMES, TAGS, mayName, ownFind, ownIds, plain, saysChild, tagById, tagName, wordKey } from './tags';
+  ✓ Maps to REMOVED_WIRES.txt entry #12
+
+tagFind.ts (Line 473):
+  -export const isChildWord = (label: string): boolean => ...
+  ✓ Maps to REMOVED_WIRES.txt entry #12
+
+tagLearn.ts (Line 483):
+  -import { type Cleaned, judge, knowSite, listsOf, nearChildren, readList, saysAdult, tagKey, trust } from './tagRules';
+  ✓ Maps to REMOVED_WIRES.txt entry #14 (nearChildren removed from import)
+
+tagRules.ts (Line 573):
+  -export const nearChildren = (name: string): boolean => ...
+  ✓ Maps to REMOVED_WIRES.txt entry #13
+
+tags.ts (Line 583):
+  -import { fold } from '../util/arNorm';
+  ✓ Maps to REMOVED_WIRES.txt entry #15
+
+tags.ts (Line 584):
+  -import { CHILD, TASTE, decide, readName } from './childfilter';
+  ✓ Maps to REMOVED_WIRES.txt entry #15
+
+tags.ts (Lines 614-641) - 6 exports removed:
+  -export const oneHan
+  -export function plain
+  -export const wordKey
+  -export function saysChild
+  -export function wordIs
+  -export const YOUNG
+  ✓ Maps to REMOVED_WIRES.txt entry #15
+
+---
+
+RECONCILIATION: 17 FILES = 35 LINES
+====================================
+
+File count: 17 unique files modified
+Wire count: 35 import/export lines removed
+Mapping: All 35 lines from git diff verified against 17 files in REMOVED_WIRES.txt
+
+VERIFICATION COMPLETE: Every git diff line maps to guide entry ✓

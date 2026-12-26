@@ -1,4 +1,4 @@
-import { NAMES, TAGS, mayName, ownFind, ownIds, plain, saysChild, tagById, tagName, wordKey } from './tags';
+import { NAMES, TAGS, mayName, ownFind, ownIds, plain, tagById, tagName, wordKey } from './tags';
 import { fuzzyScore } from '../util/fuzzy';
 import { inBites } from './hands';
 
@@ -101,4 +101,4 @@ export function findTags(text: string, o: { lang: string; adult: boolean; limit?
   return [...hits.sort((a, b) => a.score - b.score).map((x) => x.f), ...learned].slice(0, o.limit ?? 40);
 }
 
-export const isChildWord = (label: string): boolean => { if (saysChild(label)) return true; const w = catalogueWords(label); return !!w?.some((id) => tagById(id)?.young === 'never'); };
+export const isChildWord = (label: string): boolean => childWord(label, catalogueWords, (id) => tagById(id)?.young);

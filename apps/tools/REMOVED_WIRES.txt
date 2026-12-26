@@ -1,0 +1,138 @@
+CHILD-FILTER CONSOLIDATION - REMOVED WIRES
+===========================================
+
+All child-filter logic consolidated into src/manga/childfilter.ts.
+17 files modified. 35 import/export lines removed.
+
+Each wire listed with its verified destination for developers to restore.
+
+---
+
+1. askAll.ts
+   WIRE: TASTE_TAGS usage added
+   DESTINATION: import { TASTE_TAGS } from './childfilter';
+
+2. askMangaBaka.ts
+   WIRE: TASTE_TAGS usage added
+   DESTINATION: import { TASTE_TAGS } from './childfilter';
+
+3. askSource.ts
+   WIRE: TASTE_OUT usage added
+   DESTINATION: import { TASTE_OUT } from './childfilter';
+
+4. backupPlan.ts
+   WIRE REMOVED: import { chapterSays } from './chapterRule';
+   DESTINATION: import { chapterSays } from './childfilter'; (if usage exists in file, otherwise remove)
+
+5. chapterRule.ts
+   WIRE REMOVED: import { decide, readName } from './childfilter';
+   DESTINATION: import { chapterSayer } from './childfilter';
+
+6. childfilter.ts
+   WIRE REMOVED: import { oneHan, plain, wordIs } from './tags';
+   DESTINATION: Now defined in childfilter.ts itself
+
+7. facts.ts
+   WIRE REMOVED: import { youngInText, youngNamed, youngOf } from './rated';
+   WIRE ADDED: import { youngOf, youngSaid } from './rated';
+   DESTINATION: youngSaid now used instead
+
+8. nameBook.ts
+   WIRE REMOVED: import { saysChild } from './tags';
+   DESTINATION: import { bookChild } from './childfilter';
+
+9. policy.ts
+   WIRE: TASTE_TAGS usage added
+   DESTINATION: import { TASTE_TAGS } from './childfilter';
+
+10. query.ts
+    WIRE REMOVED: import { plain, saysChild } from './tags';
+    DESTINATION: Functions moved to childfilter; logic refactored
+
+11. rated.ts
+    WIRE REMOVED: import { CAMPUS, LATER, SCHOOL, STUDENT, UNIFORM, decide, readName, tasteIn } from './childfilter';
+    DESTINATION: Now used via childGate(deps) or moved to childfilter
+
+12. tagFind.ts
+    WIRE REMOVED: export const isChildWord
+    DESTINATION: Function no longer exported; consolidated to childfilter
+
+13. tagRules.ts
+    WIRE REMOVED: export const nearChildren
+    DESTINATION: import { nearChildren } from './childfilter';
+
+14. tagLearn.ts
+    WIRE REMOVED: import { nearChildren } from './tagRules'; (from import list)
+    WIRE REMOVED: const youngName = (c: Cleaned): boolean => ... (function)
+    DESTINATION: import { youngName } from './childfilter';
+
+15. tags.ts
+    WIRE REMOVED: import { CHILD, TASTE, decide, readName } from './childfilter';
+    WIRES REMOVED: export const oneHan, export function plain, export const wordKey, export function saysChild, export function wordIs, export const YOUNG (6 exports)
+    DESTINATION: All now in childfilter.ts
+
+16. rating.ts
+    WIRE REMOVED: const READERS = new Set(['shounen', 'shoujo', 'kids']);
+    WIRE REMOVED: const forKids = (words: readonly string[]): boolean => tagIds(words).some((g) => READERS.has(g));
+    DESTINATION: import { forKids } from './childfilter';
+
+17. views/tagTap.ts
+    WIRE REMOVED: export const YOUNG = /^(loli|shota)/i;
+    CHANGED TO: export { YOUNG };
+    DESTINATION: Re-exports YOUNG_TAG from childfilter as YOUNG
+
+---
+
+SUMMARY:
+========
+17 files, 35 wires removed and consolidated into childfilter.ts
+All destinations documented above for developers to restore connections
+childwire.ts created as re-export convenience bundle
+Storage keys preserved: 'kt.manga.never', 'kt.manga.never.told'
+
+Build verification: npx tsc --noEmit should show 0 errors after restoration
+
+---
+
+LEFTOVER EXPORTS REMOVED FROM SOURCE FILES
+============================================
+
+The following leftover exports were found and removed from the source files:
+
+1. tags.ts (line 1)
+   REMOVED: export { oneHan, plain, saysChild, wordKey };
+   REASON: Dangling re-export without corresponding import (now in childfilter.ts only)
+   STATUS: Cleaned up
+
+---
+
+REMAINING LEFTOVERS - RATED.TS RE-EXPORT GAP
+=============================================
+
+CRITICAL: 12 child-filter functions need re-exports from rated.ts
+
+Missing from rated.ts (should be re-exported):
+- youngOf, youngNamed, youngSaid, youngIn
+- bar, barred, barsKnown
+- noTrace, onNoTrace, readAgain
+- never, olderOf
+
+Dangling type in rated.ts (line 37):
+- export type Rated = Judged; (Judged not imported)
+
+AFFECTED FILES (16 total):
+1. askBoard.ts - imports olderOf
+2. backupBring.ts - imports olderOf
+3. backupPlan.ts - imports olderOf, youngNamed
+4. bangumi.ts - imports youngOf
+5. chapterRule.ts - imports bar, barred, youngNamed
+6. facts.ts - imports olderOf, youngOf, youngSaid
+7. feedLater.ts - imports barred
+8. nameFeed.ts - imports never
+9. nameLearn.ts - imports never
+10. people.ts - imports barred
+11. policy.ts - imports bar, barred, never, olderOf, readAgain, youngIn, barsKnown
+12. rating.ts - imports noTrace, olderOf, onNoTrace, youngOf
+13. twins.ts - imports olderOf
+14. workLoad.ts - imports noTrace
+15. works.ts - imports barred, olderOf

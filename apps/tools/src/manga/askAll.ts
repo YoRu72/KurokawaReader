@@ -116,7 +116,7 @@ export function whomToAsk(list: readonly EngineSource[], q: MangaQuery): { now: 
   const all = inOrder([...once.values()].sort((a, b) => a.name.localeCompare(b.name, 'en') || (a.id < b.id ? -1 : 1)), { langs, pinned: mine }); return { now: all.filter((s) => turn(s)), rest: all.filter((s) => !turn(s)) };
 }
 function heldNow(q: MangaQuery, mine = false): { h: Held; ratings: Rating[] } | null {
-  let h = queryNow(q); if (h) h = { ...h, query: { ...h.query, text: askable(h.query.text) } }; if (h && mine) { const young = ['loli', 'shota'].filter((t) => h!.query.tags[t] === -1); h = { query: { ...h.query, tags: { ...q.tags, ...Object.fromEntries(young.map((t) => [t, -1 as const])) }, types: q.types, origin: q.origin }, tags: young, types: [], langs: [], groups: [], sources: [] }; }
+  let h = queryNow(q); if (h) h = { ...h, query: { ...h.query, text: askable(h.query.text) } }; if (h && mine) { const young = TASTE_TAGS.filter((t) => h!.query.tags[t] === -1); h = { query: { ...h.query, tags: { ...q.tags, ...Object.fromEntries(young.map((t) => [t, -1 as const])) }, types: q.types, origin: q.origin }, tags: young, types: [], langs: [], groups: [], sources: [] }; }
   if (!h || !h.query.ratings.length) return null; const ratings = [...h.query.ratings]; const every = ratingsNow().every((r) => ratings.includes(r));
   return { h: every || !clean(q).ratings.length ? { ...h, query: { ...h.query, ratings: [] } } : h, ratings };
 }

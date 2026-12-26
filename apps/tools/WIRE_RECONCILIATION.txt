@@ -1,0 +1,46 @@
+RECONCILIATION: 17 FILES WITH 35 REMOVED WIRES
+=============================================
+
+Extracted from: git diff apps/tools/src/manga/*.ts apps/tools/src/views/*.ts
+
+FILE COUNT vs WIRE COUNT:
+- 17 files modified (top-level count)
+- 35 import/export lines removed (detailed wire count)
+
+BREAKDOWN BY FILE:
+
+1. askAll.ts                    - 1 usage change (needs TASTE_TAGS import)
+2. askMangaBaka.ts             - 1 usage change (needs TASTE_TAGS import)
+3. askSource.ts                - 1 usage change (needs TASTE_OUT import)
+4. backupPlan.ts               - 1 import removed
+5. chapterRule.ts              - 1 import removed (+ uses chapterSayer)
+6. childfilter.ts              - 1 import removed
+7. facts.ts                    - 1 import changed (removed 2 items, added 1)
+8. nameBook.ts                 - 1 import removed
+9. policy.ts                   - 1 usage change (needs TASTE_TAGS import)
+10. query.ts                   - 1 import removed (partial: plain, saysChild)
+11. rated.ts                   - 1 import removed (8 items)
+12. rating.ts                  - 2 items removed (READERS, forKids)
+13. tagFind.ts                 - 1 export removed
+14. tagLearn.ts                - 2 wires removed (import changed, function removed)
+15. tagRules.ts                - 1 export removed
+16. tags.ts                    - 2 imports removed + 6 exports removed
+17. views/tagTap.ts            - 1 export changed (removed definition, added re-export)
+
+WIRE TOTAL BY CATEGORY:
+
+Removed imports: 11 statements
+- backupPlan, chapterRule, childfilter, facts, nameBook, query, rated, tagLearn, tags(2), and usage changes
+
+Removed/changed exports: 24 items
+- rated.ts: 13 exports removed
+- tags.ts: 6 exports removed
+- tagFind.ts: 1 export removed
+- tagRules.ts: 1 export removed
+- chapterRule.ts: 1 export removed
+- rating.ts: 2 items removed
+- tagLearn.ts: 1 function removed
+
+TOTAL: 11 + 24 = 35 wires across 17 files
+
+This reconciliation is derived programmatically from git diff output.

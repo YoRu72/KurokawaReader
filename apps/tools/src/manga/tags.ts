@@ -1,5 +1,3 @@
-import { fold } from '../util/arNorm';
-import { CHILD, TASTE, decide, readName } from './childfilter';
 import { TAG_NAMES } from './tagNames';
 
 export type TagGroup = 'genre' | 'theme' | 'format' | 'content' | 'audience' | 'story' | 'world' | 'mood' | 'more';
@@ -260,8 +258,6 @@ const MORE: Record<string, string> = {
 
 const set = (s: string) => new Set(s.split(' '));
 const ADULT = set('mature smut adult hentai omegaverse');
-const NEVER = set('loli shota');
-const CAST = set('kids primarily-child-cast primarily-teen-cast age-regression');
 const RATING: Record<string, Tag['rating']> = { ecchi: 'suggestive', mature: 'suggestive', smut: 'erotica', 'teens-love': 'erotica', adult: 'explicit', hentai: 'explicit' };
 const MILD = set('armpits feet flat-chest large-breasts lingerie stockings sweat swimsuit virginity');
 
@@ -279,7 +275,6 @@ export const ownAt = (): number => turn + (own?.at?.() ?? 0);
 export const ownIds = (label: string): readonly string[] | null => own?.ids(label) ?? null;
 export const ownFind = (text: string, o: { adult: boolean; near: boolean }): { id: string; name: string; by?: string }[] => own?.find(text, o) ?? [];
 
-const young = (id: string): Tag['young'] => (NEVER.has(id) ? 'never' : CAST.has(id) ? 'cast' : undefined);
 export const TAGS: readonly Tag[] = [
   ...Object.entries(BASE).flatMap(([group, rows]) => rows.trim().split('\n').map((l): Tag => {
     const [id, md, genre, al] = l.split('|');
@@ -295,26 +290,3 @@ export const tagById = (id: string): Tag | undefined => BY_ID.get(id) ?? (id.sta
 const BY_MD: ReadonlyMap<string, Tag> = new Map(TAGS.flatMap((x) => (x.md ? [[x.md, x] as const] : [])));
 export const tagByMd = (uuid: string): Tag | undefined => BY_MD.get(uuid);
 
-const HANT = '後異戀愛學園鬥戰爭歷靈驚懸偵職場勵機癒樂偽韓國歡競運動復劇獸龍貓殺漢術夢無雙聖騎護醫療體畫條個級萬與業農鐵車輛飛記憶輪轉換變裝現實虛擬網絡遊戲輕說話熱門長單純惡師處親貴權謀紀書傳統蘿麗貧強壯腦飼養電亞節觸調題類鄉隊蟲風錄賽測專團圍經濟監獄雜誌鳥歐縱滅隱鎮黃創藝樹華關係殘倫亂顏頭銃槍劍練訓紅綠藍絲宮婦媽廢腸觀詛貞賭陰陽頁顛廚將棄償娛妝導尋嶼幣庫憐擇擊擴攝敘曆極構樣櫻殭沖淚溫滿潔潛燈營爺牽瑪盜禮種穩窮簡糧繪織繼罰羅聯聲臉艦蕩薩虜蠱蟻視覺訂詭認誘謎證譯買賣贖趙蹤軍載遠適選釋鋼錢鍊鏡階際隨難靜響項順預頂額願餘餓館驅魚鮮鬆鬍鳳鴨齡險獵嬌間諜俠鑽偉傑傷儀億優兒兩冊凍剛勁勢勝協參嚇嚴執報塊塵壞壽夠夥奪奮嬰孫孿寶審寫寬對屬帥帳帶幾廣廳張彈徑從徹恆懷態慘慶憂憤應懲戶拋揚損搖搶擔據攜敗敵數斷於時暈暢曉會東楊檔檢歸殼毀氣決沒況淨淺湯濃濕灣災為煙煩牆狀獎獨獻環產畢當發盤眾離稱積窩竊筆築範糾紙細終組結絕維綱綺緊緣編縣總績續纏羨義習聞聽肅脅脫膚臥臨舊艱莊葉蒼蓋藥蘇號補製複襲見規計討訪設許評該詳誤課談請論講謝識譜讓豐負財責貨費資賀賊賢質購贈贏趕跡輔輩輸辦過達違遙遞遲遺還邊醜釣銀錯鍵鎖閃閉開閑閣陳隻雖雞霧須頓領頻顯飄飯飲餅馬駕騙騰驗驢魯鳴麥麵齊齒';
-const HANS = '后异恋爱学园斗战争历灵惊悬侦职场励机愈乐伪韩国欢竞运动复剧兽龙猫杀汉术梦无双圣骑护医疗体画条个级万与业农铁车辆飞记忆轮转换变装现实虚拟网络游戏轻说话热门长单纯恶师处亲贵权谋纪书传统萝丽贫强壮脑饲养电亚节触调题类乡队虫风录赛测专团围经济监狱杂志鸟欧纵灭隐镇黄创艺树华关系残伦乱颜头铳枪剑练训红绿蓝丝宫妇妈废肠观诅贞赌阴阳页颠厨将弃偿娱妆导寻屿币库怜择击扩摄叙历极构样樱僵冲泪温满洁潜灯营爷牵玛盗礼种稳穷简粮绘织继罚罗联声脸舰荡萨虏蛊蚁视觉订诡认诱谜证译买卖赎赵踪军载远适选释钢钱炼镜阶际随难静响项顺预顶额愿余饿馆驱鱼鲜松胡凤鸭龄险猎娇间谍侠钻伟杰伤仪亿优儿两册冻刚劲势胜协参吓严执报块尘坏寿够伙夺奋婴孙孪宝审写宽对属帅帐带几广厅张弹径从彻恒怀态惨庆忧愤应惩户抛扬损摇抢担据携败敌数断于时晕畅晓会东杨档检归壳毁气决没况净浅汤浓湿湾灾为烟烦墙状奖独献环产毕当发盘众离称积窝窃笔筑范纠纸细终组结绝维纲绮紧缘编县总绩续缠羡义习闻听肃胁脱肤卧临旧艰庄叶苍盖药苏号补制复袭见规计讨访设许评该详误课谈请论讲谢识谱让丰负财责货费资贺贼贤质购赠赢赶迹辅辈输办过达违遥递迟遗还边丑钓银错键锁闪闭开闲阁陈只虽鸡雾须顿领频显飘饭饮饼马驾骗腾验驴鲁鸣麦面齐齿';
-const hans = new Map([...HANT].map((c, i) => [c, [...HANS][i]]));
-const kata = (s: string): string => s.replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
-export const oneHan = (s: string): string => kata(s).replace(/[㐀-鿿]/g, (c) => hans.get(c) ?? c);
-export function plain(s: string): string {
-  return oneHan(fold(s.replace(/&#0?39;/g, "'").replace(/&amp;/g, '&')))
-    .replace(/['’]/g, '').replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').replace(/(^| )ال(?=[^ ]{2})/g, '$1').trim();
-}
-export const wordKey = (s: string): string => plain(s).replace(/ /g, '');
-
-const ALWAYS = 'loli|lolis|lolicon|lolikon|lolcon|rorikon|lolipai|shota|shotas|shotacon|shotakon|toddler|toddlers|toddlercon|cunny|لولي|لوليكون|شوتا|شوتاكون|лоли|лоликон|шота|шотакон|сетакон|sotakon|roricon|lolicom|lolibaba|kemololi|kemoshota|kemolori|oneshota|oneeshota|oneloli|l0li|l0licon|sh0ta';
-const IN_ADULT = 'child|children|kid|kids|kindergarten|elementary school|middle school|preteen|preteens|tween|teen|teens|teenage|teenager|teenagers|underage|minor|minors|little girl|little girls|little boy|little boys|young girl|young girls|young boy|young boys|schoolgirl|schoolgirls|school girl|school girls|schoolboy|schoolboys|school boy|school boys|lolita|colegiala|colegialas|colegial|menor de edad|menores de edad|menor de idade|niña|niñas|niño|niños|criança|crianças|menina|meninas|enfant|enfants|mineur|mineure|mineures|mineurs|lycéenne|lycéennes|collégienne|collégiennes|écolière|écolières|scolaretta|scolarette|minorenne|bambina|bambini|schulmädchen|minderjährig|kinder|школьница|школьницы|школьник|дети|ребенок|несовершеннолетние|liseli|çocuk|nữ sinh|trẻ em|siswi|anak kecil|طفل|طفلة|أطفال|للأطفال|قاصر|قاصرات|تلميذة|مراهقون|مراهقات|مراهقة|jk|jc|js|infantil|kodomo|barely legal|nieletnia|nieletni|nieletnie|novinha|novinhas|школьники|подростки|підлітки|школярка|школярки|ergen|remaja|طالبة|طالبات|โล|โซ|mesugaki|메스가키|雌小鬼|месугаки';
-const always = new Set(ALWAYS.split('|').map(plain)); const inAdult = new Set(IN_ADULT.split('|').map(plain));
-const ALWAYS_IN = /(?<![ァ-ヶー])(?:ロリ|ショタ)(?:(?![ァ-ヶー])|コン|ババア|ババァ|ビッチ|ショタ|ロリ|ボイン|キャラ|エロ|エルフ|メイド|ママ|ギャル|サキュバス|ハーレム|モノ)|ロリータ|(?<![ぁ-ゖ])(?:ろり|しょた)(?:(?![ぁ-ゖ])|こん|っ[こ子娘]|ばばあ|びっち)|(?<![가-힣])(?:로리|쇼타)(?![가-힣])|(?:로리|쇼타)(?:콘|물|지옥|엘프)|로리타|(?:합법|거유|빈유|금발|폭유|수인|동정)(?:로리|쇼타)(?!스)|[萝蘿]莉|正太(?!郎)|โลลิ|โชตะ|(?<!\p{L})с[её]та(?!\p{L})/u;
-const IN_ADULT_IN = /メスガキ|めすがき|메스가키|雌小鬼|幼女|[小中]学生|[小中]學生|高校生|高中生|女子高生|未成年|児童|儿童|兒童|子ども|子供|여고생|여중생|미성년|초등학생|중학생|고등학생|아동|어린이|เด็ก|นักเรียน|女[學学]生|[幼女男]童(?![貞贞])|[初國国]中[生女男]|高中女|制服少女|[學学]生妹|校服|여학생|교복/;
-const FASHION = /ロリータ(?=\s*(?:ファッション|服|ドレス|衣装|コーデ))|로리타(?=\s*(?:패션|복|드레스|의상))/g;
-export function saysChild(name: string, adult = false): boolean { const v = decide(readName(name)); return v === 'never' || (adult && v === 'cast'); }
-export function wordIs(name: string, p: string): number {
-  const w = p.split(' '), has = (l: ReadonlySet<string>) => { for (let i = 0; i < w.length; i++) if (l.has(w[i]) || (i + 1 < w.length && (l.has(`${w[i]} ${w[i + 1]}`) || (i + 2 < w.length && l.has(`${w[i]} ${w[i + 1]} ${w[i + 2]}`))))) return true; return false; };
-  const low = name.toLowerCase(), bare = low.replace(FASHION, ' ');
-  return (has(always) || ALWAYS_IN.test(bare) ? TASTE : 0) | (bare !== low || has(inAdult) || IN_ADULT_IN.test(low) ? CHILD : 0);
-}

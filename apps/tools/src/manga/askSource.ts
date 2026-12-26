@@ -142,7 +142,7 @@ export function planSource(fields: readonly EngineField[], h: Held, conditions: 
     if (!grown && safe >= 0) { used.add(path.join('.')); base.push([path, safe]); guards++; if (q.ratings.length === 2) met.add('rating'); } else if (grown && !tame && adult >= 0) { used.add(path.join('.')); base.push([path, adult]); guards++; if (ratings.length === 2) met.add('rating'); }
   }
   if (!grown) for (const c of r.choices) if (c.how === 'tri' && c.ids.length === 1 && tagById(c.ids[0])?.adult && tagById(c.ids[0])?.rating !== 'suggestive' && !spent.has(c.path.join('.'))) { base.push(take(c, 2)); guards++; }
-  if (typed && dash && src.warning !== 'safe' && grown) { if (sided) { hers.push('-loli'); his.push('-shota'); } else line.push('-lolicon', '-shotacon'); guards++; }
+  if (typed && dash && src.warning !== 'safe' && grown) { if (sided) { hers.push(TASTE_OUT.her); his.push(TASTE_OUT.him); } else line.push(...TASTE_OUT.any); guards++; }
 
   const leaf = (what: 'year' | 'chapters', end?: 'low' | 'high'): Read['leaves'][number] | undefined => r.leaves.find(({ path, f, name }) => { if ((f.kind !== 'select' && f.kind !== 'text') || used.has(path.join('.'))) return false; const years = f.kind === 'select' && f.values.filter((v) => /^(?:19|20)\d\d(?:年)?$/.test(v.trim())).length > 4; const mine = what === 'year' ? years || is(name, 'year') : is(name, 'chapters'); return mine && (end ? is(name, end) && !is(name, end === 'low' ? 'high' : 'low') : !is(name, 'low') || !is(name, 'high')); });
   const number = (l: Read['leaves'][number], n: number, end: 'low' | 'high' | null): boolean => {
