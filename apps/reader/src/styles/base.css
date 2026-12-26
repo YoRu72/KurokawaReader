@@ -366,6 +366,9 @@ html[dir='rtl'] .segmented.pills button { padding-inline: 6px; }   /* (the wider
   html:not(.pc) .library-tools .sort-btn { flex: 1 0 calc(100% - 157px); padding-inline: 12px; }
   html:not(.pc) .library-tools .sort-btn > svg:last-child { display: none; }
 }
+/* (A name longer than its room ends in «…», never under the button beside it; the search's words the same.) */
+.library-tools .sort-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.library-tools input[type='search']:placeholder-shown { text-overflow: ellipsis; }
 .library-tools input[type='search'] { flex: 1; min-width: 200px; padding-inline-start: 46px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2385888d' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-size: 20px; background-position: 16px center; }
 html[dir='rtl'] .library-tools input[type='search'] { background-position: calc(100% - 16px) center; }
 

@@ -139,6 +139,12 @@ const yellowish = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number); con
     ok('a catalogue’s address stays left to right', await p.evaluate(() => document.querySelector('.sheet input[type=url]').dir === 'ltr'));
     await p.context().close();
   }
+  // The sort button's words stay inside it, whatever the order chosen is called (they ran under the filter's button).
+  for (const lang of ['en', 'ar']) {
+    const p = await open(PHONE, lang); await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('kr.visual')); localStorage.setItem('kr.visual', JSON.stringify({ ...v, librarySort: 'title' })); }); await p.reload(); await p.waitForSelector('.book-card[data-book=b1]'); await p.waitForTimeout(400);
+    const s = await p.evaluate(() => { const b = document.querySelector('.library-tools .sort-btn'), B = b.getBoundingClientRect(), w = b.querySelector('span').getBoundingClientRect(); return { words: b.textContent, b: [B.left, B.right], w: [w.left, w.right] }; });
+    ok(`${lang}: the sort button's words are inside it`, s.w[0] >= s.b[0] && s.w[1] <= s.b[1], s); await p.context().close();
+  }
   ok('no script error', !errors.length, errors);
   await br.close(); server.close(); console.log(fails ? `${fails} failed` : 'all good'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
