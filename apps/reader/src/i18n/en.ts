@@ -1482,7 +1482,7 @@ export const en = {
   noTag: 'No tag',
   seriesCardVolumes: '{n} · {read} read',
   seriesVolumes: 'Volumes',
-  findVolumes: 'Look for volumes inside the books', findVolumesHint: 'Reads the series written in each EPUB, for books whose titles do not show it.', findVolumesDone: 'Joined their series: {n}', findVolumesNone: 'No other volumes found', groupSeries: 'Show a series as one entry',
+  findVolumes: 'Look for volumes inside the books', findVolumesHint: 'Reads the series written in each EPUB and comic (CBZ), for books whose titles do not show it.', findVolumesDone: 'Joined their series: {n}', findVolumesNone: 'No other volumes found', groupSeries: 'Show a series as one entry',
   groupSeriesHint: 'Volumes of one series are shown as one card on the library page, with the volumes inside.',
   jobDoneQuiet: '{name} is in the library.',
   downloadFailed: 'The download failed',

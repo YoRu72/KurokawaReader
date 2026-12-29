@@ -42,6 +42,8 @@ export async function importFiles(files: FileList | File[], onEach?: (book: Book
         cover: await shrinkCover(meta.cover),
         pageCount: meta.pageCount,
         series: meta.series,
+        // (A comic told to read the other way than comics open in, page by page: kept as its own mode — 1 left to right, 2 right to left.)
+        prefs: meta.rtl !== undefined && getSettings().comicMode === (meta.rtl ? 1 : 2) ? { comicMode: meta.rtl ? 2 : 1 } : undefined,
         madeFrom,
         bookmarks: [],
         highlights: [],
