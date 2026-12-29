@@ -666,57 +666,12 @@ export function libraryView(): HTMLElement {
     });
   }
 
-  /** The library's sheet, as Mihon has it: Filter, Sort and Display in one place. */
+  /** The library's sheet (Filter, Sort, Display: src/ui/librarysheet.ts), loaded when it is asked for. */
   function librarySheet(tab: 'filter' | 'sort' | 'display' = 'filter'): void {
-    const sh = openSheet(t('libraryOptions'), t('close'));
-    sh.body.style.fontFamily = 'var(--font-ui)';
-    const panel = h('div', { class: 'lib-sheet-panel' });
-    const tabs = h('div', { class: 'segmented lib-sheet-tabs' });
-    const draw = (which: typeof tab) => {
-      tabs.replaceChildren(...(['filter', 'sort', 'display'] as const).map((id) => h('button', { type: 'button', 'aria-pressed': String(id === which), onclick: () => draw(id) }, t(id === 'filter' ? 'filters' : id === 'sort' ? 'sortBy' : 'displayMode'))));
-      panel.replaceChildren();
-      const row = (label: string, on: boolean, click: () => void, ic?: IconName) => h('button', { type: 'button', class: 'lib-opt' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { click(); draw(which); renderGrid(); } }, ic ? icon(ic) : h('span', { class: 'lib-box one' }), h('span', { class: 'grow', dir: 'auto' }, label));
-      // (Several can be on at once: a switch for each. The sheet is not drawn anew, so the switch is seen to move.)
-      const toggle = (label: string, on: boolean, set: (v: boolean) => void) => h('label', { class: 'switch-row' }, h('span', { dir: 'auto' }, label), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => { set((e.target as HTMLInputElement).checked); renderGrid(); } }));
-      if (which === 'filter') {
-        const clearBtn = h('button', { type: 'button', class: 'btn tonal small', onclick: () => { updateSettings({ formatFilter: [], statusFilter: [], languageFilter: [] }); setTagFilter(null); draw(which); renderGrid(); } }, icon('close'), t('clearFilters'));
-        const any = () => { const c = getSettings(); clearBtn.hidden = !(c.statusFilter.length || c.formatFilter.length || langFilter().size || tagFilter); };
-        const several = (title: string, all: [string, string][], now: () => Iterable<string>, save: (v: string[]) => void) => { const on = new Set(now()); panel.append(h('h4', null, title), ...all.map(([id, label]) => toggle(label, on.has(id), (v) => { const n = new Set(now()); if (v) n.add(id); else n.delete(id); save([...n]); any(); }))); };
-        several(t('readingStatus'), [['unread', t('statusUnread')], ['reading', t('statusReading')], ['finished', t('statusFinished')]], () => getSettings().statusFilter, (statusFilter) => updateSettings({ statusFilter }));
-        const present = new Set(books.map((b) => groupOf(b.format)));
-        const groups = FORMAT_GROUPS.filter((g) => present.has(g.id)); const lgs = languagesNow();
-        if (lgs.length) several(t('language'), lgs.map((k) => [k, langName(k)]), langFilter, (languageFilter) => updateSettings({ languageFilter }));
-        if (groups.length > 1) several(t('format'), groups.map((g) => [g.id, g.label]), () => getSettings().formatFilter, (formatFilter) => updateSettings({ formatFilter }));
-        const tags = allTags();
-        if (tags.length) { panel.append(h('h4', null, t('tags'))); for (const tg of tags) panel.append(row(tagLabel(tg.name), tagFilter === tg.name, () => setTagFilter(tagFilter === tg.name ? null : tg.name))); }
-        any(); panel.append(clearBtn);
-      } else if (which === 'sort') {
-        for (const [id, label, ic] of SORTS) panel.append(row(label, sort === id, () => { if (sort === id) sortDesc = !sortDesc; else { sort = id; sortDesc = false; } localStorage.setItem('kr.sort', sort); localStorage.setItem('kr.sortDesc', sortDesc ? '1' : '0'); sortLabel.textContent = label; }, sort === id ? (sortDesc ? 'chevronUp' : 'chevronDown') : ic));
-        panel.append(h('p', { class: 'hint' }, t('sortDirHint')));
-      } else {
-        const cur = getSettings();
-        panel.append(h('h4', null, t('displayMode')));
-        for (const [id, label] of [['compact', t('lookCompact')], ['comfortable', t('lookComfortable')], ['cover', t('lookCover')], ['list', t('lookList')]] as [typeof cur.cardLook, string][]) panel.append(row(label, cur.cardLook === id, () => updateSettings({ cardLook: id })));
-        panel.append(h('h4', null, t('itemsPerRow')));
-        const val = h('b', null, cur.gridColumns ? localDigits(cur.gridColumns) : t('autoFit'));
-        const slider = h('input', { type: 'range', min: '0', max: '7', step: '1', value: String(cur.gridColumns), oninput: () => { const n = +slider.value; updateSettings({ gridColumns: n }); val.textContent = n ? localDigits(n) : t('autoFit'); } }) as HTMLInputElement;
-        panel.append(h('div', { class: 'lib-slider' }, slider, val));
-        panel.append(h('h4', null, t('badges')));
-        panel.append(toggle(t('showProgressOnCovers'), cur.showProgress, (v) => updateSettings({ showProgress: v })),
-          toggle(t('showDoneOnCovers'), cur.showDone, (v) => updateSettings({ showDone: v })),
-          toggle(t('groupSeries'), cur.groupSeries, (v) => updateSettings({ groupSeries: v })));
-        const find = h('button', { type: 'button', class: 'btn small tonal find-volumes', onclick: async () => {
-          find.disabled = true; const label = find.lastElementChild!;
-          const { findSeriesInFiles } = await import('../seriesfind');
-          const n = await findSeriesInFiles((done, total) => { label.textContent = `${t('findVolumes')} · ${localDigits(`${done + 1}/${total}`)}`; }, () => find.isConnected);
-          find.disabled = false; label.textContent = t('findVolumes');
-          reread(); toast(n ? t('findVolumesDone', { n: countBooks(n) }) : t('findVolumesNone'));
-        } }, icon('search'), h('span', null, t('findVolumes'))) as HTMLButtonElement;
-        panel.append(find, h('p', { class: 'hint' }, t('findVolumesHint')));
-      }
-    };
-    sh.body.append(tabs, panel);
-    draw(tab);
+    void import('../ui/librarysheet').then((m) => { if (!gone) m.librarySheet(tab, {
+      books: () => books, langs: languagesNow, langName, langFilter, tags: allTags, tag: () => tagFilter, setTag: setTagFilter, renderGrid, reread,
+      sorts: SORTS, sort: () => [sort, sortDesc], setSort: (id, desc, label) => { sort = id as Sort; sortDesc = desc; localStorage.setItem('kr.sort', sort); localStorage.setItem('kr.sortDesc', desc ? '1' : '0'); sortLabel.textContent = label; },
+    }); });
   }
 
   function renderFormatChips() {
