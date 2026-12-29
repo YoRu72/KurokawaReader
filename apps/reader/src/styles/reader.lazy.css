@@ -249,12 +249,15 @@
 .kr-content span.pb, .kr-content [epub\:type~='pagebreak'] { display: block; text-align: center; font-family: var(--font-ui); font-size: .62em; color: var(--r-dim); opacity: .8; margin: .6em 0; letter-spacing: .04em; }
 .kr-content .basmala { text-align: center; font-size: 1.25em; margin: .4em 0 1em; }
 .kr-content .poem { margin: 1em auto; max-width: 36em; padding: .6em 1em; border-inline-start: 2px solid var(--r-rule); }
-.kr-content .verse { display: flex; gap: 2.2em; justify-content: space-between; margin: .1em 0; text-align: start; line-height: calc(var(--r-lh) * 1.05); }
-.kr-content .verse span { flex: 1 1 0; min-width: 0; }
+.kr-content .verse { margin: .1em 0; text-align: start; text-indent: 0; line-height: calc(var(--r-lh) * 1.05); }
+/* (Two halves side by side, under a translation too; another book's «verse» is a line of words, some of them in italics.) */
+.kr-content :is(.verse, .verse > .kr-tr-orig):has(> .h2) { display: flex; gap: 2.2em; justify-content: space-between; }
+.kr-content .verse :is(.h1, .h2) { flex: 1 1 0; min-width: 0; }
 .kr-content .verse .h2 { text-align: end; }
 @media (max-width: 640px) {
   .kr-content .poem { padding: .4em .6em; }
-  .kr-content .verse { flex-direction: column; gap: 0; margin-block: .45em; }
+  .kr-content .verse { margin-block: .45em; }
+  .kr-content :is(.verse, .verse > .kr-tr-orig):has(> .h2) { flex-direction: column; gap: 0; }
   .kr-content .verse .h1 { text-align: start; }
   .kr-content .verse .h2 { text-align: end; padding-inline-start: 2.5em; }
 }

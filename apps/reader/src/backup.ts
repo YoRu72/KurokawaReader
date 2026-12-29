@@ -277,9 +277,11 @@ export async function restoreManifest(m: Manifest, zip: BackupParts, onProgress?
   const byRemote = new Map(existing.filter((b) => remoteKey(b.remote)).map((b) => [remoteKey(b.remote), b]));
   const idMap = new Map<string, string>();   // the backup's book id → this device's
   let applied = 0;
-  for (const rec of m.books) {
+  for (let rec of m.books) {
     onProgress?.(rec.title);
     let book = byRemote.get(remoteKey(rec.remote)) ?? byKey.get(rec.key);
+    // (The starter book, kept before its text was put right: for the copy here that has it now.)
+    if (!book && rec.fileName === 'maqamat-al-hariri.epub') { const now = await (await import('./samples')).keptBefore(rec.key, rec); if (now) ({ book, kept: rec } = now); }
     if (!book && zip && want.books) {
       const blob = await zip.blob(`books/${rec.id}/${rec.fileName}`);
       if (blob) {

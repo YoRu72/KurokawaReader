@@ -209,15 +209,16 @@ function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
   );
 }
 
-/** Get, change, put in one readwrite transaction (out-of-line keys when `outKey`). */
-function rmw<T>(store: string, key: string, fn: (cur: T | undefined) => T | undefined, outKey = false): Promise<T | undefined> {
+/** Get, change, put in one readwrite transaction (out-of-line keys when `outKey`; `file`: put in 'files' with it). */
+function rmw<T>(store: string, key: string, fn: (cur: T | undefined) => T | undefined, outKey = false, file?: Blob): Promise<T | undefined> {
   return openDb().then((d) => new Promise<T | undefined>((resolve, reject) => {
-    const t = d.transaction(store, 'readwrite'); const s = t.objectStore(store);
+    const t = d.transaction(file ? [store, 'files'] : store, 'readwrite'); const s = t.objectStore(store);
     let out: T | undefined; let failed: unknown;
     const g = s.get(key);
     g.onsuccess = () => {
       try { out = fn(g.result as T | undefined); } catch (e) { failed = e; t.abort(); return; }
       if (out === undefined) { if (outKey) s.delete(key); } else if (outKey) s.put(out, key); else s.put(out);
+      if (file && out) t.objectStore('files').put(file, key);
     };
     t.oncomplete = () => resolve(out);
     t.onerror = () => reject(failed ?? t.error);
@@ -274,9 +275,10 @@ export const db = {
   },
   /** Read, change and write a book in ONE transaction (two changes made at once — a position saved while a
    *  bookmark is added — both kept; read and written apart, the later write lost the other's change). The patch
-   *  must be synchronous: a transaction ends at the first await. */
-  async updateBook(id: string, patch: (b: Book) => void): Promise<Book | undefined> {
-    const b = await rmw<Book>('books', id, (cur) => { if (cur) patch(cur); return cur; });
+   *  must be synchronous: a transaction ends at the first await. `file`: the book's file, replaced in the same
+   *  transaction — both are kept, or neither (a patch that throws). */
+  async updateBook(id: string, patch: (b: Book) => void, file?: Blob): Promise<Book | undefined> {
+    const b = await rmw<Book>('books', id, (cur) => { if (cur) patch(cur); return cur; }, false, file);
     if (b) { booksCache?.set(b.id, { ...b }); told(); }
     return b;
   },

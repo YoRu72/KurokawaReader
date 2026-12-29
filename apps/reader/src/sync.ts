@@ -270,6 +270,17 @@ function mergeStates(local: SyncState, remote: SyncState | null, links: Map<stri
   return out;
 }
 
+/** The starter book's entries from before its text was put right (its file's size was another): each put into the entry of
+ *  the copy here that has it now — unless a copy here has the earlier text still. */
+async function starterNow(remote: SyncState): Promise<void> {
+  for (const [k, r] of Object.entries(remote.books ?? {})) {
+    if (!r || !k.startsWith('maqamat-al-hariri.epub:') || (await db.allBooks()).some((b) => legacyKeyOf(b) === k)) continue;
+    const now = await (await import('./samples')).keptBefore(k, r); if (!now) continue;
+    const key = legacyKeyOf(now.book); const e = remote.books[key];
+    remote.books[key] = e ? mergeEntry(e, now.kept, remote.deleted ?? {}) : now.kept; delete remote.books[k];
+  }
+}
+
 /* ---------- transports ---------- */
 interface HttpResult { status: number; headers: Record<string, string>; body: string }
 async function http(url: string, init: { method?: string; headers?: Record<string, string>; body?: string; binary?: boolean } = {}): Promise<HttpResult> {
@@ -375,6 +386,7 @@ export function syncNow(o: { background?: boolean } = {}): Promise<SyncResult> {
       const read = p === 'dropbox' ? dropboxRead : p === 'webdav' ? davRead : folderRead;
       const write = p === 'dropbox' ? dropboxWrite : p === 'webdav' ? davWrite : folderWrite;
       const remote = await read();
+      if (remote) await starterNow(remote);
       await still();
       // (No file yet: nothing to merge, but this device's books set up for the next — see mergeStats.)
       const changed = await applyRemote(remote ?? { app: 'KurokawaReader', version: SYNC_VERSION, updatedAt: 0, device: '', folders: [], tags: [], books: {}, deleted: {} });

@@ -187,7 +187,8 @@ export function readerView(ids: string[]): HTMLElement {
   if (ids.length === 1) onDispose(onBack(() => askVolumeBack(ids[0])));
 
   void (async () => {
-    const books = (await Promise.all(ids.map((id) => db.getBook(id)))).filter((b): b is Book => !!b);
+    // (An earlier copy of the starter book is given its repaired text first: src/samples.ts.)
+    const books = (await Promise.all(ids.map((id) => db.getBook(id).then((b) => (b?.fileName === 'maqamat-al-hariri.epub' ? import('../samples').then((m) => m.renewed(b)).catch(() => b) : b))))).filter((b): b is Book => !!b);
     if (disposed) return;
     if (!books.length) { diagLeaveIntent('missing'); diagEvent('err', { what: 'book missing' }); navigate('/', true); return; }
     // (A series kept in the library without its volumes opens on its source, where its volumes are.)
