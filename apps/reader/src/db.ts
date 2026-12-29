@@ -285,6 +285,7 @@ export const db = {
     booksCache?.delete(id); told();
     await tx('files', 'readwrite', (s) => s.delete(id));
     await tx('texts', 'readwrite', (s) => s.delete(id)).catch(() => undefined);
+    await tx('texts', 'readwrite', (s) => s.delete(`${id}:toc`)).catch(() => undefined);   // (src/booksearch.ts storeHeadings)
   },
   /** A book's searchable text (its pages or chapters), keyed by the book and the file it was read from. */
   async getText(id: string): Promise<{ key: string; units: { label: string; text: string }[] } | undefined> {

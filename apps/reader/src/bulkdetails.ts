@@ -49,7 +49,7 @@ export function effectiveSeries(books: Book[], input: Pick<BulkInput, 'series' |
 }
 /** Whether applying `input` would change anything for these books. */
 export function hasWork(books: Book[], input: BulkInput): boolean {
-  if (input.removeSeries) return books.some((b) => !!b.series);
+  if (input.removeSeries) return books.some((b) => b.series?.name !== '');
   if (one(input.author) && books.some((b) => (!input.onlyNoAuthor || !b.author) && one(input.author) !== (b.author ?? ''))) return true;
   const name = effectiveSeries(books, input); if (!name) return false;
   const vol = volumeNumbers(books, input.byOrder);
@@ -88,7 +88,8 @@ export async function applyBulk(ids: string[], input: BulkInput): Promise<BulkRe
       const snap: Snap = { id, author: b.author, origAuthor: b.origAuthor, namesAt: b.namesAt, series: b.series ? { ...b.series } : undefined, touched: false };
       hold.snap = snap;
       if (au && (!input.onlyNoAuthor || !b.author) && au !== (b.author ?? '')) { setAuthor(b, au); snap.touched = true; }
-      if (input.removeSeries) delete b.series;
+      // (A series told from the titles is left by a name of nothing: src/series.ts partOf.)
+      if (input.removeSeries) { if (b.series?.name) delete b.series; else b.series = { name: '' }; }
       else if (name) { const next = nextSeries(b.series, name, vol[i]); if (JSON.stringify(next) !== JSON.stringify(b.series)) b.series = next; }
       hold.after = view(b);
     });

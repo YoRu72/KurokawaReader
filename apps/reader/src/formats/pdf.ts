@@ -1340,6 +1340,46 @@ export class PdfViewer {
     return out;
   }
 
+  private headed: Promise<TocItem[]> | null = null;
+  /** A contents for a file with no outline, from the headings it marks (Word and other programs tag them when they save
+   *  a PDF): read once, a few pages at a time, only when asked for; none when the file is not tagged. */
+  headings(): Promise<TocItem[]> { return (this.headed ??= this.readHeadings().catch(() => [])); }
+  private async readHeadings(): Promise<TocItem[]> {
+    if (!(await this.doc.getMarkInfo())?.Marked) return [];
+    type Node = { role?: string; type?: string; id?: string; children?: Node[] };
+    const found: { label: string; level: number; page: number }[] = [];
+    const { readingTextAsync } = await import('../pdflayer');
+    const idsOf = (n: Node): string[] => (n.type === 'content' && n.id ? [n.id] : (n.children ?? []).flatMap(idsOf));
+    const headsOf = (n: Node): { level: number; ids: string[] }[] => { const m = /^H([1-6]?)$/.exec(n.role ?? ''); return m ? [{ level: Number(m[1]) || 1, ids: idsOf(n) }] : (n.children ?? []).flatMap(headsOf); };
+    const readPage = async (n: number) => {
+      const page = await this.doc.getPage(n);
+      const heads = headsOf((await page.getStructTree() ?? {}) as Node).filter((x) => x.ids.length);
+      const out: typeof found = [];
+      if (heads.length) {
+        const vp = page.getViewport({ scale: 1, rotation: 0 });
+        const text = new Map<string, unknown[]>(); const open: (string | undefined)[] = [];
+        for (const it of (await page.getTextContent({ includeMarkedContent: true })).items) {
+          if ('type' in it) { if (it.type === 'endMarkedContent') open.pop(); else open.push((it as { id?: string }).id ?? open[open.length - 1]); continue; }
+          const id = open[open.length - 1]; if (id) text.set(id, [...(text.get(id) ?? []), it]);
+        }
+        for (const x of heads) {
+          const said = await readingTextAsync(x.ids.flatMap((id) => text.get(id) ?? []) as Parameters<typeof readingTextAsync>[0], vp);
+          // (Ornaments a font draws are no text, nor is the stretch that justified a line.)
+          const label = said.replace(/[\uE000-\uF8FF]/g, ' ').replace(/\u0640+(?=[\u0620-\u064A\u064B-\u0652])/g, '').replace(/\s+/g, ' ').trim().replace(/ [$#%&*|~^]$/, '');
+          if (/[\p{L}\p{N}]/u.test(label) && label.length <= 200) out.push({ label, level: x.level, page: n });
+        }
+      }
+      if (!this.shown.has(n)) this.letGo(n);
+      return out;
+    };
+    for (let n = 1; n <= this.total && !this.destroyed; n += 8) {
+      const some = await Promise.all(Array.from({ length: Math.min(8, this.total - n + 1) }, (_, i) => readPage(n + i).catch(() => [])));
+      found.push(...some.flat());
+    }
+    const top = Math.min(...found.map((x) => x.level));
+    return found.map((x) => ({ label: x.label, depth: x.level - top, anchor: '', page: x.page }));
+  }
+
   /** Page texts read before (kept on the device by the search across books): page n is texts[n - 1]. */
   seedTexts(texts: string[]): void { if (texts.length !== this.total) return; texts.forEach((x, i) => { if (!this.textCache.has(i + 1)) this.textCache.set(i + 1, x); }); }
   /** Every page's text, once all have been read (to keep for next time); else null. */

@@ -41,6 +41,7 @@ export async function importFiles(files: FileList | File[], onEach?: (book: Book
         addedAt: Date.now(),
         cover: await shrinkCover(meta.cover),
         pageCount: meta.pageCount,
+        series: meta.series,
         madeFrom,
         bookmarks: [],
         highlights: [],

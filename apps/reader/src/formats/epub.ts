@@ -108,8 +108,19 @@ async function loadPackage(file: Blob): Promise<Package> {
   return {
     zip, opfPath, manifest, spine, navItem, ncxItem,
     rtlProgression: spineEl?.getAttribute('page-progression-direction') === 'rtl',
-    meta: { title: dc('title') ?? '', author: dc('creator'), language: dc('language'), cover, description: dc('description') },
+    meta: { title: dc('title') ?? '', author: dc('creator'), language: dc('language'), cover, description: dc('description'), series: seriesIn(opf) },
   };
+}
+/** The series an EPUB says it is a volume of: EPUB 3's collection, or Calibre's own marks. */
+function seriesIn(opf: Document): BookMeta['series'] {
+  const metas = [...opf.getElementsByTagName('*')].filter((e) => e.localName === 'meta');
+  const calibre = (n: string) => metas.find((e) => e.getAttribute('name') === `calibre:${n}`)?.getAttribute('content')?.trim();
+  const coll = metas.filter((e) => e.getAttribute('property') === 'belongs-to-collection');
+  const of = (e: Element, p: string) => { const id = e.getAttribute('id'); return id ? metas.find((x) => x.getAttribute('refines') === `#${id}` && x.getAttribute('property') === p)?.textContent?.trim() : undefined; };
+  const c = coll.find((e) => of(e, 'collection-type') === 'series') ?? coll.find((e) => !of(e, 'collection-type') && of(e, 'group-position'));
+  const name = calibre('series') || c?.textContent?.trim(); if (!name) return undefined;
+  const n = Number((calibre('series') ? calibre('series_index') : c && of(c, 'group-position')) || NaN);
+  return Number.isFinite(n) && n >= 0 ? { name, index: n } : { name };
 }
 
 /** TOC entries keyed by resolved zip path (+ fragment). */

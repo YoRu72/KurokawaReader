@@ -28,6 +28,8 @@ export interface BookMeta {
   cover?: Blob;
   pageCount?: number;
   description?: string;
+  /** The series the file says it is a volume of. */
+  series?: { name: string; index?: number };
 }
 
 export interface RenderContext {

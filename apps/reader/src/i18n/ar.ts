@@ -1486,7 +1486,7 @@ export const ar: Strings = {
   noTag: 'بلا وسم',
   seriesCardVolumes: '{n} · المقروء: {read}',
   seriesVolumes: 'الأجزاء',
-  groupSeries: 'عرض السلسلة كعنصر واحد',
+  findVolumes: 'ابحث عن المجلدات داخل الكتب', findVolumesHint: 'يقرأ اسم السلسلة المكتوب داخل كل ملف EPUB، للكتب التي لا يدل عنوانها عليها.', findVolumesDone: 'ضُمّ إلى السلاسل: {n}', findVolumesNone: 'لا مجلدات أخرى', groupSeries: 'عرض السلسلة كعنصر واحد',
   groupSeriesHint: 'تُعرض أجزاء السلسلة الواحدة في بطاقة واحدة في صفحة المكتبة، وتجد الأجزاء داخلها.',
   jobDoneQuiet: '«{name}» الآن في المكتبة.',
   downloadFailed: 'تعذر التنزيل',

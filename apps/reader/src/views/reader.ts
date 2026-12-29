@@ -54,7 +54,7 @@ import { attachEdgeBrightness, attachPinchText } from '../ui/brightness';
 import { attachTranslator } from '../ui/translator';
 import { aiSpeak, aiTtsSupported, aiReady } from '../ai';
 import { kittenReady, kittenSpeak, kittenCanRead } from '../kittentts';
-import { takeJump as takeSearchJump, storedPages, storePages, partialPages, storePartialPages } from '../booksearch';
+import { takeJump as takeSearchJump, storedPages, storePages, partialPages, storePartialPages, storedHeadings, storeHeadings } from '../booksearch';
 import { speakPassage, stopSpeech, speechLangOf, ttsAvailable, languageName, installVoices, queueSpeech, speakQueue } from '../tts';
 import { attachFurigana, isJapanese } from '../furigana';
 import { textRules, applyTextRules } from '../textrules';
@@ -2769,12 +2769,14 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   // (The fonts the file names and does not hold: a matching one of the reader's own put in, or looked for when that is on.)
   onDispose(setOpenBook({ kind: 'pdf', books: [book], root: reader, viewer, file: () => Promise.resolve(file) }));
   window.setTimeout(() => { if (!gone() && (fontsSync().length || looksByItself())) void import('../fontfind/missing').then((m) => { pageFonts = m.pageDrawn; return m.atOpening(); }).catch(() => undefined); }, 1500);
-  // (The outline read once for the bar: its top entries with a page, in page order — all entries when it has one top.)
-  void viewer.outline().then((o) => {
+  // (The outline read once for the bar: its top entries with a page, in page order — all entries when it has one top.
+  // With none, the contents made from the headings, once the reader has asked for them.)
+  const barParts = (o: TocItem[]) => {
     const withPage = o.filter((x) => x.page && x.page > 0); const top = withPage.filter((x) => x.depth === 0);
     parts = (top.length > 1 ? top : withPage).map((x) => ({ page: x.page!, label: x.label })).sort((a, b) => a.page - b.page);
     paintBar();
-  }).catch(() => undefined);
+  };
+  void viewer.outline().then(async (o) => barParts(o.length ? o : await storedHeadings(book) ?? [])).catch(() => undefined);
   root.querySelector('#kr-loading')?.remove();
   void touchBook(book.id);
   const jump = takeJump();
@@ -2952,7 +2954,16 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   function openContents(tab: 'toc' | 'bookmarks' | 'notes') {
     panel.open(t('contents'), [
       { id: 'toc', label: t('contents'), render: async (body) => {
-        outline ??= await viewer.outline();
+        if (!outline) {
+          outline = await viewer.outline();
+          if (!outline.length) {
+            const wait = h('p', { class: 'center' }, t('loading')); body.append(wait);
+            const kept = await storedHeadings(book); outline = kept ?? await viewer.headings(); wait.remove();
+            if (gone()) return;
+            if (!kept) void storeHeadings(book, outline);
+            barParts(outline);
+          }
+        }
         if (!outline.length) { body.append(h('p', { class: 'center' }, t('noContents'))); return; }
         // (The entry being read: the last that starts at this page or before it, not only one that starts here.)
         const cur = outline.reduce((at, it, i) => (it.page && it.page <= viewer.current && it.page >= (outline![at]?.page ?? 0) ? i : at), -1);
@@ -3310,4 +3321,9 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   };
   window.addEventListener('keydown', onKey);
   onDispose(() => window.removeEventListener('keydown', onKey));
+  // (The keys set in Settings and the menu bar's commands: those that mean something in a PDF.)
+  const byCommand: Record<string, () => void> = { search: () => openSearch(), toc: () => openContents('toc'), options: () => openPdfOptions(), bookmark: () => void addBookmark(), fullscreen: () => void toggleFullscreen(root), fontUp: () => viewer.zoom(0.15), fontDown: () => viewer.zoom(-0.15) };
+  const onCommand = (e: Event) => byCommand[(e as CustomEvent<string>).detail]?.();
+  document.addEventListener('kr:command', onCommand);
+  onDispose(() => document.removeEventListener('kr:command', onCommand));
 }

@@ -12,7 +12,7 @@ const switchRow = (label: string, cb: HTMLInputElement, hint?: string) => h('lab
 const toggle = (): HTMLInputElement => h('input', { type: 'checkbox', role: 'switch' }) as HTMLInputElement;
 
 /** `books`: the chosen books in the order they were chosen; `reread`: the library drawn again from what is stored; `applied`: called once the change is made. */
-export function bulkDetailsSheet(books: Book[], reread: () => void, applied?: () => void): void {
+export function bulkDetailsSheet(books: Book[], reread: () => void, applied?: () => void, inSeries = books.some((b) => b.series?.name)): void {
   const sheet = openSheet(t('bulkSelected', { n: books.length }), t('close'));
   sheet.el.classList.add('bulk-sheet'); sheet.body.style.fontFamily = 'var(--font-ui)';
   const ids = books.map((b) => b.id);
@@ -26,7 +26,7 @@ export function bulkDetailsSheet(books: Book[], reread: () => void, applied?: ()
   const byOrder = toggle();
   const preview = h('ul', { class: 'bulk-preview plain-list', 'aria-label': t('bulkPreview') });
   const remove = h('button', { type: 'button', class: 'btn small text bulk-remove', 'aria-pressed': 'false', onclick: () => { removing = !removing; paint(); } }, t('bulkRemoveSeries')) as HTMLButtonElement;
-  remove.hidden = !books.some((b) => b.series);
+  remove.hidden = !inSeries;
   let removing = false;
 
   const input = (): BulkInput => ({ author: author.value, onlyNoAuthor: onlyEmpty.checked, series: series.value, byOrder: byOrder.checked, removeSeries: removing });
@@ -58,7 +58,7 @@ export function bulkDetailsSheet(books: Book[], reread: () => void, applied?: ()
   sheet.body.append(
     h('p', { class: 'hint' }, t('bulkHint')),
     field(t('sortAuthor'), author), switchRow(t('bulkOnlyNoAuthor'), onlyEmpty),
-    field(t('bulkSeriesName'), series, books.some((b) => b.series) ? h('div', { class: 'actions-row' }, remove) : null),
+    field(t('bulkSeriesName'), series, inSeries ? h('div', { class: 'actions-row' }, remove) : null),
     switchRow(t('bulkNumberByOrder'), byOrder, t('bulkNumberByOrderHint')), preview);
   sheet.actions.append(cancel, apply);
   paint();

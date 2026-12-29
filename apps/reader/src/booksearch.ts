@@ -4,7 +4,7 @@
 // tatweel and letter variants, vertical and full-width forms, case), or exactly, as chosen.
 import { db, type Book } from './db';
 import { cmapsUrl } from './slim';
-import { normalizeForSearch, searchFormOf, wordsAround } from './formats/types';
+import { normalizeForSearch, searchFormOf, wordsAround, type TocItem } from './formats/types';
 import { flowHandlerFor } from './formats';
 
 export type Unit = { label: string; text: string };
@@ -206,6 +206,15 @@ export async function storePartialPages(book: Book, texts: (string | null)[]): P
   if (now && now.key === keyOf(book)) return;
   const units = texts.flatMap((text, i) => (typeof text === 'string' ? [{ label: String(i + 1), text }] : []));
   if (units.length) await db.putText(book.id, { key: partKey(book), units }).catch(() => undefined);
+}
+/** The contents made from a PDF's headings (src/formats/pdf.ts headings), kept beside its text, so they are read once. */
+const tocId = (b: Book) => `${b.id}:toc`;
+export async function storedHeadings(book: Book): Promise<TocItem[] | null> {
+  const x = await db.getText(tocId(book)).catch(() => null);
+  return x && x.key === `toc1:${keyOf(book)}` ? x.units.map((u) => { const [depth, page] = u.text.split(' ').map(Number); return { label: u.label, depth, page, anchor: '' }; }) : null;
+}
+export async function storeHeadings(book: Book, toc: TocItem[]): Promise<void> {
+  await db.putText(tocId(book), { key: `toc1:${keyOf(book)}`, units: toc.map((x) => ({ label: x.label, text: `${x.depth} ${x.page}` })) }).catch(() => undefined);
 }
 /** Keep a PDF's page texts once the reader has read them all (its search across books is then quick too). */
 export async function storePages(book: Book, texts: string[]): Promise<void> {

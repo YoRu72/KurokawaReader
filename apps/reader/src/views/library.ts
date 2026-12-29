@@ -7,7 +7,7 @@ import { brandIcon } from '../ui/brandIcon';
 import { onHoldOrContext } from '../ui/hold';
 import { t, formatBytes, formatDate, countBooks, localDigits, getLang, countChapters, countVolumes, countPages, formatLabel, formatPercent, listSep, signed } from '../i18n';
 import { tagLabel, tagIcon } from '../ui/tags';
-import { partOf } from '../series';
+import { partOf, seriesMap, type SeriesPart } from '../series';
 import { langKeyOf, languagesOf, langLabel } from '../booklang';
 import { searchFormOf, safeDecode } from '../formats/types';
 import { namesSearchForm, matchedOther } from '../booktitles';
@@ -412,7 +412,7 @@ export function libraryView(): HTMLElement {
       ['check', t('markDone'), () => void setDone([...selected], true).then(() => setSelecting(false))],
       ['tag', t('tags'), () => tagsSheet([...selected])],
       // (Several chosen: their author and series set at once — src/ui/bulkdetails.ts, in the order they were chosen.)
-      ...(n > 1 ? [['info', t('editDetails'), () => { const list = [...selected].map((id) => books.find((x) => x.id === id)).filter((x): x is Book => !!x); void import('../ui/bulkdetails').then((m) => m.bulkDetailsSheet(list, reread, () => setSelecting(false))); }] as Act] : []),
+      ...(n > 1 ? [['info', t('editDetails'), () => { const list = [...selected].map((id) => books.find((x) => x.id === id)).filter((x): x is Book => !!x); void import('../ui/bulkdetails').then((m) => m.bulkDetailsSheet(list, reread, () => setSelecting(false), list.some((b) => seriesNow().has(b.id)))); }] as Act] : []),
       ...(n === 1 ? [['info', t('details'), () => { const b = one(); if (b) showDetails(b); }] as Act, ['note', t('reviewBook'), () => { const b = one(); if (b) void import('../ui/review').then((m) => m.reviewSheet(b, () => renderGrid())); }] as Act] : []),
       ['convert', t('convertFile'), () => { if (n === 1) { const b = one(); if (b) void import('../ui/convert').then((m) => m.convertSheet(b, () => void refresh())); } else { const list = books.filter((x) => selected.has(x.id)); void import('../ui/convert').then((m) => m.convertManySheet(list, () => void refresh())); } }],
       ['folder', t('moveToFolder'), () => moveSheet([...selected])],
@@ -472,6 +472,9 @@ export function libraryView(): HTMLElement {
     }
   }
 
+  /** Each book's series, told with the whole library in sight (src/series.ts); the same through one drawing of the shelf. */
+  let seriesHeld: Map<string, SeriesPart> | null = null;
+  function seriesNow(): Map<string, SeriesPart> { if (!seriesHeld) { seriesHeld = seriesMap(books); queueMicrotask(() => { seriesHeld = null; }); } return seriesHeld; }
   function sorted(): Book[] {
     const cards = getSettings().libraryView === 'cards';
     const fmt = new Set(getSettings().formatFilter);
@@ -487,7 +490,7 @@ export function libraryView(): HTMLElement {
       if (!queryWords.length) return true;
       const k = keyOf(b); return queryWords.every((w) => k.includes(w));
     });
-    if (activeSeries) { const vols = list.filter((b) => partOf(b)?.key === activeSeries); return vols.sort((a, b) => (partOf(a)!.index - partOf(b)!.index) || natural.compare(a.title, b.title)); }
+    if (activeSeries) { const of = seriesNow(); const vols = list.filter((b) => of.get(b.id)?.key === activeSeries); return vols.sort((a, b) => (of.get(a.id)!.index - of.get(b.id)!.index) || natural.compare(a.title, b.title)); }
     const by: Record<Sort, (a: Book, b: Book) => number> = {
       recent: (a, b) => (b.lastOpenedAt ?? b.addedAt) - (a.lastOpenedAt ?? a.addedAt),
       added: (a, b) => b.addedAt - a.addedAt,
@@ -702,6 +705,14 @@ export function libraryView(): HTMLElement {
         panel.append(toggle(t('showProgressOnCovers'), cur.showProgress, (v) => updateSettings({ showProgress: v })),
           toggle(t('showDoneOnCovers'), cur.showDone, (v) => updateSettings({ showDone: v })),
           toggle(t('groupSeries'), cur.groupSeries, (v) => updateSettings({ groupSeries: v })));
+        const find = h('button', { type: 'button', class: 'btn small tonal find-volumes', onclick: async () => {
+          find.disabled = true; const label = find.lastElementChild!;
+          const { findSeriesInFiles } = await import('../seriesfind');
+          const n = await findSeriesInFiles((done, total) => { label.textContent = `${t('findVolumes')} · ${localDigits(`${done + 1}/${total}`)}`; }, () => find.isConnected);
+          find.disabled = false; label.textContent = t('findVolumes');
+          reread(); toast(n ? t('findVolumesDone', { n: countBooks(n) }) : t('findVolumesNone'));
+        } }, icon('search'), h('span', null, t('findVolumes'))) as HTMLButtonElement;
+        panel.append(find, h('p', { class: 'hint' }, t('findVolumesHint')));
       }
     };
     sh.body.append(tabs, panel);
@@ -1178,11 +1189,12 @@ export function libraryView(): HTMLElement {
     const pinnedBooks = new Set(pinList.filter((x) => x.startsWith('b:')).map((x) => x.slice(2)));
     if (getSettings().groupSeries && !activeSeries && !query && getSettings().libraryView === 'cards') {
       const groups = new Map<string, Group>();
-      for (const b of list) { const p = partOf(b); if (!p || pinnedBooks.has(b.id)) continue; const g = groups.get(p.key); if (g) g.vols.push(b); else groups.set(p.key, { series: p.name, key: p.key, vols: [b], group: true }); }
+      const of = seriesNow();
+      for (const b of list) { const p = of.get(b.id); if (!p || pinnedBooks.has(b.id)) continue; const g = groups.get(p.key); if (g) g.vols.push(b); else groups.set(p.key, { series: p.name, key: p.key, vols: [b], group: true }); }
       const placed = new Set<string>();
       cells = [];
       for (const b of list) {
-        const p = partOf(b); const g = p && !pinnedBooks.has(b.id) ? groups.get(p.key) : undefined;
+        const p = of.get(b.id); const g = p && !pinnedBooks.has(b.id) ? groups.get(p.key) : undefined;
         if (!g || g.vols.length < 2) { cells.push(b); continue; }
         if (!placed.has(g.key)) { placed.add(g.key); cells.push(g); }
       }
@@ -1192,7 +1204,7 @@ export function libraryView(): HTMLElement {
     const pinKey = (c: Cell) => ('group' in c ? P.pinSeries(c.key) : 'folder' in c ? P.pinFolder(c.folder.id) : 'device' in c ? '' : P.pinBook(c.id));
     cells = P.pinsFirst([...lead, ...cells], pinList, pinKey);
     if (activeSeries) {
-      const name = list.length ? partOf(list[0])?.name ?? '' : '';
+      const name = list.length ? seriesNow().get(list[0].id)?.name ?? '' : '';
       if (!list.length) { activeSeries = null; localStorage.removeItem('kr.series'); renderGrid(); return; }
       grid.append(h('div', { class: 'series-bar', style: { gridColumn: '1 / -1' } },
         h('button', { type: 'button', class: 'chip on', 'data-icon': 'back', onclick: () => openSeriesHere(null) }, icon('back'), h('span', { dir: 'auto' }, name)),
