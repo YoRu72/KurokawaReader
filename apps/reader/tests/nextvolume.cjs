@@ -65,6 +65,10 @@ const androidBack = async (p) => { await p.evaluate(() => window.__cap.backButto
     ok('three volumes imported', Object.keys(ids).length === 3, ids);
     await openVol(p, ids[1]);
     const h0 = await histLen(p);
+    // At the end the next volume is offered; turned back from it, the button goes, and comes again at the end.
+    const offered = async (end) => { await p.evaluate((end) => { const s = document.querySelector('.reader-scroll'); s.scrollTop = end ? s.scrollHeight : 0; }, end); await p.waitForTimeout(700); return p.evaluate(() => document.querySelectorAll('.next-volume').length); };
+    const seen = [await offered(true), await offered(false), await offered(true)];
+    ok('«Next volume» goes when the reader turns back, and comes again at the end', seen.join() === '1,0,1', seen);
     await toEndAndNext(p);
     ok('«Next volume» opens volume 2 in the place of volume 1 (the way back does not grow)', (await shown(p)) === 'Volume 2' && (await histLen(p)) === h0, { shown: await shown(p), h0, h1: await histLen(p) });
     await androidBack(p);

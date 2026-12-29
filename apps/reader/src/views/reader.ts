@@ -17,7 +17,7 @@ import { overscrollNext } from '../ui/overscroll';
 import { nextVolume } from '../series';
 import { attachRuler } from '../ui/ruler';
 import { jumpBack } from '../ui/jumpback';
-import { keepAboveBars } from '../ui/pill';
+import { keepAboveBars, nextVolumePill } from '../ui/pill';
 import { leaveToCaller } from '../native';
 import { applyTypography, revertTypography } from '../ui/typography';
 import { t, getLang, localDigits, countMinutes, formatPercent, openFailed } from '../i18n';
@@ -94,6 +94,19 @@ interface SearchHit { bookId: string; label: string; pct: number; before: string
 /** A hit of the search across languages: the paragraph, its original and its translation, and where the words
  *  were found in either. */
 interface PairHit { bookId: string; label: string; pct: number; block: HTMLElement; orig: string; tr?: string; inOrig: [number, number] | null; inTr: [number, number] | null }
+
+/** Long contents (30 entries and more) with a field above them: only the entries that have every word typed are left. */
+function findInContents(body: HTMLElement): void {
+  const rows = [...body.querySelectorAll<HTMLElement>('.toc-list > li[class^="depth-"]')]; if (rows.length < 30) return;
+  const none = h('p', { class: 'center', hidden: true }, t('noResults'));
+  const input = h('input', { type: 'search', class: 'toc-find', placeholder: t('findChapter'), 'aria-label': t('findChapter'), oninput: () => {
+    const words = searchFormOf(input.value.trim().toLowerCase()).split(/\s+/).filter(Boolean); let left = 0;
+    for (const li of rows) { const said = words.length ? searchFormOf((li.querySelector('button')?.firstElementChild?.textContent ?? '').toLowerCase()) : ''; const on = words.every((w) => said.includes(w)); li.hidden = !on; if (on) left++; }
+    none.hidden = left > 0;
+    if (!words.length) body.querySelector('.current')?.scrollIntoView({ block: 'center' }); else body.scrollTop = 0;
+  } }) as HTMLInputElement;
+  body.prepend(input); body.append(none);
+}
 
 /** The top bar's arrow — and the phone's Back once nothing is open over the book —: out of the book, at once. To the book
  *  that it came from (another app, when it was opened from one in this run of the app), else to the book's own page or
@@ -1235,6 +1248,13 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     }
     return best;
   }
+  /** The first of `blocks` (in the book's order) at `el`, in it or after it, or -1. A binary search: one by one, the
+   *  contents of a book of hundreds of chapters took seconds to open on a phone. */
+  function firstBlockFrom(blocks: HTMLElement[], el: Element): number {
+    let lo = 0, hi = blocks.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; const b = blocks[m]; if (b === el || (el.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0) hi = m; else lo = m + 1; }
+    return lo < blocks.length ? lo : -1;
+  }
   function labelFor(doc: OpenDoc, blockIdx: number): string {
     const block = doc.allBlocks[blockIdx]; if (!block) return doc.book.title;
     const i = tocIndexFor(doc, block);
@@ -1250,14 +1270,15 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   }
 
   /* ---------- the next volume, when the book ends ---------- */
-  let nextVol: Book | null = null; let nextPill: HTMLElement | null = null; let queued = false;
+  let nextVol: Book | null = null; let queued = false; const nextPill = nextVolumePill(root); onDispose(nextPill.hide);
   const findNext = () => nextQueued(books[books.length - 1].id).then(async (q) => { if (q) { nextVol = q; queued = true; return; } queued = false; nextVol = nextVolume(books[books.length - 1], await db.allBooks()); }).catch(() => undefined);
   void findNext().then(() => updateChrome());
   const offerNext = (pct: number) => {
-    if (!nextVol || nextPill || pct < 0.985) return;
+    // (Taken away a little further back than it came, so it does not blink at the edge.)
+    if (!nextVol || pct < 0.97) { nextPill.hide(); return; }
+    if (pct < 0.985) return;
     const next = nextVol;
-    nextPill = h('button', { type: 'button', class: 'jump-back next-volume', onclick: () => goNextVolume(books[books.length - 1].id, next.id) }, h('span', { dir: 'auto' }, `${queued ? t('nextInOrder') : t('nextVolume')}: ${next.title}`), icon('arrowRight'));
-    root.appendChild(nextPill); onDispose(keepAboveBars(nextPill));
+    nextPill.show(`${queued ? t('nextInOrder') : t('nextVolume')}: ${next.title}`, () => goNextVolume(books[books.length - 1].id, next.id));
   };
   // Reading in order: scrolling on past the end goes to the next book.
   const lastUnitShown = () => { const d = docs[docs.length - 1]; return !chapterMode() || d.chapters.length <= 1 || (d.chapter >= d.chapters.length - 1 && !d.wrapper.hidden); };
@@ -1389,7 +1410,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const pctText = formatPercent(pct, 'prose');
     if (footerPct.textContent !== pctText) { footerPct.textContent = pctText; footerBar.style.width = `${pct}%`; }
     bar.set(v);
-    if (cur.doc === docs[docs.length - 1] && lastUnitShown()) offerNext(scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2 ? 1 : cur.loc.pct);
+    offerNext(cur.doc !== docs[docs.length - 1] || !lastUnitShown() ? 0 : scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2 ? 1 : cur.loc.pct);
   }, 150);
   // (The sizes kept for the count are measured again when the text, the frame or the scroller change size.)
   { const geoObs = new ResizeObserver(() => { geoDirty = true; updateChrome(); }); geoObs.observe(flow); geoObs.observe(frame); onDispose(() => geoObs.disconnect()); }
@@ -1950,7 +1971,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
           if (!toc.length) body.append(h('p', { style: { color: 'var(--text-dim)', padding: '0 10px', fontSize: '13px' } }, t('noContents')));
           // Each entry's length: minutes at the reader's pace (or a usual one), from the words up to the next entry.
           const speed = trackers.get(doc)?.speed() || 200;
-          const starts = toc.map((it) => { const el = document.getElementById(it.anchor); return el ? doc.allBlocks.findIndex((b) => b === el || el.contains(b) || (el.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0) : -1; });
+          const starts = toc.map((it) => { const el = document.getElementById(it.anchor); return el ? firstBlockFrom(doc.allBlocks, el) : -1; });
           const cum: number[] = [0]; for (const b of doc.allBlocks) cum.push(cum[cum.length - 1] + wordCount(b));
           const lengthOf = (i: number) => { const a = starts[i]; if (a < 0) return 0; let j = i + 1; while (j < starts.length && (starts[j] < 0 || starts[j] <= a)) j++; const b = j < starts.length ? starts[j] : doc.allBlocks.length; return Math.round((cum[b] - cum[a]) / speed); };
           toc.forEach((item, i) => { const mins = lengthOf(i); ul.append(h('li', { class: `depth-${Math.min(3, item.depth)}` }, h('button', { type: 'button', class: cur?.doc === doc && item.label === curLabel ? 'current' : '', dir: 'auto', onclick: () => { back.remember(); scrollToAnchor(item.anchor, false); panel.dismiss(); } }, h('span', { class: 'toc-label' }, shownName(item.label)), mins > 0 ? h('span', { class: 'toc-len' }, t('minutes', { n: localDigits(mins) })) : null))); });
@@ -1959,6 +1980,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
           const labels = toc.map((x) => x.label);
           void translator.titles(doc.book.id, labels).then((tr) => { if (!Object.keys(tr).length) return; ul.querySelectorAll<HTMLElement>('.toc-label').forEach((sp, i) => { const x = tr[labels[i]]; if (!x) return; const both = (getSettings().aiTitles ?? 'both') === 'both'; sp.replaceChildren(h('span', { dir: 'auto' }, x), ...(both ? [h('span', { class: 'toc-orig', dir: 'auto' }, labels[i])] : [])); }); });
         }
+        findInContents(body);
         body.querySelector('.current')?.scrollIntoView({ block: 'center' });
       } },
       { id: 'bookmarks', label: t('bookmarks'), render: (body) => {
@@ -2168,6 +2190,8 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   }
 
   let lastFlowQ = '';
+  // (One panel's list watched at a time: each opening of the search used to be kept until the book was closed.)
+  let hitsIo: IntersectionObserver | null = null; onDispose(() => hitsIo?.disconnect());
   function openSearch(initial = ''): void {
     if (!initial && searchKeep() && lastFlowQ) initial = lastFlowQ;
     panel.open(t('searchInBook'), [{ id: 'search', label: t('search'), keep: true, render: (body) => {
@@ -2203,7 +2227,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
         more.before(frag); more.hidden = !pending.length;
       };
       const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) flushRows(); }, { root: body.closest('.panel-body, .panel') ?? body, rootMargin: '200px' });
-      io.observe(more); list.append(more); onDispose(() => io.disconnect());
+      hitsIo?.disconnect(); hitsIo = io; io.observe(more); list.append(more);
       const run = async () => {
         list.replaceChildren(more); clearSearchMarks(); pending = []; lastBook = ''; n = 0;
         const q = input.value.trim(); const id = ++runId; lastFlowQ = q;
@@ -2274,7 +2298,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     let wordsLeftInChapter: number | undefined;
     if (toc.length && idx >= 0 && toc[idx + 1]) {
       const nextEl = document.getElementById(toc[idx + 1].anchor);
-      const nextBlock = nextEl ? doc.blocks.findIndex((b) => b === nextEl || (nextEl.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0) : -1;
+      const nextBlock = nextEl ? firstBlockFrom(doc.blocks, nextEl) : -1;
       if (nextBlock > block) wordsLeftInChapter = words.slice(block, nextBlock).reduce((a, b) => a + b, 0);
     }
     const wordsLeftInBook = words.slice(block).reduce((a, b) => a + b, 0);
@@ -2714,17 +2738,21 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
       slider.max = String(total); slider.value = String(page); pageInput.max = String(total); pageInput.placeholder = String(page);
       count.textContent = t('pageOf', { n: page, total });
       paintBar();
-      if (page >= total && total > 1) offerNextPdf();
+      offerNextPdf(page >= total && total > 1);
       window.clearTimeout(saveTimer);
       // (Not before the place has been put back: the first page shown while the book opens is not a place read.)
       if (placed) saveTimer = window.setTimeout(() => savePlace(), 600);
     },
   });
   slider.addEventListener('input', () => viewer.goTo(Number(slider.value)));
-  let nextVolPdf: Book | null = null; let nextPillPdf: HTMLElement | null = null; let queuedPdf = false;
+  let nextVolPdf: Book | null = null; let queuedPdf = false; const nextPillPdf = nextVolumePill(root); onDispose(nextPillPdf.hide);
   const findNextPdf = () => nextQueued(book.id).then(async (q) => { if (q) { nextVolPdf = q; queuedPdf = true; return; } queuedPdf = false; nextVolPdf = nextVolume(book, await db.allBooks()); }).catch(() => undefined);
   void findNextPdf();
-  const offerNextPdf = () => { if (!nextVolPdf || nextPillPdf) return; const next = nextVolPdf; nextPillPdf = h('button', { type: 'button', class: 'jump-back next-volume', onclick: () => goNextVolume(book.id, next.id) }, h('span', { dir: 'auto' }, `${queuedPdf ? t('nextInOrder') : t('nextVolume')}: ${next.title}`), icon('arrowRight')); root.appendChild(nextPillPdf); onDispose(keepAboveBars(nextPillPdf)); };
+  function offerNextPdf(atEnd: boolean): void {
+    if (!nextVolPdf || !atEnd) { nextPillPdf.hide(); return; }
+    const next = nextVolPdf;
+    nextPillPdf.show(`${queuedPdf ? t('nextInOrder') : t('nextVolume')}: ${next.title}`, () => goNextVolume(book.id, next.id));
+  }
   onDispose(overscrollNext(viewer.scroll, () => (queuedPdf && nextVolPdf ? nextVolPdf.id : null), (id) => goNextVolume(book.id, id)));
   const back = jumpBack(root, (loc) => { const l = loc as { page: number; offset: number }; viewer.goTo(l.page, l.offset); }, () => ({ page: viewer.current, offset: viewer.currentOffset() }), viewer.scroll);
   onDispose(back.dispose);
@@ -2734,7 +2762,9 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   onDispose(onSettingsChange((st) => { viewer.pinchZoom = st.pdfPinchZoom; viewer.root.dataset.pagenums = String(st.pdfPageNumbers); viewer.setCrop(st.pdfAutoCrop); }));
   op?.size('bytes', file.size);
   await viewer.load(file, book.id, book.source?.uri);
-  if (gone()) { viewer.destroy(); return; }
+  // (Not kept by the tests' handle either: a closed PDF's pages and its document stayed in memory until the next one.)
+  const endViewer = () => { viewer.destroy(); const w = window as unknown as { __krPdfViewer?: unknown }; if (w.__krPdfViewer === viewer) delete w.__krPdfViewer; };
+  if (gone()) { endViewer(); return; }
   op?.size('pages', viewer.total);
   // (The fonts the file names and does not hold: a matching one of the reader's own put in, or looked for when that is on.)
   onDispose(setOpenBook({ kind: 'pdf', books: [book], root: reader, viewer, file: () => Promise.resolve(file) }));
@@ -2757,7 +2787,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   { const sj = takeSearchJump(book.id); if (sj) void viewer.highlightOnPage(sj.unit + 1, sj.q); }
   // (Left within a moment of a page turn or a scroll: the place saved as it is left, while the pages are still there.)
   onDispose(() => savePlace());
-  onDispose(() => viewer.destroy());
+  onDispose(endViewer);
   // The pages' text, read once and kept (from an earlier reading, or now, in idle moments), for quick searching.
   // (Read on from where an earlier opening got to, the pages read kept as it goes: a long PDF left before the end was
   // read from its first page again at every opening, and never finished.)
@@ -2924,7 +2954,11 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
       { id: 'toc', label: t('contents'), render: async (body) => {
         outline ??= await viewer.outline();
         if (!outline.length) { body.append(h('p', { class: 'center' }, t('noContents'))); return; }
-        body.append(h('ul', { class: 'toc-list' }, ...outline.map((it) => h('li', { class: `depth-${Math.min(3, it.depth)}` }, h('button', { type: 'button', dir: 'auto', class: it.page === viewer.current ? 'current' : '', onclick: () => { if (it.page) { back.remember(); viewer.goTo(it.page); } panel.dismiss(); } }, h('span', { style: { flex: '1' } }, it.label), it.page ? h('span', { class: 'meta' }, localDigits(it.page)) : null)))));
+        // (The entry being read: the last that starts at this page or before it, not only one that starts here.)
+        const cur = outline.reduce((at, it, i) => (it.page && it.page <= viewer.current && it.page >= (outline![at]?.page ?? 0) ? i : at), -1);
+        body.append(h('ul', { class: 'toc-list' }, ...outline.map((it, i) => h('li', { class: `depth-${Math.min(3, it.depth)}` }, h('button', { type: 'button', dir: 'auto', class: i === cur ? 'current' : '', onclick: () => { if (it.page) { back.remember(); viewer.goTo(it.page); } panel.dismiss(); } }, h('span', { style: { flex: '1' } }, it.label), it.page ? h('span', { class: 'meta' }, localDigits(it.page)) : null)))));
+        findInContents(body);
+        body.querySelector('.current')?.scrollIntoView({ block: 'center' });
       } },
       { id: 'bookmarks', label: t('bookmarks'), render: (body) => {
         const list = [...(book.bookmarks ?? [])].sort((a, b) => b.createdAt - a.createdAt);

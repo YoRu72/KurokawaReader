@@ -24,6 +24,11 @@
 //     before (KR_OLD_DIST), within 3 reads of it over the steps (the fling's reads, which vary ±15 % run to run, reported beside it) and
 //     with no long task more: the place-keeping of views/reader.ts
 //     («held through layout changes») measures its anchor once a scroll settles, never on each scroll event.
+// 11. the contents of the 320-chapter EPUB open without testing every block against every entry (views/reader.ts
+//     firstBlockFrom) — counted as calls of Node.compareDocumentPosition;
+// 12. nothing is held by what was closed, told by what would hold it, not by a garbage collection (which engines time as
+//     they like): the library left leaves no timer of its own waiting, the search panel opened again and again leaves one
+//     observer, not one each, and a PDF closed is not reachable from the page.
 // The books are made here (no fixtures).
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
@@ -33,11 +38,15 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'kr-perfbudget-'));
 
 // (diagKB 8 → 9 in 0.61.1: the recorder now also keeps why a session ended and each Back held during a page-turn swipe; it stood at 8.1.)
-const BUDGET = { startJsKB: 340, diagKB: 9, libCards: 130, libImgs: 160, libDom: 2600, pdfPagesBeforeFirst: 4, pdfPagesAfter: 80, epubContains: 200000, txtLaidOut: 800, epubParsedFirst: 3, epubTextRead: 100000, pdfNodesKept: 1500, pdfTextReread: 2, syncReadsWhileScrolled: 0 };
+const BUDGET = { startJsKB: 340, diagKB: 9, libCards: 130, libImgs: 160, libDom: 2600, pdfPagesBeforeFirst: 4, pdfPagesAfter: 80, epubContains: 200000, tocOrder: 320 * 20, txtLaidOut: 800, epubParsedFirst: 3, epubTextRead: 100000, pdfNodesKept: 1500, pdfTextReread: 2, syncReadsWhileScrolled: 0 };
 
 // Counters the app does not know of: pdf.js's page requests to its worker, and Node.contains calls.
 const INIT = () => {
   // (Layout reads and long tasks, for 10.)
+  window.__order = 0; { const f = Node.prototype.compareDocumentPosition; Node.prototype.compareDocumentPosition = function (o) { window.__order++; return f.call(this, o); }; }
+  // (Timers of 2 s and more still to come, and observers still watching, for 12.)
+  window.__waits = new Map(); { const st = window.setTimeout, ct = window.clearTimeout; window.setTimeout = (f, ms, ...a) => { const id = st(() => { window.__waits.delete(id); f(...a); }, ms); if (ms >= 2000) window.__waits.set(id, ms); return id; }; window.clearTimeout = (id) => { window.__waits.delete(id); ct(id); }; }
+  window.__ios = new Set(); { const O = window.IntersectionObserver; window.IntersectionObserver = class extends O { observe(e) { window.__ios.add(this); super.observe(e); } disconnect() { window.__ios.delete(this); super.disconnect(); } }; }
   window.__rects = 0; window.__long = 0;
   { const g = Element.prototype.getBoundingClientRect; Element.prototype.getBoundingClientRect = function () { window.__rects++; return g.call(this); }; }
   try { new PerformanceObserver((l) => { window.__long += l.getEntries().length; }).observe({ type: 'longtask' }); } catch { /* none */ }
@@ -151,6 +160,11 @@ function makeText(file) {
     const st = await p.evaluate(() => ({ cards: document.querySelectorAll('.book-card[data-book]').length, imgs: document.querySelectorAll('.library-view img').length, decoded: [...document.querySelectorAll('.library-view img')].filter((i) => i.complete && i.naturalWidth).length, dom: document.getElementsByTagName('*').length }));
     ok(`2,000 books: no more than ${BUDGET.libCards} cards made at first`, st.cards > 0 && st.cards <= BUDGET.libCards, st);
     ok(`2,000 books: no more than ${BUDGET.libImgs} cover images, ${BUDGET.libDom} DOM nodes`, st.imgs <= BUDGET.libImgs && st.decoded <= BUDGET.libImgs && st.dom <= BUDGET.libDom, st);
+    // 12. Gone to the settings and back, six times: each library left takes its waiting timers and its observer with it.
+    const held = () => p.evaluate(() => ({ timers: window.__waits.size, observers: window.__ios.size }));
+    const visit = async () => { await p.evaluate(() => { location.hash = '#/settings'; }); await visible(p, '.settings-body .card'); await p.evaluate(() => { location.hash = '#/'; }); await visible(p, '.library-view .book-card[data-book]'); };
+    await visit(); const h0 = await held(); for (let i = 0; i < 6; i++) await visit(); const h1 = await held();
+    ok('the library left six times: no timer or observer of the ones left still waiting', h1.timers <= h0.timers + 1 && h1.observers <= h0.observers + 1, { before: h0, after: h1 });
     await p.context().close();
   }
 
@@ -180,6 +194,9 @@ function makeText(file) {
     // (Reported, not required: the engine decides when it lets go. Chromium 141 lets go at once with the fix in pdf.ts takeOff();
     // Chromium 156 on the build machine still held them when counted — to be followed up on a current engine.)
     console.log(n1 - n0 <= BUDGET.pdfNodesKept ? 'ok  ' : 'NOTE', `1,000-page PDF: scrolled through, elements kept beyond the start: ${n1 - n0} (aim: ${BUDGET.pdfNodesKept})`);
+    // 12. Closed: not reachable from the page any more.
+    const open = await p.evaluate(() => !!window.__krPdfViewer); await p.evaluate(() => { location.hash = '#/'; }); await visible(p, '.library-view .book-card[data-book]');
+    ok('1,000-page PDF closed: its viewer let go of', open && await p.evaluate(() => !window.__krPdfViewer));
     await p.context().close();
   }
 
@@ -193,6 +210,18 @@ function makeText(file) {
     const st = await p.evaluate(() => ({ parsed: window.__parsedAtPlace, all: window.__parsed, textMax: window.__textMax }));
     ok(`320-chapter EPUB: the text is put at its place with no more than ${BUDGET.epubParsedFirst} chapters read (the rest after)`, st.parsed >= 1 && st.parsed <= BUDGET.epubParsedFirst && st.all >= 320, st);
     ok(`320-chapter EPUB: no string of the whole book's text made at open (the longest read from the book's element under ${BUDGET.epubTextRead} letters)`, st.textMax <= BUDGET.epubTextRead, st);
+    // 11. Its contents.
+    const command = (c) => p.evaluate((c) => { document.dispatchEvent(new CustomEvent('kr:command', { detail: c })); }, c);
+    const shut = async () => { for (let i = 0; i < 5 && await p.evaluate(() => !!document.querySelector('.panel.open')); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); } };
+    await p.evaluate(() => { window.__order = 0; }); await command('toc'); await visible(p, '.panel.open .toc-list button');
+    const toc = await p.evaluate(() => ({ calls: window.__order, entries: document.querySelectorAll('.panel.open .toc-label').length, timed: document.querySelectorAll('.panel.open .toc-len').length, current: document.querySelectorAll('.panel.open .toc-list .current').length }));
+    ok(`320-chapter EPUB: the contents open with no more than ${BUDGET.tocOrder} looks at the order of its blocks`, toc.entries >= 320 && toc.timed >= 319 && toc.current === 1 && toc.calls <= BUDGET.tocOrder, toc);
+    await shut();
+    // 12. The search opened and closed again and again.
+    await command('search'); await p.waitForTimeout(300); await shut(); const io0 = await p.evaluate(() => window.__ios.size);
+    for (let i = 0; i < 5; i++) { await command('search'); await p.waitForTimeout(200); await shut(); }
+    const io1 = await p.evaluate(() => window.__ios.size);
+    ok('the search opened six times: one list watched, not six', io1 <= io0, { first: io0, sixth: io1 });
     await p.context().close();
   }
 

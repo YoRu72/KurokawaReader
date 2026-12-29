@@ -442,6 +442,8 @@ html[dir='rtl'] .pdf-bar[data-layout='side'] input[type='range'] { direction: lt
 
 .toc-list button { display: flex; align-items: baseline; gap: 8px; }
 .toc-list .toc-label { flex: 1; min-width: 0; }
+/* The field over long contents stays in reach however far down they are. */
+.toc-find { position: sticky; top: 0; z-index: 1; width: 100%; margin-bottom: 10px; box-shadow: 0 -14px 0 6px var(--md-surface-container-low), 0 0 0 6px var(--md-surface-container-low); }
 .toc-list .toc-len { font-size: 11.5px; color: var(--md-on-surface-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .reader-view.immersive .read-footer { opacity: 0; }
 .reader-flow { padding-bottom: calc(96px + var(--safe-bottom)); }

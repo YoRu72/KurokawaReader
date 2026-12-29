@@ -3,6 +3,8 @@
 // aside — and it sits above what lies along the bottom of the screen (the reading bars, a selection's bar, a floating
 // button), moving with them while it is shown; a sheet opened over it hides it (its time standing still).
 
+import { h, icon } from './dom';
+
 /** What may lie along the bottom: the pill rides above whichever of these it would cover. */
 const BOTTOM = '.fab, .selection-bar, .float-toolbar, .pdf-bar, .ink-bar, .read-status, .tr-pill, .tr-mini, .jump-back, .autoscroll-hud, .kr-notice';
 const seen = (b: HTMLElement): boolean => { if (b.hidden || !b.getClientRects().length) return false; const cs = getComputedStyle(b); return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0'; };
@@ -84,6 +86,21 @@ export function keepNoticePlaced(el: HTMLElement, over = CONTROLS): () => void {
 }
 /** A button that floats over the page kept above the reader's bars (keepNoticePlaced, the bars alone). */
 export const keepAboveBars = (el: HTMLElement): (() => void) => keepNoticePlaced(el, BARS);
+/** The next volume offered at a book's last page (the text, PDF and comic readers): shown there, and taken away again
+ *  when the reader turns back — it used to stay over the page for the rest of the visit. */
+export function nextVolumePill(root: HTMLElement): { show(label: string, go: () => void): void; hide(): void } {
+  let el: HTMLButtonElement | null = null; let off: (() => void) | undefined; let act = (): void => undefined;
+  const hide = () => { off?.(); off = undefined; el?.remove(); el = null; };
+  return {
+    show(label, go) {
+      act = go;
+      if (el) { const s = el.querySelector('span')!; if (s.textContent !== label) s.textContent = label; return; }
+      el = h('button', { type: 'button', class: 'jump-back next-volume', onclick: () => act() }, h('span', { dir: 'auto' }, label), icon('arrowRight')) as HTMLButtonElement;
+      root.append(el); off = keepAboveBars(el);
+    },
+    hide,
+  };
+}
 /** What a passing word («Bookmark added») would hide, or be hidden by. */
 const FLOATS = '.kr-notice, .jump-back, .autoscroll-hud, .tr-pill';
 /** A plain toast put above whatever floats where it would lie. (Its layout, not the rise animation's moving picture.) */

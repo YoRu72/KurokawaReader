@@ -31,9 +31,20 @@ const heldBooks = (): Set<string> => deleting?.heldBooks() ?? new Set();
 let shown: { renderGrid: () => void; refresh: () => Promise<void> } | null = null;
 const drawn = (): void => shown?.renderGrid();
 const reread = (): void => void shown?.refresh();
+/** Files handed to the installed app (PWA file handling). (Here, not in the view: the browser keeps the function given it
+ *  for good, and with it the whole view it was made in.) */
+let launchTaken = false;
+function takeLaunchFiles(): void {
+  const lq = (window as unknown as { launchQueue?: { setConsumer(fn: (p: { files: FileSystemFileHandle[] }) => void): void } }).launchQueue;
+  if (!lq || launchTaken) return; launchTaken = true;
+  lq.setConsumer(async (params) => {
+    const files = await Promise.all(params.files.map((fh) => fh.getFile()));
+    if (files.length) { const added = await importFiles(files); await shown?.refresh(); if (added.length) navigate(`/read/${added.map((b) => b.id).join(',')}`); }
+  });
+}
 
 export function libraryView(): HTMLElement {
-  let offPending: (() => void) | undefined, offDownloads: (() => void) | undefined, gone = false;
+  let offPending: (() => void) | undefined, offDownloads: (() => void) | undefined, gone = false; const later: number[] = [];
   let books: Book[] = [];
   let query = '';
   // (The words asked for, in their search form — harakat, hamza and letter variants, accents and case aside;
@@ -114,7 +125,7 @@ export function libraryView(): HTMLElement {
   const downloadsBtn = iconButton('download', t('downloads'), () => void import('../ui/downloadsheet').then((m) => m.downloadsSheet())); downloadsBtn.classList.add('tool-btn', 'downloads-btn');
   { const count = h('span', { class: 'count', hidden: true }); downloadsBtn.append(count);
     // (At the start nothing runs yet — main.ts takes the kept ones up again a moment later —, so its 13 KB wait too.)
-    setTimeout(() => void import('../downloads').then(({ downloadsNow, onDownloads }) => { if (gone) return; const refresh = () => { const n = downloadsNow().filter((d) => d.state === 'running').length; count.hidden = !n; count.textContent = localDigits(n); downloadsBtn.classList.toggle('busy', n > 0); }; refresh(); offDownloads = onDownloads(refresh); }), performance.now() < 4000 ? 2600 : 0); }
+    later.push(window.setTimeout(() => void import('../downloads').then(({ downloadsNow, onDownloads }) => { if (gone) return; const refresh = () => { const n = downloadsNow().filter((d) => d.state === 'running').length; count.hidden = !n; count.textContent = localDigits(n); downloadsBtn.classList.toggle('busy', n > 0); }; refresh(); offDownloads = onDownloads(refresh); }), performance.now() < 4000 ? 2600 : 0)); }
   let markIncognito = (): void => undefined;
   const browseBtn = iconButton('globe', t('sources'), () => navigate('/sources')); browseBtn.classList.add('tool-btn', 'browse-btn');
   // (A red mark on the Browse button while something new waits at the sources — new chapters or volumes.)
@@ -124,7 +135,7 @@ export function libraryView(): HTMLElement {
     const paintMark = () => { const c = readPending(); const n = c.chapters + c.series; mark.hidden = !n; browseBtn.title = n ? `${t('sources')} · ${t('updatesWaiting')}` : t('sources'); };
     paintMark();
     const off = onPendingChanged(() => { if (!browseBtn.isConnected) { off(); return; } paintMark(); }); offPending = off;
-    setTimeout(() => { if (browseBtn.isConnected) void import('../sources/updates').then(async (m) => writePending(await m.pendingCounts())).catch(() => undefined); }, 4000); }
+    later.push(window.setTimeout(() => { if (browseBtn.isConnected) void import('../sources/updates').then(async (m) => writePending(await m.pendingCounts())).catch(() => undefined); }, 4000)); }
   // On a computer the occasional tools fold into one named menu (each with its name), so the row is the search, the
   // order and a few buttons; a phone keeps them all as icons.
   const occasional = [searchBooksBtn, convertBtn, pdfToolsBtn, archivesBtn, randomBtn];
@@ -958,7 +969,8 @@ export function libraryView(): HTMLElement {
   }
   /** The languages present in the library (more than one: the filter is shown), and the ones chosen among them. */
   const languagesNow = (): string[] => { const l = languagesOf(books); return l.length > 1 ? l : []; };
-  function langFilter(): Set<string> { const here = new Set(languagesNow()); return new Set(getSettings().languageFilter.filter((x) => here.has(x))); }
+  // (None chosen: no look through the books — every card drawn asks where its pin would be.)
+  function langFilter(): Set<string> { if (!getSettings().languageFilter.length) return new Set(); const here = new Set(languagesNow()); return new Set(getSettings().languageFilter.filter((x) => here.has(x))); }
   const langName = (k: string): string => langLabel(k, getLang(), t('languageUnknown'));
   function statusOf(b: Book): string {
     const pct = b.progress?.pct ?? 0;
@@ -1310,12 +1322,7 @@ export function libraryView(): HTMLElement {
   root.addEventListener('dragleave', () => { if (overlay && --dragDepth <= 0) { dragDepth = 0; overlay?.remove(); overlay = null; } });
   root.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; overlay?.remove(); overlay = null; if (bringsFiles(e) && e.dataTransfer?.files.length) void doImport(e.dataTransfer.files); });
 
-  // Files handed to the installed app (PWA file handling).
-  const lq = (window as unknown as { launchQueue?: { setConsumer(fn: (p: { files: FileSystemFileHandle[] }) => void): void } }).launchQueue;
-  lq?.setConsumer(async (params) => {
-    const files = await Promise.all(params.files.map((fh) => fh.getFile()));
-    if (files.length) { const added = await importFiles(files); await refresh(); if (added.length) navigate(`/read/${added.map((b) => b.id).join(',')}`); }
-  });
+  takeLaunchFiles();
 
   // Back from a book opened from the search across books: that search opens again, as it was.
   void refresh().then(async () => {
@@ -1352,7 +1359,7 @@ export function libraryView(): HTMLElement {
   const me = { renderGrid: () => renderGrid(), refresh: () => refresh() }; shown = me;
   (root as HTMLElement & { dispose?: () => void }).dispose = () => {
     if (shown === me) shown = null;
-    gone = true; offPending?.(); offDownloads?.(); document.removeEventListener('keydown', onKeys); offSettings(); offBack(); clearTimeout(searchTimer); offBusy(); window.removeEventListener('kr:books', booksChanged); clearTimeout(booksTimer);
+    gone = true; offPending?.(); offDownloads?.(); document.removeEventListener('keydown', onKeys); offSettings(); offBack(); clearTimeout(searchTimer); later.forEach((x) => clearTimeout(x)); gridMore?.disconnect(); offBusy(); window.removeEventListener('kr:books', booksChanged); clearTimeout(booksTimer);
     document.removeEventListener('kr:command', onCommand); window.removeEventListener('kr:library', onAsk);
     for (const ev of ['dragend', 'drop', 'pointerup', 'touchend', 'touchcancel'] as const) document.removeEventListener(ev, endDrag);
   };
