@@ -11,6 +11,7 @@ import { snapNames } from '../booktitles';
 import type { Book } from '../db';
 import { quoteFirst, renderTextCanvas, showSnapshot, type SnapKind } from './textcard';
 import { pdfRangeText } from './selection';
+import { wordRect } from '../pdfwords';
 
 /** At most this many pixels in all the parts drawn for one picture, and in the picture itself: a page or two picked on a
  *  phone cannot run it out of memory (with the parts and the picture both held for a moment, about 50 MB at most). */
@@ -51,7 +52,7 @@ function readSelection(range: Range, viewer: PdfViewer): Read[] {
       const base = { sr, pw: size.width || sr.width, ph: size.height || sr.height };
       // (Vertical writing or a page shown turned: its lines are not rows across the page — cut as the words' box.)
       pg = { n, ...base, sel: [], odd: !!layer.querySelector(':scope > span[data-v]') || Number(layer.dataset.rot ?? 0) !== 0,
-        all: Array.from(layer.querySelectorAll<HTMLElement>(':scope > span')).filter((s) => s.textContent?.trim()).map((s) => toPage(s.getBoundingClientRect(), base)) };
+        all: Array.from(layer.querySelectorAll<HTMLElement>(':scope > span')).filter((s) => s.textContent?.trim()).map((s) => toPage(wordRect(s), base)) };
       pages.set(n, pg);
     }
     const r = document.createRange(); r.selectNodeContents(node);

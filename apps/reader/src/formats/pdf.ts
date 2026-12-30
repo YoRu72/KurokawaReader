@@ -3,6 +3,7 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { cmapsUrl } from '../slim';
 import { buildTextLayer } from '../pdflayer';
+import { onLetters } from '../pdfwords';
 import type { BookMeta, TocItem } from './types';
 import { titleFromFileName, normalizeForSearch, wordsAround } from './types';
 import { h, askPassword } from '../ui/dom';
@@ -203,6 +204,10 @@ export class PdfViewer {
   readonly scroll: HTMLElement;
   private inner: HTMLElement;
   pinchZoom = true;
+  /** A page's text layer is there (made, or made again); and whether a page's is to be kept though the page is far off the
+   *  screen: words picked from one page to another (src/ui/pdfselect.ts). */
+  onText?: (n: number) => void; keepsText?: (n: number) => boolean;
+  private textHeld = new Set<number>();
   readonly root: HTMLElement;
   current = 1;
   total = 0;
@@ -677,6 +682,7 @@ export class PdfViewer {
     this.tops = null;   // (read again once still: whatever moved the pages meanwhile)
     this.frame();
     for (const n of [...this.shown.keys()]) if (n < this.first - 3 || n > this.last + 3) this.releasePage(n);
+    for (const n of this.textHeld) if (this.shown.has(n) || !this.keepsText?.(n)) { this.textHeld.delete(n); if (!this.shown.has(n)) takeOff([this.pages[n - 1]], () => this.pages[n - 1].querySelector('.textLayer')?.remove()); }
     this.applyWaiting();
     this.pump();
   }
@@ -1016,8 +1022,7 @@ export class PdfViewer {
       await pending;
       // (Zoomed meanwhile: this layer is for the old size; the new one is built again.)
       if (this.shown.get(n) !== s || at !== this.scale || s.text !== 'building') { textDiv.remove(); return; }
-      textDiv.appendChild(h('div', { class: 'endOfContent' }));
-      s.text = 'done';
+      s.text = 'done'; this.onText?.(n);
     } catch { s.text = 'done'; /* text layer is optional */ }
   }
 
@@ -1028,7 +1033,8 @@ export class PdfViewer {
     s.textCancel?.();
     const el = this.pages[n - 1];
     // (A page far off the screen is skipped by the browser: what is taken off it is taken off as takeOff says.)
-    const off = () => { this.give(s.pic); this.dropTiles(s); s.tileLayer?.remove(); el.querySelectorAll('.textLayer').forEach((c) => c.remove()); };
+    const off = () => { this.give(s.pic); this.dropTiles(s); s.tileLayer?.remove(); if (hold) this.textHeld.add(n); else el.querySelectorAll('.textLayer').forEach((c) => c.remove()); };
+    const hold = !this.destroyed && s.text === 'done' && !!this.keepsText?.(n);
     if (this.destroyed) off(); else takeOff([el], off);
     el.classList.remove('loading', 'drawn'); delete el.dataset.res;
     this.shown.delete(n); this.released++;
@@ -1186,7 +1192,7 @@ export class PdfViewer {
       lastTap = now; lastX = t.clientX; lastY = t.clientY;
       if (!quick) return;
       lastTap = 0;
-      if ((e.target as HTMLElement).closest('a, button, .textLayer span, .pdf-pin')) return;
+      if ((e.target as HTMLElement).closest('a, button, .pdf-pin') || onLetters(e.target, t.clientX, t.clientY)) return;
       const r = el.getBoundingClientRect(); const vx = t.clientX - r.left, vy = t.clientY - r.top;
       this.settleZoom(); const fit = minScale();
       const to = this.scale > fit * 1.3 ? fit : Math.min(4, fit * 2.5);

@@ -34,7 +34,9 @@ import { applySettings, applyChrome, getSettings, onSettingsChange, updateSettin
 import { SidePanel } from '../ui/panel';
 import { renderOptions } from '../ui/options';
 import { createReadBar } from '../ui/readbar';
-import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, colorDots, plainText } from '../ui/selection';
+import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, colorDots, plainText, selecting } from '../ui/selection';
+import { attachPdfSelection } from '../ui/pdfselect';
+import { onLetters, pickedLines } from '../pdfwords';
 import { openGallery } from './gallery';
 const DOCK_KEY = 'kr.reader.dock';
 /** A sideways swipe that turns the chapter (chapter by chapter, on a touch screen): the finger's direction decided once
@@ -1030,7 +1032,6 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   {
     type Swipe = { x: number; y: number; at: number; el: Element | null; lock: '' | 'h' | 'v'; off: string; pts: [number, number][] };
     let sw: Swipe | null = null;
-    const selecting = () => document.getSelection()?.isCollapsed === false;
     /** Whether `el` (or an element it is in, within the page) can still scroll sideways the way a finger moving by
      *  `dx` would scroll it. */
     const scrollsSideways = (el: Element | null, dx: number): boolean => {
@@ -1738,7 +1739,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       return;
     }
     if ((e.target as HTMLElement).closest('a, button, input, select, mark, .kr-sheet-tabs')) return;
-    if (document.getSelection()?.isCollapsed === false) return;
+    if (selecting()) return;
     // Tap zones on touch screens (nine of them, each given its action in the options; by default the lower
     // third turns to the next screen, the upper to the previous, the middle shows or hides the chrome).
     // (On a phone only, where the options offer them: a computer's click — a zone's action synced from the phone
@@ -1881,7 +1882,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   // Tapping a highlight or a note bubble: change colour, edit note, or remove.
   flow.addEventListener('click', (e) => {
     const mark = (e.target as HTMLElement).closest('mark.kr-hl, .kr-note-badge') as HTMLElement | null;
-    if (!mark || document.getSelection()?.isCollapsed === false) return;
+    if (!mark || selecting()) return;
     const doc = docForNode(mark); const id = mark.dataset.hl;
     const hl = doc?.book.highlights.find((x) => x.id === id);
     if (!doc || !hl) return;
@@ -1908,7 +1909,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   flow.addEventListener('click', (e) => {
     if (!glossMarks || getSettings().glossTap === false) return;
     if ((e.target as HTMLElement).closest('a, button, input, select, mark, img, .kr-note-badge, .kr-sheet-tabs')) return;
-    if (document.getSelection()?.isCollapsed === false) return;
+    if (selecting()) return;
     const hit = glossMarks.hitAt(e.clientX, e.clientY); if (!hit) return;
     e.preventDefault(); e.stopImmediatePropagation(); openNameCard(hit, hit.rects());
   }, true);
@@ -2834,6 +2835,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   onDispose(stopPdfSpeech);
   /** Words as a picture. A PDF has its own: the page itself cut out, or the words read as running text — see pdfsnap. */
   const textImage = (text: string, range = document.createRange()): void => void import('../ui/pdfsnap').then((m) => m.pdfSnapshot(viewer, range, book, snapName(book.title), getSettings().snapWatermark ? t('appName') : '', text)).catch((err) => toast(String((err as Error).message ?? err), 'error'));
+  onDispose(attachPdfSelection(viewer));
   onDispose(attachSelectionToolbar(reader, {
     search: (text) => openSearch(text),
     highlight: (range, text, color) => addPdfHighlight(range, text, color),
@@ -2969,7 +2971,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   function showInfo(): void {
     showBookInfo({ book, stats: tracker.current, speed: tracker.speed(), pages: viewer.total, currentPage: viewer.current, pct: viewer.current / viewer.total });
   }
-  reader.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.textLayer span, a, button, input')) return; if (document.getSelection()?.isCollapsed === false) return; const on = root.classList.toggle('immersive'); if (nativePlatform() === 'android' || nativePlatform() === 'ios') void setImmersive(on || getSettings().hideSystemBars); });
+  reader.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('a, button, input') || onLetters(e.target, e.clientX, e.clientY)) return; if (selecting()) return; const on = root.classList.toggle('immersive'); if (nativePlatform() === 'android' || nativePlatform() === 'ios') void setImmersive(on || getSettings().hideSystemBars); });
 
   let outline: TocItem[] | null = null;
   function openContents(tab: 'toc' | 'bookmarks' | 'notes') {
@@ -3023,47 +3025,11 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   /* ---------- PDF text highlights ---------- */
   type PageRects = { page: number; rects: [number, number, number, number][] };
 
-  /** Client rectangles of a selection, mapped onto the page(s) they sit on, merged into one box per line. */
+  /** The lines of a selection on each page it is on, a hair lower than they are painted while picked: the marks of two
+   *  lines one under the other would darken where they meet. */
   function selectionRects(range: Range): PageRects[] {
-    const groups = new Map<number, [number, number, number, number][]>();
-    const clamp = (v: number) => Math.min(1, Math.max(0, v));
-    // Pages are found by geometry (works for parts of the selection scrolled out of view).
-    // (Fractions are of the whole page — its sheet — even when the margins are cropped away.)
-    const pages = Array.from(viewer.root.querySelectorAll<HTMLElement>('.pdf-page')).map((el) => ({ el, win: el.getBoundingClientRect(), box: (PdfViewer.sheetOf(el) ?? el).getBoundingClientRect() }));
-    for (const r of Array.from(range.getClientRects())) {
-      if (r.width < 2 || r.height < 2) continue;
-      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      const pg = pages.find(({ win }) => cx >= win.left && cx <= win.right && cy >= win.top && cy <= win.bottom);
-      if (!pg || !pg.box.width || !pg.box.height) continue;
-      const box = pg.box;
-      const x = clamp((r.left - box.left) / box.width), y = clamp((r.top - box.top) / box.height);
-      if (x >= 1 || y >= 1) continue;
-      const rects = groups.get(Number(pg.el.dataset.page)) ?? [];
-      rects.push([x, y, Math.min(clamp(r.width / box.width), 1 - x), Math.min(clamp(r.height / box.height), 1 - y)]);
-      groups.set(Number(pg.el.dataset.page), rects);
-    }
-    return [...groups].map(([page, rects]) => ({ page, rects: mergeLineRects(rects) }));
-  }
-  /** pdf.js gives one rectangle per text run; overlapping ones would darken where they meet. Join runs on the same line. */
-  function mergeLineRects(rects: [number, number, number, number][]): [number, number, number, number][] {
-    const sorted = [...rects].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-    const out: [number, number, number, number][] = [];
-    for (const r of sorted) {
-      const last = out[out.length - 1];
-      if (last) {
-        const lMid = last[1] + last[3] / 2, rMid = r[1] + r[3] / 2;
-        const sameLine = Math.abs(lMid - rMid) < Math.min(last[3], r[3]) * 0.5;
-        const gap = r[0] - (last[0] + last[2]);
-        if (sameLine && gap < Math.max(last[3], r[3]) * 1.5) {
-          const x0 = Math.min(last[0], r[0]), y0 = Math.min(last[1], r[1]);
-          const x1 = Math.max(last[0] + last[2], r[0] + r[2]), y1 = Math.max(last[1] + last[3], r[1] + r[3]);
-          out[out.length - 1] = [x0, y0, x1 - x0, y1 - y0];
-          continue;
-        }
-      }
-      out.push(r);
-    }
-    return out.map(([x, y, w, h2]) => [Number(x.toFixed(4)), Number(y.toFixed(4)), Number(w.toFixed(4)), Number(h2.toFixed(4))]);
+    const f = (v: number) => Number(Math.min(1, Math.max(0, v)).toFixed(4));
+    return pickedLines(range).map(({ layer, lines }) => ({ page: Number(layer.closest<HTMLElement>('.pdf-page')?.dataset.page), rects: lines.map(([x, y, w, h2]): PageRects['rects'][number] => [f(x), f(y + h2 * 0.05), f(w), f(h2 * 0.9)]) })).filter((g) => g.page && g.rects.length);
   }
 
   async function persistHighlights(): Promise<void> {
@@ -3179,7 +3145,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   const placeNote = () => { placingNote = true; viewer.root.classList.add('placing-note'); toast(t('tapWhereNote'), 'info', 4000); };
   const stopPlacing = () => { placingNote = false; viewer.root.classList.remove('placing-note'); };
   viewer.scroll.addEventListener('click', (e) => {
-    if (document.getSelection()?.isCollapsed === false) return;
+    if (selecting()) return;
     if ((e.target as HTMLElement).closest('.pdf-pin')) return;
     const p = pointOnPage(e.clientX, e.clientY);
     if (!p) return;
