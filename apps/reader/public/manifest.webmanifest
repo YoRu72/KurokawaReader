@@ -38,42 +38,56 @@
     {
       "action": "./",
       "accept": {
-        "application/epub+zip": [
-          ".epub"
-        ],
-        "application/pdf": [
-          ".pdf"
-        ],
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [
-          ".docx"
-        ],
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [
-          ".xlsx"
-        ],
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation": [
-          ".pptx"
-        ],
-        "text/plain": [
-          ".txt"
-        ],
-        "text/markdown": [
-          ".md"
-        ],
-        "text/csv": [
-          ".csv"
-        ],
-        "application/vnd.comicbook+zip": [
-          ".cbz"
-        ],
-        "application/vnd.comicbook-rar": [
-          ".cbr"
-        ],
-        "application/x-cb7": [
-          ".cb7"
-        ],
-        "application/x-cbt": [
-          ".cbt"
-        ]
+        "application/epub+zip": [".epub"],
+        "application/pdf": [".pdf"],
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+        "application/vnd.ms-word.document.macroenabled.12": [".docm"],
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.template": [".dotx"],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+        "application/vnd.ms-excel.sheet.macroenabled.12": [".xlsm"],
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
+        "application/vnd.openxmlformats-officedocument.presentationml.slideshow": [".ppsx"],
+        "text/plain": [".txt", ".text", ".log"],
+        "text/markdown": [".md", ".markdown"],
+        "text/html": [".html", ".htm"],
+        "application/xhtml+xml": [".xhtml"],
+        "text/csv": [".csv"],
+        "text/tab-separated-values": [".tsv"],
+        "application/x-fictionbook+xml": [".fb2"],
+        "application/vnd.oasis.opendocument.text": [".odt"],
+        "application/vnd.comicbook+zip": [".cbz"],
+        "application/vnd.comicbook-rar": [".cbr"],
+        "application/x-cb7": [".cb7"],
+        "application/x-cbt": [".cbt"],
+        "application/vnd.rar": [".rar"],
+        "application/x-7z-compressed": [".7z"],
+        "application/x-tar": [".tar"],
+        "application/x-compressed-tar": [".tgz"],
+        "application/x-xz-compressed-tar": [".txz"],
+        "application/x-bzip-compressed-tar": [".tbz", ".tbz2"],
+        "application/zip": [".zip"],
+        "image/jpeg": [".jpg", ".jpeg"],
+        "image/png": [".png"],
+        "image/gif": [".gif"],
+        "image/webp": [".webp"],
+        "image/avif": [".avif"],
+        "image/svg+xml": [".svg"],
+        "image/bmp": [".bmp"],
+        "application/x-mobipocket-ebook": [".mobi", ".prc"],
+        "application/vnd.amazon.ebook": [".azw"],
+        "application/vnd.amazon.mobi8-ebook": [".azw3", ".kf8"],
+        "application/vnd.anki": [".apkg", ".colpkg"],
+        "audio/mpeg": [".mp3"],
+        "audio/mp4": [".m4a"],
+        "audio/x-m4b": [".m4b"],
+        "audio/aac": [".aac"],
+        "audio/ogg": [".ogg", ".oga", ".opus"],
+        "audio/flac": [".flac"],
+        "audio/wav": [".wav"],
+        "font/ttf": [".ttf"],
+        "font/otf": [".otf"],
+        "font/woff": [".woff"],
+        "font/woff2": [".woff2"]
       }
     }
   ]
