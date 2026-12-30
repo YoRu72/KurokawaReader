@@ -31,6 +31,10 @@
 // 12. nothing is held by what was closed, told by what would hold it, not by a garbage collection (which engines time as
 //     they like): the library left leaves no timer of its own waiting, the search panel opened again and again leaves one
 //     observer, not one each, and a PDF closed is not reachable from the page.
+// 13. a scanned PDF of some 40 MB is read a piece at a time as its pages ask for it (src/pdfkeys.ts openPdfFile): no read of
+//     the file over 2 MB, less than a quarter of it before its first page shows — it was held in memory whole —, by the
+//     import, the reader and the search in the library's texts; one whose list of objects is damaged, and a protected one,
+//     still open; and a file that cannot be read any more says so, at opening and in the middle.
 // The books are made here (no fixtures).
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
@@ -81,6 +85,24 @@ async function makePdf(file, pages) {
   const d = await PDFDocument.create(); const font = await d.embedFont(StandardFonts.Helvetica);
   for (let i = 1; i <= pages; i++) { const pg = d.addPage([432, 648]); pg.drawText(`Page ${i}`, { x: 40, y: 600, size: 16, font }); for (let l = 0; l < 10; l++) pg.drawText(`${i}.${l} The river ran past the old city.`, { x: 40, y: 570 - l * 15, size: 10, font }); }
   fs.writeFileSync(file, await d.save());
+}
+/** A scanned book: a page a picture of about a megabyte that no packing makes smaller. `how`: 'damaged' — its list of objects
+ *  is not where the file says —, 'locked' — protected with the password «sesame». */
+async function makeScan(file, pages, how) {
+  const { PDFDocument, PDFName, StandardFonts } = require('pdf-lib'); const crypto = require('crypto');
+  const d = await PDFDocument.create(); const font = await d.embedFont(StandardFonts.Helvetica);
+  for (let i = 1; i <= pages; i++) {
+    const pg = d.addPage([432, 648]); const pic = d.context.register(d.context.stream(crypto.randomBytes(1000 * 1050), { Type: 'XObject', Subtype: 'Image', Width: 1000, Height: 1050, ColorSpace: 'DeviceGray', BitsPerComponent: 8 }));
+    const name = pg.node.newXObject('Im', pic); pg.drawText(`Leaf ${i} of the scan`, { x: 40, y: 610, size: 16, font });
+    pg.node.addContentStream(d.context.register(d.context.stream(`q 352 0 0 500 40 60 cm ${name} Do Q`))); void PDFName;
+  }
+  let bytes = Buffer.from(await d.save({ useObjectStreams: false }));
+  if (how === 'damaged') { const at = bytes.lastIndexOf('startxref'); bytes = Buffer.concat([bytes.subarray(0, at), Buffer.from('startxref\n123456\n%%EOF\n')]); }
+  if (how === 'locked') {
+    const out = path.join(TMP, 'pdfcrypt.cjs'); require('esbuild').buildSync({ entryPoints: [path.resolve(__dirname, '../src/pdfcrypt.ts')], bundle: true, format: 'cjs', platform: 'node', outfile: out, logLevel: 'error', nodePaths: [path.resolve(__dirname, '../node_modules')] });
+    const { protectPdf, openPdf } = require(out); bytes = Buffer.from(await protectPdf(await openPdf(new Uint8Array(bytes)), 'sesame', 'sesame-owner'));
+  }
+  fs.writeFileSync(file, bytes); return bytes.length;
 }
 async function makeEpub(file, chapters) {
   const JSZip = require(path.resolve(__dirname, '../node_modules/jszip')); const z = new JSZip();
@@ -266,6 +288,57 @@ function makeText(file) {
     const read = new Set(first.filter((i) => i >= 8)); const twice = again.filter((i) => read.has(i));
     ok(`2,500-page PDF: the text read in idle moments goes on at the next opening — no more than ${BUDGET.pdfTextReread} of the ${read.size} pages read before asked again`, read.size >= 10 && read.size < 2400 && twice.length <= BUDGET.pdfTextReread, { readBefore: read.size, askedAgain: twice.length, firstAgain: again.filter((i) => i >= 8).slice(0, 5) });
     await p.context().close();
+  }
+
+  // 13. A scanned PDF of some 40 MB.
+  {
+    const file = path.join(TMP, 'scan.pdf'); const size = await makeScan(file, 40); const mb = (n) => Math.round(n / 1e5) / 10;
+    const p = await phone();
+    // (Every read of a file's bytes, with its size; `__gone`: so many more are answered, then none — the card taken out.)
+    await p.addInitScript(() => { window.__reads = []; window.__gone = Infinity; const f = Blob.prototype.arrayBuffer; Blob.prototype.arrayBuffer = function () { if (this.size >= 1000) { window.__reads.push(this.size); if (window.__gone-- <= 0) return Promise.reject(new DOMException('The file could not be read.', 'NotReadableError')); } return f.call(this); }; });
+    await p.goto(base); await p.evaluate(() => { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kr.update.lastCheck', String(Date.now())); localStorage.setItem('kr.visual', JSON.stringify({ bookPage: 'never' })); }); await p.reload(); await p.waitForSelector('.library-view');
+    const reads = () => p.evaluate(() => { const r = window.__reads; window.__reads = []; return { most: Math.max(0, ...r), all: r.reduce((a, b) => a + b, 0) }; });
+    const few = (r) => r.most > 0 && r.most <= 2e6 && r.all < size / 4; const said = (r) => ({ fileMB: mb(size), mostAtOnceMB: mb(r.most), inAllMB: mb(r.all) });
+    await reads(); const id = await importBook(p, file); let r = await reads();
+    ok('a 40 MB scan taken into the library: read in pieces of no more than 2 MB, less than a quarter of it', few(r), said(r));
+    await openBook(p, id, '.pdf-page canvas.pdf-pic'); r = await reads();
+    ok('a 40 MB scan: its first page shows with no read over 2 MB, less than a quarter of the file read', few(r), said(r));
+    const far = await p.evaluate(async () => { const el = document.querySelector('.pdf-page[data-page="30"]'); document.querySelector('.pdf-scroll').scrollTop = el.offsetTop; for (let i = 0; i < 150; i++) { if (el.querySelector('canvas.pdf-pic') && /Leaf 30/.test(el.querySelector('.textLayer')?.textContent ?? '')) return true; await new Promise((q) => setTimeout(q, 100)); } return false; });
+    ok('a 40 MB scan: a page far on is drawn, its words there', far);
+    // The file gone while it is read: said, and nothing goes round and round after it.
+    const toasts = () => p.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' / '));
+    await p.evaluate(() => { window.__gone = 0; const el = document.querySelector('.pdf-page[data-page="12"]'); document.querySelector('.pdf-scroll').scrollTop = el.offsetTop; });
+    await p.waitForFunction(() => /could not be read/.test(document.querySelector('.toast')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {});
+    ok('a 40 MB scan whose file goes while it is read: said so', /could not be read/.test(await toasts()), await toasts());
+    await p.evaluate(() => { location.hash = '#/'; }); await p.waitForTimeout(1000); await reload();
+    async function reload() { await p.reload(); await p.waitForSelector('.library-view'); await p.waitForTimeout(800); }
+    // Gone before its first page: the load ends, as for any file that cannot be read.
+    await p.evaluate((id) => { window.__gone = 3; location.hash = `#/read/${id}`; }, id);
+    await p.waitForFunction(() => /could not be read/.test(document.querySelector('.toast')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {});
+    ok('a 40 MB scan that cannot be read on as it opens: the opening ends with the word for a file that cannot be opened', /could not be read/.test(await toasts()), await toasts());
+    await p.evaluate(() => { location.hash = '#/'; }); await p.waitForTimeout(500); await reload();
+    // Closed while its pages are being asked for: nothing is left at work, and nothing is answered after it.
+    await openBook(p, id, '.pdf-page canvas.pdf-pic'); await p.evaluate(() => { const s = document.querySelector('.pdf-scroll'); s.scrollTop = s.scrollHeight * 0.7; location.hash = '#/'; });
+    for (let i = 0; i < 40 && p.workers().length; i++) await p.waitForTimeout(250);
+    ok('a 40 MB scan closed at once after a leap: none of its workers left', p.workers().length === 0, p.workers().map((w) => path.basename(w.url())));
+    // … and a page whose words were being read then is not waited for without end: what waited held the whole closed book.
+    await p.waitForTimeout(500); await openBook(p, id, '.pdf-page canvas.pdf-pic');
+    const ended = await p.evaluate(async () => {
+      const real = Blob.prototype.arrayBuffer; let asked = 0; Blob.prototype.arrayBuffer = function () { asked++; return new Promise((r) => setTimeout(r, 400)).then(() => real.call(this)); };
+      const read = window.__krPdfViewer.pageText(33); for (let i = 0; i < 100 && !asked; i++) await new Promise((r) => setTimeout(r, 20));
+      location.hash = '#/'; const end = await Promise.race([read.then(() => 'ended'), new Promise((r) => setTimeout(() => r('still waiting'), 6000))]); Blob.prototype.arrayBuffer = real; return { asked: asked > 0, end };
+    });
+    ok('a 40 MB scan closed while the words of a page are read: the reading ends', ended.asked && ended.end === 'ended', ended);
+    await p.context().close();
+    for (const how of ['damaged', 'locked']) {
+      const f = path.join(TMP, `${how}.pdf`); await makeScan(f, 34, how); const q = await fresh(); await q.setInputFiles('.library-view input[type=file]', [f]);
+      const enter = async () => { for (let i = 0; i < 100; i++) { if (await q.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(), w = s?.querySelector('input[type=password]'); if (w) return true; s?.querySelector('.sheet-actions button, button.btn')?.click(); return false; })) { await q.fill('.sheet input[type=password]', 'sesame'); await q.keyboard.press('Enter'); return true; } await q.waitForTimeout(200); if (how !== 'locked') return true; } return false; };
+      const asked = await enter(); await q.waitForSelector('.library-view .book-card[data-book]', { timeout: 60000 }); const bid = await q.evaluate(() => document.querySelector('.library-view .book-card[data-book]').dataset.book);
+      await openBook(q, bid, '.pdf-page canvas.pdf-pic').catch(() => {});
+      const words = await q.waitForFunction(() => /Leaf 1 of the scan/.test(document.querySelector('.pdf-page .textLayer')?.textContent ?? ''), null, { timeout: 20000 }).then(() => true, () => false);
+      ok(how === 'locked' ? 'a protected PDF over the size asks for its password, and opens' : 'a PDF over the size whose list of objects is damaged opens', asked && words, { asked, words });
+      await q.context().close();
+    }
   }
 
   // 9. A sync started by itself while the page is scrolled: held till the scroll stops.

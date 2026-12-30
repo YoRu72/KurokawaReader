@@ -6,8 +6,8 @@ import { buildTextLayer } from '../pdflayer';
 import { onLetters, wordRect } from '../pdfwords';
 import type { BookMeta, TocItem } from './types';
 import { titleFromFileName, normalizeForSearch, wordsAround } from './types';
-import { h, askPassword } from '../ui/dom';
-import { t } from '../i18n';
+import { h, askPassword, toast } from '../ui/dom';
+import { t, openFailed } from '../i18n';
 
 import { loadPdfjs, offscreen } from '../pdfjsload';
 export { loadPdfjs, offscreen };
@@ -19,13 +19,12 @@ function realAuthor(a?: string): string | undefined {
   return s && !/^(un-?named|unknown|anonymous|user|admin(istrator)?|owner|author|none|n\/?a|-+|\?+)$/i.test(s) ? s : undefined;
 }
 
-async function openDoc(file: Blob): Promise<{ doc: PDFDocumentProxy; close: () => void }> {
+async function openDoc(file: Blob, lost?: (e: unknown) => void): Promise<{ doc: PDFDocumentProxy; close: () => void }> {
   const pdfjs = await loadPdfjs();
-  const data = new Uint8Array(await file.arrayBuffer());
-  const { openPdfjs } = await import('../pdfkeys');
+  const { openPdfFile } = await import('../pdfkeys');
   // Protected files: the password remembered for the file, else asked for (again when it was wrong) and
   // remembered; a file pdf.js cannot open is read from a copy decrypted here.
-  const o = await openPdfjs(pdfjs, data, {
+  const o = await openPdfFile(pdfjs, file, {
     // Android draws pages with its own renderer; elsewhere the bundled standard fonts keep
     // metrics consistent (system-font substitution misplaces glyphs for many PDFs).
     useSystemFonts: (window as unknown as { Capacitor?: { getPlatform?(): string } }).Capacitor?.getPlatform?.() === 'android',
@@ -33,7 +32,7 @@ async function openDoc(file: Blob): Promise<{ doc: PDFDocumentProxy; close: () =
     standardFontDataUrl: `${RES}standard_fonts/`,
     wasmUrl: `${RES}wasm/`,
     iccUrl: `${RES}iccs/`,
-  }, { ask: (wrong) => askPassword({ title: t('pdfProtected'), hint: wrong ? t('pdfPasswordWrong') : t('pdfPasswordPrompt'), wrong, label: t('password'), open: t('open'), cancel: t('cancel') }) }).catch((e) => {
+  }, { ask: (wrong) => askPassword({ title: t('pdfProtected'), hint: wrong ? t('pdfPasswordWrong') : t('pdfPasswordPrompt'), wrong, label: t('password'), open: t('open'), cancel: t('cancel') }), lost }).catch((e) => {
     if ((e as Error).message === 'cancelled' || (e as Error).message === 'password') throw new Error(t('cancelled'));
     throw e;
   });
@@ -216,6 +215,7 @@ export class PdfViewer {
   private textCache = new Map<number, string>();
   private resizeObs?: ResizeObserver;
   private destroyed = false;
+  private lost = false;
   private closeDoc: () => void = () => undefined;
   private native: NativePdf | null = null;
   /** Where each page starts (its offsetTop), read in one go after the layout changes — never page by page while
@@ -245,7 +245,8 @@ export class PdfViewer {
   }
 
   async load(file: Blob, cacheKey?: string, sourceUri?: string): Promise<void> {
-    const opened = await openDoc(file);
+    // (A large file is read as its pages are: one that goes meanwhile is told of, and no page is drawn, or tried, any more.)
+    const opened = await openDoc(file, (e) => { this.lost = true; if (!this.destroyed) toast(openFailed(e), 'error', 5000); });
     this.doc = opened.doc;
     this.closeDoc = opened.close;
     this.total = this.doc.numPages;
@@ -763,11 +764,11 @@ export class PdfViewer {
   }
 
   private pump(): void {
-    if (this.busy || this.destroyed || !this.doc) return;
+    if (this.busy || this.destroyed || this.lost || !this.doc) return;
     this.busy = true;
     void (async () => {
       try {
-        for (let task = this.nextTask(); task && !this.destroyed; task = this.nextTask()) {
+        for (let task = this.nextTask(); task && !this.destroyed && !this.lost; task = this.nextTask()) {
           this.lastFast = false;
           await task();
           // (A frame between two drawings, so the page keeps moving under the finger — but straight on, given back to

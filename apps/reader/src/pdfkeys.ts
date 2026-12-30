@@ -108,6 +108,44 @@ export async function openPdfjs(pdfjs: PdfJs, bytes: Uint8Array, options: Record
   }
 }
 
+/** A PDF of this size and over is read from its file a piece at a time, as its pages ask for it: a scanned book of 200 MB
+ *  was held in memory whole from its opening to its closing. */
+const IN_PIECES = 30e6, PIECE = 1 << 16;
+
+/**
+ * Open a PDF from its file (see openPdfjs), a large one in pieces. A protected file, or one pdf.js cannot open so, is read
+ * whole as ever: its password and the copy decrypted here want all of it. A file that cannot be read on (its card taken
+ * out) ends the opening with that error; after the opening it closes the document — nothing waits for ever for its
+ * pages — and is told to `lost`.
+ */
+export async function openPdfFile(pdfjs: PdfJs, file: Blob, options: Record<string, unknown>, opts: { ask?: (wrong: boolean) => string | null | Promise<string | null>; lost?: (e: unknown) => void } = {}): Promise<Pick<Opened, 'doc' | 'destroy'>> {
+  const bytes = async (from: number, to: number) => new Uint8Array(await file.slice(from, to).arrayBuffer());
+  const whole = async () => openPdfjs(pdfjs, new Uint8Array(await file.arrayBuffer()), options, opts);
+  if (file.size < IN_PIECES) return whole();
+  // (As much of its two ends as isEncrypted looks at.)
+  const head = await bytes(0, 1 << 16);
+  if (await isEncrypted(head) || await isEncrypted(await bytes(file.size - (1 << 20), file.size))) return whole();
+  const range = new pdfjs.PDFDataRangeTransport(file.size, head);
+  let over = false, open = false, unread = false, fail!: (e: unknown) => void;
+  const failed = new Promise<never>((_, no) => { fail = no; });
+  // (Its worker is its own: one that ends before the document is open is stopped at once — its work on the pages it
+  // could not read any more is nobody's —, else once pdf.js has let go of what it holds.)
+  const worker = new pdfjs.PDFWorker();
+  const destroy = () => { over = true; if (open) void task.destroy().finally(() => worker.destroy()); else worker.destroy(); };
+  range.requestDataRange = (from: number, to: number) => {
+    // (Nothing is answered once it is closed: pdf.js takes that for an error.)
+    void bytes(from, to).then((b) => { if (!over) range.onDataRange(from, b); }, (e) => { if (over) return; unread = true; destroy(); if (open) opts.lost?.(e); else fail(e); });
+  };
+  const task = pdfjs.getDocument({ ...options, worker, range, rangeChunkSize: PIECE, disableAutoFetch: true, disableStream: true } as Parameters<PdfJs['getDocument']>[0]);
+  try {
+    const doc = await Promise.race([task.promise, failed]); open = true;
+    return { doc, destroy };
+  } catch (e) {
+    if (unread) throw e;
+    destroy(); return whole();
+  }
+}
+
 /** Reopen a protected file from a copy decrypted here (its text came out broken through pdf.js). */
 export async function reopenDecrypted(pdfjs: PdfJs, o: Opened, options: Record<string, unknown>): Promise<Opened | null> {
   const plain = await decryptedCopy(o.bytes, o.password ?? '');

@@ -55,13 +55,13 @@ export async function unitsOf(book: Book, onPage?: (n: number, total: number) =>
 
 async function pdfUnits(file: Blob, onPage?: (n: number, total: number) => void): Promise<Unit[] | 'protected'> {
   const { loadPdfjs } = await import('./formats/pdf');
-  const { openPdfjs } = await import('./pdfkeys');
+  const { openPdfFile } = await import('./pdfkeys');
   const { pageReadingText } = await import('./pdflayer');
   const pdfjs = await loadPdfjs();
   const RES = new URL('./pdfjs/', import.meta.url).href;
-  let o: Awaited<ReturnType<typeof openPdfjs>>;
+  let o: Awaited<ReturnType<typeof openPdfFile>>;
   // (A protected file opens with the password remembered for it; one never opened here is left out, not asked.)
-  try { o = await openPdfjs(pdfjs, new Uint8Array(await file.arrayBuffer()), { cMapUrl: cmapsUrl(RES), cMapPacked: true, standardFontDataUrl: `${RES}standard_fonts/`, wasmUrl: `${RES}wasm/`, isEvalSupported: false }); }
+  try { o = await openPdfFile(pdfjs, file, { cMapUrl: cmapsUrl(RES), cMapPacked: true, standardFontDataUrl: `${RES}standard_fonts/`, wasmUrl: `${RES}wasm/`, isEvalSupported: false }); }
   catch (e) { if (String((e as Error).message) === 'password') return 'protected'; throw e; }
   try {
     const out: Unit[] = [];
