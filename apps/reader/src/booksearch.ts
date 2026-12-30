@@ -112,7 +112,7 @@ async function flowUnits(book: Book, file: Blob): Promise<Unit[]> {
       // Blocks on lines of their own, so excerpts do not run paragraphs together.
       el.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, tr, div, br, blockquote, pre').forEach((x) => x.append('\n'));
       // Pieces laid side by side (a verse's two halves, table cells) are words apart too.
-      el.querySelectorAll('span, td, th, a, em, b, i').forEach((x) => { const d = getComputedStyle(x).display; if (d !== 'inline' && d !== 'contents' && d !== 'none') x.append(' '); });
+      el.querySelectorAll('span, td, th, a, em, b, i').forEach((x) => { const d = getComputedStyle(x).display; if (d !== 'inline' && d !== 'contents' && d !== 'none' || x.matches('.verse > span')) x.append(' '); });
       const label = render.toc.find((tI) => el.querySelector(`#${CSS.escape(tI.anchor)}`) || el.id === tI.anchor)?.label?.trim() || el.querySelector('h1, h2, h3')?.textContent?.trim() || String(i + 1);
       return { label, text: (el.textContent ?? '').replace(/[ \t ]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim() };
     });

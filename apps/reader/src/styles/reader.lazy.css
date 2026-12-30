@@ -252,6 +252,8 @@
 .kr-content .verse { margin: .1em 0; text-align: start; text-indent: 0; line-height: calc(var(--r-lh) * 1.05); }
 /* (Two halves side by side, under a translation too; another book's «verse» is a line of words, some of them in italics.) */
 .kr-content :is(.verse, .verse > .kr-tr-orig):has(> .h2) { display: flex; gap: 2.2em; justify-content: space-between; }
+/* (Another book's halves or lines, each in a span with no space between: their words kept apart.) */
+.kr-content .verse > span + span::before { content: ' '; }
 .kr-content .verse :is(.h1, .h2) { flex: 1 1 0; min-width: 0; }
 .kr-content .verse .h2 { text-align: end; }
 @media (max-width: 640px) {
