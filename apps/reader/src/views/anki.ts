@@ -23,8 +23,10 @@ export async function mountAnki(root: HTMLElement, book: Book, onDispose: (fn: (
   const main = h('div', { class: 'anki-main' });
   root.append(topbar, main);
   main.append(h('div', { class: 'center' }, h('div', { class: 'spinner' }), t('loading')));
+  let gone = false; onDispose(() => { gone = true; });
   const file = await db.getFile(book.id);
-  if (!file) { (await import('../relink')).missingFile(book); navigate('/', true); return; }
+  if (gone) return;
+  if (!file) { navigate('/', true); void import('../relink').then((m) => m.missingFile(book)); return; }
   let deck: Deck;
   try { deck = await openDeck(book.id, file); } catch (err) { console.error(err); clear(main); main.append(h('div', { class: 'center' }, h('p', null, t('fileDamaged')))); return; }
   let p = await loadProgress(book.id);

@@ -2612,7 +2612,7 @@ function snapName(title: string): string {
 async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => void) => void, gone: () => boolean = () => false, op?: DiagOpen): Promise<void> {
   const file = await db.getFile(book.id);
   if (gone()) return;
-  if (!file) { op?.failed('file missing'); diagLeaveIntent('missing'); (await import('../relink')).missingFile(book); navigate('/', true); return; }
+  if (!file) { op?.failed('file missing'); diagLeaveIntent('missing'); navigate('/', true); void import('../relink').then((m) => m.missingFile(book)); return; }
   const reader = h('div', { class: 'reader' });
   applySettings(reader);
   const syncChrome = () => { if (!reader.isConnected) { requestAnimationFrame(syncChrome); return; } const cs = getComputedStyle(reader); root.style.setProperty('--chrome-bg', cs.backgroundColor); root.style.setProperty('--chrome-fg', cs.color); document.querySelector('meta[name="theme-color"]')?.setAttribute('content', cs.backgroundColor); document.body.style.background = cs.backgroundColor; };

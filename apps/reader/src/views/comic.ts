@@ -81,7 +81,7 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   const t0 = performance.now();
   const file = await db.getFile(book.id);
   if (gone()) return;
-  if (!file) { op?.failed('file missing'); diagLeaveIntent('missing'); (await import('../relink')).missingFile(book); navigate('/', true); return; }
+  if (!file) { op?.failed('file missing'); diagLeaveIntent('missing'); navigate('/', true); void import('../relink').then((m) => m.missingFile(book)); return; }
   let source: PageSource;
   try { source = await openPages(file, book.format === 'image' ? 'image' : 'cbz', book.fileName, { get: () => db.getMeta(`comic:${book.id}`), set: (v) => db.setMeta(`comic:${book.id}`, v) }, oddZip); }
   catch (err) { if (gone()) return; console.error(err); op?.failed('file damaged'); diagLeaveIntent('error'); toast(t('fileDamaged'), 'error', 5000); navigate('/', true); return; }
