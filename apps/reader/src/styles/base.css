@@ -2469,8 +2469,9 @@ body:has(.panel.open:not(.docked), .sheet) .tr-mini { transform: translateY(200%
 /* Stepping through a search's hits over the page. */
 .search-nav.up { top: calc(var(--safe-top) + 92px); bottom: auto !important; }
 .search-nav { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 24px); z-index: 42; display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-radius: var(--sh-full); background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--el-3); max-width: calc(100vw - 20px); box-sizing: border-box; font: 500 13.5px var(--font-ui); animation: pop2 var(--dur-med) var(--ease-spring); }
-.search-nav-text { padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.search-nav-text b { font-variant-numeric: tabular-nums; }
+.search-nav-text { display: flex; padding: 0 8px; min-width: 0; }
+.search-nav-text b { flex: none; white-space: pre; font-variant-numeric: tabular-nums; }
+.search-nav-text span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 body:has(.panel.open:not(.docked)) .search-nav { opacity: 0; pointer-events: none; }
 /* A job's chip clear of the translation bar and the reader's toolbar: above the bar when it is shown. */
 body:has(.tr-pill:not([hidden])) .job-chip { bottom: calc(34px + var(--safe-bottom) + 72px + 62px); }

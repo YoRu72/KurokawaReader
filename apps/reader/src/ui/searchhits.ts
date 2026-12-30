@@ -42,7 +42,9 @@ export function hitBar(root: HTMLElement, o: { open(): void; step(by: 1 | -1): v
     show(at, total, where, hit) {
       if (!el) { el = h('div', { class: 'search-nav', role: 'toolbar', 'aria-label': t('searchInBook') }); root.appendChild(el); off = keepAboveAll(el); }
       // (Its buttons stay the same ones, so the focus stays on the arrow pressed.)
-      const text = h('span', { class: 'search-nav-text', dir: 'auto' }, h('b', null, `${localDigits(at + 1)} / ${localDigits(total)}`), h('span', null, ' · ', h('bdi', null, where)));
+      // (The count first, as the interface reads; the name in a box of its own direction, so that a long one is cut at its end,
+      // Arabic or not.)
+      const text = h('span', { class: 'search-nav-text' }, h('b', null, h('bdi', null, `${localDigits(at + 1)} / ${localDigits(total)}`), ' · '), h('span', { dir: 'auto' }, where));
       const old = el.querySelector('.search-nav-text');
       if (old) old.replaceWith(text);
       else el.append(iconButton('search', t('searchInBook'), o.open), text, iconButton('chevronUp', t('searchPrev'), () => o.step(-1)), iconButton('chevronDown', t('searchNext'), () => o.step(1)), iconButton('close', t('close'), () => { hide(); o.close(); }));
