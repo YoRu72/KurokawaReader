@@ -35,6 +35,9 @@
 //     the file over 2 MB, less than a quarter of it before its first page shows — it was held in memory whole —, by the
 //     import, the reader and the search in the library's texts; one whose list of objects is damaged, and a protected one,
 //     still open; and a file that cannot be read any more says so, at opening and in the middle.
+// 14. a book that is one long chapter (EPUB, some 2 MB): only the paragraphs near the screen laid out as it opens; its last
+//     one reached, its place kept over a step of the text's size and a new opening, a mark over two of its runs, and
+//     each of its paragraphs exactly where it stands with the chapter in one piece (src/formats/shared.ts groupLongChapter).
 // The books are made here (no fixtures).
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
@@ -85,6 +88,26 @@ async function makePdf(file, pages) {
   const d = await PDFDocument.create(); const font = await d.embedFont(StandardFonts.Helvetica);
   for (let i = 1; i <= pages; i++) { const pg = d.addPage([432, 648]); pg.drawText(`Page ${i}`, { x: 40, y: 600, size: 16, font }); for (let l = 0; l < 10; l++) pg.drawText(`${i}.${l} The river ran past the old city.`, { x: 40, y: 570 - l * 15, size: 10, font }); }
   fs.writeFileSync(file, await d.save());
+}
+/** An EPUB of one chapter with `n` paragraphs: a heading and a picture every now and then, an empty paragraph, a short first
+ *  one (a large first letter stands beside the second too). `css`: the book's own. */
+async function makeOneChapter(file, n, css) {
+  const JSZip = require(path.resolve(__dirname, '../node_modules/jszip')); const z = new JSZip();
+  const en = 'The river ran past the old city and the people in their houses read their books and talked of the sea. ', ar = 'وكان الليل طويلا على المدينة القديمة، والناس في بيوتهم يقرؤون الكتب ويتحدثون عن البحر والسفر. ';
+  const out = ['<h1>The One Chapter</h1>', '<p>Night fell.</p>'];
+  for (let i = 1; i <= n; i++) {
+    if (i % 170 === 0) out.push(`<h2 id="s${i}">Part ${i}</h2>`);
+    if (i % 230 === 0) out.push('<p><img src="a.png" alt=""/></p>', '<img src="a.png" alt=""/>');
+    if (i % 64 === 0) out.push('<p></p>');
+    out.push(`<p>[P${i}] ${(i % 5 ? en : ar).repeat(1 + (i * 7) % 6)}</p>`);
+  }
+  z.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+  z.file('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
+  z.file('a.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')); z.file('book.css', css ?? '');
+  z.file('c.xhtml', `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title><link rel="stylesheet" type="text/css" href="book.css"/></head><body>${out.join('')}</body></html>`);
+  z.file('nav.xhtml', `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol>${Array.from({ length: Math.floor(n / 170) }, (_, i) => `<li><a href="c.xhtml#s${(i + 1) * 170}">Part ${(i + 1) * 170}</a></li>`).join('')}</ol></nav></body></html>`);
+  z.file('content.opf', `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">one-${n}</dc:identifier><dc:title>One Chapter ${n}${css ? ' styled' : ''}</dc:title><dc:language>en</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="css" href="book.css" media-type="text/css"/><item id="a" href="a.png" media-type="image/png"/><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`);
+  fs.writeFileSync(file, await z.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
 }
 /** A scanned book: a page a picture of about a megabyte that no packing makes smaller. `how`: 'damaged' — its list of objects
  *  is not where the file says —, 'locked' — protected with the password «sesame». */
@@ -267,6 +290,49 @@ function makeText(file) {
     await p.waitForFunction(() => document.querySelector('.reader-flow mark.kr-hl'), null, { timeout: 180000, polling: 50 });
     const hl = await p.evaluate(() => ({ walked: window.__walked, tests: window.__tests, paras: document.querySelectorAll('.reader-flow .kr-content p').length, marks: new Set([...document.querySelectorAll('.reader-flow mark.kr-hl')].map((m) => `${m.dataset.hl} ${m.textContent.slice(0, 9)}`)).size }));
     ok('multi-megabyte text with 20 highlights: all shown, its text read through for all of them at once, not for each', hl.marks === 20 && hl.walked <= hl.paras * 4 && hl.tests <= hl.paras * 20, hl);
+    await p.context().close();
+  }
+
+  // 14. A book that is one long chapter.
+  {
+    const file = path.join(TMP, 'one.epub'); await makeOneChapter(file, 5200);
+    const p = await fresh(); const id = await importBook(p, file);
+    const home = async () => { await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.library-view'); await p.waitForTimeout(600); };
+    // (The book just added, by its title; where it goes is asked, for there are others.)
+    const add = async (f, title) => { await p.setInputFiles('.library-view input[type=file]', [f]); for (let i = 0; i < 200; i++) { const b = await p.evaluate((title) => new Promise((res) => { const r = indexedDB.open('kurokawa-reader'); r.onsuccess = () => { r.result.transaction('books').objectStore('books').getAll().onsuccess = (e) => res(e.target.result.find((x) => x.title === title)?.id ?? null); }; }), title); if (b) { await p.waitForTimeout(500); return b; } await p.evaluate(() => { [...document.querySelectorAll('.sheet')].pop()?.querySelector('.sheet-actions button')?.click(); }); await p.waitForTimeout(250); } throw new Error('not imported: ' + title); };
+    await openBook(p, id, 'text'); await p.waitForTimeout(2500);
+    const laid = () => p.evaluate(() => { const ps = [...document.querySelectorAll('.reader-flow .kr-content p')]; return { paras: ps.length, laidOut: ps.filter((e) => e.checkVisibility({ contentVisibilityAuto: true })).length }; });
+    let st = await laid(); ok(`one chapter of 2 MB: no more than ${BUDGET.txtLaidOut} of its paragraphs laid out at open`, st.paras > 5000 && st.laidOut <= BUDGET.txtLaidOut, st);
+    // The paragraph at the top of the screen, and where it stands there.
+    const top = () => p.evaluate(() => { const y = document.querySelector('.reader-scroll').getBoundingClientRect().top + 60; for (const e of document.querySelectorAll('.reader-flow .kr-content p')) { const r = e.getBoundingClientRect(); if (r.height && r.bottom > y) return { p: /\[P(\d+)\]/.exec(e.textContent)?.[1], at: Math.round(r.top) }; } return null; });
+    const goTo = (n) => p.evaluate(async (n) => { const e = [...document.querySelectorAll('.reader-flow .kr-content p')].find((x) => x.textContent.startsWith(`[P${n}]`)); e.scrollIntoView(); await new Promise((r) => setTimeout(r, 600)); document.querySelector('.reader-scroll').scrollBy(0, 5); await new Promise((r) => setTimeout(r, 2500)); }, n);
+    await goTo(5200); ok('one chapter of 2 MB: its last paragraph is reached', await p.evaluate(() => { const l = [...document.querySelectorAll('.reader-flow .kr-content p')].pop(), r = l.getBoundingClientRect(); return /^\[P5200\]/.test(l.textContent) && r.height > 10 && r.top < innerHeight && r.bottom > 0; }));
+    await goTo(3121); const was = await top();
+    const step = async (k) => { await p.keyboard.press(k); await p.waitForTimeout(1500); };
+    const fs0 = await p.evaluate(() => getComputedStyle(document.querySelector('.reader-flow .kr-content')).fontSize); await step('+'); const fs1 = await p.evaluate(() => getComputedStyle(document.querySelector('.reader-flow .kr-content')).fontSize); const up = await top(); await step('-'); const down = await top();
+    ok('one chapter of 2 MB: at 60 per cent, the same paragraph at the top after the text is made larger, and smaller again', was?.p && fs0 !== fs1 && up?.p === was.p && down?.p === was.p && Math.abs(down.at - was.at) <= 3, { was, up, down, fs0, fs1 });
+    await p.waitForTimeout(2500); await home(); await openBook(p, id, 'text'); await p.waitForTimeout(2500); const back = await top(); st = await laid();
+    ok('one chapter of 2 MB: opened again at the same paragraph, the rest not laid out', back?.p === was.p && Math.abs(back.at - was.at) <= 3 && st.laidOut <= BUDGET.txtLaidOut, { was, back, ...st });
+    await home();
+    // The look: every paragraph where it stands with the runs taken away, at the width of a phone, a large first letter on.
+    const f2 = path.join(TMP, 'one-b.epub'); await makeOneChapter(f2, 800); const id2 = await add(f2, 'One Chapter 800');
+    const same = async (visual, id = id2) => {
+      await home(); await p.evaluate((v) => localStorage.setItem('kr.visual', JSON.stringify({ ...JSON.parse(localStorage.getItem('kr.visual') || '{}'), ...v })), visual); await openBook(p, id, 'text'); await p.waitForTimeout(1500);
+      return p.evaluate(async () => {
+        const el = document.querySelector('.reader-flow .kr-content'); const css = document.createElement('style'); css.textContent = '.kr-content .kr-run, .kr-content .kr-chapter { content-visibility: visible !important; } .kr-content .kr-run { contain: layout style paint !important; }'; document.head.append(css);
+        const at = () => { const o = el.getBoundingClientRect(); return [...el.querySelectorAll('p, h1, h2, img')].map((e) => { const r = e.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.width, r.height].map((x) => x.toFixed(2)).join(); }); };
+        await new Promise((r) => setTimeout(r, 400)); const runs = el.querySelectorAll('.kr-run').length; const a = at(); el.querySelectorAll('.kr-run').forEach((r) => r.replaceWith(...r.childNodes)); const b = at(); css.remove();
+        return { runs, boxes: a.length, moved: a.filter((x, i) => x !== b[i]).length, first: a.findIndex((x, i) => x !== b[i]) };
+      });
+    };
+    for (const [name, v] of [['as it comes', {}], ['with a large first letter', { dropCap: true }], ["with book formatting and the paragraphs' own indent off", { dropCap: false, bookFormat: false }]]) { const r = await same(v); ok(`one long chapter ${name}: every paragraph, heading and picture where it stands in one piece`, r.runs > 5 && r.moved === 0, r); }
+    // The book's own look: left whole where its stylesheet asks what stands next to a paragraph; else in runs, and the same.
+    const f3 = path.join(TMP, 'one-c.epub'), f4 = path.join(TMP, 'one-d.epub'); await makeOneChapter(f3, 800, 'p { margin: 0; text-indent: 1.5em } h2 + p, p:first-of-type { text-indent: 0 }'); await makeOneChapter(f4, 801, 'p { margin: 0 0 4px; text-indent: 1em } h2 { margin: 3em 0 1em; color: #357 }');
+    await home();
+    await p.evaluate(() => localStorage.setItem('kr.visual', JSON.stringify({ ...JSON.parse(localStorage.getItem('kr.visual') || '{}'), publisherStyles: true })));
+    const id3 = await add(f3, 'One Chapter 800 styled'), id4 = await add(f4, 'One Chapter 801 styled');
+    await openBook(p, id3, 'text'); const whole = await p.evaluate(() => ({ runs: document.querySelectorAll('.reader-flow .kr-run').length, paras: document.querySelectorAll('.reader-flow .kr-content p').length })); ok('one long chapter whose own stylesheet looks at a paragraph\'s neighbours: left in one piece', whole.runs === 0 && whole.paras >= 800, whole);
+    { const r = await same({}, id4); ok('one long chapter with its own simple stylesheet: in runs, everything where it stands in one piece', r.runs > 5 && r.moved === 0, r); }
     await p.context().close();
   }
 

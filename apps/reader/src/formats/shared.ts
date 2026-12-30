@@ -407,6 +407,49 @@ export function textToParagraphs(text: string, container: HTMLElement): void {
   close();
 }
 
+/** A book that is one long chapter — an EPUB or HTML of hundreds of thousands of letters in one piece — was laid out whole
+ *  at each opening and each step of the text's size: its paragraphs go in runs as a long plain text's do (above). Nothing
+ *  looks different for it: a run (its edges keep margins and floats in) begins at a plain paragraph with no margin before
+ *  it, and such a one comes after it; the paragraphs beside a large first letter, and the last before a heading or a
+ *  picture, stay out of runs. With the book's own look (`own`; the chapter is on the page), a chapter whose stylesheet
+ *  asks of a paragraph what stands beside it or which it is, or floats something in it, is left whole. */
+export function groupLongChapter(c: HTMLElement, own: boolean): void {
+  if (c.childElementCount < 60 || c.querySelector('.kr-run') || c.textContent!.length <= LONG_CHAPTER) return;
+  if (own && looksRound(c)) return;
+  const plain = (e: Element) => e.hasChildNodes() && !e.matches('[data-kr-title], [data-kr-spacer]') && !e.querySelector('img, svg, video');
+  let asked = 0; const starts = (e: Element) => plain(e) && !(own && ++asked && parseFloat(getComputedStyle(e).marginBlockStart) > 0);
+  const groups: Element[][] = []; let run: Element[] = [], chars = 0, head = 4;
+  const close = () => { if (run.length) groups.push(run); run = []; chars = 0; };
+  // (Back to the last that could start one, which stays out too.)
+  const cut = () => { while (run.length && !starts(run.pop()!)) { /* */ } close(); };
+  for (const e of c.children) {
+    if (e.localName !== 'p') { cut(); continue; }
+    if (head > 0) { head--; continue; }
+    if (asked > 2000) return;   // (Hardly a paragraph of this book without a margin before it.)
+    if (!run.length) { if (!starts(e)) continue; } else if ((chars >= RUN_TEXT || run.length >= 64) && plain(run[run.length - 1]) && starts(e)) close();
+    run.push(e); chars += e.textContent!.length;
+  }
+  cut();
+  for (const g of groups) {
+    const box = el('div', 'kr-run');
+    box.style.setProperty('--kr-run-c', String(g.reduce((n, e) => n + e.textContent!.length, 0))); box.style.setProperty('--kr-run-p', String(g.length));
+    g[0].before(box); box.append(...g);
+  }
+}
+const LONG_CHAPTER = 200_000;
+/** Whether a chapter's own stylesheet has, for something in its paragraphs, a rule that looks at its place or at its
+ *  neighbours, or one that floats it. */
+function looksRound(c: HTMLElement): boolean {
+  const reaches = (rule: CSSRule): boolean => {
+    if (!(rule instanceof CSSStyleRule)) return [...((rule as CSSGroupingRule).cssRules ?? [])].some(reaches);
+    const float = rule.style.getPropertyValue('float');
+    // (Each selector is scoped to the chapter: «#id p + p».)
+    if (!(float && float !== 'none') && !/[+~>]|:(first|last|nth|only)-(child|of-type|last)/.test(rule.selectorText)) return false;
+    try { return [...c.querySelectorAll(rule.selectorText.replace(/::?(first-letter|first-line|before|after|marker|selection)/g, ''))].some((e) => e.closest('p')); } catch { return true; }
+  };
+  return !!c.querySelector('p[style*="float"], p [style*="float"], p img[align]') || [...c.querySelectorAll('style')].some((s) => [...(s.sheet?.cssRules ?? [])].some(reaches));
+}
+
 /** A paragraph's text, its ruler lines («=====…», «#####…») each in a span.kr-rule drawn as one rule across the line
  *  (reader.css) — they wrapped onto two ragged lines —, the lines between them in a span.kr-lines (a block of its own,
  *  so its first line takes the indent as every other line does). The text itself stays as it is (search, positions,

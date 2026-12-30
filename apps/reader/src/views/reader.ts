@@ -27,7 +27,7 @@ import { db, uid, stampAfter, type PdfNote, type PdfHighlight, type InkStroke, t
 import { flowHandlerFor } from '../formats';
 import type { FlowRender, ImageRef, TocItem } from '../formats/types';
 import { normalizeForSearch, searchFormOf, wordsAround } from '../formats/types';
-import { BLOCK_SELECTOR, setLazyRoot } from '../formats/shared';
+import { BLOCK_SELECTOR, groupLongChapter, setLazyRoot } from '../formats/shared';
 import { applyTitleSettings, prepareFlow, stripChapterLabel } from '../formats/titles';
 import { PdfViewer, type PdfSearchHit } from '../formats/pdf';
 import { applySettings, applyChrome, getSettings, onSettingsChange, updateSettings, setActiveBook } from '../settings';
@@ -509,6 +509,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const all = [...el.querySelectorAll<HTMLElement>(':scope > .kr-chapter')];
     const sections = all.filter((c) => !c.classList.contains('kr-shell') && hasContent(c));
     doc.chapters = sections.length > 1 ? sections : [el];
+    for (const c of sections.length ? sections : [el]) groupLongChapter(c, getSettings().publisherStyles);
     doc.chapter = 0;
     doc.blocks = doc.allBlocks;
     if (chapterMode() && doc.chapters.length > 1) {
@@ -1183,12 +1184,12 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     if (block && block === doc.allBlocks[loc.block ?? -1]) hold = { el: block, offset: loc.offset ?? 0, loc, at: placedAt }; else holdHere();
   }
 
-  /** A long plain text's runs not laid out yet (formats/shared.ts textToParagraphs) take the height their text will
+  /** A long text's runs not laid out yet (formats/shared.ts textToParagraphs, groupLongChapter) take the height their text will
    *  have: the sizes measured on the first run — per character, and per paragraph (its last line, its spacing) — so
    *  that the book's length, the place's percentage and the scroll bar are right before the runs are laid out. Measured
    *  again whenever a place is gone to (the text's size, spacing or width may have changed). */
   function sizeRuns(el: HTMLElement): void {
-    const run = el.querySelector<HTMLElement>(':scope > .kr-run'); const first = run?.firstElementChild, last = run?.lastElementChild;
+    const run = [...el.querySelectorAll<HTMLElement>('.kr-run')].find((x) => x.offsetParent); const seen = run?.querySelectorAll(':scope > :not(:empty)'); const first = seen?.[0], last = seen?.[seen.length - 1];
     if (!run || !first || !last || !run.isConnected) return;
     const hgt = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top; if (!(hgt > 0)) return;
     const cs = getComputedStyle(first); const lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 16) * 1.6; const mb = parseFloat(cs.marginBlockEnd) || 0;
