@@ -12,7 +12,7 @@ import { keepAwake } from '../native';
 import { fits, only, onPhone } from '../platform';
 import { AI_VOICES, aiReady } from '../ai';
 import { getSettings, updateSettings, resetSetting, CLASSIC, setBgImage, loadBgImage, activeBookId, bookScoped, setBookScoped, type VisualSettings, type Theme, type Texture, type TapAction, DEFAULT_TAP_ZONES } from '../settings';
-import { fontsSync, wearFont, type FontScript } from '../fonts';
+import { fontsSync, wearFont, type CustomFont, type FontScript } from '../fonts';
 import { lackCount, onOpenBook } from '../fontfind/open';
 import { extrasSync, isKept, isFetching, extraFamily, fetchExtra, removeExtra, refreshExtras } from '../fontextras';
 import { placedItemsEditor } from './placeditems';
@@ -428,10 +428,11 @@ function colorInput(value: string, onChange: (v: string) => void): HTMLElement {
 /** The fonts offered for a script, each with its name: the app's, the optional ones after them (src/fontextras.ts), the reader's
  *  own, the computer's they picked, the book's. (A font of their own stands in the list of the script it was made for, and in
  *  another where it was chosen: `now`. The one in force and the newest `few` of them: each name is drawn in its font, and a folder
- *  taken over brings hundreds. `more`: how many are not in it.) */
-export function fontItems(script: FontScript, now: string, few = 12): { items: [string, string][]; more: number } {
-  const all = fontsSync().filter((f) => !f.damaged && (f.script === script || now === `custom:${f.id}`));
-  const shown = new Set([...all].sort((a, b) => Number(now === `custom:${b.id}`) - Number(now === `custom:${a.id}`) || (b.at ?? 0) - (a.at ?? 0)).slice(0, few));
+ *  taken over brings hundreds. `more`: how many are not in it. `mine`: which of their own are meant where it
+ *  is not that list — 0: not —, the higher the sooner.) */
+export function fontItems(script: FontScript, now: string, few = 12, mine = (f: CustomFont): number => Number(f.script === script)): { items: [string, string][]; more: number } {
+  const rank = new Map(fontsSync().filter((f) => !f.damaged).map((f) => [f, now === `custom:${f.id}` ? 9 : mine(f)])), all = [...rank.keys()].filter((f) => rank.get(f));
+  const shown = new Set([...all].sort((a, b) => rank.get(b)! - rank.get(a)! || (b.at ?? 0) - (a.at ?? 0)).slice(0, few));
   const { catalogue, kept } = extrasSync(), extras = [...kept, ...catalogue.filter((f) => !isKept(f.id))].filter((f) => f.script === script).map((f): [string, string] => [`extra:${f.id}`, f.name]);
   const app: [string, string][] = script === 'arabic' ? [['uthman', 'عثمان طه'], ['sultan', 'سلطان'], ['naskh', 'نسخ'], ...extras]
     : script === 'cjk' ? [['system', t('fontSystemDefault')], ['mincho', t('fontMincho')], ['gothic', t('fontGothic')]]

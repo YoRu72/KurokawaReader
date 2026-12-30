@@ -5,7 +5,7 @@ import { db, type Book } from '../db';
 import { listSep, t } from '../i18n';
 import { h, icon, toast, type openSheet } from '../ui/dom';
 import { ensureStyle } from '../ui/lazycss';
-import { SMALL, draw, letGo, scriptOf, splitReply, type Quote } from './lay';
+import { SMALL, draw, letGo, places, splitReply, type Quote } from './lay';
 import type { Fonts, PartName } from './faces';
 import CSS from './quote.lazy.css' with { type: 'text' };
 
@@ -21,21 +21,22 @@ const keep = (p: Kept): void => { try { localStorage.setItem('kr.quote', JSON.st
 export function quotePart(sheet: ReturnType<typeof openSheet>, { text, book, app }: QuoteOf): QuotePart {
   ensureStyle('quote-css', CSS);
   const was = load(), picked = splitReply(text), long = picked.text.length > MOST;
-  let gone = false, seq = 0, timer = 0, settle = 0, wanted = 0, fonts: Fonts = was.fonts && typeof was.fonts === 'object' ? was.fonts : {}; let full: Promise<HTMLCanvasElement> | null = null;
+  let gone = false, seq = 0, timer = 0, settle = 0, wanted = 0, fonts: Fonts = was.fonts && typeof was.fonts === 'object' ? was.fonts : {}; let full: Promise<HTMLCanvasElement> | null = null, coming: Promise<void> | null = null;
   const stage = h('div', { class: 'q-stage' });
   const drop = (c: HTMLCanvasElement): void => { c.width = c.height = 0; };
-  const mount = (c: HTMLCanvasElement): void => { const old = stage.firstChild as HTMLCanvasElement | null; c.className = 'q-picture'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', quote.value || t('snapAsQuote')); stage.replaceChildren(c); if (old) drop(old); };
+  const mount = (c: HTMLCanvasElement): void => { const old = stage.firstChild as HTMLCanvasElement | null; c.className = 'q-picture'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', quote.value || t('snapAsQuote')); if (old) c.style.objectPosition = old.style.objectPosition; stage.replaceChildren(c); aim(); if (old) drop(old); };
   const now = (): Quote => ({ text: quote.value, reply: reply.value, title: title.checked ? book.title : '', author: author.value, translator: translator.value, marks: marks.checked, lang: book.language, app, fonts });
   /** The picture drawn again; the first time a small one before it (the page takes a moment), and once more when a face that
    *  was still on its way has come. */
   const redraw = (): void => {
-    clearTimeout(timer); timer = 0; const my = ++seq; changed();
-    const at = async (wide?: number): Promise<HTMLCanvasElement> => { const c = await draw(now(), wide, () => { if (my === seq && !gone) redraw(); }); if (my === seq) mount(c); else drop(c); return c; };
+    clearTimeout(timer); timer = 0; const my = ++seq; coming = null; changed();
+    const at = async (wide?: number): Promise<HTMLCanvasElement> => { const c = await draw(now(), wide, (faces) => { if (my === seq) coming = faces.then((come) => { if (come && my === seq && (!gone || wanted)) redraw(); }); }); if (my === seq) mount(c); else drop(c); return c; };
     full = told.then(async () => { if (!stage.firstChild) { await at(SMALL); await new Promise((r) => setTimeout(r, 30)); } return at(); });
     full.catch((e) => { if (my === seq) toast(String((e as Error).message ?? e), 'error'); });
   };
   const typed = (): void => { clearTimeout(timer); timer = window.setTimeout(redraw, 140); };
-  const picture = async (): Promise<HTMLCanvasElement> => { wanted++; try { for (;;) { if (timer) redraw(); const at = seq; const c = await full!; if (at === seq && !timer) return c; } } finally { wanted--; if (gone && !wanted) letGo(); } };
+  /** (To be kept, it is waited for a while: the font just picked may still be on its way.) */
+  const picture = async (): Promise<HTMLCanvasElement> => { wanted++; try { for (;;) { if (timer) redraw(); const at = seq; const c = await full!; if (coming) await Promise.race([coming, new Promise((r) => setTimeout(r, 8000))]); if (at === seq && !timer) return c; } } finally { wanted--; if (gone && !wanted) letGo(); } };
 
   /* The words. */
   let ids = 0; const field = (label: string, el: HTMLElement): HTMLElement => { el.id = `q-${++ids}`; return h('div', { class: 'field' }, h('label', { for: el.id }, label), el); };
@@ -58,24 +59,31 @@ export function quotePart(sheet: ReturnType<typeof openSheet>, { text, book, app
   const toggle = (label: string, on: boolean, kept: (v: boolean) => Kept): [HTMLElement, HTMLInputElement] => { const x = h('input', { type: 'checkbox', checked: on, onchange: () => { keep(kept(x.checked)); redraw(); } }) as HTMLInputElement; return [h('label', { class: 'row' }, h('span', { class: 'label' }, label), h('span', { class: 'switch' }, x, h('i'))), x]; };
   const [titleRow, title] = toggle(t('barItemTitle'), !!was.title, (v) => ({ title: v })), [marksRow, marks] = toggle(t('quoteMarks'), was.marks !== false, (v) => ({ marks: v }));
 
-  /* «Customise»: the fonts (custom.ts), read when it is first opened, and drawn anew only when the words are of another script or a part
-     of the picture came or went. */
-  const has = (p: PartName): boolean => p === 'quote' || !!(p === 'reply' ? reply.value : author.value + translator.value + (title.checked ? book.title : '') + (app ?? '')).trim(), script = () => scriptOf(quote.value || book.title);
-  let custom: Promise<() => void> | null = null, stood = ''; const state = (): string => [script(), has('reply'), has('names')].join();
-  const changed = (): void => { const s = state(); if (custom && s !== stood) { stood = s; void custom.then((drawn) => drawn(), () => undefined); } };
+  /* «Customise»: the fonts (custom.ts), read when it is first opened. */
+  const has = (p: PartName): boolean => p === 'quote' || !!(p === 'reply' ? reply.value : author.value + translator.value + (title.checked ? book.title : '') + (app ?? '')).trim(), words = () => quote.value || book.title;
+  let custom: Promise<() => void> | null = null, part: PartName | 'all' = 'all'; const changed = (): void => { void custom?.then((look) => look(), () => undefined); };
   const fold = h('details', { class: 'fold q-custom' }, h('summary', null, icon('type'), t('customize'))) as HTMLDetailsElement;
+  /** On a small screen the picture is larger than its room while its fonts are changed (quote.lazy.css): what is seen of it is the part in
+   *  hand; of all of them, where they meet, the foot of the words, when they are too long to be seen whole. */
+  const aim = (): void => {
+    const c = stage.firstChild as HTMLCanvasElement | null, at = c && fold.open ? places.get(c) : undefined; if (!c || !at) return;
+    const tall = c.clientWidth * c.height / c.width, seen = c.clientHeight, over = tall - seen, all = Object.values(at), air = 14;
+    const [a, z] = (part === 'all' ? null : at[part]) ?? [Math.min(...all.map((x) => x[0])), Math.max(...all.map((x) => x[1]))];
+    const top = (z - a) * tall + 2 * air <= seen ? (a + z) / 2 * tall - seen / 2 : part === 'all' ? z * tall + air - seen : a * tall - air;
+    c.style.objectPosition = over > 1 ? `50% ${Math.min(1, Math.max(0, top / over)) * 100}%` : '';
+  };
   fold.addEventListener('toggle', () => {
-    sheet.el.classList.toggle('customising', fold.open); if (!fold.open) return; stood = state();
-    void (custom ??= import('./custom').then((m) => m.customPart(fold, { script, has, fonts: () => fonts, set: (f) => { fonts = f; keep({ fonts }); redraw(); }, off: () => gone })))
-      .then(() => { if (!gone && fold.open) fold.scrollIntoView({ block: 'start', behavior: 'smooth' }); }).catch((e) => { custom = null; toast(String((e as Error).message ?? e), 'error'); });
+    sheet.el.classList.toggle('customising', fold.open); aim(); if (!fold.open) return;
+    void (custom ??= import('./custom').then((m) => m.customPart(fold, { words, has, fonts: () => fonts, set: (f) => { fonts = f; keep({ fonts }); redraw(); }, show: (p) => { part = p; aim(); }, off: () => gone })))
+      .then(() => { aim(); if (!gone && fold.open) fold.scrollIntoView({ block: 'start', behavior: 'smooth' }); }).catch((e) => { custom = null; toast(String((e as Error).message ?? e), 'error'); });
   });
   sheet.body.append(stage, h('div', { class: 'q-words' }, within(t('quoteText'), quote), long ? h('p', { class: 'hint' }, t('quoteLong')) : '', within(t('quoteReply'), reply), h('div', { class: 'q-pair' }, field(t('sortAuthor'), author), field(t('quoteTranslator'), translator)), h('div', { class: 'q-pair' }, titleRow, marksRow), fold));
 
   /* On a phone the picture gives way while words are typed (quote.lazy.css), the field in hand kept in sight under it. It takes
      its room again only once the finger that left the field is up: what it was put on would slip from under it. */
   const inHand = (): Element | null => { const e = document.activeElement; return e?.matches('.q-words textarea, .q-words input[type=text]') ? e : null; };
-  const seen = (): void => inHand()?.scrollIntoView({ block: 'nearest' });
-  const room = (): void => { clearTimeout(settle); if (inHand()) { sheet.el.classList.add('typing'); requestAnimationFrame(seen); } else settle = window.setTimeout(() => sheet.el.classList.remove('typing'), 300); };
+  const seen = (): void => { inHand()?.scrollIntoView({ block: 'nearest' }); aim(); };
+  const room = (): void => { clearTimeout(settle); if (inHand()) { sheet.el.classList.add('typing'); requestAnimationFrame(seen); } else settle = window.setTimeout(() => { sheet.el.classList.remove('typing'); aim(); }, 300); };
   window.addEventListener('resize', seen); sheet.body.addEventListener('focusin', room); sheet.body.addEventListener('focusout', room);
 
   redraw();
