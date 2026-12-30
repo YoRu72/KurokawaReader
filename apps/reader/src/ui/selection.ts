@@ -10,6 +10,7 @@ import { t, isRtlText, getLang, localDigits } from '../i18n';
 import { getSettings } from '../settings';
 import { showDefinition, showTranslation, showReadings } from './lookup';
 import type { Grown } from './selectgrow';
+import { edgeScroll } from './selectscroll';
 import { shareText, translateWithSystem, hasSystemText } from './share';
 
 export interface SelectionActions {
@@ -312,12 +313,14 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   let lastChange = 0;
   const shown = () => { if (overlayUp()) { hide(); return; } show(); if (bar) { bar.style.opacity = ''; bar.style.pointerEvents = ''; } };
   const schedule = (dragging = false) => { window.clearTimeout(timer); if (touching) return; timer = window.setTimeout(shown, touch ? (dragging ? 900 : 450) : 180); };
+  const edge = edgeScroll(scope);
   const onPress = () => { const sel = document.getSelection(); pressed = !!sel && !sel.isCollapsed && scope.contains(sel.anchorNode); };
   const onClick = () => { window.setTimeout(() => { pressed = false; }); };
   const onChange = () => {
     held = ours; if (ours) { ours = false; show(); return; }
     ungrow(); nameGrow();
     const now = Date.now(); const dragging = touch && now - lastChange < 1500; lastChange = now;
+    if (touch) edge.changed();
     if (touch && bar) { const sel = document.getSelection(); if (sel && !sel.isCollapsed) { bar.style.opacity = '0'; bar.style.pointerEvents = 'none'; } }
     schedule(dragging);
   };
@@ -334,7 +337,7 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   const onMouseDown = (e: MouseEvent) => { if (bar?.contains(e.target as Node)) return; touching = true; window.clearTimeout(timer); hide(); };
   const onMouseUp = () => { if (touching) onTouchEnd(); };
   if (!touch) { document.addEventListener('mousedown', onMouseDown); document.addEventListener('mouseup', onMouseUp); document.addEventListener('dragend', onMouseUp); }
-  const onScroll = () => { held = false; if (bar || offscreen) show(); };
+  const onScroll = () => { held = false; if (offscreen || (bar && bar.style.opacity !== '0')) show(); };
   // (The window resized, full screen, the zoom, a phone's keyboard: the bar placed again over the selection, once the
   // layout has settled in the next frame.)
   let rz = 0;
@@ -352,7 +355,7 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   document.addEventListener('touchcancel', onTouchEnd, { passive: true });
   scope.addEventListener('scroll', onScroll, { passive: true, capture: true });
   return () => {
-    window.clearTimeout(timer); pressed = false;
+    window.clearTimeout(timer); edge.stop(); pressed = false;
     document.removeEventListener('selectionchange', onChange); document.removeEventListener('copy', onCopy);
     document.removeEventListener('pointerdown', onPress, true); document.removeEventListener('click', onClick, true);
     document.removeEventListener('touchstart', onTouchStart); document.removeEventListener('mousedown', onMouseDown); document.removeEventListener('mouseup', onMouseUp); document.removeEventListener('dragend', onMouseUp);
