@@ -51,9 +51,12 @@ export function pickedLines(range: Range, hair = 0): { layer: HTMLElement; lines
     const o = layer.getBoundingClientRect();
     const onPage = (r: DOMRect): Part => [(r.left - o.left) / o.width, (r.top - o.top) / o.height, r.width / o.width, r.height / o.height];
     if (!size || !o.width) return { layer, lines };
-    for (const word of layer.children as HTMLCollectionOf<HTMLElement>) {
+    // (The words picked, by the places of the first and the last: the browser asked of each is slow on a page of thousands.)
+    const kids = Array.from(layer.children as HTMLCollectionOf<HTMLElement>), place = (n: Node) => (layer.contains(n) ? kids.findIndex((k) => k.contains(n)) : null);
+    const a = place(range.startContainer), z = place(range.endContainer);
+    for (const [i, word] of kids.entries()) {
       const node = word.firstChild as Text | null; if (node?.nodeType !== 3) continue;
-      const p = places.get(word); let on = range.intersectsNode(node), l = p?.l ?? 0, r = p?.r ?? 0;
+      const p = places.get(word); let on = a === -1 || z === -1 ? range.intersectsNode(node) : i >= (a ?? 0) && i <= (z ?? i), l = p?.l ?? 0, r = p?.r ?? 0;
       if (on) {
         const from = node === range.startContainer ? range.startOffset : 0, to = node === range.endContainer ? range.endOffset : node.length;
         on = !!node.data.slice(from, to).trim();
