@@ -138,7 +138,7 @@ export async function mountAnki(root: HTMLElement, book: Book, onDispose: (fn: (
     };
     const onKey = (e: KeyboardEvent) => {
       if (!host.isConnected) { window.removeEventListener('keydown', onKey); return; }
-      if ((e.target as HTMLElement).matches('input, textarea')) return;
+      if ((e.target as HTMLElement).matches('input, textarea') || document.querySelector('.sheet')) return;
       if (side === 'q' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); side = 'a'; void show(); return; }
       if (side === 'a' && /^[1-4]$/.test(e.key)) { e.preventDefault(); void answer(Number(e.key) as Grade); return; }
       if (side === 'a' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); void answer(3); return; }

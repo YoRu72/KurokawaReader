@@ -322,12 +322,16 @@ export function pickButton<T extends string>(title: string, options: [T, string,
  *  deletion (red, a bin) unless `plain`. Resolves to whether it was said yes. */
 export function confirmSheet(o: { title: string; lines: string[]; ok: string; cancel?: string; icon?: IconName; plain?: boolean; cls?: string }): Promise<boolean> {
   return new Promise((resolve) => {
-    let yes = false; const no = o.cancel ?? t('cancel'); const sh = openSheet(o.title, no, { stack: true, onClose: () => resolve(yes) });
+    // (On a computer the answer is in hand — of a deletion, «Cancel» —, and what had been is again once it is given: Enter pressed anew
+    // would press the button behind the question.)
+    const had = document.documentElement.classList.contains('pc') ? (document.activeElement as HTMLElement | null) : null;
+    let yes = false; const no = o.cancel ?? t('cancel'); const sh = openSheet(o.title, no, { stack: true, onClose: () => { had?.focus?.({ preventScroll: true }); resolve(yes); } });
     sh.el.classList.add('confirm-sheet', ...(o.cls ? [o.cls] : [])); sh.body.style.fontFamily = 'var(--font-ui)';
     sh.body.append(...o.lines.map((l) => h('p', { class: 'confirm-line', dir: 'auto' }, l)));
     const ic = o.icon ?? (o.plain ? null : 'trash');
     sh.actions.append(h('button', { type: 'button', class: 'btn text confirm-cancel', onclick: () => sh.close() }, no),
       h('button', { type: 'button', class: `btn ${o.plain ? 'primary' : 'danger'} confirm-ok`, onclick: () => { yes = true; sh.close(); } }, ic ? icon(ic) : null, o.ok));
+    if (had) sh.actions.querySelector<HTMLElement>(o.plain ? '.confirm-ok' : '.confirm-cancel')!.focus({ preventScroll: true });
   });
 }
 

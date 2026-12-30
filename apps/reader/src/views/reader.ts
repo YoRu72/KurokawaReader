@@ -2547,6 +2547,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   const onKey = (e: KeyboardEvent) => {
     // (Esc is Back — src/ui/backstack.ts —: the reader’s own steps above.)
     if (e.key === 'Escape') return;
+    if (document.querySelector('.sheet')) return;   // (Keys pressed in a sheet, or in a menu, are not the page's behind it.)
     if ((e.target as HTMLElement).matches('input, textarea, select')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     switch (e.key) {
@@ -3323,7 +3324,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     return false;
   }));
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') return;
+    if (e.key === 'Escape' || document.querySelector('.sheet')) return;
     if ((e.target as HTMLElement).matches('input, textarea, select')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     switch (e.key) {

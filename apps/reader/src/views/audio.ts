@@ -149,7 +149,7 @@ export async function mountAudio(root: HTMLElement, books: Book[], onDispose: (f
   seek.addEventListener('input', () => { const d = audio.duration || 0; if (d) cur.textContent = fmt((Number(seek.value) / 1000) * d); });
   seek.addEventListener('change', () => { const d = audio.duration || 0; if (d) audio.currentTime = (Number(seek.value) / 1000) * d; });
   const onKey = (e: KeyboardEvent) => {
-    if ((e.target as HTMLElement).matches('input, textarea')) return;
+    if ((e.target as HTMLElement).matches('input, textarea') || document.querySelector('.sheet')) return;
     if (e.key === ' ') { e.preventDefault(); if (audio.paused) void audio.play(); else audio.pause(); }
     else if (e.key === 'ArrowLeft') audio.currentTime = Math.max(0, audio.currentTime - 15);
     else if (e.key === 'ArrowRight') audio.currentTime += 30;

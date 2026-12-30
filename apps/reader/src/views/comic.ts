@@ -361,7 +361,7 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   // The keys: ← → by the reading direction, ↑ ↓, Page Up / Down, Space / Shift+Space, Home / End.
   onDispose(onBack(() => { if (hideZones()) return true; if (!isFullscreen()) return false; void leaveFullscreen(root); return true; }));
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') return;
+    if (e.key === 'Escape' || document.querySelector('.sheet')) return;
     if ((e.target as HTMLElement).matches?.('input, textarea, select')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const rtl = viewer.rtl;
