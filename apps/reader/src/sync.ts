@@ -387,6 +387,8 @@ export function syncNow(o: { background?: boolean } = {}): Promise<SyncResult> {
       const p = getSettings().syncProvider;
       const read = p === 'dropbox' ? dropboxRead : p === 'webdav' ? davRead : folderRead;
       const write = p === 'dropbox' ? dropboxWrite : p === 'webdav' ? davWrite : folderWrite;
+      // (The starter book given its repaired text first, or another device's place in that would not be known for this one's.)
+      if ((await db.allBooks()).some((b) => b.fileName === 'maqamat-al-hariri.epub')) await import('./samples').then((m) => m.renewSamples()).catch(() => undefined);
       const remote = await read();
       if (remote) await starterNow(remote);
       await still();
