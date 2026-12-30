@@ -9,6 +9,7 @@ import { wordRect, pickedRects } from '../pdfwords';
 import { t, isRtlText, getLang, localDigits } from '../i18n';
 import { getSettings } from '../settings';
 import { showDefinition, showTranslation, showReadings } from './lookup';
+import type { Grown } from './selectgrow';
 import { shareText, translateWithSystem, hasSystemText } from './share';
 
 export interface SelectionActions {
@@ -210,12 +211,12 @@ export function selectionEnds(rects: Band[]): { first: Band; last: Band } | null
 /** Where the selection's menu goes (its top edge): above the selection if there is room, else below it, else the nearest
     free band at the top or bottom of the page area, else the free gap between the first and the last line. It never covers the
     first line, the last line or the two handles hanging under them (touch). */
-export function placeToolbar(p: { first: Band; last: Band; bh: number; vh: number; top: number; bottom: number; touch: boolean }): number {
+export function placeToolbar(p: { at?: number; first: Band; last: Band; bh: number; vh: number; top: number; bottom: number; touch: boolean }): number {
   const hh = p.touch ? 30 : 0, g = p.touch ? 10 : 8;
   const zones: [number, number][] = [[p.first.top - 6, p.first.bottom + hh], [p.last.top - 6, p.last.bottom + hh]];
   const lo = p.top, hi = p.vh - p.bottom - p.bh;
   const free = (y: number) => y >= lo && y <= hi && zones.every(([a, b]) => y + p.bh + 4 <= a || y - 4 >= b);
-  const cands = [p.first.top - 6 - g - p.bh, p.last.bottom + hh + g, lo, hi, p.first.bottom + hh + g, p.last.top - 6 - g - p.bh];
+  const cands = [p.at ?? -1, p.first.top - 6 - g - p.bh, p.last.bottom + hh + g, lo, hi, p.first.bottom + hh + g, p.last.top - 6 - g - p.bh];
   for (const y of cands) if (free(y)) return y;
   // nowhere is free: the least bad is the band at the top or the bottom that covers the fewer lines
   return Math.max(lo, Math.min(hi, p.first.top - 6 - g - p.bh >= lo ? p.first.top - 6 - g - p.bh : hi));
@@ -240,13 +241,22 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   // (A selection that was off the screen when it was made — the text still reflowing as a window changes size —: the
   // bar comes once it is on the screen.)
   let offscreen = false;
-  const hide = () => { bar?.remove(); bar = null; };
+  // (The steps the button beside the colours has taken the selection through: src/ui/selectgrow.ts. `ours`: that change is
+  // to come; `held`: the bar stays where the finger is, the next press the next step, if it covers neither end there.)
+  const grown: Grown = { from: null, to: null, next: 1 };
+  let ours = false, held = false;
+  const ungrow = () => { grown.from = grown.to = null; grown.next = 1; };
+  const hide = () => { bar?.remove(); bar = null; ungrow(); };
 
   const build = () => {
     const act = (fn: () => void) => (e: Event) => { e.preventDefault(); e.stopPropagation(); fn(); };
     const cur = () => ({ text: state.text, range: state.range?.cloneRange() ?? document.createRange() });
     const btn = (name: IconName, label: string, fn: () => void) => h('button', { type: 'button', onclick: act(fn) }, icon(name), h('span', null, label));
     const colors = colorDots((id, e) => { e.preventDefault(); e.stopPropagation(); const c = cur(); actions.highlight(c.range, c.text, id); document.getSelection()?.removeAllRanges(); hide(); });
+    const larger = h('button', { type: 'button', class: 'grow', onclick: act(async () => {
+      const m = await import('./selectgrow'); const sel = document.getSelection(); if (!bar || !sel?.rangeCount || sel.isCollapsed) return;
+      ours = m.grow(grown, sel.getRangeAt(0), actions.lang?.()); if (ours) nameGrow();
+    }) }, icon('expand'));
     const row = h('div', { class: 'sel-row' },
       btn('copy', t('copySelected'), async () => { const { text } = cur(); try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch { document.execCommand('copy'); toast(t('copied')); } hide(); }),
       btn('search', t('searchSelected'), () => { actions.search(cur().text); hide(); }),
@@ -257,10 +267,12 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
       btn('images', t('textAsImage'), () => { const c = cur(); actions.textImage(c.text, c.range); hide(); }),
       btn('more', t('more'), () => { const c = cur(); const rects = rectsOf(c.range); hide(); suppressed = true; moreSheet(c.text, actions, () => { suppressed = false; }, rects); }),
     );
-    const el = h('div', { class: 'sel-toolbar', role: 'toolbar' }, colors, row);
+    const el = h('div', { class: 'sel-toolbar', role: 'toolbar' }, h('div', { class: 'sel-top' }, colors, larger), row);
     el.addEventListener('mousedown', (e) => e.preventDefault());
     return el;
   };
+
+  const nameGrow = () => { const b = bar?.querySelector('.grow'), name = t(grown.next === 2 ? 'growParagraph' : grown.next ? 'growSentence' : 'growBack'); b?.setAttribute('title', name); b?.setAttribute('aria-label', name); };
 
   const show = () => {
     offscreen = false;
@@ -277,7 +289,7 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
     if (!rect.width && !rect.height) { hide(); return; }
     if (rect.bottom < 0 || rect.top > window.innerHeight) { hide(); offscreen = true; return; }
     state.text = text; state.range = lettersOnly(range);
-    if (!bar) { bar = build(); document.body.appendChild(bar); }
+    if (!bar) { bar = build(); document.body.appendChild(bar); nameGrow(); }
     // The Reading button only matters for Chinese / Japanese text.
     const rb = bar.querySelector<HTMLElement>('.sel-row button:nth-child(5)'); if (rb) rb.hidden = !/[\u3040-\u30ff\u3400-\u9fff]/.test(text);
     // Automatic readings: a popover with furigana / pinyin as soon as CJK text is selected.
@@ -286,7 +298,8 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
     let x = rect.left + rect.width / 2;
     x = Math.max(bw / 2 + 8, Math.min(window.innerWidth - bw / 2 - 8, x));
     const ends = selectionEnds(rects) ?? { first: rect, last: rect };
-    const y = placeToolbar({ first: ends.first, last: ends.last, bh, vh: window.innerHeight, top: 64, bottom: touch ? 64 : 20, touch });
+    if (held) x = parseFloat(bar.style.left) || x;
+    const y = placeToolbar({ at: held ? parseFloat(bar.style.top) : undefined, first: ends.first, last: ends.last, bh, vh: window.innerHeight, top: 64, bottom: touch ? 64 : 20, touch });
     bar.style.left = `${x}px`;
     bar.style.top = `${y}px`;
   };
@@ -302,6 +315,8 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   const onPress = () => { const sel = document.getSelection(); pressed = !!sel && !sel.isCollapsed && scope.contains(sel.anchorNode); };
   const onClick = () => { window.setTimeout(() => { pressed = false; }); };
   const onChange = () => {
+    held = ours; if (ours) { ours = false; show(); return; }
+    ungrow(); nameGrow();
     const now = Date.now(); const dragging = touch && now - lastChange < 1500; lastChange = now;
     if (touch && bar) { const sel = document.getSelection(); if (sel && !sel.isCollapsed) { bar.style.opacity = '0'; bar.style.pointerEvents = 'none'; } }
     schedule(dragging);
@@ -319,7 +334,7 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   const onMouseDown = (e: MouseEvent) => { if (bar?.contains(e.target as Node)) return; touching = true; window.clearTimeout(timer); hide(); };
   const onMouseUp = () => { if (touching) onTouchEnd(); };
   if (!touch) { document.addEventListener('mousedown', onMouseDown); document.addEventListener('mouseup', onMouseUp); document.addEventListener('dragend', onMouseUp); }
-  const onScroll = () => { if (bar || offscreen) show(); };
+  const onScroll = () => { held = false; if (bar || offscreen) show(); };
   // (The window resized, full screen, the zoom, a phone's keyboard: the bar placed again over the selection, once the
   // layout has settled in the next frame.)
   let rz = 0;

@@ -137,6 +137,9 @@ export const en = {
   // Selection tools
   copySelected: 'Copy',
   copied: 'Copied',
+  growSentence: 'Extend to the sentence',
+  growParagraph: 'Extend to the paragraph',
+  growBack: 'Back to the words selected',
   copiedTitle: 'Title copied',
   copyTextFailed: 'Could not copy here',
   searchSelected: 'Search',

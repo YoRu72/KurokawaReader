@@ -142,6 +142,9 @@ export const ar: Strings = {
   // أدوات التحديد
   copySelected: 'نسخ',
   copied: 'تم النسخ',
+  growSentence: 'توسيع إلى الجملة',
+  growParagraph: 'توسيع إلى الفقرة',
+  growBack: 'العودة إلى الكلمات المحددة',
   copiedTitle: 'تم نسخ العنوان',
   copyTextFailed: 'تعذر النسخ هنا',
   searchSelected: 'بحث',

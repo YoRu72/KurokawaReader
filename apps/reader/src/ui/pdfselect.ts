@@ -63,12 +63,20 @@ export function attachPdfSelection(viewer: PdfViewer): () => void {
     return Math.hypot(Math.max(r.left - press.x, 0, press.x - r.right), Math.max(r.top - press.y, 0, press.y - r.bottom)) > far ? null : word;
   };
   const onPress = (e: PointerEvent) => { press = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', clicks: 1 }; if (lost()) { kept = null; clear(); } };
-  const onDown = (e: MouseEvent) => { press.clicks = e.detail; };
+  const onDown = (e: MouseEvent) => {
+    press.clicks = e.detail; if (e.detail < 3 || e.button) return;
+    // Three clicks take the paragraph. (The browser's own block here is one word's box.)
+    const node = near(e.target)?.firstChild; if (!node) return;
+    e.preventDefault(); void import('./selectgrow').then((m) => {
+      const word = document.createRange(); word.selectNodeContents(node); const r = node.isConnected && m.whole(word, 2);
+      if (r) document.getSelection()?.setBaseAndExtent(r.startContainer, r.startOffset, r.endContainer, r.endOffset);
+    });
+  };
   const onStart = (e: Event) => { if ((press.touch || press.clicks > 1) && (e.target as Element).closest?.('.textLayer') !== null && !near(e.target)) { e.preventDefault(); document.getSelection()?.removeAllRanges(); } };
   root.classList.add('own-sel');
   document.addEventListener('selectionchange', onChange);
   scroll.addEventListener('pointerdown', onPress, { passive: true, capture: true });
-  scroll.addEventListener('mousedown', onDown, { passive: true, capture: true });
+  scroll.addEventListener('mousedown', onDown, true);
   scroll.addEventListener('selectstart', onStart);
   return () => {
     document.removeEventListener('selectionchange', onChange); cancelAnimationFrame(raf); clear(); kept = null;
