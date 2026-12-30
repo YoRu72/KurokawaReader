@@ -258,8 +258,9 @@
 .kr-content .kr-txt .kr-rule[data-double]::before { top: calc(50% - 2px); height: 2px; border-bottom: 1px solid color-mix(in srgb, var(--r-fg, currentColor) 38%, transparent); }
 /* A long plain text's runs of paragraphs (formats/shared.ts textToParagraphs): each laid out only near the screen, its
    height until then reckoned from its characters and paragraphs at the sizes measured on one run (sizeRuns, reader.ts).
-   What reaches past a line's end — a letter's tail — is cut at the run's edge: the edge stands a little outside the lines. */
-.kr-content .kr-run { content-visibility: auto; margin-inline: -6px; padding-inline: 6px; contain-intrinsic-block-size: auto calc(var(--kr-run-c, 4000) * var(--kr-cpx, .45px) + var(--kr-run-p, 30) * var(--kr-ppx, 40px)); }
+   What reaches past the lines — a letter's tail, the marks over a first line set tight — is cut at the run's edge: the edge
+   stands a little outside them (the padding for engines without overflow-clip-margin). */
+.kr-content .kr-run { display: block; content-visibility: auto; overflow-clip-margin: 1em; margin-inline: -6px; padding-inline: 6px; contain-intrinsic-block-size: auto calc(var(--kr-run-c, 4000) * var(--kr-cpx, .45px) + var(--kr-run-p, 30) * var(--kr-ppx, 40px)); }
 /* Printed page markers (EPUB pagebreak spans) become quiet centred separators */
 .kr-content span.pb, .kr-content [epub\:type~='pagebreak'] { display: block; text-align: center; font-family: var(--font-ui); font-size: .62em; color: var(--r-dim); opacity: .8; margin: .6em 0; letter-spacing: .04em; }
 .kr-content .basmala { text-align: center; font-size: 1.25em; margin: .4em 0 1em; }

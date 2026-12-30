@@ -27,7 +27,7 @@ import { db, uid, stampAfter, type PdfNote, type PdfHighlight, type InkStroke, t
 import { flowHandlerFor } from '../formats';
 import type { FlowRender, ImageRef, TocItem } from '../formats/types';
 import { normalizeForSearch, searchFormOf, wordsAround } from '../formats/types';
-import { BLOCK_SELECTOR, groupLongChapter, setLazyRoot } from '../formats/shared';
+import { BLOCK_SELECTOR, groupLongChapter, setLazyRoot, ungroupChapter } from '../formats/shared';
 import { applyTitleSettings, prepareFlow, stripChapterLabel } from '../formats/titles';
 import { PdfViewer, type PdfSearchHit } from '../formats/pdf';
 import { applySettings, applyChrome, getSettings, onSettingsChange, updateSettings, setActiveBook } from '../settings';
@@ -1652,6 +1652,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   window.setTimeout(seeFonts, 1200);
 
   /* ---------- settings ---------- */
+  let ownCss = getSettings().customCss;
   let typoOn = getSettings().bookFormat || getSettings().smartTypography;
   onDispose(onSettingsChange((s) => {
     // (Where the reading is, read before the change is laid out.)
@@ -1664,6 +1665,8 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     // turned back the text came out doubled.)
     if (want !== typoOn) { typoOn = want; for (const d of docs) if (d.render) { unmarkHighlights(d); (want ? applyTypography : revertTypography)(d.render.element); applyHighlights(d); } }
     syncFocus();
+    // (The reader's own CSS may ask of the paragraphs what runs would change: a long chapter stands whole till it is opened again.)
+    if (s.customCss !== ownCss) { ownCss = s.customCss; for (const d of docs) if (d.render) ungroupChapter(d.render.element); }
     { const k = JSON.stringify([s.align, s.justifyGap, s.fontSize, s.fontWeight, s.latinFont, s.arabicFont, s.cjkFont, s.wordSpacing, s.letterSpacing, s.textWidth, s.margin, s.hyphenate, s.indent, s.bookFormat, s.publisherStyles, s.customCss, s.bookSizes]); if (k !== justifyKey) { justifyKey = k; justify(true); } }
     // Text size, line spacing, margins, a font: the text flows again, and the paragraph being read is kept at the top.
     for (const d of docs) if (d.render) sizeRuns(d.render.element);

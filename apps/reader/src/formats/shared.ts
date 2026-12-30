@@ -410,19 +410,23 @@ export function textToParagraphs(text: string, container: HTMLElement): void {
 /** A book that is one long chapter — an EPUB or HTML of hundreds of thousands of letters in one piece — was laid out whole
  *  at each opening and each step of the text's size: its paragraphs go in runs as a long plain text's do (above). Nothing
  *  looks different for it: a run (its edges keep margins and floats in) begins at a plain paragraph with no margin before
- *  it, and such a one comes after it; the paragraphs beside a large first letter, and the last before a heading or a
- *  picture, stay out of runs. With the book's own look (`own`; the chapter is on the page), a chapter whose stylesheet
- *  asks of a paragraph what stands beside it or which it is, or floats something in it, is left whole. */
+ *  it, and such a one comes after it; the paragraphs beside a large first letter, and the last before a heading, a
+ *  picture or words that stand in no paragraph, stay out of runs. With the book's own look (`own`; the chapter is on the
+ *  page) or the reader's own CSS, a chapter whose styles a run could change is left whole (runsShow). A run is an element
+ *  no book has a rule for: one for «div» took hold of a div. */
 export function groupLongChapter(c: HTMLElement, own: boolean): void {
   if (c.childElementCount < 60 || c.querySelector('.kr-run') || c.textContent!.length <= LONG_CHAPTER) return;
-  if (own && looksRound(c)) return;
+  own ||= !!document.getElementById('kr-user-css');
+  if (own && runsShow(c)) return;
   const plain = (e: Element) => e.hasChildNodes() && !e.matches('[data-kr-title], [data-kr-spacer]') && !e.querySelector('img, svg, video');
   let asked = 0; const starts = (e: Element) => plain(e) && !(own && ++asked && parseFloat(getComputedStyle(e).marginBlockStart) > 0);
   const groups: Element[][] = []; let run: Element[] = [], chars = 0, head = 4;
   const close = () => { if (run.length) groups.push(run); run = []; chars = 0; };
   // (Back to the last that could start one, which stays out too.)
   const cut = () => { while (run.length && !starts(run.pop()!)) { /* */ } close(); };
-  for (const e of c.children) {
+  for (const n of c.childNodes) {
+    if (n.nodeType !== 1) { if (n.nodeType === 3 && n.nodeValue!.trim()) cut(); continue; }
+    const e = n as Element;
     if (e.localName !== 'p') { cut(); continue; }
     if (head > 0) { head--; continue; }
     if (asked > 2000) return;   // (Hardly a paragraph of this book without a margin before it.)
@@ -431,23 +435,43 @@ export function groupLongChapter(c: HTMLElement, own: boolean): void {
   }
   cut();
   for (const g of groups) {
-    const box = el('div', 'kr-run');
+    const box = document.createElement('kr-run'), last = g[g.length - 1]; box.className = 'kr-run';
     box.style.setProperty('--kr-run-c', String(g.reduce((n, e) => n + e.textContent!.length, 0))); box.style.setProperty('--kr-run-p', String(g.length));
-    g[0].before(box); box.append(...g);
+    // (With the spaces between them, each where it was.)
+    g[0].before(box); const all: Node[] = []; for (let n: Node = box.nextSibling!; ; n = n.nextSibling!) { all.push(n); if (n === last) break; } box.append(...all);
   }
 }
+/** A chapter in runs in one piece again, its paragraphs the same elements. */
+export function ungroupChapter(c: Element): void { c.querySelectorAll('kr-run').forEach((r) => r.replaceWith(...r.childNodes)); }
 const LONG_CHAPTER = 200_000;
-/** Whether a chapter's own stylesheet has, for something in its paragraphs, a rule that looks at its place or at its
- *  neighbours, or one that floats it. */
-function looksRound(c: HTMLElement): boolean {
-  const reaches = (rule: CSSRule): boolean => {
-    if (!(rule instanceof CSSStyleRule)) return [...((rule as CSSGroupingRule).cssRules ?? [])].some(reaches);
-    const float = rule.style.getPropertyValue('float');
-    // (Each selector is scoped to the chapter: «#id p + p».)
-    if (!(float && float !== 'none') && !/[+~>]|:(first|last|nth|only)-(child|of-type|last)/.test(rule.selectorText)) return false;
-    try { return [...c.querySelectorAll(rule.selectorText.replace(/::?(first-letter|first-line|before|after|marker|selection)/g, ''))].some((e) => e.closest('p')); } catch { return true; }
-  };
-  return !!c.querySelector('p[style*="float"], p [style*="float"], p img[align]') || [...c.querySelectorAll('style')].some((s) => [...(s.sheet?.cssRules ?? [])].some(reaches));
+// What a paragraph, or something in it, may be given with a run round it and look the same: nothing that draws outside the
+// text's column (a run cuts it off), counts (each run counts by itself) or floats. All else leaves the chapter whole.
+const RUN_PROPS = /^(--|(-webkit-)?(hyphens|line-break|text-(?!shadow))|(background|border|box-sizing|break|clear|color|content|cursor|direction|font|letter-spacing|line-height|list-style|margin|max-width|opacity|orphans|overflow-wrap|padding|page-break|quotes|unicode-bidi|vertical-align|visibility|white-space|widows|word)(-|$))/;
+const RUN_VALUES = /^(auto|baseline|block|initial|inline|inline-block|none|normal|relative|static)$/;
+const strays = (s: CSSStyleDeclaration): boolean => Array.from(s).some((k) => {
+  const v = s.getPropertyValue(k); if (RUN_VALUES.test(v)) return false;
+  return !v || !RUN_PROPS.test(k) || /^(nowrap|pre)$/.test(v) || (/^(margin|padding|text-indent)/.test(k) && /-[\d.]|\(|inherit/.test(v)) || (k === 'content' && /counter|quote/.test(v));
+});
+/** Whether runs would show in a chapter with styles of its own, or with the reader's: a rule that takes hold of a run
+ *  itself; one that asks of a paragraph, or of what stands beside it, its place or its neighbours; a float; or one that
+ *  gives a paragraph, or something in it, what a run would change (above). */
+function runsShow(c: HTMLElement): boolean {
+  const cs = getComputedStyle(c);
+  if (/flex|grid/.test(cs.display) || cs.columnCount !== 'auto' || c.querySelector('img[align], table[align]')) return true;
+  if ([...c.querySelectorAll<HTMLElement>('[style]')].some((e) => !/^(none)?$/.test(e.style.getPropertyValue('float')) || (e.closest('p') && strays(e.style)))) return true;
+  const rules: CSSRule[] = []; const all = (list?: CSSRuleList): void => { for (const r of list ?? []) { rules.push(r); all((r as CSSGroupingRule).cssRules); } };
+  for (const s of [...c.querySelectorAll('style'), document.getElementById('kr-user-css') as HTMLStyleElement | null]) all(s?.sheet?.cssRules);
+  const styles = rules.filter((r): r is CSSStyleRule => r instanceof CSSStyleRule).map((r) => ({ s: r.style, sel: r.selectorText.replace(/::?(first-letter|first-line|before|after|marker|selection)/g, '') }));
+  try {
+    const probe = document.createElement('kr-run'); c.append(probe); const held = styles.some((r) => r.sel.includes('&') || probe.matches(r.sel)); probe.remove(); if (held) return true;
+    return styles.some(({ s, sel }) => {
+      if (/:not\([^)]*:(first|last|only|nth)/.test(sel)) return true;
+      const floats = !/^(none)?$/.test(s.getPropertyValue('float')), beside = /[+~]|:nth/.test(sel);
+      // (Its place is not asked: the first of each run would be a «p:first-child» that the chapter has none of.)
+      let asks = beside || sel.includes('>'); const any = sel.replace(/(^|[\s>+~(,])?:(first|last|only|nth|nth-last)-(child|of-type)(\([^)]*\))?/g, (_, b?: string) => { asks = true; return b ? `${b}*` : ''; });
+      return (floats || asks || strays(s)) && [...c.querySelectorAll(any)].some((e) => floats || e.closest('p') || (beside && e.parentElement === c));
+    });
+  } catch { return true; }   // (A selector this engine cannot read.)
 }
 
 /** A paragraph's text, its ruler lines («=====…», «#####…») each in a span.kr-rule drawn as one rule across the line
