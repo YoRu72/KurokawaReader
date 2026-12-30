@@ -476,17 +476,27 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   /** The book's blocks, its chapters and the one shown (chapter by chapter), its text rules, typography and highlights:
    *  what the reader keeps of a book once its text is made — and again once the rest of its chapters are, for a book
    *  opened at a chapter first (`target`: the element whose chapter is shown; else the place read last). */
-  /** «Smart justify» (src/ui/smartjustify.ts, fetched only when the alignment asks for it): each book's text watched
-   *  once; asked again (`again`) when what lays its lines out changed. */
+  /** Justified text's gaps made even (src/ui/smartjustify.ts, fetched only when the alignment asks for it): each book's
+   *  text watched once; asked again (`again`) when what lays its lines out changed. */
   const justifyWatched = new WeakSet<HTMLElement>();
-  let justifyKey = '';
+  let justifyKey = '', evener: typeof import('../ui/smartjustify') | null = null;
+  const justified = () => !['start', 'center'].includes(getSettings().align);
   function justify(again = false, el?: HTMLElement): void {
-    const st = getSettings(); if (st.align !== 'smart' && st.align !== 'book') return;
-    void import('../ui/smartjustify').then((m) => {
+    if (!justified()) return;
+    const go = (m: typeof import('../ui/smartjustify')) => {
+      evener = m; if (gone()) return;
       for (const e of [el, ...docs.map((d) => d.render?.element)]) if (e && !justifyWatched.has(e)) { justifyWatched.add(e); onDispose(m.watchJustify(e)); }
       if (again) m.rejudge();
-    });
+    };
+    if (evener) go(evener); else void import('../ui/smartjustify').then(go);
   }
+  /** The lines of a screen of text from `from` on (`back`: up to it) settled before it is shown there. */
+  const settleLines = (from: Element | null | undefined, back = false): void => { if (from && justified()) evener?.settleFrom(from, scroll.clientHeight, back); };
+  /** … and, where the text ends within a screen of `from`, those above it that will be seen with it. */
+  const settleAround = (from: Element): void => {
+    settleLines(from);
+    if (justified() && scroll.scrollHeight - scroll.scrollTop - from.getBoundingClientRect().top + scroll.getBoundingClientRect().top < scroll.clientHeight) settleLines(from, true);
+  };
   function layDoc(doc: OpenDoc, target?: Element | null): void {
     const el = doc.render!.element;
     if (textRules().length) applyTextRules(el, doc.book.id);
@@ -565,7 +575,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   }
   /** Put the place back in a book made a chapter first (as scrollToLocator does, from the chapter's own blocks). */
   function placeFirst(doc: OpenDoc, plan: Plan): void {
-    const target = firstTarget(doc, plan);
+    const target = firstTarget(doc, plan); settleLines(target ?? doc.chapters[doc.chapter]);
     if (!target || plan.block === undefined) return;
     programmatic = performance.now();
     const sr = scroll.getBoundingClientRect(); const r = target.getBoundingClientRect();
@@ -701,6 +711,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   // (Continuous reading's styles from the start — chapters away from the screen not laid out —, not only once the book
   // is set up: the first place put back laid out every chapter before it.)
   scroll.classList.toggle('reader-continuous', !chapterMode());
+  justify();
   for (const doc of docs) {
     await renderDoc(doc, true);
     // (Closed while it was opening: nothing more is set up — no keys, no listeners, no place saved.)
@@ -949,6 +960,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     u.doc.chapter = u.index;
     for (const doc of docs) { doc.wrapper.hidden = docs.length > 1 && doc !== u.doc; doc.chapters.forEach((c, i) => { c.hidden = doc.chapters.length > 1 && i !== doc.chapter; }); doc.blocks = doc.chapters.length > 1 ? doc.allBlocks.filter((b) => doc.chapters[doc.chapter].contains(b)) : doc.allBlocks; }
     renderChapterNav();
+    settleLines(atEnd ? u.el.lastElementChild ?? u.el : u.el, atEnd);
     placeScroll({ top: atEnd ? scroll.scrollHeight : 0 });
     lastTracked = null;
     hooks.update(); hooks.save();
@@ -1157,6 +1169,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const sr = scroll.getBoundingClientRect();
     const block = target ?? doc.blocks[loc.block ?? 0];
     if (block) {
+      settleAround(block);
       const r = block.getBoundingClientRect();
       placeScroll({ by: r.top - sr.top - 8 + (loc.offset ?? 0) * r.height });
     } else {
@@ -1188,6 +1201,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     if (!el) return;
     revealElement(el);
     el.dispatchEvent(new CustomEvent('kr-reveal', { bubbles: true, detail: anchor }));
+    settleAround(el);
     const sr = scroll.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     readerScroll({ by: r.top - sr.top - 12 });
@@ -1223,7 +1237,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     // (Books read together — a series, a merged session — open at the one read last, not at the first.)
     const at = latestDoc() ?? first;
     const p = at.book.progress;
-    if (p && p.bookId === at.book.id) scrollToLocator(p);
+    if (p && p.bookId === at.book.id) scrollToLocator(p); else settleLines(at.chapters[at.chapter]);
     // (Opened for its pictures — a novel's, from its page in the sources.)
     try { if (sessionStorage.getItem('kr.openGallery') === first.book.id) { sessionStorage.removeItem('kr.openGallery'); setTimeout(() => showGallery(), 400); } } catch { /* private mode */ }
   }
@@ -2099,7 +2113,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   }
   function goToPair(hit: PairHit): void {
     back.remember(); revealElement(hit.block); readerMoves();
-    requestAnimationFrame(() => { const sr = scroll.getBoundingClientRect(); const r = hit.block.getBoundingClientRect(); readerScroll({ by: r.top - sr.top - sr.height * 0.3 }); hit.block.classList.add('kr-flash'); setTimeout(() => hit.block.classList.remove('kr-flash'), 1600); scheduleSave(); });
+    requestAnimationFrame(() => { settleLines(hit.block, true); settleLines(hit.block); const sr = scroll.getBoundingClientRect(); const r = hit.block.getBoundingClientRect(); readerScroll({ by: r.top - sr.top - sr.height * 0.3 }); hit.block.classList.add('kr-flash'); setTimeout(() => hit.block.classList.remove('kr-flash'), 1600); scheduleSave(); });
   }
   async function searchFlow(query: string, onHits?: (hits: SearchHit[]) => void, live?: () => boolean): Promise<SearchHit[]> {
     const q = normalizeForSearch(query.trim());
@@ -2178,6 +2192,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const block = (el.closest(BLOCK_SELECTOR) as HTMLElement | null) ?? el;
     revealElement(block); readerMoves();
     requestAnimationFrame(() => {
+      settleLines(block, true); settleLines(block);
       const sr = scroll.getBoundingClientRect();
       const r = hit.range.getBoundingClientRect();
       const rect = r.height ? r : block.getBoundingClientRect();

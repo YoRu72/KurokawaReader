@@ -59,7 +59,7 @@ export interface VisualSettings {
   textWidth: number;      // px
   margin: number;         // px
   /** «book»: as the book sets each block; «smart»: justified, a paragraph whose stretched gaps would be too wide set
-   *  ragged (src/ui/smartjustify.ts); «justify»: justified whatever the gaps. */
+   *  ragged; «justify»: justified whatever the gaps (each with the gaps made as even as they can be, src/ui/smartjustify.ts). */
   align: 'book' | 'smart' | 'justify' | 'start' | 'center';
   /** «Largest word gap» of justified text: the spaces set a little narrower (tight, medium) so a line takes in another
    *  word before it is stretched, and the stretch a paragraph may open before smart justify sets it ragged. */
@@ -932,9 +932,10 @@ export function warmFonts(s: VisualSettings = current): void {
   void ensureFont(fam).then((ok) => { if (!ok) window.dispatchEvent(new CustomEvent('kr:font-missing', { detail: fam })); });
 }
 /** «Largest word gap»: [how much narrower a space in justified text is (em), the widest stretch beyond a space (em)].
- *  «Medium» keeps the stretch of old (0.8 em) with the words set a little closer; «Tight» sets them closer still and
- *  sets ragged sooner; «Loose» leaves spaces as they are and lets a line stretch further before it is set ragged. */
-const JUSTIFY_GAP: Record<VisualSettings['justifyGap'], [number, number]> = { tight: [-0.08, 0.55], medium: [-0.04, 0.8], loose: [0, 1] };
+ *  «Medium» sets the words a little closer; «Tight» closer still, and a paragraph ragged sooner; «Loose» leaves spaces as
+ *  they are and lets a line stretch further before it is set ragged. (No closer than 0.06: a face's space is a fifth to a
+ *  quarter of an em, and the words of a line that is not stretched would run together.) */
+const JUSTIFY_GAP: Record<VisualSettings['justifyGap'], [number, number]> = { tight: [-0.06, 0.5], medium: [-0.04, 0.7], loose: [0, 1] };
 export function applySettings(root: HTMLElement, s: VisualSettings = current): void {
   root.dataset.theme = themeNow(s);
   root.dataset.dimImages = String(s.dimImages);
@@ -996,7 +997,7 @@ export function applySettings(root: HTMLElement, s: VisualSettings = current): v
   root.style.setProperty('--r-word-n', `${s.wordSpacing || 0}em`);
   root.style.setProperty('--r-justify-ws', `${gap[0]}em`);
   root.style.setProperty('--r-gap-max', String(gap[1]));
-  root.style.setProperty('--r-letter', s.letterSpacing ? `${s.letterSpacing}em` : 'normal');
+  root.style.setProperty('--r-letter', s.letterSpacing ? `${s.letterSpacing}em` : 'normal'); root.style.setProperty('--r-letter-n', `${s.letterSpacing || 0}em`);
   root.style.setProperty('--r-hyphens', s.hyphenate ? 'auto' : 'manual');
   root.classList.toggle('publisher-styles', s.publisherStyles);
   applyCustomCss(s.customCss);

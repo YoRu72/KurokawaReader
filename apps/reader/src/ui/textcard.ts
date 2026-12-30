@@ -155,13 +155,12 @@ async function setAsPage(ps: PageSnap, bookFormat: boolean, pic: PictureNear | n
   Object.assign(host.style, { position: 'absolute', visibility: 'hidden', pointerEvents: 'none', left: '0', top: '0', margin: '0', boxSizing: bcs.boxSizing, width: bcs.width, maxWidth: 'none', height: 'auto', maxHeight: 'none', overflow: 'visible', columnCount: 'auto', transform: 'none' });
   ps.block.after(host);
   try {
-    // (Smart justify judges the copy as it would the page: a paragraph set again from the middle has other lines.)
+    // (The copy's gaps made even as the page's are: a paragraph set again from the middle has other lines.)
     const align = document.querySelector<HTMLElement>('.reader')?.dataset.align;
     // (The host only when it is a paragraph itself: the page never judges the div a run of paragraphs is in — judged, one
     // wide gap anywhere set every paragraph in it ragged.)
-    const paras = [...(host.matches('p, li, blockquote, dd') ? [host] : []), ...host.querySelectorAll<HTMLElement>('p, li, blockquote, dd')];
-    for (const p of paras) { p.removeAttribute('data-kr-rag'); p.removeAttribute('data-kr-loose'); }
-    if (align === 'smart' || align === 'book') for (const p of paras) sj.settle(p);
+    const paras = [...(host.matches(sj.PARAGRAPHS) ? [host] : []), ...host.querySelectorAll<HTMLElement>(sj.PARAGRAPHS)].filter(sj.holdsWords);
+    if (align !== 'start' && align !== 'center') sj.settle(paras);
     const hcs = getComputedStyle(host); const hr = host.getBoundingClientRect();
     const left = hr.left + (parseFloat(hcs.borderLeftWidth) || 0) + (parseFloat(hcs.paddingLeft) || 0);
     const cw = host.clientWidth - (parseFloat(hcs.paddingLeft) || 0) - (parseFloat(hcs.paddingRight) || 0);
@@ -324,7 +323,7 @@ function look(): Look {
   return {
     bg: get('--r-bg', '#1b1b1b'), fg: get('--r-fg', '#d2d2d2'), dim: get('--r-dim', '#8f8f8f'), rule: get('--r-rule', '#303030'),
     font: get('--r-font', "'Merriweather', serif"), fontRtl: get('--r-font-rtl', "'Uthman TN1', serif"),
-    size: parseFloat(get('--r-size', '19')) || 19, lh: parseFloat(get('--r-lh', '1.7')) || 1.7, align: get('--r-align', 'start'), gapMax: parseFloat(get('--r-gap-max', '0.8')) || 0.8,
+    size: parseFloat(get('--r-size', '19')) || 19, lh: parseFloat(get('--r-lh', '1.7')) || 1.7, align: get('--r-align', 'start'), gapMax: parseFloat(get('--r-gap-max', '0.7')) || 0.7,
   };
 }
 
@@ -469,8 +468,8 @@ export async function renderTextCanvas(o: TextCardOptions): Promise<HTMLCanvasEl
 }
 
 /** Draws the set lines from `y` (the first baseline); returns the last baseline. Justified lines are spread only while a
- *  gap stays within a word space and 0.8 em (as src/ui/smartjustify.ts): a line that would open a river is left at the start. */
-function drawSet(ctx: CanvasRenderingContext2D, set: SetLine[][], y: number, left: number, maxW: number, size: number, lineH: (l: SetLine) => number, fg: string, maxExtra = 0.8): number {
+ *  gap stays within a word space and 0.7 em (as src/ui/smartjustify.ts): a line that would open a river is left at the start. */
+function drawSet(ctx: CanvasRenderingContext2D, set: SetLine[][], y: number, left: number, maxW: number, size: number, lineH: (l: SetLine) => number, fg: string, maxExtra = 0.7): number {
   ctx.fillStyle = fg; ctx.textBaseline = 'alphabetic';
   let first = true;
   const extraOf = (ln: SetLine) => { const gaps = ln.words.length - 1; return gaps > 0 ? (maxW - (ln.first ? Math.max(0, ln.block.indent * size) : 0) - ln.w) / gaps : 0; };

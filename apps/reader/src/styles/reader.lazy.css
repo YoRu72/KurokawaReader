@@ -46,15 +46,29 @@
 .reader[data-align='book'] .kr-content [data-kr-align='justify'] { text-align: justify; }
 .reader:is([data-align='smart'], [data-align='book']) .kr-content [data-kr-rag] { text-align: start !important; }
 .reader:is([data-align='smart'], [data-align='justify']) .kr-content :is(td, th) { text-align: start; }
-/* «Largest word gap» (settings justifyGap): justified spaces a little narrower, so a line takes in another word before it
-   is stretched and its gaps stay closer to a space. Not in a paragraph set ragged or tried with its spaces as they are
-   (data-kr-loose, src/ui/smartjustify.ts settle), a centred or right-aligned block, or
-   Japanese, Chinese and Korean text (justified between letters). */
-.reader:is([data-align='smart'], [data-align='justify']) .kr-content :is(p, li, dd, blockquote):not([data-kr-rag], [data-kr-loose], [data-kr-align]:not([data-kr-align='justify']), :lang(ja), :lang(zh), :lang(ko)),
-.reader[data-align='book'] .kr-content [data-kr-align='justify']:not([data-kr-rag], [data-kr-loose], :lang(ja), :lang(zh), :lang(ko)) { word-spacing: calc(var(--r-word-n, 0em) + var(--r-justify-ws, 0em)); }
-/* (… nor, inherited, a paragraph so marked inside a list item, quotation or block narrowed so: its spaces as they are.) */
-.reader:is([data-align='smart'], [data-align='justify']) .kr-content :is(li, dd, blockquote) :is([data-kr-rag], [data-kr-loose]),
-.reader[data-align='book'] .kr-content [data-kr-align='justify'] :is([data-kr-rag], [data-kr-loose]) { word-spacing: var(--r-word); }
+/* Justified text is broken line by line: «pretty» (below), made for a paragraph's last lines, breaks the others early and
+   opens wide gaps in them. Not in a paragraph set ragged, a centred or right-aligned block, or Japanese, Chinese and Korean
+   text (justified between letters). */
+.reader:is([data-align='smart'], [data-align='justify']) .kr-content :is(p, li, dd, blockquote):not([data-kr-rag], [data-kr-align]:not([data-kr-align='justify']), :lang(ja), :lang(zh), :lang(ko)),
+.reader[data-align='book'] .kr-content [data-kr-align='justify']:not([data-kr-rag], :lang(ja), :lang(zh), :lang(ko)) { text-wrap: auto; }
+/* The way in which a paragraph's gaps come out the most even (src/ui/smartjustify.ts): its spaces narrowed (n; h, by half)
+   as «Largest word gap» has it, so that a line takes in another word before it is stretched; its letters a hundredth of an em
+   (1), one and a half (2) or two (3) closer (-) or wider; where letters join and are never spaced, a hundredth (1) or two
+   (2) smaller (-) or larger. */
+.kr-content [data-kr-fit~='h'] { --kr-wk: .5; }
+.kr-content [data-kr-fit~='l-1'] { --kr-ls: -.01em; }
+.kr-content [data-kr-fit~='l1'] { --kr-ls: .01em; }
+.kr-content [data-kr-fit~='l-2'] { --kr-ls: -.015em; }
+.kr-content [data-kr-fit~='l2'] { --kr-ls: .015em; }
+.kr-content [data-kr-fit~='l-3'] { --kr-ls: -.02em; }
+.kr-content [data-kr-fit~='l3'] { --kr-ls: .02em; }
+.kr-content [data-kr-fit~='z-1'] { --kr-z: .99em; }
+.kr-content [data-kr-fit~='z1'] { --kr-z: 1.01em; }
+.kr-content [data-kr-fit~='z-2'] { --kr-z: .98em; }
+.kr-content [data-kr-fit~='z2'] { --kr-z: 1.02em; }
+.reader:not([data-align='start'], [data-align='center']) .kr-content :is([data-kr-fit~='n'], [data-kr-fit~='h']) { word-spacing: calc(var(--r-word-n, 0em) + var(--r-justify-ws, 0em) * var(--kr-wk, 1)); }
+.reader:not([data-align='start'], [data-align='center']) .kr-content [data-kr-fit*='l'] { letter-spacing: calc(var(--r-letter-n, 0em) + var(--kr-ls)); }
+.reader:not([data-align='start'], [data-align='center']) .kr-content [data-kr-fit*='z'] { font-size: var(--kr-z); }
 .reader.book-format .kr-content p:has(> img:only-child), .reader.book-format .kr-content p.center, .reader.book-format .kr-content [style*='text-align: center'] { text-indent: 0; }
 .reader.book-format .kr-content p + p { margin-block-start: 0; }
 /* … but not inside list items, table cells or captions (no indent, table cells not justified), and not in Japanese, Chinese or
@@ -161,7 +175,7 @@
   hyphenate-limit-chars: 6 3 3; -webkit-hyphenate-limit-before: 3; -webkit-hyphenate-limit-after: 3;
 }
 /* Lines balanced so a paragraph does not end on one stranded word (Chromium 117+; elsewhere the usual breaking). */
-.kr-content :is(p, li, dd, blockquote) { text-wrap: pretty; }
+.kr-content :is(p, li, dd, blockquote, [data-kr-rag]) { text-wrap: pretty; }
 .kr-content[dir='rtl'], .kr-content [dir='rtl'], .kr-content :lang(ar), .kr-content :lang(fa), .kr-content :lang(ur) {
   font-family: var(--r-font-rtl); line-height: calc(var(--r-lh) * 1.12);
   /* Letter-spacing breaks Arabic joining and the lam-alef ligature (لا → ل‌ا); never apply it to RTL text. */

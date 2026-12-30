@@ -3,7 +3,7 @@
 //  1. offered for words picked in a book (the app's switch row: a name, a line under it, the switch), off at first: the picture is the plain text in the reader's face (one face,
 //     no bold, the book's centred line not centred);
 //  2. turned on: the picture is drawn as the book sets the words — its paragraphs apart, its centred line centred, its bold
-//     and italic words bold and italic, the first-line indent kept, a justified line spread within a word space and 0.8 em;
+//     and italic words bold and italic, the first-line indent kept, a justified line spread within a word space and 0.7 em;
 //  3. the choice remembered (settings snapBookFormat): the sheet opened again starts with it on and draws so;
 // Screenshot (deviceScaleFactor 2) of the sheet with the choice in KR_SHOTS when given.
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
@@ -77,7 +77,7 @@ async function makeEpub(file) {
   const lines = new Map(); for (const x of d1) { const a = lines.get(x.y) ?? []; a.push(x); lines.set(x.y, a); }
   const rows = [...lines.values()].filter((a) => a.length > 3);
   const gapsOk = await p.evaluate((rows) => { const c = document.createElement('canvas').getContext('2d'); let worst = 0; for (const r of rows) { r.sort((a, b) => a.x - b.x); for (let i = 1; i < r.length; i++) { c.font = r[i - 1].font; const w = c.measureText(r[i - 1].t).width; const size = parseFloat(/(\d+)px/.exec(r[i - 1].font)[1]); worst = Math.max(worst, (r[i].x - r[i - 1].x - w) / size); } } return worst; }, rows);
-  ok('on: no gap between words wider than a word space and 0.8 em', gapsOk > 0 && gapsOk <= 0.8 + 0.35, gapsOk);
+  ok('on: no gap between words wider than a word space and 0.7 em', gapsOk > 0 && gapsOk <= 0.7 + 0.35, gapsOk);
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'text-to-picture-choice.png') });
   await close();
   const stored = await p.evaluate(() => JSON.parse(localStorage.getItem('kr.visual')).snapBookFormat);
