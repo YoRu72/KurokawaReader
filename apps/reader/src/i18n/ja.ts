@@ -1215,7 +1215,7 @@ export const ja: Partial<Strings> = {
   notifyJobs: "変換の進み具合を通知に表示", notifyJobsHint: "画面を閉じたり別のアプリに切り替えたりしても変換は続きます。通知で進み具合と完了をお知らせします。", perSecond: "{n}/秒", deviceOnly: "端末のみ",
   savedToDevice: "{name} を端末に保存しました", downloadGotPage: "サイトからファイルではなく Web ページが届きました。サイトを開いて確認やサインインを済ませ、もう一度ダウンロードしてください。", downloadCut: "ファイルが途中で切れています。もう一度ダウンロードしてください。", downloadResumedDone: "{name} — ダウンロードが完了し、ライブラリに入りました。",
   snapIncludePicture: "画像も含める",
-  quoteText: '引用文', quoteReply: '下の一行（返事など）', quoteTranslator: '訳者', quoteMarks: '引用符', quoteLong: '長い文章のため、画像には初めの部分だけが入ります。',
+  quoteText: '引用文', quoteReply: '下の一行（返事など）', quoteTranslator: '訳者', quoteMarks: '引用符', quoteLong: '長い文章のため、画像には初めの部分だけが入ります。', quoteLines: 'Enterキーで好きな位置に改行できます。',
   quoteAll: 'すべて', quoteLine: '下の一行', quoteNames: '名前', quoteOwnFont: '元のまま', quoteReading: '読書用フォント', quotePaidFont: '有料フォントなので、アプリには入っていません。ファイルを追加すると使えます。', quoteFontLacks: '「{name}」をマイフォントに追加しましたが、この引用の文字が入っていません。',
   fontMincho: '明朝体', fontGothic: 'ゴシック体',
 };

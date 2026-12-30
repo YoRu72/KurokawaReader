@@ -43,9 +43,11 @@ export function quotePart(sheet: ReturnType<typeof openSheet>, { text, book, app
   /** Its name in it while it is empty: the picture shows what it is once it is filled. */
   const within = (label: string, el: HTMLInputElement | HTMLTextAreaElement): HTMLElement => { el.placeholder = label; el.setAttribute('aria-label', label); return el; };
   const line = (value: string, on: () => void): HTMLInputElement => h('input', { type: 'text', dir: 'auto', value, maxlength: '200', autocomplete: 'off', oninput: on }) as HTMLInputElement;
-  const quote = h('textarea', { dir: 'auto', rows: '3', maxlength: String(MOST + 1), oninput: typed }) as HTMLTextAreaElement;
+  const lines = (rows: number, most: number, on: () => void): HTMLTextAreaElement => h('textarea', { dir: 'auto', rows: String(rows), maxlength: String(most), oninput: on }) as HTMLTextAreaElement;
+  const quote = lines(3, MOST + 1, typed);
   quote.value = long ? picked.text.slice(0, MOST).replace(/\s+\S{0,40}$/, '') + '…' : picked.text;   // (cut at a word's end, where words stand apart)
-  const reply = line(picked.reply, typed), author = line(book.author ?? '', typed);
+  /* (One line, and as many more as are broken in it.) */
+  const reply = lines(1, 200, () => { reply.rows = Math.min(4, reply.value.split('\n').length); typed(); }), author = line(book.author ?? '', typed); reply.value = picked.reply;
   const wrote = was.by?.find(([id]) => id === book.id)?.[1];
   const translator = line(wrote ?? '', () => { keep({ by: [[book.id, translator.value.trim()] as [string, string], ...(load().by ?? []).filter(([id]) => id !== book.id)].slice(0, 60) }); typed(); });
   /* An EPUB that names its translator fills the field, unless something was written there for this book before. The first
@@ -77,7 +79,7 @@ export function quotePart(sheet: ReturnType<typeof openSheet>, { text, book, app
     void (custom ??= import('./custom').then((m) => m.customPart(fold, { words, has, fonts: () => fonts, set: (f) => { fonts = f; keep({ fonts }); redraw(); }, show: (p) => { part = p; aim(); }, off: () => gone })))
       .then(() => { aim(); if (!gone && fold.open) fold.scrollIntoView({ block: 'start', behavior: 'smooth' }); }).catch((e) => { custom = null; toast(String((e as Error).message ?? e), 'error'); });
   });
-  sheet.body.append(stage, h('div', { class: 'q-words' }, within(t('quoteText'), quote), long ? h('p', { class: 'hint' }, t('quoteLong')) : '', within(t('quoteReply'), reply), h('div', { class: 'q-pair' }, field(t('sortAuthor'), author), field(t('quoteTranslator'), translator)), h('div', { class: 'q-pair' }, titleRow, marksRow), fold));
+  sheet.body.append(stage, h('div', { class: 'q-words' }, within(t('quoteText'), quote), h('p', { class: 'hint' }, t(long ? 'quoteLong' : 'quoteLines')), within(t('quoteReply'), reply), h('div', { class: 'q-pair' }, field(t('sortAuthor'), author), field(t('quoteTranslator'), translator)), h('div', { class: 'q-pair' }, titleRow, marksRow), fold));
 
   /* On a phone the picture gives way while words are typed (quote.lazy.css), the field in hand kept in sight under it. It takes
      its room again only once the finger that left the field is up: what it was put on would slip from under it. */
