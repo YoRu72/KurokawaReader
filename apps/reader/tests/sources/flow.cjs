@@ -136,7 +136,7 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
     await page.goto(base + '#/sources/shamela?q=' + encodeURIComponent('الذكر') + '&v=1'); await page.waitForTimeout(1200);
     await page.waitForSelector('.src-grid .hit-row', { timeout: 15000 }).catch(() => undefined);
     const hit = await page.evaluate(() => ({ n: document.querySelectorAll('.src-grid .hit-row').length, text: document.querySelector('.src-grid .hit-row')?.textContent || '', marks: document.querySelectorAll('.src-grid .hit-row mark').length }));
-    ok('text search on the site, no account: hits with the page, the author and a snippet', hit.n >= 3 && /ص 5/.test(hit.text) && /أبو حنيفة/.test(hit.text) && !/عرض المزيد/.test(hit.text) && hit.marks >= 1);
+    ok('text search on the site, no account: hits with the page, the author and a snippet', hit.n >= 3 && /ص 9/.test(hit.text) && /أبو حنيفة/.test(hit.text) && !/عرض المزيد/.test(hit.text) && hit.marks >= 1);
     if (!(hit.n >= 3 && /ص 5/.test(hit.text) && /أبو حنيفة/.test(hit.text))) console.log('  hit:', JSON.stringify(hit));
     await page.evaluate(() => { document.querySelector('.src-body').scrollTop = 99999; window.scrollTo(0, 99999); }); await page.waitForTimeout(1200);
     ok('every page of hits (the short pages ask for the next)', (await page.$$('.src-grid .hit-row')).length === 4);

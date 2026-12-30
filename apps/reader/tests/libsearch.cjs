@@ -130,5 +130,5 @@ async function tap(p, k = 0) {
   await putShamela(p, [1, 2, 3, 4, 5]); await home(p); r = await search(p, 'نيسابور'); ok('more of it fetched: the new pages are searched', r.groups[0]?.n === 1 && /صفحة واحدة/.test(r.status), r);
 
   ok('no page errors', !errors.length, errors);
-  await br.close(); server.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
+  await br.close(); server.close(); fs.rmSync(TMP, { recursive: true, force: true }); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
