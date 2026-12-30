@@ -216,6 +216,8 @@ export class PdfViewer {
   private resizeObs?: ResizeObserver;
   private destroyed = false;
   private lost = false;
+  /** Nothing more can be drawn. (With its file gone for pdf.js, the platform's renderer, which has the file itself, draws on.) */
+  private get stopped(): boolean { return this.destroyed || (this.lost && !this.native); }
   private closeDoc: () => void = () => undefined;
   private native: NativePdf | null = null;
   /** Where each page starts (its offsetTop), read in one go after the layout changes — never page by page while
@@ -245,7 +247,7 @@ export class PdfViewer {
   }
 
   async load(file: Blob, cacheKey?: string, sourceUri?: string): Promise<void> {
-    // (A large file is read as its pages are: one that goes meanwhile is told of, and no page is drawn, or tried, any more.)
+    // (A large file is read as its pages are: one that goes meanwhile is told of, and pdf.js is asked for no page any more.)
     const opened = await openDoc(file, (e) => { this.lost = true; if (!this.destroyed) toast(openFailed(e), 'error', 5000); });
     this.doc = opened.doc;
     this.closeDoc = opened.close;
@@ -365,7 +367,7 @@ export class PdfViewer {
   }
   /** Page `n`'s own size known (read from the file when it is not yet). */
   private async ensureSize(n: number): Promise<void> {
-    if (this.sized[n - 1]) return;
+    if (this.sized[n - 1] || this.lost) return;
     const page = await this.doc.getPage(n).catch(() => null);
     if (page && !this.destroyed) this.noteSize(n, page);
   }
@@ -745,6 +747,7 @@ export class PdfViewer {
     for (const n of near.slice(2)) if (stale(n)) return () => this.draw(n, 1);
     for (const n of [last + 3, first - 2]) if (n >= 1 && n <= this.total && !st(n)?.pic) return () => this.draw(n, 1);
     // 5. The text layer of the pages in view (to select and search), last.
+    if (this.lost) return null;
     for (const n of vis) { const s = st(n)!; if (!s.text) return () => this.buildText(n); }
     // (Then those a selection runs over, in view or not: it comes back with the last of them.)
     for (const n of this.textBack) { if (!this.keepsText?.(n)) { this.textBack.delete(n); continue; } if (!st(n)) this.shown.set(n, { level: 0, at: 0 }); return () => this.buildText(n); }
@@ -764,11 +767,11 @@ export class PdfViewer {
   }
 
   private pump(): void {
-    if (this.busy || this.destroyed || this.lost || !this.doc) return;
+    if (this.busy || this.stopped || !this.doc) return;
     this.busy = true;
     void (async () => {
       try {
-        for (let task = this.nextTask(); task && !this.destroyed && !this.lost; task = this.nextTask()) {
+        for (let task = this.nextTask(); task && !this.stopped; task = this.nextTask()) {
           this.lastFast = false;
           await task();
           // (A frame between two drawings, so the page keeps moving under the finger — but straight on, given back to
@@ -799,12 +802,12 @@ export class PdfViewer {
     let s = this.shown.get(n);
     if (!s) { s = { level: 0, at: 0 }; this.shown.set(n, s); }
     const scale = this.scale;
-    let page: PDFPageProxy;
-    try { page = await this.doc.getPage(n); } catch { s.level = level; s.at = scale; return; }
+    let page: PDFPageProxy | null = null;
+    if (!this.lost) try { page = await this.doc.getPage(n); } catch { s.level = level; s.at = scale; return; }
     if (this.destroyed || this.shown.get(n) !== s) return;
-    this.noteSize(n, page);
+    if (page) this.noteSize(n, page);
     const { px } = this.sizeFor(n, level);
-    const vp1 = page.getViewport({ scale: 1 });
+    const vp1 = page?.getViewport({ scale: 1 }) ?? { width: this.baseWidths[n - 1], height: this.baseHeights[n - 1] };
     const k = px / vp1.width;
     const W = Math.max(1, Math.round(px)), H = Math.max(1, Math.round(vp1.height * k));
     const canvas = this.take(W, H);
@@ -818,7 +821,8 @@ export class PdfViewer {
       ok = await this.nativeDraw(n, canvas, { width: W }).catch(() => false);
     }
     if (!ok && (this.pinching || this.zoomHold)) { this.give(canvas); return; }
-    if (!ok) {
+    if (!ok && !page) this.native = null;
+    if (!ok && page) {
       const ctx = canvas.getContext('2d', { alpha: false })!;
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
       const task = page.render({ canvas, canvasContext: ctx, viewport: page.getViewport({ scale: k }) });
@@ -950,7 +954,7 @@ export class PdfViewer {
     Object.assign(canvas.style, { left: `${x / d}px`, top: `${y / d}px`, width: `${w / d}px`, height: `${hh / d}px` });
     let ok = false;
     if (this.native) ok = await this.nativeDraw(n, canvas, { width: g.W, tileX: x, tileY: y, tileW: w, tileH: hh }).catch(() => false);
-    if (!ok) {
+    if (!ok && this.lost) this.native = null; else if (!ok) {
       let page: PDFPageProxy; try { page = await this.doc.getPage(n); } catch { return; }
       // (Two fingers down or a button's zoom begun while the page was fetched: not drawn — it is for the size before.)
       if (scale === this.scale && this.shown.get(n) === s && !this.pinching && !this.zoomHold) {
@@ -1022,7 +1026,7 @@ export class PdfViewer {
       const at = this.scale;
       // Our own layer: words in reading order, harakat inside their letters (see src/pdflayer.ts).
       const pending = buildTextLayer(page, page.getViewport({ scale: at }), textDiv);
-      s.textCancel = () => void pending.then((l) => l.cancel());
+      s.textCancel = () => void pending.then((l) => l.cancel(), () => undefined);
       await pending;
       // (Zoomed meanwhile: this layer is for the old size; the new one is built again.)
       if (this.shown.get(n) !== s || at !== this.scale || s.text !== 'building') { textDiv.remove(); return; }

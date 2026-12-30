@@ -119,14 +119,19 @@ const IN_PIECES = 30e6, PIECE = 1 << 16;
  * pages — and is told to `lost`.
  */
 export async function openPdfFile(pdfjs: PdfJs, file: Blob, options: Record<string, unknown>, opts: { ask?: (wrong: boolean) => string | null | Promise<string | null>; lost?: (e: unknown) => void } = {}): Promise<Pick<Opened, 'doc' | 'destroy'>> {
-  const bytes = async (from: number, to: number) => new Uint8Array(await file.slice(from, to).arrayBuffer());
+  // (A read that fails once — a phone waking, a provider busy — is tried again twice before the file is held to be gone.)
+  const bytes = async (from: number, to: number) => {
+    for (let i = 1; ; i++) try { return new Uint8Array(await file.slice(from, to).arrayBuffer()); } catch (e) { if (i > 2 || over) throw e; await new Promise((r) => setTimeout(r, i * 400)); }
+  };
+  let over = false;
   const whole = async () => openPdfjs(pdfjs, new Uint8Array(await file.arrayBuffer()), options, opts);
   if (file.size < IN_PIECES) return whole();
   // (As much of its two ends as isEncrypted looks at.)
-  const head = await bytes(0, 1 << 16);
-  if (await isEncrypted(head) || await isEncrypted(await bytes(file.size - (1 << 20), file.size))) return whole();
+  const head = await bytes(0, 1 << 16), tail = await bytes(file.size - (1 << 20), file.size);
+  // (Without its last lines — a download cut short — pdf.js looks for «startxref» from the end again at each piece that comes: a minute.)
+  if (await isEncrypted(head) || await isEncrypted(tail) || !new TextDecoder('latin1').decode(tail).includes('startxref')) return whole();
   const range = new pdfjs.PDFDataRangeTransport(file.size, head);
-  let over = false, open = false, unread = false, fail!: (e: unknown) => void;
+  let open = false, unread = false, fail!: (e: unknown) => void;
   const failed = new Promise<never>((_, no) => { fail = no; });
   // (Its worker is its own: one that ends before the document is open is stopped at once — its work on the pages it
   // could not read any more is nobody's —, else once pdf.js has let go of what it holds.)

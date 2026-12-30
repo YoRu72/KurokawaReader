@@ -679,6 +679,9 @@ export async function buildPdfWorker(outFile) {
     const chunksNeeded = new Set();`, `    if (this.#aborted) return Promise.reject(new AbortException("Worker was terminated."));
     const requestId = this.currRequestId++;
     const chunksNeeded = new Set();`, 'pieces asked for after the closing');
+  // The last page of a branch is fetched ahead and looked at only if it comes to be needed: a broken one, its piece of the
+  // file come later, was an error that nobody caught.
+  src = replaceOnce(src, `          pageDictCache.put(lastKid, xref.fetchAsync(lastKid));`, `          const ahead = xref.fetchAsync(lastKid); ahead.catch(() => {}); pageDictCache.put(lastKid, ahead);`, 'a page fetched ahead');
 
   // 7) `for await` over a ReadableStream where the engine lacks it (WebKit): see scripts/pdfjs-stream-iter.js.
   src = (await streamIter()) + src;
