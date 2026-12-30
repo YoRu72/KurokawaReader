@@ -15,7 +15,7 @@ import { importFiles, listBooks, removeBooks, coverUrl, forgetCover, shareBooks,
 import { db, uid, stampAfter, FAV_TAG, TOREAD_TAG, type Book, type Folder, type TagDef } from '../db';
 import { SUPPORTED_ACCEPT } from '../formats/detect';
 import { navigate } from '../router';
-import { readContentUri } from '../native';
+import { nativePlatform } from '../native';
 import { getSettings, updateSettings, onSettingsChange } from '../settings';
 import { FORMAT_GROUPS, groupOf, canScan, canScanWhole } from '../ui/scangroups';
 import { pickDestination, type Destination } from '../ui/destination';
@@ -39,7 +39,7 @@ function takeLaunchFiles(): void {
   if (!lq || launchTaken) return; launchTaken = true;
   lq.setConsumer(async (params) => {
     const files = await Promise.all(params.files.map((fh) => fh.getFile()));
-    if (files.length) { const added = await importFiles(files); await shown?.refresh(); if (added.length) navigate(`/read/${added.map((b) => b.id).join(',')}`); }
+    if (files.length) await (await import('../incoming')).openFiles(files);
   });
 }
 
@@ -176,30 +176,17 @@ export function libraryView(): HTMLElement {
   /** Pick files, or scan a folder on the device. */
   /** Android: pick through the plugin so files can be linked with a lasting grant; elsewhere the plain file input. */
   async function pickFiles(): Promise<void> {
-    const plugin = (window as unknown as { Capacitor?: { getPlatform?(): string; Plugins?: { Kurokawa?: { pickDocuments?(): Promise<{ files: { uri: string; name: string; size: number; mime?: string }[] }>; readDocument(o: { uri: string }): Promise<{ data: string }> } } } }).Capacitor;
-    const k = plugin?.Plugins?.Kurokawa;
-    if (plugin?.getPlatform?.() !== 'android' || !k?.pickDocuments) { input.click(); return; }
-    let picked: { uri: string; name: string; size: number; mime?: string }[];
-    try { picked = (await k.pickDocuments()).files; } catch { return; }
-    if (!picked.length) return;
-    const link = getSettings().importMode === 'link';
-    const files: File[] = []; const unread: string[] = [];
-    const reading = t('importing', { n: countBooks(picked.length) });
-    toast(reading, 'info', 60000);
-    for (const f of picked) {
-      try {
-        const file = await readContentUri(f.uri, f.name || 'document', f.mime || '') as File & { krSource?: { uri: string } };
-        if (link) file.krSource = { uri: f.uri };
-        files.push(file);
-      } catch (err) { unread.push(t('importFailed', { name: `\u2068${f.name}\u2069`, error: String((err as Error)?.message ?? err) })); }
-    }
-    hideToast(reading);
-    if (!files.length) { sayImported(0, unread); return; }
+    if (nativePlatform() !== 'android') { input.click(); return; }
+    const { pickLinked, closingWord } = await import('../relink');
+    const picked = await pickLinked(true);
+    if (picked === undefined) { input.click(); return; }
+    if (!picked) return;
+    if (!picked.files.length) { closingWord(0, 0, picked.unread); return; }
     if (folders.length || books.length) {
       const d = await pickDestination(folders, activeFolder ? { kind: 'folder', id: activeFolder } : { kind: 'library' }, t('importBooks'));
       if (!d) return;
-      await doImport(files, await resolveDestination(d), unread);
-    } else await doImport(files, activeFolder, unread);
+      await doImport(picked.files, await resolveDestination(d), picked.unread);
+    } else await doImport(picked.files, activeFolder, picked.unread);
   }
   function importMenu() {
     import('../ui/dom').then(({ openSheet }) => {
@@ -207,40 +194,12 @@ export function libraryView(): HTMLElement {
       s.body.style.fontFamily = 'var(--font-ui)';
       s.body.append(h('ul', { class: 'plain-list' },
         h('li', null, h('button', { type: 'button', onclick: () => { s.close(); void pickFiles(); } }, icon('import'), t('importBooks'))),
-        h('li', null, h('button', { type: 'button', onclick: () => { s.close(); void fromLink(); } }, icon('globe'), t('importFromLink'))),
+        h('li', null, h('button', { type: 'button', onclick: () => { s.close(); void import('../ui/fromlink').then((m) => m.fromLinkSheet()); } }, icon('globe'), t('importFromLink'))),
         canScan() ? h('li', null, h('button', { type: 'button', onclick: () => { s.close(); openScan(); } }, icon('folder'), t('scanDevice'))) : null,
         h('li', null, h('button', { type: 'button', onclick: () => { s.close(); navigate('/sources'); } }, icon('globe'), t('sourcesMenu'))),
         h('li', null, h('button', { type: 'button', onclick: () => { s.close(); navigate('/catalog'); } }, icon('books'), t('catalogsMenu'))),
         canScan() ? h('li', null, h('button', { type: 'button', onclick: () => { s.close(); void removeMissing(); } }, icon('trash'), t('removeMissing'))) : null));
     });
-  }
-  /** A book from a link (a PDF or an EPUB on the web, as a download manager takes one from the clipboard): fetched
-   *  through the downloads — in the background, with its progress — into the library. The clipboard's link, when
-   *  it holds one, is offered. */
-  async function fromLink(): Promise<void> {
-    const { openSheet } = await import('../ui/dom');
-    const sh = openSheet(t('importFromLink'), t('close'));
-    sh.body.style.fontFamily = 'var(--font-ui)';
-    const addr = h('input', { type: 'url', placeholder: 'https://…/book.epub', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false', dir: 'ltr' }) as HTMLInputElement;
-    const status = h('p', { class: 'hint' }, t('importFromLinkHint'));
-    sh.body.append(h('label', { class: 'field' }, h('span', null, t('link')), addr), status);
-    try { const clip = (await navigator.clipboard?.readText?.())?.trim(); if (clip && /^https?:\/\/\S+$/i.test(clip)) addr.value = clip; } catch { /* no leave */ }
-    const go = h('button', { type: 'button', class: 'btn primary', onclick: async () => {
-      let url = addr.value.trim(); if (!url) { addr.focus(); return; }
-      if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
-      let u: URL; try { u = new URL(url); } catch { status.textContent = t('badLink'); return; }
-      const name = safeDecode(u.pathname.split('/').pop() || '') || u.host;
-      // (A novel's page, a Shamela book, an Archive item — not a file: opened in its source.)
-      if (!/\.[a-z0-9]{2,5}$/i.test(u.pathname)) { const { targetOf } = await import('../sources/linkopen'); const to = await targetOf(url); if ('route' in to) { sh.close(); navigate(to.route); return; } }
-      go.disabled = true; status.textContent = t('downloadStartedBg');
-      const { startDownload } = await import('../downloads');
-      sh.close();
-      try { await startDownload({ url, name: /\.[a-z0-9]{2,5}$/i.test(name) ? name : `${name}.bin`, title: name.replace(/\.[a-z0-9]{2,5}$/i, ''), then: { srcId: 'link', itemId: url, title: name } }); toast(t('addedToLibrary')); await refresh(); }
-      catch (e) { if (String((e as Error)?.message) !== 'cancelled') toast(String((e as Error)?.message ?? e), 'error', 6000); }
-    } }, icon('download'), t('download')) as HTMLButtonElement;
-    sh.actions.append(go);
-    addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } });
-    setTimeout(() => addr.focus(), 60);
   }
   /** Books whose linked files are gone from the device: listed, and removed when confirmed. */
   async function removeMissing(): Promise<void> {
@@ -261,7 +220,7 @@ export function libraryView(): HTMLElement {
   function openScan(auto = false) {
     void import('../ui/scan').then(({ openScanSheet }) => openScanSheet({
       folders, activeFolder, auto,
-      existing: new Set(books.map((b) => `${b.fileName}:${b.size}`)),
+      existing: new Set(books.flatMap((b) => [b, ...(b.arrived ? [{ fileName: b.arrived.name, size: b.arrived.size }] : [])].map((x) => `${x.fileName}:${x.size}`))),
       fallbackPick: () => void pickFiles(),
       onImport: async (files, dest) => { await doImport(files, await resolveDestination(dest)); },
     }));
@@ -1255,27 +1214,10 @@ export function libraryView(): HTMLElement {
     renderGrid();
   }
 
-  // (Said once, at the end: a file that could not be added is named beside the ones that were — the «added» that
-  // followed at once took its error off the screen.)
-  function sayImported(ok: number, failed: string[]): void {
-    const added = ok ? t('imported', { n: countBooks(ok) }) : '';
-    if (failed.length) toast([added, ...failed.slice(0, 3), failed.length > 3 ? signed(failed.length - 3) : ''].filter(Boolean).join('\n'), 'error', 5000 + 2000 * Math.min(3, failed.length));
-    else if (ok) toast(added);
-  }
-  async function doImport(files: FileList | File[], folderId: string | null = activeFolder, unread: string[] = []) {
-    const adding = t('importing', { n: countBooks(files.length) });
-    toast(adding, 'info', 60000);
-    let ok = 0;
-    const target = folderId; const filed: Promise<unknown>[] = []; const failed = [...unread];
-    await importFiles(files, (book, file, err) => {
-      if (book) { ok++; if (target) filed.push(db.updateBook(book.id, (b) => { b.folderId = target; b.folderAt = stampAfter(b.folderAt); })); }
-      else failed.push(t('importFailed', { name: `\u2068${file.name}\u2069`, error: String((err as Error)?.message ?? err) }));
-    }, (said) => { if (said && files.length + unread.length > 1) failed.push(said); });
-    await Promise.all(filed);
-    // (Its own word only: an archive without pictures, or one cancelled, has said so itself — src/comic/prepare.ts. Among
-    // several files the closing word takes that off the screen, so it is said again there.)
-    hideToast(adding);
-    sayImported(ok, failed);
+  /** Files into the library, those it has left out, with one word at the end (src/relink.ts). */
+  async function doImport(files: FileList | File[], folder: string | null = activeFolder, unread: string[] = []) {
+    const list = Array.from(files);   // (A file field's or a drop's own list is emptied once its event is over.)
+    await (await import('../relink')).addFiles(list, { folder, unread });
     await refresh();
   }
 
