@@ -8,6 +8,7 @@ import { joinColumn } from '../pdfvertical';
 import { wordRect, pickedRects } from '../pdfwords';
 import { t, isRtlText, getLang, localDigits } from '../i18n';
 import { getSettings } from '../settings';
+import { fits } from '../platform';
 import { showDefinition, showTranslation, showReadings } from './lookup';
 import type { Grown } from './selectgrow';
 import { edgeScroll } from './selectscroll';
@@ -232,7 +233,9 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   let bar: HTMLElement | null = null;
   let timer: number | undefined;
   let touching = false;
-  const touch = matchMedia('(pointer: coarse)').matches;
+  // (In the phone app a finger's always: web views before 2023 tell of a touch screen that takes a pen too as of a fine pointer
+  // alone. The menu lay on the handles then, as it may for a mouse, and an end dragged under it took the rest of the book.)
+  const touch = matchMedia('(pointer: coarse)').matches || (fits('phoneApp') && navigator.maxTouchPoints > 0);
   // The current selection, refreshed every time it changes while the bar is up — so a
   // selection the reader extends with the handles is what the buttons act on.
   const state = { text: '', range: null as Range | null };

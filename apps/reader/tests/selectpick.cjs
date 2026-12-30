@@ -51,9 +51,11 @@ async function mixed(b, file) {
 }
 
 const wait = (p, ms) => p.waitForTimeout(ms);
-async function open(b, port, file, { phone, page }) {
+async function open(b, port, file, { phone, page, pen }) {
   const ctx = await b.newContext({ viewport: phone ? { width: 412, height: 915 } : { width: 1280, height: 800 }, isMobile: phone, hasTouch: phone, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
   await ctx.route((u) => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), (r) => r.abort());
+  // (The Android app on a phone whose screen takes a pen too, as its web view told of it before 2023: a fine pointer, and no coarse one.)
+  if (pen) await ctx.addInitScript(() => { const mm = window.matchMedia.bind(window); window.matchMedia = (q) => mm(q.replace('(pointer: coarse)', '(pointer: none)')); window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {} }; });
   const p = await ctx.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); p.done = () => ctx.close();
   await p.goto(`http://127.0.0.1:${port}/`); await p.evaluate(() => { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kr.update.lastCheck', String(Date.now())); localStorage.setItem('kr.visual', JSON.stringify({ tapToTurn: true })); }); await p.reload(); await p.waitForSelector('.library-view');
   await p.setInputFiles('input[type=file]', [file]); await p.waitForSelector('.book-card', { timeout: 60000 }); await wait(p, 300);
@@ -200,6 +202,8 @@ const painted = async (p) => { await uncovered(p); return uncovered(p, '.pdf-sel
   await p.evaluate(() => { document.querySelector('.reader-scroll').scrollTop = 1500; }); await wait(p, 500); r = await drag(p, 420, 0); ok(`book: and at its top, back (${r.moved} px)`, r.moved < -150 && r.after > -200 && !r.still, r);
   r = [await slide(p, 60), await slide(p, 40), await slide(p, -50)]; ok('book: moved along a line near the edge it scrolls nothing', r.every((x) => x && !x.moved && x.letters > 5 && x.letters < 60), r);
   ok('book: no page errors', !p.errors.length, p.errors); await p.done();
+  p = await open(b, port, LONG, { phone: true, pen: true }); await pick(p, 'Sentence'); await wait(p, 1200); r = await p.evaluate(() => { const w = getSelection().getRangeAt(0).getBoundingClientRect(), m = document.querySelector('.sel-toolbar')?.getBoundingClientRect(); return [matchMedia('(pointer: coarse)').matches, m && Math.round(m.top - w.bottom)]; });
+  ok(`book: on a phone that takes a pen too the menu leaves the handles free (${r[1]} px)`, !r[0] && r[1] >= 36, r); r = await drag(p, 420, 900); ok(`book: and the selection's end at its foot scrolls it (${r.moved} px)`, r.moved > 150 && !r.still, r); await p.done();
   p = await open(b, port, RUBY, { phone: false }); await pick(p, '東', '帰'); await wait(p, 300); text = await copied(p, () => p.keyboard.press('Control+C')); ok('book: copied without the readings, a paragraph a line', text === '東京へ行った。\n帰', text); await p.done();
 
   p = await open(b, port, LONG, { phone: false }); await pick(p, 'ferryman'); await wait(p, 600); await grow(p); await grow(p); const over2 = () => p.evaluate(() => { const b = document.querySelector('.sel-toolbar').getBoundingClientRect(); return { letters: getSelection().toString().length, lines: [...getSelection().getRangeAt(0).getClientRects()].filter((q) => q.bottom > b.top + 2 && q.top < b.bottom - 2 && q.right > b.left && q.left < b.right).length }; });
