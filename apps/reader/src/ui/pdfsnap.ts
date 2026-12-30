@@ -11,7 +11,7 @@ import { snapNames } from '../booktitles';
 import type { Book } from '../db';
 import { quoteFirst, renderTextCanvas, showSnapshot, type SnapKind } from './textcard';
 import { pdfRangeText } from './selection';
-import { wordRect } from '../pdfwords';
+import { letterRange, wordRect } from '../pdfwords';
 
 /** At most this many pixels in all the parts drawn for one picture, and in the picture itself: a page or two picked on a
  *  phone cannot run it out of memory (with the parts and the picture both held for a moment, about 50 MB at most). */
@@ -34,6 +34,7 @@ const median = (xs: number[], d: number) => { const s = xs.filter((x) => x > 0).
 /** The words picked, page by page (in page order), as boxes in the page's points — read through each page's sheet
  *  (the whole page, whatever the margin crop and the zoom show of it). */
 function readSelection(range: Range, viewer: PdfViewer): Read[] {
+  range = letterRange(range);
   const anc = range.commonAncestorContainer;
   const el = anc.nodeType === 1 ? (anc as Element) : anc.parentElement;
   const scope = el?.closest('.pdf-inner') ?? el?.closest('.pdf-page') ?? el;

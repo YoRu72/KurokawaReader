@@ -37,12 +37,24 @@ export function onLetters(target: EventTarget | null, x: number, y: number): boo
   const r = wordRect(word); return x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2;
 }
 
+/** A place in the text as one in a word's letters: a phone's handle, let go between two words, leaves the end of what is
+ *  selected at the next word's element, before its first letter (or at the last one's, after it). */
+export function inLetters(n: Node, at: number): [Node, number] {
+  const text = n.nodeType === 1 && n.parentElement?.classList.contains('textLayer') ? (n.firstChild as Text | null) : null;
+  return text?.nodeType === 3 ? [text, at ? text.length : 0] : [n, at];
+}
+/** `range` with its two ends so. */
+export function letterRange(range: Range): Range {
+  const r = document.createRange(); r.setStart(...inLetters(range.startContainer, range.startOffset)); r.setEnd(...inLetters(range.endContainer, range.endOffset)); return r;
+}
+
 /** A part of a layer, in fractions of the page as it is shown: left, top, width, height. */
 export type Part = [number, number, number, number];
 /** The lines picked by `range`, page by page: for each line one band from its first word to its last, as high as the line
  *  whatever its letters; `hair`: the part of that height taken off at each of the line's two edges, however the page is turned.
  *  (Read from the places kept: two rects at most are asked of the browser, for the words cut.) */
 export function pickedLines(range: Range, hair = 0): { layer: HTMLElement; lines: Part[] }[] {
+  range = letterRange(range);
   const anc = range.commonAncestorContainer, el = anc.nodeType === 1 ? (anc as Element) : anc.parentElement;
   const own = el?.closest<HTMLElement>('.textLayer');
   const layers = own ? [own] : Array.from(el?.querySelectorAll<HTMLElement>('.textLayer') ?? []).filter((l) => range.intersectsNode(l));

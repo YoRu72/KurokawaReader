@@ -5,7 +5,7 @@ export { withoutReadings, plainText };
 import { joinLine, cleanPdfText, attachMarks, isRtlText as rtlByCount, type LinePiece } from '../pdftext';
 import { h, icon, toast, openSheet, type IconName } from './dom';
 import { joinColumn } from '../pdfvertical';
-import { wordRect, pickedRects } from '../pdfwords';
+import { letterRange, wordRect, pickedRects } from '../pdfwords';
 import { t, isRtlText, getLang, localDigits } from '../i18n';
 import { getSettings } from '../settings';
 import { fits } from '../platform';
@@ -73,6 +73,7 @@ export function pdfRangeText(range: Range, flow = false): string | null {
   const el = anc.nodeType === 1 ? (anc as Element) : anc.parentElement;
   const layer = el?.closest('.textLayer, .pdf-page, .pdf-inner, .pdf-scroll');
   if (!layer) return null;
+  range = letterRange(range);
   const layers = layer.classList.contains('textLayer') ? [layer as HTMLElement] : Array.from(layer.querySelectorAll<HTMLElement>('.textLayer')).filter((l) => range.intersectsNode(l));
   let out = '', open = false;
   for (const l of layers) {

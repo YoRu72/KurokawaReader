@@ -2,7 +2,7 @@
 // nearest to it, see src/pdfreach.ts); here the selection is painted, a line as one even band, and kept when the page
 // under it is laid out again, and a hold or a double click far from any word selects nothing.
 import type { PdfViewer } from '../formats/pdf';
-import { pickedLines, wordRect } from '../pdfwords';
+import { inLetters, pickedLines, wordRect } from '../pdfwords';
 
 type Spot = { page: number; text: string; x: number; y: number; at: number };
 const SVG = 'http://www.w3.org/2000/svg';
@@ -27,8 +27,8 @@ export function attachPdfSelection(viewer: PdfViewer): () => void {
 
   // Where the selection's two ends are, as words of pages: a page's text layer is made again when the zoom changes, and the
   // selection went with the old one.
-  const spot = (node: Node | null, at: number): Spot | null => {
-    const word = (node?.nodeType === 3 ? node.parentElement : null), page = word?.closest<HTMLElement>('.pdf-page');
+  const spot = (n: Node | null, i: number): Spot | null => {
+    const [node, at] = n ? inLetters(n, i) : [n, i], word = (node?.nodeType === 3 ? node.parentElement : null), page = word?.closest<HTMLElement>('.pdf-page');
     return word && page && word.parentElement?.classList.contains('textLayer') ? { page: Number(page.dataset.page), text: word.textContent!.trim(), x: parseFloat(word.style.left), y: parseFloat(word.style.top), at } : null;
   };
   // (By its place on the page, in hundredths of it: on a few pages the words are read in another order at another zoom.)

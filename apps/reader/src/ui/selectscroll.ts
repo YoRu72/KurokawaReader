@@ -1,6 +1,7 @@
 // A selection's handle dragged to the screen's edge scrolls the page under it. (With a mouse the browser does so by itself; on
 // Android the handles are the system's: no touch event comes while one is dragged, only the selection changing, and at the edge
 // the selection stopped there.)
+import { inLetters, letterRange } from '../pdfwords';
 
 /** The edge's height, px (the finger is on the handle, a line under the words), and the speed at its two sides, px a second. */
 const ZONE = 96, SLOW = 120, FAST = 620;
@@ -20,7 +21,7 @@ export function edgeScroll(scope: HTMLElement): { changed(ours?: boolean): void;
   // the handles would go if the app changed the selection under the finger.)
   type End = [node: Node, at: number];
   let lost: End | null = null, touched = false, had: End[] = [];
-  const boxOf = ([node, at]: End) => { const r = document.createRange(); r.setStart(node, at); return r.getBoundingClientRect(); };
+  const boxOf = ([node, at]: End) => { const r = document.createRange(); r.setStart(...inLetters(node, at)); return r.getBoundingClientRect(); };
   const seen = (e: End) => { const b = boxOf(e); return scroll.contains(document.elementFromPoint(b.left, (b.top + b.bottom) / 2)); };
   /** Whether there are words between two places. */
   const apart = (a: End, b: End) => { const r = document.createRange(); r.setStart(...a); r.setEnd(...b); if (r.collapsed) { r.setStart(...b); r.setEnd(...a); } return !!r.toString().trim(); };
@@ -52,7 +53,7 @@ export function edgeScroll(scope: HTMLElement): { changed(ours?: boolean): void;
       }
       touched = false;
       const start = sel.focusNode === is.startContainer && sel.focusOffset === is.startOffset, box = scroll.getBoundingClientRect();
-      const lineOf = (r: Range) => { const e = r.cloneRange(); e.collapse(start); const b = e.getBoundingClientRect(); return { y: (b.top + b.bottom) / 2 + scroll.scrollTop, h: b.height }; };
+      const lineOf = (r: Range) => { const e = letterRange(r); e.collapse(start); const b = e.getBoundingClientRect(); return { y: (b.top + b.bottom) / 2 + scroll.scrollTop, h: b.height }; };
       const to = lineOf(is); if (!to.h) return;
       // (A drag begins from the line this end stood on: its first change may be to the next. A word picked begins on its own; one
       // change alone is no drag. A finger resting a second at the edge is still in the same drag.)
