@@ -233,7 +233,8 @@ export async function openIncoming(file: File): Promise<void> {
   try { await one(handOf(file)); } catch (err) { toast(failedWord(file.name, err), 'error', 5000); }
 }
 
-/** A file a computer's shell hands over: its bytes, or why they could not be read. `more`: others follow it. */
+/** A file a computer's shell hands over: its bytes, or why they could not be read — neither: a big one of a kind the app
+ *  does not open. `more`: others follow it. */
 export interface Desk { name: string; data?: ArrayBuffer; error?: string; path?: string; more?: boolean }
 /** How long after a file another one still belongs with it (the system may start the program once for each). */
 const GATHER = 1200;
@@ -254,7 +255,7 @@ export function openFromDesk(p: Desk): void {
       if (!home && (x.more || b.n > 1)) { home = true; navigate('/'); toast(t('importing', { n: countBooks(Math.max(2, b.n)) }), 'info', 120000); }
       const hand: Hand = { name: x.name, size: x.data?.byteLength ?? 0, at: x.path, read: async () => new Blob([x.data ?? new ArrayBuffer(0)]) };
       try {
-        if (x.error !== undefined) throw new Error(x.error);
+        if (!x.data) throw new Error(x.error ?? t('kindUnknown'));
         if (home) await one(hand, b.r); else {
           const n = (await db.allBooks()).length;
           if (await one(hand)) b.r.had++; else b.r.added += Math.max(0, (await db.allBooks()).length - n);

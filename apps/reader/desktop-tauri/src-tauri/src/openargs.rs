@@ -1,14 +1,18 @@
 // What the system hands the app to open — on its command line (double-click, «Open with», a second launch), or as
-// addresses (a Mac's Apple Events) — sorted as desktop/main.cjs sorts it: kurokawareader:// links for the page's
-// onOpenUrl; files with one of main.cjs's DOC_EXT extensions that are there, for its onOpenFile; anything else (the
-// program itself, switches, a missing file, another kind of file) left alone. Relative paths are taken from the
+// addresses (a Mac's Apple Events) — sorted: kurokawareader:// links for the page's onOpenUrl; files that are there for
+// its onOpenFile — those with one of DOC_EXT's extensions, and any other too, marked as such by openfile.rs: chosen by
+// hand with «Open with», it is looked into by the page, and never dropped without a word —; anything else (the program
+// itself, switches, a missing file, a folder) left alone. Relative paths are taken from the
 // folder the launch was made in. Std only, checked alone with `rustc --edition 2021 --test openargs.rs`.
 use std::path::Path;
 
-/// desktop/main.cjs's DOC_EXT: the kinds of file the app opens when the system hands them to it.
-pub const DOC_EXT: [&str; 31] = [
-    "epub", "pdf", "docx", "xlsx", "pptx", "txt", "md", "markdown", "html", "htm", "fb2", "odt", "cbz", "cbr", "cb7", "cbt", "csv", "tsv",
-    "jpg", "jpeg", "png", "gif", "webp", "ttf", "otf", "woff", "woff2", "zip", "rar", "7z", "tar",
+/// The kinds of file the app opens when the system hands them to it: every extension of src/formats/detect.ts, fonts,
+/// a zip, a backup (tests/openkinds.cjs keeps them equal).
+pub const DOC_EXT: [&str; 62] = [
+    "epub", "pdf", "docx", "docm", "dotx", "xlsx", "xlsm", "csv", "tsv", "pptx", "ppsx", "txt", "text", "log", "md", "markdown", "html", "htm", "xhtml", "fb2", "odt",
+    "cbz", "cbr", "rar", "cb7", "7z", "cbt", "tar", "tgz", "txz", "tbz", "tbz2", "jpg", "jpeg", "png", "gif", "webp", "avif", "svg", "bmp",
+    "mobi", "azw", "azw3", "kf8", "prc", "apkg", "colpkg", "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "flac", "wav",
+    "ttf", "otf", "woff", "woff2", "zip", "json",
 ];
 
 /// The app's own links (cloud-sync sign-ins, «open» links), any case.
@@ -73,7 +77,7 @@ pub fn file_url_path(s: &str, windows: bool) -> Option<String> {
     Some(p)
 }
 
-/// The arguments of a launch (the program's own name left out) → (files to open, links), in their order, each once.
+/// The arguments of a launch (the program's own name left out) → (files, links), in their order, each once.
 pub fn sort(args: &[String], cwd: &Path, windows: bool) -> (Vec<String>, Vec<String>) {
     let mut files: Vec<String> = Vec::new();
     let mut links: Vec<String> = Vec::new();
@@ -99,11 +103,7 @@ pub fn sort(args: &[String], cwd: &Path, windows: bool) -> (Vec<String>, Vec<Str
         };
         let p = Path::new(&raw);
         let full = if p.is_absolute() { p.to_path_buf() } else { cwd.join(p) };
-        let name = match full.file_name() {
-            Some(n) => n.to_string_lossy().into_owned(),
-            None => continue,
-        };
-        if !wanted(&name) || !full.is_file() {
+        if !full.is_file() {
             continue;
         }
         let s = full.to_string_lossy().into_owned();
@@ -139,7 +139,8 @@ mod tests {
     #[test]
     fn kinds() {
         assert!(wanted("a.EPUB") && wanted("b.pdf") && wanted("c.woff2") && wanted("x.y.Md"));
-        assert!(!wanted("a.exe") && !wanted("noext") && !wanted("a.") && !wanted("a.mobi"));
+        assert!(wanted("a.mobi") && wanted("b.AZW3") && wanted("c.m4b") && wanted("d.apkg") && wanted("e.json"));
+        assert!(!wanted("a.exe") && !wanted("noext") && !wanted("a.") && !wanted("q.pdf (1)") && !wanted("old.doc"));
         assert!(is_link("kurokawareader://open?to=/") && is_link("KurokawaReader:x") && !is_link("https://x") && !is_link("kuro"));
         assert_eq!(name_of("/a/b/c d.epub"), "c d.epub");
         assert_eq!(name_of("C:\\x\\y.pdf"), "y.pdf");
@@ -162,7 +163,7 @@ mod tests {
         let d = scratch("sort");
         fs::write(d.join("book.epub"), b"1").unwrap();
         fs::write(d.join("Doc Two.PDF"), b"1").unwrap();
-        fs::write(d.join("tool.exe"), b"1").unwrap();
+        fs::write(d.join("letter.doc"), b"1").unwrap();
         fs::create_dir_all(d.join("dir.epub")).unwrap();
         let abs = d.join("Doc Two.PDF").to_string_lossy().into_owned();
         let args: Vec<String> = vec![
@@ -170,7 +171,7 @@ mod tests {
             "book.epub".into(),
             abs.clone(),
             "kurokawareader://open?to=%2F".into(),
-            "tool.exe".into(),
+            "letter.doc".into(),
             "missing.pdf".into(),
             "dir.epub".into(),
             "book.epub".into(),
@@ -178,7 +179,8 @@ mod tests {
             "kurokawareader://open?to=%2F".into(),
         ];
         let (files, links) = sort(&args, &d, false);
-        assert_eq!(files, vec![d.join("book.epub").to_string_lossy().into_owned(), abs.clone()]);
+        // (A kind the app does not list is handed over too, for the page to look into; a missing file, a folder not.)
+        assert_eq!(files, vec![d.join("book.epub").to_string_lossy().into_owned(), abs.clone(), d.join("letter.doc").to_string_lossy().into_owned()]);
         assert_eq!(links, vec!["kurokawareader://open?to=%2F".to_string()]);
         if !cfg!(windows) {
             let url = format!("file://{}", abs.replace(' ', "%20"));

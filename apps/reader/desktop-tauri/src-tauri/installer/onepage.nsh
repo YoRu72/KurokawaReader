@@ -262,6 +262,9 @@ Function KrAfterInstall
       !insertmacro KR_UNASSOC "otf" "OpenType font"
       !insertmacro KR_UNASSOC "ttf" "TrueType font"
       !insertmacro KR_UNASSOC "odt" "OpenDocument text"
+      !insertmacro KR_UNASSOC "mobi" "Mobipocket book"
+      !insertmacro KR_UNASSOC "azw3" "Kindle book"
+      !insertmacro KR_UNASSOC "m4b" "Audiobook"
       System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
     ${EndIf}
     ${If} $KrRun = 1

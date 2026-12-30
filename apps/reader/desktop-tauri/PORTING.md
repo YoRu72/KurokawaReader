@@ -214,9 +214,10 @@ No stubs are left (R6b). `isPortable()` answers true in the portable zip of this
 ## Files and library (stage R2)
 
 - **Opened from outside** (`openfile.rs`, `openargs.rs`; `main.cjs`'s `queueFile` / `handleUrl` / `kr:ready`): what a
-  launch carries is sorted as `main.cjs` sorts it — `kurokawareader:` links for `onOpenUrl`; files with one of its
-  `DOC_EXT` extensions that are there for `onOpenFile` (relative paths from the launch's folder; switches, missing
-  files and other kinds left alone; `file://` addresses made paths) — and kept in the shell until the page takes them.
+  launch carries is sorted — `kurokawareader:` links for `onOpenUrl`; files that are there for `onOpenFile` (relative
+  paths from the launch's folder; switches and missing files left alone; `file://` addresses made paths; `DOC_EXT` is
+  every kind the page opens, and a file of another kind is handed over marked `other`, for the page to look into and say
+  what it is) — and kept in the shell until the page takes them.
   Sources: this launch's command line (Windows and Linux double-click / «Open with», a file given in a terminal — read
   in `setup`, after the window is made), a second launch's (below), and a Mac's Apple Events (`RunEvent::Opened`, at a
   cold start too: `main.rs` now builds the app and runs it with an event handler). The bridge's `onOpenFile(cb)` /
@@ -231,7 +232,7 @@ No stubs are left (R6b). `isPortable()` answers true in the portable zip of this
   it is not registered and each launch is its own window, as before (`openfile::single_instance_possible`).
 - **File associations**: `tauri.conf.json` `bundle.fileAssociations` — Electron's list (`desktop/package.json`
   `build.fileAssociations`: epub, pdf, docx, xlsx, pptx, txt, md, fb2, cbz, otf, ttf, odt; names, role Viewer, the two
-  MIME types), written by the installers (NSIS / .deb / the .app's Info.plist). The `kurokawareader://` scheme:
+  MIME types), and since then mobi, azw3 and m4b, written by the installers (NSIS / .deb / the .app's Info.plist). The `kurokawareader://` scheme:
   `plugins.deep-link.desktop.schemes` in `tauri.conf.json` — config only, read by Tauri's bundler for the installers'
   registrations (the deep-link plugin crate itself is not used: the links come as launch arguments / Apple Events, which
   `openfile.rs` already handles). The bare program and the AppImage register nothing (Electron registers the scheme
@@ -248,7 +249,7 @@ No stubs are left (R6b). `isPortable()` answers true in the portable zip of this
   there are copied in, unchanged).
 - Tests: `tests/tauribridge.cjs` (the take-and-read protocol, the event, a file handed over opened in the reader in
   Chromium, «Choose folder» → `kr_folder_pick` + `kr_scan_folder`, the single-instance registration, Electron's file
-  associations and `DOC_EXT` kept equal), `openargs.rs`'s std-only unit tests (CI), `selftest.js` in CI: a file given on
+  associations; `tests/openkinds.cjs`: `DOC_EXT` equal to the page's kinds), `openargs.rs`'s std-only unit tests (CI), `selftest.js` in CI: a file given on
   the command line reaches the page (on Windows from `D:`), a folder made outside the home folder walked and read by
   path, and a second launch with a file and a link hands both over and ends — required on Windows, reported on Linux
   (under `dbus-run-session`) and macOS.

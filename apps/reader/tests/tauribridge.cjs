@@ -136,7 +136,7 @@ async function nodePart() {
   {
     const queue = { file: [{ name: 'a ✓.epub', path: '/x/a ✓.epub' }], url: ['kurokawareader://open?to=%2F'] }; const sent3 = []; const listeners = [];
     const ow = loadBridge({ os: 'linux' }, { __TAURI__: {
-      core: { invoke: (cmd, args) => { sent3.push({ cmd, args: JSON.parse(JSON.stringify(args)) }); if (cmd === 'kr_open_take') { const l = queue[args.kind]; queue[args.kind] = []; return Promise.resolve(l); } if (cmd === 'kr_read_file') return Promise.resolve(args.p.includes('bad') ? Promise.reject('ENOENT') : new Uint8Array([7, 8, 9])); return Promise.resolve(null); } },
+      core: { invoke: (cmd, args) => { sent3.push({ cmd, args: JSON.parse(JSON.stringify(args)) }); if (cmd === 'kr_open_take') { const l = queue[args.kind]; queue[args.kind] = []; return Promise.resolve(l); } if (cmd === 'kr_read_file') return Promise.resolve(args.p.includes('bad') ? Promise.reject('ENOENT') : new Uint8Array([7, 8, 9])); if (cmd === 'kr_file_size') return Promise.resolve(args.p.includes('big') ? 3e9 : 3); return Promise.resolve(null); } },
       event: { listen: (n, f) => { listeners.push([n, f]); return Promise.resolve(() => {}); } },
     } });
     const files = []; const links = [];
@@ -158,6 +158,11 @@ async function nodePart() {
     assert.deepEqual(JSON.parse(JSON.stringify(files.map((f) => [f.path, !!f.more, f.error ?? null]))), [['/x/a ✓.epub', false, null], ['/x/b.pdf', true, null], ['/x/bad.pdf', false, 'ENOENT']]); assert.equal(files[2].data, undefined);
     const byText = (l) => l.map((x) => JSON.stringify(x)).sort();
     assert.deepEqual(byText(JSON.parse(JSON.stringify(ow.__KR_OPEN_LOG__))), byText([{ kind: 'file', name: 'a ✓.epub', size: 3 }, { kind: 'url', url: 'kurokawareader://open?to=%2F' }, { kind: 'file', name: 'b.pdf', size: 3 }, { kind: 'file', name: 'bad.pdf', error: 'ENOENT' }]));
+    // (Kinds the app does not list — `other` —: read all the same, for the page to look into; a big one's name alone, unread.)
+    queue.file = [{ name: 'letter.doc', path: '/x/letter.doc', other: true }, { name: 'film.mkv', path: '/x/big/film.mkv', other: true }]; files.length = 0;
+    listeners.forEach((l) => l[1]({ event: 'kr:openPending', payload: {} })); await settle();
+    assert.deepEqual(files.map((f) => [f.name, f.data?.byteLength ?? null, f.error ?? null]), [['letter.doc', 3, null], ['film.mkv', null, null]]);
+    assert.ok(!sent3.some((c) => c.cmd === 'kr_read_file' && c.args.p.includes('film')) && sent3.filter((c) => c.cmd === 'kr_file_size').length === 2, 'the size asked first, for these alone');
     // (No shell: quiet.)
     const quiet = loadBridge({ os: 'linux' }, { __TAURI__: { core: { invoke: () => Promise.reject('no') } } });
     assert.equal(quiet.kurokawaDesktop.onOpenFile(() => { throw new Error('called'); }), undefined); await settle();
@@ -381,16 +386,16 @@ async function nodePart() {
   assert.match(main, /openfile::at_start\(&handle\)/); assert.match(main, /RunEvent::Opened \{ urls \}/);
   const cargo = fs.readFileSync(path.join(TAURI, 'src-tauri', 'Cargo.toml'), 'utf8');
   assert.match(cargo, /^tauri-plugin-single-instance = "2"$/m); assert.match(cargo, /^name = "KurokawaReader"$/m);
-  // (The kinds of file the system opens with the app: the Electron build's list — frozen in tests/support/electron-file-associations.json.)
+  // (The kinds of file the system opens with the app: the Electron build's list — frozen in tests/support/electron-file-associations.json — and, since, Kindle's and the audiobook.)
   const conf = JSON.parse(fs.readFileSync(path.join(TAURI, 'src-tauri', 'tauri.conf.json'), 'utf8'));
   const eAssoc = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'support', 'electron-file-associations.json'), 'utf8'));
-  assert.deepEqual(conf.bundle.fileAssociations.map((a) => [a.ext.join(','), a.name, a.role, a.mimeType || null]), eAssoc.map((a) => [a.ext, a.name, a.role, a.mimeType || null]), 'file associations ≠ Electron\'s');
+  assert.deepEqual(conf.bundle.fileAssociations.map((a) => [a.ext.join(','), a.name, a.role, a.mimeType || null]), [...eAssoc.map((a) => [a.ext, a.name, a.role, a.mimeType || null]), ['mobi', 'Mobipocket book', 'Viewer', 'application/x-mobipocket-ebook'], ['azw3', 'Kindle book', 'Viewer', 'application/vnd.amazon.mobi8-ebook'], ['m4b', 'Audiobook', 'Viewer', 'audio/x-m4b']], 'file associations');
   assert.deepEqual(conf.plugins['deep-link'].desktop.schemes, ['kurokawareader']);
-  // (openargs.rs's DOC_EXT is the Electron build's, frozen here: the kinds of file a launch argument may be.)
+  // (openargs.rs's DOC_EXT holds the Electron build's, frozen here; that it is every kind the app opens: openkinds.cjs.)
   const docExt = 'epub|pdf|docx|xlsx|pptx|txt|md|markdown|html?|fb2|odt|cbz|cbr|cb7|cbt|csv|tsv|jpe?g|png|gif|webp|ttf|otf|woff2?|zip|rar|7z|tar';
   const expand = (alt) => alt.split('|').flatMap((x) => (x === 'jpe?g' ? ['jpg', 'jpeg'] : x === 'html?' ? ['html', 'htm'] : x === 'woff2?' ? ['woff', 'woff2'] : [x]));
   const rsExt = [...fs.readFileSync(path.join(src, 'openargs.rs'), 'utf8').match(/pub const DOC_EXT: \[&str; \d+\] = \[([\s\S]*?)\];/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
-  assert.deepEqual([...rsExt].sort(), expand(docExt).sort(), 'openargs.rs DOC_EXT ≠ the Electron build\'s frozen list');
+  assert.deepEqual(expand(docExt).filter((x) => !rsExt.includes(x)), [], 'openargs.rs DOC_EXT lacks a kind of the Electron build\'s frozen list');
   assert.equal(Number(/DOC_EXT: \[&str; (\d+)\]/.exec(fs.readFileSync(path.join(src, 'openargs.rs'), 'utf8'))[1]), rsExt.length);
   for (const [cmd, ks] of Object.entries(sent)) {
     assert.ok(registered.includes(cmd), `${cmd} not registered in main.rs`);

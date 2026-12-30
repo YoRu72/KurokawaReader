@@ -166,6 +166,18 @@ const act = (p) => p.evaluate(() => { const b = document.querySelector('.toast-a
     ok('two pictures shared: the scanner, with both', sc && (await books(p)).length === 3, await state(p));
   });
 
+  // A cold start with two shared, the shell slow to answer: told of the first (appUrlOpen, which Capacitor keeps for a
+  // listener) before the list has come, the page still opens both.
+  if (want('several')) await phone(async (p) => {
+    await p.addInitScript(([docs, urls]) => {
+      Object.assign(window.__docs, docs); let chain = new Promise((r) => setTimeout(r, 1300)); let list = { url: urls[0], urls, type: 'application/octet-stream' };
+      const P = window.Capacitor.Plugins; P.Kurokawa.takeOpened = () => { chain = chain.then(() => { const o = list; list = {}; return o; }); return chain; };
+      const add = P.App.addListener; P.App.addListener = (ev, fn) => { if (ev === 'appUrlOpen') setTimeout(() => fn({ url: urls[0] }), 60); return add(ev, fn); };
+    }, [{ 'content://com.files/cold/1': { name: 'cold1.txt', data: text('J').toString('base64') }, 'content://com.files/cold/2': { name: 'cold2.txt', data: text('K').toString('base64') } }, ['content://com.files/cold/1', 'content://com.files/cold/2']]);
+    await p.reload(); await until(p, () => window.__toasts.some((x) => /Added/.test(x))); await p.waitForTimeout(500);
+    ok('two shared at a cold start, the shell slow: both added', (await books(p)).length === 2 && !/read/.test((await state(p)).hash), { b: await books(p), s: await state(p) });
+  });
+
   if (want('picture')) await phone(async (p, give) => {
     await give('IMG_1.png', png); let s = await state(p);
     ok('a picture handed over: asked, nothing added before', (await books(p)).length === 0 && s.rows.length === 3 && /Scan/.test(s.rows[0]), s);
@@ -238,8 +250,12 @@ const act = (p) => p.evaluate(() => { const b = document.querySelector('.toast-a
     await hand([['first.txt', text('F')]]); ok('a computer, one file: opened', await reading(p), await state(p)); const id = (await books(p))[0].id; await p.waitForTimeout(1400);
     await hand([['first.txt', text('F')]]); await p.waitForTimeout(1500); ok('…again: the same book, no copy', (await books(p)).length === 1 && (await state(p)).hash.includes(id), await state(p));
     await hand([['v1.txt', text('G')], ['v2.txt', text('H')], ['gone.epub', null]]); await until(p, () => window.__toasts.some((x) => /Added 2/.test(x)));
-    let s = await state(p); ok('three at once, one unreadable: the library, 2 added, the third by name', (await books(p)).length === 3 && !/read/.test(s.hash) && s.toasts.some((x) => /Added 2/.test(x) && /gone\.epub/.test(x)), s);
+    let n0 = 0; let s = await state(p); ok('three at once, one unreadable: the library, 2 added, the third by name', (await books(p)).length === 3 && !/read/.test(s.hash) && s.toasts.some((x) => /Added 2/.test(x) && /gone\.epub/.test(x)), s);
     await p.waitForTimeout(300); await hand([['gone.epub', null]]); await until(p, () => window.__toasts.length > 0); s = await state(p); ok('one that cannot be read: a message with its name', s.toasts.some((x) => /gone\.epub/.test(x) && /no longer/.test(x)), s); await p.waitForTimeout(1400);
+    // Kinds the shell does not list: looked into by the page; a big one comes without its bytes.
+    n0 = (await books(p)).length; await hand([['رسالة.doc', noise(30000, '\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1')]]); await until(p, () => window.__toasts.length > 0); s = await state(p); const one = s.toasts.some((x) => /رسالة\.doc/.test(x) && /old .*Word/.test(x)); await p.waitForTimeout(1400);
+    await hand([['film.mkv', null, { error: undefined }]]); await until(p, () => window.__toasts.length > 0); s = await state(p); ok('a kind the app does not open: said, nothing added', one && s.toasts.some((x) => /film\.mkv/.test(x) && /this kind of file/.test(x)) && (await books(p)).length === n0, s); await p.waitForTimeout(1400);
+    await hand([['page.pdf (1)', pdf()]]); ok('a PDF whose name lost its extension: opened', await reading(p) && (await books(p)).some((b) => b.format === 'pdf'), await state(p)); await p.waitForTimeout(1400);
     // Real drops, through the browser's own drag.
     const cdp = await ctx.newCDPSession(p); const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'kr-drop-'));
     const drop = async (names) => { const files = names.map((n) => { const f = path.join(dir, n); fs.writeFileSync(f, text(n[0].toUpperCase(), 31 + n.charCodeAt(0) % 7)); return f; }); const data = { items: [], files, dragOperationsMask: 1 }; for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp.send('Input.dispatchDragEvent', { type, x: 600, y: 400, data }); await p.waitForTimeout(1500); };
