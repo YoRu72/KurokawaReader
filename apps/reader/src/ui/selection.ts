@@ -295,7 +295,8 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
     const text = selectionText(sel).trim();
     if (!text) { hide(); return; }
     const rects = rectsOf(range); if (!rects.length) { hide(); return; }
-    const [l, t0, r, b] = [Math.min(...rects.map((x) => x.left)), Math.min(...rects.map((x) => x.top)), Math.max(...rects.map((x) => x.right)), Math.max(...rects.map((x) => x.bottom))];
+    // (Not Math.min(...rects): the lines of a whole long book are more arguments than a call takes.)
+    let l = Infinity, t0 = Infinity, r = -Infinity, b = -Infinity; for (const x of rects) { l = Math.min(l, x.left); t0 = Math.min(t0, x.top); r = Math.max(r, x.right); b = Math.max(b, x.bottom); }
     const rect = new DOMRect(l, t0, r - l, b - t0);
     if (!rect.width && !rect.height) { hide(); return; }
     if (rect.bottom < 0 || rect.top > window.innerHeight) { hide(); offscreen = true; return; }
