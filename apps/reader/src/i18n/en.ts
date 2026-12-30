@@ -1193,6 +1193,7 @@ export const en = {
   snapIncludePicture: "Include the picture",
   snapAsPage: "As on the page",
   snapAsCard: "As a card",
+  snapAsQuote: "As a quote",
   snapWholeWidth: "Whole width of the text column",
   snapOnlyWords: "Only the selected words",
   snapOriginalColors: "Original colours",

@@ -8,6 +8,7 @@ import { getSettings, updateSettings, loadBgImage } from '../settings';
 import { isRtlText, t } from '../i18n';
 import { canvasToBlob, saveImage, shareFile, copyImage } from './share';
 import { h, icon, openSheet, toast } from './dom';
+import type { QuoteOf, QuotePart } from '../quote/sheet';
 
 export interface TextCardOptions { text: string; title: string; author?: string; appName: string; style?: 'plain' | 'card';
   /** The words as the book sets them (styledBlocks), drawn so when `bookFormat` is on; else the plain text in the reader's look. */
@@ -512,26 +513,34 @@ export type SnapKind = 'page' | 'card';
 export interface SnapNames { title: string; author: string; change(title: string, author: string): void; remember(author: string): Promise<void> | void; useTitle(title: string): Promise<void> | void }
 export interface SnapChoice { kind: SnapKind; kinds: SnapKind[]; draw(kind: SnapKind): Promise<HTMLCanvasElement>; options(kind: SnapKind, redraw: () => void): HTMLElement | null; picked(kind: SnapKind): void }
 
-/** Preview the snapshot with Save / Share / Copy and a style switch (and, with `choice`, the kinds to choose from). */
-export function showSnapshot(canvas: HTMLCanvasElement, filename: string, title: string, rerender: (style: 'plain' | 'card', pictureOn?: boolean, bookFormat?: boolean, reading?: boolean) => Promise<HTMLCanvasElement>, picture?: { has: boolean; on: boolean }, choice?: SnapChoice, format?: { has: boolean }, names?: SnapNames, reading?: { has: boolean }): void {
-  const sheet = openSheet(t('textAsImage'), t('close'));
+/** Whether the sheet opens with the quote, the look picked last: its code is loaded first, so that it opens with it. */
+export const quoteFirst = async (): Promise<boolean> => getSettings().snapQuote && import('../quote/sheet').then(() => true, () => false);
+
+/** Preview the snapshot with Save / Share / Copy and a style switch (and, with `choice`, the kinds to choose from; with
+ *  `quote`, one kind more: the words as a quote on an old page). `canvas` is the first picture; none: the quote comes first. */
+export function showSnapshot(canvas: HTMLCanvasElement | null, filename: string, title: string, rerender: (style: 'plain' | 'card', pictureOn?: boolean, bookFormat?: boolean, reading?: boolean) => Promise<HTMLCanvasElement>, picture?: { has: boolean; on: boolean }, choice?: SnapChoice, format?: { has: boolean }, names?: SnapNames, reading?: { has: boolean }, quote?: QuoteOf): void {
+  let part: Promise<QuotePart> | null = null;
+  const sheet = openSheet(t('textAsImage'), t('close'), { onClose: () => void part?.then((q) => q.close(), () => undefined) });
   sheet.el.classList.add('snap-sheet');
   sheet.body.style.fontFamily = 'var(--font-ui)';
   const holder = h('div', { class: 'snap-holder' });
   let blob: Blob | null = null;
   // (A picture replaced is let go of at once: a page cut can be large.)
   const mount = (c: HTMLCanvasElement) => { const old = holder.firstChild as HTMLCanvasElement | null; holder.replaceChildren(c); c.className = 'snap-preview'; canvas = c; blob = null; if (old && old !== c) old.width = old.height = 0; };
-  mount(canvas);
-  let kind: SnapKind = choice?.kind ?? 'card';
+  if (canvas) mount(canvas);
+  let kind: SnapKind | 'quote' = canvas || !quote ? choice?.kind ?? 'card' : 'quote';
   const opts = h('div', { class: 'snap-options' });
   let seq = 0;
-  const redraw = async () => { const my = ++seq; const c = kind === 'card' ? await rerender(getSettings().snapStyle, picOn, fmtOn, readOn) : await choice!.draw(kind); if (my === seq) mount(c); else c.width = c.height = 0; };
-  const fillOpts = () => { opts.replaceChildren(); const o = choice?.options(kind, () => void redraw().catch((e) => toast(String((e as Error).message ?? e), 'error'))); if (o) opts.append(o); };
-  if (choice && choice.kinds.length > 1) {
+  const redraw = async () => { if (kind === 'quote') return; const my = ++seq; const c = kind === 'card' ? await rerender(getSettings().snapStyle, picOn, fmtOn, readOn) : await choice!.draw(kind); if (my === seq) mount(c); else c.width = c.height = 0; };
+  const fillOpts = () => { opts.replaceChildren(); const o = kind === 'quote' ? null : choice?.options(kind, () => void redraw().catch((e) => toast(String((e as Error).message ?? e), 'error'))); if (o) opts.append(o); };
+  // (The quote brings its own picture and fields, in place of the others while it is the one picked: src/quote/sheet.ts.)
+  const asQuote = async () => { try { if (kind === 'quote') await (part ??= import('../quote/sheet').then((m) => m.quotePart(sheet, quote!))); } catch (e) { part = null; toast(String((e as Error).message ?? e), 'error'); } sheet.el.classList.toggle('quote-sheet', kind === 'quote' && !!part); };
+  const kinds = [...(choice?.kinds ?? ['card' as const]), ...(quote ? ['quote' as const] : [])];
+  if (kinds.length > 1) {
     const seg = h('div', { class: 'segmented snap-kind', role: 'radiogroup', 'aria-label': t('textAsImage') });
-    const paint = () => seg.replaceChildren(...choice.kinds.map((k) => h('button', { type: 'button', role: 'radio', 'aria-pressed': String(k === kind), 'aria-checked': String(k === kind), 'data-kind': k, onclick: () => {
-      if (k === kind) return; kind = k; choice.picked(k); paint(); fillOpts(); styleBtn.hidden = kind !== 'card'; showNames(); void redraw().catch((e) => toast(String((e as Error).message ?? e), 'error'));
-    } }, t(k === 'page' ? 'snapAsPage' : 'snapAsCard'))));
+    const paint = () => seg.replaceChildren(...kinds.map((k) => h('button', { type: 'button', role: 'radio', 'aria-pressed': String(k === kind), 'aria-checked': String(k === kind), 'data-kind': k, onclick: () => {
+      if (k === kind) return; kind = k; updateSettings({ snapQuote: k === 'quote' }); if (k !== 'quote') choice?.picked(k); paint(); fillOpts(); styleBtn.hidden = kind !== 'card'; showNames(); void asQuote(); void redraw().catch((e) => toast(String((e as Error).message ?? e), 'error'));
+    } }, t(k === 'page' ? 'snapAsPage' : k === 'card' ? 'snapAsCard' : 'snapAsQuote'))));
     paint(); sheet.body.appendChild(seg);
   }
   sheet.body.appendChild(holder);
@@ -581,17 +590,21 @@ export function showSnapshot(canvas: HTMLCanvasElement, filename: string, title:
     namesBox = h('div', { class: 'textpic-names' }, h('div', { class: 'field' }, h('label', { for: 'textpic-title' }, t('cardTitleField')), ti), h('div', { class: 'field' }, h('label', { for: 'textpic-author' }, t('cardAuthorField')), au), h('label', { class: 'row textpic-remember-row' }, h('span', { class: 'label' }, t('rememberAuthor'), h('small', { class: 'hint' }, t('rememberAuthorHint'))), h('span', { class: 'switch' }, rem, h('i'))), use);
     holder.after(namesBox); showNames();
   }
-  const png = async () => blob ?? (blob = await canvasToBlob(canvas, 'image/png'));
+  const png = async () => blob ?? (blob = await canvasToBlob(canvas!, 'image/png'));
+  /** The picture on show as a file. A quote's page has a paper's grain: to save or share it, a JPEG. */
+  const file = async (copied = false): Promise<Blob> => (kind === 'quote' ? canvasToBlob(await (await part!).picture(), copied ? 'image/png' : 'image/jpeg', 0.94) : png());
+  const named = () => (kind === 'quote' ? filename.replace(/\.png$/, '.jpg') : filename);
   // (The card's two looks: a choice of its own under the picture, not a button among the ones that copy and save it.)
   const styleBtn = h('div', { class: 'chips snap-style', role: 'radiogroup', 'aria-label': t('textAsImage') });
-  const paintStyle = () => styleBtn.replaceChildren(...(['card', 'plain'] as const).map((k) => h('button', { type: 'button', class: 'chip', role: 'radio', 'aria-checked': String((getSettings().snapStyle === 'plain') === (k === 'plain')), 'aria-pressed': String((getSettings().snapStyle === 'plain') === (k === 'plain')), onclick: async () => {
-    if ((getSettings().snapStyle === 'plain') === (k === 'plain')) return;
+  const paintStyle = () => styleBtn.replaceChildren(...(['card', 'plain'] as const).map((k) => { const on = (getSettings().snapStyle === 'plain') === (k === 'plain'); return h('button', { type: 'button', class: on ? 'chip on' : 'chip', role: 'radio', 'aria-checked': String(on), 'aria-pressed': String(on), onclick: async () => {
+    if (on) return;
     updateSettings({ snapStyle: k }); paintStyle(); showNames();
     mount(await rerender(k, picOn, fmtOn, readOn));
-  } }, t(k === 'plain' ? 'snapPlain' : 'snapCard'))));
+  } }, t(k === 'plain' ? 'snapPlain' : 'snapCard')); }));
   paintStyle(); styleBtn.hidden = kind !== 'card'; holder.after(styleBtn);
-  const copy = h('button', { class: 'btn small', type: 'button', onclick: async () => { if (await copyImage(await png())) toast(t('copied')); } }, icon('copy'), t('copyImage'));
-  const share = h('button', { class: 'btn small', type: 'button', onclick: async () => { const b = await png(); sheet.close(); void shareFile(b, filename, title); } }, icon('share'), t('shareText'));
-  const save = h('button', { class: 'btn small primary', type: 'button', onclick: async () => { const b = await png(); sheet.close(); void saveImage(b, filename); } }, icon('download'), t('saveImage'));
+  const copy = h('button', { class: 'btn small', type: 'button', onclick: async () => { if (await copyImage(await file(true))) toast(t('copied')); } }, icon('copy'), t('copyImage'));
+  const share = h('button', { class: 'btn small', type: 'button', onclick: async () => { const b = await file(); sheet.close(); void shareFile(b, named(), title); } }, icon('share'), t('shareText'));
+  const save = h('button', { class: 'btn small primary', type: 'button', onclick: async () => { const b = await file(); sheet.close(); void saveImage(b, named()); } }, icon('download'), t('saveImage'));
   sheet.actions.append(copy, share, save);
+  void asQuote();
 }

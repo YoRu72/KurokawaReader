@@ -1198,6 +1198,7 @@ export const ar: Strings = {
   snapIncludePicture: "تضمين الصورة",
   snapAsPage: "كما في الصفحة",
   snapAsCard: "كبطاقة",
+  snapAsQuote: "كاقتباس",
   snapWholeWidth: "كامل عرض عمود النص",
   snapOnlyWords: "الكلمات المحددة فقط",
   snapOriginalColors: "الألوان الأصلية",

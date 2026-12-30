@@ -173,6 +173,7 @@ export interface VisualSettings {
   snapBookFormat: boolean;
   /** «Text as image» set as the reader's own page sets it (font, size, spacing, alignment, colours): on by default. */
   snapReading: boolean;
+  snapQuote: boolean;               // «Text as image»: the words as a quote on an old page (src/quote), when that was the last pick
   pdfSnapKind: 'page' | 'card';      // «Text as image» on a PDF: the page itself cut out, or the words set again on a card
   pdfSnapCut: 'column' | 'words';    // the cut: whole lines across the text column, or only the words picked (the rest masked)
   pdfSnapCaption: boolean;           // the book's title and the page number under the cut
@@ -427,7 +428,7 @@ export const DEFAULTS: VisualSettings = {
   importMode: 'link',
   translator: 'builtin',
   snapStyle: 'plain',
-  snapWatermark: false, snapBookFormat: false, snapReading: true, justifyGap: 'medium',
+  snapWatermark: false, snapBookFormat: false, snapReading: true, snapQuote: false, justifyGap: 'medium',
   pdfSnapKind: 'page',
   pdfSnapCut: 'column',
   pdfSnapCaption: true,

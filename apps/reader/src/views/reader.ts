@@ -34,7 +34,7 @@ import { applySettings, applyChrome, getSettings, onSettingsChange, updateSettin
 import { SidePanel } from '../ui/panel';
 import { renderOptions } from '../ui/options';
 import { createReadBar } from '../ui/readbar';
-import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, colorDots, plainText, pdfRangeText } from '../ui/selection';
+import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, colorDots, plainText } from '../ui/selection';
 import { openGallery } from './gallery';
 const DOCK_KEY = 'kr.reader.dock';
 /** A sideways swipe that turns the chapter (chapter by chapter, on a touch screen): the finger's direction decided once
@@ -48,7 +48,7 @@ import { navigate, back as goBackView, leaveView, parseRoute, viewBelow } from '
 import { ReadingTracker, countWords, countWordsAndChars } from '../stats';
 import { showBookInfo } from '../ui/bookinfo';
 import { snapNames } from '../booktitles';
-import { renderTextCanvas, showSnapshot, pictureNear, pictureOnByDefault, styledBlocks, pageSnap } from '../ui/textcard';
+import { renderTextCanvas, showSnapshot, quoteFirst, pictureNear, pictureOnByDefault, styledBlocks, pageSnap } from '../ui/textcard';
 import { exportNotes, exportNotesAnki } from '../ui/exportnotes';
 import { attachEdgeBrightness, attachPinchText } from '../ui/brightness';
 import { attachTranslator } from '../ui/translator';
@@ -1798,7 +1798,6 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     lang: () => currentLocator()?.doc.book.language ?? docs[0]?.book.language,
     speak: (text) => speak([text]),
     textImage: (text, range) => void textImage(text, range),
-    quote: (text) => quoteOf(text, currentLocator()?.doc.book ?? docs[0].book),
     // (A rule made from the words: applied at once to the books open — see textrules.)
     glossaryOf: (text) => {
       const bk = currentLocator()?.doc.book ?? docs[0].book; const f = glossMarks?.entryFor(text, bk.id); if (!f) return null;
@@ -1809,9 +1808,8 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     textRule: (text) => { const b = currentLocator()?.doc.book ?? docs[0].book; void import('../ui/textrulesheet').then((m) => m.ruleSheet({ find: text, book: { id: b.id, title: b.title }, made: (r) => { for (const d of docs) if (d.render && (!r.book || r.book === d.book.id)) applyTextRules(d.render.element, d.book.id, [r]); } })); },
   }));
 
-  async function textImage(text: string, range?: Range): Promise<void> {
-    const cur = currentLocator();
-    const book = cur?.doc.book ?? docs[0].book;
+  async function textImage(text: string, range?: Range, of?: Book): Promise<void> {
+    const book = of ?? currentLocator()?.doc.book ?? docs[0].book;
     try {
       const picture = pictureNear(range); const on = pictureOnByDefault(picture);
       // (The words as the book sets them, read now — the selection does not last —: drawn so when «Use book formatting» is on.)
@@ -1819,7 +1817,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       // (… and a copy of them, set again beside the page when «Use my reading settings» is on: the picture reads like the page.)
       const page = pageSnap(range, text);
       const opts = { text, title: book.title, author: book.author, appName: getSettings().snapWatermark ? t('appName') : '', picture: picture ?? undefined, pictureOn: on, blocks, bookFormat: !!blocks?.length && getSettings().snapBookFormat, page, reading: !!page && getSettings().snapReading !== false };
-      showSnapshot(await renderTextCanvas(opts), snapName(book.title), book.title, (style, pictureOn, bookFormat, reading) => renderTextCanvas({ ...opts, style, pictureOn: pictureOn ?? on, bookFormat: bookFormat ?? opts.bookFormat, reading: reading ?? opts.reading }), { has: !!picture, on }, undefined, { has: !!blocks?.length }, snapNames(book, opts), { has: !!page });
+      showSnapshot(await quoteFirst() ? null : await renderTextCanvas(opts), snapName(book.title), book.title, (style, pictureOn, bookFormat, reading) => renderTextCanvas({ ...opts, style, pictureOn: pictureOn ?? on, bookFormat: bookFormat ?? opts.bookFormat, reading: reading ?? opts.reading }), { has: !!picture, on }, undefined, { has: !!blocks?.length }, snapNames(book, opts), { has: !!page }, { text, book, app: opts.appName });
     } catch (err) { toast(String((err as Error).message ?? err), 'error'); }
   }
 
@@ -1896,7 +1894,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       ta);
     sheet.actions.append(
       h('button', { class: 'btn danger small', onclick: async () => { await removeHighlight(doc, hl.id); panel.refresh(); sheet.close(); } }, icon('trash'), t('removeHighlight')),
-      h('button', { class: 'btn small', onclick: () => { sheet.close(); quoteOf(hl.text, doc.book); } }, icon('quote'), t('alrQuote')),
+      h('button', { class: 'btn small', onclick: () => { sheet.close(); void textImage(hl.text, undefined, doc.book); } }, icon('images'), t('textAsImage')),
       h('button', { class: 'btn primary small', onclick: async () => { const was = hl.note; noteIn(); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); renumberNotes(doc); panel.refresh(); sheet.close(); if (was && !hl.note) noteUndo(doc, hl.id, was); else toast(t('noteSaved')); } }, icon('check'), t('done')));
   }, true);
 
@@ -2595,11 +2593,6 @@ export async function toggleFavorite(book: Book): Promise<boolean> {
 }
 
 
-/** The words picked as a quote: printed on an old page, a picture to save or share (src/quote). */
-function quoteOf(text: string, book: Book): void {
-  void import('../quote/sheet').then((m) => m.quoteSheet({ text, book, name: () => snapName(book.title).replace(/\.png$/, ''), app: getSettings().snapWatermark ? t('appName') : '' })).catch((e) => toast(String((e as Error).message ?? e), 'error'));
-}
-
 function snapName(title: string): string {
   const d = new Date(); const p = (n: number) => String(n).padStart(2, '0');
   return `${title.replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 40)} ${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;
@@ -2835,6 +2828,8 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     pdfVoice = false; refreshReadingKeys();
   }
   onDispose(stopPdfSpeech);
+  /** Words as a picture. A PDF has its own: the page itself cut out, or the words read as running text — see pdfsnap. */
+  const textImage = (text: string, range = document.createRange()): void => void import('../ui/pdfsnap').then((m) => m.pdfSnapshot(viewer, range, book, snapName(book.title), getSettings().snapWatermark ? t('appName') : '', text)).catch((err) => toast(String((err as Error).message ?? err), 'error'));
   onDispose(attachSelectionToolbar(reader, {
     search: (text) => openSearch(text),
     highlight: (range, text, color) => addPdfHighlight(range, text, color),
@@ -2861,9 +2856,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
         else if (r !== 'ok') toast(r === 'unavailable' ? t('speechUnavailable') : t('noVoiceFor', { lang: languageName(lang) }), 'error', 8000);
       });
     },
-    // (A PDF has its own: the page itself cut out, or the card with the words read as running text — see pdfsnap.)
-    textImage: (text, range) => void import('../ui/pdfsnap').then((m) => m.pdfSnapshot(viewer, range ?? document.createRange(), book, snapName(book.title), getSettings().snapWatermark ? t('appName') : '', text)).catch((err) => toast(String((err as Error).message ?? err), 'error')),
-    quote: (text, range) => quoteOf((range && pdfRangeText(range, true)) || text, book),
+    textImage,
   }));
   void applyOrientation();
   onDispose(readingBars(root, getSettings().hideSystemBars));
@@ -3123,7 +3116,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     sheet.body.append(h('p', { class: 'src', dir: 'auto' }, hl.text.length > 200 ? hl.text.slice(0, 200) + '…' : hl.text), colors, ta);
     sheet.actions.append(
       h('button', { class: 'btn danger small', onclick: async () => { void markDeleted(hl.id); book.pdfHighlights = (book.pdfHighlights ?? []).filter((x) => x.id !== hl.id); await persistHighlights(); renderHighlights(hl.page); panel.refresh(); sheet.close(); offerPutBack(t('hlRemoved'), book.id, 'pdfHighlights', hl, pdfNow, pdfAlive); } }, icon('trash'), t('removeHighlight')),
-      h('button', { class: 'btn small', onclick: () => { sheet.close(); quoteOf(hl.text, book); } }, icon('quote'), t('alrQuote')),
+      h('button', { class: 'btn small', onclick: () => { sheet.close(); textImage(hl.text); } }, icon('images'), t('textAsImage')),
       h('button', { class: 'btn primary small', onclick: async () => { const was = hl.note; noteIn(); await persistHighlights(); scheduleSync(); renderHighlights(hl.page); panel.refresh(); sheet.close(); if (was && !hl.note) offerNoteBack(t('noteDeleted'), book.id, 'pdfHighlights', hl.id, was, pdfNow, pdfAlive); else toast(t('noteSaved')); } }, icon('check'), t('done')));
     setTimeout(() => ta.focus(), 100);
   }
