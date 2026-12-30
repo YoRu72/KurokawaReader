@@ -90,13 +90,15 @@ const leaps = (p) => p.evaluate(() => {
     const c = document.caretPositionFromPoint(x, y)?.offsetNode, i = spans.indexOf(c?.nodeType === 3 ? c.parentElement : c); if (i < 0 || (ds[i] > near + h * 2.5 && up(boxes[i], y) > Math.min(...boxes.map((r) => up(r, y))) + 3)) bad++;
   } return { n, bad, share: Math.round(1000 * bad / n) / 10 };
 });
-/** The selection's end moved as Android moves a handle: from `y0` to `y1` and held there, with a finger's tremble. */
-const drag = (p, y0, y1) => p.evaluate(async ([y0, y1]) => {
+/** The selection's end moved as Android moves a handle: from `y0` to `y1` — there for `still` ms not moved at all — and held there,
+ *  with a finger's tremble. */
+const drag = (p, y0, y1, still = 0) => p.evaluate(async ([y0, y1, still]) => {
   const sc = document.querySelector('.pdf-scroll') ?? document.querySelector('.reader-scroll'), rest = (ms) => new Promise((r) => setTimeout(r, ms)), box = sc.getBoundingClientRect(); y1 = Math.max(box.top + 24, Math.min(box.bottom - 50, y1));
-  const put = (y, first) => { const c = document.caretPositionFromPoint(200, y); if (!c || !sc.contains(c.offsetNode)) return; if (first) getSelection().setBaseAndExtent(c.offsetNode, c.offset, c.offsetNode, Math.max(0, c.offset - 2)); else getSelection().extend(c.offsetNode, c.offset); };
-  put(y0, true); await rest(900); const a = sc.scrollTop; for (let i = 1; i <= 12; i++) { put(y0 + (y1 - y0) * i / 12); await rest(30); }
-  for (let i = 0; i < 24; i++) { put(y1 + i % 2); await rest(50); } const b = sc.scrollTop; await rest(1200); const c = sc.scrollTop; await rest(500); return { moved: Math.round(b - a), after: Math.round(c - b), still: Math.round(sc.scrollTop - c) };
-}, [y0, y1]);
+  const put = (y, first, x = 200) => { const c = document.caretPositionFromPoint(x, y); if (!c || !sc.contains(c.offsetNode)) return; if (first) getSelection().setBaseAndExtent(c.offsetNode, c.offset, c.offsetNode, Math.max(0, c.offset - 2)); else getSelection().extend(c.offsetNode, c.offset); };
+  put(y0, true); await rest(900); let a = sc.scrollTop; for (let i = 1; i <= 12; i++) { put(y0 + (y1 - y0) * i / 12); await rest(30); }
+  if (still) { await rest(still); a = sc.scrollTop; }
+  for (let i = 0; i < 24; i++) { put(y1 + i % 2, false, still ? 200 + i % 2 * 9 : 200); await rest(50); } const b = sc.scrollTop; await rest(1200); const c = sc.scrollTop; await rest(500); return { moved: Math.round(b - a), after: Math.round(c - b), still: Math.round(sc.scrollTop - c) };
+}, [y0, y1, still]);
 /** A word picked `d` px from the foot of what scrolls (`d` < 0: from its top), and the end taken along that same line, then held. */
 const slide = (p, d) => p.evaluate(async (d) => {
   const sc = document.querySelector('.pdf-scroll') ?? document.querySelector('.reader-scroll'), rest = (ms) => new Promise((r) => setTimeout(r, ms)), box = sc.getBoundingClientRect(), s = getSelection();
@@ -131,6 +133,7 @@ const painted = async (p) => { await uncovered(p); return uncovered(p, '.pdf-sel
   const b1 = await bars(); await p.finger(...spot.foot); await wait(p, 500); ok('PDF: a tap that lets the selection go does only that', (await said(p)) === '' && (await bars()) === b1, [await said(p), b1, await bars()]);
   const w0 = await width(); await p.finger(...spot.foot); await p.finger(...spot.foot); await wait(p, 800); ok('PDF: a double tap on the blank zooms', (await width()) > w0 * 1.3, [w0, await width()]); await p.finger(...spot.foot); await p.finger(...spot.foot); await wait(p, 800);
   r = await drag(p, 400, 900); ok(`PDF: the selection's end at the foot of the screen scrolls it (${r.moved} px), and stops with it`, r.moved > 150 && r.after < 260 && !r.still, r);
+  await p.evaluate(() => { getSelection().removeAllRanges(); window.__krPdfViewer.goTo(5); }); await wait(p, 1200); r = await drag(p, 400, 900, 1000); ok(`PDF: a finger at rest there a second, then moved again, scrolls on (${r.moved} px)`, r.moved > 80, r);
   await p.evaluate(() => { document.querySelector('.pdf-scroll').scrollTop -= 300; }); await wait(p, 900); r = await slide(p, -50); ok('PDF: moved along a line near the edge it scrolls nothing', !!r && !r.moved && r.letters > 5 && r.letters < 90, r);
   await p.evaluate(() => { const v = window.__krPdfViewer; getSelection().removeAllRanges(); v.goTo(5, 0.7); }); await p.waitForFunction(() => [5, 6].every((n) => window.__krPdfViewer.shown.get(n)?.text === 'done'), null, { timeout: 30000 }); await wait(p, 600);
   await p.evaluate(() => { const at = (n) => window.__krPdfViewer.pageElement(n).querySelector('.textLayer').children, a = at(5), b = at(6), z = b[Math.min(4, b.length - 6)].firstChild; getSelection().setBaseAndExtent(a[a.length - 6].firstChild, 0, z, z.data.trimEnd().length); }); await wait(p, 900);
@@ -216,6 +219,20 @@ const painted = async (p) => { await uncovered(p); return uncovered(p, '.pdf-sel
   const js = require('esbuild').buildSync({ stdin: { contents: "export { sentences } from './src/ui/selectgrow'", resolveDir: APP, loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent', loader: { '.css': 'text' } }).outputFiles[0].text;
   const m = { exports: {} }; new Function('module', 'exports', 'require', js)(m, m.exports, require); const cut = (t, l) => { const c = m.exports.sentences(t, l); return c.map((a, i) => t.slice(a, c[i + 1]).trim()); };
   for (const [l, parts] of [['en', ['Mr. Smith met Dr. J. R. Watson at St. Pancras.', '“What?” he said.', '“I never did!”', 'See Fig. 3 and pp. 12 for more.', 'It cost, e.g. five pounds.', '1. The first.']], ['ar', ['ذهب د. أحمد إلى السوق.', '«هل جئت؟» قال الرجل.', '«نعم.»', 'قال علي: «لا.»', 'ثم عاد؟', 'وسكت.']], ['ja', ['彼は言った。', '「行こう。」と彼女は答えた。', 'それから？']], ['fr', ['M. Dupont est venu.', '« Quoi ? » dit-il.', 'Rien.']], ['en', ['— Did you come?', '— Yes, I came – late.', '—And why?']], ['ar', ['— هل أتيت؟', '— نعم، أتيت.', '— ولماذا؟']]]) { const got = cut(parts.join(l === 'ja' ? '' : ' '), l); ok(`sentences (${l})`, JSON.stringify(got) === JSON.stringify(parts), got); }
+
+  /* ---------- whose the blank of a page is ---------- */
+  const share = require('esbuild').buildSync({ stdin: { contents: "export { reach } from './src/pdfreach'", resolveDir: APP, loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent' }).outputFiles[0].text; const h = { exports: {} }; new Function('module', 'exports', 'require', share)(h, h.exports, require);
+  /** Of lines given as [name, left, top, right], ten high, on a page of 600 × 800: the one that has the point. */
+  const whose = (lines, x, y) => { const cells = h.exports.reach(lines.map(([, l, t, r], i) => ({ l, t, r, b: t + 10, block: i, line: i })), { l: 0, t: 0, r: 600, b: 800 }); return lines.filter((_, i) => { const c = cells[i].cell; return x > c.l && x < c.r && y > c.t && y < c.b; }).map((q) => q[0]).join(); };
+  const full = (name, l, r, t, n) => Array.from({ length: n }, (_, i) => [name + (i + 1), l, t + i * 12, r]);
+  let lines3 = [...full('text', 50, 550, 100, 5), ['short', 50, 160, 150], ['stars', 280, 172, 320], ...full('next', 50, 550, 196, 5)]; r = [whose(lines3, 300, 164), whose(lines3, 540, 164), whose(lines3, 60, 178)];
+  ok('PDF: the blank beside a paragraph\'s short last line is that line\'s, though stars stand in the middle under it', r.join() === 'short,short,stars', r);
+  lines3 = [['title', 100, 40, 500], ...full('left', 50, 290, 100, 50), ...full('right', 310, 550, 100, 20), ['number', 296, 760, 302]]; r = [whose(lines3, 200, 344), whose(lines3, 430, 380), whose(lines3, 430, 600), whose(lines3, 400, 790)];
+  ok('PDF: the blank under a column that ends early is that column\'s, though the page\'s number stands between the two', r.join() === 'left21,right20,right20,number', r);
+  lines3 = [...full('list', 440, 540, 100, 3), ...full('a', 480, 520, 160, 4), ...full('b', 250, 290, 160, 4), ...full('c', 60, 100, 160, 4)]; r = [whose(lines3, 270, 116), whose(lines3, 80, 116), whose(lines3, 170, 176), whose(lines3, 180, 176)];
+  ok('PDF: the blank beside a list\'s short lines is theirs, not the table\'s under them', r.join() === 'list2,list2,c2,b2', r);
+  lines3 = [...full('head', 50, 550, 60, 1), ['name', 50, 106, 100], ['cell1', 200, 100, 300], ['cell2', 200, 112, 280], ['name2', 50, 136, 100], ['cell3', 200, 136, 300], ...full('foot', 50, 550, 180, 3)]; r = [whose(lines3, 140, 104), whose(lines3, 60, 118), whose(lines3, 170, 104), whose(lines3, 170, 118), whose(lines3, 400, 118)];
+  ok('PDF: a cell of one line stands beside both lines of the next', r.join() === 'name,name,cell1,cell2,cell2', r);
 
   /* ---------- a page as long as a thousand lines ---------- */
   const lay = require('esbuild').buildSync({ stdin: { contents: "export { planTextLayer } from './src/pdflayer'", resolveDir: APP, loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent', external: ['pdfjs-dist'], loader: { '.css': 'text', '.wasm': 'empty' } }).outputFiles[0].text; const g = { exports: {} }; new Function('module', 'exports', 'require', lay)(g, g.exports, require);

@@ -20,8 +20,10 @@ const around = (bs: Box[]): Box => bs.reduce((a, b) => ({ l: Math.min(a.l, b.l),
 const middle = (xs: number[]): number => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 
 /** `page` shared out among lines of words standing on it: cut in two half-way across a band of white that runs right through
- *  it, and each part again. A gutter first (a point beside a column goes to the nearer one), else the white between two
- *  lines: where that leaves a gutter free in one of the parts — under a title, over a table —, or the widest. */
+ *  it, and each part again. A gutter first (a point beside a column goes to the nearer one): it has lines side by side —
+ *  beside a paragraph's short last line there is none, though a heading in the middle of the page follows it. Else the white
+ *  between two lines: where that leaves a gutter to the most lines side by side — under a title, over a table, over the
+ *  page's number between two columns —, or the widest. */
 function shareOut(boxes: Box[], page: Box): Box[] {
   const out: Box[] = new Array(boxes.length);
   const whites = (at: number[], across: boolean): [number, number][] => {
@@ -31,21 +33,43 @@ function shareOut(boxes: Box[], page: Box): Box[] {
     return gaps;
   };
   const widest = (gaps: [number, number][]) => gaps.reduce<[number, number] | null>((a, g) => (!a || g[1] - g[0] > a[1] - a[0] ? g : a), null);
+  const high = middle(boxes.map((b) => Math.min(b.r - b.l, (b.b - b.t) * 2)));
+  // The gutter of most worth: what it is worth is the lines side by side at it, less where it is thinner than a line is high.
+  // (Side by side: at one height, or half a line lower, as a table's cell of one line beside one of two — the boxes are half
+  // as high as their lines. `free`: all the gutters' width together.)
+  const gutter = (at: number[]): { g: [number, number]; worth: number; free: number; of: number } | null => {
+    const gaps = whites(at, true); if (!gaps.length) return null;
+    const down = at.map((i) => { const b = boxes[i], more = (b.b - b.t) * 0.4; return { t: b.t - more, b: b.b + more, r: b.r }; }).sort((a, b) => a.t - b.t);
+    let best: [number, number] = gaps[0], most = 0, free = 0;
+    for (const g of gaps) {
+      let lines = 0, n = 0, sides = 0, end = -Infinity;
+      for (const b of down) { if (b.t >= end) { if (sides === 3) lines += n; n = sides = 0; } n++; sides |= b.r <= g[0] ? 1 : 2; end = Math.max(end, b.b); }
+      if (sides === 3) lines += n;
+      if (!lines) continue;
+      const wide = g[1] - g[0], worth = lines * Math.min(1, wide / high); free += wide;
+      if (worth > most || (worth === most && wide > best[1] - best[0])) { most = worth; best = g; }
+    }
+    return most ? { g: best, worth: most, free, of: at.length } : null;
+  };
   const cut = (at: number[], cell: Box): void => {
     if (at.length < 2) { for (const i of at) out[i] = cell; return; }
-    const across = widest(whites(at, true)), rows = whites(at, false);
+    const across = gutter(at), rows = whites(at, false);
     const under = (g: [number, number]) => { const m = (g[0] + g[1]) / 2; return [at.filter((i) => boxes[i].b <= m), at.filter((i) => boxes[i].b > m)]; };
-    let g = across;
+    let g = across?.g, best = across;
+    // (For as many lines, where the gutters are wider: a list's short lines over a table are not of it. Else the larger part.)
+    if (at.length <= 150) for (const r of rows) for (const part of under(r)) {
+      const w = gutter(part); if (!w) continue;
+      if (!best || (w.worth !== best.worth ? w.worth > best.worth : w.free > best.free + high || (w.free > best.free - high && w.of > best.of))) { best = w; g = r; }
+    }
     if (!g && rows.length) {
       // (Of whites as wide as the widest, the one in the middle: a long page's lines, set alike, came off one by one from its top,
       // thousands deep.)
       const wide = widest(rows)!, like = rows.filter((r) => r[1] - r[0] > (wide[1] - wide[0]) * 0.95);
-      let best = 0; g = like[like.length >> 1];
-      if (at.length <= 150) for (const r of rows) { const free = Math.max(...under(r).map((part) => { const w = widest(whites(part, true)); return w ? w[1] - w[0] : 0; })); if (free > best) { best = free; g = r; } }
+      g = like[like.length >> 1];
     }
     if (!g) { parted(at, cell); return; }
     const m = (g[0] + g[1]) / 2;
-    if (across) { cut(at.filter((i) => boxes[i].r <= m), { ...cell, r: m }); cut(at.filter((i) => boxes[i].r > m), { ...cell, l: m }); }
+    if (g === across?.g) { cut(at.filter((i) => boxes[i].r <= m), { ...cell, r: m }); cut(at.filter((i) => boxes[i].r > m), { ...cell, l: m }); }
     else { const [above, below] = under(g); cut(above, { ...cell, b: m }); cut(below, { ...cell, t: m }); }
   };
   // (Boxes that no band of white parts, one over another's edge: two by two, on the side where they are farthest apart.)
