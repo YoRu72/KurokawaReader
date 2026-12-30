@@ -123,7 +123,9 @@ export function fixLoneBrackets<T extends { text: string; l: number; r: number; 
   const depth = new Map<string, number>();
   // (Only letters and digits tell: a bracket clings to punctuation either way — «».»، .)
   const word = (p: T | undefined) => !!p && /[\p{L}\p{N}]/u.test(p.text);
+  let shut = -1; // the bracket that closes an empty pair, settled with the one that opens it
   for (let i = 0; i < seq.length; i++) {
+    if (i === shut) continue;
     // (Most pieces hold no bracket at all: nothing to settle, nothing to count.)
     if (!BRACKET_CHAR.test(seq[i].text)) continue;
     const t0 = seq[i].text.trim();
@@ -144,6 +146,13 @@ export function fixLoneBrackets<T extends { text: string; l: number; r: number; 
     const gap = (x: T | undefined, after: boolean) => (!x ? Infinity : rtl ? (after ? p.l - x.r : x.l - p.r) : (after ? x.l - p.r : p.l - x.r));
     const gPrev = gap(prev, false), gNext = gap(next, true);
     const d = depth.get(pair[0]) ?? 0;
+    // (An empty pair — «[ ] Yes», a box to tick — holds no words to tell by: the two go together, the first opening. Left to right their own
+    // names say so; right to left, where neither clings to a word.)
+    let j = i + 1; while (j < seq.length && !seq[j].text.trim()) j++;
+    const o = seq[j]?.text.trim(), clings = (x: T, y: T | undefined, after: boolean) => !!y && (rtl === after ? x.l - y.r : y.l - x.r) < p.h * 0.15;
+    if (t0 === t && o && o !== t && BRACKETS[o]?.[0] === pair[0] && (rtl ? d === 0 && !clings(p, prev, false) && !clings(seq[j], next, true) : t === pair[0])) {
+      out[i] = seq[i].text.replace(t, pair[0]); out[j] = seq[j].text.replace(o, pair[1]); shut = j; continue;
+    }
     const open = Math.abs(gPrev - gNext) > p.h * 0.15 ? gNext < gPrev : d === 0;
     depth.set(pair[0], Math.max(0, d + (open ? 1 : -1)));
     out[i] = seq[i].text.replace(t, pair[open ? 0 : 1]);

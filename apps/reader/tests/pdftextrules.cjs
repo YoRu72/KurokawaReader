@@ -7,6 +7,11 @@ const P = load('src/pdftext.ts'), V = load('src/pdfvertical.ts');
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c ? '' : '  ' + JSON.stringify(x))); if (!c) fails++; };
 ok('a bracket alone is left as its place made it', P.balanceBrackets('(') === '(' && P.balanceBrackets(')') === ')');
 ok('a word ending with an opening bracket is turned round', P.balanceBrackets('اللغة(') === 'اللغة)');
+// (Pieces in reading order, each four points wide and as far from the next, save where told: a dot clings to what is before it.)
+const spread = (words, rtl) => { let x = 0; return words.split(' ').flatMap((w) => [...w.matchAll(/[()[\]]|[^()[\]]+/g)].map((m, i, all) => { const a = x, b = x + 4; x = b + (i < all.length - 1 ? 0 : 4); return rtl ? { text: m[0], l: 500 - b, r: 500 - a, h: 12 } : { text: m[0], l: a, r: b, h: 12 }; })); }, turned = (words, rtl) => P.fixLoneBrackets(spread(words, rtl), rtl).join(' ');
+ok('empty boxes to tick keep their brackets', turned('[ ] Yes [ ] No', false) === '[ ] Yes [ ] No' && turned('see run() now', false) === 'see run ( ) now', [turned('[ ] Yes [ ] No', false), turned('see run() now', false)]);
+ok('on a right-to-left line too, whichever way the file names them', turned('[ ] نعم [ ] لا', true) === '[ ] نعم [ ] لا' && turned('] [ نعم ] [ لا', true) === '[ ] نعم [ ] لا', [turned('[ ] نعم [ ] لا', true), turned('] [ نعم ] [ لا', true)]);
+ok('brackets round words are told by their words as before', turned(')أ( )ب(', true) === '( أ ) ( ب )' && turned('١( )أ(', true) === '١ ) ( أ )', [turned(')أ( )ب(', true), turned('١( )أ(', true)]);
 // Pieces in reading order (right to left): "٦" then "/" then "١٩٧", the number standing left to right.
 const seq = [{ text: 'الأعيان', l: 194, r: 218, h: 11 }, { text: '٦', l: 183.77, r: 188.7, h: 11 }, { text: '/', l: 180.89, r: 183.88, h: 11 }, { text: '١٩٧', l: 168.5, r: 181.07, h: 11 }, { text: 'ص', l: 150, r: 160, h: 11 }];
 const out = P.numberRunsForward(seq);
