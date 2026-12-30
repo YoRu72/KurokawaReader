@@ -25,7 +25,7 @@ export function edgeScroll(scope: HTMLElement): { changed(ours?: boolean): void;
   return {
     stop,
     changed(ours) {
-      const sel = document.getSelection(), now = performance.now(), begins = now - last > 700, before = was;
+      const sel = document.getSelection(), now = performance.now(), quiet = now - last, begins = quiet > 700, before = was;
       if (!sel?.rangeCount || sel.isCollapsed || !scroll.contains(sel.focusNode)) { last = now; stop(); return; }
       was = sel.getRangeAt(0).cloneRange(); if (ours) { speed = 0; return; }
       last = now; scroll = scope.querySelector<HTMLElement>('.pdf-scroll') ?? scope;
@@ -33,8 +33,8 @@ export function edgeScroll(scope: HTMLElement): { changed(ours?: boolean): void;
       const lineOf = (r: Range) => { const e = r.cloneRange(); e.collapse(start); const b = e.getBoundingClientRect(); return { y: (b.top + b.bottom) / 2 + scroll.scrollTop, h: b.height }; };
       const to = lineOf(was); if (!to.h) return;
       // (A drag begins from the line this end stood on: its first change may be to the next. A word picked begins on its own; one
-      // change alone is no drag.)
-      if (begins) { const from = before && !before.compareBoundaryPoints(start ? Range.END_TO_END : Range.START_TO_START, was) ? lineOf(before) : to; line = from.h ? from : to; way = 0; }
+      // change alone is no drag. A finger resting a second at the edge is still in the same drag.)
+      if (quiet > 1500 || !before) { const from = before && !before.compareBoundaryPoints(start ? Range.END_TO_END : Range.START_TO_START, was) ? lineOf(before) : to; line = from.h ? from : to; way = 0; }
       if (Math.abs(to.y - line.y) > Math.max(to.h, line.h) * 0.6) { way = Math.sign(to.y - line.y); line = to; }
       // Only an end that went towards the edge scrolls: not one moved along its line, however near the edge the line is, nor one
       // on its way back.
