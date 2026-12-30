@@ -1220,7 +1220,7 @@ export const zh: Partial<Strings> = {
   fontMincho: '宋体', fontGothic: '黑体',
   openAsText: '文本', openAsPics: '图片', openAsAudio: '音频', openAsNone: '不添加',
   openAsInside: '添加其中的内容：{n}', openAsScan: '作为页面扫描', openAsPicture: '打开图片', kindOld: '这是旧版 {app} 文件，或是有密码保护的文件。请另存为不带密码的 {as} 文件，再添加新文件。',
-  kindNot: '无法打开 {kind} 文件。', kindUnknown: '无法打开这种文件。', fileEmpty: '文件是空的。', zipNothing: '此压缩包中没有图书，也没有图片。',
+  kindNot: '无法打开 {kind} 文件。', kindUnknown: '无法打开这种文件。', fileEmpty: '文件是空的。', zipNothing: '此压缩包中没有图书，也没有图片。', backupAlone: '这是 KurokawaReader 的备份文件。要恢复，请单独打开它。',
   fileGone: '文件已不在原位置。', openAgain: '另一个应用已不再允许读取此文件，请从那里重新打开。', hadAlready: '书库中已有：{n}', findFile: '选择文件',
   otherKind: '此文件与“{title}”原来的文件类型不同。', otherFile: '此文件与“{title}”原来的文件大小不同，笔记的位置可能会有偏差。', useIt: '使用此文件', dontKeep: '不保留',
   dropLater: '关闭后会从书库中移除。', sharedWords: '分享的文本',

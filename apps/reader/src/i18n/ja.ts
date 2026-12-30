@@ -1220,7 +1220,7 @@ export const ja: Partial<Strings> = {
   fontMincho: '明朝体', fontGothic: 'ゴシック体',
   openAsText: 'テキスト', openAsPics: '画像', openAsAudio: '音声', openAsNone: '追加しない',
   openAsInside: '中身を追加: {n}', openAsScan: 'ページとしてスキャン', openAsPicture: '画像を開く', kindOld: 'これは古い {app} ファイルか、パスワードで保護されたファイルです。パスワードなしの {as} で保存し直してから追加してください。',
-  kindNot: '{kind} ファイルは開けません。', kindUnknown: 'この種類のファイルは開けません。', fileEmpty: 'ファイルが空です。', zipNothing: 'このアーカイブに本も画像もありません。',
+  kindNot: '{kind} ファイルは開けません。', kindUnknown: 'この種類のファイルは開けません。', fileEmpty: 'ファイルが空です。', zipNothing: 'このアーカイブに本も画像もありません。', backupAlone: 'これは KurokawaReader のバックアップです。復元するには、このファイルだけを開いてください。',
   fileGone: 'ファイルが元の場所にありません。', openAgain: '元のアプリがこのファイルの読み取りを許可しなくなりました。元のアプリからもう一度開いてください。', hadAlready: 'すでにライブラリにあります: {n}', findFile: 'ファイルを選ぶ',
   otherKind: '「{title}」のファイルとは種類が違います。', otherFile: 'このファイルは「{title}」のファイルとサイズが違うため、メモの位置がずれることがあります。', useIt: 'このファイルを使う', dontKeep: '残さない',
   dropLater: '閉じるとライブラリから外れます。', sharedWords: '共有されたテキスト',

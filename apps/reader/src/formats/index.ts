@@ -15,7 +15,7 @@ import { readAudioMeta } from './audio';
 import { shamelaHandler } from './shamela';
 import { webnovelHandler } from './webnovel';
 import { prewarmEpub } from './epub';
-import { binaryBytes, foreignWords, signatureOf } from './foreign';
+import { binaryBytes, foreignWords, pictureWords, signatureOf } from './foreign';
 import { fileFault } from '../filecheck';
 import { t } from '../i18n';
 import type { SourcedFile } from '../library';
@@ -61,7 +61,7 @@ export async function sniffFormat(file: Blob, fileName: string): Promise<Format>
   const sign = signatureOf(head);
   // (A name of a known kind is believed, but for what its first bytes plainly say otherwise: a zip under a PDF's or a
   // Kindle book's name, one of the kinds told by name in foreign.ts.)
-  if (known && !(zipped && (byName === 'pdf' || byName === 'mobi'))) return sign && /^(old|RTF|DjVu|CHM)$/.test(sign) ? 'unknown' : byName;
+  if (known && !(zipped && (byName === 'pdf' || byName === 'mobi'))) return sign && /^(old|RTF|DjVu|CHM|AMR|Windows Media)$/.test(sign) ? 'unknown' : byName;
   if (String.fromCharCode(...new Uint8Array(await file.slice(60, 68).arrayBuffer())) === 'BOOKMOBI') return 'mobi';
   if (ascii.startsWith('ID3') || ascii.startsWith('fLaC') || ascii.startsWith('OggS') || /^RIFF[^]{4}WAVE/.test(ascii) || (ascii.slice(4, 8) === 'ftyp' && /M4[AB]|mp4|isom/.test(ascii.slice(8, 12)))) return 'audio';
   // (Archives of pictures by their first bytes, whatever the name says: RAR, 7-Zip, a tar — told apart in src/comic/archives.ts.)
@@ -99,6 +99,7 @@ export async function formatOf(file: SourcedFile): Promise<Format> {
   const kind = await sniffFormat(file, file.name);
   if (kind === 'unknown') { if (said) return said; throw new Error(await foreignWords(file, file.name) ?? t('kindUnknown')); }
   if (!said && !/^(html|txt|md|csv)$/.test(kind) && await fileFault(file, file.name) === 'page') throw new Error(t('downloadGotPage'));
+  if (!said && kind === 'image' && detectFormat(file.name) === 'unknown' && !/svg/.test(file.type)) { const no = await pictureWords(file, file.name); if (no) throw new Error(no); }
   return kind;
 }
 

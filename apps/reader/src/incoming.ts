@@ -9,24 +9,30 @@ import { addFontFromFile } from './fonts';
 import { detectFormat } from './formats/detect';
 import { fileFault } from './filecheck';
 import { sniffFormat, zipKind } from './formats';
-import { foreignWords, squeezed } from './formats/foreign';
+import { foreignWords, pictureWords, squeezed } from './formats/foreign';
 import { closingWord, failedWord, fileThere, giveFile, knownBooks } from './relink';
 import { hideOpening, isPhoneApp, openFromOutside, readContentUri, showOpening, base64ToBlob, beforeAway } from './native';
 import { navigate, onRoute } from './router';
 import { getSettings } from './settings';
-import { countBooks, iso, localDigits, t, whyFailed } from './i18n';
+import { countBooks, iso, listSep, localDigits, t, whyFailed } from './i18n';
 import { h, hideToast, icon, openSheet, toast, type IconName } from './ui/dom';
 
 const FONT_EXT = /\.(ttf|otf|woff2?)$/i;
 /** Kinds that lie beside pictures or fonts without being what the archive is for («read me.txt»). */
 const BESIDE = /\.(txt|text|log|md|markdown|html?|xhtml|csv|tsv)$/i;
+/** …and those that are never it, whatever else there is. */
+const ABOUT = /(^|\/)(read[ _-]?me|licen[cs]e|copying|changelog)\.[a-z]+$/i;
 
 /** One file handed over, before it is read. `size`: 0 or less when it was not told; `link`: may be read again later. */
-export interface Hand { name: string; size: number; at?: string; link?: boolean; type?: string; read(): Promise<Blob> }
+/** … `here`: its bytes are in hand already. */
+export interface Hand { name: string; size: number; at?: string; link?: boolean; here?: boolean; type?: string; read(): Promise<Blob> }
 type Tally = { added: number; had: number; failed: string[]; fonts: number };
 const none = (): Tally => ({ added: 0, had: 0, failed: [], fonts: 0 });
 
 /* ---------- fonts, a backup, an archive ---------- */
+const BACKUP = 'kurokawa-backup.json';
+/** A KurokawaReader backup without its books (JSON). */
+const jsonBackup = async (f: File, name = f.name): Promise<boolean> => /\.json$/i.test(name) && (await f.slice(0, 200).text()).includes('KurokawaReader');
 async function addFonts(files: File[], into?: Tally): Promise<void> {
   let n = 0; const failed: string[] = [];
   for (const f of files) { try { await addFontFromFile(f); n++; } catch (err) { failed.push(failedWord(f.name, err)); } }
@@ -47,16 +53,28 @@ async function insideZip(file: Blob): Promise<Inside | null> {
   const names = Object.values(zip.files).filter((e) => !e.dir && !/(^|\/)(__MACOSX\/|\._|\.)/.test(e.name)).map((e) => e.name);
   const of = (n: string) => detectFormat(n);
   const fonts = names.filter((n) => FONT_EXT.test(n)); const pics = names.some((n) => of(n) === 'image');
-  const books = names.filter((n) => { const k = of(n); return k !== 'unknown' && k !== 'image' && !(BESIDE.test(n) && (pics || fonts.length)); });
+  let books = names.filter((n) => { const k = of(n); return k !== 'unknown' && k !== 'image' && !(BESIDE.test(n) && (pics || fonts.length)); });
+  const real = books.filter((n) => !(BESIDE.test(n) && ABOUT.test(n))); if (real.length) books = real;
   return { zip, names, fonts, books, pics, kind: zipKind(names) };
 }
-async function takeOut(z: Inside, name: string): Promise<File> { return new File([await z.zip.files[name].async('blob')], name.split('/').pop()!); }
-/** The books in a zip that holds books and no pictures of its own (a series sent as one file); null for anything else. */
-export async function booksInZip(file: File): Promise<File[] | null> {
-  if (!/\.zip$/i.test(file.name)) return null;
-  const z = await insideZip(file); if (!z || z.pics || !z.books.length || (z.kind && z.kind !== 'cbz')) return null;
-  const out: File[] = []; for (const n of z.books) out.push(await takeOut(z, n)); return out;
+async function takeOut(z: Inside, name: string): Promise<File> {
+  return new File([await z.zip.files[name].async('blob').catch(() => { throw new Error(t('fileDamaged')); })], name.split('/').pop()!);
 }
+/** A file picked, looked into: the books in a zip that holds books and no pictures of its own (a series sent as one
+ *  file) — `ask`: with texts or pages among them, perhaps a project or a saved site, not taken without a question —; those
+ *  that cannot be taken out told in `failed`; or a backup; null for anything else. */
+export async function booksInZip(file: File, failed: string[]): Promise<{ books: File[]; ask: boolean } | 'backup' | null> {
+  if (await jsonBackup(file)) return 'backup';
+  if (!/\.zip$/i.test(file.name)) return null;
+  const z = await insideZip(file); if (!z) return null;
+  if (z.zip.file(BACKUP)) return 'backup';
+  if (z.pics || !z.books.length || (z.kind && z.kind !== 'cbz')) return null;
+  const books: File[] = [];
+  for (const n of z.books) { try { books.push(await takeOut(z, n)); } catch (err) { failed.push(failedWord(n.split('/').pop()!, err)); } }
+  return { books, ask: books.length > 1 && books.some((f) => BESIDE.test(f.name)) };
+}
+/** Asked before the texts and pages of picked zips are added. */
+export function askInside(zips: string[], n: number, run: () => unknown): void { ask(zips.join(listSep()), [['books', t('openAsInside', { n: countBooks(n) }), run]]); }
 
 const named = (file: SourcedFile, ext: string): SourcedFile => {
   const f = new File([file], file.name.replace(/\.(zip|bin)$/i, '') + ext, { type: '' }) as SourcedFile;
@@ -83,13 +101,15 @@ async function take(file: SourcedFile, type: string, into?: Tally): Promise<void
   const fail = (err: unknown): void => { const w = failedWord(name, err); if (into) into.failed.push(w); else toast(w, 'error', 5000); };
   if (FONT_EXT.test(name)) { await addFonts([file], into); return; }
   // A KurokawaReader backup (JSON, or a ZIP carrying kurokawa-backup.json) restores wherever it was made.
-  if (!into && /\.json$/i.test(name) && (await file.slice(0, 200).text()).includes('KurokawaReader')) { restoreFromFile(file); return; }
+  // (Among several files: said, not added as a text or emptied into the library as loose books.)
+  const backup = (): void => { if (into) fail(new Error(t('backupAlone'))); else restoreFromFile(file); };
+  if (await jsonBackup(file, name)) { backup(); return; }
   if (!file.size) { fail(new Error(t('fileEmpty'))); return; }
   // An archive that is not a book by its name: looked into once.
   const loose = /\.(zip|bin)$/i.test(file.name);
   const z = loose ? await insideZip(file) : null;
   if (z) {
-    if (!into && z.zip.file('kurokawa-backup.json')) { restoreFromFile(file); return; }
+    if (z.zip.file(BACKUP)) { backup(); return; }
     if (z.kind && z.kind !== 'cbz' && z.kind !== 'unknown') { await add([named(file, z.kind === 'anki' ? '.apkg' : `.${z.kind}`)], into); return; }
     if (z.kind !== 'unknown') {
       const comic = () => add([named(file, '.cbz')], into);
@@ -114,9 +134,10 @@ async function take(file: SourcedFile, type: string, into?: Tally): Promise<void
   // (A zip whose directory does not open — protected —: the comic's own way.)
   if (loose && !z && kind === 'cbz') { await add([named(file, '.cbz')], into); return; }
   if (kind === 'unknown') {
-    const words = await foreignWords(file, name);
-    if (words) { fail(new Error(words)); return; }
     const said: Format | null = /^text\//.test(type) ? 'txt' : /^audio\//.test(type) ? 'audio' : /^image\//.test(type) ? 'image' : null;
+    // (Called a picture: whether this system can show it says more than its first bytes — a TIFF, a HEIC.)
+    const words = await (said === 'image' ? pictureWords : foreignWords)(file, name);
+    if (words) { fail(new Error(words)); return; }
     if (said || into) { file.krFormat = said ?? undefined; await add([file], into); return; }
     const as = (f: Format) => () => under(name, () => { file.krFormat = f; return add([file]); });
     const tar = await squeezed(file);
@@ -152,6 +173,8 @@ async function add(files: SourcedFile[], into?: Tally, say?: () => void): Promis
   return true;
 }
 
+/** Read at once, even from another app. */
+const SMALL = 1 << 20;
 /** The library's book that a handed file is, opened — its dead link mended with the file —; false when it has none. */
 async function open(hand: Hand, into?: Tally): Promise<SourcedFile | null> {
   const find = await knownBooks();
@@ -169,8 +192,12 @@ async function open(hand: Hand, into?: Tally): Promise<SourcedFile | null> {
   };
   const seen = { name: hand.name, size: hand.size, at: hand.at };
   let book = hand.name ? await find(seen) : undefined;
-  if (!book) { const f = await read(); if (f.size) book = await find({ ...seen, name: hand.name || f.name, size: f.size }, f); }
+  // (Known by its name and size: compared as well when that costs nothing — a corrected text may keep both.)
+  const f = !book ? await read() : hand.here || (hand.size > 0 && hand.size <= SMALL) ? await read().catch(() => null) : null;
+  if (f?.size) book = await find({ ...seen, name: hand.name || f.name, size: f.size }, f);
   if (!book) return read();
+  // (A linked file may have been written anew since it was last read.)
+  if (book.source) db.forgetLinked(book.source);
   if (!await fileThere(book)) { const f = await read(); await giveFile(book, f, f.krSource); }
   if (into) into.had++; else openFromOutside([book.id]);
   return null;
@@ -224,7 +251,7 @@ export async function openAddresses(urls: string[], type = ''): Promise<void> {
   if (hands.length > 1) void openSeveral(hands); else if (hands[0]) await one(hands[0]);
 }
 
-const handOf = (f: File): Hand => ({ name: f.name, size: f.size, type: f.type, read: async () => f });
+const handOf = (f: File): Hand => ({ name: f.name, size: f.size, type: f.type, here: true, read: async () => f });
 /** Files in hand: the web app's launch, files dropped on the window over any view. */
 export async function openFiles(files: File[]): Promise<void> {
   if (files.length > 1) await openSeveral(files.map(handOf)); else if (files[0]) await openIncoming(files[0]);
@@ -238,13 +265,15 @@ export async function openIncoming(file: File): Promise<void> {
 export interface Desk { name: string; data?: ArrayBuffer; error?: string; path?: string; more?: boolean }
 /** How long after a file another one still belongs with it (the system may start the program once for each). */
 const GATHER = 1200;
-let batch: { got: Desk[]; n: number; r: Tally; last: number; wake: () => void } | null = null;
+let batch: { got: Desk[]; n: number; r: Tally; last: number; more: boolean; wake: () => void } | null = null;
+let working: Promise<void> = Promise.resolve();
 /** One after another, whatever comes meanwhile: a file alone opens at once; when others came with it, they end in the
- *  library with one word. */
+ *  library with one word. One that comes later, while the first is still being read, opens after it. */
 export function openFromDesk(p: Desk): void {
-  if (batch) { batch.got.push(p); batch.n++; batch.last = Date.now(); batch.wake(); return; }
-  const b = batch = { got: [p], n: 1, r: none(), last: Date.now(), wake: () => undefined as void };
-  void (async () => {
+  const now = Date.now();
+  if (batch && (batch.more || now - batch.last < GATHER)) { batch.got.push(p); batch.n++; batch.last = now; batch.more = !!p.more; batch.wake(); return; }
+  const b = batch = { got: [p], n: 1, r: none(), last: now, more: !!p.more, wake: () => undefined as void };
+  working = working.then(async () => {
     let home = false;
     for (;;) {
       const x = b.got.shift();
@@ -253,7 +282,7 @@ export function openFromDesk(p: Desk): void {
         await new Promise<void>((res) => { const id = window.setTimeout(res, left); b.wake = () => { window.clearTimeout(id); res(); }; }); continue;
       }
       if (!home && (x.more || b.n > 1)) { home = true; navigate('/'); toast(t('importing', { n: countBooks(Math.max(2, b.n)) }), 'info', 120000); }
-      const hand: Hand = { name: x.name, size: x.data?.byteLength ?? 0, at: x.path, read: async () => new Blob([x.data ?? new ArrayBuffer(0)]) };
+      const hand: Hand = { name: x.name, size: x.data?.byteLength ?? 0, at: x.path, here: true, read: async () => new Blob([x.data ?? new ArrayBuffer(0)]) };
       try {
         if (!x.data) throw new Error(x.error ?? t('kindUnknown'));
         if (home) await one(hand, b.r); else {
@@ -262,9 +291,9 @@ export function openFromDesk(p: Desk): void {
         }
       } catch (err) { const w = failedWord(x.name, err); if (home) b.r.failed.push(w); else { b.r.failed.push(w); toast(w, 'error', 6000); } }
     }
-    batch = null;
+    if (batch === b) batch = null;
     if (home) closing(b.r);
-  })();
+  }).catch(() => undefined);
 }
 
 /* ---------- a book only looked at ---------- */
@@ -273,25 +302,25 @@ function onceShown(id: string, run: () => void): void {
   const go = () => { document.removeEventListener('kr:book-shown', go); if (location.hash === `#/read/${id}`) run(); };
   document.addEventListener('kr:book-shown', go);
 }
-/** The book not to be kept, once left for the library; one listener for every such book (src/router.ts keeps them). */
-let unwanted: string | null = null; let watching = false;
+/** The books not to be kept, once left for the library; one listener for them all (src/router.ts keeps them). */
+const unwanted = new Set<string>(); let watching = false;
 /** A new book opened from another app: said to be kept, with «Don't keep» — then its card goes when the book is closed,
  *  never the file it was opened from. */
 function justLook(id: string): void {
   toast(t('addedToLibrary'), 'info', { ms: 7000, action: { label: t('dontKeep'), run: () => {
-    unwanted = id; toast(t('dropLater'), 'info', 3500);
-    if (!watching) { watching = true; onRoute((r) => { if (r.name === 'library' && unwanted) { const x = unwanted; unwanted = null; beforeAway(letGo(x)); } }); }
+    unwanted.add(id); toast(t('dropLater'), 'info', 3500);
+    if (!watching) { watching = true; onRoute((r) => { if (r.name === 'library' && unwanted.size) { const ids = [...unwanted]; unwanted.clear(); beforeAway(letGo(ids)); } }); }
   } } });
 }
-async function letGo(id: string): Promise<void> {
+async function letGo(ids: string[]): Promise<void> {
   const { holdRemoval, commitHeld } = await import('./ui/deletebooks');
-  holdRemoval([id], removeBooks);
+  holdRemoval(ids, removeBooks);
   // (The reader writes its place as it closes: that first.)
   await new Promise((r) => window.setTimeout(r, 150)); await commitHeld();
 }
 
 /* ---------- a backup ---------- */
-function restoreFromFile(file: File): void {
+export function restoreFromFile(file: File): void {
   const sh = openSheet(t('restore'), t('close'));
   sh.body.style.fontFamily = 'var(--font-ui)';
   const status = h('p', { class: 'src' }, file.name);

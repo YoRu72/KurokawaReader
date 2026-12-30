@@ -1,7 +1,8 @@
 // «Which book of the library is this file?» — asked when a file comes from outside (another app, a computer's double
 // click, the web app's launch: src/incoming.ts) and when files are picked, dropped or scanned (addFiles below). A book
 // is known by the name and size it was handed over with; or, its copy downloaded again («book (1).pdf», «book -
-// Copy.pdf»), by the bare name, an equal size and equal first and last 64 KB. A known book whose linked file is gone is
+// Copy.pdf»), by the bare name, an equal size and equal first and last 64 KB — which a file already read must have too
+// when its name and size are a book's: a text corrected may keep both. A known book whose linked file is gone is
 // given the file in hand, notes and place kept. Not inside importFiles: its other callers change the book it returns.
 import { db, stampAfter, type Book, type FileSource } from './db';
 import { countBooks, iso, signed, t, whyFailed } from './i18n';
@@ -23,6 +24,8 @@ export function bareName(name: string): string {
 }
 
 const END = 65536;
+/** A linked file larger than this is not read only to be compared: its name and size are taken for it. */
+const BIG = 32 << 20;
 async function sameEnds(a: Blob, b: Blob): Promise<boolean> {
   if (a.size !== b.size) return false;
   for (const from of [0, Math.max(0, a.size - END)]) {
@@ -45,7 +48,7 @@ export async function fileThere(b: Book): Promise<boolean> {
   return !!(await db.getFile(b.id).catch(() => undefined));
 }
 
-/** The library as it is now, to be asked for the book a file is (`bytes`: the file read, for the second way of knowing). */
+/** The library as it is now, to be asked for the book a file is (`bytes`: the file, when it is read already: then compared). */
 export async function knownBooks(): Promise<(f: Known, bytes?: Blob) => Promise<Book | undefined>> {
   // (A book just deleted, held for «Undo», is not one to open or to keep a file out for.)
   const held = (await import('./ui/deletebooks')).heldBooks();
@@ -56,14 +59,17 @@ export async function knownBooks(): Promise<(f: Known, bytes?: Blob) => Promise<
     const here = f.at && all.find((b) => b.source && (b.source.path ?? b.source.uri) === f.at && (!f.name || b.fileName === f.name || b.arrived?.name === f.name || b.size === f.size));
     if (here) return here;
     if (!(f.size > 0)) return undefined;
-    const sure = all.find((b) => (b.fileName === f.name && b.size === f.size) || (b.arrived?.name === f.name && b.arrived.size === f.size));
-    if (sure || !bytes) return sure;
+    const named = all.filter((b) => (b.fileName === f.name && b.size === f.size) || (b.arrived?.name === f.name && b.arrived.size === f.size));
+    if (!bytes) return named[0];
     const bare = bareName(f.name);
-    for (const b of all) {
-      if (b.size !== f.size || bareName(b.fileName) !== bare) continue;
+    for (const b of [...named, ...all.filter((x) => !named.includes(x) && x.size === f.size && bareName(x.fileName) === bare)]) {
+      const sure = named.includes(b);
+      // (What the app keeps was made of the file — a comic out of a RAR, the one book of a ZIP —: nothing to compare.)
+      if (sure && (b.size !== f.size || (b.source && b.size > BIG))) return b;
+      if (b.source) db.forgetLinked(b.source);
       const own = await db.getFile(b.id).catch(() => undefined);
-      // (Its file gone: nothing to compare — taken for the same one when one of the two is the plain name.)
-      if (own ? await sameEnds(own, bytes) : [b.fileName, f.name].some((n) => n.toLowerCase() === bare)) return b;
+      // (Its file gone: nothing to compare either — taken for the same one when one of the two is the plain name.)
+      if (own ? await sameEnds(own, bytes) : sure || [b.fileName, f.name].some((n) => n.toLowerCase() === bare)) return b;
     }
     return undefined;
   };
@@ -88,16 +94,24 @@ export const failedWord = (name: string, err: unknown): string => t('importFaile
 export async function addFiles(files: SourcedFile[], o: { folder?: string | null; unread?: string[]; anyway?: boolean } = {}): Promise<void> {
   const adding = t('importing', { n: countBooks(files.length) });
   toast(adding, 'info', 60000);
-  const failed = [...o.unread ?? []]; const had: SourcedFile[] = []; let mended = 0; let fresh: SourcedFile[] = files;
-  if (!o.anyway) {
-    fresh = [];
-    const find = await knownBooks(); const { booksInZip } = await import('./incoming');
-    for (const f of files) {
-      const b = await find({ name: f.name, size: f.size, at: f.krSource?.path ?? f.krSource?.uri }, f).catch(() => undefined);
-      if (!b) { const inside = await booksInZip(f); if (inside) fresh.push(...inside); else fresh.push(f); }
-      else if (await fileThere(b)) had.push(f);
-      else { await giveFile(b, f, f.krSource); mended++; }
-    }
+  const failed = [...o.unread ?? []]; const had: SourcedFile[] = []; let mended = 0; const fresh: SourcedFile[] = [];
+  const find = o.anyway ? null : await knownBooks(); const { askInside, booksInZip, restoreFromFile } = await import('./incoming');
+  const there = async (f: SourcedFile): Promise<boolean> => {
+    const b = await find?.({ name: f.name, size: f.size, at: f.krSource?.path ?? f.krSource?.uri }, f).catch(() => undefined);
+    if (!b) return false;
+    if (await fileThere(b)) had.push(f); else { await giveFile(b, f, f.krSource); mended++; }
+    return true;
+  };
+  const texts: { from: string; files: File[] }[] = [];
+  for (const f of files) {
+    try {
+      if (await there(f)) continue;
+      const z = await booksInZip(f, failed);
+      if (!z) fresh.push(f);
+      else if (z === 'backup') { if (files.length > 1) failed.push(failedWord(f.name, new Error(t('backupAlone')))); else restoreFromFile(f); }
+      else if (z.ask) texts.push({ from: f.name, files: z.books });
+      else for (const x of z.books) if (!await there(x)) fresh.push(x);
+    } catch (err) { failed.push(failedWord(f.name, err)); }
   }
   let ok = 0; const filed: Promise<unknown>[] = [];
   await importFiles(fresh, (book, file, err) => {
@@ -109,6 +123,7 @@ export async function addFiles(files: SourcedFile[], o: { folder?: string | null
   // several files the closing word takes that off the screen, so it is said again there.)
   hideToast(adding);
   closingWord(ok, had.length + mended, failed, had.length ? () => void addFiles(had, { folder: o.folder, anyway: true }) : undefined);
+  if (texts.length) { const all = texts.flatMap((x) => x.files); askInside(texts.map((x) => x.from), all.length, () => addFiles(all, { folder: o.folder })); }
 }
 
 /** Android: files chosen in the system's picker, linked where the settings say so. undefined: no such picker here (the

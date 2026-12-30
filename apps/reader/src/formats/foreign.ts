@@ -36,6 +36,9 @@ export function signatureOf(b: Uint8Array): string | null {
   if (/^RIFF[^]{4}AVI /.test(s)) return 'AVI';
   if (/^[^]{4}ftypqt/.test(s)) return 'MOV';
   if (/^[^]{4}ftyp(hei|hev|mif1|msf1)/.test(s)) return 'HEIC';
+  if (s.startsWith('II*\0') || s.startsWith('MM\0*')) return 'TIFF';
+  if (s.startsWith('#!AMR')) return 'AMR';
+  if (s.startsWith('\x30\x26\xb2\x75\x8e\x66\xcf\x11')) return 'Windows Media';
   if (s.startsWith('\x7fELF') || (s.startsWith('MZ') && binaryBytes(b))) return 'EXE';
   if (s.startsWith('PK\x03\x04') || s.startsWith('PK\x05\x06')) return 'zip';
   return null;
@@ -45,6 +48,13 @@ export function signatureOf(b: Uint8Array): string | null {
 export async function squeezed(file: Blob): Promise<string | null> {
   const s = latin(new Uint8Array(await file.slice(0, 6).arrayBuffer()));
   return s.startsWith('\x1f\x8b') ? '.tar.gz' : s.startsWith('\xfd7zXZ\0') ? '.tar.xz' : /^BZh[1-9]/.test(s) ? '.tar.bz2' : null;
+}
+
+/** A file that only its type calls a picture: null when this system can show it (a TIFF, a HEIC: some do), else why not. */
+export async function pictureWords(file: Blob, name: string): Promise<string | null> {
+  try { (await createImageBitmap(file)).close(); return null; } catch { /* said below */ }
+  const ext = /\.([a-z0-9]{1,5})$/i.exec(name)?.[1];
+  return await foreignWords(file, name) ?? (ext ? t('kindNot', { kind: iso(ext.toUpperCase()) }) : t('kindUnknown'));
 }
 
 const OLD: Record<string, [string, string]> = { xls: ['Excel', 'xlsx'], xlt: ['Excel', 'xlsx'], ppt: ['PowerPoint', 'pptx'], pps: ['PowerPoint', 'pptx'], doc: ['Word', 'docx'], dot: ['Word', 'docx'], docx: ['Word', 'docx'] };

@@ -1220,7 +1220,7 @@ export const ko: Partial<Strings> = {
   fontMincho: '명조', fontGothic: '고딕',
   openAsText: '텍스트', openAsPics: '그림', openAsAudio: '오디오', openAsNone: '추가하지 않음',
   openAsInside: '안에 든 것 추가: {n}', openAsScan: '페이지로 스캔', openAsPicture: '그림 열기', kindOld: '오래된 {app} 파일이거나 암호로 잠긴 파일입니다. 암호 없이 {as} 형식으로 저장한 다음 그 파일을 추가하세요.',
-  kindNot: '{kind} 파일은 열 수 없습니다.', kindUnknown: '이 종류의 파일은 열 수 없습니다.', fileEmpty: '파일이 비어 있습니다.', zipNothing: '이 압축 파일에는 책도 그림도 없습니다.',
+  kindNot: '{kind} 파일은 열 수 없습니다.', kindUnknown: '이 종류의 파일은 열 수 없습니다.', fileEmpty: '파일이 비어 있습니다.', zipNothing: '이 압축 파일에는 책도 그림도 없습니다.', backupAlone: 'KurokawaReader 백업 파일입니다. 복원하려면 이 파일만 따로 여세요.',
   fileGone: '파일이 원래 위치에 없습니다.', openAgain: '다른 앱이 더 이상 이 파일을 읽도록 허용하지 않습니다. 그 앱에서 다시 여세요.', hadAlready: '이미 서재에 있음: {n}', findFile: '파일 선택',
   otherKind: '“{title}”의 파일과 종류가 다릅니다.', otherFile: '이 파일은 “{title}”의 파일과 크기가 달라 메모 위치가 어긋날 수 있습니다.', useIt: '이 파일 사용', dontKeep: '보관 안 함',
   dropLater: '닫으면 서재에서 제거됩니다.', sharedWords: '공유된 텍스트',

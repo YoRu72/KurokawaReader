@@ -2902,7 +2902,7 @@ export const en = {
   quoteAll: 'All', quoteLine: 'Line under it', quoteNames: 'Names', quoteOwnFont: 'Original', quoteReading: 'Reading font', quotePaidFont: 'A paid font, so it does not come with the app. Add its file to use it.', quoteFontLacks: '“{name}” is in My fonts now, but it has no letters for this quote.',
   openAsText: 'Text', openAsPics: 'Pictures', openAsAudio: 'Audio', openAsNone: 'Don’t add it',
   openAsInside: 'Add what is inside: {n}', openAsScan: 'Scan as pages', openAsPicture: 'Open the picture', kindOld: 'This is an old {app} file, or one locked with a password. Save it as {as} without a password, then add that file.',
-  kindNot: 'The app cannot open {kind} files.', kindUnknown: 'The app cannot open this kind of file.', fileEmpty: 'The file is empty.', zipNothing: 'This archive holds no books and no pictures.',
+  kindNot: 'The app cannot open {kind} files.', kindUnknown: 'The app cannot open this kind of file.', fileEmpty: 'The file is empty.', zipNothing: 'This archive holds no books and no pictures.', backupAlone: 'This is a backup of KurokawaReader. Open it alone to restore it.',
   fileGone: 'The file is no longer where it was.', openAgain: 'The other app no longer lets this file be read. Open it again from there.', hadAlready: 'Already in the library: {n}', findFile: 'Choose the file',
   otherKind: 'This is not the kind of file “{title}” had.', otherFile: 'This file is not the size “{title}” had, so its notes may not fall where they were.', useIt: 'Use this file', dontKeep: 'Don’t keep',
   dropLater: 'It leaves the library when you close it.', sharedWords: 'Shared text',
