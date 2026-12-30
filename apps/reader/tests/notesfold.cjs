@@ -29,7 +29,7 @@ let fails = 0; const ok = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); 
   const find = async (q) => { await p.fill('.ns-search', q); await p.waitForTimeout(350); return rows(); };
   await p.click('.notes-head'); await p.waitForTimeout(200); let l = await rows(); ok('not searching: the noted ones alone, as before', l.length === 1 && /راجع/.test(l[0].text));
   l = await find('lantern'); ok('a highlight with no note: found by its words, marked, with nothing to delete a note', l.length === 1 && l[0].marks.join() === 'lantern' && !l[0].del);
-  l = await find('سيبويه كتاب'); ok('the words of a note in another order: found, each marked', l.length === 1 && l[0].marks.includes('كتاب') && l[0].marks.includes('سيبويه'));
+  l = await find('سيبويه كتاب'); ok('the words of a note in another order: found, each marked', l.length === 1 && l[0].marks.join('|') === 'سيبويه|كتاب سيبويه');
   l = await find('سيبويه lantern'); ok('words that are in no one entry: none', l.length === 0);
   await p.fill('.ns-search', ''); await p.waitForTimeout(300); await p.evaluate(() => [...document.querySelectorAll('.notes-view .folder-chips .chip')].find((c) => c.textContent === 'Highlights')?.click()); await p.waitForTimeout(200);
   if (await p.$('.notes-book.folded')) await p.click('.notes-head'); l = await rows(); ok('the chip «Highlights»: with a note and without', l.length === 2);

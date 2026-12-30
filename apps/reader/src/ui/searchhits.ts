@@ -2,6 +2,7 @@
 // common word has thousands, and all of them at once held the page for a second —, and the bar over the page that goes
 // from one to the next with the panel shut.
 import { h, iconButton } from './dom';
+import { keepAboveAll } from './pill';
 import { t, localDigits } from '../i18n';
 
 const PAGE = 40;
@@ -31,17 +32,26 @@ export function hitRows(list: HTMLElement, root: Element, row: (i: number) => HT
   };
 }
 
-export interface HitBar { show(at: number, total: number, where: string): void; hide(): void; el(): HTMLElement | null }
+/** The bar stands low, above the reader's bars and the way back, where it hides neither the first line nor what is gone to:
+ *  a hit that lies there (a book's last lines) sends it to the top. `hit`: where the hit is on the screen. */
+export interface HitBar { show(at: number, total: number, where: string, hit?: () => DOMRect | undefined): void; hide(): void; el(): HTMLElement | null }
 export function hitBar(root: HTMLElement, o: { open(): void; step(by: 1 | -1): void; close(): void }): HitBar {
-  let el: HTMLElement | null = null; const hide = () => { el?.remove(); el = null; };
+  let el: HTMLElement | null = null, off: (() => void) | undefined, timers: number[] = [];
+  const hide = () => { timers.forEach((x) => window.clearTimeout(x)); off?.(); off = undefined; el?.remove(); el = null; };
   return {
-    show(at, total, where) {
-      if (!el) { el = h('div', { class: 'search-nav', role: 'toolbar', 'aria-label': t('searchInBook') }); root.appendChild(el); }
+    show(at, total, where, hit) {
+      if (!el) { el = h('div', { class: 'search-nav', role: 'toolbar', 'aria-label': t('searchInBook') }); root.appendChild(el); off = keepAboveAll(el); }
       // (Its buttons stay the same ones, so the focus stays on the arrow pressed.)
       const text = h('span', { class: 'search-nav-text', dir: 'auto' }, h('b', null, `${localDigits(at + 1)} / ${localDigits(total)}`), h('span', null, ' · ', h('bdi', null, where)));
       const old = el.querySelector('.search-nav-text');
       if (old) old.replaceWith(text);
       else el.append(iconButton('search', t('searchInBook'), o.open), text, iconButton('chevronUp', t('searchPrev'), () => o.step(-1)), iconButton('chevronDown', t('searchNext'), () => o.step(1)), iconButton('close', t('close'), () => { hide(); o.close(); }));
+      // (Once the page has come to the hit, and again when the bars and the way back stand where they will.)
+      timers.forEach((x) => window.clearTimeout(x));
+      if (hit) timers = [200, 600].map((ms) => window.setTimeout(() => {
+        const r = hit(); if (!el || !r) return; el.classList.remove('up');
+        const b = el.getBoundingClientRect(); el.classList.toggle('up', r.bottom > b.top - 4 && r.top < b.bottom + 4 && r.left < b.right && r.right > b.left);
+      }, ms));
     },
     hide, el: () => el,
   };

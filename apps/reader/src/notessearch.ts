@@ -63,6 +63,8 @@ export function marked(text: string, words: string | string[], mark: (s: string)
   const m = foldMap(text), at: [number, number][] = [];
   for (const w of list) for (let i = m.f.indexOf(w); i >= 0; i = m.f.indexOf(w, i + w.length)) at.push([m.from[i], m.to[i + w.length - 1]]);
   at.sort((a, b) => a[0] - b[0]);
+  // (Words side by side as they were typed: one mark over them.)
+  for (let i = at.length - 1; i > 0; i--) if (!text.slice(at[i - 1][1], at[i][0]).trim()) { at[i - 1][1] = Math.max(at[i - 1][1], at[i][1]); at.splice(i, 1); }
   const out: (string | Node)[] = []; let done = 0;
   for (const [a, b] of at) { if (a < done) continue; out.push(text.slice(done, a), mark(text.slice(a, b))); done = b; }
   out.push(text.slice(done)); return out;

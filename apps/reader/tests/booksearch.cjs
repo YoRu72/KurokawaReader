@@ -190,6 +190,13 @@ const select0 = (p, inPara, words) => p.evaluate(([inPara, words]) => {
       ok('the text laid out afresh meanwhile: the arrow still finds the next', m && m.inView && /^\d/.test(m.bar), m);
       await p.click('.search-nav button[data-icon="search"]'); await p.waitForSelector('.panel.open .hit.current'); ok('the search opened again from the bar: its words and the row gone to', (await p.inputValue('.panel.open input[type=search]')) === 'zebra'); }
     else for (const x of ['the last', 'the next', 'the way back', 'laid out afresh', 'opened again']) ok(x, false);
+    // the bar: never over the words gone to, nor over the first lines of the page
+    for (const [q, what] of [['Filler paragraph 3,', 'the first page'], ['Zebra 2.350', 'the very last line']]) {
+      await search(p, q); await p.evaluate(() => document.querySelector('.panel.open .hit button').click()); await p.waitForTimeout(300);
+      if (await p.$('.panel.open')) await p.click('.panel.open .panel-head > button[data-icon="close"]'); await p.waitForTimeout(1200); m = await seen();
+      const low = await p.evaluate(() => { const b = document.querySelector('.search-nav')?.getBoundingClientRect(); return !!b && b.top > innerHeight / 2; });
+      ok(`the bar leaves the words in sight: ${what}`, m && m.clear && m.inView && (low || /last/.test(what)), { m, low });
+    }
     await p.context().close();
   }
   ok('no page errors', !errors.length, errors);

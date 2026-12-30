@@ -44,7 +44,7 @@ function takeLaunchFiles(): void {
   });
 }
 
-/** The words in the field when a book found by them was opened: there again on the way back. */
+/** The words in the field when a book found by them was opened (not one brought in from elsewhere): there again on the way back. */
 let leftWords = '';
 
 export function libraryView(): HTMLElement {
@@ -1340,7 +1340,7 @@ export function libraryView(): HTMLElement {
   const me = { renderGrid: () => renderGrid(), refresh: () => refresh() }; shown = me;
   (root as HTMLElement & { dispose?: () => void }).dispose = () => {
     if (shown === me) shown = null;
-    gone = true; offPending?.(); offDownloads?.(); offAhead?.(); if (query && /^#\/(book|read)\//.test(location.hash)) leftWords = search.value; document.removeEventListener('keydown', onKeys); offSettings(); offBack(); clearTimeout(searchTimer); later.forEach((x) => clearTimeout(x)); gridMore?.disconnect(); offBusy(); window.removeEventListener('kr:books', booksChanged); clearTimeout(booksTimer);
+    gone = true; offPending?.(); offDownloads?.(); offAhead?.(); const open = books.find((b) => location.hash.endsWith(`/${b.id}`)); if (open && queryWords.length && queryWords.every((w) => keyOf(open).includes(w))) leftWords = search.value; document.removeEventListener('keydown', onKeys); offSettings(); offBack(); clearTimeout(searchTimer); later.forEach((x) => clearTimeout(x)); gridMore?.disconnect(); offBusy(); window.removeEventListener('kr:books', booksChanged); clearTimeout(booksTimer);
     document.removeEventListener('kr:command', onCommand); window.removeEventListener('kr:library', onAsk);
     for (const ev of ['dragend', 'drop', 'pointerup', 'touchend', 'touchcancel'] as const) document.removeEventListener(ev, endDrag);
   };

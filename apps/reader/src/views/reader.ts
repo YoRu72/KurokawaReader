@@ -2223,7 +2223,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const gone = (r: Range) => r.collapsed || !r.startContainer.isConnected;
     // (The text laid out afresh since — another font, a chapter fetched —: looked for again.)
     if (gone(s.hits[Math.min(i, s.hits.length - 1)].range)) { const { paint } = s; s = searchFlow(s.q); s.paint = paint; await s.done; if (s.off || !s.hits.length) return; i = Math.min(i, s.hits.length - 1); }
-    s.at = i; const hit = s.hits[i]; goToHit(hit.range, far); found.show(i, s.total, hit.label); s.paint?.();
+    s.at = i; const hit = s.hits[i]; goToHit(hit.range, far); found.show(i, s.total, hit.label, () => hit.range.getBoundingClientRect()); s.paint?.();
   }
   async function step(by: 1 | -1): Promise<void> {
     const s = sought; if (!s?.hits.length) return;
@@ -2242,7 +2242,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       const el = range.startContainer.parentElement?.closest(BLOCK_SELECTOR) as HTMLElement | null, bi = el ? Math.max(0, blockIndexOf(docs[0], el)) : 0;
       s.hits.splice(i, 0, { bookId: j.id, label: labelFor(docs[0], bi), pct: docs[0].allBlocks.length ? (bi / docs[0].allBlocks.length) * 100 : 0, match: j.match, before: j.before, after: j.after, range }); s.total++;
     }
-    s.at = i; markFound(s); found.show(i, s.total, s.hits[i].label); s.paint?.();
+    s.at = i; markFound(s); found.show(i, s.total, s.hits[i].label, () => range.getBoundingClientRect()); s.paint?.();
   }
   // The indexes are made ahead, in idle moments after the book is open, so the first search is as quick as
   // the next: the whole book is gone through once, a slice at a time.
@@ -3291,7 +3291,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   onDispose(() => { if (job) job.token.cancelled = true; });
   const found = hitBar(root, { open: () => openSearch(lastQ), step: (by) => showHit(hitAt + by), close: () => viewer.clearHits() });
   onDispose(() => found.hide());
-  const paintHit = () => { found.show(hitAt, lastHits.length, t('pageOf', { n: lastHits[hitAt].page, total: viewer.total })); job?.paint?.(); };
+  const paintHit = () => { found.show(hitAt, lastHits.length, t('pageOf', { n: lastHits[hitAt].page, total: viewer.total }), () => root.querySelector(`.pdf-page[data-page="${lastHits[hitAt]?.page}"] .textLayer .highlight`)?.getBoundingClientRect()); job?.paint?.(); };
   function showHit(i: number) {
     if (!lastHits.length) return; hitAt = (i + lastHits.length) % lastHits.length; const hit = lastHits[hitAt];
     void viewer.highlightOnPage(hit.page, lastQ, hit);
