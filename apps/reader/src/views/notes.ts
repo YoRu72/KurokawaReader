@@ -72,7 +72,7 @@ export function notesView(): HTMLElement {
   function bookSection(book: Book, vis: Set<string>, isOpen: boolean): HTMLElement {
     const cover = h('div', { class: 'cover' });
     const url = coverUrl(book);
-    if (url) cover.appendChild(h('img', { src: url, alt: '' }));
+    if (url) cover.appendChild(h('img', { loading: 'lazy', src: url, alt: '' }));
     const items = h('ul', { class: 'plain-list' });
     const go = (kind: 'bm' | 'hl' | 'pin', id: string) => { setJump({ bookId: book.id, kind, id }); navigate(`/read/${book.id}`); };
     const mk = (s: string) => marked(s, qf, mark);
