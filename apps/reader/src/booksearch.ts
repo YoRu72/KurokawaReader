@@ -6,6 +6,8 @@ import { db, type Book, type TextUnit } from './db';
 import { cmapsUrl } from './slim';
 import { normalizeForSearch, searchFormOf, wordsAround, type TocItem } from './formats/types';
 import { flowHandlerFor } from './formats';
+import { busyNow } from './busy';
+import { namesSearchForm } from './booktitles';
 import { compile, flat, type Place, type Way } from './textmatch';
 
 export type Unit = TextUnit;
@@ -21,12 +23,16 @@ export const searchable = (b: Book) => SEARCHABLE.includes(b.format);
 // (The books read most lately stay in memory, up to a budget of letters; the rest are read again from the
 // device's store when searched — a whole library's text in memory would sink a phone.)
 const memo = new Map<string, { key: string; units: Unit[] }>();
-const MEMO_CHARS = 24_000_000;
+const memoryGb = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+const MEMO_CHARS = memoryGb <= 4 ? 6_000_000 : 24_000_000;
+let letGo = 0;
 function remember(book: Book, units: Unit[]): void {
   const id = book.id;
   memo.delete(id); memo.set(id, { key: keyOf(book), units });
   let total = 0; for (const m of memo.values()) for (const x of m.units) total += x.text.length;
   for (const [k, m] of memo) { if (total <= MEMO_CHARS || k === id) break; memo.delete(k); for (const x of m.units) total -= x.text.length; }
+  // (Not asked for again for a while — the search is over, a book is being read —: let go of, a hundred megabytes of it.)
+  window.clearTimeout(letGo); letGo = window.setTimeout(() => memo.clear(), memoryGb <= 4 ? 60_000 : 300_000);
 }
 /** The text in memory — of the file as it is now: a book fetched piece by piece grows, and its text of before is let go. */
 const inMemory = (book: Book): Unit[] | null => { const m = memo.get(book.id); return m && m.key === keyOf(book) ? m.units : null; };
@@ -34,30 +40,49 @@ const inMemory = (book: Book): Unit[] | null => { const m = memo.get(book.id); r
 // in text kept from before. A PDF's pages have not changed since 4: 5 is ruby's readings left out of the others.)
 const keyOf = (b: Book) => `v${b.format === 'pdf' ? 4 : 5}:${b.size ?? 0}:${b.fileName ?? ''}`;
 
+// (Which books' text is kept, and of which file and version: one small record, so that telling a kept book from one to be
+// read does not read every text.)
+const LIST = '#kept';
+let kept: Promise<Map<string, string>> | null = null;
+const keptKeys = (): Promise<Map<string, string>> => (kept ??= db.getText(LIST).then((x) => new Map((x?.units ?? []).map((u) => [u.label, u.text]))));
+async function noteKept(book: Book): Promise<void> {
+  const m = await keptKeys(); if (m.get(book.id) === keyOf(book)) return;
+  m.set(book.id, keyOf(book));
+  await db.putText(LIST, { key: LIST, units: [...m].map(([label, text]) => ({ label, text })) });
+}
+
+/** `onPage`: told as a PDF's pages are read. `live`: asked between them — once false the reading stops, what was read of it
+ *  kept (partialPages). `aside`: read to be kept, not to be searched now — not held in memory. */
+type Reading = { onPage?: (n: number, total: number) => void; live?: () => boolean; aside?: boolean };
+// (A flowing book is read in one piece: a search begun again meanwhile waits for it, rather than reading it twice.)
+const flowing = new Map<string, Promise<Unit[]>>();
+
 /** A book's text units: from the device's store when read before, else read now (and stored). */
-export async function unitsOf(book: Book, onPage?: (n: number, total: number) => void): Promise<Unit[] | 'protected' | 'unreadable'> {
+export async function unitsOf(book: Book, o: Reading = {}): Promise<Unit[] | 'protected' | 'unreadable' | 'stopped'> {
   const key = keyOf(book);
   const m = inMemory(book); if (m) { remember(book, m); return m; }
   const stored = await db.getText(book.id);
-  if (stored && stored.key === key) { remember(book, stored.units); return stored.units; }
+  if (stored && stored.key === key) { if (!o.aside) remember(book, stored.units); void noteKept(book); return stored.units; }
   const file = await db.getFile(book.id);
   if (!file) return 'unreadable';
   let units: Unit[];
   try {
     if (book.format === 'pdf') {
-      const r = await pdfUnits(file, onPage);
-      if (r === 'protected') return r;
+      const r = await pdfUnits(book, file, o);
+      if (typeof r === 'string') return r;
       units = r;
-    } else if (book.format === 'webnovel') units = await novelUnits(file);
-    else if (book.format === 'shamela') units = await shamelaUnits(file);
-    else units = await flowUnits(book, file);
+    } else {
+      let p = flowing.get(book.id);
+      if (!p) { p = book.format === 'webnovel' ? novelUnits(file) : book.format === 'shamela' ? shamelaUnits(file) : flowUnits(book, file); flowing.set(book.id, p); }
+      try { units = await p; } finally { flowing.delete(book.id); }
+    }
   } catch (err) { console.warn('search: cannot read', book.title, err); return 'unreadable'; }
-  remember(book, units);
-  void db.putText(book.id, { key, units });
+  if (!o.aside) remember(book, units);
+  void db.putText(book.id, { key, units }).then(() => noteKept(book));
   return units;
 }
 
-async function pdfUnits(file: Blob, onPage?: (n: number, total: number) => void): Promise<Unit[] | 'protected'> {
+async function pdfUnits(book: Book, file: Blob, { onPage, live }: Reading): Promise<Unit[] | 'protected' | 'stopped'> {
   const { loadPdfjs } = await import('./formats/pdf');
   const { openPdfjs } = await import('./pdfkeys');
   const { pageReadingText } = await import('./pdflayer');
@@ -68,20 +93,64 @@ async function pdfUnits(file: Blob, onPage?: (n: number, total: number) => void)
   try { o = await openPdfjs(pdfjs, new Uint8Array(await file.arrayBuffer()), { cMapUrl: cmapsUrl(RES), cMapPacked: true, standardFontDataUrl: `${RES}standard_fonts/`, wasmUrl: `${RES}wasm/`, isEvalSupported: false }); }
   catch (e) { if (String((e as Error).message) === 'password') return 'protected'; throw e; }
   try {
-    const out: Unit[] = [];
+    // (On from the pages the reader, or a search that was stopped, has read already.)
+    const N = o.doc.numPages, texts: (string | null)[] = (await partialPages(book)) ?? [];
     // (A few pages asked of the worker ahead, so it reads them while the one before is laid out here.)
-    const N = o.doc.numPages;
     const ask = (n: number) => o.doc.getPage(n).then(async (page) => { const text = await pageReadingText(page); page.cleanup(); return text; });
     const ahead = new Map<number, Promise<string>>();
     for (let n = 1; n <= N; n++) {
-      for (let k = n; k <= Math.min(N, n + 3); k++) if (!ahead.has(k)) ahead.set(k, ask(k));
-      out.push({ label: String(n), text: await ahead.get(n)! });
-      ahead.delete(n);
+      if (live && !live()) { ahead.forEach((p) => void p.catch(() => undefined)); await storePartialPages(book, texts); return 'stopped'; }
+      if (typeof texts[n - 1] !== 'string') {
+        for (let k = n; k <= Math.min(N, n + 3); k++) if (typeof texts[k - 1] !== 'string' && !ahead.has(k)) ahead.set(k, ask(k));
+        texts[n - 1] = await ahead.get(n)!;
+        ahead.delete(n);
+      }
       onPage?.(n, N);
       if (n % 10 === 0) await new Promise((r) => setTimeout(r, 0));
     }
-    return out;
+    return Array.from({ length: N }, (_, i) => ({ label: String(i + 1), text: texts[i]! }));
   } finally { o.destroy(); }
+}
+
+/** The books in the order a search goes through them, and shows what it finds: those whose text is kept first (the rest
+ *  must be read first, which takes a while); of each, the ones whose title or author has the words, then the last opened. */
+export async function searchOrder(books: Book[], query: string): Promise<Book[]> {
+  const words = searchFormOf(query).split(/\s+/).filter(Boolean), have = await keptKeys();
+  const rank = new Map(books.map((b) => { const k = namesSearchForm(b); return [b, (have.get(b.id) === keyOf(b) ? 0 : 2) + (words.length && words.every((w) => k.includes(w)) ? 0 : 1)]; }));
+  return [...books].sort((a, b) => rank.get(a)! - rank.get(b)! || (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0) || b.addedAt - a.addedAt);
+}
+
+/** The library page left alone: its books not read yet are read for searching, one at a time, the last opened first, so the
+ *  first search does not wait for them. Only while nothing moves, no sheet is open and nothing else is being done; a PDF
+ *  stops between two pages at a touch. (Not on a phone with little memory, nor a very big file: those when searched.) */
+export function readAhead(books: () => Book[]): () => void {
+  if (memoryGb <= 2) return () => undefined;
+  const QUIET = 4000, BIG = 50e6, BEGUN = 'kr.readahead', EVENTS = ['scroll', 'wheel', 'touchstart', 'touchmove', 'keydown', 'pointerdown'];
+  let on = true, timer = 0, moved = performance.now();
+  const touched = () => { moved = performance.now(); };
+  for (const ev of EVENTS) window.addEventListener(ev, touched, { capture: true, passive: true });
+  const calm = () => on && !document.hidden && performance.now() - moved > QUIET && !document.querySelector('.sheet') && !busyNow().length;
+  const idle = () => new Promise<void>((r) => { const w = window as unknown as { requestIdleCallback?: (cb: () => void) => number }; if (w.requestIdleCallback) w.requestIdleCallback(() => r()); else setTimeout(r, 200); });
+  // (A book begun and never finished — the app ended under it — is not begun again by itself: it may be what ended it.)
+  const begun = (): string[] => { try { return JSON.parse(localStorage.getItem(BEGUN) ?? '[]') as string[]; } catch { return []; } };
+  const note = (list: string[]) => { try { localStorage.setItem(BEGUN, JSON.stringify(list.slice(-50))); } catch { /* private mode */ } };
+  const passed = new Set(begun());
+  const turn = async () => {
+    let next: Book | undefined;
+    if (calm()) await idle();
+    if (calm()) {
+      const have = await keptKeys();
+      next = books().filter((b) => searchable(b) && !passed.has(b.id) && (b.size ?? 0) < BIG && have.get(b.id) !== keyOf(b)).sort((a, b) => (b.lastOpenedAt ?? b.addedAt) - (a.lastOpenedAt ?? a.addedAt))[0];
+      if (next && calm()) {
+        const id = next.id; note([...begun(), id]);
+        const r = await unitsOf(next, { live: calm, aside: true });
+        note(begun().filter((x) => x !== id)); if (r === 'protected' || r === 'unreadable') passed.add(id);
+      }
+    } else next = books()[0];
+    if (on) timer = window.setTimeout(() => void turn(), next ? 1000 : 15000);
+  };
+  timer = window.setTimeout(() => void turn(), QUIET);
+  return () => { on = false; window.clearTimeout(timer); for (const ev of EVENTS) window.removeEventListener(ev, touched, { capture: true }); };
 }
 
 /** A novel from an extension: its chapters kept on the device, each a unit (one not fetched yet is empty — the
@@ -212,15 +281,21 @@ export function scanned(book: Book, units: Unit[]): boolean {
 }
 
 /** Where the reader should go when a result is opened (read once by the reader as the book opens). */
-export type Jump = Place & { id: string; q: string; unit: number };
+export type Jump = Place & { id: string; q: string; unit: number; o: Options };
 export function setJump(j: Jump): void { try { sessionStorage.setItem('kr.searchJump', JSON.stringify(j)); } catch { /* private mode */ } }
 export function takeJump(id: string): Jump | null {
   try { const raw = sessionStorage.getItem('kr.searchJump'); if (!raw) return null; const j = JSON.parse(raw) as Jump; if (j.id !== id) return null; sessionStorage.removeItem('kr.searchJump'); return j; } catch { return null; }
 }
 
+/** What to look for in the open book, so that its own search holds the result opened: all the words, or any, were looked for
+ *  each by itself, and it was found by one of them. */
+export const soughtBy = (j: Jump): { q: string; rules: { wholeWord: boolean; exact: boolean } } => ({ q: j.o.mode === 'phrase' ? j.q : j.match.trim(), rules: { wholeWord: j.o.wholeWord, exact: j.o.exact } });
+
 /** Where to come back to from a result: the search as it was (query, which books, how far down the list), so
  *  going back from the book opens it again with its results. */
-export type Return = { q: string; scope: { kind: 'all' } | { kind: 'folder'; id: string } | { kind: 'picked'; ids: string[]; leaveOut: boolean }; scroll: number; shown: Record<string, number> };
+export type Return = { q: string; scope: { kind: 'all' } | { kind: 'folder'; id: string } | { kind: 'picked'; ids: string[]; leaveOut: boolean }; scroll: number; shown: Record<string, number>;
+  /** The books that had results, in their order: opening one makes it the last opened, and it would come first. */ order?: string[];
+  /** The book the words were picked in: Back, with the search closed, goes to it. */ from?: string };
 export function setReturn(r: Return): void { try { sessionStorage.setItem('kr.searchReturn', JSON.stringify(r)); } catch { /* private mode */ } }
 export function takeReturn(): Return | null {
   try { const raw = sessionStorage.getItem('kr.searchReturn'); if (!raw) return null; sessionStorage.removeItem('kr.searchReturn'); return JSON.parse(raw) as Return; } catch { return null; }
@@ -267,5 +342,6 @@ export async function storePages(book: Book, texts: string[]): Promise<void> {
   if (inMemory(book)) return;
   const units = texts.map((text, i) => ({ label: String(i + 1), text }));
   remember(book, units);
-  await db.putText(book.id, { key: keyOf(book), units }).catch(() => undefined);
+  await db.putText(book.id, { key: keyOf(book), units });
+  void noteKept(book);
 }
