@@ -186,7 +186,8 @@ export function initNativeBridges(): void {
   if (cap?.isNativePlatform?.() && cap.Plugins?.App) {
     // (A file handed to the running app: the shell's own copy of it let go too — taken here, it is not opened again at
     // the next start. What the app was started with is asked by main.ts, before the first view: launchUrl.)
-    void cap.Plugins.App.addListener('appUrlOpen', (d) => { void handleUrl(d.url, isHandedFile(d.url) ? takeOpened() : undefined); });
+    // (Told of the start's own file while the start still waits for the shell: that answer has it.)
+    void cap.Plugins.App.addListener('appUrlOpen', (d) => { void handleUrl(d.url, isHandedFile(d.url) ? takeOpened().then((k) => (k?.url ? k : launched)) : undefined); });
     // Android back: what is open on top first, then a place inside the view, then the view (see backstack);
     // at the library's top the app is put away.
     // (ReadEra's «exit only by double-clicking Back», when it is on: the first press at the library's top warns.)

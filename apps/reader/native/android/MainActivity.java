@@ -1,5 +1,6 @@
 package app.kurokawa.reader;
 
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -14,14 +15,15 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(KurokawaPlugin.class);
-        asView(getIntent());
-        // (Not when the activity is made again — after its renderer was gone, say —: that intent was opened before.)
-        if (savedInstanceState == null) keepOpened(getIntent());
+        // (The activity made again — after its renderer was gone, say —: what its intent brought was opened before.)
+        receive(getIntent(), savedInstanceState != null);
         super.onCreate(savedInstanceState);
         // The page's renderer ended under the app (the system took its memory back, or it crashed): unhandled, Android
         // ends the whole app with it. The activity is made again instead — the app starts afresh and opens again the
@@ -110,8 +112,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onNewIntent(Intent intent) {
-        asView(intent);
-        keepOpened(intent);
+        // (Capacitor calls this at the start too, with the intent onCreate has taken.)
+        if (intent != received) receive(intent, false);
         super.onNewIntent(intent);
         kick();
     }
@@ -145,43 +147,64 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    /** "Share to KurokawaReader" arrives as SEND with a stream extra; hand it to the web side like an open-with. */
-    private static void asView(Intent intent) {
+    /* ---------- what other apps hand over: files, a link, words ---------- */
+    private Intent received = null;
+
+    /** What the activity is started or brought forward with, made ready for the page before Capacitor sees it: files
+     *  («Open with», «Share») are kept until the page asks for them (KurokawaPlugin.takeOpened); a link or words
+     *  («Share», or words selected in another app) become an address of the app's own, as Capacitor hands on addresses
+     *  alone. One opened before — `again`, or the app brought back with it from the recent apps — loses its address: the
+     *  page is not told of it a second time. */
+    private void receive(Intent intent, boolean again) {
+        received = intent;
         if (intent == null) return;
-        String action = intent.getAction();
-        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
-        Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        if (uri == null) {
-            java.util.ArrayList<Uri> list = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
-            if (list != null && !list.isEmpty()) uri = list.get(0);
-        }
-        if (uri == null) {
-            // (A link or a few words shared from a browser or another app — no file: the app opens the page it
-            // names, or searches its sources for the words; see native.ts.)
-            CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-            if (text == null || text.toString().trim().isEmpty()) return;
-            String s = text.toString().trim();
-            if (s.length() > 2000) s = s.substring(0, 2000);
-            CharSequence subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
-            String q = "kurokawareader://open?shared=" + Uri.encode(s) + (subject != null ? "&subject=" + Uri.encode(subject.toString().trim()) : "");
-            intent.setAction(Intent.ACTION_VIEW);
-            intent.setData(Uri.parse(q));
+        if (again || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            if (Intent.ACTION_VIEW.equals(intent.getAction())) intent.setData(null);
             return;
         }
-        intent.setAction(Intent.ACTION_VIEW);
-        intent.setData(uri);
+        try {
+            // (Asked first: setData below takes the type away.)
+            String type = intent.getType();
+            List<Uri> files = new ArrayList<>();
+            if (Intent.ACTION_VIEW.equals(intent.getAction())) addFile(files, intent.getData()); else asView(intent, files);
+            if (!files.isEmpty()) KurokawaPlugin.keepOpened(files, type);
+        } catch (RuntimeException ignored) { /* extras of the sender's that cannot be read: the app opens as usual */ }
     }
 
-    /** A document handed over (VIEW of a content:// or file:// address) kept for the page until it asks for it
-     *  (KurokawaPlugin.takeOpened). Not one the app is brought back with from the recent apps: that is the old intent. */
-    private static void keepOpened(Intent intent) {
-        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
-        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
-        Uri uri = intent.getData();
-        if (uri == null) return;
-        String scheme = uri.getScheme();
-        if (!"content".equalsIgnoreCase(scheme) && !"file".equalsIgnoreCase(scheme)) return;
-        KurokawaPlugin.pendingOpen = uri.toString();
+    /** SEND, SEND_MULTIPLE and PROCESS_TEXT made a VIEW, as «Open with» sends: of the first file — all of them
+     *  put in `files` —, or of kurokawareader://open?shared=… for a link or words (src/sources/linkopen.ts). */
+    private static void asView(Intent intent, List<Uri> files) {
+        String action = intent.getAction();
+        boolean selected = Intent.ACTION_PROCESS_TEXT.equals(action);
+        if (!selected && !Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
+        CharSequence text = intent.getCharSequenceExtra(selected ? Intent.EXTRA_PROCESS_TEXT : Intent.EXTRA_TEXT);
+        String words = text == null ? "" : text.toString().trim();
+        if (!selected) {
+            // (One address, or a list of them, whichever of the two actions was used.)
+            Bundle extras = intent.getExtras();
+            Object stream = extras == null ? null : extras.get(Intent.EXTRA_STREAM);
+            if (stream instanceof Uri) addFile(files, (Uri) stream);
+            else if (stream instanceof List) for (Object o : (List<?>) stream) if (o instanceof Uri) addFile(files, (Uri) o);
+            // (Files on the intent's clip alone. With a text or a link shared, what is there is a small picture for the
+            // share sheet — a browser's, of the page —, not what is shared.)
+            ClipData clip = intent.getClipData();
+            boolean plain = !words.isEmpty() && String.valueOf(intent.getType()).startsWith("text/");
+            if (files.isEmpty() && clip != null && !plain) for (int i = 0; i < clip.getItemCount(); i++) addFile(files, clip.getItemAt(i).getUri());
+        }
+        if (!files.isEmpty()) {
+            intent.setAction(Intent.ACTION_VIEW);
+            intent.setData(files.get(0));
+        } else if (!words.isEmpty()) {
+            if (words.length() > 2000) words = words.substring(0, 2000);
+            CharSequence subject = selected ? null : intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
+            intent.setAction(Intent.ACTION_VIEW);
+            intent.setData(Uri.parse("kurokawareader://open?shared=" + Uri.encode(words) + (subject != null ? "&subject=" + Uri.encode(subject.toString().trim()) : "")));
+        }
+    }
+
+    private static void addFile(List<Uri> files, Uri uri) {
+        String scheme = uri == null ? null : uri.getScheme();
+        if (("content".equalsIgnoreCase(scheme) || "file".equalsIgnoreCase(scheme)) && !files.contains(uri)) files.add(uri);
     }
 
     /**
