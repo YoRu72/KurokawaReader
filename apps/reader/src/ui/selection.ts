@@ -317,10 +317,10 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   const onPress = () => { const sel = document.getSelection(); pressed = !!sel && !sel.isCollapsed && scope.contains(sel.anchorNode); };
   const onClick = () => { window.setTimeout(() => { pressed = false; }); };
   const onChange = () => {
+    if (touch) edge.changed(ours);
     held = ours; if (ours) { ours = false; show(); return; }
     ungrow(); nameGrow();
     const now = Date.now(); const dragging = touch && now - lastChange < 1500; lastChange = now;
-    if (touch) edge.changed();
     if (touch && bar) { const sel = document.getSelection(); if (sel && !sel.isCollapsed) { bar.style.opacity = '0'; bar.style.pointerEvents = 'none'; } }
     schedule(dragging);
   };
