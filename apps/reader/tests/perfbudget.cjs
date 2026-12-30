@@ -59,14 +59,14 @@ const INIT = () => {
   const c = Node.prototype.contains; Node.prototype.contains = function (o) { window.__contains++; return c.call(this, o); };
   // (A book's chapters parsed — XHTML with a body, the contents aside —, as many as when the reader puts the text at its
   // place (its kr:restore measure); the longest text read from a book's element; pdf.js asked for pages' text.)
-  window.__parsed = 0; window.__parsedAtPlace = -1; window.__textMax = 0; window.__textPages = [];
+  window.__parsed = 0; window.__parsedAtPlace = -1; window.__textMax = 0; window.__textPages = []; window.__textStop = Infinity;
   const pf = DOMParser.prototype.parseFromString;
   DOMParser.prototype.parseFromString = function (str, type) { if (type === 'application/xhtml+xml' && /<body/i.test(str) && !/epub:type="toc"/.test(str)) window.__parsed++; return pf.call(this, str, type); };
   const ms = performance.measure.bind(performance);
   performance.measure = (name, ...r) => { if (name === 'kr:restore' && window.__parsedAtPlace < 0) window.__parsedAtPlace = window.__parsed; return ms(name, ...r); };
   const tc = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
   Object.defineProperty(Node.prototype, 'textContent', { configurable: true, set: tc.set, get() { const v = tc.get.call(this); if (v && v.length > window.__textMax && this.nodeType === 1 && (this.classList.contains('kr-doc') || this.classList.contains('kr-content'))) window.__textMax = v.length; return v; } });
-  const pm2 = Worker.prototype.postMessage; Worker.prototype.postMessage = function (m, ...r) { try { if (m && m.action === 'GetTextContent') window.__textPages.push(m.data?.pageIndex); } catch { /* none */ } return pm2.call(this, m, ...r); };
+  const pm2 = Worker.prototype.postMessage; Worker.prototype.postMessage = function (m, ...r) { try { if (m && m.action === 'GetTextContent') { window.__textPages.push(m.data?.pageIndex); if (m.data?.pageIndex >= window.__textStop) return; } } catch { /* none */ } return pm2.call(this, m, ...r); };
 };
 // (A flowing book's text is looked for at points on the screen: asking each of its paragraphs for its place would lay
 // the whole book out — the very thing counted.)
@@ -244,7 +244,11 @@ function makeText(file) {
     const file = path.join(TMP, 'long-b.pdf'); await makePdf(file, 2500);
     const p = await fresh(); const id = await importBook(p, file);
     await openBook(p, id, '.pdf-page canvas.pdf-pic'); await p.waitForTimeout(4500);
-    const first = await p.evaluate(() => [...new Set(window.__textPages)]);
+    // (Left while the worker is at a page, as a slow device often is, and between two of the savings, 20 pages apart: that page is never
+    // answered for.)
+    const stop = await p.evaluate(() => { const n = Math.max(...window.__textPages) + 4; return window.__textStop = n + (31 - (n % 20)) % 20; });
+    await p.waitForFunction((n) => window.__textPages.includes(n), stop, { timeout: 60000 });
+    const first = await p.evaluate((n) => [...new Set(window.__textPages)].filter((i) => i < n), stop);
     await p.evaluate(() => { location.hash = '#/'; }); await p.waitForTimeout(2000);
     await openBook(p, id, '.pdf-page canvas.pdf-pic'); await p.waitForTimeout(6000);
     const again = await p.evaluate(() => [...new Set(window.__textPages)]);
