@@ -255,11 +255,12 @@ function layText(items: Item[], viewport: { scale: number; transform: number[] }
   return { blocks, lines: blocks.flat(), vert, turned, vTurned };
 }
 
-/** The page's last line when it is a number, or as short, standing by itself under the text. */
+/** The page's last line when it is a number, or as short, standing by itself under the middle of the text. */
 function folioOf(letters: Piece[]): Piece[] {
   const y = Math.max(...letters.map((p) => p.y)), row = letters.filter((p) => y - p.y < p.h * 0.5), rest = letters.filter((p) => !row.includes(p));
   const h = Math.max(...row.map((p) => p.h)), over = Math.max(...rest.map((p) => p.y));
-  return rest.length && row.map((p) => p.text).join('').trim().length <= 12 && y - over > h * 1.8 ? row : [];
+  const ends = (ps: Piece[]) => [Math.min(...ps.map((p) => p.l)), Math.max(...ps.map((p) => p.r))], [l, r] = ends(rest), [a, b] = ends(row);
+  return rest.length && Math.abs(a + b - l - r) < (r - l) * 0.2 && row.map((p) => p.text).join('').trim().length <= 12 && y - over > h * 1.8 ? row : [];
 }
 
 /**
@@ -291,7 +292,8 @@ function segment(pieces: Piece[], layer = false): Piece[][] {
   };
   // Text set in a column: lines that fill the height, and wide enough to be lines of text — a column of labels
   // (numbers, letters, a name or two beside each box) is neither.
-  const dense = (bs: Box[], m: number): boolean => {
+  // (`running`: only running text, half of its lines or more as wide as the column — not a table's cells, a form, a list.)
+  const dense = (bs: Box[], m: number, running = false): boolean => {
     if (bs.length < 3) return false;
     const rows: Box[][] = [];
     for (const b of [...bs].sort((a, b2) => a.p.y - b2.p.y)) { const cur = rows[rows.length - 1]; if (cur && Math.abs(cur[0].p.y - b.p.y) <= m * 0.5) cur.push(b); else rows.push([b]); }
@@ -300,6 +302,7 @@ function segment(pieces: Piece[], layer = false): Piece[][] {
     const L = Math.min(...bs.map((b) => b.l)), R = Math.max(...bs.map((b) => b.r)), w = R - L;
     // (Lines of text run most of the column's width; labels of a few letters, set here and there, do not.)
     const fill = rows.reduce((sum, row) => sum + (Math.max(...row.map((b) => b.r)) - Math.min(...row.map((b) => b.l))), 0) / rows.length / Math.max(1, w);
+    if (running && (w < m * 12 || fill < 0.6 || rows.filter((row) => Math.max(...row.map((b) => b.r)) - Math.min(...row.map((b) => b.l)) >= w * 0.8).length < rows.length / 2)) return false;
     // (Or a paragraph: three lines or more set one under the other at a line's pitch.)
     let run = 1, paragraph = false;
     for (let i = 1; i < rows.length && !paragraph; i++) { run = rows[i][0].p.y - rows[i - 1][0].p.y <= m * 1.8 ? run + 1 : 1; if (run >= 3) paragraph = true; }
@@ -318,12 +321,12 @@ function segment(pieces: Piece[], layer = false): Piece[][] {
     if (dbgCut) console.warn('KR cut', depth, bs.length, +m.toFixed(1), JSON.stringify({ v: vgaps.map((g) => g.map((x) => +x.toFixed(0))), h: hgaps.map((g) => g.map((x) => +x.toFixed(0))), first: bs[0].p.text, t: +Math.min(...bs.map((b) => b.t)).toFixed(0), b: +Math.max(...bs.map((b) => b.b)).toFixed(0) }));
     const sides = (g: [number, number], of = bs) => { const left = of.filter((b) => (b.l + b.r) / 2 < g[0]), right = of.filter((b) => (b.l + b.r) / 2 > g[1]); return rtl ? [right, left] : [left, right]; };
     // Columns of text: the widest gutter with dense text down both sides.
-    const columnsOf = (of: Box[], white: [number, number][]) => white.map((g) => ({ g, parts: sides(g, of) })).filter(({ parts }) => parts.every((side) => dense(side, m))).sort((a, b) => (b.g[1] - b.g[0]) - (a.g[1] - a.g[0]))[0];
+    const columnsOf = (of: Box[], white: [number, number][], running = false) => white.map((g) => ({ g, parts: sides(g, of) })).filter(({ parts }) => parts.every((side) => dense(side, m, running))).sort((a, b) => (b.g[1] - b.g[0]) - (a.g[1] - a.g[0]))[0];
     const column = columnsOf(bs, vgaps);
     if (column) { for (const part of column.parts) if (part.length) cut(part, depth + 1); return; }
     if (layer && !vgaps.length && hgaps.length > 1) {
       const [above, below] = [false, true].map((down) => hgaps.map(([a, b]) => bs.filter((x) => (x.t + x.b) / 2 > (a + b) / 2 === down)));
-      const set = (of: Box[]) => of.length > 0 && of.length < bs.length && !!columnsOf(of, gaps(of, 'x', m * 0.9));
+      const set = (of: Box[]) => of.length > 0 && of.length < bs.length && !!columnsOf(of, gaps(of, 'x', m * 0.9), true);
       let i = below.findIndex(set); if (i < 0) i = above.map(set).lastIndexOf(true);
       if (i >= 0) { cut(above[i], depth + 1); cut(below[i], depth + 1); return; }
     }

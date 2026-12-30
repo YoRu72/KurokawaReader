@@ -109,7 +109,9 @@ const drag = (p, y0, y1) => p.evaluate(async ([y0, y1]) => {
   await all(p); await wait(p, 400); text = await copied(p, () => p.keyboard.press('Control+C')); const order = ['shows\nhow.', '2 Method', 'river term and the mixing', '3 Results', 'We think\n', 'the weir holds'].map((x) => text.indexOf(x));
   ok('PDF: two columns are read one after the other, though the page\'s number stands under their gutter', order.every((i, k) => i >= 0 && (!k || i > order[k - 1])), order); await p.done();
   p = await open(b, port, PDF('arabic-lo'), { phone: true, page: 1 }); r = await leaps(p); ok(`PDF, Arabic: the blank of a page picks the word nearest to it (${r.bad} of ${r.n})`, r.n > 800 && r.share <= 5, r);
-  await pick(p, 'هِمَّةٍ'); await wait(p, 700); const arabic = await grow(p); ok('PDF, Arabic: its sentence', !!arabic && /^إِنَّ طَالِبَ/.test(arabic.text) && /بَعِيدًا\.$/.test(arabic.text), arabic); await p.done();
+  await pick(p, 'هِمَّةٍ'); await wait(p, 700); const arabic = await grow(p); ok('PDF, Arabic: its sentence', !!arabic && /^إِنَّ طَالِبَ/.test(arabic.text) && /بَعِيدًا\.$/.test(arabic.text), arabic);
+  await all(p); await wait(p, 700); text = await copied(p, () => p.keyboard.press('Control+C')); const lesson = ['فِي آدَابِ', 'إِنَّ طَالِبَ', 'وَشَيْخٍ نَاصِحٍ', 'السَّبْتُ', 'النَّحْوُ', 'الأَحَدُ', 'الصَّرْفُ', 'الثُّلَاثَاءُ', 'البَلَاغَةُ'].map((x) => text.indexOf(x));
+  ok('PDF, Arabic: read from the top, a sentence whole, a table row by row', lesson.every((i, k) => i >= 0 && (!k || i > lesson[k - 1])), lesson); await p.done();
 
   /* ---------- a text book ---------- */
   p = await open(b, port, BOOK, { phone: true });
