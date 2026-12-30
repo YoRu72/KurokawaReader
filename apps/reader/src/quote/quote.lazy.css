@@ -13,7 +13,9 @@ html.pc .quote-sheet .sheet-body { --q-side: 28px; }
 .q-words .hint { margin: -4px 0 0; font-size: 12.5px; color: var(--md-on-surface-variant); }
 .q-words :is(textarea, input) { width: 100%; box-sizing: border-box; }
 .q-words textarea { display: block; min-height: 80px; resize: vertical; font-size: 16px; line-height: 1.55; }
-.q-words .hint ~ textarea { min-height: 48px; padding: 11px 20px; border-radius: 24px; resize: none; field-sizing: content; }
+/* (The line under the quote: one line high, and as many more as are broken in it, up to four; empty, its name on one line.) */
+.q-words .hint ~ textarea { min-height: 48px; max-height: 124px; padding: 11px 20px; border-radius: 24px; resize: none; field-sizing: content; }
+.q-words .hint ~ textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .q-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
 /* «Customise» (custom.ts): the fonts, under the words. On an upright screen the picture is as wide as the sheet meanwhile, letters seen as
    large as in a book, and the part in hand is what is seen of it (sheet.ts). */

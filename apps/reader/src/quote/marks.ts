@@ -30,6 +30,13 @@ function marksIn(s: string, byShape: boolean): Mark[] {
   return all;
 }
 
+/** Words that are no quote themselves (the line under it, a name) with their straight marks as they are printed. */
+export function printed(text: string, lang: string): string {
+  const own = (MARKS[lang] ?? (/[\u0600-\u06ff]/.test(text) ? MARKS.ar : MARKS.en))[0]; let s = text.replace(/(\p{L})'(?=\p{L})/gu, '$1’');
+  for (const m of marksIn(s, false).reverse()) if (s[m.at] === '"' && m.mate) s = s.slice(0, m.at) + own[m.opens ? 0 : 1] + s.slice(m.at + 1);
+  return s;
+}
+
 /** `text` with (`on`) or without quotation marks round it, and the marks it begins with: they stand out of its lines. */
 export function quoted(text: string, lang: string, on: boolean): { text: string; mark: string } {
   const cjk = /[\u3040-\u30ff\u3400-\u9fff]/.test(text), [own, inner] = MARKS[lang] ?? (/[\u0600-\u06ff]/.test(text) ? MARKS.ar : MARKS.en), same = look(own[0][0]);
