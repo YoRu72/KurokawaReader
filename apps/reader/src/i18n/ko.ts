@@ -46,7 +46,7 @@ export const ko: Partial<Strings> = {
 
   folders: '폴더', newFolder: '새 폴더', folderName: '폴더 이름', allBooks: '모든 책', moveToFolder: '폴더로 이동', deleteFolder: '폴더 삭제', deleteFolderConfirm: '“{name}” 폴더를 삭제할까요? 책은 서재에 남습니다.', renameFolder: '폴더 이름 바꾸기', emptyFolder: '이 폴더는 비어 있습니다', importHere: '이 폴더에 추가', noFolder: '폴더 없음',
 
-  tags: '태그', tagName: '태그 이름', newTag: '새 태그', addTag: '추가', manageTags: '태그 편집', noTags: '아직 태그가 없습니다', renameTag: '태그 이름 바꾸기', deleteTag: '태그 삭제', deleteTagConfirm: '모든 책에서 “{name}” 태그를 지울까요?', noTaggedBooks: '이 태그가 붙은 책이 없습니다',
+  tags: '태그', tagName: '태그 이름', newTag: '새 태그', addTag: '추가', manageTags: '태그 편집', noTags: '아직 태그가 없습니다', renameTag: '태그 이름 바꾸기', deleteTag: '태그 삭제', deleteTagConfirm: '모든 책에서 “{name}” 태그를 지울까요?',
 
   direction: '레이아웃 방향', dirAuto: '언어에 따라', dirLtr: '왼쪽에서 오른쪽', dirRtl: '오른쪽에서 왼쪽', langSystem: '시스템', readingMode: '읽기 방식', modeChapters: '장별로', modeFlow: '스크롤로 다음 장', modeContinuous: '연속 스크롤', pullForNext: '계속 스크롤하면 다음 장', nextChapter: '다음 페이지', prevChapter: '이전 페이지', endOfBook: '책의 끝', hideSystemBars: '읽는 동안 상태 표시줄과 탐색 표시줄 숨기기', textColorOverride: '글자 색', pageColorOverride: '페이지 색', useThemeColor: '테마 기본값', libraryView: '서재 보기', viewChips: '폴더 탭', viewCards: '책 옆에 폴더', sortSize: '크기', sortTitleNum: '제목 (숫자 순서)', showAll: '모두 보기', themeGrey: '그레이', themeSlate: '슬레이트', themeMintPaper: '민트 종이', themeSand: '샌드', themeOlive: '올리브', themeAmber: '앰버', themeForest: '숲', themePlum: '자두', themeInk: '먹', themeCoffee: '커피', themeLavender: '라벤더', themeSky: '하늘', themeCharcoal: '숯', themeNord: 'Nord', themeDracula: 'Dracula', themeSolarizeddark: 'Solarized 다크', themeGruvbox: 'Gruvbox', themeSolarizedlight: 'Solarized 라이트', themeCream: '크림', themePeach: '복숭아', themeRosePaper: '장미 종이', themeNight: '밤하늘', accentGraphite: '그래파이트', accentTeal: '틸', accentCoral: '코랄', openFolder: '폴더 열기', booksInFolder: '{n}권', create: '만들기', rename: '이름 바꾸기',
 
@@ -1218,5 +1218,5 @@ export const ko: Partial<Strings> = {
   quoteText: '인용문', quoteReply: '아래 한 줄(대답 등)', quoteTranslator: '옮긴이', quoteMarks: '따옴표', quoteLong: '글이 길어서 앞부분만 그림에 들어갑니다.', quoteLines: 'Enter 키로 원하는 곳에서 줄을 바꿀 수 있습니다.',
   quoteAll: '전체', quoteLine: '아래 한 줄', quoteNames: '이름', quoteOwnFont: '원래 글꼴', quoteReading: '읽기 글꼴', quotePaidFont: '유료 글꼴이라 앱에 들어 있지 않습니다. 파일을 추가하면 쓸 수 있습니다.', quoteFontLacks: '“{name}” 글꼴을 내 글꼴에 추가했지만, 이 인용문의 글자가 없습니다.',
   fontMincho: '명조', fontGothic: '고딕',
-  searchPagesLeft: '아직 기기에 없어 검색하지 않음: {n}', searchPlaceGone: '정확한 위치를 찾지 못해 장이나 쪽의 처음을 표시합니다.', scannedBook: '“{title}”(스캔 이미지라 검색할 글자가 없음)',
+  searchPagesLeft: '아직 기기에 없어 검색하지 않음: {n}', searchPlaceGone: '정확한 위치를 찾지 못해 장이나 쪽의 처음을 표시합니다.', searchGoOn: '“{x}”부터 계속', resultsOf: '결과 {total}개 중 {n}개', didYouMean: '이것을 찾으셨나요', withoutFilters: '필터를 빼면 {n}', searchMyBooks: '내 책에서 찾기', scannedBook: '“{title}”(스캔 이미지라 검색할 글자가 없음)',
 };

@@ -14,13 +14,14 @@ import { namesSearchForm, matchedOther } from '../booktitles';
 import { importFiles, listBooks, removeBooks, coverUrl, forgetCover, shareBooks, moveToFolder, deleteFolder, renameFolder } from '../library';
 import { db, uid, stampAfter, FAV_TAG, TOREAD_TAG, type Book, type Folder, type TagDef } from '../db';
 import { SUPPORTED_ACCEPT } from '../formats/detect';
-import { navigate } from '../router';
+import { navigate, back as goBackTo, lastMove, viewBelow } from '../router';
 import { readContentUri } from '../native';
 import { getSettings, updateSettings, onSettingsChange } from '../settings';
 import { FORMAT_GROUPS, groupOf, canScan, canScanWhole } from '../ui/scangroups';
 import { pickDestination, type Destination } from '../ui/destination';
 import { todayKey, liveStatsOf } from '../statscore';
 import * as P from '../pins';
+import type { Return } from '../booksearch';
 
 type Sort = 'title' | 'recent' | 'added' | 'author' | 'size' | 'rating' | 'progress' | 'length' | 'updated';
 const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -43,13 +44,19 @@ function takeLaunchFiles(): void {
   });
 }
 
+/** The words in the field when a book found by them was opened: there again on the way back. */
+let leftWords = '';
+
 export function libraryView(): HTMLElement {
-  let offPending: (() => void) | undefined, offDownloads: (() => void) | undefined, gone = false; const later: number[] = [];
+  let offPending: (() => void) | undefined, offDownloads: (() => void) | undefined, offAhead: (() => void) | undefined, gone = false; const later: number[] = [];
   let books: Book[] = [];
   let query = '';
+  /** Come from a book, with words picked there to be searched for in the others: Back goes to it (src/booksearch.ts Return). */
+  let fromBook = false;
   // (The words asked for, in their search form — harakat, hamza and letter variants, accents and case aside;
   // each word must be found, in any order, in a book's title, author, file name, tags or series.)
   let queryWords: string[] = [];
+  const ask = (typed: string) => { query = typed.trim().toLowerCase(); const f = searchFormOf(query); queryWords = f.match(/\p{N}+|[^\s\p{P}\p{S}\p{N}]+/gu) ?? (f ? [f] : []); };
   const searchKeys = new WeakMap<Book, { at: number; k: string }>();
   const keyOf = (b: Book) => { const had = searchKeys.get(b); if (had && had.at === (b.tagsAt ?? 0) + (b.namesAt ?? 0)) return had.k; const k = searchFormOf(`${namesSearchForm(b)} ${b.fileName} ${(b.tags ?? []).join(' ')} ${b.series?.name ?? ''} ${partOf(b)?.name ?? ''}`); searchKeys.set(b, { at: (b.tagsAt ?? 0) + (b.namesAt ?? 0), k }); return k; };
   let sort: Sort = (localStorage.getItem('kr.sort') as Sort) || 'title';
@@ -84,7 +91,8 @@ export function libraryView(): HTMLElement {
     return null;
   }
 
-  const search = h('input', { type: 'search', placeholder: t('searchLibrary'), 'aria-label': t('searchLibrary'), oninput: () => { clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { query = search.value.trim().toLowerCase(); queryWords = query ? searchFormOf(query).split(/\s+/).filter(Boolean) : []; renderGrid(); }, 110); } }) as HTMLInputElement;
+  const search = h('input', { type: 'search', placeholder: t('searchLibrary'), 'aria-label': t('searchLibrary'), oninput: () => { clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { ask(search.value); renderGrid(); }, 110); } }) as HTMLInputElement;
+  if (leftWords && lastMove() === 'pop') { search.value = leftWords; ask(leftWords); } leftWords = '';
   // (The grid redrawn once typing pauses, not at every key: with a thousand books each redraw is tens of ms.)
   let searchTimer = 0;
   const SORTS: [Sort, string, IconName][] = [['title', t('sortTitleNum'), 'type'], ['recent', t('sortRecent'), 'clock'], ['added', t('sortAdded'), 'import'], ['author', t('sortAuthor'), 'info'], ['progress', t('sortProgress'), 'play'], ['length', t('sortLength'), 'file'], ['updated', t('sortUpdated'), 'bell'], ['size', t('sortSize'), 'books'], ['rating', t('sortRating'), 'heart']];
@@ -118,7 +126,8 @@ export function libraryView(): HTMLElement {
   const archivesMenu = (m: typeof import('../ui/archives')) => { const sh = openSheet(t('archives'), t('close')); sh.body.append(h('p', { class: 'hint' }, t('archivesHint')), h('div', { class: 'dest-list' }, h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); void m.openArchivePicker(); } }, icon('archive'), h('span', { class: 'name' }, t('openArchive'))), h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); void m.createZipSheet(); } }, icon('plus'), h('span', { class: 'name' }, t('createZip'))))); };
   // Search across books: a word or phrase in many books at once.
   const randomBtn = iconButton('target', t('randomBook'), () => randomBook()); randomBtn.classList.add('tool-btn');
-  const searchBooksBtn = iconButton('search', t('searchBooks'), () => void import('../ui/librarysearch').then((m) => m.librarySearchSheet(books, folders, activeFolder)));
+  const searchInBooks = (back?: Return): void => { const words = back ? '' : search.value.trim(); void import('../ui/librarysearch').then((m) => { if (!gone) m.librarySearchSheet(books, folders, activeFolder, back, words); }); };
+  const searchBooksBtn = iconButton('search', t('searchBooks'), () => searchInBooks());
   searchBooksBtn.classList.add('tool-btn');
   // Browse: books from the web (the Internet Archive, Shamela, web folders, extensions), a tap from the library.
   // The downloads, a button of their own: a count on it while some run.
@@ -300,8 +309,9 @@ export function libraryView(): HTMLElement {
   const offBack = onBack(() => {
     if (!root.isConnected) { offBack(); return false; }
     if (selecting) { setSelecting(false); renderSelBar(); return true; }
-    if (query || search.value) { clearTimeout(searchTimer); search.value = ''; query = ''; queryWords = []; search.blur(); renderGrid(); return true; }
+    if (query || search.value) { clearTimeout(searchTimer); search.value = ''; ask(''); search.blur(); renderGrid(); return true; }
     if (document.activeElement === search) { search.blur(); return true; }
+    if (fromBook && viewBelow()?.startsWith('/read/')) { fromBook = false; goBackTo(); return true; }
     if (activeSeries) { openSeriesHere(null); return true; }
     if (activeFolder) { openFolder(null); return true; }
     if (tagFilter || onSavedShelf()) { if (onSavedShelf()) updateSettings({ formatFilter: [], statusFilter: [], languageFilter: [] }); setTagFilter(null); return true; }
@@ -314,7 +324,7 @@ export function libraryView(): HTMLElement {
   const levelKey = () => `${activeFolder ?? ''}|${activeSeries ?? ''}|${tagFilter ?? ''}`;
   const levelScroll = new Map<string, number>();
   function moveLevel(change: () => void): void {
-    levelScroll.set(levelKey(), body.scrollTop);
+    levelScroll.set(levelKey(), body.scrollTop); fromBook = false;
     change();
     const top = levelScroll.get(levelKey()) ?? 0;
     // (The grid comes in batches: scrolled again as it grows, until it is there or a touch comes.)
@@ -1128,8 +1138,10 @@ export function libraryView(): HTMLElement {
           h('button', { class: 'btn', onclick: () => setTagFilter(null) }, icon('close'), t('clearFilters')))));
       return;
     }
-    if (!list.length) { grid.append(h('div', { class: 'empty', style: { gridColumn: '1 / -1' } }, h('p', null, tagFilter && !query ? t('noTaggedBooks') : activeFolder && !query ? t('emptyFolder') : t('noResults')),
-      tagFilter && !query ? h('button', { class: 'btn small', onclick: () => setTagFilter(null) }, icon('close'), t('clearFilters')) : activeFolder && !query ? h('button', { class: 'btn small', onclick: () => input.click() }, icon('import'), t('importHere')) : null)); return; }
+    if (!list.length) { grid.append(h('div', { class: 'empty', style: { gridColumn: '1 / -1' } }, h('p', null, activeFolder && !query ? t('emptyFolder') : t('noResults')),
+      activeFolder && !query ? h('button', { class: 'btn small', onclick: () => input.click() }, icon('import'), t('importHere')) : null));
+      if (query) void import('../ui/libraryempty').then((m) => m.waysOn(grid.querySelector('.empty'), { books, search, words: () => queryWords, keyOf, level: () => { activeFolder = activeSeries = null; setTagFilter(null); }, inside: () => searchInBooks() }));
+      return; }
     // (Folder cards and the device's shelf: cells below, after the pinned ones — src/pins.ts.)
     const lead: Cell[] = [];
     if (getSettings().libraryView === 'cards' && !activeFolder && !activeSeries && !query && !tagFilter) { folders.forEach((f) => lead.push({ folder: f })); if (canScanWhole() && getSettings().deviceShelf) lead.push({ device: true }); }
@@ -1297,8 +1309,10 @@ export function libraryView(): HTMLElement {
     try { if (!sessionStorage.getItem('kr.searchReturn')) return; } catch { return; }
     const { takeReturn } = await import('../booksearch');
     const back = takeReturn();
-    if (back && root.isConnected) void import('../ui/librarysearch').then((m) => m.librarySearchSheet(books, folders, activeFolder, back));
+    if (back && root.isConnected) { fromBook = !!back.from; searchInBooks(back); }
   });
+  // (Its books' text read for searching while the library stands still, well after the start.)
+  later.push(window.setTimeout(() => void import('../booksearch').then((m) => { if (!gone) offAhead = m.readAhead(() => books); }), 8000));
   // A computer's keys over the library: Ctrl+A all the books shown, Ctrl+F the search, Delete the chosen ones (asked
   // first), Enter open the one chosen, Escape let go.
   const onKeys = (e: KeyboardEvent) => {
@@ -1326,7 +1340,7 @@ export function libraryView(): HTMLElement {
   const me = { renderGrid: () => renderGrid(), refresh: () => refresh() }; shown = me;
   (root as HTMLElement & { dispose?: () => void }).dispose = () => {
     if (shown === me) shown = null;
-    gone = true; offPending?.(); offDownloads?.(); document.removeEventListener('keydown', onKeys); offSettings(); offBack(); clearTimeout(searchTimer); later.forEach((x) => clearTimeout(x)); gridMore?.disconnect(); offBusy(); window.removeEventListener('kr:books', booksChanged); clearTimeout(booksTimer);
+    gone = true; offPending?.(); offDownloads?.(); offAhead?.(); if (query && /^#\/(book|read)\//.test(location.hash)) leftWords = search.value; document.removeEventListener('keydown', onKeys); offSettings(); offBack(); clearTimeout(searchTimer); later.forEach((x) => clearTimeout(x)); gridMore?.disconnect(); offBusy(); window.removeEventListener('kr:books', booksChanged); clearTimeout(booksTimer);
     document.removeEventListener('kr:command', onCommand); window.removeEventListener('kr:library', onAsk);
     for (const ev of ['dragend', 'drop', 'pointerup', 'touchend', 'touchcancel'] as const) document.removeEventListener(ev, endDrag);
   };

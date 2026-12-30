@@ -46,7 +46,7 @@ export const zh: Partial<Strings> = {
 
   folders: '文件夹', newFolder: '新建文件夹', folderName: '文件夹名称', allBooks: '全部图书', moveToFolder: '移动到文件夹', deleteFolder: '删除文件夹', deleteFolderConfirm: '删除文件夹“{name}”？书会留在书库中。', renameFolder: '重命名文件夹', emptyFolder: '此文件夹是空的', importHere: '添加到此文件夹', noFolder: '无文件夹',
 
-  tags: '标签', tagName: '标签名', newTag: '新标签', addTag: '添加', manageTags: '编辑标签', noTags: '还没有标签', renameTag: '重命名标签', deleteTag: '删除标签', deleteTagConfirm: '从所有书中删除标签“{name}”？', noTaggedBooks: '没有带此标签的书',
+  tags: '标签', tagName: '标签名', newTag: '新标签', addTag: '添加', manageTags: '编辑标签', noTags: '还没有标签', renameTag: '重命名标签', deleteTag: '删除标签', deleteTagConfirm: '从所有书中删除标签“{name}”？',
 
   direction: '布局方向', dirAuto: '随语言', dirLtr: '从左到右', dirRtl: '从右到左', langSystem: '跟随系统', readingMode: '阅读方式', modeChapters: '逐章', modeFlow: '滚动进入下一章', modeContinuous: '连续滚动', pullForNext: '继续滚动进入下一章', nextChapter: '下一页', prevChapter: '上一页', endOfBook: '全书完', hideSystemBars: '阅读时隐藏状态栏和导航栏', textColorOverride: '文字颜色', pageColorOverride: '页面颜色', useThemeColor: '主题默认', libraryView: '书库视图', viewChips: '文件夹选项卡', viewCards: '文件夹与书并列', sortSize: '大小', sortTitleNum: '书名（数字顺序）', showAll: '显示全部', themeGrey: '灰色', themeSlate: '石板', themeMintPaper: '薄荷纸', themeSand: '沙色', themeOlive: '橄榄', themeAmber: '琥珀', themeForest: '森林', themePlum: '梅子', themeInk: '墨色', themeCoffee: '咖啡', themeLavender: '薰衣草', themeSky: '天空', themeCharcoal: '炭黑', themeNord: 'Nord', themeDracula: 'Dracula', themeSolarizeddark: 'Solarized 深色', themeGruvbox: 'Gruvbox', themeSolarizedlight: 'Solarized 浅色', themeCream: '奶油', themePeach: '蜜桃', themeRosePaper: '玫瑰纸', themeNight: '夜蓝', accentGraphite: '石墨', accentTeal: '青绿', accentCoral: '珊瑚', openFolder: '打开文件夹', booksInFolder: '{n} 本', create: '创建', rename: '重命名',
 
@@ -1218,5 +1218,5 @@ export const zh: Partial<Strings> = {
   quoteText: '引文', quoteReply: '下面一行（如回应）', quoteTranslator: '译者', quoteMarks: '引号', quoteLong: '文字较长，图片里只有开头部分。', quoteLines: '按 Enter 键可在任意位置换行。',
   quoteAll: '全部', quoteLine: '下面一行', quoteNames: '署名', quoteOwnFont: '原样', quoteReading: '阅读字体', quotePaidFont: '付费字体，应用不附带。添加它的文件即可使用。', quoteFontLacks: '“{name}”已加入我的字体，但没有这段引文的文字。',
   fontMincho: '宋体', fontGothic: '黑体',
-  searchPagesLeft: '尚未下载，未搜索：{n}', searchPlaceGone: '没有找到确切位置，已打开所在章节或页面的开头。', scannedBook: '《{title}》（扫描页面，没有可搜索的文字）',
+  searchPagesLeft: '尚未下载，未搜索：{n}', searchPlaceGone: '没有找到确切位置，已打开所在章节或页面的开头。', searchGoOn: '从“{x}”继续', resultsOf: '共 {total} 个结果，显示 {n} 个', didYouMean: '您是不是要找', withoutFilters: '不用筛选：{n}', searchMyBooks: '在我的书中搜索', scannedBook: '《{title}》（扫描页面，没有可搜索的文字）',
 };

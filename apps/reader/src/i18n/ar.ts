@@ -98,6 +98,7 @@ export const ar: Strings = {
   searchFetchRest: 'تنزيلها',
   searchPagesLeft: 'ما لم يُنزّل بعد فلم يشمله البحث: {n}',
   searchPlaceGone: 'لم يُعثر على الموضع بعينه، فهذا أول الفصل أو الصفحة.',
+  searchGoOn: 'متابعة البحث من «{x}»', resultsOf: 'المعروض {n} من أصل {total}', didYouMean: 'هل تقصد', withoutFilters: 'بلا تصفية: {n}', searchMyBooks: 'البحث عنه في كتبي',
   searchPlaceholder: 'اكتب للبحث…',
   noResults: 'لا نتائج',
   resultsCount: 'النتائج: {n}',
@@ -506,7 +507,6 @@ export const ar: Strings = {
   renameTag: 'إعادة تسمية الوسم',
   deleteTag: 'حذف الوسم',
   deleteTagConfirm: 'هل تريد حذف الوسم «{name}» من كل الكتب؟',
-  noTaggedBooks: 'لا توجد كتب بهذا الوسم',
 
   direction: 'اتجاه الواجهة',
   dirAuto: 'حسب اللغة',

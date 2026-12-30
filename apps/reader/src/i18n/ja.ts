@@ -46,7 +46,7 @@ export const ja: Partial<Strings> = {
 
   folders: 'フォルダー', newFolder: '新しいフォルダー', folderName: 'フォルダー名', allBooks: 'すべての本', moveToFolder: 'フォルダーへ移動', deleteFolder: 'フォルダーを削除', deleteFolderConfirm: 'フォルダー「{name}」を削除しますか？本はライブラリに残ります。', renameFolder: 'フォルダー名を変更', emptyFolder: 'このフォルダーは空です', importHere: 'このフォルダーに追加', noFolder: 'フォルダーなし',
 
-  tags: 'タグ', tagName: 'タグ名', newTag: '新しいタグ', addTag: '追加', manageTags: 'タグを編集', noTags: 'タグはまだありません', renameTag: 'タグ名を変更', deleteTag: 'タグを削除', deleteTagConfirm: 'タグ「{name}」をすべての本から削除しますか？', noTaggedBooks: 'このタグの本はありません',
+  tags: 'タグ', tagName: 'タグ名', newTag: '新しいタグ', addTag: '追加', manageTags: 'タグを編集', noTags: 'タグはまだありません', renameTag: 'タグ名を変更', deleteTag: 'タグを削除', deleteTagConfirm: 'タグ「{name}」をすべての本から削除しますか？',
 
   direction: 'レイアウトの向き', dirAuto: '言語に従う', dirLtr: '左から右', dirRtl: '右から左', langSystem: 'システム', readingMode: '読み進め方', modeChapters: '章ごと', modeFlow: 'スクロールで次の章へ', modeContinuous: '連続スクロール', pullForNext: 'さらにスクロールで次の章', nextChapter: '次のページ', prevChapter: '前のページ', endOfBook: '本の終わり', hideSystemBars: '読書中はステータスバーとナビゲーションバーを隠す', textColorOverride: '文字の色', pageColorOverride: 'ページの色', useThemeColor: 'テーマの既定', libraryView: 'ライブラリ表示', viewChips: 'フォルダータブ', viewCards: '本の横にフォルダー', sortSize: 'サイズ', sortTitleNum: 'タイトル（数字順）', showAll: 'すべて表示', themeGrey: 'グレー', themeSlate: 'スレート', themeMintPaper: 'ミント紙', themeSand: 'サンド', themeOlive: 'オリーブ', themeAmber: 'アンバー', themeForest: '森', themePlum: 'プラム', themeInk: '墨', themeCoffee: 'コーヒー', themeLavender: 'ラベンダー', themeSky: '空', themeCharcoal: '炭', themeNord: 'Nord', themeDracula: 'Dracula', themeSolarizeddark: 'Solarized ダーク', themeGruvbox: 'Gruvbox', themeSolarizedlight: 'Solarized ライト', themeCream: 'クリーム', themePeach: 'ピーチ', themeRosePaper: 'ローズ紙', themeNight: 'ナイトブルー', accentGraphite: 'グラファイト', accentTeal: 'ティール', accentCoral: 'コーラル', openFolder: 'フォルダーを開く', booksInFolder: '{n} 冊', create: '作成', rename: '名前を変更',
 
@@ -1218,5 +1218,5 @@ export const ja: Partial<Strings> = {
   quoteText: '引用文', quoteReply: '下の一行（返事など）', quoteTranslator: '訳者', quoteMarks: '引用符', quoteLong: '長い文章のため、画像には初めの部分だけが入ります。', quoteLines: 'Enterキーで好きな位置に改行できます。',
   quoteAll: 'すべて', quoteLine: '下の一行', quoteNames: '名前', quoteOwnFont: '元のまま', quoteReading: '読書用フォント', quotePaidFont: '有料フォントなので、アプリには入っていません。ファイルを追加すると使えます。', quoteFontLacks: '「{name}」をマイフォントに追加しましたが、この引用の文字が入っていません。',
   fontMincho: '明朝体', fontGothic: 'ゴシック体',
-  searchPagesLeft: '{n}はまだ端末になく、検索していません', searchPlaceGone: '正確な位置が見つからなかったため、章またはページの先頭を表示しています。', scannedBook: '「{title}」（スキャン画像のため、検索できる文字がありません）',
+  searchPagesLeft: '{n}はまだ端末になく、検索していません', searchPlaceGone: '正確な位置が見つからなかったため、章またはページの先頭を表示しています。', searchGoOn: '「{x}」から続ける', resultsOf: '{total} 件中 {n} 件', didYouMean: 'もしかして', withoutFilters: 'フィルターなしでは{n}', searchMyBooks: '自分の本の中を検索', scannedBook: '「{title}」（スキャン画像のため、検索できる文字がありません）',
 };

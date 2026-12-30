@@ -93,6 +93,7 @@ export const en = {
   searchFetchRest: 'Download them',
   searchPagesLeft: '{n} not on the device yet, and not searched',
   searchPlaceGone: 'The exact place was not found: this is the start of its chapter or page.',
+  searchGoOn: 'Go on from “{x}”', resultsOf: '{n} of {total} results', didYouMean: 'Did you mean', withoutFilters: 'Without the filters: {n}', searchMyBooks: 'Search in my books',
   searchPlaceholder: 'Type to search…',
   noResults: 'No results',
   resultsCount: '{n} result(s)',
@@ -501,7 +502,6 @@ export const en = {
   renameTag: 'Rename tag',
   deleteTag: 'Delete tag',
   deleteTagConfirm: 'Delete the tag “{name}” from all books?',
-  noTaggedBooks: 'No books with this tag',
 
   direction: 'Layout direction',
   dirAuto: 'By language',
