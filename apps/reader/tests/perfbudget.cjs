@@ -8,7 +8,9 @@
 //  4. an EPUB of 320 chapters: opening it does not test every block against every chapter (the translator's chapter
 //     list, views/reader.ts blocksOfUnit) — counted as calls of Node.contains;
 //  5. a plain text of several megabytes: only the paragraphs near the screen are laid out at open (runs of paragraphs
-//     with content-visibility, formats/shared.ts textToParagraphs);
+//     with content-visibility, formats/shared.ts textToParagraphs); with 20 highlights its text is read through once for
+//     all of them, not once for each (ui/selection.ts findTextRange, views/reader.ts applyHighlights) — counted as pieces
+//     of text walked over and as regular expressions tried, one a letter before;
 //  6. the 320-chapter EPUB shows its text with only its first chapters read (formats/epub.ts render's `first`,
 //     views/reader.ts firstChapter) — chapters parsed when the text is put at its place —, and no string of the whole
 //     book's text is made at open (the longest text read from the book's element: views/reader.ts headText);
@@ -56,6 +58,7 @@ const INIT = () => {
   // (Idle-time work held off where asked — a PDF's text read for searching, page by page, while nothing else is done.)
   if (sessionStorage.getItem('kr.test.noIdle')) window.requestIdleCallback = () => 0;
   const pm = Worker.prototype.postMessage; Worker.prototype.postMessage = function (m, ...r) { try { if (m && m.action === 'GetPage') window.__gp++; } catch { /* none */ } return pm.call(this, m, ...r); };
+  window.__walked = 0; { const n = TreeWalker.prototype.nextNode; TreeWalker.prototype.nextNode = function () { window.__walked++; return n.call(this); }; }
   const c = Node.prototype.contains; Node.prototype.contains = function (o) { window.__contains++; return c.call(this, o); };
   // (A book's chapters parsed — XHTML with a body, the contents aside —, as many as when the reader puts the text at its
   // place (its kr:restore measure); the longest text read from a book's element; pdf.js asked for pages' text.)
@@ -235,6 +238,13 @@ function makeText(file) {
     // The book's end is still there and reachable.
     const end = await p.evaluate(() => new Promise((r) => { const sc = document.querySelector('.reader-scroll'); const last = [...document.querySelectorAll('.reader-flow .kr-content p')].pop(); last.scrollIntoView(); setTimeout(() => r(/\[C300-P30\]/.test(last.textContent) && last.getBoundingClientRect().top < sc.getBoundingClientRect().bottom), 500); }));
     ok('multi-megabyte text: its last paragraph is reached', end);
+    // With highlights over the whole of it.
+    await p.evaluate(() => { location.hash = '#/'; }); await p.waitForTimeout(800);
+    await p.evaluate((id) => new Promise((res) => { const r = indexedDB.open('kurokawa-reader'); r.onsuccess = () => { const t = r.result.transaction('books', 'readwrite'), s = t.objectStore('books'); s.get(id).onsuccess = (e) => { const b = e.target.result; b.highlights = Array.from({ length: 20 }, (_, i) => ({ id: 'h' + i, text: `[C${i * 14 + 1}-P7] The river ran past the old city`, color: 'rose', createdAt: i + 1 })); s.put(b); }; t.oncomplete = () => { r.result.close(); res(); }; }; }), id);
+    await p.reload(); await p.waitForSelector('.library-view'); await p.waitForTimeout(800); await p.evaluate((id) => { window.__tests = 0; { const f = RegExp.prototype.test; RegExp.prototype.test = function (s) { window.__tests++; return f.call(this, s); }; } window.__walked = 0; location.hash = `#/read/${id}`; }, id);
+    await p.waitForFunction(() => document.querySelector('.reader-flow mark.kr-hl'), null, { timeout: 180000, polling: 50 });
+    const hl = await p.evaluate(() => ({ walked: window.__walked, tests: window.__tests, paras: document.querySelectorAll('.reader-flow .kr-content p').length, marks: new Set([...document.querySelectorAll('.reader-flow mark.kr-hl')].map((m) => `${m.dataset.hl} ${m.textContent.slice(0, 9)}`)).size }));
+    ok('multi-megabyte text with 20 highlights: all shown, its text read through for all of them at once, not for each', hl.marks === 20 && hl.walked <= hl.paras * 4 && hl.tests <= hl.paras * 20, hl);
     await p.context().close();
   }
 

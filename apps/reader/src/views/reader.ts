@@ -34,7 +34,7 @@ import { applySettings, applyChrome, getSettings, onSettingsChange, updateSettin
 import { SidePanel } from '../ui/panel';
 import { renderOptions } from '../ui/options';
 import { createReadBar } from '../ui/readbar';
-import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, colorDots, plainText, selecting } from '../ui/selection';
+import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, type Flat, colorDots, plainText, selecting } from '../ui/selection';
 import { attachPdfSelection } from '../ui/pdfselect';
 import { onLetters, pickedLines } from '../pdfwords';
 import { openGallery } from './gallery';
@@ -1922,21 +1922,22 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     // (A book made a chapter first: the highlights of the chapters made are put on at once, in their own chapter only;
     // the others — and one across chapters — once the whole book is.)
     const part = early?.doc === doc ? early : null;
+    const read = new Map<Element, Flat>();   // (each chapter's text read once for all of its highlights, then let go)
     for (const hl of doc.book.highlights ?? []) {
       if (part?.applied.has(hl.id)) continue;
       const own = hl.anchor ? document.getElementById(hl.anchor) : null;
       const inOwn = own && whole.contains(own) ? own : null;
       if (part && !part.done) {
         if (!inOwn || inOwn.closest('.kr-shell')) continue;
-        const r = findTextRange(inOwn, hl.text, hl);
+        const r = findTextRange(inOwn, hl.text, hl, read);
         if (r) { const marks = wrapRange(r, 'kr-hl', hl.color, hl.id); if (hl.note) marks.forEach((m) => { m.title = hl.note!; m.classList.add('has-note'); }); part.applied.add(hl.id); }
         continue;
       }
       // (Which place it was is counted in its own chapter: elsewhere only the text around it tells.)
       const near = { before: hl.before, after: hl.after };
-      let range = findTextRange(inOwn ?? whole, hl.text, inOwn || !hl.anchor ? hl : near);
+      let range = findTextRange(inOwn ?? whole, hl.text, inOwn || !hl.anchor ? hl : near, read);
       // (One across chapters, kept by an earlier version with the chapter it starts in: looked for in the whole book.)
-      if (!range && inOwn) range = findTextRange(whole, hl.text, near);
+      if (!range && inOwn) range = findTextRange(whole, hl.text, near, read);
       if (range) { const marks = wrapRange(range, 'kr-hl', hl.color, hl.id); if (hl.note) marks.forEach((m) => { m.title = hl.note!; m.classList.add('has-note'); }); }
     }
     renumberNotes(doc);

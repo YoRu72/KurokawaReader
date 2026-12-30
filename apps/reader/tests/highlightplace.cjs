@@ -6,7 +6,7 @@
 //  3. a highlight made with typographic punctuation on comes back with it off, and turning it off or on while the book
 //     is open keeps the text whole and the highlight shown;
 //  4. a highlight saved by an earlier version (only its words) still comes back at the first place, as before; the
-//     new fields go through a backup and a sync untouched;
+//     new fields go through a backup and a sync untouched; several over the same words, or side by side, each come back whole;
 //  5. a note cleared (in the book's panel, in the notes view) or a PDF highlight's note edited is stamped and marked for
 //     sync, and the edit reaches the other device.
 // (The books are made here: no fixtures.)
@@ -164,6 +164,20 @@ const marks = (p) => p.evaluate(() => { const ms = [...document.querySelectorAll
     await patchBook(p, bk.id, `(b) => { b.highlights = [{ id: 'old1', text: 'old bell rang over the square', color: 'rose', note: 'from before', createdAt: 1000 }]; }`);
     await openReader(p, bk.id);
     const m = await marks(p); ok('an earlier version\'s highlight: at the first place, as before, with its note', m.paras.length === 1 && m.paras[0].includes('Nobody') && (await p.$('mark.kr-hl.has-note')) !== null, m);
+    await p.context().close();
+  }
+  // ---- 4b. several over the same words: each comes back with its exact words, whichever was put on before it
+  {
+    const p = await newPage('en'); const bk = await importFile(p, EN, 'Bells');
+    const at = (id, text, i, more = {}) => ({ id, text, color: 'rose', createdAt: 1000 + i, ...more });
+    const list = [at('over1', 'the old bell rang over', 1, { at: 1 }), at('over2', 'rang over the square again', 2), at('touch1', 'At noon the old', 3), at('touch2', ' bell rang over the square', 4), at('in', 'old bell', 5, { at: 1, note: 'inside' }), at('none', 'words the book has not', 6), at('across', 'more. At night the', 7), at('last', 'Last paragraph', 8)];
+    await patchBook(p, bk.id, `(b) => { b.highlights = ${JSON.stringify(list)}; }`);
+    await openReader(p, bk.id);
+    const got = await p.evaluate(() => { const o = {}; for (const m of document.querySelectorAll('.reader-flow mark.kr-hl')) { const c = m.cloneNode(true); c.querySelectorAll('.kr-note-badge').forEach((b) => b.remove()); (o[m.dataset.hl] ??= { text: '', paras: [] }).text += c.textContent; const q = m.closest('p').textContent.slice(0, 7); if (!o[m.dataset.hl].paras.includes(q)) o[m.dataset.hl].paras.push(q); } return o; });
+    const is = (id, text, ...paras) => got[id]?.text.trim() === text && JSON.stringify(got[id].paras) === JSON.stringify(paras);
+    ok('two highlights over the same words come back, each with all of its words', is('over1', 'the old bell rang over', 'At nigh') && is('over2', 'rang over the square again', 'At nigh') && is('in', 'old bell', 'At nigh'), got);
+    ok('two highlights that touch come back, each with its own words', is('touch1', 'At noon the old', 'At noon') && is('touch2', 'bell rang over the square', 'At noon'), got);
+    ok('one across paragraphs and one after it come back; one whose words are not there marks nothing', is('across', 'more.At night the', 'A parag', 'At nigh') && is('last', 'Last paragraph', 'Last pa') && !got.none, got);
     await p.context().close();
   }
   {
