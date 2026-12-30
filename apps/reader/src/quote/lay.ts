@@ -15,10 +15,11 @@ const TALL = 1.414;
 const ROOM = { side: 172, ends: 0.13, middle: 0.48, short: 520 };
 const INK = '#0a0b0c';
 /** How a part of the words is set: its size in `u` at the largest, its lines' distance in sizes; for Latin letters only,
- *  slanted, in small capitals, `spacing` apart (in sizes), and `swash`: the first capital with a flourish. */
-interface Face { latin: string; arabic: string; size: number; leading: number; italic?: boolean; caps?: boolean; spacing?: number; swash?: boolean }
+ *  slanted, in small capitals, `spacing` apart (in sizes), and `swash`: the first capital with a flourish. (`other`: the size in
+ *  the other scripts, where the face is the quote's own.) */
+interface Face { latin: string; arabic: string; size: number; other?: number; leading: number; italic?: boolean; caps?: boolean; spacing?: number; swash?: boolean }
 const QUOTE: Face = { latin: "'EB Garamond'", arabic: "'Uthman TN1'", italic: true, size: 38.5, leading: 1.27, swash: true };
-const REPLY: Face = { latin: "'TeX Gyre Termes'", arabic: "'Noto Naskh Arabic'", size: 33, leading: 1.36 };
+const REPLY: Face = { latin: "'TeX Gyre Termes'", arabic: "'Uthman TN1'", size: 33, other: 38.5, leading: 1.36 };
 const CREDIT: Face = { latin: "'EB Garamond'", arabic: "'Uthman TN1'", italic: true, size: 34, leading: 1.18, caps: true, spacing: 0.012 };
 
 /** `app`: the app's name, a last line under the others, for a reader who asked for it on pictures of text. */
@@ -120,7 +121,7 @@ export async function draw(q: Quote, wide = WIDE, late?: () => void): Promise<HT
     const setAt = (k: number): number => {
       let tall = 0;
       for (const p of parts) {
-        const f = p.face; p.px = f.size * (p.quote ? k : Math.min(1, k * 1.12)) * SIZE[w.script] * u; p.lead = Math.round(p.px * f.leading * LEAD[w.script]);
+        const f = p.face; p.px = ((w.script !== 'latin' && f.other) || f.size) * (p.quote ? k : Math.min(1, k * 1.12)) * SIZE[w.script] * u; p.lead = Math.round(p.px * f.leading * LEAD[w.script]);
         ctx.font = fontOf(f, p.px, w); p.hang = p === parts[0] && w.mark ? ctx.measureText(w.mark).width : 0;
         const across = (p.quote && !verse && k > 0.9 && letters < 260 ? ROOM.short * (w.script === 'latin' ? 1 : 1.06) : full) * u;
         p.el.style.cssText = `all: unset; display: block; width: ${across}px; font: ${fontOf(f, p.px, w, p.lead)}; white-space: normal; overflow-wrap: anywhere; line-break: strict; text-indent: ${-p.hang}px; text-wrap: pretty;${w.lang === 'ja' && letters < 160 ? ' word-break: auto-phrase;' : ''}${w.script === 'latin' ? ` letter-spacing: ${(f.spacing ?? 0) * p.px}px;${f.caps ? ' font-variant-caps: all-small-caps;' : ''}` : ''}`;
