@@ -5,7 +5,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 import { attach, BACK, grab, Hand, key, must, PKG, sh, sleep, until, writePng } from '../../../tools/tests/drive/droid.mjs';
 const OUT = process.argv[process.argv.indexOf('--out') + 1]; fs.mkdirSync(OUT, { recursive: true }); const PDFS = new URL('../pdf2docx/corpus3/pdf/', import.meta.url);
-const rows = []; const step = async (name, fn) => { const t = Date.now(); let r; try { r = await fn(); } catch (e) { r = { ok: false, note: String(e.message).slice(0, 500) }; try { shot('failed-' + rows.length); } catch { /* the phone is gone */ } } rows.push({ name, ...r }); console.log(`${r.ok ? 'ok  ' : 'NOT OK'} ${name} (${Date.now() - t} ms)  ${r.note ?? ''}`); return r.ok; };
+const rows = []; const step = async (name, fn) => { const t = Date.now(); let r; try { r = await fn(); } catch (e) { r = { ok: false, note: String(e.message).slice(0, 1200) }; try { shot('failed-' + rows.length); } catch { /* the phone is gone */ } } rows.push({ name, ...r }); console.log(`${r.ok ? 'ok  ' : 'NOT OK'} ${name} (${Date.now() - t} ms)  ${r.note ?? ''}`); return r.ok; };
 const shot = (n) => { writePng(grab(), path.join(OUT, `${n}.png`)); return `${n}.png`; };
 const html = (lang, title, ps) => Buffer.from(`<!DOCTYPE html><html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${title}</title></head><body>${ps.map((p) => `<p>${p}</p>`).join('\n')}</body></html>`);
 const BOOKS = {
@@ -34,6 +34,10 @@ const beside = (b, e) => page.evaluate(([s, x, y]) => [-70, 70, -110, 110, -40, 
   const c = document.caretRangeFromPoint(x + d, y), g = getSelection().getRangeAt(0); if (c?.startContainer.nodeType !== 3 || (c.startContainer === g.endContainer && c.startOffset === g.endOffset)) return false;
   const r = document.createRange(); r.setStart(c.startContainer, Math.max(0, c.startOffset - 1)); r.setEnd(c.startContainer, Math.min(c.startContainer.length, c.startOffset + 1)); const w = r.getBoundingClientRect(); return Math.abs(w.left + w.width / 2 - x - d) < 20;
 }), [b.in, e.x, e.y - 12 - e.h / 2]);
+/** What stands where a place was looked for beside the end, for a step that finds none. */
+const around = (b, e) => page.evaluate(([s, x, y]) => { const g = getSelection().getRangeAt(0), n = g.endContainer, name = (q) => (q ? `${q.nodeName}${q.className ? `.${String(q.className?.baseVal ?? q.className).split(' ')[0]}` : ''}` : 'nothing');
+  return `the end: ${name(n)} ${g.endOffset}/${n.length ?? n.childNodes.length} «${(n.data ?? n.textContent).slice(Math.max(0, g.endOffset - 12), g.endOffset)}|${(n.data ?? '').slice(g.endOffset, g.endOffset + 12)}» at ${Math.round(x)},${Math.round(y)} of ${innerWidth}×${innerHeight}; beside it ${[-110, -70, -40, 40, 70, 110].map((d) => { const el = document.elementFromPoint(x + d, y), c = document.caretRangeFromPoint(x + d, y); return `${d}: ${name(el)}${el?.closest(s) ? '' : ' (not the text)'} ${c ? `${name(c.startContainer)} ${c.startOffset} «${(c.startContainer.data ?? '').slice(0, 10)}»` : '-'}`; }).join('; ')}`;
+}, [b.in, e.x, e.y - 12 - e.h / 2]);
 /** A place one line or more below the end of what is selected, amid the words of its line (so that the end can be slid to either side there), or null. */
 const amid = (b, e) => page.evaluate(([s, x, y, h]) => {
   const at = (px, py) => { if (!document.elementFromPoint(px, py)?.closest(s)) return false; const c = document.caretRangeFromPoint(px, py); if (c?.startContainer.nodeType !== 3) return false;
@@ -70,7 +74,7 @@ for (const [kind, b] of Object.entries(BOOKS)) {
   await step(`${kind}: the beginning gone up off the screen, the handle taken again keeps it`, async () => {
     await anew(b); await held(b); let e = must(await end(b), 'nothing is selected'); const to = must(await amid(b, e), 'no line with words on both sides'); sh(`input swipe ${px(e.x, e.y)} ${px(to.x + (b.rtl ? -9 : 9), to.y + 12 + e.h / 2)} 1200`); await sleep(1500); const was = await said();
     await page.evaluate((s) => { const q = document.querySelector(s); q.scrollTop += getSelection().getRangeAt(0).getClientRects()[0].bottom - q.getBoundingClientRect().top + 14; }, b.scroll); await sleep(1500);
-    e = must(await end(b), 'nothing is selected any more'); const dx = must(await beside(b, e), 'no word beside the end'); sh(`input motionevent DOWN ${px(e.x, e.y)}; ${Array.from({ length: 7 }, (_, i) => `input motionevent MOVE ${px(e.x + dx * (i + 1) / 7, e.y)}`).join('; ')}`); await sleep(500); const under = (await said()).length;
+    e = must(await end(b), 'nothing is selected any more'); const dx = (await beside(b, e)) ?? must(null, `no word beside the end — ${await around(b, e)}`); sh(`input motionevent DOWN ${px(e.x, e.y)}; ${Array.from({ length: 7 }, (_, i) => `input motionevent MOVE ${px(e.x + dx * (i + 1) / 7, e.y)}`).join('; ')}`); await sleep(500); const under = (await said()).length;
     sh(`input motionevent UP ${px(e.x + dx, e.y)}`); await sleep(1500); const got = await said(); shot(`${name}-again`);
     return { ok: was.length > b.word.length + 5 && got !== was && got.slice(0, 12) === was.slice(0, 12) && Math.abs(got.length - was.length) < 60, note: `«${was.slice(0, 30)}…» (${was.length}) → «${got.slice(0, 30)}…» (${under} under the finger, then ${got.length})` };
   });
