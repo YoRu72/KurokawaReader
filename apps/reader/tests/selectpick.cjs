@@ -12,6 +12,8 @@
 //  kept, and paragraphs parted by single line breaks taken one at a time.
 //  A word held, or clicked with the right button, in a text with vowel signs («إِنَّ» before it, «فَإِنَّ» further on) does not hang the
 //  page (Chromium from 152 on: src/main.ts), and the menu comes up.
+//  The ends of a selection, by which the menu is placed, are found in a page of columns, and in a whole book without comparing
+//  each of its boxes with every other (src/ui/selection.ts selectionEnds).
 //  And where sentences end: abbreviations, dialogue, Arabic and Japanese punctuation (src/ui/selectgrow.ts sentences).
 // The PDFs are tests/pdf2docx/corpus3's own; the text book is made here. The browser picks the letter as on Android and Windows
 // (editingBehaviorType): a headless one on Linux follows the Unix rule, the line's start or end past its top and bottom.
@@ -247,6 +249,20 @@ const painted = async (p) => { await uncovered(p); return uncovered(p, '.pdf-sel
   const js = require('esbuild').buildSync({ stdin: { contents: "export { sentences } from './src/ui/selectgrow'", resolveDir: APP, loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent', loader: { '.css': 'text' } }).outputFiles[0].text;
   const m = { exports: {} }; new Function('module', 'exports', 'require', js)(m, m.exports, require); const cut = (t, l) => { const c = m.exports.sentences(t, l); return c.map((a, i) => t.slice(a, c[i + 1]).trim()); };
   for (const [l, parts] of [['en', ['Mr. Smith met Dr. J. R. Watson at St. Pancras.', '“What?” he said.', '“I never did!”', 'See Fig. 3 and pp. 12 for more.', 'It cost, e.g. five pounds.', '1. The first.']], ['ar', ['ذهب د. أحمد إلى السوق.', '«هل جئت؟» قال الرجل.', '«نعم.»', 'قال علي: «لا.»', 'ثم عاد؟', 'وسكت.']], ['ja', ['彼は言った。', '「行こう。」と彼女は答えた。', 'それから？']], ['fr', ['M. Dupont est venu.', '« Quoi ? » dit-il.', 'Rien.']], ['en', ['— Did you come?', '— Yes, I came – late.', '—And why?']], ['ar', ['— هل أتيت؟', '— نعم، أتيت.', '— ولماذا؟']]]) { const got = cut(parts.join(l === 'ja' ? '' : ' '), l); ok(`sentences (${l})`, JSON.stringify(got) === JSON.stringify(parts), got); }
+
+  /* ---------- the two ends of a selection, for the menu's place ---------- */
+  {
+    const code = require('esbuild').buildSync({ stdin: { contents: "export { selectionEnds } from './src/ui/selection'", resolveDir: APP, loader: 'ts' }, bundle: true, platform: 'browser', format: 'iife', globalName: 'E', write: false, logLevel: 'silent', define: { 'import.meta.url': '"http://127.0.0.1/"' }, loader: { '.css': 'text', '.wasm': 'empty', '.woff2': 'empty', '.ttf': 'empty', '.svg': 'text' } }).outputFiles[0].text;
+    const q = await b.newPage(); await q.goto(`http://127.0.0.1:${port}/blank.json`); await q.addScriptTag({ content: code + ';window.E = E;' }); r = await q.evaluate(() => {
+      const box = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height }), ends = (b) => { const x = window.E.selectionEnds(b); return [x.first, x.last].map((q) => [q.left, q.top, q.right, q.bottom].join(' ')).join(' | '); };
+      // (A page in two columns of 300 lines of three pieces, the second column begun higher and ended lower, each column's block about it.)
+      const column = (x, y, n) => [box(x, y, 240, n * 12), ...Array.from({ length: n }, (_, i) => [0, 80, 160].map((d) => box(x + d, y + i * 12, 78, 10))).flat()]; const page = ends([...column(20, 100, 300), ...column(300, 40, 320)]);
+      // (A book's: 1,250 paragraphs of three lines, each with its block.)
+      let reads = 0; const book = Array.from({ length: 1250 }, (_, i) => [box(10, i * 70, 380, 54), ...[0, 1, 2].map((l) => box(10, i * 70 + 3 + l * 18, l < 2 ? 380 : 120, 12))]).flat().map((b) => ({ ...b, get top() { reads++; return b.top; } })); const whole = ends(book); return { page, whole, reads: Math.round(reads / book.length) };
+    }); await q.close();
+    ok('a page in columns selected whole: the ends are its highest line and its lowest, though they stand amid the boxes', r.page === '300 40 538 50 | 300 3868 538 3878', r);
+    ok('a book of 5,000 boxes selected whole: its first line and its last, each box looked at a few times, not once for every other', r.whole === '10 3 390 15 | 10 87469 130 87481' && r.reads < 100, r);
+  }
 
   /* ---------- whose the blank of a page is ---------- */
   const share = require('esbuild').buildSync({ stdin: { contents: "export { reach } from './src/pdfreach'", resolveDir: APP, loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent' }).outputFiles[0].text; const h = { exports: {} }; new Function('module', 'exports', 'require', share)(h, h.exports, require);

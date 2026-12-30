@@ -672,7 +672,18 @@ export async function buildPdfWorker(outFile) {
       });
       return (await decoder.decode()).image;`, 'jpeg as an ImageBitmap');
 
-  // 6) `for await` over a ReadableStream where the engine lacks it (WebKit): see scripts/pdfjs-stream-iter.js.
+  // 6) A large file is read a piece at a time (src/pdfkeys.ts openPdfFile). One closed while a page waited for a piece
+  // asked for that piece again — and nobody answered: the worker, with its memory, stayed as long as the app. Nothing
+  // is asked for once it is closed.
+  src = replaceOnce(src, `    const requestId = this.currRequestId++;
+    const chunksNeeded = new Set();`, `    if (this.#aborted) return Promise.reject(new AbortException("Worker was terminated."));
+    const requestId = this.currRequestId++;
+    const chunksNeeded = new Set();`, 'pieces asked for after the closing');
+  // The last page of a branch is fetched ahead and looked at only if it comes to be needed: a broken one, its piece of the
+  // file come later, was an error that nobody caught.
+  src = replaceOnce(src, `          pageDictCache.put(lastKid, xref.fetchAsync(lastKid));`, `          const ahead = xref.fetchAsync(lastKid); ahead.catch(() => {}); pageDictCache.put(lastKid, ahead);`, 'a page fetched ahead');
+
+  // 7) `for await` over a ReadableStream where the engine lacks it (WebKit): see scripts/pdfjs-stream-iter.js.
   src = (await streamIter()) + src;
 
   const out = await esbuild.transform(src, { minify: !process.env.NOMINIFY, format: 'esm', target: 'es2020', legalComments: 'inline' });
@@ -705,6 +716,9 @@ export const pdfjsMainPlugin = {
       src = replaceOnce(src, '    const intentArgs = this._transport.getRenderingIntent(intent, annotationMode, printAnnotationStorage, isEditing);\n    const {\n      renderingIntent,\n      cacheKey\n    } = intentArgs;\n    this.#pendingCleanup = false;', '    const intentArgs = this._transport.getRenderingIntent(intent, annotationMode, printAnnotationStorage, isEditing, !!canvas?.krSharedOps);\n    const {\n      renderingIntent,\n      cacheKey\n    } = intentArgs;\n    this.#pendingCleanup = false;', 'render shared intent');
       src = replaceOnce(src, '    const intentPrint = !!(renderingIntent & RenderingIntentFlag.PRINT);\n    if (!intentState.displayReadyCapability) {\n', '    const intentPrint = !!(renderingIntent & RenderingIntentFlag.PRINT);\n    if (!intentState.displayReadyCapability && canvas?.krSharedOps && intentState.operatorList?.lastChunk) {\n      intentState.displayReadyCapability = Promise.withResolvers();\n      intentState.displayReadyCapability.resolve(!!intentState.krTransparency);\n    }\n    if (!intentState.displayReadyCapability) {\n', 'render shared list');
       src = replaceOnce(src, '    this._stats?.timeEnd("Page Request");\n    intentState.displayReadyCapability?.resolve(transparency);\n', '    this._stats?.timeEnd("Page Request");\n    intentState.krTransparency = transparency;\n    intentState.displayReadyCapability?.resolve(transparency);\n', 'keep transparency');
+      // A file read a piece at a time (src/pdfkeys.ts openPdfFile) closed while a page's text was coming: the text was
+      // waited for without end, and what waited held the whole closed book. Its streams end with it.
+      src = replaceOnce(src, '      this.#networkStream?.cancelAllRequests(new AbortException("Worker was terminated."));\n', '      this.#networkStream?.cancelAllRequests(new AbortException("Worker was terminated."));\n      if (this.#networkStream) for (const x of Object.values(this.messageHandler?.streamControllers ?? {})) if (!x.isClosed) { x.isClosed = true; x.controller.error(new AbortException("Worker was terminated.")); }\n', 'streams end with the document');
       return { contents: src, loader: 'js' };
     });
   },

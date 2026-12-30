@@ -204,12 +204,17 @@ export function selectionEnds(rects: Band[]): { first: Band; last: Band } | null
   if (!rs.length) return null;
   const hs = rs.map((r) => r.bottom - r.top).sort((a, b) => a - b); const med = hs[Math.floor(hs.length / 2)];
   const small = rs.filter((r) => r.bottom - r.top <= med * 2.2); if (small.length) rs = small;
-  // (a box that holds smaller boxes — the block around the lines — is not a line)
-  rs = rs.filter((r) => !rs.some((o) => o !== r && o.top >= r.top - 1 && o.bottom <= r.bottom + 1 && o.left >= r.left - 1 && o.right <= r.right + 1 && (o.bottom - o.top) < (r.bottom - r.top) * 0.7));
-  if (!rs.length) return null;
-  const band = (pick: Band): Band => { const mid = (pick.top + pick.bottom) / 2; const same = rs.filter((r) => (r.top + r.bottom) / 2 >= pick.top && (r.top + r.bottom) / 2 <= pick.bottom && mid >= r.top - 1 && mid <= r.bottom + 1); const set = same.length ? same : [pick]; return { top: Math.min(...set.map((r) => r.top)), bottom: Math.max(...set.map((r) => r.bottom)), left: Math.min(...set.map((r) => r.left)), right: Math.max(...set.map((r) => r.right)) }; };
-  const first = rs.reduce((a, b) => (b.top < a.top - 2 || (Math.abs(b.top - a.top) <= 2 && b.left < a.left) ? b : a));
-  const last = rs.reduce((a, b) => (b.bottom > a.bottom + 2 || (Math.abs(b.bottom - a.bottom) <= 2 && b.right > a.right) ? b : a));
+  // (a box that holds smaller boxes — the block around the lines — is not a line. Asked only of the boxes that come to stand
+  // at an end: asked of every one, the whole of a long book selected held the app for half a minute.)
+  const block = (r: Band): boolean => rs.some((o) => o !== r && o.top >= r.top - 1 && o.bottom <= r.bottom + 1 && o.left >= r.left - 1 && o.right <= r.right + 1 && (o.bottom - o.top) < (r.bottom - r.top) * 0.7);
+  const end = (over: (b: Band, a: Band) => boolean): Band | null => {
+    for (let set = rs; set.length;) { const pick = set.reduce((a, b) => (over(b, a) ? b : a)); if (!block(pick)) return pick; set = set.filter((r) => r !== pick); }
+    return null;
+  };
+  const first = end((b, a) => b.top < a.top - 2 || (Math.abs(b.top - a.top) <= 2 && b.left < a.left));
+  const last = end((b, a) => b.bottom > a.bottom + 2 || (Math.abs(b.bottom - a.bottom) <= 2 && b.right > a.right));
+  if (!first || !last) return null;
+  const band = (pick: Band): Band => { const mid = (pick.top + pick.bottom) / 2; const same = rs.filter((r) => (r.top + r.bottom) / 2 >= pick.top && (r.top + r.bottom) / 2 <= pick.bottom && mid >= r.top - 1 && mid <= r.bottom + 1 && !block(r)); const set = same.length ? same : [pick]; return { top: Math.min(...set.map((r) => r.top)), bottom: Math.max(...set.map((r) => r.bottom)), left: Math.min(...set.map((r) => r.left)), right: Math.max(...set.map((r) => r.right)) }; };
   return { first: band(first), last: band(last) };
 }
 
@@ -294,7 +299,8 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
     const text = selectionText(sel).trim();
     if (!text) { hide(); return; }
     const rects = rectsOf(range); if (!rects.length) { hide(); return; }
-    const [l, t0, r, b] = [Math.min(...rects.map((x) => x.left)), Math.min(...rects.map((x) => x.top)), Math.max(...rects.map((x) => x.right)), Math.max(...rects.map((x) => x.bottom))];
+    // (Not Math.min(...rects): the lines of a whole long book are more arguments than a call takes.)
+    let l = Infinity, t0 = Infinity, r = -Infinity, b = -Infinity; for (const x of rects) { l = Math.min(l, x.left); t0 = Math.min(t0, x.top); r = Math.max(r, x.right); b = Math.max(b, x.bottom); }
     const rect = new DOMRect(l, t0, r - l, b - t0);
     if (!rect.width && !rect.height) { hide(); return; }
     if (rect.bottom < 0 || rect.top > window.innerHeight) { hide(); offscreen = true; return; }
@@ -436,36 +442,36 @@ export interface TextPlace { at?: number; before?: string; after?: string }
 /** How many letters of the text around a highlight are kept with it. */
 const CONTEXT = 32;
 
+/** Space of any kind, soft hyphens, joiners: what does not count when words are looked for (`\s`, U+00AD, U+200B–200D, U+2060). */
+const blank = (c: number): boolean => c <= 0x20 ? c === 0x20 || (c >= 9 && c <= 13)
+  : c === 0xa0 || c === 0xad || c === 0x1680 || (c >= 0x2000 && c <= 0x200d) || c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x2060 || c === 0x3000 || c === 0xfeff;
 /**
- * One character as it is compared when words are looked for: space of any kind, soft hyphens and joiners count for
- * nothing (a selection across paragraphs has line breaks where the page has none, and the reverse); typographic
- * punctuation as the plain kind (curly quotes, an em dash for two hyphens, an ellipsis for three dots), so words marked
- * with "typographic punctuation" on are found with it off, and the reverse.
+ * Text as it is compared when words are looked for: blanks (see above) count for nothing (a selection across paragraphs
+ * has line breaks where the page has none, and the reverse); typographic punctuation as the plain kind (curly quotes, an
+ * em dash for two hyphens, an ellipsis for three dots), so words marked with "typographic punctuation" on are found with
+ * it off, and the reverse. `map` gives, for each character of the result, its index in `text`.
+ * (By character codes into plain arrays: it is done for every letter of a chapter, which may be a whole book.)
  */
-function foldChar(c: string): string {
-  if (/[\s\u00ad\u200b-\u200d\u2060\ufeff]/.test(c)) return '';
-  switch (c) {
-    case '\u201c': case '\u201d': case '\u201e': case '\u201f': return '"';
-    case '\u2018': case '\u2019': case '\u201a': case '\u201b': return "'";
-    case '\u2014': return '-';
-    case '\u2026': return '...';
-    default: return c;
-  }
-}
-/** Text as it is compared (see foldChar); `map` gives, for each character of the result, its index in `text`. */
-function fold(text: string, map?: number[]): string {
-  let out = '';
+function fold(text: string): { folded: string; map: Int32Array } {
+  let dots = 0; for (let i = text.indexOf('\u2026'); i >= 0; i = text.indexOf('\u2026', i + 1)) dots++;
+  const out = new Uint16Array(text.length + 2 * dots), map = new Int32Array(out.length); let n = 0;
   for (let i = 0; i < text.length; i++) {
-    const f = foldChar(text[i]);
-    if (!f) continue;
+    let c = text.charCodeAt(i);
+    if (blank(c)) continue;
+    if (c >= 0x201c && c <= 0x201f) c = 0x22;
+    else if (c >= 0x2018 && c <= 0x201b) c = 0x27;
+    else if (c === 0x2014) c = 0x2d;
+    else if (c === 0x2026) { c = 0x2e; out[n] = c; map[n++] = i; out[n] = c; map[n++] = i; }
     // (A run of hyphens is one dash: «--» and «---» are both made one «—».)
-    if (f === '-' && out[out.length - 1] === '-') continue;
-    for (let k = 0; k < f.length; k++) { out += f[k]; map?.push(i); }
+    if (c === 0x2d && n && out[n - 1] === 0x2d) continue;
+    out[n] = c; map[n++] = i;
   }
-  return out;
+  // (A piece at a time: a call takes only so many arguments.)
+  let folded = ''; for (let i = 0; i < n; i += 8192) folded += String.fromCharCode(...out.subarray(i, Math.min(n, i + 8192)));
+  return { folded, map: map.subarray(0, n) };
 }
 
-interface Flat { nodes: Text[]; starts: number[]; full: string; folded: string; map: number[] }
+export interface Flat { walker: TreeWalker; nodes: Text[]; starts: number[]; full: string; folded: string; map: Int32Array }
 /** The text of `root` (readings left out), and the same as it is compared, with the way back from one to the other. */
 function flatten(root: Element): Flat {
   // (Readings, and the numbers of the notes' bubbles, are not the book's text.)
@@ -473,9 +479,7 @@ function flatten(root: Element): Flat {
   const nodes: Text[] = []; const starts: number[] = [];
   let full = ''; let node: Node | null;
   while ((node = walker.nextNode())) { nodes.push(node as Text); starts.push(full.length); full += node.textContent ?? ''; }
-  const map: number[] = [];
-  const folded = fold(full, map);
-  return { nodes, starts, full, folded, map };
+  return { walker, nodes, starts, full, ...fold(full) };
 }
 /** Every place the folded words start in the folded text (overlapping ones too). */
 function placesOf(f: Flat, needle: string): number[] {
@@ -488,7 +492,13 @@ function rangeAt(f: Flat, at: number, len: number): Range {
   const locate = (pos: number, isEnd: boolean) => {
     let lo = 0, hi = f.nodes.length - 1;
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (f.starts[m] < pos || (isEnd && f.starts[m] === pos)) lo = m; else hi = m - 1; }
-    return { node: f.nodes[lo], offset: pos - f.starts[lo] };
+    // (Marks put on since the text was read have cut its nodes, the text itself the same: on to the piece that holds the place.)
+    let node = f.nodes[lo], start = f.starts[lo]; f.walker.currentNode = node;
+    for (let next = f.walker.nextNode() as Text | null; next; next = f.walker.nextNode() as Text | null) {
+      const at = start + node.length; if (!(at < pos || (isEnd && at === pos))) break;
+      node = next; start = at;
+    }
+    return { node, offset: pos - start };
   };
   const a = locate(s, false), b = locate(e, true);
   const range = document.createRange();
@@ -501,19 +511,20 @@ const commonStart = (a: string, b: string) => { let n = 0; while (n < a.length &
 
 /**
  * Find `text` inside `root` and return a Range, or null. Spaces, line breaks and typographic punctuation do not count
- * (see foldChar). With a `place` (kept with the highlight when it was made) the one of several places that fits it best
+ * (see fold). With a `place` (kept with the highlight when it was made) the one of several places that fits it best
  * — the text around it first, then which of them it was; without one (a highlight from an earlier version) the first,
  * as before: one whose words match exactly preferred to one that matches only so.
+ * `read`: the texts already read, by element, for one who looks for several (their words marked in between, not changed).
  */
-export function findTextRange(root: Element, text: string, place?: TextPlace): Range | null {
-  const needle = fold(text);
+export function findTextRange(root: Element, text: string, place?: TextPlace, read?: Map<Element, Flat>): Range | null {
+  const needle = fold(text).folded;
   if (!needle) return null;
-  const f = flatten(root);
+  const f = read?.get(root) ?? flatten(root); read?.set(root, f);
   const hits = placesOf(f, needle);
   if (!hits.length) return null;
   let pick = hits[0];
   if (hits.length > 1 && place && (place.at !== undefined || place.before || place.after)) {
-    const before = fold(place.before ?? ''), after = fold(place.after ?? '');
+    const before = fold(place.before ?? '').folded, after = fold(place.after ?? '').folded;
     let best = -1;
     hits.forEach((h, i) => {
       const score = commonEnd(before, f.folded.slice(Math.max(0, h - before.length), h)) + commonStart(after, f.folded.slice(h + needle.length, h + needle.length + after.length)) + (i === place.at ? 4 : 0);
@@ -531,7 +542,7 @@ export function findTextRange(root: Element, text: string, place?: TextPlace): R
  * highlight when it is made. Empty when the words are not found as they are in `root` (it is then found as before).
  */
 export function textPlace(root: Element, range: Range, text: string): TextPlace {
-  const needle = fold(text);
+  const needle = fold(text).folded;
   if (!needle) return {};
   const f = flatten(root);
   const hits = placesOf(f, needle);

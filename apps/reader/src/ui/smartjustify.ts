@@ -185,8 +185,12 @@ export function watchJustify(el: HTMLElement): () => void {
   let io: IntersectionObserver | null = null, outer: IntersectionObserver | null = null, gone = false, tries = 0;
   const add = () => {
     if (!outer) return;
-    const runs = el.querySelectorAll<HTMLElement>('.kr-run'); const ps = runs.length ? runs : el.querySelectorAll<HTMLElement>(':scope > .kr-chapter');
-    if (ps.length) ps.forEach((c) => outer!.observe(c)); else outer.observe(el);
+    const chapters = el.querySelectorAll<HTMLElement>(':scope > .kr-chapter');
+    for (const c of chapters.length ? chapters : [el]) {
+      const runs = c.querySelectorAll<HTMLElement>('.kr-run'); if (!runs.length) { outer.observe(c); continue; }
+      // (In a long chapter in runs, those that stand outside them are observed themselves: few.)
+      runs.forEach((r) => outer!.observe(r)); for (const p of paragraphs(c)) if (!p.closest('.kr-run')) { io!.observe(p); mine.add(p); }
+    }
   };
   const start = () => {
     if (gone) return;

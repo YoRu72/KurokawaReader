@@ -7,7 +7,6 @@
 //   faces: [{ url, weight, style, size, sha256? }] }] }. A setting names one as `extra:<id>`.
 import { db } from './db';
 import { addonUrl } from './repo';
-import BUILTIN from '../../../repo/reader/fonts.json';
 
 export interface ExtraFace { url: string; weight?: string; style?: string; size: number; sha256?: string }
 export interface ExtraFont { id: string; name: string; family: string; script: 'latin' | 'arabic'; faces: ExtraFace[] }
@@ -36,10 +35,13 @@ async function register(f: ExtraFont, i: number, blob: Blob): Promise<FontFace> 
   await face.load(); return face;
 }
 
+/** The catalogue the app was built with stands in until the repository's has been read once: given by the lists of fonts
+ *  as they are loaded (src/ui/options.ts), or read when a font of it is fetched — the library never needs it. */
+export function standIn(j: unknown): void { if (!catalogue.length && indexUrl() === addonUrl('reader/fonts.json')) { catalogue = (j as { fonts: ExtraFont[] }).fonts.filter((f) => valid(f) && !banned(f)); } }
+
 /** At start: the kept fonts registered from the device, the catalogue last read put back. No request. */
 export async function loadExtras(): Promise<void> {
-  // (The catalogue the app was built with stands in until the repository's has been read once.)
-  catalogue = ((await db.getMeta<ExtraFont[]>('fontExtras.index').catch(() => undefined)) ?? (indexUrl() === addonUrl('reader/fonts.json') ? (BUILTIN as { fonts: ExtraFont[] }).fonts : [])).filter((f) => valid(f) && !banned(f));
+  const last = await db.getMeta<ExtraFont[]>('fontExtras.index').catch(() => undefined); if (last) catalogue = last.filter((f) => valid(f) && !banned(f));
   kept = ((await db.getMeta<ExtraFont[]>('fontExtras.kept').catch(() => undefined)) ?? []).filter((f) => valid(f) && !banned(f));
   for (const f of kept) for (let i = 0; i < f.faces.length; i++) {
     const blob = await db.getFile(`font:extra:${f.id}:${i}`).catch(() => undefined);
@@ -70,6 +72,7 @@ export const isFetching = (id: string): boolean => busy.has(id);
 export function fetchExtra(id: string): Promise<void> {
   const had = busy.get(id); if (had) return had;
   const p = (async () => {
+    if (!catalogue.length) standIn((await import('../../../repo/reader/fonts.json')).default);
     const f = catalogue.find((x) => x.id === id) ?? kept.find((x) => x.id === id);
     if (!f || banned(f)) throw new Error('unknown font');
     if (isKept(id)) return;

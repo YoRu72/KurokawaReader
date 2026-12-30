@@ -7,8 +7,8 @@ import { onLetters, wordRect } from '../pdfwords';
 import type { BookMeta, TocItem } from './types';
 import { titleFromFileName, normalizeForSearch, wordsAround } from './types';
 import { compile, eachWay, flat, locate, type Place, type Term, type Rules } from '../textmatch';
-import { h, askPassword } from '../ui/dom';
-import { t } from '../i18n';
+import { h, askPassword, toast } from '../ui/dom';
+import { t, openFailed } from '../i18n';
 
 import { loadPdfjs, offscreen } from '../pdfjsload';
 export { loadPdfjs, offscreen };
@@ -20,13 +20,12 @@ function realAuthor(a?: string): string | undefined {
   return s && !/^(un-?named|unknown|anonymous|user|admin(istrator)?|owner|author|none|n\/?a|-+|\?+)$/i.test(s) ? s : undefined;
 }
 
-async function openDoc(file: Blob): Promise<{ doc: PDFDocumentProxy; close: () => void }> {
+async function openDoc(file: Blob, lost?: (e: unknown) => void): Promise<{ doc: PDFDocumentProxy; close: () => void }> {
   const pdfjs = await loadPdfjs();
-  const data = new Uint8Array(await file.arrayBuffer());
-  const { openPdfjs } = await import('../pdfkeys');
+  const { openPdfFile } = await import('../pdfkeys');
   // Protected files: the password remembered for the file, else asked for (again when it was wrong) and
   // remembered; a file pdf.js cannot open is read from a copy decrypted here.
-  const o = await openPdfjs(pdfjs, data, {
+  const o = await openPdfFile(pdfjs, file, {
     // Android draws pages with its own renderer; elsewhere the bundled standard fonts keep
     // metrics consistent (system-font substitution misplaces glyphs for many PDFs).
     useSystemFonts: (window as unknown as { Capacitor?: { getPlatform?(): string } }).Capacitor?.getPlatform?.() === 'android',
@@ -34,7 +33,7 @@ async function openDoc(file: Blob): Promise<{ doc: PDFDocumentProxy; close: () =
     standardFontDataUrl: `${RES}standard_fonts/`,
     wasmUrl: `${RES}wasm/`,
     iccUrl: `${RES}iccs/`,
-  }, { ask: (wrong) => askPassword({ title: t('pdfProtected'), hint: wrong ? t('pdfPasswordWrong') : t('pdfPasswordPrompt'), wrong, label: t('password'), open: t('open'), cancel: t('cancel') }) }).catch((e) => {
+  }, { ask: (wrong) => askPassword({ title: t('pdfProtected'), hint: wrong ? t('pdfPasswordWrong') : t('pdfPasswordPrompt'), wrong, label: t('password'), open: t('open'), cancel: t('cancel') }), lost }).catch((e) => {
     if ((e as Error).message === 'cancelled' || (e as Error).message === 'password') throw new Error(t('cancelled'));
     throw e;
   });
@@ -217,6 +216,9 @@ export class PdfViewer {
   private textCache = new Map<number, string>();
   private resizeObs?: ResizeObserver;
   private destroyed = false;
+  private lost = false;
+  /** Nothing more can be drawn. (With its file gone for pdf.js, the platform's renderer, which has the file itself, draws on.) */
+  private get stopped(): boolean { return this.destroyed || (this.lost && !this.native); }
   private closeDoc: () => void = () => undefined;
   private native: NativePdf | null = null;
   /** Where each page starts (its offsetTop), read in one go after the layout changes — never page by page while
@@ -246,7 +248,8 @@ export class PdfViewer {
   }
 
   async load(file: Blob, cacheKey?: string, sourceUri?: string): Promise<void> {
-    const opened = await openDoc(file);
+    // (A large file is read as its pages are: one that goes meanwhile is told of, and pdf.js is asked for no page any more.)
+    const opened = await openDoc(file, (e) => { this.lost = true; if (!this.destroyed) toast(openFailed(e), 'error', 5000); });
     this.doc = opened.doc;
     this.closeDoc = opened.close;
     this.total = this.doc.numPages;
@@ -365,7 +368,7 @@ export class PdfViewer {
   }
   /** Page `n`'s own size known (read from the file when it is not yet). */
   private async ensureSize(n: number): Promise<void> {
-    if (this.sized[n - 1]) return;
+    if (this.sized[n - 1] || this.lost) return;
     const page = await this.doc.getPage(n).catch(() => null);
     if (page && !this.destroyed) this.noteSize(n, page);
   }
@@ -745,6 +748,7 @@ export class PdfViewer {
     for (const n of near.slice(2)) if (stale(n)) return () => this.draw(n, 1);
     for (const n of [last + 3, first - 2]) if (n >= 1 && n <= this.total && !st(n)?.pic) return () => this.draw(n, 1);
     // 5. The text layer of the pages in view (to select and search), last.
+    if (this.lost) return null;
     for (const n of vis) { const s = st(n)!; if (!s.text) return () => this.buildText(n); }
     // (Then those a selection runs over, in view or not: it comes back with the last of them.)
     for (const n of this.textBack) { if (!this.keepsText?.(n)) { this.textBack.delete(n); continue; } if (!st(n)) this.shown.set(n, { level: 0, at: 0 }); return () => this.buildText(n); }
@@ -764,11 +768,11 @@ export class PdfViewer {
   }
 
   private pump(): void {
-    if (this.busy || this.destroyed || !this.doc) return;
+    if (this.busy || this.stopped || !this.doc) return;
     this.busy = true;
     void (async () => {
       try {
-        for (let task = this.nextTask(); task && !this.destroyed; task = this.nextTask()) {
+        for (let task = this.nextTask(); task && !this.stopped; task = this.nextTask()) {
           this.lastFast = false;
           await task();
           // (A frame between two drawings, so the page keeps moving under the finger — but straight on, given back to
@@ -799,12 +803,12 @@ export class PdfViewer {
     let s = this.shown.get(n);
     if (!s) { s = { level: 0, at: 0 }; this.shown.set(n, s); }
     const scale = this.scale;
-    let page: PDFPageProxy;
-    try { page = await this.doc.getPage(n); } catch { s.level = level; s.at = scale; return; }
+    let page: PDFPageProxy | null = null;
+    if (!this.lost) try { page = await this.doc.getPage(n); } catch { s.level = level; s.at = scale; return; }
     if (this.destroyed || this.shown.get(n) !== s) return;
-    this.noteSize(n, page);
+    if (page) this.noteSize(n, page);
     const { px } = this.sizeFor(n, level);
-    const vp1 = page.getViewport({ scale: 1 });
+    const vp1 = page?.getViewport({ scale: 1 }) ?? { width: this.baseWidths[n - 1], height: this.baseHeights[n - 1] };
     const k = px / vp1.width;
     const W = Math.max(1, Math.round(px)), H = Math.max(1, Math.round(vp1.height * k));
     const canvas = this.take(W, H);
@@ -818,7 +822,8 @@ export class PdfViewer {
       ok = await this.nativeDraw(n, canvas, { width: W }).catch(() => false);
     }
     if (!ok && (this.pinching || this.zoomHold)) { this.give(canvas); return; }
-    if (!ok) {
+    if (!ok && !page) this.native = null;
+    if (!ok && page) {
       const ctx = canvas.getContext('2d', { alpha: false })!;
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
       const task = page.render({ canvas, canvasContext: ctx, viewport: page.getViewport({ scale: k }) });
@@ -950,7 +955,7 @@ export class PdfViewer {
     Object.assign(canvas.style, { left: `${x / d}px`, top: `${y / d}px`, width: `${w / d}px`, height: `${hh / d}px` });
     let ok = false;
     if (this.native) ok = await this.nativeDraw(n, canvas, { width: g.W, tileX: x, tileY: y, tileW: w, tileH: hh }).catch(() => false);
-    if (!ok) {
+    if (!ok && this.lost) this.native = null; else if (!ok) {
       let page: PDFPageProxy; try { page = await this.doc.getPage(n); } catch { return; }
       // (Two fingers down or a button's zoom begun while the page was fetched: not drawn — it is for the size before.)
       if (scale === this.scale && this.shown.get(n) === s && !this.pinching && !this.zoomHold) {
@@ -1022,7 +1027,7 @@ export class PdfViewer {
       const at = this.scale;
       // Our own layer: words in reading order, harakat inside their letters (see src/pdflayer.ts).
       const pending = buildTextLayer(page, page.getViewport({ scale: at }), textDiv);
-      s.textCancel = () => void pending.then((l) => l.cancel());
+      s.textCancel = () => void pending.then((l) => l.cancel(), () => undefined);
       await pending;
       // (Zoomed meanwhile: this layer is for the old size; the new one is built again.)
       if (this.shown.get(n) !== s || at !== this.scale || s.text !== 'building') { textDiv.remove(); return; }
@@ -1425,15 +1430,15 @@ export class PdfViewer {
   /** Read every page's text a little at a time while the reader is idle, so a search later starts with all of
    *  it at hand; `done` gets the texts once all are read. Stops when the book is closed. `keep`: the pages read on an
    *  earlier opening (`from`, page n at n − 1) — gone on from, not read again — and where what is read is kept as it
-   *  goes (`save`, every few pages, when the app is hidden and when the book is closed). It waits while the pages are
+   *  goes (`save`, each time it has grown by a half, when the app is hidden and when the book is closed). It waits while the pages are
    *  scrolled, drawn or zoomed and while the app is hidden; each page read is let go of by pdf.js unless it is shown;
    *  on a device with little memory (2 GB or less) nothing is read ahead — a search reads the pages then. */
   async readAllWhenIdle(done: (texts: string[]) => void, keep?: { from?: (string | null)[] | null; save(texts: (string | null)[]): void }): Promise<void> {
     if (deviceMemory() <= 2) return;
     keep?.from?.forEach((x, i) => { if (typeof x === 'string' && i < this.total && !this.textCache.has(i + 1)) this.textCache.set(i + 1, x); });
     const idle = () => new Promise<void>((r) => { const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback; if (ric) ric(() => r(), { timeout: 1500 }); else setTimeout(r, 60); });
-    let fresh = 0;
-    const save = this.keepRead = () => { if (!fresh || !keep) return; fresh = 0; keep.save(Array.from({ length: this.total }, (_, i) => this.textCache.get(i + 1) ?? null)); };
+    let fresh = 0, kept = this.textCache.size;
+    const save = this.keepRead = () => { if (!fresh || !keep) return; fresh = 0; kept = this.textCache.size; keep.save(Array.from({ length: this.total }, (_, i) => this.textCache.get(i + 1) ?? null)); };
     const calm = async () => {
       while (!this.destroyed && (document.hidden || this.scrolling || this.busy || this.pinching || this.zoomAnim)) {
         if (document.hidden) save();
@@ -1448,7 +1453,9 @@ export class PdfViewer {
       await this.pageText(n);
       if (this.textCache.has(n)) fresh++;
       if (!this.shown.has(n)) this.letGo(n);
-      if (fresh >= 20) save();
+      // (All that is read is written each time: at every 20 pages, a book of 1,500 was written 39 times over. Not after the
+      // last, for the whole text is kept then.)
+      if (fresh >= Math.max(20, kept / 2) && n < this.total) save();
     }
     if (this.destroyed) { save(); return; }
     const all = this.allTexts(); if (all) done(all); else save();

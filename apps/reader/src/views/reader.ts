@@ -28,14 +28,14 @@ import { flowHandlerFor } from '../formats';
 import type { FlowRender, ImageRef, TocItem } from '../formats/types';
 import { normalizeForSearch, searchFormOf, wordsAround } from '../formats/types';
 import { eachWay, flat, locate, tooShort, type Term, type Rules } from '../textmatch';
-import { BLOCK_SELECTOR, setLazyRoot } from '../formats/shared';
+import { BLOCK_SELECTOR, groupLongChapter, setLazyRoot, ungroupChapter } from '../formats/shared';
 import { applyTitleSettings, prepareFlow, stripChapterLabel } from '../formats/titles';
 import { PdfViewer, type PdfSearchHit } from '../formats/pdf';
 import { applySettings, applyChrome, getSettings, onSettingsChange, updateSettings, setActiveBook } from '../settings';
 import { SidePanel } from '../ui/panel';
 import { renderOptions } from '../ui/options';
 import { createReadBar } from '../ui/readbar';
-import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, colorDots, plainText, selecting } from '../ui/selection';
+import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, type Flat, colorDots, plainText, selecting } from '../ui/selection';
 import { attachPdfSelection } from '../ui/pdfselect';
 import { onLetters, pickedLines } from '../pdfwords';
 import { openGallery } from './gallery';
@@ -517,6 +517,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const all = [...el.querySelectorAll<HTMLElement>(':scope > .kr-chapter')];
     const sections = all.filter((c) => !c.classList.contains('kr-shell') && hasContent(c));
     doc.chapters = sections.length > 1 ? sections : [el];
+    for (const c of sections.length ? sections : [el]) groupLongChapter(c, getSettings().publisherStyles);
     doc.chapter = 0;
     doc.blocks = doc.allBlocks;
     if (chapterMode() && doc.chapters.length > 1) {
@@ -1198,12 +1199,12 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     if (block && block === doc.allBlocks[loc.block ?? -1]) hold = { el: block, offset: loc.offset ?? 0, loc, at: placedAt }; else holdHere();
   }
 
-  /** A long plain text's runs not laid out yet (formats/shared.ts textToParagraphs) take the height their text will
+  /** A long text's runs not laid out yet (formats/shared.ts textToParagraphs, groupLongChapter) take the height their text will
    *  have: the sizes measured on the first run — per character, and per paragraph (its last line, its spacing) — so
    *  that the book's length, the place's percentage and the scroll bar are right before the runs are laid out. Measured
    *  again whenever a place is gone to (the text's size, spacing or width may have changed). */
   function sizeRuns(el: HTMLElement): void {
-    const run = el.querySelector<HTMLElement>(':scope > .kr-run'); const first = run?.firstElementChild, last = run?.lastElementChild;
+    const run = [...el.querySelectorAll<HTMLElement>('.kr-run')].find((x) => x.offsetParent); const seen = run?.querySelectorAll(':scope > :not(:empty)'); const first = seen?.[0], last = seen?.[seen.length - 1];
     if (!run || !first || !last || !run.isConnected) return;
     const hgt = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top; if (!(hgt > 0)) return;
     const cs = getComputedStyle(first); const lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 16) * 1.6; const mb = parseFloat(cs.marginBlockEnd) || 0;
@@ -1666,6 +1667,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   window.setTimeout(seeFonts, 1200);
 
   /* ---------- settings ---------- */
+  let ownCss = getSettings().customCss;
   let typoOn = getSettings().bookFormat || getSettings().smartTypography;
   onDispose(onSettingsChange((s) => {
     // (Where the reading is, read before the change is laid out.)
@@ -1678,6 +1680,8 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     // turned back the text came out doubled.)
     if (want !== typoOn) { typoOn = want; for (const d of docs) if (d.render) { unmarkHighlights(d); (want ? applyTypography : revertTypography)(d.render.element); applyHighlights(d); } }
     syncFocus();
+    // (The reader's own CSS may ask of the paragraphs what runs would change: a long chapter stands whole till it is opened again.)
+    if (s.customCss !== ownCss) { ownCss = s.customCss; for (const d of docs) if (d.render) ungroupChapter(d.render.element); }
     { const k = JSON.stringify([s.align, s.justifyGap, s.fontSize, s.fontWeight, s.latinFont, s.arabicFont, s.cjkFont, s.wordSpacing, s.letterSpacing, s.textWidth, s.margin, s.hyphenate, s.indent, s.bookFormat, s.publisherStyles, s.customCss, s.bookSizes]); if (k !== justifyKey) { justifyKey = k; justify(true); } }
     // Text size, line spacing, margins, a font: the text flows again, and the paragraph being read is kept at the top.
     for (const d of docs) if (d.render) sizeRuns(d.render.element);
@@ -1937,21 +1941,22 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     // (A book made a chapter first: the highlights of the chapters made are put on at once, in their own chapter only;
     // the others — and one across chapters — once the whole book is.)
     const part = early?.doc === doc ? early : null;
+    const read = new Map<Element, Flat>();   // (each chapter's text read once for all of its highlights, then let go)
     for (const hl of doc.book.highlights ?? []) {
       if (part?.applied.has(hl.id)) continue;
       const own = hl.anchor ? document.getElementById(hl.anchor) : null;
       const inOwn = own && whole.contains(own) ? own : null;
       if (part && !part.done) {
         if (!inOwn || inOwn.closest('.kr-shell')) continue;
-        const r = findTextRange(inOwn, hl.text, hl);
+        const r = findTextRange(inOwn, hl.text, hl, read);
         if (r) { const marks = wrapRange(r, 'kr-hl', hl.color, hl.id); if (hl.note) marks.forEach((m) => { m.title = hl.note!; m.classList.add('has-note'); }); part.applied.add(hl.id); }
         continue;
       }
       // (Which place it was is counted in its own chapter: elsewhere only the text around it tells.)
       const near = { before: hl.before, after: hl.after };
-      let range = findTextRange(inOwn ?? whole, hl.text, inOwn || !hl.anchor ? hl : near);
+      let range = findTextRange(inOwn ?? whole, hl.text, inOwn || !hl.anchor ? hl : near, read);
       // (One across chapters, kept by an earlier version with the chapter it starts in: looked for in the whole book.)
-      if (!range && inOwn) range = findTextRange(whole, hl.text, near);
+      if (!range && inOwn) range = findTextRange(whole, hl.text, near, read);
       if (range) { const marks = wrapRange(range, 'kr-hl', hl.color, hl.id); if (hl.note) marks.forEach((m) => { m.title = hl.note!; m.classList.add('has-note'); }); }
     }
     renumberNotes(doc);

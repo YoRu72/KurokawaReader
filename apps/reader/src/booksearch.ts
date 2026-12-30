@@ -84,13 +84,13 @@ export async function unitsOf(book: Book, o: Reading = {}): Promise<Unit[] | 'pr
 
 async function pdfUnits(book: Book, file: Blob, { onPage, live }: Reading): Promise<Unit[] | 'protected' | 'stopped'> {
   const { loadPdfjs } = await import('./formats/pdf');
-  const { openPdfjs } = await import('./pdfkeys');
+  const { openPdfFile } = await import('./pdfkeys');
   const { pageReadingText } = await import('./pdflayer');
   const pdfjs = await loadPdfjs();
   const RES = new URL('./pdfjs/', import.meta.url).href;
-  let o: Awaited<ReturnType<typeof openPdfjs>>;
+  let o: Awaited<ReturnType<typeof openPdfFile>>;
   // (A protected file opens with the password remembered for it; one never opened here is left out, not asked.)
-  try { o = await openPdfjs(pdfjs, new Uint8Array(await file.arrayBuffer()), { cMapUrl: cmapsUrl(RES), cMapPacked: true, standardFontDataUrl: `${RES}standard_fonts/`, wasmUrl: `${RES}wasm/`, isEvalSupported: false }); }
+  try { o = await openPdfFile(pdfjs, file, { cMapUrl: cmapsUrl(RES), cMapPacked: true, standardFontDataUrl: `${RES}standard_fonts/`, wasmUrl: `${RES}wasm/`, isEvalSupported: false }); }
   catch (e) { if (String((e as Error).message) === 'password') return 'protected'; throw e; }
   try {
     // (On from the pages the reader, or a search that was stopped, has read already.)
@@ -324,7 +324,7 @@ export async function partialPages(book: Book): Promise<(string | null)[] | null
 export async function storePartialPages(book: Book, texts: (string | null)[]): Promise<void> {
   if (inMemory(book)) return;
   const now = await db.getText(book.id).catch(() => null);
-  if (now && now.key === keyOf(book)) return;
+  if (memo.has(book.id) || (now && now.key === keyOf(book))) return;
   const units = texts.flatMap((text, i) => (typeof text === 'string' ? [{ label: String(i + 1), text }] : []));
   if (units.length) await db.putText(book.id, { key: partKey(book), units }).catch(() => undefined);
 }
