@@ -1,6 +1,7 @@
 // A book's own page, shown before the reader: the cover, the title, what the file carries about it, the
 // reader's stars and words, its AniList entry when tracking is on, and the contents — each chapter a tap away,
 // the read ones marked, with «resume» to carry on where the reader left off.
+import { searchFormOf } from '../formats/types';
 import { h, icon, iconButton, coverColors, type IconName } from '../ui/dom';
 import { volumesOf } from '../series';
 import { t, formatBytes, formatDuration, localDigits, countChapters, countPages, formatLabel, formatPercent, listSep } from '../i18n';
@@ -247,8 +248,8 @@ export function bookView(id: string): HTMLElement {
           n === 1 ? act('play', t('open'), () => open([...picked][0])) : null));
     };
     const paintList = () => {
-      const q = query.trim().toLowerCase();
-      const rows = toc.map((c, i) => ({ c, i })).filter(({ c, i }) => (!hideRead || !isRead(book, i)) && (!onlyStars || !!book.chapterStars?.[String(i)]) && (!q || c.label.toLowerCase().includes(q)));
+      const q = searchFormOf(query).trim();
+      const rows = toc.map((c, i) => ({ c, i })).filter(({ c, i }) => (!hideRead || !isRead(book, i)) && (!onlyStars || !!book.chapterStars?.[String(i)]) && (!q || searchFormOf(c.label).includes(q)));
       if (reversed) rows.reverse();
       list.replaceChildren(...rows.map(({ c, i }) => {
         // A tap opens the chapter; a hold, a right-click or Ctrl/⌘ + click picks it (and taps then pick more).
