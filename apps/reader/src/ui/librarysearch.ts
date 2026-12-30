@@ -7,7 +7,7 @@ import { t, localDigits, getLang, arCount, countPages, formatLabel, listSep } fr
 import { navigate } from '../router';
 import type { Book, Folder } from '../db';
 import { coverUrl } from '../library';
-import { searchFormOf } from '../formats/types';
+import { searchFormOf, wordsAround } from '../formats/types';
 import { namesSearchForm } from '../booktitles';
 import { tagLabel, tagIcon } from './tags';
 import { tooShort, waysOf } from '../textmatch';
@@ -223,7 +223,7 @@ export function librarySearchSheet(books: Book[], folders: Folder[], activeFolde
     const none = !found && !(skipped.size && skipped.size === list.length);
     status.replaceChildren([my.cancelled ? t('cancelled') : '', found ? foundText(found, order.length) : none ? t('noResults') : '', away ? t('searchPagesLeft', { n: countPages(away) }) : ''].filter(Boolean).join(' · '));
     // (Which ones and why: there to be read — a tooltip is nothing on a phone.)
-    if (skipped.size) status.append(h('details', { class: 'ls-skipped', open: !found }, h('summary', null, h('span', null, skippedText(skipped.size)), icon('chevronDown')), h('ul', null, ...[...skipped.values()].map((x) => h('li', { dir: 'auto' }, x)))));
+    if (skipped.size) status.append(h('details', { class: 'fold ls-skipped', open: !found }, h('summary', null, skippedText(skipped.size)), h('ul', null, ...[...skipped.values()].map((x) => h('li', { dir: 'auto' }, x)))));
     if (none && !my.cancelled && opts.mode === 'phrase' && /\S\s+\S/.test(q)) results.append(h('button', { type: 'button', class: 'btn tonal ls-all', onclick: () => { st.mode = 'all'; save(st); drawSeg(); void run(); } }, icon('search'), h('span', null, t('matchAll'))));
   }
 
@@ -235,13 +235,15 @@ export function librarySearchSheet(books: Book[], folders: Folder[], activeFolde
     const more = h('button', { type: 'button', class: 'btn small tonal ls-more' });
     const drawMore = () => {
       for (const hit of r.hits.slice(shown, shown + (shown ? 40 : SHOW))) {
+        // (On a phone a row has three lines at most, the word found in the first two: less of what comes before it.)
+        const before = innerWidth < 600 ? wordsAround(hit.before, '', 45).before : hit.before;
         list.append(h('li', null, h('button', { type: 'button', class: 'ls-hit', onclick: () => {
           setJump({ id: r.book.id, q, o, unit: hit.unit, at: hit.at, match: hit.match, before: hit.before, after: hit.after });
           setReturn(asReturn(q)); asked = '';
           sh.close(); navigate(`/read/${r.book.id}`);
         } },
           h('span', { class: 'ls-where' }, r.book.format === 'pdf' ? t('pageN', { n: localDigits(hit.label) }) : [h('bdi', null, hit.label), hit.page ? ` · ${hit.page.includes('/') ? localDigits(hit.page) : t('pageN', { n: localDigits(hit.page) })}` : '']),
-          h('span', { class: 'ls-ctx', dir: 'auto' }, hit.before, h('mark', null, hit.match), hit.after))));
+          h('span', { class: 'ls-ctx', dir: 'auto' }, before, h('mark', null, hit.match), hit.after))));
       }
       shown = Math.min(r.hits.length, shown + (shown ? 40 : SHOW));
       shownOf.set(r.book.id, shown);
