@@ -420,6 +420,8 @@ export function groupLongChapter(c: HTMLElement, own: boolean): void {
   if (own && runsShow(c)) return;
   const plain = (e: Element) => e.hasChildNodes() && !e.matches('[data-kr-title], [data-kr-spacer]') && !e.querySelector('img, svg, video');
   let asked = 0; const starts = (e: Element) => plain(e) && !(own && ++asked && parseFloat(getComputedStyle(e).marginBlockStart) > 0);
+  // (Out of sight while its margins are asked: on the page, the first answer laid the whole chapter out.)
+  const shown = c.style.display; if (own) c.style.display = 'none';
   const groups: Element[][] = []; let run: Element[] = [], chars = 0, head = 4;
   const close = () => { if (run.length) groups.push(run); run = []; chars = 0; };
   // (Back to the last that could start one, which stays out too.)
@@ -429,11 +431,11 @@ export function groupLongChapter(c: HTMLElement, own: boolean): void {
     const e = n as Element;
     if (e.localName !== 'p') { cut(); continue; }
     if (head > 0) { head--; continue; }
-    if (asked > 2000) return;   // (Hardly a paragraph of this book without a margin before it.)
+    if (asked > 2000) { groups.length = 0; run = []; break; }   // (Hardly a paragraph of this book without a margin before it.)
     if (!run.length) { if (!starts(e)) continue; } else if ((chars >= RUN_TEXT || run.length >= 64) && plain(run[run.length - 1]) && starts(e)) close();
     run.push(e); chars += e.textContent!.length;
   }
-  cut();
+  cut(); if (own) c.style.display = shown;
   for (const g of groups) {
     const box = document.createElement('kr-run'), last = g[g.length - 1]; box.className = 'kr-run';
     box.style.setProperty('--kr-run-c', String(g.reduce((n, e) => n + e.textContent!.length, 0))); box.style.setProperty('--kr-run-p', String(g.length));
