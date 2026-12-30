@@ -602,9 +602,11 @@ export function showSnapshot(canvas: HTMLCanvasElement | null, filename: string,
     mount(await rerender(k, picOn, fmtOn, readOn));
   } }, t(k === 'plain' ? 'snapPlain' : 'snapCard')); }));
   paintStyle(); styleBtn.hidden = kind !== 'card'; holder.after(styleBtn);
-  const copy = h('button', { class: 'btn small', type: 'button', onclick: async () => { if (await copyImage(await file(true))) toast(t('copied')); } }, icon('copy'), t('copyImage'));
-  const share = h('button', { class: 'btn small', type: 'button', onclick: async () => { const b = await file(); sheet.close(); void shareFile(b, named(), title); } }, icon('share'), t('shareText'));
-  const save = h('button', { class: 'btn small primary', type: 'button', onclick: async () => { const b = await file(); sheet.close(); void saveImage(b, named()); } }, icon('download'), t('saveImage'));
+  // (Pressed again while it is still at work — a quote's picture may take a moment —, a button does it once.)
+  const press = (does: () => Promise<unknown>) => { let busy = false; return async (): Promise<void> => { if (busy) return; busy = true; try { await does(); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } finally { busy = false; } }; };
+  const copy = h('button', { class: 'btn small', type: 'button', onclick: press(async () => { if (await copyImage(await file(true))) toast(t('copied')); }) }, icon('copy'), t('copyImage'));
+  const share = h('button', { class: 'btn small', type: 'button', onclick: press(async () => { const b = await file(); sheet.close(); void shareFile(b, named(), title); }) }, icon('share'), t('shareText'));
+  const save = h('button', { class: 'btn small primary', type: 'button', onclick: press(async () => { const b = await file(); sheet.close(); void saveImage(b, named()); }) }, icon('download'), t('saveImage'));
   sheet.actions.append(copy, share, save);
   void asQuote();
 }

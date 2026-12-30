@@ -1808,16 +1808,20 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     textRule: (text) => { const b = currentLocator()?.doc.book ?? docs[0].book; void import('../ui/textrulesheet').then((m) => m.ruleSheet({ find: text, book: { id: b.id, title: b.title }, made: (r) => { for (const d of docs) if (d.render && (!r.book || r.book === d.book.id)) applyTextRules(d.render.element, d.book.id, [r]); } })); },
   }));
 
-  async function textImage(text: string, range?: Range, of?: Book): Promise<void> {
-    const book = of ?? currentLocator()?.doc.book ?? docs[0].book;
+  /** `at`: where the words stand, for one that is no selection (a highlight). */
+  async function textImage(text: string, range?: Range, of?: Book, at = range?.cloneRange()): Promise<void> {
+    // (Of two books read on end, the one the words stand in, not the one at the top of the screen.)
+    const book = of ?? ((range && docForNode(range.commonAncestorContainer)) ?? currentLocator()?.doc ?? docs[0]).book;
     try {
       const picture = pictureNear(range); const on = pictureOnByDefault(picture);
       // (The words as the book sets them, read now — the selection does not last —: drawn so when «Use book formatting» is on.)
       const blocks = styledBlocks(range, getSettings().fontSize);
       // (… and a copy of them, set again beside the page when «Use my reading settings» is on: the picture reads like the page.)
       const page = pageSnap(range, text);
+      // (… and, for a quote, without the page's own: readings, the numbers of notes; a verse's halves on one line.)
+      const words = (at && (await import('../quote/read')).words(at)) || text;
       const opts = { text, title: book.title, author: book.author, appName: getSettings().snapWatermark ? t('appName') : '', picture: picture ?? undefined, pictureOn: on, blocks, bookFormat: !!blocks?.length && getSettings().snapBookFormat, page, reading: !!page && getSettings().snapReading !== false };
-      showSnapshot(await quoteFirst() ? null : await renderTextCanvas(opts), snapName(book.title), book.title, (style, pictureOn, bookFormat, reading) => renderTextCanvas({ ...opts, style, pictureOn: pictureOn ?? on, bookFormat: bookFormat ?? opts.bookFormat, reading: reading ?? opts.reading }), { has: !!picture, on }, undefined, { has: !!blocks?.length }, snapNames(book, opts), { has: !!page }, { text, book, app: opts.appName });
+      showSnapshot(await quoteFirst() ? null : await renderTextCanvas(opts), snapName(book.title), book.title, (style, pictureOn, bookFormat, reading) => renderTextCanvas({ ...opts, style, pictureOn: pictureOn ?? on, bookFormat: bookFormat ?? opts.bookFormat, reading: reading ?? opts.reading }), { has: !!picture, on }, undefined, { has: !!blocks?.length }, snapNames(book, opts), { has: !!page }, { text: words, book, app: opts.appName });
     } catch (err) { toast(String((err as Error).message ?? err), 'error'); }
   }
 
@@ -1894,7 +1898,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       ta);
     sheet.actions.append(
       h('button', { class: 'btn danger small', onclick: async () => { await removeHighlight(doc, hl.id); panel.refresh(); sheet.close(); } }, icon('trash'), t('removeHighlight')),
-      h('button', { class: 'btn small', onclick: () => { sheet.close(); void textImage(hl.text, undefined, doc.book); } }, icon('images'), t('textAsImage')),
+      h('button', { class: 'btn small', onclick: () => { const ms = doc.wrapper.querySelectorAll(`mark[data-hl="${id}"]`), r = document.createRange(); if (ms.length) { r.setStartBefore(ms[0]); r.setEndAfter(ms[ms.length - 1]); } sheet.close(); void textImage(hl.text, undefined, doc.book, r); } }, icon('images'), t('textAsImage')),
       h('button', { class: 'btn primary small', onclick: async () => { const was = hl.note; noteIn(); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); renumberNotes(doc); panel.refresh(); sheet.close(); if (was && !hl.note) noteUndo(doc, hl.id, was); else toast(t('noteSaved')); } }, icon('check'), t('done')));
   }, true);
 

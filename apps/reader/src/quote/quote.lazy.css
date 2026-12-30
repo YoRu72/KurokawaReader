@@ -3,7 +3,7 @@
    phone's keyboard takes half its screen. */
 .quote-sheet .sheet-body > :not(.snap-kind, .q-stage, .q-words), .snap-sheet:not(.quote-sheet) .sheet-body > :is(.q-stage, .q-words) { display: none; }
 html:not(.pc) .quote-sheet { max-height: 94vh; max-height: 94dvh; }
-.quote-sheet .sheet-body { --q-side: 22px; display: flex; flex-direction: column; padding: 0 var(--q-side) 16px; scroll-padding-top: 42vh; overflow-anchor: none; }
+.quote-sheet .sheet-body { --q-side: 22px; display: flex; flex-direction: column; padding: 0 var(--q-side) 16px; scroll-padding: 42vh 0 12px; overflow-anchor: none; }
 html.pc .quote-sheet .sheet-body { --q-side: 28px; }
 .quote-sheet .snap-kind { flex: none; }
 .q-stage { position: sticky; top: 0; z-index: 2; flex: 1 1 56vh; min-height: 37vh; margin: 0 calc(-1 * var(--q-side)); background: var(--md-surface-container-low); }
@@ -17,11 +17,14 @@ html.pc .quote-sheet .sheet-body { --q-side: 28px; }
 html:not(.pc) .quote-sheet.typing .sheet-body { scroll-padding-top: calc(clamp(110px, 27vh, 240px) + 30px); }
 html:not(.pc) .quote-sheet.typing .snap-kind.snap-kind { display: none; }
 html:not(.pc) .quote-sheet.typing .q-stage { flex: none; height: clamp(110px, 27vh, 240px); min-height: 0; }
+/* (A small phone's window, half of it the keyboard: the three buttons would hide the field in hand. They are back with the picture.) */
+@media (max-height: 440px) { html:not(.pc) .quote-sheet.typing > .sheet-actions { display: none; } }
 html.pc .sheet.quote-sheet { width: min(900px, calc(100vw - 64px)); max-height: min(92vh, 820px); }
 /* A wide window — a computer's, a phone held sideways —: the picture at one side, the words beside it. */
-@media (min-width: 761px) and (orientation: landscape) {
+@media (min-width: 761px) and (orientation: landscape), (min-width: 600px) and (max-height: 500px) and (orientation: landscape) {
   html:not(.pc) .sheet.quote-sheet { width: min(900px, calc(100vw - 32px)); max-width: none; }
-  html .quote-sheet .sheet-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; scroll-padding-top: 30px; }
+  html .quote-sheet .sheet-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+  html .quote-sheet.quote-sheet .sheet-body.sheet-body { scroll-padding-top: 30px; }
   .quote-sheet .snap-kind { grid-column: 1 / -1; margin-bottom: 14px; }
   html .quote-sheet .q-stage.q-stage { height: min(62vh, 560px); min-height: 190px; margin: 0; background: none; }
   .q-picture { max-width: 100%; max-height: calc(100% - 12px); }
