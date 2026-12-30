@@ -290,6 +290,21 @@ function segment(pieces: Piece[], layer = false): Piece[][] {
     for (let i = 1; i < iv.length; i++) { if (iv[i][0] - end >= min) out.push([end, iv[i][0]]); end = Math.max(end, iv[i][1]); }
     return out;
   };
+  // Of the parts of a region below (`down`) or above the whites `at`, those with a white of `min` down them, the largest first.
+  // (Line by line from the region's end, to where the lines have covered its whole width: on a long page each part looked
+  // at by itself took many seconds.)
+  const parted = (bs: Box[], at: number[], min: number, down: boolean): number[] => {
+    const rows: Box[][] = [[], ...at.map(() => [])], out: number[] = []; let L = Infinity, R = -Infinity;
+    for (const b of bs) { L = Math.min(L, b.l); R = Math.max(R, b.r); let lo = 0, hi = at.length; const y = (b.t + b.b) / 2; while (lo < hi) { const k = (lo + hi) >> 1; if (y > at[k]) lo = k + 1; else hi = k; } rows[lo].push(b); }
+    let cover: [number, number][] = [];
+    for (let n = 0; n < at.length && out.length < 150; n++) {
+      const i = down ? at.length - 1 - n : n;
+      for (const b of rows[down ? i + 1 : i]) { const touch = cover.filter(([l, r]) => l <= b.r && r >= b.l); cover = cover.filter((c) => !touch.includes(c)); cover.push([Math.min(b.l, ...touch.map((c) => c[0])), Math.max(b.r, ...touch.map((c) => c[1]))]); }
+      cover.sort((a, b) => a[0] - b[0]);
+      if (cover.some(([l], k) => k > 0 && l - cover[k - 1][1] >= min)) out.unshift(i); else if (cover.length === 1 && cover[0][0] - L < min && R - cover[0][1] < min) break;
+    }
+    return out;
+  };
   // Text set in a column: lines that fill the height, and wide enough to be lines of text — a column of labels
   // (numbers, letters, a name or two beside each box) is neither.
   // (`running`: only running text, half of its lines or more as wide as the column — not a table's cells, a form, a list.)
@@ -325,10 +340,10 @@ function segment(pieces: Piece[], layer = false): Piece[][] {
     const column = columnsOf(bs, vgaps);
     if (column) { for (const part of column.parts) if (part.length) cut(part, depth + 1); return; }
     if (layer && !vgaps.length && hgaps.length > 1) {
-      const [above, below] = [false, true].map((down) => hgaps.map(([a, b]) => bs.filter((x) => (x.t + x.b) / 2 > (a + b) / 2 === down)));
-      const set = (of: Box[]) => of.length > 0 && of.length < bs.length && !!columnsOf(of, gaps(of, 'x', m * 0.9), true);
-      let i = below.findIndex(set); if (i < 0) i = above.map(set).lastIndexOf(true);
-      if (i >= 0) { cut(above[i], depth + 1); cut(below[i], depth + 1); return; }
+      const at = hgaps.map(([a, b]) => (a + b) / 2), part = (i: number, down: boolean) => bs.filter((x) => (x.t + x.b) / 2 > at[i] === down);
+      const set = (i: number, down: boolean) => { const of = part(i, down); return of.length > 0 && of.length < bs.length && !!columnsOf(of, gaps(of, 'x', m * 0.9), true); };
+      const below = parted(bs, at, m * 0.9, true), i = below.find((k) => set(k, true)) ?? parted(bs, at, m * 0.9, false).find((k) => set(k, false));
+      if (i !== undefined) { cut(part(i, false), depth + 1); cut(part(i, true), depth + 1); return; }
     }
     // A band of white across the region — the widest — cuts it in two, top first (one at a time: below a title
     // that runs across two columns, the columns are still whole to be found). Where a gutter runs down the

@@ -37,7 +37,10 @@ function shareOut(boxes: Box[], page: Box): Box[] {
     const under = (g: [number, number]) => { const m = (g[0] + g[1]) / 2; return [at.filter((i) => boxes[i].b <= m), at.filter((i) => boxes[i].b > m)]; };
     let g = across;
     if (!g && rows.length) {
-      let best = 0; g = widest(rows)!;
+      // (Of whites as wide as the widest, the one in the middle: a long page's lines, set alike, came off one by one from its top,
+      // thousands deep.)
+      const wide = widest(rows)!, like = rows.filter((r) => r[1] - r[0] > (wide[1] - wide[0]) * 0.95);
+      let best = 0; g = like[like.length >> 1];
       if (at.length <= 150) for (const r of rows) { const free = Math.max(...under(r).map((part) => { const w = widest(whites(part, true)); return w ? w[1] - w[0] : 0; })); if (free > best) { best = free; g = r; } }
     }
     if (!g) { parted(at, cell); return; }
