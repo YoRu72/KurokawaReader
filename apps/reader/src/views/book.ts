@@ -8,6 +8,8 @@ import { tagLabel } from '../ui/tags';
 import { db, FAV_TAG, chapterRead, type Book } from '../db';
 import { coverUrl, forgetCover, shrinkCover } from '../library';
 import { navigate, back } from '../router';
+import { fits } from '../platform';
+import { detectFormat } from '../formats/detect';
 import { getSettings } from '../settings';
 import { liveStatsOf } from '../stats';
 import { setJump } from '../jump';
@@ -22,6 +24,17 @@ const CHAPTERED = new Set(['epub', 'fb2', 'mobi', 'azw', 'azw3', 'kf8']);
 export function wantsBookPage(book: Book): boolean {
   const s = getSettings().bookPage;
   return s === 'always' || (s === 'chaptered' && CHAPTERED.has(book.format));
+}
+
+/** The type other apps know a book's file by, by its extension where a format has several. */
+const MIMES: Partial<Record<Book['format'], string>> = { epub: 'application/epub+zip', pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', odt: 'application/vnd.oasis.opendocument.text', txt: 'text/plain', md: 'text/markdown', html: 'text/html', csv: 'text/csv', fb2: 'application/x-fictionbook+xml', mobi: 'application/x-mobipocket-ebook', cbz: 'application/vnd.comicbook+zip', image: 'image/*' };
+/** Its file handed to another app, chosen in the system's own list (Android). */
+async function openElsewhere(book: Book): Promise<void> {
+  const file = await db.getFile(book.id);
+  if (!file) { (await import('../relink')).missingFile(book); return; }
+  const mime = book.format === 'image' && file.type.startsWith('image/') ? file.type : MIMES[book.format] ?? 'application/octet-stream';
+  const name = detectFormat(book.fileName) === 'unknown' ? `${book.title}.${book.format}` : book.fileName;
+  await (await import('../ui/share')).openWith(file, name, mime);
 }
 
 type Outline = { description?: string; toc: { label: string; depth: number }[] };
@@ -144,6 +157,8 @@ export function bookView(id: string): HTMLElement {
       tile('pen', t('edit'), false, () => void import('../ui/booknames').then((m) => m.editNamesSheet(book, (b) => { top.querySelector('.title')!.replaceChildren(h('span', { dir: 'auto' }, b.title)); render(book); }))),
       tile('star', book.rating ? '★'.repeat(book.rating) : t('reviewBook'), !!book.rating, async () => { const { reviewSheet } = await import('../ui/review'); reviewSheet(book, () => render(book)); }),
       tile('external', t('shareFile'), false, async () => { const { shareBooks } = await import('../library'); void shareBooks([book.id]); }),
+      // (Not an audio book: the copy handed over is let go two minutes later — src/ui/share.ts.)
+      ...(fits('android') && !['audio', 'webnovel', 'series'].includes(book.format) ? [tile('external', t('openWithApp'), false, () => void openElsewhere(book))] : []),
       // (A novel from an extension: moved to another source — its site gone or blocked — with its reading kept.)
       ...(book.format === 'webnovel' && book.remote?.source.startsWith('ext:') ? [tile('convert', t('migrate'), false, () => void import('../ui/migratesheet').then((m) => m.migrateSheet(book, () => void db.getBook(book.id).then((b) => { if (b) render(b); }))))] : []));
 
