@@ -34,7 +34,7 @@ import { applySettings, applyChrome, getSettings, onSettingsChange, updateSettin
 import { SidePanel } from '../ui/panel';
 import { renderOptions } from '../ui/options';
 import { createReadBar } from '../ui/readbar';
-import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, colorDots, plainText } from '../ui/selection';
+import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, colorDots, plainText, selecting } from '../ui/selection';
 import { openGallery } from './gallery';
 const DOCK_KEY = 'kr.reader.dock';
 /** A sideways swipe that turns the chapter (chapter by chapter, on a touch screen): the finger's direction decided once
@@ -1018,7 +1018,6 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   {
     type Swipe = { x: number; y: number; at: number; el: Element | null; lock: '' | 'h' | 'v'; off: string; pts: [number, number][] };
     let sw: Swipe | null = null;
-    const selecting = () => document.getSelection()?.isCollapsed === false;
     /** Whether `el` (or an element it is in, within the page) can still scroll sideways the way a finger moving by
      *  `dx` would scroll it. */
     const scrollsSideways = (el: Element | null, dx: number): boolean => {
@@ -1724,7 +1723,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       return;
     }
     if ((e.target as HTMLElement).closest('a, button, input, select, mark, .kr-sheet-tabs')) return;
-    if (document.getSelection()?.isCollapsed === false) return;
+    if (selecting()) return;
     // Tap zones on touch screens (nine of them, each given its action in the options; by default the lower
     // third turns to the next screen, the upper to the previous, the middle shows or hides the chrome).
     // (On a phone only, where the options offer them: a computer's click — a zone's action synced from the phone
@@ -1864,7 +1863,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   // Tapping a highlight or a note bubble: change colour, edit note, or remove.
   flow.addEventListener('click', (e) => {
     const mark = (e.target as HTMLElement).closest('mark.kr-hl, .kr-note-badge') as HTMLElement | null;
-    if (!mark || document.getSelection()?.isCollapsed === false) return;
+    if (!mark || selecting()) return;
     const doc = docForNode(mark); const id = mark.dataset.hl;
     const hl = doc?.book.highlights.find((x) => x.id === id);
     if (!doc || !hl) return;
@@ -1890,7 +1889,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   flow.addEventListener('click', (e) => {
     if (!glossMarks || getSettings().glossTap === false) return;
     if ((e.target as HTMLElement).closest('a, button, input, select, mark, img, .kr-note-badge, .kr-sheet-tabs')) return;
-    if (document.getSelection()?.isCollapsed === false) return;
+    if (selecting()) return;
     const hit = glossMarks.hitAt(e.clientX, e.clientY); if (!hit) return;
     e.preventDefault(); e.stopImmediatePropagation(); openNameCard(hit, hit.rects());
   }, true);
@@ -2949,7 +2948,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   function showInfo(): void {
     showBookInfo({ book, stats: tracker.current, speed: tracker.speed(), pages: viewer.total, currentPage: viewer.current, pct: viewer.current / viewer.total });
   }
-  reader.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.textLayer span, a, button, input')) return; if (document.getSelection()?.isCollapsed === false) return; const on = root.classList.toggle('immersive'); if (nativePlatform() === 'android' || nativePlatform() === 'ios') void setImmersive(on || getSettings().hideSystemBars); });
+  reader.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.textLayer span, a, button, input')) return; if (selecting()) return; const on = root.classList.toggle('immersive'); if (nativePlatform() === 'android' || nativePlatform() === 'ios') void setImmersive(on || getSettings().hideSystemBars); });
 
   let outline: TocItem[] | null = null;
   function openContents(tab: 'toc' | 'bookmarks' | 'notes') {
@@ -3158,7 +3157,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   const placeNote = () => { placingNote = true; viewer.root.classList.add('placing-note'); toast(t('tapWhereNote'), 'info', 4000); };
   const stopPlacing = () => { placingNote = false; viewer.root.classList.remove('placing-note'); };
   viewer.scroll.addEventListener('click', (e) => {
-    if (document.getSelection()?.isCollapsed === false) return;
+    if (selecting()) return;
     if ((e.target as HTMLElement).closest('.pdf-pin')) return;
     const p = pointOnPage(e.clientX, e.clientY);
     if (!p) return;

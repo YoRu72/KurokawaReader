@@ -221,6 +221,11 @@ export function placeToolbar(p: { first: Band; last: Band; bh: number; vh: numbe
   return Math.max(lo, Math.min(hi, p.first.top - 6 - g - p.bh >= lo ? p.first.top - 6 - g - p.bh : hi));
 }
 
+let pressed = false;
+/** Whether words are selected, or were when the press began that this click ends: a tap that lets a selection go does only
+ *  that — the browser clears it before the click comes, and the page turned, or the bars went, under the reader's hand. */
+export const selecting = (): boolean => pressed || document.getSelection()?.isCollapsed === false;
+
 export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionActions): () => void {
   let bar: HTMLElement | null = null;
   let timer: number | undefined;
@@ -292,6 +297,8 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   let lastChange = 0;
   const shown = () => { if (overlayUp()) { hide(); return; } show(); if (bar) { bar.style.opacity = ''; bar.style.pointerEvents = ''; } };
   const schedule = (dragging = false) => { window.clearTimeout(timer); if (touch && touching) return; timer = window.setTimeout(shown, touch ? (dragging ? 900 : 450) : 180); };
+  const onPress = () => { const sel = document.getSelection(); pressed = !!sel && !sel.isCollapsed && scope.contains(sel.anchorNode); };
+  const onClick = () => { window.setTimeout(() => { pressed = false; }); };
   const onChange = () => {
     const now = Date.now(); const dragging = touch && now - lastChange < 1500; lastChange = now;
     if (touch && bar) { const sel = document.getSelection(); if (sel && !sel.isCollapsed) { bar.style.opacity = '0'; bar.style.pointerEvents = 'none'; } }
@@ -315,12 +322,14 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   // (Copied with the system's own Copy — the keyboard, the phone's menu — the text without its readings.)
   const onCopy = (e: ClipboardEvent) => { const sel = document.getSelection(); if (!sel?.rangeCount || !scope.contains(sel.anchorNode)) return; const clean = withoutReadings(sel.getRangeAt(0)); if (clean === null || !e.clipboardData) return; e.clipboardData.setData('text/plain', clean); e.preventDefault(); };
   document.addEventListener('copy', onCopy);
+  document.addEventListener('pointerdown', onPress, true); document.addEventListener('click', onClick, true);
   document.addEventListener('selectionchange', onChange);
   document.addEventListener('touchstart', onTouchStart, { passive: true });
   document.addEventListener('touchend', onTouchEnd, { passive: true });
   document.addEventListener('touchcancel', onTouchEnd, { passive: true });
   scope.addEventListener('scroll', onScroll, { passive: true, capture: true });
   return () => {
+    pressed = false; document.removeEventListener('pointerdown', onPress, true); document.removeEventListener('click', onClick, true);
     document.removeEventListener('selectionchange', onChange); document.removeEventListener('copy', onCopy);
     document.removeEventListener('touchstart', onTouchStart);
     document.removeEventListener('touchend', onTouchEnd); document.removeEventListener('touchcancel', onTouchEnd);
