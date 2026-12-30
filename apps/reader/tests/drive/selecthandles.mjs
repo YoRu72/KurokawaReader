@@ -28,6 +28,12 @@ const find = (b) => page.evaluate(([s, w]) => { for (const root of document.quer
 async function anew(b) { await page.evaluate((s) => { getSelection().removeAllRanges(); document.querySelector(s).scrollTop = 0; }, b.scroll); await sleep(500); if (b.page) { await page.evaluate((n) => window.__krPdfViewer.goTo(n), b.page); await sleep(1200); } if (b.zoom) await page.evaluate(([s, w, box]) => { const t = document.createTreeWalker(document.querySelector(s), 4), r = document.createRange(); let n; while ((n = t.nextNode())) if (n.data.includes(w)) { r.setStart(n, n.data.indexOf(w)); r.setEnd(n, n.data.indexOf(w) + w.length); document.querySelector(box).scrollLeft += r.getBoundingClientRect().left - innerWidth * 0.4; return; } }, [b.in, b.word, b.scroll]); await sleep(b.zoom ? 900 : 0); }
 /** Where the selection's end is, and the handle hung under it (an Android handle hangs outward: left of the left end, right of the right one). */
 const end = (b) => page.evaluate((rtl) => { const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return null; const r = s.getRangeAt(0).cloneRange(); r.setStart(s.getRangeAt(0).endContainer, Math.max(0, s.getRangeAt(0).endOffset - 1)); const q = [...r.getClientRects()].filter((c) => c.height).pop() ?? s.getRangeAt(0).getBoundingClientRect(); return { x: (rtl ? q.left : q.right) + (rtl ? -9 : 9), y: q.bottom + 12, h: q.height }; }, !!b.rtl);
+/** How far along its line the end of what is selected can be slid to another letter (px, to either side), or undefined. */
+const beside = (b, e) => page.evaluate(([s, x, y]) => [-70, 70, -110, 110, -40, 40].find((d) => {
+  if (!document.elementFromPoint(x + d, y)?.closest(s)) return false;
+  const c = document.caretRangeFromPoint(x + d, y), g = getSelection().getRangeAt(0); if (c?.startContainer.nodeType !== 3 || (c.startContainer === g.endContainer && c.startOffset === g.endOffset)) return false;
+  const r = document.createRange(); r.setStart(c.startContainer, Math.max(0, c.startOffset - 1)); r.setEnd(c.startContainer, Math.min(c.startContainer.length, c.startOffset + 1)); const w = r.getBoundingClientRect(); return Math.abs(w.left + w.width / 2 - x - d) < 20;
+}), [b.in, e.x, e.y - 12 - e.h / 2]);
 async function held(b) { await page.evaluate(() => getSelection().removeAllRanges()); await sleep(600); const w = must(await find(b), `«${b.word}» is not on the screen`); const p = px(w.x, w.y); sh(`input swipe ${p} ${p} 900`); await sleep(1300); return said(); }
 
 await step('the app opens and takes the books', () => opened(async () => {
@@ -57,7 +63,7 @@ for (const [kind, b] of Object.entries(BOOKS)) {
   await step(`${kind}: the beginning gone up off the screen, the handle taken again keeps it`, async () => {
     await anew(b); await held(b); let e = must(await end(b), 'nothing is selected'); sh(`input swipe ${px(e.x, e.y)} ${px(e.x, e.y + e.h * 3.2)} 1200`); await sleep(1500); const was = await said();
     await page.evaluate((s) => { const q = document.querySelector(s); q.scrollTop += getSelection().getRangeAt(0).getClientRects()[0].bottom - q.getBoundingClientRect().top + 14; }, b.scroll); await sleep(1500);
-    e = must(await end(b), 'nothing is selected any more'); const dx = e.x > 200 ? -70 : 70; sh(`input motionevent DOWN ${px(e.x, e.y)}; ${Array.from({ length: 7 }, (_, i) => `input motionevent MOVE ${px(e.x + dx * (i + 1) / 7, e.y)}`).join('; ')}`); await sleep(500); const under = (await said()).length;
+    e = must(await end(b), 'nothing is selected any more'); const dx = must(await beside(b, e), 'no word beside the end'); sh(`input motionevent DOWN ${px(e.x, e.y)}; ${Array.from({ length: 7 }, (_, i) => `input motionevent MOVE ${px(e.x + dx * (i + 1) / 7, e.y)}`).join('; ')}`); await sleep(500); const under = (await said()).length;
     sh(`input motionevent UP ${px(e.x + dx, e.y)}`); await sleep(1500); const got = await said(); shot(`${name}-again`);
     return { ok: was.length > b.word.length + 5 && got !== was && got.slice(0, 12) === was.slice(0, 12) && Math.abs(got.length - was.length) < 60, note: `«${was.slice(0, 30)}…» (${was.length}) → «${got.slice(0, 30)}…» (${under} under the finger, then ${got.length})` };
   });

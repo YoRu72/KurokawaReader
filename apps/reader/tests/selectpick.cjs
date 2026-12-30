@@ -104,7 +104,7 @@ const drag = (p, y0, y1, still = 0) => p.evaluate(async ([y0, y1, still]) => {
 /** A word picked `d` px from the foot of what scrolls (`d` < 0: from its top), and the end taken along that same line, then held. */
 const slide = (p, d) => p.evaluate(async (d) => {
   const sc = document.querySelector('.pdf-scroll') ?? document.querySelector('.reader-scroll'), rest = (ms) => new Promise((r) => setTimeout(r, ms)), box = sc.getBoundingClientRect(), s = getSelection();
-  s.removeAllRanges(); await rest(900); const top = (x, y) => { const c = document.caretPositionFromPoint(x, y), r = document.createRange(); if (c?.offsetNode.nodeType !== 3) return null; r.setStart(c.offsetNode, c.offset); return [c, Math.round(r.getBoundingClientRect().top)]; };
+  s.removeAllRanges(); await rest(900); const top = (x, y) => { const c = document.caretPositionFromPoint(x, y), r = document.createRange(); if (c?.offsetNode.nodeType !== 3 || !sc.contains(c.offsetNode)) return null; r.setStart(c.offsetNode, c.offset); return [c, Math.round(r.getBoundingClientRect().top)]; };
   let y = d > 0 ? box.bottom - d : box.top - d; const same = () => { const a = top(90, y), b = top(300, y); return a && b && a[1] === b[1] && b[0].offset - a[0].offset > 8; }; for (let i = 0; i < 40 && !same(); i++) y -= Math.sign(d) * 2;
   const put = (x) => { const c = top(x, y)?.[0]; if (c) s.extend(c.offsetNode, c.offset); }, c0 = top(90, y)?.[0], a = sc.scrollTop; if (!c0) return null;
   s.collapse(c0.offsetNode, c0.offset); s.modify('extend', 'forward', 'word'); await rest(900); for (let i = 1; i <= 16; i++) { put(130 + 170 * i / 16); await rest(35); } for (let i = 0; i < 12; i++) { put(300 + i % 2 * 4); await rest(50); } await rest(400);
