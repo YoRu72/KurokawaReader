@@ -14,6 +14,10 @@ const BOOKS = {
   'English PDF': { file: ['Lamp Keeper.pdf', fs.readFileSync(new URL('book-xelatex.pdf', PDFS))], word: 'father', page: 5, in: '.pdf-page .textLayer', scroll: '.pdf-scroll' },
   'Arabic PDF': { file: ['Lessons.pdf', fs.readFileSync(new URL('arabic-lo.pdf', PDFS))], word: 'طَالِبَ', rtl: true, page: 1, in: '.pdf-page .textLayer', scroll: '.pdf-scroll' },
 };
+/** Google's services end themselves now and then on a phone just started, and Android ends with them every app that reads a font through them:
+ *  the phone's log (select-run.sh keeps it here) says so. Then, and for nothing else, the app is opened once more. */
+const swept = () => { let log = ''; try { log = fs.readFileSync(path.join(OUT, 'logcat.txt'), 'latin1'); } catch { /* no log here */ } return log.split('\n').filter((l) => l.includes(`:${PKG}/`) && /ActivityManager.*Killing \d+:.* in dying proc com\.google\.android\.gms/.test(l)).length; };
+const opened = async (fn) => { for (let n = swept(); ;) { try { return await fn(); } catch (e) { const now = swept(); if (now === n) throw e; n = now; console.log('Android ended the app with Google’s services: opened again'); } } };
 let page, hand; const start = async () => { sh(`am start -W -n ${PKG}/.MainActivity`); page = await attach(9223); hand = new Hand(page, { log: (x) => console.log(x) }); await page.seen('.library-view', 60000); await sleep(1500); };
 const said = () => page.evaluate(() => getSelection().toString().replace(/\s+/g, ' ').trim()), top = (b) => page.evaluate((s) => Math.round(document.querySelector(s).scrollTop), b.scroll);
 const px = (x, y) => `${Math.round(hand.cal.x + x * hand.cal.dpr)} ${Math.round(hand.cal.y + y * hand.cal.dpr)}`;
@@ -23,12 +27,12 @@ const find = (b) => page.evaluate(([s, w]) => { for (const root of document.quer
 const end = (b) => page.evaluate((rtl) => { const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return null; const r = s.getRangeAt(0).cloneRange(); r.setStart(s.getRangeAt(0).endContainer, Math.max(0, s.getRangeAt(0).endOffset - 1)); const q = [...r.getClientRects()].filter((c) => c.height).pop() ?? s.getRangeAt(0).getBoundingClientRect(); return { x: (rtl ? q.left : q.right) + (rtl ? -9 : 9), y: q.bottom + 12, h: q.height }; }, !!b.rtl);
 async function held(b) { await page.evaluate(() => getSelection().removeAllRanges()); await sleep(600); const w = must(await find(b), `«${b.word}» is not on the screen`); const p = px(w.x, w.y); sh(`input swipe ${p} ${p} 900`); await sleep(1300); return said(); }
 
-await step('the app opens and takes the books', async () => {
+await step('the app opens and takes the books', () => opened(async () => {
   await start(); await page.evaluate(() => { for (const [k, v] of Object.entries({ 'kr.lang': 'en', 'kr.update.lastCheck': String(Date.now()), 'kr.visual': JSON.stringify({ bookPage: 'never', tapToTurn: false, turnAnimation: 'none' }) })) localStorage.setItem(k, v); setTimeout(() => location.reload(), 50); }); await sleep(3000); page.close(); page = await attach(9223); hand = new Hand(page, { log: (x) => console.log(x) }); await page.seen('.library-view', 60000); await sleep(1500);
   await page.evaluate((all) => { const dt = new DataTransfer(); for (const [n, b] of all) dt.items.add(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], n)); const i = document.querySelector('.library-view input[type=file]'); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); }, Object.values(BOOKS).map((b) => [b.file[0], b.file[1].toString('base64')]));
   const got = await until(async () => { const all = await page.evaluate(() => new Promise((res) => { const r = indexedDB.open('kurokawa-reader'); r.onsuccess = () => { const q = r.result.transaction('books').objectStore('books').getAll(); q.onsuccess = () => res(q.result.map((b) => [b.id, `${b.fileName} ${b.title}`])); }; })); for (const b of Object.values(BOOKS)) b.id = all.find(([, n]) => n.includes(path.parse(b.file[0]).name))?.[0]; return Object.values(BOOKS).every((b) => b.id); }, 90000, 1000);
   return { ok: !!got, note: `web view ${await page.evaluate(() => navigator.userAgent.match(/Chrome\/(\d+)/)[1])}; ${Object.entries(BOOKS).map(([k, b]) => `${k} ${b.id ? 'in' : 'missing'}`).join(', ')}` };
-});
+}));
 for (const [kind, b] of Object.entries(BOOKS)) {
   const name = kind.toLowerCase().replace(/ /g, '-');
   await step(`${kind}: a word held is picked`, async () => {
