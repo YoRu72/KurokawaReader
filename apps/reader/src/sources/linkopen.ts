@@ -1,13 +1,18 @@
 // A link shared to the app or pasted into its search: the page it names opened in the source that has it — a
 // novel of an added extension (by the extension's site), a Shamela book (at its page), an Internet Archive item
-// — or, for a link no source knows, the app's browser on it. As LNReader does: the link's address without its
+// — a book's own file (offered for downloading), a catalogue's feed (opened in the catalogues) — or, for a link no
+// source knows, the app's browser on it. As LNReader does: the link's address without its
 // query, an extension chosen only when it alone has the site.
 import { listRepos, installedItems, type Repo } from './repos';
 import { sourceIdOf } from './ext/source';
+import { detectFormat } from '../formats/detect';
 /** (A link with a bare «%» in it is still a link.) */
 const decoded = (s: string): string => { try { return decodeURIComponent(s); } catch { return s; } };
 
-export type LinkTarget = { route: string } | { browser: string };
+export type LinkTarget = { route: string } | { browser: string } | { file: string };
+/** Whether an address is that of a book's file, by its last part (a page, a picture, a project's README aside; and the
+ *  page about a file: a wiki's «File:Old_Map.pdf», a project's /blob/). */
+const isBookFile = (path: string): boolean => !/\/(blob|wiki)\//i.test(path) && /[^/]\.[a-z0-9]{2,5}$/i.test(path) && !['unknown', 'html', 'image', 'md'].includes(detectFormat(path));
 
 /** The first web address in a text ("Title — https://…" as browsers share it), or null. */
 export function linkIn(text: string): string | null {
@@ -54,17 +59,19 @@ export async function targetOf(link: string, repos?: Repo[]): Promise<LinkTarget
     if (p && p !== '/') return { route: bookRoute(h.id, p) };
     return { route: `/sources/${h.id}` };
   }
-  return { browser: link };
+  if (/\.(opds|atom)$/i.test(u.pathname)) return { route: `/catalog?u=${encodeURIComponent(link)}` };
+  return isBookFile(u.pathname) ? { file: link } : { browser: link };
 }
 
-/** Shared or pasted text opened: the page its link names (or the app's browser on it), or — no link — every
- *  source searched for its words. */
+/** Shared or pasted text opened: the page its link names (or the app's browser on it), a book's file offered for
+ *  downloading, or — no link — its words, with what can be done with them (src/ui/sharedwords.ts). */
 export async function openShared(text: string): Promise<void> {
   const { navigate } = await import('../router');
   const link = linkIn(text);
-  if (!link) { const q = text.replace(/\s+/g, ' ').trim().slice(0, 200); if (q) navigate(`/sources/~all?q=${encodeURIComponent(q)}`); return; }
+  if (!link) { (await import('../ui/sharedwords')).sharedWordsSheet(text); return; }
   const to = await targetOf(link);
   if ('route' in to) { navigate(to.route); return; }
+  if ('file' in to) { await (await import('../ui/fromlink')).fromLinkSheet(to.file); return; }
   const { openBrowser } = await import('./http');
   await openBrowser(to.browser);
 }

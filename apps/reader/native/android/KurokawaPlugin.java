@@ -174,11 +174,18 @@ public class KurokawaPlugin extends Plugin {
         intent.putExtra(Intent.EXTRA_PROCESS_TEXT, text);
         intent.putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, readonly != null && readonly);
         try {
-            getActivity().startActivity(Intent.createChooser(intent, null));
+            getActivity().startActivity(choose(intent, "LookUp"));
             call.resolve();
         } catch (Exception e) {
             call.reject("No app can process text", e);
         }
+    }
+
+    /** The system's list of the apps that take `intent`, this app's own entry (the manifest's name for it) left out
+     *  (Android 7 and later; before, it is listed). */
+    private Intent choose(Intent intent, String own) {
+        String pkg = getContext().getPackageName();
+        return Intent.createChooser(intent, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new android.content.ComponentName[]{ new android.content.ComponentName(pkg, pkg + "." + own) });
     }
 
     @PluginMethod
@@ -808,7 +815,7 @@ public class KurokawaPlugin extends Plugin {
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(uri, mime);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            getContext().startActivity(choose(intent, "MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION));
             call.resolve();
         } catch (Exception e) { call.reject("open failed: " + e.getMessage(), e); }
     }
@@ -1332,16 +1339,25 @@ public class KurokawaPlugin extends Plugin {
         call.resolve();
     }
 
-    /** A document handed over by another app (open with / share), kept by MainActivity until the page takes it at its
-     *  start (src/native.ts launchUrl) — the page may not be listening yet when it comes — and taken once. */
-    public static volatile String pendingOpen = null;
+    /** The files another app handed over (open with / share), kept by MainActivity until the page takes them — at its
+     *  start (src/native.ts launchUrl), as it may not be listening yet when they come, or when told of the first
+     *  (appUrlOpen) — and taken once: { url: the first, urls: all of them, type: what they were sent as («Open as»: text/plain,
+     *  audio/*…) }. The right to read them was given to the activity and lasts as long as it does, a later hand-over
+     *  included: the page may read a long list one after another, and need not hurry. */
+    private static final java.util.concurrent.atomic.AtomicReference<JSObject> OPENED = new java.util.concurrent.atomic.AtomicReference<>();
+    static void keepOpened(List<Uri> files, String type) {
+        JSArray urls = new JSArray();
+        for (Uri u : files) urls.put(u.toString());
+        JSObject ret = new JSObject();
+        ret.put("url", files.get(0).toString());
+        ret.put("urls", urls);
+        if (type != null) ret.put("type", type.toLowerCase(Locale.ROOT));
+        OPENED.set(ret);
+    }
     @PluginMethod
     public void takeOpened(PluginCall call) {
-        String u = pendingOpen;
-        pendingOpen = null;
-        JSObject ret = new JSObject();
-        if (u != null) ret.put("url", u);
-        call.resolve(ret);
+        JSObject kept = OPENED.getAndSet(null);
+        call.resolve(kept != null ? kept : new JSObject());
     }
 
     @PluginMethod

@@ -73,7 +73,8 @@ async function pooled<T>(items: T[], n: number, work: (x: T, i: number) => Promi
 
 /* ---------- the scanner sheet ---------- */
 
-export function scannerSheet(onDone?: () => void): void {
+/** `given`: photos already in hand (shared from another app — src/incoming.ts). */
+export function scannerSheet(onDone?: () => void, given?: File[]): void {
   const sh = openSheet(t('toolScan'), t('close'), { stack: true });
   sh.body.style.fontFamily = 'var(--font-ui)';
   sh.el.classList.add('scan-sheet');
@@ -240,6 +241,7 @@ export function scannerSheet(onDone?: () => void): void {
     return { blob: await zip.generateAsync({ type: 'blob', compression: 'STORE' }), name: `${stamp()}.zip` };
   }) }, icon('images'), t('scanSaveImages')) as HTMLButtonElement;
   sh.actions.append(asImages, go);
+  if (given?.length) void add(given);
   draw();
 
   /* ---------- one page, by hand ---------- */

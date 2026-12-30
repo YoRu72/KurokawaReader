@@ -19,7 +19,7 @@ async function srcFor(book: Book): Promise<{ url: string; revoke: boolean; file?
   const cap = (window as unknown as { Capacitor?: { convertFileSrc?(u: string): string; getPlatform?(): string } }).Capacitor;
   if (book.source?.uri && cap?.convertFileSrc && cap.getPlatform?.() === 'android') return { url: cap.convertFileSrc(book.source.uri), revoke: false };
   const file = await db.getFile(book.id);
-  if (!file) throw new Error(t('linkedFileMissing', { title: book.title }));
+  if (!file) throw Object.assign(new Error(t('linkedFileMissing', { title: book.title })), { missing: book });
   return { url: URL.createObjectURL(file), revoke: true, file };
 }
 
@@ -29,6 +29,7 @@ export async function mountAudio(root: HTMLElement, books: Book[], onDispose: (f
   root.classList.add('audio-view');
   const tracks: Track[] = [];
   const revokes: string[] = [];
+  let gone = false; onDispose(() => { gone = true; });
   for (const b of books) {
     try {
       const s = await srcFor(b);
@@ -40,8 +41,12 @@ export async function mountAudio(root: HTMLElement, books: Book[], onDispose: (f
         if (!saved) void fetch(s.url).then((r) => r.blob()).then((blob) => readAudioMeta(blob, b.fileName)).then((m) => { void db.setMeta(`audioch:${b.id}`, m.chapters); const tr = tracks.find((x) => x.book.id === b.id); if (tr) tr.chapters = m.chapters; }).catch(() => {});
       }
       tracks.push({ book: b, url: s.url, chapters, duration: 0 });
-    } catch (err) { toast(String((err as Error).message ?? err), 'error', 5000); }
+    } catch (err) {
+      const lost = (err as { missing?: Book } | null)?.missing;
+      if (lost) void import('../relink').then((m) => m.missingFile(lost)); else toast(String((err as Error).message ?? err), 'error', 5000);
+    }
   }
+  if (gone) { revokes.forEach((u) => URL.revokeObjectURL(u)); return; }
   if (!tracks.length) { navigate('/', true); return; }
   onDispose(() => revokes.forEach((u) => URL.revokeObjectURL(u)));
 
@@ -144,7 +149,12 @@ export async function mountAudio(root: HTMLElement, books: Book[], onDispose: (f
   audio.addEventListener('play', () => { paint(); keepAwake(false); navigator.mediaSession && (navigator.mediaSession.playbackState = 'playing'); });
   audio.addEventListener('pause', () => { paint(); lastSave = 0; save(); navigator.mediaSession && (navigator.mediaSession.playbackState = 'paused'); });
   audio.addEventListener('ended', () => { if (ti + 1 < tracks.length) load(ti + 1, 0, true); else { lastSave = 0; save(); } });
-  audio.addEventListener('error', () => toast(t('audioError'), 'error', 5000));
+  // (On Android a linked file is played from where it is: that it is gone shows only here.)
+  audio.addEventListener('error', () => { const b = tracks[ti].book; void (async () => {
+    const m = b.source && await import('../relink'); const lost = m && !await m.fileThere(b);
+    if (gone) return;
+    if (lost) { navigate('/', true); m.missingFile(b); } else toast(t('audioError'), 'error', 5000);
+  })(); });
   playBtn.addEventListener('click', () => { if (audio.paused) void audio.play(); else audio.pause(); });
   seek.addEventListener('input', () => { const d = audio.duration || 0; if (d) cur.textContent = fmt((Number(seek.value) / 1000) * d); });
   seek.addEventListener('change', () => { const d = audio.duration || 0; if (d) audio.currentTime = (Number(seek.value) / 1000) * d; });

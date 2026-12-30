@@ -1,9 +1,10 @@
 // Library operations: importing files, listing, deleting, progress.
-import { db, uid, stampAfter, type Book, type FileSource, type Folder } from './db';
+import { db, uid, stampAfter, type Book, type FileSource, type Folder, type Format } from './db';
 import { forgetBookSettings, getSettings } from './settings';
 
-/** A File that knows where it came from, so it can be linked instead of copied. */
-export type SourcedFile = File & { krSource?: FileSource };
+/** A File that knows where it came from, so it can be linked instead of copied; the name and size it was handed over
+ *  with, when it was renamed since; and the format to take it as when its bytes do not say (src/formats formatOf). */
+export type SourcedFile = File & { krSource?: FileSource; krArrived?: { name: string; size: number }; krFormat?: Format };
 
 /** `onEach`: each file added, or not and why; `onTold`: one not added that has told why itself (its words, none for a cancel). */
 export async function importFiles(files: FileList | File[], onEach?: (book: Book | null, file: File, error?: unknown) => void, onTold?: (said?: string) => void): Promise<Book[]> {
@@ -17,8 +18,8 @@ export async function importFiles(files: FileList | File[], onEach?: (book: Book
   async function importOne(picked: File): Promise<void> {
     let file = picked;
     try {
-      const { readMeta, sniffFormat } = await import('./formats');
-      const format = await sniffFormat(file, file.name);
+      const { readMeta, formatOf } = await import('./formats');
+      const format = await formatOf(file);
       // A comic in a RAR, 7z or tar (or a protected zip), by its content whatever its name: made once into a CBZ, which is what
       // is kept (the file picked is never touched); every other archive goes the way it did.
       let madeFrom: string | undefined;
@@ -29,6 +30,7 @@ export async function importFiles(files: FileList | File[], onEach?: (book: Book
         else if (/\.(cbr|rar|cb7|7z|cbt|tar|tgz|txz|tbz2?|tar\.(gz|xz|bz2))$/i.test(file.name) && !(await a.sniffArchive(file, file.name))) throw new Error((await import('./i18n')).t('notAnArchive'));
       }
       const meta = await readMeta(file, file.name, format);
+      const came = (picked as SourcedFile).krArrived ?? picked;
       const book: Book = {
         id: uid(),
         title: meta.title,
@@ -45,6 +47,7 @@ export async function importFiles(files: FileList | File[], onEach?: (book: Book
         // (A comic told to read the other way than comics open in, page by page: kept as its own mode — 1 left to right, 2 right to left.)
         prefs: meta.rtl !== undefined && getSettings().comicMode === (meta.rtl ? 1 : 2) ? { comicMode: meta.rtl ? 2 : 1 } : undefined,
         madeFrom,
+        ...(came.name !== file.name || came.size !== file.size ? { arrived: { name: came.name, size: came.size } } : {}),
         bookmarks: [],
         highlights: [],
       };
@@ -63,11 +66,11 @@ export async function importFiles(files: FileList | File[], onEach?: (book: Book
 
 /** Share a book's file (one at a time through the system sheet; the first when several are picked on platforms that take one). */
 export async function shareBooks(ids: string[]): Promise<void> {
-  const [{ shareFile }, { toast }, { t }] = await Promise.all([import('./ui/share'), import('./ui/dom'), import('./i18n')]);
+  const { shareFile } = await import('./ui/share');
   for (const id of ids) {
     const book = await db.getBook(id); if (!book) continue;
     const file = await db.getFile(id);
-    if (!file) { toast(t('linkedFileMissing', { title: book.title }), 'error', 5000); continue; }
+    if (!file) { (await import('./relink')).missingFile(book); continue; }
     await shareFile(file, book.fileName || `${book.title}.${book.format}`, book.title);
   }
 }

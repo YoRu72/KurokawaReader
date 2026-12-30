@@ -155,6 +155,30 @@
         ],
         "name": "OpenDocument text",
         "role": "Viewer"
+      },
+      {
+        "ext": [
+          "mobi"
+        ],
+        "name": "Mobipocket book",
+        "role": "Viewer",
+        "mimeType": "application/x-mobipocket-ebook"
+      },
+      {
+        "ext": [
+          "azw3"
+        ],
+        "name": "Kindle book",
+        "role": "Viewer",
+        "mimeType": "application/vnd.amazon.mobi8-ebook"
+      },
+      {
+        "ext": [
+          "m4b"
+        ],
+        "name": "Audiobook",
+        "role": "Viewer",
+        "mimeType": "audio/x-m4b"
       }
     ]
   },

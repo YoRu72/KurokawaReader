@@ -204,19 +204,29 @@
   // What a launch carried — this one's command line, a second launch's (handed over), a Mac's Apple Events — is kept
   // in the shell until taken: on onOpenFile / onOpenUrl, and again on each kr:openPending event. A file comes as
   // { name, path }; its bytes are read here by path (kr_read_file) and given to the page as main.cjs gives them,
-  // { name, data: ArrayBuffer }. (Each handed over is noted in window.__KR_OPEN_LOG__ for the self-test.)
+  // { name, data: ArrayBuffer } — with its path (how the page knows a book it has), `more` when others follow it, and
+  // { name, path, error } for one that cannot be read, so that the page says so. One of no kind the app lists (`other`:
+  // no extension, «a.pdf (1)», an old Word file) is given the same way, and the page looks inside: it opens it, asks, or
+  // says what it is — unless it is big (a film): then its name alone, and the page says it cannot open it. (Each is
+  // noted in window.__KR_OPEN_LOG__ for the self-test.)
+  var OTHER_MAX = 256 * 1024 * 1024;
   var openLog = [];
   try { Object.defineProperty(window, '__KR_OPEN_LOG__', { value: openLog, configurable: true }); } catch (e) { /* the self-test then says so */ }
   function note(x) { openLog.push(x); if (openLog.length > 50) openLog.shift(); }
   function takeFiles(cb) {
     return call('kr_open_take', { kind: 'file' }).then(function (list) {
       var chain = Promise.resolve();
-      (Array.isArray(list) ? list : []).forEach(function (f) {
+      var all = Array.isArray(list) ? list : [];
+      all.forEach(function (f, i) {
+        function give(p) { p.name = str(f.name); p.path = str(f.path); if (i < all.length - 1) p.more = true; try { cb(p); } catch (e) { /* the page's */ } }
         chain = chain.then(function () {
+          return f.other ? call('kr_file_size', { p: str(f.path) }).catch(function () { return 0; }) : 0;
+        }).then(function (size) {
+          if (size > OTHER_MAX) { note({ kind: 'file', name: str(f.name), error: 'too big' }); give({}); return undefined; }
           return call('kr_read_file', { p: str(f.path) }).then(toArrayBuffer).then(function (data) {
             note({ kind: 'file', name: str(f.name), size: data.byteLength });
-            try { cb({ name: str(f.name), data: data }); } catch (e) { /* the page's */ }
-          }, function (e) { note({ kind: 'file', name: str(f.name), error: asError(e).message }); });
+            give({ data: data });
+          }, function (e) { var m = asError(e).message; note({ kind: 'file', name: str(f.name), error: m }); give({ error: m }); });
         });
       });
       return chain;

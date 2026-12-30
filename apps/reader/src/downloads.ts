@@ -118,8 +118,8 @@ async function runNow(d: Download): Promise<void> {
           return { blob: file, name: file.name };
         }
       }
-      const added = await importFiles([file]);
-      if (!added.length) throw new Error(t('convertFailed'));
+      let why: unknown; const added = await importFiles([file], (_b, _f, e) => { why = e; });
+      if (!added.length) throw why ?? new Error(t('convertFailed'));
       await db.updateBook(added[0].id, (b) => { b.remote = { source: d.then.srcId, id: d.then.itemId }; if (d.then.folderId) { b.folderId = d.then.folderId; b.folderAt = stampAfter(b.folderAt); } if (d.then.series) b.series = d.then.series; if (d.then.tags?.length) b.tags = [...new Set([...(b.tags ?? []), ...d.then.tags])]; });
       d.bookId = added[0].id; book = added[0];
       return { blob: file, name: file.name };

@@ -118,6 +118,9 @@ export interface Book {
   pageCount?: number;
   /** A comic made into a CBZ on import from another archive: «RAR», «7Z», «TAR»… (the details view says so). */
   madeFrom?: string;
+  /** The name and size the file came with, when what is kept has others (a ZIP or a CBR made into a CBZ, a file without
+   *  an extension): how the same file is known when it comes again — src/relink.ts. */
+  arrived?: { name: string; size: number };
   progress?: Locator;
   progressAt?: number;
   /** Marked read (or marked not read though its progress is at the end); unset: by progress. */
@@ -307,6 +310,8 @@ export const db = {
     if (!book?.source) return undefined;
     return readLinked(book.source, book.fileName, book.mime);
   },
+  /** (A linked file asked for anew: not the copy kept for re-opening it.) */
+  forgetLinked(src: FileSource): void { linkedCache.delete(src.uri ?? src.path ?? ''); },
   async deleteFile(id: string): Promise<void> {
     await tx('files', 'readwrite', (s) => s.delete(id));
   },

@@ -15,6 +15,10 @@ import { readAudioMeta } from './audio';
 import { shamelaHandler } from './shamela';
 import { webnovelHandler } from './webnovel';
 import { prewarmEpub } from './epub';
+import { binaryBytes, foreignWords, pictureWords, signatureOf } from './foreign';
+import { fileFault } from '../filecheck';
+import { t } from '../i18n';
+import type { SourcedFile } from '../library';
 
 /**
  * Warm up what opening `book` will need, while the library is idle: the parsed EPUB
@@ -29,43 +33,74 @@ export function prewarm(book: { id: string; format: Format }, getFile: () => Pro
   });
 }
 
-/** Sniff the first bytes when the extension is missing or lying. */
+/** What a zip is, by the names inside it: a book of a known kind, pictures (a comic), 'unknown' for a program's package —
+ *  or null when nothing in it says. */
+export function zipKind(names: string[]): Format | null {
+  const has = (f: (n: string) => boolean) => names.some(f);
+  if (has((n) => n === 'AndroidManifest.xml')) return 'unknown';
+  if (has((n) => n.startsWith('collection.anki2'))) return 'anki';
+  if (has((n) => n.startsWith('META-INF/container.xml'))) return 'epub';
+  if (has((n) => n === 'content.xml')) return 'odt';
+  if (has((n) => n === 'mimetype')) return 'epub';
+  if (has((n) => n.startsWith('word/'))) return 'docx';
+  if (has((n) => n.startsWith('xl/'))) return 'xlsx';
+  if (has((n) => n.startsWith('ppt/'))) return 'pptx';
+  if (has((n) => /\.(jpe?g|png|webp)$/i.test(n))) return 'cbz';
+  return null;
+}
+
+/** A file's kind by its first bytes when its extension is missing or plainly contradicted by them; 'unknown' for what is
+ *  certainly no text and none of the kinds the app opens. */
 export async function sniffFormat(file: Blob, fileName: string): Promise<Format> {
   const byName = detectFormat(fileName.replace(/\.bin$/i, ''), file.type);
-  if (byName !== 'unknown' && byName !== 'txt') return byName;
-  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-  const ascii = String.fromCharCode(...head);
+  const known = byName !== 'unknown' && byName !== 'txt';
+  const head = new Uint8Array(await file.slice(0, known ? 64 : 4096).arrayBuffer());
+  const ascii = String.fromCharCode(...head.subarray(0, 12));
   if (ascii.startsWith('%PDF')) return 'pdf';
+  const zipped = head[0] === 0x50 && head[1] === 0x4b;
+  const sign = signatureOf(head);
+  // (A name of a known kind is believed, but for what its first bytes plainly say otherwise: a zip under a PDF's or a
+  // Kindle book's name, one of the kinds told by name in foreign.ts.)
+  if (known && !(zipped && (byName === 'pdf' || byName === 'mobi'))) return sign && /^(old|RTF|DjVu|CHM|AMR|Windows Media)$/.test(sign) ? 'unknown' : byName;
   if (String.fromCharCode(...new Uint8Array(await file.slice(60, 68).arrayBuffer())) === 'BOOKMOBI') return 'mobi';
-  if (ascii.startsWith('ID3') || ascii.startsWith('fLaC') || ascii.startsWith('OggS') || (ascii.slice(4, 8) === 'ftyp' && /M4[AB]|mp4|isom/.test(ascii.slice(8, 12)))) return 'audio';
+  if (ascii.startsWith('ID3') || ascii.startsWith('fLaC') || ascii.startsWith('OggS') || /^RIFF[^]{4}WAVE/.test(ascii) || (ascii.slice(4, 8) === 'ftyp' && /M4[AB]|mp4|isom/.test(ascii.slice(8, 12)))) return 'audio';
   // (Archives of pictures by their first bytes, whatever the name says: RAR, 7-Zip, a tar — told apart in src/comic/archives.ts.)
   if (ascii.startsWith('Rar!\x1a\x07') || ascii.startsWith('7z\xbc\xaf\x27\x1c')) return 'cbz';
   if (file.size > 512 && String.fromCharCode(...new Uint8Array(await file.slice(257, 262).arrayBuffer())) === 'ustar') return 'cbz';
-  if (head[0] === 0x50 && head[1] === 0x4b) {
+  if (zipped) {
     // Some zip: look inside for the tell-tale parts.
     try {
       const JSZip = (await import('jszip')).default;
-      const zip = await JSZip.loadAsync(file);
-      const names = Object.keys(zip.files);
-      if (names.some((n) => n.startsWith('collection.anki2'))) return 'anki';
-      if (names.some((n) => n === 'mimetype' || n.startsWith('META-INF/container.xml'))) return 'epub';
-      if (names.some((n) => n.startsWith('word/'))) return 'docx';
-      if (names.some((n) => n.startsWith('xl/'))) return 'xlsx';
-      if (names.some((n) => n.startsWith('ppt/'))) return 'pptx';
-      if (names.some((n) => n === 'content.xml')) return 'odt';
-      if (names.some((n) => /\.(jpe?g|png|webp)$/i.test(n))) return 'cbz';
+      const kind = zipKind(Object.keys((await JSZip.loadAsync(file)).files));
+      if (kind) return kind;
     } catch {
       // (A protected zip of pictures: JSZip stops at the directory — opened through libarchive on import.)
       if (/\.zip$/i.test(fileName)) { try { const { zipIsProtected } = await import('../../../../shared/comic-ts/pages'); if (await zipIsProtected(file)) return 'cbz'; } catch { /* ignore */ } }
     }
+    if (known) return byName;
   }
-  if (/^\xff\xd8|^\x89PNG|^GIF8|^RIFF/.test(ascii)) return 'image';
+  if (/^\xff\xd8|^\x89PNG|^GIF8|^RIFF[^]{4}WEBP/.test(ascii)) return 'image';
   if (ascii.trimStart().startsWith('<')) {
     const text = await file.slice(0, 2000).text();
     if (/<FictionBook/i.test(text)) return 'fb2';
     if (/<html|<!doctype html/i.test(text)) return 'html';
   }
+  // (No kind found: a text — unless its bytes are certainly not one. A file named .txt is believed over a few odd bytes.)
+  if (sign || (byName === 'unknown' && binaryBytes(head))) return 'unknown';
   return byName === 'unknown' ? 'txt' : byName;
+}
+
+/** The format a file is imported as — or an error with the plain words for why it cannot be: nothing in it, a web page
+ *  saved under a book's name, a kind the app does not open. `krFormat` (chosen in «Open as…», or a backup's own record)
+ *  stands where the bytes do not say; a kind they do say wins. */
+export async function formatOf(file: SourcedFile): Promise<Format> {
+  const said = file.krFormat;
+  if (!file.size && !said) throw new Error(t('fileEmpty'));
+  const kind = await sniffFormat(file, file.name);
+  if (kind === 'unknown') { if (said) return said; throw new Error(await foreignWords(file, file.name) ?? t('kindUnknown')); }
+  if (!said && !/^(html|txt|md|csv)$/.test(kind) && await fileFault(file, file.name) === 'page') throw new Error(t('downloadGotPage'));
+  if (!said && kind === 'image' && detectFormat(file.name) === 'unknown' && !/svg/.test(file.type)) { const no = await pictureWords(file, file.name); if (no) throw new Error(no); }
+  return kind;
 }
 
 const HANDLERS: Partial<Record<Format, Handler>> = {
