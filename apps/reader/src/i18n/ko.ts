@@ -1216,4 +1216,5 @@ export const ko: Partial<Strings> = {
   savedToDevice: "{name}을(를) 기기에 저장했습니다", downloadGotPage: "사이트가 파일 대신 웹 페이지를 보냈습니다. 사이트를 열어 확인이나 로그인을 마친 뒤 다시 내려받으세요.", downloadCut: "파일이 온전히 오지 않았습니다. 다시 내려받으세요.", downloadResumedDone: "{name} — 내려받기를 마쳐 서재에 넣었습니다.",
   snapIncludePicture: "그림 포함",
   quoteText: '인용문', quoteReply: '아래 한 줄(대답 등)', quoteTranslator: '옮긴이', quoteMarks: '따옴표', quoteLong: '글이 길어서 앞부분만 그림에 들어갑니다.',
+  quoteAll: '전체', quoteLine: '아래 한 줄', quoteNames: '이름', quoteOwnFont: '원래 글꼴', quoteReading: '읽기 글꼴', quotePaidFont: '유료 글꼴이라 앱에 들어 있지 않습니다. 파일을 추가하면 쓸 수 있습니다.', quoteFontLacks: '“{name}” 글꼴을 내 글꼴에 추가했지만, 이 인용문의 글자가 없습니다.',
 };

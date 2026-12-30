@@ -14,6 +14,16 @@ html.pc .quote-sheet .sheet-body { --q-side: 28px; }
 .q-words :is(textarea, input) { width: 100%; box-sizing: border-box; }
 .q-words textarea { display: block; min-height: 80px; resize: vertical; font-size: 16px; line-height: 1.55; }
 .q-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+/* «Customise» (custom.ts): the fonts, under the words. On an upright screen the picture is as wide as the sheet meanwhile, its middle in
+   sight: letters seen as large as in a book. */
+.q-custom svg { width: 18px; height: 18px; flex: none; }
+.q-custom > summary { font-weight: 500; }
+.q-of { margin: 4px 0 14px; }
+.q-of button { padding: 0 10px; }
+.q-faces button { min-width: fit-content; max-width: 100%; height: auto; min-height: 44px; padding-block: 6px; white-space: normal; line-height: 1.25; }
+.quote-sheet.customising .sheet-body { scroll-padding-top: calc(37vh + 6px); }
+.quote-sheet.customising .q-stage { overflow: hidden; }
+.quote-sheet.customising .q-picture { width: calc(100% - 2 * var(--q-side)); max-height: none; }
 html:not(.pc) .quote-sheet.typing .sheet-body { scroll-padding-top: calc(clamp(110px, 27vh, 240px) + 30px); }
 html:not(.pc) .quote-sheet.typing .snap-kind.snap-kind { display: none; }
 html:not(.pc) .quote-sheet.typing .q-stage { flex: none; height: clamp(110px, 27vh, 240px); min-height: 0; }
@@ -27,5 +37,6 @@ html.pc .sheet.quote-sheet { width: min(900px, calc(100vw - 64px)); max-height: 
   html .quote-sheet.quote-sheet .sheet-body.sheet-body { scroll-padding-top: 30px; }
   .quote-sheet .snap-kind { grid-column: 1 / -1; margin-bottom: 14px; }
   html .quote-sheet .q-stage.q-stage { height: min(62vh, 560px); min-height: 190px; margin: 0; background: none; }
-  .q-picture { max-width: 100%; max-height: calc(100% - 12px); }
+  .q-stage .q-picture.q-picture { width: auto; max-width: 100%; max-height: calc(100% - 12px); }
+  .quote-sheet .q-stage.q-stage { overflow: visible; }
 }

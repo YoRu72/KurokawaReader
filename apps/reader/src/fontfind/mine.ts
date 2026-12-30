@@ -5,18 +5,15 @@ import { t, localDigits, dateLocale } from '../i18n';
 import { addFontFromFile, facesSync, fontsSync, listFonts, onFontsChange, removeFont, wearFont, type CustomFont } from '../fonts';
 import { getSettings, resetSetting, updateSettings, type VisualSettings } from '../settings';
 import { canPickFolder } from '../ui/scan';
-import { describeFont, keepFont } from './keep';
-import { btn, empty, place, rowOf, handWord, inForce, licenceWord, pageText, putInForce, said, sample, scopeField, scopeNow, scriptsHands, sizeWord, weightsWord, type Ctx, type Part, type Rows } from './bits';
+import { describeFont } from './keep';
+import { FONT_FILES, btn, empty, place, rowOf, handWord, inForce, licenceWord, pageText, putInForce, said, sample, scopeField, scopeNow, scriptsHands, sizeWord, takeFiles, weightsWord, type Ctx, type Part, type Rows } from './bits';
 
 /** Rows at once: a font is read and put in the page only when its row is made. */
 const PAGE = 24;
 export function minePart(c: Ctx): Part {
-  const files = h('input', { type: 'file', accept: '.ttf,.otf,.ttc,.woff,.woff2,font/*', multiple: true, hidden: true }) as HTMLInputElement; const top = h('div', { class: 'ff-acts ff-top' }); const scope = h('div', { class: 'ff-scope-box' }); const list = h('div', { class: 'ff-list' });
+  const files = h('input', { type: 'file', accept: FONT_FILES, multiple: true, hidden: true }) as HTMLInputElement; const top = h('div', { class: 'ff-acts ff-top' }); const scope = h('div', { class: 'ff-scope-box' }); const list = h('div', { class: 'ff-list' });
   const el = h('div', { class: 'ff-part' }, top, scope, files, list); let reading = false; let gone = false; let shown = PAGE; let frame = 0; const rows: Rows = new Map();
-  files.addEventListener('change', async () => {
-    let n = 0; for (const f of [...(files.files ?? [])]) { const r = await keepFont([{ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }]).catch(() => ({ state: 'broken' as const })); if (r.state === 'broken') toast(t('ffDamagedFile', { name: f.name }), 'error', 5000); else n++; }
-    files.value = ''; if (n) toast(t('ffAddedN', { n: localDigits(n) })); draw();
-  });
+  files.addEventListener('change', async () => { const n = (await takeFiles(files)).length; if (n) toast(t('ffAddedN', { n: localDigits(n) })); draw(); });
   const row = (f: CustomFont): HTMLElement => {
     const faces = facesSync(f.id); const hands = scriptsHands(f); void wearFont(f.id); const size = faces.reduce((a, x) => a + x.size, 0); const day = f.at ? new Date(f.at).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     return h('div', { class: 'ff-row', 'data-font': f.id },

@@ -1,11 +1,14 @@
-// node tests/quotecard.cjs [words|en|ar]: a passage as a quote picture (src/quote), printed on an old page: a choice in «Text as
+// node tests/quotecard.cjs [words|en|ar|fonts]: a passage as a quote picture (src/quote), printed on an old page: a choice in «Text as
 // image» (src/ui/textcard.ts), beside the card, and first in it once it was the last pick. Its picture (its size, the words whole, in order and inside the page, the page grey: no yellow, gold or
 // orange), the words, the author and the translator typed — the translator the book's own details name fills the field by
 // itself —, the title and the quotation marks put in and taken out, what is remembered (the two switches, the book's
 // translator, also when it was taken out) with the book itself left alone, the file saved, the picture copied, the card there
 // again for the asking; from a highlight's sheet; a passage too long; in an Arabic book every line from the right, its author's too, a
 // verse in its two halves; the field in hand in sight above a phone's keyboard, upright and sideways. `words`, without the app: the
-// quotation marks of many a passage (src/quote/marks.ts), and the words read from many a page's markup (src/quote/read.ts).
+// quotation marks of many a passage (src/quote/marks.ts), and the words read from many a page's markup (src/quote/read.ts). `fonts`:
+// «Customise» (src/quote/custom.ts), in an English and in an Arabic book: another font for all of the picture or for one part of it — one
+// of the app's, the one read in, one of the reader's own added there —, as large to the eye as the picture's own, slanted only where
+// it has slanted letters; what was picked kept, for each script; the picture's own again, for the asking and where a font is gone.
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const JSZip = require('jszip');
 const only = process.argv[2]; const DIST = path.resolve(process.env.KR_DIST || path.join(__dirname, '../dist'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
@@ -44,13 +47,13 @@ async function words(b) {
   ok(`words: read as they stand: paragraphs and lines apart, a verse's halves on one line, no readings and no numbers of notes, powers kept (${n})`, !wrong.length, wrong); await p.close();
 }
 
-async function run(b, lang) {
+async function run(b, lang, fonts = false) {
   const say = (n, c, x) => ok(`${lang}: ${n}`, c, x); const of = OF[lang]; const pc = lang === 'en';
   const cx = await b.newContext(pc ? { viewport: { width: 1280, height: 860 }, locale: 'en', acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'] } : { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, locale: 'en', acceptDownloads: true });
   const p = await cx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
   // (What is written on a picture and where, kept for the last canvas of a size: the test reads the picture's own words.)
   await p.addInitScript(() => { const was = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (s, x, y, ...r) { const m = this.measureText(s), T = this.getTransform(); const l = this.textAlign === 'right' ? x - m.width : this.textAlign === 'center' ? x - m.width / 2 : x; (this.canvas.__said ??= []).push({ s, f: this.font, l: l + T.e, r: l + m.width + T.e, t: y - m.actualBoundingBoxAscent + T.f, b: y + m.actualBoundingBoxDescent + T.f }); return was.call(this, s, x, y, ...r); }; });
-  await p.goto(`http://127.0.0.1:${server.address().port}/`); await p.evaluate((l) => { localStorage.setItem('kr.lang', l); localStorage.setItem('kr.update.lastCheck', String(Date.now())); }, lang); await p.reload(); await p.waitForSelector('.library-view');
+  await p.goto(`http://127.0.0.1:${server.address().port}/`); await p.evaluate((l) => { localStorage.setItem('kr.lang', l); localStorage.setItem('kr.update.lastCheck', String(Date.now())); }, lang); if (fonts) await p.evaluate(() => localStorage.setItem('kr.visual', JSON.stringify({ latinFont: 'lora', arabicFont: 'naskh', fontWeight: 500 }))); await p.reload(); await p.waitForSelector('.library-view');
   const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'kr-quote-')); await p.setInputFiles('input[type=file]', [await sample(of, dir)]); await p.waitForSelector('.book-card', { timeout: 60000 }); await p.waitForTimeout(500);
   const stored = () => p.evaluate(() => new Promise((res) => { const r = indexedDB.open('kurokawa-reader'); r.onsuccess = () => { const q = r.result.transaction('books').objectStore('books').getAll(); q.onsuccess = () => { const { id, title, author, highlights } = q.result[0]; res({ id, title, author, highlights }); }; }; }));
   const book = await stored(); await p.evaluate((i) => { location.hash = `#/read/${i}`; }, book.id); await p.waitForSelector('.kr-content'); await p.waitForTimeout(900);
@@ -78,6 +81,9 @@ async function run(b, lang) {
   const field = (k) => p.locator('.q-words :is(input[type=text], textarea)').nth(k);
   /** What the picture says has `what` in it, waited for. */
   const says = async (what) => { for (let i = 0; i < 20; i++) { const s = (await look()).said; if (s.some((x) => plain(x).toLowerCase().includes(plain(what).toLowerCase()))) return true; await p.waitForTimeout(150); } return false; };
+
+  const over = async () => { say('no page errors', !errors.length, errors); await cx.close(); fs.rmSync(dir, { recursive: true }); };
+  if (fonts) { await custom({ p, say, pc, pick, seen, whole, sheet, kind, open, close, field, look }); return over(); }
 
   /* The sheet, its picture, and the words of the passage whole in it. */
   const words = await pick(1); await p.waitForTimeout(200); await sheet(); await p.waitForSelector('.snap-preview'); let k = await shown(); say('«Text as image» opens on the card, the quote a choice in it', k.kinds === 'card,quote' && k.kind === 'card' && k.card && !k.quote && !k.kept, k);
@@ -124,12 +130,49 @@ async function run(b, lang) {
     const long = await pick(0, 24); await p.waitForTimeout(200); await open(); r = await look(); const got = plain(r.said.join('')); say('a very long passage: its beginning, whole lines inside the picture, said so', long.length > 4200 && got.length > 2500 && plain(long).startsWith(got.slice(0, 2500)) && !r.out.length && r.w * r.h <= 15.2e6 && !!(await p.$('.q-words .hint')), { long: long.length, got: got.length, w: r.w, h: r.h, out: r.out }); await close();
     const marked = await pick(1); await p.waitForTimeout(500); await p.click('.sel-toolbar .sel-colors button, .sel-toolbar button:first-child'); await p.waitForTimeout(600); await p.click('.kr-content mark'); await p.waitForSelector('.sheet'); await p.locator('.sheet button', { hasText: button }).click(); await p.waitForSelector('.quote-sheet'); await whole(); r = await look(); say('from a highlight: its words', plain(r.said.join('')).startsWith(plain(marked)), r.said); await close();
   }
-  say('no page errors', !errors.length, errors); await cx.close(); fs.rmSync(dir, { recursive: true });
+  await over();
+}
+
+/** «Customise»: the fonts of the picture. */
+async function custom({ p, say, pc, pick, seen, whole, sheet, kind, open, close, field, look }) {
+  const face = (n) => fs.readFileSync(path.join(DIST, 'assets/fonts', fs.readdirSync(path.join(DIST, 'assets/fonts')).find((f) => new RegExp(`^${n}-[A-Z0-9]+\\.woff2$`).test(f)))), file = (n) => ({ name: `${n}.woff2`, mimeType: 'font/woff2', buffer: face(n) });
+  /** What is written on the picture, by its parts: the quote, the line under it (from its dash), the names. */
+  const parts = async () => { const l = await p.evaluate(() => document.querySelector('.q-picture').__said.map(({ s, f, l, r, t, b }) => ({ s, f, l, r, t, b }))), i = l.findIndex((x) => /^—/.test(x.s)); return { all: l, quote: l.slice(0, i), reply: [l[i]], names: l.slice(i + 1) }; };
+  const chip = (n) => p.locator('.q-faces button', { hasText: new RegExp(`^${n}$`) }), tab = (k) => p.click(`.q-of [data-of="${k}"]`), on = () => p.evaluate(() => [...document.querySelectorAll('.q-custom [aria-pressed="true"]')].map((x) => x.textContent).join('|'));
+  const press = async (n) => { await seen(); await chip(n).click(); await whole(); return parts(); }, unfold = async () => { await p.click('.q-custom > summary'); await p.waitForSelector('.q-faces button'); await p.waitForTimeout(500); };
+  const every = (l, re) => l.length > 0 && l.every((x) => re.test(x.f)), wide = (l) => l.reduce((n, x) => n + x.r - x.l, 0), like = (a, z, most) => Math.abs(wide(a) / wide(z) - 1) < most;
+  const W = pc ? { own: 'Original', all: 'All', read: 'Reading font', reply: 'Thank you.' } : { own: 'الأصلي', all: 'الكل', read: 'خط القراءة', reply: 'شكرًا لك.' };
+  await pick(1); await p.waitForTimeout(200); await sheet(); await kind('quote'); await seen(); await field(1).fill(W.reply); await whole(); await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(400);
+  const own = await parts(), OWN = pc ? /EB Garamond|TeX Gyre Termes/ : /Uthman/; say('«Customise» under the words, closed at first', !!(await p.$('.q-custom:not([open]) > summary')) && !(await p.$('.q-faces')) && every(own.all, OWN), own.all[0]);
+  await unfold(); const at = await p.evaluate(() => ['.q-stage', '.q-custom > summary', '.quote-sheet .sheet-body', '.q-picture'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.top, r.bottom, r.width].map(Math.round); }));
+  say('opened: the whole picture and its own fonts picked, its head in sight', await on() === `${W.all}|${W.own}` && at[1][1] <= at[2][1] && (pc || at[1][0] >= at[0][1] - 1), { on: await on(), at }); if (!pc) say('on a phone the picture as wide as the sheet meanwhile', at[3][2] > at[2][2] * 0.8, at);
+  if (pc) {
+    let x = await press('Merriweather'); say('one of the app\'s fonts for all of it, slanted where the picture\'s own is, as large to the eye', every(x.quote, /^italic .*Merriweather/) && every(x.reply, /^[\d.]+px Merriweather/) && every(x.names, /^italic .*Merriweather/) && like(x.quote, own.quote, 0.12) && like(x.names, own.names, 0.16) && await on() === `${W.all}|Merriweather`, { on: await on(), x: x.all, own: own.all });
+    await tab('names'); const was = await on(); x = await press('Inter'); say('another for the names alone; one without slanted letters is not pushed over', was === 'Names|Merriweather' && every(x.quote, /Merriweather/) && every(x.names, /^[\d.]+px Inter/) && like(x.names, own.names, 0.16) && await on() === 'Names|Inter', { was, on: await on(), x: x.all }); await tab('all'); say('the parts of more than one font: none shown as picked for all', await on() === W.all, await on());
+    x = await press(W.read); say('the font read in, in its weight', every(x.quote, /^italic 500 .*Lora/) && every(x.reply, /^500 .*Lora/), x.all);
+    const kept = x.all.map((q) => q.f).join(); await chip('Garamond Premier Pro').click(); await p.waitForSelector('.confirm-sheet'); const told = await p.textContent('.confirm-sheet'); await p.locator('.confirm-sheet button', { hasText: /^Cancel$/ }).click(); await p.waitForFunction(() => !document.querySelector('.confirm-sheet')); say('the paid font of the picture\'s look: said that its file is needed, and nothing changed', /paid font/.test(told) && (await parts()).all.map((q) => q.f).join() === kept, told);
+    // (A font of the reader's own: its upright letters first, then its slanted ones, in another file.)
+    await seen(); await p.setInputFiles('.q-custom input[type=file]', [file('CrimsonPro')]); await whole(); x = await parts(); const mine = await on(); say('a font file added here: on the picture at once, upright as its letters are', every(x.quote, /^[\d.]+px KR-/) && every(x.names, /^[\d.]+px KR-/) && like(x.quote, own.quote, 0.12) && /^All\|Crimson ?Pro$/.test(mine), { mine, x: x.all });
+    await seen(); await p.setInputFiles('.q-custom input[type=file]', [file('CrimsonPro-Italic')]); await whole(); x = await parts(); say('its slanted letters added after: the quote in them', every(x.quote, /^italic [\d.]+px KR-/) && await on() === mine, { on: await on(), x: x.all });
+    // (Each script's own choice.)
+    await seen(); await field(0).fill('العلم صيد والكتابة قيده.'); await whole(); let r = await look(); const arabic = await p.evaluate(() => [...document.querySelectorAll('.q-faces button')].map((q) => q.textContent)); say('Arabic words typed: the picture\'s own Arabic face, and the menu\'s fonts those of Arabic', r.said.length > 1 && r.fonts.every((f) => /Uthman/.test(f)) && arabic.includes('سلطان') && !arabic.includes('Merriweather') && await on() === `${W.all}|${W.own}`, { fonts: r.fonts, arabic });
+    await press('سلطان'); await seen(); await field(0).fill('Time is gentle.'); await whole(); x = await parts(); say('English again: its own choice there', every(x.quote, /^italic [\d.]+px KR-/) && await on() === mine, { on: await on(), x: x.all }); await close();
+    await pick(1); await p.waitForTimeout(200); await open(); x = await parts(); r = await look(); say('opened again: the fonts as they were left, the menu closed', r.fonts.length > 0 && r.fonts.every((f) => /KR-/.test(f)) && !(await p.$('.q-faces')), r.fonts);
+    await seen(); await field(1).fill(W.reply); await whole(); await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(400); await unfold(); x = await press(W.own); say('the picture\'s own again: to the last letter as it was', JSON.stringify(x.all) === JSON.stringify(own.all), { x: x.all[0], own: own.all[0] }); await close();
+  } else {
+    let x = await press('سلطان'), r = await look(); const ends = x.all.map((q) => q.r); say('another font for all of it: every line in it, from the right, as large to the eye', every(x.all, /^[\d.]+px Sultan/) && ends.every((e) => e > r.w * 0.8 && e < r.w * 0.87) && !r.out.length && like(x.quote, own.quote, 0.08), { ends, w: r.w, out: r.out, x: x.all });
+    await tab('names'); x = await press(W.read); say('the font read in for the names alone', every(x.quote, /Sultan/) && every(x.reply, /Sultan/) && every(x.names, /^500 .*Noto Naskh Arabic/), x.all);
+    const fonts = x.all.map((q) => q.f).join(); await p.setInputFiles('.q-custom input[type=file]', [file('CrimsonPro')]); const toast = await p.waitForSelector('.toast', { timeout: 8000 }).then((e) => e.textContent(), () => ''); await p.waitForTimeout(400); x = await parts();
+    say('a font added that has no Arabic letters: said, and not put on the picture', /Crimson/.test(toast) && x.all.map((q) => q.f).join() === fonts, { toast, x: x.all }); await close();
+  }
+  // (Fonts remembered that are no longer here, or never were.)
+  await p.evaluate(() => localStorage.setItem('kr.quote', JSON.stringify({ fonts: { latin: { quote: 'custom:gone', reply: 5, names: 'nosuch' }, arabic: { quote: 'custom:gone', reply: null, names: 'extra:gone' }, cjk: 'x' } }))); await pick(1); await p.waitForTimeout(200); await open(); const r = await look(); await unfold(); say('fonts that are gone: the picture\'s own', r.fonts.length > 0 && r.fonts.every((f) => OWN.test(f)) && await on() === `${W.all}|${W.own}`, { fonts: r.fonts, on: await on() }); await close();
 }
 (async () => {
   // (A UTF-8 locale: without one the browser cannot write a file's name that is not plain ASCII, and calls it «download».)
   await new Promise((r) => server.listen(0, r)); const b = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' } });
   if (!only || only === 'words') await words(b);
   for (const lang of ['en', 'ar']) if (!only || only === lang) await run(b, lang);
+  if (!only || only === 'fonts') await Promise.all(['en', 'ar'].map((lang) => run(b, lang, true)));
   await b.close(); server.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

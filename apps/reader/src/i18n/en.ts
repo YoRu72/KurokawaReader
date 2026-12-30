@@ -2896,6 +2896,7 @@ export const en = {
   alm_HIATUS: "On hiatus", alm_CANCELLED: "Cancelled", borrowOnlyMark: "Lending only", catalogPublicDomain: "Public domain",
   catalogAsksLogin: "Asks for a sign-in",
   quoteText: 'The quote', quoteReply: 'A line under it (an answer, for example)', quoteTranslator: 'Translator', quoteMarks: 'Quotation marks', quoteLong: 'A long passage: only its beginning is in the picture.',
+  quoteAll: 'All', quoteLine: 'Line under it', quoteNames: 'Names', quoteOwnFont: 'Original', quoteReading: 'Reading font', quotePaidFont: 'A paid font, so it does not come with the app. Add its file to use it.', quoteFontLacks: '“{name}” is in My fonts now, but it has no letters for this quote.',
 };
 
 export type Strings = typeof en;

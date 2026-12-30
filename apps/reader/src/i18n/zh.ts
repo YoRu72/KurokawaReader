@@ -1216,4 +1216,5 @@ export const zh: Partial<Strings> = {
   savedToDevice: "{name} 已保存到设备", downloadGotPage: "网站返回的是网页而不是文件。请打开网站完成验证或登录，然后重新下载。", downloadCut: "文件不完整，请重新下载。", downloadResumedDone: "{name} — 已下载完成，并加入书库。",
   snapIncludePicture: "包含图片",
   quoteText: '引文', quoteReply: '下面一行（如回应）', quoteTranslator: '译者', quoteMarks: '引号', quoteLong: '文字较长，图片里只有开头部分。',
+  quoteAll: '全部', quoteLine: '下面一行', quoteNames: '署名', quoteOwnFont: '原样', quoteReading: '阅读字体', quotePaidFont: '付费字体，应用不附带。添加它的文件即可使用。', quoteFontLacks: '“{name}”已加入我的字体，但没有这段引文的文字。',
 };
