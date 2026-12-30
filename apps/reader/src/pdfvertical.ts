@@ -47,6 +47,8 @@ export function findVertical(pieces: VPiece[]): { vertical: Set<number>; segment
     if (isColumn) { vert.add(i); return; }
     // (A run drawn turned down the page — Mongolian, a word of Latin — is a column however short.)
     if (p.t !== undefined && p.b !== undefined && MONGOLIAN.test(p.text)) { vert.add(i); return; }
+    // (A line across the page drawn as one piece is no character of a column, however close the next line stands under it.)
+    if (p.r - p.l > p.h * 1.6) return;
     let below = false, across = false;
     for (const j of near(p)) {
       if (j === i) continue; const q = pieces[j]; if (!q.text.trim()) continue;
