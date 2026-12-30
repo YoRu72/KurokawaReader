@@ -1,10 +1,11 @@
 // Floating toolbar that appears over selected text: Copy · Search · Define ·
 // Translate · Highlight · Speak.
-import { isReading, withoutReadings, plainText } from './rubytext';
+import { isReading, withoutReadings, plainText, lettersOnly } from './rubytext';
 export { withoutReadings, plainText };
-import { joinLine, cleanPdfText, attachMarks, findColumns, isRtlText as rtlByCount, type LinePiece } from '../pdftext';
+import { joinLine, cleanPdfText, attachMarks, isRtlText as rtlByCount, type LinePiece } from '../pdftext';
 import { h, icon, toast, openSheet, type IconName } from './dom';
 import { joinColumn } from '../pdfvertical';
+import { wordRect, pickedRects } from '../pdfwords';
 import { t, isRtlText, getLang, localDigits } from '../i18n';
 import { getSettings } from '../settings';
 import { showDefinition, showTranslation, showReadings } from './lookup';
@@ -40,7 +41,6 @@ export function colorDots(pick: (c: HighlightColor, e: Event) => void, now?: Hig
   }));
   return row;
 }
-
 
 /**
  * The selected text, read the way a reader expects it rather than the way the
@@ -79,6 +79,9 @@ export function pdfRangeText(range: Range, flow = false): string | null {
   }
   return out.trim();
 }
+
+/** The boxes of a selection on the screen: of its lines in a PDF, whose words' own boxes reach past their letters. */
+const rectsOf = (range: Range): DOMRect[] => { const r = pickedRects(range); return r.length ? r : Array.from(range.getClientRects()); };
 
 /** What goes between a line that ran to its column's edge and the next, when they are run together: nothing after a
  *  hyphen cutting a word (the hyphen goes, see runOn) or between letters of a script set without spaces, else a space. */
@@ -131,40 +134,37 @@ function layerText(layer: HTMLElement, range: Range, flow: boolean): { text: str
     let text = cleanPdfText(cut(el));
     if (/^\u2009+$/.test(text)) text = '\u2009'; // a real space the PDF draws (see scripts/patch-pdfjs.mjs)
     else if (!text.trim()) continue;
-    pieces.push({ text, ...place(el.getBoundingClientRect()), b });
+    pieces.push({ text, ...place(wordRect(el, true)), b });
   }
   // The layer's blocks (a box of text, a column, a label beside a paragraph) are read one after the other as
-  // the layer laid them; within a block, lines by their vertical position.
+  // the layer laid them — its columns are blocks of their own already —; within a block, lines by their vertical position.
   const blocks = new Map<number, Piece[]>();
   for (const p of pieces) { const list = blocks.get(p.b); if (list) list.push(p); else blocks.set(p.b, [p]); }
   // (The page's own direction, for the lines of both scripts: what the whole layer holds, not the selection.)
   const pageRtl = rtlByCount((layer.closest('.pdf-page') ?? layer).textContent ?? '');
   // (Running text: the edges of each block's column, from all its words on the page — not only those picked.)
-  const whole = flow ? all.filter((el) => !el.dataset.v && el.textContent?.trim()).map((el) => ({ b: Number(el.dataset.b ?? 0), ...place(el.getBoundingClientRect()) })) : [];
+  const whole = flow ? all.filter((el) => !el.dataset.v && el.textContent?.trim()).map((el) => ({ b: Number(el.dataset.b ?? 0), ...place(wordRect(el, true)) })) : [];
   const texts: string[] = [];
   let open = false;
   for (const b of [...blocks.keys()].sort((x, y) => x - y)) {
     const kept = attachMarks(blocks.get(b)!);
+    // (A drop capital is a letter of the line at its top: it was read as a line of its own, or with the line at its foot.)
+    const usual = kept.map((p) => p.h).sort((x, y) => x - y)[kept.length >> 1];
+    for (const p of kept) if (p.h > usual * 1.8 && p.text.trim().length < 4) { p.y += (usual - p.h) / 2; p.h = usual; }
     kept.sort((a, b2) => a.y - b2.y);
     const lines: Piece[][] = [];
     for (const p of kept) { const cur = lines[lines.length - 1]; if (cur && Math.abs(cur[0].y - p.y) < Math.max(cur[0].h, p.h) * 0.6) cur.push(p); else lines.push([p]); }
-    // A block in columns is copied column by column (the right one first on a right-to-left page).
-    const cols = findColumns(lines);
-    const groups = cols ? cols.map(([a, b2]) => ({ a, b: b2, lines: lines.map((line) => line.filter((p) => (p.l + p.r) / 2 >= a && (p.l + p.r) / 2 < b2)).filter((l) => l.length) })) : [{ a: -Infinity, b: Infinity, lines }];
-    if (cols && isRtlText(kept.map((p) => p.text).join(''))) groups.reverse();
-    for (const g of groups) {
-      if (!flow) { texts.push(...g.lines.map((line) => joinLine(line, pageRtl).text).filter(Boolean)); continue; }
-      const mine = whole.filter((w) => w.b === b && (w.l + w.r) / 2 >= g.a && (w.l + w.r) / 2 < g.b);
-      const edgeL = Math.min(...mine.map((w) => w.l)), edgeR = Math.max(...mine.map((w) => w.r));
-      let text = texts.length ? texts.pop()! : '';
-      for (const line of g.lines) {
-        const tx = joinLine(line, pageRtl).text; if (!tx) continue;
-        text = !text ? tx : open ? runOn(text, tx) : `${text}\n${tx}`;
-        const hh = Math.max(...line.map((p) => p.h)), l = Math.min(...line.map((p) => p.l)), r = Math.max(...line.map((p) => p.r));
-        open = isRtlText(tx) ? l <= edgeL + hh * 1.2 : r >= edgeR - hh * 1.2;
-      }
-      texts.push(text);
+    if (!flow) { texts.push(...lines.map((line) => joinLine(line, pageRtl).text).filter(Boolean)); continue; }
+    const mine = whole.filter((w) => w.b === b);
+    const edgeL = Math.min(...mine.map((w) => w.l)), edgeR = Math.max(...mine.map((w) => w.r));
+    let text = texts.length ? texts.pop()! : '';
+    for (const line of lines) {
+      const tx = joinLine(line, pageRtl).text; if (!tx) continue;
+      text = !text ? tx : open ? runOn(text, tx) : `${text}\n${tx}`;
+      const hh = Math.max(...line.map((p) => p.h)), l = Math.min(...line.map((p) => p.l)), r = Math.max(...line.map((p) => p.r));
+      open = isRtlText(tx) ? l <= edgeL + hh * 1.2 : r >= edgeR - hh * 1.2;
     }
+    texts.push(text);
   }
   const flat = fixArabic(texts.join('\n').replace(/[ \t]+\n/g, '\n').replace(/[ \t]{2,}/g, ' '));
   return { text: vText ? [flat, vText].filter(Boolean).join('\n') : flat, open: open && !vText };
@@ -255,7 +255,7 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
       btn('type', t('readings'), () => { showReadings(cur().text, actions.lang?.()); hide(); }),
       btn('note', t('note'), () => { const c = cur(); actions.note(c.range, c.text); document.getSelection()?.removeAllRanges(); hide(); }),
       btn('images', t('textAsImage'), () => { const c = cur(); actions.textImage(c.text, c.range); hide(); }),
-      btn('more', t('more'), () => { const c = cur(); const rects = Array.from(c.range.getClientRects()); hide(); suppressed = true; moreSheet(c.text, actions, () => { suppressed = false; }, rects); }),
+      btn('more', t('more'), () => { const c = cur(); const rects = rectsOf(c.range); hide(); suppressed = true; moreSheet(c.text, actions, () => { suppressed = false; }, rects); }),
     );
     const el = h('div', { class: 'sel-toolbar', role: 'toolbar' }, colors, row);
     el.addEventListener('mousedown', (e) => e.preventDefault());
@@ -271,10 +271,12 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
     if (!scope.contains(range.commonAncestorContainer)) { hide(); return; }
     const text = selectionText(sel).trim();
     if (!text) { hide(); return; }
-    const rect = range.getBoundingClientRect();
+    const rects = rectsOf(range); if (!rects.length) { hide(); return; }
+    const [l, t0, r, b] = [Math.min(...rects.map((x) => x.left)), Math.min(...rects.map((x) => x.top)), Math.max(...rects.map((x) => x.right)), Math.max(...rects.map((x) => x.bottom))];
+    const rect = new DOMRect(l, t0, r - l, b - t0);
     if (!rect.width && !rect.height) { hide(); return; }
     if (rect.bottom < 0 || rect.top > window.innerHeight) { hide(); offscreen = true; return; }
-    state.text = text; state.range = range.cloneRange();
+    state.text = text; state.range = lettersOnly(range);
     if (!bar) { bar = build(); document.body.appendChild(bar); }
     // The Reading button only matters for Chinese / Japanese text.
     const rb = bar.querySelector<HTMLElement>('.sel-row button:nth-child(5)'); if (rb) rb.hidden = !/[\u3040-\u30ff\u3400-\u9fff]/.test(text);
@@ -283,7 +285,7 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
     const bw = bar.offsetWidth, bh = bar.offsetHeight;
     let x = rect.left + rect.width / 2;
     x = Math.max(bw / 2 + 8, Math.min(window.innerWidth - bw / 2 - 8, x));
-    const ends = selectionEnds([...range.getClientRects()]) ?? { first: rect, last: rect };
+    const ends = selectionEnds(rects) ?? { first: rect, last: rect };
     const y = placeToolbar({ first: ends.first, last: ends.last, bh, vh: window.innerHeight, top: 64, bottom: touch ? 64 : 20, touch });
     bar.style.left = `${x}px`;
     bar.style.top = `${y}px`;
@@ -296,7 +298,7 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   // comes, placed afresh, only once the selection has been still for a longer while.)
   let lastChange = 0;
   const shown = () => { if (overlayUp()) { hide(); return; } show(); if (bar) { bar.style.opacity = ''; bar.style.pointerEvents = ''; } };
-  const schedule = (dragging = false) => { window.clearTimeout(timer); if (touch && touching) return; timer = window.setTimeout(shown, touch ? (dragging ? 900 : 450) : 180); };
+  const schedule = (dragging = false) => { window.clearTimeout(timer); if (touching) return; timer = window.setTimeout(shown, touch ? (dragging ? 900 : 450) : 180); };
   const onPress = () => { const sel = document.getSelection(); pressed = !!sel && !sel.isCollapsed && scope.contains(sel.anchorNode); };
   const onClick = () => { window.setTimeout(() => { pressed = false; }); };
   const onChange = () => {
@@ -312,6 +314,11 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   ov.observe(document.body, { childList: true });
   const onTouchStart = () => { touching = true; window.clearTimeout(timer); };
   const onTouchEnd = () => { touching = false; schedule(); };
+  // (With a mouse: while the button is down. Holding still for a moment in the middle of a drag brought the menu up, and the
+  // drag ran into it and stopped there.)
+  const onMouseDown = (e: MouseEvent) => { if (bar?.contains(e.target as Node)) return; touching = true; window.clearTimeout(timer); hide(); };
+  const onMouseUp = () => { if (touching) onTouchEnd(); };
+  if (!touch) { document.addEventListener('mousedown', onMouseDown); document.addEventListener('mouseup', onMouseUp); document.addEventListener('dragend', onMouseUp); }
   const onScroll = () => { if (bar || offscreen) show(); };
   // (The window resized, full screen, the zoom, a phone's keyboard: the bar placed again over the selection, once the
   // layout has settled in the next frame.)
@@ -319,8 +326,9 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   const onResize = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { if (bar || offscreen) show(); }); };
   const vv = window.visualViewport;
   window.addEventListener('resize', onResize); vv?.addEventListener('resize', onResize);
-  // (Copied with the system's own Copy — the keyboard, the phone's menu — the text without its readings.)
-  const onCopy = (e: ClipboardEvent) => { const sel = document.getSelection(); if (!sel?.rangeCount || !scope.contains(sel.anchorNode)) return; const clean = withoutReadings(sel.getRangeAt(0)); if (clean === null || !e.clipboardData) return; e.clipboardData.setData('text/plain', clean); e.preventDefault(); };
+  // (Copied with the system's own Copy — the keyboard, the phone's menu — the text without its readings, and a PDF's words
+  // as they are read, a space or a line's end between them: its boxes one after the other ran the lines together.)
+  const onCopy = (e: ClipboardEvent) => { const sel = document.getSelection(); if (!sel?.rangeCount || !scope.contains(sel.anchorNode)) return; const clean = pdfRangeText(sel.getRangeAt(0)) ?? withoutReadings(sel.getRangeAt(0)); if (clean === null || !e.clipboardData) return; e.clipboardData.setData('text/plain', clean); e.preventDefault(); };
   document.addEventListener('copy', onCopy);
   document.addEventListener('pointerdown', onPress, true); document.addEventListener('click', onClick, true);
   document.addEventListener('selectionchange', onChange);
@@ -329,9 +337,10 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   document.addEventListener('touchcancel', onTouchEnd, { passive: true });
   scope.addEventListener('scroll', onScroll, { passive: true, capture: true });
   return () => {
-    pressed = false; document.removeEventListener('pointerdown', onPress, true); document.removeEventListener('click', onClick, true);
+    window.clearTimeout(timer); pressed = false;
     document.removeEventListener('selectionchange', onChange); document.removeEventListener('copy', onCopy);
-    document.removeEventListener('touchstart', onTouchStart);
+    document.removeEventListener('pointerdown', onPress, true); document.removeEventListener('click', onClick, true);
+    document.removeEventListener('touchstart', onTouchStart); document.removeEventListener('mousedown', onMouseDown); document.removeEventListener('mouseup', onMouseUp); document.removeEventListener('dragend', onMouseUp);
     document.removeEventListener('touchend', onTouchEnd); document.removeEventListener('touchcancel', onTouchEnd);
     scope.removeEventListener('scroll', onScroll, true); ov.disconnect(); hide();
     window.removeEventListener('resize', onResize); vv?.removeEventListener('resize', onResize); cancelAnimationFrame(rz);
