@@ -3031,7 +3031,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
    *  lines one under the other would darken where they meet. */
   function selectionRects(range: Range): PageRects[] {
     const f = (v: number) => Number(Math.min(1, Math.max(0, v)).toFixed(4));
-    return pickedLines(range).map(({ layer, lines }) => ({ page: Number(layer.closest<HTMLElement>('.pdf-page')?.dataset.page), rects: lines.map(([x, y, w, h2]): PageRects['rects'][number] => [f(x), f(y + h2 * 0.05), f(w), f(h2 * 0.9)]) })).filter((g) => g.page && g.rects.length);
+    return pickedLines(range, 0.05).map(({ layer, lines }) => ({ page: Number(layer.closest<HTMLElement>('.pdf-page')?.dataset.page), rects: lines.map(([x, y, w, h2]): PageRects['rects'][number] => [f(x), f(y), f(w), f(h2)]) })).filter((g) => g.page && g.rects.length);
   }
 
   async function persistHighlights(): Promise<void> {

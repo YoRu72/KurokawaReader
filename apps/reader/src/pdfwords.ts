@@ -40,8 +40,9 @@ export function onLetters(target: EventTarget | null, x: number, y: number): boo
 /** A part of a layer, in fractions of the page as it is shown: left, top, width, height. */
 export type Part = [number, number, number, number];
 /** The lines picked by `range`, page by page: for each line one band from its first word to its last, as high as the line
- *  whatever its letters. (Read from the places kept: two rects at most are asked of the browser, for the words cut.) */
-export function pickedLines(range: Range): { layer: HTMLElement; lines: Part[] }[] {
+ *  whatever its letters; `hair`: the part of that height taken off at each of the line's two edges, however the page is turned.
+ *  (Read from the places kept: two rects at most are asked of the browser, for the words cut.) */
+export function pickedLines(range: Range, hair = 0): { layer: HTMLElement; lines: Part[] }[] {
   const anc = range.commonAncestorContainer, el = anc.nodeType === 1 ? (anc as Element) : anc.parentElement;
   const own = el?.closest<HTMLElement>('.textLayer');
   const layers = own ? [own] : Array.from(el?.querySelectorAll<HTMLElement>('.textLayer') ?? []).filter((l) => range.intersectsNode(l));
@@ -50,7 +51,7 @@ export function pickedLines(range: Range): { layer: HTMLElement; lines: Part[] }
     const o = layer.getBoundingClientRect();
     const onPage = (r: DOMRect): Part => [(r.left - o.left) / o.width, (r.top - o.top) / o.height, r.width / o.width, r.height / o.height];
     if (!size || !o.width) return { layer, lines };
-    for (const word of layer.children) {
+    for (const word of layer.children as HTMLCollectionOf<HTMLElement>) {
       const node = word.firstChild as Text | null; if (node?.nodeType !== 3) continue;
       const p = places.get(word); let on = range.intersectsNode(node), l = p?.l ?? 0, r = p?.r ?? 0;
       if (on) {
@@ -58,7 +59,8 @@ export function pickedLines(range: Range): { layer: HTMLElement; lines: Part[] }
         on = !!node.data.slice(from, to).trim();
         if (on && (!p || node.data.slice(0, from).trim() || node.data.slice(to).trim())) {
           const cut = document.createRange(); cut.setStart(node, from); cut.setEnd(node, to); const c = onPage(cut.getBoundingClientRect());
-          if (!p) { lines.push(c); continue; }
+          // (A column of vertical writing: its edges are its sides.)
+          if (!p) { const i = !!word.dataset.v === !(size.rot % 180) ? 0 : 1; c[i] += c[i + 2] * hair; c[i + 2] *= 1 - 2 * hair; lines.push(c); continue; }
           // (The cut word's part, along the line as the page was written.)
           const [a, b] = size.rot === 90 ? [c[1], c[1] + c[3]] : size.rot === 180 ? [1 - c[0] - c[2], 1 - c[0]] : size.rot === 270 ? [1 - c[1] - c[3], 1 - c[1]] : [c[0], c[0] + c[2]];
           l = Math.max(l, a * size.w); r = Math.min(r, b * size.w);
@@ -72,7 +74,7 @@ export function pickedLines(range: Range): { layer: HTMLElement; lines: Part[] }
       // (Words side by side make one band; a word between them that is not picked parts it — a line of two scripts —, and so
       // does the white between a table's cells.)
       let cur: Box | null = null; const [t, b] = row[0].band;
-      const put = () => { if (cur) lines.push(shownPart(size, cur)); cur = null; };
+      const put = () => { if (cur) lines.push(shownPart(size, { ...cur, t: t + (b - t) * hair, b: b - (b - t) * hair })); cur = null; };
       for (const w of row.sort((x, y) => x.l + x.r - y.l - y.r)) {
         if (!w.on) { put(); continue; }
         if (cur && w.l - cur.r > (b - t) * 2) put();
