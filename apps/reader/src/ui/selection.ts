@@ -201,12 +201,17 @@ export function selectionEnds(rects: Band[]): { first: Band; last: Band } | null
   if (!rs.length) return null;
   const hs = rs.map((r) => r.bottom - r.top).sort((a, b) => a - b); const med = hs[Math.floor(hs.length / 2)];
   const small = rs.filter((r) => r.bottom - r.top <= med * 2.2); if (small.length) rs = small;
-  // (a box that holds smaller boxes — the block around the lines — is not a line)
-  rs = rs.filter((r) => !rs.some((o) => o !== r && o.top >= r.top - 1 && o.bottom <= r.bottom + 1 && o.left >= r.left - 1 && o.right <= r.right + 1 && (o.bottom - o.top) < (r.bottom - r.top) * 0.7));
-  if (!rs.length) return null;
-  const band = (pick: Band): Band => { const mid = (pick.top + pick.bottom) / 2; const same = rs.filter((r) => (r.top + r.bottom) / 2 >= pick.top && (r.top + r.bottom) / 2 <= pick.bottom && mid >= r.top - 1 && mid <= r.bottom + 1); const set = same.length ? same : [pick]; return { top: Math.min(...set.map((r) => r.top)), bottom: Math.max(...set.map((r) => r.bottom)), left: Math.min(...set.map((r) => r.left)), right: Math.max(...set.map((r) => r.right)) }; };
-  const first = rs.reduce((a, b) => (b.top < a.top - 2 || (Math.abs(b.top - a.top) <= 2 && b.left < a.left) ? b : a));
-  const last = rs.reduce((a, b) => (b.bottom > a.bottom + 2 || (Math.abs(b.bottom - a.bottom) <= 2 && b.right > a.right) ? b : a));
+  // (a box that holds smaller boxes — the block around the lines — is not a line. Asked only of the boxes that come to stand
+  // at an end: asked of every one, the whole of a long book selected held the app for half a minute.)
+  const block = (r: Band): boolean => rs.some((o) => o !== r && o.top >= r.top - 1 && o.bottom <= r.bottom + 1 && o.left >= r.left - 1 && o.right <= r.right + 1 && (o.bottom - o.top) < (r.bottom - r.top) * 0.7);
+  const end = (over: (b: Band, a: Band) => boolean): Band | null => {
+    for (let set = rs; set.length;) { const pick = set.reduce((a, b) => (over(b, a) ? b : a)); if (!block(pick)) return pick; set = set.filter((r) => r !== pick); }
+    return null;
+  };
+  const first = end((b, a) => b.top < a.top - 2 || (Math.abs(b.top - a.top) <= 2 && b.left < a.left));
+  const last = end((b, a) => b.bottom > a.bottom + 2 || (Math.abs(b.bottom - a.bottom) <= 2 && b.right > a.right));
+  if (!first || !last) return null;
+  const band = (pick: Band): Band => { const mid = (pick.top + pick.bottom) / 2; const same = rs.filter((r) => (r.top + r.bottom) / 2 >= pick.top && (r.top + r.bottom) / 2 <= pick.bottom && mid >= r.top - 1 && mid <= r.bottom + 1 && !block(r)); const set = same.length ? same : [pick]; return { top: Math.min(...set.map((r) => r.top)), bottom: Math.max(...set.map((r) => r.bottom)), left: Math.min(...set.map((r) => r.left)), right: Math.max(...set.map((r) => r.right)) }; };
   return { first: band(first), last: band(last) };
 }
 
