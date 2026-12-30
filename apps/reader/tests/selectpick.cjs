@@ -1,0 +1,132 @@
+// node tests/selectpick.cjs: selecting words, in PDFs and in text books, with a finger and with a mouse.
+//  PDF: a point on the blank of the page picks the word nearest to it, not one far away; a selection is painted a line as one
+//  even band; what Ctrl+C takes is what the toolbar's Copy takes, lines and spaces as they are read, two columns one after the
+//  other, a drop capital in its word; three clicks take the paragraph; a selection outlives a zoom; a hold on the empty foot of a
+//  page picks nothing; a double tap on the blank still zooms and a tap still shows and hides the bars.
+//  Both: the toolbar's button takes the sentence, the paragraph, and the words first picked again; a tap that lets a selection go
+//  does only that; the selection's end at the screen's edge scrolls the page while it changes (as Android moves a handle: no touch
+//  comes) and no longer; the menu stays away while the mouse's button is down. Text books: readings are copied out, paragraphs kept.
+//  And where sentences end: abbreviations, dialogue, Arabic and Japanese punctuation (src/ui/selectgrow.ts sentences).
+// The PDFs are tests/pdf2docx/corpus3's own; the text book is made here. The browser picks the letter as on Android and Windows
+// (editingBehaviorType): a headless one on Linux follows the Unix rule, the line's start or end past its top and bottom.
+const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
+const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist'); const APP = path.resolve(__dirname, '..');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream' };
+const server = http.createServer((req, res) => { let f = path.join(DIST, decodeURIComponent(req.url.split('?')[0])); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html'); res.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(res); });
+let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x))); if (!c) fails++; };
+const PDF = (n) => path.join(__dirname, 'pdf2docx/corpus3/pdf', n + '.pdf');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kr-selectpick-')); const BOOK = path.join(tmp, 'picking.html');
+const FILL = Array.from({ length: 40 }, (_, i) => `<p>Paragraph ${i + 1} of the filling goes on for a line or two of plain words. It has a second sentence, so that there is one to take. And a third.</p>`).join('\n');
+fs.writeFileSync(BOOK, `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Picking</title></head><body><h1>Picking</h1>
+<p id="talk">Mr. Hale met Dr. Watson at noon.
+“What?” he said. “I never did!” Then he left.</p>
+<p id="ar" dir="rtl" lang="ar">قال الشيخ كلامًا طويلًا. «هل جئت؟» قال الرجل. ثم سكت.</p>
+${FILL}</body></html>`);
+const RUBY = path.join(tmp, 'readings.html'); fs.writeFileSync(RUBY, `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>Readings</title></head><body><p><ruby>東京<rt>とうきょう</rt></ruby>へ行った。</p><p><ruby>帰<rt>かえ</rt></ruby>った。</p></body></html>`);
+
+const wait = (p, ms) => p.waitForTimeout(ms);
+async function open(b, port, file, { phone, page }) {
+  const ctx = await b.newContext({ viewport: phone ? { width: 412, height: 915 } : { width: 1280, height: 800 }, isMobile: phone, hasTouch: phone, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
+  await ctx.route((u) => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), (r) => r.abort());
+  const p = await ctx.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); p.done = () => ctx.close();
+  await p.goto(`http://127.0.0.1:${port}/`); await p.evaluate(() => { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kr.update.lastCheck', String(Date.now())); localStorage.setItem('kr.visual', JSON.stringify({ tapToTurn: true })); }); await p.reload(); await p.waitForSelector('.library-view');
+  await p.setInputFiles('input[type=file]', [file]); await p.waitForSelector('.book-card', { timeout: 60000 }); await wait(p, 300);
+  const id = await p.evaluate(() => new Promise((res) => { const r = indexedDB.open('kurokawa-reader'); r.onsuccess = () => { const q = r.result.transaction('books').objectStore('books').getAll(); q.onsuccess = () => res(q.result[0].id); }; }));
+  await p.evaluate((i) => { location.hash = `#/read/${i}`; }, id);
+  if (page) { await p.waitForSelector('.pdf-page', { timeout: 30000 }); await wait(p, 500); await p.evaluate((n) => window.__krPdfViewer.goTo(n), page); await p.waitForFunction((n) => window.__krPdfViewer.shown.get(n)?.text === 'done', page, { timeout: 30000 }); await wait(p, 400); } else { await p.waitForSelector('.kr-content p', { timeout: 30000 }); await wait(p, 1500); }
+  // A finger, as the browser itself recognises it: held long enough it picks the word.
+  const cdp = await ctx.newCDPSession(p); const ev = (type, x, y) => { cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }).catch(() => 0); };
+  p.finger = async (x, y, ms = 40) => { if (!p.touch) { p.touch = true; await cdp.send('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' }); } ev('mousePressed', x, y); await wait(p, ms); ev('mouseReleased', x, y); await wait(p, 60); };
+  return p;
+}
+const said = (p) => p.evaluate(() => getSelection().toString().replace(/\s+/g, ' ').trim());
+/** The words from the first `a` (`alone`: a piece of its own, as a drop capital is) to the next `z` in the text layer of a page (or a book's paragraphs), selected. */
+const pick = (p, a, z, alone = false) => p.evaluate(([a, z, alone]) => {
+  const root = document.querySelector('.pdf-scroll') ? window.__krPdfViewer.pageElement(window.__krPdfViewer.current).querySelector('.textLayer') : document.querySelector('.kr-content'); const w = document.createTreeWalker(root, 4); let n, from = null, to = null;
+  while (!to && (n = w.nextNode())) { let i = from ? 0 : n.data.indexOf(a); if (!from && i >= 0 && (!alone || n.data.trim() === a)) { from = [n, i]; if (z === undefined) { to = [n, i + a.length]; break; } } if (from) { i = n.data.indexOf(z, i); if (i >= 0) to = [n, i + z.length]; } }
+  if (from && to) getSelection().setBaseAndExtent(...from, ...to); return !!to;
+}, [a, z, alone]);
+/** All the words of the page shown. */
+const all = (p) => p.evaluate(() => getSelection().selectAllChildren(window.__krPdfViewer.pageElement(window.__krPdfViewer.current).querySelector('.textLayer')));
+const grow = async (p) => { await p.waitForSelector('.sel-toolbar .grow', { timeout: 3000 }).catch(() => 0); const g = p.locator('.sel-toolbar .grow'); if (!(await g.count())) return null; const name = await g.getAttribute('aria-label'); await g.click(); await wait(p, 350); return { name, text: await said(p) }; };
+const copied = async (p, how) => { await p.evaluate(() => navigator.clipboard.writeText('')); await how(); await wait(p, 200); return p.evaluate(() => navigator.clipboard.readText()); };
+
+/** Points on the blank of the page shown: how many pick a word that is neither the nearest to them nor on the line at their height
+ *  (or the nearest above or below it: past the end of a short line, that line's end is right though a longer one is nearer). */
+const leaps = (p) => p.evaluate(() => {
+  const layer = window.__krPdfViewer.pageElement(window.__krPdfViewer.current).querySelector('.textLayer'), spans = [...layer.querySelectorAll(':scope > span')].filter((e) => e.textContent.trim());
+  const boxes = spans.map((e) => { const r = document.createRange(), t = e.firstChild; r.setStart(t, 0); r.setEnd(t, t.data.trimEnd().length); return r.getBoundingClientRect(); }), hs = boxes.map((r) => r.height).sort((a, b) => a - b), h = hs[hs.length >> 1];
+  const up = (r, y) => Math.max(r.top - y, 0, y - r.bottom), far = (r, x, y) => Math.hypot(Math.max(r.left - x, 0, x - r.right), up(r, y)); let n = 0, bad = 0;
+  for (let y = 80; y < innerHeight - 90; y += 7) for (let x = 20; x < innerWidth - 15; x += 9) {
+    const at = document.elementFromPoint(x, y); if (!layer.parentElement.contains(at)) continue; const ds = boxes.map((r) => far(r, x, y)), near = Math.min(...ds); if (near < 2) continue; n++;
+    const c = document.caretPositionFromPoint(x, y)?.offsetNode, i = spans.indexOf(c?.nodeType === 3 ? c.parentElement : c); if (i < 0 || (ds[i] > near + h * 2.5 && up(boxes[i], y) > Math.min(...boxes.map((r) => up(r, y))) + 3)) bad++;
+  } return { n, bad, share: Math.round(1000 * bad / n) / 10 };
+});
+/** The selection's end moved as Android moves a handle: from `y0` to `y1` and held there, with a finger's tremble. */
+const drag = (p, y0, y1) => p.evaluate(async ([y0, y1]) => {
+  const sc = document.querySelector('.pdf-scroll') ?? document.querySelector('.reader-scroll'), rest = (ms) => new Promise((r) => setTimeout(r, ms)), box = sc.getBoundingClientRect(); y1 = Math.max(box.top + 24, Math.min(box.bottom - 50, y1));
+  const put = (y, first) => { const c = document.caretPositionFromPoint(200, y); if (!c || !sc.contains(c.offsetNode)) return; if (first) getSelection().setBaseAndExtent(c.offsetNode, c.offset, c.offsetNode, Math.max(0, c.offset - 2)); else getSelection().extend(c.offsetNode, c.offset); };
+  put(y0, true); await rest(900); const a = sc.scrollTop; for (let i = 1; i <= 12; i++) { put(y0 + (y1 - y0) * i / 12); await rest(30); }
+  for (let i = 0; i < 24; i++) { put(y1 + i % 2); await rest(50); } const b = sc.scrollTop; await rest(1200); const c = sc.scrollTop; await rest(500); return { moved: Math.round(b - a), after: Math.round(c - b), still: Math.round(sc.scrollTop - c) };
+}, [y0, y1]);
+
+(async () => {
+  await new Promise((r) => server.listen(0, r)); const port = server.address().port; const b = await chromium.launch({ args: ['--blink-settings=editingBehaviorType=3'] });
+
+  /* ---------- a PDF, with a finger ---------- */
+  let p = await open(b, port, PDF('book-xelatex'), { phone: true, page: 5 });
+  let r = await leaps(p); ok(`PDF: the blank of a page picks the word nearest to it (${r.bad} of ${r.n} points leap)`, r.n > 800 && r.share <= 3, r);
+  const spot = await p.evaluate(() => { const l = window.__krPdfViewer.pageElement(5).querySelector('.textLayer'), b = [...l.children].map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }).sort((a, b) => a.top - b.top), w = b[3]; const pg = l.getBoundingClientRect(); return { word: [w.left + 40, w.top + w.height / 2], foot: [pg.left + pg.width * 0.25, (b.at(-1).top + b.at(-2).bottom) / 2] }; });
+  const bars = () => p.evaluate(() => !document.querySelector('.reader-view').classList.contains('immersive')), width = () => p.evaluate(() => document.querySelector('.pdf-page').getBoundingClientRect().width);
+  const b0 = await bars(); await p.finger(...spot.foot); await wait(p, 500); ok('PDF: a tap on the blank shows or hides the bars', (await bars()) !== b0); await p.finger(...spot.foot); await wait(p, 500);
+  await p.finger(...spot.foot, 750); await wait(p, 300); ok('PDF: a hold on the empty foot of the page picks nothing', (await said(p)) === '', await said(p));
+  await p.finger(...spot.word, 750); await wait(p, 700); const word = await said(p); ok('PDF: a hold on a word picks it', /^\S+$/.test(word), word);
+  const b1 = await bars(); await p.finger(...spot.foot); await wait(p, 500); ok('PDF: a tap that lets the selection go does only that', (await said(p)) === '' && (await bars()) === b1, [await said(p), b1, await bars()]);
+  const w0 = await width(); await p.finger(...spot.foot); await p.finger(...spot.foot); await wait(p, 800); ok('PDF: a double tap on the blank zooms', (await width()) > w0 * 1.3, [w0, await width()]); await p.finger(...spot.foot); await p.finger(...spot.foot); await wait(p, 800);
+  r = await drag(p, 400, 900); ok(`PDF: the selection's end at the foot of the screen scrolls it (${r.moved} px), and stops with it`, r.moved > 150 && r.after < 260 && !r.still, r);
+  ok('PDF, a finger: no page errors', !p.errors.length, p.errors); await p.done();
+
+  /* ---------- a PDF, with a mouse ---------- */
+  p = await open(b, port, PDF('book-xelatex'), { phone: false, page: 5 });
+  await pick(p, 'Her father', 'thrown away'); await wait(p, 500); r = await p.evaluate(() => { const svg = document.querySelector('.pdf-page .pdf-sel'), l = document.querySelector('.pdf-page .textLayer > span'); const hs = [...(svg?.querySelector('path').getAttribute('d') ?? '').matchAll(/v([\d.]+)h/g)].map((m) => +m[1]); return { hs, own: getComputedStyle(l, '::selection').backgroundColor }; });
+  ok('PDF: the selection is a band for each line, as high as one another', r.hs.length === 3 && Math.max(...r.hs) < Math.min(...r.hs) * 1.15 && /, 0\)|transparent/.test(r.own), r);
+  const lines = 'Her father had kept the lamp before her, and his mother before\nhim. The keeping passed down the family like a coat that was let out\nand taken in, never quite fitting anyone, never quite thrown away';
+  let text = await copied(p, () => p.keyboard.press('Control+C')); ok('PDF: Ctrl+C takes the lines as they are read', text === lines, text);
+  text = await copied(p, () => p.locator('.sel-toolbar .sel-row button').first().click()); ok('PDF: and the toolbar the same', text === lines, text);
+  await all(p); await wait(p, 400); text = await copied(p, () => p.keyboard.press('Control+C')); ok('PDF: a drop capital is copied in its word', text.includes('The Lamp Keeper\nThe lamp on the north pier'), text.slice(0, 200));
+  await pick(p, 'brass'); await wait(p, 400); const steps = [await grow(p), await grow(p), await grow(p)];
+  ok('PDF: the button takes the sentence, over its lines', steps[0]?.text.startsWith('She came') && steps[0].text.endsWith('which came first.'), steps[0]); ok('PDF: then the paragraph, from its drop capital', steps[1]?.text.startsWith('T') && steps[1].text.endsWith('which came first.') && steps[1].text.length > steps[0].text.length + 80, steps[1]);
+  ok('PDF: then the words first picked; each step is named', steps[2]?.text === 'brass' && new Set(steps.map((x) => x.name)).size === 3, steps);
+  const line = await p.evaluate(() => { const e = [...document.querySelectorAll('.pdf-page .textLayer > span')].find((x) => x.textContent.startsWith('him. The keeping')); const r = document.createRange(); r.selectNodeContents(e); document.querySelector('.pdf-scroll').scrollTop += r.getBoundingClientRect().top - 400; const q = r.getBoundingClientRect(); return [q.left + 8, q.top + q.height / 2, q.height]; });
+  await p.mouse.click(line[0], line[1], { clickCount: 3 }); await wait(p, 600); text = await said(p); ok('PDF: three clicks take the paragraph', text.startsWith('Her father') && text.endsWith('thrown away.'), text);
+  await p.evaluate(() => getSelection().removeAllRanges()); await wait(p, 300); await p.mouse.move(line[0], line[1]); await p.mouse.down(); await p.mouse.move(line[0] + 80, line[1] + line[2] * 1.5, { steps: 4 }); await wait(p, 600); const during = await p.locator('.sel-toolbar').count(); const got = await said(p); await p.mouse.up(); await wait(p, 500);
+  ok('PDF: the menu waits for the mouse to let go', !during && (await p.locator('.sel-toolbar').count()) === 1, [during, await p.locator('.sel-toolbar').count(), got, await said(p)]);
+  await pick(p, 'brass', 'forgot'); await wait(p, 300); const before = await said(p); await p.mouse.move(640, 400); await p.keyboard.down('Control'); for (let i = 0; i < 3; i++) { await p.mouse.wheel(0, -240); await wait(p, 60); } await p.keyboard.up('Control'); await wait(p, 2200);
+  r = { same: (await said(p)) === before, bands: await p.locator('.pdf-page .pdf-sel').count(), bar: await p.locator('.sel-toolbar').count() }; ok('PDF: a selection outlives a zoom, painted, its menu with it', before.length > 40 && r.same && r.bands === 1 && r.bar === 1, r);
+  await p.evaluate(() => { location.hash = '#/'; }); await wait(p, 700); ok('PDF: nothing of it stays when the book is closed', !(await p.locator('.pdf-sel, .sel-toolbar').count()) && !p.errors.length, p.errors); await p.done();
+
+  p = await open(b, port, PDF('paper-pdflatex'), { phone: false, page: 1 });
+  await all(p); await wait(p, 400); text = await copied(p, () => p.keyboard.press('Control+C')); const order = ['shows\nhow.', '2 Method', 'river term and the mixing', '3 Results', 'We think\n', 'the weir holds'].map((x) => text.indexOf(x));
+  ok('PDF: two columns are read one after the other, though the page\'s number stands under their gutter', order.every((i, k) => i >= 0 && (!k || i > order[k - 1])), order); await p.done();
+  p = await open(b, port, PDF('arabic-lo'), { phone: true, page: 1 }); r = await leaps(p); ok(`PDF, Arabic: the blank of a page picks the word nearest to it (${r.bad} of ${r.n})`, r.n > 800 && r.share <= 5, r);
+  await pick(p, 'هِمَّةٍ'); await wait(p, 700); const arabic = await grow(p); ok('PDF, Arabic: its sentence', !!arabic && /^إِنَّ طَالِبَ/.test(arabic.text) && /بَعِيدًا\.$/.test(arabic.text), arabic); await p.done();
+
+  /* ---------- a text book ---------- */
+  p = await open(b, port, BOOK, { phone: true });
+  await pick(p, 'never'); await wait(p, 700); const talk = [await grow(p), await grow(p), await grow(p)]; ok('book: the sentence, the paragraph, the words again', talk[0]?.text === '“I never did!”' && /^Mr\. Hale.*he left\.$/.test(talk[1]?.text) && talk[2]?.text === 'never', talk);
+  await pick(p, 'الرجل'); await wait(p, 700); const who = await grow(p); ok('book, Arabic: what is quoted goes with who said it', who?.text === '«هل جئت؟» قال الرجل.', who);
+  await pick(p, 'Watson'); const at = await p.evaluate(() => { const r = getSelection().getRangeAt(0).getBoundingClientRect(); getSelection().removeAllRanges(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await wait(p, 800);
+  await p.finger(...at, 750); await wait(p, 700); const held = await said(p); const top = () => p.evaluate(() => Math.round(document.querySelector('.reader-scroll').scrollTop)), s0 = await top(); await p.finger(200, 700); await wait(p, 700);
+  ok('book: a tap that lets the selection go turns no page', held === 'Watson' && (await said(p)) === '' && (await top()) === s0, [held, await said(p), s0, await top()]); await p.finger(200, 700); await wait(p, 900); ok('book: the next tap turns it', (await top()) > s0, [s0, await top()]);
+  await p.evaluate(() => { document.querySelector('.reader-scroll').scrollTop = 900; }); await wait(p, 500); r = await drag(p, 420, 900); ok(`book: the selection's end at the foot of the screen scrolls it (${r.moved} px), and stops with it`, r.moved > 150 && r.after < 200 && !r.still, r);
+  await p.evaluate(() => { document.querySelector('.reader-scroll').scrollTop = 1500; }); await wait(p, 500); r = await drag(p, 420, 0); ok(`book: and at its top, back (${r.moved} px)`, r.moved < -150 && r.after > -200 && !r.still, r);
+  ok('book: no page errors', !p.errors.length, p.errors); await p.done();
+  p = await open(b, port, RUBY, { phone: false }); await pick(p, '東', '帰'); await wait(p, 300); text = await copied(p, () => p.keyboard.press('Control+C')); ok('book: copied without the readings, a paragraph a line', text === '東京へ行った。\n帰', text); await p.done();
+
+  /* ---------- where sentences end ---------- */
+  const js = require('esbuild').buildSync({ stdin: { contents: "export { sentences } from './src/ui/selectgrow'", resolveDir: APP, loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent', loader: { '.css': 'text' } }).outputFiles[0].text;
+  const m = { exports: {} }; new Function('module', 'exports', 'require', js)(m, m.exports, require); const cut = (t, l) => { const c = m.exports.sentences(t, l); return c.map((a, i) => t.slice(a, c[i + 1]).trim()); };
+  for (const [l, parts] of [['en', ['Mr. Smith met Dr. J. R. Watson at St. Pancras.', '“What?” he said.', '“I never did!”', 'See Fig. 3 and pp. 12 for more.', 'It cost, e.g. five pounds.', '1. The first.']], ['ar', ['ذهب د. أحمد إلى السوق.', '«هل جئت؟» قال الرجل.', '«نعم.»', 'قال علي: «لا.»', 'ثم عاد؟', 'وسكت.']], ['ja', ['彼は言った。', '「行こう。」と彼女は答えた。', 'それから？']], ['fr', ['M. Dupont est venu.', '« Quoi ? » dit-il.', 'Rien.']]]) { const got = cut(parts.join(l === 'ja' ? '' : ' '), l); ok(`sentences (${l})`, JSON.stringify(got) === JSON.stringify(parts), got); }
+
+  await b.close(); server.close(); fs.rmSync(tmp, { recursive: true, force: true }); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
