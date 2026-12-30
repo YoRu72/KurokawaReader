@@ -185,6 +185,43 @@ async function inUse(br, port, errors) {
   await ctx.close();
 }
 
+/** A result far down its book, words of one piece with signs inside them, a long chapter's name in the bar, the text laid out afresh. */
+async function onward(br, port, errors) {
+  const files = [
+    await makeEpub('far', 'كتاب الأقوال', 'ar', [...Array.from({ length: 6 }, (_, i) => [`باب ${i + 1}`, P('قال كذا وكذا في هذا.').repeat(120)]), ['الباب 7: في ذكر ما جرى للشيخ مع أهل المدينة وما كان منهم ومنه من بعد', fill(3) + P('قال صاحب المعجم الفريد كلامًا.') + P('المعجم كبير والمعجم صغير.') + fill(20)]]),
+    await makeEpub('fa', 'کتاب فارسی', 'fa', [['یک', P('او هر روز به مدرسه می\u200cرود و درس می\u200cخواند.') + P('An ex\u00adtra\u00ador\u00addi\u00adnary day.') + fill(20)]]),
+    await makeEpub('cat', 'Whole Words', 'en', [['One, of what befell the traveller upon the long road to the city', P('Concatenate the cats, scatter.').repeat(20) + P('A cat sat here.') + fill(20)], ['Two', P('Another cat came.') + fill(30)]]),
+  ];
+  const ctx = await br.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, locale: 'ar', serviceWorkers: 'block' });
+  const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(`http://127.0.0.1:${port}/`); await p.evaluate(() => { localStorage.setItem('kr.lang', 'ar'); localStorage.setItem('kr.update.lastCheck', String(Date.now())); }); await p.reload(); await p.waitForSelector('.library-view');
+  await p.setInputFiles('.library-view input[type=file]', files); await p.waitForFunction(() => document.querySelectorAll('.book-card').length >= 3, null, { timeout: 60000 }); await p.waitForTimeout(500);
+  const at = () => p.evaluate(() => { const r = [...(CSS.highlights.get('kr-search-current') ?? [])][0], c = r?.startContainer.parentElement.closest('.kr-chapter'); return { bar: (document.querySelector('.search-nav-text')?.textContent ?? '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)), ch: c ? [...c.parentElement.querySelectorAll(':scope > .kr-chapter')].indexOf(c) + 1 : 0, around: r ? r.startContainer.data.slice(Math.max(0, r.startOffset - 3), r.endOffset) : '' }; });
+  const go = async (icon) => { await p.evaluate((i) => document.querySelector(`.search-nav button[data-icon="${i}"]`).click(), icon); await p.waitForTimeout(1200); return at(); };
+
+  await search(p, 'قال المعجم', { mode: 'all' }); await tap(p); await p.waitForFunction(() => document.querySelector('.search-nav-text'), null, { timeout: 8000 }).catch(() => {}); let m = await at();
+  ok('a result after 720 others: its true place in the book', /^721 \/ 721 /.test(m.bar) && m.ch === 7, m);
+  // (The bar's name is cut at its end, whichever way it reads, and the count stands before it: to its right in Arabic's interface.)
+  const cutName = () => p.evaluate(() => { const e = document.querySelector('.search-nav-text'), w = document.createTreeWalker(e.lastElementChild, NodeFilter.SHOW_TEXT); let n = w.nextNode(); while (n.data.trim().length < 5) n = w.nextNode(); const box = e.getBoundingClientRect(), g = document.createRange(); g.setStart(n, 0); g.setEnd(n, 5); const r = g.getBoundingClientRect(); g.selectNodeContents(n); const c = e.querySelector('b').getBoundingClientRect(); return { cut: g.getBoundingClientRect().width > box.width - c.width, begins: r.left >= box.left - 1 && r.right <= box.right + 1, count: c.left >= r.right - 1 && c.right <= box.right + 1, name: n.data.slice(0, 5) }; });
+  let name = await cutName(); ok('… the chapter\'s long name in the bar begins at its beginning, after the count', name.cut && name.begins && name.count, name);
+  m = await go('chevronUp'); ok('… the one before it is the one before', /^720 \//.test(m.bar) && m.ch === 6, m);
+  m = await go('chevronDown'); m = await go('chevronDown'); ok('… and after the last comes the first', /^1 \//.test(m.bar) && m.ch === 1, m);
+
+  const pick = async (word) => {
+    await home(p); await p.evaluate(() => [...document.querySelectorAll('.library-view .book-card')].find((x) => /فارسی/.test(x.textContent)).click()); await p.waitForFunction(() => /^#\/(book|read)\//.test(location.hash)); await p.evaluate(() => { location.hash = location.hash.replace('book', 'read'); }); await p.waitForSelector('.reader-flow .kr-content', { timeout: 30000 }); await p.waitForTimeout(800);
+    await p.evaluate((w) => { const e = [...document.querySelectorAll('.reader-flow p')].find((x) => x.textContent.includes(w)), n = e.firstChild, i = n.data.indexOf(w); e.scrollIntoView({ block: 'center' }); const g = document.createRange(); g.setStart(n, i); g.setEnd(n, i + w.length); const s = getSelection(); s.removeAllRanges(); s.addRange(g); }, word);
+    await p.waitForSelector('.sel-toolbar button', { timeout: 6000 }); await p.evaluate(() => [...document.querySelectorAll('.sel-toolbar button')].find((x) => /المزيد/.test(x.textContent + x.title + x.getAttribute('aria-label'))).click()); await p.waitForSelector('.sheet .plain-list');
+    await p.evaluate(() => [...document.querySelectorAll('.sheet .plain-list button')].find((x) => /في كتبي/.test(x.textContent)).click()); await p.waitForSelector('.libsearch-sheet', { timeout: 8000 }); await finished(p); return [await p.inputValue('.ls-input'), (await titles(p)).join()];
+  };
+  let got = await pick('می\u200cرود'); ok('«search in my books» on a word with a zero-width non-joiner in it: found', got[0] === 'می\u200cرود' && got[1] === 'کتاب فارسی', got);
+  got = await pick('ex\u00adtra\u00ador\u00addi\u00adnary'); ok('… and on one with soft hyphens in it', got[0] === 'extraordinary' && got[1] === 'کتاب فارسی', got);
+
+  await search(p, 'cat', { whole: true }); await tap(p); m = await at(); const first = m.bar; name = await cutName(); ok('a long English name in the Arabic interface: its beginning is there too', name.cut && name.begins && name.count, name);
+  await p.evaluate(() => document.querySelector('.reader-view').dispatchEvent(new CustomEvent('kr-rerender', { bubbles: true }))); await p.waitForTimeout(1500); m = await go('chevronDown');
+  ok('whole words, the text laid out afresh: the arrow still goes by whole words', /^1 \/ 2 /.test(first) && /^2 \/ 2 /.test(m.bar) && m.ch === 2 && m.around === 'er cat', { first, m });
+  await ctx.close();
+}
+
 (async () => {
   const files = [
     await makeEpub('ar', 'كتاب التجارب', 'ar', [
@@ -252,6 +289,7 @@ async function inUse(br, port, errors) {
   await putShamela(p, [1, 2, 3, 4, 5]); await home(p); r = await search(p, 'نيسابور'); ok('more of it fetched: the new pages are searched', r.groups[0]?.n === 1 && /صفحة واحدة/.test(r.status), r);
 
   await inUse(br, port, errors);
+  await onward(br, port, errors);
   ok('no page errors', !errors.length, errors);
   await br.close(); server.close(); fs.rmSync(TMP, { recursive: true, force: true }); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

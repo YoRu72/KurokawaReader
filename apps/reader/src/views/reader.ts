@@ -2162,7 +2162,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   }
   /** A search of this book, kept until the next: its hits (ranges, five hundred at a time), how many there are in all, where
    *  the listing stopped, the one gone to; whether it is still going on, and the panel showing it. */
-  interface FlowSearch { q: string; term: Term | null; hits: SearchHit[]; total: number; rest: { doc: number; unit: number; from: number; label: string } | null; at: number; running: boolean; off: boolean; paint?: () => void; done: Promise<unknown> }
+  interface FlowSearch { q: string; rules?: Rules; term: Term | null; hits: SearchHit[]; total: number; rest: { doc: number; unit: number; from: number; label: string } | null; at: number; running: boolean; off: boolean; paint?: () => void; done: Promise<unknown> }
   let sought: FlowSearch | null = null; onDispose(() => { if (sought) sought.off = true; });
   const markFound = (s: FlowSearch): void => {
     const reg = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
@@ -2172,13 +2172,14 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   function searchFlow(q: string, rules?: Rules): FlowSearch {
     if (sought) sought.off = true;
     clearSearchMarks(); found.hide();
-    const s: FlowSearch = { q, term: null, hits: [], total: 0, rest: null, at: -1, running: true, off: false, done: Promise.resolve() }; sought = s;
+    const s: FlowSearch = { q, rules, term: null, hits: [], total: 0, rest: null, at: -1, running: true, off: false, done: Promise.resolve() }; sought = s;
     s.done = eachWay(q, async (term) => { s.term = term; s.hits = []; s.total = 0; s.rest = null; await flowBy(s, term); return s.hits; }, () => !s.off, rules).then(() => { if (!s.off) { s.running = false; markFound(s); s.paint?.(); } });
     return s;
   }
   /** Look through the book — from where the listing stopped, when it did —, five hundred hits (more) kept with their places and
-   *  words; the first time the rest are counted too, so the number said is the number there is. */
-  async function flowBy(s: FlowSearch, term: Term): Promise<void> {
+   *  words; the first time the rest are counted too, so the number said is the number there is. `upTo`: as many more as
+   *  there are before that place, and the one at it. */
+  async function flowBy(s: FlowSearch, term: Term, upTo?: Range): Promise<void> {
     const from = s.rest, limit = s.hits.length + 500, SLICE = 600000;   // letters looked through between two breaths
     s.rest = null; let done = 0;
     const breathe = async (): Promise<boolean> => { s.paint?.(); await yieldToPage(); return s.off; };
@@ -2198,7 +2199,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
           if (!startNode.isConnected || !endNode.isConnected) continue;
           const block = startNode.parentElement?.closest(BLOCK_SELECTOR) as HTMLElement | null;
           const bi = block ? Math.max(0, blockIndexOf(doc, block)) : 0, label = labelFor(doc, bi);
-          if (s.hits.length >= limit) { s.rest = { doc: di, unit: ui, from: m[0], label }; if (from) return; s.total++; continue; }
+          if (s.hits.length >= limit && !(upTo && range.compareBoundaryPoints(Range.END_TO_START, upTo) < 0)) { s.rest = { doc: di, unit: ui, from: m[0], label }; if (from) return; s.total++; continue; }
           // (The words around it, from the same paragraph.)
           let match = a === b ? startNode.data.slice(s0, e) : startNode.data.slice(s0);
           for (let k = a + 1; k <= b; k++) match += k === b ? endNode.data.slice(0, e) : ix.nodes[k].data;
@@ -2210,10 +2211,10 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       }
     }
   }
-  /** The next five hundred, after those listed. */
-  const listMore = async (s: FlowSearch): Promise<void> => {
+  /** The next five hundred, after those listed (or up to a place: flowBy). */
+  const listMore = async (s: FlowSearch, upTo?: Range): Promise<void> => {
     if (!s.rest || !s.term || s.running) return;
-    s.running = true; await flowBy(s, s.term); if (s.off) return;
+    s.running = true; await flowBy(s, s.term, upTo); if (s.off) return;
     s.running = false; markFound(s); s.paint?.();
   };
   const found = hitBar(root, { open: () => openSearch(sought?.q), step: (by) => void step(by), close: clearSearchMarks }); onDispose(() => found.hide());
@@ -2223,7 +2224,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     let s = sought; if (!s?.hits.length) return;
     const gone = (r: Range) => r.collapsed || !r.startContainer.isConnected;
     // (The text laid out afresh since — another font, a chapter fetched —: looked for again.)
-    if (gone(s.hits[Math.min(i, s.hits.length - 1)].range)) { const { paint } = s; s = searchFlow(s.q); s.paint = paint; await s.done; if (s.off || !s.hits.length) return; i = Math.min(i, s.hits.length - 1); }
+    if (gone(s.hits[Math.min(i, s.hits.length - 1)].range)) { const { paint } = s; s = searchFlow(s.q, s.rules); s.paint = paint; await s.done; if (s.off || !s.hits.length) return; i = Math.min(i, s.hits.length - 1); }
     s.at = i; const hit = s.hits[i]; goToHit(hit.range, far); found.show(i, s.total, hit.label, () => hit.range.getBoundingClientRect()); s.paint?.();
   }
   async function step(by: 1 | -1): Promise<void> {
@@ -2236,7 +2237,8 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
    *  so its own search and its bar go on from there. */
   async function hitsRound(j: SearchJump, range: Range): Promise<void> {
     const { q, rules } = soughtBy(j), s = searchFlow(q, rules); lastFlowQ = q; await s.done; if (s.off) return;
-    let i = s.hits.findIndex((x) => x.range.compareBoundaryPoints(Range.START_TO_END, range) > 0);   // (the first that ends after the place begins)
+    const seek = () => s.hits.findIndex((x) => x.range.compareBoundaryPoints(Range.START_TO_END, range) > 0);   // (the first that ends after the place begins)
+    let i = seek(); if (i < 0 && s.rest) { await listMore(s, range); if (s.off) return; i = seek(); }
     if (i < 0) i = s.hits.length;
     // (Words over a paragraph's end are none to the search of the open book: that place is put among its hits.)
     if (!s.hits[i] || s.hits[i].range.compareBoundaryPoints(Range.END_TO_START, range) >= 0) {
