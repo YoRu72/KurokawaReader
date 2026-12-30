@@ -10,8 +10,9 @@ import { detectFormat } from '../formats/detect';
 const decoded = (s: string): string => { try { return decodeURIComponent(s); } catch { return s; } };
 
 export type LinkTarget = { route: string } | { browser: string } | { file: string };
-/** Whether an address is that of a book's file, by its last part (a page, a picture, a project's README aside). */
-const isBookFile = (path: string): boolean => /[^/]\.[a-z0-9]{2,5}$/i.test(path) && !['unknown', 'html', 'image', 'md'].includes(detectFormat(path));
+/** Whether an address is that of a book's file, by its last part (a page, a picture, a project's README aside; and the
+ *  page about a file: a wiki's «File:Old_Map.pdf», a project's /blob/). */
+const isBookFile = (path: string): boolean => !/\/(blob|wiki)\//i.test(path) && /[^/]\.[a-z0-9]{2,5}$/i.test(path) && !['unknown', 'html', 'image', 'md'].includes(detectFormat(path));
 
 /** The first web address in a text ("Title — https://…" as browsers share it), or null. */
 export function linkIn(text: string): string | null {

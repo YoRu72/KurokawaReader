@@ -26,6 +26,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
       other: await T('https://novelbin.me.evil.com/novel/x'),
       file: await T('https://example.org/files/novel.epub?dl=1'), arFile: await T('https://example.org/%D9%83%D8%AA%D8%A7%D8%A8.pdf'),
       page: await T('https://example.org/page.html'), pic: await T('https://example.org/a.png'), php: await T('https://example.org/view.php?f=a.pdf'), readme: await T('https://example.org/README.md'),
+      about: await Promise.all(['https://github.com/user/repo/blob/main/docs/book.pdf', 'https://commons.wikimedia.org/wiki/File:Old_Map.pdf'].map(T)), raw: await T('https://github.com/user/repo/raw/main/docs/book.pdf'),
       feed: await T('https://example.org/opds/all.atom'), inSite: await T('https://wtr-lab.com/en/x.epub'),
     };
   });
@@ -41,6 +42,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
   ok('a look-alike host is not the site', r.other.browser, r.other);
   ok('a book\'s file: offered for downloading', r.file.file === 'https://example.org/files/novel.epub?dl=1' && r.arFile.file, [r.file, r.arFile]);
   ok('a page, a picture, a script, a README: the browser', [r.page, r.pic, r.php, r.readme].every((x) => x.browser), [r.page, r.pic, r.php, r.readme]);
+  ok('a page about a file (a project\'s, a wiki\'s): the browser; the file itself: offered', r.about.every((x) => x.browser) && r.raw.file, [r.about, r.raw]);
   ok('a catalogue\'s feed: the catalogues', r.feed.route === '/catalog?u=https%3A%2F%2Fexample.org%2Fopds%2Fall.atom', r.feed);
   ok('a site an extension has: the extension, whatever the address ends in', !!r.inSite.route, r.inSite);
   // The same series by its title (the duplicate warning).

@@ -25,6 +25,8 @@ export async function fromLinkSheet(address = ''): Promise<void> {
     try { await startDownload({ url, name: /\.[a-z0-9]{2,5}$/i.test(name) ? name : `${name}.bin`, title: name.replace(/\.[a-z0-9]{2,5}$/i, ''), then: { srcId: 'link', itemId: url, title: name } }); toast(t('addedToLibrary')); }
     catch (e) { if (String((e as Error)?.message) !== 'cancelled') toast(String((e as Error)?.message ?? e), 'error', 6000); }
   } }, icon('download'), t('download')) as HTMLButtonElement;
+  // (A shared link may be a page after all.)
+  if (address) sh.actions.append(h('button', { type: 'button', class: 'btn', onclick: () => { sh.close(); void import('../sources/http').then((m) => m.openBrowser(address)); } }, icon('globe'), t('ffOpenSite')));
   sh.actions.append(go);
   addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } });
   if (address) { go.focus({ preventScroll: true }); return; }
