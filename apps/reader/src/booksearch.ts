@@ -203,7 +203,7 @@ export async function partialPages(book: Book): Promise<(string | null)[] | null
 export async function storePartialPages(book: Book, texts: (string | null)[]): Promise<void> {
   if (memo.has(book.id)) return;
   const now = await db.getText(book.id).catch(() => null);
-  if (now && now.key === keyOf(book)) return;
+  if (memo.has(book.id) || (now && now.key === keyOf(book))) return;
   const units = texts.flatMap((text, i) => (typeof text === 'string' ? [{ label: String(i + 1), text }] : []));
   if (units.length) await db.putText(book.id, { key: partKey(book), units }).catch(() => undefined);
 }

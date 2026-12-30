@@ -1425,15 +1425,15 @@ export class PdfViewer {
   /** Read every page's text a little at a time while the reader is idle, so a search later starts with all of
    *  it at hand; `done` gets the texts once all are read. Stops when the book is closed. `keep`: the pages read on an
    *  earlier opening (`from`, page n at n − 1) — gone on from, not read again — and where what is read is kept as it
-   *  goes (`save`, every few pages, when the app is hidden and when the book is closed). It waits while the pages are
+   *  goes (`save`, each time it has grown by a half, when the app is hidden and when the book is closed). It waits while the pages are
    *  scrolled, drawn or zoomed and while the app is hidden; each page read is let go of by pdf.js unless it is shown;
    *  on a device with little memory (2 GB or less) nothing is read ahead — a search reads the pages then. */
   async readAllWhenIdle(done: (texts: string[]) => void, keep?: { from?: (string | null)[] | null; save(texts: (string | null)[]): void }): Promise<void> {
     if (deviceMemory() <= 2) return;
     keep?.from?.forEach((x, i) => { if (typeof x === 'string' && i < this.total && !this.textCache.has(i + 1)) this.textCache.set(i + 1, x); });
     const idle = () => new Promise<void>((r) => { const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback; if (ric) ric(() => r(), { timeout: 1500 }); else setTimeout(r, 60); });
-    let fresh = 0;
-    const save = this.keepRead = () => { if (!fresh || !keep) return; fresh = 0; keep.save(Array.from({ length: this.total }, (_, i) => this.textCache.get(i + 1) ?? null)); };
+    let fresh = 0, kept = this.textCache.size;
+    const save = this.keepRead = () => { if (!fresh || !keep) return; fresh = 0; kept = this.textCache.size; keep.save(Array.from({ length: this.total }, (_, i) => this.textCache.get(i + 1) ?? null)); };
     const calm = async () => {
       while (!this.destroyed && (document.hidden || this.scrolling || this.busy || this.pinching || this.zoomAnim)) {
         if (document.hidden) save();
@@ -1448,7 +1448,9 @@ export class PdfViewer {
       await this.pageText(n);
       if (this.textCache.has(n)) fresh++;
       if (!this.shown.has(n)) this.letGo(n);
-      if (fresh >= 20) save();
+      // (All that is read is written each time: at every 20 pages, a book of 1,500 was written 39 times over. Not after the
+      // last, for the whole text is kept then.)
+      if (fresh >= Math.max(20, kept / 2) && n < this.total) save();
     }
     if (this.destroyed) { save(); return; }
     const all = this.allTexts(); if (all) done(all); else save();

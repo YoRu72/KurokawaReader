@@ -288,6 +288,14 @@ function makeText(file) {
     const read = new Set(first.filter((i) => i >= 8)); const twice = again.filter((i) => read.has(i));
     ok(`2,500-page PDF: the text read in idle moments goes on at the next opening — no more than ${BUDGET.pdfTextReread} of the ${read.size} pages read before asked again`, read.size >= 10 && read.size < 2400 && twice.length <= BUDGET.pdfTextReread, { readBefore: read.size, askedAgain: twice.length, firstAgain: again.filter((i) => i >= 8).slice(0, 5) });
     await p.context().close();
+    // Read to its end: the whole text is what stays kept (a part of it was written over it), and it is not written again and again.
+    const q = await phone(); await q.addInitScript(() => { window.__put = []; const f = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, k) { if (this.name === 'texts' && v?.units && !/^toc/.test(v.key)) window.__put.push([v.key, v.units.reduce((n, u) => n + u.text.length, 0)]); return f.apply(this, arguments); }; });
+    await q.goto(base); await q.evaluate(() => { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kr.update.lastCheck', String(Date.now())); }); await q.reload(); await q.waitForSelector('.library-view');
+    const f2 = path.join(TMP, 'long-c.pdf'); await makePdf(f2, 400); const id2 = await importBook(q, f2); await openBook(q, id2, '.pdf-page canvas.pdf-pic');
+    await q.waitForFunction(() => window.__put.some((x) => !x[0].startsWith('part:')), null, { timeout: 60000 }).catch(() => {}); await q.waitForTimeout(1500);
+    const put = await q.evaluate(() => window.__put); const kept = put.find((x) => !x[0].startsWith('part:'))?.[1] ?? 0, wrote = put.reduce((n, x) => n + x[1], 0);
+    ok('400-page PDF read to its end: the whole text is the last kept, and less than 6 times its letters written on the way', put.length > 0 && !put[put.length - 1][0].startsWith('part:') && wrote < kept * 6, { writes: put.length, times: Math.round(wrote / Math.max(1, kept) * 10) / 10, last: put[put.length - 1]?.[0].slice(0, 5) });
+    await q.context().close();
   }
 
   // 13. A scanned PDF of some 40 MB.
