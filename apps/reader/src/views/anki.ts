@@ -24,7 +24,7 @@ export async function mountAnki(root: HTMLElement, book: Book, onDispose: (fn: (
   root.append(topbar, main);
   main.append(h('div', { class: 'center' }, h('div', { class: 'spinner' }), t('loading')));
   const file = await db.getFile(book.id);
-  if (!file) { toast(t('linkedFileMissing', { title: book.title }), 'error', 5000); navigate('/', true); return; }
+  if (!file) { (await import('../relink')).missingFile(book); navigate('/', true); return; }
   let deck: Deck;
   try { deck = await openDeck(book.id, file); } catch (err) { console.error(err); clear(main); main.append(h('div', { class: 'center' }, h('p', null, t('fileDamaged')))); return; }
   let p = await loadProgress(book.id);

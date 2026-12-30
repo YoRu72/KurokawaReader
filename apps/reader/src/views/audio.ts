@@ -19,7 +19,7 @@ async function srcFor(book: Book): Promise<{ url: string; revoke: boolean; file?
   const cap = (window as unknown as { Capacitor?: { convertFileSrc?(u: string): string; getPlatform?(): string } }).Capacitor;
   if (book.source?.uri && cap?.convertFileSrc && cap.getPlatform?.() === 'android') return { url: cap.convertFileSrc(book.source.uri), revoke: false };
   const file = await db.getFile(book.id);
-  if (!file) throw new Error(t('linkedFileMissing', { title: book.title }));
+  if (!file) throw Object.assign(new Error(t('linkedFileMissing', { title: book.title })), { missing: book });
   return { url: URL.createObjectURL(file), revoke: true, file };
 }
 

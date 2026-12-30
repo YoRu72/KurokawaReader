@@ -212,7 +212,7 @@ export function readerView(ids: string[]): HTMLElement {
     if (pdfs.length && (flows.length || pdfs.length > 1)) toast(t('fmtPdf') + ' · ' + t('open'), 'info', 3000);
     if (pdfs.length && !flows.length) await mountPdf(root, pdfs[0], onDispose, gone, op);
     else await mountFlow(root, flows.length ? flows : pdfs, onDispose, gone, op);
-  })().catch((err) => { console.error(err); document.dispatchEvent(new CustomEvent('kr:book-shown')); diagEvent('err', { what: 'open failed', name: (err as Error)?.name ?? typeof err }); diagLeaveIntent('error'); toast(openFailed(err), 'error', 6000); });
+  })().catch((err) => { console.error(err); document.dispatchEvent(new CustomEvent('kr:book-shown')); diagEvent('err', { what: 'open failed', name: (err as Error)?.name ?? typeof err }); diagLeaveIntent('error'); const lost = (err as { missing?: Book } | null)?.missing; if (lost) void import('../relink').then((m) => m.missingFile(lost)); else toast(openFailed(err), 'error', 6000); });
 
   (root as HTMLElement & { dispose?: () => void }).dispose = () => { if (disposed) return; disposed = true; cleanups.splice(0).forEach(run); };
   return root;
@@ -650,7 +650,10 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const file = await db.getFile(doc.book.id);
     performance.measure('kr:getFile', { start: t0 });
     if (doc === docs[0] && file) op?.size('bytes', file.size);
-    if (!handler || !file) { if (doc === docs[0]) op?.failed(file ? 'unsupported' : 'file missing'); doc.wrapper.append(h('p', { class: 'kr-content' }, !file && doc.book.source ? t('linkedFileMissing', { title: doc.book.title }) : t('unsupportedFormat'))); return; }
+    if (!handler || !file) { if (doc === docs[0]) op?.failed(file ? 'unsupported' : 'file missing'); const lost = !file && !!doc.book.source; doc.wrapper.append(h('p', { class: 'kr-content' }, lost ? t('linkedFileMissing', { title: doc.book.title }) : t('unsupportedFormat')));
+      // (The file moved: chosen again, it is this book's, and the book opens where it was.)
+      if (lost) doc.wrapper.append(h('button', { type: 'button', class: 'btn primary find-file-btn', onclick: () => void import('../relink').then((m) => m.findFileFor(doc.book, () => location.reload())) }, icon('import'), t('findFile')));
+      return; }
     // (A book of many chapters opened where it was read: that chapter made first — firstChapter.)
     const plan = quick ? firstChapter(doc, file.size) : null;
     const ctx = { bookId: doc.book.id, bookTitle: doc.book.title, publisherStyles: getSettings().publisherStyles, id: (s: string) => `${doc.book.id}-${s}`, ...(plan ? { first: plan.k, rtl: plan.map?.rtl } : {}) };
@@ -2609,7 +2612,7 @@ function snapName(title: string): string {
 async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => void) => void, gone: () => boolean = () => false, op?: DiagOpen): Promise<void> {
   const file = await db.getFile(book.id);
   if (gone()) return;
-  if (!file) { op?.failed('file missing'); diagLeaveIntent('missing'); toast(t('linkedFileMissing', { title: book.title }), 'error', 5000); navigate('/', true); return; }
+  if (!file) { op?.failed('file missing'); diagLeaveIntent('missing'); (await import('../relink')).missingFile(book); navigate('/', true); return; }
   const reader = h('div', { class: 'reader' });
   applySettings(reader);
   const syncChrome = () => { if (!reader.isConnected) { requestAnimationFrame(syncChrome); return; } const cs = getComputedStyle(reader); root.style.setProperty('--chrome-bg', cs.backgroundColor); root.style.setProperty('--chrome-fg', cs.color); document.querySelector('meta[name="theme-color"]')?.setAttribute('content', cs.backgroundColor); document.body.style.background = cs.backgroundColor; };
