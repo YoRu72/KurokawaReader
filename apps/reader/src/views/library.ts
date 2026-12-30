@@ -18,7 +18,7 @@ import { navigate } from '../router';
 import { readContentUri } from '../native';
 import { getSettings, updateSettings, onSettingsChange } from '../settings';
 import { FORMAT_GROUPS, groupOf, canScan, canScanWhole } from '../ui/scangroups';
-import { pickDestination, type Destination } from '../ui/destination';
+import type { Destination } from '../ui/destination';
 import { todayKey, liveStatsOf } from '../statscore';
 import * as P from '../pins';
 
@@ -72,7 +72,7 @@ export function libraryView(): HTMLElement {
     if (!files.length) return;
     // Ask where the books go (library / a folder / a new folder) whenever folders are in use.
     if (folders.length || books.length) {
-      const d = await pickDestination(folders, activeFolder ? { kind: 'folder', id: activeFolder } : { kind: 'library' }, t('importBooks'));
+      const d = await (await import('../ui/destination')).pickDestination(folders, activeFolder ? { kind: 'folder', id: activeFolder } : { kind: 'library' }, t('importBooks'));
       if (!d) return;
       await doImport(files, await resolveDestination(d));
     } else await doImport(files, null);
@@ -196,7 +196,7 @@ export function libraryView(): HTMLElement {
     hideToast(reading);
     if (!files.length) { sayImported(0, unread); return; }
     if (folders.length || books.length) {
-      const d = await pickDestination(folders, activeFolder ? { kind: 'folder', id: activeFolder } : { kind: 'library' }, t('importBooks'));
+      const d = await (await import('../ui/destination')).pickDestination(folders, activeFolder ? { kind: 'folder', id: activeFolder } : { kind: 'library' }, t('importBooks'));
       if (!d) return;
       await doImport(files, await resolveDestination(d), unread);
     } else await doImport(files, activeFolder, unread);

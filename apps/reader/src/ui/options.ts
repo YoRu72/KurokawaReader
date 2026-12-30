@@ -14,12 +14,14 @@ import { AI_VOICES, aiReady } from '../ai';
 import { getSettings, updateSettings, resetSetting, CLASSIC, setBgImage, loadBgImage, activeBookId, bookScoped, setBookScoped, type VisualSettings, type Theme, type Texture, type TapAction, DEFAULT_TAP_ZONES } from '../settings';
 import { fontsSync, wearFont, type CustomFont, type FontScript } from '../fonts';
 import { lackCount, onOpenBook } from '../fontfind/open';
-import { extrasSync, isKept, isFetching, extraFamily, fetchExtra, removeExtra, refreshExtras } from '../fontextras';
+import { extrasSync, isKept, isFetching, extraFamily, fetchExtra, removeExtra, refreshExtras, standIn } from '../fontextras';
+import BUILTIN from '../../../../repo/reader/fonts.json';
 import { placedItemsEditor } from './placeditems';
 import { buttonsField } from './buttonsheet';
 import { dictPanel } from './readingdict';
 import { historyButtons, arrowFor, arrowAct, resetAllOptions, offerOptionsUndo, stepCount, onHistory, scopeOrigin } from './optionsundo';
 import { barItems, barText, BAR_ITEM_LABEL, type BarItem, type BarValues } from './readbar';
+standIn(BUILTIN);
 /** The reading bar's items as the editor shows them, each with an example. */
 const BAR_SAMPLE: BarValues = { chapter: '', title: '', page: 12, pages: 34, chapterPct: 35, bookPage: 120, bookPages: 410, bookPct: 29, minsChapter: 9, minsBook: 135 };
 
