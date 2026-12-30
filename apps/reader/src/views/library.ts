@@ -1095,7 +1095,14 @@ export function libraryView(): HTMLElement {
     return el;
   }
 
+  // The list last drawn: which one it was, its cells' names in order, the cards made. The same list drawn again (a selection
+  // begun or ended, a favourite, a book come or gone) stays where it was read; another one starts at its top.
+  let last = { list: '', names: [] as string[], cards: [] as Element[] };
   function renderGrid() {
+    const S = getSettings(), was = last, top = body.scrollTop;
+    last = { list: JSON.stringify([levelKey(), query, sort, sortDesc, S.formatFilter, S.statusFilter, S.languageFilter, S.libraryView, S.groupSeries]), names: [], cards: [] };
+    const edge = body.getBoundingClientRect().top, same = was.list === last.list, before = top > 0 && same ? was.cards.map((c) => c.getBoundingClientRect()) : [];
+    if (!same) body.scrollTop = Math.min(top, top + grid.getBoundingClientRect().top - edge);
     // (What is chosen is what is listed: a book the folder, tag, search or filter now hides is let go, so no action
     // reaches a book the reader cannot see.)
     if (selecting && selected.size) { const shown = new Set(sorted().map((b) => b.id)); for (const id of [...selected]) if (!shown.has(id)) selected.delete(id); }
@@ -1167,14 +1174,19 @@ export function libraryView(): HTMLElement {
     }
     const BATCH = 60;
     let at = 0;
+    // (Held by the first card on the screen — or, that one gone or moved away from its neighbours, the next.)
+    const names = last.names = cells.map(pinKey), old = was.names;
+    let first = before.findIndex((r) => r.bottom > edge), to = -1;
+    for (; first >= 0 && first < before.length; first++) { to = names.indexOf(old[first]); if (to >= 0 && (names[to - 1] === old[first - 1] || names[to + 1] === old[first + 1])) break; to = -1; }
     const cellEl = (c: Cell) => ('group' in c ? seriesCard(c.series, c.key, c.vols) : 'folder' in c ? folderCard(c.folder) : 'device' in c ? deviceCard() : card(c));
-    const more = () => { const end = Math.min(cells.length, at + BATCH); for (; at < end; at++) grid.appendChild(cellEl(cells[at])); if (at < cells.length) grid.appendChild(sentinel); else sentinel.remove(); };
+    const more = () => { const end = Math.min(cells.length, Math.max(at + BATCH, to < 0 ? before.length : to + BATCH)); for (; at < end; at++) grid.appendChild(last.cards[at] = cellEl(cells[at])); if (at < cells.length) grid.appendChild(sentinel); else sentinel.remove(); };
     const sentinel = h('div', { class: 'grid-more', 'aria-hidden': 'true' });
     gridMore?.disconnect();
     gridMore = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more(); }, { rootMargin: '150% 0px' });
     more();
     if (at < cells.length) gridMore.observe(sentinel);
     paintBusy();
+    if (to >= 0) body.scrollTop += last.cards[to].getBoundingClientRect().top - before[first].top; else if (before.length) body.scrollTop = top;
   }
   let gridMore: IntersectionObserver | null = null;
   // What the grid lists: a book, a series as one card, a folder, the device's shelf.
