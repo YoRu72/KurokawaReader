@@ -256,7 +256,7 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
     const colors = colorDots((id, e) => { e.preventDefault(); e.stopPropagation(); const c = cur(); actions.highlight(c.range, c.text, id); document.getSelection()?.removeAllRanges(); hide(); });
     const larger = h('button', { type: 'button', class: 'grow', onclick: act(async () => {
       const m = await import('./selectgrow'); const sel = document.getSelection(); if (!bar || !sel?.rangeCount || sel.isCollapsed) return;
-      ours = m.grow(grown, sel.getRangeAt(0), actions.lang?.()); if (ours) nameGrow();
+      ours = m.grow(grown, sel.getRangeAt(0), actions.lang?.()); if (ours) nameGrow(); else larger.disabled = true;   // (Nothing larger here.)
     }) }, icon('expand'));
     const row = h('div', { class: 'sel-row' },
       btn('copy', t('copySelected'), async () => { const { text } = cur(); try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch { document.execCommand('copy'); toast(t('copied')); } hide(); }),
@@ -270,10 +270,12 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
     );
     const el = h('div', { class: 'sel-toolbar', role: 'toolbar' }, h('div', { class: 'sel-top' }, colors, larger), row);
     el.addEventListener('mousedown', (e) => e.preventDefault());
+    // (Held under a mouse between two presses, over the very lines it has selected: placed afresh once the mouse leaves it.)
+    el.addEventListener('pointerleave', (e) => { if (held && e.pointerType === 'mouse') { held = false; show(); } });
     return el;
   };
 
-  const nameGrow = () => { const b = bar?.querySelector('.grow'), name = t(grown.next === 2 ? 'growParagraph' : grown.next ? 'growSentence' : 'growBack'); b?.setAttribute('title', name); b?.setAttribute('aria-label', name); };
+  const nameGrow = () => { const b = bar?.querySelector<HTMLButtonElement>('.grow'), name = t(grown.next === 2 ? 'growParagraph' : grown.next ? 'growSentence' : 'growBack'); b?.setAttribute('title', name); b?.setAttribute('aria-label', name); b?.classList.toggle('back', !grown.next); if (b) b.disabled = false; };
 
   const show = () => {
     offscreen = false;

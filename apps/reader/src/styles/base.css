@@ -633,6 +633,9 @@ html[dir='rtl'] .options-grid h4 { text-transform: none; letter-spacing: 0; font
 .sheet .sel-colors .dot { width: 44px; height: 22px; padding: 0; border-radius: var(--sh-full); box-shadow: inset 0 0 0 2px rgba(0,0,0,.25); }
 .sheet .sel-colors .dot[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--md-surface-container-low), 0 0 0 5px var(--md-primary); }
 .sel-toolbar .grow { width: 44px; height: 22px; min-width: 0; padding: 0; justify-content: center; }
+/* (Back to the words first picked: its two arrows point inwards.) */
+.sel-toolbar .grow.back path:not(:first-child) { transform: scaleX(-1); transform-box: fill-box; transform-origin: center; }
+.sel-toolbar .grow:disabled { opacity: .4; }
 .sel-colors .dot, .sel-toolbar .grow { position: relative; }
 .sel-colors .dot::after, .sel-toolbar .grow::after { content: ''; position: absolute; inset: -9px -5px -6px; }
 .sheet .sel-colors .dot::after { inset: -13px -6px; }
