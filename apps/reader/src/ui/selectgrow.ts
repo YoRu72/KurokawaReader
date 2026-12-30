@@ -45,10 +45,10 @@ const plain = (t: Text): string => (t.parentElement?.closest('sup') && t.data.tr
 
 /* ---------- a PDF's paragraph ---------- */
 
-interface Line { words: Text[]; block: number; from: number; to: number; y: number; h: number; first: number; cell: boolean; cap: boolean; text: string; brk: boolean }
+interface Line { words: Text[]; block: number; l: number; r: number; way: number; y: number; h: number; first: number; cell: boolean; cap: boolean; text: string; brk: boolean }
 
-/** The lines of a page's text layer in reading order; along the line (`from`, `to`) as it is read. The white between a table's
- *  cells parts a line. */
+/** The lines of a page's text layer in reading order, each from side to side of the page; `way`: 1 when most of it is
+ *  read from the right, -1 from the left. The white between a table's cells parts a line. */
 function linesOf(layer: Element): Line[] {
   const rows: { words: Text[]; at: (WordPlace | undefined)[]; el: HTMLElement }[] = [];
   let last: WordPlace | undefined;
@@ -58,20 +58,21 @@ function linesOf(layer: Element): Line[] {
     if (cur && p && last && p.row === last.row && cur.el.dataset.b === el.dataset.b) { cur.words.push(node); cur.at.push(p); } else rows.push({ words: [node], at: [p], el });
     last = p;
   }
-  const out: Line[] = [];
+  const out: Line[] = [], mid = <T>(xs: T[], f: (x: T) => number) => xs.map(f).sort((a, b) => a - b)[(xs.length - 1) >> 1];
   for (const { words, at, el } of rows) {
     const p0 = at[0], block = Number(el.dataset.b ?? 0);
-    if (!p0) { out.push({ words, block, from: 0, to: 0, y: 0, h: 0, first: 0, cell: false, cap: false, text: words[0].data, brk: !!el.dataset.br }); continue; }
-    const rtl = words.filter((w) => w.parentElement!.dir === 'rtl').length * 2 > words.length;
-    const mid = <T>(xs: T[], f: (x: T) => number) => xs.map(f).sort((a, b) => a - b)[(xs.length - 1) >> 1];
-    let i = 0; const wide = (p0.band[1] - p0.band[0]) * 2;
-    for (let k = 1; k <= words.length; k++) {
-      const gap = k < words.length ? Math.max(at[k]!.l - at[k - 1]!.r, at[k - 1]!.l - at[k]!.r) : Infinity; if (gap <= wide) continue;
-      const ps = at.slice(i, k) as WordPlace[], ws = words.slice(i, k), w = ws[0].data.trimEnd(), one = w.split(' ')[0];
+    if (!p0) { out.push({ words, block, l: 0, r: 0, way: 0, y: 0, h: 0, first: 0, cell: false, cap: false, text: words[0].data, brk: !!el.dataset.br }); continue; }
+    // (The white is looked for between words side by side on the page: a phrase in the other script, a note's number, are
+    // read out of that order.)
+    const wide = (p0.band[1] - p0.band[0]) * 2, cells: number[][] = []; let end = -Infinity;
+    for (const k of words.map((_, i) => i).sort((a, b) => at[a]!.l - at[b]!.l)) { if (at[k]!.l - end > wide) cells.push([k]); else cells[cells.length - 1].push(k); end = Math.max(end, at[k]!.r); }
+    for (const c of cells) c.sort((a, b) => a - b);
+    for (const c of cells.sort((a, b) => a[0] - b[0])) {
+      const ps = c.map((k) => at[k]!), ws = c.map((k) => words[k]), h = mid(ps, (p) => p.b - p.t);
       const l = Math.min(...ps.map((p) => p.l)), r = Math.max(...ps.map((p) => p.r));
-      const h = mid(ps, (p) => p.b - p.t);
-      out.push({ words: ws, block, from: rtl ? -r : l, to: rtl ? -l : r, y: mid(ps, (p) => (p.t + p.b) / 2), h, cap: ps[0].b - ps[0].t > h * 1.8 && w.length < 4, first: (ps[0].r - ps[0].l) * one.length / w.length, cell: i > 0 || k < words.length, text: ws.map((x) => x.data).join(''), brk: false });
-      i = k;
+      // (The first word: not a note's number out of the middle of the line; one at its edge begins the note.)
+      const own = ws.filter((_, i) => ps[i].b - ps[i].t > h * 0.8), i = ps[0].l === l || ps[0].r === r ? 0 : ws.indexOf(own[0]), f = ps[i], w = ws[i].data.trimEnd(), one = w.split(' ')[0];
+      out.push({ words: ws, block, l, r, way: Math.sign(ws.reduce((n, x) => n + (/\p{L}/u.test(x.data) ? x.data.length * (x.parentElement!.dir === 'rtl' ? 1 : -1) : 0), 0)), y: mid(ps, (p) => (p.t + p.b) / 2), h, cap: f.b - f.t > h * 1.8 && w.length < 4, first: (f.r - f.l) * one.length / w.length, cell: cells.length > 1, text: own.map((x) => x.data).join(''), brk: false });
     }
   }
   return out;
@@ -84,8 +85,25 @@ const DONE = /[.!?:\u061f\u061b\u06d4\u3002\uff01\uff1f\u2026]["'\u201d\u2019\u0
 function starts(ls: Line[]): boolean[] {
   const like = (a: Line, b: Line) => Math.max(a.h, b.h) <= Math.min(a.h, b.h) * 1.18;
   const steps = ls.slice(1).map((l, i) => (l.block === ls[i].block ? l.y - ls[i].y : 0)).filter((d, i) => d > ls[i].h * 0.6).sort((x, y) => x - y), pitch = steps[steps.length >> 1] ?? Infinity;
-  // (A column's edges: from the lines of the block set at the same size; the title over them may be wider.)
-  const edges = (l: Line) => { const mine = ls.filter((x) => x.block === l.block && like(x, l)); return [Math.min(...mine.map((x) => x.from)), Math.max(...mine.map((x) => x.to))]; };
+  // A column: the lines of the block set at the same size (the title over them may be wider). It is read from the right where
+  // most of its lines are; not where they only share their left edge (`flush`): Arabic typed as a Latin paragraph.
+  interface Col { back: boolean; flush: boolean; edges: [number, number][] }
+  const cols = new Map<string, Col>();
+  const col = (l: Line): Col => {
+    const key = `${l.block} ${l.h}`; let c = cols.get(key); if (c) return c;
+    const mine = ls.filter((x) => x.block === l.block && like(x, l));
+    const even = (xs: number[]) => xs.sort((p, q) => p - q).filter((x, i) => x - xs[i - 1] < l.h * 0.1 || xs[i + 1] - x < l.h * 0.1).length;
+    const arabic = mine.reduce((n, x) => n + x.way, 0) > 0, lefts = even(mine.map((x) => x.l)), flush = arabic && lefts > 2 && lefts > even(mine.map((x) => x.r)) * 3;
+    // (Its edges, for the lines read from the left and for those read from the right: from their own.)
+    const edges = [-1, 1].map((way): [number, number] => { const own = mine.filter((x) => x.way === way), of = flush || !own.length ? mine : own; return [Math.min(...of.map((x) => x.l)), Math.max(...of.map((x) => x.r))]; });
+    cols.set(key, c = { back: arabic && !flush, flush, edges }); return c;
+  };
+  // (A line of Latin words in a column of Arabic is read with it, unless it keeps to the left edge, a paragraph of its own;
+  // and the other way about.)
+  const rtl = (l: Line) => { const { back, edges: { [+back]: [L, R] } } = col(l), near = back ? l.l - L : R - l.r, far = back ? R - l.r : l.l - L; return l.way && (l.way > 0) !== back && near < l.h * 0.5 && far > l.h * 0.5 ? !back : back; };
+  const along = ([l, r]: number[], back: boolean) => (back ? [-r, -l] : [l, r]);
+  // (The room left at a line's end; in a table of such Arabic up to the next cells, its edge being hidden among them.)
+  const room = (l: Line, back: boolean) => { const { flush, edges: { [+back]: [L, R] } } = col(l), all = back ? l.l - L : R - l.r; return flush ? ls.reduce((n, x) => (x.cell && x.block === l.block && x.l > l.r ? Math.min(n, x.l - l.r) : n), all) : all; };
   let a: Line | undefined, begun = false, cap = false;
   return ls.map((b, i) => {
     const c = ls[i + 1], h = b.h, small = (x: Line | undefined) => !!x && b.h < x.h * 0.75 && Math.abs(b.y - x.y) < x.h * 0.8;
@@ -97,18 +115,19 @@ function starts(ls: Line[]): boolean[] {
       if (a.cell || b.cell) return true;
       if (isCap(a, b)) return false;
       if (!like(a, b) || BULLET.test(b.text)) return true;
-      const [from, to] = edges(a), [from2, to2] = edges(b), left = to - a.to, set = b.from - from2, step = b.y - a.y;
+      const back = rtl(b), own = rtl(a), at = (x: Line, way = back) => along([x.l, x.r], way);
+      const [from, to] = along(col(a).edges[+own], own), [from2, to2] = along(col(b).edges[+back], back), [af, ae] = at(a), [bf, be] = at(b), left = room(a, own), set = bf - from2, step = b.y - a.y;
       // The next column, or the text past a picture: the same paragraph when the line before ran to its edge, in mid-sentence.
       if (a.block !== b.block || step < 0) return Math.abs(step) < h * 0.5 || left > h * 1.2 || set > h * 0.7 || DONE.test(a.text) || /^\s*\p{Lu}/u.test(b.text) || Math.abs(to - from - to2 + from2) > (to2 - from2) * 0.15;
       if (step > Math.max(pitch === Infinity ? h * 2.2 : pitch * 1.3, h * 1.5)) return true;
       if (NUMBER.test(b.text) && (left > h || DONE.test(a.text))) return true;
       // (Centred lines, a heading's or a verse's, go together; not with lines that all begin at the edge under them.)
-      const inset = Math.min(a.from - from, b.from - from, left, to - b.to) > h * 2;
-      if (Math.abs(a.from + a.to - b.from - b.to) < h * 0.8 && (inset || (Math.abs(a.from - b.from) > h * 0.5 && !(c?.block === b.block && Math.abs(c.from - b.from) < h * 0.3)))) return false;
+      const inset = Math.min(at(a, own)[0] - from, set, left, to2 - be) > h * 2;
+      if (Math.abs(af + ae - bf - be) < h * 0.8 && (inset || (Math.abs(af - bf) > h * 0.5 && !(c?.block === b.block && Math.abs(at(c)[0] - bf) < h * 0.3)))) return false;
       if (left > b.first + h * 0.6) return true;   // (The next word had room on the line, and began another.)
-      const onward = c && c.block === b.block && !c.cell ? c.from - b.from : -Infinity;
-      if (set > h * 0.7 && set < h * 8 && b.from > a.from + h * 0.5) return !cap && !BULLET.test(a.text) && !NUMBER.test(a.text) && Math.abs(onward) > h * 0.3;
-      return !cap && b.from < a.from - h * 0.5 && !begun;   // (Lines that were set in, and this one is not.)
+      const onward = c && c.block === b.block && !c.cell ? at(c)[0] - bf : -Infinity;
+      if (set > h * 0.7 && set < h * 8 && bf > af + h * 0.5) return !cap && !BULLET.test(a.text) && !NUMBER.test(a.text) && Math.abs(onward) > h * 0.3;
+      return !cap && bf < af - h * 0.5 && !begun;   // (Lines that were set in, and this one is not.)
     })();
     cap = b.cap || isCap(b, c) || (cap && !is);
     a = b; begun = is; return is;
