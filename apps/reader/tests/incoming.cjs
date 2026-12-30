@@ -32,7 +32,7 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const noise = (n, head, seed = 7) => { const b = Buffer.alloc(n); let x = seed; for (let i = 0; i < n; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; b[i] = x >> 16; } Buffer.from(head, 'latin1').copy(b); return b; };
 /** (One date for all: the same book made twice is the same bytes.) */
 const DATE = new Date(2026, 0, 2);
-const zipOf = async (files, stored) => { const z = new JSZip(); for (const [n, d] of files) z.file(n, d, { date: DATE, ...(stored?.includes(n) ? { compression: 'STORE' } : {}) }); return z.generateAsync({ type: 'nodebuffer', compression: 'STORE' }); };
+const zipOf = async (files, stored) => { const z = new JSZip(); for (const [n, d] of files) z.file(n, d, { date: DATE, createFolders: false, ...(stored?.includes(n) ? { compression: 'STORE' } : {}) }); return z.generateAsync({ type: 'nodebuffer', compression: 'STORE' }); };
 const epub = (title, words = 'The ferryman counted the lanterns.') => zipOf([['mimetype', 'application/epub+zip'],
   ['META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'],
   ['c.opf', `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="i">${title}</dc:identifier><dc:title>${title}</dc:title><dc:language>en</dc:language></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="p" href="p.png" media-type="image/png"/></manifest><spine><itemref idref="a"/></spine></package>`],
