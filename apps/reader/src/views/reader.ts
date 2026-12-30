@@ -81,7 +81,8 @@ import { attachGlossMarks, type GlossMarks, type NameHit } from '../ui/glossmark
 const searchKeep = (): boolean => { try { return localStorage.getItem('kr.searchKeep') !== '0'; } catch { return true; } };
 /** «Search in my books», from words picked in a book: the search across books, already running; Back comes to this book again. */
 function searchMyBooks(text: string, from: string): void {
-  setReturn({ q: (text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).slice(0, 8).join(' ').slice(0, 120), scope: { kind: 'all' }, scroll: 0, shown: {}, from });
+  // (Soft hyphens and direction marks are no part of a word, and a joiner does not part it: «می‌رود».)
+  setReturn({ q: (text.replace(/[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '').match(/[\p{L}\p{M}\p{N}\u200c\u200d]+/gu) ?? []).slice(0, 8).join(' ').slice(0, 120), scope: { kind: 'all' }, scroll: 0, shown: {}, from });
   navigate('/');
 }
 function keepToggle(onOff: () => void): HTMLElement {
