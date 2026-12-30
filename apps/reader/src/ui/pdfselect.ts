@@ -36,11 +36,11 @@ export function attachPdfSelection(viewer: PdfViewer): () => void {
   const lost = () => !!kept && (kept.lost ||= kept.layers.some((l) => !l.isConnected));
   const putBack = () => {
     if (!kept || !lost()) return;
-    const [a, b] = kept.ends.map(find); if (!a || !b) return;
+    const [a, b] = kept.ends.map(find); if (!a || !b) { kept = null; clear(); return; }
     kept.lost = false; document.getSelection()?.setBaseAndExtent(a, Math.min(kept.ends[0].at, a.length), b, Math.min(kept.ends[1].at, b.length));
   };
   viewer.onText = putBack;
-  viewer.keepsText = (n) => !!kept && !lost() && (n - kept.ends[0].page) * (n - kept.ends[1].page) <= 0;
+  viewer.keepsText = (n) => !!kept && (n - kept.ends[0].page) * (n - kept.ends[1].page) <= 0;
 
   let raf = 0;
   const read = () => {

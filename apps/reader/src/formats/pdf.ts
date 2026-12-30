@@ -204,10 +204,10 @@ export class PdfViewer {
   readonly scroll: HTMLElement;
   private inner: HTMLElement;
   pinchZoom = true;
-  /** A page's text layer is there (made, or made again); and whether a page's is to be kept though the page is far off the
-   *  screen: words picked from one page to another (src/ui/pdfselect.ts). */
-  onText?: (n: number) => void; keepsText?: (n: number) => boolean;
-  private textHeld = new Set<number>();
+  /** Whether a page's text layer is to be kept though the page is far off the screen: words picked from one page to another
+   *  (src/ui/pdfselect.ts); and to be told when a zoom has taken such layers away and all of them are made again. */
+  keepsText?: (n: number) => boolean; onText?: () => void;
+  private textHeld = new Set<number>(); private textBack = new Set<number>();
   readonly root: HTMLElement;
   current = 1;
   total = 0;
@@ -745,6 +745,8 @@ export class PdfViewer {
     for (const n of [last + 3, first - 2]) if (n >= 1 && n <= this.total && !st(n)?.pic) return () => this.draw(n, 1);
     // 5. The text layer of the pages in view (to select and search), last.
     for (const n of vis) { const s = st(n)!; if (!s.text) return () => this.buildText(n); }
+    // (Then those a selection runs over, in view or not: it comes back with the last of them.)
+    for (const n of this.textBack) { if (!this.keepsText?.(n)) { this.textBack.delete(n); continue; } if (!st(n)) this.shown.set(n, { level: 0, at: 0 }); return () => this.buildText(n); }
     return null;
   }
 
@@ -1007,12 +1009,13 @@ export class PdfViewer {
 
   private async buildText(n: number): Promise<void> {
     const s = this.shown.get(n); if (!s) return;
-    s.text = 'building';
     const el = this.pages[n - 1];
+    // (Kept for a selection while the page was away, and the zoom the same: there it is, the words picked in it.)
+    if (el.querySelector('.textLayer')) { s.text = 'done'; return; }
+    s.text = 'building';
     try {
       const page = await this.doc.getPage(n);
       if (this.shown.get(n) !== s) return;
-      el.querySelector('.textLayer')?.remove();
       const textDiv = h('div', { class: 'textLayer' });
       this.sheets[n - 1].appendChild(textDiv);
       const at = this.scale;
@@ -1022,8 +1025,9 @@ export class PdfViewer {
       await pending;
       // (Zoomed meanwhile: this layer is for the old size; the new one is built again.)
       if (this.shown.get(n) !== s || at !== this.scale || s.text !== 'building') { textDiv.remove(); return; }
-      s.text = 'done'; this.onText?.(n);
+      s.text = 'done';
     } catch { s.text = 'done'; /* text layer is optional */ }
+    if (this.textBack.delete(n) && !this.textBack.size) this.onText?.();
   }
 
   private releasePage(n: number): void {
@@ -1084,7 +1088,9 @@ export class PdfViewer {
         if (s.old && s.oldAt) { s.old.style.transformOrigin = '0 0'; s.old.style.transform = `scale(${(this.scale / s.oldAt).toFixed(5)})`; }
         s.textCancel?.(); s.text = undefined; this.pages[n - 1].dataset.res = 'low';
       }
-      this.inner.querySelectorAll('.textLayer').forEach((c) => c.remove());
+      const layers = [...this.inner.querySelectorAll('.textLayer')];
+      this.textBack = new Set([...this.textBack, ...layers.map((c) => Number(c.closest<HTMLElement>('.pdf-page')!.dataset.page))].filter((n) => this.keepsText?.(n)));
+      layers.forEach((c) => c.remove());
     });
     // (Spare canvases are the old size: of no use again.)
     this.pool.forEach((c) => { c.width = c.height = 0; }); this.pool = [];
