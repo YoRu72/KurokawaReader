@@ -229,7 +229,8 @@ export function placeToolbar(p: { at?: number; first: Band; last: Band; bh: numb
 
 let pressed = false;
 /** Whether words are selected, or were when the press began that this click ends: a tap that lets a selection go does only
- *  that — the browser clears it before the click comes, and the page turned, or the bars went, under the reader's hand. */
+ *  that — the browser clears it before the click comes, and the page turned, or the bars went, under the reader's hand.
+ *  (A press on the selection's own menu lets nothing go: the highlight just made there answers to the next one.) */
 export const selecting = (): boolean => pressed || document.getSelection()?.isCollapsed === false;
 
 export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionActions): () => void {
@@ -322,7 +323,7 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   const shown = () => { if (overlayUp()) { hide(); return; } if (touch) edge.still(); show(); if (bar) { bar.style.opacity = ''; bar.style.pointerEvents = ''; } };
   const schedule = (dragging = false) => { window.clearTimeout(timer); if (touching) return; timer = window.setTimeout(shown, touch ? (dragging ? 900 : 450) : 180); };
   const edge = edgeScroll(scope);
-  const onPress = (e: Event) => { if (scope.contains(e.target as Node)) edge.pressed(); const sel = document.getSelection(); pressed = !!sel && !sel.isCollapsed && scope.contains(sel.anchorNode); };
+  const onPress = (e: Event) => { if (scope.contains(e.target as Node)) edge.pressed(); const sel = document.getSelection(); pressed = !!sel && !sel.isCollapsed && scope.contains(sel.anchorNode) && !bar?.contains(e.target as Node); };
   const onClick = () => { window.setTimeout(() => { pressed = false; }); };
   const onChange = () => {
     if (touch) edge.changed(ours);
