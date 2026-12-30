@@ -1,7 +1,7 @@
 // node tests/pdfsearch.cjs: searching a PDF — a hit opened shows a bar over the page that steps through the hits
 // (↑ ↓) without the panel; the search opened again shows the last one as it was (kept unless the switch is off).
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path');
-const DIST = path.resolve(__dirname, '../dist');
+const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream' };
 const server = http.createServer((req, res) => { let f = path.join(DIST, decodeURIComponent(req.url.split('?')[0])); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html'); res.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(res); });
 let fails = 0; const ok = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fails++; };
@@ -53,7 +53,34 @@ async function longBook(b, port, errors) {
   await p.evaluate(() => window.__release());
   await p.waitForFunction(() => /^\d+ result/.test(document.querySelector('.panel.open .plain-list')?.previousElementSibling?.textContent ?? ''), null, { timeout: 120000 });
   const s3 = await status(); const k3 = await hits(); const nav3 = await p.$eval('.search-nav-text', (e) => e.textContent); console.log('done:', s3, '·', k3, 'listed · nav:', nav3);
-  ok('done: the count is final (85 hits, all listed, the bar counts them)', s3 === '85 result(s)' && k3 === 85 && /^4 \/ 85 /.test(nav3));
+  ok('done: the count is final (85 hits, their rows drawn as the list is scrolled, the bar counts them)', s3 === '85 result(s)' && k3 >= 40 && k3 < 85 && /^4 \/ 85 /.test(nav3));
+  await ctx.close();
+}
+// An Arabic page (made here by the browser, set in the app's own font): a hamza as it is written, a colon and a footnote's
+// number between two words, a word broken at a line's end — found, and marked on the page as they were found.
+async function arabicPage(b, port, errors) {
+  const file = path.join(require('os').tmpdir(), 'kr-pdfsearch-ar.pdf');
+  { const m = await b.newPage(); const fonts = path.join(DIST, 'assets/fonts'), font = fs.readFileSync(path.join(fonts, fs.readdirSync(fonts).find((f) => /^NotoNaskhArabic-Variable-.*\.woff2$/.test(f)))).toString('base64');
+    await m.setContent(`<html lang="ar" dir="rtl"><head><title>صفحة عربية</title><style>@font-face{font-family:N;src:url(data:font/woff2;base64,${font})} body{font:18px/1.9 N} </style></head><body><p>شرب ماء باردا كما قال فيما مضى.</p><p>قال الشيخ(١): كلمة طيبة.</p><p>المسئول عن هذا هو المسؤول.</p><p dir="ltr">extraordi-<br>narily rare</p></body></html>`);
+    await m.evaluate(() => document.fonts.ready); await m.pdf({ path: file, format: 'A5' }); await m.close(); }
+  const ctx = await b.newContext({ viewport: { width: 1000, height: 860 }, locale: 'en' }); const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(`http://127.0.0.1:${port}/`); await p.evaluate(() => { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kr.update.lastCheck', String(Date.now())); }); await p.reload(); await p.waitForSelector('.library-view');
+  await p.setInputFiles('input[type=file]', [file]); await p.waitForSelector('.book-card', { timeout: 60000 }); await p.click('.book-card'); await p.waitForSelector('.pdf-page .textLayer span', { timeout: 30000 }); await p.waitForTimeout(600);
+  const find = async (q) => {
+    if (!(await p.$('.panel.open input[type=search]'))) { await p.keyboard.press('/'); await p.waitForSelector('.panel.open input[type=search]'); }
+    await p.fill('.panel.open input[type=search]', q); await p.waitForTimeout(1200);
+    const hits = await p.$$eval('.panel.open .hit mark', (e) => e.map((x) => x.textContent)); if (hits.length) { await p.evaluate(() => document.querySelector('.panel.open .hit button').click()); await p.waitForTimeout(600); }
+    return { hits, marked: await p.$$eval('.textLayer .highlight', (e) => e.map((x) => x.textContent.trim())) };
+  };
+  let r = await find('ماء'); ok('PDF: «ماء» where there is a hamza, not in «كما»: ' + JSON.stringify(r), r.hits.length === 1 && r.marked.length === 1 && /ماء/.test(r.marked[0]));
+  r = await find('مسؤول'); ok('PDF: «مسؤول» finds «مسئول» too: ' + JSON.stringify(r), r.hits.length === 2 && r.marked.length === 2);
+  // (Both on one page: the arrow has nothing to scroll, so the one gone to must be told from the other.)
+  const now = () => p.$$eval('.textLayer .highlight', (e) => e.map((x) => ({ text: x.textContent.trim(), cur: x.classList.contains('current'), look: getComputedStyle(x).backgroundColor }))); const m1 = await now();
+  await p.focus('.panel.open input[type=search]'); await p.keyboard.press('Enter'); await p.waitForTimeout(500); const m2 = await now();
+  ok('PDF: two on one page: the one gone to is marked otherwise, and the next one after Enter: ' + JSON.stringify([m1, m2]), m1.length === 2 && m1[0].cur && !m1[1].cur && m2[1]?.cur && !m2[0].cur && m1[0].look !== m1[1].look);
+  await p.fill('.panel.open input[type=search]', ''); await p.waitForTimeout(600); ok('PDF: the field emptied: no marks, no bar', !(await now()).length && !(await p.$('.search-nav')));
+  r = await find('قال الشيخ كلمة'); ok('PDF: a phrase over a footnote\'s number and a colon, marked: ' + JSON.stringify(r), r.hits.length === 1 && r.marked.length >= 3 && /كلمة/.test(r.marked.join(' ')));
+  r = await find('extraordinarily'); ok('PDF: a word broken at a line\'s end, marked: ' + JSON.stringify(r), r.hits.length === 1 && r.marked.length === 2);
   await ctx.close();
 }
 (async () => {
@@ -81,6 +108,7 @@ async function longBook(b, port, errors) {
   await p.click('.panel.open .search-keep .switch'); await p.click('.panel.open .panel-head > button[data-icon="close"]'); await p.keyboard.press('/'); await p.waitForSelector('.panel.open input[type=search]');
   ok('the switch off: a new search each time', (await p.inputValue('.panel.open input[type=search]')) === '');
   await longBook(b, port, errors);
+  await arabicPage(b, port, errors);
   ok('no page errors', !errors.length); if (errors.length) console.log(errors);
   await b.close(); server.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

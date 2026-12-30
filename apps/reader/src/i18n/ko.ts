@@ -46,7 +46,7 @@ export const ko: Partial<Strings> = {
 
   folders: '폴더', newFolder: '새 폴더', folderName: '폴더 이름', allBooks: '모든 책', moveToFolder: '폴더로 이동', deleteFolder: '폴더 삭제', deleteFolderConfirm: '“{name}” 폴더를 삭제할까요? 책은 서재에 남습니다.', renameFolder: '폴더 이름 바꾸기', emptyFolder: '이 폴더는 비어 있습니다', importHere: '이 폴더에 추가', noFolder: '폴더 없음',
 
-  tags: '태그', tagName: '태그 이름', newTag: '새 태그', addTag: '추가', manageTags: '태그 편집', noTags: '아직 태그가 없습니다', renameTag: '태그 이름 바꾸기', deleteTag: '태그 삭제', deleteTagConfirm: '모든 책에서 “{name}” 태그를 지울까요?', noTaggedBooks: '이 태그가 붙은 책이 없습니다',
+  tags: '태그', tagName: '태그 이름', newTag: '새 태그', addTag: '추가', manageTags: '태그 편집', noTags: '아직 태그가 없습니다', renameTag: '태그 이름 바꾸기', deleteTag: '태그 삭제', deleteTagConfirm: '모든 책에서 “{name}” 태그를 지울까요?',
 
   direction: '레이아웃 방향', dirAuto: '언어에 따라', dirLtr: '왼쪽에서 오른쪽', dirRtl: '오른쪽에서 왼쪽', langSystem: '시스템', readingMode: '읽기 방식', modeChapters: '장별로', modeFlow: '스크롤로 다음 장', modeContinuous: '연속 스크롤', pullForNext: '계속 스크롤하면 다음 장', nextChapter: '다음 페이지', prevChapter: '이전 페이지', endOfBook: '책의 끝', hideSystemBars: '읽는 동안 상태 표시줄과 탐색 표시줄 숨기기', textColorOverride: '글자 색', pageColorOverride: '페이지 색', useThemeColor: '테마 기본값', libraryView: '서재 보기', viewChips: '폴더 탭', viewCards: '책 옆에 폴더', sortSize: '크기', sortTitleNum: '제목 (숫자 순서)', showAll: '모두 보기', themeGrey: '그레이', themeSlate: '슬레이트', themeMintPaper: '민트 종이', themeSand: '샌드', themeOlive: '올리브', themeAmber: '앰버', themeForest: '숲', themePlum: '자두', themeInk: '먹', themeCoffee: '커피', themeLavender: '라벤더', themeSky: '하늘', themeCharcoal: '숯', themeNord: 'Nord', themeDracula: 'Dracula', themeSolarizeddark: 'Solarized 다크', themeGruvbox: 'Gruvbox', themeSolarizedlight: 'Solarized 라이트', themeCream: '크림', themePeach: '복숭아', themeRosePaper: '장미 종이', themeNight: '밤하늘', accentGraphite: '그래파이트', accentTeal: '틸', accentCoral: '코랄', openFolder: '폴더 열기', booksInFolder: '{n}권', create: '만들기', rename: '이름 바꾸기',
 
@@ -1224,4 +1224,5 @@ export const ko: Partial<Strings> = {
   fileGone: '파일이 원래 위치에 없습니다.', openAgain: '다른 앱이 더 이상 이 파일을 읽도록 허용하지 않습니다. 그 앱에서 다시 여세요.', hadAlready: '이미 서재에 있음: {n}', findFile: '파일 선택',
   otherKind: '“{title}”의 파일과 종류가 다릅니다.', otherFile: '이 파일은 “{title}”의 파일과 크기가 달라 메모 위치가 어긋날 수 있습니다.', useIt: '이 파일 사용', dontKeep: '보관 안 함',
   dropLater: '닫으면 서재에서 제거됩니다.', sharedWords: '공유된 텍스트',
+  searchPagesLeft: '아직 기기에 없어 검색하지 않음: {n}', searchPlaceGone: '정확한 위치를 찾지 못해 장이나 쪽의 처음을 표시합니다.', searchGoOn: '“{x}”부터 계속', resultsOf: '결과 {total}개 중 {n}개', didYouMean: '이것을 찾으셨나요', withoutFilters: '필터를 빼면 {n}', searchMyBooks: '내 책에서 찾기', scannedBook: '“{title}”(스캔 이미지라 검색할 글자가 없음)',
 };

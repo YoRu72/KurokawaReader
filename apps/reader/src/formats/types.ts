@@ -105,8 +105,9 @@ export function titleFromFileName(name: string): string {
  *  for, the digit it is). Context — a hyphen between letters, the space after it — is the caller's. */
 function normChar(c: string, code: number): string {
   // Marks and joiners that spell nothing: Arabic harakat, shadda, sukun, superscript alef, Quranic marks and
-  // tatweel; Hebrew points; the zero-width joiners, soft hyphen, direction marks, variation selectors.
-  if ((code >= 0x064b && code <= 0x065f) || code === 0x0670 || code === 0x0640 || (code >= 0x06d6 && code <= 0x06ed) || (code >= 0x0591 && code <= 0x05c7) || code === 0x200b || code === 0x200c || code === 0x200d || code === 0x00ad || code === 0x200e || code === 0x200f || (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069) || code === 0xfeff || (code >= 0xfe00 && code <= 0xfe0f)) return '';
+  // tatweel; Hebrew points; the zero-width joiners, soft hyphen, direction marks, variation selectors; the half rings of
+  // romanised Arabic (Qurʾān, ʿAlī).
+  if ((code >= 0x064b && code <= 0x065f) || code === 0x0670 || code === 0x0640 || (code >= 0x06d6 && code <= 0x06ed) || (code >= 0x0591 && code <= 0x05c7) || code === 0x200b || code === 0x200c || code === 0x200d || code === 0x00ad || code === 0x200e || code === 0x200f || (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069) || code === 0xfeff || (code >= 0xfe00 && code <= 0xfe0f) || code === 0x02be || code === 0x02bf) return '';
   // Shaped and compatibility forms (Arabic presentation forms, Latin ligatures ﬁ ﬂ, vertical and full-width
   // forms, circled and superscript digits) match what they stand for.
   if ((code >= 0xfb00 && code <= 0xfb4f) || (code >= 0xfb50 && code <= 0xfdff) || (code >= 0xfe10 && code <= 0xfe19) || (code >= 0xfe30 && code <= 0xfefc) || (code >= 0xff01 && code <= 0xffee) || (code >= 0x2460 && code <= 0x24ff) || (code >= 0x2070 && code <= 0x209f) || (code >= 0x3000 && code <= 0x303f && c.normalize('NFKC') !== c)) {
@@ -137,6 +138,7 @@ function normChar(c: string, code: number): string {
   else if (c === '\u201c' || c === '\u201d' || c === '\u201e' || c === '«' || c === '»') n = '"';
   else if (c === '\u2013' || c === '\u2014' || c === '\u2212' || c === '\u2010' || c === '\u2011') n = '-';
   else if (c === '\u00a0' || c === '\u2009' || c === '\u202f' || c === '\u3000') n = ' ';
+  else if (c === '٫' || c === '٬' || c === '٪') n = c === '٫' ? '.' : c === '٬' ? ',' : '%';
   return n;
 }
 // (The first 0x700 code points — Latin, Greek, Cyrillic, Hebrew, Arabic and their marks — are looked up in a
@@ -180,8 +182,8 @@ function normalize(s: string, withMap: boolean): { text: string; map?: Int32Arra
     flush(i);
     if (!n) continue;
     // (A hyphen between letters — a word broken at a line's end, or a compound — is no letter: "Saint-Honoré"
-    // and "extraordi-narily" are found written either way.)
-    if (n === '-' && i > 0 && i + 1 < s.length && isLetter(s[i - 1]) && (isSpace(s.charCodeAt(i + 1)) || isLetter(s[i + 1]))) { if (isSpace(s.charCodeAt(i + 1))) { /* the break after it goes too */ skipSpace = true; } continue; }
+    // and "extraordi-narily" are found written either way. Arabic breaks no word so: «الله- ثم» are two words.)
+    if (n === '-' && i > 0 && i + 1 < s.length && isLetter(s[i - 1]) && !/[ء-ي]/.test(s[i - 1]) && (isSpace(s.charCodeAt(i + 1)) || isLetter(s[i + 1]))) { if (isSpace(s.charCodeAt(i + 1))) { /* the break after it goes too */ skipSpace = true; } continue; }
     if (!withMap) { out.push(n); continue; }
     if (m + n.length >= map.length) { const bigger = new Int32Array(map.length * 2 + n.length); bigger.set(map); map = bigger; }
     if (n.length === 1) { out.push(n); map[m++] = i; }

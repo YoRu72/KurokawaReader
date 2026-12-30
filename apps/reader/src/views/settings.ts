@@ -1,3 +1,4 @@
+import { searchFormOf } from '../formats/types';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
 import { h, icon, iconButton, toast, clear, openSheet, pickButton, confirmSheet } from '../ui/dom';
 import { isPc, uiSize, setUiSize, UI_SIZES } from '../ui/pcshell';
@@ -509,7 +510,7 @@ export function settingsView(): HTMLElement {
   // (The section last seen may stand far down the side list: the list scrolled to it, once it is on the screen.)
   const seeSec = (b: HTMLElement) => requestAnimationFrame(() => { if (b.isConnected && b.classList.contains('on')) b.scrollIntoView({ block: 'nearest' }); });
   const applySearch = () => {
-    const q = search.value.trim().toLowerCase();
+    const q = searchFormOf(search.value).trim();
     if (q && !openBefore && !pc()) openBefore = new Set(cards.filter((c) => !c.classList.contains('collapsed')).map((c) => c.id));
     if (!q && openBefore) { const was = openBefore; openBefore = null; if (!pc()) for (const c of cards) if (c.id) c.classList.toggle('collapsed', !was.has(c.id)); }
     // (The section of the followed works: out of the list, its chip and every search while nothing is followed.)
@@ -527,7 +528,7 @@ export function settingsView(): HTMLElement {
       // rows under the card title: show those whose text (or a nested label) mentions the query
       for (const row of Array.from(card.children) as HTMLElement[]) {
         if (row.matches('h3')) continue;
-        const hit = (row.textContent ?? '').toLowerCase().includes(q);
+        const hit = searchFormOf(row.textContent ?? '').includes(q);
         // inside the reader options grid, filter control by control; a section heading stays if any control under it matches
         const grid = row.querySelector<HTMLElement>('.options-grid');
         if (grid) {
@@ -536,7 +537,7 @@ export function settingsView(): HTMLElement {
           const flush = () => { if (heading) { heading.hidden = !headingHit; heading.setAttribute('data-sq', '1'); } };
           for (const k of kids) {
             if (k.tagName === 'H4') { flush(); heading = k; headingHit = false; continue; }
-            const ok = (k.textContent ?? '').toLowerCase().includes(q) || Array.from(k.querySelectorAll('[title],[aria-label]')).some((e) => ((e.getAttribute('title') ?? '') + (e.getAttribute('aria-label') ?? '')).toLowerCase().includes(q));
+            const ok = searchFormOf(k.textContent ?? '').includes(q) || Array.from(k.querySelectorAll('[title],[aria-label]')).some((e) => searchFormOf((e.getAttribute('title') ?? '') + (e.getAttribute('aria-label') ?? '')).includes(q));
             k.hidden = !ok; k.setAttribute('data-sq', '1'); if (ok) { sub = true; headingHit = true; }
           }
           flush();

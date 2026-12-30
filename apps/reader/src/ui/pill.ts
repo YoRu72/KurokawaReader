@@ -86,6 +86,8 @@ export function keepNoticePlaced(el: HTMLElement, over = CONTROLS): () => void {
 }
 /** A button that floats over the page kept above the reader's bars (keepNoticePlaced, the bars alone). */
 export const keepAboveBars = (el: HTMLElement): (() => void) => keepNoticePlaced(el, BARS);
+/** … and above the way back too (the search's bar, ui/searchhits.ts). */
+export const keepAboveAll = (el: HTMLElement): (() => void) => keepNoticePlaced(el, `${BARS}, .jump-back`);
 /** The next volume offered at a book's last page (the text, PDF and comic readers): shown there, and taken away again
  *  when the reader turns back — it used to stay over the page for the rest of the visit. */
 export function nextVolumePill(root: HTMLElement): { show(label: string, go: () => void): void; hide(): void } {

@@ -1,6 +1,7 @@
 // The vocabulary notebook: every word looked up while reading is kept with the sentence it was found in and
 // the book it came from, to be reviewed later and taken into Anki (its TSV import makes a deck of them:
 // word on the front, sentence and definition on the back).
+import { searchFormOf } from '../formats/types';
 import { h, icon, openSheet, toast, clear, confirmSheet } from './dom';
 import { t, isRtlText, formatDate } from '../i18n';
 import { activeBookId, getSettings } from '../settings';
@@ -51,8 +52,8 @@ export function vocabSheet(): void {
   const bar = h('div', { class: 'tool-bar' }, q, count);
   const draw = () => {
     clear(list);
-    const needle = q.value.trim().toLowerCase();
-    const items = vocab().reverse().filter((e) => !needle || e.w.toLowerCase().includes(needle) || e.ctx.toLowerCase().includes(needle) || (e.title ?? '').toLowerCase().includes(needle));
+    const needle = searchFormOf(q.value).trim(), has = (x?: string) => searchFormOf(x ?? '').includes(needle);   // (without the marks and the hamza, as every search)
+    const items = vocab().reverse().filter((e) => !needle || has(e.w) || has(e.ctx) || has(e.def) || has(e.title));
     // (Nothing to search, export or clear before the first word; words kept, none of them matching: said as that.)
     const any = vocab().length; bar.hidden = sh.actions.hidden = !any; count.textContent = t('wordsCount', { n: any });
     if (!items.length) { list.append(h('p', { class: 'src' }, t(any ? 'noResults' : 'vocabEmpty'))); return; }

@@ -84,6 +84,9 @@ export interface Folder { id: string; name: string; createdAt: number }
 /** A tag the user created; kept even while no book carries it (meta 'tags'). */
 export interface TagDef { name: string; createdAt: number }
 
+/** A piece of a book's text kept for searching: a chapter, a PDF's page. `pages`: where each printed page begins in it, by
+ *  volume and number («2/45»: a Shamela book). `away`: how many of its pages are not on the device. */
+export interface TextUnit { label: string; text: string; pages?: [number, string][]; away?: number }
 export interface Book {
   id: string;
   folderId?: string;
@@ -293,10 +296,10 @@ export const db = {
     await tx('texts', 'readwrite', (s) => s.delete(`${id}:toc`)).catch(() => undefined);   // (src/booksearch.ts storeHeadings)
   },
   /** A book's searchable text (its pages or chapters), keyed by the book and the file it was read from. */
-  async getText(id: string): Promise<{ key: string; units: { label: string; text: string }[] } | undefined> {
-    return tx<{ key: string; units: { label: string; text: string }[] } | undefined>('texts', 'readonly', (s) => s.get(id)).catch(() => undefined);
+  async getText(id: string): Promise<{ key: string; units: TextUnit[] } | undefined> {
+    return tx<{ key: string; units: TextUnit[] } | undefined>('texts', 'readonly', (s) => s.get(id)).catch(() => undefined);
   },
-  async putText(id: string, value: { key: string; units: { label: string; text: string }[] }): Promise<void> {
+  async putText(id: string, value: { key: string; units: TextUnit[] }): Promise<void> {
     await tx('texts', 'readwrite', (s) => s.put(value, id)).catch(() => undefined);
   },
   async putFile(id: string, blob: Blob): Promise<void> {

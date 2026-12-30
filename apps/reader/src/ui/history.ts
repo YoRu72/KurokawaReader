@@ -1,6 +1,8 @@
 // What was read and when (Mihon's History): the books opened, latest first, under the day they were last
 // read — today, yesterday, then dates — each with where the reading stands; a tap carries on reading, the
 // bin takes the book out of the history (the book stays in the library), and the whole history can be cleared.
+import { namesSearchForm } from '../booktitles';
+import { searchFormOf } from '../formats/types';
 import { h, icon, iconButton, openSheet, toast, coverColors, confirmSheet } from './dom';
 import { t, dateLocale, formatClock, formatPercent } from '../i18n';
 import { db, type Book } from '../db';
@@ -29,11 +31,11 @@ export async function historySheet(): Promise<void> {
   sh.body.append(h('label', { class: 'incognito-row' }, icon('eye'), h('span', { class: 'incognito-text' }, h('b', null, t('incognito')), h('small', { class: 'src' }, t('incognitoHint'))), inc), find, list);
   let books: Book[] = [];
   const draw = () => {
-    const q = find.value.trim().toLowerCase();
-    const shown = books.filter((b) => b.lastOpenedAt && (!q || b.title.toLowerCase().includes(q) || (b.author ?? '').toLowerCase().includes(q)))
+    const words = searchFormOf(find.value).split(/\s+/).filter(Boolean);
+    const shown = books.filter((b) => b.lastOpenedAt && words.every((w) => namesSearchForm(b).includes(w)))
       .sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0));
     list.replaceChildren();
-    if (!shown.length) { list.append(h('p', { class: 'hint history-empty' }, q ? t('noResults') : t('historyEmpty'))); return; }
+    if (!shown.length) { list.append(h('p', { class: 'hint history-empty' }, words.length ? t('noResults') : t('historyEmpty'))); return; }
     let day = '';
     for (const b of shown) {
       const k = dayKey(b.lastOpenedAt!);

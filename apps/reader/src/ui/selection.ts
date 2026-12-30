@@ -16,6 +16,8 @@ import { shareText, translateWithSystem, hasSystemText } from './share';
 
 export interface SelectionActions {
   search(text: string): void;
+  /** The words looked for in all the books of the library. */
+  searchBooks(text: string): void;
   highlight(range: Range, text: string, color: HighlightColor): void;
   note(range: Range, text: string): void;
   speak(text: string): void;
@@ -387,6 +389,7 @@ function moreSheet(text: string, actions: SelectionActions, onClose?: () => void
     actions.textRule ? item('pen', t('textRuleFromSelection'), () => actions.textRule!(text)) : null,
     // (Words that already are a name of the glossary: its entry, in place of «Add».)
     (() => { const g = actions.glossaryOf?.(text); return g ? item('define', t('glossCardIn', { x: `\u2068${g.rendering}\u2069` }), () => g.open(rects)) : actions.glossary ? item('define', t('glossaryAddSelection'), () => actions.glossary!(text)) : null; })(),
+    item('books', t('searchMyBooks'), () => actions.searchBooks(text)),
     // (Shamela's «search in the books»: the words looked for in the texts of the whole library.)
     ar ? item('books', t('searchShamelaTexts'), () => { try { const k = 'kr.src.shamela.filters'; const f = JSON.parse(localStorage.getItem(k) ?? '{}'); localStorage.setItem(k, JSON.stringify({ ...f, mode: 'texts', match: f.match ?? 'words' })); } catch { /* none */ } location.hash = `#/sources/shamela?q=${encodeURIComponent(text.trim().slice(0, 120))}`; }) : null,
     item('search', t('searchWeb'), () => { const e = getSettings().searchEngine ?? 'duckduckgo'; const urls: Record<string, string> = { duckduckgo: `https://duckduckgo.com/?q=${q}`, google: `https://www.google.com/search?q=${q}`, bing: `https://www.bing.com/search?q=${q}`, wikipedia: `https://${(getLang() || 'en').split('-')[0]}.wikipedia.org/wiki/Special:Search?search=${q}`, yandex: `https://yandex.ru/search/?text=${q}`, baidu: `https://www.baidu.com/s?wd=${q}` }; window.open(urls[e] ?? urls.duckduckgo, '_blank', 'noopener'); }),

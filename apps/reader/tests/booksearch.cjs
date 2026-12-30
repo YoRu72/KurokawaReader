@@ -2,7 +2,8 @@
 // searchFlow) — a bold word, a link, ruby (its base, not its reading), a highlight's edge and a note's bubble; Arabic
 // (right to left) across a bold word, with harakat and tatweel in the text and none in the search (the rule as it
 // stands: normalizeForSearch). The hit opened is brought into view and marked over those very words. And a search does
-// not join the end of one paragraph to the start of the next. (The books are made here: no fixtures.)
+// not join the end of one paragraph to the start of the next. The words as src/textmatch.ts has them: a hamza as written,
+// punctuation and a footnote's number between two words, a line's end in the file. (The books are made here: no fixtures.)
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.png': 'image/png', '.ttf': 'font/ttf', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream' };
@@ -72,13 +73,17 @@ const select0 = (p, inPara, words) => p.evaluate(([inPara, words]) => {
 (async () => {
   const en = path.join(TMP, 'markup.epub');
   await makeEpub(en, 'kr-booksearch-en', 'Marked Up', 'en', [
-    ['One', filler(30) + '<p>The <b>quick</b> brown <i>fox</i> jumps over the <a href="c2.xhtml">lazy</a> dog today.</p><p>A list of kanji: <ruby>漢<rt>かん</rt></ruby><ruby>字<rt>じ</rt></ruby>を読む。</p><p>The last words of one paragraph</p><p>start of the next one here.</p>'],
+    ['One', filler(30) + '<p>The <b>quick</b> brown <i>fox</i> jumps over the <a href="c2.xhtml">lazy</a> dog today.</p><p>A list of kanji: <ruby>漢<rt>かん</rt></ruby><ruby>字<rt>じ</rt></ruby>を読む。</p><p>The last words of one paragraph</p><p>start of the next one here.</p><p>A sentence the file breaks\nin two  and spaces twice; the Qurʾān too.</p>'],
     ['Two', '<p>At noon the old bell rang over the square. Nobody came.</p><p>At night the big drum beat over the hill, and all came.</p>' + filler(10)],
   ]);
   const ar = path.join(TMP, 'qawl.epub');
   await makeEpub(ar, 'kr-booksearch-ar', 'القول الطيب', 'ar', [
-    ['الباب الأول', filler(20).replace(/Filler paragraph (\d+), words and nothing more to find in it\./g, 'فقرة للحشو رقم $1 لا شيء فيها يبحث عنه.') + '<p>وفي المساء قَالَ <b>الشَّيْخُ</b> كَلِمَةً طيبـــة للناس، فحضر الجميع.</p>'],
+    ['الباب الأول', filler(20).replace(/Filler paragraph (\d+), words and nothing more to find in it\./g, 'فقرة للحشو رقم $1 لا شيء فيها يبحث عنه.') + '<p>وفي المساء قَالَ <b>الشَّيْخُ</b> كَلِمَةً طيبـــة للناس، فحضر الجميع.</p><p>شرب ماء باردا كما قال، ثم سأل المسئول والمسؤول في العروس.</p><p>قال الأمير: عبارة. ثم قال الأمير<sup>(١)</sup> عبارة أخرى، وبلغ ٣٫٥٪ هنا.</p>'],
   ]);
+
+  // (Three chapters, «zebra» 1,400 times: more than the list takes at once.)
+  const many = path.join(TMP, 'many.epub');
+  await makeEpub(many, 'kr-booksearch-many', 'Many Zebras', 'en', [['Start', filler(20)], ...['Two', 'Three'].map((t, k) => [t, Array.from({ length: 350 }, (_, i) => `<p>Zebra ${k + 1}.${i + 1} went by, and after it another zebra.</p>`).join('')])]);
 
   await new Promise((r) => server.listen(0, r)); const port = server.address().port;
   const br = await chromium.launch(); const errors = [];
@@ -101,6 +106,15 @@ const select0 = (p, inPara, words) => p.evaluate(([inPara, words]) => {
     if (hits.length) { const m = await openHit(p); ok('… opened: the mark over the base letters', m && m.text === '漢字を読む', m); }
     hits = await search(p, 'paragraph start');
     ok('the end of one paragraph and the start of the next are not one phrase', hits.length === 0, hits);
+    hits = await search(p, 'breaks in two and spaces');
+    ok('across a line\'s end and two spaces in the file: found', hits.length === 1, hits);
+    if (hits.length) { const m = await openHit(p); ok('… opened: the mark over those words', m && m.inView && m.text.replace(/\s+/g, ' ') === 'breaks in two and spaces', m); }
+    hits = await search(p, 'Quran');
+    ok('«Quran» finds «Qurʾān»', hits.length === 1 && hits[0].match === 'Qurʾān', hits);
+    hits = await search(p, '漢');
+    ok('one kanji is a word', hits.length === 1, hits);
+    hits = await search(p, 'q');
+    ok('one letter is not, and it is said', !hits.length && await p.evaluate(() => /two letters/.test(document.querySelector('.panel.open').textContent)));
     hits = await search(p, 'nothing more to find');
     ok('words within one text node: found as before (all 40)', hits.length === 40, hits.length);
 
@@ -131,6 +145,58 @@ const select0 = (p, inPara, words) => p.evaluate(([inPara, words]) => {
     if (hits.length) { const m = await openHit(p); ok('[ar] … opened: in view, the mark over those words', m && m.inView && m.text === 'قَالَ الشَّيْخُ كَلِمَةً طيبـــة', m); }
     hits = await search(p, 'الشيخ');
     ok('[ar] one word in one node: found as before', hits.length === 1 && hits[0].match === 'الشَّيْخُ', hits);
+    hits = await search(p, 'ماء');
+    ok('[ar] «ماء»: where there is a hamza, not in «كما»', hits.length === 1 && hits[0].match === 'ماء', hits);
+    if (hits.length) { const m = await openHit(p); ok('[ar] … opened: the mark over the word with its hamza', m && m.inView && m.text === 'ماء' && m.all === 1, m); }
+    hits = await search(p, 'ما');
+    ok('[ar] «ما» still finds both', hits.length === 2, hits);
+    hits = await search(p, 'مسؤول');
+    ok('[ar] «مسؤول» finds «مسئول» too', hits.length === 2 && hits[0].match === 'مسئول', hits);
+    hits = await search(p, 'رءوس');
+    ok('[ar] «رءوس», nowhere so written: looked for loosely', hits.length === 1 && hits[0].match === 'روس', hits);
+    hits = await search(p, 'قال الأمير عبارة');
+    ok('[ar] over a colon, over a footnote\'s number: found', hits.length === 2 && hits[1].match === 'قال الأمير(١) عبارة', hits);
+    if (hits.length > 1) { const m = await openHit(p, 1); ok('[ar] … opened: the mark over the whole', m && m.inView && m.text === 'قال الأمير(١) عبارة', m); }
+    hits = await search(p, '3.5%');
+    ok('[ar] «3.5%» finds «٣٫٥٪»', hits.length === 1, hits);
+    await p.context().close();
+  }
+  // ---- a common word: how many there are, the ones after the first five hundred, and from one to the next
+  {
+    const p = await newPage('en'); const bk = await importFile(p, many, 'Many'); await openReader(p, bk.id);
+    const count = () => p.evaluate(() => { let e = document.querySelector('.panel.open .plain-list')?.previousElementSibling; while (e && (e.hidden || !e.textContent)) e = e.previousElementSibling; return e?.textContent ?? ''; });
+    const seen = () => p.evaluate(() => { const r = [...(CSS.highlights.get('kr-search-current') ?? [])][0], b = document.querySelector('.search-nav')?.getBoundingClientRect(); if (!r) return null; const x = r.getBoundingClientRect(); return { p: r.startContainer.parentElement.closest('p').textContent, clear: !!b && (x.top >= b.bottom || x.bottom <= b.top || x.left >= b.right || x.right <= b.left), inView: x.top > 0 && x.bottom < innerHeight, bar: document.querySelector('.search-nav-text')?.textContent ?? '' }; });
+    let hits = await search(p, 'zebra'); let said = await count();
+    ok('1,400 of them: five hundred listed, and the true number said', /500 of 1,?400/.test(said), said);
+    ok('… drawn as the list is scrolled, not all at once', hits.length >= 20 && hits.length <= 160, hits.length);
+    const last = () => p.evaluate(async () => { const b = document.querySelector('.panel.open .panel-body'); for (let i = 0, same = 0; i < 90 && same < 5; i++) { const n = document.querySelectorAll('.panel.open .hit').length; b.scrollTop = b.scrollHeight; await new Promise((r) => setTimeout(r, 60)); same = document.querySelectorAll('.panel.open .hit').length === n ? same + 1 : 0; } const l = [...document.querySelectorAll('.panel.open .hit')]; return { n: l.length, line: l[l.length - 1]?.querySelector('.ctx').textContent }; });
+    let end = await last(); const go = await p.evaluate(() => { const b = document.querySelector('.panel.open .hit-goon'); return b && !b.hidden ? b.textContent : ''; });
+    ok('at the list\'s end: go on, and from which chapter', end.n === 500 && /Go on from .*Two/.test(go), { end, go });
+    if (go) { await p.click('.panel.open .hit-goon'); await p.waitForTimeout(700); } said = await count(); end = await last();
+    ok('… the next five hundred, from the very next one', /1,?000 of 1,?400/.test(said) && end.n === 1000 && /^Zebra 2\.150 /.test(end.line.replace(/^…\s*/, '').slice(-60).replace(/^.*?(Zebra)/, '$1')), { said, end });
+    // from one to the next: the bar, Enter, the row marked
+    await p.evaluate(() => { document.querySelector('.panel.open .panel-body').scrollTop = 0; document.querySelectorAll('.panel.open .hit button')[2].click(); }); await p.waitForTimeout(700); let m = await seen();
+    ok('a result opened: the bar with its place among all', m && /^3 \/ 1,?400 · Two/.test(m.bar) && m.inView && m.clear, m);
+    ok('… its row marked in the list', (await p.evaluate(() => [...document.querySelectorAll('.panel.open .hit')].findIndex((e) => e.classList.contains('current')))) === 2 || !(await p.$('.panel.open')));
+    if (!(await p.$('.panel.open input[type=search]'))) { await p.evaluate(() => document.dispatchEvent(new CustomEvent('kr:command', { detail: 'search' }))); await p.waitForSelector('.panel.open input[type=search]'); await p.waitForTimeout(400); }
+    await p.focus('.panel.open input[type=search]'); await p.keyboard.press('Enter'); await p.waitForTimeout(500); m = await seen(); ok('Enter: the next one', m && /^4 \//.test(m.bar) && /^Zebra 1\.2 /.test(m.p), m);
+    await p.focus('.panel.open input[type=search]').catch(() => {}); await p.keyboard.press('Shift+Enter'); await p.keyboard.press('Shift+Enter'); await p.waitForTimeout(500); m = await seen(); ok('Shift+Enter: the one before', m && /^2 \//.test(m.bar) && /^Zebra 1\.1 /.test(m.p), m);
+    if (await p.$('.panel.open')) { await p.click('.panel.open .panel-head > button[data-icon="close"]'); await p.waitForTimeout(300); }
+    if (await p.$('.search-nav')) { await p.click('.search-nav button[data-icon="chevronUp"]'); await p.click('.search-nav button[data-icon="chevronUp"]'); await p.waitForTimeout(1500); m = await seen(); ok('back past the first: the last of those listed', /^1,?000 \//.test(m.bar) && m.inView, m);
+      await p.click('.search-nav button[data-icon="chevronDown"]'); await p.waitForTimeout(900); m = await seen(); ok('… and on from it: the next, listed only now', /^1,?001 \//.test(m.bar) && /^Zebra 2\.151 /.test(m.p), m);
+      await p.evaluate(() => { const c = document.querySelector('.jump-back'); c?.click(); }); await p.waitForTimeout(600);
+      ok('the way back leads to where the search began, not to the step before', await p.evaluate(() => { const e = [...document.querySelectorAll('.reader-flow p')].find((x) => { const b = x.getBoundingClientRect(); return b.bottom > 60; }); return /Filler/.test(e?.textContent ?? ''); }));
+      await p.evaluate(() => document.querySelector('.reader-view').dispatchEvent(new CustomEvent('kr-rerender', { bubbles: true }))); await p.waitForTimeout(1500); await p.click('.search-nav button[data-icon="chevronDown"]'); await p.waitForTimeout(1200); m = await seen();
+      ok('the text laid out afresh meanwhile: the arrow still finds the next', m && m.inView && /^\d/.test(m.bar), m);
+      await p.click('.search-nav button[data-icon="search"]'); await p.waitForSelector('.panel.open .hit.current'); ok('the search opened again from the bar: its words and the row gone to', (await p.inputValue('.panel.open input[type=search]')) === 'zebra'); }
+    else for (const x of ['the last', 'the next', 'the way back', 'laid out afresh', 'opened again']) ok(x, false);
+    // the bar: never over the words gone to, nor over the first lines of the page
+    for (const [q, what] of [['Filler paragraph 3,', 'the first page'], ['Zebra 2.350', 'the very last line']]) {
+      await search(p, q); await p.evaluate(() => document.querySelector('.panel.open .hit button').click()); await p.waitForTimeout(300);
+      if (await p.$('.panel.open')) await p.click('.panel.open .panel-head > button[data-icon="close"]'); await p.waitForTimeout(1200); m = await seen();
+      const low = await p.evaluate(() => { const b = document.querySelector('.search-nav')?.getBoundingClientRect(); return !!b && b.top > innerHeight / 2; });
+      ok(`the bar leaves the words in sight: ${what}`, m && m.clear && m.inView && (low || /last/.test(what)), { m, low });
+    }
     await p.context().close();
   }
   ok('no page errors', !errors.length, errors);
