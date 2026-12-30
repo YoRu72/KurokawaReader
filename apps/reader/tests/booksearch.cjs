@@ -2,7 +2,8 @@
 // searchFlow) — a bold word, a link, ruby (its base, not its reading), a highlight's edge and a note's bubble; Arabic
 // (right to left) across a bold word, with harakat and tatweel in the text and none in the search (the rule as it
 // stands: normalizeForSearch). The hit opened is brought into view and marked over those very words. And a search does
-// not join the end of one paragraph to the start of the next. (The books are made here: no fixtures.)
+// not join the end of one paragraph to the start of the next. The words as src/textmatch.ts has them: a hamza as written,
+// punctuation and a footnote's number between two words, a line's end in the file. (The books are made here: no fixtures.)
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.png': 'image/png', '.ttf': 'font/ttf', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream' };
@@ -72,12 +73,12 @@ const select0 = (p, inPara, words) => p.evaluate(([inPara, words]) => {
 (async () => {
   const en = path.join(TMP, 'markup.epub');
   await makeEpub(en, 'kr-booksearch-en', 'Marked Up', 'en', [
-    ['One', filler(30) + '<p>The <b>quick</b> brown <i>fox</i> jumps over the <a href="c2.xhtml">lazy</a> dog today.</p><p>A list of kanji: <ruby>漢<rt>かん</rt></ruby><ruby>字<rt>じ</rt></ruby>を読む。</p><p>The last words of one paragraph</p><p>start of the next one here.</p>'],
+    ['One', filler(30) + '<p>The <b>quick</b> brown <i>fox</i> jumps over the <a href="c2.xhtml">lazy</a> dog today.</p><p>A list of kanji: <ruby>漢<rt>かん</rt></ruby><ruby>字<rt>じ</rt></ruby>を読む。</p><p>The last words of one paragraph</p><p>start of the next one here.</p><p>A sentence the file breaks\nin two  and spaces twice; the Qurʾān too.</p>'],
     ['Two', '<p>At noon the old bell rang over the square. Nobody came.</p><p>At night the big drum beat over the hill, and all came.</p>' + filler(10)],
   ]);
   const ar = path.join(TMP, 'qawl.epub');
   await makeEpub(ar, 'kr-booksearch-ar', 'القول الطيب', 'ar', [
-    ['الباب الأول', filler(20).replace(/Filler paragraph (\d+), words and nothing more to find in it\./g, 'فقرة للحشو رقم $1 لا شيء فيها يبحث عنه.') + '<p>وفي المساء قَالَ <b>الشَّيْخُ</b> كَلِمَةً طيبـــة للناس، فحضر الجميع.</p>'],
+    ['الباب الأول', filler(20).replace(/Filler paragraph (\d+), words and nothing more to find in it\./g, 'فقرة للحشو رقم $1 لا شيء فيها يبحث عنه.') + '<p>وفي المساء قَالَ <b>الشَّيْخُ</b> كَلِمَةً طيبـــة للناس، فحضر الجميع.</p><p>شرب ماء باردا كما قال، ثم سأل المسئول والمسؤول في العروس.</p><p>قال الأمير: عبارة. ثم قال الأمير<sup>(١)</sup> عبارة أخرى، وبلغ ٣٫٥٪ هنا.</p>'],
   ]);
 
   await new Promise((r) => server.listen(0, r)); const port = server.address().port;
@@ -101,6 +102,15 @@ const select0 = (p, inPara, words) => p.evaluate(([inPara, words]) => {
     if (hits.length) { const m = await openHit(p); ok('… opened: the mark over the base letters', m && m.text === '漢字を読む', m); }
     hits = await search(p, 'paragraph start');
     ok('the end of one paragraph and the start of the next are not one phrase', hits.length === 0, hits);
+    hits = await search(p, 'breaks in two and spaces');
+    ok('across a line\'s end and two spaces in the file: found', hits.length === 1, hits);
+    if (hits.length) { const m = await openHit(p); ok('… opened: the mark over those words', m && m.inView && m.text.replace(/\s+/g, ' ') === 'breaks in two and spaces', m); }
+    hits = await search(p, 'Quran');
+    ok('«Quran» finds «Qurʾān»', hits.length === 1 && hits[0].match === 'Qurʾān', hits);
+    hits = await search(p, '漢');
+    ok('one kanji is a word', hits.length === 1, hits);
+    hits = await search(p, 'q');
+    ok('one letter is not, and it is said', !hits.length && await p.evaluate(() => /two letters/.test(document.querySelector('.panel.open').textContent)));
     hits = await search(p, 'nothing more to find');
     ok('words within one text node: found as before (all 40)', hits.length === 40, hits.length);
 
@@ -131,6 +141,20 @@ const select0 = (p, inPara, words) => p.evaluate(([inPara, words]) => {
     if (hits.length) { const m = await openHit(p); ok('[ar] … opened: in view, the mark over those words', m && m.inView && m.text === 'قَالَ الشَّيْخُ كَلِمَةً طيبـــة', m); }
     hits = await search(p, 'الشيخ');
     ok('[ar] one word in one node: found as before', hits.length === 1 && hits[0].match === 'الشَّيْخُ', hits);
+    hits = await search(p, 'ماء');
+    ok('[ar] «ماء»: where there is a hamza, not in «كما»', hits.length === 1 && hits[0].match === 'ماء', hits);
+    if (hits.length) { const m = await openHit(p); ok('[ar] … opened: the mark over the word with its hamza', m && m.inView && m.text === 'ماء' && m.all === 1, m); }
+    hits = await search(p, 'ما');
+    ok('[ar] «ما» still finds both', hits.length === 2, hits);
+    hits = await search(p, 'مسؤول');
+    ok('[ar] «مسؤول» finds «مسئول» too', hits.length === 2 && hits[0].match === 'مسئول', hits);
+    hits = await search(p, 'رءوس');
+    ok('[ar] «رءوس», nowhere so written: looked for loosely', hits.length === 1 && hits[0].match === 'روس', hits);
+    hits = await search(p, 'قال الأمير عبارة');
+    ok('[ar] over a colon, over a footnote\'s number: found', hits.length === 2 && hits[1].match === 'قال الأمير(١) عبارة', hits);
+    if (hits.length > 1) { const m = await openHit(p, 1); ok('[ar] … opened: the mark over the whole', m && m.inView && m.text === 'قال الأمير(١) عبارة', m); }
+    hits = await search(p, '3.5%');
+    ok('[ar] «3.5%» finds «٣٫٥٪»', hits.length === 1, hits);
     await p.context().close();
   }
   ok('no page errors', !errors.length, errors);

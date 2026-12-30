@@ -159,7 +159,7 @@ function fill(s: PageSlots, n: number, data: ShamelaPageData | undefined): void 
   s.parts.forEach((p, j) => {
     const html = pieces[j] ?? '';
     if (!html) { p.block.hidden = true; return; }
-    if (!marked) { marked = true; const mark = el('span', 'kr-page-mark'); mark.contentEditable = 'false'; mark.textContent = data.part ? `[${data.part} · ص${arNum(data.p)}]` : `[ص${arNum(data.p)}]`; mark.title = `${SHAMELA}`; p.block.append(mark); }
+    if (!marked) { marked = true; const mark = el('span', 'kr-page-mark'); mark.contentEditable = 'false'; mark.textContent = data.part ? `[${data.part} · ص${arNum(data.p)}]` : `[ص${arNum(data.p)}]`; mark.title = `${SHAMELA}`; mark.dataset.at = data.part ? `${data.part}/${data.p}` : data.p; p.block.append(mark); }
     const body = el('div', 'kr-page-body'); body.innerHTML = html; p.block.append(body);
   });
   if (!marked) { const pg = s.parts[s.first].block; pg.hidden = false; const mark = el('span', 'kr-page-mark'); mark.contentEditable = 'false'; mark.textContent = `[ص${arNum(data.p)}]`; pg.append(mark); }

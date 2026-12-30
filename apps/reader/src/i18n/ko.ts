@@ -1218,4 +1218,5 @@ export const ko: Partial<Strings> = {
   quoteText: '인용문', quoteReply: '아래 한 줄(대답 등)', quoteTranslator: '옮긴이', quoteMarks: '따옴표', quoteLong: '글이 길어서 앞부분만 그림에 들어갑니다.', quoteLines: 'Enter 키로 원하는 곳에서 줄을 바꿀 수 있습니다.',
   quoteAll: '전체', quoteLine: '아래 한 줄', quoteNames: '이름', quoteOwnFont: '원래 글꼴', quoteReading: '읽기 글꼴', quotePaidFont: '유료 글꼴이라 앱에 들어 있지 않습니다. 파일을 추가하면 쓸 수 있습니다.', quoteFontLacks: '“{name}” 글꼴을 내 글꼴에 추가했지만, 이 인용문의 글자가 없습니다.',
   fontMincho: '명조', fontGothic: '고딕',
+  searchPagesLeft: '아직 기기에 없어 검색하지 않음: {n}', searchPlaceGone: '정확한 위치를 찾지 못해 장이나 쪽의 처음을 표시합니다.', scannedBook: '“{title}”(스캔 이미지라 검색할 글자가 없음)',
 };

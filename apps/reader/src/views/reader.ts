@@ -20,13 +20,14 @@ import { jumpBack } from '../ui/jumpback';
 import { keepAboveBars, nextVolumePill } from '../ui/pill';
 import { leaveToCaller } from '../native';
 import { applyTypography, revertTypography } from '../ui/typography';
-import { t, getLang, localDigits, countMinutes, formatPercent, openFailed } from '../i18n';
+import { t, getLang, localDigits, countMinutes, countPages, formatPercent, openFailed } from '../i18n';
 import { setOpenBook, looksByItself } from '../fontfind/open';
 import { fontsSync } from '../fonts';
 import { db, uid, stampAfter, type PdfNote, type PdfHighlight, type InkStroke, type Book, type Locator, type Bookmark, type Highlight, FAV_TAG } from '../db';
 import { flowHandlerFor } from '../formats';
 import type { FlowRender, ImageRef, TocItem } from '../formats/types';
 import { normalizeForSearch, searchFormOf, wordsAround } from '../formats/types';
+import { eachWay, flat, locate, tooShort, type Term } from '../textmatch';
 import { BLOCK_SELECTOR, setLazyRoot } from '../formats/shared';
 import { applyTitleSettings, prepareFlow, stripChapterLabel } from '../formats/titles';
 import { PdfViewer, type PdfSearchHit } from '../formats/pdf';
@@ -785,18 +786,22 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   wholeDone();
   const tPost = performance.now();
   root.querySelector('#kr-loading')?.remove();
-  // Opened from a search across books: at the found passage (its chapter, its place among the chapter's
-  // matches), the matches marked. (Run once the rest of this function has set up the search — the index and
-  // the block numbers are declared further down.)
+  // Opened from a search across books: at the found passage, marked. (Run once the rest of this function has set up the
+  // search — the index and the block numbers are declared further down.)
   let setUp: () => void = () => undefined; const ready = new Promise<void>((r) => { setUp = r; });
   {
     const sj = takeSearchJump(docs[0].book.id);
-    if (sj) void ready.then(() => searchFlow(sj.q)).then((hits) => {
-      if (!reader.isConnected) return;
-      const chapters = [...(docs[0].render?.element.querySelectorAll<HTMLElement>(':scope > .kr-chapter') ?? [])];
-      const inUnit = hits.filter((hh) => { const el = hh.range.startContainer.parentElement; const c = el?.closest('.kr-chapter'); return c ? chapters.indexOf(c as HTMLElement) === sj.unit : sj.unit === 0; });
-      const hit = inUnit[Math.min(sj.nth, inUnit.length - 1)] ?? hits[0];
-      if (hit) goToHit(hit);
+    if (sj) void ready.then(async () => {
+      const content = docs[0].render?.element, chapter = content?.querySelectorAll<HTMLElement>(':scope > .kr-chapter')[sj.unit] ?? content;
+      if (!chapter) return;
+      let ix = chapterIndex(chapter, performance.now() + 12);
+      while (!ix) { await yieldToPage(); if (!reader.isConnected) return; ix = chapterIndex(chapter, performance.now() + 12); }
+      // (Those very words, by what stands round them — never another place that has them, nor another word.)
+      const at = locate(ix.text!, sj);
+      if (at) { goToHit(rangeIn(ix, at[0], at[1], ix.starts, formPlaces(ix)).range); return; }
+      back.remember(); revealElement(chapter); readerMoves();
+      requestAnimationFrame(() => { settleLines(chapter, true); settleLines(chapter); readerScroll({ by: chapter.getBoundingClientRect().top - scroll.getBoundingClientRect().top }); scheduleSave(); });
+      toast(t('searchPlaceGone'), 'info', 5000);
     });
   }
   allImages = docs.flatMap((d) => d.render?.images ?? []);
@@ -2066,8 +2071,8 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   function textNodesUnder(el: Element): { nodes: Text[]; brk: Uint8Array } {
     // (Style and script elements are stepped over whole, rather than every text node asking for its ancestors.)
     // (Readings — furigana, pinyin — stepped over too: a search is for the text; and the numbers of the notes'
-    // bubbles, which are not the book's.)
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: (n) => n.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT : /^(style|script|rt|rp)$/.test((n as Element).localName) || (n as Element).classList.contains('kr-note-badge') ? NodeFilter.FILTER_REJECT : (n as Element).localName === 'br' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP });
+    // bubbles and the marks of a Shamela book's printed pages, which are not the book's.)
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: (n) => n.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT : /^(style|script|rt|rp)$/.test((n as Element).localName) || /(^| )kr-(note-badge|page-mark)( |$)/.test((n as Element).getAttribute('class') ?? '') ? NodeFilter.FILTER_REJECT : (n as Element).localName === 'br' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP });
     const nodes: Text[] = []; const brk: number[] = []; let node: Node | null;
     let lastParent: Element | null = null, lastBlock: Element | null = null, lineBreak = false;
     while ((node = walker.nextNode())) {
@@ -2087,22 +2092,48 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     if (ix.text !== null) return ix;
     for (; ix.next < ix.nodes.length; ix.next++) {
       if ((ix.next & 31) === 0 && performance.now() > until) return null;
-      const form = searchFormOf(ix.nodes[ix.next].data);
+      // (A line's end in the file is a space on the page: '\n' here is a block's end alone.)
+      const form = searchFormOf(flat(ix.nodes[ix.next].data));
       if (ix.brk[ix.next]) { ix.parts.push('\n'); ix.len++; }
       ix.starts.push(ix.len); ix.parts.push(form); ix.len += form.length;
     }
     ix.text = ix.parts.join('');
     return ix;
   }
+  /** The chapter's text as written, for what is looked for so (src/textmatch.ts Term.raw), and where each node begins. */
+  function writtenText(ix: ChapterIndex): { text: string; starts: number[] } {
+    const parts: string[] = [], starts: number[] = []; let len = 0;
+    ix.nodes.forEach((n, k) => { if (ix.brk[k]) { parts.push('\n'); len++; } const s = flat(n.data); starts.push(len); parts.push(s); len += s.length; });
+    return { text: parts.join(''), starts };
+  }
+  /** Where a letter of a node's search form stands in the node. */
+  function formPlaces(ix: ChapterIndex): (k: number, i: number) => number {
+    const maps = new Map<number, Int32Array>();
+    return (k, i) => { let m = maps.get(k); if (!m) { m = normalizeForSearch(flat(ix.nodes[k].data)).map; maps.set(k, m); } return m[Math.min(m.length - 1, i)]; };
+  }
+  /** The range of `len` letters at `at` in a chapter's text — its search form or as written, `starts` and `place` being
+   *  that text's —, the nodes `a` and `b` it begins and ends in, and where in them. (The last nodes starting at or before
+   *  its first and last letters: a hit may run on from one node into the next — across a bold word, a link, a
+   *  highlight's edge.) */
+  function rangeIn(ix: ChapterIndex, at: number, len: number, starts: number[], place: (k: number, i: number) => number): { range: Range; a: number; b: number; s: number; e: number } {
+    const nodeAt = (pos: number) => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (starts[m] <= pos) lo = m; else hi = m - 1; } return lo; };
+    const a = nodeAt(at), b = nodeAt(at + len - 1), s = place(a, at - starts[a]), e = place(b, at + len - starts[b]);
+    const range = document.createRange(); range.setStart(ix.nodes[a], s); range.setEnd(ix.nodes[b], e);
+    return { range, a, b, s, e };
+  }
   const yieldToPage = (): Promise<void> => new Promise((r) => { const sch = (window as Window & { scheduler?: { yield?(): Promise<void> } }).scheduler; if (sch?.yield) void sch.yield().then(r); else setTimeout(r, 0); });
   /** Run `query` through the book, calling `onHits` with each slice's hits; resolves to all of them. */
   /** The search across languages (a book translated, wholly or in part): each paragraph's original and its
    *  translation looked through — one, the other or both, as chosen. */
-  async function searchPairs(query: string, mode: 'both' | 'orig' | 'tr', onHits?: (hits: PairHit[]) => void, live?: () => boolean): Promise<PairHit[]> {
-    const q = normalizeForSearch(query.trim()).text; const hits: PairHit[] = []; if (!q) return hits;
+  const searchPairs = (query: string, mode: 'both' | 'orig' | 'tr', onHits?: (hits: PairHit[]) => void, live?: () => boolean): Promise<PairHit[]> => eachWay(query, (term) => pairsBy(term, mode, onHits, live), live);
+  async function pairsBy(term: Term, mode: 'both' | 'orig' | 'tr', onHits?: (hits: PairHit[]) => void, live?: () => boolean): Promise<PairHit[]> {
+    const hits: PairHit[] = [];
     await translator.load(docs.map((d) => d.book.id));
-    const find = (text: string): [number, number] | null => { const n = normalizeForSearch(text); const at = n.text.indexOf(q); if (at < 0) return null; return [n.map[at], n.map[Math.min(n.map.length - 1, at + q.length)]]; };
     let since = performance.now();
+    const find = (text: string): [number, number] | null => {
+      const raw = flat(text), n = term.raw ? null : normalizeForSearch(raw); const m = term.next(n ? n.text : raw, 0); if (!m) return null;
+      return n ? [n.map[m[0]], n.map[Math.min(n.map.length - 1, m[0] + m[1])]] : [m[0], m[0] + m[1]];
+    };
     for (const doc of docs) {
       const all = doc.allBlocks.length ? doc.allBlocks : doc.blocks; let batch: PairHit[] = [];
       for (let bi = 0; bi < all.length && hits.length < 500; bi++) {
@@ -2122,10 +2153,9 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     back.remember(); revealElement(hit.block); readerMoves();
     requestAnimationFrame(() => { settleLines(hit.block, true); settleLines(hit.block); const sr = scroll.getBoundingClientRect(); const r = hit.block.getBoundingClientRect(); readerScroll({ by: r.top - sr.top - sr.height * 0.3 }); hit.block.classList.add('kr-flash'); setTimeout(() => hit.block.classList.remove('kr-flash'), 1600); scheduleSave(); });
   }
-  async function searchFlow(query: string, onHits?: (hits: SearchHit[]) => void, live?: () => boolean): Promise<SearchHit[]> {
-    const q = normalizeForSearch(query.trim());
+  const searchFlow = (query: string, onHits?: (hits: SearchHit[]) => void, live?: () => boolean): Promise<SearchHit[]> => eachWay(query, (term) => flowBy(term, onHits, live), live);
+  async function flowBy(term: Term, onHits?: (hits: SearchHit[]) => void, live?: () => boolean): Promise<SearchHit[]> {
     const hits: SearchHit[] = [];
-    if (!q.text) return hits;
     const ranges: Range[] = [];
     const LIMIT = 500, SLICE = 600000;   // letters looked through between two breaths
     for (const doc of docs) {
@@ -2136,19 +2166,13 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
         // (A chapter not indexed yet is indexed now, a slice at a time.)
         let ix = chapterIndex(unit, performance.now() + 12);
         while (!ix) { if (batch.length) { onHits?.(batch); batch = []; } await yieldToPage(); if (live && !live()) return hits; ix = chapterIndex(unit, performance.now() + 12); }
-        const text = ix.text!; done += text.length;
-        const maps = new Map<number, { text: string; map: Int32Array }>();
-        for (let at = text.indexOf(q.text); at >= 0 && hits.length < LIMIT; at = text.indexOf(q.text, at + q.text.length)) {
-          // The nodes the hit begins and ends in: the last ones starting at or before its first and last letters
-          // (a hit may run on from one node into the next — across a bold word, a link, a highlight's edge).
-          const nodeAt = (pos: number) => { let lo = 0, hi = ix!.starts.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ix!.starts[m] <= pos) lo = m; else hi = m - 1; } return lo; };
-          const a = nodeAt(at), b = nodeAt(at + q.text.length - 1);
+        const { text, starts } = term.raw ? writtenText(ix) : { text: ix.text!, starts: ix.starts }; done += text.length;
+        const place = term.raw ? (_k: number, i: number) => i : formPlaces(ix);
+        for (let m = term.next(text, 0); m && hits.length < LIMIT; m = term.next(text, m[0] + m[1])) {
+          const { range, a, b, s, e } = rangeIn(ix, m[0], m[1], starts, place);
           const startNode = ix.nodes[a], endNode = ix.nodes[b];
           if (!startNode.isConnected || !endNode.isConnected) continue;
-          const normOf = (k: number) => { let n = maps.get(k); if (!n) { n = normalizeForSearch(ix!.nodes[k].data); maps.set(k, n); } return n; };
-          const sNorm = normOf(a), eNorm = normOf(b);
-          const s = sNorm.map[Math.min(sNorm.map.length - 1, at - ix.starts[a])], e = eNorm.map[Math.min(eNorm.map.length - 1, at + q.text.length - ix.starts[b])];
-          const range = document.createRange(); range.setStart(startNode, s); range.setEnd(endNode, e); ranges.push(range);
+          ranges.push(range);
           // (The words around it, from the same paragraph.)
           let match = a === b ? startNode.data.slice(s, e) : startNode.data.slice(s);
           for (let k = a + 1; k <= b; k++) match += k === b ? endNode.data.slice(0, e) : ix.nodes[k].data;
@@ -2193,20 +2217,20 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   onDispose(() => { glossMarks?.dispose(); glossMarks = null; });
 
   /** Scroll to a search hit (showing its chapter first when hidden) and mark it. */
-  function goToHit(hit: SearchHit): void {
+  function goToHit(range: Range): void {
     back.remember();
-    const el = (hit.range.startContainer.parentElement ?? hit.range.startContainer) as HTMLElement;
+    const el = (range.startContainer.parentElement ?? range.startContainer) as HTMLElement;
     const block = (el.closest(BLOCK_SELECTOR) as HTMLElement | null) ?? el;
     revealElement(block); readerMoves();
     requestAnimationFrame(() => {
       settleLines(block, true); settleLines(block);
       const sr = scroll.getBoundingClientRect();
-      const r = hit.range.getBoundingClientRect();
+      const r = range.getBoundingClientRect();
       const rect = r.height ? r : block.getBoundingClientRect();
       readerScroll({ by: rect.top - sr.top - sr.height * 0.3 });
       const reg = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
       const HL = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
-      if (reg && HL) reg.set('kr-search-current', new HL(hit.range));
+      if (reg && HL) reg.set('kr-search-current', new HL(range));
       block.classList.add('kr-flash'); setTimeout(() => block.classList.remove('kr-flash'), 1600);
       scheduleSave();
     });
@@ -2227,7 +2251,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       const langs = h('div', { class: 'segmented small search-langs', role: 'radiogroup', hidden: true });
       const drawLangs = () => { const tg = (() => { try { return new Intl.DisplayNames([getLang()], { type: 'language' }).of(translator.target()) ?? translator.target(); } catch { return translator.target(); } })();
         langs.replaceChildren(...([['both', t('searchBothLangs')], ['orig', t('searchOriginal')], ['tr', tg]] as ['both' | 'orig' | 'tr', string][]).map(([k, l]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(langMode === k), onclick: () => { langMode = k; try { localStorage.setItem('kr.searchLang', k); } catch { /* */ } drawLangs(); void run(); } }, l))); };
-      void translator.hasTranslations(docs.map((d) => d.book.id)).then((yes) => { if (!yes) return; langMode = (localStorage.getItem('kr.searchLang') as 'both' | null) ?? 'both'; langs.hidden = false; drawLangs(); if (input.value.trim().length >= 2) void run(); });
+      void translator.hasTranslations(docs.map((d) => d.book.id)).then((yes) => { if (!yes) return; langMode = (localStorage.getItem('kr.searchLang') as 'both' | null) ?? 'both'; langs.hidden = false; drawLangs(); if (!tooShort(input.value.trim())) void run(); });
       body.append(input, keepToggle(() => { lastFlowQ = ''; }), langs, count, list);
       let timer: number | undefined; let runId = 0;
       // The hits are listed a few dozen at a time, the next batch as the list is scrolled near its end: five
@@ -2236,7 +2260,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       let pending: SearchHit[] = []; let lastBook = '', n = 0;
       const row = (hit: SearchHit) => h('li', { class: 'hit' }, h('button', { type: 'button', style: { flexDirection: 'column', alignItems: 'stretch' }, onclick: () => {
         if (window.innerWidth < 900) panel.close();
-        goToHit(hit);
+        goToHit(hit.range);
       } },
         h('span', { class: 'meta' }, h('bdi', null, hit.label), h('b', { class: 'hit-pct' }, formatPercent(hit.pct, 'data', 1))),
         h('span', { class: 'ctx', dir: 'auto' }, hit.before, h('mark', null, hit.match), hit.after)));
@@ -2254,7 +2278,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       const run = async () => {
         list.replaceChildren(more); clearSearchMarks(); pending = []; lastBook = ''; n = 0;
         const q = input.value.trim(); const id = ++runId; lastFlowQ = q;
-        if (q.length < 2) { count.textContent = ''; more.hidden = true; return; }
+        if (tooShort(q)) { count.textContent = q ? t('searchTooShort') : ''; more.hidden = true; return; }
         count.textContent = t('searching');
         const show = (hits: SearchHit[]) => {
           if (id !== runId) return;
@@ -2277,26 +2301,26 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
         count.textContent = hits.length ? t('resultsCount', { n: hits.length }) : t('noResults');
         noteMissing();
       };
-      // (A novel from an extension searches the chapters on the device: those still on the site are said, and
+      // (A novel from an extension, or a Shamela book, searches what is on the device: what is still on the site is said, and
       // fetched on a tap — then the search runs again over the whole book.)
       const missingNote = h('div', { class: 'search-missing', hidden: true });
       body.insertBefore(missingNote, list);
       const noteMissing = () => {
-        const nv = docs.find((d) => d.book.format === 'webnovel' && d.render?.element.querySelector('.kr-chap.pending'));
+        const nv = docs.find((d) => (d.book.format === 'webnovel' || d.book.format === 'shamela') && d.render?.element.querySelector('.kr-chap.pending, .kr-page.pending'));
         if (!nv) { missingNote.hidden = true; return; }
-        const left = nv.render!.element.querySelectorAll('.kr-chap.pending').length;
+        const left = nv.render!.element.querySelectorAll('.kr-chap.pending, .kr-page.pending').length, pages = nv.book.format === 'shamela';
         const go = h('button', { type: 'button', class: 'btn tonal small' }, icon('download'), t('searchFetchRest')) as HTMLButtonElement;
         go.addEventListener('click', async () => {
           go.disabled = true;
           try {
-            const { downloadNovel } = await import('../sources/ext/source');
-            await downloadNovel(nv.book, (d, tot) => { go.replaceChildren(icon('download'), `${localDigits(d)} / ${localDigits(tot)}`); }, () => reader.isConnected);
+            const download = pages ? (await import('../sources/shamela')).downloadBook : (await import('../sources/ext/source')).downloadNovel;
+            await download(nv.book, (d, tot) => { go.replaceChildren(icon('download'), `${localDigits(d)} / ${localDigits(tot)}`); }, () => reader.isConnected);
           } catch (e) { toast(String((e as Error)?.message ?? e), 'error'); }
           const fresh = await db.getBook(nv.book.id); if (fresh) nv.book = fresh;
           root.dispatchEvent(new Event('kr-rerender'));
           setTimeout(() => void run(), 600);
         });
-        missingNote.replaceChildren(h('span', { class: 'src' }, t('searchChaptersLeft', { n: localDigits(left) })), go);
+        missingNote.replaceChildren(h('span', { class: 'src' }, pages ? t('searchPagesLeft', { n: countPages(left) }) : t('searchChaptersLeft', { n: localDigits(left) })), go);
         missingNote.hidden = false;
       };
       input.addEventListener('input', () => { window.clearTimeout(timer); timer = window.setTimeout(() => void run(), 200); });
@@ -2810,7 +2834,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   else if (book.progress?.page) viewer.goTo(book.progress.page, book.progress.offset ?? 0);
   placed = true; op?.placed();
   // Opened from a search across books: at the found page, the words marked.
-  { const sj = takeSearchJump(book.id); if (sj) void viewer.highlightOnPage(sj.unit + 1, sj.q); }
+  { const sj = takeSearchJump(book.id); if (sj) void viewer.highlightOnPage(sj.unit + 1, '', sj).then((there) => { if (!there && !gone()) toast(t('searchPlaceGone'), 'info', 5000); }); }
   // (Left within a moment of a page turn or a scroll: the place saved as it is left, while the pages are still there.)
   onDispose(() => savePlace());
   onDispose(endViewer);
@@ -3215,7 +3239,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   function closeNav() { navBar?.remove(); navBar = null; viewer.clearHits(); }
   function showHit(i: number, go = true) {
     if (!lastHits.length) return; hitAt = (i + lastHits.length) % lastHits.length; const hit = lastHits[hitAt];
-    if (go) void viewer.highlightOnPage(hit.page, lastQ);
+    if (go) void viewer.highlightOnPage(hit.page, lastQ, hit);
     if (!navBar) {
       navBar = h('div', { class: 'search-nav', role: 'toolbar', 'aria-label': t('searchInBook') });
       root.appendChild(navBar);
@@ -3238,7 +3262,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
       body.append(input, keepToggle(() => { lastQ = ''; lastHits = []; if (job) { job.token.cancelled = true; job = null; } }), status, list);
       let timer: number | undefined;
       const rowOf = (hit: PdfSearchHit, i: number, q: string) => h('li', { class: 'hit' + (i === hitAt && q === lastQ ? ' current' : '') }, h('button', { type: 'button', style: { flexDirection: 'column', alignItems: 'stretch' }, onclick: () => { lastQ = q; showHit(i); if (window.innerWidth < 900) panel.dismiss(); } },
-        h('span', { class: 'meta' }, t('pageOf', { n: hit.page, total: viewer.total })), h('span', { class: 'ctx', dir: 'auto' }, hit.before, h('mark', null, hit.term), hit.after)));
+        h('span', { class: 'meta' }, t('pageOf', { n: hit.page, total: viewer.total })), h('span', { class: 'ctx', dir: 'auto' }, hit.before, h('mark', null, hit.match), hit.after)));
       // (A search goes on after the panel is closed — a hit tapped while pages are still being read is gone to at
       // once, and the panel opened again shows the same search where it is, not from the first page.)
       const attach = (j: NonNullable<typeof job>, q: string) => {
@@ -3249,7 +3273,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
       };
       const run = async () => {
         const q = input.value.trim();
-        if (q.length < 2) { clear(list); status.textContent = ''; return; }
+        if (tooShort(q)) { clear(list); status.textContent = q ? t('searchTooShort') : ''; return; }
         // The same search as last time (done, or still reading pages): its hits as they are.
         if (job && job.q === q && !job.token.cancelled) { attach(job, q); return; }
         searchToken.cancelled = true; searchToken = { cancelled: false };

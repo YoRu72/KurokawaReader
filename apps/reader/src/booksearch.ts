@@ -2,41 +2,44 @@
 // reader's text layer has them), a flowing book's chapters — and kept on the device, so later searches are
 // quick; the units are then searched with the same normalisation as the in-book search (Arabic harakat,
 // tatweel and letter variants, vertical and full-width forms, case), or exactly, as chosen.
-import { db, type Book } from './db';
+import { db, type Book, type TextUnit } from './db';
 import { cmapsUrl } from './slim';
 import { normalizeForSearch, searchFormOf, wordsAround, type TocItem } from './formats/types';
 import { flowHandlerFor } from './formats';
+import { compile, flat, type Place, type Way } from './textmatch';
 
-export type Unit = { label: string; text: string };
+export type Unit = TextUnit;
 export type Mode = 'phrase' | 'all' | 'any';
 export type Options = { mode: Mode; wholeWord: boolean; exact: boolean };
-export type Hit = { unit: number; label: string; nth: number; before: string; match: string; after: string };
+export type Hit = Place & { unit: number; label: string; page?: string };
 export type BookResult = { book: Book; hits: Hit[]; total: number; error?: 'protected' | 'unreadable' };
 
 /** Formats whose text can be searched. */
-export const SEARCHABLE: Book['format'][] = ['pdf', 'epub', 'docx', 'odt', 'fb2', 'txt', 'md', 'html', 'mobi', 'xlsx', 'csv', 'pptx', 'webnovel'];
+export const SEARCHABLE: Book['format'][] = ['pdf', 'epub', 'docx', 'odt', 'fb2', 'txt', 'md', 'html', 'mobi', 'xlsx', 'csv', 'pptx', 'webnovel', 'shamela'];
 export const searchable = (b: Book) => SEARCHABLE.includes(b.format);
 
 // (The books read most lately stay in memory, up to a budget of letters; the rest are read again from the
 // device's store when searched — a whole library's text in memory would sink a phone.)
-const memo = new Map<string, Unit[]>();
+const memo = new Map<string, { key: string; units: Unit[] }>();
 const MEMO_CHARS = 24_000_000;
-function remember(id: string, units: Unit[]): void {
-  memo.delete(id); memo.set(id, units);
-  let total = 0; for (const u of memo.values()) for (const x of u) total += x.text.length;
-  for (const [k, u] of memo) { if (total <= MEMO_CHARS || k === id) break; memo.delete(k); for (const x of u) total -= x.text.length; }
+function remember(book: Book, units: Unit[]): void {
+  const id = book.id;
+  memo.delete(id); memo.set(id, { key: keyOf(book), units });
+  let total = 0; for (const m of memo.values()) for (const x of m.units) total += x.text.length;
+  for (const [k, m] of memo) { if (total <= MEMO_CHARS || k === id) break; memo.delete(k); for (const x of m.units) total -= x.text.length; }
 }
+/** The text in memory — of the file as it is now: a book fetched piece by piece grows, and its text of before is let go. */
+const inMemory = (book: Book): Unit[] | null => { const m = memo.get(book.id); return m && m.key === keyOf(book) ? m.units : null; };
 // (The version goes up whenever the way text is read changes, so books are read again rather than searched
-// in text kept from before.)
-const TEXT_VERSION = 4;
-const keyOf = (b: Book) => `v${TEXT_VERSION}:${b.size ?? 0}:${b.fileName ?? ''}`;
+// in text kept from before. A PDF's pages have not changed since 4: 5 is ruby's readings left out of the others.)
+const keyOf = (b: Book) => `v${b.format === 'pdf' ? 4 : 5}:${b.size ?? 0}:${b.fileName ?? ''}`;
 
 /** A book's text units: from the device's store when read before, else read now (and stored). */
 export async function unitsOf(book: Book, onPage?: (n: number, total: number) => void): Promise<Unit[] | 'protected' | 'unreadable'> {
   const key = keyOf(book);
-  const m = memo.get(book.id); if (m) { remember(book.id, m); return m; }
+  const m = inMemory(book); if (m) { remember(book, m); return m; }
   const stored = await db.getText(book.id);
-  if (stored && stored.key === key) { remember(book.id, stored.units); return stored.units; }
+  if (stored && stored.key === key) { remember(book, stored.units); return stored.units; }
   const file = await db.getFile(book.id);
   if (!file) return 'unreadable';
   let units: Unit[];
@@ -46,9 +49,10 @@ export async function unitsOf(book: Book, onPage?: (n: number, total: number) =>
       if (r === 'protected') return r;
       units = r;
     } else if (book.format === 'webnovel') units = await novelUnits(file);
+    else if (book.format === 'shamela') units = await shamelaUnits(file);
     else units = await flowUnits(book, file);
   } catch (err) { console.warn('search: cannot read', book.title, err); return 'unreadable'; }
-  remember(book.id, units);
+  remember(book, units);
   void db.putText(book.id, { key, units });
   return units;
 }
@@ -90,83 +94,121 @@ async function novelUnits(file: Blob): Promise<Unit[]> {
     const label = (c.name || String(i + 1)).trim();
     const html = info.content?.[c.path]?.html; if (!html) return { label, text: '' };
     const doc = parser.parseFromString(html.replace(/<(p|div|br|h[1-6]|li|blockquote|tr)\b/gi, '\n<$1'), 'text/html');
-    doc.querySelectorAll('style, script').forEach((x) => x.remove());
-    return { label, text: (doc.body.textContent ?? '').replace(/[ \t\u00a0]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim() };
+    doc.querySelectorAll(NOT_TEXT).forEach((x) => x.remove());
+    return { label, text: tidy(doc.body.textContent ?? '') };
   });
+}
+
+/** What is no part of the text, as the reader's own search has it (views/reader.ts textNodesUnder): readings over the
+ *  letters, a note's number, the printed page's mark. */
+const NOT_TEXT = 'style, script, rt, rp, .kr-note-badge, .kr-page-mark';
+const tidy = (s: string): string => s.replace(/[ \t\u00a0]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+/** The text of a laid out element: blocks on lines of their own, so excerpts do not run paragraphs together. */
+function textOf(el: HTMLElement): string {
+  el.querySelectorAll(NOT_TEXT).forEach((x) => x.remove());
+  el.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, tr, div, br, blockquote, pre').forEach((x) => x.append('\n'));
+  // Pieces laid side by side (a verse's two halves, table cells) are words apart too.
+  el.querySelectorAll('span, td, th, a, em, b, i').forEach((x) => { const d = getComputedStyle(x).display; if (d !== 'inline' && d !== 'contents' && d !== 'none' || x.matches('.verse > span')) x.append(' '); });
+  return tidy(el.textContent ?? '');
+}
+/** An element off the screen, laid out as the reader lays its books out (verses and tables as they are read). */
+function offScreen(): HTMLElement {
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-99999px;top:0;width:800px;visibility:hidden';
+  host.className = 'kr-content';
+  document.body.appendChild(host);
+  return host;
+}
+
+/** A Shamela book: its chapters as the reader makes them, each with the places its printed pages begin at. (Rendered
+ *  without the book's id, which fetches nothing: the pages still on the site are counted, not read.) */
+async function shamelaUnits(file: Blob): Promise<Unit[]> {
+  const host = offScreen();
+  const render = await flowHandlerFor('shamela')!.render(file, { bookId: '', bookTitle: '', publisherStyles: false, id: (s) => `bs-${s}` });
+  try {
+    host.appendChild(render.element);
+    const printed = new Map<string, string>();   // (a page cut among chapters has its mark on the first piece only)
+    return Array.from(render.element.querySelectorAll<HTMLElement>(':scope > .kr-chapter')).map((sec, i) => {
+      const label = sec.querySelector('h2')?.textContent?.trim() || String(i + 1);
+      const parts: string[] = [], pages: [number, string][] = []; let len = 0, away = 0;
+      for (const el of Array.from(sec.children) as HTMLElement[]) {
+        if (el.classList.contains('pending')) { away++; continue; }
+        const n = el.dataset.page, mark = el.querySelector<HTMLElement>('.kr-page-mark')?.dataset.at;
+        if (n && mark) printed.set(n, mark);
+        const text = textOf(el); if (!text) continue;
+        const at = n && printed.get(n); if (at) pages.push([len, at]);
+        parts.push(text); len += text.length + 1;
+      }
+      return { label, text: parts.join('\n'), pages, away };
+    });
+  } finally { render.dispose(); host.remove(); }
 }
 
 async function flowUnits(book: Book, file: Blob): Promise<Unit[]> {
   const handler = flowHandlerFor(book.format);
   if (!handler) throw new Error('unsupported');
-  const host = document.createElement('div');
-  host.style.cssText = 'position:fixed;left:-99999px;top:0;width:800px;visibility:hidden';
-  host.className = 'kr-content'; // (the reader's own layout, so verses and tables are laid out as they are read)
-  document.body.appendChild(host);
+  const host = offScreen();
   const render = await handler.render(file, { bookId: book.id, bookTitle: book.title, publisherStyles: false, id: (s) => `bs-${s}` });
   try {
     host.appendChild(render.element);
     const sections = Array.from(render.element.querySelectorAll<HTMLElement>(':scope > .kr-chapter'));
     const parts = sections.length ? sections : [render.element];
     return parts.map((el, i) => {
-      el.querySelectorAll('style, script').forEach((x) => x.remove());
-      // Blocks on lines of their own, so excerpts do not run paragraphs together.
-      el.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, tr, div, br, blockquote, pre').forEach((x) => x.append('\n'));
-      // Pieces laid side by side (a verse's two halves, table cells) are words apart too.
-      el.querySelectorAll('span, td, th, a, em, b, i').forEach((x) => { const d = getComputedStyle(x).display; if (d !== 'inline' && d !== 'contents' && d !== 'none' || x.matches('.verse > span')) x.append(' '); });
+      const text = textOf(el);
       const label = render.toc.find((tI) => el.querySelector(`#${CSS.escape(tI.anchor)}`) || el.id === tI.anchor)?.label?.trim() || el.querySelector('h1, h2, h3')?.textContent?.trim() || String(i + 1);
-      return { label, text: (el.textContent ?? '').replace(/[ \t ]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim() };
+      return { label, text };
     });
   } finally { render.dispose(); host.remove(); }
 }
-
-/** Words and their places in normalised text (letters and digits of any script). */
-const WORD = /[\p{L}\p{M}\p{N}]/u;
 
 // (A unit's search form is kept from one search to the next — a big book's thousands of pages took seconds
 // to normalise again for every search — but only the form: the map back to the letters as written is made
 // for the units with hits, when they are shown.)
 const formCache = new WeakMap<Unit, string>();
-const rawOf = (u: Unit) => u.text.replace(/\s/g, ' ');
+const formOf = (u: Unit): string => { let f = formCache.get(u); if (f === undefined) { f = searchFormOf(flat(u.text)); formCache.set(u, f); } return f; };
 
-/** Search one book's units. Excerpts are cut at word boundaries, about eight words each side. */
-export function searchUnits(units: Unit[], query: string, o: Options, limit = 200): { hits: Hit[]; total: number } {
-  const prep = (s: string) => (o.exact ? { text: s, map: Int32Array.from({ length: s.length + 1 }, (_, i) => i) } : normalizeForSearch(s));
-  const terms = o.mode === 'phrase' ? [prep(query.trim()).text.replace(/\s+/g, ' ')] : prep(query).text.split(/\s+/).filter(Boolean);
-  if (!terms.length || !terms[0]) return { hits: [], total: 0 };
+/** All words: the places of the rarest that have every other one within about two lines of it — a chapter that has them
+ *  all, but nowhere near each other, is one result, at the rarest. */
+const NEAR = 300;
+function together(per: [number, number][][]): [number, number][] {
+  const rare = per.reduce((a, b) => (b.length < a.length ? b : a));
+  const has = (at: [number, number][], i: number) => { let lo = 0, hi = at.length; while (lo < hi) { const m = (lo + hi) >> 1; if (at[m][0] < i - NEAR) lo = m + 1; else hi = m; } return lo < at.length && at[lo][0] <= i + NEAR; };
+  const near = rare.filter(([i]) => per.every((p) => p === rare || has(p, i)));
+  return near.length ? near : rare.slice(0, 1);
+}
+
+/** Search one book's units, one way (src/textmatch.ts waysOf). Excerpts are cut at word boundaries, about eight words
+ *  each side. */
+export function searchUnits(units: Unit[], query: string, o: Options, way: Way = 'plain', limit = 200): { hits: Hit[]; total: number } {
+  const terms = compile(query, { exact: o.exact, wholeWord: o.wholeWord, way }, o.mode !== 'phrase');
   const hits: Hit[] = []; let total = 0;
+  if (!terms.length) return { hits, total };
+  const written = terms[0].raw;
   units.forEach((u, ui) => {
-    let text: string;
-    if (o.exact) text = rawOf(u);
-    else { const c = formCache.get(u); if (c !== undefined) text = c; else { text = searchFormOf(rawOf(u)); formCache.set(u, text); } }
-    let norm: { text: string; map: Int32Array } | null = null, raw = '';
-    const found = (term: string) => {
-      const at: number[] = [];
-      for (let i = text.indexOf(term); i >= 0; i = text.indexOf(term, i + Math.max(1, term.length))) {
-        if (o.wholeWord && ((i > 0 && WORD.test(text[i - 1])) || (i + term.length < text.length && WORD.test(text[i + term.length])))) continue;
-        at.push(i);
-      }
-      return at;
-    };
-    const per = terms.map((term) => ({ term, at: found(term) }));
+    const text = written ? flat(u.text) : formOf(u);
+    const per = terms.map((term) => { const at: [number, number][] = []; for (let m = term.next(text, 0); m; m = term.next(text, m[0] + m[1])) at.push(m); return at; });
     // All words: each must be on the page (or in the chapter); any word: one is enough.
-    if (o.mode === 'all' && per.some((p) => !p.at.length)) return;
-    const places = per.flatMap((p) => p.at.map((i) => ({ i, len: p.term.length }))).sort((a, b) => a.i - b.i);
-    let nth = 0;
-    for (const { i, len } of places) {
-      total++;
-      if (hits.length >= limit) continue;
-      if (!norm) { raw = rawOf(u); norm = prep(raw); }
-      const s = norm.map[i], e = norm.map[Math.min(norm.map.length - 1, i + len)];
-      const clean = (x: string) => x.replace(/ـ/g, '').replace(/[-]/g, '').replace(/\s+/g, ' ');
+    if (o.mode === 'all' && per.some((at) => !at.length)) return;
+    const places = per.length === 1 ? per[0] : o.mode === 'all' ? together(per) : per.flat().sort((a, b) => a[0] - b[0]);
+    total += places.length;
+    let raw = '', map: Int32Array | null = null;
+    for (const [i, len] of places.slice(0, Math.max(0, limit - hits.length))) {
+      if (!raw) { raw = flat(u.text); if (!written) map = normalizeForSearch(raw).map; }
+      const s = map ? map[i] : i, e = map ? map[Math.min(map.length - 1, i + len)] : i + len;
+      const clean = (x: string) => x.replace(/ـ/g, '').replace(/[\ue000-\uf8ff]/g, '').replace(/\s+/g, ' ');
       const near = wordsAround(raw.slice(0, s), raw.slice(e), 70);
-      hits.push({ unit: ui, label: u.label, nth: nth++, match: clean(raw.slice(s, e)), before: clean(near.before), after: clean(near.after) });
+      let page: string | undefined; for (const [from, name] of u.pages ?? []) { if (from > s) break; page = name; }
+      hits.push({ unit: ui, label: u.label, page, at: s / raw.length, match: clean(raw.slice(s, e)), before: clean(near.before), after: clean(near.after) });
     }
   });
   return { hits, total };
 }
+/** Pages that are pictures: too few letters on them, for the pages there are, to be a book's text (a scan's cover page and
+ *  its stamps are what there is). */
+export const scanned = (book: Book, units: Unit[]): boolean => book.format === 'pdf' && units.reduce((n, u) => n + (u.text.match(/\p{L}/gu)?.length ?? 0), 0) < 20 * units.length;
 
 /** Where the reader should go when a result is opened (read once by the reader as the book opens). */
-export type Jump = { id: string; q: string; unit: number; nth: number; pdf: boolean };
+export type Jump = Place & { id: string; q: string; unit: number };
 export function setJump(j: Jump): void { try { sessionStorage.setItem('kr.searchJump', JSON.stringify(j)); } catch { /* private mode */ } }
 export function takeJump(id: string): Jump | null {
   try { const raw = sessionStorage.getItem('kr.searchJump'); if (!raw) return null; const j = JSON.parse(raw) as Jump; if (j.id !== id) return null; sessionStorage.removeItem('kr.searchJump'); return j; } catch { return null; }
@@ -182,10 +224,10 @@ export function takeReturn(): Return | null {
 
 /** A PDF's page texts kept from an earlier reading (by this search or the reader's own), or null. */
 export async function storedPages(book: Book): Promise<string[] | null> {
-  const m = memo.get(book.id); if (m) return m.map((u) => u.text);
+  const m = inMemory(book); if (m) return m.map((u) => u.text);
   const stored = await db.getText(book.id).catch(() => null);
   if (!stored || stored.key !== keyOf(book)) return null;
-  memo.set(book.id, stored.units);
+  remember(book, stored.units);
   return stored.units.map((u) => u.text);
 }
 /** The page texts of a PDF read so far by the reader, not yet all (page n at n − 1; null: none kept). Kept apart from
@@ -201,7 +243,7 @@ export async function partialPages(book: Book): Promise<(string | null)[] | null
 /** Keep the page texts read so far (the reader's reading in idle moments goes on from them next time) — never over the
  *  whole text, kept meanwhile by a search. */
 export async function storePartialPages(book: Book, texts: (string | null)[]): Promise<void> {
-  if (memo.has(book.id)) return;
+  if (inMemory(book)) return;
   const now = await db.getText(book.id).catch(() => null);
   if (now && now.key === keyOf(book)) return;
   const units = texts.flatMap((text, i) => (typeof text === 'string' ? [{ label: String(i + 1), text }] : []));
@@ -218,8 +260,8 @@ export async function storeHeadings(book: Book, toc: TocItem[]): Promise<void> {
 }
 /** Keep a PDF's page texts once the reader has read them all (its search across books is then quick too). */
 export async function storePages(book: Book, texts: string[]): Promise<void> {
-  if (memo.has(book.id)) return;
+  if (inMemory(book)) return;
   const units = texts.map((text, i) => ({ label: String(i + 1), text }));
-  memo.set(book.id, units);
+  remember(book, units);
   await db.putText(book.id, { key: keyOf(book), units }).catch(() => undefined);
 }

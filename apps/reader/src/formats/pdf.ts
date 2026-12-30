@@ -6,6 +6,7 @@ import { buildTextLayer } from '../pdflayer';
 import { onLetters, wordRect } from '../pdfwords';
 import type { BookMeta, TocItem } from './types';
 import { titleFromFileName, normalizeForSearch, wordsAround } from './types';
+import { compile, eachWay, flat, locate, type Place, type Term } from '../textmatch';
 import { h, askPassword } from '../ui/dom';
 import { t } from '../i18n';
 
@@ -67,7 +68,7 @@ export async function pdfMeta(file: Blob, fileName: string): Promise<BookMeta> {
   }
 }
 
-export interface PdfSearchHit { page: number; excerpt: string; term: string; before: string; after: string }
+export interface PdfSearchHit extends Place { page: number; excerpt: string }
 
 export interface PdfViewerOptions {
   container: HTMLElement;
@@ -1454,10 +1455,13 @@ export class PdfViewer {
   }
 
   /** Search every page; reports progress; returns hits with excerpts. */
-  async search(query: string, onProgress?: (done: number, total: number) => void, signal?: { cancelled: boolean }, onHits?: (hits: PdfSearchHit[]) => void): Promise<PdfSearchHit[]> {
+  search(query: string, onProgress?: (done: number, total: number) => void, signal?: { cancelled: boolean }, onHits?: (hits: PdfSearchHit[]) => void): Promise<PdfSearchHit[]> {
+    return eachWay(query, (term) => { this.sought = { q: query.trim(), term }; return this.searchBy(term, onProgress, signal, onHits); }, () => !signal?.cancelled);
+  }
+  /** How the words of the last search were looked for: a page's marks are made the same way. */
+  private sought: { q: string; term: Term } | null = null;
+  private async searchBy(term: Term, onProgress?: (done: number, total: number) => void, signal?: { cancelled: boolean }, onHits?: (hits: PdfSearchHit[]) => void): Promise<PdfSearchHit[]> {
     const hits: PdfSearchHit[] = [];
-    const q = normalizeForSearch(query.trim()).text;
-    if (!q) return hits;
     let shown = 0, lastShow = performance.now();
     for (let n = 1; n <= this.total; n++) {
       if (signal?.cancelled) break;
@@ -1466,18 +1470,19 @@ export class PdfViewer {
       // (Lines run on: a phrase may continue on the next line. Private-use codes — ornaments a font draws — are
       // no text to show.) Each page is prepared for searching once, and kept for the next search.
       let prep = this.normCache.get(n);
-      if (!prep) { const text = (await this.pageText(n)).replace(/\s/g, ' ').replace(/[\uE000-\uF8FF]/g, ' '); prep = { text, norm: normalizeForSearch(text) }; this.normCache.set(n, prep); }
+      if (!prep) { const text = flat(await this.pageText(n)).replace(/[\uE000-\uF8FF]/g, ' '); prep = { text, norm: normalizeForSearch(text) }; this.normCache.set(n, prep); }
       const { text, norm } = prep;
-      let idx = norm.text.indexOf(q);
+      const where = (i: number) => (term.raw ? i : norm.map[Math.min(norm.map.length - 1, i)]);
+      let m = term.next(term.raw ? text : norm.text, 0);
       let count = 0;
-      while (idx >= 0 && count < 20) {
-        const start = norm.map[idx], end = norm.map[Math.min(norm.map.length - 1, idx + q.length)];
+      while (m && count < 20) {
+        const start = where(m[0]), end = where(m[0] + m[1]);
         const { before, after } = wordsAround(text.slice(0, start), text.slice(end));
         // (Shown without the tatweels that stretch the page's lines.)
         const k = (x: string) => x.replace(/\u0640/g, '');
-        hits.push({ page: n, excerpt: k(before + text.slice(start, end) + after), term: k(text.slice(start, end)), before: k(before), after: k(after) });
+        hits.push({ page: n, excerpt: k(before + text.slice(start, end) + after), match: k(text.slice(start, end)), before: k(before), after: k(after), at: start / text.length });
         count++;
-        idx = norm.text.indexOf(q, idx + q.length);
+        m = term.next(term.raw ? text : norm.text, m[0] + m[1]);
       }
       onProgress?.(n, this.total);
       // Results shown as they are found (every few tenths of a second), not only at the end.
@@ -1490,32 +1495,36 @@ export class PdfViewer {
 
   /** The search left: its words no longer marked on any page. */
   clearHits(): void { for (const p of this.pages) p?.querySelectorAll('.textLayer .highlight').forEach((e) => e.classList.remove('highlight')); }
-  /** Highlight matches on a page's text layer (after it rendered). */
-  async highlightOnPage(n: number, query: string): Promise<void> {
+  /** Go to page n and mark there, once its text layer is made, the words of `query` — looked for as the search did —, the
+   *  one at `place` in the middle of the screen; without a query, the words at `place` alone. False: they are not there. */
+  highlightOnPage(n: number, query: string, place?: Place): Promise<boolean> {
     this.goTo(n);
-    const q = normalizeForSearch(query).text;
-    const tryMark = (attempt: number) => {
-      const layer = this.pages[n - 1]?.querySelector('.textLayer');
-      // (A far page of a long book takes a while to draw its text: waited for up to ten seconds, and given up
-      // at once if the reader has gone to another page meanwhile.)
-      if (!layer || !layer.childElementCount) { if (attempt < 50 && !this.destroyed && Math.abs(this.current - n) <= 1) setTimeout(() => tryMark(attempt + 1), 200); return; }
-      layer.querySelectorAll('.highlight').forEach((e) => e.classList.remove('highlight'));
-      let first: Element | undefined;
-      // The words of the layer in reading order, joined: a match may run over several word boxes.
-      const spans = Array.from(layer.querySelectorAll<HTMLElement>('span'));
-      let joined = ''; const at: [number, number, HTMLElement][] = [];
-      for (const sp of spans) { const t = normalizeForSearch(sp.textContent ?? '').text.trim(); if (!t) continue; if (joined && !joined.endsWith(' ')) joined += ' '; at.push([joined.length, joined.length + t.length, sp]); joined += t; }
-      const qq = q.replace(/\s+/g, ' ').trim();
-      for (let i = qq ? joined.indexOf(qq) : -1; i >= 0; i = joined.indexOf(qq, i + qq.length)) {
-        for (const [a, b, sp] of at) if (b > i && a < i + qq.length) { sp.classList.add('highlight'); first ??= sp; }
-      }
-      if (!first) return;
-      // (By the word's letters: its element reaches over the blank round it, and that would be put in the middle.)
-      const r = wordRect(first), s = this.scroll.getBoundingClientRect();
-      this.scroll.scrollTop += (r.top + r.bottom - s.top - s.bottom) / 2;
-      if (r.left < s.left + 8 || r.right > s.right - 8) this.scroll.scrollLeft += (r.left + r.right - s.left - s.right) / 2;
-    };
-    tryMark(0);
+    const term = !query ? null : this.sought?.q === query.trim() ? this.sought.term : compile(query)[0] ?? null;
+    return new Promise((done) => {
+      const tryMark = (attempt: number) => {
+        const layer = this.pages[n - 1]?.querySelector('.textLayer');
+        // (A far page of a long book takes a while to draw its text: waited for up to ten seconds, and given up
+        // at once if the reader has gone to another page meanwhile.)
+        if (!layer || !layer.childElementCount) { if (attempt < 50 && !this.destroyed && Math.abs(this.current - n) <= 1) setTimeout(() => tryMark(attempt + 1), 200); else done(true); return; }
+        layer.querySelectorAll('.highlight').forEach((e) => e.classList.remove('highlight'));
+        // The words of the layer in reading order, joined as the page's text has them: a match may run over several word
+        // boxes, and a word broken at a line's end is one word.
+        let text = ''; const boxes: [number, number, HTMLElement][] = [];
+        for (const sp of layer.querySelectorAll<HTMLElement>('span')) { const x = flat(sp.textContent ?? '').replace(/[\uE000-\uF8FF]/g, ' ').trim(); if (!x) continue; if (text) text += ' '; boxes.push([text.length, text.length + x.length, sp]); text += x; }
+        const norm = normalizeForSearch(text), where = (i: number) => norm.map[Math.min(norm.map.length - 1, i)];
+        const mark = (from: number, to: number): HTMLElement | undefined => { const hit = boxes.filter(([a, b]) => b > from && a < to).map((x) => x[2]); hit.forEach((sp) => sp.classList.add('highlight')); return hit[0]; };
+        let first: HTMLElement | undefined;
+        const at = place && locate(norm.text, place); if (at) first = mark(where(at[0]), where(at[0] + at[1]));
+        if (term) for (let m = term.next(term.raw ? text : norm.text, 0); m; m = term.next(term.raw ? text : norm.text, m[0] + m[1])) { const sp = term.raw ? mark(m[0], m[0] + m[1]) : mark(where(m[0]), where(m[0] + m[1])); first ??= sp; }
+        if (!first) { done(false); return; }
+        // (By the word's letters: its element reaches over the blank round it, and that would be put in the middle.)
+        const r = wordRect(first), s = this.scroll.getBoundingClientRect();
+        this.scroll.scrollTop += (r.top + r.bottom - s.top - s.bottom) / 2;
+        if (r.left < s.left + 8 || r.right > s.right - 8) this.scroll.scrollLeft += (r.left + r.right - s.left - s.right) / 2;
+        done(true);
+      };
+      tryMark(0);
+    });
   }
 
   /** Render one page to a PNG blob at the given width (for saving / sharing). */

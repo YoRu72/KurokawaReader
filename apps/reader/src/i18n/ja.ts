@@ -1218,4 +1218,5 @@ export const ja: Partial<Strings> = {
   quoteText: '引用文', quoteReply: '下の一行（返事など）', quoteTranslator: '訳者', quoteMarks: '引用符', quoteLong: '長い文章のため、画像には初めの部分だけが入ります。', quoteLines: 'Enterキーで好きな位置に改行できます。',
   quoteAll: 'すべて', quoteLine: '下の一行', quoteNames: '名前', quoteOwnFont: '元のまま', quoteReading: '読書用フォント', quotePaidFont: '有料フォントなので、アプリには入っていません。ファイルを追加すると使えます。', quoteFontLacks: '「{name}」をマイフォントに追加しましたが、この引用の文字が入っていません。',
   fontMincho: '明朝体', fontGothic: 'ゴシック体',
+  searchPagesLeft: '{n}はまだ端末になく、検索していません', searchPlaceGone: '正確な位置が見つからなかったため、章またはページの先頭を表示しています。', scannedBook: '「{title}」（スキャン画像のため、検索できる文字がありません）',
 };

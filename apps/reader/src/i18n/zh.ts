@@ -1218,4 +1218,5 @@ export const zh: Partial<Strings> = {
   quoteText: '引文', quoteReply: '下面一行（如回应）', quoteTranslator: '译者', quoteMarks: '引号', quoteLong: '文字较长，图片里只有开头部分。', quoteLines: '按 Enter 键可在任意位置换行。',
   quoteAll: '全部', quoteLine: '下面一行', quoteNames: '署名', quoteOwnFont: '原样', quoteReading: '阅读字体', quotePaidFont: '付费字体，应用不附带。添加它的文件即可使用。', quoteFontLacks: '“{name}”已加入我的字体，但没有这段引文的文字。',
   fontMincho: '宋体', fontGothic: '黑体',
+  searchPagesLeft: '尚未下载，未搜索：{n}', searchPlaceGone: '没有找到确切位置，已打开所在章节或页面的开头。', scannedBook: '《{title}》（扫描页面，没有可搜索的文字）',
 };

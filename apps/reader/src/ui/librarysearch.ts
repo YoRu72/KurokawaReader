@@ -3,14 +3,15 @@
 // or as the in-book search does — harakat and letter variants aside), and the results grouped by book, each
 // opening the book at its place.
 import { h, icon, openSheet, toast, type IconName } from './dom';
-import { t, localDigits, getLang, arCount } from '../i18n';
+import { t, localDigits, getLang, arCount, countPages, formatLabel } from '../i18n';
 import { navigate } from '../router';
 import type { Book, Folder } from '../db';
 import { coverUrl } from '../library';
 import { searchFormOf } from '../formats/types';
 import { namesSearchForm } from '../booktitles';
 import { tagLabel, tagIcon } from './tags';
-import { searchable, unitsOf, searchUnits, setJump, setReturn, type Mode, type Options, type BookResult, type Return } from '../booksearch';
+import { tooShort, waysOf } from '../textmatch';
+import { searchable, unitsOf, searchUnits, scanned, setJump, setReturn, type Mode, type Options, type BookResult, type Return } from '../booksearch';
 
 type Scope = { kind: 'all' } | { kind: 'folder'; id: string } | { kind: 'picked'; ids: Set<string>; leaveOut: boolean };
 const KEY = 'kr.libsearch';
@@ -84,7 +85,7 @@ export function librarySearchSheet(books: Book[], folders: Folder[], activeFolde
   const fmtRow = h('div', { class: 'chip-row wrap' });
   const drawFormats = () => {
     const present = [...new Set(pool.map((b) => b.format))];
-    fmtRow.replaceChildren(...present.map((f) => triChip(formats.get(f), h('span', { dir: 'auto' }, `${FORMAT_LABEL[f] ?? f.toUpperCase()} · ${localDigits(pool.filter((b) => b.format === f).length)}`), () => { cycle(formats, f); persist(); drawFormats(); })));
+    fmtRow.replaceChildren(...present.map((f) => triChip(formats.get(f), h('span', { dir: 'auto' }, `${FORMAT_LABEL[f] ?? formatLabel(f)} · ${localDigits(pool.filter((b) => b.format === f).length)}`), () => { cycle(formats, f); persist(); drawFormats(); })));
   };
   const allTags = [...new Set(pool.flatMap((b) => b.tags ?? []))].sort();
   const tagRow = h('div', { class: 'chip-row wrap' });
@@ -104,7 +105,7 @@ export function librarySearchSheet(books: Book[], folders: Folder[], activeFolde
       const qw = searchFormOf(filter.value.trim()).split(/\s+/).filter(Boolean);
       list.replaceChildren(...pool.filter((b) => { if (!qw.length) return true; const k = namesSearchForm(b); return qw.every((w) => k.includes(w)); }).map((b) => h('label', { class: 'dest-row' },
         h('input', { type: 'checkbox', checked: chosen.has(b.id), onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) chosen.add(b.id); else chosen.delete(b.id); } }),
-        h('span', { class: 'name' }, h('bdi', null, b.title), h('small', null, ` · ${FORMAT_LABEL[b.format] ?? b.format}`)))));
+        h('span', { class: 'name' }, h('bdi', null, b.title), h('small', null, ` · ${FORMAT_LABEL[b.format] ?? formatLabel(b.format)}`)))));
     };
     filter.addEventListener('input', draw); draw();
     p.body.append(how, filter, list);
@@ -146,32 +147,44 @@ export function librarySearchSheet(books: Book[], folders: Folder[], activeFolde
 
   async function run() {
     const q = input.value.trim();
-    if (q.length < 2) { status.textContent = t('searchTooShort'); return; }
     token.cancelled = true; token = { cancelled: false }; const my = token;
+    // (What an earlier search found is not left standing under words it was not found by.)
+    if (tooShort(q)) { status.textContent = t('searchTooShort'); status.title = ''; results.replaceChildren(); return; }
     st.recent = [q, ...st.recent.filter((x) => x !== q)].slice(0, 12); save(st); drawRecent();
     const list = targets();
     const opts: Options = { mode: st.mode, wholeWord: st.wholeWord, exact: st.exact };
     results.replaceChildren(); go.hidden = true; if (!back || q !== back.q) shownOf.clear(); stop.hidden = false; bar.hidden = false;
     const fill = bar.firstElementChild as HTMLElement;
-    let found = 0, inBooks = 0; const skipped: string[] = []; let breath = performance.now();
-    for (let i = 0; i < list.length && !my.cancelled; i++) {
-      // (The page gets a frame now and then even through a run of books with nothing in them.)
-      if (performance.now() - breath > 40) { await new Promise((res) => setTimeout(res, 0)); breath = performance.now(); if (my.cancelled) break; }
-      const b = list[i];
-      status.textContent = t('searchingBook', { n: localDigits(i + 1), total: localDigits(list.length), title: b.title });
-      fill.style.width = `${(i / list.length) * 100}%`;
-      const units = await unitsOf(b, (n, total) => { if (!my.cancelled) { status.textContent = t('readingBookPages', { title: b.title, n: localDigits(n), total: localDigits(total) }); fill.style.width = `${((i + n / total) / list.length) * 100}%`; } });
-      if (my.cancelled) break;
-      if (typeof units === 'string') { skipped.push(units === 'protected' ? t('protectedBook', { title: b.title }) : b.title); continue; }
-      const r = searchUnits(units, q, opts);
-      if (!r.total) continue;
-      found += r.total; inBooks++;
-      results.append(group({ book: b, hits: r.hits, total: r.total }, q));
-      await new Promise((res) => setTimeout(res, 0));
+    let found = 0, inBooks = 0, away = 0; const skipped = new Map<string, string>(), scans = new Map<string, string>(); let breath = performance.now();
+    // (Every book is looked through one way before the next way is tried: «ماء» as written, and loosely only when no book
+    // has it so.)
+    for (const way of waysOf(q, opts.exact)) {
+      away = 0;
+      for (let i = 0; i < list.length && !my.cancelled; i++) {
+        // (The page gets a frame now and then even through a run of books with nothing in them.)
+        if (performance.now() - breath > 40) { await new Promise((res) => setTimeout(res, 0)); breath = performance.now(); if (my.cancelled) break; }
+        const b = list[i]; if (skipped.has(b.id)) continue;
+        status.textContent = t('searchingBook', { n: localDigits(i + 1), total: localDigits(list.length), title: b.title });
+        fill.style.width = `${(i / list.length) * 100}%`;
+        const units = await unitsOf(b, (n, total) => { if (!my.cancelled) { status.textContent = t('readingBookPages', { title: b.title, n: localDigits(n), total: localDigits(total) }); fill.style.width = `${((i + n / total) / list.length) * 100}%`; } });
+        if (my.cancelled) break;
+        if (typeof units === 'string') { skipped.set(b.id, units === 'protected' ? t('protectedBook', { title: b.title }) : b.title); continue; }
+        for (const u of units) away += u.away ?? 0;
+        const r = searchUnits(units, q, opts, way);
+        if (!r.total) { if (scanned(b, units)) scans.set(b.id, t('scannedBook', { title: b.title })); continue; }
+        scans.delete(b.id);
+        found += r.total; inBooks++;
+        results.append(group({ book: b, hits: r.hits, total: r.total }, q));
+        await new Promise((res) => setTimeout(res, 0));
+      }
+      if (found || my.cancelled) break;
     }
     fill.style.width = '100%'; go.hidden = false; stop.hidden = true; setTimeout(() => { bar.hidden = true; }, 400);
-    status.textContent = (my.cancelled ? `${t('cancelled')} · ` : '') + (found ? foundText(found, inBooks) : t('noResults')) + (skipped.length ? ` · ${skippedText(skipped.length)}` : '');
-    if (skipped.length) status.title = skipped.join('\n');
+    scans.forEach((why, id) => skipped.set(id, why));
+    // («No results» only of books that were searched: a scan has no text to say it of.)
+    status.textContent = [my.cancelled ? t('cancelled') : '', found ? foundText(found, inBooks) : skipped.size && skipped.size === list.length ? '' : t('noResults'),
+      skipped.size ? skippedText(skipped.size) : '', away ? t('searchPagesLeft', { n: countPages(away) }) : ''].filter(Boolean).join(' · ');
+    status.title = [...skipped.values()].join('\n');
   }
 
   /** One book's results: its cover, title and count, then its hits (more on request). */
@@ -183,11 +196,11 @@ export function librarySearchSheet(books: Book[], folders: Folder[], activeFolde
     const drawMore = () => {
       for (const hit of r.hits.slice(shown, shown + (shown ? 40 : SHOW))) {
         list.append(h('li', null, h('button', { type: 'button', class: 'ls-hit', onclick: () => {
-          setJump({ id: r.book.id, q, unit: hit.unit, nth: hit.nth, pdf: r.book.format === 'pdf' });
+          setJump({ id: r.book.id, q, unit: hit.unit, at: hit.at, match: hit.match, before: hit.before, after: hit.after });
           setReturn({ q, scope: scope.kind === 'picked' ? { kind: 'picked', ids: [...scope.ids], leaveOut: scope.leaveOut } : scope, scroll: sh.body.scrollTop, shown: Object.fromEntries(shownOf) });
           sh.close(); navigate(`/read/${r.book.id}`);
         } },
-          h('span', { class: 'ls-where' }, r.book.format === 'pdf' ? t('pageN', { n: localDigits(hit.label) }) : h('bdi', null, hit.label)),
+          h('span', { class: 'ls-where' }, r.book.format === 'pdf' ? t('pageN', { n: localDigits(hit.label) }) : [h('bdi', null, hit.label), hit.page ? ` · ${hit.page.includes('/') ? localDigits(hit.page) : t('pageN', { n: localDigits(hit.page) })}` : '']),
           h('span', { class: 'ls-ctx', dir: 'auto' }, hit.before, h('mark', null, hit.match), hit.after))));
       }
       shown = Math.min(r.hits.length, shown + (shown ? 40 : SHOW));
@@ -201,7 +214,7 @@ export function librarySearchSheet(books: Book[], folders: Folder[], activeFolde
     while (shown < Math.min(want, r.hits.length)) drawMore();
     const head = h('summary', { class: 'ls-book' },
       cover ? h('img', { class: 'ls-cover', src: cover, alt: '' }) : h('span', { class: 'ls-cover blank' }, icon('books')),
-      h('span', { class: 'ls-title' }, h('b', { dir: 'auto' }, r.book.title), h('small', null, `${FORMAT_LABEL[r.book.format] ?? r.book.format}${r.book.author ? ' · ' : ''}`, r.book.author ? h('bdi', null, r.book.author) : '')),
+      h('span', { class: 'ls-title' }, h('b', { dir: 'auto' }, r.book.title), h('small', null, `${FORMAT_LABEL[r.book.format] ?? formatLabel(r.book.format)}${r.book.author ? ' · ' : ''}`, r.book.author ? h('bdi', null, r.book.author) : '')),
       h('span', { class: 'ls-count' }, localDigits(r.total > r.hits.length ? `${r.hits.length}+` : String(r.total))));
     const el = h('details', { class: 'ls-group', open: true }, head, list, more);
     return el;
