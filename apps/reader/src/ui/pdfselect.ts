@@ -4,7 +4,7 @@
 import type { PdfViewer } from '../formats/pdf';
 import { pickedLines, wordRect } from '../pdfwords';
 
-type Spot = { page: number; word: number; at: number };
+type Spot = { page: number; text: string; x: number; y: number; at: number };
 const SVG = 'http://www.w3.org/2000/svg';
 
 export function attachPdfSelection(viewer: PdfViewer): () => void {
@@ -28,16 +28,24 @@ export function attachPdfSelection(viewer: PdfViewer): () => void {
   // Where the selection's two ends are, as words of pages: a page's text layer is made again when the zoom changes, and the
   // selection went with the old one.
   const spot = (node: Node | null, at: number): Spot | null => {
-    const word = (node?.nodeType === 3 ? node.parentElement : null); const layer = word?.parentElement; const page = word?.closest<HTMLElement>('.pdf-page');
-    return word && page && layer?.classList.contains('textLayer') ? { page: Number(page.dataset.page), word: Array.prototype.indexOf.call(layer.children, word), at } : null;
+    const word = (node?.nodeType === 3 ? node.parentElement : null), page = word?.closest<HTMLElement>('.pdf-page');
+    return word && page && word.parentElement?.classList.contains('textLayer') ? { page: Number(page.dataset.page), text: word.textContent!.trim(), x: parseFloat(word.style.left), y: parseFloat(word.style.top), at } : null;
   };
-  const find = (s: Spot): Text | null => (viewer.pageElement(s.page)?.querySelector('.textLayer')?.children[s.word]?.firstChild as Text | null) ?? null;
-  let kept: { ends: [Spot, Spot]; layers: Element[]; lost: boolean } | null = null;
-  const lost = () => !!kept && (kept.lost ||= kept.layers.some((l) => !l.isConnected));
+  // (By its place on the page, in hundredths of it: on a few pages the words are read in another order at another zoom.)
+  const find = (s: Spot): Text | null => {
+    let found: Node | null = null, near = Infinity;
+    for (const word of (viewer.pageElement(s.page)?.querySelector('.textLayer')?.children ?? []) as HTMLCollectionOf<HTMLElement>) {
+      if (word.textContent!.trim() !== s.text) continue;
+      const far = Math.hypot(parseFloat(word.style.left) - s.x, parseFloat(word.style.top) - s.y); if (far < near) { near = far; found = word.firstChild; }
+    }
+    return found as Text | null;
+  };
+  let kept: { ends: [Spot, Spot]; nodes: Node[]; lost: boolean } | null = null;
+  const lost = () => !!kept && (kept.lost ||= kept.nodes.some((n) => !n.isConnected));
   const putBack = () => {
     if (!kept || !lost()) return;
     const [a, b] = kept.ends.map(find); if (!a || !b) { kept = null; clear(); return; }
-    kept.lost = false; document.getSelection()?.setBaseAndExtent(a, Math.min(kept.ends[0].at, a.length), b, Math.min(kept.ends[1].at, b.length));
+    kept.lost = false; kept.nodes = [a, b]; document.getSelection()?.setBaseAndExtent(a, Math.min(kept.ends[0].at, a.length), b, Math.min(kept.ends[1].at, b.length));
   };
   viewer.onText = putBack;
   viewer.keepsText = (n) => !!kept && (n - kept.ends[0].page) * (n - kept.ends[1].page) <= 0;
@@ -49,7 +57,7 @@ export function attachPdfSelection(viewer: PdfViewer): () => void {
     const sel = document.getSelection(), range = sel?.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null;
     if (!sel || !range || !scroll.contains(range.commonAncestorContainer)) { kept = null; clear(); return; }
     const a = spot(sel.anchorNode, sel.anchorOffset), b = spot(sel.focusNode, sel.focusOffset);
-    kept = a && b ? { ends: [a, b], layers: [sel.anchorNode!, sel.focusNode!].map((n) => n.parentElement!.parentElement!), lost: false } : null;
+    kept = a && b ? { ends: [a, b], nodes: [sel.anchorNode!, sel.focusNode!], lost: false } : null;
     paint(range);
   };
   const onChange = () => { if (!raf) raf = requestAnimationFrame(read); };
