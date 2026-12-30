@@ -131,7 +131,7 @@ async function nodePart() {
   }
   // onOpenFile / onOpenUrl (R2): what the shell keeps is taken at once (kr_open_take, kind file / url) and again on
   // each kr:openPending event; each file's bytes read by path (kr_read_file) and handed over as main.cjs's
-  // kr:open-file payload, { name, data: ArrayBuffer }; links as their text; a take that fails is quiet; each noted in
+  // kr:open-file payload, { name, data: ArrayBuffer }, with its path; links as their text; a take that fails is quiet; each noted in
   // __KR_OPEN_LOG__. Without the event API, the first take alone.
   {
     const queue = { file: [{ name: 'a ✓.epub', path: '/x/a ✓.epub' }], url: ['kurokawareader://open?to=%2F'] }; const sent3 = []; const listeners = [];
@@ -150,11 +150,12 @@ async function nodePart() {
     assert.deepEqual(links, ['kurokawareader://open?to=%2F']);
     assert.deepEqual(sent3.filter((c) => c.cmd === 'kr_open_take').map((c) => c.args.kind).sort(), ['file', 'url']);
     assert.deepEqual(sent3.find((c) => c.cmd === 'kr_read_file').args, { p: '/x/a ✓.epub' });
-    // (A second launch's file: the event → taken again; a file that cannot be read is noted, not handed over.)
+    // (A second launch's file: the event → taken again; a file that cannot be read is noted, and handed over with why, for the page to say; `more` when others follow.)
     queue.file = [{ name: 'b.pdf', path: '/x/b.pdf' }, { name: 'bad.pdf', path: '/x/bad.pdf' }];
     listeners.forEach((l) => l[1]({ event: 'kr:openPending', payload: {} }));
     await settle();
-    assert.deepEqual(files.map((f) => f.name), ['a ✓.epub', 'b.pdf']);
+    assert.deepEqual(files.map((f) => f.name), ['a ✓.epub', 'b.pdf', 'bad.pdf']);
+    assert.deepEqual(JSON.parse(JSON.stringify(files.map((f) => [f.path, !!f.more, f.error ?? null]))), [['/x/a ✓.epub', false, null], ['/x/b.pdf', true, null], ['/x/bad.pdf', false, 'ENOENT']]); assert.equal(files[2].data, undefined);
     const byText = (l) => l.map((x) => JSON.stringify(x)).sort();
     assert.deepEqual(byText(JSON.parse(JSON.stringify(ow.__KR_OPEN_LOG__))), byText([{ kind: 'file', name: 'a ✓.epub', size: 3 }, { kind: 'url', url: 'kurokawareader://open?to=%2F' }, { kind: 'file', name: 'b.pdf', size: 3 }, { kind: 'file', name: 'bad.pdf', error: 'ENOENT' }]));
     // (No shell: quiet.)
