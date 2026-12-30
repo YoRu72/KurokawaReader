@@ -166,7 +166,8 @@ async function handleUrl(url: string, kept?: Kept | Promise<Kept | undefined>): 
     toast(openFailed(err), 'error', 5000);
   } finally {
     // (Not a book after all — fonts, a backup, a question asked —, or it failed: nothing waits for a book.)
-    if (booksOpened === before) hideOpening();
+    // (The same file may then be opened again; a moment later, past a second report of this one.)
+    if (booksOpened === before) { hideOpening(); setTimeout(() => { if (opening === url) opening = null; }, 700); }
   }
   return booksOpened !== before;
 }
