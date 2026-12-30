@@ -225,6 +225,8 @@ async function applyRemote(remote: SyncState): Promise<number> {
 /** Two entries of one book merged (what is written to the sync file). */
 function mergeEntry(l: BookState, r: BookState, deleted: Record<string, number>): BookState {
   const uniq = <T extends { id: string }>(a: T[], b: T[]) => { const seen = new Set<string>(); return [...a, ...b].filter((x) => x && !deleted[x.id] && !seen.has(x.id) && seen.add(x.id)); };
+  // (A highlight on both sides: with the note written, or cleared, later.)
+  const noted = <T extends { id: string; note?: string; noteAt?: number }>(a: T[], b: T[]) => { const of = new Map(b.map((x) => [x?.id, x])); return uniq(a, b).map((x) => { const y = of.get(x.id); return y && (y.noteAt ?? 0) > (x.noteAt ?? 0) ? { ...x, note: y.note, noteAt: y.noteAt } : x; }); };
   const tags = (l.tagsAt ?? 0) >= (r.tagsAt ?? 0) ? l : r;
   const lf = l.folderAt ?? 0, rf = r.folderAt ?? 0;
   const folder = lf > rf ? { folderName: l.folderName, folderAt: l.folderAt } : rf > lf ? { folderName: r.folderName, folderAt: r.folderAt } : { folderName: l.folderName ?? r.folderName, folderAt: l.folderAt ?? r.folderAt };
@@ -237,8 +239,8 @@ function mergeEntry(l: BookState, r: BookState, deleted: Record<string, number>)
     title: (l.namesAt ?? 0) >= (r.namesAt ?? 0) ? l.title : r.title,
     ...((l.namesAt ?? 0) >= (r.namesAt ?? 0) ? (l.namesAt ? { titles: l.titles, origTitle: l.origTitle, author: l.author, origAuthor: l.origAuthor, namesAt: l.namesAt } : {}) : { titles: r.titles, origTitle: r.origTitle, author: r.author, origAuthor: r.origAuthor, namesAt: r.namesAt }),
     lastOpenedAt: Math.max(l.lastOpenedAt ?? 0, r.lastOpenedAt ?? 0) || undefined,
-    bookmarks: uniq(l.bookmarks ?? [], r.bookmarks ?? []), highlights: uniq(l.highlights ?? [], r.highlights ?? []), pins: uniq(l.pins ?? [], r.pins ?? []), ink: uniq(l.ink ?? [], r.ink ?? []),
-    pdfHighlights: uniq(l.pdfHighlights ?? [], r.pdfHighlights ?? []),
+    bookmarks: uniq(l.bookmarks ?? [], r.bookmarks ?? []), highlights: noted(l.highlights ?? [], r.highlights ?? []), pins: uniq(l.pins ?? [], r.pins ?? []), ink: uniq(l.ink ?? [], r.ink ?? []),
+    pdfHighlights: noted(l.pdfHighlights ?? [], r.pdfHighlights ?? []),
     ...folder,
     tags: tags.tags ?? [], tagsAt: tags.tagsAt,
     stats, statsBase: maxPart(l.statsBase, r.statsBase), statsBy,
