@@ -1,0 +1,157 @@
+// Quote pictures: the words made ready — quotation marks as their language writes them, the lines under them —, set, and
+// printed on the old page (paper.ts). The browser itself breaks the lines, in a box out of sight: it knows how in every script.
+import { isRtlText } from '../i18n';
+import { ensureFont } from '../slim';
+import { canvas, page } from './paper';
+
+/** The picture's width, in px: wide enough to print, light enough for a phone. It is as tall as a book's page. */
+export const WIDE = 1440;
+const TALL = 1.414;
+/** The words' room: from the sides in thousandths of the width (`u`), from the top and the foot in shares of the height; where
+ *  their middle stands; and the width a short quote is kept to. */
+const ROOM = { side: 172, ends: 0.13, middle: 0.48, short: 520 };
+const INK = '#0a0b0c';
+/** How a part of the words is set: its size in `u` at the largest, its lines' distance in sizes; for Latin letters only,
+ *  slanted, in small capitals, `spacing` apart (in sizes), and `swash`: the first capital with a flourish. */
+interface Face { latin: string; arabic: string; size: number; leading: number; italic?: boolean; caps?: boolean; spacing?: number; swash?: boolean }
+const QUOTE: Face = { latin: "'EB Garamond'", arabic: "'Uthman TN1'", italic: true, size: 38.5, leading: 1.27, swash: true };
+const REPLY: Face = { latin: "'TeX Gyre Termes'", arabic: "'Noto Naskh Arabic'", size: 33, leading: 1.36 };
+const CREDIT: Face = { latin: "'EB Garamond'", arabic: "'Uthman TN1'", italic: true, size: 34, leading: 1.18, caps: true, spacing: 0.012 };
+
+/** `app`: the app's name, a last line under the others, for a reader who asked for it on pictures of text. */
+export interface Quote { text: string; reply: string; title: string; author: string; translator: string; marks: boolean; lang?: string; app?: string }
+type Script = 'arabic' | 'cjk' | 'latin';
+interface Words { quote: string[]; mark: string; reply: string; credits: string[]; rtl: boolean; script: Script; lang: string }
+
+const OPEN = '“"«„‟「『〝‹‘', CLOSE = '”"»“‟」』〟›’';
+const MARKS: Record<string, [string, string]> = { ar: ['«', '»'], fa: ['«', '»'], ja: ['「', '」'], fr: ['«\u00a0', '\u00a0»'], ru: ['«', '»'], de: ['„', '“'], es: ['«', '»'], it: ['«', '»'] };
+/** The words before the names, in the quote's own language (the picture is read by those who read the quote, whatever the app's). */
+const BY: Record<string, [author: string, translation: string]> = { en: ['Author', 'Translation'], ar: ['المؤلف', 'الترجمة'], ja: ['著者', '翻訳'], zh: ['作者', '翻译'], ko: ['지은이', '옮긴이'] };
+
+const scriptOf = (s: string): Script => (isRtlText(s) ? 'arabic' : (s.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g)?.length ?? 0) > s.length * 0.2 ? 'cjk' : 'latin');
+/** The quote's language: the book's when its letters are that language's, else told by the letters. */
+function langOf(text: string, book?: string): string {
+  const b = book?.toLowerCase().split(/[-_]/)[0] ?? '', script = scriptOf(text);
+  if (script === 'arabic') return /^(ar|fa|ur|he|ckb|ps|ug|yi)$/.test(b) ? b : /[\u0590-\u05ff]/.test(text) ? 'he' : 'ar';
+  if (script === 'cjk') return /[\u3040-\u30ff]/.test(text) ? 'ja' : /[\uac00-\ud7af]/.test(text) ? 'ko' : b === 'ja' ? 'ja' : 'zh';
+  return b && !/^(ar|fa|ur|he|ckb|ps|ug|yi|ja|zh|ko|und)$/.test(b) ? b : 'en';
+}
+/** The words picked, cut into the quote and the line under it: a last line that begins with a dash is a reply. */
+export function splitReply(picked: string): { text: string; reply: string } {
+  const ps = picked.replace(/\r/g, '').split(/\n+/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const last = ps.length > 1 && /^[—–―‒-]\s?\S/.test(ps[ps.length - 1]) ? ps.pop()! : '';
+  return { text: ps.join('\n'), reply: last };
+}
+function wordsOf(q: Quote): Words {
+  const lang = langOf(q.text || q.title, q.lang), script = scriptOf(q.text || q.title);
+  const quote = q.text.split(/\n+/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean); let mark = '';
+  if (quote.length) {
+    // (Words that already carry their marks keep them — those round the whole of them are set anew —; none are put round
+    // words that begin or end with one of their own.)
+    const all = quote.join('\n'); const a = OPEN.includes(all[0]), z = CLOSE.includes(all[all.length - 1]) && all.length > 1; const inner = all.slice(1, -1);
+    const round = a && z && ![...OPEN + CLOSE].some((c) => c !== '’' && c !== '‘' && inner.includes(c));
+    if (round) { quote[0] = quote[0].slice(1).trimStart(); const l = quote.length - 1; quote[l] = quote[l].slice(0, -1).trimEnd(); }
+    if (q.marks && (round || (!a && !z))) { const [o, c] = MARKS[lang] ?? (script === 'arabic' ? MARKS.ar : ['“', '”']); mark = o; quote[0] = o + quote[0]; quote[quote.length - 1] += c; }
+    else if (a && !round) mark = all[0];
+  }
+  const r = q.reply.trim(); const by = BY[lang] ?? (script === 'arabic' ? BY.ar : BY.en), colon = lang === 'ja' || lang === 'zh' ? '：' : ': ';
+  // (A name that says what it is — «Speaker: Orsted» — is left as it is written.)
+  const line = (k: number, v: string) => { const x = v.trim(); return !x ? '' : /[:：]/.test(x) ? x : by[k] + colon + x; };
+  return { quote, mark, reply: !r || /^[—–―‒-]/.test(r) ? r.replace(/^[–―‒-]/, '—') : script === 'latin' ? `—${r}` : script === 'cjk' ? `――${r}` : `— ${r}`, credits: [q.title.trim(), line(0, q.author), line(1, q.translator), q.app ?? ''].filter(Boolean), rtl: script === 'arabic', script, lang };
+}
+
+/** The serif faces systems carry for each of the three: the quote's own language first (one sign is not drawn alike in all). */
+const SERIF: Record<string, string> = { ja: "'Noto Serif CJK JP', 'Noto Serif JP', 'Hiragino Mincho ProN', 'Yu Mincho'", zh: "'Noto Serif CJK SC', 'Noto Serif SC', 'Songti SC', 'SimSun'", ko: "'Noto Serif CJK KR', 'Noto Serif KR', 'AppleMyungjo', 'Batang'" };
+/** Arabic letters are small in their faces, and need air above and below; Chinese and Japanese ones are large. */
+const SIZE: Record<Script, number> = { latin: 1, arabic: 1.16, cjk: 0.9 }, LEAD: Record<Script, number> = { latin: 1, arabic: 1.32, cjk: 1.28 };
+const fontOf = (f: Face, px: number, w: Words, lead = px): string => `${f.italic && w.script === 'latin' ? 'italic ' : ''}${px}px/${lead}px ${[...(w.script === 'arabic' ? [f.arabic, f.latin] : [f.latin, f.arabic]), ...Object.keys(SERIF).sort((a, b) => Number(b === w.lang) - Number(a === w.lang)).map((l) => SERIF[l]), 'serif'].join(', ')}`;
+
+interface Part { el: HTMLElement; face: Face; px: number; lead: number; quote: boolean; gap: number; hang: number }
+/** The lines a part came out in, as strings: which line each word stands on is read from where it is, and of a word broken
+ *  over two (and of Chinese and Japanese, which has no spaces) each letter. */
+function linesOf(p: Part): string[] {
+  const n = p.el.firstChild as Text | null; if (!n) return [];
+  const out: string[] = [], top = p.el.getBoundingClientRect().top, r = document.createRange(); let at = 0;
+  const lineAt = (i: number, j: number): number | undefined => { r.setStart(n, i); r.setEnd(n, j); const b = r.getClientRects()[0]; return b?.width ? Math.max(0, Math.floor(((b.top + b.bottom) / 2 - top) / p.lead)) : undefined; };
+  const put = (i: number, j: number) => { out[at] = (out[at] ?? '') + n.data.slice(i, j); };
+  for (const m of n.data.matchAll(/\s+|\S+/g)) {
+    const i = m.index!, j = i + m[0].length; if (!m[0].trim()) { put(i, j); continue; }
+    const letters = [...m[0]]; const a = lineAt(i, i + letters[0].length), z = lineAt(j - letters[letters.length - 1].length, j);
+    if (a !== undefined && a === z) { at = a; put(i, j); continue; }
+    let k = i; for (const c of letters) { at = lineAt(k, k + c.length) ?? at; put(k, k + c.length); k += c.length; }
+  }
+  return Array.from(out, (l) => (l ?? '').trim()).filter(Boolean);
+}
+/** The same, a last line of one word alone (of a few letters, in Chinese and Japanese) evened out with the others: a browser
+ *  does that for six lines at the most. How many they are stays. */
+function evened(p: Part, cjk: boolean): string[] {
+  const l = linesOf(p), end = l[l.length - 1]; if (l.length < 2 || l.length > 6 || (cjk ? [...end].length > 4 : /\s/.test(end))) return l;
+  p.el.style.setProperty('text-wrap', 'balance'); const m = linesOf(p); return m.length === l.length ? m : l;
+}
+
+let kept: { key: string; c: HTMLCanvasElement } | null = null;
+/** The page kept from the last picture let go of (the sheet is closed). */
+export const letGo = (): void => { if (kept) kept.c.width = kept.c.height = 0; kept = null; };
+
+/** `q` printed on the page, `wide` px across; the page is taller than a book's only when the words, at their smallest, need
+ *  it: none are ever cut off. */
+export async function draw(q: Quote, wide = WIDE): Promise<HTMLCanvasElement> {
+  const w = wordsOf(q), u = wide / 1000, texts: [Face, string][] = [[QUOTE, w.quote.join(' ')], [REPLY, w.reply], [CREDIT, w.credits.join(' ')]];
+  const used = texts.filter(([, s]) => s);
+  await Promise.all([...new Set(used.map(([f]) => (w.script === 'arabic' ? f.arabic : f.latin)))].map((f) => ensureFont(f)));
+  await Promise.all(used.map(([f, s]) => document.fonts.load(fontOf(f, 40, w), s).catch(() => undefined)));
+
+  // The words, in a box out of sight at the picture's own size.
+  const box = document.createElement('div'); box.lang = w.lang; box.className = 'kr-quote-set';
+  // (`all` takes the language away too, by which a browser breaks lines and chooses the signs' forms: given back.)
+  box.style.cssText = `all: initial; -webkit-locale: "${w.lang}"; direction: ${w.rtl ? 'rtl' : 'ltr'}; position: fixed; left: 0; top: 0; width: ${wide}px; visibility: hidden; pointer-events: none; z-index: -1;`;
+  const [pen, ctx] = canvas(1, 1); pen.style.cssText = 'position: absolute; width: 1px; height: 1px;';
+  const part = (face: Face, text: string, gap: number): Part => { const el = document.createElement('div'); el.textContent = text; box.append(el); return { el, face, gap, quote: face === QUOTE, px: 0, lead: 0, hang: 0 }; };
+  const parts: Part[] = [...w.quote.map((s, i) => part(QUOTE, s, i ? 0.42 : 0)), ...(w.reply ? [part(REPLY, w.reply, 0.95)] : []), ...w.credits.map((s, i) => part(CREDIT, s, i ? 0 : 1.05))];
+  box.append(pen); document.body.append(box);
+  try {
+    let H = Math.round(wide * TALL); const ends = ROOM.ends * H, full = 1000 - ROOM.side * 2, letters = w.quote.join('').length;
+    /** The words set at `k` of their size: how tall they are. */
+    const setAt = (k: number): number => {
+      let tall = 0;
+      for (const p of parts) {
+        const f = p.face; p.px = f.size * (p.quote ? k : Math.min(1, k * 1.12)) * SIZE[w.script] * u; p.lead = Math.round(p.px * f.leading * LEAD[w.script]);
+        ctx.font = fontOf(f, p.px, w); p.hang = p === parts[0] && w.mark ? ctx.measureText(w.mark).width : 0;
+        const across = (p.quote && k > 0.9 && letters < 260 ? ROOM.short * (w.script === 'latin' ? 1 : 1.06) : full) * u;
+        p.el.style.cssText = `all: unset; display: block; width: ${across}px; font: ${fontOf(f, p.px, w, p.lead)}; white-space: normal; overflow-wrap: anywhere; line-break: strict; text-indent: ${-p.hang}px; text-wrap: pretty;${w.lang === 'ja' && letters < 160 ? ' word-break: auto-phrase;' : ''}${w.script === 'latin' ? ` letter-spacing: ${(f.spacing ?? 0) * p.px}px;${f.caps ? ' font-variant-caps: all-small-caps;' : ''}` : ''}`;
+        tall += p.el.offsetHeight + p.gap * p.lead;
+      }
+      return tall;
+    };
+    let k = 1, tall = setAt(k);
+    while (tall > H - 2 * ends && k > 0.6) { k *= 0.955; tall = setAt(k); }
+    if (tall > H - 2 * ends) H = Math.ceil(tall + 2 * ends);
+    // (No larger than the smallest a phone's canvas may be: a very long passage is drawn narrower, else the same.)
+    if (wide > 640 && wide * H > 15e6) return await draw(q, Math.max(640, Math.floor(wide * Math.sqrt(15e6 / (wide * H)))));
+
+    // The page: painted once for a size, and kept while the words are typed.
+    const key = `${wide} ${H}`; let ground = kept?.key === key ? kept.c : null;
+    if (!ground) { ground = page(wide, H); if (wide >= WIDE) { letGo(); kept = { key, c: ground }; } }
+    pen.width = wide; pen.height = H; ctx.drawImage(ground, 0, 0);
+
+    // The quote from the side its script begins at, the lines under it at the other; their middle a little above the page's.
+    ctx.direction = w.rtl ? 'rtl' : 'ltr'; ctx.fillStyle = INK; const left = ROOM.side * u, right = wide - left;
+    let y = Math.max(ends, Math.min(H - ends - tall, H * ROOM.middle - tall / 2));
+    for (const p of parts) {
+      const f = p.face, latin = w.script === 'latin', toRight = p.quote === w.rtl, lines = evened(p, w.script === 'cjk'); y += p.gap * p.lead;
+      const spaced = latin ? (f.spacing ?? 0) * p.px : 0; const say = (flourish: boolean) => { pen.style.fontFeatureSettings = flourish ? '"swsh" 1' : ''; ctx.font = fontOf(f, p.px, w); if ('letterSpacing' in ctx) { ctx.letterSpacing = `${spaced}px`; ctx.fontVariantCaps = latin && f.caps ? 'all-small-caps' : 'normal'; } };
+      say(false); const m = ctx.measureText('x'), asc = m.fontBoundingBoxAscent ?? p.px * 0.8, desc = m.fontBoundingBoxDescent ?? p.px * 0.2, base = y + (p.lead - asc - desc) / 2 + asc;
+      ctx.textAlign = toRight ? 'right' : 'left';
+      lines.forEach((line, n) => {
+        // (The mark that opens the quote stands out of its lines; the letters' spacing falls after the last one too, unseen.)
+        const hang = n ? 0 : p.hang, yy = base + n * p.lead; let x = toRight ? right + (p.quote ? hang : spaced) : left - (p.quote ? hang : 0);
+        // (The first capital with a flourish: its word apart from the others, and from the mark before it, which it would touch.)
+        const cut = !n && p === parts[0] && f.swash && latin ? /^\S*?[A-Z]\S*/.exec(line)?.[0] : undefined; if (!cut) { ctx.fillText(line, x, yy); return; }
+        const next = (s: string) => { if (s) { ctx.fillText(s, x, yy); x += ctx.measureText(s).width; } }, open = cut.startsWith(w.mark) ? w.mark : '';
+        next(open); if (open) x += p.px * 0.05; say(true); next(cut.slice(open.length)); say(false); next(line.slice(cut.length));
+      });
+      y += lines.length * p.lead;
+    }
+    pen.remove(); pen.removeAttribute('style'); return pen;
+  } finally { box.remove(); }
+}

@@ -1215,4 +1215,5 @@ export const ko: Partial<Strings> = {
   notifyJobs: "변환 진행을 알림에 표시", notifyJobsHint: "창을 닫거나 다른 앱으로 옮겨도 변환은 계속됩니다. 알림이 진행 상황과 완료를 알려 줍니다.", perSecond: "{n}/초", deviceOnly: "기기에만",
   savedToDevice: "{name}을(를) 기기에 저장했습니다", downloadGotPage: "사이트가 파일 대신 웹 페이지를 보냈습니다. 사이트를 열어 확인이나 로그인을 마친 뒤 다시 내려받으세요.", downloadCut: "파일이 온전히 오지 않았습니다. 다시 내려받으세요.", downloadResumedDone: "{name} — 내려받기를 마쳐 서재에 넣었습니다.",
   snapIncludePicture: "그림 포함",
+  quoteText: '인용문', quoteReply: '아래 한 줄(대답 등)', quoteTranslator: '옮긴이', quoteMarks: '따옴표', quoteLong: '글이 길어서 앞부분만 그림에 들어갑니다.',
 };

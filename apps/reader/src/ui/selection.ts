@@ -16,6 +16,8 @@ export interface SelectionActions {
   note(range: Range, text: string): void;
   speak(text: string): void;
   textImage(text: string, range?: Range): void;
+  /** The words as a quote printed on an old page (src/quote). */
+  quote?(text: string, range?: Range): void;
   /** A text rule made from the words picked: taken out everywhere, or others put in their place. */
   textRule?(text: string): void;
   /** A term added to the translation glossary from the words picked. */
@@ -250,6 +252,7 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
       btn('type', t('readings'), () => { showReadings(cur().text, actions.lang?.()); hide(); }),
       btn('note', t('note'), () => { const c = cur(); actions.note(c.range, c.text); document.getSelection()?.removeAllRanges(); hide(); }),
       btn('images', t('textAsImage'), () => { const c = cur(); actions.textImage(c.text, c.range); hide(); }),
+      actions.quote ? btn('quote', t('alrQuote'), () => { const c = cur(); actions.quote!(c.text, c.range); hide(); }) : null,
       btn('more', t('more'), () => { const c = cur(); const rects = Array.from(c.range.getClientRects()); hide(); suppressed = true; moreSheet(c.text, actions, () => { suppressed = false; }, rects); }),
     );
     const el = h('div', { class: 'sel-toolbar', role: 'toolbar' }, colors, row);

@@ -34,7 +34,7 @@ import { applySettings, applyChrome, getSettings, onSettingsChange, updateSettin
 import { SidePanel } from '../ui/panel';
 import { renderOptions } from '../ui/options';
 import { createReadBar } from '../ui/readbar';
-import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, colorDots, plainText } from '../ui/selection';
+import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, colorDots, plainText, pdfRangeText } from '../ui/selection';
 import { openGallery } from './gallery';
 const DOCK_KEY = 'kr.reader.dock';
 /** A sideways swipe that turns the chapter (chapter by chapter, on a touch screen): the finger's direction decided once
@@ -1798,6 +1798,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     lang: () => currentLocator()?.doc.book.language ?? docs[0]?.book.language,
     speak: (text) => speak([text]),
     textImage: (text, range) => void textImage(text, range),
+    quote: (text) => quoteOf(text, currentLocator()?.doc.book ?? docs[0].book),
     // (A rule made from the words: applied at once to the books open — see textrules.)
     glossaryOf: (text) => {
       const bk = currentLocator()?.doc.book ?? docs[0].book; const f = glossMarks?.entryFor(text, bk.id); if (!f) return null;
@@ -1895,6 +1896,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       ta);
     sheet.actions.append(
       h('button', { class: 'btn danger small', onclick: async () => { await removeHighlight(doc, hl.id); panel.refresh(); sheet.close(); } }, icon('trash'), t('removeHighlight')),
+      h('button', { class: 'btn small', onclick: () => { sheet.close(); quoteOf(hl.text, doc.book); } }, icon('quote'), t('alrQuote')),
       h('button', { class: 'btn primary small', onclick: async () => { const was = hl.note; noteIn(); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); renumberNotes(doc); panel.refresh(); sheet.close(); if (was && !hl.note) noteUndo(doc, hl.id, was); else toast(t('noteSaved')); } }, icon('check'), t('done')));
   }, true);
 
@@ -2593,6 +2595,11 @@ export async function toggleFavorite(book: Book): Promise<boolean> {
 }
 
 
+/** The words picked as a quote: printed on an old page, a picture to save or share (src/quote). */
+function quoteOf(text: string, book: Book): void {
+  void import('../quote/sheet').then((m) => m.quoteSheet({ text, book, name: () => snapName(book.title).replace(/\.png$/, ''), app: getSettings().snapWatermark ? t('appName') : '' })).catch((e) => toast(String((e as Error).message ?? e), 'error'));
+}
+
 function snapName(title: string): string {
   const d = new Date(); const p = (n: number) => String(n).padStart(2, '0');
   return `${title.replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 40)} ${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;
@@ -2856,6 +2863,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     },
     // (A PDF has its own: the page itself cut out, or the card with the words read as running text — see pdfsnap.)
     textImage: (text, range) => void import('../ui/pdfsnap').then((m) => m.pdfSnapshot(viewer, range ?? document.createRange(), book, snapName(book.title), getSettings().snapWatermark ? t('appName') : '', text)).catch((err) => toast(String((err as Error).message ?? err), 'error')),
+    quote: (text, range) => quoteOf((range && pdfRangeText(range, true)) || text, book),
   }));
   void applyOrientation();
   onDispose(readingBars(root, getSettings().hideSystemBars));
@@ -3115,6 +3123,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     sheet.body.append(h('p', { class: 'src', dir: 'auto' }, hl.text.length > 200 ? hl.text.slice(0, 200) + '…' : hl.text), colors, ta);
     sheet.actions.append(
       h('button', { class: 'btn danger small', onclick: async () => { void markDeleted(hl.id); book.pdfHighlights = (book.pdfHighlights ?? []).filter((x) => x.id !== hl.id); await persistHighlights(); renderHighlights(hl.page); panel.refresh(); sheet.close(); offerPutBack(t('hlRemoved'), book.id, 'pdfHighlights', hl, pdfNow, pdfAlive); } }, icon('trash'), t('removeHighlight')),
+      h('button', { class: 'btn small', onclick: () => { sheet.close(); quoteOf(hl.text, book); } }, icon('quote'), t('alrQuote')),
       h('button', { class: 'btn primary small', onclick: async () => { const was = hl.note; noteIn(); await persistHighlights(); scheduleSync(); renderHighlights(hl.page); panel.refresh(); sheet.close(); if (was && !hl.note) offerNoteBack(t('noteDeleted'), book.id, 'pdfHighlights', hl.id, was, pdfNow, pdfAlive); else toast(t('noteSaved')); } }, icon('check'), t('done')));
     setTimeout(() => ta.focus(), 100);
   }

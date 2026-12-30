@@ -2894,6 +2894,7 @@ export const en = {
   alm_ONE_SHOT: "One shot", alm_RELEASING: "Ongoing", alm_FINISHED: "Completed", alm_NOT_YET_RELEASED: "Not yet released",
   alm_HIATUS: "On hiatus", alm_CANCELLED: "Cancelled", borrowOnlyMark: "Lending only", catalogPublicDomain: "Public domain",
   catalogAsksLogin: "Asks for a sign-in",
+  quoteText: 'The quote', quoteReply: 'A line under it (an answer, for example)', quoteTranslator: 'Translator', quoteMarks: 'Quotation marks', quoteLong: 'A long passage: only its beginning is in the picture.',
 };
 
 export type Strings = typeof en;

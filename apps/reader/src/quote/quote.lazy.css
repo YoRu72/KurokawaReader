@@ -1,0 +1,22 @@
+/* The quote sheet (src/quote/sheet.ts): the picture, and the words on it. The picture stays in sight above the words, as
+   large as they leave room for, and gives way while they are typed (`typing`): a phone's keyboard takes half its screen. */
+html:not(.pc) .quote-sheet { max-height: 94vh; max-height: 94dvh; }
+.quote-sheet .sheet-body { --q-side: 22px; display: flex; flex-direction: column; padding: 0 var(--q-side) 16px; scroll-padding-top: 42vh; overflow-anchor: none; }
+html.pc .quote-sheet .sheet-body { --q-side: 28px; }
+.q-stage { position: sticky; top: 0; z-index: 2; flex: 1 1 56vh; min-height: 37vh; margin: 0 calc(-1 * var(--q-side)); background: var(--md-surface-container-low); }
+.q-picture { position: absolute; inset: 0; margin: auto; max-width: calc(100% - 2 * var(--q-side)); max-height: calc(100% - 24px); border-radius: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, .28), 0 6px 20px rgba(0, 0, 0, .22); }
+.q-words { flex: none; display: grid; gap: 10px; min-width: 0; padding-top: 4px; }
+.q-words .field { margin: 0; min-width: 0; }
+.q-words .hint { margin: -4px 0 0; font-size: 12.5px; color: var(--md-on-surface-variant); }
+.q-words textarea { width: 100%; min-height: 80px; resize: vertical; font-size: 16px; line-height: 1.55; }
+.q-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+html:not(.pc) .quote-sheet.typing .sheet-body { scroll-padding-top: calc(clamp(110px, 27vh, 240px) + 30px); }
+html:not(.pc) .quote-sheet.typing .q-stage { flex: none; height: clamp(110px, 27vh, 240px); min-height: 0; }
+html.pc .sheet.quote-sheet { width: min(900px, calc(100vw - 64px)); max-height: min(92vh, 820px); }
+/* A wide window — a computer's, a phone held sideways —: the picture at one side, the words beside it. */
+@media (min-width: 761px) and (orientation: landscape) {
+  html:not(.pc) .sheet.quote-sheet { width: min(900px, calc(100vw - 32px)); max-width: none; }
+  html .quote-sheet .sheet-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; scroll-padding-top: 30px; }
+  html .quote-sheet .q-stage.q-stage { height: min(62vh, 560px); min-height: 190px; margin: 0; background: none; }
+  .q-picture { max-width: 100%; max-height: calc(100% - 12px); }
+}

@@ -51,6 +51,14 @@ export async function epubStyles(file: Blob, bookId: string): Promise<{ css: { p
   return { css, read: async (from, ref) => { if (/^(https?|blob):/i.test(ref)) return null; if (/^data:/i.test(ref)) return fetch(ref).then(async (r) => new Uint8Array(await r.arrayBuffer())); const f = zipFile(pkg.zip, resolveZipPath(from, ref)); return f ? f.async('uint8array') : null; } };
 }
 
+/** Who put the book into its language, where its package says so: a contributor whose role is `trl` (written on it in EPUB 2, beside it in EPUB 3). */
+export async function epubTranslator(file: Blob, bookId: string): Promise<string[]> {
+  const pkg = await cachedPackage(file, bookId), opf = zipFile(pkg.zip, pkg.opfPath); if (!opf) return [];
+  const all = [...parseXml(await zipText(opf)).getElementsByTagName('*')], trl = (v: string | null | undefined): boolean => /(^|[/#:])trl$/i.test((v ?? '').trim());
+  const told = (e: Element): boolean => [...e.attributes].some((a) => a.localName === 'role' && trl(a.value)) || (!!e.id && all.some((m) => m.localName === 'meta' && m.getAttribute('property') === 'role' && m.getAttribute('refines') === `#${e.id}` && trl(m.textContent)));
+  return [...new Set(all.filter((e) => /^(contributor|creator)$/.test(e.localName) && told(e)).map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean))];
+}
+
 /** Parse a book's package ahead of time (the library does this for the book most likely to be opened next). */
 export function prewarmEpub(file: Blob, bookId: string): void { void cachedPackage(file, bookId).catch(() => {}); }
 

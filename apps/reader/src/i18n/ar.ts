@@ -2896,4 +2896,5 @@ export const ar: Strings = {
   alm_ONE_SHOT: "فصل واحد", alm_RELEASING: "النشر مستمر", alm_FINISHED: "اكتمل النشر", alm_NOT_YET_RELEASED: "لم يُنشر بعد",
   alm_HIATUS: "النشر متوقف مؤقتًا", alm_CANCELLED: "أُلغي النشر", borrowOnlyMark: "للإعارة فقط", catalogPublicDomain: "من الملك العام",
   catalogAsksLogin: "يطلب تسجيل الدخول",
+  quoteText: 'نص الاقتباس', quoteReply: 'سطر تحته (ردٌّ مثلًا)', quoteTranslator: 'المترجم', quoteMarks: 'علامتا التنصيص', quoteLong: 'النص طويل، ففي الصورة أوّله فقط.',
 };
