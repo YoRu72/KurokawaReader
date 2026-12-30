@@ -3,7 +3,7 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { cmapsUrl } from '../slim';
 import { buildTextLayer } from '../pdflayer';
-import { onLetters } from '../pdfwords';
+import { onLetters, wordRect } from '../pdfwords';
 import type { BookMeta, TocItem } from './types';
 import { titleFromFileName, normalizeForSearch, wordsAround } from './types';
 import { h, askPassword } from '../ui/dom';
@@ -1492,7 +1492,7 @@ export class PdfViewer {
       // at once if the reader has gone to another page meanwhile.)
       if (!layer || !layer.childElementCount) { if (attempt < 50 && !this.destroyed && Math.abs(this.current - n) <= 1) setTimeout(() => tryMark(attempt + 1), 200); return; }
       layer.querySelectorAll('.highlight').forEach((e) => e.classList.remove('highlight'));
-      let first: Element | null = null;
+      let first: Element | undefined;
       // The words of the layer in reading order, joined: a match may run over several word boxes.
       const spans = Array.from(layer.querySelectorAll<HTMLElement>('span'));
       let joined = ''; const at: [number, number, HTMLElement][] = [];
@@ -1501,7 +1501,11 @@ export class PdfViewer {
       for (let i = qq ? joined.indexOf(qq) : -1; i >= 0; i = joined.indexOf(qq, i + qq.length)) {
         for (const [a, b, sp] of at) if (b > i && a < i + qq.length) { sp.classList.add('highlight'); first ??= sp; }
       }
-      (first as Element | null)?.scrollIntoView({ block: 'center' });
+      if (!first) return;
+      // (By the word's letters: its element reaches over the blank round it, and that would be put in the middle.)
+      const r = wordRect(first), s = this.scroll.getBoundingClientRect();
+      this.scroll.scrollTop += (r.top + r.bottom - s.top - s.bottom) / 2;
+      if (r.left < s.left + 8 || r.right > s.right - 8) this.scroll.scrollLeft += (r.left + r.right - s.left - s.right) / 2;
     };
     tryMark(0);
   }
