@@ -1419,6 +1419,8 @@ export class PdfViewer {
     } catch { return ''; }
   }
 
+  /** The pages read so far, kept: called as the book is closed, for the page being read then may never be answered. */
+  private keepRead: (() => void) | null = null;
   /** Read every page's text a little at a time while the reader is idle, so a search later starts with all of
    *  it at hand; `done` gets the texts once all are read. Stops when the book is closed. `keep`: the pages read on an
    *  earlier opening (`from`, page n at n − 1) — gone on from, not read again — and where what is read is kept as it
@@ -1430,7 +1432,7 @@ export class PdfViewer {
     keep?.from?.forEach((x, i) => { if (typeof x === 'string' && i < this.total && !this.textCache.has(i + 1)) this.textCache.set(i + 1, x); });
     const idle = () => new Promise<void>((r) => { const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback; if (ric) ric(() => r(), { timeout: 1500 }); else setTimeout(r, 60); });
     let fresh = 0;
-    const save = () => { if (!fresh || !keep) return; fresh = 0; keep.save(Array.from({ length: this.total }, (_, i) => this.textCache.get(i + 1) ?? null)); };
+    const save = this.keepRead = () => { if (!fresh || !keep) return; fresh = 0; keep.save(Array.from({ length: this.total }, (_, i) => this.textCache.get(i + 1) ?? null)); };
     const calm = async () => {
       while (!this.destroyed && (document.hidden || this.scrolling || this.busy || this.pinching || this.zoomAnim)) {
         if (document.hidden) save();
@@ -1597,7 +1599,7 @@ export class PdfViewer {
   }
 
   destroy(): void {
-    this.saveCrops(false);
+    this.saveCrops(false); this.keepRead?.();
     this.destroyed = true;
     window.clearTimeout(this.settleTimer);
     if (this.cropCanvas) { this.cropCanvas.width = this.cropCanvas.height = 0; this.cropCanvas = null; }

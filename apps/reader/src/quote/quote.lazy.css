@@ -13,7 +13,19 @@ html.pc .quote-sheet .sheet-body { --q-side: 28px; }
 .q-words .hint { margin: -4px 0 0; font-size: 12.5px; color: var(--md-on-surface-variant); }
 .q-words :is(textarea, input) { width: 100%; box-sizing: border-box; }
 .q-words textarea { display: block; min-height: 80px; resize: vertical; font-size: 16px; line-height: 1.55; }
+/* (The line under the quote: one line high, and as many more as are broken in it, up to four; empty, its name on one line.) */
+.q-words .hint ~ textarea { min-height: 48px; max-height: 124px; padding: 11px 20px; border-radius: 24px; resize: none; field-sizing: content; }
+.q-words .hint ~ textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .q-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+/* «Customise» (custom.ts): the fonts, under the words. On an upright screen the picture is as wide as the sheet meanwhile, letters seen as
+   large as in a book, and the part in hand is what is seen of it (sheet.ts). */
+.q-custom svg { width: 18px; height: 18px; flex: none; }
+.q-custom > summary { font-weight: 500; }
+.q-of { margin: 4px 0 14px; }
+.q-of button { padding: 0 10px; }
+.q-faces button { min-width: fit-content; max-width: 100%; height: auto; min-height: 44px; padding-block: 6px; white-space: normal; line-height: 1.25; }
+.quote-sheet.customising .sheet-body { scroll-padding-top: calc(37vh + 6px); }
+.quote-sheet.customising:not(.typing) .q-picture { width: min(100% - 2 * var(--q-side), 440px); object-fit: cover; transition: object-position .25s; }
 html:not(.pc) .quote-sheet.typing .sheet-body { scroll-padding-top: calc(clamp(110px, 27vh, 240px) + 30px); }
 html:not(.pc) .quote-sheet.typing .snap-kind.snap-kind { display: none; }
 html:not(.pc) .quote-sheet.typing .q-stage { flex: none; height: clamp(110px, 27vh, 240px); min-height: 0; }
@@ -27,5 +39,5 @@ html.pc .sheet.quote-sheet { width: min(900px, calc(100vw - 64px)); max-height: 
   html .quote-sheet.quote-sheet .sheet-body.sheet-body { scroll-padding-top: 30px; }
   .quote-sheet .snap-kind { grid-column: 1 / -1; margin-bottom: 14px; }
   html .quote-sheet .q-stage.q-stage { height: min(62vh, 560px); min-height: 190px; margin: 0; background: none; }
-  .q-picture { max-width: 100%; max-height: calc(100% - 12px); }
+  .quote-sheet.quote-sheet .q-stage .q-picture.q-picture { width: auto; max-width: 100%; max-height: calc(100% - 12px); }
 }

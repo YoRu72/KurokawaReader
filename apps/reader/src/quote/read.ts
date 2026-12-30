@@ -1,6 +1,6 @@
-// The words of a quote, read from where they stand on the page: each paragraph and each line on its own, a verse's two halves on
-// one line with a sign between them (lay.ts sets them as a verse), and without what is the page's and not the text's — readings,
-// and the numbers that call footnotes: in a quote, where there is no note to go to, they read as misprints.
+// The words of a quote, read from where they stand on the page: each paragraph on its own (`\n`), and in it each line the book broke
+// (U+2028), a verse's two halves on one line with a sign between them (lay.ts sets them as a verse), and without what is the page's and
+// not the text's — readings, and the numbers that call footnotes: in a quote, where there is no note to go to, they read as misprints.
 
 /** Between the two halves of a verse, as poets' books write them on one line. */
 const HALVES = ' *** ';
@@ -43,18 +43,19 @@ export function words(range: Range): string {
     const [m, n] = [x!, y!].map((e) => (ARABIC.test(e.textContent!) ? e.textContent!.trim().length : 0)); if (row && (all as Element).children.length === 2 && Math.min(m, n) > Math.max(m, n) / 2) return HALVES;
     return inline(x!) && inline(y!) ? '' : row ? ' ' : '\n';
   };
-  const w = document.createTreeWalker(top, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT); let last: Text | null = null, line = false, cut = false;
+  const w = document.createTreeWalker(top, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT); let last: Text | null = null, lines = 0, cut = false;
   for (let n: Node | null = c.nodeType === 3 ? c : w.nextNode(); n; n = c.nodeType === 3 ? null : w.nextNode()) {
     if (!range.intersectsNode(n)) { if (last) break; continue; }
-    if (n.nodeType === 1) { if ((n as Element).tagName === 'BR') line = true; continue; }
+    if (n.nodeType === 1) { if ((n as Element).tagName === 'BR') lines++; continue; }
     const x = n as Text; let s = x.data.slice(x === range.startContainer ? range.startOffset : 0, x === range.endContainer ? range.endOffset : undefined); if (!s) continue;
     if (left(x)) { cut = true; continue; }
-    const pre = /^pre/.test(style(x.parentElement!).whiteSpace); if (!s.trim()) { if (pre && s.includes('\n')) line = true; else if (last) out += ' '; continue; }
+    const pre = /^pre/.test(style(x.parentElement!).whiteSpace); if (!s.trim()) { if (pre && s.includes('\n')) lines += s.split('\n').length - 1; else if (last) out += ' '; continue; }
     // (Halves kept apart by a row of spaces.)
-    if (!pre) s = s.replace(/([\u0600-\u06ff])\s*(?:[\u00a0\u2003]\s*){3,}([\u0600-\u06ff])/g, `$1${HALVES}$2`).replace(/[^\S\u00a0\u202f]+/g, ' ');
-    if (last) out += line ? '\n' : between(last, x);
+    if (pre) s = s.replace(/\n/g, '\u2028'); else s = s.replace(/([\u0600-\u06ff])\s*(?:[\u00a0\u2003]\s*){3,}([\u0600-\u06ff])/g, `$1${HALVES}$2`).replace(/[^\S\u00a0\u202f]+/g, ' ');
+    if (last) { const gap = between(last, x); out += lines && gap !== '\n' ? '\u2028'.repeat(lines) : gap; }
     if (cut && /^[.,;:!?،؛؟)»”]/.test(s)) out = out.trimEnd();
-    out += s; last = x; line = cut = false;
+    out += s; last = x; lines = 0; cut = false;
   }
-  return out.replace(/[^\S\n\u00a0\u202f]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+  // (An empty line, too, parts paragraphs.)
+  return out.replace(/[^\S\n\u2028\u00a0\u202f]+/g, ' ').replace(/\s*(?:\n|\u2028\s*\u2028)\s*/g, '\n').replace(/ ?\u2028 ?/g, '\u2028').trim();
 }

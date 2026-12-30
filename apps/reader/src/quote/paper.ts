@@ -2,7 +2,7 @@
 // pulp showing. It is drawn here, point by point (no picture of a paper is carried by the app), measured in `u`, a thousandth
 // of its width, and comes out the same each time: the random numbers start from one seed.
 
-const UNDER = '#ffffff', PAGE = '#eeeff0', DARK = '#5a5b5d', LIT = '#ffffff', SHADOW = '#2f3032';
+const UNDER = '#ffffff', PAGE = '#eaebec', DARK = '#5a5b5d', LIT = '#ffffff', SHADOW = '#2f3032';
 /** How light the grain's tile is on the whole (see `grain`). */
 const GREY = 0.97;
 
@@ -98,6 +98,7 @@ export function page(W: number, H: number): HTMLCanvasElement {
     const used = 1.5 - 0.75 * (y / sh); let d = (0.036 * broad[i] + 0.021 * m + 0.017 * s + 0.008 * g + 0.02 * tiny[i]) * used;
     // Toward the edges: narrow and deep, then wide and faint.
     d -= (0.3 + 0.12 * onR[y] + 0.09 * s + 0.06 * tiny[i]) * fall(r, 9 * v) + (0.2 + 0.06 * onR[y]) * fall(r, 34 * v) + (0.22 + 0.05 * onR[y] + 0.08 * m) * fall(r, 120 * v);
+    d -= 0.13 * fall(r, 170 * v) * Math.exp(-(((y / sh - 0.3) / 0.13) ** 2));   // (where a thumb held it)
     d -= (0.15 + 0.08 * onL[y] + 0.05 * s) * fall(l, 7 * v) + (0.2 + 0.09 * onL[y] + 0.07 * m) * fall(l, 84 * v);
     d -= (0.22 + 0.08 * onT[x] + 0.08 * m) * fall(t, 100 * v) + (0.11 + 0.06 * onB[x] + 0.04 * m) * fall(b, 85 * v);
     // A light rim where the right edge curls up.

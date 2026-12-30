@@ -800,6 +800,9 @@ const CJK: Record<string, string> = {
   publisher: 'inherit',
 };
 
+/** The CSS family of a font as the lists name it (`lora`, `custom:<id>`, …); `inherit`: the book's own, or one no longer here. */
+export const fontNamed = (script: 'latin' | 'arabic' | 'cjk', value: string): string => familyFor(value, { latin: LATIN, arabic: ARABIC, cjk: CJK }[script]);
+
 let bgImageUrl: string | null = null;
 /** Object URL for the stored background picture (loaded lazily from IndexedDB). */
 export async function loadBgImage(): Promise<string | null> {
