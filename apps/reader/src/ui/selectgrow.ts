@@ -24,7 +24,7 @@ function bookPassage(node: Text): Passage {
   const gather = (back: boolean): string => {
     const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); w.currentNode = node; let text = '', breaks = 0, n: Node | null;
     while ((n = back ? w.previousNode() : w.nextNode())) {
-      if (n.nodeName === 'BR') { if (++breaks > 1) break; text = back ? ' ' + text : text + ' '; continue; }
+      if (n.nodeName === 'BR') { if (++breaks > 1 || partsText(n)) break; text = back ? ' ' + text : text + ' '; continue; }
       if (n.nodeType !== 3 || isMark(n)) continue;
       const t = n as Text; if (!mine(t)) { if (t.data.trim()) break; continue; }
       if (t.data.trim()) breaks = 0;
@@ -39,6 +39,12 @@ function bookPassage(node: Text): Passage {
   parts.splice(lead, 0, { node, at: before.length });
   return { text: before + own + after, parts };
 }
+/** Whether one line break parts two paragraphs, as in a book with a whole chapter in one block: after a sentence's end, one of
+ *  the two lines a long one. (The lines of a verse or an address are short, and go together.) */
+const partsText = (br: Node): boolean => {
+  const line = (to: 'previousSibling' | 'nextSibling') => { let s = ''; for (let n = br[to]; n && n.nodeName !== 'BR' && s.length < 200; n = n[to]) s = to === 'nextSibling' ? s + n.textContent : n.textContent + s; return s.trim(); };
+  const before = line('previousSibling'); return DONE.test(before) && (before.length > 120 || line('nextSibling').length > 120);
+};
 /** A node's text letter for letter, for the sentences: a line's end in the file is a space; a note's number after a full
  *  stop is not the next sentence's (it closes this one, as a bracket would). */
 const plain = (t: Text): string => (t.parentElement?.closest('sup') && t.data.trim().length < 5 ? ')'.repeat(t.length) : t.data.replace(/[\r\n\t\u0085\u2028\u2029]/g, ' '));
