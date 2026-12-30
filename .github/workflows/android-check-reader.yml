@@ -12,13 +12,17 @@ on:
         description: 'Instead of the compile check: a debug APK in an emulator, and the phone''s bars over a book, a PDF and a comic looked at (apps/tools/tests/drive/readerbars.mjs)'
         type: boolean
         default: false
+      drive_select:
+        description: 'The same, but words selected with a finger in books and PDFs, the system''s handles dragged (tests/drive/selecthandles.mjs)'
+        type: boolean
+        default: false
   push:
     branches: ['work-*']
     paths: ['apps/reader/native/android/**', 'apps/tools/native/android/KtReadBars.java', 'apps/reader/capacitor.config.*', 'apps/reader/package.json', '.github/workflows/android-check-reader.yml']
 
 jobs:
   compile:
-    if: ${{ !inputs.drive }}
+    if: ${{ !inputs.drive && !inputs.drive_select }}
     runs-on: ubuntu-latest
     # (A newer push of the branch cancels this check of the older one; a Preflight run calling it is its own group.)
     concurrency: { group: 'android-reader-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}', cancel-in-progress: true }
@@ -59,8 +63,8 @@ jobs:
 
   # (By hand only. Nothing is released from it: the APK is a debug build.)
   drive:
-    name: Android drive (the phone's bars in the real Reader)
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.drive }}
+    name: Android drive (the phone's bars, or words selected, in the real Reader)
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.drive || inputs.drive_select) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -98,7 +102,7 @@ jobs:
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
           disable-animations: false
-          script: bash apps/tools/tests/drive/readerbars-run.sh "$RUNNER_TEMP"
+          script: bash ${{ inputs.drive_select && 'apps/reader/tests/drive/select-run.sh' || 'apps/tools/tests/drive/readerbars-run.sh' }} "$RUNNER_TEMP"
       - if: always()
         run: cat "$RUNNER_TEMP/bars/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
