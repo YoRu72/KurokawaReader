@@ -74,6 +74,11 @@ async function arabicPage(b, port, errors) {
   };
   let r = await find('ماء'); ok('PDF: «ماء» where there is a hamza, not in «كما»: ' + JSON.stringify(r), r.hits.length === 1 && r.marked.length === 1 && /ماء/.test(r.marked[0]));
   r = await find('مسؤول'); ok('PDF: «مسؤول» finds «مسئول» too: ' + JSON.stringify(r), r.hits.length === 2 && r.marked.length === 2);
+  // (Both on one page: the arrow has nothing to scroll, so the one gone to must be told from the other.)
+  const now = () => p.$$eval('.textLayer .highlight', (e) => e.map((x) => ({ text: x.textContent.trim(), cur: x.classList.contains('current'), look: getComputedStyle(x).backgroundColor }))); const m1 = await now();
+  await p.focus('.panel.open input[type=search]'); await p.keyboard.press('Enter'); await p.waitForTimeout(500); const m2 = await now();
+  ok('PDF: two on one page: the one gone to is marked otherwise, and the next one after Enter: ' + JSON.stringify([m1, m2]), m1.length === 2 && m1[0].cur && !m1[1].cur && m2[1]?.cur && !m2[0].cur && m1[0].look !== m1[1].look);
+  await p.fill('.panel.open input[type=search]', ''); await p.waitForTimeout(600); ok('PDF: the field emptied: no marks, no bar', !(await now()).length && !(await p.$('.search-nav')));
   r = await find('قال الشيخ كلمة'); ok('PDF: a phrase over a footnote\'s number and a colon, marked: ' + JSON.stringify(r), r.hits.length === 1 && r.marked.length >= 3 && /كلمة/.test(r.marked.join(' ')));
   r = await find('extraordinarily'); ok('PDF: a word broken at a line\'s end, marked: ' + JSON.stringify(r), r.hits.length === 1 && r.marked.length === 2);
   await ctx.close();

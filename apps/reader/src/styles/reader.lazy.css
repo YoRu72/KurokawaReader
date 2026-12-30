@@ -353,6 +353,10 @@ html[dir='rtl'] .kr-slide .kr-slide-n { text-transform: none; letter-spacing: 0;
    the box has a transform of its own: the words from the page's first were picked. See src/ui/selectscroll.ts.) */
 .reader-view:has(.by-place .pdf-sel), .reader-view:has(.by-place .pdf-sel) .pdf-scroll { transform: translate(0); }
 .pdf-page .textLayer .highlight { background: color-mix(in srgb, var(--md-primary) 34%, transparent) content-box; border-radius: 2px; }
+/* (The one gone to, in the page's own ink — the page is paper whatever the app's colours —: a darker patch the letters are still
+   read through, and a line under it, for in the dark the other marks are nearly as bright.) */
+.pdf-page .textLayer .highlight.current { --ink: 0 0 0; background: linear-gradient(rgb(var(--ink)), rgb(var(--ink))) 0 100% / 100% .14em no-repeat content-box, rgb(var(--ink) / .4) content-box; }
+.pdf-view[data-invert='true'] .textLayer .highlight.current { --ink: 255 255 255; }
 .pdf-page .pdf-hl-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .pdf-page .pdf-hl { position: absolute; border-radius: 2px; opacity: .34; background: var(--hl-amber, #e5c56b); }
 .pdf-page .pdf-hl[data-color='rose'] { background: var(--hl-rose, #e58a8a); }

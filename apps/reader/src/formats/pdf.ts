@@ -1492,9 +1492,9 @@ export class PdfViewer {
   }
 
   /** The search left: its words no longer marked on any page. */
-  clearHits(): void { for (const p of this.pages) p?.querySelectorAll('.textLayer .highlight').forEach((e) => e.classList.remove('highlight')); }
+  clearHits(): void { for (const p of this.pages) p?.querySelectorAll('.textLayer .highlight').forEach((e) => e.classList.remove('highlight', 'current')); }
   /** Go to page n and mark there, once its text layer is made, the words of `query` — looked for as the search did —, the
-   *  one at `place` in the middle of the screen; without a query, the words at `place` alone. False: they are not there. */
+   *  one at `place` in the middle of the screen, told from the others; without a query, the words at `place` alone. False: they are not there. */
   highlightOnPage(n: number, query: string, place?: Place): Promise<boolean> {
     this.goTo(n);
     const term = !query ? null : this.sought?.q === query.trim() ? this.sought.term : compile(query)[0] ?? null;
@@ -1505,15 +1505,16 @@ export class PdfViewer {
         // at once if the reader has gone to another page meanwhile.)
         if (!layer || !layer.childElementCount) { if (attempt < 50 && !this.destroyed && Math.abs(this.current - n) <= 1) setTimeout(() => tryMark(attempt + 1), 200); else done(true); return; }
         layer.querySelectorAll('.highlight').forEach((e) => e.classList.remove('highlight'));
+        for (const p of this.pages) p?.querySelectorAll('.textLayer .current').forEach((e) => e.classList.remove('current'));
         // The words of the layer in reading order, joined as the page's text has them: a match may run over several word
         // boxes, and a word broken at a line's end is one word.
         let text = ''; const boxes: [number, number, HTMLElement][] = [];
         for (const sp of layer.querySelectorAll<HTMLElement>('span')) { const x = flat(sp.textContent ?? '').replace(/[\uE000-\uF8FF]/g, ' ').trim(); if (!x) continue; if (text) text += ' '; boxes.push([text.length, text.length + x.length, sp]); text += x; }
         const norm = normalizeForSearch(text), where = (i: number) => norm.map[Math.min(norm.map.length - 1, i)];
-        const mark = (from: number, to: number): HTMLElement | undefined => { const hit = boxes.filter(([a, b]) => b > from && a < to).map((x) => x[2]); hit.forEach((sp) => sp.classList.add('highlight')); return hit[0]; };
+        const mark = (from: number, to: number, now: boolean): HTMLElement | undefined => { const hit = boxes.filter(([a, b]) => b > from && a < to).map((x) => x[2]); hit.forEach((sp) => { sp.classList.add('highlight'); if (now) sp.classList.add('current'); }); return hit[0]; };
         let first: HTMLElement | undefined;
-        const at = place && locate(norm.text, place); if (at) first = mark(where(at[0]), where(at[0] + at[1]));
-        if (term) for (let m = term.next(term.raw ? text : norm.text, 0); m; m = term.next(term.raw ? text : norm.text, m[0] + m[1])) { const sp = term.raw ? mark(m[0], m[0] + m[1]) : mark(where(m[0]), where(m[0] + m[1])); first ??= sp; }
+        const at = place && locate(norm.text, place); if (at) first = mark(where(at[0]), where(at[0] + at[1]), true);
+        if (term) for (let m = term.next(term.raw ? text : norm.text, 0); m; m = term.next(term.raw ? text : norm.text, m[0] + m[1])) { const sp = term.raw ? mark(m[0], m[0] + m[1], !first) : mark(where(m[0]), where(m[0] + m[1]), !first); first ??= sp; }
         if (!first) { done(false); return; }
         // (By the word's letters: its element reaches over the blank round it, and that would be put in the middle.)
         const r = wordRect(first), s = this.scroll.getBoundingClientRect();

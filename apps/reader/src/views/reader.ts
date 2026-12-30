@@ -3291,7 +3291,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   onDispose(() => { if (job) job.token.cancelled = true; });
   const found = hitBar(root, { open: () => openSearch(lastQ), step: (by) => showHit(hitAt + by), close: () => viewer.clearHits() });
   onDispose(() => found.hide());
-  const paintHit = () => { found.show(hitAt, lastHits.length, t('pageOf', { n: lastHits[hitAt].page, total: viewer.total }), () => root.querySelector(`.pdf-page[data-page="${lastHits[hitAt]?.page}"] .textLayer .highlight`)?.getBoundingClientRect()); job?.paint?.(); };
+  const paintHit = () => { found.show(hitAt, lastHits.length, t('pageOf', { n: lastHits[hitAt].page, total: viewer.total }), () => root.querySelector(`.pdf-page[data-page="${lastHits[hitAt]?.page}"] .textLayer .highlight.current`)?.getBoundingClientRect()); job?.paint?.(); };
   function showHit(i: number) {
     if (!lastHits.length) return; hitAt = (i + lastHits.length) % lastHits.length; const hit = lastHits[hitAt];
     void viewer.highlightOnPage(hit.page, lastQ, hit);
@@ -3350,7 +3350,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
       };
       const run = () => {
         timer = undefined; const q = input.value.trim(); mine.clear();
-        if (tooShort(q)) { status.textContent = q ? t('searchTooShort') : ''; return; }
+        if (tooShort(q)) { if (job) job.token.cancelled = true; job = null; lastQ = ''; lastHits = []; hitAt = -1; found.hide(); viewer.clearHits(); status.textContent = q ? t('searchTooShort') : ''; return; }
         // The same search as last time (done, or still reading pages): its hits as they are.
         if (job && job.q === q && !job.token.cancelled) { attach(job); return; }
         found.hide(); viewer.clearHits(); attach(searchPdf(q));
