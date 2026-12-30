@@ -499,8 +499,9 @@ export function joinBreak(before: string, next: string): string {
   return '\n';
 }
 
-/** `pad`: how far the box reaches past its letters, for the pointer: top, right, bottom, left (the page's pixels). */
-export type PlannedSpan = { text: string; left: number; top: number; size: number; scaleX: number; rtl: boolean; angle: number; b: number; at?: WordPlace; pad?: number[] };
+/** `pad`: how far the box reaches past its letters, for the pointer: top, right, bottom, left (the page's pixels); `end`: the
+ *  line ends with it, and the word. */
+export type PlannedSpan = { text: string; left: number; top: number; size: number; scaleX: number; rtl: boolean; angle: number; b: number; end?: boolean; at?: WordPlace; pad?: number[] };
 export type PlannedCol = { text: string; left: number; top: number; size: number; len: number; br: boolean; pad?: number[] };
 export type TextPlan = { rot: number; w: number; h: number; spans: PlannedSpan[]; cols: PlannedCol[] };
 export type PlanViewport = { width: number; height: number; scale: number; transform: number[]; rotation?: number };
@@ -591,7 +592,8 @@ export function planTextLayer(items: Item[], viewport: PlanViewport, laid: PlanV
       const text = last ? wd.text : `${wd.text} `;
       const gap = last ? 0 : measure(' ', wd.h) * k;
       const left = wd.rtl ? wd.l - gap : wd.l, top = wd.y - wd.h * 0.82;
-      const sp = span(text, left, top, wd.h, k, wd.rtl, b);
+      const sp = span(text, left, top, wd.h, k, wd.rtl, b), next = ordered[n + 1]?.words[0]?.text;
+      if (last && !(next && joinBreak(wd.text, next) === '')) sp.end = true;
       const letters = { l: wd.l, t: top, r: Math.max(wd.r, wd.l + 0.5), b: top + wd.h };
       placed.push({ ...letters, block: b, line: n });
       boxes.push({ l: left, r: wd.rtl ? wd.r : wd.r + gap, done: (pad, i) => { sp.pad = pad; sp.at = { ...letters, gap, row: reaches[i].row, band: reaches[i].band }; } });
@@ -612,7 +614,7 @@ export function planTextLayer(items: Item[], viewport: PlanViewport, laid: PlanV
   for (const [k, t] of turned.entries()) {
     if (vTurned.has(k)) continue;
     const natural = Math.max(1, measure(t.text, t.h));
-    span(t.text, t.tx[4] + t.h * 0.82 * Math.sin(t.angle), t.tx[5] - t.h * 0.82 * Math.cos(t.angle), t.h, Math.max(0.05, t.w / natural), isRtlText(t.text), -1, t.angle);
+    span(t.text, t.tx[4] + t.h * 0.82 * Math.sin(t.angle), t.tx[5] - t.h * 0.82 * Math.cos(t.angle), t.h, Math.max(0.05, t.w / natural), isRtlText(t.text), -1, t.angle).end = true;
   }
   return { rot, w: W0, h: H0, spans, cols };
 }
@@ -667,9 +669,11 @@ export function renderTextPlan(plan: TextPlan, container: HTMLElement): void {
   // A box reaches past its letters (`pad`, the page's pixels) and the letters stay where they are: the padding is taken back
   // by the margin, and the turn and the stretch are about the letters' corner.
   const reaching = ([t, r, b, l]: number[], kx: number, ky = 1) => { t = +(t / ky).toFixed(1); l = +(l / kx).toFixed(1); return `padding:${t}px ${+(r / kx).toFixed(1)}px ${+(b / ky).toFixed(1)}px ${l}px;margin:-${t}px 0 0 -${l}px;transform-origin:${l}px ${t}px`; };
+  // (A line break after a line's last word: boxes set by place have none between them, and web views of 2023 — a word held or
+  // pressed twice — took it with the first word of the next line for one word, a table's cells all for one.)
   for (const sp of plan.spans) {
     const s = document.createElement('span');
-    s.textContent = sp.text;
+    s.textContent = sp.text; if (sp.end) s.append(document.createElement('br'));
     s.dir = sp.rtl ? 'rtl' : 'ltr';
     if (sp.b >= 0) s.dataset.b = String(sp.b);
     s.style.cssText = `left:${sp.left}%;top:${sp.top}%;font-size:${sp.size}px;font-family:sans-serif;transform:${sp.angle ? `rotate(${sp.angle}rad) ` : ''}scaleX(${sp.scaleX});${sp.pad ? reaching(sp.pad, sp.scaleX) : ''}`;
@@ -678,7 +682,7 @@ export function renderTextPlan(plan: TextPlan, container: HTMLElement): void {
   }
   for (const c of plan.cols) {
     const s = document.createElement('span');
-    s.textContent = c.text; s.dataset.v = '1'; if (c.br) s.dataset.br = '1';
+    s.textContent = c.text; s.dataset.v = '1'; if (c.br) { s.dataset.br = '1'; s.append(document.createElement('br')); }
     const natural = Math.max(1, [...c.text].length * c.size);
     s.style.cssText = `left:${c.left}%;top:${c.top}%;font-size:${c.size}px;line-height:1;font-family:sans-serif;writing-mode:vertical-rl;transform:${plan.rot ? `rotate(${(plan.rot * Math.PI) / 180}rad) ` : ''}scaleY(${Math.max(0.05, c.len / natural).toFixed(4)})`;
     s.dataset.len = String(c.len);

@@ -342,6 +342,7 @@ html[dir='rtl'] .kr-slide .kr-slide-n { text-transform: none; letter-spacing: 0;
 }
 .pdf-page .textLayer .markedContent { display: contents; }
 .pdf-page .textLayer ::selection { background: rgba(0, 110, 255, .35); }
+.pdf-page .textLayer br::selection { background: transparent; }
 /* (The words picked: each line one even band, drawn by src/ui/pdfselect.ts in place of the browser's boxes — one a word, as high
    as each, with white between them. The colour lies on the paper and the letters stay as dark, or as light, as they were.) */
 .pdf-view.own-sel .textLayer ::selection { background: transparent; }
