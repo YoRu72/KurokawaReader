@@ -26,6 +26,8 @@ same('«ما» still finds «ماء»', find('ما', 'شرب ماء'), ['ماء'
 same('«قراة» still finds «قراءة»', find('قراة', 'في قراءة نافع'), ['قراءة']);
 same('«مسؤول» on every seat, «عروس» is no «رءوس»', [find('مسؤول', 'المسئول والمسؤول والمسءول'), find('رءوس', 'عروس ودروس'), find('رءوس', 'عروس ورؤوس ورءوس')], [['مسئول', 'مسؤول', 'مسءول'], ['روس', 'روس'], ['رؤوس', 'رءوس']]);
 same('«شئ» and «شيء» are one word', [find('شئ', 'كل شيء وشئ والشيخ'), find('شيء', 'كل شئ وشيء وشيئا والشيخ تشير')], [['شيء', 'شئ'], ['شئ', 'شيء', 'شيئ']]);
+same('«شيء» is not in «شأن», «نشأ», «شؤون», «شئت»', [find('شيء', 'شأن ونشأ وشؤون وشئت ثم شيء'), find('مسيء', 'مسألة ومسؤول والمسيء ومسيئون'), find('بريء', 'برأ وبرىء وبرئ وبريئا'), find('سيء', 'سيأتي سيؤدي سئل سيئة')], [['شيء'], ['مسيء', 'مسيئ'], ['برىء', 'برئ', 'بريئ'], ['سيئ']]);
+same('… on the Quran\'s yeh, and in letters written apart', [find('شيء', 'مِن شَيۡءٖ وشَأۡنٖ شَيۡـٔٗا'), find('شيء', 'شي\u0654 شأن'), find('شئ', 'ما شئت')], [['شَيۡءٖ', 'شَيۡـٔٗ'], ['شي\u0654'], ['شئ']]);
 same('a hamza written apart (U+0654)', find('مسؤول', 'المسو\u0654ول هنا'), ['مسو\u0654ول']);
 same('none written with its hamza: looked for loosely', find('سماء', 'والسما فوقنا'), ['سما']);
 same('«قال» needs no hamza: one way only', waysOf('قلت'), ['plain']);
@@ -43,6 +45,10 @@ same('whole: what is joined to the word is part of it', find('كتاب', 'وال
 same('whole: other words are not', find('حال', 'استحال محال حالة أحوال الحالي رحال سحال', W), []);
 same('whole: «كتابة» is not «كتاب», «مدرستهم» is «مدرسة»', [find('كتاب', 'الكتابة وكتابة', W), find('مدرسة', 'مدرستهم مدرست والمدرسة', W)], [[], ['مدرستهم', 'والمدرسة']]);
 same('whole: س before a verb only', [find('حر', 'سحر', W), find('يقول', 'وسيقول', W)], [[], ['وسيقول']]);
+// (Of two letters: what looks joined is mostly another word.)
+same('whole: «له» is not «الله», «أن» not «كان», «حر» not «بحر»', [find('له', 'الله والله بالله لله لها وله له', W), find('أن', 'كان وكان الآن الان أنا بان فأن أنه', W), find('حر', 'بحر سحر حر والحر حرا وحر', W), find('يد', 'السيد سيد كيد يده', W), find('حق', 'ألحق إلحاق بحق الحق', W)], [['وله', 'له'], ['فأن', 'أنه'], ['حر', 'والحر', 'حرا', 'وحر'], ['يده'], ['بحق', 'الحق']]);
+same('whole: … but «بأن», «لأنه», «وكأن», «لمن», «بما», «فلما» are', [find('أن', 'بأن لأنه وكأن فلأن', W), find('من', 'لمن وبمن منها ثمن الثمن', W), find('ما', 'بما لما كما فلما كلما', W)], [['بأن', 'لأنه', 'وكأن', 'فلأن'], ['لمن', 'وبمن', 'منها'], ['بما', 'لما', 'كما', 'فلما']]);
+same('whole: a phrase that begins or ends with a short word', [find('له كتاب', 'رحمه الله كتاب وله كتاب', W), find('كتاب له', 'كتاب لها وكتاب له', W), find('الرجل في كتاب', 'الرجل في كتابه', W)], [['وله كتاب'], ['وكتاب له'], ['الرجل في كتابه']]);
 same('whole: a phrase, a hamza, a footnote\'s number', [find('قال الشافعي', 'وقال الشافعي وقال الشافعيون', W), find('ماء', 'بالماء كما علماء', W), find('كتاب', 'الكتاب(١) الكتاب٢ ', W)], [['وقال الشافعي'], ['بالماء'], ['الكتاب', 'الكتاب']]);
 same('whole: other scripts as before', [find('cat', 'cat concatenate Cats', W), find('cat', 'the cat.', W)], [['cat'], ['cat']]);
 same('whole and exact: the letters as they are', [find('كتاب', 'والكتاب كتابٌ', { ...W, exact: true })], [['والكتاب']]);
@@ -50,6 +56,7 @@ same('each word by itself, once', find('قال الزنبورية قال', 'قا
 same('a dash against an Arabic word is no hyphen', [find('الله ثم', 'رحمه الله- ثم قال').length, find('extraordinarily', 'an extraordi- narily rare').length], [1, 1]);
 // ---- the Quran's script
 same('a verse as it is typed', [find('ذلك الكتاب لا ريب', 'ذَٰلِكَ ٱلۡكِتَٰبُ لَا رَيۡبَۛ فِيهِ').length, find('وأقيموا الصلاة', 'وَأَقِيمُواْ ٱلصَّلَوٰةَ').length, find('مالك يوم', 'مَٰلِكِ يَوۡمِ').length], [1, 1, 1]);
+same('… «يا» written joined to the next word there', [find('يا أيها الذين آمنوا', 'يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُواْ'), find('ويا قوم', 'وَيَٰقَوۡمِ لَآ'), find('ها أنتم', 'هَٰٓأَنتُمۡ'), find('يا أيها', 'يَأَيُّهَا بلا ألف، ذَٰلِكَ')], [['يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُواْ'], ['وَيَٰقَوۡمِ'], ['هَٰٓأَنتُمۡ'], []]);
 same('… and «كاتب» is not «كتب»', find('كاتب', 'كتب الرجل'), []);
 // ---- signs
 same('small signs', [find('Quran', 'The Qurʾān').length, find('3.5%', 'بلغ ٣٫٥٪ عام').length, find('ʿAlī', 'Ali said').length], [1, 1, 1]);

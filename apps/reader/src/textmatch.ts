@@ -25,7 +25,7 @@ export const tooShort = (q: string): boolean => q.length < 2 && !/\p{Script=Han}
 export function waysOf(query: string, exact = false): Way[] {
   if (exact) return ['plain'];
   const form = searchFormOf(query);
-  return [...(/[ءؤئ]/.test(query) ? ['hamza' as const] : []), 'plain', ...(/[ء-ي]ا[ء-ي]/.test(form) ? ['quran' as const] : [])];
+  return [...(/[ءؤئ]/.test(query) ? ['hamza' as const] : []), 'plain', ...(/[ء-ي]ا[ء-ي]|(?:^|[ وف])[يه]ا /.test(form) ? ['quran' as const] : [])];
 }
 
 const L = '\\p{L}\\p{M}\\p{N}';
@@ -39,6 +39,8 @@ const escaped = (s: string): string => s.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')
 // ---- the text as written: a pattern of letter classes
 const MARK = '\\u0300-\\u036f\\u0591-\\u05c7\\u0640\\u064b-\\u065f\\u0670\\u06d6-\\u06ed\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufe00-\\ufe0f\\ufeff';
 const HAMZA = '(?:[ءؤئأ\\ufe80\\ufe83-\\ufe86\\ufe89-\\ufe8c]|[اويىـ]\\u0654)';
+// (The end of «شيء»: a hamza by itself or on a yeh after the yeh, or on the yeh alone — «شئ» —, never on an alef or a waw: «شأن».)
+const AFTER_YEH = '(?:[ءئ\\ufe80\\ufe89-\\ufe8c]|[يىـ]\\u0654)', ON_YEH = '(?:[ئ\\ufe89-\\ufe8c]|[يى]\\u0654)';
 let alike: Map<string, string> | null = null;
 /** A letter of the search form as a class of the letters it stands for. */
 function classOf(c: string): string {
@@ -55,9 +57,14 @@ function classOf(c: string): string {
 function writtenPattern(word: string, way: Way): string {
   const strict = way === 'hamza', skip = strict ? `[${MARK}]*` : `[${MARK}ء]*`;
   let letters = [...word].filter((c) => /[ءؤئ]/.test(c) || searchFormOf(c)), tail = '';
-  // («شئ» and «شيء» are one word: a last hamza on a yeh, or after it.)
-  if (strict && /[يىی]ء$|ئ$/.test(letters.join(''))) { letters = letters.slice(0, letters[letters.length - 1] === 'ئ' ? -1 : -2); tail = `(?:${classOf('ي')}${skip})?${HAMZA}${skip}`; }
-  return letters.map((c, i) => {
+  // («شئ» and «شيء» are one word: a last hamza on a yeh, or after it. For «شيء» the hamza on the yeh ends the word, but for
+  // an alef or a pronoun: «شئت» and «سئل» are others.)
+  if (strict && /[يىی]ء$|ئ$/.test(letters.join(''))) {
+    const short = letters[letters.length - 1] === 'ئ'; letters = letters.slice(0, short ? -1 : -2);
+    tail = `(?:${classOf('ي')}${skip}${AFTER_YEH}|${ON_YEH}${short ? '' : `(?=${skip}(?:[اهك]|[^\\p{L}\\p{M}]|$))`})${skip}`;
+  }
+  // (The Quran's script writes ءا for the آ a word begins with.)
+  return (way === 'quran' && letters[0] === 'آ' ? `(?:ء[${MARK}]*)?` : '') + letters.map((c, i) => {
     if (/[ءؤئ]/.test(c)) return strict ? HAMZA + skip : way === 'quran' ? `(?:${HAMZA}|[اويى])?${skip}` : [...searchFormOf(c)].map((x) => classOf(x) + skip).join('');
     if (c === 'ة' && i === letters.length - 1) return `[${classOf('ه').slice(1, -1)}ت]${skip}`; // («مدرسة» in «مدرسته»: see whole)
     return [...searchFormOf(c)].map((x) => (x === 'ا' && way === 'quran' && i && i < letters.length - 1 ? `(?:${classOf(x)}|و?\\u0670)` : classOf(x)) + skip).join('');
@@ -92,7 +99,10 @@ export function compile(query: string, o: Rules = {}, each = false): Term[] {
   const term = (list: string[]): Term => {
     const pattern = (w: string) => (o.exact || !raw ? escaped(w) : writtenPattern(w, way));
     const literal = list.length === 1 && (o.exact || !raw) ? list[0] : '';
-    const re = literal ? null : new RegExp(list.map((w, i) => pattern(w) + (i === list.length - 1 ? '' : o.exact ? '\\s+' : gap(/\p{N}$/u.test(w)))).join(''), raw ? 'gu' : 'guy');
+    const between = (w: string) => (o.exact ? '\\s+' : gap(/\p{N}$/u.test(w)));
+    // (There «يا» and «ها» are one with the next word, their alef a small one: «يَٰٓأَيُّهَا».)
+    const joined = (w: string) => (way === 'quran' && /^[وف]?[يه]ا$/.test(w) ? `(?:${pattern(w)}${between(w)}|${writtenPattern(w.slice(0, -1), way)}\\u0670[${MARK}]*)` : pattern(w) + between(w));
+    const re = literal ? null : new RegExp(list.map((w, i) => (i === list.length - 1 ? pattern(w) : joined(w))).join(''), raw ? 'gu' : 'guy');
     // (The Quran's script is known by its small alef: a text without one was looked through already.)
     const known = way === 'quran' ? ['\u0670'] : raw ? [] : list;
     const joins = arabic && /^[^\p{L}]*[ء-ي]/u.test(list[0]) && /[ء-ي][^\p{L}\p{N}]*$/u.test(list[list.length - 1]), feminine = /ة$/.test(list[list.length - 1]);
