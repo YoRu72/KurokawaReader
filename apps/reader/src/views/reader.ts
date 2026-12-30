@@ -27,7 +27,7 @@ import { db, uid, stampAfter, type PdfNote, type PdfHighlight, type InkStroke, t
 import { flowHandlerFor } from '../formats';
 import type { FlowRender, ImageRef, TocItem } from '../formats/types';
 import { normalizeForSearch, searchFormOf, wordsAround } from '../formats/types';
-import { eachWay, flat, locate, tooShort, type Term } from '../textmatch';
+import { eachWay, flat, locate, tooShort, type Term, type Rules } from '../textmatch';
 import { BLOCK_SELECTOR, setLazyRoot } from '../formats/shared';
 import { applyTitleSettings, prepareFlow, stripChapterLabel } from '../formats/titles';
 import { PdfViewer, type PdfSearchHit } from '../formats/pdf';
@@ -57,7 +57,8 @@ import { attachEdgeBrightness, attachPinchText } from '../ui/brightness';
 import { attachTranslator } from '../ui/translator';
 import { aiSpeak, aiTtsSupported, aiReady } from '../ai';
 import { kittenReady, kittenSpeak, kittenCanRead } from '../kittentts';
-import { takeJump as takeSearchJump, storedPages, storePages, partialPages, storePartialPages, storedHeadings, storeHeadings } from '../booksearch';
+import { hitRows, hitBar, enterSteps, type HitRows } from '../ui/searchhits';
+import { takeJump as takeSearchJump, setReturn, soughtBy, type Jump as SearchJump, storedPages, storePages, partialPages, storePartialPages, storedHeadings, storeHeadings } from '../booksearch';
 import { speakPassage, stopSpeech, speechLangOf, ttsAvailable, languageName, installVoices, queueSpeech, speakQueue } from '../tts';
 import { attachFurigana, isJapanese } from '../furigana';
 import { textRules, applyTextRules } from '../textrules';
@@ -78,6 +79,11 @@ import { attachGlossMarks, type GlossMarks, type NameHit } from '../ui/glossmark
 
 /** Whether the search keeps the last search (opened again, it shows it); asked by a switch in the search itself. */
 const searchKeep = (): boolean => { try { return localStorage.getItem('kr.searchKeep') !== '0'; } catch { return true; } };
+/** «Search in my books», from words picked in a book: the search across books, already running; Back comes to this book again. */
+function searchMyBooks(text: string, from: string): void {
+  setReturn({ q: (text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).slice(0, 8).join(' ').slice(0, 120), scope: { kind: 'all' }, scroll: 0, shown: {}, from });
+  navigate('/');
+}
 function keepToggle(onOff: () => void): HTMLElement {
   const box = h('input', { type: 'checkbox', checked: searchKeep(), onchange: (e: Event) => { const v = (e.target as HTMLInputElement).checked; try { localStorage.setItem('kr.searchKeep', v ? '1' : '0'); } catch { /* none */ } if (!v) onOff(); } }) as HTMLInputElement;
   return h('label', { class: 'search-keep' }, h('span', null, t('searchKeepLast')), h('span', { class: 'switch' }, box, h('i')));
@@ -798,7 +804,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       while (!ix) { await yieldToPage(); if (!reader.isConnected) return; ix = chapterIndex(chapter, performance.now() + 12); }
       // (Those very words, by what stands round them — never another place that has them, nor another word.)
       const at = locate(ix.text!, sj);
-      if (at) { goToHit(rangeIn(ix, at[0], at[1], ix.starts, formPlaces(ix)).range); return; }
+      if (at) { const { range } = rangeIn(ix, at[0], at[1], ix.starts, formPlaces(ix)); goToHit(range); void hitsRound(sj, range); return; }
       back.remember(); revealElement(chapter); readerMoves();
       requestAnimationFrame(() => { settleLines(chapter, true); settleLines(chapter); readerScroll({ by: chapter.getBoundingClientRect().top - scroll.getBoundingClientRect().top }); scheduleSave(); });
       toast(t('searchPlaceGone'), 'info', 5000);
@@ -1800,7 +1806,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
 
   /* ---------- selection tools ---------- */
   onDispose(attachSelectionToolbar(scroll, {
-    search: (text) => openSearch(text),
+    search: (text) => openSearch(text), searchBooks: (text) => searchMyBooks(text, (currentLocator()?.doc ?? docs[0]).book.id),
     highlight: (range, text, color) => addHighlight(range, text, color),
     note: (range, text) => addNote(range, text),
     lang: () => currentLocator()?.doc.book.language ?? docs[0]?.book.language,
@@ -2153,49 +2159,90 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     back.remember(); revealElement(hit.block); readerMoves();
     requestAnimationFrame(() => { settleLines(hit.block, true); settleLines(hit.block); const sr = scroll.getBoundingClientRect(); const r = hit.block.getBoundingClientRect(); readerScroll({ by: r.top - sr.top - sr.height * 0.3 }); hit.block.classList.add('kr-flash'); setTimeout(() => hit.block.classList.remove('kr-flash'), 1600); scheduleSave(); });
   }
-  const searchFlow = (query: string, onHits?: (hits: SearchHit[]) => void, live?: () => boolean): Promise<SearchHit[]> => eachWay(query, (term) => flowBy(term, onHits, live), live);
-  async function flowBy(term: Term, onHits?: (hits: SearchHit[]) => void, live?: () => boolean): Promise<SearchHit[]> {
-    const hits: SearchHit[] = [];
-    const ranges: Range[] = [];
-    const LIMIT = 500, SLICE = 600000;   // letters looked through between two breaths
-    for (const doc of docs) {
-      const all = doc.allBlocks.length ? doc.allBlocks : doc.blocks;
-      let batch: SearchHit[] = []; let done = 0;
-      for (const unit of unitsOf(doc)) {
-        if (hits.length >= LIMIT) break;
-        // (A chapter not indexed yet is indexed now, a slice at a time.)
-        let ix = chapterIndex(unit, performance.now() + 12);
-        while (!ix) { if (batch.length) { onHits?.(batch); batch = []; } await yieldToPage(); if (live && !live()) return hits; ix = chapterIndex(unit, performance.now() + 12); }
-        const { text, starts } = term.raw ? writtenText(ix) : { text: ix.text!, starts: ix.starts }; done += text.length;
-        const place = term.raw ? (_k: number, i: number) => i : formPlaces(ix);
-        for (let m = term.next(text, 0); m && hits.length < LIMIT; m = term.next(text, m[0] + m[1])) {
-          const { range, a, b, s, e } = rangeIn(ix, m[0], m[1], starts, place);
-          const startNode = ix.nodes[a], endNode = ix.nodes[b];
-          if (!startNode.isConnected || !endNode.isConnected) continue;
-          ranges.push(range);
-          // (The words around it, from the same paragraph.)
-          let match = a === b ? startNode.data.slice(s, e) : startNode.data.slice(s);
-          for (let k = a + 1; k <= b; k++) match += k === b ? endNode.data.slice(0, e) : ix.nodes[k].data;
-          let before = startNode.data.slice(0, s); for (let k = a; k > 0 && !ix.brk[k] && before.length <= 60; k--) before = ix.nodes[k - 1].data + before;
-          let after = endNode.data.slice(e); for (let k = b + 1; k < ix.nodes.length && !ix.brk[k] && after.length <= 60; k++) after += ix.nodes[k].data;
-          const block = startNode.parentElement?.closest(BLOCK_SELECTOR) as HTMLElement | null;
-          const bi = block ? Math.max(0, blockIndexOf(doc, block)) : 0;
-          const hit = { bookId: doc.book.id, label: labelFor(doc, bi), pct: all.length ? (bi / all.length) * 100 : 0, match, ...wordsAround(before, after), range };
-          hits.push(hit); batch.push(hit);
-        }
-        if (done >= SLICE) {
-          done = 0;
-          if (batch.length) { onHits?.(batch); batch = []; }
-          await yieldToPage();
-          if (live && !live()) return hits;
-        }
-      }
-      if (batch.length) onHits?.(batch);
-    }
+  /** A search of this book, kept until the next: its hits (ranges, five hundred at a time), how many there are in all, where
+   *  the listing stopped, the one gone to; whether it is still going on, and the panel showing it. */
+  interface FlowSearch { q: string; term: Term | null; hits: SearchHit[]; total: number; rest: { doc: number; unit: number; from: number; label: string } | null; at: number; running: boolean; off: boolean; paint?: () => void; done: Promise<unknown> }
+  let sought: FlowSearch | null = null; onDispose(() => { if (sought) sought.off = true; });
+  const markFound = (s: FlowSearch): void => {
     const reg = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
     const HL = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
-    if (reg && HL && (!live || live())) reg.set('kr-search', new HL(...ranges));
-    return hits;
+    if (reg && HL) reg.set('kr-search', new HL(...s.hits.map((x) => x.range)));
+  };
+  function searchFlow(q: string, rules?: Rules): FlowSearch {
+    if (sought) sought.off = true;
+    clearSearchMarks(); found.hide();
+    const s: FlowSearch = { q, term: null, hits: [], total: 0, rest: null, at: -1, running: true, off: false, done: Promise.resolve() }; sought = s;
+    s.done = eachWay(q, async (term) => { s.term = term; s.hits = []; s.total = 0; s.rest = null; await flowBy(s, term); return s.hits; }, () => !s.off, rules).then(() => { if (!s.off) { s.running = false; markFound(s); s.paint?.(); } });
+    return s;
+  }
+  /** Look through the book — from where the listing stopped, when it did —, five hundred hits (more) kept with their places and
+   *  words; the first time the rest are counted too, so the number said is the number there is. */
+  async function flowBy(s: FlowSearch, term: Term): Promise<void> {
+    const from = s.rest, limit = s.hits.length + 500, SLICE = 600000;   // letters looked through between two breaths
+    s.rest = null; let done = 0;
+    const breathe = async (): Promise<boolean> => { s.paint?.(); await yieldToPage(); return s.off; };
+    for (let di = from?.doc ?? 0; di < docs.length; di++) {
+      const doc = docs[di], all = doc.allBlocks.length ? doc.allBlocks : doc.blocks, units = unitsOf(doc);
+      for (let ui = di === from?.doc ? from.unit : 0; ui < units.length; ui++) {
+        const unit = units[ui];
+        // (A chapter not indexed yet is indexed now, a slice at a time.)
+        let ix = chapterIndex(unit, performance.now() + 12);
+        while (!ix) { if (await breathe()) return; ix = chapterIndex(unit, performance.now() + 12); }
+        const { text, starts } = term.raw ? writtenText(ix) : { text: ix.text!, starts: ix.starts }; done += text.length;
+        const place = term.raw ? (_k: number, i: number) => i : formPlaces(ix);
+        for (let m = term.next(text, from && di === from.doc && ui === from.unit ? from.from : 0); m; m = term.next(text, m[0] + m[1])) {
+          if (s.rest) { s.total++; continue; }
+          const { range, a, b, s: s0, e } = rangeIn(ix, m[0], m[1], starts, place);
+          const startNode = ix.nodes[a], endNode = ix.nodes[b];
+          if (!startNode.isConnected || !endNode.isConnected) continue;
+          const block = startNode.parentElement?.closest(BLOCK_SELECTOR) as HTMLElement | null;
+          const bi = block ? Math.max(0, blockIndexOf(doc, block)) : 0, label = labelFor(doc, bi);
+          if (s.hits.length >= limit) { s.rest = { doc: di, unit: ui, from: m[0], label }; if (from) return; s.total++; continue; }
+          // (The words around it, from the same paragraph.)
+          let match = a === b ? startNode.data.slice(s0, e) : startNode.data.slice(s0);
+          for (let k = a + 1; k <= b; k++) match += k === b ? endNode.data.slice(0, e) : ix.nodes[k].data;
+          let before = startNode.data.slice(0, s0); for (let k = a; k > 0 && !ix.brk[k] && before.length <= 60; k--) before = ix.nodes[k - 1].data + before;
+          let after = endNode.data.slice(e); for (let k = b + 1; k < ix.nodes.length && !ix.brk[k] && after.length <= 60; k++) after += ix.nodes[k].data;
+          s.hits.push({ bookId: doc.book.id, label, pct: all.length ? (bi / all.length) * 100 : 0, match, ...wordsAround(before, after), range }); if (!from) s.total++;
+        }
+        if (done >= SLICE) { done = 0; if (await breathe()) return; }
+      }
+    }
+  }
+  /** The next five hundred, after those listed. */
+  const listMore = async (s: FlowSearch): Promise<void> => {
+    if (!s.rest || !s.term || s.running) return;
+    s.running = true; await flowBy(s, s.term); if (s.off) return;
+    s.running = false; markFound(s); s.paint?.();
+  };
+  const found = hitBar(root, { open: () => openSearch(sought?.q), step: (by) => void step(by), close: clearSearchMarks }); onDispose(() => found.hide());
+  /** Go to the i-th hit, with the bar over the page to go on from it. `far`: from elsewhere, so the place left is kept to come
+   *  back to — not at every step from one to the next. */
+  async function showFlowHit(i: number, far: boolean): Promise<void> {
+    let s = sought; if (!s?.hits.length) return;
+    const gone = (r: Range) => r.collapsed || !r.startContainer.isConnected;
+    // (The text laid out afresh since — another font, a chapter fetched —: looked for again.)
+    if (gone(s.hits[Math.min(i, s.hits.length - 1)].range)) { const { paint } = s; s = searchFlow(s.q); s.paint = paint; await s.done; if (s.off || !s.hits.length) return; i = Math.min(i, s.hits.length - 1); }
+    s.at = i; const hit = s.hits[i]; goToHit(hit.range, far); found.show(i, s.total, hit.label); s.paint?.();
+  }
+  async function step(by: 1 | -1): Promise<void> {
+    const s = sought; if (!s?.hits.length) return;
+    let i = s.at + by; if (i >= s.hits.length && s.rest) { await listMore(s); if (s.off) return; }
+    if (i >= s.hits.length) i = 0; else if (i < 0) i = s.hits.length - 1;
+    await showFlowHit(i, s.at < 0);
+  }
+  /** Come from a result of the search across books (`range`: where it was found here): the same words looked for in this book,
+   *  so its own search and its bar go on from there. */
+  async function hitsRound(j: SearchJump, range: Range): Promise<void> {
+    const { q, rules } = soughtBy(j), s = searchFlow(q, rules); lastFlowQ = q; await s.done; if (s.off) return;
+    let i = s.hits.findIndex((x) => x.range.compareBoundaryPoints(Range.START_TO_END, range) > 0);   // (the first that ends after the place begins)
+    if (i < 0) i = s.hits.length;
+    // (Words over a paragraph's end are none to the search of the open book: that place is put among its hits.)
+    if (!s.hits[i] || s.hits[i].range.compareBoundaryPoints(Range.END_TO_START, range) >= 0) {
+      const el = range.startContainer.parentElement?.closest(BLOCK_SELECTOR) as HTMLElement | null, bi = el ? Math.max(0, blockIndexOf(docs[0], el)) : 0;
+      s.hits.splice(i, 0, { bookId: j.id, label: labelFor(docs[0], bi), pct: docs[0].allBlocks.length ? (bi / docs[0].allBlocks.length) * 100 : 0, match: j.match, before: j.before, after: j.after, range }); s.total++;
+    }
+    s.at = i; markFound(s); found.show(i, s.total, s.hits[i].label); s.paint?.();
   }
   // The indexes are made ahead, in idle moments after the book is open, so the first search is as quick as
   // the next: the whole book is gone through once, a slice at a time.
@@ -2217,17 +2264,24 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   onDispose(() => { glossMarks?.dispose(); glossMarks = null; });
 
   /** Scroll to a search hit (showing its chapter first when hidden) and mark it. */
-  function goToHit(range: Range): void {
-    back.remember();
+  let going = 0;
+  function goToHit(range: Range, far = true): void {
+    const mine = ++going;
+    if (far) back.remember();
     const el = (range.startContainer.parentElement ?? range.startContainer) as HTMLElement;
     const block = (el.closest(BLOCK_SELECTOR) as HTMLElement | null) ?? el;
     revealElement(block); readerMoves();
     requestAnimationFrame(() => {
       settleLines(block, true); settleLines(block);
-      const sr = scroll.getBoundingClientRect();
-      const r = range.getBoundingClientRect();
-      const rect = r.height ? r : block.getBoundingClientRect();
-      readerScroll({ by: rect.top - sr.top - sr.height * 0.3 });
+      // (Far away, the text on the way there has only its height guessed: laid out on arrival, it moves the words — looked
+      // at again over the next frames.)
+      const bring = (n: number) => {
+        const sr = scroll.getBoundingClientRect(), r = range.getBoundingClientRect();
+        const by = (r.height ? r : block.getBoundingClientRect()).top - sr.top - sr.height * 0.3;
+        if (Math.abs(by) > 1) readerScroll({ by });
+        if (n < 8 && (n < 2 || Math.abs(by) > 1)) requestAnimationFrame(() => { if (going === mine && block.isConnected) bring(n + 1); });
+      };
+      bring(0);
       const reg = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
       const HL = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
       if (reg && HL) reg.set('kr-search-current', new HL(range));
@@ -2238,7 +2292,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
 
   let lastFlowQ = '';
   // (One panel's list watched at a time: each opening of the search used to be kept until the book was closed.)
-  let hitsIo: IntersectionObserver | null = null; onDispose(() => hitsIo?.disconnect());
+  let rows: HitRows | null = null; onDispose(() => rows?.dispose());
   function openSearch(initial = ''): void {
     if (!initial && searchKeep() && lastFlowQ) initial = lastFlowQ;
     panel.open(t('searchInBook'), [{ id: 'search', label: t('search'), keep: true, render: (body) => {
@@ -2254,52 +2308,48 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       void translator.hasTranslations(docs.map((d) => d.book.id)).then((yes) => { if (!yes) return; langMode = (localStorage.getItem('kr.searchLang') as 'both' | null) ?? 'both'; langs.hidden = false; drawLangs(); if (!tooShort(input.value.trim())) void run(); });
       body.append(input, keepToggle(() => { lastFlowQ = ''; }), langs, count, list);
       let timer: number | undefined; let runId = 0;
-      // The hits are listed a few dozen at a time, the next batch as the list is scrolled near its end: five
-      // hundred lines of shaped text at once held the page for half a second.
-      const PAGE = 40; const more = h('li', { class: 'hit-more', hidden: true });
-      let pending: SearchHit[] = []; let lastBook = '', n = 0;
-      const row = (hit: SearchHit) => h('li', { class: 'hit' }, h('button', { type: 'button', style: { flexDirection: 'column', alignItems: 'stretch' }, onclick: () => {
-        if (window.innerWidth < 900) panel.close();
-        goToHit(hit.range);
-      } },
-        h('span', { class: 'meta' }, h('bdi', null, hit.label), h('b', { class: 'hit-pct' }, formatPercent(hit.pct, 'data', 1))),
-        h('span', { class: 'ctx', dir: 'auto' }, hit.before, h('mark', null, hit.match), hit.after)));
-      const flushRows = (max = PAGE) => {
-        if (!pending.length) { more.hidden = true; return; }
-        const frag = document.createDocumentFragment();
-        for (const hit of pending.splice(0, max)) {
-          if (docs.length > 1 && hit.bookId !== lastBook) { lastBook = hit.bookId; frag.append(h('div', { class: 'toc-book', dir: 'auto' }, docs.find((d) => d.book.id === hit.bookId)?.book.title)); }
-          frag.append(row(hit));
-        }
-        more.before(frag); more.hidden = !pending.length;
-      };
-      const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) flushRows(); }, { root: body.closest('.panel-body, .panel') ?? body, rootMargin: '200px' });
-      hitsIo?.disconnect(); hitsIo = io; io.observe(more); list.append(more);
-      const run = async () => {
-        list.replaceChildren(more); clearSearchMarks(); pending = []; lastBook = ''; n = 0;
-        const q = input.value.trim(); const id = ++runId; lastFlowQ = q;
-        if (tooShort(q)) { count.textContent = q ? t('searchTooShort') : ''; more.hidden = true; return; }
-        count.textContent = t('searching');
-        const show = (hits: SearchHit[]) => {
-          if (id !== runId) return;
-          pending.push(...hits); n += hits.length;
-          if (list.children.length - 1 < PAGE) flushRows(PAGE - (list.children.length - 1));
-          else more.hidden = false;
-          count.textContent = `${t('resultsCount', { n })}…`;
+      // (The end of the first five hundred: the ones after them, on a tap.)
+      const goOn = h('button', { type: 'button', class: 'btn tonal hit-goon', hidden: true, onclick: () => { goOn.disabled = true; void (sought && listMore(sought)); } }) as HTMLButtonElement;
+      rows?.dispose(); const mine = rows = hitRows(list, body.closest('.panel-body, .panel') ?? body, (i) => {
+        const { hits } = sought!, hit = hits[i];
+        const li = h('li', { class: 'hit' }, h('button', { type: 'button', style: { flexDirection: 'column', alignItems: 'stretch' }, onclick: () => { if (window.innerWidth < 900) panel.close(); void showFlowHit(i, true); } },
+          h('span', { class: 'meta' }, h('bdi', null, hit.label), h('b', { class: 'hit-pct' }, formatPercent(hit.pct, 'data', 1))),
+          h('span', { class: 'ctx', dir: 'auto' }, hit.before, h('mark', null, hit.match), hit.after)));
+        return docs.length > 1 && hits[i - 1]?.bookId !== hit.bookId ? [h('div', { class: 'toc-book', dir: 'auto' }, docs.find((d) => d.book.id === hit.bookId)?.book.title), li] : [li];
+      }, { el: goOn, more: () => !!sought?.rest && !sought.running });
+      body.append(goOn);
+      /** The search as it stands, in this panel: going on, done, or come back to with the hit gone to marked. */
+      const attach = (s: FlowSearch) => {
+        let shown = -1;
+        s.paint = () => {
+          if (sought !== s || !count.isConnected || rows !== mine) return;
+          const n = s.hits.length; goOn.disabled = s.running; if (s.rest) goOn.textContent = t('searchGoOn', { x: s.rest.label });
+          mine.set(n); if (s.at !== shown) { shown = s.at; mine.mark(shown); }
+          count.textContent = !n ? t(s.running ? 'searching' : 'noResults') : (s.total > n ? t('resultsOf', { n, total: s.total }) : t('resultsCount', { n })) + (s.running ? '…' : '');
+          if (!s.running) noteMissing();
         };
+        s.paint();
+      };
+      const run = async (fresh = false) => {
+        timer = undefined; mine.clear();
+        const q = input.value.trim(); const id = ++runId; lastFlowQ = q;
+        if (tooShort(q)) { if (sought) sought.off = true; sought = null; clearSearchMarks(); found.hide(); count.textContent = q ? t('searchTooShort') : ''; return; }
+        if (!langMode) {
+          // (The same words as before: what was found, unless the text has been laid out afresh since.)
+          const s = sought; if (!fresh && s && s.q === q && !s.off && !s.hits.some((x, i) => i % 50 === 0 && (x.range.collapsed || !x.range.startContainer.isConnected))) { markFound(s); attach(s); return; }
+          attach(searchFlow(q, undefined)); return;
+        }
+        if (sought) sought.off = true; sought = null; clearSearchMarks(); found.hide();
+        count.textContent = t('searching');
         if (langMode) {
           const piece = (text: string, at: [number, number] | null, cls: string) => { if (!at) return h('span', { class: cls, dir: 'auto' }, text.length > 160 ? `${text.slice(0, 160)}…` : text); const [s0, e0] = at; return h('span', { class: cls, dir: 'auto' }, (s0 > 70 ? '…' : '') + text.slice(Math.max(0, s0 - 70), s0), h('mark', null, text.slice(s0, e0)), text.slice(e0, e0 + 90) + (e0 + 90 < text.length ? '…' : '')); };
           const prow = (hit: PairHit) => h('li', { class: 'hit pair-hit' }, h('button', { type: 'button', style: { flexDirection: 'column', alignItems: 'stretch' }, onclick: () => { if (window.innerWidth < 900) panel.dismiss(); goToPair(hit); } },
             h('span', { class: 'meta' }, h('bdi', null, hit.label), h('b', { class: 'hit-pct' }, formatPercent(hit.pct, 'data', 1))),
             piece(hit.orig, hit.inOrig, 'ctx orig'), hit.tr ? piece(hit.tr, hit.inTr, 'ctx trl') : h('span', { class: 'ctx trl none' }, t('searchNotTranslated'))));
-          let m = 0; const hits2 = await searchPairs(q, langMode, (hs) => { if (id !== runId) return; m += hs.length; more.before(...hs.slice(0, Math.max(0, 300 - list.children.length)).map(prow)); count.textContent = `${t('resultsCount', { n: m })}…`; }, () => id === runId);
+          let m = 0; const hits2 = await searchPairs(q, langMode, (hs) => { if (id !== runId) return; m += hs.length; list.append(...hs.slice(0, Math.max(0, 300 - list.children.length)).map(prow)); count.textContent = `${t('resultsCount', { n: m })}…`; }, () => id === runId);
           if (id !== runId) return;
           count.textContent = hits2.length ? t('resultsCount', { n: hits2.length }) : t('noResults'); return;
         }
-        const hits = await searchFlow(q, show, () => id === runId);
-        if (id !== runId) return;
-        count.textContent = hits.length ? t('resultsCount', { n: hits.length }) : t('noResults');
-        noteMissing();
       };
       // (A novel from an extension, or a Shamela book, searches what is on the device: what is still on the site is said, and
       // fetched on a tap — then the search runs again over the whole book.)
@@ -2318,12 +2368,13 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
           } catch (e) { toast(String((e as Error)?.message ?? e), 'error'); }
           const fresh = await db.getBook(nv.book.id); if (fresh) nv.book = fresh;
           root.dispatchEvent(new Event('kr-rerender'));
-          setTimeout(() => void run(), 600);
+          setTimeout(() => void run(true), 600);
         });
         missingNote.replaceChildren(h('span', { class: 'src' }, pages ? t('searchPagesLeft', { n: countPages(left) }) : t('searchChaptersLeft', { n: localDigits(left) })), go);
         missingNote.hidden = false;
       };
       input.addEventListener('input', () => { window.clearTimeout(timer); timer = window.setTimeout(() => void run(), 200); });
+      enterSteps(input, { now: () => { if (timer === undefined) return false; window.clearTimeout(timer); void run(); return true; }, step: (by) => { if (window.innerWidth < 900) panel.close(); void step(by); } });
       if (initial) void run();
       // (Opened again with the last search in it: the caret after the words, so what is typed next follows them —
       // it stood before them, and new letters went in front.)
@@ -2834,7 +2885,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   else if (book.progress?.page) viewer.goTo(book.progress.page, book.progress.offset ?? 0);
   placed = true; op?.placed();
   // Opened from a search across books: at the found page, the words marked.
-  { const sj = takeSearchJump(book.id); if (sj) void viewer.highlightOnPage(sj.unit + 1, '', sj).then((there) => { if (!there && !gone()) toast(t('searchPlaceGone'), 'info', 5000); }); }
+  { const sj = takeSearchJump(book.id); if (sj) void viewer.highlightOnPage(sj.unit + 1, '', sj).then((there) => { if (gone()) return; if (there) hitsRound(sj); else toast(t('searchPlaceGone'), 'info', 5000); }); }
   // (Left within a moment of a page turn or a scroll: the place saved as it is left, while the pages are still there.)
   onDispose(() => savePlace());
   onDispose(endViewer);
@@ -2864,7 +2915,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   const textImage = (text: string, range = document.createRange()): void => void import('../ui/pdfsnap').then((m) => m.pdfSnapshot(viewer, range, book, snapName(book.title), getSettings().snapWatermark ? t('appName') : '', text)).catch((err) => toast(String((err as Error).message ?? err), 'error'));
   onDispose(attachPdfSelection(viewer));
   onDispose(attachSelectionToolbar(reader, {
-    search: (text) => openSearch(text),
+    search: (text) => openSearch(text), searchBooks: (text) => searchMyBooks(text, book.id),
     highlight: (range, text, color) => addPdfHighlight(range, text, color),
     note: (range, text) => addPdfNote(range, text),
     speak: (text) => {
@@ -3231,27 +3282,49 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   }
 
   let searchToken = { cancelled: false };
+  let rows: HitRows | null = null; onDispose(() => rows?.dispose());
   // The last search, kept (unless asked not to): opened again, the panel shows it as it was, without reading the
   // pages again; and a bar over the page steps through its hits (↑ ↓) without opening the panel each time.
-  let lastQ = ''; let lastHits: PdfSearchHit[] = []; let hitAt = -1; let navBar: HTMLElement | null = null;
-  let job: { q: string; hits: PdfSearchHit[]; done: number; total: number; running: boolean; token: { cancelled: boolean }; onHits?: (from: number) => void; onState?: () => void } | null = null;
+  let lastQ = ''; let lastHits: PdfSearchHit[] = []; let hitAt = -1;
+  interface Job { q: string; hits: PdfSearchHit[]; done: number; total: number; running: boolean; token: { cancelled: boolean }; paint?: () => void }
+  let job: Job | null = null;
   onDispose(() => { if (job) job.token.cancelled = true; });
-  function closeNav() { navBar?.remove(); navBar = null; viewer.clearHits(); }
-  function showHit(i: number, go = true) {
+  const found = hitBar(root, { open: () => openSearch(lastQ), step: (by) => showHit(hitAt + by), close: () => viewer.clearHits() });
+  onDispose(() => found.hide());
+  const paintHit = () => { found.show(hitAt, lastHits.length, t('pageOf', { n: lastHits[hitAt].page, total: viewer.total })); job?.paint?.(); };
+  function showHit(i: number) {
     if (!lastHits.length) return; hitAt = (i + lastHits.length) % lastHits.length; const hit = lastHits[hitAt];
-    if (go) void viewer.highlightOnPage(hit.page, lastQ, hit);
-    if (!navBar) {
-      navBar = h('div', { class: 'search-nav', role: 'toolbar', 'aria-label': t('searchInBook') });
-      root.appendChild(navBar);
-    }
-    navBar.replaceChildren(
-      iconButton('search', t('searchInBook'), () => openSearch()),
-      h('span', { class: 'search-nav-text', dir: 'auto' }, h('b', null, `${localDigits(hitAt + 1)} / ${localDigits(lastHits.length)}`), h('span', null, ` · ${t('pageOf', { n: hit.page, total: viewer.total })}`)),
-      iconButton('chevronUp', t('searchPrev'), () => showHit(hitAt - 1)),
-      iconButton('chevronDown', t('searchNext'), () => showHit(hitAt + 1)),
-      iconButton('close', t('close'), () => closeNav()));
+    void viewer.highlightOnPage(hit.page, lastQ, hit);
+    paintHit();
   }
-  onDispose(() => closeNav());
+  /** Search the PDF. It goes on after the panel is closed. `onFound`: told as hits come, and once at the end. */
+  function searchPdf(q: string, rules?: Rules, onFound?: (j: Job) => void): Job {
+    searchToken.cancelled = true; const token = searchToken = { cancelled: false };
+    const j: Job = { q, hits: [], done: 0, total: viewer.total, running: true, token };
+    job = j; lastQ = q; lastHits = j.hits; hitAt = -1;
+    void (async () => {
+      // Pages read before (here, or by the search across books) are not read again.
+      if (!viewer.allTexts()) { const stored = await storedPages(book); if (stored) viewer.seedTexts(stored); }
+      if (token.cancelled) return;
+      await viewer.search(q, (done, total) => { j.done = done; j.total = total; j.paint?.(); }, token, (more) => { if (token.cancelled) return; for (const x of more) j.hits.push(x); onFound?.(j); if (hitAt >= 0 && found.el()) paintHit(); else j.paint?.(); }, rules);
+      if (token.cancelled) return;
+      j.running = false; onFound?.(j); j.paint?.();
+      const all = viewer.allTexts(); if (all) void storePages(book, all);
+    })();
+    return j;
+  }
+  /** Come from a result of the search across books, on its page now: the same words looked for here, so this search and its bar
+   *  go on from that hit. */
+  function hitsRound(sj: SearchJump): void {
+    const { q, rules } = soughtBy(sj), page = sj.unit + 1; let looked = false;
+    searchPdf(q, rules, (j) => {
+      if (looked || (j.running && !((j.hits[j.hits.length - 1]?.page ?? 0) > page))) return;
+      looked = true;
+      let i = -1; j.hits.forEach((x, k) => { if (x.page === page && Math.abs(x.at - sj.at) < 0.002 && (i < 0 || Math.abs(x.at - sj.at) < Math.abs(j.hits[i].at - sj.at))) i = k; });
+      if (i < 0) { i = j.hits.findIndex((x) => x.page > page || (x.page === page && x.at > sj.at)); if (i < 0) i = j.hits.length; j.hits.splice(i, 0, { ...sj, page, excerpt: '' }); }
+      hitAt = i; paintHit();
+    });
+  }
   function openSearch(initial = '') {
     const keep = searchKeep();
     if (!initial && keep && lastQ) initial = lastQ;
@@ -3259,37 +3332,32 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
       const input = h('input', { type: 'search', placeholder: t('searchPlaceholder'), value: initial, style: { width: '100%' }, 'aria-label': t('searchInBook') }) as HTMLInputElement;
       const status = h('div', { style: { color: 'var(--text-dim)', fontSize: '13px', margin: '10px 0' } });
       const list = h('ul', { class: 'plain-list' });
-      body.append(input, keepToggle(() => { lastQ = ''; lastHits = []; if (job) { job.token.cancelled = true; job = null; } }), status, list);
+      body.append(input, keepToggle(() => { lastQ = ''; lastHits = []; found.hide(); if (job) { job.token.cancelled = true; job = null; } }), status, list);
       let timer: number | undefined;
-      const rowOf = (hit: PdfSearchHit, i: number, q: string) => h('li', { class: 'hit' + (i === hitAt && q === lastQ ? ' current' : '') }, h('button', { type: 'button', style: { flexDirection: 'column', alignItems: 'stretch' }, onclick: () => { lastQ = q; showHit(i); if (window.innerWidth < 900) panel.dismiss(); } },
-        h('span', { class: 'meta' }, t('pageOf', { n: hit.page, total: viewer.total })), h('span', { class: 'ctx', dir: 'auto' }, hit.before, h('mark', null, hit.match), hit.after)));
+      rows?.dispose(); const mine = rows = hitRows(list, body.closest('.panel-body, .panel') ?? body, (i) => { const hit = lastHits[i];
+        return [h('li', { class: 'hit' }, h('button', { type: 'button', style: { flexDirection: 'column', alignItems: 'stretch' }, onclick: () => { showHit(i); if (window.innerWidth < 900) panel.dismiss(); } },
+          h('span', { class: 'meta' }, t('pageOf', { n: hit.page, total: viewer.total })), h('span', { class: 'ctx', dir: 'auto' }, hit.before, h('mark', null, hit.match), hit.after)))]; });
       // (A search goes on after the panel is closed — a hit tapped while pages are still being read is gone to at
       // once, and the panel opened again shows the same search where it is, not from the first page.)
-      const attach = (j: NonNullable<typeof job>, q: string) => {
-        clear(list); j.hits.forEach((hit, i) => list.append(rowOf(hit, i, q)));
-        const state = () => { if (job !== j || !status.isConnected) return; status.textContent = j.running ? `${t('pdfSearching', { n: j.done, total: j.total })}${j.hits.length ? ` · ${t('resultsCount', { n: j.hits.length })}` : ''}` : j.hits.length ? t('resultsCount', { n: j.hits.length }) : t('noResults'); };
-        j.onHits = (from) => { if (!list.isConnected) return; for (let i = from; i < j.hits.length; i++) list.append(rowOf(j.hits[i], i, q)); state(); /* (the count with the list, not a page later — a far page may take a while) */ };
-        j.onState = state; state(); list.querySelector('.current')?.scrollIntoView({ block: 'center' });
+      const attach = (j: Job) => {
+        let shown = -1;
+        j.paint = () => {
+          if (job !== j || !status.isConnected || rows !== mine) return;
+          mine.set(j.hits.length); if (hitAt !== shown) { shown = hitAt; mine.mark(shown); }
+          status.textContent = j.running ? `${t('pdfSearching', { n: j.done, total: j.total })}${j.hits.length ? ` · ${t('resultsCount', { n: j.hits.length })}` : ''}` : j.hits.length ? t('resultsCount', { n: j.hits.length }) : t('noResults');
+        };
+        j.paint();
       };
-      const run = async () => {
-        const q = input.value.trim();
-        if (tooShort(q)) { clear(list); status.textContent = q ? t('searchTooShort') : ''; return; }
+      const run = () => {
+        timer = undefined; const q = input.value.trim(); mine.clear();
+        if (tooShort(q)) { status.textContent = q ? t('searchTooShort') : ''; return; }
         // The same search as last time (done, or still reading pages): its hits as they are.
-        if (job && job.q === q && !job.token.cancelled) { attach(job, q); return; }
-        searchToken.cancelled = true; searchToken = { cancelled: false };
-        const token = searchToken;
-        const j: NonNullable<typeof job> = { q, hits: [], done: 0, total: viewer.total, running: true, token };
-        job = j; lastQ = q; lastHits = j.hits; hitAt = -1; closeNav(); attach(j, q);
-        // Pages read before (here, or by the search across books) are not read again.
-        if (!viewer.allTexts()) { const stored = await storedPages(book); if (stored) viewer.seedTexts(stored); }
-        if (token.cancelled) return;
-        await viewer.search(q, (done, total) => { j.done = done; j.total = total; j.onState?.(); }, token, (found) => { if (token.cancelled) return; const from = j.hits.length; j.hits.push(...found); j.onHits?.(from); if (navBar && lastHits === j.hits && hitAt >= 0) showHit(hitAt, false); });
-        if (token.cancelled) return;
-        j.running = false; j.onState?.();
-        const all = viewer.allTexts(); if (all) void storePages(book, all);
+        if (job && job.q === q && !job.token.cancelled) { attach(job); return; }
+        found.hide(); viewer.clearHits(); attach(searchPdf(q));
       };
-      input.addEventListener('input', () => { window.clearTimeout(timer); timer = window.setTimeout(() => void run(), 350); });
-      if (initial) void run();
+      input.addEventListener('input', () => { window.clearTimeout(timer); timer = window.setTimeout(run, 350); });
+      enterSteps(input, { now: () => { if (timer === undefined) return false; window.clearTimeout(timer); run(); return true; }, step: (by) => { if (window.innerWidth < 900) panel.dismiss(); showHit(hitAt < 0 && by < 0 ? -1 : hitAt + by); } });
+      if (initial) run();
       // (Opened again with the last search in it: the caret after the words, so what is typed next follows them —
       // it stood before them, and new letters went in front.)
       setTimeout(() => { input.focus(); try { const n = input.value.length; input.setSelectionRange(n, n); } catch { /* a field that has no selection */ } }, 50);

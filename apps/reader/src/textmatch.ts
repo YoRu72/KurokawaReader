@@ -114,9 +114,9 @@ export function compile(query: string, o: Rules = {}, each = false): Term[] {
 }
 
 /** A phrase looked for in a whole book (`run`: once through it) one way after the other, until something is found. */
-export async function eachWay<T>(query: string, run: (term: Term) => Promise<T[]>, live?: () => boolean): Promise<T[]> {
-  for (const way of waysOf(query)) {
-    const [term] = compile(query, { way }); if (!term) break;
+export async function eachWay<T>(query: string, run: (term: Term) => Promise<T[]>, live?: () => boolean, o: Rules = {}): Promise<T[]> {
+  for (const way of waysOf(query, o.exact)) {
+    const [term] = compile(query, { ...o, way }); if (!term) break;
     const hits = await run(term); if (hits.length || (live && !live())) return hits;
   }
   return [];

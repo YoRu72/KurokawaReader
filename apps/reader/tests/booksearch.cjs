@@ -81,6 +81,10 @@ const select0 = (p, inPara, words) => p.evaluate(([inPara, words]) => {
     ['الباب الأول', filler(20).replace(/Filler paragraph (\d+), words and nothing more to find in it\./g, 'فقرة للحشو رقم $1 لا شيء فيها يبحث عنه.') + '<p>وفي المساء قَالَ <b>الشَّيْخُ</b> كَلِمَةً طيبـــة للناس، فحضر الجميع.</p><p>شرب ماء باردا كما قال، ثم سأل المسئول والمسؤول في العروس.</p><p>قال الأمير: عبارة. ثم قال الأمير<sup>(١)</sup> عبارة أخرى، وبلغ ٣٫٥٪ هنا.</p>'],
   ]);
 
+  // (Three chapters, «zebra» 1,400 times: more than the list takes at once.)
+  const many = path.join(TMP, 'many.epub');
+  await makeEpub(many, 'kr-booksearch-many', 'Many Zebras', 'en', [['Start', filler(20)], ...['Two', 'Three'].map((t, k) => [t, Array.from({ length: 350 }, (_, i) => `<p>Zebra ${k + 1}.${i + 1} went by, and after it another zebra.</p>`).join('')])]);
+
   await new Promise((r) => server.listen(0, r)); const port = server.address().port;
   const br = await chromium.launch(); const errors = [];
   const newPage = async (lang) => {
@@ -155,6 +159,37 @@ const select0 = (p, inPara, words) => p.evaluate(([inPara, words]) => {
     if (hits.length > 1) { const m = await openHit(p, 1); ok('[ar] … opened: the mark over the whole', m && m.inView && m.text === 'قال الأمير(١) عبارة', m); }
     hits = await search(p, '3.5%');
     ok('[ar] «3.5%» finds «٣٫٥٪»', hits.length === 1, hits);
+    await p.context().close();
+  }
+  // ---- a common word: how many there are, the ones after the first five hundred, and from one to the next
+  {
+    const p = await newPage('en'); const bk = await importFile(p, many, 'Many'); await openReader(p, bk.id);
+    const count = () => p.evaluate(() => { let e = document.querySelector('.panel.open .plain-list')?.previousElementSibling; while (e && (e.hidden || !e.textContent)) e = e.previousElementSibling; return e?.textContent ?? ''; });
+    const seen = () => p.evaluate(() => { const r = [...(CSS.highlights.get('kr-search-current') ?? [])][0], b = document.querySelector('.search-nav')?.getBoundingClientRect(); if (!r) return null; const x = r.getBoundingClientRect(); return { p: r.startContainer.parentElement.closest('p').textContent, clear: !!b && (x.top >= b.bottom || x.bottom <= b.top || x.left >= b.right || x.right <= b.left), inView: x.top > 0 && x.bottom < innerHeight, bar: document.querySelector('.search-nav-text')?.textContent ?? '' }; });
+    let hits = await search(p, 'zebra'); let said = await count();
+    ok('1,400 of them: five hundred listed, and the true number said', /500 of 1,?400/.test(said), said);
+    ok('… drawn as the list is scrolled, not all at once', hits.length >= 20 && hits.length <= 160, hits.length);
+    const last = () => p.evaluate(async () => { const b = document.querySelector('.panel.open .panel-body'); for (let i = 0, same = 0; i < 90 && same < 5; i++) { const n = document.querySelectorAll('.panel.open .hit').length; b.scrollTop = b.scrollHeight; await new Promise((r) => setTimeout(r, 60)); same = document.querySelectorAll('.panel.open .hit').length === n ? same + 1 : 0; } const l = [...document.querySelectorAll('.panel.open .hit')]; return { n: l.length, line: l[l.length - 1]?.querySelector('.ctx').textContent }; });
+    let end = await last(); const go = await p.evaluate(() => { const b = document.querySelector('.panel.open .hit-goon'); return b && !b.hidden ? b.textContent : ''; });
+    ok('at the list\'s end: go on, and from which chapter', end.n === 500 && /Go on from .*Two/.test(go), { end, go });
+    if (go) { await p.click('.panel.open .hit-goon'); await p.waitForTimeout(700); } said = await count(); end = await last();
+    ok('… the next five hundred, from the very next one', /1,?000 of 1,?400/.test(said) && end.n === 1000 && /^Zebra 2\.150 /.test(end.line.replace(/^…\s*/, '').slice(-60).replace(/^.*?(Zebra)/, '$1')), { said, end });
+    // from one to the next: the bar, Enter, the row marked
+    await p.evaluate(() => { document.querySelector('.panel.open .panel-body').scrollTop = 0; document.querySelectorAll('.panel.open .hit button')[2].click(); }); await p.waitForTimeout(700); let m = await seen();
+    ok('a result opened: the bar with its place among all', m && /^3 \/ 1,?400 · Two/.test(m.bar) && m.inView && m.clear, m);
+    ok('… its row marked in the list', (await p.evaluate(() => [...document.querySelectorAll('.panel.open .hit')].findIndex((e) => e.classList.contains('current')))) === 2 || !(await p.$('.panel.open')));
+    if (!(await p.$('.panel.open input[type=search]'))) { await p.evaluate(() => document.dispatchEvent(new CustomEvent('kr:command', { detail: 'search' }))); await p.waitForSelector('.panel.open input[type=search]'); await p.waitForTimeout(400); }
+    await p.focus('.panel.open input[type=search]'); await p.keyboard.press('Enter'); await p.waitForTimeout(500); m = await seen(); ok('Enter: the next one', m && /^4 \//.test(m.bar) && /^Zebra 1\.2 /.test(m.p), m);
+    await p.focus('.panel.open input[type=search]').catch(() => {}); await p.keyboard.press('Shift+Enter'); await p.keyboard.press('Shift+Enter'); await p.waitForTimeout(500); m = await seen(); ok('Shift+Enter: the one before', m && /^2 \//.test(m.bar) && /^Zebra 1\.1 /.test(m.p), m);
+    if (await p.$('.panel.open')) { await p.click('.panel.open .panel-head > button[data-icon="close"]'); await p.waitForTimeout(300); }
+    if (await p.$('.search-nav')) { await p.click('.search-nav button[data-icon="chevronUp"]'); await p.click('.search-nav button[data-icon="chevronUp"]'); await p.waitForTimeout(1500); m = await seen(); ok('back past the first: the last of those listed', /^1,?000 \//.test(m.bar) && m.inView, m);
+      await p.click('.search-nav button[data-icon="chevronDown"]'); await p.waitForTimeout(900); m = await seen(); ok('… and on from it: the next, listed only now', /^1,?001 \//.test(m.bar) && /^Zebra 2\.151 /.test(m.p), m);
+      await p.evaluate(() => { const c = document.querySelector('.jump-back'); c?.click(); }); await p.waitForTimeout(600);
+      ok('the way back leads to where the search began, not to the step before', await p.evaluate(() => { const e = [...document.querySelectorAll('.reader-flow p')].find((x) => { const b = x.getBoundingClientRect(); return b.bottom > 60; }); return /Filler/.test(e?.textContent ?? ''); }));
+      await p.evaluate(() => document.querySelector('.reader-view').dispatchEvent(new CustomEvent('kr-rerender', { bubbles: true }))); await p.waitForTimeout(1500); await p.click('.search-nav button[data-icon="chevronDown"]'); await p.waitForTimeout(1200); m = await seen();
+      ok('the text laid out afresh meanwhile: the arrow still finds the next', m && m.inView && /^\d/.test(m.bar), m);
+      await p.click('.search-nav button[data-icon="search"]'); await p.waitForSelector('.panel.open .hit.current'); ok('the search opened again from the bar: its words and the row gone to', (await p.inputValue('.panel.open input[type=search]')) === 'zebra'); }
+    else for (const x of ['the last', 'the next', 'the way back', 'laid out afresh', 'opened again']) ok(x, false);
     await p.context().close();
   }
   ok('no page errors', !errors.length, errors);

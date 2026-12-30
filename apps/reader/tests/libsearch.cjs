@@ -48,7 +48,7 @@ async function search(p, q, o = {}) {
 async function again(p, q) {
   await p.fill('.ls-input', q); await p.evaluate(() => document.querySelector('.ls-go.primary').click());
   await p.waitForFunction(() => !document.querySelector('.ls-go.primary').hidden, null, { timeout: 60000 });
-  return p.evaluate(() => ({ status: document.querySelector('.ls-status').textContent, tip: document.querySelector('.ls-status').title, groups: [...document.querySelectorAll('.ls-group')].map((g) => ({ title: g.querySelector('.ls-title b').textContent, n: Number(g.querySelector('.ls-count').textContent.replace('+', '')), hits: [...g.querySelectorAll('.ls-hit')].map((x) => ({ where: x.querySelector('.ls-where').textContent, match: x.querySelector('mark').textContent, ctx: x.querySelector('.ls-ctx').textContent })) })) }));
+  return p.evaluate(() => ({ status: document.querySelector('.ls-status').textContent, tip: [...document.querySelectorAll('.ls-skipped li')].map((x) => x.textContent).join(' · '), groups: [...document.querySelectorAll('.ls-group')].map((g) => ({ title: g.querySelector('.ls-title b').textContent, n: Number(g.querySelector('.ls-count').textContent.replace('+', '')), hits: [...g.querySelectorAll('.ls-hit')].map((x) => ({ where: x.querySelector('.ls-where').textContent, match: x.querySelector('mark').textContent, ctx: x.querySelector('.ls-ctx').textContent })) })) }));
 }
 /** Tap the k-th result of the first book: what is marked, in which chapter or page, whether it is in view, what was said. */
 async function tap(p, k = 0) {
@@ -62,6 +62,127 @@ async function tap(p, k = 0) {
     const m = [...document.querySelectorAll('.textLayer .highlight')]; if (m.length) return { text: m.map((e) => e.textContent.trim()).join(' '), page: Number(m[0].closest('.pdf-page').dataset.page), said };
     const top = [...document.querySelectorAll('.kr-content > .kr-chapter')].findIndex((c) => { const b = c.getBoundingClientRect(); return b.top < innerHeight / 2 && b.bottom > innerHeight / 2; }) + 1; return { text: null, top, said };
   });
+}
+
+// ---- the search as it is used: the sheet, the library's own field, the bar over the book, the way back
+/** A PDF of sixty pages, «needle» on the 50th; the test holds its pages' text back. */
+async function longPdf() {
+  const { PDFDocument, StandardFonts } = require('pdf-lib'); const d = await PDFDocument.create(); const font = await d.embedFont(StandardFonts.Helvetica);
+  for (let i = 1; i <= 60; i++) d.addPage([400, 560]).drawText(`page ${i} has ${i === 50 ? 'a needle' : 'nothing'} in it`, { x: 30, y: 300, size: 14, font });
+  d.setTitle('Sixty Pages'); const f = path.join(TMP, 'sixty.pdf'); fs.writeFileSync(f, await d.save()); return f;
+}
+const textsOf = (p) => p.evaluate(async () => { const d = await new Promise((r) => { const q = indexedDB.open('kurokawa-reader'); q.onsuccess = () => r(q.result); }); const s = d.transaction('texts').objectStore('texts'); const [k, v] = await Promise.all([s.getAllKeys(), s.getAll()].map((q) => new Promise((r) => { q.onsuccess = () => r(q.result); }))); d.close(); return Object.fromEntries(k.map((x, i) => [x, { key: v[i].key, n: (v[i].units ?? []).length }])); });
+const setBooks = (p, times) => p.evaluate(async (times) => { const d = await new Promise((r) => { const q = indexedDB.open('kurokawa-reader'); q.onsuccess = () => r(q.result); }); await new Promise((r) => { const tx = d.transaction('books', 'readwrite'), s = tx.objectStore('books'), q = s.getAll(); q.onsuccess = () => { for (const b of q.result) { const t = Object.entries(times).find(([k]) => b.title.includes(k)); if (t) s.put({ ...b, lastOpenedAt: t[1] }); } }; tx.oncomplete = r; }); d.close(); }, times);
+const openSheet = async (p) => { await p.evaluate(() => document.querySelector('.library-tools .tool-btn[data-icon="search"]').click()); await p.waitForSelector('.libsearch-sheet .ls-input'); };
+const finished = (p) => p.waitForFunction(() => document.querySelector('.libsearch-sheet .ls-go.primary') && !document.querySelector('.ls-go.primary').hidden && document.querySelector('.ls-status').textContent, null, { timeout: 60000 });
+const titles = (p) => p.$$eval('.ls-group .ls-title b', (e) => e.map((x) => x.textContent));
+async function inUse(br, port, errors) {
+  const tale = (n, title, extra = '') => makeEpub(n, title, 'ar', [['الفصل الأول', fill(20) + P('وكان عند العنقاء عشٌّ عظيم.') + extra + fill(6)], ['الفصل الثاني', fill(12) + P('ثم طارت العنقاء إلى الجبل.') + fill(30)]]);
+  const files = [await tale('t1', 'حكاية أولى'), await tale('t2', 'قصة العنقاء'), await tale('t3', 'حكاية ثالثة', P('ولا أحد يعرف سرّ الغول القديم.'))];
+  const ctx = await br.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, locale: 'ar', serviceWorkers: 'block' });
+  await ctx.addInitScript(() => {
+    if (sessionStorage.getItem('kr.test.noIdle')) window.requestIdleCallback = () => 0;
+    window.__asked = []; const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m, ...rest) { if (!m || m.action !== 'GetTextContent') return post.call(this, m, ...rest); window.__asked.push(m.data.pageIndex); setTimeout(() => post.call(this, m, ...rest), 60); };
+  });
+  const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(`http://127.0.0.1:${port}/`);
+  await p.evaluate(() => { localStorage.setItem('kr.lang', 'ar'); localStorage.setItem('kr.update.lastCheck', String(Date.now())); sessionStorage.setItem('kr.test.noIdle', '1'); });
+  await p.reload(); await p.waitForSelector('.library-view');
+  await p.setInputFiles('.library-view input[type=file]', files); await p.waitForFunction(() => document.querySelectorAll('.book-card').length >= 3, null, { timeout: 60000 }); await p.waitForTimeout(500);
+
+  // the order: the books read already first; of them a title with the words, then the last opened
+  let r = await search(p, 'العنقاء'); await setBooks(p, { أولى: 5000, العنقاء: 1000, ثالثة: 9000 }); await home(p);
+  r = await search(p, 'العنقاء'); let want = ['قصة العنقاء', 'حكاية ثالثة', 'حكاية أولى'];
+  ok('results: the title that has the words, then the last opened', JSON.stringify(r.groups.map((g) => g.title)) === JSON.stringify(want), r.groups.map((g) => g.title));
+  await setBooks(p, { ثالثة: 1, أولى: 99000 }); // (as if another had been read meanwhile)
+  await p.evaluate(() => document.querySelectorAll('.ls-group')[1].querySelector('.ls-hit').click()); await p.waitForSelector('.reader-flow .kr-content', { timeout: 30000 });
+
+  // the bar over the book: this result's place among the book's, and on to the next
+  const bar = await p.waitForSelector('.search-nav', { timeout: 8000 }).then(() => p.$eval('.search-nav-text', (e) => e.textContent), () => '');
+  ok('a result opened from the library: the bar with its place, «1 / 2»', /^[1١] \/ [2٢] · .*الأول/.test(bar), bar);
+  const seen = () => p.evaluate(() => { const c = [...(CSS.highlights.get('kr-search-current') ?? [])][0], b = document.querySelector('.search-nav')?.getBoundingClientRect(); if (!c || !b) return null; const r = c.getBoundingClientRect(); const over = [...document.querySelectorAll('.jump-back, .reader-view .topbar, .reader-view .topbar button, .bottombar')].filter((e) => { const x = e.getBoundingClientRect(), s = getComputedStyle(e); return x.width && s.opacity !== '0' && s.visibility !== 'hidden' && x.top < b.bottom && x.bottom > b.top && x.left < b.right && x.right > b.left; }).map((e) => e.className); return { ch: [...document.querySelectorAll('.kr-content > .kr-chapter')].indexOf(c.startContainer.parentElement.closest('.kr-chapter')) + 1, clear: r.top > b.bottom || r.bottom < b.top, inView: r.top > 0 && r.bottom < innerHeight, over }; });
+  if (bar) {
+    await p.tap('.search-nav button[data-icon="chevronDown"]'); await p.waitForTimeout(900); let m = await seen();
+    ok('… its arrow goes to the next one, not under the bar', m && m.ch === 2 && m.clear && m.inView, m);
+    ok('… and the bar lies over no other bar or button', m && !m.over.length, m);
+    await p.tap('.search-nav button[data-icon="search"]'); await p.waitForSelector('.panel.open .hit');
+    ok('… its search opens with the words, the list, this one marked in it', (await p.inputValue('.panel.open input[type=search]')) === 'العنقاء' && (await p.$$('.panel.open .hit')).length === 2 && await p.evaluate(() => document.querySelectorAll('.panel.open .hit')[1].classList.contains('current')));
+    await p.tap('.panel.open .panel-head > button[data-icon="close"]'); await p.waitForTimeout(300);
+    await p.tap('.search-nav button[data-icon="close"]'); await p.waitForTimeout(200); ok('… closed: gone, and the marks with it', !(await p.$('.search-nav')) && await p.evaluate(() => !CSS.highlights.get('kr-search-current')?.size));
+  } else for (const x of ['the next', 'the bar', 'the list', 'closed']) ok(`… ${x}`, false);
+  await p.evaluate(() => history.back()); await p.waitForSelector('.libsearch-sheet', { timeout: 8000 }); await finished(p).catch(() => {});
+  ok('back: the books in the order they had', JSON.stringify(await titles(p)) === JSON.stringify(want), await titles(p));
+
+  // the phone: the results in sight
+  await p.evaluate(() => localStorage.setItem('kr.libsearch', JSON.stringify({ mode: 'phrase', wholeWord: true, exact: false, formats: ['epub'], noFormats: [], tags: [], noTags: [], recent: Array.from({ length: 12 }, (_, i) => `كلمة سابقة ${i + 1}`) }))); await home(p);
+  await openSheet(p); await p.tap('.ls-input'); await p.fill('.ls-input', 'سطر للحشو'); await p.keyboard.press('Enter'); await finished(p); await p.waitForTimeout(500);
+  const seenRows = await p.evaluate(() => ({ typing: document.activeElement === document.querySelector('.ls-input'), whole: [...document.querySelectorAll('.ls-hit')].filter((e) => { const b = e.getBoundingClientRect(); return b.height && b.top >= document.querySelector('.ls-bar').getBoundingClientRect().bottom && b.bottom <= innerHeight; }).length, head: document.querySelector('.ls-filters > summary').textContent }));
+  ok('on a phone: the keyboard put away, four results and more in sight', !seenRows.typing && seenRows.whole >= 4, seenRows);
+  ok('… the filters in force said on their closed head', /كلمات كاملة|كلمة كاملة|الكلم/.test(seenRows.head) && /EPUB/.test(seenRows.head), seenRows.head);
+
+  // closed by a slip, opened again
+  await p.evaluate(() => { const b = document.querySelector('.libsearch-sheet .sheet-body'); b.scrollTop = 300; }); await p.waitForTimeout(200);
+  const at = await p.$eval('.libsearch-sheet .sheet-body', (e) => e.scrollTop);
+  await p.evaluate(() => document.querySelector('.libsearch-sheet [data-icon="close"]').click()); await p.waitForSelector('.libsearch-sheet', { state: 'detached' });
+  await openSheet(p); await p.waitForTimeout(1200);
+  const back = await p.evaluate(() => ({ q: document.querySelector('.ls-input').value, n: document.querySelectorAll('.ls-group').length, at: document.querySelector('.libsearch-sheet .sheet-body').scrollTop }));
+  ok('closed and opened again: the words, the results and the place are there', back.q === 'سطر للحشو' && back.n === 3 && at > 50 && Math.abs(back.at - at) < 4, { back, at });
+  await p.evaluate(() => localStorage.setItem('kr.libsearch', '{}')); await home(p);
+  await openSheet(p); r = await again(p, 'الجبل طارت'); ok('several words, none found as a phrase: a button to look for all of them', !r.groups.length && !!(await p.$('.ls-all')), r);
+  if (await p.$('.ls-all')) { await p.tap('.ls-all'); await finished(p); await p.waitForTimeout(300); } ok('… which finds them', (await titles(p)).length === 3);
+
+  // the library's field
+  await home(p); const field = '.library-tools input[type=search]';
+  const cards = () => p.$$eval('.library-view .book-card', (e) => e.filter((x) => x.offsetParent).length);
+  await p.fill(field, 'العنقاء، قصة'); await p.waitForTimeout(500); ok('the library\'s field: punctuation between the words does not matter', (await cards()) === 1);
+  await p.fill(field, 'العنكاء'); await p.waitForTimeout(700); let ways = await p.$$eval('.library-view .empty button', (e) => e.map((x) => x.textContent));
+  ok('one letter off: the word meant is offered', ways.includes('العنقاء'), ways);
+  if (ways.includes('العنقاء')) { await p.evaluate(() => [...document.querySelectorAll('.library-view .empty button')].find((x) => x.textContent === 'العنقاء').click()); await p.waitForTimeout(500); } ok('… and a tap on it finds the book', (await cards()) === 1);
+  if (!(await cards())) { await p.fill(field, 'العنقاء'); await p.waitForTimeout(500); }
+  await p.tap('.library-view .book-card'); await p.waitForFunction(() => /^#\/(book|read)\//.test(location.hash) && !document.querySelector('.library-view')); await p.waitForTimeout(800); await p.evaluate(() => history.back()); await p.waitForSelector('.library-view'); await p.waitForTimeout(600);
+  ok('back from the book found: the words are still in the field, the list as it was', (await p.inputValue(field)) === 'العنقاء' && (await cards()) === 1, [await p.inputValue(field), await cards()]);
+  await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('kr.visual') ?? '{}'); localStorage.setItem('kr.visual', JSON.stringify({ ...v, formatFilter: ['pdf'] })); }); await home(p);
+  await p.fill(field, 'العنقاء'); await p.waitForTimeout(700); ways = await p.$$eval('.library-view .empty button', (e) => e.map((x) => x.textContent));
+  ok('hidden by a filter: how many there are without it', ways.some((x) => /تصفية.*كتاب/.test(x)), ways);
+  if (ways.length) { await p.evaluate(() => [...document.querySelectorAll('.library-view .empty button')].find((x) => /تصفية/.test(x.textContent)).click()); await p.waitForTimeout(600); } ok('… and a tap shows them', (await cards()) === 1);
+  await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('kr.visual') ?? '{}'); localStorage.setItem('kr.visual', JSON.stringify({ ...v, formatFilter: [] })); }); await home(p);
+  await p.fill(field, 'سرّ الغول'); await p.waitForTimeout(700); const inside = await p.evaluate(() => { const b = [...document.querySelectorAll('.library-view .empty button')].find((x) => /الغول/.test(x.textContent)); b?.click(); return !!b; });
+  if (inside) { await p.waitForSelector('.libsearch-sheet'); await finished(p); } ok('in no title: the same words looked for inside the books', inside && JSON.stringify(await titles(p)) === JSON.stringify(['حكاية ثالثة']));
+
+  // from a book: its words looked for in all the books, and back to it
+  await home(p); await p.evaluate(() => [...document.querySelectorAll('.library-view .book-card')].find((x) => /أولى/.test(x.textContent)).click()); await p.waitForFunction(() => /^#\/(book|read)\//.test(location.hash)); await p.evaluate(() => { location.hash = location.hash.replace('book', 'read'); }); await p.waitForSelector('.reader-flow .kr-content', { timeout: 30000 }); await p.waitForTimeout(800); const from = await p.evaluate(() => location.hash);
+  await p.evaluate(() => { const e = [...document.querySelectorAll('.reader-flow p')].find((x) => x.textContent.includes('عشٌّ')), n = e.firstChild, i = n.data.indexOf('العنقاء'); e.scrollIntoView({ block: 'center' }); const g = document.createRange(); g.setStart(n, i); g.setEnd(n, i + 7); const s = getSelection(); s.removeAllRanges(); s.addRange(g); });
+  await p.waitForSelector('.sel-toolbar button', { timeout: 6000 }); await p.evaluate(() => [...document.querySelectorAll('.sel-toolbar button')].find((x) => /المزيد/.test(x.textContent + x.title + x.getAttribute('aria-label'))).click()); await p.waitForSelector('.sheet .plain-list');
+  const mine = await p.evaluate(() => { const b = [...document.querySelectorAll('.sheet .plain-list button')].find((x) => /في كتبي/.test(x.textContent)); b?.click(); return !!b; });
+  if (mine) { await p.waitForSelector('.libsearch-sheet', { timeout: 8000 }); await finished(p); } ok('words selected in a book, «search in my books»: found in the three', mine && (await titles(p)).length === 3);
+  if (mine) { await p.evaluate(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 3 }))); await p.waitForTimeout(500); ok('… back: the search closed', !(await p.$('.libsearch-sheet')) && !/read/.test(await p.evaluate(() => location.hash))); await p.evaluate(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 3 }))); await p.waitForTimeout(900); }
+  ok('… and back again: the book', mine && (await p.evaluate(() => location.hash)) === from, await p.evaluate(() => location.hash));
+
+  // a long book being read: a new search, the sheet closed
+  await home(p); await p.setInputFiles('.library-view input[type=file]', [await longPdf()]); await p.waitForSelector('.sheet .btn.primary, .sheet-actions button', { timeout: 15000 }).then((e) => e.click()).catch(() => {}); await p.waitForFunction(() => document.querySelectorAll('.book-card').length >= 4, null, { timeout: 60000 }); await p.waitForTimeout(500);
+  await openSheet(p); await p.fill('.ls-input', 'needle'); await p.keyboard.press('Enter'); await p.waitForFunction(() => window.__asked.length > 6, null, { timeout: 20000 });
+  await p.fill('.ls-input', 'nothing'); await p.keyboard.press('Enter');
+  let lost = 0; for (let i = 0; i < 120; i++) { const x = await p.evaluate(() => ({ stop: !document.querySelector('.ls-go:not(.primary)')?.hidden, found: !!document.querySelector('.ls-group') })); if (x.found) break; if (!x.stop) lost++; await p.waitForTimeout(50); }
+  await finished(p); ok('a second search while the first reads a book: its «Stop» stays till it is done', lost === 0 && (await titles(p)).join() === 'Sixty Pages', { lost });
+  await p.evaluate(async () => { const d = await new Promise((r) => { const q = indexedDB.open('kurokawa-reader'); q.onsuccess = () => r(q.result); }); await new Promise((r) => { const tx = d.transaction('texts', 'readwrite'); tx.objectStore('texts').clear(); tx.oncomplete = r; }); d.close(); localStorage.setItem('kr.libsearch', '{}'); }); await home(p);
+  await openSheet(p); await p.fill('.ls-input', 'needle'); await p.keyboard.press('Enter'); await p.waitForFunction(() => window.__asked.length > 12, null, { timeout: 20000 });
+  await p.evaluate(() => document.querySelector('.libsearch-sheet [data-icon="close"]').click()); await p.waitForTimeout(500); const n1 = await p.evaluate(() => window.__asked.length); await p.waitForTimeout(1200); const n2 = await p.evaluate(() => window.__asked.length);
+  ok('the sheet closed: the book is read no further', n2 === n1 && n1 < 40, { n1, n2 });
+  const part = Object.values(await textsOf(p)).map((x) => x.n); ok('… what was read of it is kept', part.some((n) => n >= 8 && n < 60), part);
+  await p.evaluate(() => { window.__asked = []; }); await openSheet(p); await p.waitForTimeout(400); ok('… opened again: the words are there, nothing read unasked', (await p.inputValue('.ls-input')) === 'needle' && (await p.evaluate(() => window.__asked.length)) === 0);
+  await p.keyboard.press('Enter'); await p.evaluate(() => document.querySelector('.ls-go.primary:not([hidden])')?.click()); await finished(p); const asked = await p.evaluate(() => window.__asked);
+  ok('… and the search goes on from there', (await titles(p)).join() === 'Sixty Pages' && Math.min(...asked) >= 8, asked.slice(0, 5));
+  // the books kept come first
+  await p.evaluate(async () => { const d = await new Promise((r) => { const q = indexedDB.open('kurokawa-reader'); q.onsuccess = () => r(q.result); }); const bk = await new Promise((r) => { const q = d.transaction('books').objectStore('books').getAll(); q.onsuccess = () => r(q.result.find((x) => /قصة العنقاء/.test(x.title))); }); await new Promise((r) => { const tx = d.transaction('texts', 'readwrite'), s = tx.objectStore('texts'); s.delete(bk.id); const q = s.get('#kept'); q.onsuccess = () => { if (q.result) s.put({ ...q.result, units: q.result.units.filter((u) => u.label !== bk.id) }, '#kept'); }; tx.oncomplete = r; }); d.close(); }); await home(p);
+  r = await search(p, 'العنقاء'); ok('a book not read yet comes after those that were', r.groups.length === 3 && r.groups[2].title === 'قصة العنقاء', r.groups.map((g) => g.title));
+
+  // the library left alone: a book not read yet is read — not while the reader is at something
+  await p.evaluate(async () => { sessionStorage.removeItem('kr.test.noIdle'); const d = await new Promise((r) => { const q = indexedDB.open('kurokawa-reader'); q.onsuccess = () => r(q.result); }); await new Promise((r) => { const tx = d.transaction('texts', 'readwrite'); tx.objectStore('texts').clear(); tx.oncomplete = r; }); d.close(); }); await home(p);
+  for (let i = 0; i < 14; i++) { await p.mouse.move(200, 400); await p.evaluate(() => window.dispatchEvent(new Event('scroll'))); await p.waitForTimeout(1000); }
+  const busy = Object.keys(await textsOf(p)).length; let left = 0; for (let i = 0; i < 40 && left < 4; i++) { await p.waitForTimeout(1000); left = Object.entries(await textsOf(p)).filter(([k, v]) => !k.startsWith('#') && !k.includes(':') && !/part/.test(v.key)).length; }
+  ok('the library left alone: its books read for searching, none while it is touched', busy === 0 && left === 4, { busy, left });
+  await ctx.close();
 }
 
 (async () => {
@@ -114,6 +235,7 @@ async function tap(p, k = 0) {
   r = await search(p, 'علم', { whole: true }); m = await tap(p); ok('a whole word after 600 looser matches', r.groups[0]?.n === 1 && /^عِلْمٌ?$/.test(m.text ?? '') && m.chapter === 3 && m.inView, { r, m });
   r = await search(p, 'ماء'); m = await tap(p); ok('«ماء»: the word itself', m.text === 'ماءً' && m.chapter === 1 && m.inView, m);
   r = await search(p, 'extraordinarily'); m = await tap(p); ok('a word broken at a PDF\'s line end: marked', /extraordi-.*narily/.test(m.text ?? '') && m.page === 2, m);
+  { const nav = await p.$eval('.search-nav-text', (e) => e.textContent).catch(() => ''); ok('… and in a PDF too the bar over it, with its place', /^[1١] \/ [1١] · /.test(nav), nav); }
   r = await search(p, 'خنفشار');
   await p.evaluate(() => { const s = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'kr.searchJump') v = JSON.stringify({ ...JSON.parse(v), match: 'كلمة ليست هناك' }); return s.call(this, k, v); }; });
   m = await tap(p); ok('the words no longer there: the chapter\'s start, and said so', m.text === null && m.top === 2 && /أول الفصل/.test(m.said), m);
@@ -129,6 +251,7 @@ async function tap(p, k = 0) {
   await home(p); r = await search(p, 'الرابعة'); ok('… the second volume\'s page', /[2٢]\/(44|٤٤)/.test(flatHits(r)[0]?.where ?? ''), r);
   await putShamela(p, [1, 2, 3, 4, 5]); await home(p); r = await search(p, 'نيسابور'); ok('more of it fetched: the new pages are searched', r.groups[0]?.n === 1 && /صفحة واحدة/.test(r.status), r);
 
+  await inUse(br, port, errors);
   ok('no page errors', !errors.length, errors);
   await br.close(); server.close(); fs.rmSync(TMP, { recursive: true, force: true }); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

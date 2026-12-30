@@ -6,7 +6,7 @@ import { buildTextLayer } from '../pdflayer';
 import { onLetters, wordRect } from '../pdfwords';
 import type { BookMeta, TocItem } from './types';
 import { titleFromFileName, normalizeForSearch, wordsAround } from './types';
-import { compile, eachWay, flat, locate, type Place, type Term } from '../textmatch';
+import { compile, eachWay, flat, locate, type Place, type Term, type Rules } from '../textmatch';
 import { h, askPassword } from '../ui/dom';
 import { t } from '../i18n';
 
@@ -1455,8 +1455,8 @@ export class PdfViewer {
   }
 
   /** Search every page; reports progress; returns hits with excerpts. */
-  search(query: string, onProgress?: (done: number, total: number) => void, signal?: { cancelled: boolean }, onHits?: (hits: PdfSearchHit[]) => void): Promise<PdfSearchHit[]> {
-    return eachWay(query, (term) => { this.sought = { q: query.trim(), term }; return this.searchBy(term, onProgress, signal, onHits); }, () => !signal?.cancelled);
+  search(query: string, onProgress?: (done: number, total: number) => void, signal?: { cancelled: boolean }, onHits?: (hits: PdfSearchHit[]) => void, rules?: Rules): Promise<PdfSearchHit[]> {
+    return eachWay(query, (term) => { this.sought = { q: query.trim(), term }; return this.searchBy(term, onProgress, signal, onHits); }, () => !signal?.cancelled, rules);
   }
   /** How the words of the last search were looked for: a page's marks are made the same way. */
   private sought: { q: string; term: Term } | null = null;
@@ -1474,14 +1474,12 @@ export class PdfViewer {
       const { text, norm } = prep;
       const where = (i: number) => (term.raw ? i : norm.map[Math.min(norm.map.length - 1, i)]);
       let m = term.next(term.raw ? text : norm.text, 0);
-      let count = 0;
-      while (m && count < 20) {
+      while (m) {
         const start = where(m[0]), end = where(m[0] + m[1]);
         const { before, after } = wordsAround(text.slice(0, start), text.slice(end));
         // (Shown without the tatweels that stretch the page's lines.)
         const k = (x: string) => x.replace(/\u0640/g, '');
         hits.push({ page: n, excerpt: k(before + text.slice(start, end) + after), match: k(text.slice(start, end)), before: k(before), after: k(after), at: start / text.length });
-        count++;
         m = term.next(term.raw ? text : norm.text, m[0] + m[1]);
       }
       onProgress?.(n, this.total);

@@ -53,7 +53,7 @@ async function longBook(b, port, errors) {
   await p.evaluate(() => window.__release());
   await p.waitForFunction(() => /^\d+ result/.test(document.querySelector('.panel.open .plain-list')?.previousElementSibling?.textContent ?? ''), null, { timeout: 120000 });
   const s3 = await status(); const k3 = await hits(); const nav3 = await p.$eval('.search-nav-text', (e) => e.textContent); console.log('done:', s3, '·', k3, 'listed · nav:', nav3);
-  ok('done: the count is final (85 hits, all listed, the bar counts them)', s3 === '85 result(s)' && k3 === 85 && /^4 \/ 85 /.test(nav3));
+  ok('done: the count is final (85 hits, their rows drawn as the list is scrolled, the bar counts them)', s3 === '85 result(s)' && k3 >= 40 && k3 < 85 && /^4 \/ 85 /.test(nav3));
   await ctx.close();
 }
 // An Arabic page (made here by the browser, set in the app's own font): a hamza as it is written, a colon and a footnote's
