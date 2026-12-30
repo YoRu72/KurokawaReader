@@ -81,14 +81,14 @@ export function attachPdfSelection(viewer: PdfViewer): () => void {
     });
   };
   const onStart = (e: Event) => { if ((press.touch || press.clicks > 1) && (e.target as Element).closest?.('.textLayer') !== null && !near(e.target)) { e.preventDefault(); document.getSelection()?.removeAllRanges(); } };
-  root.classList.add('own-sel');
+  root.classList.add('own-sel'); if (/Android/.test(navigator.userAgent)) root.classList.add('by-place');
   document.addEventListener('selectionchange', onChange);
   scroll.addEventListener('pointerdown', onPress, { passive: true, capture: true });
   scroll.addEventListener('mousedown', onDown, true);
   scroll.addEventListener('selectstart', onStart);
   return () => {
     document.removeEventListener('selectionchange', onChange); cancelAnimationFrame(raf); clear(); kept = null;
-    viewer.onText = undefined; viewer.keepsText = undefined; root.classList.remove('own-sel');
+    viewer.onText = undefined; viewer.keepsText = undefined; root.classList.remove('own-sel', 'by-place');
     scroll.removeEventListener('pointerdown', onPress, true); scroll.removeEventListener('mousedown', onDown, true); scroll.removeEventListener('selectstart', onStart);
   };
 }

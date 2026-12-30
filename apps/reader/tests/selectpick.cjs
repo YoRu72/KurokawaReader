@@ -110,6 +110,13 @@ const slide = (p, d) => p.evaluate(async (d) => {
   s.collapse(c0.offsetNode, c0.offset); s.modify('extend', 'forward', 'word'); await rest(900); for (let i = 1; i <= 16; i++) { put(130 + 170 * i / 16); await rest(35); } for (let i = 0; i < 12; i++) { put(300 + i % 2 * 4); await rest(50); } await rest(400);
   return { moved: Math.round(sc.scrollTop - a), letters: s.toString().length };
 }, d);
+/** What Android does when the handle at the end is taken and the selection's beginning is off the screen: the text's first word picked in
+ *  its place, the end `n` letters on. `put`: how far the beginning is moved off the screen first, to its right and up. Then what is said. */
+const misled = (p, put, n = 1) => p.evaluate(async ([right, up, n]) => {
+  const sc = document.querySelector('.pdf-scroll') ?? document.querySelector('.reader-scroll'), rest = (ms) => new Promise((r) => setTimeout(r, ms)), s = getSelection(), at = () => { const r = s.getRangeAt(0).cloneRange(); r.collapse(true); return r.getBoundingClientRect(); };
+  sc.scrollLeft += right ? at().left - innerWidth - right : 0; sc.scrollTop += up ? at().bottom - sc.getBoundingClientRect().top + up : 0; await rest(900); const was = s.toString(), first = document.createTreeWalker(sc.querySelector('.textLayer') ?? sc.querySelector('.kr-content'), 4).nextNode();
+  for (let i = 1; i <= n; i++) { s.setBaseAndExtent(first, 0, s.focusNode, s.focusOffset + 1); await rest(40); } const during = s.toString().length; await rest(1500); return { was, during, now: s.toString() };
+}, [...put, n]);
 /** The letters selected, and those of them whose middle is on no box of `sel` (the highlight made of them). */
 const uncovered = (p, sel) => p.evaluate((sel) => {
   if (!sel) { window.__picked = getSelection().rangeCount ? getSelection().getRangeAt(0).cloneRange() : null; return null; }
@@ -189,6 +196,9 @@ const painted = async (p) => { await uncovered(p); return uncovered(p, '.pdf-sel
   for (const w of ['الأصل', 'أشهر']) { await p.evaluate((w) => { const e = [...document.querySelectorAll('.pdf-page .textLayer > span')].map((x) => x.firstChild).find((x) => x.data.normalize('NFKC').includes(w)); const c = [...e.data]; let i = 0; while (c.slice(i).join('').normalize('NFKC').includes(w)) i++; getSelection().setBaseAndExtent(e, i - 1, e, i); }, w); await wait(p, 700); r.push(plainly((await grow(p))?.text), plainly((await grow(p))?.text)); }
   ok('PDF, Arabic: with English words in it, and an English line under it, its sentence and its paragraph are whole', /^وبين أن.*عنهم الظلم\.$/.test(r[0]) && /^يرى الباحث.*عنهم الظلم\.$/.test(r[1]) && /^ومن أشهر.*Wealth of Nations.*بعضهم للطلاب\.$/.test(r[2]), r); await p.done();
 
+  p = await open(b, port, PDF('arabic-lo'), { phone: true, page: 1 }); await p.evaluate(() => window.__krPdfViewer.zoom(2.4)); await wait(p, 2500); await pick(p, 'طَوِيلٍ'); await wait(p, 900); r = await misled(p, [12, 0]);
+  ok('PDF: a word half beyond the screen\'s edge stays the beginning when the handle at its end is taken', r.during > r.was.length + 20 && r.was.length > 5 && r.now.startsWith(r.was) && r.now.length < r.was.length + 4, r); await p.done();
+
   /* ---------- a text book ---------- */
   p = await open(b, port, BOOK, { phone: true });
   await pick(p, 'never'); await wait(p, 700); const talk = [await grow(p), await grow(p), await grow(p)]; ok('book: the sentence, the paragraph, the words again', talk[0]?.text === '“I never did!”' && /^Mr\. Hale.*he left\.$/.test(talk[1]?.text) && talk[2]?.text === 'never', talk);
@@ -205,7 +215,11 @@ const painted = async (p) => { await uncovered(p); return uncovered(p, '.pdf-sel
   r = [await slide(p, 60), await slide(p, 40), await slide(p, -50)]; ok('book: moved along a line near the edge it scrolls nothing', r.every((x) => x && !x.moved && x.letters > 5 && x.letters < 60), r);
   ok('book: no page errors', !p.errors.length, p.errors); await p.done();
   p = await open(b, port, LONG, { phone: true, pen: true }); await pick(p, 'Sentence'); await wait(p, 1200); r = await p.evaluate(() => { const w = getSelection().getRangeAt(0).getBoundingClientRect(), m = document.querySelector('.sel-toolbar')?.getBoundingClientRect(); return [matchMedia('(pointer: coarse)').matches, m && Math.round(m.top - w.bottom)]; });
-  ok(`book: on a phone that takes a pen too the menu leaves the handles free (${r[1]} px)`, !r[0] && r[1] >= 36, r); r = await drag(p, 420, 900); ok(`book: and the selection's end at its foot scrolls it (${r.moved} px)`, r.moved > 150 && !r.still, r); await p.done();
+  ok(`book: on a phone that takes a pen too the menu leaves the handles free (${r[1]} px)`, !r[0] && r[1] >= 36, r); r = await drag(p, 420, 900); ok(`book: and the selection's end at its foot scrolls it (${r.moved} px)`, r.moved > 150 && !r.still, r);
+  await p.evaluate(() => { getSelection().removeAllRanges(); document.querySelector('.reader-scroll').scrollTop = 0; }); await wait(p, 900); await pick(p, 'Sentence 3', 'the ferryman'); await wait(p, 900); r = await misled(p, [0, 8], 3);
+  ok('book: a beginning scrolled off the screen stays when the handle at the end is taken', r.was.startsWith('Sentence 3') && r.during > r.was.length + 100 && r.now.startsWith(r.was) && r.now.length < r.was.length + 6, r);
+  r = await p.evaluate(async () => { const s = getSelection(), t = document.createTreeWalker(document.querySelector('.kr-content p'), 4).nextNode(), i = t.data.indexOf('Sentence 7'); document.querySelector('.reader-scroll').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })); s.setBaseAndExtent(t, i, t, i + 8); await new Promise((f) => setTimeout(f, 1500)); return s.toString(); });
+  ok('book: but another word held is that word', r === 'Sentence', r); await p.done();
   p = await open(b, port, RUBY, { phone: false }); await pick(p, '東', '帰'); await wait(p, 300); text = await copied(p, () => p.keyboard.press('Control+C')); ok('book: copied without the readings, a paragraph a line', text === '東京へ行った。\n帰', text); await p.done();
 
   // (The word so far down its paragraph that the menu above it covers lines between, and not the first: another machine's fonts break the lines elsewhere.)

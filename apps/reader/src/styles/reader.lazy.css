@@ -349,6 +349,9 @@ html[dir='rtl'] .kr-slide .kr-slide-n { text-transform: none; letter-spacing: 0;
 .pdf-page .pdf-sel { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; fill: var(--r-sel, #a6ccff); mix-blend-mode: multiply; }
 .pdf-view[data-invert='true'] .pdf-sel { fill: var(--r-sel, #006eff); opacity: .6; mix-blend-mode: screen; }
 .pdf-page:has(.pdf-sel) { isolation: isolate; }
+/* (Android looks for the end of a selection by its place on the screen, and finds nothing where a box that scrolls ends, unless
+   the box has a transform of its own: the words from the page's first were picked. See src/ui/selectscroll.ts.) */
+.reader-view:has(.by-place .pdf-sel), .reader-view:has(.by-place .pdf-sel) .pdf-scroll { transform: translate(0); }
 .pdf-page .textLayer .highlight { background: color-mix(in srgb, var(--md-primary) 34%, transparent) content-box; border-radius: 2px; }
 .pdf-page .pdf-hl-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .pdf-page .pdf-hl { position: absolute; border-radius: 2px; opacity: .34; background: var(--hl-amber, #e5c56b); }

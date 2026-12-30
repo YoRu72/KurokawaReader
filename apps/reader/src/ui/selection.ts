@@ -316,10 +316,10 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   // changes again soon after changing is a drag: the menu stays hidden — it and the magnifier never show together — and
   // comes, placed afresh, only once the selection has been still for a longer while.)
   let lastChange = 0;
-  const shown = () => { if (overlayUp()) { hide(); return; } show(); if (bar) { bar.style.opacity = ''; bar.style.pointerEvents = ''; } };
+  const shown = () => { if (overlayUp()) { hide(); return; } if (touch) edge.still(); show(); if (bar) { bar.style.opacity = ''; bar.style.pointerEvents = ''; } };
   const schedule = (dragging = false) => { window.clearTimeout(timer); if (touching) return; timer = window.setTimeout(shown, touch ? (dragging ? 900 : 450) : 180); };
   const edge = edgeScroll(scope);
-  const onPress = () => { const sel = document.getSelection(); pressed = !!sel && !sel.isCollapsed && scope.contains(sel.anchorNode); };
+  const onPress = (e: Event) => { if (scope.contains(e.target as Node)) edge.pressed(); const sel = document.getSelection(); pressed = !!sel && !sel.isCollapsed && scope.contains(sel.anchorNode); };
   const onClick = () => { window.setTimeout(() => { pressed = false; }); };
   const onChange = () => {
     if (touch) edge.changed(ours);
