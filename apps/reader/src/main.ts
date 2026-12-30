@@ -122,6 +122,12 @@ void loadExtras();   // (the optional reading fonts kept on the device: src/font
 void loadSlim().then((sl) => { if (sl.fonts) warmFonts(); });
 window.addEventListener('kr:font-missing', () => void import('./ui/dom').then((m) => m.toast(t('fontFetchFailed'), 'info', 5000)));
 initNativeBridges();
+// (Chromium, from 152 on, hangs for good where a menu is asked for over selected words — a long press asks for one —: for its
+// «copy link» it looks for the words before them, and never gets past a longer word that holds the same letters, a hamza letter
+// with a vowel sign first: «إِنَّ», then «فَإِنَّ». No system menu there; the reader's own stands over the words already.)
+document.addEventListener('contextmenu', (e) => {
+  if (document.getSelection()?.isCollapsed === false && !(e.target as Element).closest?.('input, textarea, [contenteditable]') && /[آ-ئۀۂۓ]\p{M}/u.test(document.body.textContent ?? '')) e.preventDefault();
+}, true);
 // (The volume keys are taken only while a book is open — src/readkeys.ts —: let go at the start, whatever an
 // older version left asked for.)
 void setVolumeKeys(false);

@@ -6,6 +6,8 @@
 //  Both: the toolbar's button takes the sentence, the paragraph, and the words first picked again; a tap that lets a selection go
 //  does only that; the selection's end at the screen's edge scrolls the page while it changes (as Android moves a handle: no touch
 //  comes) and no longer; the menu stays away while the mouse's button is down. Text books: readings are copied out, paragraphs kept.
+//  A word held, or clicked with the right button, in a text with vowel signs («إِنَّ» before it, «فَإِنَّ» further on) does not hang the
+//  page (Chromium from 152 on: src/main.ts), and the menu comes up.
 //  And where sentences end: abbreviations, dialogue, Arabic and Japanese punctuation (src/ui/selectgrow.ts sentences).
 // The PDFs are tests/pdf2docx/corpus3's own; the text book is made here. The browser picks the letter as on Android and Windows
 // (editingBehaviorType): a headless one on Linux follows the Unix rule, the line's start or end past its top and bottom.
@@ -124,6 +126,16 @@ const drag = (p, y0, y1) => p.evaluate(async ([y0, y1]) => {
   await p.evaluate(() => { document.querySelector('.reader-scroll').scrollTop = 1500; }); await wait(p, 500); r = await drag(p, 420, 0); ok(`book: and at its top, back (${r.moved} px)`, r.moved < -150 && r.after > -200 && !r.still, r);
   ok('book: no page errors', !p.errors.length, p.errors); await p.done();
   p = await open(b, port, RUBY, { phone: false }); await pick(p, '東', '帰'); await wait(p, 300); text = await copied(p, () => p.keyboard.press('Control+C')); ok('book: copied without the readings, a paragraph a line', text === '東京へ行った。\n帰', text); await p.done();
+
+  /* ---------- a text with vowel signs (each in a browser of its own: one that hangs answers nothing more) ---------- */
+  const SIGNS = path.join(tmp, 'signs.html'); fs.writeFileSync(SIGNS, `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Signs</title></head><body><p>إِنَّ الحَمْدَ لِلَّهِ نَحْمَدُهُ وَنَسْتَعِينُهُ.</p><p>أَمَّا بَعْدُ فَإِنَّ أَصْدَقَ الحَدِيثِ كِتَابُ اللَّهِ.</p></body></html>`);
+  const within = (q, ms) => Promise.race([q, new Promise((res) => setTimeout(() => res('no answer'), ms))]);
+  await Promise.all([true, false].map(async (phone) => {
+    const own = await chromium.launch(), q = await open(own, port, SIGNS, { phone }); await pick(q, 'الحَمْدَ'); const [x, y] = await q.evaluate(() => { const b = getSelection().getRangeAt(0).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+    if (phone) { await q.evaluate(() => getSelection().removeAllRanges()); await wait(q, 300); await within(q.finger(x, y, 750), 3000); } else { await wait(q, 500); await within(q.mouse.click(x, y, { button: 'right' }), 3000); }
+    await wait(q, 700); const got = await within(said(q), 4000); ok(`book, vowel signs: ${phone ? 'a word held' : 'a right click on the word'} hangs nothing`, got === 'الحَمْدَ', got);
+    if (got !== 'no answer') ok('  and the menu is there', (await q.locator('.sel-toolbar').count()) === 1); await within(own.close(), 3000);
+  }));
 
   /* ---------- where sentences end ---------- */
   const js = require('esbuild').buildSync({ stdin: { contents: "export { sentences } from './src/ui/selectgrow'", resolveDir: APP, loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent', loader: { '.css': 'text' } }).outputFiles[0].text;
