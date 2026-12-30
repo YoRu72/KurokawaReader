@@ -92,11 +92,17 @@ export function compile(query: string, o: Rules = {}, each = false): Term[] {
   const term = (list: string[]): Term => {
     const pattern = (w: string) => (o.exact || !raw ? escaped(w) : writtenPattern(w, way));
     const literal = list.length === 1 && (o.exact || !raw) ? list[0] : '';
-    const re = literal ? null : new RegExp(list.map((w, i) => pattern(w) + (i === list.length - 1 ? '' : o.exact ? '\\s+' : gap(/\p{N}$/u.test(w)))).join(''), 'gu');
+    const re = literal ? null : new RegExp(list.map((w, i) => pattern(w) + (i === list.length - 1 ? '' : o.exact ? '\\s+' : gap(/\p{N}$/u.test(w)))).join(''), raw ? 'gu' : 'guy');
+    // (The Quran's script is known by its small alef: a text without one was looked through already.)
+    const known = way === 'quran' ? ['\u0670'] : raw ? [] : list;
     const joins = arabic && /^[^\p{L}]*[ء-ي]/u.test(list[0]) && /[ء-ي][^\p{L}\p{N}]*$/u.test(list[list.length - 1]), feminine = /ة$/.test(list[list.length - 1]);
     const core = (text: string, from: number): [number, number] | null => {
       if (!re) { const i = text.indexOf(literal, from); return i < 0 ? null : [i, literal.length]; }
-      re.lastIndex = from; const m = re.exec(text); return m && m[0] ? [m.index, m[0].length] : null;
+      if (from === 0 && known.some((w) => !text.includes(w))) return null;
+      if (raw) { re.lastIndex = from; const m = re.exec(text); return m && m[0] ? [m.index, m[0].length] : null; }
+      // (A phrase, only where its first word stands: a pattern over the whole text is ten times slower.)
+      for (let i = text.indexOf(list[0], from); i >= 0; i = text.indexOf(list[0], i + 1)) { re.lastIndex = i; const m = re.exec(text); if (m) return [i, m[0].length]; }
+      return null;
     };
     if (!o.wholeWord) return { raw, next: core };
     return { raw, next: (text, from) => {

@@ -329,7 +329,8 @@ async function saveContent(book: Book, info: ShamelaBook, content: Record<number
 }
 
 /* ---------- the site's own search (no account) ---------- */
-export interface SiteHit { bookId: number; page: number; title: string; author: string; snippet: string; url: string }
+/** `page`: the site's own running number; `printed`: the page of the book («(ص ٩)», «(ج ٢ ص ٩)» → «٢/٩»), when it is given. */
+export interface SiteHit { bookId: number; page: number; printed?: string; title: string; author: string; snippet: string; url: string }
 export interface SiteSearch { hits: SiteHit[]; total?: number; next?: number }
 /** The term as the site's search reads it: every word required (`+word`), or a phrase in quotes. */
 export function siteTerm(q: string, match: string): string {
@@ -360,11 +361,12 @@ export async function siteSearch(term: string, o: { page?: number; cats?: number
     const title = clean(holder.querySelector('b, strong, .book_title')?.textContent) || clean(a?.textContent).split('[')[0].trim();
     // (The author: the grey name after the title — not the page reference beside it, nor the title's own span.)
     const author = clean((holder.querySelector('a span.text-gray, span.text-gray:not(.srch-page-ref)') ?? holder.querySelector('span'))?.textContent).replace(/^\[|\]$/g, '').trim();
+    const ref = arDigits(clean(holder.querySelector('.srch-page-ref')?.textContent)), part = /ج\D{0,3}(\d+)/.exec(ref)?.[1], at = /ص\D{0,3}(\d+)/.exec(ref)?.[1];
     const sn = snip.cloneNode(true) as HTMLElement;
     sn.querySelectorAll('button, .srch-full-toggle').forEach((e) => e.remove());
     sn.querySelectorAll('b, strong, mark, font, span[style*="color"], em').forEach((e) => { const mk = document.createElement('mark'); mk.textContent = e.textContent; e.replaceWith(mk); });
     const snippet = sn.innerHTML.replace(/<(?!\/?mark>)[^>]*>/g, '').trim();
-    hits.push({ bookId: Number(m[1]), page: Number(m[2]), title, author, snippet, url: /^https?:/.test(href) ? href : `${SHAMELA}${href}` });
+    hits.push({ bookId: Number(m[1]), page: Number(m[2]), printed: at && (part ? `${part}/${at}` : at), title, author, snippet, url: /^https?:/.test(href) ? href : `${SHAMELA}${href}` });
   }
   const text = clean(doc.body?.textContent);
   const totalM = /النتائج\s*[\d٠-٩,]+\s*إلى\s*[\d٠-٩,]+\s*من\s*([\d٠-٩,]+)/.exec(text);
@@ -465,7 +467,7 @@ export const shamelaSource: Source = {
       const from = Number(f.from) || 0, to = Number(f.to) || 0;
       const centuries = from || to ? Array.from({ length: Math.max(0, (to || 15) - (from || 1) + 1) }, (_, i) => (from || 1) + i) : [];
       const r = await siteSearch(siteTerm(text, match), { page: pageNo, cats: catId ? [catId] : [], centuries });
-      const items: SourceBook[] = r.hits.map((h) => ({ id: `${h.bookId}#${h.page}`, title: h.title, author: h.author || undefined, lang: 'ar', badge: `ص ${h.page}`, description: h.snippet.replace(/<\/?mark>/g, ''), snippet: h.snippet, page: h.page, look: 'hit' }));
+      const items: SourceBook[] = r.hits.map((h) => ({ id: `${h.bookId}#${h.page}`, title: h.title, author: h.author || undefined, lang: 'ar', badge: h.printed ? `ص ${h.printed}` : undefined, description: h.snippet.replace(/<\/?mark>/g, ''), snippet: h.snippet, page: h.page, look: 'hit' }));
       return { items, hasMore: !!r.next && items.length > 0, title: r.total !== undefined ? `${r.total} نتيجة` : undefined };
     }
     const r = await link.searchPages(text, { offset: (pageNo - 1) * 20, limit: 20, titles: mode === 'chapters', phrase: match === 'phrase', morphology: match === 'root', wildcards: match === 'wild', scope: { ...period, ...(catId ? { category_ids: [catId] } : {}) } });

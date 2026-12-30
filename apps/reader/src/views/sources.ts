@@ -2032,7 +2032,7 @@ async function shamelaActions(box: HTMLElement, d: SourceDetails, id: string, go
             const r = await siteSearch(siteTerm(q, 'words'), { page: pageNo, books: [Number(bookId)] });
             if (pageNo === 1) results.replaceChildren(h('div', { class: 'hint' }, r.total !== undefined ? t('resultsCount', { n: r.total }) : r.hits.length ? '' : t('noResults')));
             results.querySelector('.src-more-btn')?.remove();
-            for (const hit of r.hits) { const snip = h('span', { class: 'ctx', dir: 'auto' }); snip.innerHTML = hit.snippet; results.append(h('button', { type: 'button', class: 'src-hit', onclick: () => void open(hit.page).catch((e) => toast(describe(e), 'error')) }, h('b', null, `#${localDigits(hit.page)}`), snip)); }
+            for (const hit of r.hits) { const snip = h('span', { class: 'ctx', dir: 'auto' }); snip.innerHTML = hit.snippet; results.append(h('button', { type: 'button', class: 'src-hit', onclick: () => void open(hit.page).catch((e) => toast(describe(e), 'error')) }, h('b', null, hit.printed ? `ص ${hit.printed}` : `#${localDigits(hit.page)}`), snip)); }
             if (r.next) results.append(h('button', { type: 'button', class: 'btn tonal src-more-btn', onclick: () => { pageNo = r.next!; void draw().catch((e) => results.append(h('div', { class: 'hint' }, describe(e)))); } }, t('loadMore')));
           };
           await draw();

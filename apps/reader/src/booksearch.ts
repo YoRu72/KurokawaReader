@@ -205,7 +205,11 @@ export function searchUnits(units: Unit[], query: string, o: Options, way: Way =
 }
 /** Pages that are pictures: too few letters on them, for the pages there are, to be a book's text (a scan's cover page and
  *  its stamps are what there is). */
-export const scanned = (book: Book, units: Unit[]): boolean => book.format === 'pdf' && units.reduce((n, u) => n + (u.text.match(/\p{L}/gu)?.length ?? 0), 0) < 20 * units.length;
+export function scanned(book: Book, units: Unit[]): boolean {
+  let left = 20 * units.length; if (book.format !== 'pdf') return false;
+  for (const u of units) { left -= u.text.match(/\p{L}/gu)?.length ?? 0; if (left <= 0) return false; }
+  return true;
+}
 
 /** Where the reader should go when a result is opened (read once by the reader as the book opens). */
 export type Jump = Place & { id: string; q: string; unit: number };

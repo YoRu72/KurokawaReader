@@ -148,6 +148,7 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
     await page.goto(base + '#/sources/shamela/book/6388'); await page.waitForSelector('.src-book-search input', { timeout: 15000 }); await page.waitForTimeout(400);
     await page.fill('.src-book-search input', 'الإيمان'); await page.press('.src-book-search input', 'Enter'); await page.waitForTimeout(1500);
     ok('in-book search on the site finds the pages', (await page.$$('.src-hits .src-hit')).length === 2 && /mark/.test(await page.$eval('.src-hits', (e) => e.innerHTML)));
+    ok('… each with its printed page, not the site\'s own number', (await page.$$eval('.src-hits .src-hit b', (e) => e.map((x) => x.textContent))).join() === 'ص 9,ص 13');
     // A page two chapters start on is cut at their titles, each piece in its chapter.
     await page.goto(base + '#/sources/shamela/book/23635'); await page.waitForSelector('.src-files .btn.primary', { timeout: 15000 }); await page.waitForTimeout(300);
     ok('a book in volumes: its volumes from the pager, its folded contents listed', await page.evaluate(() => /2 volumes/.test(document.querySelector('.src-chips')?.textContent || '')) && (await page.$$('.src-chapters li')).length >= 2);
