@@ -731,8 +731,10 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     // chapters made above it, taller or shorter than the room kept for them, do not move their text on an engine with no
     // scroll anchoring (WebKit).)
     let markTimer = 0;
+    // (Not the reader's own placing, told by where it left the text: by the time alone, a scroll of theirs in the moment
+    // after it was not taken for theirs, and was undone once the book was whole.)
     const onScroll = () => {
-      if (performance.now() - programmatic <= 150) return;
+      if (Math.abs(scroll.scrollTop - ownTop) <= 2) return;
       if (touched) { e.scrolled = true; lastUserScrollAt = performance.now(); window.clearTimeout(markTimer); markTimer = window.setTimeout(() => { if (early === e && !gone()) holdAtProbe(e.doc.render!.element); }, 250); }
     };
     // (Hidden or left before it is whole: the place read meanwhile saved, from the chapters' sizes kept.)

@@ -317,6 +317,21 @@ const same = (a, b, tol = 0.06) => !!a && !!b && a.n === b.n && Math.abs(a.offse
     await open(p, eb.id); await p.waitForTimeout(2500);
     const again = await whereE(p);
     ok(`[${m6}] … and it is the place saved: opened again, there`, near(again, mine), { mine, again, kept });
+    // (Scrolled in the very moment the text was put at its place — on a quick machine the frame after it —: theirs too.)
+    await toLibrary(p); await p.waitForTimeout(600);
+    await p.evaluate(() => {
+      // (By where the chapter's paragraphs stand: nothing is drawn yet.)
+      const at = () => { const y = document.querySelector('.reader-scroll').getBoundingClientRect().top + 8; const el = [...document.querySelectorAll('.reader-flow p')].find((x) => x.textContent.startsWith('[C14-') && x.getBoundingClientRect().bottom > y); const r = el?.getBoundingClientRect(); return el ? { n: el.textContent.slice(1, 8), offset: Math.max(0, (y - r.top) / r.height) } : null; };
+      const go = () => {
+        const sc = document.querySelector('.reader-scroll'); if (!sc?.scrollTop) { requestAnimationFrame(go); return; }
+        const from = at(); sc.dispatchEvent(new WheelEvent('wheel', { deltaY: 900, bubbles: true })); sc.scrollTop += 900;
+        window.__krMoment = { from, to: at(), shells: document.querySelectorAll('.kr-chapter.kr-shell').length };
+      };
+      requestAnimationFrame(go);
+    });
+    await open(p, eb.id); await p.waitForFunction(() => window.__krMoment && !document.querySelector('.kr-chapter.kr-shell'), null, { timeout: 60000 }); await p.waitForTimeout(1500);
+    const moment = await p.evaluate(() => window.__krMoment); const then = await whereE(p);
+    ok(`[${m6}] scrolled in the moment it was put at its place: their place stands`, moment.shells > 0 && !near(moment.from, moment.to) && near(moment.to, then), { moment, then });
   }
 
   // 4. The selection's toolbar over the selection after a resize; one made off the screen comes once it is on it.
