@@ -3,7 +3,7 @@
 // orange), the words, the author and the translator typed — the translator the book's own details name fills the field by
 // itself —, the title and the quotation marks put in and taken out, what is remembered (the two switches, the book's
 // translator, also when it was taken out) with the book itself left alone, the file saved, the picture copied, the card there
-// again for the asking; from a highlight's sheet; a passage too long; in an Arabic book from the right, its author at the left, a
+// again for the asking; from a highlight's sheet; a passage too long; in an Arabic book every line from the right, its author's too, a
 // verse in its two halves; the field in hand in sight above a phone's keyboard, upright and sideways. `words`, without the app: the
 // quotation marks of many a passage (src/quote/marks.ts), and the words read from many a page's markup (src/quote/read.ts).
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const JSZip = require('jszip');
@@ -86,7 +86,7 @@ async function run(b, lang) {
   say('the sheet opens with the picture, large, and the words said for those who cannot see it', a.w === 1440 && a.h >= a.w * 1.41 && plain(a.label) === plain(words), a);
   say('every word of the passage stands in it, in order, none out of the picture', plain(a.said.join('')).startsWith(plain(words)) && !a.out.length, { said: a.said, out: a.out });
   say('the author under them', a.said.some((x) => plain(x).includes(plain(book.author).slice(0, 12))), a.said);
-  const right = (a.first.r / a.w).toFixed(2), left = (a.last.l / a.w).toFixed(2); if (lang === 'ar') say('Arabic from the right, its author at the left', a.first.r > a.w * 0.8 && a.last.l < a.w * 0.25, { right, left }); else say('English from the left, its author at the right', a.first.l < a.w * 0.25 && a.last.r > a.w * 0.75, { first: a.first, last: a.last });
+  const right = (a.first.r / a.w).toFixed(2), left = (a.last.l / a.w).toFixed(2); if (lang === 'ar') { const ends = await p.evaluate(() => document.querySelector('.q-picture').__said.map((x) => x.r)); say('Arabic: every line begins at the right, the author\'s and its second line too', ends.length > 2 && ends.every((r) => r > a.w * 0.8 && r < a.w * 0.86), { ends, w: a.w, said: a.said }); } else say('English from the left, its author at the right', a.first.l < a.w * 0.25 && a.last.r > a.w * 0.75, { first: a.first, last: a.last });
 
   say('the page is grey paper on white, its words dark', a.warm < 0.002 && a.light > 200 && a.dark < 60 && a.page[0] > 190 && a.page[0] < 250 && a.page[1] > 25, { warm: a.warm, light: a.light, dark: a.dark, page: a.page });
   say('the quote in its own face', lang === 'ar' ? /Uthman/.test(a.first.f) : /^italic .*EB Garamond/.test(a.first.f), a.fonts);

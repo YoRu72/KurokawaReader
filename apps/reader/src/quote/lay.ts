@@ -145,11 +145,12 @@ export async function draw(q: Quote, wide = WIDE, late?: () => void): Promise<HT
     if (!ground) { ground = page(wide, H); if (wide > SMALL) { letGo(); kept = { key, c: ground }; } }
     pen.width = wide; pen.height = H; ctx.drawImage(ground, 0, 0);
 
-    // The quote from the side its script begins at, the lines under it at the other; their middle a little above the page's.
+    // The quote from the side its script begins at. The lines under it at the right: the other side of a quote read from the left, and
+    // where a script read from the right begins every line. Their middle a little above the page's.
     ctx.direction = w.rtl ? 'rtl' : 'ltr'; ctx.fillStyle = INK; const left = ROOM.side * u, right = wide - left;
     let y = Math.max(ends, Math.min(H - ends - tall, H * ROOM.middle - tall / 2));
     for (const p of parts) {
-      const f = p.face, latin = w.script === 'latin', toRight = (p.quote && p.line!.half !== 2) === w.rtl, lines = evened(p, w.script === 'cjk'); y += p.gap * p.lead;
+      const f = p.face, latin = w.script === 'latin', toRight = w.rtl ? p.line?.half !== 2 : !p.quote, lines = evened(p, w.script === 'cjk'); y += p.gap * p.lead;
       const spaced = latin ? (f.spacing ?? 0) * p.px : 0; const say = (flourish: boolean) => { pen.style.fontFeatureSettings = flourish ? '"swsh" 1' : ''; ctx.font = fontOf(f, p.px, w); if ('letterSpacing' in ctx) { ctx.letterSpacing = `${spaced}px`; ctx.fontVariantCaps = latin && f.caps ? 'all-small-caps' : 'normal'; } };
       say(false); const m = ctx.measureText('x'), asc = m.fontBoundingBoxAscent ?? p.px * 0.8, desc = m.fontBoundingBoxDescent ?? p.px * 0.2, base = y + (p.lead - asc - desc) / 2 + asc;
       ctx.textAlign = toRight ? 'right' : 'left';
