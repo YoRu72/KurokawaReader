@@ -198,11 +198,14 @@ export const signed = (n: number): string => (n ? `\u2066${n > 0 ? '+' : ''}${lo
 /** «A book → EPUB»: what is made of a work, the arrow pointing the way the line runs — a title sets its own line's
  *  direction by its first letter (dir=auto), whatever the interface's is. */
 export const intoTitle = (title: string, what: string): string => `${title} ${/^\P{L}*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/u.test(title) ? '←' : '→'} ${what}`;
-/** «Could not open this file: …», with the reason when there is one to say (an error without words is a damaged file). */
-export const openFailed = (err: unknown): string => {
+/** An error in the reader's words where it is one the system or a library says in its own («Permission Denial: opening
+ *  provider…»); else its own text. */
+export const whyFailed = (err: unknown): string => {
   const why = String((err as Error)?.message ?? err ?? '').trim();
-  return why && why !== 'null' ? t('openError', { error: why }) : t('fileDamaged');
+  return /Permission Denial|SecurityException/.test(why) ? t('openAgain') : /FileNotFound|ENOENT|os error [23]\b/.test(why) ? t('fileGone') : !why || why === 'null' || /^Invalid PDF|zero bytes/.test(why) ? t('fileDamaged') : why;
 };
+/** «Could not open this file: …», with the reason when there is one to say (an error without words is a damaged file). */
+export const openFailed = (err: unknown): string => { const w = whyFailed(err); return w === t('fileDamaged') ? w : t('openError', { error: w }); };
 /** What stands between the names of a list written out: the Arabic comma in Arabic, the plain one elsewhere. */
 export const listSep = (): string => (current === 'ar' ? '، ' : ', ');
 /** The time of day: as the device writes it, and in Arabic as the locale does («٤:٤٤ م», the digits by `ctx`). */

@@ -782,7 +782,7 @@ export const en = {
   aiModelHint: 'Type a model name, or browse what your key can use.',
   linkFiles: 'Keep files where they are',
   linkFilesHint: 'The library only remembers the location, so the app stays small. If the file is moved or deleted, import it again.',
-  linkedFileMissing: 'The file for "{title}" is no longer where it was. Import it again.',
+  linkedFileMissing: 'The file for "{title}" is no longer where it was. Choose it again.',
   chapterReadDone: 'End of chapter.',
   speechScope: 'Read aloud',
   speechChapter: 'This chapter',
@@ -2900,6 +2900,12 @@ export const en = {
   catalogAsksLogin: "Asks for a sign-in",
   quoteText: 'The quote', quoteReply: 'A line under it (an answer, for example)', quoteTranslator: 'Translator', quoteMarks: 'Quotation marks', quoteLong: 'A long passage: only its beginning is in the picture.', quoteLines: 'Press Enter wherever you want the line broken.',
   quoteAll: 'All', quoteLine: 'Line under it', quoteNames: 'Names', quoteOwnFont: 'Original', quoteReading: 'Reading font', quotePaidFont: 'A paid font, so it does not come with the app. Add its file to use it.', quoteFontLacks: '“{name}” is in My fonts now, but it has no letters for this quote.',
+  openAsText: 'Text', openAsPics: 'Pictures', openAsAudio: 'Audio', openAsNone: 'Don’t add it',
+  openAsInside: 'Add what is inside: {n}', openAsScan: 'Scan as pages', openAsPicture: 'Open the picture', kindOld: 'This is an old {app} file, or one locked with a password. Save it as {as} without a password, then add that file.',
+  kindNot: 'The app cannot open {kind} files.', kindUnknown: 'The app cannot open this kind of file.', fileEmpty: 'The file is empty.', zipNothing: 'This archive holds no books and no pictures.',
+  fileGone: 'The file is no longer where it was.', openAgain: 'The other app no longer lets this file be read. Open it again from there.', hadAlready: 'Already in the library: {n}', findFile: 'Choose the file',
+  otherKind: 'This is not the kind of file “{title}” had.', otherFile: 'This file is not the size “{title}” had, so its notes may not fall where they were.', useIt: 'Use this file', dontKeep: 'Don’t keep',
+  dropLater: 'It leaves the library when you close it.', sharedWords: 'Shared text',
 };
 
 export type Strings = typeof en;

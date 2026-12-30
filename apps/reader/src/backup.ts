@@ -285,7 +285,8 @@ export async function restoreManifest(m: Manifest, zip: BackupParts, onProgress?
     if (!book && zip && want.books) {
       const blob = await zip.blob(`books/${rec.id}/${rec.fileName}`);
       if (blob) {
-        const [added] = await importFiles([new File([blob], rec.fileName)]);
+        // (As the format it was kept in where its bytes do not say one: a book once added from a file no longer taken as one.)
+        const [added] = await importFiles([Object.assign(new File([blob], rec.fileName), { krFormat: rec.format as Book['format'] })]);
         if (added) { book = added; const cover = await zip.blob(`books/${rec.id}/cover`); if (cover) await db.updateBook(added.id, (b) => { b.cover = cover; }); }
       }
     }

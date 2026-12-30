@@ -158,7 +158,7 @@ export function jobsSheet(): void {
       j.state === 'done' && !j.quiet ? h('div', { class: 'sheet-actions', style: { padding: '6px 0 0' } },
         h('button', { class: 'btn small primary', type: 'button', onclick: () => void Promise.all([import('./ui/share'), import('./fontfolder').then((m) => m.resultFile(j.out!))]).then(([m, f]) => m.shareFile(f.blob, f.name, j.out!.name)) }, icon('external'), t('shareFile')),
         h('button', { class: 'btn small', type: 'button', onclick: () => void saveJob(j.out!) }, icon('download'), t('saveFile')),
-        h('button', { class: 'btn small tonal', type: 'button', onclick: async (e: Event) => { (e.currentTarget as HTMLButtonElement).disabled = true; const { importFiles } = await import('./library'); await importFiles([new File([j.out!.blob], j.out!.name, { type: j.out!.blob.type })]); toast(t('addedToLibrary')); } }, icon('import'), t('addToLibrary'))) : null,
+        /\.rtf$/i.test(j.out!.name) ? null : h('button', { class: 'btn small tonal', type: 'button', onclick: async (e: Event) => { (e.currentTarget as HTMLButtonElement).disabled = true; const { importFiles } = await import('./library'); await importFiles([new File([j.out!.blob], j.out!.name, { type: j.out!.blob.type })]); toast(t('addedToLibrary')); } }, icon('import'), t('addToLibrary'))) : null,
       j.state === 'failed' && j.error ? h('p', { class: 'hint' }, j.error) : null)) : [h('p', { class: 'src' }, t('jobsNone'))]));
   };
   draw(); whileOn(s.el, onJobs, draw);

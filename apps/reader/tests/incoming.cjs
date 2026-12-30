@@ -1,0 +1,256 @@
+// node tests/incoming.cjs [part…]: what a file handed over from outside becomes (src/incoming.ts, src/relink.ts,
+// src/formats/foreign.ts), on an imitated Android phone (as tests/openwith.cjs) and on a computer's page.
+//  kinds    — what the app cannot open is refused in words and adds nothing (old Word, RTF, DjVu, an app package, an
+//             empty file, a web page under a book's name); what nothing tells is asked about («Open as…») or taken as
+//             the type it was opened as; texts in old encodings stay texts; a wrong extension gives way to the bytes;
+//  zip      — a ZIP of books: its books; of pictures: a comic; of neither: words, nothing added;
+//  known    — the same file again (a ZIP, a nameless one, no size told, «name (1)»): the book it is; other bytes of the
+//             same size: a new book; a book whose linked file is gone: mended with the file in hand, notes kept;
+//  quick    — left and tapped again a second later: it opens; «copy into the app» obeyed; the system's words translated;
+//  several  — several shared at once: all added, the library shown, one word; those already there told;
+//  picture  — a picture: a page for the scanner, or a picture, asked first;
+//  words    — words shared: a sheet, no request before a tap; a link to a book's file: «From a link», filled in;
+//  look     — a new book says it was added, with «Don't keep»: gone once it is left; not for a book already there;
+//  picker   — files picked again are left out, with «Add anyway»;
+//  missing  — a book whose file is gone: «Choose the file» gives it the one chosen;
+//  desk     — a computer: a file dropped over any view, several files, one that cannot be read (its message);
+//  tile     — a book's page on Android: «Open with another app», with the book's type.
+const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const JSZip = require('jszip');
+const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
+const SHOTS = process.env.KR_SHOTS ? path.resolve(process.env.KR_SHOTS) : null; if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.png': 'image/png', '.ttf': 'font/ttf' };
+const server = http.createServer((req, res) => { let f = path.join(DIST, decodeURIComponent(req.url.split('?')[0])); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html'); res.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(res); });
+let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 700))); if (!c) fails++; };
+const only = process.argv.slice(2); const want = (part) => !only.length || only.includes(part);
+
+/* ---------- files made here ---------- */
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const noise = (n, head, seed = 7) => { const b = Buffer.alloc(n); let x = seed; for (let i = 0; i < n; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; b[i] = x >> 16; } Buffer.from(head, 'latin1').copy(b); return b; };
+const zipOf = async (files, stored) => { const z = new JSZip(); for (const [n, d] of files) z.file(n, d, stored?.includes(n) ? { compression: 'STORE' } : {}); return z.generateAsync({ type: 'nodebuffer', compression: 'STORE' }); };
+const epub = (title, words = 'The ferryman counted the lanterns.') => zipOf([['mimetype', 'application/epub+zip'],
+  ['META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'],
+  ['c.opf', `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="i">${title}</dc:identifier><dc:title>${title}</dc:title><dc:language>en</dc:language></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="p" href="p.png" media-type="image/png"/></manifest><spine><itemref idref="a"/></spine></package>`],
+  ['a.xhtml', `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${title}</title></head><body><h1>${title}</h1>${`<p>${words}</p>`.repeat(30)}</body></html>`], ['p.png', png]]);
+const pdf = () => { const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>', '<</Length 41>>stream\nBT /F 18 Tf 40 300 Td (Grey lake) Tj ET   \nendstream', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']; let s = '%PDF-1.4\n'; const at = objs.map((o, i) => { const p = s.length; s += `${i + 1} 0 obj\n${o}\nendobj\n`; return p; }); const x = s.length; s += `xref\n0 6\n0000000000 65535 f \n${at.map((p) => String(p).padStart(10, '0') + ' 00000 n \n').join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`; return Buffer.from(s, 'latin1'); };
+const text = (tag, n = 30) => Buffer.from(Array.from({ length: n }, (_, i) => `[${tag}-${i}] The ferryman rowed the empty boat across the grey lake.`).join('\n\n'));
+const cp1256 = (s) => { const d = new TextDecoder('windows-1256'); const m = new Map(); for (let i = 0; i < 256; i++) m.set(d.decode(new Uint8Array([i])), i); return Buffer.from([...s].map((c) => m.get(c) ?? 63)); };
+const ARABIC = 'هذا كتاب قديم في أدب الرحلات، كتبه رجل من أهل البصرة. '.repeat(40);
+
+/* ---------- the imitated phone ---------- */
+const CAP = () => {
+  window.__cap = {}; window.__docs = {}; window.__opened = {}; window.__pick = []; window.__sent = [];
+  const K = { setVolumeKeys: async () => undefined, setEdgeGuard: async () => ({ ok: true }), backAck: async () => undefined, repaint: async () => undefined, setImmersive: async () => undefined,
+    takeOpened: async () => { const o = window.__opened; window.__opened = {}; return o; },
+    docInfo: async ({ uri }) => { const d = window.__docs[uri]; return d ? { name: d.name, size: d.nosize ? -1 : atob(d.data).length, persistable: !!d.persist } : { name: '', size: -1, persistable: false }; },
+    readDocument: async ({ uri }) => { const d = window.__docs[uri]; if (!d) throw new Error('java.io.FileNotFoundException: open failed: ENOENT (No such file or directory)'); if (d.deny) throw new Error('read failed: Permission Denial: opening provider com.chat requires that you obtain access'); return { data: d.data }; },
+    pickDocuments: async () => ({ files: window.__pick }), openWith: async (o) => { window.__sent.push(o); } };
+  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {
+    App: { addListener: (ev, fn) => { window.__cap[ev] = fn; return Promise.resolve({ remove() {} }); }, getLaunchUrl: async () => null, minimizeApp: async () => { window.__minimized = (window.__minimized || 0) + 1; } }, Kurokawa: K,
+    Filesystem: { writeFile: async (o) => ({ uri: 'file:///cache/' + o.path }), appendFile: async () => undefined, mkdir: async () => undefined, rmdir: async () => undefined, getUri: async (o) => ({ uri: 'file:///cache/' + o.path }) } } };
+};
+const WATCH = () => { window.__toasts = []; new MutationObserver((m) => m.forEach((x) => x.addedNodes.forEach((n) => { if (n.nodeType === 1 && /\btoast\b/.test(n.className || '')) window.__toasts.push(n.textContent); }))).observe(document, { childList: true, subtree: true }); };
+const books = (p) => p.evaluate(async () => { for (const d of await indexedDB.databases()) { const db = await new Promise((r, j) => { const q = indexedDB.open(d.name); q.onsuccess = () => r(q.result); q.onerror = () => j(q.error); }); if (![...db.objectStoreNames].includes('books')) { db.close(); continue; } const all = await new Promise((r) => { const q = db.transaction('books').objectStore('books').getAll(); q.onsuccess = () => r(q.result); }); db.close(); return all.map((b) => ({ id: b.id, title: b.title, file: b.fileName, size: b.size, format: b.format, source: b.source ?? null, marks: b.bookmarks?.length ?? 0 })); } return []; });
+const state = (p) => p.evaluate(() => ({ hash: location.hash, opening: !!document.querySelector('.opening-file'), toasts: window.__toasts.slice(), sheet: document.querySelector('.sheet')?.innerText ?? '', rows: [...document.querySelectorAll('.sheet:last-of-type .plain-list button')].map((b) => b.innerText.trim()) }));
+const until = (p, fn, arg, ms = 12000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true).catch(() => false);
+const reading = (p) => until(p, () => /^#\/read\//.test(location.hash) && !document.querySelector('.opening-file') && !!document.querySelector('.reader-view .kr-content, .reader-view canvas, .comic-stage, .audio-view'));
+const settled = (p) => until(p, () => !document.querySelector('.opening-file') && (window.__toasts.length > 0 || document.querySelector('.sheet') || /^#\/read\//.test(location.hash)));
+const row = (p, words) => p.evaluate((w) => { const b = [...document.querySelectorAll('.sheet .plain-list button')].find((x) => x.innerText.includes(w)); b?.click(); return !!b; }, words);
+const act = (p) => p.evaluate(() => { const b = document.querySelector('.toast-action'); b?.click(); return b?.textContent ?? null; });
+
+(async () => {
+  await new Promise((r) => server.listen(0, r)); const base = `http://127.0.0.1:${server.address().port}/`;
+  const br = await chromium.launch(); const errors = [];
+  let seq = 100;
+  async function phone(fn, { lang = 'en', visual = {} } = {}) {
+    const ctx = await br.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
+    const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); const asked = []; p.on('request', (r) => { if (!r.url().startsWith(base) && !/^(blob|data):/.test(r.url())) asked.push(r.url()); });
+    await ctx.route((u) => !u.href.startsWith(base), (r) => r.abort());
+    await p.addInitScript(CAP); await p.addInitScript(WATCH); await p.goto(base);
+    await p.evaluate(([lang, visual]) => { localStorage.setItem('kr.lang', lang); localStorage.setItem('kr.update.lastCheck', String(Date.now())); localStorage.setItem('kr.visual', JSON.stringify({ readingMode: 'continuous', bookPage: 'never', doubleBackExit: false, ...visual })); }, [lang, visual]);
+    await p.goto(base); await p.reload(); await p.waitForSelector('.library-view');
+    // A file handed to the running app, back on the library first; answers the address it was given.
+    const give = async (name, data, o = {}) => {
+      const uri = o.uri ?? `content://com.files/item/${++seq}`;
+      await p.evaluate(() => { document.querySelectorAll('.sheet [aria-label="Close"], .toast-x').forEach((e) => e.click()); if (location.hash && location.hash !== '#/') location.hash = '#/'; });
+      await p.waitForSelector('.library-view'); await p.waitForTimeout(250);
+      await p.evaluate(([uri, name, data, o]) => { window.__toasts.length = 0; window.__docs[uri] = { name, data, ...o }; window.__opened = { url: uri, ...(o.type ? { type: o.type } : {}) }; window.__cap.appUrlOpen({ url: uri }); }, [uri, name, data.toString('base64'), { ...o, uri: undefined }]);
+      await p.waitForTimeout(150); await settled(p); await p.waitForTimeout(300); return uri;
+    };
+    const several = async (list, o = {}) => {
+      await p.evaluate(() => { if (location.hash && location.hash !== '#/') location.hash = '#/'; }); await p.waitForTimeout(300);
+      await p.evaluate(([list, o]) => { window.__toasts.length = 0; const urls = list.map(([n, d], i) => { const u = `content://com.files/many/${n}/${i}`; if (d !== null) window.__docs[u] = { name: n, data: d }; return u; }); window.__opened = { url: urls[0], urls, ...o }; window.__cap.appUrlOpen({ url: urls[0] }); }, [list.map(([n, d]) => [n, d && d.toString('base64')]), o]);
+    };
+    try { await fn(p, give, { asked, several }); } catch (e) { ok('the part ran to its end', false, String(e.message ?? e)); } finally { await ctx.close(); }
+  }
+  /** Handed over: refused in words that name the file, nothing added, «Opening…» gone. */
+  const refused = async (p, give, label, name, data, re, o) => { const n = (await books(p)).length; await give(name, data, o); const s = await state(p); const m = (await books(p)).length; ok(`${label}: refused in words, nothing added`, m === n && !s.opening && !/read/.test(s.hash) && !s.sheet && s.toasts.some((x) => x.includes(name) && re.test(x)), { n, m, ...s }); };
+  const opens = async (p, give, label, name, data, format, o) => { const n = (await books(p)).length; await give(name, data, o); const r = await reading(p); const b = await books(p); const id = decodeURIComponent((await state(p)).hash.split('/')[2] ?? ''); const x = b.find((y) => y.id === id); ok(`${label}: opened as ${format}`, r && b.length === n + 1 && x?.format === format, { n, m: b.length, x, ...(await state(p)) }); return x; };
+
+  if (want('kinds')) await phone(async (p, give) => {
+    await refused(p, give, 'an old Word file', 'رسالة.doc', noise(30000, '\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'), /old .*Word.*\.docx/);
+    await refused(p, give, 'an RTF', 'memo.rtf', Buffer.from('{\\rtf1\\ansi\\ansicpg1256\\deff0{\\fonttbl{\\f0 Arial;}}\\f0\\fs24 Hello book\\par}'), /RTF/, { type: 'text/rtf' });
+    await refused(p, give, 'a DjVu scan', 'scan.djvu', noise(40000, 'AT&TFORM\0\0\0\0DJVM'), /DjVu/);
+    await refused(p, give, 'an app package', 'app.apk', await zipOf([['AndroidManifest.xml', noise(500, '\x03')], ['classes.dex', noise(500, 'dex')], ['res/icon.png', png]]), /APK/);
+    await refused(p, give, 'an empty EPUB', 'empty.epub', Buffer.alloc(0), /empty/);
+    await refused(p, give, 'a web page saved as a PDF', 'كتاب.pdf', Buffer.from('<!DOCTYPE html><html><head><title>Sign in</title></head><body>Sign in</body></html>'), /web page/);
+    // Nothing tells the kind: asked.
+    let n = (await books(p)).length; await give('blob.dat', noise(60000, '\x01\x02')); let s = await state(p);
+    ok('a file nothing tells the kind of: «Open as…», nothing added before', (await books(p)).length === n && !s.opening && s.rows.length === 3 && /Text/.test(s.rows[0]) && /Audio/.test(s.rows[1]) && /Don.t add/.test(s.rows[2]), s);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'open-as.png') });
+    await row(p, 'Don’t add'); await p.waitForTimeout(400); s = await state(p); ok('…«Don’t add it»: nothing added', (await books(p)).length === n && !/read/.test(s.hash), s);
+    await give('blob2.dat', noise(60000, '\x01\x02', 9)); await row(p, 'Text'); const r = await reading(p); ok('…«Text»: opened as a text', r && (await books(p)).some((b) => /blob2/.test(b.file) && b.format === 'txt'), await state(p));
+    await opens(p, give, 'opened «as text» in the file manager', 'blob3.dat', noise(60000, '\x01\x02', 11), 'txt', { type: 'text/plain' });
+    await opens(p, give, 'an EPUB opened «as text»: the EPUB', 'novel.epub', await epub('Novel One'), 'epub', { type: 'text/plain' });
+    // Texts stay texts.
+    await opens(p, give, 'a Windows-1256 text without an extension', 'قديم', cp1256(ARABIC), 'txt');
+    await opens(p, give, 'a UTF-16 text without a mark or an extension', 'utf16', Buffer.from(ARABIC + 'x', 'utf16le'), 'txt');
+    await opens(p, give, 'a Shift-JIS text without an extension', 'sjis', Buffer.concat(Array(60).fill(Buffer.from([0x82, 0xb1, 0x82, 0xf1, 0x82, 0xc9, 0x82, 0xbf, 0x82, 0xcd, 0x81, 0x42, 0x0d, 0x0a]))), 'txt');
+    // A backup made when such a file was still taken as a text: restored, as it was kept.
+    { const old = noise(9000, '\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1', 21); await give('backup.zip', await zipOf([['kurokawa-backup.json', JSON.stringify({ app: 'KurokawaReader', version: 2, full: true, books: [{ id: 'g1', key: 'old.doc:9000', title: 'Old letter', fileName: 'old.doc', format: 'txt', size: 9000, bookmarks: [], highlights: [] }] })], ['books/g1/old.doc', old]]));
+      await p.click('.sheet .sheet-actions .btn.primary'); await until(p, () => !document.querySelector('.sheet')); const b = (await books(p)).find((x) => x.file === 'old.doc'); ok('a backup that holds such a file: restored with it', b?.format === 'txt', b ?? await state(p)); }
+    // A wrong extension.
+    await opens(p, give, 'a PDF named .epub', 'wrong.epub', pdf(), 'pdf');
+    await opens(p, give, 'an EPUB named .pdf', 'wrong.pdf', await epub('Second Novel'), 'epub');
+    await opens(p, give, 'an EPUB named .zip', 'novel2.zip', await epub('Third Novel'), 'epub');
+  });
+
+  if (want('zip')) await phone(async (p, give) => {
+    const two = await zipOf([['Vol 1.epub', await epub('Volume One')], ['Vol 2.epub', await epub('Volume Two', 'Another evening on the lake.')]]);
+    await give('series.zip', two); let s = await state(p);
+    ok('a ZIP of two books: asked, nothing added before', (await books(p)).length === 0 && /2/.test(s.rows[0] ?? ''), s);
+    await row(p, 'inside'); await until(p, () => window.__toasts.some((x) => /Added/.test(x))); s = await state(p); let b = await books(p);
+    ok('…its two books added, no empty comic, the library shown with one word', b.length === 2 && b.every((x) => x.format === 'epub') && !/read/.test(s.hash) && s.toasts.some((x) => /Added 2/.test(x)), { b, s });
+    await opens(p, give, 'a ZIP of pictures', 'pics.zip', await zipOf([['1.png', png], ['2.png', png], ['read me.txt', 'hello']]), 'cbz');
+    await refused(p, give, 'a ZIP with neither', 'data.zip', await zipOf([['a.bin', noise(400, 'x')], ['b.dat', noise(400, 'y')]]), /no books and no pictures/);
+    await opens(p, give, 'a ZIP of one book', 'one.zip', await zipOf([['only.epub', await epub('Only One')]]), 'epub');
+  });
+
+  if (want('known')) await phone(async (p, give) => {
+    const again = async (label, name, data, o) => { const first = await opens(p, give, `${label}, once`, name, data, o?.format ?? 'epub', o); const n = (await books(p)).length; await give(o?.then ?? name, data, { ...o, uri: undefined }); await reading(p); const s = await state(p); ok(`${label}, again: the same book, no copy`, (await books(p)).length === n && s.hash.includes(first?.id ?? '?') && !s.toasts.some((x) => /Added/.test(x)), { n, m: (await books(p)).length, s, first }); return first; };
+    await again('a ZIP of pictures', 'pics.zip', await zipOf([['1.png', png], ['2.png', png]]), { format: 'cbz' });
+    await again('an EPUB without an extension', 'book-one', await epub('Book One'));
+    await again('an EPUB whose size is not told', 'ns.epub', await epub('No Size'), { nosize: 1 });
+    const e = await epub('Alice'); await again('the same bytes as «alice (1).epub»', 'alice.epub', e, { then: 'alice (1).epub' });
+    const other = await epub('Alice', 'The ferryman counted the willows..'); const n = (await books(p)).length; await give('alice (2).epub', other); await p.waitForTimeout(800);
+    ok('other bytes of the same size and a like name: a book of its own', other.length === e.length && (await books(p)).length === n + 1, { n, m: (await books(p)).length, s: await state(p) });
+    // A linked book whose file has moved.
+    const m = await epub('Moved Book'); const uri = await give('moved.epub', m, { persist: 1 }); await reading(p); let b = (await books(p)).find((x) => x.file === 'moved.epub');
+    ok('a file that may be read again: linked', b?.source?.uri === uri, b);
+    await p.evaluate((u) => { delete window.__docs[u]; }, uri); const n2 = (await books(p)).length; const now = await give('moved.epub', m, { persist: 1 }); const r = await reading(p); const c = (await books(p)).find((x) => x.id === b.id);
+    ok('its file moved, handed over from the new place: the same book, its link mended', r && (await books(p)).length === n2 && c?.source?.uri === now && (await state(p)).hash.includes(b.id), { c, s: await state(p) });
+    await p.evaluate((u) => { delete window.__docs[u]; }, now); await give('moved.epub', m); await reading(p); const d = (await books(p)).find((x) => x.id === b.id);
+    ok('…and from an app that lets it be read once: kept in the app', (await books(p)).length === n2 && !d?.source, d);
+  });
+
+  if (want('quick')) { await phone(async (p, give) => {
+    const uri = await give('note.txt', text('A')); await reading(p);
+    await p.evaluate(() => window.__cap.backButton({ canGoBack: true })); await p.waitForTimeout(900);
+    await p.evaluate((u) => window.__cap.appUrlOpen({ url: u }), uri); const r = await reading(p);
+    ok('left, and tapped again a second later: the book is open', r, await state(p));
+    await give('kept.epub', await epub('Kept'), { persist: 1 }); await reading(p); const b = (await books(p)).find((x) => x.file === 'kept.epub');
+    ok('«copy into the app» in the settings: not linked', !!b && !b.source, b);
+  }, { visual: { importMode: 'copy' } });
+  await phone(async (p, give) => {
+    await give('wa.epub', await epub('Denied'), { deny: 1 }); const s = await state(p);
+    ok('the other app\'s permission over, in Arabic: no word of the system\'s', !s.opening && s.toasts.length > 0 && s.toasts.every((x) => !/[A-Za-z]/.test(x.replace('wa.epub', ''))), s);
+  }, { lang: 'ar' }); }
+
+  if (want('several')) await phone(async (p, give, { several }) => {
+    await give('one.epub', await epub('One')); await reading(p);
+    await several([['one.epub', await epub('One')], ['two.epub', await epub('Two')], ['three.txt', text('C')], ['old.doc', noise(9000, '\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1')], ['gone.pdf', null]]);
+    await until(p, () => window.__toasts.some((x) => /Added 2/.test(x))); await p.waitForTimeout(400); const s = await state(p); const b = await books(p);
+    ok('five shared at once: the new ones added, the library shown', b.length === 3 && !/read/.test(s.hash) && !s.opening, { b, s });
+    ok('…one word: 2 added, 1 there already, the two that failed by name', s.toasts.some((x) => /Added 2/.test(x) && /Already in the library: 1/.test(x) && /old\.doc/.test(x) && /gone|no longer/.test(x)), s.toasts);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'several.png') });
+    await several([['a.png', png], ['b.png', png]], { type: 'image/png' }); const sc = await until(p, () => document.querySelectorAll('.scan-sheet .page-tile').length === 2);
+    ok('two pictures shared: the scanner, with both', sc && (await books(p)).length === 3, await state(p));
+  });
+
+  if (want('picture')) await phone(async (p, give) => {
+    await give('IMG_1.png', png); let s = await state(p);
+    ok('a picture handed over: asked, nothing added before', (await books(p)).length === 0 && s.rows.length === 3 && /Scan/.test(s.rows[0]), s);
+    await row(p, 'Scan'); ok('…«Scan as pages»: the scanner with the picture', await until(p, () => document.querySelectorAll('.scan-sheet .page-tile').length === 1), await state(p));
+    await p.evaluate(() => document.querySelectorAll('.sheet').forEach((x) => x.__close?.()));
+    await give('IMG_2.png', png); await row(p, 'Open the picture'); const r = await reading(p); ok('…«Open the picture»: a picture', r && (await books(p))[0]?.format === 'image', await state(p));
+  });
+
+  if (want('words')) await phone(async (p, give, { asked }) => {
+    const share = async (w) => { await p.evaluate((w) => { document.querySelectorAll('.sheet').forEach((x) => x.__close?.()); location.hash = '#/'; window.__cap.appUrlOpen({ url: 'kurokawareader://open?shared=' + encodeURIComponent(w) }); }, w); await p.waitForTimeout(1200); };
+    await share('العلم في الصغر كالنقش على الحجر'); let s = await state(p);
+    ok('words shared: a sheet with them, five things to do, no request made', s.rows.length === 5 && (s.hash === '#/' || s.hash === '') && asked.length === 0 && await p.evaluate(() => document.querySelector('.shared-words textarea')?.value === 'العلم في الصغر كالنقش على الحجر'), { s, asked });
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'words.png') });
+    await row(p, 'Search in books'); ok('…«Search in books»: the search across the library, with the words', await until(p, () => [...document.querySelectorAll('.sheet input')].some((i) => i.value.includes('العلم في الصغر'))) && asked.length === 0, { s: await state(p), asked });
+    await p.evaluate(() => { document.querySelectorAll('.sheet').forEach((x) => x.__close?.()); location.hash = '#/settings'; }); await p.waitForTimeout(500);
+    await p.evaluate(() => window.__cap.appUrlOpen({ url: 'kurokawareader://open?shared=' + encodeURIComponent('lantern') })); await until(p, () => !!document.querySelector('.shared-words')); await row(p, 'Search in books');
+    ok('…from another view: the library, its search open', await until(p, () => !!document.querySelector('.library-view') && [...document.querySelectorAll('.sheet input')].some((i) => i.value === 'lantern')), await state(p));
+    await share('A novel https://example.org/files/novel.epub'); ok('a link to a book\'s file: «From a link», filled in, nothing fetched', await p.evaluate(() => document.querySelector('.from-link input')?.value === 'https://example.org/files/novel.epub') && !asked.some((u) => /example\.org|archive\.org/.test(u)), { s: await state(p), asked });
+    await share('https://example.org/opds/all.atom'); ok('a catalogue\'s feed: the catalogues', (await state(p)).hash.startsWith('#/catalog?u='), await state(p));
+  });
+
+  if (want('look')) await phone(async (p, give) => {
+    const f = text('L'); const uri = await give('invoice.txt', f); await reading(p); let s = await state(p);
+    ok('a new book: said to be added, with a way out', s.toasts.some((x) => /Added to the library/.test(x) && /Don.t keep/.test(x)), s.toasts);
+    await p.waitForTimeout(300); await act(p); await p.waitForTimeout(300); ok('…«Don’t keep»: still open to read', (await books(p)).length === 1 && /read/.test((await state(p)).hash));
+    await p.evaluate(() => window.__cap.backButton({ canGoBack: true })); await until(p, () => !!window.__minimized, null, 5000);
+    ok('…left: gone from the library, before the app steps aside', (await books(p)).length === 0 && await p.evaluate(() => window.__minimized === 1), await books(p));
+    await p.waitForTimeout(500); ok('…and not written back by the closing reader', (await books(p)).length === 0 && !(await p.$('.book-card:not(.folder-card)')));
+    await give('invoice.txt', f); await reading(p); await give('invoice.txt', f); await reading(p); s = await state(p);
+    ok('a book already there: nothing said', (await books(p)).length === 1 && !s.toasts.length, s);
+  });
+
+  if (want('picker')) await phone(async (p, give) => {
+    const a = await epub('Picked A'), c = await epub('Picked C');
+    const pick = async (list) => { await p.evaluate((list) => { window.__toasts.length = 0; window.__pick = list.map(([name, data], i) => { const uri = `content://picker/${name}/${i}/${Math.random()}`; window.__docs[uri] = { name, data }; return { uri, name, size: atob(data).length }; }); }, list.map(([n, d]) => [n, d.toString('base64')]));
+      await p.evaluate(() => { const b = document.querySelector('.fab'); if (b && !b.hidden) b.click(); else document.querySelector('.library-view .topbar button[data-icon="import"], .library-view .topbar .icon-btn')?.click(); }); await p.waitForSelector('.sheet .plain-list button'); await p.click('.sheet .plain-list button >> nth=0');
+      await p.waitForTimeout(700); await p.evaluate(() => { const s = document.querySelector('.sheet'); const b = s && [...s.querySelectorAll('.sheet-actions button')].pop(); b?.click(); }); await until(p, () => window.__toasts.some((x) => /Added \d|Already/.test(x))); await p.waitForTimeout(300); };
+    await pick([['a.epub', a]]); ok('picked: added', (await books(p)).length === 1, await state(p));
+    await pick([['a (1).epub', a], ['c.epub', c]]); let s = await state(p);
+    ok('picked again beside a new one: one added, one there already, with «Add anyway»', (await books(p)).length === 2 && s.toasts.some((x) => /Added 1/.test(x) && /Already in the library: 1/.test(x) && /Add anyway/.test(x)), s);
+    await act(p); ok('…«Add anyway»: added', await until(p, () => window.__toasts.filter((x) => /Added 1/.test(x)).length === 2) && (await books(p)).length === 3, await state(p));
+  });
+
+  if (want('missing')) await phone(async (p, give) => {
+    const e = await epub('Lost Book'); const uri = await give('lost.epub', e, { persist: 1 }); await reading(p); const b = (await books(p))[0];
+    await p.evaluate(() => { location.hash = '#/'; }); await p.waitForTimeout(400); await p.reload(); await p.waitForSelector('.library-view');
+    await p.evaluate((id) => { location.hash = `#/read/${id}`; }, b.id); const shown = await until(p, () => !!document.querySelector('.find-file-btn'));
+    ok('a book whose file is gone: said in the reader, with «Choose the file»', shown, await state(p));
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'missing.png') });
+    // (The phone keeps the document where it was chosen from: the imitated one is made again once the page is.)
+    await p.addInitScript((d) => { window.__docs['content://picker/new'] = { name: 'lost.epub', data: d }; }, e.toString('base64'));
+    await p.evaluate((d) => { window.__docs['content://picker/new'] = { name: 'lost.epub', data: d }; window.__pick = [{ uri: 'content://picker/new', name: 'lost.epub', size: atob(d).length }]; document.querySelector('.find-file-btn').click(); }, e.toString('base64'));
+    const r = await until(p, () => !!document.querySelector('.reader-view .kr-content h1')); const c = (await books(p))[0];
+    ok('…chosen: it is that book\'s file, and the book opens', r && c.id === b.id && c.source?.uri === 'content://picker/new' && (await books(p)).length === 1, { c, uri, s: await state(p) });
+  });
+
+  if (want('tile')) await phone(async (p, give) => {
+    await give('share.epub', await epub('Shared Out')); await reading(p); const id = (await books(p))[0].id;
+    await p.evaluate((id) => { location.hash = `#/book/${id}`; }, id); await p.waitForSelector('.book-tiles'); await p.waitForTimeout(300);
+    await p.evaluate(() => [...document.querySelectorAll('.book-tiles button')].find((b) => /Open with another app/.test(b.textContent))?.click()); await until(p, () => window.__sent.length > 0, null, 4000);
+    const sent = await p.evaluate(() => window.__sent); ok('a book\'s page: «Open with another app», with the EPUB\'s type', sent[0]?.mime === 'application/epub+zip' && /share\.epub/.test(decodeURIComponent(sent[0]?.uri ?? '')), sent);
+  });
+
+  if (want('desk')) {
+    const ctx = await br.newContext({ viewport: { width: 1200, height: 800 }, serviceWorkers: 'block' }); const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); await ctx.route((u) => !u.href.startsWith(base), (r) => r.abort());
+    await p.addInitScript(WATCH);
+    await p.addInitScript(() => { window.kurokawaDesktop = { platform: 'win32', onOpenFile: (cb) => { window.__file = cb; } }; });
+    await p.goto(base); await p.evaluate(() => { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kr.update.lastCheck', String(Date.now())); localStorage.setItem('kr.visual', JSON.stringify({ readingMode: 'continuous', bookPage: 'never' })); }); await p.reload(); await p.waitForSelector('.library-view');
+    const hand = (list) => p.evaluate((list) => { window.__toasts.length = 0; list.forEach(([name, data, o], i) => { const b = data === null ? null : Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer; window.__file({ name, path: `C:/Books/${name}`, ...(b ? { data: b } : { error: 'The system cannot find the file specified. (os error 2)' }), ...(i < list.length - 1 ? { more: true } : {}), ...o }); }); }, list.map(([n, d, o]) => [n, d && d.toString('base64'), o]));
+    await hand([['first.txt', text('F')]]); ok('a computer, one file: opened', await reading(p), await state(p)); const id = (await books(p))[0].id; await p.waitForTimeout(1400);
+    await hand([['first.txt', text('F')]]); await p.waitForTimeout(1500); ok('…again: the same book, no copy', (await books(p)).length === 1 && (await state(p)).hash.includes(id), await state(p));
+    await hand([['v1.txt', text('G')], ['v2.txt', text('H')], ['gone.epub', null]]); await until(p, () => window.__toasts.some((x) => /Added 2/.test(x)));
+    let s = await state(p); ok('three at once, one unreadable: the library, 2 added, the third by name', (await books(p)).length === 3 && !/read/.test(s.hash) && s.toasts.some((x) => /Added 2/.test(x) && /gone\.epub/.test(x)), s);
+    await p.waitForTimeout(300); await hand([['gone.epub', null]]); await until(p, () => window.__toasts.length > 0); s = await state(p); ok('one that cannot be read: a message with its name', s.toasts.some((x) => /gone\.epub/.test(x) && /no longer/.test(x)), s); await p.waitForTimeout(1400);
+    // Real drops, through the browser's own drag.
+    const cdp = await ctx.newCDPSession(p); const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'kr-drop-'));
+    const drop = async (names) => { const files = names.map((n) => { const f = path.join(dir, n); fs.writeFileSync(f, text(n[0].toUpperCase(), 31 + n.charCodeAt(0) % 7)); return f; }); const data = { items: [], files, dragOperationsMask: 1 }; for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp.send('Input.dispatchDragEvent', { type, x: 600, y: 400, data }); await p.waitForTimeout(1500); };
+    let n = (await books(p)).length; await p.evaluate((id) => { location.hash = `#/read/${id}`; }, id); await reading(p); await drop(['kite.txt']);
+    ok('a file dropped over an open book: added and opened, no other page', (await books(p)).length === n + 1 && ctx.pages().length === 1 && !(await state(p)).hash.includes(id), { m: (await books(p)).length, n, pages: ctx.pages().length, s: await state(p) });
+    n = (await books(p)).length; await p.evaluate(() => { location.hash = '#/settings'; }); await p.waitForTimeout(600); await drop(['moon.txt', 'pear.txt']);
+    ok('two dropped over the settings: both added, the library shown', await until(p, () => window.__toasts.some((x) => /Added 2/.test(x))) && (await books(p)).length === n + 2 && ctx.pages().length === 1, { n, m: (await books(p)).length, s: await state(p) });
+    n = (await books(p)).length; await drop(['star.txt']); ok('dropped on the library: added, once', (await books(p)).length === n + 1, { n, m: (await books(p)).length });
+    fs.rmSync(dir, { recursive: true, force: true }); await ctx.close();
+  }
+
+  ok('no page errors', errors.length === 0, errors); await br.close(); server.close();
+  console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
