@@ -165,6 +165,9 @@ const SAID = /^[\u0648\u0641]?(?:\u0642\u0627\u0644|\u0642\u0627\u0644\u062a|\u0
 export function sentences(text: string, lang?: string): number[] {
   let cuts: number[];
   try { cuts = Array.from(new Intl.Segmenter(lang || undefined, { granularity: 'sentence' }).segment(text), (s) => s.index); } catch { cuts = [0, ...Array.from(text.matchAll(/[.!?\u061f\u06d4]["'\u201d\u2019\u00bb)]*\s+|[\u3002\uff01\uff1f]/g), (m) => m.index + m[0].length)]; }
+  // (Speeches begun with dashes, run on in one paragraph: the segmenter takes a dash after a full stop as going on.)
+  for (const m of text.matchAll(/[.!?\u061f\u06d4\u2026]["'\u201d\u2019\u00bb)]*\s+(?=[\u2013-\u2015]\s*\p{L})/gu)) cuts.push(m.index + m[0].length);
+  cuts = [...new Set(cuts)].sort((a, b) => a - b);
   const out = [0];
   for (let k = 1; k < cuts.length; k++) {
     let i = cuts[k]; while (/[\s(\[\u201c\u2018\u00ab\u300c\u300e\uff08]/.test(text[i - 1]) && /\S/.test(text.slice(out[out.length - 1], i - 1))) i--;   // (An opening quote or bracket belongs to what it opens.)
