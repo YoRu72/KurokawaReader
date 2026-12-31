@@ -75,8 +75,8 @@ export async function booksInZip(file: File, failed: string[]): Promise<{ books:
   return { books, ask: loosely(books.map((f) => f.name)) };
 }
 const loosely = (names: string[]): boolean => names.length > 1 && names.some((n) => BESIDE.test(n));
-/** Asked before the texts and pages of zips are added. */
-export function askInside(zips: string[], n: number, run: () => unknown): void { ask(zips.join(listSep()), [['books', t('openAsInside', { n: countBooks(n) }), run]]); }
+/** Asked before the texts and pages of zips are added; above a question still to be answered, not in its place. */
+export function askInside(zips: string[], n: number, run: () => unknown): void { ask(zips.join(listSep()), [['books', t('openAsInside', { n: countBooks(n) }), run]], !!document.querySelector('.sheet.open-as')); }
 
 const named = (file: SourcedFile, ext: string): SourcedFile => {
   const f = new File([file], file.name.replace(/\.(zip|bin)$/i, '') + ext, { type: '' }) as SourcedFile;
@@ -84,8 +84,8 @@ const named = (file: SourcedFile, ext: string): SourcedFile => {
 };
 
 /* ---------- the question ---------- */
-function ask(title: string, rows: ([IconName, string, () => unknown] | null)[]): void {
-  const sh = openSheet(t('openAs'), t('close'));
+function ask(title: string, rows: ([IconName, string, () => unknown] | null)[], stack = false): void {
+  const sh = openSheet(t('openAs'), t('close'), { stack });
   sh.el.classList.add('open-as'); sh.body.style.fontFamily = 'var(--font-ui)';
   sh.body.append(h('p', { class: 'src' }, iso(title)), h('ul', { class: 'plain-list' }, ...[...rows, ['close', t('openAsNone'), () => undefined] as [IconName, string, () => unknown]].filter((r): r is [IconName, string, () => unknown] => !!r)
     .map(([ic, label, run]) => h('li', null, h('button', { type: 'button', onclick: () => { sh.close(); void run(); } }, icon(ic), label)))));

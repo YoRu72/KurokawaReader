@@ -191,10 +191,16 @@ const act = (p) => p.evaluate(() => { const b = document.querySelector('.toast-a
       await several([['six.epub', await epub('Six')], ['tool.zip', pages], ['vols.zip', await zipOf([['v1.epub', await epub('Vol 1')], ['v2.epub', await epub('Vol 2')]])]]);
       await until(p, () => window.__toasts.some((x) => /Added \d/.test(x))); await p.waitForTimeout(400); const s = await state(p); const now = (await books(p)).length;
       ok('a ZIP of loose pages among them: asked with its count, the others added (a ZIP of books too)', now === n + 3 && s.toasts.some((x) => /Added 3/.test(x)) && /5/.test(s.rows[0] ?? '') && s.rows.length === 2, { n, now, ...s });
-      await row(p, 'inside'); ok('…«Add what is inside»: added', await until(p, () => window.__toasts.some((x) => /Added 5/.test(x)), null, 6000) && (await books(p)).length === n + 8, await state(p));
+      // (Another such ZIP before the answer: its question stands above the first one's, which is still there after it.)
+      await several([['seven.txt', text('G')], ['other.zip', await zipOf(Array.from({ length: 3 }, (_, i) => [`m/leaf${i}.html`, `<html><body><p>Leaf ${i} of another manual</p></body></html>`]))]]); await until(p, () => window.__toasts.some((x) => /Added 1/.test(x))); await p.waitForTimeout(400);
+      const asks = () => p.evaluate(() => [...document.querySelectorAll('.sheet.open-as')].map((s) => s.querySelector('.src').textContent + ' ' + s.querySelector('li').textContent)); const both = await asks();
+      ok('… another before the answer: asked too, above the first', both.length === 2 && /tool\.zip.*5/.test(both[0]) && /other\.zip.*3/.test(both[1]), both);
+      const yes = () => p.evaluate(() => { const s = document.querySelectorAll('.sheet.open-as'); s[s.length - 1].querySelector('li button').click(); });
+      await yes(); ok('…«Add what is inside»: the upper one\'s added, the first asks still', await until(p, () => window.__toasts.some((x) => /Added 3/.test(x)), null, 6000) && (await books(p)).length === n + 7 && (await asks()).length === 1, [await asks(), await state(p)]);
+      await yes(); ok('… and the first one\'s added', await until(p, () => window.__toasts.some((x) => /Added 5/.test(x)), null, 6000) && (await books(p)).length === n + 12, await state(p));
       await p.evaluate(() => { document.querySelectorAll('.sheet [aria-label="Close"]').forEach((e) => e.click()); }); }
     await several([['a.png', png], ['b.png', png]], { type: 'image/png' }); const sc = await until(p, () => document.querySelectorAll('.scan-sheet .page-tile').length === 2);
-    ok('two pictures shared: the scanner, with both', sc && (await books(p)).length === 12, await state(p));
+    ok('two pictures shared: the scanner, with both', sc && (await books(p)).length === 16, await state(p));
   });
 
   // A cold start with two shared, the shell slow to answer: told of the first (appUrlOpen, which Capacitor keeps for a
