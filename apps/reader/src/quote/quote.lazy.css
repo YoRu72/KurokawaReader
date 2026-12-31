@@ -16,6 +16,10 @@ html.pc .quote-sheet .sheet-body { --q-side: 28px; }
 /* (The line under the quote: one line high, and as many more as are broken in it, up to four; empty, its name on one line.) */
 .q-words .hint ~ textarea { min-height: 48px; max-height: 124px; padding: 11px 20px; border-radius: 24px; resize: none; field-sizing: content; }
 .q-words .hint ~ textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* (An empty field's name is of the app's language, whichever side the field is written from.) */
+.q-words textarea::placeholder { unicode-bidi: plaintext; }
+.q-words textarea[dir=rtl]::placeholder { text-align: right; }
+.q-words textarea[dir=ltr]::placeholder { text-align: left; }
 .q-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
 /* «Customise» (custom.ts): the fonts, under the words. On an upright screen the picture is as wide as the sheet meanwhile, letters seen as
    large as in a book, and the part in hand is what is seen of it (sheet.ts). */
