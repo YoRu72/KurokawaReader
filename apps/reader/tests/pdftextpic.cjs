@@ -133,7 +133,7 @@ const lineBox = (ln) => [Math.min(...ln.words.map((w) => w.l)), ln.y - FS * 0.75
   await toPage(p, 1, 40);
   let i = await snap(p, [1, 'bravo', 1, 'golf']);
   console.log('lines 0–1:', JSON.stringify({ kind: i.kind, kinds: i.kinds, w: i.w, h: i.h, at: pts(i.cuts[0]) }));
-  ok('both ways offered, «As on the page» first', i.kinds.join() === 'page,card' && i.kind === 'page' && !!i.cuts && i.cuts.length === 1 && i.cuts[0].n === 1);
+  ok('three ways offered, «As on the page» first', i.kinds.join() === 'page,card,quote' && i.kind === 'page' && !!i.cuts && i.cuts.length === 1 && i.cuts[0].n === 1);
   const c0 = pts(i.cuts[0]);
   if (process.env.OUT) await p.screenshot({ path: path.join(process.env.OUT, 'pdftextpic-page.png') });
   ok('the cut: whole lines 0–1 of the left column, up to (not into) the lines next to it and the other column', c0.l <= LX && c0.l >= LX - 12 && c0.r >= LX + COLW && c0.r < RX - 10 && c0.t <= geo.left[0].y - FS * 0.75 && c0.t >= geo.left[0].y - FS * 1.8 && c0.b >= geo.left[1].y + 2 && c0.b < geo.left[2].y - FS * 0.75, c0);
@@ -240,6 +240,11 @@ const lineBox = (ln) => [Math.min(...ln.words.map((w) => w.l)), ln.y - FS * 0.75
   await closeSnap(p);
   i = await snap(p, [1, 'اللَّفْظُ', 1, 'المناطقة']);
   ok('the choice is remembered (the card again)', i.kind === 'card' && (await p.evaluate(() => JSON.parse(localStorage.getItem('kr.visual') ?? '{}').pdfSnapKind)) === 'card');
+  // «As a quote» (src/quote): the same running text in its field, first the next time, and the page's own cut back for the asking.
+  const quoted = async () => { await p.waitForSelector('.quote-sheet .q-picture'); return p.inputValue('.q-words textarea'); }; const card = i.text; await p.click('.snap-kind button[data-kind="quote"]'); const q1 = await quoted(); await closeSnap(p);
+  await select(p, 1, 'اللَّفْظُ', 1, 'المناطقة'); await p.waitForSelector('.sel-toolbar', { timeout: 5000 }); await p.waitForTimeout(300); await p.click('.sel-toolbar button:has-text("Text as image")'); const q2 = await quoted();
+  await p.click('.snap-kind button[data-kind="page"]'); await p.waitForSelector('.snap-preview', { state: 'visible' }); i = await info(p);
+  ok('«As a quote»: the same words, remembered, the page again after it', !!card && q1 === card && q2 === card && i.kind === 'page' && i.cuts?.length === 1 && !(await p.$('.quote-sheet')), { card, q1, q2, kind: i.kind });
   await closeSnap(p);
   await ctx.close();
   ok('no page errors', !errors.length, errors);

@@ -14,27 +14,32 @@ const MIMES = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/vnd.oasis.opendocument.text', 'application/x-fictionbook+xml', 'application/vnd.comicbook+zip', 'application/x-cbz', 'application/vnd.comicbook-rar', 'application/x-cbr', 'application/x-cb7', 'application/x-cbt',
-  'text/plain', 'text/markdown', 'text/html', 'text/csv', 'text/comma-separated-values',
+  // (Word, Excel and PowerPoint's other kinds: with macros, a template, a show. In small letters, as Android gives them.)
+  'application/vnd.ms-word.document.macroenabled.12', 'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
+  'application/vnd.ms-excel.sheet.macroenabled.12', 'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
+  'text/plain', 'text/markdown', 'text/html', 'application/xhtml+xml', 'text/csv', 'text/comma-separated-values',
   'application/x-mobipocket-ebook', 'application/vnd.amazon.ebook', 'application/vnd.amazon.mobi8-ebook', 'application/x-mobi8-ebook', 'application/apkg', 'application/vnd.anki',
-  'audio/mpeg', 'audio/mp4', 'audio/x-m4b', 'audio/aac', 'audio/ogg', 'audio/opus', 'audio/flac', 'audio/x-flac', 'audio/wav',
-  'font/ttf', 'font/otf', 'font/woff', 'font/woff2', 'application/x-font-ttf', 'application/x-font-opentype', 'application/font-sfnt', 'application/vnd.ms-opentype', 'application/font-woff', 'application/zip', 'application/x-zip-compressed',
-  // (Archives of other kinds, offered only when shared to the app — like a ZIP: a comic in a RAR, 7z or tar, told by its content on import.)
-  'application/x-rar-compressed', 'application/vnd.rar', 'application/x-7z-compressed', 'application/x-tar',
+  'audio/mpeg', 'audio/mp4', 'audio/x-m4b', 'audio/aac', 'audio/ogg', 'audio/opus', 'audio/flac', 'audio/x-flac', 'audio/wav', 'audio/x-wav',
+  'font/ttf', 'font/otf', 'font/woff', 'font/woff2', 'application/x-font-ttf', 'application/x-font-opentype', 'application/font-sfnt', 'application/vnd.ms-opentype', 'application/font-woff',
 ];
-const EXTS = ['mobi', 'azw', 'azw3', 'prc', 'apkg', 'colpkg', 'mp3', 'm4a', 'm4b', 'flac', 'ogg', 'opus', 'epub', 'pdf', 'docx', 'xlsx', 'pptx', 'txt', 'md', 'html', 'htm', 'fb2', 'odt', 'cbz', 'cbr', 'cb7', 'cbt', 'csv', 'ttf', 'otf', 'woff', 'woff2', 'zip', 'rar', '7z', 'tar'];
+// Offered only when shared to the app, not from "Open with": archives — an APK is a ZIP to some file managers and
+// installers, and the reader appeared in the menu of every APK; a comic in one is told by its content on import —,
+// pictures — or the reader would stand beside the gallery for every photo; shared, one is a page for the scanner —, and
+// whatever its sender has no type for (Kindle's azw3, fb2, cb7, an Anki deck): the page looks inside, and says so when
+// it is nothing the app opens.
+const SHARE_ONLY = [
+  'application/zip', 'application/x-zip-compressed', 'application/rar', 'application/x-rar-compressed', 'application/vnd.rar', 'application/x-7z-compressed', 'application/x-tar', 'application/x-gtar-compressed',
+  'image/*', 'text/*', 'application/octet-stream',
+];
 
 const data = (attrs) => `        <data ${attrs} />`;
-// (A ZIP is opened only when shared to the app — a zip of fonts — not from "Open with": an APK is a ZIP to some
-// file managers and installers, and the reader appeared in the menu of every APK.)
-const VIEW_MIMES = MIMES.filter((m) => !/zip-compressed|^application\/zip$|x-rar-compressed|vnd\.rar|x-7z-compressed|x-tar$/.test(m));
-const VIEW_EXTS = EXTS.filter((e) => !['zip', 'rar', '7z', 'tar'].includes(e));
 const intentFilters = `
       <!-- Open documents from other apps (file managers, WhatsApp, browsers…) -->
       <intent-filter>
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />
         <category android:name="android.intent.category.BROWSABLE" />
-${VIEW_MIMES.map((m) => data(`android:mimeType="${m}"`)).join('\n')}
+${MIMES.map((m) => data(`android:mimeType="${m}"`)).join('\n')}
       </intent-filter>
       <intent-filter>
         <action android:name="android.intent.action.VIEW" />
@@ -42,19 +47,19 @@ ${VIEW_MIMES.map((m) => data(`android:mimeType="${m}"`)).join('\n')}
         <category android:name="android.intent.category.BROWSABLE" />
         <data android:scheme="content" />
         <data android:scheme="file" />
-        <!-- (Files whose type the sender does not know, by their extension — not */*, which put the reader in
-             the chooser for things it cannot open, an APK being installed among them.) -->
+        <!-- (Files whose type the sender does not know — not */*, which put the reader in the chooser for things it
+             cannot open, an APK being installed among them. Nor by their extensions: Android looks at a path only
+             together with a host, and these addresses have the sender's.) -->
         <data android:mimeType="application/octet-stream" />
         <data android:mimeType="application/x-zip" />
         <data android:mimeType="text/*" />
-${VIEW_EXTS.flatMap((e) => [data(`android:pathPattern=".*\\\\.${e}"`), data(`android:pathPattern=".*\\\\..*\\\\.${e}"`), data(`android:pathPattern=".*\\\\..*\\\\..*\\\\.${e}"`)]).join('\n')}
       </intent-filter>
       <!-- "Share to…" from other apps -->
       <intent-filter>
         <action android:name="android.intent.action.SEND" />
         <action android:name="android.intent.action.SEND_MULTIPLE" />
         <category android:name="android.intent.category.DEFAULT" />
-${MIMES.map((m) => data(`android:mimeType="${m}"`)).join('\n')}
+${[...MIMES, ...SHARE_ONLY].map((m) => data(`android:mimeType="${m}"`)).join('\n')}
       </intent-filter>
 `;
 
@@ -151,6 +156,17 @@ if (!manifest.includes('android:name=".LauncherAuto"')) {
   ].join('');
   manifest = manifest.replace('</application>', `${aliases}\n    </application>`);
 }
+// Words selected in another app: «Look up in Kurokawa» in the menu beside Copy (KurokawaPlugin.processText is the other way
+// round). An alias, for a label of its own; MainActivity makes them the address that shared words come with.
+if (!manifest.includes('android:name=".LookUp"')) manifest = manifest.replace('</application>', `
+        <activity-alias android:name=".LookUp" android:targetActivity=".MainActivity" android:label="@string/look_up" android:icon="@mipmap/ic_launcher" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+    </application>`);
 // "All files access" (Android 11+), asked for only when the reader chooses to find books on the whole device
 // or in Download — the folder Android's picker refuses to hand out.
 if (!manifest.includes('MANAGE_EXTERNAL_STORAGE')) manifest = manifest.replace('<application', `<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />\n    <application`);
@@ -167,15 +183,17 @@ await fs.writeFile(manifestPath, manifest);
 const stringsPath = path.join(app, 'src/main/res/values/strings.xml');
 let strings = await fs.readFile(stringsPath, 'utf8');
 const NAMES = { ar: 'قارئ كروكاوا', ja: '黒川リーダー', zh: '黑川阅读器', ko: '쿠로카와 리더' };
+const LOOK_UP = { ar: 'ابحث في كروكاوا', ja: '黒川で調べる', zh: '在黑川中查找', ko: '쿠로카와에서 찾기' };
 strings = strings.replace(/<string name="app_name">[^<]*<\/string>/, '<string name="app_name">KurokawaReader</string>')
   .replace(/<string name="title_activity_main">[^<]*<\/string>/, '<string name="title_activity_main">KurokawaReader</string>');
 // Fixed-language names for the chosen-name launcher aliases (same in every locale).
 for (const [code, name] of Object.entries(NAMES)) if (!strings.includes(`app_name_${code}`)) strings = strings.replace('</resources>', `    <string name="app_name_${code}">${name}</string>\n</resources>`);
+if (!strings.includes('"look_up"')) strings = strings.replace('</resources>', '    <string name="look_up">Look up in Kurokawa</string>\n</resources>');
 await fs.writeFile(stringsPath, strings);
 // Localised default name (the "follow the system" alias) per language.
 for (const [code, name] of Object.entries(NAMES)) {
   await fs.mkdir(path.join(app, `src/main/res/values-${code}`), { recursive: true });
-  await fs.writeFile(path.join(app, `src/main/res/values-${code}/strings.xml`), `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">${name}</string>\n    <string name="title_activity_main">${name}</string>\n</resources>\n`);
+  await fs.writeFile(path.join(app, `src/main/res/values-${code}/strings.xml`), `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">${name}</string>\n    <string name="title_activity_main">${name}</string>\n    <string name="look_up">${LOOK_UP[code]}</string>\n</resources>\n`);
 }
 
 // FileProvider paths: the update APK lives in the cache directory.

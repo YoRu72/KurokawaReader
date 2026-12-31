@@ -1,11 +1,11 @@
 // What the parts of the font sheet share: the words for what a font is, the line its sample is written in (from the
 // book being read, drawn on the device), putting a font in force for this book or for all, small buttons and states.
-import { h, icon, type IconName } from '../ui/dom';
+import { h, icon, toast, type IconName } from '../ui/dom';
 import { t, localDigits, getLang, formatBytes } from '../i18n';
 import { DEFAULTS, getSettings, updateForAll, updateForBook, bookScoped, setBookScoped, activeBookId, type VisualSettings } from '../settings';
 import type { CustomFont, FontScript } from '../fonts';
 import type { AnyKind } from '../../../../shared/font-ts/kind';
-import { handsOf } from './keep';
+import { handsOf, keepFont } from './keep';
 import { openBook } from './open';
 import { sampleOfBook } from './bookfonts';
 
@@ -64,6 +64,15 @@ export function scopeField(after: () => void): HTMLElement | null {
   return h('div', { class: 'segmented ff-scope', role: 'group' }, ...([['book', t('ffThisBook')], ['all', t('allBooks')]] as [Scope, string][]).map(([s, label]) => h('button', { type: 'button', 'data-scope': s, 'aria-pressed': String(now === s), onclick: () => { setScope(s); after(); } }, label)));
 }
 export const scriptsHands = (f: CustomFont): FontScript[] => { const l = handsOf(f.scripts ?? []); return l.length ? l : [f.script]; };
+
+/* ---------- files of the reader's ---------- */
+/** The files picked, each kept among the reader's fonts; one that is not a font, or is damaged, said. */
+export async function takeFiles(input: HTMLInputElement): Promise<CustomFont[]> {
+  const l = [...(input.files ?? [])], out: CustomFont[] = []; input.value = '';
+  for (const f of l) { const r = await keepFont([{ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }]).catch(() => ({ state: 'broken' as const })); if (r.state === 'broken') toast(t('ffDamagedFile', { name: f.name }), 'error', 5000); else out.push(r.font); }
+  return out;
+}
+export const FONT_FILES = '.ttf,.otf,.ttc,.woff,.woff2,font/*';
 
 /* ---------- a list drawn again as things come ---------- */
 /** A row made anew only when what it says (`said`) has changed: one under a finger is not taken away by news about another. */

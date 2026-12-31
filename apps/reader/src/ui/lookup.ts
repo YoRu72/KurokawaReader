@@ -6,6 +6,7 @@ import { t, getLang, isRtlText } from '../i18n';
 import { getSettings } from '../settings';
 import { hasSystemText, translateWithSystem } from './share';
 import { saveWord } from './vocab';
+import { lookupForms } from '../clitics';
 
 const TARGETS = ['ar', 'en', 'fr', 'tr', 'ur', 'fa', 'de', 'es', 'id', 'ja', 'zh-CN', 'ru'] as const;
 const NAMES: Record<string, string> = { ar: 'العربية', en: 'English', fr: 'Français', tr: 'Türkçe', ur: 'اردو', fa: 'فارسی', de: 'Deutsch', es: 'Español', id: 'Bahasa Indonesia', ja: '日本語', 'zh-CN': '中文', ru: 'Русский' };
@@ -58,10 +59,8 @@ function stripLinks(html: string): string {
 }
 
 async function defineArabic(word: string): Promise<string | null> {
-  // Strip diacritics and the definite article for a better hit rate.
-  const bare = word.replace(/[ً-ْٰـ]/g, '');
-  const candidates = [bare, bare.replace(/^(ال|و|ف|ب|ل|ك)/, '')].filter((v, i, a) => v && a.indexOf(v) === i);
-  for (const c of candidates) {
+  // Without diacritics; then without what Arabic joins before a word («والكتاب», «للكتاب»), for a better hit rate.
+  for (const c of lookupForms(word.replace(/[ً-ْٰـ]/g, ''))) {
     const url = `https://ar.wiktionary.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&origin=*&titles=${encodeURIComponent(c)}`;
     const r = await fetch(url);
     if (!r.ok) continue;

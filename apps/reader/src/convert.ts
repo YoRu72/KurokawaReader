@@ -472,7 +472,7 @@ const PAPER: Record<PdfPaper, { css: string; pt: [number, number] }> = { a4: { c
 /** docxResult: PDF → Word's «Result» — 'edit' (the default: easy to edit) or 'exact' (the page's exact look). */
 /** docxFonts: PDF → Word's «Fonts» — 'embed' (the default: inside the file) or 'folder' (the PDF's fonts as files, in a
  *  folder beside the document). */
-export interface ConvOptions { paper?: PdfPaper; fontSize?: number; images?: boolean; docxResult?: 'edit' | 'exact'; docxFonts?: 'embed' | 'folder' }
+export interface ConvOptions { paper?: PdfPaper; fontSize?: number; images?: boolean; docxResult?: 'edit' | 'exact'; docxLines?: 'flow' | 'printed'; docxFonts?: 'embed' | 'folder' }
 
 export async function buildPdf(d: ConvDoc, progress: Progress, opts: ConvOptions = {}): Promise<Blob> {
   const paper = PAPER[opts.paper ?? 'a4'];
@@ -911,11 +911,11 @@ export async function convertBook(book: Book, target: Target, progress: Progress
       const { pdfToDocx, pdfToDocxWithFonts } = await import('./pdf2docx');
       // («Fonts: in a folder»: the document and the font files beside it; a PDF with no font to write gives the plain document.)
       if (opts.docxFonts === 'folder') {
-        const out = await pdfToDocxWithFonts(book, file, progress, password, { exact: opts.docxResult === 'exact', fonts: 'folder' });
+        const out = await pdfToDocxWithFonts(book, file, progress, password, { exact: opts.docxResult === 'exact', printed: opts.docxLines === 'printed', fonts: 'folder' });
         progress('done', 100);
         return { blob: out.blob, name: `${slug(book.title)}.${tg.ext}`, ...(out.fonts.length ? { fonts: out.fonts } : {}) };
       }
-      const blob = await pdfToDocx(book, file, progress, password, { exact: opts.docxResult === 'exact' });
+      const blob = await pdfToDocx(book, file, progress, password, { exact: opts.docxResult === 'exact', printed: opts.docxLines === 'printed' });
       progress('done', 100);
       return { blob, name: `${slug(book.title)}.${tg.ext}` };
     } catch (err) {

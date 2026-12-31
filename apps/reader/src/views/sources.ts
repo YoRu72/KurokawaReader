@@ -5,6 +5,7 @@
 // details, its tags, the files to fetch — or, for Shamela and the novels, its chapters, read from the site
 // or fetched whole for offline. A bell tells what came: new chapters for the novels of the library, newer
 // versions of the extensions.
+import { searchFormOf } from '../formats/types';
 import { h, icon, iconButton, nameAsked, toast, openSheet, coverColors, pickButton, debounce, confirmSheet, type IconName } from '../ui/dom';
 import { fits } from '../platform';
 import { t, localDigits, getLang, countChapters, countSeconds, countHours, countBooks, countVolumes, formatBytes, formatPercent, dateLocale, listSep, formatDate, iso, signed } from '../i18n';
@@ -349,7 +350,7 @@ function extensionPicker(r: Repo, redraw: () => void): void {
   const have = new Set(installedItems(r).map((i) => i.id));
   const draw = () => {
     list.replaceChildren();
-    const shown = items.filter((i) => (!lang || langLabel(i.lang) === lang) && (!needle || i.name.toLowerCase().includes(needle)));
+    const shown = items.filter((i) => (!lang || langLabel(i.lang) === lang) && (!needle || searchFormOf(i.name).includes(searchFormOf(needle).trim())));
     for (const i of shown.slice(0, 300)) {
       const [c1, c2] = coverColors(i.name);
       const btn = h('button', { type: 'button', class: 'btn small' + (have.has(i.id) ? ' tonal' : ' primary') }, icon(have.has(i.id) ? 'check' : 'plus'), have.has(i.id) ? t('addedMark') : t('add')) as HTMLButtonElement;
@@ -1927,7 +1928,7 @@ function novelChapters(d: SourceDetails, hnd: Handle): HTMLElement {
   };
   const draw = (needle: string) => {
     list.replaceChildren();
-    const n = needle.trim().toLowerCase();
+    const n = searchFormOf(needle).trim();
     const at = current();
     const order = novel.chapters.map((_, i) => i); if (reversed) order.reverse();
     tools.replaceChildren(
@@ -1937,7 +1938,7 @@ function novelChapters(d: SourceDetails, hnd: Handle): HTMLElement {
       iconButton('bookmark', t('onlyBookmarked'), () => { onlyStars = !onlyStars; draw(find.value); }, { pressed: onlyStars }));
     for (const i of order) {
       const c = novel.chapters[i];
-      if (n && !c.name.toLowerCase().includes(n)) continue;
+      if (n && !searchFormOf(c.name).includes(n)) continue;
       if ((hideRead && isRead(i)) || (onlyHave && !have.has(c.path)) || (onlyStars && !starred(i))) continue;
       const on = picked.has(i); const got = have.has(c.path);
       const b = h('button', { type: 'button', 'aria-pressed': String(on), class: (on ? 'on' : '') + (got ? ' have' : ''), onclick: () => { if (selecting()) { if (on) picked.delete(i); else picked.add(i); draw(find.value); } else void openAt(i).catch((e) => toast(describe(e), 'error')); } },
@@ -2032,7 +2033,7 @@ async function shamelaActions(box: HTMLElement, d: SourceDetails, id: string, go
             const r = await siteSearch(siteTerm(q, 'words'), { page: pageNo, books: [Number(bookId)] });
             if (pageNo === 1) results.replaceChildren(h('div', { class: 'hint' }, r.total !== undefined ? t('resultsCount', { n: r.total }) : r.hits.length ? '' : t('noResults')));
             results.querySelector('.src-more-btn')?.remove();
-            for (const hit of r.hits) { const snip = h('span', { class: 'ctx', dir: 'auto' }); snip.innerHTML = hit.snippet; results.append(h('button', { type: 'button', class: 'src-hit', onclick: () => void open(hit.page).catch((e) => toast(describe(e), 'error')) }, h('b', null, `#${localDigits(hit.page)}`), snip)); }
+            for (const hit of r.hits) { const snip = h('span', { class: 'ctx', dir: 'auto' }); snip.innerHTML = hit.snippet; results.append(h('button', { type: 'button', class: 'src-hit', onclick: () => void open(hit.page).catch((e) => toast(describe(e), 'error')) }, h('b', null, hit.printed ? `ص ${hit.printed}` : `#${localDigits(hit.page)}`), snip)); }
             if (r.next) results.append(h('button', { type: 'button', class: 'btn tonal src-more-btn', onclick: () => { pageNo = r.next!; void draw().catch((e) => results.append(h('div', { class: 'hint' }, describe(e)))); } }, t('loadMore')));
           };
           await draw();

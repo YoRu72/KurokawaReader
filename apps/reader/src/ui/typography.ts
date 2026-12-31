@@ -7,17 +7,15 @@ const WORD_BEFORE = /[\p{L}\p{N}.,!?;:%)\]}»”’]/u;
 
 /** Curly quotes, dashes and ellipses in one run of text. `prev` is the character just before it. */
 export function polish(text: string, prev = ' '): string {
-  let out = '';
-  let p = prev;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '"') { out += p && WORD_BEFORE.test(p) ? '”' : '“'; }
-    else if (c === "'") { out += p && WORD_BEFORE.test(p) ? '’' : '‘'; }
-    else if (c === '-' && text[i + 1] === '-') { out += '—'; i++; while (text[i + 1] === '-') i++; }
-    else if (c === '.' && text[i + 1] === '.' && text[i + 2] === '.') { out += '…'; i += 2; }
-    else out += c;
-    p = out[out.length - 1];
-  }
+  // (Only the marks are visited: a chapter's text gone over letter by letter was most of what opening a long book cost.)
+  let end = 0, last = prev;
+  const out = text.replace(/["']|--+|\.\.\./g, (m, at: number) => {
+    // (The character before it as it now reads: a mark just changed, or the text's own.)
+    const p = at === end ? last : text[at - 1];
+    last = m === '"' ? (p && WORD_BEFORE.test(p) ? '”' : '“') : m === "'" ? (p && WORD_BEFORE.test(p) ? '’' : '‘') : m[0] === '-' ? '—' : '…';
+    end = at + m.length;
+    return last;
+  });
   // A number and its unit, or a one-letter word (a, I, و) and the next word, stay on one line.
   return out.replace(/(\d) (?=(?:%|°|[\p{L}]{1,3}\b))/gu, '$1 ').replace(/(^|\s)([AaIi]|[وف]) (?=\p{L})/gu, '$1$2 ');
 }

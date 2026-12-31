@@ -81,7 +81,7 @@ pub fn single_instance_possible() -> bool {
 }
 
 /// kr_open_take({ kind: "file" | "url" }): what is kept of that kind, handed over once — files as [{ name, path }],
-/// links as their text.
+/// links as their text. A file of no kind the app lists is marked (`other`): the page looks into it (bridge.js).
 #[tauri::command]
 pub async fn kr_open_take(kind: String) -> Result<Value, String> {
     let list = if kind == "url" { &LINKS } else { &FILES };
@@ -97,7 +97,11 @@ pub async fn kr_open_take(kind: String) -> Result<Value, String> {
     }
     let out: Vec<Value> = taken
         .iter()
-        .map(|p| json!({ "name": openargs::name_of(p), "path": p }))
+        .map(|p| {
+            let name = openargs::name_of(p);
+            let other = !openargs::wanted(&name);
+            json!({ "name": name, "path": p, "other": other })
+        })
         .collect();
     Ok(Value::Array(out))
 }

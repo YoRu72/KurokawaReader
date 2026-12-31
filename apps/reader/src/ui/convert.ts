@@ -40,9 +40,21 @@ function optionsRow(withPlaces = false): { el: HTMLElement; get(): ConvOptions; 
   const seg = h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': t('docxResult') });
   const drawSeg = () => seg.replaceChildren(...([['edit', t('docxResultEdit')], ['exact', t('docxResultExact')]] as ['edit' | 'exact', string][]).map(([v, l]) => {
     const on = (o.docxResult ?? 'edit') === v;
-    return h('button', { type: 'button', role: 'radio', 'aria-pressed': String(on), 'aria-checked': String(on), onclick: () => { o.docxResult = v; save(); drawSeg(); } }, l);
+    return h('button', { type: 'button', role: 'radio', 'aria-pressed': String(on), 'aria-checked': String(on), onclick: () => { o.docxResult = v; save(); drawSeg(); drawLines(); } }, l);
   }));
   drawSeg();
+  // (Of one «Easy to edit», its lines and pages: on they run as the words are edited, or each ends where the page's does — the
+  // line under it says what that means for one who edits.)
+  const linesSeg = h('div', { class: 'segmented conv-lines', role: 'radiogroup', 'aria-label': t('docxLines') });
+  const linesLabel = h('span', { class: 'label', style: { marginTop: '6px' } }, t('docxLines')), linesHint = h('p', { class: 'hint conv-lines-hint' }, t('docxPrintedHint'));
+  const drawLines = () => {
+    linesSeg.replaceChildren(...([['flow', t('docxFlow')], ['printed', t('docxPrinted')]] as ['flow' | 'printed', string][]).map(([v, l]) => {
+      const on = (o.docxLines ?? 'flow') === v;
+      return h('button', { type: 'button', role: 'radio', 'aria-pressed': String(on), 'aria-checked': String(on), onclick: () => { o.docxLines = v; save(); drawLines(); } }, l);
+    }));
+    linesLabel.hidden = linesSeg.hidden = o.docxResult === 'exact'; linesHint.hidden = linesSeg.hidden || o.docxLines !== 'printed';
+  };
+  drawLines();
   // (PDF → Word's «Fonts»: the PDF's own fonts inside the file — as it has always been — or as files in a folder
   // beside it; the line under it only while «In a folder» is chosen.)
   const fontsSeg = h('div', { class: 'segmented conv-fonts', role: 'radiogroup', 'aria-label': t('docxFonts') });
@@ -73,7 +85,7 @@ function optionsRow(withPlaces = false): { el: HTMLElement; get(): ConvOptions; 
     drawPlaces();
   };
   drawFonts();
-  const docxOnly = h('div', { class: 'field conv-docx-opts', hidden: true }, h('span', { class: 'label' }, t('docxResult')), seg, h('span', { class: 'label', style: { marginTop: '6px' } }, t('docxFonts')), fontsSeg, fontsHint, placeBox);
+  const docxOnly = h('div', { class: 'field conv-docx-opts', hidden: true }, h('span', { class: 'label' }, t('docxResult')), seg, linesLabel, linesSeg, linesHint, h('span', { class: 'label', style: { marginTop: '6px' } }, t('docxFonts')), fontsSeg, fontsHint, placeBox);
   // (Keep pictures: a switch, as the app's on/off settings are.)
   const el = h('div', { class: 'conv-opts-wrap' }, h('label', { class: 'row conv-images' }, h('span', { class: 'label' }, t('convKeepImages')), h('span', { class: 'switch' }, images, h('i'))), pdfOnly, docxOnly);
   return { el, get: () => ({ ...o }), places: () => ({ ...places }), showPdf: (v) => { pdfOnly.hidden = !v; }, showDocx: (v) => { docxOnly.hidden = !v; } };
@@ -106,7 +118,8 @@ export function convertManySheet(books: Book[], onDone?: () => void): void {
     result.replaceChildren(
       h('button', { class: 'btn small primary', type: 'button', onclick: async () => { const { default: JSZip } = await import('jszip'); const zip = new JSZip(); for (const o of outs) { zip.file(o.name, o.blob); if (o.fonts?.length) for (const f of folderFiles(o.fonts)) zip.file(`${folderName(o.name)}/${f.name}`, f.data); } downloadBlob(await zip.generateAsync({ type: 'blob', compression: 'STORE' }), `${tg.label}.zip`); } }, icon('download'), t('saveZip')),
       h('button', { class: 'btn small', type: 'button', onclick: async () => { for (const o of outs) { const f = await resultFile(o); downloadBlob(f.blob, f.name); } } }, icon('download'), t('saveEach')),
-      h('button', { class: 'btn small tonal', type: 'button', onclick: async (e: Event) => { (e.currentTarget as HTMLButtonElement).disabled = true; await importFiles(outs.map((o) => new File([o.blob], o.name, { type: o.blob.type }))); toast(t('addedToLibrary')); onDone?.(); } }, icon('import'), t('addToLibrary')));
+      // (An RTF is for other apps: this one does not read it.)
+      target === 'rtf' ? '' : h('button', { class: 'btn small tonal', type: 'button', onclick: async (e: Event) => { (e.currentTarget as HTMLButtonElement).disabled = true; await importFiles(outs.map((o) => new File([o.blob], o.name, { type: o.blob.type }))); toast(t('addedToLibrary')); onDone?.(); } }, icon('import'), t('addToLibrary')));
     result.hidden = !outs.length; busy = false; grid.querySelectorAll('button').forEach((b) => { b.disabled = false; });   // (none made: nothing to save)
   };
   for (const tg of targets) grid.append(h('button', { class: 'convert-target', type: 'button', onclick: () => { opts.showPdf(tg.id === 'pdf'); void run(tg.id); } }, icon(targetIcon(tg.id)), h('b', null, tg.label), h('small', { dir: 'ltr' }, `.${tg.ext}`)));
@@ -129,7 +142,7 @@ export function convertSheet(book: Book, onDone?: () => void): void {
     if (busy) return; busy = true;
     grid.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     track.hidden = false; result.hidden = true;
-    const progress = (msg: string, pct?: number) => { status.textContent = t(`conv_${msg}` as 'loading') || msg; if (pct !== undefined) bar.style.width = `${pct}%`; };
+    const progress = (msg: string, pct?: number) => { status.textContent = t(msg === 'wait' ? 'waitingTurn' : `conv_${msg}` as 'loading') || msg; if (pct !== undefined) bar.style.width = `${pct}%`; };
     try {
       const label = TARGETS.find((x) => x.id === target)?.label ?? target;
       // A job: it goes on (with a notification) when this sheet is closed or the app is left.
@@ -160,7 +173,7 @@ export function convertSheet(book: Book, onDone?: () => void): void {
       result.replaceChildren(
         h('button', { class: 'btn small primary', type: 'button', onclick: async () => { const f = await whole(); void shareFile(f.blob, f.name, book.title); } }, icon('external'), target === 'kindle' ? t('sendToKindle') : t('shareFile')),
         saveBtn,
-        h('button', { class: 'btn small tonal', type: 'button', onclick: async (e: Event) => { (e.currentTarget as HTMLButtonElement).disabled = true; const file = new File([blob], name(), { type: blob.type }); const added = await importFiles([file]); if (added.length) { const folder = (await db.getBook(book.id))?.folderId; if (folder) await db.updateBook(added[0].id, (b) => { b.folderId = folder; b.folderAt = stampAfter(b.folderAt); }); } toast(t('addedToLibrary')); onDone?.(); } }, icon('import'), t('addToLibrary')),
+        target === 'rtf' ? '' : h('button', { class: 'btn small tonal', type: 'button', onclick: async (e: Event) => { (e.currentTarget as HTMLButtonElement).disabled = true; const file = new File([blob], name(), { type: blob.type }); const added = await importFiles([file]); if (added.length) { const folder = (await db.getBook(book.id))?.folderId; if (folder) await db.updateBook(added[0].id, (b) => { b.folderId = folder; b.folderAt = stampAfter(b.folderAt); }); } toast(t('addedToLibrary')); onDone?.(); } }, icon('import'), t('addToLibrary')),
       );
       result.hidden = false;
       if (target === 'kindle') result.append(h('p', { class: 'hint', style: { marginTop: '8px' } }, t('kindleHint')));

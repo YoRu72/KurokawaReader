@@ -26,7 +26,7 @@ if (!g.document) {
 }
 
 type Job = { n: number; force?: string[] };
-export type LaneIn = { t: 'open'; file: Blob; lane: number; port: MessagePort; edit?: boolean } | { t: 'page'; n: number; force?: string[] } | { t: 'word'; ids: string[] } | { t: 'close' };
+export type LaneIn = { t: 'open'; file: Blob; lane: number; port: MessagePort; edit?: boolean; printed?: boolean } | { t: 'page'; n: number; force?: string[] } | { t: 'word'; ids: string[] } | { t: 'close' };
 export type LanePage = {
   t: 'page'; n: number; model: PageModel;
   /** Fonts this lane met first on this page: their ids and what is known of them. */
@@ -35,6 +35,8 @@ export type LanePage = {
   pageFonts: string[];
   seqs: { rtl?: boolean; uses: [string, GlyphUse][] }[];
   gaps: [string, number[]][];
+  /** How near each other each font's letters stand on this page (see kernpairs.ts). */
+  pairs?: [string, [string, number][]][];
   /** Fonts whose space glyph this page draws (spaceEm). */
   drawn?: string[];
   wordFound: string[]; stickyMiss: string[];
@@ -60,7 +62,7 @@ const queue: Job[] = [];
 const asked = new Map<number, Promise<import('pdfjs-dist').PDFPageProxy>>();
 let busy = false;
 // (The result the conversion is for — «Easy to edit» or «Exact look» — as the page told it.)
-let editMode = true;
+let editMode = true, printedMode = false;
 const post = (m: LaneOut, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
 const force = (ids: string[]) => {
@@ -94,8 +96,9 @@ async function open(file: Blob, port: MessagePort): Promise<void> {
 async function pump(): Promise<void> {
   if (busy || !doc) return;
   busy = true;
-  const { analysePage, askAhead, takePendingPngs, eachRunList, p2d } = await import('./pdf2docx');
-  p2d.edit = editMode;
+  const { analysePage, askAhead, nearPages, takePendingPngs, eachRunList, p2d } = await import('./pdf2docx');
+  store.near ??= nearPages(doc.numPages, (n) => asked.get(n) ?? doc!.getPage(n));
+  p2d.edit = editMode; p2d.printed = printedMode;
   try {
     while (queue.length) {
       const job = queue.shift()!;
@@ -115,7 +118,7 @@ async function pump(): Promise<void> {
       }
       const gapsBefore = new Map([...fonts].map(([k, f]) => [k, f.gaps?.length ?? 0])); const drawnBefore = new Map([...fonts].map(([k, f]) => [k, f.drawnSp ?? 0]));
       const wordBefore = new Set([...fonts].filter(([, f]) => f.wordFont).map(([k]) => k));
-      fresh = []; store.seqs = new GlyphRuns(); store.pageFonts = []; store.stickyMiss = new Set();
+      fresh = []; store.seqs = new GlyphRuns(); store.pageFonts = []; store.stickyMiss = new Set(); store.pairs = undefined;
       let model: PageModel;
       try {
         model = await analysePage(pdfjs, page, fonts, true, store);
@@ -123,14 +126,15 @@ async function pump(): Promise<void> {
       } catch (e) { restore?.(); post({ t: 'error', n: job.n, message: String((e as Error)?.stack ?? e) }); continue; }
       restore?.();
       const id = (name: string) => idOf.get(name) ?? `x${lane}:${name}`;
-      // (Each run's font by its id in the file too, as the fonts are told.)
-      eachRunList(model, (runs) => { for (const r of runs) if (r.fk) r.fk = id(r.fk); });
+      // (Each run's font by its id in the file too, as the fonts are told, and that of a sign kept as drawn.)
+      eachRunList(model, (runs) => { for (const r of runs) { if (r.fk) r.fk = id(r.fk); if (r.art) r.art = { ...r.art, font: id(r.art.font) }; } });
       const res: LanePage = {
         t: 'page', n: job.n, model,
         fonts: fresh.map((name) => { const { uses: _u, gaps: _g, wordFont: _w, ...info } = fonts.get(name)!; return [id(name), info as FontInfo]; }),
         pageFonts: store.pageFonts.map(id),
         seqs: Array.from({ length: store.seqs.length }, (_, si) => { const s = store.seqs.at(si); return { rtl: s.rtl, uses: s.map(([f, u]) => [id(f), u] as [string, GlyphUse]) }; }),
         gaps: [...fonts].flatMap(([k, f]) => { const was = gapsBefore.get(k) ?? 0; return (f.gaps?.length ?? 0) > was ? [[id(k), f.gaps!.slice(was)] as [string, number[]]] : []; }),
+        pairs: [...(store.pairs as Map<string, Map<string, number>> | undefined) ?? []].map(([k, m]) => [id(k), [...m]]),
         drawn: [...fonts].filter(([k, f]) => (f.drawnSp ?? 0) > (drawnBefore.get(k) ?? 0)).map(([k]) => id(k)),
         wordFound: [...fonts].filter(([k, f]) => f.wordFont && !wordBefore.has(k)).map(([k]) => id(k)),
         stickyMiss: [...store.stickyMiss].map(id),
@@ -150,7 +154,7 @@ async function pump(): Promise<void> {
 self.addEventListener('unhandledrejection', (e) => post({ t: 'error', message: String((e as PromiseRejectionEvent).reason?.stack ?? (e as PromiseRejectionEvent).reason) }));
 self.onmessage = (e: MessageEvent<LaneIn>) => {
   const m = e.data;
-  if (m.t === 'open') { lane = m.lane; editMode = m.edit !== false; open(m.file, m.port).catch((err) => post({ t: 'error', message: String((err as Error)?.stack ?? err) })); }
+  if (m.t === 'open') { lane = m.lane; editMode = m.edit !== false; printedMode = !!m.printed; open(m.file, m.port).catch((err) => post({ t: 'error', message: String((err as Error)?.stack ?? err) })); }
   else if (m.t === 'page') { queue.push({ n: m.n, force: m.force }); void pump(); }
   else if (m.t === 'word') force(m.ids);
   // (Told when done, so the page can end this worker and its pdf.js worker at once.)

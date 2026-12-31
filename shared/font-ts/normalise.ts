@@ -60,13 +60,13 @@ export function baseName(name: string): string {
   while (t.length > 1) { const w = t[t.length - 1].toLowerCase().replace(/[^a-z0-9]/g, ''); if (STYLE.has(w) || /^[1-9]00$/.test(w) || /^w[1-9]$/.test(w)) { t.pop(); styled = true; continue; } if (styled && QUALIFIER.has(w)) { t.pop(); continue; } break; }
   if (styled || t.length !== 1) return t.join(' ');
   // (A style glued on — «Roboto-Bold», «OpenSans-BoldItalic», «LatoBlack»: the family before it, its words spaced.)
-  const g = /^(.*?[A-Za-z0-9])(?:-|(?<=[a-z])(?=[A-Z]))((?:Extra|Ultra|Semi|Demi)?(?:Bold|Light|Black|Thin|Medium|Heavy|Regular|Book)?(?:Italic|Oblique)?)$/.exec(t[0]);
-  return g && g[2] ? g[1].replace(/-/g, ' ').replace(/(?<=[a-z])(?=[A-Z])/g, ' ') : t.join(' ');
+  const g = /^(.*?(?:[A-Za-z0-9](?=-)|[a-z](?=[A-Z])))-?((?:Extra|Ultra|Semi|Demi)?(?:Bold|Light|Black|Thin|Medium|Heavy|Regular|Book)?(?:Italic|Oblique)?)$/.exec(t[0]);
+  return g && g[2] ? g[1].replace(/-/g, ' ').replace(/([a-z])(?=[A-Z])/g, '$1 ') : t.join(' ');
 }
 /** The weight a name asks for by its trailing words («Roboto Medium» → 500; «Extra Bold» → 800); null for none or a
  *  plain one (Regular). */
 export function weightOf(name: string): number | null {
-  const t = name.trim().replace(/(?<=[a-z])(?=(?:Extra|Ultra|Semi|Demi)?(?:Bold|Light|Black|Thin|Medium|Heavy)\b)/g, ' ').replace(/\b[Ww]([1-9])$/, '$100').split(/[\s_-]+/).map((w) => w.toLowerCase().replace(/[^a-z0-9]/g, '')); let w: number | null = null;
+  const t = name.trim().replace(/([a-z])(?=(?:Extra|Ultra|Semi|Demi)?(?:Bold|Light|Black|Thin|Medium|Heavy)\b)/g, '$1 ').replace(/\b[Ww]([1-9])$/, '$100').split(/[\s_-]+/).map((w) => w.toLowerCase().replace(/[^a-z0-9]/g, '')); let w: number | null = null;
   for (let i = t.length - 1; i > 0; i--) { const two = WEIGHTS[t[i - 1] + t[i]]; const one = WEIGHTS[t[i]] ?? WEIGHTS[t[i].replace(/(italic|oblique)$/, '')]; if (two && i > 1) { w = two; break; } if (one) { w = one; break; } if (/^[1-9]00$/.test(t[i])) { w = Number(t[i]); break; } if (!STYLE.has(t[i])) break; }
   return w === 400 ? null : w;
 }

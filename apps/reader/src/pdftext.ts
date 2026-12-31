@@ -29,10 +29,12 @@ export function isRtlText(s: string): boolean {
   return (s.match(RTL_CHAR_G) ?? []).length > (s.match(/[A-Za-z\u00C0-\u024F]/g) ?? []).length;
 }
 
+const RTL_STOP = /[\u060D\u061B\u061E\u061F]/;
 /** Punctuation alone (no letters, no digits) — a closing quote and the comma after it, "،»" — comes from
  *  pdf.js in drawing order; on a right-to-left line it reads the other way round ("»،"). */
 export function logicalNeutral(s: string, rtlLine: boolean): string {
-  if (!rtlLine || [...s.trim()].length < 2 || /[\p{L}\p{N}]/u.test(s)) return s;
+  // (Not one holding «؛» or «؟»: letters of the Arabic script to pdf.js, which has turned the piece already.)
+  if (!rtlLine || [...s.trim()].length < 2 || /[\p{L}\p{N}]/u.test(s) || RTL_STOP.test(s)) return s;
   return [...s].reverse().join('');
 }
 
@@ -51,6 +53,9 @@ export function dropBuriedSpaces<T extends { l: number; r: number; text: string;
     for (const q of words) {
       if (Math.min(q.r, p.r) - Math.max(q.l, p.l) <= (p.r - p.l) * 0.5) continue;
       const h = p.h ?? q.h ?? 10, edge = Math.max(0.3, h * 0.05), cx = (p.l + p.r) / 2;
+      // (A space told wider than any space is, as the page steps on from it over the next word — to a haraka drawn
+      // before its letters: it stands before that word when a space's width of it lies clear of the word's box.)
+      if (p.r - p.l > h * 0.5 && Math.max(q.l - p.l, p.r - q.r) >= h * 0.15) { at = q.l - p.l > p.r - q.r ? { ...at!, r: q.l } : { ...at!, l: q.r }; continue; }
       if (p.r - p.l > edge || (cx > q.l + edge && cx < q.r - edge)) { at = null; break; }
       const left = cx - q.l < q.r - cx;
       // (How far the nearest word on that side stands from the edge.)
@@ -65,9 +70,17 @@ export function dropBuriedSpaces<T extends { l: number; r: number; text: string;
   return out;
 }
 
+/** Text that ends with a letter written joined to what follows it: «بـ», or a «و», «ف», «ك», «ل» alone. What comes then
+ *  is a word, so a bracket there opens. («هـ» is the year's sign, «(ت ٦٧٢هـ)»: nothing comes after it.) */
+const PROCLITIC = /(?:[\u0620-\u0646\u0648-\u064A][\u064B-\u0652]*\u0640+|(?:^|[\s(\[«"،.])[وفكل][\u064B-\u0652]*)$/;
+
+/** A number, or several with their signs between them, and a bracket on the last one. */
+const NUMBER_THEN = /^[0-9\u0660-\u0669\u06F0-\u06F9]+(?:[\s/\-\u2013\u060C,:.]*[0-9\u0660-\u0669\u06F0-\u06F9]+)*\.?([()[\]])/;
+
 /** Inside one piece, a bracket type written one way only ("[النور: ٤٥[" — a PDF that names both by one
- *  glyph) is made to pair up: opening, closing, opening… */
-export function balanceBrackets(text: string): string {
+ *  glyph) is made to pair up: opening, closing, opening… `joined`: the word before the piece, or after it, touches it
+ *  (no space between): a bracket there belongs to that word; `line`: the line's text before the piece and after it. */
+export function balanceBrackets(text: string, joined: { before?: boolean; after?: boolean; line?: [string, string] } = {}): string {
   // (A piece that is a bracket alone was settled by where it stands — fixLoneBrackets: "(" before "١" is an
   // opening one, not a word ending with one.)
   if (!BRACKET_CHAR.test(text) || !/[\p{L}\p{N}]/u.test(text)) return text;
@@ -75,8 +88,16 @@ export function balanceBrackets(text: string): string {
   // A bracket named by its shape in a font set for right-to-left text comes out mirrored: a word that begins
   // with a closing bracket (")فقه") or ends with an opening one ("اللغة(") is turned the right way round.
   const OPEN = '([{«﴿', CLOSE = ')]}»﴾';
-  const ci = CLOSE.indexOf(out[0]); if (ci >= 0 && !out.includes(OPEN[ci])) out = OPEN[ci] + out.slice(1);
-  const oi = OPEN.indexOf(out[out.length - 1]); if (oi >= 0 && !out.includes(CLOSE[oi])) out = out.slice(0, -1) + CLOSE[oi];
+  const ci = CLOSE.indexOf(out[0]); if (ci >= 0 && !joined.before && !out.includes(OPEN[ci])) out = OPEN[ci] + out.slice(1);
+  // (Not where a bracket opens: after a letter written before the next word — «و(», «بـ(» — or with that word on it.)
+  const oi = OPEN.indexOf(out[out.length - 1]); if (oi >= 0 && !joined.after && !out.includes(CLOSE[oi]) && !PROCLITIC.test((joined.before ? '\u0621' : '') + out.slice(0, -1))) out = out.slice(0, -1) + CLOSE[oi];
+  // («فـ)» with its word on it: the same bracket, named by its shape. So is one a word ends with that touches a number
+  // whose own bracket comes after it, «أحمد)١٩٣/٥)», when none is open before it on the line.)
+  const ki = CLOSE.indexOf(out[out.length - 1]);
+  if (ki >= 0 && joined.after && !out.includes(OPEN[ki])) {
+    const [had, next] = joined.line ?? ['', ''], own = NUMBER_THEN.exec(next)?.[1];
+    if (PROCLITIC.test((joined.before ? '\u0621' : '') + out.slice(0, -1)) || (own && (own === OPEN[ki] || own === CLOSE[ki]) && had.lastIndexOf(OPEN[ki]) <= had.lastIndexOf(CLOSE[ki]))) out = out.slice(0, -1) + OPEN[ki];
+  }
   for (const [o, c] of [['(', ')'], ['[', ']'], ['{', '}'], ['«', '»']]) {
     const no = [...out].filter((x) => x === o).length, nc = [...out].filter((x) => x === c).length;
     if (no + nc < 2 || (no && nc)) continue;
@@ -89,21 +110,22 @@ export function balanceBrackets(text: string): string {
  * Brackets inside the words of a right-to-left line, turned the right way as the line is read: a font set for
  * Arabic names a bracket by its mirrored shape, so what counts is where it stands — a bracket that begins a
  * word, or comes while none is open, opens; one that ends a word, or comes while one is open, closes. A piece
- * that is nothing but a bracket was settled by its neighbours already and only moves the count.
+ * that is nothing but a bracket (and stops) was settled by its neighbours already and only moves the count.
  */
 const BRACKET_CHAR = /[()[\]{}«»﴾﴿]/;
 export function orientBrackets(text: string, depth: { n: number }): string {
   if (!BRACKET_CHAR.test(text)) return text;
   const OPEN = '([{«﴿', CLOSE = ')]}»﴾';
   const chars = [...text];
-  const lone = chars.every((c) => OPEN.includes(c) || CLOSE.includes(c) || /\s/.test(c));
+  const lone = chars.every((c) => OPEN.includes(c) || CLOSE.includes(c) || /[\s.,،؛:!?؟]/.test(c));
   const body = chars.map((c, i) => ({ c, i })).filter(({ c }) => !/[\s.,،؛:!?؟]/.test(c));
   return chars.map((c, i) => {
     const k = OPEN.indexOf(c) >= 0 ? OPEN.indexOf(c) : CLOSE.indexOf(c);
     if (k < 0) return c;
     if (lone) { depth.n = Math.max(0, depth.n + (OPEN.includes(c) ? 1 : -1)); return c; }
     const first = body.length > 0 && body[0].i === i, last = body.length > 0 && body[body.length - 1].i === i;
-    const opens = depth.n > 0 ? false : first || !last;
+    // (Nor does one close after «بـ» or «و», whose word comes next: «بـ(لولا)», «و( كتاب)».)
+    const to = chars.slice(0, i).join(''), opens = depth.n > 0 ? false : first || !last || (OPEN.includes(c) && (PROCLITIC.test('\u0621' + to) || PROCLITIC.test(to)));
     depth.n = Math.max(0, depth.n + (opens ? 1 : -1));
     return opens ? OPEN[k] : CLOSE[k];
   }).join('');
@@ -118,22 +140,27 @@ export const BRACKETS: Record<string, [string, string]> = { '(': ['(', ')'], ')'
  * are — an opening bracket clings to the word after it — and, where it clings to both sides ("و(سبحان"), that
  * brackets pair up. Returns the corrected text of each piece.
  */
-export function fixLoneBrackets<T extends { text: string; l: number; r: number; h: number }>(seq: T[], rtl: boolean): string[] {
+export function fixLoneBrackets<T extends { text: string; l: number; r: number; h: number; sup?: boolean; side?: 0 | 1 }>(seq: T[], rtl: boolean): string[] {
   const out = seq.map((p) => p.text);
   const depth = new Map<string, number>();
   // (Only letters and digits tell: a bracket clings to punctuation either way — «».»، .)
   const word = (p: T | undefined) => !!p && /[\p{L}\p{N}]/u.test(p.text);
+  // (The word a piece ends: with the pieces before it that touch it — «عمر» and «و» are one word.)
+  const wordTo = (k: number) => { let w = seq[k].text; while (k > 0 && seq[k - 1].text.trim() && seq[k - 1].text !== '\u2009' && Math.abs(rtl ? seq[k - 1].l - seq[k].r : seq[k].l - seq[k - 1].r) < seq[k].h * 0.15) w = seq[--k].text + w; return w; };
+  let shut = -1; // the bracket that closes an empty pair, settled with the one that opens it
   for (let i = 0; i < seq.length; i++) {
+    if (i === shut) continue;
     // (Most pieces hold no bracket at all: nothing to settle, nothing to count.)
     if (!BRACKET_CHAR.test(seq[i].text)) continue;
-    const t0 = seq[i].text.trim();
+    // (The brackets of a raised note number open and close among themselves, inside a bracket of the text or not.)
+    const t0 = seq[i].text.trim(), up = seq[i].sup ? '^' : '';
     // A bracket alone, or with punctuation only ("،(" — a closing bracket and the comma after it).
     const bs = [...t0].filter((ch) => BRACKETS[ch]);
     const t = bs.length === 1 && !/[\p{L}\p{N}]/u.test(t0) ? bs[0] : t0;
     const pair = BRACKETS[t];
     if (!pair) {
       // (Brackets inside longer pieces count too: "[النور:" opens what a lone "]" later closes.)
-      for (const ch of t) { const pr = BRACKETS[ch]; if (pr) depth.set(pr[0], Math.max(0, (depth.get(pr[0]) ?? 0) + (ch === pr[0] ? 1 : -1))); }
+      for (const ch of t) { const pr = BRACKETS[ch]; if (pr) depth.set(pr[0] + up, Math.max(0, (depth.get(pr[0] + up) ?? 0) + (ch === pr[0] ? 1 : -1))); }
       continue;
     }
     const p = seq[i];
@@ -142,13 +169,60 @@ export function fixLoneBrackets<T extends { text: string; l: number; r: number; 
     const prev = a >= 0 ? seq[a] : undefined, next = b < seq.length ? seq[b] : undefined;
     if (!prev && !next) continue;
     const gap = (x: T | undefined, after: boolean) => (!x ? Infinity : rtl ? (after ? p.l - x.r : x.l - p.r) : (after ? x.l - p.r : p.l - x.r));
-    const gPrev = gap(prev, false), gNext = gap(next, true);
-    const d = depth.get(pair[0]) ?? 0;
-    const open = Math.abs(gPrev - gNext) > p.h * 0.15 ? gNext < gPrev : d === 0;
-    depth.set(pair[0], Math.max(0, d + (open ? 1 : -1)));
+    // (A word with its stops on it — «المتوسط...)» — is as near as the widest gap on the way to it, and stops before the
+    // bracket with a space before them, «المتوسط ...)», stand for it. A stop after it, «زيد)، عمرو», is near nothing.)
+    const near = (w: number, step: number, g0: number) => { let g = -Infinity; for (let k = i; k !== w; k += step) { if (k + step !== w && !/^[.,،؛:!?؟\u2026]+$/.test(seq[k + step].text.trim())) return k === i || step > 0 || seq[k + step].text.trim() ? g0 : g; g = Math.max(g, rtl === (step > 0) ? seq[k].l - seq[k + step].r : seq[k + step].l - seq[k].r); } return g; };
+    const gPrev = prev ? near(a, -1, gap(prev, false)) : Infinity, gNext = next ? near(b, 1, gap(next, true)) : Infinity;
+    const d = depth.get(pair[0] + up) ?? 0;
+    // (An empty pair — «[ ] Yes», a box to tick — holds no words to tell by: the two go together, the first opening. Left to right their own
+    // names say so; right to left, where neither clings to a word.)
+    let j = i + 1; while (j < seq.length && !seq[j].text.trim()) j++;
+    const o = seq[j]?.text.trim(), clings = (x: T, y: T | undefined, after: boolean) => !!y && (rtl === after ? x.l - y.r : y.l - x.r) < p.h * 0.15;
+    if (t0 === t && o && o !== t && BRACKETS[o]?.[0] === pair[0] && (rtl ? d === 0 && !clings(p, prev, false) && !clings(seq[j], next, true) : t === pair[0])) {
+      out[i] = seq[i].text.replace(t, pair[0]); out[j] = seq[j].text.replace(o, pair[1]); shut = j; continue;
+    }
+    // (A stop right after it — «).», «)،» — closes it; so does one right before it while one is open: «؟)». After a letter
+    // written joined to the next word it opens: «بـ(», «و(».)
+    const said = [...t0.replace(/\s/g, '')], read = (p as { ordered?: boolean }).ordered || RTL_STOP.test(t0) || !rtl ? said : said.reverse();
+    const k = read.indexOf(t), after = k >= 0 ? read.slice(k + 1).join('') : '', ahead = k > 0;
+    const open = p.side !== undefined && ltrFree(prev, next) ? p.side === 0 : rtl && /^[.,،؛:!]$/.test(after) ? false : rtl && !ahead && prev && prev === seq[i - 1] && gPrev < p.h * 0.15 && PROCLITIC.test(wordTo(i - 1)) ? true
+      : ahead && d > 0 && gNext > p.h * 0.15 ? false : Math.abs(gPrev - gNext) > p.h * 0.15 ? gNext < gPrev : d === 0;
+    depth.set(pair[0] + up, Math.max(0, d + (open ? 1 : -1)));
     out[i] = seq[i].text.replace(t, pair[open ? 0 : 1]);
   }
   return out;
+}
+
+/** No Latin word stands beside the bracket: there it is drawn the left-to-right way. */
+const ltrFree = (prev?: { text: string }, next?: { text: string }) => ![prev, next].some((p) => p && /\p{Script=Latin}/u.test(p.text));
+
+/** On a page's right-to-left lines one glyph of a font is always the same bracket — a font draws «(» and «)» with two —
+ *  so where its words leave it open («(كتابك )في», typed so; «و( كتاب»), the glyph is what it is in the page's other
+ *  places: `side` 0 opens, 1 closes. `keyOf`: the piece's font and kind of bracket, «|», its glyph. Told by three places at
+ *  least, three in four of them alike — what the pair's other glyph closes this one opens, so its places count too; a font
+ *  that draws both with one glyph tells nothing. */
+export function sideBrackets<T extends { text: string; l: number; r: number; h: number; sup?: boolean; side?: 0 | 1 }>(lines: T[][], keyOf: (p: T, bracket: string) => string | undefined): void {
+  const seen = new Map<string, { p: T[]; n: number; open: number }>(), word = /[\p{L}\p{N}]/u;
+  for (const seq of lines) {
+    if (!seq.some((p) => BRACKET_CHAR.test(p.text))) continue;
+    const told = fixLoneBrackets(seq, true);
+    seq.forEach((p, i) => {
+      const bs = [...p.text].filter((c) => BRACKETS[c]); if (bs.length !== 1) return;
+      // (One with its word in a piece, «[التكوير:», says by its place in it. Not «قال (», nor «بـ(», which open the next word's.)
+      const t = p.text.trim(), on = word.test(t), at = t.indexOf(bs[0]), first = !at && /\S/.test(t[1] ?? '');
+      if (on && !first && !(/^.[.,،؛:!?؟]*$/.test(t.slice(at)) && /\S$/.test(t.slice(0, at)) && !PROCLITIC.test(t.slice(0, at)))) return;
+      let a = i - 1, b = i + 1; while (a >= 0 && !word.test(seq[a].text)) a--; while (b < seq.length && !word.test(seq[b].text)) b++;
+      const k = ltrFree(seq[a], seq[b]) && ltrFree(p) ? keyOf(p, bs[0]) : undefined; if (!k) return;
+      const v = seen.get(k) ?? seen.set(k, { p: [], n: 0, open: 0 }).get(k)!;
+      v.n++; if (!on) v.p.push(p); if (on ? first : [...told[i]].some((c) => BRACKETS[c]?.[0] === c)) v.open++;
+    });
+  }
+  const pairOf = (k: string) => k.slice(0, k.lastIndexOf('|') + 1);
+  for (const [k, v] of seen) {
+    const twin = [...seen].filter(([o]) => o !== k && pairOf(o) === pairOf(k)).map(([, t]) => t), other = twin.length === 1 ? twin[0] : { n: 0, open: 0 };
+    const n = v.n + other.n, open = v.open + other.n - other.open;
+    if (n >= 3 && Math.max(open, n - open) >= n * 0.75) for (const q of v.p) q.side = open * 2 > n ? 0 : 1;
+  }
 }
 
 /** A right-to-left piece stored in drawing order (a mark before its letter, "ُه") is turned round to "هُ". */
@@ -204,7 +278,9 @@ export function numberRunsForward<T extends { text: string; l: number; r: number
     // (Touching: digit groups set a space apart — a telephone number's — stay apart.)
     const near = (a: T, b: T) => a.l - b.r < a.h * 0.08 && b.r <= a.l + a.h * 0.25 && Math.abs(a.h - b.h) < a.h * 0.15 && look(a) === look(b);
     for (;;) {
+      // (Not «٦١٤-٦٢٠»: between Arabic digits a dash is laid out right to left with the words, the first number at the right.)
       if (j + 2 < out.length && SEP.test(out[j + 1].text.trim()) && NUM.test(out[j + 2].text.trim())
+        && !(/[-\u2013]/.test(out[j + 1].text) && /[\u0660-\u0669]$/.test(out[j].text.trim()) && /^[\u0660-\u0669]/.test(out[j + 2].text.trim()))
         && out[j].l - out[j + 1].r < out[j].h * 0.25 && out[j + 1].l - out[j + 2].r < out[j].h * 0.25) j += 2;
       else if (j + 1 < out.length && NUM.test(out[j + 1].text.trim()) && near(out[j], out[j + 1])) j += 1;
       else break;
@@ -295,10 +371,48 @@ export function joinLine<T extends LinePiece>(line: T[], base?: boolean): { text
   return { text: s.replace(/\s+/g, ' ').trim().replace(/^[\u064B-\u065F\u0670]+\s*/, ''), rtl };
 }
 
+const VOWEL = /[\u064B-\u0650\u0652]/;
+/** The letter of a right-to-left piece a mark at `x` stands on, by the glyphs the page drew the piece with (`codes`:
+ *  [code, text, x, y, em, advance]): its place among the piece's characters, or null when they do not tell. A letter that
+ *  has its haraka gives a second one, drawn at its edge, to the letter beside it; the alef that ends a ligature («كا»)
+ *  carries no fatha, sukun or shadda. */
+function letterUnder(host: { codes?: [number, string, number, number, number, number, ...unknown[]][] }, chars: string[], x: number, mark: string): number | null {
+  if (!host.codes) return null;
+  const at = chars.map((c, k) => (COMBINING.test(c) ? -1 : k)).filter((k) => k >= 0);
+  const slots: { ch: string; l: number; r: number; lig: number }[] = [];
+  for (const [, t, gx, , em, adv] of [...host.codes].filter((u) => u[5] > 0 && u[1]).sort((a, b) => b[2] - a[2])) {
+    const ls = [...t].filter((c) => !COMBINING.test(c)), w = (adv * em) / Math.max(1, ls.length);
+    ls.forEach((ch, i) => slots.push({ ch, l: gx + (ls.length - 1 - i) * w, r: gx + (ls.length - i) * w, lig: i }));
+  }
+  const letter = (c: string) => /[\u0620-\u064A]/.test(c);
+  if (slots.length !== at.length || slots.some((q, i) => q.ch !== chars[at[i]] && (letter(q.ch) || letter(chars[at[i]])))) return null;
+  const has = (i: number) => { for (let k = at[i] + 1; k < chars.length && COMBINING.test(chars[k]); k++) if (VOWEL.test(chars[k])) return true; return false; };
+  const on = (i: number) => i >= 0 && i < slots.length && letter(slots[i].ch) && slots[i].ch !== '\u0640';
+  const off = (i: number) => Math.max(0, slots[i].l - x, x - slots[i].r);
+  let i = -1; slots.forEach((_, k) => { if (on(k) && (i < 0 || off(k) < off(i))) i = k; });
+  if (i < 0 || off(i) > slots[i].r - slots[i].l + 1) return null;
+  if (slots[i].lig > 0 && slots[i].ch === '\u0627' && /[\u064E\u0651\u0652]/.test(mark)) i--;
+  if (VOWEL.test(mark) && has(i)) {
+    const { l, r } = slots[i], near = r - x < x - l ? i - 1 : i + 1;
+    if (Math.min(r - x, x - l) < (r - l) * 0.4 && on(near) && !has(near) && slots[near].ch !== '\u0627') i = near;
+  }
+  return at[i];
+}
+
 const MARK_ONLY = /^[\u064B-\u065F\u0670\u06D6-\u06ED\s]+$/;
+const LETTER = /[\u0620-\u063F\u0641-\u064A]/;
+/** Two letters in one glyph («لح» in «وَالْحَرف»), a haraka told of the second, and now the second's own `mark`: the first
+ *  one is the first letter's. `at` is the second letter's place in `chars`; true when they were put so. */
+export function shareLigature(chars: string[], at: number, mark: string, codes?: [number, string, number, number, number, number, ...unknown[]][]): boolean {
+  const had = chars[at + 1] ?? '', first = chars[at - 1] ?? '';
+  if (!VOWEL.test(mark) || !VOWEL.test(had) || had === mark || VOWEL.test(chars[at + 2] ?? '') || !LETTER.test(chars[at]) || !LETTER.test(first) || /[\u0622\u0623\u0625\u0627]/.test(first + chars[at])) return false;
+  if (!codes?.some((u) => u[1].includes(first + chars[at]))) return false;
+  chars.splice(at, 2, had, chars[at], mark); return true;
+}
+
 /** Harakat reported on their own (drawn apart from their run, or high above the line) go back into the word
  *  they sit on, after the letter beneath them. Returns the pieces without the attached marks. */
-export function attachMarks<T extends { text: string; l: number; r: number; y: number; h: number }>(pieces: T[], onAttach?: (mark: T, host: T, base: string) => void): T[] {
+export function attachMarks<T extends { text: string; l: number; r: number; y: number; h: number; codes?: [number, string, number, number, number, number, ...unknown[]][] }>(pieces: T[], onAttach?: (mark: T, host: T, base: string) => void): T[] {
   const marks = pieces.filter((p) => MARK_ONLY.test(p.text) && p.text.trim());
   if (!marks.length) return pieces;
   const hosts = pieces.filter((p) => !MARK_ONLY.test(p.text) && /[\u0600-\u06FF]/.test(p.text));
@@ -318,13 +432,13 @@ export function attachMarks<T extends { text: string; l: number; r: number; y: n
     const chars = [...host.text];
     const bases = chars.map((c, k) => (COMBINING.test(c) || c === '\u0640' ? -1 : k)).filter((k) => k >= 0);
     if (!bases.length) continue;
-    // Right-to-left: the share of the width from the right edge picks the letter.
+    // Right-to-left: the letter whose glyph it stands over; not known, the share of the width from the right edge picks it.
     const f = Math.min(0.999, Math.max(0, (host.r - cx) / Math.max(1, host.r - host.l)));
-    let at = bases[Math.min(bases.length - 1, Math.floor(f * bases.length))];
+    let at = letterUnder(host, chars, cx, m.text) ?? bases[Math.min(bases.length - 1, Math.floor(f * bases.length))];
     while (at + 1 < chars.length && COMBINING.test(chars[at + 1])) at++;
     // (The letter has that haraka already — named with its ligature by the font's map — : the drawn one is it.)
     let b0 = at; while (b0 > 0 && COMBINING.test(chars[b0])) b0--;
-    if (!chars.slice(b0 + 1, at + 1).includes(m.text.trim())) chars.splice(at + 1, 0, m.text.trim());
+    if (!chars.slice(b0 + 1, at + 1).includes(m.text.trim()) && !shareLigature(chars, b0, m.text.trim(), host.codes)) chars.splice(at + 1, 0, m.text.trim());
     host.text = chars.join('');
     placed.add(m);
     // (The caller may keep what the mark was: its glyph, its own colour — "base" is the letter it went on.)

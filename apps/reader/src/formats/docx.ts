@@ -36,6 +36,8 @@ function child(e: Element | null, ns: string, name: string): Element | null {
 function attr(e: Element | null, ns: string, name: string): string | null {
   return e ? e.getAttributeNS(ns, name) ?? e.getAttribute(`w:${name}`) : null;
 }
+/** Whether a property that is on or off (bold, italic, right to left…) is on: named, and not said to be off. */
+const on = (e: Element | null): boolean => !!e && !/^(?:0|false|off|none)$/.test(attr(e, W, 'val') ?? '');
 
 export async function docxToHtml(file: Blob, ctx: RenderContext, pool: UrlPool): Promise<{ root: HTMLElement; meta: { title?: string; author?: string }; zip: JSZip }> {
   const zip = await JSZip.loadAsync(file);
@@ -46,7 +48,7 @@ export async function docxToHtml(file: Blob, ctx: RenderContext, pool: UrlPool):
   const rels = await readRels(zip, docPath);
 
   // Styles: map style ids to heading levels / names.
-  const styleMap = new Map<string, { name: string; outline?: number; bold?: boolean; numId?: string; ilvl?: number }>();
+  const styleMap = new Map<string, { name: string; outline?: number; bold?: boolean; numId?: string; ilvl?: number; jc?: string; breaks?: boolean; from?: string }>();
   const stylesFile = zipFile(zip, 'word/styles.xml');
   if (stylesFile) {
     const sd = parseXml(await stylesFile.async('text'));
@@ -57,8 +59,11 @@ export async function docxToHtml(file: Blob, ctx: RenderContext, pool: UrlPool):
       const sNum = child(child(s, W, 'pPr'), W, 'numPr');
       const numId = attr(child(sNum, W, 'numId'), W, 'val');
       const ilvl = attr(child(sNum, W, 'ilvl'), W, 'val');
-      styleMap.set(id, { name, outline: outline != null ? Number(outline) : undefined, bold: !!child(child(s, W, 'rPr'), W, 'b'), numId: numId ?? undefined, ilvl: ilvl != null ? Number(ilvl) : undefined });
+      styleMap.set(id, { name, outline: outline != null ? Number(outline) : undefined, bold: on(child(child(s, W, 'rPr'), W, 'b')), numId: numId ?? undefined, ilvl: ilvl != null ? Number(ilvl) : undefined,
+        jc: attr(child(child(s, W, 'pPr'), W, 'jc'), W, 'val') ?? undefined, breaks: child(child(s, W, 'pPr'), W, 'pageBreakBefore') ? on(child(child(s, W, 'pPr'), W, 'pageBreakBefore')) : undefined, from: attr(child(s, W, 'basedOn'), W, 'val') ?? undefined });
     });
+    // (What a style leaves unsaid is what the one it is based on says.)
+    for (const s of styleMap.values()) for (let up = styleMap.get(s.from ?? ''), n = 0; up && n < 12; up = styleMap.get(up.from ?? ''), n++) { s.jc ??= up.jc; s.breaks ??= up.breaks; }
   }
   const numbering = await readNumbering(zip);
 
@@ -95,10 +100,10 @@ export async function docxToHtml(file: Blob, ctx: RenderContext, pool: UrlPool):
     let wrap: HTMLElement | null = null;
     const push = (tag: string) => { const e = document.createElement(tag); (wrap ?? target).appendChild(e); wrap = e; };
     if (rPr) {
-      if (child(rPr, W, 'b') && attr(child(rPr, W, 'b'), W, 'val') !== '0' && attr(child(rPr, W, 'b'), W, 'val') !== 'false') push('strong');
-      if (child(rPr, W, 'i') && attr(child(rPr, W, 'i'), W, 'val') !== '0') push('em');
-      if (child(rPr, W, 'u')) push('u');
-      if (child(rPr, W, 'strike') || child(rPr, W, 'dstrike')) push('s');
+      if (on(child(rPr, W, 'b'))) push('strong');
+      if (on(child(rPr, W, 'i'))) push('em');
+      if (on(child(rPr, W, 'u'))) push('u');
+      if (on(child(rPr, W, 'strike')) || on(child(rPr, W, 'dstrike'))) push('s');
       const va = attr(child(rPr, W, 'vertAlign'), W, 'val');
       if (va === 'superscript') push('sup'); else if (va === 'subscript') push('sub');
     }
@@ -176,7 +181,7 @@ export async function docxToHtml(file: Blob, ctx: RenderContext, pool: UrlPool):
   const counters = new Map<string, number[]>();
   const endLists = (target: HTMLElement) => openLists.delete(target);
 
-  const listItem = (target: HTMLElement, numId: string, ilvl: number, lv: NumLevel | undefined): HTMLElement => {
+  const listItem = (target: HTMLElement, numId: string, ilvl: number, lv: NumLevel | undefined, rtl: boolean): HTMLElement => {
     const ordered = !!lv && lv.fmt !== 'bullet';
     const key = `${ordered ? 'ol' : 'ul'}:${numId}`;
     let stack = openLists.get(target);
@@ -199,8 +204,9 @@ export async function docxToHtml(file: Blob, ctx: RenderContext, pool: UrlPool):
       c.length = ilvl + 1;
       // "%1." or "%1.%2." — each %n the count of that level in its own format.
       const text = (lv.text ?? `%${ilvl + 1}.`).replace(/%([1-9])/g, (_m, d: string) => {
-        const l = Number(d) - 1; const n = c[l] ?? startOf(l);
-        return formatNumber(n, l === ilvl ? lv.fmt : def?.levels.get(l)?.fmt ?? 'decimal');
+        const l = Number(d) - 1; const n = c[l] ?? startOf(l), at = l === ilvl ? lv : def?.levels.get(l), fmt = at?.fmt ?? 'decimal';
+        // (hindiNumbers in a right-to-left list: this app's converter wrote ١٢٣ so until 0.69.2.)
+        return formatNumber(n, fmt, at?.zero ?? (rtl && fmt === 'hindiNumbers' ? 0x660 : undefined));
       });
       li.setAttribute('value', String(c[ilvl]));
       li.dataset.krNum = text;
@@ -218,19 +224,20 @@ export async function docxToHtml(file: Blob, ctx: RenderContext, pool: UrlPool):
     const ilvl = Math.max(0, Math.min(8, Number(attr(child(numPr, W, 'ilvl'), W, 'val') ?? style?.ilvl ?? 0) || 0));
     // (numId 0 takes a paragraph out of a list its style would put it in.)
     const isList = numId != null ? numId !== '0' : /\blist\b/i.test(styleName);
+    const rtl = on(child(pPr, W, 'bidi'));
     const level = headingLevel(p);
     let elNode: HTMLElement;
     if (isList && !level) {
       // (A list numbering.xml does not describe is shown with bullets, as before; a format this reader does not
       // draw comes out in plain digits — formatNumber.)
-      elNode = listItem(target, numId ?? '', ilvl, numId != null ? numbering.get(numId)?.levels.get(ilvl) : undefined);
+      elNode = listItem(target, numId ?? '', ilvl, numId != null ? numbering.get(numId)?.levels.get(ilvl) : undefined, rtl);
     } else {
       endLists(target);
       elNode = el(level ? (`h${level}` as 'h1') : 'p');
-      if (child(pPr, W, 'pageBreakBefore') || child(pPr, W, 'sectPr')) elNode.dataset.pageBreak = '1';
-      const jc = attr(child(pPr, W, 'jc'), W, 'val');
+      const turn = child(pPr, W, 'pageBreakBefore'); if ((turn ? on(turn) : style?.breaks) || child(pPr, W, 'sectPr')) elNode.dataset.pageBreak = '1';
+      const jc = attr(child(pPr, W, 'jc'), W, 'val') ?? style?.jc;
       if (jc === 'center') elNode.style.textAlign = 'center';
-      if (attr(child(pPr, W, 'bidi'), W, 'val') !== '0' && child(pPr, W, 'bidi')) elNode.setAttribute('dir', 'rtl');
+      if (rtl) elNode.setAttribute('dir', 'rtl');
       target.appendChild(elNode);
     }
     renderInline(p, elNode);
@@ -301,8 +308,9 @@ export async function docxToHtml(file: Blob, ctx: RenderContext, pool: UrlPool):
   return { root, meta, zip };
 }
 
-/** One level of a Word list: its number format, its text ("%1.", "(%2)"), and where it starts. */
-type NumLevel = { fmt: string; text?: string; start?: number };
+/** One level of a Word list: its number format, its text ("%1.", "(%2)"), where it starts, and — its numbers set right to left in
+ *  Arabic or Persian — the zero of the digits Word writes them in. */
+type NumLevel = { fmt: string; text?: string; start?: number; zero?: number };
 type NumDef = { levels: Map<number, NumLevel> };
 
 /** word/numbering.xml: each list (w:num) with its levels, from its abstract definition and its overrides. */
@@ -314,7 +322,8 @@ async function readNumbering(zip: JSZip): Promise<Map<string, NumDef>> {
   try { nd = parseXml(await f.async('text')); } catch { return out; }
   const levelOf = (lvl: Element): NumLevel => {
     const start = attr(child(lvl, W, 'start'), W, 'val');
-    return { fmt: attr(child(lvl, W, 'numFmt'), W, 'val') ?? 'decimal', text: attr(child(lvl, W, 'lvlText'), W, 'val') ?? undefined, start: start != null && !Number.isNaN(Number(start)) ? Number(start) : undefined };
+    const look = child(lvl, W, 'rPr'), lang = child(look, W, 'rtl') ? attr(child(look, W, 'lang'), W, 'bidi') ?? '' : '';
+    return { fmt: attr(child(lvl, W, 'numFmt'), W, 'val') ?? 'decimal', text: attr(child(lvl, W, 'lvlText'), W, 'val') ?? undefined, start: start != null && !Number.isNaN(Number(start)) ? Number(start) : undefined, zero: /^ar\b/i.test(lang) ? 0x660 : /^(?:fa|ur)\b/i.test(lang) ? 0x6f0 : undefined };
   };
   const levelsOf = (parent: Element, into: Map<number, NumLevel>) => {
     for (const lvl of parent.children) if (lvl.localName === 'lvl') into.set(Number(attr(lvl, W, 'ilvl') ?? 0), levelOf(lvl));
@@ -357,8 +366,8 @@ const roman = (n: number): string => {
 const letters = (n: number): string => String.fromCharCode(97 + ((n - 1) % 26)).repeat(Math.floor((n - 1) / 26) + 1);
 const digitsIn = (n: number, zero: number): string => String(n).replace(/[0-9]/g, (d) => String.fromCodePoint(zero + Number(d)));
 
-/** A list number in a Word number format; one this reader does not draw is written in plain digits. */
-export function formatNumber(n: number, fmt: string): string {
+/** A list number in a Word number format; one this reader does not draw is written in plain digits (`zero`: the zero of those). */
+export function formatNumber(n: number, fmt: string, zero = 0x30): string {
   if (fmt === 'none') return '';
   if (fmt === 'bullet') return '•';
   if (n < 1 && fmt !== 'decimal' && fmt !== 'decimalZero') return String(n);
@@ -370,10 +379,10 @@ export function formatNumber(n: number, fmt: string): string {
     case 'upperRoman': return n < 4000 ? roman(n).toUpperCase() : String(n);
     case 'arabicAbjad': return n <= ABJAD.length ? ABJAD[n - 1] : String(n);
     case 'arabicAlpha': return n <= ALPHA.length ? ALPHA[n - 1] : String(n);
-    // (Word calls the Arabic-Indic digits ١٢٣ "Hindi numbers".)
-    case 'hindiNumbers': return digitsIn(n, 0x660);
+    // (Hindi's own, १२३: Word has no format for ١٢٣, which are decimal ones in an Arabic text.)
+    case 'hindiNumbers': return digitsIn(n, zero === 0x30 ? 0x966 : zero);
     case 'decimalFullWidth': case 'decimalFullWidth2': return digitsIn(n, 0xff10);
-    default: return String(n);
+    default: return digitsIn(n, zero);
   }
 }
 

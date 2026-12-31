@@ -192,7 +192,7 @@ async function model(id: string): Promise<Loaded> {
 /** Text in sentences short enough for one pass of the model. */
 function chunks(text: string, max = 300): string[] {
   const out: string[] = []; let cur = '';
-  for (const s of text.replace(/\s+/g, ' ').trim().split(/(?<=[.!?…;:])\s+/)) {
+  for (const s of text.replace(/\s+/g, ' ').trim().replace(/([.!?…;:]) /g, '$1\n').split('\n')) {
     if (!s) continue;
     if (cur && cur.length + s.length + 1 > max) { out.push(cur); cur = s; } else cur = cur ? `${cur} ${s}` : s;
     while (cur.length > max) { let cut = cur.lastIndexOf(' ', max); if (cut < max / 2) cut = max; out.push(cur.slice(0, cut)); cur = cur.slice(cut).trim(); }

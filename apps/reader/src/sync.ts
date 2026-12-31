@@ -225,6 +225,8 @@ async function applyRemote(remote: SyncState): Promise<number> {
 /** Two entries of one book merged (what is written to the sync file). */
 function mergeEntry(l: BookState, r: BookState, deleted: Record<string, number>): BookState {
   const uniq = <T extends { id: string }>(a: T[], b: T[]) => { const seen = new Set<string>(); return [...a, ...b].filter((x) => x && !deleted[x.id] && !seen.has(x.id) && seen.add(x.id)); };
+  // (A highlight on both sides: with the note written, or cleared, later.)
+  const noted = <T extends { id: string; note?: string; noteAt?: number }>(a: T[], b: T[]) => { const of = new Map(b.map((x) => [x?.id, x])); return uniq(a, b).map((x) => { const y = of.get(x.id); return y && (y.noteAt ?? 0) > (x.noteAt ?? 0) ? { ...x, note: y.note, noteAt: y.noteAt } : x; }); };
   const tags = (l.tagsAt ?? 0) >= (r.tagsAt ?? 0) ? l : r;
   const lf = l.folderAt ?? 0, rf = r.folderAt ?? 0;
   const folder = lf > rf ? { folderName: l.folderName, folderAt: l.folderAt } : rf > lf ? { folderName: r.folderName, folderAt: r.folderAt } : { folderName: l.folderName ?? r.folderName, folderAt: l.folderAt ?? r.folderAt };
@@ -237,8 +239,8 @@ function mergeEntry(l: BookState, r: BookState, deleted: Record<string, number>)
     title: (l.namesAt ?? 0) >= (r.namesAt ?? 0) ? l.title : r.title,
     ...((l.namesAt ?? 0) >= (r.namesAt ?? 0) ? (l.namesAt ? { titles: l.titles, origTitle: l.origTitle, author: l.author, origAuthor: l.origAuthor, namesAt: l.namesAt } : {}) : { titles: r.titles, origTitle: r.origTitle, author: r.author, origAuthor: r.origAuthor, namesAt: r.namesAt }),
     lastOpenedAt: Math.max(l.lastOpenedAt ?? 0, r.lastOpenedAt ?? 0) || undefined,
-    bookmarks: uniq(l.bookmarks ?? [], r.bookmarks ?? []), highlights: uniq(l.highlights ?? [], r.highlights ?? []), pins: uniq(l.pins ?? [], r.pins ?? []), ink: uniq(l.ink ?? [], r.ink ?? []),
-    pdfHighlights: uniq(l.pdfHighlights ?? [], r.pdfHighlights ?? []),
+    bookmarks: uniq(l.bookmarks ?? [], r.bookmarks ?? []), highlights: noted(l.highlights ?? [], r.highlights ?? []), pins: uniq(l.pins ?? [], r.pins ?? []), ink: uniq(l.ink ?? [], r.ink ?? []),
+    pdfHighlights: noted(l.pdfHighlights ?? [], r.pdfHighlights ?? []),
     ...folder,
     tags: tags.tags ?? [], tagsAt: tags.tagsAt,
     stats, statsBase: maxPart(l.statsBase, r.statsBase), statsBy,
@@ -268,6 +270,17 @@ function mergeStates(local: SyncState, remote: SyncState | null, links: Map<stri
     if (link?.legacy) out.books[link.legacy] = { ...e, alias: k };
   }
   return out;
+}
+
+/** The starter book's entries from before its text was put right (its file's size was another): each put into the entry of
+ *  the copy here that has it now — unless a copy here has the earlier text still. */
+async function starterNow(remote: SyncState): Promise<void> {
+  for (const [k, r] of Object.entries(remote.books ?? {})) {
+    if (!r || !k.startsWith('maqamat-al-hariri.epub:') || (await db.allBooks()).some((b) => legacyKeyOf(b) === k)) continue;
+    const now = await (await import('./samples')).keptBefore(k, r); if (!now) continue;
+    const key = legacyKeyOf(now.book); const e = remote.books[key];
+    remote.books[key] = e ? mergeEntry(e, now.kept, remote.deleted ?? {}) : now.kept; delete remote.books[k];
+  }
 }
 
 /* ---------- transports ---------- */
@@ -374,7 +387,10 @@ export function syncNow(o: { background?: boolean } = {}): Promise<SyncResult> {
       const p = getSettings().syncProvider;
       const read = p === 'dropbox' ? dropboxRead : p === 'webdav' ? davRead : folderRead;
       const write = p === 'dropbox' ? dropboxWrite : p === 'webdav' ? davWrite : folderWrite;
+      // (The starter book given its repaired text first, or another device's place in that would not be known for this one's.)
+      if ((await db.allBooks()).some((b) => b.fileName === 'maqamat-al-hariri.epub')) await import('./samples').then((m) => m.renewSamples()).catch(() => undefined);
       const remote = await read();
+      if (remote) await starterNow(remote);
       await still();
       // (No file yet: nothing to merge, but this device's books set up for the next — see mergeStats.)
       const changed = await applyRemote(remote ?? { app: 'KurokawaReader', version: SYNC_VERSION, updatedAt: 0, device: '', folders: [], tags: [], books: {}, deleted: {} });

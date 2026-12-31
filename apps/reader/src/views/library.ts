@@ -1,26 +1,27 @@
 import { readPending, writePending, onPendingChanged } from '../sources/pending';
 import { diagMark } from '../diag';
 import { busyNow, onBusy } from '../busy';
-import { h, icon, iconButton, toast, hideToast, clear, coverColors, openSheet, askText, confirmSheet, type IconName } from '../ui/dom';
+import { h, icon, iconButton, toast, clear, coverColors, openSheet, askText, confirmSheet, type IconName } from '../ui/dom';
 import { onBack } from '../ui/backstack';
 import { brandIcon } from '../ui/brandIcon';
 import { onHoldOrContext } from '../ui/hold';
-import { t, formatBytes, formatDate, countBooks, localDigits, getLang, countChapters, countVolumes, countPages, formatLabel, formatPercent, listSep, signed } from '../i18n';
+import { t, formatBytes, formatDate, countBooks, localDigits, getLang, countChapters, countVolumes, countPages, formatLabel, formatPercent, listSep } from '../i18n';
 import { tagLabel, tagIcon } from '../ui/tags';
-import { partOf } from '../series';
+import { partOf, seriesMap, type SeriesPart } from '../series';
 import { langKeyOf, languagesOf, langLabel } from '../booklang';
-import { searchFormOf, safeDecode } from '../formats/types';
+import { searchFormOf } from '../formats/types';
 import { namesSearchForm, matchedOther } from '../booktitles';
-import { importFiles, listBooks, removeBooks, coverUrl, forgetCover, shareBooks, moveToFolder, deleteFolder, renameFolder } from '../library';
-import { db, uid, stampAfter, FAV_TAG, TOREAD_TAG, type Book, type Folder, type TagDef } from '../db';
+import { listBooks, removeBooks, coverUrl, forgetCover, shareBooks, moveToFolder, deleteFolder, renameFolder } from '../library';
+import { db, uid, FAV_TAG, TOREAD_TAG, type Book, type Folder, type TagDef } from '../db';
 import { SUPPORTED_ACCEPT } from '../formats/detect';
-import { navigate } from '../router';
-import { readContentUri } from '../native';
+import { navigate, back as goBackTo, lastMove, viewBelow } from '../router';
+import { nativePlatform } from '../native';
 import { getSettings, updateSettings, onSettingsChange } from '../settings';
 import { FORMAT_GROUPS, groupOf, canScan, canScanWhole } from '../ui/scangroups';
-import { pickDestination, type Destination } from '../ui/destination';
+import type { Destination } from '../ui/destination';
 import { todayKey, liveStatsOf } from '../statscore';
 import * as P from '../pins';
+import type { Return } from '../booksearch';
 
 type Sort = 'title' | 'recent' | 'added' | 'author' | 'size' | 'rating' | 'progress' | 'length' | 'updated';
 const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -31,14 +32,31 @@ const heldBooks = (): Set<string> => deleting?.heldBooks() ?? new Set();
 let shown: { renderGrid: () => void; refresh: () => Promise<void> } | null = null;
 const drawn = (): void => shown?.renderGrid();
 const reread = (): void => void shown?.refresh();
+/** Files handed to the installed app (PWA file handling). (Here, not in the view: the browser keeps the function given it
+ *  for good, and with it the whole view it was made in.) */
+let launchTaken = false;
+function takeLaunchFiles(): void {
+  const lq = (window as unknown as { launchQueue?: { setConsumer(fn: (p: { files: FileSystemFileHandle[] }) => void): void } }).launchQueue;
+  if (!lq || launchTaken) return; launchTaken = true;
+  lq.setConsumer(async (params) => {
+    const files = await Promise.all(params.files.map((fh) => fh.getFile()));
+    if (files.length) await (await import('../incoming')).openFiles(files);
+  });
+}
+
+/** The words in the field when a book found by them was opened (not one brought in from elsewhere): there again on the way back. */
+let leftWords = '';
 
 export function libraryView(): HTMLElement {
-  let offPending: (() => void) | undefined, offDownloads: (() => void) | undefined, gone = false;
+  let offPending: (() => void) | undefined, offDownloads: (() => void) | undefined, offAhead: (() => void) | undefined, gone = false; const later: number[] = [];
   let books: Book[] = [];
   let query = '';
+  /** Come from a book, with words picked there to be searched for in the others: Back goes to it (src/booksearch.ts Return). */
+  let fromBook = false;
   // (The words asked for, in their search form — harakat, hamza and letter variants, accents and case aside;
   // each word must be found, in any order, in a book's title, author, file name, tags or series.)
   let queryWords: string[] = [];
+  const ask = (typed: string) => { query = typed.trim().toLowerCase(); const f = searchFormOf(query); queryWords = f.match(/\p{N}+|[^\s\p{P}\p{S}\p{N}]+/gu) ?? (f ? [f] : []); };
   const searchKeys = new WeakMap<Book, { at: number; k: string }>();
   const keyOf = (b: Book) => { const had = searchKeys.get(b); if (had && had.at === (b.tagsAt ?? 0) + (b.namesAt ?? 0)) return had.k; const k = searchFormOf(`${namesSearchForm(b)} ${b.fileName} ${(b.tags ?? []).join(' ')} ${b.series?.name ?? ''} ${partOf(b)?.name ?? ''}`); searchKeys.set(b, { at: (b.tagsAt ?? 0) + (b.namesAt ?? 0), k }); return k; };
   let sort: Sort = (localStorage.getItem('kr.sort') as Sort) || 'title';
@@ -61,7 +79,7 @@ export function libraryView(): HTMLElement {
     if (!files.length) return;
     // Ask where the books go (library / a folder / a new folder) whenever folders are in use.
     if (folders.length || books.length) {
-      const d = await pickDestination(folders, activeFolder ? { kind: 'folder', id: activeFolder } : { kind: 'library' }, t('importBooks'));
+      const d = await (await import('../ui/destination')).pickDestination(folders, activeFolder ? { kind: 'folder', id: activeFolder } : { kind: 'library' }, t('importBooks'));
       if (!d) return;
       await doImport(files, await resolveDestination(d));
     } else await doImport(files, null);
@@ -73,7 +91,8 @@ export function libraryView(): HTMLElement {
     return null;
   }
 
-  const search = h('input', { type: 'search', placeholder: t('searchLibrary'), 'aria-label': t('searchLibrary'), oninput: () => { clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { query = search.value.trim().toLowerCase(); queryWords = query ? searchFormOf(query).split(/\s+/).filter(Boolean) : []; renderGrid(); }, 110); } }) as HTMLInputElement;
+  const search = h('input', { type: 'search', placeholder: t('searchLibrary'), 'aria-label': t('searchLibrary'), oninput: () => { clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { ask(search.value); renderGrid(); }, 110); } }) as HTMLInputElement;
+  if (leftWords && lastMove() === 'pop') { search.value = leftWords; ask(leftWords); } leftWords = '';
   // (The grid redrawn once typing pauses, not at every key: with a thousand books each redraw is tens of ms.)
   let searchTimer = 0;
   const SORTS: [Sort, string, IconName][] = [['title', t('sortTitleNum'), 'type'], ['recent', t('sortRecent'), 'clock'], ['added', t('sortAdded'), 'import'], ['author', t('sortAuthor'), 'info'], ['progress', t('sortProgress'), 'play'], ['length', t('sortLength'), 'file'], ['updated', t('sortUpdated'), 'bell'], ['size', t('sortSize'), 'books'], ['rating', t('sortRating'), 'heart']];
@@ -107,14 +126,15 @@ export function libraryView(): HTMLElement {
   const archivesMenu = (m: typeof import('../ui/archives')) => { const sh = openSheet(t('archives'), t('close')); sh.body.append(h('p', { class: 'hint' }, t('archivesHint')), h('div', { class: 'dest-list' }, h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); void m.openArchivePicker(); } }, icon('archive'), h('span', { class: 'name' }, t('openArchive'))), h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); void m.createZipSheet(); } }, icon('plus'), h('span', { class: 'name' }, t('createZip'))))); };
   // Search across books: a word or phrase in many books at once.
   const randomBtn = iconButton('target', t('randomBook'), () => randomBook()); randomBtn.classList.add('tool-btn');
-  const searchBooksBtn = iconButton('search', t('searchBooks'), () => void import('../ui/librarysearch').then((m) => m.librarySearchSheet(books, folders, activeFolder)));
+  const searchInBooks = (back?: Return): void => { const words = back ? '' : search.value.trim(); void import('../ui/librarysearch').then((m) => { if (!gone) m.librarySearchSheet(books, folders, activeFolder, back, words); }); };
+  const searchBooksBtn = iconButton('search', t('searchBooks'), () => searchInBooks());
   searchBooksBtn.classList.add('tool-btn');
   // Browse: books from the web (the Internet Archive, Shamela, web folders, extensions), a tap from the library.
   // The downloads, a button of their own: a count on it while some run.
   const downloadsBtn = iconButton('download', t('downloads'), () => void import('../ui/downloadsheet').then((m) => m.downloadsSheet())); downloadsBtn.classList.add('tool-btn', 'downloads-btn');
   { const count = h('span', { class: 'count', hidden: true }); downloadsBtn.append(count);
     // (At the start nothing runs yet — main.ts takes the kept ones up again a moment later —, so its 13 KB wait too.)
-    setTimeout(() => void import('../downloads').then(({ downloadsNow, onDownloads }) => { if (gone) return; const refresh = () => { const n = downloadsNow().filter((d) => d.state === 'running').length; count.hidden = !n; count.textContent = localDigits(n); downloadsBtn.classList.toggle('busy', n > 0); }; refresh(); offDownloads = onDownloads(refresh); }), performance.now() < 4000 ? 2600 : 0); }
+    later.push(window.setTimeout(() => void import('../downloads').then(({ downloadsNow, onDownloads }) => { if (gone) return; const refresh = () => { const n = downloadsNow().filter((d) => d.state === 'running').length; count.hidden = !n; count.textContent = localDigits(n); downloadsBtn.classList.toggle('busy', n > 0); }; refresh(); offDownloads = onDownloads(refresh); }), performance.now() < 4000 ? 2600 : 0)); }
   let markIncognito = (): void => undefined;
   const browseBtn = iconButton('globe', t('sources'), () => navigate('/sources')); browseBtn.classList.add('tool-btn', 'browse-btn');
   // (A red mark on the Browse button while something new waits at the sources — new chapters or volumes.)
@@ -124,7 +144,7 @@ export function libraryView(): HTMLElement {
     const paintMark = () => { const c = readPending(); const n = c.chapters + c.series; mark.hidden = !n; browseBtn.title = n ? `${t('sources')} · ${t('updatesWaiting')}` : t('sources'); };
     paintMark();
     const off = onPendingChanged(() => { if (!browseBtn.isConnected) { off(); return; } paintMark(); }); offPending = off;
-    setTimeout(() => { if (browseBtn.isConnected) void import('../sources/updates').then(async (m) => writePending(await m.pendingCounts())).catch(() => undefined); }, 4000); }
+    later.push(window.setTimeout(() => { if (browseBtn.isConnected) void import('../sources/updates').then(async (m) => writePending(await m.pendingCounts())).catch(() => undefined); }, 4000)); }
   // On a computer the occasional tools fold into one named menu (each with its name), so the row is the search, the
   // order and a few buttons; a phone keeps them all as icons.
   const occasional = [searchBooksBtn, convertBtn, pdfToolsBtn, archivesBtn, randomBtn];
@@ -165,30 +185,17 @@ export function libraryView(): HTMLElement {
   /** Pick files, or scan a folder on the device. */
   /** Android: pick through the plugin so files can be linked with a lasting grant; elsewhere the plain file input. */
   async function pickFiles(): Promise<void> {
-    const plugin = (window as unknown as { Capacitor?: { getPlatform?(): string; Plugins?: { Kurokawa?: { pickDocuments?(): Promise<{ files: { uri: string; name: string; size: number; mime?: string }[] }>; readDocument(o: { uri: string }): Promise<{ data: string }> } } } }).Capacitor;
-    const k = plugin?.Plugins?.Kurokawa;
-    if (plugin?.getPlatform?.() !== 'android' || !k?.pickDocuments) { input.click(); return; }
-    let picked: { uri: string; name: string; size: number; mime?: string }[];
-    try { picked = (await k.pickDocuments()).files; } catch { return; }
-    if (!picked.length) return;
-    const link = getSettings().importMode === 'link';
-    const files: File[] = []; const unread: string[] = [];
-    const reading = t('importing', { n: countBooks(picked.length) });
-    toast(reading, 'info', 60000);
-    for (const f of picked) {
-      try {
-        const file = await readContentUri(f.uri, f.name || 'document', f.mime || '') as File & { krSource?: { uri: string } };
-        if (link) file.krSource = { uri: f.uri };
-        files.push(file);
-      } catch (err) { unread.push(t('importFailed', { name: `\u2068${f.name}\u2069`, error: String((err as Error)?.message ?? err) })); }
-    }
-    hideToast(reading);
-    if (!files.length) { sayImported(0, unread); return; }
+    if (nativePlatform() !== 'android') { input.click(); return; }
+    const { pickLinked, closingWord } = await import('../relink');
+    const picked = await pickLinked(true);
+    if (picked === undefined) { input.click(); return; }
+    if (!picked) return;
+    if (!picked.files.length) { closingWord(0, 0, picked.unread); return; }
     if (folders.length || books.length) {
-      const d = await pickDestination(folders, activeFolder ? { kind: 'folder', id: activeFolder } : { kind: 'library' }, t('importBooks'));
+      const d = await (await import('../ui/destination')).pickDestination(folders, activeFolder ? { kind: 'folder', id: activeFolder } : { kind: 'library' }, t('importBooks'));
       if (!d) return;
-      await doImport(files, await resolveDestination(d), unread);
-    } else await doImport(files, activeFolder, unread);
+      await doImport(picked.files, await resolveDestination(d), picked.unread);
+    } else await doImport(picked.files, activeFolder, picked.unread);
   }
   function importMenu() {
     import('../ui/dom').then(({ openSheet }) => {
@@ -196,40 +203,12 @@ export function libraryView(): HTMLElement {
       s.body.style.fontFamily = 'var(--font-ui)';
       s.body.append(h('ul', { class: 'plain-list' },
         h('li', null, h('button', { type: 'button', onclick: () => { s.close(); void pickFiles(); } }, icon('import'), t('importBooks'))),
-        h('li', null, h('button', { type: 'button', onclick: () => { s.close(); void fromLink(); } }, icon('globe'), t('importFromLink'))),
+        h('li', null, h('button', { type: 'button', onclick: () => { s.close(); void import('../ui/fromlink').then((m) => m.fromLinkSheet()); } }, icon('globe'), t('importFromLink'))),
         canScan() ? h('li', null, h('button', { type: 'button', onclick: () => { s.close(); openScan(); } }, icon('folder'), t('scanDevice'))) : null,
         h('li', null, h('button', { type: 'button', onclick: () => { s.close(); navigate('/sources'); } }, icon('globe'), t('sourcesMenu'))),
         h('li', null, h('button', { type: 'button', onclick: () => { s.close(); navigate('/catalog'); } }, icon('books'), t('catalogsMenu'))),
         canScan() ? h('li', null, h('button', { type: 'button', onclick: () => { s.close(); void removeMissing(); } }, icon('trash'), t('removeMissing'))) : null));
     });
-  }
-  /** A book from a link (a PDF or an EPUB on the web, as a download manager takes one from the clipboard): fetched
-   *  through the downloads — in the background, with its progress — into the library. The clipboard's link, when
-   *  it holds one, is offered. */
-  async function fromLink(): Promise<void> {
-    const { openSheet } = await import('../ui/dom');
-    const sh = openSheet(t('importFromLink'), t('close'));
-    sh.body.style.fontFamily = 'var(--font-ui)';
-    const addr = h('input', { type: 'url', placeholder: 'https://…/book.epub', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false', dir: 'ltr' }) as HTMLInputElement;
-    const status = h('p', { class: 'hint' }, t('importFromLinkHint'));
-    sh.body.append(h('label', { class: 'field' }, h('span', null, t('link')), addr), status);
-    try { const clip = (await navigator.clipboard?.readText?.())?.trim(); if (clip && /^https?:\/\/\S+$/i.test(clip)) addr.value = clip; } catch { /* no leave */ }
-    const go = h('button', { type: 'button', class: 'btn primary', onclick: async () => {
-      let url = addr.value.trim(); if (!url) { addr.focus(); return; }
-      if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
-      let u: URL; try { u = new URL(url); } catch { status.textContent = t('badLink'); return; }
-      const name = safeDecode(u.pathname.split('/').pop() || '') || u.host;
-      // (A novel's page, a Shamela book, an Archive item — not a file: opened in its source.)
-      if (!/\.[a-z0-9]{2,5}$/i.test(u.pathname)) { const { targetOf } = await import('../sources/linkopen'); const to = await targetOf(url); if ('route' in to) { sh.close(); navigate(to.route); return; } }
-      go.disabled = true; status.textContent = t('downloadStartedBg');
-      const { startDownload } = await import('../downloads');
-      sh.close();
-      try { await startDownload({ url, name: /\.[a-z0-9]{2,5}$/i.test(name) ? name : `${name}.bin`, title: name.replace(/\.[a-z0-9]{2,5}$/i, ''), then: { srcId: 'link', itemId: url, title: name } }); toast(t('addedToLibrary')); await refresh(); }
-      catch (e) { if (String((e as Error)?.message) !== 'cancelled') toast(String((e as Error)?.message ?? e), 'error', 6000); }
-    } }, icon('download'), t('download')) as HTMLButtonElement;
-    sh.actions.append(go);
-    addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } });
-    setTimeout(() => addr.focus(), 60);
   }
   /** Books whose linked files are gone from the device: listed, and removed when confirmed. */
   async function removeMissing(): Promise<void> {
@@ -250,7 +229,7 @@ export function libraryView(): HTMLElement {
   function openScan(auto = false) {
     void import('../ui/scan').then(({ openScanSheet }) => openScanSheet({
       folders, activeFolder, auto,
-      existing: new Set(books.map((b) => `${b.fileName}:${b.size}`)),
+      existing: new Set(books.flatMap((b) => [b, ...(b.arrived ? [{ fileName: b.arrived.name, size: b.arrived.size }] : [])].map((x) => `${x.fileName}:${x.size}`))),
       fallbackPick: () => void pickFiles(),
       onImport: async (files, dest) => { await doImport(files, await resolveDestination(dest)); },
     }));
@@ -289,8 +268,9 @@ export function libraryView(): HTMLElement {
   const offBack = onBack(() => {
     if (!root.isConnected) { offBack(); return false; }
     if (selecting) { setSelecting(false); renderSelBar(); return true; }
-    if (query || search.value) { clearTimeout(searchTimer); search.value = ''; query = ''; queryWords = []; search.blur(); renderGrid(); return true; }
+    if (query || search.value) { clearTimeout(searchTimer); search.value = ''; ask(''); search.blur(); renderGrid(); return true; }
     if (document.activeElement === search) { search.blur(); return true; }
+    if (fromBook && viewBelow()?.startsWith('/read/')) { fromBook = false; goBackTo(); return true; }
     if (activeSeries) { openSeriesHere(null); return true; }
     if (activeFolder) { openFolder(null); return true; }
     if (tagFilter || onSavedShelf()) { if (onSavedShelf()) updateSettings({ formatFilter: [], statusFilter: [], languageFilter: [] }); setTagFilter(null); return true; }
@@ -303,7 +283,7 @@ export function libraryView(): HTMLElement {
   const levelKey = () => `${activeFolder ?? ''}|${activeSeries ?? ''}|${tagFilter ?? ''}`;
   const levelScroll = new Map<string, number>();
   function moveLevel(change: () => void): void {
-    levelScroll.set(levelKey(), body.scrollTop);
+    levelScroll.set(levelKey(), body.scrollTop); fromBook = false;
     change();
     const top = levelScroll.get(levelKey()) ?? 0;
     // (The grid comes in batches: scrolled again as it grows, until it is there or a touch comes.)
@@ -401,7 +381,7 @@ export function libraryView(): HTMLElement {
       ['check', t('markDone'), () => void setDone([...selected], true).then(() => setSelecting(false))],
       ['tag', t('tags'), () => tagsSheet([...selected])],
       // (Several chosen: their author and series set at once — src/ui/bulkdetails.ts, in the order they were chosen.)
-      ...(n > 1 ? [['info', t('editDetails'), () => { const list = [...selected].map((id) => books.find((x) => x.id === id)).filter((x): x is Book => !!x); void import('../ui/bulkdetails').then((m) => m.bulkDetailsSheet(list, reread, () => setSelecting(false))); }] as Act] : []),
+      ...(n > 1 ? [['info', t('editDetails'), () => { const list = [...selected].map((id) => books.find((x) => x.id === id)).filter((x): x is Book => !!x); void import('../ui/bulkdetails').then((m) => m.bulkDetailsSheet(list, reread, () => setSelecting(false), list.some((b) => seriesNow().has(b.id)))); }] as Act] : []),
       ...(n === 1 ? [['info', t('details'), () => { const b = one(); if (b) showDetails(b); }] as Act, ['note', t('reviewBook'), () => { const b = one(); if (b) void import('../ui/review').then((m) => m.reviewSheet(b, () => renderGrid())); }] as Act] : []),
       ['convert', t('convertFile'), () => { if (n === 1) { const b = one(); if (b) void import('../ui/convert').then((m) => m.convertSheet(b, () => void refresh())); } else { const list = books.filter((x) => selected.has(x.id)); void import('../ui/convert').then((m) => m.convertManySheet(list, () => void refresh())); } }],
       ['folder', t('moveToFolder'), () => moveSheet([...selected])],
@@ -461,6 +441,9 @@ export function libraryView(): HTMLElement {
     }
   }
 
+  /** Each book's series, told with the whole library in sight (src/series.ts); the same through one drawing of the shelf. */
+  let seriesHeld: Map<string, SeriesPart> | null = null;
+  function seriesNow(): Map<string, SeriesPart> { if (!seriesHeld) { seriesHeld = seriesMap(books); queueMicrotask(() => { seriesHeld = null; }); } return seriesHeld; }
   function sorted(): Book[] {
     const cards = getSettings().libraryView === 'cards';
     const fmt = new Set(getSettings().formatFilter);
@@ -476,7 +459,7 @@ export function libraryView(): HTMLElement {
       if (!queryWords.length) return true;
       const k = keyOf(b); return queryWords.every((w) => k.includes(w));
     });
-    if (activeSeries) { const vols = list.filter((b) => partOf(b)?.key === activeSeries); return vols.sort((a, b) => (partOf(a)!.index - partOf(b)!.index) || natural.compare(a.title, b.title)); }
+    if (activeSeries) { const of = seriesNow(); const vols = list.filter((b) => of.get(b.id)?.key === activeSeries); return vols.sort((a, b) => (of.get(a.id)!.index - of.get(b.id)!.index) || natural.compare(a.title, b.title)); }
     const by: Record<Sort, (a: Book, b: Book) => number> = {
       recent: (a, b) => (b.lastOpenedAt ?? b.addedAt) - (a.lastOpenedAt ?? a.addedAt),
       added: (a, b) => b.addedAt - a.addedAt,
@@ -652,49 +635,12 @@ export function libraryView(): HTMLElement {
     });
   }
 
-  /** The library's sheet, as Mihon has it: Filter, Sort and Display in one place. */
+  /** The library's sheet (Filter, Sort, Display: src/ui/librarysheet.ts), loaded when it is asked for. */
   function librarySheet(tab: 'filter' | 'sort' | 'display' = 'filter'): void {
-    const sh = openSheet(t('libraryOptions'), t('close'));
-    sh.body.style.fontFamily = 'var(--font-ui)';
-    const panel = h('div', { class: 'lib-sheet-panel' });
-    const tabs = h('div', { class: 'segmented lib-sheet-tabs' });
-    const draw = (which: typeof tab) => {
-      tabs.replaceChildren(...(['filter', 'sort', 'display'] as const).map((id) => h('button', { type: 'button', 'aria-pressed': String(id === which), onclick: () => draw(id) }, t(id === 'filter' ? 'filters' : id === 'sort' ? 'sortBy' : 'displayMode'))));
-      panel.replaceChildren();
-      const row = (label: string, on: boolean, click: () => void, ic?: IconName) => h('button', { type: 'button', class: 'lib-opt' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { click(); draw(which); renderGrid(); } }, ic ? icon(ic) : h('span', { class: 'lib-box one' }), h('span', { class: 'grow', dir: 'auto' }, label));
-      // (Several can be on at once: a switch for each. The sheet is not drawn anew, so the switch is seen to move.)
-      const toggle = (label: string, on: boolean, set: (v: boolean) => void) => h('label', { class: 'switch-row' }, h('span', { dir: 'auto' }, label), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => { set((e.target as HTMLInputElement).checked); renderGrid(); } }));
-      if (which === 'filter') {
-        const clearBtn = h('button', { type: 'button', class: 'btn tonal small', onclick: () => { updateSettings({ formatFilter: [], statusFilter: [], languageFilter: [] }); setTagFilter(null); draw(which); renderGrid(); } }, icon('close'), t('clearFilters'));
-        const any = () => { const c = getSettings(); clearBtn.hidden = !(c.statusFilter.length || c.formatFilter.length || langFilter().size || tagFilter); };
-        const several = (title: string, all: [string, string][], now: () => Iterable<string>, save: (v: string[]) => void) => { const on = new Set(now()); panel.append(h('h4', null, title), ...all.map(([id, label]) => toggle(label, on.has(id), (v) => { const n = new Set(now()); if (v) n.add(id); else n.delete(id); save([...n]); any(); }))); };
-        several(t('readingStatus'), [['unread', t('statusUnread')], ['reading', t('statusReading')], ['finished', t('statusFinished')]], () => getSettings().statusFilter, (statusFilter) => updateSettings({ statusFilter }));
-        const present = new Set(books.map((b) => groupOf(b.format)));
-        const groups = FORMAT_GROUPS.filter((g) => present.has(g.id)); const lgs = languagesNow();
-        if (lgs.length) several(t('language'), lgs.map((k) => [k, langName(k)]), langFilter, (languageFilter) => updateSettings({ languageFilter }));
-        if (groups.length > 1) several(t('format'), groups.map((g) => [g.id, g.label]), () => getSettings().formatFilter, (formatFilter) => updateSettings({ formatFilter }));
-        const tags = allTags();
-        if (tags.length) { panel.append(h('h4', null, t('tags'))); for (const tg of tags) panel.append(row(tagLabel(tg.name), tagFilter === tg.name, () => setTagFilter(tagFilter === tg.name ? null : tg.name))); }
-        any(); panel.append(clearBtn);
-      } else if (which === 'sort') {
-        for (const [id, label, ic] of SORTS) panel.append(row(label, sort === id, () => { if (sort === id) sortDesc = !sortDesc; else { sort = id; sortDesc = false; } localStorage.setItem('kr.sort', sort); localStorage.setItem('kr.sortDesc', sortDesc ? '1' : '0'); sortLabel.textContent = label; }, sort === id ? (sortDesc ? 'chevronUp' : 'chevronDown') : ic));
-        panel.append(h('p', { class: 'hint' }, t('sortDirHint')));
-      } else {
-        const cur = getSettings();
-        panel.append(h('h4', null, t('displayMode')));
-        for (const [id, label] of [['compact', t('lookCompact')], ['comfortable', t('lookComfortable')], ['cover', t('lookCover')], ['list', t('lookList')]] as [typeof cur.cardLook, string][]) panel.append(row(label, cur.cardLook === id, () => updateSettings({ cardLook: id })));
-        panel.append(h('h4', null, t('itemsPerRow')));
-        const val = h('b', null, cur.gridColumns ? localDigits(cur.gridColumns) : t('autoFit'));
-        const slider = h('input', { type: 'range', min: '0', max: '7', step: '1', value: String(cur.gridColumns), oninput: () => { const n = +slider.value; updateSettings({ gridColumns: n }); val.textContent = n ? localDigits(n) : t('autoFit'); } }) as HTMLInputElement;
-        panel.append(h('div', { class: 'lib-slider' }, slider, val));
-        panel.append(h('h4', null, t('badges')));
-        panel.append(toggle(t('showProgressOnCovers'), cur.showProgress, (v) => updateSettings({ showProgress: v })),
-          toggle(t('showDoneOnCovers'), cur.showDone, (v) => updateSettings({ showDone: v })),
-          toggle(t('groupSeries'), cur.groupSeries, (v) => updateSettings({ groupSeries: v })));
-      }
-    };
-    sh.body.append(tabs, panel);
-    draw(tab);
+    void import('../ui/librarysheet').then((m) => { if (!gone) m.librarySheet(tab, {
+      books: () => books, langs: languagesNow, langName, langFilter, tags: allTags, tag: () => tagFilter, setTag: setTagFilter, renderGrid, reread,
+      sorts: SORTS, sort: () => [sort, sortDesc], setSort: (id, desc, label) => { sort = id as Sort; sortDesc = desc; localStorage.setItem('kr.sort', sort); localStorage.setItem('kr.sortDesc', desc ? '1' : '0'); sortLabel.textContent = label; },
+    }); });
   }
 
   function renderFormatChips() {
@@ -958,7 +904,8 @@ export function libraryView(): HTMLElement {
   }
   /** The languages present in the library (more than one: the filter is shown), and the ones chosen among them. */
   const languagesNow = (): string[] => { const l = languagesOf(books); return l.length > 1 ? l : []; };
-  function langFilter(): Set<string> { const here = new Set(languagesNow()); return new Set(getSettings().languageFilter.filter((x) => here.has(x))); }
+  // (None chosen: no look through the books — every card drawn asks where its pin would be.)
+  function langFilter(): Set<string> { if (!getSettings().languageFilter.length) return new Set(); const here = new Set(languagesNow()); return new Set(getSettings().languageFilter.filter((x) => here.has(x))); }
   const langName = (k: string): string => langLabel(k, getLang(), t('languageUnknown'));
   function statusOf(b: Book): string {
     const pct = b.progress?.pct ?? 0;
@@ -1117,7 +1064,14 @@ export function libraryView(): HTMLElement {
     return el;
   }
 
+  // The list last drawn: which one it was, its cells' names in order, the cards made. The same list drawn again (a selection
+  // begun or ended, a favourite, a book come or gone) stays where it was read; another one starts at its top.
+  let last = { list: '', names: [] as string[], cards: [] as Element[] };
   function renderGrid() {
+    const S = getSettings(), was = last, top = body.scrollTop;
+    last = { list: JSON.stringify([levelKey(), query, sort, sortDesc, S.formatFilter, S.statusFilter, S.languageFilter, S.libraryView, S.groupSeries]), names: [], cards: [] };
+    const edge = body.getBoundingClientRect().top, same = was.list === last.list, before = top > 0 && same ? was.cards.map((c) => c.getBoundingClientRect()) : [];
+    if (!same) body.scrollTop = Math.min(top, top + grid.getBoundingClientRect().top - edge);
     // (What is chosen is what is listed: a book the folder, tag, search or filter now hides is let go, so no action
     // reaches a book the reader cannot see.)
     if (selecting && selected.size) { const shown = new Set(sorted().map((b) => b.id)); for (const id of [...selected]) if (!shown.has(id)) selected.delete(id); }
@@ -1150,8 +1104,10 @@ export function libraryView(): HTMLElement {
           h('button', { class: 'btn', onclick: () => setTagFilter(null) }, icon('close'), t('clearFilters')))));
       return;
     }
-    if (!list.length) { grid.append(h('div', { class: 'empty', style: { gridColumn: '1 / -1' } }, h('p', null, tagFilter && !query ? t('noTaggedBooks') : activeFolder && !query ? t('emptyFolder') : t('noResults')),
-      tagFilter && !query ? h('button', { class: 'btn small', onclick: () => setTagFilter(null) }, icon('close'), t('clearFilters')) : activeFolder && !query ? h('button', { class: 'btn small', onclick: () => input.click() }, icon('import'), t('importHere')) : null)); return; }
+    if (!list.length) { grid.append(h('div', { class: 'empty', style: { gridColumn: '1 / -1' } }, h('p', null, activeFolder && !query ? t('emptyFolder') : t('noResults')),
+      activeFolder && !query ? h('button', { class: 'btn small', onclick: () => input.click() }, icon('import'), t('importHere')) : null));
+      if (query) void import('../ui/libraryempty').then((m) => m.waysOn(grid.querySelector('.empty'), { books, search, words: () => queryWords, keyOf, level: () => { activeFolder = activeSeries = null; setTagFilter(null); }, inside: () => searchInBooks() }));
+      return; }
     // (Folder cards and the device's shelf: cells below, after the pinned ones — src/pins.ts.)
     const lead: Cell[] = [];
     if (getSettings().libraryView === 'cards' && !activeFolder && !activeSeries && !query && !tagFilter) { folders.forEach((f) => lead.push({ folder: f })); if (canScanWhole() && getSettings().deviceShelf) lead.push({ device: true }); }
@@ -1166,11 +1122,12 @@ export function libraryView(): HTMLElement {
     const pinnedBooks = new Set(pinList.filter((x) => x.startsWith('b:')).map((x) => x.slice(2)));
     if (getSettings().groupSeries && !activeSeries && !query && getSettings().libraryView === 'cards') {
       const groups = new Map<string, Group>();
-      for (const b of list) { const p = partOf(b); if (!p || pinnedBooks.has(b.id)) continue; const g = groups.get(p.key); if (g) g.vols.push(b); else groups.set(p.key, { series: p.name, key: p.key, vols: [b], group: true }); }
+      const of = seriesNow();
+      for (const b of list) { const p = of.get(b.id); if (!p || pinnedBooks.has(b.id)) continue; const g = groups.get(p.key); if (g) g.vols.push(b); else groups.set(p.key, { series: p.name, key: p.key, vols: [b], group: true }); }
       const placed = new Set<string>();
       cells = [];
       for (const b of list) {
-        const p = partOf(b); const g = p && !pinnedBooks.has(b.id) ? groups.get(p.key) : undefined;
+        const p = of.get(b.id); const g = p && !pinnedBooks.has(b.id) ? groups.get(p.key) : undefined;
         if (!g || g.vols.length < 2) { cells.push(b); continue; }
         if (!placed.has(g.key)) { placed.add(g.key); cells.push(g); }
       }
@@ -1180,7 +1137,7 @@ export function libraryView(): HTMLElement {
     const pinKey = (c: Cell) => ('group' in c ? P.pinSeries(c.key) : 'folder' in c ? P.pinFolder(c.folder.id) : 'device' in c ? '' : P.pinBook(c.id));
     cells = P.pinsFirst([...lead, ...cells], pinList, pinKey);
     if (activeSeries) {
-      const name = list.length ? partOf(list[0])?.name ?? '' : '';
+      const name = list.length ? seriesNow().get(list[0].id)?.name ?? '' : '';
       if (!list.length) { activeSeries = null; localStorage.removeItem('kr.series'); renderGrid(); return; }
       grid.append(h('div', { class: 'series-bar', style: { gridColumn: '1 / -1' } },
         h('button', { type: 'button', class: 'chip on', 'data-icon': 'back', onclick: () => openSeriesHere(null) }, icon('back'), h('span', { dir: 'auto' }, name)),
@@ -1188,14 +1145,19 @@ export function libraryView(): HTMLElement {
     }
     const BATCH = 60;
     let at = 0;
+    // (Held by the first card on the screen — or, that one gone or moved away from its neighbours, the next.)
+    const names = last.names = cells.map(pinKey), old = was.names;
+    let first = before.findIndex((r) => r.bottom > edge), to = -1;
+    for (; first >= 0 && first < before.length; first++) { to = names.indexOf(old[first]); if (to >= 0 && (names[to - 1] === old[first - 1] || names[to + 1] === old[first + 1])) break; to = -1; }
     const cellEl = (c: Cell) => ('group' in c ? seriesCard(c.series, c.key, c.vols) : 'folder' in c ? folderCard(c.folder) : 'device' in c ? deviceCard() : card(c));
-    const more = () => { const end = Math.min(cells.length, at + BATCH); for (; at < end; at++) grid.appendChild(cellEl(cells[at])); if (at < cells.length) grid.appendChild(sentinel); else sentinel.remove(); };
+    const more = () => { const end = Math.min(cells.length, Math.max(at + BATCH, to < 0 ? before.length : to + BATCH)); for (; at < end; at++) grid.appendChild(last.cards[at] = cellEl(cells[at])); if (at < cells.length) grid.appendChild(sentinel); else sentinel.remove(); };
     const sentinel = h('div', { class: 'grid-more', 'aria-hidden': 'true' });
     gridMore?.disconnect();
     gridMore = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more(); }, { rootMargin: '150% 0px' });
     more();
     if (at < cells.length) gridMore.observe(sentinel);
     paintBusy();
+    if (to >= 0) body.scrollTop += last.cards[to].getBoundingClientRect().top - before[first].top; else if (before.length) body.scrollTop = top;
   }
   let gridMore: IntersectionObserver | null = null;
   // What the grid lists: a book, a series as one card, a folder, the device's shelf.
@@ -1276,27 +1238,10 @@ export function libraryView(): HTMLElement {
     renderGrid();
   }
 
-  // (Said once, at the end: a file that could not be added is named beside the ones that were — the «added» that
-  // followed at once took its error off the screen.)
-  function sayImported(ok: number, failed: string[]): void {
-    const added = ok ? t('imported', { n: countBooks(ok) }) : '';
-    if (failed.length) toast([added, ...failed.slice(0, 3), failed.length > 3 ? signed(failed.length - 3) : ''].filter(Boolean).join('\n'), 'error', 5000 + 2000 * Math.min(3, failed.length));
-    else if (ok) toast(added);
-  }
-  async function doImport(files: FileList | File[], folderId: string | null = activeFolder, unread: string[] = []) {
-    const adding = t('importing', { n: countBooks(files.length) });
-    toast(adding, 'info', 60000);
-    let ok = 0;
-    const target = folderId; const filed: Promise<unknown>[] = []; const failed = [...unread];
-    await importFiles(files, (book, file, err) => {
-      if (book) { ok++; if (target) filed.push(db.updateBook(book.id, (b) => { b.folderId = target; b.folderAt = stampAfter(b.folderAt); })); }
-      else failed.push(t('importFailed', { name: `\u2068${file.name}\u2069`, error: String((err as Error)?.message ?? err) }));
-    }, (said) => { if (said && files.length + unread.length > 1) failed.push(said); });
-    await Promise.all(filed);
-    // (Its own word only: an archive without pictures, or one cancelled, has said so itself — src/comic/prepare.ts. Among
-    // several files the closing word takes that off the screen, so it is said again there.)
-    hideToast(adding);
-    sayImported(ok, failed);
+  /** Files into the library, those it has left out, with one word at the end (src/relink.ts). */
+  async function doImport(files: FileList | File[], folder: string | null = activeFolder, unread: string[] = []) {
+    const list = Array.from(files);   // (A file field's or a drop's own list is emptied once its event is over.)
+    await (await import('../relink')).addFiles(list, { folder, unread });
     await refresh();
   }
 
@@ -1310,12 +1255,7 @@ export function libraryView(): HTMLElement {
   root.addEventListener('dragleave', () => { if (overlay && --dragDepth <= 0) { dragDepth = 0; overlay?.remove(); overlay = null; } });
   root.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; overlay?.remove(); overlay = null; if (bringsFiles(e) && e.dataTransfer?.files.length) void doImport(e.dataTransfer.files); });
 
-  // Files handed to the installed app (PWA file handling).
-  const lq = (window as unknown as { launchQueue?: { setConsumer(fn: (p: { files: FileSystemFileHandle[] }) => void): void } }).launchQueue;
-  lq?.setConsumer(async (params) => {
-    const files = await Promise.all(params.files.map((fh) => fh.getFile()));
-    if (files.length) { const added = await importFiles(files); await refresh(); if (added.length) navigate(`/read/${added.map((b) => b.id).join(',')}`); }
-  });
+  takeLaunchFiles();
 
   // Back from a book opened from the search across books: that search opens again, as it was.
   void refresh().then(async () => {
@@ -1323,8 +1263,10 @@ export function libraryView(): HTMLElement {
     try { if (!sessionStorage.getItem('kr.searchReturn')) return; } catch { return; }
     const { takeReturn } = await import('../booksearch');
     const back = takeReturn();
-    if (back && root.isConnected) void import('../ui/librarysearch').then((m) => m.librarySearchSheet(books, folders, activeFolder, back));
+    if (back && root.isConnected) { fromBook = !!back.from; searchInBooks(back); }
   });
+  // (Its books' text read for searching while the library stands still, well after the start.)
+  later.push(window.setTimeout(() => void import('../booksearch').then((m) => { if (!gone) offAhead = m.readAhead(() => books); }), 8000));
   // A computer's keys over the library: Ctrl+A all the books shown, Ctrl+F the search, Delete the chosen ones (asked
   // first), Enter open the one chosen, Escape let go.
   const onKeys = (e: KeyboardEvent) => {
@@ -1352,7 +1294,7 @@ export function libraryView(): HTMLElement {
   const me = { renderGrid: () => renderGrid(), refresh: () => refresh() }; shown = me;
   (root as HTMLElement & { dispose?: () => void }).dispose = () => {
     if (shown === me) shown = null;
-    gone = true; offPending?.(); offDownloads?.(); document.removeEventListener('keydown', onKeys); offSettings(); offBack(); clearTimeout(searchTimer); offBusy(); window.removeEventListener('kr:books', booksChanged); clearTimeout(booksTimer);
+    gone = true; offPending?.(); offDownloads?.(); offAhead?.(); const open = books.find((b) => location.hash.endsWith(`/${b.id}`)); if (open && queryWords.length && queryWords.every((w) => keyOf(open).includes(w))) leftWords = search.value; document.removeEventListener('keydown', onKeys); offSettings(); offBack(); clearTimeout(searchTimer); later.forEach((x) => clearTimeout(x)); gridMore?.disconnect(); offBusy(); window.removeEventListener('kr:books', booksChanged); clearTimeout(booksTimer);
     document.removeEventListener('kr:command', onCommand); window.removeEventListener('kr:library', onAsk);
     for (const ev of ['dragend', 'drop', 'pointerup', 'touchend', 'touchcancel'] as const) document.removeEventListener(ev, endDrag);
   };

@@ -81,11 +81,84 @@ export function unitsPerEm(s: Sfnt): number {
   return h && h.length >= 20 ? dvOf(h).getUint16(18) || 1000 : 1000;
 }
 
-/** Vertical metrics: hhea ascender / descender (font units). */
-export function verticalMetrics(s: Sfnt): { asc: number; desc: number } | null {
-  const h = s.tables.get('hhea');
+/** How wide the font's space is, as a part of its em. */
+export function blankAdvance(bytes: Uint8Array): number | undefined {
+  const s = readSfnt(bytes), g = s && cmapGlyphs(s).get(0x20), h = s?.tables.get('hhea'), m = s?.tables.get('hmtx'); if (!s || !g || !h || !m) return undefined;
+  const n = dvOf(h).getUint16(34); return n && m.length >= 4 * n ? dvOf(m).getUint16(4 * Math.min(g, n - 1)) / unitsPerEm(s) || undefined : undefined;
+}
+
+/** The font drawn `k` times as large at every size: only its em is written anew. */
+export function emScaled(bytes: Uint8Array, k: number): Uint8Array | null {
+  const s = readSfnt(bytes), h = s?.tables.get('head')?.slice(), em = s && h ? Math.round(unitsPerEm(s) / k) : 0; if (!s || s.cff || !h || em < 16 || em > 16384) return null;
+  dvOf(h).setUint16(18, em); s.tables.set('head', h); return writeSfnt(s.tables);
+}
+
+/** Vertical metrics (font units): hhea ascender, descender and line gap, and the ascent and descent Word sets lines by: the Windows ones,
+ *  or the typographic ones where the font asks for those (a font rebuilt from it has them as its Windows ones). */
+export type VMetrics = { asc: number; desc: number; gap?: number; win?: [number, number] };
+export function verticalMetrics(s: Sfnt): VMetrics | null {
+  const h = s.tables.get('hhea'), o = s.tables.get('OS/2'), em = unitsPerEm(s);
   if (!h || h.length < 8) return null;
-  return { asc: dvOf(h).getInt16(4), desc: dvOf(h).getInt16(6) };
+  const l = o && o.length >= 78 && !madeUp(o) ? wordLine(s) : null, win: [number, number] | undefined = l ? [l.up, l.down] : undefined;
+  // (With the room its lines have over them: a font rebuilt from it has lines as tall as its own.)
+  if (l && win && win[0] > em * 0.4 && win[0] + win[1] < em * 3) return { asc: l.up, desc: -l.down, gap: l.gap, win };
+  return { asc: dvOf(h).getInt16(4), desc: dvOf(h).getInt16(6), ...(h.length >= 10 ? { gap: dvOf(h).getInt16(8) } : {}) };
+}
+// (Word's PDFs carry a font with its Windows table. Another program's come without — LibreOffice's, Chrome's — and pdf.js makes
+// one, signed «*21*», its Windows heights how far the glyphs reach, which says nothing of the font's lines.)
+const madeUp = (os2: Uint8Array): boolean => String.fromCharCode(...os2.subarray(58, 62)) === '*21*';
+/** A font's "single" line as Word sets it (font units): how far it rises and falls — by its Windows table, or by its typographic
+ *  heights where it asks for those (USE_TYPO_METRICS), or by its hhea ones where it came without a Windows table — and the room
+ *  over that which the font's own gap leaves. */
+export function wordLine(s: Sfnt): { em: number; up: number; down: number; gap: number } | null {
+  const h = s.tables.get('hhea'), o = s.tables.get('OS/2'), em = unitsPerEm(s); if (!h || h.length < 10) return null;
+  const up = dvOf(h).getInt16(4), down = -dvOf(h).getInt16(6), gap = Math.max(0, dvOf(h).getInt16(8));
+  if (o && o.length >= 78 && !madeUp(o)) {
+    const d = dvOf(o), a = d.getInt16(68), b = -d.getInt16(70), wa = d.getUint16(74), wb = d.getUint16(76);
+    if (d.getUint16(62) & 128 && a + b > 0) return { em, up: a, down: b, gap: Math.max(0, d.getInt16(72)) };
+    if (wa + wb > 0) return { em, up: wa, down: wb, gap: Math.max(0, up + down + gap - wa - wb) };
+  }
+  return up + down > 0 ? { em, up, down, gap } : null;
+}
+/** pdf.js's copy of a font (`made`) with the font's own Windows table again, where it had to make one: it refuses a table whose flags are of a later version than
+ *  its number, and how tall the font's lines are goes with it. */
+export function ownTable(made: Uint8Array, own: Uint8Array): Uint8Array {
+  const a = readSfnt(made), o = a?.tables.get('OS/2'), q = o && madeUp(o) ? readSfnt(own)?.tables.get('OS/2') : undefined;
+  if (!a || !q || q.length < 78 || madeUp(q)) return made; a.tables.set('OS/2', q.slice()); return writeSfnt(a.tables, a.cff ? 0x4f54544f : undefined);
+}
+/** What a font's Windows table says it holds, by its characters: the bits of its Unicode ranges, and of its code pages — Word takes a font for East Asian words
+ *  only where a code page of theirs is among them. */
+export function holds(chars: Iterable<number>): { ranges: number[]; pages: number } {
+  const ranges = [0, 0, 0, 0]; let pages = 0; const seen = new Set<unknown>();
+  for (const c of chars) for (const x of SCRIPTS) if (!seen.has(x) && c >= x[0] && c <= x[1]) { seen.add(x); for (const b of x[2]) ranges[b >> 5] = (ranges[b >> 5] | (1 << (b & 31))) >>> 0; for (const b of x[3]) pages = (pages | (1 << b)) >>> 0; }
+  return { ranges, pages };
+}
+const SCRIPTS: [number, number, number[], number[]][] = [[0x20, 0x7e, [0], [0]], [0x100, 0x17f, [2], [1]], [0x370, 0x3ff, [7], [3]], [0x400, 0x4ff, [9], [2]], [0x590, 0x5ff, [11], [5]], [0x600, 0x6ff, [13], [6]],
+  [0x3000, 0x303f, [48], []], [0x3041, 0x309f, [49], [17]], [0x30a0, 0x30ff, [50], [17]], [0x4e00, 0x9fff, [59], [17, 18, 20]], [0xac00, 0xd7a3, [56], [19]]];
+/** The font's line heights told alike in all its tables, as `wordLine` reads them: Word goes by one, other programs by another. */
+export function evenLines(s: Sfnt): void {
+  const l = wordLine(s), h = s.tables.get('hhea')?.slice(), o = s.tables.get('OS/2')?.slice(); if (!l || !h) return;
+  const a = dvOf(h); a.setInt16(4, l.up); a.setInt16(6, -l.down); a.setInt16(8, l.gap); s.tables.set('hhea', h);
+  if (o && o.length >= 78 && !(dvOf(o).getUint16(62) & 128)) { const d = dvOf(o); d.setUint16(74, Math.max(0, l.up)); d.setUint16(76, Math.max(0, l.down)); s.tables.set('OS/2', o); }
+}
+/** The heights of a font whose own tables do not tell them, put right by what the PDF says of it (`asc`, `desc`: ems). Qt's PDFs give every font an
+ *  em of 2048 units and leave its heights in its own 1000; and a font that came without a line of its own has how far its largest glyphs reach. */
+export function toldLines(bytes: Uint8Array, asc: number, desc: number): Uint8Array {
+  desc = -Math.abs(desc); if (!(asc - desc > 0.8 && asc - desc < 2.2)) return bytes;
+  const s = readSfnt(bytes), h = s?.tables.get('hhea')?.slice(), o = s?.tables.get('OS/2')?.slice(); if (!s || !h || h.length < 10) return bytes;
+  const v = dvOf(h), em = unitsPerEm(s), k = em / 1000, l = wordLine(s), own = l ? (l.up + l.down) / em : 0, told = o && o.length >= 78 && !madeUp(o);
+  if (k > 1.1 && Math.abs((v.getInt16(4) / em) * k - asc) < 0.01 && Math.abs((v.getInt16(6) / em) * k - desc) < 0.01) {
+    for (const at of [4, 6, 8]) v.setInt16(at, Math.round(v.getInt16(at) * k));
+    if (told) { const d = dvOf(o); for (const at of [68, 70, 72]) d.setInt16(at, Math.round(d.getInt16(at) * k)); for (const at of [74, 76]) d.setUint16(at, Math.round(d.getUint16(at) * k)); s.tables.set('OS/2', o); }
+  } else if (!told && (own > 2.2 || own < 0.8)) { v.setInt16(4, Math.round(asc * em)); v.setInt16(6, Math.round(desc * em)); v.setInt16(8, 0); } else return bytes;
+  s.tables.set('hhea', h); return writeSfnt(s.tables, s.cff ? 0x4f54544f : undefined);
+}
+/** Where the font says its underline stands (its middle, from the baseline up) and how thick it is, in ems. */
+export function underlineOf(bytes: Uint8Array): [number, number] | null {
+  try {
+    const s = readSfnt(bytes), t = s?.tables.get('post'), em = s ? unitsPerEm(s) : 0;
+    return t && t.length >= 12 && em > 0 ? [dvOf(t).getInt16(8) / em, Math.max(0, dvOf(t).getInt16(10) / em)] : null;
+  } catch { return null; }
 }
 
 function advances(s: Sfnt): (gid: number) => number {
@@ -367,7 +440,7 @@ export function glyphReader(s: Sfnt): { outline: (gid: number) => Outline; upem:
 /* Writing a TrueType font                                             */
 /* ------------------------------------------------------------------ */
 
-export type FontMeta = { family: string; bold?: boolean; italic?: boolean; upem: number; asc?: number; desc?: number };
+export type FontMeta = { family: string; bold?: boolean; italic?: boolean; upem: number; asc?: number; desc?: number; gap?: number };
 
 function encodeGlyph(cs: Pt[][]): { bytes: Uint8Array; box: [number, number, number, number]; pts: number } {
   const pts = cs.flat();
@@ -407,7 +480,8 @@ function nameTable(family: string, sub: string): Uint8Array {
 /**
  * A font as it is, its names all made `family` (Windows', and the Mac's that some systems read first): a font
  * whose Mac and Windows names differ ("Adwaa Elsalaf" and "louts shamy") is otherwise found under the one the
- * document does not ask for, and its text falls back to another font. Null when it cannot be read.
+ * document does not ask for, and its text falls back to another font. Its lines are as tall in every program (evenLines).
+ * Null when it cannot be read.
  */
 export function renamedFont(bytes: Uint8Array, family: string, sub = 'Regular'): Uint8Array | null {
   const sf = readSfnt(bytes); if (!sf || sf.cff) return null;
@@ -423,6 +497,7 @@ export function renamedFont(bytes: Uint8Array, family: string, sub = 'Regular'):
     for (const x of all) { u16(x.pid); u16(x.eid); u16(x.lang); u16(x.id); u16(x.b.length); u16(data.length); pushAll(data, x.b); }
     sf.tables.set('name', new Uint8Array([...head, ...data]));
   } else sf.tables.set('name', win);
+  evenLines(sf);
   sf.tables.delete('DSIG'); // (a signature over the old tables no longer holds)
   return writeSfnt(sf.tables);
 }
@@ -444,7 +519,7 @@ export function writeTrueType(meta: FontMeta, glyphs: Outline[], extra: Map<stri
   h.setUint16(44, (meta.bold ? 1 : 0) | (meta.italic ? 2 : 0)); h.setUint16(46, 8); h.setInt16(48, 2); h.setInt16(50, 1);
   const asc = Math.round(meta.asc ?? Math.max(box[3], meta.upem * 0.8)), desc = Math.round(meta.desc ?? Math.min(box[1], -meta.upem * 0.2));
   const hhea = new Uint8Array(36); const hh = dvOf(hhea);
-  hh.setUint32(0, 0x00010000); hh.setInt16(4, asc); hh.setInt16(6, desc); hh.setInt16(8, 0);
+  hh.setUint32(0, 0x00010000); hh.setInt16(4, asc); hh.setInt16(6, desc); hh.setInt16(8, Math.max(0, Math.round(meta.gap ?? 0)));
   hh.setUint16(10, Math.max(0, ...glyphs.map((g) => Math.round(g.adv)))); hh.setInt16(12, box[0]); hh.setInt16(14, 0); hh.setInt16(16, box[2]);
   hh.setInt16(18, 1); hh.setUint16(34, n);
   const maxp = new Uint8Array(32); const mp = dvOf(maxp);

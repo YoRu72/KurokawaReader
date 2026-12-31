@@ -1,7 +1,7 @@
 // node tests/pdfpassword.cjs: a password-protected PDF asks for its password in the app's own dialog
 // (src/ui/dom.ts askPassword, src/formats/pdf.ts openDoc, src/pdfkeys.ts openPdfjs), not with window.prompt — which
 // the desktop app (Electron) does not have: there it throws, as it is made to here. A wrong password asks again
-// (saying it was wrong); the right one opens the file; Cancel or Escape closes the dialog cleanly (the file chosen is
+// (saying it was wrong); the right one opens the file; a file that is not opened says why on its page; Cancel or Escape closes the dialog cleanly (the file chosen is
 // still added under its name, as it was before, and asks again when opened; no error is left on the page). The password is not written to the page's storage, the book's record or the console.
 // The PDFs are made here with pdf-lib and encrypted (AES-256) with the app's own src/pdfcrypt.ts: no fixtures.
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
@@ -28,11 +28,15 @@ async function makeProtected(file, title, text) {
 
 const allBooks = (p) => p.evaluate(() => new Promise((res) => { const r = indexedDB.open('kurokawa-reader'); r.onsuccess = () => { const q = r.result.transaction('books').objectStore('books').getAll(); q.onsuccess = () => res(q.result); }; }));
 const dialog = (p) => p.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].find((x) => x.querySelector('input[type=password]') && x.isConnected && x.getClientRects().length > 0); return s ? { hint: s.querySelector('.hint')?.textContent ?? '', wrong: !!s.querySelector('.hint.error'), title: s.querySelector('.sheet-head h3')?.textContent ?? '' } : null; });
+/** Any sheet the import shows first, but the password's: passed. */
+const passSheet = (p) => p.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(); if (s && !s.querySelector('input[type=password]')) s.querySelector('.sheet-actions button, button.btn')?.click(); });
+/** What the page of a book that is not open says, and whether it still turns as if it were to open. */
+const page = (p) => p.evaluate(() => { const e = document.querySelector('#kr-loading'); return { words: e?.textContent ?? '', turning: !!e?.querySelector('.spinner') }; });
 /** The password dialog, once it is up (any other sheet the import shows first — where to put the book — passed). */
 async function waitDialog(p, ms = 15000) {
   for (let i = 0; i < ms / 200; i++) {
     const d = await dialog(p); if (d) return d;
-    await p.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(); if (s && !s.querySelector('input[type=password]')) s.querySelector('.sheet-actions button, button.btn')?.click(); });
+    await passSheet(p);
     await p.waitForTimeout(200);
   }
   return null;
@@ -41,6 +45,7 @@ async function waitDialog(p, ms = 15000) {
 (async () => {
   const one = path.join(TMP, 'secret.pdf'); await makeProtected(one, 'Secret Paper', 'Behind a password.');
   const two = path.join(TMP, 'other.pdf'); await makeProtected(two, 'Other Paper', 'Another one, never opened.');
+  const cut = path.join(TMP, 'cut.pdf'); { const doc = await require(path.resolve(__dirname, '../node_modules/pdf-lib')).PDFDocument.create(); for (let i = 0; i < 12; i++) doc.addPage([400, 500]); const whole = Buffer.from(await doc.save()); fs.writeFileSync(cut, whole.subarray(0, Math.floor(whole.length * 0.4))); }
 
   await new Promise((r) => server.listen(0, r)); const port = server.address().port;
   const br = await chromium.launch(); const errors = []; const logs = [];
@@ -96,9 +101,18 @@ async function waitDialog(p, ms = 15000) {
           await p.keyboard.press('Escape'); await p.waitForTimeout(1500);
           ok(`${lang}: Escape closes the dialog, and nothing is left over it`, !(await dialog(p)) && !(await p.$('.sheet-scrim')));
           ok(`${lang}: … no page drawn from it`, !(await p.$('.pdf-page canvas')));
+          const said = await page(p); ok(`${lang}: … and the page says that it is not open, no «Loading…» left on it`, said.words.length > 8 && !said.turning, said);
         }
         await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.library-view');
       }
+    }
+    // One cut short, nothing of it to be read: the page says so, and goes on saying it (a word of it passed by, and «Loading…» stood there for good).
+    await p.setInputFiles('.library-view input[type=file]', [cut]); let bad = null; for (let i = 0; i < 40 && !bad; i++) { bad = (await allBooks(p)).find((b) => b.fileName === 'cut.pdf') ?? null; if (!bad) { await passSheet(p); await p.waitForTimeout(250); } }
+    ok(`${lang}: a PDF cut short is taken in`, !!bad);
+    if (bad) {
+      await p.evaluate((id) => { location.hash = `#/read/${id}`; }, bad.id); await p.waitForSelector('#kr-loading [role=alert]', { timeout: 15000 }).catch(() => null); await p.waitForTimeout(7000);
+      const said = await page(p); ok(`${lang}: … and its page says that it is damaged, for as long as it is open`, (lang === 'en' ? /damaged/ : /تالف/).test(said.words) && !said.turning, said);
+      await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.library-view');
     }
     // Converting a protected file (src/ui/convert.ts) asks in the same dialog — it called window.prompt, which threw
     // in the desktop app and left the conversion stuck.

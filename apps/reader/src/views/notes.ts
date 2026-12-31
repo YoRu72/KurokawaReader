@@ -2,7 +2,7 @@
 // with a note and every PDF pin, grouped by book; tap to open the book there.
 import { h, icon, iconButton, toast } from '../ui/dom';
 import { fits } from '../platform';
-import { buildIndex, filterIndex, marked, matchStart, otherTitleHits, foldKey, type BookEntries } from '../notessearch';
+import { buildIndex, filterIndex, marked, matchStart, otherTitleHits, wordsOf, type BookEntries, type Group } from '../notessearch';
 import { t, formatDate, localDigits, countItems, iso } from '../i18n';
 import { db, stampAfter, type Book } from '../db';
 import { listBooks, coverUrl } from '../library';
@@ -18,11 +18,11 @@ export function notesView(): HTMLElement {
   const root = h('div', { class: 'view notes-view' },
     h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/')), h('div', { class: 'title' }, t('allNotes'))),
     body);
-  let filter: 'all' | 'bookmarks' | 'notes' = 'all';
+  let filter: Group = 'all';
   // (Each book's entries start folded under it — the page a list of books; the ones opened stay open. With a search,
   // the books holding a match are open, as far as 150 entries go: the rest are one tap away.)
   const open = new Set<string>(); const shut = new Set<string>();
-  let query = ''; let qf = ''; let timer = 0;
+  let query = ''; let words: string[] = []; let timer = 0;
   let data: BookEntries[] = [];
   /** Many entries (over 300 in all): a section makes its rows only when it is open — five thousand notes are not five thousand rows. */
   let lazy = false;
@@ -32,7 +32,7 @@ export function notesView(): HTMLElement {
   const search = h('input', { type: 'text', inputmode: 'search', enterkeyhint: 'search', autocomplete: 'off', class: 'ns-search', placeholder: t('notesSearch'), 'aria-label': t('notesSearch'),
     oninput: () => { clearBtn.hidden = !search.value; window.clearTimeout(timer); timer = window.setTimeout(typed, 110); },
     onkeydown: (e: KeyboardEvent) => { if (e.key === 'Escape' && search.value) { e.preventDefault(); e.stopPropagation(); search.value = ''; typed(); } } }) as HTMLInputElement;
-  const typed = () => { clearBtn.hidden = !search.value; query = search.value.trim(); qf = query ? foldKey(query, true) : ''; draw(); };
+  const typed = () => { clearBtn.hidden = !search.value; query = search.value.trim(); words = wordsOf(query); draw(); };
   const list = h('div');
   body.append(h('div', { class: 'ns-box' }, search, clearBtn), chips, list);
   // (On a computer «/» or Ctrl+F goes to the search, as in the glossary.)
@@ -55,7 +55,7 @@ export function notesView(): HTMLElement {
   }
   /** The page drawn from what was read: the filter chip, the search. */
   function draw() {
-    chips.replaceChildren(...([['all', t('allBooks')], ['bookmarks', t('bookmarks')], ['notes', t('notes')]] as [typeof filter, string][]).map(([id, label]) =>
+    chips.replaceChildren(...([['all', t('allBooks')], ['bookmarks', t('bookmarks')], ['notes', t('notes')], ['marks', t('highlights')]] as [typeof filter, string][]).map(([id, label]) =>
       h('button', { type: 'button', class: 'chip' + (filter === id ? ' on' : ''), onclick: () => { filter = id; draw(); } }, h('span', null, label))));
     list.replaceChildren();
     if (!data.length) { list.append(h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('bookmark')), h('h2', null, t('allNotes')), h('p', null, t('noNotesAnywhere')))); return; }
@@ -63,8 +63,8 @@ export function notesView(): HTMLElement {
     let budget = 150; let shown = 0;
     for (const b of data) {
       const ids = vis.get(b.book.id); if (!ids) continue;
-      const autoOpen = !!qf && budget > 0 && !shut.has(b.book.id); if (autoOpen) budget -= ids.size;
-      list.append(bookSection(b.book, ids, qf ? autoOpen : open.has(b.book.id))); shown++;
+      const autoOpen = !!words.length && budget > 0 && !shut.has(b.book.id); if (autoOpen) budget -= ids.size;
+      list.append(bookSection(b.book, ids, words.length ? autoOpen : open.has(b.book.id))); shown++;
     }
     if (!shown) list.append(h('div', { class: 'empty ns-empty' }, h('div', { class: 'glyph' }, icon('search')), h('h2', null, query ? t('notesNoMatch', { q: query }) : t('allNotes')), h('p', null, query ? t('notesNoMatchHint') : t('noNotesAnywhere'))));
   }
@@ -72,13 +72,13 @@ export function notesView(): HTMLElement {
   function bookSection(book: Book, vis: Set<string>, isOpen: boolean): HTMLElement {
     const cover = h('div', { class: 'cover' });
     const url = coverUrl(book);
-    if (url) cover.appendChild(h('img', { src: url, alt: '' }));
+    if (url) cover.appendChild(h('img', { loading: 'lazy', src: url, alt: '' }));
     const items = h('ul', { class: 'plain-list' });
     const go = (kind: 'bm' | 'hl' | 'pin', id: string) => { setJump({ bookId: book.id, kind, id }); navigate(`/read/${book.id}`); };
-    const mk = (s: string) => marked(s, qf, mark);
+    const mk = (s: string) => marked(s, words, mark);
     // (Each entry as a function: a library with many notes makes the rows of a section only when it is open.)
     const makers: (() => HTMLElement)[] = [];
-    if (filter !== 'notes') for (const bm of [...book.bookmarks].sort((a, b) => b.createdAt - a.createdAt)) {
+    if (filter === 'all' || filter === 'bookmarks') for (const bm of [...book.bookmarks].sort((a, b) => b.createdAt - a.createdAt)) {
       if (!vis.has(bm.id)) continue;
       makers.push(() => h('li', null,
         h('button', { type: 'button', style: { flex: '1', flexDirection: 'column', alignItems: 'stretch', gap: '2px' }, onclick: () => go('bm', bm.id) },
@@ -91,7 +91,7 @@ export function notesView(): HTMLElement {
         if (!vis.has(hl.id)) return;
         makers.push(() => h('li', null,
           h('button', { type: 'button', style: { flex: '1', flexDirection: 'column', alignItems: 'stretch', gap: '4px' }, onclick: () => go('hl', hl.id) },
-            h('span', { style: { display: 'flex', gap: '8px', alignItems: 'baseline' } }, h('sup', { class: 'kr-note-badge static' }, localDigits(i + 1)), h('span', { class: 'meta', dir: 'auto' }, ...mk(hl.text.length > 120 && !qf ? hl.text.slice(0, 120) + '…' : around(hl.text)))),
+            h('span', { style: { display: 'flex', gap: '8px', alignItems: 'baseline' } }, h('sup', { class: 'kr-note-badge static' }, localDigits(i + 1)), h('span', { class: 'meta', dir: 'auto' }, ...mk(hl.text.length > 120 && !words.length ? hl.text.slice(0, 120) + '…' : around(hl.text)))),
             h('span', { dir: 'auto' }, ...mk(hl.note!))),
           iconButton('copy', t('copy'), () => void copyText(markLines(hl).join('\n').trim())),
           h('button', { type: 'button', class: 'del', 'aria-label': t('delete'), onclick: async () => { const was = hl.note; await db.updateBook(book.id, (b) => { const x = b.highlights.find((y) => y.id === hl.id); if (x) { x.note = undefined; x.noteAt = stampAfter(x.noteAt); } }); scheduleSync(); void render(); if (was) offerNoteBack(t('noteDeleted'), book.id, 'highlights', hl.id, was, again, alive); } }, icon('trash'))));
@@ -100,12 +100,12 @@ export function notesView(): HTMLElement {
         if (!vis.has(hl.id)) return;
         makers.push(() => h('li', null,
           h('button', { type: 'button', style: { flex: '1', flexDirection: 'column', alignItems: 'stretch', gap: '4px' }, onclick: () => go('hl', hl.id) },
-            h('span', { style: { display: 'flex', gap: '8px', alignItems: 'baseline' } }, h('sup', { class: 'kr-note-badge static' }, localDigits(i + 1)), h('span', { class: 'meta', dir: 'auto' }, ...mk(hl.text.length > 120 && !qf ? hl.text.slice(0, 120) + '…' : around(hl.text)))),
+            h('span', { style: { display: 'flex', gap: '8px', alignItems: 'baseline' } }, h('sup', { class: 'kr-note-badge static' }, localDigits(i + 1)), h('span', { class: 'meta', dir: 'auto' }, ...mk(hl.text.length > 120 && !words.length ? hl.text.slice(0, 120) + '…' : around(hl.text)))),
             h('span', { dir: 'auto' }, ...mk(hl.note!))),
           iconButton('copy', t('copy'), () => void copyText(pdfMarkLines(book, hl).join('\n').trim())),
           h('button', { type: 'button', class: 'del', 'aria-label': t('delete'), onclick: async () => { const was = hl.note; await db.updateBook(book.id, (b) => { const x = (b.pdfHighlights ?? []).find((y) => y.id === hl.id); if (x) { x.note = undefined; x.noteAt = stampAfter(x.noteAt); } }); scheduleSync(); void render(); if (was) offerNoteBack(t('noteDeleted'), book.id, 'pdfHighlights', hl.id, was, again, alive); } }, icon('trash'))));
       });
-      (book.pins ?? []).sort((a, b) => a.createdAt - b.createdAt).forEach((pin, i) => {
+      if (filter !== 'marks') [...(book.pins ?? [])].sort((a, b) => a.createdAt - b.createdAt).forEach((pin, i) => {
         if (!vis.has(pin.id)) return;
         makers.push(() => h('li', null,
           h('button', { type: 'button', style: { flex: '1', flexDirection: 'column', alignItems: 'stretch', gap: '4px' }, onclick: () => go('pin', pin.id) },
@@ -115,10 +115,19 @@ export function notesView(): HTMLElement {
           h('button', { type: 'button', class: 'del', 'aria-label': t('delete'), onclick: async () => { void markDeleted(pin.id); await db.updateBook(book.id, (b) => { b.pins = (b.pins ?? []).filter((x) => x.id !== pin.id); }); void render(); offerPutBack(t('pageNoteDeleted'), book.id, 'pins', pin, again, alive); } }, icon('trash'))));
       });
     }
+    // (The highlights with no note, after the noted ones and not numbered with them. Removed in the book, where they are.)
+    const bare = (hl: { id: string; text: string; createdAt: number }, lines: () => string[]) => vis.has(hl.id) && makers.push(() => h('li', { class: 'ns-bare' },
+      h('button', { type: 'button', style: { flex: '1' }, onclick: () => go('hl', hl.id) }, icon('highlight'), h('span', { dir: 'auto' }, ...mk(around(hl.text)))),
+      iconButton('copy', t('copy'), () => void copyText(lines().join('\n').trim()))));
+    const byDate = (a: { createdAt: number }, b: { createdAt: number }) => a.createdAt - b.createdAt;
+    if (filter !== 'bookmarks') {
+      book.highlights.filter((x) => !x.note).sort(byDate).forEach((hl) => bare(hl, () => markLines(hl)));
+      (book.pdfHighlights ?? []).filter((x) => !x.note).sort(byDate).forEach((hl) => bare(hl, () => pdfMarkLines(book, hl)));
+    }
     /** A long highlighted text shortened around the match, so the match is in view. */
     function around(text: string): string {
       if (text.length <= 120) return text;
-      const i = Math.max(0, matchStart(text, qf)); const from = Math.max(0, Math.min(i - 40, text.length - 120));
+      const i = Math.max(0, matchStart(text, words)); const from = Math.max(0, Math.min(i - 40, text.length - 120));
       return (from > 0 ? '…' : '') + text.slice(from, from + 120) + (from + 120 < text.length ? '…' : '');
     }
     if (!makers.length) return h('div');
@@ -128,10 +137,10 @@ export function notesView(): HTMLElement {
     if (isOpen || !lazy) fill();
     const head = h('button', { type: 'button', class: 'notes-head', 'aria-expanded': String(isOpen), onclick: () => {
       const now = section.classList.contains('folded');
-      if (qf) { if (now) shut.delete(book.id); else shut.add(book.id); } else if (now) open.add(book.id); else open.delete(book.id);
+      if (words.length) { if (now) shut.delete(book.id); else shut.add(book.id); } else if (now) open.add(book.id); else open.delete(book.id);
       if (now) fill();
       section.classList.toggle('folded', !now); head.setAttribute('aria-expanded', String(now));
-    } }, cover, h('div', { class: 'grow' }, h('div', { class: 'bt', dir: 'auto' }, ...mk(book.title)), ...otherTitleHits(book, qf).map((x) => h('div', { class: 'sub ns-also', dir: 'auto' }, ...marked(t('alsoTitle', { x }), qf, mark))), h('div', { class: 'sub' }, [book.author && iso(book.author), countItems(n)].filter(Boolean).join(' · '))), icon('chevronDown'));
+    } }, cover, h('div', { class: 'grow' }, h('div', { class: 'bt', dir: 'auto' }, ...mk(book.title)), ...otherTitleHits(book, words).map((x) => h('div', { class: 'sub ns-also', dir: 'auto' }, ...marked(t('alsoTitle', { x }), words, mark))), h('div', { class: 'sub' }, [book.author && iso(book.author), countItems(n)].filter(Boolean).join(' · '))), icon('chevronDown'));
     section.append(h('div', { class: 'notes-head-row' }, head, iconButton('library', t('continueReading'), () => navigate(`/read/${book.id}`)), iconButton('copy', t('copyAllNotes'), () => void copyText(listedNotesMarkdown(book, filter)))), items);
     return section;
   }

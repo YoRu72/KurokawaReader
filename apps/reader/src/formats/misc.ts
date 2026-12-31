@@ -193,7 +193,7 @@ export const cbzHandler: FlowHandler = {
       const src = await openPages(file, 'cbz', fileName, undefined, oddZip);
       const cover = src.pages[0] ? await src.pages[0].blob() : undefined;
       const pageCount = src.pages.length; src.dispose();
-      if (pageCount) return { title: titleFromFileName(fileName), cover, pageCount };
+      if (pageCount) { const { comicInfo } = await import('../comic/comicinfo'); return { title: titleFromFileName(fileName), cover, pageCount, ...await comicInfo(file) }; }
     } catch { /* below */ }
     try {
       const zip = await JSZip.loadAsync(file);

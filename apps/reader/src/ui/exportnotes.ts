@@ -10,13 +10,14 @@ export const pdfMarkLines = (book: Book, hl: Mark & { page: number }): string[] 
 export const bookmarkLine = (bm: { label: string; excerpt?: string }): string => `- **${bm.label}**${bm.excerpt ? ` — ${bm.excerpt}` : ''}`;
 export const pinLines = (book: Book, pin: { page: number; note: string }): string[] => [`- **${t('pageOf', { n: pin.page, total: book.pageCount ?? pin.page })}** — ${pin.note}`, ''];
 /** The entries the notes list shows for a book (its filter), in the order it lists them, as Markdown — for the clipboard. */
-export function listedNotesMarkdown(book: Book, filter: 'all' | 'bookmarks' | 'notes'): string {
+export function listedNotesMarkdown(book: Book, filter: 'all' | 'bookmarks' | 'notes' | 'marks'): string {
   const out: string[] = [`# ${book.title}`, ''];
-  if (filter !== 'notes') for (const bm of [...book.bookmarks].sort((a, b) => b.createdAt - a.createdAt)) out.push(bookmarkLine(bm), '');
+  const noted = (x: { note?: string }) => !!x.note || filter === 'marks';
+  if (filter === 'all' || filter === 'bookmarks') for (const bm of [...book.bookmarks].sort((a, b) => b.createdAt - a.createdAt)) out.push(bookmarkLine(bm), '');
   if (filter !== 'bookmarks') {
-    for (const hl of book.highlights.filter((x) => x.note).sort((a, b) => a.createdAt - b.createdAt)) out.push(...markLines(hl));
-    for (const hl of (book.pdfHighlights ?? []).filter((x) => x.note).sort((a, b) => a.createdAt - b.createdAt)) out.push(...pdfMarkLines(book, hl));
-    for (const pin of [...(book.pins ?? [])].sort((a, b) => a.createdAt - b.createdAt)) out.push(...pinLines(book, pin));
+    for (const hl of book.highlights.filter(noted).sort((a, b) => a.createdAt - b.createdAt)) out.push(...markLines(hl));
+    for (const hl of (book.pdfHighlights ?? []).filter(noted).sort((a, b) => a.createdAt - b.createdAt)) out.push(...pdfMarkLines(book, hl));
+    if (filter !== 'marks') for (const pin of [...(book.pins ?? [])].sort((a, b) => a.createdAt - b.createdAt)) out.push(...pinLines(book, pin));
   }
   return out.join('\n').trim() + '\n';
 }

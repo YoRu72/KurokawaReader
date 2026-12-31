@@ -11,15 +11,17 @@ import { t, countMinutes, localDigits, dateLocale, formatBytes, formatPercent } 
 import { keepAwake } from '../native';
 import { fits, only, onPhone } from '../platform';
 import { AI_VOICES, aiReady } from '../ai';
-import { getSettings, updateSettings, resetSetting, CLASSIC, setBgImage, loadBgImage, activeBookId, bookScoped, setBookScoped, type VisualSettings, type Theme, type Texture, type LatinFont, type ArabicFont, type CjkFont, type TapAction, DEFAULT_TAP_ZONES } from '../settings';
-import { fontsSync, wearFont, type FontScript } from '../fonts';
+import { getSettings, updateSettings, resetSetting, CLASSIC, setBgImage, loadBgImage, activeBookId, bookScoped, setBookScoped, type VisualSettings, type Theme, type Texture, type TapAction, DEFAULT_TAP_ZONES } from '../settings';
+import { fontsSync, wearFont, type CustomFont, type FontScript } from '../fonts';
 import { lackCount, onOpenBook } from '../fontfind/open';
-import { extrasSync, isKept, isFetching, extraFamily, fetchExtra, removeExtra, refreshExtras, type ExtraFont } from '../fontextras';
+import { extrasSync, isKept, isFetching, extraFamily, fetchExtra, removeExtra, refreshExtras, standIn } from '../fontextras';
+import BUILTIN from '../../../../repo/reader/fonts.json';
 import { placedItemsEditor } from './placeditems';
 import { buttonsField } from './buttonsheet';
 import { dictPanel } from './readingdict';
 import { historyButtons, arrowFor, arrowAct, resetAllOptions, offerOptionsUndo, stepCount, onHistory, scopeOrigin } from './optionsundo';
 import { barItems, barText, BAR_ITEM_LABEL, type BarItem, type BarValues } from './readbar';
+standIn(BUILTIN);
 /** The reading bar's items as the editor shows them, each with an example. */
 const BAR_SAMPLE: BarValues = { chapter: '', title: '', page: 12, pages: 34, chapterPct: 35, bookPage: 120, bookPages: 410, bookPct: 29, minsChapter: 9, minsBook: 135 };
 
@@ -171,29 +173,11 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
 
   /* ----- Type ----- */
   grid.append(head('type', t('typeSection')), findFonts());
-  // (A font of the reader's own in the list of the script it was made for, and in another where it was chosen: src/fontfind.)
-  // (The one in force and the newest few: each name here is drawn in its font, and a folder taken over brings hundreds —
-  // all of them are in the font sheet.)
-  const FEW = 12; let more = false;
-  const mine = (script: FontScript, now: string) => {
-    const l = fontsSync().filter((f) => !f.damaged && (f.script === script || now === `custom:${f.id}`)); if (l.length <= FEW) return l; more = true;
-    const few = new Set([...l].sort((a, b) => Number(now === `custom:${b.id}`) - Number(now === `custom:${a.id}`) || (b.at ?? 0) - (a.at ?? 0)).slice(0, FEW)); return l.filter((f) => few.has(f));
-  };
-  const customLatin = mine('latin', s.latinFont).map((f): [LatinFont, string] => [`custom:${f.id}`, f.name]);
-  const customArabic = mine('arabic', s.arabicFont).map((f): [ArabicFont, string] => [`custom:${f.id}`, f.name]);
-  const sys = s.systemFonts.map((f): [string, string] => [`system:${f}`, f]);
-  const latin: [LatinFont, string][] = [['merriweather', 'Merriweather'], ['termes', 'TeX Gyre Termes'], ['literata', 'Literata'], ['lora', 'Lora'], ['garamond', 'EB Garamond'], ['crimson', 'Crimson Pro'], ['sourceserif', 'Source Serif'], ['gelasio', 'Gelasio'], ['vollkorn', 'Vollkorn'], ['bitter', 'Bitter'], ['atkinson', 'Atkinson'], ['inter', 'Inter'], ['classic', t('fontClassic')], ['serif', t('fontSystemSerif')], ['sans', t('fontSystemSans')], ...customLatin, ...sys, ['publisher', t('fontPublisher')]];
-  const arabic: [ArabicFont, string][] = [['uthman', 'عثمان طه'], ['sultan', 'سلطان'], ['naskh', 'نسخ'], ...customArabic, ...sys, ['publisher', t('fontPublisher')]];
-  const customCjk = mine('cjk', s.cjkFont).map((f): [CjkFont, string] => [`custom:${f.id}`, f.name]);
+  const { items: latin, more: moreLatin } = fontItems('latin', s.latinFont), { items: arabic, more: moreArabic } = fontItems('arabic', s.arabicFont), { items: cjk, more: moreCjk } = fontItems('cjk', s.cjkFont);
   const cjkBook = !!document.querySelector('.cjk-book');
-  const cjk: [CjkFont, string][] = [['system', t('fontSystemDefault')], ['mincho', t('fontMincho')], ['gothic', t('fontGothic')], ...customCjk, ...sys, ['publisher', t('fontPublisher')]];
-  // The optional fonts (src/fontextras.ts): after the app's own, those not on the device yet marked to be downloaded —
-  // fetched when picked, chosen once they are here; a failed download leaves the font that was in force.
+  // The optional fonts: those not on the device yet marked to be downloaded — fetched when picked, chosen once they are here; a
+  // failed download leaves the font that was in force.
   const { catalogue, kept } = extrasSync();
-  const extras = [...kept, ...catalogue.filter((f) => !isKept(f.id))];
-  const extraItems = (script: ExtraFont['script']): [string, string][] => extras.filter((f) => f.script === script).map((f) => [`extra:${f.id}`, f.name]);
-  latin.splice(latin.findIndex(([id]) => id === 'serif'), 0, ...extraItems('latin'));
-  arabic.splice(arabic.findIndex(([id]) => id === 'naskh') + 1, 0, ...extraItems('arabic'));
   const pickFont = (key: 'latinFont' | 'arabicFont') => (v: string): void => {
     const ex = v.startsWith('extra:') ? v.slice(6) : null;
     if (!ex || isKept(ex)) { updateSettings({ [key]: v } as Partial<VisualSettings>); rerender(); return; }
@@ -206,7 +190,7 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
   // (A slim package: the fonts it fetches when first chosen, said once under the list.)
   { const remote = Object.keys(slimNow().fonts ?? {}); if (remote.length) grid.append(h('p', { class: 'hint', dir: 'auto' }, t('fontFetched', { names: new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(remote) }))); }
   grid.append(section([t('arabicFont'), 'arabicFont'], segmented(arabic, s.arabicFont, pickFont('arabicFont'), true)));
-  if (extras.some((f) => !isKept(f.id))) grid.append(h('p', { class: 'hint' }, t('fontExtrasHint')));
+  if (catalogue.some((f) => !isKept(f.id))) grid.append(h('p', { class: 'hint' }, t('fontExtrasHint')));
   // The optional fonts on the device, each to be taken off it (the text back to the default font where it was in force).
   if (kept.length) grid.append(section(t('fontExtrasKept'), h('div', { class: 'fx-kept' }, ...kept.map((f) => h('div', { class: 'fx-row', 'data-extra': f.id },
     h('span', { class: 'fx-name', dir: 'auto', style: { fontFamily: extraFamily(f.id) } }, f.name),
@@ -217,8 +201,8 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
       if (now.arabicFont === `extra:${f.id}`) resetSetting('arabicFont');
       await removeExtra(f.id); rerender(); bump();
     } }, icon('trash'), t('remove')))))));
-  if (more) grid.append(h('div', { class: 'field' }, h('button', { type: 'button', class: 'btn', 'data-act': 'my-fonts', onclick: () => openFonts('mine') }, icon('type'), `${t('ffMine')} · ${localDigits(fontsSync().length)}`)));
-  if (cjkBook || customCjk.length) grid.append(section([t('cjkFont'), 'cjkFont'], segmented(cjk, s.cjkFont, (v) => { updateSettings({ cjkFont: v }); rerender(); })));
+  if (moreLatin || moreArabic || moreCjk) grid.append(h('div', { class: 'field' }, h('button', { type: 'button', class: 'btn', 'data-act': 'my-fonts', onclick: () => openFonts('mine') }, icon('type'), `${t('ffMine')} · ${localDigits(fontsSync().length)}`)));
+  if (cjkBook || cjk.some(([id]) => id.startsWith('custom:'))) grid.append(section([t('cjkFont'), 'cjkFont'], segmented(cjk, s.cjkFont, (v) => { updateSettings({ cjkFont: v }); rerender(); })));
   grid.append(toggle([t('headingsFont'), 'headingsFont'], s.headingsFont, (v) => updateSettings({ headingsFont: v })));
   grid.append(toggle([t('bookSizes'), 'bookSizes'], s.bookSizes, (v) => updateSettings({ bookSizes: v })), h('p', { class: 'hint' }, t('bookSizesHint')));
   grid.append(stepper([t('fontSize'), 'fontSize'], s.fontSize, 12, 40, 1, (v) => updateSettings({ fontSize: v }), (v) => `${v}`));
@@ -443,7 +427,22 @@ function round2(v: number): number { return Math.round(v * 100) / 100; }
 
 function colorInput(value: string, onChange: (v: string) => void): HTMLElement { return colorField(value, onChange); }
 
-function segmented<T extends string>(items: [T, string][], value: T, onPick: (v: T) => void, arabicFont = false): HTMLElement {
+/** The fonts offered for a script, each with its name: the app's, the optional ones after them (src/fontextras.ts), the reader's
+ *  own, the computer's they picked, the book's. (A font of their own stands in the list of the script it was made for, and in
+ *  another where it was chosen: `now`. The one in force and the newest `few` of them: each name is drawn in its font, and a folder
+ *  taken over brings hundreds. `more`: how many are not in it. `mine`: which of their own are meant where it
+ *  is not that list — 0: not —, the higher the sooner.) */
+export function fontItems(script: FontScript, now: string, few = 12, mine = (f: CustomFont): number => Number(f.script === script)): { items: [string, string][]; more: number } {
+  const rank = new Map(fontsSync().filter((f) => !f.damaged).map((f) => [f, now === `custom:${f.id}` ? 9 : mine(f)])), all = [...rank.keys()].filter((f) => rank.get(f));
+  const shown = new Set([...all].sort((a, b) => rank.get(b)! - rank.get(a)! || (b.at ?? 0) - (a.at ?? 0)).slice(0, few));
+  const { catalogue, kept } = extrasSync(), extras = [...kept, ...catalogue.filter((f) => !isKept(f.id))].filter((f) => f.script === script).map((f): [string, string] => [`extra:${f.id}`, f.name]);
+  const app: [string, string][] = script === 'arabic' ? [['uthman', 'عثمان طه'], ['sultan', 'سلطان'], ['naskh', 'نسخ'], ...extras]
+    : script === 'cjk' ? [['system', t('fontSystemDefault')], ['mincho', t('fontMincho')], ['gothic', t('fontGothic')]]
+    : [['merriweather', 'Merriweather'], ['termes', 'TeX Gyre Termes'], ['literata', 'Literata'], ['lora', 'Lora'], ['garamond', 'EB Garamond'], ['crimson', 'Crimson Pro'], ['sourceserif', 'Source Serif'], ['gelasio', 'Gelasio'], ['vollkorn', 'Vollkorn'], ['bitter', 'Bitter'], ['atkinson', 'Atkinson'], ['inter', 'Inter'], ['classic', t('fontClassic')], ...extras, ['serif', t('fontSystemSerif')], ['sans', t('fontSystemSans')]];
+  return { items: [...app, ...all.filter((f) => shown.has(f)).map((f): [string, string] => [`custom:${f.id}`, f.name]), ...getSettings().systemFonts.map((f): [string, string] => [`system:${f}`, f]), ['publisher', t('fontPublisher')]], more: all.length - shown.size };
+}
+
+export function segmented<T extends string>(items: [T, string][], value: T, onPick: (v: T) => void, arabicFont = false): HTMLElement {
   const fam = (id: string): string | undefined => {
     if (id.startsWith('custom:')) { const f = fontsSync().find((x) => x.id === id.slice(7)); if (f) void wearFont(f.id); return f ? `'${f.family}'` : undefined; }
     if (id.startsWith('extra:')) return extraFamily(id.slice(6));

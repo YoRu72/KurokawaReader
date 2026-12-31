@@ -18,7 +18,7 @@
 
 /** `a.push(...b)` without the call-stack limit a spread of a big array hits. */
 function pushAll<T>(a: T[], b: ArrayLike<T>): void { for (let i = 0; i < b.length; i++) a.push(b[i]); }
-import { readSfnt, glyphReader, verticalMetrics, writeTrueType, type Outline } from './fontbuild';
+import { readSfnt, cmapGlyphs, holds, glyphReader, verticalMetrics, writeSfnt, writeTrueType, type Outline, type VMetrics } from './fontbuild';
 
 type Tables = Map<string, Uint8Array>;
 
@@ -99,7 +99,7 @@ const isMark = (c: number) => joining(c) === 'T';
 type RtlLine = Use[] & { rtl?: boolean };
 export type Use = [gid: number, text: string, x: number, y: number, em: number, width: number, span?: number];
 /** Where glyph outlines come from (a font of the PDF, read through pdf.js's copy of it). */
-export type GlyphSource = { outline(gid: number): Outline; upem: number; asc?: number; desc?: number };
+export type GlyphSource = { outline(gid: number): Outline; upem: number } & Partial<VMetrics>;
 
 /** The old entry point: a TrueType subset with codes looked up in its own (symbol) cmap. */
 export function rebuildFont(raw: Uint8Array, lines: GlyphUse[][], spaceCode?: number, family = 'Font', bold = false, italic = false): Uint8Array | null {
@@ -109,11 +109,46 @@ export function rebuildFont(raw: Uint8Array, lines: GlyphUse[][], spaceCode?: nu
   const sf = readSfnt(raw); if (!sf) return null;
   const r = glyphReader(sf); const vm = verticalMetrics(sf);
   const uses = lines.map((l) => l.map(([code, text, x, y, em, w, sp]) => [c2g.get(code) ?? 0, text, x, y, em, w, sp] as Use));
-  return buildFont([{ outline: r.outline, upem: r.upem, asc: vm?.asc, desc: vm?.desc }], uses, { family, bold, italic }, spaceCode !== undefined ? c2g.get(spaceCode) : undefined);
+  return buildFont([{ outline: r.outline, upem: r.upem, ...vm }], uses, { family, bold, italic }, spaceCode !== undefined ? c2g.get(spaceCode) : undefined);
 }
 
 const ADDED = 0x7fff0000;
 const CLONE = 0x7ff00000; // copies of a glyph that stands for two marks // ids of the empty glyphs made for characters with no glyph of their own
+const WHOLE = 0x7fe00000; // letters the page draws in pieces, put together
+
+/** The glyphs of no width that are a piece of their letter — many faces draw «ب» as a bare tooth and its dot, a glyph each —
+ *  and not a mark over it: the two are told apart by the text of the /ActualText span that holds them with the letter. */
+function piecesOf(lines: Use[][]): Set<number> {
+  const sets = new Map<string, { g: number[]; marks: number; n: number }>(), votes = new Map<number, number>();
+  for (const l of lines) {
+    const spans = new Map<number, { g: number[]; at: number; text: string }>();
+    for (const [gid, text, , , , w, span] of l) {
+      if (!span || !gid) continue;
+      const s = spans.get(span) ?? spans.set(span, { g: [], at: 0, text: '' }).get(span)!; if (w > 0) { s.text = text; s.at = s.g.length; } else s.g.push(gid);
+    }
+    for (const { g, at, text } of spans.values()) {
+      if (!g.length || !text || text === '\uffff') continue;
+      // (Nearest the letter first, in the order they are drawn.)
+      const near = [...g.slice(0, at).reverse(), ...g.slice(at)], marks = [...norm(text)].filter((c) => isMark(c.codePointAt(0)!)).length, key = `${marks}|${near.join()}`;
+      const s = sets.get(key); if (s) s.n++; else sets.set(key, { g: near, marks, n: 1 });
+    }
+  }
+  const vote = (g: number, n: number) => votes.set(g, (votes.get(g) ?? 0) + n);
+  for (const { g, marks, n } of sets.values()) if (!marks) for (const x of g) vote(x, n); else if (g.length === 1) vote(g[0], -n);
+  // One seen only beside others: what the others leave it to be; and where nothing tells, the nearest is the piece.
+  for (let last = 0; last < 2;) {
+    const found = new Map<number, number>();
+    for (const { g, marks, n } of sets.values()) {
+      const open = g.filter((x) => !votes.has(x)); if (!open.length) continue;
+      const known = g.filter((x) => votes.get(x)! < 0).length;
+      if (known >= marks) for (const x of open) found.set(x, (found.get(x) ?? 0) + n);
+      else if (open.length <= marks - known) for (const x of open) found.set(x, (found.get(x) ?? 0) - n);
+      else if (last) open.forEach((x, i) => found.set(x, (found.get(x) ?? 0) + (i < open.length - marks + known ? n : -n)));
+    }
+    if (found.size) for (const [g, n] of found) votes.set(g, n || -1); else last++;
+  }
+  return new Set([...votes].filter(([, n]) => n > 0).map(([g]) => g));
+}
 
 /**
  * A TrueType font for Word, built from the glyphs a document uses: cmap, Arabic shaping (forms, ligatures in
@@ -168,8 +203,10 @@ export function buildFont(sources: GlyphSource[], lines: Use[][], meta: { family
   // by something else — a ligature drawn with its ink before its origin that the original font's positioning
   // pulls back over (Word draws "هي" so: the next letter starts where it starts). Such a glyph takes the step the
   // page gives it, or the rebuilt word comes out wider than the page's, with a hole in it. (Only a step the page
-  // keeps to: kerning that changes with the neighbour stays the font's affair.)
-  const stepAdv = new Map<number, number[]>();
+  // keeps to: kerning that changes with the neighbour stays the font's affair — told by the neighbours, not by how
+  // often each comes: an alef drawn closer after «و» and «ر» only, as most of a face's few are, lost that much
+  // everywhere, at the start of a word too.)
+  const stepAdv = new Map<number, number[]>(), stepBy = new Map<number, Map<number, number>>(); // … and its last step at each neighbour
   for (const l of lines) {
     const sp = l.filter((u) => u[0] && u[5] > 0);
     if (sp.length < 2) continue;
@@ -179,6 +216,7 @@ export function buildFont(sources: GlyphSource[], lines: Use[][], meta: { family
       if (Math.abs(a[4] - b[4]) > 0.01 || Math.abs(a[3] - b[3]) > a[4] * 0.05) continue;
       const step = (b[2] - a[2]) / a[4];
       const s = stepAdv.get(a[0]); if (s) { if (s.length < 40) s.push(step); } else stepAdv.set(a[0], [step]);
+      const by = stepBy.get(a[0]); if (by) by.set(b[0], step); else stepBy.set(a[0], new Map([[b[0], step]]));
     }
   }
   for (const [g, steps] of stepAdv) {
@@ -186,6 +224,7 @@ export function buildFont(sources: GlyphSource[], lines: Use[][], meta: { family
     const st = medianOf(steps), wd = medianOf(w);
     if (Math.abs(st - wd) < 0.05 || st < -0.05) continue;
     if (steps.filter((x) => Math.abs(x - st) < 0.01).length < steps.length * 0.8) continue;
+    const each = [...stepBy.get(g)!.values()]; if (each.filter((x) => Math.abs(x - st) < 0.01).length < each.length * 0.8) continue;
     pdfAdv.set(g, [Math.max(0, st)]);
   }
   const tally =<K>(m: Map<K, Map<number, number>>, k: K, g: number) => { let x = m.get(k); if (!x) m.set(k, x = new Map()); x.set(g, (x.get(g) ?? 0) + 1); };
@@ -199,12 +238,13 @@ export function buildFont(sources: GlyphSource[], lines: Use[][], meta: { family
   const plain = new Map<number, Map<number, number>>(); // non-joining char → glyph uses
   const ligs = new Map<string, { comps: { c: number; form: Form }[]; gid: number; across?: boolean }>(); // letters only
   const ligCount = new Map<string, number>();
-  const absorbed = new Map<string, { c: number; form: Form; marks: number[]; gid: number }>(); // a letter drawn with its marks
+  const drawnIn = new Map<string, { c: number; form: Form; marks: number[]; uses: Map<number, number> }>(); // a letter drawn with its marks
   const markLigs = new Map<string, { marks: number[]; gid: number }>(); // several marks drawn as one glyph
   const offsets = new Map<string, [number, number][]>(); // `${base}|${mark}` → mark origin − base origin (font units)
   const markGids = new Set<number>(), ligGids = new Set<number>();
   const seen = new Set<number>();
   const allGids = new Set<number>();
+  const pieces = piecesOf(lines), wholes = new Map<string, number>(), made: { base: number; parts: { gid: number; at: [number, number][] }[] }[] = [];
   const checks: { text: string; bases: number[]; rtl: boolean }[] | null = (globalThis as { krDebugP2D?: boolean }).krDebugP2D ? [] : null;
 
   for (const line of lines) {
@@ -213,7 +253,6 @@ export function buildFont(sources: GlyphSource[], lines: Use[][], meta: { family
     const cls: Cl[] = []; const loose: { gid: number; x: number; y: number; cps: number[]; span?: number }[] = [];
     for (const [gid, text, x, y, em, w, span] of line) {
       if (!gid) continue;
-      allGids.add(gid);
       // (A code with no real text comes as a control character.) A private-use character stays: a sign font's
       // codes are kept as such in the text (see analysePage), and the font must draw them as the page does —
       // dropped, a subset of AGA Arabesque merged with another lost every sign it drew.
@@ -228,10 +267,27 @@ export function buildFont(sources: GlyphSource[], lines: Use[][], meta: { family
       const own = m.span ? cls.find((c) => c.span === m.span && !c.bad) : undefined;
       if (own) { own.marks.push(m.gid); own.mpos.push([m.x, m.y]); continue; }
       if (m.span) continue; // a span with several letters: whose mark it is is not known
+      // (A mark set from its letter's left end stands at the next letter's right end as well: it goes to the one whose
+      // text has a mark no glyph was found for. Given to the other, its letter was held to draw the mark itself, and the
+      // new font then drew that letter bare wherever the two met.)
+      const lacks = (c: Cl) => c.cps.filter(isMark).length > c.marks.length;
       let best: Cl | null = null, bd = Infinity;
-      for (const c of cls) { if (c.bad) continue; const d = m.x < c.x ? c.x - m.x : m.x > c.x + c.adv ? m.x - c.x - c.adv : 0; if (d < bd) { bd = d; best = c; } }
+      for (const c of cls) {
+        if (c.bad) continue;
+        const d = m.x < c.x ? c.x - m.x : m.x > c.x + c.adv ? m.x - c.x - c.adv : 0, near = c.em * 0.03;
+        if (best && Math.abs(d - bd) <= near ? !lacks(best) && lacks(c) : d < bd) { bd = d; best = c; }
+      }
       if (best && bd < best.em * 0.3) { best.marks.push(m.gid); best.mpos.push([m.x, m.y]); }
     }
+    // A letter drawn in pieces is one glyph of the new font.
+    if (pieces.size) for (const c of cls) {
+      const own = c.marks.map((_g, k) => k).filter((k) => pieces.has(c.marks[k])).sort((a, b) => c.marks[a] - c.marks[b]); if (!own.length || !(c.em > 0)) continue;
+      const key = `${c.gid}|${own.map((k) => c.marks[k]).join()}`; let id = wholes.get(key);
+      if (id === undefined) { wholes.set(key, id = WHOLE + made.length); made.push({ base: c.gid, parts: own.map((k) => ({ gid: c.marks[k], at: [] })) }); const w = pdfAdv.get(c.gid); if (w) pdfAdv.set(id, w); }
+      made[id - WHOLE].parts.forEach(({ at }, j) => { if (at.length < 40) at.push([(c.mpos[own[j]][0] - c.x) / c.em * upem, (c.mpos[own[j]][1] - c.y) / c.em * upem]); });
+      c.gid = id; c.marks = c.marks.filter((_g, k) => !own.includes(k)); c.mpos = c.mpos.filter((_p, k) => !own.includes(k));
+    }
+    for (const c of cls) { allGids.add(c.gid); for (const g of c.marks) allGids.add(g); }
     cls.sort((a, b) => a.x - b.x || b.adv - a.adv);
     const rtl = cls.filter((e) => e.cps.some((c) => c >= 0x600 && c <= 0x6ff)).length > cls.length / 2;
     if (rtl) cls.reverse();
@@ -289,7 +345,7 @@ export function buildFont(sources: GlyphSource[], lines: Use[][], meta: { family
         // shaper mirrors it back).
         if (joining(c) === 'U') { if (!marks.length) tally(plain, mirror ? MIRROR[c] ?? c : c, e.gid); markPart(e.gid); stream.push({ c: 0, form: 'isol' }); continue; }
         stream.push({ c, form });
-        if (marks.length && !e.marks.length) absorbed.set(`${c}|${form}|${marks.join(',')}`, { c, form, marks, gid: e.gid }); // the glyph draws the marks
+        if (marks.length && !e.marks.length) { const k = `${c}|${form}|${marks.join(',')}`; const a = drawnIn.get(k) ?? drawnIn.set(k, { c, form, marks, uses: new Map() }).get(k)!; a.uses.set(e.gid, (a.uses.get(e.gid) ?? 0) + 1); } // the glyph draws the marks
         else {
           tally(letterForm, `${c}|${form}`, e.gid); markPart(e.gid, `${c}|${form}`);
           // The letter it joins on each side: naskh draws many letters differently before (or after) certain others.
@@ -446,7 +502,10 @@ export function buildFont(sources: GlyphSource[], lines: Use[][], meta: { family
     perm(ms, []);
     return [...out.values()];
   };
-  const absorbRules = rules([...absorbed.values()].flatMap((a) => orders(a.marks).map((ms) => ({ seq: [after(a.c, a.form), ...ms.map((c) => nominal.get(c)!)], gid: a.gid }))));
+  // (Not a glyph the page uses as often for the letter alone, or with its marks beside it: a mark missed here and there
+  // is no letter that draws it.)
+  const absorbed = [...drawnIn.values()].map(({ uses, ...a }) => ({ ...a, gid: top(uses), n: Math.max(...uses.values()) })).filter((a) => a.n > (letterForm.get(`${a.c}|${a.form}`)?.get(a.gid) ?? 0));
+  const absorbRules = rules(absorbed.flatMap((a) => orders(a.marks).map((ms) => ({ seq: [after(a.c, a.form), ...ms.map((c) => nominal.get(c)!)], gid: a.gid }))));
   const markRules = rules([...markLigs.values()].flatMap((a) => orders(a.marks).map((ms) => ({ seq: ms.map((c) => nominal.get(c)!), gid: a.gid }))));
   // Ligatures that overlap (مي and ين in "مين") are tried in the order the PDF shows: one that won where
   // the other could have started first goes in an earlier lookup.
@@ -466,10 +525,10 @@ export function buildFont(sources: GlyphSource[], lines: Use[][], meta: { family
   }
   for (let it = 0; it < 8; it++) { let changed = false; for (const [a, b] of beats) if (level.get(b)! <= level.get(a)!) { level.set(b, level.get(a)! + 1); changed = true; } if (!changed) break; }
   const ligLevels = [...new Set(level.values())].sort((a, b) => a - b).flatMap((lv) => [true, false].map((across) => ({
-    flag: across ? 8 : 0,
+    flag: across ? 8 : 0, latin: [...ligs].some(([k, a]) => level.get(k) === lv && !!a.across === across && a.comps.every((x) => x.c < 0x250)),
     rules: rules([...ligs.entries()].filter(([k, a]) => level.get(k) === lv && !!a.across === across).map(([, a]) => ({ seq: a.comps.map((x) => after(x.c, x.form)), gid: a.gid }))),
   })));
-  for (const a of absorbed.values()) ligGids.add(a.gid);
+  for (const a of absorbed) ligGids.add(a.gid);
 
   // GPOS: each mark where the PDF put it on its letter (mark-to-base, one mark class per mark glyph).
   const anchors = new Map<number, Map<number, [number, number]>>(); // base → mark → offset
@@ -549,13 +608,18 @@ export function buildFont(sources: GlyphSource[], lines: Use[][], meta: { family
   const marksN = new Set([...markGids].map(m)), ligsN = new Set([...ligGids].map(m));
   const nominalN = new Map([...nominal].map(([c, g]) => [c, m(g)]));
   const outlines: Outline[] = [{ contours: [], adv: Math.round(upem / 2) }];
+  const drawn = (g: number): Outline | null => {
+    const it = made[g - WHOLE];
+    if (it) { const base = drawn(it.base); return base && { adv: base.adv, contours: [...base.contours, ...it.parts.flatMap(({ gid, at }) => { const dx = Math.round(medianOf(at.map((v) => v[0]))), dy = Math.round(medianOf(at.map((v) => v[1]))); return (drawn(gid)?.contours ?? []).map((c) => c.map((q) => ({ x: q.x + dx, y: q.y + dy, on: q.on }))); })] }; }
+    const src = sources[Math.floor(g / 65536)]; if (!src) return null;
+    const o = src.outline(g % 65536), k = upem / src.upem;
+    return k === 1 ? { adv: o.adv, contours: o.contours } : { adv: o.adv * k, contours: o.contours.map((c) => c.map((q) => ({ x: Math.round(q.x * k), y: Math.round(q.y * k), on: q.on }))) };
+  };
   for (const g0 of order) {
     const g = cloneSrc.get(g0) ?? g0;
     if (g === ADDED - 1) { outlines.push({ contours: [], adv: Math.round(meta.space! * upem) }); continue; }
     if (g >= ADDED) { outlines.push({ contours: [], adv: 0 }); continue; }
-    const src = sources[Math.floor(g / 65536)]; if (!src) { outlines.push({ contours: [], adv: 0 }); continue; }
-    const o = src.outline(g % 65536); const k = upem / src.upem;
-    const out = k === 1 ? { adv: o.adv, contours: o.contours } : { adv: o.adv * k, contours: o.contours.map((c) => c.map((q) => ({ x: Math.round(q.x * k), y: Math.round(q.y * k), on: q.on }))) };
+    const out = drawn(g); if (!out) { outlines.push({ contours: [], adv: 0 }); continue; }
     const pw = pdfAdv.get(g0); if (pw && out.contours.length) { const w = Math.round(medianOf(pw) * upem); if (w >= 0 && Math.abs(w - out.adv) > upem * 0.004) out.adv = w; }
     outlines.push(out);
   }
@@ -567,7 +631,7 @@ export function buildFont(sources: GlyphSource[], lines: Use[][], meta: { family
   if (checks) console.warn('P2D check', meta.family, outlines.length, JSON.stringify(checks.map((c) => [c.text, c.bases.map(m), c.rtl ? 1 : 0])));
   const extra = new Map<string, Uint8Array>();
   extra.set('cmap', buildCmap(nominalN));
-  extra.set('GSUB', buildGsub(singlesN, [{ rules: mapRules(absorbRules), flag: 0 }, { rules: mapRules(markRules), flag: 0 }, ...ligLevels.map((l) => ({ rules: mapRules(l.rules), flag: l.flag }))], variantsN));
+  extra.set('GSUB', buildGsub(singlesN, [{ rules: mapRules(absorbRules), flag: 0 }, { rules: mapRules(markRules), flag: 0 }, ...ligLevels.map((l) => ({ ...l, rules: mapRules(l.rules) }))], variantsN));
   // A mark the PDF moved into place itself (Word draws a haraka of its own colour so, at its letter) has its
   // outline at the baseline, where the original font's positioning took it from. Its outline moves to where it
   // usually stands on a letter, and its anchors by as much back: positioned by the font nothing changes, and
@@ -602,39 +666,63 @@ export function buildFont(sources: GlyphSource[], lines: Use[][], meta: { family
   extra.set('GDEF', buildGdef(marksN, ligsN));
   const k0 = upem / sources[0].upem;
   const asc = sources[0].asc !== undefined ? sources[0].asc * k0 : undefined, desc = sources[0].desc !== undefined ? sources[0].desc * k0 : undefined;
-  return writeTrueType({ family: meta.family, bold: meta.bold, italic: meta.italic, upem, asc, desc }, outlines, extra,
-    (box, avg) => buildOs2(upem, box, avg, nominalN, { asc: asc ?? box[3], desc: desc ?? box[1], bold: !!meta.bold, italic: !!meta.italic }));
+  // (Its lines as tall in Word as the font's own.)
+  const win = sources[0].win?.map((v) => Math.round(v * k0)) as [number, number] | undefined, gap = sources[0].gap !== undefined ? sources[0].gap * k0 : undefined;
+  return writeTrueType({ family: meta.family, bold: meta.bold, italic: meta.italic, upem, asc, desc, gap }, outlines, extra,
+    (box, avg) => buildOs2(upem, box, avg, nominalN, { asc: asc ?? box[3], desc: desc ?? box[1], win, bold: !!meta.bold, italic: !!meta.italic }));
 }
 
 /** A font of glyphs drawn as they are, no shaping: each under its code (`map`: code → glyph index in
  *  `outlines`, 0 the empty .notdef), its OS/2 table given (a copy of the fonts it was made from), its first and
  *  last character set to what it holds. */
-export function plainFont(meta: { family: string; upem: number; asc: number; desc: number }, outlines: Outline[], map: Map<number, number>, os2: Uint8Array): Uint8Array {
+export function plainFont(meta: { family: string; upem: number; asc: number; desc: number; gap?: number }, outlines: Outline[], map: Map<number, number>, os2: Uint8Array): Uint8Array {
   const o = os2.slice(); const cs = [...map.keys()].filter((c) => c <= 0xffff);
   if (o.length >= 68 && cs.length) { const d = dvOf(o); d.setUint16(64, Math.min(...cs)); d.setUint16(66, Math.max(...cs)); }
   return writeTrueType(meta, outlines, new Map([['cmap', buildCmap(map)], ['OS/2', o]]), () => o);
 }
 
-function buildCmap(map: Map<number, number>): Uint8Array {
-  const cs = [...map.keys()].filter((c) => c <= 0xffff).sort((a, b) => a - b);
-  // Format 4 with one segment per run of consecutive characters with consecutive glyphs (delta), else per char.
-  const segs: { a: number; z: number; d: number }[] = [];
-  for (const c of cs) {
-    const g = map.get(c)!; const s = segs[segs.length - 1];
-    if (s && c === s.z + 1 && ((g - c) & 0xffff) === s.d) s.z = c; else segs.push({ a: c, z: c, d: (g - c) & 0xffff });
-  }
-  segs.push({ a: 0xffff, z: 0xffff, d: 1 });
-  const n = segs.length; const len = 16 + n * 8;
-  const sub = new Uint8Array(len); const d = dvOf(sub);
-  d.setUint16(0, 4); d.setUint16(2, len); d.setUint16(4, 0); d.setUint16(6, n * 2);
-  const sr = 2 * 2 ** Math.floor(Math.log2(n)); d.setUint16(8, sr); d.setUint16(10, Math.floor(Math.log2(n))); d.setUint16(12, n * 2 - sr);
-  segs.forEach((s, i) => { d.setUint16(14 + i * 2, s.z); d.setUint16(16 + n * 2 + i * 2, s.a); d.setUint16(16 + n * 4 + i * 2, s.d); d.setUint16(16 + n * 6 + i * 2, 0); });
-  const out = new Uint8Array(4 + 8 * 2 + len); const o = dvOf(out);
-  o.setUint16(0, 0); o.setUint16(2, 2);
-  o.setUint16(4, 0); o.setUint16(6, 3); o.setUint32(8, 20);
-  o.setUint16(12, 3); o.setUint16(14, 1); o.setUint32(16, 20);
-  out.set(sub, 20);
+/** A font's map of characters to glyphs (Unicode, for Windows and the others), and a sign font's own codes where it has them. */
+export function buildCmap(map: Map<number, number>, sym?: Map<number, number>): Uint8Array {
+  const four = (m: Map<number, number>): Uint8Array => {
+    const cs = [...m.keys()].filter((c) => c <= 0xffff).sort((a, b) => a - b);
+    // Format 4 with one segment per run of consecutive characters with consecutive glyphs (delta), else per char.
+    const segs: { a: number; z: number; d: number }[] = [];
+    for (const c of cs) {
+      const g = m.get(c)!; const s = segs[segs.length - 1];
+      if (s && c === s.z + 1 && ((g - c) & 0xffff) === s.d) s.z = c; else segs.push({ a: c, z: c, d: (g - c) & 0xffff });
+    }
+    segs.push({ a: 0xffff, z: 0xffff, d: 1 });
+    const n = segs.length; const len = 16 + n * 8;
+    const sub = new Uint8Array(len); const d = dvOf(sub);
+    d.setUint16(0, 4); d.setUint16(2, len); d.setUint16(4, 0); d.setUint16(6, n * 2);
+    const sr = 2 * 2 ** Math.floor(Math.log2(n)); d.setUint16(8, sr); d.setUint16(10, Math.floor(Math.log2(n))); d.setUint16(12, n * 2 - sr);
+    segs.forEach((s, i) => { d.setUint16(14 + i * 2, s.z); d.setUint16(16 + n * 2 + i * 2, s.a); d.setUint16(16 + n * 4 + i * 2, s.d); d.setUint16(16 + n * 6 + i * 2, 0); });
+    return sub;
+  };
+  // (Characters past the first sixty-five thousand — rare CJK ones — need the longer format, beside the other.)
+  const far = [...map.keys()].filter((c) => c > 0xffff).sort((a, b) => a - b);
+  const twelve = () => { const sub = new Uint8Array(16 + map.size * 12), d = dvOf(sub); d.setUint16(0, 12); d.setUint32(4, sub.length); d.setUint32(12, map.size); [...map.keys()].sort((a, b) => a - b).forEach((c, i) => { d.setUint32(16 + i * 12, c); d.setUint32(20 + i * 12, c); d.setUint32(24 + i * 12, map.get(c)!); }); return sub; };
+  const u = map.size || !sym?.size ? four(map) : null; const recs: [number, number, Uint8Array][] = [];
+  if (u) recs.push([0, 3, u]); if (sym?.size) recs.push([3, 0, four(sym)]); if (u) recs.push([3, 1, u]); if (far.length) recs.push([3, 10, twelve()]);
+  const subs = [...new Set(recs.map((r) => r[2]))]; let at = 4 + 8 * recs.length; const where = new Map(subs.map((x) => { const o = at; at += x.length; return [x, o] as const; }));
+  const out = new Uint8Array(at); const o = dvOf(out);
+  o.setUint16(0, 0); o.setUint16(2, recs.length);
+  recs.forEach(([pl, en, x], i) => { o.setUint16(4 + i * 8, pl); o.setUint16(6 + i * 8, en); o.setUint32(8 + i * 8, where.get(x)!); });
+  for (const x of subs) out.set(x, where.get(x)!);
   return out;
+}
+
+/** A number a program counts itself — a note's, a page's — it writes in the digits 0-9 and draws so too, always (LibreOffice) or by a setting
+ *  of its own (Word's «Numeral»), whatever the page had. A font a document carries that has the Arabic digits and none of those draws them with
+ *  the same shapes, then: the number looks as the page has it, and is not in the digits of some other font. */
+export function numbersToo(raw: Uint8Array): Uint8Array {
+  const sf = readSfnt(raw); if (!sf || sf.cff || !sf.tables.has('cmap')) return raw;
+  const map = cmapGlyphs(sf), ds = [...Array(10).keys()], from = [0x660, 0x6f0].find((z) => ds.some((d) => map.has(z + d)));
+  if (from === undefined || ds.some((d) => map.has(0x30 + d))) return raw;
+  for (const d of ds) { const g = map.get(from + d); if (g !== undefined) map.set(0x30 + d, g); }
+  sf.tables.set('cmap', buildCmap(map));
+  const o = sf.tables.get('OS/2')?.slice(); if (o && o.length >= 68) { const v = dvOf(o); v.setUint16(64, Math.min(v.getUint16(64), 0x30)); sf.tables.set('OS/2', o); }
+  return writeSfnt(sf.tables);
 }
 
 /** A byte writer for OpenType structures with offsets filled in later. */
@@ -652,7 +740,7 @@ function coverage(gids: number[]): number[] {
   const w = new W(); w.u16(1).u16(gids.length); for (const g of gids) w.u16(g); return w.b;
 }
 
-type LigLookup = { rules: Map<number, { rest: number[]; gid: number }[]>; flag: number };
+type LigLookup = { rules: Map<number, { rest: number[]; gid: number }[]>; flag: number; latin?: boolean };
 
 function ligatureSubtable(ligs: Map<number, { rest: number[]; gid: number }[]>): number[] {
   const firsts = [...ligs.keys()].sort((a, b) => a - b);
@@ -680,9 +768,11 @@ function buildGsub(singles: Record<Form, Map<number, number>>, ligLookups: LigLo
     st.at(covAt, st.len); pushAll(st.b, coverage(from));
     lookups.push(lookupOf(1, st.b)); features.push({ tag: f, idx: [lookups.length - 1] });
   }
-  const rlig: number[] = [];
-  for (const { rules, flag } of ligLookups) { if (!rules.size) continue; lookups.push(lookupOf(4, ligatureSubtable(rules), flag)); rlig.push(lookups.length - 1); }
+  const rlig: number[] = [], liga: number[] = [];
+  for (const { rules, flag, latin } of ligLookups) { if (!rules.size) continue; lookups.push(lookupOf(4, ligatureSubtable(rules), flag)); rlig.push(lookups.length - 1); if (latin) liga.push(lookups.length - 1); }
   if (rlig.length) features.push({ tag: 'rlig', idx: rlig });
+  // (Latin letters joined — «fi», «ffl» —: Word looks for them here, where a run asks for them.)
+  if (liga.length) features.push({ tag: 'liga', idx: liga });
   if (variants.length) {
     // One single substitution per (usual → variant), and one chaining lookup choosing among them by neighbour.
     const swap = new Map<string, number>();
@@ -812,22 +902,22 @@ function buildGdef(marks: Set<number>, ligs: Set<number>): Uint8Array {
   return w.bytes();
 }
 
-function buildOs2(em: number, box: [number, number, number, number], avg: number, nominal: Map<number, number>, v: { asc: number; desc: number; bold: boolean; italic: boolean }): Uint8Array {
+function buildOs2(em: number, box: [number, number, number, number], avg: number, nominal: Map<number, number>, v: { asc: number; desc: number; win?: [number, number]; bold: boolean; italic: boolean }): Uint8Array {
   const cs = [...nominal.keys()].filter((c) => c <= 0xffff);
-  const arabic = cs.some((c) => c >= 0x600 && c <= 0x6ff);
+  const { ranges, pages } = holds(cs);
   const w = new W();
   w.u16(4).u16(avg).u16(v.bold ? 700 : 400).u16(5).u16(0); // version, xAvgCharWidth, weight, width, fsType: installable
   for (const x of [Math.round(em * 0.65), Math.round(em * 0.6), 0, Math.round(em * 0.075), Math.round(em * 0.65), Math.round(em * 0.6), 0, Math.round(em * 0.48), Math.round(em * 0.05), Math.round(em * 0.25)]) w.u16(x & 0xffff);
   w.u16(0); // sFamilyClass
   for (let i = 0; i < 10; i++) w.b.push(0); // panose
-  w.u32(1 | (arabic ? 1 << 13 : 0)).u32(0).u32(0).u32(0); // Unicode ranges: Basic Latin, Arabic
+  w.u32((ranges[0] | 1) >>> 0).u32(ranges[1]).u32(ranges[2]).u32(ranges[3]); // Unicode ranges: Basic Latin, and its letters'
   w.tag('KRDR');
   w.u16((v.bold ? 0x20 : 0) | (v.italic ? 1 : 0) | (!v.bold && !v.italic ? 0x40 : 0));
   w.u16(cs.length ? Math.min(...cs) : 0x20).u16(cs.length ? Math.max(...cs) : 0x20);
   const asc = Math.round(v.asc), desc = Math.round(v.desc);
   w.u16(asc & 0xffff).u16(desc & 0xffff).u16(0);
-  w.u16(Math.max(0, asc, box[3])).u16(Math.max(0, -desc, -box[1]));
-  w.u32(1 | (arabic ? 1 << 6 : 0)).u32(0); // code pages: Latin 1, Arabic
+  w.u16(v.win?.[0] ?? Math.max(0, asc)).u16(v.win?.[1] ?? Math.max(0, -desc));
+  w.u32((pages | 1) >>> 0).u32(0); // code pages: Latin 1, and its letters'
   w.u16(Math.round(em * 0.5)).u16(Math.round(em * 0.7)).u16(0).u16(0x20).u16(0);
   return w.bytes();
 }

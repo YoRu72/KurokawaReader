@@ -1,9 +1,12 @@
 // node tests/docxlists.cjs: a Word document's lists as Word shows them (src/formats/docx.ts, numbering.xml): a numbered
 // list comes out numbered (it came out as bullets), in the list's own format — decimal from its start value, letters,
-// roman, Arabic abjad (أ ب ج) and alphabetical (أ ب ت) order, Arabic-Indic ("Hindi") digits, the level's text ("(%1)",
+// roman, Arabic abjad (أ ب ج) and alphabetical (أ ب ت) order, Arabic-Indic digits (a decimal level set right to left in
+// Arabic; `hindiNumbers` are १ २, but in a right-to-left list ours of old for ١ ٢), the level's text ("(%1)",
 // "%1.%2.") —, its levels nested (they came out flat), its numbering carried on across a paragraph between items and
 // started again under a new item above; a numbered list inside a table cell keeps its numbers (they were lost); a
 // bullet list stays bullets; a format the reader does not draw comes out in plain digits, and no item's words are lost.
+// And a paragraph's looks: centred, or begun on a new page, by its style or the one that is based on, unless it says otherwise itself; and
+// bold, italic, underlined, struck out, right to left only where that is on: Word and others write it off as «0», «false», «off» or «none».
 // (The documents are made here: no fixtures.)
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
@@ -20,7 +23,7 @@ const lvl = (i, fmt, text, start = 1) => `<w:lvl w:ilvl="${i}"><w:start w:val="$
 const abstract = (id, levels) => `<w:abstractNum w:abstractNumId="${id}">${levels.join('')}</w:abstractNum>`;
 const num = (id, abs, override = '') => `<w:num w:numId="${id}"><w:abstractNumId w:val="${abs}"/>${override}</w:num>`;
 
-async function makeDocx(file, title, bodyXml, numberingXml) {
+async function makeDocx(file, title, bodyXml, numberingXml, stylesXml) {
   const JSZip = require('jszip'); const z = new JSZip();
   z.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>');
   z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>');
@@ -28,6 +31,7 @@ async function makeDocx(file, title, bodyXml, numberingXml) {
   z.file('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>');
   z.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8"?><w:document ${W}><w:body>${bodyXml}<w:sectPr/></w:body></w:document>`);
   z.file('word/numbering.xml', `<?xml version="1.0" encoding="UTF-8"?><w:numbering ${W}>${numberingXml}</w:numbering>`);
+  if (stylesXml) z.file('word/styles.xml', `<?xml version="1.0" encoding="UTF-8"?><w:styles ${W}>${stylesXml}</w:styles>`);
   fs.writeFileSync(file, await z.generateAsync({ type: 'nodebuffer' }));
 }
 
@@ -75,8 +79,10 @@ const find = (all, text) => all.find((x) => x[1] === text) ?? null;
     abstract(7, [lvl(0, 'bullet', '•')]),
     abstract(8, [lvl(0, 'someFormatNotKnown', '%1.')]),
     abstract(9, [lvl(0, 'decimal', '%1.')]),
+    abstract(10, [lvl(0, 'decimal', '%1-').replace('</w:lvl>', '<w:rPr><w:rtl/><w:lang w:bidi="ar-SA"/></w:rPr></w:lvl>')]),
+    abstract(11, [lvl(0, 'hindiNumbers', '%1.')]),
   ].join('');
-  const nums = [num(1, 1), num(2, 2), num(3, 3), num(4, 4), num(5, 5), num(6, 6), num(7, 7), num(8, 8), num(9, 9), num(10, 1, '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="3"/></w:lvlOverride>')].join('');
+  const nums = [num(1, 1), num(2, 2), num(3, 3), num(4, 4), num(5, 5), num(6, 6), num(7, 7), num(8, 8), num(9, 9), num(10, 1, '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="3"/></w:lvlOverride>'), num(11, 10), num(12, 11)].join('');
   const body = [
     para('Lists in Word'),
     para('First step', 1), para('Sub a', 1, 1), para('Sub b', 1, 1), para('Deeper i', 1, 2), para('Second step', 1), para('Sub again', 1, 1),
@@ -85,6 +91,7 @@ const find = (all, text) => all.find((x) => x[1] === text) ?? null;
     para('Fifth item', 2), para('Sixth item', 2),
     para('البند الأول', 3, 0, true), para('البند الثاني', 3, 0, true), para('البند الثالث', 3, 0, true),
     para('الخطوة الأولى', 4, 0, true), para('الخطوة الثانية', 4, 0, true),
+    para('المسألة الأولى', 11, 0, true), para('المسألة الثانية', 11, 0, true), para('A Hindi number', 12),
     para('الحرف الأول', 5, 0, true), para('الحرف الثاني', 5, 0, true), para('الحرف الثالث', 5, 0, true),
     para('Part one', 6), para('Section one one', 6, 1), para('Part two', 6),
     para('A bullet', 7), para('Another bullet', 7),
@@ -112,6 +119,8 @@ const find = (all, text) => all.find((x) => x[1] === text) ?? null;
   ok('a list starting at 5: 5. 6.', m('Fifth item') === '5.' && m('Sixth item') === '6.', all);
   ok('Arabic abjad order: أ. ب. ج.', m('البند الأول') === 'أ.' && m('البند الثاني') === 'ب.' && m('البند الثالث') === 'ج.', all);
   ok('Arabic-Indic digits: ١- ٢-', m('الخطوة الأولى') === '١-' && m('الخطوة الثانية') === '٢-', all);
+  ok('and those of a decimal level set right to left in Arabic: ١- ٢-', m('المسألة الأولى') === '١-' && m('المسألة الثانية') === '٢-', all);
+  ok('Hindi digits in a list that is not right to left: १.', m('A Hindi number') === '१.', all);
   ok('Arabic alphabetical order, with the level\'s text: (أ) (ب) (ت)', m('الحرف الأول') === '(أ)' && m('الحرف الثاني') === '(ب)' && m('الحرف الثالث') === '(ت)', all);
   ok('roman, and a multi-level "%1.%2.": I. I.1. II.', m('Part one') === 'I.' && m('Section one one') === 'I.1.' && m('Part two') === 'II.', all);
   ok('a bullet list stays bullets', m('A bullet') === '•' && m('Another bullet') === '•', all);
@@ -123,6 +132,23 @@ const find = (all, text) => all.find((x) => x[1] === text) ?? null;
   // (Book formatting — on by default since 0.61.2 — keeps a one-letter word with the next by a no-break space; the words are the same.)
   const textN = text.replace(/\u00a0/g, ' ');
   ok('no words lost', ['First step', 'Sub a', 'Deeper i', 'A paragraph between the items.', 'Unknown format two', 'البند الثالث', 'خلية ثانية', 'Cell item two'].filter((w) => !textN.includes(w)).length === 0, { missing: ['First step', 'Sub a', 'Deeper i', 'A paragraph between the items.', 'Unknown format two', 'البند الثالث', 'خلية ثانية', 'Cell item two'].filter((w) => !textN.includes(w)), sample: textN.slice(0, 300) });
+
+  const style = (id, pPr, on = '') => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${id}"/>${on ? `<w:basedOn w:val="${on}"/>` : ''}<w:pPr>${pPr}</w:pPr></w:style>`;
+  const run = (text, rPr) => `<w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${esc(text)} </w:t></w:r>`, plain = (text, pPr = '') => `<w:p><w:pPr>${pPr}</w:pPr><w:r><w:t>${esc(text)}</w:t></w:r></w:p>`;
+  const looks = path.join(TMP, 'looks.docx');
+  await makeDocx(looks, 'Word Looks', [
+    plain('The first words'), plain('Middle of the line', '<w:pStyle w:val="MidOn"/>'), plain('Its own way', '<w:pStyle w:val="MidOn"/><w:jc w:val="start"/>'),
+    `<w:p>${['0', 'false', 'off'].map((v) => run(`off-${v}`, ['b', 'i', 'strike', 'dstrike'].map((t) => `<w:${t} w:val="${v}"/>`).join('') + '<w:u w:val="none"/>')).join('')}${run('all-on', '<w:b/><w:i w:val="true"/><w:strike w:val="1"/><w:u w:val="single"/>')}</w:p>`,
+    ...['0', 'false', 'off'].map((v) => plain(`Left to right ${v}`, `<w:bidi w:val="${v}"/>`)), plain('من اليمين', '<w:bidi/>'),
+    plain('A new page by its style', '<w:pStyle w:val="NewOn"/>'), plain('No new page of its own', '<w:pStyle w:val="NewOn"/><w:pageBreakBefore w:val="false"/>'), plain('Nor here', '<w:pageBreakBefore w:val="0"/>'),
+  ].join(''), '', [style('Mid', '<w:jc w:val="center"/>'), style('MidOn', '', 'Mid'), style('New', '<w:pageBreakBefore/>'), style('NewOn', '', 'New')].join(''));
+  const other = await importFile(p, looks, 'Word Looks'); await openReader(p, other.id);
+  const seen = await p.evaluate(() => { const out = {}; for (const e of document.querySelectorAll('.reader-flow .kr-content p')) { const t = e.textContent.replace(/\u00a0/g, ' ').trim(); out[t] = { mid: e.style.textAlign === 'center', rtl: e.getAttribute('dir') === 'rtl', page: e.dataset.pageBreak === '1', tags: [...e.querySelectorAll('strong, em, u, s')].map((x) => `${x.tagName}:${x.textContent.trim()}`) }; } return out; });
+  const at = (t) => seen[t] ?? {};
+  ok('centred as its style\'s style says; a paragraph\'s own word wins', at('Middle of the line').mid === true && at('Its own way').mid === false && at('The first words').mid === false, seen);
+  const marked = Object.values(seen).flatMap((x) => x.tags); ok('bold, italic, underlined and struck out where on, not where off', marked.length === 4 && marked.every((t) => t.endsWith(':all-on')), marked);
+  ok('right to left where on, not where off', at('من اليمين').rtl === true && ['0', 'false', 'off'].every((v) => at(`Left to right ${v}`).rtl === false), seen);
+  ok('a new page as its style\'s style says, and none where the paragraph says none', at('A new page by its style').page === true && at('No new page of its own').page === false && at('Nor here').page === false, seen);
   ok('no page errors', errors.length === 0, errors);
   await br.close(); server.close();
   console.log(fails ? `\n${fails} FAILED` : '\nall passed');

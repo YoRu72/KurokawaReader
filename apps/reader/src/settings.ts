@@ -59,7 +59,7 @@ export interface VisualSettings {
   textWidth: number;      // px
   margin: number;         // px
   /** «book»: as the book sets each block; «smart»: justified, a paragraph whose stretched gaps would be too wide set
-   *  ragged (src/ui/smartjustify.ts); «justify»: justified whatever the gaps. */
+   *  ragged; «justify»: justified whatever the gaps (each with the gaps made as even as they can be, src/ui/smartjustify.ts). */
   align: 'book' | 'smart' | 'justify' | 'start' | 'center';
   /** «Largest word gap» of justified text: the spaces set a little narrower (tight, medium) so a line takes in another
    *  word before it is stretched, and the stretch a paragraph may open before smart justify sets it ragged. */
@@ -173,6 +173,7 @@ export interface VisualSettings {
   snapBookFormat: boolean;
   /** «Text as image» set as the reader's own page sets it (font, size, spacing, alignment, colours): on by default. */
   snapReading: boolean;
+  snapQuote: boolean;               // «Text as image»: the words as a quote on an old page (src/quote), when that was the last pick
   pdfSnapKind: 'page' | 'card';      // «Text as image» on a PDF: the page itself cut out, or the words set again on a card
   pdfSnapCut: 'column' | 'words';    // the cut: whole lines across the text column, or only the words picked (the rest masked)
   pdfSnapCaption: boolean;           // the book's title and the page number under the cut
@@ -427,7 +428,7 @@ export const DEFAULTS: VisualSettings = {
   importMode: 'link',
   translator: 'builtin',
   snapStyle: 'plain',
-  snapWatermark: false, snapBookFormat: false, snapReading: true, justifyGap: 'medium',
+  snapWatermark: false, snapBookFormat: false, snapReading: true, snapQuote: false, justifyGap: 'medium',
   pdfSnapKind: 'page',
   pdfSnapCut: 'column',
   pdfSnapCaption: true,
@@ -799,6 +800,9 @@ const CJK: Record<string, string> = {
   publisher: 'inherit',
 };
 
+/** The CSS family of a font as the lists name it (`lora`, `custom:<id>`, …); `inherit`: the book's own, or one no longer here. */
+export const fontNamed = (script: 'latin' | 'arabic' | 'cjk', value: string): string => familyFor(value, { latin: LATIN, arabic: ARABIC, cjk: CJK }[script]);
+
 let bgImageUrl: string | null = null;
 /** Object URL for the stored background picture (loaded lazily from IndexedDB). */
 export async function loadBgImage(): Promise<string | null> {
@@ -932,9 +936,10 @@ export function warmFonts(s: VisualSettings = current): void {
   void ensureFont(fam).then((ok) => { if (!ok) window.dispatchEvent(new CustomEvent('kr:font-missing', { detail: fam })); });
 }
 /** «Largest word gap»: [how much narrower a space in justified text is (em), the widest stretch beyond a space (em)].
- *  «Medium» keeps the stretch of old (0.8 em) with the words set a little closer; «Tight» sets them closer still and
- *  sets ragged sooner; «Loose» leaves spaces as they are and lets a line stretch further before it is set ragged. */
-const JUSTIFY_GAP: Record<VisualSettings['justifyGap'], [number, number]> = { tight: [-0.08, 0.55], medium: [-0.04, 0.8], loose: [0, 1] };
+ *  «Medium» sets the words a little closer; «Tight» closer still, and a paragraph ragged sooner; «Loose» leaves spaces as
+ *  they are and lets a line stretch further before it is set ragged. (No closer than 0.06: a face's space is a fifth to a
+ *  quarter of an em, and the words of a line that is not stretched would run together.) */
+const JUSTIFY_GAP: Record<VisualSettings['justifyGap'], [number, number]> = { tight: [-0.06, 0.5], medium: [-0.04, 0.7], loose: [0, 1] };
 export function applySettings(root: HTMLElement, s: VisualSettings = current): void {
   root.dataset.theme = themeNow(s);
   root.dataset.dimImages = String(s.dimImages);
@@ -996,7 +1001,7 @@ export function applySettings(root: HTMLElement, s: VisualSettings = current): v
   root.style.setProperty('--r-word-n', `${s.wordSpacing || 0}em`);
   root.style.setProperty('--r-justify-ws', `${gap[0]}em`);
   root.style.setProperty('--r-gap-max', String(gap[1]));
-  root.style.setProperty('--r-letter', s.letterSpacing ? `${s.letterSpacing}em` : 'normal');
+  root.style.setProperty('--r-letter', s.letterSpacing ? `${s.letterSpacing}em` : 'normal'); root.style.setProperty('--r-letter-n', `${s.letterSpacing || 0}em`);
   root.style.setProperty('--r-hyphens', s.hyphenate ? 'auto' : 'manual');
   root.classList.toggle('publisher-styles', s.publisherStyles);
   applyCustomCss(s.customCss);

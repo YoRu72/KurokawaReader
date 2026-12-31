@@ -16,6 +16,7 @@
 // (KR_DIST=<dir> runs it against another build.)
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const JSZip = require('jszip'); const { PDFDocument, PDFName, PDFString } = require('pdf-lib');
+const { pagesOf, sections, begins } = require('./pdf2docx/said.cjs');
 const DIST = path.resolve(process.env.KR_DIST || path.join(__dirname, '../dist'));
 const PORT = 5196;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream' };
@@ -193,11 +194,13 @@ async function convert(browser, file) {
     const text = (p) => [...p.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:br\/>|<w:tab\/>/g)].map((x) => (x[1] !== undefined ? x[1] : x[0] === '<w:br/>' ? '\n' : ' ')).join('');
     const paras = (s) => [...s.replace(/<w:tbl>[\s\S]*?<\/w:tbl>/g, '').matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)].map((p) => text(p[0])).filter((t) => t.trim());
     const tables = (s) => [...s.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g)].map((t) => [...t[0].matchAll(/<w:tr[ >][\s\S]*?<\/w:tr>/g)].map((r) => [...r[0].matchAll(/<w:tc>[\s\S]*?<\/w:tc>/g)].map((c) => text(c[0]).replace(/\s+/g, ' ').trim())));
-    const secs = xml.split(/<w:sectPr[ >]/).slice(0, -1);
+    // (In the result to edit the four pages are one text: each told by the words it begins with. As the PDF: a section a page.)
+    const heads = [[...fill(1, RIGHT - LEFT), ...fill(2, RIGHT - LEFT)], [...fill(0, RIGHT - LEFT - 20), ...fill(1, RIGHT - LEFT)], ['٥٢', ...fill(0, 214)], [...fill(1, RIGHT - LEFT), ...fill(2, RIGHT - LEFT)]].map((w) => w.join(''));
+    const told = pagesOf(xml, heads), secs = EDIT ? told.map((p) => p.blocks.map((b) => b.xml).join('')) : xml.split(/<w:sectPr[ >]/).slice(0, -1);
     const norm = (s) => s.replace(/\s+/g, ' ').trim();
     const show = (s) => JSON.stringify(s);
     // (A page wrongly set in columns is two sections: the first page is all but the last three.)
-    ok(`four pages, four sections (${secs.length})`, secs.length === 4);
+    if (EDIT) { const own = begins(xml, await zip.file('word/styles.xml').async('string')); ok(`four pages in one section (${sections(xml).length}), each but the first begun by a break (${told.map((p) => (p.blocks[0] && own(p.blocks[0]) ? 'yes' : 'no')).join(' ')})`, sections(xml).length === 1 && told.every((p, i) => !p.missing && !p.runsOn && (!i || own(p.blocks[0])))); } else ok(`four pages, four sections (${secs.length})`, secs.length === 4);
     // 1.
     const p1 = paras(secs.slice(0, -3).join(''));
     for (let i = 0; i < 3; i++) {

@@ -9,8 +9,9 @@ import { t } from '../i18n';
 import { h, icon, toast } from './dom';
 import { snapNames } from '../booktitles';
 import type { Book } from '../db';
-import { renderTextCanvas, showSnapshot, type SnapKind } from './textcard';
+import { quoteFirst, renderTextCanvas, showSnapshot, type SnapKind } from './textcard';
 import { pdfRangeText } from './selection';
+import { letterRange, wordRect } from '../pdfwords';
 
 /** At most this many pixels in all the parts drawn for one picture, and in the picture itself: a page or two picked on a
  *  phone cannot run it out of memory (with the parts and the picture both held for a moment, about 50 MB at most). */
@@ -33,6 +34,7 @@ const median = (xs: number[], d: number) => { const s = xs.filter((x) => x > 0).
 /** The words picked, page by page (in page order), as boxes in the page's points — read through each page's sheet
  *  (the whole page, whatever the margin crop and the zoom show of it). */
 function readSelection(range: Range, viewer: PdfViewer): Read[] {
+  range = letterRange(range);
   const anc = range.commonAncestorContainer;
   const el = anc.nodeType === 1 ? (anc as Element) : anc.parentElement;
   const scope = el?.closest('.pdf-inner') ?? el?.closest('.pdf-page') ?? el;
@@ -51,7 +53,7 @@ function readSelection(range: Range, viewer: PdfViewer): Read[] {
       const base = { sr, pw: size.width || sr.width, ph: size.height || sr.height };
       // (Vertical writing or a page shown turned: its lines are not rows across the page — cut as the words' box.)
       pg = { n, ...base, sel: [], odd: !!layer.querySelector(':scope > span[data-v]') || Number(layer.dataset.rot ?? 0) !== 0,
-        all: Array.from(layer.querySelectorAll<HTMLElement>(':scope > span')).filter((s) => s.textContent?.trim()).map((s) => toPage(s.getBoundingClientRect(), base)) };
+        all: Array.from(layer.querySelectorAll<HTMLElement>(':scope > span')).filter((s) => s.textContent?.trim()).map((s) => toPage(wordRect(s), base)) };
       pages.set(n, pg);
     }
     const r = document.createRange(); r.selectNodeContents(node);
@@ -241,19 +243,19 @@ export async function pdfSnapshot(viewer: PdfViewer, range: Range, book: SnapBoo
   const text = (pdfRangeText(range, true) || fallback).trim();
   const cardOpts = { text, title: book.title, author: book.author, appName };
   const card = (style?: 'plain' | 'card') => renderTextCanvas({ ...cardOpts, style });
-  const names = book.id ? snapNames(book as Book, cardOpts) : undefined;
-  if (!read.length) { showSnapshot(await card(), filename, book.title, (style) => card(style), undefined, undefined, undefined, names); return; }
+  const names = book.id ? snapNames(book as Book, cardOpts) : undefined, quote = book.id ? { text, book: book as Book, app: appName } : undefined, first = !!quote && await quoteFirst();
+  if (!read.length) { showSnapshot(first ? null : await card(), filename, book.title, (style) => card(style), undefined, undefined, undefined, names, undefined, quote); return; }
   const plans = { column: read.map((r) => planPart(r, false)), words: read.map((r) => planPart(r, true)) };
   const colours = getSettings().pdfInvert ? { v: 'original' as 'original' | 'shown' } : null;
   const caption = (pages: string) => t('snapPageCaption', { title: book.title, n: pages });
   const page = () => { const s = getSettings(); return drawParts(viewer, plans[s.pdfSnapCut], { words: s.pdfSnapCut === 'words', shown: colours?.v === 'shown', caption: s.pdfSnapCaption ? caption : null }); };
   const kind: SnapKind = getSettings().pdfSnapKind === 'card' ? 'card' : 'page';
-  showSnapshot(kind === 'page' ? await page() : await card(), filename, book.title, (style) => card(style), undefined, {
+  showSnapshot(first ? null : kind === 'page' ? await page() : await card(), filename, book.title, (style) => card(style), undefined, {
     kind, kinds: ['page', 'card'],
     draw: (k) => (k === 'page' ? page() : card()),
     options: (k, redraw) => (k === 'page' ? pageOptions(redraw, { text: true, colours }) : null),
     picked: (k) => updateSettings({ pdfSnapKind: k }),
-  }, undefined, names);
+  }, undefined, names, undefined, quote);
 }
 
 /** «Cut a part of the page»: a frame dragged over the page (finger or mouse), its corners to adjust and the whole to

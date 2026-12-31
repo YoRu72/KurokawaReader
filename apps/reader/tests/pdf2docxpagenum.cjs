@@ -5,14 +5,16 @@
 //      even ones — in Arabic-Indic digits (١٢, ١٣, ١٤); the odd pages' head and the even pages' head each repeat.
 // 4.   No number and no running head: a heading at the top of the page, set apart from the text.
 // 5–6. The number at the foot, centred, in Western digits between dashes ("- 16 -", "- 17 -").
-// Word must have one section per page; the numbers in the header or footer, each a PAGE field in its place, its
-// section starting at that number in the page's digits (so Word shows what the page shows); the running heads
+// Word must show each page the head and the foot it has: the numbers in the header or footer, each a PAGE field in its
+// place, the page counted to that number (its section starting there, or counting on), in the page's digits (so Word shows what the page shows: Arabic-Indic ones are
+// `decimal` in a right-to-left Arabic run, `hindiNumbers` being Hindi's १२); the running heads
 // in the header; the heading of page 4 in the text, which holds no page number; a package whose parts are
 // well-formed and whose relationships and content types agree. (Page numbers were static text, those set close
 // to the text left in the body, and any line at the top set apart taken for a running head.)
 // (KR_DIST=<dir> runs it against another build.)
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const JSZip = require('jszip'); const { PDFDocument, PDFName, PDFString } = require('pdf-lib');
+const { headsOf, sections } = require('./pdf2docx/said.cjs');
 const DIST = path.resolve(process.env.KR_DIST || path.join(__dirname, '../dist'));
 const PORT = 5197;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream' };
@@ -95,7 +97,10 @@ const HEAD_ODD = ['باب', 'العلم'], HEAD_EVEN = ['كتاب', 'الادب'
 // (Letters the font lacks are left out of the heads: they only need to repeat.)
 const clean = (ws) => ws.map((w) => [...w].filter((c) => L[c] !== undefined).join('')).filter(Boolean);
 // A page's text: full lines from `top` down to `bottom`, a paragraph's last line short.
-const text = (top, bottom, k) => { let ops = ''; let i = 0; for (let y = top; y >= bottom; y -= PITCH, i++) { const last = y - PITCH < bottom; ops += spread(last ? LEFT + 200 : LEFT, RIGHT, y, fill(k * 10 + i, last ? RIGHT - LEFT - 200 : RIGHT - LEFT)); } return ops; };
+const linesOf = (top, bottom, k) => { const out = []; let i = 0; for (let y = top; y >= bottom; y -= PITCH, i++) { const last = y - PITCH < bottom; out.push([last ? LEFT + 200 : LEFT, y, fill(k * 10 + i, last ? RIGHT - LEFT - 200 : RIGHT - LEFT)]); } return out; };
+const text = (top, bottom, k) => linesOf(top, bottom, k).map(([left, y, ws]) => spread(left, RIGHT, y, ws)).join('');
+// (Where each page's text starts and ends.)
+const SPAN = [[767, 100], [767, 100], [767, 100], [740, 100], [780, 83], [780, 83]];
 const NUMS = ['١٢', '١٣', '١٤', null, '- 16 -', '- 17 -'];
 const HEADING = ['مدخل', 'الى', 'النحو'];
 async function book() {
@@ -117,14 +122,14 @@ async function book() {
       const head = clean(p % 2 === 0 ? HEAD_ODD : HEAD_EVEN);
       if (p % 2 === 0) ops += at(LEFT, 790, num, 12) + run(RIGHT, 790, head, 3.5, 12)[0];
       else ops += at(RIGHT - width(num, 12), 790, num, 12) + run(LEFT + 120, 790, head, 3.5, 12)[0];
-      ops += text(767, 100, p);
+      ops += text(...SPAN[p], p);
     } else if (p === 3) {
       // A heading at 780, centred, the text from 740.
       const ws = clean(HEADING); const w = ws.reduce((t, x) => t + width(x, 18), 0) + 3.5 * (ws.length - 1);
-      ops += run((LEFT + RIGHT) / 2 + w / 2, 780, ws, 3.5, 18)[0] + text(740, 100, p);
+      ops += run((LEFT + RIGHT) / 2 + w / 2, 780, ws, 3.5, 18)[0] + text(...SPAN[p], p);
     } else {
       // The text down to 83, the number centred at 60 (23 below).
-      ops += text(780, 83, p);
+      ops += text(...SPAN[p], p);
       const ws = num.split(' '); const w = ws.reduce((t, x) => t + width(x, 12), 0) + 3 * (ws.length - 1);
       ops += run((LEFT + RIGHT) / 2 + w / 2, 60, ws, 3, 12)[0];
     }
@@ -158,30 +163,30 @@ async function convert(browser, file) {
     const relTarget = (id) => (new RegExp(`Id="${id}"[^>]*Target="([^"]+)"`).exec(rels) || new RegExp(`Target="([^"]+)"[^>]*Id="${id}"`).exec(rels) || [])[1];
     const tx = (s) => [...s.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join('');
     const norm = (s) => s.replace(/\s+/g, ' ').trim();
-    // Sections: the body split at each section's properties; each with its header and footer parts.
-    const sps = [...xml.matchAll(/<w:sectPr>[\s\S]*?<\/w:sectPr>/g)].map((m) => m[0]);
-    const bodies = xml.split(/<w:sectPr>[\s\S]*?<\/w:sectPr>/).slice(0, -1);
-    ok(`six pages, six sections (${sps.length})`, sps.length === 6);
-    const part = async (sp, kind) => { const id = (new RegExp(`<w:${kind}Reference [^>]*r:id="([^"]+)"`).exec(sp) || [])[1]; const t = id && relTarget(id); return t && zip.file('word/' + t) ? zip.file('word/' + t).async('string') : ''; };
+    // Each page as Word shows it: what stands on it, and the head and foot its section gives it (see said.cjs).
+    // (Found by all they hold: their lines repeat.)
+    const texts = SPAN.map((at, p) => [...(p === 3 ? clean(HEADING) : []), ...linesOf(...at, p).flatMap((l) => l[2])].join('')), pages = await headsOf(zip, texts), sps = sections(xml);
+    ok(`six pages, the text of each whole and in order (${pages.map((p) => p.text.length)})`, pages.length === 6 && pages.every((p, i) => p.text === texts[i]));
+    // (In the result to edit the three pages of the first head and the three of the last are a section each: page 4 and the two after it differ as
+    // a chapter's opening does. As the PDF: a section a page.)
+    ok(`${EDIT ? 'two sections, the second with a first page of its own' : 'a section a page'} (${sps.length})`, EDIT ? sps.length === 2 && !sps[0].includes('<w:titlePg/>') && sps[1].includes('<w:titlePg/>') : sps.length === 6);
     const fieldRe = /<w:instrText[^>]*> PAGE <\/w:instrText>/;
-    for (let p = 0; p < Math.min(6, sps.length); p++) {
-      const sp = sps[p]; const hdr = await part(sp, 'header'); const ftr = await part(sp, 'footer');
-      const pn = /<w:pgNumType([^>]*)\/>/.exec(sp)?.[1] ?? '';
-      const start = /w:start="(\d+)"/.exec(pn)?.[1], fmt = /w:fmt="(\w+)"/.exec(pn)?.[1];
+    for (let p = 0; p < pages.length; p++) {
+      const { header: hdr, footer: ftr, number, fmt } = pages[p];
       const want = [12, 13, 14, null, 16, 17][p];
-      const bodyText = norm(tx(bodies[p]));
+      const bodyText = norm(pages[p].blocks.map((b) => tx(b.xml)).join(' '));
       if (want === null) {
         ok(`page 4: no PAGE field — header ${JSON.stringify(norm(tx(hdr)))}, footer ${JSON.stringify(norm(tx(ftr)))}`, !fieldRe.test(hdr) && !fieldRe.test(ftr));
         ok(`page 4: its heading stays in the text, the header holds no text — body starts ${JSON.stringify(bodyText.slice(0, 30))}`, bodyText.startsWith(norm(clean(HEADING).join(' '))) && !norm(tx(hdr)));
         continue;
       }
       const inHead = p < 3; const where = inHead ? hdr : ftr;
-      const shown = NUMS[p].replace(/[^0-9٠-٩]/g, '');
-      ok(`page ${p + 1}: the number a PAGE field in the ${inHead ? 'header' : 'footer'}, showing ${shown}`, fieldRe.test(where) && new RegExp(`fldCharType="separate"/></w:r>(?:<w:r>(?:<w:rPr>[\\s\\S]*?</w:rPr>)?<w:t[^>]*>${shown}</w:t></w:r>)+<w:r>(?:<w:rPr>[\\s\\S]*?</w:rPr>)?<w:fldChar w:fldCharType="end"/>`).test(where));
-      // (In the result to edit — the default — a page the text runs onto from the one before is no new page in Word,
-      // its section continuous: it counts on from that page, its digits kept, no number of its own to start at.)
-      const cont = EDIT && /<w:type w:val="continuous"\/>/.test(sp) && [13, 14, 15, 16, 17][p - 1] === want; // (page 4 shows no number: it is 15 all the same)
-      ok(`page ${p + 1}: its section starts at ${want} in ${p < 3 ? 'hindiNumbers' : 'decimal'} (pgNumType${pn})${cont ? ', counting on from the page before' : ''}`, (cont ? start === undefined : start === String(want)) && fmt === (p < 3 ? 'hindiNumbers' : 'decimal'));
+      // (What the field holds until Word counts: the number of a page that has this head or foot.)
+      const digits = (i) => (NUMS[i] ?? '').replace(/[^0-9٠-٩]/g, ''), shown = digits(p), held = pages.flatMap((q, i) => ((inHead ? q.header : q.footer) === where && digits(i) ? [digits(i)] : [])).join('|');
+      ok(`page ${p + 1}: the number a PAGE field in the ${inHead ? 'header' : 'footer'}, showing ${shown}`, fieldRe.test(where) && new RegExp(`fldCharType="separate"/></w:r>(?:<w:r>(?:<w:rPr>[\\s\\S]*?</w:rPr>)?<w:t[^>]*>(?:${held})</w:t></w:r>)+<w:r>(?:<w:rPr>[\\s\\S]*?</w:rPr>)?<w:fldChar w:fldCharType="end"/>`).test(where));
+      ok(`page ${p + 1}: counted to ${want}, in decimal (${number} ${fmt})`, number === want && fmt === 'decimal');
+      const code = [...where.matchAll(/<w:r>[\s\S]*?<\/w:r>/g)].map((m) => m[0]).find((r) => fieldRe.test(r)) ?? '', arabic = /<w:rtl\/><w:lang w:bidi="ar-SA"\/>/.test(code), told = /<w:rtl\/>|<w:lang /.test(code);
+      ok(`page ${p + 1}: its digits ${p < 3 ? 'those of Arabic' : 'as they are'}`, p < 3 ? arabic : !!code && !told);
       ok(`page ${p + 1}: the text holds no page number — ${JSON.stringify(bodyText.slice(-40))}`, !/[0-9٠-٩]/.test(bodyText));
       if (inHead) {
         const head = norm(clean(p % 2 === 0 ? HEAD_ODD : HEAD_EVEN).join(' '));

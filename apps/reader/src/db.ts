@@ -84,6 +84,9 @@ export interface Folder { id: string; name: string; createdAt: number }
 /** A tag the user created; kept even while no book carries it (meta 'tags'). */
 export interface TagDef { name: string; createdAt: number }
 
+/** A piece of a book's text kept for searching: a chapter, a PDF's page. `pages`: where each printed page begins in it, by
+ *  volume and number («2/45»: a Shamela book). `away`: how many of its pages are not on the device. */
+export interface TextUnit { label: string; text: string; pages?: [number, string][]; away?: number }
 export interface Book {
   id: string;
   folderId?: string;
@@ -118,6 +121,9 @@ export interface Book {
   pageCount?: number;
   /** A comic made into a CBZ on import from another archive: «RAR», «7Z», «TAR»… (the details view says so). */
   madeFrom?: string;
+  /** The name and size the file came with, when what is kept has others (a ZIP or a CBR made into a CBZ, a file without
+   *  an extension): how the same file is known when it comes again — src/relink.ts. */
+  arrived?: { name: string; size: number };
   progress?: Locator;
   progressAt?: number;
   /** Marked read (or marked not read though its progress is at the end); unset: by progress. */
@@ -209,15 +215,16 @@ function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
   );
 }
 
-/** Get, change, put in one readwrite transaction (out-of-line keys when `outKey`). */
-function rmw<T>(store: string, key: string, fn: (cur: T | undefined) => T | undefined, outKey = false): Promise<T | undefined> {
+/** Get, change, put in one readwrite transaction (out-of-line keys when `outKey`; `file`: put in 'files' with it). */
+function rmw<T>(store: string, key: string, fn: (cur: T | undefined) => T | undefined, outKey = false, file?: Blob): Promise<T | undefined> {
   return openDb().then((d) => new Promise<T | undefined>((resolve, reject) => {
-    const t = d.transaction(store, 'readwrite'); const s = t.objectStore(store);
+    const t = d.transaction(file ? [store, 'files'] : store, 'readwrite'); const s = t.objectStore(store);
     let out: T | undefined; let failed: unknown;
     const g = s.get(key);
     g.onsuccess = () => {
       try { out = fn(g.result as T | undefined); } catch (e) { failed = e; t.abort(); return; }
       if (out === undefined) { if (outKey) s.delete(key); } else if (outKey) s.put(out, key); else s.put(out);
+      if (file && out) t.objectStore('files').put(file, key);
     };
     t.oncomplete = () => resolve(out);
     t.onerror = () => reject(failed ?? t.error);
@@ -274,9 +281,10 @@ export const db = {
   },
   /** Read, change and write a book in ONE transaction (two changes made at once — a position saved while a
    *  bookmark is added — both kept; read and written apart, the later write lost the other's change). The patch
-   *  must be synchronous: a transaction ends at the first await. */
-  async updateBook(id: string, patch: (b: Book) => void): Promise<Book | undefined> {
-    const b = await rmw<Book>('books', id, (cur) => { if (cur) patch(cur); return cur; });
+   *  must be synchronous: a transaction ends at the first await. `file`: the book's file, replaced in the same
+   *  transaction — both are kept, or neither (a patch that throws). */
+  async updateBook(id: string, patch: (b: Book) => void, file?: Blob): Promise<Book | undefined> {
+    const b = await rmw<Book>('books', id, (cur) => { if (cur) patch(cur); return cur; }, false, file);
     if (b) { booksCache?.set(b.id, { ...b }); told(); }
     return b;
   },
@@ -285,12 +293,13 @@ export const db = {
     booksCache?.delete(id); told();
     await tx('files', 'readwrite', (s) => s.delete(id));
     await tx('texts', 'readwrite', (s) => s.delete(id)).catch(() => undefined);
+    await tx('texts', 'readwrite', (s) => s.delete(`${id}:toc`)).catch(() => undefined);   // (src/booksearch.ts storeHeadings)
   },
   /** A book's searchable text (its pages or chapters), keyed by the book and the file it was read from. */
-  async getText(id: string): Promise<{ key: string; units: { label: string; text: string }[] } | undefined> {
-    return tx<{ key: string; units: { label: string; text: string }[] } | undefined>('texts', 'readonly', (s) => s.get(id)).catch(() => undefined);
+  async getText(id: string): Promise<{ key: string; units: TextUnit[] } | undefined> {
+    return tx<{ key: string; units: TextUnit[] } | undefined>('texts', 'readonly', (s) => s.get(id)).catch(() => undefined);
   },
-  async putText(id: string, value: { key: string; units: { label: string; text: string }[] }): Promise<void> {
+  async putText(id: string, value: { key: string; units: TextUnit[] }): Promise<void> {
     await tx('texts', 'readwrite', (s) => s.put(value, id)).catch(() => undefined);
   },
   async putFile(id: string, blob: Blob): Promise<void> {
@@ -304,6 +313,8 @@ export const db = {
     if (!book?.source) return undefined;
     return readLinked(book.source, book.fileName, book.mime);
   },
+  /** (A linked file asked for anew: not the copy kept for re-opening it.) */
+  forgetLinked(src: FileSource): void { linkedCache.delete(src.uri ?? src.path ?? ''); },
   async deleteFile(id: string): Promise<void> {
     await tx('files', 'readwrite', (s) => s.delete(id));
   },

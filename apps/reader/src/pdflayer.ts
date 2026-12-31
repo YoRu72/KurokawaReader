@@ -8,6 +8,8 @@
 //  - the boxes in reading order (right to left on Arabic lines), so a selection follows the text.
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { findVertical, plainVerticalForms, joinColumn, type VPiece } from './pdfvertical';
+import { reach, type Placed } from './pdfreach';
+import { keepPlace, keepSize, type WordPlace } from './pdfwords';
 import { ltrRunsForward, joinLine, lineDirection, joinNumberRuns, VIRAMA_END, attachMarks, orientBrackets, cleanPdfText, COMBINING, dropBuriedSpaces, fixLoneBrackets, isRtlText, logicalNeutral, logicalRtlPiece, findColumns } from './pdftext';
 
 type Item = { str: string; transform: number[]; width: number; height: number; dir?: string; fontName?: string; krLead?: boolean };
@@ -162,7 +164,7 @@ type Laid = { blocks: Piece[][][]; lines: Piece[][]; vert: ReturnType<typeof fin
 
 /** The page's text as a reader sees it: lines (pieces by baseline, harakat back in their letters), vertical
  *  columns in reading order, and text set at an angle. Positions are the viewport's. */
-function layText(items: Item[], viewport: { scale: number; transform: number[] }): Laid {
+function layText(items: Item[], viewport: { scale: number; transform: number[] }, layer = false): Laid {
   const pieces: Piece[] = [];
   const turned: Turned[] = [];
   for (const raw of items) {
@@ -226,7 +228,9 @@ function layText(items: Item[], viewport: { scale: number; transform: number[] }
   // leading, a heading and its paragraph — are one block again: their lines are joined as lines of a column.
   const regions: Piece[][] = [];
   const bounds = (blk: Piece[]) => ({ l: Math.min(...blk.map((p) => p.l)), r: Math.max(...blk.map((p) => p.r)), t: Math.min(...blk.map((p) => p.y - p.h * 0.8)), b: Math.max(...blk.map((p) => p.y + p.h * 0.22)), m: [...blk].sort((x, y) => x.h - y.h)[blk.length >> 1].h });
-  for (const blk of segment(letters)) {
+  // (The page's number at its foot, set under the gutter of two columns, hid the gutter: it is read by itself, last.)
+  const folio = layer ? folioOf(letters) : [];
+  for (const blk of segment(folio.length ? letters.filter((p) => !folio.includes(p)) : letters, layer)) {
     const prev = regions[regions.length - 1];
     if (prev) {
       const a = bounds(prev), b = bounds(blk);
@@ -235,6 +239,7 @@ function layText(items: Item[], viewport: { scale: number; transform: number[] }
     }
     regions.push([...blk]);
   }
+  if (folio.length) regions.push(folio);
   const blocks = regions.map((region) => {
     const kept = region.concat(blanks.filter((p) => region.some((q) => Math.abs(q.y - p.y) < Math.max(q.h, p.h) * 0.5 && p.l < q.r + q.h && p.r > q.l - q.h)));
     kept.sort((a, b) => a.y - b.y);
@@ -250,14 +255,24 @@ function layText(items: Item[], viewport: { scale: number; transform: number[] }
   return { blocks, lines: blocks.flat(), vert, turned, vTurned };
 }
 
+/** The page's last line when it is a number, or as short, standing by itself under the middle of the text. */
+function folioOf(letters: Piece[]): Piece[] {
+  const y = Math.max(...letters.map((p) => p.y)), row = letters.filter((p) => y - p.y < p.h * 0.5), rest = letters.filter((p) => !row.includes(p));
+  const h = Math.max(...row.map((p) => p.h)), over = Math.max(...rest.map((p) => p.y));
+  const ends = (ps: Piece[]) => [Math.min(...ps.map((p) => p.l)), Math.max(...ps.map((p) => p.r))], [l, r] = ends(rest), [a, b] = ends(row);
+  return rest.length && Math.abs(a + b - l - r) < (r - l) * 0.2 && row.map((p) => p.text).join('').trim().length <= 12 && y - over > h * 1.8 ? row : [];
+}
+
 /**
  * The page cut into blocks of text, in reading order (the XY cut): a region is split where a band of white
  * runs right across it, or a gutter runs down it, and each part is cut again until nothing divides it.
  * Lines of a page set in columns are kept in their columns (a gutter with dense text down both sides is cut
  * before anything else); otherwise rows come first, so a label beside a box of text is read with it, and a
  * gutter between a label and its text is cut last, within the row.
+ * For the text `layer`, which is read across the page as it is selected, text that runs across two columns is parted from
+ * them first: the widest white of the page may be one column's own, once the other has ended.
  */
-function segment(pieces: Piece[]): Piece[][] {
+function segment(pieces: Piece[], layer = false): Piece[][] {
   const all = pieces.map((p) => ({ p, l: p.l, r: p.r, t: p.y - p.h * 0.8, b: p.y + p.h * 0.22 }));
   if (all.length < 2) return all.length ? [pieces] : [];
   const median = (xs: number[]) => { const a = [...xs].sort((x, y) => x - y); return a[a.length >> 1]; };
@@ -275,9 +290,25 @@ function segment(pieces: Piece[]): Piece[][] {
     for (let i = 1; i < iv.length; i++) { if (iv[i][0] - end >= min) out.push([end, iv[i][0]]); end = Math.max(end, iv[i][1]); }
     return out;
   };
+  // Of the parts of a region below (`down`) or above the whites `at`, those with a white of `min` down them, the largest first.
+  // (Line by line from the region's end, to where the lines have covered its whole width: on a long page each part looked
+  // at by itself took many seconds.)
+  const parted = (bs: Box[], at: number[], min: number, down: boolean): number[] => {
+    const rows: Box[][] = [[], ...at.map(() => [])], out: number[] = []; let L = Infinity, R = -Infinity;
+    for (const b of bs) { L = Math.min(L, b.l); R = Math.max(R, b.r); let lo = 0, hi = at.length; const y = (b.t + b.b) / 2; while (lo < hi) { const k = (lo + hi) >> 1; if (y > at[k]) lo = k + 1; else hi = k; } rows[lo].push(b); }
+    let cover: [number, number][] = [];
+    for (let n = 0; n < at.length && out.length < 150; n++) {
+      const i = down ? at.length - 1 - n : n;
+      for (const b of rows[down ? i + 1 : i]) { const touch = cover.filter(([l, r]) => l <= b.r && r >= b.l); cover = cover.filter((c) => !touch.includes(c)); cover.push([Math.min(b.l, ...touch.map((c) => c[0])), Math.max(b.r, ...touch.map((c) => c[1]))]); }
+      cover.sort((a, b) => a[0] - b[0]);
+      if (cover.some(([l], k) => k > 0 && l - cover[k - 1][1] >= min)) out.unshift(i); else if (cover.length === 1 && cover[0][0] - L < min && R - cover[0][1] < min) break;
+    }
+    return out;
+  };
   // Text set in a column: lines that fill the height, and wide enough to be lines of text — a column of labels
   // (numbers, letters, a name or two beside each box) is neither.
-  const dense = (bs: Box[], m: number): boolean => {
+  // (`running`: only running text, half of its lines or more as wide as the column — not a table's cells, a form, a list.)
+  const dense = (bs: Box[], m: number, running = false): boolean => {
     if (bs.length < 3) return false;
     const rows: Box[][] = [];
     for (const b of [...bs].sort((a, b2) => a.p.y - b2.p.y)) { const cur = rows[rows.length - 1]; if (cur && Math.abs(cur[0].p.y - b.p.y) <= m * 0.5) cur.push(b); else rows.push([b]); }
@@ -286,6 +317,7 @@ function segment(pieces: Piece[]): Piece[][] {
     const L = Math.min(...bs.map((b) => b.l)), R = Math.max(...bs.map((b) => b.r)), w = R - L;
     // (Lines of text run most of the column's width; labels of a few letters, set here and there, do not.)
     const fill = rows.reduce((sum, row) => sum + (Math.max(...row.map((b) => b.r)) - Math.min(...row.map((b) => b.l))), 0) / rows.length / Math.max(1, w);
+    if (running && (w < m * 12 || fill < 0.6 || rows.filter((row) => Math.max(...row.map((b) => b.r)) - Math.min(...row.map((b) => b.l)) >= w * 0.8).length < rows.length / 2)) return false;
     // (Or a paragraph: three lines or more set one under the other at a line's pitch.)
     let run = 1, paragraph = false;
     for (let i = 1; i < rows.length && !paragraph; i++) { run = rows[i][0].p.y - rows[i - 1][0].p.y <= m * 1.8 ? run + 1 : 1; if (run >= 3) paragraph = true; }
@@ -302,10 +334,17 @@ function segment(pieces: Piece[]): Piece[][] {
     const vgaps = gaps(bs, 'x', m * 0.9), hgaps = gaps(bs, 'y', m * 0.45);
     const dbgCut = (globalThis as { krDebugCut?: boolean }).krDebugCut;
     if (dbgCut) console.warn('KR cut', depth, bs.length, +m.toFixed(1), JSON.stringify({ v: vgaps.map((g) => g.map((x) => +x.toFixed(0))), h: hgaps.map((g) => g.map((x) => +x.toFixed(0))), first: bs[0].p.text, t: +Math.min(...bs.map((b) => b.t)).toFixed(0), b: +Math.max(...bs.map((b) => b.b)).toFixed(0) }));
-    const sides = (g: [number, number]) => { const left = bs.filter((b) => (b.l + b.r) / 2 < g[0]), right = bs.filter((b) => (b.l + b.r) / 2 > g[1]); return rtl ? [right, left] : [left, right]; };
+    const sides = (g: [number, number], of = bs) => { const left = of.filter((b) => (b.l + b.r) / 2 < g[0]), right = of.filter((b) => (b.l + b.r) / 2 > g[1]); return rtl ? [right, left] : [left, right]; };
     // Columns of text: the widest gutter with dense text down both sides.
-    const column = vgaps.map((g) => ({ g, parts: sides(g) })).filter(({ parts }) => parts.every((side) => dense(side, m))).sort((a, b) => (b.g[1] - b.g[0]) - (a.g[1] - a.g[0]))[0];
+    const columnsOf = (of: Box[], white: [number, number][], running = false) => white.map((g) => ({ g, parts: sides(g, of) })).filter(({ parts }) => parts.every((side) => dense(side, m, running))).sort((a, b) => (b.g[1] - b.g[0]) - (a.g[1] - a.g[0]))[0];
+    const column = columnsOf(bs, vgaps);
     if (column) { for (const part of column.parts) if (part.length) cut(part, depth + 1); return; }
+    if (layer && !vgaps.length && hgaps.length > 1) {
+      const at = hgaps.map(([a, b]) => (a + b) / 2), part = (i: number, down: boolean) => bs.filter((x) => (x.t + x.b) / 2 > at[i] === down);
+      const set = (i: number, down: boolean) => { const of = part(i, down); return of.length > 0 && of.length < bs.length && !!columnsOf(of, gaps(of, 'x', m * 0.9), true); };
+      const below = parted(bs, at, m * 0.9, true), i = below.find((k) => set(k, true)) ?? parted(bs, at, m * 0.9, false).find((k) => set(k, false));
+      if (i !== undefined) { cut(part(i, false), depth + 1); cut(part(i, true), depth + 1); return; }
+    }
     // A band of white across the region — the widest — cuts it in two, top first (one at a time: below a title
     // that runs across two columns, the columns are still whole to be found). Where a gutter runs down the
     // region too, the band must part text on both sides of it: a short column ending above the other's
@@ -460,10 +499,36 @@ export function joinBreak(before: string, next: string): string {
   return '\n';
 }
 
-export type PlannedSpan = { text: string; left: number; top: number; size: number; scaleX: number; rtl: boolean; angle: number; b: number };
-export type PlannedCol = { text: string; left: number; top: number; size: number; len: number; br: boolean };
-export type TextPlan = { rot: number; spans: PlannedSpan[]; cols: PlannedCol[] };
+/** `pad`: how far the box reaches past its letters, for the pointer: top, right, bottom, left (the page's pixels); `end`: the
+ *  line ends with it, and the word. */
+export type PlannedSpan = { text: string; left: number; top: number; size: number; scaleX: number; rtl: boolean; angle: number; b: number; end?: boolean; at?: WordPlace; pad?: number[] };
+export type PlannedCol = { text: string; left: number; top: number; size: number; len: number; br: boolean; pad?: number[] };
+export type TextPlan = { rot: number; w: number; h: number; spans: PlannedSpan[]; cols: PlannedCol[] };
 export type PlanViewport = { width: number; height: number; scale: number; transform: number[]; rotation?: number };
+
+/** Two things the cut into blocks leaves wrong, put right in the lines as they will be read: a line parted between two
+ *  blocks (letters placed unevenly, as a scan's are) is one line again, and its blocks one; and a drop capital, taller
+ *  than its lines and cut apart from them, comes before the line it begins. */
+function mendOrder(lines: { words: Word[]; b: number }[], rtl: boolean): void {
+  for (let i = lines.length - 1; i >= 0; i--) if (!lines[i].words.length) lines.splice(i, 1);
+  for (let i = 1; i < lines.length; i++) {
+    const p = lines[i - 1], q = lines[i]; if (p.b === q.b) continue;
+    const l = Math.min(...q.words.map((w) => w.l)), r = Math.max(...q.words.map((w) => w.r)), z = q.words[0];
+    const near = p.words.reduce((a, w) => { const g = Math.max(l - w.r, w.l - r); return g < a.g ? { g, w } : a; }, { g: Infinity, w: p.words[0] }), h = Math.min(near.w.h, z.h);
+    if (Math.abs(near.w.y - z.y) > h * 0.4 || Math.max(near.w.h, z.h) > h * 1.5 || near.g < -h * 0.3 || near.g > h * 1.5) continue;
+    const from = q.b, at = p.words.findIndex((w) => (rtl ? w.r <= l + h * 0.3 : w.l >= r - h * 0.3)); p.words.splice(at < 0 ? p.words.length : at, 0, ...q.words); lines.splice(i--, 1);
+    for (const x of lines) if (x.b === from) x.b = p.b;
+  }
+  const hs = lines.flatMap((x) => x.words.map((w) => w.h)).sort((a, b) => a - b), usual = hs[hs.length >> 1];
+  for (let i = 0; i < lines.length; i++) {
+    const cap = lines[i].words[0]; if (lines[i].words.length > 1 || cap.h < usual * 1.8 || [...cap.text].length > 3) continue;
+    // (The line beside its top, starting where it ends.)
+    const top = cap.y - cap.h * 0.8;
+    const to = lines.findIndex((x) => { const w = x.words[0]; return w.h < cap.h * 0.7 && w.y > top && w.y - w.h < top + w.h && Math.abs(rtl ? cap.l - w.r : w.l - cap.r) < w.h * 1.5; });
+    if (to < 0) continue;
+    const [x] = lines.splice(i, 1), at = to > i ? to - 1 : to; x.b = lines[at].b; lines.splice(at, 0, x);
+  }
+}
 
 /** Where every word's box goes on the page — pure arithmetic over pdf.js's text items, so it can run in a
  *  worker: `viewport` is the page as shown, `laid` the page upright (the same when it is not turned). */
@@ -473,16 +538,19 @@ export function planTextLayer(items: Item[], viewport: PlanViewport, laid: PlanV
   // A page shown turned (its /Rotate): the text is laid out as the page was written, upright, and each box
   // is then turned with the page.
   const rot = ((viewport.rotation ?? 0) % 360 + 360) % 360;
-  const { blocks, vert, turned, vTurned } = layText(items, laid);
+  const { blocks, vert, turned, vTurned } = layText(items, laid, true);
   if (dbg) console.warn('KR blocks', JSON.stringify(blocks.map((b) => [b.length, +Math.min(...b.map((l) => l[0].y)).toFixed(0), +Math.min(...b.flat().map((p) => p.l)).toFixed(0), +Math.max(...b.flat().map((p) => p.r)).toFixed(0), b[0].map((p) => p.text).join('').slice(0, 20)])));
   const W = viewport.width, H = viewport.height, W0 = laid.width, H0 = laid.height;
   const place = (x: number, y: number): [number, number] => (rot === 90 ? [H0 - y, x] : rot === 180 ? [W0 - x, H0 - y] : rot === 270 ? [y, W0 - x] : [x, y]);
   const rotRad = (rot * Math.PI) / 180;
   const spans: PlannedSpan[] = [];
-  const span = (text: string, left: number, top: number, size: number, scaleX: number, rtl: boolean, b: number, angle = 0) => {
+  const span = (text: string, left: number, top: number, size: number, scaleX: number, rtl: boolean, b: number, angle = 0): PlannedSpan => {
     [left, top] = place(left, top);
-    spans.push({ text, left: +(100 * left / W).toFixed(3), top: +(100 * top / H).toFixed(3), size: +size.toFixed(2), scaleX: +scaleX.toFixed(4), rtl, angle: angle + rotRad, b });
+    const sp: PlannedSpan = { text, left: +(100 * left / W).toFixed(3), top: +(100 * top / H).toFixed(3), size: +size.toFixed(2), scaleX: +scaleX.toFixed(4), rtl, angle: angle + rotRad, b };
+    spans.push(sp); return sp;
   };
+  // (What each box is on the page, to share the page out among them: the words' letters, and the columns of vertical writing.)
+  const placed: Placed[] = []; const boxes: { l: number; r: number; done: (pad: number[], i: number) => void }[] = [];
   // Lines in reading order: block by block as the page was cut, and column by column where a block still has
   // columns (so a selection across the page copies as it is read), the right column first on a right-to-left page.
   const ordered: { line: Piece[]; words: Word[]; b: number }[] = [];
@@ -490,16 +558,30 @@ export function planTextLayer(items: Item[], viewport: PlanViewport, laid: PlanV
   blocks.forEach((lines, b) => {
     const lineWords = lines.map((line) => wordsOf(line, rtlOfPage));
     const pageCols = findColumns(lineWords);
-    let part = lines.map((line, i) => ({ line, words: lineWords[i], b }));
+    const part = lines.map((line, i) => ({ line, words: lineWords[i], b }));
     if (pageCols) {
       const rtlPage = isRtlText(lineWords.flat().map((w) => w.text).join(''));
-      const byCol = pageCols.map(([a, b2], k) => part.map(({ line, words }) => { const inCol = (w: { l: number; r: number }) => (w.l + w.r) / 2 >= a && (w.l + w.r) / 2 < b2; return { line, words: words.filter(inCol), b: b + k / 10 }; }).filter((x) => x.words.length));
-      if (rtlPage) byCol.reverse();
-      part = byCol.flat();
+      const colOf = (w: Word) => pageCols.findIndex(([a, b2]) => (w.l + w.r) / 2 >= a && (w.l + w.r) / 2 < b2);
+      // (A line that runs on across the gutter — the paragraph over a table, a heading — is not in the columns: it is read
+      // whole, after the columns above it and before those below. It was cut there, its end read far from its start.)
+      const across = (words: Word[]) => words.some((w, i) => { const p = words[i - 1]; return pageCols.some(([a]) => w.l < a - 1 && w.r > a + 1) || (p && colOf(p) !== colOf(w) && Math.max(w.l - p.r, p.l - w.r) < Math.max(w.h, p.h) * 0.75); });
+      let k = 0, plain: typeof part = [], run: typeof part = [];
+      const add = (xs: typeof part) => { if (!xs.length) return; ordered.push(...xs.map((x) => ({ ...x, b: b + k / 100 }))); k++; };
+      const columns = () => {
+        const byCol = pageCols.map((_, c) => run.map(({ line, words }) => ({ line, words: words.filter((w) => colOf(w) === c), b })).filter((x) => x.words.length)).filter((c) => c.length);
+        const tall = byCol.map((c) => c.flatMap((x) => x.words.map((w) => w.y))).map((ys) => [Math.min(...ys), Math.max(...ys)]);
+        // (Columns stand side by side: what only comes one below the other is read down the page.)
+        if (tall.every(([t, e], i) => tall.every(([t2, e2], j) => i === j || e < t2 || e2 < t))) plain.push(...run);
+        else { add(plain); plain = []; for (const c of rtlPage ? byCol.reverse() : byCol) add(c); }
+        run = [];
+      };
+      for (const x of part) if (across(x.words)) { if (run.length) columns(); plain.push(x); } else run.push(x);
+      columns(); add(plain); return;
     }
     ordered.push(...part);
   });
-  for (const { line, words, b } of ordered) {
+  mendOrder(ordered, rtlOfPage);
+  for (const [n, { line, words, b }] of ordered.entries()) {
     if (dbg && line.some((p) => p.text.includes(dbg))) console.warn('KR line', JSON.stringify(line.map((p) => [p.text, +p.l.toFixed(1), +p.r.toFixed(1), +p.y.toFixed(1), +p.h.toFixed(1), !!p.space, !!p.keep])));
     words.forEach((wd, i) => {
       const last = i === words.length - 1;
@@ -508,8 +590,13 @@ export function planTextLayer(items: Item[], viewport: PlanViewport, laid: PlanV
       const natural = Math.max(1, measure(wd.text, wd.h));
       const k = Math.max(0.05, (wd.r - wd.l) / natural);
       const text = last ? wd.text : `${wd.text} `;
-      const left = !last && wd.rtl ? wd.l - measure(' ', wd.h) * k : wd.l;
-      span(text, left, wd.y - wd.h * 0.82, wd.h, k, wd.rtl, b);
+      const gap = last ? 0 : measure(' ', wd.h) * k;
+      const left = wd.rtl ? wd.l - gap : wd.l, top = wd.y - wd.h * 0.82;
+      const sp = span(text, left, top, wd.h, k, wd.rtl, b), next = ordered[n + 1]?.words[0]?.text;
+      if (last && !(next && joinBreak(wd.text, next) === '')) sp.end = true;
+      const letters = { l: wd.l, t: top, r: Math.max(wd.r, wd.l + 0.5), b: top + wd.h };
+      placed.push({ ...letters, block: b, line: n });
+      boxes.push({ l: left, r: wd.rtl ? wd.r : wd.r + gap, done: (pad, i) => { sp.pad = pad; sp.at = { ...letters, gap, row: reaches[i].row, band: reaches[i].band }; } });
     });
   }
   // Columns: one box each, set vertically, in reading order; a paragraph's end is marked for copying.
@@ -518,14 +605,18 @@ export function planTextLayer(items: Item[], viewport: PlanViewport, laid: PlanV
     const text = plainVerticalForms(g.text);
     const size = Math.max(1, g.r - g.l);
     const [gl, gt] = place(g.l, g.t);
-    cols.push({ text, left: +(100 * gl / W).toFixed(3), top: +(100 * gt / H).toFixed(3), size: +size.toFixed(2), len: g.b - g.t, br: !!g.breakAfter });
+    const col: PlannedCol = { text, left: +(100 * gl / W).toFixed(3), top: +(100 * gt / H).toFixed(3), size: +size.toFixed(2), len: g.b - g.t, br: !!g.breakAfter };
+    cols.push(col);
+    placed.push({ l: g.l, t: g.t, r: g.l + size, b: g.b, block: -2 - cols.length, line: -cols.length }); boxes.push({ l: g.l, r: g.l + size, done: (pad) => { col.pad = pad; } });
   }
+  const reaches = reach(placed, { l: 0, t: 0, r: W0, b: H0 });
+  boxes.forEach((x, i) => { const c = reaches[i].cell, p = placed[i]; x.done([p.t - c.t, c.r - x.r, c.b - p.b, x.l - c.l].map((v) => +Math.max(0, v).toFixed(1)), i); });
   for (const [k, t] of turned.entries()) {
     if (vTurned.has(k)) continue;
     const natural = Math.max(1, measure(t.text, t.h));
-    span(t.text, t.tx[4] + t.h * 0.82 * Math.sin(t.angle), t.tx[5] - t.h * 0.82 * Math.cos(t.angle), t.h, Math.max(0.05, t.w / natural), isRtlText(t.text), -1, t.angle);
+    span(t.text, t.tx[4] + t.h * 0.82 * Math.sin(t.angle), t.tx[5] - t.h * 0.82 * Math.cos(t.angle), t.h, Math.max(0.05, t.w / natural), isRtlText(t.text), -1, t.angle).end = true;
   }
-  return { rot, spans, cols };
+  return { rot, w: W0, h: H0, spans, cols };
 }
 
 // The plan is worked out off the main thread when there is a worker for it (src/pdflayout.worker.ts): a page
@@ -574,18 +665,24 @@ export async function buildTextLayer(page: PDFPageProxy, viewport: { width: numb
 /** The planned boxes as elements in `container`. */
 export function renderTextPlan(plan: TextPlan, container: HTMLElement): void {
   const frag = document.createDocumentFragment();
-  container.dataset.rot = String(plan.rot);
+  container.dataset.rot = String(plan.rot); keepSize(container, { rot: plan.rot, w: plan.w, h: plan.h });
+  // A box reaches past its letters (`pad`, the page's pixels) and the letters stay where they are: the padding is taken back
+  // by the margin, and the turn and the stretch are about the letters' corner.
+  const reaching = ([t, r, b, l]: number[], kx: number, ky = 1) => { t = +(t / ky).toFixed(1); l = +(l / kx).toFixed(1); return `padding:${t}px ${+(r / kx).toFixed(1)}px ${+(b / ky).toFixed(1)}px ${l}px;margin:-${t}px 0 0 -${l}px;transform-origin:${l}px ${t}px`; };
+  // (A line break after a line's last word: boxes set by place have none between them, and web views of 2023 — a word held or
+  // pressed twice — took it with the first word of the next line for one word, a table's cells all for one.)
   for (const sp of plan.spans) {
     const s = document.createElement('span');
-    s.textContent = sp.text;
+    s.textContent = sp.text; if (sp.end) s.append(document.createElement('br'));
     s.dir = sp.rtl ? 'rtl' : 'ltr';
     if (sp.b >= 0) s.dataset.b = String(sp.b);
-    s.style.cssText = `left:${sp.left}%;top:${sp.top}%;font-size:${sp.size}px;font-family:sans-serif;transform:${sp.angle ? `rotate(${sp.angle}rad) ` : ''}scaleX(${sp.scaleX})`;
+    s.style.cssText = `left:${sp.left}%;top:${sp.top}%;font-size:${sp.size}px;font-family:sans-serif;transform:${sp.angle ? `rotate(${sp.angle}rad) ` : ''}scaleX(${sp.scaleX});${sp.pad ? reaching(sp.pad, sp.scaleX) : ''}`;
+    if (sp.at) keepPlace(s, sp.at);
     frag.appendChild(s);
   }
   for (const c of plan.cols) {
     const s = document.createElement('span');
-    s.textContent = c.text; s.dataset.v = '1'; if (c.br) s.dataset.br = '1';
+    s.textContent = c.text; s.dataset.v = '1'; if (c.br) { s.dataset.br = '1'; s.append(document.createElement('br')); }
     const natural = Math.max(1, [...c.text].length * c.size);
     s.style.cssText = `left:${c.left}%;top:${c.top}%;font-size:${c.size}px;line-height:1;font-family:sans-serif;writing-mode:vertical-rl;transform:${plan.rot ? `rotate(${(plan.rot * Math.PI) / 180}rad) ` : ''}scaleY(${Math.max(0.05, c.len / natural).toFixed(4)})`;
     s.dataset.len = String(c.len);
@@ -598,6 +695,10 @@ export function renderTextPlan(plan: TextPlan, container: HTMLElement): void {
   if (cols.length) {
     // (offsetHeight is the layout size, before any transform, in the same units as the font size.)
     const lens = cols.map((el) => el.offsetHeight);
-    cols.forEach((el, i) => { if (lens[i] > 0) el.style.transform = `scaleY(${Math.max(0.05, +el.dataset.len! / lens[i]).toFixed(4)})`; delete el.dataset.len; });
+    cols.forEach((el, i) => {
+      const k = lens[i] > 0 ? Math.max(0.05, +el.dataset.len! / lens[i]) : 1, pad = plan.cols[i].pad;
+      if (lens[i] > 0) el.style.transform = `scaleY(${k.toFixed(4)})`; delete el.dataset.len;
+      if (pad) el.style.cssText += reaching(pad, 1, k);
+    });
   }
 }

@@ -33,8 +33,22 @@ jobs:
         run: cd apps/reader && npm install && npm run build
       # (Tools' scene engine, apps/tools/core/kt-scene, as wasm into public/scene/ before its web build.)
       - uses: ./.github/actions/scene-wasm
+        continue-on-error: true
+      # (Tools on main may stand between two releases and not build. The site then keeps its last released web app, and
+      # does not hold back the Reader's, as it did after 0.69.2.)
       - name: Build Kurokawa Tools
+        id: tools
+        continue-on-error: true
         run: cd apps/tools && npm install && npm run build && test -s dist/scene/ktscene.wasm
+      - name: Kurokawa Tools as last released
+        if: steps.tools.outcome != 'success'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[] | select((.draft | not) and (.tag_name | startswith("tools-v")))][0].tag_name')
+          echo "::warning::Kurokawa Tools does not build on main: the site keeps $TAG"
+          gh release download "$TAG" --pattern KurokawaTools-web.zip --dir "$RUNNER_TEMP/tools" -R "$GITHUB_REPOSITORY"
+          rm -rf apps/tools/dist && mkdir -p apps/tools/dist && unzip -q "$RUNNER_TEMP/tools/KurokawaTools-web.zip" -d apps/tools/dist
+          test -s apps/tools/dist/index.html && test -s apps/tools/dist/scene/ktscene.wasm
       - name: Assemble the site
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |

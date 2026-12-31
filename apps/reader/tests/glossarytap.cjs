@@ -105,7 +105,8 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
   ok('only the chapter shown is read (the other is hidden until turned to)', !names.some((x) => x === 'Lin Feng') || await p.evaluate(() => document.querySelectorAll('.kr-chapter').length >= 1));
   const hl = await p.evaluate(() => [...document.querySelectorAll('mark.kr-hl')].map((m) => m.textContent).join(''));
   ok('a highlight made before the marking still sits on the same words', hl === 'Lin Feng walked along the old road', hl);
-  const markupOff = async () => p.evaluate(() => document.querySelector('.kr-content').innerHTML);
+  // (Without the justification's own marks, src/ui/smartjustify.ts: paragraphs are given theirs as they come near the screen.)
+  const markupOff = async () => p.evaluate(() => document.querySelector('.kr-content').innerHTML.replace(/ data-kr-(?:fit|rag)="[^"]*"/g, ''));
   // the page itself is not touched: the same markup with the marks off and on
   const withMarks = await markupOff();
   await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('kr.visual') || '{}'); v.glossMarks = false; localStorage.setItem('kr.visual', JSON.stringify(v)); });

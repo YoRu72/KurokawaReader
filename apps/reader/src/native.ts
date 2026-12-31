@@ -1,12 +1,11 @@
 // Native bridges: files handed to the app by the OS (Android "Open with",
-// iOS share sheet, Electron file associations) are imported into the library
-// and opened straight away. Everything here is optional at runtime — the plain
+// iOS share sheet, a computer's double click) come in here; what each becomes is
+// src/incoming.ts, loaded then. Everything here is optional at runtime — the plain
 // web build simply has none of these globals.
 import { goBack, wirePcBack, backSteps } from './ui/backstack';
-import { importFiles } from './library';
 import { navigate, leaveView, onRoute } from './router';
 import { toast, closeSheets, h } from './ui/dom';
-import { t, onLangChange, localDigits, openFailed } from './i18n';
+import { t, onLangChange, openFailed } from './i18n';
 import { brandIcon, setBrandIcon } from './ui/brandIcon';
 import { getSettings, onSettingsChange } from './settings';
 import { ReadBars, type BarsPlug } from '../../../shared/comic-ts/readBars';
@@ -16,7 +15,7 @@ import { diagBack, diagBackHeld, diagEvent, diagLeaveIntent, diagAppState } from
 interface CapApp { addListener(ev: 'appUrlOpen' | 'backButton' | 'appStateChange', fn: (d: { url: string; canGoBack?: boolean; isActive?: boolean }) => void): Promise<unknown>; getLaunchUrl(): Promise<{ url?: string } | null>; minimizeApp?(): Promise<void> }
 interface CapFs { readFile(o: { path: string }): Promise<{ data: string | Blob }> }
 interface CapGlobal { isNativePlatform?(): boolean; getPlatform?(): string; Plugins?: { App?: CapApp; Filesystem?: CapFs } }
-interface DesktopBridge { onOpenFile(cb: (p: { name: string; data: ArrayBuffer }) => void): void; platform: string }
+interface DesktopBridge { onOpenFile(cb: (p: import('./incoming').Desk) => void): void; platform: string }
 
 declare global { interface Window { Capacitor?: CapGlobal; kurokawaDesktop?: DesktopBridge } }
 
@@ -31,37 +30,19 @@ export async function readContentUri(uri: string, name: string, mime = '', tree?
 }
 export function nativePlatform(): string { return window.kurokawaDesktop ? 'desktop' : window.Capacitor?.getPlatform?.() ?? 'web'; }
 
-function base64ToBlob(b64: string): Blob {
+export function base64ToBlob(b64: string): Blob {
   const bin = atob(b64);
   const arr = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
   return new Blob([arr]);
 }
 
-const FONT_EXT = /\.(ttf|otf|woff2?)$/i;
-
-async function addFonts(files: File[]): Promise<void> {
-  const { addFontFromFile } = await import('./fonts');
-  let n = 0;
-  for (const f of files) { try { await addFontFromFile(f); n++; } catch (err) { toast(t('importFailed', { name: f.name, error: String((err as Error)?.message ?? err) }), 'error', 4000); } }
-  if (n) { toast(t('fontsAdded', { n })); navigate('/settings'); }
-}
-
-async function fontsInZip(file: File): Promise<File[]> {
-  const JSZip = (await import('jszip')).default;
-  const zip = await JSZip.loadAsync(file);
-  const out: File[] = [];
-  for (const entry of Object.values(zip.files)) {
-    if (entry.dir || !FONT_EXT.test(entry.name) || /__MACOSX/.test(entry.name)) continue;
-    out.push(new File([await entry.async('blob')], entry.name.split('/').pop()!));
-  }
-  return out;
-}
-
 // A book opened from another app (a file shared from WhatsApp, say): leaving it should land back in that app,
 // the way a viewer does, not in the library. The reader asks on its way out whether it was opened this way.
 let externalBook: string | null = null;
-let fromOutside = false;
+/** What must be done before the app steps aside (a book not to be kept, removed: src/incoming.ts). */
+let first: Promise<unknown> | null = null;
+export function beforeAway(work: Promise<unknown>): void { first = work; void work.finally(() => { if (first === work) first = null; }); }
 /** True — once — when the book being left was opened from another app; the app then steps aside. */
 export function leaveToCaller(bookId: string): boolean {
   if (externalBook !== bookId) return false;
@@ -69,56 +50,27 @@ export function leaveToCaller(bookId: string): boolean {
   const app = window.Capacitor?.Plugins?.App as { minimizeApp?(): Promise<void> } | undefined;
   if (!app?.minimizeApp) return false;
   diagLeaveIntent('to-caller');
+  // (The same file tapped again a moment later is no double report: it opens.)
+  opening = null;
   navigate('/', true);
-  void app.minimizeApp();
+  if (first) void first.catch(() => undefined).then(() => app.minimizeApp!()); else void app.minimizeApp();
   return true;
 }
-function openFromOutside(ids: string[]): void {
+export function openFromOutside(ids: string[]): void {
   booksOpened++;
-  externalBook = fromOutside && ids.length === 1 ? ids[0] : null;
+  externalBook = ids.length === 1 ? ids[0] : null;
   // (The book already on screen — the same file handed over again —: no view is made, so nothing says it is shown.)
   if (location.hash === `#/read/${ids.join(',')}`) hideOpening();
   navigate(`/read/${ids.join(',')}`);
 }
 
-async function importBooks(files: File[]): Promise<void> {
-  const added = await importFiles(files, (book, f, err) => { if (!book) toast(t('importFailed', { name: f.name, error: String((err as Error)?.message ?? err) }), 'error', 5000); });
-  if (added.length) openFromOutside(added.map((b) => b.id));
-}
+/** A file handed to the app by the OS: src/incoming.ts. */
+export const openIncoming = (file: File): Promise<void> => import('./incoming').then((m) => m.openIncoming(file));
+export const isPhoneApp = (): boolean => !!window.Capacitor?.isNativePlatform?.() && !window.kurokawaDesktop;
 
-/** A file handed to the app by the OS. Fonts are added as fonts; a ZIP asks whether it is fonts or a comic. */
-export async function openIncoming(file: File): Promise<void> {
-  if (FONT_EXT.test(file.name)) { await addFonts([file]); return; }
-  // A KurokawaReader backup (JSON, or a ZIP carrying kurokawa-backup.json) restores wherever it was made.
-  if (/\.json$/i.test(file.name)) {
-    const head = await file.slice(0, 200).text();
-    if (head.includes('KurokawaReader')) { await restoreFromFile(file); return; }
-  }
-  if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
-    try { const JSZip = (await import('jszip')).default; const z = await JSZip.loadAsync(file); if (z.file('kurokawa-backup.json')) { await restoreFromFile(file); return; } } catch { /* not a backup */ }
-  }
-  if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
-    const fonts = await fontsInZip(file).catch(() => [] as File[]);
-    if (!fonts.length) { await importBooks([new File([file], file.name.replace(/\.zip$/i, '.cbz'))]); return; }
-    const { openSheet, h: hh, icon } = await import('./ui/dom');
-    const sh = openSheet(t('openAs'), t('close'));
-    sh.body.style.fontFamily = 'var(--font-ui)';
-    sh.body.append(hh('ul', { class: 'plain-list' },
-      hh('li', null, hh('button', { type: 'button', onclick: () => { sh.close(); void addFonts(fonts); } }, icon('type'), `${t('openAsFontsZip')} (${localDigits(fonts.length)})`)),
-      hh('li', null, hh('button', { type: 'button', onclick: () => { sh.close(); void importBooks([new File([file], file.name.replace(/\.zip$/i, '.cbz'))]); } }, icon('books'), t('openAsBook')))));
-    return;
-  }
-  await importBooks([file]);
-}
-
-type KrDoc = {
-  readDocument?(o: { uri: string }): Promise<{ data: string; name?: string }>;
-  docInfo?(o: { uri: string }): Promise<{ name: string; size: number; persistable: boolean }>;
-  repaint?(): Promise<void>;
-};
 /** After the app is brought up by another app, make sure the new view actually paints. */
 function repaint(): void {
-  const k = (window.Capacitor?.Plugins as { Kurokawa?: KrDoc } | undefined)?.Kurokawa;
+  const k = (window.Capacitor?.Plugins as { Kurokawa?: { repaint?(): Promise<void> } } | undefined)?.Kurokawa;
   void k?.repaint?.().catch(() => undefined);
   requestAnimationFrame(() => requestAnimationFrame(() => void k?.repaint?.().catch(() => undefined)));
 }
@@ -129,7 +81,7 @@ function repaint(): void {
 let openingEl: HTMLElement | null = null;
 let openingTimer = 0;
 let openingRouted = false;
-function showOpening(name: string): void {
+export function showOpening(name: string): void {
   if (!openingEl) {
     openingEl = h('div', { class: 'opening-file', role: 'status', 'aria-live': 'polite' }, h('div', { class: 'spinner' }), h('p'));
     document.body.append(openingEl);
@@ -140,7 +92,7 @@ function showOpening(name: string): void {
   // (A book that takes very long: its own loading screen shows after a while, not this one for ever.)
   window.clearTimeout(openingTimer); openingTimer = window.setTimeout(hideOpening, 20000);
 }
-function hideOpening(): void {
+export function hideOpening(): void {
   window.clearTimeout(openingTimer);
   document.removeEventListener('kr:book-shown', hideOpeningSoon);
   openingEl?.remove(); openingEl = null;
@@ -150,14 +102,16 @@ function hideOpeningSoon(): void { requestAnimationFrame(() => window.setTimeout
 /** Whether an address is a document handed over (not one of the app's own links). */
 export const isHandedFile = (url: string | null | undefined): url is string => !!url && /^(content|file):/i.test(url);
 
-type KrOpened = { takeOpened?(): Promise<{ url?: string }> };
-/** The file the Android shell keeps for the page (MainActivity keepOpened), taken — so it is opened once. undefined:
- *  a shell that does not keep it (older). */
-async function takeOpened(): Promise<string | null | undefined> {
-  const k = (window.Capacitor?.Plugins as { Kurokawa?: KrOpened } | undefined)?.Kurokawa;
+/** What the Android shell kept for the page (MainActivity keepOpened): the address, every address when several were
+ *  shared together, and the type the file was opened as («Open as»: text, audio…). */
+interface Kept { url?: string; urls?: string[]; type?: string }
+/** Taken — so it is opened once. undefined: a shell that does not keep it (older). */
+async function takeOpened(): Promise<Kept | undefined> {
+  const k = (window.Capacitor?.Plugins as { Kurokawa?: { takeOpened?(): Promise<Kept | null> } } | undefined)?.Kurokawa;
   if (!k?.takeOpened) return undefined;
-  try { return (await k.takeOpened())?.url ?? null; } catch { return undefined; }
+  try { return (await k.takeOpened()) ?? {}; } catch { return undefined; }
 }
+let launched: Kept | undefined;
 /** At the start: what the app was opened with (a file handed over, a link of its own), asked before the first view is
  *  drawn — waited for `wait` ms at most; an answer later than that is opened when it comes, as a hand-over to a
  *  running app is. */
@@ -167,23 +121,23 @@ export function launchUrl(wait = 800): Promise<string | null> {
   const app = cap.Plugins.App;
   let late = false;
   const ask = (async () => {
-    const kept = await takeOpened();
-    if (kept) return kept;
+    const kept = launched = await takeOpened();
+    const at = kept?.url ?? kept?.urls?.[0]; if (at) return at;
     // (The shell keeps only files: the app's own links it was started with — words or a link shared, kurokawareader://open,
     // a sign-in's return — are asked for as before. A file it reports again is not taken: one kept was taken already.)
     const u = (await app.getLaunchUrl().catch(() => null))?.url ?? null;
-    return kept === null && isHandedFile(u) ? null : u;
+    return kept && isHandedFile(u) ? null : u;
   })();
-  void ask.then((u) => { if (late && u) void handleUrl(u); });
+  void ask.then((u) => { if (late && u) void openLaunchUrl(u); });
   return Promise.race([ask, new Promise<null>((res) => window.setTimeout(() => { late = true; res(null); }, wait))]);
 }
 /** What the app was started with, opened (main.ts, before it draws any view when it is a file). Resolves when that is
  *  done: true when a book of it is being opened (its route already set). */
-export const openLaunchUrl = (url: string): Promise<boolean> => handleUrl(url);
+export const openLaunchUrl = (url: string): Promise<boolean> => handleUrl(url, launched);
 
 let booksOpened = 0;
 let opening: string | null = null;
-async function handleUrl(url: string): Promise<boolean> {
+async function handleUrl(url: string, kept?: Kept | Promise<Kept | undefined>): Promise<boolean> {
   if (/^kurokawareader:\/\/open\b/i.test(url)) {
     const sp = new URL(url).searchParams; const to = sp.get('to');
     if (to && to.startsWith('/')) { navigate(to); return false; }
@@ -196,44 +150,24 @@ async function handleUrl(url: string): Promise<boolean> {
   if (!isHandedFile(url)) return false;
   if (opening === url) return false; // getLaunchUrl and appUrlOpen can both report the same file
   opening = url; setTimeout(() => { if (opening === url) opening = null; }, 4000);
-  fromOutside = true; setTimeout(() => { fromOutside = false; }, 60000);
-  const plugins = window.Capacitor?.Plugins as { Filesystem?: { readFile(o: { path: string }): Promise<{ data: string | Blob }> }; Kurokawa?: KrDoc } | undefined;
-  const kr = plugins?.Kurokawa;
-  const fs = plugins?.Filesystem;
   const before = booksOpened;
   const guess = (() => { try { return decodeURIComponent(url.split('?')[0].split('/').pop() ?? ''); } catch { return ''; } })();
   // (A content:// address rarely ends in the file's name: its name comes from the shell a moment later.)
   showOpening(/\.[a-z0-9]{2,5}$/i.test(guess) ? guess : '');
   repaint();
   try {
-    let name = '';
-    let file: File | null = null;
-    // Already in the library (same name and size)? Open it straight away instead of importing it again.
-    const info = kr?.docInfo ? await kr.docInfo({ uri: url }).catch(() => null) : null;
-    if (info?.name) { name = info.name; showOpening(name); }
-    if (info && info.size > 0 && name) {
-      const { db } = await import('./db');
-      const same = (await db.allBooks()).find((b) => b.fileName === name && b.size === info.size);
-      if (same) { openFromOutside([same.id]); repaint(); return true; }
-    }
-    if (!name) name = guess;
-    if (!name || !/\.[a-z0-9]{2,5}$/i.test(name)) name = (name || 'document') + '.bin';
-    if (kr?.docInfo || kr?.readDocument) {
-      file = await readContentUri(url, name);
-      // When the app may keep reading the file, link it like the importer does instead of copying it in.
-      if (info?.persistable && !FONT_EXT.test(name) && !/\.(json|zip)$/i.test(name)) (file as File & { krSource?: { uri: string } }).krSource = { uri: url };
-    } else if (fs) {
-      const res = await fs.readFile({ path: url });
-      file = new File([typeof res.data === 'string' ? base64ToBlob(res.data) : res.data], name);
-    }
-    if (!file) return false;
-    await openIncoming(file);
+    const k = await kept;
+    // (Only what belongs to this address: the shell may hold a later hand-over, told by an event of its own.)
+    const urls = k?.urls?.filter(isHandedFile) ?? []; const mine = k?.url === url || urls.includes(url);
+    await (await import('./incoming')).openAddresses(mine && urls.length > 1 ? urls : [url], mine ? k?.type : '');
     repaint();
   } catch (err) {
+    opening = null;
     toast(openFailed(err), 'error', 5000);
   } finally {
     // (Not a book after all — fonts, a backup, a question asked —, or it failed: nothing waits for a book.)
-    if (booksOpened === before) hideOpening();
+    // (The same file may then be opened again; a moment later, past a second report of this one.)
+    if (booksOpened === before) { hideOpening(); setTimeout(() => { if (opening === url) opening = null; }, 700); }
   }
   return booksOpened !== before;
 }
@@ -253,7 +187,8 @@ export function initNativeBridges(): void {
   if (cap?.isNativePlatform?.() && cap.Plugins?.App) {
     // (A file handed to the running app: the shell's own copy of it let go too — taken here, it is not opened again at
     // the next start. What the app was started with is asked by main.ts, before the first view: launchUrl.)
-    void cap.Plugins.App.addListener('appUrlOpen', (d) => { if (isHandedFile(d.url)) void takeOpened(); void handleUrl(d.url); });
+    // (Told of the start's own file while the start still waits for the shell: that answer has it.)
+    void cap.Plugins.App.addListener('appUrlOpen', (d) => { void handleUrl(d.url, isHandedFile(d.url) ? takeOpened().then((k) => (k?.url ? k : launched)) : undefined); });
     // Android back: what is open on top first, then a place inside the view, then the view (see backstack);
     // at the library's top the app is put away.
     // (ReadEra's «exit only by double-clicking Back», when it is on: the first press at the library's top warns.)
@@ -284,12 +219,13 @@ export function initNativeBridges(): void {
     void (cap.Plugins as { Kurokawa?: { backAck?(): Promise<void> } } | undefined)?.Kurokawa?.backAck?.().catch(() => undefined);
   }
   wirePcBack();
+  if (!isPhoneApp()) takeDrops();
   // (A Back that seemed to change nothing, followed by a change of screen after all: not held.)
   onRoute(() => { strike = null; screens++; });
   // (A step back the browser did not take, taken by the app itself — src/router.ts —: for the Performance page.)
   window.addEventListener('kr:backfix', (e) => diagEvent('backfix', { why: String((e as CustomEvent<string>).detail) }));
   if (window.kurokawaDesktop) {
-    window.kurokawaDesktop.onOpenFile((p) => void openIncoming(new File([p.data], p.name)).catch((err) => toast(openFailed(err), 'error', 5000)));
+    window.kurokawaDesktop.onOpenFile((p) => void import('./incoming').then((m) => m.openFromDesk(p)));
     (window.kurokawaDesktop as DesktopBridge & { onOpenUrl?(cb: (u: string) => void): void }).onOpenUrl?.((u) => void handleUrl(u));
     // Menu / keyboard commands from the shell: views listen for `kr:command`; a few are global.
     (window.kurokawaDesktop as DesktopBridge & { onCommand?(cb: (c: string | { open: string }) => void): void }).onCommand?.((c) => {
@@ -304,6 +240,22 @@ export function initNativeBridges(): void {
     });
     if ((window as unknown as { __KR_SHELL__?: string }).__KR_SHELL__ === 'tauri') initTauriShell();
   }
+}
+
+/** A computer: files dropped on the window over any view (the library, the scanner and the PDF tools take theirs first).
+ *  Not what was dragged from the page itself, and nothing while a sheet is open: only the browser's own opening of the
+ *  file, in place of the app, is kept from happening. */
+function takeDrops(): void {
+  let own = false;
+  const files = (e: DragEvent): boolean => !e.defaultPrevented && !!e.dataTransfer?.types.includes('Files') && !(e.target as Element).matches?.('input[type=file]');
+  addEventListener('dragstart', () => { own = true; }, true); addEventListener('dragend', () => { own = false; }, true);
+  addEventListener('dragover', (e) => { if (files(e)) e.preventDefault(); });
+  addEventListener('drop', (e) => {
+    if (!files(e)) return; e.preventDefault();
+    const list = Array.from(e.dataTransfer!.files);
+    if (own || !list.length || document.querySelector('.sheet, .app-lock')) return;
+    void import('./incoming').then((m) => m.openFiles(list));
+  });
 }
 
 /** The Tauri shell (desktop-tauri/bridge.js): the icon it keeps is the one in force — the page's logos (title bar,
@@ -518,17 +470,4 @@ export async function leaveFullscreen(view?: HTMLElement): Promise<void> {
   if (desk?.setFullscreen) { deskFull = false; try { await desk.setFullscreen(false); } catch { /* ignore */ } }
   else if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch { /* ignore */ } }
   if (view?.classList.contains('immersive')) { view.classList.remove('immersive'); if (!getSettings().hideSystemBars) void setImmersive(false); }
-}
-
-async function restoreFromFile(file: File): Promise<void> {
-  const { openSheet, h: hh, icon } = await import('./ui/dom');
-  const sh = openSheet(t('restore'), t('close'));
-  sh.body.style.fontFamily = 'var(--font-ui)';
-  const status = hh('p', { class: 'src' }, file.name);
-  sh.body.append(hh('p', null, t('restoreConfirm')), status);
-  sh.actions.append(hh('button', { class: 'btn small primary', type: 'button', onclick: async (e: Event) => {
-    const go = e.currentTarget as HTMLButtonElement; go.disabled = true;
-    try { const { restoreBackup } = await import('./backup'); const n = await restoreBackup(file, (m) => { status.textContent = m; }); sh.close(); toast(t('restored', { n })); navigate('/'); }
-    catch (err) { status.textContent = `${t('restoreFailed')} — ${String((err as Error).message ?? err)}`; go.disabled = false; }
-  } }, icon('import'), t('restore')));
 }

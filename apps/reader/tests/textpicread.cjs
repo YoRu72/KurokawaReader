@@ -8,7 +8,7 @@
 //  3. no short line in the middle of a justified paragraph: each paragraph's lines (but its last) reach the right edge, or
 //     the whole paragraph is ragged — with the switch on, and off (the picture's own setting, the book's formatting on);
 //  4. «Largest word gap»: a control under Alignment (Tight, Medium, Loose), stored; justified spaces set closer under
-//     Tight; no gap on the page or in the picture wider than a space and the limit (0.55 em under Tight);
+//     Tight; no gap on the page or in the picture wider than a space and the limit (0.5 em under Tight);
 //  5. the switch remembered: turned off, stored off, and the sheet opened again starts off;
 //  6. on, the book's formatting off: lines broken by <br> stay apart; a picture inside a paragraph is drawn; across
 //     paragraphs only the one the page sets ragged is ragged; a picture past a long passage's cut is drawn after its words.
@@ -34,6 +34,9 @@ const AR = [
   'أُشعلت المصابيح قبل أن تعود القوارب النحاسية إلى المرفأ، ودقّت الأجراس مرتين فوق الماء الرمادي والمدينة نائمة تحت أغطيتها القديمة.',
   'والحقّ أنني كنت ما أزال متردّدًا في أن أمشي إلى فخٍّ ظاهرٍ كهذا. وكان بعضي يريد أن ينتظر على بُعد ميل ويرقب البرج من التلّ. لكنني كنت أعلم أن ذلك ليس خيارًا. فقد طلب مني الحارس أن أُبقي على الفانوس، ولو لم يطلب ذلك لما غفرت لي ميرا أبدًا. وما كان الفانوس رمزًا لشيء، غير أن كسره كان سيبعث موجاتٍ في المرفأ كلّه.',
   'ولم يستطع أحدٌ أن يقول لماذا دقّت الأجراس، مع أن لكلّ من في غرفة الفانوس رأيًا في ذلك.',
+  // (Long words: its spaces are set closer on a page a few pixels narrower or wider too. Whether the others need it hangs
+  // on a hundredth of an em, which a machine's own drawing of the letters changes.)
+  'فانطلقت المراكب متتابعةً نحو المستنقعات البعيدة، تستكشف الممرّات المتعرّجة وتستطلع الجزر المهجورة.',
 ];
 const PARAS = LANG === 'ar' ? AR : EN;
 async function makeEpub(file) {
@@ -74,9 +77,10 @@ async function makeEpub(file) {
   const stored = () => p.evaluate(() => JSON.parse(localStorage.getItem('kr.visual') || '{}'));
   const openBook = async () => { await p.evaluate(() => { location.hash = '#/'; }); await p.reload(); await p.waitForSelector('.library-view'); await p.evaluate((i) => { location.hash = `#/read/${i}`; }, id); await p.waitForSelector('.reader-flow .kr-content >> visible=true'); await p.waitForTimeout(1500); };
   const needle = PARAS[1].slice(0, 12);
-  // The page's lines of the long paragraph: the words of each, as the page breaks them.
-  const pageLines = () => p.evaluate((needle) => {
+  // The page's lines of the long paragraph: the words of each, as the page breaks them once the reader is there.
+  const pageLines = () => p.evaluate(async (needle) => {
     const el = [...document.querySelectorAll('.reader-flow .kr-content p')].find((x) => x.textContent.startsWith(needle));
+    el.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 400));
     const rg = document.createRange(); const lines = []; let top = null;
     const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = w.nextNode(); n; n = w.nextNode()) for (const m of n.data.matchAll(/\S+/g)) {
@@ -163,10 +167,10 @@ async function makeEpub(file) {
     }
     return out;
   });
-  ok('Tight on the page: justified spaces set closer (word spacing −0.08 em), no gap wider than a space and 0.55 em', pageGaps.length >= 2 && pageGaps.some((x) => x.align === 'justify' && Math.abs(x.ws + 0.08) < 0.01) && pageGaps.every((x) => x.extra <= 0.55 + 0.03), pageGaps);
+  ok('Tight on the page: justified spaces set closer where that evens the gaps (word spacing −0.06 em), no gap wider than a space and 0.5 em', pageGaps.length >= 2 && pageGaps.some((x) => x.align === 'justify' && Math.abs(x.ws + 0.06) < 0.01) && pageGaps.every((x) => x.extra <= 0.5 + 0.03), pageGaps);
   await open(); const il3 = await picLines();
   const spaceEm = await p.evaluate((font) => { const c = document.createElement('canvas').getContext('2d'); c.font = font; return c.measureText(' ').width / parseFloat(/(\d+)px/.exec(font)[1]); }, il3[0].font);
-  ok('Tight in the picture: lines as the page\'s, no gap wider than a space and 0.55 em, no short line', sameLines(pl3, il3) && widestGap(il3) - spaceEm <= 0.55 + 0.03 && noShortLine(il3), { gap: widestGap(il3) - spaceEm, page: pl3.lines.map((l) => l.join(' ')), pic: il3.map((l) => l.words.join(' ')) });
+  ok('Tight in the picture: lines as the page\'s, no gap wider than a space and 0.5 em, no short line', sameLines(pl3, il3) && widestGap(il3) - spaceEm <= 0.5 + 0.03 && noShortLine(il3), { gap: widestGap(il3) - spaceEm, page: pl3.lines.map((l) => l.join(' ')), pic: il3.map((l) => l.words.join(' ')) });
 
   // 3 (switch off) and 5: the picture's own setting, book formatting on: no short line; the choice remembered.
   await p.evaluate(() => document.querySelector('.snap-read-row .switch')?.click()); await p.waitForTimeout(800);

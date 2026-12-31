@@ -376,12 +376,20 @@ export function applyGlossary(text: string, all: Term[]): string {
   const parts = [...list.reduce((m, x) => { const f = x.from.trim(); if (f && !m.has(lower(f))) m.set(lower(f), f); return m; }, new Map<string, string>()).values()]
     .sort((a, b) => b.length - a.length)
     .map((f) => {
-      const chars = [...f]; const head = wordyEdge.test(chars[0]), tail = wordyEdge.test(chars[chars.length - 1]);
-      return `${head ? `(?<![${WORDY}\\p{N}\\p{M}_])` : ''}${esc(f)}${tail ? `(?![${WORDY}\\p{N}\\p{M}_])` : ''}`;
+      const chars = [...f], tail = wordyEdge.test(chars[chars.length - 1]);
+      return `${esc(f)}${tail ? `(?![${WORDY}\\p{N}\\p{M}_])` : ''}`;
     });
   let re: RegExp;
   try { re = new RegExp(parts.join('|'), 'giu'); } catch { return text; }
-  return text.replace(re, (m) => { const r = to.get(lower(m)); if (r !== undefined) return lower(m) === lower(r) ? m : r; for (const [k, v] of to) if (new RegExp(`^${esc(k)}$`, 'iu').test(m)) return lower(k) === lower(v) ? m : v; return m; });
+  const put = (m: string): string => { const r = to.get(lower(m)); if (r !== undefined) return lower(m) === lower(r) ? m : r; for (const [k, v] of to) if (new RegExp(`^${esc(k)}$`, 'iu').test(m)) return lower(k) === lower(v) ? m : v; return m; };
+  // (A term that begins with a letter begins a word: asked here of what stands before it, for Safari before 16.4 has no pattern that looks behind.)
+  const inWord = new RegExp(`[${WORDY}\\p{N}\\p{M}_]$`, 'u'); let out = '', from = 0;
+  for (let m: RegExpExecArray | null; (m = re.exec(text));) {
+    const [first] = m[0];
+    if (wordyEdge.test(first) && inWord.test(text.slice(Math.max(0, m.index - 2), m.index))) { re.lastIndex = m.index + first.length; continue; }
+    out += text.slice(from, m.index) + put(m[0]); from = re.lastIndex;
+  }
+  return out + text.slice(from);
 }
 
 /* ---------- where the names the translator finds go, for each book ---------- */

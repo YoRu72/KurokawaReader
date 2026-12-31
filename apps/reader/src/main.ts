@@ -122,6 +122,12 @@ void loadExtras();   // (the optional reading fonts kept on the device: src/font
 void loadSlim().then((sl) => { if (sl.fonts) warmFonts(); });
 window.addEventListener('kr:font-missing', () => void import('./ui/dom').then((m) => m.toast(t('fontFetchFailed'), 'info', 5000)));
 initNativeBridges();
+// (Chromium, from 152 on, hangs for good where a menu is asked for over selected words — a long press asks for one —: for its
+// «copy link» it looks for the words before them, and never gets past a longer word that holds the same letters, a hamza letter
+// with a vowel sign first: «إِنَّ», then «فَإِنَّ». No system menu there; the reader's own stands over the words already.)
+document.addEventListener('contextmenu', (e) => {
+  if (document.getSelection()?.isCollapsed === false && !(e.target as Element).closest?.('input, textarea, [contenteditable]') && /[آ-ئۀۂۓ]\p{M}/u.test(document.body.textContent ?? '')) e.preventDefault();
+}, true);
 // (The volume keys are taken only while a book is open — src/readkeys.ts —: let go at the start, whatever an
 // older version left asked for.)
 void setVolumeKeys(false);
@@ -153,7 +159,7 @@ setTimeout(() => void import('./library').then((m) => m.cleanOrphansOnce()).catc
 setTimeout(() => { try { if (localStorage.getItem('kr.al.pending')) void import('./ui/track').then((m) => { m.watchPending(); void m.flushTracking(); }).catch(() => undefined); } catch { /* private mode */ } }, 5000);
 // (An OAuth return is taken up at once; the rest of the sync's start waits for idle.)
 (location.search.includes('code=') ? (fn: () => void) => fn() : idle)(() => void import('./sync').then((m) => m.initSync(() => void import('./ui/syncsheet').then((u) => u.askSyncSheet()))).catch(() => undefined));
-idle(() => void import('./samples').then((m) => m.refreshSampleCovers()).catch(() => undefined), 5000);
+idle(() => void import('./samples').then((m) => m.renewSamples()).catch(() => undefined), 5000);
 // (Stage R6a, the computer's apps only — the shells that give window.kurokawaHandover: both give the tests and the
 // update their way in — src/handover.ts; the Electron bridge build's switch (tests/support/bridge-handover.cjs (frozen) prepare) runs
 // beforeInstall() and installs the Rust build only on true. The Rust build's offer at the start: above, startScreens.)

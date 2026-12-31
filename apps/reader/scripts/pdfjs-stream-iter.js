@@ -36,3 +36,9 @@
   Object.defineProperty(P, Symbol.asyncIterator, { value: P.values, writable: true, configurable: true });
   try { Object.defineProperty(globalThis, '__krStreamIterPolyfill', { value: true, configurable: true }); } catch (e) { /* a mark only */ }
 })();
+// And an ArrayBuffer cut to its length the way pdf.js 6 cuts each font it hands to the page (Chromium 114, Safari 17.4):
+// where that is missing no font came, and every page and cover that pdf.js draws stayed white.
+(function () {
+  if (typeof ArrayBuffer.prototype.transferToFixedLength === 'function') return;
+  Object.defineProperty(ArrayBuffer.prototype, 'transferToFixedLength', { value: function (length) { return this.slice(0, length); }, writable: true, configurable: true });
+})();

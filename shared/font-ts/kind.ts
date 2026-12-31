@@ -35,7 +35,7 @@ const ARABIC_WORDS: Rule<ArabicKind>[] = [
 const LATIN_WORDS: Rule<LatinKind>[] = [
   ['mono', / (mono|monospace|monospaced|code|console|consolas|terminal|typewriter|courier|menlo|monaco|fixedsys|fixed|elite) /], ['hand', /handwrit| (hand|script|marker|brush|chalk|chalkboard|pen|pencil|crayon|cursive|calligraphy|calligraphic|signature|comic|comics|scribble|ink|letters|sketch|note|notes|diary|schoolbell|kristen|segoe print|bradley|papyrus|mistral|zapfino|chancery) /],
   ['display', / (display|impact|poster|headline|title|stencil|retro|horror|graffiti|fraktur|blackletter|old english|english towne|decorative|fat|ultra|blocks?|pixel|bebas|bangers|cooper|bauhaus|stamp|cartoon|arcade|western|titling|gothic?ka|harlow|jokerman|ravie|showcard|snap itc) /],
-  ['serif', / slab |(?<! sans) serif /], ['sans', / (sans|grotesk|grotesque|gothic|helvetica|arial|verdana|tahoma|calibri|myriad|futura|gill|franklin|univers|frutiger|roboto|inter|din|trebuchet|segoe|lato|montserrat|open|noto|corbel|candara|lucida|avenir|optima|eurostile|bank|century|ui|neue|proxima|interstate) /],
+  ['serif', / slab |(?:^.{0,4}|(?! sans).{5}) serif /], ['sans', / (sans|grotesk|grotesque|gothic|helvetica|arial|verdana|tahoma|calibri|myriad|futura|gill|franklin|univers|frutiger|roboto|inter|din|trebuchet|segoe|lato|montserrat|open|noto|corbel|candara|lucida|avenir|optima|eurostile|bank|century|ui|neue|proxima|interstate) /],
   ['serif', / (serif|roman|times|garamond|georgia|caslon|baskerville|bodoni|didot|minion|palatino|book|bookman|antiqua|slab|trajan|cambria|constantia|schoolbook|rockwell|clarendon|goudy|cochin|perpetua|charter|new york|caladea|tinos|gelasio) /],
 ];
 const CJK_WORDS: Rule<CjkKind>[] = [
