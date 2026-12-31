@@ -7,6 +7,8 @@
 //     is open keeps the text whole and the highlight shown;
 //  4. a highlight saved by an earlier version (only its words) still comes back at the first place, as before; the
 //     new fields go through a backup and a sync untouched; several over the same words, or side by side, each come back whole;
+//  4c. highlights over words put right since (a corrected copy of the book) are shown over the words as they are now; one
+//     whose passage is gone marks nothing, and leads to its chapter, from the book's panel and from the notes page;
 //  5. a note cleared (in the book's panel, in the notes view) or a PDF highlight's note edited is stamped and marked for
 //     sync, and the edit reaches the other device.
 // (The books are made here: no fixtures.)
@@ -24,11 +26,11 @@ const AR = path.join(TMP, 'jaras.txt');
 fs.writeFileSync(AR, ['أجراس القرية', 'في الصباح قال الشيخ كلمة طيبة للناس. ولم يحضر أحد.', 'فقرة بينهما فيها كلام آخر لا صلة له بما قبله.',
   'وفي المساء قال الشيخ كلمة طيبة مرة أخرى. فحضر الجميع مسرعين.', 'الفقرة الأخيرة من الكتاب الصغير.'].join('\n\n') + '\n');
 
-async function makeEpub(file) {
+async function makeEpub(file, more = []) {
   const JSZip = require('jszip'); const z = new JSZip();
   z.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
   z.file('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
-  const ch = (t, ps) => `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${t}</title></head><body><h1>${t}</h1>${ps.map((p) => `<p>${p}</p>`).join('')}</body></html>`;
+  const ch = (t, ps) => `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${t}</title></head><body><h1>${t}</h1>${[...ps, ...more].map((p) => `<p>${p}</p>`).join('')}</body></html>`;
   z.file('OEBPS/c1.xhtml', ch('Chapter One', ['The first chapter opens here with plain words.', 'The river ran past the mill and the miller slept. The end of chapter one comes now']));
   z.file('OEBPS/c2.xhtml', ch('Chapter Two', ['Morning came to the valley and the miller woke.', 'The second chapter closes here.']));
   z.file('OEBPS/nav.xhtml', '<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Nav</title></head><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">Chapter One</a></li><li><a href="c2.xhtml">Chapter Two</a></li></ol></nav></body></html>');
@@ -212,6 +214,33 @@ const marks = (p) => p.evaluate(() => { const ms = [...document.querySelectorAll
     ok('sync: a PDF highlight\'s note edited on one device reaches the other', a.pdfHighlights[0].note === 'edited on B', a.pdfHighlights);
     ok('sync: a note cleared on one device is cleared on the other', a.highlights[0].note === undefined && a.highlights[0].at === 1, a.highlights);
     for (const q of [A, Bd]) await q.context().close();
+  }
+
+  // ---- 4c. words put right since the highlight was made
+  {
+    const p = await newPage('en'); const ep = path.join(TMP, 'mill-long.epub');
+    await makeEpub(ep, Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of the long wall by the water, where ${i + 3} boats lay and nobody counted them.`));
+    const bk = await importFile(p, ep, 'Mill'); await openReader(p, bk.id);
+    const [c1, c2] = await p.$$eval('.reader-flow .kr-chapter', (x) => x.map((c) => c.id));
+    const was = (id, anchor, before, text, after, more = {}) => ({ id, anchor, at: 0, before, text, after, color: 'rose', createdAt: 1000, ...more });
+    const list = [was('word', c2, 'Chapter TwoMorning came to the ', 'vally', ' and the miller woke.The second c'), was('words', c1, 'opens here with plain words.', 'The river run past the mill and the miler slept', '. The end of chapter one comes'),
+      was('early', c1, undefined, 'The frist chapter opens here with plain words', undefined), was('gone', c2, 'A line that was cut out here. ', 'A passage that stood here once', ' and what came after it is cut'), was('gonenote', c2, 'A line that was cut out here. ', 'Another that stood here once', ' and what came after it is cut', { note: 'kept' })];
+    await patchBook(p, bk.id, `(b) => { b.highlights = ${JSON.stringify(list)}; }`);
+    await p.reload(); await p.waitForSelector('.reader-flow mark.kr-hl', { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(900);
+    const got = await p.evaluate(() => { const o = {}; for (const m of document.querySelectorAll('.reader-flow mark.kr-hl')) o[m.dataset.hl] = (o[m.dataset.hl] ?? '') + m.textContent; return o; });
+    ok('over words put right since: shown over them as they are now, a word and a sentence', got.word === 'valley' && got.words === 'The river ran past the mill and the miller slept', got);
+    ok('… and one whose passage is gone, or was kept without the text around it, marks nothing', !got.gone && !got.gonenote && !got.early, got);
+    const top = () => p.evaluate(() => { const s = document.querySelector('.reader-scroll').getBoundingClientRect(); return [...document.querySelectorAll('.reader-flow h1')].map((h) => Math.round(h.getBoundingClientRect().top - s.top)); });
+    const tab = async (name) => { await p.evaluate(() => { [...document.querySelectorAll('.float-toolbar button')].find((b) => /Contents/.test(b.getAttribute('aria-label') ?? ''))?.click(); }); await p.waitForSelector('.panel.open'); await p.evaluate((n) => { [...document.querySelectorAll('.panel [role=tab], .panel .tabs button, .panel button')].find((b) => b.textContent.trim() === n)?.click(); }, name); await p.waitForSelector('.panel .plain-list li button'); };
+    for (const [name, words] of [['Highlights', 'A passage that stood here once'], ['Notes', 'Another that stood here once']]) {
+      await p.evaluate(() => { document.querySelector('.reader-scroll').scrollTop = 0; }); await p.waitForTimeout(300); const from = await top(); await tab(name);
+      await p.evaluate((w) => [...document.querySelectorAll('.panel .plain-list li')].find((x) => x.textContent.includes(w)).querySelector('button').click(), words); await p.waitForTimeout(900);
+      const to = await top(); ok(`… and leads to its chapter («${name}» in the book)`, from[1] > 900 && Math.abs(to[1]) < 120, { from, to });
+    }
+    await p.evaluate(() => { document.querySelector('.reader-scroll').scrollTop = 0; }); await p.waitForTimeout(700); await p.evaluate(() => { location.hash = '#/notes'; }); await p.waitForSelector('.notes-book'); await p.click('.notes-head'); await p.waitForSelector('.notes-book .plain-list li', { timeout: 8000 });
+    await p.evaluate(() => [...document.querySelectorAll('.notes-book .plain-list li')].find((x) => x.textContent.includes('Another that stood here once')).querySelector('button, a').click()); await p.waitForSelector('.reader-flow .kr-content', { timeout: 10000 }); await p.waitForTimeout(1500);
+    const at = await top(); ok('… and from the notes page', Math.abs(at[1]) < 120, at);
+    await p.context().close();
   }
 
   // ---- 5. a cleared note, a PDF highlight's note: stamped and marked for sync

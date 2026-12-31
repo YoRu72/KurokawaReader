@@ -538,6 +538,20 @@ export function findTextRange(root: Element, text: string, place?: TextPlace, re
 }
 
 /**
+ * Where the words of a highlight stood, when they are no longer there as they were (a corrected copy of the book, a name
+ * written otherwise since): each of its ends is looked for by twelve letters beside it, of the text kept around it or of
+ * its own; of several pairs, the one as far apart as its words were long. Null when that says nothing.
+ */
+export function findWhereItStood(root: Element, text: string, place: TextPlace, read?: Map<Element, Flat>): Range | null {
+  const f = read?.get(root) ?? flatten(root); read?.set(root, f);
+  const before = fold(place.before ?? '').folded, own = fold(text).folded, was = before + own + fold(place.after ?? '').folded, N = 12;
+  const ends = (p: number): number[] => [...new Set([p - N, p, p - N / 2].flatMap((w) => (w < 0 || w + N > was.length ? [] : placesOf(f, was.slice(w, w + N)).slice(0, 200).map((k) => k + p - w))))];
+  const to = ends(before.length + own.length); let best: [number, number] | null = null, off = Math.max(8, own.length * 0.35);
+  if (to.length) for (const s of ends(before.length)) for (const e of to) { const d = Math.abs(e - s - own.length); if (e > s && d < off) { off = d; best = [s, e]; } }
+  return best && rangeAt(f, best[0], best[1] - best[0]);
+}
+
+/**
  * The place (see TextPlace) of the words `text`, selected as `range`, among their places in `root` — kept with a
  * highlight when it is made. Empty when the words are not found as they are in `root` (it is then found as before).
  */

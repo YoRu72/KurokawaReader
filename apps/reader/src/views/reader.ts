@@ -35,7 +35,7 @@ import { applySettings, applyChrome, getSettings, onSettingsChange, updateSettin
 import { SidePanel } from '../ui/panel';
 import { renderOptions } from '../ui/options';
 import { createReadBar } from '../ui/readbar';
-import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, type Flat, colorDots, plainText, selecting } from '../ui/selection';
+import { attachSelectionToolbar, wrapRange, findTextRange, findWhereItStood, textPlace, type Flat, colorDots, plainText, selecting } from '../ui/selection';
 import { attachPdfSelection } from '../ui/pdfselect';
 import { onLetters, pickedLines } from '../pdfwords';
 import { openGallery } from './gallery';
@@ -1255,7 +1255,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       if (jump.kind === 'toc') { const i = Number(jump.id); const item = doc.render?.toc?.[i]; if (item) { asked = () => scrollToAnchor(item.anchor, false); setTimeout(asked, 30); return; } }
       // (A place that is not in the book — a chapter it does not have — leaves the reading where it was.)
       if (jump.kind === 'anchor' && document.getElementById(jump.id)) { asked = () => scrollToAnchor(jump.id, false); setTimeout(asked, 30); return; }
-      if (jump.kind === 'hl') { asked = () => { const m = doc.wrapper.querySelector(`mark[data-hl="${jump.id}"]`) as HTMLElement | null; if (m) { if (!m.id) m.id = `hl-${jump.id}`; scrollToAnchor(m.id, false); } }; setTimeout(asked, 50); return; }
+      if (jump.kind === 'hl') { const hl = doc.book.highlights?.find((x) => x.id === jump.id); if (hl) { asked = () => toHighlight(doc, hl, false); setTimeout(asked, 50); return; } }
     }
     // (Books read together — a series, a merged session — open at the one read last, not at the first.)
     const at = latestDoc() ?? first;
@@ -1961,9 +1961,17 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       let range = findTextRange(inOwn ?? whole, hl.text, inOwn || !hl.anchor ? hl : near, read);
       // (One across chapters, kept by an earlier version with the chapter it starts in: looked for in the whole book.)
       if (!range && inOwn) range = findTextRange(whole, hl.text, near, read);
+      // (Its words put right since, in a corrected copy: where they stood.)
+      if (!range) range = (inOwn && findWhereItStood(inOwn, hl.text, near, read)) || findWhereItStood(whole, hl.text, near, read);
       if (range) { const marks = wrapRange(range, 'kr-hl', hl.color, hl.id); if (hl.note) marks.forEach((m) => { m.title = hl.note!; m.classList.add('has-note'); }); }
     }
     renumberNotes(doc);
+  }
+
+  /** To a highlight's words, or to its chapter when they are not in the book any more. */
+  function toHighlight(doc: OpenDoc, hl: Highlight, flash = true): void {
+    const m = doc.wrapper.querySelector<HTMLElement>(`mark[data-hl="${hl.id}"]`); if (m && !m.id) m.id = `hl-${hl.id}`;
+    const to = m?.id ?? hl.anchor; if (to) scrollToAnchor(to, flash);
   }
 
   async function removeHighlight(doc: OpenDoc, id: string): Promise<void> {
@@ -2041,7 +2049,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
         const all = docs.flatMap((d) => (d.book.highlights ?? []).filter((x) => x.note).sort((a, b) => a.createdAt - b.createdAt).map((hl, i) => ({ doc: d, hl, n: i + 1 })));
         if (!all.length) { body.append(h('p', { class: 'center' }, t('noNotes'))); return; }
         body.append(h('ul', { class: 'plain-list' }, ...all.map(({ doc, hl, n }) => h('li', null,
-          h('button', { type: 'button', style: { flex: '1', flexDirection: 'column', alignItems: 'stretch', gap: '4px' }, onclick: () => { const m = doc.wrapper.querySelector(`mark[data-hl="${hl.id}"]`) as HTMLElement | null; if (m) { if (!m.id) m.id = `hl-${hl.id}`; scrollToAnchor(m.id); } panel.dismiss(); } },
+          h('button', { type: 'button', style: { flex: '1', flexDirection: 'column', alignItems: 'stretch', gap: '4px' }, onclick: () => { toHighlight(doc, hl); panel.dismiss(); } },
             h('span', { style: { display: 'flex', gap: '8px', alignItems: 'baseline' } }, h('sup', { class: 'kr-note-badge static' }, localDigits(n)), h('span', { dir: 'auto', class: 'meta' }, hl.text.length > 120 ? hl.text.slice(0, 120) + '…' : hl.text)),
             h('span', { dir: 'auto' }, hl.note!)),
           h('button', { type: 'button', class: 'del', 'aria-label': t('delete'), onclick: async () => { const was = hl.note; hl.note = undefined; hl.noteAt = stampAfter(hl.noteAt); scheduleSync(); doc.wrapper.querySelectorAll(`mark[data-hl="${hl.id}"]`).forEach((m) => { (m as HTMLElement).title = ''; m.classList.remove('has-note'); }); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); renumberNotes(doc); panel.refresh(); if (was) noteUndo(doc, hl.id, was); } }, icon('trash'))))));
@@ -2050,7 +2058,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
         const all = docs.flatMap((d) => (d.book.highlights ?? []).map((hl) => ({ doc: d, hl }))).sort((a, b) => b.hl.createdAt - a.hl.createdAt);
         if (!all.length) { body.append(h('p', { class: 'center' }, t('noHighlights')));  return; }
         body.append(h('ul', { class: 'plain-list' }, ...all.map(({ doc, hl }) => h('li', null,
-          h('button', { type: 'button', style: { flex: '1' }, onclick: () => { const m = doc.wrapper.querySelector(`mark[data-hl="${hl.id}"]`) as HTMLElement | null; if (m) { if (!m.id) m.id = `hl-${hl.id}`; scrollToAnchor(m.id); } panel.dismiss(); } },
+          h('button', { type: 'button', style: { flex: '1' }, onclick: () => { toHighlight(doc, hl); panel.dismiss(); } },
             h('mark', { class: 'kr-hl', 'data-color': hl.color, dir: 'auto', style: { fontFamily: 'var(--font-read)' } }, hl.text.length > 160 ? hl.text.slice(0, 160) + '…' : hl.text)),
           h('button', { type: 'button', class: 'del', 'aria-label': t('delete'), onclick: async () => { await removeHighlight(doc, hl.id); panel.refresh(); } }, icon('trash'))))));
       } },
