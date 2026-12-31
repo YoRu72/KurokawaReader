@@ -36,9 +36,10 @@ function remember(book: Book, units: Unit[]): void {
 }
 /** The text in memory — of the file as it is now: a book fetched piece by piece grows, and its text of before is let go. */
 const inMemory = (book: Book): Unit[] | null => { const m = memo.get(book.id); return m && m.key === keyOf(book) ? m.units : null; };
-// (The version goes up whenever the way text is read changes, so books are read again rather than searched
-// in text kept from before. A PDF's pages have not changed since 4: 5 is ruby's readings left out of the others.)
-const keyOf = (b: Book) => `v${b.format === 'pdf' ? 4 : 5}:${b.size ?? 0}:${b.fileName ?? ''}`;
+// (The version goes up whenever the way text is read changes, a PDF's pages among them, so books are read again rather
+// than searched in text kept from before.)
+const TEXT_VERSION = 5;
+const keyOf = (b: Book) => `v${TEXT_VERSION}:${b.size ?? 0}:${b.fileName ?? ''}`;
 
 // (Which books' text is kept, and of which file and version: one small record, so that telling a kept book from one to be
 // read does not read every text.)

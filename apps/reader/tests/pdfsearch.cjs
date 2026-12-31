@@ -100,6 +100,11 @@ async function scanPage(b, port, errors) {
   ok('a scan: Arabic words written from the right are found: ' + JSON.stringify(hits), hits.length === 1 && hits[0] === words.join(' '));
   // (A word's mark takes in the space after it.)
   ok('a scan: … and marked where they stand: ' + JSON.stringify([marks, at]), marks.length === 3 && marks.every((m, i) => m[0] === words[i] && Math.abs(m[2] - at[i][1]) <= 1 && m[1] <= at[i][0] + 1 && m[1] > at[i][0] - 11));
+  // (Its text kept by 0.69.2, read backwards: read again, not searched as it was.)
+  const kept = await p.evaluate((back) => new Promise((done) => { const o = indexedDB.open('kurokawa-reader'); o.onsuccess = () => { const s = o.result.transaction('texts', 'readwrite').objectStore('texts'), c = s.openCursor(); let n = 0; c.onsuccess = () => { const x = c.result; if (!x) { s.transaction.oncomplete = () => { o.result.close(); done(n); }; return; } if (/^v\d+:/.test(x.value.key)) { n++; x.update({ key: x.value.key.replace(/^v\d+/, 'v4'), units: [{ label: '1', text: back }] }); } x.continue(); }; }; }), words.map((w) => [...w].reverse().join('')).join('\n'));
+  await p.goto(`http://127.0.0.1:${port}/`); await p.reload(); await p.waitForSelector('.book-card'); await p.click('.book-card'); await p.waitForSelector('.pdf-page .textLayer span', { timeout: 30000 }); await p.waitForTimeout(600);
+  await p.keyboard.press('/'); await p.waitForSelector('.panel.open input[type=search]'); await p.fill('.panel.open input[type=search]', words.join(' ')); await p.waitForTimeout(1200);
+  const again = await p.$$eval('.panel.open .hit mark', (e) => e.map((x) => x.textContent)); ok('a scan: … its text kept backwards by an earlier version is read again: ' + JSON.stringify([kept, again]), kept === 1 && again.length === 1 && again[0] === words.join(' '));
   await ctx.close();
 }
 (async () => {
