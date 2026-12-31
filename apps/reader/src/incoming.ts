@@ -26,8 +26,9 @@ const ABOUT = /(^|\/)(read[ _-]?me|licen[cs]e|copying|changelog)\.[a-z]+$/i;
 /** One file handed over, before it is read. `size`: 0 or less when it was not told; `link`: may be read again later. */
 /** … `here`: its bytes are in hand already. */
 export interface Hand { name: string; size: number; at?: string; link?: boolean; here?: boolean; type?: string; read(): Promise<Blob> }
-type Tally = { added: number; had: number; failed: string[]; fonts: number };
-const none = (): Tally => ({ added: 0, had: 0, failed: [], fonts: 0 });
+/** `asks`: the zips not to be emptied into the library without a question. */
+type Tally = { added: number; had: number; failed: string[]; fonts: number; asks: { from: string; z: Inside }[] };
+const none = (): Tally => ({ added: 0, had: 0, failed: [], fonts: 0, asks: [] });
 
 /* ---------- fonts, a backup, an archive ---------- */
 const BACKUP = 'kurokawa-backup.json';
@@ -71,9 +72,10 @@ export async function booksInZip(file: File, failed: string[]): Promise<{ books:
   if (z.pics || !z.books.length || (z.kind && z.kind !== 'cbz')) return null;
   const books: File[] = [];
   for (const n of z.books) { try { books.push(await takeOut(z, n)); } catch (err) { failed.push(failedWord(n.split('/').pop()!, err)); } }
-  return { books, ask: books.length > 1 && books.some((f) => BESIDE.test(f.name)) };
+  return { books, ask: loosely(books.map((f) => f.name)) };
 }
-/** Asked before the texts and pages of picked zips are added. */
+const loosely = (names: string[]): boolean => names.length > 1 && names.some((n) => BESIDE.test(n));
+/** Asked before the texts and pages of zips are added. */
 export function askInside(zips: string[], n: number, run: () => unknown): void { ask(zips.join(listSep()), [['books', t('openAsInside', { n: countBooks(n) }), run]]); }
 
 const named = (file: SourcedFile, ext: string): SourcedFile => {
@@ -114,7 +116,7 @@ async function take(file: SourcedFile, type: string, into?: Tally): Promise<void
     if (z.kind !== 'unknown') {
       const comic = () => add([named(file, '.cbz')], into);
       const all = async (): Promise<boolean> => { const r = into ?? none(); if (!into) navigate('/'); await eachInside(z, r); if (!into) closing(r); return false; };
-      if (into) { if (z.books.length) await all(); else if (z.pics) await comic(); else if (z.fonts.length) await addFonts(await Promise.all(z.fonts.map((n) => takeOut(z, n))), into); else fail(new Error(t('zipNothing'))); return; }
+      if (into) { if (loosely(z.books)) into.asks.push({ from: name, z }); else if (z.books.length) await all(); else if (z.pics) await comic(); else if (z.fonts.length) await addFonts(await Promise.all(z.fonts.map((n) => takeOut(z, n))), into); else fail(new Error(t('zipNothing'))); return; }
       if (z.books.length === 1 && !z.pics && !z.fonts.length) {
         const one = await takeOut(z, z.books[0]) as SourcedFile; one.krArrived = file.krArrived ?? { name, size: file.size };
         await add([one]); return;
@@ -211,7 +213,12 @@ async function one(hand: Hand, into?: Tally): Promise<boolean> {
 }
 
 /* ---------- several files ---------- */
-const closing = (r: Tally): void => closingWord(r.added, r.had, r.failed, undefined, r.fonts ? t('fontsAdded', { n: r.fonts }) : '');
+const closing = (r: Tally): void => {
+  closingWord(r.added, r.had, r.failed, undefined, r.fonts ? t('fontsAdded', { n: r.fonts }) : '');
+  if (!r.asks.length) return;
+  const n = r.asks.reduce((sum, x) => sum + x.z.books.length, 0), word = t('importing', { n: countBooks(n) });
+  askInside(r.asks.map((x) => x.from), n, async () => { const more = none(); toast(word, 'info', 120000); try { for (const x of r.asks) await eachInside(x.z, more); } finally { hideToast(word); closing(more); } });
+};
 
 /** Several at once: read and added one at a time — those the library has left out — while the library is shown; pictures
  *  alone, on a phone, are pages for the scanner. */

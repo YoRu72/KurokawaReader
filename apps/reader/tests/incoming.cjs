@@ -187,8 +187,14 @@ const act = (p) => p.evaluate(() => { const b = document.querySelector('.toast-a
     const man = JSON.stringify({ app: 'KurokawaReader', version: 2, full: true, books: [] });
     await several([['kurokawa-backup-2026.json', Buffer.from(man)], ['four.txt', text('D')], ['full.zip', await zipOf([['kurokawa-backup.json', man], ['books/g1/old.epub', await epub('Inside Backup')]])]]);
     await until(p, () => window.__toasts.some((x) => /Added \d/.test(x))); await p.waitForTimeout(300); { const s = await state(p); const now = await books(p); ok('backups among them: not added, said by name', now.length === b.length + 1 && s.toasts.some((x) => /Added 1/.test(x) && /2026\.json/.test(x) && /full\.zip/.test(x) && /backup of/.test(x)), { now, t: s.toasts }); }
+    { const n = (await books(p)).length, pages = await zipOf([...Array.from({ length: 5 }, (_, i) => [`t/docs/page${i}.html`, `<html><body><p>Leaf ${i} of the manual</p></body></html>`]), ['t/README.md', '# Tool']]);
+      await several([['six.epub', await epub('Six')], ['tool.zip', pages], ['vols.zip', await zipOf([['v1.epub', await epub('Vol 1')], ['v2.epub', await epub('Vol 2')]])]]);
+      await until(p, () => window.__toasts.some((x) => /Added \d/.test(x))); await p.waitForTimeout(400); const s = await state(p); const now = (await books(p)).length;
+      ok('a ZIP of loose pages among them: asked with its count, the others added (a ZIP of books too)', now === n + 3 && s.toasts.some((x) => /Added 3/.test(x)) && /5/.test(s.rows[0] ?? '') && s.rows.length === 2, { n, now, ...s });
+      await row(p, 'inside'); ok('…«Add what is inside»: added', await until(p, () => window.__toasts.some((x) => /Added 5/.test(x)), null, 6000) && (await books(p)).length === n + 8, await state(p));
+      await p.evaluate(() => { document.querySelectorAll('.sheet [aria-label="Close"]').forEach((e) => e.click()); }); }
     await several([['a.png', png], ['b.png', png]], { type: 'image/png' }); const sc = await until(p, () => document.querySelectorAll('.scan-sheet .page-tile').length === 2);
-    ok('two pictures shared: the scanner, with both', sc && (await books(p)).length === 4, await state(p));
+    ok('two pictures shared: the scanner, with both', sc && (await books(p)).length === 12, await state(p));
   });
 
   // A cold start with two shared, the shell slow to answer: told of the first (appUrlOpen, which Capacitor keeps for a
