@@ -33,6 +33,7 @@ jobs:
         run: cd apps/reader && npm install && npm run build
       # (Tools' scene engine, apps/tools/core/kt-scene, as wasm into public/scene/ before its web build.)
       - uses: ./.github/actions/scene-wasm
+        continue-on-error: true
       # (Tools on main may stand between two releases and not build. The site then keeps its last released web app, and
       # does not hold back the Reader's, as it did after 0.69.2.)
       - name: Build Kurokawa Tools
