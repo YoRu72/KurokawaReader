@@ -36,17 +36,19 @@ const foldOf = (s: string) => keyOf(s.normalize('NFKD').replace(/\p{M}+/gu, '').
 const D = String.raw`\d{1,3}(?:\.\d{1,2})?(?![\d.]*\d)`;
 const AR_WORD = String.raw`[أاإآ]ول[ىي]?|حادي[ةه]?|ثان(?:ي[ةه]?|ى)|ثالث[ةه]?|رابع[ةه]?|خامس[ةه]?|سادس[ةه]?|سابع[ةه]?|ثامن[ةه]?|تاسع[ةه]?|عاشر[ةه]?|(?:عشر|ثلاث|[أا]ربع|خمس|ست|سبع|ثمان|تسع)(?:ون|ين)`;
 const AR_NUM = String.raw`${D}|ال(?:${AR_WORD})(?:\s+عشر[ةه]?|\s+وال(?:عشر|ثلاث|[أا]ربع|خمس|ست|سبع|ثمان|تسع)(?:ون|ين))?(?!\p{L})`;
+/** What may stand before a mark, its group «before» (Safari before 16.4 cannot look behind: one such pattern among the library's own, and the app does not open there). */
+const APART = String.raw`(?<before>^|[^\p{L}\p{N}])`, NO_LETTER = String.raw`(?<before>^|[^\p{L}])`;
 /** A number with a word that says «volume», wherever it stands in the title. The surest first. */
 const MARKED: RegExp[] = [
-  new RegExp(String.raw`(?<![\p{L}\p{N}])(?:volume|vol|tome|tomo|band|bd)\s*[.\-#:]*\s*(${D}|[ivx]+(?![\p{L}\p{N}])|(?:${EN.join('|')})(?!\p{L}))`, 'iu'),
-  new RegExp(String.raw`(?<!\p{L})(?:ال)?(?:مجلد|جزء)\s*(?:رقم)?\s*[(\-:.]*\s*(${AR_NUM})`, 'u'),
-  new RegExp(String.raw`(?<!\p{L})(?:مج|ج)ـ*\s*[.\-/]?\s*(${D})`, 'u'),
+  new RegExp(String.raw`${APART}(?:volume|vol|tome|tomo|band|bd)\s*[.\-#:]*\s*(${D}|[ivx]+(?![\p{L}\p{N}])|(?:${EN.join('|')})(?!\p{L}))`, 'iu'),
+  new RegExp(String.raw`${NO_LETTER}(?:ال)?(?:مجلد|جزء)\s*(?:رقم)?\s*[(\-:.]*\s*(${AR_NUM})`, 'u'),
+  new RegExp(String.raw`${NO_LETTER}(?:مج|ج)ـ*\s*[.\-/]?\s*(${D})`, 'u'),
   /第?\s*(\d{1,3}(?:\.\d)?)\s*(?:巻|卷|권|冊|册)/u,
   /第\s*([〇零一二三四五六七八九十百]+)\s*(?:巻|卷|冊|册)/u,
-  /(?<=[\s(\p{L}])([上中下])(?:巻|卷|冊|册)|(?<=[\s(\p{L}])([前中後后])[編篇编]/u,
-  new RegExp(String.raw`(?<![\p{L}\p{N}])[vt]\.?\s*(${D})(?!\p{L})`, 'iu'),
-  new RegExp(String.raw`(?<![\p{L}\p{N}])(?:book|part|episode|season|ep|no)\s*[.\-#:]*\s*(${D}|[ivx]+(?![\p{L}\p{N}])|(?:${EN.join('|')})(?!\p{L}))`, 'iu'),
-  new RegExp(String.raw`(?<!\p{L})(?:(?:ال)?(?:حلق[ةه]|كتاب|قسم)|م\.?|ح)\s*[(\-:.]*\s*(${AR_NUM})`, 'u'),
+  /(?<before>[\s(\p{L}])(?:([上中下])(?:巻|卷|冊|册)|([前中後后])[編篇编])/u,
+  new RegExp(String.raw`${APART}[vt]\.?\s*(${D})(?!\p{L})`, 'iu'),
+  new RegExp(String.raw`${APART}(?:book|part|episode|season|ep|no)\s*[.\-#:]*\s*(${D}|[ivx]+(?![\p{L}\p{N}])|(?:${EN.join('|')})(?!\p{L}))`, 'iu'),
+  new RegExp(String.raw`${NO_LETTER}(?:(?:ال)?(?:حلق[ةه]|كتاب|قسم)|م\.?|ح)\s*[(\-:.]*\s*(${AR_NUM})`, 'u'),
   /第?\s*(\d{1,3})\s*(?:集|部)|第\s*([〇零一二三四五六七八九十百]+)\s*(?:集|部)/u,
   new RegExp(String.raw`#\s*(${D})`, 'u'),
 ];
@@ -78,9 +80,9 @@ export function seriesOf(title: string): SeriesPart | null {
 function read(tt: string): SeriesPart | null {
   for (const re of MARKED) {
     const m = re.exec(tt); if (!m) continue;
-    const index = num(m[1] ?? m[2] ?? ''); if (index === null) continue;
+    const before = m.groups?.before, [one, two] = m.slice(before === undefined ? 1 : 2), index = num(one ?? two ?? ''); if (index === null) continue;
     // (The name before the mark; what comes after it is the volume's own. Nothing before: «المجلد الأول من …», "Vol. 1 - …".)
-    const p = part(tt.slice(0, m.index), index) ?? part(tt.slice(m.index + m[0].length).replace(/^[\s)\]\-–—:,،.]*(?:(?:من|of)\s+)?/iu, ''), index);
+    const p = part(tt.slice(0, m.index + (before ?? '').length), index) ?? part(tt.slice(m.index + m[0].length).replace(/^[\s)\]\-–—:,،.]*(?:(?:من|of)\s+)?/iu, ''), index);
     if (p) return p;
   }
   // (What stands in brackets after a number is the edition's: "Title 3 [Digital]".)

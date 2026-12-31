@@ -13,7 +13,7 @@ export function volumeNumber(name: string): number | null {
 /** A chapter's number as its name gives it ("Chapter 12", "Ch. 12.5 - …", "第12话", «الفصل ١٢») — the volume's
  *  number ("Vol. 2 Ch. 1", "第2巻 第1話") not taken for it —, else null. */
 export function chapterNumber(name: string): number | null {
-  const parse = (s: string) => { const m = /(?:chapter|chap|ch|episode|ep|part|الفصل|فصل|الحلقة|第)\s*\.?\s*(\d+(?:\.\d+)?)/i.exec(s.replace(/(?<![a-z])c(?=\d)/gi, 'ch ')) ?? /(?:^|\s|#)(\d+(?:\.\d+)?)(?=\s|$|[:：.\-–—)])/.exec(s); return m ? Number(m[1]) : null; };
+  const parse = (s: string) => { const m = /(?:chapter|chap|ch|episode|ep|part|الفصل|فصل|الحلقة|第)\s*\.?\s*(\d+(?:\.\d+)?)/i.exec(s.replace(/(^|[^a-z])c(?=\d)/gi, '$1ch ')) ?? /(?:^|\s|#)(\d+(?:\.\d+)?)(?=\s|$|[:：.\-–—)])/.exec(s); return m ? Number(m[1]) : null; };
   const s = digits(name);
   return parse(s.replace(VOLUME, ' ')) ?? parse(s);
 }

@@ -593,7 +593,7 @@ function sentenceAround(range: Range, text: string): string {
   const all = (block?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const at = all.indexOf(text.trim().split(/\s+/)[0] ?? '');
   if (!all || at < 0) return '';
-  const parts = all.split(/(?<=[.!?؟。！？])\s+/);
+  const parts = all.replace(/([.!?؟。！？]) /g, '$1\n').split('\n');
   let pos = 0;
   for (const p of parts) { if (at < pos + p.length + 1) return p.length > 320 ? p.slice(Math.max(0, at - pos - 120), at - pos + 200) : p; pos += p.length + 1; }
   return '';

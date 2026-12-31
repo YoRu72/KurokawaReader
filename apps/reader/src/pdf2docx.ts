@@ -1481,7 +1481,7 @@ function buildBlocks(lines: Line[], fonts: Map<string, FontInfo>, L: number, R: 
     if (!kashida && align === 'both' && rtl) for (const r of runs) r.text = dropStretch(r.text);
     // Elsewhere a stretch drawn as overlapping tatweels would come out wider than the page drew it: it goes
     // (a single tatweel — "بـ(" — is writing, not stretching, and stays).
-    else if (!kashida && rtl) for (const r of runs) r.text = r.text.replace(/(?<=[\u0620-\u064a][\u064b-\u0652]*)\u0640{2,}/g, '');
+    else if (!kashida && rtl) for (const r of runs) r.text = r.text.replace(/([\u0620-\u064a][\u064b-\u0652]*)\u0640{2,}/g, '$1');
     if (kashida) for (const r of runs) { if (r.text.includes('\u0640')) r.kText = r.text; r.text = dropStretch(r.text); }
     // A wide gap before a run that fills the rest of the line is a stretched word space, not a tab: a tab there
     // would leave the run no room and push it onto a line of its own.
