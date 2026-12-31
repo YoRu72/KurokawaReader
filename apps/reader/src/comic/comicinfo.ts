@@ -14,8 +14,8 @@ async function xmlOf(file: Blob): Promise<string | null> {
     const len = cd.getUint16(p + 28, true); const name = new TextDecoder().decode(new Uint8Array(cd.buffer, p + 46, len));
     if (/^(?:[^/]+\/)?comicinfo\.xml$/i.test(name)) {
       const method = cd.getUint16(p + 10, true), packed = cd.getUint32(p + 20, true), local = cd.getUint32(p + 42, true);
-      // (Protected, or far larger than such a file is: left.)
-      if (cd.getUint16(p + 8, true) & 1 || cd.getUint32(p + 24, true) > 4e6) return null;
+      // (Protected, or far larger than such a file is: left. The size it states may be a lie: by the packed one too.)
+      if (cd.getUint16(p + 8, true) & 1 || Math.max(cd.getUint32(p + 24, true), packed * (method ? 40 : 1)) > 4e6) return null;
       const head = new DataView(await file.slice(local, local + 30).arrayBuffer());
       const start = local + 30 + head.getUint16(26, true) + head.getUint16(28, true); const raw = file.slice(start, start + packed);
       if (method === 0) return raw.text();
