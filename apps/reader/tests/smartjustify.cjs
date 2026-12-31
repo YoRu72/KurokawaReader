@@ -1,7 +1,7 @@
 // node tests/smartjustify.cjs: text spacing (src/ui/smartjustify.ts, src/settings.ts align / hyphenate,
 // src/styles/reader.css, src/formats/titles.ts) on an imitated phone (360×780, touch) at a large size:
-//  0. the owner's pictures: a sentence that the browser's own line breaking opens by most of an em, twice («I couldn't keep
-//     … like a crutch.»), has even gaps under «Justified» and «Smart justify», in a <p> as in a <div>; its lines are there
+//  0. a sentence that the browser's own line breaking opens by most of an em («I shouldn't keep sailing …») has even gaps
+//     under «Justified» and «Smart justify», in a <p> as in a <div>; its lines are there
 //     from the first frame in the book's face, and so are the next chapter's; a paragraph whose words change is set again;
 //     Arabic's letters are never spaced;
 //  1. a river that no way of setting avoids: two short words before a cry that fills a line of a narrow, indented column at
@@ -28,7 +28,7 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
 const CASE = '“If—that is, hypothetically speaking…” Mira began, and the extraordinarily uncomfortable silence of the lantern room returned at once.';
 const RIVER = 'He cried: “Aaaaaaaaaaaaaaaaaaaah!” Nobody came, and the lamp went out.';
-const WIDE = 'I couldn’t keep calling on Gerald like a crutch. I swore to myself that I wouldn’t anymore.';
+const WIDE = 'I shouldn’t keep sailing to Marlow in the evening. I promised the keeper that I wouldn’t anymore.';
 const WORDS = 'the keeper climbed stairs of old tower at dusk and lit lamp as his father had done before him boats came home across harbour while gulls cried over grey water a lantern swung in wind she remembered nothing except morning bells ringing twice beyond quiet streets where children slept under patched blankets merchants counted silver coins by candlelight'.split(' ');
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const sentence = () => { const n = 8 + Math.floor(rnd() * 14); const w = Array.from({ length: n }, () => WORDS[Math.floor(rnd() * WORDS.length)]); w[0] = w[0][0].toUpperCase() + w[0].slice(1); return w.join(' ') + (rnd() < 0.2 ? ', and then ' + WORDS[Math.floor(rnd() * WORDS.length)] + '.' : '.'); };
@@ -204,7 +204,7 @@ const toCase = (p, words = 'hypothetically') => p.evaluate((n) => { const el = [
   const m2 = await stored();
   ok('an old profile (book formatting on, «Natural» stored) comes to Smart justify once; chosen again, Natural stays', m1.align === 'smart' && m2.align === 'start', [m1.align, m2.align]);
 
-  // 0. The owner's pictures: a phone 412 px wide, the default face at 17 px, no hyphenation points in the text.
+  // 0. A phone 412 px wide, the default face at 17 px, no hyphenation points in the text.
   const own2 = path.join(TMP, 'pictures.epub'), arab = path.join(TMP, 'arabic.epub'); seed = 11;
   const chapter = (n, tag) => `<h2>${n}</h2><${tag}>${WIDE}</${tag}>` + Array.from({ length: 40 }, (_, i) => `<${tag}>${prose(1 + (i % 4))}</${tag}>`).join('');
   await makeEpub(own2, { id: 'kr-sj-pictures', title: 'Even Gaps', lang: 'en', xhtml: chapter('One', 'p') + chapter('Two', 'div') });
@@ -233,12 +233,12 @@ const toCase = (p, words = 'hypothetically') => p.evaluate((n) => { const el = [
     return out;
   });
   const mean = (l, k) => Math.round(l.reduce((a, x) => a + x[k], 0) / l.length * 100) / 100;
-  const w1 = await widest(q), wide1 = w1.find((x) => /^I\scouldn/.test(x.text)); if (SHOTS) await q.screenshot({ path: path.join(SHOTS, 'gaps-justified.png') });
+  const w1 = await widest(q), wide1 = w1.find((x) => /^I\sshouldn/.test(x.text)); if (SHOTS) await q.screenshot({ path: path.join(SHOTS, 'gaps-justified.png') });
   ok('under «Justified» the sentence that the browser alone opens by most of an em has even gaps, still justified', !!wide1 && wide1.alone > 0.7 && wide1.gap <= 0.42 && wide1.align === 'justify', wide1);
   ok('… and no paragraph on the screen is worse than the browser alone sets it, together far better', w1.length > 4 && w1.every((x) => x.gap <= x.alone + 0.02) && mean(w1, 'gap') < mean(w1, 'alone') * 0.75, [mean(w1, 'gap'), mean(w1, 'alone'), w1.map((x) => [x.gap, x.alone, x.fit])]);
   // The second chapter, its paragraphs in <div>s: from its first frame, and as even.
   await q.evaluate(() => { [...document.querySelectorAll('.reader-flow .kr-content h2')].find((x) => x.textContent === 'Two').scrollIntoView(); }); await q.waitForTimeout(900);
-  const w2 = await widest(q), wide2 = w2.find((x) => /^I\scouldn/.test(x.text));
+  const w2 = await widest(q), wide2 = w2.find((x) => /^I\sshouldn/.test(x.text));
   ok('the same in a book whose paragraphs are <div>s', !!wide2 && wide2.tag === 'DIV' && wide2.gap <= 0.42 && wide2.align === 'justify' && w2.length > 4 && mean(w2, 'gap') < mean(w2, 'alone') * 0.75, [wide2, mean(w2, 'gap'), mean(w2, 'alone')]);
   // A paragraph given other words (translated, a name respelt): set again by itself, before it is painted.
   const again = await q.evaluate(async (t) => { const el = [...document.querySelectorAll('.reader-flow .kr-content div:not(:has(p, div))')].filter((e) => { const b = e.getBoundingClientRect(); return b.top > 300 && b.bottom < innerHeight; })[0]; const was = el.dataset.krFit; el.textContent = 'She waited. ' + t; await new Promise((r) => requestAnimationFrame(r)); return { was, now: el.dataset.krFit, at: el.textContent.slice(0, 11) }; }, WIDE);
