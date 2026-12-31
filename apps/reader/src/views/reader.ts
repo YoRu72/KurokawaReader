@@ -220,7 +220,10 @@ export function readerView(ids: string[]): HTMLElement {
     if (pdfs.length && (flows.length || pdfs.length > 1)) toast(t('fmtPdf') + ' · ' + t('open'), 'info', 3000);
     if (pdfs.length && !flows.length) await mountPdf(root, pdfs[0], onDispose, gone, op);
     else await mountFlow(root, flows.length ? flows : pdfs, onDispose, gone, op);
-  })().catch((err) => { console.error(err); document.dispatchEvent(new CustomEvent('kr:book-shown')); diagEvent('err', { what: 'open failed', name: (err as Error)?.name ?? typeof err }); diagLeaveIntent('error'); const lost = (err as { missing?: Book } | null)?.missing; if (lost) void import('../relink').then((m) => m.missingFile(lost)); else toast(openFailed(err), 'error', 6000); });
+  })().catch((err) => { console.error(err); document.dispatchEvent(new CustomEvent('kr:book-shown')); diagEvent('err', { what: 'open failed', name: (err as Error)?.name ?? typeof err }); diagLeaveIntent('error'); const lost = (err as { missing?: Book } | null)?.missing; if (lost) void import('../relink').then((m) => m.missingFile(lost));
+    // (With nothing of the book on the screen, its page says why, and goes on saying it: «Loading…» stood there for good.)
+    const wait = root.querySelector('#kr-loading'); if (wait) wait.replaceChildren(h('p', { role: 'alert' }, lost ? t('linkedFileMissing', { title: lost.title }) : openFailed(err))); else if (!lost) toast(openFailed(err), 'error', 6000);
+  });
 
   (root as HTMLElement & { dispose?: () => void }).dispose = () => { if (disposed) return; disposed = true; cleanups.splice(0).forEach(run); };
   return root;
