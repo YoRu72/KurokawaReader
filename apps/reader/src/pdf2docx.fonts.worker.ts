@@ -10,7 +10,7 @@ import { readSfnt, glyphReader, verticalMetrics } from './fontbuild';
 self.onmessage = (e: MessageEvent<FontJob>) => {
   const j = e.data; let built: Uint8Array | null = null; let error: string | undefined;
   try {
-    const sources = j.datas.map((d) => { const sf = readSfnt(d)!; const r = glyphReader(sf); const vm = verticalMetrics(sf); return { outline: r.outline, upem: r.upem, asc: vm?.asc, desc: vm?.desc }; });
+    const sources = j.datas.map((d) => { const sf = readSfnt(d)!; const r = glyphReader(sf); const vm = verticalMetrics(sf); return { outline: r.outline, upem: r.upem, ...vm }; });
     built = buildFont(sources, unpackLines(j), j.meta, j.spaceGid);
   } catch (err) { error = String((err as Error)?.stack ?? err); }
   (self as unknown as Worker).postMessage({ id: j.id, built, error } satisfies FontDone, built && built.byteOffset === 0 && built.byteLength === built.buffer.byteLength ? [built.buffer as ArrayBuffer] : []);

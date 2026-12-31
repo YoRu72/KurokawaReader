@@ -1,6 +1,6 @@
 // PDF → Word, «Fonts: in a folder»: the PDF's own fonts as files that install on their own (they were only ever read
 // by Word from inside the .docx), and the names they go by. Loaded by the converter only when a folder is asked for.
-import { readSfnt, cmapGlyphs, writeSfnt, unitsPerEm, type Sfnt } from './fontbuild';
+import { readSfnt, cmapGlyphs, holds, writeSfnt, unitsPerEm, evenLines, type Sfnt } from './fontbuild';
 import type { FolderFont } from './fontfolder';
 
 const CLASSIC = ['Regular', 'Bold', 'Italic', 'Bold Italic'];
@@ -84,21 +84,19 @@ function windowsCmap(cm: Uint8Array): Uint8Array | null {
 /** An OS/2 table for a font that has none (version 4), from its other tables. */
 function makeOs2(sf: Sfnt, bold: boolean, italic: boolean): Uint8Array {
   const out = new Uint8Array(96); const d = dv(out);
-  const upem = unitsPerEm(sf); const hh = sf.tables.get('hhea'); const head = sf.tables.get('head');
+  const upem = unitsPerEm(sf); const hh = sf.tables.get('hhea');
   const asc = hh ? dv(hh).getInt16(4) : Math.round(upem * 0.8), desc = hh ? dv(hh).getInt16(6) : -Math.round(upem * 0.2);
   const cs = [...cmapGlyphs(sf).keys()].filter((c) => c <= 0xffff);
   const hm = sf.tables.get('hmtx'); let avg = Math.round(upem / 2);
   if (hm && hh) { const n = dv(hh).getUint16(34); const ws: number[] = []; for (let i = 0; i < n && i * 4 + 2 <= hm.length; i++) { const w = dv(hm).getUint16(i * 4); if (w > 0) ws.push(w); } if (ws.length) avg = Math.round(ws.reduce((a, b) => a + b, 0) / ws.length); }
-  const yMin = head ? dv(head).getInt16(38) : desc, yMax = head ? dv(head).getInt16(42) : asc;
   d.setUint16(0, 4); d.setInt16(2, avg); d.setUint16(4, bold ? 700 : 400); d.setUint16(6, 5); d.setUint16(8, 0);
   for (const [i, v] of [0.65, 0.6, 0, 0.075, 0.65, 0.6, 0, 0.48, 0.05, 0.25].entries()) d.setInt16(10 + i * 2, Math.round(upem * v));
-  const latin = cs.some((c) => c >= 0x20 && c <= 0x7e), arabic = cs.some((c) => c >= 0x600 && c <= 0x6ff);
-  d.setUint32(42, (latin ? 1 : 0) | (arabic ? 1 << 13 : 0)); d.setUint32(78, (latin ? 1 : 0) | (arabic ? 1 << 6 : 0));
+  const { ranges, pages } = holds(cs); ranges.forEach((v, i) => d.setUint32(42 + i * 4, v)); d.setUint32(78, pages);
   out.set([75, 82, 68, 82], 58); // 'KRDR'
   d.setUint16(62, (bold ? 0x20 : 0) | (italic ? 1 : 0) | (!bold && !italic ? 0x40 : 0));
   d.setUint16(64, cs.length ? Math.min(...cs) : 0x20); d.setUint16(66, cs.length ? Math.max(...cs) : 0x20);
   d.setInt16(68, asc); d.setInt16(70, desc); d.setInt16(72, 0);
-  d.setUint16(74, Math.max(0, asc, yMax)); d.setUint16(76, Math.max(0, -desc, -yMin));
+  d.setUint16(74, Math.max(0, asc)); d.setUint16(76, Math.max(0, -desc));
   d.setInt16(86, Math.round(upem * 0.5)); d.setInt16(88, Math.round(upem * 0.7)); d.setUint16(92, 0x20);
   return out;
 }
@@ -131,7 +129,7 @@ export function standaloneFont(bytes: Uint8Array, family: string, style: string,
     const ft = d.getUint16(8); if (!(ft === 0 || (ft & 0x0008) || (ft & 0x0006))) d.setUint16(8, (ft & 0x0300) | 0x0008);
     if (os2.length >= 64) { let f = d.getUint16(62); f &= ~(1 | 0x20 | 0x40); f |= (italic ? 1 : 0) | (bold ? 0x20 : 0) | (!bold && !italic ? 0x40 : 0); d.setUint16(62, f); }
   }
-  tables.set('OS/2', os2);
+  tables.set('OS/2', os2); evenLines({ ...sf, tables });
   if (!tables.get('post') || tables.get('post')!.length < 32) { const p = new Uint8Array(32); dv(p).setUint32(0, 0x00030000); tables.set('post', p); }
   if (italic) { const p = tables.get('post')!; const d = dv(p); if (d.getInt32(4) === 0) d.setInt32(4, -12 * 65536); }
   return { family, style, ext: sf.cff ? 'otf' : 'ttf', data: writeSfnt(tables, sf.cff ? 0x4f54544f : 0x00010000) };

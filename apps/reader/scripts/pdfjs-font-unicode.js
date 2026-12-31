@@ -108,6 +108,9 @@ function krFontUnicode(bytes) {
               changed = addAll(lg, str) || changed;
               if (had === undefined) changed = set(lg, str) || changed;
               else if (ligs.has(lg) && str.length < had.length) { map.set(lg, str); changed = true; }
+              // (U+FDF2 is «الله» by its name, but the font makes it of «لله»: it draws no alef — KFGQPC's do not — and the
+              // word's alef is a glyph of its own.)
+              else if (had === "\ufdf2" && str.normalize("NFKC") === "\u0644\u0644\u0647") { map.set(lg, str); changed = true; }
               ligs.add(lg);
             }
           });
@@ -183,7 +186,46 @@ function krLegacyLayout(font, raw, properties) {
   } catch { return false; }
 }
 
+/**
+ * The bar LibreOffice stretches a justified Arabic line with — the font's own tatweel, drawn between two joined letters
+ * — has no name in the PDF's map: its code was read as it stands, a space or a control character, and cut the word in two.
+ * In a TrueType font whose map names Arabic letters, a glyph the map does not name and whose outline is a flat bar on
+ * the line, from one side of its width to the other, is U+0640. (An underscore lies below the line, a dash above it.)
+ */
+function krTatweel(font, raw, properties) {
+  try {
+    const map = font.toUnicode && font.toUnicode._map;
+    if (!raw || raw.length < 12 || !Array.isArray(map)) return;
+    let letters = 0;
+    for (const code in map) if (/[\u0621-\u064a\u0671-\u06d3\ufb50-\ufdff\ufe70-\ufefc]/.test(map[code] || "") && ++letters > 3) break;
+    if (letters < 4) return;
+    const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength), u16 = (o) => dv.getUint16(o), i16 = (o) => dv.getInt16(o), u32 = (o) => dv.getUint32(o), t = {};
+    for (let i = 0, n = u16(4); i < n; i++) { const r = 12 + i * 16; t[String.fromCharCode(raw[r], raw[r + 1], raw[r + 2], raw[r + 3])] = u32(r + 8); }
+    if (t.glyf === undefined || t.loca === undefined || t.head === undefined || t.hhea === undefined || t.hmtx === undefined || t.maxp === undefined) return;
+    const upm = u16(t.head + 18) || 1000, long = i16(t.head + 50) === 1, wide = u16(t.hhea + 34), count = u16(t.maxp + 4), at = (g) => (long ? u32(t.loca + g * 4) : u16(t.loca + g * 2) * 2);
+    const bar = (g) => {
+      if (!(g > 0 && g < count) || at(g + 1) <= at(g)) return false;
+      const o = t.glyf + at(g), em = (k) => i16(o + k) / upm, advance = u16(t.hmtx + Math.min(g, wide - 1) * 4) / upm, low = em(4), high = em(8);
+      return advance > 0.02 && em(2) <= 0.03 && em(6) >= advance - 0.03 && low >= -0.15 && low <= 0.08 && high >= 0.02 && high <= 0.3 && high - low <= 0.25;
+    };
+    // Its codes: a composite font's are its glyphs' own numbers, or lead to them by the PDF's table; a simple one's by the font's.
+    const codes = [];
+    if (properties.composite) { const m = properties.cidToGidMap; for (let c = 1, n = m && m.length ? m.length : count; c < n; c++) codes.push([c, m && m.length ? m[c] : c]); }
+    else if (t.cmap !== undefined) for (let i = 0, n = u16(t.cmap + 2); i < n; i++) {
+      const s = t.cmap + u32(t.cmap + 8 + i * 8), kind = u16(s);
+      if (kind === 0) for (let c = 0; c < 256; c++) codes.push([c, raw[s + 6 + c]]);
+      else if (kind === 6) for (let k = 0, first = u16(s + 6); k < u16(s + 8); k++) codes.push([first + k, u16(s + 10 + k * 2)]);
+      else if (kind === 4) for (let k = 0, x2 = u16(s + 6), e = s + 14; k < x2; k += 2) {
+        const last = u16(e + k), first = u16(e + x2 + 2 + k), delta = u16(e + x2 * 2 + 2 + k), ro = e + x2 * 3 + 2 + k;
+        for (let c = first; c <= last && c !== 0xffff; c++) { const g = u16(ro) ? u16(ro + u16(ro) + (c - first) * 2) : c; codes.push([c >= 0xf000 && c <= 0xf0ff ? c - 0xf000 : c, g && (g + delta) & 0xffff]); }
+      }
+    }
+    for (const [code, g] of codes) if (/^[\u0000-\u001f\ue000-\uf8ff\ufffd]*$/.test(map[code] || "") && bar(g)) map[code] = "\u0640";
+  } catch { /* leave the map as it is */ }
+}
+
 function krRepairToUnicode(font, raw, properties) {
+  krTatweel(font, raw, properties);
   let derived = null;
   try { if (raw && raw.length >= 12 && properties.composite && font.toUnicode) derived = krFontUnicode(raw); } catch { derived = null; }
   if (!derived) return;
@@ -295,7 +337,12 @@ function krRepairToUnicodeMap(font, raw, properties, derived) {
     if (!raw || raw.length < 12 || !properties.composite || !tu) return;
     const gidOf = (code) => { const m = properties.cidToGidMap; return m && m.length ? m[code] ?? code : code; };
     if (derived.size < 4) { krLegacyLayout(font, raw, properties); return; }
-    const plainOf = (d) => d.replace(/[\ufb50-\ufdff\ufe70-\ufefc]+/g, (m) => m.normalize("NFKC"));
+    // Presentation forms (the font's shaped glyphs) become plain letters. (The forms of a mark drawn alone — a shadda with
+    // its fatha, U+FC60 — are written there with a space before them: they are marks, not a space.)
+    // (Not in the Quran's word fonts, QCF: there each such code is a whole word, and four of them, U+FBD3 to U+FBD6, fold to
+    // one letter: four words of a verse became one. Word's map runs on by one where those fonts' codes jump, U+FBB1 to U+FBD3.)
+    const words = /^(?:[A-Z]{6}\+)?QCF/i.test(properties.name || "");
+    const plainOf = (d) => words ? d : d.replace(/[\ufb50-\ufdff\ufe70-\ufefc]+/g, (m) => m.normalize("NFKC").replace(/ (?=[\u064b-\u0652\u0670])/g, ""));
     // No /ToUnicode at all (an identity map stands in): the text is whatever the font says its glyphs are.
     if (!Array.isArray(tu._map)) {
       if (properties.hasIncludedToUnicodeMap) return;
@@ -309,7 +356,7 @@ function krRepairToUnicodeMap(font, raw, properties, derived) {
       return;
     }
     let compared = 0, agree = 0;
-    const norm = (s) => (s || "").normalize("NFKC").replace(/\s+/g, "");
+    const norm = (s) => (words ? s || "" : (s || "").normalize("NFKC").replace(/\s+/g, ""));
     // (The PDF's name is one of the font's own readings of the glyph: right, even where the font's first reading
     // differs — Arial draws ي and Persian ی, ه and Urdu ھ with one medial glyph.)
     const reads = (code, cur) => { const x = derived.krAll && derived.krAll.get(gidOf(+code)); if (!x || !cur) return false; const c = norm(cur); for (const t of x) if (norm(t) === c) return true; return false; };
@@ -319,17 +366,18 @@ function krRepairToUnicodeMap(font, raw, properties, derived) {
       compared++;
       if (norm(d) === norm(tu._map[code]) || reads(code, tu._map[code])) agree++;
     }
-    // Presentation forms (the font's shaped glyphs) become plain letters.
-    const plain = (d) => d.replace(/[\ufb50-\ufdff\ufe70-\ufefc]+/g, (m) => m.normalize("NFKC"));
     // A sound /ToUnicode agrees with the font almost everywhere; a broken one hardly anywhere.
     if (compared >= 12 && agree / compared <= 0.6) {
       for (const code in tu._map) {
-        const d = derived.get(gidOf(+code)); if (d === undefined) continue;
+        const d = derived.get(gidOf(+code));
+        // (Glyph 0 is what a font draws for a character it lacks: a map as broken as this names it by chance.)
+        if (d === undefined && gidOf(+code) === 0) tu._map[code] = "\u200b";
+        if (d === undefined) continue;
         const cur = tu._map[code] || "";
         // The PDF names this glyph as the tail of what the font says ("لله" for the "الله" ligature): the PDF is precise here.
         if (cur.length > 1 && /^[\u0600-\u06ff]+$/.test(cur) && norm(d) !== norm(cur) && norm(d).endsWith(norm(cur))) continue;
         if (reads(code, cur)) continue;
-        tu._map[code] = plain(d);
+        tu._map[code] = plainOf(d);
       }
       font.krToUnicodeRepaired = true;
       return;
@@ -346,17 +394,24 @@ function krRepairToUnicodeMap(font, raw, properties, derived) {
       if (d === undefined) continue;
       if (d === " " || d === "\u00a0") { if (cur !== " " && (markOnly.test(cur) || nothing.test(cur))) { tu._map[code] = " "; fixed++; } continue; }
       if (!ar.test(d)) continue;
-      if (nothing.test(cur)) { tu._map[code] = plain(d); fixed++; continue; }
-      if (markOnly.test(cur) && !markOnly.test(plain(d))) { tu._map[code] = plain(d); fixed++; continue; }
+      // (Nor is a letter or a mark with a shape of its own a space: Word's map says so of a letter that follows another's
+      // haraka, and of a shadda drawn with its haraka.)
+      if (nothing.test(cur) || cur === " ") { tu._map[code] = plainOf(d); fixed++; continue; }
+      if (markOnly.test(cur) && !markOnly.test(plainOf(d))) { tu._map[code] = plainOf(d); fixed++; continue; }
       if (!ar.test(cur)) continue;
-      if (norm(d) !== norm(cur) && norm(d).length === norm(cur).length && !reads(code, cur)) { tu._map[code] = plain(d); fixed++; }
+      // (A ligature named by one letter that is none of its own — «في» called «ه» — is named wrongly too.)
+      const own = norm(d), said = norm(cur);
+      // (And one named by its first letters only — «لم», the font's own U+FC42, called «ل» where «لَمْ» has harakat of its own:
+      // Word's map gives the cluster's glyphs its characters one by one, so the meem fell to the sukun.)
+      if (own.length > said.length && /^[\ufbea-\ufcf1\ufd05-\ufd3b\ufef5-\ufefc]$/.test(d) && own.startsWith(said)) { tu._map[code] = plainOf(d); fixed++; continue; }
+      if (own !== said && (own.length === said.length || (own.length > said.length && ![...said].some((c) => own.includes(c)))) && !reads(code, cur)) { tu._map[code] = plainOf(d); fixed++; }
     }
     // Glyphs the PDF's map leaves out altogether (a ligature it has no name for) take the font's word.
     const m = properties.cidToGidMap; let codesOf = null;
     if (m && m.length) { codesOf = new Map(); for (let code = 0; code < m.length; code++) { const g = m[code]; if (!codesOf.has(g)) codesOf.set(g, []); codesOf.get(g).push(code); } }
     for (const [gid, d] of derived) {
       if (!ar.test(d)) continue;
-      for (const code of codesOf ? codesOf.get(gid) || [] : [gid]) if (tu._map[code] === undefined) { tu._map[code] = plain(d); fixed++; }
+      for (const code of codesOf ? codesOf.get(gid) || [] : [gid]) if (tu._map[code] === undefined) { tu._map[code] = plainOf(d); fixed++; }
     }
     // Digits: the PDF says "1" where the font draws "١" (Word's context numerals) — keep what is drawn.
     for (const code in tu._map) {

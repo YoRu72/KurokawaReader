@@ -51,14 +51,17 @@
 // 15. A running foot repeats (both): a short line alone at the first page's foot of a two-page file, seen on no other page
 //    («Mill Quay», a table row's first cell a page break cut), is the text's: in the body after the page's last line, in no
 //    footer part.
+// 16. Cells no one sees (both): a table without rules, as Word draws one — each cell's words cut to the cell's own box, no
+//    border, no shade —: its words are text, no picture of a chart.
+// 0. (both) Every file keeps the order the format has for its properties, and declares the names it uses: tests/pdf2docx/order.cjs.
 // The guard, in both results: every word of each PDF's own text layer is in the .docx (body, tables, text boxes,
 // headers, footers, footnotes) — for these PDFs and for the older fixtures (tests/pdf2docx/fixtures, corpus/design.pdf).
 // With soffice on the PATH every .docx is also opened by LibreOffice (--convert-to pdf must succeed: no repair).
 // (KR_DIST=<dir> runs it against another build; KR_EDIT_SAVE=<dir> keeps the PDFs and .docx files.)
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const { execSync } = require('child_process');
-const { PDFDocument, StandardFonts, rgb, PDFName, PDFString } = require('pdf-lib');
-const { readDocx, pdfTextWords, wordRecall, docxSpaces } = require('./pdf2docx/corpus2/score.cjs');
+const { PDFDocument, StandardFonts, rgb, PDFName, PDFString, pushGraphicsState, popGraphicsState, rectangle, clip, endPath } = require('pdf-lib'); const JSZip = require('jszip'); const faults = require('./pdf2docx/order.cjs');
+const { readDocx, pdfTextWords, wordRecall, docxSpaces } = require('./pdf2docx/corpus2/score.cjs'); const { textOf, letters, blocks, asked, begins } = require('./pdf2docx/said.cjs');
 const DIST = path.resolve(process.env.KR_DIST || path.join(__dirname, '../dist'));
 const PORT = 5214;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream' };
@@ -84,6 +87,15 @@ async function booktabs() {
   rows.forEach((r, i) => { const y = 672 - i * 16; text(r[0], 154, y); right(r[1], 320, y); right(r[2], 390, y); right(r[3], 442, y); });
   text('All values were measured twice and the mean is given; the ratio has no unit.', 72, 585);
   return { file: await save(doc, 'booktabs'), rows: [['Sample', 'Mass', 'Volume', 'Ratio'], ...rows] };
+}
+
+async function cutPdf() {
+  const { doc, f, fb } = await newDoc(); const p = doc.addPage([595, 842]), text = (s, x, y, size = 11, font = f) => p.drawText(s, { x, y, size, font });
+  text('Two halves to a line', 72, 760, 16, fb); text('The song is set as the old books set it, each line in two halves side by side.', 72, 730);
+  const rows = [['The lamp was lit at seven', 'the tide was out by nine'], ['The bell was rung at even', 'the boats were tied in line'], ['The gulls went over the water', 'and no one saw them land']];
+  rows.forEach((r, i) => r.forEach((t, k) => { const x = 90 + k * 220, y = 690 - i * 24; p.pushOperators(pushGraphicsState(), rectangle(x - 4, y - 6, 205, 20), clip(), endPath()); text(t, x, y); p.pushOperators(popGraphicsState()); }));
+  text('After the song the harbour was quiet, and the lamp burned on until the morning.', 72, 610);
+  return { file: await save(doc, 'cut'), halves: rows.flat() };
 }
 
 // Words set as a ragged-right paragraph: each line as many words as fit in `w` points.
@@ -163,8 +175,12 @@ async function notesPdf() {
   const y = 760 - para.length * 14 - 10; const s1 = 'The readings were copied into the log at dawn';
   p.drawText(s1, { x: 72, y, size: 11, font: f }); p.drawText('1', { x: 72 + f.widthOfTextAtSize(s1, 11) + 0.5, y: y + 4, size: 7, font: f });
   p.drawText(' and sent to the board.', { x: 72 + f.widthOfTextAtSize(s1, 11) + 4.5, y, size: 11, font: f });
+  // (A second one, with only room after it, as LaTeX leaves.)
+  const s2 = 'The board met once a week'; p.drawText(s2, { x: 72, y: y - 14, size: 11, font: f }); p.drawText('2', { x: 72 + f.widthOfTextAtSize(s2, 11) + 0.5, y: y - 10, size: 7, font: f });
+  p.drawText('in the old town hall.', { x: 72 + f.widthOfTextAtSize(s2, 11) + 7.5, y: y - 14, size: 11, font: f });
   p.drawLine({ start: { x: 72, y: 96 }, end: { x: 222, y: 96 }, thickness: 0.5, color: rgb(0, 0, 0) });
   p.drawText('1', { x: 72, y: 87, size: 6, font: f }); p.drawText('The log was kept in the harbour office.', { x: 77, y: 84, size: 9, font: f });
+  p.drawText('2', { x: 72, y: 76, size: 6, font: f }); p.drawText('On Fridays, as a rule.', { x: 77, y: 73, size: 9, font: f });
   p.drawText('Harbour Board - Page 1', { x: 250, y: 40, size: 9, font: f });
   return { file: await save(doc, 'notes'), note: 'The log was kept in the harbour office.' };
 }
@@ -206,12 +222,12 @@ async function texPdf() {
 async function flowPdf() {
   const { doc, f } = await newDoc();
   const para = (n) => { const ws = []; for (let i = 0; i < n; i++) ws.push(...PROSE.split(' ')); const l = wrap(ws, f, 11, 450); l[0] = l[0][0].toUpperCase() + l[0].slice(1); l[l.length - 1] += '.'; return l; };
-  const page = (count) => { const p = doc.addPage([595, 842]); let y = 770; let k = 0; while (y > count) { const ls = para(2 + (k++ % 2)); for (const t of ls) { if (y <= count) break; p.drawText(t, { x: 72, y, size: 11, font: f }); y -= 14; } y -= 8; } return p; };
+  const said = [], page = (count) => { const p = doc.addPage([595, 842]); let y = 770; let k = 0; while (y > count) { const ls = para(2 + (k++ % 2)); for (const t of ls) { if (y <= count) break; p.drawText(t, { x: 72, y, size: 11, font: f }); said.push(t); y -= 14; } y -= 8; } };
   // (Each page's paragraphs end on the page: the last line of the full page is a sentence's end.)
   const full = doc.addPage([595, 842]); let y = 770; const lines = []; while (lines.length < 51) lines.push(...para(2)); lines.length = 51; lines[50] = lines[50].replace(/[^ ]*$/, 'end.');
-  for (const t of lines) { full.drawText(t, { x: 72, y, size: 11, font: f }); y -= 14; }
-  page(430); page(400);
-  return { file: await save(doc, 'flow') };
+  for (const t of lines) { full.drawText(t, { x: 72, y, size: 11, font: f }); said.push(t); y -= 14; }
+  page(430); const upTo = letters(said.join('')); page(400);
+  return { file: await save(doc, 'flow'), /** the words of the first two pages */ upTo };
 }
 
 async function colsPdf() {
@@ -305,12 +321,15 @@ const cellsOf = (t) => t.rows.map((r) => r.cells.map((c) => c.text.replace(/\s+/
   await new Promise((r) => server.listen(PORT, r));
   const browser = await chromium.launch();
   try {
-    const bt = await booktabs(); const pa = await paragraphs(); const st = await structurePdf(); const ln = await linksPdf(); const nt = await notesPdf(); const dc = await decorPdf(); const ls = await listPdf(); const tx = await texPdf(); const fl = await flowPdf(); const cl = await colsPdf(); const ns = await spacePdf(); const pr = await pairPdf(); const rm = await remnantPdf(); const ft = await footPdf();
+    const bt = await booktabs(); const pa = await paragraphs(); const st = await structurePdf(); const ln = await linksPdf(); const nt = await notesPdf(); const dc = await decorPdf(); const ls = await listPdf(); const tx = await texPdf(); const fl = await flowPdf(); const cl = await colsPdf(); const ns = await spacePdf(); const pr = await pairPdf(); const rm = await remnantPdf(); const ft = await footPdf(); const ct = await cutPdf();
     const fixtures = [path.join(__dirname, 'pdf2docx/fixtures/fullpage.pdf'), path.join(__dirname, 'pdf2docx/fixtures/merged.pdf'), path.join(__dirname, 'pdf2docx/corpus/design.pdf')].filter((f) => fs.existsSync(f));
     for (const mode of ['edit', 'exact']) {
       const M = mode === 'edit' ? 'easy to edit' : 'exact look';
       const docs = new Map();
-      for (const f of [bt.file, pa.file, st.file, ln.file, nt.file, dc.file, ls.file, tx.file, fl.file, cl.file, ns.file, pr.file, rm.file, ft.file, ...fixtures]) docs.set(f, await convert(browser, f, mode));
+      for (const f of [bt.file, pa.file, st.file, ln.file, nt.file, dc.file, ls.file, tx.file, fl.file, cl.file, ns.file, pr.file, rm.file, ft.file, ct.file, ...fixtures]) docs.set(f, await convert(browser, f, mode));
+      // 0. every file as Word asks for it before it opens one: its properties in the format's order, no name undeclared
+      { const bad = new Map(); for (const [f, d] of docs) for (const x of await faults(await JSZip.loadAsync(fs.readFileSync(d)))) bad.set(x, [...(bad.get(x) ?? []), path.basename(f, '.pdf')]);
+        ok(`${M} 0. all ${docs.size} files keep the format's order and declare what they name${[...bad].map(([x, fs_]) => `; ${x} (${fs_.length}: ${fs_[0]})`).join('')}`, !bad.size); }
       // 1. the open table
       {
         const D = await readDocx(fs.readFileSync(docs.get(bt.file)));
@@ -326,9 +345,9 @@ const cellsOf = (t) => t.rows.map((r) => r.cells.map((c) => c.text.replace(/\s+/
         const pXml = (start) => (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) || []).find((x) => x.includes(start));
         if (mode === 'edit') {
           ok(`${M} 2. the ragged paragraph of ${pa.ragged.length} lines is one paragraph (${body.filter((p) => rag.includes(flat(p.text))).length} found)`, !!one);
-          const px = pXml('First the harbour'); ok(`${M} 2. without line breaks, at an automatic line spacing`, !!px && !/<w:br\/>/.test(px) && /w:lineRule="auto"/.test(px));
+          const px = pXml('First the harbour'), styles = await D.zip.file('word/styles.xml').async('string'), of = asked(styles); ok(`${M} 2. without line breaks, at an automatic line spacing (its own or its style's)`, !!px && !/<w:br\/>/.test(px) && of(px, /<w:spacing [^>]*w:lineRule="(\w+)"/)?.[1] === 'auto');
           const lg = flat(pa.long.join(' ')); ok(`${M} 2. the paragraph cut by the page break is one paragraph, in the text's flow (no frame)`, body.some((p) => flat(p.text) === lg && !p.frame));
-          ok(`${M} 2. the page it runs onto has no page break before it (sections: ${(xml.match(/<w:type w:val="(\w+)"/g) || []).join(' ')})`, /<w:type w:val="continuous"\/>[\s\S]*<\/w:body>/.test(xml) && (xml.match(/<w:type w:val="nextPage"\/>/g) || []).length === 1);
+          const breaks = blocks(xml).slice(1).filter(begins(xml, styles)).map((b) => flat(textOf(b.xml)).slice(0, 24)); ok(`${M} 2. the page it runs onto has no page break before it, nor any other (${JSON.stringify(breaks)})`, !breaks.length);
           const all = body.map((p) => p.text).join('\n');
           ok(`${M} 2. "measure-/ments" is whole again`, /careful measurements of/.test(all));
           ok(`${M} 2. "Jean-/Paul" and "well-/known" keep their hyphen, no space after it`, /Jean-Paul was/.test(all) && /a well-known story/.test(all));
@@ -381,7 +400,13 @@ const cellsOf = (t) => t.rows.map((r) => r.cells.map((c) => c.text.replace(/\s+/
         const D = await readDocx(fs.readFileSync(docs.get(nt.file))); const flat = (t) => t.replace(/\s+/g, ' ').trim();
         ok(`${M} 6. the note is in no footer (${JSON.stringify(D.hf.filter((h) => h.kind === 'footer').map((h) => h.text))})`, !D.hf.some((h) => h.kind === 'footer' && h.text.includes('harbour office')));
         if (mode === 'edit') {
-          ok(`${M} 6. the note is a Word footnote (${JSON.stringify(D.footnotes)}), referenced from the text (${D.footRefs})`, D.footnotes.some((x) => flat(x) === nt.note) && D.footRefs === 1);
+          ok(`${M} 6. the note is a Word footnote (${JSON.stringify(D.footnotes)}), referenced from the text (${D.footRefs})`, D.footnotes.some((x) => flat(x) === nt.note) && D.footRefs === 2);
+          const nz = await JSZip.loadAsync(fs.readFileSync(docs.get(nt.file))); const said = async (part) => [...(await nz.file(`word/${part}.xml`).async('string')).matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:(footnoteRef(?:erence)?)\b|<\/w:p>/g)].map((m) => m[1] ?? (m[2] ? '#' : '\n')).join('');
+          const inNotes = await said('footnotes'), inText = await said('document');
+          ok(`${M} 6. one space between a note's number and its text (${JSON.stringify(inNotes.trim())})`, inNotes.includes('# The log') && inNotes.includes('# On Fridays'));
+          const par = (await nz.file('word/document.xml').async('string')).match(/<w:p[ >](?:(?!<\/w:p>)[\s\S])*<\/w:p>/g).filter((x) => x.includes('<w:footnoteReference')).pop(), gapRun = /<w:r>[\s\S]*?<\/w:r>/.exec(par.slice(par.lastIndexOf('<w:footnoteReference')).replace(/^[\s\S]*?<\/w:r>/, ''))[0];
+          const gap = [asked(await nz.file('word/styles.xml').async('string'))(par, /<w:sz w:val="(\d+)"\/>/, gapRun)?.[1], textOf(gapRun).slice(0, 3)];
+          ok(`${M} 6. and one after it in the text, the text's own (${JSON.stringify(gap)})`, inText.includes('dawn# and sent') && inText.includes('week# in the old') && gap[0] === '22' && gap[1] === ' in');
           ok(`${M} 6. the note is no longer in the text`, !D.paras.some((p) => flat(p.text).includes('harbour office')));
           ok(`${M} 6. the notes' separator is not left in the page's drawing (${D.hfStrips || 0} thin strips)`, !D.hfStrips);
         } else ok(`${M} 6. the note stays in the page's text`, D.paras.some((p) => flat(p.text).includes(nt.note)));
@@ -411,9 +436,9 @@ const cellsOf = (t) => t.rows.map((r) => r.cells.map((c) => c.text.replace(/\s+/
       }
       // 10. page flow
       if (mode === 'edit') {
-        const xml = await (await readDocx(fs.readFileSync(docs.get(fl.file)))).zip.file('word/document.xml').async('string');
-        const types = (xml.match(/<w:type w:val="(\w+)"\/>/g) || []).map((t) => /"(\w+)"/.exec(t)[1]);
-        ok(`${M} 10. the full page runs on, the short one keeps its break (sections: ${types.join(' ')})`, types.join(' ') === 'nextPage continuous nextPage');
+        const { zip } = await readDocx(fs.readFileSync(docs.get(fl.file))), xml = await zip.file('word/document.xml').async('string'), bs = blocks(xml), begun = begins(xml, await zip.file('word/styles.xml').async('string'));
+        const at = bs.flatMap((b, i) => (i && begun(b) ? [letters(bs.slice(0, i).map((x) => textOf(x.xml)).join('')).length] : []));
+        ok(`${M} 10. the full page runs on, the short one keeps its break (a page begins after ${at.join(', ') || 'no'} letters; the third one after ${fl.upTo.length})`, at.length === 1 && at[0] === fl.upTo.length);
       }
       // 9. spaces and runs
       if (mode === 'edit') {
@@ -427,6 +452,11 @@ const cellsOf = (t) => t.rows.map((r) => r.cells.map((c) => c.text.replace(/\s+/
         const D = await readDocx(fs.readFileSync(docs.get(ft.file)));
         ok(`${M} 15. the one-off line at the first page's foot is in no footer (${JSON.stringify(D.hf.filter((h) => h.text).map((h) => h.kind + ': ' + h.text))})`, !D.hf.some((h) => /Mill Quay/.test(h.text)));
         ok(`${M} 15. it is in the text (${D.paras.filter((q) => /Mill Quay/.test(q.text)).length} paragraph)`, D.paras.some((q) => q.text.trim() === 'Mill Quay'));
+      }
+      // 16. cells no one sees
+      {
+        const D = await readDocx(fs.readFileSync(docs.get(ct.file))); const all = D.paras.map((q) => q.text.replace(/\s+/g, ' ')).join(' ');
+        ok(`${M} 16. words cut to boxes no one sees are text (${ct.halves.filter((t) => all.includes(t)).length} of ${ct.halves.length})`, ct.halves.every((t) => all.includes(t)));
       }
       // 14. a column region's end on the next page
       if (mode === 'edit') {

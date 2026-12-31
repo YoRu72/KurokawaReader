@@ -11,6 +11,25 @@
 //    whose ink stands below the baseline is a kasra.
 // 4. The PDF says ي for the medial glyph the font also reaches from ی: the text keeps ي.
 // 5. A year drawn in two pieces ("144" and "3", touching) on a right-to-left line is stored thousands first.
+// 6. A word in brackets keeps its harakat, and a fatha drawn over a «كا» ligature goes on its ك, never on the alef that
+//    closes it: "(كَانَ)".
+// 7. A word drawn in two pieces, the second starting with the mark of the first's last letter: "الكَل" + "ِم" is "الكَلِم".
+// 8. Two marks over one letter's box, one of them at its very edge: the edge one is the neighbour's — "نْسَ".
+// 9. A short piece of one letter, its haraka and signs is right to left: "نْ)،".
+// 10. Glyphs Word's map names wrongly in a font it names well otherwise: a shadda and its fatha in one glyph (U+FC60) are a
+//    mark, not a space, whatever the map calls it; "ة" named a space, or a tanween; "في" in one glyph named "ه": "في جنَّة مدُّة".
+// 11. A mark drawn after a space and before its letter, the pen moved back between them: the letter stands where it is drawn, "سَنُ".
+// 12. A ligature the PDF's map names by its first letter, where the font itself says U+FC42: both its letters.
+// 13. U+FDF2, «الله» by its name, where the font's rules make its glyph of «لله»: it draws no alef, and the text has one, not two.
+// 14. Two dammas over one letter's box, drawn after a space, one at its very edge: one is the neighbour's — "نُسُ".
+// 15. Marks the file gives a width of their own, the pen moved back over each: the letters after them stand where they are drawn,
+//    "لسَنَمَ" in two pieces that touch, one word.
+// 16. A line drawn from its left begins with the mark over its last letter, right under the line above, which ends there too: the mark
+//    is its own line's, and a fatha — "بجل" over "سنمَ"; one the map calls a fatha, its ink under the letters, is a kasra — "سنمِ".
+// 17. Such a kasra by itself (in a colour of its own): after its word, the next line far below — "سنمِ"; two of them before their word —
+//    "بجِلِ"; a fatha set an em lower, as an old font has its kasra — "حدِ"; and a true fatha before its word — "رعَ".
+// 18. A line that begins with a mark set high up, over its first letter, near the foot of the line above: the mark is not that line's — "بجل"
+//    over "سَنم".
 // (KR_DIST=<dir> runs it against another build.)
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const JSZip = require('jszip'); const { PDFDocument, PDFName, PDFString } = require('pdf-lib');
@@ -43,7 +62,21 @@ add({ name: 'khm', adv: 900, comps: [[SKEL, 0, 0], [DOT, 620, 560]], tu: 'خم' 
 const SKEL2 = add({ name: 'skel2', adv: 800, box: [30, -150, 770, 420] });
 const LIG_MY = add({ name: 'my', adv: 800, comps: [[SKEL2, 0, 0], [DOT, 120, -300]], tu: 'مّ' }); // really "مي"; nothing settles it
 const ALA = add({ name: 'ala', adv: 1000, box: [10, -250, 990, 700], tu: 'على' });
+const KASRA = add({ name: 'kasra', adv: 0, box: [-260, -280, -60, -200], uni: 0x650, tu: ' ' });
+const LOW = add({ name: 'low stroke', adv: 0, box: [-260, -280, -60, -200], tu: '\u064e' });
+const SUKUN = add({ name: 'sukun', adv: 0, box: [-220, 700, -100, 820], uni: 0x652, tu: ' ' });
+L['ك'] = add({ name: 'kaf', adv: 500, box: [45, 0, 445, 640], uni: 0x643, tu: 'ك' });
+const LIG_KA = add({ name: 'ka', adv: 700, box: [15, -40, 690, 720], tu: 'كا' });
+const PAR = {}; [...'()،'].forEach((c, i) => { PAR[c] = add({ name: `par${i}`, adv: 300, box: [60 + i * 5, -100 + i * 9, 240 - i * 5, i === 2 ? 120 : 700], uni: c.codePointAt(0), tu: c }); });
 const D = {}; '0123456789'.split('').forEach((d, i) => { D[d] = add({ name: 'd' + d, adv: 500, box: [50 + i * 5, 0, 450 - i * 5, 700], uni: d.charCodeAt(0), tu: d }); });
+const SHADDA_FATHA = add({ name: 'shaddafatha', adv: 9, box: [2, 690, 200, 860], uni: 0xfc60, tu: 'َّ' });
+const SHADDA_DAMMA = add({ name: 'shaddadamma', adv: 9, box: [4, 690, 210, 880], uni: 0xfc61, tu: ' ' }); // (as Word names it, too)
+const LIG_LM = add({ name: 'lm', adv: 800, box: [22, -180, 760, 690], uni: 0xfc42, tu: 'ل' }); // (as Word names it where its letters have harakat)
+const HEH_FINA = add({ name: 'heh.fina', adv: 500, box: [33, -20, 420, 560], uni: 0xfeea, tu: 'ه' });
+const LILLAH = add({ name: 'lillah', adv: 900, box: [33, -20, 870, 760], uni: 0xfdf2, tu: ' ' }); // (draws «لله»: the rules below make it of those)
+const TEH = add({ name: 'teh', adv: 500, box: [48, 0, 430, 655], uni: 0x629, tu: ' ' }), TEH_FINA = add({ name: 'teh.fina', adv: 500, box: [0, 0, 425, 665], uni: 0xfe94, tu: 'ٌ' });
+const WIDE = add({ name: 'fatha.wide', adv: 120, box: [-260, 700, -60, 790], tu: 'َ' });
+const FI = add({ name: 'fi', adv: 700, box: [12, -230, 688, 610], uni: 0xfc32, tu: 'ه' });
 
 function ttf() {
   const tables = {};
@@ -81,7 +114,9 @@ function ttf() {
   // GSUB: 'medi' — ی then ي (two lookups) to the one medial glyph.
   const lookup = (from) => be().u16(1).u16(0).u16(1).u16(8).u16(2).u16(8).u16(1).u16(YEH_MEDI).u16(1).u16(1).u16(from).b; // type 1, format 2
   const l1 = lookup(L['ی']), l2 = lookup(L['ي']);
-  const lookupList = be().u16(2).u16(6).u16(6 + l1.length).bytes(l1).bytes(l2).b;
+  // ل ل ه, joined, to the one glyph named U+FDF2.
+  const l3 = be().u16(4).u16(0).u16(1).u16(8).u16(1).u16(20).u16(1).u16(8).u16(1).u16(4).u16(LILLAH).u16(3).u16(L['ل']).u16(HEH_FINA).u16(1).u16(1).u16(L['ل']).b;
+  const lookupList = be().u16(3).u16(8).u16(8 + l1.length).u16(8 + l1.length + l2.length).bytes(l1).bytes(l2).bytes(l3).b;
   const featureList = be().u16(1).tag('medi').u16(8).u16(0).u16(2).u16(0).u16(1).b;
   const scriptList = be().u16(1).tag('arab').u16(8).u16(4).u16(0).u16(0).u16(0xffff).u16(1).u16(0).b;
   tables.GSUB = be().u32(0x10000).u16(10).u16(10 + scriptList.length).u16(10 + scriptList.length + featureList.length).bytes(scriptList).bytes(featureList).bytes(lookupList).b;
@@ -115,7 +150,7 @@ async function book() {
   const cmap = `/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${bf.length} beginbfchar\n${bf.map(([g, t]) => `<${g.toString(16).padStart(4, '0')}> <${u16hex(t)}>`).join('\n')}\nendbfchar\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n`;
   const tu = ctx.register(ctx.flateStream(cmap));
   const font = ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type0', BaseFont: 'ABCDEF+KrTestArabic', Encoding: 'Identity-H', DescendantFonts: [cid], ToUnicode: tu }));
-  const page = (ops) => { const p = doc.addPage([420, 300]); p.node.setFontDictionary(PDFName.of('F1'), font); p.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(ops))); };
+  const page = (ops, size = [420, 300]) => { const p = doc.addPage(size); p.node.setFontDictionary(PDFName.of('F1'), font); p.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(ops))); };
   const S = 20; // font size: 1000 units = 20 pt
   // A right-to-left word drawn left to right as Word draws it: its glyphs in visual order from x.
   const word = (x, y, gids) => `BT /F1 ${S} Tf 1 0 0 1 ${x} ${y} Tm ${hex(gids)} Tj ET\n`;
@@ -138,6 +173,44 @@ async function book() {
   page(word(200, 200, [L['ن'], YEH_MEDI, L['ب']]));
   // 5. "سنة 1443" on a right-to-left line: the word, then "3" (rightmost digit drawn first), then "144" just left of it.
   page(word(240, 200, [L['ه'], L['ن'], L['س']]) + word(210, 200, [D['3']]) + word(180, 200, [D['1'], D['4'], D['4']]));
+  // A word with its marks in one TJ, as Word draws it: each mark after its letters, moved back to its place (its origin at
+  // mx), then on to the next letter, all in marked content of its own. `parts`: [gid] or [gid, mark, mx].
+  let mcid = 0;
+  const marked = (x, y, parts) => { let at = x, out = ''; const go = (to) => { if (Math.abs(to - at) > 1e-6) { out += ` ${(-(to - at) * 1000 / S).toFixed(1)} `; at = to; } };
+    for (const [g, m, mx] of parts) { out += hex([g]); at += G[g].adv * S / 1000; if (m !== undefined) { const back = at; go(mx); out += hex([m]); go(back); } }
+    return `/P <</MCID ${mcid++}>> BDC BT /F1 ${S} Tf 1 0 0 1 ${x} ${y} Tm [${out}] TJ ET EMC\n`; };
+  // 6. ")" 6 pt, ن 10 pt, the ligature 14 pt, "(" 6 pt, by their shapes: "(" stands at the left. (A mark's ink: 1.2–5.2 pt left of its origin.)
+  page(marked(200, 200, [[PAR['(']], [L['ن'], FATHA, 206 + 8], [LIG_KA, FATHA, 216 + 10], [PAR[')']]]));
+  // 7. "الكَل" from 210, and left of it "م" with the kasra of that ل, which stands under the ل (210–220).
+  page(marked(210, 200, [[L['ل']], [L['ك'], FATHA, 220 + 8], [L['ل']], [L['ا']]]) + marked(200, 200, [[L['م'], KASRA, 210 + 8]]));
+  // 8. س 200–210 and ن 210–220: a fatha over the middle of س, a sukun whose middle is a hair inside its right edge.
+  page(marked(200, 200, [[L['س'], FATHA, 208.2], [L['ن'], SUKUN, 212.7]]));
+  // 9. "نْ)،" on its own, after a word: "،" ")" ن from the left.
+  page(word(240, 200, [L['س'], L['ن'], L['م']]) + marked(210, 200, [[PAR['،']], [PAR['(']], [L['ن'], SUKUN, 222 + 8]]));
+  // 10. Three words, left to right as drawn: "مدُّة" from 120, "جنَّة" from 155, "في" from 190.
+  page(marked(120, 200, [[TEH], [L['د'], SHADDA_DAMMA, 133], [L['م']], [SPACE], [TEH_FINA], [L['ن'], SHADDA_FATHA, 168], [L['ج']], [SPACE], [FI]]));
+  // 11. "سَنُ", each letter drawn after a space and its mark in one TJ, as Word does for some fonts: ن 200–210, س 210–220.
+  const led = (x, mark, mx, g) => `/P <</MCID ${mcid++}>> BDC BT /F1 ${S} Tf 1 0 0 1 ${x} 200 Tm [${hex([SPACE])} ${(-(mx - x - G[SPACE].adv * S / 1000) * 1000 / S).toFixed(1)} ${hex([mark])} ${(-(x - mx) * 1000 / S).toFixed(1)} ${hex([g])}] TJ ET EMC\n`;
+  page(led(200, DAMMA, 208.2, L['ن']) + led(210, FATHA, 218.2, L['س']));
+  // 12. "لَم", one ligature the map calls "ل", its fatha over the lam.
+  page(marked(200, 200, [[LIG_LM, FATHA, 216]]));
+  // 13. "والله", its alef a glyph of its own.
+  page(marked(200, 200, [[LILLAH], [L['ا']], [L['و']]]));
+  // 14. As 8, a damma on each, after a space (195–200): س 200–210, its own at 208.2; that of ن (210–220) at 212.7.
+  const by = (d) => ` ${(-d * 1000 / S).toFixed(1)} `;
+  page(`/P <</MCID ${mcid++}>> BDC BT /F1 ${S} Tf 1 0 0 1 195 200 Tm [${hex([SPACE])}${by(8.2)}${hex([DAMMA])}${by(-8.2)}${hex([L['س']])}${by(2.7)}${hex([DAMMA])}${by(-2.7)}${hex([L['ن']])}] TJ ET EMC\n`);
+  // 15. م ن س from 200, each with such a mark, 2.4 pt wide, and ل right after them.
+  page(`/P <</MCID ${mcid++}>> BDC BT /F1 ${S} Tf 1 0 0 1 200 200 Tm [${[L['م'], L['ن'], L['س']].map((g) => `${hex([g])}${by(-1.8)}${hex([WIDE])}${by(-0.6)}`).join('')}] TJ ET EMC\n` + word(230, 200, [L['ل']]));
+  // 16. "بجل", under it "سنمَ", then the two again with the low mark: each mark drawn first, over (under) the م, which stands at the left.
+  const last = (y, mark) => `BT /F1 ${S} Tf 1 0 0 1 208 ${y} Tm ${hex([mark])} Tj 1 0 0 1 200 ${y} Tm ${hex([L['م'], L['ن'], L['س']])} Tj ET\n`;
+  page(word(200, 236, [L['ل'], L['ج'], L['ب']]) + last(206, FATHA) + word(200, 146, [L['ل'], L['ج'], L['ب']]) + last(116, LOW), [360, 300]);
+  // 17. "سنم", "بجل", "حد" and "رع", one under the other.
+  const red = (x, y, mark) => `1 0 0 rg BT /F1 ${S} Tf 1 0 0 1 ${x} ${y} Tm ${hex([mark])} Tj ET 0 g\n`;
+  page(word(200, 330, [L['م'], L['ن'], L['س']]) + red(208, 330, LOW) + red(208, 260, LOW) + red(218, 260, LOW) + word(200, 260, [L['ل'], L['ج'], L['ب']])
+    + red(208, 190 - S, FATHA) + word(200, 190, [L['د'], L['ح']]) + red(208, 120, FATHA) + word(200, 120, [L['ع'], L['ر']]), [380, 400]);
+  // 18. "بجل" and, 1.7 em under it, "سنم", drawn from its right end, the mark over the س raised by 0.7 em (its ink is about its origin).
+  const one = (x, y, g) => `BT /F1 ${S} Tf 1 0 0 1 ${x} ${y} Tm ${hex([g])} Tj ET\n`;
+  page(word(200, 236, [L['ل'], L['ج'], L['ب']]) + one(228, 236 - S, LOW) + one(220, 236 - S * 1.7, L['س']) + one(210, 236 - S * 1.7, L['ن']) + one(200, 236 - S * 1.7, L['م']), [340, 300]);
   const f = path.join(tmp, 'p2d-chars.pdf'); fs.writeFileSync(f, await doc.save()); return f;
 }
 
@@ -196,7 +269,7 @@ function advanceOf(b, cp) {
     const xml = await zip.file('word/document.xml').async('string');
     const pages = xml.split(/<w:sectPr[ >]/).slice(0, -1).map((s) => [...s.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)].map((p) => [...p[0].matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((x) => x[1]).join('')).join('\n'));
     const show = (s) => JSON.stringify(s);
-    ok(`five pages, five sections (${pages.length})`, pages.length === 5);
+    ok(`eighteen pages, eighteen sections (${pages.length})`, pages.length === 18);
     const p1 = pages[0] ?? '';
     ok(`1. the "جم" ligature named "جُ" gives "جُمله", the letter back and the damma once — ${show(p1)}`, p1.includes('جُمله'));
     ok(`1. the "مي" ligature named "مّ", which nothing settles, keeps the PDF's name with its shadda once — ${show(p1)}`, p1.includes('مّ') && !p1.includes('مّّ') && !p1.includes('مي'));
@@ -205,6 +278,19 @@ function advanceOf(b, cp) {
     ok(`3. one whose ink stands under the baseline is a kasra: "بِ" — ${show(pages[2])}`, (pages[2] ?? '').includes('بِ'));
     ok(`4. the medial yeh the PDF calls ي stays ي, not Persian ی — ${show(pages[3])}`, (pages[3] ?? '').includes('بين') && !(pages[3] ?? '').includes('ی'));
     ok(`5. a year drawn as "144" and "3" is stored thousands first, "1443" — ${show(pages[4])}`, (pages[4] ?? '').includes('1443') && !(pages[4] ?? '').includes('3144'));
+    ok(`6. "(كَانَ)": the harakat of a word in brackets, the first on its ك — ${show(pages[5])}`, (pages[5] ?? '').includes('(كَانَ)'));
+    ok(`7. the mark a piece starts with goes to the letter before it: "الكَلِم" — ${show(pages[6])}`, (pages[6] ?? '').includes('الكَلِم'));
+    ok(`8. a mark at the letter's edge, the letter having one, is the neighbour's: "نْسَ" — ${show(pages[7])}`, (pages[7] ?? '').includes('نْسَ'));
+    ok(`9. a short piece with a haraka and signs reads right to left: "نْ)،" — ${show(pages[8])}`, (pages[8] ?? '').includes('نْ)،'));
+    ok(`10. a shadda with its fatha, "ة" and "في" in glyphs the map names wrongly: "في جنَّة مدُّة" — ${show(pages[9])}`, (pages[9] ?? '').replace(/\u0640/g, '').includes('في جنَّة مدُّة'));
+    ok(`11. a mark drawn before its letter, after a space: "سَنُ", one word — ${show(pages[10])}`, (pages[10] ?? '').trim() === 'سَنُ');
+    ok(`12. a ligature the map names by its first letter: "لَم" — ${show(pages[11])}`, (pages[11] ?? '').trim() === 'لَم');
+    ok(`13. the glyph named U+FDF2 that the font makes of «لله»: "والله" — ${show(pages[12])}`, (pages[12] ?? '').trim() === 'والله');
+    ok(`14. two marks alike over one letter are two letters': "نُسُ" — ${show(pages[13])}`, (pages[13] ?? '').trim() === 'نُسُ');
+    ok(`15. marks with a width of their own do not move the letters after them: "لسَنَمَ" — ${show(pages[14])}`, (pages[14] ?? '').trim() === 'لسَنَمَ');
+    ok(`16. a line's first glyph, the fatha over its last letter, is no kasra for lying under the line above: "سنمَ", and "سنمِ" where it is — ${show(pages[15])}`, (pages[15] ?? '').replace(/\s+/g, '') === 'بجلسنمَبجلسنمِ');
+    ok(`17. a stroke drawn by itself is its own letter's, a kasra where it lies under it and a fatha where it does not: "سنمِ بجِلِ حدِ رعَ" — ${show(pages[16])}`, (pages[16] ?? '').replace(/\s+/g, '') === 'سنمِبجِلِحدِرعَ');
+    ok(`18. a mark set high over a line's first letter is not the line's above: "بجل" and "سَنم" — ${show(pages[17])}`, (pages[17] ?? '').replace(/\s+/g, '') === 'بجلسَنم');
     // What Word will show: the font carried for these runs draws ج and م with their own glyphs, not a ligature's.
     const fonts = await embedded(zip); const kr = [...fonts].find(([k]) => /KrTest/i.test(k))?.[1];
     ok(`the test font is carried in the document (${[...fonts.keys()].join(', ')})`, !!kr);

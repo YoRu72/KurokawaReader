@@ -83,6 +83,25 @@ async function arabicPage(b, port, errors) {
   r = await find('extraordinarily'); ok('PDF: a word broken at a line\'s end, marked: ' + JSON.stringify(r), r.hits.length === 1 && r.marked.length === 2);
   await ctx.close();
 }
+// A scan with its words hidden over the picture: a scanning program writes the Arabic ones from the right, their matrix mirrored, in the order they are read.
+// (They were read backwards, and lay beside their place.)
+async function scanPage(b, port, errors) {
+  const L = require('pdf-lib'), { boxFont } = require('./pdf2docx/wordpdf.cjs'), file = path.join(require('os').tmpdir(), 'kr-pdfsearch-scan.pdf'), words = ['قارب', 'المرفأ', 'الصغير'];
+  const d = await L.PDFDocument.create(), pg = d.addPage([400, 560]), signs = [{ name: '.notdef', adv: 500 }, { name: 'space', adv: 500, uni: 0x20 }, ...[...new Set(words.join(''))].map((c, i) => ({ name: `g${i}`, adv: 500, box: [40, 0, 460, 500], uni: c.codePointAt(0) }))], key = L.PDFName.of('Scan');
+  pg.node.setFontDictionary(key, boxFont(d.context, 'KrTest Scan', signs)); const at = []; let x = 360;
+  for (const [i, w] of words.entries()) { const wide = w.length * (9 + i); at.push([x - wide, x]); pg.pushOperators(L.beginText(), L.setTextRenderingMode(3), L.setFontAndSize(key, 20), L.setCharacterSqueeze(90 + i * 10), L.setTextMatrix(-1, 0, 0, 1, x, 400), L.showText(L.PDFHexString.of([...`${w} `].map((c) => signs.findIndex((g) => g.uni === c.codePointAt(0)).toString(16).padStart(4, '0')).join(''))), L.endText()); x -= wide + 12; }
+  fs.writeFileSync(file, await d.save());
+  const ctx = await b.newContext({ viewport: { width: 1000, height: 860 }, locale: 'en' }); const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(`http://127.0.0.1:${port}/`); await p.evaluate(() => { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kr.update.lastCheck', String(Date.now())); }); await p.reload(); await p.waitForSelector('.library-view');
+  await p.setInputFiles('input[type=file]', [file]); await p.waitForSelector('.book-card', { timeout: 60000 }); await p.click('.book-card'); await p.waitForSelector('.pdf-page .textLayer span', { timeout: 30000 }); await p.waitForTimeout(600);
+  await p.keyboard.press('/'); await p.waitForSelector('.panel.open input[type=search]'); await p.fill('.panel.open input[type=search]', 'قارب المرفأ الصغير'); await p.waitForTimeout(1200);
+  const hits = await p.$$eval('.panel.open .hit mark', (e) => e.map((x) => x.textContent)); if (hits.length) { await p.evaluate(() => document.querySelector('.panel.open .hit button').click()); await p.waitForTimeout(600); }
+  const marks = await p.evaluate(() => { const b = document.querySelector('.pdf-page').getBoundingClientRect(), k = 400 / b.width; return [...document.querySelectorAll('.textLayer .highlight')].map((e) => { const t = document.createRange(); t.selectNodeContents(e); const r = t.getBoundingClientRect(); return [e.textContent.trim(), Math.round((r.left - b.left) * k), Math.round((r.right - b.left) * k)]; }); });
+  ok('a scan: Arabic words written from the right are found: ' + JSON.stringify(hits), hits.length === 1 && hits[0] === words.join(' '));
+  // (A word's mark takes in the space after it.)
+  ok('a scan: … and marked where they stand: ' + JSON.stringify([marks, at]), marks.length === 3 && marks.every((m, i) => m[0] === words[i] && Math.abs(m[2] - at[i][1]) <= 1 && m[1] <= at[i][0] + 1 && m[1] > at[i][0] - 11));
+  await ctx.close();
+}
 (async () => {
   await new Promise((r) => server.listen(0, r)); const port = server.address().port;
   const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 412, height: 860 }, locale: 'en' })).newPage();
@@ -109,6 +128,7 @@ async function arabicPage(b, port, errors) {
   ok('the switch off: a new search each time', (await p.inputValue('.panel.open input[type=search]')) === '');
   await longBook(b, port, errors);
   await arabicPage(b, port, errors);
+  await scanPage(b, port, errors);
   ok('no page errors', !errors.length); if (errors.length) console.log(errors);
   await b.close(); server.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

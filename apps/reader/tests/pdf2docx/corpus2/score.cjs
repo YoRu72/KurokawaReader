@@ -38,12 +38,13 @@ async function readDocx(buf) {
     const ppr = kid(s, 'w:pPr'), rpr = kid(s, 'w:rPr');
     D.styles[s.attrs['w:styleId']] = { name: (attr(kid(s, 'w:name'), 'w:val') || '').toLowerCase(), basedOn: attr(kid(s, 'w:basedOn'), 'w:val'),
       outline: ppr && kid(ppr, 'w:outlineLvl') ? +attr(kid(ppr, 'w:outlineLvl'), 'w:val') : undefined, bidi: ppr && kid(ppr, 'w:bidi') ? on(kid(ppr, 'w:bidi')) : undefined,
-      jc: ppr && kid(ppr, 'w:jc') ? attr(kid(ppr, 'w:jc'), 'w:val') : undefined, num: ppr && kid(ppr, 'w:numPr') ? numPrOf(kid(ppr, 'w:numPr')) : undefined, bold: rpr && kid(rpr, 'w:b') ? on(kid(rpr, 'w:b')) : undefined };
+      jc: ppr && kid(ppr, 'w:jc') ? attr(kid(ppr, 'w:jc'), 'w:val') : undefined, num: ppr && kid(ppr, 'w:numPr') ? numPrOf(kid(ppr, 'w:numPr')) : undefined, bold: rpr && kid(rpr, 'w:b') ? on(kid(rpr, 'w:b')) : undefined, font: fontOf(rpr) };
   }
+  D.font = st ? fontOf(descendOf(st, 'w:docDefaults', 'w:rPrDefault', 'w:rPr')) : '';
   // numbering: numId -> abstract -> level formats
   D.numFmt = {}; D.numLv = {}; D.counters = {}; const nb = await get('word/numbering.xml');
   if (nb) {
-    const abs = {}, absLv = {}; for (const a of descend(nb)) if (a.tag === 'w:abstractNum') { const id = a.attrs['w:abstractNumId']; abs[id] = {}; absLv[id] = {}; for (const l of kidsOf(a, 'w:lvl')) { abs[id][l.attrs['w:ilvl']] = attr(kid(l, 'w:numFmt'), 'w:val'); absLv[id][l.attrs['w:ilvl']] = { fmt: attr(kid(l, 'w:numFmt'), 'w:val'), start: +(attr(kid(l, 'w:start'), 'w:val') || 1), text: attr(kid(l, 'w:lvlText'), 'w:val') || '', ind: indOf(kid(kid(l, 'w:pPr'), 'w:ind')) }; } }
+    const abs = {}, absLv = {}; for (const a of descend(nb)) if (a.tag === 'w:abstractNum') { const id = a.attrs['w:abstractNumId']; abs[id] = {}; absLv[id] = {}; for (const l of kidsOf(a, 'w:lvl')) { abs[id][l.attrs['w:ilvl']] = attr(kid(l, 'w:numFmt'), 'w:val'); absLv[id][l.attrs['w:ilvl']] = { fmt: attr(kid(l, 'w:numFmt'), 'w:val'), start: +(attr(kid(l, 'w:start'), 'w:val') || 1), text: attr(kid(l, 'w:lvlText'), 'w:val') || '', ind: indOf(kid(kid(l, 'w:pPr'), 'w:ind')), arabic: !!kid(kid(l, 'w:rPr'), 'w:rtl') && /^ar/.test(attr(kid(kid(l, 'w:rPr'), 'w:lang'), 'w:bidi') || '') }; } }
     for (const n of descend(nb)) if (n.tag === 'w:num') { D.numFmt[n.attrs['w:numId']] = abs[attr(kid(n, 'w:abstractNumId'), 'w:val')] || {}; D.numLv[n.attrs['w:numId']] = absLv[attr(kid(n, 'w:abstractNumId'), 'w:val')] || {}; }
   }
   D.kindOf = (num) => { if (!num) return null; const f = (D.numFmt[num.id] || {})[String(num.lvl)]; return f === undefined ? 'number' : f === 'bullet' ? 'bullet' : f === 'none' ? 'none' : 'number'; };
@@ -96,6 +97,9 @@ function readTable(D, tbl, ctx) {
     }
   }
 }
+/** The font a run's properties name; and the element down a path of names. */
+const fontOf = (rp) => { const rf = kid(rp, 'w:rFonts'); return (rf && (rf.attrs['w:ascii'] || rf.attrs['w:hAnsi'] || rf.attrs['w:cs'] || rf.attrs['w:eastAsia'])) || ''; };
+const descendOf = (n, first, ...path) => { let e = null; for (const x of descend(n)) if (x.tag === first) { e = x; break; } for (const t of path) e = kid(e, t); return e; };
 function styleChain(D, id) { const out = []; let s = id, n = 0; while (s && D.styles[s] && n++ < 12) { out.push(D.styles[s]); s = D.styles[s].basedOn; } return out; }
 function readPara(D, p, ctx) {
   const pr = kid(p, 'w:pPr'); const sid = attr(kid(pr, 'w:pStyle'), 'w:val'); const chain = styleChain(D, sid);
@@ -114,11 +118,11 @@ function readPara(D, p, ctx) {
   (D.unsect ??= []).push(P); const sp = kid(pr, 'w:sectPr'); if (sp) { const sec = sectOf(sp); for (const q of D.unsect) q.sect = sec; D.unsect = []; }
   D.paras.push(P); const boxes = [];
   // (A list item's number as Word shows it — what the reader sees of the list: counted per list and level.)
-  if (num && P.numKind === 'number') { const lv = (D.numLv[num.id] || {})[String(num.lvl)]; if (lv) { const c = D.counters[num.id] ??= {}; for (const k of Object.keys(c)) if (+k > num.lvl) delete c[k]; c[num.lvl] = c[num.lvl] === undefined ? lv.start : c[num.lvl] + 1; const n = c[num.lvl]; const v = lv.fmt === 'lowerLetter' ? String.fromCharCode(96 + n) : lv.fmt === 'upperLetter' ? String.fromCharCode(64 + n) : lv.fmt === 'lowerRoman' ? ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'][n - 1] || String(n) : lv.fmt === 'upperRoman' ? ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n - 1] || String(n) : lv.fmt === 'hindiNumbers' ? String(n).replace(/\d/g, (d) => String.fromCharCode(0x660 + +d)) : String(n); P.label = lv.text.replace(/%\d/, v); } }
+  if (num && P.numKind === 'number') { const lv = (D.numLv[num.id] || {})[String(num.lvl)]; if (lv) { const c = D.counters[num.id] ??= {}; for (const k of Object.keys(c)) if (+k > num.lvl) delete c[k]; c[num.lvl] = c[num.lvl] === undefined ? lv.start : c[num.lvl] + 1; const n = c[num.lvl]; const v = lv.fmt === 'lowerLetter' ? String.fromCharCode(96 + n) : lv.fmt === 'upperLetter' ? String.fromCharCode(64 + n) : lv.fmt === 'lowerRoman' ? ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'][n - 1] || String(n) : lv.fmt === 'upperRoman' ? ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n - 1] || String(n) : lv.fmt === 'hindiNumbers' || (lv.fmt === 'decimal' && lv.arabic) ? String(n).replace(/\d/g, (d) => String.fromCharCode((lv.arabic ? 0x660 : 0x966) + +d)) : String(n); P.label = lv.text.replace(/%\d/, v); } }
   const fieldStack = []; // complex fields: {instr, link}
   const run = (r, link) => {
-    const rp = kid(r, 'w:rPr'); const rf = kid(rp, 'w:rFonts');
-    const R = { text: '', b: rp && kid(rp, 'w:b') ? on(kid(rp, 'w:b')) : false, i: rp && kid(rp, 'w:i') ? on(kid(rp, 'w:i')) : false, font: (rf && (rf.attrs['w:ascii'] || rf.attrs['w:hAnsi'] || rf.attrs['w:cs'] || rf.attrs['w:eastAsia'])) || '', link };
+    const rp = kid(r, 'w:rPr');
+    const R = { text: '', b: rp && kid(rp, 'w:b') ? on(kid(rp, 'w:b')) : false, i: rp && kid(rp, 'w:i') ? on(kid(rp, 'w:i')) : false, /* its own, or its paragraph's style's, or the document's */ font: fontOf(rp) || chain.find((s) => s.font)?.font || D.font, link };
     if (rp && kid(rp, 'w:rtl') && on(kid(rp, 'w:rtl'))) P.rtlRuns++;
     // (For runs_plain: the run's look as written, its size, and whether it holds only text.)
     // (corpus3: raised / lowered, underlined, small capitals, colour.)
@@ -338,8 +342,8 @@ function scoreDocx(D, src, feat, meta) {
   // ---- direction of Arabic paragraphs
   if (ok('arabic')) {
     const ar = D.paras.filter((p) => (p.text.normalize('NFKC').match(AR_RE) || []).length >= 3); let sc = 0;
-    // (A table's cell keeps the alignment of its column — a centred figure — so there only its direction counts.)
-    for (const p of ar) { const right = p.table ? p.bidi : p.bidi ? (!p.jc || ['start', 'left'].includes(p.jc)) : ['right', 'end'].includes(p.jc); sc += 0.5 * (p.bidi ? 1 : 0) + 0.5 * (right ? 1 : 0); }
+    // (A justified one begins each line at the right too. A table's cell keeps the alignment of its column — a centred figure — so there only its direction counts.)
+    for (const p of ar) { const right = p.table ? p.bidi : p.bidi ? (!p.jc || ['start', 'left', 'both'].includes(p.jc)) : ['right', 'end'].includes(p.jc); sc += 0.5 * (p.bidi ? 1 : 0) + 0.5 * (right ? 1 : 0); }
     S.direction = ar.length ? sc / ar.length : 0;
   }
   // ---- scans and OCR layers: any text recovered at all

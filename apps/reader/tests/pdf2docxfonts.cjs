@@ -9,6 +9,12 @@
 //    them — merged, the signs still drawn (dropped, they showed as boxes Word could not fill).
 // 4. "QCF_P001", "QCF_P002": Quran word fonts, the same codes for other words on each page — one font for both,
 //    each word still drawn with its own glyph.
+// 5. "KrJoin": one font file twice, as Word leaves it once in each volume of a book: the maker's glyph numbers, the glyphs a
+//    volume does not draw emptied, the letters met only joined missing from the map — one font, the maker's own: its
+//    table of joined forms (GSUB) byte for byte, every letter in its map on the maker's glyph for it alone.
+// 6. "KrMarks": joined letters and vowel marks, no table of joined forms, a mark a glyph of no width drawn by itself from its
+//    letter's left end, which is the next letter's right end too — with the font made anew every mark is over its own letter.
+//    And two Arabic digits: a number a program counts itself, which it may write 3 and 7, has their shapes.
 // And: every font a run, a paragraph mark or the defaults name is in the font table (with a character set and
 // signature); no font is carried that no run uses; each carried font, unscrambled with its key, is a TrueType
 // font whose name table names it as the table does.
@@ -26,8 +32,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p2d-fonts-'));
 // ---- A TrueType font: glyphs { adv, box?, uni? } (glyph 0 .notdef, 1 space), its name, its map (Unicode or
 // symbol). ----
 const be = () => { const b = []; const w = { u8: (v) => (b.push(v & 255), w), u16: (v) => (b.push((v >> 8) & 255, v & 255), w), i16: (v) => w.u16(v & 0xffff), u32: (v) => (w.u16((v >>> 16) & 0xffff), w.u16(v & 0xffff)), tag: (s) => { for (const c of s) b.push(c.charCodeAt(0)); return w; }, bytes: (a) => { for (const x of a) b.push(x); return w; }, b }; return w; };
-function ttf(family, G, symbol = false) {
-  const tables = {};
+function ttf(family, G, symbol = false, more = {}) {
+  const tables = { ...more };
   const glyf = be(); const loca = [];
   for (const g of G) {
     loca.push(glyf.b.length);
@@ -81,6 +87,21 @@ const BOX = {
   v1: [40, -50, 1560, 760], v2: [50, -60, 1250, 780], v3: [60, -70, 1940, 900], // QCF_P002: \ufb51 \ufb52 \ufb53
 };
 const adv = (box) => box[2] + 50;
+// KrJoin's letters: their glyphs alone, at a word's end, at its start, in its middle. And its table of these forms.
+const FORMS = { ا: [2, 15], ب: [3, 4, 5, 6], ن: [7, 8, 9, 10], س: [11, 12, 13, 14] };
+const joinBox = (g) => [30 + g, -g, 300 + 7 * g, 400 + 9 * g];
+const GSUB = (() => {
+  const subst = (k) => { const ps = Object.values(FORMS).filter((f) => f[k]); const w = be().u16(2).u16(6 + 2 * ps.length).u16(ps.length); for (const f of ps) w.u16(f[k]); w.u16(1).u16(ps.length); for (const f of ps) w.u16(f[0]); return w.b; };
+  const subs = [1, 2, 3].map(subst), lookups = be().u16(3); let at = 8; for (const x of subs) { lookups.u16(at); at += 8 + x.length; } for (const x of subs) lookups.u16(1).u16(0).u16(1).u16(8).bytes(x);
+  const scripts = be().u16(1).tag('arab').u16(8).u16(4).u16(0).u16(0).u16(0xffff).u16(3).u16(0).u16(1).u16(2).b, features = be().u16(3); ['fina', 'init', 'medi'].forEach((t, i) => features.tag(t).u16(20 + 6 * i)); for (let i = 0; i < 3; i++) features.u16(0).u16(1).u16(i);
+  return be().u32(0x10000).u16(10).u16(10 + scripts.length).u16(10 + scripts.length + features.b.length).bytes(scripts).bytes(features.b).bytes(lookups.b).b;
+})();
+// What each volume draws, a word's glyphs from right to left, and the letters its map has.
+const JOINED = { J1: { words: [[5, 15, 3], [13, 10, 15]], map: 'ب' }, J2: { words: [[5, 15, 3], [9, 14, 4]], map: 'ب' } };
+// KrMarks: two letters in their four forms (alone, at a word's end, its start, its middle), two marks; its words, a mark after its letter.
+const isMark = (c) => c >= '\u064b' && c <= '\u0652', MARKED = ['بَنُ', 'نُبَنَ', 'بَنَبُ', 'نَبُنَ', 'بُنَ'];
+const MARKG = [...[...'بببب', ...'نننن'].map((c, i) => ({ c, box: [40 + 5 * i, -20 * (i % 4), 300 + 20 * i, 380 + 15 * i] })), { c: '\u064e', box: [90, 560, 230, 640] }, { c: '\u064f', box: [70, 580, 250, 760] }, { c: '٣', box: [60, 0, 260, 560] }, { c: '٧', box: [50, 0, 290, 610] }];
+const markedGids = (w) => { const ls = [...w].filter((c) => !isMark(c)).length; let k = 0; return [...w].map((c) => { if (isMark(c)) return c === '\u064e' ? 10 : 11; const f = k ? (k === ls - 1 ? 1 : 3) : 2; k++; return (c === 'ب' ? 2 : 6) + f; }); };
 const FONTS = [
   { key: 'M1', base: 'AAAAAA+KrMerge', family: 'KrMerge', glyphs: [['A', 'A'], ['B', 'B'], ['C', 'C']] },
   { key: 'M2', base: 'BBBBBB+KrMerge', family: 'KrMerge', glyphs: [['D', 'D'], ['C', 'C'], ['B', 'B']] },
@@ -91,26 +112,38 @@ const FONTS = [
   { key: 'Q1', base: 'GGGGGG+QCF_P001', family: 'QCF_P001', glyphs: [['\ufb51', 'w1'], ['\ufb52', 'w2'], ['\ufb53', 'w3']] },
   { key: 'Q2', base: 'HHHHHH+QCF_P002', family: 'QCF_P002', glyphs: [['\ufb51', 'v1'], ['\ufb52', 'v2'], ['\ufb53', 'v3']] },
 ];
+for (const [key, { words, map }] of Object.entries(JOINED)) {
+  const said = (g) => Object.keys(FORMS).find((ch) => FORMS[ch].includes(g)), drawn = new Set(words.flat());
+  FONTS.push({ key, base: `${key === 'J1' ? 'IIIIII' : 'JJJJJJ'}+KrJoin`, family: 'KrJoin', more: { GSUB: [...GSUB] }, glyphs: Array.from({ length: 14 }, (_x, i) => [said(i + 2)]),
+    G: [{ adv: 500 }, { adv: 250, uni: 0x20 }, ...Array.from({ length: 14 }, (_x, i) => i + 2).map((g) => ({ adv: adv(joinBox(g)), box: drawn.has(g) ? joinBox(g) : undefined, uni: map.includes(said(g)) && FORMS[said(g)][0] === g ? said(g).codePointAt(0) : undefined }))] });
+}
+FONTS.push({ key: 'H1', base: 'KKKKKK+KrMarks', family: 'KrMarks', glyphs: MARKG.map(({ c }) => [c]), G: [{ adv: 500 }, { adv: 250, uni: 0x20 }, ...MARKG.map(({ c, box }) => ({ adv: isMark(c) ? 0 : adv(box), box }))] });
 for (const f of FONTS) {
-  f.G = [{ adv: 500 }, { adv: 250, uni: 0x20 }, ...f.glyphs.map(([ch, b]) => ({ adv: adv(BOX[b]), box: BOX[b], uni: ch.codePointAt(0) }))];
+  f.G ??= [{ adv: 500 }, { adv: 250, uni: 0x20 }, ...f.glyphs.map(([ch, b]) => ({ adv: adv(BOX[b]), box: BOX[b], uni: ch.codePointAt(0) }))];
   f.gid = Object.fromEntries(f.glyphs.map(([ch], i) => [ch, i + 2]));
 }
 const hex = (gids) => `<${gids.map((g) => g.toString(16).padStart(4, '0')).join('')}>`;
 const u16hex = (s) => [...s].map((c) => c.codePointAt(0).toString(16).padStart(4, '0')).join('');
 const S = 14;
-const width = (f, w) => [...w].reduce((t, c) => t + f.G[f.gid[c]].adv, 0) * S / 1000;
-const at = (f, x, y, w) => `BT /${f.key} ${S} Tf 1 0 0 1 ${x.toFixed(2)} ${y} Tm ${hex([...w].map((c) => f.gid[c]))} Tj ET\n`;
+// (A word is letters, or its glyphs themselves from right to left.)
+const gidsOf = (f, w) => (Array.isArray(w) ? [...w].reverse() : [...w].map((c) => f.gid[c]));
+const width = (f, w) => gidsOf(f, w).reduce((t, g) => t + f.G[g].adv, 0) * S / 1000;
+const at = (f, x, y, w) => `BT /${f.key} ${S} Tf 1 0 0 1 ${x.toFixed(2)} ${y} Tm ${hex(gidsOf(f, w))} Tj ET\n`;
 // Words left to right from x (or, rtl, right to left from x), 5 points apart.
 const line = (f, x, y, words, rtl = false) => { let ops = ''; for (const w of words) { const wd = width(f, w); if (rtl) { x -= wd; ops += at(f, x, y, w); x -= 5; } else { ops += at(f, x, y, w); x += wd + 5; } } return ops; };
 const BYF = Object.fromEntries(FONTS.map((f) => [f.key, f]));
 // What each line sets: [font, words, rtl].
 const PAGE1 = [['M1', ['ABC', 'CAB', 'BCA', 'ABC']], ['M2', ['BCD', 'DCB', 'CBD']], ['T1', ['EFG', 'GFE', 'EFG']], ['T2', ['GEF', 'FEG', 'GEF']], ['S1', ['\uf041\uf042', '\uf042\uf041']], ['S2', ['\uf043\uf042', '\uf042\uf043']]];
 const PAGE2 = [['Q1', ['\ufb51', '\ufb52', '\ufb53'], true], ['Q2', ['\ufb51', '\ufb52', '\ufb53'], true], ['Q1', ['\ufb53', '\ufb51'], true], ['Q2', ['\ufb52', '\ufb53'], true]];
+const PAGE3 = Object.entries(JOINED).map(([k, { words }]) => [k, words, true]);
+const PAGE4 = [['H1', [...MARKED.map((w) => markedGids(w).filter((g) => g < 10)), [12], [13]], true]];
+// (The marks of a line of them: each a text of its own, at its letter's left end.)
+const marksOf = (f, x, y) => MARKED.map((w) => { let ops = ''; for (const g of markedGids(w)) { x -= f.G[g].adv * S / 1000; if (g >= 10) ops += at(f, x, y, [g]); } x -= 5; return ops; }).join('');
 async function book() {
   const doc = await PDFDocument.create(); const ctx = doc.context;
   const objs = {};
   for (const f of FONTS) {
-    const data = ttf(f.family, f.G, f.symbol);
+    const data = ttf(f.family, f.G, f.symbol, f.more);
     const file = ctx.register(ctx.flateStream(data, { Length1: data.length }));
     const desc = ctx.register(ctx.obj({ Type: 'FontDescriptor', FontName: f.base, Flags: f.symbol ? 4 : 32, FontBBox: [-100, -300, 2000, 900], ItalicAngle: 0, Ascent: 900, Descent: -300, CapHeight: 700, StemV: 80, FontFile2: file }));
     const cid = ctx.register(ctx.obj({ Type: 'Font', Subtype: 'CIDFontType2', BaseFont: f.base, CIDSystemInfo: { Registry: PDFString.of('Adobe'), Ordering: PDFString.of('Identity'), Supplement: 0 }, FontDescriptor: desc, DW: 500, W: [0, f.G.map((g) => g.adv)], CIDToGIDMap: 'Identity' }));
@@ -119,9 +152,9 @@ async function book() {
     const tu = ctx.register(ctx.flateStream(cmap));
     objs[f.key] = ctx.register(ctx.obj({ Type: 'Font', Subtype: 'Type0', BaseFont: f.base, Encoding: 'Identity-H', DescendantFonts: [cid], ToUnicode: tu }));
   }
-  for (const [lines, rtl] of [[PAGE1, false], [PAGE2, true]]) {
+  for (const [lines, rtl] of [[PAGE1, false], [PAGE2, true], [PAGE3, true], [PAGE4, true]]) {
     let ops = ''; let y = 780;
-    for (const [k, words] of lines) { ops += line(BYF[k], rtl ? 540 : 60, y, words, rtl); y -= 24; }
+    for (const [k, words] of lines) { ops += line(BYF[k], rtl ? 540 : 60, y, words, rtl) + (k === 'H1' ? marksOf(BYF[k], 540, y) : ''); y -= 24; }
     const pg = doc.addPage([595, 842]);
     const res = ctx.obj({}); for (const k of new Set(lines.map((l) => l[0]))) res.set(PDFName.of(k), objs[k]);
     pg.node.set(PDFName.of('Resources'), ctx.obj({ Font: res })); pg.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(ops)));
@@ -164,7 +197,7 @@ function readFont(b) {
   const box = (g) => { if (!t.loca || !t.glyf) return null; const o = long ? dv.getUint32(t.loca[0] + g * 4) : dv.getUint16(t.loca[0] + g * 2) * 2; const o2 = long ? dv.getUint32(t.loca[0] + g * 4 + 4) : dv.getUint16(t.loca[0] + g * 2 + 2) * 2; if (o2 === o) return null; const at = t.glyf[0] + o; return [dv.getInt16(at + 2), dv.getInt16(at + 4), dv.getInt16(at + 6), dv.getInt16(at + 8)]; };
   let fam = null;
   if (t.name) { const n0 = t.name[0], cnt = dv.getUint16(n0 + 2), str = n0 + dv.getUint16(n0 + 4); for (let i = 0; i < cnt; i++) { const r = n0 + 6 + i * 12; if (dv.getUint16(r) === 3 && dv.getUint16(r + 6) === 1) { const len = dv.getUint16(r + 8), off = dv.getUint16(r + 10); let s = ''; for (let k = 0; k < len; k += 2) s += String.fromCharCode(dv.getUint16(str + off + k)); fam = s; } } }
-  return { tag: dv.getUint32(0), tables: Object.keys(t), cmap, box, fam };
+  return { raw: b, tag: dv.getUint32(0), tables: Object.keys(t), of: (tag) => (t[tag] ? [...b.subarray(t[tag][0], t[tag][0] + t[tag][1])] : null), cmap, box, fam };
 }
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const same = (a, b) => !!a && !!b && a.every((v, i) => v === b[i]);
@@ -190,11 +223,15 @@ const same = (a, b) => !!a && !!b && a.every((v, i) => v === b[i]);
     // The runs: their font (the complex-script slot; all four name the same) and text, line by line.
     const parts = Object.keys(zip.files).filter((n) => /^word\/(document|header\d+|footer\d+|footnotes|styles)\.xml$/.test(n));
     const named = new Set(); const runs = [];
+    // (A run that names no font has its paragraph's style's, or the one that style is based on, or the document's own.)
+    const styles = (await zip.file('word/styles.xml')?.async('string')) ?? '', csIn = (x) => unesc((/<w:rFonts [^>]*w:cs="([^"]*)"/.exec(x ?? '') || [])[1] || '');
+    const styleOf = (id) => (id ? new RegExp(`<w:style [^>]*w:styleId="${id}"[^>]*>([\\s\\S]*?)</w:style>`).exec(styles)?.[1] : /<w:style [^>]*w:default="1"[^>]*>([\s\S]*?)<\/w:style>/.exec(styles)?.[1]) ?? '';
+    const fontOf = (id) => { for (let x = styleOf(id), n = 0; x && n < 9; x = styleOf(/<w:basedOn w:val="([^"]*)"/.exec(x)?.[1]), n++) if (csIn(x)) return csIn(x); return csIn(/<w:docDefaults>[\s\S]*?<\/w:docDefaults>/.exec(styles)?.[0]); };
     for (const n of parts) {
       const x = await zip.file(n).async('string');
       for (const m of x.matchAll(/w:(?:ascii|hAnsi|cs|eastAsia)="([^"]*)"/g)) named.add(unesc(m[1]));
       if (n === 'word/document.xml') for (const p of x.split('</w:p>')) {
-        const rs = [...p.matchAll(/<w:r>(?:<w:rPr>([\s\S]*?)<\/w:rPr>)?([\s\S]*?)<\/w:r>/g)].map((m) => ({ font: unesc((/w:cs="([^"]*)"/.exec(m[1] || '') || [])[1] || ''), text: unesc([...m[2].matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((t) => t[1]).join('')) })).filter((r) => r.text);
+        const rs = [...p.matchAll(/<w:r>(?:<w:rPr>([\s\S]*?)<\/w:rPr>)?([\s\S]*?)<\/w:r>/g)].map((m) => ({ font: csIn(m[1]) || fontOf(/<w:pStyle w:val="([^"]*)"/.exec(p)?.[1]), text: unesc([...m[2].matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((t) => t[1]).join('')) })).filter((r) => r.text);
         if (rs.length) runs.push(rs);
       }
     }
@@ -237,6 +274,23 @@ const same = (a, b) => !!a && !!b && a.every((v, i) => v === b[i]);
     const want = PAGE2.flatMap(([k, ws]) => ws.map((w) => BOX[BYF[k].glyphs.find(([ch]) => ch === w)[1]]));
     ok(`QCF: each word drawn with its own page's glyph, in the page's order (${qBoxes.length} words)`, qBoxes.length === want.length && want.every((b, k) => same(qBoxes[k], b)));
     ok('QCF: the words keep codes that read right to left (Arabic presentation forms)', qRuns.length > 0 && qRuns.every((r) => [...r.text].every((c) => c === ' ' || /[\ufb50-\ufdff\ufe70-\ufeff]/.test(c))));
+    // 5. KrJoin: one font of the two copies, the maker's own.
+    const joins = [...entries.keys()].filter((n) => /^KrJoin/.test(n)), J = entries.get('KrJoin')?.faces.Regular;
+    ok(`KrJoin: two copies of one file are one font (${JSON.stringify(joins)}), its joined forms the maker's own`, joins.length === 1 && !!J && `${J.of('GSUB')}` === `${GSUB}`);
+    ok(`KrJoin: every letter in its map, on the maker's glyph for it alone (${JSON.stringify(Object.keys(FORMS).map((c) => J?.cmap.get(c.codePointAt(0)) ?? 0))})`, !!J && Object.keys(FORMS).every((c) => J.cmap.get(c.codePointAt(0)) === FORMS[c][0]));
+    ok('KrJoin: each glyph either copy draws is drawn, and no letter alone is blank', !!J && Object.values(JOINED).flatMap((j) => j.words.flat()).every((g) => same(J.box(g), joinBox(g))) && Object.values(FORMS).every((f) => !!J.box(f[0])));
+    // 6. KrMarks: each word drawn with the carried font: ink where the page has each mark, from its letter's left end.
+    const H = entries.get('KrMarks')?.faces.Regular, said6 = runs.flat().filter((r) => r.font === 'KrMarks').map((r) => r.text).join('').replace(/\s+/g, ' ').trim();
+    const WORDS6 = [...MARKED, '٣', '٧'].join(' ');
+    const spots = MARKED.map((w) => { const gs = markedGids(w).map((g) => BYF.H1.G[g]); let x = gs.reduce((t, g) => t + g.adv, 0); return { text: w, at: gs.map(({ adv: a, box: b }) => { x -= a; return [x + (b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }) }; });
+    const blank = await browser.newPage();
+    const inked = !H ? [] : await blank.evaluate(async ({ b64, words }) => {
+      const f = new FontFace('KrDraw', Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); await f.load(); document.fonts.add(f);
+      return words.map(({ text, at }) => { const g = Object.assign(document.createElement('canvas'), { width: 400, height: 200 }).getContext('2d'); g.font = '100px KrDraw'; g.direction = 'rtl'; g.textAlign = 'left'; g.fillText(text, 10, 150); return at.map(([x, y]) => g.getImageData(Math.round(10 + x / 10), Math.round(150 - y / 10), 1, 1).data[3] > 128); });
+    }, { b64: Buffer.from(H.raw).toString('base64'), words: spots });
+    ok(`KrMarks: its words there (${said6 === WORDS6}), every letter and every mark drawn in its place (${inked.map((v, i) => [...MARKED[i]].map((c, k) => (v[k] ? c : isMark(c) ? '-' : '?')).join('')).join(' ')})`, said6 === WORDS6 && inked.length === MARKED.length && inked.flat().every(Boolean));
+    ok(`KrMarks: a number written 3 or 7 is drawn as ٣ and ٧ are (${[0x33, 0x37].map((c) => JSON.stringify(H?.box(H.cmap.get(c) ?? 0))).join(' ')}), a digit the pages do not draw is not there`, !!H && [0x33, 0x37].every((c, i) => H.cmap.get(c) === H.cmap.get(c + 0x630) && same(H.box(H.cmap.get(c)), MARKG[10 + i].box)) && !H.cmap.has(0x35));
+    await blank.close();
     await ctx.close();
   } catch (e) { console.log('FAIL error', e); fails++; }
   await browser.close(); server.close();

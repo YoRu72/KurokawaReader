@@ -13,6 +13,7 @@
 // (KR_DIST=<dir> runs it against another build.)
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const JSZip = require('jszip'); const { PDFDocument, PDFName, PDFString } = require('pdf-lib');
+const { pagesOf, sections, begins } = require('./pdf2docx/said.cjs');
 const DIST = path.resolve(process.env.KR_DIST || path.join(__dirname, '../dist'));
 const PORT = 5195;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream' };
@@ -159,10 +160,11 @@ async function convert(browser, file) {
     const xml = await zip.file('word/document.xml').async('string');
     // Each page's paragraphs, a line break inside one read as a line of its own.
     const paras = (s) => [...s.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)].map((p) => [...p[0].matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:br\/>/g)].map((x) => (x[1] === undefined ? '\n' : x[1])).join(''));
-    const pages = xml.split(/<w:sectPr[ >]/).slice(0, -1).map((s) => paras(s).join('\n'));
-    const framed = xml.split(/<w:sectPr[ >]/)[0].match(/<w:framePr /g)?.length ?? 0;
+    // (In the result to edit pages 2 and 3 are one text, the third begun by a break: each told by the words it begins with.)
+    const told = pagesOf(xml, ['سلام علي من رب', 'سلام علي من نور', 'سلام، علي» من']), secs = EDIT ? told.map((p) => p.blocks.map((b) => b.xml).join('')) : xml.split(/<w:sectPr[ >]/).slice(0, -1), pages = secs.map((s) => paras(s).join('\n'));
+    const framed = secs[0].match(/<w:framePr /g)?.length ?? 0;
     const show = (s) => JSON.stringify(s);
-    ok(`three pages, three sections (${pages.length})`, pages.length === 3);
+    if (EDIT) { const own = begins(xml, await zip.file('word/styles.xml').async('string')); ok(`three pages, the designed one a section of its own (${sections(xml).length}), each begun by a break`, sections(xml).length === 2 && told.every((p, i) => !p.missing && !p.runsOn && (!i || own(p.blocks[0])))); } else ok(`three pages, three sections (${pages.length})`, pages.length === 3);
     const p1 = pages[0] ?? '';
     ok(`1. the designed page's boxes are frames (${framed} framed paragraphs)`, framed >= 4);
     for (const t of ['سلام علي من', 'رب دار نور', 'جد تين هو', 'يد سر عين', 'باب لين مر', 'تم دم ود', 'نهر بر سد', 'مع ري عود'])

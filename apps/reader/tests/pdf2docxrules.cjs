@@ -4,16 +4,21 @@
 //   column down two rows w:vMerge restart/continue, every word in its own cell; red and blue words keep their
 //   colour; harakat coloured apart from their black letters become runs of their own colour (Word colours a mark
 //   so), the letters staying black.
-// - tests/pdf2docx/fixtures/fullpage.pdf (same source, "fullpage.docx"): five pages filled to their last line — one Word
-//   section per PDF page, every page's text in its own section.
+// - tests/pdf2docx/fixtures/fullpage.pdf (same source, "fullpage.docx"): five pages filled to their last line, 28 numbered
+//   items over them — one text and one list, each item whole. (As the PDF: one Word section per page, its text in it.)
 // - made here with pdf-lib: a page with a title, a paragraph and a ruled table of five narrow columns of short words
 //   drawn as Word draws its borders (thin filled boxes), then text under it — a table, never a "designed page" of
 //   loose frames (the table's cells once read as boxes scattered over the page).
+// - made here too, to be edited: flat bars that are no notes' separator — under a title, under an article's authors with
+//   their addresses, in a chart —, one that is, taken out of the drawing whole; and the rule under a running head, which stays
+//   drawn, and under a title over two columns, which becomes its border.
 // With LibreOffice installed (KR_SOFFICE=1, or soffice on the PATH and not KR_NOSOFFICE), the converted documents are
 // also rendered and must keep the PDF's page count. (KR_DIST=<dir> runs it against another build.)
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const { execSync } = require('child_process');
 const JSZip = require('jszip'); const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
+const { blocks, textOf } = require('./pdf2docx/said.cjs');
+const EDIT = (process.env.KR_DOCX_RESULT || 'edit') !== 'exact';
 const DIST = path.resolve(process.env.KR_DIST || path.join(__dirname, '../dist'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream' };
 const server = http.createServer((req, res) => { let f = path.join(DIST, decodeURIComponent(req.url.split('?')[0])); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html'); res.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(res); });
@@ -36,11 +41,32 @@ async function tablePdf() {
   const f = path.join(tmp, 'p2d-table.pdf'); fs.writeFileSync(f, await doc.save()); return { file: f, words };
 }
 
-async function convert(browser, file) {
+/** Pages of made-up words: texts ({ y, size, l, r }: «word^1» has a small raised 1), bars ([x, y, width, height]). */
+async function wordsPdf(name, pages) {
+  const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.TimesRoman);
+  for (const items of pages) {
+    const page = doc.addPage([595, 842]);
+    for (const it of items) {
+      if (it.bar) { const [x, y, width, height] = it.bar; page.drawRectangle({ x, y, width, height, color: height < 1 ? rgb(0, 0, 0) : rgb(0.1, 0.3, 0.7) }); continue; }
+      const { size = 11, l = 72, r = 523 } = it; let { y } = it, x = l;
+      for (const w of it.text.split(' ')) {
+        const [said, up] = w.split('^'), wide = font.widthOfTextAtSize(said, size); if (x > l && x + wide > r) { x = l; y -= size * 1.25; }
+        page.drawText(said, { x, y, size, font }); x += wide;
+        if (up) { page.drawText(up, { x, y: y + size * 0.36, size: size * 0.62, font }); x += font.widthOfTextAtSize(up, size * 0.62); }
+        x += font.widthOfTextAtSize(' ', size);
+      }
+    }
+  }
+  const f = path.join(tmp, name + '.pdf'); fs.writeFileSync(f, await doc.save()); return f;
+}
+/** So many words, others each time; \`call\`: a raised number after the ninth. */
+const prose = (n, from, call = '') => { const W = 'the river town had built its long wall above old mill where grain boats came in before winter and each family kept a small store of salt wood and rope against the hard weeks when no road was open to carts'.split(' '), o = []; for (let i = 0; i < n; i++) o.push(W[(from * 7 + i * (3 + from % 5) + Math.floor(i / 9)) % W.length]); if (call) o[8] += `^${call}`; return `${o[0][0].toUpperCase()}${o.join(' ').slice(1)}.`; };
+
+async function convert(browser, file, lines) {
   // (A context of its own each time: a fresh library with this one book in it.)
   const ctx = await browser.newContext({ viewport: { width: 900, height: 900 }, acceptDownloads: true });
   const page = await ctx.newPage(); page.on('pageerror', (e) => { console.log('pageerror', e.message); fails++; });
-  await page.goto('http://127.0.0.1:5199/'); await page.evaluate((r) => { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kr.update.lastCheck', String(Date.now())); /* KR_DOCX_RESULT=exact|edit: PDF → Word's «Result» */ if (r) localStorage.setItem('kr.convert', JSON.stringify({ docxResult: r })); }, process.env.KR_DOCX_RESULT || ''); await page.reload(); await page.waitForSelector('.library-view');
+  await page.goto('http://127.0.0.1:5199/'); await page.evaluate((r) => { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kr.update.lastCheck', String(Date.now())); /* KR_DOCX_RESULT=exact|edit: PDF → Word's «Result» */ if (r) localStorage.setItem('kr.convert', JSON.stringify(r)); }, lines ? { docxLines: lines } : process.env.KR_DOCX_RESULT && { docxResult: process.env.KR_DOCX_RESULT }); await page.reload(); await page.waitForSelector('.library-view');
   await page.setInputFiles('input[type=file]', [file]); await page.waitForSelector('.book-card', { timeout: 60000 }); await page.waitForTimeout(300);
   const card = await page.$('.book-card'); await card.dispatchEvent('contextmenu'); await page.waitForSelector('.sel-actions');
   if (!(await page.$('.sel-actions button:has-text("Convert")'))) { await page.click('.sel-actions button:has-text("More")'); await page.waitForSelector('.sheet'); await page.click('.sheet button:has-text("Convert")'); } else await page.click('.sel-actions button:has-text("Convert")');
@@ -49,7 +75,8 @@ async function convert(browser, file) {
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click('.convert-result button:has-text("Save")')]);
   const out = path.join(tmp, path.basename(file, '.pdf') + '.docx'); await dl.saveAs(out); await ctx.close();
   const zip = await JSZip.loadAsync(fs.readFileSync(out));
-  return { out, xml: await zip.file('word/document.xml').async('string') };
+  const part = async (re) => (await Promise.all(zip.file(re).map((f) => f.async('string')))).join('');
+  return { out, xml: await zip.file('word/document.xml').async('string'), notes: await part(/^word\/footnotes\.xml$/), heads: await part(/^word\/header\d*\.xml$/) };
 }
 
 // The tables of a document: rows of cells, each with its text, span, vertical merge and its runs' colours.
@@ -97,9 +124,13 @@ const pdfPages = async (f) => (await PDFDocument.load(fs.readFileSync(f))).getPa
     // 2) Pages filled to their last line.
     const full = path.join(__dirname, 'pdf2docx/fixtures/fullpage.pdf'); const n = await pdfPages(full);
     const fp = await convert(browser, full);
-    ok(`a section per PDF page (${sections(fp.xml)} for ${n})`, sections(fp.xml) === n);
+    if (EDIT) {
+      const items = blocks(fp.xml).map((b) => [textOf(b.xml).replace(/\s+/g, ' ').trim(), /<w:numId w:val="(\d+)"/.exec(b.xml)?.[1]]).filter(([t]) => t), lists = [...new Set(items.map((x) => x[1]))];
+      ok(`the ${n} full pages are one text (${sections(fp.xml)} section), its ${items.length} items one list, numbered by Word (${lists.join(', ')})`, sections(fp.xml) === 1 && items.length === 28 && lists.length === 1 && !!lists[0]);
+      ok(`each item is whole, over a page's end too (${[...new Set(items.map(([t]) => t.length))].join(', ')} letters)`, items.every(([t]) => t === items[0][0]) && /^The quick brown fox/.test(items[0]?.[0] ?? '') && items[0][0].length > 300);
+    } else ok(`a section per PDF page (${sections(fp.xml)} for ${n})`, sections(fp.xml) === n);
     const tail = fp.xml.split(/<w:sectPr[ >]/).slice(0, -1).map((s) => [...s.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((x) => x[1]).join(''));
-    ok('every page has its text', tail.length === n && tail.every((s) => s.length > 200));
+    if (!EDIT) ok('every page has its text', tail.length === n && tail.every((s) => s.length > 200));
 
     // 3) A ruled table of narrow columns on a page of text: a table, not loose frames.
     const tp = await tablePdf(); const t = await convert(browser, tp.file); const tt = tables(t.xml);
@@ -108,6 +139,26 @@ const pdfPages = async (f) => (await PDFDocument.load(fs.readFileSync(f))).getPa
     const plain = (x) => [...x.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((q) => q[1]).join('');
     const above = plain(t.xml.split('<w:tbl>')[0]), below = plain(t.xml.split('</w:tbl>').pop());
     ok(`the text above and below the table stays text (${JSON.stringify(above.slice(0, 40))} … ${JSON.stringify(below.slice(-40))})`, /smaller units built/.test(above) && /signs are the following/.test(above) && /joined peg/.test(below));
+
+    // 4) Bars, ornaments and rules on pages of text, to be edited.
+    if (EDIT) {
+      const notesOf = (d) => [...d.notes.matchAll(/<w:footnote (?![^>]*w:type)[^>]*>([\s\S]*?)<\/w:footnote>/g)].map((x) => plain(x[1])), drawn = (d) => (d.heads + d.xml).split('<wp:extent ').length - 1, edges = (d) => [...d.xml.matchAll(/<w:pBdr><w:(\w+)/g)].map((x) => x[1]);
+      const article = await convert(browser, await wordsPdf('article', [[{ text: 'Grain Boats and River Walls', y: 660, size: 20 }, { text: 'Anna Reed^1 and Tom Hale^2', y: 634, size: 12 }, { bar: [72, 620, 90, 3] },
+        { text: '1 Mill Quay College', y: 600, size: 9 }, { text: '2 School of Rivers', y: 588, size: 9 }, { text: prose(150, 3), y: 556, size: 10.5 }, { text: prose(90, 4), y: 360, size: 10.5 }]]));
+      ok(`a bar under an article's authors is no notes' separator: its text is not in footnotes (${notesOf(article).length})`, !notesOf(article).length && plain(article.xml).includes(prose(90, 4)));
+      const ends = await convert(browser, await wordsPdf('ends', [[{ text: prose(130, 3, '1'), y: 760 }, { bar: [240, 480, 115, 4] }, { text: prose(45, 4), y: 455 }, { bar: [240, 260, 115, 4] }, { text: `1 ${prose(80, 9)}`, y: 240, size: 8.5 }]]), 'printed');
+      ok(`nor is the ornament that ends a part of the text, where another stands over the note: one footnote (${notesOf(ends).length}), the part under it in the text`, notesOf(ends).length === 1 && plain(ends.xml).replace(/\s+/g, '').includes(prose(45, 4).replace(/\s+/g, '')));
+      const chart = await convert(browser, await wordsPdf('chart', [[{ text: `${prose(100, 3)} It covers 40 km^2 of land.`, y: 760 }, { text: prose(90, 6), y: 600 }, { text: 'Boats counted in each town', y: 400, size: 9 },
+        ...['Mill Quay', 'Salt House', 'Old Wall', 'Rope Yard', 'Grain Hill', 'Wood End'].flatMap((town, i) => [{ text: `${i + 1} ${town}`, y: 370 - i * 22, size: 9 }, { bar: [200, 370 - i * 22, 280 - i * 30, 6] }])]]));
+      ok(`nor a chart's bars: its rows stay a list in the text (${chart.xml.split('<w:numPr>').length - 1} items), the bars are drawn (${drawn(chart)})`, chart.xml.split('<w:numPr>').length === 7 && drawn(chart) >= 6);
+      const noted = await convert(browser, await wordsPdf('noted', [[{ text: prose(90, 3, '1'), y: 760 }, { text: prose(60, 4, '2'), y: 600 }, { bar: [72, 200, 320, 7] }, { text: `1 ${prose(30, 9)}`, y: 182, size: 8.5 }, { text: `2 ${prose(30, 10)}`, y: 146, size: 8.5 }]]));
+      ok(`an ornament over the notes, 7 points high, is their separator: two footnotes, and nothing of it left (${notesOf(noted).length}, ${drawn(noted)})`, notesOf(noted).length === 2 && !drawn(noted));
+      const headed = await convert(browser, await wordsPdf('headed', [0, 1, 2, 3].map((k) => [{ text: 'Annals of the River Towns', y: 790, size: 10 }, { bar: [72, 784, 451, 0.6] }, { text: prose(200, 20 + k), y: 762 }, { text: prose(120, 30 + k), y: 480 }])));
+      ok(`the rule under a running head stays drawn, near the text as it is (${drawn(headed)}), and is no paragraph's border (${edges(headed)})`, drawn(headed) > 0 && !edges(headed).length);
+      const cols = (from) => [{ text: prose(200, from), y: 720, l: 72, r: 285 }, { text: prose(200, from + 9), y: 720, l: 310 }];
+      const over = await convert(browser, await wordsPdf('over', [[{ text: 'Annals of the River Towns', y: 780, l: 180, size: 20 }, { bar: [72, 770, 451, 0.6] }, ...cols(1)]]));
+      ok(`the rule under a title over two columns is the title's border (${edges(over)}), out of the drawing (${drawn(over)})`, edges(over).join() === 'bottom' && !drawn(over));
+    }
 
     if (haveSoffice) {
       ok(`rendered: merged — 1 page (${rendered(m.out)})`, rendered(m.out) === 1);

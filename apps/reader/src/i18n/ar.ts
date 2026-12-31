@@ -606,6 +606,8 @@ export const ar: Strings = {
   paperPhone: 'هاتف',
   fontSizeDefault: 'افتراضي',
   convKeepImages: 'الاحتفاظ بالصور', docxResult: 'النتيجة', docxResultEdit: 'سهل التعديل', docxResultExact: 'مطابق للأصل',
+  docxLines: 'الأسطر والصفحات', docxFlow: 'تجري مع التحرير', docxPrinted: 'كما طُبعت',
+  docxPrintedHint: 'ينتهي كل سطر وكل صفحة حيث ينتهي في ملف PDF. وتعديل سطر لا ينقل الكلمات التي بعده.',
   docxFonts: 'الخطوط', docxFontsInside: 'داخل الملف', docxFontsFolder: 'في مجلد', docxWithFonts: 'مستند Word مع الخطوط (العدد: {n})',
   docxFontsHint: 'خطوط ملف PDF نفسها، مقتصرة على الحروف المستخدمة فيه. ثبّتها لترى المستند كما كان.',
   convSaveTo: 'الحفظ في',

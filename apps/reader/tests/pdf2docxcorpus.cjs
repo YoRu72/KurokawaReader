@@ -14,7 +14,7 @@
 //   Owner PDFs (corpus2/owner/*.pdf, optional name.truth.json) are converted and scored too; they never fail the test.
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const { execSync } = require('child_process');
-const { readDocx, scoreDocx, fold, sim, pdfTextWords, wordRecall, pdfGeometry, scoreGeometry, pdfFlow, scoreFlow, scoreSpaces } = require('./pdf2docx/corpus2/score.cjs');
+const { readDocx, scoreDocx, fold, sim, pdfTextWords, wordRecall, pdfGeometry, scoreGeometry, pdfFlow, scoreFlow, scoreSpaces } = require('./pdf2docx/corpus2/score.cjs'); const { carried } = require('./pdf2docx/carried.cjs');
 const ROOT = path.join(__dirname, 'pdf2docx/corpus2'); const DIST = path.resolve(process.env.KR_DIST || path.join(__dirname, '../dist'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream' };
 const server = http.createServer((req, res) => { let f = path.join(DIST, decodeURIComponent(req.url.split('?')[0])); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(DIST, 'index.html'); res.setHeader('Content-Type', MIME[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(res); });
@@ -39,7 +39,7 @@ async function convert(browser, file, mode) {
     const out = path.join(tmp, path.basename(file, '.pdf') + (mode === 'exact' ? '.exact' : '') + '.docx'); await dl.saveAs(out); return { out, secs, errs };
   } catch (e) { return { out: null, secs: 0, errs: errs.concat(String(e.message).slice(0, 160)) }; } finally { await ctx.close(); }
 }
-const opensInLO = (docx) => { try { execSync(`cd "${tmp}" && rm -f "${path.basename(docx, '.docx')}.pdf" && soffice -env:UserInstallation=file://${tmp}/lo --headless --convert-to pdf "${docx}" >/dev/null 2>&1`, { timeout: 120000 }); const pdf = docx.replace(/\.docx$/, '.pdf'); return fs.existsSync(pdf) && +/Pages:\s+(\d+)/.exec(execSync(`pdfinfo "${pdf}"`).toString())[1] > 0 ? 1 : 0; } catch { return 0; } };
+const opensInLO = async (docx) => { try { execSync(`cd "${tmp}" && rm -f "${path.basename(docx, '.docx')}.pdf" && soffice -env:UserInstallation=file://${tmp}/lo --headless --convert-to pdf "${docx}" >/dev/null 2>&1`, { timeout: 120000, env: await carried(docx, tmp) }); const pdf = docx.replace(/\.docx$/, '.pdf'); return fs.existsSync(pdf) && +/Pages:\s+(\d+)/.exec(execSync(`pdfinfo "${pdf}"`).toString())[1] > 0 ? 1 : 0; } catch { return 0; } };
 
 // Owner PDFs: scored on what needs no truth, plus what a truth file gives.
 async function scoreOwner(D, truth, meta) {
@@ -79,7 +79,7 @@ function tables(results, measures) {
       if (pre) docx = path.join(pre, tag + '.docx'); else { const r = await convert(browser, e.file, mode); docx = r.out; secs = r.secs; errs = r.errs; }
       if (!docx || !fs.existsSync(docx)) { results[e.id] = { scores: {}, secs, failed: true, errs }; console.log(e.id.padEnd(20), mode, 'CONVERSION FAILED', errs.join(' | ')); continue; }
       if (saveDir) fs.copyFileSync(docx, path.join(saveDir, tag + '.docx'));
-      if (e.owner) { const tf = e.file.replace(/\.pdf$/i, '.truth.json'); const D = await readDocx(fs.readFileSync(docx)); const pages = +(/Pages:\s+(\d+)/.exec(execSync(`pdfinfo "${e.file}" 2>/dev/null || true`).toString()) || [0, 1])[1] || 1; const S = await scoreOwner(D, fs.existsSync(tf) ? JSON.parse(fs.readFileSync(tf, 'utf8')) : null, { pages }); if (haveSoffice && !pre) S.lo_opens = opensInLO(docx); results[e.id] = { scores: S, secs, pages, owner: true }; continue; }
+      if (e.owner) { const tf = e.file.replace(/\.pdf$/i, '.truth.json'); const D = await readDocx(fs.readFileSync(docx)); const pages = +(/Pages:\s+(\d+)/.exec(execSync(`pdfinfo "${e.file}" 2>/dev/null || true`).toString()) || [0, 1])[1] || 1; const S = await scoreOwner(D, fs.existsSync(tf) ? JSON.parse(fs.readFileSync(tf, 'utf8')) : null, { pages }); if (haveSoffice && !pre) S.lo_opens = await opensInLO(docx); results[e.id] = { scores: S, secs, pages, owner: true }; continue; }
       const D = await readDocx(fs.readFileSync(docx)); const meta = { ...e.meta, scanned: e.id.startsWith('scan-') };
       const S = scoreDocx(D, src, e.meta.features, meta);
       // (Measures of the flowing result: «Easy to edit» only.)
@@ -87,7 +87,7 @@ function tables(results, measures) {
       // (Both results: the space of each font the .docx carries against the word gaps the page shows in it.)
       if (geo && !meta.scanned) { const sp = await scoreSpaces(D, geo); S.space_adv = sp.space_adv; if (process.env.KR_CORPUS_SPACES) console.log('  spaces', e.id, mode, sp.detail.map((x) => `${x.k} ${x.adv.toFixed(3)}/${x.med.toFixed(3)}`).join(', ')); }
       const wr = layer && layer.length ? wordRecall(layer, D) : null; S.text_layer_recall = wr ? wr.recall : null;
-      if (haveSoffice && !pre) S.lo_opens = opensInLO(docx);
+      if (haveSoffice && !pre) S.lo_opens = await opensInLO(docx);
       // (soffice only: the long paragraph's pitch and the page count as LibreOffice lays the flowing result out;
       // «Exact look»: its page count only.)
       if (haveSoffice && !pre && flow0 && !meta.scanned && S.lo_opens) { const lp = docx.replace(/\.docx$/, '.pdf'); const f1 = fs.existsSync(lp) ? await pdfFlow(lp, src).catch(() => null) : null; if (f1) { const fl = scoreFlow(flow0, f1); if (mode === 'edit') Object.assign(S, fl); else S.pages = fl.pages; } FLOW[e.id + (mode === 'exact' ? ' (exact)' : '')] = { src: flow0, lo: f1 }; }

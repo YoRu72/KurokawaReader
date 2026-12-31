@@ -18,7 +18,7 @@
 // (KR_DIST=<dir> runs it against another build; KR_P2D_HASHES=1 prints the «Inside the file» hashes.)
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os'); const crypto = require('crypto');
 const { execFileSync, spawnSync } = require('child_process');
-const JSZip = require('jszip'); const { PDFDocument, PDFName, PDFString } = require('pdf-lib');
+const JSZip = require('jszip'); const { PDFDocument, PDFName, PDFString } = require('pdf-lib'); const { asked } = require('./pdf2docx/said.cjs');
 const DIST = path.resolve(process.env.KR_DIST || path.join(__dirname, '../dist')); const PORT = 5203;
 const CORPUS = path.join(__dirname, 'pdf2docx/corpus2/pdf');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.bcmap': 'application/octet-stream', '.pfb': 'application/octet-stream' };
@@ -30,8 +30,12 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p2d-fontsout-'));
 // obfuscation undone. (Two corpus PDFs; filled in from the HEAD build with KR_P2D_HASHES=1 KR_DIST=<head dist>.)
 const EMBED_HASHES = {
   // (P2b: the heading under the title's bottom border is set 6 pt higher — a border's space and width are inside its paragraph.)
-  'lo-docx-untagged': '42f908d0213dd0128140eb4b27975449baaf52c5',
-  'pdflatex': '8d4f532c5d78bfc23984fa18ea3bd541d610ae3f',
+  // (After 0.69.2, each difference read: the space after a note's number is kept; a rebuilt font has its own line gap — FreeSerif 100,
+  // as the font itself —, so a line typed as 240 is told as 240, not 250; the properties stand in the format's order.)
+  // (Then the page solved backwards: styles, margins and room between paragraphs as typed, fonts with their kerning. Judged on the
+  // pages LibreOffice lays out of it: lines that end where the PDF's end 9 → 52 of 54 and 13 → 51 of 53.)
+  'lo-docx-untagged': '2167e57c127dd4a0239ed9a55243cc5947b72e92',
+  'pdflatex': 'c3e3024cd2efb84efce34241d6d7c71f2e37df30',
 };
 
 // ---- A made-up PDF with a TrueType font named «Times New Roman» (a box for each glyph). ----
@@ -241,28 +245,31 @@ function partsHash(d) {
   for (const em of [...d.embedded].sort((a, b) => (a.family + a.face).localeCompare(b.family + b.face))) { h.update(`${em.family}/${em.face}\0`); h.update(em.bytes); }
   return h.digest('hex');
 }
+// A part's runs, each with the family, the weight and the slant Word finds for it: its own, or its paragraph's style's.
+function runsIn(d, part) {
+  const of = asked(d.str('word/styles.xml')), out = [], on = (m) => !!m && (m[1] === undefined || /^(1|true|on)$/.test(m[1]));
+  for (const p of d.str(part).matchAll(/<w:p[ >](?:(?!<w:p[ >])[\s\S])*?<\/w:p>/g)) for (const [r] of p[0].matchAll(/<w:r>[\s\S]*?<\/w:r>/g)) {
+    const text = unesc([...r.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((t) => t[1]).join('')); if (!text) continue;
+    const fam = unesc((of(p[0], /<w:rFonts [^>]*w:cs="([^"]*)"/, r) || of(p[0], /<w:rFonts [^>]*w:ascii="([^"]*)"/, r) || [])[1] || '');
+    out.push({ fam, text, bold: on(of(p[0], /<w:b(?:Cs)?(?: w:val="(\w+)")?\/>/, r)), italic: on(of(p[0], /<w:i(?:Cs)?(?: w:val="(\w+)")?\/>/, r)) });
+  }
+  return out;
+}
 // The families the runs name, and what each font's runs show (family|face → characters).
 function runsOf(d) {
   const named = new Set(); const shown = new Map();
   for (const n of d.parts.keys()) {
     if (!/^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(n)) continue;
-    const x = d.str(n);
-    for (const m of x.matchAll(/w:(?:ascii|hAnsi|cs|eastAsia)="([^"]*)"/g)) named.add(unesc(m[1]));
-    for (const r of x.matchAll(/<w:r>(?:<w:rPr>([\s\S]*?)<\/w:rPr>)?([\s\S]*?)<\/w:r>/g)) {
-      const pr = r[1] || ''; const fam = unesc((/w:cs="([^"]*)"/.exec(pr) || /w:ascii="([^"]*)"/.exec(pr) || [])[1] || ''); if (!fam) continue;
-      const text = unesc([...r[2].matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((t) => t[1]).join('')); if (!text) continue;
-      const bold = /<w:b(Cs)?\/>|<w:b(Cs)? w:val="(1|true)"\/>/.test(pr), italic = /<w:i(Cs)?\/>|<w:i(Cs)? w:val="(1|true)"\/>/.test(pr);
+    for (const m of d.str(n).matchAll(/w:(?:ascii|hAnsi|cs|eastAsia)="([^"]*)"/g)) named.add(unesc(m[1]));
+    for (const { fam, text, bold, italic } of runsIn(d, n)) {
+      if (!fam) continue; named.add(fam);
       const k = `${fam}|${bold ? 'Bold' : ''}${italic ? 'Italic' : ''}` || fam; const set = shown.get(k) ?? shown.set(k, new Set()).get(k); for (const ch of text) set.add(ch.codePointAt(0));
     }
   }
   return { named, shown };
 }
 // Each run of the body in order: [family, text].
-function runPairs(d) {
-  const out = []; const x = d.str('word/document.xml');
-  for (const r of x.matchAll(/<w:r>(?:<w:rPr>([\s\S]*?)<\/w:rPr>)?([\s\S]*?)<\/w:r>/g)) { const fam = unesc((/w:cs="([^"]*)"/.exec(r[1] || '') || /w:ascii="([^"]*)"/.exec(r[1] || '') || [])[1] || ''); const text = unesc([...r[2].matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((t) => t[1]).join('')); if (text.trim()) out.push([fam, text]); }
-  return out;
-}
+const runPairs = (d) => runsIn(d, 'word/document.xml').filter((r) => r.text.trim()).map((r) => [r.fam, r.text]);
 const STYLE = { Regular: 'Regular', Bold: 'Bold', Italic: 'Italic', BoldItalic: 'Bold Italic' };
 const SYSTEM = /^(Arial|Times New Roman|Courier New|Courier|Calibri|Cambria|Georgia|Verdana|Tahoma|Helvetica|Times|Symbol|Liberation (Serif|Sans|Mono)|DejaVu (Serif|Sans|Sans Mono)|Noto (Sans|Serif)( CJK [A-Z]{2})?( Mono)?)$/i;
 

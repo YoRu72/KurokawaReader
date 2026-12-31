@@ -26,8 +26,58 @@ export async function buildPdfWorker(outFile) {
 
   // 1) state + helpers, declared next to the text item being built
   src = replaceOnce(src, '    const textContentItem = {', `    let krAT = null; // the /ActualText span being collected
+    // Marked content open here: each entry the MCID and the artifact in force («T» a running head, «B» a foot, «A»
+    // any other), for each item to say which element of the structure tree it is (\`krMc\`) or that it is page
+    // furniture (\`krArt\`). Kept on the task: a form drawn by the page stands in the page's marked content, and its own
+    // MCIDs are of another numbering, so they are passed over.
+    const krForm = !!task.krMC, krMcBase = (task.krMC ||= []).length;
+    function krMcBegin(tag, props) {
+      const up = task.krMC.at(-1), d = props instanceof Dict ? props : null, id = krForm ? undefined : d?.get("MCID");
+      let art = up?.art;
+      if (tag instanceof Name && tag.name === "Artifact") {
+        const at = d?.get("Attached"), on = (n) => Array.isArray(at) && at.some((x) => x instanceof Name && x.name === n);
+        art = on("Top") ? "T" : on("Bottom") ? "B" : "A";
+      }
+      task.krMC.push({ mc: Number.isInteger(id) ? id : up?.mc, art });
+    }
+    function krOwn(it) {
+      const t = task.krMC.at(-1);
+      if (t?.mc !== undefined) it.krMc = t.mc;
+      if (t?.art) it.krArt = t.art;
+      return it;
+    }
     const krGlyphs = new WeakMap(); // item → glyphs in drawing order with their extents (until the batch is sent)
-    let krLastBaseY = null, krGlyphLow = false; // baseline of the last letter drawn; a low fatha stroke (kasra)
+    let krGlyphLow = false; // a low fatha stroke (kasra)
+    let krLast = null, krLate = null; // the last letter drawn (its height, y and extent); the marks drawn since that a later letter may claim
+    /** How high a place is, up the letters, however the text is turned. */
+    function krHigh(t) { return (t[0] * t[5] - t[1] * t[4]) / Math.hypot(t[0], t[1]) * Math.sign(t[0] * t[3] - t[1] * t[2]); }
+    const krLow = (s) => s.replace(/\u064e/g, "\u0650").replace(/\u064b/g, "\u064d"), krUp = (s) => s.replace(/\u0650/g, "\u064e").replace(/\u064d/g, "\u064b");
+    /** Whether a mark can be of the line at height \`line\`: set on it, or raised over it as fonts raise theirs; or a stroke set so low that its ink is under the
+     *  letters, as an old font has its kasra. */
+    function krCan(m, line) { const off = (m.high - line) / m.em, ink = m.at === null ? 1 : (m.at - line) / m.em; return off < 1.2 && (off > -0.6 || (ink > -0.6 && ink < 0.1)); }
+    /** Those of the marks drawn since the last letter that are the next one's (at \`t\`, \`w\` wide), which stands on a line of its own: they can be of that line,
+     *  and one of them not of the last one's; or, where the lines are close, one stands over the next letter, right on its line or not over the last; or past the
+     *  end of the last one's line. */
+    function krTheirs(marks, t, w) {
+      const next = krHigh(t); if (krLast && Math.abs(next - krLast.high) <= marks[0].em / 2) return [];
+      const over = (m, a, b) => m.x > a - m.em * 0.15 && m.x < b + m.em * 0.15, here = marks.filter((m) => krCan(m, next));
+      return here.some((m) => !krLast || !krCan(m, krLast.high) || (over(m, t[4], t[4] + w) ? Math.abs(m.high - next) < m.em * 0.1 || !over(m, krLast.l, krLast.r) : !over(m, krLast.from, krLast.to))) ? here : [];
+    }
+    /** A mark held by itself whose letter's line is known (its height and its y): a stroke with its ink under it is a kasra, and one set so low stands on the line all the same. */
+    function krSettle({ held, at, high, em, y }, line, t) {
+      if (at === null) return; held.mark = held.item.str = at < line ? krLow(held.mark) : krUp(held.mark);
+      held.y = t[1] === 0 && high < line - em / 2 ? t[5] : y; held.item.transform = [...held.item.transform.slice(0, 5), held.y];
+    }
+    /** A mark's height and place, and, for a fatha stroke, how high its ink stands (without it, as if a little over its origin). \`hold\`: held by itself, too. */
+    function krMarkAt(font, glyph, t, hold) {
+      const em = Math.hypot(t[2], t[3]), high = krHigh(t), ik = font?.vertical ? null : krInkX(font, glyph);
+      return { high, em, y: t[5], x: t[4] + (ik ? (ik[0] + ik[1]) / 2 * Math.hypot(t[0], t[1]) * textState.textHScale : 0), at: /^[\u064b\u064e]/.test(glyph.unicode) ? high + ((font?.vertical ? null : krInkMidY(font, glyph)) ?? 0.15) * em : null, held: hold ? krHeld(font, glyph, t) : undefined };
+    }
+    /** A mark held until its letters are in. Where it shows: its origin plus the centre of its outline (when the font tells). */
+    function krHeld(font, glyph, t0) {
+      const em = Math.hypot(t0[0], t0[1]), ik = krInkX(font, glyph), cx = ik ? t0[4] + ((ik[0] + ik[1]) / 2) * em * textState.textHScale : null, iy = krInkMidY(font, glyph);
+      return { mark: glyph.unicode, x: cx ?? t0[4], inked: cx !== null, y: t0[5], inkY: iy === null ? null : t0[5] + iy * Math.hypot(t0[2], t0[3]), age: 0, ...(font.krNeedsUse ? { code: glyph.originalCharCode, ox: t0[4], em } : {}), item: krOwn({ str: glyph.unicode, dir: "rtl", width: 0, height: Math.hypot(t0[2], t0[3]), transform: t0, fontName: textState.loadedName, hasEOL: false, color: textState.krFill || null, hidden: (textState.krTr === 3 || textState.krTr === 7 || textState.krCa === 0) || undefined, krMark: true }) };
+    }
     let krPending = []; // harakat drawn apart from their run, waiting for its letters
     let krAfterSpace = false; // the last glyph was a drawn space (a mark right after it belongs to no run yet)
     /** Place the pending marks on the letters now in this batch; at the end (or once stale) report the rest as pieces. */
@@ -40,6 +90,40 @@ export async function buildPdfWorker(outFile) {
       }
       krPending = keep;
     }
+    /** The letter of a ligature a mark belongs to, from the one its place gives: an alef that ends one («كا») carries no
+     *  fatha, sukun or shadda — the letter before it does. */
+    function krLigLetter(letters, k, mark) { return k > 0 && letters[k] === "\u0627" && /[\u064e\u0651\u0652]/.test(mark) ? k - 1 : k; }
+    /** What the glyphs of an item stand for, with the brackets as its text names them: a right-to-left item's are mirrored
+     *  there, and a word in brackets («(كَانَ)») would not be known for its own glyphs — its harakat were not placed. */
+    function krMirrored(it, visual) {
+      if (it.dir !== "rtl" || !/[()[\\]{}<>«»]/.test(it.str)) return visual;
+      const m = { "(": ")", ")": "(", "[": "]", "]": "[", "{": "}", "}": "{", "<": ">", ">": "<", "«": "»", "»": "«" };
+      const rev = (v) => [...v.join("")].reverse().join("");
+      if (it.str === rev(visual)) return visual;
+      const swap = visual.map((u) => u.replace(/[()[\\]{}<>«»]/g, (c) => m[c]));
+      return it.str === rev(swap) ? swap : visual;
+    }
+    const krVowel = /[\u064b-\u0650\u0652]/;
+    /** The letter beside glyph \`e\` one of its two harakat, whose ink is centred at x and x2, belongs to: the one at the
+     *  glyph's edge, when the letter there has none (\`first\`: it is the one at x). */
+    function krNeighbour(it, g, e, x, x2) {
+      const w = e[2] - e[1], hi = Math.max(x, x2), lo = Math.min(x, x2), tries = [[e[2] - hi, hi, 1], [lo - e[1], lo, 0]].sort((a, b) => a[0] - b[0]);
+      for (const [d, c, right] of tries) {
+        if (d > w * 0.4) continue;
+        const edge = right ? e[2] : e[1];
+        for (const o of [it, ...textContent.items.slice().reverse()]) {
+          const og = krGlyphs.get(o);
+          if (!og || o.dir !== "rtl" || Math.abs(o.transform[5] - it.transform[5]) > 1) continue;
+          const n = og.gx.find((q) => q !== e && Math.abs((right ? q[1] : q[2]) - edge) < w * 0.12 && q[2] - q[1] > 0.5);
+          if (!n) continue;
+          const u = og.visual[n[0]] || "";
+          if (/[\u0620-\u064a]/.test(u) && !krVowel.test(u) && u !== "\u0627" && o.str === [...og.visual.join("")].reverse().join("")) return { it: o, g: og, e: n, first: c === x };
+        }
+      }
+      return null;
+    }
+    /** Put a haraka after all a glyph of an item stands for. */
+    function krPutMark(it, g, e, mark, x) { g.visual[e[0]] = mark + g.visual[e[0]]; e[4] = x; it.str = [...g.visual.join("")].reverse().join(""); }
     /** Put a haraka drawn at x right after the glyph under it, in an item of this batch; false when no item fits. */
     function krAttachMark(mark, x, y, m) {
       // The run whose line the mark belongs to: marks sit just above their baseline (kasra just below),
@@ -77,13 +161,27 @@ export async function buildPdfWorker(outFile) {
       let at = ls + glyphLen;
       if (letters.length > 1) {
         const f = Math.min(0.999, Math.max(0, (hit[2] - x) / Math.max(0.01, hit[2] - hit[1])));
-        at = letters[Math.floor(f * letters.length)] + 1;
+        at = letters[krLigLetter(letters.map((k) => chars[k]), Math.floor(f * letters.length), mark)] + 1;
       }
       while (at < chars.length && krMark.test(chars[at])) at++;
       let b = at - 1; while (b >= 0 && krMark.test(chars[b])) b--;
       // (A letter never carries one haraka twice: the map may already name the mark this glyph draws — Word's
-      // map of a ligature with a haraka between its letters does — and then the drawn mark is that one.)
-      const twice = chars.slice(b + 1, at).includes(mark);
+      // map of a ligature with a haraka between its letters does — and then the drawn mark is that one. Two alike
+      // drawn apart over one letter — «ُنُس» — are two: the one at its edge is its neighbour's.)
+      const twice = chars.slice(b + 1, at).includes(mark), two = twice && hit[4] !== undefined && Math.abs(hit[4] - x) > (it.height || 10) * 0.1;
+      // (A letter that has its haraka already: of the two, the one at the letter's edge is its neighbour's.)
+      if ((!twice || two) && letters.length === 1 && krVowel.test(mark) && hit[4] !== undefined && krVowel.test(g.visual[hit[0]])) {
+        const other = krNeighbour(it, g, hit, x, hit[4]);
+        if (other) {
+          const old = [...g.visual[hit[0]]].filter((ch) => krVowel.test(ch)).join("");
+          krPutMark(other.it, other.g, other.e, other.first ? mark : old, other.first ? x : hit[4]);
+          if (other.first) return true;
+          g.visual[hit[0]] = g.visual[hit[0]].replace(old, ""); it.str = [...g.visual.join("")].reverse().join("");
+          krPutMark(it, g, hit, mark, x);
+          return true;
+        }
+      }
+      if (krVowel.test(mark)) hit[4] = x;
       if (!twice) {
         chars.splice(at, 0, mark);
         it.str = chars.join("");
@@ -135,7 +233,7 @@ export async function buildPdfWorker(outFile) {
       const visual = g.visual, chars = [...it.str];
       if (it.str !== [...visual.join("")].reverse().join("")) return;
       const isMarks = (u) => !!u && /^[ؐ-ًؚ-ٰٟۖ-ۭ]+$/.test(u);
-      const ents = g.gx.map((e) => ({ s: visual[e[0]] || "", a: e[1], b: e[2], ink: e[3] || null }));
+      const ents = g.gx.map((e) => ({ s: visual[e[0]] || "", a: e[1], b: e[2], ink: e[3] || null, e }));
       const bases = ents.filter((e) => e.s && !isMarks(e.s));
       const marks = ents.filter((e) => isMarks(e.s));
       if (!marks.length || !bases.length) return;
@@ -159,6 +257,31 @@ export async function buildPdfWorker(outFile) {
           if (n > 1) moved = true; // (a ligature: the ink picks the letter within it)
         }
       }
+      // The letter each mark stands over, counted right to left through the item (a ligature's letters share its width).
+      const slots = [];
+      for (let i = bases.length - 1; i >= 0; i--) {
+        const q = bases[i], own = [...q.s].reverse(), at = []; own.forEach((ch, k) => { if (!isMarks(ch)) at.push(k); });
+        const w = (q.b - q.a) / Math.max(1, at.length);
+        at.forEach((k, n) => slots.push({ q, at: k, ch: own[k], r: q.b - n * w, w }));
+      }
+      for (const m of marks) {
+        if (!m.host || m.c === undefined) { m.slot = null; continue; }
+        const own = slots.filter((x) => x.q === m.host);
+        const f = Math.min(0.999, Math.max(0, (m.host.b - m.c) / Math.max(0.01, m.host.b - m.host.a)));
+        m.slot = own.length ? own[krLigLetter(own.map((x) => x.ch), Math.floor(f * own.length), m.s)] : null;
+      }
+      // A letter carries one haraka (a shadda beside it): of two whose ink stands over one letter, the one at its edge is
+      // its neighbour's — a narrow letter («إنْسَان»: the sukun of the نـ reaches over the سـ).
+      const vowel = (m) => /[\u064b-\u0650\u0652]/.test(m.s), takes = (x, m) => /[\u0620-\u064a]/.test(x.ch) && !marks.some((o) => o.slot === x && vowel(o)) && !(x.ch === "\u0627" && /[\u064e\u0652]/.test(m.s));
+      slots.forEach((x, i) => {
+        const two = marks.filter((m) => m.slot === x && vowel(m)).sort((a, b) => b.c - a.c);
+        if (two.length !== 2) return;
+        const [mr, ml] = two, dr = x.r - mr.c, dl = ml.c - (x.r - x.w), prev = slots[i - 1], next = slots[i + 1];
+        const toPrev = prev ? takes(prev, mr) && dr < x.w * 0.4 : dr < x.w * 0.12, toNext = !!next && takes(next, ml) && dl < x.w * 0.4;
+        if (toPrev && (!toNext || dr <= dl)) { mr.slot = prev || null; mr.host = prev ? prev.q : null; moved = true; }
+        else if (toNext) { ml.slot = next; ml.host = next.q; moved = true; }
+      });
+      for (const m of marks) if (m.slot && vowel(m)) m.host.e[4] = m.c;
       const lead = marks.filter((m) => !m.host);
       // (A leading mark with ink over no letter here is the previous letter's; one without ink is judged by
       // its origin, as before: past the far edge of the item's one letter.)
@@ -179,9 +302,8 @@ export async function buildPdfWorker(outFile) {
         for (const m of marks) {
           if (m.host !== q) continue;
           let at = own.length - 1;
-          if (letters.length > 1 && m.c !== undefined) {
-            const f = Math.min(0.999, Math.max(0, (q.b - m.c) / Math.max(0.01, q.b - q.a)));
-            at = letters[Math.floor(f * letters.length)];
+          if (letters.length > 1 && m.slot) {
+            at = m.slot.at;
             while (at + 1 < own.length && isMarks(own[at + 1])) at++;
           }
           ins[at].push(rev(m.s));
@@ -194,7 +316,7 @@ export async function buildPdfWorker(outFile) {
       it.str = str;
       for (let i = 0; i < bases.length; i++) {
         const q = bases[i];
-        newGx.push([newVis.length, q.a, q.b]); newVis.push(rev(out[lead.length + bases.length - 1 - i]));
+        newGx.push([newVis.length, q.a, q.b, null, q.e[4]]); newVis.push(rev(out[lead.length + bases.length - 1 - i]));
       }
       for (let i = lead.length - 1; i >= 0; i--) { newGx.push([newVis.length, lead[i].a, lead[i].b, lead[i].ink]); newVis.push(lead[i].s); }
       g.visual = newVis; g.gx = newGx;
@@ -239,7 +361,7 @@ export async function buildPdfWorker(outFile) {
       resetLastChars();
       const str = at.str.replace(/[\\u0000-\\u001f]/g, "");
       if (!str) return true;
-      textContent.items.push({
+      textContent.items.push(krOwn({
         str,
         dir: /[\\u0590-\\u08ff\\ufb1d-\\ufdff\\ufe70-\\ufeff]/.test(str) ? "rtl" : "ltr",
         width: Math.max(0, at.maxX - at.minX),
@@ -256,7 +378,7 @@ export async function buildPdfWorker(outFile) {
         // glyphs the text cannot be shared out, and their own text (often made up) is not trusted ("\uffff").
         krCodes: at.codes ? krSpanCodes(at.codes, str) : undefined,
         krSpan: at.codes ? 1 : undefined
-      });
+      }));
       return true;
     }
     const textContentItem = {`, 'textContentItem');
@@ -278,14 +400,14 @@ export async function buildPdfWorker(outFile) {
           const s = Math.hypot(t0[0], t0[1]);
           const tr = [...t0]; tr[4] = t0[4] + ink[0] * s;
           const u = /[\ufdf0-\ufdfd]/.test(glyph.unicode) ? glyph.unicode.normalize("NFKC") : glyph.unicode;
-          textContent.items.push({ str: u, dir: /[\u0600-\u06ff]/.test(u) ? "rtl" : "ltr", width: Math.max(0.01, (ink[1] - ink[0]) * s), height: Math.hypot(t0[2], t0[3]), transform: tr, fontName: textState.loadedName, hasEOL: false, color: textState.krFill || null, hidden: (textState.krTr === 3 || textState.krTr === 7 || textState.krCa === 0) || undefined, ...(font.krNeedsUse ? { krCodes: [originalCharCode, u, t0[4], t0[5], Math.hypot(t0[2], t0[3]), glyph.width * textState.fontMatrix[0]] } : {}) });
+          textContent.items.push(krOwn({ str: u, dir: /[\u0600-\u06ff]/.test(u) ? "rtl" : "ltr", width: Math.max(0.01, (ink[1] - ink[0]) * s), height: Math.hypot(t0[2], t0[3]), transform: tr, fontName: textState.loadedName, hasEOL: false, color: textState.krFill || null, hidden: (textState.krTr === 3 || textState.krTr === 7 || textState.krCa === 0) || undefined, ...(font.krNeedsUse ? { krCodes: [originalCharCode, u, t0[4], t0[5], Math.hypot(t0[2], t0[3]), glyph.width * textState.fontMatrix[0]] } : {}) }));
           resetLastChars();
-          textState.translateTextMatrix((glyph.width * textState.fontMatrix[0] * textState.fontSize + baseCharSpacing) * textState.textHScale, 0);
+          textState.translateTextMatrix((glyph.width * textState.fontMatrix[0] * textState.fontSize + baseCharSpacing + (i + 1 === ii ? extraSpacing : 0)) * textState.textHScale, 0);
           continue;
         }
         // A glyph that stands for no text (a legacy font's kashida piece): not part of any item.
         if (glyph.unicode === "\u200b" && !font.vertical) {
-          textState.translateTextMatrix((glyph.width * textState.fontMatrix[0] * textState.fontSize + baseCharSpacing) * textState.textHScale, 0);
+          textState.translateTextMatrix((glyph.width * textState.fontMatrix[0] * textState.fontSize + baseCharSpacing + (i + 1 === ii ? extraSpacing : 0)) * textState.textHScale, 0);
           continue;
         }
         if (krAT && !font.vertical) {
@@ -321,30 +443,40 @@ export async function buildPdfWorker(outFile) {
           flushTextContentItem();
           resetLastChars();
           krAfterSpace = !krPageAT;
-          textContent.items.push({ str: "\u2009", dir: "ltr", width: Math.max(0.01, t1[4] - t0[4]), height: Math.hypot(t0[2], t0[3]), transform: t0, fontName: textState.loadedName, hasEOL: false });
+          textContent.items.push(krOwn({ str: "\u2009", dir: "ltr", width: Math.max(0.01, t1[4] - t0[4]), height: Math.hypot(t0[2], t0[3]), transform: t0, fontName: textState.loadedName, hasEOL: false }));
           continue;
         }
         // A haraka drawn away from the run it would join (Word draws marks after the text, jumping back to their
         // letter): report it as its own piece at its place, so readers can put it back on that letter.
         // (Also one drawn with no run under way — right after a space the page draws: it is no run's first letter.)
-        if (!font.vertical && krMark.test(glyph.unicode || "") && ((krAfterSpace && !textContentItem.initialized) || (textContentItem.initialized && textContentItem.krMinX !== undefined))) {
+        // (Not one of a word hidden over a scan and drawn from the right: it stands in the word, in its order.)
+        if (!font.vertical && krMark.test(glyph.unicode || "") && !(textState.krTr === 3 && getCurrentTextTransform()[0] < 0) && ((krAfterSpace && !textContentItem.initialized) || (textContentItem.initialized && textContentItem.krMinX !== undefined))) {
           const mtr = getCurrentTextTransform();
           const mx = mtr[4];
           const em = Math.hypot(mtr[0], mtr[1]);
           const tol = em * 0.15;
-          if (!textContentItem.initialized || mx < textContentItem.krMinX - tol || mx > textContentItem.krMaxX + tol) {
+          // (Or one on another line than the run's, though within its width: a line drawn from its left begins with the mark over its last letter.)
+          if (!textContentItem.initialized || mx < textContentItem.krMinX - tol || mx > textContentItem.krMaxX + tol || (textContentItem.krBase != null && !krCan(krMarkAt(font, glyph, mtr), krLast.high))) {
             // (A mark drawn right after one held so is no run's either: Word draws a word's harakat one after
             // another, each moved over its letter — the second must not start a run of marks of its own.)
             krAfterSpace = !krPageAT;
             flushTextContentItem();
-            const t0 = getCurrentTextTransform();
-            // Where the mark shows: its origin plus the centre of its outline (when the font tells).
-            const ik = krInkX(font, glyph);
-            const cx = ik ? mx + ((ik[0] + ik[1]) / 2) * em * textState.textHScale : null;
             // Word draws a line's harakat before its letters: hold the mark until the letters are in.
-            const iy = krInkMidY(font, glyph);
-            krPending.push({ mark: glyph.unicode, x: cx ?? mx, inked: cx !== null, y: t0[5], inkY: iy === null ? null : t0[5] + iy * Math.hypot(t0[2], t0[3]), age: 0, ...(font.krNeedsUse ? { code: glyph.originalCharCode, ox: mx, em } : {}), item: { str: glyph.unicode, dir: "rtl", width: 0, height: Math.hypot(t0[2], t0[3]), transform: t0, fontName: textState.loadedName, hasEOL: false, color: textState.krFill || null, hidden: (textState.krTr === 3 || textState.krTr === 7 || textState.krCa === 0) || undefined, krMark: true } });
+            const m = krMarkAt(font, glyph, mtr, true); krPending.push(m.held);
+            if (krLast && krCan(m, krLast.high)) krSettle(m, krLast.high, krLast.t);
+            (krLate ||= []).push(m);
+            // (The move after it counts all the same — back to where its letter is drawn from —, or the letter stands beside its place.)
+            textState.translateTextMatrix((glyph.width * scale + baseCharSpacing + (i + 1 === ii ? extraSpacing : 0)) * textState.textHScale, 0);
             continue;
+          }
+        }
+        // (One that lies close under the line before and joined its piece: the letter drawn next takes it along.)
+        if (textContentItem.krTail && !krMark.test(glyph.unicode || "")) {
+          const tail = textContentItem.krTail, t = getCurrentTextTransform(), first = krTheirs(tail, t, Math.abs(glyph.width * textState.fontMatrix[0] * Math.hypot(t[0], t[1]) * textState.textHScale))[0]; textContentItem.krTail = null;
+          if (textContentItem.initialized && first) {
+            const n = first.i, marks = tail.slice(tail.indexOf(first));
+            textContentItem.str.length = n; textContentItem.krGX = textContentItem.krGX.filter((g) => g[0] < n); if (textContentItem.krCodes) textContentItem.krCodes.length = Math.max(0, textContentItem.krCodes.length - 6 * marks.length);
+            for (const m of marks) { krSettle(m, krHigh(t), t); krPending.push(m.held); }
           }
         }
         krAfterSpace = false;
@@ -392,24 +524,42 @@ export async function buildPdfWorker(outFile) {
           if (krMark.test(glyph.unicode || "") && !textState.font?.vertical) { const ik = krInkX(textState.font, glyph); if (ik) { const sc = Math.hypot(gtr[0], gtr[1]) * textState.textHScale; krInk = [gx + ik[0] * sc, gx + ik[1] * sc]; } }
           (textChunk.krGX ||= []).push([textChunk.str.length, Math.min(gx, gx + gw), Math.max(gx, gx + gw), krInk]);
           // The glyph's code and text, for rebuilding a subset font that has no Unicode map.
-          // A fatha stroke drawn well below the last letter's baseline is a kasra (legacy fonts have one stroke for both).
-          krGlyphLow = false;
-          if (/^[\u064b\u064e]/.test(glyph.unicode || "")) { const iy = textState.font?.vertical ? null : krInkMidY(textState.font, glyph); krGlyphLow = krLastBaseY !== null && (iy !== null ? gtr[5] + iy * Math.hypot(gtr[2], gtr[3]) < krLastBaseY : gtr[5] < krLastBaseY - Math.hypot(gtr[2], gtr[3]) * 0.15); }
-          else if (glyph.width > 0 && !krMark.test(glyph.unicode || "")) krLastBaseY = gtr[5];
+          // A fatha stroke drawn well below its letter's baseline is a kasra (legacy fonts have one stroke for both): the letter is the last one
+          // drawn, or, where the stroke stands on the next one's line, that.
+          krGlyphLow = false; const high = krHigh(gtr);
+          if (krMark.test(glyph.unicode || "")) {
+            const own = textChunk.krBase != null, near = !own || textState.font?.vertical || Math.abs(high - krLast.high) <= Math.hypot(gtr[2], gtr[3]) * 0.5, m = krMarkAt(textState.font, glyph, gtr, !near); m.i = textChunk.str.length;
+            if (m.at !== null) { krGlyphLow = krLast !== null && m.at < krLast.high; if (!own) (krLate ||= []).push(m); }
+            if (near) textChunk.krTail = null; else (textChunk.krTail ||= []).push(m);
+          } else if (glyph.width > 0) {
+            if (krLate) for (const m of krTheirs(krLate, gtr, gw)) {
+              if (m.held) { krSettle(m, high, gtr); continue; }
+              const all = m.all || textChunk.str, was = all.join(""); if (!all[m.i]) continue;
+              all[m.i] = m.at < high ? krLow(all[m.i]) : krUp(all[m.i]); if (m.item && m.item.str === was) m.item.str = all.join("");
+            }
+            krLate = null; textChunk.krBase = high; const l = Math.min(gx, gx + gw), r = Math.max(gx, gx + gw), on = krLast && Math.abs(high - krLast.high) <= Math.hypot(gtr[2], gtr[3]) / 2;
+            krLast = { high, t: gtr, l, r, from: on ? Math.min(l, krLast.from) : l, to: on ? Math.max(r, krLast.to) : r };
+          }
           // (A glyph whose text the map gives short of a letter — see krWordLigatures — is not learnt by its text.)
           if (textState.font?.krNeedsUse) (textChunk.krCodes ||= []).push(glyph.originalCharCode, textState.font.krPartial?.has(glyph.originalCharCode) ? "\uffff" : glyph.unicode || "", gx, gtr[5], Math.hypot(gtr[2], gtr[3]), glyph.width * textState.fontMatrix[0]);
         }
         if (category.isZeroWidthDiacritic) {
+          // (A mark the file gives a width of its own moves what comes after it on by so much, as any glyph does — the file
+          // moves back over it by itself —: read as none, each such mark set the words after it that much too near.)
+          if (scaledDim && !font.vertical) textState.translateTextMatrix(scaledDim * textState.textHScale, 0);
           scaledDim = 0;
         }`, 'glyph extent');
   src = replaceOnce(src, `      textContent.items.push(runBidiTransform(textContentItem));
-      textContentItem.initialized = false;`, `      const krItem = runBidiTransform(textContentItem);
+      textContentItem.initialized = false;`, `      const krItem = krOwn(runBidiTransform(textContentItem));
       textContent.items.push(krItem);
-      if (textContentItem.krGX) krGlyphs.set(krItem, { visual: textContentItem.str.slice(), gx: textContentItem.krGX });
+      if (krItem.transform !== textContentItem.transform) textContentItem.krGX = null;
+      if (textContentItem.krGX) krGlyphs.set(krItem, { visual: krMirrored(krItem, textContentItem.str.slice()), gx: textContentItem.krGX });
       if (textContentItem.krGX && krItem.dir === "rtl") krPlaceMarks(krItem, krGlyphs.get(krItem));
       textContentItem.initialized = false;
       textContentItem.krMinX = textContentItem.krMaxX = undefined;
       textContentItem.krGX = null;
+      if (krLate) { let all; for (const m of krLate) if (!m.all && !m.held) { m.item = krItem; m.all = all ||= textContentItem.str.slice(); } }
+      textContentItem.krBase = textContentItem.krTail = null;
       textContentItem.krCodes = null;`, 'extent reset');
 
   // 2a) every text item says its fill colour and whether it is drawn bold by stroking (render mode 2)
@@ -421,10 +571,17 @@ export async function buildPdfWorker(outFile) {
       textContentItem.krStrokeEm = krStrokeEm();
       textContentItem.krRepaired = !!textState.font?.krToUnicodeRepaired;
       textContentItem.initialized = true;`, 'item init');
+  // An item is left to right for few right-to-left characters only when it holds a letter of another script: a short word
+  // of Arabic with its harakat, a bracket and a stop («نْ)،») is mostly signs, and was read backwards.
+  src = replaceOnce(src, `    if (numBidi / strLength < 0.3 && strLength > 4) {`, `    if (numBidi / strLength < 0.3 && strLength > 4 && /[^\\P{L}\\u0590-\\u08ff\\ufb1d-\\ufdff\\ufe70-\\ufeff]/u.test(str)) {`, 'bidi direction');
   src = replaceOnce(src, `      const bidiResult = bidi(text, -1, textChunk.vertical);
       return {
         str: bidiResult.str,`, `      const bidiResult = bidi(text, -1, textChunk.vertical);
       let krStr = bidiResult.str;
+      // Words hidden over a scan, drawn from the right by a mirrored matrix, as text recognition writes right-to-left ones: their string is in
+      // reading order already, and they stand where a word drawn from the left would.
+      const krM = textChunk.transform, krBack = textChunk.krHidden && !textChunk.vertical && krM[0] < 0 && krM[3] > 0 && Math.abs(krM[1]) < -krM[0] * 0.2;
+      if (krBack) krStr = text;
       // Glyphs from a rebuilt map are the drawn (mirrored) brackets; in right-to-left text turn them back.
       if (textChunk.krRepaired && bidiResult.dir === "rtl") krStr = krStr.replace(/[()[\\]{}«»]/g, (c) => ({ "(": ")", ")": "(", "[": "]", "]": "[", "{": "}", "}": "{", "«": "»", "»": "«" })[c]);
       // A haraka drawn on its own is joined to its letter again (no space before it, not after punctuation).
@@ -442,10 +599,13 @@ export async function buildPdfWorker(outFile) {
         fakeBold: textChunk.krBold,
         hidden: textChunk.krHidden || undefined,
         strokeEm: textChunk.krStrokeEm,
-        krCodes: textChunk.krCodes || undefined,
+        krCodes: krBack ? undefined : textChunk.krCodes || undefined,
         krTints: undefined
       };
     }`, 'bidi item');
+  src = replaceOnce(src, `        height: Math.abs(textChunk.totalHeight),
+        transform: textChunk.transform,`, `        height: Math.abs(textChunk.totalHeight),
+        transform: krBack ? [-krM[0], -krM[1], krM[2], krM[3], krM[4] + Math.abs(textChunk.totalWidth) * krM[0] / Math.hypot(krM[0], krM[1]), krM[5] + Math.abs(textChunk.totalWidth) * krM[1] / Math.hypot(krM[0], krM[1])] : textChunk.transform,`, 'mirrored item');
 
   // 2b) One glyph that stands for several Arabic letters (a ligature such as "في", or a letter with
   // its mark) carries them in reading order; the whole run is later reversed from drawing order
@@ -458,7 +618,7 @@ export async function buildPdfWorker(outFile) {
           let krU = /[\\ufb50-\\ufdff\\ufe70-\\ufefc]/.test(glyphUnicode) ? glyphUnicode.normalize("NFKC") : glyphUnicode;
           // A glyph as wide as a space that the map calls a lone mark (a space named a damma glues the words): a space.
           if (/^[\\u064b-\\u065f\\u0670]$/.test(krU) && glyph.width >= 150 && !glyph.isSpace && textState.font.krRawAll && krGlyphCentre(textState.font, glyph.originalCharCode) === null) krU = " ";
-          if (krGlyphLow) krU = krU.replace(/\\u064e/g, "\\u0650").replace(/\\u064b/g, "\\u064d");
+          if (krGlyphLow) krU = krLow(krU);
           textChunk.str.push(krU.length > 1 && /^[\\u0600-\\u06ff\\u0750-\\u077f\\ufb50-\\ufdff\\ufe70-\\ufeff ]+$/.test(krU) && /[\\u0600-\\u06ff]/.test(krU) ? [...krU].reverse().join("") : krU);
         }`, 'glyph push');
 
@@ -497,6 +657,7 @@ export async function buildPdfWorker(outFile) {
           case OPS.beginMarkedContent:
             flushTextContentItem();
             if (krAT) krAT.depth++;
+            krMcBegin(args[0], null);
             if (includeMarkedContent) {
               markedContentData.level++;`, 'BMC');
   // A graphics state whose fill is fully transparent hides the text drawn under it (words laid invisibly over
@@ -526,6 +687,7 @@ export async function buildPdfWorker(outFile) {
               const mcid`, `          case OPS.beginMarkedContentProps:
             flushTextContentItem();
             krAtBegin(args[1]);
+            krMcBegin(args[0], args[1]);
             if (includeMarkedContent) {
               markedContentData.level++;
               const mcid`, 'BDC');
@@ -535,6 +697,7 @@ export async function buildPdfWorker(outFile) {
               if (markedContentData.level === 0) {`, `          case OPS.endMarkedContent:
             flushTextContentItem();
             krAtEnd();
+            if (task.krMC.length > krMcBase) task.krMC.pop();
             if (includeMarkedContent) {
               if (markedContentData.level === 0) {`, 'EMC');
 
@@ -588,6 +751,11 @@ export async function buildPdfWorker(outFile) {
         if (this.krNeedsUse && properties.toUnicode) properties.toUnicode.forEach((code, u) => { if ((u === 0x20 || u === " ") && this.krSpaceCode === undefined) this.krSpaceCode = +code; });
       } catch { this.krNeedsUse = false; }
     }`, 'font raw keep');
+  // How tall the PDF says the font's lines are: its own tables may tell it wrong, or not at all (see toldLines).
+  src = replaceOnce(src, `    this.lineHeight = this.ascent - this.descent;
+    this.fontMatrix = properties.fontMatrix;`, `    this.lineHeight = this.ascent - this.descent;
+    if (this.fontExtraProperties) this.krLine = [this.ascent, this.descent];
+    this.fontMatrix = properties.fontMatrix;`, 'font line');
   // Which font of the file a loaded font is, the same in every copy of the document that loads it: the PDF
   // converter reads pages in several workers at once, each with its own copy, whose fonts are named in the order
   // each copy met them; this tells them apart and together (one font for one descriptor and its encoding, as
@@ -599,7 +767,7 @@ export async function buildPdfWorker(outFile) {
     this.translateFont(preEvaluatedFont).then(async translatedFont => {
       if (translatedFont && krId) translatedFont.krId = krId;
 `, 'font id');
-  src = replaceOnce(src, `const EXPORT_DATA_EXTRA_PROPERTIES = ["cMap",`, `const EXPORT_DATA_EXTRA_PROPERTIES = ["krRaw", "krToUnicodeRepaired", "krNoToUnicode", "krSpaceCode", "krLegacy", "krId", "cMap",`, 'export extra');
+  src = replaceOnce(src, `const EXPORT_DATA_EXTRA_PROPERTIES = ["cMap",`, `const EXPORT_DATA_EXTRA_PROPERTIES = ["krRaw", "krLine", "krToUnicodeRepaired", "krNoToUnicode", "krSpaceCode", "krLegacy", "krId", "cMap",`, 'export extra');
 
   // N) A composite TrueType font whose /ToUnicode leaves glyphs out — the harakat of many Arabic books (KFGQPC's fonts
   // among them): the marks are drawn but have no text, so copying, searching and PDF → Word lose them. The font's own
@@ -671,6 +839,55 @@ export async function buildPdfWorker(outFile) {
         preferAnimation: false
       });
       return (await decoder.decode()).image;`, 'jpeg as an ImageBitmap');
+
+  // 5b) A tagged page's structure tree (getStructTree) says which element of the file each node is — a paragraph or
+  // a footnote cut by a page break is one element on both pages — and its role as the file has it ("Footnote",
+  // which the role map turns to "Note"); and whether an Office program wrote it, by the names its role map always
+  // has. PDF → DOCX reads the page's paragraphs, notes, headings, lists and tables from it (src/pdftags.ts).
+  src = replaceOnce(src, `      const obj = Object.create(null);
+      obj.role = node.role;
+      obj.children = [];`, `      const obj = Object.create(null);
+      obj.role = node.role;
+      obj.krId = node.dict.objId || undefined;
+      const krS = node.dict.get("S");
+      if (krS instanceof Name && krS.name !== obj.role) obj.krS = krS.name;
+      obj.children = [];`, 'struct node id');
+  src = replaceOnce(src, `    root.children = [];
+    root.role = "Root";`, `    root.children = [];
+    root.role = "Root";
+    root.krOffice = ["InlineShape", "Textbox", "Workbook", "Slide"].every((k) => this.root?.roleMap?.has(k)) || undefined;`, 'struct root office');
+  // A page's tree is the page's: pdf.js walks a table or a list down through all its rows and items, on whatever page they
+  // are, so a table of 400 pages was built and sent 400 times over. What of it the page has is reached from below; and of a
+  // long element that only holds others, the ones not over anything of this page are passed by unread. (A row's cells, the
+  // empty ones too, and an item's parts are walked as ever; and a kid of a paragraph may be a reference to its text, which
+  // no parent of the page's names.)
+  src = replaceOnce(src, `      case "L":
+      case "LBody":
+      case "LI":
+      case "Table":
+      case "THead":
+      case "TBody":
+      case "TFoot":
+      case "TR":`, `      case "LBody":
+      case "LI":
+      case "TR":`, 'struct walk');
+  src = replaceOnce(src, `    const kids = this.dict.get("K");
+    if (Array.isArray(kids)) {
+      for (const kid of kids) {`, `    const kids = this.dict.get("K");
+    if (Array.isArray(kids)) {
+      const on = kids.length > 32 && ["Table", "THead", "TBody", "TFoot", "L", "Document", "Part", "Sect", "Div"].includes(this.role) ? this.tree.krOn : null;
+      for (const kid of kids) {
+        if (on && kid instanceof Ref && !on.has(kid.toString())) continue;`, 'struct kids of the page');
+  src = replaceOnce(src, `    const map = new Map();
+    if (Number.isInteger(id)) {
+      const parentArray = parentTree.get(id);
+      if (Array.isArray(parentArray)) {`, `    const map = new Map(), on = this.krOn = new Set();
+    const over = (r) => { while (r instanceof Ref && !on.has(r.toString())) { on.add(r.toString()); const d = this.xref.fetch(r); r = d instanceof Dict ? d.getRaw("P") : null; } };
+    if (Number.isInteger(id)) { const a = parentTree.get(id); if (Array.isArray(a)) a.forEach(over); }
+    if (ids) for (const [elemId] of ids) over(parentTree.getRaw(elemId));
+    if (Number.isInteger(id)) {
+      const parentArray = parentTree.get(id);
+      if (Array.isArray(parentArray)) {`, 'struct elements of the page');
 
   // 6) A large file is read a piece at a time (src/pdfkeys.ts openPdfFile). One closed while a page waited for a piece
   // asked for that piece again — and nobody answered: the worker, with its memory, stayed as long as the app. Nothing
