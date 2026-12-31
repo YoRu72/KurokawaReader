@@ -426,8 +426,9 @@ function makeText(file) {
     await p.evaluate(() => { delete window.Capacitor; location.hash = '#/'; }); await p.waitForTimeout(1000); await reload();
     // Gone before its first page: the load ends, as for any file that cannot be read.
     await p.evaluate((id) => { window.__gone = 3; location.hash = `#/read/${id}`; }, id);
-    await p.waitForFunction(() => /could not be read/.test(document.querySelector('.toast')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {});
-    ok('a 40 MB scan that cannot be read on as it opens: the opening ends with the word for a file that cannot be opened', /could not be read/.test(await toasts()), await toasts());
+    await p.waitForFunction(() => /could not be read/.test(document.querySelector('#kr-loading [role="alert"]')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {});
+    const onPage = await p.evaluate(() => document.querySelector('#kr-loading')?.textContent ?? '');
+    ok('a 40 MB scan that cannot be read on as it opens: the opening ends with the word for a file that cannot be opened, where the book would stand', /could not be read/.test(onPage), onPage);
     await p.evaluate(() => { location.hash = '#/'; }); await p.waitForTimeout(500); await reload();
     // Closed while its pages are being asked for: nothing is left at work, and nothing is answered after it.
     await openBook(p, id, '.pdf-page canvas.pdf-pic'); await p.evaluate(() => { const s = document.querySelector('.pdf-scroll'); s.scrollTop = s.scrollHeight * 0.7; location.hash = '#/'; });
