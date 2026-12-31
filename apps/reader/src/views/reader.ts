@@ -779,6 +779,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const made = await e.doc.render!.rest!().catch((err: unknown) => { console.error(err); return false; });
     performance.measure('kr:rest', { start: t3 });
     if (gone()) { unwatch(); docs.forEach((d) => d.render?.dispose()); return; }
+    onScroll();   // (a scroll of theirs whose event is still to come: it was undone)
     if (!made) {
       // (The rest could not be made: the book made whole, as it always was, and put at its place.)
       if (e.scrolled) keep();

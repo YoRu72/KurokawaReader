@@ -317,21 +317,30 @@ const same = (a, b, tol = 0.06) => !!a && !!b && a.n === b.n && Math.abs(a.offse
     await open(p, eb.id); await p.waitForTimeout(2500);
     const again = await whereE(p);
     ok(`[${m6}] … and it is the place saved: opened again, there`, near(again, mine), { mine, again, kept });
-    // (Scrolled in the very moment the text was put at its place — on a quick machine the frame after it —: theirs too.)
-    await toLibrary(p); await p.waitForTimeout(600);
-    await p.evaluate(() => {
-      // (By where the chapter's paragraphs stand: nothing is drawn yet.)
-      const at = () => { const y = document.querySelector('.reader-scroll').getBoundingClientRect().top + 8; const el = [...document.querySelectorAll('.reader-flow p')].find((x) => x.textContent.startsWith('[C14-') && x.getBoundingClientRect().bottom > y); const r = el?.getBoundingClientRect(); return el ? { n: el.textContent.slice(1, 8), offset: Math.max(0, (y - r.top) / r.height) } : null; };
-      const go = () => {
-        const sc = document.querySelector('.reader-scroll'); if (!sc?.scrollTop) { requestAnimationFrame(go); return; }
-        const from = at(); sc.dispatchEvent(new WheelEvent('wheel', { deltaY: 900, bubbles: true })); sc.scrollTop += 900;
-        window.__krMoment = { from, to: at(), shells: document.querySelectorAll('.kr-chapter.kr-shell').length };
-      };
-      requestAnimationFrame(go);
-    });
-    await open(p, eb.id); await p.waitForFunction(() => window.__krMoment && !document.querySelector('.kr-chapter.kr-shell'), null, { timeout: 60000 }); await p.waitForTimeout(1500);
-    const moment = await p.evaluate(() => window.__krMoment); const then = await whereE(p);
-    ok(`[${m6}] scrolled in the moment it was put at its place: their place stands`, moment.shells > 0 && !near(moment.from, moment.to) && near(moment.to, then), { moment, then });
+    // (Scrolled in the very moment the text was put at its place — on a quick machine the frame after it —: theirs too. And
+    // as the last of its chapters is made, the scroll's event told only once the book is whole, as on a busy machine.)
+    for (const late of [false, true]) {
+      await toLibrary(p); await p.waitForTimeout(600);
+      await p.evaluate((late) => {
+        // (By where the chapter's paragraphs stand: nothing is drawn yet.)
+        const at = () => { const y = document.querySelector('.reader-scroll').getBoundingClientRect().top + 8; const el = [...document.querySelectorAll('.reader-flow p')].find((x) => x.textContent.startsWith('[C14-') && x.getBoundingClientRect().bottom > y); const r = el?.getBoundingClientRect(); return el ? { n: el.textContent.slice(1, 8), offset: Math.max(0, (y - r.top) / r.height) } : null; };
+        const stop = (e) => e.stopImmediatePropagation(); let shells = 0; window.__krMoment = null;
+        const go = () => {
+          const sc = document.querySelector('.reader-scroll'), left = document.querySelectorAll('.kr-chapter.kr-shell').length; shells = Math.max(shells, left);
+          if (!sc?.scrollTop || (late && (left || !shells))) return false;
+          if (late) { document.addEventListener('scroll', stop, true); setTimeout(() => document.removeEventListener('scroll', stop, true), 500); }
+          const from = at(); sc.dispatchEvent(new WheelEvent('wheel', { deltaY: 900, bubbles: true })); sc.scrollTop += 900;
+          window.__krMoment = { from, to: at(), shells }; return true;
+        };
+        if (late) { const o = new MutationObserver(() => { if (go()) o.disconnect(); }); o.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] }); }
+        else { const frame = () => { if (!go()) requestAnimationFrame(frame); }; requestAnimationFrame(frame); }
+      }, late);
+      await open(p, eb.id); await p.waitForFunction(() => window.__krMoment && !document.querySelector('.kr-chapter.kr-shell'), null, { timeout: 60000 }); await p.waitForTimeout(3000);
+      const moment = await p.evaluate(() => window.__krMoment); const then = await whereE(p);
+      // (Told late, nothing holds the text while the chapters above take their real height: a line or two of the eight paragraphs scrolled.)
+      const line = (x) => (x?.n.startsWith('C14-P') ? Number(x.n.slice(5)) + x.offset : NaN), kept = late ? Math.abs(line(then) - line(moment.to)) < 0.5 && line(then) - line(moment.from) > 4 : near(moment.to, then);
+      ok(`[${m6}] scrolled ${late ? 'as its last chapter is made, the event told late' : 'in the moment it was put at its place'}: their place stands`, moment.shells > 0 && !near(moment.from, moment.to) && kept, { moment, then });
+    }
   }
 
   // 4. The selection's toolbar over the selection after a resize; one made off the screen comes once it is on it.
